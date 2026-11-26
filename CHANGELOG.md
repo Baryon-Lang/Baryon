@@ -112,6 +112,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   the second is defined, as decision 0067 says; before, each call of the name failed instead.
 - A call of an overloaded function whose argument has an error of its own, such as an
   undefined name, reports that error alone, with no "ambiguous call" error after it.
+- Leaving out a defaulted argument of a type parameter's type, `scaled(2.0)` for
+  `def scaled[T: Number](x: T, k: T = T(1))`, no longer makes `T` the empty tuple and reports
+  `x` as the wrong type. Building such a call is still a listed limit
+  ([What builds today](docs/reference/status.md)).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

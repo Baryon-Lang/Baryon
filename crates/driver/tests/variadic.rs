@@ -189,3 +189,22 @@ error: `f` has type `Callable[[f64], f64]` here, found `Callable[[f64, f64], f64
    |                                                 ^^^^ type `Callable[[f64, f64], f64]`"
     );
 }
+
+/// Only a left-out `tuple[*Ts]` parameter fixes its pack as empty. A left-out `k: T = T(1)`
+/// fixes nothing, so `T` comes from the other arguments; it was fixed as `tuple[]`, and every
+/// call reported its first argument as the wrong type (roadmap 1.9.79).
+#[test]
+fn a_left_out_default_of_a_type_parameter_fixes_nothing() {
+    let program = r"
+def scaled[T: Number](x: T, k: T = T(1)) -> T:
+    return x * k
+
+
+def main():
+    a: f64 = scaled(2.0)
+    b: int = scaled(3)
+    c: f64 = scaled(2.0, 4.0)
+    print(a, b, c)
+";
+    assert_eq!(check_one(program), "");
+}
