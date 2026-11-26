@@ -124,6 +124,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - A generic function or generic `__init__` builds a call that leaves out a default of a type
   parameter's type, when the default is a number literal or `T(literal)`: `scaled(2.0)` for
   `def scaled[T: Number](x: T, k: T = T(1))` passes `k` as `1.0`.
+- `s += v`, `-=` and `*=` work on a value whose type is a `Number` type parameter, as they did
+  for `Float`; they stopped in the compiler before.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
