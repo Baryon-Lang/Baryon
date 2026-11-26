@@ -399,7 +399,7 @@ fn read(
 
 mod writing;
 
-pub use writing::baryon_rt_hdf5_write;
+pub use writing::{baryon_rt_hdf5_change, baryon_rt_hdf5_create, baryon_rt_hdf5_drop};
 
 #[cfg(test)]
 #[allow(

@@ -7,6 +7,7 @@ use super::encode::{Element, dataspace, datatype, pad8};
 use super::groups::{Entry, SymbolTable};
 use super::header::Header;
 use super::space::{Space, UNDEFINED, Use};
+use std::collections::BTreeSet;
 
 /// The type number of a dataspace message.
 const DATASPACE: u16 = 0x01;
@@ -57,6 +58,11 @@ pub(super) struct Object {
 }
 
 /// A file being written: its space, objects and global heap. Object 0 is the root group.
+///
+/// It also keeps which objects each change touched, so that only their structures are
+/// encoded and written again: an object whose header or symbol table changed, and the group
+/// holding a group whose symbol table changed, since the holder's entry caches the table's
+/// addresses.
 #[derive(Debug)]
 pub(super) struct Writer {
     /// The file's space.
@@ -65,6 +71,10 @@ pub(super) struct Writer {
     pub(super) objects: Vec<Object>,
     /// The global heap.
     global: GlobalHeap,
+    /// The index of the group holding each object; the root's is its own.
+    parents: Vec<usize>,
+    /// The objects touched since [`Writer::take_touched`] last took them.
+    touched: BTreeSet<usize>,
 }
 
 impl Writer {
@@ -76,10 +86,79 @@ impl Writer {
             space,
             objects: Vec::new(),
             global: GlobalHeap::default(),
+            parents: Vec::new(),
+            touched: BTreeSet::new(),
         };
         let root = writer.new_group();
-        writer.objects.push(root);
+        writer.push(root);
         writer
+    }
+
+    /// Adds `object` to the file's objects, touched, and returns its index. Its parent is set
+    /// when it is linked.
+    fn push(&mut self, object: Object) -> usize {
+        self.objects.push(object);
+        let index = self.objects.len() - 1;
+        self.parents.push(index);
+        self.touched.insert(index);
+        index
+    }
+
+    /// Marks the object at `index` touched, and when it is a group, the symbol table node of
+    /// the group holding it, whose entry caches the group's B-tree and heap addresses.
+    fn touch(&mut self, index: usize) {
+        self.touched.insert(index);
+        let parent = self.parents[index];
+        if parent != index && matches!(self.objects[index].kind, Kind::Group(..)) {
+            self.touched.insert(parent);
+            if let Kind::Group(table, _) = &mut self.objects[parent].kind {
+                table.member_changed(index);
+            }
+        }
+    }
+
+    /// The structures of the object at `index` that may have changed since this was last
+    /// called for it: its header, and a group's heap, B-tree and changed symbol table nodes,
+    /// which are then taken as unchanged.
+    pub(super) fn changed_blocks(&mut self, index: usize) -> Vec<(u64, Vec<u8>)> {
+        let changed = match &mut self.objects[index].kind {
+            Kind::Group(table, _) => std::mem::take(&mut table.changed),
+            _ => BTreeSet::new(),
+        };
+        let object = &self.objects[index];
+        let mut blocks = object.header.encode();
+        match &object.kind {
+            Kind::Group(table, _) => blocks.extend(table.encode_some(
+                |entry| self.entry(entry),
+                |address| changed.contains(&address),
+            )),
+            Kind::Chunked(chunked) => blocks.extend(chunked.encode()),
+            Kind::Contiguous(..) => {}
+        }
+        blocks
+    }
+
+    /// Whether `address` is a symbol table node of the group at `index`, which a change
+    /// leaves in place even when [`Writer::changed_blocks`] does not give it.
+    pub(super) fn is_node(&self, index: usize, address: u64) -> bool {
+        match &self.objects[index].kind {
+            Kind::Group(table, _) => table.leaves.contains_key(&address),
+            _ => false,
+        }
+    }
+
+    /// Takes every symbol table node as unchanged, once the whole file is written.
+    pub(super) fn settle(&mut self) {
+        for object in &mut self.objects {
+            if let Kind::Group(table, _) = &mut object.kind {
+                table.changed.clear();
+            }
+        }
+    }
+
+    /// The objects touched since the last call, which then starts afresh.
+    pub(super) fn take_touched(&mut self) -> BTreeSet<usize> {
+        std::mem::take(&mut self.touched)
     }
 
     /// A new group's object: its header, then its symbol table (`H5G__create`).
@@ -126,8 +205,7 @@ impl Writer {
                 continue;
             }
             let made = self.new_group();
-            self.objects.push(made);
-            let index = self.objects.len() - 1;
+            let index = self.push(made);
             self.link(group, step, index);
             group = index;
         }
@@ -157,14 +235,16 @@ impl Writer {
         };
         table.insert(&mut self.space, name.as_bytes(), object);
         members.push((name.as_bytes().to_vec(), object));
+        self.parents[object] = group;
+        self.touch(group);
     }
 
     /// `create_group(path)`.
     pub(super) fn create_group(&mut self, path: &str) -> Result<(), String> {
         let (parent, name) = self.parent(path)?;
         let group = self.new_group();
-        self.objects.push(group);
-        self.link(parent, name, self.objects.len() - 1);
+        let index = self.push(group);
+        self.link(parent, name, index);
         Ok(())
     }
 
@@ -178,13 +258,15 @@ impl Writer {
         shape: &[u64],
         chunked: Option<Chunked>,
     ) -> Result<(usize, u64), String> {
-        let (parent, name) = self.parent(path)?;
+        // Everything that can fail is checked before anything changes, so a refused change
+        // leaves the open file as it was.
         let size = shape
             .iter()
             .try_fold(u64::from(element.size()), |size, &length| {
                 size.checked_mul(length)
             })
             .ok_or("the dataset is too large")?;
+        let (parent, name) = self.parent(path)?;
         let space = &mut self.space;
         let mut header = Header::new(space, DATASET_HINT);
         header.add(space, DATASPACE, dataspace(shape), 0);
@@ -196,12 +278,11 @@ impl Writer {
                 header.add(space, PIPELINE, chunked.filters.message(element.size()), 1);
             }
             let layout = header.add(space, LAYOUT, chunked.layout(), 0);
-            self.objects.push(Object {
+            let index = self.push(Object {
                 header,
                 attributes: Vec::new(),
                 kind: Kind::Chunked(Box::new(chunked)),
             });
-            let index = self.objects.len() - 1;
             self.link(parent, name, index);
             // The chunks are stored when the values are written, after the dataset is linked.
             let object = &mut self.objects[index];
@@ -213,12 +294,11 @@ impl Writer {
         }
         header.add(space, FILL, FILL_LATE.to_vec(), 1);
         let layout = header.add(space, LAYOUT, contiguous(UNDEFINED, size), 0);
-        self.objects.push(Object {
+        let index = self.push(Object {
             header,
             attributes: Vec::new(),
             kind: Kind::Contiguous(UNDEFINED, size),
         });
-        let index = self.objects.len() - 1;
         self.link(parent, name, index);
         // The values' space is taken when they are written, after the dataset is linked.
         let address = if size > 0 {
@@ -239,8 +319,9 @@ impl Writer {
         name: &str,
         value: &Value,
     ) -> Result<(), String> {
-        let object = self.find(path)?;
-        let object = &mut self.objects[object];
+        let index = self.find(path)?;
+        self.touch(index);
+        let object = &mut self.objects[index];
         let old = object
             .attributes
             .iter()
@@ -275,30 +356,53 @@ impl Writer {
         raw
     }
 
-    /// Every structure's bytes, by address, and the end of the file, after closing its space.
-    pub(super) fn encode(mut self) -> (u64, Vec<(u64, Vec<u8>)>) {
-        self.space.close();
-        let mut blocks = vec![(0, self.superblock())];
-        for object in &self.objects {
-            blocks.extend(object.header.encode());
-            match &object.kind {
-                Kind::Group(table, _) => blocks.extend(table.encode(|entry| self.entry(entry))),
-                Kind::Chunked(chunked) => blocks.extend(chunked.encode()),
-                Kind::Contiguous(..) => {}
-            }
-        }
-        blocks.extend(self.global.encode());
-        (self.space.end, blocks)
+    /// Where the file ends once it is closed as the library closes it: its space's end after
+    /// the aggregators give back what they hold. The open file's own space is left open.
+    pub(super) fn closed_end(&self) -> u64 {
+        let mut space = self.space.clone();
+        space.close();
+        space.end
     }
 
-    /// The version 0 superblock, with the root group's entry.
-    fn superblock(&self) -> Vec<u8> {
+    /// Every structure's bytes, by address, and the end of the closed file: the whole file at
+    /// once, which tests compare with what the changes wrote one by one.
+    #[cfg(test)]
+    pub(super) fn encode(&self) -> (u64, Vec<(u64, Vec<u8>)>) {
+        let end = self.closed_end();
+        let mut blocks = vec![(0, self.superblock(end))];
+        for index in 0..self.objects.len() {
+            blocks.extend(self.object_blocks(index));
+        }
+        blocks.extend(self.global_blocks());
+        (end, blocks)
+    }
+
+    /// The structures of the object at `index`, by address: its header, and a group's symbol
+    /// table or a chunked dataset's B-tree of chunks.
+    pub(super) fn object_blocks(&self, index: usize) -> Vec<(u64, Vec<u8>)> {
+        let object = &self.objects[index];
+        let mut blocks = object.header.encode();
+        match &object.kind {
+            Kind::Group(table, _) => blocks.extend(table.encode(|entry| self.entry(entry))),
+            Kind::Chunked(chunked) => blocks.extend(chunked.encode()),
+            Kind::Contiguous(..) => {}
+        }
+        blocks
+    }
+
+    /// The global heap's collections, by address.
+    pub(super) fn global_blocks(&self) -> Vec<(u64, Vec<u8>)> {
+        self.global.encode()
+    }
+
+    /// The version 0 superblock of a file that ends at `end`, with the root group's entry.
+    pub(super) fn superblock(&self, end: u64) -> Vec<u8> {
         let mut bytes = b"\x89HDF\r\n\x1a\n".to_vec();
         bytes.extend_from_slice(&[0, 0, 0, 0, 0, 8, 8, 0]);
         bytes.extend_from_slice(&4_u16.to_le_bytes());
         bytes.extend_from_slice(&16_u16.to_le_bytes());
         bytes.extend_from_slice(&0_u32.to_le_bytes());
-        for address in [0, UNDEFINED, self.space.end, UNDEFINED] {
+        for address in [0, UNDEFINED, end, UNDEFINED] {
             bytes.extend_from_slice(&address.to_le_bytes());
         }
         bytes.extend_from_slice(&self.entry(&Entry {

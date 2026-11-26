@@ -40,7 +40,8 @@ mod values;
 mod writing;
 
 pub(crate) use values::{Inflate, deflated_chunks, read_dataset};
-pub(crate) use writing::write;
+pub(crate) use writing::ChangeFailure;
+pub use writing::WritingFile;
 
 /// The element type of a dataset or an attribute.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

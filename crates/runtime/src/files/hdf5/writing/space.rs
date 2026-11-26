@@ -58,8 +58,9 @@ impl Aggregator {
     };
 }
 
-/// The file's space: its end, its two aggregators and its two free-space managers.
-#[derive(Debug)]
+/// The file's space: its end, its two aggregators and its two free-space managers. A clone is
+/// closed to find where the file ends without ending the open file's allocation.
+#[derive(Clone, Debug)]
 pub(super) struct Space {
     /// The end of the file: the first address no structure has taken.
     pub(super) end: u64,
