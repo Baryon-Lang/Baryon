@@ -1,0 +1,171 @@
+"""`PchipInterpolator` and `Akima1DInterpolator` for `interpolate` (roadmap 3.21.2): SciPy's
+piecewise cubic Hermite interpolators, which choose a slope at each point from the nearby data
+alone, so a point moved changes the curve only near it.
+
+Both are once continuously differentiable, where `CubicSpline` is twice. PCHIP keeps the data's
+shape: between two points the curve rises, falls or stays flat as the points do, and never
+overshoots a local maximum or minimum. Akima's method follows the data closely without the
+wiggles a spline can make around an outlier; "makima", the modified Akima method, also avoids
+overshoot where the data is flat for a stretch.
+
+Each is SciPy 1.18's `PchipInterpolator._find_derivatives` or `Akima1DInterpolator.__init__`
+ported operation for operation, then `CubicHermiteSpline`'s coefficients, so the result has
+SciPy's bits. Bad input panics with SciPy's message, where SciPy raises `ValueError` (decision
+0069 point 5).
+
+The compiler reads this file for `<std>/interpolate.byn`, which re-exports both classes
+(decision 0062); a program cannot import it.
+"""
+
+from math import fabs
+from interpolate_cubic import check_points, hermite_coefficients
+from interpolate_ppoly import PPoly
+
+
+class PchipInterpolator(Struct):
+    """The shape-preserving piecewise cubic through the points `(x[i], y[i])`, SciPy's
+    `PchipInterpolator(x, y, axis=0, extrapolate=None)`, called as `p(t)`. Holds one cubic for
+    each of the `len(x) - 1` intervals, a `PPoly` of order 4."""
+
+    # The piecewise cubic, whose fields and methods are the interpolator's own.
+    poly: Embed[PPoly]
+
+    def __init__(
+        self, x: Array[f64, 1], y: Array[f64, 1], axis: int = 0, extrapolate: bool | None = None
+    ):
+        """Finds the slope at each point by Fritsch and Butland's weighted harmonic mean of the
+        slopes on either side, zero where they differ in sign or one is zero, and at the two
+        ends by SciPy's three-point formula, limited so the curve keeps the data's shape. `axis`
+        is accepted for SciPy's signature and ignored, since `y` has one dimension.
+        `extrapolate` defaults to `True`.
+
+        Panics with SciPy's message for fewer than two points, `x` and `y` of different
+        lengths, a value that is not finite, or `x` not strictly increasing. Costs about 15
+        operations a point.
+        """
+        check_points(x, y)
+        coefficients = hermite_coefficients(x, y, _pchip_slopes(x, y))
+        self.poly = PPoly(coefficients, x, True if extrapolate is None else extrapolate)
+
+    def __call__(self, x: f64, nu: int = 0, extrapolate: bool | None = None) -> f64:
+        """The interpolant's `nu`-th derivative at `x`, as `PPoly.__call__`."""
+        return self.poly(x, nu, extrapolate)
+
+
+class Akima1DInterpolator(Struct):
+    """The Akima interpolant through the points `(x[i], y[i])`, SciPy's
+    `Akima1DInterpolator(x, y, axis=0, *, method="akima", extrapolate=None)`, called as `a(t)`.
+    Holds one cubic for each of the `len(x) - 1` intervals, a `PPoly` of order 4."""
+
+    # The piecewise cubic, whose fields and methods are the interpolator's own.
+    poly: Embed[PPoly]
+
+    def __init__(
+        self,
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        axis: int = 0,
+        method: str = "akima",
+        extrapolate: bool | None = None,
+    ):
+        """Finds the slope at each point as Akima's weighted mean of the slopes on either side,
+        each weighted by how much the slopes beyond it change, with two slopes made up past
+        each end. `method="makima"` adds half the size of each pair of slopes to the weights.
+        `axis` is accepted for SciPy's signature and ignored, since `y` has one dimension.
+        `extrapolate` defaults to `False`, as in SciPy, so a point outside `x` gives NaN.
+
+        Panics with SciPy's message for a `method` other than "akima" or "makima", fewer than
+        two points, `x` and `y` of different lengths, a value that is not finite, or `x` not
+        strictly increasing. Costs about 20 operations a point.
+        """
+        known = method == "akima" or method == "makima"
+        assert known, f"`method`={method} is unsupported."
+        check_points(x, y)
+        coefficients = hermite_coefficients(x, y, _akima_slopes(x, y, method == "makima"))
+        self.poly = PPoly(coefficients, x, False if extrapolate is None else extrapolate)
+
+    def __call__(self, x: f64, nu: int = 0, extrapolate: bool | None = None) -> f64:
+        """The interpolant's `nu`-th derivative at `x`, as `PPoly.__call__`."""
+        return self.poly(x, nu, extrapolate)
+
+
+def _sign(value: f64) -> int:
+    """NumPy's `sign` of a finite float as a whole number: -1, 0 or 1."""
+    if value > 0.0:
+        return 1
+    if value < 0.0:
+        return -1
+    return 0
+
+
+def _pchip_end(h0: f64, h1: f64, m0: f64, m1: f64) -> f64:
+    """The slope at an end point, SciPy's `PchipInterpolator._edge_case`: the three-point
+    estimate from the two nearest intervals, of widths `h0` and `h1` and slopes `m0` and `m1`,
+    set to 0 where its sign differs from `m0`'s, and capped at `3 * m0` where the data turns."""
+    d = ((2.0 * h0 + h1) * m0 - h0 * m1) / (h0 + h1)
+    if _sign(d) != _sign(m0):
+        return 0.0
+    if _sign(m0) != _sign(m1) and fabs(d) > 3.0 * fabs(m0):
+        return 3.0 * m0
+    return d
+
+
+def _pchip_slopes(x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+    """The PCHIP slope at each point, SciPy's `PchipInterpolator._find_derivatives`. Two
+    points give the line's slope at both."""
+    n = len(x)
+    h = x[1:] - x[: n - 1]
+    m = (y[1:] - y[: n - 1]) / h
+    d: Array[f64, 1] = Array.zeros(n)
+    if n == 2:
+        d[0] = m[0]
+        d[1] = m[0]
+        return d
+    for k in range(1, n - 1):
+        flat = m[k] == 0.0 or m[k - 1] == 0.0
+        if _sign(m[k]) == _sign(m[k - 1]) and not flat:
+            w1 = 2.0 * h[k] + h[k - 1]
+            w2 = h[k] + 2.0 * h[k - 1]
+            d[k] = 1.0 / ((w1 / m[k - 1] + w2 / m[k]) / (w1 + w2))
+    d[0] = _pchip_end(h[0], h[1], m[0], m[1])
+    d[n - 1] = _pchip_end(h[n - 2], h[n - 3], m[n - 2], m[n - 3])
+    return d
+
+
+def _akima_slopes(x: Array[f64, 1], y: Array[f64, 1], modified: bool) -> Array[f64, 1]:
+    """The Akima slope at each point, SciPy's `Akima1DInterpolator.__init__` for one-dimensional
+    `y`, with "makima"'s weights when `modified`. Two points give the line's slope at both. A
+    point whose two weights are both below `1e-9` of the largest takes the mean of the slopes
+    either side."""
+    n = len(x)
+    t: Array[f64, 1] = Array.zeros(n)
+    if n == 2:
+        slope = (y[1] - y[0]) / (x[1] - x[0])
+        t[0] = slope
+        t[1] = slope
+        return t
+    # The interval slopes, with two made up past each end by linear extrapolation.
+    m: Array[f64, 1] = Array.zeros(n + 3)
+    for i in range(n - 1):
+        m[i + 2] = (y[i + 1] - y[i]) / (x[i + 1] - x[i])
+    m[1] = 2.0 * m[2] - m[3]
+    m[0] = 2.0 * m[1] - m[2]
+    m[n + 1] = 2.0 * m[n] - m[n - 1]
+    m[n + 2] = 2.0 * m[n + 1] - m[n]
+    f1: Array[f64, 1] = Array.zeros(n)
+    f2: Array[f64, 1] = Array.zeros(n)
+    largest = 0.0
+    for i in range(n):
+        t[i] = 0.5 * (m[i + 3] + m[i])
+        f1[i] = fabs(m[i + 3] - m[i + 2])
+        f2[i] = fabs(m[i + 1] - m[i])
+        if modified:
+            f1[i] = f1[i] + 0.5 * fabs(m[i + 3] + m[i + 2])
+            f2[i] = f2[i] + 0.5 * fabs(m[i + 1] + m[i])
+        if i == 0 or f1[i] + f2[i] > largest:
+            largest = f1[i] + f2[i]
+    for i in range(n):
+        weights = f1[i] + f2[i]
+        if weights > 1e-9 * largest:
+            t[i] = m[i + 1] + f2[i] / weights * (m[i + 2] - m[i + 1])
+    return t

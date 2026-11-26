@@ -3,13 +3,16 @@
 The `interpolate` module is SciPy's `scipy.interpolate` written in Baryon, with SciPy's names
 ([decision 0054](../decisions/0054-scipy-module-names.md),
 [decision 0069](../decisions/0069-interpolate-api.md)). It holds `CubicSpline`, the twice
-continuously differentiable cubic through given points, and `PPoly`, the piecewise polynomial
-every spline is (roadmap 3.21.2). NumPy's linear interpolation is
+continuously differentiable cubic through given points; `PchipInterpolator` and
+`Akima1DInterpolator`, cubics that take each point's slope from the nearby data; and `PPoly`, the
+piecewise polynomial each of them is (roadmap 3.21.2). NumPy's linear interpolation is
 [`Array.interp`](arrays.md#interpolation).
 
 | Class | What it is | SciPy |
 | --- | --- | --- |
 | `CubicSpline(x, y, axis=0, bc_type="not-a-knot", extrapolate=None)` | The cubic spline through the points `(x[i], y[i])` | `scipy.interpolate.CubicSpline` |
+| `PchipInterpolator(x, y, axis=0, extrapolate=None)` | The shape-preserving cubic through the points | `scipy.interpolate.PchipInterpolator` |
+| `Akima1DInterpolator(x, y, axis=0, method="akima", extrapolate=None)` | Akima's cubic through the points, or the modified Akima cubic with `method="makima"` | `scipy.interpolate.Akima1DInterpolator` |
 | `PPoly(c, x, extrapolate=None)` | A piecewise polynomial from its coefficients and breakpoints | `scipy.interpolate.PPoly` |
 
 An interpolator is built by calling its class with the data, as in SciPy: its
@@ -55,6 +58,39 @@ for SciPy's signature and has no effect, since `y` has one dimension.
 
 A spline is a `PPoly` of order 4. It embeds one ([embedded structs](types.md#embedded-structs)),
 so its breakpoints `cs.x`, its coefficients `cs.c` and `PPoly`'s methods are the spline's own.
+
+## `PchipInterpolator` and `Akima1DInterpolator`
+
+These two are cubic Hermite interpolators: each interval's cubic is fixed by the values and
+slopes at its two ends, and each point's slope comes from the data near it alone. Moving one
+point changes the curve only near it, where a `CubicSpline` changes everywhere. Both are once
+continuously differentiable, where a spline is twice.
+
+- `PchipInterpolator` keeps the data's shape. Between two points the curve rises, falls or stays
+  flat as they do, and it never overshoots a local maximum or minimum. Use it for data that must
+  stay monotonic or positive, such as a cumulative count or a concentration. Each slope is
+  Fritsch and Butland's weighted harmonic mean of the slopes either side, and 0 where they differ
+  in sign or one is 0.
+- `Akima1DInterpolator` follows the data closely without the swings a spline makes near an
+  outlier. Each slope is a mean of the slopes either side, weighted by how much the slopes beyond
+  them change. `method="makima"`, the modified Akima method, also weighs the size of the slopes,
+  so it does not overshoot where the data is flat for a stretch.
+
+Like SciPy, `Akima1DInterpolator` defaults to `extrapolate=False`, so a point outside `x` gives
+NaN. `PchipInterpolator` extrapolates. Both are `PPoly`s of order 4, embedded as `CubicSpline`'s
+is, and building one costs about 20 operations a point.
+
+```python
+from interpolate import PchipInterpolator
+
+
+def main():
+    # Cumulative rainfall, in millimetres, by hour: it never goes down.
+    hours = Array([0.0, 1.0, 2.0, 3.0, 4.0])
+    rain = Array([0.0, 0.0, 6.5, 7.0, 7.0])
+    total = PchipInterpolator(hours, rain)
+    print(f"by 1.5 h: {total(1.5):.3f} mm, rate at 1.5 h: {total(1.5, 1):.3f} mm/h")
+```
 
 ## `PPoly`
 
@@ -103,7 +139,7 @@ SciPy raises `ValueError` ([decision 0069](../decisions/0069-interpolate-api.md)
 - fewer than two points, or `x` and `y` of different lengths;
 - a value in `x` or `y` that is NaN or infinite;
 - an `x` that does not strictly increase;
-- an unknown `bc_type`;
+- an unknown `bc_type`, or a `method` other than `"akima"` or `"makima"`;
 - `bc_type="periodic"` with `y[0]` and `y[-1]` more than about `1e-15` apart;
 - for `PPoly`, fewer than two breakpoints, `c` with no rows or with other than `len(x) - 1`
   columns, or breakpoints that go down;
@@ -120,7 +156,10 @@ SciPy raises `ValueError` ([decision 0069](../decisions/0069-interpolate-api.md)
 - `PPoly` takes increasing breakpoints only. SciPy also takes decreasing ones.
 - `extrapolate` is a `bool` or `None`. SciPy's `extrapolate="periodic"` comes only through
   `bc_type="periodic"`.
-- A derivative or antiderivative of a `CubicSpline` is a `PPoly`, where SciPy gives a
-  `CubicSpline`. Both evaluate the same way.
+- A derivative or antiderivative of a `CubicSpline`, `PchipInterpolator` or
+  `Akima1DInterpolator` is a `PPoly`, where SciPy gives one of the same class. Both evaluate the
+  same way.
+- `Akima1DInterpolator`'s `method` and `extrapolate` may also be passed by position. In SciPy
+  they are keyword-only.
 - SciPy's `PPoly.solve`, `roots`, `extend`, `from_spline` and `from_bernstein_basis` are not
   built yet.

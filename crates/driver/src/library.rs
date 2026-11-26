@@ -170,6 +170,10 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/interpolate_cubic.byn"),
     ),
     (
+        "<std>/interpolate_hermite.byn",
+        include_str!("../library/interpolate_hermite.byn"),
+    ),
+    (
         "<std>/interpolate_ppoly.byn",
         include_str!("../library/interpolate_ppoly.byn"),
     ),

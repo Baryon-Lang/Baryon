@@ -1,9 +1,10 @@
-//! `interpolate`'s `CubicSpline` and `PPoly` (roadmap 3.21.2), built and run: every value,
-//! derivative, antiderivative and integral is `SciPy` 1.18's, to the last bit, for each
-//! `bc_type`, for two and three points, inside and outside the breakpoints, with and without
-//! extrapolation. The last line, three points with "not-a-knot", is compared to 12 decimals,
-//! since `SciPy` solves that case with `OpenBLAS`'s fused multiply-adds. The expected lines were
-//! printed by this script with `SciPy` 1.18.1 and `NumPy` 2:
+//! `interpolate`'s `CubicSpline`, `PPoly`, `PchipInterpolator` and `Akima1DInterpolator`
+//! (roadmap 3.21.2), built and run: every value, derivative, antiderivative and integral is
+//! `SciPy` 1.18's, to the last bit. [`SPLINES`] covers `CubicSpline` for each `bc_type`, for two
+//! and three points, inside and outside the breakpoints, with and without extrapolation. Its last
+//! line, three points with "not-a-knot", is compared to 12 decimals, since `SciPy` solves that
+//! case with `OpenBLAS`'s fused multiply-adds. Its expected lines were printed by this script
+//! with `SciPy` 1.18.1 and `NumPy` 2:
 //!
 //! ```text
 //! import numpy as np
@@ -114,9 +115,82 @@ fn cubic_splines_give_scipys_bits() {
     prints("interpolate-splines", SPLINES, expected).unwrap();
 }
 
+/// `PchipInterpolator`, `Akima1DInterpolator` and its "makima" method on data with flat
+/// stretches, inside and outside the points, with a derivative, an antiderivative and an
+/// integral, and on two and three points. Akima's default `extrapolate=False` gives NaN
+/// outside. The expected lines are `SciPy`'s, printed by:
+///
+/// ```text
+/// import numpy as np
+/// from scipy.interpolate import Akima1DInterpolator, PchipInterpolator
+/// x = np.array([0.0, 1.0, 2.0, 3.0, 4.5, 5.0, 6.5])
+/// y = np.array([0.0, 0.2, 0.2, 3.0, 2.9, 1.0, 1.0])
+/// for name, f in [("pchip", PchipInterpolator(x, y)), ("akima", Akima1DInterpolator(x, y)),
+///                 ("makima", Akima1DInterpolator(x, y, method="makima"))]:
+///     print(name, " ".join(repr(float(f(t, nu))) for t in (-0.5, 0.4, 1.5, 2.0, 3.7, 6.5, 7.0) for nu in (0, 1)))
+///     print(name, repr(float(f.integrate(0.5, 6.0))), repr(float(f.derivative()(4.0))), repr(float(f.antiderivative()(5.5))),
+///           repr(float(f(7.0, 0, True))))
+/// for xs, ys in [([0.0, 2.0], [1.0, 3.0]), ([1.0, 2.0, 4.0], [3.0, 1.0, 3.0])]:
+///     p = PchipInterpolator(np.array(xs), np.array(ys)); a = Akima1DInterpolator(np.array(xs), np.array(ys))
+///     print(len(xs), " ".join(repr(float(v)) for v in (p(1.5), p(0.5), a(1.5), a(0.5))))
+/// ```
+const HERMITE: &str = "\
+from interpolate import Akima1DInterpolator, PchipInterpolator
+
+
+def show(name: str, f: PchipInterpolator):
+    line = name.copy()
+    for t in [-0.5, 0.4, 1.5, 2.0, 3.7, 6.5, 7.0]:
+        for nu in range(2):
+            line += f\" {f(t, nu)}\"
+    print(line)
+    print(f\"{name} {f.integrate(0.5, 6.0)} {f.derivative()(4.0)} {f.antiderivative()(5.5)} {f(7.0, 0, True)}\")
+
+
+def show_akima(name: str, f: Akima1DInterpolator):
+    line = name.copy()
+    for t in [-0.5, 0.4, 1.5, 2.0, 3.7, 6.5, 7.0]:
+        for nu in range(2):
+            line += f\" {f(t, nu)}\"
+    print(line)
+    print(f\"{name} {f.integrate(0.5, 6.0)} {f.derivative()(4.0)} {f.antiderivative()(5.5)} {f(7.0, 0, True)}\")
+
+
+def main():
+    x = Array([0.0, 1.0, 2.0, 3.0, 4.5, 5.0, 6.5])
+    y = Array([0.0, 0.2, 0.2, 3.0, 2.9, 1.0, 1.0])
+    show(\"pchip\", PchipInterpolator(x, y))
+    show_akima(\"akima\", Akima1DInterpolator(x, y))
+    show_akima(\"makima\", Akima1DInterpolator(x, y, method=\"makima\"))
+    two = Array([0.0, 2.0])
+    p2 = PchipInterpolator(two, Array([1.0, 3.0]))
+    a2 = Akima1DInterpolator(two, Array([1.0, 3.0]))
+    print(f\"2 {p2(1.5)} {p2(0.5)} {a2(1.5)} {a2(0.5)}\")
+    three = Array([1.0, 2.0, 4.0])
+    p3 = PchipInterpolator(three, Array([3.0, 1.0, 3.0]))
+    a3 = Akima1DInterpolator(three, Array([3.0, 1.0, 3.0]))
+    print(f\"3 {p3(1.5)} {p3(0.5)} {a3(1.5)} {a3(0.5)}\")
+";
+
+/// [`HERMITE`] prints what `SciPy` prints.
+#[test]
+fn hermite_interpolators_give_scipys_bits() {
+    let expected = concat!(
+        "pchip -0.1375 0.22500000000000012 0.1136 0.252 0.2 0.0 0.2 0.0 2.9821998985286657 -0.05582952815829534 1.0 0.0 1.0 0.0\n",
+        "pchip 8.315089897260274 -0.08888888888888896 7.851027397260273 1.0\n",
+        "akima nan nan 0.09568 0.1922666666666667 0.20050724637681158 -0.09231884057971018 0.2 0.18260869565217389 3.559181037037037 0.033366349206348726 1.0 1.9 nan nan\n",
+        "akima 8.245634244627054 -0.6126984126984126 8.121284134007587 2.262930186823992\n",
+        "makima nan nan 0.09068255319148937 0.19960851063829788 0.19917866082603256 -0.0910043804755945 0.2 0.18529411764705886 3.5583456691590922 0.027596509260938394 0.9999999999999997 1.425 nan nan\n",
+        "makima 8.297287394538738 -0.6154654654654654 8.126955597675112 1.8432062561094817\n",
+        "2 2.5 1.5 2.5 1.5\n",
+        "3 1.625 4.375 1.625 nan\n",
+    );
+    prints("interpolate-hermite", HERMITE, expected).unwrap();
+}
+
 /// Input that does not fit panics with `SciPy`'s message, where `SciPy` raises `ValueError`:
 /// each line is a statement of `main` and the report it stops with.
-const BAD_INPUT: [(&str, &str); 8] = [
+const BAD_INPUT: [(&str, &str); 9] = [
     (
         "print(CubicSpline(Array([0.0, 1.0]), Array([1.0, 2.0]), bc_type=\"cubic\")(0.5))",
         "panic: assertion failed: known or periodic, f\"bc_type={bc_type} is not allowed.\"\n  \
@@ -131,23 +205,23 @@ const BAD_INPUT: [(&str, &str); 8] = [
     (
         "print(CubicSpline(Array([0.0, 2.0, 1.0]), Array([1.0, 2.0, 3.0]))(0.5))",
         "panic: assertion failed: x[i + 1] - x[i] > 0.0, \"`x` must be strictly increasing sequence.\"\n  \
-         --> <std>/interpolate_cubic.byn:86:9\n",
+         --> <std>/interpolate_cubic.byn:87:9\n",
     ),
     (
         "print(CubicSpline(Array([0.0]), Array([1.0]))(0.5))",
         "panic: assertion failed: n >= 2, \"`x` must contain at least 2 elements.\"\n  \
-         --> <std>/interpolate_cubic.byn:79:5\n",
+         --> <std>/interpolate_cubic.byn:80:5\n",
     ),
     (
         "print(CubicSpline(Array([0.0, 1.0]), Array([1.0, 2.0, 3.0]))(0.5))",
         "panic: assertion failed: len(y) == n, \"The length of `y` along `axis`=0 doesn't match the \
          length of `x`\"\n  \
-         --> <std>/interpolate_cubic.byn:80:5\n",
+         --> <std>/interpolate_cubic.byn:81:5\n",
     ),
     (
         "print(CubicSpline(Array([0.0, 1.0]), Array([1.0, nan]))(0.5))",
         "panic: assertion failed: isfinite(y[i]), \"`y` must contain only finite values.\"\n  \
-         --> <std>/interpolate_cubic.byn:84:9\n",
+         --> <std>/interpolate_cubic.byn:85:9\n",
     ),
     (
         "print(PPoly(Array.zeros((4, 3)), Array([0.0, 1.0, 2.0]))(0.5))",
@@ -159,6 +233,11 @@ const BAD_INPUT: [(&str, &str); 8] = [
         "panic: assertion failed: nu >= 0, \"Order of derivative cannot be negative\"\n  \
          --> <std>/interpolate_ppoly.byn:62:9\n",
     ),
+    (
+        "print(Akima1DInterpolator(Array([0.0, 1.0]), Array([1.0, 2.0]), method=\"cubic\")(0.5))",
+        "panic: assertion failed: known, f\"`method`={method} is unsupported.\"\n  \
+         --> <std>/interpolate_hermite.byn:82:9\n",
+    ),
 ];
 
 /// Each line of [`BAD_INPUT`] stops its program with status 101 and its report.
@@ -166,7 +245,7 @@ const BAD_INPUT: [(&str, &str); 8] = [
 fn input_that_does_not_fit_panics() {
     for (index, (statement, report)) in BAD_INPUT.iter().enumerate() {
         let program = format!(
-            "from math import nan\nfrom interpolate import CubicSpline, PPoly\n\n\ndef main():\n    \
+            "from math import nan\nfrom interpolate import Akima1DInterpolator, CubicSpline, PPoly\n\n\ndef main():\n    \
              {statement}\n"
         );
         let name = format!("interpolate-panic-{index}");
