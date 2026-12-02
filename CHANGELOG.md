@@ -55,6 +55,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   array of numbers, and `a.tobytes()` gives an array's elements as bytes, with NumPy's names.
   Both copy, where NumPy's `frombuffer` gives a view
   ([Bytes as numbers](docs/reference/arrays.md#bytes-as-numbers)).
+- Parquet files move their numbers with those two calls: reading a million rows of fifteen
+  columns is 4 to 8% faster and writing them about 10%, and a NaN keeps its sign and the rest
+  of its bits through `to_parquet` and back
+  ([Parquet files](docs/reference/parquet-files.md#cost)).
 - `read_csv` reads a cell of a plain decimal, such as `-12.345`, with no copy. The benchmark's
   10 million rows read in 3.96 s, down from 4.74 s, with the same values bit for bit
   ([the DataFrame benchmark](bench/dataframe/README.md)).
