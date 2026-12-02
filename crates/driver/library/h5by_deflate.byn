@@ -1,0 +1,227 @@
+"""Deflating a dataset's chunks for `h5by`, so `f.create_dataset(name, data=values,
+compression="gzip")` writes a file in h5py's layout (decision 0052, roadmap 3.14.6.2).
+
+The compiler calls these functions; a program cannot import this file. The runtime stores a
+gzip dataset's chunks as it is given them, so the chunks are made here: each is cut from the
+values, padded with zeros past the dataset's edge as HDF5 pads it, byte-shuffled when the
+dataset has the shuffle filter, and deflated with `<std>/zlib.byn`. The file keeps h5py's
+layout and reads in h5py, and its compressed bytes are those of Baryon's zlib rather than the
+C library's (the chief designer, 2026-11-14). The fletcher32 checksum, when asked for, is
+added by the runtime after the deflate, as HDF5's filter pipeline orders them.
+
+Cost: one pass over the values to cut the chunks, one to shuffle them, and the deflate, which
+is most of the time; the deflated chunks are held in memory until the change is made.
+"""
+
+from h5by_lines import field
+from math import log10
+from zlib import compress
+
+
+class _Deflated(Struct):
+    """A gzip dataset's change: its line, in the runtime's format with the deflated chunks'
+    sizes as its last field, and the deflated chunks one after another, in C order of
+    position."""
+
+    line: str
+    chunks: Array[u8, 1]
+
+
+def _deflated(
+    line: str, element: str, shape: list[int], level: int, raw: Array[u8, 1]
+) -> Raises[_Deflated, OSError | ValueError]:
+    """The change that stores, deflated at `level`, the values whose bytes are `raw`, of the
+    element type `element` (as `NumPy` names it, `<f8`) and the lengths `shape`, for the
+    dataset `line` describes: the line `_dataset_line` makes, which names the chunk's lengths,
+    if any, and the other filters. A chunk h5py would refuse, or a dataset of one value, gets
+    no chunks, so the runtime refuses the change with h5py's message. It raises nothing else:
+    it takes the errors of the whole write, which the compiler passes on through one type."""
+    path = field(line, 1)
+    given = field(line, 4)
+    filters = field(line, 5)
+    size = int(element[2:])
+    chunk = _guess(shape, size)
+    if given != "":
+        chunk = _lengths(given)
+    shuffle = filters.find("shuffle") >= 0
+    names: list[str] = []
+    if shuffle:
+        names.append("shuffle")
+    names.append(f"gzip={level}")
+    if filters.find("fletcher32") >= 0:
+        names.append("fletcher32")
+    head = f"D\t{path}\t{element}\t{_joined(shape)}\t{_joined(chunk)}\t{','.join(names)}"
+    if not _fits(chunk, shape):
+        return _Deflated(f"{head}\t", Array.zeros(0, u8))
+    sizes: list[int] = []
+    pieces: list[Array[u8, 1]] = []
+    rank = len(shape)
+    position = _zeros(rank)
+    count = 1
+    for axis in range(rank):
+        count *= (shape[axis] + chunk[axis] - 1) // chunk[axis]
+    for _ in range(count):
+        cut = _cut(raw, shape, chunk, position, size)
+        if shuffle:
+            cut = _shuffled(cut, size)
+        piece = compress(cut, level)
+        sizes.append(len(piece))
+        pieces.append(piece)
+        _advance(position, shape, chunk)
+    return _Deflated(f"{head}\t{_joined(sizes)}", _concatenated(pieces))
+
+
+def _deflated_in_group(
+    line: str, element: str, shape: list[int], level: int, raw: Array[u8, 1]
+) -> Raises[_Deflated, OSError | ValueError | KeyError]:
+    """`_deflated`, for `f[group].create_dataset(...)`, whose write also raises `KeyError`."""
+    return _deflated(line, element, shape, level, raw)
+
+
+def _guess(shape: list[int], size: int) -> list[int]:
+    """The chunk's lengths h5py's `guess_chunk` picks for a dataset of the lengths `shape` and
+    elements of `size` bytes, computed in doubles as h5py computes them: halve each axis in
+    turn until a chunk is near a target that grows with the dataset, from 8 KiB to 1 MiB."""
+    chunks: list[int] = []
+    for length in shape:
+        chunks.append(1024 if length == 0 else length)
+    whole = _product(chunks) * float(size)
+    target = 16.0 * 1024.0 * 2.0 ** log10(whole / (1024.0 * 1024.0))
+    target = min(max(target, 8.0 * 1024.0), 1024.0 * 1024.0)
+    axis = 0
+    while True:
+        held = _product(chunks) * float(size)
+        if (held < target or abs(held - target) / target < 0.5) and held < 1024.0 * 1024.0:
+            break
+        if max(chunks) <= 1:
+            break
+        at = axis % len(chunks)
+        chunks[at] = (chunks[at] + 1) // 2
+        axis += 1
+    return chunks
+
+
+def _product(lengths: list[int]) -> float:
+    """The product of `lengths`, in doubles, multiplied in order from 1."""
+    product = 1.0
+    for length in lengths:
+        product *= float(length)
+    return product
+
+
+def _fits(chunk: list[int], shape: list[int]) -> bool:
+    """Whether h5py stores a dataset of the lengths `shape` in chunks of `chunk`: as many
+    lengths, each from 1 to the dataset's, and the dataset more than one value."""
+    if len(shape) == 0 or len(chunk) != len(shape):
+        return False
+    for axis in range(len(shape)):
+        if chunk[axis] < 1 or chunk[axis] > shape[axis]:
+            return False
+    return True
+
+
+def _cut(
+    raw: Array[u8, 1], shape: list[int], chunk: list[int], position: list[int], size: int
+) -> Array[u8, 1]:
+    """The bytes of the chunk at `position`, counted in chunks along each axis, cut from the
+    C-order values `raw` of the lengths `shape`, with zeros where it passes the edge."""
+    rank = len(shape)
+    last = rank - 1
+    cut = Array.zeros(_whole(chunk) * size, u8)
+    strides = _zeros(rank)
+    strides[last] = 1
+    for axis in range(last - 1, -1, -1):
+        strides[axis] = strides[axis + 1] * shape[axis + 1]
+    start = position[last] * chunk[last]
+    row = min(chunk[last], shape[last] - start) * size
+    inner = _zeros(rank)
+    for row_index in range(_whole(chunk) // chunk[last]):
+        offset = start
+        inside = True
+        for axis in range(last):
+            at = position[axis] * chunk[axis] + inner[axis]
+            if at >= shape[axis]:
+                inside = False
+            offset += at * strides[axis]
+        if inside:
+            source = offset * size
+            target = row_index * chunk[last] * size
+            for byte in range(row):
+                cut[target + byte] = raw[source + byte]
+        axis = last - 1
+        while axis >= 0:
+            inner[axis] += 1
+            if inner[axis] < chunk[axis]:
+                break
+            inner[axis] = 0
+            axis -= 1
+    return cut
+
+
+def _shuffled(cut: Array[u8, 1], size: int) -> Array[u8, 1]:
+    """`cut` byte-shuffled as HDF5's shuffle filter does: the first byte of every element, then
+    the second, and so on."""
+    count = len(cut) // size
+    shuffled = Array.zeros(len(cut), u8)
+    for element in range(count):
+        for byte in range(size):
+            shuffled[byte * count + element] = cut[element * size + byte]
+    return shuffled
+
+
+def _advance(position: InOut[list[int]], shape: list[int], chunk: list[int]):
+    """Steps `position` to the next chunk in C order, the last axis fastest."""
+    axis = len(shape) - 1
+    while axis >= 0:
+        position[axis] += 1
+        if position[axis] * chunk[axis] < shape[axis]:
+            return
+        position[axis] = 0
+        axis -= 1
+
+
+def _concatenated(pieces: list[Array[u8, 1]]) -> Array[u8, 1]:
+    """The bytes of `pieces`, one after another."""
+    total = 0
+    for piece in pieces:
+        total += len(piece)
+    joined = Array.zeros(total, u8)
+    at = 0
+    for piece in pieces:
+        for index in range(len(piece)):
+            joined[at + index] = piece[index]
+        at += len(piece)
+    return joined
+
+
+def _zeros(count: int) -> list[int]:
+    """`count` zeros."""
+    zeros: list[int] = []
+    for _ in range(count):
+        zeros.append(0)
+    return zeros
+
+
+def _whole(lengths: list[int]) -> int:
+    """The product of `lengths`, a chunk's number of elements."""
+    product = 1
+    for length in lengths:
+        product *= length
+    return product
+
+
+def _lengths(text: str) -> Raises[list[int], ValueError]:
+    """The lengths `text` lists, separated by commas, as `_dataset_line` writes them from the
+    literals the compiler allowed, so it raises only for text that is not such a list."""
+    lengths: list[int] = []
+    for part in text.split(","):
+        lengths.append(int(part))
+    return lengths
+
+
+def _joined(lengths: list[int]) -> str:
+    """`lengths` separated by commas, as the runtime's lines write them."""
+    parts: list[str] = []
+    for length in lengths:
+        parts.append(f"{length}")
+    return ",".join(parts)

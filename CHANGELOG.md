@@ -10,9 +10,10 @@ published to a package registry yet. Releases are time-based: one every two week
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
 - `h5by` writes HDF5 files: `h5by.File(path, "w")`, `create_group`, `create_dataset` with
-  `chunks=`, `shuffle=` and `fletcher32=`, and `attrs` set to a `str`, an `int`, a `float` or an
-  array of numbers. The file matches h5py's byte for byte, is complete after every change, and
-  reads as it is written. Every write goes through the `File`, as `f["run1"].create_dataset(...)`
+  `chunks=`, `shuffle=`, `fletcher32=` and `compression="gzip"`, and `attrs` set to a `str`, an
+  `int`, a `float` or an array of numbers. The file matches h5py's byte for byte, but for gzip
+  chunks, which Baryon's zlib deflates; it is complete after every change, and reads as it is
+  written. Every write goes through the `File`, as `f["run1"].create_dataset(...)`
   ([Writing an HDF5 file](docs/reference/hdf5-files.md#writing-an-hdf5-file), decision 0052).
 - The `interpolate` module starts, with SciPy's names: `CubicSpline(x, y, bc_type=...)` with
   `"not-a-knot"`, `"clamped"`, `"natural"` and `"periodic"`, `PchipInterpolator`,
