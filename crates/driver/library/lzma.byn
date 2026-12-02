@@ -679,7 +679,7 @@ def open(
     empty = Array.zeros(0, u8)
     if kind == "r":
         data = Array.fromfile(filename, u8)
-        return LZMAFile(filename.copy(), data, 0, False, False, xz_writer(preset, empty), False)
+        return LZMAFile(filename.copy(), data, 0, xz_writer(preset, empty), False, False, False)
     if kind == "x" and Path(filename).exists():
         raise OSError(ErrorKind.FILE_EXISTS, i32(17), "File exists", filename.copy())
     before = empty.copy()
@@ -687,7 +687,7 @@ def open(
         before = Array.fromfile(filename, u8)
     else:
         empty.tofile(filename)
-    return LZMAFile(filename.copy(), empty, 0, True, False, xz_writer(preset, before), True)
+    return LZMAFile(filename.copy(), empty, 0, xz_writer(preset, before), True, False, True)
 
 
 def _open_text(
@@ -779,9 +779,9 @@ class LZMAFile(Struct):
     name: str  # the path the file was opened with
     _data: Array[u8, 1]  # reading: the file's bytes before the first `read`, its data after
     _at: int  # reading: the bytes of data already given
+    _writer: XzWriter  # writing: the data written and the streams made of it
     _decoded: bool  # reading: whether `_data` holds the data yet
     _closed: bool  # whether `close` has run
-    _writer: XzWriter  # writing: the data written and the streams made of it
     _writing: bool  # whether the file was opened to write
 
     def __enter__(self: Owned[Self]) -> Self:
