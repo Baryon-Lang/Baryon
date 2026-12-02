@@ -275,3 +275,37 @@ with pipes to a running program; `shutil`, `glob` and `tempfile`; `os.walk`; see
   Baryon code can observe the difference except a `try` meant to catch it, which does not compile.
 - The runtime grows by the parts of Rust's standard library these use; the size goal of roadmap
   1.12.4 already counts on `std`.
+
+## Amendment, 2026-11-26: bytes held in memory as numbers, and back
+
+Part 4 moves whole numbers between an array and a file. A library that already holds a file's
+bytes in an `Array[u8, 1]`, as the Parquet, gzip and zstd readers do, had no such step: it built
+each number by arithmetic, a byte at a time. In the Parquet read benchmark of 1,000,000 rows and
+15 columns a sampling profile put about 28% of the time there. The chief designer chose on
+2026-11-26, with card 72 ("Public, NumPy's names"), to give the step NumPy's spelling and make
+it public (roadmap 1.14.6):
+
+```python
+values = Array.frombuffer(data, f64)                       # an Array[f64, 1]
+block = Array.frombuffer(data, f64, count=1024, offset=8192)
+raw = values.tobytes()                                     # an Array[u8, 1]
+```
+
+- `Array.frombuffer(data, dtype, count=, offset=)` takes an `Array[u8, 1]` and gives a new
+  `Array[dtype, 1]` whose elements are the bytes of `data` as they would lie in memory, lowest
+  byte first, as `numpy.frombuffer` reads them on the platforms Baryon supports. `offset` is in
+  bytes and `count` in elements, as for `Array.fromfile`; with no `count` it reads every element
+  to the end of `data`. `dtype` is what `Array.fromfile` takes.
+- `a.tobytes()` gives a new `Array[u8, 1]` of the elements the array sees, in row-major order,
+  the bytes `a.tofile` would write and `numpy.ndarray.tobytes` gives.
+- **Both copy.** `numpy.frombuffer` gives a view of the buffer; a Baryon array owns its memory,
+  so the result is a new array, and changing it leaves `data` as it was. This is the one
+  departure from NumPy. Each costs one copy of the bytes, with no work per element.
+- A `count` or an `offset` outside `data` panics, as a slice out of range does. So do bytes
+  after the offset that are not a whole number of elements when no `count` is given, where
+  NumPy raises `ValueError`: no call here can fail in a way a program would handle, so neither
+  has a `Raises`.
+
+Not part of this amendment: reading a number written as text from bytes, which is the question
+of [decision 0037](0037-reading-numbers-from-text.md), and a view of the bytes that shares
+their memory.
