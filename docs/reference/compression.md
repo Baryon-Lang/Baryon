@@ -366,8 +366,10 @@ wrong bytes than Python's, as no check catches it.
 
 **Cost.** One pass over `data` and one over the output. A frame that records its size, as
 `zstd.compress` writes one, is decoded into a buffer of that size; the output of a frame
-without one is copied each time its buffer doubles. The decoder takes about four times the time
-the C library takes; making it faster is a later roadmap step.
+without one is copied each time its buffer doubles. Decompressing a 24.3 MB frame of 43.8 MB of
+numbers and text took 0.19 s, where Python's `compression.zstd.decompress` (the C library)
+took 0.11 s, built with `--release` on a Linux x86_64 server (roadmap 3.27.14; it took 0.38 s
+before).
 
 ### `compression.zstd.compress`
 
