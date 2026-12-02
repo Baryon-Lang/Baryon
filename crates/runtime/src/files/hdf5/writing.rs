@@ -118,6 +118,14 @@ impl WritingFile {
         line: &str,
         values: &[u8],
     ) -> Result<Vec<String>, ChangeFailure> {
+        self.changed(line, values).map_err(|failure| match failure {
+            ChangeFailure::Refused(message) => ChangeFailure::Refused(worded(line, &message)),
+            failure @ ChangeFailure::Os(_) => failure,
+        })
+    }
+
+    /// [`Self::change`], with HDF5's messages naming an object, not what the change makes.
+    fn changed(&mut self, line: &str, values: &[u8]) -> Result<Vec<String>, ChangeFailure> {
         let change = parse(line).map_err(ChangeFailure::Refused)?;
         let size = change.values_size().map_err(ChangeFailure::Refused)?;
         if size.is_some_and(|size| size != values.len() as u64) {
@@ -164,6 +172,19 @@ impl WritingFile {
         lines.extend(line);
         Ok(lines)
     }
+}
+
+/// `message`, a refusal of the change `line`, as HDF5 words it: "create object" names what
+/// the change makes, "create group", "create dataset" or "create attribute", as h5py's
+/// messages do (`Unable to synchronously create group (name already exists)`).
+pub(crate) fn worded(line: &str, message: &str) -> String {
+    let made = match line.split('\t').next() {
+        Some("G") => "create group",
+        Some("D") => "create dataset",
+        Some("A") => "create attribute",
+        _ => return message.to_owned(),
+    };
+    message.replacen("create object", made, 1)
 }
 
 /// Why a change failed.

@@ -148,7 +148,7 @@ def _group_group(group: Group, name: str) -> Raises[Group, KeyError]:
 
 def _members(lines: list[str], path: str) -> list[str]:
     """The names of the members of the group at `path`, in name order, as h5py lists them: a
-    file read lists them so, and a file written lists them in the order they were made."""
+    file being written holds them in the order they were made."""
     names: list[str] = []
     for line in lines:
         if line.startswith("G\t") or line.startswith("D\t"):
@@ -368,12 +368,13 @@ def _dataset_get_array(dataset: Dataset, name: str) -> Raises[Array[f64, 1], Key
 
 
 def _names(lines: list[str], owner: str) -> list[str]:
-    """The names of the attributes in `lines` of the object at `owner`, in name order."""
+    """The names of the attributes in `lines` of the object at `owner`, in name order, as h5py
+    lists them: a file being written holds them in the order they were set."""
     names: list[str] = []
     for line in lines:
         if line.startswith("A\t") and _field(line, 1) == owner:
             names.append(_field(line, 4))
-    return names
+    return sorted(names)
 
 
 def _attrs_keys(file: File) -> list[str]:

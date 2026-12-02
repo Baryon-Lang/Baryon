@@ -14,7 +14,7 @@ program here builds and runs today, as CI checks. It assumes you have read the
 | `numpy.loadtxt`, `numpy.save` and the rest | `Array.loadtxt`, `Array.save` | [Data files](../reference/data-files.md) |
 | `astropy.io.fits` | `fits` | [FITS files](../reference/data-files.md#fits-files) |
 | `netCDF4` | `netCDF4` | [NetCDF files](../reference/data-files.md#netcdf-files) |
-| `h5py` | `h5by` | [HDF5 files](../reference/data-files.md#hdf5-files) |
+| `h5py` | `h5by` | [HDF5 files](../reference/hdf5-files.md) |
 | `zlib`, `gzip`, `bz2`, `lzma`, `compression.zstd` | the same names | [Compression](../reference/compression.md) |
 | `matplotlib.pyplot` | `byplot` | [Plotting](../reference/plotting.md) |
 

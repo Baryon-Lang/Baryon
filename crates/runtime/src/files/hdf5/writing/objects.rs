@@ -218,9 +218,9 @@ impl Writer {
     /// The member `name` of the object at `group`, which must be a group.
     fn member(&self, group: usize, name: &str) -> Result<Option<usize>, String> {
         let Kind::Group(_, members) = &self.objects[group].kind else {
-            return Err(format!(
-                "Unable to synchronously create object ('{name}' is not in a group)"
-            ));
+            return Err(
+                "Unable to synchronously create object (message type not found)".to_owned(),
+            );
         };
         Ok(members
             .iter()

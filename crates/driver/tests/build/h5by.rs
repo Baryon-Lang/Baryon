@@ -153,8 +153,8 @@ fn digest(bytes: &[u8]) -> u64 {
 
 /// A program writes files through the `File` with h5py's calls and gets, byte for byte, the
 /// files h5py wrote for the same calls: the scenarios `attr` and `anum` of `writes.txt`, whose
-/// values count up from 0. It reads a file as it writes it, and a change h5py refuses, or one
-/// after `close()`, raises h5py's `ValueError`.
+/// values count up from 0. It reads a file as it writes it; a change h5py refuses raises h5py's
+/// `ValueError`, and one after `close()` a `ValueError` with Baryon's message.
 #[test]
 fn h5by_files_are_written_as_h5py_writes_them() {
     let program = "\
@@ -203,9 +203,9 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
         String::from_utf8_lossy(&output.stdout),
         "['g', 'x'] ['y'] True True\n\
          K [0 1 2]\n\
-         Unable to synchronously create object (name already exists)\n\
-         Unable to synchronously create object (no write intent on file)\n\
-         3 ['n', 'f', 'arr']\n"
+         Unable to synchronously create group (name already exists)\n\
+         Unable to synchronously create group (no write intent on file)\n\
+         3 ['arr', 'f', 'n']\n"
     );
     for (file, size, expected) in [
         ("attr.h5", 8252, 0x9c51_4023_fa0c_1ecc),
