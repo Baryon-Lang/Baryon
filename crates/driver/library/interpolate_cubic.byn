@@ -51,7 +51,7 @@ class CubicSpline(Struct):
         of `len(x)` numbers.
         """
         n = len(x)
-        _check_points(x, y)
+        check_points(x, y)
         known = bc_type == "not-a-knot" or bc_type == "clamped" or bc_type == "natural"
         periodic = bc_type == "periodic"
         assert known or periodic, f"bc_type={bc_type} is not allowed."
@@ -62,7 +62,8 @@ class CubicSpline(Struct):
             "precision) when bc_type='periodic'."
         )
         slopes = _slopes(x, y, bc_type)
-        self.poly = PPoly(_hermite(x, y, slopes), x, True if extrapolate is None else extrapolate)
+        coefficients = hermite_coefficients(x, y, slopes)
+        self.poly = PPoly(coefficients, x, True if extrapolate is None else extrapolate)
         self.poly._periodic = periodic and extrapolate is None
 
     def __call__(self, x: f64, nu: int = 0, extrapolate: bool | None = None) -> f64:
@@ -71,10 +72,10 @@ class CubicSpline(Struct):
         return self.poly(x, nu, extrapolate)
 
 
-def _check_points(x: Array[f64, 1], y: Array[f64, 1]):
+def check_points(x: Array[f64, 1], y: Array[f64, 1]):
     """SciPy's `prepare_input` checks for one-dimensional `x` and `y`: panics with its message
     for fewer than two points, lengths that differ, a value that is not finite, or `x` not
-    strictly increasing."""
+    strictly increasing. `interpolate_hermite` checks its points with it too."""
     n = len(x)
     assert n >= 2, "`x` must contain at least 2 elements."
     assert len(y) == n, "The length of `y` along `axis`=0 doesn't match the length of `x`"
@@ -270,9 +271,12 @@ def _tridiagonal(
     return x
 
 
-def _hermite(x: Array[f64, 1], y: Array[f64, 1], slopes: Array[f64, 1]) -> Array[f64, 2]:
+def hermite_coefficients(
+    x: Array[f64, 1], y: Array[f64, 1], slopes: Array[f64, 1]
+) -> Array[f64, 2]:
     """The coefficients of the cubics with values `y` and slopes `slopes` at the points `x`,
-    SciPy's `CubicHermiteSpline`: shape `(4, len(x) - 1)`, highest power first."""
+    SciPy's `CubicHermiteSpline`: shape `(4, len(x) - 1)`, highest power first. Every
+    interpolator of the module builds its cubics with it."""
     n = len(x)
     c: Array[f64, 2] = Array.zeros((4, n - 1))
     for i in range(n - 1):
