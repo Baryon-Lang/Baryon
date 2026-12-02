@@ -104,11 +104,13 @@ def _trigonometric[*Ts](
         if low == -inf:
             start = -high
             reflect = -1.0
-        assert omega != 0.0, "weight='cos' or 'sin' with wvar=0 to infinity waits on card 76"
+        assert omega != 0.0 or integr == 2, "weight='cos' with wvar=0 to infinity waits on card 76"
         tail = (start, omega, integr, reflect)
         result, error, ier = qawfe(func, args, tail, epsabs, (limlst, limit, maxp1))
         if reflect < 0.0 and integr == 2:
-            result = -result
+            # SciPy negates the integrand, sin(−ω x) = −sin(ω x), which negates every sum
+            # exactly; subtracting from 0 keeps its +0.0 when the sum is 0.
+            result = 0.0 - result
     if flip:
         result = -result
     if ier == 6:

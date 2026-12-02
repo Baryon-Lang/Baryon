@@ -237,15 +237,17 @@ def qawfe[*Ts](
     limits: tuple[int, int, int],
 ) -> tuple[f64, f64, int]:
     """The integral of f(x) cos(ω x) or f(x) sin(ω x) from a to infinity, its error estimate
-    and QUADPACK's code `ier`, as `dqawfe` for ω ≠ 0. `problem` is (a, ω, `integr`, `reflect`) and
-    `limits` is (`limlst`, `limit`, `maxp1`). It integrates over cycles of length
-    (2 ⌊|ω|⌋ + 1) π / |ω|, each to a tolerance 0.9 times the one before, until the
-    extrapolated sum of at most `limlst` cycles meets `epsabs`. `ier` 7 means a cycle failed;
-    `limlst` below 3 gives 6."""
+    and QUADPACK's code `ier`, as `dqawfe` for ω ≠ 0 and for the sine at ω = 0, which is 0.
+    `problem` is (a, ω, `integr`, `reflect`) and `limits` is (`limlst`, `limit`, `maxp1`). It
+    integrates over cycles of length (2 ⌊|ω|⌋ + 1) π / |ω|, each to a tolerance 0.9 times the
+    one before, until the extrapolated sum of at most `limlst` cycles meets `epsabs`. `ier` 7
+    means a cycle failed; `limlst` below 3 gives 6."""
     a, omega, integr, reflect = problem
     limlst, limit, maxp1 = limits
     if (integr != 1 and integr != 2) or epsabs <= 0.0 or limlst < 3:
         return (0.0, 0.0, 6)
+    if omega == 0.0 and integr == 2:
+        return (0.0, 0.0, 0)
     ier = 0
     cycle = (2.0 * f64(int(abs(omega))) + 1.0) * math.pi / abs(omega)
     ktmin = 0
