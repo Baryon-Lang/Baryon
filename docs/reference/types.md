@@ -889,6 +889,12 @@ def main():
 - A default may use literals, `Final` constants, arithmetic and calls, but not the function's
   other parameters, which do not exist yet when the default is needed: `dt: f64 = 1.0 / steps`
   is an error that names `steps`.
+- In a generic function or a generic class's `__init__`, a parameter of a type parameter's type
+  may default to a number literal or the type parameter's conversion of one, as in
+  `def scaled[T: Number](x: T, k: T = T(1)) -> T`. A call that leaves `k` out gets the number at
+  the type that call gives `T`: `scaled(2.0)` passes `1.0`, and `scaled(3)` passes `1`. Leaving
+  out a default of a generic function in any other form, such as `k: T = T(1) + x`, is a
+  [listed limit](status.md) of building today.
 - Struct fields have no defaults: a struct is built with every field, so its layout and value are
   always written out where it is made.
 
