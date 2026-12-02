@@ -14,6 +14,12 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `Akima1DInterpolator` with `"akima"` and `"makima"`, and `PPoly(c, x)`, each called on
   one number, with `derivative`, `antiderivative` and `integrate`, all with SciPy's bits
   ([Interpolation](docs/reference/interpolation.md), decision 0069)
+- `interpolate` gains `BSpline(t, c, k)`, a spline held as B-spline coefficients and evaluated
+  by de Boor's recursion, and `make_interp_spline(x, y, k)`, the B-spline of any degree through
+  given points, with `bc_type` `"not-a-knot"`, `"clamped"`, `"natural"` and `"periodic"` or
+  given knots. Calls, derivatives, antiderivatives, integrals and coefficients have SciPy's
+  bits, except a periodic spline's last bit or two
+  ([`BSpline`](docs/reference/interpolation.md#bspline))
 - `solve_ivp` finds events: `events=` takes one function returning each event's value, and
   `terminal=` and `direction=` lists on the call say which events stop the run and which
   crossings count. Times and states come back in `t_events` and `y_events`, located by SciPy's

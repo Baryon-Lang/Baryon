@@ -17,6 +17,7 @@ mod array_files;
 mod array_methods;
 mod axes;
 mod broadcast;
+mod bsplines;
 mod builtins;
 mod bz2;
 mod clang;

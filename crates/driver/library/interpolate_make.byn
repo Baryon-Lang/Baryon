@@ -1,0 +1,194 @@
+"""`make_interp_spline` for `interpolate` (roadmap 3.21.3): SciPy's
+`scipy.interpolate.make_interp_spline`, the B-spline of degree `k` through given points.
+
+The knots come first: by default each data point is a knot, except the `(k - 1) / 2` nearest
+each end, "not-a-knot", and the ends are repeated `k + 1` times. The coefficients then solve
+the collocation system `sum_j c[j] * B[j](x[i]) = y[i]`, a banded matrix with `k` diagonals on
+each side of the main one, by LAPACK's banded `gbsv`. `bc_type="clamped"` or `"natural"`
+instead repeat every point as a knot and add a row for the first or second derivative at each
+end, and `"periodic"` lives in `interpolate_periodic`.
+
+The knots, the collocation matrix and the factorization follow SciPy 1.18 and LAPACK operation
+for operation. SciPy's `gbsv` runs on OpenBLAS, whose row updates round with fused
+multiply-adds; `interpolate_banded` does the same with `fma`, so the
+coefficients have SciPy's bits on Linux x86_64.
+
+`bc_type` takes SciPy's names (decision 0069 point 2); its `((order, value), ...)` form waits
+for strings in unions. Bad input panics with SciPy's message, where SciPy raises (decision
+0069 point 5).
+
+The compiler reads this file for `<std>/interpolate.byn`, which re-exports
+`make_interp_spline` (decision 0062); a program cannot import it.
+"""
+
+from math import fabs, isfinite
+from interpolate_banded import banded_factor, banded_substitute, collocation_matrix
+from interpolate_bspline import BSpline, de_boor, find_interval
+from interpolate_periodic import periodic_knots, periodic_spline
+
+
+def make_interp_spline(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    k: int = 3,
+    t: Array[f64, 1] | None = None,
+    bc_type: str | None = None,
+    axis: int = 0,
+    check_finite: bool = True,
+) -> BSpline:
+    """The B-spline of degree `k` through the points `(x[i], y[i])`, SciPy's
+    `make_interp_spline(x, y, k=3, t=None, bc_type=None, axis=0, check_finite=True)`.
+
+    `k=0` gives the step function and `k=1` the broken line through the points, with no system
+    to solve. Otherwise the knots are `t` when given, and else chosen by `bc_type`: `None` or
+    `"not-a-knot"`, the default; `"clamped"`, a zero first derivative at both ends; `"natural"`,
+    a zero second derivative at both ends, which with `k=3` gives `CubicSpline`'s natural
+    spline; or `"periodic"`, for `y[0] == y[-1]`, whose spline wraps around outside `x`.
+    `"clamped"` and `"natural"` add one condition at each end, so they suit odd `k`: they give
+    the two extra conditions a cubic needs. `axis` is accepted for SciPy's signature and ignored,
+    since `y` has one dimension. `check_finite` checks `x`, `y` and `t` for NaN and infinity.
+
+    Panics with SciPy's message where SciPy raises: `x` and `y` of different lengths, `x` not
+    strictly increasing, a value that is not finite, too few or badly placed knots, a `bc_type`
+    the degree cannot take or that is unknown, a periodic `y` whose ends differ, or a singular
+    collocation matrix. Costs about `(3 * k + 1) * len(x)` numbers and `k * k * len(x)`
+    operations.
+    """
+    name = "not-a-knot"
+    if bc_type is not None:
+        name = bc_type.copy()
+    natural = name == "natural"
+    derivatives = name == "clamped" or natural
+    periodic = name == "periodic"
+    known = name == "not-a-knot" or periodic or derivatives
+    n = len(x)
+    if check_finite:
+        _check_finite(x)
+        _check_finite(y)
+    # NumPy's `allclose(y[0], y[-1], atol=1e-15)`, with its default `rtol` of 1e-5.
+    same = fabs(y[0] - y[len(y) - 1]) <= 1e-15 + 1e-5 * fabs(y[len(y) - 1])
+    assert same or not periodic, (
+        "First and last points does not match while periodic case expected"
+    )
+    assert n == len(y), f"Shapes of x ({n},) and y ({len(y)},) are incompatible"
+    for i in range(n - 1):
+        assert x[i + 1] != x[i], "Expect x to not have duplicates"
+    for i in range(n - 1):
+        assert not (x[i + 1] < x[i]), "Expect x to be a 1D strictly increasing sequence."
+    if k == 0:
+        assert t is None and (known and not derivatives), (
+            "Too much info for k=0: t and bc_type can only be None."
+        )
+        steps: Array[f64, 1] = Array.zeros(n + 1)
+        for i in range(n):
+            steps[i] = x[i]
+        steps[n] = x[n - 1]
+        return BSpline(steps, y, 0)
+    if k == 1 and t is None:
+        assert known and not derivatives, "Too much info for k=1: bc_type can only be None."
+        corners: Array[f64, 1] = Array.zeros(n + 2)
+        corners[0] = x[0]
+        for i in range(n):
+            corners[i + 1] = x[i]
+        corners[n + 1] = x[n - 1]
+        return BSpline(corners, y, 1)
+    assert not (periodic and t is not None), (
+        "For periodic case t is constructed automatically and can not be passed manually"
+    )
+    assert k >= 0, "Expect non-negative k."
+    knots: Array[f64, 1] = Array.zeros(0)
+    if t is not None:
+        knots = t.copy()
+    elif derivatives or not known:
+        knots = _augmented_knots(x, k)
+    elif periodic:
+        knots = periodic_knots(x, k)
+    else:
+        knots = _not_a_knot(x, k)
+    if check_finite:
+        _check_finite(knots)
+    m = len(knots)
+    for i in range(m - 1):
+        assert not (knots[i + 1] < knots[i]), "Expect t to be a 1-D sorted array_like."
+    assert m >= n + k + 1, f"Got {m} knots, need at least {n + k + 1}."
+    assert not (x[0] < knots[k] or x[n - 1] > knots[m - k]), f"Out of bounds w/ x = {x}."
+    if periodic:
+        return periodic_spline(x, y, knots, k)
+    assert known, f"Unknown boundary condition : {name}"
+    order = 2 if natural else 1
+    sides = 1 if derivatives else 0
+    assert order <= k or not derivatives, f"Bad boundary conditions at {x[0]}."
+    assert order <= k or not derivatives, f"Bad boundary conditions at {x[n - 1]}."
+    count = m - k - 1
+    assert count - n == 2 * sides, (
+        "The number of derivatives at boundaries does not match: "
+        f"expected {count - n}, got {sides}+{sides}"
+    )
+    ab = collocation_matrix(x, knots, k, sides)
+    rhs: Array[f64, 1] = Array.zeros(count)
+    for i in range(n):
+        rhs[sides + i] = y[i]
+    if derivatives:
+        _derivative_row(knots, k, x[0], order, 0, ab)
+        _derivative_row(knots, k, x[n - 1], order, count - 1, ab)
+    pivots = banded_factor(ab, k, k)
+    assert len(pivots) == count, "Colocation matrix is singular."
+    banded_substitute(ab, k, k, pivots, rhs)
+    return BSpline(knots, rhs, k)
+
+
+def _check_finite(values: Array[f64, 1]):
+    """NumPy's `asarray_chkfinite`: panics with its message for a NaN or an infinity."""
+    for i in range(len(values)):
+        assert isfinite(values[i]), "array must not contain infs or NaNs"
+
+
+def _not_a_knot(x: Array[f64, 1], k: int) -> Array[f64, 1]:
+    """SciPy's `_not_a_knot`, de Boor's not-a-knot knots for degree `k`: the points themselves
+    for odd `k`, the midpoints between them for even `k`, less the `(k + 1) // 2` or `k // 2`
+    nearest each end, with each end repeated `k + 1` times."""
+    n = len(x)
+    inner: Array[f64, 1] = Array.zeros(0)
+    half = 0
+    if k % 2 == 1:
+        half = (k + 1) // 2
+        inner = x.copy()
+    else:
+        half = k // 2
+        inner = (x[1:] + x[: n - 1]) / 2.0
+    kept = len(inner) - 2 * half
+    if kept < 0:
+        kept = 0
+    t: Array[f64, 1] = Array.zeros(kept + 2 * k + 2)
+    for i in range(k + 1):
+        t[i] = x[0]
+        t[kept + k + 1 + i] = x[n - 1]
+    for i in range(kept):
+        t[k + 1 + i] = inner[half + i]
+    return t
+
+
+def _augmented_knots(x: Array[f64, 1], k: int) -> Array[f64, 1]:
+    """SciPy's `_augknt`: every point a knot, with each end repeated `k` more times."""
+    n = len(x)
+    t: Array[f64, 1] = Array.zeros(n + 2 * k)
+    for i in range(k):
+        t[i] = x[0]
+        t[n + k + i] = x[n - 1]
+    for i in range(n):
+        t[k + i] = x[i]
+    return t
+
+
+def _derivative_row(
+    t: Array[f64, 1], k: int, point: f64, nu: int, row: int, ab: InOut[Array[f64, 2]]
+):
+    """Sets row `row` of the banded collocation matrix `ab` to the `nu`-th derivatives of the
+    B-splines at `point`, an end of the data, SciPy's `_handle_lhs_derivatives`."""
+    left = find_interval(t, k, point, k, False)
+    work: Array[f64, 1] = Array.zeros(2 * k + 2)
+    if nu <= k + 1:
+        de_boor(t, point, k, left, nu, work)
+    for a in range(k + 1):
+        column = left - k + a
+        ab[2 * k + row - column, column] = work[a]

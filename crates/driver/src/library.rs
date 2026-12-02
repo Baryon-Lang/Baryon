@@ -170,12 +170,28 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/interpolate.byn"),
     ),
     (
+        "<std>/interpolate_banded.byn",
+        include_str!("../library/interpolate_banded.byn"),
+    ),
+    (
+        "<std>/interpolate_bspline.byn",
+        include_str!("../library/interpolate_bspline.byn"),
+    ),
+    (
         "<std>/interpolate_cubic.byn",
         include_str!("../library/interpolate_cubic.byn"),
     ),
     (
         "<std>/interpolate_hermite.byn",
         include_str!("../library/interpolate_hermite.byn"),
+    ),
+    (
+        "<std>/interpolate_make.byn",
+        include_str!("../library/interpolate_make.byn"),
+    ),
+    (
+        "<std>/interpolate_periodic.byn",
+        include_str!("../library/interpolate_periodic.byn"),
     ),
     (
         "<std>/interpolate_ppoly.byn",
