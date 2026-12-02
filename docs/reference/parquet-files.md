@@ -105,7 +105,7 @@ the same types:
 - **`None` is a missing value**, in a column of any type that may hold it; such a column is
   marked optional and the others required. A NaN is written as a NaN, so the two stay
   apart, and an empty text stays apart from a missing one. Every float comes back bit for
-  bit, except that any NaN is written as the one quiet NaN.
+  bit, a NaN with its sign and the rest of its bits included.
 - **The pages are compressed with Snappy**, the codec pandas uses when none is named.
 - **The rows are cut into row groups** of 1,048,576 rows, which is what pyarrow writes, and
   each column of a group into pages of 65,536 rows. A frame of no rows writes a file with
@@ -171,11 +171,12 @@ column is decoded its values are held twice. The columns of the frame are as lar
 same columns built any other way.
 
 A file of one million rows and fifteen columns of random values, one of each type the
-reader has, took 0.32 s to read with no compression on the development machine, 0.37 s with
-LZ4, 0.38 s with Snappy, 0.70 s with Zstandard and 0.84 s with gzip, in a program built with
+reader has, took 0.31 s to read with no compression on the development machine, 0.36 s with
+LZ4, 0.35 s with Snappy, 0.68 s with Zstandard and 0.81 s with gzip, in a program built with
 `--release`, where polars 2.1.0 took 0.02 to 0.05 s. What is left of the gap is the design:
-the reader decodes on one thread and rebuilds each number from its bytes by arithmetic, a
-value at a time. Built without `--release` the same program takes about four times as long.
+the reader decodes on one thread, and copies each column's bytes more than once on the way
+from the file to the frame. Built without `--release` the same program takes about four
+times as long.
 
 `to_parquet` holds each column as plain bytes and again as compressed pages before it puts
 the file together, about twice the frame's size besides the frame, and frees it all before
