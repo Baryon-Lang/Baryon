@@ -34,6 +34,7 @@ from frame_parquet_delta import (
     parquet_copy,
     parquet_delta,
     parquet_delta_text,
+    parquet_ones,
     parquet_reserve,
     parquet_split,
 )
@@ -188,6 +189,7 @@ def _present(
     reads. They go straight into the bitmap: a run of ones through `_mark_run`, and packed
     bits a byte at a time when the row they start at is a multiple of 8, which it is unless
     a page before held a number of rows that is not, since both keep the lowest bit first.
+    The ones among them are counted eight bytes at a time (`parquet_ones`).
     """
     at = start
     done = 0
@@ -210,15 +212,18 @@ def _present(
             if at + ((take + 7) >> 3) > end:
                 return -1
             first = row + done
-            whole = 0
-            if first & 7 == 0:
-                whole = take >> 3
+            whole = take >> 3
+            slip = first & 7
+            if slip == 0:
                 parquet_copy(valid, first >> 3, data, at, whole)
+            else:
+                # Each byte of levels lies across two bytes of the bitmap.
+                spot = first >> 3
                 for k in range(whole):
-                    pairs = int(data[at + k])
-                    pairs = pairs - ((pairs >> 1) & 85)
-                    pairs = (pairs & 51) + ((pairs >> 2) & 51)
-                    there += (pairs + (pairs >> 4)) & 15
+                    byte = int(data[at + k])
+                    valid[spot + k] = valid[spot + k] | u8((byte << slip) & 255)
+                    valid[spot + k + 1] = valid[spot + k + 1] | u8(byte >> (8 - slip))
+            there += parquet_ones(data, at, whole)
             for k in range(8 * whole, take):
                 if (int(data[at + (k >> 3)]) >> (k & 7)) & 1 == 1:
                     _mark(valid, first + k)
