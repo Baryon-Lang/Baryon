@@ -260,6 +260,24 @@ pub enum Builtin {
     /// knows how to copy and reports the rest. The call cannot fail; running out of memory
     /// panics.
     Copy,
+    /// `Array.frombuffer(data, dtype, count, offset)` (decision 0036 as amended, roadmap
+    /// 1.14.6): three arguments, the bytes, an `Array[u8, 1]` passed `Borrow`, then the count
+    /// and the offset, each an `i64` passed `Owned`. The destination is a new `Array[T, 1]`,
+    /// and its `T` is the element type read: a number, a `bool`, a `Fixed` array or a `Copy`
+    /// struct of them. The call skips `offset` bytes, then copies `count` elements, or every
+    /// element to the end of the bytes when `count` is negative; each element is its bytes as
+    /// they lie in memory. A byte read into a `bool` becomes `True` unless it is 0. It panics
+    /// when the offset is not from 0 to the number of bytes, when the bytes after it are
+    /// fewer than `count` elements, or, with a negative `count`, when they are not a whole
+    /// number of elements. The call cannot fail otherwise: it has no error edge. It costs one
+    /// allocation and one copy of the bytes.
+    FromBuffer,
+    /// `a.tobytes()` (decision 0036 as amended, roadmap 1.14.6): one argument, the array, of
+    /// any rank and of elements that own no memory, passed `Borrow`. The destination is a new
+    /// `Array[u8, 1]`: the bytes of every element the array sees, as they lie in memory, in
+    /// row-major order, so a view gives only its own elements. The call cannot fail. It costs
+    /// one allocation and one copy of the elements.
+    ToBytes,
     /// `round(x, digits)` (roadmap 1.13.13): two arguments, each passed `Owned`, the number, an
     /// `f32`, an `f64` or an `i64`, and the digits, an `i64`; the destination has the number's
     /// type. It gives the multiple of `10 ** -digits` nearest the number's exact value, ties to
@@ -348,6 +366,8 @@ impl Builtin {
     /// assert_eq!(mir::Builtin::WallClock.name(), "time.time");
     /// assert_eq!(mir::Builtin::Sort.name(), "sorted");
     /// assert_eq!(mir::Builtin::Copy.name(), "copy through a type parameter");
+    /// assert_eq!(mir::Builtin::FromBuffer.name(), "Array.frombuffer");
+    /// assert_eq!(mir::Builtin::ToBytes.name(), "Array.tobytes");
     /// assert_eq!(mir::Builtin::File(mir::FileMethod::Write).name(), "File.write");
     /// assert_eq!(mir::Builtin::Path(mir::PathMethod::Parent).name(), "Path.parent");
     /// assert_eq!(mir::Builtin::ArrayFile(mir::ArrayFile::ToFile).name(), "Array.tofile");
@@ -390,6 +410,8 @@ impl Builtin {
             Self::WallClock => "time.time",
             Self::Sort => "sorted",
             Self::Copy => "copy through a type parameter",
+            Self::FromBuffer => "Array.frombuffer",
+            Self::ToBytes => "Array.tobytes",
             Self::RoundDigits => "round",
             Self::StandardStream => "standard stream",
             Self::Input => "input",
