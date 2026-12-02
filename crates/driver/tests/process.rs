@@ -82,14 +82,14 @@ error: `sys.path` is not in Baryon yet
    |
 14 |     line = sys.path
    |                ^^^^ not built
-   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd` and `ErrorKind` (decision 0036)
+   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd`, `path.getsize` and `ErrorKind` (decision 0036)
 
 error: `os.environ.setdefault` is not in Baryon yet
   --> main.byn:15:5
    |
 15 |     os.environ.setdefault("A", "B")
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built
-   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd` and `ErrorKind` (decision 0036)"#
+   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd`, `path.getsize` and `ErrorKind` (decision 0036)"#
     );
 }
 

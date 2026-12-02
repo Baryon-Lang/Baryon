@@ -90,6 +90,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   ([Sorting, grouping and joining DataFrames](docs/reference/dataframe-operations.md)).
 - `groupby` with a sum and a mean of 10 million rows takes 0.24 s, down from 0.87 s, with the same
   results bit for bit.
+- `os.path.getsize(path)` gives the size of a file in bytes, as Python's does, from a `str` or a
+  `Path`; a path that names nothing raises `OSError`
+  ([Paths and directories](docs/reference/files-and-processes.md#paths-and-directories)).
 - `Array.frombuffer(data, dtype, count=, offset=)` reads bytes held in an `Array[u8, 1]` as an
   array of numbers, and `a.tobytes()` gives an array's elements as bytes, with NumPy's names.
   Both copy, where NumPy's `frombuffer` gives a view
