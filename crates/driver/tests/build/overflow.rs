@@ -215,3 +215,48 @@ fn release_builds_wrap_generic_array_and_method_arithmetic() {
         )
     );
 }
+
+/// `+=`, `-=` and `*=` on a `T: Number` (roadmap 1.9.80) give what `s = s + v` gives at an
+/// integer, a float and a complex instance and on a field, and the integer instance's `+=`
+/// panics on overflow as `+` does.
+#[test]
+fn generic_in_place_operators_compute_and_are_checked() {
+    let program = "\
+class Acc[T: Number](Struct):
+    s: T
+
+
+def total[T: Number](xs: list[T]) -> T:
+    s = xs[0]
+    for x in xs:
+        s += x
+    s -= xs[0]
+    s *= xs[0]
+    return s
+
+
+def bump[T: Number](a: InOut[Acc[T]], v: T) -> T:
+    a.s += v
+    return a.s
+
+
+def main():
+    print(total([1, 2, 3]), total([1.5, 2.5]), total([1 + 2j, 1j]))
+    p = Acc(2)
+    q = Acc(0.5)
+    print(bump(p, 3), bump(q, 0.25), p.s)
+    big: list[i64] = [4611686018427387904, 4611686018427387904]
+    print(total(big))
+";
+    let directory = package("overflow-in-place-generic", &[("main.byn", program)]).unwrap();
+    let ran = baryon(&["run"], &directory).unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "6 6.0 (-5+5j)\n5 0.75 5\n"
+    );
+    assert_eq!(ran.status.code(), Some(101), "{}", stderr(&ran));
+    assert_eq!(
+        panic_report(&ran),
+        "panic: integer overflow in `+`\n  --> main.byn:8:9\n"
+    );
+}

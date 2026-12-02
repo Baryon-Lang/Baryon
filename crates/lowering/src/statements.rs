@@ -253,11 +253,12 @@ impl<'db> Builder<'db> {
         let ty = self.ty(target);
         let array = self.is_array(ty);
         let float_parameter = self.is_float_parameter(ty);
+        let number_parameter = self.is_number_parameter(ty);
         let syntax = self.tree.node(statement).operator();
         if matches!(ty.kind(self.db), TypeKind::Str) && syntax == Operator::Add {
             return self.append_text(target, value, statement);
         }
-        if !array && !float_parameter && !matches!(ty.kind(self.db), TypeKind::Primitive(_)) {
+        if !array && !number_parameter && !matches!(ty.kind(self.db), TypeKind::Primitive(_)) {
             return self.unsupported(statement, "in-place operators on values other than numbers");
         }
         if syntax == Operator::Power
@@ -298,6 +299,15 @@ impl<'db> Builder<'db> {
         }
         let right = self.operand_as(value, ty);
         let left = Operand::Copy(place.clone());
+        if number_parameter {
+            // As `s = s + v` on a parameter: into a local of its type, which monomorphization
+            // checks for overflow when the instance's type is an integer, even when the target
+            // is a field.
+            let result = self.temporary(ty, statement);
+            self.arithmetic(Place::from(result), operator, (left, right), ty, statement);
+            let result = Rvalue::Use(Operand::Move(Place::from(result)));
+            return self.assign(place, result, statement);
+        }
         self.arithmetic(place, operator, (left, right), ty, statement);
     }
 
