@@ -30,6 +30,7 @@ mod errors;
 mod examples;
 mod fft;
 mod files;
+mod fitpack_splines;
 mod fits;
 mod fitted_splines;
 mod float_generics;

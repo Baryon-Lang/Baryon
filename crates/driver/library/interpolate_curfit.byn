@@ -1,0 +1,391 @@
+"""Dierckx's `curfit` for `interpolate`'s `splrep` (roadmap 3.21.4): the smoothing spline of
+FITPACK, ported from SciPy 1.18's `dfitpack.c` (`curfit` and `fpcurf`) operation for operation,
+so that the knots and coefficients have SciPy's bits.
+
+Given points `(x[i], y[i])` with weights `w[i]` and a smoothing factor `s`, `curfit` looks for
+the spline of degree `k` with as few knots as it can that keeps the weighted residual
+`fp = sum((w[i] * (y[i] - S(x[i])))**2)` at most `s`. It works in two parts:
+
+1. Starting from no inner knots, it fits the least-squares spline on the knots it has by
+   Givens rotations, and while `fp` is still above `s` it adds knots where the residual is
+   largest (`fpknot`). With `s = 0` it starts from the knots of the interpolating spline.
+2. Once a knot set gives `fp < s`, it keeps the knots and looks for the spline that minimizes
+   the jumps of its `k`-th derivative at them (`fpdisc`) with `fp = s`: the least-squares
+   problem with those jumps added at weight `1/p`, solved for `p` by rational interpolation
+   (`fprati`), at most 20 steps, to within `0.001 * s`.
+
+With `iopt = -1` the knots are given and part 1 fits once, which is a least-squares spline.
+
+The compiler reads this file for `<std>/interpolate.byn`; a program cannot import it.
+"""
+
+from interpolate_bspline import de_boor
+from interpolate_fitpack import (
+    fpback,
+    fpchec,
+    fpdisc,
+    fpgivs,
+    fpknot,
+    fprati,
+    fprota,
+    interior_knots,
+)
+
+
+def curfit(
+    iopt: int,
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    w: Array[f64, 1],
+    xb: f64,
+    xe: f64,
+    k: int,
+    s: f64,
+    nest: int,
+    knots: Array[f64, 1],
+) -> tuple[Array[f64, 1], int, Array[f64, 1], f64, int]:
+    """FITPACK's `curfit` with `iopt` 0 or -1: the knots `t`, their count `n`, the
+    coefficients `c` (both `nest` long, the first `n` meaningful), the residual `fp` and the flag
+    `ier`. `ier` is 0 when `fp` is within `0.001 * s` of `s`, -1 for an interpolating spline,
+    -2 for the least-squares polynomial, 1 when `nest` knots were not enough, 2 and 3 when the
+    search for `p` failed or ran out of steps, and 10 or more for bad input (see `fpchec`).
+    With `iopt = -1`, `knots` holds `nest` knots whose inner ones are used; otherwise it is
+    ignored. Costs `(k + 1) * len(x)` numbers and, for each knot set tried, about
+    `k * k * len(x)` operations."""
+    m = len(x)
+    k1 = k + 1
+    k2 = k1 + 1
+    nmin = 2 * k1
+    t: Array[f64, 1] = Array.zeros(nest)
+    c: Array[f64, 1] = Array.zeros(nest)
+    n = nest
+    if k <= 0 or k > 5 or m < k1 or nest < nmin or xb > x[0] or xe < x[m - 1]:
+        return (t, n, c, 0.0, 10)
+    for i in range(1, m):
+        if x[i - 1] > x[i]:
+            return (t, n, c, 0.0, 10)
+    ier = 10
+    if iopt >= 0:
+        if s < 0.0 or (s == 0.0 and nest < m + k1):
+            return (t, n, c, 0.0, 10)
+        ier = 0
+    else:
+        for i in range(nest):
+            t[i] = knots[i]
+        j = n
+        for i in range(k1):
+            t[i] = xb
+            t[j - 1] = xe
+            j -= 1
+        ier = fpchec(x, m, t, n, k)
+        if ier != 0:
+            return (t, n, c, 0.0, ier)
+    n, fp, ier = _fpcurf(iopt, x, y, w, xb, xe, k, s, nest, n, ier, t, c)
+    return (t, n, c, fp, ier)
+
+
+def _fpcurf(
+    iopt: int,
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    w: Array[f64, 1],
+    xb: f64,
+    xe: f64,
+    k: int,
+    s: f64,
+    nest: int,
+    n_start: int,
+    ier_start: int,
+    t: InOut[Array[f64, 1]],
+    c: InOut[Array[f64, 1]],
+) -> tuple[int, f64, int]:
+    """FITPACK's `fpcurf`, the two parts the file's documentation sets out, for input `curfit`
+    has checked: fills the knots `t` and coefficients `c` and returns `n`, `fp` and `ier`.
+    `a` is the triangle of the rotated observation matrix, `q` the B-spline values at each
+    point, `z` the rotated right-hand side, `fpint` the residual each knot interval holds and
+    `nrdata` the points inside it."""
+    m = len(x)
+    k1 = k + 1
+    k2 = k1 + 1
+    nmin = 2 * k1
+    nmax = m + k1
+    n = n_start
+    ier = ier_start
+    acc = 0.0
+    fp = 0.0
+    fp0 = 0.0
+    fpold = 0.0
+    fpms = 0.0
+    nplus = 0
+    fpint: Array[f64, 1] = Array.zeros(nest)
+    z: Array[f64, 1] = Array.zeros(nest)
+    a: Array[f64, 1] = Array.zeros(nest * k1)
+    b: Array[f64, 1] = Array.zeros(nest * k2)
+    g: Array[f64, 1] = Array.zeros(nest * k2)
+    q: Array[f64, 1] = Array.zeros(m * k1)
+    h: Array[f64, 1] = Array.zeros(2 * k + 2)
+    nrdata: list[int] = []
+    for i in range(nest):
+        nrdata.append(0)
+    if iopt >= 0:
+        acc = 0.001 * s
+        if s > 0.0:
+            n = nmin
+            nrdata[0] = m - 2
+        else:
+            n = nmax
+            if nmax > nest:
+                return (n, fp, 1)
+            interior_knots(x, m, k, t)
+    # Part 1: least-squares splines on more and more knots, until `fp` falls below `s`. A
+    # pass that reaches `nmax` knots starts again from the interpolating spline's knots.
+    restart = True
+    while restart:
+        restart = False
+        for iteration in range(1, m + 1):
+            if n == nmin:
+                ier = -2
+            nrint = n - nmin + 1
+            nk1 = n - k1
+            i = n
+            for j in range(1, k1 + 1):
+                t[j - 1] = xb
+                t[i - 1] = xe
+                i -= 1
+            fp = 0.0
+            for i in range(nk1):
+                z[i] = 0.0
+                for j in range(k1):
+                    a[i + j * nest] = 0.0
+            l = k1
+            for it in range(1, m + 1):
+                xi = x[it - 1]
+                wi = w[it - 1]
+                yi = y[it - 1] * wi
+                while not (xi < t[l] or l == nk1):
+                    l += 1
+                de_boor(t, xi, k, l - 1, 0, h)
+                for i in range(1, k1 + 1):
+                    q[(it - 1) + (i - 1) * m] = h[i - 1]
+                    h[i - 1] = h[i - 1] * wi
+                j = l - k1
+                for i in range(1, k1 + 1):
+                    j += 1
+                    piv = h[i - 1]
+                    if piv == 0.0:
+                        continue
+                    diagonal, cosine, sine = fpgivs(piv, a[j - 1])
+                    a[j - 1] = diagonal
+                    yi, rotated = fprota(cosine, sine, yi, z[j - 1])
+                    z[j - 1] = rotated
+                    if i == k1:
+                        break
+                    i2 = 1
+                    for i1 in range(i + 1, k1 + 1):
+                        i2 += 1
+                        entry = (j - 1) + (i2 - 1) * nest
+                        row, rotated = fprota(cosine, sine, h[i1 - 1], a[entry])
+                        h[i1 - 1] = row
+                        a[entry] = rotated
+                fp = fp + yi * yi
+            if ier == -2:
+                fp0 = fp
+            fpint[n - 1] = fp0
+            fpint[n - 2] = fpold
+            nrdata[n - 1] = nplus
+            for i in range(nk1):
+                c[i] = z[i]
+            fpback(a, nk1, k1, nest, c)
+            if iopt < 0:
+                return (n, fp, ier)
+            fpms = fp - s
+            if abs(fpms) < acc:
+                return (n, fp, ier)
+            if fpms < 0.0:
+                break
+            if n == nmax:
+                return (n, fp, -1)
+            if n == nest:
+                return (n, fp, 1)
+            if ier == 0:
+                npl1 = nplus * 2
+                if fpold - fp > acc:
+                    estimate = f64(nplus) * fpms / (fpold - fp)
+                    npl1 = 2147483647
+                    if estimate <= 2147483647.0:
+                        npl1 = int(estimate)
+                least = nplus // 2
+                if least < 1:
+                    least = 1
+                if npl1 > least:
+                    least = npl1
+                nplus = nplus * 2
+                if least < nplus:
+                    nplus = least
+            else:
+                nplus = 1
+                ier = 0
+            fpold = fp
+            _interval_residuals(x, y, w, t, c, q, m, k, nk1, nrint, fpint)
+            for added in range(nplus):
+                fpknot(x, t, n, fpint, nrdata, nrint)
+                n += 1
+                nrint += 1
+                if n == nmax:
+                    interior_knots(x, m, k, t)
+                    restart = True
+                    break
+                if n == nest:
+                    break
+            if restart:
+                break
+    if ier == -2:
+        return (n, fp, ier)
+    # Part 2: the smoothing spline on these knots with `fp = s`, found by iterating on `p`.
+    nk1 = n - k1
+    fpdisc(t, n, k2, nest, b)
+    p1 = 0.0
+    f1 = fp0 - s
+    p3 = -1.0
+    f3 = fpms
+    p = 0.0
+    for i in range(nk1):
+        p = p + a[i]
+    p = f64(nk1) / p
+    ich1 = 0
+    ich3 = 0
+    n8 = n - nmin
+    for iteration in range(1, 21):
+        pinv = 1.0 / p
+        for i in range(nk1):
+            c[i] = z[i]
+            g[i + (k2 - 1) * nest] = 0.0
+            for j in range(k1):
+                g[i + j * nest] = a[i + j * nest]
+        for it in range(1, n8 + 1):
+            for i in range(1, k2 + 1):
+                h[i - 1] = b[(it - 1) + (i - 1) * nest] * pinv
+            yi = 0.0
+            for j in range(it, nk1 + 1):
+                diagonal, cosine, sine = fpgivs(h[0], g[j - 1])
+                g[j - 1] = diagonal
+                yi, rotated = fprota(cosine, sine, yi, c[j - 1])
+                c[j - 1] = rotated
+                if j == nk1:
+                    break
+                i2 = k1
+                if j > n8:
+                    i2 = nk1 - j
+                for i in range(1, i2 + 1):
+                    entry = (j - 1) + i * nest
+                    row, rotated = fprota(cosine, sine, h[i], g[entry])
+                    h[i - 1] = row
+                    g[entry] = rotated
+                h[i2] = 0.0
+        fpback(g, nk1, k2, nest, c)
+        fp = _residual(x, y, w, t, c, q, m, k, nk1)
+        fpms = fp - s
+        if abs(fpms) < acc:
+            return (n, fp, ier)
+        if iteration == 20:
+            return (n, fp, 3)
+        p2 = p
+        f2 = fpms
+        if ich3 == 0:
+            if f2 - f3 > acc:
+                if f2 < 0.0:
+                    ich3 = 1
+            else:
+                p3 = p2
+                f3 = f2
+                p = p * 0.04
+                if p <= p1:
+                    p = p1 * 0.9 + p2 * 0.1
+                continue
+        if ich1 == 0:
+            if f1 - f2 > acc:
+                if f2 > 0.0:
+                    ich1 = 1
+            else:
+                p1 = p2
+                f1 = f2
+                p = p / 0.04
+                if p3 < 0.0:
+                    continue
+                if p >= p3:
+                    p = p2 * 0.1 + p3 * 0.9
+                continue
+        if f2 >= f1 or f2 <= f3:
+            return (n, fp, 2)
+        p, p1, f1, p3, f3 = fprati(p1, f1, p2, f2, p3, f3)
+    return (n, fp, ier)
+
+
+def _interval_residuals(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    w: Array[f64, 1],
+    t: Array[f64, 1],
+    c: Array[f64, 1],
+    q: Array[f64, 1],
+    m: int,
+    k: int,
+    nk1: int,
+    nrint: int,
+    fpint: InOut[Array[f64, 1]],
+):
+    """The weighted squared residual of each knot interval into `fpint`, as `fpcurf` finds
+    where to add knots: a point on a knot gives half its residual to each side."""
+    k1 = k + 1
+    fpart = 0.0
+    i = 1
+    l = k1 + 1
+    new = False
+    for it in range(1, m + 1):
+        if not (x[it - 1] < t[l - 1] or l > nk1):
+            new = True
+            l += 1
+        term = 0.0
+        l0 = l - k1 - 1
+        for j in range(1, k1 + 1):
+            l0 += 1
+            term = term + c[l0 - 1] * q[(it - 1) + (j - 1) * m]
+        term = w[it - 1] * (term - y[it - 1])
+        term = term * term
+        fpart = fpart + term
+        if new:
+            store = term * 0.5
+            fpint[i - 1] = fpart - store
+            i += 1
+            fpart = store
+            new = False
+    fpint[nrint - 1] = fpart
+
+
+def _residual(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    w: Array[f64, 1],
+    t: Array[f64, 1],
+    c: Array[f64, 1],
+    q: Array[f64, 1],
+    m: int,
+    k: int,
+    nk1: int,
+) -> f64:
+    """`fp`, the weighted sum of squared residuals of the spline with coefficients `c`, from the
+    B-spline values `q` that part 1 stored for each point."""
+    k1 = k + 1
+    fp = 0.0
+    l = k1 + 1
+    for it in range(1, m + 1):
+        if not (x[it - 1] < t[l - 1] or l > nk1):
+            l += 1
+        l0 = l - k1 - 1
+        term = 0.0
+        for j in range(1, k1 + 1):
+            l0 += 1
+            term = term + c[l0 - 1] * q[(it - 1) + (j - 1) * m]
+        term = w[it - 1] * (term - y[it - 1])
+        fp = fp + term * term
+    return fp
