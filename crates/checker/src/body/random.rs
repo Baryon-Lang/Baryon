@@ -88,6 +88,12 @@ impl<'db> Body<'db> {
                 )
             }
             (StandardType::File, _) => self.file_method(node, method, arguments),
+            // Only the standard library names it, and calls none of its methods.
+            (StandardType::Hdf5Writer, _) => {
+                self.untyped(arguments);
+                let message = format!("`_Writer` has no method `{method}`");
+                self.lowerer.error(node, &message, "not defined", None)
+            }
         }
     }
 }
