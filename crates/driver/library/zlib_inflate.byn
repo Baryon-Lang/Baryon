@@ -1,0 +1,479 @@
+"""Internal file of `zlib` (decision 0049): the deflate decoder (RFC 1951), which `zlib`'s
+`decompress`, `Decompress` and the gzip and zlib containers run, and the bit reader, output
+buffer and Huffman tables it uses. A program cannot import this file.
+
+`inflate` decodes a whole stream and `block` one block, so that `Decompress` can stop between
+blocks when its input runs out. Most of the time goes in `_huffman_fast`, the loop that decodes
+the symbols of a block. `zlib`'s encoder uses `reverse` too.
+"""
+
+
+class Bits(Struct):
+    """Where a decoder stands in its input: DEFLATE reads bits from the lowest bit of each byte
+    up, so bits not yet used wait in `buffer`, lowest first. Above its lowest `count` bits,
+    `buffer` holds zeros or, after `_loaded`, the input's own next bits from byte `position`
+    on, so loading those bytes again sets bits that are already set."""
+
+    position: int  # the next byte of the input to load into `buffer`
+    buffer: int  # bits loaded and not yet used, the next one lowest; bit 63 is always clear
+    count: int  # how many bits `buffer` holds, at most 63
+
+
+class Output(Struct):
+    """The bytes decoded so far: the first `length` bytes of `data`, whose length doubles when
+    it fills, so n bytes cost O(n) copying in all."""
+
+    data: Array[u8, 1]
+    length: int
+
+
+class _Table(Struct):
+    """A Huffman code as a table read by the next `bits` input bits: entry `i` is
+    `symbol * 16 + length` for the code whose reversed bits start `i`, or 0 where no code does.
+    `bits` is the longest code's length, at most 15, so the table has 2 ** bits entries."""
+
+    entries: Array[i32, 1]
+    bits: int
+
+
+def _fill(bits: InOut[Bits], data: Array[u8, 1], n: int):
+    """Loads bytes until `bits` holds at least `n` bits or the input ends."""
+    while bits.count < n and bits.position < len(data):
+        bits.buffer = bits.buffer | (int(data[bits.position]) << bits.count)
+        bits.position += 1
+        bits.count += 8
+
+
+def _take(bits: InOut[Bits], data: Array[u8, 1], n: int) -> int:
+    """The next `n` bits as a number, first bit lowest, or -1 when the input ends first."""
+    _fill(bits, data, n)
+    if bits.count < n:
+        return -1
+    value = bits.buffer & ((1 << n) - 1)
+    bits.buffer = bits.buffer >> n
+    bits.count -= n
+    return value
+
+
+def reverse(code: int, length: int) -> int:
+    """`code`'s lowest `length` bits in the opposite order."""
+    reversed = 0
+    for _ in range(length):
+        reversed = (reversed << 1) | (code & 1)
+        code = code >> 1
+    return reversed
+
+
+def _table(lengths: Array[i32, 1], start: int, count: int, kind: int) -> _Table:
+    """The table of the canonical Huffman code whose code lengths are
+    `lengths[start:start + count]` (RFC 1951, section 3.2.2). `kind` is 0 for the code-length
+    code, which must be complete, and 1 for the literal/length and distance codes, which may be
+    incomplete only when they have a single code, of length 1, as zlib allows. Gives a table of
+    `bits` -1 for a set of lengths that is over-subscribed or wrongly incomplete."""
+    counts = Array.zeros(16, int)
+    longest = 0
+    for symbol in range(count):
+        length = int(lengths[start + symbol])
+        counts[length] += 1
+        if length > longest:
+            longest = length
+    if longest == 0:
+        return _Table(Array.zeros(2, i32), 1)
+    left = 1
+    for length in range(1, 16):
+        left = (left << 1) - counts[length]
+        if left < 0:
+            return _Table(Array.zeros(1, i32), -1)
+    if left > 0 and (kind == 0 or longest != 1):
+        return _Table(Array.zeros(1, i32), -1)
+    counts[0] = 0
+    next_code = Array.zeros(16, int)
+    code = 0
+    for length in range(1, 16):
+        code = (code + counts[length - 1]) << 1
+        next_code[length] = code
+    size = 1 << longest
+    entries = Array.zeros(size, i32)
+    for symbol in range(count):
+        length = int(lengths[start + symbol])
+        if length > 0:
+            first = reverse(next_code[length], length)
+            next_code[length] += 1
+            entry = i32(symbol * 16 + length)
+            step = 1 << length
+            index = first
+            while index < size:
+                entries[index] = entry
+                index += step
+    return _Table(entries, longest)
+
+
+def _decode(bits: InOut[Bits], data: Array[u8, 1], table: _Table) -> int:
+    """The next symbol of `table`'s code, -1 when the input ends inside it, or -2 for bits that
+    start no code."""
+    _fill(bits, data, table.bits)
+    entry = int(table.entries[bits.buffer & ((1 << table.bits) - 1)])
+    length = entry & 15
+    if length == 0:
+        if bits.count < table.bits:
+            return -1
+        return -2
+    if length > bits.count:
+        return -1
+    bits.buffer = bits.buffer >> length
+    bits.count -= length
+    return entry >> 4
+
+
+def _reserve(output: InOut[Output], extra: int):
+    """Makes room for `extra` more bytes, doubling the buffer as needed."""
+    needed = output.length + extra
+    if needed <= len(output.data):
+        return
+    size = 2 * len(output.data)
+    if size < needed:
+        size = needed
+    grown = Array.zeros(size, u8)
+    grown[0 : output.length] = output.data[0 : output.length]
+    output.data = grown
+
+
+def _stored(bits: InOut[Bits], data: Array[u8, 1], output: InOut[Output]) -> int:
+    """Copies a stored block (RFC 1951, section 3.2.4), from the byte after its header; gives
+    an error code, 0 for none."""
+    bits.buffer = bits.buffer >> (bits.count & 7)
+    bits.count -= bits.count & 7
+    length = _take(bits, data, 16)
+    complement = _take(bits, data, 16)
+    if complement < 0:
+        return 1
+    if length != (complement ^ 65535):
+        return 3
+    # Whole bytes still in the buffer were loaded ahead; step back so the copy starts there.
+    bits.position -= bits.count >> 3
+    bits.buffer = 0
+    bits.count = 0
+    if bits.position + length > len(data):
+        return 1
+    _reserve(output, length)
+    start = bits.position
+    output.data[output.length : output.length + length] = data[start : start + length]
+    output.length += length
+    bits.position += length
+    return 0
+
+
+def _huffman(
+    bits: InOut[Bits],
+    data: Array[u8, 1],
+    output: InOut[Output],
+    literals: _Table,
+    distances: _Table,
+    bases: Array[i32, 1],
+) -> int:
+    """Decodes one block coded with `literals` and `distances` up to its end-of-block symbol
+    (RFC 1951, section 3.2.5); gives an error code, 0 for none. `bases` holds each length
+    symbol's base and extra bits, then each distance symbol's.
+
+    `_huffman_fast` decodes most of the block; this loop finishes it, near the end of the input
+    or of the output buffer, a symbol at a time, checking for the end of the input."""
+    error = _huffman_fast(bits, data, output, literals, distances, bases)
+    if error >= 0:
+        return error
+    while True:
+        symbol = _decode(bits, data, literals)
+        if symbol < 0:
+            return 1 if symbol == -1 else 10
+        if symbol < 256:
+            if output.length == len(output.data):
+                _reserve(output, 1)
+            output.data[output.length] = u8(symbol)
+            output.length += 1
+        elif symbol == 256:
+            return 0
+        else:
+            symbol -= 257
+            if symbol >= 29:
+                return 10
+            extra = _take(bits, data, int(bases[29 + symbol]))
+            if extra < 0:
+                return 1
+            length = int(bases[symbol]) + extra
+            code = _decode(bits, data, distances)
+            if code < 0:
+                return 1 if code == -1 else 11
+            if code >= 30:
+                return 11
+            extra = _take(bits, data, int(bases[88 + code]))
+            if extra < 0:
+                return 1
+            distance = int(bases[58 + code]) + extra
+            if distance > output.length:
+                return 12
+            _reserve(output, length)
+            source = output.length - distance
+            for i in range(length):
+                output.data[output.length + i] = output.data[source + i]
+            output.length += length
+
+
+def _huffman_fast(
+    bits: InOut[Bits],
+    data: Array[u8, 1],
+    output: InOut[Output],
+    literals: _Table,
+    distances: _Table,
+    bases: Array[i32, 1],
+) -> int:
+    """Decodes as `_huffman` does while 16 or more input bytes remain and the output has room
+    for the longest match, 258 bytes; gives an error code, 0 at the end of the block, or -1
+    when it stops early and `_huffman` must go on, growing the output as it needs to.
+
+    It is the decoder's hot loop, so it keeps the bit buffer and output length in local
+    variables, checks for the end of the input and of the output once per symbol, and loads 7
+    bytes at once with `_loaded` when fewer bits are left than the next step can use: 30 for
+    two literals or a length (15 + 15, or 15 + 5), 28 for a distance (15 + 13)."""
+    buffer = bits.buffer
+    count = bits.count
+    position = bits.position
+    length = output.length
+    literal_mask = (1 << literals.bits) - 1
+    distance_mask = (1 << distances.bits) - 1
+    error = -1
+    while position + 16 <= len(data):
+        if count < 30:
+            buffer = _loaded(data, position, buffer, count)
+            position += (63 - count) >> 3
+            count = count | 56
+        if length + 258 > len(output.data):
+            break
+        entry = int(literals.entries[buffer & literal_mask])
+        size = entry & 15
+        if size == 0:
+            error = 10
+            break
+        buffer = buffer >> size
+        count -= size
+        symbol = entry >> 4
+        if symbol < 256:
+            output.data[length] = u8(symbol)
+            length += 1
+            # Most symbols of hard-to-compress data are literals: take a second one now, from
+            # the bits already loaded, when it is one.
+            entry = int(literals.entries[buffer & literal_mask])
+            size = entry & 15
+            if size == 0 or size > count or entry >= 4096:
+                continue
+            buffer = buffer >> size
+            count -= size
+            output.data[length] = u8(entry >> 4)
+            length += 1
+            continue
+        if symbol == 256:
+            error = 0
+            break
+        symbol -= 257
+        if symbol >= 29:
+            error = 10
+            break
+        extra = int(bases[29 + symbol])
+        run = int(bases[symbol]) + (buffer & ((1 << extra) - 1))
+        buffer = buffer >> extra
+        count -= extra
+        if count < 28:
+            buffer = _loaded(data, position, buffer, count)
+            position += (63 - count) >> 3
+            count = count | 56
+        entry = int(distances.entries[buffer & distance_mask])
+        size = entry & 15
+        code = entry >> 4
+        if size == 0 or code >= 30:
+            error = 11
+            break
+        buffer = buffer >> size
+        extra = int(bases[88 + code])
+        distance = int(bases[58 + code]) + (buffer & ((1 << extra) - 1))
+        buffer = buffer >> extra
+        count -= size + extra
+        if distance > length:
+            error = 12
+            break
+        source = length - distance
+        if distance >= run and run >= 32:
+            output.data[length : length + run] = output.data[source : source + run]
+        else:
+            for i in range(run):
+                output.data[length + i] = output.data[source + i]
+        length += run
+    bits.buffer = buffer
+    bits.count = count
+    bits.position = position
+    output.length = length
+    return error
+
+
+def _loaded(data: Array[u8, 1], position: int, buffer: int, count: int) -> int:
+    """`buffer`, which holds `count` bits, with the next input bits from byte `position` added
+    above them to 56 bits or more. The caller moves `position` on by the whole bytes that
+    adds, `(63 - count) >> 3`, and sets `count` to `count | 56`; bits loaded above that are the
+    input's own next bits. Reads 7 bytes, which must be there, and keeps bit 63 clear."""
+    word = int(data[position]) | (int(data[position + 1]) << 8)
+    word = word | (int(data[position + 2]) << 16) | (int(data[position + 3]) << 24)
+    word = word | (int(data[position + 4]) << 32) | (int(data[position + 5]) << 40)
+    word = word | (int(data[position + 6]) << 48)
+    return buffer | ((word & (0x7FFFFFFFFFFFFFFF >> count)) << count)
+
+
+def symbol_bases() -> Array[i32, 1]:
+    """The base lengths of length symbols 257 to 285 (29 entries), their extra bits (29), the base
+    distances of distance codes 0 to 29 (30) and their extra bits (30), from RFC 1951's tables."""
+    bases = Array.zeros(118, i32)
+    length = 3
+    for symbol in range(28):
+        extra = 0 if symbol < 8 else (symbol - 4) // 4
+        bases[symbol] = i32(length)
+        bases[29 + symbol] = i32(extra)
+        length += 1 << extra
+    bases[28] = i32(258)
+    bases[57] = i32(0)
+    distance = 1
+    for code in range(30):
+        extra = 0 if code < 4 else (code - 2) // 2
+        bases[58 + code] = i32(distance)
+        bases[88 + code] = i32(extra)
+        distance += 1 << extra
+    return bases
+
+
+def _failed(error: int) -> tuple[_Table, _Table, int]:
+    """What `_dynamic` gives for error code `error`: two empty tables and the code."""
+    return (_Table(Array.zeros(1, i32), -1), _Table(Array.zeros(1, i32), -1), error)
+
+
+def _dynamic(bits: InOut[Bits], data: Array[u8, 1]) -> tuple[_Table, _Table, int]:
+    """Reads a dynamic block's code definitions (RFC 1951, section 3.2.7): the literal/length
+    and distance tables, and an error code, 0 for none."""
+    literal_count = _take(bits, data, 5)
+    distance_count = _take(bits, data, 5)
+    code_count = _take(bits, data, 4)
+    if code_count < 0:
+        return _failed(1)
+    literal_count += 257
+    distance_count += 1
+    code_count += 4
+    if literal_count > 286 or distance_count > 30:
+        return _failed(4)
+    order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
+    code_lengths = Array.zeros(19, i32)
+    for i in range(code_count):
+        length = _take(bits, data, 3)
+        if length < 0:
+            return _failed(1)
+        code_lengths[order[i]] = i32(length)
+    codes = _table(code_lengths, 0, 19, 0)
+    if codes.bits < 0:
+        return _failed(5)
+    total = literal_count + distance_count
+    lengths = Array.zeros(total, i32)
+    filled = 0
+    while filled < total:
+        symbol = _decode(bits, data, codes)
+        if symbol == -1:
+            return _failed(1)
+        if symbol < 0:
+            return _failed(5)
+        if symbol < 16:
+            lengths[filled] = i32(symbol)
+            filled += 1
+        else:
+            repeated = 0
+            times = 0
+            if symbol == 16:
+                if filled == 0:
+                    return _failed(6)
+                repeated = int(lengths[filled - 1])
+                times = 3 + _take(bits, data, 2)
+                if times < 3:
+                    return _failed(1)
+            elif symbol == 17:
+                times = 3 + _take(bits, data, 3)
+                if times < 3:
+                    return _failed(1)
+            else:
+                times = 11 + _take(bits, data, 7)
+                if times < 11:
+                    return _failed(1)
+            if filled + times > total:
+                return _failed(6)
+            for _ in range(times):
+                lengths[filled] = i32(repeated)
+                filled += 1
+    if lengths[256] == 0:
+        return _failed(7)
+    literals = _table(lengths, 0, literal_count, 1)
+    if literals.bits < 0:
+        return _failed(8)
+    distances = _table(lengths, literal_count, distance_count, 1)
+    if distances.bits < 0:
+        return _failed(9)
+    return (literals, distances, 0)
+
+
+def fixed_tables() -> tuple[_Table, _Table]:
+    """The fixed literal/length and distance tables of RFC 1951, section 3.2.6."""
+    lengths = Array.zeros(320, i32)
+    for symbol in range(288):
+        if symbol < 144:
+            lengths[symbol] = i32(8)
+        elif symbol < 256:
+            lengths[symbol] = i32(9)
+        elif symbol < 280:
+            lengths[symbol] = i32(7)
+        else:
+            lengths[symbol] = i32(8)
+    for code in range(32):
+        lengths[288 + code] = i32(5)
+    return (_table(lengths, 0, 288, 1), _table(lengths, 288, 32, 1))
+
+
+def inflate(data: Array[u8, 1], start: int, output: InOut[Output]) -> tuple[int, int]:
+    """Decodes the raw DEFLATE stream (RFC 1951) that starts at byte `start` of `data`, adding
+    its bytes to `output`. Gives the error code, 0 for none, and the position of the first byte
+    after the stream."""
+    bits = Bits(start, 0, 0)
+    bases = symbol_bases()
+    fixed = fixed_tables()
+    final = False
+    while not final:
+        error, final = block(bits, data, output, bases, fixed)
+        if error != 0:
+            return (error, bits.position)
+    return (0, bits.position - (bits.count >> 3))
+
+
+def block(
+    bits: InOut[Bits],
+    data: Array[u8, 1],
+    output: InOut[Output],
+    bases: Array[i32, 1],
+    fixed: tuple[_Table, _Table],
+) -> tuple[int, bool]:
+    """Decodes the one DEFLATE block that starts at `bits` into `output`: its 3-bit header,
+    then a stored, fixed-code or dynamic-code body. Gives the error code, 0 for none, and
+    whether the block is the stream's last."""
+    header = _take(bits, data, 3)
+    if header < 0:
+        return (1, False)
+    kind = header >> 1
+    error = 0
+    if kind == 0:
+        error = _stored(bits, data, output)
+    elif kind == 1:
+        error = _huffman(bits, data, output, fixed[0], fixed[1], bases)
+    elif kind == 2:
+        literals, distances, error = _dynamic(bits, data)
+        if error == 0:
+            error = _huffman(bits, data, output, literals, distances, bases)
+    else:
+        error = 2
+    return (error, header & 1 == 1)
