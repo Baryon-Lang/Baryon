@@ -118,10 +118,10 @@ def splev(
     coefficients than `n`, or, with `ext=2`, an `x` outside the spline. Costs a walk along the
     knots and about `k * k` operations, and with a derivative `der * len(t)` more.
     """
-    return _evaluate(tck[0], tck[1], tck[2], x, der, ext)
+    return evaluate_tck(tck[0], tck[1], tck[2], x, der, ext)
 
 
-def _evaluate(t: Array[f64, 1], c: Array[f64, 1], k: int, x: f64, der: int, ext: int) -> f64:
+def evaluate_tck(t: Array[f64, 1], c: Array[f64, 1], k: int, x: f64, der: int, ext: int) -> f64:
     """`splev` on the parts of `tck`, FITPACK's `splev` for `der = 0` and `splder` otherwise,
     after the checks of SciPy's wrappers."""
     assert 0 <= der and der <= k, f"0<=der={der}<=k={k} must hold"

@@ -42,6 +42,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   and `splev(x, tck, der, ext)`, its value or a derivative at one point. Knots, coefficients
   and values have SciPy's bits
   ([`splrep` and `splev`](docs/reference/interpolation.md#splrep-and-splev))
+- `interpolate` gains `UnivariateSpline(x, y, w, bbox, k, s, ext)`, the FITPACK smoothing spline
+  as an object, with `InterpolatedUnivariateSpline` and `LSQUnivariateSpline`: calls with a
+  derivative order and `ext`, `get_knots`, `get_coeffs`, `get_residual`, `integral` and
+  `set_smoothing_factor`, all with SciPy's bits
+  ([`UnivariateSpline`](docs/reference/interpolation.md#univariatespline))
 - `solve_ivp` finds events: `events=` takes one function returning each event's value, and
   `terminal=` and `direction=` lists on the call say which events stop the run and which
   crossings count. Times and states come back in `t_events` and `y_events`, located by SciPy's
