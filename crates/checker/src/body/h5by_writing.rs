@@ -29,7 +29,14 @@ const WRITE_ERRORS: [&str; 2] = ["OSError", "ValueError"];
 const LOOKUP_ERRORS: [&str; 3] = ["OSError", "ValueError", "KeyError"];
 
 /// The keyword arguments `create_dataset` takes so far.
-const DATASET_KEYWORDS: [&str; 4] = ["data", "chunks", "shuffle", "fletcher32"];
+const DATASET_KEYWORDS: [&str; 6] = [
+    "data",
+    "chunks",
+    "shuffle",
+    "fletcher32",
+    "compression",
+    "compression_opts",
+];
 
 impl<'db> Body<'db> {
     /// `value.create_group(...)` or `value.create_dataset(...)`, the call `node`, when `value`
@@ -132,7 +139,8 @@ impl<'db> Body<'db> {
     /// `create_dataset(name, data=values, ...)`, the call `node` on the `File` `file`, or on
     /// `f[path]` when `path` is given: a built-in call, `h5by.create_dataset`, whose recorded
     /// arguments are the file, the path or `None`, the name, the values, then `chunks=`,
-    /// `shuffle=` and `fletcher32=`, each `None` when left out.
+    /// `shuffle=`, `fletcher32=`, `compression=` and `compression_opts=`, each `None` when
+    /// left out.
     fn create_dataset(
         &mut self,
         node: NodeId,
@@ -140,31 +148,22 @@ impl<'db> Body<'db> {
         path: Option<NodeId>,
         arguments: &Arguments,
     ) -> Type<'db> {
-        let mut given: [Option<NodeId>; 4] = [None; 4];
+        let mut given: [Option<NodeId>; 6] = [None; 6];
         let mut wrong = arguments.positional.len() != 1;
         for &(keyword, value) in &arguments.keywords {
             let text = self.tree.text(keyword, self.text);
-            if text == "compression" {
-                self.untyped(arguments);
-                return self.lowerer.error(
-                    keyword,
-                    "`compression` is not written yet",
-                    "not built yet",
-                    Some("gzip datasets come later in roadmap row 3.14.6.2"),
-                );
-            }
             match DATASET_KEYWORDS.iter().position(|&known| known == text) {
                 Some(position) => wrong |= given[position].replace(value).is_some(),
                 None => wrong = true,
             }
         }
-        let [data, chunks, shuffle, fletcher32] = given;
+        let [data, chunks, shuffle, fletcher32, compression, level] = given;
         let (Some(data), false) = (data, wrong) else {
             self.untyped(arguments);
             return self.wrong_arguments(
                 node,
-                "`create_dataset` takes a name, `data=`, and `chunks=`, `shuffle=` and \
-                 `fletcher32=`",
+                "`create_dataset` takes a name, `data=`, and `chunks=`, `shuffle=`, \
+                 `fletcher32=`, `compression=` and `compression_opts=`",
             );
         };
         let text = Type::new(self.db, TypeKind::Str);
@@ -185,6 +184,7 @@ impl<'db> Body<'db> {
             let found = self.expression(flag, Some(boolean));
             self.expect(flag, boolean, found, "a filter is");
         }
+        self.compression(compression, level);
         let call = Call {
             callee: Callee::Builtin("h5by.create_dataset".to_owned()),
             type_arguments: Vec::new(),
@@ -196,6 +196,8 @@ impl<'db> Body<'db> {
                 chunks,
                 shuffle,
                 fletcher32,
+                compression,
+                level,
             ]
             .into_iter()
             .map(|node| node.map(Key))
@@ -209,26 +211,6 @@ impl<'db> Body<'db> {
             &WRITE_ERRORS
         };
         self.raises_library_errors(node, nothing, errors)
-    }
-
-    /// Checks `chunks=`, which lowering reads as written: `True` for h5py's guess, a length,
-    /// or a tuple of lengths, each an integer literal.
-    fn chunks(&mut self, chunks: NodeId) {
-        let literal = |node: NodeId| self.tree.kind(node) == SyntaxKind::Integer;
-        let fits = match self.tree.kind(chunks) {
-            SyntaxKind::True | SyntaxKind::Integer => true,
-            SyntaxKind::Tuple => self.tree.children_with(chunks, Role::Item).all(literal),
-            _ => false,
-        };
-        self.expression(chunks, None);
-        if !fits {
-            self.lowerer.error(
-                chunks,
-                "`chunks=` is written as `True` or as lengths",
-                "not lengths written out",
-                Some("for example `chunks=(100, 10)` or `chunks=True` for h5py's guess"),
-            );
-        }
     }
 
     /// Checks `value` as an array of numbers that `what` is written from.
