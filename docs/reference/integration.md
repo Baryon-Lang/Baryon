@@ -207,9 +207,11 @@ step counts SciPy gives for the same call.
 | `t_eval` | The times to report the state at, an `Array[f64, 1]` within `t_span` and in the run's direction; `None` reports every step | `None` |
 | `dense_output` | Whether to keep each step's interpolant, so `sol(t)` gives the state at any time (see below) | `False` |
 | `args` | A tuple passed on to `fun` after `t` and `y` | `()` |
+| `events` | A function `events(t, y, *args)` whose zero crossings to find, passed by keyword (see [Events](#events)) | none |
 | `first_step` | The size of the first step; `None` picks it by SciPy's rule | `None` |
 | `max_step` | The longest step allowed | `inf` |
 | `rtol`, `atol` | Each step keeps its error in each element below `atol + rtol * abs(y)`; `rtol` below 2.2e-14 is raised to it | `1e-3`, `1e-6` |
+| `terminal`, `direction` | With `events`, which events stop the run and which crossings count (see [Events](#events)) | `None` |
 
 The result is an `OdeResult` with SciPy's 11 fields, read as attributes:
 
@@ -219,9 +221,9 @@ The result is an `OdeResult` with SciPy's 11 fields, read as attributes:
 | `y` | The state at each time, an `Array[f64, 2]` of shape `(len(y0), len(t))`; an `f64` state has length 1 |
 | `nfev` | How many times `fun` was called |
 | `njev`, `nlu` | Jacobians computed and LU factorizations made: 0 for RK45 and DOP853 |
-| `status`, `success`, `message` | 0, `True` and SciPy's text when the run reached `t_bound`; -1 and `False` when it failed |
+| `status`, `success`, `message` | 0, `True` and SciPy's text when the run reached `t_bound`; 1, `True` and `A termination event occurred.` when a terminal event stopped it; -1 and `False` when it failed |
 | `sol` | The continuous solution, an `OdeSolution` with `dense_output=True` and `None` without |
-| `t_events`, `y_events` | `None`, since `events=` is not built yet (roadmap 3.19.9) |
+| `t_events`, `y_events` | With `events`, a list with one entry for each event: its times, an `Array[f64, 1]`, and its states, an `Array[f64, 2]` with one row an occurrence; `None` without `events` |
 
 With `t_eval`, the run takes the same steps, and the state at each time asked for comes from
 the step that covers it, through RK45's fourth-order interpolant, as in SciPy. A `t_span` with
@@ -271,6 +273,74 @@ interpolant at the default tolerances is as accurate as its steps. Dense output 
 `(terms + 1) * len(y0)` numbers a step, 5 for RK45 and 8 for DOP853, and with DOP853 it costs
 three more calls of `fun` a step, to build each interpolant.
 
+### Events
+
+An event is a time where a function of the solution crosses zero, such as a ball reaching the
+ground. `events=` takes one function that gives every event's value at once (card 73): an
+`f64` for one event, or a `Fixed` vector or `Array[f64, 1]` whose element `i` is event `i`.
+After each step, an event whose value changed sign is located on the step's interpolant by
+Brent's method, as SciPy's `brentq` with tolerances of 4 × 2.2e-16, and its time and state
+are kept in `t_events[i]` and `y_events[i]`.
+
+Two lists on the call say how each event behaves, one entry an event:
+
+- `terminal[i]` of `k` above 0 stops the run at event `i`'s `k`-th occurrence, with `status`
+  1. The last time in `t` is then the event's, and the last state is read from the interpolant
+  there. 0, the default, never stops it.
+- `direction[i]` above 0 counts only crossings from below zero to above, below 0 only crossings
+  from above to below, and 0, the default, both.
+
+```python
+from integrate import solve_ivp
+
+State = Fixed[f64, (2,)]
+
+
+def thrown(t: f64, y: State) -> State:
+    # y[0] is the height in metres and y[1] the vertical speed in metres per second.
+    return State(y[1], -9.81)
+
+
+def ground_and_top(t: f64, y: State) -> State:
+    # Event 0 is the height, zero at the ground; event 1 the speed, zero at the top.
+    return State(y[0], y[1])
+
+
+def main():
+    result = solve_ivp(
+        thrown, (0.0, 10.0), State(1.5, 12.0), events=ground_and_top, terminal=[1, 0],
+        direction=[-1.0, 0.0]
+    )
+    times = result.t_events
+    if times is not None:
+        print(f"top at {times[1][0]:.4f} s, ground at {times[0][0]:.4f} s")
+```
+
+This prints `top at 1.2232 s, ground at 2.5657 s` and stops there with `status` 1, as SciPy
+does. A single event returns an `f64` and may write its settings as single values:
+`events=height, terminal=True, direction=-1.0` is `terminal=[1], direction=[-1.0]`. For now
+the compiler picks this form only when `terminal=` is written as `True` or `False` or
+`direction=` as a number, a current limit of version 0, which has no union of `bool` and
+`list`: a `terminal=` held in a `bool` variable is not accepted, so write it as a list then.
+
+The event function takes `args` as `fun` does. It is called once a step, once at `t0`, and
+about ten more times for each event located; these calls are not counted in `nfev`. With
+DOP853, a step where an event occurs builds the interpolant, three more calls of `fun`, as in
+SciPy. With `dense_output`, a run stopped by an event keeps the last step's whole interpolant,
+and `sol.ts` ends at the event's time.
+
+`events` is passed by keyword, and with it so are `method` and the arguments after it: a
+fourth argument by position beside `events=` is a compile error. A `terminal` or `direction`
+of other than one entry an event, a negative `terminal`, or an event that is NaN where it is
+located panics with SciPy's message where SciPy has one. The root finder is SciPy's `brentq`
+to the bit, so on the same interpolant it finds SciPy's time; but a step's interpolant differs
+from SciPy's in its last bits, as the steps do, so an event's time agrees with SciPy's to
+about ten digits with RK45, as every other result does.
+
+`t_events` and `y_events` may be `None`, so give each a name and check it, as `sol`. A result
+can hand out only one of its fields this way, since taking a field moves it out; to read both,
+pass `result.t_events` and `result.y_events` to a function that takes them as parameters.
+
 A run fails, as SciPy's does, when a step would have to be shorter than ten times the spacing of
 floats at `t`, as near a singularity: `dy/dt = y * y` from `y(0) = 1` stops just before
 `t = 1` with `status` -1 and the message `Required step size is less than spacing between
@@ -305,8 +375,13 @@ t = 1, 5 and 10 with RK45 at `rtol=1e-6`, and within 1e-9 with DOP853 at `rtol=1
   change the shape of every call (decision 0065).
 - `quad`'s `points` is a `list[f64]`; SciPy also takes an array or a tuple.
 - `solve_ivp` takes an `f64`, a `Fixed` or an `Array[f64, 1]` state; SciPy also takes a list.
-  SciPy's other parameters, `events=`, `vectorized=` and an array `atol`, are not built yet
-  (roadmap 3.19.9; ideas I.64 and I.77), and `method=` takes only `"RK45"` and `"DOP853"`.
+  SciPy's other parameters, `vectorized=` and an array `atol`, are not built yet (ideas I.64 and
+  I.77), and `method=` takes only `"RK45"` and `"DOP853"`.
+- `events=` takes one function returning every event's value, with `terminal=` and
+  `direction=` lists on the call, where SciPy takes a list of functions with those attributes
+  (card 73): version 0 holds no function in a list and no attribute on a function. `events`
+  is passed by keyword. Each event's `y_events` has shape `(0, len(y0))` when it never occurs,
+  where SciPy's is an empty array of shape `(0,)`.
 - `sol(t)` takes one time. SciPy's `sol` also takes an array of times and returns an
   `Array[f64, 2]`; here call it once a time (idea I.79). `OdeSolution` has SciPy's `ts` but not its
   `interpolants`, `t_min`, `t_max` or `n_segments`.

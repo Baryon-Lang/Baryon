@@ -148,3 +148,23 @@ other bound has no length and cannot be indexed.
 - **`Fixed` and `Array` overloads only.** This narrows `solve_ivp` to two state types through
   overloading ([decision 0067](0067-library-overloading.md)) and drops the generic state of
   point 1.
+
+## Amendment, 2026-11-26: the shape of `events=`
+
+The chief designer chose this shape on 2026-11-26 (card 73, "One event function returning a
+vector"). It settles the `events=` item of point 5 and is built in roadmap row 3.19.9.
+
+- **One event function.** `events=` takes one function, `events(t, y, *args)`, that returns
+  every event's value: an `f64` for one event, or a vector whose element `i` is event `i`.
+  `t_events[i]` and `y_events[i]` hold event `i`'s times and states.
+- **Settings on the call.** `terminal=` and `direction=` are lists with one entry an event, for
+  SciPy's `terminal` and `direction` attributes: a count of occurrences that stops the run, 0
+  for none, and the sign of the crossings that count, 0 for both. A single event may write
+  them as `terminal=True` and `direction=-1.0`.
+- **No compiler or language change**, as the card said. The reference's
+  [Events](../reference/integration.md#events) section says how a call reaches the events
+  code and lists the current limits that come with it.
+
+SciPy code is rewritten: its event functions merge into one, and their attributes move onto the
+call.
+

@@ -11,15 +11,18 @@ program and panic, where SciPy raises `ValueError` (decision 0042 point 5 for `s
 decision 0040 for shapes).
 
 It also holds `_solve_ivp_named`, which picks `solve_ivp`'s integrator at run time when its
-`method` is held in a variable, since it calls both `integrate_ivp` and `integrate_dop853`.
+`method` is held in a variable, since it calls both `integrate_ivp` and `integrate_dop853`, and
+its two forms with events.
 """
 
 import math
 from math import inf
-from integrate_ivp import OdeResult as OdeResult
+from integrate_solution import OdeResult as OdeResult
 from integrate_solution import OdeSolution as OdeSolution
 from integrate_ivp import solve_ivp as solve_ivp
-from integrate_dop853 import solve_ivp_dop853
+from integrate_ivp import solve_ivp_event, solve_ivp_events
+from integrate_dop853 import solve_ivp_dop853, solve_ivp_dop853_event
+from integrate_dop853 import solve_ivp_dop853_events
 from integrate_quad import IntegrationError as IntegrationError, quad as quad
 
 
@@ -200,4 +203,68 @@ def _solve_ivp_named[S: VectorSpace, *Ts](
         raise ValueError("`method` must be one of {'RK45', 'DOP853'} or OdeSolver class.")
     return solve_ivp(
         fun, t_span, y0, "RK45", t_eval, dense_output, args, first_step, max_step, rtol, atol
+    )
+
+
+def _solve_ivp_named_events[S: VectorSpace, E: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t_span: tuple[f64, f64],
+    y0: S,
+    events: Callable[[f64, S, *Ts], E],
+    method: str = "RK45",
+    t_eval: Array[f64, 1] | None = None,
+    dense_output: bool = False,
+    args: tuple[*Ts] = (),
+    first_step: f64 | None = None,
+    max_step: f64 = inf,
+    rtol: f64 = 1e-3,
+    atol: f64 = 1e-6,
+    terminal: list[int] | None = None,
+    direction: list[f64] | None = None,
+) -> Raises[OdeResult, ValueError]:
+    """`_solve_ivp_named` with a list of events, which the checker sends a call with `events=`
+    and its `method` held in a variable: `solve_ivp_events` or `solve_ivp_dop853_events`,
+    picked at run time."""
+    if method == "DOP853":
+        return solve_ivp_dop853_events(
+            fun, t_span, y0, events, "DOP853", t_eval, dense_output, args, first_step, max_step,
+            rtol, atol, terminal, direction
+        )
+    if method != "RK45":
+        raise ValueError("`method` must be one of {'RK45', 'DOP853'} or OdeSolver class.")
+    return solve_ivp_events(
+        fun, t_span, y0, events, "RK45", t_eval, dense_output, args, first_step, max_step, rtol,
+        atol, terminal, direction
+    )
+
+
+def _solve_ivp_named_event[S: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t_span: tuple[f64, f64],
+    y0: S,
+    events: Callable[[f64, S, *Ts], f64],
+    method: str = "RK45",
+    t_eval: Array[f64, 1] | None = None,
+    dense_output: bool = False,
+    args: tuple[*Ts] = (),
+    first_step: f64 | None = None,
+    max_step: f64 = inf,
+    rtol: f64 = 1e-3,
+    atol: f64 = 1e-6,
+    terminal: bool = False,
+    direction: f64 = 0.0,
+) -> Raises[OdeResult, ValueError]:
+    """`_solve_ivp_named` with one event, `terminal=` written as `True` or `False` or
+    `direction=` as a number: `solve_ivp_event` or `solve_ivp_dop853_event`, picked at run
+    time."""
+    if method == "DOP853":
+        return solve_ivp_dop853_event(
+            fun, t_span, y0, events, "DOP853", t_eval, dense_output, args, first_step, max_step,
+            rtol, atol, terminal, direction
+        )
+    if method != "RK45":
+        raise ValueError("`method` must be one of {'RK45', 'DOP853'} or OdeSolver class.")
+    return solve_ivp_event(
+        fun, t_span, y0, events, "RK45", t_eval, dense_output, args, first_step, max_step, rtol,
+        atol, terminal, direction
     )

@@ -53,9 +53,7 @@ impl<'db> Body<'db> {
                 self.h5by_call(node, "File", &arguments)
             }
             Some(&Definition::Item(file, name)) => {
-                let (file, name) = self.text_mode_open(file, name, &arguments);
-                let (file, name) = self.ode_method(file, name, &arguments);
-                self.call_item(node, &callee, file, name, &arguments)
+                self.routed_call(node, &callee, (file, name), &arguments)
             }
             Some(Definition::Builtin("Array")) => self.array_from_list(node, &arguments, expected),
             Some(Definition::Builtin("DataFrame")) => self.frame_new(node, &arguments, expected),
@@ -170,6 +168,24 @@ impl<'db> Body<'db> {
             }
         }
         arguments
+    }
+
+    /// The type of a call of the item `name` of `file`, written as `callee`, checked as the
+    /// library function its arguments route it to: a text-mode `open` of `gzip` or `lzma`, or
+    /// the method and form of `solve_ivp` (decision 0065). A call that cannot be routed is
+    /// reported, and has the unknown type.
+    fn routed_call(
+        &mut self,
+        node: NodeId,
+        callee: &str,
+        (file, name): (File, NodeId),
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let (file, name) = self.text_mode_open(file, name, arguments);
+        match self.ode_method(file, name, arguments) {
+            Ok((file, name)) => self.call_item(node, callee, file, name, arguments),
+            Err(error) => error,
+        }
     }
 
     /// Types every argument with no expectation, for a call this slice cannot check, and gives

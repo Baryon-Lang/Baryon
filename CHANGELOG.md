@@ -14,6 +14,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `Akima1DInterpolator` with `"akima"` and `"makima"`, and `PPoly(c, x)`, each called on
   one number, with `derivative`, `antiderivative` and `integrate`, all with SciPy's bits
   ([Interpolation](docs/reference/interpolation.md), decision 0069)
+- `solve_ivp` finds events: `events=` takes one function returning each event's value, and
+  `terminal=` and `direction=` lists on the call say which events stop the run and which
+  crossings count. Times and states come back in `t_events` and `y_events`, located by SciPy's
+  Brent's method on each step's interpolant, with RK45 and DOP853
+  ([Events](docs/reference/integration.md#events), card 73)
 - A struct can define `__init__`, as a Python class does: `Line(x0, y0, x1, y1)` runs it, and it
   sets each field through `self`. Every field must be set on every path, and `self` is used only
   through its fields until `__init__` ends, so a half-built struct is never seen

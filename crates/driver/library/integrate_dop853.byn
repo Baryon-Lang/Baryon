@@ -16,8 +16,10 @@ file.
 from math import fabs, inf, sqrt
 from integrate_dop853_tableau import ROW_B, ROW_C, ROW_D, ROW_E3, ROW_E5, STAGES
 from integrate_dop853_tableau import STAGES_EXTENDED, tableau
-from integrate_ivp import OdeResult, checked_times, initial_step, ode_result, spacing
-from integrate_solution import DOP853_INTERPOLANT, OdeSolution, ode_solution
+from integrate_ivp import checked_times, initial_step, spacing
+from integrate_events import active_events, event_values, record_events, start_events
+from integrate_solution import DOP853_INTERPOLANT, OdeResult, OdeSolution, ode_result
+from integrate_solution import ode_solution, step_state
 
 # The rounding of an `f64`, SciPy's `EPS`, below which `rtol` is raised to 100 times it.
 _EPSILON: Final = 2.220446049250313e-16
@@ -114,24 +116,6 @@ def _dop853_interpolant[S: VectorSpace, *Ts](
     return coefficients
 
 
-def _dop853_dense[S: VectorSpace](
-    step: tuple[f64, f64], y_old: S, coefficients: list[S], t: f64
-) -> S:
-    """The state at `t` within the step `(t_old, h)` from `y_old`, SciPy's `Dop853DenseOutput`:
-    the coefficients from the last to the first, each added and the sum multiplied by `x` and
-    `1 - x` in turn, with `x = (t - t_old) / h`."""
-    t_old, h = step
-    x = (t - t_old) / h
-    total = coefficients[6] * x
-    for i in range(1, 7):
-        total = total + coefficients[6 - i]
-        if i % 2 == 0:
-            total = total * x
-        else:
-            total = total * (1.0 - x)
-    return total + y_old
-
-
 def solve_ivp_dop853[S: VectorSpace, *Ts](
     fun: Callable[[f64, S, *Ts], S],
     t_span: tuple[f64, f64],
@@ -150,6 +134,81 @@ def solve_ivp_dop853[S: VectorSpace, *Ts](
     Keeps one state per step, or per time of `t_eval`, and builds a step's interpolant, three
     more calls of `fun`, only when it covers a time of `t_eval` or `dense_output` keeps it, as
     SciPy does."""
+    controls = (max_step, rtol, atol)
+    return _dop853(
+        fun, fun, t_span, y0, t_eval, dense_output, args, first_step, controls, False, None, None
+    )
+
+
+def solve_ivp_dop853_events[S: VectorSpace, E: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t_span: tuple[f64, f64],
+    y0: S,
+    events: Callable[[f64, S, *Ts], E],
+    method: str = "DOP853",
+    t_eval: Array[f64, 1] | None = None,
+    dense_output: bool = False,
+    args: tuple[*Ts] = (),
+    first_step: f64 | None = None,
+    max_step: f64 = inf,
+    rtol: f64 = 1e-3,
+    atol: f64 = 1e-6,
+    terminal: list[int] | None = None,
+    direction: list[f64] | None = None,
+) -> OdeResult:
+    """`solve_ivp_events` with `method="DOP853"`, which the checker sends here: the same events,
+    located on DOP853's interpolant, which costs three more calls of `fun` in a step where an
+    event occurs, as in SciPy."""
+    controls = (max_step, rtol, atol)
+    return _dop853(
+        fun, events, t_span, y0, t_eval, dense_output, args, first_step, controls, True,
+        terminal, direction
+    )
+
+
+def solve_ivp_dop853_event[S: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t_span: tuple[f64, f64],
+    y0: S,
+    events: Callable[[f64, S, *Ts], f64],
+    method: str = "DOP853",
+    t_eval: Array[f64, 1] | None = None,
+    dense_output: bool = False,
+    args: tuple[*Ts] = (),
+    first_step: f64 | None = None,
+    max_step: f64 = inf,
+    rtol: f64 = 1e-3,
+    atol: f64 = 1e-6,
+    terminal: bool = False,
+    direction: f64 = 0.0,
+) -> OdeResult:
+    """`solve_ivp_event` with `method="DOP853"`, which the checker sends here: one event, with
+    `terminal=` as `True` or `False` and `direction=` as a number."""
+    limit = 1 if terminal else 0
+    controls = (max_step, rtol, atol)
+    return _dop853(
+        fun, events, t_span, y0, t_eval, dense_output, args, first_step, controls, True,
+        [limit], [direction]
+    )
+
+
+def _dop853[S: VectorSpace, E: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    events: Callable[[f64, S, *Ts], E],
+    t_span: tuple[f64, f64],
+    y0: S,
+    t_eval: Array[f64, 1] | None,
+    dense_output: bool,
+    args: tuple[*Ts],
+    first_step: f64 | None,
+    controls: tuple[f64, f64, f64],
+    watching: bool,
+    terminal: list[int] | None,
+    event_direction: list[f64] | None,
+) -> OdeResult:
+    """DOP853's run for the three functions above, with `controls` as `(max_step, rtol,
+    atol)`, watching `events` only when `watching`; `solve_ivp_dop853` passes `fun` for it."""
+    max_step, rtol, atol = controls
     t0, t_bound = t_span
     assert max_step > 0.0, "`max_step` must be positive."
     assert atol >= 0.0, "`atol` must be positive."
@@ -172,6 +231,9 @@ def solve_ivp_dop853[S: VectorSpace, *Ts](
         bounds = (t_bound, max_step, direction)
         h_abs = initial_step(fun, t, y, f, args, bounds, tolerances, 0.125)
         nfev += 1
+    g, limits, directions, counts, t_events, y_events = start_events(
+        watching, events, args, t, y, terminal, event_direction
+    )
     # The times of `t_eval` in the order of the run and the next one to report, as in RK45.
     wanted: Array[f64, 1] = Array.zeros(0)
     if t_eval is not None:
@@ -190,10 +252,31 @@ def solve_ivp_dop853[S: VectorSpace, *Ts](
     if every_step:
         ts.append(t0)
         ys.append(y * 1.0)
+    status = 0
+    # The length of the last step's polynomial kept for `sol`.
+    last = 0.0
     finished = False
     while not finished:
         if n == 0 or t == t_bound:
+            t_old = t
             t = t_bound
+            # SciPy's constant interpolant for this last step.
+            constant: list[S] = []
+            for _ in range(7):
+                constant.append(y * 0.0)
+            if watching:
+                g_new = event_values(events(t, y, *args))
+                active = active_events(g, g_new, directions)
+                if len(active) > 0:
+                    step = (DOP853_INTERPOLANT, t_old, t - t_old)
+                    stop = record_events(
+                        events, args, step, y, constant, active, limits, counts, t_events,
+                        y_events
+                    )
+                    if stop is not None:
+                        t = stop
+                        status = 1
+                g = g_new
             if every_step:
                 ts.append(t)
                 ys.append(y * 1.0)
@@ -202,11 +285,11 @@ def solve_ivp_dop853[S: VectorSpace, *Ts](
                 ys.append(y * 1.0)
                 position += 1
             if dense_output:
-                # SciPy's constant interpolant for a step of no length.
                 steps.append(t)
                 starts.append(y * 1.0)
-                for _ in range(7):
-                    polynomials.append(y * 0.0)
+                last = t - t_old
+                for polynomial in constant:
+                    polynomials.append(polynomial * 1.0)
             finished = True
             continue
         min_step = 10.0 * spacing(t, direction)
@@ -231,44 +314,74 @@ def solve_ivp_dop853[S: VectorSpace, *Ts](
                 if rejected:
                     factor = min(1.0, factor)
                 h_abs *= factor
+                active: list[int] = []
+                if watching:
+                    g_new = event_values(events(t_new, y_new, *args))
+                    active = active_events(g, g_new, directions)
+                    g = g_new
                 covered = position < len(wanted) and direction * (wanted[position] - t_new) <= 0.0
-                if covered or dense_output:
-                    step = (t, h)
-                    coefficients = _dop853_interpolant(fun, step, y, y_new, stages, args, table)
+                if covered or dense_output or len(active) > 0:
+                    coefficients = _dop853_interpolant(fun, (t, h), y, y_new, stages, args, table)
                     nfev += 3
-                    while position < len(wanted) and direction * (wanted[position] - t_new) <= 0.0:
-                        ys.append(_dop853_dense(step, y, coefficients, wanted[position]))
+                    step = (DOP853_INTERPOLANT, t, h)
+                    # The run ends at a terminal event's time, at its state on the interpolant.
+                    t_end = t_new
+                    if len(active) > 0:
+                        stop = record_events(
+                            events, args, step, y, coefficients, active, limits, counts,
+                            t_events, y_events
+                        )
+                        if stop is not None:
+                            t_end = stop
+                            status = 1
+                    while position < len(wanted) and direction * (wanted[position] - t_end) <= 0.0:
+                        state = step_state(
+                            DOP853_INTERPOLANT, (t, h), y, coefficients, wanted[position]
+                        )
+                        ys.append(state)
                         ts.append(wanted[position])
                         position += 1
-                    if dense_output:
-                        steps.append(t_new)
+                    # With `dense_output`, SciPy keeps no step that ends where the last one did,
+                    # as one that stops at an event at its start does.
+                    repeated = len(ts) > 1 and ts[len(ts) - 1] == t_end
+                    skip = every_step and dense_output and repeated
+                    if dense_output and not skip:
+                        steps.append(t_end)
                         starts.append(y * 1.0)
+                        last = h
                         for coefficient in coefficients:
                             polynomials.append(coefficient * 1.0)
+                    if status == 1 and every_step and not skip:
+                        ts.append(t_end)
+                        ys.append(step_state(DOP853_INTERPOLANT, (t, h), y, coefficients, t_end))
                 t = t_new
                 y = y_new
                 f = f_new
-                if every_step:
+                if every_step and status == 0:
                     ts.append(t)
                     ys.append(y * 1.0)
                 accepted = True
-                finished = direction * (t - t_bound) >= 0.0
+                finished = status == 1 or direction * (t - t_bound) >= 0.0
             else:
                 h_abs *= max(_MIN_FACTOR, _SAFETY * error_norm**_ERROR_EXPONENT)
                 rejected = True
         if not accepted:
-            message = "Required step size is less than spacing between numbers."
-            sol = _solution(dense_output, steps, starts, polynomials, n)
-            return ode_result(ts, ys, n, (nfev, -1), message, sol)
-    message = "The solver successfully reached the end of the integration interval."
-    sol = _solution(dense_output, steps, starts, polynomials, n)
-    return ode_result(ts, ys, n, (nfev, 0), message, sol)
+            sol = _solution(dense_output, steps, starts, polynomials, (n, last))
+            return ode_result(ts, ys, n, (nfev, -1), sol, watching, t_events, y_events)
+    sol = _solution(dense_output, steps, starts, polynomials, (n, last))
+    return ode_result(ts, ys, n, (nfev, status), sol, watching, t_events, y_events)
 
 
 def _solution[S: VectorSpace](
-    dense_output: bool, steps: list[f64], starts: list[S], polynomials: list[S], n: int
+    dense_output: bool,
+    steps: list[f64],
+    starts: list[S],
+    polynomials: list[S],
+    sizes: tuple[int, f64],
 ) -> OdeSolution | None:
-    """DOP853's `OdeSolution` of the steps a run kept, or `None` without `dense_output`."""
+    """DOP853's `OdeSolution` of the steps a run kept, with `sizes` as `(len(y0),
+    length of the last step's polynomial)`, or `None` without `dense_output`."""
     if not dense_output:
         return None
-    return ode_solution(steps, starts, polynomials, (n, 7), DOP853_INTERPOLANT)
+    n, last = sizes
+    return ode_solution(steps, starts, polynomials, (n, 7), DOP853_INTERPOLANT, last)

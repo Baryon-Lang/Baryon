@@ -184,7 +184,7 @@ function has SciPy's name and takes its arguments in SciPy's order. The differen
 | `quad` warns when it cannot reach the tolerance | Raises `IntegrationError` | A warning is easy to miss; the error carries SciPy's message |
 | A bad argument, such as `max_step=0`, raises `ValueError` | Panics | A bad argument is a bug in the program, not an error to handle |
 | `result["t"]` or `result.t` | `result.t` | Results have SciPy's attributes but are not dicts |
-| `events=[hit_ground]` | Not built yet | Its shape waits for a decision (roadmap 3.19.9) |
+| `events=[hit_ground, apex]` with `hit_ground.terminal = True` | `events=marks, terminal=[1, 0]`, where `marks` returns both values as a vector | Version 0 holds no function in a list and no attribute on a function (card 73) |
 | `sol(np.array([0.5, 1.0]))` | `sol(0.5)`, one time a call | Idea I.79 |
 | `method="Radau"`, `"BDF"`, `"LSODA"`, `"RK23"` | `"RK45"` and `"DOP853"` | Radau and BDF are idea I.65, LSODA idea I.66; RK23 is not planned yet |
 | `quad(f, a, b, weight="cos", wvar=w)`, `dblquad`, `nquad` | Not built yet | Roadmap 3.19.5 and 3.19.6 |

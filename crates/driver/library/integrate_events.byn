@@ -1,0 +1,258 @@
+"""Events for `solve_ivp` (roadmap 3.19.9): the times where a function of the solution crosses
+zero, SciPy's `events=`, in the form card 73 chose.
+
+One event function gives every event's value at once: an `f64` for a single event, or a vector
+whose element `i` is event `i`. After each step, an event whose value changes sign in the
+direction asked for is located by Brent's method on the step's interpolant, and its time and
+state are kept. A terminal event stops the run there. Each helper ports SciPy 1.18's
+`prepare_events`, `find_active_events`, `handle_events` and `solve_event_equation`, and the root
+finder ports `scipy.optimize.brentq`'s C code with `xtol = rtol = 4 ε`, so on the same
+interpolant it finds SciPy's time to the bit. A step's interpolant differs from SciPy's in its
+last bits, as every step does (see `integrate_ivp`), so an event's time agrees with SciPy's
+only as closely as the steps do, about ten digits with RK45.
+
+The compiler reads this file for `integrate_ivp` and `integrate_dop853`; a program cannot
+import it.
+"""
+
+from math import copysign, fabs, isnan
+from integrate_solution import step_state
+
+# Brent's method's tolerances, SciPy's `xtol = rtol = 4 * EPS` in `solve_event_equation`.
+_TOLERANCE: Final = 8.881784197001252e-16
+# `brentq`'s default limit on iterations.
+_ITERATIONS: Final = 100
+
+
+def event_values[E: VectorSpace](g: E) -> list[f64]:
+    """The events' values held in `g`, one number for an `f64` and one an element for a
+    vector."""
+    values: list[f64] = []
+    for i in range(len(g)):
+        values.append(g[i])
+    return values
+
+
+def start_events[S: VectorSpace, E: VectorSpace, *Ts](
+    watching: bool,
+    events: Callable[[f64, S, *Ts], E],
+    args: tuple[*Ts],
+    t0: f64,
+    y0: S,
+    terminal: list[int] | None,
+    direction: list[f64] | None,
+) -> tuple[list[f64], list[int], list[f64], list[int], list[list[f64]], list[list[S]]]:
+    """What a run watching `events` starts from, at the time `t0` and state `y0`: the events'
+    values there, each event's limit and direction from `event_settings`, a count of 0 for
+    each, and an empty list of times and of states for each. A run that does not watch calls
+    nothing and has no events."""
+    g: list[f64] = []
+    if watching:
+        g = event_values(events(t0, y0, *args))
+    limits, directions = event_settings(len(g), terminal, direction)
+    counts: list[int] = []
+    t_events: list[list[f64]] = []
+    y_events: list[list[S]] = []
+    for _ in range(len(g)):
+        counts.append(0)
+        t_events.append([])
+        y_events.append([])
+    return (g, limits, directions, counts, t_events, y_events)
+
+
+def event_settings(
+    count: int, terminal: list[int] | None, direction: list[f64] | None
+) -> tuple[list[int], list[f64]]:
+    """Each of the `count` events' limit and direction, from `solve_ivp`'s `terminal=` and
+    `direction=`, as SciPy's `prepare_events` reads them from each function's attributes: a
+    limit of 0 never stops the run, `n` stops it at the `n`-th occurrence, and the direction is
+    left 0, every crossing, when `direction` is `None`. Panics where SciPy raises `ValueError`:
+    a negative limit, or a list with other than one entry an event."""
+    limits: list[int] = []
+    directions: list[f64] = []
+    for i in range(count):
+        limits.append(0)
+        directions.append(0.0)
+    if terminal is not None:
+        assert len(terminal) == count, "`terminal` needs one entry for each event."
+        for i in range(count):
+            assert terminal[i] >= 0, (
+                "The `terminal` attribute of each event must be a boolean or positive integer."
+            )
+            limits[i] = terminal[i]
+    if direction is not None:
+        assert len(direction) == count, "`direction` needs one entry for each event."
+        for i in range(count):
+            directions[i] = direction[i]
+    return (limits, directions)
+
+
+def active_events(g: list[f64], g_new: list[f64], directions: list[f64]) -> list[int]:
+    """The events whose value went from `g` to `g_new` across zero in their direction, in
+    order, SciPy's `find_active_events`: up from at most 0 to at least 0 for a positive
+    direction, down for a negative one, either for 0. A value that stays 0 counts both ways."""
+    active: list[int] = []
+    for i in range(len(g)):
+        up = g[i] <= 0.0 and g_new[i] >= 0.0
+        down = g[i] >= 0.0 and g_new[i] <= 0.0
+        if (up and directions[i] > 0.0) or (down and directions[i] < 0.0):
+            active.append(i)
+        elif (up or down) and directions[i] == 0.0:
+            active.append(i)
+    return active
+
+
+def _negative(value: f64) -> bool:
+    """C's `signbit`: whether the sign bit of `value` is set, so true for -0.0."""
+    return copysign(1.0, value) < 0.0
+
+
+def _event_value[S: VectorSpace, E: VectorSpace, *Ts](
+    events: Callable[[f64, S, *Ts], E],
+    args: tuple[*Ts],
+    index: int,
+    step: tuple[int, f64, f64],
+    y_old: S,
+    coefficients: list[S],
+    t: f64,
+) -> f64:
+    """Event `index`'s value at `t` on the interpolant of `step`, `(interpolant, t_old, h)`.
+    Panics with SciPy's message for NaN, where `brentq` raises `ValueError`."""
+    interpolant, t_old, h = step
+    g = events(t, step_state(interpolant, (t_old, h), y_old, coefficients, t), *args)
+    value = g[index]
+    assert not isnan(value), "The function value is NaN; solver cannot continue."
+    return value
+
+
+def _event_root[S: VectorSpace, E: VectorSpace, *Ts](
+    events: Callable[[f64, S, *Ts], E],
+    args: tuple[*Ts],
+    index: int,
+    step: tuple[int, f64, f64],
+    y_old: S,
+    coefficients: list[S],
+) -> f64:
+    """The time in the step `(interpolant, t_old, h)` where event `index` is zero, SciPy's
+    `solve_event_equation`: `scipy.optimize.brentq` from `t_old` to `t_old + h` with `xtol` and
+    `rtol` of 4 ε, ported from its C operation for operation. Calls `events` at least twice and
+    at most 102 times. Panics with SciPy's messages where `brentq` raises: values of one sign at
+    both ends, or no convergence in 100 iterations."""
+    interpolant, t_old, h = step
+    xpre = t_old
+    xcur = t_old + h
+    xblk = 0.0
+    fblk = 0.0
+    spre = 0.0
+    scur = 0.0
+    fpre = _event_value(events, args, index, step, y_old, coefficients, xpre)
+    fcur = _event_value(events, args, index, step, y_old, coefficients, xcur)
+    if fpre == 0.0:
+        return xpre
+    if fcur == 0.0:
+        return xcur
+    assert _negative(fpre) != _negative(fcur), "f(a) and f(b) must have different signs"
+    for _ in range(_ITERATIONS):
+        if fpre != 0.0 and fcur != 0.0 and _negative(fpre) != _negative(fcur):
+            xblk = xpre
+            fblk = fpre
+            spre = xcur - xpre
+            scur = spre
+        if fabs(fblk) < fabs(fcur):
+            xpre = xcur
+            xcur = xblk
+            xblk = xpre
+            fpre = fcur
+            fcur = fblk
+            fblk = fpre
+        delta = (_TOLERANCE + _TOLERANCE * fabs(xcur)) / 2.0
+        sbis = (xblk - xcur) / 2.0
+        if fcur == 0.0 or fabs(sbis) < delta:
+            return xcur
+        if fabs(spre) > delta and fabs(fcur) < fabs(fpre):
+            stry = 0.0
+            if xpre == xblk:
+                # Interpolate between the two points.
+                stry = -fcur * (xcur - xpre) / (fcur - fpre)
+            else:
+                # Extrapolate through all three, by inverse quadratic interpolation.
+                dpre = (fpre - fcur) / (xpre - xcur)
+                dblk = (fblk - fcur) / (xblk - xcur)
+                stry = -fcur * (fblk * dblk - fpre * dpre) / (dblk * dpre * (fblk - fpre))
+            if 2.0 * fabs(stry) < min(fabs(spre), 3.0 * fabs(sbis) - delta):
+                spre = scur
+                scur = stry
+            else:
+                spre = sbis
+                scur = sbis
+        else:
+            spre = sbis
+            scur = sbis
+        xpre = xcur
+        fpre = fcur
+        if fabs(scur) > delta:
+            xcur += scur
+        elif sbis > 0.0:
+            xcur += delta
+        else:
+            xcur -= delta
+        fcur = _event_value(events, args, index, step, y_old, coefficients, xcur)
+    assert False, "Failed to converge after 100 iterations."
+    return xcur
+
+
+def record_events[S: VectorSpace, E: VectorSpace, *Ts](
+    events: Callable[[f64, S, *Ts], E],
+    args: tuple[*Ts],
+    step: tuple[int, f64, f64],
+    y_old: S,
+    coefficients: list[S],
+    active: list[int],
+    limits: list[int],
+    counts: InOut[list[int]],
+    t_events: InOut[list[list[f64]]],
+    y_events: InOut[list[list[S]]],
+) -> f64 | None:
+    """Locates each event of `active` in the step `(interpolant, t_old, h)` from `y_old`, counts
+    it against its limit in `limits`, and keeps its time in `t_events` and its state in
+    `y_events`, SciPy's `handle_events`. When an event reaches its limit, the roots are taken in
+    the run's order up to the first such event, and that event's time is returned, where the
+    run stops; otherwise the roots are kept in the events' order and the result is `None`."""
+    interpolant, t_old, h = step
+    roots: list[f64] = []
+    for e in active:
+        counts[e] += 1
+        roots.append(_event_root(events, args, e, step, y_old, coefficients))
+    order: list[int] = []
+    for k in range(len(active)):
+        order.append(k)
+    terminate = False
+    for e in active:
+        if limits[e] > 0 and counts[e] >= limits[e]:
+            terminate = True
+    if terminate:
+        # NumPy's `argsort` of so few roots is an insertion sort, so equal roots keep their order.
+        for k in range(1, len(order)):
+            j = k
+            while j > 0 and _before(roots[order[j]], roots[order[j - 1]], h):
+                earlier = order[j]
+                order[j] = order[j - 1]
+                order[j - 1] = earlier
+                j -= 1
+    stop: f64 | None = None
+    for k in order:
+        if stop is None:
+            e = active[k]
+            t_events[e].append(roots[k])
+            y_events[e].append(step_state(interpolant, (t_old, h), y_old, coefficients, roots[k]))
+            if limits[e] > 0 and counts[e] >= limits[e]:
+                stop = roots[k]
+    return stop
+
+
+def _before(a: f64, b: f64, h: f64) -> bool:
+    """Whether the time `a` comes strictly before `b` in a run whose steps are `h` long: earlier
+    going forwards, later going backwards, as SciPy sorts `roots` or `-roots`."""
+    if h > 0.0:
+        return a < b
+    return -a < -b
