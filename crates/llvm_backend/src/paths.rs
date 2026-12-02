@@ -107,6 +107,8 @@ impl<'db> Function<'_, '_, 'db> {
                 parameters.push(format!("ptr {out}"));
                 ("baryon_rt_current_directory", None)
             }
+            // Nothing writes this call yet; the next change of its roadmap row builds it.
+            PathMethod::FileSize => return Err(Unsupported::new(format!("`{name}`"))),
         };
         let Some(stored) = returns else {
             return self.raising_path_call(symbol, parameters, target, error, name);
