@@ -1,8 +1,10 @@
 //! Tests of writing HDF5 files: each scenario in the driver's `tests/fixtures/hdf5/writes.txt`
-//! is a log of changes, applied here change by change, and the file must have the size and
-//! digest of the one h5py 3.16 wrote with the same calls (`README.md` there holds the script).
+//! is a list of changes, applied here change by change to an open file, and the file must have
+//! the size and digest of the one h5py 3.16 wrote with the same calls (`README.md` there holds
+//! the script).
 
 use super::*;
+use std::fs;
 
 /// The scenarios: each one's name, size, digest and log.
 fn scenarios() -> Vec<(String, u64, u64, Vec<String>)> {
@@ -68,26 +70,60 @@ fn file(name: &str) -> String {
     path.to_str().unwrap().to_owned()
 }
 
-/// The file `log` makes, built in memory from one replay: the structures, and each dataset's
-/// values, `given` line by line, at the address its replay gives.
-fn replayed(log: &[&str], given: &[Vec<u8>]) -> Vec<u8> {
+/// The file the changes `log` make, each with its values in `given`, written change by change
+/// to an open file at `path`, which is then removed; and whether the lines the changes gave
+/// back describe the file as reading it does, in any order.
+fn written(path: &str, log: &[&str], given: &[Vec<u8>]) -> (Vec<u8>, bool) {
+    let mut file = WritingFile::create(path).unwrap();
+    let mut lines = vec!["G\t/".to_owned()];
+    for (line, values) in log.iter().zip(given) {
+        lines.extend(file.change(line, values).unwrap());
+    }
+    drop(file);
+    let bytes = fs::read(path).unwrap();
+    let mut read = super::super::describe(&super::super::read_file(path).unwrap());
+    fs::remove_file(path).unwrap();
+    // An attribute set again is described again; the last line for it holds.
+    let mut kept: Vec<String> = Vec::new();
+    for line in lines.into_iter().rev() {
+        // An attribute is its owner's path and its name, fields 1 and 4.
+        let key = |line: &str| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            (fields[1].to_owned(), fields[4].to_owned())
+        };
+        let same = |other: &String| other.starts_with("A\t") && key(other) == key(&line);
+        if !(line.starts_with("A\t") && kept.iter().any(same)) {
+            kept.push(line);
+        }
+    }
+    kept.sort();
+    read.sort();
+    (bytes, kept == read)
+}
+
+/// The file the changes `log` make, built in memory at once from the emulation: every
+/// structure, and each dataset's values from `given`, zeros everywhere else. What the open
+/// file writes change by change must come to the same bytes.
+fn encoded(log: &[&str], given: &[Vec<u8>]) -> Vec<u8> {
     let mut writer = Writer::new();
     let mut made = Vec::new();
     for (line, values) in log.iter().zip(given) {
-        if let Some((index, _)) = apply(&mut writer, line).unwrap() {
+        if let Some(index) = apply(&mut writer, parse(line).unwrap()).unwrap() {
             made.push((index, values));
         }
     }
-    let blocks: Vec<(u64, Vec<u8>)> = made
-        .iter()
-        .flat_map(|(index, values)| place(&writer.objects[*index].kind, values))
-        .map(|(address, bytes)| (address, bytes.into_owned()))
-        .collect();
     let (end, mut structures) = writer.encode();
-    structures.extend(blocks);
-    let mut bytes = vec![0; to_usize(end)];
+    for (index, values) in made {
+        structures.extend(
+            disk::place(&writer.objects[index].kind, values)
+                .into_iter()
+                .map(|(address, bytes)| (address, bytes.into_owned())),
+        );
+    }
+    let mut bytes = vec![0; header::to_usize(end)];
     for (address, block) in structures {
-        bytes[to_usize(address)..to_usize(address) + block.len()].copy_from_slice(&block);
+        let start = header::to_usize(address);
+        bytes[start..start + block.len()].copy_from_slice(&block);
     }
     bytes
 }
@@ -108,20 +144,18 @@ fn every_scenario_matches_h5py_byte_for_byte() {
                 given.push(values(line));
             }
         }
-        // Long logs are replayed once; short ones are written change by change, as a program
-        // writes them, which also shows that values written earlier are kept.
-        let bytes = if lines.len() > 100 {
-            replayed(&lines, &given)
-        } else {
-            let path = file(&name);
-            write(&path, &[], &[]).unwrap();
-            for count in 1..=lines.len() {
-                write(&path, &lines[..count], &given[count - 1]).unwrap();
-            }
-            let bytes = fs::read(&path).unwrap();
-            fs::remove_file(&path).unwrap();
-            bytes
-        };
+        // Written change by change, as a program writes them, which also shows that only
+        // what each change touched needed writing: the same bytes as the whole file encoded
+        // at once.
+        let (bytes, described) = written(&file(&name), &lines, &given);
+        if !described {
+            failures.push(format!("{name}: the changes described another file"));
+        }
+        if bytes != encoded(&lines, &given) {
+            failures.push(format!(
+                "{name}: the changes wrote other bytes than the whole file"
+            ));
+        }
         if (bytes.len() as u64, digest(&bytes)) != (size, expected) {
             failures.push(format!(
                 "{name}: {} bytes, digest {:016x}",
@@ -139,16 +173,27 @@ fn refusal(name: &str, log: &[&str], last: &[u8]) -> String {
     // Its own prefix keeps its file apart from a scenario's of the same name, whose test runs
     // in another thread of this process at the same time.
     let path = file(&format!("refused-{name}"));
-    for count in 0..log.len() {
-        let values = count
-            .checked_sub(1)
-            .map_or_else(Vec::new, |last| values(log[last]));
-        write(&path, &log[..count], &values).unwrap();
+    let mut file = WritingFile::create(&path).unwrap();
+    let (last_line, before) = log.split_last().unwrap();
+    for line in before {
+        file.change(line, &values(line)).unwrap();
     }
-    let failure = write(&path, log, last).unwrap_err();
+    let bytes = fs::read(&path).unwrap();
+    let failure = file.change(last_line, last).unwrap_err();
+    // A refused change leaves the file, and the open file, as they were: the next change
+    // writes what it would have written without the refused one.
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    file.change("G\tafter", &[]).unwrap();
+    let mut expected = before.to_vec();
+    expected.push("G\tafter");
+    let given: Vec<Vec<u8>> = expected.iter().map(|line| values(line)).collect();
+    assert_eq!(fs::read(&path).unwrap(), encoded(&expected, &given));
+    drop(file);
     fs::remove_file(&path).unwrap();
-    assert_eq!(failure.kind, ErrorKind::InvalidData);
-    failure.strerror
+    let ChangeFailure::Refused(message) = failure else {
+        panic!("{failure:?}");
+    };
+    message
 }
 
 #[test]
@@ -179,7 +224,7 @@ fn values_that_do_not_fill_the_dataset_are_refused() {
 fn a_line_the_log_does_not_hold_is_refused() {
     assert_eq!(
         refusal("unknown", &["X\tx"], &[]),
-        "not a line of an HDF5 file's log: \"X\\tx\""
+        "not a change to an HDF5 file: \"X\\tx\""
     );
     assert_eq!(refusal("type", &["D\tx\t>f8\t2"], &[]), "an element type");
     assert_eq!(
@@ -218,23 +263,66 @@ fn chunks_h5py_refuses_are_refused() {
 fn the_written_file_reads_back() {
     let path = file("reads");
     let log = ["G\truns", "D\truns/t\t<i4\t2,2", "A\truns/t\tunits\tstr\tK"];
-    for count in 0..=log.len() {
-        let values = if count == 2 {
-            values(log[1])
-        } else {
-            Vec::new()
-        };
-        write(&path, &log[..count], &values).unwrap();
+    let mut writing = WritingFile::create(&path).unwrap();
+    let mut lines = vec!["G\t/".to_owned()];
+    for line in log {
+        lines.extend(writing.change(line, &values(line)).unwrap());
     }
     let file = super::super::read_file(&path).unwrap();
     fs::remove_file(&path).unwrap();
+    let expected = [
+        "G\t/",
+        "G\t/runs",
+        "D\t/runs/t\t<i4\t2,2",
+        "A\t/runs/t\tstr\t\tunits\tK",
+    ];
+    assert_eq!(super::super::describe(&file), expected);
+    assert_eq!(lines, expected);
+}
+
+#[test]
+fn a_change_describes_the_groups_on_the_way() {
+    let path = file("ways");
+    let mut writing = WritingFile::create(&path).unwrap();
     assert_eq!(
-        super::super::describe(&file),
+        writing.change("G\ta/b/", &[]).unwrap(),
+        ["G\t/a", "G\t/a/b"]
+    );
+    let lines = writing.change("D\ta/c/d/x\t|u1\t", &[7]).unwrap();
+    assert_eq!(lines, ["G\t/a/c", "G\t/a/c/d", "D\t/a/c/d/x\t|u1\t"]);
+    drop(writing);
+    fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn an_int_or_a_float_is_stored_as_h5py_stores_pythons() {
+    let path = file("python");
+    let mut writing = WritingFile::create(&path).unwrap();
+    let int = writing.change("A\t\tcount\tint\t-3", &[]).unwrap();
+    let float = writing.change("A\t/\tscale\tfloat\t0.1", &[]).unwrap();
+    let small = writing.change("A\t\tsmall\t<f4\t2", &[0, 0, 0xc0, 0x3f, 0, 0, 0x20, 0x41]);
+    let wide = writing
+        .change("A\t\twide\t<i2\t", &(-2_i16).to_le_bytes())
+        .unwrap();
+    assert_eq!(int, ["A\t/\tint\t\tcount\t-3"]);
+    assert_eq!(float, ["A\t/\tfloat\t\tscale\t0.1"]);
+    assert_eq!(small.unwrap(), ["A\t/\tfloat\t2\tsmall\t1.5\t10.0"]);
+    assert_eq!(wide, ["A\t/\tint\t\twide\t-2"]);
+    let failure = writing.change("A\t\tcount\tint\tmany", &[]).unwrap_err();
+    assert!(matches!(failure, ChangeFailure::Refused(_)), "{failure:?}");
+    drop(writing);
+    let file = super::super::read_file(&path).unwrap();
+    fs::remove_file(&path).unwrap();
+    let mut read = super::super::describe(&file);
+    read.sort();
+    assert_eq!(
+        read,
         [
+            "A\t/\tfloat\t\tscale\t0.1",
+            "A\t/\tfloat\t2\tsmall\t1.5\t10.0",
+            "A\t/\tint\t\tcount\t-3",
+            "A\t/\tint\t\twide\t-2",
             "G\t/",
-            "G\t/runs",
-            "D\t/runs/t\t<i4\t2,2",
-            "A\t/runs/t\tstr\t\tunits\tK"
         ]
     );
 }
@@ -272,8 +360,10 @@ fn chunks_deflated_by_another_zlib_read_back() {
         .collect();
     let sizes: Vec<String> = ten.iter().map(|chunk| chunk.len().to_string()).collect();
     let line = format!("D\tz\t<f8\t10\t4\tgzip=4,fletcher32\t{}", sizes.join(","));
-    write(&path, &[], &[]).unwrap();
-    write(&path, &[&line], &ten.concat()).unwrap();
+    WritingFile::create(&path)
+        .unwrap()
+        .change(&line, &ten.concat())
+        .unwrap();
     let file = super::super::read_file(&path).unwrap();
     let dataset = file.find("/z").unwrap().dataset.as_ref().unwrap();
     let mut memory = vec![0; 80];
@@ -292,4 +382,27 @@ fn chunks_deflated_by_another_zlib_read_back() {
     .unwrap();
     fs::remove_file(&path).unwrap();
     assert_eq!(memory, values("D\tz\t<f8\t10"));
+}
+
+#[test]
+fn an_attributes_numbers_may_come_with_the_change() {
+    // The same attribute twice: its bytes in the line, then given as a dataset's values.
+    let lines = ["D\tx\t<f8\t1", "A\tx\tscale\t<f8\t\t000000000000f83f"];
+    let given: Vec<Vec<u8>> = lines.iter().map(|line| values(line)).collect();
+    let path = file("numbers");
+    let mut writing = WritingFile::create(&path).unwrap();
+    writing.change(lines[0], &given[0]).unwrap();
+    writing
+        .change("A\tx\tscale\t<f8\t", &1.5_f64.to_le_bytes())
+        .unwrap();
+    let failure = writing.change("A\tx\tscale\t<f8\t2", &[0; 8]).unwrap_err();
+    assert!(
+        matches!(&failure, ChangeFailure::Refused(message)
+            if message == "the attribute holds 16 bytes of values, not 8"),
+        "{failure:?}"
+    );
+    drop(writing);
+    let bytes = fs::read(&path).unwrap();
+    fs::remove_file(&path).unwrap();
+    assert_eq!(bytes, encoded(&lines, &given));
 }

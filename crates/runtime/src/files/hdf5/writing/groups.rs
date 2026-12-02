@@ -7,7 +7,7 @@
 use super::btree::{Btree, Changed, Class, Insert};
 use super::header::{align8, to_usize};
 use super::space::{Space, Use};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The B-tree's `K` for groups: a node holds up to 32 children.
 const GROUP_K: usize = 16;
@@ -173,6 +173,9 @@ pub(super) struct SymbolTable {
     pub(super) heap: LocalHeap,
     /// The symbol table nodes by address, each its entries in name order.
     pub(super) leaves: BTreeMap<u64, Vec<Entry>>,
+    /// The symbol table nodes changed since the file on disk last took them. A node never
+    /// moves or goes away once made.
+    pub(super) changed: BTreeSet<u64>,
 }
 
 /// The group B-tree's class: names in a local heap and symbol table nodes
@@ -182,6 +185,8 @@ struct Symbols<'a> {
     heap: &'a mut LocalHeap,
     /// The symbol table nodes.
     leaves: &'a mut BTreeMap<u64, Vec<Entry>>,
+    /// The nodes changed.
+    changed: &'a mut BTreeSet<u64>,
 }
 
 impl Symbols<'_> {
@@ -189,6 +194,7 @@ impl Symbols<'_> {
     fn new_leaf(&mut self, space: &mut Space) -> u64 {
         let address = space.allocate(Use::Metadata, LEAF_SIZE);
         self.leaves.insert(address, Vec::new());
+        self.changed.insert(address);
         address
     }
 }
@@ -233,6 +239,7 @@ impl Class for Symbols<'_> {
         (name, object): &Self::Value,
         right: &mut u64,
     ) -> (Insert, u64) {
+        self.changed.insert(address);
         let entries = &self.leaves[&address];
         let index = entries.partition_point(|entry| entry.name.as_slice() < name.as_slice());
         let mut name_bytes = name.clone();
@@ -288,6 +295,7 @@ impl SymbolTable {
             btree,
             heap,
             leaves: BTreeMap::new(),
+            changed: BTreeSet::new(),
         }
     }
 
@@ -296,17 +304,41 @@ impl SymbolTable {
         let mut class = Symbols {
             heap: &mut self.heap,
             leaves: &mut self.leaves,
+            changed: &mut self.changed,
         };
         self.btree
             .insert(&mut class, space, &(name.to_vec(), object));
     }
 
-    /// The bytes of the B-tree, the heap and the symbol table nodes; `entry` encodes one
+    /// Marks changed the symbol table node that lists the object at `object`, whose entry
+    /// caches what may have changed: a member group's B-tree and heap addresses.
+    pub(super) fn member_changed(&mut self, object: usize) {
+        if let Some((&address, _)) = self
+            .leaves
+            .iter()
+            .find(|(_, entries)| entries.iter().any(|entry| entry.object == object))
+        {
+            self.changed.insert(address);
+        }
+    }
+
+    /// The bytes of the B-tree, the heap and every symbol table node; `entry` encodes one
     /// member's 40-byte entry.
     pub(super) fn encode(&self, entry: impl Fn(&Entry) -> Vec<u8>) -> Vec<(u64, Vec<u8>)> {
+        self.encode_some(entry, |_| true)
+    }
+
+    /// The bytes of the B-tree, the heap and the symbol table nodes `pick` picks by address.
+    /// The heap and the B-tree are small next to the nodes, a few bytes per member against
+    /// 40, so a large group whose changed nodes alone are picked costs little more than them.
+    pub(super) fn encode_some(
+        &self,
+        entry: impl Fn(&Entry) -> Vec<u8>,
+        pick: impl Fn(u64) -> bool,
+    ) -> Vec<(u64, Vec<u8>)> {
         let mut blocks = self.heap.encode();
         blocks.extend(self.btree.encode(0, |key| key.to_le_bytes().to_vec()));
-        for (&address, entries) in &self.leaves {
+        for (&address, entries) in self.leaves.iter().filter(|(address, _)| pick(**address)) {
             let mut bytes = b"SNOD\x01\x00".to_vec();
             let count = u16::try_from(entries.len()).unwrap_or(u16::MAX);
             bytes.extend_from_slice(&count.to_le_bytes());

@@ -62,7 +62,8 @@ pub use files::{
 };
 pub use fits::{baryon_rt_fits_cards, baryon_rt_fits_read, baryon_rt_fits_write};
 pub use hdf5::{
-    baryon_rt_hdf5_chunks, baryon_rt_hdf5_open, baryon_rt_hdf5_read, baryon_rt_hdf5_write,
+    baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
+    baryon_rt_hdf5_open, baryon_rt_hdf5_read,
 };
 pub use memory::{baryon_rt_allocate, baryon_rt_allocate_array, baryon_rt_deallocate};
 pub use netcdf::{
