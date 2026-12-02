@@ -170,8 +170,8 @@ peak: 0.7988
 
 ## 3. Climate, simulation and astronomy files
 
-NetCDF, HDF5 and FITS are read, and NetCDF and FITS written, by code written in Baryon, with no C
-library to install. Here a program writes a NetCDF file and reads it back:
+NetCDF, HDF5 and FITS are read and written by code written in Baryon, with no C library to
+install. Here a program writes a NetCDF file and reads it back:
 
 File `climate/main.byn`:
 
@@ -209,8 +209,9 @@ $ baryon run climate
 - **`Dataset(path)` reads NetCDF-4 files too**, which are HDF5 files underneath; writing them is
   not built yet.
 
-An HDF5 file reads with h5py's names through `h5by`, and a FITS image through `fits`, AstroPy's
-names:
+An HDF5 file reads with h5py's names through `h5by`, and writes with them too, through the
+`File`: `f.create_dataset("run1/temp", data=temp)`. A FITS image reads through `fits`, with
+AstroPy's names:
 
 ```python
 import fits

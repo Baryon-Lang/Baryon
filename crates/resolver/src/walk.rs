@@ -345,6 +345,8 @@ impl<'a> Walker<'a> {
             library
         } else if let Some(builtin) = BUILTINS.into_iter().find(|&builtin| builtin == name) {
             Definition::Builtin(builtin)
+        } else if let Some(builtin) = self.importer.library_builtin(name) {
+            Definition::Builtin(builtin)
         } else {
             self.diagnostics.push(
                 Diagnostic::error(format!("undefined name `{name}`"))

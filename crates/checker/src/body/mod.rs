@@ -75,6 +75,7 @@ mod frame_stack;
 mod frames;
 mod generics;
 mod h5by;
+mod h5by_writing;
 mod indices;
 mod initializer_calls;
 mod initializers;

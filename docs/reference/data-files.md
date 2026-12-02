@@ -22,7 +22,7 @@ formats one at a time, those that need no outside library first.
 | [`.npy` files](#npy-files), NumPy's own format | `Array.load(file)` | `Array.save(file, arr)` |
 | [FITS images and headers](#fits-files), astronomy's format | `fits.getdata(filename)`, `fits.getheader(filename)` | `fits.writeto(filename, data, header)` |
 | [NetCDF files](#netcdf-files), classic and NetCDF-4, the format of climate and weather data | `Dataset(filename).variables[name][:]` | `ds.variables[name][:] = values`, classic formats only |
-| [HDF5 files](#hdf5-files), the format of simulations, instruments and machine learning | `h5by.File(name)[path][...]` | not yet (roadmap 3.14.6.2) |
+| [HDF5 files](#hdf5-files), the format of simulations, instruments and machine learning | `h5by.File(name)[path][...]` | `f.create_dataset(name, data=values)`, uncompressed so far |
 | Raw binary arrays | [`Array.fromfile(path, dtype)`](files-and-processes.md#array-files) | [`a.tofile(path)`](files-and-processes.md#array-files) |
 
 ## Text tables
@@ -480,8 +480,63 @@ units, as the same lines would in Python.
   dataset reads only the chunks it touches, so one time step of a large file costs one step's
   chunks, and a contiguous dataset is read one run along the last axis at a time.
 
+### Writing an HDF5 file
+
+`h5by.File(name, "w")` makes a new file, replacing any there, and the program changes it with
+h5py's calls. Every write goes through the `File`:
+
+```python
+import h5by
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    temp = Array.zeros((100, 64))
+    with h5by.File("run.h5", "w") as f:
+        f.attrs["title"] = "test run"
+        f.create_group("run1")
+        f["run1"].create_dataset("temp", data=temp, chunks=(10, 64), shuffle=True)
+        f["run1/temp"].attrs["units"] = "K"
+        f.create_dataset("steps/count", data=Array.fill((3,), 7))
+        print(f.keys(), f["run1"].keys())
+```
+
+| Code | Does |
+| --- | --- |
+| `h5by.File(name, "w")` | makes a new, empty file, replacing any there; alone or in a `with` block |
+| `f.create_group(path)`, `f[group].create_group(name)` | makes a group, and any groups on the way to it |
+| `f.create_dataset(path, data=values)`, `f[group].create_dataset(name, data=values)` | makes a dataset of the array `values`, of any integer or float type and rank, and any groups on the way |
+| `chunks=(10, 64)`, `chunks=True` | stores the dataset in chunks of those lengths, or of h5py's guess |
+| `shuffle=True`, `fletcher32=True` | adds the shuffle filter or the fletcher32 checksum, in chunks of h5py's guess when none are given |
+| `f.attrs[name] = value`, `f[path].attrs[name] = value` | sets an attribute of the file or of an object: a `str`, an `int` (stored as `<i8`, as h5py stores a Python `int`), a `float` (`<f8`) or an array of numbers; setting it again replaces it |
+| `f.close()` | lets the file go; a later write raises `ValueError` |
+
+- **The file matches h5py's byte for byte.** The same calls give the file h5py 3.16 writes with
+  its defaults, the "earliest" layout every HDF5 library since 1.8 reads, so a program moved
+  from Python writes the same bytes ([decision 0052](../decisions/0052-hdf5-files.md)).
+- **The file is complete after every change.** It is kept open in memory, and each change
+  writes only what it touched: the new object, the group that gains it, and the file's first
+  block. A program that ends without closing the file loses nothing.
+- **The file reads as it is written.** `f.keys()`, `f[path]`, `name in f` and `attrs` see every
+  change at once.
+- **Errors are h5py's**: a name already taken raises `ValueError`, `Unable to synchronously
+  create object (name already exists)`; so does a change after `close()` or to a file opened to
+  read. A write through `f[path]` raises `KeyError` when there is no such object, as
+  `f[path]` does.
+- **Cost.** Each change costs work in proportion to what it touches, not to the file's size:
+  in a release build, 10,000 datasets made in one group take about 1.8 s, and in groups of 100,
+  each with an attribute, about 2 s. The open file keeps its metadata in memory, a few hundred
+  bytes per object.
+
 ### Differences from h5py
 
+- **Writes go through the `File`.** `f["run1"].create_dataset("temp", data=temp)` and
+  `f["run1/temp"].attrs["units"] = "K"` write; a `Group` or a `Dataset` kept in a variable is
+  a copy of what was read, and a write through one is a compile error that shows the `f[...]`
+  form. `create_group` and `create_dataset` give nothing, where h5py gives the new object.
+  The `File` is one a variable holds, as `f` or the name a `with` block gives it:
+  `h5by.File("out.h5", "w").create_group("g")` is a compile error.
+- **`create_dataset` takes `data=`**, and `chunks=` as `True` or lengths written out. h5py also
+  makes an empty dataset from `shape=` and `dtype=`.
 - **Types come from the program**: a lookup is a `Group` or a `Dataset` by its use, a dataset
   is read as the array type it goes into, and an attribute as the type it goes into, where
   h5py decides each from the file when it runs.
@@ -492,9 +547,10 @@ units, as the same lines would in Python.
 
 ### Not built yet
 
-Writing HDF5 files is roadmap 3.14.6.2. Datasets of strings, compound types, enums, references
-and variable-length data, external and virtual datasets, the szip, LZF and Blosc filters, an
-extensible array's paged blocks (past about 100,000 chunks along the growing axis), scalar
-datasets read as `dset[()]` come later. NetCDF-4 files open with `netCDF4.Dataset`, as
-[NetCDF files](#netcdf-files) shows. Each is an
-error that names it, never silently ignored.
+Writing gzip datasets, `compression="gzip"`, comes next in roadmap 3.14.6.2, then the mode
+`"a"`, which decision 0052 does not offer yet. Datasets of strings, compound types, enums,
+references and variable-length data, external and virtual datasets, the szip, LZF and Blosc
+filters, an extensible array's paged blocks (past about 100,000 chunks along the growing
+axis), scalar datasets read as `dset[()]` come later. NetCDF-4 files open with
+`netCDF4.Dataset`, as [NetCDF files](#netcdf-files) shows. Each is an error that names it,
+never silently ignored.

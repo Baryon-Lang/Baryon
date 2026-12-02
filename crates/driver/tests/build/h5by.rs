@@ -143,3 +143,75 @@ def main() -> Raises[None, OSError]:
          the file is not an HDF5 file\n"
     );
 }
+
+/// The 64-bit FNV-1a digest of `bytes`, as `writes.txt` records each file h5py wrote.
+fn digest(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// A program writes files through the `File` with h5py's calls and gets, byte for byte, the
+/// files h5py wrote for the same calls: the scenarios `attr` and `anum` of `writes.txt`, whose
+/// values count up from 0. It reads a file as it writes it, and a change h5py refuses, or one
+/// after `close()`, raises h5py's `ValueError`.
+#[test]
+fn h5by_files_are_written_as_h5py_writes_them() {
+    let program = "\
+import h5by
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    x = Array.zeros(6)
+    for i in range(6):
+        x[i] = float(i)
+    y = Array.fill((3,), i32(0))
+    for i in range(3):
+        y[i] = i32(i)
+    f = h5by.File(\"attr.h5\", \"w\")
+    f.create_dataset(\"x\", data=x)
+    f[\"x\"].attrs[\"units\"] = \"K\"
+    f.create_group(\"g\")
+    f[\"g\"].create_dataset(\"y\", data=y)
+    print(f.keys(), f[\"g\"].keys(), \"g/y\" in f, \"units\" in f[\"x\"].attrs)
+    units: str = f[\"x\"].attrs[\"units\"]
+    back: Array[i32, 1] = f[\"g/y\"][...]
+    print(units, back)
+    try:
+        f.create_group(\"g\")
+    except ValueError as taken:
+        print(taken.message)
+    f.close()
+    try:
+        f.create_group(\"late\")
+    except ValueError as closed:
+        print(closed.message)
+    with h5by.File(\"anum.h5\", \"w\") as other:
+        other.create_dataset(\"x\", data=x)
+        other[\"x\"].attrs[\"n\"] = 3
+        other[\"x\"].attrs[\"f\"] = 1.5
+        values = Array.zeros(4)
+        for i in range(4):
+            values[i] = float(i)
+        other[\"x\"].attrs[\"arr\"] = values
+        n: int = other[\"x\"].attrs[\"n\"]
+        print(n, other[\"x\"].attrs.keys())
+";
+    let (output, directory) = run("h5by_write", program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "['g', 'x'] ['y'] True True\n\
+         K [0 1 2]\n\
+         Unable to synchronously create object (name already exists)\n\
+         Unable to synchronously create object (no write intent on file)\n\
+         3 ['n', 'f', 'arr']\n"
+    );
+    for (file, size, expected) in [
+        ("attr.h5", 8252, 0x9c51_4023_fa0c_1ecc),
+        ("anum.h5", 2096, 0xedc4_e1f3_49c7_67c6),
+    ] {
+        let bytes = fs::read(directory.join(file)).unwrap();
+        assert_eq!((bytes.len(), digest(&bytes)), (size, expected), "{file}");
+    }
+}
