@@ -149,7 +149,7 @@ def _slopes(x: Array[f64, 1], y: Array[f64, 1], bc_type: str) -> Array[f64, 1]:
         diagonal[n - 1] = 2.0 * dx[n - 2]
         lower[n - 2] = dx[n - 2]
         b[n - 1] = 0.5 * value * (dx[n - 2] * dx[n - 2]) + 3.0 * (y[n - 1] - y[n - 2])
-    return _tridiagonal(lower, diagonal, upper, b)
+    return tridiagonal(lower, diagonal, upper, b)
 
 
 def _parabola(dx: Array[f64, 1], slope: Array[f64, 1]) -> Array[f64, 1]:
@@ -218,8 +218,8 @@ def _periodic_slopes(dx: Array[f64, 1], slope: Array[f64, 1]) -> Array[f64, 1]:
     last = 3.0 * (dx[n - 2] * slope[n - 3] + dx[n - 3] * slope[n - 2])
     b2[0] = -dx[0]
     b2[m - 1] = -dx[n - 4]
-    s1 = _tridiagonal(lower, diagonal, upper, b1)
-    s2 = _tridiagonal(lower, diagonal, upper, b2)
+    s1 = tridiagonal(lower, diagonal, upper, b1)
+    s2 = tridiagonal(lower, diagonal, upper, b2)
     corner = dx[n - 3]
     side = dx[n - 2]
     s_last = (last - corner * s1[0] - side * s1[m - 1]) / (
@@ -233,13 +233,14 @@ def _periodic_slopes(dx: Array[f64, 1], slope: Array[f64, 1]) -> Array[f64, 1]:
     return s
 
 
-def _tridiagonal(
+def tridiagonal(
     lower: Array[f64, 1], diagonal: Array[f64, 1], upper: Array[f64, 1], b: Array[f64, 1]
 ) -> Array[f64, 1]:
     """The solution of the tridiagonal system with the diagonals `lower`, `diagonal` and
     `upper` and the right-hand side `b`, LAPACK's `dgtsv` for one right-hand side: Gaussian
     elimination that swaps a row with the next when the next has the larger entry, then back
-    substitution. Works on copies, about 8n operations."""
+    substitution. Works on copies, about 8n operations. `interpolate_periodic` solves with it
+    too, as SciPy's `solve_banded` does with one diagonal on each side."""
     n = len(diagonal)
     dl = lower.copy()
     d = diagonal.copy()

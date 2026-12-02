@@ -1,0 +1,218 @@
+"""The periodic case of `make_interp_spline` for `interpolate` (roadmap 3.21.3):
+`bc_type="periodic"`, a spline whose value and first `k - 1` derivatives match at the two ends,
+so that it repeats with period `x[-1] - x[0]`.
+
+SciPy 1.18 extends the knots past each end by the spacings at the other end, so a B-spline that
+leaves on the right comes back on the left. The collocation matrix is then banded except for a
+small block in each corner, and SciPy solves it by the Woodbury formula: a banded solve for the
+band, a `k`-by-`k` dense solve for the corners. With no more points than the degree, it builds
+the full matrix and solves that. This file follows both paths, the knots and the matrix
+operation for operation. SciPy's dense solves and matrix products run on OpenBLAS, whose
+blocking and fused multiply-adds this port does not copy, so a periodic spline's coefficients
+agree with SciPy's to a few units in the last place rather than to the bit.
+
+The compiler reads this file for `interpolate_make`; a program cannot import it.
+"""
+
+from math import fabs
+from interpolate_bspline import BSpline, de_boor
+from interpolate_cubic import tridiagonal
+from interpolate_banded import banded_factor, banded_substitute, collocation_matrix
+
+
+def periodic_knots(x: Array[f64, 1], k: int) -> Array[f64, 1]:
+    """SciPy's `_periodic_knots`: the points as knots (moved back by half a spacing for even
+    `k`), with `k` more on each side, spaced as the points at the other end are."""
+    n = len(x)
+    xc = x.copy()
+    if k % 2 == 0:
+        for i in range(1, n - 1):
+            xc[i] = xc[i] - (x[i] - x[i - 1]) / 2.0
+    t: Array[f64, 1] = Array.zeros(n + 2 * k)
+    for i in range(n):
+        t[k + i] = xc[i]
+    for i in range(k):
+        back = (n - 1) - 1 - i % (n - 1)
+        t[k - i - 1] = t[k - i] - (xc[back + 1] - xc[back])
+        ahead = i % (n - 1)
+        t[n + k + i] = t[n + k + i - 1] + (xc[ahead + 1] - xc[ahead])
+    return t
+
+
+def periodic_spline(x: Array[f64, 1], y: Array[f64, 1], t: Array[f64, 1], k: int) -> BSpline:
+    """The periodic B-spline of degree `k` on the knots `periodic_knots` gives, through the
+    points `(x[i], y[i])` with `y[0] == y[-1]`, SciPy's `_make_periodic_spline`: the full
+    system for `len(x) <= k`, and otherwise the Woodbury formula on the banded collocation
+    matrix of all points but the last. Its coefficients repeat `k - 1` of themselves, so the
+    spline is periodic, and its `extrapolate` is periodic."""
+    n = len(y)
+    c: Array[f64, 1] = Array.zeros(0)
+    if n <= k:
+        c = _full_system(x, y, t, k)
+    else:
+        c = _woodbury_spline(x, y, t, k)
+    result = BSpline(t, c, k)
+    result._periodic = True
+    return result
+
+
+def _full_system(x: Array[f64, 1], y: Array[f64, 1], t: Array[f64, 1], k: int) -> Array[f64, 1]:
+    """SciPy's `_make_interp_per_full_matr`: `k - 1` rows that match the first `k - 1`
+    derivatives at the two ends, then a row a point, solved as a dense system."""
+    n = len(x)
+    size = n + k - 1
+    matrix: Array[f64, 2] = Array.zeros((size, size))
+    work: Array[f64, 1] = Array.zeros(2 * k + 2)
+    for i in range(k - 1):
+        de_boor(t, x[0], k, k, i + 1, work)
+        for a in range(k + 1):
+            matrix[i, a] = matrix[i, a] + work[a]
+        de_boor(t, x[n - 1], k, n + k - 1, i + 1, work)
+        for a in range(k):
+            matrix[i, size - k + a] = matrix[i, size - k + a] - work[a]
+    for i in range(n):
+        left = k
+        if x[i] != t[k]:
+            # NumPy's `searchsorted(t, x[i]) - 1`: the last knot below `x[i]`.
+            left = 0
+            while left < len(t) and t[left] < x[i]:
+                left += 1
+            left -= 1
+        de_boor(t, x[i], k, left, 0, work)
+        for a in range(k + 1):
+            matrix[i + k - 1, left - k + a] = work[a]
+    b: Array[f64, 1] = Array.zeros(size)
+    for i in range(n):
+        b[k - 1 + i] = y[i]
+    return _dense_solve(matrix, b)
+
+
+def _woodbury_spline(x: Array[f64, 1], y: Array[f64, 1], t: Array[f64, 1], k: int) -> Array[f64, 1]:
+    """The coefficients of the periodic spline for `len(x) > k`, SciPy's
+    `_make_periodic_spline` with its `_woodbury_algorithm`: the collocation matrix of the first
+    `len(x) - 1` points, cut to its band `A` and its two corner blocks, solved as `A` plus a
+    low-rank correction, then wrapped around by `k // 2` coefficients at each end."""
+    n = len(y)
+    count = len(t) - k - 1
+    half = k // 2
+    rows = k + (k + 1) % 2
+    full = collocation_matrix(x[: n - 1], t, k, k)
+    skip = 3 * k + 1 - rows
+    upper_right: Array[f64, 2] = Array.zeros((half, half))
+    lower_left: Array[f64, 2] = Array.zeros((half, half))
+    for i in range(half):
+        for r in range(half - i):
+            upper_right[r, r + i] = upper_right[r, r + i] + full[3 * k - i, i + r]
+            start = count - half - k % 2
+            lower_left[r + i, r] = lower_left[r + i, r] + full[skip + i, start + r]
+    # The band, in `solve_banded`'s storage with `half` diagonals on each side.
+    width = n - 1
+    band: Array[f64, 2] = Array.zeros((rows, width))
+    for r in range(rows):
+        for j in range(width):
+            band[r, j] = full[skip + r, half + j]
+    sides = k - k % 2
+    # `U`'s columns: the upper-right block on top, the lower-left at the bottom.
+    corrections: Array[f64, 2] = Array.zeros((width, sides))
+    for r in range(half):
+        for j in range(half):
+            corrections[r, j] = upper_right[r, j]
+            corrections[width - half + r, sides - half + j] = lower_left[r, j]
+    z: Array[f64, 2] = Array.zeros((width, sides))
+    for j in range(sides):
+        column: Array[f64, 1] = Array.zeros(width)
+        for i in range(width):
+            column[i] = corrections[i, j]
+        solved = _solve_band(band, half, column)
+        for i in range(width):
+            z[i, j] = solved[i]
+    # `I + V^T Z`, where `V^T` picks the last `half` rows of `Z` for the first `half` and the
+    # first `half` rows for the last `half`.
+    small: Array[f64, 2] = Array.zeros((sides, sides))
+    for r in range(sides):
+        picked = width - half + r if r < half else r - (sides - half)
+        for j in range(sides):
+            small[r, j] = (1.0 if r == j else 0.0) + z[picked, j]
+    rhs: Array[f64, 1] = Array.zeros(width)
+    for i in range(width):
+        rhs[i] = y[i]
+    solution = _solve_band(band, half, rhs)
+    chosen: Array[f64, 1] = Array.zeros(sides)
+    for r in range(sides):
+        picked = width - half + r if r < half else r - (sides - half)
+        chosen[r] = solution[picked]
+    weights = _dense_solve(small, chosen)
+    for i in range(width):
+        correction = 0.0
+        for j in range(sides):
+            correction += z[i, j] * weights[j]
+        solution[i] = solution[i] - correction
+    c: Array[f64, 1] = Array.zeros(count)
+    for i in range(half):
+        c[i] = solution[width - half + i]
+    for i in range(width):
+        c[half + i] = solution[i]
+    for i in range(half + k % 2):
+        c[half + width + i] = solution[i]
+    return c
+
+
+def _solve_band(band: Array[f64, 2], half: int, b: Array[f64, 1]) -> Array[f64, 1]:
+    """SciPy's `solve_banded((half, half), band, b)`: LAPACK's `gtsv` for one diagonal on each
+    side, and `gbsv` otherwise. Panics with LAPACK's complaint for a singular matrix."""
+    n = band.shape[1]
+    if half == 1:
+        upper: Array[f64, 1] = Array.zeros(n - 1)
+        lower: Array[f64, 1] = Array.zeros(n - 1)
+        diagonal: Array[f64, 1] = Array.zeros(n)
+        for j in range(n):
+            diagonal[j] = band[1, j]
+        for j in range(n - 1):
+            upper[j] = band[0, j + 1]
+            lower[j] = band[2, j]
+        return tridiagonal(lower, diagonal, upper, b)
+    factors: Array[f64, 2] = Array.zeros((4 * half + 1, n))
+    for r in range(2 * half + 1):
+        for j in range(n):
+            factors[half + r, j] = band[r, j]
+    pivots = banded_factor(factors, half, half)
+    assert len(pivots) == n, "singular matrix"
+    x = b.copy()
+    banded_substitute(factors, half, half, pivots, x)
+    return x
+
+
+def _dense_solve(a: Array[f64, 2], b: Array[f64, 1]) -> Array[f64, 1]:
+    """The solution of the small dense system `a x = b` by Gaussian elimination with partial
+    pivoting, as LAPACK's `getf2` and `getrs` order it. Panics with SciPy's message for a
+    singular matrix. About `n**3 / 3` operations."""
+    n = a.shape[0]
+    lu = a.copy()
+    x = b.copy()
+    for j in range(n):
+        pivot = j
+        for i in range(j + 1, n):
+            if fabs(lu[i, j]) > fabs(lu[pivot, j]):
+                pivot = i
+        assert lu[pivot, j] != 0.0, "Matrix is singular."
+        if pivot != j:
+            for col in range(n):
+                held = lu[j, col]
+                lu[j, col] = lu[pivot, col]
+                lu[pivot, col] = held
+            held = x[j]
+            x[j] = x[pivot]
+            x[pivot] = held
+        reciprocal = 1.0 / lu[j, j]
+        for i in range(j + 1, n):
+            lu[i, j] *= reciprocal
+            for col in range(j + 1, n):
+                lu[i, col] = lu[i, col] - lu[i, j] * lu[j, col]
+    for i in range(n):
+        for j in range(i):
+            x[i] = x[i] - lu[i, j] * x[j]
+    for i in range(n - 1, -1, -1):
+        for j in range(i + 1, n):
+            x[i] = x[i] - lu[i, j] * x[j]
+        x[i] = x[i] / lu[i, i]
+    return x

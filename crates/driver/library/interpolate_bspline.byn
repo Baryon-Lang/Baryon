@@ -1,0 +1,391 @@
+"""`BSpline` for `interpolate` (roadmap 3.21.3): SciPy's `scipy.interpolate.BSpline`, a spline
+held as a sum of B-splines rather than as one polynomial an interval.
+
+A spline of degree `k` on the knots `t[0] <= t[1] <= ... <= t[len(t) - 1]` is
+
+    S(x) = c[0] * B[0](x) + c[1] * B[1](x) + ... + c[n - 1] * B[n - 1](x),  n = len(t) - k - 1,
+
+where `B[j]` is the B-spline of degree `k` on the knots `t[j]` to `t[j + k + 1]`: a bump that is
+positive between them and zero outside. At any `x` in `[t[k], t[n]]` only `k + 1` of them are
+not zero, and de Boor's recursion finds those `k + 1` values in about `k * k` operations.
+
+The kernels are SciPy 1.18's ported operation for operation: `_deBoor_D`, `_find_interval` and
+`_evaluate_spline` from its C++, FITPACK's `fpintb` and `splint` for an integral, and
+`splder` and `splantider` for a derivative or antiderivative. A call, a derivative, an
+antiderivative and an integral therefore give SciPy's bits, and a test compares them with `==`.
+One `f64` is evaluated a call (decision 0069 point 1), and `c` has one dimension.
+
+The compiler reads this file for `<std>/interpolate.byn`, which re-exports `BSpline` (decision
+0062); a program cannot import it.
+"""
+
+from math import isfinite, nan
+from interpolate_ppoly import float_divmod, float_remainder
+
+
+class BSpline(Struct):
+    """A spline of degree `k` as B-spline coefficients `c` on the knots `t`, SciPy's
+    `BSpline(t, c, k, extrapolate=True, axis=0)`, called as `spl(x)`. Holds copies of `t` and
+    `c`; only the first `len(t) - k - 1` coefficients are used."""
+
+    # The knots, in order, `len(t) >= 2 * k + 2`.
+    t: Array[f64, 1]
+    # The B-spline coefficients, at least `len(t) - k - 1` of them.
+    c: Array[f64, 1]
+    # The degree: 3 for a cubic spline.
+    k: int
+    # Whether a point outside `[t[k], t[n]]` is read from the first or last polynomial piece,
+    # rather than NaN.
+    extrapolate: bool
+    # Whether a point outside `[t[k], t[n]]` is first brought into it by the period
+    # `t[n] - t[k]`, SciPy's `extrapolate="periodic"`, set by `make_interp_spline` with
+    # `bc_type="periodic"`.
+    _periodic: bool
+
+    def __init__(
+        self, t: Array[f64, 1], c: Array[f64, 1], k: int, extrapolate: bool = True, axis: int = 0
+    ):
+        """Checks the knots and copies `t` and `c`. `axis` is accepted for SciPy's signature
+        and ignored, since `c` has one dimension. SciPy's `extrapolate="periodic"` is reached
+        through `make_interp_spline(..., bc_type="periodic")` (decision 0069 point 2).
+
+        Panics with SciPy's message where SciPy raises `ValueError`: a negative `k`, fewer than
+        `2 * k + 2` knots, knots that go down, all of `t[k:n + 1]` equal, a knot that is not
+        finite, or fewer than `n` coefficients.
+        """
+        n = len(t) - k - 1
+        assert k >= 0, "Spline order cannot be negative."
+        assert n >= k + 1, f"Need at least {2 * k + 2} knots for degree {k}"
+        for i in range(len(t) - 1):
+            assert not (t[i + 1] - t[i] < 0.0), "Knots must be in a non-decreasing order."
+        assert t[k] != t[n], "Need at least two internal knots."
+        for i in range(len(t)):
+            assert isfinite(t[i]), "Knots should not have nans or infs."
+        assert len(c) >= n, "Knots, coefficients and degree are inconsistent."
+        self.t = t.copy()
+        self.c = c.copy()
+        self.k = k
+        self.extrapolate = extrapolate
+        self._periodic = False
+
+    def __call__(self, x: f64, nu: int = 0, extrapolate: bool | None = None) -> f64:
+        """The spline's `nu`-th derivative at `x`, SciPy's `BSpline.__call__` on one point.
+
+        A point outside `[t[k], t[n]]` is read from the nearest piece when extrapolating, is
+        brought into it by the period first when periodic, and is NaN otherwise, as is a NaN
+        `x`. A derivative of order above `k` is 0. `extrapolate` overrides the spline's own
+        choice for this call. Panics with SciPy's message when `nu` is negative. Costs a walk
+        along the knots from `t[k]` to `x` and about `k * k` operations.
+        """
+        assert nu >= 0, f"Cannot do derivative order nu= {nu}"
+        extend = self.extrapolate
+        point = x
+        if extrapolate is not None:
+            extend = extrapolate
+        elif self._periodic:
+            n = len(self.t) - self.k - 1
+            start = self.t[self.k]
+            point = start + float_remainder(x - start, self.t[n] - start)
+            extend = False
+        return evaluate_spline(self.t, self.c, self.k, point, nu, extend)
+
+    def derivative(self, nu: int = 1) -> BSpline:
+        """The `nu`-th derivative as a new `BSpline` of degree `k - nu`, SciPy's
+        `BSpline.derivative` through FITPACK's `splder`: two knots fewer, and each coefficient
+        the scaled difference of two. A negative `nu` gives the antiderivative of order `-nu`.
+        Keeps the periodicity.
+
+        Panics with SciPy's message for `nu > k`, or where an inner knot is repeated so often
+        that the derivative does not exist."""
+        if nu < 0:
+            return self.antiderivative(-nu)
+        t, c, k = _derivative_parts(self.t, self.c, self.k, nu)
+        result = BSpline(t, c, k, self.extrapolate)
+        result._periodic = self._periodic
+        return result
+
+    def antiderivative(self, nu: int = 1) -> BSpline:
+        """The `nu`-th antiderivative as a new `BSpline` of degree `k + nu`, SciPy's
+        `BSpline.antiderivative` through FITPACK's `splantider`: zero at `t[k]`, with two more
+        knots, the ends repeated, for each order. A negative `nu` gives the derivative of order
+        `-nu`. A periodic spline's antiderivative is not periodic, and does not extrapolate."""
+        if nu < 0:
+            return self.derivative(-nu)
+        t, c, k = _antiderivative_parts(self.t, self.c, self.k, nu)
+        return BSpline(t, c, k, False if self._periodic else self.extrapolate)
+
+    def integrate(self, a: f64, b: f64, extrapolate: bool | None = None) -> f64:
+        """The integral of the spline from `a` to `b`, SciPy's `BSpline.integrate`: negative when
+        `b < a`. Without extrapolation the bounds are first clipped to `[t[k], t[n]]` and
+        FITPACK's `splint` integrates each B-spline exactly. With it, the antiderivative is
+        taken at both bounds; a periodic spline counts whole periods and then the remainder.
+        `extrapolate` overrides the spline's own choice."""
+        extend = self.extrapolate if extrapolate is None else extrapolate
+        periodic = extrapolate is None and self._periodic
+        k = self.k
+        n = len(self.t) - k - 1
+        start = self.t[k]
+        end = self.t[n]
+        sign = 1.0
+        low = a
+        high = b
+        if high < low:
+            low = b
+            high = a
+            sign = -1.0
+        if not periodic and not extend:
+            if start > low:
+                low = start
+            if end < high:
+                high = end
+            return splint(self.t, self.c, k, low, high) * sign
+        tp, cp, kp = _antiderivative_parts(self.t, self.c, k, 1)
+        if not periodic:
+            upper = evaluate_spline(tp, cp, kp, high, 0, extend)
+            return (upper - evaluate_spline(tp, cp, kp, low, 0, extend)) * sign
+        period = end - start
+        periods, left = float_divmod(high - low, period)
+        total = 0.0
+        if periods > 0.0:
+            total = evaluate_spline(tp, cp, kp, end, 0, False)
+            total = total - evaluate_spline(tp, cp, kp, start, 0, False)
+            total *= periods
+        low = start + float_remainder(low - start, period)
+        high = low + left
+        if high <= end:
+            upper = evaluate_spline(tp, cp, kp, high, 0, False)
+            total += upper - evaluate_spline(tp, cp, kp, low, 0, False)
+        else:
+            upper = evaluate_spline(tp, cp, kp, end, 0, False)
+            total += upper - evaluate_spline(tp, cp, kp, low, 0, False)
+            upper = evaluate_spline(tp, cp, kp, start + high - end, 0, False)
+            total += upper - evaluate_spline(tp, cp, kp, start, 0, False)
+        return total * sign
+
+
+def _derivative_parts(
+    knots: Array[f64, 1], coefficients: Array[f64, 1], degree: int, nu: int
+) -> tuple[Array[f64, 1], Array[f64, 1], int]:
+    """The knots, coefficients and degree of the `nu`-th derivative, FITPACK's `splder` after
+    `BSpline.derivative` pads the coefficients: each step drops the end knots and takes
+    `(c[i + 1] - c[i]) * k / (t[i + k + 1] - t[i + 1])`. Panics with SciPy's messages."""
+    t = knots.copy()
+    c = _padded(coefficients, len(t))
+    k = degree
+    assert nu <= k, f"Order of derivative (n = {nu}) must be <= order of spline (k = {k})"
+    for _ in range(nu):
+        m = len(t)
+        lower: Array[f64, 1] = Array.zeros(m - 2)
+        for i in range(m - k - 2):
+            dt = t[k + 1 + i] - t[1 + i]
+            assert dt != 0.0, (
+                f"The spline has internal repeated knots and is not differentiable {nu} times"
+            )
+            lower[i] = (c[i + 1] - c[i]) * f64(k) / dt
+        c = lower
+        t = t[1 : m - 1].copy()
+        k -= 1
+    return (t, c, k)
+
+
+def _antiderivative_parts(
+    knots: Array[f64, 1], coefficients: Array[f64, 1], degree: int, nu: int
+) -> tuple[Array[f64, 1], Array[f64, 1], int]:
+    """The knots, coefficients and degree of the `nu`-th antiderivative, FITPACK's
+    `splantider` after `BSpline.antiderivative` pads the coefficients: each step repeats the
+    end knots once more and takes the running sum of `c[i] * (t[i + k + 1] - t[i])`, over
+    `k + 1`, with a 0 in front and the last sum repeated `k + 2` times."""
+    t = knots.copy()
+    c = _padded(coefficients, len(t))
+    k = degree
+    for _ in range(nu):
+        m = len(t)
+        higher: Array[f64, 1] = Array.zeros(m + 2)
+        total = 0.0
+        for i in range(m - k - 1):
+            total = total + c[i] * (t[k + 1 + i] - t[i])
+            higher[i + 1] = total / f64(k + 1)
+        for i in range(m - k, m + 2):
+            higher[i] = higher[m - k - 1]
+        wider: Array[f64, 1] = Array.zeros(m + 2)
+        wider[0] = t[0]
+        for i in range(m):
+            wider[i + 1] = t[i]
+        wider[m + 1] = t[m - 1]
+        c = higher
+        t = wider
+        k += 1
+    return (t, c, k)
+
+
+def _padded(c: Array[f64, 1], length: int) -> Array[f64, 1]:
+    """A copy of `c` with zeros added up to `length`, FITPACK's convention of one coefficient a
+    knot, which `splder` and `splantider` rely on. A longer `c` is copied whole."""
+    if len(c) >= length:
+        return c.copy()
+    result: Array[f64, 1] = Array.zeros(length)
+    for i in range(len(c)):
+        result[i] = c[i]
+    return result
+
+
+def find_interval(t: Array[f64, 1], k: int, x: f64, previous: int, extrapolate: bool) -> int:
+    """The knot interval holding `x`, SciPy's `_find_interval`: the `l` with
+    `t[l] <= x < t[l + 1]` and `k <= l < n`, `n = len(t) - k - 1`, the last for `x == t[n]` or
+    beyond when extrapolating, and -1 for NaN or a point outside `[t[k], t[n]]` otherwise. The
+    walk starts from `previous`, so evaluating points in order costs little."""
+    n = len(t) - k - 1
+    if x != x:
+        return -1
+    if (x < t[k] or x > t[n]) and not extrapolate:
+        return -1
+    interval = previous if k < previous and previous < n else k
+    while x < t[interval] and interval != k:
+        interval -= 1
+    interval += 1
+    while x >= t[interval] and interval != n:
+        interval += 1
+    return interval - 1
+
+
+def de_boor(t: Array[f64, 1], x: f64, k: int, interval: int, nu: int, work: InOut[Array[f64, 1]]):
+    """The `k + 1` B-splines of degree `k` not zero at `x` in `interval`, differentiated `nu`
+    times, into `work[0:k + 1]`: `work[a]` is `B[interval - k + a]`. SciPy's `_deBoor_D`: `k -
+    nu` steps of de Boor's recursion, then `nu` derivative steps. `work` holds `2 * k + 2`
+    numbers; its second half is scratch."""
+    work[0] = 1.0
+    for j in range(1, k - nu + 1):
+        for n in range(j):
+            work[k + 1 + n] = work[n]
+        work[0] = 0.0
+        for n in range(1, j + 1):
+            right = t[interval + n]
+            left = t[interval + n - j]
+            if right == left:
+                work[n] = 0.0
+                continue
+            w = work[k + n] / (right - left)
+            work[n - 1] += w * (right - x)
+            work[n] = w * (x - left)
+    for j in range(k - nu + 1, k + 1):
+        for n in range(j):
+            work[k + 1 + n] = work[n]
+        work[0] = 0.0
+        for n in range(1, j + 1):
+            right = t[interval + n]
+            left = t[interval + n - j]
+            if right == left:
+                work[n] = 0.0
+                continue
+            w = f64(j) * work[k + n] / (right - left)
+            work[n - 1] -= w
+            work[n] = w
+
+
+def evaluate_spline(
+    t: Array[f64, 1], c: Array[f64, 1], k: int, x: f64, nu: int, extrapolate: bool
+) -> f64:
+    """The `nu`-th derivative at `x` of the spline with knots `t`, coefficients `c` and degree
+    `k`, SciPy's `_evaluate_spline` for one point: 0 for `nu > k + 1`, NaN where
+    `find_interval` finds no interval, and otherwise the `k + 1` B-splines not zero there
+    weighted by their coefficients, added in order."""
+    if nu > k + 1:
+        return 0.0
+    interval = find_interval(t, k, x, k, extrapolate)
+    if interval < 0:
+        return nan
+    work: Array[f64, 1] = Array.zeros(2 * k + 2)
+    de_boor(t, x, k, interval, nu, work)
+    total = 0.0
+    for a in range(k + 1):
+        total += c[interval + a - k] * work[a]
+    return total
+
+
+def splint(t: Array[f64, 1], c: Array[f64, 1], k: int, a: f64, b: f64) -> f64:
+    """The integral from `a` to `b` of the spline `(t, c, k)`, FITPACK's `splint`: the exact
+    integral of each B-spline by `_spline_integrals`, weighted by its coefficient. The bounds
+    are clipped to `[t[k], t[n]]`, so the spline is taken as zero outside."""
+    count = len(t) - k - 1
+    integrals = _spline_integrals(t, count, a, b)
+    total = 0.0
+    for i in range(count):
+        total += c[i] * integrals[i]
+    return total
+
+
+def _spline_integrals(t: Array[f64, 1], count: int, x: f64, y: f64) -> Array[f64, 1]:
+    """The integral from `x` to `y` of each of the `count` B-splines on the knots `t`,
+    FITPACK's `fpintb`, by Gaffney's formula for a B-spline's indefinite integral. Indices
+    follow FITPACK's, from 1, so that `t1(i)` is `t[i - 1]`."""
+    n = len(t)
+    order = n - count
+    k = order - 1
+    integrals: Array[f64, 1] = Array.zeros(count)
+    a = x
+    b = y
+    swapped = False
+    if a >= b:
+        if a == b:
+            return integrals
+        a = y
+        b = x
+        swapped = True
+    if a < t[order - 1]:
+        a = t[order - 1]
+    if b > t[count]:
+        b = t[count]
+    if a > b:
+        return integrals
+    partial: Array[f64, 1] = Array.zeros(order + 1)
+    h: Array[f64, 1] = Array.zeros(order + 1)
+    previous: Array[f64, 1] = Array.zeros(order + 1)
+    l = order
+    l0 = l + 1
+    point = a
+    first = 0
+    for it in range(1, 3):
+        while not (point < t[l0 - 1] or l == count):
+            l = l0
+            l0 = l + 1
+        for j in range(order):
+            partial[j] = 0.0
+        partial[0] = (point - t[l - 1]) / (t[l] - t[l - 1])
+        previous[0] = 1.0
+        for j in range(1, k + 1):
+            h[0] = 0.0
+            for i in range(1, j + 1):
+                li = l + i
+                lj = li - j
+                f = previous[i - 1] / (t[li - 1] - t[lj - 1])
+                h[i - 1] = h[i - 1] + f * (t[li - 1] - point)
+                h[i] = f * (point - t[lj - 1])
+            for i in range(1, j + 2):
+                li = l + i
+                lj = li - j - 1
+                partial[i - 1] = partial[i - 1] + h[i - 1] * (point - t[lj - 1]) / (
+                    t[li - 1] - t[lj - 1]
+                )
+                previous[i - 1] = h[i - 1]
+        if it == 2:
+            break
+        lk = l - k
+        first = lk
+        for i in range(order):
+            integrals[lk - 1] = -partial[i]
+            lk += 1
+        point = b
+    lk = l - k
+    last = lk - 1
+    for i in range(order):
+        integrals[lk - 1] += partial[i]
+        lk += 1
+    for i in range(first, last + 1):
+        integrals[i - 1] += 1.0
+    f = 1.0 / f64(order)
+    for i in range(1, count + 1):
+        integrals[i - 1] = integrals[i - 1] * (t[i + order - 1] - t[i - 1]) * f
+    if swapped:
+        for i in range(count):
+            integrals[i] = -integrals[i]
+    return integrals

@@ -66,7 +66,7 @@ class PPoly(Struct):
             extend = extrapolate
         elif self._periodic:
             start = self.x[0]
-            point = start + _remainder(x - start, self.x[len(self.x) - 1] - start)
+            point = start + float_remainder(x - start, self.x[len(self.x) - 1] - start)
             extend = False
         return _evaluate(self.c, self.x, point, nu, extend)
 
@@ -125,11 +125,11 @@ class PPoly(Struct):
         start = self.x[0]
         end = self.x[len(self.x) - 1]
         period = end - start
-        periods, left = _divmod(high - low, period)
+        periods, left = float_divmod(high - low, period)
         total = 0.0
         if periods > 0.0:
             total = _integrate(self.c, self.x, start, end, False) * periods
-        low = start + _remainder(low - start, period)
+        low = start + float_remainder(low - start, period)
         high = low + left
         if high <= end:
             total += _integrate(self.c, self.x, low, high, False)
@@ -254,22 +254,24 @@ def _poch(a: f64, m: f64) -> f64:
     return result
 
 
-def _divmod(a: f64, b: f64) -> tuple[f64, f64]:
+def float_divmod(a: f64, b: f64) -> tuple[f64, f64]:
     """Python's `divmod(a, b)` of two floats with `a >= 0` and `b > 0`: the floor of the
     quotient and the remainder, rounded as CPython and NumPy round them. The quotient's floor
-    is taken as `q - fmod(q, 1.0)`, exact for `q >= 0`."""
+    is taken as `q - fmod(q, 1.0)`, exact for `q >= 0`. `BSpline.integrate` counts periods
+    with it too."""
     remainder = fmod(a, b)
     quotient = (a - remainder) / b
     if quotient == 0.0:
-        return 0.0, _remainder(a, b)
+        return 0.0, float_remainder(a, b)
     whole = quotient - fmod(quotient, 1.0)
     if quotient - whole > 0.5:
         whole += 1.0
-    return whole, _remainder(a, b)
+    return whole, float_remainder(a, b)
 
 
-def _remainder(a: f64, b: f64) -> f64:
-    """Python's `a % b` of two floats with `b > 0`: `fmod`, moved up by `b` when negative."""
+def float_remainder(a: f64, b: f64) -> f64:
+    """Python's `a % b` of two floats with `b > 0`: `fmod`, moved up by `b` when negative.
+    `BSpline` wraps a periodic point with it, as NumPy's `%` does."""
     remainder = fmod(a, b)
     if remainder != 0.0:
         if remainder < 0.0:
