@@ -155,3 +155,43 @@ def main():
         "11 14 6 unnamed probe\n"
     );
 }
+
+/// A left-out default of a type parameter's type, a number literal or `T`'s conversion of one,
+/// is written at the type each call gives `T` (roadmap 1.7.18): an `f64`, an `int`, a
+/// `complex128`, an `i32` through a generic struct's `__init__`, and the caller's own `U`
+/// inside a generic caller, which each of its instances writes at its own number type.
+#[test]
+fn literal_defaults_of_a_type_parameter_take_each_calls_type() {
+    let program = "\
+class Scaler[T: Number](Struct):
+    scale: T
+
+    def __init__(self, x: T, scale: T = T(2)):
+        self.scale = x * scale
+
+
+def scaled[T: Number](x: T, k: T = T(1), shift: T = -1) -> T:
+    return x * k + shift
+
+
+def halved[T: Float](x: T, k: T = T(0.5)) -> T:
+    return x * k
+
+
+def outer[U: Number](x: U) -> U:
+    s = Scaler(x)
+    return scaled(x) + s.scale
+
+
+def main():
+    print(scaled(2.0), scaled(3), scaled(2.5, 2.0), scaled(complex(1.0, 1.0)))
+    print(outer(4), outer(1.5), halved(3.0), halved(f32(3.0)))
+    s = Scaler(1.5)
+    t = Scaler(i32(4))
+    print(s.scale, t.scale)
+";
+    assert_eq!(
+        output("defaults-type-parameter-literals", &[("main.byn", program)]).unwrap(),
+        "1.0 2 4.0 1j\n11 3.5 1.5 1.5\n3.0 8\n"
+    );
+}

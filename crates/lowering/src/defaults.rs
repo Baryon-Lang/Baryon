@@ -143,7 +143,7 @@ impl<'db> Builder<'db> {
                 Argument::Borrow(Place::from(temporary))
             });
         }
-        let value = match self.default_value(item, position, node)? {
+        let value = match self.default_value(item, (position, ty), node)? {
             DefaultArgument::Constant(constant) => {
                 // The constant has its literal's type, which can be narrower than the
                 // parameter's: `None` or `5` for an `int | None`.

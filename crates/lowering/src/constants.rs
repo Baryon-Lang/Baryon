@@ -113,11 +113,14 @@ impl<'db> Builder<'db> {
     /// each such call (decision 0027, the `defaults` module). A generic function's default is
     /// built only when it is a literal or `Final` constant of a type that names none of the
     /// function's type parameters, such as `epsabs: f64 = 1.49e-8`: its value is the same in
-    /// every instance. `None` after reporting any other default of a generic function.
+    /// every instance. A default whose type is a type parameter is built when it is a number
+    /// literal or that parameter's conversion of one, as `k: T = 1` or `k: T = T(1)`: the
+    /// call writes the number at `ty`, the parameter's type with the call's type arguments in
+    /// place (roadmap 1.7.18). `None` after reporting any other default of a generic function.
     pub(crate) fn default_value(
         &mut self,
         item: Item<'db>,
-        position: usize,
+        (position, ty): (usize, Type<'db>),
         node: NodeId,
     ) -> Option<DefaultArgument<'db>> {
         let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
@@ -125,9 +128,6 @@ impl<'db> Builder<'db> {
         };
         let generic = !signature.type_parameters.is_empty();
         let declared = signature.parameters.get(position)?.ty;
-        if generic && self.is_generic(declared) {
-            return self.generic_default(node);
-        }
         let tree = self.db.parse(item.file(self.db)).tree();
         let (function, class) = crate::definition(tree, item.name(self.db))?;
         let text = item.file(self.db).source(self.db).text();
@@ -149,7 +149,11 @@ impl<'db> Builder<'db> {
             function,
             class,
         );
-        let constant = if callee.is_literal(default) {
+        // A class's type parameters are not `__init__`'s own, so the declared type is asked
+        // directly whether it names one.
+        let constant = if self.is_generic(declared) {
+            callee.generic_number(default, declared, ty)
+        } else if callee.is_literal(default) {
             Some(callee.literal(default))
         } else {
             callee.named_constant(default)
@@ -157,7 +161,7 @@ impl<'db> Builder<'db> {
         if let (Some(constant), Ok(_)) = (constant, callee.finish()) {
             return Some(DefaultArgument::Constant(constant));
         }
-        if generic {
+        if generic || self.is_generic(declared) {
             return self.generic_default(node);
         }
         let file = item.file(self.db);
@@ -178,6 +182,50 @@ impl<'db> Builder<'db> {
             "leaving out a defaulted argument of a generic function",
         );
         None
+    }
+
+    /// The default `default` of a parameter of the type-parameter type `declared`, as the
+    /// constant a call writes at `ty`, the type that call gives the parameter: a number
+    /// literal, or `declared`'s conversion of one, `T(1)`. A literal at a type parameter of
+    /// the caller's own keeps its value as written, for monomorphization to write at each
+    /// instance's number type. `None` for any other default, or a type `ty` that is not a
+    /// number or a type parameter.
+    fn generic_number(
+        &mut self,
+        default: NodeId,
+        declared: Type<'db>,
+        ty: Type<'db>,
+    ) -> Option<Constant<'db>> {
+        let converts = |callee: &types::Callee<'db>| {
+            let types::Callee::Conversion(to) = callee else {
+                return false;
+            };
+            *to == declared
+        };
+        let literal = match self.typed.call(default) {
+            Some(call) if converts(&call.callee) => match call.arguments.as_slice() {
+                [Some(argument)] => argument.0,
+                _ => return None,
+            },
+            _ => default,
+        };
+        let number = self.is_literal(literal)
+            && !matches!(
+                self.tree.kind(literal),
+                SyntaxKind::True | SyntaxKind::False | SyntaxKind::None | SyntaxKind::StringLiteral
+            );
+        let fits = matches!(
+            ty.kind(self.db),
+            TypeKind::Parameter { .. }
+                | TypeKind::Primitive(
+                    Primitive::Integer(_) | Primitive::Float(_) | Primitive::Complex(_)
+                )
+        );
+        if !(number && fits) {
+            return None;
+        }
+        let value = self.number(literal, ty);
+        Some(Constant { ty, value })
     }
 
     /// Whether `node` is a literal: a number, possibly signed, `True`, `False`, `None` or a
