@@ -194,6 +194,10 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/interpolate_hermite.byn"),
     ),
     (
+        "<std>/interpolate_lsq.byn",
+        include_str!("../library/interpolate_lsq.byn"),
+    ),
+    (
         "<std>/interpolate_make.byn",
         include_str!("../library/interpolate_make.byn"),
     ),
@@ -204,6 +208,10 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
     (
         "<std>/interpolate_ppoly.byn",
         include_str!("../library/interpolate_ppoly.byn"),
+    ),
+    (
+        "<std>/interpolate_smoothing.byn",
+        include_str!("../library/interpolate_smoothing.byn"),
     ),
     (
         "<std>/integrate_quadpack.byn",

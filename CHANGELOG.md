@@ -25,6 +25,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   given knots. Calls, derivatives, antiderivatives, integrals and coefficients have SciPy's
   bits, except a periodic spline's last bit or two
   ([`BSpline`](docs/reference/interpolation.md#bspline))
+- `interpolate` fits splines to noisy data: `make_lsq_spline(x, y, t, k)`, the least-squares
+  B-spline on given knots, by QR rotations or the normal equations, and
+  `make_smoothing_spline(x, y)`, the cubic smoothing spline with `lam` chosen by generalized
+  cross-validation, both with SciPy's bits
+  ([`make_smoothing_spline`](docs/reference/interpolation.md#make_smoothing_spline))
 - `solve_ivp` finds events: `events=` takes one function returning each event's value, and
   `terminal=` and `direction=` lists on the call say which events stop the run and which
   crossings count. Times and states come back in `t_events` and `y_events`, located by SciPy's
