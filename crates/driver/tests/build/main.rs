@@ -56,6 +56,7 @@ mod frame_parquet_bits;
 mod frame_parquet_dates;
 mod frame_parquet_dictionary;
 mod frame_parquet_statistics;
+mod frame_parquet_whole;
 mod frame_rows;
 mod frame_sort;
 mod frame_stack;

@@ -45,6 +45,24 @@ def parquet_grow(raw: InOut[Array[u8, 1]], used: int, more: int) -> None:
     raw = longer
 
 
+def parquet_reserve(raw: InOut[Array[u8, 1]], used: int, more: int, done: int, total: int) -> None:
+    """Makes room in `raw` for `more` bytes after its first `used`, as `parquet_grow` does,
+    but sized for a whole column: `done` of its `total` rows will then have taken
+    `used + more` bytes, so the rest are taken to need as many each, and an eighth is
+    added. A column of texts of about one length is then allocated once, where doubling
+    allocates and copies it several times. The guess is held to sixteen times what is
+    needed now and 64 MiB more, so a file whose first rows are far longer than the rest,
+    or whose row count is wrong, cannot ask for more memory than that; when the guess
+    falls short the array grows by half."""
+    need = used + more
+    if need <= len(raw):
+        return
+    guess = min(need * total // max(done, 1), 16 * need + 67108864)
+    longer = Array.zeros(max(guess + guess // 8, need + need // 2), u8)
+    parquet_copy(longer, 0, raw, 0, used)
+    raw = longer
+
+
 def _varint(page: Array[u8, 1], cur: InOut[list[int]], stop: int) -> None:
     """Reads a varint of up to 64 bits at `cur[0]` in `page`, which ends at `stop`, into
     the halves `cur[1]`, low, and `cur[2]`, high, and moves `cur[0]` past it. `cur[0]`

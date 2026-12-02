@@ -7,11 +7,11 @@
 //!
 //! 1. `parquet_plan(path, names)` of `<std>/frame_parquet.byn` reads the file and its
 //!    metadata, and plans the reading of the columns `names`.
-//! 2. For each column, the function of `<std>/frame_parquet_types.byn` or
-//!    `<std>/frame_parquet_text.byn` named after the type of its field, `parquet_f64` or
-//!    `parquet_optional_str`, decodes it. Each gives the column as the frame stores it, a
-//!    text array as its two buffers and a column that may hold `None` with its validity
-//!    bitmap, so nothing is put together here.
+//! 2. For each column, the function of `<std>/frame_parquet_types.byn`,
+//!    `<std>/frame_parquet_whole.byn` or `<std>/frame_parquet_text.byn` named after the type
+//!    of its field, `parquet_f64` or `parquet_optional_str`, decodes it. Each gives the
+//!    column as the frame stores it, a text array as its two buffers and a column that may
+//!    hold `None` with its validity bitmap, so nothing is put together here.
 //! 3. The columns move into the frame's tuple.
 //!
 //! Every call can fail, so each has the error edge of the `read_parquet` call. A column

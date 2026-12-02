@@ -3,8 +3,9 @@ decision 0045).
 
 The compiler calls `parquet_plan` for `DataFrame.read_parquet(path)`; a program cannot
 import this file. The schema comes from the program, so the compiler passes the names of
-the columns it wants, then asks `<std>/frame_parquet_types.byn` for each column by the type
-its field has, and that file decodes the pages with `<std>/frame_parquet_pages.byn`.
+the columns it wants, then asks `<std>/frame_parquet_types.byn`, or one of the two files
+it names, for each column by the type its field has, and that file decodes the pages with
+`<std>/frame_parquet_pages.byn`.
 
 A Parquet file is `PAR1`, the pages of every column, the metadata, the metadata's length in
 four bytes, and `PAR1` again. The metadata is a Thrift struct in the compact protocol:

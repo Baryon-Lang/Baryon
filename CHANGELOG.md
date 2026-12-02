@@ -76,6 +76,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   columns is 4 to 8% faster and writing them about 10%, and a NaN keeps its sign and the rest
   of its bits through `to_parquet` and back
   ([Parquet files](docs/reference/parquet-files.md#cost)).
+- `read_parquet` is about 15% faster again: a million rows of fifteen columns read in 0.23 s
+  with no compression and 0.26 s with Snappy, down from 0.27 s and 0.31 s. Whole numbers are
+  read straight into the field's type, and a column of text is allocated once
+  ([Parquet files](docs/reference/parquet-files.md#cost)).
 - `read_csv` reads a cell of a plain decimal, such as `-12.345`, with no copy. The benchmark's
   10 million rows read in 3.96 s, down from 4.74 s, with the same values bit for bit
   ([the DataFrame benchmark](bench/dataframe/README.md)).
