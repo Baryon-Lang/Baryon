@@ -9,10 +9,10 @@
 //! from scipy.interpolate import make_lsq_spline, make_smoothing_spline
 //! r = lambda v: repr(float(v))
 //! n = 40
-//! i = np.arange(n, dtype=float)
-//! x = 0.25 * i + 0.1 * np.sin(i)
-//! y = 3.0 * np.cos(x) + 0.4 * np.sin(7.3 * i)
-//! w = 1.0 + 0.5 * np.cos(i)
+//! i = np.arange(n)
+//! x = 0.25 * i + 0.02 * ((i * 7) % 5)
+//! y = x * (x - 5.0) * (x - 9.0) / 10.0 + 0.4 * ((i * 13) % 7 - 3) / 3.0
+//! w = 1.0 + 0.5 * ((i * 3) % 4) / 3.0
 //! t = np.array([x[0]] * 4 + [2.0, 4.5, 6.0, 8.0] + [x[-1]] * 4)
 //! for method in ["qr", "norm-eq"]:
 //!     s = make_lsq_spline(x, y, t)
@@ -35,20 +35,21 @@ use std::process::Command;
 
 /// The program the expected lines come from, the script's steps in Baryon.
 const FITS: &str = "\
-from math import cos, sin
 from interpolate import make_lsq_spline, make_smoothing_spline
 
 
 def main():
-    # Forty points of a noisy curve, the noise a fixed pattern so the test is deterministic.
+    # Forty points of a noisy cubic, the noise a fixed pattern so the test is deterministic.
+    # Only `+`, `-`, `*` and `/`, which round alike everywhere: `sin` and `cos` differ in the
+    # last bit between glibc and macOS, and so would the data.
     n = 40
     x: Array[f64, 1] = Array.zeros(n)
     y: Array[f64, 1] = Array.zeros(n)
     w: Array[f64, 1] = Array.zeros(n)
     for i in range(n):
-        x[i] = 0.25 * f64(i) + 0.1 * sin(f64(i))
-        y[i] = 3.0 * cos(x[i]) + 0.4 * sin(7.3 * f64(i))
-        w[i] = 1.0 + 0.5 * cos(f64(i))
+        x[i] = 0.25 * f64(i) + 0.02 * f64((i * 7) % 5)
+        y[i] = x[i] * (x[i] - 5.0) * (x[i] - 9.0) / 10.0 + 0.4 * f64((i * 13) % 7 - 3) / 3.0
+        w[i] = 1.0 + 0.5 * f64((i * 3) % 4) / 3.0
     t = Array([x[0], x[0], x[0], x[0], 2.0, 4.5, 6.0, 8.0, x[n - 1], x[n - 1], x[n - 1], x[n - 1]])
     for method in [\"qr\", \"norm-eq\"]:
         s = make_lsq_spline(x, y, t)
@@ -74,12 +75,12 @@ def main():
 #[test]
 fn fitted_splines_give_scipys_bits() {
     let expected = concat!(
-        "qr 0.7005099154809872 -2.8050247569074025 0.7818087119901377 -1.2546238263433025 1.8051808031181458\n",
-        "norm-eq 0.7005099154809872 -2.8050247569074025 0.7818087119901393 -1.2546238263433032 1.8051808031181442\n",
-        "k1 3.7675899197923144 -3.524109852696508 3.42264848663723 -4.160193176264773\n",
+        "qr 3.7701009033569854 0.027035348192765762 3.7454230884511714 3.674864370828451 6.154563598157791\n",
+        "norm-eq 3.7701009033569854 0.027035348192765762 3.7454230884511714 3.6748643708284483 6.154563598157799\n",
+        "k1 1.6030439683576851 4.533295647372448 -3.631663222035976 1.7597852725135825\n",
         "repeated 1.7325129533678754 1.0168393782383418 2.590673575129533\n",
-        "smooth 0.5448931921421393 -2.9940259396739552 0.54480814515931 5.207407052566214 3.0000875053906415 -2.3667126950566137\n",
-        "lam 0.5148298665769051 -2.3535930829188887 -0.4309956755926216 -0.4309956755926216 46\n",
+        "smooth 3.525427007636395 0.14905171846586215 3.527482158103174 -1.2429332866203993 -0.27726064489102575 3.793953845718566\n",
+        "lam 3.5065113572041047 0.22081045399498073 3.7593887 3.7593887 46\n",
     );
     prints("interpolate-fits", FITS, expected).unwrap();
 }
