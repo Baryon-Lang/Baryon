@@ -6,8 +6,10 @@ whose element `i` is event `i`. After each step, an event whose value changes si
 direction asked for is located by Brent's method on the step's interpolant, and its time and
 state are kept. A terminal event stops the run there. Each helper ports SciPy 1.18's
 `prepare_events`, `find_active_events`, `handle_events` and `solve_event_equation`, and the root
-finder ports `scipy.optimize.brentq`'s C code with `xtol = rtol = 4 ε`, so an event's time has
-the bits SciPy finds on the same interpolant.
+finder ports `scipy.optimize.brentq`'s C code with `xtol = rtol = 4 ε`, so on the same
+interpolant it finds SciPy's time to the bit. A step's interpolant differs from SciPy's in its
+last bits, as every step does (see `integrate_ivp`), so an event's time agrees with SciPy's
+only as closely as the steps do, about ten digits with RK45.
 
 The compiler reads this file for `integrate_ivp` and `integrate_dop853`; a program cannot
 import it.

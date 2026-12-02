@@ -318,9 +318,10 @@ def main():
 
 This prints `top at 1.2232 s, ground at 2.5657 s` and stops there with `status` 1, as SciPy
 does. A single event returns an `f64` and may write its settings as single values:
-`events=height, terminal=True, direction=-1.0` is `terminal=[1], direction=[-1.0]`. The
-compiler picks this form when `terminal=` is written as `True` or `False` or `direction=` as
-a number; `terminal=` held in a `bool` variable is not accepted, so write it as a list then.
+`events=height, terminal=True, direction=-1.0` is `terminal=[1], direction=[-1.0]`. For now
+the compiler picks this form only when `terminal=` is written as `True` or `False` or
+`direction=` as a number, a current limit of version 0, which has no union of `bool` and
+`list`: a `terminal=` held in a `bool` variable is not accepted, so write it as a list then.
 
 The event function takes `args` as `fun` does. It is called once a step, once at `t0`, and
 about ten more times for each event located; these calls are not counted in `nfev`. With
@@ -331,8 +332,10 @@ and `sol.ts` ends at the event's time.
 `events` is passed by keyword, and with it so are `method` and the arguments after it: a
 fourth argument by position beside `events=` is a compile error. A `terminal` or `direction`
 of other than one entry an event, a negative `terminal`, or an event that is NaN where it is
-located panics with SciPy's message where SciPy has one. An event's time agrees with SciPy's
-as the steps do, to about ten digits with RK45.
+located panics with SciPy's message where SciPy has one. The root finder is SciPy's `brentq`
+to the bit, so on the same interpolant it finds SciPy's time; but a step's interpolant differs
+from SciPy's in its last bits, as the steps do, so an event's time agrees with SciPy's to
+about ten digits with RK45, as every other result does.
 
 `t_events` and `y_events` may be `None`, so give each a name and check it, as `sol`. A result
 can hand out only one of its fields this way, since taking a field moves it out; to read both,

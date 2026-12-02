@@ -2,7 +2,8 @@
 //! form card 73 chose: one event function returning an `f64` or a vector, with `terminal=` and
 //! `direction=` on the call. The runs cover RK45 and DOP853, a `Fixed`, `Array` and `f64` state,
 //! terminal counts above 1, directions, a backward run, `args=`, `t_eval=` and `dense_output=`
-//! cut short by a terminal event, a method held in a variable, and the one-event form.
+//! cut short by a terminal event, a method held in a variable, the one-event form, and a damped
+//! pendulum whose first zero is found alike by a terminal and a non-terminal run.
 //!
 //! Each run takes `SciPy`'s steps, so the counts are `SciPy`'s exactly. The numbers differ from
 //! `SciPy`'s in their last bits, as every `solve_ivp` run does (see [`super::solve_ivp`]), and are
@@ -43,6 +44,10 @@
 //! q = solve_ivp(lambda t, y, k: -k * y, (0, 5), [2.0], args=(0.5,),
 //!               events=ev(lambda t, y, k: y[0] - 1.0, True))
 //! print(q.status, q.nfev, len(q.t), float(q.t[-1]), float(q.y[0, -1]))
+//! import numpy as np
+//! pendulum = lambda t, y: [y[1], -np.sin(y[0]) - 0.1 * y[1]]
+//! show(solve_ivp(pendulum, (0, 30), [1.0, 0.0], events=ev(lambda t, y: y[0], True)))
+//! show(solve_ivp(pendulum, (0, 30), [1.0, 0.0], events=lambda t, y: y[0]))
 //! ```
 
 use super::{baryon_build, package, panic_report, stderr};
@@ -93,7 +98,21 @@ const SCIPY: &str = "\
 1 32 6 True 1.5706210868323984 0.0 -1.0000193025336976
  event 0 1 1 2
   1.5706210868323984 0.0 -1.0000193025336976
-1 20 4 1.386266089789921 1.0";
+1 20 4 1.386266089789921 1.0
+1 38 6 True 1.7322505102013876 -1.1102230246251565e-16 -0.8818509633680638
+ event 0 1 1 2
+  1.7322505102013876 -1.1102230246251565e-16 -0.8818509633680638
+0 236 36 True 30.0 -0.10518302328511318 0.19391006769854827
+ event 0 9 9 2
+  1.7322505102013876 -1.1102230246251565e-16 -0.8818509633680638
+  5.019898484482309 2.0816681711721685e-16 0.7500529954522197
+  8.265534020138107 2.7755575615628914e-16 -0.6388876191159878
+  11.482142436296039 0.0 0.5445026654545262
+  14.677820401890841 -1.6653345369377348e-16 -0.4644759489089918
+  17.8594678422592 6.38378239159465e-16 0.3962518604743084
+  21.031015148857108 4.440892098500626e-16 -0.33813893452819616
+  24.194879027997132 3.0531133177191805e-16 0.2887556057785405
+  27.353696136852893 -3.608224830031759e-16 -0.24656793497183263";
 
 /// Asserts that each line of `output` matches the line of `expected` at its place: words that
 /// are not numbers, and whole numbers, exactly, and other numbers to a relative `tolerance`
@@ -123,6 +142,7 @@ fn agree(expected: &str, output: &str, tolerance: f64) {
 #[test]
 fn events_match_scipy() {
     let program = "\
+from math import sin
 from integrate import OdeResult, solve_ivp
 
 Vec2 = Fixed[f64, (2,)]
@@ -160,6 +180,14 @@ def wave(t: f64, y: Array[f64, 1]) -> Array[f64, 1]:
 
 
 def wave_zero(t: f64, y: Array[f64, 1]) -> f64:
+    return y[0]
+
+
+def pendulum(t: f64, y: Vec2) -> Vec2:
+    return Vec2(y[1], -sin(y[0]) - 0.1 * y[1])
+
+
+def angle(t: f64, y: Vec2) -> f64:
     return y[0]
 
 
@@ -210,6 +238,8 @@ def main() -> Raises[None, ValueError]:
     show(solve_ivp(wave, (0.0, 10.0), w0, events=wave_zero, terminal=True, direction=-1.0))
     q = solve_ivp(decay, (0.0, 5.0), 2.0, args=(0.5,), events=half, terminal=True)
     print(q.status, q.nfev, len(q.t), q.t[len(q.t) - 1], q.y[0, len(q.t) - 1])
+    show(solve_ivp(pendulum, (0.0, 30.0), Vec2(1.0, 0.0), events=angle, terminal=True))
+    show(solve_ivp(pendulum, (0.0, 30.0), Vec2(1.0, 0.0), events=angle))
 ";
     let directory = package("solve-ivp-events", &[("main.byn", program)]).unwrap();
     let (output, program) = baryon_build(&directory).unwrap();
@@ -249,7 +279,7 @@ def main():
     assert_eq!(
         panic_report(&ran),
         "panic: assertion failed: len(terminal) == count, \"`terminal` needs one entry for each \
-         event.\"\n  --> <std>/integrate_events.byn:75:9\n"
+         event.\"\n  --> <std>/integrate_events.byn:77:9\n"
     );
 }
 
