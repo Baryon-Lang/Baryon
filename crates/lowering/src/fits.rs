@@ -74,7 +74,8 @@ impl Builder<'_> {
     /// Whether `node`, a subscript or a comparison, is a read of a `Header`, or the target of a
     /// write to one: a call of a library function the checker recorded at it. A `NetCDF`
     /// `ds.variables[name]` is one too, and `var[:]` and the target of `var[:] = values`, each
-    /// a built-in call (decision 0047), as is an HDF5 dataset's `dset[...]` (decision 0052).
+    /// a built-in call (decision 0047), as are an HDF5 dataset's `dset[...]` and the target of
+    /// `f.attrs[name] = values` of an array (decision 0052).
     pub(crate) fn is_library_access(&self, node: NodeId) -> bool {
         matches!(
             self.tree.kind(node),
@@ -87,7 +88,7 @@ impl Builder<'_> {
                 types::Callee::Builtin(name) => {
                     matches!(
                         name.as_str(),
-                        "netCDF4.read" | "netCDF4.write" | "h5by.read"
+                        "netCDF4.read" | "netCDF4.write" | "h5by.read" | "h5by.set_array"
                     )
                 }
                 _ => false,

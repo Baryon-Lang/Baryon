@@ -14,7 +14,7 @@ use super::super::strings::text;
 use super::super::text::owned;
 use crate::files::OsFailure;
 use crate::files::fits::Pixel;
-use crate::files::hdf5::{ChangeFailure, WritingFile};
+use crate::files::hdf5::{ChangeFailure, WritingFile, worded};
 
 /// `h5by.File(path, "w")`: makes a new, empty HDF5 file at the `length` bytes of `path`,
 /// replacing any there, and writes the open file to `*out`. Returns `true`, with the error at
@@ -135,11 +135,14 @@ pub unsafe extern "C" fn baryon_rt_hdf5_change(
     error: *mut RaisedError,
 ) -> bool {
     if file.is_null() {
-        let refused = "Unable to synchronously create object (no write intent on file)";
+        // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `line`.
+        let line = unsafe { text(line, length) };
+        let refused = worded(
+            line,
+            "Unable to synchronously create object (no write intent on file)",
+        );
         // SAFETY: the caller's promises about `out` and `error`, passed on.
-        return unsafe {
-            finish_change(Err(ChangeFailure::Refused(refused.to_owned())), out, error)
-        };
+        return unsafe { finish_change(Err(ChangeFailure::Refused(refused)), out, error) };
     }
     // SAFETY: the caller guarantees a non-null `file` is a live `WritingFile` used by nothing
     // else.

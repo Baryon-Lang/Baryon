@@ -1,4 +1,5 @@
-"""The parts of the `h5by` module written in Baryon: HDF5 files read (decision 0052).
+"""The parts of the `h5by` module written in Baryon: HDF5 files read (decision 0052), and the
+`File` a written one shares (`<std>/h5by_writing.byn` writes it).
 
 `h5by.File(path)` and `dset[...]`, `dset[1, ::2]` are built into the compiler and the runtime,
 which read the file's structure and its stored values. The runtime describes the file as lines
@@ -10,7 +11,8 @@ each with the native `zlib` (decision 0049), and the runtime takes them back inf
 A program writes `f["run1/temp"]`, `f["run1"].keys()` and `dset.attrs["units"]`, and the
 checker sends each to the function here that does it: `_get_str` where the context needs a
 `str` attribute. The functions whose names start with `_` are the compiler's; no program can
-import them.
+import them. The helpers that read one line are in `<std>/h5by_lines.byn`, which the writer
+shares.
 
 The lines, each a tag and fields separated by tabs, are these (the runtime writes them):
 
@@ -26,18 +28,31 @@ The objects come in h5py's order: each group's members by name, after the group.
 """
 
 import zlib
+from h5by_lines import field as _field
+from h5by_lines import joined as _joined
+from h5by_lines import last_slash as _last_slash
+from h5by_lines import missing as _missing
+from h5by_lines import object_line as _line
+from h5by_lines import parent as _parent
+from h5by_lines import quoted as _quoted
+from h5by_lines import whole as _whole
 
 
 class File(Struct):
-    """An HDF5 file opened for reading, as h5py's `File` is (decision 0052).
+    """An HDF5 file opened to read or to write, as h5py's `File` is (decision 0052).
 
     `h5by.File(path)` opens one and reads its structure. `f[name]` is a `Group` or a
     `Dataset`, `f.keys()` the names of the root group's members, `name in f` whether there is
     an object at that path, and `f.attrs[name]` an attribute of the root group, typed by where
     it goes. A missing name raises `KeyError` with h5py's message.
+
+    `h5by.File(path, "w")` makes a new, empty file, which `f.create_group(name)`,
+    `f.create_dataset(name, data=values)` and `f.attrs[name] = value` change, as
+    `<std>/h5by_writing.byn` describes; it reads as a file opened to read does.
     """
 
     _lines: list[str]  # the file's description lines, the path first; the compiler's to fill
+    _writer: _Writer | None  # the runtime's open file when opened to write, else None
 
 
 class Group(Struct):
@@ -70,86 +85,6 @@ class _Inflated(Struct):
 
     data: Array[u8, 1]
     sizes: Array[i64, 1]
-
-
-def _field(line: str, index: int) -> str:
-    """Field `index` of a description `line`, counting the tag as 0; the last field of an `A`
-    line, its values, is the rest of the line, tabs and all."""
-    rest = line.copy()
-    count = 0
-    while count < index:
-        found = rest.find("\t")
-        if found < 0:
-            return ""
-        rest = rest[found + 1 :].copy()
-        count += 1
-    if index < 5:
-        found = rest.find("\t")
-        if found >= 0:
-            return rest[:found].copy()
-    return rest
-
-
-def _whole(text: str) -> int:
-    """The integer the runtime wrote as `text`."""
-    try:
-        return int(text)
-    except ValueError:
-        return 0
-
-
-def _quoted(text: str) -> KeyError:
-    """A `KeyError` whose message is `text` in the quotes Python puts around a key's text, as
-    h5py's message reads: double quotes where the text holds a single quote."""
-    if text.find("'") >= 0:
-        return KeyError(f'"{text}"')
-    return KeyError(f"'{text}'")
-
-
-def _missing(detail: str) -> KeyError:
-    """h5py's `KeyError` for an object it could not open, `detail` saying why."""
-    return _quoted(f"Unable to synchronously open object ({detail})")
-
-
-def _joined(group: str, name: str) -> str:
-    """The path of `name` in the group at `group`: `name` itself when it starts at the root."""
-    if name.startswith("/"):
-        return name.copy()
-    if group == "/":
-        return f"/{name}"
-    return f"{group}/{name}"
-
-
-def _last_slash(path: str) -> int:
-    """The position of the last `/` in `path`, -1 when it has none."""
-    last = -1
-    found = path.find("/")
-    while found >= 0:
-        last += found + 1
-        found = path[last + 1 :].find("/")
-    return last
-
-
-def _parent(path: str) -> str:
-    """The path of the group that holds the object at `path`."""
-    found = _last_slash(path)
-    if found <= 0:
-        return "/"
-    return path[:found].copy()
-
-
-def _line(lines: list[str], path: str) -> Raises[str, KeyError]:
-    """The `G` or `D` line of the object at `path`, or h5py's `KeyError`: `object 'x' doesn't
-    exist` when its group is there, and `component not found` when a group on the way is not."""
-    for line in lines:
-        if (line.startswith("G\t") or line.startswith("D\t")) and _field(line, 1) == path:
-            return line.copy()
-    parent = _parent(path)
-    for line in lines:
-        if line.startswith("G\t") and _field(line, 1) == parent:
-            last = path[_last_slash(path) + 1 :].copy()
-            raise _missing(f"object '{last}' doesn't exist")
-    raise _missing("component not found")
 
 
 def _attributes(lines: list[str], owner: str) -> list[str]:
@@ -212,14 +147,15 @@ def _group_group(group: Group, name: str) -> Raises[Group, KeyError]:
 
 
 def _members(lines: list[str], path: str) -> list[str]:
-    """The names of the members of the group at `path`, in name order, as h5py lists them."""
+    """The names of the members of the group at `path`, in name order, as h5py lists them: a
+    file being written holds them in the order they were made."""
     names: list[str] = []
     for line in lines:
         if line.startswith("G\t") or line.startswith("D\t"):
             member = _field(line, 1)
             if member != "/" and _parent(member) == path:
                 names.append(member[_last_slash(member) + 1 :].copy())
-    return names
+    return sorted(names)
 
 
 def _keys(file: File) -> list[str]:
@@ -260,10 +196,12 @@ def _group_lacks(group: Group, name: str) -> bool:
     return not _group_contains(group, name)
 
 
-def _close(file: File):
-    """`f.close()`: nothing to do, since the structure was read when the file was opened and
-    each dataset's values are read when the program asks for them."""
-    return
+def _close(file: InOut[File]):
+    """`f.close()`: lets go of the writer of a file opened to write, whose file on disk is
+    already complete, so a later change raises h5py's `ValueError`. Nothing else to do: a
+    file's structure was read when it was opened, and each dataset's values are read when the
+    program asks for them."""
+    file._writer = None
 
 
 def _inflate(path: str, chunks: list[str]) -> Raises[_Inflated, OSError]:
@@ -430,12 +368,13 @@ def _dataset_get_array(dataset: Dataset, name: str) -> Raises[Array[f64, 1], Key
 
 
 def _names(lines: list[str], owner: str) -> list[str]:
-    """The names of the attributes in `lines` of the object at `owner`, in name order."""
+    """The names of the attributes in `lines` of the object at `owner`, in name order, as h5py
+    lists them: a file being written holds them in the order they were set."""
     names: list[str] = []
     for line in lines:
         if line.startswith("A\t") and _field(line, 1) == owner:
             names.append(_field(line, 4))
-    return names
+    return sorted(names)
 
 
 def _attrs_keys(file: File) -> list[str]:

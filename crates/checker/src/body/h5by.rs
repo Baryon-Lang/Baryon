@@ -27,8 +27,9 @@ use types::{Call, Callee, Float, Key, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// `h5by.member(arguments)`: `File(name, mode="r")`, a `File` that can fail with `OSError`,
-    /// whose recorded argument is the path. Writing (mode `"w"` and the rest) is roadmap
-    /// 3.14.6.2.
+    /// whose recorded argument is the path: the built-in call `h5by.File`, which reads the
+    /// file, or, for mode `"w"` written as a literal, `h5by.create`, which makes a new one
+    /// (the `h5by_writing` module).
     pub(super) fn h5by_call(
         &mut self,
         node: NodeId,
@@ -42,7 +43,7 @@ impl<'db> Body<'db> {
                 node,
                 &message,
                 "not built yet",
-                Some("decision 0052 builds `File`, for reading HDF5 files"),
+                Some("decision 0052 builds `File`, for reading and writing HDF5 files"),
             );
         }
         let mut path = arguments.positional.first().copied();
@@ -71,23 +72,31 @@ impl<'db> Body<'db> {
         };
         let found = self.expression(path, Some(str));
         self.expect(path, str, found, "a path is");
+        let mut builtin = "h5by.File";
         if let Some(mode) = mode {
             let found = self.expression(mode, Some(str));
             self.expect(mode, str, found, "a mode is");
-            if self.literal_text(mode) != Some("r") {
-                return self.lowerer.error(
-                    mode,
-                    "an HDF5 file is opened to read, so far",
-                    "not built yet",
-                    Some("write the mode `\"r\"`; writing HDF5 files is roadmap row 3.14.6.2"),
-                );
+            match self.literal_text(mode) {
+                Some("r") => {}
+                Some("w") => builtin = "h5by.create",
+                _ => {
+                    return self.lowerer.error(
+                        mode,
+                        "an HDF5 file is opened to read or made new, so far",
+                        "not built yet",
+                        Some(
+                            "write the mode `\"r\"` or `\"w\"`; mode `\"a\"` is not offered \
+                             (decision 0052)",
+                        ),
+                    );
+                }
             }
         }
         let Some(file) = self.library_class_in("h5by", "File") else {
             return self.missing_h5by_class(node, "File");
         };
         let call = Call {
-            callee: Callee::Builtin("h5by.File".to_owned()),
+            callee: Callee::Builtin(builtin.to_owned()),
             type_arguments: Vec::new(),
             arguments: vec![Some(Key(path))],
         };
@@ -96,8 +105,13 @@ impl<'db> Body<'db> {
     }
 
     /// Whether the class `name` of `file` is the library's `h5by.File`, which a program calls
-    /// to open a file rather than to build one field by field.
+    /// to open a file rather than to build one field by field; `<std>/h5by_writing.byn` builds
+    /// one field by field, around a new file's writer.
     pub(super) fn is_h5by_file_class(&self, file: database::File, name: NodeId) -> bool {
+        let modules = database::modules(self.db, self.lowerer.package);
+        if modules.library("h5by_writing") == Some(self.lowerer.file) {
+            return false;
+        }
         let Some(class) = self.library_class_in("h5by", "File") else {
             return false;
         };
@@ -122,7 +136,7 @@ impl<'db> Body<'db> {
     /// The `h5by` class `node` names before it is checked: a variable that holds a `File`, a
     /// `Group` or a `Dataset`, or `"lookup"` for a lookup of a name in a file or a group, whose
     /// class comes from how it is used.
-    fn names_h5by(&self, node: NodeId) -> Option<&'static str> {
+    pub(super) fn names_h5by(&self, node: NodeId) -> Option<&'static str> {
         match self.tree.kind(node) {
             SyntaxKind::Name => {
                 let Some(&Definition::Local(binding)) = self.lowerer.definition(node) else {
@@ -297,7 +311,7 @@ impl<'db> Body<'db> {
 
     /// The object whose attributes `node` is, when `node` is `obj.attrs` for a `File`, a
     /// `Group` or a `Dataset` `obj`: `obj`. `None` for anything else.
-    fn attrs_owner(&self, node: NodeId) -> Option<NodeId> {
+    pub(super) fn attrs_owner(&self, node: NodeId) -> Option<NodeId> {
         if self.tree.kind(node) != SyntaxKind::Attribute {
             return None;
         }
@@ -397,8 +411,8 @@ impl<'db> Body<'db> {
     }
 
     /// The call `node` of `method` on the value `value` of type `base`, when `base` is a `File`
-    /// or a `Group` and `method` one of theirs: `keys()`, and `close()` of a `File`. `None` for
-    /// any other method.
+    /// or a `Group` and `method` one of theirs: `keys()`, and `close()` of a `File` and its
+    /// writes (the `h5by_writing` module). `None` for any other method.
     pub(super) fn h5by_method(
         &mut self,
         node: NodeId,
@@ -407,6 +421,11 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
         let class = self.h5by_class(base)?;
+        if class == "File"
+            && let Some(ty) = self.h5by_file_write(node, (value, base), method, arguments)
+        {
+            return Some(ty);
+        }
         let function = match (class, method) {
             ("File", "keys") => "_keys",
             ("Group", "keys") => "_group_keys",

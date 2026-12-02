@@ -237,6 +237,10 @@ impl<'db> Function<'_, '_, 'db> {
                 self.drop_file(address);
                 Ok(())
             }
+            TypeKind::Standard(types::StandardType::Hdf5Writer) => {
+                self.drop_hdf5_writer(address);
+                Ok(())
+            }
             TypeKind::Tuple(_) | TypeKind::Struct(_) => {
                 self.destroy(address, ty)?;
                 let container = self.types.value(ty)?;

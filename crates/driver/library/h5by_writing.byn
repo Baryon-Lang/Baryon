@@ -1,0 +1,169 @@
+"""The parts of the `h5by` module that write HDF5 files, written in Baryon (decision 0052,
+amendments of 2026-11-14 and 2026-11-21).
+
+The compiler calls these functions; a program cannot import this file. `h5by.File(path, "w")`
+makes the file through the runtime, which keeps it open in memory, and `_created` here wraps
+the runtime's writer in the `File`. Every change goes through the `File`, with h5py's names
+(the chief designer, 2026-11-26): `f.create_group(name)`, `f["runs"].create_dataset(name,
+data=values)`, `f["runs/t"].attrs[name] = value`. Each change is a line in the runtime's
+format, which `file._change(line)` hands to the writer. The runtime gives back the lines that
+describe what the change added, in the format `<std>/h5by.byn` reads, and `_record` keeps them
+in the `File`, so the file can be read as it is written.
+
+A dataset's values and an attribute's array go to the runtime as the program holds them, with
+no copy here, so the compiler makes those changes itself: it asks `_dataset_line` or
+`_array_line` for the line, passes the line and the values to the writer, and hands what the
+runtime gave back to `_record`. A line leaves the element type and the lengths empty, and the
+runtime takes them from the array.
+
+The runtime's change lines, fields separated by tabs, are `G` and a group's path; `D`, a
+dataset's path, its element type and its lengths, then, when it is stored in chunks, the
+chunk's lengths (empty for h5py's guess) and its filters separated by commas; and `A`, the
+owner's path (empty for the root group), the attribute's name, then `str` and the text, `int`
+or `float` and one number, or the element type and the lengths of an array.
+"""
+
+from h5by import File
+from h5by_lines import field, joined, object_line, quoted
+
+
+def _created(path: str, writer: Owned[_Writer]) -> File:
+    """The `File` of the new, empty file at `path` that `writer` writes: its root group only."""
+    return File([f"P\t{path}", "G\t/"], writer)
+
+
+def _record(file: InOut[File], added: list[str]):
+    """Keeps in `file` the lines `added`, which describe what a change added: an attribute set
+    again replaces the line it had."""
+    for line in added:
+        if line.startswith("A\t"):
+            owner = field(line, 1)
+            name = field(line, 4)
+            kept: list[str] = []
+            for held in file._lines:
+                if not (
+                    held.startswith("A\t") and field(held, 1) == owner and field(held, 4) == name
+                ):
+                    kept.append(held.copy())
+            file._lines = kept
+        file._lines.append(line.copy())
+
+
+def _apply(file: InOut[File], line: str) -> Raises[None, OSError | ValueError]:
+    """Makes the change `line` to `file` and keeps what it added. Raises h5py's `ValueError`
+    for a change h5py refuses, such as a name already taken, and for a file opened to read."""
+    added = file._change(line)
+    _record(file, added)
+
+
+def _member(file: File, group: str, name: str) -> Raises[str, KeyError]:
+    """The path of `name` in the group at `group` of `file`, `group` empty for the file itself;
+    raises h5py's `KeyError` when there is no such group, as `f[group]` does."""
+    if group == "":
+        return name.copy()
+    path = joined("/", group)
+    if object_line(file._lines, path).startswith("D\t"):
+        raise quoted(f"{path} is a dataset, not a group")
+    return joined(group, name)
+
+
+def _owner(file: File, path: str) -> Raises[str, KeyError]:
+    """`path`, the object whose attribute is set, empty for the root group; raises h5py's
+    `KeyError` when `file` has no object there, as `f[path]` does."""
+    if path != "":
+        object_line(file._lines, joined("/", path))
+    return path.copy()
+
+
+def _create_group(file: InOut[File], name: str) -> Raises[None, OSError | ValueError]:
+    """`f.create_group(name)`: a new group, with any groups on the way to it."""
+    _apply(file, f"G\t{name}")
+
+
+def _group_create_group(
+    file: InOut[File], group: str, name: str
+) -> Raises[None, OSError | ValueError | KeyError]:
+    """`f[group].create_group(name)`."""
+    path = _member(file, group, name)
+    _apply(file, f"G\t{path}")
+
+
+def _dataset_line(name: str, chunks: str, shuffle: bool, fletcher32: bool) -> str:
+    """The change `f.create_dataset(name, data=values, ...)` makes. `chunks` is empty when the
+    program gave none, `True` for h5py's guess, or the chunk's lengths separated by commas. A
+    dataset with no chunks and no filters is stored in one block; `shuffle` or `fletcher32`
+    stores it in chunks, h5py's guess when none are given, as h5py does."""
+    if chunks == "" and not shuffle and not fletcher32:
+        return f"D\t{name}\t\t"
+    filters: list[str] = []
+    if shuffle:
+        filters.append("shuffle")
+    if fletcher32:
+        filters.append("fletcher32")
+    chunk = chunks.copy()
+    if chunks == "True":
+        chunk = ""
+    return f"D\t{name}\t\t\t{chunk}\t{','.join(filters)}"
+
+
+def _group_dataset_line(
+    file: File, group: str, name: str, chunks: str, shuffle: bool, fletcher32: bool
+) -> Raises[str, OSError | ValueError | KeyError]:
+    """The change `f[group].create_dataset(name, data=values, ...)` makes, as `_dataset_line`
+    makes it. It raises only h5py's `KeyError`, for a group that is not there, but takes the
+    errors of the whole write, which the compiler passes on through one error type."""
+    path = _member(file, group, name)
+    return _dataset_line(path, chunks, shuffle, fletcher32)
+
+
+def _array_line(name: str) -> str:
+    """The change `f.attrs[name] = values` makes for an array of numbers."""
+    return f"A\t\t{name}\t\t"
+
+
+def _object_array_line(
+    file: File, owner: str, name: str
+) -> Raises[str, OSError | ValueError | KeyError]:
+    """The change `f[owner].attrs[name] = values` makes for an array of numbers. It raises
+    only h5py's `KeyError`, as `_group_dataset_line` does."""
+    path = _owner(file, owner)
+    return f"A\t{path}\t{name}\t\t"
+
+
+def _set_str(file: InOut[File], name: str, value: str) -> Raises[None, OSError | ValueError]:
+    """`f.attrs[name] = value` of a `str`, stored as h5py stores one: variable-length UTF-8."""
+    _apply(file, f"A\t\t{name}\tstr\t{value}")
+
+
+def _set_int(file: InOut[File], name: str, value: int) -> Raises[None, OSError | ValueError]:
+    """`f.attrs[name] = value` of an `int`, stored as h5py stores a Python `int`: `<i8`."""
+    _apply(file, f"A\t\t{name}\tint\t{value}")
+
+
+def _set_float(file: InOut[File], name: str, value: float) -> Raises[None, OSError | ValueError]:
+    """`f.attrs[name] = value` of a `float`, stored as h5py stores a Python `float`: `<f8`."""
+    _apply(file, f"A\t\t{name}\tfloat\t{value}")
+
+
+def _object_set_str(
+    file: InOut[File], path: str, name: str, value: str
+) -> Raises[None, OSError | ValueError | KeyError]:
+    """`f[path].attrs[name] = value` of a `str`."""
+    owner = _owner(file, path)
+    _apply(file, f"A\t{owner}\t{name}\tstr\t{value}")
+
+
+def _object_set_int(
+    file: InOut[File], path: str, name: str, value: int
+) -> Raises[None, OSError | ValueError | KeyError]:
+    """`f[path].attrs[name] = value` of an `int`."""
+    owner = _owner(file, path)
+    _apply(file, f"A\t{owner}\t{name}\tint\t{value}")
+
+
+def _object_set_float(
+    file: InOut[File], path: str, name: str, value: float
+) -> Raises[None, OSError | ValueError | KeyError]:
+    """`f[path].attrs[name] = value` of a `float`."""
+    owner = _owner(file, path)
+    _apply(file, f"A\t{owner}\t{name}\tfloat\t{value}")

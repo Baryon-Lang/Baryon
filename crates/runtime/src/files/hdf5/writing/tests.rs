@@ -200,7 +200,11 @@ fn refusal(name: &str, log: &[&str], last: &[u8]) -> String {
 fn a_name_already_taken_is_refused_as_h5py_refuses_it() {
     assert_eq!(
         refusal("taken", &["G\tg", "G\tg"], &[]),
-        "Unable to synchronously create object (name already exists)"
+        "Unable to synchronously create group (name already exists)"
+    );
+    assert_eq!(
+        refusal("taken_by_a_group", &["G\tg", "D\tg\t<f8\t1"], &[0; 8]),
+        "Unable to synchronously create dataset (name already exists)"
     );
 }
 
@@ -208,7 +212,7 @@ fn a_name_already_taken_is_refused_as_h5py_refuses_it() {
 fn a_member_of_a_dataset_is_refused() {
     assert_eq!(
         refusal("under", &["D\tx\t<f8\t1", "G\tx/b"], &[]),
-        "Unable to synchronously create object ('b' is not in a group)"
+        "Unable to synchronously create group (message type not found)"
     );
 }
 

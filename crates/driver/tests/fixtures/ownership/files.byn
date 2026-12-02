@@ -1,0 +1,61 @@
+# Ownership sweep sites (roadmap 1.18.2): values that hold an open file in the runtime, such as
+# an `h5by.File` opened to write (decision 0052), whose making can fail, so their sites catch
+# the error themselves and run once, whatever the kind.
+# Each `# site:` block is one function the test calls; `once` marks a site that does not use
+# `ITEM` and runs only in the first kind's program. See crates/driver/tests/build/ownership.rs.
+
+
+# site: hdf5_writer once
+# An `h5by.File` opened to write holds the runtime's open file: moved into an `Owned`
+# parameter and changed there, changed through `InOut`, kept in a list and a struct, dropped
+# while a `raise` is in flight, closed and then dropped, and closed by a `with` block.
+import h5by
+
+
+class Hdf5WriterHolder(Struct):
+    file: h5by.File
+
+
+def hdf5_writer_grow(f: InOut[h5by.File], name: str) -> Raises[None, OSError | ValueError]:
+    f.create_group(name)
+
+
+def hdf5_writer_keep(f: Owned[h5by.File]) -> Raises[int, OSError | ValueError]:
+    f.create_dataset("x", data=Array.zeros(3))
+    return len(f.keys())
+
+
+def hdf5_writer_fail(path: str) -> Raises[None, OSError | ValueError]:
+    f = h5by.File(path, "w")
+    f.create_group("g")
+    f.create_group("g")
+
+
+def hdf5_writer_steps() -> Raises[None, OSError | ValueError]:
+    f = h5by.File("sweep1.h5", "w")
+    hdf5_writer_grow(f, f"g{len(f.keys())}")
+    print(hdf5_writer_keep(f))
+    files = [h5by.File("sweep2.h5", "w"), h5by.File("sweep3.h5", "w")]
+    hdf5_writer_grow(files[1], "h")
+    print(len(files), files[1].keys())
+    holder = Hdf5WriterHolder(h5by.File("sweep4.h5", "w"))
+    print(holder.file.keys())
+    try:
+        hdf5_writer_fail("sweep5.h5")
+    except ValueError as taken:
+        print(taken.message)
+    g = h5by.File("sweep6.h5", "w")
+    g.close()
+    with h5by.File("sweep7.h5", "w") as h:
+        h.attrs["n"] = 1
+        print(h.attrs.keys())
+
+
+def hdf5_writer():
+    try:
+        hdf5_writer_steps()
+    except OSError as failed:
+        print(failed.strerror)
+    except ValueError as refused:
+        print(refused.message)
+

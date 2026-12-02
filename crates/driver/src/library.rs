@@ -140,6 +140,14 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
     ("<std>/frames.byn", include_str!("../library/frames.byn")),
     ("<std>/gzip.byn", include_str!("../library/gzip.byn")),
     ("<std>/h5by.byn", include_str!("../library/h5by.byn")),
+    (
+        "<std>/h5by_lines.byn",
+        include_str!("../library/h5by_lines.byn"),
+    ),
+    (
+        "<std>/h5by_writing.byn",
+        include_str!("../library/h5by_writing.byn"),
+    ),
     ("<std>/image.byn", include_str!("../library/image.byn")),
     (
         "<std>/integrate.byn",

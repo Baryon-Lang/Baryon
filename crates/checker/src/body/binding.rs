@@ -33,7 +33,7 @@ impl<'db> Body<'db> {
             if self.header_store(target, value) {
                 return;
             }
-            if self.netcdf_store(target, value) {
+            if self.netcdf_store(target, value) || self.h5by_store(target, value) {
                 return;
             }
             self.change(target);
