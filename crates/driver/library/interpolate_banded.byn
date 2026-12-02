@@ -1,0 +1,136 @@
+"""LAPACK's banded LU solver and the B-spline collocation matrix, for `make_interp_spline`
+(roadmap 3.21.3).
+
+A banded matrix has its nonzero entries within `kl` diagonals below the main one and `ku`
+above. LAPACK stores it by diagonals, `A[i, j]` at `ab[kl + ku + i - j, j]`, with `kl` spare
+rows on top for the fill-in that row swaps bring. `banded_factor` and `banded_substitute` are
+`dgbtf2` and `dgbtrs`, which SciPy's `gbsv` runs, ported operation for operation; their row
+updates are OpenBLAS's `daxpy`, which rounds each `y + a * x` once, so they use `fma`.
+
+`solve_banded` is SciPy's `scipy.linalg.solve_banded`, which the periodic and smoothing
+splines call.
+
+The compiler reads this file for `interpolate_make`, `interpolate_periodic` and
+`interpolate_smoothing`; a program cannot import it.
+"""
+
+from math import fabs, fma
+from interpolate_bspline import de_boor, find_interval
+from interpolate_cubic import tridiagonal
+
+
+def collocation_matrix(x: Array[f64, 1], t: Array[f64, 1], k: int, offset: int) -> Array[f64, 2]:
+    """The collocation matrix `A[offset + i, j] = B[j](x[i])` in LAPACK's banded storage for
+    `gbsv` with `k` diagonals below and above, SciPy's `_coloc_matrix`: `A[i, j]` is held at
+    `ab[2 * k + i - j, j]`, and the first `k` rows are room for the factorization's fill-in.
+    `ab` has `3 * k + 1` rows and `len(t) - k - 1` columns."""
+    count = len(t) - k - 1
+    ab: Array[f64, 2] = Array.zeros((3 * k + 1, count))
+    work: Array[f64, 1] = Array.zeros(2 * k + 2)
+    left = k
+    for j in range(len(x)):
+        left = find_interval(t, k, x[j], left, False)
+        de_boor(t, x[j], k, left, 0, work)
+        for a in range(k + 1):
+            column = left - k + a
+            ab[2 * k + j + offset - column, column] = work[a]
+    return ab
+
+
+def banded_factor(ab: InOut[Array[f64, 2]], kl: int, ku: int) -> list[int]:
+    """Factors the square banded matrix `ab` as `P L U` in place, LAPACK's `dgbtf2` with
+    partial pivoting, which `dgbtrf` runs for fewer than 32 lower diagonals: `kl` below the
+    diagonal, `ku` above, stored as `collocation_matrix` stores them, with `kl` spare rows on
+    top. Returns the row each column's pivot came from, or fewer entries than columns when a
+    pivot is zero and the matrix is singular. The row update is OpenBLAS's `daxpy`, one `fma`
+    an element. Indices follow LAPACK's, from 1, so `AB(i, j)` is `ab[i - 1, j - 1]`."""
+    n = ab.shape[1]
+    kv = ku + kl
+    pivots: list[int] = []
+    ju = 1
+    for j in range(1, n + 1):
+        km = kl if kl < n - j else n - j
+        jp = 1
+        largest = fabs(ab[kv, j - 1])
+        for i in range(2, km + 2):
+            if fabs(ab[kv + i - 1, j - 1]) > largest:
+                largest = fabs(ab[kv + i - 1, j - 1])
+                jp = i
+        if ab[kv + jp - 1, j - 1] == 0.0:
+            return pivots
+        pivots.append(jp + j - 1)
+        reach = j + ku + jp - 1
+        if reach > n:
+            reach = n
+        if reach > ju:
+            ju = reach
+        if jp != 1:
+            for p in range(ju - j + 1):
+                held = ab[kv + jp - 1 - p, j - 1 + p]
+                ab[kv + jp - 1 - p, j - 1 + p] = ab[kv - p, j - 1 + p]
+                ab[kv - p, j - 1 + p] = held
+        if km > 0:
+            reciprocal = 1.0 / ab[kv, j - 1]
+            for i in range(1, km + 1):
+                ab[kv + i, j - 1] *= reciprocal
+            for q in range(1, ju - j + 1):
+                factor = -ab[kv - q, j - 1 + q]
+                for i in range(1, km + 1):
+                    ab[kv + i - q, j - 1 + q] = fma(
+                        factor, ab[kv + i, j - 1], ab[kv + i - q, j - 1 + q]
+                    )
+    return pivots
+
+
+def banded_substitute(
+    ab: Array[f64, 2], kl: int, ku: int, pivots: list[int], b: InOut[Array[f64, 1]]
+):
+    """Solves `A x = b` in place from `banded_factor`'s factors, LAPACK's `dgbtrs`: the row
+    swaps and `L` forward, then `U` backward as `dtbsv` does, each update one `fma`."""
+    n = ab.shape[1]
+    kd = ku + kl + 1
+    if kl > 0:
+        for j in range(1, n):
+            lm = kl if kl < n - j else n - j
+            l = pivots[j - 1]
+            if l != j:
+                held = b[l - 1]
+                b[l - 1] = b[j - 1]
+                b[j - 1] = held
+            factor = -b[j - 1]
+            for i in range(1, lm + 1):
+                b[j - 1 + i] = fma(factor, ab[kd - 1 + i, j - 1], b[j - 1 + i])
+    band = kl + ku
+    for j in range(n, 0, -1):
+        b[j - 1] = b[j - 1] / ab[band, j - 1]
+        factor = -b[j - 1]
+        low = j - band if j - band > 1 else 1
+        for i in range(low, j):
+            b[i - 1] = fma(factor, ab[band + i - j, j - 1], b[i - 1])
+
+
+def solve_banded(band: Array[f64, 2], half: int, b: Array[f64, 1]) -> Array[f64, 1]:
+    """The solution of the banded system `band`, in SciPy's `solve_banded((half, half), band, b)`
+    storage (`A[i, j]` at `band[half + i - j, j]`), as SciPy solves it: LAPACK's `gtsv` for one
+    diagonal on each side, and `gbsv` otherwise. Panics with LAPACK's complaint for a singular
+    matrix."""
+    n = band.shape[1]
+    if half == 1:
+        upper: Array[f64, 1] = Array.zeros(n - 1)
+        lower: Array[f64, 1] = Array.zeros(n - 1)
+        diagonal: Array[f64, 1] = Array.zeros(n)
+        for j in range(n):
+            diagonal[j] = band[1, j]
+        for j in range(n - 1):
+            upper[j] = band[0, j + 1]
+            lower[j] = band[2, j]
+        return tridiagonal(lower, diagonal, upper, b)
+    factors: Array[f64, 2] = Array.zeros((4 * half + 1, n))
+    for r in range(2 * half + 1):
+        for j in range(n):
+            factors[half + r, j] = band[r, j]
+    pivots = banded_factor(factors, half, half)
+    assert len(pivots) == n, "singular matrix"
+    x = b.copy()
+    banded_substitute(factors, half, half, pivots, x)
+    return x

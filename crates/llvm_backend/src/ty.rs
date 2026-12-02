@@ -99,8 +99,9 @@ impl<'db> Types<'_, 'db> {
             TypeKind::Union(_) => self.union(ty),
             TypeKind::List(_) => Ok(crate::list::HEADER.to_owned()),
             // A pointer to the runtime's table, null while empty (the `dict` module), or to the
-            // runtime's open file.
-            TypeKind::Dict { .. } | TypeKind::Standard(types::StandardType::File) => {
+            // runtime's open file or open HDF5 file.
+            TypeKind::Dict { .. }
+            | TypeKind::Standard(types::StandardType::File | types::StandardType::Hdf5Writer) => {
                 Ok("ptr".to_owned())
             }
             TypeKind::Optional(value) => Ok(format!("{{ {}, i1 }}", self.value(*value)?)),

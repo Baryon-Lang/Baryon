@@ -67,6 +67,7 @@ impl<'db> Body<'db> {
         if let Some(result) = self
             .class_function(node, (value, attribute), &callee, arguments, expected)
             .or_else(|| self.h5by_attrs_method(node, value, &callee, arguments))
+            .or_else(|| self.h5by_create(node, value, &callee, arguments))
         {
             return result;
         }

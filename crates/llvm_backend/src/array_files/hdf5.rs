@@ -1,5 +1,6 @@
 //! The `h5by` module's reads of HDF5 files (decision 0052): the file's description, the
-//! deflated chunks a read needs inflated, and a dataset's values read; and the `netCDF4`
+//! deflated chunks a read needs inflated, and a dataset's values read; its writes, a new file
+//! and each change to it; and the `netCDF4`
 //! module's reads of a variable, which take the same arguments, since a NetCDF-4 file is HDF5
 //! and its deflated chunks are inflated the same way.
 //!
@@ -10,6 +11,12 @@
 //! | [`Hdf5Read`](mir::ArrayFile::Hdf5Read) | `baryon_rt_hdf5_read(path, length, name, name_length, items, item_count, inflated, sizes, element, rank, out, error)` |
 //! | [`NetcdfChunks`](mir::ArrayFile::NetcdfChunks) | `baryon_rt_netcdf_chunks(path, length, name, name_length, items, item_count, out, error)` |
 //! | [`NetcdfRead`](mir::ArrayFile::NetcdfRead) | `baryon_rt_netcdf_read(path, length, name, name_length, items, item_count, inflated, sizes, element, rank, out, error)` |
+//! | [`Hdf5Create`](mir::ArrayFile::Hdf5Create) | `baryon_rt_hdf5_create(path, length, out, error)` |
+//! | [`Hdf5Change`](mir::ArrayFile::Hdf5Change) | `baryon_rt_hdf5_change(writer, line, length, array, rank, element, out, error)` |
+//!
+//! A writer, the `_Writer | None` a `File` holds, is passed as its pointer, or null for `None`,
+//! a file opened to read, which the runtime refuses with h5py's error. A change with no values
+//! passes a null array.
 //!
 //! The items of a subscript are passed as a `NetCDF` call passes them, and the element type as
 //! a FITS call does. The inflated chunks and their sizes are passed as the addresses of their
@@ -18,6 +25,7 @@
 use crate::Unsupported;
 use crate::function::Function;
 use mir::{Argument, ArrayFile, Place};
+use types::{StandardType, TypeKind};
 
 impl<'db> Function<'_, '_, 'db> {
     /// The runtime function an HDF5 call, or a `NetCDF` read, of `method` calls, and its
@@ -100,8 +108,91 @@ impl<'db> Function<'_, '_, 'db> {
                 };
                 (symbol, parameters)
             }
+            (ArrayFile::Hdf5Create, [path]) => {
+                let (bytes, length) = self.text_argument(path)?;
+                let (out, _) = self.place(destination)?;
+                let parameters = vec![
+                    format!("ptr {bytes}"),
+                    format!("i64 {length}"),
+                    format!("ptr {out}"),
+                ];
+                ("baryon_rt_hdf5_create", parameters)
+            }
+            (ArrayFile::Hdf5Change, [Argument::Borrow(writer), line, values @ ..]) => (
+                "baryon_rt_hdf5_change",
+                self.change_parameters(writer, line, values, destination)?,
+            ),
             _ => return Err(Unsupported::new(format!("`{name}` with these arguments"))),
         };
         Ok(call)
+    }
+
+    /// The parameters of `baryon_rt_hdf5_change` before the error's address: the `File`'s
+    /// `writer`, the change's `line`, the array of `values` or null when the change has none,
+    /// and the place `destination` of the lines that describe what it added.
+    fn change_parameters(
+        &mut self,
+        writer: &Place,
+        line: &Argument<'db>,
+        values: &[Argument<'db>],
+        destination: &Place,
+    ) -> Result<Vec<String>, Unsupported> {
+        let name = ArrayFile::Hdf5Change.name();
+        let writer = self.writer(writer)?;
+        let (bytes, length) = self.text_argument(line)?;
+        let (array, rank, code) = match values {
+            [] => ("null".to_owned(), 0, 0),
+            [Argument::Borrow(array)] => {
+                let (address, ty) = self.place(array)?;
+                let (element, rank) = self.array(ty)?;
+                (address, rank, self.fits_code(element, name)?)
+            }
+            _ => return Err(Unsupported::new(format!("`{name}` with these arguments"))),
+        };
+        let (out, _) = self.place(destination)?;
+        Ok(vec![
+            format!("ptr {writer}"),
+            format!("ptr {bytes}"),
+            format!("i64 {length}"),
+            format!("ptr {array}"),
+            format!("i64 {rank}"),
+            format!("i32 {code}"),
+            format!("ptr {out}"),
+        ])
+    }
+
+    /// The pointer to the runtime's open HDF5 file the writer at `place` holds: a `_Writer`'s,
+    /// or a `_Writer | None`'s, null for `None`.
+    fn writer(&mut self, place: &Place) -> Result<String, Unsupported> {
+        let (address, ty) = self.place(place)?;
+        let pointer = match ty.kind(self.types.db) {
+            TypeKind::Standard(StandardType::Hdf5Writer) => {
+                self.emit(&format!("load ptr, ptr {address}"))
+            }
+            TypeKind::Optional(_) => {
+                let pair = self.types.value(ty)?;
+                let at = self.emit(&format!(
+                    "getelementptr inbounds {pair}, ptr {address}, i32 0, i32 0"
+                ));
+                let pointer = self.emit(&format!("load ptr, ptr {at}"));
+                let at = self.emit(&format!(
+                    "getelementptr inbounds {pair}, ptr {address}, i32 0, i32 1"
+                ));
+                let present = self.emit(&format!("load i1, ptr {at}"));
+                self.emit(&format!("select i1 {present}, ptr {pointer}, ptr null"))
+            }
+            _ => return Err(self.types.unsupported(ty)),
+        };
+        Ok(pointer)
+    }
+
+    /// Frees the runtime's open HDF5 file the `_Writer` at `address` points to.
+    pub(crate) fn drop_hdf5_writer(&mut self, address: &str) {
+        let writer = self.emit(&format!("load ptr, ptr {address}"));
+        self.declare(
+            "baryon_rt_hdf5_drop",
+            "declare void @baryon_rt_hdf5_drop(ptr) nounwind",
+        );
+        self.line(&format!("call void @baryon_rt_hdf5_drop(ptr {writer})"));
     }
 }

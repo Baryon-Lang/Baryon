@@ -106,6 +106,8 @@ impl<'db> Function<'_, '_, 'db> {
                 ArrayFile::Hdf5Open
                 | ArrayFile::Hdf5Chunks
                 | ArrayFile::Hdf5Read
+                | ArrayFile::Hdf5Create
+                | ArrayFile::Hdf5Change
                 | ArrayFile::NetcdfChunks
                 | ArrayFile::NetcdfRead,
                 _,

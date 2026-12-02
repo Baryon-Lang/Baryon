@@ -15,11 +15,28 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   the worst error is 4 ULP, where SciPy's is 21
   ([Bessel functions of complex argument](docs/reference/special-functions.md#bessel-functions-of-complex-argument),
   roadmap 3.18.6).
+- `h5by` writes HDF5 files: `h5by.File(path, "w")`, `create_group`, `create_dataset` with
+  `chunks=`, `shuffle=`, `fletcher32=` and `compression="gzip"`, and `attrs` set to a `str`, an
+  `int`, a `float` or an array of numbers. The file matches h5py's byte for byte, but for gzip
+  chunks, which Baryon's zlib deflates; it is complete after every change, and reads as it is
+  written. Every write goes through the `File`, as `f["run1"].create_dataset(...)`
+  ([Writing an HDF5 file](docs/reference/hdf5-files.md#writing-an-hdf5-file), decision 0052).
 - The `interpolate` module starts, with SciPy's names: `CubicSpline(x, y, bc_type=...)` with
   `"not-a-knot"`, `"clamped"`, `"natural"` and `"periodic"`, `PchipInterpolator`,
   `Akima1DInterpolator` with `"akima"` and `"makima"`, and `PPoly(c, x)`, each called on
   one number, with `derivative`, `antiderivative` and `integrate`, all with SciPy's bits
   ([Interpolation](docs/reference/interpolation.md), decision 0069)
+- `interpolate` gains `BSpline(t, c, k)`, a spline held as B-spline coefficients and evaluated
+  by de Boor's recursion, and `make_interp_spline(x, y, k)`, the B-spline of any degree through
+  given points, with `bc_type` `"not-a-knot"`, `"clamped"`, `"natural"` and `"periodic"` or
+  given knots. Calls, derivatives, antiderivatives, integrals and coefficients have SciPy's
+  bits, except a periodic spline's last bit or two
+  ([`BSpline`](docs/reference/interpolation.md#bspline))
+- `interpolate` fits splines to noisy data: `make_lsq_spline(x, y, t, k)`, the least-squares
+  B-spline on given knots, by QR rotations or the normal equations, and
+  `make_smoothing_spline(x, y)`, the cubic smoothing spline with `lam` chosen by generalized
+  cross-validation, both with SciPy's bits
+  ([`make_smoothing_spline`](docs/reference/interpolation.md#make_smoothing_spline))
 - `solve_ivp` finds events: `events=` takes one function returning each event's value, and
   `terminal=` and `direction=` lists on the call say which events stop the run and which
   crossings count. Times and states come back in `t_events` and `y_events`, located by SciPy's
@@ -143,6 +160,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `def scaled[T: Number](x: T, k: T = T(1))` passes `k` as `1.0`.
 - `s += v`, `-=` and `*=` work on a value whose type is a `Number` type parameter, as they did
   for `Float`; they stopped in the compiler before.
+- A loop keeps a `None` check that nothing in it undoes: after `if x is not None:`,
+  `for i in range(len(x)): x[i]` checks clean. Before, reading `x` as a call's argument or a
+  list's item anywhere in the loop counted as assigning it.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

@@ -5,8 +5,10 @@ The `interpolate` module is SciPy's `scipy.interpolate` written in Baryon, with 
 [decision 0069](../decisions/0069-interpolate-api.md)). It holds `CubicSpline`, the twice
 continuously differentiable cubic through given points; `PchipInterpolator` and
 `Akima1DInterpolator`, cubics that take each point's slope from the nearby data; and `PPoly`, the
-piecewise polynomial each of them is (roadmap 3.21.2). NumPy's linear interpolation is
-[`Array.interp`](arrays.md#interpolation).
+piecewise polynomial each of them is (roadmap 3.21.2); and `BSpline`, a spline held as a sum
+of B-splines, with `make_interp_spline`, which builds one of any degree through given points,
+and `make_lsq_spline` and `make_smoothing_spline`, which fit one to noisy data (roadmap
+3.21.3). NumPy's linear interpolation is [`Array.interp`](arrays.md#interpolation).
 
 | Class | What it is | SciPy |
 | --- | --- | --- |
@@ -14,6 +16,10 @@ piecewise polynomial each of them is (roadmap 3.21.2). NumPy's linear interpolat
 | `PchipInterpolator(x, y, axis=0, extrapolate=None)` | The shape-preserving cubic through the points | `scipy.interpolate.PchipInterpolator` |
 | `Akima1DInterpolator(x, y, axis=0, method="akima", extrapolate=None)` | Akima's cubic through the points, or the modified Akima cubic with `method="makima"` | `scipy.interpolate.Akima1DInterpolator` |
 | `PPoly(c, x, extrapolate=None)` | A piecewise polynomial from its coefficients and breakpoints | `scipy.interpolate.PPoly` |
+| `BSpline(t, c, k, extrapolate=True, axis=0)` | A spline of degree `k` from its knots and B-spline coefficients | `scipy.interpolate.BSpline` |
+| `make_interp_spline(x, y, k=3, t=None, bc_type=None, axis=0, check_finite=True)` | The `BSpline` of degree `k` through the points, a function | `scipy.interpolate.make_interp_spline` |
+| `make_lsq_spline(x, y, t, k=3, w=None, axis=0, check_finite=True, method="qr")` | The `BSpline` on the knots `t` closest to the points in least squares | `scipy.interpolate.make_lsq_spline` |
+| `make_smoothing_spline(x, y, w=None, lam=None, axis=0)` | The cubic smoothing spline, its smoothness chosen by cross-validation | `scipy.interpolate.make_smoothing_spline` |
 
 An interpolator is built by calling its class with the data, as in SciPy: its
 [`__init__`](types.md#__init__) computes every coefficient, so the program never sees a half-built
@@ -34,8 +40,9 @@ def main():
 ```
 
 Every coefficient, value, derivative and integral has the bits SciPy 1.18 gives on Linux x86_64,
-so a test can compare with SciPy using `==`. The one exception is
-[three points with `"not-a-knot"`](#three-points), which agree to the last bit or two.
+so a test can compare with SciPy using `==`. The exceptions are
+[three points with `"not-a-knot"`](#three-points) and
+[periodic B-splines](#periodic-b-splines), which agree to the last bit or two.
 
 ## `CubicSpline`
 
@@ -114,6 +121,163 @@ p(t) = c[0, i] * s**(k - 1) + c[1, i] * s**(k - 2) + ... + c[k - 1, i]
 A point at a breakpoint belongs to the interval on its right, and the last breakpoint to the
 last interval. A call costs a bisection of the breakpoints and `k` multiply-adds.
 
+## `BSpline`
+
+A B-spline of degree `k` on the knots `t[j] <= ... <= t[j + k + 1]` is a bump: a piecewise
+polynomial of degree `k` that is positive between those knots and zero outside them. A
+`BSpline` is a weighted sum of `n = len(t) - k - 1` of them, one for each run of `k + 2`
+consecutive knots:
+
+```text
+S(x) = c[0] * B[0](x) + c[1] * B[1](x) + ... + c[n - 1] * B[n - 1](x)
+```
+
+The spline lives on `[t[k], t[n]]`; the `k` knots at each end beyond that only shape the end
+pieces. At any `x` only `k + 1` of the B-splines are not zero, and de Boor's recursion finds
+them in about `k * k` operations, so a call costs that plus a walk along the knots. Where
+`PPoly` holds every polynomial's coefficients, a `BSpline` holds one number a knot, and moving
+one coefficient changes the curve over only `k + 1` intervals.
+
+`BSpline(t, c, k)` copies `t` and `c`, both `Array[f64, 1]`. `t` must not decrease, and have at
+least `2 * k + 2` knots, all finite, with `t[k] < t[n]`; `c` must have at least `n` entries.
+Its fields are `t`, `c`, `k` and `extrapolate`, and its methods are `PPoly`'s:
+
+| Method | Result |
+| --- | --- |
+| `spl(x, nu=0, extrapolate=None)` | The spline's `nu`-th derivative at `x`; 0 for `nu > k` |
+| `spl.derivative(nu=1)` | The `nu`-th derivative, a `BSpline` of degree `k - nu` with two knots fewer for each order |
+| `spl.antiderivative(nu=1)` | The `nu`-th antiderivative, a `BSpline` of degree `k + nu`, zero at `t[k]` |
+| `spl.integrate(a, b, extrapolate=None)` | The integral from `a` to `b`, negative when `b < a` |
+
+Without extrapolation, `integrate` takes the spline as zero outside `[t[k], t[n]]`, as SciPy
+does through FITPACK's `splint`, where `PPoly.integrate` gives NaN. A derivative of a spline
+whose inner knots repeat `k` times or more does not exist, and panics with SciPy's message.
+
+```python
+from interpolate import BSpline
+
+
+def main():
+    # A cubic on [0, 3] from six coefficients; the end knots repeat four times.
+    t = Array([0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 3.0, 3.0, 3.0])
+    c = Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+    spl = BSpline(t, c, 3)
+    print(f"{spl(0.5):.6f} {spl(0.5, 1):.6f} {spl.integrate(0.0, 3.0):.6f}")
+```
+
+## `make_interp_spline`
+
+`make_interp_spline(x, y, k)` gives the `BSpline` of degree `k` through the points
+`(x[i], y[i])`: `k=0` is the step function, `k=1` the broken line, and `k=3`, the default, a
+cubic spline. `x` must increase strictly. The knots are `t` when given, and are otherwise chosen
+by `bc_type`:
+
+| `bc_type` | Knots and end conditions |
+| --- | --- |
+| `None` or `"not-a-knot"`, the default | The points are the knots (their midpoints for even `k`), less the `k // 2` or so nearest each end; with `k=3` this is `CubicSpline`'s not-a-knot spline |
+| `"clamped"` | Every point is a knot, and the first derivative is 0 at both ends |
+| `"natural"` | Every point is a knot, and the second derivative is 0 at both ends |
+| `"periodic"` | The spline and its first `k - 1` derivatives match at the two ends, and it [wraps around](#periodic-b-splines) outside `x`; `y[0]` must equal `y[-1]` |
+
+`"clamped"` and `"natural"` add one condition at each end, which is what a cubic needs: with
+`k=3` they give `CubicSpline`'s clamped and natural splines, and with another degree they
+panic with SciPy's count of the conditions needed. The coefficients solve the collocation
+system `S(x[i]) = y[i]`, a banded matrix with `k` diagonals each side, by LAPACK's `gbsv` with
+OpenBLAS's rounding, so they have SciPy's bits. Building costs about `(3 * k + 1) * len(x)`
+numbers and `k * k * len(x)` operations. `check_finite=False` skips the check for NaN and
+infinity in `x`, `y` and `t`.
+
+```python
+from interpolate import make_interp_spline
+
+
+def main():
+    # Air temperature, in degrees Celsius, every three hours of one day.
+    hour = Array([0.0, 3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0, 24.0])
+    temp = Array([11.0, 9.5, 9.0, 13.5, 18.0, 19.5, 16.0, 13.0, 11.0])
+    quintic = make_interp_spline(hour, temp, k=5)
+    daily = make_interp_spline(hour, temp, bc_type="periodic")
+    print(f"at 10:30: {quintic(10.5):.3f} C, warming at {quintic(10.5, 1):.3f} C/h")
+    print(f"at 25:00, a day on: {daily(25.0):.3f} C")
+```
+
+### Periodic B-splines
+
+A periodic spline's knots run past each end, spaced as the points at the other end are, so
+the B-splines that leave on the right come back on the left. A call outside `[x[0], x[-1]]`
+first moves the point into it by the period `x[-1] - x[0]`, and `integrate` counts whole periods
+and then the remainder. SciPy solves this system by the Woodbury formula, a banded solve plus a
+small dense one through OpenBLAS's matrix products, whose blocking Baryon does not copy, so a
+periodic spline's coefficients can differ from SciPy's in the last bit or two. Its derivative
+stays periodic; its antiderivative is not, and does not extrapolate.
+
+## `make_lsq_spline`
+
+`make_lsq_spline(x, y, t, k)` gives the `BSpline` of degree `k` on the knots `t` that comes
+closest to the points: it minimizes `sum((w[i] * (S(x[i]) - y[i]))**2)`, with the weights `w`
+all 1 when left out. With fewer knots than points the spline cannot pass through every point,
+so it smooths them; the knots decide how much it can bend. The knots must not decrease, every
+`x` must lie in `[t[k], t[n]]`, and some point must lie strictly inside each run `t[j]` to
+`t[j + k + 1]` (the Schoenberg-Whitney conditions), or the fit is not unique.
+
+`method="qr"`, the default, rotates the design matrix to a triangle row by row with Givens
+rotations, as FITPACK does, and takes `x` in any non-decreasing order, repeats included.
+`method="norm-eq"` solves the normal equations by a banded Cholesky factorization, a little
+faster and a little less accurate, and needs `x` strictly increasing. Each costs about
+`k * k * len(x)` operations. Both have SciPy's bits.
+
+```python
+from interpolate import make_lsq_spline
+
+
+def main():
+    # A day of noisy readings every half hour, fitted by a cubic with knots every four hours.
+    hours: Array[f64, 1] = Array.zeros(49)
+    load: Array[f64, 1] = Array.zeros(49)
+    for i in range(49):
+        hours[i] = 0.5 * f64(i)
+        load[i] = 50.0 + 0.1 * (hours[i] - 12.0) ** 2 + (1.5 if i % 3 == 0 else -0.8)
+    knots = Array([0.0, 0.0, 0.0, 0.0, 4.0, 8.0, 12.0, 16.0, 20.0, 24.0, 24.0, 24.0, 24.0])
+    trend = make_lsq_spline(hours, load, knots)
+    print(f"trend at noon: {trend(12.0):.3f}, at 18:00: {trend(18.0):.3f}")
+```
+
+## `make_smoothing_spline`
+
+`make_smoothing_spline(x, y)` gives the cubic spline `f` that minimizes
+
+```text
+sum(w[i] * (y[i] - f(x[i]))**2) + lam * integral of f''(u)**2 du
+```
+
+The first term pulls `f` toward the points and the second penalizes bending. `lam=0`
+interpolates, and a large `lam` tends to the straight least-squares line. Left out, `lam` is
+chosen by generalized cross-validation: SciPy's bounded Brent search finds the `lam` in
+`[0, len(x)]` whose spline best predicts each point from the others. The weights are not
+squared here, unlike `make_lsq_spline`'s. `x` must increase strictly and have at least five
+points; the result has a knot at every point.
+
+The spline solves a banded system of five diagonals, and the search solves it 20 to 40 times.
+Every step, the search included, follows SciPy and LAPACK with OpenBLAS's rounding, so the
+coefficients and the chosen `lam` have SciPy's bits. One step, a norm, goes through
+OpenBLAS's `ddot`, whose kernel OpenBLAS picks by processor; Baryon copies the AVX-512 one, so
+against SciPy on a processor without AVX-512 the chosen `lam` can differ within the search's
+tolerance, `1e-5`.
+
+```python
+from interpolate import make_smoothing_spline
+
+
+def main():
+    x: Array[f64, 1] = Array.zeros(30)
+    y: Array[f64, 1] = Array.zeros(30)
+    for i in range(30):
+        x[i] = 0.2 * f64(i)
+        y[i] = x[i] * x[i] + (0.3 if i % 2 == 0 else -0.3)
+    smooth = make_smoothing_spline(x, y)
+    print(f"{smooth(2.5):.4f} {smooth(2.5, 1):.4f}")
+```
+
 ## Outside the breakpoints
 
 With `extrapolate=True`, the default, a point before `x[0]` or after `x[-1]` is read from the
@@ -143,7 +307,16 @@ SciPy raises `ValueError` ([decision 0069](../decisions/0069-interpolate-api.md)
 - `bc_type="periodic"` with `y[0]` and `y[-1]` more than about `1e-15` apart;
 - for `PPoly`, fewer than two breakpoints, `c` with no rows or with other than `len(x) - 1`
   columns, or breakpoints that go down;
-- a negative `nu` in a call.
+- a negative `nu` in a call;
+- for `BSpline`, a negative `k`, too few knots, knots that go down or are not finite, all of
+  `t[k:n + 1]` equal, or fewer than `n` coefficients;
+- for `make_interp_spline`, too few knots or knots that leave `x` uncovered, `t` with
+  `bc_type="periodic"`, a `bc_type` the degree cannot take, `t` or `bc_type` with `k=0`, or a
+  singular collocation matrix;
+- for `make_lsq_spline`, fewer than `k + 1` points, a point outside `[t[k], t[n]]`, `x` out of
+  order for its `method`, or an unknown `method`;
+- for `make_smoothing_spline`, fewer than five points, `x` not strictly increasing, a weight
+  that is not positive, a negative `lam`, or a cross-validation problem SciPy calls ill-posed.
 
 ## Differences from SciPy
 
@@ -163,3 +336,14 @@ SciPy raises `ValueError` ([decision 0069](../decisions/0069-interpolate-api.md)
   they are keyword-only.
 - SciPy's `PPoly.solve`, `roots`, `extend`, `from_spline` and `from_bernstein_basis` are not
   built yet.
+- `BSpline` takes `c` of one dimension, so `axis` has no effect, and complex coefficients are
+  not built. Its `extrapolate` is a `bool`; `"periodic"` comes only through
+  `make_interp_spline(..., bc_type="periodic")`. A `c` longer than `len(t)` is cut to `len(t)`
+  in a derivative or antiderivative, where SciPy fails to broadcast.
+- SciPy's `BSpline.tck`, `basis_element`, `design_matrix`, `from_power_basis` and
+  `insert_knot` are not built yet.
+- `make_interp_spline` panics on a singular collocation matrix, where SciPy raises
+  `LinAlgError`, and with one point and `k=0`, where SciPy builds a spline of one step.
+- `make_lsq_spline`'s `method` and `make_smoothing_spline`'s `axis` may also be passed by
+  position. In SciPy they are keyword-only. `make_smoothing_spline` takes one `lam`, not an
+  array of them.

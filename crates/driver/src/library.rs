@@ -140,6 +140,18 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
     ("<std>/frames.byn", include_str!("../library/frames.byn")),
     ("<std>/gzip.byn", include_str!("../library/gzip.byn")),
     ("<std>/h5by.byn", include_str!("../library/h5by.byn")),
+    (
+        "<std>/h5by_deflate.byn",
+        include_str!("../library/h5by_deflate.byn"),
+    ),
+    (
+        "<std>/h5by_lines.byn",
+        include_str!("../library/h5by_lines.byn"),
+    ),
+    (
+        "<std>/h5by_writing.byn",
+        include_str!("../library/h5by_writing.byn"),
+    ),
     ("<std>/image.byn", include_str!("../library/image.byn")),
     (
         "<std>/integrate.byn",
@@ -170,6 +182,14 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/interpolate.byn"),
     ),
     (
+        "<std>/interpolate_banded.byn",
+        include_str!("../library/interpolate_banded.byn"),
+    ),
+    (
+        "<std>/interpolate_bspline.byn",
+        include_str!("../library/interpolate_bspline.byn"),
+    ),
+    (
         "<std>/interpolate_cubic.byn",
         include_str!("../library/interpolate_cubic.byn"),
     ),
@@ -178,8 +198,24 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/interpolate_hermite.byn"),
     ),
     (
+        "<std>/interpolate_lsq.byn",
+        include_str!("../library/interpolate_lsq.byn"),
+    ),
+    (
+        "<std>/interpolate_make.byn",
+        include_str!("../library/interpolate_make.byn"),
+    ),
+    (
+        "<std>/interpolate_periodic.byn",
+        include_str!("../library/interpolate_periodic.byn"),
+    ),
+    (
         "<std>/interpolate_ppoly.byn",
         include_str!("../library/interpolate_ppoly.byn"),
+    ),
+    (
+        "<std>/interpolate_smoothing.byn",
+        include_str!("../library/interpolate_smoothing.byn"),
     ),
     (
         "<std>/integrate_quadpack.byn",

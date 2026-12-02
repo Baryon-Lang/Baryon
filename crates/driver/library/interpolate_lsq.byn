@@ -1,0 +1,216 @@
+"""`make_lsq_spline` for `interpolate` (roadmap 3.21.3): SciPy's
+`scipy.interpolate.make_lsq_spline`, the B-spline on given knots that fits points best in the
+least-squares sense.
+
+With fewer coefficients than points, no spline passes through every point. The least-squares
+spline minimizes `sum((w[i] * (S(x[i]) - y[i]))**2)` instead. Each point gives one row of the
+design matrix, the `k + 1` B-splines not zero at it, scaled by its weight.
+
+`method="qr"`, the default, reduces that matrix to a triangle row by row with Givens rotations,
+FITPACK's order, as SciPy 1.18's `qr_reduce` does, then back-substitutes (`fpback`).
+`method="norm-eq"` forms the normal equations `AᵀA c = Aᵀy` in LAPACK's banded storage and
+solves them by a banded Cholesky factorization, `dpbtf2` and `dpbtrs`. Both follow SciPy
+operation for operation; the rotation is LAPACK's `dlartg`, and the Cholesky updates round as
+OpenBLAS's `daxpy` and `ddot` do, with `fma`.
+
+The compiler reads this file for `<std>/interpolate.byn`, which re-exports `make_lsq_spline`
+(decision 0062); a program cannot import it.
+"""
+
+from math import copysign, fabs, fma, isfinite, sqrt
+from interpolate_bspline import BSpline, de_boor, find_interval
+
+# LAPACK's `dlartg` thresholds: the square roots of the smallest normal number and of half the
+# largest, between which `f * f + g * g` neither overflows nor loses precision.
+_ROOT_MIN: Final = 1.4916681462400413e-154
+_ROOT_MAX: Final = 4.740375954054589e153
+# The smallest normal number and its reciprocal, for `dlartg`'s scaled branch.
+_SAFE_MIN: Final = 2.2250738585072014e-308
+_SAFE_MAX: Final = 4.49423283715579e307
+
+
+def make_lsq_spline(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    t: Array[f64, 1],
+    k: int = 3,
+    w: Array[f64, 1] | None = None,
+    axis: int = 0,
+    check_finite: bool = True,
+    method: str = "qr",
+) -> BSpline:
+    """The B-spline of degree `k` on the knots `t` that minimizes
+    `sum((w[i] * (S(x[i]) - y[i]))**2)`, SciPy's
+    `make_lsq_spline(x, y, t, k=3, w=None, axis=0, check_finite=True, method="qr")`.
+
+    `w` defaults to all ones. `x` may repeat a value with `method="qr"` and must increase
+    strictly with `"norm-eq"`. The knots must satisfy the Schoenberg-Whitney conditions: some
+    `x[j]` must lie strictly inside each run `t[j]` to `t[j + k + 1]`, or the fit is not unique.
+    `axis` is accepted for SciPy's signature and ignored, since `y` has one dimension.
+    `check_finite` checks `x`, `y`, `t` and `w` for NaN and infinity. `method` may be passed by
+    position; in SciPy it is keyword-only.
+
+    Panics with SciPy's message where SciPy raises `ValueError`: fewer than `k + 1` points, a
+    negative `k`, knots that go down, lengths that differ, a point outside `[t[k], t[n]]`, `x`
+    out of order, or an unknown `method`. Costs `(k + 1) * len(x)` numbers and about
+    `k * k * len(x)` operations.
+    """
+    m = len(x)
+    weights: Array[f64, 1] = Array.ones(m)
+    if w is not None:
+        weights = w.copy()
+    if check_finite:
+        _check_finite(x)
+        _check_finite(y)
+        _check_finite(t)
+        _check_finite(weights)
+    assert m >= k + 1, "Need more x points."
+    assert k >= 0, "Expect non-negative k."
+    for i in range(len(t) - 1):
+        assert not (t[i + 1] - t[i] < 0.0), "Expect t to be a 1D strictly increasing sequence."
+    assert m == len(y), f"Shapes of x ({m},) and y ({len(y)},) are incompatible"
+    if k > 0:
+        for i in range(m):
+            assert not (x[i] < t[k] or x[i] > t[len(t) - k]), f"Out of bounds w/ x = {x}."
+    assert m == len(weights), f"Shapes of x ({m},) and w ({len(weights)},) are incompatible"
+    normal = method == "norm-eq"
+    qr = method == "qr"
+    if normal:
+        for i in range(m - 1):
+            assert x[i + 1] - x[i] > 0.0, "Expect x to be a 1D strictly increasing sequence."
+    if qr:
+        for i in range(m - 1):
+            assert not (x[i + 1] - x[i] < 0.0), "Expect x to be a 1D non-decreasing sequence."
+    assert normal or qr, f"Unknown method ='{method}'."
+    if normal:
+        return BSpline(t, _normal_equations(x, y, t, k, weights), k)
+    return BSpline(t, _qr_solve(x, y, t, k, weights), k)
+
+
+def _check_finite(values: Array[f64, 1]):
+    """NumPy's `asarray_chkfinite`: panics with its message for a NaN or an infinity."""
+    for i in range(len(values)):
+        assert isfinite(values[i]), "array must not contain infs or NaNs"
+
+
+def _qr_solve(
+    x: Array[f64, 1], y: Array[f64, 1], t: Array[f64, 1], k: int, w: Array[f64, 1]
+) -> Array[f64, 1]:
+    """The least-squares coefficients by Givens rotations, SciPy's `_lsq_solve_qr`: the packed
+    design matrix (`data_matrix`), each row rotated into the triangle above it
+    (`qr_reduce`), then back substitution (`fpback`). Row `i` of the packed matrix `a` holds
+    its `k + 1` entries from column `offset[i]` on."""
+    m = len(x)
+    count = len(t) - k - 1
+    width = k + 1
+    a: Array[f64, 2] = Array.zeros((m, width))
+    offset: list[int] = []
+    yw: Array[f64, 1] = Array.zeros(m)
+    work: Array[f64, 1] = Array.zeros(2 * k + 2)
+    interval = k
+    for i in range(m):
+        yw[i] = y[i] * w[i]
+        interval = find_interval(t, k, x[i], interval, False)
+        offset.append(interval - k)
+        de_boor(t, x[i], k, interval, 0, work)
+        for j in range(width):
+            a[i, j] = work[j] * w[i]
+    for i in range(1, m):
+        last = i if i < count else count
+        for j in range(offset[i], last):
+            c, s, r = givens(a[j, 0], a[i, 0])
+            a[j, 0] = r
+            for l in range(1, width):
+                upper = a[j, l]
+                lower = a[i, l]
+                a[j, l] = c * upper + s * lower
+                a[i, l - 1] = -s * upper + c * lower
+            a[i, width - 1] = 0.0
+            upper = yw[j]
+            lower = yw[i]
+            yw[j] = c * upper + s * lower
+            yw[i] = -s * upper + c * lower
+    coefficients: Array[f64, 1] = Array.zeros(count)
+    coefficients[count - 1] = yw[count - 1] / a[count - 1, 0]
+    for i in range(count - 2, -1, -1):
+        reach = width if width < count - i else count - i
+        total = yw[i]
+        for j in range(1, reach):
+            total -= a[i, j] * coefficients[i + j]
+        total /= a[i, 0]
+        coefficients[i] = total
+    return coefficients
+
+
+def givens(f: f64, g: f64) -> tuple[f64, f64, f64]:
+    """The plane rotation `(c, s, r)` with `c * f + s * g = r` and `-s * f + c * g = 0`,
+    LAPACK's `dlartg`: `c >= 0` and `r` takes the sign of `f`. Scales `f` and `g` first when
+    `f * f + g * g` could overflow or underflow."""
+    f1 = fabs(f)
+    g1 = fabs(g)
+    if g == 0.0:
+        return (1.0, 0.0, f)
+    if f == 0.0:
+        return (0.0, copysign(1.0, g), g1)
+    if f1 > _ROOT_MIN and f1 < _ROOT_MAX and g1 > _ROOT_MIN and g1 < _ROOT_MAX:
+        d = sqrt(f * f + g * g)
+        r = copysign(d, f)
+        return (f1 / d, g / r, r)
+    u = f1 if f1 > g1 else g1
+    if _SAFE_MIN > u:
+        u = _SAFE_MIN
+    if u > _SAFE_MAX:
+        u = _SAFE_MAX
+    fs = f / u
+    gs = g / u
+    d = sqrt(fs * fs + gs * gs)
+    r = copysign(d, f)
+    return (fabs(fs) / d, gs / r, r * u)
+
+
+def _normal_equations(
+    x: Array[f64, 1], y: Array[f64, 1], t: Array[f64, 1], k: int, w: Array[f64, 1]
+) -> Array[f64, 1]:
+    """The least-squares coefficients from the normal equations, SciPy's `norm_eq_lsq` then
+    `cholesky_banded` and `cho_solve_banded`: `AᵀA` in lower banded storage, `ab[r, j]` holding
+    entry `(j + r, j)`, factored as `L Lᵀ` by LAPACK's `dpbtf2` and solved by `dpbtrs`.
+    Panics with LAPACK's complaint when `AᵀA` is not positive definite."""
+    count = len(t) - k - 1
+    ab: Array[f64, 2] = Array.zeros((k + 1, count))
+    rhs: Array[f64, 1] = Array.zeros(count)
+    work: Array[f64, 1] = Array.zeros(2 * k + 2)
+    for j in range(len(x)):
+        weight = w[j] * w[j]
+        left = find_interval(t, k, x[j], k, False)
+        de_boor(t, x[j], k, left, 0, work)
+        for r in range(k + 1):
+            row = left - k + r
+            for s in range(r + 1):
+                column = left - k + s
+                ab[r - s, column] += work[r] * work[s] * weight
+            rhs[row] += work[r] * y[j] * weight
+    for j in range(count):
+        assert ab[0, j] > 0.0, f"{j + 1}-th leading minor not positive definite"
+        diagonal = sqrt(ab[0, j])
+        ab[0, j] = diagonal
+        reach = k if k < count - 1 - j else count - 1 - j
+        reciprocal = 1.0 / diagonal
+        for p in range(1, reach + 1):
+            ab[p, j] *= reciprocal
+        for q in range(1, reach + 1):
+            factor = -ab[q, j]
+            for p in range(q, reach + 1):
+                ab[p - q, j + q] = fma(factor, ab[p, j], ab[p - q, j + q])
+    for i in range(count):
+        rhs[i] = rhs[i] / ab[0, i]
+        reach = k if k < count - 1 - i else count - 1 - i
+        factor = -rhs[i]
+        for p in range(1, reach + 1):
+            rhs[i + p] = fma(factor, ab[p, i], rhs[i + p])
+    for i in range(count - 1, -1, -1):
+        reach = k if k < count - 1 - i else count - 1 - i
+        dot = 0.0
+        for p in range(1, reach + 1):
+            dot = fma(rhs[i + p], ab[p, i], dot)
+        rhs[i] = (rhs[i] - dot) / ab[0, i]
+    return rhs

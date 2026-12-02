@@ -6,6 +6,7 @@
 //! been reported by the resolver: it lowers to [`TypeKind::Unknown`] without a second error.
 
 use crate::outline::{Base, Kind, outline};
+use crate::standard_types::named_standard;
 use crate::written_bounds::Bounds;
 use database::{Definition, File, Package, Resolution};
 use diagnostics::Diagnostic;
@@ -250,7 +251,7 @@ impl<'db> Lowerer<'db> {
     fn builtin(&mut self, node: NodeId, name: &str, subscript: Option<NodeId>) -> Type<'db> {
         let simple = match name {
             "str" => Some(TypeKind::Str),
-            "File" => Some(TypeKind::Standard(types::StandardType::File)),
+            "File" | "_Writer" => named_standard(name).map(TypeKind::Standard),
             "Self" => {
                 if self.self_type.is_none() {
                     return self.error(

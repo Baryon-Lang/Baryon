@@ -9,7 +9,9 @@ Bad input panics with SciPy's message, where SciPy raises `ValueError`.
 
 This file re-exports the module's classes from the files that hold them (decision 0062):
 `PPoly`, the piecewise polynomial every spline is, `CubicSpline`, and the Hermite
-interpolators `PchipInterpolator` and `Akima1DInterpolator` (roadmap 3.21.2).
+interpolators `PchipInterpolator` and `Akima1DInterpolator` (roadmap 3.21.2), and `BSpline`,
+a spline held as B-spline coefficients, with `make_interp_spline`, which builds one through
+given points (roadmap 3.21.3).
 NumPy's linear interpolation is `Array.interp` (roadmap 3.21.1).
 """
 
@@ -17,3 +19,7 @@ from interpolate_ppoly import PPoly as PPoly
 from interpolate_cubic import CubicSpline as CubicSpline
 from interpolate_hermite import Akima1DInterpolator as Akima1DInterpolator
 from interpolate_hermite import PchipInterpolator as PchipInterpolator
+from interpolate_bspline import BSpline as BSpline
+from interpolate_make import make_interp_spline as make_interp_spline
+from interpolate_lsq import make_lsq_spline as make_lsq_spline
+from interpolate_smoothing import make_smoothing_spline as make_smoothing_spline

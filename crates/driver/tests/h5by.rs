@@ -52,7 +52,7 @@ def main() -> Raises[None, OSError | KeyError | IndexError | ValueError]:
 }
 
 /// A lookup used as a group after it took the type `Dataset`, a group indexed by numbers, an
-/// untyped attribute, an array type no dataset holds, a float index, a mode not built, and a
+/// untyped attribute, an array type no dataset holds, a float index, a mode not offered, and a
 /// member not built.
 #[test]
 fn what_cannot_be_read_is_explained() {
@@ -67,7 +67,7 @@ def main() -> Raises[None, OSError | KeyError | IndexError | ValueError]:
     units = f["temp"].attrs["units"]
     flags: Array[bool, 1] = f["flags"][...]
     half: Array[f64, 1] = f["lat"][0.5]
-    out = h5by.File("out.h5", "w")
+    out = h5by.File("out.h5", "a")
     h5by.get_config()
 "#;
     assert_eq!(
@@ -107,18 +107,125 @@ error: an HDF5 dataset is indexed by integers and slices, found `f64`
    |                                    ^^^ not an integer
    = note: for example `dset[...]` or `dset[0, :, ::2]`; other indexes come later under decision 0052
 
-error: an HDF5 file is opened to read, so far
+error: an HDF5 file is opened to read or made new, so far
   --> main.byn:11:31
    |
-11 |     out = h5by.File("out.h5", "w")
+11 |     out = h5by.File("out.h5", "a")
    |                               ^^^ not built yet
-   = note: write the mode `"r"`; writing HDF5 files is roadmap row 3.14.6.2
+   = note: write the mode `"r"` or `"w"`; mode `"a"` is not offered (decision 0052)
 
 error: the `h5by` module has no `get_config` yet
   --> main.byn:12:5
    |
 12 |     h5by.get_config()
    |     ^^^^^^^^^^^^^^^^^ not built yet
-   = note: decision 0052 builds `File`, for reading HDF5 files"#
+   = note: decision 0052 builds `File`, for reading and writing HDF5 files"#
+    );
+}
+
+/// A program that writes a file through the `File`, as card 74 settled, has no diagnostics:
+/// groups, datasets with their storage keywords, and attributes of each kind.
+#[test]
+fn writing_checks() {
+    let program = r#"
+import h5by
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    x = Array.zeros(8)
+    with h5by.File("out.h5", "w") as f:
+        f.create_group("runs")
+        f.create_dataset("runs/t", data=x)
+        f["runs"].create_dataset("u", data=x, chunks=(4,), shuffle=True, fletcher32=True)
+        f.create_dataset("v", data=x, chunks=True)
+        f.create_dataset("w", data=x, compression="gzip", compression_opts=9, shuffle=True)
+        f["runs"].create_dataset("z", data=x, compression=1)
+        f.attrs["title"] = "run"
+        f["runs/t"].attrs["units"] = "s"
+        f["runs/t"].attrs["n"] = 8
+        f["runs/t"].attrs["scale"] = 0.5
+        f["runs"].attrs["edges"] = x
+"#;
+    assert_eq!(check_one(program), "");
+}
+
+/// A write through a kept group or dataset, a compression other than gzip, a level with no
+/// gzip or past 9, chunk lengths
+/// that are not literals, an attribute of a type HDF5 files do not hold here, and a write
+/// through a `File` no variable holds.
+#[test]
+fn what_cannot_be_written_is_explained() {
+    let program = r#"
+import h5by
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    x = Array.zeros(8)
+    n = 4
+    f = h5by.File("out.h5", "w")
+    runs: h5by.Group = f["runs"]
+    runs.create_dataset("t", data=x)
+    runs.attrs["n"] = 1
+    f.create_dataset("u", data=x, compression="lzf")
+    f.create_dataset("o", data=x, compression_opts=4)
+    f.create_dataset("p", data=x, compression="gzip", compression_opts=12)
+    f.create_dataset("v", data=x, chunks=(n,))
+    f.attrs["flags"] = [1, 2]
+    h5by.File("other.h5", "w").create_group("g")
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `runs` is an HDF5 group read from the file, which is not written through
+ --> main.byn:8:5
+  |
+8 |     runs.create_dataset("t", data=x)
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a copy of what was read
+  = note: write through the file, as `f["runs"].create_dataset(...)` (decision 0052)
+
+error: `runs` is an HDF5 group read from the file, which is not written through
+ --> main.byn:9:5
+  |
+9 |     runs.attrs["n"] = 1
+  |     ^^^^^^^^^^^^^^^ a copy of what was read
+  = note: write through the file, as `f["runs/t"].attrs["units"] = "K"` (decision 0052)
+
+error: an HDF5 dataset is compressed with `"gzip"` or a gzip level, so far
+  --> main.byn:10:47
+   |
+10 |     f.create_dataset("u", data=x, compression="lzf")
+   |                                               ^^^^^ not gzip
+   = note: for example `compression="gzip"`; LZF and szip are not offered
+
+error: `compression_opts=` gives the level of `compression="gzip"`
+  --> main.byn:11:52
+   |
+11 |     f.create_dataset("o", data=x, compression_opts=4)
+   |                                                    ^ no gzip to give it to
+   = note: write `compression="gzip", compression_opts=6`
+
+error: a gzip level is an integer literal from 0 to 9
+  --> main.byn:12:72
+   |
+12 |     f.create_dataset("p", data=x, compression="gzip", compression_opts=12)
+   |                                                                        ^^ not a level
+   = note: for example `compression_opts=6`; 9 compresses most and slowest
+
+error: `chunks=` is written as `True` or as lengths
+  --> main.byn:13:42
+   |
+13 |     f.create_dataset("v", data=x, chunks=(n,))
+   |                                          ^^^^ not lengths written out
+   = note: for example `chunks=(100, 10)` or `chunks=True` for h5py's guess
+
+error: an HDF5 attribute is written from a `str`, an `int`, a `float` or an array of numbers, found `list[i64]`
+  --> main.byn:14:24
+   |
+14 |     f.attrs["flags"] = [1, 2]
+   |                        ^^^^^^ not an attribute's type
+
+error: an HDF5 file is written through the `File` a variable holds, one name deep
+  --> main.byn:15:5
+   |
+15 |     h5by.File("other.h5", "w").create_group("g")
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not written through a file
+   = note: for example `f["runs"].create_group(...)` (decision 0052)"#
     );
 }

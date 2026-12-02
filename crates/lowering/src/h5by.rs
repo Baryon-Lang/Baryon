@@ -13,10 +13,16 @@
 //!   subscript; the element type and rank are the destination's. A dataset with no deflated
 //!   chunk lists none, and `_inflate` then reads nothing.
 //!
+//! - `h5by.File(path, "w")`, a change to a file opened to write, `f.create_dataset` and an
+//!   attribute set to an array are built in the `h5by_writing` module.
+//!
 //! Each call's error edge goes where any failing call's does (the `errors` module).
 
 use crate::builder::Builder;
-use mir::{Argument, ArrayFile, Builtin, Callee, Place, Projection};
+use mir::{
+    Argument, ArrayFile, Builtin, Callee, Constant, ConstantValue, Operand, Place, Projection,
+    Rvalue,
+};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Item, Nominal, Type, TypeKind};
 
@@ -39,10 +45,26 @@ impl<'db> Builder<'db> {
         match (name, arguments) {
             ("h5by.File", &[Some(path)]) => {
                 let path = self.text_argument(path);
-                // The `File`'s one field, its description lines.
-                let lines = place.project(Projection::Field(0));
+                // The `File`'s description lines, and no writer: it is opened to read.
+                let lines = place.clone().project(Projection::Field(0));
                 let open = Builtin::ArrayFile(ArrayFile::Hdf5Open);
                 self.raising_call(open, vec![path], lines, node);
+                let writer = place.project(Projection::Field(1));
+                let absent = Constant {
+                    ty: self.optional_writer(),
+                    value: ConstantValue::None,
+                };
+                self.assign(writer, Rvalue::Use(Operand::Constant(absent)), node);
+            }
+            ("h5by.create", &[Some(path)]) => self.h5by_create(place, path, node),
+            ("h5by.change", &[Some(file), Some(line)]) => {
+                self.h5by_change(place, file, line, node);
+            }
+            ("h5by.create_dataset", arguments) => {
+                self.h5by_create_dataset(place, arguments, node);
+            }
+            ("h5by.set_array", &[Some(file), owner, Some(name), Some(data)]) => {
+                self.h5by_set_array(place, (file, owner, name), data, node);
             }
             ("h5by.read", [Some(dataset), items @ ..]) => {
                 self.h5by_read(place, *dataset, items, node);
@@ -122,13 +144,19 @@ impl<'db> Builder<'db> {
 
     /// The function `name` that `<std>/h5by.byn` defines at its top level.
     fn h5by_function(&self, name: &str) -> Option<Item<'db>> {
-        let (file, function) = self.h5by_definition(SyntaxKind::FunctionDefinition, name)?;
+        self.library_item("h5by", name)
+    }
+
+    /// The function `name` that the standard library's `module` defines at its top level.
+    pub(crate) fn library_item(&self, module: &str, name: &str) -> Option<Item<'db>> {
+        let definition = self.library_definition(module, SyntaxKind::FunctionDefinition, name);
+        let (file, function) = definition?;
         Some(Item::new(self.db, self.package, file, function))
     }
 
     /// The type of the class `name` that `<std>/h5by.byn` defines at its top level.
     fn h5by_class(&self, name: &str) -> Option<Type<'db>> {
-        let (file, class) = self.h5by_definition(SyntaxKind::ClassDefinition, name)?;
+        let (file, class) = self.library_definition("h5by", SyntaxKind::ClassDefinition, name)?;
         Some(Type::new(
             self.db,
             TypeKind::Struct(Nominal {
@@ -139,10 +167,15 @@ impl<'db> Builder<'db> {
         ))
     }
 
-    /// The file `<std>/h5by.byn` and the name node of its top-level definition of `kind`
-    /// named `name`. Costs one pass over the file's top-level statements.
-    fn h5by_definition(&self, kind: SyntaxKind, name: &str) -> Option<(database::File, NodeId)> {
-        let file = database::modules(self.db, self.package).library("h5by")?;
+    /// The file of the standard library's `module` and the name node of its top-level
+    /// definition of `kind` named `name`. Costs one pass over the file's top-level statements.
+    pub(crate) fn library_definition(
+        &self,
+        module: &str,
+        kind: SyntaxKind,
+        name: &str,
+    ) -> Option<(database::File, NodeId)> {
+        let file = database::modules(self.db, self.package).library(module)?;
         let tree = self.db.parse(file).tree();
         let text = file.source(self.db).text();
         let found = tree

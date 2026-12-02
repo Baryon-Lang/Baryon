@@ -10,6 +10,11 @@ use syntax::{NodeId, SyntaxTree};
 /// re-exports, and it stops a cycle of imports from looping.
 const MAXIMUM_CHAIN: usize = 16;
 
+/// The names only the standard library's own files can use without an import: `_Writer`, the
+/// type of the runtime's writer that an `h5by.File` opened to write holds (decision 0052,
+/// amendment of 2026-11-21). A program's `_Writer` is undefined.
+const LIBRARY_BUILTINS: [&str; 1] = ["_Writer"];
+
 /// Resolves imports against one package's modules.
 pub(crate) struct Importer<'a> {
     /// The database, for reading other modules' top-level names.
@@ -30,6 +35,15 @@ impl<'a> Importer<'a> {
             modules,
             in_library,
         }
+    }
+
+    /// The built-in `name` only the standard library's own files can use, when the importing
+    /// file is one of them and `name` is one of [`LIBRARY_BUILTINS`].
+    pub(crate) fn library_builtin(&self, name: &str) -> Option<&'static str> {
+        let found = LIBRARY_BUILTINS
+            .into_iter()
+            .find(|&builtin| builtin == name);
+        found.filter(|_| self.in_library)
     }
 
     /// What `import`, written in `tree`, refers to.

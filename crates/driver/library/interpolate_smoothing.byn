@@ -1,0 +1,436 @@
+"""`make_smoothing_spline` for `interpolate` (roadmap 3.21.3): SciPy's
+`scipy.interpolate.make_smoothing_spline`, the cubic smoothing spline with its smoothness chosen
+by generalized cross-validation.
+
+The smoothing spline minimizes
+
+    sum(w[i] * (y[i] - f(x[i]))**2) + lam * integral of f''(u)**2 du
+
+over all twice-differentiable `f`. The answer is a natural cubic spline with a knot at every
+point, so SciPy solves for it in a basis of natural splines: a banded system of five
+diagonals, `(X + lam * W⁻¹E) c = y`, after which the coefficients move back to the B-spline
+basis. A larger `lam` gives a smoother curve; `lam=0` interpolates.
+
+Without `lam`, it is the `lam` in `[0, len(x)]` that minimizes the generalized
+cross-validation score, found by SciPy's bounded Brent search (`fminbound`). The score needs
+the trace of a matrix inverse, which Hutchinson and de Hoog's recursion finds from a banded
+Cholesky factorization, and a norm, which NumPy takes with OpenBLAS's `ddot`.
+
+Each step follows SciPy 1.18 operation for operation, the LAPACK and OpenBLAS routines with
+their fused multiply-adds, so the coefficients have SciPy's bits. OpenBLAS picks its `ddot`
+kernel by processor; `_dot` copies the AVX-512 one, so where SciPy runs another kernel, its
+score can differ in the last bit and its chosen `lam` by up to the search's tolerance, `1e-5`.
+
+The compiler reads this file for `<std>/interpolate.byn`, which re-exports
+`make_smoothing_spline` (decision 0062); a program cannot import it.
+"""
+
+from math import fabs, fma, isnan, sqrt
+from interpolate_banded import solve_banded
+from interpolate_bspline import BSpline, de_boor, find_interval
+
+
+def make_smoothing_spline(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    w: Array[f64, 1] | None = None,
+    lam: f64 | None = None,
+    axis: int = 0,
+) -> BSpline:
+    """The cubic smoothing spline through the points `(x[i], y[i])` with weights `w`, SciPy's
+    `make_smoothing_spline(x, y, w=None, lam=None, axis=0)`: the `f` that minimizes
+    `sum(w[i] * (y[i] - f(x[i]))**2) + lam * integral of f''**2`.
+
+    `lam` sets the trade between closeness and smoothness; `None` chooses it by generalized
+    cross-validation. `w` defaults to all ones and must be positive; unlike `make_lsq_spline`,
+    the weights are not squared. `x` must increase strictly and have at least 5 points. `axis`
+    is accepted for SciPy's signature and ignored, since `y` has one dimension. `axis` may be
+    passed by position; in SciPy it is keyword-only.
+
+    Panics with SciPy's message where SciPy raises `ValueError`: `x` not increasing, lengths
+    that differ, a weight that is not positive, fewer than 5 points, a negative `lam`, a
+    cross-validation problem that is ill-posed, or a search that does not converge. Costs about
+    30 numbers a point; choosing `lam` solves the system about 20 to 40 times.
+    """
+    n = len(x)
+    for i in range(n - 1):
+        assert x[i + 1] - x[i] > 0.0, "``x`` should be an ascending array"
+    assert n == len(y), f"``x`` should be 1D and x.shape = ({n},) == y.shape = ({len(y)},)"
+    weights: Array[f64, 1] = Array.ones(n)
+    if w is not None:
+        weights = w.copy()
+        for i in range(len(weights)):
+            assert weights[i] > 0.0, "Invalid vector of weights"
+    assert n > 4, "``x`` and ``y`` length must be at least 5"
+    t: Array[f64, 1] = Array.zeros(n + 6)
+    for i in range(3):
+        t[i] = x[0]
+        t[n + 3 + i] = x[n - 1]
+    for i in range(n):
+        t[3 + i] = x[i]
+    design = _natural_design(x, t)
+    penalty = _penalty(x, weights)
+    chosen = 0.0
+    if lam is None:
+        chosen = _optimal_lam(design, penalty, y, weights)
+    else:
+        assert lam >= 0.0, "Regularization parameter should be non-negative"
+        chosen = lam
+    c = solve_banded(_combined(design, penalty, chosen), 2, y)
+    coefficients: Array[f64, 1] = Array.zeros(n + 2)
+    coefficients[0] = c[0] * (t[5] + t[4] - 2.0 * t[3]) + c[1]
+    coefficients[1] = c[0] * (t[5] - t[3]) + c[1]
+    for i in range(1, n - 1):
+        coefficients[i + 1] = c[i]
+    m = len(t)
+    coefficients[n] = c[n - 1] * (t[m - 4] - t[m - 6]) + c[n - 2]
+    coefficients[n + 1] = c[n - 1] * (2.0 * t[m - 4] - t[m - 5] - t[m - 6]) + c[n - 2]
+    return BSpline(t, coefficients, 3)
+
+
+def _natural_design(x: Array[f64, 1], t: Array[f64, 1]) -> Array[f64, 2]:
+    """The design matrix in the basis of natural cubic splines, in `solve_banded`'s storage
+    with two diagonals each side, SciPy's change of basis (2.1.7): the B-spline design matrix's
+    band, with its first two and last two columns combined so that the second derivative is 0
+    at the ends."""
+    n = len(x)
+    # Row `i` of the B-spline design matrix: `rows[i, a]` is `B[lefts[i] - 3 + a](x[i])`.
+    rows: Array[f64, 2] = Array.zeros((n, 4))
+    lefts: list[int] = []
+    work: Array[f64, 1] = Array.zeros(8)
+    left = 3
+    for i in range(n):
+        left = find_interval(t, 3, x[i], left, False)
+        lefts.append(left)
+        de_boor(t, x[i], 3, left, 0, work)
+        for a in range(4):
+            rows[i, a] = work[a]
+    d: Array[f64, 2] = Array.zeros((5, n))
+    for i in range(1, 4):
+        for j in range(n - 4):
+            d[i, 2 + j] = _entry(rows, lefts, i + j, 3 + j)
+    d[1, 1] = _entry(rows, lefts, 0, 0)
+    d[2, 0] = (x[2] + x[1] - 2.0 * x[0]) * _entry(rows, lefts, 0, 0)
+    d[2, 1] = _entry(rows, lefts, 1, 1) + _entry(rows, lefts, 1, 2)
+    d[3, 0] = (x[2] - x[0]) * _entry(rows, lefts, 1, 1)
+    d[3, 1] = _entry(rows, lefts, 2, 2)
+    d[1, n - 2] = _entry(rows, lefts, n - 3, n - 1)
+    d[1, n - 1] = (x[n - 1] - x[n - 3]) * _entry(rows, lefts, n - 2, n)
+    d[2, n - 2] = _entry(rows, lefts, n - 2, n - 1) + _entry(rows, lefts, n - 2, n)
+    d[2, n - 1] = (2.0 * x[n - 1] - x[n - 2] - x[n - 3]) * _entry(rows, lefts, n - 1, n + 1)
+    d[3, n - 2] = _entry(rows, lefts, n - 1, n + 1)
+    return d
+
+
+def _entry(rows: Array[f64, 2], lefts: list[int], i: int, j: int) -> f64:
+    """Entry `(i, j)` of the B-spline design matrix held by rows, `B[j](x[i])`: 0 outside the
+    four B-splines not zero at `x[i]`."""
+    a = j - (lefts[i] - 3)
+    if a < 0 or a > 3:
+        return 0.0
+    return rows[i, a]
+
+
+def _divided_difference(x: Array[f64, 1], start: int, count: int) -> Array[f64, 1]:
+    """SciPy's `_coeff_of_divided_diff` of `x[start:start + count]`: the weight of each point in
+    the divided difference of those points, one over the product of its distances to the
+    others."""
+    result: Array[f64, 1] = Array.zeros(count)
+    for i in range(count):
+        product = 1.0
+        for k in range(count):
+            if k != i:
+                product *= x[start + i] - x[start + k]
+        result[i] = 1.0 / product
+    return result
+
+
+def _penalty(x: Array[f64, 1], w: Array[f64, 1]) -> Array[f64, 2]:
+    """The penalty matrix divided by the weights, `W⁻¹E`, in `solve_banded`'s storage with two
+    diagonals each side, SciPy's: columns of divided-difference weights, scaled by the span of
+    the five points and by 6."""
+    n = len(x)
+    e: Array[f64, 2] = Array.zeros((5, n))
+    first = _divided_difference(x, 0, 3)
+    for r in range(3):
+        e[2 + r, 0] = first[r] / w[r]
+    second = _divided_difference(x, 0, 4)
+    for r in range(4):
+        e[1 + r, 1] = second[r] / w[r]
+    for j in range(2, n - 2):
+        middle = _divided_difference(x, j - 2, 5)
+        for r in range(5):
+            e[r, j] = (x[j + 2] - x[j - 2]) * middle[r] / w[j - 2 + r]
+    last = _divided_difference(x, n - 4, 4)
+    for r in range(4):
+        e[r, n - 2] = -last[r] / w[n - 4 + r]
+    end = _divided_difference(x, n - 3, 3)
+    for r in range(3):
+        e[r, n - 1] = end[r] / w[n - 3 + r]
+    for r in range(5):
+        for j in range(n):
+            e[r, j] *= 6.0
+    return e
+
+
+def _combined(design: Array[f64, 2], penalty: Array[f64, 2], lam: f64) -> Array[f64, 2]:
+    """`X + lam * W⁻¹E`, entry by entry, the matrix of the smoothing system."""
+    result: Array[f64, 2] = Array.zeros((5, design.shape[1]))
+    for r in range(5):
+        for j in range(design.shape[1]):
+            result[r, j] = design[r, j] + lam * penalty[r, j]
+    return result
+
+
+def _weighted_product(x: Array[f64, 2], w: Array[f64, 1], y: Array[f64, 2]) -> Array[f64, 2]:
+    """`Xᵀ W Y` for two banded matrices with two diagonals each side, in LAPACK's upper banded
+    storage with three diagonals above, SciPy's `compute_banded_symmetric_XT_W_Y`: each entry a
+    sum of products added in order from 0."""
+    n = x.shape[1]
+    wy = y.copy()
+    for c in range(n):
+        wy[2, c] *= w[c]
+    for i in range(2):
+        for c in range(2 - i, n):
+            wy[i, c] *= w[c - 2 + i]
+        for c in range(n - 1 - i):
+            wy[3 + i, c] *= w[c + 1 + i]
+    result: Array[f64, 2] = Array.zeros((4, n))
+    for i in range(n):
+        reach = n - i if n - i < 4 else 4
+        for j in range(reach):
+            total = 0.0
+            for r in range(5 - j):
+                total = total + x[j + r, i] * wy[r, i + j]
+            result[3 - j, i + j] = total
+    return result
+
+
+def _inverse_band(a: Array[f64, 2]) -> Array[f64, 2]:
+    """The band of the inverse of the symmetric positive definite matrix `a`, held as
+    `_weighted_product` holds it, SciPy's `compute_b_inv`: Hutchinson and de Hoog's recursion on
+    the `U D Uᵀ` form of `a`'s banded Cholesky factor, LAPACK's `dpbtf2`. Panics with SciPy's
+    message when `a` is not positive definite."""
+    n = a.shape[1]
+    u = a.copy()
+    for j in range(n):
+        assert u[3, j] > 0.0, "Seems like the problem is ill-posed"
+        diagonal = sqrt(u[3, j])
+        u[3, j] = diagonal
+        reach = 3 if 3 < n - 1 - j else n - 1 - j
+        reciprocal = 1.0 / diagonal
+        for p in range(1, reach + 1):
+            u[3 - p, j + p] *= reciprocal
+        for q in range(1, reach + 1):
+            factor = -u[3 - q, j + q]
+            for p in range(1, q + 1):
+                u[3 + p - q, j + q] = fma(factor, u[3 - p, j + p], u[3 + p - q, j + q])
+    for i in range(2, 5):
+        for c in range(i - 1, n):
+            u[4 - i, c] /= u[3, c - i + 1]
+    d: Array[f64, 1] = Array.zeros(n)
+    for c in range(n):
+        d[c] = 1.0 / (u[3, c] * u[3, c])
+        u[3, c] /= u[3, c]
+    b: Array[f64, 2] = Array.zeros((4, n))
+    for i in range(n - 1, -1, -1):
+        reach = 3 if 3 < n - i - 1 else n - i - 1
+        for j in range(reach, -1, -1):
+            total = 0.0
+            if j == 0:
+                for k in range(1, reach + 1):
+                    total -= u[3 - k, i + k] * b[3 - k, i + k]
+                total += d[i]
+                b[3, i] = total
+            else:
+                for k in range(1, reach + 1):
+                    gap = k - j if k > j else j - k
+                    index = i + (k if k < j else j)
+                    total -= u[3 - k, i + k] * b[3 - gap, index + gap]
+                b[3 - j, i + j] = total
+    for c in range(n):
+        b[0, c] = 0.0
+    return b
+
+
+def _gcv(
+    lam: f64,
+    design: Array[f64, 2],
+    product: Array[f64, 2],
+    penalty: Array[f64, 2],
+    penalty_product: Array[f64, 2],
+    y: Array[f64, 1],
+) -> f64:
+    """The generalized cross-validation score at `lam`, SciPy's `_gcv`: the mean squared
+    residual over `(1 - trace(A) / n)**2`, where `A` maps the data to the fit."""
+    n = design.shape[1]
+    c = solve_banded(_combined(design, penalty, lam), 2, y)
+    residual: Array[f64, 1] = Array.zeros(n)
+    for i in range(n):
+        low = i - n + 3 if i - n + 3 > 0 else 0
+        high = i + 3 if i + 3 < 5 else 5
+        for j in range(low, high):
+            residual[i] += penalty[j, i + 2 - j] * c[i + 2 - j]
+    scaled: Array[f64, 1] = Array.zeros(n)
+    for i in range(n):
+        scaled[i] = lam * residual[i]
+    norm = sqrt(_dot(scaled))
+    numerator = norm * norm / f64(n)
+    lhs: Array[f64, 2] = Array.zeros((4, n))
+    for r in range(4):
+        for j in range(n):
+            lhs[r, j] = product[r, j] + lam * penalty_product[r, j]
+    inverse = _inverse_band(lhs)
+    rows: Array[f64, 1] = Array.zeros(n)
+    for r in range(4):
+        for j in range(n):
+            term = inverse[r, j] * product[r, j]
+            if r < 3:
+                term *= 2.0
+            rows[j] = rows[j] + term
+    trace = 0.0
+    for j in range(n):
+        trace = trace + rows[j]
+    base = 1.0 - trace / f64(n)
+    return numerator / (base * base)
+
+
+def _optimal_lam(
+    design: Array[f64, 2], penalty: Array[f64, 2], y: Array[f64, 1], w: Array[f64, 1]
+) -> f64:
+    """The `lam` in `[0, n]` that minimizes `_gcv`, SciPy's `_compute_optimal_gcv_parameter`
+    through `minimize_scalar(method="bounded")`, whose `fminbound` is ported step for step with
+    `xatol=1e-5` and at most 500 evaluations. Panics with SciPy's message when it fails."""
+    n = design.shape[1]
+    product = _weighted_product(design, w, design)
+    penalty_product = _weighted_product(design, w, penalty)
+    root_epsilon = sqrt(2.2e-16)
+    golden_mean = 0.5 * (3.0 - sqrt(5.0))
+    tolerance = 1e-5
+    a = 0.0
+    b = f64(n)
+    fulc = a + golden_mean * (b - a)
+    nfc = fulc
+    xf = fulc
+    rat = 0.0
+    e = 0.0
+    x = xf
+    fx = _gcv(x, design, product, penalty, penalty_product, y)
+    count = 1
+    fu = 1.0 / 0.0
+    ffulc = fx
+    fnfc = fx
+    xm = 0.5 * (a + b)
+    tol1 = root_epsilon * fabs(xf) + tolerance / 3.0
+    tol2 = 2.0 * tol1
+    converged = True
+    while fabs(xf - xm) > tol2 - 0.5 * (b - a):
+        golden = True
+        if fabs(e) > tol1:
+            golden = False
+            r = (xf - nfc) * (fx - ffulc)
+            q = (xf - fulc) * (fx - fnfc)
+            p = (xf - fulc) * q - (xf - nfc) * r
+            q = 2.0 * (q - r)
+            if q > 0.0:
+                p = -p
+            q = fabs(q)
+            r = e
+            e = rat
+            if fabs(p) < fabs(0.5 * q * r) and p > q * (a - xf) and p < q * (b - xf):
+                rat = (p + 0.0) / q
+                x = xf + rat
+                if x - a < tol2 or b - x < tol2:
+                    rat = tol1 * _sign_or_one(xm - xf)
+            else:
+                golden = True
+        if golden:
+            if xf >= xm:
+                e = a - xf
+            else:
+                e = b - xf
+            rat = golden_mean * e
+        step = fabs(rat) if fabs(rat) > tol1 else tol1
+        x = xf + _sign_or_one(rat) * step
+        fu = _gcv(x, design, product, penalty, penalty_product, y)
+        count += 1
+        if fu <= fx:
+            if x >= xf:
+                a = xf
+            else:
+                b = xf
+            fulc = nfc
+            ffulc = fnfc
+            nfc = xf
+            fnfc = fx
+            xf = x
+            fx = fu
+        else:
+            if x < xf:
+                a = x
+            else:
+                b = x
+            if fu <= fnfc or nfc == xf:
+                fulc = nfc
+                ffulc = fnfc
+                nfc = x
+                fnfc = fu
+            elif fu <= ffulc or fulc == xf or fulc == nfc:
+                fulc = x
+                ffulc = fu
+        xm = 0.5 * (a + b)
+        tol1 = root_epsilon * fabs(xf) + tolerance / 3.0
+        tol2 = 2.0 * tol1
+        if count >= 500:
+            converged = False
+            break
+    assert converged, (
+        "Unable to find minimum of the GCV function: Maximum number of function calls reached."
+    )
+    assert not (isnan(xf) or isnan(fx) or isnan(fu)), (
+        "Unable to find minimum of the GCV function: NaN result encountered."
+    )
+    return xf
+
+
+def _dot(v: Array[f64, 1]) -> f64:
+    """`v · v` as OpenBLAS's `ddot` adds it with its AVX-512 kernel, which NumPy's
+    `linalg.norm` calls: blocks of 32 into four 8-lane accumulators, folded to four 4-lane
+    ones, then blocks of 16 into those, the lanes summed, and the last `n % 16` products added
+    one at a time, every product and add one `fma`."""
+    n = len(v)
+    blocked = n - n % 16
+    total = 0.0
+    if blocked > 0:
+        wide: Array[f64, 2] = Array.zeros((4, 8))
+        i = 0
+        while i < blocked - blocked % 32:
+            for r in range(4):
+                for lane in range(8):
+                    value = v[i + 8 * r + lane]
+                    wide[r, lane] = fma(value, value, wide[r, lane])
+            i += 32
+        narrow: Array[f64, 2] = Array.zeros((4, 4))
+        for r in range(4):
+            for lane in range(4):
+                narrow[r, lane] = wide[r, lane] + wide[r, lane + 4]
+        while i < blocked:
+            for r in range(4):
+                for lane in range(4):
+                    value = v[i + 4 * r + lane]
+                    narrow[r, lane] = fma(value, value, narrow[r, lane])
+            i += 16
+        lanes: Array[f64, 1] = Array.zeros(4)
+        for lane in range(4):
+            lanes[lane] = narrow[0, lane] + narrow[1, lane] + narrow[2, lane] + narrow[3, lane]
+        total = (lanes[0] + lanes[2]) + (lanes[1] + lanes[3])
+    for i in range(blocked, n):
+        total = fma(v[i], v[i], total)
+    return total
+
+
+def _sign_or_one(value: f64) -> f64:
+    """NumPy's `sign(value) + (value == 0)`: 1 for a positive value or 0, -1 for a negative."""
+    if value < 0.0:
+        return -1.0
+    return 1.0

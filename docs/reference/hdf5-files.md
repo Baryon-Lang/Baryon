@@ -1,0 +1,158 @@
+# HDF5 files
+
+[What builds today](status.md#data-files) says which parts of this chapter the compiler builds
+into programs yet.
+
+HDF5 is how much of physics, astronomy, materials science and machine learning stores large
+arrays: simulation snapshots, instrument recordings, training data. An HDF5 file is a tree.
+Its *groups* are like directories, its *datasets* are arrays of numbers, and both carry
+*attributes*, small named values such as `units = "K"`. The `h5by` module reads them with the
+names of the `h5py` package ([decision 0052](../decisions/0052-hdf5-files.md)), in Baryon and
+Rust, with no C library: a program moved from Python changes `import h5py` to `import h5by`
+and keeps its calls.
+
+```python
+import h5by
+
+
+def main() -> Raises[None, OSError | KeyError | IndexError | ValueError]:
+    with h5by.File("run.h5", "r") as f:
+        temp: Array[f32, 3] = f["run1/temp"][...]
+        first: Array[f32, 2] = f["run1"]["temp"][0, :, ::2]
+        units: str = f["run1/temp"].attrs["units"]
+        print(f.keys(), temp.mean(), units, first.shape)
+```
+
+This reads a dataset over three axes as `f32`s, every other value of its first plane, and its
+units, as the same lines would in Python.
+
+| Code | Gives | Does |
+| --- | --- | --- |
+| `h5by.File(name, mode="r")` | `File` | opens the file and reads its structure; alone or in a `with` block |
+| `f[path]`, `group[path]` | `Group` or `Dataset` | the object at `path`, such as `"run1/temp"`, from the group, or from the root when it starts with `/` |
+| `dset[...]` | `Array[T, rank]` | reads every value of the dataset into a new array |
+| `dset[0, :, ::2]` | `Array[T, rank]` | reads the values a subscript picks, as h5py picks them |
+| `dset.shape`, `dset.ndim`, `dset.size` | `list[int]`, `int`, `int` | the dataset's lengths, slowest first, its number of axes and of values |
+| `dset.dtype`, `obj.name` | `str` | the type as NumPy spells it, such as `"<f4"`, and the path from the root, such as `"/run1/temp"` |
+| `obj.attrs[name]` | the type the context needs | an attribute of the file, a group or a dataset |
+| `f.keys()`, `group.keys()`, `obj.attrs.keys()` | `list[str]` | the names of the members, or of the attributes, in name order as h5py lists them |
+| `name in f`, `name in group`, `name in obj.attrs` | `bool` | whether there is an object or an attribute of that name |
+| `f.close()` | `None` | closes the file, as h5py asks |
+
+- **A lookup is a group or a dataset by how the program uses it.** In h5py, `f[path]` is
+  whichever the file holds; a compiled program needs to know which before the file is read.
+  A lookup indexed again by a name, `f["run1"]["temp"]`, asked for its `keys()`, or on the
+  right of `in`, is a `Group`. So is one given the type, `run: h5by.Group = f["run1"]`. Any
+  other lookup is a `Dataset`. A variable takes its type where it is assigned, so
+  `run = f["run1"]` then `run["temp"]` is a compile error that asks for the type. A lookup
+  that finds the other kind in the file raises `KeyError` saying which it is.
+- **A dataset's element type and rank come from the context**, as a NetCDF variable's do:
+  `temp: Array[f32, 3] = f["run1/temp"][...]`. With no context the result is an
+  `Array[f64, 2]`. Every integer and float type HDF5 stores is read, in either byte order; a
+  float array reads any of them, an integer array those it can hold. Another rank, or values
+  the type cannot hold, raise `OSError` with the kind `INVALID_DATA`.
+- **An attribute's type comes from where it goes**: `units: str = dset.attrs["units"]`,
+  `version: int = f.attrs["version"]`. A `float` reads an integer attribute too, and an
+  `Array[f64, 1]` an attribute of several numbers. Where nothing gives a type, the checker asks
+  for one.
+- **Errors are h5py's**: a missing object raises `KeyError` with h5py's message,
+  `"Unable to synchronously open object (object 'nope' doesn't exist)"`, or
+  `component not found` when a group on the way is missing; a missing attribute raises
+  `KeyError` too. An index out of bounds raises `IndexError`, `Index (5) out of range for
+  (0-1)`, and a step that is not positive `ValueError`, `Step must be >= 1 (got -1)`, since
+  h5py takes no negative steps. So a subscripted read can fail with
+  `OSError | IndexError | ValueError`; `dset[...]` only with `OSError`.
+- **Every layout and filter h5py writes is read.** Contiguous, compact and chunked datasets,
+  every chunk index of HDF5 1.8 to 2.0, and the deflate, shuffle and fletcher32 filters, in
+  both the default layout and `libver="latest"`. A chunk passed through deflate is inflated by
+  the native [`zlib`](compression.md), so Baryon has one deflate decoder.
+- **Cost.** Opening reads the file's structure: its groups, datasets and attributes, not their
+  values. A read makes one pass over the stored values it picks: a subscript of a chunked
+  dataset reads only the chunks it touches, so one time step of a large file costs one step's
+  chunks, and a contiguous dataset is read one run along the last axis at a time.
+
+## Writing an HDF5 file
+
+`h5by.File(name, "w")` makes a new file, replacing any there, and the program changes it with
+h5py's calls. Every write goes through the `File`:
+
+```python
+import h5by
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    temp = Array.zeros((100, 64))
+    with h5by.File("run.h5", "w") as f:
+        f.attrs["title"] = "test run"
+        f.create_group("run1")
+        f["run1"].create_dataset("temp", data=temp, chunks=(10, 64), compression="gzip")
+        f["run1/temp"].attrs["units"] = "K"
+        f.create_dataset("steps/count", data=Array.fill((3,), 7))
+        print(f.keys(), f["run1"].keys())
+```
+
+| Code | Does |
+| --- | --- |
+| `h5by.File(name, "w")` | makes a new, empty file, replacing any there; alone or in a `with` block |
+| `f.create_group(path)`, `f[group].create_group(name)` | makes a group, and any groups on the way to it |
+| `f.create_dataset(path, data=values)`, `f[group].create_dataset(name, data=values)` | makes a dataset of the array `values`, of any integer or float type and rank, and any groups on the way |
+| `chunks=(10, 64)`, `chunks=True` | stores the dataset in chunks of those lengths, or of h5py's guess |
+| `shuffle=True`, `fletcher32=True` | adds the shuffle filter or the fletcher32 checksum, in chunks of h5py's guess when none are given |
+| `compression="gzip"`, `compression_opts=6`, `compression=6` | deflates each chunk at that level, h5py's 4 when none is given, in chunks of h5py's guess when none are given |
+| `f.attrs[name] = value`, `f[path].attrs[name] = value` | sets an attribute of the file or of an object: a `str`, an `int` (stored as `<i8`, as h5py stores a Python `int`), a `float` (`<f8`) or an array of numbers; setting it again replaces it |
+| `f.close()` | lets the file go; a later write raises `ValueError` |
+
+- **The file matches h5py's byte for byte.** The same calls give the file h5py 3.16 writes with
+  its defaults, the "earliest" layout every HDF5 library since 1.8 reads, so a program moved
+  from Python writes the same bytes ([decision 0052](../decisions/0052-hdf5-files.md)). A gzip
+  dataset keeps h5py's layout and reads in h5py, but its chunks are deflated by Baryon's own
+  [`zlib`](compression.md), whose bytes differ from the C library's, so a file with one is a
+  few bytes larger or smaller than h5py's (the chief designer, 2026-11-14).
+- **The file is complete after every change.** It is kept open in memory, and each change
+  writes only what it touched: the new object, the group that gains it, and the file's first
+  block. A program that ends without closing the file loses nothing.
+- **The file reads as it is written.** `f.keys()`, `f[path]`, `name in f` and `attrs` see every
+  change at once.
+- **Errors are h5py's** where it has them: a name already taken raises `ValueError`, `Unable
+  to synchronously create group (name already exists)`, or `create dataset` for a dataset; so
+  does a group or a dataset made in a file opened to read, `(no write intent on file)`. A write
+  through `f[path]` raises `KeyError` when there is no such object, as `f[path]` does. Two
+  messages are Baryon's: a change after `close()` raises `ValueError` with `(no write intent on
+  file)`, where h5py's says `(invalid identifier type to function)` and an attribute's is a
+  `KeyError`, and an attribute set in a file opened to read raises `ValueError`, where h5py
+  raises `OSError`.
+- **Cost.** Each change costs work in proportion to what it touches, not to the file's size:
+  in a release build, 10,000 datasets made in one group take about 1.8 s, and in groups of 100,
+  each with an attribute, about 2 s. The open file keeps its metadata in memory, a few hundred
+  bytes per object. A gzip dataset costs its deflate, which holds its compressed chunks in
+  memory until the change is made: 10 million `f64` values take about 0.77 s at level 4, where
+  h5py takes 0.35 s.
+
+## Differences from h5py
+
+- **Writes go through the `File`.** `f["run1"].create_dataset("temp", data=temp)` and
+  `f["run1/temp"].attrs["units"] = "K"` write; a `Group` or a `Dataset` kept in a variable is
+  a copy of what was read, and a write through one is a compile error that shows the `f[...]`
+  form. `create_group` and `create_dataset` give nothing, where h5py gives the new object.
+  The `File` is one a variable holds, as `f` or the name a `with` block gives it:
+  `h5by.File("out.h5", "w").create_group("g")` is a compile error.
+- **`create_dataset` takes `data=`**, `chunks=` as `True` or lengths written out, and
+  `compression=` as `"gzip"` or a level, with `compression_opts=` a level, each a literal.
+  h5py also makes an empty dataset from `shape=` and `dtype=`, and takes the LZF and szip
+  compressors.
+- **Types come from the program**: a lookup is a `Group` or a `Dataset` by its use, a dataset
+  is read as the array type it goes into, and an attribute as the type it goes into, where
+  h5py decides each from the file when it runs.
+- **`dset.shape` is a `list[int]`**, where h5py gives a tuple of the same lengths, and
+  `keys()` gives a `list[str]`, where h5py gives a view of the same names.
+- **A subscript takes `...`, integers and slices.** h5py also takes lists of indices, boolean
+  masks and fields of compound types; those are compile errors so far.
+
+## Not built yet
+
+The mode `"a"`, which decision 0052 does not offer yet, comes later. Datasets of strings,
+compound types, enums, references and variable-length data, external and virtual datasets, the
+szip, LZF and Blosc filters, an extensible array's paged blocks (past about 100,000 chunks along
+the growing axis), scalar datasets read as `dset[()]` come later. NetCDF-4 files open with
+`netCDF4.Dataset`, as [NetCDF files](data-files.md#netcdf-files) shows. Each is an error that
+names it, never silently ignored.

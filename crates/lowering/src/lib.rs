@@ -326,6 +326,8 @@ mod frame_text;
 mod frames;
 mod generics;
 mod h5by;
+mod h5by_deflate;
+mod h5by_writing;
 mod in_place;
 mod initializers;
 mod iterators;

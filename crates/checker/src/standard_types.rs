@@ -42,3 +42,13 @@ impl<'db> Lowerer<'db> {
         Type::new(self.db, TypeKind::Standard(StandardType::Philox))
     }
 }
+
+/// The standard type a built-in name other than a primitive's stands for: `File`, and
+/// `_Writer`, which only the standard library's files can name (the resolver's rule).
+pub(crate) fn named_standard(name: &str) -> Option<StandardType> {
+    match name {
+        "File" => Some(StandardType::File),
+        "_Writer" => Some(StandardType::Hdf5Writer),
+        _ => None,
+    }
+}

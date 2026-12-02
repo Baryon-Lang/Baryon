@@ -174,6 +174,7 @@ const SITES: &[&str] = &[
     include_str!("../fixtures/ownership/calls.byn"),
     include_str!("../fixtures/ownership/errors.byn"),
     include_str!("../fixtures/ownership/managers.byn"),
+    include_str!("../fixtures/ownership/files.byn"),
 ];
 
 /// Sites that fail today for every kind, each with the bug and who owns its fix. They are left
@@ -344,9 +345,10 @@ fn sweep(index: usize) -> io::Result<()> {
                 "--show-leak-kinds=definite",
             ])
             .arg(&program)
+            .current_dir(&directory)
             .output()?
     } else {
-        Command::new(&program).output()?
+        Command::new(&program).current_dir(&directory).output()?
     };
     let printed = String::from_utf8_lossy(&ran.stdout);
     assert_eq!(
