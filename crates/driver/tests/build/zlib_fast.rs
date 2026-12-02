@@ -83,7 +83,10 @@ def main() -> Raises[None, OSError]:
     let directory = package("zlib_fast", &[("main.byn", program)]).unwrap();
     let (output, executable) = baryon_build(&directory).unwrap();
     assert!(output.status.success(), "{output:?}");
-    let run = Command::new(&executable).current_dir(&directory).output().unwrap();
+    let run = Command::new(&executable)
+        .current_dir(&directory)
+        .output()
+        .unwrap();
     assert!(run.status.success(), "{run:?}");
     assert_eq!(
         String::from_utf8_lossy(&run.stdout),
