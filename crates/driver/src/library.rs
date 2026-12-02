@@ -134,6 +134,10 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/frame_parquet_types.byn"),
     ),
     (
+        "<std>/frame_parquet_whole.byn",
+        include_str!("../library/frame_parquet_whole.byn"),
+    ),
+    (
         "<std>/frame_parquet_write.byn",
         include_str!("../library/frame_parquet_write.byn"),
     ),

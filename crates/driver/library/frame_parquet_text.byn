@@ -1,9 +1,9 @@
 """Parquet files: columns of text, of `bool` and of `u64` as a program's schema names them,
 in Baryon (roadmap 3.14.6.3, decision 0045).
 
-These are the functions of `<std>/frame_parquet_types.byn` for the three types that are not
-read as an `f64` or an `i64` first; that file's documentation says what each takes, gives
-and raises. A program cannot import this file.
+These are the functions of `<std>/frame_parquet_types.byn` for three more types; that
+file's documentation says what each takes, gives and raises. A program cannot import this
+file.
 
 A column of `str` comes back as a text array stores it: the bytes of every text end to end,
 and where each one starts, a missing value taking no bytes.
@@ -33,10 +33,17 @@ def _text(
     used = got.ends[got.present]
     held = Array.zeros(used, u8)
     parquet_copy(held, 0, got.raw, 0, used)
-    try:
-        checked = held.decode()
-    except ValueError:
-        raise ValueError(f"{path}: the column '{name}' holds bytes that are not UTF-8 text")
+    # Bytes below 128 alone are ASCII, which is UTF-8 already, and finding the greatest
+    # byte costs a thirtieth of decoding them; only other text is decoded to check it.
+    if used > 0 and held.max() >= u8(128):
+        try:
+            checked = held.decode()
+        except ValueError:
+            raise ValueError(f"{path}: the column '{name}' holds bytes that are not UTF-8 text")
+    valid = got.valid.copy()
+    if got.present == rows:
+        # With no value missing, where each text ends is where the next row starts.
+        return (held, got.ends.copy())
     offsets = Array.zeros(rows + 1, i64)
     value = 0
     for row in range(rows):
@@ -44,7 +51,6 @@ def _text(
         if parquet_there(got.valid, row):
             offsets[row + 1] += got.ends[value + 1] - got.ends[value]
             value += 1
-    valid = got.valid.copy()
     return (held, offsets)
 
 
