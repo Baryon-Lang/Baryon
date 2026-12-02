@@ -1,6 +1,8 @@
 """The `lzma` module: xz files and `.lzma` files on byte arrays, with Python's names, written
-in Baryon (decision 0049): `decompress`, `open` to read a file, and `compress`, re-exported from
-`lzma_writer.byn` (decision 0062), whose LZMA2 encoder is in `lzma_encoder.byn`.
+in Baryon (decision 0049): `decompress`, `open` to read or write a file, and `compress`,
+re-exported from `lzma_writer.byn` (decision 0062), whose LZMA2 encoder is in `lzma_encoder.byn`.
+A file opened to write gathers its data in that file's `XzWriter`, and the SHA-256 check is in
+`lzma_sha256.byn`.
 
 An xz file (the `.xz` format of XZ Utils) is a stream of blocks, each LZMA2 data and an
 integrity check (CRC-32, CRC-64 or SHA-256), then an index of the blocks and a footer. LZMA2
@@ -12,8 +14,11 @@ Python's `LZMAError` carries.
 """
 
 from lzma_common import Output, crc32, crc64, reserve
+from lzma_sha256 import sha256
 from lzma_writer import compress as compress
+from lzma_writer import XzWriter, xz_writer
 from os import ErrorKind
+from pathlib import Path
 from text_lines import Lines, empty_lines
 
 
@@ -365,89 +370,6 @@ def _word(data: Array[u8, 1], position: int) -> int:
     return word
 
 
-def _sha256(data: Array[u8, 1], start: int, stop: int) -> Array[u8, 1]:
-    """The SHA-256 digest of `data[start:stop]` (FIPS 180-4)."""
-    k = [
-        0x428A2F98, 0x71374491, 0xB5C0FBCF, 0xE9B5DBA5, 0x3956C25B, 0x59F111F1, 0x923F82A4,
-        0xAB1C5ED5, 0xD807AA98, 0x12835B01, 0x243185BE, 0x550C7DC3, 0x72BE5D74, 0x80DEB1FE,
-        0x9BDC06A7, 0xC19BF174, 0xE49B69C1, 0xEFBE4786, 0x0FC19DC6, 0x240CA1CC, 0x2DE92C6F,
-        0x4A7484AA, 0x5CB0A9DC, 0x76F988DA, 0x983E5152, 0xA831C66D, 0xB00327C8, 0xBF597FC7,
-        0xC6E00BF3, 0xD5A79147, 0x06CA6351, 0x14292967, 0x27B70A85, 0x2E1B2138, 0x4D2C6DFC,
-        0x53380D13, 0x650A7354, 0x766A0ABB, 0x81C2C92E, 0x92722C85, 0xA2BFE8A1, 0xA81A664B,
-        0xC24B8B70, 0xC76C51A3, 0xD192E819, 0xD6990624, 0xF40E3585, 0x106AA070, 0x19A4C116,
-        0x1E376C08, 0x2748774C, 0x34B0BCB5, 0x391C0CB3, 0x4ED8AA4A, 0x5B9CCA4F, 0x682E6FF3,
-        0x748F82EE, 0x78A5636F, 0x84C87814, 0x8CC70208, 0x90BEFFFA, 0xA4506CEB, 0xBEF9A3F7,
-        0xC67178F2,
-    ]
-    hashes = [
-        0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A, 0x510E527F, 0x9B05688C, 0x1F83D9AB,
-        0x5BE0CD19,
-    ]
-    length = stop - start
-    padded = ((length + 9 + 63) // 64) * 64
-    message = Array.zeros(padded, u8)
-    for i in range(length):
-        message[i] = data[start + i]
-    message[length] = u8(0x80)
-    bits = 8 * length
-    for i in range(8):
-        message[padded - 1 - i] = u8((bits >> (8 * i)) & 255)
-    w = Array.zeros(64, int)
-    for chunk in range(0, padded, 64):
-        for i in range(16):
-            w[i] = (
-                (int(message[chunk + 4 * i]) << 24)
-                | (int(message[chunk + 4 * i + 1]) << 16)
-                | (int(message[chunk + 4 * i + 2]) << 8)
-                | int(message[chunk + 4 * i + 3])
-            )
-        for i in range(16, 64):
-            s0 = _rotate(w[i - 15], 7) ^ _rotate(w[i - 15], 18) ^ (w[i - 15] >> 3)
-            s1 = _rotate(w[i - 2], 17) ^ _rotate(w[i - 2], 19) ^ (w[i - 2] >> 10)
-            w[i] = (w[i - 16] + s0 + w[i - 7] + s1) & 0xFFFFFFFF
-        a = hashes[0]
-        b = hashes[1]
-        c = hashes[2]
-        d = hashes[3]
-        e = hashes[4]
-        f = hashes[5]
-        g = hashes[6]
-        h = hashes[7]
-        for i in range(64):
-            s1 = _rotate(e, 6) ^ _rotate(e, 11) ^ _rotate(e, 25)
-            choice = (e & f) ^ ((~e & 0xFFFFFFFF) & g)
-            first = (h + s1 + choice + k[i] + w[i]) & 0xFFFFFFFF
-            s0 = _rotate(a, 2) ^ _rotate(a, 13) ^ _rotate(a, 22)
-            majority = (a & b) ^ (a & c) ^ (b & c)
-            second = (s0 + majority) & 0xFFFFFFFF
-            h = g
-            g = f
-            f = e
-            e = (d + first) & 0xFFFFFFFF
-            d = c
-            c = b
-            b = a
-            a = (first + second) & 0xFFFFFFFF
-        hashes[0] = (hashes[0] + a) & 0xFFFFFFFF
-        hashes[1] = (hashes[1] + b) & 0xFFFFFFFF
-        hashes[2] = (hashes[2] + c) & 0xFFFFFFFF
-        hashes[3] = (hashes[3] + d) & 0xFFFFFFFF
-        hashes[4] = (hashes[4] + e) & 0xFFFFFFFF
-        hashes[5] = (hashes[5] + f) & 0xFFFFFFFF
-        hashes[6] = (hashes[6] + g) & 0xFFFFFFFF
-        hashes[7] = (hashes[7] + h) & 0xFFFFFFFF
-    digest = Array.zeros(32, u8)
-    for i in range(8):
-        for j in range(4):
-            digest[4 * i + j] = u8((hashes[i] >> (24 - 8 * j)) & 255)
-    return digest
-
-
-def _rotate(value: int, count: int) -> int:
-    """`value`, 32 bits, rotated right by `count`."""
-    return ((value >> count) | (value << (32 - count))) & 0xFFFFFFFF
-
-
 def _vli(data: Array[u8, 1], position: int, stop: int) -> tuple[int, int]:
     """The xz variable-length integer at `position`, read no further than `stop`, and the
     position after it; a position of -1 when the data ends first and -2 for a malformed one."""
@@ -491,7 +413,7 @@ def _checked(data: Array[u8, 1], check: int, output: Output, start: int, positio
             and _word(data, position + 4) == (crc >> 32) & 0xFFFFFFFF
         )
     if check == 10:
-        digest = _sha256(output.data, start, output.length)
+        digest = sha256(output.data, start, output.length)
         for i in range(32):
             if data[position + i] != digest[i]:
                 return False
@@ -728,61 +650,79 @@ def decompress(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
     return output.data[: output.length].copy()
 
 
-def open(filename: str, mode: str = "rb") -> Raises[LZMAFile, OSError | ValueError]:
-    """The xz or `.lzma` file at `filename`, opened to read as `lzma.open(filename, mode)` opens
-    it in Python, for `with` or for reading until `close()`. `mode` is `"rb"` or `"r"`.
+def open(
+    filename: str, mode: str = "rb", preset: int = 6
+) -> Raises[LZMAFile, OSError | ValueError]:
+    """The xz or `.lzma` file at `filename`, opened as `lzma.open(filename, mode, preset=preset)`
+    opens it in Python, for `with` or for reading and writing until `close()`.
 
-    The file's bytes are read now, and decompressed by the first `read`, all at once, so the
-    file and its data must both fit in memory. Raises `OSError` when the file cannot be read,
-    such as `FILE_NOT_FOUND`. Raises `ValueError` for any other mode: the modes that write,
-    `"wb"`, `"ab"` and `"xb"`, need `lzma.compress`, which is not built yet. The text mode
-    `"rt"` written as a literal gives an `LZMATextFile` (decision 0064); held in a variable it
-    raises `ValueError`, since the class a call gives must be known when compiling.
+    `mode` is `"rb"` (or `"r"`), the default, to read; `"wb"` (or `"w"`) to write a new file,
+    emptying one already there; `"ab"` (or `"a"`) to add a stream after the file's end; and
+    `"xb"` (or `"x"`) to write a file that must not exist yet. Reading takes the file's bytes
+    now and decompresses them at the first `read`, so the file and its data must both fit in
+    memory. Writing compresses at `preset`, 0 to 9, as `compress` does; it is not used to read.
+
+    Raises `OSError` when the file cannot be opened: `FILE_NOT_FOUND` to read a file that is not
+    there, `FILE_EXISTS` for `"xb"` when one is, and `INVALID_DATA` `Invalid or unsupported
+    options` for a preset outside 0 to 9. Raises `ValueError` for any other mode. A text mode,
+    `"rt"`, `"wt"`, `"at"` or `"xt"`, written as a literal gives an `LZMATextFile` (decision
+    0064); held in a variable it raises `ValueError`, since the class a call gives must be known
+    when compiling.
     """
-    if mode not in ["r", "rb"]:
-        if mode in ["w", "wb", "a", "ab", "x", "xb", "wt", "at", "xt"]:
-            raise ValueError(f"lzma.open's mode '{mode}' is not built yet; open with \"rb\"")
-        if mode == "rt":
-            raise ValueError("lzma.open's text mode 'rt' must be written as a literal")
+    if mode not in ["r", "rb", "w", "wb", "a", "ab", "x", "xb"]:
+        if mode in ["rt", "wt", "at", "xt"]:
+            raise ValueError(f"lzma.open's text mode '{mode}' must be written as a literal")
         raise ValueError(f"Invalid mode: '{mode}'")
-    data = Array.fromfile(filename, u8)
-    return LZMAFile(filename.copy(), data, 0, False, False)
+    if preset < 0 or preset > 9:
+        raise OSError(ErrorKind.INVALID_DATA, i32(0), "Invalid or unsupported options", "")
+    kind = mode[0:1]
+    empty = Array.zeros(0, u8)
+    if kind == "r":
+        data = Array.fromfile(filename, u8)
+        return LZMAFile(filename.copy(), data, 0, False, False, xz_writer(preset, empty), False)
+    if kind == "x" and Path(filename).exists():
+        raise OSError(ErrorKind.FILE_EXISTS, i32(17), "File exists", filename.copy())
+    before = empty.copy()
+    if kind == "a" and Path(filename).is_file():
+        before = Array.fromfile(filename, u8)
+    else:
+        empty.tofile(filename)
+    return LZMAFile(filename.copy(), empty, 0, True, False, xz_writer(preset, before), True)
 
 
 def _open_text(
-    filename: str, mode: str, encoding: str = "utf-8"
+    filename: str, mode: str, preset: int = 6, encoding: str = "utf-8"
 ) -> Raises[LZMATextFile, OSError | ValueError]:
     """`lzma.open(filename, mode)` in a text mode, which the compiler calls in place of `open`
     when the mode is a literal with `t` in it (decision 0064): an `LZMATextFile` over the
-    `LZMAFile` `open` gives. Only `"rt"` is built; the modes that write raise `ValueError`, as
-    in `open`. `encoding` must be `"utf-8"`; any other raises `ValueError`."""
+    `LZMAFile` that `open` gives in the matching binary mode. `encoding` must be `"utf-8"`; any
+    other raises `ValueError`."""
     if encoding.lower() not in ["utf-8", "utf8"]:
         raise ValueError(f"text is UTF-8 in Baryon; encoding '{encoding}' is not built")
-    if mode in ["wt", "at", "xt"]:
-        raise ValueError(f"lzma.open's mode '{mode}' is not built yet; open with \"rt\"")
-    if mode != "rt":
+    if mode not in ["rt", "wt", "at", "xt"]:
         raise ValueError(f"Invalid mode: '{mode}'")
-    binary = open(filename, "rb")
+    binary = open(filename, mode.replace("t", "b"), preset)
     return LZMATextFile(filename.copy(), binary, empty_lines())
 
 
 class LZMATextFile(Struct):
-    """An xz or `.lzma` file open to read text, as `lzma.open(path, "rt")` gives it: Python's
-    `io.TextIOWrapper` around an `LZMAFile` (decision 0064). It reads `str` as UTF-8 with the
-    methods of a text `File` open to read: `read()`, `readline()`, `readlines()`, a `for` loop
-    over its lines, `close()` and `with`. The first read decompresses and decodes the whole
-    file, as the `LZMAFile`'s first `read` does. `"\r\n"` and `"\r"` are read as `"\n"`, and
-    bytes that are not UTF-8 raise `ValueError` with Python's message."""
+    """An xz or `.lzma` file open to read or write text, as `lzma.open(path, "rt")` or `"wt"`
+    gives it: Python's `io.TextIOWrapper` around an `LZMAFile` (decision 0064). It reads `str`
+    as UTF-8 with the methods of a text `File` open to read: `read()`, `readline()`,
+    `readlines()` and a `for` loop over its lines; it writes with `write(text)`; and it has
+    `close()` and `with`. The first read decompresses and decodes the whole file, as the
+    `LZMAFile`'s first `read` does. `"\r\n"` and `"\r"` are read as `"\n"`, and bytes that are
+    not UTF-8 raise `ValueError` with Python's message."""
 
     name: str  # the path the file was opened with
-    _binary: LZMAFile  # the file the text is read from
-    _lines: Lines  # the text, once read
+    _binary: LZMAFile  # the file the text is read from or written to
+    _lines: Lines  # reading: the text, once read
 
     def __enter__(self: Owned[Self]) -> Self:
         """The file itself, for `with lzma.open(path, "rt") as f:`."""
         return self
 
-    def __exit__(self: InOut[Self]):
+    def __exit__(self: InOut[Self]) -> Raises[None, OSError]:
         """Closes the file at the end of a `with` block, as `close()` does."""
         self.close()
 
@@ -813,29 +753,48 @@ class LZMATextFile(Struct):
             raise StopIteration()
         return line
 
-    def close(self: InOut[Self]):
-        """Closes the file and lets go of its text. A second `close` does nothing."""
-        self._binary.close()
+    def write(self: InOut[Self], text: str) -> Raises[int, OSError | ValueError]:
+        """Writes `text` as UTF-8 and gives its length in characters, as Python's `write`
+        does. Raises what the `LZMAFile`'s `write` raises."""
+        self._binary.write(text.encode())
+        return len(text)
+
+    def close(self: InOut[Self]) -> Raises[None, OSError]:
+        """Closes the file, writing it out when it was opened to write, and lets go of its
+        text. A second `close` does nothing."""
         self._lines = empty_lines()
+        self._binary.close()
 
 
 class LZMAFile(Struct):
-    """An xz or `.lzma` file open to read, as `lzma.open` gives it: Python's `lzma.LZMAFile`
-    in binary mode. Use it in `with`, which closes it at the end of the block, or call
-    `close()`. Its first `read` decompresses the whole file, so later reads only copy."""
+    """An xz or `.lzma` file open to read or to write, as `lzma.open` gives it: Python's
+    `lzma.LZMAFile` in binary mode. Use it in `with`, which closes it at the end of the block,
+    or call `close()`. Its first `read` decompresses the whole file, so later reads only copy.
+
+    Writing gathers the data in an `XzWriter`, which compresses it a part at a time into xz
+    streams held in memory, and `close` writes the file. A file dropped without being closed
+    is closed then, by `__del__`, as CPython closes it (decision 0063); a failure to write it
+    there panics."""
 
     name: str  # the path the file was opened with
-    _data: Array[u8, 1]  # the file's bytes before the first `read`, its data after
-    _at: int  # the bytes of data already given
-    _decoded: bool  # whether `_data` holds the data yet
+    _data: Array[u8, 1]  # reading: the file's bytes before the first `read`, its data after
+    _at: int  # reading: the bytes of data already given
+    _decoded: bool  # reading: whether `_data` holds the data yet
     _closed: bool  # whether `close` has run
+    _writer: XzWriter  # writing: the data written and the streams made of it
+    _writing: bool  # whether the file was opened to write
 
     def __enter__(self: Owned[Self]) -> Self:
         """The file itself, for `with lzma.open(...) as f:`."""
         return self
 
-    def __exit__(self: InOut[Self]):
+    def __exit__(self: InOut[Self]) -> Raises[None, OSError]:
         """Closes the file at the end of a `with` block, as `close()` does."""
+        self.close()
+
+    def __del__(self: InOut[Self]) -> Raises[None, OSError]:
+        """Closes the file when it is dropped without `close()`, so a file opened to write is
+        written out, as CPython does (decision 0063). Closing a closed file does nothing."""
         self.close()
 
     def read(self: InOut[Self], size: int = -1) -> Raises[Array[u8, 1], OSError | ValueError]:
@@ -846,6 +805,8 @@ class LZMAFile(Struct):
         is closed."""
         if self._closed:
             raise ValueError("I/O operation on closed file")
+        if self._writing:
+            raise OSError(ErrorKind.OTHER, i32(0), "File not open for reading", "")
         if not self._decoded:
             self._data = decompress(self._data)
             self._decoded = True
@@ -856,8 +817,23 @@ class LZMAFile(Struct):
         self._at = stop
         return self._data[start:stop].copy()
 
-    def close(self: InOut[Self]):
-        """Closes the file and lets go of its data, as `LZMAFile.close()` does. A second
-        `close` does nothing."""
+    def write(self: InOut[Self], data: Array[u8, 1]) -> Raises[int, OSError | ValueError]:
+        """Adds `data` to the file and gives its length, as `LZMAFile.write(data)` does. Raises
+        `OSError` on a file opened to read and `ValueError` on a closed one, with Python's
+        messages."""
+        if self._closed:
+            raise ValueError("I/O operation on closed file")
+        if not self._writing:
+            raise OSError(ErrorKind.OTHER, i32(0), "File not open for writing", "")
+        self._writer.write(data)
+        return len(data)
+
+    def close(self: InOut[Self]) -> Raises[None, OSError]:
+        """Closes the file, as `LZMAFile.close()` does: a file opened to write is written out,
+        and a file opened to read lets go of its data. A second `close` does nothing."""
+        if self._closed:
+            return
         self._closed = True
         self._data = Array.zeros(0, u8)
+        if self._writing:
+            self._writer.finish().tofile(self.name)

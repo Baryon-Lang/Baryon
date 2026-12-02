@@ -73,25 +73,67 @@ take about the time Python's take, and preset 6 takes 1.6 s where Python's takes
 
 ## `lzma.open`
 
-`open(filename, mode="rb")` opens an xz or `.lzma` file to read and gives an `LZMAFile`, as
-Python's does: `with lzma.open("level6.xz") as f:` reads the table above with `f.read()`. Use it
-in `with`, which closes the file at the end of the block, or call `f.close()`.
+`open(filename, mode="rb", preset=6)` opens an xz or `.lzma` file and gives an `LZMAFile`, as
+Python's does. Use it in `with`, which closes the file at the end of the block, however the
+block ends, or call `f.close()` yourself.
+
+```python
+import lzma
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with lzma.open("table.txt.xz", "wb") as f:
+        f.write(Array.fromfile("text.txt", u8))
+    with lzma.open("table.txt.xz") as f:
+        print(len(f.read()), "bytes")
+```
+
+This writes the 11,600-byte table as an xz file, reads it back and prints `11600 bytes`.
+
+| Mode | What it does | When the file is there | When it is not |
+| --- | --- | --- | --- |
+| `"rb"` or `"r"`, the default | read an xz or `.lzma` file | reads it from the start | `OSError` `FILE_NOT_FOUND` |
+| `"wb"` or `"w"` | write an xz file | empties it first | creates it |
+| `"ab"` or `"a"` | write a new xz stream after the file's end | keeps what it holds | creates it |
+| `"xb"` or `"x"` | write an xz file | `OSError` `FILE_EXISTS` | creates it |
 
 | Method | Gives | What it does |
 | --- | --- | --- |
 | `f.read()` | `Array[u8, 1]` | the rest of the data |
 | `f.read(size)` | `Array[u8, 1]` | the next `size` bytes, fewer at the end, none after it |
-| `f.close()` | `None` | lets go of the data; a second call does nothing |
+| `f.write(data)` | `int` | adds the bytes of `data`, an `Array[u8, 1]`, and gives how many |
+| `f.close()` | `None` | writes the file out, for a file opened to write; a second call does nothing |
 | `f.name` | `str` | the path the file was opened with |
 
-- **Read whole.** `open` reads the file's bytes, and the first `read` decompresses all of them
-  with [`decompress`](#lzmadecompress), so the file and its data must both fit in memory. A
-  file that is not xz or `.lzma` raises at that first `read`, as in Python, with the same
-  messages; a missing file raises `OSError` `FILE_NOT_FOUND` at `open`.
-- **Reading only.** `"rb"`, `"r"` and `"rt"` are the modes built. `"rt"`, written as a literal,
-  gives an `LZMATextFile` that reads `str` as the [gzip text modes](compression.md#text-modes) do,
-  with `read()`, `readline()`, `readlines()` and `for line in f:`; it decodes the whole file at its
-  first read. The modes that write, such as `"wb"` and `"wt"`, are not built yet and raise
-  `ValueError`; [`compress`](#lzmacompress) writes xz data whole. Any other mode raises `ValueError`
-  `Invalid mode`, as in Python. `read` on a closed file raises `ValueError` `I/O operation on closed
-  file`.
+- **Reading whole.** `open` reads the file's bytes, and the first `read` decompresses all of
+  them with [`decompress`](#lzmadecompress), so the file and its data must both fit in memory.
+  A file that is not xz or `.lzma` raises at that first `read`, as in Python, with the same
+  messages.
+- **Writing.** Data is compressed at `preset`, 0 to 9, as [`compress`](#lzmacompress) does it,
+  with the same fast mode and the same sizes. It is gathered a part at a time, the preset's
+  dictionary and at least 4 MiB, and each part becomes one xz stream with a CRC-64 check. `xz`,
+  Python and `decompress` read a file of several streams as the data of all of them joined.
+  Python writes one stream for the whole file, so for data longer than a part Baryon's file is
+  a few bytes longer and loses the matches that would reach back across a part. Baryon cannot
+  yet add bytes to the end of a file, so the streams stay in memory until `close` writes them,
+  and `"ab"` reads the file's bytes in first. Writing needs memory for the compressed file and
+  one part of data. A preset outside 0 to 9 raises `OSError` `INVALID_DATA` `Invalid or
+  unsupported options` at `open`. `format`, `check` and `filters` are not built, and `preset`
+  may be passed by position, where Python takes it by keyword only.
+- **A dropped file is closed.** A file opened to write and dropped without `close()`, at the
+  end of a function or when its variable is given a new value, is closed then and written out,
+  as in CPython ([decision 0063](../decisions/0063-drop-hooks.md)). An error writing it there
+  cannot be raised, so it ends the program with a panic; `with` or `close()` raises it instead.
+- **Text modes.** `"rt"`, `"wt"`, `"at"` and `"xt"`, written as a literal, give an
+  `LZMATextFile`, which reads and writes `str` as UTF-8 as the
+  [gzip text modes](compression.md#text-modes) do: `read()`, `readline()`, `readlines()`,
+  `for line in f:` and `write(text)`. It decodes the whole file at its first read.
+- **Errors.** `read` on a file opened to write raises `OSError` `File not open for reading`,
+  and `write` on one opened to read `File not open for writing`, Python's messages. Either on a
+  closed file raises `ValueError` `I/O operation on closed file`, and any other mode raises
+  `ValueError` `Invalid mode`, as in Python.
+
+**Cost.** Writing a 4.8 MB text table, 200,000 rows of three numbers, took 0.39 s at preset 0,
+where Python took 0.30 s, and 2.0 s at preset 6, where Python took 5.4 s, each built with
+`--release` on a Linux x86_64 server. At preset 0 the file was the size of Python's; at preset 6
+it was 17% larger, until the optimal parser of roadmap row 3.27.12 is built.

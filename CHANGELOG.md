@@ -156,6 +156,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - A loop keeps a `None` check that nothing in it undoes: after `if x is not None:`,
   `for i in range(len(x)): x[i]` checks clean. Before, reading `x` as a call's argument or a
   list's item anywhere in the loop counted as assigning it.
+- `lzma.open` writes xz files: `"wb"`, `"ab"` and `"xb"`, the text modes `"wt"`, `"at"` and
+  `"xt"`, and `preset=`, compressing as `lzma.compress` does; a file dropped without `close()`
+  is written, as in CPython ([`lzma.open`](docs/reference/lzma.md#lzmaopen)).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
