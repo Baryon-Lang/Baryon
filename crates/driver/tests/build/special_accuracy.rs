@@ -11,7 +11,9 @@
 /// of many terms, and `yn` to 32: its upward recurrence adds about half a ULP at each order, and
 /// the cases reach order 30. Each part of the complex `loggamma` is held to 32 ULP of the size its
 /// case records: between the series around 1, 1.5 and 2 the recurrence from Re z = 7 subtracts
-/// logarithms near 2 to leave about 0.1, and the worst is 21 ULP. `beta` is held to 8 ULP plus 2 for each unit of the logarithm of the
+/// logarithms near 2 to leave about 0.1, and the worst is 21 ULP. Each part of a Bessel
+/// function of complex argument, `cbessel_` and the name, is held to 16 ULP of the size its case
+/// records, as the real ones are; the worst is 4 ULP. `beta` is held to 8 ULP plus 2 for each unit of the logarithm of the
 /// value: above 171 it is `exp(betaln)`, and the exponential turns each ULP of the logarithm's
 /// absolute error into its size in relative error. `binom` and `comb` are held to the same: past
 /// 1,000 factors they are 1/beta, and a product of hundreds of factors rounds once for each.
@@ -73,6 +75,7 @@ pub(super) fn tolerance(name: &str, want: f64, first: f64) -> f64 {
     match name {
         "beta" | "binom" | "comb" => 8.0 + 2.0 * want.abs().ln().abs(),
         "yn" | "loggamma_re" | "loggamma_im" => 32.0,
+        _ if name.starts_with("cbessel_") => 16.0,
         "ellipj_sn" | "ellipj_cn" | "ellipj_dn" | "ellipj_ph" => 128.0,
         "lpmv" => 64.0,
         "eval_legendre" | "eval_chebyt" | "eval_chebyu" | "eval_hermite" | "eval_hermitenorm"
@@ -119,7 +122,9 @@ pub(super) fn tolerance(name: &str, want: f64, first: f64) -> f64 {
 /// the place of `x`: a part far smaller than the other has only the precision of the larger.
 /// Each part of the complex `loggamma` is measured against the larger of |log Γ(z)| and
 /// |z ψ(z)|, the error that rounding the argument alone would make, which its case records in
-/// the place of `x`. Jacobi's sn, cn and dn are at most 1 in size and come from sines and cosines of the amplitude,
+/// the place of `x`, and so is each part of a Bessel function of complex argument, against the
+/// larger of |f(z)| and |z f′(z)|. Jacobi's sn, cn and dn are at most 1 in size and come from
+/// sines and cosines of the amplitude,
 /// so they too are measured against the larger of the reference and 1. An orthogonal polynomial,
 /// `lpmv` and a part of `sph_harm_y` are measured against the largest size their recurrence
 /// passes through on the way to the degree, which the case records in the place of `x`: near
@@ -155,6 +160,7 @@ pub(super) fn scale(name: &str, want: f64, x: f64) -> f64 {
             || name.starts_with("airy")
             || name.starts_with("mathieu_")
             || name.starts_with("loggamma_")
+            || name.starts_with("cbessel_")
             || name.starts_with("pro_")
             || name.starts_with("obl_") =>
         {

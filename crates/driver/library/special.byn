@@ -35,6 +35,8 @@ from special_bessel_ik import k0 as k0, k1 as k1, kn as kn
 from special_bessel_real import jv as jv, yv as yv, iv as iv, kv as kv, jve as jve, yve as yve
 from special_bessel_real import ive as ive, kve as kve, jvp as jvp, yvp as yvp, ivp as ivp
 from special_bessel_real import kvp as kvp
+from special_bessel_hankel import hankel1 as hankel1, hankel2 as hankel2
+from special_bessel_hankel import hankel1e as hankel1e, hankel2e as hankel2e
 from special_bessel_spherical import spherical_jn as spherical_jn
 from special_bessel_spherical import spherical_yn as spherical_yn
 from special_bessel_spherical import spherical_in as spherical_in

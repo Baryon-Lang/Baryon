@@ -3208,6 +3208,86 @@ for z in ["nan 0.0", "0.0 0.0", "-2.0 0.0", "inf 0.0", "0.0 inf"]:
 open("loggamma_complex.txt", "w").write("\n".join(lines) + "\n")
 ```
 
+## The complex Bessel functions
+
+`bessel_complex.txt` holds the real (`_re`) and imaginary (`_im`) parts of `jv`, `yv`, `iv`,
+`kv`, `hankel1` and `hankel2` of a complex argument and of their scaled forms, each name
+prefixed `cbessel_`, for [`../../build/special_complex.rs`](../../build/special_complex.rs).
+Each case gives the order, the real and imaginary parts of z, the size its error is measured
+against, the larger of |f(z)| and |z f′(z)| times the scaled form's factor, which is the error
+a rounding of z itself makes, and then the reference. The points cover every direction at
+sizes from 10⁻³ to 300, the four half axes, a square of side 80 around 0, and orders from −20
+to 100; a case whose size is past 10²⁹⁰ or below 10⁻²⁹⁰ is left out. On the negative real axis
+mpmath gives the value from above the cut, as SciPy and Baryon do whatever the sign of the zero
+imaginary part. The script recorded the cases with mpmath 1.4.1; run it from this directory with
+`python3 -I`:
+
+```python
+"""Writes bessel_complex.txt: the Bessel functions of complex argument at 40 digits."""
+import math
+import random
+
+import mpmath
+
+random.seed(31807)
+mpmath.mp.dps = 40
+J, Y, I, K = mpmath.besselj, mpmath.bessely, mpmath.besseli, mpmath.besselk
+H1, H2 = mpmath.hankel1, mpmath.hankel2
+
+
+def slope(f, v, z):
+    """z f'(z), from the recurrences of DLMF 10.6.1 and 10.29.1."""
+    if f is I:
+        return z * (I(v - 1, z) + I(v + 1, z)) / 2
+    if f is K:
+        return -z * (K(v - 1, z) + K(v + 1, z)) / 2
+    return z * (f(v - 1, z) - f(v + 1, z)) / 2
+
+
+# name: the function, and the scale that the scaled form multiplies it by
+FUNCTIONS = {
+    "jv": (J, lambda z: 1), "yv": (Y, lambda z: 1), "iv": (I, lambda z: 1),
+    "kv": (K, lambda z: 1), "hankel1": (H1, lambda z: 1), "hankel2": (H2, lambda z: 1),
+    "jve": (J, lambda z: mpmath.exp(-abs(z.imag))), "yve": (Y, lambda z: mpmath.exp(-abs(z.imag))),
+    "ive": (I, lambda z: mpmath.exp(-abs(z.real))), "kve": (K, lambda z: mpmath.exp(z)),
+    "hankel1e": (H1, lambda z: mpmath.exp(-1j * z)), "hankel2e": (H2, lambda z: mpmath.exp(1j * z)),
+}
+
+points = []
+for _ in range(90):
+    kind = random.random()
+    v = random.choice([0.0, 0.5, 1.0, 2.0, -0.5, -1.0, -3.0,
+                       round(random.uniform(-20, 20), 3), round(random.uniform(0, 60), 2)])
+    if kind < 0.6:
+        z = 10 ** random.uniform(-3, 2.5) * complex(math.cos(t := random.uniform(-math.pi, math.pi)),
+                                                    math.sin(t))
+    elif kind < 0.8:
+        r = 10 ** random.uniform(-2, 2.5)
+        z = random.choice([complex(r, 0.0), complex(-r, 0.0), complex(0.0, r), complex(0.0, -r)])
+    else:
+        z = complex(random.uniform(-40, 40), random.uniform(-40, 40))
+    points.append((v, z))
+points += [(2.5, complex(3.0, 1.0)), (0.0, complex(-2.0, 0.0)), (1.0, complex(0.0, 2.0)),
+           (100.0, complex(50.0, 10.0)), (0.25, complex(1e-5, 1e-5)), (1.5, complex(-3.0, -0.0))]
+lines = []
+for v, z in points:
+    at = mpmath.mpc(z.real, z.imag)
+    for name, (f, scale) in FUNCTIONS.items():
+        value = f(v, at)
+        size = max(abs(value), abs(slope(f, v, at))) * abs(scale(at))
+        value *= scale(at)
+        if not 1e-290 < size < 1e290:
+            continue
+        for part, number in (("re", value.real), ("im", value.imag)):
+            lines.append(f"cbessel_{name}_{part} {v!r} {z.real!r} {z.imag!r} {float(size)!r} "
+                         f"{float(number)!r}")
+for name in FUNCTIONS:
+    for z in ("nan 0.0", "0.0 inf", "1.0 nan"):
+        for part in ("re", "im"):
+            lines.append(f"cbessel_{name}_{part} 1.0 {z} 1.0 nan")
+open("bessel_complex.txt", "w").write("\n".join(lines) + "\n")
+```
+
 ## Fitted coefficients
 
 Some functions are a ratio of fitted polynomials rather than a series (roadmap 3.18.17): one

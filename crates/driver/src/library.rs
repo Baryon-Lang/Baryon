@@ -256,6 +256,14 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/special_airy.byn"),
     ),
     (
+        "<std>/special_bessel_complex.byn",
+        include_str!("../library/special_bessel_complex.byn"),
+    ),
+    (
+        "<std>/special_bessel_hankel.byn",
+        include_str!("../library/special_bessel_hankel.byn"),
+    ),
+    (
         "<std>/special_bessel_ik.byn",
         include_str!("../library/special_bessel_ik.byn"),
     ),

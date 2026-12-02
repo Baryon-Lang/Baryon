@@ -1,8 +1,9 @@
 """Bessel functions of real order and real argument for `special` (roadmap 3.18.5): `jv`, `yv`,
 `iv`, `kv`, the scaled `jve`, `yve`, `ive` and `kve`, and the derivatives `jvp`, `yvp`, `ivp`
-and `kvp`.
+and `kvp`; and, as overloads (decision 0067), `jv`, `yv`, `iv`, `kv` and their scaled forms of
+a complex argument (roadmap 3.18.6), which `special_bessel_hankel` computes.
 
-Each is computed for an order of 0 or more by `special_bessel_steed`, and for a negative order
+Each real one is computed for an order of 0 or more by `special_bessel_steed`, and for a negative order
 by the reflection formulas J₋ᵥ = cos(νπ) Jᵥ − sin(νπ) Yᵥ, Y₋ᵥ = sin(νπ) Jᵥ + cos(νπ) Yᵥ,
 I₋ᵥ = Iᵥ + (2/π) sin(νπ) Kᵥ and K₋ᵥ = Kᵥ, with `cospi` and `sinpi`, which are exact at whole
 orders, so J₋ₙ = (−1)ⁿ Jₙ holds to the last bit.
@@ -11,6 +12,12 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import exp, inf, isinf, isnan, nan, pi
+from special_bessel_hankel import (
+    bessel_i_complex,
+    bessel_j_complex,
+    bessel_k_complex,
+    bessel_y_complex,
+)
 from special_bessel_steed import bessel_ik, bessel_jy
 from special_common import cospi, is_integer, is_odd, sinpi
 from special_gamma import gammasgn
@@ -341,3 +348,100 @@ def kvp(v: f64, x: f64, n: int = 1) -> f64:
         total += weight * kv(v - n + 2.0 * k, x)
         weight *= (n - k) / (k + 1.0)
     return total / (-2.0) ** n
+
+
+def jv(v: f64, z: complex128) -> complex128:
+    """Jᵥ(z) of a complex `z`, as `scipy.special.jv`, by `special_bessel_hankel`. NaN wherever
+    the order or a part of z is infinite or NaN.
+
+    ```python
+    from special import jv
+
+    print(jv(2.5, complex(3.0, 1.0)))  # (0.5034283583875775+0.16193901353757242j)
+    ```
+    """
+    return bessel_j_complex(v, z, False)
+
+
+def yv(v: f64, z: complex128) -> complex128:
+    """Yᵥ(z) of a complex `z`, as `scipy.special.yv`: −∞ at z = 0 for an order of 0 or more.
+
+    ```python
+    from special import yv
+
+    print(yv(2.5, complex(3.0, 1.0)))  # (-0.3820628913315692+0.3853726388730273j)
+    ```
+    """
+    return bessel_y_complex(v, z, False)
+
+
+def iv(v: f64, z: complex128) -> complex128:
+    """Iᵥ(z) of a complex `z`, as `scipy.special.iv`.
+
+    ```python
+    from special import iv
+
+    print(iv(2.5, complex(3.0, 1.0)))  # (0.616644978713226+1.5252571365592442j)
+    ```
+    """
+    return bessel_i_complex(v, z, False)
+
+
+def kv(v: f64, z: complex128) -> complex128:
+    """Kᵥ(z) of a complex `z`, as `scipy.special.kv`: NaN at z = 0, as SciPy gives.
+
+    ```python
+    from special import kv
+
+    print(kv(2.5, complex(3.0, 1.0)))  # (0.014479164813983873-0.07558279054509584j)
+    ```
+    """
+    return bessel_k_complex(v, z, False)
+
+
+def jve(v: f64, z: complex128) -> complex128:
+    """Jᵥ(z) e^(−|Im z|) of a complex `z`, as `scipy.special.jve`.
+
+    ```python
+    from special import jve
+
+    print(jve(2.5, complex(3.0, 1.0)))  # (0.18520094315347863+0.05957403380405679j)
+    ```
+    """
+    return bessel_j_complex(v, z, True)
+
+
+def yve(v: f64, z: complex128) -> complex128:
+    """Yᵥ(z) e^(−|Im z|) of a complex `z`, as `scipy.special.yve`: NaN at z = 0.
+
+    ```python
+    from special import yve
+
+    print(yve(2.5, complex(3.0, 1.0)))  # (-0.1405530829554032+0.14177067103137336j)
+    ```
+    """
+    return bessel_y_complex(v, z, True)
+
+
+def ive(v: f64, z: complex128) -> complex128:
+    """Iᵥ(z) e^(−|Re z|) of a complex `z`, as `scipy.special.ive`.
+
+    ```python
+    from special import ive
+
+    print(ive(2.5, complex(3.0, 1.0)))  # (0.030700945713895388+0.07593808133644749j)
+    ```
+    """
+    return bessel_i_complex(v, z, True)
+
+
+def kve(v: f64, z: complex128) -> complex128:
+    """Kᵥ(z) eᶻ of a complex `z`, as `scipy.special.kve`.
+
+    ```python
+    from special import kve
+
+    print(kve(2.5, complex(3.0, 1.0)))  # (1.4345864030960505-0.5755261331824109j)
+    ```
+    """
+    return bessel_k_complex(v, z, True)

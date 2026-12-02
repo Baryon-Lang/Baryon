@@ -1,0 +1,253 @@
+"""The modified Bessel functions of complex argument for `special` (roadmap 3.18.6): I_ν(w) e^−w
+and K_ν(w) e^w for Re w of 0 or more, the machinery behind the complex `iv`, `kv`, `jv`, `yv`,
+`hankel1` and `hankel2` of `special_bessel_hankel`.
+
+`scaled_ik` carries the method of `special_bessel_steed`'s `bessel_ik` (Temme 1976, Barnett et
+al. 1974, Numerical Recipes §6.7) over to complex w, as Amos's algorithms (SciPy's) work in the
+right half plane and reach the rest by rotation:
+
+1. Write ν = μ + l, with l whole and |μ| at most ½.
+2. CF1 gives I′_ν/I_ν, and the recurrence run down from ν to μ gives I′_μ/I_μ.
+3. K_μ and K_{μ+1} come from Temme's series below |w| = 2 and from Steed's CF2 above it; the
+   Wronskian I K′ − I′ K = −1/w then gives I_μ, and so I_ν.
+4. The recurrence run up from μ to ν gives K_ν.
+
+Below |w|² = 6(ν + 1) the power series gives I_ν, which keeps its relative precision where
+the Wronskian, for |w| far below ν, does not. From |w| = 30 and |w| above ν², Hankel's
+expansions take over, where CF1 would take about |w| steps. Both CF1 and CF2 converge on the
+imaginary axis, where I_ν(iy) and K_ν(iy) are J and the Hankel functions turned. On the
+positive real axis `scaled_ik` is `bessel_ik` itself, so that a real argument gives a real value.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import atan2, cos, cosh, exp, hypot, log, pi, pow, sin, sinh, sqrt
+from special_bessel_steed import bessel_ik, temme_gammas
+from special_common import cospi, sinpi
+from special_gamma import rgamma
+
+_EPSILON: Final = 1.0e-16  # the relative size at which a continued fraction or series stops
+_TINY: Final = 1.0e-300  # stands in for 0 in a modified Lentz continued fraction
+_HUGE: Final = 1.0e250  # past it, the downward recurrence of I is scaled down
+_STEPS: Final = 1000000  # a bound on the steps of CF1, which needs about |w| of them
+_FAR: Final = 30.0  # from this |w|, and above ν², Hankel's expansions converge to f64
+
+
+def complex_exp(z: complex128) -> complex128:
+    """eᶻ, as eˣ (cos y + i sin y) for `z` = x + iy."""
+    scale = exp(z.real)
+    return complex(scale * cos(z.imag), scale * sin(z.imag))
+
+
+def times_exp(value: complex128, z: complex128) -> complex128:
+    """`value` times eᶻ, without the overflow of eᶻ alone where `value` is small: past
+    Re z = 700 the two are joined through the logarithm of |`value`|."""
+    if z.real <= 700.0:
+        return value * complex_exp(z)
+    size = hypot(value.real, value.imag)
+    if size == 0.0:
+        return complex(0.0, 0.0)
+    scale = exp(z.real + log(size))
+    angle = z.imag + atan2(value.imag, value.real)
+    return complex(scale * cos(angle), scale * sin(angle))
+
+
+def turn(nu: f64, sign: f64) -> complex128:
+    """e^(±iνπ), the sign being that of `sign`, with `cospi` and `sinpi`, which are exact at
+    whole and half orders."""
+    return complex(cospi(nu), sign * sinpi(nu))
+
+
+def _log(z: complex128) -> complex128:
+    """The principal logarithm of `z`: log |z| + i arg z, with arg z in (−π, π]."""
+    return complex(log(hypot(z.real, z.imag)), atan2(z.imag, z.real))
+
+
+def _sqrt(z: complex128) -> complex128:
+    """The principal square root of `z`, for Re z of 0 or more, so that neither part cancels."""
+    size = sqrt((hypot(z.real, z.imag) + z.real) / 2.0)
+    return complex(size, z.imag / (2.0 * size))
+
+
+def _sinh_over(e: complex128) -> complex128:
+    """sinh(e)/e, which is 1 at e = 0, with each part of sinh e from the real `sinh` and `cosh`,
+    so that it keeps its relative precision for small e."""
+    if hypot(e.real, e.imag) < _EPSILON:
+        return complex(1.0, 0.0)
+    return complex(sinh(e.real) * cos(e.imag), cosh(e.real) * sin(e.imag)) / e
+
+
+def _temme_k(mu: f64, w: complex128) -> tuple[complex128, complex128]:
+    """K_μ(w) and K_{μ+1}(w) for |μ| at most ½ and |w| below 2, by Temme's series (Numerical
+    Recipes 6.7.39 to 6.7.43) at complex w."""
+    half = w / 2.0
+    angle = pi * mu
+    fact = 1.0
+    if abs(angle) >= _EPSILON:
+        fact = angle / sin(angle)
+    d = -_log(half)
+    e = d * mu
+    first, second, plus, minus = temme_gammas(mu)
+    cosh_e = complex(cosh(e.real) * cos(e.imag), sinh(e.real) * sin(e.imag))
+    f = (cosh_e * first + _sinh_over(e) * d * second) * fact
+    total = f
+    power = complex_exp(e)
+    p = power * (0.5 / plus)
+    q = (0.5 / minus) / power
+    c = complex(1.0, 0.0)
+    square = half * half
+    total_next = p
+    for i in range(1, 300):
+        f = (f * i + p + q) / (i * i - mu * mu)
+        c = c * square / i
+        p = p / (i - mu)
+        q = q / (i + mu)
+        term = c * f
+        total = total + term
+        total_next = total_next + c * (p - f * i)
+        if abs(term) < abs(total) * _EPSILON:
+            break
+    return total, total_next * 2.0 / w
+
+
+def _steed_k(mu: f64, w: complex128) -> tuple[complex128, complex128]:
+    """K_μ(w) eʷ and K_{μ+1}(w) eʷ for |μ| at most ½ and |w| from 2, Re w of 0 or more, by
+    Steed's CF2 in Temme's form (Numerical Recipes 6.7.47 to 6.7.50) at complex w."""
+    b = (w + 1.0) * 2.0
+    d = 1.0 / b
+    h = d
+    delta = d
+    q1 = complex(0.0, 0.0)
+    q2 = complex(1.0, 0.0)
+    a1 = 0.25 - mu * mu
+    q = complex(a1, 0.0)
+    c = a1
+    a = -a1
+    s = q * delta + 1.0
+    for i in range(1, _STEPS):
+        a -= 2.0 * i
+        c = -a * c / (i + 1.0)
+        following = (q1 - b * q2) / a
+        q1 = q2
+        q2 = following
+        q = q + following * c
+        b = b + 2.0
+        d = 1.0 / (b + d * a)
+        delta = (b * d - 1.0) * delta
+        h = h + delta
+        change = q * delta
+        s = s + change
+        if abs(change) < abs(s) * _EPSILON:
+            break
+    k_mu = _sqrt(pi / (w * 2.0)) / s
+    return k_mu, k_mu * (w + (mu + 0.5) - h * a1) / w
+
+
+def _series_i(nu: f64, w: complex128) -> complex128:
+    """I_ν(w) e^−w by the power series (w/2)^ν Σₖ (w²/4)ᵏ / (k! Γ(ν + k + 1)) (DLMF 10.25.2),
+    with (w/2)^ν e^−w as |w/2|^ν e^(−Re w) at the angle ν arg w − Im w, and 1/Γ(ν + 1) as
+    (1/Γ(ν))/ν, as `special_bessel_steed`'s `_series` has it."""
+    quarter = w * w / 4.0
+    total = complex(1.0, 0.0)
+    term = complex(1.0, 0.0)
+    for k in range(1, 400):
+        term = term * quarter / (k * (nu + k))
+        total = total + term
+        if abs(term) <= _EPSILON * abs(total):
+            break
+    size = exp(-w.real)
+    angle = -w.imag
+    if nu != 0.0:
+        size *= pow(hypot(w.real, w.imag) / 2.0, nu) * rgamma(nu) / nu
+        angle += nu * atan2(w.imag, w.real)
+    return complex(size * cos(angle), size * sin(angle)) * total
+
+
+def _hankel_ik(nu: f64, w: complex128) -> tuple[complex128, complex128]:
+    """I_ν(w) e^−w and K_ν(w) eʷ by the large-argument expansions (DLMF 10.40.2 and 10.40.5),
+    for |w| from 30 and above ν²: K_ν eʷ = √(π/(2w)) Σ aₖ(ν)/wᵏ, and I_ν e^−w the sum
+    Σ (−1)ᵏ aₖ(ν)/wᵏ / √(2πw) and, with the sign of Im w, ± i e^(±iνπ) e^−2w Σ aₖ(ν)/wᵏ / √(2πw),
+    which matters near the imaginary axis, where the two exponentials are of one size."""
+    m = 4.0 * nu * nu
+    alternating = complex(1.0, 0.0)
+    plain = complex(1.0, 0.0)
+    term = complex(1.0, 0.0)
+    sign = 1.0
+    inverse = 1.0 / w
+    for k in range(1, 200):
+        odd = 2.0 * k - 1.0
+        term = term * inverse * ((m - odd * odd) / (8.0 * k))
+        sign = -sign
+        alternating = alternating + term * sign
+        plain = plain + term
+        if abs(term) <= 1.0e-17:
+            break
+    root = _sqrt(w * (2.0 * pi))
+    side = 1.0
+    if w.imag < 0.0:
+        side = -1.0
+    second = complex(0.0, side) * turn(nu, side) * complex_exp(w * -2.0) * plain
+    return (alternating + second) / root, _sqrt(pi / (w * 2.0)) * plain
+
+
+def scaled_ik(nu: f64, w: complex128) -> tuple[complex128, complex128]:
+    """I_ν(w) e^−w and K_ν(w) eʷ for ν of 0 or more and w ≠ 0 with Re w of 0 or more, by the
+    method this file's documentation sets out. CF1 takes about |w| + ν steps, and each
+    recurrence ν. On the positive real axis it is `bessel_ik` of the real w, so that the
+    imaginary parts are exactly 0."""
+    if w.imag == 0.0:
+        i, k, i_slope, k_slope = bessel_ik(nu, w.real, True)
+        return complex(i, 0.0), complex(k, 0.0)
+    radius = hypot(w.real, w.imag)
+    if radius >= _FAR and radius > nu * nu:
+        return _hankel_ik(nu, w)
+    whole = int(nu + 0.5)
+    mu = nu - whole
+    inverse = 1.0 / w
+    twice = inverse * 2.0
+    ratio = inverse * nu
+    if abs(ratio) < _TINY:
+        ratio = complex(_TINY, 0.0)
+    b = twice * nu
+    d = complex(0.0, 0.0)
+    c = ratio
+    for step in range(_STEPS):
+        b = b + twice
+        d = b + d
+        if abs(d) < _TINY:
+            d = complex(_TINY, 0.0)
+        d = 1.0 / d
+        c = b + 1.0 / c
+        if abs(c) < _TINY:
+            c = complex(_TINY, 0.0)
+        change = c * d
+        ratio = ratio * change
+        if abs(change - 1.0) < _EPSILON:
+            break
+    value = complex(_TINY, 0.0)
+    slope = ratio * value
+    top = value
+    for level in range(whole):
+        following = inverse * (nu - level) * value + slope
+        slope = inverse * (nu - level - 1.0) * following + value
+        value = following
+        if abs(value) > _HUGE:
+            value = value / _HUGE
+            slope = slope / _HUGE
+            top = top / _HUGE
+    k_mu = complex(0.0, 0.0)
+    k_next = complex(0.0, 0.0)
+    if radius < 2.0:
+        k_mu, k_next = _temme_k(mu, w)
+        k_mu = k_mu * complex_exp(w)
+        k_next = k_next * complex_exp(w)
+    else:
+        k_mu, k_next = _steed_k(mu, w)
+    i_mu = inverse / (slope / value * k_mu - (inverse * mu * k_mu - k_next))
+    for level in range(1, whole + 1):
+        following = twice * (mu + level) * k_next + k_mu
+        k_mu = k_next
+        k_next = following
+    if nu < 170.0 and radius * radius < 6.0 * (nu + 1.0):
+        return _series_i(nu, w), k_mu
+    return top / value * i_mu, k_mu
