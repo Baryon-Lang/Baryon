@@ -144,15 +144,15 @@ class Good(Struct):
 
 
 class When(Struct):
-    when: i32
+    when: i64
 
 
 class Stamp(Struct):
-    stamp: i64 | None
+    stamp: i32 | None
 
 
 class Amount(Struct):
-    amount: f64
+    amount: i64
 
 
 class Items(Struct):
@@ -291,7 +291,8 @@ def main() -> None:
             print(error)
 "#;
 
-/// A column that holds a date, a timestamp or a decimal, a nested column, a missing value
+/// A date, a timestamp or a decimal read into a field of a type that does not take it
+/// (`frame_parquet_dates.rs` reads them into the types that do), a nested column, a missing value
 /// where the type has no `None`, a column of another kind than its field, a number outside
 /// the field's range and a column the file lacks are each a `ValueError` that names the
 /// column, and so are a file that is not Parquet and one cut short. A file that is not there
@@ -311,33 +312,34 @@ fn a_file_unlike_the_schema_is_an_error() {
         .output()
         .unwrap();
     assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
-    let unread = "holds a date, a time, a decimal or another kind of value that is not read yet";
-    let expected = format!(
-        "other.parquet: the column 'when' {unread}\n\
-         other.parquet: the column 'stamp' {unread}\n\
-         other.parquet: the column 'amount' {unread}\n\
-         other.parquet: the column 'items' is nested, which is not read yet\n\
-         other.parquet: column 'count', row 2: the value is missing, and the column's type \
-         has no None\n\
-         other.parquet: the column 'label' holds text, which is not read into a column of \
-         f64\n\
-         other.parquet: the column 'ratio' holds floats (DOUBLE), which is not read into a \
-         column of i64\n\
-         other.parquet: column 'big', row 2: could not read 300 as u8\n\
-         other.parquet: the column 'count' holds whole numbers (INT64), which is not read \
-         into a column of bool\n\
-         other.parquet: the column 'count' holds whole numbers (INT64), which is not read \
-         into a column of str\n\
-         other.parquet: the file has no column 'nope'\n\
-         text.parquet: not a Parquet file\n\
-         cut.parquet: the file is cut short, with no metadata at its end\n\
-         OSError(kind=ErrorKind.FILE_NOT_FOUND, errno=2, strerror='No such file or \
-         directory', filename='none.parquet')\n   \
-            ratio  count label  big\n\
-         0    0.5      1     a    1\n\
-         1    NaN   <NA>     b  300\n\
-         2    1.5      3     c   -1\n"
-    );
+    let expected = "\
+        other.parquet: the column 'when' holds dates, which only a column of i32 reads, as \
+        days since 1970-01-01\n\
+        other.parquet: the column 'stamp' holds timestamps, which only a column of i64 \
+        reads, as the file's own count\n\
+        other.parquet: the column 'amount' holds decimals, which only a column of f64 \
+        reads, rounded\n\
+        other.parquet: the column 'items' is nested, which is not read yet\n\
+        other.parquet: column 'count', row 2: the value is missing, and the column's type \
+        has no None\n\
+        other.parquet: the column 'label' holds text, which is not read into a column of \
+        f64\n\
+        other.parquet: the column 'ratio' holds floats (DOUBLE), which is not read into a \
+        column of i64\n\
+        other.parquet: column 'big', row 2: could not read 300 as u8\n\
+        other.parquet: the column 'count' holds whole numbers (INT64), which is not read \
+        into a column of bool\n\
+        other.parquet: the column 'count' holds whole numbers (INT64), which is not read \
+        into a column of str\n\
+        other.parquet: the file has no column 'nope'\n\
+        text.parquet: not a Parquet file\n\
+        cut.parquet: the file is cut short, with no metadata at its end\n\
+        OSError(kind=ErrorKind.FILE_NOT_FOUND, errno=2, strerror='No such file or \
+        directory', filename='none.parquet')\n   \
+           ratio  count label  big\n\
+        0    0.5      1     a    1\n\
+        1    NaN   <NA>     b  300\n\
+        2    1.5      3     c   -1\n";
     assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
 }
 

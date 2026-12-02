@@ -51,6 +51,7 @@ mod frame_outer;
 mod frame_parquet;
 mod frame_parquet_apache;
 mod frame_parquet_bits;
+mod frame_parquet_dates;
 mod frame_parquet_dictionary;
 mod frame_parquet_statistics;
 mod frame_rows;
