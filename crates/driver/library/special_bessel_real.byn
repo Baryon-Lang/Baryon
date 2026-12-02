@@ -3,10 +3,10 @@
 and `kvp`; and, as overloads (decision 0067), `jv`, `yv`, `iv`, `kv` and their scaled forms of
 a complex argument (roadmap 3.18.6), which `special_bessel_hankel` computes.
 
-Each real one is computed for an order of 0 or more by `special_bessel_steed`, and for a negative order
-by the reflection formulas J₋ᵥ = cos(νπ) Jᵥ − sin(νπ) Yᵥ, Y₋ᵥ = sin(νπ) Jᵥ + cos(νπ) Yᵥ,
-I₋ᵥ = Iᵥ + (2/π) sin(νπ) Kᵥ and K₋ᵥ = Kᵥ, with `cospi` and `sinpi`, which are exact at whole
-orders, so J₋ₙ = (−1)ⁿ Jₙ holds to the last bit.
+Each real one is computed for an order of 0 or more by `special_bessel_steed`, and for a
+negative order by the reflection formulas J₋ᵥ = cos(νπ) Jᵥ − sin(νπ) Yᵥ,
+Y₋ᵥ = sin(νπ) Jᵥ + cos(νπ) Yᵥ, I₋ᵥ = Iᵥ + (2/π) sin(νπ) Kᵥ and K₋ᵥ = Kᵥ, with `cospi` and
+`sinpi`, which are exact at whole orders, so J₋ₙ = (−1)ⁿ Jₙ holds to the last bit.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """

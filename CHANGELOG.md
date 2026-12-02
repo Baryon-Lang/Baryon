@@ -9,6 +9,12 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- `special`'s Bessel functions take a complex argument, as SciPy's do: `jv`, `yv`, `iv`, `kv`
+  and the scaled `jve`, `yve`, `ive` and `kve` of a `complex128` are overloads of the real ones
+  (decision 0067), and `hankel1`, `hankel2`, `hankel1e` and `hankel2e` are new. Against mpmath
+  the worst error is 4 ULP, where SciPy's is 21
+  ([Bessel functions of complex argument](docs/reference/special-functions.md#bessel-functions-of-complex-argument),
+  roadmap 3.18.6).
 - The `interpolate` module starts, with SciPy's names: `CubicSpline(x, y, bc_type=...)` with
   `"not-a-knot"`, `"clamped"`, `"natural"` and `"periodic"`, `PchipInterpolator`,
   `Akima1DInterpolator` with `"akima"` and `"makima"`, and `PPoly(c, x)`, each called on
