@@ -154,6 +154,10 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/integrate_dop853_tableau.byn"),
     ),
     (
+        "<std>/integrate_events.byn",
+        include_str!("../library/integrate_events.byn"),
+    ),
+    (
         "<std>/integrate_ivp.byn",
         include_str!("../library/integrate_ivp.byn"),
     ),

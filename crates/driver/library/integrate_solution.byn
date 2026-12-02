@@ -7,8 +7,11 @@ last is read from the nearest step's polynomial, as SciPy does, so it extrapolat
 polynomials are stored as numbers, not as states, so one `OdeSolution` serves every state type
 and `OdeResult` stays one type.
 
-The compiler reads this file for `integrate_ivp` and `integrate_dop853`; `<std>/integrate.byn`
-re-exports `OdeSolution` (decision 0062).
+It also holds `OdeResult`, which both methods return, and the step interpolants they evaluate
+for `t_eval` and the events.
+
+The compiler reads this file for `integrate_ivp`, `integrate_dop853` and `integrate_events`;
+`<std>/integrate.byn` re-exports `OdeResult` and `OdeSolution` (decision 0062).
 """
 
 # The polynomial a step's interpolant is: RK45's fourth-order `RkDenseOutput`, or DOP853's
@@ -37,6 +40,9 @@ class OdeSolution(Struct):
     terms: int
     # `RK45_INTERPOLANT` or `DOP853_INTERPOLANT`.
     interpolant: int
+    # The length of the last step's polynomial, which is longer than the last step when a
+    # terminal event stopped the run inside it, as SciPy's last interpolant is.
+    _last: f64
 
     def __call__(self, t: f64) -> Array[f64, 1]:
         """The state at the time `t`, from the step that covers it, SciPy's
@@ -49,6 +55,8 @@ class OdeSolution(Struct):
         y: Array[f64, 1] = Array.zeros(n)
         t_old = self.ts[segment]
         h = self.ts[segment + 1] - t_old
+        if segment == segments - 1:
+            h = self._last
         if h == 0.0 or segments == 0:
             for i in range(n):
                 y[i] = self.y_old[segment, i]
@@ -61,6 +69,36 @@ class OdeSolution(Struct):
             else:
                 y[i] = _dop853_value(self.coefficients, segment, first, x) + self.y_old[segment, i]
         return y
+
+
+class OdeResult(Struct):
+    """What `solve_ivp` returns, with the 11 fields of SciPy's `OdeResult` (decision 0065 point
+    4). They are read as attributes; SciPy's dict form is not built. The fields are declared in
+    the order that packs them tightest, not SciPy's."""
+
+    # The times of the steps, from the start of `t_span` to where the run stopped.
+    t: Array[f64, 1]
+    # The state at each time, one column per entry of `t`: shape `(len(y0), len(t))`.
+    y: Array[f64, 2]
+    # Each event's times, one array an event, `None` with no `events=`.
+    t_events: list[Array[f64, 1]] | None
+    # Each event's states, one row an occurrence, `None` with no `events=`.
+    y_events: list[Array[f64, 2]] | None
+    # How many times `fun` was called.
+    nfev: int
+    # How many Jacobians were computed: 0 for RK45, which needs none.
+    njev: int
+    # How many LU factorizations were made: 0 for RK45.
+    nlu: int
+    # 0 when the run reached the end of `t_span`, 1 when a terminal event stopped it, -1 when a
+    # step failed.
+    status: int
+    # SciPy's text for `status`.
+    message: str
+    # The continuous solution, `None` unless `dense_output=True`.
+    sol: OdeSolution | None
+    # Whether `status` is 0 or more.
+    success: bool
 
 
 def _segment(ts: Array[f64, 1], t: f64) -> int:
@@ -120,10 +158,12 @@ def ode_solution[S: VectorSpace](
     polynomials: list[S],
     sizes: tuple[int, int],
     interpolant: int,
+    last: f64,
 ) -> OdeSolution:
     """The `OdeSolution` of a run's steps: the times `steps` between them, the state `starts[s]`
     at the start of step `s`, and its polynomial in `polynomials[s * terms]` onwards, with
-    `sizes` as `(len(y0), terms)`. Copies each step's numbers once."""
+    `sizes` as `(len(y0), terms)` and `last` the length of the last step's polynomial. Copies
+    each step's numbers once."""
     n, terms = sizes
     segments = len(starts)
     ts: Array[f64, 1] = Array.zeros(len(steps))
@@ -136,4 +176,140 @@ def ode_solution[S: VectorSpace](
             y_old[s, i] = starts[s][i]
             for k in range(terms):
                 coefficients[s, i * terms + k] = polynomials[s * terms + k][i]
-    return OdeSolution(ts, y_old, coefficients, terms, interpolant)
+    return OdeSolution(ts, y_old, coefficients, terms, interpolant, last)
+
+
+def rk45_coefficients[S: VectorSpace](
+    f: S, k2: S, k3: S, k4: S, k5: S, k6: S, f_new: S
+) -> list[S]:
+    """The four coefficients `q0` to `q3` of Dormand-Prince's fourth-order interpolant, SciPy's
+    `RkDenseOutput`, for an RK45 step whose seven stages run from the slope `f` to the slope
+    `f_new`. Each `q` is a sum of the seven stages, as SciPy's `K.T.dot(P)` adds them;
+    `step_state` reads them."""
+    q0 = (
+        f * 1.0
+        + k2 * 0.0
+        + k3 * 0.0
+        + k4 * 0.0
+        + k5 * 0.0
+        + k6 * 0.0
+        + f_new * 0.0
+    )
+    q1 = (
+        f * (-8048581381.0 / 2820520608.0)
+        + k2 * 0.0
+        + k3 * (131558114200.0 / 32700410799.0)
+        + k4 * (-1754552775.0 / 470086768.0)
+        + k5 * (127303824393.0 / 49829197408.0)
+        + k6 * (-282668133.0 / 205662961.0)
+        + f_new * (40617522.0 / 29380423.0)
+    )
+    q2 = (
+        f * (8663915743.0 / 2820520608.0)
+        + k2 * 0.0
+        + k3 * (-68118460800.0 / 10900136933.0)
+        + k4 * (14199869525.0 / 1410260304.0)
+        + k5 * (-318862633887.0 / 49829197408.0)
+        + k6 * (2019193451.0 / 616988883.0)
+        + f_new * (-110615467.0 / 29380423.0)
+    )
+    q3 = (
+        f * (-12715105075.0 / 11282082432.0)
+        + k2 * 0.0
+        + k3 * (87487479700.0 / 32700410799.0)
+        + k4 * (-10690763975.0 / 1880347072.0)
+        + k5 * (701980252875.0 / 199316789632.0)
+        + k6 * (-1453857185.0 / 822651844.0)
+        + f_new * (69997945.0 / 29380423.0)
+    )
+    return [q0, q1, q2, q3]
+
+
+def step_state[S: VectorSpace](
+    interpolant: int, step: tuple[f64, f64], y_old: S, coefficients: list[S], t: f64
+) -> S:
+    """The state at `t` from the interpolant of the step `(t_old, h)` that starts at `y_old`,
+    with `x = (t - t_old) / h`: for RK45, `y_old + h * (q0 x + q1 x**2 + q2 x**3 + q3 x**4)`;
+    for DOP853, SciPy's `Dop853DenseOutput`, the seven coefficients from the last to the first,
+    each added and the sum multiplied by `x` and `1 - x` in turn. A step of no length gives
+    `y_old` at every time, as SciPy's `ConstantDenseOutput` does. `solve_ivp` reads `t_eval`
+    and the events through it."""
+    t_old, h = step
+    if h == 0.0:
+        return y_old * 1.0
+    x = (t - t_old) / h
+    if interpolant == RK45_INTERPOLANT:
+        x2 = x * x
+        x3 = x2 * x
+        x4 = x3 * x
+        terms = (
+            coefficients[0] * x
+            + coefficients[1] * x2
+            + coefficients[2] * x3
+            + coefficients[3] * x4
+        )
+        return h * terms + y_old
+    total = coefficients[6] * x
+    for i in range(1, 7):
+        total = total + coefficients[6 - i]
+        if i % 2 == 0:
+            total = total * x
+        else:
+            total = total * (1.0 - x)
+    return total + y_old
+
+
+def ode_result[S: VectorSpace](
+    ts: list[f64],
+    ys: list[S],
+    n: int,
+    counts: tuple[int, int],
+    sol: Owned[OdeSolution | None],
+    watching: bool,
+    t_events: list[list[f64]],
+    y_events: list[list[S]],
+) -> OdeResult:
+    """The `OdeResult` of a run that kept the times `ts` and the states `ys`, each state a
+    column of `y`, with `counts` as `(nfev, status)`, the continuous solution `sol`, and the
+    events' times `t_events` and states `y_events` when the run is `watching` for events. The
+    message is SciPy's for `status`."""
+    nfev, status = counts
+    times: Array[f64, 1] = Array.zeros(len(ts))
+    states: Array[f64, 2] = Array.zeros((n, len(ts)))
+    for j in range(len(ts)):
+        times[j] = ts[j]
+        for i in range(n):
+            states[i, j] = ys[j][i]
+    message = "The solver successfully reached the end of the integration interval."
+    if status == 1:
+        message = "A termination event occurred."
+    elif status == -1:
+        message = "Required step size is less than spacing between numbers."
+    success = status >= 0
+    if not watching:
+        return OdeResult(times, states, None, None, nfev, 0, 0, status, message, sol, success)
+    event_times, event_states = event_arrays(t_events, y_events, n)
+    return OdeResult(
+        times, states, event_times, event_states, nfev, 0, 0, status, message, sol, success
+    )
+
+
+def event_arrays[S: VectorSpace](
+    t_events: list[list[f64]], y_events: list[list[S]], n: int
+) -> tuple[list[Array[f64, 1]], list[Array[f64, 2]]]:
+    """`OdeResult`'s `t_events` and `y_events` from the times and states kept: for event `i`,
+    its times and an array of shape `(count, n)` with one state a row. An event that never
+    occurred gives arrays of shapes `(0,)` and `(0, n)`."""
+    times: list[Array[f64, 1]] = []
+    states: list[Array[f64, 2]] = []
+    for i in range(len(t_events)):
+        count = len(t_events[i])
+        t: Array[f64, 1] = Array.zeros(count)
+        y: Array[f64, 2] = Array.zeros((count, n))
+        for k in range(count):
+            t[k] = t_events[i][k]
+            for j in range(n):
+                y[k, j] = y_events[i][k][j]
+        times.append(t)
+        states.append(y)
+    return (times, states)

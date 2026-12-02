@@ -13,12 +13,17 @@ The state `y0` is any `VectorSpace` type (decision 0065 point 1): an `f64` for o
 `Fixed` or `Array[f64, 1]` vector for a system. The library reads it element by element (the
 card 60 amendment) only to measure the error and to fill `y`.
 
-The compiler reads this file for `<std>/integrate.byn`, which re-exports `solve_ivp`,
-`OdeResult` and `OdeSolution` (decision 0062); a program cannot import it.
+`solve_ivp_events` and `solve_ivp_event` are the same run watching for events (roadmap 3.19.9),
+which the checker sends a call with `events=` to.
+
+The compiler reads this file for `<std>/integrate.byn`, which re-exports `solve_ivp` (decision
+0062); a program cannot import it.
 """
 
 from math import fabs, inf, sqrt
-from integrate_solution import RK45_INTERPOLANT, OdeSolution, ode_solution
+from integrate_events import active_events, event_values, record_events, start_events
+from integrate_solution import RK45_INTERPOLANT, OdeResult, OdeSolution, ode_result, ode_solution
+from integrate_solution import rk45_coefficients, step_state
 
 # Rounding of an `f64`: the gap between 1.0 and the next float, SciPy's `EPS`.
 _EPSILON: Final = 2.220446049250313e-16
@@ -32,35 +37,6 @@ _MIN_FACTOR: Final = 0.2
 _MAX_FACTOR: Final = 10.0
 # `-1 / (order + 1)` for RK45's fourth-order error estimate.
 _ERROR_EXPONENT: Final = -1.0 / 5.0
-
-
-class OdeResult(Struct):
-    """What `solve_ivp` returns, with the 11 fields of SciPy's `OdeResult` (decision 0065 point
-    4). They are read as attributes; SciPy's dict form is not built. The fields are declared in
-    the order that packs them tightest, not SciPy's."""
-
-    # The times of the steps, from the start of `t_span` to where the run stopped.
-    t: Array[f64, 1]
-    # The state at each time, one column per entry of `t`: shape `(len(y0), len(t))`.
-    y: Array[f64, 2]
-    # The times each event occurred, `None` with no `events=` (row 3.19.9).
-    t_events: list[Array[f64, 1]] | None
-    # The state at each event, `None` with no `events=` (row 3.19.9).
-    y_events: list[Array[f64, 2]] | None
-    # How many times `fun` was called.
-    nfev: int
-    # How many Jacobians were computed: 0 for RK45, which needs none.
-    njev: int
-    # How many LU factorizations were made: 0 for RK45.
-    nlu: int
-    # 0 when the run reached the end of `t_span`, -1 when a step failed.
-    status: int
-    # SciPy's text for `status`.
-    message: str
-    # The continuous solution, `None` unless `dense_output=True`.
-    sol: OdeSolution | None
-    # Whether `status` is 0 or more.
-    success: bool
 
 
 def spacing(t: f64, direction: f64) -> f64:
@@ -177,64 +153,6 @@ def _rk45_step[S: VectorSpace, *Ts](
     return (y_new, f_new, e * h, k2, k3, k4, k5, k6)
 
 
-def _interpolant[S: VectorSpace](
-    f: S, k2: S, k3: S, k4: S, k5: S, k6: S, f_new: S
-) -> tuple[S, S, S, S]:
-    """The four coefficients `q0` to `q3` of Dormand-Prince's fourth-order interpolant, SciPy's
-    `RkDenseOutput`, for a step whose seven stages run from the slope `f` to the slope `f_new`.
-    Each `q` is a sum of the seven stages, as SciPy's `K.T.dot(P)` adds them; `_dense` reads
-    them."""
-    q0 = (
-        f * 1.0
-        + k2 * 0.0
-        + k3 * 0.0
-        + k4 * 0.0
-        + k5 * 0.0
-        + k6 * 0.0
-        + f_new * 0.0
-    )
-    q1 = (
-        f * (-8048581381.0 / 2820520608.0)
-        + k2 * 0.0
-        + k3 * (131558114200.0 / 32700410799.0)
-        + k4 * (-1754552775.0 / 470086768.0)
-        + k5 * (127303824393.0 / 49829197408.0)
-        + k6 * (-282668133.0 / 205662961.0)
-        + f_new * (40617522.0 / 29380423.0)
-    )
-    q2 = (
-        f * (8663915743.0 / 2820520608.0)
-        + k2 * 0.0
-        + k3 * (-68118460800.0 / 10900136933.0)
-        + k4 * (14199869525.0 / 1410260304.0)
-        + k5 * (-318862633887.0 / 49829197408.0)
-        + k6 * (2019193451.0 / 616988883.0)
-        + f_new * (-110615467.0 / 29380423.0)
-    )
-    q3 = (
-        f * (-12715105075.0 / 11282082432.0)
-        + k2 * 0.0
-        + k3 * (87487479700.0 / 32700410799.0)
-        + k4 * (-10690763975.0 / 1880347072.0)
-        + k5 * (701980252875.0 / 199316789632.0)
-        + k6 * (-1453857185.0 / 822651844.0)
-        + f_new * (69997945.0 / 29380423.0)
-    )
-    return (q0, q1, q2, q3)
-
-
-def _dense[S: VectorSpace](
-    t_old: f64, h: f64, y_old: S, q: tuple[S, S, S, S], t: f64
-) -> S:
-    """The state at `t` within a step of `h` from `t_old` and `y_old`, from the interpolant `q`:
-    with `x = (t - t_old) / h`, `y_old + h * (q0 x + q1 x**2 + q2 x**3 + q3 x**4)`."""
-    x = (t - t_old) / h
-    x2 = x * x
-    x3 = x2 * x
-    x4 = x3 * x
-    return h * (q[0] * x + q[1] * x2 + q[2] * x3 + q[3] * x4) + y_old
-
-
 def _error_norm[S: VectorSpace](error: S, y: S, y_new: S, tolerances: tuple[f64, f64]) -> f64:
     """SciPy's error norm of a step: the root-mean-square of `error / (atol + rtol * max(|y|,
     |y_new|))`, elementwise, with `tolerances` as `(rtol, atol)`."""
@@ -244,27 +162,6 @@ def _error_norm[S: VectorSpace](error: S, y: S, y_new: S, tolerances: tuple[f64,
         ratio = error[i] / (atol + max(fabs(y[i]), fabs(y_new[i])) * rtol)
         total += ratio * ratio
     return sqrt(total) / sqrt(f64(len(error)))
-
-
-def ode_result[S: VectorSpace](
-    ts: list[f64],
-    ys: list[S],
-    n: int,
-    counts: tuple[int, int],
-    message: str,
-    sol: Owned[OdeSolution | None],
-) -> OdeResult:
-    """The `OdeResult` of a run that kept the times `ts` and the states `ys`, each state a
-    column of `y`, with `counts` as `(nfev, status)` and the continuous solution `sol`."""
-    nfev, status = counts
-    times: Array[f64, 1] = Array.zeros(len(ts))
-    states: Array[f64, 2] = Array.zeros((n, len(ts)))
-    for j in range(len(ts)):
-        times[j] = ts[j]
-        for i in range(n):
-            states[i, j] = ys[j][i]
-    success = status == 0
-    return OdeResult(times, states, None, None, nfev, 0, 0, status, message.copy(), sol, success)
 
 
 def checked_times(t_eval: Array[f64, 1], t0: f64, t_bound: f64) -> Array[f64, 1]:
@@ -316,7 +213,92 @@ def solve_ivp[S: VectorSpace, *Ts](
     out of order panic with SciPy's message, where SciPy raises `ValueError`. Keeps one state
     per step, or per time of `t_eval`.
     """
+    controls = (max_step, rtol, atol)
+    return _rk45(
+        fun, fun, t_span, y0, t_eval, dense_output, args, first_step, controls, False, None, None
+    )
+
+
+def solve_ivp_events[S: VectorSpace, E: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t_span: tuple[f64, f64],
+    y0: S,
+    events: Callable[[f64, S, *Ts], E],
+    method: str = "RK45",
+    t_eval: Array[f64, 1] | None = None,
+    dense_output: bool = False,
+    args: tuple[*Ts] = (),
+    first_step: f64 | None = None,
+    max_step: f64 = inf,
+    rtol: f64 = 1e-3,
+    atol: f64 = 1e-6,
+    terminal: list[int] | None = None,
+    direction: list[f64] | None = None,
+) -> OdeResult:
+    """`solve_ivp` with `events=`, which the checker sends here (row 3.19.9, card 73): RK45's
+    run, watching `events(t, y, *args)`, an `f64` for one event or a vector whose element `i`
+    is event `i`. An event occurs where its value crosses zero; `direction[i]` above 0 counts
+    only rises, below 0 only falls, and 0, the default, both. Its times are kept in
+    `t_events[i]` and its states in the rows of `y_events[i]`. `terminal[i]` of `k` above 0
+    stops the run at the `k`-th occurrence, with `status` 1; 0, the default, never does.
+
+    `events` comes fourth, so `method` and the arguments after it are passed by keyword with
+    it. Panics as `solve_ivp` does, and where SciPy raises `ValueError` for the events: a
+    negative `terminal`, a `terminal` or `direction` of other than one entry an event, or an
+    event that is NaN. Calls `events` once a step, and about ten times more for each event
+    located. Keeps one time and state an occurrence."""
+    controls = (max_step, rtol, atol)
+    return _rk45(
+        fun, events, t_span, y0, t_eval, dense_output, args, first_step, controls, True,
+        terminal, direction
+    )
+
+
+def solve_ivp_event[S: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t_span: tuple[f64, f64],
+    y0: S,
+    events: Callable[[f64, S, *Ts], f64],
+    method: str = "RK45",
+    t_eval: Array[f64, 1] | None = None,
+    dense_output: bool = False,
+    args: tuple[*Ts] = (),
+    first_step: f64 | None = None,
+    max_step: f64 = inf,
+    rtol: f64 = 1e-3,
+    atol: f64 = 1e-6,
+    terminal: bool = False,
+    direction: f64 = 0.0,
+) -> OdeResult:
+    """`solve_ivp_events` for one event, which the checker sends here when `terminal=` is
+    written as `True` or `False`, or `direction=` as a number: `terminal=True` stops the run at
+    the event's first occurrence."""
+    limit = 1 if terminal else 0
+    controls = (max_step, rtol, atol)
+    return _rk45(
+        fun, events, t_span, y0, t_eval, dense_output, args, first_step, controls, True,
+        [limit], [direction]
+    )
+
+
+def _rk45[S: VectorSpace, E: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    events: Callable[[f64, S, *Ts], E],
+    t_span: tuple[f64, f64],
+    y0: S,
+    t_eval: Array[f64, 1] | None,
+    dense_output: bool,
+    args: tuple[*Ts],
+    first_step: f64 | None,
+    controls: tuple[f64, f64, f64],
+    watching: bool,
+    terminal: list[int] | None,
+    event_direction: list[f64] | None,
+) -> OdeResult:
+    """RK45's run for `solve_ivp` and `solve_ivp_events`, with `controls` as `(max_step,
+    rtol, atol)`, watching `events` only when `watching`; `solve_ivp` passes `fun` for it."""
     t0, t_bound = t_span
+    max_step, rtol, atol = controls
     assert max_step > 0.0, "`max_step` must be positive."
     assert atol >= 0.0, "`atol` must be positive."
     tolerances = (max(rtol, 100.0 * _EPSILON), atol)
@@ -337,6 +319,9 @@ def solve_ivp[S: VectorSpace, *Ts](
         bounds = (t_bound, max_step, direction)
         h_abs = initial_step(fun, t, y, f, args, bounds, tolerances, 0.2)
         nfev += 1
+    g, limits, directions, counts, t_events, y_events = start_events(
+        watching, events, args, t, y, terminal, event_direction
+    )
     # The times `t_eval` asks for, in the order of the run, and the next one to report; with no
     # `t_eval` the run reports every step instead, starting with `t0`.
     # An empty `t_span` reports none of them: SciPy walks `t_eval` backwards from its end then,
@@ -358,12 +343,33 @@ def solve_ivp[S: VectorSpace, *Ts](
     if every_step:
         ts.append(t0)
         ys.append(y * 1.0)
+    status = 0
+    # The length of the last step's polynomial kept for `sol`.
+    last = 0.0
     # SciPy's loop: a step at the end of `t_span`, or of an empty state, finishes the run and
     # keeps the last time once more, so `t_span = (1.0, 1.0)` gives `t = [1.0, 1.0]`.
     finished = False
     while not finished:
         if n == 0 or t == t_bound:
+            t_old = t
             t = t_bound
+            # SciPy's constant interpolant for this last step.
+            constant: list[S] = []
+            for _ in range(4):
+                constant.append(y * 0.0)
+            if watching:
+                g_new = event_values(events(t, y, *args))
+                active = active_events(g, g_new, directions)
+                if len(active) > 0:
+                    step = (RK45_INTERPOLANT, t_old, t - t_old)
+                    stop = record_events(
+                        events, args, step, y, constant, active, limits, counts, t_events,
+                        y_events
+                    )
+                    if stop is not None:
+                        t = stop
+                        status = 1
+                g = g_new
             if every_step:
                 ts.append(t)
                 ys.append(y * 1.0)
@@ -372,11 +378,11 @@ def solve_ivp[S: VectorSpace, *Ts](
                 ys.append(y * 1.0)
                 position += 1
             if dense_output:
-                # SciPy's constant interpolant for a step of no length.
                 steps.append(t)
                 starts.append(y * 1.0)
-                for _ in range(4):
-                    polynomials.append(y * 0.0)
+                last = t - t_old
+                for polynomial in constant:
+                    polynomials.append(polynomial * 1.0)
             finished = True
             continue
         min_step = 10.0 * spacing(t, direction)
@@ -401,46 +407,71 @@ def solve_ivp[S: VectorSpace, *Ts](
                 if rejected:
                     factor = min(1.0, factor)
                 h_abs *= factor
+                active: list[int] = []
+                if watching:
+                    g_new = event_values(events(t_new, y_new, *args))
+                    active = active_events(g, g_new, directions)
+                    g = g_new
                 covered = position < len(wanted) and direction * (wanted[position] - t_new) <= 0.0
-                if covered or dense_output:
-                    q = _interpolant(f, k2, k3, k4, k5, k6, f_new)
-                    while position < len(wanted) and direction * (wanted[position] - t_new) <= 0.0:
+                if covered or dense_output or len(active) > 0:
+                    q = rk45_coefficients(f, k2, k3, k4, k5, k6, f_new)
+                    step = (RK45_INTERPOLANT, t, h)
+                    # The run ends at a terminal event's time, at its state on the interpolant.
+                    t_end = t_new
+                    if len(active) > 0:
+                        stop = record_events(
+                            events, args, step, y, q, active, limits, counts, t_events,
+                            y_events
+                        )
+                        if stop is not None:
+                            t_end = stop
+                            status = 1
+                    while position < len(wanted) and direction * (wanted[position] - t_end) <= 0.0:
                         ts.append(wanted[position])
-                        ys.append(_dense(t, h, y, q, wanted[position]))
+                        ys.append(step_state(RK45_INTERPOLANT, (t, h), y, q, wanted[position]))
                         position += 1
-                    if dense_output:
-                        q0, q1, q2, q3 = q
-                        steps.append(t_new)
+                    # With `dense_output`, SciPy keeps no step that ends where the last one did,
+                    # as one that stops at an event at its start does.
+                    repeated = len(ts) > 1 and ts[len(ts) - 1] == t_end
+                    skip = every_step and dense_output and repeated
+                    if dense_output and not skip:
+                        steps.append(t_end)
                         starts.append(y * 1.0)
-                        polynomials.append(q0)
-                        polynomials.append(q1)
-                        polynomials.append(q2)
-                        polynomials.append(q3)
+                        last = h
+                        for polynomial in q:
+                            polynomials.append(polynomial * 1.0)
+                    if status == 1 and every_step and not skip:
+                        ts.append(t_end)
+                        ys.append(step_state(RK45_INTERPOLANT, (t, h), y, q, t_end))
                 t = t_new
                 y = y_new
                 f = f_new
-                if every_step:
+                if every_step and status == 0:
                     ts.append(t)
                     ys.append(y * 1.0)
                 accepted = True
-                finished = direction * (t - t_bound) >= 0.0
+                finished = status == 1 or direction * (t - t_bound) >= 0.0
             else:
                 h_abs *= max(_MIN_FACTOR, _SAFETY * error_norm**_ERROR_EXPONENT)
                 rejected = True
         if not accepted:
-            message = "Required step size is less than spacing between numbers."
-            sol = _solution(dense_output, steps, starts, polynomials, n)
-            return ode_result(ts, ys, n, (nfev, -1), message, sol)
-    message = "The solver successfully reached the end of the integration interval."
-    sol = _solution(dense_output, steps, starts, polynomials, n)
-    return ode_result(ts, ys, n, (nfev, 0), message, sol)
+            sol = _solution(dense_output, steps, starts, polynomials, (n, last))
+            return ode_result(ts, ys, n, (nfev, -1), sol, watching, t_events, y_events)
+    sol = _solution(dense_output, steps, starts, polynomials, (n, last))
+    return ode_result(ts, ys, n, (nfev, status), sol, watching, t_events, y_events)
 
 
 def _solution[S: VectorSpace](
-    dense_output: bool, steps: list[f64], starts: list[S], polynomials: list[S], n: int
+    dense_output: bool,
+    steps: list[f64],
+    starts: list[S],
+    polynomials: list[S],
+    sizes: tuple[int, f64],
 ) -> OdeSolution | None:
-    """RK45's `OdeSolution` of the steps a run kept, or `None` without `dense_output`."""
+    """RK45's `OdeSolution` of the steps a run kept, with `sizes` as `(len(y0),
+    length of the last step's polynomial)`, or `None` without `dense_output`."""
     if not dense_output:
         return None
-    return ode_solution(steps, starts, polynomials, (n, 4), RK45_INTERPOLANT)
+    n, last = sizes
+    return ode_solution(steps, starts, polynomials, (n, 4), RK45_INTERPOLANT, last)
 
