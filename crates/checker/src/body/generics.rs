@@ -24,6 +24,17 @@ use syntax::{NodeId, Operator};
 use types::{Float, Parameter, Primitive, Signature, Type, TypeKind, Value};
 
 impl<'db> Body<'db> {
+    /// Whether `ty` is a tuple that unpacks a pack of type parameters, as `tuple[*Ts]`: the
+    /// only parameter type a left-out argument fixes, as the empty tuple.
+    fn is_pack(&self, ty: Type<'db>) -> bool {
+        match ty.kind(self.db) {
+            TypeKind::Tuple(items) => items
+                .iter()
+                .any(|item| matches!(item.kind(self.db), TypeKind::Unpacked(_))),
+            _ => false,
+        }
+    }
+
     /// The bound of `ty` when it is a type parameter.
     pub(super) fn trait_of(&self, ty: Type<'db>) -> Option<Trait> {
         match ty.kind(self.db) {
@@ -58,10 +69,11 @@ impl<'db> Body<'db> {
         let mut bindings: Vec<Option<Type<'db>>> = vec![None; names.len()];
         // `args: tuple[*Ts] = ()` left out makes `Ts` empty before anything else can fix it,
         // so a callback that wants extra arguments is then the error (the decision 0026
-        // amendment).
+        // amendment). Only such a pack: a left-out `k: T = T(1)` fixes nothing, and `T` comes
+        // from the other arguments (roadmap 1.9.79).
         let empty = Type::new(self.db, TypeKind::Tuple(Vec::new()));
         for (index, parameter) in parameters.iter().enumerate() {
-            if arguments.iter().all(|&(_, given)| given != index) {
+            if self.is_pack(parameter.ty) && arguments.iter().all(|&(_, given)| given != index) {
                 self.unify(parameter.ty, empty, &names, &mut bindings);
             }
         }
