@@ -223,12 +223,11 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::RoundDigits => self.round_digits(arguments, destination, target),
             Builtin::MatrixProduct => self.matrix_product(arguments, target),
             Builtin::Copy => self.copy_through_parameter(arguments, destination, target),
+            Builtin::FromBuffer => self.read_buffer(arguments, destination, target),
+            Builtin::ToBytes => self.write_bytes(arguments, destination, target),
             // `File`, `ArrayFile`, `Path`, `Run` and `Input` can fail, so `call` sends them to
-            // `raising_builtin` with their error edge. Nothing writes `FromBuffer` or `ToBytes`
-            // yet: they are the next step of roadmap 1.14.6.
-            Builtin::FromBuffer
-            | Builtin::ToBytes
-            | Builtin::File(_)
+            // `raising_builtin` with their error edge.
+            Builtin::File(_)
             | Builtin::ArrayFile(_)
             | Builtin::Run
             | Builtin::Input

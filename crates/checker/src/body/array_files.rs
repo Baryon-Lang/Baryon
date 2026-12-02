@@ -122,7 +122,7 @@ impl<'db> Body<'db> {
     /// number, a `bool` (the runtime makes each byte 0 or 1), a `Fixed` array of such a type, or
     /// a `Copy` struct whose fields all are. An enum and a union are not, and a type parameter
     /// is not, since the type it stands for may not be.
-    fn is_plain_data(&self, ty: Type<'db>) -> bool {
+    pub(super) fn is_plain_data(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
             TypeKind::Primitive(_) => true,
             TypeKind::Fixed { element, .. } => self.is_plain_data(*element),

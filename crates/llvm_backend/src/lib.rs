@@ -151,6 +151,7 @@
 mod accumulate;
 mod array;
 mod array_files;
+mod bytes;
 mod call;
 mod complex;
 mod constants;

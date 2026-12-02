@@ -4,7 +4,7 @@
 //! - `Array.zeros(shape)`, `Array.ones(shape)` and `Array.fill(shape, value)` create an `Array`
 //!   whose rank is the length of the `shape` tuple. Its element type is the one the context
 //!   needs, else the `dtype` argument, else `f64` (for `fill`, the value's type).
-//! - `Array.fromfile(path, dtype)` and `a.tofile(path)` are in the `array_files` module.
+//! - `fromfile` and `tofile` are in `array_files`; `frombuffer` and `tobytes` in `array_bytes`.
 //! - `Vec3.zeros()`, `Vec3.ones()` and `Vec3.fill(value)` create a `Fixed` array an alias
 //!   names, and `Mat3((1.0, 0.0), (0.0, 1.0))` builds one from nested tuples of its elements.
 //! - Arithmetic on arrays and the matrix product are in the `elementwise` module.
@@ -23,8 +23,8 @@ const FIXED_METHODS: &str =
 
 /// The methods version 0 defines on an `Array`, for messages.
 const ARRAY_METHODS: &str = concat!(
-    "`copy`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile` and, ",
-    "for one dimension, `argsort`, `unique` and `nunique`"
+    "`copy`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, ",
+    "`tobytes` and, for one dimension, `argsort`, `unique` and `nunique`"
 );
 
 impl<'db> Body<'db> {
@@ -39,6 +39,7 @@ impl<'db> Body<'db> {
     ) -> Type<'db> {
         match name {
             "fromfile" => return self.array_fromfile(node, arguments, expected),
+            "frombuffer" => return self.array_frombuffer(node, arguments, expected),
             "loadtxt" => return self.array_loadtxt(node, arguments, expected),
             "savetxt" => return self.array_savetxt(node, arguments),
             "load" => return self.array_load(node, arguments, expected),
@@ -360,8 +361,8 @@ impl<'db> Body<'db> {
             _ => return None,
         };
         let is_array = matches!(base.kind(self.db), TypeKind::Array { .. });
-        if name == "tofile" && is_array {
-            return Some(self.array_tofile(node, arguments));
+        if is_array && matches!(name, "tofile" | "tobytes") {
+            return Some(self.array_raw(node, name, element, arguments));
         }
         if name == "decode" && is_array {
             return Some(self.decode(node, base, arguments));

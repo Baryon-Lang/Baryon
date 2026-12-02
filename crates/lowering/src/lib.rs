@@ -69,7 +69,9 @@
 //!   `a @ b` is a loop nest over the result's entries with an inner loop that adds the products.
 //!   `Array.fromfile` and `a.tofile` are calls of a
 //!   [`Builtin::ArrayFile`](mir::Builtin::ArrayFile) with an error edge (the `array_files`
-//!   module).
+//!   module). `Array.frombuffer` and `a.tobytes()` are calls of
+//!   [`Builtin::FromBuffer`](mir::Builtin::FromBuffer) and
+//!   [`Builtin::ToBytes`](mir::Builtin::ToBytes) with none (the `array_bytes` module).
 //! - **Lists.** A display `[a, b]` is an [`Aggregate`](mir::Rvalue::Aggregate) of a list type,
 //!   `xs.append(value)` calls [`Builtin::Append`](mir::Builtin::Append) and `xs.pop()`
 //!   [`Builtin::Pop`](mir::Builtin::Pop), `len(xs)` and `xs[i]` read it as a one-dimensional
@@ -283,6 +285,7 @@
 //! ```
 
 mod accumulate;
+mod array_bytes;
 mod array_files;
 mod array_sums;
 mod arrays;

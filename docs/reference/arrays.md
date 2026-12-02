@@ -73,6 +73,7 @@ view can skip elements or pick a column without copying.
 | `Array(values)` | A rank-1 array with the elements of the list `values` |
 | `a.copy()` | A new contiguous array with `a`'s elements |
 | `Array.fromfile(path, dtype)` | A rank-1 array of the elements in a binary file; see [Array files](files-and-processes.md#array-files) |
+| `Array.frombuffer(data, dtype)` | A rank-1 array of the elements held in bytes, an `Array[u8, 1]`; see [Bytes as numbers](#bytes-as-numbers) |
 | `Array.loadtxt(fname)` | An array of the numbers in a text table, such as a CSV file; see [Text tables](data-files.md#text-tables) |
 | `Array.load(file)` | An array read from NumPy's `.npy` file; see [`.npy` files](data-files.md#npy-files) |
 
@@ -381,6 +382,7 @@ set.
 | `a.round()` | A new array with each element rounded to the nearest whole number, ties to even |
 | `a.fill(value)` | Sets every element to `value`; `a` must be changeable |
 | `a.tofile(path)` | Writes every element to a binary file, as NumPy's `tofile` does; an `Array` only. See [Array files](files-and-processes.md#array-files) |
+| `a.tobytes()` | The elements' bytes as a new `Array[u8, 1]`, as NumPy's `tobytes` gives; an `Array` only. See [Bytes as numbers](#bytes-as-numbers) |
 
 `a.min()` and `a.max()` of an empty array panic, since there is no smallest element of none;
 NumPy raises `ValueError`. If any element is a float NaN, the result is NaN, as `numpy.min`
@@ -659,6 +661,52 @@ with the build option [`--blas`](commands.md#matrix-products-through-blas), `@` 
 `f64` matrices calls BLAS, many times faster on large matrices, which adds in an order that
 depends on the machine, as NumPy's `@` does. Where the last bits must be reproducible, use `dot`
 and `sum`, whose order is fixed.
+
+## Bytes as numbers
+
+A binary format, such as a record from an instrument or a block of a compressed file, arrives
+as bytes: an `Array[u8, 1]`. `Array.frombuffer` reads those bytes as numbers in one step, and
+`a.tobytes()` gives an array's numbers as bytes, with NumPy's names
+([decision 0036](../decisions/0036-files-and-processes.md), as amended).
+
+| Call | Result | What it does |
+| --- | --- | --- |
+| `Array.frombuffer(data, dtype)` | `Array[dtype, 1]` | reads every element in `data` |
+| `Array.frombuffer(data, dtype, count=n, offset=k)` | `Array[dtype, 1]` | skips `k` bytes, then reads `n` elements |
+| `a.tobytes()` | `Array[u8, 1]` | gives every element of `a` as bytes |
+
+```python
+def main() -> None:
+    readings = Array([1.5, -2.25, 1.0e300])
+    raw = readings.tobytes()
+    print(len(raw))                                       # 24
+    print(Array.frombuffer(raw, f64))                     # [ 1.50e+000 -2.25e+000  1.00e+300]
+    print(Array.frombuffer(raw, f64, count=1, offset=8))  # [-2.25]
+    halves: Array[u32, 1] = Array.frombuffer(raw, count=2)
+    print(halves)                                         # [         0 1073217536]
+```
+
+- **The bytes are the elements as they lie in memory**, lowest byte first on every platform
+  Baryon supports, which is what `numpy.frombuffer` reads and `numpy.ndarray.tobytes` gives
+  there, and what `a.tofile` writes. Each call costs one allocation and one copy of the bytes,
+  with no work per element.
+- **Both copy.** `numpy.frombuffer` gives a view that shares the buffer's memory. A Baryon
+  array owns its memory, so `frombuffer` gives a new array: changing it leaves `data` as it
+  was, and `data` may be dropped first. This is the one difference from NumPy.
+- **The element type** is `dtype`; with none it is the type the context needs, as for `halves`
+  above; otherwise `f64`, as in NumPy. It is a type every pattern of bytes is a value of: a
+  number, a `bool`, a `Fixed` array of them or a `Copy` struct of them, as for
+  [`Array.fromfile`](files-and-processes.md#array-files). A byte read as a `bool` is `True`
+  unless it is 0. `tobytes` takes an array of the same element types, of any rank.
+- **`offset` is in bytes and `count` in elements**, as in NumPy. With no `count` the call
+  reads every element from the offset to the end of `data`.
+- **A view gives and reads only its own elements.** `grid[:, 0].tobytes()` is one column's
+  bytes, in row-major order, and `Array.frombuffer(data[::2], u16)` reads every other byte.
+- **Out of range is a panic**, as for a slice: an `offset` below 0 or past the end of `data`
+  panics with `` `Array.frombuffer` offset out of range ``, and a `count` of more elements
+  than the bytes after the offset hold with `` `Array.frombuffer` count out of range ``. For
+  now, bytes after the offset that are not a whole number of elements, with no `count`, panic
+  too, where NumPy raises `ValueError`. Neither call has a `Raises`.
 
 ## Printing
 
