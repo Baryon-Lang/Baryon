@@ -92,11 +92,15 @@ times as long as C zlib; making it faster is a later roadmap step. Memory is the
 Bytes after the stream are ignored, as in Python. A gzip file may hold several members one
 after another; `decompress` reads the first only, as Python's does, and
 [`gzip.decompress`](#gzipdecompress) reads them all. `bufsize` is the size the output buffer starts at; it doubles as
-the output grows, so the argument only saves copies when the size is known.
+the output grows, so the argument only saves copies when the size is known. A gzip member
+records its length in its last 4 bytes, so for one the buffer starts at that length when it is
+larger, and does not grow.
 
 **Cost.** One pass over `data` and one over the output, plus the copies of the output each
-time its buffer doubles, about as many bytes again in all. The decoder takes about twice the
-time C zlib takes for the same stream; making it faster is a later roadmap step.
+time its buffer doubles, about as many bytes again in all; a gzip member alone in `data`
+needs none. Decompressing a 24.7 MB gzip member of 43.8 MB of numbers and text took 0.24 s,
+CRC-32 included, where Python's `zlib.decompress` (C zlib 1.3.2) took 0.18 s, built with
+`--release` on a Linux x86_64 server (roadmap 3.27.13; it took 0.42 s before).
 
 ### Errors
 
@@ -125,7 +129,8 @@ data file it cannot read, so one `except OSError:` covers reading a file and dec
 value=1)` the Adler-32 that ends a zlib stream. Each gives a number from 0 to 2 ** 32 - 1, as
 Python's do, and each continues from `value`, the checksum of the bytes before `data`, so a
 checksum of data that arrives in pieces is `crc32(second, crc32(first))`. Each costs one pass
-over `data`.
+over `data`; `crc32` takes 8 bytes a step, and took 0.036 s for 43.8 MB where Python's took
+0.021 s.
 
 ### `zlib.decompressobj`
 

@@ -171,6 +171,7 @@ mod variadic;
 mod vector;
 mod watching;
 mod zlib;
+mod zlib_fast;
 mod zstd;
 
 /// The `baryon` executable cargo built for these tests.
