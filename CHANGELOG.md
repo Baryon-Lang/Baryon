@@ -37,6 +37,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `make_smoothing_spline(x, y)`, the cubic smoothing spline with `lam` chosen by generalized
   cross-validation, both with SciPy's bits
   ([`make_smoothing_spline`](docs/reference/interpolation.md#make_smoothing_spline))
+- `interpolate` gains FITPACK's `splrep(x, y, w, s=..., t=...)`, Dierckx's `curfit` smoothing
+  spline with as few knots as the smoothing factor `s` allows, returned as a tuple `(t, c, k)`,
+  and `splev(x, tck, der, ext)`, its value or a derivative at one point. Knots, coefficients
+  and values have SciPy's bits
+  ([`splrep` and `splev`](docs/reference/interpolation.md#splrep-and-splev))
 - `solve_ivp` finds events: `events=` takes one function returning each event's value, and
   `terminal=` and `direction=` lists on the call say which events stop the run and which
   crossings count. Times and states come back in `t_events` and `y_events`, located by SciPy's
@@ -86,6 +91,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   with no compression and 0.26 s with Snappy, down from 0.27 s and 0.31 s. Whole numbers are
   read straight into the field's type, and a column of text is allocated once
   ([Parquet files](docs/reference/parquet-files.md#cost)).
+- gzip decoding is about 1.8 times as fast: `zlib.decompress` of a 24.7 MB gzip member takes
+  0.24 s, down from 0.42 s, and `zlib.crc32` 2.4 times as fast, so a million rows of fifteen
+  columns read from a gzip Parquet file in 0.47 s, down from 0.67 s
+  ([compression](docs/reference/compression.md#zlibdecompress)).
 - `read_csv` reads a cell of a plain decimal, such as `-12.345`, with no copy. The benchmark's
   10 million rows read in 3.96 s, down from 4.74 s, with the same values bit for bit
   ([the DataFrame benchmark](bench/dataframe/README.md)).

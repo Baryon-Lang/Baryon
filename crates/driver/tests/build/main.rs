@@ -30,6 +30,7 @@ mod errors;
 mod examples;
 mod fft;
 mod files;
+mod fitpack_splines;
 mod fits;
 mod fitted_splines;
 mod float_generics;
@@ -170,6 +171,7 @@ mod variadic;
 mod vector;
 mod watching;
 mod zlib;
+mod zlib_fast;
 mod zstd;
 mod zstd_fast;
 
