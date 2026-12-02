@@ -185,8 +185,8 @@ impl Drop for Disk {
 /// Brings `old`, structures as last written, up to date with `new`, the structures encoded
 /// again: adds to `zeros` the ranges, `(address, length)`, of old blocks that `new` does not
 /// cover at the same address with a block as long, and that `kept` does not keep when `new`
-/// has nothing there, and to `writes` the blocks of `new` whose bytes
-/// `old` does not hold at the same address.
+/// has nothing there, and to `writes` the blocks of `new` whose bytes `old` does not hold at
+/// the same address.
 fn compare(
     old: &mut Written,
     new: Blocks,

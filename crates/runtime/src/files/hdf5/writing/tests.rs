@@ -1,6 +1,7 @@
 //! Tests of writing HDF5 files: each scenario in the driver's `tests/fixtures/hdf5/writes.txt`
 //! is a list of changes, applied here change by change to an open file, and the file must have
-//! the size and digest of the one h5py 3.16 wrote with the same calls (`README.md` there holds the script).
+//! the size and digest of the one h5py 3.16 wrote with the same calls (`README.md` there holds
+//! the script).
 
 use super::*;
 use std::fs;

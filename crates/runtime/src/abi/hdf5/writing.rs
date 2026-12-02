@@ -243,8 +243,8 @@ fn numpy(pixel: Pixel) -> &'static str {
 }
 
 /// The drop of an `h5by.File`: frees the open file, or does nothing for a null `file`, a file
-/// opened to read. The file on disk is
-/// already complete and closed, so nothing is written and nothing can fail.
+/// opened to read. The file on disk is already complete and closed, so nothing is written;
+/// the operating system is only asked to flush it to the disk, and nothing can fail.
 ///
 /// # Safety
 ///
