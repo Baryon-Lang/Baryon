@@ -150,9 +150,9 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
 
 ## Not built yet
 
-The mode `"a"`, which decision 0052 does not offer yet, comes later. Datasets of strings, compound types, enums,
-references and variable-length data, external and virtual datasets, the szip, LZF and Blosc
-filters, an extensible array's paged blocks (past about 100,000 chunks along the growing
-axis), scalar datasets read as `dset[()]` come later. NetCDF-4 files open with
-`netCDF4.Dataset`, as [NetCDF files](data-files.md#netcdf-files) shows. Each is an error that names it,
-never silently ignored.
+The mode `"a"`, which decision 0052 does not offer yet, comes later. Datasets of strings,
+compound types, enums, references and variable-length data, external and virtual datasets, the
+szip, LZF and Blosc filters, an extensible array's paged blocks (past about 100,000 chunks along
+the growing axis), scalar datasets read as `dset[()]` come later. NetCDF-4 files open with
+`netCDF4.Dataset`, as [NetCDF files](data-files.md#netcdf-files) shows. Each is an error that
+names it, never silently ignored.
