@@ -9,7 +9,6 @@ A column of `str` comes back as a text array stores it: the bytes of every text 
 and where each one starts, a missing value taking no bytes.
 """
 
-from frame_parquet import parquet_load
 from frame_parquet_pages import Column, parquet_column
 from frame_parquet_delta import parquet_copy
 from frame_parquet_types import parquet_gap, parquet_refused, parquet_there
@@ -124,29 +123,44 @@ def _unsigned(
     column the file does not mark unsigned is a `ValueError`."""
     physical = plan[3 + 4 * column]
     note = plan[5 + 4 * column]
-    if (physical != 1 and physical != 2) or note == 1 or note == 9:
+    if (physical != 1 and physical != 2) or (note != 0 and (note < 100 or note >= 300)):
         raise ValueError(parquet_refused(plan, column, path, name, "u64"))
     got = parquet_column(data, plan, column, path, name)
     rows = plan[0]
-    result = Array.zeros(rows, u64)
     unsigned = note >= 200
+    held = Array.zeros(got.present, u64)
+    below = -1
+    if physical == 2:
+        held = Array.frombuffer(got.raw, u64, count=got.present)
+        if not unsigned:
+            for spot in range(got.present):
+                if (held[spot] >> u64(63)) == u64(1) and below < 0:
+                    below = spot
+    elif unsigned:
+        narrow = Array.frombuffer(got.raw, u32, count=got.present)
+        for spot in range(got.present):
+            held[spot] = u64(narrow[spot])
+    else:
+        signed = Array.frombuffer(got.raw, i32, count=got.present)
+        for spot in range(got.present):
+            if signed[spot] < i32(0):
+                if below < 0:
+                    below = spot
+            else:
+                held[spot] = u64(signed[spot])
+    valid = got.valid.copy()
+    if below < 0 and got.present == rows:
+        return held
+    result = Array.zeros(rows, u64)
     at = 0
     for row in range(rows):
         if not parquet_there(got.valid, row):
             continue
-        low = parquet_load(got.raw, at)
-        high = 0
-        if physical == 2:
-            high = parquet_load(got.raw, at + 4)
-            at += 4
-        elif low >= 2147483648 and not unsigned:
-            high = 4294967295
-        at += 4
-        if high >= 2147483648 and not unsigned:
+        if at == below:
             where = f"{path}: column '{name}', row {row + 1}"
             raise ValueError(f"{where}: could not read a number below 0 as u64")
-        result[row] = u64(low) | (u64(high) << u64(32))
-    valid = got.valid.copy()
+        result[row] = held[at]
+        at += 1
     return result
 
 

@@ -60,6 +60,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   array of numbers, and `a.tobytes()` gives an array's elements as bytes, with NumPy's names.
   Both copy, where NumPy's `frombuffer` gives a view
   ([Bytes as numbers](docs/reference/arrays.md#bytes-as-numbers)).
+- Parquet files move their numbers with those two calls: reading a million rows of fifteen
+  columns is 4 to 8% faster and writing them about 10%, and a NaN keeps its sign and the rest
+  of its bits through `to_parquet` and back
+  ([Parquet files](docs/reference/parquet-files.md#cost)).
 - `read_csv` reads a cell of a plain decimal, such as `-12.345`, with no copy. The benchmark's
   10 million rows read in 3.96 s, down from 4.74 s, with the same values bit for bit
   ([the DataFrame benchmark](bench/dataframe/README.md)).
@@ -76,8 +80,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - `DataFrame.read_parquet(path)` reads a Parquet file into a DataFrame, with the schema written in
   the program as for `read_csv`: columns of floats, whole numbers, `bool` and `str`, with missing
   values, from files compressed with Snappy, gzip, Zstandard or LZ4 or not at all. The reader is
-  written in Baryon, so a program needs no other library. Dates, decimals and nested columns are
-  not read yet. The encodings writers choose for the format's version 2 are read too: packed
+  written in Baryon, so a program needs no other library. A date, a timestamp and a
+  decimal stored as a whole number come back as raw numbers until Baryon has types for them: days
+  since 1970-01-01 in an `i32`, the file's own count in an `i64`, and the closest `f64`. Times,
+  decimals stored as bytes, as pandas writes them, and nested columns are not read yet. The
+  encodings writers choose for the format's version 2 are read too: packed
   differences, text as lengths or shared prefixes, and split byte streams
   ([Parquet files](docs/reference/parquet-files.md)).
 - `df.to_parquet(path)` writes a DataFrame as a Parquet file that pandas, polars and other
@@ -133,6 +140,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - A generic function or generic `__init__` builds a call that leaves out a default of a type
   parameter's type, when the default is a number literal or `T(literal)`: `scaled(2.0)` for
   `def scaled[T: Number](x: T, k: T = T(1))` passes `k` as `1.0`.
+- `s += v`, `-=` and `*=` work on a value whose type is a `Number` type parameter, as they did
+  for `Float`; they stopped in the compiler before.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
