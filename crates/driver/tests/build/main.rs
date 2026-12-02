@@ -31,6 +31,7 @@ mod examples;
 mod fft;
 mod files;
 mod fits;
+mod fitted_splines;
 mod float_generics;
 mod frame_arguments;
 mod frame_benchmark;

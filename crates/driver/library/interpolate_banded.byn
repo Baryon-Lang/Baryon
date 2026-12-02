@@ -7,12 +7,16 @@ rows on top for the fill-in that row swaps bring. `banded_factor` and `banded_su
 `dgbtf2` and `dgbtrs`, which SciPy's `gbsv` runs, ported operation for operation; their row
 updates are OpenBLAS's `daxpy`, which rounds each `y + a * x` once, so they use `fma`.
 
-The compiler reads this file for `interpolate_make` and `interpolate_periodic`; a program
-cannot import it.
+`solve_banded` is SciPy's `scipy.linalg.solve_banded`, which the periodic and smoothing
+splines call.
+
+The compiler reads this file for `interpolate_make`, `interpolate_periodic` and
+`interpolate_smoothing`; a program cannot import it.
 """
 
 from math import fabs, fma
 from interpolate_bspline import de_boor, find_interval
+from interpolate_cubic import tridiagonal
 
 
 def collocation_matrix(x: Array[f64, 1], t: Array[f64, 1], k: int, offset: int) -> Array[f64, 2]:
@@ -103,3 +107,30 @@ def banded_substitute(
         low = j - band if j - band > 1 else 1
         for i in range(low, j):
             b[i - 1] = fma(factor, ab[band + i - j, j - 1], b[i - 1])
+
+
+def solve_banded(band: Array[f64, 2], half: int, b: Array[f64, 1]) -> Array[f64, 1]:
+    """The solution of the banded system `band`, in SciPy's `solve_banded((half, half), band, b)`
+    storage (`A[i, j]` at `band[half + i - j, j]`), as SciPy solves it: LAPACK's `gtsv` for one
+    diagonal on each side, and `gbsv` otherwise. Panics with LAPACK's complaint for a singular
+    matrix."""
+    n = band.shape[1]
+    if half == 1:
+        upper: Array[f64, 1] = Array.zeros(n - 1)
+        lower: Array[f64, 1] = Array.zeros(n - 1)
+        diagonal: Array[f64, 1] = Array.zeros(n)
+        for j in range(n):
+            diagonal[j] = band[1, j]
+        for j in range(n - 1):
+            upper[j] = band[0, j + 1]
+            lower[j] = band[2, j]
+        return tridiagonal(lower, diagonal, upper, b)
+    factors: Array[f64, 2] = Array.zeros((4 * half + 1, n))
+    for r in range(2 * half + 1):
+        for j in range(n):
+            factors[half + r, j] = band[r, j]
+    pivots = banded_factor(factors, half, half)
+    assert len(pivots) == n, "singular matrix"
+    x = b.copy()
+    banded_substitute(factors, half, half, pivots, x)
+    return x

@@ -16,8 +16,7 @@ The compiler reads this file for `interpolate_make`; a program cannot import it.
 
 from math import fabs
 from interpolate_bspline import BSpline, de_boor
-from interpolate_cubic import tridiagonal
-from interpolate_banded import banded_factor, banded_substitute, collocation_matrix
+from interpolate_banded import collocation_matrix, solve_banded
 
 
 def periodic_knots(x: Array[f64, 1], k: int) -> Array[f64, 1]:
@@ -123,7 +122,7 @@ def _woodbury_spline(x: Array[f64, 1], y: Array[f64, 1], t: Array[f64, 1], k: in
         column: Array[f64, 1] = Array.zeros(width)
         for i in range(width):
             column[i] = corrections[i, j]
-        solved = _solve_band(band, half, column)
+        solved = solve_banded(band, half, column)
         for i in range(width):
             z[i, j] = solved[i]
     # `I + V^T Z`, where `V^T` picks the last `half` rows of `Z` for the first `half` and the
@@ -136,7 +135,7 @@ def _woodbury_spline(x: Array[f64, 1], y: Array[f64, 1], t: Array[f64, 1], k: in
     rhs: Array[f64, 1] = Array.zeros(width)
     for i in range(width):
         rhs[i] = y[i]
-    solution = _solve_band(band, half, rhs)
+    solution = solve_banded(band, half, rhs)
     chosen: Array[f64, 1] = Array.zeros(sides)
     for r in range(sides):
         picked = width - half + r if r < half else r - (sides - half)
@@ -155,31 +154,6 @@ def _woodbury_spline(x: Array[f64, 1], y: Array[f64, 1], t: Array[f64, 1], k: in
     for i in range(half + k % 2):
         c[half + width + i] = solution[i]
     return c
-
-
-def _solve_band(band: Array[f64, 2], half: int, b: Array[f64, 1]) -> Array[f64, 1]:
-    """SciPy's `solve_banded((half, half), band, b)`: LAPACK's `gtsv` for one diagonal on each
-    side, and `gbsv` otherwise. Panics with LAPACK's complaint for a singular matrix."""
-    n = band.shape[1]
-    if half == 1:
-        upper: Array[f64, 1] = Array.zeros(n - 1)
-        lower: Array[f64, 1] = Array.zeros(n - 1)
-        diagonal: Array[f64, 1] = Array.zeros(n)
-        for j in range(n):
-            diagonal[j] = band[1, j]
-        for j in range(n - 1):
-            upper[j] = band[0, j + 1]
-            lower[j] = band[2, j]
-        return tridiagonal(lower, diagonal, upper, b)
-    factors: Array[f64, 2] = Array.zeros((4 * half + 1, n))
-    for r in range(2 * half + 1):
-        for j in range(n):
-            factors[half + r, j] = band[r, j]
-    pivots = banded_factor(factors, half, half)
-    assert len(pivots) == n, "singular matrix"
-    x = b.copy()
-    banded_substitute(factors, half, half, pivots, x)
-    return x
 
 
 def _dense_solve(a: Array[f64, 2], b: Array[f64, 1]) -> Array[f64, 1]:
