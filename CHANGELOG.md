@@ -9,6 +9,12 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- `special`'s Bessel functions take a complex argument, as SciPy's do: `jv`, `yv`, `iv`, `kv`
+  and the scaled `jve`, `yve`, `ive` and `kve` of a `complex128` are overloads of the real ones
+  (decision 0067), and `hankel1`, `hankel2`, `hankel1e` and `hankel2e` are new. Against mpmath
+  the worst error is 4 ULP, where SciPy's is 21
+  ([Bessel functions of complex argument](docs/reference/special-functions.md#bessel-functions-of-complex-argument),
+  roadmap 3.18.6).
 - `h5by` writes HDF5 files: `h5by.File(path, "w")`, `create_group`, `create_dataset` with
   `chunks=`, `shuffle=`, `fletcher32=` and `compression="gzip"`, and `attrs` set to a `str`, an
   `int`, a `float` or an array of numbers. The file matches h5py's byte for byte, but for gzip

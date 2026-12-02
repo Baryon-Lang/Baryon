@@ -28,7 +28,7 @@ _HUGE: Final = 1.0e250  # past it, the downward recurrence of J or I is scaled d
 _STEPS: Final = 1000000  # a bound on the steps of CF1, which needs about x of them
 
 
-def _gammas(mu: f64) -> tuple[f64, f64, f64, f64]:
+def temme_gammas(mu: f64) -> tuple[f64, f64, f64, f64]:
     """For |μ| at most ½: Temme's Γ₁ = (1/Γ(1 − μ) − 1/Γ(1 + μ))/(2μ), Γ₂ = (1/Γ(1 − μ) +
     1/Γ(1 + μ))/2, 1/Γ(1 + μ) and 1/Γ(1 − μ). Γ₁ is −γ at μ = 0; elsewhere its two terms are
     each 1/Γ − 1 from the Taylor series, whose odd parts, which Γ₁ keeps, never cancel."""
@@ -186,7 +186,7 @@ def _temme_y(mu: f64, x: f64) -> tuple[f64, f64]:
     fact2 = 1.0
     if fabs(e) >= _EPSILON:
         fact2 = sinh(e) / e
-    first, second, plus, minus = _gammas(mu)
+    first, second, plus, minus = temme_gammas(mu)
     f = 2.0 / pi * fact * (first * cosh(e) + second * fact2 * d)
     e = exp(e)
     p = e / (plus * pi)
@@ -414,7 +414,7 @@ def _temme_k(mu: f64, x: f64) -> tuple[f64, f64]:
     fact2 = 1.0
     if fabs(e) >= _EPSILON:
         fact2 = sinh(e) / e
-    first, second, plus, minus = _gammas(mu)
+    first, second, plus, minus = temme_gammas(mu)
     f = fact * (first * cosh(e) + second * fact2 * d)
     total = f
     e = exp(e)
