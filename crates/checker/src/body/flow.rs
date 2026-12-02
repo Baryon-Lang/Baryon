@@ -183,21 +183,47 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Forgets what is known about every variable assigned anywhere inside `node`.
+    /// Forgets what is known about every variable assigned anywhere inside `node`. Only a
+    /// name that is assigned counts: a target, or a name inside a tuple or list target. A name
+    /// read as a call's argument or a collection's item is not assigned, so `x` stays
+    /// narrowed in `for i in range(len(x)):` (roadmap 1.9.81).
     pub(super) fn forget_assigned(&mut self, node: NodeId) {
         if self.state.narrowed.is_empty() {
             return;
         }
-        let role = self.tree.node(node).role();
-        if self.tree.kind(node) == SyntaxKind::Name
-            && matches!(role, Role::Target | Role::Name | Role::Item)
-            && let Some(&database::Definition::Local(binding)) = self.lowerer.definition(node)
-        {
-            self.state.narrowed.remove(&binding);
+        match self.tree.node(node).role() {
+            Role::Target => self.forget_target(node),
+            Role::Name => self.forget_name(node),
+            _ => {}
         }
         let children: Vec<NodeId> = self.tree.children(node).collect();
         for child in children {
             self.forget_assigned(child);
+        }
+    }
+
+    /// Forgets what is known about the variables the target `node` assigns: a name, or each
+    /// name inside a tuple, a list or a starred item of one. A subscript or attribute target
+    /// assigns a part of a variable, which keeps what is known about the variable itself.
+    fn forget_target(&mut self, node: NodeId) {
+        match self.tree.kind(node) {
+            SyntaxKind::Name => self.forget_name(node),
+            SyntaxKind::Tuple | SyntaxKind::List | SyntaxKind::Starred => {
+                let children: Vec<NodeId> = self.tree.children(node).collect();
+                for child in children {
+                    self.forget_target(child);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Forgets what is known about the variable the name `node` defines, if it is a local.
+    fn forget_name(&mut self, node: NodeId) {
+        if self.tree.kind(node) == SyntaxKind::Name
+            && let Some(&database::Definition::Local(binding)) = self.lowerer.definition(node)
+        {
+            self.state.narrowed.remove(&binding);
         }
     }
 
