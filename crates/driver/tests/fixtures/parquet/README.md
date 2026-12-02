@@ -4,9 +4,9 @@ The build tests in [`../../build/frame_parquet.rs`](../../build/frame_parquet.rs
 files with `DataFrame.read_parquet` (roadmap 3.14.6.3) and compare what `to_parquet` writes
 (roadmap 3.14.6.4) with one of them, so the tests show that Baryon reads
 the files another library writes without that library running in the tests. The `types_*`
-files and `other.parquet` were written by polars 2.1.0 on Python 3.12, Linux x86-64. The
-`pages_v2*` files were put together by hand, since polars writes data pages of version 1
-only; polars reads from them the values the tests expect.
+files, `other.parquet` and `dates.parquet` were written by polars 2.1.0 on Python 3.12,
+Linux x86-64. The `pages_v2*` files were put together by hand, since polars writes data pages
+of version 1 only; polars reads from them the values the tests expect.
 
 - `types_uncompressed.parquet`, `types_snappy.parquet`, `types_gzip.parquet`,
   `types_zstd.parquet` and `types_lz4.parquet` hold the same 120 rows, one file for each
@@ -52,6 +52,14 @@ only; polars reads from them the values the tests expect.
 - `other.parquet` holds three rows of what a schema can get wrong: a date, a timestamp, a
   decimal, a list, a column of whole numbers with a missing value, and one with a value
   past a `u8`.
+- `dates.parquet` holds five rows of what `read_parquet` reads as raw numbers
+  ([`../../build/frame_parquet_dates.rs`](../../build/frame_parquet_dates.rs)): dates from
+  year 1 to year 9999, on both sides of 1970, with and without missing values; timestamps in
+  milliseconds, microseconds and nanoseconds, one column with a time zone; decimals stored
+  as `INT32` (`small`) and as `INT64` (`money`, `money_gap`, `units`), one value of 18
+  digits; and two columns no field reads, a decimal of 30 digits stored as bytes (`huge`)
+  and a time (`clock`). The rows the test expects, read back by polars, equal the file's
+  columns cast to `Int32`, `Int64` and `Float64`.
 
 To record the `types_*` files and `types.csv` again, run this with polars in this directory:
 
@@ -417,6 +425,57 @@ pl.DataFrame(
         "label": pl.String, "big": pl.Int64,
     },
 ).write_parquet("other.parquet", compression="snappy", statistics=False)
+```
+
+And `dates.parquet`:
+
+```text
+import datetime
+from decimal import Decimal
+import polars as pl
+
+d = datetime.date
+t = datetime.datetime
+pl.DataFrame(
+    {
+        "day": [d(1970, 1, 1), d(2026, 1, 2), d(1969, 12, 31), d(1, 1, 1), d(9999, 12, 31)],
+        "day_gap": [d(2026, 1, 2), None, d(1969, 12, 31), None, d(2000, 2, 29)],
+        "ms": [
+            t(1970, 1, 1), t(2026, 1, 2, 3, 4, 5, 678000), t(1969, 12, 31, 23, 59, 59, 999000),
+            t(1, 1, 1), t(9999, 12, 31, 23, 59, 59),
+        ],
+        "us": [
+            t(1970, 1, 1), t(2026, 1, 2, 3, 4, 5, 678901), t(1969, 12, 31, 23, 59, 59, 999999),
+            t(1, 1, 1), t(9999, 12, 31, 23, 59, 59),
+        ],
+        "ns": [
+            t(1970, 1, 1), t(2026, 1, 2, 3, 4, 5, 678901), t(1969, 12, 31, 23, 59, 59, 999999),
+            t(1700, 1, 1), t(2200, 12, 31, 23, 59, 59),
+        ],
+        "us_gap": [t(2026, 1, 2, 3, 4, 5), None, None, t(1969, 12, 31, 23, 59, 59), t(2000, 2, 29)],
+        "zone": [t(2026, 1, 2, 3, 4, 5)] * 5,
+        "small": [
+            Decimal("1.25"), Decimal("-2.50"), Decimal("0.00"), Decimal("99999.99"),
+            Decimal("-99999.99"),
+        ],
+        "money": [
+            Decimal("1.25"), Decimal("-2.50"), Decimal("0.10"), Decimal("12345678.90"),
+            Decimal("0.30"),
+        ],
+        "money_gap": [Decimal("1.25"), None, Decimal("0.10"), None, Decimal("-0.01")],
+        "units": [
+            Decimal("1"), Decimal("-2"), Decimal("0"), Decimal("123456789012345678"), Decimal("7"),
+        ],
+        "huge": [Decimal("1.25")] * 5,
+        "clock": [datetime.time(1, 2, 3)] * 5,
+    },
+    schema={
+        "day": pl.Date, "day_gap": pl.Date, "ms": pl.Datetime("ms"), "us": pl.Datetime("us"),
+        "ns": pl.Datetime("ns"), "us_gap": pl.Datetime("us"), "zone": pl.Datetime("us", "UTC"),
+        "small": pl.Decimal(7, 2), "money": pl.Decimal(10, 2), "money_gap": pl.Decimal(10, 2),
+        "units": pl.Decimal(18, 0), "huge": pl.Decimal(30, 2), "clock": pl.Time,
+    },
+).write_parquet("dates.parquet", compression="snappy", statistics=False)
 ```
 
 ## `apache/`: files of other writers

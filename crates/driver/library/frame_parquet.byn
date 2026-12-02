@@ -136,7 +136,8 @@ def parquet_load(data: Array[u8, 1], at: int) -> int:
 
 def _logical(data: Array[u8, 1], cur: InOut[list[int]]) -> int:
     """Reads the `LogicalType` union at the cursor and gives its note, as `_note` numbers
-    them: 1 for text, 100 or 200 plus the width for a whole number, 9 for any other."""
+    them: 1 for text, 100 or 200 plus the width for a whole number, 10 for a date, 11 for
+    a timestamp, what `_decimal` gives for a decimal, 9 for any other."""
     note = 0
     outer = cur[1]
     cur[1] = 0
@@ -161,27 +162,58 @@ def _logical(data: Array[u8, 1], cur: InOut[list[int]]) -> int:
                     thrift_skip(data, cur, inner, 0)
             cur[1] = member
             note = (100 if signed else 200) + width
+        elif member == 5 and kind == 12:
+            scale = -1
+            cur[1] = 0
+            while cur[0] <= len(data):
+                inner = thrift_field(data, cur)
+                if inner == 0:
+                    break
+                if cur[1] == 1 and inner == 5:
+                    scale = thrift_zigzag(data, cur)
+                else:
+                    thrift_skip(data, cur, inner, 0)
+            cur[1] = member
+            note = _decimal(scale)
         else:
             thrift_skip(data, cur, kind, 0)
             if member == 1 or member == 4 or member == 12:
                 note = 1
+            elif member == 6 or member == 8:
+                note = 10 if member == 6 else 11
             elif member != 11:
                 note = 9
     cur[1] = outer
     return note
 
 
-def _note(converted: int, logical: int) -> int:
+def _decimal(scale: int) -> int:
+    """The note of a decimal with `scale` digits after the point: 1000 plus the scale, or 9,
+    a kind that is not read, for a scale no decimal of 18 digits has. A decimal is stored
+    as the whole number of its digits, so 1.25 at a scale of 2 is 125."""
+    if scale < 0 or scale > 18:
+        return 9
+    return 1000 + scale
+
+
+def _note(converted: int, logical: int, scale: int) -> int:
     """What a column's annotations say its values are: 0 nothing more than the physical
     type, 1 text, 100 plus the width in bits a signed whole number, 200 plus the width an
-    unsigned one, and 9 a kind that is not read yet, such as a date or a decimal. The newer
-    `logical` annotation wins over the older `converted` one."""
+    unsigned one, 10 a date, 11 a timestamp, 1000 plus its scale a decimal (`_decimal`), and
+    9 a kind that is not read yet, such as a time. The newer `logical` annotation wins over
+    the older `converted` one, whose decimal has the `scale` of the schema element."""
     if logical != 0:
         return logical
     if converted < 0:
         return 0
     if converted == 0 or converted == 4 or converted == 19:
         return 1
+    if converted == 5:
+        return _decimal(scale)
+    if converted == 6:
+        return 10
+    if converted == 9 or converted == 10:
+        return 11
     if converted >= 11 and converted <= 14:
         return 200 + (8 << (converted - 11))
     if converted >= 15 and converted <= 18:
@@ -224,6 +256,7 @@ def _schema(
         children = 0
         converted = -1
         logical = 0
+        scale = -1
         outer = cur[1]
         cur[1] = 0
         while cur[0] <= len(data):
@@ -245,6 +278,8 @@ def _schema(
                 children = thrift_zigzag(data, cur)
             elif cur[1] == 6:
                 converted = thrift_zigzag(data, cur)
+            elif cur[1] == 7:
+                scale = thrift_zigzag(data, cur)
             elif cur[1] == 10 and kind == 12:
                 logical = _logical(data, cur)
             else:
@@ -259,7 +294,7 @@ def _schema(
                 leaves[column] = leaf if children == 0 else -2
                 plan[3 + 4 * column] = physical
                 plan[4 + 4 * column] = repetition
-                plan[5 + 4 * column] = _note(converted, logical)
+                plan[5 + 4 * column] = _note(converted, logical, scale)
                 plan[6 + 4 * column] = length
         left[len(left) - 1] -= 1
         if children > 0:

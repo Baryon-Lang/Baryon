@@ -15,11 +15,15 @@ A field's type says what the file's column may hold:
   an `f32`;
 - a whole number, `INT32` or `INT64` whatever the field's width, each value checked against
   the field's range, as `read_csv` checks a cell;
-- `BOOLEAN` for `bool`, and a `BYTE_ARRAY` of UTF-8 text for `str`.
+- `BOOLEAN` for `bool`, and a `BYTE_ARRAY` of UTF-8 text for `str`;
+- a date for `i32` alone, as the file's days since 1970-01-01, and a timestamp for `i64`
+  alone, as the file's own count of milliseconds, microseconds or nanoseconds;
+- a decimal stored as an `INT32` or an `INT64` for `f64` alone, each value its digits
+  divided by ten to the scale, so rounded to the closest float.
 
-A column of any other kind, such as a date, a time or a decimal, is a `ValueError`. A
-missing value where the field has no `None` is NaN in a column of floats, as pandas reads
-one, and a `ValueError` anywhere else.
+A column of any other kind, such as a time or a decimal stored as bytes, is a `ValueError`.
+A missing value where the field has no `None` is NaN in a column of floats, as pandas
+reads one, and a `ValueError` anywhere else.
 
 The numbers of a column are the file's bytes read with `Array.frombuffer`, one copy for
 the column, so a float keeps every bit the file holds, a NaN's included.
@@ -39,6 +43,12 @@ def _held(plan: list[int], column: int) -> str:
     kind of value no column type reads yet."""
     physical = plan[3 + 4 * column]
     note = plan[5 + 4 * column]
+    if note == 10 and physical == 1:
+        return "dates"
+    if note == 11 and physical == 2:
+        return "timestamps"
+    if note >= 1000 and (physical == 1 or physical == 2):
+        return "decimals"
     names = [
         "booleans",
         "whole numbers (INT32)",
@@ -48,7 +58,7 @@ def _held(plan: list[int], column: int) -> str:
         "floats (DOUBLE)",
         "bytes",
     ]
-    if note == 9 or physical < 0 or physical > 6:
+    if note == 9 or note == 10 or note == 11 or note >= 1000 or physical < 0 or physical > 6:
         return ""
     if physical == 6 and note == 1:
         return "text"
@@ -58,9 +68,16 @@ def _held(plan: list[int], column: int) -> str:
 def parquet_refused(plan: list[int], column: int, path: str, name: str, kind: str) -> str:
     """The message for a column that does not hold what a field of the type `kind` reads."""
     held = _held(plan, column)
+    start = f"{path}: the column '{name}' holds"
     if held == "":
-        what = "a date, a time, a decimal or another kind of value that is not read yet"
-        return f"{path}: the column '{name}' holds {what}"
+        what = "a time, a decimal stored as bytes or another kind of value"
+        return f"{start} {what} that is not read yet"
+    if held == "dates":
+        return f"{start} dates, which only a column of i32 reads, as days since 1970-01-01"
+    if held == "timestamps":
+        return f"{start} timestamps, which only a column of i64 reads, as the file's own count"
+    if held == "decimals":
+        return f"{start} decimals, which only a column of f64 reads, rounded"
     return f"{path}: the column '{name}' holds {held}, which is not read into a column of {kind}"
 
 
@@ -97,11 +114,15 @@ def _floats(
     file's bytes read as floats in one copy, so a column of `DOUBLE` with no missing value
     costs that copy alone."""
     physical = plan[3 + 4 * column]
-    if physical != 4 and physical != 5:
+    scale = plan[5 + 4 * column] - 1000
+    if (physical != 4 and physical != 5) and _held(plan, column) != "decimals":
         raise ValueError(parquet_refused(plan, column, path, name, "f64"))
     got = parquet_column(data, plan, column, path, name)
     rows = plan[0]
     valid = got.valid.copy()
+    if physical == 1 or physical == 2:
+        tenths = _decimals(got.raw, got.present, physical == 2, scale)
+        return tenths if got.present == rows else _spread(tenths, got.valid, rows)
     if physical == 5:
         held = Array.frombuffer(got.raw, f64, count=got.present)
         if got.present == rows:
@@ -114,6 +135,26 @@ def _floats(
     if got.present == rows:
         return wide
     return _spread(wide, got.valid, rows)
+
+
+def _decimals(raw: Array[u8, 1], present: int, wide: bool, scale: int) -> Array[f64, 1]:
+    """The `present` decimals in the bytes `raw`, each the whole number of its digits in an
+    `INT64` when `wide` and an `INT32` otherwise, as floats: the number divided by ten to
+    `scale`, which is exact up to 22, so a decimal of up to 15 digits is the float closest
+    to it, as `float("1.25")` is."""
+    power = 1.0
+    for _ in range(scale):
+        power *= 10.0
+    result = Array.zeros(present, f64)
+    if wide:
+        long = Array.frombuffer(raw, i64, count=present)
+        for spot in range(present):
+            result[spot] = float(long[spot]) / power
+    else:
+        short = Array.frombuffer(raw, i32, count=present)
+        for spot in range(present):
+            result[spot] = float(short[spot]) / power
+    return result
 
 
 def _whole(
@@ -131,14 +172,18 @@ def _whole(
     the least and the greatest of the type, or a `ValueError`. A missing value is 0. A
     column the file marks unsigned is read as unsigned, so an `INT32` holds up to
     4,294,967,295; an unsigned `INT64` past the greatest `i64` is out of every range here,
-    and `parquet_u64` reads it. The file's bytes are read as numbers in one copy."""
+    and `parquet_u64` reads it. A date is read for `i32` alone and a timestamp for `i64`
+    alone, as the numbers the file holds. The file's bytes are read as numbers in one copy."""
     physical = plan[3 + 4 * column]
     note = plan[5 + 4 * column]
-    if (physical != 1 and physical != 2) or note == 1 or note == 9:
+    raw = _held(plan, column)
+    plain = note == 0 or (note >= 100 and note < 300)
+    fits = plain or (raw == "dates" and kind == "i32") or (raw == "timestamps" and kind == "i64")
+    if (physical != 1 and physical != 2) or not fits:
         raise ValueError(parquet_refused(plan, column, path, name, kind))
     got = parquet_column(data, plan, column, path, name)
     rows = plan[0]
-    unsigned = note >= 200
+    unsigned = note >= 200 and note < 300
     held = Array.zeros(0, i64)
     low = 0
     high = 0

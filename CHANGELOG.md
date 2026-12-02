@@ -75,8 +75,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - `DataFrame.read_parquet(path)` reads a Parquet file into a DataFrame, with the schema written in
   the program as for `read_csv`: columns of floats, whole numbers, `bool` and `str`, with missing
   values, from files compressed with Snappy, gzip, Zstandard or LZ4 or not at all. The reader is
-  written in Baryon, so a program needs no other library. Dates, decimals and nested columns are
-  not read yet. The encodings writers choose for the format's version 2 are read too: packed
+  written in Baryon, so a program needs no other library. A date, a timestamp and a
+  decimal stored as a whole number come back as raw numbers until Baryon has types for them: days
+  since 1970-01-01 in an `i32`, the file's own count in an `i64`, and the closest `f64`. Times,
+  decimals stored as bytes, as pandas writes them, and nested columns are not read yet. The
+  encodings writers choose for the format's version 2 are read too: packed
   differences, text as lengths or shared prefixes, and split byte streams
   ([Parquet files](docs/reference/parquet-files.md)).
 - `df.to_parquet(path)` writes a DataFrame as a Parquet file that pandas, polars and other

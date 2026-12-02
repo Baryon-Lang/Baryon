@@ -123,7 +123,7 @@ def _unsigned(
     column the file does not mark unsigned is a `ValueError`."""
     physical = plan[3 + 4 * column]
     note = plan[5 + 4 * column]
-    if (physical != 1 and physical != 2) or note == 1 or note == 9:
+    if (physical != 1 and physical != 2) or (note != 0 and (note < 100 or note >= 300)):
         raise ValueError(parquet_refused(plan, column, path, name, "u64"))
     got = parquet_column(data, plan, column, path, name)
     rows = plan[0]

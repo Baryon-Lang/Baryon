@@ -55,11 +55,32 @@ def main() -> Raises[None, OSError | ValueError]:
   | `i8` to `i64`, `u8` to `u64` | whole numbers of 32 or 64 bits (`INT32`, `INT64`), signed or unsigned, each value within the field's range |
   | `bool` | booleans (`BOOLEAN`) |
   | `str` | bytes (`BYTE_ARRAY`) that are UTF-8 text, whether or not the file marks them as text |
+  | `i32` | dates, each as its number of days since 1970-01-01 |
+  | `i64` | timestamps, each as the file's own count since 1970-01-01 00:00:00 |
+  | `f64` | decimals the file stores as whole numbers of 32 or 64 bits, each rounded to the closest float |
 
   The names in capitals are the ones the Parquet format gives its types, and an error names
   them. A column of whole numbers is not read into a field of floats, nor floats into whole
   numbers: write the field with the kind of number the file holds and convert the column
   afterwards.
+- **Dates, timestamps and decimals come back as raw numbers**, since Baryon has no date or
+  decimal type yet, and each is read by one field type alone, `i32 | None` and the like
+  included:
+
+  ```python
+  class Fill(Struct):
+      day: i32          # a date: 20455 is 2026-01-02, and -1 is 1969-12-31
+      at: i64 | None    # a timestamp: the file's count, here of microseconds
+      price: f64        # a decimal: 189.50 comes back as 189.5
+  ```
+
+  A timestamp's count is in the unit the file's writer chose, milliseconds, microseconds or
+  nanoseconds, and the reader does not convert it or say which it is, so know the unit of
+  the file you read: unless told otherwise, polars writes microseconds and pyarrow, which
+  pandas writes with, the nanoseconds of a `datetime64[ns]` column. A time zone the file
+  notes is dropped; the count is then from 1970-01-01 00:00:00 UTC. A decimal is the float
+  closest to it when it has up to 15 digits, as `float("189.50")` is; with more digits the
+  last ones are lost, as a float holds about 16.
 - **A missing value is `None`** in a column whose field is a `T | None`, a
   [missing value](missing-values-in-frames.md). In a column of `f64` or `f32` with no `None`
   it is NaN, as `read_csv` reads an empty cell. In a column of whole numbers, of `bool` or of
@@ -154,7 +175,10 @@ lists them in its `Raises`, as with any [error](errors.md).
   | holds another kind of value than the field | `trades.parquet: the column 'price' holds text, which is not read into a column of f64` |
   | holds a number outside the range of the field's type | `trades.parquet: column 'lots', row 2: could not read 300 as u8` |
   | has a missing value where the field has no `None` | `trades.parquet: column 'volume', row 2: the value is missing, and the column's type has no None` |
-  | holds a date, a time, a timestamp or a decimal | `trades.parquet: the column 'when' holds a date, a time, a decimal or another kind of value that is not read yet` |
+  | holds dates where the field is not an `i32` | `trades.parquet: the column 'day' holds dates, which only a column of i32 reads, as days since 1970-01-01` |
+  | holds timestamps where the field is not an `i64` | `trades.parquet: the column 'at' holds timestamps, which only a column of i64 reads, as the file's own count` |
+  | holds decimals where the field is not an `f64` | `trades.parquet: the column 'price' holds decimals, which only a column of f64 reads, rounded` |
+  | holds a time, a decimal stored as bytes, or another kind no field reads | `trades.parquet: the column 'when' holds a time, a decimal stored as bytes or another kind of value that is not read yet` |
   | holds a list, a map or a struct | `trades.parquet: the column 'items' is nested, which is not read yet` |
   | uses a codec the reader lacks | `trades.parquet: the file is compressed with Brotli, which is not read yet` |
   | is damaged | `trades.parquet: the metadata of the file is damaged`, or `the pages of the column 'price' are damaged` |
@@ -193,6 +217,9 @@ about a tenth of that time.
   column the schema does not name is skipped, and one it names that the file lacks is an
   error.
 - **A number too large for its field is an error**, never wrapped around.
+- **Dates, timestamps and decimals are numbers.** pandas reads a date and a decimal as
+  Python objects and a timestamp as `datetime64`. Here they are the days, the count and the
+  float that [Reading a file](#reading-a-file) describes, until Baryon has types for them.
 - **No keywords yet.** `columns=`, `engine=`, `filters=` and the rest of `read_parquet`, and
   `compression=`, `index=` and the rest of `to_parquet`, are compile errors that name the
   keyword, never ignored.
@@ -208,8 +235,13 @@ about a tenth of that time.
 
 - Writing with another codec than Snappy, and the page indexes some writers add beside the
   statistics.
-- Columns of dates, times, timestamps and decimals, and of bytes that are not text: a frame
-  has no column type for them yet.
+- Date, timestamp and decimal types: the three are read as raw numbers for now, and
+  `to_parquet` writes none of them, so a date read and written again is a plain `INT32`.
+- Columns of times, of decimals stored as bytes, of timestamps in the old 96-bit form
+  (`INT96`), and of bytes that are not text. Every decimal of more than 18 digits is stored
+  as bytes, and so is every decimal pyarrow writes, and pandas through it, unless the
+  writer is given `store_decimal_as_integer=True`; polars writes a decimal of up to 18
+  digits as a whole number, which is read.
 - Nested columns: lists, maps and structs.
 - The Brotli, LZO and older LZ4 codecs.
 - A column whose name cannot be a field's name, such as one with a space or a colon in it.
