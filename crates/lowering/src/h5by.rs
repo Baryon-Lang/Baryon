@@ -169,7 +169,7 @@ impl<'db> Builder<'db> {
 
     /// The file of the standard library's `module` and the name node of its top-level
     /// definition of `kind` named `name`. Costs one pass over the file's top-level statements.
-    fn library_definition(
+    pub(crate) fn library_definition(
         &self,
         module: &str,
         kind: SyntaxKind,

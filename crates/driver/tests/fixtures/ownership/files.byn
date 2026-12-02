@@ -7,8 +7,9 @@
 
 # site: hdf5_writer once
 # An `h5by.File` opened to write holds the runtime's open file: moved into an `Owned`
-# parameter and changed there, changed through `InOut`, kept in a list and a struct, dropped
-# while a `raise` is in flight, closed and then dropped, and closed by a `with` block.
+# parameter and changed there, a gzip dataset among the changes, changed through `InOut`, kept
+# in a list and a struct, dropped while a `raise` is in flight, closed and then dropped, and
+# closed by a `with` block.
 import h5by
 
 
@@ -22,6 +23,7 @@ def hdf5_writer_grow(f: InOut[h5by.File], name: str) -> Raises[None, OSError | V
 
 def hdf5_writer_keep(f: Owned[h5by.File]) -> Raises[int, OSError | ValueError]:
     f.create_dataset("x", data=Array.zeros(3))
+    f.create_dataset("z", data=Array.zeros((3, 2)), compression="gzip")
     return len(f.keys())
 
 

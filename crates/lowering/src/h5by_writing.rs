@@ -61,8 +61,8 @@ impl<'db> Builder<'db> {
 
     /// `f.create_dataset(name, data=values, ...)` or `f[group].create_dataset(...)`, the call
     /// `node` with the arguments the checker recorded: the file, the group's path or `None`,
-    /// the name, the values, then `chunks=`, `shuffle=` and `fletcher32=`, each `None` when the
-    /// program left it out.
+    /// the name, the values, then `chunks=`, `shuffle=`, `fletcher32=`, `compression=` and
+    /// `compression_opts=`, each `None` when the program left it out.
     pub(crate) fn h5by_create_dataset(
         &mut self,
         place: Place,
@@ -77,6 +77,8 @@ impl<'db> Builder<'db> {
             chunks,
             shuffle,
             fletcher32,
+            compression,
+            level,
         ] = arguments
         else {
             return self.unsupported(node, "these arguments of `create_dataset`");
@@ -101,9 +103,17 @@ impl<'db> Builder<'db> {
         given.push(self.borrowed_constant(chunks, node));
         given.push(self.flag(shuffle, node));
         given.push(self.flag(fletcher32, node));
+        // h5py's gzip level: `compression=6`, else `compression_opts=`, else its default, 4.
+        let level = compression.map(|compression| {
+            [Some(compression), level]
+                .into_iter()
+                .flatten()
+                .find_map(|node| self.tree.text(node, self.text).parse::<i128>().ok())
+                .unwrap_or(4)
+        });
         self.h5by_write(
             (function, given, group.is_some()),
-            (file, data),
+            (file, data, level),
             place,
             node,
         );
@@ -131,7 +141,7 @@ impl<'db> Builder<'db> {
         given.push(Argument::Borrow(self.borrow(name)));
         self.h5by_write(
             (function, given, owner.is_some()),
-            (file, data),
+            (file, data, None),
             place,
             node,
         );
@@ -139,12 +149,13 @@ impl<'db> Builder<'db> {
 
     /// The three calls of a write of the values `data` to `file`: the library's `function`
     /// with `given` makes the line, raising the write's errors when `raising`, else none; the
-    /// runtime makes the change; and `_record` keeps what it added. `place`, of type `None`,
-    /// is the write's result.
+    /// runtime makes the change; and `_record` keeps what it added. A dataset deflated at
+    /// `level` takes one more call between the first two, which deflates its chunks
+    /// ([`Self::deflated`]). `place`, of type `None`, is the write's result.
     fn h5by_write(
         &mut self,
         (function, given, raising): (&str, Vec<Argument<'db>>, bool),
-        (file, data): (NodeId, NodeId),
+        (file, data, level): (NodeId, NodeId, Option<i128>),
         place: Place,
         node: NodeId,
     ) {
@@ -169,11 +180,21 @@ impl<'db> Builder<'db> {
         let lines = Type::new(self.db, TypeKind::List(text));
         let added = self.temporary(lines, node);
         self.drop_later(added);
+        let (line, values) = match level {
+            Some(level) => match self.deflated(Place::from(line), data, (level, raising), node) {
+                Some(deflated) => (
+                    deflated.clone().project(Projection::Field(0)),
+                    deflated.project(Projection::Field(1)),
+                ),
+                None => return,
+            },
+            None => (Place::from(line), self.borrow(data)),
+        };
         let writer = self.borrow(file).project(Projection::Field(WRITER));
         let given = vec![
             Argument::Borrow(writer),
-            Argument::Borrow(Place::from(line)),
-            Argument::Borrow(self.borrow(data)),
+            Argument::Borrow(line),
+            Argument::Borrow(values),
         ];
         let change = Builtin::ArrayFile(ArrayFile::Hdf5Change);
         self.raising_call(change, given, Place::from(added), node);
@@ -247,7 +268,11 @@ impl<'db> Builder<'db> {
 
     /// `constant` in a temporary, borrowed: a library function's parameter without `Owned`
     /// takes its argument by address, as a call the program wrote passes it.
-    fn borrowed_constant(&mut self, constant: Constant<'db>, node: NodeId) -> Argument<'db> {
+    pub(crate) fn borrowed_constant(
+        &mut self,
+        constant: Constant<'db>,
+        node: NodeId,
+    ) -> Argument<'db> {
         let held = self.temporary(constant.ty, node);
         self.assign(
             Place::from(held),
