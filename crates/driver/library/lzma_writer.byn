@@ -1,6 +1,7 @@
 """Internal file of `lzma` (decision 0049): `compress`, which wraps the LZMA2 data of
-`lzma_encoder.byn` in an xz stream, its block, index and footer. `lzma` re-exports `compress`
-(decision 0062); a program cannot import this file.
+`lzma_encoder.byn` in an xz stream, its block, index and footer, and `XzWriter`, which an
+`LZMAFile` opened to write gathers its data in. `lzma` re-exports `compress` (decision 0062); a
+program cannot import this file.
 """
 
 from lzma_common import Output, crc32, crc64, reserve
@@ -78,3 +79,70 @@ def _append_number(out: InOut[Output], value: int):
         _append(out, [(rest & 0x7F) | 0x80])
         rest = rest >> 7
     _append(out, [rest])
+
+
+class XzWriter(Struct):
+    """The data written to an `LZMAFile` opened to write, compressed a part at a time: each part
+    of `part_size(preset)` bytes becomes one xz stream, and the file is the streams one after
+    another, which `xz`, Python and `lzma.decompress` read as the data of all of them joined.
+    Baryon cannot yet add bytes to the end of a file, so the streams are held here until the
+    file is closed: writing needs memory for the compressed file and one part of data."""
+
+    preset: int  # the preset every stream is compressed at, 0 to 9
+    _held: list[Array[u8, 1]]  # data not yet compressed
+    _gathered: int  # the bytes in `_held`
+    _streams: list[Array[u8, 1]]  # the file's bytes so far: what it held before, then streams
+
+    def write(self: InOut[Self], data: Array[u8, 1]) -> Raises[None, OSError]:
+        """Adds `data`, compressing the data held once it reaches a part."""
+        self._held.append(data.copy())
+        self._gathered += len(data)
+        if self._gathered >= part_size(self.preset):
+            self._compress()
+
+    def finish(self: InOut[Self]) -> Raises[Array[u8, 1], OSError]:
+        """The whole file: its streams, the last holding the data not yet compressed, or one
+        empty stream for a file with no data, as Python writes it. The writer is empty after."""
+        if self._gathered > 0 or len(self._streams) == 0:
+            self._compress()
+        file = _joined(self._streams, -1)
+        self._streams = []
+        return file
+
+    def _compress(self: InOut[Self]) -> Raises[None, OSError]:
+        """Compresses the data held so far as one stream."""
+        self._streams.append(compress(_joined(self._held, self._gathered), self.preset))
+        self._held = []
+        self._gathered = 0
+
+
+def xz_writer(preset: int, before: Array[u8, 1]) -> XzWriter:
+    """A writer at `preset` for a file that already holds `before`, the bytes its new streams
+    follow: empty for a new file, the file's bytes when adding to one."""
+    streams: list[Array[u8, 1]] = []
+    if len(before) > 0:
+        streams.append(before.copy())
+    return XzWriter(preset, [], 0, streams)
+
+
+def part_size(preset: int) -> int:
+    """How much data one stream of a written file holds: the dictionary of `preset`, and at
+    least 4 MiB, as `gzip` gathers a member. A part as large as the dictionary loses only the
+    matches that would reach back into the part before it."""
+    return max(1 << dictionary_bits(preset), 4194304)
+
+
+def _joined(parts: list[Array[u8, 1]], total: int) -> Array[u8, 1]:
+    """The bytes of `parts`, one after another, in a new array; `total` is their number of
+    bytes, or -1 to count them."""
+    if total < 0:
+        total = 0
+        for part in parts:
+            total += len(part)
+    joined = Array.zeros(total, u8)
+    position = 0
+    for part in parts:
+        for i in range(len(part)):
+            joined[position + i] = part[i]
+        position += len(part)
+    return joined

@@ -265,6 +265,10 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/lzma_encoder.byn"),
     ),
     (
+        "<std>/lzma_sha256.byn",
+        include_str!("../library/lzma_sha256.byn"),
+    ),
+    (
         "<std>/lzma_writer.byn",
         include_str!("../library/lzma_writer.byn"),
     ),
