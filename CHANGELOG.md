@@ -37,6 +37,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `make_smoothing_spline(x, y)`, the cubic smoothing spline with `lam` chosen by generalized
   cross-validation, both with SciPy's bits
   ([`make_smoothing_spline`](docs/reference/interpolation.md#make_smoothing_spline))
+- `interpolate` gains FITPACK's `splrep(x, y, w, s=..., t=...)`, Dierckx's `curfit` smoothing
+  spline with as few knots as the smoothing factor `s` allows, returned as a tuple `(t, c, k)`,
+  and `splev(x, tck, der, ext)`, its value or a derivative at one point. Knots, coefficients
+  and values have SciPy's bits
+  ([`splrep` and `splev`](docs/reference/interpolation.md#splrep-and-splev))
 - `solve_ivp` finds events: `events=` takes one function returning each event's value, and
   `terminal=` and `direction=` lists on the call say which events stop the run and which
   crossings count. Times and states come back in `t_events` and `y_events`, located by SciPy's

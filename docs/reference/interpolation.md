@@ -8,7 +8,9 @@ continuously differentiable cubic through given points; `PchipInterpolator` and
 piecewise polynomial each of them is (roadmap 3.21.2); and `BSpline`, a spline held as a sum
 of B-splines, with `make_interp_spline`, which builds one of any degree through given points,
 and `make_lsq_spline` and `make_smoothing_spline`, which fit one to noisy data (roadmap
-3.21.3). NumPy's linear interpolation is [`Array.interp`](arrays.md#interpolation).
+3.21.3); and FITPACK's `splrep` and `splev`, which fit a smoothing spline with as few knots as
+the data allow and evaluate it (roadmap 3.21.4). NumPy's linear interpolation is
+[`Array.interp`](arrays.md#interpolation).
 
 | Class | What it is | SciPy |
 | --- | --- | --- |
@@ -20,6 +22,8 @@ and `make_lsq_spline` and `make_smoothing_spline`, which fit one to noisy data (
 | `make_interp_spline(x, y, k=3, t=None, bc_type=None, axis=0, check_finite=True)` | The `BSpline` of degree `k` through the points, a function | `scipy.interpolate.make_interp_spline` |
 | `make_lsq_spline(x, y, t, k=3, w=None, axis=0, check_finite=True, method="qr")` | The `BSpline` on the knots `t` closest to the points in least squares | `scipy.interpolate.make_lsq_spline` |
 | `make_smoothing_spline(x, y, w=None, lam=None, axis=0)` | The cubic smoothing spline, its smoothness chosen by cross-validation | `scipy.interpolate.make_smoothing_spline` |
+| `splrep(x, y, w=None, xb=None, xe=None, k=3, task=0, s=None, t=None)` | FITPACK's smoothing spline as a tuple `(t, c, k)`, a function | `scipy.interpolate.splrep` |
+| `splev(x, tck, der=0, ext=0)` | The value of a `(t, c, k)` spline or of a derivative, a function | `scipy.interpolate.splev` |
 
 An interpolator is built by calling its class with the data, as in SciPy: its
 [`__init__`](types.md#__init__) computes every coefficient, so the program never sees a half-built
@@ -278,6 +282,54 @@ def main():
     print(f"{smooth(2.5):.4f} {smooth(2.5, 1):.4f}")
 ```
 
+## `splrep` and `splev`
+
+`splrep(x, y)` fits a spline of degree `k` with Dierckx's `curfit` from FITPACK and returns it
+as a tuple `tck = (t, c, k)`: the knots, the B-spline coefficients and the degree. `splev(x,
+tck)` evaluates it, and `splev(x, tck, der)` its `der`-th derivative. The smoothing factor `s`
+bounds the weighted residual: the spline is the one with the fewest knots for which
+
+```text
+sum((w[i] * (y[i] - S(x[i])))**2) <= s
+```
+
+holds, smoothed as little as that allows. `curfit` adds knots where the residual is largest
+until the bound holds, then fixes the knots and solves for the spline with exactly that
+residual. Without weights `s` defaults to 0, which interpolates, with a knot at almost every
+point. With weights it defaults to `m - sqrt(2 * m)` for `m` points, which suits weights of
+one over each point's standard deviation. A larger `s` gives fewer knots and a smoother
+spline; an `s` the least-squares polynomial of degree `k` already meets gives that polynomial.
+With `t`, the inner knots are given and `splrep` returns the weighted least-squares spline on
+them, as `make_lsq_spline` does with FITPACK's arithmetic.
+
+```python
+from interpolate import splev, splrep
+
+
+def main():
+    # Fifty readings of a decaying signal, each with an error of about 0.05.
+    x: Array[f64, 1] = Array.zeros(50)
+    y: Array[f64, 1] = Array.zeros(50)
+    w: Array[f64, 1] = Array.zeros(50)
+    for i in range(50):
+        x[i] = 0.2 * f64(i)
+        y[i] = 3.0 / (1.0 + x[i]) + (0.04 if i % 3 == 0 else -0.03)
+        w[i] = 1.0 / 0.05
+    tck = splrep(x, y, w)
+    print(f"{len(tck[0])} knots; value at 2.5: {splev(2.5, tck):.4f}")
+    print(f"slope at 2.5: {splev(2.5, tck, 1):.4f}")
+```
+
+`c` is as long as `t`, its last `k + 1` entries 0, as in SciPy. `splev`'s `ext` says what a
+point outside `[t[k], t[n]]` gives: 0 extrapolates the end piece, 1 gives 0, 2 panics, and 3
+gives the value at the nearest end, though with a derivative 3 extrapolates, as FITPACK's
+`splder` does. NaN gives NaN, except with `der == k`, where FITPACK lands on the last piece and
+gives its constant. The fit costs about `k * k * len(x)` operations for each set of knots
+tried, and the knots, coefficients and values have SciPy's bits. Read the parts of a `tck` as
+`tck[0]`, `tck[1]` and `tck[2]`, which keeps it whole. Unpacking it with `t, c, k = tck` moves
+it, and a tuple has no `copy` yet, so to keep the knots past a later `splev(x, tck)`, copy the
+part: `t = tck[0].copy()`.
+
 ## Outside the breakpoints
 
 With `extrapolate=True`, the default, a point before `x[0]` or after `x[-1]` is read from the
@@ -316,7 +368,15 @@ SciPy raises `ValueError` ([decision 0069](../decisions/0069-interpolate-api.md)
 - for `make_lsq_spline`, fewer than `k + 1` points, a point outside `[t[k], t[n]]`, `x` out of
   order for its `method`, or an unknown `method`;
 - for `make_smoothing_spline`, fewer than five points, `x` not strictly increasing, a weight
-  that is not positive, a negative `lam`, or a cross-validation problem SciPy calls ill-posed.
+  that is not positive, a negative `lam`, or a cross-validation problem SciPy calls ill-posed;
+- for `splrep`, lengths that differ, `k` outside 1 to 5, no more points than `k`, `task=-1`
+  without `t`, and FITPACK's "Error on input data": `x` decreasing, `xb` above `x[0]` or `xe`
+  below `x[-1]`, or a negative `s`. Knots `t` that do not suit the points give SciPy's
+  "An error occurred";
+- for `splev`, `der` outside 0 to `k`, `ext` outside 0 to 3, fewer coefficients than
+  `len(t) - k - 1`, or a point outside the spline with `ext=2`.
+
+`splrep` and `splev` panic with SciPy's message where SciPy raises `TypeError` too.
 
 ## Differences from SciPy
 
@@ -347,3 +407,10 @@ SciPy raises `ValueError` ([decision 0069](../decisions/0069-interpolate-api.md)
 - `make_lsq_spline`'s `method` and `make_smoothing_spline`'s `axis` may also be passed by
   position. In SciPy they are keyword-only. `make_smoothing_spline` takes one `lam`, not an
   array of them.
+- `splrep`'s `task=1`, which refits from the previous call's knots, is not built yet, and
+  panics; nor are `full_output`, `per` or `quiet`. Where SciPy warns that the fit is not the one
+  asked for (FITPACK's `ier` of 1, 2 or 3: the knots ran out, or the search for the residual
+  `s` failed or took more than 20 steps), Baryon returns the same spline without a warning.
+- `splev` takes a tuple `(t, c, k)`, not a `BSpline`, and `ext` as a number, not SciPy's names
+  such as `"extrapolate"`. `splint`, `sproot`, `spalde`, `splder`, `splantider` and `insert`
+  are not built yet.
