@@ -95,6 +95,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   0.24 s, down from 0.42 s, and `zlib.crc32` 2.4 times as fast, so a million rows of fifteen
   columns read from a gzip Parquet file in 0.47 s, down from 0.67 s
   ([compression](docs/reference/compression.md#zlibdecompress)).
+- Zstandard decoding is twice as fast: `zstd.decompress` of a 24.3 MB frame takes 0.19 s,
+  down from 0.38 s, so a million rows of fifteen columns read from a Zstandard Parquet file in
+  0.38 s, down from 0.55 s ([compression](docs/reference/compression.md#compressionzstd)).
 - `read_csv` reads a cell of a plain decimal, such as `-12.345`, with no copy. The benchmark's
   10 million rows read in 3.96 s, down from 4.74 s, with the same values bit for bit
   ([the DataFrame benchmark](bench/dataframe/README.md)).
