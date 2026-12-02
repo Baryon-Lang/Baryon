@@ -227,8 +227,9 @@ impl<'db> Layouter<'_, 'db> {
             TypeKind::List(_) => WORD.repeat(3).ok_or(too_large),
             // One pointer: for a dict, to the runtime's table, null while the dict is empty, so a
             // move copies one word and an empty dict allocates nothing; for a file, to the
-            // runtime's open file.
-            TypeKind::Dict { .. } | TypeKind::Standard(StandardType::File) => Ok(WORD),
+            // runtime's open file or open HDF5 file.
+            TypeKind::Dict { .. }
+            | TypeKind::Standard(StandardType::File | StandardType::Hdf5Writer) => Ok(WORD),
             TypeKind::Standard(StandardType::Philox) => WORD.repeat(11).ok_or(too_large),
             TypeKind::None | TypeKind::Callable { .. } | TypeKind::Function { .. } => {
                 Ok(Layout::EMPTY)

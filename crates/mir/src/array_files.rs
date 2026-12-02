@@ -2,8 +2,8 @@
 //! performs: `Array.fromfile` and `a.tofile` (decision 0036, part 4), `Array.load` and
 //! `Array.save` of `NumPy`'s `.npy` files (decision 0043), and the `fits` module's
 //! `getheader`, `getdata` and `writeto` of FITS files (decision 0044), the `netCDF4`
-//! module's reads of `NetCDF` classic files (decision 0047), and the `h5by` module's reads of
-//! HDF5 files (decision 0052).
+//! module's reads of `NetCDF` classic files (decision 0047), and the `h5by` module's reads and
+//! writes of HDF5 files (decision 0052).
 
 /// An operation on an array file, called by [`Builtin::ArrayFile`](crate::Builtin::ArrayFile).
 ///
@@ -156,6 +156,27 @@ pub enum ArrayFile {
     /// `Raises[None, OSError | IndexError | ValueError]`. It costs one pass over the stored
     /// values picked, reading only the chunks that hold one.
     Hdf5Read,
+    /// `h5by.File(path, "w")`: one argument, the path, a `str`. The destination is a new
+    /// `_Writer`, a [`types::StandardType::Hdf5Writer`]. The call makes the file, replacing any
+    /// there, and writes the empty HDF5 file h5py writes, byte for byte (decision 0052,
+    /// amendment of 2026-11-21). It fails as the operating system does.
+    Hdf5Create,
+    /// A change to an HDF5 file opened to write: two or three arguments, the `File`'s writer, a
+    /// `_Writer | None` passed `Borrow`, the change, a `str` line as the runtime's
+    /// `files::hdf5::writing` module documents (`G`, `D` or `A`, then fields separated by
+    /// tabs), then, for a new dataset or an attribute of numbers, the values, an
+    /// `Array[T, rank]` of numbers passed `Borrow`, whose element type and lengths fill those
+    /// the line leaves empty. The destination is a new `list[str]`: the lines that describe
+    /// what the change added, as [`Self::Hdf5Open`] describes a file, so a `File` opened to
+    /// write can be read as it is written. The call changes the file in memory and writes to
+    /// the disk only the structures the change touched, so the file is complete after every
+    /// change. Its error is a `Raises[list[str], OSError | ValueError]`: h5py's `ValueError`,
+    /// with h5py's message, when the writer is `None`, a file opened to read, or h5py refuses
+    /// the change, such as a name already taken, a missing group, or values whose number does
+    /// not match the line; an `OSError` as the operating system fails. It costs one pass over
+    /// the values and, for the structures, time that grows with the size of the group
+    /// changed, not of the file.
+    Hdf5Change,
 }
 
 impl ArrayFile {
@@ -177,6 +198,8 @@ impl ArrayFile {
     /// assert_eq!(mir::ArrayFile::Hdf5Open.name(), "h5by.File");
     /// assert_eq!(mir::ArrayFile::Hdf5Chunks.name(), "h5by.chunks");
     /// assert_eq!(mir::ArrayFile::Hdf5Read.name(), "h5by.Dataset[...]");
+    /// assert_eq!(mir::ArrayFile::Hdf5Create.name(), "h5by.File(w)");
+    /// assert_eq!(mir::ArrayFile::Hdf5Change.name(), "h5by.change");
     /// ```
     #[must_use]
     pub fn name(self) -> &'static str {
@@ -196,6 +219,8 @@ impl ArrayFile {
             Self::Hdf5Open => "h5by.File",
             Self::Hdf5Chunks => "h5by.chunks",
             Self::Hdf5Read => "h5by.Dataset[...]",
+            Self::Hdf5Create => "h5by.File(w)",
+            Self::Hdf5Change => "h5by.change",
         }
     }
 }

@@ -102,6 +102,13 @@ pub enum StandardType {
     /// a drop that is not a `close()` or the end of a `with` block writes out the buffer and
     /// closes the file, panicking if that last write fails.
     File,
+    /// The writer behind an `h5by.File` opened to write (decision 0052, amendment of
+    /// 2026-11-21): one word, a pointer to the runtime's open HDF5 file, which keeps the
+    /// file's structures in memory and writes only what each change touches. Only
+    /// `<std>/h5by.byn` names it, as `_Writer`, in a `File`'s `_Writer | None` field. It moves
+    /// rather than copies, and its drop flushes the file to the disk and frees the writer;
+    /// the file on disk is already complete after each change, so a drop writes nothing new.
+    Hdf5Writer,
 }
 
 impl StandardType {
@@ -111,6 +118,7 @@ impl StandardType {
         match self {
             Self::Philox => "Philox",
             Self::File => "File",
+            Self::Hdf5Writer => "_Writer",
         }
     }
 
@@ -118,22 +126,24 @@ impl StandardType {
     ///
     /// ```
     /// assert_eq!(types::StandardType::Philox.module(), "random");
+    /// assert_eq!(types::StandardType::Hdf5Writer.module(), "h5by");
     /// ```
     #[must_use]
     pub fn module(self) -> &'static str {
         match self {
             Self::Philox => "random",
             Self::File => "builtins",
+            Self::Hdf5Writer => "h5by",
         }
     }
 
-    /// Whether a value of the type holds something a drop must release: `File` holds an open
-    /// file, while `Philox` is only numbers.
+    /// Whether a value of the type holds something a drop must release: `File` and
+    /// `Hdf5Writer` hold an open file, while `Philox` is only numbers.
     #[must_use]
     pub fn owns_resources(self) -> bool {
         match self {
             Self::Philox => false,
-            Self::File => true,
+            Self::File | Self::Hdf5Writer => true,
         }
     }
 }
