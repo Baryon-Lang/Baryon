@@ -438,7 +438,8 @@ H⁽¹⁾₋ᵥ = e^(ivπ) H⁽¹⁾ᵥ and H⁽²⁾₋ᵥ = e^(−ivπ) H⁽²
 **Accuracy.** Each part is tested against the larger of \|f(z)\| and \|z f′(z)\|, the error
 that rounding the argument alone makes, at 2,376 values: 96 arguments from 10⁻³ to 300 in every
 direction, on all four half axes, at orders from −20 to 100. The worst is 4 ULP, where SciPy's is
-21. A further 600 random arguments up to 10⁴, at orders up to ±200, gave the same.
+21. A further 6,200 values outside the tests, at 240 random arguments up to 3,000 in size and
+orders up to ±120, gave at most 4 ULP too.
 
 ### At the ends
 
