@@ -128,6 +128,43 @@ error: `distance` may be `None`
     );
 }
 
+/// A loop keeps a narrowing that nothing in it assigns: reading the variable as a call's
+/// argument, in the loop's header or its body, or as a list's item assigns nothing
+/// (roadmap 1.9.81). A loop that assigns the variable through a tuple target still forgets
+/// it, at the read before that assignment, which a later pass reaches with `None`.
+#[test]
+fn a_loop_that_reads_a_narrowed_variable_keeps_it_narrowed() {
+    let program = r"
+def pair() -> tuple[f64 | None, int]:
+    return None, 1
+
+
+def walk(values: list[f64] | None, scale: f64 | None) -> f64:
+    total = 0.0
+    if values is not None and scale is not None:
+        for i in range(len(values)):
+            print(len(values), [scale])
+            total += values[i] * scale
+        y: f64 | None = scale
+        for step in range(2):
+            total += y
+            y, k = pair()
+            if y is None:
+                break
+    return total
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `y` may be `None`
+  --> main.byn:13:22
+   |
+13 |             total += y
+   |                      ^ has type `f64 | None`
+   = note: check it first: `if y is not None:`"
+    );
+}
+
 /// The value of an in-place operator is checked like either side of the operator: `total += x`
 /// with `x` unchecked is the error `total = total + x` is, where it once reached the backend
 /// (roadmap 1.9.54). A field is not narrowed by a check, so `row.rain` stays optional.

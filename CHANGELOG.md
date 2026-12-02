@@ -137,6 +137,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `def scaled[T: Number](x: T, k: T = T(1))` passes `k` as `1.0`.
 - `s += v`, `-=` and `*=` work on a value whose type is a `Number` type parameter, as they did
   for `Float`; they stopped in the compiler before.
+- A loop keeps a `None` check that nothing in it undoes: after `if x is not None:`,
+  `for i in range(len(x)): x[i]` checks clean. Before, reading `x` as a call's argument or a
+  list's item anywhere in the loop counted as assigning it.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
