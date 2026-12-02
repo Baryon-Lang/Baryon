@@ -1,0 +1,320 @@
+"""QUADPACK's drivers QAWO and QAWF for `quad` with `weight="cos"` or `"sin"` (roadmap 3.19.5),
+translated step for step from the public-domain Fortran of Piessens, de Doncker-Kapenga,
+Überhuber and Kahaner (1983) as SciPy 1.18 runs it in C: `dqawoe` on a finite interval and
+`dqawfe`, the Fourier integral to infinity, on top of the rule in `integrate_oscillatory`.
+
+`dqawoe`'s test for a piece too small to halve follows SciPy's C, which adds 1000 × `EPSILON`
+where the Fortran adds 1000 × `TINY`, so results keep SciPy's bits. Both drivers take a
+`reflect` of −1.0 to integrate f(−x), which is how SciPy integrates from −∞: it hands QUADPACK
+a function that negates its argument.
+
+Indices follow the Fortran, as in `integrate_quadpack`. The compiler reads this file for
+`integrate_quad_weight`; a program cannot import it.
+"""
+
+import math
+
+from integrate_oscillatory import Moments, moments, oscillatory_rule
+from integrate_quadpack import (
+    EPSILON,
+    HUGE,
+    TINY,
+    Extrapolation,
+    intervals,
+    sort_errors,
+    total_area,
+)
+from integrate_weighted import place
+
+
+def qawoe[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    args: tuple[*Ts],
+    problem: tuple[f64, f64, f64, int, f64],
+    tolerance: tuple[f64, f64, int],
+    m: InOut[Moments],
+    icall: int,
+) -> tuple[f64, f64, int]:
+    """The integral of f(x) cos(ω x) or f(x) sin(ω x) from a to b, its error estimate and
+    QUADPACK's code `ier`, as `dqawoe`. `problem` is (a, b, ω, `integr`: 1 cos, 2 sin,
+    `reflect`), where `reflect` −1.0 integrates f(−x) instead, as `oscillatory_rule` takes it,
+    and `tolerance` is (`epsabs`, `epsrel`, `limit`). `m` keeps the moments; `icall` 1 starts it
+    afresh, and a later call on a piece of the same length reuses it, as `dqawfe` does from one
+    cycle to the next. Keeps 6 × `limit` numbers besides `m`."""
+    a, b, omega, integr, reflect = problem
+    epsabs, epsrel, limit = tolerance
+    if (integr != 1 and integr != 2) or (
+        epsabs <= 0.0 and epsrel < max(50.0 * EPSILON, 0.5e-28)
+    ) or icall < 1 or m.size < 1:
+        return (0.0, 0.0, 6)
+    sign = -1.0 if integr == 2 and omega < 0.0 else 1.0
+    ier = 0
+    domega = abs(omega)
+    if icall < 2:
+        m.count = 0
+    r = intervals(limit)
+    r.lower[0] = a
+    r.upper[0] = b
+    trig = (domega, integr, reflect)
+    result, error, whole, _ = oscillatory_rule(f, args, trig, (a, b, 0, False), m)
+    dres = abs(result)
+    bound = max(epsabs, epsrel * dres)
+    r.area[0] = result
+    r.error[0] = error
+    r.order[0] = 1
+    if error <= 100.0 * EPSILON * whole and error > bound:
+        ier = 2
+    if limit == 1:
+        ier = 1
+    if ier != 0 or error <= bound:
+        return (sign * result, error, ier)
+    largest = error
+    maxerr = 1
+    area = result
+    errors = error
+    error = HUGE
+    nrmax = 1
+    extrap = False
+    noext = False
+    roundoff = 0
+    roundoff1 = 0
+    roundoff2 = 0
+    roundoff3 = 0
+    ktmin = 0
+    small = abs(b - a) * 0.75
+    table = Extrapolation(Array.zeros(52), 0, Array.zeros(3), 0)
+    extall = False
+    correction = 0.0
+    erlarg = 0.0
+    ertest = 0.0
+    if 0.5 * abs(b - a) * domega <= 2.0:
+        table.push(result)
+        extall = True
+    elif 0.25 * abs(b - a) * domega <= 2.0:
+        extall = True
+    steady = dres >= (1.0 - 50.0 * EPSILON) * whole
+    summed = False
+    last = 1
+    for step in range(2, limit + 1):
+        last = step
+        nrmom = r.level[maxerr - 1] + 1
+        a1 = r.lower[maxerr - 1]
+        b1 = 0.5 * (r.lower[maxerr - 1] + r.upper[maxerr - 1])
+        a2 = b1
+        b2 = r.upper[maxerr - 1]
+        erlast = largest
+        area1, error1, _, deviation1 = oscillatory_rule(f, args, trig, (a1, b1, nrmom, False), m)
+        area2, error2, _, deviation2 = oscillatory_rule(f, args, trig, (a2, b2, nrmom, True), m)
+        area12 = area1 + area2
+        error12 = error1 + error2
+        errors = errors + error12 - largest
+        area = area + area12 - r.area[maxerr - 1]
+        if deviation1 != error1 and deviation2 != error2:
+            previous = r.area[maxerr - 1]
+            if not (abs(previous - area12) > 1.0e-5 * abs(area12) or error12 < 0.99 * largest):
+                if extrap:
+                    roundoff2 += 1
+                else:
+                    roundoff1 += 1
+            if last > 10 and error12 > largest:
+                roundoff3 += 1
+        r.level[maxerr - 1] = nrmom
+        r.level[last - 1] = nrmom
+        bound = max(epsabs, epsrel * abs(area))
+        if roundoff1 + roundoff2 >= 10 or roundoff3 >= 20:
+            ier = 2
+        if roundoff2 >= 5:
+            roundoff = 3
+        if last == limit:
+            ier = 1
+        if max(abs(a1), abs(b2)) <= (1.0 + 100.0 * EPSILON) * (abs(a2) + 1000.0 * EPSILON):
+            ier = 4
+        place(r, (a1, b1, a2, b2), (area1, error1, area2, error2), maxerr, last)
+        maxerr, largest, nrmax = sort_errors(r, last, maxerr, nrmax)
+        if errors <= bound:
+            summed = True
+            break
+        if ier != 0:
+            break
+        if last == 2 and extall:
+            small = small * 0.5
+            table.push(area)
+            ertest = bound
+            erlarg = errors
+            continue
+        if noext:
+            continue
+        check_width = True
+        if extall:
+            erlarg = erlarg - erlast
+            if abs(b1 - a1) > small:
+                erlarg = erlarg + error12
+            check_width = not extrap
+        if check_width:
+            width = abs(r.upper[maxerr - 1] - r.lower[maxerr - 1])
+            if width > small:
+                continue
+            if not extall:
+                small = small * 0.5
+                if 0.25 * width * domega > 2.0:
+                    continue
+                extall = True
+                ertest = bound
+                erlarg = errors
+                continue
+            extrap = True
+            nrmax = 2
+        if not (roundoff == 3 or erlarg <= ertest):
+            top = last
+            if last > 2 + limit // 2:
+                top = limit + 3 - last
+            wide = False
+            for _position in range(nrmax, top + 1):
+                maxerr = r.order[nrmax - 1]
+                largest = r.error[maxerr - 1]
+                if abs(r.upper[maxerr - 1] - r.lower[maxerr - 1]) > small:
+                    wide = True
+                    break
+                nrmax += 1
+            if wide:
+                continue
+        table.push(area)
+        if table.n >= 3:
+            reseps, abseps = table.extrapolate()
+            ktmin += 1
+            if ktmin > 5 and error < 1.0e-3 * errors:
+                ier = 5
+            if abseps < error:
+                ktmin = 0
+                error = abseps
+                result = reseps
+                correction = erlarg
+                ertest = max(epsabs, epsrel * abs(reseps))
+                if error <= ertest:
+                    break
+            if table.n == 1:
+                noext = True
+            if ier == 5:
+                break
+        maxerr = r.order[0]
+        largest = r.error[maxerr - 1]
+        nrmax = 1
+        extrap = False
+        small = small * 0.5
+        erlarg = errors
+    final = False
+    if not summed:
+        if error == HUGE or table.count == 0:
+            summed = True
+        elif ier + roundoff != 0:
+            if roundoff == 3:
+                error = error + correction
+            if ier == 0:
+                ier = 3
+            if result != 0.0 and area != 0.0:
+                summed = error / abs(result) > errors / abs(area)
+            elif error > errors:
+                summed = True
+            elif area == 0.0:
+                final = True
+        if not summed and not final:
+            if not (not steady and max(abs(result), abs(area)) <= whole * 0.01):
+                if 0.01 > result / area or result / area > 100.0 or errors >= abs(area):
+                    ier = 6
+    if summed:
+        result = total_area(r, last)
+        error = errors
+    if ier > 2:
+        ier -= 1
+    return (sign * result, error, ier)
+
+
+def qawfe[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    args: tuple[*Ts],
+    problem: tuple[f64, f64, int, f64],
+    epsabs: f64,
+    limits: tuple[int, int, int],
+) -> tuple[f64, f64, int]:
+    """The integral of f(x) cos(ω x) or f(x) sin(ω x) from a to infinity, its error estimate
+    and QUADPACK's code `ier`, as `dqawfe` for ω ≠ 0. `problem` is (a, ω, `integr`, `reflect`) and
+    `limits` is (`limlst`, `limit`, `maxp1`). It integrates over cycles of length
+    (2 ⌊|ω|⌋ + 1) π / |ω|, each to a tolerance 0.9 times the one before, until the
+    extrapolated sum of at most `limlst` cycles meets `epsabs`. `ier` 7 means a cycle failed;
+    `limlst` below 3 gives 6."""
+    a, omega, integr, reflect = problem
+    limlst, limit, maxp1 = limits
+    if (integr != 1 and integr != 2) or epsabs <= 0.0 or limlst < 3:
+        return (0.0, 0.0, 6)
+    ier = 0
+    cycle = (2.0 * f64(int(abs(omega))) + 1.0) * math.pi / abs(omega)
+    ktmin = 0
+    sums = Extrapolation(Array.zeros(52), 0, Array.zeros(3), 0)
+    c1 = a
+    c2 = cycle + a
+    p = 0.9
+    p1 = 1.0 - p
+    eps = epsabs * p1 if epsabs > TINY / p1 else epsabs
+    ep = eps
+    fact = 1.0
+    correction = 0.0
+    result = 0.0
+    error = 0.0
+    errors = 0.0
+    previous = 0
+    drl = 0.0
+    m = moments(maxp1)
+    for k in range(limlst):
+        lst = k + 1
+        piece, piece_error, piece_ier = qawoe(
+            f, args, (c1, c2, omega, integr, reflect), (eps * fact, 0.0, limit), m, lst
+        )
+        fact = fact * p
+        errors = errors + piece_error
+        drl = 50.0 * abs(piece)
+        if errors + drl <= epsabs and k >= 5:
+            return (sums.table[sums.n - 1], errors + drl, ier)
+        correction = max(correction, piece_error)
+        if piece_ier != 0:
+            eps = max(ep, correction * p1)
+            ier = 7
+        if ier == 7 and errors + drl <= correction * 10.0 and k > 4:
+            return (sums.table[sums.n - 1], errors + drl, ier)
+        if k == 0:
+            sums.push(piece)
+        else:
+            sums.push(sums.table[previous - 1] + piece)
+            if k != 1:
+                if lst == limlst:
+                    ier = 1
+                reseps, abseps = sums.extrapolate()
+                ktmin += 1
+                if ktmin >= 15 and error <= 0.001 * (errors + drl):
+                    ier = 4
+                if not (abseps > error and k != 2):
+                    error = abseps
+                    result = reseps
+                    ktmin = 0
+                    if error + 10.0 * correction <= epsabs or (
+                        error <= epsabs and 10.0 * correction >= epsabs
+                    ):
+                        break
+                if ier != 0 and ier != 7:
+                    break
+        previous = sums.n
+        c1 = c2
+        c2 = c2 + cycle
+    total = sums.table[sums.n - 1]
+    error = error + 10.0 * correction
+    if ier == 0:
+        return (result, error, ier)
+    if result == 0.0 or total == 0.0:
+        if error > errors:
+            return (total, errors + drl, ier)
+        if total == 0.0:
+            return (result, error, ier)
+    if error / abs(result) > (errors + drl) / abs(total):
+        return (total, errors + drl, ier)
+    if ier >= 1 and ier != 7:
+        error = error + drl
+    return (result, error, ier)

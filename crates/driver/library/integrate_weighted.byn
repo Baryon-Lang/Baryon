@@ -1,0 +1,379 @@
+"""QUADPACK's QAWC and QAWS for `quad` with `weight=` (roadmap 3.19.5), translated step for step
+from the public-domain Fortran of Piessens, de Doncker-Kapenga, Überhuber and Kahaner (1983) as
+SciPy 1.18 runs it in C:
+
+- `dqawce` integrates f(x) / (x − c), a Cauchy principal value, with the modified
+  Clenshaw-Curtis rule `dqc25c` on the pieces that hold `c` and `dqk15w` on the rest;
+- `dqawse` integrates f(x) (x − a)^α (b − x)^β, times log(x − a), log(b − x) or both, with the
+  moments `dqmomo` and the rule `dqc25s` on the two end pieces and `dqk15w` inside.
+
+Indices follow the Fortran, as in `integrate_quadpack`. The compiler reads this file for
+`integrate_quad_weight` and `integrate_fourier`; a program cannot import it.
+"""
+
+import math
+from math import pow
+
+from integrate_chebyshev import (
+    Samples,
+    chebyshev,
+    cosines,
+    kronrod15w,
+    samples,
+    series_sums,
+)
+from integrate_quadpack import EPSILON, TINY, Intervals, intervals, sort_errors, total_area
+
+
+def cauchy_rule[*Ts](
+    f: Callable[[f64, *Ts], f64], args: tuple[*Ts], a: f64, b: f64, c: f64, krule: int
+) -> tuple[f64, f64, int]:
+    """The integral of f(x) / (x − c) on [a, b] and its error estimate, as `dqc25c`, with the
+    updated `krule`. Away from `c`, |2c − b − a| ≥ 1.1 (b − a), it is `dqk15w` and `krule` drops
+    by 1 unless that rule's error equals its integral of |f w − mean|; near `c` it is the
+    Clenshaw-Curtis rule of degree 24, whose error is its distance from degree 12."""
+    cc = (2.0 * c - b - a) / (b - a)
+    if abs(cc) >= 1.1:
+        result, error, _, deviation = kronrod15w(f, args, (1, 0, c, 0.0, 0.0, 0.0), a, b, 1.0)
+        return (result, error, krule if deviation == error else krule - 1)
+    twelve, full = chebyshev(samples(f, args, 0.5 * (b + a), 0.5 * (b - a), 1.0))
+    amom0 = math.log(abs((1.0 - cc) / (1.0 + cc)))
+    amom1 = 2.0 + cc * amom0
+    low = twelve[0] * amom0 + twelve[1] * amom1
+    high = full[0] * amom0 + full[1] * amom1
+    for k in range(3, 26):
+        amom2 = 2.0 * cc * amom1 - amom0
+        ak22 = f64((k - 2) * (k - 2))
+        if k % 2 == 0:
+            amom2 = amom2 - 4.0 / (ak22 - 1.0)
+        if k <= 13:
+            low = low + twelve[k - 1] * amom2
+        high = high + full[k - 1] * amom2
+        amom0 = amom1
+        amom1 = amom2
+    return (high, abs(high - low), krule)
+
+
+def place(
+    r: InOut[Intervals],
+    halves: tuple[f64, f64, f64, f64],
+    results: tuple[f64, f64, f64, f64],
+    maxerr: int,
+    last: int,
+):
+    """Stores the halves [a1, b1] and [a2, b2] of interval `maxerr` with their integrals and
+    errors, the half with the larger error in slot `maxerr` and the other in slot `last`, as
+    every QUADPACK driver does after halving."""
+    a1, b1, a2, b2 = halves
+    area1, error1, area2, error2 = results
+    r.area[maxerr - 1] = area1
+    r.area[last - 1] = area2
+    if error2 > error1:
+        r.lower[maxerr - 1] = a2
+        r.lower[last - 1] = a1
+        r.upper[last - 1] = b1
+        r.area[maxerr - 1] = area2
+        r.area[last - 1] = area1
+        r.error[maxerr - 1] = error2
+        r.error[last - 1] = error1
+    else:
+        r.lower[last - 1] = a2
+        r.upper[maxerr - 1] = b1
+        r.upper[last - 1] = b2
+        r.error[maxerr - 1] = error1
+        r.error[last - 1] = error2
+
+
+def qawce[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    args: tuple[*Ts],
+    bounds: tuple[f64, f64, f64],
+    tolerance: tuple[f64, f64],
+    limit: int,
+) -> tuple[f64, f64, int]:
+    """The principal value of the integral of f(x) / (x − c) from a to b, its error estimate
+    and QUADPACK's code `ier`, as `dqawce`. `bounds` is (a, b, c) and `tolerance` is
+    (`epsabs`, `epsrel`). Each halving puts `c` well inside one half, never on its end. Keeps
+    5 × `limit` numbers."""
+    a, b, c = bounds
+    epsabs, epsrel = tolerance
+    if c == a or c == b or (epsabs <= 0.0 and epsrel < max(50.0 * EPSILON, 0.5e-28)):
+        return (0.0, 0.0, 6)
+    aa = a if a <= b else b
+    bb = b if a <= b else a
+    ier = 0
+    result, error, krule = cauchy_rule(f, args, aa, bb, c, 1)
+    bound = max(epsabs, epsrel * abs(result))
+    if limit == 1:
+        ier = 1
+    if error < min(0.01 * abs(result), bound) or ier == 1:
+        return (-result if aa == b else result, error, ier)
+    r = intervals(limit)
+    r.lower[0] = aa
+    r.upper[0] = bb
+    r.area[0] = result
+    r.error[0] = error
+    r.order[0] = 1
+    largest = error
+    maxerr = 1
+    area = result
+    errors = error
+    nrmax = 1
+    roundoff1 = 0
+    roundoff2 = 0
+    last = 1
+    for step in range(2, limit + 1):
+        last = step
+        a1 = r.lower[maxerr - 1]
+        b1 = 0.5 * (r.lower[maxerr - 1] + r.upper[maxerr - 1])
+        b2 = r.upper[maxerr - 1]
+        if c <= b1 and c > a1:
+            b1 = 0.5 * (c + b2)
+        if c > b1 and c < b2:
+            b1 = 0.5 * (a1 + c)
+        a2 = b1
+        area1, error1, krule = cauchy_rule(f, args, a1, b1, c, 2)
+        area2, error2, krule = cauchy_rule(f, args, a2, b2, c, krule)
+        area12 = area1 + area2
+        error12 = error1 + error2
+        errors = errors + error12 - largest
+        area = area + area12 - r.area[maxerr - 1]
+        previous = r.area[maxerr - 1]
+        if abs(previous - area12) < 1.0e-5 * abs(area12) and error12 >= 0.99 * largest:
+            roundoff1 += 1 if krule == 0 else 0
+        if last > 10 and error12 > largest and krule == 0:
+            roundoff2 += 1
+        bound = max(epsabs, epsrel * abs(area))
+        if errors > bound:
+            if roundoff1 >= 6 and roundoff2 > 20:
+                ier = 2
+            if last == limit:
+                ier = 1
+            if max(abs(a1), abs(b2)) <= (1.0 + 100.0 * EPSILON) * (abs(a2) + 1000.0 * TINY):
+                ier = 3
+        place(r, (a1, b1, a2, b2), (area1, error1, area2, error2), maxerr, last)
+        maxerr, largest, nrmax = sort_errors(r, last, maxerr, nrmax)
+        if ier != 0 or errors <= bound:
+            break
+    result = total_area(r, last)
+    return (-result if aa == b else result, errors, ier)
+
+
+def algebraic_moments(
+    alfa: f64, beta: f64, integr: int
+) -> tuple[Samples, Samples, Samples, Samples]:
+    """The modified Chebyshev moments of (1 + x)^α, (1 − x)^β and, for `integr` 2 to 4, of
+    those times log((1 + x) / 2) or log((1 − x) / 2) on [−1, 1], as `dqmomo`'s `ri`, `rj`,
+    `rg` and `rh`, by its forward recurrences. Unused moments stay zero."""
+    alfp1 = alfa + 1.0
+    betp1 = beta + 1.0
+    alfp2 = alfa + 2.0
+    betp2 = beta + 2.0
+    ralf = pow(2.0, alfp1)
+    rbet = pow(2.0, betp1)
+    ri = Samples.zeros()
+    rj = Samples.zeros()
+    rg = Samples.zeros()
+    rh = Samples.zeros()
+    ri[0] = ralf / alfp1
+    rj[0] = rbet / betp1
+    ri[1] = ri[0] * alfa / alfp2
+    rj[1] = rj[0] * beta / betp2
+    an = 2.0
+    anm1 = 1.0
+    for i in range(2, 25):
+        ri[i] = -(ralf + an * (an - alfp2) * ri[i - 1]) / (anm1 * (an + alfp1))
+        rj[i] = -(rbet + an * (an - betp2) * rj[i - 1]) / (anm1 * (an + betp1))
+        anm1 = an
+        an = an + 1.0
+    if integr == 2 or integr == 4:
+        rg[0] = -ri[0] / alfp1
+        rg[1] = -(ralf + ralf) / (alfp2 * alfp2) - rg[0]
+        an = 2.0
+        anm1 = 1.0
+        for i in range(2, 25):
+            rg[i] = -(an * (an - alfp2) * rg[i - 1] - an * ri[i - 1] + anm1 * ri[i]) / (
+                anm1 * (an + alfp1)
+            )
+            anm1 = an
+            an = an + 1.0
+    if integr == 3 or integr == 4:
+        rh[0] = -rj[0] / betp1
+        rh[1] = -(rbet + rbet) / (betp2 * betp2) - rh[0]
+        an = 2.0
+        anm1 = 1.0
+        for i in range(2, 25):
+            rh[i] = -(an * (an - betp2) * rh[i - 1] - an * rj[i - 1] + anm1 * rj[i]) / (
+                anm1 * (an + betp1)
+            )
+            anm1 = an
+            an = an + 1.0
+        for i in range(1, 25, 2):
+            rh[i] = -rh[i]
+    for i in range(1, 25, 2):
+        rj[i] = -rj[i]
+    return (ri, rj, rg, rh)
+
+
+def algebraic_rule[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    args: tuple[*Ts],
+    weight: tuple[f64, f64, f64, f64, int],
+    bl: f64,
+    br: f64,
+    moments: tuple[Samples, Samples, Samples, Samples],
+) -> tuple[f64, f64, f64]:
+    """The integral of f times the algebraic-logarithmic weight on [bl, br] within [a, b], as
+    `dqc25s`: its estimate, error estimate and integral of |f w − mean|, which is zero for the
+    Clenshaw-Curtis rule. `weight` is (a, b, α, β, `integr`). A piece that touches `a` or `b`
+    where the weight is singular takes the Clenshaw-Curtis rule against `moments`; any other
+    piece takes `dqk15w`. SciPy's C fixes the slip in the Fortran's loop 50, which added the
+    `rg` terms into the degree-12 sum, and so does this."""
+    a, b, alfa, beta, integr = weight
+    ri, rj, rg, rh = moments
+    at_left = bl == a and (alfa != 0.0 or integr == 2 or integr == 4)
+    at_right = br == b and (beta != 0.0 or integr == 3 or integr == 4)
+    if not at_left and not at_right:
+        inside = (3, integr, a, b, alfa, beta)
+        result, error, _, deviation = kronrod15w(f, args, inside, bl, br, 1.0)
+        return (result, error, deviation)
+    x = cosines()
+    half = 0.5 * (br - bl)
+    centre = 0.5 * (br + bl)
+    values = Samples.zeros()
+    result = 0.0
+    error = 0.0
+    if at_left:
+        fix = b - centre
+        values[0] = 0.5 * f(half + centre, *args) * pow(fix - half, beta)
+        values[12] = f(centre, *args) * pow(fix, beta)
+        values[24] = 0.5 * f(centre - half, *args) * pow(fix + half, beta)
+        for i in range(2, 13):
+            u = half * x[i - 2]
+            values[i - 1] = f(u + centre, *args) * pow(fix - u, beta)
+            values[25 - i] = f(centre - u, *args) * pow(fix + u, beta)
+        factor = pow(half, alfa + 1.0)
+        if integr > 2:
+            values[0] = values[0] * math.log(fix - half)
+            values[12] = values[12] * math.log(fix)
+            values[24] = values[24] * math.log(fix + half)
+            for i in range(2, 13):
+                u = half * x[i - 2]
+                values[i - 1] = values[i - 1] * math.log(fix - u)
+                values[25 - i] = values[25 - i] * math.log(fix + u)
+        twelve, full = chebyshev(values)
+        low, high = series_sums(twelve, full, ri)
+        if integr == 2 or integr == 4:
+            dc = math.log(br - bl)
+            result = high * dc
+            error = abs((high - low) * dc)
+            low, high = series_sums(twelve, full, rg)
+    else:
+        fix = centre - a
+        values[0] = 0.5 * f(half + centre, *args) * pow(fix + half, alfa)
+        values[12] = f(centre, *args) * pow(fix, alfa)
+        values[24] = 0.5 * f(centre - half, *args) * pow(fix - half, alfa)
+        for i in range(2, 13):
+            u = half * x[i - 2]
+            values[i - 1] = f(u + centre, *args) * pow(fix + u, alfa)
+            values[25 - i] = f(centre - u, *args) * pow(fix - u, alfa)
+        factor = pow(half, beta + 1.0)
+        if integr == 2 or integr == 4:
+            values[0] = values[0] * math.log(half + fix)
+            values[12] = values[12] * math.log(fix)
+            values[24] = values[24] * math.log(fix - half)
+            for i in range(2, 13):
+                u = half * x[i - 2]
+                values[i - 1] = values[i - 1] * math.log(u + fix)
+                values[25 - i] = values[25 - i] * math.log(fix - u)
+        twelve, full = chebyshev(values)
+        low, high = series_sums(twelve, full, rj)
+        if integr == 3 or integr == 4:
+            dc = math.log(br - bl)
+            result = high * dc
+            error = abs((high - low) * dc)
+            low, high = series_sums(twelve, full, rh)
+    return ((result + high) * factor, (error + abs(high - low)) * factor, 0.0)
+
+
+def qawse[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    args: tuple[*Ts],
+    weight: tuple[f64, f64, f64, f64, int],
+    tolerance: tuple[f64, f64],
+    limit: int,
+) -> tuple[f64, f64, int]:
+    """The integral of f times the algebraic-logarithmic weight from a to b, its error
+    estimate and QUADPACK's code `ier`, as `dqawse`. `weight` is (a, b, α, β, `integr`) and
+    `tolerance` is (`epsabs`, `epsrel`). It starts from the two halves of [a, b], so `limit`
+    must be at least 2. Keeps 5 × `limit` numbers and 100 moments."""
+    a, b, alfa, beta, integr = weight
+    epsabs, epsrel = tolerance
+    if (
+        b <= a
+        or (epsabs == 0.0 and epsrel < max(50.0 * EPSILON, 0.5e-28))
+        or alfa <= -1.0
+        or beta <= -1.0
+        or integr < 1
+        or integr > 4
+        or limit < 2
+    ):
+        return (0.0, 0.0, 6)
+    ier = 0
+    moments = algebraic_moments(alfa, beta, integr)
+    centre = 0.5 * (b + a)
+    area1, error1, _ = algebraic_rule(f, args, weight, a, centre, moments)
+    area2, error2, _ = algebraic_rule(f, args, weight, centre, b, moments)
+    result = area1 + area2
+    error = error1 + error2
+    bound = max(epsabs, epsrel * abs(result))
+    r = intervals(limit)
+    r.lower[0] = a
+    r.upper[0] = b
+    place(r, (a, centre, centre, b), (area1, error1, area2, error2), 1, 2)
+    r.order[0] = 1
+    r.order[1] = 2
+    if limit == 2:
+        ier = 1
+    if error <= bound or ier == 1:
+        return (result, error, ier)
+    largest = r.error[0]
+    maxerr = 1
+    nrmax = 1
+    area = result
+    errors = error
+    roundoff1 = 0
+    roundoff2 = 0
+    last = 2
+    for step in range(3, limit + 1):
+        last = step
+        a1 = r.lower[maxerr - 1]
+        b1 = 0.5 * (r.lower[maxerr - 1] + r.upper[maxerr - 1])
+        a2 = b1
+        b2 = r.upper[maxerr - 1]
+        area1, error1, deviation1 = algebraic_rule(f, args, weight, a1, b1, moments)
+        area2, error2, deviation2 = algebraic_rule(f, args, weight, a2, b2, moments)
+        area12 = area1 + area2
+        error12 = error1 + error2
+        errors = errors + error12 - largest
+        area = area + area12 - r.area[maxerr - 1]
+        inside = not (a == a1 or b == b2)
+        if inside and not (deviation1 == error1 or deviation2 == error2):
+            previous = r.area[maxerr - 1]
+            if abs(previous - area12) < 1.0e-5 * abs(area12) and error12 >= 0.99 * largest:
+                roundoff1 += 1
+            if last > 10 and error12 > largest:
+                roundoff2 += 1
+        bound = max(epsabs, epsrel * abs(area))
+        if errors > bound:
+            if last == limit:
+                ier = 1
+            if roundoff1 >= 6 or roundoff2 >= 20:
+                ier = 2
+            if max(abs(a1), abs(b2)) <= (1.0 + 100.0 * EPSILON) * (abs(a2) + 1000.0 * TINY):
+                ier = 3
+        place(r, (a1, b1, a2, b2), (area1, error1, area2, error2), maxerr, last)
+        maxerr, largest, nrmax = sort_errors(r, last, maxerr, nrmax)
+        if ier != 0 or errors <= bound:
+            break
+    return (total_area(r, last), errors, ier)

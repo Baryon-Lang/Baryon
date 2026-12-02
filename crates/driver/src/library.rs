@@ -154,6 +154,10 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/integrate.byn"),
     ),
     (
+        "<std>/integrate_chebyshev.byn",
+        include_str!("../library/integrate_chebyshev.byn"),
+    ),
+    (
         "<std>/integrate_dop853.byn",
         include_str!("../library/integrate_dop853.byn"),
     ),
@@ -166,12 +170,24 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/integrate_events.byn"),
     ),
     (
+        "<std>/integrate_fourier.byn",
+        include_str!("../library/integrate_fourier.byn"),
+    ),
+    (
         "<std>/integrate_ivp.byn",
         include_str!("../library/integrate_ivp.byn"),
     ),
     (
+        "<std>/integrate_oscillatory.byn",
+        include_str!("../library/integrate_oscillatory.byn"),
+    ),
+    (
         "<std>/integrate_quad.byn",
         include_str!("../library/integrate_quad.byn"),
+    ),
+    (
+        "<std>/integrate_quad_weight.byn",
+        include_str!("../library/integrate_quad_weight.byn"),
     ),
     (
         "<std>/interpolate.byn",
@@ -220,6 +236,10 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
     (
         "<std>/integrate_solution.byn",
         include_str!("../library/integrate_solution.byn"),
+    ),
+    (
+        "<std>/integrate_weighted.byn",
+        include_str!("../library/integrate_weighted.byn"),
     ),
     ("<std>/legend.byn", include_str!("../library/legend.byn")),
     ("<std>/linalg.byn", include_str!("../library/linalg.byn")),

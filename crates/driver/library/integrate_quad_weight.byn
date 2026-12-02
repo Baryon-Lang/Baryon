@@ -1,0 +1,324 @@
+"""`quad` with `weight=` for `integrate` (roadmap 3.19.5): SciPy's
+`quad(func, a, b, weight=..., wvar=...)`, which integrates `func` times a weight function that a
+plain rule handles badly, by the QUADPACK routine made for that weight.
+
+- `"cos"` and `"sin"`: f(x) cos(ω x) and f(x) sin(ω x) with ω = `wvar`, by QAWO on a finite
+  interval and QAWF, a sum over cycles, when one limit is infinite (`integrate_fourier`);
+- `"cauchy"`: the principal value of f(x) / (x − c) with c = `wvar`, by QAWC;
+- `"alg"`, `"alg-loga"`, `"alg-logb"` and `"alg-log"`: f(x) (x − a)^α (b − x)^β with
+  (α, β) = `wvar`, times log(x − a), log(b − x) or both, by QAWS (`integrate_weighted`).
+
+Card 59 settled how a call reaches this file: a `weight=` written as a literal sends `quad` to the
+function for that weight, so `wvar` is type-checked against it and only that routine is compiled;
+a weight held in a variable is a compile error (decision 0065, amendment of 2026-12-02). Each
+function keeps SciPy's parameters after `limit`, less `points=` and `wopts=`, and its `weight`
+parameter is never read.
+
+The checks before and after QUADPACK follow SciPy 1.18's `quad` and `_quad_weight`, and failures
+take its messages: `IntegrationError` where SciPy warns, a panic where it raises `ValueError`
+(decision 0065 point 3). The compiler reads this file for `<std>/integrate.byn`; a program cannot
+import it.
+"""
+
+from math import inf
+from integrate_fourier import qawfe, qawoe
+from integrate_oscillatory import moments
+from integrate_quad import IntegrationError, failure
+from integrate_quadpack import EPSILON
+from integrate_weighted import qawce, qawse
+
+
+def quad_cos[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    epsabs: f64 = 1.49e-8,
+    epsrel: f64 = 1.49e-8,
+    limit: int = 50,
+    weight: str = "cos",
+    wvar: f64 = 0.0,
+    maxp1: int = 50,
+    limlst: int = 50,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`quad(func, a, b, weight="cos", wvar=ω)`, which the checker sends here: the integral of
+    func(x) cos(ω x) and its error estimate. See `_trigonometric`."""
+    return _trigonometric(func, (a, b), args, (epsabs, epsrel), (limit, maxp1, limlst), (wvar, 1))
+
+
+def quad_sin[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    epsabs: f64 = 1.49e-8,
+    epsrel: f64 = 1.49e-8,
+    limit: int = 50,
+    weight: str = "sin",
+    wvar: f64 = 0.0,
+    maxp1: int = 50,
+    limlst: int = 50,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`quad(func, a, b, weight="sin", wvar=ω)`, which the checker sends here: the integral of
+    func(x) sin(ω x) and its error estimate. See `_trigonometric`."""
+    return _trigonometric(func, (a, b), args, (epsabs, epsrel), (limit, maxp1, limlst), (wvar, 2))
+
+
+def _trigonometric[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    ends: tuple[f64, f64],
+    args: tuple[*Ts],
+    tolerance: tuple[f64, f64],
+    limits: tuple[int, int, int],
+    trig: tuple[f64, int],
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """The integral of func(x) cos(ω x) (`integr` 1) or func(x) sin(ω x) (`integr` 2), as SciPy:
+    QAWO over a finite interval, with `limit` subintervals and `maxp1` rows of Chebyshev
+    moments; QAWF from `a` to ∞ over at most `limlst` cycles, each by QAWO, to `epsabs` alone;
+    and from −∞ to `b` QAWF of func(−x) from −`b`, negated for sine. `trig` is (ω, `integr`)
+    and `limits` is (`limit`, `maxp1`, `limlst`). Keeps 6 × `limit` + 25 × `maxp1` numbers,
+    and calls `func` at most 25 times a subinterval of each cycle."""
+    a, b = ends
+    epsabs, epsrel = tolerance
+    limit, maxp1, limlst = limits
+    omega, integr = trig
+    if a == b:
+        return (0.0, 0.0)
+    flip = b < a
+    low = min(a, b)
+    high = max(a, b)
+    assert not (low == -inf and high == inf), (
+        "Cannot integrate with this weight from -Inf to +Inf."
+    )
+    infinite = low == -inf or high == inf
+    result = 0.0
+    error = 0.0
+    ier = 6
+    if not infinite:
+        m = moments(maxp1)
+        piece = (low, high, omega, integr, 1.0)
+        result, error, ier = qawoe(func, args, piece, (epsabs, epsrel, limit), m, 1)
+    else:
+        start = low
+        reflect = 1.0
+        if low == -inf:
+            start = -high
+            reflect = -1.0
+        assert omega != 0.0, "weight='cos' or 'sin' with wvar=0 to infinity waits on card 76"
+        tail = (start, omega, integr, reflect)
+        result, error, ier = qawfe(func, args, tail, epsabs, (limlst, limit, maxp1))
+        if reflect < 0.0 and integr == 2:
+            result = -result
+    if flip:
+        result = -result
+    if ier == 6:
+        _invalid((epsabs, epsrel), maxp1, infinite)
+    if ier != 0:
+        raise IntegrationError(_cycle_failure(ier, limit) if infinite else failure(ier, limit))
+    return (result, error)
+
+
+def _invalid(tolerance: tuple[f64, f64], maxp1: int, cycles: bool):
+    """Panics with the message SciPy's `quad` raises as `ValueError` for QUADPACK's code 6 with
+    a weight, checking what SciPy checks, in its order, for every weight but the weight's own
+    check: `cycles` when the weight is `"cos"` or `"sin"` and a limit is infinite. Returns
+    when the code comes from that check, which the caller then makes."""
+    epsabs, epsrel = tolerance
+    if epsabs <= 0.0:
+        tight = epsrel < max(50.0 * EPSILON, 5e-29)
+        assert not tight, (
+            "If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and 50*(machine epsilon)."
+        )
+        assert not cycles, (
+            "Sine or cosine weighted integrals with infinite domain must have 'epsabs'>0."
+        )
+        assert False, "The input is invalid."
+    assert maxp1 >= 1, "Chebyshev moment limit maxp1 must be >=1."
+    assert not cycles, "Cycle limit limlst must be >=3."
+
+
+def _cycle_failure(ier: int, limit: int) -> str:
+    """SciPy's message for QUADPACK's code `ier` from QAWF, where codes 1, 4 and 7 speak of
+    cycles; the rest are QAGS's."""
+    if ier == 1:
+        return (
+            "The maximum number of cycles allowed has been achieved., e.e.\n  of "
+            + "subintervals (a+(k-1)c, a+kc) where c = (2*int(abs(omega)+1))\n  "
+            + "*pi/abs(omega), for k = 1, 2, ..., lst.  "
+            + "One can allow more cycles by increasing the value of limlst.  "
+            + "Look at info['ierlst'] with full_output=1."
+        )
+    if ier == 4:
+        return (
+            "The extrapolation table constructed for convergence acceleration\n  of "
+            + "the series formed by the integral contributions over the cycles, \n  does "
+            + "not converge to within the requested accuracy.  "
+            + "Look at \n  info['ierlst'] with full_output=1."
+        )
+    if ier == 7:
+        return (
+            "Bad integrand behavior occurs within one or more of the cycles.\n  "
+            + "Location and type of the difficulty involved can be determined from \n  "
+            + "the vector info['ierlist'] obtained with full_output=1."
+        )
+    return failure(ier, limit)
+
+
+def quad_cauchy[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    epsabs: f64 = 1.49e-8,
+    epsrel: f64 = 1.49e-8,
+    limit: int = 50,
+    weight: str = "cauchy",
+    wvar: f64 = 0.0,
+    maxp1: int = 50,
+    limlst: int = 50,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`quad(func, a, b, weight="cauchy", wvar=c)`, which the checker sends here: the Cauchy
+    principal value of the integral of func(x) / (x − c) and its error estimate, by QAWC with
+    at most `limit` subintervals. `c` may lie inside [a, b], or outside it, where the integral
+    is an ordinary one. `maxp1` is only checked and `limlst` is not read, as in SciPy. Keeps
+    5 × `limit` numbers and calls `func` at most 25 times a subinterval.
+
+    Panics with SciPy's message where SciPy raises `ValueError`: an infinite limit, `c` equal
+    to `a` or `b`, or a tolerance or `maxp1` that QUADPACK rejects."""
+    if a == b:
+        return (0.0, 0.0)
+    flip = b < a
+    low = min(a, b)
+    high = max(a, b)
+    assert not (low == -inf or high == inf), (
+        "Cannot integrate with this weight over an infinite interval."
+    )
+    result, error, ier = qawce(func, args, (low, high, wvar), (epsabs, epsrel), limit)
+    if flip:
+        result = -result
+    if ier == 6:
+        _invalid((epsabs, epsrel), maxp1, False)
+        assert wvar != low and wvar != high, (
+            "Parameter 'wvar' must not equal integration limits 'a' or 'b'."
+        )
+        assert False, "The input is invalid."
+    if ier != 0:
+        raise IntegrationError(failure(ier, limit))
+    return (result, error)
+
+
+def quad_alg[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    epsabs: f64 = 1.49e-8,
+    epsrel: f64 = 1.49e-8,
+    limit: int = 50,
+    weight: str = "alg",
+    wvar: tuple[f64, f64] = (0.0, 0.0),
+    maxp1: int = 50,
+    limlst: int = 50,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`quad(func, a, b, weight="alg", wvar=(α, β))`, which the checker sends here: the
+    integral of func(x) (x − a)^α (b − x)^β. See `_algebraic`."""
+    return _algebraic(func, (a, b), args, (epsabs, epsrel), (limit, maxp1), (wvar, 1))
+
+
+def quad_alg_loga[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    epsabs: f64 = 1.49e-8,
+    epsrel: f64 = 1.49e-8,
+    limit: int = 50,
+    weight: str = "alg-loga",
+    wvar: tuple[f64, f64] = (0.0, 0.0),
+    maxp1: int = 50,
+    limlst: int = 50,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`quad(func, a, b, weight="alg-loga", wvar=(α, β))`, which the checker sends here: the
+    integral of func(x) (x − a)^α (b − x)^β log(x − a). See `_algebraic`."""
+    return _algebraic(func, (a, b), args, (epsabs, epsrel), (limit, maxp1), (wvar, 2))
+
+
+def quad_alg_logb[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    epsabs: f64 = 1.49e-8,
+    epsrel: f64 = 1.49e-8,
+    limit: int = 50,
+    weight: str = "alg-logb",
+    wvar: tuple[f64, f64] = (0.0, 0.0),
+    maxp1: int = 50,
+    limlst: int = 50,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`quad(func, a, b, weight="alg-logb", wvar=(α, β))`, which the checker sends here: the
+    integral of func(x) (x − a)^α (b − x)^β log(b − x). See `_algebraic`."""
+    return _algebraic(func, (a, b), args, (epsabs, epsrel), (limit, maxp1), (wvar, 3))
+
+
+def quad_alg_log[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    epsabs: f64 = 1.49e-8,
+    epsrel: f64 = 1.49e-8,
+    limit: int = 50,
+    weight: str = "alg-log",
+    wvar: tuple[f64, f64] = (0.0, 0.0),
+    maxp1: int = 50,
+    limlst: int = 50,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`quad(func, a, b, weight="alg-log", wvar=(α, β))`, which the checker sends here: the
+    integral of func(x) (x − a)^α (b − x)^β log(x − a) log(b − x). See `_algebraic`."""
+    return _algebraic(func, (a, b), args, (epsabs, epsrel), (limit, maxp1), (wvar, 4))
+
+
+def _algebraic[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    ends: tuple[f64, f64],
+    args: tuple[*Ts],
+    tolerance: tuple[f64, f64],
+    limits: tuple[int, int],
+    form: tuple[tuple[f64, f64], int],
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """The integral of func(x) (x − a)^α (b − x)^β, times log(x − a) for `integr` 2,
+    log(b − x) for 3 and both for 4, by QAWS with at most `limit` subintervals, as SciPy. `form`
+    is ((α, β), `integr`) and `limits` is (`limit`, `maxp1`); `maxp1` is only checked. With
+    `a > b`, as in SciPy, the weight is taken on [b, a] and the result negated. Keeps
+    5 × `limit` numbers and calls `func` at most 25 times a subinterval.
+
+    Panics with SciPy's message where SciPy raises `ValueError`: an infinite limit, α or β
+    below −1, or a tolerance, `limit` or `maxp1` that QUADPACK rejects. α or β of exactly −1,
+    which QUADPACK also rejects, gives SciPy's "The input is invalid."."""
+    a, b = ends
+    epsabs, epsrel = tolerance
+    limit, maxp1 = limits
+    powers, integr = form
+    alpha, beta = powers
+    if a == b:
+        return (0.0, 0.0)
+    flip = b < a
+    low = min(a, b)
+    high = max(a, b)
+    assert not (low == -inf or high == inf), (
+        "Cannot integrate with this weight over an infinite interval."
+    )
+    weight = (low, high, alpha, beta, integr)
+    result, error, ier = qawse(func, args, weight, (epsabs, epsrel), limit)
+    if flip:
+        result = -result
+    if ier == 6:
+        _invalid((epsabs, epsrel), maxp1, False)
+        assert not (min(alpha, beta) < -1.0), (
+            "wvar parameters (alpha, beta) must both be >= -1."
+        )
+        assert False, "The input is invalid."
+    if ier != 0:
+        raise IntegrationError(failure(ier, limit))
+    return (result, error)

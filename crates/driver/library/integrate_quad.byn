@@ -373,7 +373,7 @@ def _breaks(points: list[f64], a: f64, b: f64) -> Array[f64, 1]:
     return inside[:n].copy()
 
 
-def _failure(ier: int, limit: int) -> str:
+def failure(ier: int, limit: int) -> str:
     """SciPy's message for QUADPACK's code `ier`, 1 to 5."""
     if ier == 1:
         return (
@@ -477,7 +477,7 @@ def quad[*Ts](
     if ier == 6:
         _invalid((epsabs, epsrel), limit, points, (low, high))
     if ier != 0:
-        raise IntegrationError(_failure(ier, limit))
+        raise IntegrationError(failure(ier, limit))
     if flip:
         result = -result
     return (result, error)
