@@ -301,10 +301,11 @@ raw = values.tobytes()                                     # an Array[u8, 1]
 - **Both copy.** `numpy.frombuffer` gives a view of the buffer; a Baryon array owns its memory,
   so the result is a new array, and changing it leaves `data` as it was. This is the one
   departure from NumPy. Each costs one copy of the bytes, with no work per element.
-- A `count` or an `offset` outside `data` panics, as a slice out of range does. So do bytes
-  after the offset that are not a whole number of elements when no `count` is given, where
-  NumPy raises `ValueError`: no call here can fail in a way a program would handle, so neither
+- A `count` or an `offset` outside `data` panics, as a slice out of range does, so neither call
   has a `Raises`.
+- For now, bytes after the offset that are not a whole number of elements, with no `count`,
+  panic too, where NumPy raises `ValueError`. The card did not state this case: it is a
+  current reading the chief designer may overrule.
 
 Not part of this amendment: reading a number written as text from bytes, which is the question
 of [decision 0037](0037-reading-numbers-from-text.md), and a view of the bytes that shares
