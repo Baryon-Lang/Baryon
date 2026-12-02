@@ -28,8 +28,8 @@ impl<'db> Builder<'db> {
         if matches!(&call.callee, types::Callee::Builtin(name) if name == "subprocess.run") {
             return self.subprocess_run(place, &given, node);
         }
-        if matches!(&call.callee, types::Callee::Builtin(name) if name == "Array.fromfile") {
-            return self.array_fromfile(place, &given, node);
+        if matches!(&call.callee, types::Callee::Builtin(name) if name.starts_with("Array.from")) {
+            return self.array_from(place, &given, node);
         }
         if let types::Callee::Builtin(name) = &call.callee
             && name.starts_with("fits.")

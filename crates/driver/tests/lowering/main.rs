@@ -8,6 +8,7 @@
 
 use driver::Session;
 
+mod bytes;
 mod calls;
 mod dicts;
 mod files;

@@ -175,7 +175,7 @@ impl<'db> Function<'_, '_, 'db> {
     /// `offset` bytes into an element: the type itself, each element of a `Fixed` array, and
     /// each field of a struct. Fails for a type a file cannot be read into, such as an enum,
     /// whose bytes could name no member; the checker reports those first.
-    fn bool_offsets(
+    pub(crate) fn bool_offsets(
         &self,
         ty: Type<'db>,
         offset: u64,

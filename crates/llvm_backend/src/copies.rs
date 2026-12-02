@@ -175,7 +175,7 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// Runs `body` once for each index from 0 up to `count`, an `i64`, passing the index.
-    fn counted_loop(
+    pub(crate) fn counted_loop(
         &mut self,
         count: &str,
         body: &mut dyn FnMut(&mut Self, &str) -> Result<(), Unsupported>,
