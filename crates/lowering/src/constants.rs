@@ -196,13 +196,17 @@ impl<'db> Builder<'db> {
         declared: Type<'db>,
         ty: Type<'db>,
     ) -> Option<Constant<'db>> {
+        let converts = |callee: &types::Callee<'db>| {
+            let types::Callee::Conversion(to) = callee else {
+                return false;
+            };
+            *to == declared
+        };
         let literal = match self.typed.call(default) {
-            Some(call) if matches!(call.callee, types::Callee::Conversion(to) if to == declared) => {
-                match call.arguments.as_slice() {
-                    [Some(argument)] => argument.0,
-                    _ => return None,
-                }
-            }
+            Some(call) if converts(&call.callee) => match call.arguments.as_slice() {
+                [Some(argument)] => argument.0,
+                _ => return None,
+            },
             _ => default,
         };
         let number = self.is_literal(literal)
