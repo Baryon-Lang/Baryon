@@ -10,8 +10,8 @@ design matrix, the `k + 1` B-splines not zero at it, scaled by its weight.
 FITPACK's order, as SciPy 1.18's `qr_reduce` does, then back-substitutes (`fpback`).
 `method="norm-eq"` forms the normal equations `AᵀA c = Aᵀy` in LAPACK's banded storage and
 solves them by a banded Cholesky factorization, `dpbtf2` and `dpbtrs`. Both follow SciPy
-operation for operation; the rotation is LAPACK's `dlartg`, and the Cholesky updates round as OpenBLAS's
-`daxpy` and `ddot` do, with `fma`.
+operation for operation; the rotation is LAPACK's `dlartg`, and the Cholesky updates round as
+OpenBLAS's `daxpy` and `ddot` do, with `fma`.
 
 The compiler reads this file for `<std>/interpolate.byn`, which re-exports `make_lsq_spline`
 (decision 0062); a program cannot import it.
