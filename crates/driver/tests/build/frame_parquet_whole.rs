@@ -1,6 +1,7 @@
 //! `read_parquet` reads a column of 32-bit whole numbers straight into a field of another
 //! width or sign (roadmap 3.14.6.3), built and run on `types_snappy.parquet`: the numbers
 //! that fit are read, and one that does not, or a missing one, is an error that names its row.
+//! A second test reads the columns of 64-bit unsigned numbers the same way.
 
 use super::{baryon_build, package};
 use std::fs;
@@ -112,6 +113,90 @@ fn whole_numbers_are_read_into_other_widths() {
          1   68  19452  4128445427   45\n\
          2  136  17218  3921280790  -67\n\
          None 50223 None 63\n"
+    );
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
+}
+
+/// Reads columns of `types_snappy.parquet` into fields of `u64`: one the file marks
+/// unsigned, with missing values; then two of signed numbers, of 64 and of 32 bits, that
+/// hold one below 0 after a missing value; then the first into a field with no `None`.
+const UNSIGNED: &str = r#"
+class Marked(Struct):
+    s: u64 | None
+    r: u64
+
+
+class Wide(Struct):
+    d: u64 | None
+
+
+class Signed(Struct):
+    c: u64 | None
+
+
+class Gap(Struct):
+    s: u64
+
+
+def show(which: int) -> Raises[None, OSError | ValueError]:
+    if which == 0:
+        frame: DataFrame[Marked] = DataFrame.read_parquet("types_snappy.parquet")
+        print(frame.head(10))
+        print(frame["r"].sum(), len(frame))
+    elif which == 1:
+        wide: DataFrame[Wide] = DataFrame.read_parquet("types_snappy.parquet")
+    elif which == 2:
+        signed: DataFrame[Signed] = DataFrame.read_parquet("types_snappy.parquet")
+    else:
+        gap: DataFrame[Gap] = DataFrame.read_parquet("types_snappy.parquet")
+
+
+def main() -> None:
+    for which in range(4):
+        try:
+            show(which)
+        except ValueError as error:
+            print(error.message)
+        except OSError as error:
+            print(error)
+"#;
+
+/// A column of `u64` with missing values has each value in its own row, past the greatest
+/// `i64` included, and 0 is not put where one is missing. A number below 0 in a column the
+/// file does not mark unsigned is an error naming its row in the file, which counts the
+/// missing values before it. The values are those of `types.csv`.
+#[test]
+fn unsigned_numbers_of_64_bits_are_read() {
+    let directory = package("frame_parquet_unsigned", &[("main.byn", UNSIGNED)]).unwrap();
+    let file = fs::read(Path::new(FIXTURES).join("types_snappy.parquet")).unwrap();
+    fs::write(directory.join("types_snappy.parquet"), file).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let ran = Command::new(&executable)
+        .current_dir(&*directory)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
+    let missing = "the value is missing, and the column's type has no None";
+    let below = "could not read a number below 0 as u64";
+    let expected = format!(
+        "\
+\x20                     s           r
+0                     7  2797234027
+1                     7  4128445427
+2                     7  3921280790
+3                  <NA>  2378729033
+4                     7  1663713977
+5                  <NA>  2005809227
+6                  <NA>  1479526257
+7   6871217008278717785  1870786570
+8                  <NA>   108594758
+9  16429111333419764429  3456894721
+279275416375 120
+types_snappy.parquet: column 'd', row 6: {below}
+types_snappy.parquet: column 'c', row 2: {below}
+types_snappy.parquet: column 's', row 4: {missing}
+"
     );
     assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
 }
