@@ -227,7 +227,7 @@ impl<'db> Builder<'db> {
             (Some(("list", "pop")), [list]) => self.list_pop(place, *list, node),
             (Some(("dict", method)), _) => self.dict_method(place, method, arguments, node),
             (Some(("Array" | "Fixed", method)), _) => {
-                self.array_method(place, method, arguments, node);
+                self.array_call(place, method, arguments, node);
             }
             (Some(("math", member)), _) => self.math_function(place, member, arguments, node),
             (Some((owner, member)), _) if STANDARD_OWNERS.contains(&owner) => {

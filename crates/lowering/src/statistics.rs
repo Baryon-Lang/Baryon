@@ -347,7 +347,13 @@ impl<'db> Builder<'db> {
     /// A view of the whole array at `values`, of type `ty`, with a new dimension of length 1
     /// inserted at `axis`, as `NumPy`'s `keepdims=True` leaves it, so it broadcasts along that
     /// dimension against the array it was reduced from.
-    fn with_new_axis(&mut self, values: Place, ty: Type<'db>, axis: u32, node: NodeId) -> Place {
+    pub(crate) fn with_new_axis(
+        &mut self,
+        values: Place,
+        ty: Type<'db>,
+        axis: u32,
+        node: NodeId,
+    ) -> Place {
         let int = self.int_type();
         let constant = |builder: &mut Self, value: i128| {
             let local = builder.temporary(int, node);

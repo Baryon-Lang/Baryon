@@ -7,7 +7,8 @@
 //! degrees of freedom" subtracted from the count, is an `int` keyword argument, so
 //! `a.var(ddof=1)` is the sample variance. An axis, written as for `a.sum(axis=k)`, positional
 //! or `axis=`, reduces along that axis only and takes floats; the result's type is
-//! `a.sum(axis=k)`'s. Any other argument is an error.
+//! `a.sum(axis=k)`'s. `keepdims=True` keeps each reduced axis with length 1, as for `a.sum`. Any
+//! other argument is an error.
 
 use super::Body;
 use super::calls::Arguments;
@@ -49,7 +50,7 @@ impl<'db> Body<'db> {
             };
             return self.lowerer.error(node, &message, label, Some(hint));
         };
-        let Some((axis, ddof)) = self.statistic_arguments(name, arguments) else {
+        let Some((axis, ddof, keepdims)) = self.statistic_arguments(name, arguments) else {
             self.untyped(arguments);
             let message = if name == "mean" {
                 "`mean` takes no arguments or one axis".to_owned()
@@ -94,30 +95,31 @@ impl<'db> Body<'db> {
             let found = self.expression(ddof, Some(int));
             self.expect(ddof, int, found, "`ddof` is");
         }
-        result
+        self.kept(base, result, keepdims)
     }
 
-    /// The axis and `ddof` arguments of the statistics method `name`, each `None` when not
-    /// given: at most one positional argument, the axis, and the keywords `axis` and, except
-    /// for `mean`, `ddof`. `None` for any other arguments.
+    /// The axis, `ddof` and `keepdims` arguments of the statistics method `name`, each `None`
+    /// when not given: at most one positional argument, the axis, and the keywords `axis`,
+    /// `keepdims` and, except for `mean`, `ddof`. `None` for any other arguments.
     fn statistic_arguments(
         &self,
         name: &str,
         arguments: &Arguments,
-    ) -> Option<(Option<NodeId>, Option<NodeId>)> {
+    ) -> Option<(Option<NodeId>, Option<NodeId>, Option<NodeId>)> {
         let mut axis = match arguments.positional.as_slice() {
             [] => None,
             [axis] => Some(*axis),
             _ => return None,
         };
-        let mut ddof = None;
+        let (mut ddof, mut keepdims) = (None, None);
         for &(keyword, value) in &arguments.keywords {
             match self.tree.text(keyword, self.text) {
                 "axis" if axis.is_none() => axis = Some(value),
                 "ddof" if name != "mean" && ddof.is_none() => ddof = Some(value),
+                "keepdims" if keepdims.is_none() => keepdims = Some(value),
                 _ => return None,
             }
         }
-        Some((axis, ddof))
+        Some((axis, ddof, keepdims))
     }
 }
