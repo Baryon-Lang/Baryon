@@ -362,12 +362,12 @@ error: `k` is not a constant
 3 |     c = a.max(axis=k)
   |                    ^ used in a constant expression
 
-error: `min` takes no arguments or one axis
- --> main.byn:4:9
+error: `keepdims` must be written `True` or `False`
+ --> main.byn:4:24
   |
 4 |     d = a.min(keepdims=1)
-  |         ^^^^^^^^^^^^^^^^^ wrong arguments
-  = note: the axis is a constant whole number, such as `a.sum(axis=0)` or `a.max(axis=-1)` for the last
+  |                        ^ not a constant
+  = note: the result's rank depends on `keepdims`, so the compiler must know it
 
 error: `sum` takes no arguments or one axis
  --> main.byn:5:9

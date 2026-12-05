@@ -2,6 +2,9 @@
 //! print what `NumPy` 2.5 prints for the same program, bit for bit, and a `min` along an empty
 //! axis panics as `NumPy`'s raises.
 
+/// `keepdims=True` on the reductions (roadmap 1.14.19).
+mod kept;
+
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;
 use std::process::Command;

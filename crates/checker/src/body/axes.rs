@@ -7,6 +7,10 @@
 //! `Array[T, R - 1]`, a `Fixed` array without that length, or one `T` when the array has rank 1,
 //! the same as `a.sum()`. A sum of `bool` elements counts the `True` ones, an `int`, along an
 //! axis or not, as in `NumPy`.
+//!
+//! `keepdims=True` (roadmap 1.14.19) keeps each reduced axis with length 1, as `NumPy`'s does, so
+//! the result has the array's rank and broadcasts against it. It is written `True` or `False`,
+//! for the same reason the axis is a constant, and it is built for an `Array`.
 
 use super::Body;
 use super::calls::Arguments;
@@ -18,23 +22,95 @@ const AXIS: &str = "the axis is a constant whole number, such as `a.sum(axis=0)`
                     `a.max(axis=-1)` for the last";
 
 impl<'db> Body<'db> {
-    /// The axis argument of `a.sum(...)`, `a.min(...)` or `a.max(...)`: one positional
-    /// argument or one `axis=` keyword. `None` when there is none, or when the arguments are
-    /// anything else, which [`axis_reduction`](Self::axis_reduction) then reports.
-    pub(super) fn axis_argument(&self, arguments: &Arguments) -> Option<NodeId> {
-        match (
-            arguments.positional.as_slice(),
-            arguments.keywords.as_slice(),
-        ) {
-            ([axis], []) => Some(*axis),
-            ([], [(name, axis)]) if self.tree.text(*name, self.text) == "axis" => Some(*axis),
-            _ => None,
+    /// The axis and `keepdims` arguments of `a.sum(...)`, `a.min(...)` or `a.max(...)`, each
+    /// `None` when not given: at most one positional argument, the axis, and the keywords `axis`
+    /// and `keepdims`. `None` for any other arguments.
+    fn reduction_arguments(
+        &self,
+        arguments: &Arguments,
+    ) -> Option<(Option<NodeId>, Option<NodeId>)> {
+        let mut axis = match arguments.positional.as_slice() {
+            [] => None,
+            [axis] => Some(*axis),
+            _ => return None,
+        };
+        let mut keepdims = None;
+        for &(keyword, value) in &arguments.keywords {
+            match self.tree.text(keyword, self.text) {
+                "axis" if axis.is_none() => axis = Some(value),
+                "keepdims" if keepdims.is_none() => keepdims = Some(value),
+                _ => return None,
+            }
+        }
+        Some((axis, keepdims))
+    }
+
+    /// `a.sum(...)`, `a.min(...)` or `a.max(...)` with arguments, on `base`, an array whose
+    /// reduction has the type `element`, called `name`: along an axis, with `keepdims`, or both.
+    pub(super) fn axis_or_whole(
+        &mut self,
+        node: NodeId,
+        (base, element): (Type<'db>, Type<'db>),
+        name: &str,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let Some((axis, keepdims)) = self.reduction_arguments(arguments) else {
+            return self.axis_reduction(node, (base, element), name, None, arguments);
+        };
+        let reduced = match axis {
+            Some(_) => self.axis_reduction(node, (base, element), name, axis, arguments),
+            None => element,
+        };
+        self.kept(base, reduced, keepdims)
+    }
+
+    /// The type of a reduction of the array `base` once `keepdims`, the argument of that name if
+    /// there is one, is applied to `reduced`, the type without it. `keepdims=True` gives an
+    /// `Array` of `base`'s rank, each reduced axis kept with length 1; `False`, or no argument,
+    /// gives `reduced`.
+    pub(super) fn kept(
+        &mut self,
+        base: Type<'db>,
+        reduced: Type<'db>,
+        keepdims: Option<NodeId>,
+    ) -> Type<'db> {
+        let Some(keepdims) = keepdims else {
+            return reduced;
+        };
+        let boolean = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
+        self.expression(keepdims, Some(boolean));
+        let element = match reduced.kind(self.db) {
+            TypeKind::Unknown => return reduced,
+            TypeKind::Array { element, .. } => *element,
+            _ => reduced,
+        };
+        match (self.tree.kind(keepdims), base.kind(self.db)) {
+            (SyntaxKind::False, _) => reduced,
+            (SyntaxKind::True, TypeKind::Array { rank, .. }) => {
+                let rank = *rank;
+                Type::new(self.db, TypeKind::Array { element, rank })
+            }
+            (SyntaxKind::True, _) => {
+                let message = format!("`keepdims=True` on `{}` is not built", self.show(base));
+                self.lowerer.error(
+                    keepdims,
+                    &message,
+                    "not an `Array`",
+                    Some("a `Fixed` array reduces without `keepdims`, or with `keepdims=False`"),
+                )
+            }
+            _ => self.lowerer.error(
+                keepdims,
+                "`keepdims` must be written `True` or `False`",
+                "not a constant",
+                Some("the result's rank depends on `keepdims`, so the compiler must know it"),
+            ),
         }
     }
 
     /// `a.sum(axis=k)`, `a.min(axis=k)` or `a.max(axis=k)` on `base`, an array with `element`
-    /// type, called `name`: the array of reductions along axis `k`. `axis` is the argument
-    /// [`axis_argument`](Self::axis_argument) found, or `None` for other arguments.
+    /// type, called `name`: the array of reductions along axis `k`. `axis` is the axis argument,
+    /// or `None` for arguments the method does not take, which this reports.
     pub(super) fn axis_reduction(
         &mut self,
         node: NodeId,
