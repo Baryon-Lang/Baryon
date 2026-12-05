@@ -190,3 +190,139 @@ error: `fma` does not take arrays yet
    = note: call `fma` on each element in a loop"
     );
 }
+
+/// A library file of the test's own, under `<std>/`, whose `@elementwise` marks each break one
+/// rule: `Raises`, a parameter that is not a number, a type parameter and a default value.
+const MARKS: &str = r"
+@elementwise
+def failing(x: f64) -> Raises[f64, ValueError]:
+    return x
+
+
+@elementwise
+def text(x: str) -> f64:
+    return 1.0
+
+
+@elementwise
+def generic[T: Float](x: T) -> T:
+    return x
+
+
+@elementwise
+def defaulted(x: f64, y: f64 = 1.0) -> f64:
+    return x
+";
+
+/// `@elementwise` in the library: each mark that does not fit is reported at its decorator, a
+/// mark in a program's own file is an error, and a call of a marked function keeps the rules
+/// of arrays: a `Fixed` array and an `Array` do not combine, and each element must have the
+/// parameter's type, so an `int` array does not fit an `f64` parameter, as an `int` does not.
+#[test]
+fn elementwise_marks_are_checked() {
+    let program = r"
+from special import expit, xlogy
+
+Row = Fixed[f64, (3,)]
+
+
+@elementwise
+def mine(x: f64) -> f64:
+    return x
+
+
+def wave(a: Array[f64, 1], v: Row, g: Array[f64, 2]):
+    s: Row = expit(v)
+    t: Array[f64, 2] = xlogy(g, a)
+    u = xlogy(v, a)
+    w = expit(Array([1, 2]))
+";
+    let mut session = Session::new();
+    let files = [("<std>/elementwise_test.byn", MARKS), ("main.byn", program)];
+    for (path, text) in files {
+        let added = session.add_file(path, text.strip_prefix('\n').unwrap_or(text));
+        assert!(added.is_ok(), "{path} was not added");
+    }
+    let rendered: Vec<String> = session
+        .check()
+        .iter()
+        .map(|diagnostic| diagnostics::render(diagnostic, &session).to_string())
+        .collect();
+    assert_eq!(rendered.join("\n\n"), "\
+error: an `@elementwise` function cannot have `Raises`
+ --> <std>/elementwise_test.byn:1:1
+  |
+1 | @elementwise
+  | ^^^^^^^^^^^^ its signature has `Raises`
+  = note: one failing element would leave the array half computed; return NaN or another value instead, as NumPy's functions do
+
+error: an `@elementwise` function takes numbers and returns a number or a `bool`
+ --> <std>/elementwise_test.byn:6:1
+  |
+6 | @elementwise
+  | ^^^^^^^^^^^^ not a function of numbers
+  = note: each parameter is an integer, float or complex number with no mode and no default
+
+error: an `@elementwise` method or generic function is not built yet
+  --> <std>/elementwise_test.byn:11:1
+   |
+11 | @elementwise
+   | ^^^^^^^^^^^^ a method or a generic function
+   = note: mark a function of concrete number types at the top level of the module
+
+error: an `@elementwise` function takes numbers and returns a number or a `bool`
+  --> <std>/elementwise_test.byn:16:1
+   |
+16 | @elementwise
+   | ^^^^^^^^^^^^ not a function of numbers
+   = note: each parameter is an integer, float or complex number with no mode and no default
+
+error: `xlogy` cannot combine `Fixed[f64, (3,)]` and `Array[f64, 1]`
+  --> main.byn:14:9
+   |
+14 |     u = xlogy(v, a)
+   |         ^^^^^^^^^^^ shapes do not match
+   = note: an `Array` and a `Fixed` array do not combine
+
+error: `x` has type `f64`, found `Array[i64, 1]`
+  --> main.byn:15:15
+   |
+15 |     w = expit(Array([1, 2]))
+   |               ^^^^^^^^^^^^^ type `Array[i64, 1]`
+
+error: `@elementwise` is for the standard library
+ --> main.byn:6:1
+  |
+6 | @elementwise
+  | ^^^^^^^^^^^^ a function of a program's own
+  = note: apply a function to each element with a loop, or call a `math` function, which takes arrays");
+}
+
+/// A call of an `@elementwise` library function is a node of the expression it stands in, as a
+/// `math` function is, calling the function on each element: `2.0 * expit(g) + 1.0` is one
+/// tree, and `xlogy(g, a)` broadcasts a vector against a matrix.
+#[test]
+fn elementwise_calls_are_nodes_of_one_expression() {
+    let program = r"
+from special import expit, xlogy
+
+
+def wave(a: Array[f64, 1], g: Array[f64, 2]) -> Array[f64, 2]:
+    return 2.0 * expit(g) + xlogy(g, a)
+";
+    assert_eq!(
+        lower(program, "wave"),
+        "\
+fn(_1: Array[f64, 1], _2: Array[f64, 2]) -> Array[f64, 2] {
+    let _0: Array[f64, 2]; // return
+    let _1: Array[f64, 1]; // parameter a
+    let _2: Array[f64, 2]; // parameter g
+
+    bb0: {
+        _0 = elementwise Add(Multiply(2.0_f64, each expit(copy _2)), each xlogy(copy _2, copy _1));
+        return;
+    }
+}
+"
+    );
+}
