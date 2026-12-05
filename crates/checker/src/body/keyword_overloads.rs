@@ -24,6 +24,25 @@ impl Body<'_> {
     /// The names of the required keyword parameters of the function whose name is `overload` in
     /// `file`: those written after `*` with no default.
     pub(super) fn required_keywords(&self, file: File, overload: NodeId) -> Vec<String> {
+        self.keyword_only(file, overload, true)
+    }
+
+    /// How many parameters of the function whose name is `overload` in `file` can be passed by
+    /// position: those written before `*`. A call with more positional arguments does not fit
+    /// it, though the signature has parameters enough, as `minimize_scalar(f, [0.0, 1.0])` does
+    /// not fit the overload `minimize_scalar(fun, *, bounds, ...)`.
+    pub(super) fn positional_parameters(
+        &self,
+        file: File,
+        overload: NodeId,
+        signature: &Signature<'_>,
+    ) -> usize {
+        signature.parameters.len() - self.keyword_only(file, overload, false).len()
+    }
+
+    /// The names of the keyword-only parameters of the function whose name is `overload` in
+    /// `file`, those written after `*`: only those with no default when `required`.
+    fn keyword_only(&self, file: File, overload: NodeId, required: bool) -> Vec<String> {
         let tree = self.db.parse(file).tree();
         let text = file.source(self.db).text();
         tree.children_with(tree.root(), Role::Body)
@@ -31,7 +50,7 @@ impl Body<'_> {
             .and_then(|definition| tree.child(definition, Role::Parameters))
             .into_iter()
             .flat_map(|parameters| tree.children_with(parameters, Role::KeywordOnly))
-            .filter(|&parameter| tree.child(parameter, Role::Default).is_none())
+            .filter(|&parameter| !required || tree.child(parameter, Role::Default).is_none())
             .filter_map(|parameter| {
                 Some(
                     tree.text(tree.child(parameter, Role::Name)?, text)

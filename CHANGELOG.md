@@ -46,6 +46,13 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   must be written out. A literal that a library function without overloads does not list, such
   as `curve_fit(..., method="trf")`, is now a compile error too, as it is for overloaded names
   ([Least squares](docs/reference/optimize.md#least-squares), decision 0071, roadmap 3.20.2).
+- `optimize.minimize_scalar` finds the minimum of a function of one variable by Brent's
+  method, the golden-section search or the bounded method, from SciPy's bracket walk, two or
+  three points, or `bounds`, giving SciPy's result to the last bit in a `MinimizeScalarResult`.
+  A positional argument no longer fits an overload's keyword-only parameter, which made
+  `minimize_scalar(f, [0.0, 1.0])` ambiguous
+  ([Minimizing a function of one variable](docs/reference/optimize.md#minimizing-a-function-of-one-variable),
+  decision 0071, roadmap 3.20.1).
 - `optimize.root_scalar` reaches every built root finder through one name, with the method
   written as a literal: `"bisect"`, `"brentq"`, `"brenth"` and `"ridder"` with `bracket=`, and
   `"secant"`, `"newton"` and `"halley"` with `x0=`. `"newton"` without `fprime` finds the

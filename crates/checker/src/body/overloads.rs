@@ -121,6 +121,9 @@ impl<'db> Body<'db> {
                 signature.type_parameters.is_empty() || lists(listed) || **keyed
             })
             .map(|(pair, _)| pair)
+            .filter(|((overload, signature), _)| {
+                arguments.positional.len() <= self.positional_parameters(file, *overload, signature)
+            })
             .filter_map(|((overload, signature), listed)| {
                 self.ranks(signature, listed, &given, arguments)
                     .map(|ranks| (*overload, ranks))
