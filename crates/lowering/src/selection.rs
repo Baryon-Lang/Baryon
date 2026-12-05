@@ -4,6 +4,9 @@
 //! array, built by plain loops: a mask is counted first, so the result is allocated once. A
 //! mask that may hold `None`, as a comparison with an array with missing values gives,
 //! chooses where it is `True`, as in pandas.
+//!
+//! The chosen elements are assigned one value, `a[mask] = 0.0`, an array of values,
+//! `a[mask] = values`, or changed in place, `a[mask] += 1.0` (roadmap 1.14.11).
 
 use crate::builder::Builder;
 use mir::{BinaryOperator, Check, Constant, Local, Operand, Place, Projection, Rvalue};
@@ -85,7 +88,8 @@ impl<'db> Builder<'db> {
     }
 
     /// `a[mask] = value` or `a[positions] = value`: sets every chosen element of `a` to the one
-    /// `value`, which is computed once, before anything is written.
+    /// `value`, which is computed once, before anything is written. A `value` that is an
+    /// array gives each chosen element its own ([`Builder::selection_put`]).
     pub(crate) fn selection_store(&mut self, target: NodeId, value: NodeId) {
         let (Some(array), Some(index)) = (
             self.tree.child(target, Role::Value),
@@ -95,26 +99,16 @@ impl<'db> Builder<'db> {
         };
         let array_type = self.ty(array);
         let element = self.element(array_type);
+        if self.is_array(self.ty(value)) {
+            return self.selection_put(target, (array, index), value);
+        }
         let stored = self.temporary(element, value);
         let operand = self.operand_as(value, element);
         self.assign(Place::from(stored), Rvalue::Use(operand), value);
         let destination = self.borrow(array);
         let length = self.length(&destination, array_type, 0, target);
-        let optional = self.optional_array_element(index).is_some();
-        let (by, chosen, masked) = if optional {
-            // A mask that may hold `None` sets where it is `True`, as a plain mask.
-            let Some(mask) = self.chosen_mask(length.clone(), index) else {
-                return;
-            };
-            (Place::from(mask), length.clone(), true)
-        } else {
-            let (by, by_type) = self.chooser(index);
-            let chosen = self.length(&by, by_type, 0, index);
-            let masked = self.element(by_type) == self.boolean_type();
-            if masked {
-                self.same_length(0, length.clone(), chosen.clone(), index);
-            }
-            (by, chosen, masked)
+        let Some((by, chosen, masked)) = self.store_chooser(index, &length) else {
+            return;
         };
         self.loop_nest(
             &[chosen],
@@ -138,6 +132,186 @@ impl<'db> Builder<'db> {
                 }
             },
         );
+    }
+
+    /// The array that says which elements a store to `a[index]` writes, with the length to
+    /// loop over and whether it is a mask: a mask of `bool`s, checked to be as long as `a`,
+    /// whose length is `length`, or `i64` positions. A mask that may hold `None` sets where
+    /// it is `True`, as a plain mask. `None` after an error was reported.
+    fn store_chooser(
+        &mut self,
+        index: NodeId,
+        length: &Operand<'db>,
+    ) -> Option<(Place, Operand<'db>, bool)> {
+        if self.optional_array_element(index).is_some() {
+            let mask = self.chosen_mask(length.clone(), index)?;
+            return Some((Place::from(mask), length.clone(), true));
+        }
+        let (by, by_type) = self.chooser(index);
+        let chosen = self.length(&by, by_type, 0, index);
+        let masked = self.element(by_type) == self.boolean_type();
+        if masked {
+            self.same_length(0, length.clone(), chosen.clone(), index);
+        }
+        Some((by, chosen, masked))
+    }
+
+    /// `a[mask] = values` or `a[positions] = values` with `values` an array (roadmap
+    /// 1.14.11): each chosen element takes the next element of `values`, as in `NumPy`. The
+    /// writing is done by `put_where` or `put_at` of `<std>/arrays.byn`, after a
+    /// [`Check::SameLength`] that panics, before anything is written, unless `values` has
+    /// one element for each chosen element or one for all, which `NumPy` broadcasts.
+    /// `values` is computed first, and copied when it is `a` itself or a view of it, so
+    /// that every element read is the one from before the store. Cost: a mask is read
+    /// twice, once to count and once to write.
+    fn selection_put(&mut self, target: NodeId, (array, index): (NodeId, NodeId), value: NodeId) {
+        let array_type = self.ty(array);
+        let mut values = self.borrow(value);
+        let destination = self.borrow(array);
+        if values.local == destination.local {
+            let count = self.length(&values, self.ty(value), 0, value);
+            let copy = self.temporary(array_type, value);
+            let new = Rvalue::NewArray(array_type, vec![count.clone()]);
+            self.assign(Place::from(copy), new, value);
+            self.drop_later(copy);
+            self.loop_nest(&[count], &mut Vec::new(), value, &mut |builder, indices| {
+                let from = values.clone().project(Projection::Index(indices.to_vec()));
+                let to = Place::from(copy).project(Projection::Index(indices.to_vec()));
+                builder.assign(to, Rvalue::Use(Operand::Copy(from)), value);
+            });
+            values = Place::from(copy);
+        }
+        let length = self.length(&destination, array_type, 0, target);
+        let Some((by, chosen, masked)) = self.store_chooser(index, &length) else {
+            return;
+        };
+        let (int, boolean) = (self.int_type(), self.boolean_type());
+        let count = if masked {
+            let count = self.temporary(int, target);
+            let zero = Operand::Constant(Constant::integer(int, 0));
+            self.assign(Place::from(count), Rvalue::Use(zero), target);
+            self.loop_nest(
+                &[chosen],
+                &mut Vec::new(),
+                target,
+                &mut |builder, indices| {
+                    builder.where_set(&by, indices, target, &mut |builder| {
+                        builder.increment(count, target);
+                    });
+                },
+            );
+            Operand::Copy(Place::from(count))
+        } else {
+            chosen
+        };
+        let given = self.length(&values, array_type, 0, value);
+        let one = Operand::Constant(Constant::integer(int, 1));
+        let (each, single, fits) = (
+            self.temporary(boolean, value),
+            self.temporary(boolean, value),
+            self.temporary(boolean, value),
+        );
+        let equal = BinaryOperator::Equal;
+        let compared = Rvalue::Binary(equal, count.clone(), given.clone());
+        self.assign(Place::from(each), compared, value);
+        let compared = Rvalue::Binary(equal, given.clone(), one);
+        self.assign(Place::from(single), compared, value);
+        let either = Rvalue::Binary(
+            BinaryOperator::BitOr,
+            Operand::Copy(Place::from(each)),
+            Operand::Copy(Place::from(single)),
+        );
+        self.assign(Place::from(fits), either, value);
+        self.then(value, |target| TerminatorKind::Assert {
+            condition: Operand::Copy(Place::from(fits)),
+            check: Check::SameLength {
+                dimension: 0,
+                expected: count,
+                found: given,
+            },
+            target,
+        });
+        self.put(destination, array_type, (by, masked), values, target);
+    }
+
+    /// `a[mask] op= value` or `a[positions] op= value` (roadmap 1.14.11), as `NumPy` does
+    /// it: the chosen elements are read into a new array, `op` is applied to that array as
+    /// to any whole array, with a number or an array of as many elements, and the results
+    /// are written back. So a position that repeats is changed once, from its value before
+    /// the statement, and keeps the last result written to it. Cost: one allocation and
+    /// three passes over the chosen elements.
+    pub(crate) fn selection_augmented(
+        &mut self,
+        statement: NodeId,
+        operator: BinaryOperator,
+        (target, value): (NodeId, NodeId),
+    ) {
+        let (Some(array), Some(index)) = (
+            self.tree.child(target, Role::Value),
+            self.tree.child(target, Role::Index),
+        ) else {
+            return;
+        };
+        let array_type = self.ty(array);
+        let plain = matches!(
+            self.element(array_type).kind(self.db),
+            TypeKind::Primitive(_)
+        );
+        if !plain || self.optional_array_element(array).is_some() {
+            let what = "in-place operators on chosen elements that are not numbers";
+            return self.unsupported(statement, what);
+        }
+        let destination = self.borrow(array);
+        let length = self.length(&destination, array_type, 0, target);
+        let Some((by, chosen, masked)) = self.store_chooser(index, &length) else {
+            return;
+        };
+        let gathered = self.temporary(array_type, statement);
+        if masked {
+            self.masked(gathered, &destination, &by, &chosen, statement);
+        } else {
+            let new = Rvalue::NewArray(array_type, vec![chosen.clone()]);
+            self.assign(Place::from(gathered), new, statement);
+            self.loop_nest(
+                &[chosen],
+                &mut Vec::new(),
+                statement,
+                &mut |builder, indices| {
+                    let position = builder.chosen_position(&by, indices, &length, index);
+                    let from = destination
+                        .clone()
+                        .project(Projection::Index(vec![position]));
+                    let to = Place::from(gathered).project(Projection::Index(indices.to_vec()));
+                    builder.assign(to, Rvalue::Use(Operand::Copy(from)), statement);
+                },
+            );
+        }
+        self.drop_later(gathered);
+        self.augmented_array(
+            Place::from(gathered),
+            array_type,
+            operator,
+            value,
+            statement,
+        );
+        let values = Place::from(gathered);
+        self.put(destination, array_type, (by, masked), values, statement);
+    }
+
+    /// Calls `put_where`, for a mask, or `put_at`, for positions, of `<std>/arrays.byn`:
+    /// the elements of `destination`, an array of type `ty`, that `by` chooses take the
+    /// elements of `values`.
+    fn put(
+        &mut self,
+        destination: Place,
+        ty: Type<'db>,
+        (by, masked): (Place, bool),
+        values: Place,
+        node: NodeId,
+    ) {
+        let name = if masked { "put_where" } else { "put_at" };
+        let element = self.element(ty);
+        self.frame_update(name, element, (vec![destination], vec![by, values]), node);
     }
 
     /// Whether the index `index` is a `list`, which chooses elements as the array of its

@@ -13,6 +13,7 @@ use std::process::{Command, Output};
 use std::sync::{Mutex, Once, PoisonError};
 
 mod array_bytes;
+mod array_choice_stores;
 mod array_files;
 mod array_joining;
 mod array_methods;
