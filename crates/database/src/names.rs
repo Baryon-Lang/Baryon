@@ -17,7 +17,8 @@ use syntax::NodeId;
 /// `Protocol`, the base of a user trait, `Embed`, which embeds a struct in another, and `Dyn`,
 /// reserved for trait objects (roadmap 3.5). `open`, `File`, the type it returns, and `input` are
 /// decision 0036's, and `DataFrame` and `concat`, which stacks frames, are decision 0045's.
-pub const BUILTINS: [&str; 61] = [
+/// `elementwise` is the decorator decision 0073 gives the standard library.
+pub const BUILTINS: [&str; 62] = [
     "f64",
     "f32",
     "i64",
@@ -45,6 +46,7 @@ pub const BUILTINS: [&str; 61] = [
     "test",
     "bench",
     "layout",
+    "elementwise",
     "Callable",
     "print",
     "len",

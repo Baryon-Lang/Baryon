@@ -310,7 +310,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::Compare if self.is_array(ty) && !self.is_text_comparison(node) => {
                 self.comparison_tree(node)
             }
-            SyntaxKind::Call if self.array_math_call(node).is_some() => self.array_math_tree(node),
+            SyntaxKind::Call if self.is_element_call(node) => self.element_call_tree(node),
             _ if self.is_array(ty) => {
                 if matches!(
                     self.tree.kind(node),

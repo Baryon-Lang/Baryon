@@ -260,6 +260,7 @@ in scope, with no import.
 | `unsafe` | Context for operations the compiler cannot check | [Arrays](arrays.md#unchecked-access) |
 | `test`, `bench` | Decorators marking test and benchmark functions | Roadmap 1.11 |
 | `layout` | Decorator that pins a struct's field order: `@layout("C")` | [Types](structs.md#field-layout) |
+| `elementwise` | Decorator, in the standard library only, that applies a function of numbers to arrays element by element; a compile error in a program's own files | [Math functions on arrays](array-functions.md#on-arrays) |
 | `Callable` | The type of a function passed as an argument | [Types](function-types.md#functions-as-arguments) |
 | `Number`, `Float`, `VectorSpace` | Standard traits that bound a type parameter, as in `def rk4_step[S: VectorSpace](...)` | [Types](generics.md#traits) |
 | `Protocol` | Base that makes a class a trait: `class Body(Protocol)` | [Types](generics.md#declaring-a-trait) |
