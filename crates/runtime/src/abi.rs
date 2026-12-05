@@ -84,7 +84,7 @@ pub use pairwise::{
 };
 pub use panics::{
     baryon_rt_panic, baryon_rt_panic_exponent, baryon_rt_panic_index,
-    baryon_rt_panic_length_mismatch, baryon_rt_panic_slice,
+    baryon_rt_panic_length_mismatch, baryon_rt_panic_reshape, baryon_rt_panic_slice,
 };
 pub use parallel::{baryon_rt_chunk_count, baryon_rt_parallel_for};
 pub use paths::{

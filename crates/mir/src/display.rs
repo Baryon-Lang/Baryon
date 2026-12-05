@@ -423,13 +423,19 @@ impl Writer<'_> {
             Check::NotEmpty { list: false } => "not empty".to_owned(),
             Check::NotEmpty { list: true } => "list not empty".to_owned(),
             Check::KeyPresent { key } => format!("key present: {}", self.operand(key)),
+            Check::ReshapeSize { size, elements } => format!(
+                "same size: {} == {}",
+                self.operand(elements),
+                self.operand(size)
+            ),
         }
     }
 }
 
 /// A place: `_1`, `_1.0`, `_1[_2, _3]`, `_1.value`, `_1.error[0]`, or a view
 /// `_1[_2 for _3 by _4, _5]`: a range from `_2`, `_3` elements long, in steps of `_4`, then the
-/// index `_5`.
+/// index `_5`; `_1.T`, the transpose; or `_1.reshape(_2, _3)`, a view of two dimensions of
+/// lengths `_2` and `_3`.
 fn place_text(place: &Place) -> String {
     let mut text = format!("_{}", place.local.index());
     for projection in &place.projections {
@@ -455,6 +461,11 @@ fn place_text(place: &Place) -> String {
                     SliceIndex::NewAxis => "None".to_owned(),
                 });
                 write!(text, "[{}]", dimensions.collect::<Vec<_>>().join(", "))
+            }
+            Projection::Transpose => write!(text, ".T"),
+            Projection::Reshape(lengths) => {
+                let lengths = lengths.iter().map(|local| format!("_{}", local.index()));
+                write!(text, ".reshape({})", lengths.collect::<Vec<_>>().join(", "))
             }
             Projection::Value => write!(text, ".value"),
             Projection::Error(position) => write!(text, ".error[{position}]"),

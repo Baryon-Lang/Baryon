@@ -36,11 +36,15 @@ impl Place {
         self
     }
 
-    /// Whether the place is a view: its last step is a [`Slice`](Projection::Slice). A view
-    /// is a borrow of an array's memory, used only where a borrow can be.
+    /// Whether the place is a view: its last step is a [`Slice`](Projection::Slice),
+    /// [`Transpose`](Projection::Transpose) or [`Reshape`](Projection::Reshape). A view is a
+    /// borrow of an array's memory, used only where a borrow can be.
     #[must_use]
     pub fn is_view(&self) -> bool {
-        matches!(self.projections.last(), Some(Projection::Slice(_)))
+        matches!(
+            self.projections.last(),
+            Some(Projection::Slice(_) | Projection::Transpose | Projection::Reshape(_))
+        )
     }
 }
 
@@ -91,6 +95,20 @@ pub enum Projection {
     /// [`SliceInBounds`](crate::Check::SliceInBounds) check and, for a step that is not a
     /// constant, a [`NonZeroStep`](crate::Check::NonZeroStep) check with `slice: true` before it.
     Slice(Vec<SliceIndex>),
+    /// The transpose of a rank-2 `Array` or `Fixed`, `a.T`: a view of the base's memory with
+    /// its two dimensions swapped, an `Array` of rank 2 (decision 0074). Element `[i, j]` of
+    /// the view is element `[j, i]` of the base. It owns nothing and is used as a
+    /// [`Slice`](Projection::Slice) is.
+    Transpose,
+    /// The base's elements read in a new shape, `a.reshape(shape)`: a view of an `Array` or
+    /// `Fixed` whose elements lie in memory in row-major order, as an `Array` with one dimension
+    /// per local, each holding that dimension's length as an `i64` (decision 0074). It owns
+    /// nothing and is used as a [`Slice`](Projection::Slice) is.
+    ///
+    /// The step itself is unchecked: lowering uses it only on a base it knows is in row-major
+    /// order, a whole `Array` the function holds or a `Fixed`, and puts a
+    /// [`ReshapeSize`](crate::Check::ReshapeSize) check before it.
+    Reshape(Vec<Local>),
     /// The value inside a `T | None`. Valid only where the value is known to be present.
     Value,
     /// The error inside an error value received at an [`ErrorEdge`](crate::ErrorEdge), as the
