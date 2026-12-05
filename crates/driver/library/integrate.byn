@@ -10,20 +10,23 @@ Samples that do not fit the rule, such as `x` of another length than `y`, are a 
 program and panic, where SciPy raises `ValueError` (decision 0042 point 5 for `stats`, and
 decision 0040 for shapes).
 
-It also holds `_solve_ivp_named`, which picks `solve_ivp`'s integrator at run time when its
-`method` is held in a variable, since it calls both `integrate_ivp` and `integrate_dop853`, and
-its two forms with events.
+It also holds `solve_ivp`'s three overloads (decision 0067, amendment of 2026-12-05):
+`method="RK45"`, the default, and `method="DOP853"`, each running one integrator, and a
+`method` held in a variable, picked at run time. They live here because together they call both
+`integrate_ivp` and `integrate_dop853`. `_solve_ivp_named_events` and `_solve_ivp_named_event`
+pick the integrator at run time for a call with `events=`, which the checker still routes.
 """
 
 import math
 from math import inf
 from integrate_solution import OdeResult as OdeResult
 from integrate_solution import OdeSolution as OdeSolution
-from integrate_ivp import solve_ivp as solve_ivp
+from integrate_ivp import solve_ivp as solve_ivp_rk45
 from integrate_ivp import solve_ivp_event, solve_ivp_events
 from integrate_dop853 import solve_ivp_dop853, solve_ivp_dop853_event
 from integrate_dop853 import solve_ivp_dop853_events
-from integrate_quad import IntegrationError as IntegrationError, quad as quad
+from integrate_quad import IntegrationError as IntegrationError
+from integrate_quad_weight import quad as quad
 
 
 def trapezoid(y: Array[f64, 1], x: Array[f64, 1] | None = None, dx: f64 = 1.0) -> f64:
@@ -177,11 +180,52 @@ def romb(y: Array[f64, 1], dx: f64 = 1.0) -> f64:
     return rows[k][k]
 
 
-def _solve_ivp_named[S: VectorSpace, *Ts](
+def solve_ivp[S: VectorSpace, *Ts](
     fun: Callable[[f64, S, *Ts], S],
     t_span: tuple[f64, f64],
     y0: S,
-    method: str = "RK45",
+    method: Literal["RK45"] = "RK45",
+    t_eval: Array[f64, 1] | None = None,
+    dense_output: bool = False,
+    args: tuple[*Ts] = (),
+    first_step: f64 | None = None,
+    max_step: f64 = inf,
+    rtol: f64 = 1e-3,
+    atol: f64 = 1e-6,
+) -> OdeResult:
+    """`scipy.integrate.solve_ivp` by RK45, its default method: see `solve_ivp_rk45` in
+    `integrate_ivp`, which this runs. `method` written as `"DOP853"` picks the overload below,
+    and held in a variable the last one (decision 0067, amendment of 2026-12-05)."""
+    return solve_ivp_rk45(
+        fun, t_span, y0, method, t_eval, dense_output, args, first_step, max_step, rtol, atol
+    )
+
+
+def solve_ivp[S: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t_span: tuple[f64, f64],
+    y0: S,
+    method: Literal["DOP853"],
+    t_eval: Array[f64, 1] | None = None,
+    dense_output: bool = False,
+    args: tuple[*Ts] = (),
+    first_step: f64 | None = None,
+    max_step: f64 = inf,
+    rtol: f64 = 1e-3,
+    atol: f64 = 1e-6,
+) -> OdeResult:
+    """`solve_ivp` with `method="DOP853"`: Dormand and Prince's eighth-order method, run by
+    `solve_ivp_dop853`."""
+    return solve_ivp_dop853(
+        fun, t_span, y0, method, t_eval, dense_output, args, first_step, max_step, rtol, atol
+    )
+
+
+def solve_ivp[S: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t_span: tuple[f64, f64],
+    y0: S,
+    method: str,
     t_eval: Array[f64, 1] | None = None,
     dense_output: bool = False,
     args: tuple[*Ts] = (),
@@ -191,17 +235,15 @@ def _solve_ivp_named[S: VectorSpace, *Ts](
     atol: f64 = 1e-6,
 ) -> Raises[OdeResult, ValueError]:
     """`solve_ivp` with its `method` held in a variable, picked at run time (decision 0065 point
-    2): the checker sends such a call here. Both integrators are compiled for `fun`. Raises
-    `ValueError` for a name that is not a method built, where a literal is a compile error.
-    It lives here, not with either integrator, because it calls both. Each call names its method
-    as a literal, so the checker sends it to that integrator and not back here."""
+    2). Both integrators are compiled for `fun`. Raises `ValueError` for a name that is not a
+    method built, where a literal is a compile error."""
     if method == "DOP853":
         return solve_ivp_dop853(
             fun, t_span, y0, "DOP853", t_eval, dense_output, args, first_step, max_step, rtol, atol
         )
     if method != "RK45":
         raise ValueError("`method` must be one of {'RK45', 'DOP853'} or OdeSolver class.")
-    return solve_ivp(
+    return solve_ivp_rk45(
         fun, t_span, y0, "RK45", t_eval, dense_output, args, first_step, max_step, rtol, atol
     )
 

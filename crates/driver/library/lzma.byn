@@ -63,7 +63,9 @@ def decompress(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
 
 
 def open(
-    filename: str, mode: str = "rb", preset: int = 6
+    filename: str,
+    mode: Literal["r", "rb", "w", "wb", "a", "ab", "x", "xb"] = "rb",
+    preset: int = 6,
 ) -> Raises[LZMAFile, OSError | ValueError]:
     """The xz or `.lzma` file at `filename`, opened as `lzma.open(filename, mode, preset=preset)`
     opens it in Python, for `with` or for reading and writing until `close()`.
@@ -81,6 +83,25 @@ def open(
     0064); held in a variable it raises `ValueError`, since the class a call gives must be known
     when compiling.
     """
+    return _open_binary(filename, mode, preset)
+
+
+def open(
+    filename: str, mode: str, preset: int = 6
+) -> Raises[LZMAFile, OSError | ValueError]:
+    """`lzma.open` with a mode held in a variable, so known only when the program runs: the
+    file opened in that binary mode, as the overload above opens it. A text mode raises
+    `ValueError` here, since the class a call gives must be known when compiling (decision
+    0064)."""
+    return _open_binary(filename, mode, preset)
+
+
+def _open_binary(
+    filename: str, mode: str, preset: int
+) -> Raises[LZMAFile, OSError | ValueError]:
+    """The file opened in the binary `mode`, for each `open` that gives a `LZMAFile`, and in the
+    matching binary mode for the text one. Raises as the first `open` says, and `ValueError`
+    for a text mode held in a variable."""
     if mode not in ["r", "rb", "w", "wb", "a", "ab", "x", "xb"]:
         if mode in ["rt", "wt", "at", "xt"]:
             raise ValueError(f"lzma.open's text mode '{mode}' must be written as a literal")
@@ -102,18 +123,18 @@ def open(
     return LZMAFile(filename.copy(), empty, 0, xz_writer(preset, before), True, False, True)
 
 
-def _open_text(
-    filename: str, mode: str, preset: int = 6, encoding: str = "utf-8"
+def open(
+    filename: str,
+    mode: Literal["rt", "wt", "at", "xt"],
+    preset: int = 6,
+    encoding: str = "utf-8",
 ) -> Raises[LZMATextFile, OSError | ValueError]:
-    """`lzma.open(filename, mode)` in a text mode, which the compiler calls in place of `open`
-    when the mode is a literal with `t` in it (decision 0064): an `LZMATextFile` over the
-    `LZMAFile` that `open` gives in the matching binary mode. `encoding` must be `"utf-8"`; any
-    other raises `ValueError`."""
+    """`lzma.open(filename, mode)` with a text mode written as a literal (decision 0064): an
+    `LZMATextFile` over the `LZMAFile` that `open` gives in the matching binary mode.
+    `encoding` must be `"utf-8"`; any other raises `ValueError`."""
     if encoding.lower() not in ["utf-8", "utf8"]:
         raise ValueError(f"text is UTF-8 in Baryon; encoding '{encoding}' is not built")
-    if mode not in ["rt", "wt", "at", "xt"]:
-        raise ValueError(f"Invalid mode: '{mode}'")
-    binary = open(filename, mode.replace("t", "b"), preset)
+    binary = _open_binary(filename, mode.replace("t", "b"), preset)
     return LZMATextFile(filename.copy(), binary, empty_lines())
 
 
