@@ -127,7 +127,7 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `terminal=` and `direction=` lists on the call say which events stop the run and which
   crossings count. Times and states come back in `t_events` and `y_events`, located by SciPy's
   Brent's method on each step's interpolant, with RK45 and DOP853
-  ([Events](docs/reference/integration.md#events), card 73)
+  ([Events](docs/reference/differential-equations.md#events), card 73)
 - A struct can define `__init__`, as a Python class does: `Line(x0, y0, x1, y1)` runs it, and it
   sets each field through `self`. Every field must be set on every path, and `self` is used only
   through its fields until `__init__` ends, so a half-built struct is never seen
@@ -235,7 +235,7 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   SciPy's steps and returns an `OdeResult` with SciPy's fields. `method="DOP853"` runs SciPy's
   eighth-order method for tight tolerances, with SciPy's steps too. `dense_output=True` keeps
   each step's interpolant, so `result.sol(t)` gives the state at any time. Events come later
-  ([`solve_ivp`](docs/reference/integration.md#solve_ivp-solving-an-ode)).
+  ([`solve_ivp`](docs/reference/differential-equations.md#solve_ivp-solving-an-ode)).
 - A guide page, [Integration](docs/guide/integration.md), works through `quad`, the fixed rules
   and `solve_ivp` in physics programs, lists what changes from SciPy and times them against it:
   100 runs of `solve_ivp` take 0.019 s where SciPy takes 4.7 s, and 100,000 `quad` calls 0.15 s
