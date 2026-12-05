@@ -74,6 +74,9 @@ view can skip elements or pick a column without copying.
 | `a.copy()` | A new contiguous array with `a`'s elements |
 | `Array.fromfile(path, dtype)` | A rank-1 array of the elements in a binary file; see [Array files](files-and-processes.md#array-files) |
 | `Array.frombuffer(data, dtype)` | A rank-1 array of the elements held in bytes, an `Array[u8, 1]`; see [Bytes as numbers](#bytes-as-numbers) |
+| `Array.arange(start, stop, step)` | A rank-1 array of the numbers from `start` up to but not including `stop`, `step` apart; see [Evenly spaced numbers](#evenly-spaced-numbers) |
+| `Array.linspace(start, stop, num)` | A rank-1 `Array[f64, 1]` of `num` points spaced evenly from `start` to `stop`; see [Evenly spaced numbers](#evenly-spaced-numbers) |
+| `a.astype(dtype)` | A new array of `a`'s shape with each element converted to the number type `dtype`; see [Converting elements](#converting-elements) |
 | `Array.loadtxt(fname)` | An array of the numbers in a text table, such as a CSV file; see [Text tables](data-files.md#text-tables) |
 | `Array.load(file)` | An array read from NumPy's `.npy` file; see [`.npy` files](data-files.md#npy-files) |
 
@@ -128,6 +131,45 @@ identity = Mat3((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 ```
 
 A rank-1 `Fixed` array unpacks like a tuple of its elements: `x, y, z = up`.
+
+### Evenly spaced numbers
+
+`Array.arange` and `Array.linspace` are NumPy's `arange` and `linspace` (roadmap 1.14.7), and
+give NumPy's results bit for bit.
+
+| Call | Result |
+| --- | --- |
+| `Array.arange(stop)` | `0, 1, …` below `stop` |
+| `Array.arange(start, stop)`, `Array.arange(start, stop, step)` | `start`, `start + step`, … up to but not including `stop`; `step` is 1 when left out and may be negative |
+| `Array.linspace(start, stop)`, `Array.linspace(start, stop, num)` | `num` points from `start` to `stop`, both included; 50 points when `num` is left out |
+| `Array.linspace(start, stop, num, endpoint=False)` | `num` points from `start`, the last one step short of `stop` |
+
+```python
+def main() -> None:
+    print(Array.arange(5))                              # [0 1 2 3 4]
+    print(Array.arange(10, 0, -3))                      # [10  7  4  1]
+    print(Array.arange(0.0, 1.0, 0.25))                 # [0.   0.25 0.5  0.75]
+    print(Array.linspace(0, 1, 5))                      # [0.   0.25 0.5  0.75 1.  ]
+    print(Array.linspace(0.0, 4.0, 3, endpoint=False))  # [0.         1.33333333 2.66666667]
+```
+
+- **`arange` of whole numbers is an `Array[int, 1]` and of floats an `Array[f64, 1]`**, as
+  in NumPy. The arguments are all whole numbers or all floats: with an `int` variable `n`,
+  write `Array.arange(0.0, float(n), 0.5)`. For now there is no `dtype=`; convert the result
+  with [`astype`](#converting-elements), as in `Array.arange(n).astype(f32)`.
+- **Prefer `linspace` for floats.** `arange`'s length is `(stop - start) / step` rounded up,
+  so a `step` that is not exact in binary can give one element more than expected, as in
+  NumPy: `Array.arange(1.0, 1.3, 0.1)` has four elements, the last a little under 1.3.
+  `linspace` takes the number of points instead.
+- **`linspace` is always an `Array[f64, 1]`**; `start` and `stop` may each be a whole number
+  or a float. Its last point, with the end included, is `stop` itself. `num` of 0 gives an
+  empty array and of 1 gives `[start]`. For now there is no `retstep=`, `dtype=` or `axis=`.
+- **An empty range is an empty array**: `Array.arange(3, 3)` and `Array.arange(5, 2)` have
+  no elements.
+- **Arguments that give no array panic**, where NumPy raises an error: a `step` of zero, a
+  float length that is infinite or not a number, and a negative `num`. Neither function has
+  a `Raises`.
+- **Cost**: one allocation and one pass.
 
 ## Shape
 
@@ -379,6 +421,7 @@ set.
 | `a.dot(b)` | The dot product of two rank-1 arrays or vectors of the same length |
 | `a.argsort()` | The positions that put a rank-1 `Array` in rising order, an `Array[i64, 1]`. See [Sorting positions](#sorting-positions) |
 | `a.unique()`, `a.nunique()` | The distinct elements of a rank-1 `Array` in the order they first appear, and how many there are. See [Distinct elements](#distinct-elements) |
+| `a.astype(dtype)` | A new array of the same shape with each element converted to `dtype`, as NumPy's `astype` gives; an `Array` only. See [Converting elements](#converting-elements) |
 | `a.round()` | A new array with each element rounded to the nearest whole number, ties to even |
 | `a.fill(value)` | Sets every element to `value`; `a` must be changeable |
 | `a.tofile(path)` | Writes every element to a binary file, as NumPy's `tofile` does; an `Array` only. See [Array files](files-and-processes.md#array-files) |
@@ -409,6 +452,38 @@ def residual_norm(residual: Array[f64, 1]) -> f64:
 def reset(forces: InOut[Array[f64, 1]]):
     forces.fill(0.0)
 ```
+
+### Converting elements
+
+`a.astype(dtype)` is NumPy's `astype` (roadmap 1.14.7): a new array with `a`'s shape and each
+element converted to the number type `dtype`. Whole-array arithmetic never changes an element
+type by itself beyond the [number mixing rules](types.md#number-mixing), so this is how an
+array of counts becomes floats, a mask becomes zeros and ones, or an `f64` array becomes `f32`.
+
+```python
+def main() -> None:
+    counts = Array([1, 2, 300])
+    print(counts.astype(f64) / 2.0)        # [  0.5   1.  150. ]
+    print(Array([1.9, -2.9]).astype(int))  # [ 1 -2]
+    print((counts > 1).astype(int))        # [0 1 1]
+```
+
+- **Each element converts as the call `dtype(x)` converts one number**
+  ([Conversions](types.md#conversions)): a float to an integer rounds toward zero, and an
+  `f64` to an `f32` rounds to the nearest. `dtype` is an integer, float or complex type,
+  written by position or as `dtype=`, and Python's names work: `int` is `i64` and `float` is
+  `f64`. A `bool` converts to 0 or 1.
+- **A value the new type cannot hold panics**, as the call does: `Array([1, 256]).astype(u8)`
+  stops with ``the value does not fit in `u8` ``, and so does a NaN or an infinity converted
+  to an integer. NumPy wraps such an integer and leaves such a float undefined; Baryon stops
+  instead, because a silently wrapped number is a wrong answer with no error.
+- **It always copies**, as NumPy's does by default, the same type included, so changing the
+  result leaves `a` as it was. A view converts only its own elements, and the result is
+  contiguous.
+- **For now** complex elements convert only to a complex type, as `float(z)` is an error for
+  one number; `astype(bool)` is not built, and `a != 0` gives the same array; and a `Fixed`
+  array has no `astype`.
+- **Cost**: one allocation and one pass over the elements.
 
 ### Sorting positions
 

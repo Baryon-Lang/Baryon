@@ -1,0 +1,92 @@
+//! `a.astype(dtype)` (roadmap 1.14.7): `NumPy`'s method that gives a new array of the same
+//! shape with every element converted to another number type.
+//!
+//! Each element converts as the call `dtype(x)` converts one number (decision 0014), so the
+//! method takes what that call takes: a `bool`, an integer or a float to any integer, float
+//! or complex type, and a complex number to a complex type. A conversion that would lose a
+//! value panics, as the call does, where `NumPy` wraps the number or leaves it undefined.
+
+use super::Body;
+use super::calls::Arguments;
+use syntax::NodeId;
+use types::{Primitive, Type, TypeKind};
+
+/// What `astype` takes, for its messages.
+const ASTYPE: &str = "for example `a.astype(f32)` or `a.astype(int)`";
+
+impl<'db> Body<'db> {
+    /// `a.astype(dtype)` on an `Array` of `element`s of the rank `rank`: one type, positional
+    /// or as `dtype=`. The result is an `Array` of that type and the same rank.
+    pub(super) fn array_astype(
+        &mut self,
+        node: NodeId,
+        (element, rank): (Type<'db>, u32),
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let dtype = match (
+            arguments.positional.as_slice(),
+            arguments.keywords.as_slice(),
+        ) {
+            (&[dtype], []) => Some(dtype),
+            (&[], &[(keyword, dtype)]) if self.tree.text(keyword, self.text) == "dtype" => {
+                Some(dtype)
+            }
+            _ => None,
+        };
+        let Some(dtype) = dtype else {
+            self.untyped(arguments);
+            return self.lowerer.error(
+                node,
+                "`astype` takes one type, the type of the new array's elements",
+                "wrong arguments",
+                Some(ASTYPE),
+            );
+        };
+        let target = self.lowerer.lower(dtype);
+        let from = match element.kind(self.db) {
+            TypeKind::Primitive(primitive) => Some(*primitive),
+            _ => None,
+        };
+        let to = match target.kind(self.db) {
+            TypeKind::Primitive(primitive) => Some(*primitive),
+            _ => None,
+        };
+        let (message, hint) = match (from, to) {
+            (Some(Primitive::Complex(_)), Some(Primitive::Complex(_)))
+            | (
+                Some(Primitive::Bool | Primitive::Integer(_) | Primitive::Float(_)),
+                Some(Primitive::Integer(_) | Primitive::Float(_) | Primitive::Complex(_)),
+            ) => {
+                return Type::new(
+                    self.db,
+                    TypeKind::Array {
+                        element: target,
+                        rank,
+                    },
+                );
+            }
+            (Some(Primitive::Complex(_)), Some(Primitive::Integer(_) | Primitive::Float(_))) => (
+                "`astype` cannot convert complex numbers to real ones".to_owned(),
+                "a complex number has two parts; pick what the real number is in a loop, such as \
+                 `z.real` or `abs(z)`",
+            ),
+            (Some(_), Some(Primitive::Bool)) => (
+                "`astype` cannot convert to `bool` yet".to_owned(),
+                "compare instead: `a != 0` is an array of `bool`",
+            ),
+            (None, _) => (
+                format!(
+                    "`astype` cannot convert elements of type `{}`",
+                    self.show(element)
+                ),
+                "it converts arrays of numbers and of `bool`",
+            ),
+            (_, None) => (
+                format!("`astype` cannot convert to `{}`", self.show(target)),
+                "the type is a number type, such as `f32`, `int` or `complex128`",
+            ),
+        };
+        self.lowerer
+            .error(node, &message, "not converted", Some(hint))
+    }
+}

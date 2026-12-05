@@ -65,6 +65,7 @@ impl<'db> Builder<'db> {
             ("fill", [array, value]) => self.array_fill(place, (*array, *value), node),
             ("tofile", [array, path]) if !fixed => self.array_tofile(place, *array, *path, node),
             ("tobytes", [array]) if !fixed => self.array_tobytes(place, *array, node),
+            ("astype", [array, ..]) if !fixed => self.array_astype(place, *array, node),
             ("decode", [array, ..]) if !fixed => self.decode(place, *array, node),
             _ => self.unsupported(node, &format!("the array method `{method}`")),
         }
@@ -346,6 +347,35 @@ impl<'db> Builder<'db> {
             });
         }
         let moved = self.take(Place::from(copy), ty);
+        self.assign(place, Rvalue::Use(moved), node);
+    }
+
+    /// `a.astype(dtype)` on an `Array`, into `place`: a new array of `a`'s lengths, then a loop
+    /// nest that converts each element as the call `dtype(x)` does (decision 0014), so a value
+    /// the new type cannot hold panics. The same type is a copy, as `NumPy` copies.
+    pub(crate) fn array_astype(&mut self, place: Place, array: NodeId, node: NodeId) {
+        let (from, to) = (self.ty(array), self.ty(node));
+        let target = self.element(to);
+        if self.element(from) == target {
+            return self.array_copy(place, array, node);
+        }
+        let source = self.borrow(array);
+        let lengths: Vec<Operand<'db>> = (0..self.rank(from))
+            .map(|dimension| self.length(&source, from, dimension, node))
+            .collect();
+        let result = self.temporary(to, node);
+        self.assign(
+            Place::from(result),
+            Rvalue::NewArray(to, lengths.clone()),
+            node,
+        );
+        self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
+            let index = Projection::Index(indices.to_vec());
+            let value = Operand::Copy(source.clone().project(index.clone()));
+            let converted = Rvalue::Convert(value, target);
+            builder.assign(Place::from(result).project(index), converted, node);
+        });
+        let moved = self.take(Place::from(result), to);
         self.assign(place, Rvalue::Use(moved), node);
     }
 

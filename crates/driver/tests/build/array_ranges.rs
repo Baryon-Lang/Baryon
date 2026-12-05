@@ -1,0 +1,231 @@
+//! `Array.arange`, `Array.linspace` and `a.astype(dtype)` (roadmap 1.14.7), built and run:
+//! each program prints what the same lines print in `NumPy` 2.5.3, where the values fit, and
+//! arguments that give no array, or a value the new type cannot hold, panic.
+
+use super::{baryon_build, package};
+use std::io;
+use std::process::Command;
+
+/// Builds `program` as the package `name` and runs it, giving its exit status, what it printed
+/// and what it wrote to standard error.
+fn run(name: &str, program: &str) -> io::Result<(Option<i32>, String, String)> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{output:?}");
+    let ran = Command::new(&executable).output()?;
+    Ok((
+        ran.status.code(),
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+        String::from_utf8_lossy(&ran.stderr).into_owned(),
+    ))
+}
+
+/// Whole numbers and floats, counting up and down, empty ranges, a step that is not exact in
+/// binary, both ends of `linspace`, its `num` of 0 and 1 and equal ends: every line is what
+/// `numpy.arange` and `numpy.linspace` print for the same arguments.
+#[test]
+fn evenly_spaced_numbers_are_numpys() {
+    let program = "\
+def main() -> None:
+    n = 4
+    print(Array.arange(5))
+    print(Array.arange(2, 3 * n, 3))
+    print(Array.arange(10, 0, step=-3))
+    print(len(Array.arange(3, 3)), len(Array.arange(5, 2)), len(Array.arange(-2)))
+    print(Array.arange(0.0, 1.0, 0.25))
+    print(Array.arange(2.5))
+    print(Array.arange(1.0, 1.3, 0.1))
+    print(Array.arange(1.0, -1.0, -0.5))
+    print(len(Array.arange(0.0, -1.0)), Array.arange(0.5, 100.0, 0.1)[994])
+    print(Array.linspace(0, 1, 5))
+    print(Array.linspace(0.0, n, num=3, endpoint=False))
+    print(Array.linspace(2.0, -1.0, 4))
+    print(len(Array.linspace(1, 2)), Array.linspace(1, 2)[17])
+    print(Array.linspace(0.0, 0.3, 4)[3], Array.linspace(0, 0.1, 3, endpoint=False)[2])
+    print(Array.linspace(3, 7.5, 1), len(Array.linspace(0, 1, 0)), Array.linspace(4.0, 4.0, 3))
+    grid = Array.linspace(0.0, 1.0, 11)
+    print((grid * grid).sum())
+";
+    let (status, printed, errors) = run("array-ranges-spaced", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+[0 1 2 3 4]
+[ 2  5  8 11]
+[10  7  4  1]
+0 0 0
+[0.   0.25 0.5  0.75]
+[0. 1. 2.]
+[1.  1.1 1.2 1.3]
+[ 1.   0.5  0.  -0.5]
+0 99.89999999999998
+[0.   0.25 0.5  0.75 1.  ]
+[0.         1.33333333 2.66666667]
+[ 2.  1.  0. -1.]
+50 1.346938775510204
+0.3 0.06666666666666667
+[3.] 0 [4. 4. 4.]
+3.8500000000000005
+"
+    );
+}
+
+/// Floats to integers toward zero, integers to floats and to narrower integers, `bool`s to
+/// numbers, real to complex and complex to complex, a matrix and a view of one, the same type
+/// as a copy, and whole numbers past what a float holds: every line is what `NumPy`'s `astype`
+/// prints.
+#[test]
+fn astype_converts_each_element_as_numpy_does() {
+    let program = "\
+def halves(values: Array[int, 1]) -> Array[f64, 1]:
+    return values.astype(f64) / 2.0
+
+
+def main() -> None:
+    a = Array([1.9, -2.9, 3.0, 1.0e10, -0.5])
+    print(a.astype(int))
+    print(a.astype(f32))
+    b = Array([1, 2, 300])
+    print(halves(b))
+    print(b.astype(dtype=i32), b.astype(u16), b.astype(float))
+    print(b.astype(complex128))
+    mask = b > 1
+    print(mask.astype(int).sum(), mask.astype(f64), mask.astype(u8))
+    grid = Array.zeros((2, 3))
+    grid[1, 2] = 7.5
+    grid[0, 1] = -1.25
+    small = grid.astype(i16)
+    print(small, small.shape)
+    print(grid[:, ::2].astype(f32))
+    same = b.astype(int)
+    same[0] = 99
+    print(b, same)
+    print(Array.arange(6).astype(f32)[::2].astype(u8))
+    z = Array([1.5, 2.0]).astype(complex128).astype(complex64)
+    print(z)
+    big = Array([16777217, -9007199254740993])
+    print(big.astype(f32)[0], big.astype(f64)[1])
+    print(len(Array.arange(0).astype(f64)))
+";
+    let (status, printed, errors) = run("array-ranges-astype", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+[          1          -2           3 10000000000           0]
+[ 1.9e+00 -2.9e+00  3.0e+00  1.0e+10 -5.0e-01]
+[  0.5   1.  150. ]
+[  1   2 300] [  1   2 300] [  1.   2. 300.]
+[  1.+0.j   2.+0.j 300.+0.j]
+2 [0. 1. 1.] [0 1 1]
+[[ 0 -1  0]
+ [ 0  0  7]] (2, 3)
+[[0.  0. ]
+ [0.  7.5]]
+[  1   2 300] [ 99   2 300]
+[0 2 4]
+[1.5+0.j 2. +0.j]
+16777216.0 -9007199254740992.0
+0
+"
+    );
+}
+
+/// A step of zero, a float length that is infinite or not a number, a negative `num`, and an
+/// element the new type cannot hold each panic, where `NumPy` raises an error or wraps.
+#[test]
+fn arguments_that_give_no_array_panic() {
+    for (name, call, message) in [
+        (
+            "step",
+            "Array.arange(0, 5, 0)",
+            "panic: assertion failed: step != 0, \"division by zero\"",
+        ),
+        (
+            "endless",
+            "Array.arange(0.0, 1.0, 0.0)",
+            "panic: assertion failed: span < 9.0e18, \"Maximum allowed size exceeded\"",
+        ),
+        (
+            "huge",
+            "Array.arange(0.0, 1.0e30)",
+            "panic: assertion failed: span < 9.0e18, \"Maximum allowed size exceeded\"",
+        ),
+        (
+            "unknown",
+            "Array.arange(0.0, 0.0, 0.0)",
+            "panic: assertion failed: span == span, \"arange: cannot compute length\"",
+        ),
+        (
+            "negative",
+            "Array.linspace(0, 1, -2)",
+            "panic: assertion failed: num >= 0, \"Number of samples must be non-negative.\"",
+        ),
+        (
+            "narrow",
+            "Array([1, 256]).astype(u8)",
+            "panic: the value does not fit in `u8`",
+        ),
+        (
+            "sign",
+            "Array([-1.0]).astype(u32)",
+            "panic: the value does not fit in `u32`",
+        ),
+        (
+            "wide",
+            "Array([3.0e9]).astype(i32)",
+            "panic: the value does not fit in `i32`",
+        ),
+        (
+            "nan",
+            "Array([1.5, nan]).astype(int)",
+            "panic: the value does not fit in `i64`",
+        ),
+    ] {
+        let program = format!(
+            "from math import nan\n\n\ndef main() -> None:\n    got = {call}\n    \
+             print(len(got), nan)\n"
+        );
+        let (status, printed, errors) = run(&format!("array-ranges-{name}"), &program).unwrap();
+        assert_eq!(status, Some(101), "{call}");
+        assert_eq!(printed, "", "{call}");
+        assert_eq!(errors.lines().next(), Some(message), "{call}");
+    }
+}
+
+/// The examples of the reference's "Evenly spaced numbers" and "Converting elements" print
+/// what their comments say.
+#[test]
+fn the_reference_examples_print_what_they_say() {
+    let program = "\
+def main() -> None:
+    print(Array.arange(5))
+    print(Array.arange(10, 0, -3))
+    print(Array.arange(0.0, 1.0, 0.25))
+    print(Array.linspace(0, 1, 5))
+    print(Array.linspace(0.0, 4.0, 3, endpoint=False))
+    counts = Array([1, 2, 300])
+    print(counts.astype(f64) / 2.0)
+    print(Array([1.9, -2.9]).astype(int))
+    print((counts > 1).astype(int))
+";
+    let (status, printed, errors) = run("array-ranges-reference", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+[0 1 2 3 4]
+[10  7  4  1]
+[0.   0.25 0.5  0.75]
+[0.   0.25 0.5  0.75 1.  ]
+[0.         1.33333333 2.66666667]
+[  0.5   1.  150. ]
+[ 1 -2]
+[0 1 1]
+"
+    );
+}

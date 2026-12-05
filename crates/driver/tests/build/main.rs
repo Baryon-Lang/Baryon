@@ -15,6 +15,7 @@ use std::sync::{Mutex, Once, PoisonError};
 mod array_bytes;
 mod array_files;
 mod array_methods;
+mod array_ranges;
 mod axes;
 mod broadcast;
 mod bsplines;

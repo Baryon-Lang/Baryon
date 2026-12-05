@@ -28,8 +28,10 @@
 //! rules (1.8.5, 1.8.1 and 1.9.7, the `parallel`, `shared` and `accumulate` modules).
 
 mod accumulate;
+mod array_astype;
 mod array_bytes;
 mod array_files;
+mod array_library;
 mod arrays;
 mod assignment;
 mod axes;
@@ -81,7 +83,6 @@ mod indices;
 mod initializer_calls;
 mod initializers;
 mod integrate;
-mod interpolation;
 mod library;
 mod loops;
 mod managers;
