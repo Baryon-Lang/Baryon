@@ -21,6 +21,7 @@ A tolerance or limit no search can use panics with SciPy's message, where SciPy 
 
 from math import inf, isnan
 from optimize_lmdif import covariance, lmdif, message
+from optimize_newton import newton as newton
 from optimize_zeros import RootResults as RootResults
 from optimize_zeros import checked, finished, results
 from optimize_zeros import bisect as bisect_steps, brent, ridder as ridder_steps
