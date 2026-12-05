@@ -1,0 +1,233 @@
+"""`RegularGridInterpolator` and `interpn` for `interpolate` (roadmap 3.21.5): SciPy's
+interpolation on a rectilinear grid, here a 2-D one (decision 0069 point 4).
+
+A rectilinear grid is the set of points `(x[i], y[j])` for two 1-D arrays `x` and `y`, each
+strictly ascending or descending, evenly spaced or not. `values[i, j]` is the data at
+`(x[i], y[j])`. A query point `(px, py)` falls in one cell of the grid, and the interpolant
+there is read from that cell's four corners: `"linear"` weights them by how near the point is
+to each, and `"nearest"` takes the nearest one.
+
+The routines are SciPy 1.18's `find_indices` and `evaluate_linear_2d` from `_rgi_cython`, and
+`_evaluate_nearest` from `_rgi.py`, ported operation for operation, so every result has SciPy's
+bits. A query is one point, `(px, py)`, and gives one `f64`, where SciPy gives an array of
+shape `(1,)` (decision 0069 point 4). Bad input panics with SciPy's message, where SciPy
+raises `ValueError` (decision 0069 point 5). The spline methods, `"slinear"`, `"cubic"`,
+`"quintic"` and `"pchip"`, are not built yet.
+
+The compiler reads this file for `<std>/interpolate.byn`, which re-exports both names
+(decision 0062); a program cannot import it.
+"""
+
+from math import isnan, nan
+from interpolate_ppoly import find_interval_ascending
+
+
+class RegularGridInterpolator(Struct):
+    """An interpolant on the 2-D rectilinear grid `points = (x, y)` with data `values` of shape
+    `(len(x), len(y))`, SciPy's `RegularGridInterpolator(points, values, method="linear",
+    bounds_error=True, fill_value=nan)`, called on one point as `rgi((px, py))`. Holds copies
+    of the grid and the values, `len(x) * len(y) + len(x) + len(y)` numbers."""
+
+    # The grid's two axes, each ascending: a descending axis is held reversed, as in SciPy.
+    grid: tuple[Array[f64, 1], Array[f64, 1]]
+    # The data at the grid's points, reversed along each axis held reversed in `grid`.
+    values: Array[f64, 2]
+    # How a call interpolates unless it says otherwise: `"linear"` or `"nearest"`.
+    method: str
+    # Whether a point outside the grid panics, rather than giving `fill_value`.
+    bounds_error: bool
+    # What a point outside the grid gives when `bounds_error` is `False`; `None` extrapolates
+    # from the nearest cell.
+    fill_value: f64 | None
+
+    def __init__(
+        self,
+        points: tuple[Array[f64, 1], Array[f64, 1]],
+        values: Array[f64, 2],
+        method: str = "linear",
+        bounds_error: bool = True,
+        fill_value: f64 | None = nan,
+    ):
+        """Checks the grid and copies it and the values, reversing any descending axis.
+
+        Panics with SciPy's message for an unknown `method`, an axis neither strictly ascending
+        nor strictly descending, or an axis whose length differs from `values`' along it. An
+        axis with no points panics too, where SciPy raises `IndexError` or reads past the end.
+        A spline method panics as not built yet. Costs one pass over the values.
+        """
+        _check_method(method)
+        x = _ascending(points[0], 0)
+        y = _ascending(points[1], 1)
+        rows = values.shape[0]
+        columns = values.shape[1]
+        assert len(x) == rows, f"There are {len(x)} points and {rows} values in dimension 0"
+        assert len(y) == columns, f"There are {len(y)} points and {columns} values in dimension 1"
+        flip_x = _descending(points[0])
+        flip_y = _descending(points[1])
+        held: Array[f64, 2] = Array.zeros((rows, columns))
+        for i in range(rows):
+            row = rows - 1 - i if flip_x else i
+            for j in range(columns):
+                held[i, j] = values[row, columns - 1 - j if flip_y else j]
+        self.grid = (x, y)
+        self.values = held
+        self.method = method.copy()
+        self.bounds_error = bounds_error
+        self.fill_value = fill_value
+
+    def __call__(self, xi: tuple[f64, f64], method: str | None = None) -> f64:
+        """The interpolant at the point `xi = (px, py)`, SciPy's `__call__` on one point.
+        `method` overrides the interpolator's own for this call.
+
+        A point outside the grid panics with SciPy's message while `bounds_error` is `True`,
+        as does a NaN coordinate, since it is not inside. Otherwise it gives `fill_value`, or
+        with `fill_value=None` the nearest cell's interpolant carried on past the edge. A NaN
+        coordinate gives NaN. Costs a bisection of each axis and a few operations.
+        """
+        nearest = self.method == "nearest"
+        if method is not None:
+            _check_method(method)
+            nearest = method == "nearest"
+        px = xi[0]
+        py = xi[1]
+        if self.bounds_error:
+            _check_bounds(self.grid[0], px, 0)
+            _check_bounds(self.grid[1], py, 1)
+        if isnan(px) or isnan(py):
+            return nan
+        outside = _outside(self.grid[0], px) or _outside(self.grid[1], py)
+        fill = self.fill_value
+        if fill is not None and outside:
+            return fill
+        i0, y0 = _find_index(self.grid[0], px)
+        i1, y1 = _find_index(self.grid[1], py)
+        if nearest:
+            return self.values[_nearest(i0, y0), _nearest(i1, y1)]
+        return _linear(self.values, i0, y0, i1, y1)
+
+
+def interpn(
+    points: tuple[Array[f64, 1], Array[f64, 1]],
+    values: Array[f64, 2],
+    xi: tuple[f64, f64],
+    method: str = "linear",
+    bounds_error: bool = True,
+    fill_value: f64 | None = nan,
+) -> f64:
+    """The interpolant on the 2-D rectilinear grid `points` with data `values` at the one point
+    `xi`, SciPy's `interpn(points, values, xi, method="linear", bounds_error=True,
+    fill_value=nan)`: a `RegularGridInterpolator` built and called once.
+
+    Panics with SciPy's message for a method `interpn` does not know, and as
+    `RegularGridInterpolator` and its call do otherwise. `"splinef2d"` and the spline methods
+    panic as not built yet. Costs a copy of the values; build a `RegularGridInterpolator` once
+    to query many points.
+    """
+    known = (
+        method == "linear"
+        or method == "nearest"
+        or method == "slinear"
+        or method == "cubic"
+        or method == "quintic"
+        or method == "pchip"
+        or method == "splinef2d"
+    )
+    assert known, (
+        "interpn only understands the methods 'linear', 'nearest', 'slinear', 'cubic', "
+        f"'quintic', 'pchip', and 'splinef2d'. You provided {method}."
+    )
+    assert method != "splinef2d", "`method='splinef2d'` is not built yet"
+    interpolator = RegularGridInterpolator(points, values, method, bounds_error, fill_value)
+    return interpolator(xi)
+
+
+def _check_method(method: str):
+    """Panics with SciPy's message for a method `RegularGridInterpolator` does not know, and as
+    not built yet for its spline methods."""
+    spline = method == "slinear" or method == "cubic" or method == "quintic" or method == "pchip"
+    known = method == "linear" or method == "nearest" or spline
+    assert known, f"Method '{method}' is not defined"
+    assert not spline, f"`method='{method}'` is not built yet"
+
+
+def _descending(axis: Array[f64, 1]) -> bool:
+    """Whether the axis is strictly descending, with at least two points: SciPy then reverses
+    it. One point counts as ascending."""
+    if len(axis) < 2:
+        return False
+    for i in range(len(axis) - 1):
+        if not (axis[i + 1] < axis[i]):
+            return False
+    return True
+
+
+def _ascending(axis: Array[f64, 1], dimension: int) -> Array[f64, 1]:
+    """A copy of grid axis `dimension`, reversed if it is strictly descending, SciPy's
+    `_check_points` for one axis. Panics with SciPy's message for an axis that is neither
+    strictly ascending nor strictly descending, and for an empty axis."""
+    count = len(axis)
+    assert count > 0, f"There are no points in dimension {dimension}"
+    if _descending(axis):
+        reversed: Array[f64, 1] = Array.zeros(count)
+        for i in range(count):
+            reversed[i] = axis[count - 1 - i]
+        return reversed
+    for i in range(count - 1):
+        assert axis[i + 1] > axis[i], (
+            f"The points in dimension {dimension} must be strictly ascending or descending"
+        )
+    return axis.copy()
+
+
+def _outside(axis: Array[f64, 1], point: f64) -> bool:
+    """Whether `point` lies below the first point of the axis or above its last, SciPy's
+    `_find_out_of_bounds`; NaN is not outside."""
+    return point < axis[0] or point > axis[len(axis) - 1]
+
+
+def _check_bounds(axis: Array[f64, 1], point: f64, dimension: int):
+    """Panics with SciPy's message unless `axis[0] <= point <= axis[-1]`, which a NaN `point`
+    fails too."""
+    inside = axis[0] <= point and point <= axis[len(axis) - 1]
+    assert inside, f"One of the requested xi is out of bounds in dimension {dimension}"
+
+
+def _find_index(axis: Array[f64, 1], point: f64) -> tuple[int, f64]:
+    """The cell of the axis holding `point` and the point's distance into it as a fraction of
+    its width, SciPy's `find_indices` for one coordinate: the interval `i` with
+    `axis[i] <= point < axis[i + 1]`, the first or last for a point outside, and
+    `(point - axis[i]) / (axis[i + 1] - axis[i])`, below 0 or above 1 outside. An axis of one
+    point gives the cell -1 at distance 0, as in SciPy. `point` is not NaN."""
+    if len(axis) == 1:
+        return (-1, 0.0)
+    index = find_interval_ascending(axis, point, 0, True)
+    denominator = axis[index + 1] - axis[index]
+    return (index, (point - axis[index]) / denominator)
+
+
+def _nearest(index: int, distance: f64) -> int:
+    """The grid point nearest a coordinate in cell `index` at fractional `distance`, SciPy's
+    `_evaluate_nearest`: the cell's lower end up to halfway, its upper end past it. The cell -1
+    of a one-point axis gives that point."""
+    if index < 0:
+        return 0
+    return index if distance <= 0.5 else index + 1
+
+
+def _linear(values: Array[f64, 2], i0: int, y0: f64, i1: int, y1: f64) -> f64:
+    """The bilinear interpolant in cell `(i0, i1)` at fractional distances `(y0, y1)`, SciPy's
+    `evaluate_linear_2d` for one point, with its order of operations: the four corners'
+    weighted values added to 0 in turn, or the line along one axis when the other has a single
+    point, or the single value when both do."""
+    if i0 < 0 and i1 < 0:
+        return values[0, 0]
+    if i1 < 0:
+        return values[i0, 0] * (1.0 - y0) + values[i0 + 1, 0] * y0
+    if i0 < 0:
+        return values[0, i1] * (1.0 - y1) + values[0, i1 + 1] * y1
+    result = 0.0
+    result = result + values[i0, i1] * (1.0 - y0) * (1.0 - y1)
+    result = result + values[i0, i1 + 1] * (1.0 - y0) * y1
+    result = result + values[i0 + 1, i1] * y0 * (1.0 - y1)
+    result = result + values[i0 + 1, i1 + 1] * y0 * y1
+    return result
