@@ -164,6 +164,7 @@ mod embed;
 mod forms;
 mod frames;
 mod initializers;
+mod literals;
 mod lower;
 mod outline;
 mod packs;
