@@ -173,5 +173,10 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "transforms",
     "zlib",
     "zlib_inflate",
+    "zstd_decoder",
+    "zstd_encoder",
+    "zstd_literals",
+    "zstd_tables",
+    "zstd_writer",
     "zstd_xxh64",
 };
