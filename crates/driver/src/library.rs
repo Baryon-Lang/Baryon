@@ -91,6 +91,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "interpolate_cubic",
     "interpolate_curfit",
     "interpolate_fitpack",
+    "interpolate_grid",
     "interpolate_hermite",
     "interpolate_lsq",
     "interpolate_make",

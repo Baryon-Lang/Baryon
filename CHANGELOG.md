@@ -56,6 +56,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - The univariate spline classes gain `derivatives(x)`, every derivative at a point by FITPACK's
   `spalde`, and `roots()`, a cubic spline's zeros by `sproot`, with SciPy's bits
   ([`UnivariateSpline`](docs/reference/interpolation.md#univariatespline))
+- `interpolate` gains `RegularGridInterpolator((x, y), values)` and `interpn`, which
+  interpolate data on a 2-D grid, linearly or by the nearest point, with `bounds_error=` and
+  `fill_value=`, at one point `(x, y)` a call, with SciPy's bits
+  ([`RegularGridInterpolator`](docs/reference/grid-interpolation.md))
 - `solve_ivp` finds events: `events=` takes one function returning each event's value, and
   `terminal=` and `direction=` lists on the call say which events stop the run and which
   crossings count. Times and states come back in `t_events` and `y_events`, located by SciPy's
@@ -93,6 +97,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   ([Sorting, grouping and joining DataFrames](docs/reference/dataframe-operations.md)).
 - `groupby` with a sum and a mean of 10 million rows takes 0.24 s, down from 0.87 s, with the same
   results bit for bit.
+- `os.path.getsize(path)` gives the size of a file in bytes, as Python's does, from a `str` or a
+  `Path`; a path that names nothing raises `OSError`
+  ([Paths and directories](docs/reference/files-and-processes.md#paths-and-directories)).
 - `Array.frombuffer(data, dtype, count=, offset=)` reads bytes held in an `Array[u8, 1]` as an
   array of numbers, and `a.tobytes()` gives an array's elements as bytes, with NumPy's names.
   Both copy, where NumPy's `frombuffer` gives a view

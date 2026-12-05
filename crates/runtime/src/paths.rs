@@ -213,5 +213,18 @@ pub(crate) fn current_directory() -> Result<String, OsFailure> {
     })
 }
 
+/// `os.path.getsize(path)`: the size in bytes of what `path` names, following symbolic links.
+/// It asks the file system and reads nothing of the file. A directory has a size too, the
+/// one the system keeps for it, as in Python.
+///
+/// # Errors
+///
+/// Fails when `path` names nothing or the operating system refuses.
+pub(crate) fn file_size(path: &str) -> Result<i64, OsFailure> {
+    let metadata = fs::metadata(path).map_err(|error| OsFailure::from_io(&error, path))?;
+    // No file is as large as the greatest `i64`.
+    Ok(i64::try_from(metadata.len()).unwrap_or(i64::MAX))
+}
+
 #[cfg(test)]
 mod tests;

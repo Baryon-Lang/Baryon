@@ -9,8 +9,9 @@
 //! - `Path(text)`, `path / other` and `path.parent` make a new `Path`; `path.name`, `path.stem`
 //!   and `path.suffix` a new `str`. None can fail.
 //! - `path.exists()`, `path.is_file()` and `path.is_dir()` give a `bool` and cannot fail.
-//! - `path.iterdir()` and `os.listdir`, `os.remove`, `os.rename`, `os.mkdir`, `os.makedirs` and
-//!   `os.getcwd` can fail with `OSError`, so each call has an error edge (the `errors` module).
+//! - `path.iterdir()` and `os.listdir`, `os.remove`, `os.rename`, `os.mkdir`, `os.makedirs`,
+//!   `os.getcwd` and `os.path.getsize` can fail with `OSError`, so each call has an error edge
+//!   (the `errors` module).
 //! - `path.read_text()` and `path.write_text(text)` are `open`, a read or a write, and a close:
 //!   the calls `with open(path) as f:` makes, so they need no built-in of their own.
 //! - Where text is wanted, in `print`, in an f-string and in `str(path)`, a `Path` gives its
@@ -143,7 +144,8 @@ impl<'db> Builder<'db> {
         self.raising_call(Builtin::Path(question), passed, place, node);
     }
 
-    /// `os.member(arguments)` for a directory function of `os`, into `place`. Returns whether
+    /// `os.member(arguments)` for a directory function of `os`, or for `os.path.getsize`, whose
+    /// member is `path.getsize`, into `place`. Returns whether
     /// `member` with these arguments is one.
     pub(crate) fn directory_call(
         &mut self,
@@ -159,6 +161,7 @@ impl<'db> Builder<'db> {
             ("mkdir", 1) => PathMethod::MakeDirectory,
             ("makedirs", 1 | 2) => PathMethod::MakeDirectories,
             ("getcwd", 0) => PathMethod::CurrentDirectory,
+            ("path.getsize", 1) => PathMethod::FileSize,
             _ => return false,
         };
         let boolean = |value| {

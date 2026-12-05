@@ -244,6 +244,30 @@ pub unsafe extern "C" fn baryon_rt_current_directory(
     unsafe { finish(paths::current_directory(), write, error) }
 }
 
+/// `os.path.getsize(path)`: writes the size in bytes of what `path` names to `*out`. Returns
+/// `true`, with the error at `error`, when the path names nothing or the operating system
+/// refuses.
+///
+/// # Safety
+///
+/// `path` points to `length` readable bytes of UTF-8, `out` to a writable `i64` and `error` to
+/// a writable [`RaisedError`].
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_path_size(
+    path: *const u8,
+    length: usize,
+    out: *mut i64,
+    error: *mut RaisedError,
+) -> bool {
+    // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
+    let path = unsafe { text(path, length) };
+    // SAFETY: the caller guarantees `out` is writable.
+    let write = |size: i64| unsafe { out.write(size) };
+    // SAFETY: the caller guarantees `error` is writable.
+    unsafe { finish(paths::file_size(path), write, error) }
+}
+
 #[cfg(test)]
 #[allow(
     unsafe_code,
