@@ -2,8 +2,8 @@
 
 The `optimize` module is SciPy's `scipy.optimize` written in Baryon, with SciPy's names and calls
 ([decision 0071](../decisions/0071-optimize-api.md), roadmap 3.20). The bracketing root finders
-and `newton` (roadmap 3.20.1), and `curve_fit` and `least_squares` by Levenberg-Marquardt
-(roadmap 3.20.2) are built. `root_scalar`, `minimize_scalar` and `minimize` come next.
+`newton` and `root_scalar` (roadmap 3.20.1), and `curve_fit` and `least_squares` by
+Levenberg-Marquardt (roadmap 3.20.2) are built. `minimize_scalar` and `minimize` come next.
 
 | Name | Method | SciPy |
 | --- | --- | --- |
@@ -206,6 +206,52 @@ A search that fails raises `RuntimeError` with SciPy's message, such as `Derivat
 Failed to converge after 1 iterations, value is 0.0.`, or, with `disp=False`, gives its last
 estimate. `tol <= 0`, `maxiter < 1` and an `x1` equal to `x0` panic with SciPy's messages.
 
+## One entry for every method
+
+`root_scalar(f, args=(), method=...)` reaches each root finder above through one name, as SciPy's
+`scipy.optimize.root_scalar` does, and always gives a `RootResults`. The method is written as a
+literal, and it decides which other arguments the call takes; each method's options are keyword
+arguments with that method's defaults ([decision 0071](../decisions/0071-optimize-api.md),
+amendment for card 87):
+
+| `method` | Also takes | Defaults |
+| --- | --- | --- |
+| `"bisect"`, `"brentq"`, `"brenth"`, `"ridder"` | `bracket=(a, b)` | `xtol=2e-12`, `rtol=8.881784197001252e-16`, `maxiter=100` |
+| `"secant"` | `x0=`, and `x1=` or a point 1e-4 beyond `x0` | `xtol=1.48e-8`, `rtol=0.0`, `maxiter=50` |
+| `"newton"` | `x0=`, and `fprime=`, or a derivative by two-point differences | the same |
+| `"halley"` | `x0=`, `fprime=` and `fprime2=` | the same |
+
+Everything after `args` is keyword-only. The results have SciPy 1.18's bits, iteration and call
+counts, `flag` and `method`. Without `fprime`, `"newton"` finds each derivative as SciPy's
+`approx_derivative` does, `(f(x + h) - f(x)) / ((x + h) - x)` with `h = √ε × max(1, |x|)`, and
+counts it as one call of `f` though it makes two, as SciPy does.
+
+```python
+from optimize import root_scalar
+
+
+def cubic(x: f64) -> f64:
+    return x * x * x - 2.0 * x - 5.0
+
+
+def slope(x: f64) -> f64:
+    return 3.0 * x * x - 2.0
+
+
+def main() -> Raises[None, ValueError]:
+    found = root_scalar(cubic, method="brentq", bracket=(2.0, 3.0))
+    # 2.094551481542327 7 8 True
+    print(found.root, found.iterations, found.function_calls, found.converged)
+    found = root_scalar(cubic, method="newton", x0=2.0, fprime=slope)
+    print(found.root, found.function_calls, found.method)  # 2.0945514815423265 8 newton
+    found = root_scalar(cubic, method="newton", x0=2.0)
+    print(found.root, found.function_calls)  # 2.0945514815423265 8
+```
+
+As in SciPy, a search that runs out of iterations is not an error: `converged` is false and
+`flag` is `"convergence error"`. A bracket whose ends give values of the same sign raises
+`ValueError`. A method that is not built, such as `"toms748"`, is a compile error.
+
 ## Differences from SciPy
 
 - `full_output` must be a literal, and `full_output=True` must be passed by keyword.
@@ -227,5 +273,10 @@ estimate. `tol <= 0`, `maxiter < 1` and an `x1` equal to `x0` panic with SciPy's
 - `newton`'s `fprime` and `fprime2` must be passed by keyword, and its `args` is its third
   parameter, where SciPy's third is `fprime`. `x0` is one `f64`: no array of starting points
   and no complex roots. With `disp=False` a failed search gives no `RuntimeWarning`.
-- `toms748`, `root_scalar` and the rest of `scipy.optimize` are not built yet
+- `root_scalar` needs `method` written as a literal, where SciPy picks one from the arguments
+  given. Its `bracket` is a tuple of two `f64`s. `fprime=True` and `fprime2=True`, for an `f`
+  that gives its derivatives too, and `options=` are not built. An `f` that gives NaN in a
+  bracketing search raises `ValueError`, where SciPy's `root_scalar` gives a `RootResults` whose
+  `flag` is the message and whose `iterations` is NaN.
+- `toms748`, `minimize_scalar` and the rest of `scipy.optimize` are not built yet
   (roadmap 3.20.1 to 3.20.5).
