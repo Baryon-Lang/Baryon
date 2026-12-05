@@ -1,0 +1,71 @@
+# 0074. `.T` and `reshape` give views of the array, under the rules slices follow
+
+Status: Accepted
+Date: 2026-12-05
+Roadmap: 1.14.8
+
+## Context
+
+NumPy's `a.T` and `a.reshape(shape)` give views: arrays that read and write `a`'s own memory.
+`a.T[0, 1] = 5.0` changes `a[1, 0]`. `reshape` gives a view when the elements lie in memory in
+the order the new shape reads them, and a copy otherwise. In Baryon on main 2370a4d, both are
+compile errors: "`Array[f64, 1]` has no attribute `T`" and "has no method `reshape`".
+
+A slice in Baryon is already a view, with an offset and a stride for each dimension, and
+`x[:, None]` is a view of a different rank. A view can be passed as an argument, used in an
+array expression, and assigned into, but not bound to a name: `b = a[1:]` is a compile error
+that suggests `.copy()`. [Values and references](../reference/values-and-references.md#slices)
+gives the reason: Python programmers expect such a name to share memory with the array, and
+silently copying would break that expectation.
+
+Copying costs time where a view costs none. Measured on 2026-12-05 with a `--release` build on
+a four-core cloud container, on a 4,000 × 4,000 array of `f64` (128 MB), three runs each:
+
+| Operation | Time |
+| --- | --- |
+| A transpose copied by a loop in Baryon | 0.16 to 0.20 s |
+| A copy in row-major order, as `reshape` would copy | 0.07 to 0.10 s |
+| `a + 1.0`, for scale | 0.05 to 0.07 s |
+| NumPy's `a.T.copy()` on the same machine | 0.07 to 0.10 s |
+
+The chief designer chose on 2026-12-05 at 12:31 UTC to keep NumPy's meaning (card 85, "Views,
+as slices are"). The card stated the four points below, so the answer approves them.
+
+## Decision
+
+1. **`.T` is a view.** `a.T` of a rank-2 array is its transpose, a view of `a`'s memory with
+   the two dimensions swapped. Nothing is copied.
+2. **`reshape` is a view.** `a.reshape(shape)` gives a view of `a` with the new shape, for
+   results of rank 1 to 4.
+3. **The slice rules.** Both are views under the rules slices follow. They can be passed as an
+   argument, used in an array expression, and assigned into, and a write reaches `a`'s
+   elements, as in NumPy. Binding one to a name is the compile error a slice gives, with
+   `.copy()` as the fix: `b = a.T.copy()`.
+4. **A copy where NumPy copies.** `reshape` of a view whose elements are not in the order the
+   new shape reads them, such as `a.T` reshaped to rank 1, gives a new array, as NumPy's
+   does. Writes to that result do not reach `a`, again as in NumPy.
+
+Not decided here, so left for a card if the build needs them: a `-1` length that NumPy infers,
+NumPy's `order=`, what a shape whose lengths do not multiply to `a.size` does, and whether
+`Fixed` arrays get `.T` and `reshape`.
+
+## Alternatives
+
+- **Copies now, views later** (card 85's second option): both could be kept in a name at once.
+  Turning them into views later would change what writing into the result does, which
+  silently changes the results of programs that write into it, the break the slice rule was
+  written to avoid. Every use would pay the copy measured above.
+- **Copies, permanently** (third option), as `Array.frombuffer` copies
+  ([decision 0036](0036-files-and-processes.md)): simple and stable, but a lasting difference
+  from NumPy, and every use pays the copy.
+- **Wait for named views** (fourth option): nothing until the reference work of Phase 3, which
+  has no date.
+
+## Consequences
+
+- Named views, when they come, apply to `.T` and `reshape` as to slices. No program's results
+  change then.
+- The NumPy page and the arrays reference move `.T` and `reshape` from what is not built into
+  the slicing section.
+- An estimate, not a measurement: about one week of compiler work under row 1.14.8, through the
+  view machinery slices already use.
