@@ -9,6 +9,10 @@
 //! call take and return `T`, so one generic function serves `f32` and `f64`. `floor`, `ceil`
 //! and `trunc` return an `int`, as in Python, and `isnan`, `isinf` and `isfinite` a `bool`.
 //!
+//! Each function of one or two numbers also takes arrays, element by element, as `NumPy`'s
+//! `np.sin` does (decision 0073): `sin(a)` of an `Array[f32, 1]` is an `Array[f32, 1]`, and
+//! `hypot(a, b)` broadcasts its two arguments as `a + b` does. `fma` does not take arrays yet.
+//!
 //! The constants `pi`, `e`, `tau`, `inf` and `nan` are `f64`s with Python's values.
 //!
 //! `fsum`, the exactly rounded sum of a sequence, is the `exact_sums` module's. The functions of
@@ -68,20 +72,83 @@ impl<'db> Body<'db> {
             );
             return Some(self.lowerer.error(node, &message, &found, None));
         }
-        if let Some(parameter) = self.float_parameter(member, &types, &arguments.positional) {
-            return Some(match result {
+        let positional = &arguments.positional;
+        if types.iter().any(|&ty| self.is_any_array(ty)) {
+            return Some(self.array_math(node, member, result, &types, positional));
+        }
+        Some(self.math_element(node, member, result, &types, positional))
+    }
+
+    /// `member` of arrays, element by element (decision 0073): the element type is what
+    /// `member` gives for one element of each argument, and the shape is the argument's, or
+    /// for two arguments the shape they broadcast to, as for `+`. A `Fixed` array and an
+    /// `Array` do not mix, as they do not in arithmetic.
+    fn array_math(
+        &mut self,
+        node: NodeId,
+        member: &str,
+        result: Returns,
+        types: &[Type<'db>],
+        arguments: &[NodeId],
+    ) -> Type<'db> {
+        if types.len() > 2 {
+            let message = format!("`{member}` does not take arrays yet");
+            let hint = format!("call `{member}` on each element in a loop");
+            return self
+                .lowerer
+                .error(node, &message, "an array argument", Some(&hint));
+        }
+        let elements: Vec<Type<'db>> = types
+            .iter()
+            .map(|&ty| match ty.kind(self.db) {
+                TypeKind::Array { element, .. } | TypeKind::Fixed { element, .. } => *element,
+                _ => ty,
+            })
+            .collect();
+        let element = self.math_element(node, member, result, &elements, arguments);
+        if matches!(element.kind(self.db), TypeKind::Unknown) {
+            return element;
+        }
+        if let [left, right] = *types {
+            return self
+                .array_operation(node, member, left, right, |_, _, _| element)
+                .unwrap_or(element);
+        }
+        let kind = match types.first().map(|ty| ty.kind(self.db)) {
+            Some(&TypeKind::Array { rank, .. }) => TypeKind::Array { element, rank },
+            Some(TypeKind::Fixed { shape, .. }) => TypeKind::Fixed {
+                element,
+                shape: shape.clone(),
+            },
+            _ => return element,
+        };
+        Type::new(self.db, kind)
+    }
+
+    /// The type `member` gives for numbers of types `types`, the elements' types for a call on
+    /// arrays, reporting arguments that are not real numbers or do not mix.
+    fn math_element(
+        &mut self,
+        node: NodeId,
+        member: &str,
+        result: Returns,
+        types: &[Type<'db>],
+        arguments: &[NodeId],
+    ) -> Type<'db> {
+        if let Some(parameter) = self.float_parameter(member, types, arguments) {
+            return match result {
                 Returns::Float => parameter,
                 Returns::Integer => Type::new(
                     self.db,
                     TypeKind::Primitive(Primitive::Integer(Integer::I64)),
                 ),
                 Returns::Bool => Type::new(self.db, TypeKind::Primitive(Primitive::Bool)),
-            });
+            };
         }
         let mut mixed: Option<Primitive> = None;
-        for (&ty, &argument) in types.iter().zip(&arguments.positional) {
+        for (&ty, &argument) in types.iter().zip(arguments) {
             let primitive = match ty.kind(self.db) {
-                TypeKind::Unknown => return Some(ty),
+                TypeKind::Unknown => return ty,
                 &TypeKind::Primitive(primitive @ (Primitive::Integer(_) | Primitive::Float(_))) => {
                     primitive
                 }
@@ -90,19 +157,19 @@ impl<'db> Body<'db> {
                         "`{member}` takes a real number, not `{}`",
                         ty.display(self.db)
                     );
-                    return Some(self.lowerer.error(
+                    return self.lowerer.error(
                         argument,
                         &message,
                         "not an integer or a float",
                         None,
-                    ));
+                    );
                 }
             };
             mixed = match mixed {
                 None => Some(primitive),
                 Some(before) => match numbers::common(before, primitive) {
                     Some(common) => Some(common),
-                    None => return Some(self.mixing_error(node, member, before, primitive)),
+                    None => return self.mixing_error(node, member, before, primitive),
                 },
             };
         }
@@ -112,7 +179,7 @@ impl<'db> Body<'db> {
             (Returns::Float, Some(Primitive::Float(float))) => Primitive::Float(float),
             (Returns::Float, _) => Primitive::Float(Float::F64),
         };
-        Some(Type::new(self.db, TypeKind::Primitive(primitive)))
+        Type::new(self.db, TypeKind::Primitive(primitive))
     }
 
     /// The type parameter `T` bounded by `Float` that every argument has, for a call such as

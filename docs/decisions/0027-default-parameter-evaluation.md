@@ -6,14 +6,13 @@ Roadmap: D.15
 
 ## Context
 
-A parameter may have a default value, as in Python (the reference,
-[Default parameter values](../reference/types.md#default-parameter-values)). The checker accepts
-any default of the parameter's type, and since pull request #77 a call that leaves the argument out
-builds when the default is a literal or a `Final` constant. Those have one value however often they
-are evaluated. Any other default, such as `Array.zeros(n_bins)` or a call to a function, can give
-a different value, or a different array, each time, so the language must say when it is
-evaluated. Until it does, `baryon build` reports a call that leaves such an argument out as not
-built yet.
+A parameter may have a default value, as in Python (the reference, [Default parameter
+values](../reference/function-types.md#default-parameter-values)). The checker accepts any default
+of the parameter's type, and since pull request #77 a call that leaves the argument out builds when
+the default is a literal or a `Final` constant. Those have one value however often they are
+evaluated. Any other default, such as `Array.zeros(n_bins)` or a call to a function, can give a
+different value, or a different array, each time, so the language must say when it is evaluated.
+Until it does, `baryon build` reports a call that leaves such an argument out as not built yet.
 
 Python evaluates a default once, when the `def` statement runs, and every call that leaves the
 argument out shares that one object:

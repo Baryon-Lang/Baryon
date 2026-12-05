@@ -84,6 +84,9 @@ impl<'db> Builder<'db> {
             SyntaxKind::UnaryOperation => self.unary(place, node),
             SyntaxKind::Compare => self.compare(&place, node),
             SyntaxKind::BooleanOperation => self.boolean(&place, node),
+            SyntaxKind::Call if self.array_math_call(node).is_some() => {
+                self.elementwise(place, node);
+            }
             SyntaxKind::Call => self.call(place, node),
             SyntaxKind::Tuple => {
                 let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();

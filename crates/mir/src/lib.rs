@@ -119,7 +119,8 @@ pub use display::DisplayedBody;
 pub use files::FileMethod;
 pub use math::MathFunction;
 pub use operand::{
-    BinaryOperator, Constant, ConstantValue, Elementwise, Operand, Piece, Rvalue, UnaryOperator,
+    BinaryOperator, Constant, ConstantValue, ElementCall, Elementwise, Operand, Piece, Rvalue,
+    UnaryOperator,
 };
 pub use paths::PathMethod;
 pub use place::{Place, Projection, SliceIndex};

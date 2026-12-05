@@ -86,7 +86,7 @@ impl<'db> Body<'db> {
     /// The type of an element-by-element operation, `symbol`, on `left` and `right`, where at
     /// least one is an array, or `None` when neither is. `element` gives the result's element
     /// type from the two operands' and reports elements that do not combine.
-    fn array_operation(
+    pub(super) fn array_operation(
         &mut self,
         node: NodeId,
         symbol: &str,

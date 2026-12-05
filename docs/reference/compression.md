@@ -309,8 +309,12 @@ reads the same two lines.
 | `f.write(text)` | `int` | adds the UTF-8 bytes of `text`, and gives its length in characters |
 | `f.close()` | `None` | as for a `GzipFile` |
 
-- **The mode is written out.** The compiler picks the class from the mode, so a text mode must
-  be a string literal: `gzip.open(path, mode)` with `mode` holding `"rt"` raises `ValueError`.
+- **The mode is written out.** `gzip.open` has an overload for the binary modes and one for
+  the text modes, each listing its modes as literals
+  ([decision 0067](../decisions/0067-library-overloading.md), amendment of 2026-12-05), so a
+  text mode must be a string literal: `gzip.open(path, mode)` with `mode` holding `"rt"` raises
+  `ValueError`, and a literal that is no mode, such as `"r+"`, is a compile error that lists
+  the modes.
   The class is `gzip.GzipTextFile`; Python's is `io.TextIOWrapper`.
 - **UTF-8 only.** `encoding="utf-8"` may be written; any other encoding raises `ValueError`.
   Bytes that are not UTF-8 raise `ValueError` with Python's message, such as

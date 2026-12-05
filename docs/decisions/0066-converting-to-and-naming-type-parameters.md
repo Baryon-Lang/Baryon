@@ -6,7 +6,7 @@ Roadmap: 1.9.59, 1.9.61
 
 ## Context
 
-Two rules in the [Generics](../reference/types.md#generics) reference stop ordinary generic
+Two rules in the [Generics](../reference/generics.md#generics) reference stop ordinary generic
 code, and the pre-0.3.0 bug sweep found both. No decision record covered them:
 [decision 0014](0014-number-conversions-are-calls.md) covers conversions of concrete numbers,
 [decision 0026](0026-functions-as-arguments.md) generic functions and

@@ -59,7 +59,7 @@ works without changes:
 | `Struct`, `Enum`, `Copy`, `Final` | `support.type.baryon` | [Types](../../docs/reference/types.md) |
 | `InOut`, `Owned` | `support.type.baryon` | [Values and references](../../docs/reference/values-and-references.md) |
 | `Raises` | `support.type.baryon` | [Errors](../../docs/reference/errors.md) |
-| `Number`, `Float`, `VectorSpace` | `support.type.baryon` | [Traits](../../docs/reference/types.md#traits) |
+| `Number`, `Float`, `VectorSpace` | `support.type.baryon` | [Traits](../../docs/reference/generics.md#traits) |
 | `prange(...)`, `simd(...)` | `support.function.builtin.baryon` | [Parallel loops](../../docs/reference/parallel-loops.md) |
 
 A name is matched only as a whole word and never after a dot, so `point.f64` and `my_f64` stay

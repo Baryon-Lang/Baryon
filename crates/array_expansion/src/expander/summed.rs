@@ -180,7 +180,7 @@ impl<'db> Expander<'_, '_, 'db> {
         let copy = |local: Local| Operand::Copy(Place::from(local));
         let number = self.local(self.i64);
         self.call(
-            Builtin::PairwiseLeaves,
+            Callee::Builtin(Builtin::PairwiseLeaves),
             vec![Argument::Owned(copy(count))],
             Place::from(number),
         );
@@ -196,7 +196,11 @@ impl<'db> Expander<'_, '_, 'db> {
             self.assign(Place::from(local), Rvalue::Use(self.constant(value)));
         }
         let arguments = vec![Argument::Owned(copy(count)), Argument::Owned(copy(done))];
-        self.call(Builtin::PairwiseLeafEnd, arguments, Place::from(end));
+        self.call(
+            Callee::Builtin(Builtin::PairwiseLeafEnd),
+            arguments,
+            Place::from(end),
+        );
         let state = OnePass {
             buffer,
             sums,
@@ -224,7 +228,7 @@ impl<'db> Expander<'_, '_, 'db> {
         });
         let written = view(sums, zero, leaf, one);
         self.call(
-            Builtin::PairwiseCombine,
+            Callee::Builtin(Builtin::PairwiseCombine),
             vec![Argument::Owned(copy(count)), Argument::Borrow(written)],
             destination,
         );
@@ -311,7 +315,7 @@ impl<'db> Expander<'_, '_, 'db> {
         let total = self.local(state.element);
         let values = view(state.buffer, state.zero, state.filled, state.one);
         self.call(
-            Builtin::Sum,
+            Callee::Builtin(Builtin::Sum),
             vec![Argument::Borrow(values)],
             Place::from(total),
         );
@@ -326,29 +330,12 @@ impl<'db> Expander<'_, '_, 'db> {
             Argument::Owned(copy(state.count)),
             Argument::Owned(copy(state.done)),
         ];
-        self.call(Builtin::PairwiseLeafEnd, arguments, Place::from(state.end));
-        self.finish(TerminatorKind::Goto(header), exit);
-    }
-
-    /// Ends the block being written with a call of `builtin`, which cannot fail, and continues
-    /// in a new block after it.
-    pub(super) fn call(
-        &mut self,
-        builtin: Builtin,
-        arguments: Vec<Argument<'db>>,
-        destination: Place,
-    ) {
-        let next = self.new_block();
-        self.finish(
-            TerminatorKind::Call {
-                callee: Callee::Builtin(builtin),
-                arguments,
-                destination,
-                target: next,
-                error: None,
-            },
-            next,
+        self.call(
+            Callee::Builtin(Builtin::PairwiseLeafEnd),
+            arguments,
+            Place::from(state.end),
         );
+        self.finish(TerminatorKind::Goto(header), exit);
     }
 }
 

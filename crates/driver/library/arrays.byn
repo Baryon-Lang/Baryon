@@ -443,3 +443,46 @@ def cumprod[T: Number](a: Array[T, 1]) -> Array[T, 1]:
         else:
             result[i] = result[i - 1] * a[i]
     return result
+
+
+def put_where[T](a: InOut[Array[T, 1]], mask: Array[bool, 1], values: Array[T, 1]) -> None:
+    """`a[mask] = values`: the elements of `a` where `mask` is `True` take the elements of
+    `values`, in order. `values` has one element for each `True`, or one element for all of
+    them, as NumPy broadcasts it. The compiler writes the call, after checking that `mask` is
+    as long as `a` and that `values` has such a length. Cost: one pass, no allocation."""
+    given = len(values)
+    next = 0
+    for i in range(len(mask)):
+        if mask[i]:
+            a[i] = values[next].copy()
+            if given > 1:
+                next += 1
+
+
+def put_at[T](a: InOut[Array[T, 1]], positions: Array[i64, 1], values: Array[T, 1]) -> None:
+    """`a[positions] = values`: `a[positions[i]] = values[i]` for each `i` in turn, so the
+    last value written to a repeated position stays, as in NumPy. `values` is as long as
+    `positions`, or of one element for all of them, which the compiler checks before it
+    writes the call. Each position is bounds-checked as an index is. Cost: one pass, no
+    allocation."""
+    given = len(values)
+    for i in range(len(positions)):
+        a[positions[i]] = values[0 if given == 1 else i].copy()
+
+
+def nonzero[T: Number](a: Array[T, 1]) -> tuple[Array[int, 1]]:
+    """`a.nonzero()`: the positions of the elements of a rank-1 array that are not zero, in
+    rising order, as a tuple of one array, as NumPy gives one array for each dimension. A NaN
+    is not zero, and `-0.0` is. It reads the array twice: once to count, once to fill."""
+    zero = T(0)
+    count = 0
+    for i in range(len(a)):
+        if a[i] != zero:
+            count += 1
+    result = Array.zeros(count, int)
+    at = 0
+    for i in range(len(a)):
+        if a[i] != zero:
+            result[at] = i
+            at += 1
+    return (result,)

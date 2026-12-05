@@ -1,6 +1,6 @@
 # 0067. Library functions may share a name, chosen by argument type
 
-Status: Accepted
+Status: Accepted, amended 2026-12-05
 Date: 2026-11-21
 Roadmap: 1.7.16
 
@@ -76,3 +76,77 @@ The reference lists each overload of a name on its own line.
 - The checker resolves each call, and each overloaded name used as a value, to one overload.
   Later stages see only that function, so lowering and the backends do not change, apart from
   giving each overload a symbol of its own.
+
+## Amendment, 2026-12-05: literal parameter types
+
+The chief designer chose this on 2026-12-05 at 04:53 UTC (card 79, "Literal types, before
+3.20"), from idea I.502, and it is built in roadmap row 1.7.19. Library functions that take an
+option as a string, such as `solve_ivp`'s `method="RK45"`, used to be routed by a checker hook
+written for each function ([decision 0065](0065-integrate-api.md) point 2). This amendment
+lets the library say the same thing in its signatures, with overloads, so a new option or a
+new function that takes one needs no change to the checker.
+
+1. **Only `<std>` writes `Literal[...]`.** A parameter of a standard-library function may be
+   typed `Literal[...]` with `str`, `int` or `bool` values:
+   `method: Literal["RK45"] = "RK45"`. Inside the function's body the parameter has its plain
+   type, here `str`.
+2. **A literal argument fits a literal parameter.** An argument fits a `Literal` parameter only
+   when it is written as one of the listed literals; an argument left out fits through the
+   parameter's default. A variable never fits, even one of type `str`; an overload whose
+   parameter is a plain `str` takes it.
+3. **A literal type is nearer than its plain type.** This extends point 4's ties: a call with
+   `method="RK45"` fits both `method: Literal["RK45"]` and `method: str`, and the `Literal`
+   overload wins.
+4. **An unknown literal is a compile error.** When the overloads of a name list literals for a
+   parameter and a call writes a literal that none lists, it is a compile error naming the
+   listed values, even where an overload with a plain `str` parameter would take it. So
+   `method="RK54"` stays the compile error decision 0065 point 2 makes it.
+5. **Functions only.** `Literal` parameters apply to top-level functions, as overloads do.
+   Methods and `__init__` wait for overloads of their own (idea I.505).
+6. **Literals separate generic overloads.** Overloads may be generic when each lists literals
+   for the same parameter and no literal appears twice. At most one more overload may take
+   that parameter as its plain type, as the fallback for a variable. The library checks this
+   where it defines the overloads, as the decision's own point 6 does. The chief designer chose
+   this on 2026-12-05 at 12:21 UTC (card 83, "Literals separate generics"): `solve_ivp`,
+   `quad` and the functions of row 3.20 are generic, since they pass `args` through, and point
+   6 of the decision alone allows one generic overload among concrete ones.
+
+A signature reads:
+
+```python
+def solve_ivp(fun, t_span, y0, method: Literal["RK45"] = "RK45", ...) -> OdeResult
+def solve_ivp(fun, t_span, y0, method: Literal["DOP853"], ...) -> OdeResult
+def solve_ivp(fun, t_span, y0, method: str, ...) -> Raises[OdeResult, ValueError]
+```
+
+The first two run one integrator each, so only that integrator is compiled for the call; the
+third picks one by name at run time and raises `ValueError` for a name it does not know.
+
+### What moves onto it
+
+- `solve_ivp`'s `method=`, which the checker routes in `crates/checker/src/body/integrate.rs`.
+  Its `events=`, `terminal=` and `direction=` forms stay there until a `Callable` parameter can
+  be left out (idea I.505).
+- `quad`'s `weight=`, routed in the same file ([decision 0065](0065-integrate-api.md),
+  amendment of 2026-12-02). A weight in a variable stays a compile error, since no overload
+  takes a plain `str` weight.
+- `gzip.open` and `lzma.open` with a text mode such as `"rt"`, routed by `text_mode_open` in
+  `crates/checker/src/body/library.rs`.
+- The `method=` of `root_scalar`, `least_squares` and `minimize` (row 3.20) is written this way
+  from the start.
+
+### Alternatives considered
+
+- **Adopt after row 3.20.** Row 3.20 would add a checker hook like `solve_ivp`'s for each of
+  three functions, to be moved later.
+- **Keep a checker hook for each function.** Library-specific code stays in the checker, which
+  rule 1 of [`CONTRIBUTING.md`](../../CONTRIBUTING.md) asks to avoid.
+
+### Consequences
+
+- The checker's overload chooser gains one kind of parameter type and one rank, and loses the
+  hooks above.
+- An error is plainer where a hook wrote its own: `quad` with `points=` beside `weight=`, or
+  without `wvar=`, becomes the error for a call no overload accepts, which lists each overload.
+- `Literal` is the spelling of Python's `typing.Literal`, so a signature reads as SciPy's stubs
+  do. User code cannot write it, as it cannot write overloads.

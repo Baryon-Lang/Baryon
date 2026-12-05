@@ -1,0 +1,181 @@
+//! The `math` functions and `abs` of arrays, element by element (decision 0073). A call such as
+//! `sin(a)` is a node of the whole-array expression it stands in, so `2.0 * sin(a) + 1.0` is one
+//! tree that array expansion makes one loop, and no array is built for `sin(a)`.
+//!
+//! Each function computes as it does on one number (the `math` module): most are one
+//! [`MathFunction`] call per element in the float type of the result, an integer element
+//! converted first. The rest are written with the nodes a tree already has:
+//!
+//! - `floor`, `ceil` and `trunc` of floats call the rounding function and convert what it gives
+//!   to `int`; of `int`s they are the elements themselves.
+//! - `isinf(x)` is `fabs(x) == inf`, `isfinite(x)` is `fabs(x) < inf`, and `isnan(x)` is
+//!   `not fabs(x) <= inf`, since only NaN compares false with everything. Each reads its
+//!   argument once, so a tree never computes an argument twice.
+//! - `degrees` and `radians` multiply by Python's constant, and `log(x, base)` divides two
+//!   logarithms, as on numbers.
+//! - `abs` of floats is `fabs`.
+//!
+//! Not built yet: `floor`, `ceil` and `trunc` of integers other than `int`, and `abs` of
+//! integers or complex numbers, which report that lowering does not handle them.
+
+use crate::builder::Builder;
+use crate::math::{float_constant, function};
+use mir::{
+    BinaryOperator, Builtin, Callee, ElementCall, Elementwise, MathFunction, Operand, UnaryOperator,
+};
+use syntax::{NodeId, SyntaxKind};
+use types::Type;
+
+impl<'db> Builder<'db> {
+    /// The member of `math`, or `"abs"`, that the call `node` applies to arrays element by
+    /// element, with its arguments in order; `None` for any other node.
+    pub(crate) fn array_math_call(&self, node: NodeId) -> Option<(String, Vec<NodeId>)> {
+        if self.tree.kind(node) != SyntaxKind::Call || !self.is_array(self.ty(node)) {
+            return None;
+        }
+        let call = self.typed.call(node)?;
+        let types::Callee::Builtin(name) = &call.callee else {
+            return None;
+        };
+        let member = match name.split_once('.') {
+            Some(("math", member)) => member,
+            None if name == "abs" => name.as_str(),
+            _ => return None,
+        };
+        let arguments = call
+            .arguments
+            .iter()
+            .map(|argument| argument.map(|key| key.0))
+            .collect::<Option<Vec<NodeId>>>()?;
+        Some((member.to_owned(), arguments))
+    }
+
+    /// The [`Elementwise`] tree of the call `node` of a `math` function or `abs` on arrays, or
+    /// `None`, with the problem reported, when it is not built yet.
+    pub(crate) fn array_math_tree(&mut self, node: NodeId) -> Option<Elementwise<'db>> {
+        let (member, arguments) = self.array_math_call(node)?;
+        let result = self.element(self.ty(node));
+        let mut trees = Vec::with_capacity(arguments.len());
+        for &argument in &arguments {
+            trees.push(self.argument_tree(argument)?);
+        }
+        let element = self.element(self.ty(*arguments.first()?));
+        let count = trees.len();
+        let mut trees = trees.into_iter();
+        match (member.as_str(), count) {
+            ("floor" | "ceil" | "trunc", 1) => {
+                let tree = trees.next()?;
+                if self.is_float(element) || self.is_float_parameter(element) {
+                    let rounding = match member.as_str() {
+                        "floor" => MathFunction::Floor,
+                        "ceil" => MathFunction::Ceil,
+                        _ => MathFunction::Truncate,
+                    };
+                    return Some(call(rounding, vec![tree], element, result));
+                }
+                if element == result {
+                    return Some(tree);
+                }
+                self.unsupported(
+                    node,
+                    &format!("`{member}` of an array of this integer type"),
+                );
+                None
+            }
+            ("isnan" | "isinf" | "isfinite", 1) => {
+                let float = self.computed_in(element);
+                let size = call(MathFunction::Fabs, vec![trees.next()?], float, float);
+                let infinity =
+                    Elementwise::Leaf(Operand::Constant(float_constant(float, f64::INFINITY)));
+                let compare =
+                    |operator| Elementwise::Binary(operator, Box::new(size), Box::new(infinity));
+                Some(match member.as_str() {
+                    "isinf" => compare(BinaryOperator::Equal),
+                    "isfinite" => compare(BinaryOperator::Less),
+                    _ => Elementwise::Unary(
+                        UnaryOperator::Not,
+                        Box::new(compare(BinaryOperator::LessEqual)),
+                    ),
+                })
+            }
+            ("degrees" | "radians", 1) => {
+                let factor = if member == "degrees" {
+                    180.0 / std::f64::consts::PI
+                } else {
+                    std::f64::consts::PI / 180.0
+                };
+                let factor = Elementwise::Leaf(Operand::Constant(float_constant(result, factor)));
+                Some(Elementwise::Binary(
+                    BinaryOperator::Multiply,
+                    Box::new(trees.next()?),
+                    Box::new(factor),
+                ))
+            }
+            ("log", 2) => {
+                let (value, base) = (trees.next()?, trees.next()?);
+                Some(Elementwise::Binary(
+                    BinaryOperator::Divide,
+                    Box::new(call(MathFunction::Log, vec![value], result, result)),
+                    Box::new(call(MathFunction::Log, vec![base], result, result)),
+                ))
+            }
+            ("abs", 1) if self.is_float(element) || self.is_float_parameter(element) => Some(call(
+                MathFunction::Fabs,
+                vec![trees.next()?],
+                element,
+                element,
+            )),
+            ("abs", _) => {
+                self.unsupported(node, "`abs` of an array of integers or complex numbers");
+                None
+            }
+            _ => match function(&member) {
+                Some(function) if function.arity() == count => {
+                    Some(call(function, trees.collect(), result, result))
+                }
+                _ => {
+                    self.unsupported(node, &format!("`math.{member}` of arrays"));
+                    None
+                }
+            },
+        }
+    }
+
+    /// The tree of one argument: an array's own tree at its element type, or a single number
+    /// as it is, which the call converts to its parameter type.
+    fn argument_tree(&mut self, argument: NodeId) -> Option<Elementwise<'db>> {
+        let ty = self.ty(argument);
+        if self.is_array(ty) {
+            self.tree_of(argument, self.element(ty))
+        } else {
+            Some(Elementwise::Leaf(self.operand(argument)))
+        }
+    }
+
+    /// The float type a test of `element`s computes in: their own float type, or `f64` for
+    /// integers, as `isnan(2)` converts its argument.
+    fn computed_in(&self, element: Type<'db>) -> Type<'db> {
+        if self.is_float(element) || self.is_float_parameter(element) {
+            element
+        } else {
+            self.float_type()
+        }
+    }
+}
+
+/// `function` called on each element of `arguments`, each converted to `float`, its value
+/// converted to `result`.
+fn call<'db>(
+    function: MathFunction,
+    arguments: Vec<Elementwise<'db>>,
+    float: Type<'db>,
+    result: Type<'db>,
+) -> Elementwise<'db> {
+    Elementwise::Call(Box::new(ElementCall {
+        callee: Callee::Builtin(Builtin::Math(function)),
+        parameters: vec![float; arguments.len()],
+        arguments,
+        returns: float,
+        result,
+    }))
+}

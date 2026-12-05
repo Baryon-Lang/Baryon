@@ -158,7 +158,7 @@ impl<'db> Builder<'db> {
     }
 
     /// `f64`, the type an integer converts to before a `math` function.
-    fn float_type(&self) -> Type<'db> {
+    pub(crate) fn float_type(&self) -> Type<'db> {
         Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)))
     }
 
@@ -375,7 +375,7 @@ impl<'db> Builder<'db> {
 }
 
 /// The [`MathFunction`] that computes `member` of `math`, for the members that are one call.
-fn function(member: &str) -> Option<MathFunction> {
+pub(crate) fn function(member: &str) -> Option<MathFunction> {
     Some(match member {
         "sqrt" => MathFunction::Sqrt,
         "cbrt" => MathFunction::Cbrt,
@@ -414,7 +414,7 @@ fn function(member: &str) -> Option<MathFunction> {
 }
 
 /// The float `value` as a constant of the float type `ty`; an `f32` rounds it.
-fn float_constant(ty: Type<'_>, value: f64) -> Constant<'_> {
+pub(crate) fn float_constant(ty: Type<'_>, value: f64) -> Constant<'_> {
     Constant {
         ty,
         value: ConstantValue::Float(value.to_bits()),

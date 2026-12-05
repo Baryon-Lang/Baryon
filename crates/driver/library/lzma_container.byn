@@ -1,0 +1,266 @@
+"""Internal file of `lzma` (decision 0049): the readers of the two containers LZMA data comes
+in, which `decompress` in `lzma.byn` calls. An xz stream is blocks of LZMA2 data, each with an
+integrity check (CRC-32, CRC-64 or SHA-256), then an index of the blocks and a footer. A
+`.lzma` file, LZMA_Alone's format, is a 13-byte header and one LZMA stream. The decoders are
+in `lzma_decoder.byn`. A program cannot import this file.
+"""
+
+from lzma_common import Output, crc32, crc64
+from lzma_decoder import Lzma as _Lzma
+from lzma_decoder import Range as _Range
+from lzma_decoder import finish_range as _finish
+from lzma_decoder import decode_lzma as _lzma
+from lzma_decoder import decode_lzma2 as _lzma2
+from lzma_decoder import reset_coder as _reset
+from lzma_decoder import start_range as _start
+from lzma_sha256 import sha256
+
+
+def _word(data: Array[u8, 1], position: int) -> int:
+    """The little-endian 32-bit number at `data[position:position + 4]`."""
+    word = 0
+    for i in range(4):
+        word |= int(data[position + i]) << (8 * i)
+    return word
+
+
+def _vli(data: Array[u8, 1], position: int, stop: int) -> tuple[int, int]:
+    """The xz variable-length integer at `position`, read no further than `stop`, and the
+    position after it; a position of -1 when the data ends first and -2 for a malformed one."""
+    value = 0
+    for i in range(9):
+        if position + i >= stop:
+            return (0, -1)
+        byte = int(data[position + i])
+        value = value | ((byte & 0x7F) << (7 * i))
+        if byte & 0x80 == 0:
+            if byte == 0 and i > 0:
+                return (0, -2)
+            return (value, position + i + 1)
+    return (0, -2)
+
+
+def _check_size(check: int) -> int:
+    """The size in bytes of the integrity check with the id `check`: 0, 4, 8, 16, 32 or 64."""
+    if check == 0:
+        return 0
+    if check <= 3:
+        return 4
+    if check <= 6:
+        return 8
+    if check <= 9:
+        return 16
+    if check <= 12:
+        return 32
+    return 64
+
+
+def _checked(data: Array[u8, 1], check: int, output: Output, start: int, position: int) -> bool:
+    """Whether the check at `data[position:]` of the kind `check` matches the bytes
+    `output.data[start:output.length]`; a kind Baryon does not compute passes."""
+    if check == 1:
+        return _word(data, position) == crc32(output.data, start, output.length)
+    if check == 4:
+        crc = crc64(output.data, start, output.length)
+        return (
+            _word(data, position) == crc & 0xFFFFFFFF
+            and _word(data, position + 4) == (crc >> 32) & 0xFFFFFFFF
+        )
+    if check == 10:
+        digest = sha256(output.data, start, output.length)
+        for i in range(32):
+            if data[position + i] != digest[i]:
+                return False
+    return True
+
+
+def xz(data: Array[u8, 1], position: int, output: InOut[Output]) -> tuple[int, int]:
+    """Decodes the xz stream at `position` onto `output`. Gives a status, 0, 1 when the data
+    ends first, 2 for corrupt data, 3 when it is not an xz stream and 4 for options Baryon
+    does not decode, and the position after the stream."""
+    magic = [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00]
+    for i in range(6):
+        if position + i >= len(data):
+            return (1, position)
+        if int(data[position + i]) != magic[i]:
+            return (3, position)
+    if position + 12 > len(data):
+        return (1, position)
+    if crc32(data, position + 6, position + 8) != _word(data, position + 8):
+        return (2, position)
+    if data[position + 6] != 0 or int(data[position + 7]) > 15:
+        return (4, position)
+    check = int(data[position + 7])
+    flags = position + 6
+    position += 12
+    sizes: list[int] = []
+    while True:
+        if position >= len(data):
+            return (1, position)
+        if data[position] == 0:
+            return _index(data, position, sizes, flags)
+        start = output.length
+        status, end, unpadded = _block(data, position, check, output)
+        if status != 0:
+            return (status, end)
+        sizes.append(unpadded)
+        sizes.append(output.length - start)
+        position = end
+
+
+def _block(
+    data: Array[u8, 1], position: int, check: int, output: InOut[Output]
+) -> tuple[int, int, int]:
+    """Decodes the xz block at `position`, whose header's first byte is not 0, onto `output`,
+    and checks it with the check `check`. Gives a status, as `xz` does, the position after
+    the block, and its unpadded size, which the index records."""
+    header = 4 * (int(data[position]) + 1)
+    if position + header > len(data):
+        return (1, position, 0)
+    stop = position + header - 4
+    if crc32(data, position, stop) != _word(data, stop):
+        return (2, position, 0)
+    flags = int(data[position + 1])
+    if flags & 0x3F != 0:
+        return (4, position, 0)
+    cursor = position + 2
+    compressed = -1
+    uncompressed = -1
+    if flags & 0x40 != 0:
+        compressed, cursor = _vli(data, cursor, stop)
+        if cursor < 0 or compressed == 0:
+            return (4, position, 0)
+    if flags & 0x80 != 0:
+        uncompressed, cursor = _vli(data, cursor, stop)
+        if cursor < 0:
+            return (4, position, 0)
+    filter_id, cursor = _vli(data, cursor, stop)
+    if cursor < 0:
+        return (4, position, 0)
+    size, cursor = _vli(data, cursor, stop)
+    if cursor < 0 or filter_id != 0x21 or size != 1 or cursor + 1 > stop:
+        return (4, position, 0)
+    dictionary = int(data[cursor])
+    if dictionary > 40:
+        return (4, position, 0)
+    for i in range(cursor + 1, stop):
+        if data[i] != 0:
+            return (4, position, 0)
+    window = 0xFFFFFFFF
+    if dictionary < 40:
+        window = (2 | (dictionary & 1)) << (dictionary // 2 + 11)
+    begin = position + header
+    start = output.length
+    status, end = _lzma2(data, begin, output, window)
+    if status != 0:
+        return (status, end, 0)
+    if compressed >= 0 and end - begin != compressed:
+        return (2, end, 0)
+    if uncompressed >= 0 and output.length - start != uncompressed:
+        return (2, end, 0)
+    check_size = _check_size(check)
+    unpadded = header + end - begin + check_size
+    while (end - begin) % 4 != 0:
+        if end >= len(data):
+            return (1, end, 0)
+        if data[end] != 0:
+            return (2, end, 0)
+        end += 1
+    if end + check_size > len(data):
+        return (1, end, 0)
+    if not _checked(data, check, output, start, end):
+        return (2, end, 0)
+    return (0, end + check_size, unpadded)
+
+
+def _index(data: Array[u8, 1], position: int, sizes: list[int], flags: int) -> tuple[int, int]:
+    """Checks the index at `position` against the unpadded and uncompressed `sizes` of the
+    blocks before it, and the stream footer after it against the stream flags at
+    `data[flags:flags + 2]`. Gives a status, as `xz` does, and the position after the
+    footer."""
+    count, cursor = _vli(data, position + 1, len(data))
+    if cursor == -1:
+        return (1, position)
+    if cursor < 0 or count != len(sizes) // 2:
+        return (2, position)
+    for i in range(2 * count):
+        value, cursor = _vli(data, cursor, len(data))
+        if cursor == -1:
+            return (1, position)
+        if cursor < 0 or value != sizes[i]:
+            return (2, position)
+    while (cursor - position) % 4 != 0:
+        if cursor >= len(data):
+            return (1, cursor)
+        if data[cursor] != 0:
+            return (2, cursor)
+        cursor += 1
+    if cursor + 4 > len(data):
+        return (1, cursor)
+    if crc32(data, position, cursor) != _word(data, cursor):
+        return (2, cursor)
+    footer = cursor + 4
+    if footer + 12 > len(data):
+        return (1, footer)
+    if crc32(data, footer + 4, footer + 10) != _word(data, footer):
+        return (2, footer)
+    if _word(data, footer + 4) != (footer - position) // 4 - 1:
+        return (2, footer)
+    if data[footer + 8] != data[flags] or data[footer + 9] != data[flags + 1]:
+        return (2, footer)
+    if data[footer + 10] != 0x59 or data[footer + 11] != 0x5A:
+        return (2, footer)
+    return (0, footer + 12)
+
+
+def alone(data: Array[u8, 1], position: int, output: InOut[Output]) -> tuple[int, int]:
+    """Decodes the `.lzma` file at `position`, LZMA_Alone's format, onto `output`, with the
+    statuses of `xz`. Its header is checked as liblzma checks it when it guesses the format,
+    so other bytes give status 3."""
+    if position >= len(data):
+        return (1, position)
+    properties = int(data[position])
+    if properties >= 225 or properties % 9 + (properties // 9) % 5 > 4:
+        return (3, position)
+    if position + 13 > len(data):
+        return (1, position)
+    window = _word(data, position + 1)
+    if window != 0xFFFFFFFF:
+        rounded = window - 1
+        rounded |= rounded >> 2
+        rounded |= rounded >> 3
+        rounded |= rounded >> 4
+        rounded |= rounded >> 8
+        rounded |= rounded >> 16
+        if rounded + 1 != window:
+            return (3, position)
+    low = _word(data, position + 5)
+    high = _word(data, position + 9)
+    size = -1
+    if not (low == 0xFFFFFFFF and high == 0xFFFFFFFF):
+        if high >= 64:
+            return (3, position)
+        size = (high << 32) | low
+    coder = _Lzma(
+        properties % 9,
+        (properties // 9) % 5,
+        properties // 45,
+        Array.zeros(0, i32),
+        0,
+        Array.zeros(4, int),
+        output.length,
+        max(window, 4096),
+    )
+    _reset(coder)
+    rc = _Range(position + 13, len(data) + 1, 0, 0, False, False)
+    status = _start(rc, data)
+    if status != 0:
+        return (status, rc.position)
+    status = _lzma(coder, rc, data, output, size, True)
+    if status != 0:
+        return (status, rc.position)
+    if not _finish(rc, data):
+        return (1 if rc.ended and not rc.over else 2, rc.position)
+    if rc.ended or rc.over:
+        return (2 if rc.over else 1, rc.position)
+    return (0, rc.position)

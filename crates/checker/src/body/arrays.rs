@@ -14,6 +14,7 @@
 
 mod from_list;
 mod joining;
+mod numpy_methods;
 mod order;
 mod ranges;
 
@@ -29,9 +30,9 @@ const FIXED_METHODS: &str =
 
 /// The methods version 0 defines on an `Array`, for messages.
 const ARRAY_METHODS: &str = concat!(
-    "`copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, ",
-    "`tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, ",
-    "`argmin`, `cumsum` and `cumprod`"
+    "`copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, ",
+    "`fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, ",
+    "`argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`"
 );
 
 impl<'db> Body<'db> {
@@ -307,11 +308,10 @@ impl<'db> Body<'db> {
             _ => return None,
         };
         let is_array = matches!(base.kind(self.db), TypeKind::Array { .. });
-        if is_array && matches!(name, "tofile" | "tobytes" | "astype") {
-            return Some(self.array_only(node, name, base, arguments));
-        }
-        if name == "decode" && is_array {
-            return Some(self.decode(node, base, arguments));
+        if is_array
+            && let Some(found) = self.array_only_method(node, name, (base, element), arguments)
+        {
+            return Some(found);
         }
         if matches!(name, "mean" | "var" | "std" | "any" | "all") {
             return Some(self.summary(node, (base, element), name, arguments));
@@ -367,6 +367,25 @@ impl<'db> Body<'db> {
                 self.lowerer
                     .error(node, &message, "not defined", Some(&hint))
             }
+        })
+    }
+
+    /// A method only an `Array` has, `tofile`, `tobytes`, `astype`, `decode`, `clip`,
+    /// `nonzero` or `round` with places, or `None` for any other name.
+    fn array_only_method(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        (base, element): (Type<'db>, Type<'db>),
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        let given = !arguments.positional.is_empty() || !arguments.keywords.is_empty();
+        Some(match name {
+            "tofile" | "tobytes" | "astype" => self.array_only(node, name, base, arguments),
+            "decode" => self.decode(node, base, arguments),
+            "clip" | "nonzero" => self.numpy_method(node, name, (base, element), arguments),
+            "round" if given => self.numpy_method(node, name, (base, element), arguments),
+            _ => return None,
         })
     }
 

@@ -79,7 +79,7 @@ def main():
     # Anomalies: each reading minus its hour's mean, by broadcasting.
     anomaly = readings - hourly
     print(anomaly[2, :])
-    print(max(anomaly.max(), -anomaly.min()), anomaly.std(ddof=1))
+    print(abs(anomaly).max(), anomaly.std(ddof=1))
 
     # Which stations run warm, and the stations from coolest to warmest.
     warm = station > station.mean()
@@ -105,13 +105,10 @@ $ baryon run stations
 0.8400 degrees per hour
 ```
 
-NumPy prints the same eight lines, digit for digit. Three lines changed:
+NumPy prints the same eight lines, digit for digit. Two lines changed:
 
 - **No import.** `Array` is built into the language, so `np.` goes away and `np.array` becomes
   `Array`.
-- **`np.abs(anomaly).max()`** became `max(anomaly.max(), -anomaly.min())`, because functions
-  such as `abs` and `sin` take one number, not a whole array, yet. Section 4 shows the general
-  way to write one.
 - **`hours[:4]` is copied before it is kept in a name.** A slice is a view of the array's
   memory, as in NumPy, and the compiler does not let a view outlive the line it is on yet, so a
   slice is used directly or copied. Section 3 shows the error you get otherwise.
@@ -161,7 +158,7 @@ def main():
 
     # A function of each element: NumPy's sin(x) and abs(x).
     x = Array([0.0, 0.5, -1.0])
-    print(Array([sin(v) for v in x]), Array([abs(v) for v in x]))
+    print(sin(x), abs(x))
 ```
 
 ```text
@@ -174,9 +171,9 @@ $ baryon run making
 [ 0.          0.47942554 -0.84147098] [0.  0.5 1. ]
 ```
 
-These are NumPy's lines. A comprehension builds a `list` first and then copies it into the
-array, so in a hot loop write the loop out instead: `for i in range(n): x[i] = sin(t[i])`
-compiles to a plain loop with no list.
+These are NumPy's lines. `sin` and the other `math` functions take arrays under their own
+names, imported from `math` rather than called as `np.sin`
+([On arrays](../reference/array-functions.md#on-arrays)).
 
 ## 3. Indexing, slicing and views
 
@@ -188,6 +185,7 @@ compiles to a plain loop with no list.
 | `v = a[:, 0]`, kept | `v = a[:, 0].copy()` | A view cannot be kept in a name yet; pass it or use it directly |
 | `x[:, None] - x[None, :]` | the same | `x[None]` is written `x[None, :]` |
 | `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same, on a rank-1 array | A mask or positions on a two-dimensional array are not built |
+| `a[mask] = b`, `a[mask] += 1.0`, `a[[0, 0]] += 1` | the same, on a rank-1 array | `b` is an array of `a`'s element type; a repeated position is changed once, as in NumPy |
 | `np.concatenate([a, b])`, `np.stack([a, b])` | `Array.concatenate([a, b])`, `Array.stack([a, b])` | Rank-1 arrays only, of one element type ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
 | `a.T`, `a.reshape(...)` | not built | Copy the elements with a loop into an array of the new shape |
 
@@ -228,10 +226,11 @@ checked 1 file(s): 1 error(s)
 | --- | --- |
 | `a + b`, `2.0 * a`, `a ** 2`, `a += b` | the same, with NumPy's broadcasting |
 | `a > 0.0`, `(a > 0.0) & (b < 1.0)`, `~mask` | the same |
-| `np.sin(a)`, `np.exp(a)`, `np.abs(a)` | `Array([sin(v) for v in a])`, or a loop |
+| `np.sin(a)`, `np.exp(a)`, `np.abs(a)` | `sin(a)`, `exp(a)`, `abs(a)`, with `sin` and `exp` imported from `math`; `floor(a)` gives `int`s, where NumPy's gives floats |
 | `a.sum()`, `a.mean()`, `a.std(ddof=1)`, `a.min()`, `a.max()` | the same, with NumPy's bits |
 | `a.sum(axis=0)`, `a.mean(axis=1)` | the same, one axis at a time |
 | `a @ b`, `a.dot(b)` | the same |
+| `np.clip(a, 0.0, 1.0)`, `np.round(a, 2)`, `np.nonzero(a)` | `a.clip(0.0, 1.0)`, `a.round(2)`, `a.nonzero()`, with NumPy's bits |
 | `np.argsort(a)`, `np.unique(a)` | `a.argsort()`, and `a.unique()`, which keeps first-appearance order where NumPy's sorts |
 | `np.median`, `np.percentile` | `median`, `percentile` from `stats` |
 | `np.interp(x, xp, fp)` | `Array.interp(x, xp, fp)` |
@@ -250,8 +249,7 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 
 | NumPy | Write instead |
 | --- | --- |
-| `np.sin(a)` and every other function of each element | A loop, or `Array([sin(v) for v in a])` |
-| `np.abs(a)` | A loop; for the largest magnitude, `max(a.max(), -a.min())` |
+| `np.abs(a)` of an integer array | A loop; for the largest magnitude, `max(a.max(), -a.min())` |
 | `a.T`, `a.reshape(...)`, `np.concatenate` and `np.stack` of matrices | A loop into an array of the new shape |
 | `np.array(rows)` with `rows` a list of lists in a variable | Write the lists out in the call, or `Array.zeros(shape)`, then one row at a time |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
