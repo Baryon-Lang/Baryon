@@ -241,6 +241,7 @@ the Fortran version, and edits in VS Code with live diagnostics; all four test s
 | 1.13.18 | UTF-8 text from bytes (decision 0064): `str.encode()` gives an `Array[u8, 1]`, `Array[u8, 1].decode()` gives a `str` or raises `ValueError` with Python's message, and `gzip.open`/`lzma.open` in text modes give a text file picked by the mode literal. Approved by the chief designer 2026-11-14 05:35Z (card 33) | 1 | 1.13.12, 3.27.4 | Done | Claude | [0064](docs/decisions/0064-utf-8-text-from-bytes.md), [#428](https://github.com/Baryon-Lang/Baryon/pull/428), [#434](https://github.com/Baryon-Lang/Baryon/pull/434), [text modes](docs/reference/compression.md#text-modes) |
 | 1.13.19 | A clock for timing a program's own phases: Python's `time` module with `time.perf_counter()`, `time.monotonic()` and `time.time()`, each an `f64` of seconds with Python's meaning. The orbit benchmark needs it. Approved by the chief designer 2026-11-21 (card 61, "Add those three, Python's meanings"). Part 1 adds the two clock builtins to the MIR; part 2 builds the module | 0.5 | 1.13 | Done | Claude | [#582](https://github.com/Baryon-Lang/Baryon/pull/582), [#585](https://github.com/Baryon-Lang/Baryon/pull/585), [Clocks](docs/reference/time.md) |
 | 1.13.20 | The size of a file: Python's `os.path.getsize(path)`, an `int` of bytes, raising `OSError` as the other `os` functions do. `read_parquet` needs it to read a file's metadata and the columns wanted without reading the whole file (row 3.14.6.3). Python's own name and behavior, added to decision 0036 by its amendment of 2026-12-02 (card 78). Part 1 added the operation to the MIR, `PathMethod::FileSize`; part 2 builds the call in the checker, lowering, the backend and the runtime, with its reference entry. The Parquet reader uses it under row 3.14.6.3 | 0.5 | 1.13.6 | Done | Claude | [#642](https://github.com/Baryon-Lang/Baryon/pull/642), [#652](https://github.com/Baryon-Lang/Baryon/pull/652) |
+| 1.13.21 | Standard-library declarations of built-in functions (decision 0072, from idea I.501): `@builtin` on a `def` whose body is `...`, in `<std>/` files only, so a call of a function the runtime implements is checked against its written signature. First `clock.rs` and the private `_apply` and `_change` methods of `netCDF4` and `h5by`, then `os.getenv`, the `os` directory functions and the one-argument `math` functions. Record accepted by the chief designer on 2026-12-05 (card 80); the code comes after the 0.4.0 release | 1 | 1.13.6 | Planned | — | [0072](docs/decisions/0072-builtin-declarations.md) |
 | 1.14 | Standard library: N-dimensional arrays, views, stencil, simd and parallel loops, random numbers, BLAS | 5 | 1.13 | Planned | — | — |
 | 1.14.1 | Half-list Lennard-Jones with `accumulate=` in the examples, and a threaded half-list OpenMP baseline in the benchmark suite to compare against. The example computes each pair once in `prange(N, accumulate=forces)`. The baseline is the kernel `lennard_jones_half`: OpenMP in Fortran, `std::thread` in C++ (Apple's `clang++` has no OpenMP), each thread adding into its own copy summed in thread order so runs repeat to the bit, with a Baryon twin on `accumulate=`. 4,000 atoms on 4 threads: Fortran 1.2 s, Baryon 1.84 s; the gap is mostly zeroing private blocks for 1,024 small chunks and the runtime call per add. Lowering now lets a `prange` body assign again a number variable bound inside it, which the twin's linked-list walk needs | — | 1.14 | Done | Claude | [0013](docs/decisions/0013-parallel-accumulation.md), [#325](https://github.com/Baryon-Lang/Baryon/pull/325), [#344](https://github.com/Baryon-Lang/Baryon/pull/344) |
 | 1.14.2 | `Array` methods `a.min()`, `a.max()`, `a.dot(b)`, `a.round()` and `a.fill(value)`, and the matrix product `@` on rank-1 and rank-2 arrays as loop nests; BLAS comes with 3.10. Done: `Builtin::Dot`, float dot products in the pairwise order of `sum`, and `Check::NotEmpty`, for `min` and `max` of an empty array, in `mir`; the runtime's pairwise dot product, the methods on `Array` and `Fixed` arrays, and `@` of a matrix and a matrix, a matrix and a vector, or a vector and a matrix, in the checker, lowering and the LLVM backend | 0.5 | 1.9.6 | Done | Claude | [arrays](docs/reference/arrays.md), [#129](https://github.com/Baryon-Lang/Baryon/pull/129), [#139](https://github.com/Baryon-Lang/Baryon/pull/139) |
@@ -418,7 +419,7 @@ and 3.25.
 | 3.21.1 | `Array.interp(x, xp, fp, left=, right=, period=)`, NumPy's 1-D linear interpolation, for an array `x` (decision 0069) | 1 | 3.21 | Done | Claude | [#530](https://github.com/Baryon-Lang/Baryon/pull/530) |
 | 3.21.2 | `CubicSpline` with its four `bc_type` names, `PchipInterpolator`, `Akima1DInterpolator` and `PPoly`, called on one `f64`, with `derivative`, `antiderivative` and `integrate` (decision 0069) | 4 | 1.7.17 | Done | Claude | [#614](https://github.com/Baryon-Lang/Baryon/pull/614), [#615](https://github.com/Baryon-Lang/Baryon/pull/615) |
 | 3.21.3 | `BSpline` by de Boor's recursion, `make_interp_spline`, `make_lsq_spline` and `make_smoothing_spline` with its GCV choice of `lam` | 5 | 3.21.2 | Done | Claude | [#629](https://github.com/Baryon-Lang/Baryon/pull/629), [#630](https://github.com/Baryon-Lang/Baryon/pull/630) |
-| 3.21.4 | The FITPACK 1-D family AstroPy uses: `splrep`, `splev`, `UnivariateSpline`, `LSQUnivariateSpline` and `InterpolatedUnivariateSpline`, Dierckx's `curfit` ported to SciPy's bits | 8 | 3.21.3 | In progress | Claude | [#637](https://github.com/Baryon-Lang/Baryon/pull/637), [#639](https://github.com/Baryon-Lang/Baryon/pull/639) |
+| 3.21.4 | The FITPACK 1-D family AstroPy uses: `splrep`, `splev`, `UnivariateSpline`, `LSQUnivariateSpline` and `InterpolatedUnivariateSpline`, Dierckx's `curfit` ported to SciPy's bits | 8 | 3.21.3 | In progress | Claude | [#637](https://github.com/Baryon-Lang/Baryon/pull/637), [#639](https://github.com/Baryon-Lang/Baryon/pull/639), [#650](https://github.com/Baryon-Lang/Baryon/pull/650) |
 | 3.21.5 | `RegularGridInterpolator` and `interpn` on 2-D grids, with `linear`, `nearest`, `slinear`, `cubic`, `quintic` and `pchip`, `bounds_error=` and `fill_value=` | 3 | 3.21.3 | Planned | — | — |
 | 3.22 | Spatial search and image processing: a k-d tree for nearest neighbours as `scipy.spatial` has it, and `scipy.ndimage`'s filters, shifts, zooms and coordinate mapping on N-dimensional arrays. A base library; AstroPy relies on it (chief designer, 2026-11-10) | 25 | 3.9, 3.10 | Planned | — | — |
 | 3.23 | Probability distributions on top of statistics (3.16): density, cumulative distribution and its inverse, and sampling for the common continuous and discrete distributions, tested against `scipy.stats`. A base library; AstroPy relies on it (chief designer, 2026-11-10) | 20 | 3.16, 3.18 | Planned | — | — |
@@ -457,8 +458,9 @@ and 3.25.
 
 ## Phase 4: ecosystem and interop
 
-Ongoing. Automatic differentiation, distributed arrays, GPU offload, more targets, a package
-registry and a standalone IDE are candidates, each added here when it is planned. AstroBaryon,
+Ongoing. Distributed arrays, more targets, a package registry and a standalone IDE are
+candidates, each added here when it is planned. GPU computing for arrays (4.5) and automatic
+differentiation with the native deep learning library (4.4) are planned. AstroBaryon,
 the astronomy library (4.2), has its own plan in the
 [AstroBaryon roadmap](docs/design/astrobaryon-roadmap.md); its rows stay here.
 
@@ -483,6 +485,17 @@ the astronomy library (4.2), has its own plan in the
 | 4.2.14 | Benchmarks against AstroPy: frame transforms and time conversions on large catalogs, FITS reads, unit-heavy code, single-threaded and parallel; added as each sub-row lands | 10 | 4.2.13 | Planned | — | — |
 | 4.2.15 | Data containers: `NDData` and `CCDData` with uncertainties, masks, units and WCS, image cutouts, and `TimeSeries` and `BinnedTimeSeries` | 45 | 3.24, 3.32, 4.2.2, 4.2.6 | Planned | — | — |
 | 4.3 | Packages: a Baryon program depends on Baryon packages outside the compiler, named with versions in a manifest, fetched and built by `baryon`; a registry comes later. The design gets its own decision record first. Needed by AstroBaryon if D.23 makes it a separate package | 8 | 1.11 | Planned | — | — |
+| 4.5 | GPU computing for Baryon arrays: a general capability of the language and its array library, not private to any one library, so array operations and loops can run on a GPU. Added at the chief designer's request (2026-12-05) and placed ahead of the deep learning library (4.4), which needs it. Which backends come first is decision D.28, and any backend means calling a vendor driver API from the runtime, which D.28's record must square with [decision 0012](docs/decisions/0012-no-ffi-in-mvp.md) and "interop last" | 27 | 4.2, D.28 | Planned | — | — |
+| 4.5.1 | Study: how GPU arrays and kernels fit the language: where an array lives (device placement), how ownership and borrows work across host and device memory, which loops and array operations compile to GPU kernels, how this meets `prange` and `simd` ([decision 0011](docs/decisions/0011-checked-simd.md)), and how errors from the device surface as `Raises`; ends with a design document and the proposal for D.28 | 3 | — | Planned | — | — |
+| 4.5.2 | First backend: device arrays, host and device copies, and kernels compiled from Baryon loops for the backend D.28 picks, behind the runtime's existing `unsafe` exception ([decision 0021](docs/decisions/0021-runtime-crate-and-unsafe-code.md)) | 12 | 4.5.1, D.28 | Planned | — | — |
+| 4.5.3 | Array operations on the device: elementwise arithmetic and broadcasting, reductions, matrix multiplication and the other linear algebra the deep learning library needs, with results checked against the CPU kernels | 10 | 4.5.2, 3.9, 3.10 | Planned | — | — |
+| 4.5.4 | Benchmarks against the CPU kernels: the baseline kernels and the array operations of 4.5.3 on device and on CPU, including the cost of copies, so users can see when the GPU pays off | 2 | 4.5.3 | Planned | — | — |
+| 4.4 | Native deep learning library: PyTorch's capability (tensors, automatic differentiation, neural-network layers, optimizers and data loading) written in Baryon on its own arrays, on CPU and on GPU through 4.5, in the spirit of NumBaryon and AstroBaryon, not interop with the Python package, which stays with 3.17. Added at the chief designer's request (2026-12-05); placed after AstroBaryon and GPU computing (4.5) and before interop by the native-first order. Its name, how automatic differentiation fits ownership without a garbage collector, and model file formats are open decisions D.26, D.27 and D.29 | 44 | 4.5, D.26, D.27 | Planned | — | — |
+| 4.4.1 | Study: what PyTorch offers and which parts researchers use, what maps onto Baryon's arrays, broadcasting, linear algebra and `prange` and GPU arrays (4.5), and what needs new compiler support (automatic differentiation, stored callables, in-place updates through borrows); ends with a design document like the [AstroBaryon roadmap](docs/design/astrobaryon-roadmap.md) and proposals for D.26, D.27 and D.29 | 3 | — | Planned | — | — |
+| 4.4.2 | Tensors and automatic differentiation: an n-dimensional tensor on Baryon's arrays with `f32` and `f64`, on CPU and on GPU, the elementwise, reduction and matrix operations, and reverse-mode gradients in the form D.27 decides, checked against finite differences and against gradients recorded from PyTorch | 20 | 4.4.1, 4.5.3, D.27 | Planned | — | — |
+| 4.4.3 | Layers and optimizers: linear, convolution, normalization, dropout, activation and loss functions as composable modules, and SGD, Adam and AdamW with learning-rate schedules, on CPU and on GPU, validated by training small reference models to the same loss as PyTorch | 15 | 4.4.2 | Planned | — | — |
+| 4.4.4 | Data loading: datasets and batched, shuffled loaders over arrays, DataFrames and files, with parallel prefetch on `prange` and copies to the device | 6 | 4.4.2, 3.13, 3.14 | Planned | — | — |
+| 4.4.5 | GPU support for tensors and automatic differentiation. Dropped: folded into GPU computing for all Baryon arrays (4.5), which 4.4.2 now depends on, at the chief designer's request (2026-12-05) | — | 4.4.2, D.28 | Dropped | — | — |
 
 ## Releases
 
@@ -509,21 +522,22 @@ interoperability comes late, after native language capability and native librari
 way to wrap Baryon in Python. A self-hosted compiler stays a non-goal, as the
 [design plan](docs/design/language-design-plan.md) says.
 
-After the real-data checkpoint (R.3), native capability comes before compile speed (chief designer, 2026-11-10): speed of the
-compiled code (3.1, 3.2, 3.3), then broadcasting and axis reductions (3.9), linear algebra and FFT
-(3.10), statistics (3.16), file formats (3.14), DataFrame (3.13) and plotting (3.15). Phase 2's
-faster compiling comes right after plotting (chief designer, 2026-11-12), so the long library work
-that follows is written with fast builds. Then the base libraries AstroPy relies on, as Baryon's own
-(3.18 to 3.32): special functions, integration, optimization, interpolation, spatial search and
-image processing, distributions, missing values, record and date arrays, regular expressions,
-compression, XML, structured text, networking, ERFA and world coordinate systems; ERFA (3.31) can
-start early, since it needs little beyond what builds today. AstroBaryon, the native astronomy
-library (4.2), builds on them (chief designer, 2026-11-10). Interop with other languages comes last, after AstroBaryon: Python interop
-(3.17) and C++ interop (4.1) both wait for it. Native Baryon is how most work gets done, and
-interop is only for libraries that will never be rewritten (chief designer, 2026-11-10 and
-2026-11-12). The standard library's own calls into system libraries, such as the opt-in system BLAS
-of `--blas` (3.10.2), are internal and not interop
-([decision 0012](docs/decisions/0012-no-ffi-in-mvp.md)).
+After the real-data checkpoint (R.3), native capability comes before compile speed (chief designer,
+2026-11-10): speed of the compiled code (3.1, 3.2, 3.3), then broadcasting and axis reductions
+(3.9), linear algebra and FFT (3.10), statistics (3.16), file formats (3.14), DataFrame (3.13) and
+plotting (3.15). Phase 2's faster compiling comes right after plotting (chief designer, 2026-11-12),
+so the long library work that follows is written with fast builds. Then the base libraries AstroPy
+relies on, as Baryon's own (3.18 to 3.32): special functions, integration, optimization,
+interpolation, spatial search and image processing, distributions, missing values, record and date
+arrays, regular expressions, compression, XML, structured text, networking, ERFA and world
+coordinate systems; ERFA (3.31) can start early, since it needs little beyond what builds today.
+AstroBaryon, the native astronomy library (4.2), builds on them (chief designer, 2026-11-10),
+followed by GPU computing for arrays (4.5) and the native deep learning library on it (4.4). Interop
+with other languages comes last, after AstroBaryon: Python interop (3.17) and C++ interop (4.1) both
+wait for it. Native Baryon is how most work gets done, and interop is only for libraries that will
+never be rewritten (chief designer, 2026-11-10 and 2026-11-12). The standard library's own calls
+into system libraries, such as the opt-in system BLAS of `--blas` (3.10.2), are internal and not
+interop ([decision 0012](docs/decisions/0012-no-ffi-in-mvp.md)).
 
 | ID | Item | Weeks | Depends on | Status | Owner | Link |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -599,6 +613,10 @@ Open questions from the design plan and its review. A decision is `Done` once it
 | D.23 | Where the astronomy library (4.2) lives: shipped with Baryon's standard distribution or as a separate package, which points to a package registry. Decided: in the standard distribution until a package registry exists, then its own package | — | — | Done | Chief designer | [0061](docs/decisions/0061-astrobaryon-ships-with-baryon.md), [#415](https://github.com/Baryon-Lang/Baryon/pull/415) |
 | D.24 | How close AstroBaryon's names and calls stay to AstroPy's: the same module, class, function and argument names wherever the behavior is the same, with each forced difference in the transition guide, or an API designed fresh from the standards with every call mapped in the guide. Decided: keep AstroPy's names | — | — | Done | Chief designer | [0039](docs/decisions/0039-astrobaryon-keeps-astropy-names.md), [#209](https://github.com/Baryon-Lang/Baryon/pull/209) |
 | D.25 | Branch protection on `main`: whether GitHub itself requires a pull request and a passing CI check, or the review thread's own checks stay the only gate. Decided: `main` changes only through a pull request with 0 required approvals whose `cargo xtask ci (ubuntu-24.04)` check passed; no required approvals or signed commits, which would block the threads. The chief designer applies the ruleset | — | — | Done | Chief designer | [#415](https://github.com/Baryon-Lang/Baryon/pull/415) |
+| D.26 | Name of the native deep learning library (4.4), with no "py" in it as for other adapted libraries, and whether its calls keep PyTorch's names where the behavior is the same, as AstroBaryon keeps AstroPy's (D.24) | — | 4.4.1 | Planned | Chief designer | — |
+| D.27 | How automatic differentiation is expressed in a language with ownership and no garbage collector: a recorded tape that tensors borrow, a compile-time transform of functions, or another form; decides what 4.4.2 builds and what the compiler must add | — | 4.4.1 | Planned | Chief designer | — |
+| D.28 | GPU backends for Baryon arrays (4.5), which block 4.5.2 onward. Realistic candidates, not chosen: NVIDIA CUDA on Linux x86_64; Metal on macOS arm64; a portable layer such as Vulkan compute or WebGPU covering both. Every backend calls a vendor driver API from the runtime, so the record must say how that fits [decision 0012](docs/decisions/0012-no-ffi-in-mvp.md) (no user-facing FFI before Phase 4) and "interop last", as the system BLAS behind `--blas` (3.10.2) does | — | 4.5.1 | Planned | Chief designer | — |
+| D.29 | Whether the deep learning library reads and writes model files from other tools, such as safetensors or ONNX, and which ones | — | 4.4.1 | Planned | Chief designer | — |
 
 ## Ideas
 
