@@ -477,7 +477,8 @@ t = 1, 5 and 10 with RK45 at `rtol=1e-6`, and within 1e-9 with DOP853 at `rtol=1
   (decision 0065).
 - `quad`'s `weight=` must be a literal, and `wvar=` must be written (decision 0065, amendment of
   2026-12-02); both are keyword-only. `points=` beside a weight is a compile error, since the
-  weighted overloads take no `points`, where SciPy ignores it with a warning. `wopts=`, SciPy's precomputed Chebyshev moments, is not built.
+  weighted overloads take no `points`, where SciPy ignores it with a warning. `wopts=`,
+  SciPy's precomputed Chebyshev moments, is not built.
 - `quad(f, a, inf, weight="cos", wvar=0.0)` integrates `f` from `a` to infinity, as QUADPACK's
   Fortran does, since cos(0 x) is 1. SciPy 1.18's C translation starts from 0 instead of `a`,
   so SciPy gives `quad(exp(-x), 2, inf, weight="cos", wvar=0)` as 1.0 where the integral is

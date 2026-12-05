@@ -67,6 +67,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "frame_parquet_write",
     "frames",
     "gzip",
+    "gzip_header",
     "h5by",
     "h5by_deflate",
     "h5by_lines",

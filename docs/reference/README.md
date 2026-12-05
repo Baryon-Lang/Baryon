@@ -27,6 +27,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | --- | --- |
 | [Syntax](syntax.md) | Source files, which Python constructs the language accepts, and the names it adds |
 | [Types](types.md) | Numbers, number mixing, strings, collections, structs, enums, generics, type inference, constants |
+| [Overloaded library functions](overloads.md) | Library functions that share a name, picked by argument type or by a literal option |
 | [Values and references](values-and-references.md) | Moves, copies, borrows, and the exclusivity check, written as a decision procedure |
 | [Arrays](arrays.md) | `Array` and `Fixed`: element types, layout, construction, shape, indexing and slicing |
 | [Arithmetic on whole arrays](array-arithmetic.md) | Operators on whole arrays, broadcasting, comparisons that give masks, and choosing elements with a mask or positions |
