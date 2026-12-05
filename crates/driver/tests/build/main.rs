@@ -141,6 +141,7 @@ mod process;
 mod quad;
 mod quad_weight;
 mod reductions;
+mod root_scalar;
 mod shapes;
 mod shown_holders;
 mod slices;

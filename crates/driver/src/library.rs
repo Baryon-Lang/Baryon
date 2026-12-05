@@ -127,6 +127,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "optimize_lmdif",
     "optimize_minpack",
     "optimize_newton",
+    "optimize_root_scalar",
     "optimize_trust",
     "optimize_zeros",
     "os",

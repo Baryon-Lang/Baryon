@@ -39,6 +39,12 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   must be written out. A literal that a library function without overloads does not list, such
   as `curve_fit(..., method="trf")`, is now a compile error too, as it is for overloaded names
   ([Least squares](docs/reference/optimize.md#least-squares), decision 0071, roadmap 3.20.2).
+- `optimize.root_scalar` reaches every built root finder through one name, with the method
+  written as a literal: `"bisect"`, `"brentq"`, `"brenth"` and `"ridder"` with `bracket=`, and
+  `"secant"`, `"newton"` and `"halley"` with `x0=`. `"newton"` without `fprime` finds the
+  derivative by SciPy's two-point differences. Each gives SciPy's `RootResults` to the last bit
+  ([Root finding and curve fitting](docs/reference/optimize.md#one-entry-for-every-method),
+  decision 0071, roadmap 3.20.1).
 - Options written as a literal now pick an overload of the library function, the same way for
   every function: `solve_ivp`'s `method=`, `quad`'s `weight=` and the text modes of
   `gzip.open` and `lzma.open`. An unknown literal, such as `method="RK54"`, is an error that
