@@ -390,3 +390,92 @@ error: a conditional expression cannot lend `probe.name` yet
    = note: lend a copy, `probe.name.copy()`, or choose with an `if` statement and pass `probe.name` itself"
     );
 }
+
+/// The copy a hint suggests is one that compiles (roadmap 1.9.83). A tuple has no `copy`
+/// method yet, so the hint rebuilds it from copies of its items, nested tuples included, and
+/// a `T | None` variable is copied where it is not `None`. Both suggested expressions check
+/// clean in `the_suggested_copies_check_clean`.
+#[test]
+fn a_moved_tuple_or_optional_suggests_a_copy_that_compiles() {
+    let program = r"
+def keep(t: Owned[tuple[list[f64], tuple[str, int], f64]]) -> int:
+    return 1
+
+
+def keep_some(o: Owned[list[f64] | None]) -> int:
+    return 1
+
+
+def lend(t: tuple[list[f64], int]) -> tuple[list[f64], int]:
+    return t
+
+
+def main():
+    t = ([1.0], ('a', 1), 2.0)
+    print(keep(t))
+    print(t)
+    o: list[f64] | None = [1.0]
+    print(keep_some(o))
+    print(o)
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `t` is borrowed from the caller, so it cannot be moved
+  --> main.byn:10:12
+   |
+10 |     return t
+   |            ^ moved here
+   = note: move a copy instead: `(t[0].copy(), t[1])`, or take the parameter as `Owned[...]`
+
+error: `t` was moved
+  --> main.byn:16:11
+   |
+16 |     print(t)
+   |           ^ read after the move
+  ::: main.byn:15:16
+   |
+15 |     print(keep(t))
+   |                - `t` moved here
+   = note: to keep both, move a copy: `(t[0].copy(), (t[1][0].copy(), t[1][1]), t[2])`
+
+error: `o` was moved
+  --> main.byn:19:11
+   |
+19 |     print(o)
+   |           ^ read after the move
+  ::: main.byn:18:21
+   |
+18 |     print(keep_some(o))
+   |                     - `o` moved here
+   = note: to keep both, move a copy: `o.copy() if o is not None else None`"
+    );
+}
+
+/// The copies [`a_moved_tuple_or_optional_suggests_a_copy_that_compiles`] suggests, written
+/// out: each checks clean, and the originals stay readable.
+#[test]
+fn the_suggested_copies_check_clean() {
+    let program = r"
+def keep(t: Owned[tuple[list[f64], tuple[str, int], f64]]) -> int:
+    return 1
+
+
+def keep_some(o: Owned[list[f64] | None]) -> int:
+    return 1
+
+
+def lend(t: tuple[list[f64], int]) -> tuple[list[f64], int]:
+    return (t[0].copy(), t[1])
+
+
+def main():
+    t = ([1.0], ('a', 1), 2.0)
+    print(keep((t[0].copy(), (t[1][0].copy(), t[1][1]), t[2])))
+    print(t)
+    o: list[f64] | None = [1.0]
+    print(keep_some(o.copy() if o is not None else None))
+    print(o)
+";
+    assert_eq!(check_one(program), "");
+}

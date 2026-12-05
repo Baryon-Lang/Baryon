@@ -178,12 +178,55 @@ impl<'db> Body<'db> {
         crate::destructors::own_destructor(self.db, self.lowerer.package, nominal).is_some()
     }
 
+    /// An expression that copies the value `node` writes, for a hint that suggests moving a
+    /// copy: `xs.copy()` for most values. A tuple has no `copy` method yet, so its copy is a
+    /// new tuple of copies of its items, `(t[0].copy(), t[1])`, with an item of a copy type
+    /// taken as it is. A `T | None` variable is copied where it is not `None`:
+    /// `o.copy() if o is not None else None` (roadmap 1.9.83).
+    fn copy_of(&self, node: NodeId) -> String {
+        let text = self.tree.text(node, self.text);
+        let ty = self.typed.expressions.get(&Key(node)).copied();
+        let name = self.tree.kind(node) == SyntaxKind::Name;
+        match ty {
+            Some(ty) => self.copy_expression(text, ty, name),
+            None => format!("{text}.copy()"),
+        }
+    }
+
+    /// An expression that copies the value `text`, of type `ty`, as [`Body::copy_of`] says.
+    /// `name` says whether `text` is a variable's name, which an `is not None` test narrows.
+    fn copy_expression(&self, text: &str, ty: Type<'db>, name: bool) -> String {
+        match ty.kind(self.db) {
+            TypeKind::Tuple(items) => {
+                let parts: Vec<String> = items
+                    .iter()
+                    .enumerate()
+                    .map(|(index, &item)| {
+                        let part = format!("{text}[{index}]");
+                        if self.moves(item) {
+                            self.copy_expression(&part, item, false)
+                        } else {
+                            part
+                        }
+                    })
+                    .collect();
+                let comma = if parts.len() == 1 { "," } else { "" };
+                format!("({}{comma})", parts.join(", "))
+            }
+            TypeKind::Optional(value) if name && self.moves(*value) => format!(
+                "{} if {text} is not None else None",
+                self.copy_expression(text, *value, true)
+            ),
+            _ => format!("{text}.copy()"),
+        }
+    }
+
     /// Reports `node`, a field moved out of a value whose class has `__del__`.
     fn moved_out_of_destructor(&mut self, node: NodeId) {
         let hint = format!(
             "`__del__` runs on the whole value when it is dropped (decision 0063); move a copy \
-             instead: `{}.copy()`",
-            self.tree.text(node, self.text)
+             instead: `{}`",
+            self.copy_of(node)
         );
         self.lowerer.error(
             node,
@@ -197,10 +240,7 @@ impl<'db> Body<'db> {
     /// still owns the element and frees it, so the move would free it twice; a copy is the
     /// way to keep it.
     fn moved_out_of_element(&mut self, node: NodeId) {
-        let hint = format!(
-            "move a copy instead: `{}.copy()`",
-            self.tree.text(node, self.text)
-        );
+        let hint = format!("move a copy instead: `{}`", self.copy_of(node));
         self.lowerer.error(
             node,
             "a value cannot be moved out of an element",
@@ -246,8 +286,8 @@ impl<'db> Body<'db> {
                 let message =
                     format!("`{text}` is borrowed from the caller, so it cannot be moved");
                 let hint = format!(
-                    "move a copy instead: `{}.copy()`, or take the parameter as `Owned[...]`",
-                    self.tree.text(site, self.text)
+                    "move a copy instead: `{}`, or take the parameter as `Owned[...]`",
+                    self.copy_of(site)
                 );
                 self.lowerer
                     .error(site, &message, "moved here", Some(&hint));
@@ -257,8 +297,8 @@ impl<'db> Body<'db> {
                     "`{text}` is borrowed from the caller as `InOut`, so it cannot be moved"
                 );
                 let hint = format!(
-                    "move a copy instead: `{}.copy()`, or assign it a new value in place",
-                    self.tree.text(site, self.text)
+                    "move a copy instead: `{}`, or assign it a new value in place",
+                    self.copy_of(site)
                 );
                 self.lowerer
                     .error(site, &message, "moved here", Some(&hint));
@@ -317,10 +357,7 @@ impl<'db> Body<'db> {
             "a file has one owner, and `close()` or `with` ends it; open it again to read it again"
                 .to_owned()
         } else {
-            format!(
-                "to keep both, move a copy: `{}.copy()`",
-                self.tree.text(site, self.text)
-            )
+            format!("to keep both, move a copy: `{}`", self.copy_of(site))
         };
         let diagnostic = Diagnostic::error(format!("`{name}` was moved"))
             .with_primary(self.tree.span(node), "read after the move")
