@@ -99,6 +99,7 @@ mod missing_shown;
 mod missing_text;
 mod modules;
 mod narrowing;
+mod nested_arrays;
 mod netcdf;
 mod netcdf_writing;
 mod npy;
