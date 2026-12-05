@@ -172,9 +172,8 @@ impl<'db> Body<'db> {
     }
 
     /// The type of a call of the item `name` of `file`, written as `callee`, checked as the
-    /// library function its arguments route it to: the method and form of `solve_ivp`, or the
-    /// weight of `quad` (decision 0065). A call that
-    /// cannot be routed is reported, and has the unknown type.
+    /// library function its arguments route it to: the events form of `solve_ivp`
+    /// (decision 0065). A call that cannot be routed is reported, and has the unknown type.
     fn routed_call(
         &mut self,
         node: NodeId,
@@ -182,10 +181,7 @@ impl<'db> Body<'db> {
         (file, name): (File, NodeId),
         arguments: &Arguments,
     ) -> Type<'db> {
-        match self
-            .ode_method(file, name, arguments)
-            .and_then(|(file, name)| self.quad_weight(file, name, arguments))
-        {
+        match self.ode_method(file, name, arguments) {
             Ok((file, name)) => self.call_item(node, callee, file, name, arguments),
             Err(error) => error,
         }

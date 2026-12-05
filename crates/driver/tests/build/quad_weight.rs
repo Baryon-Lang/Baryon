@@ -148,58 +148,58 @@ const BAD_INPUT: [(&str, &str); 10] = [
         "quad(bump, -inf, inf, (1.0,), weight=\"cos\", wvar=2.0)",
         "panic: assertion failed: not (low == -inf and high == inf), ( \
          \"Cannot integrate with this weight from -Inf to +Inf.\" )\n  \
-         --> <std>/integrate_quad_weight.byn:90:5\n",
+         --> <std>/integrate_quad_weight.byn:112:5\n",
     ),
     (
         "quad(bump, 0.0, inf, (1.0,), weight=\"cauchy\", wvar=2.0)",
         "panic: assertion failed: not (low == -inf or high == inf), ( \
          \"Cannot integrate with this weight over an infinite interval.\" )\n  \
-         --> <std>/integrate_quad_weight.byn:201:5\n",
+         --> <std>/integrate_quad_weight.byn:224:5\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"cauchy\", wvar=2.0)",
         "panic: assertion failed: wvar != low and wvar != high, ( \
          \"Parameter 'wvar' must not equal integration limits 'a' or 'b'.\" )\n  \
-         --> <std>/integrate_quad_weight.byn:209:9\n",
+         --> <std>/integrate_quad_weight.byn:232:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg\", wvar=(-1.5, 0.0))",
         "panic: assertion failed: not (min(alpha, beta) < -1.0), ( \
          \"wvar parameters (alpha, beta) must both be >= -1.\" )\n  \
-         --> <std>/integrate_quad_weight.byn:326:9\n",
+         --> <std>/integrate_quad_weight.byn:353:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg\", wvar=(-1.0, 0.0))",
         "panic: assertion failed: False, \"The input is invalid.\"\n  \
-         --> <std>/integrate_quad_weight.byn:329:9\n",
+         --> <std>/integrate_quad_weight.byn:356:9\n",
     ),
     (
         "quad(bump, 0.0, inf, (1.0,), weight=\"sin\", wvar=2.0, epsabs=0.0)",
         "panic: assertion failed: not cycles, ( \
          \"Sine or cosine weighted integrals with infinite domain must have 'epsabs'>0.\" )\n  \
-         --> <std>/integrate_quad_weight.byn:140:9\n",
+         --> <std>/integrate_quad_weight.byn:162:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"cos\", wvar=2.0, epsabs=0.0, epsrel=1e-30)",
         "panic: assertion failed: not tight, ( \
          \"If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and 50*(machine \
          epsilon).\" )\n  \
-         --> <std>/integrate_quad_weight.byn:137:9\n",
+         --> <std>/integrate_quad_weight.byn:159:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"cos\", wvar=2.0, maxp1=0)",
         "panic: assertion failed: maxp1 >= 1, \"Chebyshev moment limit maxp1 must be >=1.\"\n  \
-         --> <std>/integrate_quad_weight.byn:144:5\n",
+         --> <std>/integrate_quad_weight.byn:166:5\n",
     ),
     (
         "quad(bump, 0.0, inf, (1.0,), weight=\"sin\", wvar=2.0, limlst=2)",
         "panic: assertion failed: not cycles, \"Cycle limit limlst must be >=3.\"\n  \
-         --> <std>/integrate_quad_weight.byn:145:5\n",
+         --> <std>/integrate_quad_weight.byn:167:5\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg-log\", wvar=(0.5, 0.5), limit=1)",
         "panic: assertion failed: False, \"The input is invalid.\"\n  \
-         --> <std>/integrate_quad_weight.byn:329:9\n",
+         --> <std>/integrate_quad_weight.byn:356:9\n",
     ),
 ];
 
@@ -237,33 +237,34 @@ fn input_scipy_rejects_panics() {
 }
 
 /// Calls the checker rejects, each with the start of its report: a weight held in a variable,
-/// an unknown weight, no `wvar=`, a `wvar` of the wrong type and `points=` beside a weight.
+/// an unknown weight, no `wvar=`, a `wvar` of the wrong type and `points=` beside a weight. A
+/// written weight picks its overload (decision 0067, amendment of 2026-12-05), so the last
+/// three are reported as calls of that overload, which takes `wvar` and no `points`.
 const COMPILE_ERRORS: [(&str, &str); 5] = [
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=kind, wvar=2.0)",
-        "error: the `weight=` of `quad` must be written as a literal\n  \
+        "error: the `weight` of `quad` must be written as a literal\n  \
          --> main.byn:11:47\n   |\n\
          11 |     print(quad(bump, 0.0, 2.0, (1.0,), weight=kind, wvar=2.0))\n   |  \
-         \x20                                            ^^^^ not a literal\n   = note: the \
-         weights are \"cos\", \"sin\", \"cauchy\", \"alg\", \"alg-loga\", \"alg-logb\", \
+         \x20                                            ^^^^ not a literal\n   = note: \
+         `weight` takes \"cos\", \"sin\", \"cauchy\", \"alg\", \"alg-loga\", \"alg-logb\", \
          \"alg-log\"\n\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"tan\", wvar=2.0)",
-        "error: `tan` is not a weight of `quad`\n  \
+        "error: `\"tan\"` is not a `weight` that `quad` takes\n  \
          --> main.byn:11:47\n   |\n\
          11 |     print(quad(bump, 0.0, 2.0, (1.0,), weight=\"tan\", wvar=2.0))\n   |  \
-         \x20                                            ^^^^^ unknown weight\n   = note: the \
-         weights are \"cos\", \"sin\", \"cauchy\", \"alg\", \"alg-loga\", \"alg-logb\", \
-         \"alg-log\"\n\n",
+         \x20                                            ^^^^^ not one of the listed values\n   \
+         = note: `weight` takes \"cos\", \"sin\", \"cauchy\", \"alg\", \"alg-loga\", \
+         \"alg-logb\", \"alg-log\"\n\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg\")",
-        "error: `quad` with `weight=\"alg\"` needs `wvar=`\n  \
-         --> main.byn:11:47\n   |\n\
+        "error: `quad` is missing the argument `wvar`\n  \
+         --> main.byn:11:11\n   |\n\
          11 |     print(quad(bump, 0.0, 2.0, (1.0,), weight=\"alg\"))\n   |  \
-         \x20                                            ^^^^^ no `wvar=`\n   = note: `wvar=` \
-         gives the powers `(alpha, beta)`\n\n",
+         \x20        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing arguments\n\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"cos\", wvar=(1.0, 2.0))",
@@ -275,11 +276,11 @@ const COMPILE_ERRORS: [(&str, &str); 5] = [
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"cos\", wvar=2.0, points=[1.0])",
-        "error: `quad` with `weight=` takes no `points=`\n  \
-         --> main.byn:11:71\n   |\n\
+        "error: `quad` has no parameter `points`\n  \
+         --> main.byn:11:64\n   |\n\
          11 |     print(quad(bump, 0.0, 2.0, (1.0,), weight=\"cos\", wvar=2.0, points=[1.0]))\n   \
-         |                                                                       ^^^^^ not used \
-         with a weight\n   = note: SciPy ignores `points=` here, with a warning\n\n",
+         |                                                                ^^^^^^ unknown \
+         parameter\n\n",
     ),
 ];
 

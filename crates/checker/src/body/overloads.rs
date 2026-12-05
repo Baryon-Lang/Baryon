@@ -15,6 +15,7 @@
 
 use super::Body;
 use super::calls::Arguments;
+use super::literal_overloads::picked_by_literal;
 use super::relations::compatible;
 use crate::literals::Value;
 use database::{File, library_module};
@@ -131,6 +132,11 @@ impl<'db> Body<'db> {
             return Ok(chosen);
         }
         if fitting.is_empty() {
+            // A literal that one overload lists picks it, so the call is checked against it and
+            // reports what is wrong there, such as `quad(..., weight="alg")` with no `wvar=`.
+            if let Some(chosen) = picked_by_literal(&signatures, &listed, &written) {
+                return Ok(chosen);
+            }
             let generic: Vec<NodeId> = signatures
                 .iter()
                 .zip(&listed)

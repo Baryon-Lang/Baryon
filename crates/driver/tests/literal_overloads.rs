@@ -192,7 +192,10 @@ def calls():
     let library = GENERIC.strip_prefix('\n').unwrap_or(GENERIC);
     let file = format!("{library}{calls}");
     assert_eq!(
-        check(&[("<std>/literal_test.byn", &file), ("main.byn", "def main():\n    pass\n")]),
+        check(&[
+            ("<std>/literal_test.byn", &file),
+            ("main.byn", "def main():\n    pass\n")
+        ]),
         ""
     );
 }
@@ -210,7 +213,10 @@ def twice[T: Number](x: T, method: Literal["a", "b"]) -> int:
 "#;
     assert_eq!(
         check(&[
-            ("<std>/literal_test.byn", library.strip_prefix('\n').unwrap_or(library)),
+            (
+                "<std>/literal_test.byn",
+                library.strip_prefix('\n').unwrap_or(library)
+            ),
             ("main.byn", "def main():\n    pass\n")
         ]),
         "\

@@ -25,7 +25,8 @@ from integrate_ivp import solve_ivp as solve_ivp_rk45
 from integrate_ivp import solve_ivp_event, solve_ivp_events
 from integrate_dop853 import solve_ivp_dop853, solve_ivp_dop853_event
 from integrate_dop853 import solve_ivp_dop853_events
-from integrate_quad import IntegrationError as IntegrationError, quad as quad
+from integrate_quad import IntegrationError as IntegrationError
+from integrate_quad_weight import quad as quad
 
 
 def trapezoid(y: Array[f64, 1], x: Array[f64, 1] | None = None, dx: f64 = 1.0) -> f64:

@@ -58,10 +58,11 @@ impl<'db> Body<'db> {
             .collect()
     }
 
-    /// Reports an argument written as a literal that the overloads of `callee` in `file`, with
-    /// their `signatures`, list
-    /// literals for, where none lists this one: point 4 of the amendment. An argument is
-    /// matched to each overload's parameter by keyword, or by position.
+    /// Reports an argument for a parameter that the overloads of `callee` in `file`, with their
+    /// `signatures`, list literals for, where the argument is a literal none lists (point 4 of
+    /// the amendment), or is not a literal and no overload takes the parameter as its plain
+    /// type, as `quad`'s `weight=` held in a variable. An argument is matched to each
+    /// overload's parameter by keyword, or by position.
     ///
     /// # Errors
     ///
@@ -82,10 +83,8 @@ impl<'db> Body<'db> {
             .chain(arguments.keywords.iter().map(|&(_, value)| value))
             .collect();
         for (position, ((keyword, written), &node)) in given.iter().zip(&nodes).enumerate() {
-            let Some(written) = written else {
-                continue;
-            };
             let mut parameter_name = None;
+            let mut plain = false;
             let mut values: Vec<Value> = Vec::new();
             for (overload, signature) in signatures {
                 let index = match keyword {
@@ -96,32 +95,38 @@ impl<'db> Body<'db> {
                     continue;
                 };
                 let listed = self.listed_parameters(file, *overload, signature);
-                if let Some(found) = &listed[index] {
-                    parameter_name = Some(signature.parameters[index].name.clone());
-                    for value in found {
-                        if !values.contains(value) {
-                            values.push(value.clone());
-                        }
+                let Some(found) = &listed[index] else {
+                    plain = true;
+                    continue;
+                };
+                parameter_name = Some(signature.parameters[index].name.clone());
+                for value in found {
+                    if !values.contains(value) {
+                        values.push(value.clone());
                     }
                 }
             }
-            if let Some(parameter) = parameter_name
-                && !values.contains(written)
-            {
-                let shown: Vec<String> = values.iter().map(Value::shown).collect();
-                let message = format!(
-                    "`{}` is not a `{parameter}` that `{callee}` takes",
-                    written.shown()
-                );
-                let note = format!("`{parameter}` takes {}", shown.join(", "));
-                self.untyped(arguments);
-                return Err(self.lowerer.error(
-                    node,
-                    &message,
+            let Some(parameter) = parameter_name else {
+                continue;
+            };
+            let shown: Vec<String> = values.iter().map(Value::shown).collect();
+            let note = format!("`{parameter}` takes {}", shown.join(", "));
+            let (message, label) = match written {
+                Some(written) if !values.contains(written) => (
+                    format!(
+                        "`{}` is not a `{parameter}` that `{callee}` takes",
+                        written.shown()
+                    ),
                     "not one of the listed values",
-                    Some(&note),
-                ));
-            }
+                ),
+                None if !plain => (
+                    format!("the `{parameter}` of `{callee}` must be written as a literal"),
+                    "not a literal",
+                ),
+                _ => continue,
+            };
+            self.untyped(arguments);
+            return Err(self.lowerer.error(node, &message, label, Some(&note)));
         }
         Ok(())
     }
@@ -188,5 +193,40 @@ impl<'db> Body<'db> {
             listed.is_some() && !mine.iter().any(|(name, _)| name == parameter)
         });
         separated || lists_alone
+    }
+}
+
+/// The one overload, among `signatures` with the literals each parameter lists in `listed`,
+/// that lists a literal the call writes in `written`, matched by keyword or by position;
+/// `None` when no overload or more than one does. The chooser checks a call that fits no
+/// overload against this one, since the literal picked it, so the error names what is wrong
+/// there rather than a parameter some other overload lacks.
+pub(super) fn picked_by_literal(
+    signatures: &[(NodeId, Signature<'_>)],
+    listed: &[Vec<Option<Vec<Value>>>],
+    written: &[(Option<String>, Option<Value>)],
+) -> Option<NodeId> {
+    let mut picked: Vec<NodeId> = Vec::new();
+    for ((overload, signature), listed) in signatures.iter().zip(listed) {
+        let lists = written
+            .iter()
+            .enumerate()
+            .any(|(position, (keyword, value))| {
+                let index = match keyword {
+                    Some(name) => signature.parameters.iter().position(|p| &p.name == name),
+                    None => (position < signature.parameters.len()).then_some(position),
+                };
+                matches!(
+                    (value, index.and_then(|index| listed[index].as_ref())),
+                    (Some(value), Some(values)) if values.contains(value)
+                )
+            });
+        if lists && !picked.contains(overload) {
+            picked.push(*overload);
+        }
+    }
+    match picked[..] {
+        [chosen] => Some(chosen),
+        _ => None,
     }
 }
