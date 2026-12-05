@@ -245,6 +245,8 @@ differs from NumPy.
 
 ## Where to go next
 
-[Data, files and plots](data-files-and-plots.md) reads and writes data and draws it. The
+[Coming from NumPy](numpy.md) puts NumPy's everyday calls beside Baryon's and
+lists what is not built yet. [Data, files and plots](data-files-and-plots.md) reads and writes
+data and draws it. The
 [example programs](../examples/README.md) put these pieces together: a heat equation, molecular
 dynamics with `prange`, conjugate gradient, Runge-Kutta and Monte Carlo.

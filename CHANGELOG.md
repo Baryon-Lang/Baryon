@@ -9,6 +9,10 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- The guide gains [Coming from NumPy](docs/guide/numpy.md): one analysis written in NumPy and
+  again in Baryon with the same output, tables of NumPy's everyday calls beside Baryon's, and
+  what NumPy does that Baryon does not do yet, with what to write instead. CI runs every
+  program on the page (roadmap 0.8.10)
 - `special`'s Bessel functions take a complex argument, as SciPy's do: `jv`, `yv`, `iv`, `kv`
   and the scaled `jve`, `yve`, `ive` and `kve` of a `complex128` are overloads of the real ones
   (decision 0067), and `hankel1`, `hankel2`, `hankel1e` and `hankel2e` are new. Against mpmath
