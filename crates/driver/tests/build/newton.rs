@@ -160,7 +160,8 @@ fn input_scipy_rejects_panics() {
             "{}def main() -> Raises[None, RuntimeError]:\n    print({call})\n",
             header()
         );
-        let directory = package(&format!("newton-panic-{index}"), &[("main.byn", &program)]).unwrap();
+        let directory =
+            package(&format!("newton-panic-{index}"), &[("main.byn", &program)]).unwrap();
         let (output, executable) = baryon_build(&directory).unwrap();
         assert!(output.status.success(), "{}", stderr(&output));
         let run = Command::new(&executable).output().unwrap();

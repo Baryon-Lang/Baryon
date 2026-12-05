@@ -33,7 +33,10 @@ impl Body<'_> {
             .flat_map(|parameters| tree.children_with(parameters, Role::KeywordOnly))
             .filter(|&parameter| tree.child(parameter, Role::Default).is_none())
             .filter_map(|parameter| {
-                Some(tree.text(tree.child(parameter, Role::Name)?, text).to_owned())
+                Some(
+                    tree.text(tree.child(parameter, Role::Name)?, text)
+                        .to_owned(),
+                )
             })
             .collect()
     }
