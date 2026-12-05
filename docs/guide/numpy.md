@@ -230,6 +230,7 @@ checked 1 file(s): 1 error(s)
 | `np.sin(a)`, `np.exp(a)`, `np.abs(a)` | `sin(a)`, `exp(a)`, `abs(a)`, with `sin` and `exp` imported from `math`; `floor(a)` gives `int`s, where NumPy's gives floats |
 | `a.sum()`, `a.mean()`, `a.std(ddof=1)`, `a.min()`, `a.max()` | the same, with NumPy's bits |
 | `a.sum(axis=0)`, `a.mean(axis=1)` | the same, one axis at a time |
+| `a.sum(axis=1, keepdims=True)` | the same, with `keepdims` written `True` or `False` |
 | `a @ b`, `a.dot(b)` | the same |
 | `np.clip(a, 0.0, 1.0)`, `np.round(a, 2)`, `np.nonzero(a)` | `a.clip(0.0, 1.0)`, `a.round(2)`, `a.nonzero()`, with NumPy's bits |
 | `np.argsort(a)`, `np.unique(a)` | `a.argsort()`, and `a.unique()`, which keeps first-appearance order where NumPy's sorts |
@@ -252,7 +253,7 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | --- | --- |
 | `a.T`, `a.reshape(...)` | A loop into an array of the new shape |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
-| `a.sum(axis=(0, 1))`, `keepdims=True` | One axis at a time |
+| `a.sum(axis=(0, 1))` | One axis at a time |
 | `rng.normal()`, `rng.integers()` | `Philox.uniform()` only, for now |
 
 A loop is not the slow path here that it is in Python: it compiles to machine code, as the

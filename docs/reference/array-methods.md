@@ -14,6 +14,7 @@ set.
 | `a.sum()`, `a.min()`, `a.max()` | The sum, smallest and largest element. The sum of `bool` elements counts the `True` ones and is an `int`, as in NumPy: `(a > 0.0).sum()` is how many elements are positive |
 | `mask.any()`, `mask.all()` | Whether an element of an array of `bool`s is `True`, and whether every one is, over the whole array whatever its rank, as in NumPy: `(a > 0.0).all()`. Of an empty array `any()` is `False` and `all()` is `True`. An array of numbers is compared first, `(a != 0).any()`, and `axis=` is not built. Cost: one pass over the whole array |
 | `a.sum(axis=k)`, `a.min(axis=k)`, `a.max(axis=k)` | The sums, smallest and largest elements along axis `k`: an array with that axis removed. See [Reductions along an axis](#reductions-along-an-axis) |
+| `a.sum(axis=k, keepdims=True)`, and the same on `min`, `max`, `mean`, `var` and `std` | The reduction with the reduced axis kept at length 1, so the result has `a`'s rank. See [Keeping the reduced axis](#keeping-the-reduced-axis) |
 | `a.mean()`, `a.mean(axis=k)` | The mean of the elements, or of each line along axis `k`, with NumPy's bits. See [Means and variances](#means-and-variances) |
 | `a.var(ddof=0)`, `a.std(ddof=0)`, each with `axis=k` | The variance and standard deviation of float elements, dividing by `n - ddof`, with NumPy's bits |
 | `a.dot(b)` | The dot product of two rank-1 arrays or vectors of the same length |
@@ -291,7 +292,37 @@ def peak_per_channel(signal: Array[f64, 2]) -> Array[f64, 1]:
 ```
 
 Each reduction reads the array once and allocates only its result. Version 0 reduces along one
-axis at a time; NumPy's tuple of axes and `keepdims=` are not built.
+axis at a time; NumPy's tuple of axes is not built.
+
+### Keeping the reduced axis
+
+`keepdims=True` keeps the axis a reduction removes, with length 1, as NumPy's does. The result
+then has the rank of the array, so it [broadcasts](array-arithmetic.md#broadcasting) against the
+array it came from. `sum`, `min`, `max`, `mean`, `var` and `std` of an `Array` take it, along an
+axis or not:
+
+| `a` of shape `(3, 4)` | Shape of the result |
+| --- | --- |
+| `a.sum(axis=0, keepdims=True)` | `(1, 4)` |
+| `a.max(axis=1, keepdims=True)` | `(3, 1)` |
+| `a.mean(keepdims=True)` | `(1, 1)` |
+| `a.sum(axis=0, keepdims=False)`, the same as `a.sum(axis=0)` | `(4,)` |
+
+```python
+def row_shares(counts: Array[f64, 2]) -> Array[f64, 2]:
+    """Each element of a table as a fraction of the total of its row."""
+    return counts / counts.sum(axis=1, keepdims=True)
+```
+
+The values are those of the reduction without `keepdims`, bit for bit. `keepdims` is written
+`True` or `False`, since the result's rank depends on it, for the reason the axis is a constant:
+
+```text
+error: `keepdims` must be written `True` or `False`
+```
+
+Cost: the reduction, and one copy of its result. **For now** `keepdims=True` is built for an
+`Array`; a `Fixed` array reduces without it.
 
 ### Means and variances
 

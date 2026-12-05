@@ -9,6 +9,13 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Array reductions take NumPy's `keepdims=True`: `a.sum(axis=1, keepdims=True)` keeps the
+  reduced axis with length 1, so the result broadcasts against the array it came from, as in
+  `counts / counts.sum(axis=1, keepdims=True)`. `sum`, `min`, `max`, `mean`, `var` and `std` of
+  an `Array` take it, along an axis or over the whole array, with NumPy's bits. `keepdims` is
+  written `True` or `False`; on a `Fixed` array `True` is not built yet
+  ([Keeping the reduced axis](docs/reference/array-methods.md#keeping-the-reduced-axis),
+  roadmap 1.14.19).
 - A new `optimize` module starts SciPy's `scipy.optimize`: the root finders `brentq`, `brenth`,
   `ridder` and `bisect`, with SciPy's calls, `full_output=True` and `RootResults`, giving
   SciPy's root to the last bit after the same number of steps. A bracket whose ends have the
