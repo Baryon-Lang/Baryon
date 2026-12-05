@@ -134,7 +134,7 @@ def mistakes(a: InOut[Array[f64, 1]], grid: Array[f64, 2]):
     c = a[Array([1.0])]
     d = a[a < 0.0, 1]
     e = [1, 2][Array([0])]
-    a[a > 5.0] = a
+    a[a > 5.0] = [1.0]
     a[a > 5.0] = "x"
 "#;
     assert_eq!(
@@ -167,12 +167,12 @@ error: `list[i64]` cannot be indexed by `Array[i64, 1]`
   |         ^^^^^^^^^^^^^^^^^^ not a choice of elements
   = note: a rank-1 `Array` takes one rank-1 array: a mask of `bool`s, `a[a > 0.0]`, or `i64` positions, `a[order]`
 
-error: the chosen elements take one `f64`, found `Array[f64, 1]`
+error: the chosen elements take one `f64` or an `Array[f64, 1]`, found `list[f64]`
  --> main.byn:6:18
   |
-6 |     a[a > 5.0] = a
-  |                  ^ not a single value
-  = note: every chosen element is set to the same value, as in `a[a < 0.0] = 0.0`
+6 |     a[a > 5.0] = [1.0]
+  |                  ^^^^^ neither of them
+  = note: one value sets every chosen element, `a[a < 0.0] = 0.0`; an array of the same element type gives each its own
 
 error: expected `f64`, found `str`
  --> main.byn:7:18

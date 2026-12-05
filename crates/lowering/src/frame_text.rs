@@ -326,16 +326,17 @@ impl<'db> Builder<'db> {
         });
     }
 
-    /// The function `name` that `<std>/frames.byn`, `<std>/frame_csv.byn`,
-    /// `<std>/frame_csv_types.byn`, `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`,
-    /// `<std>/frame_missing.byn`, `<std>/frame_outer.byn`, `<std>/frame_masks.byn`,
-    /// `<std>/frame_order.byn`, `<std>/frame_holders.byn` or one of the files of the Parquet
-    /// reader and writer that lowering calls, `<std>/frame_parquet.byn`,
-    /// `<std>/frame_parquet_text.byn`, `<std>/frame_parquet_types.byn`,
-    /// `<std>/frame_parquet_whole.byn`, `<std>/frame_parquet_put.byn` and
-    /// `<std>/frame_parquet_write.byn`, or, last, `<std>/arrays.byn`, whose `argmax`,
-    /// `argmin`, `cumsum`, `cumprod` and `nonzero` are the array methods of those names,
-    /// defines at its top level. Costs one pass over the
+    /// The function `name`, defined at the top level of one of the library files lowering
+    /// calls into: `<std>/frames.byn`, `<std>/frame_csv.byn`, `<std>/frame_csv_types.byn`,
+    /// `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`, `<std>/frame_missing.byn`,
+    /// `<std>/frame_outer.byn`, `<std>/frame_masks.byn`, `<std>/frame_order.byn`,
+    /// `<std>/frame_holders.byn`, the files of the Parquet reader and writer,
+    /// `<std>/frame_parquet.byn`, `<std>/frame_parquet_text.byn`,
+    /// `<std>/frame_parquet_types.byn`, `<std>/frame_parquet_whole.byn`,
+    /// `<std>/frame_parquet_put.byn` and `<std>/frame_parquet_write.byn`, and, last,
+    /// `<std>/arrays.byn`. In that last file `argmax`, `argmin`, `cumsum`, `cumprod` and
+    /// `nonzero` are the array methods of those names, and `put_where` and `put_at` write an
+    /// array to chosen elements. `None` when no file defines `name`. Costs one pass over the
     /// top-level statements of each file looked in.
     pub(crate) fn frame_function(&self, name: &str) -> Option<Item<'db>> {
         [
