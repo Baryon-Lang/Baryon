@@ -219,6 +219,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   any call is, built after 0.4.0 as row 1.13.21. Nothing a program writes changes. Compile-time
   loops over a struct's fields (idea I.508) will be decided when JSON (row 3.29) is planned
   (card 81).
+- The note on a moved tuple or `T | None` value suggests a copy that compiles, such as
+  `(t[0].copy(), t[1])` or `o.copy() if o is not None else None`. It suggested `t.copy()`,
+  which tuples do not have yet.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

@@ -157,6 +157,10 @@ error: `u` is borrowed from the caller, so it cannot be moved
    = note: move a copy instead: `u.copy()`, or take the parameter as `Owned[...]`
 ```
 
+The copy a note suggests is one that compiles. A tuple has no `copy` method yet, so for a tuple
+the note rebuilds it from copies of its items, `(t[0].copy(), t[1])`, and for a `T | None`
+variable it copies the value only where there is one: `o.copy() if o is not None else None`.
+
 Python programmers expect `b = a` to make two names for one list. Here it moves, and the error
 appears at the first use that would have shared data, which is where a Python bug of the same shape
 would have been introduced.
