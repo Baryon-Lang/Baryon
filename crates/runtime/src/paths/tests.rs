@@ -190,6 +190,24 @@ fn removes_and_renames_files() {
 }
 
 #[test]
+fn gives_the_size_of_a_file() {
+    let directory = scratch("sizes");
+    let (empty, full) = (join(&directory, "empty"), join(&directory, "full"));
+    fs::write(&empty, "").unwrap();
+    fs::write(&full, "énergie\n").unwrap();
+    assert_eq!(file_size(&empty).unwrap(), 0);
+    assert_eq!(file_size(&full).unwrap(), 9);
+    assert!(file_size(&directory).is_ok());
+    let none = join(&directory, "none");
+    let failure = file_size(&none).unwrap_err();
+    assert_eq!(
+        (failure.kind, failure.errno, failure.filename.as_str()),
+        (ErrorKind::FileNotFound, 2, none.as_str())
+    );
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
 fn makes_one_directory_or_every_missing_one() {
     let directory = scratch("makes");
     let one = join(&directory, "one");

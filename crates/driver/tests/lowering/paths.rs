@@ -330,3 +330,38 @@ fn(_1: Path) -> None {
 "
     );
 }
+
+/// `os.path.getsize(path)` is one call that borrows the path's text, gives an `int` and has an
+/// error edge that raises the `OSError`.
+#[test]
+fn getsize_is_a_call_that_can_fail() {
+    let program = "\
+        import os\n\
+        from pathlib import Path\n\
+        \n\
+        \n\
+        def size(file: Path) -> Raises[int, OSError]:\n\
+        \x20   return os.path.getsize(file)\n";
+    assert_eq!(
+        lower(program, "size"),
+        "\
+fn(_1: Path) -> i64 {
+    let _0: i64; // return
+    let _1: Path; // parameter file
+    let _2: Raises[None, OSError];
+
+    bb0: {
+        _0 = call os.path.getsize(_1.0) -> [return: bb2, error _2: bb1];
+    }
+
+    bb1: {
+        raise move _2.error[0];
+    }
+
+    bb2: {
+        return;
+    }
+}
+"
+    );
+}
