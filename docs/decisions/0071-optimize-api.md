@@ -1,0 +1,82 @@
+# 0071. `optimize` keeps SciPy's names, root finders first, with `curve_fit`'s model taking an array
+
+Status: Accepted
+Date: 2026-12-05
+Roadmap: 3.20
+
+## Context
+
+Row 3.20 ports `scipy.optimize` under SciPy's names
+([decision 0054](0054-scipy-module-names.md)). It covers root finders, least squares and curve
+fitting by Levenberg-Marquardt, Nelder-Mead and constrained minimization by SLSQP. AstroPy's
+fitters rely on it. Every one of these functions takes a function, so the rules of
+[decision 0026](0026-functions-as-arguments.md) apply:
+
+- A function passed as an argument is compiled once for each function passed, with its call
+  inlined. It must be a module-level function.
+- `args=(a, b)` works through variadic generics, `*Ts`.
+- A `Callable` cannot be stored in a struct field, list, array or dict.
+
+Two facts, checked on main b0797bc on 2026-12-02, shape the plan:
+
+- **SciPy's `curve_fit` model cannot be written yet.** SciPy calls the model as
+  `f(xdata, *params)`, with the parameters as separate arguments. `*Ts` cannot be bounded
+  (`def fit[*Ts: f64]` is a parse error), and `p0[0]` of a `tuple[*Ts]` has the type `*Ts`, not
+  `f64`. `len(p0)` and `for v in p0` pass the checker but are not lowered. Only spreading works,
+  so `curve_fit` cannot read, update or rebuild its parameters in that form.
+- **SLSQP's constraints are dicts holding functions**, `{"type": "ineq", "fun": g}`, which
+  0026 does not allow.
+
+The chief designer chose on 2026-12-05 (card 77, "SciPy's names, smallest first").
+
+## Decision
+
+### 1. SciPy's names and calls, smallest first
+
+The functions keep SciPy's names and calls, and come in this order:
+
+1. The root finders: `brentq`, `brenth`, `ridder`, `bisect`, `newton`, `root_scalar` and
+   `minimize_scalar`.
+2. `least_squares` and `curve_fit`, by Levenberg-Marquardt with MINPACK's steps.
+3. `minimize` with Nelder-Mead.
+4. SLSQP.
+
+### 2. `curve_fit`'s model takes its parameters as an array
+
+`curve_fit` calls its model as `f(x, p)`, with `p` an `Array[f64, 1]`, where SciPy calls
+`f(x, *p)`. SciPy's spread form follows once `*Ts` can be bounded to `f64`, which needs an
+amendment to 0026 and its own card.
+
+### 3. Results are structs with SciPy's field names
+
+Results are structs with SciPy's fields, read as attributes, as `OdeResult` is
+([decision 0065](0065-integrate-api.md) point 4).
+
+### 4. Failure follows decision 0065
+
+`minimize` reports a failure in its result, as SciPy does. `curve_fit` and `brentq` raise, as
+SciPy does.
+
+### 5. SLSQP's constraints wait for their own record
+
+SLSQP's constraints need functions held in a container, which 0026 rules out. They wait for a
+record of their own, so SLSQP comes last and blocks nothing before it.
+
+## Alternatives considered
+
+- **Amend 0026 first, so `*Ts` can be bounded to `f64`, and give `curve_fit` SciPy's spread
+  form from the start.** Ported models would run unchanged, but `curve_fit` would wait on a
+  language change of unknown size.
+- **`curve_fit` and `least_squares` first, then the root finders.** This puts first what data
+  fitting and AstroPy use most, but the largest piece lands first, and the small root finders
+  wait weeks.
+- **Hold row 3.20 until stored functions for SLSQP have a record.** One design would then cover
+  all of `optimize`, and nothing would ship in the meantime.
+
+## Consequences
+
+- The root finders, a few days of work, are useful first.
+- A SciPy `curve_fit` model is rewritten to take an array until the spread form lands.
+- `method=` of `root_scalar`, `minimize_scalar` and `minimize` is written as a literal and picks
+  an overload, under [decision 0067](0067-library-overloading.md) as amended on 2026-12-05, so
+  only the methods a program names are compiled.
