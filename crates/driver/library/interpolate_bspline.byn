@@ -99,7 +99,7 @@ class BSpline(Struct):
         that the derivative does not exist."""
         if nu < 0:
             return self.antiderivative(-nu)
-        t, c, k = _derivative_parts(self.t, self.c, self.k, nu)
+        t, c, k = derivative_parts(self.t, self.c, self.k, nu)
         result = BSpline(t, c, k, self.extrapolate)
         result._periodic = self._periodic
         return result
@@ -111,7 +111,7 @@ class BSpline(Struct):
         `-nu`. A periodic spline's antiderivative is not periodic, and does not extrapolate."""
         if nu < 0:
             return self.derivative(-nu)
-        t, c, k = _antiderivative_parts(self.t, self.c, self.k, nu)
+        t, c, k = antiderivative_parts(self.t, self.c, self.k, nu)
         return BSpline(t, c, k, False if self._periodic else self.extrapolate)
 
     def integrate(self, a: f64, b: f64, extrapolate: bool | None = None) -> f64:
@@ -139,7 +139,7 @@ class BSpline(Struct):
             if end < high:
                 high = end
             return splint(self.t, self.c, k, low, high) * sign
-        tp, cp, kp = _antiderivative_parts(self.t, self.c, k, 1)
+        tp, cp, kp = antiderivative_parts(self.t, self.c, k, 1)
         if not periodic:
             upper = evaluate_spline(tp, cp, kp, high, 0, extend)
             return (upper - evaluate_spline(tp, cp, kp, low, 0, extend)) * sign
@@ -163,7 +163,7 @@ class BSpline(Struct):
         return total * sign
 
 
-def _derivative_parts(
+def derivative_parts(
     knots: Array[f64, 1], coefficients: Array[f64, 1], degree: int, nu: int
 ) -> tuple[Array[f64, 1], Array[f64, 1], int]:
     """The knots, coefficients and degree of the `nu`-th derivative, FITPACK's `splder` after
@@ -188,7 +188,7 @@ def _derivative_parts(
     return (t, c, k)
 
 
-def _antiderivative_parts(
+def antiderivative_parts(
     knots: Array[f64, 1], coefficients: Array[f64, 1], degree: int, nu: int
 ) -> tuple[Array[f64, 1], Array[f64, 1], int]:
     """The knots, coefficients and degree of the `nu`-th antiderivative, FITPACK's

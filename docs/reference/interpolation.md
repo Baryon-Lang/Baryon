@@ -349,6 +349,8 @@ class does. A call `spl(x)` gives its value, `spl(x, nu)` its `nu`-th derivative
 | `set_smoothing_factor(s)` | Nothing: it fits the spline again with the smoothing factor `s` |
 | `derivatives(x)` | The value and the derivatives of order 1 to `k` at `x`, `k + 1` numbers |
 | `roots()` | The zeros of a cubic spline, in increasing order, as a `list[f64]` |
+| `derivative(n=1)` | The `n`-th derivative, a `UnivariateSpline` of degree `k - n` with two knots fewer for each order |
+| `antiderivative(n=1)` | The `n`-th antiderivative, a `UnivariateSpline` of degree `k + n`, zero at `t[k]` |
 
 The smoothing factor `s` defaults to `len(x)`, not `splrep`'s `m - sqrt(2 * m)`: with weights of
 one over each point's standard deviation, the expected residual is about `len(x)`. `s = 0`
@@ -382,6 +384,32 @@ works only for `k = 3`, as in SciPy: on each knot interval it solves the cubic t
 Cardano's formula, then takes one Newton step. A stretch where the spline is 0 throughout gives
 no zeros, and a zero exactly on a knot can be missed or found once. At most
 `3 * (len(t) - 7)` zeros are kept.
+
+`derivative` and `antiderivative` come from FITPACK's `splder` and `splantider`, with SciPy's
+bits, and give a `UnivariateSpline` whatever the class they start from. A negative `n` turns one
+into the other. A derivative of a spline with `ext=3` gets `ext=1`, as in SciPy, so it is 0
+past the ends rather than constant; an antiderivative keeps the spline's `ext`. The new spline
+has no data: its `get_residual` is NaN, and `set_smoothing_factor` panics on it. Its last
+`__init__` parameter, `_tck`, is how the two methods build it without a fit; it is internal,
+and a program should not pass it.
+
+```python
+from interpolate import UnivariateSpline
+
+
+def main():
+    # Distance from velocity: the antiderivative of a smoothed velocity curve, in metres.
+    t: Array[f64, 1] = Array.zeros(40)
+    v: Array[f64, 1] = Array.zeros(40)
+    for i in range(40):
+        t[i] = 0.25 * f64(i)
+        v[i] = 2.0 * t[i] + (0.1 if i % 3 == 0 else -0.05)
+    velocity = UnivariateSpline(t, v, s=0.5)
+    distance = velocity.antiderivative()
+    acceleration = velocity.derivative()
+    print(f"distance after 8 s: {distance(8.0):.2f} m")
+    print(f"acceleration at 4 s: {acceleration(4.0):.2f} m/s^2")
+```
 
 The fit starts with room for `max(len(x) // 2, 2 * k + 2)` knots, and fits again with room for
 `len(x) + k + 1` when that is not enough, as SciPy does. Knots, coefficients, residuals, values
@@ -437,7 +465,10 @@ SciPy raises `ValueError` ([decision 0069](../decisions/0069-interpolate-api.md)
   other than two values, `k` outside 1 to 5, no more points than `k`, a negative `s`, an
   `ext` outside 0 to 3, NaN or infinity with `check_finite=True`, and for
   `LSQUnivariateSpline` interior knots that do not increase strictly or that FITPACK's `fpchec`
-  rejects; `derivatives` at an `x` outside the knots, and `roots` of a spline that is not cubic.
+  rejects; `derivatives` at an `x` outside the knots, `roots` of a spline that is not cubic,
+  and `derivative(n)` with `n > k`. `set_smoothing_factor` on a spline made by `derivative` or
+  `antiderivative` panics with "a spline made by derivative or antiderivative has no data to
+  fit", where SciPy raises `ValueError` with "m must be > k" on its empty data.
 
 `splrep` and `splev` panic with SciPy's message where SciPy raises `TypeError` too.
 
@@ -480,10 +511,14 @@ SciPy raises `ValueError` ([decision 0069](../decisions/0069-interpolate-api.md)
   spline whose knots are all 0. `LSQUnivariateSpline`'s `fpchec` panic likewise carries only
   the first line of SciPy's message. Where FITPACK's fit is not the one asked for (its `ier` of
   1, 2 or 3), the spline is SciPy's, without SciPy's warning.
-- `UnivariateSpline`'s `derivative` and `antiderivative` are not built yet. When a spline has
-  more zeros than `roots` keeps, Baryon returns the first ones found, unsorted, as SciPy does,
-  without SciPy's warning. A zero comes through `pow`, `cos` or `atan2`, which can differ in the
-  last bit between glibc and macOS, so on macOS a zero can differ from SciPy's on Linux there.
+- `get_residual` of a spline made by `derivative` or `antiderivative` is NaN, where SciPy
+  returns `None`, so the method keeps the type `f64`. Such a spline is built through the
+  internal `__init__` parameter `_tck`, where SciPy uses a private class method. Its `integral`
+  works for a degree above 5, where SciPy 1.18's FITPACK `splint` crashes the interpreter.
+- When a spline has more zeros than `roots` keeps, Baryon returns the first ones found,
+  unsorted, as SciPy does, without SciPy's warning. A zero comes through `pow`, `cos` or
+  `atan2`, which can differ in the last bit between glibc and macOS, so on macOS a zero can
+  differ from SciPy's on Linux there.
   `ext` is a number, not SciPy's names such as `"const"`, and `bbox` is a `list[f64]`,
   empty or of two values, so one end cannot be left as `None` on its own.
 - `splev` takes a tuple `(t, c, k)`, not a `BSpline`, and `ext` as a number, not SciPy's names

@@ -56,6 +56,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - The univariate spline classes gain `derivatives(x)`, every derivative at a point by FITPACK's
   `spalde`, and `roots()`, a cubic spline's zeros by `sproot`, with SciPy's bits
   ([`UnivariateSpline`](docs/reference/interpolation.md#univariatespline))
+- The univariate spline classes gain `derivative(n)` and `antiderivative(n)`, each a new
+  `UnivariateSpline` by FITPACK's `splder` and `splantider`, with SciPy's bits; its
+  `get_residual` is NaN, where SciPy gives `None`
+  ([`UnivariateSpline`](docs/reference/interpolation.md#univariatespline))
 - `solve_ivp` finds events: `events=` takes one function returning each event's value, and
   `terminal=` and `direction=` lists on the call say which events stop the run and which
   crossings count. Times and states come back in `t_events` and `y_events`, located by SciPy's
