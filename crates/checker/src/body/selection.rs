@@ -8,6 +8,9 @@
 //! - `a[[0, 2]]`, with a `list` of `bool`s or of `i64`s, chooses as the array of its items
 //!   does.
 //!
+//! The assignments `a[mask] = value`, `a[mask] = values` and `a[mask] += x` are checked with
+//! the other assignments (the `binding` module).
+//!
 //! `a` is a rank-1 `Array`, an array of `str` or an array with missing values, and the
 //! result is one of the same type. A mask may hold `None`, as `a[bids > 1.0]` does when
 //! `bids` has missing values: an element whose mask is `None` is not chosen, as in pandas.

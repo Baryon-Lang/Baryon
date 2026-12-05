@@ -5,8 +5,8 @@
 
 use super::Expander;
 use mir::{
-    Argument, BinaryOperator, Builtin, Check, Constant, MathFunction, Operand, Place, Rvalue,
-    TerminatorKind,
+    Argument, BinaryOperator, Builtin, Callee, Check, Constant, MathFunction, Operand, Place,
+    Rvalue, TerminatorKind,
 };
 use types::{Primitive, Type, TypeKind};
 
@@ -29,7 +29,7 @@ impl<'db> Expander<'_, '_, 'db> {
         } else {
             let arguments = vec![Argument::Owned(base), Argument::Owned(exponent)];
             self.call(
-                Builtin::Math(MathFunction::Power),
+                Callee::Builtin(Builtin::Math(MathFunction::Power)),
                 arguments,
                 Place::from(result),
             );

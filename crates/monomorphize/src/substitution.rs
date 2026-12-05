@@ -158,6 +158,33 @@ impl<'db> Substitution<'_, 'db> {
                 self.elementwise(left);
                 self.elementwise(right);
             }
+            Elementwise::Call(call) => {
+                self.callee(&mut call.callee);
+                for ty in call
+                    .parameters
+                    .iter_mut()
+                    .chain([&mut call.returns, &mut call.result])
+                {
+                    *ty = self.ty(*ty);
+                }
+                for argument in &mut call.arguments {
+                    self.elementwise(argument);
+                }
+            }
+        }
+    }
+
+    /// Substitutes the types a callee names: a function's type arguments, or the type of a
+    /// function value.
+    fn callee(&self, callee: &mut Callee<'db>) {
+        match callee {
+            Callee::Function { type_arguments, .. } => {
+                for ty in type_arguments {
+                    *ty = self.ty(*ty);
+                }
+            }
+            Callee::Value(operand) => self.operand(operand),
+            Callee::Builtin(_) => {}
         }
     }
 
@@ -219,15 +246,7 @@ impl<'db> Substitution<'_, 'db> {
             TerminatorKind::Call {
                 callee, arguments, ..
             } => {
-                match callee {
-                    Callee::Function { type_arguments, .. } => {
-                        for ty in type_arguments {
-                            *ty = self.ty(*ty);
-                        }
-                    }
-                    Callee::Value(operand) => self.operand(operand),
-                    Callee::Builtin(_) => {}
-                }
+                self.callee(callee);
                 self.arguments(arguments);
             }
             TerminatorKind::ParallelFor {

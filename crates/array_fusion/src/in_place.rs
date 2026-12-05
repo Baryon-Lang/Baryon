@@ -186,6 +186,11 @@ fn places<'a>(tree: &'a Elementwise<'_>, found: &mut Vec<&'a Place>) {
             places(left, found);
             places(right, found);
         }
+        Elementwise::Call(call) => {
+            for argument in &call.arguments {
+                places(argument, found);
+            }
+        }
     }
 }
 
@@ -300,6 +305,11 @@ fn whole_reads(tree: &Elementwise<'_>, local: Local) -> usize {
             whole_reads(operand, local)
         }
         Elementwise::Binary(_, left, right) => whole_reads(left, local) + whole_reads(right, local),
+        Elementwise::Call(call) => call
+            .arguments
+            .iter()
+            .map(|argument| whole_reads(argument, local))
+            .sum(),
     }
 }
 
@@ -316,6 +326,11 @@ fn read_view(tree: &mut Elementwise<'_>, local: Local, view: &Place) {
         Elementwise::Binary(_, left, right) => {
             read_view(left, local, view);
             read_view(right, local, view);
+        }
+        Elementwise::Call(call) => {
+            for argument in &mut call.arguments {
+                read_view(argument, local, view);
+            }
         }
     }
 }

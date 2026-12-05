@@ -94,5 +94,10 @@ fn read_through(tree: &mut Elementwise<'_>, place: &Place, view: &Place) {
             read_through(left, place, view);
             read_through(right, place, view);
         }
+        Elementwise::Call(call) => {
+            for argument in &mut call.arguments {
+                read_through(argument, place, view);
+            }
+        }
     }
 }

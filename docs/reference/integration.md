@@ -79,11 +79,11 @@ slowly, as near a singularity such as 1/√x at 0, Wynn's epsilon algorithm extr
 sequence of estimates. `func` is never called at `a` or `b`, so an integrand that is infinite at
 an end, such as 1/√x from 0, is fine.
 
-`func` takes the point `x: f64` first and returns an `f64`. Extra parameters come after it and
-are passed as the tuple `args`, one element per parameter, as in SciPy; they may be of any
-types, through a [variadic type parameter](types.md#extra-arguments-for-a-callback). `func` is
-inlined into `quad`, so the call costs nothing
-([decision 0026](../decisions/0026-functions-as-arguments.md)).
+`func` takes the point `x: f64` first and returns an `f64`. Extra parameters come after it and are
+passed as the tuple `args`, one element per parameter, as in SciPy; they may be of any types,
+through a [variadic type parameter](function-types.md#extra-arguments-for-a-callback). `func` is
+inlined into `quad`, so the call costs nothing ([decision
+0026](../decisions/0026-functions-as-arguments.md)).
 
 ```python
 import math
@@ -179,18 +179,22 @@ def main() -> Raises[None, IntegrationError]:
     print(quad(one, 0.0, 1.0, weight="alg", wvar=(-0.5, -0.5)))
 ```
 
-`weight=` must be a literal, and `wvar=` must be written: the checker sends the call to the
-routine the literal names, and checks `wvar`'s type against it
-([decision 0065](../decisions/0065-integrate-api.md), amendment of 2026-12-02). A weight held in
-a variable, an unknown name, a missing `wvar=` or a `wvar` of the wrong type is a compile error:
+Each weight is an overload of `quad` whose `weight` parameter lists that weight as a literal
+([decision 0067](../decisions/0067-library-overloading.md), amendment of 2026-12-05), so
+`weight=` must be a literal, and `wvar=` must be written: the literal picks the routine, only
+that routine is compiled, and `wvar`'s type is checked against it
+([decision 0065](../decisions/0065-integrate-api.md), amendment of 2026-12-02). `weight`,
+`wvar`, `maxp1` and `limlst` are keyword-only, as in every call above, because `wvar` has no
+default and version 0 cannot put a parameter without one after `limit`. A weight held in a
+variable, an unknown name, a missing `wvar=` or a `wvar` of the wrong type is a compile error:
 
 ```text
-error: `tan` is not a weight of `quad`
+error: `"tan"` is not a `weight` that `quad` takes
   --> main.byn:10:47
    |
 10 |     print(quad(bump, 0.0, 2.0, (1.0,), weight="tan", wvar=2.0))
-   |                                               ^^^^^ unknown weight
-   = note: the weights are "cos", "sin", "cauchy", "alg", "alg-loga", "alg-logb", "alg-log"
+   |                                               ^^^^^ not one of the listed values
+   = note: `weight` takes "cos", "sin", "cauchy", "alg", "alg-loga", "alg-logb", "alg-log"
 ```
 
 The integral and its error have SciPy's bits wherever SciPy gives a defined result. The
@@ -319,8 +323,20 @@ panic with SciPy's message.
 `method=` is chosen when compiling
 ([decision 0065](../decisions/0065-integrate-api.md#2-method-is-a-string-chosen-when-compiling-when-it-is-a-literal)).
 Written as a literal, or left out, it picks the integrator at compile time, and only that one is
-compiled; a literal that names no method built, such as `"RK54"`, is a compile error that lists
-the methods. A method held in a variable is picked at run time: the call then raises
+compiled: `solve_ivp` has an overload for each method, whose `method` parameter lists it as a
+literal ([decision 0067](../decisions/0067-library-overloading.md), amendment of 2026-12-05). A
+literal that names no method built, such as `"RK54"`, is a compile error that lists the methods:
+
+```text
+error: `"RK54"` is not a `method` that `solve_ivp` takes
+ --> main.byn:9:55
+  |
+9 |     result = solve_ivp(decay, (0.0, 1.0), 1.0, method="RK54")
+  |                                                       ^^^^^^ not one of the listed values
+  = note: `method` takes "RK45", "DOP853"
+```
+
+A method held in a variable is picked at run time: the call then raises
 `ValueError` for an unknown name, so it needs a `try` or a `Raises` like any call that raises.
 Both methods are then compiled for `fun`.
 
@@ -460,8 +476,9 @@ t = 1, 5 and 10 with RK45 at `rtol=1e-6`, and within 1e-9 with DOP853 at `rtol=1
 - `quad`'s `full_output=` is not built: its third value would change the shape of every call
   (decision 0065).
 - `quad`'s `weight=` must be a literal, and `wvar=` must be written (decision 0065, amendment of
-  2026-12-02). `points=` beside a weight is a compile error, where SciPy ignores it with a
-  warning. `wopts=`, SciPy's precomputed Chebyshev moments, is not built.
+  2026-12-02); both are keyword-only. `points=` beside a weight is a compile error, since the
+  weighted overloads take no `points`, where SciPy ignores it with a warning. `wopts=`,
+  SciPy's precomputed Chebyshev moments, is not built.
 - `quad(f, a, inf, weight="cos", wvar=0.0)` integrates `f` from `a` to infinity, as QUADPACK's
   Fortran does, since cos(0 x) is 1. SciPy 1.18's C translation starts from 0 instead of `a`,
   so SciPy gives `quad(exp(-x), 2, inf, weight="cos", wvar=0)` as 1.0 where the integral is

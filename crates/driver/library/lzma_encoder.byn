@@ -5,8 +5,8 @@ The encoder parses the data greedily with a one-step lookahead, as XZ Utils' fas
 each position it takes the longest of the four last distances ("reps") or the longest match a
 hash chain finds, unless a literal and a better match at the next position would cost less. It
 codes literals, matches and lengths with the same adaptive probabilities and range coder the
-decoder in `lzma.byn` reads. Chunks of up to 2 MiB of data and 64 KiB of output follow LZMA2's
-rules, and a chunk that does not shrink is stored instead.
+decoder in `lzma_decoder.byn` reads. Chunks of up to 2 MiB of data and 64 KiB of output
+follow LZMA2's rules, and a chunk that does not shrink is stored instead.
 
 The stream is standard xz, which Python's `lzma` and `xz` read, but its bytes are not
 liblzma's: liblzma's presets above 3 search for the cheapest parse, which this encoder does not

@@ -256,6 +256,11 @@ fn elementwise_moves(tree: &Elementwise<'_>, effects: &mut Vec<Effect>) {
             elementwise_moves(left, effects);
             elementwise_moves(right, effects);
         }
+        Elementwise::Call(call) => {
+            for argument in &call.arguments {
+                elementwise_moves(argument, effects);
+            }
+        }
     }
 }
 

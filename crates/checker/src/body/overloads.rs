@@ -15,19 +15,24 @@
 
 use super::Body;
 use super::calls::Arguments;
+use super::literal_overloads::picked_by_literal;
 use super::relations::compatible;
+use crate::literals::Value;
 use database::{File, library_module};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Declaration, Item, Primitive, Signature, Type, TypeKind};
 
 /// What a call's argument is, for choosing an overload: its type, and whether it is a number
 /// literal, which fits wider number types.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Given<'db> {
     /// The argument's type, checked without an expected type.
     ty: Type<'db>,
     /// Whether it is an int literal, a float literal or neither, signs included.
     literal: Literal,
+    /// The literal it is written as, for a `Literal[...]` parameter: a string, an integer or a
+    /// `bool`.
+    value: Option<Value>,
 }
 
 /// The kind of number literal an argument is.
@@ -91,11 +96,26 @@ impl<'db> Body<'db> {
                 }
             })
             .collect();
+        let written: Vec<(Option<String>, Option<Value>)> = given
+            .iter()
+            .map(|(keyword, argument)| (keyword.clone(), argument.value.clone()))
+            .collect();
+        self.unlisted_literal(callee, file, &signatures, &written, arguments)?;
+        let listed: Vec<Vec<Option<Vec<Value>>>> = signatures
+            .iter()
+            .map(|(overload, signature)| self.listed_parameters(file, *overload, signature))
+            .collect();
+        // A generic overload that lists literals is chosen by them, as a concrete one is (card
+        // 83); one that lists none is the fallback, chosen when nothing else fits.
+        let lists = |listed: &[Option<Vec<Value>>]| listed.iter().any(Option::is_some);
         let fitting: Vec<(NodeId, Vec<u8>)> = signatures
             .iter()
-            .filter(|(_, signature)| signature.type_parameters.is_empty())
-            .filter_map(|(overload, signature)| {
-                self.ranks(signature, &given, arguments)
+            .zip(&listed)
+            .filter(|((_, signature), listed)| {
+                signature.type_parameters.is_empty() || lists(listed)
+            })
+            .filter_map(|((overload, signature), listed)| {
+                self.ranks(signature, listed, &given, arguments)
                     .map(|ranks| (*overload, ranks))
             })
             .collect();
@@ -112,10 +132,18 @@ impl<'db> Body<'db> {
             return Ok(chosen);
         }
         if fitting.is_empty() {
+            // A literal that one overload lists picks it, so the call is checked against it and
+            // reports what is wrong there, such as `quad(..., weight="alg")` with no `wvar=`.
+            if let Some(chosen) = picked_by_literal(&signatures, &listed, &written) {
+                return Ok(chosen);
+            }
             let generic: Vec<NodeId> = signatures
                 .iter()
-                .filter(|(_, signature)| !signature.type_parameters.is_empty())
-                .map(|&(overload, _)| overload)
+                .zip(&listed)
+                .filter(|((_, signature), listed)| {
+                    !signature.type_parameters.is_empty() && !lists(listed)
+                })
+                .map(|((overload, _), _)| *overload)
                 .collect();
             if let [chosen] = generic[..] {
                 return Ok(chosen);
@@ -218,6 +246,7 @@ impl<'db> Body<'db> {
             let item = Item::new(self.db, self.lowerer.package, file, overload);
             if let Declaration::Function(first) = &self.db.declaration(item).declaration
                 && !first.type_parameters.is_empty()
+                && !self.separated_by_literals(name, overload, first)
             {
                 let message = format!(
                     "`{}` already has a generic overload, `{}`",
@@ -301,6 +330,7 @@ impl<'db> Body<'db> {
                 Given {
                     ty,
                     literal: self.literal_kind(argument),
+                    value: crate::literals::written(self.tree, self.text, argument),
                 },
             ));
         }
@@ -312,6 +342,7 @@ impl<'db> Body<'db> {
                 Given {
                     ty,
                     literal: self.literal_kind(value),
+                    value: crate::literals::written(self.tree, self.text, value),
                 },
             ));
         }
@@ -346,6 +377,7 @@ impl<'db> Body<'db> {
     fn ranks(
         &self,
         signature: &Signature<'db>,
+        listed: &[Option<Vec<Value>>],
         given: &[(Option<String>, Given<'db>)],
         arguments: &Arguments,
     ) -> Option<Vec<u8>> {
@@ -366,7 +398,14 @@ impl<'db> Body<'db> {
                 return None;
             }
             filled[index] = true;
-            ranks.push(self.rank(parameters[index].ty, *argument)?);
+            // A generic overload's other parameters are checked once it is chosen: literals alone
+            // choose among generic overloads, which no other argument can tell apart.
+            let generic = !signature.type_parameters.is_empty() && listed[index].is_none();
+            ranks.push(if generic {
+                0
+            } else {
+                self.rank(parameters[index].ty, listed[index].as_deref(), argument)?
+            });
         }
         let complete = parameters
             .iter()
@@ -376,8 +415,25 @@ impl<'db> Body<'db> {
     }
 
     /// How far `argument` is from `parameter`'s type: 0 when it fits as it is, more for a
-    /// number literal taken at a wider type, `None` when it does not fit.
-    fn rank(&self, parameter: Type<'db>, argument: Given<'db>) -> Option<u8> {
+    /// number literal taken at a wider type, `None` when it does not fit. A parameter typed
+    /// `Literal[...]`, whose values are `listed`, takes only an argument written as one of them,
+    /// at 0; any other parameter takes a literal argument at an odd rank, so the `Literal`
+    /// overload is nearer (the amendment of 2026-12-05 to decision 0067, point 3), and the
+    /// number ladder keeps its order.
+    fn rank(
+        &self,
+        parameter: Type<'db>,
+        listed: Option<&[Value]>,
+        argument: &Given<'db>,
+    ) -> Option<u8> {
+        if let Some(listed) = listed {
+            return argument
+                .value
+                .as_ref()
+                .is_some_and(|value| listed.contains(value))
+                .then_some(0);
+        }
+        let written = argument.value.is_some() || argument.literal != Literal::No;
         let primitive = match parameter.kind(self.db) {
             TypeKind::Primitive(primitive) => Some(*primitive),
             _ => None,
@@ -395,10 +451,11 @@ impl<'db> Body<'db> {
             Some(Primitive::Complex(_)) => Some(2),
             _ => None,
         };
-        match (from, to) {
+        let rank = match (from, to) {
             (Some(from), Some(to)) if to >= from => Some(to - from),
             _ => compatible(self.db, parameter, argument.ty).then_some(0),
-        }
+        }?;
+        Some(if written { 2 * rank + 1 } else { rank })
     }
 
     /// The first line of the definition whose name is `overload`, in `file`, without its colon:
