@@ -103,6 +103,7 @@ What becomes easier, what becomes harder, and what we give up.
 | [0068. A struct may define `__init__`, which builds it from other arguments](0068-struct-init.md) | Accepted |
 | [0069. `interpolate` keeps SciPy's names, with scalar calls, 2-D grids and panics for bad input](0069-interpolate-api.md) | Accepted |
 | [0070. Baryon's logo is the Kanizsa B in brass on forest green](0070-baryon-logo.md) | Accepted |
+| [0071. `optimize` keeps SciPy's names, root finders first, with `curve_fit`'s model taking an array](0071-optimize-api.md) | Accepted |
 | [0072. The standard library declares the functions the runtime implements, with `@builtin`](0072-builtin-declarations.md) | Accepted |
 | [0073. Math functions and `abs` take arrays, and `@elementwise` marks library functions that do](0073-elementwise-functions.md) | Accepted |
 | [0074. `.T` and `reshape` give views of the array, under the rules slices follow](0074-transpose-and-reshape-views.md) | Accepted |
