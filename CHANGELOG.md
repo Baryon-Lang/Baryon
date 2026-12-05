@@ -296,6 +296,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - A mask or positions choose from arrays of rank 2 and more, as in NumPy: `m[m > 0.0]` is the
   elements where the mask is `True`, in row-major order, and `m[[2, 0]]` or a rank-1 mask
   chooses whole rows. Assigning through such a choice is not built yet and says so.
+- `abs(a)` takes arrays of whole numbers too, as NumPy's `np.abs` does. The most negative value
+  of a signed type panics with `integer overflow`, as `abs` of that one number does.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
