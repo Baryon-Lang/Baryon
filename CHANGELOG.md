@@ -15,6 +15,13 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   same sign raises `ValueError`, and running out of iterations raises the new built-in
   `RuntimeError`, with SciPy's messages
   ([Root finding](docs/reference/optimize.md), decision 0071, roadmap 3.20.1).
+- The `math` functions take arrays under their own names, as NumPy's do: `sin(a)`,
+  `sqrt(a)`, `floor(a)` and `isnan(a)` apply to each element of an array of any rank,
+  `hypot(a, b)`, `atan2`, `pow`, `copysign`, `fmod` and `log(x, base)` broadcast their
+  arguments as `+` does, and `abs(a)` works on arrays of floats. A call is part of the
+  expression it is in, so `2.0 * sin(a) + 1.0` runs as one loop with no array built for
+  `sin(a)`. `fma` of arrays and `abs` of integer arrays are not built yet
+  ([On arrays](docs/reference/array-functions.md#on-arrays), decision 0073, roadmap 1.14.13).
 - Options written as a literal now pick an overload of the library function, the same way for
   every function: `solve_ivp`'s `method=`, `quad`'s `weight=` and the text modes of
   `gzip.open` and `lzma.open`. An unknown literal, such as `method="RK54"`, is an error that

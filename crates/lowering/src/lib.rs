@@ -288,6 +288,7 @@ mod accumulate;
 mod array_bytes;
 mod array_files;
 mod array_joining;
+mod array_math;
 mod array_sums;
 mod arrays;
 mod axes;
