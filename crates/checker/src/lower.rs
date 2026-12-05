@@ -318,10 +318,7 @@ impl<'db> Lowerer<'db> {
         };
         let arguments = self.arguments(subscript);
         match (name, arguments.as_slice()) {
-            ("list", &[item]) => {
-                let item = self.lower(item);
-                Type::new(self.db, TypeKind::List(item))
-            }
+            ("list", &[item]) => Type::new(self.db, TypeKind::List(self.lower(item))),
             ("dict", &[key, value]) => {
                 let (key_node, key, value) = (key, self.lower(key), self.lower(value));
                 if let Some((message, label, hint)) = crate::body::dict_key_error(self.db, key) {
