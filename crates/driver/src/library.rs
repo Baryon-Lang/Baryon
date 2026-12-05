@@ -250,6 +250,10 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/interpolate_smoothing.byn"),
     ),
     (
+        "<std>/interpolate_spalde.byn",
+        include_str!("../library/interpolate_spalde.byn"),
+    ),
+    (
         "<std>/interpolate_splrep.byn",
         include_str!("../library/interpolate_splrep.byn"),
     ),
@@ -505,5 +509,9 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
     (
         "<std>/zlib_inflate.byn",
         include_str!("../library/zlib_inflate.byn"),
+    ),
+    (
+        "<std>/zstd_xxh64.byn",
+        include_str!("../library/zstd_xxh64.byn"),
     ),
 ];

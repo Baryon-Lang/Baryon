@@ -90,84 +90,161 @@ fn univariate_splines_give_scipys_bits() {
     prints("interpolate-univariate", FITS, expected).unwrap();
 }
 
+/// The program of [`roots_and_derivatives_give_scipys_bits`]: every derivative at a point by
+/// FITPACK's `spalde`, at an end knot too, and the zeros of a cubic by `sproot`. The expected
+/// lines were printed by this script, with `SciPy` 1.18.1:
+///
+/// ```text
+/// import numpy as np
+/// from scipy.interpolate import InterpolatedUnivariateSpline, LSQUnivariateSpline, UnivariateSpline
+/// r = lambda v: repr(float(v))
+/// n = 30
+/// i = np.arange(n)
+/// x = 0.3 * i + 0.01 * ((i * 7) % 5)
+/// y = x * (x - 4.0) * (x - 8.0) / 10.0 + 0.3 * ((i * 13) % 7 - 3) / 3.0
+/// spl = UnivariateSpline(x, y, s=1.0)
+/// print("derivatives", *map(r, spl.derivatives(1.33)), *map(r, spl.derivatives(x[-1])))
+/// print("roots", *[f"{z:.12f}" for z in spl.roots()])
+/// lsq = LSQUnivariateSpline(x, y, [2.0, 4.5, 6.0], k=5)
+/// print("quintic", *map(r, lsq.derivatives(5.5)))
+/// print("none", len(InterpolatedUnivariateSpline(x, y + 20.0).roots()))
+/// ```
+const ROOTS: &str = "\
+from interpolate import InterpolatedUnivariateSpline, LSQUnivariateSpline, UnivariateSpline
+
+
+def main():
+    n = 30
+    x: Array[f64, 1] = Array.zeros(n)
+    y: Array[f64, 1] = Array.zeros(n)
+    lifted: Array[f64, 1] = Array.zeros(n)
+    for i in range(n):
+        x[i] = 0.3 * f64(i) + 0.01 * f64((i * 7) % 5)
+        y[i] = x[i] * (x[i] - 4.0) * (x[i] - 8.0) / 10.0 + 0.3 * f64((i * 13) % 7 - 3) / 3.0
+        lifted[i] = y[i] + 20.0
+    spl = UnivariateSpline(x, y, s=1.0)
+    line = \"derivatives\"
+    for point in [1.33, x[n - 1]]:
+        d = spl.derivatives(point)
+        for j in range(len(d)):
+            line += f\" {d[j]}\"
+    print(line)
+    # Twelve decimals: a zero comes through `pow`, `cos` or `atan2`, whose last bit can differ
+    # between glibc and macOS.
+    line = \"roots\"
+    zeros = spl.roots()
+    for j in range(len(zeros)):
+        line += f\" {zeros[j]:.12f}\"
+    print(line)
+    lsq = LSQUnivariateSpline(x, y, Array([2.0, 4.5, 6.0]), k=5)
+    line = \"quintic\"
+    d = lsq.derivatives(5.5)
+    for j in range(len(d)):
+        line += f\" {d[j]}\"
+    print(line)
+    print(f\"none {len(InterpolatedUnivariateSpline(x, lifted).roots())}\")
+";
+
+/// [`ROOTS`] prints what `SciPy` prints.
+#[test]
+fn roots_and_derivatives_give_scipys_bits() {
+    let expected = concat!(
+        "derivatives 2.3787474458830595 0.39975174938756 -1.2591012056290456 0.23891395671550839 3.13875047961354 6.008188195723408 4.920349991657022 2.695454640876061\n",
+        "roots 0.032303828200 4.005153733922 8.034822812414\n",
+        "quintic -2.133757880289341 -0.8541651934125727 1.187556874924624 0.5486957782309415 -0.9374502050404405 -1.0246073459496137\n",
+        "none 0\n",
+    );
+    prints("interpolate-roots", ROOTS, expected).unwrap();
+}
+
 /// Input that does not fit panics with `SciPy`'s message, where `SciPy` raises `ValueError`, and
 /// with the first line of `SciPy`'s warning where `FITPACK` rejects the input and `SciPy` only
 /// warns: each line is a statement of `main` and the report it stops with.
-const BAD_INPUT: [(&str, &str); 15] = [
+const BAD_INPUT: [(&str, &str); 17] = [
     (
         "print(UnivariateSpline(Array([0.0, 2.0, 1.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0]))(1.0))",
         "panic: assertion failed: x[i + 1] - x[i] >= 0.0, \"x must be increasing if s > 0\"\n  \
-         --> <std>/interpolate_univariate.byn:185:13\n",
+         --> <std>/interpolate_univariate.byn:206:13\n",
     ),
     (
         "print(UnivariateSpline(Array([0.0, 1.0, 1.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0]), s=0.0)(1.0))",
         "panic: assertion failed: x[i + 1] - x[i] > 0.0, \"x must be strictly increasing if s = 0\"\n  \
-         --> <std>/interpolate_univariate.byn:188:13\n",
+         --> <std>/interpolate_univariate.byn:209:13\n",
     ),
     (
         "print(UnivariateSpline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0]))(1.0))",
         "panic: assertion failed: len(x) == len(y), \"x and y should have a same length\"\n  \
-         --> <std>/interpolate_univariate.byn:189:5\n",
+         --> <std>/interpolate_univariate.byn:210:5\n",
     ),
     (
         "print(UnivariateSpline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0]), Array([1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]))(1.0))",
         "panic: assertion failed: len(x) == len(w), \"x, y, and w should have a same length\"\n  \
-         --> <std>/interpolate_univariate.byn:191:9\n",
+         --> <std>/interpolate_univariate.byn:212:9\n",
     ),
     (
         "print(UnivariateSpline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0]), bbox=[0.0])(1.0))",
         "panic: assertion failed: len(bbox) == 0 or len(bbox) == 2, \"bbox shape should be (2,)\"\n  \
-         --> <std>/interpolate_univariate.byn:192:5\n",
+         --> <std>/interpolate_univariate.byn:213:5\n",
     ),
     (
         "print(UnivariateSpline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0]), k=6)(1.0))",
         "panic: assertion failed: 1 <= k and k <= 5, \"k should be 1 <= k <= 5\"\n  \
-         --> <std>/interpolate_univariate.byn:193:5\n",
+         --> <std>/interpolate_univariate.byn:214:5\n",
     ),
     (
         "print(UnivariateSpline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0]), s=-1.0)(1.0))",
         "panic: assertion failed: s >= 0.0, \"s should be s >= 0.0\"\n  \
-         --> <std>/interpolate_univariate.byn:195:9\n",
+         --> <std>/interpolate_univariate.byn:216:9\n",
     ),
     (
         "print(UnivariateSpline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0]), ext=4)(1.0))",
         "panic: assertion failed: 0 <= ext and ext <= 3, f\"Unknown extrapolation mode {ext}.\"\n  \
-         --> <std>/interpolate_univariate.byn:196:5\n",
+         --> <std>/interpolate_univariate.byn:217:5\n",
     ),
     (
         "print(UnivariateSpline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, math.nan, 1.0, 3.0, 2.0, 1.0, 0.0]), check_finite=True)(1.0))",
         "panic: assertion failed: finite, \"x and y array must not contain NaNs or infs.\"\n  \
-         --> <std>/interpolate_univariate.byn:182:9\n",
+         --> <std>/interpolate_univariate.byn:203:9\n",
     ),
     (
         "print(UnivariateSpline(Array([0.0, 1.0, 2.0]), Array([1.0, 2.0, 0.0]))(1.0))",
         "panic: assertion failed: len(x) > k, \"m must be > k\"\n  \
-         --> <std>/interpolate_univariate.byn:126:5\n",
+         --> <std>/interpolate_univariate.byn:147:5\n",
     ),
     (
         "print(UnivariateSpline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0]), bbox=[0.5, 7.0])(1.0))",
         "panic: assertion failed: ier != 10, \"Error on entry, no approximation returned.\"\n  \
-         --> <std>/interpolate_univariate.byn:134:5\n",
+         --> <std>/interpolate_univariate.byn:155:5\n",
     ),
     (
         "print(InterpolatedUnivariateSpline(Array([0.0, 1.0, 1.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0]))(1.0))",
         "panic: assertion failed: x[i + 1] - x[i] > 0.0, \"x must be strictly increasing\"\n  \
-         --> <std>/interpolate_univariate.byn:299:13\n",
+         --> <std>/interpolate_univariate.byn:320:13\n",
     ),
     (
         "print(LSQUnivariateSpline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0]), Array([4.0, 3.0]))(1.0))",
         "panic: assertion failed: step > 0.0, \"Interior knots t must satisfy Schoenberg-Whitney conditions\"\n  \
-         --> <std>/interpolate_univariate.byn:367:13\n",
+         --> <std>/interpolate_univariate.byn:388:13\n",
     ),
     (
         "print(LSQUnivariateSpline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0]), Array([0.5, 0.6]))(1.0))",
         "panic: assertion failed: checked == 0, \"The input parameters have been rejected by fpchec.\"\n  \
-         --> <std>/interpolate_univariate.byn:369:9\n",
+         --> <std>/interpolate_univariate.byn:390:9\n",
     ),
     (
         "print(UnivariateSpline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0]))(1.0, 0, 5))",
         "panic: assertion failed: 0 <= ext and ext <= 3, f\"Unknown extrapolation mode {ext}.\"\n  \
-         --> <std>/interpolate_univariate.byn:61:13\n",
+         --> <std>/interpolate_univariate.byn:62:13\n",
+    ),
+    (
+        "print(UnivariateSpline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0]), k=2).roots()[0])",
+        "panic: assertion failed: self.k == 3, \"finding roots unsupported for non-cubic splines\"\n  \
+         --> <std>/interpolate_univariate.byn:110:9\n",
+    ),
+    (
+        "print(UnivariateSpline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 1.0, 0.0])).derivatives(8.0)[0])",
+        "panic: assertion failed: inside, \"Invalid input data. t(k)<=x<=t(n-k+1) must hold.\"\n  \
+         --> <std>/interpolate_spalde.byn:26:5\n",
     ),
 ];
 

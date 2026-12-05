@@ -351,6 +351,8 @@ class does. A call `spl(x)` gives its value, `spl(x, nu)` its `nu`-th derivative
 | `get_residual()` | The weighted sum of squared residuals, `sum((w[i] * (y[i] - spl(x[i])))**2)` |
 | `integral(a, b)` | The integral from `a` to `b`, with the spline taken as 0 outside its knots |
 | `set_smoothing_factor(s)` | Nothing: it fits the spline again with the smoothing factor `s` |
+| `derivatives(x)` | The value and the derivatives of order 1 to `k` at `x`, `k + 1` numbers |
+| `roots()` | The zeros of a cubic spline, in increasing order, as a `list[f64]` |
 
 The smoothing factor `s` defaults to `len(x)`, not `splrep`'s `m - sqrt(2 * m)`: with weights of
 one over each point's standard deviation, the expected residual is about `len(x)`. `s = 0`
@@ -378,6 +380,12 @@ def main():
     curve.set_smoothing_factor(20.0)
     print(f"closer fit: {len(curve.get_knots())} knots, flux at day 3: {curve(3.0):.4f}")
 ```
+
+`derivatives` takes an `x` inside the knots, and panics outside them, as SciPy raises. `roots`
+works only for `k = 3`, as in SciPy: on each knot interval it solves the cubic there by
+Cardano's formula, then takes one Newton step. A stretch where the spline is 0 throughout gives
+no zeros, and a zero exactly on a knot can be missed or found once. At most
+`3 * (len(t) - 7)` zeros are kept.
 
 The fit starts with room for `max(len(x) // 2, 2 * k + 2)` knots, and fits again with room for
 `len(x) + k + 1` when that is not enough, as SciPy does. Knots, coefficients, residuals, values
@@ -433,7 +441,7 @@ SciPy raises `ValueError` ([decision 0069](../decisions/0069-interpolate-api.md)
   other than two values, `k` outside 1 to 5, no more points than `k`, a negative `s`, an
   `ext` outside 0 to 3, NaN or infinity with `check_finite=True`, and for
   `LSQUnivariateSpline` interior knots that do not increase strictly or that FITPACK's `fpchec`
-  rejects.
+  rejects; `derivatives` at an `x` outside the knots, and `roots` of a spline that is not cubic.
 
 `splrep` and `splev` panic with SciPy's message where SciPy raises `TypeError` too.
 
@@ -476,8 +484,11 @@ SciPy raises `ValueError` ([decision 0069](../decisions/0069-interpolate-api.md)
   spline whose knots are all 0. `LSQUnivariateSpline`'s `fpchec` panic likewise carries only
   the first line of SciPy's message. Where FITPACK's fit is not the one asked for (its `ier` of
   1, 2 or 3), the spline is SciPy's, without SciPy's warning.
-- `UnivariateSpline`'s `derivative`, `antiderivative`, `derivatives` and `roots` are not built
-  yet. `ext` is a number, not SciPy's names such as `"const"`, and `bbox` is a `list[f64]`,
+- `UnivariateSpline`'s `derivative` and `antiderivative` are not built yet. When a spline has
+  more zeros than `roots` keeps, Baryon returns the first ones found, unsorted, as SciPy does,
+  without SciPy's warning. A zero comes through `pow`, `cos` or `atan2`, which can differ in the
+  last bit between glibc and macOS, so on macOS a zero can differ from SciPy's on Linux there.
+  `ext` is a number, not SciPy's names such as `"const"`, and `bbox` is a `list[f64]`,
   empty or of two values, so one end cannot be left as `None` on its own.
 - `splev` takes a tuple `(t, c, k)`, not a `BSpline`, and `ext` as a number, not SciPy's names
   such as `"extrapolate"`. `splint`, `sproot`, `spalde`, `splder`, `splantider` and `insert`

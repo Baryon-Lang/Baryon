@@ -16,6 +16,7 @@ from math import isfinite
 from interpolate_bspline import splint
 from interpolate_curfit import curfit
 from interpolate_fitpack import fpchec
+from interpolate_spalde import spalde, sproot
 from interpolate_splrep import evaluate_tck
 
 
@@ -88,6 +89,26 @@ class FitpackSpline(Struct):
         """The integral of the spline from `a` to `b`, SciPy's `integral` through FITPACK's
         `splint`: the bounds are clipped to the knots, so the spline counts as 0 outside them."""
         return splint(self.t, self.c, self.k, a, b)
+
+    def derivatives(self, x: f64) -> Array[f64, 1]:
+        """The spline's value and its derivatives of order 1 to `k` at `x`, `k + 1` numbers,
+        SciPy's `derivatives` through FITPACK's `spalde`.
+
+        Panics with SciPy's message, where SciPy raises `TypeError`, for an `x` outside the
+        knots."""
+        return spalde(self.t, self.c, self.k, x)
+
+    def roots(self) -> list[f64]:
+        """The zeros of a cubic spline, in increasing order, SciPy's `roots` through FITPACK's
+        `sproot`, keeping at most `3 * (len(t) - 7)` of them. A zero is found inside a knot
+        interval, not where the spline is zero along a whole stretch, and an interval whose
+        cubic has more zeros than that bound allows stops the search, as in SciPy, without
+        SciPy's warning.
+
+        Panics with SciPy's message, where SciPy raises `NotImplementedError`, for a degree
+        other than 3."""
+        assert self.k == 3, "finding roots unsupported for non-cubic splines"
+        return sproot(self.t, self.c, 3 * (len(self.t) - 7))
 
     def set_smoothing_factor(self: InOut[Self], s: f64):
         """Fits the spline again with the smoothing factor `s`, on the same data, SciPy's

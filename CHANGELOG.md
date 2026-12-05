@@ -53,6 +53,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   derivative order and `ext`, `get_knots`, `get_coeffs`, `get_residual`, `integral` and
   `set_smoothing_factor`, all with SciPy's bits
   ([`UnivariateSpline`](docs/reference/interpolation.md#univariatespline))
+- The univariate spline classes gain `derivatives(x)`, every derivative at a point by FITPACK's
+  `spalde`, and `roots()`, a cubic spline's zeros by `sproot`, with SciPy's bits
+  ([`UnivariateSpline`](docs/reference/interpolation.md#univariatespline))
 - `interpolate` gains `RegularGridInterpolator((x, y), values)` and `interpn`, which
   interpolate data on a 2-D grid, linearly or by the nearest point, with `bounds_error=` and
   `fill_value=`, at one point `(x, y)` a call, with SciPy's bits
@@ -110,6 +113,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   0.24 s, down from 0.42 s, and `zlib.crc32` 2.4 times as fast, so a million rows of fifteen
   columns read from a gzip Parquet file in 0.47 s, down from 0.67 s
   ([compression](docs/reference/compression.md#zlibdecompress)).
+- Zstandard decoding is twice as fast: `zstd.decompress` of a 24.3 MB frame takes 0.19 s,
+  down from 0.38 s, so a million rows of fifteen columns read from a Zstandard Parquet file in
+  0.38 s, down from 0.55 s ([compression](docs/reference/compression.md#compressionzstd)).
 - `read_csv` reads a cell of a plain decimal, such as `-12.345`, with no copy. The benchmark's
   10 million rows read in 3.96 s, down from 4.74 s, with the same values bit for bit
   ([the DataFrame benchmark](bench/dataframe/README.md)).
@@ -194,6 +200,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - `lzma.open` writes xz files: `"wb"`, `"ab"` and `"xb"`, the text modes `"wt"`, `"at"` and
   `"xt"`, and `preset=`, compressing as `lzma.compress` does; a file dropped without `close()`
   is written, as in CPython ([`lzma.open`](docs/reference/lzma.md#lzmaopen)).
+- Decision 0072 accepts `@builtin` declarations in standard-library files (idea I.501, card
+  80): a function the runtime implements will be declared with its signature and checked as
+  any call is, built after 0.4.0 as row 1.13.21. Nothing a program writes changes. Compile-time
+  loops over a struct's fields (idea I.508) will be decided when JSON (row 3.29) is planned
+  (card 81).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
