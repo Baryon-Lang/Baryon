@@ -1,0 +1,202 @@
+"""The steps MINPACK's `lmdif` and `lmder` share (roadmap 3.20.2), translated from SciPy 1.18's
+C (`scipy/optimize/src/minpack.c`): factor the Jacobian, propose a step inside the trust region,
+and judge the step once the residuals at it are known. The two differ only in how the Jacobian
+is found, so `curve_fit` and `least_squares` each drive these steps with their own Jacobian and
+their own calls of the function.
+
+A driver runs, as MINPACK does:
+
+```text
+state = trust(x0, f(x0))
+loop:
+    fill state.fjac with the Jacobian at state.x
+    if factored(state, factor) <= gtol: stop, info 4
+    ratio = 0
+    while ratio < 1e-4:
+        pnorm = proposed(state)
+        state.wa4 = f(state.wa2); count the call
+        ratio, info = judged(state, pnorm, ...)
+        if info != 0: stop
+```
+
+The compiler reads this file for `optimize`'s fitting files; a program cannot import it.
+"""
+
+import math
+
+from optimize_minpack import EPSILON, enorm, larger, lmpar, qrfac, smaller
+
+
+class Trust(Struct):
+    """MINPACK's working state between the steps, with its names. The fields are declared in
+    the order that packs them tightest."""
+
+    x: Array[f64, 1]  # the parameters
+    fvec: Array[f64, 1]  # the residuals at `x`
+    fjac: Array[f64, 2]  # the m × n Jacobian, then its factors: R above, Householder below
+    diag: Array[f64, 1]  # the scaling of the parameters, from the Jacobian's column norms
+    qtf: Array[f64, 1]  # the first n elements of Qᵀ fvec
+    wa1: Array[f64, 1]  # the step, after `proposed`
+    wa2: Array[f64, 1]  # the trial parameters, after `proposed`
+    wa3: Array[f64, 1]  # scratch of length n
+    wa4: Array[f64, 1]  # the residuals at the trial parameters, which the driver sets
+    ipvt: list[int]  # the column pivots of the factorization
+    fnorm: f64  # the norm of `fvec`
+    par: f64  # the Levenberg-Marquardt parameter
+    delta: f64  # the trust region's radius
+    xnorm: f64  # the norm of `diag × x`
+    gnorm: f64  # the largest cosine between `fvec` and a column of the Jacobian
+    nfev: int  # the calls of the function the driver has counted
+    first: bool  # whether no step has been taken yet
+
+
+def trust(x0: Array[f64, 1], fvec: Owned[Array[f64, 1]]) -> Trust:
+    """The state at the start, from `x0` and the residuals there, after one call."""
+    n = len(x0)
+    m = len(fvec)
+    fnorm = enorm(fvec, 0, m)
+    return Trust(
+        x0.copy(),
+        fvec,
+        Array.zeros((m, n)),
+        Array.zeros(n),
+        Array.zeros(n),
+        Array.zeros(n),
+        Array.zeros(n),
+        Array.zeros(n),
+        Array.zeros(m),
+        [0 for _ in range(n)],
+        fnorm,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1,
+        True,
+    )
+
+
+def factored(state: InOut[Trust], factor: f64) -> f64:
+    """Factors the Jacobian in `state.fjac` by `qrfac`, sets the scaling and the trust region on
+    the first iteration, forms Qᵀ fvec, and gives the gradient's cosine `gnorm`, which the
+    driver compares with `gtol`."""
+    n = len(state.x)
+    m = len(state.fvec)
+    qrfac(state.fjac, state.ipvt, state.wa1, state.wa2)
+    if state.first:
+        for j in range(n):
+            state.diag[j] = state.wa2[j]
+            if state.wa2[j] == 0.0:
+                state.diag[j] = 1.0
+        for j in range(n):
+            state.wa3[j] = state.diag[j] * state.x[j]
+        state.xnorm = enorm(state.wa3, 0, n)
+        state.delta = factor * state.xnorm
+        if state.delta == 0.0:
+            state.delta = factor
+    for i in range(m):
+        state.wa4[i] = state.fvec[i]
+    for j in range(n):
+        if state.fjac[j, j] != 0.0:
+            total = 0.0
+            for i in range(j, m):
+                total += state.fjac[i, j] * state.wa4[i]
+            temp = -total / state.fjac[j, j]
+            for i in range(j, m):
+                state.wa4[i] += state.fjac[i, j] * temp
+        state.fjac[j, j] = state.wa1[j]
+        state.qtf[j] = state.wa4[j]
+    gnorm = 0.0
+    if state.fnorm != 0.0:
+        for j in range(n):
+            l = state.ipvt[j]
+            if state.wa2[l] != 0.0:
+                total = 0.0
+                for i in range(j + 1):
+                    total += state.fjac[i, j] * (state.qtf[i] / state.fnorm)
+                gnorm = larger(gnorm, abs(total / state.wa2[l]))
+    for j in range(n):
+        state.diag[j] = larger(state.diag[j], state.wa2[j])
+    state.gnorm = gnorm
+    return gnorm
+
+
+def proposed(state: InOut[Trust]) -> f64:
+    """The next step, by `lmpar`, in `state.wa1`, and the trial parameters in `state.wa2`; gives
+    the scaled step's length `pnorm`. The first step also shrinks the trust region to it."""
+    n = len(state.x)
+    state.par = lmpar(
+        state.fjac, state.ipvt, state.diag, state.qtf, state.delta, state.par, state.wa1
+    )
+    for j in range(n):
+        state.wa1[j] = -state.wa1[j]
+        state.wa2[j] = state.x[j] + state.wa1[j]
+        state.wa3[j] = state.diag[j] * state.wa1[j]
+    pnorm = enorm(state.wa3, 0, n)
+    if state.first:
+        state.delta = smaller(state.delta, pnorm)
+    return pnorm
+
+
+def judged(
+    state: InOut[Trust], pnorm: f64, tolerances: tuple[f64, f64], maxfev: int
+) -> tuple[f64, int]:
+    """Compares the actual reduction of the sum of squares at the trial residuals `state.wa4`
+    with the predicted one, resizes the trust region, takes the step when its ratio is at least
+    1e-4, and tests for convergence with `tolerances` (`ftol`, `xtol`). Gives the ratio and
+    MINPACK's `info`: 0 to go on, 1 to 3 for convergence, 5 for `maxfev` calls, 6 to 8 for
+    tolerances too small to reach."""
+    ftol, xtol = tolerances
+    n = len(state.x)
+    m = len(state.fvec)
+    fnorm1 = enorm(state.wa4, 0, m)
+    actred = -1.0
+    if 0.1 * fnorm1 < state.fnorm:
+        reduced = fnorm1 / state.fnorm
+        actred = 1.0 - reduced * reduced
+    for j in range(n):
+        state.wa3[j] = 0.0
+        temp = state.wa1[state.ipvt[j]]
+        for i in range(j + 1):
+            state.wa3[i] += state.fjac[i, j] * temp
+    temp1 = enorm(state.wa3, 0, n) / state.fnorm
+    temp2 = (math.sqrt(state.par) * pnorm) / state.fnorm
+    prered = temp1 * temp1 + temp2 * temp2 / 0.5
+    dirder = -(temp1 * temp1 + temp2 * temp2)
+    ratio = actred / prered if prered != 0.0 else 0.0
+    if ratio <= 0.25:
+        temp = 0.5
+        if actred < 0.0:
+            temp = (0.5 * dirder) / (dirder + 0.5 * actred)
+        if 0.1 * fnorm1 >= state.fnorm or temp < 0.1:
+            temp = 0.1
+        state.delta = temp * smaller(state.delta, pnorm / 0.1)
+        state.par /= temp
+    elif state.par == 0.0 or ratio >= 0.75:
+        state.delta = pnorm / 0.5
+        state.par *= 0.5
+    if ratio >= 0.0001:
+        for j in range(n):
+            state.x[j] = state.wa2[j]
+            state.wa2[j] = state.diag[j] * state.x[j]
+        for i in range(m):
+            state.fvec[i] = state.wa4[i]
+        state.xnorm = enorm(state.wa2, 0, n)
+        state.fnorm = fnorm1
+        state.first = False
+    info = 0
+    small = abs(actred) <= ftol and prered <= ftol and 0.5 * ratio <= 1.0
+    if small:
+        info = 1
+    if state.delta <= xtol * state.xnorm:
+        info = 3 if small else 2
+    if info == 0 and state.nfev >= maxfev:
+        info = 5
+    if info == 0:
+        if abs(actred) <= EPSILON and prered <= EPSILON and 0.5 * ratio <= 1.0:
+            info = 6
+        if state.delta <= EPSILON * state.xnorm:
+            info = 7
+        if state.gnorm <= EPSILON:
+            info = 8
+    return (ratio, info)

@@ -33,6 +33,12 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   library overloads, and a call no overload fits now lists each overload's whole signature on
   one line ([Root finding and curve fitting](docs/reference/optimize.md), decision 0067
   amended for card 86, roadmap 3.20.1).
+- `optimize.least_squares` with `method="lm"` fits residuals by MINPACK's `lmder` with SciPy's
+  two-point Jacobian, giving SciPy's parameters, cost and call count to the last bit, in a
+  `LeastSquaresResult` with SciPy's fields. SciPy's default `"trf"` is not built, so the method
+  must be written out. A literal that a library function without overloads does not list, such
+  as `curve_fit(..., method="trf")`, is now a compile error too, as it is for overloaded names
+  ([Least squares](docs/reference/optimize.md#least-squares), decision 0071, roadmap 3.20.2).
 - Options written as a literal now pick an overload of the library function, the same way for
   every function: `solve_ivp`'s `method=`, `quad`'s `weight=` and the text modes of
   `gzip.open` and `lzma.open`. An unknown literal, such as `method="RK54"`, is an error that

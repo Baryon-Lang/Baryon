@@ -171,12 +171,12 @@ const BAD_INPUT: [(&str, &str); 2] = [
     (
         "curve_fit(line, x, y, Array([1.0, 1.0]), Array([0.1, 0.2]))",
         "panic: assertion failed: len(sigma) == m, \"`sigma` has incorrect shape.\"\n  \
-         --> <std>/optimize.byn:219:9\n",
+         --> <std>/optimize.byn:221:9\n",
     ),
     (
         "curve_fit(line, Array([1.0]), Array([2.0, 3.0]), Array([1.0, 1.0]))",
         "panic: assertion failed: len(fitted) == len(ydata), f\"the model gave {len(fitted)} \
-         values for {len(ydata)}\"\n  --> <std>/optimize_lmdif.byn:42:5\n",
+         values for {len(ydata)}\"\n  --> <std>/optimize_lmdif.byn:29:5\n",
     ),
 ];
 
