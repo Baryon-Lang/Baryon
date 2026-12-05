@@ -11,6 +11,7 @@
 //! - `a.sum(axis=k)`, `a.min(axis=k)` and `a.max(axis=k)` are in the `axes` module.
 //! - `a.mean()`, `a.var()` and `a.std()` are in the `statistics` module.
 
+mod joining;
 mod order;
 mod ranges;
 
@@ -48,6 +49,7 @@ impl<'db> Body<'db> {
             "savetxt" => return self.array_savetxt(node, arguments),
             "load" => return self.array_load(node, arguments, expected),
             "save" => return self.array_save(node, arguments),
+            "concatenate" | "stack" => return self.array_joined(node, name, arguments),
             "interp" | "arange" | "linspace" | "diff" => {
                 return self.array_library(node, name, arguments);
             }

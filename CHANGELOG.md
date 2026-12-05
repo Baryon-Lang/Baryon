@@ -9,6 +9,10 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- `Array.concatenate([a, b, …])` joins rank-1 arrays end to end and `Array.stack([a, b, …])`
+  makes them the rows of a matrix, as NumPy's `concatenate` and `stack` do. The arrays are
+  only read, so each can be used afterwards
+  ([Joining arrays](docs/reference/array-ranges.md#joining-arrays), roadmap 1.14.9).
 - Rank-1 arrays gain `a.argmax()`, `a.argmin()`, `a.cumsum()`, `a.cumprod()` and
   `Array.diff(a)`, NumPy's names with NumPy's results: the first position on ties, a NaN
   taken as NumPy takes it, and running sums added from the left
