@@ -6,12 +6,14 @@
 //! follows the function, as `body0: fn(…)`, `body1` and so on.
 //! It is for people, not a format another stage parses.
 
+mod elementwise;
+
 use crate::{
-    Argument, BinaryOperator, BlockId, Body, Callee, Check, ConstantValue, Elementwise, LocalKind,
-    Operand, Piece, Place, Projection, Rvalue, SliceIndex, StatementKind, TerminatorKind,
-    UnaryOperator,
+    Argument, BlockId, Body, Callee, Check, ConstantValue, LocalKind, Operand, Piece, Place,
+    Projection, Rvalue, SliceIndex, StatementKind, TerminatorKind,
 };
 use database::Db;
+use elementwise::{binary_name, unary_name};
 use std::fmt::{self, Write};
 use types::{Mode, Type};
 
@@ -252,35 +254,6 @@ impl Writer<'_> {
         }
     }
 
-    /// A whole-array expression tree, written as nested operations.
-    fn elementwise(self, tree: &Elementwise<'_>) -> String {
-        match tree {
-            Elementwise::Leaf(operand) => self.operand(operand),
-            Elementwise::Unary(operator, operand) => {
-                format!("{}({})", unary_name(*operator), self.elementwise(operand))
-            }
-            Elementwise::Binary(operator, left, right) => format!(
-                "{}({}, {})",
-                binary_name(*operator),
-                self.elementwise(left),
-                self.elementwise(right)
-            ),
-            Elementwise::Fused(tree, _) => format!("fused({})", self.elementwise(tree)),
-            Elementwise::Call(call) => {
-                let arguments: Vec<String> = call
-                    .arguments
-                    .iter()
-                    .map(|argument| self.elementwise(argument))
-                    .collect();
-                format!(
-                    "each {}({})",
-                    self.callee(&call.callee),
-                    arguments.join(", ")
-                )
-            }
-        }
-    }
-
     /// A terminator, without its closing semicolon.
     fn terminator(self, terminator: &TerminatorKind<'_>) -> String {
         match terminator {
@@ -489,37 +462,4 @@ fn place_text(place: &Place) -> String {
         };
     }
     text
-}
-
-/// The full name of a one-operand operator.
-fn unary_name(operator: UnaryOperator) -> &'static str {
-    match operator {
-        UnaryOperator::Negate => "Negate",
-        UnaryOperator::Not => "Not",
-        UnaryOperator::BitNot => "BitNot",
-    }
-}
-
-/// The full name of a two-operand operator.
-fn binary_name(operator: BinaryOperator) -> &'static str {
-    match operator {
-        BinaryOperator::Add => "Add",
-        BinaryOperator::Subtract => "Subtract",
-        BinaryOperator::Multiply => "Multiply",
-        BinaryOperator::Divide => "Divide",
-        BinaryOperator::FloorDivide => "FloorDivide",
-        BinaryOperator::Remainder => "Remainder",
-        BinaryOperator::Power => "Power",
-        BinaryOperator::BitAnd => "BitAnd",
-        BinaryOperator::BitOr => "BitOr",
-        BinaryOperator::BitXor => "BitXor",
-        BinaryOperator::ShiftLeft => "ShiftLeft",
-        BinaryOperator::ShiftRight => "ShiftRight",
-        BinaryOperator::Equal => "Equal",
-        BinaryOperator::NotEqual => "NotEqual",
-        BinaryOperator::Less => "Less",
-        BinaryOperator::LessEqual => "LessEqual",
-        BinaryOperator::Greater => "Greater",
-        BinaryOperator::GreaterEqual => "GreaterEqual",
-    }
 }
