@@ -372,3 +372,74 @@ def linspace(start: int, stop: f64, num: int = 50, endpoint: bool = True) -> Arr
 def linspace(start: f64, stop: int, num: int = 50, endpoint: bool = True) -> Array[f64, 1]:
     """`Array.linspace` from a float to a whole number."""
     return linspace(start, f64(stop), num, endpoint)
+
+
+def diff[T: Number](a: Array[T, 1]) -> Array[T, 1]:
+    """`Array.diff(a)`: `numpy.diff`, each element of a rank-1 array less the one before it, a
+    new array one element shorter (roadmap 1.14.9).
+
+    An array of one element or none gives an empty array. A difference of whole numbers that
+    does not fit the element type overflows as any arithmetic does (decision 0030).
+    """
+    count = len(a) - 1 if len(a) > 0 else 0
+    result = Array.zeros(count, T)
+    for i in range(count):
+        result[i] = a[i + 1] - a[i]
+    return result
+
+
+def argmax[T: Number](a: Array[T, 1]) -> int:
+    """`a.argmax()`: the position of the largest element of a rank-1 array, the first of them
+    when several are equal, as NumPy gives. A NaN counts as the largest, so the position of
+    the first NaN is the result. An empty array panics, where NumPy raises `ValueError`."""
+    assert len(a) > 0, "attempt to get argmax of an empty sequence"
+    best = 0
+    for i in range(len(a)):
+        if a[i] != a[i]:
+            return i
+        if a[i] > a[best]:
+            best = i
+    return best
+
+
+def argmin[T: Number](a: Array[T, 1]) -> int:
+    """`a.argmin()`: the position of the smallest element of a rank-1 array, the first of them
+    when several are equal, as NumPy gives. The position of the first NaN is the result when
+    there is one. An empty array panics, where NumPy raises `ValueError`."""
+    assert len(a) > 0, "attempt to get argmin of an empty sequence"
+    best = 0
+    for i in range(len(a)):
+        if a[i] != a[i]:
+            return i
+        if a[i] < a[best]:
+            best = i
+    return best
+
+
+def cumsum[T: Number](a: Array[T, 1]) -> Array[T, 1]:
+    """`a.cumsum()`: the running sums of a rank-1 array, element `i` being the sum of the
+    elements up to and including `a[i]`, added one after another from the left, as NumPy adds
+    them, so the last element can differ in its last bits from `a.sum()`, which adds in pairs.
+    The result keeps the element type, where NumPy widens integers narrower than `int`, so a
+    sum of whole numbers that does not fit the element type overflows (decision 0030)."""
+    result = Array.zeros(len(a), T)
+    for i in range(len(a)):
+        if i == 0:
+            result[i] = a[i]
+        else:
+            result[i] = result[i - 1] + a[i]
+    return result
+
+
+def cumprod[T: Number](a: Array[T, 1]) -> Array[T, 1]:
+    """`a.cumprod()`: the running products of a rank-1 array, multiplied one after another
+    from the left, as NumPy multiplies them. The result keeps the element type, where NumPy
+    widens integers narrower than `int`, so a product of whole numbers that does not fit the
+    element type overflows as any arithmetic does (decision 0030)."""
+    result = Array.zeros(len(a), T)
+    for i in range(len(a)):
+        if i == 0:
+            result[i] = a[i]
+        else:
+            result[i] = result[i - 1] * a[i]
+    return result

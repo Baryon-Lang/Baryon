@@ -251,7 +251,6 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | --- | --- |
 | `np.sin(a)` and every other function of each element | A loop, or `Array([sin(v) for v in a])` |
 | `np.abs(a)` | A loop; for the largest magnitude, `max(a.max(), -a.min())` |
-| `a.argmax()`, `a.cumsum()`, `np.diff(a)` | A loop |
 | `a.T`, `a.reshape(...)`, `np.concatenate`, `np.stack` | A loop into an array of the new shape |
 | `np.array([[...], [...]])` | `Array.zeros(shape)`, then one row at a time |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
