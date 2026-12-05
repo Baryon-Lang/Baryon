@@ -16,9 +16,10 @@ def main():
 
 Every function takes `f64` arguments and returns an `f64`, except `lambertw`, `kelvin` and the
 overloads of a `complex128` argument: [`loggamma`](#the-gamma-family) and
-[the Bessel functions](#bessel-functions-of-complex-argument). Arrays are not taken yet: SciPy's
-functions apply element by element to arrays, and Baryon's will once the library can say so
-(roadmap 3.18.13, idea I.61). Until then, call the function in a loop.
+[the Bessel functions](#bessel-functions-of-complex-argument). The [everyday
+helpers](#everyday-helpers) except `comb`, `perm` and `factorial` also take arrays, element by
+element, as SciPy's do; the other functions do not yet (roadmap 3.18.13), so call them in a
+loop.
 
 Nothing here calls SciPy, Cephes or the C library's `tgamma`, `lgamma` or `erf`. Each function
 is built from the series and recurrences below and the elementary functions `exp`, `log`,
@@ -1152,6 +1153,12 @@ def main():
     print(comb(10, 3))                      # 120.0
     print(kl_div(1.0, 1.000001))            # 4.999996665846501e-13
 ```
+
+`expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div` and `binom` also
+take `f64` arrays of any rank and apply to each element, as SciPy's do, broadcasting their two
+arguments as `a + b` does, so `xlogy(x, y)` of an `Array[f64, 1]` and an `Array[f64, 2]` column
+is an `Array[f64, 2]`. The call is part of the array expression it is in, with no array built
+for it ([On arrays](array-functions.md#on-arrays)).
 
 `kl_div` keeps its digits when `x` and `y` are close, where the result is about
 (x − y)²/(2y) and the three terms of its formula cancel: it is formed from t = (x − y)/y, whose

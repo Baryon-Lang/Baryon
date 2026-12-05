@@ -84,7 +84,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::UnaryOperation => self.unary(place, node),
             SyntaxKind::Compare => self.compare(&place, node),
             SyntaxKind::BooleanOperation => self.boolean(&place, node),
-            SyntaxKind::Call if self.array_math_call(node).is_some() => {
+            SyntaxKind::Call if self.is_element_call(node) => {
                 self.elementwise(place, node);
             }
             SyntaxKind::Call => self.call(place, node),

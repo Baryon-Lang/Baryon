@@ -1,6 +1,7 @@
 //! The `math` functions and `abs` on arrays (decision 0073), built and run: each call gives
 //! what `NumPy`'s function of the same name prints, except that `floor`, `ceil` and `trunc` give
-//! `int`s, as they do on one number, and arguments that do not broadcast panic as `+` does.
+//! `int`s, as they do on one number, and arguments that do not broadcast panic as `+` does. The
+//! library functions marked `@elementwise` give what `SciPy` prints.
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;
@@ -52,6 +53,44 @@ def main():
         "panic: array lengths differ in dimension 0: 3 and 2\n  --> main.byn:7:11\n"
     );
 }
+
+/// The special-function helpers the library marks `@elementwise` (decision 0073), on a vector,
+/// a column broadcast against it, and a number. Every line is what `SciPy` 1.18 prints for the
+/// same calls.
+#[test]
+fn marked_library_functions_print_what_scipy_prints() {
+    let (code, stdout, report) = run("array-special", SPECIAL).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(stdout, SCIPY);
+}
+
+/// The program of [`marked_library_functions_print_what_scipy_prints`].
+const SPECIAL: &str = "\
+from special import binom, entr, expit, kl_div, log_expit, logit, rel_entr, xlogy, xlog1py
+
+
+def main():
+    x = Array([0.0, 0.5, 1.0, 2.0])
+    y = Array([[1.0], [3.0]])
+    print(expit(x), log_expit(x))
+    print(logit(x * 0.25))
+    print(xlogy(x, y))
+    print(xlog1py(x, 0.5), entr(x))
+    print(rel_entr(x, 1.5), kl_div(x, y))
+    print(binom(Array([5.0, 10.0, 2.5]), 2.0))
+";
+
+/// What `SciPy` 1.18 prints for [`SPECIAL`]'s calls.
+const SCIPY: &str = "\
+[0.5        0.62245933 0.73105858 0.88079708] [-0.69314718 -0.47407698 -0.31326169 -0.12692801]
+[       -inf -1.94591015 -1.09861229  0.        ]
+[[0.         0.         0.         0.        ]
+ [0.         0.54930614 1.09861229 2.19722458]]
+[0.         0.20273255 0.40546511 0.81093022] [ 0.          0.34657359 -0.         -1.38629436]
+[ 0.         -0.54930614 -0.40546511  0.57536414] [[1.         0.15342641 0.         0.38629436]
+ [3.         1.60412027 0.90138771 0.18906978]]
+[10.    45.     1.875]
+";
 
 /// The program of [`calls_on_arrays_print_what_numpy_prints`].
 const PROGRAM: &str = "\

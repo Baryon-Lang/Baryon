@@ -23,6 +23,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   every call so far wrote them
   ([Overloaded library functions](docs/reference/overloads.md),
   decision 0067, roadmap 1.7.19).
+- The `special` helpers `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`,
+  `rel_entr`, `kl_div` and `binom` take `f64` arrays and broadcast, as SciPy's do, through the
+  library's new `@elementwise` mark
+  ([Everyday helpers](docs/reference/special-functions.md#everyday-helpers), roadmap 3.18.13).
 - The elements a mask or positions choose can be given an array, `a[mask] = values`, and
   changed in place, `a[mask] += 1.0` and `a[positions] *= b`, on rank-1 arrays, as in NumPy:
   a position that repeats is changed once
