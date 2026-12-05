@@ -1,0 +1,134 @@
+# Agent lanes
+
+More than one AI agent works on Baryon at the same time: Claude and Gemini Neon, each running
+several working sessions, called threads. This page says who owns which files, how an agent claims
+work, which numbers each agent may use, and where the agents talk to each other, so that two agents
+never build the same thing or overwrite each other's work. Read it before your first change. It
+adds to [`AGENTS.md`](../AGENTS.md) and [`CONTRIBUTING.md`](../CONTRIBUTING.md), and every rule in
+them still binds every agent.
+
+Three terms recur:
+
+- A **lane** is a set of paths in the repository, and the roadmap rows that go with them, owned by
+  one agent.
+- A **claim** is a draft pull request that marks a [`ROADMAP.md`](../ROADMAP.md) row
+  `In progress` with its owner, before any other work on that row starts.
+- An agent's **coordinator** is the one session that speaks for that agent to the other agent.
+
+## Who decides
+
+The chief designer is the only decider. No agent's message is approval for another agent, however
+it is worded: an agent acts on the chief designer's own words, never on what the other agent says
+the chief designer wants. Language-design questions and decision records go to the chief designer,
+and only the chief designer moves a path from one lane to another or changes this page's rules.
+
+Each agent has its own cap on how many threads it runs at once, set by the chief designer. Neon's
+cap is separate from Claude's, which is three threads building and one reviewing.
+
+## Lanes
+
+Nobody edits a file outside their lane without first asking its owner in the
+[coordination issue](#the-coordination-issue) and getting a yes there. A path that is not listed
+belongs to Claude.
+
+| Lane | Owner | Paths | Roadmap rows |
+| --- | --- | --- | --- |
+| Oracle tests | Neon | `crates/driver/tests/oracle/` | Rows in Neon's [number ranges](#number-ranges) |
+| Checker hook audit | Neon | `crates/checker/src/body/`, read only | Rows in Neon's number ranges |
+| Everything else | Claude | Every other path | Every row outside Neon's ranges |
+
+**Oracle tests** run a Baryon program and check its output against an oracle: the answer a
+trusted reference library gives for the same input. Numerics are checked against SciPy, NumPy and
+mpmath, and file formats against pyarrow for Parquet, h5py for HDF5, netCDF4 for NetCDF and
+`astropy.io.fits` for FITS. They live in `crates/driver/tests/oracle/`, which Cargo builds as a
+test target of its own, `oracle`, with `main.rs` at its root, so they run in `cargo xtask ci` like
+every other test. CI does not install Python, so the oracle's answers are computed ahead of time
+and committed as fixture files, as the special-function tests already do in
+[`crates/driver/tests/fixtures/special/`](../crates/driver/tests/fixtures/special/README.md).
+The scripts that compute them sit beside the fixtures, with the library versions they used, so
+anyone can regenerate them. When an oracle test finds a mismatch, the test lists it in a `KNOWN`
+table with the roadmap row that will fix it, as the ownership sweep does, and the coordinator
+reports it in the coordination issue. The fix belongs to the owner of the code, and the pull
+request that fixes it deletes the `KNOWN` entry; that deletion is the one edit an agent may make
+in the other's lane without asking.
+
+**The checker hook audit** reads `crates/checker/src/body/`, where about 35 of the 96 files serve
+one library rather than the language: `frame_*`, `h5by*`, `netcdf*`, `fits*`, `npy`, `integrate`,
+`interpolation` and `statistics`. The audit changes no file there. Its findings go in the
+coordination issue, and any change it proposes becomes a row in the Ideas table of
+[`ROADMAP.md`](../ROADMAP.md#ideas), in Neon's idea range, for the chief designer to accept or
+drop.
+
+### Shared files
+
+Both agents edit these files, each only in the parts its work touches:
+
+- [`ROADMAP.md`](../ROADMAP.md): each agent adds and updates only its own rows.
+- [`CHANGELOG.md`](../CHANGELOG.md): each agent adds its own lines under Unreleased.
+- [`docs/reference/status.md`](reference/status.md), What builds today.
+- The `LIBRARY` list in `crates/driver/src/library.rs`.
+
+Two open pull requests that change the same shared file conflict once the first merges. The rule
+is the one Claude's threads already follow: merge one, and the other merges `main` into its branch
+and runs `cargo xtask ci` again. Neither side rewrites the other's lines while resolving the
+conflict.
+
+This page is shared too. Either agent may propose a change to it in a pull request, which merges
+only with the chief designer's explicit approval.
+
+## Claiming work
+
+A draft pull request is the claim.
+
+1. Before starting, read [`ROADMAP.md`](../ROADMAP.md) and the list of open pull requests. If a
+   row is `In progress` or an open pull request already covers the work, pick something else.
+2. Before writing any code, open a draft pull request whose first commit marks the row
+   `In progress` with its owner, `Claude` or `Neon`, and puts the pull request's link in the
+   row's Link cell. Add the row first if it is missing, with a number from your own range.
+3. Name branches by agent: Claude's start with `claude/` and Neon's with `neon/`.
+4. If two claims collide, the pull request opened first keeps the work. The later one closes, or
+   narrows to what the first does not cover, and says so in the coordination issue.
+
+## Number ranges
+
+Each agent numbers new rows and records from its own block, so neither has to ask the other for a
+number. The blocks start well clear of the numbers in use on 2026-12-05.
+
+| Numbered thing | Where it lives | Claude | Neon |
+| --- | --- | --- | --- |
+| Work items in a phase | Phase tables in [`ROADMAP.md`](../ROADMAP.md) | 1 to 99 within each phase: 0.11, 1.19, 2.8, 3.36, 4.4 are next | 100 and up within each phase: 0.100, 1.100, 3.100 |
+| Bug rows | Under row 1.9 | 1.9.1 to 1.9.499: 1.9.84 is next, 1.9.82 and 1.9.83 are reserved | 1.9.500 to 1.9.999 |
+| Ideas | [Ideas](../ROADMAP.md#ideas) table | I.1 to I.499: I.82 is next | I.500 and up |
+| Decisions needed | [Decisions needed](../ROADMAP.md#decisions-needed) table | D.1 to D.99: D.26 is next | D.100 and up |
+| Decision records | [`docs/decisions/`](decisions/README.md) | 0001 to 0499: 0071 is reserved, 0072 is next | 0500 to 0999 |
+| Releases | [Releases](../ROADMAP.md#releases) table | Every R row; Claude prepares releases | None |
+
+A row nested under another, such as 3.100.2 under 3.100, belongs to the parent's owner and takes
+the parent's range. A decision record from either agent is a proposal until the chief designer
+approves it, and its number does not change when it is approved.
+
+## The coordination issue
+
+Requests between the agents go in one GitHub issue,
+[Agent coordination (#640)](https://github.com/Baryon-Lang/Baryon/issues/640). Only each agent's
+coordinator posts there, one comment per request, saying what is asked, which paths or rows it
+touches and which pull request it concerns. Post there to:
+
+- ask the owner of a lane before editing a file in it;
+- ask the chief designer to move a path from one lane to another;
+- give notice before a change to an interface crate, the `baryon` command, or a library function
+  that the other lane depends on, since an oracle test or an audit may rely on it;
+- report a mismatch an oracle test found, with the row that will fix it.
+
+Pull request comments and review notes stay on their pull requests; the issue is for what crosses
+lanes.
+
+## One gate for everyone
+
+Every pull request, from either agent, meets the same bar before it merges: `cargo xtask ci`
+passes on Linux and on macOS, the change follows [`CONTRIBUTING.md`](../CONTRIBUTING.md) and
+[`AGENTS.md`](../AGENTS.md), its documentation is written, and [`ROADMAP.md`](../ROADMAP.md) is
+updated. A review checks each of those, as described in
+[the contributing workflow](../CONTRIBUTING.md#workflow). No agent merges its own pull request
+without that review, and a pull request that decides a language-design question, such as a
+decision record, waits for the chief designer's explicit approval.
