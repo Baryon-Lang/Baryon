@@ -9,10 +9,17 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- `special`'s Bessel functions take a complex argument, as SciPy's do: `jv`, `yv`, `iv`, `kv`
+  and the scaled `jve`, `yve`, `ive` and `kve` of a `complex128` are overloads of the real ones
+  (decision 0067), and `hankel1`, `hankel2`, `hankel1e` and `hankel2e` are new. Against mpmath
+  the worst error is 4 ULP, where SciPy's is 21
+  ([Bessel functions of complex argument](docs/reference/special-functions.md#bessel-functions-of-complex-argument),
+  roadmap 3.18.6).
 - `h5by` writes HDF5 files: `h5by.File(path, "w")`, `create_group`, `create_dataset` with
-  `chunks=`, `shuffle=` and `fletcher32=`, and `attrs` set to a `str`, an `int`, a `float` or an
-  array of numbers. The file matches h5py's byte for byte, is complete after every change, and
-  reads as it is written. Every write goes through the `File`, as `f["run1"].create_dataset(...)`
+  `chunks=`, `shuffle=`, `fletcher32=` and `compression="gzip"`, and `attrs` set to a `str`, an
+  `int`, a `float` or an array of numbers. The file matches h5py's byte for byte, but for gzip
+  chunks, which Baryon's zlib deflates; it is complete after every change, and reads as it is
+  written. Every write goes through the `File`, as `f["run1"].create_dataset(...)`
   ([Writing an HDF5 file](docs/reference/hdf5-files.md#writing-an-hdf5-file), decision 0052).
 - The `interpolate` module starts, with SciPy's names: `CubicSpline(x, y, bc_type=...)` with
   `"not-a-knot"`, `"clamped"`, `"natural"` and `"periodic"`, `PchipInterpolator`,
@@ -30,6 +37,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `make_smoothing_spline(x, y)`, the cubic smoothing spline with `lam` chosen by generalized
   cross-validation, both with SciPy's bits
   ([`make_smoothing_spline`](docs/reference/interpolation.md#make_smoothing_spline))
+- `interpolate` gains FITPACK's `splrep(x, y, w, s=..., t=...)`, Dierckx's `curfit` smoothing
+  spline with as few knots as the smoothing factor `s` allows, returned as a tuple `(t, c, k)`,
+  and `splev(x, tck, der, ext)`, its value or a derivative at one point. Knots, coefficients
+  and values have SciPy's bits
+  ([`splrep` and `splev`](docs/reference/interpolation.md#splrep-and-splev))
 - `quad` takes SciPy's weight functions: `weight="cos"` and `"sin"` for f(x) cos(ωx) and
   f(x) sin(ωx), to infinity too, `"cauchy"` for a principal value, and `"alg"`, `"alg-loga"`,
   `"alg-logb"` and `"alg-log"` for algebraic and logarithmic end singularities, by QUADPACK's
@@ -81,6 +93,14 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   columns is 4 to 8% faster and writing them about 10%, and a NaN keeps its sign and the rest
   of its bits through `to_parquet` and back
   ([Parquet files](docs/reference/parquet-files.md#cost)).
+- `read_parquet` is about 15% faster again: a million rows of fifteen columns read in 0.23 s
+  with no compression and 0.26 s with Snappy, down from 0.27 s and 0.31 s. Whole numbers are
+  read straight into the field's type, and a column of text is allocated once
+  ([Parquet files](docs/reference/parquet-files.md#cost)).
+- gzip decoding is about 1.8 times as fast: `zlib.decompress` of a 24.7 MB gzip member takes
+  0.24 s, down from 0.42 s, and `zlib.crc32` 2.4 times as fast, so a million rows of fifteen
+  columns read from a gzip Parquet file in 0.47 s, down from 0.67 s
+  ([compression](docs/reference/compression.md#zlibdecompress)).
 - `read_csv` reads a cell of a plain decimal, such as `-12.345`, with no copy. The benchmark's
   10 million rows read in 3.96 s, down from 4.74 s, with the same values bit for bit
   ([the DataFrame benchmark](bench/dataframe/README.md)).
@@ -162,6 +182,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - A loop keeps a `None` check that nothing in it undoes: after `if x is not None:`,
   `for i in range(len(x)): x[i]` checks clean. Before, reading `x` as a call's argument or a
   list's item anywhere in the loop counted as assigning it.
+- `lzma.open` writes xz files: `"wb"`, `"ab"` and `"xb"`, the text modes `"wt"`, `"at"` and
+  `"xt"`, and `preset=`, compressing as `lzma.compress` does; a file dropped without `close()`
+  is written, as in CPython ([`lzma.open`](docs/reference/lzma.md#lzmaopen)).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

@@ -34,6 +34,30 @@ def parquet_copy(
         into[at : at + count] = source[start : start + count]
 
 
+def parquet_ones(data: Array[u8, 1], start: int, count: int) -> int:
+    """How many bits are 1 in the `count` bytes of `data` from `start`, which the caller
+    has checked are there: how many values a run of packed levels marks as present. Eight
+    bytes are counted at a time, by adding neighbouring bits, then pairs, then fours and so
+    on, a few steps where a loop over the bytes took as many for each; the last bytes,
+    fewer than eight, are counted one by one."""
+    ones = 0
+    words = Array.frombuffer(data, u64, count=count >> 3, offset=start)
+    for k in range(len(words)):
+        word = words[k]
+        word = word - ((word >> u64(1)) & u64(0x5555555555555555))
+        word = (word & u64(0x3333333333333333)) + ((word >> u64(2)) & u64(0x3333333333333333))
+        word = (word + (word >> u64(4))) & u64(0x0F0F0F0F0F0F0F0F)
+        word = word + (word >> u64(8))
+        word = word + (word >> u64(16))
+        ones += int((word + (word >> u64(32))) & u64(127))
+    for k in range(start + (count & -8), start + count):
+        pairs = int(data[k])
+        pairs = pairs - ((pairs >> 1) & 85)
+        pairs = (pairs & 51) + ((pairs >> 2) & 51)
+        ones += (pairs + (pairs >> 4)) & 15
+    return ones
+
+
 def parquet_grow(raw: InOut[Array[u8, 1]], used: int, more: int) -> None:
     """Makes room in `raw` for `more` bytes after its first `used`: when it is too short it
     is replaced by an array twice as long as is needed, holding the same first bytes, so
@@ -41,6 +65,24 @@ def parquet_grow(raw: InOut[Array[u8, 1]], used: int, more: int) -> None:
     if used + more <= len(raw):
         return
     longer = Array.zeros(2 * (used + more), u8)
+    parquet_copy(longer, 0, raw, 0, used)
+    raw = longer
+
+
+def parquet_reserve(raw: InOut[Array[u8, 1]], used: int, more: int, done: int, total: int) -> None:
+    """Makes room in `raw` for `more` bytes after its first `used`, as `parquet_grow` does,
+    but sized for a whole column: `done` of its `total` rows will then have taken
+    `used + more` bytes, so the rest are taken to need as many each, and an eighth is
+    added. A column of texts of about one length is then allocated once, where doubling
+    allocates and copies it several times. The guess is held to sixteen times what is
+    needed now and 64 MiB more, so a file whose first rows are far longer than the rest,
+    or whose row count is wrong, cannot ask for more memory than that; when the guess
+    falls short the array grows by half."""
+    need = used + more
+    if need <= len(raw):
+        return
+    guess = min(need * total // max(done, 1), 16 * need + 67108864)
+    longer = Array.zeros(max(guess + guess // 8, need + need // 2), u8)
     parquet_copy(longer, 0, raw, 0, used)
     raw = longer
 

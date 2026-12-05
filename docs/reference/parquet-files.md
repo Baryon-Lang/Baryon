@@ -195,12 +195,20 @@ column is decoded its values are held twice. The columns of the frame are as lar
 same columns built any other way.
 
 A file of one million rows and fifteen columns of random values, one of each type the
-reader has, took 0.31 s to read with no compression on the development machine, 0.36 s with
-LZ4, 0.35 s with Snappy, 0.68 s with Zstandard and 0.81 s with gzip, in a program built with
-`--release`, where polars 2.1.0 took 0.02 to 0.05 s. What is left of the gap is the design:
-the reader decodes on one thread, and copies each column's bytes more than once on the way
-from the file to the frame. Built without `--release` the same program takes about four
-times as long.
+reader has, took 0.23 s to read with no compression on the development machine, 0.27 s with
+LZ4, 0.26 s with Snappy, 0.55 s with Zstandard and 0.47 s with gzip (0.67 s before roadmap
+3.27.13 sped up its decoder), in a program built with
+`--release`. polars 2.1.0 took 0.02 to 0.05 s with its threads and 0.05 to 0.17 s held to
+one. Reading one column of that file takes about 0.06 s whichever column it is, since the
+whole file is read first.
+
+What is left of the gap is the design. The reader works on one thread. It reads the whole
+file into new memory, about a fifth of the time above, where polars maps the file and
+touches only the columns asked for. It copies a column's bytes two or three times on the
+way from the file to the frame. And the decoders, written in Baryon, are slower than the C
+libraries polars uses: the gzip decoder takes about 1.3 times as long, the Zstandard decoder
+several times. Built without `--release` the same
+program takes about four times as long.
 
 `to_parquet` holds each column as plain bytes and again as compressed pages before it puts
 the file together, about twice the frame's size besides the frame, and frees it all before

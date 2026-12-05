@@ -34,7 +34,8 @@ from frame_parquet_delta import (
     parquet_copy,
     parquet_delta,
     parquet_delta_text,
-    parquet_grow,
+    parquet_ones,
+    parquet_reserve,
     parquet_split,
 )
 from parquet_lz4 import lz4_decompress
@@ -90,7 +91,18 @@ def _hybrid(
                         return False
                     out[done + k] = i32((int(data[spot]) >> (k & 7)) & 1)
             else:
-                for k in range(take):
+                # A value of up to 25 bits lies in four bytes from the one it starts in, so
+                # it is read from them at once wherever four are left before `end`.
+                fast = 0
+                if width >= 2 and width <= 25:
+                    fast = max(0, min(take, ((end - at - 3) * 8) // width))
+                for k in range(fast):
+                    low = k * width
+                    spot = at + (low >> 3)
+                    four = int(data[spot]) | (int(data[spot + 1]) << 8)
+                    four = four | (int(data[spot + 2]) << 16) | (int(data[spot + 3]) << 24)
+                    out[done + k] = i32((four >> (low & 7)) & mask)
+                for k in range(fast, take):
                     low = k * width
                     spot = at + (low >> 3)
                     shift = low & 7
@@ -177,6 +189,7 @@ def _present(
     reads. They go straight into the bitmap: a run of ones through `_mark_run`, and packed
     bits a byte at a time when the row they start at is a multiple of 8, which it is unless
     a page before held a number of rows that is not, since both keep the lowest bit first.
+    The ones among them are counted eight bytes at a time (`parquet_ones`).
     """
     at = start
     done = 0
@@ -199,15 +212,18 @@ def _present(
             if at + ((take + 7) >> 3) > end:
                 return -1
             first = row + done
-            whole = 0
-            if first & 7 == 0:
-                whole = take >> 3
+            whole = take >> 3
+            slip = first & 7
+            if slip == 0:
                 parquet_copy(valid, first >> 3, data, at, whole)
+            else:
+                # Each byte of levels lies across two bytes of the bitmap.
+                spot = first >> 3
                 for k in range(whole):
-                    pairs = int(data[at + k])
-                    pairs = pairs - ((pairs >> 1) & 85)
-                    pairs = (pairs & 51) + ((pairs >> 2) & 51)
-                    there += (pairs + (pairs >> 4)) & 15
+                    byte = int(data[at + k])
+                    valid[spot + k] = valid[spot + k] | u8((byte << slip) & 255)
+                    valid[spot + k + 1] = valid[spot + k + 1] | u8(byte >> (8 - slip))
+            there += parquet_ones(data, at, whole)
             for k in range(8 * whole, take):
                 if (int(data[at + (k >> 3)]) >> (k & 7)) & 1 == 1:
                     _mark(valid, first + k)
@@ -392,6 +408,10 @@ def parquet_column(
                 _mark_run(valid, row, values)
             stop = len(page)
             if encoding == 0 and width == 0:
+                # The texts of the page take what its lengths, four bytes each, leave.
+                if spot + 4 * there > stop:
+                    raise ValueError(damaged)
+                parquet_reserve(raw, used, stop - spot - 4 * there, row + values, rows)
                 for k in range(there):
                     if spot + 4 > stop:
                         raise ValueError(damaged)
@@ -399,7 +419,6 @@ def parquet_column(
                     spot += 4
                     if spot + length > stop:
                         raise ValueError(damaged)
-                    parquet_grow(raw, used, length)
                     parquet_copy(raw, used, page, spot, length)
                     spot += length
                     used += length
@@ -429,21 +448,29 @@ def parquet_column(
                         raise ValueError(damaged)
                     if not _hybrid(page, spot + 1, stop, int(page[spot]), picks):
                         raise ValueError(damaged)
-                for k in range(there):
-                    pick = int(picks[k])
-                    if pick >= entries:
-                        raise ValueError(damaged)
-                    if width == 0:
-                        first = table_ends[pick]
-                        length = table_ends[pick + 1] - first
-                        parquet_grow(raw, used, length)
-                        parquet_copy(raw, used, table, first, length)
-                        used += length
-                        ends[present + k + 1] = used
-                    else:
+                if width != 0:
+                    for k in range(there):
+                        pick = int(picks[k])
+                        if pick < 0 or pick >= entries:
+                            raise ValueError(damaged)
                         for b in range(width):
                             raw[used + b] = table[pick * width + b]
                         used += width
+                else:
+                    need = 0
+                    for k in range(there):
+                        pick = int(picks[k])
+                        if pick < 0 or pick >= entries:
+                            raise ValueError(damaged)
+                        need += table_ends[pick + 1] - table_ends[pick]
+                    parquet_reserve(raw, used, need, row + values, rows)
+                    for k in range(there):
+                        pick = int(picks[k])
+                        first = table_ends[pick]
+                        length = table_ends[pick + 1] - first
+                        parquet_copy(raw, used, table, first, length)
+                        used += length
+                        ends[present + k + 1] = used
             elif encoding == 5 and (physical == 1 or physical == 2):
                 if parquet_delta(page, spot, stop, there, width, raw, used) < 0:
                     raise ValueError(damaged)

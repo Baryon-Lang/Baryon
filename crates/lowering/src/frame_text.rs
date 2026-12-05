@@ -332,9 +332,9 @@ impl<'db> Builder<'db> {
     /// `<std>/frame_order.byn`, `<std>/frame_holders.byn` or one of the files of the Parquet
     /// reader and writer that lowering calls, `<std>/frame_parquet.byn`,
     /// `<std>/frame_parquet_text.byn`, `<std>/frame_parquet_types.byn`,
-    /// `<std>/frame_parquet_put.byn` and `<std>/frame_parquet_write.byn`, defines at its
-    /// top level. Costs one pass over the top-level
-    /// statements of each file looked in.
+    /// `<std>/frame_parquet_whole.byn`, `<std>/frame_parquet_put.byn` and
+    /// `<std>/frame_parquet_write.byn`, defines at its top level. Costs one pass over the
+    /// top-level statements of each file looked in.
     pub(crate) fn frame_function(&self, name: &str) -> Option<Item<'db>> {
         [
             "frames",
@@ -351,6 +351,7 @@ impl<'db> Builder<'db> {
             "frame_parquet_put",
             "frame_parquet_text",
             "frame_parquet_types",
+            "frame_parquet_whole",
             "frame_parquet_write",
         ]
         .into_iter()

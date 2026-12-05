@@ -134,12 +134,20 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/frame_parquet_types.byn"),
     ),
     (
+        "<std>/frame_parquet_whole.byn",
+        include_str!("../library/frame_parquet_whole.byn"),
+    ),
+    (
         "<std>/frame_parquet_write.byn",
         include_str!("../library/frame_parquet_write.byn"),
     ),
     ("<std>/frames.byn", include_str!("../library/frames.byn")),
     ("<std>/gzip.byn", include_str!("../library/gzip.byn")),
     ("<std>/h5by.byn", include_str!("../library/h5by.byn")),
+    (
+        "<std>/h5by_deflate.byn",
+        include_str!("../library/h5by_deflate.byn"),
+    ),
     (
         "<std>/h5by_lines.byn",
         include_str!("../library/h5by_lines.byn"),
@@ -206,6 +214,14 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/interpolate_cubic.byn"),
     ),
     (
+        "<std>/interpolate_curfit.byn",
+        include_str!("../library/interpolate_curfit.byn"),
+    ),
+    (
+        "<std>/interpolate_fitpack.byn",
+        include_str!("../library/interpolate_fitpack.byn"),
+    ),
+    (
         "<std>/interpolate_hermite.byn",
         include_str!("../library/interpolate_hermite.byn"),
     ),
@@ -228,6 +244,10 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
     (
         "<std>/interpolate_smoothing.byn",
         include_str!("../library/interpolate_smoothing.byn"),
+    ),
+    (
+        "<std>/interpolate_splrep.byn",
+        include_str!("../library/interpolate_splrep.byn"),
     ),
     (
         "<std>/integrate_quadpack.byn",
@@ -281,6 +301,10 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/lzma_encoder.byn"),
     ),
     (
+        "<std>/lzma_sha256.byn",
+        include_str!("../library/lzma_sha256.byn"),
+    ),
+    (
         "<std>/lzma_writer.byn",
         include_str!("../library/lzma_writer.byn"),
     ),
@@ -306,6 +330,14 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
     (
         "<std>/special_airy.byn",
         include_str!("../library/special_airy.byn"),
+    ),
+    (
+        "<std>/special_bessel_complex.byn",
+        include_str!("../library/special_bessel_complex.byn"),
+    ),
+    (
+        "<std>/special_bessel_hankel.byn",
+        include_str!("../library/special_bessel_hankel.byn"),
     ),
     (
         "<std>/special_bessel_ik.byn",
@@ -462,4 +494,8 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/transforms.byn"),
     ),
     ("<std>/zlib.byn", include_str!("../library/zlib.byn")),
+    (
+        "<std>/zlib_inflate.byn",
+        include_str!("../library/zlib_inflate.byn"),
+    ),
 ];

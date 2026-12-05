@@ -14,7 +14,9 @@ def main():
     print(psi(1.0))         # -0.5772156649015329, minus Euler's constant
 ```
 
-Every function takes `f64` arguments and returns an `f64`. Arrays are not taken yet: SciPy's
+Every function takes `f64` arguments and returns an `f64`, except `lambertw`, `kelvin` and the
+overloads of a `complex128` argument: [`loggamma`](#the-gamma-family) and
+[the Bessel functions](#bessel-functions-of-complex-argument). Arrays are not taken yet: SciPy's
 functions apply element by element to arrays, and Baryon's will once the library can say so
 (roadmap 3.18.13, idea I.61). Until then, call the function in a loop.
 
@@ -58,6 +60,7 @@ the true result. One ULP is a relative error of about 1.1e-16 to 2.2e-16.
 | `i0`, `i1`, `i0e`, `i1e` | 16 ULP | 8 ULP | 8 ULP |
 | `k0`, `k1`, `k0e`, `k1e` | 16 ULP | 4 ULP | 4 ULP |
 | `kn` | 16 ULP | 7 ULP | 67 ULP at `kn(30, 3.8)` |
+| `jv`, `yv`, `iv`, `kv`, `hankel1`, `hankel2` and their scaled forms of a `complex128`, each part | 16 ULP of the larger of \|f(z)\| and \|z f′(z)\| | 4 ULP | 21 ULP at `kv(-0.5, -3.87 - 0.48j)` |
 | `gammainc`, `gammaincc` | 16 ULP for each unit of the result's logarithm, over `a` below 1 | 465 ULP at a result of 4e-146 | 1,441 ULP; 0 at `gammaincc(401.5, 1695.6)`, where the true value is 8.7e-314 |
 | `gammaincinv`, `gammainccinv` | The same | 8 ULP | 109 ULP |
 | `betainc`, `betaincc` | 32 ULP for each unit of the result's logarithm, over `a` below 1 | 369 ULP at a result of 1e-237 | 566 ULP for `betainc`; `betaincc` within 1 ULP |
@@ -311,7 +314,8 @@ for `j0`, `j1`, `jn`, `y0`, `i0` and `i1`.
 | `spherical_in(n, x, derivative=False)`, `spherical_kn` | Modified spherical Bessel functions iₙ(x) and kₙ(x), or their derivatives | `scipy.special.spherical_in`, `spherical_kn` |
 
 The order `v` is an `f64` of either sign; the spherical functions' `n` is an `int`. The argument
-is a real `f64`: the same names of a complex argument come in roadmap 3.18.6.
+is a real `f64` here; [the same names of a complex argument](#bessel-functions-of-complex-argument)
+are overloads of these.
 
 ```python
 from special import jv, kv, spherical_jn
@@ -381,6 +385,70 @@ iₙ(−x) = (−1)ⁿ iₙ(x), and `spherical_kn` continues SciPy's closed form
 (π/2) e⁻ˣ/x Σₖ (n + k)!/(k! (n − k)!) (2x)⁻ᵏ there, as −π iₙ(|x|) − (−1)ⁿ kₙ(|x|). They are
 NaN for a negative n. A negative derivative order stops the program with SciPy's message,
 where SciPy raises ValueError.
+
+## Bessel functions of complex argument
+
+| Function | Result | SciPy |
+| --- | --- | --- |
+| `jv(v, z)`, `yv(v, z)` | Jᵥ(z) and Yᵥ(z) of a `complex128` z, overloads of the real functions ([decision 0067](../decisions/0067-library-overloading.md)) | `scipy.special.jv`, `yv` of a complex argument |
+| `iv(v, z)`, `kv(v, z)` | Iᵥ(z) and Kᵥ(z) | `scipy.special.iv`, `kv` |
+| `jve(v, z)`, `yve(v, z)` | Jᵥ(z) e^(−\|Im z\|) and the same for Y | `scipy.special.jve`, `yve` |
+| `ive(v, z)`, `kve(v, z)` | Iᵥ(z) e^(−\|Re z\|) and Kᵥ(z) eᶻ | `scipy.special.ive`, `kve` |
+| `hankel1(v, z)`, `hankel2(v, z)` | The Hankel functions H⁽¹⁾ᵥ(z) = Jᵥ(z) + i Yᵥ(z) and H⁽²⁾ᵥ(z) = Jᵥ(z) − i Yᵥ(z) | `scipy.special.hankel1`, `hankel2` |
+| `hankel1e(v, z)`, `hankel2e(v, z)` | H⁽¹⁾ᵥ(z) e^(−iz) and H⁽²⁾ᵥ(z) eⁱᶻ | `scipy.special.hankel1e`, `hankel2e` |
+
+The order `v` is a real `f64` of either sign, and each returns a `complex128`. A call picks the
+complex overload when its argument is a `complex128`; a float literal such as `3.0` picks the
+real one, and the Hankel functions, which have no real overload, take it as complex.
+
+```python
+from special import hankel1, jv, kv
+
+
+def main():
+    z = complex(3.0, 1.0)
+    print(jv(2.5, z))           # (0.5034283583875775+0.16193901353757242j)
+    print(kv(0.0, complex(0.0, 2.0)))   # (-0.8016962318836947-0.3516868134783002j)
+    print(hankel1(0.5, 3.0))    # (0.06500818287737567+0.4560488207946332j)
+```
+
+**How they work.** As Amos's algorithms, which SciPy uses, work: everything comes from
+Iᵥ(w) e^−w and Kᵥ(w) eʷ at a w in the right half plane, by the method of the real functions
+carried over to complex w. A continued fraction gives Iᵥ′/Iᵥ, the recurrence carries it down to
+an order within ½ of 0, Temme's series (below |w| = 2) or Steed's continued fraction (above)
+gives K there, and the Wronskian fixes the scale of I. Below |w|² = 6(v + 1) the power series
+gives I, and from |w| = 30 and above v², Hankel's expansions give both, I with the second
+exponential that matters near the imaginary axis. The rest of the plane is reached by rotation:
+
+- I and K of a z in the left half plane by I(w e^(±iπ)) = e^(±ivπ) I(w) and
+  K(w e^(±iπ)) = e^(∓ivπ) K(w) ∓ iπ I(w), with w = −z;
+- J from I, Jᵥ(z) = e^(±ivπ/2) Iᵥ(∓iz);
+- the Hankel functions from K, H⁽¹⁾ᵥ(z) = (2/(πi)) e^(−ivπ/2) Kᵥ(−iz) and
+  H⁽²⁾ᵥ(z) = −(2/(πi)) e^(ivπ/2) Kᵥ(iz);
+- Y as −i(H⁽¹⁾ − J) above the real axis and i(H⁽²⁾ − J) below it, never as the difference of
+  the two Hankel functions, which nearly cancel where Y is small beside them.
+
+On the real axis J and Y come from the real functions' own method, and on either axis I and K of
+a real argument too, so a part that is 0, such as the imaginary part of `jv(1.0, complex(-17.0,
+0.0))`, is exactly 0. Each value is carried as a factor and an exponent and the two joined last,
+after a scaled form's factor comes off, so a scaled form stays finite wherever its value is. A
+negative order uses the reflection formulas of the real functions, with
+H⁽¹⁾₋ᵥ = e^(ivπ) H⁽¹⁾ᵥ and H⁽²⁾₋ᵥ = e^(−ivπ) H⁽²⁾ᵥ.
+
+**Accuracy.** Each part is tested against the larger of \|f(z)\| and \|z f′(z)\|, the error
+that rounding the argument alone makes, at 2,376 values: 96 arguments from 10⁻³ to 300 in every
+direction, on all four half axes, at orders from −20 to 100. The worst is 4 ULP, where SciPy's is
+21. A further 6,200 values outside the tests, at 240 random arguments up to 3,000 in size and
+orders up to ±120, gave at most 4 ULP too.
+
+### At the ends
+
+As SciPy gives: NaN wherever the order or a part of z is infinite or NaN; at z = 0, Jᵥ and Iᵥ
+are 1 at order 0 and 0 above it and at negative whole orders, and NaN at other negative orders;
+`yv(v, 0j)` is −∞ for v of 0 or more, and Kᵥ, the Hankel functions and `yve` are NaN there. On
+the negative real axis each function takes its value from above the cut, whatever the sign of
+the zero imaginary part, as SciPy does. Where the value is past the range of `f64` it is an
+infinity, where SciPy sometimes gives NaN instead.
 
 ## Airy functions
 
@@ -1444,7 +1512,9 @@ for those working on the library. A panic inside a function names the file it is
 | `special_bessel_jy` | `j0`, `j1`, `jn`, `y0`, `y1` and `yn` |
 | `special_bessel_ik` | `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` and `kn` |
 | `special_bessel_steed` | `bessel_jy` and `bessel_ik`, the methods behind the functions of real order: Temme and Steed's, the power series and Hankel's expansions |
-| `special_bessel_real` | `jv`, `yv`, `iv`, `kv`, `jve`, `yve`, `ive`, `kve`, `jvp`, `yvp`, `ivp` and `kvp` |
+| `special_bessel_real` | `jv`, `yv`, `iv`, `kv`, `jve`, `yve`, `ive`, `kve`, `jvp`, `yvp`, `ivp` and `kvp`, and the overloads of a complex argument |
+| `special_bessel_complex` | I e^−w and K eʷ of a complex w in the right half plane, the method behind the complex Bessel functions |
+| `special_bessel_hankel` | `hankel1`, `hankel2`, `hankel1e` and `hankel2e`, and the complex J, Y, I and K behind the overloads in `special_bessel_real` |
 | `special_bessel_spherical` | `spherical_jn`, `spherical_yn`, `spherical_in` and `spherical_kn` |
 | `special_airy` | `airy` and `airye` |
 | `special_kelvin` | `kelvin`, `ber`, `bei`, `ker`, `kei`, `berp`, `beip`, `kerp` and `keip` |

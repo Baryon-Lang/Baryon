@@ -1,0 +1,198 @@
+"""The small routines of Dierckx's FITPACK that `curfit` is built from, for `interpolate`'s
+`splrep` (roadmap 3.21.4), ported from SciPy 1.18's `dfitpack.c` operation for operation, so
+that a fit has SciPy's bits.
+
+FITPACK counts from 1, and these ports keep its index arithmetic: `t[l - 1]` is FITPACK's
+`t(l)`. A matrix of `nest` rows is one flat array, column after column, so entry `(i, j)` is
+`a[(i - 1) + (j - 1) * nest]`, as in the C.
+
+The compiler reads this file for `<std>/interpolate.byn`; a program cannot import it.
+"""
+
+from math import fabs, sqrt
+
+
+def fpgivs(piv: f64, ww: f64) -> tuple[f64, f64, f64]:
+    """A Givens rotation that turns `(ww, piv)` into `(dd, 0)`, FITPACK's `fpgivs`: returns
+    `dd`, the cosine and the sine. `dd` is formed from the larger of the two, so that the square
+    neither overflows nor underflows."""
+    store = fabs(piv)
+    dd = 0.0
+    if store >= ww:
+        dd = store * sqrt(1.0 + (ww / piv) * (ww / piv))
+    else:
+        dd = ww * sqrt(1.0 + (piv / ww) * (piv / ww))
+    return (dd, ww / dd, piv / dd)
+
+
+def fprota(cos: f64, sin: f64, a: f64, b: f64) -> tuple[f64, f64]:
+    """The pair `(a, b)` turned by the rotation of cosine `cos` and sine `sin`, FITPACK's
+    `fprota`."""
+    return (cos * a - sin * b, cos * b + sin * a)
+
+
+def fpback(a: Array[f64, 1], n: int, k: int, nest: int, c: InOut[Array[f64, 1]]):
+    """Solves `a x = z` by back substitution, FITPACK's `fpback`, where `a` is upper triangular
+    with bandwidth `k`, its diagonal in column 1, and `c` holds `z` on entry and `x` on return.
+    SciPy calls it in place too: each `z(i)` is read before `c(i)` is written."""
+    c[n - 1] = c[n - 1] / a[n - 1]
+    i = n - 1
+    for j in range(2, n + 1):
+        store = c[i - 1]
+        reach = k - 1
+        if j <= k - 1:
+            reach = j - 1
+        m = i
+        for l in range(1, reach + 1):
+            m += 1
+            store = store - c[m - 1] * a[(i - 1) + l * nest]
+        c[i - 1] = store / a[i - 1]
+        i -= 1
+
+
+def fpdisc(t: Array[f64, 1], n: int, k2: int, nest: int, b: InOut[Array[f64, 1]]):
+    """The jumps of the `k`-th derivative of each B-spline of degree `k = k2 - 2` at the inner
+    knots `t(k + 2)` to `t(n - k - 1)`, FITPACK's `fpdisc`, scaled by the mean knot spacing to
+    the power `k`: row `l - k - 1` of `b`. Smoothing penalizes the sum of their squares."""
+    k1 = k2 - 1
+    k = k1 - 1
+    nk1 = n - k1
+    fac = f64(nk1 - k) / (t[nk1] - t[k1 - 1])
+    h: Array[f64, 1] = Array.zeros(12)
+    for l in range(k2, nk1 + 1):
+        lmk = l - k1
+        for j in range(1, k1 + 1):
+            h[j - 1] = t[l - 1] - t[l + j - k2 - 1]
+            h[j + k1 - 1] = t[l - 1] - t[l + j - 1]
+        lp = lmk
+        for j in range(1, k2 + 1):
+            jk = j
+            prod = h[j - 1]
+            for i in range(1, k + 1):
+                jk += 1
+                prod = prod * h[jk - 1] * fac
+            lk = lp + k1
+            b[lmk - 1 + (j - 1) * nest] = (t[lk - 1] - t[lp - 1]) / prod
+            lp += 1
+
+
+def fpknot(
+    x: Array[f64, 1],
+    t: InOut[Array[f64, 1]],
+    n: int,
+    fpint: InOut[Array[f64, 1]],
+    nrdata: InOut[list[int]],
+    nrint: int,
+):
+    """Adds one knot, FITPACK's `fpknot`: in the knot interval with the largest share
+    `fpint(j)` of the residual that still holds a data point inside it (`nrdata(j)` counts
+    them), at the middle such point. The caller then adds 1 to `n` and to `nrint`, even when no
+    interval holds a point and nothing moved, as FITPACK's `fpknot` does."""
+    k = (n - nrint - 1) // 2
+    fpmax = 0.0
+    start = 1
+    found = False
+    number = 0
+    maxpt = 0
+    maxbeg = 0
+    for j in range(1, nrint + 1):
+        jpoint = nrdata[j - 1]
+        if not (fpmax >= fpint[j - 1] or jpoint == 0):
+            found = True
+            fpmax = fpint[j - 1]
+            number = j
+            maxpt = jpoint
+            maxbeg = start
+        start += jpoint + 1
+    if not found:
+        return
+    ihalf = maxpt // 2 + 1
+    nrx = maxbeg + ihalf
+    nxt = number + 1
+    if nxt <= nrint:
+        for j in range(nxt, nrint + 1):
+            jj = nxt + nrint - j
+            fpint[jj] = fpint[jj - 1]
+            nrdata[jj] = nrdata[jj - 1]
+            t[jj + k] = t[jj + k - 1]
+    nrdata[number - 1] = ihalf - 1
+    nrdata[nxt - 1] = maxpt - ihalf
+    am = f64(maxpt)
+    fpint[number - 1] = fpmax * f64(nrdata[number - 1]) / am
+    fpint[nxt - 1] = fpmax * f64(nrdata[nxt - 1]) / am
+    t[nxt + k - 1] = x[nrx - 1]
+
+
+def fprati(p1: f64, f1: f64, p2: f64, f2: f64, p3: f64, f3: f64) -> tuple[f64, f64, f64, f64, f64]:
+    """The zero of the rational function `(u p + v) / (p + w)` through `(p1, f1)`, `(p2, f2)`
+    and `(p3, f3)`, FITPACK's `fprati`, with `p3 <= 0` standing for infinity. Returns the zero
+    and the bracket `(p1, f1, p3, f3)` moved to `p2` on the side where `f2` falls, so that
+    `f1 > 0 > f3` still holds."""
+    p = 0.0
+    if p3 > 0.0:
+        h1 = f1 * (f2 - f3)
+        h2 = f2 * (f3 - f1)
+        h3 = f3 * (f1 - f2)
+        p = -(p1 * p2 * h3 + p2 * p3 * h1 + p3 * p1 * h2) / (p1 * h1 + p2 * h2 + p3 * h3)
+    else:
+        p = (p1 * (f1 - f3) * f2 - p2 * (f2 - f3) * f1) / ((f1 - f2) * f3)
+    if f2 < 0.0:
+        return (p, p1, f1, p2, f2)
+    return (p, p2, f2, p3, f3)
+
+
+def fpchec(x: Array[f64, 1], m: int, t: Array[f64, 1], n: int, k: int) -> int:
+    """Whether the knots `t` suit a spline of degree `k` through the points `x`, FITPACK's
+    `fpchec`: 0 if so, and otherwise 10 for a count out of range, 20 for end knots out of
+    order, 30 for inner knots that do not increase strictly, 40 for a point outside the knots,
+    and 50 where the Schoenberg-Whitney conditions fail, so that no unique fit exists."""
+    k1 = k + 1
+    k2 = k1 + 1
+    nk1 = n - k1
+    nk2 = nk1 + 1
+    if nk1 < k1 or nk1 > m:
+        return 10
+    j = n
+    for i in range(1, k + 1):
+        if t[i - 1] > t[i] or t[j - 1] < t[j - 2]:
+            return 20
+        j -= 1
+    for i in range(k2, nk2 + 1):
+        if t[i - 1] <= t[i - 2]:
+            return 30
+    if x[0] < t[k] or x[m - 1] > t[nk2 - 1]:
+        return 40
+    if x[0] >= t[k2 - 1] or x[m - 1] <= t[nk1 - 1]:
+        return 50
+    i = 1
+    l = k2
+    for j in range(2, nk1):
+        tj = t[j - 1]
+        l += 1
+        tl = t[l - 1]
+        i += 1
+        if i >= m:
+            return 50
+        while x[i - 1] <= tj:
+            i += 1
+            if i >= m:
+                return 50
+        if x[i - 1] >= tl:
+            return 50
+    return 0
+
+
+def interior_knots(x: Array[f64, 1], m: int, k: int, t: InOut[Array[f64, 1]]):
+    """The `m - k - 1` inner knots of the interpolating spline, as `fpcurf` sets them: at the
+    data points for odd `k` and halfway between them for even `k`, leaving out the first and
+    last `k // 2 + 1` points."""
+    k3 = k // 2
+    i = k + 2
+    j = k3 + 2
+    for l in range(1, m - k):
+        if k3 * 2 == k:
+            t[i - 1] = (x[j - 1] + x[j - 2]) * 0.5
+        else:
+            t[i - 1] = x[j - 1]
+        i += 1
+        j += 1

@@ -1,0 +1,284 @@
+"""The Bessel functions of complex argument for `special` (roadmap 3.18.6): `hankel1`, `hankel2`,
+`hankel1e` and `hankel2e`, and the complex Iᵥ, Kᵥ, Jᵥ and Yᵥ that the `iv`, `kv`, `jv` and
+`yv` of a `complex128`, and their scaled forms, in `special_bessel_real` return.
+
+Each comes from I_ν(w) e^−w and K_ν(w) eʷ at a w with Re w of 0 or more, which
+`special_bessel_complex` computes, as Amos's algorithms (SciPy's) do:
+
+- Iᵥ(z) and Kᵥ(z) for Re z below 0 by I_ν(w e^(±iπ)) = e^(±iνπ) I_ν(w) and
+  K_ν(w e^(±iπ)) = e^(∓iνπ) K_ν(w) ∓ iπ I_ν(w), with w = −z and the sign of Im z (DLMF 10.34);
+- Jᵥ(z) = e^(±iνπ/2) I_ν(∓iz), after J_ν(−z) = e^(±iνπ) J_ν(z) when Re z is below 0
+  (DLMF 10.27.6 and 10.11.1);
+- H⁽¹⁾ᵥ(z) = (2/(πi)) e^(−iνπ/2) K_ν(−iz) and H⁽²⁾ᵥ(z) = −(2/(πi)) e^(iνπ/2) K_ν(iz)
+  (DLMF 10.27.8), K continued past the cut where −iz or iz falls in the left half plane;
+- Yᵥ(z) = −i(H⁽¹⁾ᵥ(z) − Jᵥ(z)) above the real axis and i(H⁽²⁾ᵥ(z) − Jᵥ(z)) below it, so that
+  Yᵥ never comes from the difference of the two Hankel functions where they nearly cancel.
+
+Every value is carried as a factor times an exponential and the two joined at the end, after
+the scale of a scaled form is taken off, so that a scaled form neither overflows nor
+underflows where its value does not. A negative order uses the reflection formulas
+I₋ᵥ = Iᵥ + (2/π) sin(νπ) Kᵥ, K₋ᵥ = Kᵥ, J₋ᵥ = cos(νπ) Jᵥ − sin(νπ) Yᵥ,
+Y₋ᵥ = sin(νπ) Jᵥ + cos(νπ) Yᵥ, H⁽¹⁾₋ᵥ = e^(iνπ) H⁽¹⁾ᵥ and H⁽²⁾₋ᵥ = e^(−iνπ) H⁽²⁾ᵥ. On the
+negative real axis the value is the one from above the cut, whatever the sign of the zero
+imaginary part, as SciPy gives. On the real axis J and Y come from the real `bessel_jy`, and
+on either axis I and K of a real argument from the real `bessel_ik`, and I on the imaginary
+axis from J, so that a part that is 0,
+such as the imaginary part of Jᵥ(x), is exactly 0.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import inf, isinf, isnan, nan, pi
+from special_bessel_complex import scaled_ik, times_exp, turn
+from special_bessel_steed import bessel_jy
+from special_common import cospi, is_integer, is_odd, sinpi
+
+def _invalid(v: f64, z: complex128) -> bool:
+    """Whether the order or a part of the argument is NaN or infinite, where every function here
+    is NaN, as SciPy gives."""
+    return isnan(v) or isinf(v) or isnan(z.real) or isnan(z.imag) or isinf(z.real) or isinf(
+        z.imag
+    )
+
+
+def _first_at_zero(v: f64) -> complex128:
+    """Jᵥ(0) and Iᵥ(0), as SciPy gives them for a complex argument: 1 at order 0, 0 above it and
+    at negative whole orders, and NaN at other negative orders."""
+    if v == 0.0:
+        return complex(1.0, 0.0)
+    if v > 0.0 or is_integer(v):
+        return complex(0.0, 0.0)
+    return complex(nan, nan)
+
+
+def _i(nu: f64, z: complex128, offset: complex128) -> complex128:
+    """I_ν(z) times e^`offset`, for ν of 0 or more and z ≠ 0. On the imaginary axis it is
+    I_ν(±iy) = e^(±iνπ/2) J_ν(y) (DLMF 10.27.6), J from the real `bessel_jy`."""
+    if z.real == 0.0:
+        side = 1.0
+        if z.imag < 0.0:
+            side = -1.0
+        j, y = _real_axis(nu, abs(z.imag))
+        return turn(nu / 2.0, side) * times_exp(j, offset)
+    if z.real >= 0.0:
+        i, k = scaled_ik(nu, z)
+        return times_exp(i, offset + z)
+    side = 1.0
+    if z.imag < 0.0:
+        side = -1.0
+    w = -z
+    i, k = scaled_ik(nu, w)
+    return turn(nu, side) * times_exp(i, offset + w)
+
+
+def _k(nu: f64, z: complex128, offset: complex128) -> complex128:
+    """K_ν(z) times e^`offset`, for ν of 0 or more and z ≠ 0."""
+    if z.real >= 0.0:
+        i, k = scaled_ik(nu, z)
+        return times_exp(k, offset - z)
+    side = 1.0
+    if z.imag < 0.0:
+        side = -1.0
+    w = -z
+    i, k = scaled_ik(nu, w)
+    return turn(nu, -side) * times_exp(k, offset - w) - complex(0.0, side * pi) * times_exp(
+        i, offset + w
+    )
+
+
+def bessel_i_complex(v: f64, z: complex128, scaled: bool) -> complex128:
+    """Iᵥ(z), or Iᵥ(z) e^(−|Re z|) when `scaled`, for every order and argument."""
+    if _invalid(v, z):
+        return complex(nan, nan)
+    if z.real == 0.0 and z.imag == 0.0:
+        return _first_at_zero(v)
+    offset = complex(0.0, 0.0)
+    if scaled:
+        offset = complex(-abs(z.real), 0.0)
+    value = _i(abs(v), z, offset)
+    if v >= 0.0 or is_integer(v):
+        return value
+    return value + _k(-v, z, offset) * (2.0 / pi * sinpi(-v))
+
+
+def bessel_k_complex(v: f64, z: complex128, scaled: bool) -> complex128:
+    """Kᵥ(z), or Kᵥ(z) eᶻ when `scaled`, for every order and argument: NaN at z = 0, as SciPy
+    gives."""
+    if _invalid(v, z) or (z.real == 0.0 and z.imag == 0.0):
+        return complex(nan, nan)
+    offset = complex(0.0, 0.0)
+    if scaled:
+        offset = z
+    return _k(abs(v), z, offset)
+
+
+def _real_axis(nu: f64, x: f64) -> tuple[complex128, complex128]:
+    """J_ν(x) and Y_ν(x) for ν of 0 or more and a real x ≠ 0, from `bessel_jy` of |x|, so that
+    each part that is 0 is exactly 0: below 0, J_ν(−x) = e^(iνπ) J_ν(x) and
+    Y_ν(−x) = e^(−iνπ) Y_ν(x) + 2i cos(νπ) J_ν(x) (DLMF 10.11.1 and 10.11.2)."""
+    j, y, j_slope, y_slope = bessel_jy(nu, abs(x))
+    if x > 0.0:
+        return complex(j, 0.0), complex(y, 0.0)
+    c = cospi(nu)
+    s = sinpi(nu)
+    return complex(c * j, s * j), complex(c * y, 2.0 * c * j - s * y)
+
+
+def _hankel(nu: f64, z: complex128, offset: complex128, kind: int) -> complex128:
+    """H⁽¹⁾_ν(z) when `kind` is 1, or H⁽²⁾_ν(z) when it is 2, times e^`offset`, for ν of 0 or
+    more and z ≠ 0. With w = ∓iz, K_ν is continued past its cut, K_ν(w e^(∓iπ)) =
+    e^(±iνπ) K_ν(w) ± iπ I_ν(w), where ∓iz has a negative real part."""
+    side = 1.0
+    if kind == 2:
+        side = -1.0
+    if z.imag == 0.0:
+        j, y = _real_axis(nu, z.real)
+        return times_exp(j + y * complex(0.0, side), offset)
+    direct = z.imag >= 0.0
+    if kind == 2:
+        direct = z.imag < 0.0 or (z.imag == 0.0 and z.real >= 0.0)
+    w = z * complex(0.0, -side)
+    if not direct:
+        w = -w
+    i, k = scaled_ik(nu, w)
+    value = times_exp(k, offset - w)
+    if not direct:
+        value = turn(nu, side) * value + complex(0.0, side * pi) * times_exp(i, offset + w)
+    return complex(0.0, -2.0 * side / pi) * turn(nu / 2.0, -side) * value
+
+
+def _j(nu: f64, z: complex128, offset: complex128) -> complex128:
+    """J_ν(z) times e^`offset`, for ν of 0 or more and z ≠ 0."""
+    if z.imag == 0.0:
+        j, y = _real_axis(nu, z.real)
+        return times_exp(j, offset)
+    rotation = complex(1.0, 0.0)
+    if z.real < 0.0:
+        side = 1.0
+        if z.imag < 0.0:
+            side = -1.0
+        rotation = turn(nu, side)
+        z = -z
+    side = 1.0
+    if z.imag < 0.0:
+        side = -1.0
+    w = z * complex(0.0, -side)
+    i, k = scaled_ik(nu, w)
+    return rotation * turn(nu / 2.0, side) * times_exp(i, offset + w)
+
+
+def _y(nu: f64, z: complex128, offset: complex128) -> complex128:
+    """Y_ν(z) times e^`offset`, for ν of 0 or more and z ≠ 0."""
+    if z.imag == 0.0:
+        j, y = _real_axis(nu, z.real)
+        return times_exp(y, offset)
+    j = _j(nu, z, offset)
+    if z.imag >= 0.0:
+        return (_hankel(nu, z, offset, 1) - j) * complex(0.0, -1.0)
+    return (_hankel(nu, z, offset, 2) - j) * complex(0.0, 1.0)
+
+
+def _whole_sign(v: f64) -> f64:
+    """(−1)ⁿ for a negative whole order v = −n, and 1 otherwise."""
+    if v < 0.0 and is_odd(v):
+        return -1.0
+    return 1.0
+
+
+def bessel_j_complex(v: f64, z: complex128, scaled: bool) -> complex128:
+    """Jᵥ(z), or Jᵥ(z) e^(−|Im z|) when `scaled`, for every order and argument."""
+    if _invalid(v, z):
+        return complex(nan, nan)
+    if z.real == 0.0 and z.imag == 0.0:
+        return _first_at_zero(v)
+    offset = complex(0.0, 0.0)
+    if scaled:
+        offset = complex(-abs(z.imag), 0.0)
+    if v >= 0.0 or is_integer(v):
+        return _j(abs(v), z, offset) * _whole_sign(v)
+    return _j(-v, z, offset) * cospi(-v) - _y(-v, z, offset) * sinpi(-v)
+
+
+def bessel_y_complex(v: f64, z: complex128, scaled: bool) -> complex128:
+    """Yᵥ(z), or Yᵥ(z) e^(−|Im z|) when `scaled`, for every order and argument. At z = 0 as
+    SciPy gives: −∞ for an order of 0 or more, the infinity of Y₋ₙ = (−1)ⁿ Yₙ at a negative
+    whole order, and NaN otherwise and for the scaled form."""
+    if _invalid(v, z):
+        return complex(nan, nan)
+    if z.real == 0.0 and z.imag == 0.0:
+        if scaled or (v < 0.0 and not is_integer(v)):
+            return complex(nan, nan)
+        return complex(-inf * _whole_sign(v), 0.0)
+    offset = complex(0.0, 0.0)
+    if scaled:
+        offset = complex(-abs(z.imag), 0.0)
+    if v >= 0.0 or is_integer(v):
+        return _y(abs(v), z, offset) * _whole_sign(v)
+    return _j(-v, z, offset) * sinpi(-v) + _y(-v, z, offset) * cospi(-v)
+
+
+def _hankel_any(v: f64, z: complex128, offset: complex128, kind: int) -> complex128:
+    """H⁽¹⁾ᵥ(z) or H⁽²⁾ᵥ(z), by `kind`, times e^`offset`, for every order and argument: NaN at
+    z = 0, as SciPy gives."""
+    if _invalid(v, z) or (z.real == 0.0 and z.imag == 0.0):
+        return complex(nan, nan)
+    value = _hankel(abs(v), z, offset, kind)
+    if v >= 0.0:
+        return value
+    if kind == 1:
+        return turn(-v, 1.0) * value
+    return turn(-v, -1.0) * value
+
+
+def hankel1(v: f64, z: complex128) -> complex128:
+    """The Hankel function of the first kind, H⁽¹⁾ᵥ(z) = Jᵥ(z) + i Yᵥ(z), as
+    `scipy.special.hankel1`. It falls as e^(−Im z) above the real axis and grows below it. NaN at
+    z = 0 and wherever the order or a part of z is infinite or NaN.
+
+    ```python
+    from special import hankel1
+
+    print(hankel1(2.5, complex(3.0, 1.0)))  # (0.11805571951455017-0.22012387779399675j)
+    ```
+    """
+    return _hankel_any(v, z, complex(0.0, 0.0), 1)
+
+
+def hankel2(v: f64, z: complex128) -> complex128:
+    """The Hankel function of the second kind, H⁽²⁾ᵥ(z) = Jᵥ(z) − i Yᵥ(z), as
+    `scipy.special.hankel2`. It falls as e^(Im z) below the real axis and grows above it. NaN at
+    z = 0 and wherever the order or a part of z is infinite or NaN.
+
+    ```python
+    from special import hankel2
+
+    print(hankel2(2.5, complex(3.0, 1.0)))  # (0.888800997260605+0.5440019048691417j)
+    ```
+    """
+    return _hankel_any(v, z, complex(0.0, 0.0), 2)
+
+
+def hankel1e(v: f64, z: complex128) -> complex128:
+    """The exponentially scaled Hankel function of the first kind, H⁽¹⁾ᵥ(z) e^(−iz), as
+    `scipy.special.hankel1e`, of size about √(2/(π|z|)) far from 0 in the upper half plane.
+
+    ```python
+    from special import hankel1e
+
+    print(hankel1e(2.5, complex(3.0, 1.0)))  # (-0.40213761181529606+0.5470840191785822j)
+    ```
+    """
+    return _hankel_any(v, z, z * complex(0.0, -1.0), 1)
+
+
+def hankel2e(v: f64, z: complex128) -> complex128:
+    """The exponentially scaled Hankel function of the second kind, H⁽²⁾ᵥ(z) eⁱᶻ, as
+    `scipy.special.hankel2e`, of size about √(2/(π|z|)) far from 0 in the lower half plane.
+
+    ```python
+    from special import hankel2e
+
+    print(hankel2e(2.5, complex(3.0, 1.0)))  # (-0.35194138497443217-0.15198210712903254j)
+    ```
+    """
+    return _hankel_any(v, z, z * complex(0.0, 1.0), 2)

@@ -1,0 +1,186 @@
+"""`splrep` and `splev` for `interpolate` (roadmap 3.21.4): SciPy's procedural FITPACK
+interface, which fits a smoothing spline and hands it back as a tuple `tck = (t, c, k)` of knots,
+coefficients and degree, then evaluates it.
+
+`splrep` runs Dierckx's `curfit` (`interpolate_curfit`); `splev` is FITPACK's `splev`, and with
+a derivative its `splder`. All three follow SciPy 1.18's `dfitpack.c` operation for operation,
+so results have SciPy's bits. The B-splines at a point come from `BSpline`'s `de_boor`, whose
+arithmetic is FITPACK's `fpbspl`.
+
+The compiler reads this file for `<std>/interpolate.byn`, which re-exports `splrep` and `splev`
+(decision 0062); a program cannot import it.
+"""
+
+from math import nan, sqrt
+from interpolate_bspline import de_boor
+from interpolate_curfit import curfit
+
+
+def splrep(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    w: Array[f64, 1] | None = None,
+    xb: f64 | None = None,
+    xe: f64 | None = None,
+    k: int = 3,
+    task: int = 0,
+    s: f64 | None = None,
+    t: Array[f64, 1] | None = None,
+) -> tuple[Array[f64, 1], Array[f64, 1], int]:
+    """The smoothing spline of degree `k` through the points `(x[i], y[i])` as `(t, c, k)`,
+    SciPy's `splrep(x, y, w=None, xb=None, xe=None, k=3, task=0, s=None, t=None)`.
+
+    The spline is the one with the fewest knots whose weighted residual
+    `sum((w[i] * (y[i] - S(x[i])))**2)` is at most `s`, smoothed as little as that allows.
+    Without `w`, the weights are 1 and `s` defaults to 0, which gives the interpolating spline;
+    with `w`, `s` defaults to `m - sqrt(2 * m)`, which suits `w[i]` of one over the standard
+    deviation of `y[i]`. With `t`, the inner knots are given and the result is the weighted
+    least-squares spline on them. `xb` and `xe` bound the spline, `x[0]` and `x[-1]` by default.
+    `x` must not decrease, and `1 <= k <= 5`; odd `k` is best. `c` is as long as `t`, its last
+    `k + 1` entries 0, FITPACK's convention.
+
+    Current limits: `task=1`, which refits from a previous call's knots, is not built, nor
+    `full_output`, `per` or `quiet`. Where SciPy warns that the fit is not what was asked for
+    (FITPACK's `ier` of 1, 2 or 3: too few knots allowed, or the search for `s` failed), the same
+    spline is returned without a warning.
+
+    Panics with SciPy's message where SciPy raises: lengths that differ, `k` out of range, too
+    few points, a `task` other than -1, 0 or 1, `task=-1` without `t`, and FITPACK's "Error on
+    input data" (`x` decreasing, `xb` or `xe` inside the points, `s` negative) or, for knots
+    that do not suit the points, "An error occurred". Costs about `k * k * len(x)` operations
+    for each knot set tried.
+    """
+    m = len(x)
+    weights: Array[f64, 1] = Array.ones(m)
+    smoothing = 0.0
+    if w is None:
+        if s is not None:
+            smoothing = s
+    else:
+        weights = w.copy()
+        smoothing = f64(m) - sqrt(f64(2 * m))
+        if s is not None:
+            smoothing = s
+    assert len(weights) == m, f"len(w)={len(weights)} is not equal to m={m}"
+    assert m == len(y), "Lengths of the first three arguments (x,y,w) must be equal"
+    assert 1 <= k and k <= 5, f"Given degree of the spline (k={k}) is not supported. (1<=k<=5)"
+    assert m > k, "m > k must hold"
+    start = x[0]
+    if xb is not None:
+        start = xb
+    end = x[m - 1]
+    if xe is not None:
+        end = xe
+    assert -1 <= task and task <= 1, "task must be -1, 0 or 1"
+    assert task != 1 or t is not None, "splrep's task=1 is not built yet"
+    iopt = 0
+    nest = m + k + 1
+    if nest < 2 * k + 3:
+        nest = 2 * k + 3
+    knots: Array[f64, 1] = Array.zeros(nest)
+    if t is not None:
+        iopt = -1
+        nest = len(t) + 2 * k + 2
+        knots = Array.zeros(nest)
+        for i in range(len(t)):
+            knots[k + 1 + i] = t[i]
+    assert iopt == -1 or task != -1, "Knots must be given for task=-1"
+    knots, n, coefficients, fp, ier = curfit(
+        iopt, x, y, weights, start, end, k, smoothing, nest, knots
+    )
+    assert ier != 10, "Error on input data"
+    assert ier <= 3, "An error occurred"
+    result_t: Array[f64, 1] = Array.zeros(n)
+    result_c: Array[f64, 1] = Array.zeros(n)
+    for i in range(n):
+        result_t[i] = knots[i]
+    for i in range(n - k - 1):
+        result_c[i] = coefficients[i]
+    return (result_t, result_c, k)
+
+
+def splev(
+    x: f64, tck: tuple[Array[f64, 1], Array[f64, 1], int], der: int = 0, ext: int = 0
+) -> f64:
+    """The value at `x` of the spline `tck = (t, c, k)`, or of its `der`-th derivative,
+    SciPy's `splev(x, tck, der=0, ext=0)` on one point.
+
+    `ext` says what happens outside `[t[k], t[n]]`, `n = len(t) - k - 1`: 0 extrapolates the
+    nearest polynomial piece, 1 gives 0, 2 panics, and 3 gives the value at the nearest end.
+    With a derivative, `ext=3` extrapolates, as FITPACK's `splder` does. NaN gives NaN, except
+    for `der == k`, where FITPACK's search for the knot interval lands on the last one and
+    returns that piece's constant.
+
+    Current limits: `x` is one `f64`, not an array (decision 0069 point 1), `tck` is a tuple,
+    not a `BSpline`, and `ext` is the number, not SciPy's names such as "extrapolate".
+
+    Panics with SciPy's message for `der` outside `0..k`, an `ext` outside 0 to 3, fewer
+    coefficients than `n`, or, with `ext=2`, an `x` outside the spline. Costs a walk along the
+    knots and about `k * k` operations, and with a derivative `der * len(t)` more.
+    """
+    return _evaluate(tck[0], tck[1], tck[2], x, der, ext)
+
+
+def _evaluate(t: Array[f64, 1], c: Array[f64, 1], k: int, x: f64, der: int, ext: int) -> f64:
+    """`splev` on the parts of `tck`, FITPACK's `splev` for `der = 0` and `splder` otherwise,
+    after the checks of SciPy's wrappers."""
+    assert 0 <= der and der <= k, f"0<=der={der}<=k={k} must hold"
+    assert 0 <= ext and ext <= 3, f"ext = {ext} not in (0, 1, 2, 3) "
+    n = len(t)
+    assert len(c) >= n - k - 1, "c array is too small"
+    k1 = k + 1
+    nk1 = n - k1
+    arg = x
+    if arg < t[k] or arg > t[nk1]:
+        if ext == 1:
+            return 0.0
+        assert ext != 2, "Found x value not in the domain"
+        if ext == 3 and der == 0:
+            arg = t[k] if arg < t[k] else t[nk1]
+    l = _knot_interval(t, k1, nk1, arg)
+    work: Array[f64, 1] = c.copy()
+    degree = k
+    if der != 0:
+        _differentiate(t, nk1, k, der, work)
+        degree = k - der
+        if degree == 0:
+            return work[l - der - 1]
+    h: Array[f64, 1] = Array.zeros(2 * k + 2)
+    de_boor(t, arg, degree, l - 1, 0, h)
+    total = 0.0
+    for j in range(degree + 1):
+        total = total + work[l - k1 + j] * h[j]
+    return total
+
+
+def _knot_interval(t: Array[f64, 1], k1: int, nk1: int, arg: f64) -> int:
+    """FITPACK's `l`, counted from 1, with `t(l) <= arg < t(l + 1)` and `k1 <= l <= nk1`: the
+    first interval for a point below the spline, the last for one at or above its end, and the
+    last for NaN, which no comparison holds for. Walks up from `l = k1`, as `splev` does for its
+    first point."""
+    l = k1
+    while not (arg < t[l] or l == nk1):
+        l += 1
+    return l
+
+
+def _differentiate(t: Array[f64, 1], nk1: int, k: int, nu: int, work: InOut[Array[f64, 1]]):
+    """The B-spline coefficients of the `nu`-th derivative, in place in `work`, FITPACK's
+    `splder` by de Boor's recurrence: each step `wrk(i) = kk * (wrk(i + 1) - wrk(i)) / fac`, with
+    `fac` the span of `kk` knots, skipped where that span is not positive. The derivative is a
+    spline of degree `k - nu` on the same knots, its coefficients shifted by `nu`."""
+    l = 1
+    kk = k
+    nk2 = nk1
+    for j in range(nu):
+        ak = f64(kk)
+        nk2 -= 1
+        l1 = l
+        for i in range(1, nk2 + 1):
+            l1 += 1
+            fac = t[l1 + kk - 1] - t[l1 - 1]
+            if fac <= 0.0:
+                continue
+            work[i - 1] = ak * (work[i] - work[i - 1]) / fac
+        l += 1
+        kk -= 1

@@ -215,3 +215,43 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
         assert_eq!((bytes.len(), digest(&bytes)), (size, expected), "{file}");
     }
 }
+
+/// A program writes gzip datasets, with the shuffle filter and the fletcher32 checksum, in
+/// chunks that pass the dataset's edge, in a group and at a given level, and reads them back
+/// from the file opened again to read: the chunks were cut, padded, shuffled and deflated as
+/// HDF5's reader expects. h5py 3.16 reads the same files, with the filters and chunks asked
+/// for; their compressed bytes are Baryon's zlib's, so they are not compared with h5py's.
+#[test]
+fn h5by_gzip_datasets_read_back() {
+    let program = "\
+import h5by
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError | IndexError]:
+    x = Array.zeros((7, 5))
+    for i in range(7):
+        for j in range(5):
+            x[i, j] = float(i * 5 + j) + 0.5
+    y = Array.fill((1000,), i32(0))
+    for i in range(1000):
+        y[i] = i32(i % 17 - 8)
+    with h5by.File(\"gz.h5\", \"w\") as f:
+        f.create_dataset(\"x\", data=x, chunks=(3, 2), compression=\"gzip\", shuffle=True)
+        f.create_dataset(\"guessed\", data=x, compression=\"gzip\", fletcher32=True)
+        f.create_group(\"g\")
+        f[\"g\"].create_dataset(\"y\", data=y, compression=\"gzip\", compression_opts=9)
+        live: Array[f64, 2] = f[\"x\"][...]
+        print(live[6, 4])
+    with h5by.File(\"gz.h5\") as back:
+        a: Array[f64, 2] = back[\"x\"][...]
+        b: Array[f64, 2] = back[\"guessed\"][...]
+        c: Array[i32, 1] = back[\"g/y\"][...]
+        print(a[0, 0], a[6, 4], a[3, 2], b[6, 4], c[0], c[999], c.sum())
+";
+    let (output, _) = run("h5by_gzip", program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "34.5\n0.5 34.5 17.5 34.5 -8 5 -21\n"
+    );
+}

@@ -117,8 +117,8 @@ fn the_reference_s_lzma_example_runs() {
 }
 
 /// `lzma.open` reads two streams back as the table, in two pieces and whole, and the files
-/// Python refuses raise its messages at the first `read`; a missing file, a mode that writes,
-/// a text mode held in a variable, an unknown mode and a closed file raise
+/// Python refuses raise its messages at the first `read`; a missing file, a read from a file
+/// opened to write, a text mode held in a variable, an unknown mode and a closed file raise
 /// Python's errors.
 #[test]
 fn lzma_files_are_opened_to_read() {
@@ -161,7 +161,7 @@ def main() -> Raises[None, OSError | ValueError]:
          11600\n\
          rb Input format not supported by decoder\n\
          rb No such file or directory\n\
-         wb lzma.open's mode 'wb' is not built yet; open with \"rb\"\n\
+         wb File not open for reading\n\
          rt lzma.open's text mode 'rt' must be written as a literal\n\
          q Invalid mode: 'q'\n\
          I/O operation on closed file\n"
