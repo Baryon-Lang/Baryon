@@ -9,7 +9,7 @@ and every output shown is what the command printed, so if a step does not work f
 bug: please open an issue. The compiler is a prototype and does not build the whole language yet;
 [What builds today](../reference/status.md) lists what it does.
 
-This guide is the first of seven pages that together teach how to code in Baryon. Read them in
+This guide is the first of eight pages that together teach how to code in Baryon. Read them in
 order:
 
 | Page | What it teaches |
@@ -17,6 +17,7 @@ order:
 | Beginner's guide, this page | Installing `baryon`, a first program, compiler errors, a physics program in modules, and tests |
 | [A tour of the language](language-tour.md) | Values, strings and collections; structs, enums and unions; generics and traits; who owns a value; errors; modules |
 | [Arrays and numbers](arrays-and-numbers.md) | `Array`, parallel and vector loops, `math`, exact sums, random numbers, `linalg`, `fft` and `stats` |
+| [Coming from NumPy](numpy.md) | NumPy code beside the Baryon that does the same: making arrays, slicing, broadcasting, reductions, and what is not built yet |
 | [Data, files and plots](data-files-and-plots.md) | `DataFrame`, files and paths, text tables and `.npy`, NetCDF, HDF5 and FITS, compression, and plots with `byplot` |
 | [A worked analysis with DataFrame](dataframes.md) | One pandas analysis written again in Baryon, from a CSV file with missing values to a CSV file, and how fast `DataFrame` runs beside pandas and Polars |
 | [Special functions](special-functions.md) | `scipy.special`'s functions: probability, elliptic integrals, Bessel functions and Gauss quadrature; moving from SciPy; speed against SciPy |

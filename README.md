@@ -92,9 +92,10 @@ The [Learn site](https://baryon-lang.github.io/Baryon/) publishes all of `docs/`
 a sidebar and search, opening on [Learn Baryon](docs/guide/learn.md), which says where each kind
 of reader should start.
 
-New to Baryon? Start with the [beginner's guide](docs/guide/README.md), the first of seven pages
+New to Baryon? Start with the [beginner's guide](docs/guide/README.md), the first of eight pages
 on how to code in Baryon: then [a tour of the language](docs/guide/language-tour.md),
 [arrays and numbers](docs/guide/arrays-and-numbers.md),
+[coming from NumPy](docs/guide/numpy.md),
 [data, files and plots](docs/guide/data-files-and-plots.md),
 [a worked analysis with DataFrame](docs/guide/dataframes.md),
 [special functions](docs/guide/special-functions.md) and
