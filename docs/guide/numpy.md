@@ -237,9 +237,9 @@ checked 1 file(s): 1 error(s)
 | `np.random.Generator(np.random.Philox(key=seed))` | `Philox(seed)` from `random`, which draws the same numbers |
 
 An expression such as `x += alpha * direction` runs as one loop with no temporary arrays,
-where NumPy builds `alpha * direction` first. `(a * b).sum()` and `a.dot(b)` add in NumPy's pairwise order, so
-they keep NumPy's bits too. Integer arithmetic is checked: an `int` array that overflows
-panics, where NumPy wraps around without a word.
+where NumPy builds `alpha * direction` first. `(a * b).sum()` and `a.dot(b)` add in NumPy's
+pairwise order, so they keep NumPy's bits too. Integer arithmetic is checked: an `int` array
+that overflows panics, where NumPy wraps around without a word.
 
 ## 5. Not built yet
 
@@ -261,8 +261,9 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | `rng.normal()`, `rng.integers()` | `Philox.uniform()` only, for now |
 
 A loop is not the slow path here that it is in Python: it compiles to machine code, as the
-whole-array form does, so writing one costs lines, not speed. [Loops that run fast](arrays-and-numbers.md#2-loops-that-run-fast) shows `prange` and
-`simd`, which spread a loop over cores and vector lanes.
+whole-array form does, so writing one costs lines, not speed.
+[Loops that run fast](arrays-and-numbers.md#2-loops-that-run-fast) shows `prange` and `simd`,
+which spread a loop over cores and vector lanes.
 
 ## Where to go next
 
