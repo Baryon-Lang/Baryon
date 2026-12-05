@@ -1,0 +1,251 @@
+"""The bracketing root finders of `optimize` (roadmap 3.20.1): `bisect`, `ridder`, `brentq` and
+`brenth`, translated step for step from SciPy 1.18's C (`scipy/optimize/Zeros/*.c`, written by
+Charles Harris), so a root has SciPy's bits.
+
+Each finder takes `f`, a bracket [a, b] whose ends give `f` values of opposite sign, the
+tolerances and the iteration limit, and gives `(root, function_calls, iterations, flag)`, where
+`flag` is `CONVERGED` or `CONVERGENCE_ERROR`. As SciPy's Python wrapper does, every call of `f`
+is checked: a NaN value raises `ValueError`, and ends of the same sign raise `ValueError` too.
+Signs are compared by their sign bit, as C's `signbit` does, so -0.0 counts as negative there,
+though a value equal to zero ends the search first.
+
+The compiler reads this file for `<std>/optimize.byn`, which gives the finders SciPy's names
+and calls (decision 0071); a program cannot import it.
+"""
+
+import math
+
+
+# The `flag` of a search that met its tolerance.
+CONVERGED: Final = 0
+# The `flag` of a search that ran out of iterations first.
+CONVERGENCE_ERROR: Final = -2
+
+
+class RootResults(Struct):
+    """What a root finder gives with `full_output=True`, with the fields of SciPy's
+    `RootResults` (decision 0071 point 3). They are read as attributes; SciPy's dict form is
+    not built. The fields are declared in the order that packs them tightest, not SciPy's."""
+
+    root: f64  # the root found, as the finder returns it
+    iterations: int  # how many times the finder's loop ran
+    function_calls: int  # how many times `f` was called
+    flag: str  # SciPy's word for how the search ended: "converged" or "convergence error"
+    method: str  # the finder's name, such as "brentq"
+    converged: bool  # whether the search met its tolerance
+
+
+def results(found: tuple[f64, int, int, int], method: str) -> RootResults:
+    """The `RootResults` of `found`, a finder's `(root, function_calls, iterations, flag)`, for
+    the finder named `method`."""
+    root, calls, iterations, flag = found
+    word = "converged" if flag == CONVERGED else "convergence error"
+    return RootResults(root, iterations, calls, word, method.copy(), flag == CONVERGED)
+
+
+def checked(xtol: f64, rtol: f64, maxiter: int):
+    """Panics, with SciPy's message, where SciPy raises `ValueError` for a tolerance or limit no
+    search can use (decision 0065 point 3): `xtol <= 0`, `rtol` below 4 ε, or `maxiter < 0`."""
+    assert xtol > 0.0, f"xtol too small ({xtol:g} <= 0)"
+    assert rtol >= 8.881784197001252e-16, f"rtol too small ({rtol:g} < 8.88178e-16)"
+    assert maxiter >= 0, "maxiter must be >= 0"
+
+
+def finished(found: tuple[f64, int, int, int], disp: bool) -> Raises[f64, RuntimeError]:
+    """The root of `found`, a finder's `(root, function_calls, iterations, flag)`, raising
+    `RuntimeError` with SciPy's message when the search ran out of iterations and `disp` is
+    true, as SciPy does."""
+    root, calls, iterations, flag = found
+    if flag != CONVERGED and disp:
+        raise RuntimeError(f"Failed to converge after {iterations} iterations.")
+    return root
+
+
+def _value[*Ts](
+    f: Callable[[f64, *Ts], f64], x: f64, args: tuple[*Ts]
+) -> Raises[f64, ValueError]:
+    """`f(x, *args)`, raising `ValueError` with SciPy's message when it is NaN, as SciPy's
+    `_wrap_nan_raise` does."""
+    value = f(x, *args)
+    if math.isnan(value):
+        raise ValueError(f"The function value at x={x} is NaN; solver cannot continue.")
+    return value
+
+
+def _negative(x: f64) -> bool:
+    """Whether the sign bit of `x` is set, as C's `signbit`: true for -0.0 too."""
+    return math.copysign(1.0, x) < 0.0
+
+
+def _smaller(a: f64, b: f64) -> f64:
+    """`a` when it is less than `b`, otherwise `b`, as C's `MIN` macro in SciPy's finders: with
+    a NaN it gives `b`, where `min` may not."""
+    return a if a < b else b
+
+
+def _signs() -> str:
+    """SciPy's message for a bracket whose ends give values of the same sign."""
+    return "f(a) and f(b) must have different signs"
+
+
+def bisect[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    ends: tuple[f64, f64],
+    args: tuple[*Ts],
+    tolerances: tuple[f64, f64],
+    maxiter: int,
+) -> Raises[tuple[f64, int, int, int], ValueError]:
+    """The bisection method: halve the bracket until it is shorter than `xtol + rtol × |x|`, at
+    one call of `f` a step. `tolerances` is (`xtol`, `rtol`)."""
+    xa, xb = ends
+    xtol, rtol = tolerances
+    fa = _value(f, xa, args)
+    fb = _value(f, xb, args)
+    if fa == 0.0:
+        return (xa, 2, 0, CONVERGED)
+    if fb == 0.0:
+        return (xb, 2, 0, CONVERGED)
+    if _negative(fa) == _negative(fb):
+        raise ValueError(_signs())
+    dm = xb - xa
+    calls = 2
+    for i in range(maxiter):
+        dm *= 0.5
+        xm = xa + dm
+        fm = _value(f, xm, args)
+        calls += 1
+        if _negative(fm) == _negative(fa):
+            xa = xm
+        if fm == 0.0 or abs(dm) < xtol + rtol * abs(xm):
+            return (xm, calls, i + 1, CONVERGED)
+    return (xa, calls, maxiter, CONVERGENCE_ERROR)
+
+
+def ridder[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    ends: tuple[f64, f64],
+    args: tuple[*Ts],
+    tolerances: tuple[f64, f64],
+    maxiter: int,
+) -> Raises[tuple[f64, int, int, int], ValueError]:
+    """Ridders' method: from the midpoint, an exponential fit through three points gives the
+    next estimate, at two calls of `f` a step. As in SciPy, the tolerance after a step is
+    `xtol + rtol × x`, with no absolute value, where the first is `xtol + rtol × min(|a|, |b|)`.
+    `tolerances` is (`xtol`, `rtol`)."""
+    xa, xb = ends
+    xtol, rtol = tolerances
+    tol = xtol + rtol * _smaller(abs(xa), abs(xb))
+    fa = _value(f, xa, args)
+    fb = _value(f, xb, args)
+    if fa == 0.0:
+        return (xa, 2, 0, CONVERGED)
+    if fb == 0.0:
+        return (xb, 2, 0, CONVERGED)
+    if _negative(fa) == _negative(fb):
+        raise ValueError(_signs())
+    calls = 2
+    xn = 0.0
+    for i in range(maxiter):
+        dm = 0.5 * (xb - xa)
+        xm = xa + dm
+        fm = _value(f, xm, args)
+        calls += 1
+        if fm == 0.0:
+            return (xm, calls, i + 1, CONVERGED)
+        ratio = fm / fa
+        dn = dm * ratio / math.sqrt(ratio * ratio - fb / fa)
+        sign = 1.0 if dn > 0.0 else -1.0
+        xn = xm + sign * _smaller(abs(dn), abs(dm) - 0.5 * tol)
+        fn = _value(f, xn, args)
+        calls += 1
+        if _negative(fn) != _negative(fm):
+            xa = xn
+            fa = fn
+            xb = xm
+            fb = fm
+        elif _negative(fn) != _negative(fa):
+            xb = xn
+            fb = fn
+        else:
+            xa = xn
+            fa = fn
+        tol = xtol + rtol * xn
+        if fn == 0.0 or abs(xb - xa) < tol:
+            return (xn, calls, i + 1, CONVERGED)
+    return (xn, calls, maxiter, CONVERGENCE_ERROR)
+
+
+def brent[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    ends: tuple[f64, f64],
+    args: tuple[*Ts],
+    tolerances: tuple[f64, f64],
+    limits: tuple[int, bool],
+) -> Raises[tuple[f64, int, int, int], ValueError]:
+    """Brent's method, as SciPy's `brentq` with `limits` (`maxiter`, False) and its `brenth`,
+    Bus and Dekker's hyperbolic form, with (`maxiter`, True): a step interpolates or
+    extrapolates from the last three points, and bisects when that step is too long, at one
+    call of `f` a step. The two differ only in the extrapolation's formula. `tolerances` is
+    (`xtol`, `rtol`)."""
+    xpre, xcur = ends
+    xtol, rtol = tolerances
+    maxiter, hyperbolic = limits
+    xblk = 0.0
+    fblk = 0.0
+    spre = 0.0
+    scur = 0.0
+    fpre = _value(f, xpre, args)
+    fcur = _value(f, xcur, args)
+    if fpre == 0.0:
+        return (xpre, 2, 0, CONVERGED)
+    if fcur == 0.0:
+        return (xcur, 2, 0, CONVERGED)
+    if _negative(fpre) == _negative(fcur):
+        raise ValueError(_signs())
+    calls = 2
+    for i in range(maxiter):
+        if fpre != 0.0 and fcur != 0.0 and _negative(fpre) != _negative(fcur):
+            xblk = xpre
+            fblk = fpre
+            spre = xcur - xpre
+            scur = spre
+        if abs(fblk) < abs(fcur):
+            xpre = xcur
+            xcur = xblk
+            xblk = xpre
+            fpre = fcur
+            fcur = fblk
+            fblk = fpre
+        delta = (xtol + rtol * abs(xcur)) / 2.0
+        sbis = (xblk - xcur) / 2.0
+        if fcur == 0.0 or abs(sbis) < delta:
+            return (xcur, calls, i + 1, CONVERGED)
+        if abs(spre) > delta and abs(fcur) < abs(fpre):
+            stry = 0.0
+            if xpre == xblk:
+                stry = -fcur * (xcur - xpre) / (fcur - fpre)
+            else:
+                dpre = (fpre - fcur) / (xpre - xcur)
+                dblk = (fblk - fcur) / (xblk - xcur)
+                if hyperbolic:
+                    stry = -fcur * (fblk - fpre) / (fblk * dpre - fpre * dblk)
+                else:
+                    stry = -fcur * (fblk * dblk - fpre * dpre) / (dblk * dpre * (fblk - fpre))
+            if 2.0 * abs(stry) < _smaller(abs(spre), 3.0 * abs(sbis) - delta):
+                spre = scur
+                scur = stry
+            else:
+                spre = sbis
+                scur = sbis
+        else:
+            spre = sbis
+            scur = sbis
+        xpre = xcur
+        fpre = fcur
+        if abs(scur) > delta:
+            xcur += scur
+        else:
+            xcur += delta if sbis > 0.0 else -delta
+        fcur = _value(f, xcur, args)
+        calls += 1
+    return (xcur, calls, maxiter, CONVERGENCE_ERROR)

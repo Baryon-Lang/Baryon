@@ -9,6 +9,12 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- A new `optimize` module starts SciPy's `scipy.optimize`: the root finders `brentq`, `brenth`,
+  `ridder` and `bisect`, with SciPy's calls, `full_output=True` and `RootResults`, giving
+  SciPy's root to the last bit after the same number of steps. A bracket whose ends have the
+  same sign raises `ValueError`, and running out of iterations raises the new built-in
+  `RuntimeError`, with SciPy's messages
+  ([Root finding](docs/reference/optimize.md), decision 0071, roadmap 3.20.1).
 - Options written as a literal now pick an overload of the library function, the same way for
   every function: `solve_ivp`'s `method=`, `quad`'s `weight=` and the text modes of
   `gzip.open` and `lzma.open`. An unknown literal, such as `method="RK54"`, is an error that
