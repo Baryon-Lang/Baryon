@@ -366,7 +366,7 @@ error: `keepdims` must be written `True` or `False`
  --> main.byn:4:24
   |
 4 |     d = a.min(keepdims=1)
-  |                        ^ not a constant
+  |                        ^ not `True` or `False`
   = note: the result's rank depends on `keepdims`, so the compiler must know it
 
 error: `sum` takes no arguments or one axis

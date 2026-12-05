@@ -102,7 +102,7 @@ impl<'db> Body<'db> {
             _ => self.lowerer.error(
                 keepdims,
                 "`keepdims` must be written `True` or `False`",
-                "not a constant",
+                "not `True` or `False`",
                 Some("the result's rank depends on `keepdims`, so the compiler must know it"),
             ),
         }

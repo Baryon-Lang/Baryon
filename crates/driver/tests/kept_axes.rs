@@ -69,14 +69,14 @@ def mistakes(a: Array[f64, 2], m: Fixed[f64, (2, 2)], keep: bool):
  --> main.byn:2:32
   |
 2 |     b = a.sum(axis=0, keepdims=keep)
-  |                                ^^^^ not a constant
+  |                                ^^^^ not `True` or `False`
   = note: the result's rank depends on `keepdims`, so the compiler must know it
 
 error: `keepdims` must be written `True` or `False`
  --> main.byn:3:25
   |
 3 |     c = a.mean(keepdims=keep)
-  |                         ^^^^ not a constant
+  |                         ^^^^ not `True` or `False`
   = note: the result's rank depends on `keepdims`, so the compiler must know it
 
 error: `keepdims=True` on `Fixed[f64, (2, 2)]` is not built
