@@ -16,6 +16,7 @@ mod array_bytes;
 mod array_choice_stores;
 mod array_files;
 mod array_joining;
+mod array_math;
 mod array_methods;
 mod array_ranges;
 mod array_walks;

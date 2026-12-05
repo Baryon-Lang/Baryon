@@ -1,0 +1,115 @@
+//! The `math` functions and `abs` on arrays (decision 0073), built and run: each call gives
+//! what `NumPy`'s function of the same name prints, except that `floor`, `ceil` and `trunc` give
+//! `int`s, as they do on one number, and arguments that do not broadcast panic as `+` does.
+
+use super::{baryon_build, package, panic_report, stderr};
+use std::io;
+use std::process::Command;
+
+/// Builds `program` as the package `name`, runs it, and returns its exit code, standard output
+/// and panic report.
+fn run(name: &str, program: &str) -> io::Result<(Option<i32>, String, String)> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).output()?;
+    Ok((
+        run.status.code(),
+        String::from_utf8_lossy(&run.stdout).into_owned(),
+        panic_report(&run),
+    ))
+}
+
+/// One-number functions of `f64`, `int` and `f32` arrays, two-number functions broadcasting a
+/// matrix against a vector and a number, the tests of NaN and infinity, a generic function at
+/// `f32` and `f64`, a `Fixed` array, and `a = sin(a)` in place. Every line is what `NumPy` 2.5
+/// prints for the same calls, with `floor`, `ceil` and `trunc` converted to `int`.
+#[test]
+fn calls_on_arrays_print_what_numpy_prints() {
+    let program = PROGRAM;
+    let (code, stdout, report) = run("array-math", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(stdout, NUMPY);
+}
+
+/// Two arrays that do not broadcast panic where the call is, with the dimension and both
+/// lengths, as `a + b` does.
+#[test]
+fn arguments_that_do_not_broadcast_panic() {
+    let program = "\
+from math import hypot
+
+
+def main():
+    a = Array([1.0, 2.0, 3.0])
+    b = Array([1.0, 2.0])
+    print(hypot(a, b))
+";
+    let (code, _, report) = run("array-math-mismatch", program).unwrap();
+    assert_eq!(code, Some(101));
+    assert_eq!(
+        report,
+        "panic: array lengths differ in dimension 0: 3 and 2\n  --> main.byn:7:11\n"
+    );
+}
+
+/// The program of [`calls_on_arrays_print_what_numpy_prints`].
+const PROGRAM: &str = "\
+from math import (
+    sin, cos, sqrt, exp, log, log10, floor, ceil, trunc, isnan, isinf, isfinite, hypot,
+    atan2, copysign, fmod, pow, degrees, radians, inf, nan
+)
+
+Row = Fixed[f64, (3,)]
+
+
+def root[T: Float](a: Array[T, 1]) -> Array[T, 1]:
+    return sqrt(a)
+
+
+def main():
+    a = Array([0.0, 0.5, -1.25, 2.0])
+    n = Array([1, 4, 9, 16])
+    grid = Array([[1.0, -2.0, 3.0, -4.0], [0.5, 1.5, -2.5, 3.5]])
+    print(sin(a) + cos(a))
+    print(sqrt(n), log10(n))
+    print(exp(a) * 2.0 - 1.0)
+    print(floor(a), ceil(a), trunc(a))
+    print(abs(a), abs(grid))
+    print(hypot(grid, a))
+    print(atan2(grid, 2.0), copysign(1.0, grid))
+    print(fmod(grid, 1.5), pow(n, 0.5))
+    print(log(n, 2), degrees(radians(a)))
+    z = Array([1.0, nan, inf, -inf])
+    print(isnan(z), isinf(z), isfinite(z))
+    small = Array([0.5, 1.0, 4.0]).astype(f32)
+    print(sqrt(small), abs(small - 1.0))
+    print(root(n * 1.0), root(small))
+    v: Row = Row(1.0, -2.0, 3.0)
+    print(sin(v) * 2.0, floor(v))
+    a = sin(a)
+    print(a)
+";
+
+/// What `NumPy` 2.5 prints for [`PROGRAM`]'s calls.
+const NUMPY: &str = "\
+[ 1.          1.3570081  -0.63366226  0.49315059]
+[1. 2. 3. 4.] [0.         0.60205999 0.95424251 1.20411998]
+[ 1.          2.29744254 -0.42699041 13.7781122 ]
+[ 0  0 -2  2] [ 0  1 -1  2] [ 0  0 -1  2]
+[0.   0.5  1.25 2.  ] [[1.  2.  3.  4. ]
+ [0.5 1.5 2.5 3.5]]
+[[1.         2.06155281 3.25       4.47213595]
+ [0.5        1.58113883 2.79508497 4.03112887]]
+[[ 0.46364761 -0.78539816  0.98279372 -1.10714872]
+ [ 0.24497866  0.64350111 -0.89605538  1.05165021]] [[ 1. -1.  1. -1.]
+ [ 1.  1. -1.  1.]]
+[[ 1.  -0.5  0.  -1. ]
+ [ 0.5  0.  -1.   0.5]] [1. 2. 3. 4.]
+[0.       2.       3.169925 4.      ] [ 0.    0.5  -1.25  2.  ]
+[False  True False False] [False False  True  True] [ True False False False]
+[0.70710677 1.         2.        ] [0.5 0.  3. ]
+[1. 2. 3. 4.] [0.70710677 1.         2.        ]
+[ 1.68294197 -1.81859485  0.28224002] [ 1 -2  3]
+[ 0.          0.47942554 -0.94898462  0.90929743]
+";
