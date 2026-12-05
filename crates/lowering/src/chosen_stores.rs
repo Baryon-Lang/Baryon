@@ -3,9 +3,11 @@
 //!
 //! - `m[choice] = value` sets every chosen element to one value, computed first.
 //! - `m[choice] = values` gives each chosen unit its own: an element, for a mask of `m`'s
-//!   shape, whose `values` is a rank-1 array, or a row, for a rank-1 mask or positions, whose
-//!   `values` has `m`'s rank and other lengths. `values` has one unit for each chosen unit, or
-//!   one for all of them; any other count panics before anything is written.
+//!   shape, whose `values` is a rank-1 array, or a row, for a rank-1 mask or positions.
+//!   `values` broadcasts over the chosen units as `NumPy`'s does (roadmap 1.14.20): its
+//!   lengths line up with the last ones of the chosen units' shape, and each is that length
+//!   or 1, so `m[rows] = row` writes one rank-1 `row` into every chosen row. Any other length
+//!   panics before anything is written.
 //! - `m[choice] op= x` reads the chosen units into a new array, applies `op` to it as to any
 //!   whole array, and writes the results back, so a row that repeats is changed once.
 //!
@@ -23,9 +25,10 @@ use types::{Type, TypeKind};
 enum Source<'db> {
     /// One value for all of them.
     One(Local),
-    /// An array with a unit, an element or a row, for each chosen unit, read at the unit's
-    /// number times `step`: 1, or 0 when the array holds one unit for all of them.
-    Each(Place, Operand<'db>),
+    /// An array of values that broadcasts over the chosen units, and one step for each of its
+    /// dimensions: 1, or 0 where its length is 1 and so serves every position along it. Its
+    /// dimensions are the last ones of the chosen units' shape.
+    Each(Place, Vec<Operand<'db>>),
 }
 
 impl<'db> Builder<'db> {
@@ -64,8 +67,8 @@ impl<'db> Builder<'db> {
             values = self.array_copied(&values, values_type, value);
         }
         let choice = self.choice_of_rank(&destination, ty, index);
-        let step = self.fitted(&choice, (&values, values_type), value);
-        self.scatter(&destination, &choice, &Source::Each(values, step), target);
+        let steps = self.fitted(&choice, (&values, values_type), value);
+        self.scatter(&destination, &choice, &Source::Each(values, steps), target);
     }
 
     /// `m[choice] op= value`, with `m` of rank 2 or more and elements that are numbers. Cost:
@@ -96,7 +99,13 @@ impl<'db> Builder<'db> {
         let place = Place::from(gathered);
         self.augmented_array(place.clone(), gathered_type, operator, value, statement);
         let one = Operand::Constant(Constant::integer(self.int_type(), 1));
-        self.scatter(&destination, &choice, &Source::Each(place, one), statement);
+        let steps = vec![one; self.rank(gathered_type) as usize];
+        self.scatter(
+            &destination,
+            &choice,
+            &Source::Each(place, steps),
+            statement,
+        );
     }
 
     /// A new array of type `ty` with the lengths and elements of the array at `source`, dropped
@@ -120,17 +129,18 @@ impl<'db> Builder<'db> {
         Place::from(copy)
     }
 
-    /// Checks that the array `values` fits `choice`, and gives the step its units are read
-    /// with: its first length is the number of units chosen, or 1, which all of them take,
-    /// and a row's other lengths are the array's. Either panics before anything is written,
-    /// naming the dimension, where `NumPy` raises `ValueError`.
+    /// Checks that the array `values` broadcasts over the units `choice` makes, and gives the
+    /// step each of its dimensions is read with. Its lengths line up with the last ones of the
+    /// chosen units' shape: the number chosen, then, for rows, the array's other lengths. Each
+    /// must be that length or 1, or the store panics before anything is written, naming the
+    /// dimension, where `NumPy` raises `ValueError`.
     fn fitted(
         &mut self,
         choice: &Choice<'db>,
         (values, ty): (&Place, Type<'db>),
         node: NodeId,
-    ) -> Operand<'db> {
-        let (int, boolean) = (self.int_type(), self.boolean_type());
+    ) -> Vec<Operand<'db>> {
+        let int = self.int_type();
         let count = if choice.masked {
             let count = self.held(int, Operand::Constant(Constant::integer(int, 0)), node);
             let covered = if choice.rows {
@@ -147,35 +157,53 @@ impl<'db> Builder<'db> {
         } else {
             choice.chosen.clone()
         };
-        let given = self.length(values, ty, 0, node);
+        let mut shape = vec![count];
+        if choice.rows {
+            shape.extend_from_slice(&choice.lengths[1..]);
+        }
+        let skipped = shape.len().saturating_sub(self.rank(ty) as usize);
+        (0_u32..)
+            .zip(&shape[skipped..])
+            .map(|(dimension, expected)| {
+                let found = self.length(values, ty, dimension, node);
+                let shown = dimension.saturating_add(u32::try_from(skipped).unwrap_or(0));
+                self.broadcast_step(shown, expected.clone(), found, node)
+            })
+            .collect()
+    }
+
+    /// Checks that `found`, a length of the values, is `expected`, the chosen units' length in
+    /// dimension `dimension`, or 1, and gives the step the values are read with along it: 0
+    /// for a length of 1, which serves every position, and 1 otherwise.
+    fn broadcast_step(
+        &mut self,
+        dimension: u32,
+        expected: Operand<'db>,
+        found: Operand<'db>,
+        node: NodeId,
+    ) -> Operand<'db> {
+        let (int, boolean) = (self.int_type(), self.boolean_type());
         let one = Operand::Constant(Constant::integer(int, 1));
         let (each, single) = (self.temporary(boolean, node), self.temporary(boolean, node));
-        let compared = Rvalue::Binary(Equal, count.clone(), given.clone());
+        let compared = Rvalue::Binary(Equal, expected.clone(), found.clone());
         self.assign(Place::from(each), compared, node);
-        let compared = Rvalue::Binary(Equal, given.clone(), one);
+        let compared = Rvalue::Binary(Equal, found.clone(), one.clone());
         self.assign(Place::from(single), compared, node);
         let fits = self.temporary(boolean, node);
         let copy = |local: Local| Operand::Copy(Place::from(local));
         let either = Rvalue::Binary(BinaryOperator::BitOr, copy(each), copy(single));
         self.assign(Place::from(fits), either, node);
         let check = Check::SameLength {
-            dimension: 0,
-            expected: count,
-            found: given,
+            dimension,
+            expected,
+            found,
         };
         self.then(node, |target| TerminatorKind::Assert {
             condition: copy(fits),
             check,
             target,
         });
-        if choice.rows {
-            for (dimension, length) in (1_u32..).zip(&choice.lengths[1..]) {
-                let found = self.length(values, ty, dimension, node);
-                self.same_length(dimension, length.clone(), found, node);
-            }
-        }
-        // One unit for all is read at 0, so its step is 0.
-        let step = self.held(int, Operand::Constant(Constant::integer(int, 1)), node);
+        let step = self.held(int, one, node);
         let (zero, join) = (self.new_block(), self.new_block());
         self.branch(copy(single), (zero, join), node);
         self.start(zero);
@@ -183,7 +211,7 @@ impl<'db> Builder<'db> {
         self.assign(Place::from(step), nothing, node);
         self.terminate(TerminatorKind::Goto(join), node);
         self.start(join);
-        Operand::Copy(Place::from(step))
+        copy(step)
     }
 
     /// Writes `source` into each element or row of the array at `destination` that `choice`
@@ -244,7 +272,8 @@ impl<'db> Builder<'db> {
     }
 
     /// The element of unit `unit` of `source` at `inner` within the unit: the one value, or
-    /// the element of the values at the unit's number times their step, then `inner`.
+    /// the element of the values whose position in each dimension is that of the unit, then
+    /// `inner`, that the dimension lines up with, times the dimension's step.
     fn unit_value(
         &mut self,
         source: &Source<'db>,
@@ -254,13 +283,22 @@ impl<'db> Builder<'db> {
     ) -> Rvalue<'db> {
         match source {
             Source::One(value) => Rvalue::Use(Operand::Copy(Place::from(*value))),
-            Source::Each(values, step) => {
-                let at = self.temporary(self.int_type(), node);
-                let unit = Operand::Copy(Place::from(unit));
-                let product = Rvalue::Binary(BinaryOperator::Multiply, unit, step.clone());
-                self.assign(Place::from(at), product, node);
-                let mut index = vec![at];
-                index.extend_from_slice(inner);
+            Source::Each(values, steps) => {
+                let mut at = vec![unit];
+                at.extend_from_slice(inner);
+                let skipped = at.len().saturating_sub(steps.len());
+                let index = at[skipped..]
+                    .iter()
+                    .zip(steps)
+                    .map(|(&position, step)| {
+                        let read = self.temporary(self.int_type(), node);
+                        let position = Operand::Copy(Place::from(position));
+                        let product =
+                            Rvalue::Binary(BinaryOperator::Multiply, position, step.clone());
+                        self.assign(Place::from(read), product, node);
+                        read
+                    })
+                    .collect();
                 Rvalue::Use(Operand::Copy(
                     values.clone().project(Projection::Index(index)),
                 ))

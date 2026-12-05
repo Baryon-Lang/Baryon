@@ -1,5 +1,5 @@
 //! Assigning to the elements or rows a mask or positions choose from an `Array` of rank 2 or
-//! more (roadmap 1.14.18), built and run: each program prints what the same lines print in
+//! more (roadmap 1.14.18 and 1.14.20), built and run: each program prints what the same lines print in
 //! `NumPy` 2.5.3, and values of the wrong count or shape panic before anything is written.
 
 use super::{baryon_build, package};
@@ -106,6 +106,64 @@ def main() -> None:
     );
 }
 
+/// Values of a lower rank broadcast over the chosen rows (roadmap 1.14.20): a rank-1 row into
+/// rows chosen by positions and by a mask, a row of one element, a column that gives each
+/// chosen row one value, one row for all, and rows of a rank-3 array: every line is `NumPy`'s.
+#[test]
+fn values_broadcast_over_chosen_rows_as_numpys() {
+    let program = "\
+def main() -> None:
+    m = Array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])
+    m[[0, 2]] = Array([10.0, 20.0, 30.0])
+    print(m)
+    m[m[:, 0] > 5.0] = Array([-1.0, -2.0, -3.0])
+    print(m)
+    m[[1]] = Array([[0.5], [0.25], [0.125]])[0, :]
+    print(m)
+    c = Array([[1, 2, 3], [4, 5, 6]])
+    c[[1, 0]] = Array([[7], [8]])
+    print(c)
+    c[[0, 1, 0]] = Array([[9, 9, 9]])
+    print(c)
+    t = Array([[[1, 2], [3, 4]], [[5, 6], [7, 8]]])
+    t[[1]] = Array([0, 1])
+    print(t)
+    t[t[:, 0, 0] > 0] = Array([[7], [8]])
+    print(t)
+";
+    let (status, printed, errors) = run("chosen-stores-broadcast", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+[[10. 20. 30.]
+ [ 4.  5.  6.]
+ [10. 20. 30.]]
+[[-1. -2. -3.]
+ [ 4.  5.  6.]
+ [-1. -2. -3.]]
+[[-1.  -2.  -3. ]
+ [ 0.5  0.5  0.5]
+ [-1.  -2.  -3. ]]
+[[8 8 8]
+ [7 7 7]]
+[[9 9 9]
+ [9 9 9]]
+[[[1 2]
+  [3 4]]
+
+ [[0 1]
+  [0 1]]]
+[[[7 7]
+  [8 8]]
+
+ [[0 1]
+  [0 1]]]
+"
+    );
+}
+
 /// Values whose count is neither the number chosen nor 1, rows of another length, a position
 /// past the first axis, and an in-place operand of another row length panic before anything
 /// is written, naming the dimension, where `NumPy` raises `ValueError` or `IndexError`.
@@ -123,6 +181,14 @@ fn stores_of_the_wrong_shape_panic() {
         (
             "g[[0, 1]] = Array([[1, 2, 3], [4, 5, 6], [7, 8, 9]])",
             "panic: array lengths differ in dimension 0: 2 and 3",
+        ),
+        (
+            "g[[0, 1]] = Array([1, 2])",
+            "panic: array lengths differ in dimension 1: 3 and 2",
+        ),
+        (
+            "g[[0, 1, 0]] = Array([[1], [2]])",
+            "panic: array lengths differ in dimension 0: 3 and 2",
         ),
         (
             "g[[0, 5]] = 1",

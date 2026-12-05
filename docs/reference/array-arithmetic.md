@@ -237,13 +237,16 @@ def main() -> None:
   sets every chosen element, `m[mask] = values` takes a rank-1 `values` with one element for
   each chosen element or one for all, and `m[mask] += x` changes them in place. For rows,
   `m[rows] = values` takes `values` of `m`'s rank and other lengths, with one row for each
-  chosen row or one for all: `g[[0, 2]] = Array([[-1, -2, -3]])` sets both rows. A count or a
-  row length that does not fit panics before anything is written, naming the dimension. A
-  row repeated among the positions keeps the last row written to it, and `m[rows] op= x`
-  changes it once, as in NumPy.
-- For now a rank-1 `values` does not broadcast over chosen rows, as NumPy's would: write it
-  as a matrix of one row, `Array([[1, 2, 3]])`. A mask of a rank between 1 and the array's,
-  which NumPy takes for the leading axes, is an error, and so is a `Fixed` array.
+  chosen row or one for all: `g[[0, 2]] = Array([[-1, -2, -3]])` sets both rows.
+- `values` of a lower rank [broadcasts](#broadcasting) over the chosen rows, as NumPy's does
+  (roadmap 1.14.20): its lengths line up with the last lengths of the rows chosen, and each is
+  that length or 1. `g[[0, 2]] = Array([-1, -2, -3])` writes one row into both, and
+  `g[[0, 2]] = Array([[7], [8]])` fills row 0 with 7 and row 2 with 8. A length that does not
+  fit panics before anything is written, naming the dimension. A row repeated among the
+  positions keeps the last row written to it, and `m[rows] op= x` changes it once, as in
+  NumPy.
+- For now a mask of a rank between 1 and the array's, which NumPy takes for the leading axes,
+  is an error, and so is a `Fixed` array.
 
 Cost: `a[positions]` is one loop and one allocation. `a[mask]` reads the mask twice, once to
 count and once to copy, so the result is allocated once at its final size. Assigning an array

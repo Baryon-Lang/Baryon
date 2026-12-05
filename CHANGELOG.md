@@ -312,6 +312,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   of a signed type panics with `integer overflow`, as `abs` of that one number does.
 - Assigning through a mask or positions works on arrays of rank 2 and more too, by the rank-1
   rules: `m[m < 0.0] = 0.0`, `m[mask] = values`, `m[rows] = rows_values` and `m[mask] += x`.
+- An array assigned to rows chosen from a matrix broadcasts over them, as in NumPy:
+  `m[[0, 2]] = row` writes one rank-1 `row` into both rows.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
