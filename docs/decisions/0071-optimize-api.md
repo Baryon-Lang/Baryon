@@ -80,3 +80,22 @@ record of their own, so SLSQP comes last and blocks nothing before it.
 - `method=` of `root_scalar`, `minimize_scalar` and `minimize` is written as a literal and picks
   an overload, under [decision 0067](0067-library-overloading.md) as amended on 2026-12-05, so
   only the methods a program names are compiled.
+
+## Amendment, 2026-12-05: a method's options are keyword arguments
+
+The chief designer chose this on 2026-12-05 at 16:01 UTC (card 87, "Keyword arguments per
+method"). SciPy's `minimize` and `minimize_scalar` take a method's settings as a dict,
+`options={"xatol": 1e-5, "maxiter": 500}`, whose values have different types. A Baryon dict
+holds one type of value, and `method=` already picks an overload (point 1's consequence above).
+
+1. **Each method's options are typed keywords on its own overload.** The overload of
+   `minimize` or `minimize_scalar` for a method takes that method's options as keyword
+   arguments with SciPy's names and defaults: `minimize(f, x0, method="Nelder-Mead",
+   xatol=1e-5, maxiter=500)`. A misspelled option or a wrong type is a compile error.
+2. **The reference shows the rewrite.** SciPy's `options={...}` call is written as keywords,
+   and the reference page says so where it lists each method's options.
+
+### Consequences
+
+- A SciPy call with `options=` is rewritten by hand, key for keyword.
+- An option another method takes is a compile error, where SciPy warns that it is unknown.
