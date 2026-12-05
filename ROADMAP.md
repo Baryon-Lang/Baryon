@@ -457,8 +457,9 @@ and 3.25.
 
 ## Phase 4: ecosystem and interop
 
-Ongoing. Automatic differentiation, distributed arrays, GPU offload, more targets, a package
-registry and a standalone IDE are candidates, each added here when it is planned. AstroBaryon,
+Ongoing. Distributed arrays, more targets, a package registry and a standalone IDE are
+candidates, each added here when it is planned. Automatic differentiation and GPU offload are
+planned with the native deep learning library (4.4). AstroBaryon,
 the astronomy library (4.2), has its own plan in the
 [AstroBaryon roadmap](docs/design/astrobaryon-roadmap.md); its rows stay here.
 
@@ -483,6 +484,12 @@ the astronomy library (4.2), has its own plan in the
 | 4.2.14 | Benchmarks against AstroPy: frame transforms and time conversions on large catalogs, FITS reads, unit-heavy code, single-threaded and parallel; added as each sub-row lands | 10 | 4.2.13 | Planned | — | — |
 | 4.2.15 | Data containers: `NDData` and `CCDData` with uncertainties, masks, units and WCS, image cutouts, and `TimeSeries` and `BinnedTimeSeries` | 45 | 3.24, 3.32, 4.2.2, 4.2.6 | Planned | — | — |
 | 4.3 | Packages: a Baryon program depends on Baryon packages outside the compiler, named with versions in a manifest, fetched and built by `baryon`; a registry comes later. The design gets its own decision record first. Needed by AstroBaryon if D.23 makes it a separate package | 8 | 1.11 | Planned | — | — |
+| 4.4 | Native deep learning library: PyTorch's capability (tensors, automatic differentiation, neural-network layers, optimizers and data loading) written in Baryon on its own arrays, in the spirit of NumBaryon and AstroBaryon, not interop with the Python package, which stays with 3.17. Added at the chief designer's request (2026-12-05); placed after AstroBaryon and before interop by the native-first order. Its name, how automatic differentiation fits ownership without a garbage collector, GPU backends and model file formats are open decisions D.26 to D.29. Weeks exclude GPU support (4.4.5) | 44 | 4.2, D.26, D.27 | Planned | — | — |
+| 4.4.1 | Study: what PyTorch offers and which parts researchers use, what maps onto Baryon's arrays, broadcasting, linear algebra and `prange` today, and what needs new compiler support (automatic differentiation, stored callables, in-place updates through borrows); ends with a design document like the [AstroBaryon roadmap](docs/design/astrobaryon-roadmap.md) and proposals for D.26 to D.29 | 3 | — | Planned | — | — |
+| 4.4.2 | CPU tensors and automatic differentiation: an n-dimensional tensor on Baryon's arrays with `f32` and `f64`, the elementwise, reduction and matrix operations, and reverse-mode gradients in the form D.27 decides, checked against finite differences and against gradients recorded from PyTorch | 20 | 4.4.1, D.27, 3.9, 3.10 | Planned | — | — |
+| 4.4.3 | Layers and optimizers: linear, convolution, normalization, dropout, activation and loss functions as composable modules, and SGD, Adam and AdamW with learning-rate schedules, validated by training small reference models to the same loss as PyTorch | 15 | 4.4.2 | Planned | — | — |
+| 4.4.4 | Data loading: datasets and batched, shuffled loaders over arrays, DataFrames and files, with parallel prefetch on `prange` | 6 | 4.4.2, 3.13, 3.14 | Planned | — | — |
+| 4.4.5 | GPU support for tensors and automatic differentiation. Waits on the chief designer's decision D.28, since Baryon's platforms today are CPU only | — | 4.4.2, D.28 | Planned | — | — |
 
 ## Releases
 
@@ -518,7 +525,8 @@ that follows is written with fast builds. Then the base libraries AstroPy relies
 image processing, distributions, missing values, record and date arrays, regular expressions,
 compression, XML, structured text, networking, ERFA and world coordinate systems; ERFA (3.31) can
 start early, since it needs little beyond what builds today. AstroBaryon, the native astronomy
-library (4.2), builds on them (chief designer, 2026-11-10). Interop with other languages comes last, after AstroBaryon: Python interop
+library (4.2), builds on them (chief designer, 2026-11-10), followed by the native deep learning
+library (4.4). Interop with other languages comes last, after AstroBaryon: Python interop
 (3.17) and C++ interop (4.1) both wait for it. Native Baryon is how most work gets done, and
 interop is only for libraries that will never be rewritten (chief designer, 2026-11-10 and
 2026-11-12). The standard library's own calls into system libraries, such as the opt-in system BLAS
@@ -599,6 +607,10 @@ Open questions from the design plan and its review. A decision is `Done` once it
 | D.23 | Where the astronomy library (4.2) lives: shipped with Baryon's standard distribution or as a separate package, which points to a package registry. Decided: in the standard distribution until a package registry exists, then its own package | — | — | Done | Chief designer | [0061](docs/decisions/0061-astrobaryon-ships-with-baryon.md), [#415](https://github.com/Baryon-Lang/Baryon/pull/415) |
 | D.24 | How close AstroBaryon's names and calls stay to AstroPy's: the same module, class, function and argument names wherever the behavior is the same, with each forced difference in the transition guide, or an API designed fresh from the standards with every call mapped in the guide. Decided: keep AstroPy's names | — | — | Done | Chief designer | [0039](docs/decisions/0039-astrobaryon-keeps-astropy-names.md), [#209](https://github.com/Baryon-Lang/Baryon/pull/209) |
 | D.25 | Branch protection on `main`: whether GitHub itself requires a pull request and a passing CI check, or the review thread's own checks stay the only gate. Decided: `main` changes only through a pull request with 0 required approvals whose `cargo xtask ci (ubuntu-24.04)` check passed; no required approvals or signed commits, which would block the threads. The chief designer applies the ruleset | — | — | Done | Chief designer | [#415](https://github.com/Baryon-Lang/Baryon/pull/415) |
+| D.26 | Name of the native deep learning library (4.4), with no "py" in it as for other adapted libraries, and whether its calls keep PyTorch's names where the behavior is the same, as AstroBaryon keeps AstroPy's (D.24) | — | 4.4.1 | Planned | Chief designer | — |
+| D.27 | How automatic differentiation is expressed in a language with ownership and no garbage collector: a recorded tape that tensors borrow, a compile-time transform of functions, or another form; decides what 4.4.2 builds and what the compiler must add | — | 4.4.1 | Planned | Chief designer | — |
+| D.28 | GPU backends for the deep learning library (4.4.5): which vendors and APIs (CUDA, Metal, Vulkan or others), or CPU only for now, given that the platforms today are Linux x86_64 and macOS arm64 CPUs | — | 4.4.1 | Planned | Chief designer | — |
+| D.29 | Whether the deep learning library reads and writes model files from other tools, such as safetensors or ONNX, and which ones | — | 4.4.1 | Planned | Chief designer | — |
 
 ## Ideas
 
