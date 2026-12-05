@@ -29,6 +29,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Types](types.md) | Numbers, number mixing, strings, collections, structs, enums, generics, type inference, constants |
 | [Values and references](values-and-references.md) | Moves, copies, borrows, and the exclusivity check, written as a decision procedure |
 | [Arrays](arrays.md) | `Array` and `Fixed`: construction, layout, indexing, slicing, whole-array arithmetic |
+| [Ranges and conversions of arrays](array-ranges.md) | `Array.arange` and `Array.linspace`, evenly spaced numbers with NumPy's bits, and `a.astype(dtype)`, an array's elements converted to another number type |
 | [Arrays of text](text-arrays.md) | `Array[str, 1]`: an array of strings stored end to end as Arrow stores text, built from a list, read by borrowing, looped over and copied |
 | [Missing values](missing-values.md) | `Array[f64 \| None, 1]`: an array whose elements may be `None`, stored as its values and one validity bit each as Arrow stores a nullable column, built from a list, read as `T \| None`, copied, with `isna` and `notna` |
 | [Missing values in a DataFrame](missing-values-in-frames.md) | A column whose field is a `T \| None`: how it is built and read, what `sort_values`, `groupby` and `merge` do with its gaps, and `dropna` and `fillna` of a frame |

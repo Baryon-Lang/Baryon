@@ -81,7 +81,6 @@ mod indices;
 mod initializer_calls;
 mod initializers;
 mod integrate;
-mod interpolation;
 mod library;
 mod loops;
 mod managers;

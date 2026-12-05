@@ -9,6 +9,12 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Arrays gain three of NumPy's most used names: `Array.arange(start, stop, step)` and
+  `Array.linspace(start, stop, num, endpoint=)`, with NumPy's results bit for bit, and
+  `a.astype(dtype)`, which converts every element to another number type. A value the new
+  type cannot hold panics, where NumPy wraps it
+  ([Evenly spaced numbers](docs/reference/array-ranges.md#evenly-spaced-numbers),
+  [Converting elements](docs/reference/array-ranges.md#converting-elements), roadmap 1.14.7).
 - The guide gains [Coming from NumPy](docs/guide/numpy.md): one analysis written in NumPy and
   again in Baryon with the same output, tables of NumPy's everyday calls beside Baryon's, and
   what NumPy does that Baryon does not do yet, with what to write instead. CI runs every

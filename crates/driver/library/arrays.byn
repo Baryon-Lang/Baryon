@@ -1,4 +1,4 @@
-"""Array functions written in Baryon (decision 0038): text tables of numbers (decision 0043).
+"""Array functions written in Baryon (decision 0038): text tables (decision 0043) and ranges.
 
 A program calls these as `Array.loadtxt(path)` and `Array.savetxt(path, a)`, with NumPy's names.
 The checker sends each call to the function here that fits: `loadtxt` for a table and
@@ -269,3 +269,106 @@ def interp(
     xs[n + 1] = xs[1] + length
     fs[n + 1] = fs[1]
     return _interp_sorted(wrapped, xs, fs, fs[0], fs[n + 1])
+
+
+def arange(stop: int) -> Array[int, 1]:
+    """`Array.arange(stop)`: `numpy.arange` of one whole number, the numbers `0, 1, …` below
+    `stop` as a new `Array[int, 1]`, empty when `stop` is not positive (roadmap 1.14.7)."""
+    return arange(0, stop, 1)
+
+
+def arange(start: int, stop: int, step: int = 1) -> Array[int, 1]:
+    """`Array.arange(start, stop, step)`: `numpy.arange` of whole numbers, `start`,
+    `start + step`, … up to but not including `stop`, as a new `Array[int, 1]`.
+
+    A negative `step` counts down. The array is empty when `stop` is not past `start` in the
+    direction of `step`. A `step` of zero panics, where NumPy raises `ZeroDivisionError`.
+    """
+    assert step != 0, "division by zero"
+    count = 0
+    if step > 0 and stop > start:
+        count = (stop - start + step - 1) // step
+    elif step < 0 and stop < start:
+        count = (start - stop - step - 1) // -step
+    result: Array[int, 1] = Array.zeros(count)
+    value = start
+    for i in range(count):
+        result[i] = value
+        if i + 1 < count:
+            value += step
+    return result
+
+
+def arange(stop: f64) -> Array[f64, 1]:
+    """`Array.arange(stop)` of a float: `0.0, 1.0, …` below `stop`, as a new `Array[f64, 1]`."""
+    return arange(0.0, stop, 1.0)
+
+
+def arange(start: f64, stop: f64, step: f64 = 1.0) -> Array[f64, 1]:
+    """`Array.arange(start, stop, step)` of floats: `numpy.arange`, with NumPy's bits, as a new
+    `Array[f64, 1]`.
+
+    The length is `(stop - start) / step` rounded up, so with a `step` that is not exact in
+    binary, such as `0.1`, the last element can pass `stop`, as in NumPy; `Array.linspace`
+    is the function for a known number of points. The first two elements are `start` and
+    `start + step`, and element `i` after them is `start + i * delta`, where `delta` is
+    `(start + step) - start`, NumPy's own sums. A length that is not a number panics with
+    NumPy's message, and so does an infinite one, which a `step` of zero gives.
+    """
+    span = (stop - start) / step
+    assert span == span, "arange: cannot compute length"
+    assert span < 9.0e18, "Maximum allowed size exceeded"
+    count = 0
+    if span > 0.0:
+        count = int(span)
+        if f64(count) < span:
+            count += 1
+    result = Array.zeros(count)
+    delta = (start + step) - start
+    for i in range(count):
+        if i == 0:
+            result[i] = start
+        elif i == 1:
+            result[i] = start + step
+        else:
+            result[i] = start + f64(i) * delta
+    return result
+
+
+def linspace(start: f64, stop: f64, num: int = 50, endpoint: bool = True) -> Array[f64, 1]:
+    """`Array.linspace(start, stop, num)`: `numpy.linspace`, `num` points spaced evenly from
+    `start` to `stop`, with NumPy's bits, as a new `Array[f64, 1]`.
+
+    With `endpoint=False` the points stop one step short of `stop`. The last point of a
+    closed interval is `stop` itself, and each other point `i` is `i * step + start`, where
+    `step` is `(stop - start)` over the number of intervals. `num` of zero gives an empty
+    array and of one gives `[start]`. A negative `num` panics, where NumPy raises `ValueError`.
+    """
+    assert num >= 0, "Number of samples must be non-negative."
+    result = Array.zeros(num)
+    intervals = num - 1 if endpoint else num
+    delta = stop - start
+    step = delta / f64(intervals) if intervals > 0 else delta
+    for i in range(num):
+        if intervals > 0 and step == 0.0:
+            result[i] = f64(i) / f64(intervals) * delta + start
+        else:
+            result[i] = f64(i) * step + start
+    if endpoint and num > 1:
+        result[num - 1] = stop
+    return result
+
+
+def linspace(start: int, stop: int, num: int = 50, endpoint: bool = True) -> Array[f64, 1]:
+    """`Array.linspace` of two whole numbers, converted to `f64` as NumPy converts them."""
+    return linspace(f64(start), f64(stop), num, endpoint)
+
+
+def linspace(start: int, stop: f64, num: int = 50, endpoint: bool = True) -> Array[f64, 1]:
+    """`Array.linspace` from a whole number to a float."""
+    return linspace(f64(start), stop, num, endpoint)
+
+
+def linspace(start: f64, stop: int, num: int = 50, endpoint: bool = True) -> Array[f64, 1]:
+    """`Array.linspace` from a float to a whole number."""
+    return linspace(start, f64(stop), num, endpoint)

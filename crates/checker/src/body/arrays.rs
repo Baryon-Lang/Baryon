@@ -11,6 +11,8 @@
 //! - `a.sum(axis=k)`, `a.min(axis=k)` and `a.max(axis=k)` are in the `axes` module.
 //! - `a.mean()`, `a.var()` and `a.std()` are in the `statistics` module.
 
+mod ranges;
+
 use super::calls::Arguments;
 use super::{Body, relations};
 use crate::forms::is_copy;
@@ -23,8 +25,8 @@ const FIXED_METHODS: &str =
 
 /// The methods version 0 defines on an `Array`, for messages.
 const ARRAY_METHODS: &str = concat!(
-    "`copy`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, ",
-    "`tobytes` and, for one dimension, `argsort`, `unique` and `nunique`"
+    "`copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, ",
+    "`tofile`, `tobytes` and, for one dimension, `argsort`, `unique` and `nunique`"
 );
 
 impl<'db> Body<'db> {
@@ -44,7 +46,7 @@ impl<'db> Body<'db> {
             "savetxt" => return self.array_savetxt(node, arguments),
             "load" => return self.array_load(node, arguments, expected),
             "save" => return self.array_save(node, arguments),
-            "interp" => return self.array_interp(node, arguments),
+            "interp" | "arange" | "linspace" => return self.array_library(node, name, arguments),
             _ => {}
         }
         if !matches!(name, "zeros" | "ones" | "fill") {
@@ -361,8 +363,8 @@ impl<'db> Body<'db> {
             _ => return None,
         };
         let is_array = matches!(base.kind(self.db), TypeKind::Array { .. });
-        if is_array && matches!(name, "tofile" | "tobytes") {
-            return Some(self.array_raw(node, name, element, arguments));
+        if is_array && matches!(name, "tofile" | "tobytes" | "astype") {
+            return Some(self.array_only(node, name, base, arguments));
         }
         if name == "decode" && is_array {
             return Some(self.decode(node, base, arguments));

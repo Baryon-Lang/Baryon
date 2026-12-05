@@ -128,17 +128,18 @@ Everything else, `mean(axis=0)`, broadcasting `readings - hourly`, the compariso
 | `np.ones(3, dtype=np.int64)` | `Array.ones(3, i64)` |
 | `np.full(3, 7.5)` | `Array.fill(3, 7.5)` |
 | `np.array([3, 1, 2])` | `Array([3, 1, 2])`, an `Array[int, 1]` |
-| `np.arange(5)` | `Array([i for i in range(5)])` |
-| `np.linspace(0.0, 1.0, 5)` | `Array([f64(i) / 4.0 for i in range(5)])` |
-| `counts.astype(float)` | `Array([f64(c) for c in counts])` |
+| `np.arange(5)`, `np.arange(0.0, 1.0, 0.25)` | `Array.arange(5)`, `Array.arange(0.0, 1.0, 0.25)` |
+| `np.linspace(0.0, 1.0, 5)` | `Array.linspace(0.0, 1.0, 5)` |
+| `counts.astype(float)` | `counts.astype(float)` |
 | `np.empty(n)` | `Array.zeros(n)`: there are no uninitialized arrays |
 | `np.loadtxt`, `np.savetxt`, `np.load`, `np.save` | `Array.loadtxt`, `Array.savetxt`, `Array.load`, `Array.save` ([Data files](../reference/data-files.md)) |
 
 The element type is `f64` unless the values, a second argument such as `i64`, or the type the
-variable is declared with say otherwise: `masses: Array[f32, 1] = Array.zeros(n)`. A comprehension
-over `range` stands in for `arange` and `linspace`. `linspace(start, stop, n)` itself is
-`start + i * step` with `step = (stop - start) / (n - 1)`, and its last point set to `stop`, so
-writing it that way gives NumPy's bits.
+variable is declared with say otherwise: `masses: Array[f32, 1] = Array.zeros(n)`.
+`Array.arange` and `Array.linspace` give NumPy's bits
+([Evenly spaced numbers](../reference/array-ranges.md#evenly-spaced-numbers)). `astype`
+converts each element as NumPy does while the value fits the new type, and panics where NumPy
+would wrap it ([Converting elements](../reference/array-ranges.md#converting-elements)).
 
 File `making/main.byn`:
 
@@ -152,11 +153,11 @@ def main():
     counts = Array([3, 1, 2])
     print(counts, counts / 2)
 
-    # NumPy's arange, linspace and astype, written as comprehensions.
-    steps = Array([i for i in range(5)])
-    grid = Array([f64(i) / 4.0 for i in range(5)])
+    # NumPy's arange, linspace and astype, under the same names.
+    steps = Array.arange(5)
+    grid = Array.linspace(0.0, 1.0, 5)
     print(steps, grid)
-    print(Array([f64(c) for c in counts]))
+    print(counts.astype(float))
 
     # A function of each element: NumPy's sin(x) and abs(x).
     x = Array([0.0, 0.5, -1.0])
@@ -250,8 +251,6 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | --- | --- |
 | `np.sin(a)` and every other function of each element | A loop, or `Array([sin(v) for v in a])` |
 | `np.abs(a)` | A loop; for the largest magnitude, `max(a.max(), -a.min())` |
-| `np.arange`, `np.linspace` | A comprehension over `range` |
-| `a.astype(f32)` | `Array([f32(v) for v in a])` |
 | `a.argmax()`, `a.cumsum()`, `np.diff(a)` | A loop |
 | `a.T`, `a.reshape(...)`, `np.concatenate`, `np.stack` | A loop into an array of the new shape |
 | `np.array([[...], [...]])` | `Array.zeros(shape)`, then one row at a time |
