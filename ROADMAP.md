@@ -521,22 +521,22 @@ interoperability comes late, after native language capability and native librari
 way to wrap Baryon in Python. A self-hosted compiler stays a non-goal, as the
 [design plan](docs/design/language-design-plan.md) says.
 
-After the real-data checkpoint (R.3), native capability comes before compile speed (chief designer, 2026-11-10): speed of the
-compiled code (3.1, 3.2, 3.3), then broadcasting and axis reductions (3.9), linear algebra and FFT
-(3.10), statistics (3.16), file formats (3.14), DataFrame (3.13) and plotting (3.15). Phase 2's
-faster compiling comes right after plotting (chief designer, 2026-11-12), so the long library work
-that follows is written with fast builds. Then the base libraries AstroPy relies on, as Baryon's own
-(3.18 to 3.32): special functions, integration, optimization, interpolation, spatial search and
-image processing, distributions, missing values, record and date arrays, regular expressions,
-compression, XML, structured text, networking, ERFA and world coordinate systems; ERFA (3.31) can
-start early, since it needs little beyond what builds today. AstroBaryon, the native astronomy
-library (4.2), builds on them (chief designer, 2026-11-10), followed by GPU computing for arrays
-(4.5) and the native deep learning library on it (4.4). Interop with other languages comes last,
-after AstroBaryon: Python interop (3.17) and C++ interop (4.1) both wait for it. Native Baryon is how most work gets done, and
-interop is only for libraries that will never be rewritten (chief designer, 2026-11-10 and
-2026-11-12). The standard library's own calls into system libraries, such as the opt-in system BLAS
-of `--blas` (3.10.2), are internal and not interop
-([decision 0012](docs/decisions/0012-no-ffi-in-mvp.md)).
+After the real-data checkpoint (R.3), native capability comes before compile speed (chief designer,
+2026-11-10): speed of the compiled code (3.1, 3.2, 3.3), then broadcasting and axis reductions
+(3.9), linear algebra and FFT (3.10), statistics (3.16), file formats (3.14), DataFrame (3.13) and
+plotting (3.15). Phase 2's faster compiling comes right after plotting (chief designer, 2026-11-12),
+so the long library work that follows is written with fast builds. Then the base libraries AstroPy
+relies on, as Baryon's own (3.18 to 3.32): special functions, integration, optimization,
+interpolation, spatial search and image processing, distributions, missing values, record and date
+arrays, regular expressions, compression, XML, structured text, networking, ERFA and world
+coordinate systems; ERFA (3.31) can start early, since it needs little beyond what builds today.
+AstroBaryon, the native astronomy library (4.2), builds on them (chief designer, 2026-11-10),
+followed by GPU computing for arrays (4.5) and the native deep learning library on it (4.4). Interop
+with other languages comes last, after AstroBaryon: Python interop (3.17) and C++ interop (4.1) both
+wait for it. Native Baryon is how most work gets done, and interop is only for libraries that will
+never be rewritten (chief designer, 2026-11-10 and 2026-11-12). The standard library's own calls
+into system libraries, such as the opt-in system BLAS of `--blas` (3.10.2), are internal and not
+interop ([decision 0012](docs/decisions/0012-no-ffi-in-mvp.md)).
 
 | ID | Item | Weeks | Depends on | Status | Owner | Link |
 | --- | --- | --- | --- | --- | --- | --- |
