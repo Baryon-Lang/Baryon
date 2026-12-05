@@ -531,8 +531,8 @@ image processing, distributions, missing values, record and date arrays, regular
 compression, XML, structured text, networking, ERFA and world coordinate systems; ERFA (3.31) can
 start early, since it needs little beyond what builds today. AstroBaryon, the native astronomy
 library (4.2), builds on them (chief designer, 2026-11-10), followed by GPU computing for arrays
-(4.5) and the native deep learning library on it (4.4). Interop with other languages comes last, after AstroBaryon: Python interop
-(3.17) and C++ interop (4.1) both wait for it. Native Baryon is how most work gets done, and
+(4.5) and the native deep learning library on it (4.4). Interop with other languages comes last,
+after AstroBaryon: Python interop (3.17) and C++ interop (4.1) both wait for it. Native Baryon is how most work gets done, and
 interop is only for libraries that will never be rewritten (chief designer, 2026-11-10 and
 2026-11-12). The standard library's own calls into system libraries, such as the opt-in system BLAS
 of `--blas` (3.10.2), are internal and not interop
