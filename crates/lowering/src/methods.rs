@@ -62,6 +62,13 @@ impl<'db> Builder<'db> {
             }
             ("round", [array]) if fixed => self.fixed_round(place, *array, node),
             ("round", [array]) => self.array_round(place, *array, node),
+            ("round", [array, decimals]) if !fixed => {
+                self.array_round_to(place, (*array, *decimals), node);
+            }
+            ("clip", [array, low, high]) if !fixed => {
+                self.array_clip(place, (*array, *low, *high), node);
+            }
+            ("nonzero", [array]) if !fixed => self.array_nonzero(place, *array, node),
             ("fill", [array, value]) => self.array_fill(place, (*array, *value), node),
             ("tofile", [array, path]) if !fixed => self.array_tofile(place, *array, *path, node),
             ("tobytes", [array]) if !fixed => self.array_tobytes(place, *array, node),

@@ -1,0 +1,283 @@
+//! `NumPy`'s array methods `a.clip(lo, hi)`, `a.round(decimals)` and `a.nonzero()` (roadmap
+//! 1.14.12), with `NumPy`'s results bit for bit.
+//!
+//! `clip` and `round` work on arrays of any rank, so each writes a loop nest over a new array
+//! of the receiver's shape. `nonzero` is the function of that name in `<std>/arrays.byn`,
+//! generic over the element type, as `argmax` is.
+
+use crate::builder::Builder;
+use mir::{
+    BinaryOperator, Constant, ConstantValue, Local, MathFunction, Operand, Place, Projection,
+    Rvalue,
+};
+use syntax::NodeId;
+use types::{Primitive, Type, TypeKind};
+
+impl<'db> Builder<'db> {
+    /// `a.clip(lo, hi)` into `place`: a new array of `a`'s shape whose elements are `a`'s,
+    /// raised to `lo` and then lowered to `hi`, as `NumPy`'s `minimum(maximum(a, lo), hi)`.
+    ///
+    /// The elements are converted to the result's element type first, which is a float type
+    /// when the bounds are floats and `a` holds whole numbers. A NaN element stays NaN, and a
+    /// NaN bound makes every element NaN, as `NumPy`'s `maximum` and `minimum` give. When `lo`
+    /// is above `hi` every element is `hi`.
+    ///
+    /// Cost: one allocation and one pass over the elements.
+    pub(crate) fn array_clip(
+        &mut self,
+        place: Place,
+        (array, low, high): (NodeId, NodeId, NodeId),
+        node: NodeId,
+    ) {
+        let (from, to) = (self.ty(array), self.ty(node));
+        let (source_element, element) = (self.element(from), self.element(to));
+        let float = self.is_float(element);
+        let low = self.operand_as(low, element);
+        let low = self.held(element, low, node);
+        let high = self.operand_as(high, element);
+        let high = self.held(element, high, node);
+        let boolean = self.boolean_type();
+        let (low_nan, high_nan) = if float {
+            (
+                Some(self.is_nan(low, boolean, node)),
+                Some(self.is_nan(high, boolean, node)),
+            )
+        } else {
+            (None, None)
+        };
+        let source = self.borrow(array);
+        let lengths: Vec<Operand<'db>> = (0..self.rank(from))
+            .map(|dimension| self.length(&source, from, dimension, node))
+            .collect();
+        let result = self.temporary(to, node);
+        self.assign(
+            Place::from(result),
+            Rvalue::NewArray(to, lengths.clone()),
+            node,
+        );
+        let value = self.temporary(element, node);
+        let past = self.temporary(boolean, node);
+        self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
+            let index = Projection::Index(indices.to_vec());
+            let read = Operand::Copy(source.clone().project(index.clone()));
+            let read = if source_element == element {
+                Rvalue::Use(read)
+            } else {
+                Rvalue::Convert(read, element)
+            };
+            builder.assign(Place::from(value), read, node);
+            let bounds = [
+                (BinaryOperator::Less, &low, low_nan),
+                (BinaryOperator::Greater, &high, high_nan),
+            ];
+            for (operator, bound, nan) in bounds {
+                let current = Operand::Copy(Place::from(value));
+                let test = Rvalue::Binary(operator, current, Operand::Copy(Place::from(*bound)));
+                builder.assign(Place::from(past), test, node);
+                if let Some(nan) = nan {
+                    let either = Rvalue::Binary(
+                        BinaryOperator::BitOr,
+                        Operand::Copy(Place::from(past)),
+                        Operand::Copy(Place::from(nan)),
+                    );
+                    builder.assign(Place::from(past), either, node);
+                }
+                let (replace, join) = (builder.new_block(), builder.new_block());
+                builder.branch(Operand::Copy(Place::from(past)), (replace, join), node);
+                builder.start(replace);
+                let bound = Rvalue::Use(Operand::Copy(Place::from(*bound)));
+                builder.assign(Place::from(value), bound, node);
+                builder.terminate(mir::TerminatorKind::Goto(join), node);
+                builder.start(join);
+            }
+            let at = Place::from(result).project(index);
+            builder.assign(at, Rvalue::Use(Operand::Copy(Place::from(value))), node);
+        });
+        let moved = self.take(Place::from(result), to);
+        self.assign(place, Rvalue::Use(moved), node);
+    }
+
+    /// `a.round(decimals)` into `place`: a new array of `a`'s shape with each element rounded
+    /// to `decimals` places, half to even, as `NumPy` rounds: with `f` ten to the power of
+    /// `|decimals|`, `rint(x * f) / f` when `decimals` is 0 or more and `rint(x / f) * f` when
+    /// it is less. `f` is a float made by multiplying 1 by 10 that many times, which is the
+    /// value `NumPy` uses, exact up to 22 places.
+    ///
+    /// Whole numbers are copied when `decimals` is 0 or more. Otherwise they are rounded as
+    /// `NumPy` rounds them, through an `f64`, so a value past 2**53 rounds as that float does,
+    /// and the result converts back, panicking where it does not fit.
+    ///
+    /// Cost: one allocation and one pass over the elements, plus `|decimals|` multiplications.
+    pub(crate) fn array_round_to(
+        &mut self,
+        place: Place,
+        (array, decimals): (NodeId, NodeId),
+        node: NodeId,
+    ) {
+        let ty = self.ty(array);
+        let element = self.element(ty);
+        let int = self.int_type();
+        let decimals = self.operand_as(decimals, int);
+        let decimals = self.held(int, decimals, node);
+        let float = if self.is_float(element) {
+            element
+        } else {
+            Type::new(
+                self.db,
+                TypeKind::Primitive(Primitive::Float(types::Float::F64)),
+            )
+        };
+        let (scale, negative) = self.power_of_ten(decimals, float, node);
+        let source = self.borrow(array);
+        let lengths: Vec<Operand<'db>> = (0..self.rank(ty))
+            .map(|dimension| self.length(&source, ty, dimension, node))
+            .collect();
+        let result = self.temporary(ty, node);
+        self.assign(
+            Place::from(result),
+            Rvalue::NewArray(ty, lengths.clone()),
+            node,
+        );
+        let whole = !self.is_float(element);
+        let value = self.temporary(float, node);
+        self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
+            let index = Projection::Index(indices.to_vec());
+            let read = Operand::Copy(source.clone().project(index.clone()));
+            let at = Place::from(result).project(index);
+            let join = builder.new_block();
+            if whole {
+                // Whole numbers with `decimals` of 0 or more keep their value.
+                let (keep, round) = (builder.new_block(), builder.new_block());
+                builder.branch(Operand::Copy(Place::from(negative)), (round, keep), node);
+                builder.start(keep);
+                builder.assign(at.clone(), Rvalue::Use(read.clone()), node);
+                builder.terminate(mir::TerminatorKind::Goto(join), node);
+                builder.start(round);
+            }
+            let read = if whole {
+                Rvalue::Convert(read, float)
+            } else {
+                Rvalue::Use(read)
+            };
+            builder.assign(Place::from(value), read, node);
+            builder.scaled_round(value, (scale, negative), node);
+            let rounded = Operand::Copy(Place::from(value));
+            let written = if whole {
+                Rvalue::Convert(rounded, element)
+            } else {
+                Rvalue::Use(rounded)
+            };
+            builder.assign(at, written, node);
+            builder.terminate(mir::TerminatorKind::Goto(join), node);
+            builder.start(join);
+        });
+        let moved = self.take(Place::from(result), ty);
+        self.assign(place, Rvalue::Use(moved), node);
+    }
+
+    /// `a.nonzero()` on a rank-1 `Array` of numbers or `bool`s, into `place`: a call of
+    /// `nonzero` in `<std>/arrays.byn`, which gives a tuple of one array, the positions of the
+    /// elements that are not zero. `bool`s go as `i64`s, 0 and 1, as `argmax` sends them.
+    pub(crate) fn array_nonzero(&mut self, place: Place, array: NodeId, node: NodeId) {
+        let (source, returns) = (self.borrow(array), self.ty(node));
+        let element = self.element(self.ty(array));
+        let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
+        let walked = if flag { self.int_type() } else { element };
+        let source = self.converted(source, element, walked, node);
+        let Some(result) = self.frame_call("nonzero", vec![walked], vec![source], returns, node)
+        else {
+            return;
+        };
+        let moved = self.take(Place::from(result), returns);
+        self.assign(place, Rvalue::Use(moved), node);
+    }
+
+    /// Rounds the float in `value` in place, half to even, at the scale `NumPy` uses:
+    /// `rint(value * scale) / scale`, or `rint(value / scale) * scale` when `negative` holds.
+    fn scaled_round(&mut self, value: Local, (scale, negative): (Local, Local), node: NodeId) {
+        let copy = |local: Local| Operand::Copy(Place::from(local));
+        let (up, down, join) = (self.new_block(), self.new_block(), self.new_block());
+        self.branch(copy(negative), (down, up), node);
+        let orders = [
+            (up, BinaryOperator::Multiply, BinaryOperator::Divide),
+            (down, BinaryOperator::Divide, BinaryOperator::Multiply),
+        ];
+        for (block, first, second) in orders {
+            self.start(block);
+            let scaled = Rvalue::Binary(first, copy(value), copy(scale));
+            self.assign(Place::from(value), scaled, node);
+            self.math_call(
+                Place::from(value),
+                MathFunction::RoundEven,
+                vec![copy(value)],
+                node,
+            );
+            let back = Rvalue::Binary(second, copy(value), copy(scale));
+            self.assign(Place::from(value), back, node);
+            self.terminate(mir::TerminatorKind::Goto(join), node);
+        }
+        self.start(join);
+    }
+
+    /// Ten to the power of `|decimals|` as the float type `float`, made as `NumPy` makes it by
+    /// multiplying 1 by 10 that many times in an `f64`, and whether `decimals` is negative.
+    fn power_of_ten(&mut self, decimals: Local, float: Type<'db>, node: NodeId) -> (Local, Local) {
+        let (int, boolean) = (self.int_type(), self.boolean_type());
+        let double = Type::new(
+            self.db,
+            TypeKind::Primitive(Primitive::Float(types::Float::F64)),
+        );
+        let copy = |local: Local| Operand::Copy(Place::from(local));
+        let integer = |value: i128| {
+            Operand::Constant(Constant {
+                ty: int,
+                value: ConstantValue::Integer(value),
+            })
+        };
+        let negative = self.temporary(boolean, node);
+        let less = Rvalue::Binary(BinaryOperator::Less, copy(decimals), integer(0));
+        self.assign(Place::from(negative), less, node);
+        let count = self.temporary(int, node);
+        self.assign(Place::from(count), Rvalue::Use(copy(decimals)), node);
+        let (flip, counted) = (self.new_block(), self.new_block());
+        self.branch(copy(negative), (flip, counted), node);
+        self.start(flip);
+        let flipped = Rvalue::Binary(BinaryOperator::Subtract, integer(0), copy(decimals));
+        self.assign(Place::from(count), flipped, node);
+        self.terminate(mir::TerminatorKind::Goto(counted), node);
+        self.start(counted);
+        let power = self.temporary(double, node);
+        let one = Operand::Constant(Constant {
+            ty: double,
+            value: ConstantValue::Float(1.0_f64.to_bits()),
+        });
+        self.assign(Place::from(power), Rvalue::Use(one), node);
+        let ten = Operand::Constant(Constant {
+            ty: double,
+            value: ConstantValue::Float(10.0_f64.to_bits()),
+        });
+        self.loop_nest(&[copy(count)], &mut Vec::new(), node, &mut |builder, _| {
+            let times = Rvalue::Binary(BinaryOperator::Multiply, copy(power), ten.clone());
+            builder.assign(Place::from(power), times, node);
+        });
+        if float == double {
+            return (power, negative);
+        }
+        let scale = self.temporary(float, node);
+        self.assign(
+            Place::from(scale),
+            Rvalue::Convert(copy(power), float),
+            node,
+        );
+        (scale, negative)
+    }
+
+    /// Whether the float in `value` is NaN, `value != value`, as a new local of `boolean`.
+    fn is_nan(&mut self, value: Local, boolean: Type<'db>, node: NodeId) -> Local {
+        let copy = Operand::Copy(Place::from(value));
+        let local = self.temporary(boolean, node);
+        let test = Rvalue::Binary(BinaryOperator::NotEqual, copy.clone(), copy);
+        self.assign(Place::from(local), test, node);
+        local
+    }
+}

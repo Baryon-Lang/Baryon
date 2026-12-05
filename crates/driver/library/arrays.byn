@@ -443,3 +443,21 @@ def cumprod[T: Number](a: Array[T, 1]) -> Array[T, 1]:
         else:
             result[i] = result[i - 1] * a[i]
     return result
+
+
+def nonzero[T: Number](a: Array[T, 1]) -> tuple[Array[int, 1]]:
+    """`a.nonzero()`: the positions of the elements of a rank-1 array that are not zero, in
+    rising order, as a tuple of one array, as NumPy gives one array for each dimension. A NaN
+    is not zero, and `-0.0` is. It reads the array twice: once to count, once to fill."""
+    zero = T(0)
+    count = 0
+    for i in range(len(a)):
+        if a[i] != zero:
+            count += 1
+    result = Array.zeros(count, int)
+    at = 0
+    for i in range(len(a)):
+        if a[i] != zero:
+            result[at] = i
+            at += 1
+    return (result,)

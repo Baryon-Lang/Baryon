@@ -24,6 +24,9 @@ set.
 | `a.unique()`, `a.nunique()` | The distinct elements of a rank-1 `Array` in the order they first appear, and how many there are. See [Distinct elements](#distinct-elements) |
 | `a.astype(dtype)` | A new array of the same shape with each element converted to `dtype`, as NumPy's `astype` gives; an `Array` only. See [Converting elements](array-ranges.md#converting-elements) |
 | `a.round()` | A new array with each element rounded to the nearest whole number, ties to even |
+| `a.round(decimals)` | A new array with each element rounded to `decimals` places, NumPy's bits. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
+| `a.clip(lo, hi)` | A new array with each element raised to `lo` and lowered to `hi`, of any rank. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
+| `a.nonzero()` | The positions of the elements of a rank-1 `Array` that are not zero, as a tuple of one `Array[i64, 1]`. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
 | `a.fill(value)` | Sets every element to `value`; `a` must be changeable |
 | `a.tofile(path)` | Writes every element to a binary file, as NumPy's `tofile` does; an `Array` only. See [Array files](files-and-processes.md#array-files) |
 | `a.tobytes()` | The elements' bytes as a new `Array[u8, 1]`, as NumPy's `tobytes` gives; an `Array` only. See [Bytes as numbers](array-functions.md#bytes-as-numbers) |
@@ -90,6 +93,44 @@ def main() -> None:
   `grid[:, 0]`, is a rank-1 array.
 - **Cost**: one pass each; `cumsum`, `cumprod` and `diff` allocate their result, and an array
   of `bool`s is first copied as `i64`s.
+
+### Clipping, rounding and nonzero
+
+`a.clip(lo, hi)`, `a.round(decimals)` and `a.nonzero()` are NumPy's methods of those names
+(roadmap 1.14.12), with NumPy's results bit for bit.
+
+```python
+import math
+
+
+def main() -> None:
+    grid = Array([[0.125, -3.0], [2.675, math.nan]])
+    print(grid.clip(0.0, 1.0))           # [[0.125 0.   ] [1.      nan]]
+    print(grid.round(2))                 # [[ 0.12 -3.  ] [ 2.68   nan]]
+    print(Array([1234.5, 1250.0]).round(-2))   # [1200. 1200.]
+    print(Array([15, 25, 14]).round(-1))       # [20 20 10]
+    (wet,) = Array([0.0, 1.5, 0.0, 2.0]).nonzero()
+    print(wet)                           # [1 3]
+```
+
+- **`clip` raises each element to `lo`, then lowers it to `hi`**, NumPy's
+  `minimum(maximum(a, lo), hi)`, so when `lo` is above `hi` every element is `hi`. A NaN
+  element stays NaN, and a NaN bound makes every element NaN, as in NumPy. Whole numbers with a
+  float bound give an array of `f64`, as NumPy promotes them; otherwise the result keeps the
+  element type. NumPy's one-sided `clip(None, hi)` and the `min=` and `max=` keywords are not
+  built yet.
+- **`round(decimals)` rounds half to even at NumPy's scale**: with `f` ten to the power of
+  `|decimals|`, it computes `rint(x * f) / f`, or `rint(x / f) * f` for negative `decimals`, so
+  `2.675` rounds to `2.68` and the bits match NumPy's, where Python's `round(2.675, 2)` gives
+  `2.67`, rounding the exact binary value instead. `decimals` may be given as `decimals=`.
+  Whole numbers are copied for `decimals` of 0 or more and rounded to tens, hundreds and so on
+  for negative ones, through an `f64` as NumPy does, so a value past `2**53` rounds as that
+  float does; a result that does not fit the element type panics, where NumPy wraps.
+- **`nonzero` gives a tuple of one array**, as NumPy gives one array of positions for each
+  dimension. A NaN is not zero; `-0.0` is. It takes arrays of numbers and of `bool`s, of rank 1
+  only for now.
+- **Complex numbers** are a compile error for all three, and `bool`s for `clip` and `round`.
+- **Cost**: one pass and one new array each; `nonzero` reads the array twice, once to count.
 
 ### Sorting positions
 

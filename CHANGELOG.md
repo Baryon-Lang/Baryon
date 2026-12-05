@@ -245,6 +245,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   written out, as `np.array` does: the rank is the depth of the nesting and the shape is read
   from the lists. A ragged literal is a compile error. A list of lists held in a variable does
   not build yet.
+- Arrays have NumPy's `a.clip(lo, hi)` and `a.round(decimals)`, of any rank, and
+  `a.nonzero()` of rank-1 arrays, with NumPy's results bit for bit.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

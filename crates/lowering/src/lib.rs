@@ -341,6 +341,7 @@ mod matrix;
 mod methods;
 mod nested_arrays;
 mod netcdf;
+mod numpy_methods;
 mod operators;
 mod optional_arithmetic;
 mod optional_arrays;

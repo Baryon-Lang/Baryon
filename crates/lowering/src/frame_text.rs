@@ -334,8 +334,8 @@ impl<'db> Builder<'db> {
     /// `<std>/frame_parquet_text.byn`, `<std>/frame_parquet_types.byn`,
     /// `<std>/frame_parquet_whole.byn`, `<std>/frame_parquet_put.byn` and
     /// `<std>/frame_parquet_write.byn`, or, last, `<std>/arrays.byn`, whose `argmax`,
-    /// `argmin`, `cumsum` and `cumprod` are the array methods of those names, defines at its
-    /// top level. Costs one pass over the
+    /// `argmin`, `cumsum`, `cumprod` and `nonzero` are the array methods of those names,
+    /// defines at its top level. Costs one pass over the
     /// top-level statements of each file looked in.
     pub(crate) fn frame_function(&self, name: &str) -> Option<Item<'db>> {
         [
