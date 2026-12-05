@@ -250,6 +250,10 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/interpolate_splrep.byn"),
     ),
     (
+        "<std>/interpolate_univariate.byn",
+        include_str!("../library/interpolate_univariate.byn"),
+    ),
+    (
         "<std>/integrate_quadpack.byn",
         include_str!("../library/integrate_quadpack.byn"),
     ),

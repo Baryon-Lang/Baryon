@@ -1,0 +1,386 @@
+"""`UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline` for
+`interpolate` (roadmap 3.21.4): SciPy's object interface to FITPACK's `curfit`, the classes
+AstroPy fits and smooths with.
+
+Each class fits its spline when it is built and keeps it, with the data, in an embedded
+`FitpackSpline`, whose methods are the class's own: a call evaluates through FITPACK's `splev`,
+`integral` through `splint`, and `set_smoothing_factor` fits again. SciPy's subclasses become
+three structs, since Baryon has no inheritance. Every step follows SciPy 1.18's `_fitpack2.py`
+and `dfitpack.c`, so knots, coefficients and values have SciPy's bits.
+
+The compiler reads this file for `<std>/interpolate.byn`, which re-exports the three classes
+(decision 0062); a program cannot import it.
+"""
+
+from math import isfinite
+from interpolate_bspline import splint
+from interpolate_curfit import curfit
+from interpolate_fitpack import fpchec
+from interpolate_splrep import evaluate_tck
+
+
+class FitpackSpline(Struct):
+    """A spline FITPACK's `curfit` fitted, with the data it came from: the part the three
+    univariate spline classes share, SciPy's `UnivariateSpline._data` and `_eval_args`.
+    Built only by those classes."""
+
+    # The points, values and weights the spline was fitted to, kept for `set_smoothing_factor`.
+    x: Array[f64, 1]
+    y: Array[f64, 1]
+    w: Array[f64, 1]
+    # The ends of the approximation interval, `bbox`.
+    xb: f64
+    xe: f64
+    # The degree.
+    k: int
+    # The smoothing factor of the last fit; `len(x)` when none was given.
+    s: f64
+    # The `n` knots and `n` coefficients, the last `k + 1` of them 0, as `splev` takes them.
+    t: Array[f64, 1]
+    c: Array[f64, 1]
+    # The weighted sum of squared residuals of the fit.
+    fp: f64
+    # FITPACK's flag for the fit: 0, -1 for an interpolating spline, -2 for the least-squares
+    # polynomial, and 1 to 3 where the fit is not the one asked for.
+    ier: int
+    # What a point outside the knots gives: 0 extrapolates, 1 gives 0, 2 panics, 3 the end value.
+    ext: int
+    # The room for knots the last fit had, FITPACK's `nest`; a new smoothing factor starts with
+    # the same.
+    nest: int
+
+    def __call__(self, x: f64, nu: int = 0, ext: int | None = None) -> f64:
+        """The spline's `nu`-th derivative at `x`, SciPy's `UnivariateSpline.__call__` on one
+        point, through FITPACK's `splev` or, for `nu > 0`, `splder`. `ext` overrides the
+        spline's own mode for this call.
+
+        Panics with SciPy's message for an `ext` outside 0 to 3, a `nu` outside 0 to `k`, or a
+        point outside the knots with `ext=2`."""
+        mode = self.ext
+        if ext is not None:
+            assert 0 <= ext and ext <= 3, f"Unknown extrapolation mode {ext}."
+            mode = ext
+        return evaluate_tck(self.t, self.c, self.k, x, nu, mode)
+
+    def get_knots(self) -> Array[f64, 1]:
+        """The knots from `t[k]` to `t[n - k - 1]`: the ends of the interval and the interior
+        knots, SciPy's `get_knots`."""
+        n = len(self.t)
+        knots: Array[f64, 1] = Array.zeros(n - 2 * self.k)
+        for i in range(n - 2 * self.k):
+            knots[i] = self.t[self.k + i]
+        return knots
+
+    def get_coeffs(self) -> Array[f64, 1]:
+        """The `n - k - 1` B-spline coefficients, SciPy's `get_coeffs`."""
+        count = len(self.t) - self.k - 1
+        coefficients: Array[f64, 1] = Array.zeros(count)
+        for i in range(count):
+            coefficients[i] = self.c[i]
+        return coefficients
+
+    def get_residual(self) -> f64:
+        """The weighted sum of squared residuals, `sum((w[i] * (y[i] - spl(x[i])))**2)`,
+        SciPy's `get_residual`."""
+        return self.fp
+
+    def integral(self, a: f64, b: f64) -> f64:
+        """The integral of the spline from `a` to `b`, SciPy's `integral` through FITPACK's
+        `splint`: the bounds are clipped to the knots, so the spline counts as 0 outside them."""
+        return splint(self.t, self.c, self.k, a, b)
+
+    def set_smoothing_factor(self: InOut[Self], s: f64):
+        """Fits the spline again with the smoothing factor `s`, on the same data, SciPy's
+        `set_smoothing_factor`. It starts afresh, as SciPy 1.18 does, with the room for knots
+        the last fit had, and with more if that was not enough.
+
+        Panics with SciPy's message where FITPACK rejects the input: a negative `s`, or `s = 0`
+        without room for a knot at every point."""
+        t, c, fp, ier, nest = _fit(self.x, self.y, self.w, self.xb, self.xe, self.k, s, self.nest)
+        self.s = s
+        self.t = t
+        self.c = c
+        self.fp = fp
+        self.ier = ier
+        self.nest = nest
+
+
+def _fit(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    w: Array[f64, 1],
+    xb: f64,
+    xe: f64,
+    k: int,
+    s: f64,
+    nest: int,
+) -> tuple[Array[f64, 1], Array[f64, 1], f64, int, int]:
+    """A smoothing fit as SciPy's `UnivariateSpline` makes it, as the `n` knots, the `n`
+    coefficients (the last `k + 1` of them 0), the residual, FITPACK's flag and the room for
+    knots the fit ended with: `curfit` with room for `nest`
+    knots and, if that is not enough (`ier = 1`), again with room for `m + k + 1`, as its
+    `_reset_nest` does. SciPy's refits pass `iopt = 1` with fresh workspace, which `curfit`
+    treats as `iopt = 0`. Panics with SciPy's message for no more points than `k`, which its
+    wrapper checks, and with the first line of SciPy's warning where FITPACK rejects the input
+    (`ier = 10`), where SciPy warns and returns a spline of zeros."""
+    assert len(x) > k, "m must be > k"
+    room = nest
+    knots: Array[f64, 1] = Array.zeros(room)
+    t, n, c, fp, ier = curfit(0, x, y, w, xb, xe, k, s, room, knots)
+    if ier == 1:
+        room = len(x) + k + 1
+        knots = Array.zeros(room)
+        t, n, c, fp, ier = curfit(0, x, y, w, xb, xe, k, s, room, knots)
+    assert ier != 10, "Error on entry, no approximation returned."
+    return (_cut(t, n, n), _cut(c, n - k - 1, n), fp, ier, room)
+
+
+def _cut(values: Array[f64, 1], count: int, length: int) -> Array[f64, 1]:
+    """The first `count` of `values` in an array of `length`, the rest 0."""
+    result: Array[f64, 1] = Array.zeros(length)
+    for i in range(count):
+        result[i] = values[i]
+    return result
+
+
+def _weights(w: Array[f64, 1] | None, m: int) -> Array[f64, 1]:
+    """A copy of `w`, or `m` ones when it is left out."""
+    if w is None:
+        return Array.ones(m)
+    return w.copy()
+
+
+def _bounds(x: Array[f64, 1], bbox: list[f64]) -> tuple[f64, f64]:
+    """`bbox` as `(xb, xe)`, `x[0]` and `x[-1]` when it is empty."""
+    if len(bbox) == 0:
+        return (x[0], x[len(x) - 1])
+    return (bbox[0], bbox[1])
+
+
+def _validate(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    w: Array[f64, 1] | None,
+    bbox: list[f64],
+    k: int,
+    s: f64 | None,
+    ext: int,
+    check_finite: bool,
+):
+    """SciPy's `UnivariateSpline.validate_input`, in its order and with its messages: finite
+    values when `check_finite`, `x` increasing (strictly when `s` is 0 or below), equal lengths,
+    `bbox` empty or of two values, `1 <= k <= 5`, `s >= 0` and an `ext` from 0 to 3."""
+    if check_finite:
+        finite = True
+        for i in range(len(x)):
+            finite = finite and isfinite(x[i])
+        for i in range(len(y)):
+            finite = finite and isfinite(y[i])
+        if w is not None:
+            for i in range(len(w)):
+                finite = finite and isfinite(w[i])
+        assert finite, "x and y array must not contain NaNs or infs."
+    if s is None or s > 0.0:
+        for i in range(len(x) - 1):
+            assert x[i + 1] - x[i] >= 0.0, "x must be increasing if s > 0"
+    else:
+        for i in range(len(x) - 1):
+            assert x[i + 1] - x[i] > 0.0, "x must be strictly increasing if s = 0"
+    assert len(x) == len(y), "x and y should have a same length"
+    if w is not None:
+        assert len(x) == len(w), "x, y, and w should have a same length"
+    assert len(bbox) == 0 or len(bbox) == 2, "bbox shape should be (2,)"
+    assert 1 <= k and k <= 5, "k should be 1 <= k <= 5"
+    if s is not None:
+        assert s >= 0.0, "s should be s >= 0.0"
+    assert 0 <= ext and ext <= 3, f"Unknown extrapolation mode {ext}."
+
+
+class UnivariateSpline(Struct):
+    """The smoothing spline of degree `k` through the points `(x[i], y[i])`, SciPy's
+    `UnivariateSpline(x, y, w=None, bbox=[None, None], k=3, s=None, ext=0, check_finite=False)`,
+    called as `spl(x)`. Holds the fit and the data in `FitpackSpline`, whose methods are its
+    own."""
+
+    # The fitted spline, whose fields and methods are the class's own.
+    spline: Embed[FitpackSpline]
+
+    def __call__(self, x: f64, nu: int = 0, ext: int | None = None) -> f64:
+        """The spline's `nu`-th derivative at `x`, as `FitpackSpline.__call__`."""
+        return self.spline(x, nu, ext)
+
+    def __init__(
+        self,
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        w: Array[f64, 1] | None = None,
+        bbox: list[f64] = [],
+        k: int = 3,
+        s: f64 | None = None,
+        ext: int = 0,
+        check_finite: bool = False,
+    ):
+        """Fits the spline with the fewest knots whose weighted residual
+        `sum((w[i] * (y[i] - spl(x[i])))**2)` is at most `s`, by FITPACK's `curfit`. `s`
+        defaults to `len(x)`, which suits weights of one over each `y[i]`'s standard deviation;
+        `s = 0` interpolates. `bbox` is empty, for `[x[0], x[-1]]`, or two values. `ext` says
+        what a point outside the knots gives: 0 extrapolates, 1 gives 0, 2 panics and 3 gives
+        the end value. `check_finite` checks `x`, `y` and `w` for NaN and infinity.
+
+        Where FITPACK's fit is not the one asked for (its `ier` of 1, 2 or 3), the spline is
+        SciPy's, without SciPy's warning.
+
+        Panics with SciPy's message where SciPy raises `ValueError`: `x` decreasing (or not
+        strictly increasing with `s = 0`), lengths that differ, a `bbox` of other than two
+        values, `k` outside 1 to 5, a negative `s`, an unknown `ext` or no more points than
+        `k`; and with the first line of SciPy's warning where FITPACK rejects the input, which
+        SciPy only warns about, such as a `bbox` inside `x`. Costs about `k * k * len(x)`
+        operations for each set of knots tried.
+        """
+        _validate(x, y, w, bbox, k, s, ext, check_finite)
+        m = len(x)
+        smoothing = f64(m)
+        if s is not None:
+            smoothing = s
+        nest = m // 2
+        if nest < 2 * k + 2:
+            nest = 2 * k + 2
+        if smoothing == 0.0:
+            nest = m + k + 1
+        xb, xe = _bounds(x, bbox)
+        weights = _weights(w, m)
+        t, c, fp, ier, room = _fit(x, y, weights, xb, xe, k, smoothing, nest)
+        self.spline = FitpackSpline(
+            x.copy(),
+            y.copy(),
+            weights,
+            xb,
+            xe,
+            k,
+            smoothing,
+            t,
+            c,
+            fp,
+            ier,
+            ext,
+            room,
+        )
+
+
+class InterpolatedUnivariateSpline(Struct):
+    """The interpolating spline of degree `k` through the points `(x[i], y[i])`, SciPy's
+    `InterpolatedUnivariateSpline(x, y, w=None, bbox=[None, None], k=3, ext=0,
+    check_finite=False)`: a `UnivariateSpline` with `s = 0`, called as `spl(x)`."""
+
+    # The fitted spline, whose fields and methods are the class's own.
+    spline: Embed[FitpackSpline]
+
+    def __call__(self, x: f64, nu: int = 0, ext: int | None = None) -> f64:
+        """The spline's `nu`-th derivative at `x`, as `FitpackSpline.__call__`."""
+        return self.spline(x, nu, ext)
+
+    def __init__(
+        self,
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        w: Array[f64, 1] | None = None,
+        bbox: list[f64] = [],
+        k: int = 3,
+        ext: int = 0,
+        check_finite: bool = False,
+    ):
+        """Fits the spline of degree `k` with a knot at almost every point, so that it passes
+        through all of them, by FITPACK's `curfit` with `s = 0`. `x` must increase strictly.
+        The other arguments are `UnivariateSpline`'s, and so are the panics, with SciPy's
+        "x must be strictly increasing" for `x` that does not. Costs about `k * k * len(x)`
+        operations."""
+        _validate(x, y, w, bbox, k, None, ext, check_finite)
+        for i in range(len(x) - 1):
+            assert x[i + 1] - x[i] > 0.0, "x must be strictly increasing"
+        m = len(x)
+        xb, xe = _bounds(x, bbox)
+        weights = _weights(w, m)
+        t, c, fp, ier, room = _fit(x, y, weights, xb, xe, k, 0.0, m + k + 1)
+        self.spline = FitpackSpline(
+            x.copy(),
+            y.copy(),
+            weights,
+            xb,
+            xe,
+            k,
+            0.0,
+            t,
+            c,
+            fp,
+            ier,
+            ext,
+            room,
+        )
+
+
+class LSQUnivariateSpline(Struct):
+    """The weighted least-squares spline of degree `k` on the interior knots `t`, SciPy's
+    `LSQUnivariateSpline(x, y, t, w=None, bbox=[None, None], k=3, ext=0, check_finite=False)`,
+    called as `spl(x)`."""
+
+    # The fitted spline, whose fields and methods are the class's own.
+    spline: Embed[FitpackSpline]
+
+    def __call__(self, x: f64, nu: int = 0, ext: int | None = None) -> f64:
+        """The spline's `nu`-th derivative at `x`, as `FitpackSpline.__call__`."""
+        return self.spline(x, nu, ext)
+
+    def __init__(
+        self,
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        t: Array[f64, 1],
+        w: Array[f64, 1] | None = None,
+        bbox: list[f64] = [],
+        k: int = 3,
+        ext: int = 0,
+        check_finite: bool = False,
+    ):
+        """Fits the spline on the interior knots `t`, with `k + 1` knots at each end of `bbox`
+        added, that minimizes `sum((w[i] * (y[i] - spl(x[i])))**2)`, by FITPACK's `curfit` with
+        `iopt = -1`. `t` must increase strictly inside `bbox`, and the points must satisfy the
+        Schoenberg-Whitney conditions: some `x[j]` strictly inside each run `t[j]` to
+        `t[j + k + 1]` of the full knots. Its smoothing factor is `len(x)`, as SciPy records
+        it, which `set_smoothing_factor` replaces with a smoothing fit.
+
+        Panics with `UnivariateSpline`'s messages, and with SciPy's where the knots do not
+        increase strictly or, in the first line of its message, where FITPACK's `fpchec`
+        rejects them. Costs about `k * k * len(x)`
+        operations."""
+        _validate(x, y, w, bbox, k, None, ext, check_finite)
+        m = len(x)
+        xb, xe = _bounds(x, bbox)
+        n = len(t) + 2 * k + 2
+        knots: Array[f64, 1] = Array.zeros(n)
+        for i in range(k + 1):
+            knots[i] = xb
+            knots[n - 1 - i] = xe
+        for i in range(len(t)):
+            knots[k + 1 + i] = t[i]
+        for i in range(k, n - k - 1):
+            step = knots[i + 1] - knots[i]
+            assert step > 0.0, "Interior knots t must satisfy Schoenberg-Whitney conditions"
+        checked = fpchec(x, m, knots, n, k)
+        assert checked == 0, "The input parameters have been rejected by fpchec."
+        weights = _weights(w, m)
+        fitted, count, c, fp, ier = curfit(-1, x, y, weights, xb, xe, k, f64(m), n, knots)
+        self.spline = FitpackSpline(
+            x.copy(),
+            y.copy(),
+            weights,
+            xb,
+            xe,
+            k,
+            f64(m),
+            _cut(fitted, count, count),
+            _cut(c, count - k - 1, count),
+            fp,
+            ier,
+            ext,
+            n,
+        )
