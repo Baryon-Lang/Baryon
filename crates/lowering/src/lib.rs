@@ -287,6 +287,7 @@
 mod accumulate;
 mod array_bytes;
 mod array_files;
+mod array_joining;
 mod array_sums;
 mod arrays;
 mod axes;
@@ -338,6 +339,7 @@ mod managers;
 mod math;
 mod matrix;
 mod methods;
+mod nested_arrays;
 mod netcdf;
 mod operators;
 mod optional_arithmetic;

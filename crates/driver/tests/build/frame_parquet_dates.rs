@@ -10,8 +10,8 @@ use std::process::Command;
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/parquet");
 
 /// Reads every column of `dates.parquet` a field type takes and writes them as CSV, then
-/// reads each kind of column into a field of a type that does not take it, and a time and
-/// a decimal stored as bytes, which no type takes, printing each error.
+/// reads each kind of column into a field of a type that does not take it, and a decimal
+/// stored as bytes into a whole number, and a time, which no type takes, printing each error.
 const PROGRAM: &str = r#"
 class Row(Struct):
     day: i32
@@ -48,7 +48,7 @@ class SmallSingle(Struct):
 
 
 class Huge(Struct):
-    huge: f64
+    huge: i64
 
 
 class Clock(Struct):
@@ -108,7 +108,8 @@ day,day_gap,ms,us,ns,us_gap,zone,small,money,money_gap,units
 
 /// A date comes back as days in an `i32`, a timestamp as the file's count in an `i64` and a
 /// decimal stored as a whole number as the closest `f64`, missing values included; each is a
-/// `ValueError` for a field of any other type, as are a time and a decimal stored as bytes.
+/// `ValueError` for a field of any other type, a decimal stored as bytes included, as is a
+/// time. `frame_parquet_decimals.rs` reads decimals stored as bytes.
 #[test]
 fn dates_timestamps_and_decimals_are_read_as_numbers() {
     let directory = package("frame_parquet_dates", &[("main.byn", PROGRAM)]).unwrap();
@@ -122,7 +123,8 @@ fn dates_timestamps_and_decimals_are_read_as_numbers() {
         .unwrap();
     assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
     let day = "dates, which only a column of i32 reads, as days since 1970-01-01";
-    let unread = "a time, a decimal stored as bytes or another kind of value that is not read yet";
+    let unread = "a time, a decimal of more than 38 digits or another kind of value that is not \
+                  read yet";
     let expected = format!(
         "dates.parquet: the column 'day' holds {day}\n\
          dates.parquet: the column 'day' holds {day}\n\
@@ -132,7 +134,8 @@ fn dates_timestamps_and_decimals_are_read_as_numbers() {
          rounded\n\
          dates.parquet: the column 'small' holds decimals, which only a column of f64 reads, \
          rounded\n\
-         dates.parquet: the column 'huge' holds {unread}\n\
+         dates.parquet: the column 'huge' holds decimals, which only a column of f64 reads, \
+         rounded\n\
          dates.parquet: the column 'clock' holds {unread}\n\
          dates.parquet: column 'day_gap', row 2: the value is missing, and the column's type \
          has no None\n\

@@ -1,0 +1,127 @@
+"""Internal file of `compression.zstd` (decision 0049): XXH64, the 64-bit hash whose low 32
+bits are a Zstandard frame's content checksum (RFC 8878, section 3.1.1), which both the
+decoder and the encoder use. A program cannot import this file.
+
+XXH64 adds and multiplies modulo 2 ** 64; the helpers here do it in 32-bit halves, so no step
+overflows, and spell its constants, which lie past `i64`'s range, from their halves.
+"""
+
+
+def _little(data: Array[u8, 1], position: int) -> int:
+    """The little-endian number in the 4 bytes of `data` from `position`. The caller checks
+    the bytes are there."""
+    low = int(data[position]) | (int(data[position + 1]) << 8)
+    return low | (int(data[position + 2]) << 16) | (int(data[position + 3]) << 24)
+
+
+def _u64(high: int, low: int) -> u64:
+    """The 64-bit number whose upper and lower 32 bits are `high` and `low`, for constants past
+    `i64`'s range, which a literal cannot yet spell."""
+    return (u64(high) << u64(32)) | u64(low)
+
+
+def _add64(a: u64, b: u64) -> u64:
+    """`a + b` modulo 2 ** 64, added in 32-bit halves so no step overflows."""
+    mask = u64(0xFFFFFFFF)
+    low = (a & mask) + (b & mask)
+    high = ((a >> 32) + (b >> 32) + (low >> 32)) & mask
+    return (high << 32) | (low & mask)
+
+
+def _multiply64(a: u64, b: u64) -> u64:
+    """`a * b` modulo 2 ** 64, from products of 32-bit halves so no step overflows."""
+    mask = u64(0xFFFFFFFF)
+    a_low = a & mask
+    b_low = b & mask
+    low = a_low * b_low
+    middle = ((a_low * (b >> 32)) & mask) + (((a >> 32) * b_low) & mask) + (low >> 32)
+    return ((middle & mask) << 32) | (low & mask)
+
+
+def _rotate64(x: u64, r: int) -> u64:
+    """`x`'s bits rotated left by `r`, from 1 to 63."""
+    kept = x & ((u64(1) << u64(64 - r)) - u64(1))
+    return (kept << u64(r)) | (x >> u64(64 - r))
+
+
+def _xxh64_round(accumulator: u64, lane: u64) -> u64:
+    """One XXH64 round: a lane of input mixed into an accumulator."""
+    prime1 = _u64(0x9E3779B1, 0x85EBCA87)
+    prime2 = _u64(0xC2B2AE3D, 0x27D4EB4F)
+    return _multiply64(_rotate64(_add64(accumulator, _multiply64(lane, prime2)), 31), prime1)
+
+
+def _xxh64_merge(accumulator: u64, value: u64) -> u64:
+    """XXH64's merge of one accumulator into the result."""
+    prime1 = _u64(0x9E3779B1, 0x85EBCA87)
+    prime4 = _u64(0x85EBCA77, 0xC2B2AE63)
+    mixed = accumulator ^ _xxh64_round(u64(0), value)
+    return _add64(_multiply64(mixed, prime1), prime4)
+
+
+def xxh64(data: Array[u8, 1], start: int, stop: int) -> u64:
+    """The XXH64 hash, seed 0, of `data[start:stop]`, as Zstandard's content checksum takes
+    its lowest 32 bits (RFC 8878, section 3.1.1)."""
+    prime1 = _u64(0x9E3779B1, 0x85EBCA87)
+    prime2 = _u64(0xC2B2AE3D, 0x27D4EB4F)
+    prime3 = _u64(0x165667B1, 0x9E3779F9)
+    prime4 = _u64(0x85EBCA77, 0xC2B2AE63)
+    prime5 = _u64(0x27D4EB2F, 0x165667C5)
+    length = stop - start
+    position = start
+    hash = u64(0)
+    if length >= 32:
+        v1 = _add64(prime1, prime2)
+        v2 = prime2
+        v3 = u64(0)
+        v4 = _u64(0xFFFFFFFF, 0xFFFFFFFF) - prime1 + u64(1)
+        while position + 32 <= stop:
+            v1 = _xxh64_round(
+                v1,
+                u64(_little(data, position))
+                | (u64(_little(data, position + 4)) << 32),
+            )
+            v2 = _xxh64_round(
+                v2,
+                u64(_little(data, position + 8))
+                | (u64(_little(data, position + 12)) << 32),
+            )
+            v3 = _xxh64_round(
+                v3,
+                u64(_little(data, position + 16))
+                | (u64(_little(data, position + 20)) << 32),
+            )
+            v4 = _xxh64_round(
+                v4,
+                u64(_little(data, position + 24))
+                | (u64(_little(data, position + 28)) << 32),
+            )
+            position += 32
+        hash = _add64(
+            _add64(_rotate64(v1, 1), _rotate64(v2, 7)), _add64(_rotate64(v3, 12), _rotate64(v4, 18))
+        )
+        hash = _xxh64_merge(hash, v1)
+        hash = _xxh64_merge(hash, v2)
+        hash = _xxh64_merge(hash, v3)
+        hash = _xxh64_merge(hash, v4)
+    else:
+        hash = prime5
+    hash = _add64(hash, u64(length))
+    while position + 8 <= stop:
+        lane = u64(_little(data, position)) | (
+            u64(_little(data, position + 4)) << 32
+        )
+        hash = hash ^ _xxh64_round(u64(0), lane)
+        hash = _add64(_multiply64(_rotate64(hash, 27), prime1), prime4)
+        position += 8
+    if position + 4 <= stop:
+        hash = hash ^ _multiply64(u64(_little(data, position)), prime1)
+        hash = _add64(_multiply64(_rotate64(hash, 23), prime2), prime3)
+        position += 4
+    while position < stop:
+        hash = hash ^ _multiply64(u64(data[position]), prime5)
+        hash = _multiply64(_rotate64(hash, 11), prime1)
+        position += 1
+    hash = _multiply64(hash ^ (hash >> 33), prime2)
+    hash = _multiply64(hash ^ (hash >> 29), prime3)
+    return hash ^ (hash >> 32)

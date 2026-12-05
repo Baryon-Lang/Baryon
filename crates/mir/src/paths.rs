@@ -1,6 +1,6 @@
 //! The operations on paths and directories a [`Builtin::Path`](crate::Builtin::Path) call
 //! performs (decision 0036, parts 1 and 7): the parts of a `pathlib.Path`, what it asks the file
-//! system, and the directory functions of `os`.
+//! system, and the directory and file functions of `os`.
 
 /// An operation on a path, called by [`Builtin::Path`](crate::Builtin::Path).
 ///
@@ -71,6 +71,10 @@ pub enum PathMethod {
     /// `os.getcwd()`: no arguments; the destination is a new `str`, the directory the program
     /// runs in. One that is not UTF-8 fails with the kind `INVALID_DATA`.
     CurrentDirectory,
+    /// `os.path.getsize(path)`: one argument; the destination is an `int`, the size of what
+    /// the path names in bytes, following symbolic links. It costs one system call and reads
+    /// nothing of the file. A path that names nothing fails with the kind `FILE_NOT_FOUND`.
+    FileSize,
 }
 
 impl PathMethod {
@@ -80,6 +84,7 @@ impl PathMethod {
     /// assert_eq!(mir::PathMethod::Join.name(), "Path /");
     /// assert_eq!(mir::PathMethod::IterateDirectory.name(), "Path.iterdir");
     /// assert_eq!(mir::PathMethod::MakeDirectories.name(), "os.makedirs");
+    /// assert_eq!(mir::PathMethod::FileSize.name(), "os.path.getsize");
     /// ```
     #[must_use]
     pub fn name(self) -> &'static str {
@@ -100,6 +105,7 @@ impl PathMethod {
             Self::MakeDirectory => "os.mkdir",
             Self::MakeDirectories => "os.makedirs",
             Self::CurrentDirectory => "os.getcwd",
+            Self::FileSize => "os.path.getsize",
         }
     }
 
@@ -107,6 +113,7 @@ impl PathMethod {
     ///
     /// ```
     /// assert!(mir::PathMethod::ListDirectory.can_fail());
+    /// assert!(mir::PathMethod::FileSize.can_fail());
     /// assert!(!mir::PathMethod::Exists.can_fail());
     /// ```
     #[must_use]
@@ -120,6 +127,7 @@ impl PathMethod {
                 | Self::MakeDirectory
                 | Self::MakeDirectories
                 | Self::CurrentDirectory
+                | Self::FileSize
         )
     }
 }
