@@ -74,8 +74,8 @@ impl<'db> Builder<'db> {
     }
 
     /// The length of the first list at each depth of `source`, one for each of `levels`, its
-    /// list types from the outside in: the outer list's length, then the length of its first item, and so on,
-    /// each 0 once a list above it is empty.
+    /// list types from the outside in: the outer list's length, then the length of its first
+    /// item, and so on, each 0 once a list above it is empty.
     fn first_lengths(&mut self, source: &Place, levels: &[Type<'db>], node: NodeId) -> Vec<Local> {
         let int = self.int_type();
         let zero = self.temporary(int, node);
