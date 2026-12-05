@@ -176,7 +176,7 @@ const BAD_INPUT: [(&str, &str); 2] = [
     (
         "curve_fit(line, Array([1.0]), Array([2.0, 3.0]), Array([1.0, 1.0]))",
         "panic: assertion failed: len(fitted) == len(ydata), f\"the model gave {len(fitted)} \
-         values for {len(ydata)}\"\n  --> <std>/optimize_lmdif.byn:42:5\n",
+         values for {len(ydata)}\"\n  --> <std>/optimize_lmdif.byn:29:5\n",
     ),
 ];
 

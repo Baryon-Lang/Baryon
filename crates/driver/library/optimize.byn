@@ -21,6 +21,8 @@ A tolerance or limit no search can use panics with SciPy's message, where SciPy 
 
 from math import inf, isnan
 from optimize_lmdif import covariance, lmdif, message
+from optimize_least_squares import LeastSquaresResult as LeastSquaresResult
+from optimize_least_squares import least_squares as least_squares
 from optimize_newton import newton as newton
 from optimize_zeros import RootResults as RootResults
 from optimize_zeros import checked, finished, results
@@ -222,9 +224,9 @@ def curve_fit(
     if calls == 0:
         calls = 200 * (n + 1)
     tolerances = (ftol, xtol, gtol, epsfcn)
-    fit = lmdif(f, xdata, ydata, transform, p0, tolerances, (calls, factor))
-    if fit.info < 1 or fit.info > 4:
-        raise RuntimeError("Optimal parameters not found: " + message(fit.info, tolerances, calls))
+    fit, info = lmdif(f, xdata, ydata, transform, p0, tolerances, (calls, factor))
+    if info < 1 or info > 4:
+        raise RuntimeError("Optimal parameters not found: " + message(info, tolerances, calls))
     found = covariance(fit)
     pcov: Array[f64, 2] = Array.zeros((n, n))
     usable = found is not None

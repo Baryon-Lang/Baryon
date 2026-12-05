@@ -2,8 +2,8 @@
 
 The `optimize` module is SciPy's `scipy.optimize` written in Baryon, with SciPy's names and calls
 ([decision 0071](../decisions/0071-optimize-api.md), roadmap 3.20). The bracketing root finders
-and `newton` (roadmap 3.20.1) and `curve_fit` by Levenberg-Marquardt (roadmap 3.20.2) are built.
-`root_scalar`, `minimize_scalar`, `least_squares` and `minimize` come next.
+and `newton` (roadmap 3.20.1), and `curve_fit` and `least_squares` by Levenberg-Marquardt
+(roadmap 3.20.2) are built. `root_scalar`, `minimize_scalar` and `minimize` come next.
 
 | Name | Method | SciPy |
 | --- | --- | --- |
@@ -125,6 +125,48 @@ panics with SciPy's message.
 `pcov` agrees with SciPy's to about 15 digits rather than to the bit: SciPy multiplies the
 inverted factor with OpenBLAS, whose sums are ordered differently.
 
+## Least squares
+
+`least_squares(fun, x0, method="lm")` finds the parameters `x` that make the residuals
+`fun(x, *args)` smallest, in the sense of half their sum of squares, starting from `x0`. It is
+MINPACK's `lmder`, the Levenberg-Marquardt method, with SciPy's two-point finite differences for
+the Jacobian, step for step as SciPy 1.18 runs it, so `x`, `cost`, `nfev`, `status` and `jac`
+have SciPy's bits.
+
+SciPy's default method is `"trf"`, which is not built, so `method="lm"` must be written out; any
+other method is a compile error. `fun` takes the parameters as an array, and any constants
+through `args`:
+
+```python
+from optimize import least_squares
+
+
+def saturation(p: Array[f64, 1], t: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+    return p[0] * t / (p[1] + t) - y
+
+
+def main() -> Raises[None, ValueError]:
+    t = Array([0.5, 1.0, 2.0, 4.0, 8.0])
+    y = Array([0.9, 1.4, 2.1, 2.4, 2.8])
+    fit = least_squares(saturation, Array([1.0, 1.0]), method="lm", args=(t, y))
+    print(fit.x[0], fit.x[1], fit.nfev, fit.success)  # 3.22673929430652 1.241317446185543 7 True
+```
+
+| Argument | Meaning | Default |
+| --- | --- | --- |
+| `method` | Only `"lm"` is built, and it must be written | none |
+| `ftol`, `xtol`, `gtol` | Stop when the cost, the parameters or the gradient change by less than these; each must be at least ε | `1e-8` |
+| `diff_step` | The relative step of the finite differences; None means `√ε × max(1, |x|)` | `None` |
+| `max_nfev` | The most calls of `fun`, not counting the Jacobian's; None means `100 × len(x0)` | `None` |
+| `args` | Constants passed to `fun` after the parameters | `()` |
+
+All but `fun` and `x0` are keyword-only. The result, a `LeastSquaresResult`, has SciPy's fields:
+`x`, `cost`, `fun`, `jac`, `grad`, `optimality`, `active_mask`, `nfev`, `njev`, `status`,
+`message` and `success`. A fit that stops early is not an error, as in SciPy: `status` 0 and
+`success` false mean `max_nfev` ran out. Residuals that are not finite at `x0` raise
+`ValueError`; a tolerance below ε, `max_nfev` below 1, or fewer residuals than parameters panics
+with SciPy's message.
+
 ## Newton's method and the secant method
 
 `newton(func, x0)` finds a root of `func(x, *args)` near the starting point `x0`, without a
@@ -177,8 +219,13 @@ estimate. `tol <= 0`, `maxiter < 1` and an `x1` equal to `x0` panic with SciPy's
   two-dimensional `xdata`, covariance matrix `sigma` or scalar `sigma`. It has no `bounds`,
   `jac`, `check_finite`, `nan_policy`, `full_output` or `diag`, and `method` is `"lm"` only.
 - `curve_fit` gives a `pcov` of infinities without SciPy's `OptimizeWarning`.
+- `least_squares` needs `method="lm"`; `"trf"`, `"dogbox"`, `bounds`, `jac`, `x_scale`, `loss`,
+  `kwargs`, `callback` and `verbose` are not built. Its result is a struct named
+  `LeastSquaresResult`, where SciPy's is an `OptimizeResult` dict. `grad` and `optimality` are
+  summed in another order than SciPy's BLAS sums them, so where the gradient nearly cancels
+  they agree to fewer digits.
 - `newton`'s `fprime` and `fprime2` must be passed by keyword, and its `args` is its third
   parameter, where SciPy's third is `fprime`. `x0` is one `f64`: no array of starting points
   and no complex roots. With `disp=False` a failed search gives no `RuntimeWarning`.
-- `toms748`, `root_scalar`, `least_squares` and the rest of `scipy.optimize` are not built yet
+- `toms748`, `root_scalar` and the rest of `scipy.optimize` are not built yet
   (roadmap 3.20.1 to 3.20.5).

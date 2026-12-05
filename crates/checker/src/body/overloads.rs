@@ -322,6 +322,21 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// Each argument's keyword and the literal it is written as, if any, from a trial check as
+    /// [`Self::given`] makes; `None` when an argument's check reported an error.
+    pub(super) fn written(
+        &mut self,
+        arguments: &Arguments,
+    ) -> Option<Vec<(Option<String>, Option<Value>)>> {
+        let (given, failed) = self.given(arguments);
+        (!failed).then(|| {
+            given
+                .into_iter()
+                .map(|(keyword, argument)| (keyword, argument.value))
+                .collect()
+        })
+    }
+
     /// Each argument's type and literal kind, checked without an expected type. The check is a
     /// trial: what it reports is discarded, and the ownership state it changed, such as a move
     /// or a borrow, is put back, since the chosen overload's check reads the arguments again.

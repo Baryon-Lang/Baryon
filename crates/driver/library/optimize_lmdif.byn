@@ -11,21 +11,8 @@ The compiler reads this file for `<std>/optimize.byn`; a program cannot import i
 
 import math
 
-from optimize_minpack import EPSILON, enorm, larger, lmpar, qrfac, smaller
-
-
-class LeastSquaresFit(Struct):
-    """What `lmdif` gives: the parameters it ended at, the residuals there, the number of
-    calls of the model, MINPACK's `info` code, and the factors `fjac` and `ipvt` that the
-    covariance is computed from. The fields are declared in the order that packs them
-    tightest."""
-
-    x: Array[f64, 1]  # the parameters
-    fvec: Array[f64, 1]  # the residuals at `x`
-    fjac: Array[f64, 2]  # the m × n factored Jacobian: R above the diagonal, Householder below
-    ipvt: list[int]  # the column pivots of the factorization
-    nfev: int  # how many times the model was called
-    info: int  # MINPACK's reason for stopping, 1 to 8, or 0 for improper input
+from optimize_minpack import EPSILON, larger
+from optimize_trust import Trust, factored, judged, proposed, trust
 
 
 def residuals(
@@ -54,155 +41,49 @@ def lmdif(
     x0: Array[f64, 1],
     tolerances: tuple[f64, f64, f64, f64],
     limits: tuple[int, f64],
-) -> LeastSquaresFit:
+) -> tuple[Trust, int]:
     """MINPACK's `lmdif`: the Levenberg-Marquardt fit of the residuals from `x0`, with
     `tolerances` (`ftol`, `xtol`, `gtol`, `epsfcn`) and `limits` (`maxfev`, `factor`), and the
     scaling `diag` taken from the Jacobian's column norms, MINPACK's `mode` 1. Each iteration
-    builds the Jacobian by forward differences, `n` calls of the model, factors it by `qrfac`,
-    and tries steps from `lmpar` within a trust region until one reduces the sum of squares.
-    """
+    builds the Jacobian by forward differences, `n` calls of the model, then takes the steps of
+    `optimize_trust`. Gives the final state and MINPACK's `info`, 0 for improper input."""
     ftol, xtol, gtol, epsfcn = tolerances
     maxfev, factor = limits
     n = len(x0)
-    x = x0.copy()
-    fvec = residuals(model, xdata, ydata, transform, x)
-    m = len(fvec)
-    fjac: Array[f64, 2] = Array.zeros((m, n))
-    ipvt: list[int] = [0 for _ in range(n)]
+    state = trust(x0, residuals(model, xdata, ydata, transform, x0))
+    m = len(state.fvec)
     if n <= 0 or m < n or ftol < 0.0 or xtol < 0.0 or gtol < 0.0 or maxfev <= 0:
-        return LeastSquaresFit(x, fvec, fjac, ipvt, 1, 0)
+        return (state, 0)
     if factor <= 0.0:
-        return LeastSquaresFit(x, fvec, fjac, ipvt, 1, 0)
-    diag: Array[f64, 1] = Array.zeros(n)
-    qtf: Array[f64, 1] = Array.zeros(n)
-    wa1: Array[f64, 1] = Array.zeros(n)
-    wa2: Array[f64, 1] = Array.zeros(n)
-    wa3: Array[f64, 1] = Array.zeros(n)
-    wa4: Array[f64, 1] = Array.zeros(m)
-    nfev = 1
-    fnorm = enorm(fvec, 0, m)
-    par = 0.0
-    delta = 0.0
-    xnorm = 0.0
-    first = True
-    step = larger(epsfcn, EPSILON)
-    eps = math.sqrt(step)
+        return (state, 0)
+    eps = math.sqrt(larger(epsfcn, EPSILON))
     while True:
         for j in range(n):
-            temp = x[j]
+            temp = state.x[j]
             h = eps * abs(temp)
             if h == 0.0:
                 h = eps
-            x[j] = temp + h
-            shifted = residuals(model, xdata, ydata, transform, x)
-            x[j] = temp
+            state.x[j] = temp + h
+            shifted = residuals(model, xdata, ydata, transform, state.x)
+            state.x[j] = temp
             for i in range(m):
-                fjac[i, j] = (shifted[i] - fvec[i]) / h
-        nfev += n
-        qrfac(fjac, ipvt, wa1, wa2)
-        if first:
-            for j in range(n):
-                diag[j] = wa2[j]
-                if wa2[j] == 0.0:
-                    diag[j] = 1.0
-            for j in range(n):
-                wa3[j] = diag[j] * x[j]
-            xnorm = enorm(wa3, 0, n)
-            delta = factor * xnorm
-            if delta == 0.0:
-                delta = factor
-        for i in range(m):
-            wa4[i] = fvec[i]
-        for j in range(n):
-            if fjac[j, j] != 0.0:
-                total = 0.0
-                for i in range(j, m):
-                    total += fjac[i, j] * wa4[i]
-                temp = -total / fjac[j, j]
-                for i in range(j, m):
-                    wa4[i] += fjac[i, j] * temp
-            fjac[j, j] = wa1[j]
-            qtf[j] = wa4[j]
-        gnorm = 0.0
-        if fnorm != 0.0:
-            for j in range(n):
-                l = ipvt[j]
-                if wa2[l] != 0.0:
-                    total = 0.0
-                    for i in range(j + 1):
-                        total += fjac[i, j] * (qtf[i] / fnorm)
-                    gnorm = larger(gnorm, abs(total / wa2[l]))
-        if gnorm <= gtol:
-            return LeastSquaresFit(x, fvec, fjac, ipvt, nfev, 4)
-        for j in range(n):
-            diag[j] = larger(diag[j], wa2[j])
+                state.fjac[i, j] = (shifted[i] - state.fvec[i]) / h
+        state.nfev += n
+        if factored(state, factor) <= gtol:
+            return (state, 4)
         ratio = 0.0
         while ratio < 0.0001:
-            par = lmpar(fjac, ipvt, diag, qtf, delta, par, wa1)
-            for j in range(n):
-                wa1[j] = -wa1[j]
-                wa2[j] = x[j] + wa1[j]
-                wa3[j] = diag[j] * wa1[j]
-            pnorm = enorm(wa3, 0, n)
-            if first:
-                delta = smaller(delta, pnorm)
-            wa4 = residuals(model, xdata, ydata, transform, wa2)
-            nfev += 1
-            fnorm1 = enorm(wa4, 0, m)
-            actred = -1.0
-            if 0.1 * fnorm1 < fnorm:
-                reduced = fnorm1 / fnorm
-                actred = 1.0 - reduced * reduced
-            for j in range(n):
-                wa3[j] = 0.0
-                temp = wa1[ipvt[j]]
-                for i in range(j + 1):
-                    wa3[i] += fjac[i, j] * temp
-            temp1 = enorm(wa3, 0, n) / fnorm
-            temp2 = (math.sqrt(par) * pnorm) / fnorm
-            prered = temp1 * temp1 + temp2 * temp2 / 0.5
-            dirder = -(temp1 * temp1 + temp2 * temp2)
-            ratio = actred / prered if prered != 0.0 else 0.0
-            if ratio <= 0.25:
-                temp = 0.5
-                if actred < 0.0:
-                    temp = (0.5 * dirder) / (dirder + 0.5 * actred)
-                if 0.1 * fnorm1 >= fnorm or temp < 0.1:
-                    temp = 0.1
-                delta = temp * smaller(delta, pnorm / 0.1)
-                par /= temp
-            elif par == 0.0 or ratio >= 0.75:
-                delta = pnorm / 0.5
-                par *= 0.5
-            if ratio >= 0.0001:
-                for j in range(n):
-                    x[j] = wa2[j]
-                    wa2[j] = diag[j] * x[j]
-                for i in range(m):
-                    fvec[i] = wa4[i]
-                xnorm = enorm(wa2, 0, n)
-                fnorm = fnorm1
-                first = False
-            info = 0
-            small = abs(actred) <= ftol and prered <= ftol and 0.5 * ratio <= 1.0
-            if small:
-                info = 1
-            if delta <= xtol * xnorm:
-                info = 3 if small else 2
-            if info == 0 and nfev >= maxfev:
-                info = 5
-            if info == 0:
-                if abs(actred) <= EPSILON and prered <= EPSILON and 0.5 * ratio <= 1.0:
-                    info = 6
-                if delta <= EPSILON * xnorm:
-                    info = 7
-                if gnorm <= EPSILON:
-                    info = 8
+            pnorm = proposed(state)
+            trial = residuals(model, xdata, ydata, transform, state.wa2)
+            for i in range(m):
+                state.wa4[i] = trial[i]
+            state.nfev += 1
+            ratio, info = judged(state, pnorm, (ftol, xtol), maxfev)
             if info != 0:
-                return LeastSquaresFit(x, fvec, fjac, ipvt, nfev, info)
+                return (state, info)
 
 
-def covariance(fit: LeastSquaresFit) -> Array[f64, 2] | None:
+def covariance(fit: Trust) -> Array[f64, 2] | None:
     """`leastsq`'s `cov_x`: (Rᵀ R)⁻¹ in the original column order, from the factors `fit` ends
     with, or None where R is singular. As SciPy, R⁻¹ is found by LAPACK's unblocked `dtrti2`,
     its rows are put back in the original order by `ipvt`, and the covariance is R⁻¹ R⁻ᵀ."""
