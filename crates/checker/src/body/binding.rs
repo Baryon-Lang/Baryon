@@ -57,21 +57,7 @@ impl<'db> Body<'db> {
             if let Some(element) = filled
                 && chosen
             {
-                if self.is_scalar(ty) || ty == element {
-                    self.expect(value, element, ty, "each chosen element holds");
-                } else if !relations::is_open(self.db, ty) {
-                    let message = format!(
-                        "the chosen elements take one `{}`, found `{}`",
-                        self.show(element),
-                        self.show(ty)
-                    );
-                    self.lowerer.error(
-                        value,
-                        &message,
-                        "not a single value",
-                        Some("every chosen element is set to the same value, as in `a[a < 0.0] = 0.0`"),
-                    );
-                }
+                self.chosen_values(value, (element, held), ty);
                 return;
             }
             // An array is read element by element into an array slice, as `NumPy` copies it,
@@ -118,6 +104,45 @@ impl<'db> Body<'db> {
         self.consume(value, ty);
         for target in targets {
             self.bind(target, ty, Some(value));
+        }
+    }
+
+    /// Checks the value assigned to the elements an array chooses, `a[mask] = value`: one
+    /// `element`, set in every chosen element, or, for an array of numbers or `bool`s, an
+    /// array of the type `held` that `a` has, which gives each chosen element its own value,
+    /// as in `NumPy` (roadmap 1.14.11). The array is only read. `ty` is the value's type.
+    fn chosen_values(
+        &mut self,
+        value: NodeId,
+        (element, held): (Type<'db>, Type<'db>),
+        ty: Type<'db>,
+    ) {
+        let numbers = matches!(element.kind(self.db), TypeKind::Primitive(_));
+        if self.is_scalar(ty) || ty == element {
+            self.expect(value, element, ty, "each chosen element holds");
+        } else if numbers && ty != held && !relations::is_open(self.db, ty) {
+            let message = format!(
+                "the chosen elements take one `{}` or an `{}`, found `{}`",
+                self.show(element),
+                self.show(held),
+                self.show(ty)
+            );
+            let note = "one value sets every chosen element, `a[a < 0.0] = 0.0`; an \
+                        array of the same element type gives each its own";
+            self.lowerer
+                .error(value, &message, "neither of them", Some(note));
+        } else if !numbers && !relations::is_open(self.db, ty) {
+            let message = format!(
+                "the chosen elements take one `{}`, found `{}`",
+                self.show(element),
+                self.show(ty)
+            );
+            self.lowerer.error(
+                value,
+                &message,
+                "not a single value",
+                Some("every chosen element is set to the same value, as in `a[a < 0.0] = 0.0`"),
+            );
         }
     }
 

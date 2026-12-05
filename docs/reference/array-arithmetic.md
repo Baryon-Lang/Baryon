@@ -178,6 +178,40 @@ def main():
   returned, or chosen from again: `volume[order][volume[order] > 60]`.
 - `a[mask] = value` and `a[positions] = value` set every chosen element to one value, which is
   computed first.
+- `a[mask] = values` and `a[positions] = values`, with `values` an array of `a`'s type, give
+  each chosen element its own value, in order (roadmap 1.14.11). `values` has one element
+  for each chosen element, or one element for all of them. Any other length panics with
+  `array lengths differ in dimension 0: 3 and 2`, the number chosen and the number given,
+  before anything is written; NumPy raises `ValueError`. A position that repeats keeps the
+  last value written to it. `values` is only read, and may be `a` itself or a slice of it:
+  the elements read are those from before the assignment.
+- `a[mask] += x`, and `-=`, `*=`, `/=`, `//=` and `%=`, change the chosen elements in place.
+  `x` is a number or an array with one element for each chosen element. It is NumPy's rule:
+  the chosen elements are read, the operator is applied to them as to a whole array, and
+  the results are written back. So `counts[[0, 0, 2]] += 1` adds 1 to `counts[0]` once,
+  not twice. As for a whole array, `/=` on an array of whole numbers is an error, since the
+  result would be floats.
+
+```python
+def main() -> None:
+    prices = Array([189.5, 410.0, 190.25, 171.0])
+    high = prices > 190.0
+    prices[high] = Array([400.0, 190.0])
+    print(prices)                  # [189.5 400.  190.  171. ]
+    prices[high] *= 2.0
+    print(prices)                  # [189.5 800.  380.  171. ]
+    prices[[0, 3]] -= Array([0.5, 1.0])
+    print(prices)                  # [189. 800. 380. 170.]
+    counts = Array([0, 0, 0])
+    counts[[0, 0, 2]] += 1
+    print(counts)                  # [1 0 1]
+```
+
+For now `values` is an array, not a `list`, of exactly `a`'s element type
+(`a[mask] = counts.astype(f64)` converts one), `**=` is not built on a choice, and an array
+of text or with missing values takes one value only.
 
 Cost: `a[positions]` is one loop and one allocation. `a[mask]` reads the mask twice, once to
-count and once to copy, so the result is allocated once at its final size.
+count and once to copy, so the result is allocated once at its final size. Assigning an array
+to a choice allocates nothing, unless the array is `a` or a slice of it, which is copied
+first. An in-place operator allocates one array of the chosen elements.
