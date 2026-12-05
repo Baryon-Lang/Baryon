@@ -12,8 +12,8 @@ The compiler reads this file for `<std>/interpolate.byn`, which re-exports the t
 (decision 0062); a program cannot import it.
 """
 
-from math import isfinite
-from interpolate_bspline import splint
+from math import isfinite, nan
+from interpolate_bspline import antiderivative_parts, derivative_parts, splint
 from interpolate_curfit import curfit
 from interpolate_fitpack import fpchec
 from interpolate_spalde import spalde, sproot
@@ -82,7 +82,8 @@ class FitpackSpline(Struct):
 
     def get_residual(self) -> f64:
         """The weighted sum of squared residuals, `sum((w[i] * (y[i] - spl(x[i])))**2)`,
-        SciPy's `get_residual`."""
+        SciPy's `get_residual`. NaN for a spline `derivative` or `antiderivative` made, which
+        has no data; SciPy gives `None` there."""
         return self.fp
 
     def integral(self, a: f64, b: f64) -> f64:
@@ -110,13 +111,43 @@ class FitpackSpline(Struct):
         assert self.k == 3, "finding roots unsupported for non-cubic splines"
         return sproot(self.t, self.c, 3 * (len(self.t) - 7))
 
+    def derivative(self, n: int = 1) -> UnivariateSpline:
+        """The spline's `n`-th derivative as a new `UnivariateSpline` of degree `k - n`, SciPy's
+        `derivative` through FITPACK's `splder`: two knots fewer for each order, and no data, so
+        its `get_residual` is NaN and it cannot be smoothed again. A spline with `ext=3` gives
+        one with `ext=1`, as in SciPy, whose derivative is 0 past the ends. A negative `n` gives
+        the antiderivative of order `-n`, with `ext=3` still turned into `ext=1`, as SciPy does.
+
+        Panics with SciPy's message for `n > k`, or where an inner knot is repeated so often
+        that the derivative does not exist."""
+        mode = 1 if self.ext == 3 else self.ext
+        if n < 0:
+            t, c, k = antiderivative_parts(self.t, self.c, self.k, -n)
+            return UnivariateSpline(Array.zeros(0), Array.zeros(0), ext=mode, _tck=(t, c, k))
+        t, c, k = derivative_parts(self.t, self.c, self.k, n)
+        return UnivariateSpline(Array.zeros(0), Array.zeros(0), ext=mode, _tck=(t, c, k))
+
+    def antiderivative(self, n: int = 1) -> UnivariateSpline:
+        """The spline's `n`-th antiderivative as a new `UnivariateSpline` of degree `k + n`,
+        zero at `t[k]`, SciPy's `antiderivative` through FITPACK's `splantider`: two more
+        knots for each order, the ends repeated, and the spline's `ext`. Like a derivative, it
+        has no data. A negative `n` gives the derivative of order `-n`, keeping the spline's
+        `ext` even where it is 3, as SciPy does."""
+        if n < 0:
+            t, c, k = derivative_parts(self.t, self.c, self.k, -n)
+            return UnivariateSpline(Array.zeros(0), Array.zeros(0), ext=self.ext, _tck=(t, c, k))
+        t, c, k = antiderivative_parts(self.t, self.c, self.k, n)
+        return UnivariateSpline(Array.zeros(0), Array.zeros(0), ext=self.ext, _tck=(t, c, k))
+
     def set_smoothing_factor(self: InOut[Self], s: f64):
         """Fits the spline again with the smoothing factor `s`, on the same data, SciPy's
         `set_smoothing_factor`. It starts afresh, as SciPy 1.18 does, with the room for knots
         the last fit had, and with more if that was not enough.
 
         Panics with SciPy's message where FITPACK rejects the input: a negative `s`, or `s = 0`
-        without room for a knot at every point."""
+        without room for a knot at every point; and for a spline `derivative` or
+        `antiderivative` made, which has no data to fit, where SciPy fails inside its code."""
+        assert len(self.x) > 0, "a spline made by derivative or antiderivative has no data to fit"
         t, c, fp, ier, nest = _fit(self.x, self.y, self.w, self.xb, self.xe, self.k, s, self.nest)
         self.s = s
         self.t = t
@@ -240,6 +271,7 @@ class UnivariateSpline(Struct):
         s: f64 | None = None,
         ext: int = 0,
         check_finite: bool = False,
+        _tck: tuple[Array[f64, 1], Array[f64, 1], int] | None = None,
     ):
         """Fits the spline with the fewest knots whose weighted residual
         `sum((w[i] * (y[i] - spl(x[i])))**2)` is at most `s`, by FITPACK's `curfit`. `s`
@@ -257,7 +289,29 @@ class UnivariateSpline(Struct):
         `k`; and with the first line of SciPy's warning where FITPACK rejects the input, which
         SciPy only warns about, such as a `bbox` inside `x`. Costs about `k * k * len(x)`
         operations for each set of knots tried.
+
+        `_tck` is internal, for `derivative` and `antiderivative`, and has no counterpart in
+        SciPy's signature: given `(t, c, k)`, the spline is those knots, coefficients and degree,
+        with no fit and no data, as SciPy's private `_from_tck` builds it, and every other
+        argument but `ext` is ignored.
         """
+        if _tck is not None:
+            self.spline = FitpackSpline(
+                Array.zeros(0),
+                Array.zeros(0),
+                Array.zeros(0),
+                nan,
+                nan,
+                _tck[2],
+                nan,
+                _tck[0].copy(),
+                _tck[1].copy(),
+                nan,
+                0,
+                ext,
+                len(_tck[0]),
+            )
+            return
         _validate(x, y, w, bbox, k, s, ext, check_finite)
         m = len(x)
         smoothing = f64(m)

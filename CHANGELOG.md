@@ -41,7 +41,7 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   spline with as few knots as the smoothing factor `s` allows, returned as a tuple `(t, c, k)`,
   and `splev(x, tck, der, ext)`, its value or a derivative at one point. Knots, coefficients
   and values have SciPy's bits
-  ([`splrep` and `splev`](docs/reference/interpolation.md#splrep-and-splev))
+  ([`splrep` and `splev`](docs/reference/fitpack-splines.md#splrep-and-splev))
 - `quad` takes SciPy's weight functions: `weight="cos"` and `"sin"` for f(x) cos(ωx) and
   f(x) sin(ωx), to infinity too, `"cauchy"` for a principal value, and `"alg"`, `"alg-loga"`,
   `"alg-logb"` and `"alg-log"` for algebraic and logarithmic end singularities, by QUADPACK's
@@ -52,10 +52,14 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   as an object, with `InterpolatedUnivariateSpline` and `LSQUnivariateSpline`: calls with a
   derivative order and `ext`, `get_knots`, `get_coeffs`, `get_residual`, `integral` and
   `set_smoothing_factor`, all with SciPy's bits
-  ([`UnivariateSpline`](docs/reference/interpolation.md#univariatespline))
+  ([`UnivariateSpline`](docs/reference/fitpack-splines.md#univariatespline))
 - The univariate spline classes gain `derivatives(x)`, every derivative at a point by FITPACK's
   `spalde`, and `roots()`, a cubic spline's zeros by `sproot`, with SciPy's bits
-  ([`UnivariateSpline`](docs/reference/interpolation.md#univariatespline))
+  ([`UnivariateSpline`](docs/reference/fitpack-splines.md#univariatespline))
+- The univariate spline classes gain `derivative(n)` and `antiderivative(n)`, each a new
+  `UnivariateSpline` by FITPACK's `splder` and `splantider`, with SciPy's bits; its
+  `get_residual` is NaN, where SciPy gives `None`
+  ([`UnivariateSpline`](docs/reference/fitpack-splines.md#univariatespline))
 - `interpolate` gains `RegularGridInterpolator((x, y), values)` and `interpn`, which
   interpolate data on a 2-D grid, linearly or by the nearest point, with `bounds_error=` and
   `fill_value=`, at one point `(x, y)` a call, with SciPy's bits
