@@ -1,6 +1,6 @@
-//! Checking `Array.concatenate` and `Array.stack` (roadmap 1.14.9), end to end: programs that
-//! use and misuse them go through the parser, the syntax check, the resolver and the checker,
-//! and the rendered diagnostics are compared in full.
+//! Checking `Array.concatenate` and `Array.stack` (roadmap 1.14.9 and 1.14.15), end to end:
+//! programs that use and misuse them go through the parser, the syntax check, the resolver and
+//! the checker, and the rendered diagnostics are compared in full.
 
 use driver::Session;
 
@@ -20,8 +20,9 @@ fn check_one(text: &str) -> String {
         .join("\n\n")
 }
 
-/// `concatenate` gives the arrays' own type and `stack` a matrix of their elements, and the
-/// arrays joined are only read: each is used again afterwards without a copy.
+/// `concatenate` gives the arrays' own type and `stack` an array of a rank more, along the axis
+/// given or the first, and the arrays joined are only read: each is used again afterwards
+/// without a copy.
 #[test]
 fn joined_arrays_check_and_stay_usable() {
     let program = r"
@@ -32,13 +33,18 @@ def main() -> None:
     rows: Array[f64, 2] = Array.stack([a, a])
     kept: Array[i16, 1] = Array.concatenate([small])
     masks: Array[bool, 2] = Array.stack([a > 2.0, a < 2.0])
+    columns: Array[f64, 2] = Array.stack([a, a], axis=1)
+    wide: Array[f64, 2] = Array.concatenate([rows, rows], axis=-1)
+    deep: Array[f64, 3] = Array.stack([rows, rows], 2)
     print(len(long) + len(kept) + rows.shape[0] + masks.shape[1] + len(a) + len(small))
+    print(columns.shape, wide.shape, deep.shape, rows.shape)
 ";
     assert_eq!(check_one(program), "");
 }
 
-/// The arrays are of one element type and rank 1, there is at least one, and they are written
-/// out in a list: two arguments, `axis=` and a list held in a variable are not taken.
+/// The arrays are of one element type and one rank, there is at least one, they are written
+/// out in a list, and the axis is a constant within the result's rank: two lists, a list held
+/// in a variable and an axis out of range or held in a variable are not taken.
 #[test]
 fn what_they_do_not_join_is_an_error() {
     let program = r#"
@@ -52,7 +58,10 @@ def main() -> None:
     print(Array.stack([a, g]))
     print(Array.concatenate([]))
     print(Array.concatenate(a, a))
-    print(Array.stack([a, a], axis=1))
+    print(Array.stack([a, a], axis=2))
+    print(Array.concatenate([g, g], axis=-3))
+    n = 1
+    print(Array.concatenate([g, g], axis=n))
     print(Array.concatenate([names]))
     print(Array.concatenate(parts))
     print(Array.stack([a, 3.0]))
@@ -67,11 +76,12 @@ error: `Array.concatenate` joins arrays of one element type: this array is `Arra
   |                                 ^ another element type
   = note: convert one first, as in `b.astype(f64)`
 
-error: `Array.stack` joins rank-1 arrays of numbers, found `Array[f64, 2]`
+error: `Array.stack` joins arrays of one rank: this array has rank 2, the first has rank 1
  --> main.byn:8:27
   |
 8 |     print(Array.stack([a, g]))
-  |                           ^ not joined
+  |                           ^ another rank
+  = note: `NumPy` raises `ValueError` there too; `Array.stack` adds an axis, and `m[0, :]` takes a row of a matrix
 
 error: `Array.concatenate` needs at least one array
  --> main.byn:9:29
@@ -84,32 +94,45 @@ error: `Array.concatenate` takes the arrays to join, written out in a list
    |
 10 |     print(Array.concatenate(a, a))
    |           ^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
-   = note: for example `Array.concatenate([a, b])`; `axis=` is not built
+   = note: for example `Array.concatenate([a, b])` or `Array.concatenate([a, b], axis=1)`
 
-error: `Array.stack` takes the arrays to join, written out in a list
-  --> main.byn:11:11
+error: axis 2 is out of range for `Array.stack` of arrays of rank 1, whose result has 2 axes
+  --> main.byn:11:36
    |
-11 |     print(Array.stack([a, a], axis=1))
-   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
-   = note: for example `Array.stack([a, b])`; `axis=` is not built
+11 |     print(Array.stack([a, a], axis=2))
+   |                                    ^ no such axis
+   = note: an array of rank 2 has axes 0 to 1, or -2 to -1 counted from the last
 
-error: `Array.concatenate` joins rank-1 arrays of numbers, found `Array[str, 1]`
-  --> main.byn:12:30
+error: axis -3 is out of range for arrays of rank 2
+  --> main.byn:12:42
    |
-12 |     print(Array.concatenate([names]))
+12 |     print(Array.concatenate([g, g], axis=-3))
+   |                                          ^^ no such axis
+   = note: an array of rank 2 has axes 0 to 1, or -2 to -1 counted from the last
+
+error: `n` is not a constant
+  --> main.byn:14:42
+   |
+14 |     print(Array.concatenate([g, g], axis=n))
+   |                                          ^ used in a constant expression
+
+error: `Array.concatenate` joins arrays of numbers or `bool`s, found `Array[str, 1]`
+  --> main.byn:15:30
+   |
+15 |     print(Array.concatenate([names]))
    |                              ^^^^^ not joined
 
 error: `Array.concatenate` takes the arrays to join, written out in a list
-  --> main.byn:13:11
+  --> main.byn:16:11
    |
-13 |     print(Array.concatenate(parts))
+16 |     print(Array.concatenate(parts))
    |           ^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
-   = note: for example `Array.concatenate([a, b])`; `axis=` is not built
+   = note: for example `Array.concatenate([a, b])` or `Array.concatenate([a, b], axis=1)`
 
-error: `Array.stack` joins rank-1 arrays of numbers, found `f64`
-  --> main.byn:14:27
+error: `Array.stack` joins arrays of numbers or `bool`s, found `f64`
+  --> main.byn:17:27
    |
-14 |     print(Array.stack([a, 3.0]))
+17 |     print(Array.stack([a, 3.0]))
    |                           ^^^ not joined"
     );
 }
