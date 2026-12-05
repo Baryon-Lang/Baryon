@@ -103,6 +103,13 @@ new function that takes one needs no change to the checker.
    `method="RK54"` stays the compile error decision 0065 point 2 makes it.
 5. **Functions only.** `Literal` parameters apply to top-level functions, as overloads do.
    Methods and `__init__` wait for overloads of their own (idea I.505).
+6. **Literals separate generic overloads.** Overloads may be generic when each lists literals
+   for the same parameter and no literal appears twice. At most one more overload may take
+   that parameter as its plain type, as the fallback for a variable. The library checks this
+   where it defines the overloads, as the decision's own point 6 does. The chief designer chose
+   this on 2026-12-05 at 12:21 UTC (card 83, "Literals separate generics"): `solve_ivp`,
+   `quad` and the functions of row 3.20 are generic, since they pass `args` through, and point
+   6 of the decision alone allows one generic overload among concrete ones.
 
 A signature reads:
 
