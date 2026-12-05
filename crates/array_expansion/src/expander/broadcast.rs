@@ -203,6 +203,11 @@ impl<'db> Expander<'_, '_, 'db> {
                 self.parts(left, broadcast, parts);
                 self.parts(right, broadcast, parts);
             }
+            Elementwise::Call(call) => {
+                for argument in &call.arguments {
+                    self.parts(argument, broadcast, parts);
+                }
+            }
             Elementwise::Fused(subexpression, span) => {
                 let lengths = self.fused_lengths(subexpression, *span, broadcast);
                 parts.push(Part {

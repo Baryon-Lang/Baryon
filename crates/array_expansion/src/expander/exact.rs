@@ -21,8 +21,8 @@ use super::broadcast::Broadcast;
 use super::summed::Summed;
 use crate::leaves::{ArrayLeaf, fused};
 use mir::{
-    Argument, BinaryOperator, Builtin, Constant, Elementwise, Local, Operand, Place, Projection,
-    Rvalue, StatementKind, TerminatorKind,
+    Argument, BinaryOperator, Builtin, Callee, Constant, Elementwise, Local, Operand, Place,
+    Projection, Rvalue, StatementKind, TerminatorKind,
 };
 use types::{Primitive, Type, TypeKind};
 
@@ -108,7 +108,7 @@ impl<'db> Expander<'_, '_, 'db> {
                         this.assign(slot, Rvalue::Use(value));
                     });
                     let arguments = vec![Argument::Borrow(Place::from(row))];
-                    this.call(Builtin::Sum, arguments, Place::from(total));
+                    this.call(Callee::Builtin(Builtin::Sum), arguments, Place::from(total));
                     this.assign(at(outer), Rvalue::Use(Operand::Copy(Place::from(total))));
                 });
             });

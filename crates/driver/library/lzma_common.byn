@@ -1,4 +1,5 @@
-"""Internal file of `lzma` (decision 0049): what its decoder in `lzma.byn` and its xz writer in
+"""Internal file of `lzma` (decision 0049): what its decoders in
+`lzma_decoder.byn`, its container readers in `lzma_container.byn` and its xz writer in
 `lzma_writer.byn` share, a growing byte buffer and the CRC-32 and CRC-64 checks xz uses. A
 program cannot import this file.
 """

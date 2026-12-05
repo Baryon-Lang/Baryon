@@ -405,6 +405,7 @@ fn integer_arithmetic_is_checked_for_overflow() {
 }
 
 mod broadcast;
+mod calls;
 mod exact;
 mod fused;
 mod summed;

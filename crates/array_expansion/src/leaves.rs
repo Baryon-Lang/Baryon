@@ -64,6 +64,11 @@ fn collect_leaves<'db>(
             collect_leaves(types, locals, left, leaves);
             collect_leaves(types, locals, right, leaves);
         }
+        Elementwise::Call(call) => {
+            for argument in &call.arguments {
+                collect_leaves(types, locals, argument, leaves);
+            }
+        }
     }
 }
 
@@ -78,6 +83,7 @@ pub(crate) fn fused<'a, 'db>(tree: &'a Elementwise<'db>) -> Vec<(&'a Elementwise
             Elementwise::Leaf(_) => {}
             Elementwise::Unary(_, operand) => pending.push(operand),
             Elementwise::Binary(_, left, right) => pending.extend([&**right, &**left]),
+            Elementwise::Call(call) => pending.extend(call.arguments.iter().rev()),
             Elementwise::Fused(subexpression, span) => {
                 found.push((&**subexpression, *span));
                 pending.push(subexpression);

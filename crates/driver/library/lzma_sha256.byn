@@ -1,6 +1,6 @@
 """Internal file of `lzma` (decision 0049): the SHA-256 digest, the strongest of the three
-checks an xz block can carry, which the decoder in `lzma.byn` verifies. A program cannot import
-this file.
+checks an xz block can carry, which the xz reader in `lzma_container.byn` verifies. A program
+cannot import this file.
 """
 
 

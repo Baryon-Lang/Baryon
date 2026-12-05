@@ -1,0 +1,347 @@
+"""Internal file of `lzma` (decision 0049): the LZMA and LZMA2 decoders that the container
+readers in `lzma_container.byn` run. LZMA is a dictionary coder whose literals, matches and
+lengths are coded bit by bit with a range coder and adaptive probabilities; LZMA2 cuts LZMA
+data into chunks of up to 2 MiB, each compressed or stored. A program cannot import this file.
+"""
+
+from lzma_common import Output, reserve
+
+
+class Range(Struct):
+    """A range decoder over `data[position:limit]`: `range` and `code` are its two 32-bit
+    registers, and `ended` is set once it needs a byte past the end of the data."""
+
+    position: int
+    limit: int
+    range: int
+    code: int
+    ended: bool
+    over: bool
+
+
+def _byte(rc: InOut[Range], data: Array[u8, 1]) -> int:
+    """The next byte for the range decoder, or 0 once the chunk or the data runs out."""
+    if rc.position >= rc.limit:
+        rc.over = True
+        return 0
+    if rc.position >= len(data):
+        rc.ended = True
+        return 0
+    value = int(data[rc.position])
+    rc.position += 1
+    return value
+
+
+def _bit(rc: InOut[Range], data: Array[u8, 1], probs: InOut[Array[i32, 1]], index: int) -> int:
+    """Decodes one bit with the adaptive probability `probs[index]` and updates it."""
+    if rc.range < 16777216:
+        rc.range = (rc.range << 8) & 0xFFFFFFFF
+        rc.code = ((rc.code << 8) | _byte(rc, data)) & 0xFFFFFFFF
+    prob = int(probs[index])
+    bound = (rc.range >> 11) * prob
+    if rc.code < bound:
+        rc.range = bound
+        probs[index] = i32(prob + ((2048 - prob) >> 5))
+        return 0
+    rc.range -= bound
+    rc.code -= bound
+    probs[index] = i32(prob - (prob >> 5))
+    return 1
+
+
+def _tree(
+    rc: InOut[Range], data: Array[u8, 1], probs: InOut[Array[i32, 1]], base: int, bits: int
+) -> int:
+    """A `bits`-bit number decoded highest bit first with the bit tree at `probs[base:]`."""
+    m = 1
+    for _ in range(bits):
+        m = (m << 1) | _bit(rc, data, probs, base + m)
+    return m - (1 << bits)
+
+
+def _reverse(
+    rc: InOut[Range], data: Array[u8, 1], probs: InOut[Array[i32, 1]], base: int, bits: int
+) -> int:
+    """A `bits`-bit number decoded lowest bit first with the bit tree at `probs[base:]`."""
+    m = 1
+    value = 0
+    for i in range(bits):
+        bit = _bit(rc, data, probs, base + m)
+        m = (m << 1) | bit
+        value = value | (bit << i)
+    return value
+
+
+def _direct(rc: InOut[Range], data: Array[u8, 1], bits: int) -> int:
+    """`bits` bits decoded with probability one half each, highest first."""
+    value = 0
+    for _ in range(bits):
+        if rc.range < 16777216:
+            rc.range = (rc.range << 8) & 0xFFFFFFFF
+            rc.code = ((rc.code << 8) | _byte(rc, data)) & 0xFFFFFFFF
+        rc.range = rc.range >> 1
+        bit = 0
+        if rc.code >= rc.range:
+            rc.code -= rc.range
+            bit = 1
+        value = (value << 1) | bit
+    return value
+
+
+def _length(
+    rc: InOut[Range], data: Array[u8, 1], probs: InOut[Array[i32, 1]], base: int, state: int
+) -> int:
+    """A match length less 2, from 0 to 271, with the length coder at `probs[base:]`."""
+    if _bit(rc, data, probs, base) == 0:
+        return _tree(rc, data, probs, base + 2 + 8 * state, 3)
+    if _bit(rc, data, probs, base + 1) == 0:
+        return 8 + _tree(rc, data, probs, base + 130 + 8 * state, 3)
+    return 16 + _tree(rc, data, probs, base + 258, 8)
+
+
+class Lzma(Struct):
+    """The state an LZMA decoder keeps between chunks: the literal context bits `lc` and `lp`,
+    the position bits `pb`, the probabilities, the state machine's `state`, the last four
+    distances `reps`, `start`, where the dictionary begins in the output, and `window`, the
+    dictionary's size: no match reaches further back."""
+
+    lc: int
+    lp: int
+    pb: int
+    probs: Array[i32, 1]
+    state: int
+    reps: Array[int, 1]
+    start: int
+    window: int
+
+
+def reset_coder(coder: InOut[Lzma]):
+    """Resets the probabilities, the state and the distances, as a new chunk with a state
+    reset asks."""
+    size = 1846 + (768 << (coder.lc + coder.lp))
+    if len(coder.probs) != size:
+        coder.probs = Array.zeros(size, i32)
+    for i in range(size):
+        coder.probs[i] = i32(1024)
+    coder.state = 0
+    for i in range(4):
+        coder.reps[i] = 0
+
+
+def decode_lzma(
+    coder: InOut[Lzma],
+    rc: InOut[Range],
+    data: Array[u8, 1],
+    output: InOut[Output],
+    size: int,
+    marker: bool,
+) -> int:
+    """Decodes LZMA symbols onto `output` until it holds `size` more bytes, or, when `size` is
+    -1, until the end marker. Gives 0, 1 when the data ends first, or 2 for corrupt data;
+    with `marker`, an end marker is also allowed once `size` bytes are decoded."""
+    stop = output.length + size
+    pos_mask = (1 << coder.pb) - 1
+    lit_mask = (1 << coder.lp) - 1
+    while size < 0 or output.length < stop:
+        position = output.length - coder.start
+        pos_state = position & pos_mask
+        state = coder.state
+        if _bit(rc, data, coder.probs, (state << 4) + pos_state) == 0:
+            previous = 0
+            if position > 0:
+                previous = int(output.data[output.length - 1])
+            base = 1846 + 768 * (((position & lit_mask) << coder.lc) + (previous >> (8 - coder.lc)))
+            symbol = 1
+            if state >= 7:
+                matched = int(output.data[output.length - coder.reps[0] - 1])
+                while symbol < 256:
+                    match_bit = (matched >> 7) & 1
+                    matched = matched << 1
+                    bit = _bit(rc, data, coder.probs, base + ((1 + match_bit) << 8) + symbol)
+                    symbol = (symbol << 1) | bit
+                    if bit != match_bit:
+                        break
+            while symbol < 256:
+                symbol = (symbol << 1) | _bit(rc, data, coder.probs, base + symbol)
+            if rc.ended or rc.over:
+                return 2 if rc.over else 1
+            reserve(output, 1)
+            output.data[output.length] = u8(symbol - 256)
+            output.length += 1
+            coder.state = 0 if state < 4 else (state - 3 if state < 10 else state - 6)
+            continue
+        length = 0
+        if _bit(rc, data, coder.probs, 192 + state) == 0:
+            length = _length(rc, data, coder.probs, 818, pos_state)
+            coder.state = 7 if state < 7 else 10
+            slot = _tree(rc, data, coder.probs, 432 + 64 * min(length, 3), 6)
+            distance = slot
+            if slot >= 4:
+                direct = (slot >> 1) - 1
+                distance = (2 | (slot & 1)) << direct
+                if slot < 14:
+                    distance += _reverse(rc, data, coder.probs, 688 + distance - slot, direct)
+                else:
+                    distance += _direct(rc, data, direct - 4) << 4
+                    distance += _reverse(rc, data, coder.probs, 802, 4)
+            if rc.ended or rc.over:
+                return 2 if rc.over else 1
+            if distance == 0xFFFFFFFF:
+                if size >= 0 and not marker:
+                    return 2
+                if size >= 0 and output.length != stop:
+                    return 2
+                return 0
+            coder.reps[3] = coder.reps[2]
+            coder.reps[2] = coder.reps[1]
+            coder.reps[1] = coder.reps[0]
+            coder.reps[0] = distance
+        else:
+            if _bit(rc, data, coder.probs, 204 + state) == 0:
+                if _bit(rc, data, coder.probs, 240 + (state << 4) + pos_state) == 0:
+                    if rc.ended or rc.over:
+                        return 2 if rc.over else 1
+                    if position == 0:
+                        return 2
+                    coder.state = 9 if state < 7 else 11
+                    reserve(output, 1)
+                    output.data[output.length] = output.data[output.length - coder.reps[0] - 1]
+                    output.length += 1
+                    continue
+            else:
+                distance = 0
+                if _bit(rc, data, coder.probs, 216 + state) == 0:
+                    distance = coder.reps[1]
+                else:
+                    if _bit(rc, data, coder.probs, 228 + state) == 0:
+                        distance = coder.reps[2]
+                    else:
+                        distance = coder.reps[3]
+                        coder.reps[3] = coder.reps[2]
+                    coder.reps[2] = coder.reps[1]
+                coder.reps[1] = coder.reps[0]
+                coder.reps[0] = distance
+            length = _length(rc, data, coder.probs, 1332, pos_state)
+            coder.state = 8 if state < 7 else 11
+        if rc.ended or rc.over:
+            return 2 if rc.over else 1
+        distance = coder.reps[0]
+        if distance >= position or distance >= coder.window:
+            return 2
+        count = length + 2
+        if size >= 0 and output.length + count > stop:
+            return 2
+        reserve(output, count)
+        for _ in range(count):
+            output.data[output.length] = output.data[output.length - distance - 1]
+            output.length += 1
+    return 0
+
+
+def start_range(rc: InOut[Range], data: Array[u8, 1]) -> int:
+    """Starts the range decoder on its five header bytes: 0, 1 when the data ends first, or 2
+    when the first byte is not 0, as LZMA's encoder always writes it."""
+    first = _byte(rc, data)
+    rc.code = 0
+    for _ in range(4):
+        rc.code = (rc.code << 8) | _byte(rc, data)
+    rc.range = 0xFFFFFFFF
+    if rc.ended or rc.over:
+        return 2 if rc.over else 1
+    if first != 0 or rc.code == 0xFFFFFFFF:
+        return 2
+    return 0
+
+
+def finish_range(rc: InOut[Range], data: Array[u8, 1]) -> bool:
+    """Whether the range decoder ended cleanly: its last bytes read, and its code 0."""
+    if rc.range < 16777216:
+        rc.range = (rc.range << 8) & 0xFFFFFFFF
+        rc.code = ((rc.code << 8) | _byte(rc, data)) & 0xFFFFFFFF
+    return rc.code == 0
+
+
+def decode_lzma2(
+    data: Array[u8, 1], position: int, output: InOut[Output], window: int
+) -> tuple[int, int]:
+    """Decodes the LZMA2 chunks at `position` onto `output`. Gives a status, 0, 1 when the
+    data ends first, or 2 for corrupt data, and the position after the end chunk."""
+    coder = Lzma(0, 0, 0, Array.zeros(0, i32), 0, Array.zeros(4, int), output.length, window)
+    need_dictionary = True
+    need_properties = True
+    need_state = True
+    while True:
+        if position >= len(data):
+            return (1, position)
+        control = int(data[position])
+        position += 1
+        if control == 0:
+            return (0, position)
+        if control == 1 or control == 2:
+            if position + 2 > len(data):
+                return (1, position)
+            if control == 2 and need_dictionary:
+                return (2, position)
+            if control == 1:
+                coder.start = output.length
+                need_dictionary = False
+            count = ((int(data[position]) << 8) | int(data[position + 1])) + 1
+            position += 2
+            need_state = True
+            reserve(output, count)
+            for i in range(count):
+                if position + i >= len(data):
+                    return (1, position + i)
+                output.data[output.length] = data[position + i]
+                output.length += 1
+            position += count
+            continue
+        if control < 0x80:
+            return (2, position)
+        if position + 4 > len(data):
+            return (1, position)
+        reset = (control >> 5) & 3
+        unpacked = (
+            ((control & 0x1F) << 16) + (int(data[position]) << 8) + int(data[position + 1]) + 1
+        )
+        packed = (int(data[position + 2]) << 8) + int(data[position + 3]) + 1
+        position += 4
+        if reset == 3:
+            coder.start = output.length
+            need_dictionary = False
+        elif need_dictionary:
+            return (2, position)
+        if reset >= 2:
+            if position >= len(data):
+                return (1, position)
+            properties = int(data[position])
+            position += 1
+            if properties >= 225:
+                return (2, position)
+            coder.lc = properties % 9
+            coder.lp = (properties // 9) % 5
+            coder.pb = properties // 45
+            if coder.lc + coder.lp > 4:
+                return (2, position)
+            need_properties = False
+        elif need_properties:
+            return (2, position)
+        if reset >= 1:
+            reset_coder(coder)
+            need_state = False
+        elif need_state:
+            return (2, position)
+        rc = Range(position, position + packed, 0, 0, False, False)
+        status = start_range(rc, data)
+        if status != 0:
+            return (status, rc.position)
+        status = decode_lzma(coder, rc, data, output, unpacked, False)
+        if status != 0:
+            return (status, rc.position)
+        if not finish_range(rc, data):
+            return (1 if rc.ended and not rc.over else 2, rc.position)
+        if rc.ended or rc.over:
+            return (2 if rc.over else 1, rc.position)
+        if rc.position != position + packed:
+            return (2, rc.position)
+        position += packed

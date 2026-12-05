@@ -1,6 +1,6 @@
 //! Operands and rvalues: the values a statement computes from.
 
-use crate::Place;
+use crate::{Callee, Place};
 use source::Span;
 use types::{FormatSpec, Type};
 
@@ -203,6 +203,32 @@ pub enum Elementwise<'db> {
     /// fused program therefore panics where, and with the message, the program as written
     /// would; only the arrays it never builds differ.
     Fused(Box<Elementwise<'db>>, Span),
+    /// A function called once for each element, with the elements of its arguments, as `sin(x)`
+    /// of an array is (decision 0073). It is a node of the tree like `+`, so it adds no
+    /// temporary array and array fusion moves it as it moves any other node.
+    Call(Box<ElementCall<'db>>),
+}
+
+/// The function of a [`Call`](Elementwise::Call) node and what it is called with: for each
+/// element of the result, `callee` gets one element of each argument, each converted to its
+/// parameter type, and gives one element of type `returns`, converted to `result`.
+#[derive(Clone, Debug, PartialEq, Eq, salsa::SalsaValue)]
+pub struct ElementCall<'db> {
+    /// The function: a [`Builtin::Math`](crate::Builtin::Math) function, which takes its
+    /// numbers `Owned`, or a library function of numbers marked `@elementwise`, which borrows
+    /// them, its parameters' default mode. Neither has `Raises`, so the call has no error edge.
+    pub callee: Callee<'db>,
+    /// One subtree per parameter, in order. Each broadcasts against the others as the operands
+    /// of [`Binary`](Elementwise::Binary) do.
+    pub arguments: Vec<Elementwise<'db>>,
+    /// The type each argument's element is converted to before the call, one per argument.
+    pub parameters: Vec<Type<'db>>,
+    /// The type the callee gives: for a [`Builtin::Math`](crate::Builtin::Math) function, the
+    /// float type its parameters share.
+    pub returns: Type<'db>,
+    /// The type of the element this node gives, which `returns` is converted to: an `int` for
+    /// `floor(a)`, whose callee gives a float, as `floor(x)` on a number gives an `int`.
+    pub result: Type<'db>,
 }
 
 /// A one-operand operation.
