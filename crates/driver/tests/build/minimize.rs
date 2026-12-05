@@ -1,0 +1,201 @@
+//! `optimize.minimize` with `method="Nelder-Mead"` (roadmap 3.20.3), built and run: Rosenbrock's
+//! function with two constants from three starts, plain and adaptive, and a three-variable bowl
+//! give `SciPy` 1.18.1's `x`, `fun`, `nit`, `nfev`, `status`, `message` and last simplex value
+//! to the last bit, with `tol`, `maxiter`, `maxfev`, `xatol`, `fatol`, `adaptive` and
+//! `initial_simplex`, and when the calls or iterations run out. The functions use `+ - * /`
+//! alone, which round alike on every platform, and no two points of a simplex tie, so the order
+//! `SciPy`'s `argsort` gives equal values cannot matter. The expected lines were printed by this
+//! script:
+//!
+//! ```text
+//! import warnings; warnings.simplefilter("ignore")
+//! import numpy as np
+//! from scipy.optimize import minimize
+//! def rosen(p,a): return (a-p[0])*(a-p[0])+100.0*(p[1]-p[0]*p[0])*(p[1]-p[0]*p[0])
+//! def bowl(p): return (p[0]-1.0)*(p[0]-1.0)+2.0*(p[1]+0.5)*(p[1]+0.5)+3.0*(p[2]-2.0)*(p[2]-2.0)
+//!     +p[0]*p[2]
+//! def show(r): print(*[repr(float(v)) for v in r.x],repr(float(r.fun)),r.nit,r.nfev,r.status,
+//!     r.success,r.message,repr(float(r.final_simplex[1][-1])))
+//! for a in (1.0,2.0):
+//!     for x0 in ((-1.2,1.0),(0.0,0.0),(3.0,-2.0)):
+//!         show(minimize(rosen,np.array(x0),args=(a,),method="Nelder-Mead"))
+//!         show(minimize(rosen,np.array(x0),args=(a,),method="Nelder-Mead",
+//!             options={"adaptive":True,"xatol":1e-8,"fatol":1e-8}))
+//! start=np.array((-1.2,1.0))
+//! show(minimize(rosen,start,args=(1.0,),method="Nelder-Mead",options={"maxfev":50}))
+//! show(minimize(rosen,start,args=(1.0,),method="Nelder-Mead",options={"maxiter":30}))
+//! show(minimize(rosen,start,args=(1.0,),method="nelder-mead",tol=1e-10))
+//! show(minimize(rosen,start,args=(1.0,),method="Nelder-Mead",
+//!     options={"initial_simplex":np.array([[0.0,0.0],[1.5,0.0],[0.0,2.5]])}))
+//! show(minimize(bowl,np.array((0.0,0.0,0.0)),method="Nelder-Mead"))
+//! show(minimize(bowl,np.array((5.0,5.0,-5.0)),method="Nelder-Mead",
+//!     options={"adaptive":True,"maxiter":40,"maxfev":60}))
+//! ```
+//!
+//! Then an empty start, which `SciPy` stops before any call, the panics for an
+//! `initial_simplex` of the wrong shape, and the compile error for a method not built.
+
+use super::examples::prints;
+use super::{baryon_build, package, panic_report, stderr};
+use std::process::Command;
+
+/// The program the expected lines come from, the script's steps in Baryon.
+const MINIMA: &str = r#"from optimize import MinimizeResult, minimize
+
+
+def rosen(p: Array[f64, 1], a: f64) -> f64:
+    return (a - p[0]) * (a - p[0]) + 100.0 * (p[1] - p[0] * p[0]) * (p[1] - p[0] * p[0])
+
+
+def bowl(p: Array[f64, 1]) -> f64:
+    first = (p[0] - 1.0) * (p[0] - 1.0) + 2.0 * (p[1] + 0.5) * (p[1] + 0.5)
+    return first + 3.0 * (p[2] - 2.0) * (p[2] - 2.0) + p[0] * p[2]
+
+
+def show(r: MinimizeResult):
+    last = r.final_values[len(r.final_values) - 1]
+    if len(r.x) == 2:
+        print(r.x[0], r.x[1], r.fun, r.nit, r.nfev, r.status, r.success, r.message, last)
+    else:
+        print(r.x[0], r.x[1], r.x[2], r.fun, r.nit, r.nfev, r.status, r.success, r.message, last)
+
+
+def main():
+    for a in [1.0, 2.0]:
+        for x0 in [Array([-1.2, 1.0]), Array([0.0, 0.0]), Array([3.0, -2.0])]:
+            show(minimize(rosen, x0, (a,), method="Nelder-Mead"))
+            show(minimize(rosen, x0, (a,), method="Nelder-Mead", adaptive=True, xatol=1e-8, fatol=1e-8))
+    start = Array([-1.2, 1.0])
+    show(minimize(rosen, start, (1.0,), method="Nelder-Mead", maxfev=50))
+    show(minimize(rosen, start, (1.0,), method="Nelder-Mead", maxiter=30))
+    show(minimize(rosen, start, (1.0,), method="nelder-mead", tol=1e-10))
+    simplex = Array([[0.0, 0.0], [1.5, 0.0], [0.0, 2.5]])
+    show(minimize(rosen, start, (1.0,), method="Nelder-Mead", initial_simplex=simplex))
+    show(minimize(bowl, Array([0.0, 0.0, 0.0]), method="Nelder-Mead"))
+    show(minimize(bowl, Array([5.0, 5.0, -5.0]), method="Nelder-Mead", adaptive=True, maxiter=40, maxfev=60))
+"#;
+
+/// [`MINIMA`] prints what `SciPy` prints.
+#[test]
+fn nelder_mead_gives_scipys_bits() {
+    let expected = concat!(
+        "1.0000220217835696 1.0000422197517715 8.177661197416674e-10 85 159 0 True \
+         Optimization terminated successfully. 1.1229296958589735e-09\n",
+        "0.9999999991878143 0.9999999984419192 1.0990889519195732e-18 117 219 0 True \
+         Optimization terminated successfully. 1.634106571198285e-17\n",
+        "1.0000043858986165 1.0000106409916478 3.686176915175908e-10 79 146 0 True \
+         Optimization terminated successfully. 2.022491119655418e-09\n",
+        "1.0000000014249906 1.00000000277125 2.650458998741964e-18 110 206 0 True Optimization \
+         terminated successfully. 1.092577768899449e-17\n",
+        "0.9999042224658161 0.9998102342209894 9.490217359178657e-09 71 138 0 True \
+         Optimization terminated successfully. 2.130019074174374e-08\n",
+        "1.0000000026092202 1.0000000051030928 8.138534703197679e-18 103 200 0 True \
+         Optimization terminated successfully. 3.054159612081315e-17\n",
+        "2.0000069420090396 4.000027048892285 9.991521214381182e-11 107 205 0 True \
+         Optimization terminated successfully. 4.458623634501027e-10\n",
+        "2.0000000008441767 4.000000003262155 2.0248486667857216e-18 137 262 0 True \
+         Optimization terminated successfully. 1.4097617243491826e-17\n",
+        "1.9999933408853043 3.9999740464089806 9.096859076326806e-11 106 202 0 True \
+         Optimization terminated successfully. 2.8126666415179156e-10\n",
+        "2.000000000981844 4.000000004032387 2.0667508631260906e-18 134 255 0 True \
+         Optimization terminated successfully. 1.0293738503090859e-17\n",
+        "2.0000061940022538 4.000025447940146 8.350965274269542e-11 88 169 0 True Optimization \
+         terminated successfully. 2.874512526936815e-10\n",
+        "1.9999999989467758 3.9999999958533308 1.5478889129991547e-18 117 226 0 True \
+         Optimization terminated successfully. 6.2752943611433966e-18\n",
+        "-0.1432260704040481 0.03051691055297004 1.3169722556967705 26 50 1 False Maximum \
+         number of function evaluations has been exceeded. 1.7348143864721068\n",
+        "0.0958748674392781 -0.01650817394257719 0.8834920990568899 30 57 2 False Maximum \
+         number of iterations has been exceeded. 1.1595037512273787\n",
+        "0.9999999999758507 0.9999999999517273 5.832585581384833e-22 132 249 0 True \
+         Optimization terminated successfully. 6.75882815892442e-22\n",
+        "1.000011427876294 1.0000218003802295 2.420050053521065e-10 79 146 0 True Optimization \
+         terminated successfully. 1.4348867780737397e-09\n",
+        "4.7721062288768814e-05 -0.4999511373054166 1.999993841482553 1.0000000068723165 149 \
+         280 0 True Optimization terminated successfully. 1.000000018585914\n",
+        "-0.3366936413008581 -1.071068863055979 2.6054989606039385 2.6616212248242523 36 60 1 \
+         False Maximum number of function evaluations has been exceeded. 6.148504043806266\n",
+    );
+    prints("minimize", MINIMA, expected).unwrap();
+}
+
+/// The function the other tests call, with `main` left for each test to write.
+const HEADER: &str = r"from optimize import minimize
+
+
+def level(p: Array[f64, 1]) -> f64:
+    return 1.0
+
+
+";
+
+/// An empty start gets no calls at all: `SciPy`'s limit of 200 calls a variable is 0.
+#[test]
+fn an_empty_start_stops_at_once() {
+    let program = format!(
+        "{HEADER}def main():\n    empty: Array[f64, 1] = Array.zeros(0)\n    found = \
+         minimize(level, empty, method=\"Nelder-Mead\")\n    print(len(found.x), found.fun, \
+         found.nit, found.nfev, found.status, found.success, found.message)\n"
+    );
+    let expected = "0 inf 1 0 1 False Maximum number of function evaluations has been exceeded.\n";
+    prints("minimize-empty", &program, expected).unwrap();
+}
+
+/// Calls with an `initial_simplex` of the wrong shape, each with the report it stops with,
+/// where `SciPy` raises `ValueError` with the same message (decision 0065 point 3).
+const BAD_INPUT: [(&str, &str); 2] = [
+    (
+        "Array.zeros((2, 2))",
+        "panic: assertion failed: rows == columns + 1, \"`initial_simplex` should be an array \
+         of shape (N+1,N)\"\n  --> <std>/optimize_minimize.byn:202:9\n",
+    ),
+    (
+        "Array.zeros((4, 3))",
+        "panic: assertion failed: columns == n, \"Size of `initial_simplex` is not consistent \
+         with `x0`\"\n  --> <std>/optimize_minimize.byn:203:9\n",
+    ),
+];
+
+/// Each simplex of [`BAD_INPUT`] stops its program with status 101 and its report.
+#[test]
+fn a_simplex_of_the_wrong_shape_panics() {
+    for (index, (simplex, report)) in BAD_INPUT.iter().enumerate() {
+        let program = format!(
+            "{HEADER}def main():\n    simplex: Array[f64, 2] = {simplex}\n    found = \
+             minimize(level, Array([1.0, 2.0]), method=\"Nelder-Mead\", \
+             initial_simplex=simplex)\n    print(found.fun)\n"
+        );
+        let directory = package(
+            &format!("minimize-panic-{index}"),
+            &[("main.byn", &program)],
+        )
+        .unwrap();
+        let (output, executable) = baryon_build(&directory).unwrap();
+        assert!(output.status.success(), "{}", stderr(&output));
+        let run = Command::new(&executable).output().unwrap();
+        assert_eq!(run.status.code(), Some(101), "{simplex}");
+        assert_eq!(panic_report(&run), *report, "{simplex}");
+    }
+}
+
+/// A method not built, such as `"BFGS"`, is not one of the listed literals.
+#[test]
+fn a_method_not_built_is_a_compile_error() {
+    let program = format!(
+        "{HEADER}def main():\n    found = minimize(level, Array([1.0, 2.0]), \
+         method=\"BFGS\")\n    print(found.fun)\n"
+    );
+    let directory = package("minimize-bfgs", &[("main.byn", &program)]).unwrap();
+    let (output, _) = baryon_build(&directory).unwrap();
+    assert!(!output.status.success());
+    let expected = concat!(
+        "error: `\"BFGS\"` is not a `method` that `minimize` takes\n",
+        " --> main.byn:9:55\n",
+        "  |\n",
+        "9 |     found = minimize(level, Array([1.0, 2.0]), method=\"BFGS\")\n",
+        "  |                                                       ^^^^^^ not one of the listed \
+         values\n",
+        "  = note: `method` takes \"Nelder-Mead\", \"nelder-mead\"\n\n",
+    );
+    assert_eq!(stderr(&output), expected);
+}

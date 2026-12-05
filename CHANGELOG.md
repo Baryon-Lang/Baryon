@@ -46,6 +46,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   must be written out. A literal that a library function without overloads does not list, such
   as `curve_fit(..., method="trf")`, is now a compile error too, as it is for overloaded names
   ([Least squares](docs/reference/optimize.md#least-squares), decision 0071, roadmap 3.20.2).
+- `optimize.minimize` with `method="Nelder-Mead"` finds the minimum of a function of several
+  variables by the simplex method, with SciPy's options as keyword arguments, giving SciPy's
+  result to the last bit in a `MinimizeResult`
+  ([Minimizing a function of several variables](docs/reference/optimize.md#minimizing-a-function-of-several-variables),
+  decision 0071, roadmap 3.20.3).
 - `optimize.minimize_scalar` finds the minimum of a function of one variable by Brent's
   method, the golden-section search or the bounded method, from SciPy's bracket walk, two or
   three points, or `bounds`, giving SciPy's result to the last bit in a `MinimizeScalarResult`.
