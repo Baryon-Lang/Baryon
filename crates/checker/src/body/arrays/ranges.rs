@@ -2,7 +2,8 @@
 //! in Baryon, and `a.astype(dtype)` (roadmap 1.14.7).
 //!
 //! `Array.interp(x, xp, fp)` (decision 0069), `Array.arange` and `Array.linspace` (roadmap
-//! 1.14.7) are functions of the same names in `<std>/arrays.byn` (decision 0038), called
+//! 1.14.7) and `Array.diff(a)` (roadmap 1.14.9), which is generic over the element type,
+//! are functions of the same names in `<std>/arrays.byn` (decision 0038), called
 //! through `Array` as `numpy.loadtxt` became `Array.loadtxt` (decision 0043). Each call is
 //! checked as a call of that function, so its arguments, keywords and defaults are the
 //! function's. `arange` and `linspace` are overloaded (decision 0067), one function for whole
@@ -25,8 +26,8 @@ use types::{Primitive, Type, TypeKind};
 const ASTYPE: &str = "for example `a.astype(f32)` or `a.astype(int)`";
 
 impl<'db> Body<'db> {
-    /// `Array.interp(…)`, `Array.arange(…)` or `Array.linspace(…)`, the function `name`,
-    /// checked as the library's function of that name.
+    /// `Array.interp(…)`, `Array.arange(…)`, `Array.linspace(…)` or `Array.diff(…)`, the
+    /// function `name`, checked as the library's function of that name.
     pub(super) fn array_library(
         &mut self,
         node: NodeId,

@@ -21,7 +21,7 @@ use mir::{
     MathFunction, Operand, Place, Projection, Rvalue, TerminatorKind,
 };
 use syntax::NodeId;
-use types::TypeKind;
+use types::{Primitive, TypeKind};
 
 /// The length below which the pairwise order of a float sum is the plain one, element by
 /// element from the first: the runtime's tree adds fewer than 8 values one at a time.
@@ -65,7 +65,13 @@ impl<'db> Builder<'db> {
             ("fill", [array, value]) => self.array_fill(place, (*array, *value), node),
             ("tofile", [array, path]) if !fixed => self.array_tofile(place, *array, *path, node),
             ("tobytes", [array]) if !fixed => self.array_tobytes(place, *array, node),
+            ("concatenate" | "stack", [list]) => {
+                self.array_joined(place, method == "stack", *list, node);
+            }
             ("astype", [array, ..]) if !fixed => self.array_astype(place, *array, node),
+            ("argmax" | "argmin" | "cumsum" | "cumprod", [array]) if !fixed => {
+                self.array_walk(place, method, *array, node);
+            }
             ("decode", [array, ..]) if !fixed => self.decode(place, *array, node),
             _ => self.unsupported(node, &format!("the array method `{method}`")),
         }
@@ -376,6 +382,25 @@ impl<'db> Builder<'db> {
             builder.assign(Place::from(result).project(index), converted, node);
         });
         let moved = self.take(Place::from(result), to);
+        self.assign(place, Rvalue::Use(moved), node);
+    }
+
+    /// `a.argmax()`, `a.argmin()`, `a.cumsum()` or `a.cumprod()`, the method `method`, on a
+    /// rank-1 `Array` of numbers or `bool`s, into `place` (roadmap 1.14.9): a call of the
+    /// function of that name in `<std>/arrays.byn`, generic over the element type. `bool`s
+    /// go as `i64`s, 0 and 1, in a new array dropped when the statement ends, so their
+    /// running sums count, as `NumPy`'s do.
+    pub(crate) fn array_walk(&mut self, place: Place, method: &str, array: NodeId, node: NodeId) {
+        let (source, returns) = (self.borrow(array), self.ty(node));
+        let element = self.element(self.ty(array));
+        let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
+        let walked = if flag { self.int_type() } else { element };
+        let source = self.converted(source, element, walked, node);
+        let Some(result) = self.frame_call(method, vec![walked], vec![source], returns, node)
+        else {
+            return;
+        };
+        let moved = self.take(Place::from(result), returns);
         self.assign(place, Rvalue::Use(moved), node);
     }
 

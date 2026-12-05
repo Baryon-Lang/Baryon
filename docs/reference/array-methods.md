@@ -17,6 +17,9 @@ set.
 | `a.mean()`, `a.mean(axis=k)` | The mean of the elements, or of each line along axis `k`, with NumPy's bits. See [Means and variances](#means-and-variances) |
 | `a.var(ddof=0)`, `a.std(ddof=0)`, each with `axis=k` | The variance and standard deviation of float elements, dividing by `n - ddof`, with NumPy's bits |
 | `a.dot(b)` | The dot product of two rank-1 arrays or vectors of the same length |
+| `a.argmax()`, `a.argmin()` | The position of the largest and of the smallest element of a rank-1 `Array`, an `i64`. See [Positions and running totals](#positions-and-running-totals) |
+| `a.cumsum()`, `a.cumprod()` | The running sums and products of a rank-1 `Array`, a new array of the same length. See [Positions and running totals](#positions-and-running-totals) |
+| `Array.diff(a)` | Each element of a rank-1 `Array` less the one before it, a new array one element shorter. See [Positions and running totals](#positions-and-running-totals) |
 | `a.argsort()` | The positions that put a rank-1 `Array` in rising order, an `Array[i64, 1]`. See [Sorting positions](#sorting-positions) |
 | `a.unique()`, `a.nunique()` | The distinct elements of a rank-1 `Array` in the order they first appear, and how many there are. See [Distinct elements](#distinct-elements) |
 | `a.astype(dtype)` | A new array of the same shape with each element converted to `dtype`, as NumPy's `astype` gives; an `Array` only. See [Converting elements](array-ranges.md#converting-elements) |
@@ -50,6 +53,43 @@ def residual_norm(residual: Array[f64, 1]) -> f64:
 def reset(forces: InOut[Array[f64, 1]]):
     forces.fill(0.0)
 ```
+
+### Positions and running totals
+
+`a.argmax()`, `a.argmin()`, `a.cumsum()` and `a.cumprod()` are NumPy's methods of those names,
+and `Array.diff(a)` is `numpy.diff(a)` (roadmap 1.14.9). Each takes a rank-1 `Array` and gives
+NumPy's result.
+
+```python
+def main() -> None:
+    flow = Array([1.5, 4.0, -2.0, 4.0])
+    print(flow.argmax(), flow.argmin())  # 1 2
+    print(flow.cumsum())                 # [1.5 5.5 3.5 7.5]
+    print(flow.cumprod())                # [  1.5   6.  -12.  -48. ]
+    print(Array.diff(flow))              # [ 2.5 -6.   6. ]
+    print((flow > 2.0).argmax())         # 1
+```
+
+- **`argmax` and `argmin` give the first position** when several elements are equal. A NaN
+  counts as both the largest and the smallest, as in NumPy, so with a NaN in the array both
+  give the position of the first one. Of an array of `bool`s, `mask.argmax()` is the position
+  of the first `True`. An empty array panics, where NumPy raises `ValueError`. Complex
+  numbers have no order and are a compile error.
+- **`cumsum` and `cumprod` work from the left**, one element after another, as NumPy's do, so
+  the last running sum can differ in its last bits from [`a.sum()`](#the-order-sum-adds-in),
+  which adds in pairs. They take integers, floats and complex numbers; `bool`s count as 0 and
+  1 and give an `Array[i64, 1]`.
+- **`Array.diff(a)`** is `a[1:] - a[:-1]` as a new array, empty for an array of one element or
+  none. NumPy has no `a.diff()` method, so, as for every NumPy function that takes an array,
+  it is called through `Array`. For now there is no `n=`, `prepend=` or `append=`.
+- **The result keeps the element type.** NumPy widens the running sums of integers narrower
+  than 64 bits to 64 bits; Baryon does not, as for `a.sum()`. Write `a.astype(int).cumsum()`
+  for NumPy's numbers. A result that does not fit the element type
+  [overflows](types.md#integer-overflow) as any integer arithmetic does.
+- **For now** these take rank-1 arrays only and have no `axis=`. A view, such as one column
+  `grid[:, 0]`, is a rank-1 array.
+- **Cost**: one pass each; `cumsum`, `cumprod` and `diff` allocate their result, and an array
+  of `bool`s is first copied as `i64`s.
 
 ### Sorting positions
 

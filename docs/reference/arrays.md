@@ -77,6 +77,7 @@ view can skip elements or pick a column without copying.
 | `Array.frombuffer(data, dtype)` | A rank-1 array of the elements held in bytes, an `Array[u8, 1]`; see [Bytes as numbers](array-functions.md#bytes-as-numbers) |
 | `Array.arange(start, stop, step)` | A rank-1 array of the numbers from `start` up to but not including `stop`, `step` apart; see [Evenly spaced numbers](array-ranges.md#evenly-spaced-numbers) |
 | `Array.linspace(start, stop, num)` | A rank-1 `Array[f64, 1]` of `num` points spaced evenly from `start` to `stop`; see [Evenly spaced numbers](array-ranges.md#evenly-spaced-numbers) |
+| `Array.concatenate([a, b])`, `Array.stack([a, b])` | Rank-1 arrays joined end to end, or as the rows of a matrix; see [Joining arrays](array-ranges.md#joining-arrays) |
 | `Array.loadtxt(fname)` | An array of the numbers in a text table, such as a CSV file; see [Text tables](data-files.md#text-tables) |
 | `Array.load(file)` | An array read from NumPy's `.npy` file; see [`.npy` files](data-files.md#npy-files) |
 
@@ -228,5 +229,5 @@ This chapter continues on these pages:
 | --- | --- |
 | [Arithmetic on whole arrays](array-arithmetic.md) | Operators on whole arrays, broadcasting, comparisons and masks, choosing elements |
 | [Array methods](array-methods.md) | `sum`, `min`, `max`, `mean`, `var`, `std`, whole or along an axis, `argsort`, `unique`, `dot`, and the matrix product `@` |
-| [Ranges and conversions of arrays](array-ranges.md) | `Array.arange`, `Array.linspace` and `a.astype(dtype)` |
+| [Ranges and conversions of arrays](array-ranges.md) | `Array.arange`, `Array.linspace`, `a.astype(dtype)`, `Array.concatenate` and `Array.stack` |
 | [Bytes, printing and functions of arrays](array-functions.md) | `Array.frombuffer` and `tobytes`, `print(a)`, math functions, exact sums, `Array.interp` and random numbers |
