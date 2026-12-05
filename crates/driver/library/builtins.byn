@@ -62,6 +62,16 @@ class AttributeError(Exception):
     message: str
 
 
+class RuntimeError(Exception):
+    """An operation that could not finish, where no other error fits: what `optimize.brentq`
+    and the other root finders raise when they run out of iterations, with SciPy's message,
+    such as `Failed to converge after 100 iterations.` (decision 0071). `message` says what
+    did not finish.
+    """
+
+    message: str
+
+
 class StopIteration(Exception):
     """The end of an iterator: what a class's `__next__` raises when it has no value left, which
     ends the `for` loop over it (decision 0053). It has no fields: there is nothing more to say

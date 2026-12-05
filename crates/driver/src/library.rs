@@ -120,6 +120,8 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "lzma_writer",
     "math",
     "netCDF4",
+    "optimize",
+    "optimize_zeros",
     "os",
     "parquet_lz4",
     "parquet_snappy",

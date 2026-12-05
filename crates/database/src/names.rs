@@ -106,8 +106,9 @@ pub const BUILTINS: [&str; 62] = [
 /// Python's `lzma` is. `integrate` is roadmap 3.19's numerical integration, named as `SciPy`'s
 /// `scipy.integrate` is (decision 0054), and `interpolate` roadmap 3.21's interpolation, named
 /// as `scipy.interpolate` is (decision 0069). `time` is roadmap 1.13.19's clocks, named as
-/// Python's `time` is.
-pub const STANDARD_MODULES: [&str; 23] = [
+/// Python's `time` is. `optimize` is roadmap 3.20's root finding and optimization, named as
+/// `scipy.optimize` is (decision 0071).
+pub const STANDARD_MODULES: [&str; 24] = [
     "math",
     "random",
     "sys",
@@ -120,6 +121,7 @@ pub const STANDARD_MODULES: [&str; 23] = [
     "special",
     "integrate",
     "interpolate",
+    "optimize",
     "fits",
     "netCDF4",
     "h5by",

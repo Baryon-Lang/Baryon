@@ -107,6 +107,7 @@ mod netcdf_writing;
 mod npy;
 mod numpy_methods;
 mod one_pass;
+mod optimize;
 mod optional_arguments;
 mod optional_arithmetic;
 mod optional_arrays;
