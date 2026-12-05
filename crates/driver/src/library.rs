@@ -112,6 +112,8 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "linalg_symmetric",
     "lzma",
     "lzma_common",
+    "lzma_container",
+    "lzma_decoder",
     "lzma_encoder",
     "lzma_sha256",
     "lzma_writer",
