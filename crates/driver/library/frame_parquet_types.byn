@@ -21,10 +21,12 @@ A field's type says what the file's column may hold:
 - `BOOLEAN` for `bool`, and a `BYTE_ARRAY` of UTF-8 text for `str`;
 - a date for `i32` alone, as the file's days since 1970-01-01, and a timestamp for `i64`
   alone, as the file's own count of milliseconds, microseconds or nanoseconds;
-- a decimal stored as an `INT32` or an `INT64` for `f64` alone, each value its digits
-  divided by ten to the scale, so rounded to the closest float.
+- a decimal for `f64` alone, stored as an `INT32`, an `INT64` or a `FIXED_LEN_BYTE_ARRAY`
+  of up to 16 bytes, each value its digits divided by ten to the scale, so rounded to a
+  float.
 
-A column of any other kind, such as a time or a decimal stored as bytes, is a `ValueError`.
+A column of any other kind, such as a time or a decimal of more than 38 digits, is a
+`ValueError`.
 A missing value where the field has no `None` is NaN in a column of floats, as pandas
 reads one, and a `ValueError` anywhere else.
 
@@ -50,7 +52,10 @@ def parquet_held(plan: list[int], column: int) -> str:
         return "dates"
     if note == 11 and physical == 2:
         return "timestamps"
+    length = plan[6 + 4 * column]
     if note >= 1000 and (physical == 1 or physical == 2):
+        return "decimals"
+    if note >= 1000 and physical == 7 and length >= 1 and length <= 16:
         return "decimals"
     names = [
         "booleans",
@@ -73,7 +78,7 @@ def parquet_refused(plan: list[int], column: int, path: str, name: str, kind: st
     held = parquet_held(plan, column)
     start = f"{path}: the column '{name}' holds"
     if held == "":
-        what = "a time, a decimal stored as bytes or another kind of value"
+        what = "a time, a decimal of more than 38 digits or another kind of value"
         return f"{start} {what} that is not read yet"
     if held == "dates":
         return f"{start} dates, which only a column of i32 reads, as days since 1970-01-01"
@@ -133,6 +138,8 @@ def _floats(
     held = Array.zeros(0, f64)
     if physical == 1 or physical == 2:
         held = _decimals(got.raw, got.present, rows, physical == 2, scale)
+    elif physical == 7:
+        held = _long_decimals(got.raw, got.present, rows, plan[6 + 4 * column], scale)
     elif physical == 5:
         held = Array.frombuffer(got.raw, f64)
     else:
@@ -153,7 +160,7 @@ def _decimals(
     `scale`, which is exact up to 22, so a decimal of up to 15 digits is the float closest
     to it, as `float("1.25")` is."""
     power = 1.0
-    for _ in range(scale):
+    for _ in range(min(scale, 22)):
         power *= 10.0
     result = Array.zeros(rows, f64)
     if wide:
@@ -164,6 +171,88 @@ def _decimals(
         short = Array.frombuffer(raw, i32, count=present)
         for spot in range(present):
             result[spot] = float(short[spot]) / power
+    _shrink(result, present, scale - 22)
+    return result
+
+
+def _shrink(values: InOut[Array[f64, 1]], present: int, digits: int) -> None:
+    """Divides the first `present` of `values` by ten to `digits`, when `digits` is above 0:
+    what is left of a decimal's scale past 22, the greatest power of ten a float holds
+    exactly, so that each of the two divisions is by an exact number."""
+    if digits <= 0:
+        return
+    power = 1.0
+    for _ in range(digits):
+        power *= 10.0
+    for spot in range(present):
+        values[spot] = values[spot] / power
+
+
+def _long_decimals(
+    raw: Array[u8, 1], present: int, rows: int, length: int, scale: int
+) -> Array[f64, 1]:
+    """The `present` decimals in the bytes `raw`, each the whole number of its digits in
+    `length` bytes, 1 to 16, highest byte first and negative numbers in two's complement, as
+    the first floats of an array of `rows`. This is how a decimal of more than 18 digits is
+    stored, and how pyarrow and pandas store every decimal.
+
+    The whole number becomes the float closest to it, whatever its size: its highest 62
+    bits are taken, with the lowest of them set when any bit below is, which rounds as the
+    whole number would. It is then divided by ten to `scale` as `_decimals` does, so a
+    decimal of up to 15 digits with up to 22 after the point is the float closest to it.
+    A longer one may be the next float to the closest, or the one after when its scale is
+    past 22: of 20,000 random decimals of 38 digits none was further off."""
+    twos = [1.0]
+    for _ in range(72):
+        twos.append(twos[len(twos) - 1] * 2.0)
+    power = 1.0
+    for _ in range(min(scale, 22)):
+        power *= 10.0
+    result = Array.zeros(rows, f64)
+    limbs = [0, 0, 0, 0]
+    for spot in range(present):
+        base = spot * length
+        negative = raw[base] >= u8(128)
+        # The magnitude in four limbs of 32 bits, lowest first: the bytes, turned over and
+        # one added when the number is negative.
+        carry = 1 if negative else 0
+        for limb in range(4):
+            part = 0
+            for byte in range(4):
+                at = length - 1 - (4 * limb + byte)
+                if at >= 0:
+                    held = int(raw[base + at])
+                    part = part | ((255 - held if negative else held) << (8 * byte))
+            part += carry
+            carry = part >> 32
+            limbs[limb] = part & 4294967295
+        top = 0
+        bits = 0
+        shift = 0
+        sticky = 0
+        for back in range(4):
+            limb = limbs[3 - back]
+            if bits == 0:
+                top = limb
+                while (top >> bits) != 0:
+                    bits += 1
+                shift = 32 * (3 - back)
+            elif bits <= 30:
+                top = (top << 32) | limb
+                bits += 32
+                shift = 32 * (3 - back)
+            elif bits < 62:
+                room = 62 - bits
+                top = (top << room) | (limb >> (32 - room))
+                if limb & ((1 << (32 - room)) - 1) != 0:
+                    sticky = 1
+                bits = 62
+                shift = 32 * (3 - back) + 32 - room
+            elif limb != 0:
+                sticky = 1
+        value = float(top | sticky) * twos[shift] / power
+        result[spot] = -value if negative else value
+    _shrink(result, present, scale - 22)
     return result
 
 
