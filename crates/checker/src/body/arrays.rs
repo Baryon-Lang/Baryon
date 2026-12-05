@@ -325,8 +325,7 @@ impl<'db> Body<'db> {
             ("copy" | "round", []) => base,
             ("sum" | "min" | "max", []) if arguments.keywords.is_empty() => reduced,
             ("sum" | "min" | "max", _) => {
-                let axis = self.axis_argument(arguments);
-                self.axis_reduction(node, (base, reduced), name, axis, arguments)
+                self.axis_or_whole(node, (base, reduced), name, arguments)
             }
             ("argsort" | "unique" | "nunique" | "argmax" | "argmin" | "cumsum" | "cumprod", [])
                 if is_array && rank_one && arguments.keywords.is_empty() =>
