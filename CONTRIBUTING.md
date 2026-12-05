@@ -86,6 +86,9 @@ open decision and idea, with who is working on what.
 - **Ideas are always welcome, through the roadmap.** Add any new idea to the Ideas table. Work that
   is not on the roadmap does not get merged, so a good idea that skips the roadmap is lost.
 - **Never delete a row.** Finished and dropped items are the project's history.
+- **Agents keep to their lanes.** When more than one AI agent works on the repository,
+  [`docs/agent-lanes.md`](docs/agent-lanes.md) says which paths and roadmap rows each owns, how a
+  draft pull request claims work, and which numbers each may use.
 
 `cargo xtask check-roadmap` validates every row, and CI fails any change that does not update
 `ROADMAP.md`.
