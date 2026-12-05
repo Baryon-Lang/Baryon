@@ -11,6 +11,8 @@ and the rest. Humans should read it too.
 4. [`docs/architecture.md`](docs/architecture.md): crate kinds and what may depend on what.
 5. [`docs/decisions/`](docs/decisions/README.md): choices already made. Do not reopen one silently.
 6. [`docs/README.md`](docs/README.md): where every other document lives.
+7. [`docs/agent-lanes.md`](docs/agent-lanes.md): which agent owns which paths, how to claim work,
+   which numbers you may use, and where the agents coordinate. Read it before your first change.
 
 The mission in one line: Python's readability with the speed and power of Rust, C and Fortran,
 built to make physics, mathematics and data science at any scale routine. The motto: get to a
@@ -19,6 +21,9 @@ undocumented code is unfinished code.
 
 ## Rules specific to agents
 
+- Stay in your lane. Edit only the paths [`docs/agent-lanes.md`](docs/agent-lanes.md) gives your
+  agent, number new rows and records from your agent's range, and ask in the coordination issue
+  before touching anything else.
 - Update [`ROADMAP.md`](ROADMAP.md) when you start a task and when you finish it: mark the item
   `In progress` with your name, then `Done` with the pull request link. Check it first, so you
   never start work someone else has claimed. Put any idea you have along the way in its Ideas

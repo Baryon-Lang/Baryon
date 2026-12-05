@@ -62,6 +62,7 @@ procedure on paper.
 | 0.9 | Cut CI's Actions minutes without weakening the merge gate: macOS only with the `ready-to-merge` label and on `main`, the build skipped for Markdown-only changes, a build cache, and the benchmark kernels only when they change | — | 0.4 | Done | Claude | [#98](https://github.com/Baryon-Lang/Baryon/pull/98) |
 | 0.9.1 | One CI concurrency group per pull request, so a push after the `ready-to-merge` label cancels the macOS run of the commit before it; the label's run covers both systems so no commit keeps a cancelled check | — | 0.9 | Done | Claude | [#101](https://github.com/Baryon-Lang/Baryon/pull/101) |
 | 0.10 | Remove a merge-conflict hotspot: `LIBRARY` in crates/driver/src/library.rs becomes a slice, so its length is no longer typed by hand; no behavior change | 0.05 | — | Done | Claude | [#604](https://github.com/Baryon-Lang/Baryon/pull/604) |
+| 0.11 | Agent lanes for more than one AI agent: `docs/agent-lanes.md` gives Gemini Neon the oracle tests in `crates/driver/tests/oracle/` and a read-only audit of the library hooks in `crates/checker/src/body/`, and Claude every other path; a draft pull request is the claim; each agent numbers rows, bug rows, ideas, decisions needed and decision records from its own range; requests cross lanes in the Agent coordination issue (#640); linked from `AGENTS.md`, `CONTRIBUTING.md` and the documentation map. Docs only; no CI change | 0.1 | — | Done | Claude | PRLINK |
 
 ## Phase 1: MVP compiler
 
