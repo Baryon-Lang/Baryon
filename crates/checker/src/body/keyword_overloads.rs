@@ -2,7 +2,7 @@
 //! card 86): generic overloads may share a name when, of any two, one has a required keyword
 //! parameter, keyword-only with no default, that the other lacks.
 //!
-//! SciPy's `newton` runs the secant method, Newton's method or Halley's method by whether
+//! `SciPy`'s `newton` runs the secant method, Newton's method or Halley's method by whether
 //! `fprime` and `fprime2` are given. A `Callable` parameter cannot be left out, so each method
 //! is an overload of its own:
 //!
