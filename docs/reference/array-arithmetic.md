@@ -153,7 +153,7 @@ A comparison is one loop that writes one byte per element. A comparison of two e
 
 ### Choosing elements
 
-An array in a subscript chooses elements of a rank-1 `Array`, as in NumPy:
+An array in a subscript chooses elements of an `Array`, as in NumPy. On a rank-1 `Array`:
 
 ```python
 def main():
@@ -210,6 +210,33 @@ def main() -> None:
 For now `values` is an array, not a `list`, of exactly `a`'s element type
 (`a[mask] = counts.astype(f64)` converts one), `**=` is not built on a choice, and an array
 of text or with missing values takes one value only.
+
+#### Choosing from a matrix
+
+An `Array` of rank 2 or more takes a mask or positions too, as in NumPy (roadmap 1.14.16):
+
+```python
+def main() -> None:
+    m = Array([[1.0, -2.0, 3.0], [-4.0, 5.0, -6.0]])
+    print(m[m > 0.0])               # [1. 3. 5.]
+    print(m[m[:, 0] > 0.0])         # [[ 1. -2.  3.]]
+    print(m[[1, 0, 1]].shape)       # (3, 3)
+```
+
+- `m[mask]`, with `mask` an array of `bool`s of `m`'s rank and shape, is a rank-1 array of
+  the elements where `mask` is `True`, in row-major order: row by row, as `m` is stored.
+  A mask of another shape panics, naming the first dimension that differs, where NumPy
+  raises `IndexError`.
+- `m[rows]`, with `rows` a rank-1 mask as long as `m`'s first axis, or `i64` positions, an
+  array or a `list`, chooses whole rows: the result keeps `m`'s rank and its other lengths.
+  `m[[1, 0, 1]]` of a 2 × 3 matrix is a 3 × 3 matrix. Positions are bounds-checked against
+  the first length.
+- Each is a new array, as for a rank-1 `Array`. Cost: one allocation, a pass over the mask to
+  count, and one copy of each chosen element.
+- For now assigning to a choice from an array of rank 2 or more, `m[m > 0.0] = 0.0`, is a
+  compile error that says so; assign in a loop over the elements. A mask of a rank between 1
+  and the array's, which NumPy takes for the leading axes, is an error too, and so is a
+  `Fixed` array.
 
 Cost: `a[positions]` is one loop and one allocation. `a[mask]` reads the mask twice, once to
 count and once to copy, so the result is allocated once at its final size. Assigning an array

@@ -25,6 +25,7 @@ mod broadcast;
 mod bsplines;
 mod builtins;
 mod bz2;
+mod chosen_rows;
 mod clang;
 mod comparisons;
 mod complex;
