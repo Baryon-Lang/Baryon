@@ -16,11 +16,11 @@ times them against SciPy:
 | `simpson(y, x=None, dx=1.0)` | The integral of `y` by Simpson's rule | `scipy.integrate.simpson` |
 | `romb(y, dx=1.0)` | The integral of `2**k + 1` evenly spaced samples by Romberg's method | `scipy.integrate.romb` |
 
-Each takes the samples `y` as an `Array[f64, 1]`. They lie at the points `x`, also an
-`Array[f64, 1]`, or `dx` apart when `x` is not given; `romb` takes only `dx`. Each gives the bits
-SciPy 1.18 gives for the same samples: every sum adds in NumPy's pairwise order, through
-[`a.sum()`](arrays.md#the-order-sum-adds-in), and every other step rounds where SciPy's does, so
-a test can compare a result with SciPy's using `==`.
+Each takes the samples `y` as an `Array[f64, 1]`. They lie at the points `x`, also an `Array[f64,
+1]`, or `dx` apart when `x` is not given; `romb` takes only `dx`. Each gives the bits SciPy 1.18
+gives for the same samples: every sum adds in NumPy's pairwise order, through
+[`a.sum()`](array-methods.md#the-order-sum-adds-in), and every other step rounds where SciPy's does,
+so a test can compare a result with SciPy's using `==`.
 
 ```python
 from integrate import simpson, trapezoid

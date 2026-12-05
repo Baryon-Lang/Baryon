@@ -178,8 +178,8 @@ pi is about 3.152
   `prange` chunk can have its own. The [Monte Carlo example](../examples/monte_carlo_pi.byn)
   does that.
 
-[Math functions](../reference/arrays.md#math-functions) lists every function, and
-[Random numbers](../reference/arrays.md#random-numbers) says which NumPy calls `Philox` matches.
+[Math functions](../reference/array-functions.md#math-functions) lists every function, and [Random
+numbers](../reference/array-functions.md#random-numbers) says which NumPy calls `Philox` matches.
 
 ## 4. Linear algebra, Fourier transforms and statistics
 

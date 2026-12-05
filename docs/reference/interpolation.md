@@ -13,7 +13,7 @@ spline with as few knots as the data allow and evaluate it, with the same fit as
 `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4);
 and [`RegularGridInterpolator` and `interpn`](grid-interpolation.md), which interpolate data on
 a 2-D grid (roadmap 3.21.5). NumPy's linear interpolation is
-[`Array.interp`](arrays.md#interpolation).
+[`Array.interp`](array-functions.md#interpolation).
 
 | Class | What it is | SciPy |
 | --- | --- | --- |

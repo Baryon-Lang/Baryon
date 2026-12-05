@@ -137,7 +137,7 @@ for price in trades.price:
 ```
 
 **`var()` and `std()` of a column divide by the count.** A column is an array, so
-`trades.price.std()` is the [array method](arrays.md#means-and-variances), whose `ddof` is 0
+`trades.price.std()` is the [array method](array-methods.md#means-and-variances), whose `ddof` is 0
 when left out, as NumPy's is ([decision 0042](../decisions/0042-statistics.md)). pandas's
 `Series.std()` divides by one less than the count: write `trades.price.std(ddof=1)` for the
 number pandas prints. The `"var"` and `"std"` of [`agg`](dataframe-operations.md#grouping) and

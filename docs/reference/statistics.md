@@ -1,9 +1,9 @@
 # Statistics
 
-The mean, variance and standard deviation are array methods, `a.mean()`, `a.var()` and
-`a.std()`, described in [Means and variances](arrays.md#means-and-variances). The `stats` module
-holds the rest of NumPy's statistics functions, with NumPy's names and results
-([decision 0042](../decisions/0042-statistics.md)):
+The mean, variance and standard deviation are array methods, `a.mean()`, `a.var()` and `a.std()`,
+described in [Means and variances](array-methods.md#means-and-variances). The `stats` module holds
+the rest of NumPy's statistics functions, with NumPy's names and results ([decision
+0042](../decisions/0042-statistics.md)):
 
 | Function | Result | NumPy |
 | --- | --- | --- |
@@ -103,11 +103,11 @@ def show_distribution(energies: Array[f64, 1]):
 
 ## `cov` and `corrcoef`
 
-`cov(x, y)` is the 2 by 2 matrix with the sample variances of `x` and `y` on its diagonal and
-their sample covariance off it, dividing by `n - 1`, as `numpy.cov(x, y)`. Each entry is the dot
-product of the two arrays' deviations from their means, added in the pairwise order of
-[`a.dot(b)`](arrays.md#methods), times `1 / (n - 1)`, which is how NumPy scales. `corrcoef(x, y)`
-divides each entry by the standard deviation of its row and then of its column, and limits the
+`cov(x, y)` is the 2 by 2 matrix with the sample variances of `x` and `y` on its diagonal and their
+sample covariance off it, dividing by `n - 1`, as `numpy.cov(x, y)`. Each entry is the dot product
+of the two arrays' deviations from their means, added in the pairwise order of
+[`a.dot(b)`](array-methods.md#methods), times `1 / (n - 1)`, which is how NumPy scales. `corrcoef(x,
+y)` divides each entry by the standard deviation of its row and then of its column, and limits the
 result to -1 to 1, as `numpy.corrcoef(x, y)` does.
 
 NumPy computes the dot products with BLAS, whose order of additions depends on the machine and

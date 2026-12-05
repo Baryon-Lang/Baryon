@@ -4,7 +4,7 @@ Three of NumPy's most used names on [arrays](arrays.md), under the same names (r
 1.14.7): `Array.arange` and `Array.linspace` make an array of evenly spaced numbers, and
 `a.astype(dtype)` converts an array's elements to another number type. The other ways to make
 an array are in [Creating arrays](arrays.md#creating-arrays), and the other methods in
-[Methods](arrays.md#methods).
+[Methods](array-methods.md#methods).
 
 ## Evenly spaced numbers
 
