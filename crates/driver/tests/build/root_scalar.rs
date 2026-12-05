@@ -171,13 +171,14 @@ fn a_bracket_of_one_sign_raises() {
     .unwrap();
 }
 
-/// Builds `main` calling `call` and gives the compiler's full error text.
-fn compile_error(name: &str, call: &str) -> String {
+/// Builds `main` calling `call` and gives the compiler's full error text, or the error that
+/// kept it from building at all.
+fn compile_error(name: &str, call: &str) -> std::io::Result<String> {
     let program = format!("{HEADER}def main() -> Raises[None, ValueError]:\n    print({call})\n");
-    let directory = super::package(name, &[("main.byn", &program)]).unwrap();
-    let (output, _) = baryon_build(&directory).unwrap();
+    let directory = super::package(name, &[("main.byn", &program)])?;
+    let (output, _) = baryon_build(&directory)?;
     assert!(!output.status.success(), "{call}");
-    super::stderr(&output)
+    Ok(super::stderr(&output))
 }
 
 /// A method that is not built, such as `"toms748"`, is not one of the listed literals.
@@ -193,7 +194,10 @@ fn a_method_not_built_is_a_compile_error() {
         "   = note: `method` takes \"bisect\", \"brentq\", \"brenth\", \"ridder\", \"secant\", ",
         "\"newton\", \"halley\"\n\n",
     );
-    assert_eq!(compile_error("root-scalar-toms748", call), expected);
+    assert_eq!(
+        compile_error("root-scalar-toms748", call).unwrap(),
+        expected
+    );
 }
 
 /// Halley's method needs both derivatives, so `fprime2` is a missing argument.
@@ -208,5 +212,5 @@ fn halley_without_fprime2_is_a_compile_error() {
         "   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ",
         "missing arguments\n\n",
     );
-    assert_eq!(compile_error("root-scalar-halley", call), expected);
+    assert_eq!(compile_error("root-scalar-halley", call).unwrap(), expected);
 }
