@@ -34,7 +34,7 @@ a 2-D grid (roadmap 3.21.5). NumPy's linear interpolation is
 | `interpn(points, values, xi, method="linear", bounds_error=True, fill_value=nan)` | The same interpolant at one point, a function | `scipy.interpolate.interpn` |
 
 An interpolator is built by calling its class with the data, as in SciPy: its
-[`__init__`](types.md#__init__) computes every coefficient, so the program never sees a half-built
+[`__init__`](structs.md#__init__) computes every coefficient, so the program never sees a half-built
 one. It is then called on one `f64` to give one `f64`:
 
 ```python
@@ -75,7 +75,7 @@ Building costs about 20 operations a point and four arrays of `len(x)` numbers.
 Two points give the straight line through them, unless clamped or natural. `axis` is accepted
 for SciPy's signature and has no effect, since `y` has one dimension.
 
-A spline is a `PPoly` of order 4. It embeds one ([embedded structs](types.md#embedded-structs)),
+A spline is a `PPoly` of order 4. It embeds one ([embedded structs](generics.md#embedded-structs)),
 so its breakpoints `cs.x`, its coefficients `cs.c` and `PPoly`'s methods are the spline's own.
 
 ## `PchipInterpolator` and `Akima1DInterpolator`

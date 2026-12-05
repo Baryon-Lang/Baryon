@@ -1,0 +1,187 @@
+# Tuples, lists, dictionaries and optional values
+
+The types that hold other values, continuing [Types](types.md): tuples, lists, dictionaries,
+and `T | None`, a value that may be missing.
+[What builds today](status.md#types) says which parts of this page the compiler builds into
+programs yet.
+
+## Tuples
+
+`(a, b, c)` is a tuple: a fixed number of values, each with its own type, written `tuple[int, f64]`.
+Tuples unpack in assignments and `for` loops: `x, y, z = position`.
+
+Where the tuple's type is written, in an annotation, a return type or a parameter, an item may
+be `None` or a plain value where that type has a `T | None`, and a member where it has a union,
+as in Python:
+
+```python
+def root(x: f64) -> tuple[f64, f64 | None]:
+    if x < 0.0:
+        return (x, None)
+    return (x, x ** 0.5)
+```
+
+With no type written, a tuple or dict whose part is only ever `None`, such as
+`print((1.5, None))` or `{"a": None}`, is a compile error for now: the compiler does not yet
+store the type `None` on its own inside another value. Write the type
+with room for a value, `t: tuple[f64, f64 | None] = (1.5, None)`.
+
+## Lists
+
+`list[T]` is a growable sequence of values of one type `T`, stored contiguously on the heap: Rust's
+`Vec`, C++'s `std::vector`. It supports `append`, `pop`, `copy`, `len`, indexing, slicing, `in`,
+iteration and list comprehensions. `copy` makes a new list holding a copy of each element, which is
+how to keep a list and also pass it on, since a list moves
+([values and references](values-and-references.md#moves)). A slice, `values[1:n]`, is a new list
+too, as in Python, unlike an array slice, which is a view; its bounds follow the rules of
+[array slicing](arrays.md#slicing), so a bound past the end panics. Assigning to a slice,
+`values[i:j] = more`, replaces the elements in the range with copies of those of the list `more`,
+which may be longer or shorter, so the list grows or shrinks as in Python; `values[i:i] = more`
+inserts at `i`, and `more` stays as it was. It rebuilds the list, one pass over both. A slice
+with a step, `values[::2] = more`, cannot be assigned to yet. A list is for building up data of
+unknown length; convert it to an `Array` with `Array(values)` for numeric work. An empty list
+needs its type written: `columns: list[i64] = []`.
+
+A list display of numbers or `bool`s written out, such as a table of 100,000 measured values,
+compiles to one constant table that is copied into each new list it makes, so its build time
+grows only with its length: 100,000 floats take about 0.1 s of machine code with `--release`. A
+long display of other values, such as 10,000 short lists, still builds slowly with `--release`,
+49 s for that one ([roadmap](../../ROADMAP.md) idea I.75).
+
+A list's items share one type, so `[1, "a"]` is a compile error. `None` is the one exception:
+items of one type `T` and `None` make a `list[T | None]`, a list of
+[optional values](#optional-values), with no annotation. `[1.5, None, 2.5]` is a
+`list[f64 | None]`, wherever it is written and whichever item comes first. Two types other
+than `None` stay an error, with or without a `None` beside them, and so does a `None` in a list
+whose written type has no room for one, such as `values: list[f64] = [1.5, None]`.
+
+```python
+def main():
+    levels = [1, 2, 3, 4, 5]
+    levels[1:3] = [9, 8, 7]
+    levels[0:0] = [0]
+    print(levels)  # [0, 1, 9, 8, 7, 4, 5]
+```
+
+`sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers.
+`sum(values, start)`, or `sum(values, start=...)`, starts from `start`, and its type is the common
+type of the elements and the start, as `+` mixes them. A list sums as CPython 3.12 sums it, bit
+for bit: integers exactly, each `+` checked for overflow; floats with Neumaier's compensation,
+which keeps the rounding error of each addition and adds it back once at the end, so
+`sum([1e16, 1.0, -1e16])` is `1.0` and ten `0.1`s sum to `1.0`. An array sums as
+[`a.sum()`](array-methods.md#the-order-sum-adds-in) does, in NumPy's pairwise order, so array code
+matches NumPy. `min` and `max` of an empty list panic, and a NaN anywhere makes them NaN, as for
+an [array](array-methods.md#methods).
+
+`sorted(values)` is a new list of a list's elements from the smallest, and
+`sorted(values, reverse=True)` from the largest; the list itself does not change. Numbers sort by
+value and `str`s by code point, as Python orders them. The sort is stable: equal elements keep
+their order, from the largest too. Every float NaN goes last, either way, as `numpy.sort` puts it.
+It copies the list, then takes O(n log n) comparisons.
+
+```python
+def main():
+    energies = [0.1, 0.2, 0.3]
+    print(sum(energies), sum([1, 2, 3], 10))   # 0.6 16
+    print(min(energies), max([3, 1, 2]))       # 0.1 3
+    print(sorted(["neon", "argon"]))             # ['argon', 'neon']
+```
+
+## Dictionaries
+
+`dict[K, V]` maps keys of type `K` to values of type `V`, as Python's `dict` does: a hash table
+that keeps its entries in the order they were first added
+([decision 0035](../decisions/0035-dict.md)). A key is an integer, `bool`, `str`, enum or a tuple
+of them. A float cannot be a key, because floats are not compared exactly (`0.1 + 0.2` is not
+`0.3`), so `{0.3: "x"}[0.1 + 0.2]` would miss; bin the value to an integer first. A struct cannot
+be a key either; use a tuple of its fields.
+
+```python
+def main():
+    masses = {"Ar": 39.948, "He": 4.0026}  # dict[str, f64], from the first entry
+    masses["Ne"] = 20.180                  # a new key goes last
+    masses["He"] = 4.003                   # an existing key keeps its place
+    print(len(masses), masses["Ne"], "Xe" in masses)  # 3 20.18 False
+    print(masses.get("Kr", 83.798))        # 83.798: the default, the dict is unchanged
+    print(masses.pop("Ar"))                # 39.948, and the entry is gone
+    for name, mass in masses.items():      # He 4.003, then Ne 20.18
+        print(name, mass)
+
+    counts: dict[int, int] = {}            # an empty dict needs its type written
+    for i in range(10):
+        k = i % 3
+        if k in counts:
+            counts[k] += 1                 # updates the entry in place
+        else:
+            counts[k] = 1
+
+    squares = {i: i * i for i in range(5) if i != 2}  # {0: 0, 1: 1, 3: 9, 4: 16}
+    lengths = {name: len(name) for name in ["Ar", "Ne"]}
+    seen: dict[str, int] = {}
+    for word in ["a", "b", "a"]:
+        seen[word] = seen.setdefault(word, 0) + 1
+    seen.update(lengths)                   # sets "Ar" and "Ne", keeps "a" and "b"
+    del seen["a"]                          # removes the entry; a missing key panics
+    seen.clear()                           # empty, and still a dict[str, int]
+```
+
+| Operation | Meaning |
+| --- | --- |
+| `{k: v, ...}`, `{}` | A display. The types come from the annotation or the first entry |
+| `d[k]` | The value for `k`, read, written or updated in place. A missing key panics: `key 'Xe' is not in the dict` |
+| `d[k] = v` | Sets the value, adding the key last when it is missing |
+| `k in d`, `k not in d` | Whether the key is there |
+| `len(d)` | The number of entries |
+| `d.get(k)`, `d.get(k, default)` | A copy of the value, or `None` or the default when the key is missing. Values must copy or be `str`, or tuples of them; a `list` or an array would be a hidden large copy, so ask with `in` and read `d[k]` |
+| `d.pop(k)`, `d.pop(k, default)` | Takes the entry out and gives its value; a missing key panics, or gives the default |
+| `d.setdefault(k, default)` | A copy of the value for `k`, after adding `k` with `default` when it is missing. Values must copy or be `str`, as for `get` |
+| `d.update(other)` | Sets each entry of `other`, a dict of the same type, in `other`'s order |
+| `d.clear()` | Removes every entry |
+| `del d[k]` | Removes the entry; a missing key panics |
+| `d.copy()` | A new dict with the same entries |
+| `{k: v for x in e if c}` | A dict comprehension: one entry per pass, a repeated key keeping its first place and its last value |
+| `for k in d`, `d.keys()`, `d.values()`, `d.items()` | The keys, values or `(key, value)` pairs, in insertion order |
+
+A loop borrows the dict, so its body cannot add, set or pop entries of the same dict; loop over a
+copy, `for k in d.copy():`, to change the original. `keys()`, `values()` and `items()` are only for
+`for` loops. A loop variable borrows a key or value that does not copy, such as a `list` value,
+so keep a copy to store it elsewhere: `out.append(v.copy())`. A key is copied in by `d[k] = v`,
+`setdefault` and a comprehension, so the variable it came from stays usable, as in Python. A dict
+moves like a list ([values and references](values-and-references.md#moves)). Lookups hash with a
+fixed seed, so a program behaves the same on every run. `popitem`, `fromkeys`, `|` and `**` in a
+display are not in the language yet.
+
+## Optional values
+
+`T | None` holds either a `T` or `None`. Before using the `T`, the program must check, and the
+check narrows the type:
+
+```python
+def describe(distance: f64 | None) -> str:
+    if distance is None:
+        return "unknown"
+    return f"{distance:.2f} m"
+```
+
+Using a `T | None` as a `T` without the check is a compile error. There is no null pointer and no
+sentinel value: `None` on a value type costs a flag, not an allocation.
+
+A `T` or `None` goes wherever a `T | None` is expected, and so does a conditional expression whose
+branches are one of each: `best: f64 | None = None if empty else total / count`, or the same as a
+return value or an argument. Without an expected type, the branches of a conditional must have one
+type, so `None if empty else total` on its own is an error; annotate the variable. A conditional of
+two members of a [union](structs.md#unions-of-structs) works the same way.
+
+The compiler follows the program's branches to know where a variable has been checked:
+
+- Inside `if x is not None:`, and after `if x is None:` whose body ends in `return`, `raise`,
+  `break` or `continue`, `x` is a `T`.
+- After an `if`, `x` is a `T` when every branch that carries on leaves it one, so
+  `if x is None: x = 0.0` checks it too.
+- `and` and `or` check their right side with what the left side tells:
+  `x is not None and x > 0.0`. So does a conditional expression: `x if x is not None else 0.0`.
+- `assert x is not None` checks `x` for the rest of the block.
+- Assigning a `T` makes `x` a `T` until it is assigned `None` or another `T | None`.
+- In a `match`, the cases after `case None:` see a `T`.
+- A loop body may run many times, so a variable assigned anywhere in a loop is unchecked again
+  at the start of the loop and after it.

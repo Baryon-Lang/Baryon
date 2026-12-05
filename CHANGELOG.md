@@ -9,6 +9,13 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- The `math` functions take arrays under their own names, as NumPy's do: `sin(a)`,
+  `sqrt(a)`, `floor(a)` and `isnan(a)` apply to each element of an array of any rank,
+  `hypot(a, b)`, `atan2`, `pow`, `copysign`, `fmod` and `log(x, base)` broadcast their
+  arguments as `+` does, and `abs(a)` works on arrays of floats. A call is part of the
+  expression it is in, so `2.0 * sin(a) + 1.0` runs as one loop with no array built for
+  `sin(a)`. `fma` of arrays and `abs` of integer arrays are not built yet
+  ([On arrays](docs/reference/array-functions.md#on-arrays), decision 0073, roadmap 1.14.13).
 - Options written as a literal now pick an overload of the library function, the same way for
   every function: `solve_ivp`'s `method=`, `quad`'s `weight=` and the text modes of
   `gzip.open` and `lzma.open`. An unknown literal, such as `method="RK54"`, is an error that
@@ -103,7 +110,7 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - A struct can define `__init__`, as a Python class does: `Line(x0, y0, x1, y1)` runs it, and it
   sets each field through `self`. Every field must be set on every path, and `self` is used only
   through its fields until `__init__` ends, so a half-built struct is never seen
-  ([`__init__`](docs/reference/types.md#__init__), decision 0068). A generic struct's
+  ([`__init__`](docs/reference/structs.md#__init__), decision 0068). A generic struct's
   `__init__` finds the class's type arguments from its arguments, `Grid(xs)`, or takes them
   written, `Grid[f64]([])`.
 - `linalg.solve(a, b)` and `lu_solve` take a matrix `b` of several right-hand sides, as NumPy and
@@ -199,7 +206,7 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - A function generic over a `VectorSpace` state reads it by position: `len(y)` is its number of
   elements and `y[i]` element `i`, an `f64`, so one function weighs every element of an `f64`,
   a `Fixed` vector or an `Array`. An `f64` has length 1. Elements are only read
-  ([Generics](docs/reference/types.md#traits)).
+  ([Generics](docs/reference/generics.md#traits)).
 - `integrate.solve_ivp` solves an ordinary differential equation with SciPy's default method,
   RK45, on an `f64`, `Fixed` or `Array[f64, 1]` state, with `args=`, `rtol=`, `atol=`,
   `first_step=` and `max_step=`, and with `t_eval=` for the state at chosen times. `method=` is
@@ -226,7 +233,7 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `def last[T](xs: list[T]) -> T`. It copies numbers, `bool`s, `str`s, lists and arrays of
   those, and structs with their own `copy`. A call that makes `T` a type with no copy, such as
   a tuple, is an error at that call naming the type
-  ([Generics](docs/reference/types.md#generics)).
+  ([Generics](docs/reference/generics.md#generics)).
 - A standard-library module that defines two generic overloads of one name is an error where
   the second is defined, as decision 0067 says; before, each call of the name failed instead.
 - A call of an overloaded function whose argument has an error of its own, such as an
@@ -351,11 +358,10 @@ A value that is absent is `None`, kept apart from the float `NaN`, as pandas kee
 
 ### New in the language
 
-- **Variadic generics**
-  ([extra arguments for a callback](docs/reference/types.md#extra-arguments-for-a-callback)):
-  a type parameter `*Ts` that stands for a list of types, and `f(*args)` on a tuple, so a
-  library can pass a caller's extra arguments on to a callback, as `quad(f, a, b, args=(k,))`
-  does.
+- **Variadic generics** ([extra arguments for a
+  callback](docs/reference/function-types.md#extra-arguments-for-a-callback)): a type parameter
+  `*Ts` that stands for a list of types, and `f(*args)` on a tuple, so a library can pass a caller's
+  extra arguments on to a callback, as `quad(f, a, b, args=(k,))` does.
 - **Converting to a type parameter**, `T(x)`, and type arguments written on a struct's
   constructor, `Box[f64]([])`
   ([decision 0066](docs/decisions/0066-converting-to-and-naming-type-parameters.md)).

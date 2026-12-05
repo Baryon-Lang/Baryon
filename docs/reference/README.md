@@ -26,7 +26,11 @@ chapter, which features `baryon build` compiles into a working program and which
 | Chapter | What it defines |
 | --- | --- |
 | [Syntax](syntax.md) | Source files, which Python constructs the language accepts, and the names it adds |
-| [Types](types.md) | Numbers, number mixing, strings, collections, structs, enums, generics, type inference, constants |
+| [Types](types.md) | Numbers, number mixing, `bool`, strings, type aliases, type inference, scope, constants |
+| [Tuples, lists, dictionaries and optional values](collection-types.md) | `tuple`, `list`, `dict` and `T \| None`, a value that may be missing |
+| [Structs, enums and unions](structs.md) | Structs, `__init__`, field layout, enums, unions of structs and `match` |
+| [Functions as values](function-types.md) | Default parameter values, functions as arguments, extra arguments for a callback |
+| [Generics and traits](generics.md) | Generic functions and structs, traits, embedded structs |
 | [Overloaded library functions](overloads.md) | Library functions that share a name, picked by argument type or by a literal option |
 | [Values and references](values-and-references.md) | Moves, copies, borrows, and the exclusivity check, written as a decision procedure |
 | [Arrays](arrays.md) | `Array` and `Fixed`: element types, layout, construction, shape, indexing and slicing |
@@ -89,8 +93,8 @@ reference leaves the feature out.
 
 | Question | What is missing until it is decided | Roadmap |
 | --- | --- | --- |
-| How user code declares a trait and how a type implements it. Decided in [decision 0031](../decisions/0031-traits-are-protocols.md) and [specified](types.md#declaring-a-trait); it builds (roadmap 1.7.10, 1.7.12, 1.9.19) | `Dyn[Body]`, until roadmap 3.5 | D.9 |
-| How to spell an enum whose variants carry data (a sum type). Decided in [decision 0032](../decisions/0032-sum-types-are-unions-of-structs.md), a union of structs, [specified](types.md#unions-of-structs) and built (roadmap 1.7.13) | A shared method that a member gets from an embedded struct (see [What builds today](status.md#types)) | D.10 |
+| How user code declares a trait and how a type implements it. Decided in [decision 0031](../decisions/0031-traits-are-protocols.md) and [specified](generics.md#declaring-a-trait); it builds (roadmap 1.7.10, 1.7.12, 1.9.19) | `Dyn[Body]`, until roadmap 3.5 | D.9 |
+| How to spell an enum whose variants carry data (a sum type). Decided in [decision 0032](../decisions/0032-sum-types-are-unions-of-structs.md), a union of structs, [specified](structs.md#unions-of-structs) and built (roadmap 1.7.13) | A shared method that a member gets from an embedded struct (see [What builds today](status.md#types)) | D.10 |
 | Whether a mutable argument is marked at the call site | No marker, per [decision 0006](../decisions/0006-parameter-passing.md) | D.3 |
 
 ## Not yet specified

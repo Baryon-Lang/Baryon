@@ -1,0 +1,380 @@
+# Structs, enums and unions
+
+The types a program declares, continuing [Types](types.md): structs with their fields,
+`__init__` and layout, enums, and unions of structs, which `match` takes apart.
+[What builds today](status.md#types) says which parts of this page the compiler builds into
+programs yet.
+
+## Structs
+
+A struct is a record type: named fields, stored together, with value semantics.
+
+```python
+class Particle(Struct):
+    """A point mass."""
+
+    position: Fixed[f64, (3,)]
+    velocity: Fixed[f64, (3,)]
+    mass: f64
+
+    def kinetic_energy(self) -> f64:
+        return 0.5 * self.mass * self.velocity.dot(self.velocity)
+```
+
+- A class with the base `Struct` is a struct. It lists every field with a type annotation and no
+  default.
+- `Particle(p, v, 1.0)` builds one, with arguments in field order, by position or by name.
+- Methods are `def` inside the class, with `self` first. How `self` is passed is in
+  [Values and references](values-and-references.md#methods).
+- A method called through its class, as Python calls a function found on a class, takes no receiver:
+  each argument goes to the parameter at its position. A `def` without `self` is a function of the
+  class, such as a second constructor, and `Particle.kinetic_energy(p)` is `p.kinetic_energy()`. A
+  [generic](generics.md#generics) struct's methods are called through its class the same way,
+  `Pair.both(1.5)`.
+
+  ```python
+  class Point(Struct):
+      x: f64
+      y: f64
+
+      def origin() -> Point:
+          return Point(0.0, 0.0)
+
+      def on_axis(x: f64) -> Point:
+          return Point(x, 0.0)
+
+
+  start = Point.origin()
+  end = Point.on_axis(2.5)
+  ```
+- A struct that defines `__call__` can be called like a function, as a Python object can:
+  `p(3.0)` is `p.__call__(3.0)`, with `p` passed as `self`
+  ([decision 0058](../decisions/0058-operators-are-dunder-methods.md)). It costs what the
+  method call costs. The struct can be any expression, not only a name: a field,
+  `result.sol(0.5)`, or the result of a call, `p.derivative()(2.0)`. A struct without `__call__`
+  cannot be called.
+
+  ```python
+  class Line(Struct, Copy):
+      slope: f64
+      intercept: f64
+
+      def __call__(self, x: f64) -> f64:
+          return self.slope * x + self.intercept
+
+
+  f = Line(2.0, 1.0)
+  print(f(3.0))       # 7.0
+  ```
+- Structs have no inheritance
+  ([decision 0015](../decisions/0015-no-class-inheritance.md)): no base besides `Struct` and,
+  optionally, `Copy`. Types share behavior through traits and generic functions, and share data
+  by holding one another as fields.
+- A struct moves when assigned, unless it is declared `class Particle(Struct, Copy)`; see
+  [copy types](values-and-references.md#copy-types).
+
+Python programmers will recognize this as a `@dataclass`. It is written as a class with a base
+rather than a decorator so that the base, not a convention, is what changes the semantics.
+
+### `__init__`
+
+A struct that defines `__init__` is built by calling the class with `__init__`'s arguments,
+as in Python ([decision 0068](../decisions/0068-struct-init.md)). It is how a type computes its
+fields from other inputs and keeps its own name, as SciPy's `CubicSpline(x, y)` does.
+
+```python
+class Line(Struct):
+    slope: f64
+    offset: f64
+    side: str
+
+    def __init__(self, x0: f64, y0: f64, x1: f64, y1: f64):
+        self.slope = (y1 - y0) / (x1 - x0)
+        self.offset = y0 - self.slope * x0
+        if x0 < 0.0:
+            self.side = "left"
+            return
+        self.side = "right"
+
+
+line = Line(0.0, 1.0, 2.0, 5.0)
+print(line.slope, line.offset, line.side)   # 2.0 1.0 right
+```
+
+- `__init__` replaces the field constructor: `Line(0.0, 1.0, 2.0, 5.0)` calls it, and
+  `Line(2.0, 1.0, "right")` is no longer a way to build a `Line`. A struct without `__init__`
+  is built from its fields, as above.
+- It sets every field on every path that reaches its end or a `return`. A path that misses one
+  is an error that names the field:
+
+  ```text
+  error: `__init__` can end without setting `side`
+  ```
+
+- Inside it, `self` is the struct being built. `self.slope = v` sets a field, and `self.slope`
+  reads one already set on every path to that point. A field changes in place once set:
+  `self.points[0] = x0` and `self.count += 1` work. Setting a field twice drops its first
+  value.
+- `self` is used only through its fields: `self.method()`, `f(self)`, `print(self)` and
+  `return self` are errors, because the struct is not whole until `__init__` ends. Compute what
+  a method would give from the arguments first. Moving a field back out, `kept = self.points`,
+  is an error too; keep a copy with `.copy()`.
+- It returns nothing. `return` takes no value, and a return type other than `None` is an
+  error. A bad argument panics, as an `assert` does.
+- Its parameters are passed as any function's are: a `str`, list or array argument is
+  borrowed, so keeping it in a field needs `name.copy()` or the parameter written
+  `Owned[str]`.
+- Only the class calls it: `line.__init__(...)` is an error.
+- A `Copy` struct can have one, and so can a struct with `__del__`, which runs once, for the
+  struct `__init__` built.
+- A generic struct's `__init__` is generic in the class's type parameters. Calling the class
+  finds them from the arguments, as a generic function's call does, or takes them written on
+  the class:
+
+  ```python
+  class Grid[T: Number](Struct):
+      values: list[T]
+      total: T
+
+      def __init__(self, values: list[T], scale: T):
+          self.values = []
+          self.total = T(0)
+          for v in values:
+              self.values.append(v * scale)
+              self.total = self.total + v * scale
+
+
+  g = Grid([1.0, 2.0], 10.0)  # a Grid[f64], T found from the arguments
+  e = Grid[f32]([], 1)        # a Grid[f32], T written; the 1 becomes an f32
+  ```
+
+  A class type parameter no argument fixes is an error that asks for it to be written: for
+  `class Holder[T]` whose `__init__` takes only `self`, `Holder()` is an error and
+  `Holder[f64]()` builds one.
+- Not built yet: setting a field of `self` inside a `prange` loop, and leaving out an
+  argument whose default's type names a type parameter, such as `scale: T = T(1)`, as for any
+  generic function (roadmap 1.7.18).
+
+### Field layout
+
+A struct stores its fields in the order they are declared, each at the next offset its alignment
+allows, as a C struct does. The compiler never reorders them. An array of structs is therefore laid
+out exactly as its author wrote it, and can be shared byte for byte with C, a NumPy structured
+array or a binary file format.
+
+Alignment can leave gaps. A field of 8 bytes starts at a multiple of 8, so a 1-byte `bool` before
+it is followed by 7 unused bytes. Declaring fields from largest to smallest keeps the gaps
+smallest:
+
+```python
+class Sample(Struct):
+    """24 bytes: 7 unused after `valid`, 4 more at the end to keep the next element aligned."""
+
+    valid: bool
+    value: f64
+    count: i32
+
+
+class PackedSample(Struct):
+    """16 bytes: the same fields, largest first, with 3 unused at the end."""
+
+    value: f64
+    count: i32
+    valid: bool
+```
+
+Rust reorders fields to save space unless told not to; this language keeps the declared order
+because data shared with other programs must match a layout someone wrote down, and a struct whose
+size changes when the compiler improves would break every file written before. When another order
+would save space, the compiler warns at the class name and names that order:
+
+```text
+warning: reordering the fields of `Sample` would save 8 bytes
+ --> main.byn:1:7
+  |
+1 | class Sample(Struct):
+  |       ^^^^^^ 24 bytes as declared, 16 reordered
+  = note: declare the fields in the order `value, count, valid`; the compiler keeps the order written, so the layout matches C and `numpy`
+  = note: if the order is fixed by a file format or a C library, decorate the struct `@layout("C")` to keep it without this warning
+```
+
+The order it names sorts the fields by alignment, largest first, keeping the written order among
+fields of equal alignment; no order takes fewer bytes. A generic struct is checked through each
+non-generic struct that holds an instance of it.
+
+When the order is fixed on purpose, because the struct mirrors a record in a file format or a C
+library, say so with `@layout("C")` ([decision 0017](../decisions/0017-layout-decorator.md)). The
+struct keeps its fields and padding exactly as written, and the compiler does not warn:
+
+```python
+@layout("C")
+class Header(Struct, Copy):
+    """The 16-byte header of a trajectory file: 7 bytes of padding follow `version`."""
+
+    version: u8
+    frames: u64
+```
+
+`"C"` is the only layout, and `@layout` applies only to structs; anything else is a compile error.
+
+## Enums
+
+```python
+class Boundary(Enum):
+    PERIODIC = 1
+    REFLECTING = 2
+    ABSORBING = 3
+```
+
+A class with the base `Enum` is an enumeration of named constants, as in Python. Enums are `Copy`
+and can be compared with `==` and `!=`, but not ordered with `<`. A value that is one of several
+kinds, each with its own data, is a [union of structs](#unions-of-structs) instead.
+
+A `match` must handle every value of its subject. Over an enum, that means a `case` for each
+member or a final `case _:`; the compiler names a member that is missing, so adding a member to an
+enum points at every `match` that needs a new case. The same holds for `bool` (`True` and `False`),
+`T | None` (`None` and the values of `T`), [unions](#unions-of-structs) (each member), structs
+taken apart by class patterns, and tuples of these, taken apart item by item. A number
+or a string has too many values to list, so a `match` on one needs `case _:` or a capture. A `case`
+with an `if` guard may not match, so it does not count towards handling every value.
+
+```python
+def wrap(boundary: Boundary, index: i64, n: i64) -> i64:
+    match boundary:
+        case Boundary.PERIODIC:
+            return index % n
+        case Boundary.REFLECTING | Boundary.ABSORBING:
+            return min(index, n - 1)
+```
+
+## Unions of structs
+
+A value that is exactly one of several kinds, each kind with its own data, is a *union*: each kind
+is an ordinary struct, and the union joins them with `|`, usually under a [type
+alias](types.md#type-aliases) ([decision
+0032](../decisions/0032-sum-types-are-unions-of-structs.md)). Rust calls this an enum with data;
+typed Python writes it the same way as here.
+
+The example program [`rod_boundaries.byn`](../examples/rod_boundaries.byn) puts these boundary
+conditions to work on a heated rod.
+
+```python
+class Periodic(Struct, Copy):
+    pass
+
+
+class Dirichlet(Struct, Copy):
+    value: f64
+
+
+class Neumann(Struct, Copy):
+    flux: f64
+
+
+class Robin(Struct, Copy):
+    a: f64
+    b: f64
+    g: f64
+
+
+Boundary = Periodic | Dirichlet | Neumann | Robin
+```
+
+- A union's members are structs, error types, enums and `None`. A number, string, array or type
+  parameter is not a member in version 0, and neither is a generic struct used with a type
+  parameter. `T | None` with one `T` of any type is the [optional
+  value](collection-types.md#optional-values) it always was.
+- Order and repeats do not matter, and a union inside a union is flattened:
+  `Dirichlet | Periodic` is the same type as `Periodic | Dirichlet`, and `Hit | None` with
+  `Hit = Wall | Side` is `Wall | Side | None`.
+- A kind with no data is a struct with no fields, made with `Periodic()`.
+
+A member's value is accepted wherever its union is expected:
+
+```python
+def solve(left: Boundary, right: Boundary) -> Array[f64, 1]: ...
+
+temperature = solve(Dirichlet(300.0), Neumann(0.0))
+```
+
+The reverse needs a check: a `Boundary` is never used as a `Dirichlet` until a `match` has shown
+it is one. A union is not accepted where a wider union is expected yet, such as a
+`Periodic | Dirichlet` passed as a `Boundary`.
+
+`match` takes a union apart with class patterns. A class pattern names a struct and matches its
+fields by position, in declaration order, or by keyword; fields it does not name match anything.
+A capture binds the field's value. A field of a copy type is copied; any other field is borrowed
+when the subject is borrowed, such as a read-only parameter or `self`, so the capture can be read
+in its case but not moved or changed, and `name.copy()` keeps it (decision 0032). A capture from
+any other subject, such as a local variable, that is not a copy type is not built yet.
+
+```python
+def ghost_value(boundary: Boundary, inside: f64, dx: f64) -> f64:
+    """The temperature one cell outside the edge that enforces `boundary`."""
+    match boundary:
+        case Periodic():
+            return inside
+        case Dirichlet(value=v):
+            return 2.0 * v - inside
+        case Neumann(flux):
+            return inside + flux * dx
+        case Robin(a, b, g):
+            return (g * dx + (b - 0.5 * a * dx) * inside) / (b + 0.5 * a * dx)
+```
+
+The `match` must have a case for each member, or a final `case _:`. Leaving out `Robin` is a
+compile error that names it, so adding a kind to `Boundary` points at every `match` that must
+handle it:
+
+```text
+error: this `match` does not handle `Robin()`
+```
+
+On a union with an enum member, `case Side.LEFT:` matches that member of the enum, and on one with
+`None`, `case None:` matches `None`. Class patterns work on a plain struct too, such as
+`match wall: case Dirichlet(value=v): ...`.
+
+A union has no methods of its own, but it reaches its members' methods in two ways, each a
+branch on the member the union holds, never a table of functions:
+
+- **A shared method.** `x.m(...)` on a union compiles when every member defines `m` with the
+  same parameters, modes, defaults and return type, `Raises` included, and it runs the member's
+  `m`. A member without `m`, or with a different one, is an error that names it.
+- **A shared trait.** A union satisfies a bound `[T: Body]` when every member names `Body` as a
+  base. The generic function is compiled once for the union, and each `body.energy()` inside it
+  calls the method of the member each value holds.
+
+```python
+class Atom(Struct, Copy, Body):
+    m: f64
+    v: f64
+
+    def energy(self) -> f64:
+        return 0.5 * self.m * self.v * self.v
+
+
+class Dimer(Struct, Copy, Body):
+    first: Atom
+    second: Atom
+
+    def energy(self) -> f64:
+        return self.first.energy() + self.second.energy()
+
+
+Molecule = Atom | Dimer
+
+molecules: list[Molecule] = [Atom(1.0, 2.0), Dimer(Atom(1.0, 1.0), Atom(2.0, 1.0))]
+print(molecules[0].energy())        # 2.0, Atom's energy
+print(total_energy(molecules))      # 3.5, with total_energy[T: Body] from "Traits"
+```
+
+A union of `Copy` members is `Copy`; otherwise it moves, as a struct does. A union value is a tag
+followed by room for its largest member, so an `Array` of a union stores every element at the
+size of the largest kind: a `Periodic` in a `Boundary` array takes 32 bytes, 24 for the fields of a
+`Robin` and 8 for the tag and its padding.
+A hot loop over millions of values of one kind is faster with its own array of that kind.
+An array of a union is built from members the program names, with `Array.fill` or from a list;
+`Array.zeros` and `Array.ones` of a union are errors, since a union has no zero
+([Creating arrays](arrays.md#creating-arrays)).
+
+What builds today, and what a union cannot do yet, is in [What builds today](status.md#types).

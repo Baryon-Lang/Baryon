@@ -79,11 +79,11 @@ slowly, as near a singularity such as 1/√x at 0, Wynn's epsilon algorithm extr
 sequence of estimates. `func` is never called at `a` or `b`, so an integrand that is infinite at
 an end, such as 1/√x from 0, is fine.
 
-`func` takes the point `x: f64` first and returns an `f64`. Extra parameters come after it and
-are passed as the tuple `args`, one element per parameter, as in SciPy; they may be of any
-types, through a [variadic type parameter](types.md#extra-arguments-for-a-callback). `func` is
-inlined into `quad`, so the call costs nothing
-([decision 0026](../decisions/0026-functions-as-arguments.md)).
+`func` takes the point `x: f64` first and returns an `f64`. Extra parameters come after it and are
+passed as the tuple `args`, one element per parameter, as in SciPy; they may be of any types,
+through a [variadic type parameter](function-types.md#extra-arguments-for-a-callback). `func` is
+inlined into `quad`, so the call costs nothing ([decision
+0026](../decisions/0026-functions-as-arguments.md)).
 
 ```python
 import math

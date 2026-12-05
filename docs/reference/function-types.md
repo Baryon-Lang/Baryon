@@ -1,0 +1,152 @@
+# Functions as values
+
+How functions meet the type system, continuing [Types](types.md): default parameter values,
+functions passed as arguments, and library functions with more than one signature.
+[What builds today](status.md#types) says which parts of this page the compiler builds into
+programs yet.
+
+## Default parameter values
+
+A parameter may have a default value, written after its type as in Python. A call that leaves the
+argument out gets the default:
+
+```python
+DT: Final = 0.25
+
+
+def drift(position: f64, velocity: f64, dt: f64 = DT, steps: i64 = 8) -> f64:
+    """Where a particle moving at a constant `velocity` is after `steps` steps of length `dt`."""
+    for step in range(steps):
+        position += velocity * dt
+    return position
+
+
+def main():
+    print(drift(0.0, 2.0))               # 4.0: dt = 0.25, steps = 8
+    print(drift(0.0, 2.0, 0.5))          # 8.0: steps = 8
+    print(drift(0.0, 2.0, steps=2))      # 1.0: dt = 0.25
+    print(drift(0.0, 2.0, 0.5, steps=3)) # 3.0
+```
+
+- The default has the parameter's type, and the compiler checks it as it would an argument: in
+  `steps: i64 = 8` the literal is an `i64`, and in `dt: f64 = 1` the `1` is an `f64`. A default
+  of the wrong type, such as `dt: f64 = "fast"`, is a compile error at the default.
+- Once a parameter has a default, every parameter after it must have one too, as in Python, so
+  a call that leaves arguments out leaves out the last ones. An argument after one left out is
+  passed by name: `drift(0.0, 2.0, steps=3)`.
+- A default may use literals, `Final` constants, arithmetic and calls, but not the function's
+  other parameters, which do not exist yet when the default is needed: `dt: f64 = 1.0 / steps`
+  is an error that names `steps`.
+- In a generic function or a generic class's `__init__`, a parameter of a type parameter's type
+  may default to a number literal or the type parameter's conversion of one, as in
+  `def scaled[T: Number](x: T, k: T = T(1)) -> T`. A call that leaves `k` out gets the number at
+  the type that call gives `T`: `scaled(2.0)` passes `1.0`, and `scaled(3)` passes `1`. Leaving
+  out a default of a generic function in any other form, such as `k: T = T(1) + x`, is a
+  [listed limit](status.md) of building today.
+- Struct fields have no defaults: a struct is built with every field, so its layout and value are
+  always written out where it is made.
+
+A default is evaluated at each call that leaves the argument out, so every such call gets a value
+of its own ([decision 0027](../decisions/0027-default-parameter-evaluation.md)). Python instead
+evaluates a default once, when the `def` runs, and shares that one value between every call: a
+default list that one call appends to keeps the item for the next call. Here, a default of
+`Array.zeros(3)` gives each call a fresh array of zeros. The default is evaluated after the
+arguments that were passed, in the order the parameters are declared, and it sees the names of the
+function's own module, never the caller's: a default may call a private `_helper` of its module
+even when the caller cannot name it. A default that can raise raises from the call, so the function
+declares the error in its `Raises[...]` and the caller handles it as one the call raised.
+
+## Functions as arguments
+
+A parameter of type `Callable[[f64, Vec3], Vec3]` takes a function with that signature. In version
+0, the argument must be the name of a module-level function, not a closure. The compiler generates
+one copy of the receiving function per function passed to it, so the passed function is inlined
+and the call costs nothing ([decision 0026](../decisions/0026-functions-as-arguments.md)).
+The receiving function may pass the parameter on to another `Callable` parameter or copy it into
+a local. A local may hold a module-level function too, `f = sq`, with or without an annotation:
+`f: Callable[[f64], f64] = sq` checks `sq`'s signature, and `f` is still `sq`, so `f(2.0)` is a
+direct call of `sq`, and a function that raises raises through it. Which function a
+name holds must be known when compiling, so a local that holds one of two different functions
+depending on a branch is reported when building. A `prange` loop may call a `Callable` parameter
+or such a local; each iteration calls the function directly.
+
+These forms need a function value at run time, which version 0 leaves out. Each is a checker
+error that names decision 0026, at the expression or annotation:
+
+- a method read as a value, bound (`s.at`) or through its class (`Scale.double`);
+- a generic function read as a value (`twice` in `apply(twice, 1.0)`);
+- a `Callable` in a struct field, a return type, or inside a parameter's type, such as
+  `Callable[[f64], f64] | None` or `list[Callable[[f64], f64]]`: a `Callable` must be a
+  parameter's whole type;
+- a struct value with a `__call__` method passed to a `Callable` parameter. The struct can be
+  called, `p(3.0)`, but it carries data, so passing it would make it a closure.
+
+Lambdas, nested functions and module-level variables are errors of their own. To pass a method
+or a generic function, wrap it in a module-level function:
+
+```python
+def apply(f: Callable[[f64], f64], x: f64) -> f64:
+    return f(x)
+
+
+def twice[T: Float](x: T) -> T:
+    return x + x
+
+
+def twice_f64(x: f64) -> f64:
+    return twice(x)
+
+
+print(apply(twice_f64, 1.5))        # 3.0
+```
+
+A function with an optional callback, such as SciPy's `jac=None`, is two functions in version 0:
+one that takes the callback and one that does not.
+
+### Extra arguments for a callback
+
+SciPy's solvers take a callback and a tuple `args` of extra values to pass it, as
+`solve_ivp(fun, ..., args=(k, m))`. Baryon writes this with a *variadic type parameter*, a type
+parameter that stands for a list of types instead of one type. It is written `*Ts` in the type
+parameter list; `tuple[*Ts]` is a tuple of those types, and `Callable[[f64, *Ts], f64]` a function
+that takes an `f64` and then one argument of each. A call spreads a tuple into separate
+arguments with `*`, `f(x, *args)` ([decision 0026](../decisions/0026-functions-as-arguments.md),
+amended).
+
+```python
+def apply[*Ts](f: Callable[[f64, *Ts], f64], x: f64, args: tuple[*Ts] = ()) -> f64:
+    return f(x, *args)
+
+
+def double(x: f64) -> f64:
+    return 2.0 * x
+
+
+def line(x: f64, slope: f64, offset: f64) -> f64:
+    return slope * x + offset
+
+
+print(apply(double, 2.0))               # 4.0, Ts is empty
+print(apply(line, 2.0, (3.0, 1.0)))     # 7.0, Ts is f64, f64
+```
+
+The compiler finds `Ts` from the tuple passed as `args`, or from the function when `args` is
+left out, and the two must agree: `apply(line, 2.0)` is an error, since `line` needs two more
+`f64` values. Like any generic, `apply` is compiled once per set of types, so the spread costs
+nothing at run time. The rules in version 0:
+
+- a function has at most one variadic type parameter, and a class has none;
+- `*Ts` comes last, in the type parameter list, in `tuple[...]` and in a `Callable`'s parameters;
+- `Ts` alone, without `*`, is an error: it is a list of types, not one type;
+- a `tuple[*Ts]` parameter defaults only to `()`;
+- `*` in a call unpacks a tuple, as the last argument, with no keyword arguments, into a call of
+  a `Callable` parameter or local. A tuple of known length spreads the same way,
+  `f(1.0, *t)` with `t: tuple[f64, f64]`. A list does not, since its length is not known when
+  compiling.
+
+## Overloaded library functions
+
+Some functions of the standard library have more than one *overload*: one name defined more than
+once, for different argument types or for different literal options, as SciPy's `loggamma`
+takes a real or a complex number. A call runs the overload its arguments fit. The rules are on
+their own page, [Overloaded library functions](overloads.md).
