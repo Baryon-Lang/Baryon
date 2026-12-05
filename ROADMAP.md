@@ -458,8 +458,8 @@ and 3.25.
 ## Phase 4: ecosystem and interop
 
 Ongoing. Distributed arrays, more targets, a package registry and a standalone IDE are
-candidates, each added here when it is planned. Automatic differentiation and GPU offload are
-planned with the native deep learning library (4.4). AstroBaryon,
+candidates, each added here when it is planned. GPU computing for arrays (4.5) and automatic
+differentiation with the native deep learning library (4.4) are planned. AstroBaryon,
 the astronomy library (4.2), has its own plan in the
 [AstroBaryon roadmap](docs/design/astrobaryon-roadmap.md); its rows stay here.
 
@@ -484,12 +484,17 @@ the astronomy library (4.2), has its own plan in the
 | 4.2.14 | Benchmarks against AstroPy: frame transforms and time conversions on large catalogs, FITS reads, unit-heavy code, single-threaded and parallel; added as each sub-row lands | 10 | 4.2.13 | Planned | — | — |
 | 4.2.15 | Data containers: `NDData` and `CCDData` with uncertainties, masks, units and WCS, image cutouts, and `TimeSeries` and `BinnedTimeSeries` | 45 | 3.24, 3.32, 4.2.2, 4.2.6 | Planned | — | — |
 | 4.3 | Packages: a Baryon program depends on Baryon packages outside the compiler, named with versions in a manifest, fetched and built by `baryon`; a registry comes later. The design gets its own decision record first. Needed by AstroBaryon if D.23 makes it a separate package | 8 | 1.11 | Planned | — | — |
-| 4.4 | Native deep learning library: PyTorch's capability (tensors, automatic differentiation, neural-network layers, optimizers and data loading) written in Baryon on its own arrays, in the spirit of NumBaryon and AstroBaryon, not interop with the Python package, which stays with 3.17. Added at the chief designer's request (2026-12-05); placed after AstroBaryon and before interop by the native-first order. Its name, how automatic differentiation fits ownership without a garbage collector, GPU backends and model file formats are open decisions D.26 to D.29. Weeks exclude GPU support (4.4.5) | 44 | 4.2, D.26, D.27 | Planned | — | — |
-| 4.4.1 | Study: what PyTorch offers and which parts researchers use, what maps onto Baryon's arrays, broadcasting, linear algebra and `prange` today, and what needs new compiler support (automatic differentiation, stored callables, in-place updates through borrows); ends with a design document like the [AstroBaryon roadmap](docs/design/astrobaryon-roadmap.md) and proposals for D.26 to D.29 | 3 | — | Planned | — | — |
-| 4.4.2 | CPU tensors and automatic differentiation: an n-dimensional tensor on Baryon's arrays with `f32` and `f64`, the elementwise, reduction and matrix operations, and reverse-mode gradients in the form D.27 decides, checked against finite differences and against gradients recorded from PyTorch | 20 | 4.4.1, D.27, 3.9, 3.10 | Planned | — | — |
-| 4.4.3 | Layers and optimizers: linear, convolution, normalization, dropout, activation and loss functions as composable modules, and SGD, Adam and AdamW with learning-rate schedules, validated by training small reference models to the same loss as PyTorch | 15 | 4.4.2 | Planned | — | — |
-| 4.4.4 | Data loading: datasets and batched, shuffled loaders over arrays, DataFrames and files, with parallel prefetch on `prange` | 6 | 4.4.2, 3.13, 3.14 | Planned | — | — |
-| 4.4.5 | GPU support for tensors and automatic differentiation. Waits on the chief designer's decision D.28, since Baryon's platforms today are CPU only | — | 4.4.2, D.28 | Planned | — | — |
+| 4.5 | GPU computing for Baryon arrays: a general capability of the language and its array library, not private to any one library, so array operations and loops can run on a GPU. Added at the chief designer's request (2026-12-05) and placed ahead of the deep learning library (4.4), which needs it. Which backends come first is decision D.28, and any backend means calling a vendor driver API from the runtime, which D.28's record must square with [decision 0012](docs/decisions/0012-no-ffi-in-mvp.md) and "interop last" | 27 | 4.2, D.28 | Planned | — | — |
+| 4.5.1 | Study: how GPU arrays and kernels fit the language: where an array lives (device placement), how ownership and borrows work across host and device memory, which loops and array operations compile to GPU kernels, how this meets `prange` and `simd` ([decision 0011](docs/decisions/0011-checked-simd.md)), and how errors from the device surface as `Raises`; ends with a design document and the proposal for D.28 | 3 | — | Planned | — | — |
+| 4.5.2 | First backend: device arrays, host and device copies, and kernels compiled from Baryon loops for the backend D.28 picks, behind the runtime's existing `unsafe` exception ([decision 0021](docs/decisions/0021-runtime-crate-and-unsafe-code.md)) | 12 | 4.5.1, D.28 | Planned | — | — |
+| 4.5.3 | Array operations on the device: elementwise arithmetic and broadcasting, reductions, matrix multiplication and the other linear algebra the deep learning library needs, with results checked against the CPU kernels | 10 | 4.5.2, 3.9, 3.10 | Planned | — | — |
+| 4.5.4 | Benchmarks against the CPU kernels: the baseline kernels and the array operations of 4.5.3 on device and on CPU, including the cost of copies, so users can see when the GPU pays off | 2 | 4.5.3 | Planned | — | — |
+| 4.4 | Native deep learning library: PyTorch's capability (tensors, automatic differentiation, neural-network layers, optimizers and data loading) written in Baryon on its own arrays, on CPU and on GPU through 4.5, in the spirit of NumBaryon and AstroBaryon, not interop with the Python package, which stays with 3.17. Added at the chief designer's request (2026-12-05); placed after AstroBaryon and GPU computing (4.5) and before interop by the native-first order. Its name, how automatic differentiation fits ownership without a garbage collector, and model file formats are open decisions D.26, D.27 and D.29 | 44 | 4.5, D.26, D.27 | Planned | — | — |
+| 4.4.1 | Study: what PyTorch offers and which parts researchers use, what maps onto Baryon's arrays, broadcasting, linear algebra and `prange` and GPU arrays (4.5), and what needs new compiler support (automatic differentiation, stored callables, in-place updates through borrows); ends with a design document like the [AstroBaryon roadmap](docs/design/astrobaryon-roadmap.md) and proposals for D.26, D.27 and D.29 | 3 | — | Planned | — | — |
+| 4.4.2 | Tensors and automatic differentiation: an n-dimensional tensor on Baryon's arrays with `f32` and `f64`, on CPU and on GPU, the elementwise, reduction and matrix operations, and reverse-mode gradients in the form D.27 decides, checked against finite differences and against gradients recorded from PyTorch | 20 | 4.4.1, 4.5.3, D.27 | Planned | — | — |
+| 4.4.3 | Layers and optimizers: linear, convolution, normalization, dropout, activation and loss functions as composable modules, and SGD, Adam and AdamW with learning-rate schedules, on CPU and on GPU, validated by training small reference models to the same loss as PyTorch | 15 | 4.4.2 | Planned | — | — |
+| 4.4.4 | Data loading: datasets and batched, shuffled loaders over arrays, DataFrames and files, with parallel prefetch on `prange` and copies to the device | 6 | 4.4.2, 3.13, 3.14 | Planned | — | — |
+| 4.4.5 | GPU support for tensors and automatic differentiation. Dropped: folded into GPU computing for all Baryon arrays (4.5), which 4.4.2 now depends on, at the chief designer's request (2026-12-05) | — | 4.4.2, D.28 | Dropped | — | — |
 
 ## Releases
 
@@ -525,8 +530,8 @@ that follows is written with fast builds. Then the base libraries AstroPy relies
 image processing, distributions, missing values, record and date arrays, regular expressions,
 compression, XML, structured text, networking, ERFA and world coordinate systems; ERFA (3.31) can
 start early, since it needs little beyond what builds today. AstroBaryon, the native astronomy
-library (4.2), builds on them (chief designer, 2026-11-10), followed by the native deep learning
-library (4.4). Interop with other languages comes last, after AstroBaryon: Python interop
+library (4.2), builds on them (chief designer, 2026-11-10), followed by GPU computing for arrays
+(4.5) and the native deep learning library on it (4.4). Interop with other languages comes last, after AstroBaryon: Python interop
 (3.17) and C++ interop (4.1) both wait for it. Native Baryon is how most work gets done, and
 interop is only for libraries that will never be rewritten (chief designer, 2026-11-10 and
 2026-11-12). The standard library's own calls into system libraries, such as the opt-in system BLAS
@@ -609,7 +614,7 @@ Open questions from the design plan and its review. A decision is `Done` once it
 | D.25 | Branch protection on `main`: whether GitHub itself requires a pull request and a passing CI check, or the review thread's own checks stay the only gate. Decided: `main` changes only through a pull request with 0 required approvals whose `cargo xtask ci (ubuntu-24.04)` check passed; no required approvals or signed commits, which would block the threads. The chief designer applies the ruleset | — | — | Done | Chief designer | [#415](https://github.com/Baryon-Lang/Baryon/pull/415) |
 | D.26 | Name of the native deep learning library (4.4), with no "py" in it as for other adapted libraries, and whether its calls keep PyTorch's names where the behavior is the same, as AstroBaryon keeps AstroPy's (D.24) | — | 4.4.1 | Planned | Chief designer | — |
 | D.27 | How automatic differentiation is expressed in a language with ownership and no garbage collector: a recorded tape that tensors borrow, a compile-time transform of functions, or another form; decides what 4.4.2 builds and what the compiler must add | — | 4.4.1 | Planned | Chief designer | — |
-| D.28 | GPU backends for the deep learning library (4.4.5): which vendors and APIs (CUDA, Metal, Vulkan or others), or CPU only for now, given that the platforms today are Linux x86_64 and macOS arm64 CPUs | — | 4.4.1 | Planned | Chief designer | — |
+| D.28 | GPU backends for Baryon arrays (4.5), which block 4.5.2 onward. Realistic candidates, not chosen: NVIDIA CUDA on Linux x86_64; Metal on macOS arm64; a portable layer such as Vulkan compute or WebGPU covering both. Every backend calls a vendor driver API from the runtime, so the record must say how that fits [decision 0012](docs/decisions/0012-no-ffi-in-mvp.md) (no user-facing FFI before Phase 4) and "interop last", as the system BLAS behind `--blas` (3.10.2) does | — | 4.5.1 | Planned | Chief designer | — |
 | D.29 | Whether the deep learning library reads and writes model files from other tools, such as safetensors or ONNX, and which ones | — | 4.4.1 | Planned | Chief designer | — |
 
 ## Ideas
