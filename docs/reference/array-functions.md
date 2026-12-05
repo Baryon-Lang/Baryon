@@ -188,13 +188,13 @@ loop written by hand and as NumPy 2.5 (a `--release` build on one x86-64 core).
 `fma` does not take arrays yet, nor does `abs` of integers or complex numbers, nor do `floor`,
 `ceil` and `trunc` of integers other than `int`: each is a compile error that says so.
 
-The standard library marks other functions of numbers the same way, with `@elementwise` before
-the `def`, so they take arrays by the same rules: the [special-function
-helpers](special-functions.md#everyday-helpers) `expit`, `xlogy` and the rest are the first. The
-mark is the library's alone; a program's own function that writes it is a compile error. A
-marked function takes numbers as plain parameters with no default, returns a number or a `bool`,
-cannot raise, and is not a method or a generic function. An array of `int`s does not convert to
-a marked function's `f64` parameter yet: write `a * 1.0` or `a.astype(f64)`.
+The standard library marks other functions of numbers the same way, with `@elementwise` before the
+`def`, so they take arrays by the same rules: the [special-function
+helpers](special-integrals-and-polynomials.md#everyday-helpers) `expit`, `xlogy` and the rest are
+the first. The mark is the library's alone; a program's own function that writes it is a compile
+error. A marked function takes numbers as plain parameters with no default, returns a number or a
+`bool`, cannot raise, and is not a method or a generic function. An array of `int`s does not convert
+to a marked function's `f64` parameter yet: write `a * 1.0` or `a.astype(f64)`.
 
 They and float `**` follow IEEE 754 and the C math library, as NumPy does, never raising and never
 returning a complex number. This is the rule [float division by zero](types.md#numbers) already
