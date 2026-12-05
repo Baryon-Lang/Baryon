@@ -196,7 +196,7 @@ fn arguments_that_give_no_array_panic() {
     }
 }
 
-/// The examples of the reference's "Evenly spaced numbers" and "Converting elements" print
+/// The examples of the reference's "Ranges and conversions of arrays" print
 /// what their comments say.
 #[test]
 fn the_reference_examples_print_what_they_say() {

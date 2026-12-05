@@ -1,13 +1,23 @@
-//! `a.astype(dtype)` (roadmap 1.14.7): `NumPy`'s method that gives a new array of the same
-//! shape with every element converted to another number type.
+//! `NumPy`'s names on arrays that the `arrays` module hands on: the `Array` functions written
+//! in Baryon, and `a.astype(dtype)` (roadmap 1.14.7).
 //!
-//! Each element converts as the call `dtype(x)` converts one number (decision 0014), so the
-//! method takes what that call takes: a `bool`, an integer or a float to any integer, float
-//! or complex type, and a complex number to a complex type. A conversion that would lose a
-//! value panics, as the call does, where `NumPy` wraps the number or leaves it undefined.
+//! `Array.interp(x, xp, fp)` (decision 0069), `Array.arange` and `Array.linspace` (roadmap
+//! 1.14.7) are functions of the same names in `<std>/arrays.byn` (decision 0038), called
+//! through `Array` as `numpy.loadtxt` became `Array.loadtxt` (decision 0043). Each call is
+//! checked as a call of that function, so its arguments, keywords and defaults are the
+//! function's. `arange` and `linspace` are overloaded (decision 0067), one function for whole
+//! numbers and one for floats, so `Array.arange(5)` is an `Array[int, 1]` and
+//! `Array.arange(0.0, 1.0, 0.25)` an `Array[f64, 1]`, as `NumPy` gives.
+//!
+//! `a.astype(dtype)` gives a new array of the same shape with every element converted to
+//! another number type. Each element converts as the call `dtype(x)` converts one number
+//! (decision 0014), so the method takes what that call takes: a `bool`, an integer or a float
+//! to any integer, float or complex type, and a complex number to a complex type. A conversion
+//! that would lose a value panics, as the call does, where `NumPy` wraps the number or leaves
+//! it undefined.
 
-use super::Body;
-use super::calls::Arguments;
+use crate::body::Body;
+use crate::body::calls::Arguments;
 use syntax::NodeId;
 use types::{Primitive, Type, TypeKind};
 
@@ -15,9 +25,31 @@ use types::{Primitive, Type, TypeKind};
 const ASTYPE: &str = "for example `a.astype(f32)` or `a.astype(int)`";
 
 impl<'db> Body<'db> {
+    /// `Array.interp(…)`, `Array.arange(…)` or `Array.linspace(…)`, the function `name`,
+    /// checked as the library's function of that name.
+    pub(super) fn array_library(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let callee = format!("Array.{name}");
+        let Some((file, function)) = self.library_function("arrays", name) else {
+            self.untyped(arguments);
+            let message = format!("`{callee}` is missing from the standard library");
+            return self.lowerer.error(
+                node,
+                &message,
+                "cannot be typed",
+                Some("the compiler adds the library's files to every package (decision 0038)"),
+            );
+        };
+        self.call_item(node, &callee, file, function, arguments)
+    }
+
     /// `a.astype(dtype)` on an `Array` of `element`s of the rank `rank`: one type, positional
     /// or as `dtype=`. The result is an `Array` of that type and the same rank.
-    pub(super) fn array_astype(
+    pub(in crate::body) fn array_astype(
         &mut self,
         node: NodeId,
         (element, rank): (Type<'db>, u32),

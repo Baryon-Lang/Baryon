@@ -11,6 +11,8 @@
 //! - `a.sum(axis=k)`, `a.min(axis=k)` and `a.max(axis=k)` are in the `axes` module.
 //! - `a.mean()`, `a.var()` and `a.std()` are in the `statistics` module.
 
+mod ranges;
+
 use super::calls::Arguments;
 use super::{Body, relations};
 use crate::forms::is_copy;

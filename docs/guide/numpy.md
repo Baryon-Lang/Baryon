@@ -137,9 +137,9 @@ Everything else, `mean(axis=0)`, broadcasting `readings - hourly`, the compariso
 The element type is `f64` unless the values, a second argument such as `i64`, or the type the
 variable is declared with say otherwise: `masses: Array[f32, 1] = Array.zeros(n)`.
 `Array.arange` and `Array.linspace` give NumPy's bits
-([Evenly spaced numbers](../reference/arrays.md#evenly-spaced-numbers)). `astype` converts each
+([Evenly spaced numbers](../reference/array-ranges.md#evenly-spaced-numbers)). `astype` converts each
 element as NumPy does while the value fits the new type, and panics where NumPy would wrap it
-([Converting elements](../reference/arrays.md#converting-elements)).
+([Converting elements](../reference/array-ranges.md#converting-elements)).
 
 File `making/main.byn`:
 
