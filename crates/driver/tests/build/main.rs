@@ -106,6 +106,7 @@ mod narrowing;
 mod nested_arrays;
 mod netcdf;
 mod netcdf_writing;
+mod newton;
 mod npy;
 mod numpy_methods;
 mod one_pass;

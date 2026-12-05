@@ -2,7 +2,7 @@
 
 The `optimize` module is SciPy's `scipy.optimize` written in Baryon, with SciPy's names and calls
 ([decision 0071](../decisions/0071-optimize-api.md), roadmap 3.20). The bracketing root finders
-(roadmap 3.20.1) and `curve_fit` by Levenberg-Marquardt (roadmap 3.20.2) are built. `newton`,
+and `newton` (roadmap 3.20.1) and `curve_fit` by Levenberg-Marquardt (roadmap 3.20.2) are built.
 `root_scalar`, `minimize_scalar`, `least_squares` and `minimize` come next.
 
 | Name | Method | SciPy |
@@ -125,6 +125,45 @@ panics with SciPy's message.
 `pcov` agrees with SciPy's to about 15 digits rather than to the bit: SciPy multiplies the
 inverted factor with OpenBLAS, whose sums are ordered differently.
 
+## Newton's method and the secant method
+
+`newton(func, x0)` finds a root of `func(x, *args)` near the starting point `x0`, without a
+bracket. It gives SciPy 1.18's root to the last bit, after the same number of iterations and
+calls of `func`. Which method runs depends on the derivatives given, as in SciPy:
+
+| Call | Method | Calls an iteration |
+| --- | --- | --- |
+| `newton(func, x0)` | The secant method, from `x0` and `x1`, or a point 1e-4 beyond `x0` | 1 |
+| `newton(func, x0, fprime=d)` | Newton's method, with `d` the derivative of `func` | 2 |
+| `newton(func, x0, fprime=d, fprime2=d2)` | Halley's method, with the second derivative too | 3 |
+
+The three are overloads of one name, told apart by `fprime` and `fprime2`, which must be passed
+by keyword ([overloads](overloads.md)). Each takes `args=()`, `tol=1.48e-8`, `maxiter=50`,
+`rtol=0.0`, `full_output=False` and `disp=True`; the secant method also takes `x1`. The search
+stops when two iterates are within `tol + rtol × |x|`.
+
+```python
+from optimize import newton
+
+
+def cubic(x: f64) -> f64:
+    return x * x * x - 2.0 * x - 5.0
+
+
+def slope(x: f64) -> f64:
+    return 3.0 * x * x - 2.0
+
+
+def main() -> Raises[None, RuntimeError]:
+    print(newton(cubic, 2.0))  # 2.094551481542326
+    root, info = newton(cubic, 2.0, fprime=slope, full_output=True)
+    print(root, info.iterations, info.function_calls, info.method)  # 2.0945514815423265 4 8 newton
+```
+
+A search that fails raises `RuntimeError` with SciPy's message, such as `Derivative was zero.
+Failed to converge after 1 iterations, value is 0.0.`, or, with `disp=False`, gives its last
+estimate. `tol <= 0`, `maxiter < 1` and an `x1` equal to `x0` panic with SciPy's messages.
+
 ## Differences from SciPy
 
 - `full_output` must be a literal, and `full_output=True` must be passed by keyword.
@@ -138,5 +177,8 @@ inverted factor with OpenBLAS, whose sums are ordered differently.
   two-dimensional `xdata`, covariance matrix `sigma` or scalar `sigma`. It has no `bounds`,
   `jac`, `check_finite`, `nan_policy`, `full_output` or `diag`, and `method` is `"lm"` only.
 - `curve_fit` gives a `pcov` of infinities without SciPy's `OptimizeWarning`.
-- `toms748`, `newton`, `root_scalar`, `least_squares` and the rest of `scipy.optimize` are not
-  built yet (roadmap 3.20.1 to 3.20.5).
+- `newton`'s `fprime` and `fprime2` must be passed by keyword, and its `args` is its third
+  parameter, where SciPy's third is `fprime`. `x0` is one `f64`: no array of starting points
+  and no complex roots. With `disp=False` a failed search gives no `RuntimeWarning`.
+- `toms748`, `root_scalar`, `least_squares` and the rest of `scipy.optimize` are not built yet
+  (roadmap 3.20.1 to 3.20.5).

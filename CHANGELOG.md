@@ -27,6 +27,12 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   parameters as one array, `f(x, p)`, so `p0` is required
   ([Root finding and curve fitting](docs/reference/optimize.md#fitting-curves), decision 0071,
   roadmap 3.20.2).
+- `optimize.newton` finds a root from a starting point by the secant method, Newton's method
+  with `fprime=`, or Halley's method with `fprime=` and `fprime2=`, giving SciPy's root to the
+  last bit. The three are overloads told apart by those required keywords, a new rule for
+  library overloads, and a call no overload fits now lists each overload's whole signature on
+  one line ([Root finding and curve fitting](docs/reference/optimize.md), decision 0067
+  amended for card 86, roadmap 3.20.1).
 - Options written as a literal now pick an overload of the library function, the same way for
   every function: `solve_ivp`'s `method=`, `quad`'s `weight=` and the text modes of
   `gzip.open` and `lzma.open`. An unknown literal, such as `method="RK54"`, is an error that
