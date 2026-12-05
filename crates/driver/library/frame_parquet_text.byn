@@ -15,7 +15,6 @@ from frame_parquet_types import parquet_gap, parquet_refused, parquet_spread, pa
 
 
 def _text(
-    data: Array[u8, 1],
     plan: list[int],
     column: int,
     path: str,
@@ -28,7 +27,7 @@ def _text(
     note = plan[5 + 4 * column]
     if plan[3 + 4 * column] != 6 or (note != 0 and note != 1):
         raise ValueError(parquet_refused(plan, column, path, name, "str"))
-    got = parquet_column(data, plan, column, path, name)
+    got = parquet_column(plan, column, path, name)
     rows = plan[0]
     used = got.ends[got.present]
     held = Array.zeros(used, u8)
@@ -55,26 +54,25 @@ def _text(
 
 
 def parquet_str(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[tuple[Array[u8, 1], Array[i64, 1]], OSError | ValueError]:
     """The column for a field of `str`; a missing value is a `ValueError`."""
     valid = Array.zeros(0, u8)
-    buffers = _text(data, plan, column, path, name, valid)
+    buffers = _text(plan, column, path, name, valid)
     parquet_gap(valid, plan[0], path, name)
     return buffers
 
 
 def parquet_optional_str(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[tuple[tuple[Array[u8, 1], Array[i64, 1]], Array[u8, 1]], OSError | ValueError]:
     """The column for a field of `str | None`: its two buffers and its validity bitmap."""
     valid = Array.zeros(0, u8)
-    buffers = _text(data, plan, column, path, name, valid)
+    buffers = _text(plan, column, path, name, valid)
     return (buffers, valid)
 
 
 def _bools(
-    data: Array[u8, 1],
     plan: list[int],
     column: int,
     path: str,
@@ -85,7 +83,7 @@ def _bools(
     `valid` its validity bitmap. The column is a `BOOLEAN`."""
     if plan[3 + 4 * column] != 0:
         raise ValueError(parquet_refused(plan, column, path, name, "bool"))
-    got = parquet_column(data, plan, column, path, name)
+    got = parquet_column(plan, column, path, name)
     rows = plan[0]
     result = Array.fill((rows,), False)
     value = 0
@@ -98,26 +96,25 @@ def _bools(
 
 
 def parquet_optional_bool(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[tuple[Array[bool, 1], Array[u8, 1]], OSError | ValueError]:
     """The column for a field of `bool | None`: its values and its validity bitmap."""
     valid = Array.zeros(0, u8)
-    result = _bools(data, plan, column, path, name, valid)
+    result = _bools(plan, column, path, name, valid)
     return (result, valid)
 
 
 def parquet_bool(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[Array[bool, 1], OSError | ValueError]:
     """The column for a field of `bool`; a missing value is a `ValueError`."""
     valid = Array.zeros(0, u8)
-    result = _bools(data, plan, column, path, name, valid)
+    result = _bools(plan, column, path, name, valid)
     parquet_gap(valid, plan[0], path, name)
     return result
 
 
 def _unsigned(
-    data: Array[u8, 1],
     plan: list[int],
     column: int,
     path: str,
@@ -134,7 +131,7 @@ def _unsigned(
     note = plan[5 + 4 * column]
     if (physical != 1 and physical != 2) or (note != 0 and (note < 100 or note >= 300)):
         raise ValueError(parquet_refused(plan, column, path, name, "u64"))
-    got = parquet_column(data, plan, column, path, name)
+    got = parquet_column(plan, column, path, name)
     rows = plan[0]
     unsigned = note >= 200
     valid = got.valid.copy()
@@ -174,19 +171,19 @@ def _unsigned(
 
 
 def parquet_optional_u64(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[tuple[Array[u64, 1], Array[u8, 1]], OSError | ValueError]:
     """The column for a field of `u64 | None`: its values and its validity bitmap."""
     valid = Array.zeros(0, u8)
-    result = _unsigned(data, plan, column, path, name, valid)
+    result = _unsigned(plan, column, path, name, valid)
     return (result, valid)
 
 
 def parquet_u64(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[Array[u64, 1], OSError | ValueError]:
     """The column for a field of `u64`; a missing value is a `ValueError`."""
     valid = Array.zeros(0, u8)
-    result = _unsigned(data, plan, column, path, name, valid)
+    result = _unsigned(plan, column, path, name, valid)
     parquet_gap(valid, plan[0], path, name)
     return result
