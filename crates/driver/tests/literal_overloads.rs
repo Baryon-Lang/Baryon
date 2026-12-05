@@ -55,7 +55,10 @@ def flag(on: Literal[False]) -> str:
 fn check_with_library(calls: &str) -> String {
     let library = LIBRARY.strip_prefix('\n').unwrap_or(LIBRARY);
     let file = format!("{library}{calls}");
-    check(&[("<std>/literal_test.byn", &file), ("main.byn", "def main():\n    pass\n")])
+    check(&[
+        ("<std>/literal_test.byn", &file),
+        ("main.byn", "def main():\n    pass\n"),
+    ])
 }
 
 /// A written literal takes the overload that lists it, a left-out argument the overload whose
@@ -135,7 +138,10 @@ def named(method: Literal[1.5]) -> int:
     let program = "def main():\n    pass\n";
     assert_eq!(
         check(&[
-            ("<std>/literal_test.byn", library.strip_prefix('\n').unwrap_or(library)),
+            (
+                "<std>/literal_test.byn",
+                library.strip_prefix('\n').unwrap_or(library)
+            ),
             ("main.byn", program)
         ]),
         "\

@@ -87,7 +87,9 @@ def decompress(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
 
 
 def open(
-    filename: str, mode: str = "rb", compresslevel: int = 9
+    filename: str,
+    mode: Literal["r", "rb", "w", "wb", "a", "ab", "x", "xb"] = "rb",
+    compresslevel: int = 9,
 ) -> Raises[GzipFile, OSError | ValueError]:
     """The gzip file at `filename`, opened as `gzip.open(filename, mode, compresslevel)` opens
     it in Python, for `with` or for reading and writing until `close()`.
@@ -104,6 +106,25 @@ def open(
     written as a literal gives a `GzipTextFile` (decision 0064); one held in a variable raises
     `ValueError`, since the class a call gives must be known when compiling.
     """
+    return _open_binary(filename, mode, compresslevel)
+
+
+def open(
+    filename: str, mode: str, compresslevel: int = 9
+) -> Raises[GzipFile, OSError | ValueError]:
+    """`gzip.open` with a mode held in a variable, so known only when the program runs: the
+    file opened in that binary mode, as the overload above opens it. A text mode raises
+    `ValueError` here, since the class a call gives must be known when compiling (decision
+    0064)."""
+    return _open_binary(filename, mode, compresslevel)
+
+
+def _open_binary(
+    filename: str, mode: str, compresslevel: int
+) -> Raises[GzipFile, OSError | ValueError]:
+    """The file opened in the binary `mode`, for each `open` that gives a `GzipFile`, and in the
+    matching binary mode for the text one. Raises as the first `open` says, and `ValueError`
+    for a text mode held in a variable."""
     if mode not in ["r", "rb", "w", "wb", "a", "ab", "x", "xb"]:
         if mode in ["rt", "wt", "at", "xt"]:
             raise ValueError(
@@ -145,18 +166,18 @@ def open(
     return file
 
 
-def _open_text(
-    filename: str, mode: str, compresslevel: int = 9, encoding: str = "utf-8"
+def open(
+    filename: str,
+    mode: Literal["rt", "wt", "at", "xt"],
+    compresslevel: int = 9,
+    encoding: str = "utf-8",
 ) -> Raises[GzipTextFile, OSError | ValueError]:
-    """`gzip.open(filename, mode)` in a text mode, which the compiler calls in place of `open`
-    when the mode is a literal with `t` in it (decision 0064): a `GzipTextFile` over the
-    `GzipFile` that `open` gives in the matching binary mode. `encoding` must be `"utf-8"`, the
-    one encoding Baryon's text has; any other raises `ValueError`."""
+    """`gzip.open(filename, mode)` with a text mode written as a literal (decision 0064): a
+    `GzipTextFile` over the `GzipFile` that `open` gives in the matching binary mode. `encoding`
+    must be `"utf-8"`, the one encoding Baryon's text has; any other raises `ValueError`."""
     if encoding.lower() not in ["utf-8", "utf8"]:
         raise ValueError(f"text is UTF-8 in Baryon; encoding '{encoding}' is not built")
-    if mode not in ["rt", "wt", "at", "xt"]:
-        raise ValueError(f"invalid mode: '{mode}'")
-    binary = open(filename, mode.replace("t", "b"), compresslevel)
+    binary = _open_binary(filename, mode.replace("t", "b"), compresslevel)
     return GzipTextFile(filename.copy(), binary, empty_lines())
 
 

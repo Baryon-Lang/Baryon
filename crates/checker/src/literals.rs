@@ -83,7 +83,10 @@ fn arguments(tree: &SyntaxTree, subscript: NodeId) -> Vec<NodeId> {
         return Vec::new();
     };
     if tree.kind(index) == SyntaxKind::Tuple
-        && !tree.node(index).flags().contains(syntax::Flags::PARENTHESIZED)
+        && !tree
+            .node(index)
+            .flags()
+            .contains(syntax::Flags::PARENTHESIZED)
     {
         tree.children_with(index, Role::Item).collect()
     } else {
@@ -138,7 +141,12 @@ impl<'db> Lowerer<'db> {
         }
         match kinds.as_slice() {
             [kind] => Type::new(self.db, kind.clone()),
-            [] => self.error(node, "a `Literal` lists at least one value", "no values", hint),
+            [] => self.error(
+                node,
+                "a `Literal` lists at least one value",
+                "no values",
+                hint,
+            ),
             _ => self.error(
                 node,
                 "the values of a `Literal` are all of one type",

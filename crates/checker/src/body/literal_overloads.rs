@@ -37,7 +37,9 @@ impl<'db> Body<'db> {
             .flat_map(|parameters| tree.children(parameters))
             .filter(|&parameter| tree.kind(parameter) == SyntaxKind::Parameter)
             .filter_map(|parameter| {
-                let name = tree.text(tree.child(parameter, Role::Name)?, text).to_owned();
+                let name = tree
+                    .text(tree.child(parameter, Role::Name)?, text)
+                    .to_owned();
                 let values = tree
                     .child(parameter, Role::Annotation)
                     .and_then(|annotation| listed(tree, text, annotation));
@@ -113,9 +115,12 @@ impl<'db> Body<'db> {
                 );
                 let note = format!("`{parameter}` takes {}", shown.join(", "));
                 self.untyped(arguments);
-                return Err(self
-                    .lowerer
-                    .error(node, &message, "not one of the listed values", Some(&note)));
+                return Err(self.lowerer.error(
+                    node,
+                    &message,
+                    "not one of the listed values",
+                    Some(&note),
+                ));
             }
         }
         Ok(())
