@@ -165,6 +165,10 @@ above separates generic overloads only by literals.
    keyword parameter is keyword-only and has no default. The library checks this where it
    defines the overloads, as point 6 of the decision does.
 
+The card said each overload has a required keyword the others lack. The rule is written
+pairwise because that is the only reading under which the card's three `newton` overloads,
+which it approved, can share the name: Halley's overload has `fprime` too.
+
 So `newton` reads:
 
 ```python
