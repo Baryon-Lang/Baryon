@@ -246,6 +246,10 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         include_str!("../library/interpolate_smoothing.byn"),
     ),
     (
+        "<std>/interpolate_spalde.byn",
+        include_str!("../library/interpolate_spalde.byn"),
+    ),
+    (
         "<std>/interpolate_splrep.byn",
         include_str!("../library/interpolate_splrep.byn"),
     ),
