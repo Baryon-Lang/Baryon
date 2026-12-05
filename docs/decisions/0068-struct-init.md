@@ -8,7 +8,7 @@ Roadmap: 1.7.17
 
 SciPy builds an interpolator with its class: `CubicSpline(x, y)` solves for the coefficients
 and keeps them. Today a Baryon struct is built from its fields, in order, and nothing else
-([Structs](../reference/types.md#structs)). Two things stand in the way (checked on main
+([Structs](../reference/structs.md#structs)). Two things stand in the way (checked on main
 6358dd5):
 
 - A method that sets `self.slope` is an error, because `self` is read-only.
