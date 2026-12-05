@@ -17,6 +17,7 @@
 //! | [`Rename`](PathMethod::Rename) | `baryon_rt_path_rename(source, length, destination, destination_length, error)` |
 //! | [`MakeDirectory`](PathMethod::MakeDirectory), [`MakeDirectories`](PathMethod::MakeDirectories) | `baryon_rt_path_make_directory(path, length, parents, exist_ok, error)`, `parents` for `makedirs` |
 //! | [`CurrentDirectory`](PathMethod::CurrentDirectory) | `baryon_rt_current_directory(out, error)` |
+//! | [`FileSize`](PathMethod::FileSize) | `baryon_rt_path_size(path, length, out, error)` |
 
 use crate::Unsupported;
 use crate::function::{Function, block_label};
@@ -106,6 +107,11 @@ impl<'db> Function<'_, '_, 'db> {
                 let (out, _) = self.place(destination)?;
                 parameters.push(format!("ptr {out}"));
                 ("baryon_rt_current_directory", None)
+            }
+            PathMethod::FileSize => {
+                let (out, _) = self.place(destination)?;
+                parameters.push(format!("ptr {out}"));
+                ("baryon_rt_path_size", None)
             }
         };
         let Some(stored) = returns else {

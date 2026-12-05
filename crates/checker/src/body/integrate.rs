@@ -1,5 +1,5 @@
-//! `method=` and `events=` of `integrate.solve_ivp`, chosen when compiling (decision 0065 point
-//! 2, card 73).
+//! `method=` and `events=` of `integrate.solve_ivp`, and `weight=` of `integrate.quad`, chosen
+//! when compiling (decision 0065 point 2, card 73, and its amendment of 2026-12-02).
 //!
 //! A method written as a literal, or left out, sends the call to the integrator for that method,
 //! so only that integrator is compiled for each right-hand side. An unknown literal, such as
@@ -12,6 +12,11 @@
 //! one entry for each event, or the one-event form when `terminal=` is written as `True` or
 //! `False` or `direction=` as a number. The events forms take the event function fourth, so
 //! the arguments after `y0` are passed by keyword with it.
+//!
+//! A `quad` call with `weight=` goes to the function for that weight, which takes its own
+//! `wvar` type: an `f64` for `"cos"`, `"sin"` and `"cauchy"`, and the pair (α, β) for the four
+//! algebraic weights. The weight must be a literal, `wvar=` must be written, and `points=`,
+//! which `SciPy` ignores beside a weight with a warning, is an error.
 
 use super::Body;
 use super::calls::Arguments;
@@ -47,7 +52,91 @@ const NAMED: [&str; 3] = [
     "_solve_ivp_named_event",
 ];
 
+/// The weights `quad` builds, in `SciPy`'s spelling, and the function in `integrate_quad_weight`
+/// each sends a call to.
+const WEIGHTS: [(&str, &str); 7] = [
+    ("cos", "quad_cos"),
+    ("sin", "quad_sin"),
+    ("cauchy", "quad_cauchy"),
+    ("alg", "quad_alg"),
+    ("alg-loga", "quad_alg_loga"),
+    ("alg-logb", "quad_alg_logb"),
+    ("alg-log", "quad_alg_log"),
+];
+
 impl<'db> Body<'db> {
+    /// The function a call of the library function `name` of `file` is checked as: for `quad`
+    /// with `weight=`, the function for that weight; the function itself for any other call.
+    ///
+    /// # Errors
+    ///
+    /// The call's type, unknown, after reporting a weight that is not a literal, a literal that
+    /// names no weight, `points=` beside it, or a call with no `wvar=`. The arguments are typed
+    /// with no expectation, so the call reports nothing else.
+    pub(super) fn quad_weight(
+        &mut self,
+        file: File,
+        name: NodeId,
+        arguments: &Arguments,
+    ) -> Result<(File, NodeId), Type<'db>> {
+        if self.library_function("integrate_quad", "quad") != Some((file, name)) {
+            return Ok((file, name));
+        }
+        let Some(weight) = self.keyword_value(arguments, "weight") else {
+            return Ok((file, name));
+        };
+        let names: Vec<String> = WEIGHTS
+            .iter()
+            .map(|(weight, _)| format!("\"{weight}\""))
+            .collect();
+        let note = format!("the weights are {}", names.join(", "));
+        let Some(written) = super::files::literal(self.tree, self.text, weight) else {
+            self.untyped(arguments);
+            return Err(self.lowerer.error(
+                weight,
+                "the `weight=` of `quad` must be written as a literal",
+                "not a literal",
+                Some(&note),
+            ));
+        };
+        let Some(&(_, routed)) = WEIGHTS.iter().find(|&&(weight, _)| weight == written) else {
+            self.untyped(arguments);
+            let message = format!("`{written}` is not a weight of `quad`");
+            return Err(self
+                .lowerer
+                .error(weight, &message, "unknown weight", Some(&note)));
+        };
+        if let Some(points) = self.keyword_value(arguments, "points") {
+            self.untyped(arguments);
+            return Err(self.lowerer.error(
+                points,
+                "`quad` with `weight=` takes no `points=`",
+                "not used with a weight",
+                Some("SciPy ignores `points=` here, with a warning"),
+            ));
+        }
+        if self.keyword_value(arguments, "wvar").is_none() {
+            self.untyped(arguments);
+            let wanted = if written.starts_with("alg") {
+                "the powers `(alpha, beta)`"
+            } else if written == "cauchy" {
+                "the point `c` of `1 / (x - c)`"
+            } else {
+                "the frequency `omega`"
+            };
+            let note = format!("`wvar=` gives {wanted}");
+            return Err(self.lowerer.error(
+                weight,
+                &format!("`quad` with `weight=\"{written}\"` needs `wvar=`"),
+                "no `wvar=`",
+                Some(&note),
+            ));
+        }
+        Ok(self
+            .library_function("integrate_quad_weight", routed)
+            .unwrap_or((file, name)))
+    }
+
     /// The function a call of the library function `name` of `file` is checked as: for
     /// `solve_ivp`, the integrator its `method=` names when that is a literal, or
     /// `_solve_ivp_named` when it is held in a variable, after reporting an unknown literal, in

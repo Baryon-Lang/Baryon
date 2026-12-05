@@ -211,8 +211,8 @@ impl<'db> Body<'db> {
             "`subprocess` has `run` and `CompletedProcess` (decision 0036)"
         } else {
             "so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has \
-             `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd` and \
-             `ErrorKind` (decision 0036)"
+             `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd`, \
+             `path.getsize` and `ErrorKind` (decision 0036)"
         };
         self.lowerer.error(node, &message, "not built", Some(built))
     }

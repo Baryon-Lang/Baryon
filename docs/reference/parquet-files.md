@@ -57,7 +57,7 @@ def main() -> Raises[None, OSError | ValueError]:
   | `str` | bytes (`BYTE_ARRAY`) that are UTF-8 text, whether or not the file marks them as text |
   | `i32` | dates, each as its number of days since 1970-01-01 |
   | `i64` | timestamps, each as the file's own count since 1970-01-01 00:00:00 |
-  | `f64` | decimals the file stores as whole numbers of 32 or 64 bits, each rounded to the closest float |
+  | `f64` | decimals of up to 38 digits, stored as whole numbers of 32 or 64 bits or as up to 16 bytes (`FIXED_LEN_BYTE_ARRAY`), each rounded to a float |
 
   The names in capitals are the ones the Parquet format gives its types, and an error names
   them. A column of whole numbers is not read into a field of floats, nor floats into whole
@@ -80,7 +80,11 @@ def main() -> Raises[None, OSError | ValueError]:
   pandas writes with, the nanoseconds of a `datetime64[ns]` column. A time zone the file
   notes is dropped; the count is then from 1970-01-01 00:00:00 UTC. A decimal is the float
   closest to it when it has up to 15 digits, as `float("189.50")` is; with more digits the
-  last ones are lost, as a float holds about 16.
+  last ones are lost, as a float holds about 16, and the float may be the next one to the
+  closest, or the one after when more than 22 digits follow the point. A file stores a
+  decimal as a whole number or as bytes, as its writer chose: pyarrow, and pandas through
+  it, write bytes for every decimal, and polars for one of more than 18 digits. Both are
+  read.
 - **A missing value is `None`** in a column whose field is a `T | None`, a
   [missing value](missing-values-in-frames.md). In a column of `f64` or `f32` with no `None`
   it is NaN, as `read_csv` reads an empty cell. In a column of whole numbers, of `bool` or of
@@ -178,7 +182,7 @@ lists them in its `Raises`, as with any [error](errors.md).
   | holds dates where the field is not an `i32` | `trades.parquet: the column 'day' holds dates, which only a column of i32 reads, as days since 1970-01-01` |
   | holds timestamps where the field is not an `i64` | `trades.parquet: the column 'at' holds timestamps, which only a column of i64 reads, as the file's own count` |
   | holds decimals where the field is not an `f64` | `trades.parquet: the column 'price' holds decimals, which only a column of f64 reads, rounded` |
-  | holds a time, a decimal stored as bytes, or another kind no field reads | `trades.parquet: the column 'when' holds a time, a decimal stored as bytes or another kind of value that is not read yet` |
+  | holds a time, a decimal of more than 38 digits, or another kind no field reads | `trades.parquet: the column 'when' holds a time, a decimal of more than 38 digits or another kind of value that is not read yet` |
   | holds a list, a map or a struct | `trades.parquet: the column 'items' is nested, which is not read yet` |
   | uses a codec the reader lacks | `trades.parquet: the file is compressed with Brotli, which is not read yet` |
   | is damaged | `trades.parquet: the metadata of the file is damaged`, or `the pages of the column 'price' are damaged` |
@@ -189,25 +193,28 @@ lists them in its `Raises`, as with any [error](errors.md).
 
 ## Cost
 
-The whole file is read into memory, then each column the schema names is decompressed and
-decoded, one at a time, and the file's bytes are freed before `read_parquet` returns. While a
-column is decoded its values are held twice. The columns of the frame are as large as the
-same columns built any other way.
+Only what the schema names is read from the file: its metadata, three short reads at the
+file's ends, then the bytes of each column the schema names, one row group at a time. A
+column the schema leaves out costs nothing, however large it is, and the file is never held
+whole in memory. The file is opened once for each of those reads, so a file of many row
+groups costs one open for each column of each group. Each column is decompressed
+and decoded in turn, and while it is decoded its values are held twice. The columns of the
+frame are as large as the same columns built any other way.
 
 A file of one million rows and fifteen columns of random values, one of each type the
-reader has, took 0.23 s to read with no compression on the development machine, 0.27 s with
-LZ4, 0.26 s with Snappy, 0.55 s with Zstandard and 0.47 s with gzip (0.67 s before roadmap
-3.27.13 sped up its decoder), in a program built with
+reader has, took 0.21 s to read with no compression on the development machine, 0.27 s with
+LZ4, 0.26 s with Snappy, 0.41 s with Zstandard and 0.51 s with gzip, in a program built with
 `--release`. polars 2.1.0 took 0.02 to 0.05 s with its threads and 0.05 to 0.17 s held to
-one. Reading one column of that file takes about 0.06 s whichever column it is, since the
-whole file is read first.
+one. Reading one column of that file took 0.011 s for the `f32` column and 0.040 s for a
+column of text, where polars held to one thread took 0.002 s and 0.015 s; before roadmap
+1.13.20 gave the reader the file's size, those two reads took 0.069 s and 0.093 s, since the
+whole file was read first, and the fifteen columns 0.01 to 0.03 s longer.
 
-What is left of the gap is the design. The reader works on one thread. It reads the whole
-file into new memory, about a fifth of the time above, where polars maps the file and
-touches only the columns asked for. It copies a column's bytes two or three times on the
-way from the file to the frame. And the decoders, written in Baryon, are slower than the C
+What is left of the gap is the design. The reader works on one thread. It copies a column's
+bytes two or three times on the way from the file to the frame, where polars maps the file.
+And the decoders, written in Baryon, are slower than the C
 libraries polars uses: the gzip decoder takes about 1.3 times as long, the Zstandard decoder
-several times. Built without `--release` the same
+about 1.8 times. Built without `--release` the same
 program takes about four times as long.
 
 `to_parquet` holds each column as plain bytes and again as compressed pages before it puts
@@ -245,11 +252,9 @@ about a tenth of that time.
   statistics.
 - Date, timestamp and decimal types: the three are read as raw numbers for now, and
   `to_parquet` writes none of them, so a date read and written again is a plain `INT32`.
-- Columns of times, of decimals stored as bytes, of timestamps in the old 96-bit form
-  (`INT96`), and of bytes that are not text. Every decimal of more than 18 digits is stored
-  as bytes, and so is every decimal pyarrow writes, and pandas through it, unless the
-  writer is given `store_decimal_as_integer=True`; polars writes a decimal of up to 18
-  digits as a whole number, which is read.
+- Columns of times, of decimals of more than 38 digits or stored as bytes of varying length
+  (`BYTE_ARRAY`), of timestamps in the old 96-bit form (`INT96`), and of bytes that are not
+  text.
 - Nested columns: lists, maps and structs.
 - The Brotli, LZO and older LZ4 codecs.
 - A column whose name cannot be a field's name, such as one with a space or a colon in it.

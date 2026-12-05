@@ -29,7 +29,6 @@ from frame_parquet_types import (
 
 
 def _whole(
-    data: Array[u8, 1],
     plan: list[int],
     column: int,
     path: str,
@@ -52,7 +51,7 @@ def _whole(
     fits = plain or (raw == "dates" and kind == "i32") or (raw == "timestamps" and kind == "i64")
     if (physical != 1 and physical != 2) or not fits:
         raise ValueError(parquet_refused(plan, column, path, name, kind))
-    got = parquet_column(data, plan, column, path, name)
+    got = parquet_column(plan, column, path, name)
     rows = plan[0]
     unsigned = note >= 200 and note < 300
     held = Array.zeros(0, i64)
@@ -129,7 +128,6 @@ def _quick(plan: list[int], column: int, kind: str) -> bool:
 
 
 def _narrow(
-    data: Array[u8, 1],
     plan: list[int],
     column: int,
     path: str,
@@ -143,7 +141,7 @@ def _narrow(
     `limits[1]`, which lie inside `i32`, or a `ValueError`. A missing value is 0. A column
     the file marks unsigned holds its numbers past 2,147,483,647 as numbers below 0 here;
     every one is outside the limits, and the message shows it as the file means it."""
-    got = parquet_column(data, plan, column, path, name)
+    got = parquet_column(plan, column, path, name)
     rows = plan[0]
     unsigned = plan[5 + 4 * column] >= 200 and plan[5 + 4 * column] < 300
     held = Array.frombuffer(got.raw, i32)
@@ -169,28 +167,27 @@ def _narrow(
 
 
 def parquet_i64(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[Array[i64, 1], OSError | ValueError]:
     """The column for a field of `i64`; a missing value is a `ValueError`."""
     limits = (-9223372036854775807 - 1, 9223372036854775807)
     valid = Array.zeros(0, u8)
-    wide = _whole(data, plan, column, path, name, "i64", limits, valid)
+    wide = _whole(plan, column, path, name, "i64", limits, valid)
     parquet_gap(valid, plan[0], path, name)
     return wide
 
 
 def parquet_optional_i64(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[tuple[Array[i64, 1], Array[u8, 1]], OSError | ValueError]:
     """The column for a field of `i64 | None`: its values and its validity bitmap."""
     limits = (-9223372036854775807 - 1, 9223372036854775807)
     valid = Array.zeros(0, u8)
-    wide = _whole(data, plan, column, path, name, "i64", limits, valid)
+    wide = _whole(plan, column, path, name, "i64", limits, valid)
     return (wide, valid)
 
 
 def _i8(
-    data: Array[u8, 1],
     plan: list[int],
     column: int,
     path: str,
@@ -201,38 +198,37 @@ def _i8(
     bitmap; a value outside the type's range is a `ValueError`."""
     result = Array.zeros(plan[0], i8)
     if _quick(plan, column, "i8"):
-        narrow = _narrow(data, plan, column, path, name, "i8", (-128, 127), valid)
+        narrow = _narrow(plan, column, path, name, "i8", (-128, 127), valid)
         for row in range(plan[0]):
             result[row] = i8(narrow[row])
     else:
-        wide = _whole(data, plan, column, path, name, "i8", (-128, 127), valid)
+        wide = _whole(plan, column, path, name, "i8", (-128, 127), valid)
         for row in range(plan[0]):
             result[row] = i8(wide[row])
     return result
 
 
 def parquet_i8(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[Array[i8, 1], OSError | ValueError]:
     """The column for a field of `i8`; a value outside its range or missing is a
     `ValueError`."""
     valid = Array.zeros(0, u8)
-    result = _i8(data, plan, column, path, name, valid)
+    result = _i8(plan, column, path, name, valid)
     parquet_gap(valid, plan[0], path, name)
     return result
 
 
 def parquet_optional_i8(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[tuple[Array[i8, 1], Array[u8, 1]], OSError | ValueError]:
     """The column for a field of `i8 | None`: its values and its validity bitmap."""
     valid = Array.zeros(0, u8)
-    result = _i8(data, plan, column, path, name, valid)
+    result = _i8(plan, column, path, name, valid)
     return (result, valid)
 
 
 def _i16(
-    data: Array[u8, 1],
     plan: list[int],
     column: int,
     path: str,
@@ -243,38 +239,37 @@ def _i16(
     bitmap; a value outside the type's range is a `ValueError`."""
     result = Array.zeros(plan[0], i16)
     if _quick(plan, column, "i16"):
-        narrow = _narrow(data, plan, column, path, name, "i16", (-32768, 32767), valid)
+        narrow = _narrow(plan, column, path, name, "i16", (-32768, 32767), valid)
         for row in range(plan[0]):
             result[row] = i16(narrow[row])
     else:
-        wide = _whole(data, plan, column, path, name, "i16", (-32768, 32767), valid)
+        wide = _whole(plan, column, path, name, "i16", (-32768, 32767), valid)
         for row in range(plan[0]):
             result[row] = i16(wide[row])
     return result
 
 
 def parquet_i16(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[Array[i16, 1], OSError | ValueError]:
     """The column for a field of `i16`; a value outside its range or missing is a
     `ValueError`."""
     valid = Array.zeros(0, u8)
-    result = _i16(data, plan, column, path, name, valid)
+    result = _i16(plan, column, path, name, valid)
     parquet_gap(valid, plan[0], path, name)
     return result
 
 
 def parquet_optional_i16(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[tuple[Array[i16, 1], Array[u8, 1]], OSError | ValueError]:
     """The column for a field of `i16 | None`: its values and its validity bitmap."""
     valid = Array.zeros(0, u8)
-    result = _i16(data, plan, column, path, name, valid)
+    result = _i16(plan, column, path, name, valid)
     return (result, valid)
 
 
 def _u8(
-    data: Array[u8, 1],
     plan: list[int],
     column: int,
     path: str,
@@ -285,38 +280,37 @@ def _u8(
     bitmap; a value outside the type's range is a `ValueError`."""
     result = Array.zeros(plan[0], u8)
     if _quick(plan, column, "u8"):
-        narrow = _narrow(data, plan, column, path, name, "u8", (0, 255), valid)
+        narrow = _narrow(plan, column, path, name, "u8", (0, 255), valid)
         for row in range(plan[0]):
             result[row] = u8(narrow[row])
     else:
-        wide = _whole(data, plan, column, path, name, "u8", (0, 255), valid)
+        wide = _whole(plan, column, path, name, "u8", (0, 255), valid)
         for row in range(plan[0]):
             result[row] = u8(wide[row])
     return result
 
 
 def parquet_u8(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[Array[u8, 1], OSError | ValueError]:
     """The column for a field of `u8`; a value outside its range or missing is a
     `ValueError`."""
     valid = Array.zeros(0, u8)
-    result = _u8(data, plan, column, path, name, valid)
+    result = _u8(plan, column, path, name, valid)
     parquet_gap(valid, plan[0], path, name)
     return result
 
 
 def parquet_optional_u8(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[tuple[Array[u8, 1], Array[u8, 1]], OSError | ValueError]:
     """The column for a field of `u8 | None`: its values and its validity bitmap."""
     valid = Array.zeros(0, u8)
-    result = _u8(data, plan, column, path, name, valid)
+    result = _u8(plan, column, path, name, valid)
     return (result, valid)
 
 
 def _u16(
-    data: Array[u8, 1],
     plan: list[int],
     column: int,
     path: str,
@@ -327,38 +321,37 @@ def _u16(
     bitmap; a value outside the type's range is a `ValueError`."""
     result = Array.zeros(plan[0], u16)
     if _quick(plan, column, "u16"):
-        narrow = _narrow(data, plan, column, path, name, "u16", (0, 65535), valid)
+        narrow = _narrow(plan, column, path, name, "u16", (0, 65535), valid)
         for row in range(plan[0]):
             result[row] = u16(narrow[row])
     else:
-        wide = _whole(data, plan, column, path, name, "u16", (0, 65535), valid)
+        wide = _whole(plan, column, path, name, "u16", (0, 65535), valid)
         for row in range(plan[0]):
             result[row] = u16(wide[row])
     return result
 
 
 def parquet_u16(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[Array[u16, 1], OSError | ValueError]:
     """The column for a field of `u16`; a value outside its range or missing is a
     `ValueError`."""
     valid = Array.zeros(0, u8)
-    result = _u16(data, plan, column, path, name, valid)
+    result = _u16(plan, column, path, name, valid)
     parquet_gap(valid, plan[0], path, name)
     return result
 
 
 def parquet_optional_u16(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[tuple[Array[u16, 1], Array[u8, 1]], OSError | ValueError]:
     """The column for a field of `u16 | None`: its values and its validity bitmap."""
     valid = Array.zeros(0, u8)
-    result = _u16(data, plan, column, path, name, valid)
+    result = _u16(plan, column, path, name, valid)
     return (result, valid)
 
 
 def _i32(
-    data: Array[u8, 1],
     plan: list[int],
     column: int,
     path: str,
@@ -370,9 +363,9 @@ def _i32(
     are the file's numbers as they are."""
     limits = (-2147483648, 2147483647)
     if _quick(plan, column, "i32"):
-        narrow = _narrow(data, plan, column, path, name, "i32", limits, valid)
+        narrow = _narrow(plan, column, path, name, "i32", limits, valid)
         return narrow
-    wide = _whole(data, plan, column, path, name, "i32", limits, valid)
+    wide = _whole(plan, column, path, name, "i32", limits, valid)
     result = Array.zeros(plan[0], i32)
     for row in range(plan[0]):
         result[row] = i32(wide[row])
@@ -380,27 +373,26 @@ def _i32(
 
 
 def parquet_i32(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[Array[i32, 1], OSError | ValueError]:
     """The column for a field of `i32`; a value outside its range or missing is a
     `ValueError`."""
     valid = Array.zeros(0, u8)
-    result = _i32(data, plan, column, path, name, valid)
+    result = _i32(plan, column, path, name, valid)
     parquet_gap(valid, plan[0], path, name)
     return result
 
 
 def parquet_optional_i32(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[tuple[Array[i32, 1], Array[u8, 1]], OSError | ValueError]:
     """The column for a field of `i32 | None`: its values and its validity bitmap."""
     valid = Array.zeros(0, u8)
-    result = _i32(data, plan, column, path, name, valid)
+    result = _i32(plan, column, path, name, valid)
     return (result, valid)
 
 
 def _u32(
-    data: Array[u8, 1],
     plan: list[int],
     column: int,
     path: str,
@@ -414,12 +406,12 @@ def _u32(
     note = plan[5 + 4 * column]
     result = Array.zeros(0, u32)
     if plan[3 + 4 * column] == 1 and note >= 200 and note < 300:
-        got = parquet_column(data, plan, column, path, name)
+        got = parquet_column(plan, column, path, name)
         valid = got.valid.copy()
         held = Array.frombuffer(got.raw, u32)
         parquet_spread(held, got.valid, got.present, u32(0))
         return held
-    wide = _whole(data, plan, column, path, name, "u32", (0, 4294967295), valid)
+    wide = _whole(plan, column, path, name, "u32", (0, 4294967295), valid)
     result = Array.zeros(rows, u32)
     for row in range(rows):
         result[row] = u32(wide[row])
@@ -427,20 +419,20 @@ def _u32(
 
 
 def parquet_u32(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[Array[u32, 1], OSError | ValueError]:
     """The column for a field of `u32`; a value outside its range or missing is a
     `ValueError`."""
     valid = Array.zeros(0, u8)
-    result = _u32(data, plan, column, path, name, valid)
+    result = _u32(plan, column, path, name, valid)
     parquet_gap(valid, plan[0], path, name)
     return result
 
 
 def parquet_optional_u32(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[tuple[Array[u32, 1], Array[u8, 1]], OSError | ValueError]:
     """The column for a field of `u32 | None`: its values and its validity bitmap."""
     valid = Array.zeros(0, u8)
-    result = _u32(data, plan, column, path, name, valid)
+    result = _u32(plan, column, path, name, valid)
     return (result, valid)

@@ -12,7 +12,9 @@ This file re-exports the module's classes from the files that hold them (decisio
 interpolators `PchipInterpolator` and `Akima1DInterpolator` (roadmap 3.21.2), and `BSpline`,
 a spline held as B-spline coefficients, with `make_interp_spline`, which builds one through
 given points (roadmap 3.21.3), and FITPACK's `splrep` and `splev`, which fit a smoothing
-spline and evaluate it as a tuple of knots, coefficients and degree (roadmap 3.21.4).
+spline and evaluate it as a tuple of knots, coefficients and degree, and the classes
+`UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4),
+and `RegularGridInterpolator` and `interpn`, which interpolate on a 2-D grid (roadmap 3.21.5).
 NumPy's linear interpolation is `Array.interp` (roadmap 3.21.1).
 """
 
@@ -21,6 +23,8 @@ from interpolate_cubic import CubicSpline as CubicSpline
 from interpolate_hermite import Akima1DInterpolator as Akima1DInterpolator
 from interpolate_hermite import PchipInterpolator as PchipInterpolator
 from interpolate_bspline import BSpline as BSpline
+from interpolate_grid import RegularGridInterpolator as RegularGridInterpolator
+from interpolate_grid import interpn as interpn
 from interpolate_make import make_interp_spline as make_interp_spline
 from interpolate_lsq import make_lsq_spline as make_lsq_spline
 from interpolate_smoothing import make_smoothing_spline as make_smoothing_spline

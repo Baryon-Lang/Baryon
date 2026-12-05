@@ -76,7 +76,7 @@ since it would move the text out of the array.
 
 `names[1:3]` is a new text array of the elements a slice takes, and `names[mask]` and
 `names[positions]` choose elements as they do for
-[an array of numbers](arrays.md#choosing-elements):
+[an array of numbers](array-arithmetic.md#choosing-elements):
 
 ```python
 names = Array(["delta", "", "alpha", "beta"])
@@ -181,7 +181,7 @@ dict, and a `T | None`.
 
 `names.unique()` gives the distinct texts, each once, in the order they first appear, as a new
 text array, and `names.nunique()` gives how many there are, as they do for
-[an array of numbers](arrays.md#distinct-elements) and in pandas:
+[an array of numbers](array-methods.md#distinct-elements) and in pandas:
 
 ```python
 symbols = Array(["IBM", "AAPL", "IBM", "ibm"])

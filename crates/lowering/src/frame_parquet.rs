@@ -5,8 +5,8 @@
 //! module calls it once for the file and once for each column the checker found in the
 //! frame's type:
 //!
-//! 1. `parquet_plan(path, names)` of `<std>/frame_parquet.byn` reads the file and its
-//!    metadata, and plans the reading of the columns `names`.
+//! 1. `parquet_plan(path, names)` of `<std>/frame_parquet.byn` reads the file's metadata
+//!    and plans the reading of the columns `names`.
 //! 2. For each column, the function of `<std>/frame_parquet_types.byn`,
 //!    `<std>/frame_parquet_whole.byn` or `<std>/frame_parquet_text.byn` named after the type
 //!    of its field, `parquet_f64` or `parquet_optional_str`, decodes it. Each gives the
@@ -164,8 +164,9 @@ impl Builder<'_> {
     /// `DataFrame.read_parquet(path)` into `place`, the frame's type being the call's own,
     /// which the checker took from the context.
     ///
-    /// Cost at run time: the library holds the whole file in memory while the columns are
-    /// built, and frees it before the frame is handed over.
+    /// Cost at run time: the library reads the file's metadata, then for each column of the
+    /// frame only that column's bytes, one row group at a time. A column of the file that the
+    /// frame's type does not name is never read.
     pub(crate) fn frame_read_parquet(&mut self, place: Place, path: NodeId, node: NodeId) {
         let ty = self.ty(node);
         let Some(columns) = self.frame_columns(node) else {
@@ -186,17 +187,15 @@ impl Builder<'_> {
             .collect();
         let written = Rvalue::Aggregate(list(text), written);
         self.assign(Place::from(names), written, node);
-        let found = vec![self.bitmap_type(), list(int)];
-        let file = self.temporary(Type::new(self.db, TypeKind::Tuple(found)), node);
+        let plan = self.temporary(list(int), node);
         let path = self.borrow(path);
         let given = [path.clone(), Place::from(names)];
         let given = given.into_iter().map(Argument::Borrow).collect();
-        if !self.csv_call("parquet_plan", given, Place::from(file), node) {
+        if !self.csv_call("parquet_plan", given, Place::from(plan), node) {
             return;
         }
-        self.drop_later(file);
-        let data = Place::from(file).project(Projection::Field(0));
-        let plan = Place::from(file).project(Projection::Field(1));
+        self.drop_later(plan);
+        let plan = Place::from(plan);
         // The columns are owning temporaries of this scope while a later one may fail, and
         // the frame's once none can.
         self.enter();
@@ -220,7 +219,7 @@ impl Builder<'_> {
             let position = Place::from(self.held(int, position, node));
             let label = Operand::Constant(name(&column.name));
             let label = Place::from(self.held(text, label, node));
-            let given = [data.clone(), plan.clone(), position, path.clone(), label];
+            let given = [plan.clone(), position, path.clone(), label];
             let given = given.into_iter().map(Argument::Borrow).collect();
             let stored = erase(self.db, column.array(self.db));
             let values = self.temporary(stored, node);

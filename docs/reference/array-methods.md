@@ -1,0 +1,345 @@
+# Array methods
+
+The methods of [arrays](arrays.md): sums, extremes, means and variances, whole or along an
+axis, sorting positions, distinct elements, and the matrix product.
+[What builds today](status.md#arrays) says which parts the compiler builds into programs yet.
+## Methods
+
+Version 0 defines these. The standard library (roadmap 1.14) adds the rest of NumPy's familiar
+set.
+
+| Method | Result |
+| --- | --- |
+| `a.copy()` | A new contiguous array with the same elements |
+| `a.sum()`, `a.min()`, `a.max()` | The sum, smallest and largest element. The sum of `bool` elements counts the `True` ones and is an `int`, as in NumPy: `(a > 0.0).sum()` is how many elements are positive |
+| `mask.any()`, `mask.all()` | Whether an element of an array of `bool`s is `True`, and whether every one is, over the whole array whatever its rank, as in NumPy: `(a > 0.0).all()`. Of an empty array `any()` is `False` and `all()` is `True`. An array of numbers is compared first, `(a != 0).any()`, and `axis=` is not built. Cost: one pass over the whole array |
+| `a.sum(axis=k)`, `a.min(axis=k)`, `a.max(axis=k)` | The sums, smallest and largest elements along axis `k`: an array with that axis removed. See [Reductions along an axis](#reductions-along-an-axis) |
+| `a.mean()`, `a.mean(axis=k)` | The mean of the elements, or of each line along axis `k`, with NumPy's bits. See [Means and variances](#means-and-variances) |
+| `a.var(ddof=0)`, `a.std(ddof=0)`, each with `axis=k` | The variance and standard deviation of float elements, dividing by `n - ddof`, with NumPy's bits |
+| `a.dot(b)` | The dot product of two rank-1 arrays or vectors of the same length |
+| `a.argmax()`, `a.argmin()` | The position of the largest and of the smallest element of a rank-1 `Array`, an `i64`. See [Positions and running totals](#positions-and-running-totals) |
+| `a.cumsum()`, `a.cumprod()` | The running sums and products of a rank-1 `Array`, a new array of the same length. See [Positions and running totals](#positions-and-running-totals) |
+| `Array.diff(a)` | Each element of a rank-1 `Array` less the one before it, a new array one element shorter. See [Positions and running totals](#positions-and-running-totals) |
+| `a.argsort()` | The positions that put a rank-1 `Array` in rising order, an `Array[i64, 1]`. See [Sorting positions](#sorting-positions) |
+| `a.unique()`, `a.nunique()` | The distinct elements of a rank-1 `Array` in the order they first appear, and how many there are. See [Distinct elements](#distinct-elements) |
+| `a.astype(dtype)` | A new array of the same shape with each element converted to `dtype`, as NumPy's `astype` gives; an `Array` only. See [Converting elements](array-ranges.md#converting-elements) |
+| `a.round()` | A new array with each element rounded to the nearest whole number, ties to even |
+| `a.fill(value)` | Sets every element to `value`; `a` must be changeable |
+| `a.tofile(path)` | Writes every element to a binary file, as NumPy's `tofile` does; an `Array` only. See [Array files](files-and-processes.md#array-files) |
+| `a.tobytes()` | The elements' bytes as a new `Array[u8, 1]`, as NumPy's `tobytes` gives; an `Array` only. See [Bytes as numbers](array-functions.md#bytes-as-numbers) |
+
+`a.min()` and `a.max()` of an empty array panic, since there is no smallest element of none;
+NumPy raises `ValueError`. If any element is a float NaN, the result is NaN, as `numpy.min`
+gives. Python's `min(x, y)` of two numbers keeps its own rule instead: it returns `y` only when
+`y < x`.
+
+`a.dot(b)` of two `Array`s of different lengths panics, as whole-array arithmetic does:
+
+```text
+panic: array lengths differ in dimension 0: 3 and 4
+```
+
+`a.fill(value)` changes `a`, so `a` must be a local variable or an `InOut` parameter, as for
+assigning to an element. `value` converts to the element type as an assignment would.
+
+```python
+from math import sqrt
+
+
+def residual_norm(residual: Array[f64, 1]) -> f64:
+    return sqrt(residual.dot(residual))
+
+
+def reset(forces: InOut[Array[f64, 1]]):
+    forces.fill(0.0)
+```
+
+### Positions and running totals
+
+`a.argmax()`, `a.argmin()`, `a.cumsum()` and `a.cumprod()` are NumPy's methods of those names,
+and `Array.diff(a)` is `numpy.diff(a)` (roadmap 1.14.9). Each takes a rank-1 `Array` and gives
+NumPy's result.
+
+```python
+def main() -> None:
+    flow = Array([1.5, 4.0, -2.0, 4.0])
+    print(flow.argmax(), flow.argmin())  # 1 2
+    print(flow.cumsum())                 # [1.5 5.5 3.5 7.5]
+    print(flow.cumprod())                # [  1.5   6.  -12.  -48. ]
+    print(Array.diff(flow))              # [ 2.5 -6.   6. ]
+    print((flow > 2.0).argmax())         # 1
+```
+
+- **`argmax` and `argmin` give the first position** when several elements are equal. A NaN
+  counts as both the largest and the smallest, as in NumPy, so with a NaN in the array both
+  give the position of the first one. Of an array of `bool`s, `mask.argmax()` is the position
+  of the first `True`. An empty array panics, where NumPy raises `ValueError`. Complex
+  numbers have no order and are a compile error.
+- **`cumsum` and `cumprod` work from the left**, one element after another, as NumPy's do, so
+  the last running sum can differ in its last bits from [`a.sum()`](#the-order-sum-adds-in),
+  which adds in pairs. They take integers, floats and complex numbers; `bool`s count as 0 and
+  1 and give an `Array[i64, 1]`.
+- **`Array.diff(a)`** is `a[1:] - a[:-1]` as a new array, empty for an array of one element or
+  none. NumPy has no `a.diff()` method, so, as for every NumPy function that takes an array,
+  it is called through `Array`. For now there is no `n=`, `prepend=` or `append=`.
+- **The result keeps the element type.** NumPy widens the running sums of integers narrower
+  than 64 bits to 64 bits; Baryon does not, as for `a.sum()`. Write `a.astype(int).cumsum()`
+  for NumPy's numbers. A result that does not fit the element type
+  [overflows](types.md#integer-overflow) as any integer arithmetic does.
+- **For now** these take rank-1 arrays only and have no `axis=`. A view, such as one column
+  `grid[:, 0]`, is a rank-1 array.
+- **Cost**: one pass each; `cumsum`, `cumprod` and `diff` allocate their result, and an array
+  of `bool`s is first copied as `i64`s.
+
+### Sorting positions
+
+`a.argsort()` gives the positions of the elements of a rank-1 `Array` in rising order, so
+`a[a.argsort()]` is `a` sorted and `a.argsort()[0]` is where its smallest element stands.
+
+```python
+prices = Array([189.5, 410.0, 171.0])
+order = prices.argsort()
+print(order, prices[order])
+```
+
+This prints `[2 0 1] [171.  189.5 410. ]`.
+
+- **Equal elements keep the order they stand in**: the sort is stable, as NumPy's is with
+  `kind="stable"`. NumPy's default sort may order equal elements another way.
+- **NaN goes last**, as in NumPy. `False` comes before `True`.
+- **Complex elements have no order** and are a compile error; NumPy sorts them by their
+  real part.
+- `a` is read, not changed. Arrays of higher rank and NumPy's `axis=` and `kind=` are not
+  built.
+- **Cost:** about `n` steps for `f64` elements spread evenly between the smallest and the
+  largest and for `i64` elements in a range not much wider than `n`, and about `n log n`
+  comparisons otherwise. Four arrays of `n` numbers while it runs.
+
+### Distinct elements
+
+`a.unique()` gives the distinct elements of a rank-1 `Array`, each once, in the order they
+first appear, as a new array of the same element type. `a.nunique()` gives how many there
+are, an `i64`. Both follow pandas, so they work the same on a column of a
+[`DataFrame`](dataframes.md), `df.day.unique()`
+([decision 0045](../decisions/0045-dataframe.md)), and on
+[an array of text](text-arrays.md#distinct-elements).
+
+```python
+days = Array([3, 1, 3, 2, 1])
+print(days.unique(), days.nunique())
+```
+
+This prints `[3 1 2] 3`.
+
+- **The order is the order of first appearance**, as in pandas. NumPy's `np.unique` sorts
+  instead; for that, sort the result: `u = a.unique()`, then `u[u.argsort()]`.
+- **NaN is one element of `unique`, and `nunique` does not count it**, as in pandas. `0.0`
+  and `-0.0` are one element, the one that comes first.
+- **Complex elements are a compile error** for now, since the elements are compared by
+  sorting them.
+- `a` is read, not changed. Arrays of higher rank and pandas's `dropna=` are not built.
+- **Cost:** about `n log n` comparisons, and four arrays of `n` integers while it runs.
+
+### The order `sum` adds in
+
+Floating-point addition is not associative, so the order a sum adds in changes its last bits and
+how much rounding error it collects. `a.sum()` of floats fixes the order: NumPy's pairwise tree,
+so the result has the same bits as `numpy.sum` of the same array. Rounding error grows with the
+logarithm of the length rather than the length, at the same cost as adding one element at a time.
+
+The elements are taken in row-major order (decision 0008) as one run of `n` values, and summed by
+this tree, written in Python:
+
+```python
+def pairwise(v):
+    n = len(v)
+    if n < 8:
+        total = -0.0
+        for x in v:
+            total += x
+        return total
+    if n <= 128:
+        t = list(v[:8])
+        whole = n - n % 8
+        for i in range(8, whole, 8):
+            for lane in range(8):
+                t[lane] += v[i + lane]
+        total = ((t[0] + t[1]) + (t[2] + t[3])) + ((t[4] + t[5]) + (t[6] + t[7]))
+        for x in v[whole:]:
+            total += x
+        return total
+    half = n // 2
+    split = half - half % 8
+    return pairwise(v[:split]) + pairwise(v[split:])
+
+a_sum = 0.0 + pairwise(elements)
+```
+
+The `0.0` added last is the identity of `+`, so an empty array sums to `0.0`. An `f32` array adds
+in `f32` throughout, as NumPy does. Integer sums add one element at a time: integer addition is
+exact, so the order cannot change the result.
+
+A sum of a whole-array expression, such as `(a * b).sum()` or `((u - v) * (u - v)).sum()`,
+adds in the same tree, so it has the same bits as storing the expression and summing it, and as
+`numpy.sum`. It never stores the expression: the compiler computes the elements one leaf of the
+tree at a time, at most 128 of them, into a small buffer, sums each leaf, and adds the leaf sums
+in the tree's order ([decision 0041](../decisions/0041-one-pass-reductions.md)). That saves an
+array as large as the expression and a pass over it. It applies to `Array`s of floats, and also
+of integers and `bool`s, whose sum of an expression, such as `(a * b + r).sum()` or
+`(a > 0.0).sum()`, keeps one running total and checks each `+` for overflow as before. A sum
+along an axis of an expression is one pass too, as the next section says. `Fixed` arrays, which
+are small, store the expression first.
+
+`a.dot(b)` of floats adds its products in the same tree: each product `a[i] * b[i]` is rounded,
+never fused with the add that follows, and the products are summed as `sum` sums its elements. So
+`a.dot(b)` has the same bits as `(a * b).sum()` and as `numpy.sum(a * b)`, without building `a * b`.
+`numpy.dot` itself calls BLAS, whose order depends on the machine, so its last bits can differ. For
+fewer than 8 elements, such as a 3-vector, the tree adds in plain order. The same reasoning fixes
+the order of reductions in parallel loops; see [reproducible
+reductions](parallel-loops.md#reproducible-reductions).
+
+### Reductions along an axis
+
+`a.sum(axis=k)`, `a.min(axis=k)` and `a.max(axis=k)` reduce along one axis, as NumPy's do. The
+result has `a`'s lengths without axis `k`: each of its elements reduces the line of elements of
+`a` along `k` that passes through it. For a grid of shape `(rows, columns)`, `axis=0` gives one
+value per column and `axis=1` one per row. A negative axis counts from the last, so `axis=-1` is
+the last axis; the axis can also be written without its name, `a.sum(1)`.
+
+| `a` | `a.sum(axis=0)` | `a.sum(axis=1)` |
+| --- | --- | --- |
+| `Array[f64, 2]` of shape `(3, 4)` | `Array[f64, 1]` of length 4 | `Array[f64, 1]` of length 3 |
+| `Array[f64, 3]` of shape `(2, 3, 4)` | `Array[f64, 2]` of shape `(3, 4)` | `Array[f64, 2]` of shape `(2, 4)` |
+| `Fixed[f64, (2, 3)]` | `Fixed[f64, (3,)]` | `Fixed[f64, (2,)]` |
+| `Array[f64, 1]` of length 5 | one `f64`, the same as `a.sum()` | an error |
+
+The axis is a constant whole number: a literal, a negated literal or a `Final` constant, since the
+result's rank depends on it. An axis the array does not have is an error when compiling:
+
+```text
+error: axis 2 is out of range for `Array[f64, 2]`, which has 2 axes
+```
+
+A float sum along an axis has the same bits as `numpy.sum(a, axis=k)`. NumPy adds in two orders,
+and Baryon follows both. Along the last axis each line is one row in memory, and each row is
+summed by the pairwise tree of [`a.sum()`](#the-order-sum-adds-in). Along any other axis, each
+result starts at `0.0` and the elements are added one at a time from the first, which reads the
+array in row-major order. Integer sums are exact in any order, and overflow is checked as `+`
+checks it.
+
+A sum along an axis of a whole-array expression, such as `((u - v) * (u - v)).sum(axis=0)`,
+adds in the same orders without storing the expression (decision 0041's amendment). Along any
+axis but the last of floats, each value is computed and added into its place. Along the last
+axis, each row is computed into a buffer one row long and summed by the pairwise tree, so each
+row keeps its bits. Either way the only memory is the result, and one row, instead of an array
+as large as the expression.
+
+`a.min(axis=k)` and `a.max(axis=k)` follow the rules of `a.min()`: a NaN anywhere in a line makes
+that result NaN, and an axis of length 0 panics, even when the other axes are long, as NumPy
+raises. An empty result, from a length of 0 in another axis, is fine.
+
+```python
+def column_means(samples: Array[f64, 2]) -> Array[f64, 1]:
+    """The mean of each column of a table of samples, one row per sample."""
+    return samples.sum(axis=0) / samples.shape[0]
+
+
+def peak_per_channel(signal: Array[f64, 2]) -> Array[f64, 1]:
+    """The largest value of each row, one row per channel."""
+    return signal.max(axis=-1)
+```
+
+Each reduction reads the array once and allocates only its result. Version 0 reduces along one
+axis at a time; NumPy's tuple of axes and `keepdims=` are not built.
+
+### Means and variances
+
+`a.mean()`, `a.var()` and `a.std()` are NumPy's `mean`, `var` and `std` of the whole array, and
+give the same bits as NumPy, because they round in the same places NumPy does:
+
+- `a.mean()` is `a.sum()` divided by `n`, the number of elements. The mean of floats keeps their
+  type, so the mean of an `Array[f32, 1]` is an `f32`, and the mean of integers is an `f64`.
+- `a.var()` is the mean squared distance from the mean: the [pairwise sum](#the-order-sum-adds-in)
+  of `(a - m) * (a - m)`, where `m` is `a.mean()`, divided by `n - ddof`. The keyword `ddof`,
+  "delta degrees of freedom", is an `int` and defaults to 0, as in NumPy, which gives the
+  population variance; `ddof=1` gives the sample variance, the one Python's
+  `statistics.variance` computes.
+- `a.std()` is the square root of `a.var()`, with the same `ddof`.
+
+`var` and `std` take arrays of floats; `mean` takes integers too. The mean of an integer array
+sums the integers exactly, as `a.sum()` does, and converts the total to `f64` once, which has
+NumPy's bits while the total stays below 2⁵³. Complex arrays are not built.
+
+An empty array has no mean: `a.mean()` is NaN, 0 / 0, as NumPy's is, without NumPy's warning.
+When `n - ddof` is 0 or less, the variance divides by 0 and is infinity or NaN, again as NumPy's
+is.
+
+```python
+from math import sqrt
+
+
+def standardize(x: Array[f64, 1]) -> Array[f64, 1]:
+    """`x` shifted to mean 0 and scaled to standard deviation 1: z-scores."""
+    return (x - x.mean()) / x.std()
+
+
+def standard_error(samples: Array[f64, 1]) -> f64:
+    """The standard error of the mean of independent samples."""
+    return samples.std(ddof=1) / sqrt(f64(len(samples)))
+```
+
+`a.mean()` reads the array once. `a.var()` and `a.std()` read it twice, once for the mean and
+once for the squares, which are summed as they are computed, one leaf of the pairwise tree at a
+time ([decision 0041](../decisions/0041-one-pass-reductions.md)), so no second array is
+allocated. NumPy's two-pass formula is used rather than a one-pass running update because it is
+NumPy's: a one-pass formula would round in other places and give other bits.
+
+Each also takes an axis, as [`a.sum(axis=k)`](#reductions-along-an-axis) does, by position or as
+`axis=`, alongside `ddof`. The result drops that axis, and each element is the statistic of one
+line along it: `a.mean(axis=k)` is `a.sum(axis=k)` divided by the length along `k`, with the
+bits of `numpy.mean(a, axis=k)`, and `a.var(axis=k, ddof=1)` subtracts each line's mean from the
+line, squares, sums along `k` in `a.sum(axis=k)`'s order and divides by `n - ddof`, with the bits
+of `numpy.var`. Along an axis they take floats only.
+
+```python
+def standardize_columns(table: Array[f64, 2]) -> Array[f64, 2]:
+    """Each column of a table of samples, one row per sample, shifted to mean 0 and scaled to
+    sample standard deviation 1."""
+    return (table - table.mean(axis=0)) / table.std(axis=0, ddof=1)
+```
+
+Along an axis, `a.var()` stores the squared differences in an array the size of `a` before
+summing them, since one-pass sums along an axis are not built (roadmap idea I.46): one extra
+array, written and read once.
+
+### The matrix product
+
+`a @ b` multiplies two `Array`s or two `Fixed` arrays, as NumPy's `@` does:
+
+| `a` | `b` | `a @ b` |
+| --- | --- | --- |
+| matrix, shape `(n, k)` | matrix, shape `(k, m)` | matrix, shape `(n, m)` |
+| matrix, shape `(n, k)` | vector, length `k` | vector, length `n` |
+| vector, length `k` | matrix, shape `(k, m)` | vector, length `m` |
+
+For the dot product of two vectors, use `a.dot(b)`. Entry `[i, j]` of the result is the sum over
+`p` of `a[i, p] * b[p, j]`, and the number mixing rules of [Types](types.md#number-mixing) give
+its element type. The result is a new array, so `x = m @ x` reads the old `x` throughout.
+
+The lengths that meet, `k`, must match. For `Fixed` arrays the compiler checks that; for `Array`s
+a mismatch panics when the line runs and names `a`'s last dimension:
+
+```text
+panic: array lengths differ in dimension 1: 3 and 2
+```
+
+```python
+def apply(m: Array[f64, 2], x: Array[f64, 1], b: Array[f64, 1]) -> Array[f64, 1]:
+    return b - m @ x
+```
+
+Each entry adds its products one at a time, from `p = 0`. This order is not part of the language:
+with the build option [`--blas`](commands.md#matrix-products-through-blas), `@` of two `f32` or
+`f64` matrices calls BLAS, many times faster on large matrices, which adds in an order that
+depends on the machine, as NumPy's `@` does. Where the last bits must be reproducible, use `dot`
+and `sum`, whose order is fixed.

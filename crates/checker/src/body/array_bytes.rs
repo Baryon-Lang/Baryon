@@ -106,19 +106,22 @@ impl<'db> Body<'db> {
         Type::new(self.db, TypeKind::Array { element, rank: 1 })
     }
 
-    /// `a.tofile(path)` or `a.tobytes()`, the method `name`, on an `Array` whose elements have
-    /// the type `element`: the two methods that give an array's elements as they lie in memory.
-    pub(super) fn array_raw(
+    /// `a.tofile(path)`, `a.tobytes()` or `a.astype(dtype)`, the method `name`, on the `Array`
+    /// type `base`: the methods an `Array` has and a `Fixed` array does not.
+    pub(super) fn array_only(
         &mut self,
         node: NodeId,
         name: &str,
-        element: Type<'db>,
+        base: Type<'db>,
         arguments: &Arguments,
     ) -> Type<'db> {
-        if name == "tofile" {
-            self.array_tofile(node, arguments)
-        } else {
-            self.array_tobytes(node, element, arguments)
+        let TypeKind::Array { element, rank } = *base.kind(self.db) else {
+            return self.untyped(arguments);
+        };
+        match name {
+            "tofile" => self.array_tofile(node, arguments),
+            "astype" => self.array_astype(node, (element, rank), arguments),
+            _ => self.array_tobytes(node, element, arguments),
         }
     }
 
