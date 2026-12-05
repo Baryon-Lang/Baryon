@@ -91,7 +91,7 @@ moved script is never drawn wrong in silence.
 | `ax.set_xlabel(xlabel)`, `ax.set_ylabel(ylabel)` | Sets the label under the x axis, or left of the y axis | `Axes.set_xlabel`, `Axes.set_ylabel` |
 | `ax.set_xlim(left, right)`, `ax.set_ylim(bottom, top)` | Fixes the range shown; a first value larger than the second turns the axis around | `Axes.set_xlim`, `Axes.set_ylim` |
 | `ax.set_xscale(value)`, `ax.set_yscale(value)` | Lays an axis out evenly, `"linear"`, or by the logarithm of the value, `"log"` | `Axes.set_xscale`, `Axes.set_yscale` |
-| `ax.savefig(fname)` | Writes a figure holding the axes; the extension picks the format, `.svg`, [`.png`](#png-files) or [`.pdf`](#pdf-files) | `Figure.savefig` |
+| `ax.savefig(fname)` | Writes a figure holding the axes; the extension picks the format, `.svg`, [`.png`](plot-files.md#png-files) or [`.pdf`](plot-files.md#pdf-files) | `Figure.savefig` |
 
 `x` and `y` are `Array[f64, 1]`s of the same length; `plot` copies them, so they can change
 afterwards. Lists and integer arrays come with generic functions over the element type: until
@@ -447,70 +447,10 @@ them; this table is for those working on the library, and on the PNG and PDF bac
 Coordinates are in points from the figure's top left corner, y growing downwards, as SVG has
 them, and every renderer takes the same calls.
 
-## SVG files
+## Output files
 
-A figure is 460.8 by 345.6 points, 6.4 by 4.8 inches, with the axes in matplotlib's default box.
-Text is written as SVG text in DejaVu Sans, matplotlib's font, as matplotlib writes it with
-`svg.fonttype = "none"`, so it stays searchable and editable; a viewer without DejaVu Sans draws
-it in Arial, Helvetica or another sans-serif font, and labels may then sit slightly off. Every
-point of every line is written, about 15 bytes a point, so a line of a million points makes a
-file of about 15 MB. An image is embedded as a PNG compressed with `zlib`, written in base64.
-It costs about 0.5 bytes a cell for a smooth field and about 2.3 for random noise, so a 1000 by
-1000 image makes a file of 0.5 to 2.3 MB.
-
-## PNG files
-
-`savefig` writes a PNG image when the file's name ends in `.png`, in any case, as matplotlib
-does:
-
-```python
-import byplot as plt
-
-
-def main() -> Raises[None, OSError | ValueError]:
-    t = Array([0.0, 1.0, 2.0, 3.0])
-    ax = plt.axes()
-    ax.plot(t, t * t, marker="o", label="µ")
-    ax.set_title("Growth of µ with ΔT")
-    ax.legend()
-    ax.savefig("growth.png")
-```
-
-The image is 640 by 480 pixels, the 6.4 by 4.8 inch figure at matplotlib's 100 dots an inch,
-with white behind it and every pixel fully opaque. It is drawn with anti-aliasing: each edge pixel
-takes the color by the share of it the shape covers, worked out exactly. Lines and rectangles
-whose sides all run straight across or down, such as the axes' frame, ticks and grid lines, are
-moved onto the pixel grid first, as matplotlib's snapping moves them, so they stay sharp.
-
-Text is drawn from the outlines of DejaVu Sans, compiled into Baryon, so a PNG looks the same on
-every machine whether or not the font is installed. Its widths and kerning are the font's own,
-so text is placed more exactly than in an SVG file, whose viewer draws the text. The font has
-the printable ASCII characters, the Greek letters, `×`, `−`, `°`, `±`, `µ` and `·`; any other
-character is drawn as the font's empty box. Text is not hinted, so small text looks a little
-softer than matplotlib's.
-
-The pixels are compressed with `zlib`, so a typical plot makes a file of about 50 kB. Drawing
-costs about one step a pixel of the box around each piece of a line or shape, and a marker is
-drawn once and copied onto each point. Points of a line closer than a quarter of a pixel to the
-last one kept are passed over, as matplotlib's path simplification passes them, so a line of a
-million points takes about a tenth of a second in a `--release` build. The images are
-not pixel-identical to matplotlib's, which hints its text and draws in its newer default font;
-they show the same plot at the same size and place.
-
-## PDF files
-
-`savefig` writes a PDF file of one page when the file's name ends in `.pdf`, as matplotlib does:
-`ax.savefig("growth.pdf")`. The page is the figure's size, 6.4 by 4.8 inches, and everything on
-it stays a vector, lines, shapes and markers alike, so it prints sharp at any size and goes
-straight into a LaTeX document with `\includegraphics`. Images go in at their own pixels, and the
-reader stretches them, blending neighbouring pixels only where matplotlib would.
-
-Text is written as text in DejaVu Sans, embedded in the file as a Type 3 font built from the
-same outlines the PNG renderer draws, as matplotlib embeds fonts by default. A reader shows it
-the same without the font installed, and can search and copy it, Greek letters and the minus
-sign included. The font holds the characters the [PNG files](#png-files) section lists, and its
-widths and kerning are the font's own. The page and the font are compressed with `zlib`, so a
-typical plot makes a file of about 50 kB.
+[Plot files](plot-files.md) says what `savefig` writes as SVG, PNG and PDF: sizes, fonts, how
+text and images are stored, and how large a file gets.
 
 ## Errors
 
