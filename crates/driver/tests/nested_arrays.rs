@@ -1,6 +1,6 @@
-//! Checking arrays of rank 2 or more from nested list literals (roadmap 1.14.10), end to end:
-//! programs go through the parser, the syntax check, the resolver and the checker, and the
-//! rendered diagnostics are compared in full.
+//! Checking arrays of rank 2 or more from nested lists, written out (roadmap 1.14.10) or held
+//! in variables (1.14.14), end to end: programs go through the parser, the syntax check, the
+//! resolver and the checker, and the rendered diagnostics are compared in full.
 
 use driver::Session;
 
@@ -21,7 +21,8 @@ fn check_one(text: &str) -> String {
 }
 
 /// The rank is the depth of the nesting and the elements take the type the context needs, so
-/// each literal checks against the annotation it is given.
+/// each literal checks against the annotation it is given. Lists held in variables, at the top
+/// or inside a literal, check too: their shape is checked when the program runs.
 #[test]
 fn nested_literals_check_at_their_rank() {
     let program = r"
@@ -31,28 +32,30 @@ def main() -> None:
     c: Array[int, 3] = Array([[[1], [2]], [[3], [4]]])
     d: Array[bool, 4] = Array([[[[True, False]]]])
     e: Array[f64, 2] = Array([])
-    print(a, b, c, d, e)
+    rows = [[1.0, 2.0], [3.0, 4.0]]
+    f = Array(rows)
+    row = [1.0, 2.0]
+    g = Array([row, [3.0, 4.0]])
+    print(a, b, c, d, e, f, g)
 ";
     assert_eq!(check_one(program), "");
 }
 
 /// A ragged literal is an error at the list whose length differs, where `NumPy` raises
-/// `ValueError` when the program runs. A list held in a variable at any level is a current
-/// limit, a list item that is not a list is a list item of the wrong type, and the elements
-/// must be a copy type.
+/// `ValueError` when the program runs. A list item that is not a list is a list item of the
+/// wrong type, and the elements must be a copy type, whether the lists are written out or held
+/// in a variable.
 #[test]
-fn ragged_and_held_lists_are_reported() {
+fn ragged_and_wrong_lists_are_reported() {
     let program = r#"
 def main() -> None:
     a = Array([[1.0, 2.0], [3.0, 4.0, 5.0]])
     h = Array([[[1.0, 2.0]], [[3.0]]])
-    row = [1.0, 2.0]
-    b = Array([row, [3.0, 4.0]])
-    rows = [[1.0, 2.0], [3.0, 4.0]]
-    d = Array(rows)
     e = Array([[1.0], 2.0])
     g = Array([["a"], ["b"]])
-    print(a, h, b, d, e, g)
+    words = [["a"], ["b"]]
+    k = Array(words)
+    print(a, h, e, g, k)
 "#;
     assert_eq!(
         check_one(program),
@@ -71,30 +74,22 @@ error: the lists that make an array must all have the same length at each depth:
   |                               ^^^^^ expected 2 items
   = note: `NumPy` raises `ValueError` for a ragged list when the program runs; Baryon checks the shape when it compiles
 
-error: `Array(...)` builds an array of rank 2 or more only from lists written out at every level, not yet from lists held in variables
- --> main.byn:5:16
-  |
-5 |     b = Array([row, [3.0, 4.0]])
-  |                ^^^ not a list written out
-  = note: write the lists out, or create it with `Array.zeros((rows, columns))` and fill it in a loop
-
-error: `Array(...)` builds an array of rank 2 or more only from lists written out at every level, not yet from lists held in variables
- --> main.byn:7:15
-  |
-7 |     d = Array(rows)
-  |               ^^^^ a list of lists
-  = note: write the lists out, or create it with `Array.zeros((rows, columns))` and fill it in a loop
-
 error: list items must share one type, found `list[f64]` and `f64`
- --> main.byn:8:23
+ --> main.byn:4:23
   |
-8 |     e = Array([[1.0], 2.0])
+4 |     e = Array([[1.0], 2.0])
   |                       ^^^ a different type
 
 error: an array built from nested lists holds a copy type such as `f64`, found `str`
- --> main.byn:9:15
+ --> main.byn:5:15
   |
-9 |     g = Array([[\"a\"], [\"b\"]])
-  |               ^^^^^^^^^^^^^^ not a copy type"
+5 |     g = Array([[\"a\"], [\"b\"]])
+  |               ^^^^^^^^^^^^^^ not a copy type
+
+error: an array built from nested lists holds a copy type such as `f64`, found `str`
+ --> main.byn:7:15
+  |
+7 |     k = Array(words)
+  |               ^^^^^ not a copy type"
     );
 }

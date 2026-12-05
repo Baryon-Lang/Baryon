@@ -185,6 +185,7 @@ compiles to a plain loop with no list.
 | `a[i, j]`, `a[-1]` | the same | A negative index works only as a literal. A negative index computed at run time panics |
 | `a[i]` past the end | panics with the index and the length | NumPy raises `IndexError`; both stop |
 | `a[1:5]` past the end | panics | NumPy shortens the slice silently |
+| `np.array(rows)`, `rows` a list of lists | `Array(rows)` | A ragged `rows` panics where NumPy raises `ValueError`; an empty `rows` gives shape `(0, 0)` where NumPy gives `(0,)` |
 | `v = a[:, 0]`, kept | `v = a[:, 0].copy()` | A view cannot be kept in a name yet; pass it or use it directly |
 | `x[:, None] - x[None, :]` | the same | `x[None]` is written `x[None, :]` |
 | `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same, on a rank-1 array | A mask or positions on a two-dimensional array are not built |
@@ -255,7 +256,6 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | `np.sin(a)` and every other function of each element | A loop, or `Array([sin(v) for v in a])` |
 | `np.abs(a)` | A loop; for the largest magnitude, `max(a.max(), -a.min())` |
 | `a.T`, `a.reshape(...)`, `np.concatenate` and `np.stack` of matrices | A loop into an array of the new shape |
-| `np.array(rows)` with `rows` a list of lists in a variable | Write the lists out in the call, or `Array.zeros(shape)`, then one row at a time |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
 | `a[mask]` on two dimensions | A loop over the rows |
 | `a.sum(axis=(0, 1))`, `keepdims=True` | One axis at a time |

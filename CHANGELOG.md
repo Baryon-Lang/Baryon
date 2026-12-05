@@ -255,8 +255,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   which tuples do not have yet.
 - `Array([[1.0, 2.0], [3.0, 4.0]])` builds an array of rank 2 or more from nested lists
   written out, as `np.array` does: the rank is the depth of the nesting and the shape is read
-  from the lists. A ragged literal is a compile error. A list of lists held in a variable does
-  not build yet.
+  from the lists. A ragged literal is a compile error.
+- `Array(rows)` builds an array of rank 2 or more from a list of lists held in a variable, and
+  a held list may sit inside a literal, `Array([row, [3.0, 4.0]])`. A ragged held list panics
+  where NumPy raises `ValueError`; an empty `rows` gives shape `(0, 0)` where NumPy gives
+  `(0,)`.
 - Arrays have NumPy's `a.clip(lo, hi)` and `a.round(decimals)`, of any rank, and
   `a.nonzero()` of rank-1 arrays, with NumPy's results bit for bit.
 
