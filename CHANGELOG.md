@@ -279,6 +279,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `(0,)`.
 - Arrays have NumPy's `a.clip(lo, hi)` and `a.round(decimals)`, of any rank, and
   `a.nonzero()` of rank-1 arrays, with NumPy's results bit for bit.
+- `Array.concatenate` and `Array.stack` join arrays of any rank, along NumPy's `axis=`:
+  `Array.concatenate([a, b], axis=1)` puts matrices side by side and
+  `Array.stack([a, b], axis=1)` makes rank-1 arrays the columns of a matrix.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

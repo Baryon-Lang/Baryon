@@ -187,7 +187,7 @@ names, imported from `math` rather than called as `np.sin`
 | `x[:, None] - x[None, :]` | the same | `x[None]` is written `x[None, :]` |
 | `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same, on a rank-1 array | A mask or positions on a two-dimensional array are not built |
 | `a[mask] = b`, `a[mask] += 1.0`, `a[[0, 0]] += 1` | the same, on a rank-1 array | `b` is an array of `a`'s element type; a repeated position is changed once, as in NumPy |
-| `np.concatenate([a, b])`, `np.stack([a, b])` | `Array.concatenate([a, b])`, `Array.stack([a, b])` | Rank-1 arrays only, of one element type ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
+| `np.concatenate([a, b], axis=1)`, `np.stack([a, b])` | `Array.concatenate([a, b], axis=1)`, `Array.stack([a, b])` | Arrays of one element type and one rank, written out in the list; the axis is a constant ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
 | `a.T`, `a.reshape(...)` | not built | Copy the elements with a loop into an array of the new shape |
 
 Every index is checked in every build, and the compiler removes the check from a loop when it
@@ -251,7 +251,7 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | NumPy | Write instead |
 | --- | --- |
 | `np.abs(a)` of an integer array | A loop; for the largest magnitude, `max(a.max(), -a.min())` |
-| `a.T`, `a.reshape(...)`, `np.concatenate` and `np.stack` of matrices | A loop into an array of the new shape |
+| `a.T`, `a.reshape(...)` | A loop into an array of the new shape |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
 | `a[mask]` on two dimensions | A loop over the rows |
 | `a.sum(axis=(0, 1))`, `keepdims=True` | One axis at a time |
