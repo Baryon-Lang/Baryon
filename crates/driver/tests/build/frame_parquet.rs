@@ -5,8 +5,8 @@
 //! whose columns hold what polars reads from the same files, and a file unlike the schema, cut
 //! short or not Parquet at all raises `ValueError` with a message that names the column.
 //!
-//! The files are in `tests/fixtures/parquet`; its `README.md` says what each holds and how it
-//! was written.
+//! The files are in `tests/fixtures/parquet`; its `README.md` says what each holds and its
+//! `RECORDING.md` how it was written.
 
 use super::{Scratch, baryon_build, package};
 use std::fs;
