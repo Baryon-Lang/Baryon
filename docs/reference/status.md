@@ -97,12 +97,12 @@ checks what it prints.
 | Lists of any type, such as `list[f64]`, `list[str]` or lists of structs, arrays and lists: displays `[a, b]` and `[]`, `xs.append(value)`, `len(xs)`, and `xs[i]` with bounds checks, reading and writing; dropping a list drops its elements; `xs.pop()`, which panics on an empty list; `value in xs` and `not in` on lists of numbers, `bool`s, enums and `str`s; `xs.copy()` and slices `xs[i:j:k]`, each a new list, and assigning into a slice `xs[i:j] = ys`, of lists of copy types and `str`s; list comprehensions `[f(x) for x in xs if p(x)]`, with any number of `for` clauses and conditions, over what `for` loops over, and over `simd(range(…))`, which runs as its plain range | `in`, `copy()` and slices on lists of other types; assigning into a list slice with a step, `xs[::2] = ys` |
 | [Dictionaries](collection-types.md#dictionaries) with integer, `bool`, `str`, enum and tuple keys and values of any type: displays, `d[k]` read, written and updated in place, with the missing-key panic; `in`, `len`, `get` and `setdefault` of copy types and `str`, `pop` with and without a default, `update`, `clear` and `del d[k]`; dict comprehensions; `for` loops and list comprehensions over the dict, `keys()`, `values()` and `items()`, in insertion order, borrowing keys and values that do not copy; `copy()` and `update` where keys and values are copy types or `str`; dropping a dict drops its keys and values | `copy()` and `update` of keys and values that are not copy types or `str`, such as tuple keys holding a `str` or `list` values |
 
-Integer overflow ([decision 0030](../decisions/0030-integer-overflow.md)): a debug build panics on
-`+`, `-`, `*`, `**`, `+=`, `-=`, `*=`, `**=` and `-x` that overflow, and `--release` wraps. That
-includes arithmetic in a generic function whose type parameter is an integer, `abs` of the type's
-minimum, whole-array arithmetic on integer arrays, integer `a.sum()` and `a.dot(b)`, and `@` on
-integer arrays (roadmap 1.11.8). Indices the compiler computes itself, such as a `range` loop's
-counter, are not checked.
+Integer overflow ([decision 0030](../decisions/0030-integer-overflow.md)): a debug build panics
+on `+`, `-`, `*`, `**`, `+=`, `-=`, `*=`, `**=` and `-x` that overflow, and `--release` wraps. That includes
+arithmetic in a generic function whose type parameter is an integer, `abs` of the type's minimum,
+whole-array arithmetic on integer arrays, integer `a.sum()` and `a.dot(b)`, and `@` on integer
+arrays (roadmap 1.11.8).
+Indices the compiler computes itself, such as a `range` loop's counter, are not checked.
 
 ## Values and references
 
@@ -159,13 +159,13 @@ out of a function, including through a `raise`.
 
 ## Errors and panics
 
-Everything in this chapter builds: error types, `Raises`, `raise`, errors passed on through callers,
-`try` with `except` naming one type or a tuple of them, `as`, bare `raise`, `main` ending with an
-error, and every panic in the table, with its message, location and backtrace. `ValueError`,
-`OSError` and `EOFError` build like a program's own error types, and so do `int(text)` and
+Everything in this chapter builds: error types, `Raises`, `raise`, errors passed on through
+callers, `try` with `except` naming one type or a tuple of them, `as`, bare `raise`, `main`
+ending with an error, and every panic in the table, with its message, location and backtrace.
+`ValueError`, `OSError` and `EOFError` build like a program's own error types, and so do `int(text)` and
 `float(text)`, which raise `ValueError`. The one exception is the overflow panic: it names the
-operator but not yet its operands (roadmap idea I.18), and [Types](#types) lists the operations it
-does not check yet.
+operator but not yet its operands (roadmap idea I.18), and [Types](#types) lists the operations
+it does not check yet.
 
 ## Parallel and vector loops
 
