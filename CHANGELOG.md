@@ -293,6 +293,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - `Array.concatenate` and `Array.stack` join arrays of any rank, along NumPy's `axis=`:
   `Array.concatenate([a, b], axis=1)` puts matrices side by side and
   `Array.stack([a, b], axis=1)` makes rank-1 arrays the columns of a matrix.
+- A mask or positions choose from arrays of rank 2 and more, as in NumPy: `m[m > 0.0]` is the
+  elements where the mask is `True`, in row-major order, and `m[[2, 0]]` or a rank-1 mask
+  chooses whole rows. Assigning through such a choice is not built yet and says so.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

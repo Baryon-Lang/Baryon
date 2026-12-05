@@ -294,6 +294,7 @@ mod arrays;
 mod axes;
 mod builder;
 mod calls;
+mod chosen_rows;
 mod collections;
 mod complex;
 mod comprehensions;

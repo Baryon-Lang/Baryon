@@ -52,6 +52,9 @@ impl<'db> Builder<'db> {
         if self.optional_array_element(value).is_some() {
             return self.optional_selection(place, value, index, node);
         }
+        if self.rank(self.ty(value)) >= 2 {
+            return self.selection_of_rank(place, (value, index), node);
+        }
         let ty = self.ty(node);
         let source = self.borrow(value);
         if self.optional_array_element(index).is_some() {
@@ -59,7 +62,7 @@ impl<'db> Builder<'db> {
             let length = self.length(&source, self.ty(value), 0, node);
             let result = self.temporary(ty, node);
             if let Some(mask) = self.chosen_mask(length.clone(), index) {
-                self.masked(result, &source, &Place::from(mask), &length, node);
+                self.masked(result, &source, &Place::from(mask), &[length], node);
                 self.assign(place, Rvalue::Use(Operand::Move(Place::from(result))), node);
             }
             return;
@@ -70,7 +73,7 @@ impl<'db> Builder<'db> {
         let result = self.temporary(ty, node);
         if self.element(by_type) == self.boolean_type() {
             self.same_length(0, length, chosen.clone(), index);
-            self.masked(result, &source, &by, &chosen, node);
+            self.masked(result, &source, &by, &[chosen], node);
         } else {
             self.assign(
                 Place::from(result),
@@ -268,7 +271,13 @@ impl<'db> Builder<'db> {
         };
         let gathered = self.temporary(array_type, statement);
         if masked {
-            self.masked(gathered, &destination, &by, &chosen, statement);
+            self.masked(
+                gathered,
+                &destination,
+                &by,
+                std::slice::from_ref(&chosen),
+                statement,
+            );
         } else {
             let new = Rvalue::NewArray(array_type, vec![chosen.clone()]);
             self.assign(Place::from(gathered), new, statement);
@@ -356,7 +365,7 @@ impl<'db> Builder<'db> {
     /// The position `by[indices]` names, as an `i64` local, checked to lie within `length` as an
     /// index written in the source is (decision 0010): a position below 0 or past the end
     /// panics.
-    fn chosen_position(
+    pub(crate) fn chosen_position(
         &mut self,
         by: &Place,
         indices: &[Local],
@@ -410,24 +419,24 @@ impl<'db> Builder<'db> {
         position
     }
 
-    /// The elements of `source` where `mask` is `True`, into `result`: one loop counts them,
-    /// the array is allocated with that length, and a second loop copies them in order.
-    /// `length` is the length of both, which the caller has checked to be equal.
-    fn masked(
+    /// The elements of `source` where `mask` is `True`, into `result`, a rank-1 array: one loop
+    /// nest counts them, the array is allocated with that length, and a second copies them in
+    /// row-major order. `lengths` are the lengths of both, which the caller has checked to be
+    /// equal.
+    pub(crate) fn masked(
         &mut self,
         result: Local,
         source: &Place,
         mask: &Place,
-        length: &Operand<'db>,
+        lengths: &[Operand<'db>],
         node: NodeId,
     ) {
         let int = self.int_type();
         let ty = self.local_type(result);
-        let lengths = [length.clone()];
         let zero = || Rvalue::Use(Operand::Constant(Constant::integer(int, 0)));
         let count = self.temporary(int, node);
         self.assign(Place::from(count), zero(), node);
-        self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
+        self.loop_nest(lengths, &mut Vec::new(), node, &mut |builder, indices| {
             builder.where_set(mask, indices, node, &mut |builder| {
                 builder.increment(count, node);
             });
@@ -439,7 +448,7 @@ impl<'db> Builder<'db> {
         );
         let next = self.temporary(int, node);
         self.assign(Place::from(next), zero(), node);
-        self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
+        self.loop_nest(lengths, &mut Vec::new(), node, &mut |builder, indices| {
             builder.where_set(mask, indices, node, &mut |builder| {
                 let from = source.clone().project(Projection::Index(indices.to_vec()));
                 let to = Place::from(result).project(Projection::Index(vec![next]));
@@ -451,7 +460,7 @@ impl<'db> Builder<'db> {
 
     /// Runs `then` when the `bool` at `mask[indices]` is `True`, and carries on after it either
     /// way.
-    fn where_set(
+    pub(crate) fn where_set(
         &mut self,
         mask: &Place,
         indices: &[Local],
@@ -476,7 +485,7 @@ impl<'db> Builder<'db> {
 
     /// Adds 1 to the `i64` counter `local`. It counts elements of an array that exists, so it
     /// cannot overflow.
-    fn increment(&mut self, local: Local, node: NodeId) {
+    pub(crate) fn increment(&mut self, local: Local, node: NodeId) {
         let one = Operand::Constant(Constant::integer(self.int_type(), 1));
         self.push(
             StatementKind::Assign(
