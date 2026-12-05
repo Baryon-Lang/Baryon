@@ -24,6 +24,7 @@ from optimize_lmdif import covariance, lmdif, message
 from optimize_least_squares import LeastSquaresResult as LeastSquaresResult
 from optimize_least_squares import least_squares as least_squares
 from optimize_newton import newton as newton
+from optimize_root_scalar import root_scalar as root_scalar
 from optimize_zeros import RootResults as RootResults
 from optimize_zeros import checked, finished, results
 from optimize_zeros import bisect as bisect_steps, brent, ridder as ridder_steps
