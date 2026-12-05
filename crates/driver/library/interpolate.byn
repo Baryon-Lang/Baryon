@@ -26,3 +26,6 @@ from interpolate_lsq import make_lsq_spline as make_lsq_spline
 from interpolate_smoothing import make_smoothing_spline as make_smoothing_spline
 from interpolate_splrep import splev as splev
 from interpolate_splrep import splrep as splrep
+from interpolate_univariate import InterpolatedUnivariateSpline as InterpolatedUnivariateSpline
+from interpolate_univariate import LSQUnivariateSpline as LSQUnivariateSpline
+from interpolate_univariate import UnivariateSpline as UnivariateSpline

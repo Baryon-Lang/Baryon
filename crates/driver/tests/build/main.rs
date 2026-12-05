@@ -165,6 +165,7 @@ mod text_tables;
 mod timings;
 mod traits;
 mod unions;
+mod univariate_splines;
 mod user_iterators;
 mod utf8_text;
 mod variadic;
