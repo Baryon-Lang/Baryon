@@ -1,10 +1,11 @@
 # Ranges and conversions of arrays
 
-Three of NumPy's most used names on [arrays](arrays.md), under the same names (roadmap
-1.14.7): `Array.arange` and `Array.linspace` make an array of evenly spaced numbers, and
-`a.astype(dtype)` converts an array's elements to another number type. The other ways to make
-an array are in [Creating arrays](arrays.md#creating-arrays), and the other methods in
-[Methods](array-methods.md#methods).
+NumPy's most used names for making one [array](arrays.md) from numbers or from other arrays,
+under the same names: `Array.arange` and `Array.linspace` make an array of evenly spaced
+numbers, `a.astype(dtype)` converts an array's elements to another number type (roadmap
+1.14.7), and `Array.concatenate` and `Array.stack` join arrays (roadmap 1.14.9). The other
+ways to make an array are in [Creating arrays](arrays.md#creating-arrays), and the other
+methods in [Methods](array-methods.md#methods).
 
 ## Evenly spaced numbers
 
@@ -76,3 +77,39 @@ def main() -> None:
   one number; `astype(bool)` is not built, and `a != 0` gives the same array; and a `Fixed`
   array has no `astype`.
 - **Cost**: one allocation and one pass over the elements.
+
+## Joining arrays
+
+`Array.concatenate` and `Array.stack` are NumPy's `concatenate` and `stack` for rank-1 arrays
+(roadmap 1.14.9). The arrays are written out in a list.
+
+| Call | Result |
+| --- | --- |
+| `Array.concatenate([a, b, c])` | A rank-1 array of `a`'s elements, then `b`'s, then `c`'s |
+| `Array.stack([a, b, c])` | A matrix with `a`, `b` and `c` as its rows, of shape `(3, len(a))` |
+
+```python
+def main() -> None:
+    morning = Array([1.5, 2.5, 3.5])
+    evening = Array([-1.0, 0.0, 9.0])
+    joined = Array.concatenate([morning, evening, morning[:1]])
+    print(joined)       # [ 1.5  2.5  3.5 -1.   0.   9.   1.5]
+    day = Array.stack([morning, evening])
+    print(day.shape)    # (2, 3)
+    print(day[1, :])    # [-1.  0.  9.]
+```
+
+- **The arrays are only read.** The list is not built, so no array moves into it and each
+  can be used afterwards, as the frames of [`concat`](dataframe-operations.md) can. The list
+  must be written out in the call: a list held in a variable is not taken yet.
+- **One element type**, a number type or `bool`. NumPy converts mixed arrays to a common
+  type; here that is a compile error, and `astype` converts one first:
+  `Array.concatenate([counts.astype(f64), weights])`.
+- **`stack` needs arrays of one length**, and panics with
+  `array lengths differ in dimension 0: 3 and 2` otherwise, where NumPy raises `ValueError`.
+  `concatenate` takes any lengths, empty arrays included.
+- **A view is taken as its own elements**: `Array.concatenate([grid[0, :], grid[:, 1]])` joins
+  a row and a column.
+- **For now** both take rank-1 arrays only and there is no `axis=`, so a matrix is not
+  joined to a matrix, and `stack` always makes rows.
+- **Cost**: one allocation and one copy of every element.

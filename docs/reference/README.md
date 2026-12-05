@@ -32,7 +32,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Arithmetic on whole arrays](array-arithmetic.md) | Operators on whole arrays, broadcasting, comparisons that give masks, and choosing elements with a mask or positions |
 | [Array methods](array-methods.md) | `sum`, `min`, `max`, `mean`, `var` and `std`, whole or along an axis, `argsort`, `unique`, `dot`, and the matrix product `@` |
 | [Bytes, printing and functions of arrays](array-functions.md) | `Array.frombuffer` and `a.tobytes()`, how `print` writes an array, the math functions, exact sums, `Array.interp` and random numbers |
-| [Ranges and conversions of arrays](array-ranges.md) | `Array.arange` and `Array.linspace`, evenly spaced numbers with NumPy's bits, and `a.astype(dtype)`, an array's elements converted to another number type |
+| [Ranges and conversions of arrays](array-ranges.md) | `Array.arange` and `Array.linspace`, evenly spaced numbers with NumPy's bits, `a.astype(dtype)`, an array's elements converted to another number type, and `Array.concatenate` and `Array.stack`, rank-1 arrays joined |
 | [Arrays of text](text-arrays.md) | `Array[str, 1]`: an array of strings stored end to end as Arrow stores text, built from a list, read by borrowing, looped over and copied |
 | [Missing values](missing-values.md) | `Array[f64 \| None, 1]`: an array whose elements may be `None`, stored as its values and one validity bit each as Arrow stores a nullable column, built from a list, read as `T \| None`, copied, with `isna` and `notna` |
 | [Missing values in a DataFrame](missing-values-in-frames.md) | A column whose field is a `T \| None`: how it is built and read, what `sort_values`, `groupby` and `merge` do with its gaps, and `dropna` and `fillna` of a frame |

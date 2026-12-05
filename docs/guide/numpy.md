@@ -188,7 +188,8 @@ compiles to a plain loop with no list.
 | `v = a[:, 0]`, kept | `v = a[:, 0].copy()` | A view cannot be kept in a name yet; pass it or use it directly |
 | `x[:, None] - x[None, :]` | the same | `x[None]` is written `x[None, :]` |
 | `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same, on a rank-1 array | A mask or positions on a two-dimensional array are not built |
-| `a.T`, `a.reshape(...)`, `np.concatenate` | not built | Copy the elements with a loop into an array of the new shape |
+| `np.concatenate([a, b])`, `np.stack([a, b])` | `Array.concatenate([a, b])`, `Array.stack([a, b])` | Rank-1 arrays only, of one element type ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
+| `a.T`, `a.reshape(...)` | not built | Copy the elements with a loop into an array of the new shape |
 
 Every index is checked in every build, and the compiler removes the check from a loop when it
 can prove the index stays in range. A negative index computed at run time panics on purpose: in
@@ -251,7 +252,7 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | --- | --- |
 | `np.sin(a)` and every other function of each element | A loop, or `Array([sin(v) for v in a])` |
 | `np.abs(a)` | A loop; for the largest magnitude, `max(a.max(), -a.min())` |
-| `a.T`, `a.reshape(...)`, `np.concatenate`, `np.stack` | A loop into an array of the new shape |
+| `a.T`, `a.reshape(...)`, `np.concatenate` and `np.stack` of matrices | A loop into an array of the new shape |
 | `np.array([[...], [...]])` | `Array.zeros(shape)`, then one row at a time |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
 | `a[mask]` on two dimensions | A loop over the rows |
