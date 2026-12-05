@@ -94,6 +94,6 @@ def main():
     assert_eq!(
         panic_report(&run),
         "panic: assertion failed: n == intervals, \"romb needs one plus a power of 2 samples\"\n  \
-         --> <std>/integrate.byn:163:5\n"
+         --> <std>/integrate.byn:166:5\n"
     );
 }
