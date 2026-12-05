@@ -16,6 +16,12 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   written `True` or `False`; on a `Fixed` array `True` is not built yet
   ([Keeping the reduced axis](docs/reference/array-methods.md#keeping-the-reduced-axis),
   roadmap 1.14.19).
+- Array reductions take NumPy's tuple of axes: `images.mean(axis=(0, 1))` reduces along both
+  axes together. `sum`, `min`, `max`, `mean`, `var` and `std` take one, on an `Array` or a
+  `Fixed` array, and a float sum adds in NumPy's order, so it has NumPy's bits. The tuple is
+  written out in the call
+  ([Several axes at once](docs/reference/array-methods.md#several-axes-at-once), roadmap
+  1.14.19).
 - A new `optimize` module starts SciPy's `scipy.optimize`: the root finders `brentq`, `brenth`,
   `ridder` and `bisect`, with SciPy's calls, `full_output=True` and `RootResults`, giving
   SciPy's root to the last bit after the same number of steps. A bracket whose ends have the

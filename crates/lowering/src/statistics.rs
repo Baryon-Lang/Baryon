@@ -54,11 +54,11 @@ impl<'db> Builder<'db> {
         let ddof = keyword("ddof");
         if let Some(axis) = axis {
             let rank = self.rank(self.ty(array));
-            let Some(axis) = self.axis_position(axis, rank) else {
+            let Some(reduced) = self.axis_positions(axis, rank) else {
                 return;
             };
-            if rank > 1 {
-                return self.axis_statistic(place, method, (array, axis, ddof), node);
+            if reduced.len() < rank as usize {
+                return self.axis_statistic(place, method, (array, &reduced, ddof), node);
             }
         }
         let ty = self.ty(array);
@@ -236,18 +236,20 @@ impl<'db> Builder<'db> {
     }
 
     /// `a.mean(axis=k)`, `a.var(axis=k, ddof)` or `a.std(axis=k, ddof)` of `array`, of rank 2
-    /// or more with float elements, the method `method`, into `place`: an array without
-    /// dimension `axis`, each element the statistic of one line along it, with `NumPy`'s steps.
+    /// or more with float elements, the method `method`, into `place`: an array without the
+    /// dimensions `axes`, some but not all of the array's, in order, each element the statistic
+    /// of the elements along them, with `NumPy`'s steps.
     ///
-    /// The means are `a.sum(axis=k)`, in its order, each divided by the length along `k`. A
-    /// variance subtracts the means, given a new dimension of length 1 at `k` so they broadcast
-    /// along it, as `NumPy`'s `keepdims=True` does, squares the differences into a new array,
-    /// sums that along `k` in `a.sum(axis=k)`'s order, and divides by `max(n - ddof, 0)`.
+    /// The means are `a.sum(axis=k)`, in its order, each divided by `n`, the number of elements
+    /// along `k`: the product of the lengths when `k` is several axes. A variance subtracts the
+    /// means, given a new dimension of length 1 at `k` so they broadcast along it, as `NumPy`'s
+    /// `keepdims=True` does, squares the differences into a new array, sums that along `k` in
+    /// `a.sum(axis=k)`'s order, and divides by `max(n - ddof, 0)`.
     fn axis_statistic(
         &mut self,
         place: Place,
         method: &str,
-        (array, axis, ddof): (NodeId, u32, Option<NodeId>),
+        (array, axes, ddof): (NodeId, &[u32], Option<NodeId>),
         node: NodeId,
     ) {
         let ty = self.ty(array);
@@ -262,17 +264,26 @@ impl<'db> Builder<'db> {
         let source = self.borrow(array);
         let int = self.int_type();
         let along = self.temporary(int, node);
-        let length = self.length(&source, ty, axis, node);
-        self.assign(Place::from(along), Rvalue::Use(length), node);
+        let one = Operand::Constant(Constant::integer(int, 1));
+        self.assign(Place::from(along), Rvalue::Use(one), node);
+        for &axis in axes {
+            let length = self.length(&source, ty, axis, node);
+            let longer = Rvalue::Binary(
+                BinaryOperator::Multiply,
+                Operand::Copy(Place::from(along)),
+                length,
+            );
+            self.assign(Place::from(along), longer, node);
+        }
         let means = self.temporary(result, node);
-        self.reduce_along(Place::from(means), "sum", (&source, ty, result), axis, node);
+        self.reduce_along(Place::from(means), "sum", (&source, ty, result), axes, node);
         self.divide_each(means, along, result, node);
         if method == "mean" {
             let moved = self.take(Place::from(means), result);
             return self.assign(place, Rvalue::Use(moved), node);
         }
         self.drop_later(means);
-        let spread = self.with_new_axis(Place::from(means), result, axis, node);
+        let spread = self.with_new_axes(Place::from(means), result, axes, node);
         let deviation = Elementwise::Binary(
             BinaryOperator::Subtract,
             Box::new(Elementwise::Leaf(Operand::Copy(source.clone()))),
@@ -292,7 +303,7 @@ impl<'db> Builder<'db> {
         self.drop_later(stored);
         let variances = self.temporary(result, node);
         let summed = (&Place::from(stored), ty, result);
-        self.reduce_along(Place::from(variances), "sum", summed, axis, node);
+        self.reduce_along(Place::from(variances), "sum", summed, axes, node);
         let freedom = self.freedom(along, ddof, node);
         self.divide_each(variances, freedom, result, node);
         if method == "std" {
@@ -345,13 +356,13 @@ impl<'db> Builder<'db> {
     }
 
     /// A view of the whole array at `values`, of type `ty`, with a new dimension of length 1
-    /// inserted at `axis`, as `NumPy`'s `keepdims=True` leaves it, so it broadcasts along that
-    /// dimension against the array it was reduced from.
-    pub(crate) fn with_new_axis(
+    /// inserted at each of `axes`, in order, as `NumPy`'s `keepdims=True` leaves them, so it
+    /// broadcasts along those dimensions against the array it was reduced from.
+    pub(crate) fn with_new_axes(
         &mut self,
         values: Place,
         ty: Type<'db>,
-        axis: u32,
+        axes: &[u32],
         node: NodeId,
     ) -> Place {
         let int = self.int_type();
@@ -373,7 +384,9 @@ impl<'db> Builder<'db> {
                 step,
             });
         }
-        entries.insert(axis as usize, SliceIndex::NewAxis);
+        for &axis in axes {
+            entries.insert(axis as usize, SliceIndex::NewAxis);
+        }
         values.project(Projection::Slice(entries))
     }
 }
