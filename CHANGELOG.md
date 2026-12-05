@@ -42,6 +42,12 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   and `splev(x, tck, der, ext)`, its value or a derivative at one point. Knots, coefficients
   and values have SciPy's bits
   ([`splrep` and `splev`](docs/reference/interpolation.md#splrep-and-splev))
+- `quad` takes SciPy's weight functions: `weight="cos"` and `"sin"` for f(x) cos(ωx) and
+  f(x) sin(ωx), to infinity too, `"cauchy"` for a principal value, and `"alg"`, `"alg-loga"`,
+  `"alg-logb"` and `"alg-log"` for algebraic and logarithmic end singularities, by QUADPACK's
+  QAWO, QAWF, QAWC and QAWS with SciPy's bits. The weight is a literal, so only its routine is
+  compiled and `wvar` is type-checked
+  ([Weight functions](docs/reference/integration.md#weight-functions), card 59)
 - `interpolate` gains `UnivariateSpline(x, y, w, bbox, k, s, ext)`, the FITPACK smoothing spline
   as an object, with `InterpolatedUnivariateSpline` and `LSQUnivariateSpline`: calls with a
   derivative order and `ext`, `get_knots`, `get_coeffs`, `get_residual`, `integral` and

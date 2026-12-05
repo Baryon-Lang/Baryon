@@ -140,6 +140,92 @@ def main() -> Raises[None, IntegrationError]:
 raises `IntegrationError`. `points` cannot be used with an infinite limit: as in SciPy, the call
 panics.
 
+### Weight functions
+
+`quad(func, a, b, ..., weight=name, wvar=value, maxp1=50, limlst=50)` integrates `func(x)`
+times a weight function that a plain rule handles badly, with the QUADPACK routine built for
+it, as SciPy's `weight=` does:
+
+| `weight` | Integrand | `wvar` | Routine |
+| --- | --- | --- | --- |
+| `"cos"` | `func(x) cos(ω x)` | ω, an `f64` | QAWO, or QAWF to infinity |
+| `"sin"` | `func(x) sin(ω x)` | ω, an `f64` | QAWO, or QAWF to infinity |
+| `"cauchy"` | `func(x) / (x − c)`, its principal value | c, an `f64` | QAWC |
+| `"alg"` | `func(x) (x − a)^α (b − x)^β` | (α, β), a `tuple[f64, f64]` | QAWS |
+| `"alg-loga"` | the same times log(x − a) | (α, β) | QAWS |
+| `"alg-logb"` | the same times log(b − x) | (α, β) | QAWS |
+| `"alg-log"` | the same times log(x − a) log(b − x) | (α, β) | QAWS |
+
+```python
+import math
+from math import inf
+from integrate import quad, IntegrationError
+
+
+def damped(x: f64) -> f64:
+    return math.exp(-x)
+
+
+def one(x: f64) -> f64:
+    return 1.0
+
+
+def main() -> Raises[None, IntegrationError]:
+    # The Fourier cosine transform of exp(-x) at omega = 2: 1 / (1 + omega**2).
+    print(quad(damped, 0.0, inf, weight="cos", wvar=2.0))  # (0.2, 8.859884863352894e-11)
+    # The principal value of 1 / (x - 1) from 0 to 3: log(2).
+    print(quad(one, 0.0, 3.0, weight="cauchy", wvar=1.0))  # (0.6931471805599452, 0.0)
+    # 1 / sqrt(x (1 - x)) from 0 to 1: pi. Prints (3.141592653589794, 1.0125233984581428e-13).
+    print(quad(one, 0.0, 1.0, weight="alg", wvar=(-0.5, -0.5)))
+```
+
+`weight=` must be a literal, and `wvar=` must be written: the checker sends the call to the
+routine the literal names, and checks `wvar`'s type against it
+([decision 0065](../decisions/0065-integrate-api.md), amendment of 2026-12-02). A weight held in
+a variable, an unknown name, a missing `wvar=` or a `wvar` of the wrong type is a compile error:
+
+```text
+error: `tan` is not a weight of `quad`
+  --> main.byn:10:47
+   |
+10 |     print(quad(bump, 0.0, 2.0, (1.0,), weight="tan", wvar=2.0))
+   |                                               ^^^^^ unknown weight
+   = note: the weights are "cos", "sin", "cauchy", "alg", "alg-loga", "alg-logb", "alg-log"
+```
+
+The integral and its error have SciPy's bits wherever SciPy gives a defined result. The
+routines call `math.cos`, `math.sin`, `pow` and `math.log` for the weight, so on a system whose
+mathematical library rounds those differently from Linux's, such as macOS, a result can differ
+from SciPy's on Linux in its last bits.
+
+- **`"cos"` and `"sin"`** run QAWO on a finite interval: the modified Clenshaw-Curtis rule of
+  degree 24 on pieces where ω times the half-length exceeds 2, against Chebyshev moments of
+  cos and sin it computes once a level of halving, keeping at most `maxp1` levels, and the
+  15-point Gauss-Kronrod rule on the rest. With `b = inf`, QAWF integrates cycle by cycle, each
+  (2⌊|ω|⌋ + 1)π / |ω| long, to `epsabs` alone, and extrapolates the sum of at most `limlst`
+  cycles; `epsabs` must be above 0. At ω = 0, the cosine is QAGI from `a` to `epsabs` alone,
+  and the sine is 0. With `a = -inf`, it integrates `func(−x)` from −`b`, as
+  SciPy does. From −∞ to ∞ panics.
+- **`"cauchy"`** gives the principal value where c lies inside the interval, and the ordinary
+  integral where it lies outside. c must not equal `a` or `b`.
+- **The `"alg"` weights** take α and β above −1, so the integral exists, and let `func` be
+  smooth while the weight is singular at the ends.
+
+`a > b` integrates over [`b`, `a`] and negates the result, as SciPy does; for the algebraic
+weights the weight is then taken on [`b`, `a`]. `a == b` gives `(0.0, 0.0)`. `"cauchy"` and the
+`"alg"` weights panic on an infinite limit. `maxp1` and `limlst` are SciPy's limits; `"cauchy"`
+and the `"alg"` weights only check `maxp1`. Each routine keeps 5 or 6 × `limit` numbers, QAWO
+25 × `maxp1` more, and calls `func` at most 25 times a piece.
+
+`IntegrationError` and the panics carry SciPy's messages, as for the other routines below. QAWF
+has three of its own:
+
+| Failure | `message` begins |
+| --- | --- |
+| `limlst` cycles used | `The maximum number of cycles allowed has been achieved.` |
+| The sum of the cycles does not converge | `The extrapolation table constructed for convergence` |
+| A cycle failed | `Bad integrand behavior occurs within one or more of the cycles.` |
+
 ### When `quad` fails
 
 Where SciPy warns with an `IntegrationWarning` and still returns a value, `quad` raises
@@ -371,8 +457,18 @@ t = 1, 5 and 10 with RK45 at `rtol=1e-6`, and within 1e-9 with DOP853 at `rtol=1
 - `quad` raises `IntegrationError` where SciPy warns, and panics where SciPy raises
   `ValueError`. The panic for too many break points leaves out the two numbers SciPy's message
   has.
-- `quad`'s `weight=` is roadmap 3.19.5, and `full_output=` is not built: its third value would
-  change the shape of every call (decision 0065).
+- `quad`'s `full_output=` is not built: its third value would change the shape of every call
+  (decision 0065).
+- `quad`'s `weight=` must be a literal, and `wvar=` must be written (decision 0065, amendment of
+  2026-12-02). `points=` beside a weight is a compile error, where SciPy ignores it with a
+  warning. `wopts=`, SciPy's precomputed Chebyshev moments, is not built.
+- `quad(f, a, inf, weight="cos", wvar=0.0)` integrates `f` from `a` to infinity, as QUADPACK's
+  Fortran does, since cos(0 x) is 1. SciPy 1.18's C translation starts from 0 instead of `a`,
+  so SciPy gives `quad(exp(-x), 2, inf, weight="cos", wvar=0)` as 1.0 where the integral is
+  e⁻² ≈ 0.135 (card 76). The same holds from `-inf` to `b`.
+- With `weight="cos"` or `"sin"` and `maxp1` smaller than the depth of halving, SciPy reads
+  moments it never computed, so its result is undefined. Baryon uses the moments of the
+  deepest level computed, and gives the result of a larger `maxp1`.
 - `quad`'s `points` is a `list[f64]`; SciPy also takes an array or a tuple.
 - `solve_ivp` takes an `f64`, a `Fixed` or an `Array[f64, 1]` state; SciPy also takes a list.
   SciPy's other parameters, `vectorized=` and an array `atol`, are not built yet (ideas I.64 and

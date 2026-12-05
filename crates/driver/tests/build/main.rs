@@ -124,6 +124,7 @@ mod plotting_png;
 mod print;
 mod process;
 mod quad;
+mod quad_weight;
 mod reductions;
 mod shapes;
 mod shown_holders;
