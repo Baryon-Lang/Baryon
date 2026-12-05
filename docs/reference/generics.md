@@ -1,0 +1,245 @@
+# Generics and traits
+
+Code written once for many types, continuing [Types](types.md): generic functions and
+structs, the traits that bound them, and embedded structs.
+[What builds today](status.md#types) says which parts of this page the compiler builds into
+programs yet.
+
+## Generics
+
+Functions and structs take type parameters with Python 3.12's syntax. A bound after `:` names the
+trait the type must satisfy.
+
+```python
+def rk4_step[S: VectorSpace](derivative: Callable[[f64, S], S], t: f64, state: S, h: f64) -> S:
+    k1 = derivative(t, state)
+    k2 = derivative(t + h / 2, state + h / 2 * k1)
+    k3 = derivative(t + h / 2, state + h / 2 * k2)
+    k4 = derivative(t + h, state + h * k3)
+    return state + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
+```
+
+Generics are compiled once per set of type arguments used (monomorphized), as in Rust and C++, so
+they cost nothing at run time. A type argument is never written at the call; the compiler infers it
+from the arguments. Each type parameter takes the type of the first argument that fixes it, reading
+left to right and number literals last, so `largest(x, 0)` with `x: f32` makes the `0` an `f32`.
+Every other argument must then have the same type: `largest(x, n)` with `x: f64` and `n: i64` is an
+error, as in non-generic code. A generic struct is built the same way: `Pair(1.5, 2.5)` is a
+`Pair[f64]`. Its type arguments may also be written, as on a class function, and the arguments
+are then checked against them: `Box[f64]([])` is a `Box` with an empty `list[f64]`, and
+`Pair[f64](1, 2)` makes its literals `f64`
+([decision 0066](../decisions/0066-converting-to-and-naming-type-parameters.md)). A written
+type argument must satisfy its parameter's bound, as an inferred one must, wherever it is written:
+`p: Pair[str]`, `Pair[str].both("a")` and `Pair[str]("a", "b")` are each an error for
+`class Pair[T: Number]`. Type arguments are never taken from an annotation, so
+`c: Box[f64] = Box([])` is an error. A built-in constructor takes none written:
+`Array[f64, 1]([1.0])` and `DataFrame[Trade]({...})` are errors, and the type goes on the
+variable instead, `a: Array[i64 | None, 1] = Array([10, None])`. A call whose
+arguments leave a type parameter unfixed, such as `make()` for `def make[T]() -> list[T]`, is an
+error too. A `None` passed for a `T | None` fixes `T` only when no other argument
+does: `pick(None, 3)` with `def pick[T: Number](a: T | None, b: T | None)` takes `T` from the
+`3`. When only `None` fixes it, `T` is the type `None`, and `T | None` is then `None`, since
+a union's repeats do not matter: `show(None)` for `def show[T](x: T | None)` builds.
+
+A generic function's body is compiled once for all its type arguments, so for now it cannot
+show four kinds of value whose text the library writes: a frame, an array with missing values,
+a text array and a `Path`. A call that gives `T` one of them, or a value that holds one, is an
+error when the function prints its `T` or puts it in an f-string, `print(value)` or
+`f"{value}"` for `value: T`; print the value outside the function instead. The compiler finds
+such a use where the value printed starts at a parameter, `value`, `xs[0]` or `p.field`; one
+copied into a local variable first, or passed to another generic function, is not seen and
+prints the parts the compiler stores it in. Showing them through a type parameter is idea I.71.
+
+A generic struct's method called through its class finds the class's type arguments the same
+way, from all its arguments: `Pair.both(1.5)` is the `both` of `Pair[f64]`, and
+`Pair.total(p)` takes them from `p`. The class's type parameters come first, then the method's
+own. A method no argument tells the type argument of, such as `def empty() -> Bag[T]`, is an
+error called that way; write the type arguments on the class instead, as an annotation does:
+`Bag[f64].empty()`. Written there, they are the class's, and the arguments are checked against
+them.
+
+```python
+class Pair[T: Number](Struct, Copy):
+    a: T
+    b: T
+
+    def both(x: T) -> Pair[T]:
+        return Pair(x, x)
+
+    def total(self) -> T:
+        return self.a + self.b
+
+
+p = Pair.both(1.5)          # a Pair[f64]
+q = Pair[i64].both(2)       # a Pair[i64]
+print(Pair.total(p))        # 3.0, the same as p.total()
+```
+
+Inside a generic function, a type parameter is its own type: a `T` matches only `T`, and only the
+operations its bound allows apply to it. Under `Number` or `Float` it converts one real number,
+an integer or a float of any width, as the number type it stands for would: `T(len(xs))` is
+`f32(len(xs))` in the `f32` copy, and `T(n)` panics in the `i8` copy where `i8(n)` would
+([decision 0066](../decisions/0066-converting-to-and-naming-type-parameters.md)). Under any other
+bound `T(0)` is an error. The reverse, a number conversion of a `T`'s value such as `f64(x)`,
+is not built yet and is a compile error; convert the other value to `T` instead, as in
+`x * T(k)`. A type parameter has no methods but its trait's, with one exception: under any
+bound, `x.copy()` on a `T` makes a new value that owns memory of its own (the 0066 amendment).
+Each copy for a type argument copies as that type does: a copy type is the value itself, a
+`str`, a list of copy types or `str`s and an array of copy types are new ones, and a struct
+that defines its own `copy` method calls it. A call that makes `T` a type with no copy, such
+as a tuple, a `T | None` or a struct without its own `copy`, is an error at that call, and so
+is one that makes it a `dict`, a frame, a text array, an array with missing values, a `Path` or
+a list of lists, which are not copied through a type parameter yet (idea I.76):
+
+```python
+def last[T](xs: list[T]) -> T:
+    return xs[len(xs) - 1].copy()
+
+
+def main():
+    print(last([1.5, 2.5]), last(["a", "b"]))  # 2.5 b
+```
+
+A number literal
+takes the type `T` under `Float`; under `Number` only an integer literal does, since `T` may be an
+integer type, so `x * 0.5` needs `[T: Float]`. Under `VectorSpace` a literal is an `f64`, which
+is what scales a vector.
+
+A `VectorSpace` state is also read by position. `len(y)` is its number of elements and `y[i]` reads
+element `i` as an `f64`, with the bounds check an `Array` has. An `f64` state has length 1, and
+`y[0]` is the number itself. Elements are only read: `y[i] = x` is an error, and a new state is
+built with `+`, `-` and `*` ([decision
+0065](../decisions/0065-integrate-api.md#amendment-2026-11-20-reading-a-state-by-position)). This is
+how an ODE solver's error norm weighs every element of any state:
+
+```python
+def norm[S: VectorSpace](y: S) -> f64:
+    total = 0.0
+    for i in range(len(y)):
+        total += y[i] * y[i]
+    return total
+```
+
+`norm(Vec3(1.0, 2.0, 2.0))`, `norm(Array([1.0, 2.0]))` and `norm(3.0)` are `9.0`, `5.0` and
+`9.0`.
+
+### Traits
+
+A trait names a set of operations a type supports. The standard library has four, and user code
+declares its own ([decision 0031](../decisions/0031-traits-are-protocols.md)).
+
+| Trait | A type satisfies it if it supports | Satisfied by |
+| --- | --- | --- |
+| `Number` | `+ - * /`, comparison, and literals | Every number type |
+| `Float` | `Number`, plus the `math` functions and `**`, which is `math.pow` | `f32`, `f64` |
+| `VectorSpace` | `+` and `-` with itself, `*` by an `f64` on either side, and reading by position: `len(y)` and `y[i]`, an `f64` | `f64`, `Fixed[f64, ...]`, `Array[f64, ...]` |
+| `Copy` | Copying on assignment | See [copy types](values-and-references.md#copy-types) |
+
+### Declaring a trait
+
+A trait is a class whose last base is `Protocol`. It lists methods, each with the body `...`, and
+nothing else: no fields and no type parameters. `Self` in a method stands for the type that
+implements the trait.
+
+```python
+class Body(Protocol):
+    """A point mass that knows its own energy."""
+
+    def energy(self) -> f64: ...
+
+    def mass(self) -> f64: ...
+
+
+class Charged(Protocol):
+    def charge(self) -> f64: ...
+
+
+class ChargedBody(Body, Charged, Protocol):
+    """Requires `Body` and `Charged`: a type that has it has all three methods."""
+```
+
+The traits before `Protocol` are the ones it *requires*. A trait cannot require itself, and two
+traits it is made of cannot both list a method of the same name.
+
+A trait is not a type: `x: Body` is an error. To accept any type that has a trait, bound a type
+parameter by it. A value that may be one of several such types, `Dyn[Body]`, is reserved for
+roadmap item 3.5 and is an error until then.
+
+### Implementing a trait
+
+A struct or error type implements a trait by naming it among its bases. This is not inheritance:
+the trait adds no fields and no code. It is a promise, checked at the class, that the struct
+defines every method the trait lists, and every method of the traits it requires, with the same
+parameters, modes and return type, `Self` read as the struct.
+
+```python
+class Particle(Struct, Copy, Body):
+    v: f64
+    m: f64
+
+    def energy(self) -> f64:
+        return 0.5 * self.m * self.v * self.v
+
+    def mass(self) -> f64:
+        return self.m
+```
+
+A missing method, or one with another signature, is an error at the base that names the trait,
+showing both signatures. A struct that has the methods but does not name the trait does not have
+it, unlike Python's `Protocol`. Naming a class that is not a trait is the inheritance error of
+[decision 0015](../decisions/0015-no-class-inheritance.md). An enum cannot implement a trait in
+version 0, since enums have no methods yet.
+
+### Using a trait as a bound
+
+A bound is written as for the standard traits, one per type parameter:
+
+```python
+def total_energy[T: Body](bodies: list[T]) -> f64:
+    total = 0.0
+    for body in bodies:
+        total += body.energy()
+    return total
+```
+
+Inside the function, a `T` has the methods its bound lists and those of the traits the bound
+requires, and nothing else: `body.m` is an error even when every caller's type has a field `m`.
+A call passes the bound when its type argument names the trait, or a trait that requires it.
+The function is compiled once for each type it is called with, so `body.energy()` becomes a direct
+call of `Particle.energy`, which the compiler can inline: no slower than writing the function for
+`Particle` by hand.
+
+To ask for two traits, declare a trait that requires both and bound by it. `[T: (Body, Charged)]`
+is an error, because in Python it means `T` is exactly `Body` or exactly `Charged`.
+
+### Embedded structs
+
+A field written `Embed[T]`, where `T` is a struct, is stored exactly like a field of type `T`. The
+fields and methods of `T` can also be reached directly through the outer struct:
+
+```python
+class Ion(Struct, Copy, ChargedBody):
+    particle: Embed[Particle]
+    q: f64
+
+    def charge(self) -> f64:
+        return self.q
+
+
+ion = Ion(Particle(2.0, 39.9), 1.0)
+ion.m           # ion.particle.m
+ion.energy()    # ion.particle.energy()
+```
+
+- The layout is the same as a plain field: `ion.m` is the same offset as `ion.particle.m`, so
+  embedding costs nothing at run time.
+- A name the outer struct defines itself hides an embedded one. A name two embedded structs
+  provide at the same depth is an error at the class. An embedded struct's own embedded fields are
+  reached too, one depth further.
+- A promoted method satisfies a trait the outer struct names, as `energy` and `mass` do for `Ion`
+  above. Embedding alone implements nothing: the trait must be named.
+- A promoted method receives the embedded struct as `self`, not the outer one, so it cannot call
+  a method the outer struct defines. One that takes `self` as `Owned` must be called on the field
+  by name, which moves the whole struct, and does not satisfy a trait for the outer struct.
+- A struct cannot embed itself, directly or through another struct, and only structs can be
+  embedded.
