@@ -40,7 +40,7 @@ pub(crate) struct Lowerer<'db> {
 }
 
 /// The builtin types that take arguments, each with an example of how to write it.
-const GENERIC_BUILTINS: [(&str, &str); 10] = [
+const GENERIC_BUILTINS: [(&str, &str); 11] = [
     ("list", "list[f64]"),
     ("dict", "dict[str, f64]"),
     ("tuple", "tuple[f64, i64]"),
@@ -51,6 +51,7 @@ const GENERIC_BUILTINS: [(&str, &str); 10] = [
     ("InOut", "InOut[Array[f64, 1]]"),
     ("Owned", "Owned[list[f64]]"),
     ("DataFrame", "DataFrame[Trade]"),
+    ("Literal", "Literal[\"RK45\"]"),
 ];
 
 impl<'db> Lowerer<'db> {
@@ -336,6 +337,7 @@ impl<'db> Lowerer<'db> {
             ("Fixed", &[element, shape]) => self.fixed(element, shape),
             ("Callable", &[parameters, returns]) => self.callable(parameters, returns),
             ("Raises", &[value, errors]) => self.raises(value, errors),
+            ("Literal", values) => self.literal(node, values),
             ("InOut" | "Owned", &[inner]) => {
                 let message = format!("`{name}` can only wrap the type of a parameter");
                 self.error(
