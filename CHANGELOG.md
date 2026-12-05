@@ -56,7 +56,7 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - `interpolate` gains `RegularGridInterpolator((x, y), values)` and `interpn`, which
   interpolate data on a 2-D grid, linearly or by the nearest point, with `bounds_error=` and
   `fill_value=`, at one point `(x, y)` a call, with SciPy's bits
-  ([`RegularGridInterpolator`](docs/reference/interpolation.md#regulargridinterpolator-and-interpn))
+  ([`RegularGridInterpolator`](docs/reference/grid-interpolation.md))
 - `solve_ivp` finds events: `events=` takes one function returning each event's value, and
   `terminal=` and `direction=` lists on the call say which events stop the run and which
   crossings count. Times and states come back in `t_events` and `y_events`, located by SciPy's
