@@ -28,6 +28,7 @@ mod bz2;
 mod clang;
 mod comparisons;
 mod complex;
+mod curve_fit;
 mod defaults;
 mod destructors;
 mod dicts;
