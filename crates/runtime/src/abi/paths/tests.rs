@@ -190,3 +190,39 @@ fn writes_the_current_directory() {
         std::env::current_dir().unwrap().to_str().unwrap()
     );
 }
+
+#[test]
+fn writes_the_size_of_a_file() {
+    let directory = scratch("sizes");
+    let (full, none) = (format!("{directory}/full"), format!("{directory}/none"));
+    std::fs::write(&full, "énergie\n").unwrap();
+    let mut size = MaybeUninit::<i64>::uninit();
+    let mut error = MaybeUninit::<RaisedError>::uninit();
+    // SAFETY: the pointer and length are the string's, and `size` and `error` are locals.
+    let failed = unsafe {
+        baryon_rt_path_size(
+            full.as_ptr(),
+            full.len(),
+            size.as_mut_ptr(),
+            error.as_mut_ptr(),
+        )
+    };
+    assert!(!failed);
+    // SAFETY: a call that succeeded wrote the size.
+    assert_eq!(unsafe { size.assume_init() }, 9);
+    // SAFETY: as above.
+    let failed = unsafe {
+        baryon_rt_path_size(
+            none.as_ptr(),
+            none.len(),
+            size.as_mut_ptr(),
+            error.as_mut_ptr(),
+        )
+    };
+    assert!(failed);
+    assert_eq!(
+        raised(&error),
+        (ErrorKind::FileNotFound as u8, none.clone())
+    );
+    std::fs::remove_dir_all(&directory).unwrap();
+}

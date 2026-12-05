@@ -1,0 +1,239 @@
+"""FITPACK's `spalde` and `sproot` for `interpolate`'s univariate spline classes (roadmap
+3.21.4): every derivative of a spline at one point, and every zero of a cubic spline. Both are
+ported from SciPy 1.18's `dfitpack.c` operation for operation, with `fpader` and `fpcuro`, so
+results have SciPy's bits wherever the C's `pow`, `cos` and `atan2` agree with this platform's.
+
+FITPACK counts from 1, and these ports keep its index arithmetic: `t[l - 1]` is FITPACK's
+`t(l)`.
+
+The compiler reads this file for `<std>/interpolate.byn`; a program cannot import it.
+"""
+
+from math import atan2, copysign, cos, fabs, pow, sqrt
+
+# The pi FITPACK's C translation writes out, the nearest double to it.
+_PI: Final = 3.1415926535897932384626433832795
+
+
+def spalde(t: Array[f64, 1], c: Array[f64, 1], k: int, x: f64) -> Array[f64, 1]:
+    """The spline `(t, c, k)` and its derivatives of order 1 to `k` at `x`, `k + 1` numbers,
+    FITPACK's `spalde`. Panics with SciPy's message, where SciPy raises `TypeError`, for an
+    `x` outside `[t[k], t[n]]`, `n = len(t) - k - 1`. Costs about `k ** 3` operations."""
+    n = len(t)
+    k1 = k + 1
+    nk1 = n - k1
+    inside = not (x < t[k1 - 1] or x > t[nk1])
+    assert inside, "Invalid input data. t(k)<=x<=t(n-k+1) must hold."
+    l = k1
+    while not (x < t[l] or l == nk1):
+        l += 1
+    assert t[l - 1] < t[l], "Invalid input data. t(k)<=x<=t(n-k+1) must hold."
+    return _fpader(t, c, k1, x, l)
+
+
+def _fpader(t: Array[f64, 1], c: Array[f64, 1], k1: int, x: f64, l: int) -> Array[f64, 1]:
+    """FITPACK's `fpader`: the derivatives of order 0 to `k1 - 1` at `x` in the knot interval
+    `t(l) <= x < t(l + 1)`, by differencing the `k1` coefficients that reach the interval and
+    running de Boor's recursion on each difference."""
+    h: Array[f64, 1] = Array.zeros(k1)
+    d: Array[f64, 1] = Array.zeros(k1)
+    lk = l - k1
+    for i in range(1, k1 + 1):
+        h[i - 1] = c[i + lk - 1]
+    kj = k1
+    fac = 1.0
+    for j in range(1, k1 + 1):
+        ki = kj
+        if j != 1:
+            i = k1
+            for jj in range(j, k1 + 1):
+                li = i + lk
+                lj = li + kj
+                h[i - 1] = (h[i - 1] - h[i - 2]) / (t[lj - 1] - t[li - 1])
+                i -= 1
+        for i in range(j, k1 + 1):
+            d[i - 1] = h[i - 1]
+        if j != k1:
+            for jj in range(j + 1, k1 + 1):
+                ki -= 1
+                i = k1
+                for j2 in range(jj, k1 + 1):
+                    li = i + lk
+                    lj = li + ki
+                    left = (x - t[li - 1]) * d[i - 1]
+                    right = (t[lj - 1] - x) * d[i - 2]
+                    d[i - 1] = (left + right) / (t[lj - 1] - t[li - 1])
+                    i -= 1
+        d[j - 1] = d[k1 - 1] * fac
+        fac *= f64(k1 - j)
+        kj -= 1
+    return d
+
+
+def sproot(t: Array[f64, 1], c: Array[f64, 1], mest: int) -> list[f64]:
+    """The zeros of the cubic spline `(t, c, 3)`, in increasing order, each once, FITPACK's
+    `sproot`: on each knot interval the cubic's zeros in it, from `fpcuro`. An interval is
+    searched only where the ends differ in sign or the slopes allow a zero between them. At
+    most `mest` zeros are kept; FITPACK stops at the first one past that.
+
+    Panics with SciPy's message, where SciPy raises `TypeError`, for fewer than 8 knots, or
+    end knots out of order, or inner knots that do not increase strictly. Costs a few dozen
+    operations a knot interval."""
+    n = len(t)
+    assert n >= 8, f"The number of knots {n}>=8"
+    valid = True
+    j = n
+    for i in range(3):
+        if t[i] > t[i + 1] or t[j - 1] < t[j - 2]:
+            valid = False
+        j -= 1
+    for i in range(3, n - 4):
+        if t[i] >= t[i + 1]:
+            valid = False
+    assert valid, "Invalid input data. t1<=..<=t4<t5<..<tn-3<=..<=tn must hold."
+    zeros: list[f64] = []
+    h1 = t[3] - t[2]
+    h2 = t[4] - t[3]
+    t1 = t[3] - t[1]
+    t2 = t[4] - t[2]
+    t3 = t[5] - t[3]
+    t4 = t[4] - t[1]
+    t5 = t[5] - t[2]
+    c1 = c[0]
+    c2 = c[1]
+    c3 = c[2]
+    c4 = (c2 - c1) / t4
+    c5 = (c3 - c2) / t5
+    d4 = (h2 * c1 + t1 * c2) / t4
+    d5 = (t3 * c2 + h1 * c3) / t5
+    a0 = (h2 * d4 + h1 * d5) / t2
+    ah = 3.0 * (h2 * c4 + h1 * c5) / t2
+    z1 = ah >= 0.0
+    for l in range(3, n - 4):
+        h1 = h2
+        h2 = t[l + 2] - t[l + 1]
+        t1 = t2
+        t2 = t3
+        t3 = t[l + 3] - t[l + 1]
+        t4 = t5
+        t5 = t[l + 3] - t[l]
+        c1 = c2
+        c2 = c3
+        c3 = c[l]
+        c4 = c5
+        c5 = (c3 - c2) / t5
+        d4 = (h2 * c1 + t1 * c2) / t4
+        d5 = (h1 * c3 + t3 * c2) / t5
+        b0 = (h2 * d4 + h1 * d5) / t2
+        bh = 3.0 * (h2 * c4 + h1 * c5) / t2
+        a1 = ah * h1
+        b1 = bh * h1
+        a2 = 3.0 * (b0 - a0) - b1 - 2.0 * a1
+        a3 = 2.0 * (a0 - b0) + b1 + a1
+        z3 = b1 >= 0.0
+        search = a0 * b0 <= 0.0
+        if not search:
+            z0 = a0 >= 0.0
+            z2 = a2 >= 0.0
+            z4 = 3.0 * a3 + a2 >= 0.0
+            rising = (not z1 and (z3 or (z2 and not z4))) or (not z2 and z3 and z4)
+            falling = (z1 and (not z3 or (not z2 and z4))) or (z2 and not z3 and not z4)
+            rising = z0 and rising
+            falling = not z0 and falling
+            search = rising or falling
+        if search:
+            roots = _fpcuro(a3, a2, a1, a0)
+            for i in range(len(roots)):
+                if roots[i] < 0.0 or roots[i] > 1.0:
+                    continue
+                if len(zeros) >= mest:
+                    return zeros
+                zeros.append(t[l] + h1 * roots[i])
+        a0 = b0
+        ah = bh
+        z1 = z3
+    return _sorted_once(zeros)
+
+
+def _sorted_once(zeros: Owned[list[f64]]) -> list[f64]:
+    """`zeros` in increasing order with repeats dropped, as `sproot` ends: an insertion sort,
+    then each value kept once."""
+    count = len(zeros)
+    if count < 2:
+        return zeros
+    for i in range(1, count):
+        j = i
+        while j > 0:
+            if zeros[j] >= zeros[j - 1]:
+                break
+            swap = zeros[j]
+            zeros[j] = zeros[j - 1]
+            zeros[j - 1] = swap
+            j -= 1
+    unique: list[f64] = [zeros[0]]
+    for i in range(1, count):
+        if zeros[i] != unique[len(unique) - 1]:
+            unique.append(zeros[i])
+    return unique
+
+
+def _fpcuro(a: f64, b: f64, c: f64, d: f64) -> list[f64]:
+    """The real zeros of `a x³ + b x² + c x + d`, FITPACK's `fpcuro`: by Cardano's formula,
+    or trigonometrically for three real zeros, falling back to the quadratic or linear formula
+    where the leading coefficients are small next to the rest, and then one Newton step on each
+    zero where that step is small."""
+    e3 = 0.1 / 0.3
+    pi3 = _PI / 3.0
+    a1 = fabs(a)
+    b1 = fabs(b)
+    c1 = fabs(c)
+    d1 = fabs(d)
+    x: list[f64] = []
+    if _largest(b1, c1, d1) < a1 * 1.0e4:
+        b1 = b / a * e3
+        c1 = c / a
+        d1 = d / a
+        q = c1 * e3 - b1 * b1
+        r = b1 * b1 * b1 + (d1 - b1 * c1) * 0.5
+        disc = q * q * q + r * r
+        if disc > 0.0:
+            u = sqrt(disc)
+            u1 = -r + u
+            u2 = -r - u
+            x.append(copysign(pow(fabs(u1), e3), u1) + copysign(pow(fabs(u2), e3), u2) - b1)
+        else:
+            u = sqrt(fabs(q))
+            if r < 0.0:
+                u = -u
+            p3 = atan2(sqrt(-disc), fabs(r)) * e3
+            u2 = u + u
+            x.append(-u2 * cos(p3) - b1)
+            x.append(u2 * cos(pi3 - p3) - b1)
+            x.append(u2 * cos(pi3 + p3) - b1)
+    elif _largest(c1, d1, 0.0) < b1 * 1.0e4:
+        disc = c * c - 4.0 * b * d
+        if disc < 0.0:
+            return x
+        u = sqrt(disc)
+        b1 = b + b
+        x.append((-c + u) / b1)
+        x.append((-c - u) / b1)
+    elif d1 < c1 * 1.0e4:
+        x.append(-d / c)
+    else:
+        return x
+    for i in range(len(x)):
+        y = x[i]
+        f = ((a * y + b) * y + c) * y + d
+        df = (3.0 * a * y + 2.0 * b) * y + c
+        step = 0.0
+        if fabs(f) < fabs(df) * 0.1:
+            step = f / df
+        x[i] = y - step
+    return x
+
+
+def _largest(a: f64, b: f64, c: f64) -> f64:
+    """The largest of three numbers that are not NaN, C's `fmax(fmax(a, b), c)`."""
+    largest = a if a > b else b
+    return largest if largest > c else c

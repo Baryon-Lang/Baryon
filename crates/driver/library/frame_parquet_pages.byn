@@ -37,6 +37,7 @@ from frame_parquet_delta import (
     parquet_ones,
     parquet_reserve,
     parquet_split,
+    parquet_width,
 )
 from parquet_lz4 import lz4_decompress
 from parquet_snappy import snappy_decompress
@@ -288,28 +289,24 @@ def _header(data: Array[u8, 1], at: int, end: int, head: InOut[list[int]]) -> in
 
 
 def parquet_column(
-    data: Array[u8, 1], plan: list[int], column: int, path: str, name: str
+    plan: list[int], column: int, path: str, name: str
 ) -> Raises[Column, OSError | ValueError]:
-    """Decodes column `column` of the columns that `plan` plans, named `name`, from `data`,
-    the bytes of the file `path`: every page of every row group, in order.
+    """Decodes column `column` of the columns that `plan` plans, named `name`, from the file
+    `path`: every page of every row group, in order. Only the bytes of the column's own
+    chunks are read from the file, one chunk at a time.
 
     Raises `ValueError` when the column's type, an encoding or the codec is not read yet,
     or a page is damaged: cut short, longer than its chunk, holding more values than the
     chunk has left or a dictionary position past the dictionary. Raises the codec's
-    `OSError` for compressed bytes it cannot read. Nothing is read outside `data`.
+    `OSError` for compressed bytes it cannot read, or when the file can no longer be read.
+    Nothing is read outside the bytes of a chunk.
     """
     rows = plan[0]
     columns = plan[2]
     physical = plan[3 + 4 * column]
     optional = plan[4 + 4 * column] == 1
-    width = 0
-    if physical == 0:
-        width = 1
-    elif physical == 1 or physical == 4:
-        width = 4
-    elif physical == 2 or physical == 5:
-        width = 8
-    elif physical != 6:
+    width = parquet_width(physical, plan[6 + 4 * column])
+    if width < 0:
         raise ValueError(f"{path}: the column '{name}' is of a type that is not read yet")
     valid = Array.zeros((rows + 7) // 8, u8)
     raw = Array.zeros(rows * width, u8)
@@ -322,8 +319,9 @@ def parquet_column(
         base = 3 + 4 * columns + 5 * (columns * group + column)
         codec = plan[base]
         left = plan[base + 1]
-        at = plan[base + 2]
-        end = at + plan[base + 3]
+        data = Array.fromfile(path, u8, count=plan[base + 3], offset=plan[base + 2])
+        at = 0
+        end = len(data)
         if row + left > rows:
             raise ValueError(damaged)
         table = Array.zeros(0, u8)
@@ -475,7 +473,7 @@ def parquet_column(
                 if parquet_delta(page, spot, stop, there, width, raw, used) < 0:
                     raise ValueError(damaged)
                 used += there * width
-            elif encoding == 9 and width >= 4:
+            elif encoding == 9 and (width >= 4 or physical == 7):
                 if not parquet_split(page, spot, stop, there, width, raw, used):
                     raise ValueError(damaged)
                 used += there * width

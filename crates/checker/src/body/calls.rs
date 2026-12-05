@@ -107,6 +107,7 @@ impl<'db> Body<'db> {
                 self.record_environ(node, &method, &arguments, ty);
                 ty
             }
+            None if self.os_path_value(function) => self.os_path_call(node, function, &arguments),
             None if self.tree.kind(function) == SyntaxKind::Attribute => {
                 let grouped = self.grouped_call(node, function, &arguments);
                 grouped.unwrap_or_else(|| self.method_call(node, function, &arguments, expected))
@@ -172,8 +173,8 @@ impl<'db> Body<'db> {
 
     /// The type of a call of the item `name` of `file`, written as `callee`, checked as the
     /// library function its arguments route it to: a text-mode `open` of `gzip` or `lzma`, or
-    /// the method and form of `solve_ivp` (decision 0065). A call that cannot be routed is
-    /// reported, and has the unknown type.
+    /// the method and form of `solve_ivp`, or the weight of `quad` (decision 0065). A call that
+    /// cannot be routed is reported, and has the unknown type.
     fn routed_call(
         &mut self,
         node: NodeId,
@@ -182,7 +183,10 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         let (file, name) = self.text_mode_open(file, name, arguments);
-        match self.ode_method(file, name, arguments) {
+        match self
+            .ode_method(file, name, arguments)
+            .and_then(|(file, name)| self.quad_weight(file, name, arguments))
+        {
             Ok((file, name)) => self.call_item(node, callee, file, name, arguments),
             Err(error) => error,
         }

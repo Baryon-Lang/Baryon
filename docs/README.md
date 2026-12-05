@@ -10,7 +10,7 @@ sidebar and search. It opens on [Learn Baryon](guide/learn.md), which shows a fi
 says where a newcomer, a Python programmer, and a NumPy, pandas or SciPy user should start.
 `cargo xtask learn-site` builds it, and the `learn.yml` workflow publishes it from `main`.
 
-How to code in Baryon is taught by seven guide pages, read in order. CI runs every step of each
+How to code in Baryon is taught by eight guide pages, read in order. CI runs every step of each
 as written, so every program in them builds and prints what the page shows.
 
 1. The [beginner's guide](guide/README.md) installs `baryon`, runs a first program, lets the
@@ -19,14 +19,16 @@ as written, so every program in them builds and prints what the page shows.
    structs, enums and unions, generics and traits, who owns a value, errors and modules.
 3. [Arrays and numbers](guide/arrays-and-numbers.md) covers `Array`, parallel and vector loops,
    `math`, exact sums, random numbers, `linalg`, `fft` and `stats`.
-4. [Data, files and plots](guide/data-files-and-plots.md) covers `DataFrame`, files and paths,
+4. [Coming from NumPy](guide/numpy.md) puts NumPy code beside the Baryon that does the same,
+   and lists what NumPy does that Baryon does not do yet, with what to write instead.
+5. [Data, files and plots](guide/data-files-and-plots.md) covers `DataFrame`, files and paths,
    text tables and `.npy`, NetCDF, HDF5 and FITS, compression, and plots with `byplot`.
-5. [A worked analysis with DataFrame](guide/dataframes.md) writes one pandas analysis again in
+6. [A worked analysis with DataFrame](guide/dataframes.md) writes one pandas analysis again in
    Baryon, CSV files and missing values included, and times `DataFrame` against pandas and
    Polars.
-6. [Special functions](guide/special-functions.md) covers `scipy.special`'s functions in
+7. [Special functions](guide/special-functions.md) covers `scipy.special`'s functions in
    Baryon, what changes when a program moves from SciPy, and how fast they run.
-7. [Integration](guide/integration.md) covers `scipy.integrate` in Baryon: `quad`, the fixed
+8. [Integration](guide/integration.md) covers `scipy.integrate` in Baryon: `quad`, the fixed
    rules and `solve_ivp`, what changes when a program moves from SciPy, and how fast it runs.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks

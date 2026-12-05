@@ -9,15 +9,21 @@ that new content be listed here in the pull request that adds it.
 ## QUADPACK
 
 The adaptive quadrature routines `dqagse`, `dqagpe`, `dqagie`, `dqk21`, `dqk15i`, `dqelg` and
-`dqpsrt` of QUADPACK, by R. Piessens, E. de Doncker-Kapenga, C. Überhuber and D. Kahaner,
-translated to Baryon step for step for `integrate.quad` (roadmap 3.19.4 and 3.19.5), with the
-21-point and 15-point Gauss-Kronrod nodes and weights they hold. QUADPACK is in the public
+`dqpsrt` of QUADPACK, and its routines for weight functions, `dqawoe`, `dqawfe`, `dqawce`,
+`dqawse`, `dqc25f`, `dqc25c`, `dqc25s`, `dqk15w`, `dqwgtf`, `dqwgtc`, `dqwgts`, `dqcheb` and
+`dqmomo`, by R. Piessens, E. de Doncker-Kapenga, C. Überhuber and D. Kahaner, translated to
+Baryon step for step for `integrate.quad` (roadmap 3.19.4 and 3.19.5), with the Gauss-Kronrod
+nodes and weights and the Clenshaw-Curtis cosines they hold. QUADPACK is in the public
 domain, as Netlib distributes it, so no license applies.
 
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/integrate_quadpack.byn`](crates/driver/library/integrate_quadpack.byn) | `dqk21` and `dqk15i` with their nodes and weights, `dqelg`, `dqpsrt` and the end of `dqagse`, `dqagpe` and `dqagie` |
 | [`crates/driver/library/integrate_quad.byn`](crates/driver/library/integrate_quad.byn) | The bodies of `dqagse`, `dqagpe` and `dqagie` |
+| [`crates/driver/library/integrate_chebyshev.byn`](crates/driver/library/integrate_chebyshev.byn) | `dqk15w` with its nodes and weights, `dqwgtf`, `dqwgtc`, `dqwgts` and `dqcheb` |
+| [`crates/driver/library/integrate_oscillatory.byn`](crates/driver/library/integrate_oscillatory.byn) | `dqc25f`, with the moments it computes |
+| [`crates/driver/library/integrate_fourier.byn`](crates/driver/library/integrate_fourier.byn) | `dqawoe` and `dqawfe` |
+| [`crates/driver/library/integrate_weighted.byn`](crates/driver/library/integrate_weighted.byn) | `dqawce`, `dqc25c`, `dqawse`, `dqc25s` and `dqmomo` |
 
 The source is the Fortran SciPy shipped under `scipy/integrate/quadpack/` until version 1.14.
 

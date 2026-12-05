@@ -55,7 +55,7 @@ environment and no shell included, the same day.
 | `input(prompt)` | the same | Part 6 |
 | `print(..., file=, flush=)` | the same | `file=` takes `sys.stdout`, `sys.stderr` or an open file |
 | `os.environ`, `os.getenv` | the same, read-only | Part 5 |
-| `os.listdir`, `os.remove`, `os.rename`, `os.mkdir`, `os.makedirs`, `os.getcwd` | the same | Each raises `OSError` |
+| `os.listdir`, `os.remove`, `os.rename`, `os.mkdir`, `os.makedirs`, `os.getcwd`, `os.path.getsize` | the same | Each raises `OSError`; `os.path.getsize` came with the amendment of 2026-12-02 |
 | `pathlib.Path` | the same | Part 7 |
 | `subprocess.run` | the same, with an argument list | Part 8 |
 
@@ -310,3 +310,29 @@ raw = values.tobytes()                                     # an Array[u8, 1]
 Not part of this amendment: reading a number written as text from bytes, which is the question
 of [decision 0037](0037-reading-numbers-from-text.md), and a view of the bytes that shares
 their memory.
+
+## Amendment, 2026-12-02: the size of a file
+
+Nothing in this record let a program ask how large a file is: there is no `stat`, no `seek` or
+`tell`, and no binary `open`. `Array.fromfile(path, dtype, count=, offset=)` reads part of a
+file, but only when the program already knows where the part is. A Parquet file keeps its
+metadata at its end, so `read_parquet` read the whole file to find it: about 45 ms for a file
+of 64 MB, most of the time of reading one column of it. The chief designer chose on
+2026-12-02, with card 78 ("Add it now"), to add Python's call for it and make it public
+(roadmap 1.13.20):
+
+```python
+import os
+
+size = os.path.getsize("run.parquet")   # an int, in bytes
+```
+
+- `os.path.getsize(path)` takes a `str` or a `Path`, as every function that takes a path does,
+  and gives an `int`: the size in bytes of what the path names. A symbolic link is followed to
+  what it names, and a directory has a size too, the one the system reports, as in Python.
+- It raises `OSError` as `os.remove` does, with Python's `errno`, text and file name: a path
+  that names nothing is `ErrorKind.FILE_NOT_FOUND`, errno 2.
+- It costs one system call and reads nothing from the file.
+- **The rest of `os.path` is not built.** A `Path` already answers what `os.path.exists`,
+  `basename`, `dirname` and `join` do, and a call of another `os.path` function is a compile
+  error that names it. Adding one is a new decision.

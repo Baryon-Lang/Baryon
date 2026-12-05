@@ -1,0 +1,264 @@
+"""QUADPACK's modified Clenshaw-Curtis rule for `quad` with `weight="cos"` or `"sin"` (roadmap
+3.19.5), `dqc25f`, translated step for step from the public-domain Fortran of Piessens, de
+Doncker-Kapenga, Überhuber and Kahaner (1983) as SciPy 1.18 runs it in C. On a piece where ω
+times the half-length exceeds 2, it integrates the Chebyshev series of f of degrees 12 and 24
+against the modified Chebyshev moments of cos(ω x) and sin(ω x), which it computes once a level
+of halving and keeps in `Moments`; on the rest it takes `dqk15w`. `integrate_fourier` drives
+it.
+
+The tridiagonal solve for the moments follows SciPy's C where it differs from the Fortran, so
+results keep SciPy's bits: it leaves out the last elimination step of LAPACK's `dgtsv`. Where
+SciPy's `dqc25f` reads an index it never set, when `maxp1` is smaller than the halving depth,
+this file uses the moments of the deepest level.
+
+Indices follow the Fortran, as in `integrate_quadpack`. The compiler reads this file for
+`integrate_fourier`; a program cannot import it.
+"""
+
+import math
+
+from integrate_chebyshev import Samples, chebyshev, kronrod15w, samples
+from integrate_quadpack import (
+    EPSILON,
+    HUGE,
+    TINY,
+    Extrapolation,
+    Intervals,
+    intervals,
+    sort_errors,
+    total_area,
+)
+from integrate_weighted import place
+
+
+_Equations = Fixed[f64, (25,)]  # one diagonal of the 25 equations for the moments
+_Unknowns = Fixed[f64, (28,)]  # the moments `v` and the right-hand sides they replace
+
+
+class Moments(Struct):
+    """The modified Chebyshev moments of cos and sin that `dqc25f` keeps between calls: row
+    `m` of `table`, 25 numbers from slot 25 m, serves every piece halved `m` times. `count`
+    rows are filled, at most `size` (`maxp1`)."""
+
+    table: Array[f64, 1]
+    count: int
+    size: int
+
+
+def moments(maxp1: int) -> Moments:
+    """Room for `maxp1` rows of moments: 25 × `maxp1` numbers."""
+    return Moments(Array.zeros(25 * maxp1), 0, maxp1)
+
+
+def solve(
+    d: InOut[_Equations],
+    d1: InOut[_Equations],
+    d2: InOut[_Equations],
+    v: InOut[_Unknowns],
+    offset: int,
+):
+    """Solves the 25 tridiagonal equations for the moments in place, with `d` the diagonal,
+    `d1[1:]` the subdiagonal, `d2` the superdiagonal and `v[offset:]` the right-hand side, by
+    Gaussian elimination with partial pivoting, as SciPy's C copy of LAPACK's `dgtsv`. That copy
+    stops one elimination step early, and so does this."""
+    for i in range(23):
+        if abs(d[i]) >= abs(d1[i + 1]):
+            fact = d1[i + 1] / d[i]
+            d[i + 1] = d[i + 1] - fact * d2[i]
+            v[offset + i + 1] = v[offset + i + 1] - fact * v[offset + i]
+            d1[i + 1] = 0.0
+        else:
+            fact = d[i] / d1[i + 1]
+            d[i] = d1[i + 1]
+            temp = d[i + 1]
+            d[i + 1] = d2[i] - fact * temp
+            d1[i + 1] = d2[i + 1]
+            d2[i + 1] = -fact * d1[i + 1]
+            d2[i] = temp
+            temp = v[offset + i]
+            v[offset + i] = v[offset + i + 1]
+            v[offset + i + 1] = temp - fact * v[offset + i + 1]
+    v[offset + 24] = v[offset + 24] / d[24]
+    v[offset + 23] = (v[offset + 23] - d2[23] * v[offset + 24]) / d[23]
+    for i in range(22, -1, -1):
+        value = v[offset + i] - d2[i] * v[offset + i + 1]
+        v[offset + i] = (value - d1[i + 1] * v[offset + i + 2]) / d[i]
+
+
+def cosine_moments(parint: f64) -> _Unknowns:
+    """The 13 modified Chebyshev moments of cos(`parint` x) on [−1, 1] of even degree, in
+    `v[0:13]`, as `dqc25f`: by the boundary-value problem for |`parint`| ≤ 24 and by forward
+    recursion above."""
+    par2 = parint * parint
+    par22 = par2 + 2.0
+    sinpar = math.sin(parint)
+    cospar = math.cos(parint)
+    v = _Unknowns.zeros()
+    v[0] = 2.0 * sinpar / parint
+    v[1] = (8.0 * cospar + (par2 + par2 - 8.0) * sinpar / parint) / par2
+    v[2] = (
+        32.0 * (par2 - 12.0) * cospar + (2.0 * ((par2 - 80.0) * par2 + 192.0) * sinpar) / parint
+    ) / (par2 * par2)
+    ac = 8.0 * cospar
+    as_ = 24.0 * parint * sinpar
+    if abs(parint) <= 24.0:
+        d = _Equations.zeros()
+        d1 = _Equations.zeros()
+        d2 = _Equations.zeros()
+        an = 6.0
+        for k in range(24):
+            an2 = an * an
+            d[k] = -2.0 * (an2 - 4.0) * (par22 - an2 - an2)
+            d2[k] = (an - 1.0) * (an - 2.0) * par2
+            d1[k + 1] = (an + 3.0) * (an + 4.0) * par2
+            v[k + 3] = as_ - (an2 - 4.0) * ac
+            an = an + 2.0
+        an2 = an * an
+        d[24] = -2.0 * (an2 - 4.0) * (par22 - an2 - an2)
+        v[27] = as_ - (an2 - 4.0) * ac
+        v[3] = v[3] - (56.0 * par2 * v[2])
+        ass = parint * sinpar
+        asap = (
+            (
+                (
+                    ((210.0 * par2 - 1.0) * cospar - (105.0 * par2 - 63.0) * ass) / an2
+                    - (1.0 - 15.0 * par2) * cospar
+                    + 15.0 * ass
+                )
+                / an2
+                - cospar
+                + 3.0 * ass
+            )
+            / an2
+            - cospar
+        ) / an2
+        v[27] = v[27] - (2.0 * asap * par2 * (an - 1.0) * (an - 2.0))
+        solve(d, d1, d2, v, 3)
+    else:
+        an = 4.0
+        for i in range(3, 13):
+            an2 = an * an
+            v[i] = (
+                (an2 - 4.0) * (2.0 * (par22 - an2 - an2) * v[i - 1] - ac)
+                + as_
+                - par2 * (an + 1.0) * (an + 2.0) * v[i - 2]
+            ) / (par2 * (an - 1.0) * (an - 2.0))
+            an = an + 2.0
+    return v
+
+
+def sine_moments(parint: f64) -> _Unknowns:
+    """The 12 modified Chebyshev moments of sin(`parint` x) on [−1, 1] of odd degree, in
+    `v[0:12]`, as `dqc25f`, by the same two methods as `cosine_moments`."""
+    par2 = parint * parint
+    par22 = par2 + 2.0
+    sinpar = math.sin(parint)
+    cospar = math.cos(parint)
+    v = _Unknowns.zeros()
+    v[0] = 2.0 * (sinpar - parint * cospar) / par2
+    v[1] = (18.0 - 48.0 / par2) * sinpar / par2 + (-2.0 + 48.0 / par2) * cospar / parint
+    ac = -24.0 * parint * cospar
+    as_ = -8.0 * sinpar
+    if abs(parint) <= 24.0:
+        d = _Equations.zeros()
+        d1 = _Equations.zeros()
+        d2 = _Equations.zeros()
+        an = 5.0
+        for k in range(24):
+            an2 = an * an
+            d[k] = -2.0 * (an2 - 4.0) * (par22 - an2 - an2)
+            d2[k] = (an - 1.0) * (an - 2.0) * par2
+            d1[k + 1] = (an + 3.0) * (an + 4.0) * par2
+            v[k + 2] = ac + (an2 - 4.0) * as_
+            an = an + 2.0
+        an2 = an * an
+        d[24] = -2.0 * (an2 - 4.0) * (par22 - an2 - an2)
+        v[26] = ac + (an2 - 4.0) * as_
+        v[2] = v[2] - 42.0 * par2 * v[1]
+        ass = parint * cospar
+        asap = (
+            (
+                (
+                    ((105.0 * par2 - 63.0) * ass + (210.0 * par2 - 1.0) * sinpar) / an2
+                    + (15.0 * par2 - 1.0) * sinpar
+                    - 15.0 * ass
+                )
+                / an2
+                - 3.0 * ass
+                - sinpar
+            )
+            / an2
+            - sinpar
+        ) / an2
+        v[26] = v[26] - 2.0 * asap * par2 * (an - 1.0) * (an - 2.0)
+        solve(d, d1, d2, v, 2)
+    else:
+        an = 3.0
+        for i in range(2, 12):
+            an2 = an * an
+            v[i] = (
+                (an2 - 4.0) * (2.0 * (par22 - an2 - an2) * v[i - 1] + as_)
+                + ac
+                - par2 * (an + 1.0) * (an + 2.0) * v[i - 2]
+            ) / (par2 * (an - 1.0) * (an - 2.0))
+            an = an + 2.0
+    return v
+
+
+def oscillatory_rule[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    args: tuple[*Ts],
+    trig: tuple[f64, int, f64],
+    piece: tuple[f64, f64, int, bool],
+    m: InOut[Moments],
+) -> tuple[f64, f64, f64, f64]:
+    """The integral of f(x) cos(ω x) or f(x) sin(ω x) on [a, b], as `dqc25f`: its estimate,
+    error estimate, integral of |f w| and integral of |f w − mean| (`HUGE` for the
+    Clenshaw-Curtis rule). `trig` is (ω ≥ 0, `integr`: 1 cos, 2 sin, `sign`), with `sign` −1.0
+    for f(−x) and 1.0 otherwise, and `piece` is (a, b, `nrmom`, `ksave`): the number of halvings
+    that made the piece, which picks the row of moments, and whether the call before computed
+    that row. Pieces with ω (b − a) / 2 ≤ 2 take
+    `dqk15w`; the rest take the rule of degree 24 against the row, computed when new."""
+    omega, integr, sign = trig
+    a, b, nrmom, ksave = piece
+    centre = 0.5 * (b + a)
+    half = 0.5 * (b - a)
+    parint = omega * half
+    if abs(parint) <= 2.0:
+        return kronrod15w(f, args, (2, integr, omega, 0.0, 0.0, 0.0), a, b, sign)
+    conc = half * math.cos(centre * omega)
+    cons = half * math.sin(centre * omega)
+    row = m.count
+    if nrmom >= m.count and not ksave:
+        even = cosine_moments(parint)
+        for j in range(13):
+            m.table[25 * row + 2 * j] = even[j]
+        odd = sine_moments(parint)
+        for j in range(12):
+            m.table[25 * row + 2 * j + 1] = odd[j]
+    if nrmom < m.count:
+        row = nrmom
+    if m.count < m.size - 1 and nrmom >= m.count:
+        m.count += 1
+    twelve, full = chebyshev(samples(f, args, centre, half, sign))
+    base = 25 * row
+    resc12 = twelve[12] * m.table[base + 12]
+    ress12 = 0.0
+    for k in range(10, -1, -2):
+        resc12 = resc12 + twelve[k] * m.table[base + k]
+        ress12 = ress12 + twelve[k + 1] * m.table[base + k + 1]
+    resc24 = full[24] * m.table[base + 24]
+    ress24 = 0.0
+    absolute = abs(full[24])
+    for k in range(22, -1, -2):
+        resc24 = resc24 + full[k] * m.table[base + k]
+        ress24 = ress24 + full[k + 1] * m.table[base + k + 1]
+        absolute = absolute + abs(full[k]) + abs(full[k + 1])
+    estc = abs(resc24 - resc12)
+    ests = abs(ress24 - ress12)
+    absolute = absolute * abs(half)
+    if integr != 2:
+        result = conc * resc24 - cons * ress24
+        return (result, abs(conc * estc) + abs(cons * ests), absolute, HUGE)
+    result = conc * ress24 + cons * resc24
+    return (result, abs(conc * ests) + abs(cons * estc), absolute, HUGE)

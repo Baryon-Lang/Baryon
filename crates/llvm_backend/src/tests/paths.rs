@@ -158,3 +158,61 @@ fn path_calls(database: &Database) -> Body<'_> {
     body.push_block(end(TerminatorKind::Return));
     body
 }
+
+/// `os.path.getsize(path)` passes the address of its `int` destination, which the runtime
+/// fills, and branches on the flag the call returns as the other fallible path calls do.
+#[test]
+fn file_size_is_written_through_a_pointer() {
+    let database = Database::default();
+    let none = Type::new(&database, TypeKind::None);
+    let str = Type::new(&database, TypeKind::Str);
+    let i64 = primitive(&database, Primitive::Integer(Integer::I64));
+    let raised = Type::new(
+        &database,
+        TypeKind::Fallible {
+            value: none,
+            errors: vec![i64],
+        },
+    );
+    let mut body = Body::new(none, span());
+    let path = body.push_local(str, LocalKind::Temporary, span());
+    let size = body.push_local(i64, LocalKind::Temporary, span());
+    let error = body.push_local(raised, LocalKind::Temporary, span());
+    body.push_block(end(TerminatorKind::Call {
+        callee: Callee::Builtin(Builtin::Path(PathMethod::FileSize)),
+        arguments: vec![Argument::Borrow(path.into())],
+        destination: size.into(),
+        target: BlockId::new(1),
+        error: Some(ErrorEdge {
+            error,
+            target: BlockId::new(2),
+        }),
+    }));
+    body.push_block(end(TerminatorKind::Return));
+    body.push_block(end(TerminatorKind::Return));
+    assert_eq!(
+        module(&database, &[("size", body)]),
+        "\
+define void @size() {
+start:
+  %_1 = alloca { ptr, i64 }
+  %_2 = alloca i64
+  %_3 = alloca { i8, [1 x i64] }
+  br label %bb0
+bb0:
+  %t0 = load { ptr, i64 }, ptr %_1
+  %t1 = extractvalue { ptr, i64 } %t0, 0
+  %t2 = extractvalue { ptr, i64 } %t0, 1
+  %t3 = and i64 %t2, 9223372036854775807
+  %t4 = call zeroext i1 @baryon_rt_path_size(ptr %t1, i64 %t3, ptr %_2, ptr %_3)
+  br i1 %t4, label %bb2, label %bb1
+bb1:
+  ret void
+bb2:
+  ret void
+}
+
+declare zeroext i1 @baryon_rt_path_size(ptr, i64, ptr, ptr) nounwind
+"
+    );
+}

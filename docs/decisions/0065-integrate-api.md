@@ -168,3 +168,29 @@ vector"). It settles the `events=` item of point 5 and is built in roadmap row 3
 SciPy code is rewritten: its event functions merge into one, and their attributes move onto the
 call.
 
+
+## Amendment, 2026-12-02: `weight=` of `quad`
+
+The chief designer chose this on 2026-11-20 (card 59, "Literal, chosen when compiling"). It
+extends point 2 to `quad`'s `weight=` and is built in roadmap row 3.19.5.
+
+- **A literal weight picks the routine.** `weight=` takes SciPy's names: `"cos"`, `"sin"`,
+  `"cauchy"`, `"alg"`, `"alg-loga"`, `"alg-logb"` and `"alg-log"`. The checker sends the call to
+  the internal function for that weight, as point 2 sends `solve_ivp`, so only that routine is
+  compiled for the integrand.
+- **`wvar` is type-checked.** Each function takes its own `wvar` type: an `f64` for `"cos"`,
+  `"sin"` and `"cauchy"`, and the pair `(alpha, beta)`, a `tuple[f64, f64]`, for the four
+  algebraic weights. A wrong type, or no `wvar=`, is a compile error.
+- **A weight held in a variable is a compile error**, and so is an unknown literal. Unlike
+  `method=`, no form picks the weight at run time.
+
+Failure follows point 3: `IntegrationError` with SciPy's message where SciPy warns, and a panic
+with SciPy's message where SciPy raises `ValueError`.
+
+### Alternatives considered
+
+- **Chosen at run time**, with `wvar` as `f64 | tuple[f64, f64] | None`. SciPy's call, but a
+  wrong name or `wvar` shape is found only when the program runs, and every `quad` call
+  compiles all four routines.
+- **Separate functions**, `quad_cos`, `quad_cauchy` and the rest. Each could type its `wvar`,
+  but the spelling is not SciPy's, so every call would change when ported.

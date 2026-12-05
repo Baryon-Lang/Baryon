@@ -1,0 +1,272 @@
+# Coming from NumPy
+
+This page is for a NumPy user moving to Baryon. It puts NumPy code beside the Baryon that does
+the same: first one short analysis in each, then the everyday calls, one table at a time, and
+last what NumPy does that Baryon does not do yet, with what to write instead. Every Baryon
+program here is built and run in CI, and each prints what the NumPy code prints. It assumes you
+have read [Arrays and numbers](arrays-and-numbers.md), which introduces `Array`.
+
+Two things carry over unchanged. Arrays are stored row by row, as NumPy stores them, and results
+follow NumPy's rules: broadcasting, `/` of integers giving floats, NaN and infinity from float
+arithmetic, and the order a float sum adds in, so `sum`, `mean`, `var` and `std` give NumPy's
+bits. What changes is that the compiler knows each array's element type and number of
+dimensions, called its *rank*, so a program can be compiled to a loop with no interpreter in it.
+
+## 1. One analysis, both ways
+
+Four weather stations read the temperature every two hours. The NumPy original finds the mean of
+each hour and each station, each reading's distance from its hour's mean, which stations run
+warm, and how fast the first one warms up in the morning:
+
+```python
+import numpy as np
+
+# Temperatures in degrees Celsius: one row per weather station, one column per hour.
+readings = np.array([
+    [11.2, 12.8, 14.9, 16.1, 15.4, 13.0],
+    [10.7, 12.1, 14.2, 15.8, 15.0, 12.6],
+    [12.9, 14.4, 16.8, 18.0, 17.1, 14.7],
+    [9.8, 11.0, 13.1, 14.6, 13.9, 11.8],
+])
+hours = np.array([8.0, 10.0, 12.0, 14.0, 16.0, 18.0])
+print(readings.shape, readings.size)
+
+# The mean of each hour across stations, and of each station across hours.
+hourly = readings.mean(axis=0)
+station = readings.mean(axis=1)
+print(hourly)
+print(station)
+
+# Anomalies: each reading minus its hour's mean, by broadcasting.
+anomaly = readings - hourly
+print(anomaly[2, :])
+print(np.abs(anomaly).max(), anomaly.std(ddof=1))
+
+# Which stations run warm, and the stations from coolest to warmest.
+warm = station > station.mean()
+print(warm, station[warm])
+print(station.argsort())
+
+# The first station's warming rate in the morning: least squares on the first four hours.
+h = hours[:4]
+t = readings[0, :4]
+slope = ((h - h.mean()) * (t - t.mean())).sum() / ((h - h.mean()) ** 2).sum()
+print(f"{slope:.4f} degrees per hour")
+```
+
+The same analysis in Baryon:
+
+File `stations/main.byn`:
+
+```python
+def main():
+    # Temperatures in degrees Celsius: one row per weather station, one column per hour.
+    readings = Array([
+        [11.2, 12.8, 14.9, 16.1, 15.4, 13.0],
+        [10.7, 12.1, 14.2, 15.8, 15.0, 12.6],
+        [12.9, 14.4, 16.8, 18.0, 17.1, 14.7],
+        [9.8, 11.0, 13.1, 14.6, 13.9, 11.8],
+    ])
+    hours = Array([8.0, 10.0, 12.0, 14.0, 16.0, 18.0])
+    print(readings.shape, readings.size)
+
+    # The mean of each hour across stations, and of each station across hours.
+    hourly = readings.mean(axis=0)
+    station = readings.mean(axis=1)
+    print(hourly)
+    print(station)
+
+    # Anomalies: each reading minus its hour's mean, by broadcasting.
+    anomaly = readings - hourly
+    print(anomaly[2, :])
+    print(max(anomaly.max(), -anomaly.min()), anomaly.std(ddof=1))
+
+    # Which stations run warm, and the stations from coolest to warmest.
+    warm = station > station.mean()
+    print(warm, station[warm])
+    print(station.argsort())
+
+    # The first station's warming rate in the morning: least squares on the first four hours.
+    h = hours[:4].copy()
+    t = readings[0, :4].copy()
+    slope = ((h - h.mean()) * (t - t.mean())).sum() / ((h - h.mean()) ** 2).sum()
+    print(f"{slope:.4f} degrees per hour")
+```
+
+```text
+$ baryon run stations
+(4, 6) 24
+[11.15  12.575 14.75  16.125 15.35  13.025]
+[13.9        13.4        15.65       12.36666667]
+[1.75  1.825 2.05  1.875 1.75  1.675]
+2.049999999999999 1.218561161512965
+[ True False  True False] [13.9  15.65]
+[3 1 0 2]
+0.8400 degrees per hour
+```
+
+NumPy prints the same eight lines, digit for digit. Three lines changed:
+
+- **No import.** `Array` is built into the language, so `np.` goes away and `np.array` becomes
+  `Array`.
+- **`np.abs(anomaly).max()`** became `max(anomaly.max(), -anomaly.min())`, because functions
+  such as `abs` and `sin` take one number, not a whole array, yet. Section 4 shows the general
+  way to write one.
+- **`hours[:4]` is copied before it is kept in a name.** A slice is a view of the array's
+  memory, as in NumPy, and the compiler does not let a view outlive the line it is on yet, so a
+  slice is used directly or copied. Section 3 shows the error you get otherwise.
+
+Everything else, `mean(axis=0)`, broadcasting `readings - hourly`, the comparison, the mask,
+`argsort` and the slices, is NumPy's code unchanged.
+
+## 2. Making arrays
+
+| NumPy | Baryon |
+| --- | --- |
+| `np.zeros(3)`, `np.zeros((2, 2))` | `Array.zeros(3)`, `Array.zeros((2, 2))` |
+| `np.ones(3, dtype=np.int64)` | `Array.ones(3, i64)` |
+| `np.full(3, 7.5)` | `Array.fill(3, 7.5)` |
+| `np.array([3, 1, 2])` | `Array([3, 1, 2])`, an `Array[int, 1]` |
+| `np.array([[1.0, 2.0], [3.0, 4.0]])` | `Array([[1.0, 2.0], [3.0, 4.0]])`, an `Array[f64, 2]` |
+| `np.arange(5)`, `np.arange(0.0, 1.0, 0.25)` | `Array.arange(5)`, `Array.arange(0.0, 1.0, 0.25)` |
+| `np.linspace(0.0, 1.0, 5)` | `Array.linspace(0.0, 1.0, 5)` |
+| `counts.astype(float)` | `counts.astype(float)` |
+| `np.empty(n)` | `Array.zeros(n)`: there are no uninitialized arrays |
+| `np.loadtxt`, `np.savetxt`, `np.load`, `np.save` | `Array.loadtxt`, `Array.savetxt`, `Array.load`, `Array.save` ([Data files](../reference/data-files.md)) |
+
+The element type is `f64` unless the values, a second argument such as `i64`, or the type the
+variable is declared with say otherwise: `masses: Array[f32, 1] = Array.zeros(n)`.
+`Array.arange` and `Array.linspace` give NumPy's bits
+([Evenly spaced numbers](../reference/array-ranges.md#evenly-spaced-numbers)). `astype`
+converts each element as NumPy does while the value fits the new type, and panics where NumPy
+would wrap it ([Converting elements](../reference/array-ranges.md#converting-elements)).
+
+File `making/main.byn`:
+
+```python
+from math import sin
+
+
+def main():
+    print(Array.zeros(3), Array.zeros((2, 2)).shape)
+    print(Array.ones(3, i64), Array.fill(3, 7.5))
+    counts = Array([3, 1, 2])
+    print(counts, counts / 2)
+
+    # NumPy's arange, linspace and astype, under the same names.
+    steps = Array.arange(5)
+    grid = Array.linspace(0.0, 1.0, 5)
+    print(steps, grid)
+    print(counts.astype(float))
+
+    # A function of each element: NumPy's sin(x) and abs(x).
+    x = Array([0.0, 0.5, -1.0])
+    print(Array([sin(v) for v in x]), Array([abs(v) for v in x]))
+```
+
+```text
+$ baryon run making
+[0. 0. 0.] (2, 2)
+[1 1 1] [7.5 7.5 7.5]
+[3 1 2] [1.5 0.5 1. ]
+[0 1 2 3 4] [0.   0.25 0.5  0.75 1.  ]
+[3. 1. 2.]
+[ 0.          0.47942554 -0.84147098] [0.  0.5 1. ]
+```
+
+These are NumPy's lines. A comprehension builds a `list` first and then copies it into the
+array, so in a hot loop write the loop out instead: `for i in range(n): x[i] = sin(t[i])`
+compiles to a plain loop with no list.
+
+## 3. Indexing, slicing and views
+
+| NumPy | Baryon | What differs |
+| --- | --- | --- |
+| `a[i, j]`, `a[-1]` | the same | A negative index works only as a literal. A negative index computed at run time panics |
+| `a[i]` past the end | panics with the index and the length | NumPy raises `IndexError`; both stop |
+| `a[1:5]` past the end | panics | NumPy shortens the slice silently |
+| `v = a[:, 0]`, kept | `v = a[:, 0].copy()` | A view cannot be kept in a name yet; pass it or use it directly |
+| `x[:, None] - x[None, :]` | the same | `x[None]` is written `x[None, :]` |
+| `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same, on a rank-1 array | A mask or positions on a two-dimensional array are not built |
+| `np.concatenate([a, b])`, `np.stack([a, b])` | `Array.concatenate([a, b])`, `Array.stack([a, b])` | Rank-1 arrays only, of one element type ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
+| `a.T`, `a.reshape(...)` | not built | Copy the elements with a loop into an array of the new shape |
+
+Every index is checked in every build, and the compiler removes the check from a loop when it
+can prove the index stays in range. A negative index computed at run time panics on purpose: in
+a stencil, `u[i - 1]` with `i` at 0 is a bug, and NumPy's rule would quietly read the far end of
+the grid.
+
+Keeping a slice in a name is a compile error, with the fix in the note. `baryon check`
+reports it without building anything:
+
+File `view/main.byn`:
+
+```python
+def main():
+    readings = Array([11.2, 12.8, 14.9, 16.1])
+    morning = readings[:2]
+    print(morning.mean())
+```
+
+```text
+$ baryon check view
+error: a slice of an array cannot be kept
+ --> main.byn:3:15
+  |
+3 |     morning = readings[:2]
+  |               ^^^^^^^^^^^^ a view of the array's memory
+  = note: a slice can be passed to a call or assigned to, but to keep it, copy it: `readings[:2].copy()`
+
+checked 1 file(s): 1 error(s)
+```
+
+`print(readings[:2].mean())` works as it is, with no copy.
+
+## 4. Arithmetic, functions and reductions
+
+| NumPy | Baryon |
+| --- | --- |
+| `a + b`, `2.0 * a`, `a ** 2`, `a += b` | the same, with NumPy's broadcasting |
+| `a > 0.0`, `(a > 0.0) & (b < 1.0)`, `~mask` | the same |
+| `np.sin(a)`, `np.exp(a)`, `np.abs(a)` | `Array([sin(v) for v in a])`, or a loop |
+| `a.sum()`, `a.mean()`, `a.std(ddof=1)`, `a.min()`, `a.max()` | the same, with NumPy's bits |
+| `a.sum(axis=0)`, `a.mean(axis=1)` | the same, one axis at a time |
+| `a @ b`, `a.dot(b)` | the same |
+| `np.argsort(a)`, `np.unique(a)` | `a.argsort()`, and `a.unique()`, which keeps first-appearance order where NumPy's sorts |
+| `np.median`, `np.percentile` | `median`, `percentile` from `stats` |
+| `np.interp(x, xp, fp)` | `Array.interp(x, xp, fp)` |
+| `np.linalg.solve`, `np.fft.rfft` | `solve` from `linalg`, `rfft` from `fft` |
+| `np.random.Generator(np.random.Philox(key=seed))` | `Philox(seed)` from `random`, which draws the same numbers |
+
+An expression such as `x += alpha * direction` runs as one loop with no temporary arrays,
+where NumPy builds `alpha * direction` first. `(a * b).sum()` and `a.dot(b)` add in NumPy's
+pairwise order, so they keep NumPy's bits too. Integer arithmetic is checked: an `int` array
+that overflows panics, where NumPy wraps around without a word.
+
+## 5. Not built yet
+
+These NumPy habits do not compile today. Each is a gap to be filled, not a design choice, and
+[What builds today](../reference/status.md#arrays) tracks them:
+
+| NumPy | Write instead |
+| --- | --- |
+| `np.sin(a)` and every other function of each element | A loop, or `Array([sin(v) for v in a])` |
+| `np.abs(a)` | A loop; for the largest magnitude, `max(a.max(), -a.min())` |
+| `a.T`, `a.reshape(...)`, `np.concatenate` and `np.stack` of matrices | A loop into an array of the new shape |
+| `np.array(rows)` with `rows` a list of lists in a variable | Write the lists out in the call, or `Array.zeros(shape)`, then one row at a time |
+| `v = a[1:]`, kept | `v = a[1:].copy()` |
+| `a[mask]` on two dimensions | A loop over the rows |
+| `a.sum(axis=(0, 1))`, `keepdims=True` | One axis at a time |
+| `rng.normal()`, `rng.integers()` | `Philox.uniform()` only, for now |
+
+A loop is not the slow path here that it is in Python: it compiles to machine code, as the
+whole-array form does, so writing one costs lines, not speed.
+[Loops that run fast](arrays-and-numbers.md#2-loops-that-run-fast) shows `prange` and `simd`,
+which spread a loop over cores and vector lanes.
+
+## Where to go next
+
+[Arrays](../reference/arrays.md) in the reference gives every array operation with its cost.
+[Arrays and numbers](arrays-and-numbers.md) covers `math`, `random`, `linalg`, `fft` and `stats`
+in programs. [Data, files and plots](data-files-and-plots.md) reads and writes NumPy's `.npy`
+files and text tables.

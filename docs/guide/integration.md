@@ -187,7 +187,8 @@ function has SciPy's name and takes its arguments in SciPy's order. The differen
 | `events=[hit_ground, apex]` with `hit_ground.terminal = True` | `events=marks, terminal=[1, 0]`, where `marks` returns both values as a vector | Version 0 holds no function in a list and no attribute on a function (card 73) |
 | `sol(np.array([0.5, 1.0]))` | `sol(0.5)`, one time a call | Idea I.79 |
 | `method="Radau"`, `"BDF"`, `"LSODA"`, `"RK23"` | `"RK45"` and `"DOP853"` | Radau and BDF are idea I.65, LSODA idea I.66; RK23 is not planned yet |
-| `quad(f, a, b, weight="cos", wvar=w)`, `dblquad`, `nquad` | Not built yet | Roadmap 3.19.5 and 3.19.6 |
+| `quad(f, a, b, weight=kind, wvar=w)` with `kind` in a variable | `weight=` written as a literal, such as `weight="cos"` | The literal picks the QUADPACK routine and `wvar`'s type when compiling ([decision 0065](../decisions/0065-integrate-api.md), card 59) |
+| `dblquad`, `nquad` | Not built yet | Roadmap 3.19.6 |
 | `trapezoid(y, axis=0)` on a 2-D array | Rank-1 samples only | Not built yet |
 
 The values are SciPy's: `quad` and the fixed rules to the bit, `solve_ivp` to about ten digits
