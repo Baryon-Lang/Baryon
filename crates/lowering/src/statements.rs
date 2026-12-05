@@ -245,7 +245,14 @@ impl<'db> Builder<'db> {
             return;
         };
         if self.is_selection(target) {
-            return self.unsupported(statement, "in-place operators on elements an array chooses");
+            let syntax = self.tree.node(statement).operator();
+            let Some(operator) = arithmetic(syntax) else {
+                return self.unsupported(
+                    statement,
+                    &format!("`{}=` on chosen elements", syntax.symbol()),
+                );
+            };
+            return self.selection_augmented(statement, operator, (target, value));
         }
         if self.is_optional_augmented(statement) {
             return self.optional_augmented(statement);

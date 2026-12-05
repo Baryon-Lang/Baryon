@@ -14,7 +14,13 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `gzip.open` and `lzma.open`. An unknown literal, such as `method="RK54"`, is an error that
   lists the values. `quad`'s `weight=`, `wvar=`, `maxp1=` and `limlst=` are keyword-only, as
   every call so far wrote them
-  ([Overloaded library functions](docs/reference/types.md#overloaded-library-functions), decision 0067, roadmap 1.7.19).
+  ([Overloaded library functions](docs/reference/types.md#overloaded-library-functions),
+  decision 0067, roadmap 1.7.19).
+- The elements a mask or positions choose can be given an array, `a[mask] = values`, and
+  changed in place, `a[mask] += 1.0` and `a[positions] *= b`, on rank-1 arrays, as in NumPy:
+  a position that repeats is changed once
+  ([Choosing elements](docs/reference/array-arithmetic.md#choosing-elements), roadmap
+  1.14.11).
 - `Array.concatenate([a, b, …])` joins rank-1 arrays end to end and `Array.stack([a, b, …])`
   makes them the rows of a matrix, as NumPy's `concatenate` and `stack` do. The arrays are
   only read, so each can be used afterwards

@@ -188,6 +188,7 @@ compiles to a plain loop with no list.
 | `v = a[:, 0]`, kept | `v = a[:, 0].copy()` | A view cannot be kept in a name yet; pass it or use it directly |
 | `x[:, None] - x[None, :]` | the same | `x[None]` is written `x[None, :]` |
 | `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same, on a rank-1 array | A mask or positions on a two-dimensional array are not built |
+| `a[mask] = b`, `a[mask] += 1.0`, `a[[0, 0]] += 1` | the same, on a rank-1 array | `b` is an array of `a`'s element type; a repeated position is changed once, as in NumPy |
 | `np.concatenate([a, b])`, `np.stack([a, b])` | `Array.concatenate([a, b])`, `Array.stack([a, b])` | Rank-1 arrays only, of one element type ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
 | `a.T`, `a.reshape(...)` | not built | Copy the elements with a loop into an array of the new shape |
 
