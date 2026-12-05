@@ -420,7 +420,8 @@ def cumsum[T: Number](a: Array[T, 1]) -> Array[T, 1]:
     """`a.cumsum()`: the running sums of a rank-1 array, element `i` being the sum of the
     elements up to and including `a[i]`, added one after another from the left, as NumPy adds
     them, so the last element can differ in its last bits from `a.sum()`, which adds in pairs.
-    A sum of whole numbers that does not fit the element type overflows (decision 0030)."""
+    The result keeps the element type, where NumPy widens integers narrower than `int`, so a
+    sum of whole numbers that does not fit the element type overflows (decision 0030)."""
     result = Array.zeros(len(a), T)
     for i in range(len(a)):
         if i == 0:
@@ -432,7 +433,8 @@ def cumsum[T: Number](a: Array[T, 1]) -> Array[T, 1]:
 
 def cumprod[T: Number](a: Array[T, 1]) -> Array[T, 1]:
     """`a.cumprod()`: the running products of a rank-1 array, multiplied one after another
-    from the left, as NumPy multiplies them. A product of whole numbers that does not fit the
+    from the left, as NumPy multiplies them. The result keeps the element type, where NumPy
+    widens integers narrower than `int`, so a product of whole numbers that does not fit the
     element type overflows as any arithmetic does (decision 0030)."""
     result = Array.zeros(len(a), T)
     for i in range(len(a)):
