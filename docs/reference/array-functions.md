@@ -1,0 +1,324 @@
+# Bytes, printing and functions of arrays
+
+What else works on [arrays](arrays.md): their bytes as numbers, how `print` writes them, the
+math functions, exact sums, interpolation and random numbers.
+[What builds today](status.md#arrays) says which parts the compiler builds into programs yet.
+## Bytes as numbers
+
+A binary format, such as a record from an instrument or a block of a compressed file, arrives
+as bytes: an `Array[u8, 1]`. `Array.frombuffer` reads those bytes as numbers in one step, and
+`a.tobytes()` gives an array's numbers as bytes, with NumPy's names
+([decision 0036](../decisions/0036-files-and-processes.md), as amended).
+
+| Call | Result | What it does |
+| --- | --- | --- |
+| `Array.frombuffer(data, dtype)` | `Array[dtype, 1]` | reads every element in `data` |
+| `Array.frombuffer(data, dtype, count=n, offset=k)` | `Array[dtype, 1]` | skips `k` bytes, then reads `n` elements |
+| `a.tobytes()` | `Array[u8, 1]` | gives every element of `a` as bytes |
+
+```python
+def main() -> None:
+    readings = Array([1.5, -2.25, 1.0e300])
+    raw = readings.tobytes()
+    print(len(raw))                                       # 24
+    print(Array.frombuffer(raw, f64))                     # [ 1.50e+000 -2.25e+000  1.00e+300]
+    print(Array.frombuffer(raw, f64, count=1, offset=8))  # [-2.25]
+    halves: Array[u32, 1] = Array.frombuffer(raw, count=2)
+    print(halves)                                         # [         0 1073217536]
+```
+
+- **The bytes are the elements as they lie in memory**, lowest byte first on every platform
+  Baryon supports, which is what `numpy.frombuffer` reads and `numpy.ndarray.tobytes` gives
+  there, and what `a.tofile` writes. Each call costs one allocation and one copy of the bytes,
+  with no work per element.
+- **Both copy.** `numpy.frombuffer` gives a view that shares the buffer's memory. A Baryon
+  array owns its memory, so `frombuffer` gives a new array: changing it leaves `data` as it
+  was, and `data` may be dropped first. This is the one difference from NumPy.
+- **The element type** is `dtype`; with none it is the type the context needs, as for `halves`
+  above; otherwise `f64`, as in NumPy. It is a type every pattern of bytes is a value of: a
+  number, a `bool`, a `Fixed` array of them or a `Copy` struct of them, as for
+  [`Array.fromfile`](files-and-processes.md#array-files). A byte read as a `bool` is `True`
+  unless it is 0. `tobytes` takes an array of the same element types, of any rank.
+- **`offset` is in bytes and `count` in elements**, as in NumPy. With no `count` the call
+  reads every element from the offset to the end of `data`.
+- **A view gives and reads only its own elements.** `grid[:, 0].tobytes()` is one column's
+  bytes, in row-major order, and `Array.frombuffer(data[::2], u16)` reads every other byte.
+- **Out of range is a panic**, as for a slice: an `offset` below 0 or past the end of `data`
+  panics with `` `Array.frombuffer` offset out of range ``, and a `count` of more elements
+  than the bytes after the offset hold with `` `Array.frombuffer` count out of range ``. For
+  now, bytes after the offset that are not a whole number of elements, with no `count`, panic
+  too, where NumPy raises `ValueError`. Neither call has a `Raises`.
+
+## Printing
+
+`print` writes an `Array` or a `Fixed` array exactly as NumPy's `print` writes an `ndarray` with
+its default options, so a script ported from NumPy prints the same lines
+([decision 0033](../decisions/0033-printing-arrays.md)):
+
+```python
+def main():
+    a = Array([1.0, 2.5, 0.1 + 0.2])
+    print(a)
+    grid = Array.zeros((2, 3))
+    grid[1, 2] = -7.0
+    print(grid)
+    print(Array.fill(2000, 1.5))
+```
+
+prints
+
+```text
+[1.  2.5 0.3]
+[[ 0.  0.  0.]
+ [ 0.  0. -7.]]
+[1.5 1.5 1.5 ... 1.5 1.5 1.5]
+```
+
+The rules are NumPy's:
+
+- **One format per array.** All elements share one width, so columns line up. Floats show
+  their fewest digits, at most 8 after the point, so `0.1 + 0.2` prints `0.3`; a whole number
+  keeps its point, `1.`. Floats switch to scientific notation, `1.e-05`, when the largest
+  magnitude reaches 10⁸ (10⁶ for `f32`), the smallest is below 10⁻⁴, or the largest is more
+  than 1000 times the smallest. Integers print plain, `[1 2 3]`; `bool` as `[ True False]`; a
+  complex number as `1.+2.j`.
+- **Rows on their own lines.** Each row of a matrix starts a line, and a rank-3 array leaves a
+  blank line between its blocks. A row too long for 75 characters wraps.
+- **Huge arrays are summarized.** An array of more than 1000 elements shows only the first and
+  last 3 positions along each dimension, with `...` between, however large it is.
+- **An empty array** prints `[]`, whatever its shape.
+
+Inside a tuple or a struct an array prints the same way, `Grid(cells=[1. 2. 3.])`, not as
+NumPy's `repr` writes it. A `list` keeps Python's form, `[1.0, 2.5]`. A view prints the elements
+it sees: `print(a[::-1])` writes them reversed. To see every digit of an element, print the
+element itself: `print(a[2])` writes `0.30000000000000004`. Arrays of `bool`, integers, floats
+and complex numbers print; an array of `str` or of structs does not build yet.
+
+Cost: one call into the runtime, which reads and formats at most 1000 elements, however large
+the array.
+
+## Math functions
+
+Mathematical functions from `math`, such as `sqrt` and `exp`, apply to numbers. Their element-wise
+forms on arrays arrive with roadmap 1.14. These are the functions of Python's `math` module for
+real numbers, with Python's names:
+
+| Kind | Functions |
+| --- | --- |
+| Powers and roots | `sqrt(x)`, `cbrt(x)`, `pow(x, y)`, `hypot(x, y)` |
+| Exponentials and logarithms | `exp(x)`, `exp2(x)`, `expm1(x)`, `log(x)`, `log(x, base)`, `log2(x)`, `log10(x)`, `log1p(x)` |
+| Trigonometry, in radians | `sin(x)`, `cos(x)`, `tan(x)`, `asin(x)`, `acos(x)`, `atan(x)`, `atan2(y, x)`, `degrees(x)`, `radians(x)` |
+| Hyperbolic functions | `sinh(x)`, `cosh(x)`, `tanh(x)`, `asinh(x)`, `acosh(x)`, `atanh(x)` |
+| Special functions | `erf(x)`, `erfc(x)`, `gamma(x)`, `lgamma(x)` |
+| Sign, remainder and fused multiply-add | `fabs(x)`, `copysign(x, y)`, `fmod(x, y)`, `fma(x, y, z)` |
+| Rounding to an `int` | `floor(x)`, `ceil(x)`, `trunc(x)` |
+| Tests, giving a `bool` | `isnan(x)`, `isinf(x)`, `isfinite(x)` |
+
+`expm1(x)` and `log1p(x)` stay accurate when `x` is close to zero, where `exp(x) - 1` and
+`log(1 + x)` lose every digit. `fma(x, y, z)` is `x * y + z` rounded once. `fmod(x, y)` keeps the
+sign of `x`, as C's does, where `x % y` takes the sign of `y`, as Python's does: `fmod(-7.5, 2.0)`
+is `-1.5` and `-7.5 % 2.0` is `0.5`. `lgamma` is safe to call from a `prange` loop.
+
+The functions of integers alone, such as `gcd`, `factorial` and `isqrt`, and `prod` come later
+in the standard library (roadmap 1.13).
+
+The constants `pi`, `e`, `tau`, `inf` and `nan` are each an `f64` with Python's value.
+
+Most return a float. An `f32` or `f64` argument keeps its type, so `sqrt` of an `f32` is an
+`f32`, as `numpy.sqrt` gives. An integer converts to `f64` first, so `sqrt(2)` is
+`1.4142135623730951`, as in Python. `pow(x, y)` mixes its arguments as `x ** y` does, so
+`pow(x, 0.5)` on an `f32` stays `f32`, and `pow` of an `f32` and an `f64` is an error that asks for
+a conversion. `fma` and the other functions of two or three numbers mix the same way. `floor`,
+`ceil` and `trunc` return an `int`, as in Python, and panic when the result does not fit in one,
+as every conversion of a float to an integer does; `isnan`, `isinf` and `isfinite` return a
+`bool`:
+
+```python
+from math import atan2, degrees, floor, sqrt
+
+
+def rms(total: f64, n: int) -> f64:
+    return sqrt(total / n)
+
+
+def bearing(dx: f64, dy: f64) -> f64:
+    return degrees(atan2(dy, dx))
+
+
+def cell(x: f64, width: f64) -> int:
+    return floor(x / width)
+```
+
+They and float `**` follow IEEE 754 and the C math library, as NumPy does, never raising and never
+returning a complex number. This is the rule [float division by zero](types.md#numbers) already
+follows:
+
+| Expression | Python | Here |
+| --- | --- | --- |
+| `sqrt(-1.0)` | `ValueError` | `nan` |
+| `log(0.0)` | `ValueError` | `-inf` |
+| `atanh(1.0)` | `ValueError` | `inf` |
+| `fmod(1.0, 0.0)` | `ValueError` | `nan` |
+| `log(-1.0)` | `ValueError` | `nan` |
+| `(-8.0) ** (1 / 3)` | a complex number | `nan` |
+| `(-8.0) ** 3.0` | `-512.0` | `-512.0` |
+| `0.0 ** -1.0` | `ZeroDivisionError` | `inf` |
+
+A negative base with a whole-number exponent gives a real result, as in Python. `x ** y` on
+floats is C's `pow(x, y)`. `**` on integers needs a non-negative exponent; a negative one panics.
+
+### Exact sums
+
+`fsum(values)` adds a `list[f64]` or an `Array[f64, 1]` as if with infinite precision and rounds
+the result once, to the nearest `f64`, as Python's `math.fsum` does (Shewchuk's algorithm). No
+digit is lost to cancellation, however large the terms and in whatever order they come:
+
+```python
+from math import fsum
+
+
+def total_energy(kinetic: list[f64], potential: list[f64]) -> f64:
+    return fsum(kinetic) + fsum(potential)
+```
+
+| `a` | `a.sum()` | `fsum(a)` |
+| --- | --- | --- |
+| `Array([1e100, 1.0, -1e100])` | `0.0` | `1.0` |
+| `Array([1.0, 1e-16, 1e-16, 1e-16])` | `1.0` | `1.0000000000000002` |
+
+`sum` of the list `[1e100, 1.0, -1e100]` is `1.0` as well, since a list's float `sum` is
+compensated as CPython 3.12's is. That compensation catches most cancellation, but only `fsum`
+is exact for every input.
+
+Use it where terms cancel: an energy summed over a long orbital integration, a residual, the
+check of a result computed another way. `sum` is the fast default: it compensates a list's sum
+and adds an array's [pairwise](array-methods.md#the-order-sum-adds-in),
+which is accurate enough for most data but can still lose digits when large terms cancel.
+`fsum` costs about twelve float operations per element for numbers of like size, which it adds
+exactly as two floats, with no memory. Numbers too far apart for that are added a second time
+as partial sums, about six float operations per element for each partial it keeps, a few for
+typical data, in one small list. The result is the same bits either way.
+
+A list display such as `fsum([1, 2.5])` reads its numbers as `f64`s, as Python converts them.
+Other element types are an error that asks for a conversion: `f64(n)` of each `int`. A table,
+`Array[f64, 2]`, is summed one row at a time.
+
+Infinities and NaN give their IEEE 754 sum, as the [other `math` functions](#math-functions) do,
+where Python raises:
+
+| Expression | Python | Here |
+| --- | --- | --- |
+| `fsum([inf, 1.0])` | `inf` | `inf` |
+| `fsum([inf, -inf])` | `ValueError` | `nan` |
+| `fsum([1e308, 1e308, -1e308])` | `OverflowError` | `inf` |
+
+The last row is a sum whose running total overflows although the exact sum, `1e308`, is an
+`f64`; both languages give up on it.
+
+### Double-double floats
+
+`f64x2` holds a value as the unevaluated sum of two `f64`s, `hi + lo`, for about 32 significant
+digits where an `f64` has 16 ([decision 0051](../decisions/0051-double-double-floats.md)). Use it
+for the few lines that need the digits: the residual of an ill-conditioned solve, a long
+accumulation, a check of an `f64` result. Each operation costs about 5 to 20 `f64` operations;
+the range stays an `f64`'s.
+
+```python
+from math import f64x2
+
+
+def residual(a: f64, x: f64, b: f64) -> f64:
+    """`b - a * x` with the product kept exact, then rounded once."""
+    product = f64x2.of(a).mul(f64x2.of(x))
+    return f64x2.of(b).sub(product).to_f64()
+```
+
+`f64x2.of(x)` makes one from an `f64`, exactly, as the constructor `f64x2(x, 0.0)` does. It
+holds that `f64` and nothing more: `f64x2.of(0.1)` is the `f64` nearest 0.1, and
+`f64x2.of(1.0).div(f64x2.of(10.0))` is 0.1 to 32 digits. Until a struct can define operators
+([decision 0058](../decisions/0058-operators-are-dunder-methods.md), roadmap 3.34), the
+operations are methods, each taking and returning an `f64x2`, so `a * b + c` is written
+`a.mul(b).add(c)`:
+
+| Method | Gives |
+| --- | --- |
+| `a.add(b)`, `a.sub(b)`, `a.mul(b)`, `a.div(b)` | `a + b`, `a - b`, `a * b`, `a / b` |
+| `a.sqrt()`, `a.neg()`, `a.abs()` | The square root, `-a`, `abs(a)` |
+| `a.eq(b)`, `a.ne(b)`, `a.lt(b)`, `a.le(b)`, `a.gt(b)`, `a.ge(b)` | `==`, `!=`, `<`, `<=`, `>`, `>=` as a `bool` |
+| `a.to_f64()` | The value rounded to an `f64` |
+| `a.to_str()` | 31 significant digits: `f64x2.of(2.0).sqrt().to_str()` is `1.414213562373095048801688724210e+00` |
+
+Each operation is accurate to a few units of 2**-104, about 1e-32 relative; the last digit of
+`to_str` can be one off. An infinite or NaN result is the one an `f64` would give, and `sqrt` of
+a negative value is NaN, as for the other `math` functions. `f64x2` is `Copy`. `print(a)` writes
+its two fields; print `a.to_str()` for the decimal value. Keep `f64x2` code out of
+`with fastmath:`, whose reordering silently removes the extra digits.
+
+## Interpolation
+
+`Array.interp(x, xp, fp)` is NumPy's `interp`: the piecewise linear interpolation of the points
+`(xp[i], fp[i])` at each element of `x`, as a new `Array[f64, 1]`
+([decision 0069](../decisions/0069-interpolate-api.md)). Each value has the bits
+`numpy.interp` gives, so a test can compare with NumPy using `==`.
+
+```python
+def temperature_at(times: Array[f64, 1]) -> Array[f64, 1]:
+    """Temperatures read every 6 hours, interpolated at `times`, in hours."""
+    hours = Array([0.0, 6.0, 12.0, 18.0, 24.0])
+    celsius = Array([4.1, 3.2, 11.8, 9.5, 4.4])
+    return Array.interp(times, hours, celsius)
+```
+
+- `xp` must increase. That is not checked, as NumPy does not check it; points out of order give
+  values that mean nothing.
+- Below `xp[0]` the result is `left`, by default `fp[0]`, and above the last point it is
+  `right`, by default the last value: `Array.interp(x, xp, fp, left=0.0, right=0.0)`.
+- With `period=`, `x` and `xp` are taken modulo the period, for angles or times of day, and `xp`
+  need not be sorted. `left` and `right` are ignored then, as in NumPy.
+- A NaN in `x` gives NaN.
+- `xp` and `fp` of different lengths, an empty `xp`, or `period=0.0` panic with NumPy's message
+  where NumPy raises `ValueError`, as [decision 0040](../decisions/0040-linear-algebra-and-fft.md)
+  does for shapes that do not fit.
+
+Differences from NumPy:
+
+- `x` must be an array. NumPy also takes one number and gives one back. Here, write
+  `Array.interp(Array([t]), xp, fp)[0]` until functions apply element by element (idea I.61).
+- Complex `fp` is not built yet.
+
+Cost: a bisection of `xp` for each element of `x`, so `O(len(x) * log(len(xp)))`, and one new
+array as long as `x`. With `period=`, `xp` is also sorted into a copy.
+
+## Random numbers
+
+`random.Philox` is a counter-based random number generator: the numbers of stream `k` of a seed
+are a fixed function of the seed, `k` and how many came before, so a run is reproducible and
+parallel streams never share state ([decision 0028](../decisions/0028-philox-random-numbers.md)).
+
+- `Philox(seed, stream=0)` makes a generator. `seed` and `stream` are `int`s; a negative one
+  panics.
+- `generator.uniform()` draws the next `f64` in `[0, 1)`. It changes the generator, so
+  `generator` must be a variable or an `InOut` parameter.
+- `Philox` is also the generator's type, so a function takes one as
+  `def walk(generator: InOut[Philox]) -> f64:`, or `random.Philox` after `import random`.
+
+A `Philox` moves; it is not a copy type, so two values can never draw the same numbers by
+accident. Give each `prange` chunk its own stream, as the
+[Monte Carlo example](../examples/monte_carlo_pi.byn) does:
+
+```python
+from random import Philox
+
+
+def mean_of_draws(seed: int, n: int) -> f64:
+    generator = Philox(seed, stream=0)
+    total = 0.0
+    for _ in range(n):
+        total += generator.uniform()
+    return total / n
+```
+
+The numbers are NumPy's, bit for bit: `Philox(seed, stream=k)` draws what
+`numpy.random.Generator(numpy.random.Philox(key=seed).jumped(k)).random()` draws. NumPy's
+`Philox(seed)` without `key=` hashes the seed first, so it draws different numbers. More
+distributions and generators come with the standard library (roadmap 1.14).

@@ -23,10 +23,10 @@ These are NumPy 2.5's default print options, checked by running it. Roadmap D.17
 
 What bears on the choice:
 
-- **Arrays here already follow NumPy, not Python lists.** `a.sum()` adds in NumPy's pairwise
-  order so it gives `numpy.sum`'s bits ([Arrays](../reference/arrays.md#the-order-sum-adds-in)),
-  and `random.Philox` gives NumPy's numbers ([0028](0028-philox-random-numbers.md)). A
-  physicist porting a NumPy script compares its output line by line with the old one.
+- **Arrays here already follow NumPy, not Python lists.** `a.sum()` adds in NumPy's pairwise order
+  so it gives `numpy.sum`'s bits ([Arrays](../reference/array-methods.md#the-order-sum-adds-in)),
+  and `random.Philox` gives NumPy's numbers ([0028](0028-philox-random-numbers.md)). A physicist
+  porting a NumPy script compares its output line by line with the old one.
 - **Arrays can be huge.** The language exists to make enormous arrays routine. Printing one by
   mistake, or to look at its corners, must not write 10⁸ numbers. NumPy summarizes any array of
   more than 1000 elements to its first and last three along each axis; Python's list form has no

@@ -117,7 +117,7 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - `Array.frombuffer(data, dtype, count=, offset=)` reads bytes held in an `Array[u8, 1]` as an
   array of numbers, and `a.tobytes()` gives an array's elements as bytes, with NumPy's names.
   Both copy, where NumPy's `frombuffer` gives a view
-  ([Bytes as numbers](docs/reference/arrays.md#bytes-as-numbers)).
+  ([Bytes as numbers](docs/reference/array-functions.md#bytes-as-numbers)).
 - Parquet files move their numbers with those two calls: reading a million rows of fifteen
   columns is 4 to 8% faster and writing them about 10%, and a NaN keeps its sign and the rest
   of its bits through `to_parquet` and back
@@ -300,7 +300,7 @@ A value that is absent is `None`, kept apart from the float `NaN`, as pandas kee
   ([decision 0065](docs/decisions/0065-integrate-api.md)): `integrate.quad` on finite and infinite
   intervals, QUADPACK's QAGS, QAGI and, with `points=`, QAGP; and the fixed rules `trapezoid`,
   `cumulative_trapezoid`, `simpson` and `romb`, with SciPy's bits.
-- **[Interpolation](docs/reference/arrays.md#interpolation)**: `Array.interp`, NumPy's
+- **[Interpolation](docs/reference/array-functions.md#interpolation)**: `Array.interp`, NumPy's
   one-dimensional linear interpolation, with NumPy's bits. The rest of `scipy.interpolate` is
   planned ([decision 0069](docs/decisions/0069-interpolate-api.md)).
 - **Matrix products through BLAS**: with
@@ -451,11 +451,11 @@ The [beginner's guide](docs/guide/README.md#1-install-baryon) shows both ways:
   pass them to read-only and `InOut` parameters, use them in whole-array arithmetic, and assign
   into them with `=` and `+=`, including `forces[a:b] += v` in a `prange` loop with
   `accumulate=`.
-- **Arrays as NumPy has them**: [broadcasting](docs/reference/arrays.md#broadcasting) between arrays
-  of different ranks, new axes with `None`, comparisons that give arrays of `bool`s, `a[mask]` and
-  `a[positions]`, `sum`, `min` and `max` along an axis, `mean`, `var` and `std` with NumPy's bits,
-  `argsort`, `unique` and `nunique`, the matrix product `@`, and `print(a)` in [NumPy's
-  form](docs/decisions/0033-printing-arrays.md).
+- **Arrays as NumPy has them**: [broadcasting](docs/reference/array-arithmetic.md#broadcasting)
+  between arrays of different ranks, new axes with `None`, comparisons that give arrays of `bool`s,
+  `a[mask]` and `a[positions]`, `sum`, `min` and `max` along an axis, `mean`, `var` and `std` with
+  NumPy's bits, `argsort`, `unique` and `nunique`, the matrix product `@`, and `print(a)` in
+  [NumPy's form](docs/decisions/0033-printing-arrays.md).
 - **Arrays of text**, `Array[str, 1]` ([text arrays](docs/reference/text-arrays.md)): built from a
   list, sliced, masked, compared, sorted, searched with `in` and printed as NumPy prints them.
 - **Complex numbers**: `complex128` (`complex`) and `complex64`, `2j` literals, arithmetic,
