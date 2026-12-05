@@ -139,7 +139,9 @@ class PPoly(Struct):
         return total * sign
 
 
-def _find_interval(x: Array[f64, 1], point: f64, previous: int, extrapolate: bool) -> int:
+def find_interval_ascending(
+    x: Array[f64, 1], point: f64, previous: int, extrapolate: bool
+) -> int:
     """The interval of the breakpoints `x` that holds `point`, SciPy's `find_interval`: the `i`
     with `x[i] <= point < x[i + 1]`, the last interval for `point == x[-1]`, the first or last
     for a point outside when extrapolating, and -1 for NaN or a point outside otherwise. The
@@ -201,8 +203,8 @@ def _piece(s: f64, c: Array[f64, 2], interval: int, nu: int) -> f64:
 
 def _evaluate(c: Array[f64, 2], x: Array[f64, 1], point: f64, nu: int, extrapolate: bool) -> f64:
     """The `nu`-th derivative of the piecewise polynomial `c` on `x` at `point`, SciPy's
-    `_ppoly.evaluate` for one point: NaN where `_find_interval` finds none."""
-    interval = _find_interval(x, point, 0, extrapolate)
+    `_ppoly.evaluate` for one point: NaN where `find_interval_ascending` finds none."""
+    interval = find_interval_ascending(x, point, 0, extrapolate)
     if interval < 0:
         return nan
     return _piece(point - x[interval], c, interval, nu)
@@ -212,8 +214,8 @@ def _integrate(c: Array[f64, 2], x: Array[f64, 1], a: f64, b: f64, extrapolate: 
     """The integral of the piecewise polynomial `c` on `x` from `a` to `b`, `a <= b`, SciPy's
     `_ppoly.integrate`: each piece's antiderivative at its two ends, summed piece by piece.
     NaN when a bound has no interval."""
-    first = _find_interval(x, a, 0, extrapolate)
-    last = _find_interval(x, b, 0, extrapolate)
+    first = find_interval_ascending(x, a, 0, extrapolate)
+    last = find_interval_ascending(x, b, 0, extrapolate)
     if first < 0 or last < 0:
         return nan
     total = 0.0
@@ -232,7 +234,7 @@ def _fix_continuity(c: InOut[Array[f64, 2]], x: Array[f64, 1], order: int):
     k = c.shape[0]
     for i in range(1, len(x) - 1):
         point = x[i]
-        interval = _find_interval(x, point, i, True)
+        interval = find_interval_ascending(x, point, i, True)
         for derivative in range(order, -1, -1):
             value = _piece(point - x[interval - 1], c, interval - 1, derivative)
             factorial = 1.0

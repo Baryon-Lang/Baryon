@@ -64,6 +64,7 @@ mod frame_stack;
 mod frames;
 mod fusion;
 mod generic_methods;
+mod grid;
 mod guide;
 mod gzip_open;
 mod h5by;

@@ -10,8 +10,9 @@ of B-splines, with `make_interp_spline`, which builds one of any degree through 
 and `make_lsq_spline` and `make_smoothing_spline`, which fit one to noisy data (roadmap
 3.21.3); and FITPACK's `splrep` and `splev`, which fit a smoothing spline with as few knots as
 the data allow and evaluate it, with the same fit as an object in `UnivariateSpline`,
-`InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4). NumPy's linear
-interpolation is [`Array.interp`](arrays.md#interpolation).
+`InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4); and
+`RegularGridInterpolator` and `interpn`, which interpolate data on a 2-D grid (roadmap 3.21.5).
+NumPy's linear interpolation is [`Array.interp`](arrays.md#interpolation).
 
 | Class | What it is | SciPy |
 | --- | --- | --- |
@@ -28,6 +29,8 @@ interpolation is [`Array.interp`](arrays.md#interpolation).
 | `UnivariateSpline(x, y, w=None, bbox=[], k=3, s=None, ext=0, check_finite=False)` | FITPACK's smoothing spline as an object | `scipy.interpolate.UnivariateSpline` |
 | `InterpolatedUnivariateSpline(x, y, w=None, bbox=[], k=3, ext=0, check_finite=False)` | FITPACK's interpolating spline, `s = 0` | `scipy.interpolate.InterpolatedUnivariateSpline` |
 | `LSQUnivariateSpline(x, y, t, w=None, bbox=[], k=3, ext=0, check_finite=False)` | FITPACK's least-squares spline on given interior knots | `scipy.interpolate.LSQUnivariateSpline` |
+| [`RegularGridInterpolator(points, values, method="linear", bounds_error=True, fill_value=nan)`](#regulargridinterpolator-and-interpn) | The interpolant on a 2-D grid, called on one point `(x, y)` | `scipy.interpolate.RegularGridInterpolator` |
+| `interpn(points, values, xi, method="linear", bounds_error=True, fill_value=nan)` | The same interpolant at one point, a function | `scipy.interpolate.interpn` |
 
 An interpolator is built by calling its class with the data, as in SciPy: its
 [`__init__`](types.md#__init__) computes every coefficient, so the program never sees a half-built
@@ -379,6 +382,56 @@ The fit starts with room for `max(len(x) // 2, 2 * k + 2)` knots, and fits again
 `len(x) + k + 1` when that is not enough, as SciPy does. Knots, coefficients, residuals, values
 and integrals have SciPy's bits.
 
+## `RegularGridInterpolator` and `interpn`
+
+`RegularGridInterpolator((x, y), values)` interpolates data on a rectilinear grid: the points
+`(x[i], y[j])` for two axes `x` and `y`, each strictly ascending or strictly descending, evenly
+spaced or not. `values[i, j]` is the data at `(x[i], y[j])`, so `values` has shape
+`(len(x), len(y))`. A call on one point, `rgi((px, py))`, gives one `f64`. `interpn(points,
+values, xi)` builds the interpolator and calls it once; build a `RegularGridInterpolator` when
+there are many points to query, since each `interpn` copies the values.
+
+| `method` | What a point gives |
+| --- | --- |
+| `"linear"`, the default | The bilinear interpolant: the four corners of the point's cell, each weighted by how near the point is to it |
+| `"nearest"` | The value at the nearest grid point; a point exactly halfway between two takes the lower one |
+
+A call can pass its own `method`, `rgi((px, py), "nearest")`, for that one point. A point
+outside the grid panics while `bounds_error=True`, the default. With `bounds_error=False` it
+gives `fill_value`, NaN by default, or with `fill_value=None` the nearest cell's interpolant
+carried on past the edge. A NaN coordinate gives NaN, or panics while `bounds_error=True`, as
+in SciPy. An axis of one point is allowed: the interpolant is then a line along the other axis,
+or one value.
+
+```python
+from interpolate import RegularGridInterpolator
+
+
+def main():
+    # Air temperature, in kelvin, at three heights (km) and four latitudes (degrees).
+    height = Array([0.0, 1.0, 3.0])
+    latitude = Array([0.0, 30.0, 60.0, 90.0])
+    kelvin: Array[f64, 2] = Array.zeros((3, 4))
+    for i in range(3):
+        for j in range(4):
+            kelvin[i, j] = 300.0 - 6.5 * height[i] - 0.5 * latitude[j]
+    grid = (height, latitude)
+    temperature = RegularGridInterpolator(grid, kelvin)
+    print(f"at 2 km, 45 degrees: {temperature((2.0, 45.0)):.2f} K")
+    print(f"nearest grid point: {temperature((2.0, 45.0), 'nearest'):.2f} K")
+```
+
+`points` is a tuple of two arrays, and building the tuple moves the arrays into it. Keep the
+tuple in a variable, as `grid` above, to build several interpolators from it, or build it
+from copies, `(x.copy(), y.copy())`, to go on using `x` and `y`. The interpolator holds its own
+copy of the grid, ascending, as `rgi.grid`, and of the values, reversed along any descending
+axis, as `rgi.values`, as SciPy's does.
+
+Grids of three or more dimensions wait for functions generic over an array's rank
+([decision 0069](../decisions/0069-interpolate-api.md) point 4). The spline methods,
+`"slinear"`, `"cubic"`, `"quintic"` and `"pchip"`, and `interpn`'s `"splinef2d"`, are not built
+yet, and panic saying so. Values and indices have SciPy's bits.
+
 ## Outside the breakpoints
 
 With `extrapolate=True`, the default, a point before `x[0]` or after `x[-1]` is read from the
@@ -429,12 +482,20 @@ SciPy raises `ValueError` ([decision 0069](../decisions/0069-interpolate-api.md)
   other than two values, `k` outside 1 to 5, no more points than `k`, a negative `s`, an
   `ext` outside 0 to 3, NaN or infinity with `check_finite=True`, and for
   `LSQUnivariateSpline` interior knots that do not increase strictly or that FITPACK's `fpchec`
-  rejects.
+  rejects;
+- for `RegularGridInterpolator` and `interpn`, an unknown `method`, an axis that is neither
+  strictly ascending nor strictly descending, an axis whose length differs from `values`' along
+  it, or a point outside the grid while `bounds_error=True`. An axis with no points panics too,
+  where SciPy raises `IndexError` or reads past the end of the axis.
 
 `splrep` and `splev` panic with SciPy's message where SciPy raises `TypeError` too.
 
 ## Differences from SciPy
 
+- `RegularGridInterpolator` and `interpn` take a 2-D grid, and a call takes one point `(x, y)`
+  and gives an `f64`, where SciPy gives an array of shape `(1,)`. Their `method`,
+  `bounds_error` and `fill_value` may be passed by position, and SciPy's `solver`,
+  `solver_args` and `nu` are not built yet.
 - A call takes one `f64` and gives one `f64`. SciPy also takes an array and gives an array, and
   gives a 0-d array for one number. Calling on an array waits for functions that apply element
   by element (idea I.61).
