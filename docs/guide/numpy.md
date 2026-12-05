@@ -251,7 +251,6 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 
 | NumPy | Write instead |
 | --- | --- |
-| `np.abs(a)` of an integer array | A loop; for the largest magnitude, `max(a.max(), -a.min())` |
 | `a.T`, `a.reshape(...)` | A loop into an array of the new shape |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
 | `m[m > 0.0] = 0.0` on two dimensions | A loop over the elements |
