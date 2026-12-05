@@ -251,12 +251,12 @@ def main():
     assert_eq!(
         stderr(&output),
         "\
-error: `RK54` is not a method of `solve_ivp`
+error: `\"RK54\"` is not a `method` that `solve_ivp` takes
  --> main.byn:9:55
   |
 9 |     result = solve_ivp(decay, (0.0, 1.0), 1.0, method=\"RK54\")
-  |                                                       ^^^^^^ unknown method
-  = note: the methods built are \"RK45\", \"DOP853\"
+  |                                                       ^^^^^^ not one of the listed values
+  = note: `method` takes \"RK45\", \"DOP853\"
 
 "
     );

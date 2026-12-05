@@ -1,0 +1,89 @@
+"""The gzip header and trailer for `gzip` (RFC 1952), split from `gzip.byn` to keep that file
+under 500 lines: where a member's deflate stream starts, the 32-bit words of its trailer, and
+Python's messages for a header that is not gzip's or is cut short. The compiler reads this file
+for `gzip`; a program cannot import it.
+"""
+
+from os import ErrorKind
+
+
+def ended() -> str:
+    """The message of Python's `EOFError` for a member cut short, in its header or after it."""
+    return "Compressed file ended before the end-of-stream marker was reached"
+
+
+def header(data: Array[u8, 1]) -> Raises[int, OSError]:
+    """The position of the deflate stream after the gzip header that starts `data`, which is
+    not empty, read as Python's `gzip._read_gzip_header` reads it: the extra field, file name,
+    comment and header CRC are skipped, not checked. Raises `OSError` with Python's message for
+    a header that is not gzip's, names another method or is cut short."""
+    if len(data) < 2 or data[0] != 31 or data[1] != 139:
+        raise OSError(
+            ErrorKind.INVALID_DATA,
+            i32(0),
+            "Not a gzipped file (" + bytes_repr(data, min(2, len(data))) + ")",
+            "",
+        )
+    if len(data) < 10:
+        raise OSError(ErrorKind.INVALID_DATA, i32(0), ended(), "")
+    if data[2] != 8:
+        raise OSError(ErrorKind.INVALID_DATA, i32(0), "Unknown compression method", "")
+    flags = int(data[3])
+    position = 10
+    if flags & 4 != 0:
+        if position + 2 > len(data):
+            raise OSError(ErrorKind.INVALID_DATA, i32(0), ended(), "")
+        position += 2 + int(data[position]) + (int(data[position + 1]) << 8)
+        if position > len(data):
+            raise OSError(ErrorKind.INVALID_DATA, i32(0), ended(), "")
+    for flag in [8, 16]:
+        if flags & flag != 0:
+            while position < len(data) and data[position] != 0:
+                position += 1
+            position = min(position + 1, len(data))
+    if flags & 2 != 0:
+        position += 2
+        if position > len(data):
+            raise OSError(ErrorKind.INVALID_DATA, i32(0), ended(), "")
+    return position
+
+
+def word(data: Array[u8, 1], position: int) -> int:
+    """The little-endian 32-bit number in `data[position:position + 4]`."""
+    word = 0
+    for i in range(4):
+        word |= int(data[position + i]) << (8 * i)
+    return word
+
+
+def bytes_repr(data: Array[u8, 1], count: int) -> str:
+    """The first `count` bytes of `data` as Python's `repr` writes a `bytes`, such as `b'PK'`
+    or `b'\\x1f\\x8c'`: single quotes unless the bytes hold a `'` and no `"`, printable ASCII
+    as itself, `\\t`, `\\n`, `\\r` and `\\\\` escaped, and every other byte as `\\x` and two hex
+    digits."""
+    has_single = False
+    has_double = False
+    for i in range(count):
+        has_single = has_single or data[i] == 39
+        has_double = has_double or data[i] == 34
+    quote = '"' if has_single and not has_double else "'"
+    printable = (
+        " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        + "[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    )
+    text = "b" + quote
+    for i in range(count):
+        byte = int(data[i])
+        if byte == 9:
+            text = text + "\\t"
+        elif byte == 10:
+            text = text + "\\n"
+        elif byte == 13:
+            text = text + "\\r"
+        elif byte == 92 or (byte == 39 and quote == "'"):
+            text = text + "\\" + printable[byte - 32]
+        elif byte >= 32 and byte < 127:
+            text = text + printable[byte - 32]
+        else:
+            text = text + f"\\x{byte:02x}"
+    return text + quote

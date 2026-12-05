@@ -6,8 +6,8 @@ Roadmap: 1.9.12
 
 ## Context
 
-The reference ([Functions as arguments](../reference/types.md#functions-as-arguments)) promises
-two things about a parameter of type `Callable[[f64, Vec3], Vec3]`:
+The reference ([Functions as arguments](../reference/function-types.md#functions-as-arguments))
+promises two things about a parameter of type `Callable[[f64, Vec3], Vec3]`:
 
 - In version 0, the argument is the name of a module-level function, not a closure.
 - The compiler makes one copy of the receiving function per function passed to it, so the call

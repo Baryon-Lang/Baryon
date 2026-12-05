@@ -124,14 +124,16 @@ This writes the 11,600-byte table as an xz file, reads it back and prints `11600
   end of a function or when its variable is given a new value, is closed then and written out,
   as in CPython ([decision 0063](../decisions/0063-drop-hooks.md)). An error writing it there
   cannot be raised, so it ends the program with a panic; `with` or `close()` raises it instead.
-- **Text modes.** `"rt"`, `"wt"`, `"at"` and `"xt"`, written as a literal, give an
-  `LZMATextFile`, which reads and writes `str` as UTF-8 as the
+- **Text modes.** `"rt"`, `"wt"`, `"at"` and `"xt"`, written as a literal, pick the text
+  overload of `open` ([decision 0067](../decisions/0067-library-overloading.md), amendment of
+  2026-12-05) and give an `LZMATextFile`, which reads and writes `str` as UTF-8 as the
   [gzip text modes](compression.md#text-modes) do: `read()`, `readline()`, `readlines()`,
   `for line in f:` and `write(text)`. It decodes the whole file at its first read.
 - **Errors.** `read` on a file opened to write raises `OSError` `File not open for reading`,
   and `write` on one opened to read `File not open for writing`, Python's messages. Either on a
-  closed file raises `ValueError` `I/O operation on closed file`, and any other mode raises
-  `ValueError` `Invalid mode`, as in Python.
+  closed file raises `ValueError` `I/O operation on closed file`. Any other mode written as a
+  literal is a compile error that lists the modes; held in a variable, it raises `ValueError`
+  `Invalid mode`, as in Python.
 
 **Cost.** Writing a 4.8 MB text table, 200,000 rows of three numbers, took 0.39 s at preset 0,
 where Python took 0.30 s, and 2.0 s at preset 6, where Python took 5.4 s, each built with

@@ -8,11 +8,15 @@ plain rule handles badly, by the QUADPACK routine made for that weight.
 - `"alg"`, `"alg-loga"`, `"alg-logb"` and `"alg-log"`: f(x) (x − a)^α (b − x)^β with
   (α, β) = `wvar`, times log(x − a), log(b − x) or both, by QAWS (`integrate_weighted`).
 
-Card 59 settled how a call reaches this file: a `weight=` written as a literal sends `quad` to the
-function for that weight, so `wvar` is type-checked against it and only that routine is compiled;
-a weight held in a variable is a compile error (decision 0065, amendment of 2026-12-02). Each
-function keeps SciPy's parameters after `limit`, less `points=` and `wopts=`, and its `weight`
-parameter is never read.
+The eight overloads of `quad` live here (decision 0067, amendment of 2026-12-05): the plain one,
+which takes no `weight` and calls `quad` of `integrate_quad`, and one for each weight, whose
+`weight` parameter lists that weight as a literal. A `weight=` written as a literal picks the
+overload for that weight, so `wvar` is type-checked against it and only that routine is compiled
+(card 59); a literal that names no weight is a compile error, and so is a weight held in a
+variable, since no overload takes `weight` as a plain `str`. `weight`, `wvar`, `maxp1` and
+`limlst` are keyword-only, because version 0 cannot put `wvar`, which has no default, after
+parameters that have one. Each keeps SciPy's parameters after `limit`, less `points=` and
+`wopts=`, and its `weight` parameter is never read.
 
 The checks before and after QUADPACK follow SciPy 1.18's `quad` and `_quad_weight`, and failures
 take its messages: `IntegrationError` where SciPy warns, a panic where it raises `ValueError`
@@ -24,11 +28,12 @@ from math import inf
 from integrate_fourier import qawfe, qawoe
 from integrate_oscillatory import moments
 from integrate_quad import IntegrationError, failure, qags
+from integrate_quad import quad as quad_unweighted
 from integrate_quadpack import EPSILON
 from integrate_weighted import qawce, qawse
 
 
-def quad_cos[*Ts](
+def quad[*Ts](
     func: Callable[[f64, *Ts], f64],
     a: f64,
     b: f64,
@@ -36,17 +41,33 @@ def quad_cos[*Ts](
     epsabs: f64 = 1.49e-8,
     epsrel: f64 = 1.49e-8,
     limit: int = 50,
-    weight: str = "cos",
-    wvar: f64 = 0.0,
+    points: list[f64] | None = None,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`quad(func, a, b)` with no `weight=`: QAGS, or QAGP with `points=`, as `quad` of
+    `integrate_quad`, which this calls and whose description holds."""
+    return quad_unweighted(func, a, b, args, epsabs, epsrel, limit, points)
+
+
+def quad[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    epsabs: f64 = 1.49e-8,
+    epsrel: f64 = 1.49e-8,
+    limit: int = 50,
+    *,
+    weight: Literal["cos"],
+    wvar: f64,
     maxp1: int = 50,
     limlst: int = 50,
 ) -> Raises[tuple[f64, f64], IntegrationError]:
-    """`quad(func, a, b, weight="cos", wvar=ω)`, which the checker sends here: the integral of
+    """`quad(func, a, b, weight="cos", wvar=ω)`: the integral of
     func(x) cos(ω x) and its error estimate. See `_trigonometric`."""
     return _trigonometric(func, (a, b), args, (epsabs, epsrel), (limit, maxp1, limlst), (wvar, 1))
 
 
-def quad_sin[*Ts](
+def quad[*Ts](
     func: Callable[[f64, *Ts], f64],
     a: f64,
     b: f64,
@@ -54,12 +75,13 @@ def quad_sin[*Ts](
     epsabs: f64 = 1.49e-8,
     epsrel: f64 = 1.49e-8,
     limit: int = 50,
-    weight: str = "sin",
-    wvar: f64 = 0.0,
+    *,
+    weight: Literal["sin"],
+    wvar: f64,
     maxp1: int = 50,
     limlst: int = 50,
 ) -> Raises[tuple[f64, f64], IntegrationError]:
-    """`quad(func, a, b, weight="sin", wvar=ω)`, which the checker sends here: the integral of
+    """`quad(func, a, b, weight="sin", wvar=ω)`: the integral of
     func(x) sin(ω x) and its error estimate. See `_trigonometric`."""
     return _trigonometric(func, (a, b), args, (epsabs, epsrel), (limit, maxp1, limlst), (wvar, 2))
 
@@ -172,7 +194,7 @@ def _cycle_failure(ier: int, limit: int) -> str:
     return failure(ier, limit)
 
 
-def quad_cauchy[*Ts](
+def quad[*Ts](
     func: Callable[[f64, *Ts], f64],
     a: f64,
     b: f64,
@@ -180,12 +202,13 @@ def quad_cauchy[*Ts](
     epsabs: f64 = 1.49e-8,
     epsrel: f64 = 1.49e-8,
     limit: int = 50,
-    weight: str = "cauchy",
-    wvar: f64 = 0.0,
+    *,
+    weight: Literal["cauchy"],
+    wvar: f64,
     maxp1: int = 50,
     limlst: int = 50,
 ) -> Raises[tuple[f64, f64], IntegrationError]:
-    """`quad(func, a, b, weight="cauchy", wvar=c)`, which the checker sends here: the Cauchy
+    """`quad(func, a, b, weight="cauchy", wvar=c)`: the Cauchy
     principal value of the integral of func(x) / (x − c) and its error estimate, by QAWC with
     at most `limit` subintervals. `c` may lie inside [a, b], or outside it, where the integral
     is an ordinary one. `maxp1` is only checked and `limlst` is not read, as in SciPy. Keeps
@@ -215,7 +238,7 @@ def quad_cauchy[*Ts](
     return (result, error)
 
 
-def quad_alg[*Ts](
+def quad[*Ts](
     func: Callable[[f64, *Ts], f64],
     a: f64,
     b: f64,
@@ -223,17 +246,18 @@ def quad_alg[*Ts](
     epsabs: f64 = 1.49e-8,
     epsrel: f64 = 1.49e-8,
     limit: int = 50,
-    weight: str = "alg",
-    wvar: tuple[f64, f64] = (0.0, 0.0),
+    *,
+    weight: Literal["alg"],
+    wvar: tuple[f64, f64],
     maxp1: int = 50,
     limlst: int = 50,
 ) -> Raises[tuple[f64, f64], IntegrationError]:
-    """`quad(func, a, b, weight="alg", wvar=(α, β))`, which the checker sends here: the
+    """`quad(func, a, b, weight="alg", wvar=(α, β))`: the
     integral of func(x) (x − a)^α (b − x)^β. See `_algebraic`."""
     return _algebraic(func, (a, b), args, (epsabs, epsrel), (limit, maxp1), (wvar, 1))
 
 
-def quad_alg_loga[*Ts](
+def quad[*Ts](
     func: Callable[[f64, *Ts], f64],
     a: f64,
     b: f64,
@@ -241,17 +265,18 @@ def quad_alg_loga[*Ts](
     epsabs: f64 = 1.49e-8,
     epsrel: f64 = 1.49e-8,
     limit: int = 50,
-    weight: str = "alg-loga",
-    wvar: tuple[f64, f64] = (0.0, 0.0),
+    *,
+    weight: Literal["alg-loga"],
+    wvar: tuple[f64, f64],
     maxp1: int = 50,
     limlst: int = 50,
 ) -> Raises[tuple[f64, f64], IntegrationError]:
-    """`quad(func, a, b, weight="alg-loga", wvar=(α, β))`, which the checker sends here: the
+    """`quad(func, a, b, weight="alg-loga", wvar=(α, β))`: the
     integral of func(x) (x − a)^α (b − x)^β log(x − a). See `_algebraic`."""
     return _algebraic(func, (a, b), args, (epsabs, epsrel), (limit, maxp1), (wvar, 2))
 
 
-def quad_alg_logb[*Ts](
+def quad[*Ts](
     func: Callable[[f64, *Ts], f64],
     a: f64,
     b: f64,
@@ -259,17 +284,18 @@ def quad_alg_logb[*Ts](
     epsabs: f64 = 1.49e-8,
     epsrel: f64 = 1.49e-8,
     limit: int = 50,
-    weight: str = "alg-logb",
-    wvar: tuple[f64, f64] = (0.0, 0.0),
+    *,
+    weight: Literal["alg-logb"],
+    wvar: tuple[f64, f64],
     maxp1: int = 50,
     limlst: int = 50,
 ) -> Raises[tuple[f64, f64], IntegrationError]:
-    """`quad(func, a, b, weight="alg-logb", wvar=(α, β))`, which the checker sends here: the
+    """`quad(func, a, b, weight="alg-logb", wvar=(α, β))`: the
     integral of func(x) (x − a)^α (b − x)^β log(b − x). See `_algebraic`."""
     return _algebraic(func, (a, b), args, (epsabs, epsrel), (limit, maxp1), (wvar, 3))
 
 
-def quad_alg_log[*Ts](
+def quad[*Ts](
     func: Callable[[f64, *Ts], f64],
     a: f64,
     b: f64,
@@ -277,12 +303,13 @@ def quad_alg_log[*Ts](
     epsabs: f64 = 1.49e-8,
     epsrel: f64 = 1.49e-8,
     limit: int = 50,
-    weight: str = "alg-log",
-    wvar: tuple[f64, f64] = (0.0, 0.0),
+    *,
+    weight: Literal["alg-log"],
+    wvar: tuple[f64, f64],
     maxp1: int = 50,
     limlst: int = 50,
 ) -> Raises[tuple[f64, f64], IntegrationError]:
-    """`quad(func, a, b, weight="alg-log", wvar=(α, β))`, which the checker sends here: the
+    """`quad(func, a, b, weight="alg-log", wvar=(α, β))`: the
     integral of func(x) (x − a)^α (b − x)^β log(x − a) log(b − x). See `_algebraic`."""
     return _algebraic(func, (a, b), args, (epsabs, epsrel), (limit, maxp1), (wvar, 4))
 

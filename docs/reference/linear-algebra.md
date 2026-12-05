@@ -17,7 +17,7 @@ NumPy's; the tests compare to 12 significant digits.
 Every `linalg` function takes `f64` or `f32` matrices and computes in that type: an `f32` matrix
 gives an `f32` result, at half the memory and with about seven significant digits, as NumPy's
 `float32` does, and `eig` of an `f32` matrix gives `complex64`. Most functions are
-[generic](types.md#generics) over `T: Float`; the rest have one overload for each type
+[generic](generics.md#generics) over `T: Float`; the rest have one overload for each type
 ([decision 0067](../decisions/0067-library-overloading.md)). The tests compare `f32` results to
 NumPy's to 4 significant digits.
 

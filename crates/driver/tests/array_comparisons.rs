@@ -134,7 +134,7 @@ def mistakes(a: InOut[Array[f64, 1]], grid: Array[f64, 2]):
     c = a[Array([1.0])]
     d = a[a < 0.0, 1]
     e = [1, 2][Array([0])]
-    a[a > 5.0] = a
+    a[a > 5.0] = [1.0]
     a[a > 5.0] = "x"
 "#;
     assert_eq!(
@@ -167,12 +167,12 @@ error: `list[i64]` cannot be indexed by `Array[i64, 1]`
   |         ^^^^^^^^^^^^^^^^^^ not a choice of elements
   = note: a rank-1 `Array` takes one rank-1 array: a mask of `bool`s, `a[a > 0.0]`, or `i64` positions, `a[order]`
 
-error: the chosen elements take one `f64`, found `Array[f64, 1]`
+error: the chosen elements take one `f64` or an `Array[f64, 1]`, found `list[f64]`
  --> main.byn:6:18
   |
-6 |     a[a > 5.0] = a
-  |                  ^ not a single value
-  = note: every chosen element is set to the same value, as in `a[a < 0.0] = 0.0`
+6 |     a[a > 5.0] = [1.0]
+  |                  ^^^^^ neither of them
+  = note: one value sets every chosen element, `a[a < 0.0] = 0.0`; an array of the same element type gives each its own
 
 error: expected `f64`, found `str`
  --> main.byn:7:18
@@ -201,7 +201,7 @@ def sorting(grid: Array[f64, 2], waves: Array[complex, 1], prices: Array[f64, 1]
   |
 2 |     a = grid.argsort()
   |         ^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum` and `cumprod`
+  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: `argsort` needs elements with an order, found `Array[complex128, 1]`
  --> main.byn:3:9
@@ -214,14 +214,14 @@ error: `Array[f64, 1]` has no method `argsort` taking these arguments
   |
 4 |     c = prices.argsort(kind="stable")
   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum` and `cumprod`
+  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: `Array[f64, 1]` has no method `argsort` taking these arguments
  --> main.byn:5:9
   |
 5 |     d = prices.argsort(0)
   |         ^^^^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum` and `cumprod`
+  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: expected `f64`, found `Array[i64, 1]`
  --> main.byn:6:18
@@ -253,7 +253,7 @@ fn unique_and_nunique_are_typed_and_report_mistakes() {
   |
 6 |     a = grid.unique()
   |         ^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum` and `cumprod`
+  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: `nunique` needs elements with an order, found `Array[complex128, 1]`
  --> main.byn:7:9
@@ -266,7 +266,7 @@ error: `Array[i32, 1]` has no method `unique` taking these arguments
   |
 8 |     c = days.unique(False)
   |         ^^^^^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum` and `cumprod`
+  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: expected `f64`, found `Array[i32, 1]`
  --> main.byn:9:18

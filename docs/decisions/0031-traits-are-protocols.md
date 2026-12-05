@@ -12,7 +12,7 @@ that types share behavior through traits. A trait is a named set of methods: "an
 and the compiler makes one copy of the function per type, so the call costs nothing at run time.
 
 Today only the standard library's traits exist (`Number`, `Float`, `VectorSpace`, `Copy`; see
-[Traits](../reference/types.md#traits)), and a bound is written with Python 3.12's syntax,
+[Traits](../reference/generics.md#traits)), and a bound is written with Python 3.12's syntax,
 `def rk4_step[S: VectorSpace](...)`. User code cannot declare a trait. Roadmap item 1.7.10 waits on
 this record, and so does every physics program that wants one integrator, one neighbour list or one
 force loop to work on several particle types.

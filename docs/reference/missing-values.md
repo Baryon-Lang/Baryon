@@ -38,7 +38,7 @@ def main():
 This prints `3`.
 
 - **No type needs writing.** A list written with numbers and `None` in it,
-  `[1.5, None, 2.5]`, is a `list[f64 | None]` on its own ([lists](types.md#lists)), so
+  `[1.5, None, 2.5]`, is a `list[f64 | None]` on its own ([lists](collection-types.md#lists)), so
   `bids = Array([1.5, None, 2.5])` builds the same array as the line above. An annotation is
   still how to pick another element type: `counts: Array[i32 | None, 1] = Array([1, None])`.
 - **The list is borrowed**, so it stays usable.
