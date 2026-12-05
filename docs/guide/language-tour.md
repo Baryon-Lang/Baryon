@@ -181,8 +181,8 @@ Phase.LIQUID True
   compiler points at each `match` that needs a new `case`.
 - **An `Enum`** is a set of named constants, as in Python.
 
-[Structs](../reference/types.md#structs), [enums](../reference/types.md#enums) and
-[unions](../reference/types.md#unions-of-structs) have the details.
+[Structs](../reference/structs.md#structs), [enums](../reference/structs.md#enums) and
+[unions](../reference/structs.md#unions-of-structs) have the details.
 
 ## 3. Generics, traits and functions as arguments
 
@@ -261,8 +261,8 @@ $ baryon run generic
   `x * x` in the loop. Lambdas, closures, methods and generic functions cannot be passed yet;
   wrap one in a module-level function.
 
-[Generics](../reference/types.md#generics) and
-[functions as arguments](../reference/types.md#functions-as-arguments) have the rules.
+[Generics](../reference/generics.md#generics) and
+[functions as arguments](../reference/function-types.md#functions-as-arguments) have the rules.
 
 ## 4. Who owns a value
 

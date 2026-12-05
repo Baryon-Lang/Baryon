@@ -105,6 +105,7 @@ mod nested_arrays;
 mod netcdf;
 mod netcdf_writing;
 mod npy;
+mod numpy_methods;
 mod one_pass;
 mod optional_arguments;
 mod optional_arithmetic;

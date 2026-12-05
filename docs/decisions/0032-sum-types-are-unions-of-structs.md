@@ -18,8 +18,8 @@ data type. Physics code needs one wherever a choice carries numbers:
 - a shape in a collision or ray-tracing code is a sphere with a radius or a box with two corners.
 
 Today's language has `class Boundary(Enum)`, whose members are plain constants
-([Enums](../reference/types.md#enums)). A program that needs data per kind must use a struct with a
-kind field and every field of every kind, most of them unused, and nothing stops it from reading
+([Enums](../reference/structs.md#enums)). A program that needs data per kind must use a struct with
+a kind field and every field of every kind, most of them unused, and nothing stops it from reading
 the flux of a Dirichlet boundary. Roadmap D.10 asks how to spell the real thing.
 
 The constraints:
@@ -37,8 +37,8 @@ The constraints:
 5. A sum type should be a plain value: storable contiguously in an `Array`, `Copy` when its parts
    are, and with no allocation.
 
-The language already has two unions written with `|`: `T | None` for optional values
-([Optional values](../reference/types.md#optional-values)) and `Raises[T, ParseError | IOError]` for
+The language already has two unions written with `|`: `T | None` for optional values ([Optional
+values](../reference/collection-types.md#optional-values)) and `Raises[T, ParseError | IOError]` for
 several error types ([Errors](../reference/errors.md)). Both are sum types already, of a narrow
 kind.
 

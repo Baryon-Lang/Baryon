@@ -82,14 +82,14 @@ the spelling to use instead.
 | `for x in e` | yes | Over `range`, `prange`, `simd`, an array, a list, a string or a tuple of one type, over [`enumerate`, `zip` and `reversed`](#enumerate-zip-and-reversed) of these, and over a class with `__next__` or `__iter__`; see [iterators](#iterators). No `else` clause |
 | `break`, `continue`, `pass`, `return` | yes | `break` and `return` are not allowed in a `prange` body |
 | `def` | yes | At module level, and as methods inside a class. Nested functions are not in version 0 |
-| `class` | yes | Only with the base `Struct` (optionally with `Copy`), `Exception` or `Enum`. No inheritance, by [decision 0015](../decisions/0015-no-class-inheritance.md); see [Types](types.md#structs) |
+| `class` | yes | Only with the base `Struct` (optionally with `Copy`), `Exception` or `Enum`. No inheritance, by [decision 0015](../decisions/0015-no-class-inheritance.md); see [Types](structs.md#structs) |
 | `import m`, `from m import x`, `as` | yes | No `from m import *`, no relative imports; see [Source files](#source-files) |
 | `raise E(...)` | yes | Only inside a function that declares it can fail; see [Errors](errors.md). No `raise ... from`: errors do not chain, so keep a cause in a field ([decision 0034](../decisions/0034-no-error-chaining.md)) |
 | `try` with `except` | yes | Each `except` names the error types it handles. No bare `except:`, no `else`, no `finally` |
 | `with` | yes | `with unsafe:`, `with open(...) as f:` and the other files, and any class with `__enter__` and `__exit__`; see [`with` and context managers](#with-and-context-managers). The name after `as` is one name |
-| `match` | yes | Literal, enum, tuple, [class](types.md#unions-of-structs) and wildcard patterns; must be exhaustive |
+| `match` | yes | Literal, enum, tuple, [class](structs.md#unions-of-structs) and wildcard patterns; must be exhaustive |
 | `assert cond, message` | yes | Checked in every build; a false condition panics |
-| `del d[k]` | yes | Removes one dict entry; see [Dictionaries](types.md#dictionaries). `del x` is an error: a value is destroyed when its owner goes out of scope |
+| `del d[k]` | yes | Removes one dict entry; see [Dictionaries](collection-types.md#dictionaries). `del x` is an error: a value is destroyed when its owner goes out of scope |
 | `global`, `nonlocal` | no | There are no module-level variables |
 | `lambda` | no | Pass a named function instead |
 | `async`, `await`, `yield` | no | |
@@ -229,12 +229,12 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
 | `is None`, `is not None` | yes | `is` and `is not` compare only with `None` |
 | `in`, `not in` | yes | On lists, strings, tuples and dicts |
 | Conditional `a if c else b` | yes | |
-| Calls with positional and keyword arguments | yes | `f(x, *args)` only on a tuple, last, to call a `Callable` (see [Extra arguments for a callback](types.md#extra-arguments-for-a-callback)); no `*args` in definitions and no `**kwargs` |
+| Calls with positional and keyword arguments | yes | `f(x, *args)` only on a tuple, last, to call a `Callable` (see [Extra arguments for a callback](function-types.md#extra-arguments-for-a-callback)); no `*args` in definitions and no `**kwargs` |
 | Attributes `a.b`, subscripts `a[i, j]`, slices `a[1:n, ::2]` | yes | See [Arrays](arrays.md) |
 | Tuples and lists `(a, b)`, `[a, b]` | yes | |
 | List comprehensions `[f(x) for x in xs if p(x)]` | yes | Produce a `list` |
-| Dict displays `{k: v}` | yes | Produce a `dict`. See [Dictionaries](types.md#dictionaries) |
-| Dict comprehensions `{k: v for x in e if c}` | yes | Produce a `dict`. See [Dictionaries](types.md#dictionaries) |
+| Dict displays `{k: v}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
+| Dict comprehensions `{k: v for x in e if c}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Set displays, set comprehensions, generator expressions | no | Not in version 0 |
 | Assignment expressions `x := e` | no | |
 | `lambda` | no | |
@@ -248,7 +248,7 @@ in scope, with no import.
 | --- | --- | --- |
 | `f64`, `f32`, `i64`, `i32`, `i16`, `i8`, `u64`, `u32`, `u16`, `u8`, `complex64`, `complex128` | Sized number types | [Types](types.md#numbers) |
 | `Final` | Marks a constant: `N: Final = 64` | [Types](types.md#constants) |
-| `Struct` | Base that makes a class a struct | [Types](types.md#structs) |
+| `Struct` | Base that makes a class a struct | [Types](structs.md#structs) |
 | `Copy` | Base that makes a struct copy instead of move | [Values and references](values-and-references.md#copy-types) |
 | `Array`, `Fixed` | The two array types | [Arrays](arrays.md) |
 | `DataFrame` | A table of named columns, each an array | [DataFrames](dataframes.md) |
@@ -259,13 +259,13 @@ in scope, with no import.
 | `prange`, `simd` | Parallel and vectorized loops | [Parallel and vector loops](parallel-loops.md) |
 | `unsafe` | Context for operations the compiler cannot check | [Arrays](arrays.md#unchecked-access) |
 | `test`, `bench` | Decorators marking test and benchmark functions | Roadmap 1.11 |
-| `layout` | Decorator that pins a struct's field order: `@layout("C")` | [Types](types.md#field-layout) |
-| `Callable` | The type of a function passed as an argument | [Types](types.md#functions-as-arguments) |
-| `Number`, `Float`, `VectorSpace` | Standard traits that bound a type parameter, as in `def rk4_step[S: VectorSpace](...)` | [Types](types.md#traits) |
-| `Protocol` | Base that makes a class a trait: `class Body(Protocol)` | [Types](types.md#declaring-a-trait) |
-| `Embed` | A struct field whose fields and methods the outer struct reaches: `particle: Embed[Particle]` | [Types](types.md#embedded-structs) |
+| `layout` | Decorator that pins a struct's field order: `@layout("C")` | [Types](structs.md#field-layout) |
+| `Callable` | The type of a function passed as an argument | [Types](function-types.md#functions-as-arguments) |
+| `Number`, `Float`, `VectorSpace` | Standard traits that bound a type parameter, as in `def rk4_step[S: VectorSpace](...)` | [Types](generics.md#traits) |
+| `Protocol` | Base that makes a class a trait: `class Body(Protocol)` | [Types](generics.md#declaring-a-trait) |
+| `Embed` | A struct field whose fields and methods the outer struct reaches: `particle: Embed[Particle]` | [Types](generics.md#embedded-structs) |
 | `File` | An open text file, the type `open` returns | [Files and processes](files-and-processes.md) |
-| `Dyn` | Reserved for a value of any type with a trait, `Dyn[Body]`; an error until roadmap 3.5 | [Types](types.md#declaring-a-trait) |
+| `Dyn` | Reserved for a value of any type with a trait, `Dyn[Body]`; an error until roadmap 3.5 | [Types](generics.md#declaring-a-trait) |
 
 Python's own built-in names that the language keeps, with their Python meaning where it applies:
 `print`, `len`, `range`, `round`, `abs`, `min`, `max`, `sum`, `enumerate`, `zip`, `sorted`,
@@ -294,7 +294,7 @@ def main():
 | A `str` | Its characters, without quotes |
 | `None` | `None` |
 | A `T \| None` | The `T` when there is one, else `None` |
-| A [union](types.md#unions-of-structs) | The member it holds, as that member prints: `Dirichlet(value=300.0)` |
+| A [union](structs.md#unions-of-structs) | The member it holds, as that member prints: `Dirichlet(value=300.0)` |
 | A tuple | `(1, 2.5)`; one item keeps its comma, `(1,)`; the empty tuple is `()` |
 | An enum member | The enum's name and the member's: `Phase.GAS` |
 | A struct or an error | The type's name, then each field by name, in declaration order: `Point(x=1.0, y=2.0)`, as a Python dataclass prints |
