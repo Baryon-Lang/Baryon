@@ -1,7 +1,8 @@
-//! The `math` functions and `abs` on arrays (decision 0073), built and run: each call gives
-//! what `NumPy`'s function of the same name prints, except that `floor`, `ceil` and `trunc` give
-//! `int`s, as they do on one number, and arguments that do not broadcast panic as `+` does. The
-//! library functions marked `@elementwise` give what `SciPy` prints.
+//! The `math` functions and `abs` on arrays (decision 0073, roadmap 1.14.13 and 1.14.17), built
+//! and run: each call gives what `NumPy`'s function of the same name prints, except that
+//! `floor`, `ceil` and `trunc` give `int`s, as they do on one number, `abs` of the most negative
+//! whole number panics, and arguments that do not broadcast panic as `+` does. The library
+//! functions marked `@elementwise` give what `SciPy` prints.
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;
@@ -51,6 +52,76 @@ def main():
     assert_eq!(
         report,
         "panic: array lengths differ in dimension 0: 3 and 2\n  --> main.byn:7:11\n"
+    );
+}
+
+/// `abs` of arrays of whole numbers (roadmap 1.14.17): `i64` up to its largest value and one
+/// above its most negative, a matrix, a call inside a larger expression, `i8`, `u16`, which
+/// is left as it is, reductions of the result and floats beside them. Every line is what
+/// `NumPy` 2.5 prints; a `Fixed` vector gives the same.
+#[test]
+fn abs_of_whole_numbers_prints_what_numpy_prints() {
+    let program = "\
+def main() -> None:
+    a = Array([-5, 3, 0, -1, 9223372036854775807, -9223372036854775807])
+    print(abs(a))
+    m = Array([[-1, 2], [3, -4]])
+    print(abs(m))
+    print(2 * abs(m - 3) + 1)
+    small: Array[i8, 1] = Array([-8, 8, -1, 0, -127])
+    print(abs(small))
+    u: Array[u16, 1] = Array([0, 7, 65535])
+    print(abs(u))
+    print(abs(a).max(), abs(a[:4] - 1).sum())
+    f: Array[f64, 1] = Array([-1.5, 2.0])
+    print(abs(f))
+";
+    let (code, printed, report) = run("array-math-abs-whole", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!(code, Some(0));
+    assert_eq!(
+        printed,
+        "\
+[                  5                   3                   0
+                   1 9223372036854775807 9223372036854775807]
+[[1 2]
+ [3 4]]
+[[ 9  3]
+ [ 1 15]]
+[  8   8   1   0 127]
+[    0     7 65535]
+9223372036854775807 11
+[1.5 2. ]
+"
+    );
+    let fixed = "\
+Vec3 = Fixed[i32, (3,)]
+
+def main() -> None:
+    v = Vec3(-1, 2, -3)
+    print(abs(v))
+    w: Vec3 = abs(v) * 2
+    print(w)
+";
+    let (code, printed, report) = run("array-math-abs-fixed", fixed).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(printed, "[1 2 3]\n[2 4 6]\n");
+}
+
+/// The absolute value of the most negative `i64` does not fit, so `abs` of an array holding it
+/// panics, as `abs` of that one number does; `NumPy` gives the negative value back.
+#[test]
+fn abs_of_the_most_negative_whole_number_panics() {
+    let program = "\
+def main() -> None:
+    a = Array([-5, -9223372036854775807 - 1])
+    print(abs(a))
+";
+    let (code, printed, report) = run("array-math-abs-overflow", program).unwrap();
+    assert_eq!((code, printed.as_str()), (Some(101), ""));
+    assert_eq!(
+        report,
+        "panic: integer overflow in `-`\n  --> main.byn:3:11\n"
     );
 }
 
