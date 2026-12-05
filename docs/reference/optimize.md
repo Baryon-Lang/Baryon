@@ -240,7 +240,8 @@ def slope(x: f64) -> f64:
 
 def main() -> Raises[None, ValueError]:
     found = root_scalar(cubic, method="brentq", bracket=(2.0, 3.0))
-    print(found.root, found.iterations, found.function_calls, found.converged)  # 2.094551481542327 7 8 True
+    # 2.094551481542327 7 8 True
+    print(found.root, found.iterations, found.function_calls, found.converged)
     found = root_scalar(cubic, method="newton", x0=2.0, fprime=slope)
     print(found.root, found.function_calls, found.method)  # 2.0945514815423265 8 newton
     found = root_scalar(cubic, method="newton", x0=2.0)
