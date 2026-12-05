@@ -10,8 +10,10 @@ of B-splines, with `make_interp_spline`, which builds one of any degree through 
 and `make_lsq_spline` and `make_smoothing_spline`, which fit one to noisy data (roadmap
 3.21.3); and [FITPACK's `splrep` and `splev`](fitpack-splines.md), which fit a smoothing
 spline with as few knots as the data allow and evaluate it, with the same fit as an object in
-`UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4).
-NumPy's linear interpolation is [`Array.interp`](arrays.md#interpolation).
+`UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4);
+and [`RegularGridInterpolator` and `interpn`](grid-interpolation.md), which interpolate data on
+a 2-D grid (roadmap 3.21.5). NumPy's linear interpolation is
+[`Array.interp`](arrays.md#interpolation).
 
 | Class | What it is | SciPy |
 | --- | --- | --- |
@@ -28,6 +30,8 @@ NumPy's linear interpolation is [`Array.interp`](arrays.md#interpolation).
 | [`UnivariateSpline(x, y, w=None, bbox=[], k=3, s=None, ext=0, check_finite=False)`](fitpack-splines.md#univariatespline) | FITPACK's smoothing spline as an object | `scipy.interpolate.UnivariateSpline` |
 | [`InterpolatedUnivariateSpline(x, y, w=None, bbox=[], k=3, ext=0, check_finite=False)`](fitpack-splines.md#univariatespline) | FITPACK's interpolating spline, `s = 0` | `scipy.interpolate.InterpolatedUnivariateSpline` |
 | [`LSQUnivariateSpline(x, y, t, w=None, bbox=[], k=3, ext=0, check_finite=False)`](fitpack-splines.md#univariatespline) | FITPACK's least-squares spline on given interior knots | `scipy.interpolate.LSQUnivariateSpline` |
+| [`RegularGridInterpolator(points, values, method="linear", bounds_error=True, fill_value=nan)`](grid-interpolation.md) | The interpolant on a 2-D grid, called on one point `(x, y)` | `scipy.interpolate.RegularGridInterpolator` |
+| `interpn(points, values, xi, method="linear", bounds_error=True, fill_value=nan)` | The same interpolant at one point, a function | `scipy.interpolate.interpn` |
 
 An interpolator is built by calling its class with the data, as in SciPy: its
 [`__init__`](types.md#__init__) computes every coefficient, so the program never sees a half-built

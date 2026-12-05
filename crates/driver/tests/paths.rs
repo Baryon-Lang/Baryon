@@ -259,6 +259,77 @@ error: `os.chdir` is not in Baryon yet
    |
 21 |     os.chdir("x")
    |     ^^^^^^^^^^^^^ not built
-   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd` and `ErrorKind` (decision 0036)"#
+   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd`, `path.getsize` and `ErrorKind` (decision 0036)"#
+    );
+}
+
+/// `os.path.getsize` takes one `str` or `Path`, gives an `int` and fails with `OSError`; wrong
+/// arguments are reported with an example, and another function of `os.path` by name.
+#[test]
+fn getsize_is_checked() {
+    let program = r#"
+import os
+from pathlib import Path
+
+
+def good(file: Path) -> Raises[int, OSError]:
+    return os.path.getsize(file) + os.path.getsize("out.csv")
+
+
+def bad():
+    os.path.getsize(3)
+    os.path.getsize()
+    os.path.getsize("a", follow=True)
+    text: str = os.path.getsize("a")
+    os.path.exists("a")
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: expected `str`, found `i64`
+  --> main.byn:10:21
+   |
+10 |     os.path.getsize(3)
+   |                     ^ a path is a `Path` or a `str`
+
+error: `os.path.getsize` can fail with `OSError`, which is not handled here
+  --> main.byn:10:5
+   |
+10 |     os.path.getsize(3)
+   |     ^^^^^^^^^^^^^^^^^^ can fail with `OSError`
+   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
+
+error: `os.path.getsize` does not take these arguments
+  --> main.byn:11:5
+   |
+11 |     os.path.getsize()
+   |     ^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: for example `os.path.getsize("out.csv")`
+
+error: `os.path.getsize` does not take these arguments
+  --> main.byn:12:5
+   |
+12 |     os.path.getsize("a", follow=True)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: for example `os.path.getsize("out.csv")`
+
+error: `os.path.getsize` can fail with `OSError`, which is not handled here
+  --> main.byn:13:17
+   |
+13 |     text: str = os.path.getsize("a")
+   |                 ^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
+   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
+
+error: expected `str`, found `i64`
+  --> main.byn:13:17
+   |
+13 |     text: str = os.path.getsize("a")
+   |                 ^^^^^^^^^^^^^^^^^^^^ the annotation says `str`
+
+error: `os.path.exists` is not in Baryon yet
+  --> main.byn:14:5
+   |
+14 |     os.path.exists("a")
+   |     ^^^^^^^^^^^^^^^^^^^ not built
+   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `getcwd`, `path.getsize` and `ErrorKind` (decision 0036)"#
     );
 }
