@@ -7,6 +7,7 @@ Bytes are `Array[u8, 1]` where Python has `bytes`. Data that is not a valid fram
 """
 
 from os import ErrorKind
+from zstd_xxh64 import xxh64 as _xxh64
 
 
 def decompress(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
@@ -25,14 +26,24 @@ def decompress(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
     time its buffer doubles. A frame that records its size is decoded into a buffer of that
     size, so only frames without one are copied as they grow.
     """
-    output = _Output(Array.zeros(4 * len(data) + 64, u8), 0)
+    output = _Output(Array.zeros(_first_size(data), u8), 0)
     error = 1 if len(data) == 0 else _unzstd(data, output)
     if error != 0:
         raise OSError(ErrorKind.INVALID_DATA, i32(0), _message(error), "")
-    exact = Array.zeros(output.length, u8)
-    for i in range(output.length):
-        exact[i] = output.data[i]
-    return exact
+    if output.length == len(output.data):
+        return output.data
+    return output.data[0 : output.length].copy()
+
+
+def _first_size(data: Array[u8, 1]) -> int:
+    """The size `decompress`'s output buffer starts at: 64 bytes when the first frame records
+    its content size, which `_unzstd` then makes room for exactly, and otherwise four times the
+    input, a guess that saves the first few doublings."""
+    if len(data) >= 5 and _word(data, 0, 4, False) == 0xFD2FB528:
+        descriptor = int(data[4])
+        if descriptor >> 6 != 0 or (descriptor >> 5) & 1 == 1:
+            return 64
+    return 4 * len(data) + 64
 
 
 def compress(data: Array[u8, 1], level: int = 3) -> Raises[Array[u8, 1], ValueError]:
@@ -131,8 +142,7 @@ def _reserve(output: InOut[_Output], extra: int):
     if size < needed:
         size = needed
     grown = Array.zeros(size, u8)
-    for i in range(output.length):
-        grown[i] = output.data[i]
+    grown[0 : output.length] = output.data[0 : output.length]
     output.data = grown
 
 
@@ -154,11 +164,16 @@ class _Backward(Struct):
     """A bit stream read from its end (RFC 8878, section 4.1): the last byte's highest set bit
     marks where the stream starts, and each read takes the highest bits not yet read. Bits
     below the stream's first byte read as zeros, and `position` going below 0 marks reading
-    past the start."""
+    past the start.
+
+    `_read_back` keeps 7 bytes of the stream in `window`, so most reads take bits from it
+    rather than gathering bytes again."""
 
     base: int  # the stream's first byte in the input
     stop: int  # the byte after its last
     position: int  # bits not yet read, counted from the first byte's lowest bit
+    low: int  # the bit `window` starts at, counted as `position` is; above it when unloaded
+    window: int  # the stream's 56 bits from bit `low` on, the first lowest
 
 
 class _Fse(Struct):
@@ -203,32 +218,65 @@ def _highest_bit(value: int) -> int:
 def _backward(data: Array[u8, 1], start: int, stop: int) -> _Backward:
     """The backward stream in `data[start:stop]`, or one with `position` -1 when its last byte
     is zero, which no valid stream ends with."""
+    position = _first_bit(data, start, stop)
+    return _Backward(start, stop, position, position + 1, 0)
+
+
+def _first_bit(data: Array[u8, 1], start: int, stop: int) -> int:
+    """The first bit to read of the backward stream in `data[start:stop]`, the one below its
+    marker bit, counted from the stream's first byte, or -1 when the last byte is zero, which no
+    valid stream ends with."""
     if stop <= start or data[stop - 1] == 0:
-        return _Backward(start, stop, -1)
-    return _Backward(start, stop, 8 * (stop - start - 1) + _highest_bit(int(data[stop - 1])))
+        return -1
+    return 8 * (stop - start - 1) + _highest_bit(int(data[stop - 1]))
 
 
-def _bits_at(data: Array[u8, 1], stream: _Backward, at: int, n: int) -> int:
-    """The `n` bits, at most 32, from bit `at` of `stream` upward, as a number; bits below the
-    stream's start are zeros."""
-    if n == 0:
-        return 0
-    if at < 0:
-        if at + n <= 0:
-            return 0
-        return _bits_at(data, stream, 0, at + n) << (-at)
-    first = stream.base + (at >> 3)
-    value = 0
-    for i in range(5):
-        if first + i < stream.stop:
-            value = value | (int(data[first + i]) << (8 * i))
-    return (value >> (at & 7)) & ((1 << n) - 1)
+def _window(data: Array[u8, 1], start: int, position: int) -> tuple[int, int]:
+    """The window of a backward stream from byte `start` whose next unread bit is `position`:
+    `(low, bits)`, the stream's 56 bits from bit `low` on, the first lowest, covering the 49 or
+    more bits below `position`. It is one read of 7 bytes; near the stream's start, bits below
+    it are zeros, as the format reads them."""
+    byte = (position >> 3) - 6
+    if byte >= 0:
+        bits = int(data[start + byte]) | (int(data[start + byte + 1]) << 8)
+        bits = bits | (int(data[start + byte + 2]) << 16) | (int(data[start + byte + 3]) << 24)
+        bits = bits | (int(data[start + byte + 4]) << 32) | (int(data[start + byte + 5]) << 40)
+        return (8 * byte, bits | (int(data[start + byte + 6]) << 48))
+    bits = 0
+    for i in range(byte + 7):
+        bits = bits | (int(data[start + i]) << (8 * (i - byte)))
+    return (8 * byte, bits)
 
 
 def _read_back(data: Array[u8, 1], stream: InOut[_Backward], n: int) -> int:
-    """Reads the next `n` bits of a backward stream, the first of them highest."""
-    stream.position -= n
-    return _bits_at(data, stream, stream.position, n)
+    """Reads the next `n` bits, at most 31, of a backward stream, the first of them highest."""
+    at = stream.position - n
+    if at < stream.low:
+        stream.low, stream.window = _window(data, stream.base, stream.position)
+    stream.position = at
+    return (stream.window >> (at - stream.low)) & ((1 << n) - 1)
+
+
+def _read_three(
+    data: Array[u8, 1], stream: InOut[_Backward], first: int, second: int, third: int
+) -> tuple[int, int, int]:
+    """Reads `first` bits, then `second`, then `third`, as three `_read_back` calls would, with
+    one check of `stream`'s window when all three fit in it, which is nearly always: a
+    sequence's three extra-bit fields, or its three state updates."""
+    at = stream.position - first - second - third
+    if at < stream.low:
+        stream.low, stream.window = _window(data, stream.base, stream.position)
+    if at >= stream.low:
+        bits = stream.window >> (at - stream.low)
+        stream.position = at
+        return (
+            (bits >> (second + third)) & ((1 << first) - 1),
+            (bits >> third) & ((1 << second) - 1),
+            bits & ((1 << third) - 1),
+        )
+    one = _read_back(data, stream, first)
+    two = _read_back(data, stream, second)
+    return (one, two, _read_back(data, stream, third))
 
 
 def _fse_from_counts(counts: Array[i32, 1], symbol_count: int, log: int) -> _Fse:
@@ -461,25 +509,103 @@ def _huffman_stream(
     stop: int,
     table: _Huffman,
     literals: InOut[Array[u8, 1]],
-    first: int,
-    last: int,
-    exact: bool,
 ) -> bool:
-    """Decodes one Huffman-coded stream `data[start:stop]` into `literals[first:last]`. With
-    `exact`, gives False unless the stream holds exactly that many symbols. Without it, as the
-    reference decoder's fast path for four streams does, bits past the stream's start read as
-    zeros and only a stream that does not end in its marker bit is refused; the frame's
-    checksum then catches the damage, with the reference decoder's message."""
+    """Decodes the one Huffman-coded stream `data[start:stop]` into `literals`; gives False
+    unless the stream holds exactly that many symbols."""
     stream = _backward(data, start, stop)
     if stream.position < 0:
         return False
+    position = _huffman_lane(data, start, stream.position, table, literals, 0, len(literals))
+    return position == 0
+
+
+def _huffman_lane(
+    data: Array[u8, 1],
+    start: int,
+    position: int,
+    table: _Huffman,
+    literals: InOut[Array[u8, 1]],
+    first: int,
+    last: int,
+) -> int:
+    """Decodes `literals[first:last]` from the Huffman-coded stream at byte `start` whose next
+    unread bit is `position`, and gives the position after them, below 0 when the stream ran
+    out first. It reads each code from a window of 7 bytes held in local variables."""
+    log = table.log
+    mask = (1 << log) - 1
+    low = position + 1
+    window = 0
     for i in range(first, last):
-        index = _bits_at(data, stream, stream.position - table.log, table.log)
+        at = position - log
+        if at < low:
+            low, window = _window(data, start, position)
+        index = (window >> (at - low)) & mask
         literals[i] = u8(table.symbols[index])
-        stream.position -= int(table.bits[index])
-        if exact and stream.position < 0:
-            return False
-    return stream.position == 0 or not exact
+        position -= int(table.bits[index])
+    return position
+
+
+def _huffman_four(
+    data: Array[u8, 1], jumps: int, end: int, table: _Huffman, literals: InOut[Array[u8, 1]]
+) -> bool:
+    """Decodes the four Huffman-coded streams of a literals section into `literals`, a quarter
+    each, the jump table of their sizes at `data[jumps]` and the last ending at `end`. One
+    symbol from each stream is decoded in turn, so the four chains of reads, each waiting on
+    the one before, overlap in the processor. As in the reference decoder's fast path, bits
+    past a stream's start read as zeros and only a stream that does not end in its marker bit
+    is refused; the frame's checksum then catches the damage, with the reference decoder's
+    message."""
+    size = len(literals)
+    share = (size + 3) // 4
+    first = jumps + 6
+    second = first + _word(data, jumps, 2, False)
+    third = second + _word(data, jumps + 2, 2, False)
+    fourth = third + _word(data, jumps + 4, 2, False)
+    if fourth > end:
+        return False
+    at_one = _first_bit(data, first, second)
+    at_two = _first_bit(data, second, third)
+    at_three = _first_bit(data, third, fourth)
+    at_four = _first_bit(data, fourth, end)
+    if at_one < 0 or at_two < 0 or at_three < 0 or at_four < 0:
+        return False
+    log = table.log
+    mask = (1 << log) - 1
+    low_one = at_one + 1
+    low_two = at_two + 1
+    low_three = at_three + 1
+    low_four = at_four + 1
+    window_one = 0
+    window_two = 0
+    window_three = 0
+    window_four = 0
+    together = max(0, min(share, size - 3 * share))
+    for i in range(together):
+        if at_one - log < low_one:
+            low_one, window_one = _window(data, first, at_one)
+        index = (window_one >> (at_one - log - low_one)) & mask
+        literals[i] = u8(table.symbols[index])
+        at_one -= int(table.bits[index])
+        if at_two - log < low_two:
+            low_two, window_two = _window(data, second, at_two)
+        index = (window_two >> (at_two - log - low_two)) & mask
+        literals[share + i] = u8(table.symbols[index])
+        at_two -= int(table.bits[index])
+        if at_three - log < low_three:
+            low_three, window_three = _window(data, third, at_three)
+        index = (window_three >> (at_three - log - low_three)) & mask
+        literals[2 * share + i] = u8(table.symbols[index])
+        at_three -= int(table.bits[index])
+        if at_four - log < low_four:
+            low_four, window_four = _window(data, fourth, at_four)
+        index = (window_four >> (at_four - log - low_four)) & mask
+        literals[3 * share + i] = u8(table.symbols[index])
+        at_four -= int(table.bits[index])
+    _huffman_lane(data, first, at_one, table, literals, together, min(size, share))
+    _huffman_lane(data, second, at_two, table, literals, share + together, min(size, 2 * share))
+    last = min(size, 3 * share)
+    _huffman_lane(data, third, at_three, table, literals, 2 * share + together, last)
+    return True
 
 
 def _literals(
@@ -544,32 +670,13 @@ def _literals(
         return failed
     literals = Array.zeros(size, u8)
     if form == 0:
-        if not _huffman_stream(data, position, end, state.huffman, literals, 0, size, True):
+        if not _huffman_stream(data, position, end, state.huffman, literals):
             return failed
         return (literals, end)
     if position + 6 > end:
         return failed
-    share = (size + 3) // 4
-    stream_start = position + 6
-    for k in range(4):
-        stream_stop = end
-        if k < 3:
-            stream_stop = stream_start + _word(data, position + 2 * k, 2, False)
-        if stream_stop > end:
-            return failed
-        last = min(size, share * (k + 1))
-        if not _huffman_stream(
-            data,
-            stream_start,
-            stream_stop,
-            state.huffman,
-            literals,
-            min(size, share * k),
-            last,
-            False,
-        ):
-            return failed
-        stream_start = stream_stop
+    if not _huffman_four(data, position, end, state.huffman, literals):
+        return failed
     return (literals, end)
 
 
@@ -699,13 +806,16 @@ def _sequences(
             literal_code = int(state.literal_lengths.symbols[literal_state])
             if offset_code > 31:
                 return 26
-            offset_value = (1 << offset_code) + _read_back(data, stream, offset_code)
-            match_length = int(match_values[match_code]) + _read_back(
-                data, stream, int(match_values[53 + match_code])
+            offset_extra, match_extra, literal_extra = _read_three(
+                data,
+                stream,
+                offset_code,
+                int(match_values[53 + match_code]),
+                int(literal_values[36 + literal_code]),
             )
-            literal_length = int(literal_values[literal_code]) + _read_back(
-                data, stream, int(literal_values[36 + literal_code])
-            )
+            offset_value = (1 << offset_code) + offset_extra
+            match_length = int(match_values[match_code]) + match_extra
+            literal_length = int(literal_values[literal_code]) + literal_extra
             offset = 0
             if offset_value > 3:
                 offset = offset_value - 3
@@ -726,15 +836,16 @@ def _sequences(
                     state.repeats[1] = state.repeats[0]
                     state.repeats[0] = offset
             if index + 1 < count:
-                literal_state = int(state.literal_lengths.bases[literal_state]) + _read_back(
-                    data, stream, int(state.literal_lengths.bits[literal_state])
+                literal_next, match_next, offset_next = _read_three(
+                    data,
+                    stream,
+                    int(state.literal_lengths.bits[literal_state]),
+                    int(state.match_lengths.bits[match_state]),
+                    int(state.offsets.bits[offset_state]),
                 )
-                match_state = int(state.match_lengths.bases[match_state]) + _read_back(
-                    data, stream, int(state.match_lengths.bits[match_state])
-                )
-                offset_state = int(state.offsets.bases[offset_state]) + _read_back(
-                    data, stream, int(state.offsets.bits[offset_state])
-                )
+                literal_state = int(state.literal_lengths.bases[literal_state]) + literal_next
+                match_state = int(state.match_lengths.bases[match_state]) + match_next
+                offset_state = int(state.offsets.bases[offset_state]) + offset_next
             if limit >= 0 and output.length + literal_length + match_length > limit:
                 return 33
             if used + literal_length > len(literals):
@@ -758,123 +869,9 @@ def _sequences(
     if limit >= 0 and output.length + rest > limit:
         return 33
     _reserve(output, rest)
-    for i in range(rest):
-        output.data[output.length + i] = literals[used + i]
+    output.data[output.length : output.length + rest] = literals[used : used + rest]
     output.length += rest
     return 0
-
-
-def _u64(high: int, low: int) -> u64:
-    """The 64-bit number whose upper and lower 32 bits are `high` and `low`, for constants past
-    `i64`'s range, which a literal cannot yet spell."""
-    return (u64(high) << u64(32)) | u64(low)
-
-
-def _add64(a: u64, b: u64) -> u64:
-    """`a + b` modulo 2 ** 64, added in 32-bit halves so no step overflows."""
-    mask = u64(0xFFFFFFFF)
-    low = (a & mask) + (b & mask)
-    high = ((a >> 32) + (b >> 32) + (low >> 32)) & mask
-    return (high << 32) | (low & mask)
-
-
-def _multiply64(a: u64, b: u64) -> u64:
-    """`a * b` modulo 2 ** 64, from products of 32-bit halves so no step overflows."""
-    mask = u64(0xFFFFFFFF)
-    a_low = a & mask
-    b_low = b & mask
-    low = a_low * b_low
-    middle = ((a_low * (b >> 32)) & mask) + (((a >> 32) * b_low) & mask) + (low >> 32)
-    return ((middle & mask) << 32) | (low & mask)
-
-
-def _rotate64(x: u64, r: int) -> u64:
-    """`x`'s bits rotated left by `r`, from 1 to 63."""
-    kept = x & ((u64(1) << u64(64 - r)) - u64(1))
-    return (kept << u64(r)) | (x >> u64(64 - r))
-
-
-def _xxh64_round(accumulator: u64, lane: u64) -> u64:
-    """One XXH64 round: a lane of input mixed into an accumulator."""
-    prime1 = _u64(0x9E3779B1, 0x85EBCA87)
-    prime2 = _u64(0xC2B2AE3D, 0x27D4EB4F)
-    return _multiply64(_rotate64(_add64(accumulator, _multiply64(lane, prime2)), 31), prime1)
-
-
-def _xxh64_merge(accumulator: u64, value: u64) -> u64:
-    """XXH64's merge of one accumulator into the result."""
-    prime1 = _u64(0x9E3779B1, 0x85EBCA87)
-    prime4 = _u64(0x85EBCA77, 0xC2B2AE63)
-    mixed = accumulator ^ _xxh64_round(u64(0), value)
-    return _add64(_multiply64(mixed, prime1), prime4)
-
-
-def _xxh64(data: Array[u8, 1], start: int, stop: int) -> u64:
-    """The XXH64 hash, seed 0, of `data[start:stop]`, as Zstandard's content checksum takes
-    its lowest 32 bits (RFC 8878, section 3.1.1)."""
-    prime1 = _u64(0x9E3779B1, 0x85EBCA87)
-    prime2 = _u64(0xC2B2AE3D, 0x27D4EB4F)
-    prime3 = _u64(0x165667B1, 0x9E3779F9)
-    prime4 = _u64(0x85EBCA77, 0xC2B2AE63)
-    prime5 = _u64(0x27D4EB2F, 0x165667C5)
-    length = stop - start
-    position = start
-    hash = u64(0)
-    if length >= 32:
-        v1 = _add64(prime1, prime2)
-        v2 = prime2
-        v3 = u64(0)
-        v4 = _u64(0xFFFFFFFF, 0xFFFFFFFF) - prime1 + u64(1)
-        while position + 32 <= stop:
-            v1 = _xxh64_round(
-                v1,
-                u64(_word(data, position, 4, False))
-                | (u64(_word(data, position + 4, 4, False)) << 32),
-            )
-            v2 = _xxh64_round(
-                v2,
-                u64(_word(data, position + 8, 4, False))
-                | (u64(_word(data, position + 12, 4, False)) << 32),
-            )
-            v3 = _xxh64_round(
-                v3,
-                u64(_word(data, position + 16, 4, False))
-                | (u64(_word(data, position + 20, 4, False)) << 32),
-            )
-            v4 = _xxh64_round(
-                v4,
-                u64(_word(data, position + 24, 4, False))
-                | (u64(_word(data, position + 28, 4, False)) << 32),
-            )
-            position += 32
-        hash = _add64(
-            _add64(_rotate64(v1, 1), _rotate64(v2, 7)), _add64(_rotate64(v3, 12), _rotate64(v4, 18))
-        )
-        hash = _xxh64_merge(hash, v1)
-        hash = _xxh64_merge(hash, v2)
-        hash = _xxh64_merge(hash, v3)
-        hash = _xxh64_merge(hash, v4)
-    else:
-        hash = prime5
-    hash = _add64(hash, u64(length))
-    while position + 8 <= stop:
-        lane = u64(_word(data, position, 4, False)) | (
-            u64(_word(data, position + 4, 4, False)) << 32
-        )
-        hash = hash ^ _xxh64_round(u64(0), lane)
-        hash = _add64(_multiply64(_rotate64(hash, 27), prime1), prime4)
-        position += 8
-    if position + 4 <= stop:
-        hash = hash ^ _multiply64(u64(_word(data, position, 4, False)), prime1)
-        hash = _add64(_multiply64(_rotate64(hash, 23), prime2), prime3)
-        position += 4
-    while position < stop:
-        hash = hash ^ _multiply64(u64(data[position]), prime5)
-        hash = _multiply64(_rotate64(hash, 11), prime1)
-        position += 1
-    hash = _multiply64(hash ^ (hash >> 33), prime2)
-    hash = _multiply64(hash ^ (hash >> 29), prime3)
-    return hash ^ (hash >> 32)
 
 
 def _zstd_state() -> _ZstdState:

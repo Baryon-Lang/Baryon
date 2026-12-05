@@ -175,6 +175,7 @@ mod watching;
 mod zlib;
 mod zlib_fast;
 mod zstd;
+mod zstd_fast;
 
 /// The `baryon` executable cargo built for these tests.
 const BARYON: &str = env!("CARGO_BIN_EXE_baryon");

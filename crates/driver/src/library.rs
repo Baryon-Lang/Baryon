@@ -502,4 +502,8 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
         "<std>/zlib_inflate.byn",
         include_str!("../library/zlib_inflate.byn"),
     ),
+    (
+        "<std>/zstd_xxh64.byn",
+        include_str!("../library/zstd_xxh64.byn"),
+    ),
 ];
