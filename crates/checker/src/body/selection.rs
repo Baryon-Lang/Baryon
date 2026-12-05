@@ -122,37 +122,6 @@ impl<'db> Body<'db> {
             .then(|| Type::new(self.db, TypeKind::Array { element, rank: 1 }))
     }
 
-    /// Whether `target`, assigned to, chooses elements of an `Array` of rank 2 or more with an
-    /// array, `m[m > 0.0] = 0.0`, which is not built yet: reading one is (roadmap 1.14.16),
-    /// assigning to one only for a rank-1 array (1.14.11). Reports it when so.
-    pub(super) fn chosen_target_unbuilt(&mut self, target: NodeId) -> bool {
-        let base = self
-            .tree
-            .child(target, Role::Value)
-            .and_then(|value| self.recorded(value));
-        let Some(base) = base.filter(|_| self.is_selection(target)) else {
-            return false;
-        };
-        let TypeKind::Array { rank, .. } = *base.kind(self.db) else {
-            return false;
-        };
-        if rank < 2 {
-            return false;
-        }
-        let message = format!(
-            "assigning to the elements a mask or positions choose is built for rank-1 arrays \
-             only, found `{}`",
-            self.show(base)
-        );
-        self.lowerer.error(
-            target,
-            &message,
-            "not built yet",
-            Some("assign in a loop over the elements, `if m[i, j] > 0.0: m[i, j] = 0.0`"),
-        );
-        true
-    }
-
     /// Whether the subscript `node` chooses elements with an array, which gives a new array
     /// rather than naming an element or a view. A slice of a text array or of an array with
     /// missing values is one too: its elements are copied into a new array.

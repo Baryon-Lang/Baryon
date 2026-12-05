@@ -185,7 +185,7 @@ names, imported from `math` rather than called as `np.sin`
 | `np.array(rows)`, `rows` a list of lists | `Array(rows)` | A ragged `rows` panics where NumPy raises `ValueError`; an empty `rows` gives shape `(0, 0)` where NumPy gives `(0,)` |
 | `v = a[:, 0]`, kept | `v = a[:, 0].copy()` | A view cannot be kept in a name yet; pass it or use it directly |
 | `x[:, None] - x[None, :]` | the same | `x[None]` is written `x[None, :]` |
-| `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same | On a matrix or higher, `m[m > 0.0]` and `m[[3, 0]]` read as in NumPy; assigning through them is not built |
+| `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same | On a matrix or higher, `m[m > 0.0]` and `m[[3, 0]]` choose as in NumPy, to read or assign; rows assigned take a matrix, not a broadcast vector |
 | `a[mask] = b`, `a[mask] += 1.0`, `a[[0, 0]] += 1` | the same, on a rank-1 array | `b` is an array of `a`'s element type; a repeated position is changed once, as in NumPy |
 | `np.concatenate([a, b], axis=1)`, `np.stack([a, b])` | `Array.concatenate([a, b], axis=1)`, `Array.stack([a, b])` | Arrays of one element type and one rank, written out in the list; the axis is a constant ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
 | `a.T`, `a.reshape(...)` | not built | Copy the elements with a loop into an array of the new shape |
@@ -253,7 +253,6 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | --- | --- |
 | `a.T`, `a.reshape(...)` | A loop into an array of the new shape |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
-| `m[m > 0.0] = 0.0` on two dimensions | A loop over the elements |
 | `a.sum(axis=(0, 1))` | One axis at a time |
 | `rng.normal()`, `rng.integers()` | `Philox.uniform()` only, for now |
 

@@ -49,10 +49,6 @@ impl<'db> Body<'db> {
             self.assigned_complex_part(target);
             self.assigned_state_element(target);
             self.assigned_module_member(target);
-            if self.chosen_target_unbuilt(target) {
-                self.expression(value, None);
-                return;
-            }
             // A slice takes a number for every element, `a[1:n] = 0.0` (reference, "Slices").
             // So do the elements an array chooses, `a[a < 0.0] = 0.0` (roadmap 3.13.1).
             let chosen = self.is_selection(target);
@@ -230,7 +226,7 @@ impl<'db> Body<'db> {
         }
         self.assigned_complex_part(target);
         self.assigned_state_element(target);
-        if self.chosen_target_unbuilt(target) || self.maybe_none(target, current) {
+        if self.maybe_none(target, current) {
             self.expression(value, None);
             return;
         }

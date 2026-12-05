@@ -233,10 +233,17 @@ def main() -> None:
   the first length.
 - Each is a new array, as for a rank-1 `Array`. Cost: one allocation, a pass over the mask to
   count, and one copy of each chosen element.
-- For now assigning to a choice from an array of rank 2 or more, `m[m > 0.0] = 0.0`, is a
-  compile error that says so; assign in a loop over the elements. A mask of a rank between 1
-  and the array's, which NumPy takes for the leading axes, is an error too, and so is a
-  `Fixed` array.
+- Assigning to a choice follows the rank-1 rules above (roadmap 1.14.18). `m[mask] = 0.0`
+  sets every chosen element, `m[mask] = values` takes a rank-1 `values` with one element for
+  each chosen element or one for all, and `m[mask] += x` changes them in place. For rows,
+  `m[rows] = values` takes `values` of `m`'s rank and other lengths, with one row for each
+  chosen row or one for all: `g[[0, 2]] = Array([[-1, -2, -3]])` sets both rows. A count or a
+  row length that does not fit panics before anything is written, naming the dimension. A
+  row repeated among the positions keeps the last row written to it, and `m[rows] op= x`
+  changes it once, as in NumPy.
+- For now a rank-1 `values` does not broadcast over chosen rows, as NumPy's would: write it
+  as a matrix of one row, `Array([[1, 2, 3]])`. A mask of a rank between 1 and the array's,
+  which NumPy takes for the leading axes, is an error, and so is a `Fixed` array.
 
 Cost: `a[positions]` is one loop and one allocation. `a[mask]` reads the mask twice, once to
 count and once to copy, so the result is allocated once at its final size. Assigning an array

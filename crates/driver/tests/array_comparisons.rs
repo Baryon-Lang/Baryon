@@ -126,18 +126,18 @@ def choices(a: InOut[Array[f64, 1]], order: Array[i64, 1]) -> Array[f64, 1]:
 
 /// A mask of another rank than the array's and not rank 1, positions that are floats, an array
 /// among several indices, a choice from a list, an array or a `str` assigned to a choice, and
-/// an assignment to a choice from a matrix are errors.
+/// a row assigned to rows chosen from a matrix, which take a matrix, are errors.
 #[test]
 fn choice_mistakes_are_reported() {
     let program = r#"
-def mistakes(a: InOut[Array[f64, 1]], grid: Array[f64, 2]):
+def mistakes(a: InOut[Array[f64, 1]], grid: InOut[Array[f64, 2]]):
     b = grid[Array([[[True]]])]
     c = a[Array([1.0])]
     d = a[a < 0.0, 1]
     e = [1, 2][Array([0])]
     a[a > 5.0] = [1.0]
     a[a > 5.0] = "x"
-    grid[grid > 0.0] = 0.0
+    grid[[0]] = a
 "#;
     assert_eq!(
         check_one(program),
@@ -182,19 +182,12 @@ error: expected `f64`, found `str`
 7 |     a[a > 5.0] = "x"
   |                  ^^^ each chosen element holds `f64`
 
-error: `grid` is a read-only parameter, so it cannot be changed
- --> main.byn:8:5
+error: the chosen elements take one `f64` or an `Array[f64, 2]`, found `Array[f64, 1]`
+ --> main.byn:8:17
   |
-8 |     grid[grid > 0.0] = 0.0
-  |     ^^^^^^^^^^^^^^^^ changed here
-  = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = grid.copy()`
-
-error: assigning to the elements a mask or positions choose is built for rank-1 arrays only, found `Array[f64, 2]`
- --> main.byn:8:5
-  |
-8 |     grid[grid > 0.0] = 0.0
-  |     ^^^^^^^^^^^^^^^^ not built yet
-  = note: assign in a loop over the elements, `if m[i, j] > 0.0: m[i, j] = 0.0`"#
+8 |     grid[[0]] = a
+  |                 ^ neither of them
+  = note: one value sets every chosen element, `a[a < 0.0] = 0.0`; an array of the same element type gives each its own"#
     );
 }
 
