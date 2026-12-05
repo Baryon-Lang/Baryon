@@ -59,6 +59,7 @@ fn whole_leaves(tree: &Elementwise<'_>) -> Vec<Local> {
             leaves.extend(whole_leaves(right));
             leaves
         }
+        Elementwise::Call(call) => call.arguments.iter().flat_map(whole_leaves).collect(),
     }
 }
 
@@ -217,6 +218,11 @@ fn substitute<'db>(
         Elementwise::Binary(_, left, right) => {
             substitute(left, temporary, fused);
             substitute(right, temporary, fused);
+        }
+        Elementwise::Call(call) => {
+            for argument in &mut call.arguments {
+                substitute(argument, temporary, fused);
+            }
         }
     }
 }
