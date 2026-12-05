@@ -26,6 +26,7 @@ mod bsplines;
 mod builtins;
 mod bz2;
 mod chosen_rows;
+mod chosen_stores;
 mod clang;
 mod comparisons;
 mod complex;

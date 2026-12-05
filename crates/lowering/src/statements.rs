@@ -183,6 +183,9 @@ impl<'db> Builder<'db> {
         if self.is_optional_selection(target) {
             return self.optional_selection_store(target, value);
         }
+        if self.is_selection(target) && self.is_chosen_of_rank(target) {
+            return self.chosen_store_of_rank(target, value);
+        }
         if self.is_selection(target) {
             return self.selection_store(target, value);
         }
@@ -252,6 +255,9 @@ impl<'db> Builder<'db> {
                     &format!("`{}=` on chosen elements", syntax.symbol()),
                 );
             };
+            if self.is_chosen_of_rank(target) {
+                return self.chosen_augmented_of_rank(statement, operator, (target, value));
+            }
             return self.selection_augmented(statement, operator, (target, value));
         }
         if self.is_optional_augmented(statement) {

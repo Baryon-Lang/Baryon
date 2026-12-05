@@ -8,6 +8,25 @@
 use crate::builder::Builder;
 use mir::{Constant, Local, Operand, Place, Projection, Rvalue};
 use syntax::NodeId;
+use types::Type;
+
+/// What a mask or positions choose from an `Array` of rank 2 or more.
+pub(crate) struct Choice<'db> {
+    /// The mask or the positions.
+    pub(crate) by: Place,
+    /// The array's length in each dimension.
+    pub(crate) lengths: Vec<Operand<'db>>,
+    /// The length of `by`'s first dimension: the rows a rank-1 mask covers or the number of
+    /// positions.
+    pub(crate) chosen: Operand<'db>,
+    /// Whether `by` is a mask of `bool`s rather than `i64` positions.
+    pub(crate) masked: bool,
+    /// Whether `by` has rank 1, so it chooses rows; otherwise it is a mask of the array's
+    /// shape and chooses elements.
+    pub(crate) rows: bool,
+    /// The index expression, where a position out of bounds is reported.
+    pub(crate) index: NodeId,
+}
 
 impl<'db> Builder<'db> {
     /// `value[index]`, with `value` an `Array` of rank 2 or more, into `place`.
@@ -24,40 +43,74 @@ impl<'db> Builder<'db> {
     ) {
         let (ty, from_type) = (self.ty(node), self.ty(value));
         let source = self.borrow(value);
-        let lengths: Vec<Operand<'db>> = (0..self.rank(from_type))
-            .map(|dimension| self.length(&source, from_type, dimension, node))
+        let choice = self.choice_of_rank(&source, from_type, index);
+        let result = self.temporary(ty, node);
+        self.gather(result, &source, &choice, node);
+        self.assign(place, Rvalue::Use(Operand::Move(Place::from(result))), node);
+    }
+
+    /// What `index` chooses from the array at `source`, of type `ty` and rank 2 or more: the
+    /// mask or positions, borrowed or built from a `list`, after checking that a mask is as long
+    /// as the array in each dimension it has.
+    pub(crate) fn choice_of_rank(
+        &mut self,
+        source: &Place,
+        ty: Type<'db>,
+        index: NodeId,
+    ) -> Choice<'db> {
+        let lengths: Vec<Operand<'db>> = (0..self.rank(ty))
+            .map(|dimension| self.length(source, ty, dimension, index))
             .collect();
         let (by, by_type) = self.chooser(index);
         let by_rank = self.rank(by_type);
         let lengths_by: Vec<Operand<'db>> = (0..by_rank)
             .map(|dimension| self.length(&by, by_type, dimension, index))
             .collect();
-        let result = self.temporary(ty, node);
-        let mask = self.element(by_type) == self.boolean_type();
-        if mask {
+        let masked = self.element(by_type) == self.boolean_type();
+        if masked {
             for (dimension, (length, chosen)) in (0_u32..).zip(lengths.iter().zip(&lengths_by)) {
                 self.same_length(dimension, length.clone(), chosen.clone(), index);
             }
         }
-        if mask && by_rank > 1 {
-            self.masked(result, &source, &by, &lengths, node);
-        } else if mask {
-            self.masked_rows(result, (&source, &by), &lengths, node);
-        } else {
-            self.positioned_rows(
-                result,
-                (&source, &by),
-                (&lengths, lengths_by[0].clone()),
-                index,
-            );
+        let chosen = lengths_by
+            .first()
+            .cloned()
+            .unwrap_or_else(|| lengths[0].clone());
+        Choice {
+            by,
+            lengths,
+            chosen,
+            masked,
+            rows: by_rank == 1,
+            index,
         }
-        self.assign(place, Rvalue::Use(Operand::Move(Place::from(result))), node);
+    }
+
+    /// The elements or rows `choice` makes of the array at `source`, into `result`: a rank-1
+    /// array of the elements a full mask chooses, or the rows a rank-1 mask or positions
+    /// choose.
+    pub(crate) fn gather(
+        &mut self,
+        result: Local,
+        source: &Place,
+        choice: &Choice<'db>,
+        node: NodeId,
+    ) {
+        let lengths = &choice.lengths;
+        if !choice.rows {
+            self.masked(result, source, &choice.by, lengths, node);
+        } else if choice.masked {
+            self.masked_rows(result, (source, &choice.by), lengths, node);
+        } else {
+            let chosen = (lengths.as_slice(), choice.chosen.clone());
+            self.positioned_rows(result, (source, &choice.by), chosen, choice.index);
+        }
     }
 
     /// The rows of `source` along its first axis where the rank-1 `mask` is `True`, into
     /// `result`: one loop counts them, the array is allocated with that many rows and
     /// `source`'s other `lengths`, and a second loop copies each chosen row in order.
-    fn masked_rows(
+    pub(crate) fn masked_rows(
         &mut self,
         result: Local,
         (source, mask): (&Place, &Place),
@@ -90,7 +143,7 @@ impl<'db> Builder<'db> {
     /// The rows of `source` at the `i64` positions in the rank-1 array `by`, in that order,
     /// into `result`, with `source`'s other lengths. `lengths` are `source`'s, and `chosen` is
     /// how many positions `by` holds. Each position is bounds-checked against the first length.
-    fn positioned_rows(
+    pub(crate) fn positioned_rows(
         &mut self,
         result: Local,
         (source, by): (&Place, &Place),
@@ -109,7 +162,7 @@ impl<'db> Builder<'db> {
 
     /// Copies the row `row` of `source`, whose lengths after the first are `rest`, to the row
     /// `to` of `result`.
-    fn copy_row(
+    pub(crate) fn copy_row(
         &mut self,
         result: Local,
         (source, row, to): (&Place, Local, Local),

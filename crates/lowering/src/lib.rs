@@ -295,6 +295,7 @@ mod axes;
 mod builder;
 mod calls;
 mod chosen_rows;
+mod chosen_stores;
 mod collections;
 mod complex;
 mod comprehensions;
