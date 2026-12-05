@@ -1,8 +1,9 @@
 """The `optimize` module: SciPy's `scipy.optimize` written in Baryon (decision 0071).
 
-This file holds the bracketing root finders of roadmap 3.20.1: `brentq`, `brenth`, `ridder` and
-`bisect`, with SciPy's calls and SciPy's bits. Each finds a root of `f(x, *args)` between `a`
-and `b`, where `f(a)` and `f(b)` have opposite signs. The search stops when the bracket is
+This file holds the bracketing root finders of roadmap 3.20.1, `brentq`, `brenth`, `ridder` and
+`bisect`, and `curve_fit` of roadmap 3.20.2, with SciPy's calls and SciPy's bits. The root
+finders find a root of `f(x, *args)` between `a` and `b`, where `f(a)` and `f(b)` have opposite
+signs. The search stops when the bracket is
 shorter than about `xtol + rtol × |x|`, or after `maxiter` iterations. The steps are in
 `optimize_zeros`.
 
@@ -18,6 +19,8 @@ A tolerance or limit no search can use panics with SciPy's message, where SciPy 
 `ValueError` (decision 0065 point 3).
 """
 
+from math import inf, isnan
+from optimize_lmdif import covariance, lmdif, message
 from optimize_zeros import RootResults as RootResults
 from optimize_zeros import checked, finished, results
 from optimize_zeros import bisect as bisect_steps, brent, ridder as ridder_steps
@@ -177,3 +180,66 @@ def bisect[*Ts](
     checked(xtol, rtol, maxiter)
     found = bisect_steps(f, (a, b), args, (xtol, rtol), maxiter)
     return (finished(found, disp), results(found, "bisect"))
+
+
+def curve_fit(
+    f: Callable[[Array[f64, 1], Array[f64, 1]], Array[f64, 1]],
+    xdata: Array[f64, 1],
+    ydata: Array[f64, 1],
+    p0: Array[f64, 1],
+    sigma: Array[f64, 1] | None = None,
+    absolute_sigma: bool = False,
+    *,
+    method: Literal["lm"] = "lm",
+    ftol: f64 = 1.49012e-8,
+    xtol: f64 = 1.49012e-8,
+    gtol: f64 = 0.0,
+    maxfev: int = 0,
+    epsfcn: f64 = 2.220446049250313e-16,
+    factor: f64 = 100.0,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError]:
+    """The parameters `popt` that fit `f(xdata, p)` to `ydata` in the least-squares sense, from
+    the first guess `p0`, and their estimated covariance `pcov`, as `scipy.optimize.curve_fit`
+    with `method="lm"`.
+
+    `f` takes the points and the parameters as arrays and gives one value for each point
+    (decision 0071 point 2). With `sigma`, each residual is divided by its `sigma`. The
+    covariance is scaled by the reduced chi-square unless `absolute_sigma` is true, and is all
+    infinities where it cannot be computed. `maxfev` 0 means `200 × (len(p0) + 1)` calls.
+
+    Raises `RuntimeError` with SciPy's message when the fit stops without converging. Panics
+    when `sigma` or `p0` has a length the data cannot take."""
+    n = len(p0)
+    m = len(ydata)
+    many = f"The number of func parameters={n} must not exceed the number of data points={m}"
+    assert m == 1 or n <= m, many
+    transform: Array[f64, 1] | None = None
+    if sigma is not None:
+        assert len(sigma) == m, "`sigma` has incorrect shape."
+        transform = 1.0 / sigma
+    calls = maxfev
+    if calls == 0:
+        calls = 200 * (n + 1)
+    tolerances = (ftol, xtol, gtol, epsfcn)
+    fit = lmdif(f, xdata, ydata, transform, p0, tolerances, (calls, factor))
+    if fit.info < 1 or fit.info > 4:
+        raise RuntimeError("Optimal parameters not found: " + message(fit.info, tolerances, calls))
+    found = covariance(fit)
+    pcov: Array[f64, 2] = Array.zeros((n, n))
+    usable = found is not None
+    if found is not None:
+        pcov = found
+        for i in range(n):
+            for j in range(n):
+                if isnan(pcov[i, j]):
+                    usable = False
+    if usable and not absolute_sigma:
+        if m > n:
+            pcov = pcov * ((fit.fvec * fit.fvec).sum() / f64(m - n))
+        else:
+            usable = False
+    if not usable:
+        for i in range(n):
+            for j in range(n):
+                pcov[i, j] = inf
+    return (fit.x, pcov)

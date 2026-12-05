@@ -1,9 +1,9 @@
-# Root finding
+# Root finding and curve fitting
 
 The `optimize` module is SciPy's `scipy.optimize` written in Baryon, with SciPy's names and calls
 ([decision 0071](../decisions/0071-optimize-api.md), roadmap 3.20). The bracketing root finders
-are built (roadmap 3.20.1). `newton`, `root_scalar`, `minimize_scalar`, `least_squares`,
-`curve_fit` and `minimize` come next, in that order.
+(roadmap 3.20.1) and `curve_fit` by Levenberg-Marquardt (roadmap 3.20.2) are built. `newton`,
+`root_scalar`, `minimize_scalar`, `least_squares` and `minimize` come next.
 
 | Name | Method | SciPy |
 | --- | --- | --- |
@@ -78,6 +78,53 @@ With `disp=False`, running out of iterations gives the last estimate instead, an
 SciPy's message, where SciPy raises `ValueError`
 ([decision 0065](../decisions/0065-integrate-api.md) point 3).
 
+## Fitting curves
+
+`curve_fit(f, xdata, ydata, p0)` finds the parameters `popt` that make `f(xdata, popt)` closest
+to `ydata` in the least-squares sense, starting from the guess `p0`, and gives them with their
+estimated covariance `pcov`. The parameters' standard errors are the square roots of `pcov`'s
+diagonal. The fit is MINPACK's `lmdif`, the Levenberg-Marquardt method with a forward-difference
+Jacobian, step for step as SciPy 1.18 runs it, so `popt` has SciPy's bits.
+
+The model takes the points and the parameters as arrays and gives one value for each point
+([decision 0071](../decisions/0071-optimize-api.md) point 2). Where SciPy writes
+`def f(x, a, b)`, Baryon writes `p[0]` for `a` and `p[1]` for `b`:
+
+```python
+from optimize import curve_fit
+
+
+def line(x: Array[f64, 1], p: Array[f64, 1]) -> Array[f64, 1]:
+    return p[0] * x + p[1]
+
+
+def main() -> Raises[None, RuntimeError]:
+    x = Array([0.0, 1.0, 2.0, 3.0, 4.0])
+    y = Array([1.1, 2.9, 5.2, 7.1, 8.8])
+    popt, pcov = curve_fit(line, x, y, Array([1.0, 1.0]))
+    print(popt[0], popt[1])  # 1.9600000000000002 1.0999999999999994
+    print(pcov[0, 0] ** 0.5)  # 0.05537749248375412, the standard error of the slope
+```
+
+| Argument | Meaning | Default |
+| --- | --- | --- |
+| `sigma` | The uncertainty of each `ydata` value: each residual is divided by it | `None` |
+| `absolute_sigma` | `True` leaves `pcov` as it comes from `sigma`; `False` scales it by the reduced chi-square, the sum of squared residuals over `len(ydata) - len(p0)` | `False` |
+| `method` | Only `"lm"` is built | `"lm"` |
+| `ftol`, `xtol`, `gtol` | Stop when the sum of squares, the parameters or the gradient's cosine change by less than these | `1.49012e-8`, `1.49012e-8`, `0.0` |
+| `maxfev` | The most calls of `f`; 0 means `200 × (len(p0) + 1)` | `0` |
+| `epsfcn`, `factor` | The relative step of the finite differences, and the first trust region's size | `2.220446049250313e-16`, `100.0` |
+
+`method` and the tolerances after it are keyword-only. A fit that stops before converging,
+because it ran out of calls or a tolerance is too small to reach, raises `RuntimeError` with
+SciPy's message, `Optimal parameters not found: ...`. A `pcov` that cannot be estimated, because
+the Jacobian is singular or there are no more points than parameters, is all infinities, as
+SciPy's is. A `sigma` whose length differs from `ydata`'s, or more parameters than points,
+panics with SciPy's message.
+
+`pcov` agrees with SciPy's to about 15 digits rather than to the bit: SciPy multiplies the
+inverted factor with OpenBLAS, whose sums are ordered differently.
+
 ## Differences from SciPy
 
 - `full_output` must be a literal, and `full_output=True` must be passed by keyword.
@@ -85,5 +132,11 @@ SciPy's message, where SciPy raises `ValueError`
 - `RootResults` has attributes but is not a dict.
 - With `full_output=True`, a call whose bracket end is a root gives `iterations` 0, where SciPy
   gives whatever its C left in an unset variable.
-- `toms748`, `newton`, `root_scalar` and the rest of `scipy.optimize` are not built yet
-  (roadmap 3.20.1 to 3.20.5).
+- `curve_fit`'s model takes its parameters as one array, `f(x, p)`, not spread, `f(x, a, b)`,
+  and `p0` must be given, since the array does not say how many parameters there are.
+- `curve_fit` takes `xdata`, `ydata` and `sigma` as one-dimensional `f64` arrays: no
+  two-dimensional `xdata`, covariance matrix `sigma` or scalar `sigma`. It has no `bounds`,
+  `jac`, `check_finite`, `nan_policy`, `full_output` or `diag`, and `method` is `"lm"` only.
+- `curve_fit` gives a `pcov` of infinities without SciPy's `OptimizeWarning`.
+- `toms748`, `newton`, `root_scalar`, `least_squares` and the rest of `scipy.optimize` are not
+  built yet (roadmap 3.20.1 to 3.20.5).

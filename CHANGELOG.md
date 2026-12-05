@@ -22,6 +22,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   expression it is in, so `2.0 * sin(a) + 1.0` runs as one loop with no array built for
   `sin(a)`. `fma` of arrays and `abs` of integer arrays are not built yet
   ([On arrays](docs/reference/array-functions.md#on-arrays), decision 0073, roadmap 1.14.13).
+- `optimize.curve_fit` fits a model to data by Levenberg-Marquardt, MINPACK's `lmdif` as SciPy
+  runs it, giving SciPy's parameters to the last bit and their covariance. The model takes its
+  parameters as one array, `f(x, p)`, so `p0` is required
+  ([Root finding and curve fitting](docs/reference/optimize.md#fitting-curves), decision 0071,
+  roadmap 3.20.2).
 - Options written as a literal now pick an overload of the library function, the same way for
   every function: `solve_ivp`'s `method=`, `quad`'s `weight=` and the text modes of
   `gzip.open` and `lzma.open`. An unknown literal, such as `method="RK54"`, is an error that
