@@ -27,7 +27,7 @@ class IntegrationError(Exception):
     message: str
 
 
-def _qags[*Ts](
+def qags[*Ts](
     f: Callable[[f64, *Ts], f64],
     a: f64,
     b: f64,
@@ -464,12 +464,12 @@ def quad[*Ts](
     infinite = low == -inf or high == inf
     if points is None:
         if limit >= 1 and not infinite:
-            result, error, ier = _qags(func, low, high, args, (epsabs, epsrel), limit, (0, 0.0))
+            result, error, ier = qags(func, low, high, args, (epsabs, epsrel), limit, (0, 0.0))
         elif limit >= 1:
             transform = (1, low)
             if low == -inf:
                 transform = (2, 0.0) if high == inf else (-1, high)
-            result, error, ier = _qags(func, 0.0, 1.0, args, (epsabs, epsrel), limit, transform)
+            result, error, ier = qags(func, 0.0, 1.0, args, (epsabs, epsrel), limit, transform)
     else:
         assert not infinite, "Infinity inputs cannot be used with break points."
         breaks = _breaks(points, low, high)

@@ -23,7 +23,7 @@ import it.
 from math import inf
 from integrate_fourier import qawfe, qawoe
 from integrate_oscillatory import moments
-from integrate_quad import IntegrationError, failure
+from integrate_quad import IntegrationError, failure, qags
 from integrate_quadpack import EPSILON
 from integrate_weighted import qawce, qawse
 
@@ -104,9 +104,15 @@ def _trigonometric[*Ts](
         if low == -inf:
             start = -high
             reflect = -1.0
-        assert omega != 0.0 or integr == 2, "weight='cos' with wvar=0 to infinity waits on card 76"
-        tail = (start, omega, integr, reflect)
-        result, error, ier = qawfe(func, args, tail, epsabs, (limlst, limit, maxp1))
+        if omega == 0.0 and integr == 1 and epsabs > 0.0 and limlst >= 3 and limit >= 1:
+            # cos(0 x) = 1, so this is QAGI from the finite limit to infinity, as QUADPACK's
+            # Fortran `dqawfe` integrates it to `epsabs` alone. SciPy's C starts at 0 instead
+            # of the limit, a bug Baryon does not copy (card 76).
+            transform = (1, low) if reflect > 0.0 else (-1, high)
+            result, error, ier = qags(func, 0.0, 1.0, args, (epsabs, 0.0), limit, transform)
+        else:
+            tail = (start, omega, integr, reflect)
+            result, error, ier = qawfe(func, args, tail, epsabs, (limlst, limit, maxp1))
         if reflect < 0.0 and integr == 2:
             # SciPy negates the integrand, sin(−ω x) = −sin(ω x), which negates every sum
             # exactly; subtracting from 0 keeps its +0.0 when the sum is 0.

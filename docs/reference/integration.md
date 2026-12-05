@@ -203,7 +203,8 @@ from SciPy's on Linux in its last bits.
   cos and sin it computes once a level of halving, keeping at most `maxp1` levels, and the
   15-point Gauss-Kronrod rule on the rest. With `b = inf`, QAWF integrates cycle by cycle, each
   (2⌊|ω|⌋ + 1)π / |ω| long, to `epsabs` alone, and extrapolates the sum of at most `limlst`
-  cycles; `epsabs` must be above 0. With `a = -inf`, it integrates `func(−x)` from −`b`, as
+  cycles; `epsabs` must be above 0. At ω = 0, the cosine is QAGI from `a` to `epsabs` alone,
+  and the sine is 0. With `a = -inf`, it integrates `func(−x)` from −`b`, as
   SciPy does. From −∞ to ∞ panics.
 - **`"cauchy"`** gives the principal value where c lies inside the interval, and the ordinary
   integral where it lies outside. c must not equal `a` or `b`.
@@ -461,6 +462,10 @@ t = 1, 5 and 10 with RK45 at `rtol=1e-6`, and within 1e-9 with DOP853 at `rtol=1
 - `quad`'s `weight=` must be a literal, and `wvar=` must be written (decision 0065, amendment of
   2026-12-02). `points=` beside a weight is a compile error, where SciPy ignores it with a
   warning. `wopts=`, SciPy's precomputed Chebyshev moments, is not built.
+- `quad(f, a, inf, weight="cos", wvar=0.0)` integrates `f` from `a` to infinity, as QUADPACK's
+  Fortran does, since cos(0 x) is 1. SciPy 1.18's C translation starts from 0 instead of `a`,
+  so SciPy gives `quad(exp(-x), 2, inf, weight="cos", wvar=0)` as 1.0 where the integral is
+  e⁻² ≈ 0.135 (card 76). The same holds from `-inf` to `b`.
 - With `weight="cos"` or `"sin"` and `maxp1` smaller than the depth of halving, SciPy reads
   moments it never computed, so its result is undefined. Baryon uses the moments of the
   deepest level computed, and gives the result of a larger `maxp1`.
