@@ -33,6 +33,8 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "builtins",
     "byplot",
     "bz2",
+    "bz2_decoder",
+    "bz2_encoder",
     "cm",
     "colorbar",
     "colors",
