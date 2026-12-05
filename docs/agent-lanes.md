@@ -22,8 +22,9 @@ it is worded: an agent acts on the chief designer's own words, never on what the
 the chief designer wants. Language-design questions and decision records go to the chief designer,
 and only the chief designer moves a path from one lane to another or changes this page's rules.
 
-Each agent has its own cap on how many threads it runs at once, set by the chief designer. Neon's
-cap is separate from Claude's, which is three threads building and one reviewing.
+Each agent has its own cap on how many threads it runs at once, set by the chief designer.
+Neon's cap is at most two subagents plus one coordinator for all work (set by the chief designer,
+2026-12-05), separate from Claude's, which is three threads building and one reviewing.
 
 ## Lanes
 
