@@ -165,7 +165,7 @@ What changes with the flag:
 - **The last bits.** BLAS adds each entry's products in its own order, which depends on the
   processor and the number of threads, so results can differ from a build without the flag in
   the last bits, as NumPy's `@` does. Without the flag the order is fixed and every machine
-  gets the same bits ([The matrix product](arrays.md#the-matrix-product)).
+  gets the same bits ([The matrix product](array-methods.md#the-matrix-product)).
 - **Threads.** BLAS runs on as many threads as the machine has cores. `OPENBLAS_NUM_THREADS`
   on Linux and `VECLIB_MAXIMUM_THREADS` on macOS set fewer, which helps when `@` is called
   inside a `prange` loop that already uses every core.

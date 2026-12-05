@@ -73,3 +73,10 @@ that exists, and repeats it again for `CompletedProcess`, `Path` and every data 
   file. The resolver, not each later stage, applies it.
 - The library files must stay valid for every check the compiler runs on user code, including
   the padding warning, and a change to them is a change to the language.
+
+## Amendment, 2026-12-05: built-in functions are declared
+
+[Decision 0072](0072-builtin-declarations.md) amends the line "any other member, such as
+`os.getenv`, stays a built-in as today". Such a member stays a built-in, but its module's
+library file declares it with `@builtin`, so its calls are checked against a written signature.
+The methods of `File` and `Philox` stay built in as this record says.

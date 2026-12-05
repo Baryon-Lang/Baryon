@@ -26,9 +26,12 @@ The plan `parquet_plan` gives is a list of whole numbers:
   there, how many values the chunk holds, where its first page starts, how many bytes its
   pages take, and the rows of the group.
 
-Cost: the whole file is read into memory, and the plan is a few numbers for each column of
-each row group.
+Cost: only the metadata is read here, and the plan is a few numbers for each column of
+each row group. A file's size comes from `os.path.getsize`, since the metadata is found
+from the file's end.
 """
+
+import os
 
 
 def thrift_byte(data: Array[u8, 1], cur: InOut[list[int]]) -> int:
@@ -190,9 +193,9 @@ def _logical(data: Array[u8, 1], cur: InOut[list[int]]) -> int:
 
 def _decimal(scale: int) -> int:
     """The note of a decimal with `scale` digits after the point: 1000 plus the scale, or 9,
-    a kind that is not read, for a scale no decimal of 18 digits has. A decimal is stored
+    a kind that is not read, for a scale no decimal of 38 digits has. A decimal is stored
     as the whole number of its digits, so 1.25 at a scale of 2 is 125."""
-    if scale < 0 or scale > 18:
+    if scale < 0 or scale > 38:
         return 9
     return 1000 + scale
 
@@ -389,28 +392,31 @@ def _groups(
             plan[base + 5 * column + 4] = rows
 
 
-def parquet_plan(
-    path: str, names: list[str]
-) -> Raises[tuple[Array[u8, 1], list[int]], OSError | ValueError]:
-    """Reads the Parquet file `path` and plans the reading of the columns `names`: gives the
-    file's bytes and the plan this file's documentation lays out. A column is found by its
+def parquet_plan(path: str, names: list[str]) -> Raises[list[int], OSError | ValueError]:
+    """Reads the metadata of the Parquet file `path` and plans the reading of the columns
+    `names`: gives the plan this file's documentation lays out. A column is found by its
     name among the columns at the top of the file's schema, the first one when a name is
-    there twice.
+    there twice. Three short reads: the file's first four bytes, its last eight, which
+    hold the metadata's length, and the metadata.
 
     Raises `OSError` when the file cannot be read, and `ValueError` when it is not a
     Parquet file, it is cut short, its metadata is damaged, it has no column of one of
     `names`, or that column is nested: a list, a map or a struct.
     """
-    data = Array.fromfile(path, u8)
-    count = len(data)
+    size = os.path.getsize(path)
     magic = "PAR1".encode()
-    if count < 4 or not _same(data, 0, 4, magic):
+    if size < 4 or not _same(Array.fromfile(path, u8, count=4), 0, 4, magic):
         raise ValueError(f"{path}: not a Parquet file")
-    if count < 12 or not _same(data, count - 4, count, magic):
+    if size < 12:
         raise ValueError(f"{path}: the file is cut short, with no metadata at its end")
-    start = count - 8 - parquet_load(data, count - 8)
-    if start < 4:
+    tail = Array.fromfile(path, u8, count=8, offset=size - 8)
+    if not _same(tail, 4, 8, magic):
+        raise ValueError(f"{path}: the file is cut short, with no metadata at its end")
+    start = size - 8 - parquet_load(tail, 0)
+    if start < 4 or start > size - 8:
         raise ValueError(f"{path}: the metadata of the file is damaged")
+    data = Array.fromfile(path, u8, count=size - 8 - start, offset=start)
+    count = len(data)
     columns = len(names)
     plan = [-1, 0, columns]
     leaves: list[int] = []
@@ -419,7 +425,7 @@ def parquet_plan(
         for _ in range(4):
             plan.append(-1)
     wanted = [name.encode() for name in names]
-    cur = [start, 0, 0]
+    cur = [0, 0, 0]
     schema = False
     while cur[0] <= count:
         kind = thrift_field(data, cur)
@@ -436,7 +442,7 @@ def parquet_plan(
             cur[1] = 4
         else:
             thrift_skip(data, cur, kind, 0)
-    if cur[0] > count - 8 or not schema or plan[0] < 0:
+    if cur[0] > count or not schema or plan[0] < 0:
         raise ValueError(f"{path}: the metadata of the file is damaged")
     for column in range(columns):
         if leaves[column] == -2 or plan[4 + 4 * column] == 2:
@@ -458,4 +464,4 @@ def parquet_plan(
                 raise ValueError(f"{path}: the metadata of the file is damaged")
     if columns > 0 and rows != plan[0]:
         raise ValueError(f"{path}: the metadata of the file is damaged")
-    return (data, plan)
+    return plan

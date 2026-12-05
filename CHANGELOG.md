@@ -9,6 +9,25 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- `Array.concatenate([a, b, …])` joins rank-1 arrays end to end and `Array.stack([a, b, …])`
+  makes them the rows of a matrix, as NumPy's `concatenate` and `stack` do. The arrays are
+  only read, so each can be used afterwards
+  ([Joining arrays](docs/reference/array-ranges.md#joining-arrays), roadmap 1.14.9).
+- Rank-1 arrays gain `a.argmax()`, `a.argmin()`, `a.cumsum()`, `a.cumprod()` and
+  `Array.diff(a)`, NumPy's names with NumPy's results: the first position on ties, a NaN
+  taken as NumPy takes it, and running sums added from the left
+  ([Positions and running totals](docs/reference/array-methods.md#positions-and-running-totals),
+  roadmap 1.14.9).
+- Arrays gain three of NumPy's most used names: `Array.arange(start, stop, step)` and
+  `Array.linspace(start, stop, num, endpoint=)`, with NumPy's results bit for bit, and
+  `a.astype(dtype)`, which converts every element to another number type. A value the new
+  type cannot hold panics, where NumPy wraps it
+  ([Evenly spaced numbers](docs/reference/array-ranges.md#evenly-spaced-numbers),
+  [Converting elements](docs/reference/array-ranges.md#converting-elements), roadmap 1.14.7).
+- The guide gains [Coming from NumPy](docs/guide/numpy.md): one analysis written in NumPy and
+  again in Baryon with the same output, tables of NumPy's everyday calls beside Baryon's, and
+  what NumPy does that Baryon does not do yet, with what to write instead. CI runs every
+  program on the page (roadmap 0.8.10)
 - `special`'s Bessel functions take a complex argument, as SciPy's do: `jv`, `yv`, `iv`, `kv`
   and the scaled `jve`, `yve`, `ive` and `kve` of a `complex128` are overloads of the real ones
   (decision 0067), and `hankel1`, `hankel2`, `hankel1e` and `hankel2e` are new. Against mpmath
@@ -41,12 +60,29 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   spline with as few knots as the smoothing factor `s` allows, returned as a tuple `(t, c, k)`,
   and `splev(x, tck, der, ext)`, its value or a derivative at one point. Knots, coefficients
   and values have SciPy's bits
-  ([`splrep` and `splev`](docs/reference/interpolation.md#splrep-and-splev))
+  ([`splrep` and `splev`](docs/reference/fitpack-splines.md#splrep-and-splev))
+- `quad` takes SciPy's weight functions: `weight="cos"` and `"sin"` for f(x) cos(ωx) and
+  f(x) sin(ωx), to infinity too, `"cauchy"` for a principal value, and `"alg"`, `"alg-loga"`,
+  `"alg-logb"` and `"alg-log"` for algebraic and logarithmic end singularities, by QUADPACK's
+  QAWO, QAWF, QAWC and QAWS with SciPy's bits. The weight is a literal, so only its routine is
+  compiled and `wvar` is type-checked
+  ([Weight functions](docs/reference/integration.md#weight-functions), card 59)
 - `interpolate` gains `UnivariateSpline(x, y, w, bbox, k, s, ext)`, the FITPACK smoothing spline
   as an object, with `InterpolatedUnivariateSpline` and `LSQUnivariateSpline`: calls with a
   derivative order and `ext`, `get_knots`, `get_coeffs`, `get_residual`, `integral` and
   `set_smoothing_factor`, all with SciPy's bits
-  ([`UnivariateSpline`](docs/reference/interpolation.md#univariatespline))
+  ([`UnivariateSpline`](docs/reference/fitpack-splines.md#univariatespline))
+- The univariate spline classes gain `derivatives(x)`, every derivative at a point by FITPACK's
+  `spalde`, and `roots()`, a cubic spline's zeros by `sproot`, with SciPy's bits
+  ([`UnivariateSpline`](docs/reference/fitpack-splines.md#univariatespline))
+- The univariate spline classes gain `derivative(n)` and `antiderivative(n)`, each a new
+  `UnivariateSpline` by FITPACK's `splder` and `splantider`, with SciPy's bits; its
+  `get_residual` is NaN, where SciPy gives `None`
+  ([`UnivariateSpline`](docs/reference/fitpack-splines.md#univariatespline))
+- `interpolate` gains `RegularGridInterpolator((x, y), values)` and `interpn`, which
+  interpolate data on a 2-D grid, linearly or by the nearest point, with `bounds_error=` and
+  `fill_value=`, at one point `(x, y)` a call, with SciPy's bits
+  ([`RegularGridInterpolator`](docs/reference/grid-interpolation.md))
 - `solve_ivp` finds events: `events=` takes one function returning each event's value, and
   `terminal=` and `direction=` lists on the call say which events stop the run and which
   crossings count. Times and states come back in `t_events` and `y_events`, located by SciPy's
@@ -84,10 +120,13 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   ([Sorting, grouping and joining DataFrames](docs/reference/dataframe-operations.md)).
 - `groupby` with a sum and a mean of 10 million rows takes 0.24 s, down from 0.87 s, with the same
   results bit for bit.
+- `os.path.getsize(path)` gives the size of a file in bytes, as Python's does, from a `str` or a
+  `Path`; a path that names nothing raises `OSError`
+  ([Paths and directories](docs/reference/files-and-processes.md#paths-and-directories)).
 - `Array.frombuffer(data, dtype, count=, offset=)` reads bytes held in an `Array[u8, 1]` as an
   array of numbers, and `a.tobytes()` gives an array's elements as bytes, with NumPy's names.
   Both copy, where NumPy's `frombuffer` gives a view
-  ([Bytes as numbers](docs/reference/arrays.md#bytes-as-numbers)).
+  ([Bytes as numbers](docs/reference/array-functions.md#bytes-as-numbers)).
 - Parquet files move their numbers with those two calls: reading a million rows of fifteen
   columns is 4 to 8% faster and writing them about 10%, and a NaN keeps its sign and the rest
   of its bits through `to_parquet` and back
@@ -96,10 +135,20 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   with no compression and 0.26 s with Snappy, down from 0.27 s and 0.31 s. Whole numbers are
   read straight into the field's type, and a column of text is allocated once
   ([Parquet files](docs/reference/parquet-files.md#cost)).
+- `read_parquet` reads only the columns the schema names, not the whole file: one `f32` column
+  of a 64 MB file of fifteen columns reads in 0.011 s, down from 0.069 s, and all fifteen in
+  0.21 s, down from 0.24 s ([Parquet files](docs/reference/parquet-files.md#cost)).
+- `read_parquet` reads a decimal stored as bytes into an `f64` field, rounded, as it reads one
+  stored as a whole number. pyarrow, and pandas through it, write every decimal that way, so
+  their files with decimals are now read
+  ([Parquet files](docs/reference/parquet-files.md#reading-a-file)).
 - gzip decoding is about 1.8 times as fast: `zlib.decompress` of a 24.7 MB gzip member takes
   0.24 s, down from 0.42 s, and `zlib.crc32` 2.4 times as fast, so a million rows of fifteen
   columns read from a gzip Parquet file in 0.47 s, down from 0.67 s
   ([compression](docs/reference/compression.md#zlibdecompress)).
+- Zstandard decoding is twice as fast: `zstd.decompress` of a 24.3 MB frame takes 0.19 s,
+  down from 0.38 s, so a million rows of fifteen columns read from a Zstandard Parquet file in
+  0.38 s, down from 0.55 s ([compression](docs/reference/compression.md#compressionzstd)).
 - `read_csv` reads a cell of a plain decimal, such as `-12.345`, with no copy. The benchmark's
   10 million rows read in 3.96 s, down from 4.74 s, with the same values bit for bit
   ([the DataFrame benchmark](bench/dataframe/README.md)).
@@ -118,8 +167,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   values, from files compressed with Snappy, gzip, Zstandard or LZ4 or not at all. The reader is
   written in Baryon, so a program needs no other library. A date, a timestamp and a
   decimal stored as a whole number come back as raw numbers until Baryon has types for them: days
-  since 1970-01-01 in an `i32`, the file's own count in an `i64`, and the closest `f64`. Times,
-  decimals stored as bytes, as pandas writes them, and nested columns are not read yet. The
+  since 1970-01-01 in an `i32`, the file's own count in an `i64`, and the closest `f64`. Times
+  and nested columns are not read yet. The
   encodings writers choose for the format's version 2 are read too: packed
   differences, text as lengths or shared prefixes, and split byte streams
   ([Parquet files](docs/reference/parquet-files.md)).
@@ -184,6 +233,18 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - `lzma.open` writes xz files: `"wb"`, `"ab"` and `"xb"`, the text modes `"wt"`, `"at"` and
   `"xt"`, and `preset=`, compressing as `lzma.compress` does; a file dropped without `close()`
   is written, as in CPython ([`lzma.open`](docs/reference/lzma.md#lzmaopen)).
+- Decision 0072 accepts `@builtin` declarations in standard-library files (idea I.501, card
+  80): a function the runtime implements will be declared with its signature and checked as
+  any call is, built after 0.4.0 as row 1.13.21. Nothing a program writes changes. Compile-time
+  loops over a struct's fields (idea I.508) will be decided when JSON (row 3.29) is planned
+  (card 81).
+- The note on a moved tuple or `T | None` value suggests a copy that compiles, such as
+  `(t[0].copy(), t[1])` or `o.copy() if o is not None else None`. It suggested `t.copy()`,
+  which tuples do not have yet.
+- `Array([[1.0, 2.0], [3.0, 4.0]])` builds an array of rank 2 or more from nested lists
+  written out, as `np.array` does: the rank is the depth of the nesting and the shape is read
+  from the lists. A ragged literal is a compile error. A list of lists held in a variable does
+  not build yet.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
@@ -252,7 +313,7 @@ A value that is absent is `None`, kept apart from the float `NaN`, as pandas kee
   ([decision 0065](docs/decisions/0065-integrate-api.md)): `integrate.quad` on finite and infinite
   intervals, QUADPACK's QAGS, QAGI and, with `points=`, QAGP; and the fixed rules `trapezoid`,
   `cumulative_trapezoid`, `simpson` and `romb`, with SciPy's bits.
-- **[Interpolation](docs/reference/arrays.md#interpolation)**: `Array.interp`, NumPy's
+- **[Interpolation](docs/reference/array-functions.md#interpolation)**: `Array.interp`, NumPy's
   one-dimensional linear interpolation, with NumPy's bits. The rest of `scipy.interpolate` is
   planned ([decision 0069](docs/decisions/0069-interpolate-api.md)).
 - **Matrix products through BLAS**: with
@@ -403,11 +464,11 @@ The [beginner's guide](docs/guide/README.md#1-install-baryon) shows both ways:
   pass them to read-only and `InOut` parameters, use them in whole-array arithmetic, and assign
   into them with `=` and `+=`, including `forces[a:b] += v` in a `prange` loop with
   `accumulate=`.
-- **Arrays as NumPy has them**: [broadcasting](docs/reference/arrays.md#broadcasting) between arrays
-  of different ranks, new axes with `None`, comparisons that give arrays of `bool`s, `a[mask]` and
-  `a[positions]`, `sum`, `min` and `max` along an axis, `mean`, `var` and `std` with NumPy's bits,
-  `argsort`, `unique` and `nunique`, the matrix product `@`, and `print(a)` in [NumPy's
-  form](docs/decisions/0033-printing-arrays.md).
+- **Arrays as NumPy has them**: [broadcasting](docs/reference/array-arithmetic.md#broadcasting)
+  between arrays of different ranks, new axes with `None`, comparisons that give arrays of `bool`s,
+  `a[mask]` and `a[positions]`, `sum`, `min` and `max` along an axis, `mean`, `var` and `std` with
+  NumPy's bits, `argsort`, `unique` and `nunique`, the matrix product `@`, and `print(a)` in
+  [NumPy's form](docs/decisions/0033-printing-arrays.md).
 - **Arrays of text**, `Array[str, 1]` ([text arrays](docs/reference/text-arrays.md)): built from a
   list, sliced, masked, compared, sorted, searched with `in` and printed as NumPy prints them.
 - **Complex numbers**: `complex128` (`complex`) and `complex64`, `2j` literals, arithmetic,

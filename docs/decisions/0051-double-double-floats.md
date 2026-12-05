@@ -38,7 +38,7 @@ until operators exist. The chief designer chose among three options on 2026-11-1
    comparisons, they call these methods, and nothing is renamed.
 5. **IEEE 754 at the edges.** An infinite or NaN result has `lo == 0.0` and the `hi` an `f64`
    would give; `sqrt` of a negative value is NaN, as `math.sqrt` gives, the rule every
-   [`math` function](../reference/arrays.md#math-functions) follows.
+   [`math` function](../reference/array-functions.md#math-functions) follows.
 
 ## Consequences
 

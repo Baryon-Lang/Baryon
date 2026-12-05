@@ -28,7 +28,7 @@ and compute in `complex128`. A complex column's pivot is the entry with the larg
 and `eigvals` do not take complex matrices yet, and no function takes `complex64` ones (idea
 I.78).
 
-The matrix product is the operator [`@`](arrays.md#the-matrix-product), not a function.
+The matrix product is the operator [`@`](array-methods.md#the-matrix-product), not a function.
 
 ## Errors
 

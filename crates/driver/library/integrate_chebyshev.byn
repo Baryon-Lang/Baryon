@@ -1,0 +1,277 @@
+"""QUADPACK's parts for `quad` with `weight=` (roadmap 3.19.5), translated step for step from the
+public-domain Fortran of Piessens, de Doncker-Kapenga, Überhuber and Kahaner (1983) as SciPy 1.18
+runs it in C: the 15-point Gauss-Kronrod rule for f times a weight function `dqk15w`, with the
+weights `dqwgtc`, `dqwgtf` and `dqwgts`, and the Chebyshev series of degrees 12 and 24 `dqcheb`,
+which the modified Clenshaw-Curtis rules of `dqc25c`, `dqc25f` and `dqc25s` build on. Every sum
+is in the Fortran's order, so results have SciPy's bits.
+
+A weight is the tuple (`kind`, `integr`, `p1`, `p2`, `p3`, `p4`):
+
+- `kind` 1, Cauchy: 1 / (x − `p1`);
+- `kind` 2, oscillatory: cos(`p1` x) for `integr` 1 and sin(`p1` x) for `integr` 2;
+- `kind` 3, algebraic and logarithmic: (x − `p1`)^`p3` (`p2` − x)^`p4`, times log(x − `p1`) for
+  `integr` 2, log(`p2` − x) for 3, and both for 4.
+
+The compiler reads this file for `integrate_weighted` and `integrate_oscillatory`; a program
+cannot import it.
+"""
+
+import math
+from math import pow
+
+from integrate_quadpack import EPSILON, TINY
+
+
+Weight = tuple[int, int, f64, f64, f64, f64]  # (kind, integr, p1, p2, p3, p4), as above
+Coefficients12 = Fixed[f64, (13,)]  # a Chebyshev series of degree 12
+Samples = Fixed[f64, (25,)]  # f at the 25 Clenshaw-Curtis points, or a series of degree 24
+_Cosines = Fixed[f64, (11,)]  # cos(k π / 24) for k = 1 to 11
+_Differences = Fixed[f64, (12,)]  # the differences `dqcheb` folds the samples into
+_Rule = Fixed[f64, (8,)]  # `dqk15w`'s nodes or weights, from the ends in
+_Gauss = Fixed[f64, (4,)]  # the embedded 7-point Gauss rule's weights
+_Values = Fixed[f64, (7,)]  # f times the weight at the nodes on one side of the middle
+
+
+def cosines() -> _Cosines:
+    """cos(k π / 24) for k = 1 to 11, the Clenshaw-Curtis points of [−1, 1] after the end and
+    before the middle, as the `x` that `dqc25c`, `dqc25f`, `dqc25s` and `dqcheb` hold."""
+    return _Cosines(
+        0.99144486137381041114455752692856,
+        0.96592582628906828674974319972890,
+        0.92387953251128675612818318939679,
+        0.86602540378443864676372317075294,
+        0.79335334029123516457977769615013,
+        0.70710678118654752440084436210485,
+        0.60876142900872063941609754289816,
+        0.5,
+        0.38268343236508977172845998403040,
+        0.25881904510252076234889883762405,
+        0.13052619222005159154840622789549,
+    )
+
+
+def weight_at(x: f64, weight: Weight) -> f64:
+    """The weight function at `x`, as `dqwgtc`, `dqwgtf` or `dqwgts`."""
+    kind, integr, p1, p2, p3, p4 = weight
+    if kind == 1:
+        return 1.0 / (x - p1)
+    if kind == 2:
+        return math.cos(p1 * x) if integr == 1 else math.sin(p1 * x)
+    after = x - p1
+    before = p2 - x
+    value = pow(after, p3) * pow(before, p4)
+    if integr == 2:
+        value = value * math.log(after)
+    elif integr == 3:
+        value = value * math.log(before)
+    elif integr == 4:
+        value = value * math.log(after) * math.log(before)
+    return value
+
+
+def kronrod15w[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    args: tuple[*Ts],
+    weight: Weight,
+    a: f64,
+    b: f64,
+    sign: f64,
+) -> tuple[f64, f64, f64, f64]:
+    """The 15-point Gauss-Kronrod rule for f(`sign` x) times the weight on [a, b], as `dqk15w`:
+    the Kronrod estimate, its error estimate from the embedded 7-point Gauss rule, the integral
+    of |f w| and the integral of |f w − mean|. 15 calls of `f`. The nodes and weights are the
+    16-digit values `dqk15w` holds, not `dqk15i`'s longer ones. `sign` is 1.0, or −1.0 for
+    SciPy's reflected integrand f(−x) on (−∞, b]; either product is exact."""
+    gauss = _Gauss(
+        0.1294849661688697, 0.2797053914892767, 0.3818300505051189, 0.4179591836734694
+    )
+    nodes = _Rule(
+        0.9914553711208126,
+        0.9491079123427585,
+        0.8648644233597691,
+        0.7415311855993944,
+        0.5860872354676911,
+        0.4058451513773972,
+        0.2077849550078985,
+        0.0,
+    )
+    weights = _Rule(
+        0.2293532201052922e-01,
+        0.6309209262997855e-01,
+        0.1047900103222502,
+        0.1406532597155259,
+        0.1690047266392679,
+        0.1903505780647854,
+        0.2044329400752989,
+        0.2094821410847278,
+    )
+    left = _Values.zeros()
+    right = _Values.zeros()
+    centre = 0.5 * (a + b)
+    half = 0.5 * (b - a)
+    middle = f(sign * centre, *args) * weight_at(centre, weight)
+    gauss_sum = gauss[3] * middle
+    kronrod = weights[7] * middle
+    absolute = abs(kronrod)
+    for j in range(3):
+        k = 2 * j + 1
+        step = half * nodes[k]
+        x1 = centre - step
+        x2 = centre + step
+        low = f(sign * x1, *args) * weight_at(x1, weight)
+        high = f(sign * x2, *args) * weight_at(x2, weight)
+        left[k] = low
+        right[k] = high
+        pair = low + high
+        gauss_sum = gauss_sum + gauss[j] * pair
+        kronrod = kronrod + weights[k] * pair
+        absolute = absolute + weights[k] * (abs(low) + abs(high))
+    for j in range(4):
+        k = 2 * j
+        step = half * nodes[k]
+        x1 = centre - step
+        x2 = centre + step
+        low = f(sign * x1, *args) * weight_at(x1, weight)
+        high = f(sign * x2, *args) * weight_at(x2, weight)
+        left[k] = low
+        right[k] = high
+        pair = low + high
+        kronrod = kronrod + weights[k] * pair
+        absolute = absolute + weights[k] * (abs(low) + abs(high))
+    mean = kronrod * 0.5
+    deviation = weights[7] * abs(middle - mean)
+    for j in range(7):
+        deviation = deviation + weights[j] * (abs(left[j] - mean) + abs(right[j] - mean))
+    result = kronrod * half
+    absolute = absolute * abs(half)
+    deviation = deviation * abs(half)
+    error = abs((kronrod - gauss_sum) * half)
+    if deviation != 0.0 and error != 0.0:
+        error = deviation * min(1.0, pow(200.0 * error / deviation, 1.5))
+    if absolute > TINY / (50.0 * EPSILON):
+        error = max((EPSILON * 50.0) * absolute, error)
+    return (result, error, absolute, deviation)
+
+
+def samples[*Ts](
+    f: Callable[[f64, *Ts], f64], args: tuple[*Ts], centre: f64, half: f64, sign: f64
+) -> Samples:
+    """f(`sign` x) at the 25 Clenshaw-Curtis points x = centre + half cos(k π / 24), k = 0 to
+    24, the two ends halved, as `dqc25c` and `dqc25f` take them. 25 calls of `f`. `sign` is as
+    `kronrod15w` takes it."""
+    x = cosines()
+    values = Samples.zeros()
+    values[0] = 0.5 * f(sign * (half + centre), *args)
+    values[12] = f(sign * centre, *args)
+    values[24] = 0.5 * f(sign * (centre - half), *args)
+    for i in range(1, 12):
+        step = half * x[i - 1]
+        values[i] = f(sign * (step + centre), *args)
+        values[24 - i] = f(sign * (centre - step), *args)
+    return values
+
+
+def chebyshev(samples: Samples) -> tuple[Coefficients12, Samples]:
+    """The coefficients of the Chebyshev series of degrees 12 and 24 that interpolate the 25
+    `samples`, as `dqcheb`, which folds them by symmetry instead of a full transform."""
+    x = cosines()
+    values = samples
+    twelve = Coefficients12.zeros()
+    full = Samples.zeros()
+    v = _Differences.zeros()
+    for i in range(12):
+        v[i] = values[i] - values[24 - i]
+        values[i] = values[i] + values[24 - i]
+    alam1 = v[0] - v[8]
+    alam2 = x[5] * (v[2] - v[6] - v[10])
+    twelve[3] = alam1 + alam2
+    twelve[9] = alam1 - alam2
+    alam1 = v[1] - v[7] - v[9]
+    alam2 = v[3] - v[5] - v[11]
+    alam = x[2] * alam1 + x[8] * alam2
+    full[3] = twelve[3] + alam
+    full[21] = twelve[3] - alam
+    alam = x[8] * alam1 - x[2] * alam2
+    full[9] = twelve[9] + alam
+    full[15] = twelve[9] - alam
+    part1 = x[3] * v[4]
+    part2 = x[7] * v[8]
+    part3 = x[5] * v[6]
+    alam1 = v[0] + part1 + part2
+    alam2 = x[1] * v[2] + part3 + x[9] * v[10]
+    twelve[1] = alam1 + alam2
+    twelve[11] = alam1 - alam2
+    alam = x[0] * v[1] + x[2] * v[3] + x[4] * v[5] + x[6] * v[7] + x[8] * v[9] + x[10] * v[11]
+    full[1] = twelve[1] + alam
+    full[23] = twelve[1] - alam
+    alam = x[10] * v[1] - x[8] * v[3] + x[6] * v[5] - x[4] * v[7] + x[2] * v[9] - x[0] * v[11]
+    full[11] = twelve[11] + alam
+    full[13] = twelve[11] - alam
+    alam1 = v[0] - part1 + part2
+    alam2 = x[9] * v[2] - part3 + x[1] * v[10]
+    twelve[5] = alam1 + alam2
+    twelve[7] = alam1 - alam2
+    alam = x[4] * v[1] - x[8] * v[3] - x[0] * v[5] - x[10] * v[7] + x[2] * v[9] + x[6] * v[11]
+    full[5] = twelve[5] + alam
+    full[19] = twelve[5] - alam
+    alam = x[6] * v[1] - x[2] * v[3] - x[10] * v[5] + x[0] * v[7] - x[8] * v[9] - x[4] * v[11]
+    full[7] = twelve[7] + alam
+    full[17] = twelve[7] - alam
+    for i in range(6):
+        v[i] = values[i] - values[12 - i]
+        values[i] = values[i] + values[12 - i]
+    alam1 = v[0] + x[7] * v[4]
+    alam2 = x[3] * v[2]
+    twelve[2] = alam1 + alam2
+    twelve[10] = alam1 - alam2
+    twelve[6] = v[0] - v[4]
+    alam = x[1] * v[1] + x[5] * v[3] + x[9] * v[5]
+    full[2] = twelve[2] + alam
+    full[22] = twelve[2] - alam
+    alam = x[5] * (v[1] - v[3] - v[5])
+    full[6] = twelve[6] + alam
+    full[18] = twelve[6] - alam
+    alam = x[9] * v[1] - x[5] * v[3] + x[1] * v[5]
+    full[10] = twelve[10] + alam
+    full[14] = twelve[10] - alam
+    for i in range(3):
+        v[i] = values[i] - values[6 - i]
+        values[i] = values[i] + values[6 - i]
+    twelve[4] = v[0] + x[7] * v[2]
+    twelve[8] = values[0] - x[7] * values[2]
+    alam = x[3] * v[1]
+    full[4] = twelve[4] + alam
+    full[20] = twelve[4] - alam
+    alam = x[7] * values[1] - values[3]
+    full[8] = twelve[8] + alam
+    full[16] = twelve[8] - alam
+    twelve[0] = values[0] + values[2]
+    alam = values[1] + values[3]
+    full[0] = twelve[0] + alam
+    full[24] = twelve[0] - alam
+    twelve[12] = v[0] - v[2]
+    full[12] = twelve[12]
+    alam = 1.0 / 6.0
+    for i in range(1, 12):
+        twelve[i] = twelve[i] * alam
+    alam = 0.5 * alam
+    twelve[0] = twelve[0] * alam
+    twelve[12] = twelve[12] * alam
+    for i in range(1, 24):
+        full[i] = full[i] * alam
+    full[0] = 0.5 * alam * full[0]
+    full[24] = 0.5 * alam * full[24]
+    return (twelve, full)
+
+
+def series_sums(twelve: Coefficients12, full: Samples, moments: Samples) -> tuple[f64, f64]:
+    """The sums of the degree-12 and degree-24 series against 25 modified Chebyshev
+    `moments`, in `dqc25s`'s order: the estimates of degree 12 and 24 of the integral."""
+    low = 0.0
+    high = 0.0
+    for i in range(13):
+        low = low + twelve[i] * moments[i]
+        high = high + full[i] * moments[i]
+    for i in range(13, 25):
+        high = high + full[i] * moments[i]
+    return (low, high)

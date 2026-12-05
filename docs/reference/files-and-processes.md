@@ -329,6 +329,10 @@ path does, `open` included:
 | `os.remove(path)` | removes a file |
 | `os.rename(source, destination)` | moves `source`, replacing a file at `destination` |
 | `os.getcwd()` | the directory the program runs in, a `str` |
+| `os.path.getsize(path)` | the size in bytes of the file the path names, an `int`; a link is followed to what it names |
+
+`os.path.getsize` is the only function of `os.path` so far: a `Path` answers what the others
+do, as `path.exists()`, `path.name` and `path.parent`.
 
 Everything that reads or changes the file system but `exists`, `is_file` and `is_dir` can fail,
 with an `OSError` that carries Python's `errno`, text and file name:

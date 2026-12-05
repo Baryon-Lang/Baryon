@@ -1,0 +1,121 @@
+//! `Array.concatenate` and `Array.stack` of rank-1 arrays (roadmap 1.14.9), built and run: the
+//! program prints what the same lines print in `NumPy` 2.5.3, the arrays joined are still
+//! usable afterwards, and stacking arrays of different lengths panics.
+
+use super::{baryon_build, package};
+use std::io;
+use std::process::Command;
+
+/// Builds `program` as the package `name` and runs it, giving its exit status, what it printed
+/// and the first line it wrote to standard error.
+fn run(name: &str, program: &str) -> io::Result<(Option<i32>, String, String)> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{output:?}");
+    let ran = Command::new(&executable).output()?;
+    let errors = String::from_utf8_lossy(&ran.stderr);
+    Ok((
+        ran.status.code(),
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+        errors.lines().next().unwrap_or_default().to_owned(),
+    ))
+}
+
+/// Floats, whole numbers, `bool`s, complex numbers, one array alone, the same array several
+/// times, empty arrays, borrowed parameters, and views of a reversed array and of a matrix:
+/// every line is what `NumPy` prints for the same lines, and `a` and `b` print unchanged after
+/// they were joined.
+#[test]
+fn joined_arrays_are_numpys() {
+    let program = "\
+def ends(a: Array[f64, 1], b: Array[f64, 1]) -> Array[f64, 1]:
+    return Array.concatenate([a[:1], b[len(b) - 1 :]])
+
+
+def main() -> None:
+    a = Array([1.5, 2.5, 3.5])
+    b = Array([-1.0, 0.0, 9.0])
+    c = Array([7.0])
+    print(Array.concatenate([a, b, c]))
+    print(Array.concatenate([a]), Array.concatenate([c, c, c, c]))
+    print(Array.stack([a, b]))
+    print(Array.stack([a, b, a * 2.0]).shape, Array.stack([c]).shape)
+    print(a, b, ends(a, b))
+    i = Array([1, 2])
+    j = Array([30, 40, 50])
+    print(Array.concatenate([i, j]), Array.concatenate([j[::-1], i[::2]]))
+    print(Array.concatenate([i > 1, j > 35]))
+    print(Array.stack([i, j[1:]]), Array.stack([i > 1, i < 2]))
+    e: Array[f64, 1] = Array.zeros(0)
+    print(Array.concatenate([e, e]), Array.concatenate([e, c, e]), Array.stack([e, e]).shape)
+    z = a.astype(complex128)
+    print(Array.concatenate([z[:1], z[2:]]))
+    grid = Array.stack([a, b])
+    print(Array.concatenate([grid[0, :], grid[:, 1]]), Array.stack([grid[:, 0], grid[:, 2]]))
+    print(Array.concatenate([i.astype(f64), a]).sum())
+";
+    let (status, printed, errors) = run("array-joining-values", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+[ 1.5  2.5  3.5 -1.   0.   9.   7. ]
+[1.5 2.5 3.5] [7. 7. 7. 7.]
+[[ 1.5  2.5  3.5]
+ [-1.   0.   9. ]]
+(3, 3) (1, 1)
+[1.5 2.5 3.5] [-1.  0.  9.] [1.5 9. ]
+[ 1  2 30 40 50] [50 40 30  1]
+[False  True False  True  True]
+[[ 1  2]
+ [40 50]] [[False  True]
+ [ True False]]
+[] [7.] (2, 0)
+[1.5+0.j 3.5+0.j]
+[1.5 2.5 3.5 2.5 0. ] [[ 1.5 -1. ]
+ [ 3.5  9. ]]
+10.5
+"
+    );
+}
+
+/// `Array.stack` of arrays of different lengths panics at the call, naming the two lengths,
+/// where `NumPy` raises `ValueError`.
+#[test]
+fn stacking_different_lengths_panics() {
+    let program = "\
+def main() -> None:
+    a = Array([1.5, 2.5, 3.5])
+    print(Array.stack([a, a[:2]]))
+";
+    let (status, printed, errors) = run("array-joining-lengths", program).unwrap();
+    assert_eq!(status, Some(101));
+    assert_eq!(printed, "");
+    assert_eq!(
+        errors,
+        "panic: array lengths differ in dimension 0: 3 and 2"
+    );
+}
+
+/// The example of the reference's "Joining arrays" prints what its comments say.
+#[test]
+fn the_reference_example_prints_what_it_says() {
+    let program = "\
+def main() -> None:
+    morning = Array([1.5, 2.5, 3.5])
+    evening = Array([-1.0, 0.0, 9.0])
+    joined = Array.concatenate([morning, evening, morning[:1]])
+    print(joined)
+    day = Array.stack([morning, evening])
+    print(day.shape)
+    print(day[1, :])
+";
+    let (status, printed, errors) = run("array-joining-reference", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "[ 1.5  2.5  3.5 -1.   0.   9.   1.5]\n(2, 3)\n[-1.  0.  9.]\n"
+    );
+}

@@ -27,7 +27,7 @@ class IntegrationError(Exception):
     message: str
 
 
-def _qags[*Ts](
+def qags[*Ts](
     f: Callable[[f64, *Ts], f64],
     a: f64,
     b: f64,
@@ -373,7 +373,7 @@ def _breaks(points: list[f64], a: f64, b: f64) -> Array[f64, 1]:
     return inside[:n].copy()
 
 
-def _failure(ier: int, limit: int) -> str:
+def failure(ier: int, limit: int) -> str:
     """SciPy's message for QUADPACK's code `ier`, 1 to 5."""
     if ier == 1:
         return (
@@ -464,12 +464,12 @@ def quad[*Ts](
     infinite = low == -inf or high == inf
     if points is None:
         if limit >= 1 and not infinite:
-            result, error, ier = _qags(func, low, high, args, (epsabs, epsrel), limit, (0, 0.0))
+            result, error, ier = qags(func, low, high, args, (epsabs, epsrel), limit, (0, 0.0))
         elif limit >= 1:
             transform = (1, low)
             if low == -inf:
                 transform = (2, 0.0) if high == inf else (-1, high)
-            result, error, ier = _qags(func, 0.0, 1.0, args, (epsabs, epsrel), limit, transform)
+            result, error, ier = qags(func, 0.0, 1.0, args, (epsabs, epsrel), limit, transform)
     else:
         assert not infinite, "Infinity inputs cannot be used with break points."
         breaks = _breaks(points, low, high)
@@ -477,7 +477,7 @@ def quad[*Ts](
     if ier == 6:
         _invalid((epsabs, epsrel), limit, points, (low, high))
     if ier != 0:
-        raise IntegrationError(_failure(ier, limit))
+        raise IntegrationError(failure(ier, limit))
     if flip:
         result = -result
     return (result, error)

@@ -176,3 +176,40 @@ def main():
     assert!(directory.join("work/a/b").is_dir());
     assert!(!directory.join("work/moved.txt").exists());
 }
+
+/// `os.path.getsize` gives a file's size in bytes, not characters, through a `str` or a `Path`,
+/// and a path that names nothing raises the `OSError` Python raises.
+#[test]
+fn getsize_gives_bytes() {
+    let program = "\
+import os
+from pathlib import Path
+
+
+def main():
+    note = Path(\"note.txt\")
+    try:
+        print(note.write_text(\"énergie\\n\"), os.path.getsize(note))
+        with open(\"empty.txt\", \"w\") as file:
+            file.write(\"\")
+        print(os.path.getsize(\"empty.txt\"), os.path.getsize(\"note.txt\") * 2)
+    except OSError as error:
+        print(\"unexpected\", error.strerror)
+    try:
+        print(os.path.getsize(\"none.txt\"))
+    except OSError as error:
+        print(error.errno, error.strerror, error.filename)
+";
+    let directory = package("getsize", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable)
+        .current_dir(&directory)
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "8 9\n0 18\n2 No such file or directory none.txt\n"
+    );
+}
