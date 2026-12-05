@@ -2,8 +2,8 @@
 
 The `optimize` module is SciPy's `scipy.optimize` written in Baryon, with SciPy's names and calls
 ([decision 0071](../decisions/0071-optimize-api.md), roadmap 3.20). The bracketing root finders
-`newton` and `root_scalar` (roadmap 3.20.1), and `curve_fit` and `least_squares` by
-Levenberg-Marquardt (roadmap 3.20.2) are built. `minimize_scalar` and `minimize` come next.
+`newton`, `root_scalar` and `minimize_scalar` (roadmap 3.20.1), and `curve_fit` and
+`least_squares` by Levenberg-Marquardt (roadmap 3.20.2) are built. `minimize` comes next.
 
 | Name | Method | SciPy |
 | --- | --- | --- |
@@ -252,6 +252,48 @@ As in SciPy, a search that runs out of iterations is not an error: `converged` i
 `flag` is `"convergence error"`. A bracket whose ends give values of the same sign raises
 `ValueError`. A method that is not built, such as `"toms748"`, is a compile error.
 
+## Minimizing a function of one variable
+
+`minimize_scalar(fun)` finds a minimum of `fun(x, *args)`, as SciPy's
+`scipy.optimize.minimize_scalar` does, and gives SciPy 1.18's `x`, `fun`, `nit`, `nfev`,
+`success`, `message` and `status`, to the last bit. The method is written as a literal, and each
+method's options are keyword arguments with that method's defaults
+([decision 0071](../decisions/0071-optimize-api.md), amendment for card 87):
+
+| `method` | Takes | Options |
+| --- | --- | --- |
+| `"brent"`, the default without `bounds` | `bracket`, positional or by keyword | `xtol=1.48e-8`, relative; `maxiter=500` |
+| `"golden"` | `bracket` | `xtol=√ε`, relative; `maxiter=5000` |
+| `"bounded"`, the default with `bounds` | `bounds=(a, b)` | `xatol=1e-5`, absolute; `maxiter=500` calls of `fun` |
+
+`bracket` is a list of two or three points. With three, `[a, b, c]`, the middle one must give a
+lower value than both ends. With two, or None, the search first walks downhill from them, or
+from 0 and 1, until the value rises again, as SciPy's `bracket` does. `tol` sets `xtol` or
+`xatol` when they are not given. Everything after `bracket` is keyword-only.
+
+```python
+from optimize import minimize_scalar
+
+
+def well(x: f64) -> f64:
+    return (x - 2.0) * (x - 2.0) * (x * x + 1.0) + x
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    found = minimize_scalar(well)
+    # 1.8846461769894916 1.9452159378146034 15 True
+    print(found.x, found.fun, found.nfev, found.success)
+    found = minimize_scalar(well, bounds=(0.0, 1.5))
+    print(found.x, found.nfev, found.message)  # 1.499994473977962 26 Solution found.
+```
+
+The result is a `MinimizeScalarResult`. As in SciPy, a search that runs out of iterations is
+not an error: `success` is false and `message` says why. So is a walk that ends without a
+bracket, at the lowest of its last three points. A walk still going after 1,000 steps, as on a
+line, raises `RuntimeError`; three points that do not bracket a minimum raise `ValueError`. A
+negative `xtol`, a `bracket` of another length or out of order, and `bounds` that are not
+finite or out of order panic with SciPy's messages.
+
 ## Differences from SciPy
 
 - `full_output` must be a literal, and `full_output=True` must be passed by keyword.
@@ -278,5 +320,9 @@ As in SciPy, a search that runs out of iterations is not an error: `converged` i
   that gives its derivatives too, and `options=` are not built. An `f` that gives NaN in a
   bracketing search raises `ValueError`, where SciPy's `root_scalar` gives a `RootResults` whose
   `flag` is the message and whose `iterations` is NaN.
-- `toms748`, `minimize_scalar` and the rest of `scipy.optimize` are not built yet
-  (roadmap 3.20.1 to 3.20.5).
+- `minimize_scalar`'s `bracket` is a list, and its options are keyword arguments, not an
+  `options` dict. `bounds` with `"brent"` or `"golden"` is a compile error, where SciPy raises
+  `ValueError`; `tol` with `"bounded"` gives no `RuntimeWarning`, and `disp` and a callable
+  `method` are not built. Its result is a struct named `MinimizeScalarResult`, whose `status`
+  is None for `"brent"` and `"golden"`, where SciPy's `OptimizeResult` has no `status`.
+- `toms748` and the rest of `scipy.optimize` are not built yet (roadmap 3.20.3 to 3.20.5).
