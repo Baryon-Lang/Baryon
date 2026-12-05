@@ -338,6 +338,7 @@ mod managers;
 mod math;
 mod matrix;
 mod methods;
+mod nested_arrays;
 mod netcdf;
 mod operators;
 mod optional_arithmetic;

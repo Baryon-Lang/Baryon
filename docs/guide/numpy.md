@@ -61,11 +61,12 @@ File `stations/main.byn`:
 ```python
 def main():
     # Temperatures in degrees Celsius: one row per weather station, one column per hour.
-    readings = Array.zeros((4, 6))
-    readings[0, :] = Array([11.2, 12.8, 14.9, 16.1, 15.4, 13.0])
-    readings[1, :] = Array([10.7, 12.1, 14.2, 15.8, 15.0, 12.6])
-    readings[2, :] = Array([12.9, 14.4, 16.8, 18.0, 17.1, 14.7])
-    readings[3, :] = Array([9.8, 11.0, 13.1, 14.6, 13.9, 11.8])
+    readings = Array([
+        [11.2, 12.8, 14.9, 16.1, 15.4, 13.0],
+        [10.7, 12.1, 14.2, 15.8, 15.0, 12.6],
+        [12.9, 14.4, 16.8, 18.0, 17.1, 14.7],
+        [9.8, 11.0, 13.1, 14.6, 13.9, 11.8],
+    ])
     hours = Array([8.0, 10.0, 12.0, 14.0, 16.0, 18.0])
     print(readings.shape, readings.size)
 
@@ -104,12 +105,10 @@ $ baryon run stations
 0.8400 degrees per hour
 ```
 
-NumPy prints the same eight lines, digit for digit. Four lines changed:
+NumPy prints the same eight lines, digit for digit. Three lines changed:
 
 - **No import.** `Array` is built into the language, so `np.` goes away and `np.array` becomes
   `Array`.
-- **A table is built row by row.** `Array(values)` takes a flat list, so a two-dimensional
-  array starts as `Array.zeros((4, 6))` and each row is assigned into it, `readings[0, :] = ...`.
 - **`np.abs(anomaly).max()`** became `max(anomaly.max(), -anomaly.min())`, because functions
   such as `abs` and `sin` take one number, not a whole array, yet. Section 4 shows the general
   way to write one.
@@ -128,6 +127,7 @@ Everything else, `mean(axis=0)`, broadcasting `readings - hourly`, the compariso
 | `np.ones(3, dtype=np.int64)` | `Array.ones(3, i64)` |
 | `np.full(3, 7.5)` | `Array.fill(3, 7.5)` |
 | `np.array([3, 1, 2])` | `Array([3, 1, 2])`, an `Array[int, 1]` |
+| `np.array([[1.0, 2.0], [3.0, 4.0]])` | `Array([[1.0, 2.0], [3.0, 4.0]])`, an `Array[f64, 2]` |
 | `np.arange(5)`, `np.arange(0.0, 1.0, 0.25)` | `Array.arange(5)`, `Array.arange(0.0, 1.0, 0.25)` |
 | `np.linspace(0.0, 1.0, 5)` | `Array.linspace(0.0, 1.0, 5)` |
 | `counts.astype(float)` | `counts.astype(float)` |
@@ -253,7 +253,7 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | `np.abs(a)` | A loop; for the largest magnitude, `max(a.max(), -a.min())` |
 | `a.argmax()`, `a.cumsum()`, `np.diff(a)` | A loop |
 | `a.T`, `a.reshape(...)`, `np.concatenate`, `np.stack` | A loop into an array of the new shape |
-| `np.array([[...], [...]])` | `Array.zeros(shape)`, then one row at a time |
+| `np.array(rows)` with `rows` a list of lists in a variable | Write the lists out in the call, or `Array.zeros(shape)`, then one row at a time |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
 | `a[mask]` on two dimensions | A loop over the rows |
 | `a.sum(axis=(0, 1))`, `keepdims=True` | One axis at a time |

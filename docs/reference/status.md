@@ -121,7 +121,7 @@ out of a function, including through a `raise`.
 
 | Builds today | Not built yet |
 | --- | --- |
-| `Array.zeros`, `Array.ones` and `Array.fill`, with the element type from context, a `dtype` or `f64`; `a.copy()`; `Array(values)` of a list | `Array.zeros` and `Array.ones` of an enum, whose members are not numbers; `Array.fill` with a member works |
+| `Array.zeros`, `Array.ones` and `Array.fill`, with the element type from context, a `dtype` or `f64`; `a.copy()`; `Array(values)` of a list, and of nested lists written out, `Array([[1.0, 2.0], [3.0, 4.0]])`, at any rank, a ragged one a compile error | `Array.zeros` and `Array.ones` of an enum, whose members are not numbers; `Array.fill` with a member works; `Array(rows)` of a list of lists held in a variable, at any level |
 | Indexing `a[i, j]` with bounds checks, reading and writing; negative literal indices | |
 | [Slices](arrays.md#slicing) `a[i:j]`, `a[i:j:k]`, `a[::-1]` and `grid[:, k]` of `Array` and `Fixed` arrays, with defaults, negative literals, steps known only at run time, and the out-of-range and zero-step panics; read, passed to functions, in whole-array arithmetic, and assigned into in place | |
 | `len(a)`, `a.shape`, `a.shape[k]` and `a.size`, of `Array` and `Fixed` arrays, and `print(a.shape)` | |

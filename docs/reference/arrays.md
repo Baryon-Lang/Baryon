@@ -71,6 +71,7 @@ view can skip elements or pick a column without copying.
 | `Array.ones(shape)` | Every element one |
 | `Array.fill(shape, value)` | Every element `value`; the element type is `value`'s type |
 | `Array(values)` | A rank-1 array with the elements of the list `values` |
+| `Array([[1.0, 2.0], [3.0, 4.0]])` | An array of rank 2 or more from nested lists written out; see [From nested lists](#from-nested-lists) |
 | `a.copy()` | A new contiguous array with `a`'s elements |
 | `Array.fromfile(path, dtype)` | A rank-1 array of the elements in a binary file; see [Array files](files-and-processes.md#array-files) |
 | `Array.frombuffer(data, dtype)` | A rank-1 array of the elements held in bytes, an `Array[u8, 1]`; see [Bytes as numbers](array-functions.md#bytes-as-numbers) |
@@ -116,6 +117,39 @@ Shape = Circle | Square
 shapes: Array[Shape, 1] = Array([Circle(1.0), Square(2.0)])
 walls: Array[Shape, 1] = Array.fill(100, Circle(0.0))
 ```
+
+### From nested lists
+
+Lists written inside lists give an array of rank 2 or more, as NumPy's `np.array` does. The
+rank is how deep the lists go, and the shape is read from the lists:
+
+```python
+grid = Array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])  # Array[f64, 2], shape (2, 3)
+cube = Array([[[1, 2], [3, 4]], [[5, 6], [7, 8]]])  # Array[int, 3], shape (2, 2, 2)
+weights: Array[f64, 2] = Array([[1, 2], [3, 4]])  # whole numbers written, floats stored
+```
+
+The element type follows the rules of a rank-1 `Array(values)`: the type the lists hold, or the
+type the context needs. The lists are never built: the array is allocated at its shape and each
+element is written into place, one allocation in all.
+
+Every list at one depth must have the same length. NumPy raises `ValueError` for a ragged list
+when the program runs; Baryon checks the shape when it compiles:
+
+```text
+error: the lists that make an array must all have the same length at each depth: this one has 3 items, the first at its depth has 2
+ --> main.byn:2:28
+  |
+2 |     a = Array([[1.0, 2.0], [3.0, 4.0, 5.0]])
+  |                            ^^^^^^^^^^^^^^^ expected 2 items
+```
+
+A current limit: every level must be a list written out in the call. `Array(rows)` with
+`rows: list[list[f64]]`, or a row held in a variable, `Array([row, [3.0, 4.0]])`, is a compile
+error that says so. Until it builds, write the lists out, or create the array with
+`Array.zeros((rows, columns))` and fill it in a loop.
+
+### Fixed arrays
 
 A `Fixed` array is created by calling its type with its elements, or with one of the same
 functions without the shape:
