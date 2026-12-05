@@ -67,6 +67,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Data files](data-files.md) | Text tables, NumPy's `.npy` files, FITS, NetCDF and HDF5, each with its Python library's names: `Array.loadtxt`, `Array.save`, `fits.getdata`, `netCDF4.Dataset` and `h5by.File` |
 | [HDF5 files](hdf5-files.md) | `h5by.File`: an HDF5 file read with h5py's names, its groups, datasets and attributes typed by their use, and a file written through the `File`, byte for byte as h5py writes it, with the errors, the cost and the differences from h5py |
 | [Plotting](plotting.md) | The `byplot` and `ticker` modules: line, scatter, bar, histogram, image and contour plots with matplotlib's names and look, saved as SVG, PNG or PDF |
+| [Plot files: SVG, PNG and PDF](plot-files.md) | What `savefig` writes for each kind of file: sizes, fonts, how text and images are stored, and how large a file gets |
 | [Compression](compression.md) | `zlib`, `gzip`, `compression.zstd`, `bz2` and `lzma`, with Python's names, on byte arrays |
 | [`lzma`](lzma.md) | xz and `.lzma` files: `lzma.decompress`, `lzma.compress` and `lzma.open` |
 | [Differences from Python](differences-from-python.md) | Every place a Python programmer will be surprised, with the reason |
