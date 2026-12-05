@@ -189,23 +189,26 @@ lists them in its `Raises`, as with any [error](errors.md).
 
 ## Cost
 
-The whole file is read into memory, then each column the schema names is decompressed and
-decoded, one at a time, and the file's bytes are freed before `read_parquet` returns. While a
-column is decoded its values are held twice. The columns of the frame are as large as the
-same columns built any other way.
+Only what the schema names is read from the file: its metadata, three short reads at the
+file's ends, then the bytes of each column the schema names, one row group at a time. A
+column the schema leaves out costs nothing, however large it is, and the file is never held
+whole in memory. The file is opened once for each of those reads, so a file of many row
+groups costs one open for each column of each group. Each column is decompressed
+and decoded in turn, and while it is decoded its values are held twice. The columns of the
+frame are as large as the same columns built any other way.
 
 A file of one million rows and fifteen columns of random values, one of each type the
-reader has, took 0.23 s to read with no compression on the development machine, 0.27 s with
-LZ4, 0.26 s with Snappy, 0.38 s with Zstandard and 0.47 s with gzip (0.55 s and 0.67 s
-before roadmap rows 3.27.14 and 3.27.13 sped up their decoders), in a program built with
+reader has, took 0.21 s to read with no compression on the development machine, 0.27 s with
+LZ4, 0.26 s with Snappy, 0.41 s with Zstandard and 0.51 s with gzip, in a program built with
 `--release`. polars 2.1.0 took 0.02 to 0.05 s with its threads and 0.05 to 0.17 s held to
-one. Reading one column of that file takes about 0.06 s whichever column it is, since the
-whole file is read first.
+one. Reading one column of that file took 0.011 s for the `f32` column and 0.040 s for a
+column of text, where polars held to one thread took 0.002 s and 0.015 s; before roadmap
+1.13.20 gave the reader the file's size, those two reads took 0.069 s and 0.093 s, since the
+whole file was read first, and the fifteen columns 0.01 to 0.03 s longer.
 
-What is left of the gap is the design. The reader works on one thread. It reads the whole
-file into new memory, about a fifth of the time above, where polars maps the file and
-touches only the columns asked for. It copies a column's bytes two or three times on the
-way from the file to the frame. And the decoders, written in Baryon, are slower than the C
+What is left of the gap is the design. The reader works on one thread. It copies a column's
+bytes two or three times on the way from the file to the frame, where polars maps the file.
+And the decoders, written in Baryon, are slower than the C
 libraries polars uses: the gzip decoder takes about 1.3 times as long, the Zstandard decoder
 about 1.8 times. Built without `--release` the same
 program takes about four times as long.
