@@ -44,8 +44,9 @@ five points below, so the answer approves them.
    element type is the type the function gives for one element: `sin` of an `Array[f32, 1]` is an
    `Array[f32, 1]`, `sin` of an `Array[int, 1]` an `Array[f64, 1]`, as `sin(2)` is an `f64`, and
    `isnan` of floats an array of `bool`s. The result is a `Fixed` array when every array argument
-   is `Fixed`, and an `Array` otherwise. Shapes that do not broadcast panic when the line runs,
-   with the message whole-array arithmetic gives, or are a compile error for `Fixed` arrays.
+   is `Fixed`, and an `Array` otherwise. Shapes that do not broadcast are treated as
+   whole-array arithmetic treats them: a panic when the line runs, or a compile error for
+   `Fixed` arrays.
 4. **No temporary.** The call is a node of the whole-array expression it stands in, as `+` is.
    `y = 2.0 * sin(x) + 1.0` runs as one loop that writes only `y`, and array fusion and in-place
    updates treat the call as they treat any element-wise operation. The result is allocated only
@@ -53,8 +54,8 @@ five points below, so the answer approves them.
 5. **`simd`.** A call per element stays a call. A `simd` loop that holds one keeps the rule of
    [decision 0011](0011-checked-simd.md): it is vectorized, or the build fails with the reason.
 
-A call of numbers alone is unchanged. `fma`, the one `math` function of three numbers, is not
-covered by this record.
+A call of numbers alone is unchanged. `fma`, the one `math` function of three numbers, does not
+take arrays yet.
 
 ## Alternatives
 
