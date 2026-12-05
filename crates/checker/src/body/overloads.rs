@@ -100,12 +100,21 @@ impl<'db> Body<'db> {
             .map(|(keyword, argument)| (keyword.clone(), argument.value.clone()))
             .collect();
         self.unlisted_literal(callee, file, &signatures, &written, arguments)?;
+        let listed: Vec<Vec<Option<Vec<Value>>>> = signatures
+            .iter()
+            .map(|(overload, signature)| self.listed_parameters(file, *overload, signature))
+            .collect();
+        // A generic overload that lists literals is chosen by them, as a concrete one is (card
+        // 83); one that lists none is the fallback, chosen when nothing else fits.
+        let lists = |listed: &[Option<Vec<Value>>]| listed.iter().any(Option::is_some);
         let fitting: Vec<(NodeId, Vec<u8>)> = signatures
             .iter()
-            .filter(|(_, signature)| signature.type_parameters.is_empty())
-            .filter_map(|(overload, signature)| {
-                let listed = self.listed_parameters(file, *overload, signature);
-                self.ranks(signature, &listed, &given, arguments)
+            .zip(&listed)
+            .filter(|((_, signature), listed)| {
+                signature.type_parameters.is_empty() || lists(listed)
+            })
+            .filter_map(|((overload, signature), listed)| {
+                self.ranks(signature, listed, &given, arguments)
                     .map(|ranks| (*overload, ranks))
             })
             .collect();
@@ -124,8 +133,11 @@ impl<'db> Body<'db> {
         if fitting.is_empty() {
             let generic: Vec<NodeId> = signatures
                 .iter()
-                .filter(|(_, signature)| !signature.type_parameters.is_empty())
-                .map(|&(overload, _)| overload)
+                .zip(&listed)
+                .filter(|((_, signature), listed)| {
+                    !signature.type_parameters.is_empty() && !lists(listed)
+                })
+                .map(|((overload, _), _)| *overload)
                 .collect();
             if let [chosen] = generic[..] {
                 return Ok(chosen);
@@ -228,6 +240,7 @@ impl<'db> Body<'db> {
             let item = Item::new(self.db, self.lowerer.package, file, overload);
             if let Declaration::Function(first) = &self.db.declaration(item).declaration
                 && !first.type_parameters.is_empty()
+                && !self.separated_by_literals(name, overload, first)
             {
                 let message = format!(
                     "`{}` already has a generic overload, `{}`",
@@ -379,7 +392,14 @@ impl<'db> Body<'db> {
                 return None;
             }
             filled[index] = true;
-            ranks.push(self.rank(parameters[index].ty, listed[index].as_deref(), argument)?);
+            // A generic overload's other parameters are checked once it is chosen: literals alone
+            // choose among generic overloads, which no other argument can tell apart.
+            let generic = !signature.type_parameters.is_empty() && listed[index].is_none();
+            ranks.push(if generic {
+                0
+            } else {
+                self.rank(parameters[index].ty, listed[index].as_deref(), argument)?
+            });
         }
         let complete = parameters
             .iter()

@@ -126,3 +126,61 @@ impl<'db> Body<'db> {
         Ok(())
     }
 }
+
+impl<'db> Body<'db> {
+    /// Whether the generic function being checked, named `name`, and the earlier generic
+    /// overload `earlier`, with signature `signature`, are told apart by literals (card 83):
+    /// they list literals for the same parameter and no literal twice, or one lists literals
+    /// for a parameter the other takes as its plain type, as the fallback for a variable. Two
+    /// overloads that list a literal twice are reported here, at `name`.
+    pub(super) fn separated_by_literals(
+        &mut self,
+        name: NodeId,
+        earlier: NodeId,
+        signature: &Signature<'db>,
+    ) -> bool {
+        let file = self.lowerer.file;
+        let mine = self.signature.clone();
+        let mine: Vec<(String, Option<Vec<Value>>)> = mine
+            .parameters
+            .iter()
+            .map(|parameter| parameter.name.clone())
+            .zip(self.listed_parameters(file, name, &mine))
+            .collect();
+        let theirs: Vec<(String, Option<Vec<Value>>)> = signature
+            .parameters
+            .iter()
+            .map(|parameter| parameter.name.clone())
+            .zip(self.listed_parameters(file, earlier, signature))
+            .collect();
+        let mut separated = false;
+        for (parameter, listed) in &mine {
+            let other = theirs
+                .iter()
+                .find(|(name, _)| name == parameter)
+                .map(|(_, listed)| listed);
+            match (listed, other) {
+                (Some(mine), Some(Some(theirs))) => {
+                    if let Some(twice) = mine.iter().find(|value| theirs.contains(value)) {
+                        let message = format!(
+                            "`{}` lists `{}` for `{parameter}`, as another overload does",
+                            self.tree.text(name, self.text),
+                            twice.shown()
+                        );
+                        self.lowerer.error(
+                            name,
+                            &message,
+                            "a literal listed twice",
+                            Some("each literal picks one overload, so no two may list it"),
+                        );
+                        return true;
+                    }
+                    separated = true;
+                }
+                (Some(_), Some(None)) | (None, Some(Some(_))) => separated = true,
+                _ => {}
+            }
+        }
+        separated
+    }
+}

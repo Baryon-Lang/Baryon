@@ -160,3 +160,65 @@ error: a `Literal` lists string, integer or `bool` literals
   = note: for example `Literal[\"RK45\", \"DOP853\"]`"
     );
 }
+
+/// Generic overloads that literals tell apart, with one fallback for a variable (card 83).
+const GENERIC: &str = r#"
+def twice[T: Number](x: T, method: Literal["a"] = "a") -> T:
+    return x + x
+
+
+def twice[T: Number](x: T, method: Literal["b", "c"]) -> int:
+    return 2
+
+
+def twice[T: Number](x: T, method: str) -> str:
+    return method.copy()
+"#;
+
+/// A literal picks among generic overloads as among concrete ones, and a variable takes the
+/// generic fallback.
+#[test]
+fn literals_separate_generic_overloads() {
+    let calls = r#"
+
+def calls():
+    same: f64 = twice(1.5)
+    whole: i64 = twice(3, "a")
+    listed: int = twice(1.5, method="c")
+    name = "b"
+    held: str = twice(1.5, name)
+    print(same, whole, listed, held)
+"#;
+    let library = GENERIC.strip_prefix('\n').unwrap_or(GENERIC);
+    let file = format!("{library}{calls}");
+    assert_eq!(
+        check(&[("<std>/literal_test.byn", &file), ("main.byn", "def main():\n    pass\n")]),
+        ""
+    );
+}
+
+/// Two generic overloads may not list one literal for the same parameter.
+#[test]
+fn generic_overloads_list_each_literal_once() {
+    let library = r#"
+def twice[T: Number](x: T, method: Literal["a"] = "a") -> T:
+    return x + x
+
+
+def twice[T: Number](x: T, method: Literal["a", "b"]) -> int:
+    return 2
+"#;
+    assert_eq!(
+        check(&[
+            ("<std>/literal_test.byn", library.strip_prefix('\n').unwrap_or(library)),
+            ("main.byn", "def main():\n    pass\n")
+        ]),
+        "\
+error: `twice` lists `\"a\"` for `method`, as another overload does
+ --> <std>/literal_test.byn:5:5
+  |
+5 | def twice[T: Number](x: T, method: Literal[\"a\", \"b\"]) -> int:
+  |     ^^^^^ a literal listed twice
+  = note: each literal picks one overload, so no two may list it"
+    );
+}
