@@ -466,6 +466,7 @@ fn a_new_axis_is_written_none_and_names_no_local() {
 
 mod builtins;
 mod checks;
+mod element_calls;
 mod fused;
 mod parallel;
 mod vector;

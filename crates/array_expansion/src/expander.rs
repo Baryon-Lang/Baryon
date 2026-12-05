@@ -1,6 +1,7 @@
 //! Expands one whole-array statement into its loop nest.
 
 mod broadcast;
+mod calls;
 mod checks;
 mod exact;
 mod power;
@@ -331,6 +332,7 @@ impl<'a, 'b, 'db> Expander<'a, 'b, 'db> {
                 self.assign(Place::from(result), Rvalue::Binary(*operator, left, right));
                 (Operand::Copy(Place::from(result)), ty)
             }
+            Elementwise::Call(call) => self.element_call(call, leaves, indices, indexing),
         }
     }
 

@@ -266,6 +266,18 @@ impl Writer<'_> {
                 self.elementwise(right)
             ),
             Elementwise::Fused(tree, _) => format!("fused({})", self.elementwise(tree)),
+            Elementwise::Call(call) => {
+                let arguments: Vec<String> = call
+                    .arguments
+                    .iter()
+                    .map(|argument| self.elementwise(argument))
+                    .collect();
+                format!(
+                    "each {}({})",
+                    self.callee(&call.callee),
+                    arguments.join(", ")
+                )
+            }
         }
     }
 

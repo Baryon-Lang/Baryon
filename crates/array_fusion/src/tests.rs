@@ -341,3 +341,39 @@ fn updates_that_others_could_see_are_not_in_place() {
     let before = builder.body.display(builder.database).to_string();
     assert_eq!(builder.fused(), before);
 }
+
+/// `t = a * b`, then `return sin(t)`: a function called on each element is a node like `+`,
+/// so the computation of `t` fuses into its argument and no array is built for `t`
+/// (decision 0073).
+#[test]
+fn a_temporary_fuses_into_the_argument_of_a_call_on_each_element() {
+    let database = Database::default();
+    let f64 = Type::new(&database, TypeKind::Primitive(Primitive::Float(Float::F64)));
+    let sine = Elementwise::Call(Box::new(mir::ElementCall {
+        callee: mir::Callee::Builtin(mir::Builtin::Math(mir::MathFunction::Sin)),
+        arguments: vec![Elementwise::Leaf(Operand::Copy(local(3).into()))],
+        parameters: vec![f64],
+        returns: f64,
+        result: f64,
+    }));
+    let text = Builder::new(&database, Primitive::Float(Float::F64))
+        .block(
+            vec![
+                compute(3, binary(BinaryOperator::Multiply, 1, 2)),
+                compute(0, sine),
+            ],
+            false,
+        )
+        .fused();
+    assert!(
+        text.ends_with(
+            "    bb0: {
+        _0 = elementwise each math.sin(fused(Multiply(copy _1, copy _2)));
+        return;
+    }
+}
+"
+        ),
+        "{text}"
+    );
+}

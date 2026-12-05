@@ -263,6 +263,14 @@ impl Uses {
                 self.elementwise(right);
             }
             Elementwise::Fused(tree, _) => self.elementwise(tree),
+            Elementwise::Call(call) => {
+                if let Callee::Value(operand) = &call.callee {
+                    self.operand(operand);
+                }
+                for argument in &call.arguments {
+                    self.elementwise(argument);
+                }
+            }
         }
     }
 }
