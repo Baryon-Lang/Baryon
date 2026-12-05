@@ -174,7 +174,7 @@ fn input_scipy_rejects_panics() {
     }
 }
 
-/// `method="trf"`, SciPy's default, is not built: `least_squares` lists only `"lm"`.
+/// `method="trf"`, `SciPy`'s default, is not built: `least_squares` lists only `"lm"`.
 #[test]
 fn another_method_is_a_compile_error() {
     let call = "least_squares(line, Array([1.0, 1.0]), method=\"trf\")";
