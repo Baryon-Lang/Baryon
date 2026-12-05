@@ -4,6 +4,7 @@
 //! - `Array.zeros(shape)`, `Array.ones(shape)` and `Array.fill(shape, value)` create an `Array`
 //!   whose rank is the length of the `shape` tuple. Its element type is the one the context
 //!   needs, else the `dtype` argument, else `f64` (for `fill`, the value's type).
+//! - `Array(values)`, from a list or from nested list displays, is in `from_list`.
 //! - `fromfile` and `tofile` are in `array_files`; `frombuffer` and `tobytes` in `array_bytes`.
 //! - `Vec3.zeros()`, `Vec3.ones()` and `Vec3.fill(value)` create a `Fixed` array an alias
 //!   names, and `Mat3((1.0, 0.0), (0.0, 1.0))` builds one from nested tuples of its elements.
@@ -11,6 +12,7 @@
 //! - `a.sum(axis=k)`, `a.min(axis=k)` and `a.max(axis=k)` are in the `axes` module.
 //! - `a.mean()`, `a.var()` and `a.std()` are in the `statistics` module.
 
+mod from_list;
 mod joining;
 mod order;
 mod ranges;
@@ -183,70 +185,6 @@ impl<'db> Body<'db> {
             );
         }
         rank
-    }
-
-    /// `Array(values)`: a rank-1 array with the elements of a list.
-    pub(super) fn array_from_list(
-        &mut self,
-        node: NodeId,
-        arguments: &Arguments,
-        expected: Option<Type<'db>>,
-    ) -> Type<'db> {
-        let wanted = match expected.map(|ty| ty.kind(self.db)) {
-            Some(TypeKind::Array { element, rank: 1 }) => {
-                Some(Type::new(self.db, TypeKind::List(*element)))
-            }
-            Some(TypeKind::TextArray) => {
-                let text = Type::new(self.db, TypeKind::Str);
-                Some(Type::new(self.db, TypeKind::List(text)))
-            }
-            Some(TypeKind::OptionalArray(element)) => {
-                let item = Type::new(self.db, TypeKind::Optional(*element));
-                Some(Type::new(self.db, TypeKind::List(item)))
-            }
-            _ => None,
-        };
-        let [values] = arguments.positional.as_slice() else {
-            self.untyped(arguments);
-            return self.lowerer.error(
-                node,
-                "`Array(...)` takes one list",
-                "wrong arguments",
-                Some("for example `Array(values)` with `values: list[f64]`"),
-            );
-        };
-        let found = self.expression(*values, wanted);
-        match found.kind(self.db) {
-            TypeKind::List(element) if is_copy(self.db, *element) => Type::new(
-                self.db,
-                TypeKind::Array {
-                    element: *element,
-                    rank: 1,
-                },
-            ),
-            // A list whose items may be `None` gives an array with missing values.
-            TypeKind::List(item) if self.lowerer.optional_element(*item).is_some() => {
-                let element = self.lowerer.optional_element(*item).unwrap_or(*item);
-                Type::new(self.db, TypeKind::OptionalArray(element))
-            }
-            // A list of `str` gives a text array (decision 0045), which reads the list.
-            TypeKind::List(element) if matches!(element.kind(self.db), TypeKind::Str) => {
-                Type::new(self.db, TypeKind::TextArray)
-            }
-            TypeKind::List(element) => {
-                let message = format!(
-                    "an array's elements must be a copy type, found `{}`",
-                    self.show(*element)
-                );
-                self.lowerer
-                    .error(*values, &message, "not a copy type", None)
-            }
-            _ if relations::is_open(self.db, found) => self.lowerer.unknown(),
-            _ => {
-                let message = format!("`Array(...)` takes a list, found `{}`", self.show(found));
-                self.lowerer.error(*values, &message, "not a list", None)
-            }
-        }
     }
 
     /// `Vec3.zeros()`, `Vec3.ones()`, `Vec3.fill(value)` on a `Fixed` type.

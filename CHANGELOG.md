@@ -246,6 +246,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - The note on a moved tuple or `T | None` value suggests a copy that compiles, such as
   `(t[0].copy(), t[1])` or `o.copy() if o is not None else None`. It suggested `t.copy()`,
   which tuples do not have yet.
+- `Array([[1.0, 2.0], [3.0, 4.0]])` builds an array of rank 2 or more from nested lists
+  written out, as `np.array` does: the rank is the depth of the nesting and the shape is read
+  from the lists. A ragged literal is a compile error. A list of lists held in a variable does
+  not build yet.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
