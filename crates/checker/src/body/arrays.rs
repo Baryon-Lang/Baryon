@@ -11,6 +11,7 @@
 //! - `a.sum(axis=k)`, `a.min(axis=k)` and `a.max(axis=k)` are in the `axes` module.
 //! - `a.mean()`, `a.var()` and `a.std()` are in the `statistics` module.
 
+mod order;
 mod ranges;
 
 use super::calls::Arguments;
@@ -26,7 +27,8 @@ const FIXED_METHODS: &str =
 /// The methods version 0 defines on an `Array`, for messages.
 const ARRAY_METHODS: &str = concat!(
     "`copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, ",
-    "`tofile`, `tobytes` and, for one dimension, `argsort`, `unique` and `nunique`"
+    "`tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, ",
+    "`argmin`, `cumsum` and `cumprod`"
 );
 
 impl<'db> Body<'db> {
@@ -46,7 +48,9 @@ impl<'db> Body<'db> {
             "savetxt" => return self.array_savetxt(node, arguments),
             "load" => return self.array_load(node, arguments, expected),
             "save" => return self.array_save(node, arguments),
-            "interp" | "arange" | "linspace" => return self.array_library(node, name, arguments),
+            "interp" | "arange" | "linspace" | "diff" => {
+                return self.array_library(node, name, arguments);
+            }
             _ => {}
         }
         if !matches!(name, "zeros" | "ones" | "fill") {
@@ -384,10 +388,10 @@ impl<'db> Body<'db> {
                 let axis = self.axis_argument(arguments);
                 self.axis_reduction(node, (base, reduced), name, axis, arguments)
             }
-            ("argsort" | "unique" | "nunique", [])
+            ("argsort" | "unique" | "nunique" | "argmax" | "argmin" | "cumsum" | "cumprod", [])
                 if is_array && rank_one && arguments.keywords.is_empty() =>
             {
-                self.compared(node, name, base, element)
+                self.walked(node, name, base, element)
             }
             ("dot", [other]) => {
                 let found = self.expression(*other, Some(base));
@@ -424,45 +428,6 @@ impl<'db> Body<'db> {
                     .error(node, &message, "not defined", Some(&hint))
             }
         })
-    }
-
-    /// A method of the rank-1 array `base` of `element` that compares its elements:
-    /// `a.argsort()`, the positions that put them in rising order, an `Array[i64, 1]`;
-    /// `a.unique()`, the distinct elements in the order they first appear, an array like
-    /// `base`; or `a.nunique()`, how many distinct elements there are, an `i64` (decision
-    /// 0045). The comparison is a sort, and complex numbers have no order.
-    fn compared(
-        &mut self,
-        node: NodeId,
-        name: &str,
-        base: Type<'db>,
-        element: Type<'db>,
-    ) -> Type<'db> {
-        if matches!(
-            element.kind(self.db),
-            TypeKind::Primitive(Primitive::Complex(_))
-        ) {
-            let message = format!(
-                "`{name}` needs elements with an order, found `{}`",
-                self.show(base)
-            );
-            return self.lowerer.error(node, &message, "complex numbers", None);
-        }
-        let int = Type::new(
-            self.db,
-            TypeKind::Primitive(Primitive::Integer(Integer::I64)),
-        );
-        match name {
-            "unique" => base,
-            "nunique" => int,
-            _ => Type::new(
-                self.db,
-                TypeKind::Array {
-                    element: int,
-                    rank: 1,
-                },
-            ),
-        }
     }
 
     /// `a.shape` or `a.size` on an array, or `None` when `base` is not an array.

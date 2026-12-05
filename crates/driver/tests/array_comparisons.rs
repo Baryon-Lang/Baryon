@@ -201,7 +201,7 @@ def sorting(grid: Array[f64, 2], waves: Array[complex, 1], prices: Array[f64, 1]
   |
 2 |     a = grid.argsort()
   |         ^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique` and `nunique`
+  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum` and `cumprod`
 
 error: `argsort` needs elements with an order, found `Array[complex128, 1]`
  --> main.byn:3:9
@@ -214,14 +214,14 @@ error: `Array[f64, 1]` has no method `argsort` taking these arguments
   |
 4 |     c = prices.argsort(kind="stable")
   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique` and `nunique`
+  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum` and `cumprod`
 
 error: `Array[f64, 1]` has no method `argsort` taking these arguments
  --> main.byn:5:9
   |
 5 |     d = prices.argsort(0)
   |         ^^^^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique` and `nunique`
+  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum` and `cumprod`
 
 error: expected `f64`, found `Array[i64, 1]`
  --> main.byn:6:18
@@ -253,7 +253,7 @@ fn unique_and_nunique_are_typed_and_report_mistakes() {
   |
 6 |     a = grid.unique()
   |         ^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique` and `nunique`
+  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum` and `cumprod`
 
 error: `nunique` needs elements with an order, found `Array[complex128, 1]`
  --> main.byn:7:9
@@ -266,7 +266,7 @@ error: `Array[i32, 1]` has no method `unique` taking these arguments
   |
 8 |     c = days.unique(False)
   |         ^^^^^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique` and `nunique`
+  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum` and `cumprod`
 
 error: expected `f64`, found `Array[i32, 1]`
  --> main.byn:9:18

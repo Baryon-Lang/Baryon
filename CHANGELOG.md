@@ -9,6 +9,11 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Rank-1 arrays gain `a.argmax()`, `a.argmin()`, `a.cumsum()`, `a.cumprod()` and
+  `Array.diff(a)`, NumPy's names with NumPy's results: the first position on ties, a NaN
+  taken as NumPy takes it, and running sums added from the left
+  ([Positions and running totals](docs/reference/array-methods.md#positions-and-running-totals),
+  roadmap 1.14.9).
 - Arrays gain three of NumPy's most used names: `Array.arange(start, stop, step)` and
   `Array.linspace(start, stop, num, endpoint=)`, with NumPy's results bit for bit, and
   `a.astype(dtype)`, which converts every element to another number type. A value the new
