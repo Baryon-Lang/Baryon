@@ -1,6 +1,7 @@
 //! Assigning to the elements or rows a mask or positions choose from an `Array` of rank 2 or
-//! more (roadmap 1.14.18 and 1.14.20), built and run: each program prints what the same lines print in
-//! `NumPy` 2.5.3, and values of the wrong count or shape panic before anything is written.
+//! more (roadmap 1.14.18 and 1.14.20), built and run: each program prints what the same lines
+//! print in `NumPy` 2.5.3, and values of the wrong count or shape panic before anything is
+//! written.
 
 use super::{baryon_build, package};
 use std::io;
