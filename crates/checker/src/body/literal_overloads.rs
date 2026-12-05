@@ -131,7 +131,8 @@ impl<'db> Body<'db> {
     /// Whether the generic function being checked, named `name`, and the earlier generic
     /// overload `earlier`, with signature `signature`, are told apart by literals (card 83):
     /// they list literals for the same parameter and no literal twice, or one lists literals
-    /// for a parameter the other takes as its plain type, as the fallback for a variable. Two
+    /// for a parameter the other takes as its plain type, as the fallback for a variable, or
+    /// does not have, as `quad` without `weight=` beside its weighted overloads. Two
     /// overloads that list a literal twice are reported here, at `name`.
     pub(super) fn separated_by_literals(
         &mut self,
@@ -177,10 +178,15 @@ impl<'db> Body<'db> {
                     }
                     separated = true;
                 }
-                (Some(_), Some(None)) | (None, Some(Some(_))) => separated = true,
+                // The other takes the parameter as its plain type, or has no such parameter, so
+                // a call that writes one of these literals cannot fit it.
+                (Some(_), Some(None) | None) | (None, Some(Some(_))) => separated = true,
                 _ => {}
             }
         }
-        separated
+        let lists_alone = theirs.iter().any(|(parameter, listed)| {
+            listed.is_some() && !mine.iter().any(|(name, _)| name == parameter)
+        });
+        separated || lists_alone
     }
 }
