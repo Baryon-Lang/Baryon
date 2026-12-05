@@ -37,6 +37,7 @@ from frame_parquet_delta import (
     parquet_ones,
     parquet_reserve,
     parquet_split,
+    parquet_width,
 )
 from parquet_lz4 import lz4_decompress
 from parquet_snappy import snappy_decompress
@@ -304,14 +305,8 @@ def parquet_column(
     columns = plan[2]
     physical = plan[3 + 4 * column]
     optional = plan[4 + 4 * column] == 1
-    width = 0
-    if physical == 0:
-        width = 1
-    elif physical == 1 or physical == 4:
-        width = 4
-    elif physical == 2 or physical == 5:
-        width = 8
-    elif physical != 6:
+    width = parquet_width(physical, plan[6 + 4 * column])
+    if width < 0:
         raise ValueError(f"{path}: the column '{name}' is of a type that is not read yet")
     valid = Array.zeros((rows + 7) // 8, u8)
     raw = Array.zeros(rows * width, u8)
@@ -478,7 +473,7 @@ def parquet_column(
                 if parquet_delta(page, spot, stop, there, width, raw, used) < 0:
                     raise ValueError(damaged)
                 used += there * width
-            elif encoding == 9 and width >= 4:
+            elif encoding == 9 and (width >= 4 or physical == 7):
                 if not parquet_split(page, spot, stop, there, width, raw, used):
                     raise ValueError(damaged)
                 used += there * width

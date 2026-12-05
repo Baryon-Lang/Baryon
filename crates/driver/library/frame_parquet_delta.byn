@@ -58,6 +58,25 @@ def parquet_ones(data: Array[u8, 1], start: int, count: int) -> int:
     return ones
 
 
+def parquet_width(physical: int, length: int) -> int:
+    """How many bytes each value of a column takes in `parquet_column`'s buffer, by the
+    column's physical type as Parquet numbers them and the `length` its schema gives: 1 for
+    a `BOOLEAN`, 4 or 8 for a number, `length` for a `FIXED_LEN_BYTE_ARRAY` of 1 to 16 bytes,
+    which holds a decimal of up to 38 digits, and 0 for a `BYTE_ARRAY`, whose values have
+    lengths of their own. -1 for a type that is not read: `INT96` and longer fixed bytes."""
+    if physical == 0:
+        return 1
+    if physical == 1 or physical == 4:
+        return 4
+    if physical == 2 or physical == 5:
+        return 8
+    if physical == 6:
+        return 0
+    if physical == 7 and length >= 1 and length <= 16:
+        return length
+    return -1
+
+
 def parquet_grow(raw: InOut[Array[u8, 1]], used: int, more: int) -> None:
     """Makes room in `raw` for `more` bytes after its first `used`: when it is too short it
     is replaced by an array twice as long as is needed, holding the same first bytes, so

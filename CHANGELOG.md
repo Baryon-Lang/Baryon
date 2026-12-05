@@ -115,6 +115,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - `read_parquet` reads only the columns the schema names, not the whole file: one `f32` column
   of a 64 MB file of fifteen columns reads in 0.011 s, down from 0.069 s, and all fifteen in
   0.21 s, down from 0.24 s ([Parquet files](docs/reference/parquet-files.md#cost)).
+- `read_parquet` reads a decimal stored as bytes into an `f64` field, rounded, as it reads one
+  stored as a whole number. pyarrow, and pandas through it, write every decimal that way, so
+  their files with decimals are now read
+  ([Parquet files](docs/reference/parquet-files.md#reading-a-file)).
 - gzip decoding is about 1.8 times as fast: `zlib.decompress` of a 24.7 MB gzip member takes
   0.24 s, down from 0.42 s, and `zlib.crc32` 2.4 times as fast, so a million rows of fifteen
   columns read from a gzip Parquet file in 0.47 s, down from 0.67 s
@@ -140,8 +144,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   values, from files compressed with Snappy, gzip, Zstandard or LZ4 or not at all. The reader is
   written in Baryon, so a program needs no other library. A date, a timestamp and a
   decimal stored as a whole number come back as raw numbers until Baryon has types for them: days
-  since 1970-01-01 in an `i32`, the file's own count in an `i64`, and the closest `f64`. Times,
-  decimals stored as bytes, as pandas writes them, and nested columns are not read yet. The
+  since 1970-01-01 in an `i32`, the file's own count in an `i64`, and the closest `f64`. Times
+  and nested columns are not read yet. The
   encodings writers choose for the format's version 2 are read too: packed
   differences, text as lengths or shared prefixes, and split byte streams
   ([Parquet files](docs/reference/parquet-files.md)).

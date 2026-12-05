@@ -4,9 +4,9 @@ The build tests in [`../../build/frame_parquet.rs`](../../build/frame_parquet.rs
 files with `DataFrame.read_parquet` (roadmap 3.14.6.3) and compare what `to_parquet` writes
 (roadmap 3.14.6.4) with one of them, so the tests show that Baryon reads
 the files another library writes without that library running in the tests. The `types_*`
-files, `other.parquet` and `dates.parquet` were written by polars 2.1.0 on Python 3.12,
-Linux x86-64. The `pages_v2*` files were put together by hand, since polars writes data pages
-of version 1 only; polars reads from them the values the tests expect.
+files, `other.parquet`, `dates.parquet` and `decimals.parquet` were written by polars 2.1.0
+on Python 3.12, Linux x86-64. The `pages_v2*` files were put together by hand, since polars
+writes data pages of version 1 only; polars reads from them the values the tests expect.
 
 - `types_uncompressed.parquet`, `types_snappy.parquet`, `types_gzip.parquet`,
   `types_zstd.parquet` and `types_lz4.parquet` hold the same 120 rows, one file for each
@@ -57,9 +57,17 @@ of version 1 only; polars reads from them the values the tests expect.
   year 1 to year 9999, on both sides of 1970, with and without missing values; timestamps in
   milliseconds, microseconds and nanoseconds, one column with a time zone; decimals stored
   as `INT32` (`small`) and as `INT64` (`money`, `money_gap`, `units`), one value of 18
-  digits; and two columns no field reads, a decimal of 30 digits stored as bytes (`huge`)
-  and a time (`clock`). The rows the test expects, read back by polars, equal the file's
-  columns cast to `Int32`, `Int64` and `Float64`.
+  digits; a decimal of 30 digits stored as bytes (`huge`), which the test reads into the
+  wrong type; and a time (`clock`), which no field reads. The rows the test expects, read
+  back by polars, equal the file's columns cast to `Int32`, `Int64` and `Float64`.
+- `decimals.parquet` holds six rows of decimals stored as bytes
+  ([`../../build/frame_parquet_decimals.rs`](../../build/frame_parquet_decimals.rs)), which
+  is how polars writes a decimal of more than 18 digits and pyarrow every decimal: `price`
+  and `price_gap` of 20 digits with 2 after the point, in 9 bytes, the second with missing
+  values; `huge` of 38 digits with 10 after the point, `tiny` with 30 and `whole` with none,
+  in 16 bytes, with values on both sides of zero, past 64 bits and at the largest 38 digits
+  hold. The rows the test expects are Python's `float(Decimal(...))` of each value, but for
+  the two of `huge` the test names.
 
 To record the `types_*` files and `types.csv` again, run this with polars in this directory:
 
@@ -513,3 +521,44 @@ when it was written: the same program also wrote each frame with `to_parquet`, a
 2.1.0 read that file as a table equal to the columns it reads from the Apache file, missing
 values included. The check was run for every readable column of the two wide files as well.
 
+And `decimals.parquet`:
+
+```text
+from decimal import Decimal
+import polars as pl
+
+D = Decimal
+pl.DataFrame(
+    {
+        "price": pl.Series(
+            [D("189.50"), D("-0.01"), D("0.10"), D("12345678901234567.89"), D("0.00"),
+             D("-189.50")],
+            dtype=pl.Decimal(20, 2),
+        ),
+        "price_gap": pl.Series(
+            [D("1.25"), None, D("-2.50"), None, D("0.30"), None], dtype=pl.Decimal(20, 2)
+        ),
+        "huge": pl.Series(
+            [
+                D("1.0000000000"),
+                D("-1.0000000000"),
+                D("1234567890123456789012345678.0123456789"),
+                D("-1234567890123456789012345678.0123456789"),
+                D("0.0000000001"),
+                D("18446744073709551616.0000000000"),
+            ],
+            dtype=pl.Decimal(38, 10),
+        ),
+        "tiny": pl.Series(
+            [D("1E-30"), D("-1E-30"), D("0.5"), D("0.123456789012345678901234567890"),
+             D("99999999.999999999999999999999999999999"), D("0")],
+            dtype=pl.Decimal(38, 30),
+        ),
+        "whole": pl.Series(
+            [D("0"), D("1"), D("-1"), D("99999999999999999999999999999999999999"),
+             D("-99999999999999999999999999999999999999"), D("9007199254740993")],
+            dtype=pl.Decimal(38, 0),
+        ),
+    }
+).write_parquet("decimals.parquet", compression="snappy", statistics=False)
+```

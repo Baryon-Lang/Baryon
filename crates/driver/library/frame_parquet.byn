@@ -193,9 +193,9 @@ def _logical(data: Array[u8, 1], cur: InOut[list[int]]) -> int:
 
 def _decimal(scale: int) -> int:
     """The note of a decimal with `scale` digits after the point: 1000 plus the scale, or 9,
-    a kind that is not read, for a scale no decimal of 18 digits has. A decimal is stored
+    a kind that is not read, for a scale no decimal of 38 digits has. A decimal is stored
     as the whole number of its digits, so 1.25 at a scale of 2 is 125."""
-    if scale < 0 or scale > 18:
+    if scale < 0 or scale > 38:
         return 9
     return 1000 + scale
 
