@@ -68,7 +68,8 @@ impl<'db> Body<'db> {
             // `a.T` and `a.reshape(...)` borrow the array, as a slice does (decision 0074).
             SyntaxKind::Attribute | SyntaxKind::Call if self.is_array_view(node) => {
                 let hint = format!(
-                    "a view can be passed to a call or assigned to, but to keep it, copy it: `{}.copy()`",
+                    "a view can be passed to a call or assigned to, \
+                     but to keep it, copy it: `{}.copy()`",
                     self.tree.text(node, self.text)
                 );
                 self.lowerer.error(

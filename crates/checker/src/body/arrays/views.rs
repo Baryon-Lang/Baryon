@@ -4,8 +4,9 @@
 //! - `a.T` of a rank-2 `Array`, `Fixed` or slice is its transpose, an `Array` of rank 2.
 //! - `a.reshape(n, m)` or `a.reshape((n, m))`, of 1 to 4 `int` lengths, reads the elements of
 //!   an array in a new shape, an `Array` of that rank. It is a view of a variable or a `Fixed`
-//!   array, and of a new array such as `a.copy()` it views that array for the statement. Lowering checks when the line runs that
-//!   the lengths hold as many elements as the array, and panics otherwise.
+//!   array, and of a new array such as `a.copy()` it views that array for the statement.
+//!   Lowering checks when the line runs that the lengths hold as many elements as the array,
+//!   and panics otherwise.
 //!
 //! Neither may be bound to a name, returned or stored, as a slice may not: the `moves` module
 //! reports that, with `.copy()` as the fix.
