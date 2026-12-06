@@ -9,6 +9,10 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `DataFrame.read_parquet` reads a file of no rows written by PyArrow, which it
+  refused as "the metadata of the file is damaged", and refuses a text column in which a
+  character is cut in two by the end of a value, which it read as if the two values were
+  joined ([Parquet files](docs/reference/parquet-files.md), roadmap 1.9.84).
 - `a.T` and `a.reshape(n, m)` are views of the array, as in NumPy: they copy nothing, and
   writing through one changes `a`, so `a.T @ a` and `flat.reshape(2, 3)[1, :] = 0.0` work as
   NumPy's do. Like a slice, a view is kept in a name only as a copy, `a.T.copy()`. Lengths that
