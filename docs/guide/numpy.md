@@ -229,7 +229,7 @@ checked 1 file(s): 1 error(s)
 | `a > 0.0`, `(a > 0.0) & (b < 1.0)`, `~mask` | the same |
 | `np.sin(a)`, `np.exp(a)`, `np.abs(a)` | `sin(a)`, `exp(a)`, `abs(a)`, with `sin` and `exp` imported from `math`; `floor(a)` gives `int`s, where NumPy's gives floats |
 | `a.sum()`, `a.prod()`, `a.mean()`, `a.std(ddof=1)`, `a.min()`, `a.max()` | the same, with NumPy's bits; an integer `prod` past the type's range panics where NumPy wraps |
-| `a.sum(axis=0)`, `a.prod(axis=0)`, `a.mean(axis=1)` | the same, one axis at a time |
+| `a.sum(axis=0)`, `a.prod(axis=0)`, `a.mean(axis=1)`, `a.sum(axis=(0, 1))` | the same, with NumPy's bits |
 | `a.sum(axis=1, keepdims=True)` | the same, with `keepdims` written `True` or `False` |
 | `a @ b`, `a.dot(b)` | the same |
 | `np.clip(a, 0.0, 1.0)`, `np.round(a, 2)`, `np.nonzero(a)` | `a.clip(0.0, 1.0)`, `a.round(2)`, `a.nonzero()`, with NumPy's bits |
@@ -253,7 +253,6 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | --- | --- |
 | `a.T`, `a.reshape(...)` | A loop into an array of the new shape |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
-| `a.sum(axis=(0, 1))` | One axis at a time |
 | `rng.normal()`, `rng.integers()` | `Philox.uniform()` only, for now |
 
 A loop is not the slow path here that it is in Python: it compiles to machine code, as the

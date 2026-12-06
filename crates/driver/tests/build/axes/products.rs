@@ -1,6 +1,7 @@
-//! `a.prod()` and `a.prod(axis=k)` (roadmap 1.14.21), built and run: whole and along an axis,
-//! with `keepdims`, of floats, integers, `bool`s, empty arrays and a `Fixed` array, each prints
-//! what `NumPy` 2.5.3 prints for the same program, and an integer product that overflows panics.
+//! `a.prod()` and `a.prod(axis=k)` (roadmap 1.14.21), built and run: whole, along an axis and a
+//! tuple of them, with `keepdims`, of floats, integers, `bool`s, empty arrays and a `Fixed`
+//! array, each prints what `NumPy` 2.5.3 prints for the same program, and an integer product
+//! that overflows panics.
 
 use super::run;
 
@@ -23,6 +24,15 @@ def main():
         print(p[i])
     q = a.prod(axis=0)
     print(q[0], q[7], q[19])
+    c = Array.zeros((4, 3, 5))
+    for i in range(4):
+        for j in range(3):
+            for k in range(5):
+                c[i, j, k] = 0.9 + 0.01 * i + 0.03 * j - 0.07 * k
+    r = c.prod(axis=(2, 0))
+    for j in range(3):
+        print(r[j])
+    print(c.prod(axis=(0, 1)).shape, c.prod(axis=(1, 2), keepdims=True).shape)
     print(a.prod(axis=-1, keepdims=True).shape)
     print(a.prod(axis=0, keepdims=True).shape)
     print(a.prod(keepdims=True))
@@ -47,6 +57,10 @@ def main():
 1.7022980629823907
 1.1496038866894065
 3.2806666666666664 1.0363888888888888 0.8511341991341992
+0.0051667683429598476
+0.011181532229796693
+0.023503400745375356
+(5,) (4, 1, 1)
 (3, 1)
 (1, 20)
 [[6.67942769]]

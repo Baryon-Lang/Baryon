@@ -1,0 +1,324 @@
+"""`optimize.minimize` (roadmap 3.20.3): the minimum of a function of several variables by the
+Nelder-Mead simplex method, translated step for step from SciPy 1.18's Python
+(`_minimize_neldermead` in `scipy/optimize/_optimize.py`), so a minimum has SciPy's bits.
+
+The method is written as a literal, `method="Nelder-Mead"`, and picks the overload (decision
+0067, amendment of 2026-12-05 for card 79); its options are keyword arguments with SciPy's
+names and defaults (decision 0071, amendment for card 87). As in SciPy, a search that runs out
+of calls or iterations is not an error: the result says so (decision 0071 point 4).
+
+`optimize` re-exports `minimize`; a program cannot import this file.
+"""
+
+import math
+
+
+class MinimizeResult(Struct):
+    """What `minimize` gives, with the fields of SciPy's `OptimizeResult` for Nelder-Mead, read
+    as attributes (decision 0071 point 3). `final_simplex` is SciPy's pair as two fields. The
+    fields are declared in the order that packs them tightest."""
+
+    x: Array[f64, 1]  # the best point found
+    final_simplex: Array[f64, 2]  # the last simplex, N + 1 points as rows, best first
+    final_values: Array[f64, 1]  # `fun` at those points, least first
+    fun: f64  # the least value found, `fun(x, *args)`
+    nit: int  # how many iterations ran, counting from 1 as SciPy does
+    nfev: int  # how many times `fun` was called
+    status: int  # 0 success, 1 too many calls of `fun`, 2 too many iterations
+    message: str  # SciPy's words for `status`
+    success: bool  # whether `status` is 0
+
+
+class _Simplex(Struct):
+    """A Nelder-Mead search as it runs: the simplex, the values at its points, and the calls of
+    the function so far against their limit."""
+
+    sim: Array[f64, 2]  # N + 1 points as rows
+    fsim: Array[f64, 1]  # the function's value at each point
+    calls: int  # calls of the function so far
+    maxfun: f64  # the most calls allowed, infinity for no limit
+
+
+def _row(state: _Simplex, k: int) -> Array[f64, 1]:
+    """A copy of point `k` of the simplex."""
+    n = state.sim.shape[1]
+    point: Array[f64, 1] = Array.zeros(n)
+    for j in range(n):
+        point[j] = state.sim[k, j]
+    return point
+
+
+def _called[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    state: InOut[_Simplex],
+    point: Array[f64, 1],
+    args: tuple[*Ts],
+) -> f64 | None:
+    """`fun(point, *args)`, or None where SciPy's wrapper raises because the calls have reached
+    their limit, which ends the step it is in."""
+    if float(state.calls) >= state.maxfun:
+        return None
+    state.calls += 1
+    return fun(point, *args)
+
+
+def _below(a: f64, b: f64) -> bool:
+    """Whether `a` sorts before `b` in NumPy's order, which puts NaN after every number."""
+    if math.isnan(a):
+        return False
+    return math.isnan(b) or a < b
+
+
+def _sorted(state: InOut[_Simplex]):
+    """The simplex's points put in order of their values, least first, as SciPy's `argsort`
+    and `take` put them; equal values keep their order."""
+    count = len(state.fsim)
+    n = state.sim.shape[1]
+    for i in range(1, count):
+        value = state.fsim[i]
+        point = _row(state, i)
+        k = i
+        while k > 0 and _below(value, state.fsim[k - 1]):
+            state.fsim[k] = state.fsim[k - 1]
+            for j in range(n):
+                state.sim[k, j] = state.sim[k - 1, j]
+            k -= 1
+        state.fsim[k] = value
+        for j in range(n):
+            state.sim[k, j] = point[j]
+
+
+def _largest(value: f64, best: f64) -> f64:
+    """The larger of `value` and `best`, NaN when either is, as NumPy's `max` gives it."""
+    if math.isnan(value) or math.isnan(best):
+        return math.nan
+    return value if value > best else best
+
+
+def _converged(state: _Simplex, tolerances: tuple[f64, f64]) -> bool:
+    """SciPy's test: every point within `xatol` of the best in every coordinate, and every
+    value within `fatol` of the least."""
+    xatol, fatol = tolerances
+    count = len(state.fsim)
+    n = state.sim.shape[1]
+    spread = -math.inf
+    rise = -math.inf
+    for i in range(1, count):
+        for j in range(n):
+            spread = _largest(abs(state.sim[i, j] - state.sim[0, j]), spread)
+        rise = _largest(abs(state.fsim[0] - state.fsim[i]), rise)
+    return spread <= xatol and rise <= fatol
+
+
+def _blend(
+    xbar: Array[f64, 1], worst: Array[f64, 1], weights: tuple[f64, f64]
+) -> Array[f64, 1]:
+    """`a × xbar + b × worst`, element by element, for `weights` (`a`, `b`)."""
+    a, b = weights
+    result = xbar.copy()
+    for j in range(len(xbar)):
+        result[j] = a * xbar[j] + b * worst[j]
+    return result
+
+
+def _replaced(state: InOut[_Simplex], point: Array[f64, 1], value: f64):
+    """The worst point of the simplex replaced by `point`, whose value is `value`."""
+    last = len(state.fsim) - 1
+    for j in range(len(point)):
+        state.sim[last, j] = point[j]
+    state.fsim[last] = value
+
+
+def _step[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    state: InOut[_Simplex],
+    args: tuple[*Ts],
+    coefficients: tuple[f64, f64, f64, f64],
+) -> bool:
+    """One iteration of SciPy's loop: reflect the worst point through the centroid of the
+    rest, then expand, contract or shrink. False where the calls ran out partway, as SciPy's
+    `_MaxFuncCallError` leaves the step."""
+    rho, chi, psi, sigma = coefficients
+    n = state.sim.shape[1]
+    xbar = _row(state, 0)
+    for i in range(1, n):
+        for j in range(n):
+            xbar[j] += state.sim[i, j]
+    for j in range(n):
+        xbar[j] /= float(n)
+    worst = _row(state, n)
+    xr = _blend(xbar, worst, (1.0 + rho, -rho))
+    fxr = _called(fun, state, xr, args)
+    if fxr is None:
+        return False
+    if fxr < state.fsim[0]:
+        xe = _blend(xbar, worst, (1.0 + rho * chi, -rho * chi))
+        fxe = _called(fun, state, xe, args)
+        if fxe is None:
+            return False
+        if fxe < fxr:
+            _replaced(state, xe, fxe)
+        else:
+            _replaced(state, xr, fxr)
+        return True
+    if fxr < state.fsim[n - 1]:
+        _replaced(state, xr, fxr)
+        return True
+    if fxr < state.fsim[n]:
+        xc = _blend(xbar, worst, (1.0 + psi * rho, -psi * rho))
+        fxc = _called(fun, state, xc, args)
+        if fxc is None:
+            return False
+        if fxc <= fxr:
+            _replaced(state, xc, fxc)
+            return True
+    else:
+        xcc = _blend(xbar, worst, (1.0 - psi, psi))
+        fxcc = _called(fun, state, xcc, args)
+        if fxcc is None:
+            return False
+        if fxcc < state.fsim[n]:
+            _replaced(state, xcc, fxcc)
+            return True
+    for k in range(1, n + 1):
+        for j in range(n):
+            state.sim[k, j] = state.sim[0, j] + sigma * (state.sim[k, j] - state.sim[0, j])
+        point = _row(state, k)
+        value = _called(fun, state, point, args)
+        if value is None:
+            return False
+        state.fsim[k] = value
+    return True
+
+
+def _start(x0: Array[f64, 1], initial_simplex: Array[f64, 2] | None) -> Array[f64, 2]:
+    """The first simplex: `initial_simplex` when given, otherwise `x0` and, for each coordinate,
+    `x0` with that coordinate 5 % larger, or 0.00025 where it is 0, as SciPy builds it. Panics,
+    as SciPy raises `ValueError`, for an `initial_simplex` of the wrong shape."""
+    n = len(x0)
+    if initial_simplex is not None:
+        rows = initial_simplex.shape[0]
+        columns = initial_simplex.shape[1]
+        assert rows == columns + 1, "`initial_simplex` should be an array of shape (N+1,N)"
+        assert columns == n, "Size of `initial_simplex` is not consistent with `x0`"
+        return initial_simplex.copy()
+    sim: Array[f64, 2] = Array.zeros((n + 1, n))
+    for j in range(n):
+        sim[0, j] = x0[j]
+    for k in range(n):
+        for j in range(n):
+            sim[k + 1, j] = x0[j]
+        if x0[k] != 0.0:
+            sim[k + 1, k] = (1.0 + 0.05) * x0[k]
+        else:
+            sim[k + 1, k] = 0.00025
+    return sim
+
+
+def _limits(n: int, maxiter: int | None, maxfev: int | None) -> tuple[f64, f64]:
+    """SciPy's (`maxiter`, `maxfun`): both 200 × N when neither is given, and no limit on the
+    one left out when only the other is."""
+    if maxiter is None and maxfev is None:
+        return (200.0 * float(n), 200.0 * float(n))
+    iterations = math.inf
+    calls = math.inf
+    if maxiter is not None:
+        iterations = float(maxiter)
+    if maxfev is not None:
+        calls = float(maxfev)
+    return (iterations, calls)
+
+
+def _neldermead[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    args: tuple[*Ts],
+    tolerances: tuple[f64, f64],
+    settings: tuple[int | None, int | None, bool],
+    initial_simplex: Array[f64, 2] | None,
+) -> MinimizeResult:
+    """SciPy's `_minimize_neldermead` without bounds or a callback. `settings` is (`maxiter`,
+    `maxfev`, `adaptive`)."""
+    maxiter_given, maxfev_given, adaptive = settings
+    n = len(x0)
+    rho = 1.0
+    chi = 2.0
+    psi = 0.5
+    sigma = 0.5
+    if adaptive:
+        dim = float(n)
+        chi = 1.0 + 2.0 / dim
+        psi = 0.75 - 1.0 / (2.0 * dim)
+        sigma = 1.0 - 1.0 / dim
+    sim = _start(x0, initial_simplex)
+    n = sim.shape[1]
+    maxiter, maxfun = _limits(n, maxiter_given, maxfev_given)
+    fsim: Array[f64, 1] = Array.zeros(n + 1)
+    for k in range(n + 1):
+        fsim[k] = math.inf
+    state = _Simplex(sim, fsim, 0, maxfun)
+    for k in range(n + 1):
+        point = _row(state, k)
+        value = _called(fun, state, point, args)
+        if value is None:
+            break
+        state.fsim[k] = value
+    _sorted(state)
+    iterations = 1
+    while float(state.calls) < maxfun and float(iterations) < maxiter:
+        if _converged(state, tolerances):
+            break
+        if _step(fun, state, args, (rho, chi, psi, sigma)):
+            iterations += 1
+        _sorted(state)
+    fval = state.fsim[0]
+    for k in range(n + 1):
+        if math.isnan(state.fsim[k]):
+            fval = math.nan
+    status = 0
+    message = "Optimization terminated successfully."
+    if float(state.calls) >= maxfun:
+        status = 1
+        message = "Maximum number of function evaluations has been exceeded."
+    elif float(iterations) >= maxiter:
+        status = 2
+        message = "Maximum number of iterations has been exceeded."
+    x = _row(state, 0)
+    simplex = state.sim.copy()
+    values = state.fsim.copy()
+    calls = state.calls
+    return MinimizeResult(x, simplex, values, fval, iterations, calls, status, message, status == 0)
+
+
+def minimize[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["Nelder-Mead", "nelder-mead"],
+    tol: f64 | None = None,
+    maxiter: int | None = None,
+    maxfev: int | None = None,
+    xatol: f64 | None = None,
+    fatol: f64 | None = None,
+    adaptive: bool = False,
+    initial_simplex: Array[f64, 2] | None = None,
+) -> MinimizeResult:
+    """The minimum of `fun(x, *args)` near `x0` by the Nelder-Mead simplex method, as
+    `scipy.optimize.minimize` with `method="Nelder-Mead"`. The search stops when every point of
+    the simplex is within `xatol` of the best and every value within `fatol` of the least,
+    1e-4 each unless given or set by `tol`, or when `maxiter` iterations or `maxfev` calls of
+    `fun` are spent, 200 × `len(x0)` each when neither is given. `adaptive` scales the steps to
+    the dimension (Gao and Han). Panics, as SciPy raises `ValueError`, for an
+    `initial_simplex` of the wrong shape."""
+    absolute = 1e-4 if tol is None else tol
+    x_tolerance = absolute if xatol is None else xatol
+    f_tolerance = absolute if fatol is None else fatol
+    return _neldermead(
+        fun,
+        x0,
+        args,
+        (x_tolerance, f_tolerance),
+        (maxiter, maxfev, adaptive),
+        initial_simplex,
+    )

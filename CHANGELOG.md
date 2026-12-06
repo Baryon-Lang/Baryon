@@ -16,6 +16,12 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   written `True` or `False`; on a `Fixed` array `True` is not built yet
   ([Keeping the reduced axis](docs/reference/array-methods.md#keeping-the-reduced-axis),
   roadmap 1.14.19).
+- Array reductions take NumPy's tuple of axes: `images.mean(axis=(0, 1))` reduces along both
+  axes together. `sum`, `min`, `max`, `mean`, `var` and `std` take one, on an `Array` or a
+  `Fixed` array, and a float sum adds in NumPy's order, so it has NumPy's bits. The tuple is
+  written out in the call
+  ([Several axes at once](docs/reference/array-methods.md#several-axes-at-once), roadmap
+  1.14.19).
 - A new `optimize` module starts SciPy's `scipy.optimize`: the root finders `brentq`, `brenth`,
   `ridder` and `bisect`, with SciPy's calls, `full_output=True` and `RootResults`, giving
   SciPy's root to the last bit after the same number of steps. A bracket whose ends have the
@@ -46,6 +52,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   must be written out. A literal that a library function without overloads does not list, such
   as `curve_fit(..., method="trf")`, is now a compile error too, as it is for overloaded names
   ([Least squares](docs/reference/optimize.md#least-squares), decision 0071, roadmap 3.20.2).
+- `optimize.minimize` with `method="Nelder-Mead"` finds the minimum of a function of several
+  variables by the simplex method, with SciPy's options as keyword arguments, giving SciPy's
+  result to the last bit in a `MinimizeResult`
+  ([Minimizing a function of several variables](docs/reference/optimize.md#minimizing-a-function-of-several-variables),
+  decision 0071, roadmap 3.20.3).
 - `optimize.minimize_scalar` finds the minimum of a function of one variable by Brent's
   method, the golden-section search or the bounded method, from SciPy's bracket walk, two or
   three points, or `bounds`, giving SciPy's result to the last bit in a `MinimizeScalarResult`.

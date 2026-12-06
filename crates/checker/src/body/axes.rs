@@ -1,6 +1,10 @@
 //! Reductions along one axis (roadmap 3.9): `a.sum(axis=k)`, `a.min(axis=k)` and
 //! `a.max(axis=k)` on an `Array` or a `Fixed` array, with `NumPy`'s names and results.
 //!
+//! The axis can also be a tuple of axes written out, `a.sum(axis=(0, 2))`, each entry a
+//! constant as one axis is and no axis named twice (roadmap 1.14.19). The result drops every
+//! axis named, and is one element when all are.
+//!
 //! The axis is a constant whole number, written as a literal, a negated literal or the name of a
 //! `Final` constant, since the result's rank depends on it. As in `NumPy`, `-1` is the last axis
 //! and an axis outside the array's rank is an error. The result drops that axis: an
@@ -14,7 +18,7 @@
 
 use super::Body;
 use super::calls::Arguments;
-use syntax::{NodeId, Operator, SyntaxKind};
+use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Integer, Primitive, Shape, Type, TypeKind, Value};
 
 /// What a reduction along an axis takes, for its messages.
@@ -139,31 +143,70 @@ impl<'db> Body<'db> {
             self.show(base),
             axes_word(rank)
         );
-        let position = match self.constant_axis(axis, rank, &shown, AXIS) {
-            Ok(position) => position,
+        let positions = match self.axis_positions(axis, rank, &shown) {
+            Ok(positions) => positions,
             Err(failed) => return failed,
         };
-        let lengths = match base.kind(self.db) {
-            TypeKind::Fixed { shape, .. } => Some(shape.lengths().to_vec()),
-            _ => None,
-        };
-        if rank == 1 {
+        let left = rank - i64::try_from(positions.len()).unwrap_or(rank);
+        if left == 0 {
             return element;
         }
-        let kind = match lengths {
-            Some(mut lengths) => {
-                lengths.remove(position);
-                match Shape::new(lengths) {
+        let kind = match base.kind(self.db) {
+            TypeKind::Fixed { shape, .. } => {
+                let lengths = shape.lengths().iter().enumerate();
+                let lengths = lengths.filter(|(axis, _)| !positions.contains(axis));
+                match Shape::new(lengths.map(|(_, length)| *length).collect()) {
                     Some(shape) => TypeKind::Fixed { element, shape },
                     None => return self.lowerer.unknown(),
                 }
             }
-            None => TypeKind::Array {
+            _ => TypeKind::Array {
                 element,
-                rank: u32::try_from(rank - 1).unwrap_or(1),
+                rank: u32::try_from(left).unwrap_or(1),
             },
         };
         Type::new(self.db, kind)
+    }
+
+    /// The axes the argument `axis` names in something with `rank` axes that `shown` names in a
+    /// message: one constant, or a tuple of them written out, `(0, 1)`, as `NumPy` takes
+    /// (roadmap 1.14.19). A tuple names each axis once and at least one. Every error is
+    /// reported here, and its type is the `Err`.
+    fn axis_positions(
+        &mut self,
+        axis: NodeId,
+        rank: i64,
+        shown: &str,
+    ) -> Result<Vec<usize>, Type<'db>> {
+        if self.tree.kind(axis) != SyntaxKind::Tuple {
+            return Ok(vec![self.constant_axis(axis, rank, shown, AXIS)?]);
+        }
+        let entries: Vec<NodeId> = self.tree.children_with(axis, Role::Item).collect();
+        let mut positions = Vec::new();
+        let mut failed = None;
+        for &entry in &entries {
+            match self.constant_axis(entry, rank, shown, AXIS) {
+                Ok(position) if positions.contains(&position) => {
+                    failed = Some(self.lowerer.error(
+                        entry,
+                        &format!("axis {position} is named twice"),
+                        "named before",
+                        Some("a tuple of axes names each axis once, as in NumPy"),
+                    ));
+                }
+                Ok(position) => positions.push(position),
+                Err(error) => failed = Some(error),
+            }
+        }
+        if entries.is_empty() {
+            failed = Some(self.lowerer.error(
+                axis,
+                "a tuple of axes must name an axis",
+                "no axes",
+                Some("leave the axis out to reduce the whole array"),
+            ));
+        }
+        failed.map_or(Ok(positions), Err)
     }
 
     /// The axis `axis` of something with `rank` axes, from 0, after checking that it is a

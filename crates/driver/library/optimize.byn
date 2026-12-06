@@ -23,6 +23,8 @@ from math import inf, isnan
 from optimize_lmdif import covariance, lmdif, message
 from optimize_least_squares import LeastSquaresResult as LeastSquaresResult
 from optimize_least_squares import least_squares as least_squares
+from optimize_minimize import MinimizeResult as MinimizeResult
+from optimize_minimize import minimize as minimize
 from optimize_minimize_scalar import MinimizeScalarResult as MinimizeScalarResult
 from optimize_minimize_scalar import minimize_scalar as minimize_scalar
 from optimize_newton import newton as newton
