@@ -7,4 +7,5 @@
 
 mod harness;
 mod known;
+mod optimize;
 mod special;

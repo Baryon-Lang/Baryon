@@ -1,0 +1,1118 @@
+{
+  "bare": {
+    "bare.bisect_tiny": {
+      "hex": "11ea2d819997713d",
+      "val": "1e-12"
+    },
+    "bare.brenth_rev": {
+      "hex": "e3190835a4c10040",
+      "val": "2.0945514815423265"
+    },
+    "bare.brentq_cubic": {
+      "hex": "e4190835a4c10040",
+      "val": "2.094551481542327"
+    },
+    "bare.ridder_args3": {
+      "hex": "a6eeffffffffff3f",
+      "val": "1.9999999999990137"
+    }
+  },
+  "errors": {
+    "maxiter_zero_disp": {
+      "message": "Failed to converge after 0 iterations.",
+      "type": "RuntimeError"
+    },
+    "nan_at_b": {
+      "message": "The function value at x=2.0 is NaN; solver cannot continue.",
+      "type": "ValueError"
+    },
+    "nan_interior": {
+      "message": "The function value at x=1.0 is NaN; solver cannot continue.",
+      "type": "ValueError"
+    },
+    "same_sign_neg": {
+      "message": "f(a) and f(b) must have different signs",
+      "type": "ValueError"
+    },
+    "same_sign_pos": {
+      "message": "f(a) and f(b) must have different signs",
+      "type": "ValueError"
+    }
+  },
+  "full": {
+    "args3_poly.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 43,
+      "iterations": 41,
+      "method": "bisect",
+      "root": {
+        "hex": "00f8ffffffffff3f",
+        "val": "1.9999999999995453"
+      }
+    },
+    "args3_poly.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 4,
+      "iterations": 3,
+      "method": "brenth",
+      "root": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "args3_poly.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 4,
+      "iterations": 3,
+      "method": "brentq",
+      "root": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "args3_poly.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 14,
+      "iterations": 6,
+      "method": "ridder",
+      "root": {
+        "hex": "a6eeffffffffff3f",
+        "val": "1.9999999999990137"
+      }
+    },
+    "end_equal_zero.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 561096365,
+      "method": "bisect",
+      "root": {
+        "hex": "0000000000000440",
+        "val": "2.5"
+      }
+    },
+    "end_equal_zero.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 561096365,
+      "method": "brenth",
+      "root": {
+        "hex": "0000000000000440",
+        "val": "2.5"
+      }
+    },
+    "end_equal_zero.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 561096365,
+      "method": "brentq",
+      "root": {
+        "hex": "0000000000000440",
+        "val": "2.5"
+      }
+    },
+    "end_equal_zero.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 561096365,
+      "method": "ridder",
+      "root": {
+        "hex": "0000000000000440",
+        "val": "2.5"
+      }
+    },
+    "end_fa_zero.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 561096365,
+      "method": "bisect",
+      "root": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      }
+    },
+    "end_fa_zero.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 561096365,
+      "method": "brenth",
+      "root": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      }
+    },
+    "end_fa_zero.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 561096365,
+      "method": "brentq",
+      "root": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      }
+    },
+    "end_fa_zero.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 0,
+      "method": "ridder",
+      "root": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      }
+    },
+    "end_fb_zero.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 561096365,
+      "method": "bisect",
+      "root": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "end_fb_zero.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 561096365,
+      "method": "brenth",
+      "root": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "end_fb_zero.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 561096365,
+      "method": "brentq",
+      "root": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "end_fb_zero.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 561096365,
+      "method": "ridder",
+      "root": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "end_neg_zero.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 561096365,
+      "method": "bisect",
+      "root": {
+        "hex": "0000000000000080",
+        "val": "-0.0"
+      }
+    },
+    "end_neg_zero.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 561096365,
+      "method": "brenth",
+      "root": {
+        "hex": "0000000000000080",
+        "val": "-0.0"
+      }
+    },
+    "end_neg_zero.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 561096365,
+      "method": "brentq",
+      "root": {
+        "hex": "0000000000000080",
+        "val": "-0.0"
+      }
+    },
+    "end_neg_zero.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 583250581,
+      "method": "ridder",
+      "root": {
+        "hex": "0000000000000080",
+        "val": "-0.0"
+      }
+    },
+    "inf_endpoints.bisect": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 12,
+      "iterations": 10,
+      "method": "bisect",
+      "root": {
+        "hex": "000000000000f0ff",
+        "val": "-inf"
+      }
+    },
+    "inf_endpoints.brenth": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 12,
+      "iterations": 10,
+      "method": "brenth",
+      "root": {
+        "hex": "000000000000f8ff",
+        "val": "nan"
+      }
+    },
+    "inf_endpoints.brentq": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 12,
+      "iterations": 10,
+      "method": "brentq",
+      "root": {
+        "hex": "000000000000f8ff",
+        "val": "nan"
+      }
+    },
+    "inf_endpoints.ridder": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 22,
+      "iterations": 10,
+      "method": "ridder",
+      "root": {
+        "hex": "000000000000f87f",
+        "val": "nan"
+      }
+    },
+    "maxiter_one_hit.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 1,
+      "method": "bisect",
+      "root": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      }
+    },
+    "maxiter_one_hit.brenth": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 3,
+      "iterations": 1,
+      "method": "brenth",
+      "root": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      }
+    },
+    "maxiter_one_hit.brentq": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 3,
+      "iterations": 1,
+      "method": "brentq",
+      "root": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      }
+    },
+    "maxiter_one_hit.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 1,
+      "method": "ridder",
+      "root": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      }
+    },
+    "maxiter_zero.bisect": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 2,
+      "iterations": 0,
+      "method": "bisect",
+      "root": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      }
+    },
+    "maxiter_zero.brenth": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 2,
+      "iterations": 0,
+      "method": "brenth",
+      "root": {
+        "hex": "0000000000000840",
+        "val": "3.0"
+      }
+    },
+    "maxiter_zero.brentq": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 2,
+      "iterations": 0,
+      "method": "brentq",
+      "root": {
+        "hex": "0000000000000840",
+        "val": "3.0"
+      }
+    },
+    "maxiter_zero.ridder": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 2,
+      "iterations": 0,
+      "method": "ridder",
+      "root": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      }
+    },
+    "quintuple_root.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 42,
+      "iterations": 40,
+      "method": "bisect",
+      "root": {
+        "hex": "004066666666e63f",
+        "val": "0.6999999999989086"
+      }
+    },
+    "quintuple_root.brenth": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 102,
+      "iterations": 100,
+      "method": "brenth",
+      "root": {
+        "hex": "ae3466666666e63f",
+        "val": "0.6999999999985869"
+      }
+    },
+    "quintuple_root.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 100,
+      "iterations": 99,
+      "method": "brentq",
+      "root": {
+        "hex": "366666666666e63f",
+        "val": "0.6999999999999946"
+      }
+    },
+    "quintuple_root.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 68,
+      "iterations": 33,
+      "method": "ridder",
+      "root": {
+        "hex": "a85066666666e63f",
+        "val": "0.699999999999382"
+      }
+    },
+    "rev_cubic.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 41,
+      "iterations": 39,
+      "method": "bisect",
+      "root": {
+        "hex": "00100835a4c10040",
+        "val": "2.0945514815412025"
+      }
+    },
+    "rev_cubic.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 8,
+      "iterations": 7,
+      "method": "brenth",
+      "root": {
+        "hex": "e3190835a4c10040",
+        "val": "2.0945514815423265"
+      }
+    },
+    "rev_cubic.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 8,
+      "iterations": 7,
+      "method": "brentq",
+      "root": {
+        "hex": "e4190835a4c10040",
+        "val": "2.094551481542327"
+      }
+    },
+    "rev_cubic.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 14,
+      "iterations": 6,
+      "method": "ridder",
+      "root": {
+        "hex": "b0220835a4c10040",
+        "val": "2.094551481543327"
+      }
+    },
+    "rev_lin.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 44,
+      "iterations": 42,
+      "method": "bisect",
+      "root": {
+        "hex": "003000000000d03f",
+        "val": "0.2500000000006821"
+      }
+    },
+    "rev_lin.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 2,
+      "method": "brenth",
+      "root": {
+        "hex": "000000000000d03f",
+        "val": "0.25"
+      }
+    },
+    "rev_lin.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 2,
+      "method": "brentq",
+      "root": {
+        "hex": "000000000000d03f",
+        "val": "0.25"
+      }
+    },
+    "rev_lin.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 4,
+      "iterations": 1,
+      "method": "ridder",
+      "root": {
+        "hex": "000000000000d03f",
+        "val": "0.25"
+      }
+    },
+    "rev_wide.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 45,
+      "iterations": 43,
+      "method": "bisect",
+      "root": {
+        "hex": "801f0835a4c10040",
+        "val": "2.0945514815429647"
+      }
+    },
+    "rev_wide.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 15,
+      "iterations": 14,
+      "method": "brenth",
+      "root": {
+        "hex": "ba190835a4c10040",
+        "val": "2.0945514815423083"
+      }
+    },
+    "rev_wide.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 15,
+      "iterations": 14,
+      "method": "brentq",
+      "root": {
+        "hex": "21170835a4c10040",
+        "val": "2.094551481542013"
+      }
+    },
+    "rev_wide.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 20,
+      "iterations": 9,
+      "method": "ridder",
+      "root": {
+        "hex": "aa220835a4c10040",
+        "val": "2.0945514815433244"
+      }
+    },
+    "scale_huge_1e12.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 53,
+      "iterations": 51,
+      "method": "bisect",
+      "root": {
+        "hex": "020000a2941a6d42",
+        "val": "1000000000000.0002"
+      }
+    },
+    "scale_huge_1e12.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 2,
+      "method": "brenth",
+      "root": {
+        "hex": "000000a2941a6d42",
+        "val": "1000000000000.0"
+      }
+    },
+    "scale_huge_1e12.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 2,
+      "method": "brentq",
+      "root": {
+        "hex": "000000a2941a6d42",
+        "val": "1000000000000.0"
+      }
+    },
+    "scale_huge_1e12.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 4,
+      "iterations": 1,
+      "method": "ridder",
+      "root": {
+        "hex": "000000a2941a6d42",
+        "val": "1000000000000.0"
+      }
+    },
+    "scale_neg_1e6.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 1,
+      "method": "bisect",
+      "root": {
+        "hex": "0000000080842ec1",
+        "val": "-1000000.0"
+      }
+    },
+    "scale_neg_1e6.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 2,
+      "method": "brenth",
+      "root": {
+        "hex": "0000000080842ec1",
+        "val": "-1000000.0"
+      }
+    },
+    "scale_neg_1e6.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 2,
+      "method": "brentq",
+      "root": {
+        "hex": "0000000080842ec1",
+        "val": "-1000000.0"
+      }
+    },
+    "scale_neg_1e6.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 1,
+      "method": "ridder",
+      "root": {
+        "hex": "0000000080842ec1",
+        "val": "-1000000.0"
+      }
+    },
+    "scale_neg_mid.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 46,
+      "iterations": 44,
+      "method": "bisect",
+      "root": {
+        "hex": "80010000000025c0",
+        "val": "-10.500000000000682"
+      }
+    },
+    "scale_neg_mid.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 2,
+      "method": "brenth",
+      "root": {
+        "hex": "00000000000025c0",
+        "val": "-10.5"
+      }
+    },
+    "scale_neg_mid.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 2,
+      "method": "brentq",
+      "root": {
+        "hex": "00000000000025c0",
+        "val": "-10.5"
+      }
+    },
+    "scale_neg_mid.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 4,
+      "iterations": 1,
+      "method": "ridder",
+      "root": {
+        "hex": "00000000000025c0",
+        "val": "-10.5"
+      }
+    },
+    "scale_tiny_1e_12.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 1,
+      "method": "bisect",
+      "root": {
+        "hex": "11ea2d819997713d",
+        "val": "1e-12"
+      }
+    },
+    "scale_tiny_1e_12.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 1,
+      "method": "brenth",
+      "root": {
+        "hex": "11ea2d819997813d",
+        "val": "2e-12"
+      }
+    },
+    "scale_tiny_1e_12.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 2,
+      "iterations": 1,
+      "method": "brentq",
+      "root": {
+        "hex": "11ea2d819997813d",
+        "val": "2e-12"
+      }
+    },
+    "scale_tiny_1e_12.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 1,
+      "method": "ridder",
+      "root": {
+        "hex": "11ea2d819997713d",
+        "val": "1e-12"
+      }
+    },
+    "scale_tiny_1e_30.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 13,
+      "iterations": 11,
+      "method": "bisect",
+      "root": {
+        "hex": "4324ea70b866b439",
+        "val": "1.005859375e-30"
+      }
+    },
+    "scale_tiny_1e_30.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 2,
+      "method": "brenth",
+      "root": {
+        "hex": "a0c2ebfe4b48b439",
+        "val": "1e-30"
+      }
+    },
+    "scale_tiny_1e_30.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 2,
+      "method": "brentq",
+      "root": {
+        "hex": "a0c2ebfe4b48b439",
+        "val": "1e-30"
+      }
+    },
+    "scale_tiny_1e_30.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 6,
+      "iterations": 2,
+      "method": "ridder",
+      "root": {
+        "hex": "f81916db552eb439",
+        "val": "9.95e-31"
+      }
+    },
+    "steep_rational.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 37,
+      "iterations": 35,
+      "method": "bisect",
+      "root": {
+        "hex": "53f81a9e5e29f03f",
+        "val": "1.0100999999990747"
+      }
+    },
+    "steep_rational.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 7,
+      "iterations": 6,
+      "method": "brenth",
+      "root": {
+        "hex": "9a081b9e5e29f03f",
+        "val": "1.0101"
+      }
+    },
+    "steep_rational.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 11,
+      "iterations": 10,
+      "method": "brentq",
+      "root": {
+        "hex": "8c0d1b9e5e29f03f",
+        "val": "1.010100000000281"
+      }
+    },
+    "steep_rational.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 14,
+      "iterations": 6,
+      "method": "ridder",
+      "root": {
+        "hex": "00f71a9e5e29f03f",
+        "val": "1.0100999999989995"
+      }
+    },
+    "step_jump.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 43,
+      "iterations": 41,
+      "method": "bisect",
+      "root": {
+        "hex": "00f8fffffffff33f",
+        "val": "1.2499999999995453"
+      }
+    },
+    "step_jump.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 43,
+      "iterations": 42,
+      "method": "brenth",
+      "root": {
+        "hex": "00f8fffffffff33f",
+        "val": "1.2499999999995453"
+      }
+    },
+    "step_jump.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 43,
+      "iterations": 42,
+      "method": "brentq",
+      "root": {
+        "hex": "00f8fffffffff33f",
+        "val": "1.2499999999995453"
+      }
+    },
+    "step_jump.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 42,
+      "iterations": 20,
+      "method": "ridder",
+      "root": {
+        "hex": "68f7fffffffff33f",
+        "val": "1.2499999999995115"
+      }
+    },
+    "trans_cos_x.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 41,
+      "iterations": 39,
+      "method": "bisect",
+      "root": {
+        "hex": "00c083dd95a6e73f",
+        "val": "0.7390851332147577"
+      }
+    },
+    "trans_cos_x.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 8,
+      "iterations": 7,
+      "method": "brenth",
+      "root": {
+        "hex": "16ce83dd95a6e73f",
+        "val": "0.739085133215158"
+      }
+    },
+    "trans_cos_x.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 8,
+      "iterations": 7,
+      "method": "brentq",
+      "root": {
+        "hex": "03ce83dd95a6e73f",
+        "val": "0.7390851332151559"
+      }
+    },
+    "trans_cos_x.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 12,
+      "iterations": 5,
+      "method": "ridder",
+      "root": {
+        "hex": "2ece83dd95a6e73f",
+        "val": "0.7390851332151607"
+      }
+    },
+    "trans_exp.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 42,
+      "iterations": 40,
+      "method": "bisect",
+      "root": {
+        "hex": "0020ad7aea93f13f",
+        "val": "1.0986122886697558"
+      }
+    },
+    "trans_exp.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 9,
+      "iterations": 8,
+      "method": "brenth",
+      "root": {
+        "hex": "9e0bad7aea93f13f",
+        "val": "1.0986122886685972"
+      }
+    },
+    "trans_exp.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 10,
+      "iterations": 9,
+      "method": "brentq",
+      "root": {
+        "hex": "d201ad7aea93f13f",
+        "val": "1.0986122886680403"
+      }
+    },
+    "trans_exp.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 12,
+      "iterations": 5,
+      "method": "ridder",
+      "root": {
+        "hex": "71f1ac7aea93f13f",
+        "val": "1.0986122886671092"
+      }
+    },
+    "trans_kepler.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 43,
+      "iterations": 41,
+      "method": "bisect",
+      "root": {
+        "hex": "0018fe91931dff3f",
+        "val": "1.9447208121141557"
+      }
+    },
+    "trans_kepler.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 10,
+      "iterations": 9,
+      "method": "brenth",
+      "root": {
+        "hex": "f52dfe91931dff3f",
+        "val": "1.9447208121154038"
+      }
+    },
+    "trans_kepler.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 10,
+      "iterations": 9,
+      "method": "brentq",
+      "root": {
+        "hex": "fc2dfe91931dff3f",
+        "val": "1.9447208121154054"
+      }
+    },
+    "trans_kepler.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 14,
+      "iterations": 6,
+      "method": "ridder",
+      "root": {
+        "hex": "b11cfe91931dff3f",
+        "val": "1.9447208121144224"
+      }
+    },
+    "trans_log.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 43,
+      "iterations": 41,
+      "method": "bisect",
+      "root": {
+        "hex": "00141e8e2961fa3f",
+        "val": "1.6487212707008894"
+      }
+    },
+    "trans_log.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 9,
+      "iterations": 8,
+      "method": "brenth",
+      "root": {
+        "hex": "9e061e8e2961fa3f",
+        "val": "1.6487212707001286"
+      }
+    },
+    "trans_log.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 9,
+      "iterations": 8,
+      "method": "brentq",
+      "root": {
+        "hex": "9c061e8e2961fa3f",
+        "val": "1.6487212707001282"
+      }
+    },
+    "trans_log.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 14,
+      "iterations": 6,
+      "method": "ridder",
+      "root": {
+        "hex": "35181e8e2961fa3f",
+        "val": "1.6487212707011285"
+      }
+    },
+    "wilkinson5_r3.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 42,
+      "iterations": 40,
+      "method": "bisect",
+      "root": {
+        "hex": "03fcffffffff0740",
+        "val": "2.9999999999995466"
+      }
+    },
+    "wilkinson5_r3.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 7,
+      "iterations": 6,
+      "method": "brenth",
+      "root": {
+        "hex": "0000000000000840",
+        "val": "3.0"
+      }
+    },
+    "wilkinson5_r3.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 8,
+      "iterations": 7,
+      "method": "brentq",
+      "root": {
+        "hex": "c8ffffffffff0740",
+        "val": "2.999999999999975"
+      }
+    },
+    "wilkinson5_r3.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 12,
+      "iterations": 5,
+      "method": "ridder",
+      "root": {
+        "hex": "ce08000000000840",
+        "val": "3.000000000001001"
+      }
+    }
+  },
+  "mpmath_roots": {
+    "trans_cos_x": {
+      "hex": "2ece83dd95a6e73f",
+      "val": "0.7390851332151607"
+    },
+    "trans_exp": {
+      "hex": "0b03ad7aea93f13f",
+      "val": "1.0986122886681098"
+    },
+    "trans_kepler": {
+      "hex": "fc2dfe91931dff3f",
+      "val": "1.9447208121154054"
+    },
+    "trans_log": {
+      "hex": "9c061e8e2961fa3f",
+      "val": "1.6487212707001282"
+    }
+  }
+}
