@@ -129,6 +129,7 @@ def main():
     print(volume > 75)                          # [ True  True  True False]
     print((prices > 180.0) & (volume >= 250))   # [False  True  True False]
     print(~(prices == 410.0))                   # [ True False  True  True]
+    print(250 in volume, 171 not in prices)     # True False
 ```
 
 - `==`, `!=`, `<`, `<=`, `>` and `>=` compare two arrays whose shapes
@@ -147,6 +148,10 @@ def main():
   `(0.0 < a) & (a < 1.0)`.
 - An array of `bool`s is not a condition: `if a > 0.0:` is an error, as it is ambiguous in
   NumPy.
+- `x in a` is one `bool`, whether any element of an `Array` of numbers or `bool`s, of any rank,
+  equals `x`, as NumPy's `(a == x).any()` (roadmap 1.14.25). `x not in a` is its opposite.
+  `x` and the elements compare as `==` does, so `2 in prices` finds `2.0` and a NaN is in no
+  array. It reads every element once and stores nothing.
 
 A comparison is one loop that writes one byte per element. A comparison of two expressions,
 `a * 2.0 <= b + 1.0`, computes both sides inside that loop and stores neither.
