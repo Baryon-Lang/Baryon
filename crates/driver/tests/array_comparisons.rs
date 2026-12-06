@@ -137,7 +137,7 @@ def mistakes(a: InOut[Array[f64, 1]], grid: InOut[Array[f64, 2]]):
     e = [1, 2][Array([0])]
     a[a > 5.0] = [1.0]
     a[a > 5.0] = "x"
-    grid[[0]] = a
+    grid[[0]] = a > 1.0
 "#;
     assert_eq!(
         check_one(program),
@@ -182,11 +182,11 @@ error: expected `f64`, found `str`
 7 |     a[a > 5.0] = "x"
   |                  ^^^ each chosen element holds `f64`
 
-error: the chosen elements take one `f64` or an `Array[f64, 2]`, found `Array[f64, 1]`
+error: the chosen elements take one `f64` or an `Array[f64, 2]`, found `Array[bool, 1]`
  --> main.byn:8:17
   |
-8 |     grid[[0]] = a
-  |                 ^ neither of them
+8 |     grid[[0]] = a > 1.0
+  |                 ^^^^^^^ neither of them
   = note: one value sets every chosen element, `a[a < 0.0] = 0.0`; an array of the same element type gives each its own"#
     );
 }
