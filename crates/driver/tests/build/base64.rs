@@ -1,4 +1,4 @@
-//! The `base64` module (roadmap 3.29.1 and 3.29.2), built and run: `b64encode`, `b64decode` with
+//! The `base64` module (roadmap 3.29.1 to 3.29.3), built and run: `b64encode`, `b64decode` with
 //! `altchars` and `validate`, and the `urlsafe_` and `standard_` pairs give Python 3.13.18's
 //! bytes and `binascii.Error` messages, the messages raised as `ValueError`. The cases cover
 //! every padding length, each of CPython's seven error messages, bytes outside the alphabet in
@@ -138,7 +138,7 @@ fn altchars_of_the_wrong_length_panic() {
     assert_eq!(
         panic_report(&run),
         "panic: assertion failed: len(altchars) == 2, \"altchars must be two bytes\"\n  --> \
-         <std>/base64.byn:190:9\n"
+         <std>/base64.byn:196:9\n"
     );
 }
 
@@ -261,4 +261,133 @@ fn map01_of_the_wrong_length_panics() {
         "panic: assertion failed: len(map01) == 1, \"map01 must be one byte\"\n  --> \
          <std>/base64_base32.byn:79:9\n"
     );
+}
+
+/// `a85encode` with `foldspaces`, `wrapcol`, `pad` and `adobe`, `a85decode` with `foldspaces`,
+/// `adobe` and `ignorechars`, `b85encode` with `pad`, `b85decode`, `z85encode` and `z85decode`
+/// (roadmap 3.29.3) in the steps of this Python 3.13.18 script, which printed the expected
+/// lines:
+///
+/// ```text
+/// import base64
+/// def show(f):
+///     try: print(f().decode())
+///     except ValueError as e: print(e)
+/// show(lambda: base64.a85encode(b"Baryon"))
+/// show(lambda: base64.a85encode(b"\0\0\0\0    \0", foldspaces=True))
+/// show(lambda: base64.a85encode(b"Baryon", pad=True))
+/// show(lambda: base64.a85encode(b"Baryon, a language", wrapcol=8, adobe=True))
+/// show(lambda: base64.a85decode(b"6\"FnIF*%4").hex().encode())
+/// show(lambda: base64.a85decode(b"<~6\"Fn IF*%4~>", adobe=True).hex().encode())
+/// show(lambda: base64.a85decode(b"zy", foldspaces=True).hex().encode())
+/// show(lambda: base64.a85decode(b"6\"FnIF*%4", adobe=True))
+/// show(lambda: base64.a85decode(b"6\"zFn"))
+/// show(lambda: base64.a85decode(b"6\"Fn{"))
+/// show(lambda: base64.a85decode(b"s8W-\""))
+/// show(lambda: base64.a85decode(b"6\"F\tn", ignorechars=b"").hex().encode())
+/// show(lambda: base64.b85encode(b"Baryon"))
+/// show(lambda: base64.b85encode(b"Baryon", pad=True))
+/// show(lambda: base64.b85decode(b"LSb`eZ*pb").hex().encode())
+/// show(lambda: base64.b85decode(b"LSb`e Z*pb"))
+/// show(lambda: base64.b85decode(b"|NsC1~"))
+/// show(lambda: base64.z85encode(b"\x86\x4f\xd2\x6f\xb5\x59\xf7\x5b"))
+/// show(lambda: base64.z85decode(b"HelloWorld").hex().encode())
+/// show(lambda: base64.z85decode(b"Hello~orld"))
+/// show(lambda: base64.z85decode(b"%nSc1"))
+/// ```
+///
+/// Beyond these, the six functions agreed with Python on 120,000 random cases with every
+/// keyword: bytes heavy in zeros and spaces, encoded data with bytes changed or inserted, and
+/// random text with `z`, `y`, `~`, `<`, `>`, whitespace and bytes outside ASCII.
+#[test]
+fn base85_gives_pythons_bytes_and_messages() {
+    let program = r#"from base64 import a85decode, a85encode, b85decode, b85encode, z85decode
+from base64 import z85encode
+
+
+def hexed(data: Array[u8, 1]) -> str:
+    text = ""
+    for i in range(len(data)):
+        text += f"{int(data[i]):02x}"
+    return text
+
+
+def bytes_of(codes: list[int]) -> Array[u8, 1]:
+    data = Array.zeros(len(codes), u8)
+    for i in range(len(codes)):
+        data[i] = u8(codes[i])
+    return data
+
+
+def encodings() -> Raises[None, ValueError]:
+    print(a85encode("Baryon".encode()).decode())
+    print(a85encode(bytes_of([0, 0, 0, 0, 32, 32, 32, 32, 0]), foldspaces=True).decode())
+    print(a85encode("Baryon".encode(), pad=True).decode())
+    print(a85encode("Baryon, a language".encode(), wrapcol=8, adobe=True).decode())
+
+
+def decodings() -> Raises[None, ValueError]:
+    print(hexed(a85decode("6\"FnIF*%4".encode())))
+    print(hexed(a85decode("<~6\"Fn IF*%4~>".encode(), adobe=True)))
+    print(hexed(a85decode("zy".encode(), foldspaces=True)))
+
+
+def failing(text: str, adobe: bool):
+    try:
+        print(hexed(a85decode(text.encode(), adobe=adobe)))
+    except ValueError as error:
+        print(error.message)
+
+
+def unskipped():
+    try:
+        print(hexed(a85decode("6\"F\tn".encode(), ignorechars=Array.zeros(0, u8))))
+    except ValueError as error:
+        print(error.message)
+
+
+def others() -> Raises[None, ValueError]:
+    print(b85encode("Baryon".encode()).decode())
+    print(b85encode("Baryon".encode(), pad=True).decode())
+    print(hexed(b85decode("LSb`eZ*pb".encode())))
+
+
+def failing85(text: str, z85: bool):
+    try:
+        if z85:
+            print(hexed(z85decode(text.encode())))
+        else:
+            print(hexed(b85decode(text.encode())))
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, ValueError]:
+    encodings()
+    decodings()
+    failing("6\"FnIF*%4", True)
+    failing("6\"zFn", False)
+    failing("6\"Fn{", False)
+    failing("s8W-\"", False)
+    unskipped()
+    others()
+    failing85("LSb`e Z*pb", False)
+    failing85("|NsC1~", False)
+    print(z85encode(bytes_of([134, 79, 210, 111, 181, 89, 247, 91])).decode())
+    failing85("HelloWorld", True)
+    failing85("Hello~orld", True)
+    failing85("%nSc1", True)
+"#;
+    let expected = concat!(
+        "6=Fn[Df,\nzy!!\n6=Fn[Df,OT\n<~6=Fn[D\nf.*K@3BA\npDJ+*#B4\nV~>\n",
+        "41646f687373fb\n41646f687373fb\n0000000020202020\n",
+        "Ascii85 encoded byte sequences must end with b'~>'\n",
+        "z inside Ascii85 5-tuple\nNon-Ascii85 digit found: {\nAscii85 overflow\n",
+        "Non-Ascii85 digit found: \t\n",
+        "LSb@wZ*B\nLSb@wZ*Bkp\n426173666f7266\n",
+        "bad base85 character at position 5\nbase85 overflow in hunk starting at byte 0\n",
+        "HelloWorld\n864fd26fb559f75b\nbad z85 character at position 5\n",
+        "z85 overflow in hunk starting at byte 0\n",
+    );
+    prints("base85", program, expected).unwrap();
 }

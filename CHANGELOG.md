@@ -14,7 +14,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   bytes. Text that is not base64 raises `ValueError` with Python's `binascii.Error` message,
   such as `Incorrect padding` ([Base64](docs/reference/base64.md), roadmap 3.29.1). Base32,
   base32hex and base16 follow: `b32encode`, `b32decode` with `casefold` and `map01`,
-  `b32hexencode`, `b32hexdecode`, `b16encode` and `b16decode` (roadmap 3.29.2).
+  `b32hexencode`, `b32hexdecode`, `b16encode` and `b16decode` (roadmap 3.29.2), and the
+  base85 family: `a85encode` and `a85decode` with their keywords, `b85encode`, `b85decode`,
+  and Python 3.13's `z85encode` and `z85decode` (roadmap 3.29.3).
 - Array reductions take NumPy's `keepdims=True`: `a.sum(axis=1, keepdims=True)` keeps the
   reduced axis with length 1, so the result broadcasts against the array it came from, as in
   `counts / counts.sum(axis=1, keepdims=True)`. `sum`, `min`, `max`, `mean`, `var` and `std` of
