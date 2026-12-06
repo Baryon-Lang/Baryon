@@ -133,6 +133,9 @@ into a shared array from a parallel loop with `accumulate=`.
 
 ## 3. `math`, exact sums and random numbers
 
+`math` has Python's functions, and `random` has NumPy's Philox generator. This program divides
+by zero, adds numbers a plain sum gets wrong, and draws random numbers:
+
 File `numbers/main.byn`:
 
 ```python
