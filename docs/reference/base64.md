@@ -7,6 +7,7 @@ Base64 writes bytes as text of 64 printable ASCII characters, four characters fo
 bytes (RFC 4648). It carries binary data where only text may go: images inside HTML, SVG and
 JSON, keys and checksums in configuration files, and FITS and VOTable cells. The `base64` module
 has Python's names and gives Python 3.13's bytes, byte for byte, written in Baryon itself.
+Base32 and base16, the same idea with 32 and 16 characters, are there too.
 
 | Function | What it gives |
 | --- | --- |
@@ -14,6 +15,9 @@ has Python's names and gives Python 3.13's bytes, byte for byte, written in Bary
 | [`b64decode(s, altchars=None, validate=False)`](#b64decode) | The bytes the base64 text `s` stands for |
 | [`urlsafe_b64encode(s)`, `urlsafe_b64decode(s)`](#the-url-safe-and-standard-pairs) | The same, with `-` and `_` in place of `+` and `/` |
 | [`standard_b64encode(s)`, `standard_b64decode(s)`](#the-url-safe-and-standard-pairs) | `b64encode(s)` and `b64decode(s)` |
+| [`b32encode(s)`, `b32decode(s, casefold=False, map01=None)`](#base32) | Base32: eight characters from `A` to `Z` and `2` to `7` for every five bytes |
+| [`b32hexencode(s)`, `b32hexdecode(s, casefold=False)`](#base32) | Base32 with the alphabet `0` to `9` and `A` to `V` |
+| [`b16encode(s)`, `b16decode(s, casefold=False)`](#base16) | Base16: two uppercase hexadecimal digits for each byte |
 
 As in [`zlib`](compression.md), bytes are `Array[u8, 1]` where Python has `bytes`, and text to
 decode is its ASCII bytes. `text.encode()` gives a `str`'s bytes and `data.decode()` gives the
@@ -83,9 +87,51 @@ reads `-` and `_` as `+` and `/`, still reads `+` and `/`, and skips bytes outsi
 alphabet. `standard_b64encode(s)` and `standard_b64decode(s)` are `b64encode(s)` and
 `b64decode(s)`.
 
+## Base32
+
+`b32encode(s)` gives eight characters for every five bytes, from the alphabet `A` to `Z` and
+`2` to `7`; a last group of one to four bytes is padded with `=` to eight characters.
+`b32hexencode(s)` does the same with the alphabet `0` to `9` and `A` to `V` (RFC 4648 section
+7), whose text sorts in the same order as the bytes it stands for.
+
+`b32decode(s, casefold=False, map01=None)` and `b32hexdecode(s, casefold=False)` read them back.
+The length of `s` must be a multiple of 8, and the `=` at its end must number 0, 1, 3, 4 or 6.
+Every other byte must be in the alphabet; there is no `validate=False` that skips bytes, as
+`b64decode` has. With `casefold=True` lowercase letters are read as uppercase. `map01`, one byte
+and only for `b32decode`, reads the digit `0` as the letter `O` and the digit `1` as that byte,
+usually `L` or `I`, for text a person copied by hand (RFC 4648 section 2.4).
+
+```python
+from base64 import b32decode, b32encode
+
+
+def main() -> Raises[None, ValueError]:
+    print(b32encode("foob".encode()).decode())
+    print(b32decode("mzxw6yq=".encode(), casefold=True).decode())
+```
+
+This prints `MZXW6YQ=`, then `foob`.
+
+## Base16
+
+`b16encode(s)` gives two uppercase hexadecimal digits for each byte, and `b16decode(s,
+casefold=False)` reads them back. Only `0` to `9` and `A` to `F` are read, and with
+`casefold=True` `a` to `f` too.
+
+```python
+from base64 import b16decode, b16encode
+
+
+def main() -> Raises[None, ValueError]:
+    print(b16encode("foo".encode()).decode())
+    print(b16decode("666f6f".encode(), casefold=True).decode())
+```
+
+This prints `666F6F`, then `foo`.
+
 ## Errors
 
-Text that is not base64 raises `ValueError` with the message Python's `binascii.Error` carries:
+Text that is not base64, base32 or base16 raises `ValueError` with the message Python's `binascii.Error` carries:
 
 | Message | When |
 | --- | --- |
@@ -96,22 +142,28 @@ Text that is not base64 raises `ValueError` with the message Python's `binascii.
 | `Excess padding not allowed` | With `validate=True`, an `=` where no group needs one |
 | `Excess data after padding` | With `validate=True`, data after a group's padding |
 | `Discontinuous padding not allowed` | With `validate=True`, data in the middle of a group's padding |
+| `Incorrect padding` | From `b32decode` and `b32hexdecode`: a length that is not a multiple of 8, or a number of `=` at the end other than 0, 1, 3, 4 or 6 |
+| `Non-base32 digit found` | From `b32decode` and `b32hexdecode`: a byte outside the alphabet, `=` in the middle included |
+| `Non-base16 digit found` | From `b16decode`: a byte other than a hexadecimal digit of the right case |
+| `Odd-length string` | From `b16decode`: an odd number of digits |
 
-An `altchars` of another length than two panics.
+An `altchars` of another length than two panics, and so does a `map01` of another length than
+one.
 
 ## Cost
 
-Each function makes one pass over `s` and one new array for the result. Encoding gives four
-bytes for every three; decoding gives three for every four characters.
+Each function makes one pass over `s` and one new array for the result. Base64 encoding gives
+four bytes for every three, base32 eight for every five and base16 two for every one; decoding
+gives the inverse. `b32decode` and `b16decode` make one more array the size of `s`.
 
 ## Differences from Python
 
 | Python | Baryon | Why |
 | --- | --- | --- |
 | A bad text raises `binascii.Error` | It raises `ValueError` with the same message, and there is no `binascii.Error` to catch by name | `binascii.Error` is a subclass of `ValueError`, and Baryon has no error subclasses |
-| An `altchars` of another length than two fails an `assert`, raising `AssertionError` | It panics | A wrong `altchars` is a mistake in the program, not in its data |
-| The functions take and give `bytes`; the decoders also take an ASCII `str` | They take and give `Array[u8, 1]`; a `str` goes through `text.encode()` first | Baryon has no `bytes` type yet |
-| The module also has `b32encode`, `b16encode`, `a85encode`, `b85encode`, `encodebytes` and the file functions `encode` and `decode` | Not built yet | Row 3.29.1 covers the base64 functions alone |
+| An `altchars` of another length than two, or a `map01` of another length than one, fails an `assert`, raising `AssertionError` | It panics | A wrong `altchars` or `map01` is a mistake in the program, not in its data |
+| The functions take and give `bytes`; the decoders and `map01` also take an ASCII `str` | They take and give `Array[u8, 1]`; a `str` goes through `text.encode()` first | Baryon has no `bytes` type yet |
+| The module also has `a85encode`, `b85encode`, `z85encode`, their decoders, `encodebytes` and the file functions `encode` and `decode` | Not built yet | Rows 3.29.1 and 3.29.2 cover base64, base32 and base16 |
 
 Python before 3.13 stopped reading at the first padding that ends a group when `validate` was
 false, so `Zg==Zg==` gave the one byte `66`. Baryon follows Python 3.13.

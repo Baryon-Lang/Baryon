@@ -1,11 +1,19 @@
 """The `base64` module: bytes written as text of 64 printable characters (RFC 4648), with
-Python's names and Python's results byte for byte.
+Python's names and Python's results byte for byte. Base32 and base16 are in `base64_base32`
+and re-exported here (decision 0062).
 
 Bytes are `Array[u8, 1]` where Python has `bytes`, as in `zlib`, `gzip` and `bz2`; text to
 decode is its ASCII bytes, so a `str` goes through `text.encode()` first. Data that is not
 valid base64 raises `ValueError` with the message Python's `binascii.Error` carries, such as
 `Incorrect padding`; Baryon has no `binascii.Error` to catch by name.
 """
+
+from base64_base32 import b16decode as b16decode
+from base64_base32 import b16encode as b16encode
+from base64_base32 import b32decode as b32decode
+from base64_base32 import b32encode as b32encode
+from base64_base32 import b32hexdecode as b32hexdecode
+from base64_base32 import b32hexencode as b32hexencode
 
 
 def _letter(value: int) -> int:
