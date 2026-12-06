@@ -29,7 +29,7 @@ set.
 | `a.round()` | A new array with each element rounded to the nearest whole number, ties to even |
 | `a.round(decimals)` | A new array with each element rounded to `decimals` places, NumPy's bits. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
 | `a.clip(lo, hi)` | A new array with each element raised to `lo` and lowered to `hi`, of any rank; either can be `None`, and they can be named `min=` and `max=`. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
-| `a.nonzero()` | The positions of the elements of a rank-1 `Array` that are not zero, as a tuple of one `Array[i64, 1]`. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
+| `a.nonzero()` | The positions of the elements of an `Array` that are not zero, as a tuple of one `Array[i64, 1]` for each dimension. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
 | `a.fill(value)` | Sets every element to `value`; `a` must be changeable |
 | `a.tofile(path)` | Writes every element to a binary file, as NumPy's `tofile` does; an `Array` only. See [Array files](files-and-processes.md#array-files) |
 | `a.tobytes()` | The elements' bytes as a new `Array[u8, 1]`, as NumPy's `tobytes` gives; an `Array` only. See [Bytes as numbers](array-functions.md#bytes-as-numbers) |
@@ -114,6 +114,8 @@ def main() -> None:
     print(Array([15, 25, 14]).round(-1))       # [20 20 10]
     (wet,) = Array([0.0, 1.5, 0.0, 2.0]).nonzero()
     print(wet)                           # [1 3]
+    (rows, columns) = Array([[0, 4], [5, 0]]).nonzero()
+    print(rows, columns)                 # [0 1] [1 0]
 ```
 
 - **`clip` raises each element to `lo`, then lowers it to `hi`**, NumPy's
@@ -133,9 +135,11 @@ def main() -> None:
   Whole numbers are copied for `decimals` of 0 or more and rounded to tens, hundreds and so on
   for negative ones, through an `f64` as NumPy does, so a value past `2**53` rounds as that
   float does; a result that does not fit the element type panics, where NumPy wraps.
-- **`nonzero` gives a tuple of one array**, as NumPy gives one array of positions for each
-  dimension. A NaN is not zero; `-0.0` is. It takes arrays of numbers and of `bool`s, of rank 1
-  only for now.
+- **`nonzero` gives a tuple of one array of positions for each dimension**, as NumPy does
+  (roadmap 1.14.24): element `k` of the arrays together is the index of the `k`-th element that
+  is not zero, in row-major order. A NaN is not zero; `-0.0` is. It takes arrays of numbers and
+  of `bool`s of any rank. The tuple cannot index an array yet, so `a[a.nonzero()]` is a compile
+  error; `a[a != 0]` chooses the same elements.
 - **Complex numbers** are a compile error for all three, and `bool`s for `clip` and `round`.
 - **Cost**: one pass and one new array each; `nonzero` reads the array twice, once to count.
 

@@ -21,7 +21,8 @@ fn check_one(text: &str) -> String {
 }
 
 /// Each method has the type `NumPy` gives: `clip` and `round` keep the array's type, a float
-/// bound on whole numbers gives floats, and `nonzero` gives a tuple of one array of positions.
+/// bound on whole numbers gives floats, and `nonzero` gives a tuple of one array of positions
+/// for each dimension.
 #[test]
 fn numpy_methods_check() {
     let program = r"
@@ -35,24 +36,24 @@ def main() -> None:
     e: Array[i64, 1] = counts.round(decimals=-1)
     (f,) = counts.nonzero()
     g: tuple[Array[int, 1]] = Array([True, False]).nonzero()
-    print(a, b, c, d, e, f, g)
+    (rows, columns) = grid.nonzero()
+    h: tuple[Array[int, 1], Array[int, 1], Array[int, 1]] = Array.zeros((2, 2, 2)).nonzero()
+    print(a, b, c, d, e, f, g, rows, columns, h)
 ";
     assert_eq!(check_one(program), "");
 }
 
-/// Wrong arguments, a bound or a number of places of the wrong type, `nonzero` past one
-/// dimension, and elements the methods do not take are each reported where they are.
+/// Wrong arguments, a bound or a number of places of the wrong type, and elements the methods
+/// do not take are each reported where they are.
 #[test]
 fn numpy_method_mistakes_are_reported() {
     let program = r#"
 def main() -> None:
     a = Array([1.0, 2.0])
-    grid = Array([[1, 0], [0, 1]])
     print(a.clip(0.0, low=1.0))
     print(a.clip(0.0, "high"))
     print(a.round(1.5))
     print(a.round(places=2))
-    print(grid.nonzero())
     print(a.nonzero(1))
     print(Array([True]).clip(0, 1))
     print(Array([1j]).round(2))
@@ -61,56 +62,49 @@ def main() -> None:
         check_one(program),
         "\
 error: `clip` takes a lowest and a highest value, by position or as `min=` and `max=`
- --> main.byn:4:11
+ --> main.byn:3:11
   |
-4 |     print(a.clip(0.0, low=1.0))
+3 |     print(a.clip(0.0, low=1.0))
   |           ^^^^^^^^^^^^^^^^^^^^ wrong arguments
   = note: for example `a.clip(0.0, 1.0)`, `a.clip(None, 1.0)` or `a.clip(min=0.0)`
 
 error: a bound of `clip` is a whole number or a float, found `str`
- --> main.byn:5:23
+ --> main.byn:4:23
   |
-5 |     print(a.clip(0.0, \"high\"))
+4 |     print(a.clip(0.0, \"high\"))
   |                       ^^^^^^ not a number
 
 error: expected `i64`, found `f64`
- --> main.byn:6:19
+ --> main.byn:5:19
   |
-6 |     print(a.round(1.5))
+5 |     print(a.round(1.5))
   |                   ^^^ the decimal places are `i64`
 
 error: `round` takes one whole number, the decimal places to keep
- --> main.byn:7:11
+ --> main.byn:6:11
   |
-7 |     print(a.round(places=2))
+6 |     print(a.round(places=2))
   |           ^^^^^^^^^^^^^^^^^ wrong arguments
   = note: for example `a.round(2)`, or `a.round(-1)` for tens
 
-error: `nonzero` is built for one dimension only, found `Array[i64, 2]`
- --> main.byn:8:11
-  |
-8 |     print(grid.nonzero())
-  |           ^^^^^^^^^^^^^^ not rank 1
-  = note: loop over the rows and call `nonzero` on each
-
 error: `nonzero` takes no arguments
- --> main.byn:9:11
+ --> main.byn:7:11
   |
-9 |     print(a.nonzero(1))
+7 |     print(a.nonzero(1))
   |           ^^^^^^^^^^^^ wrong arguments
 
 error: `clip` needs whole numbers or floats, found `Array[bool, 1]`
-  --> main.byn:10:11
-   |
-10 |     print(Array([True]).clip(0, 1))
-   |           ^^^^^^^^^^^^^^^^^^^^^^^^ not numbers
-   = note: `clip` and `round` take arrays of whole numbers or floats, and `nonzero` those and arrays of `bool`s
+ --> main.byn:8:11
+  |
+8 |     print(Array([True]).clip(0, 1))
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^ not numbers
+  = note: `clip` and `round` take arrays of whole numbers or floats, and `nonzero` those and arrays of `bool`s
 
 error: `round` needs whole numbers or floats, found `Array[complex128, 1]`
-  --> main.byn:11:11
-   |
-11 |     print(Array([1j]).round(2))
-   |           ^^^^^^^^^^^^^^^^^^^^ not numbers
-   = note: `clip` and `round` take arrays of whole numbers or floats, and `nonzero` those and arrays of `bool`s"
+ --> main.byn:9:11
+  |
+9 |     print(Array([1j]).round(2))
+  |           ^^^^^^^^^^^^^^^^^^^^ not numbers
+  = note: `clip` and `round` take arrays of whole numbers or floats, and `nonzero` those and arrays of `bool`s"
     );
 }

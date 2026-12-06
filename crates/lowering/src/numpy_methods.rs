@@ -2,8 +2,9 @@
 //! 1.14.12), with `NumPy`'s results bit for bit.
 //!
 //! `clip` and `round` work on arrays of any rank, so each writes a loop nest over a new array
-//! of the receiver's shape. `nonzero` is the function of that name in `<std>/arrays.byn`,
-//! generic over the element type, as `argmax` is.
+//! of the receiver's shape. `nonzero` of a rank-1 array is the function of that name in
+//! `<std>/arrays.byn`, generic over the element type, as `argmax` is; past one dimension it is
+//! two loop nests, one to count and one to fill an array of positions per dimension (1.14.24).
 
 use crate::builder::Builder;
 use mir::{
@@ -179,10 +180,14 @@ impl<'db> Builder<'db> {
         self.assign(place, Rvalue::Use(moved), node);
     }
 
-    /// `a.nonzero()` on a rank-1 `Array` of numbers or `bool`s, into `place`: a call of
+    /// `a.nonzero()` of an `Array` of numbers or `bool`s, into `place`: for rank 1, a call of
     /// `nonzero` in `<std>/arrays.byn`, which gives a tuple of one array, the positions of the
-    /// elements that are not zero. `bool`s go as `i64`s, 0 and 1, as `argmax` sends them.
+    /// elements that are not zero. `bool`s go as `i64`s, 0 and 1, as `argmax` sends them. An
+    /// array of rank 2 or more goes to `array_nonzero_nest`.
     pub(crate) fn array_nonzero(&mut self, place: Place, array: NodeId, node: NodeId) {
+        if self.rank(self.ty(array)) > 1 {
+            return self.array_nonzero_nest(place, array, node);
+        }
         let (source, returns) = (self.borrow(array), self.ty(node));
         let element = self.element(self.ty(array));
         let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
@@ -194,6 +199,87 @@ impl<'db> Builder<'db> {
         };
         let moved = self.take(Place::from(result), returns);
         self.assign(place, Rvalue::Use(moved), node);
+    }
+
+    /// `a.nonzero()` on an `Array` of rank 2 or more, into `place`: a tuple of one
+    /// `Array[i64, 1]` for each dimension, the positions of the elements that are not zero in
+    /// row-major order, as `NumPy` gives them (roadmap 1.14.24). Element `k` of the arrays
+    /// together is the index of the `k`-th such element. A NaN is not zero, `-0.0` is, and a
+    /// `bool` is its own test.
+    ///
+    /// Cost: two passes over the elements, one to count and one to fill, and one allocation
+    /// per dimension.
+    fn array_nonzero_nest(&mut self, place: Place, array: NodeId, node: NodeId) {
+        let (ty, returns) = (self.ty(array), self.ty(node));
+        let element = self.element(ty);
+        let (int, boolean) = (self.int_type(), self.boolean_type());
+        let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
+        let zero = Operand::Constant(self.number_constant(element, 0));
+        let source = self.borrow(array);
+        let lengths: Vec<Operand<'db>> = (0..self.rank(ty))
+            .map(|dimension| self.length(&source, ty, dimension, node))
+            .collect();
+        let test = self.temporary(boolean, node);
+        let tested = |builder: &mut Self, indices: &[Local]| {
+            let read = Operand::Copy(source.clone().project(Projection::Index(indices.to_vec())));
+            let value = if flag {
+                Rvalue::Use(read)
+            } else {
+                Rvalue::Binary(BinaryOperator::NotEqual, read, zero.clone())
+            };
+            builder.assign(Place::from(test), value, node);
+        };
+        let start = Rvalue::Use(Operand::Constant(self.number_constant(int, 0)));
+        let count = self.temporary(int, node);
+        self.assign(Place::from(count), start.clone(), node);
+        self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
+            tested(builder, indices);
+            builder.when(test, node, &mut |builder| builder.increment(count, node));
+        });
+        let positions = Type::new(
+            self.db,
+            TypeKind::Array {
+                element: int,
+                rank: 1,
+            },
+        );
+        let each: Vec<Local> = lengths
+            .iter()
+            .map(|_| {
+                let made = self.temporary(positions, node);
+                let length = vec![Operand::Copy(Place::from(count))];
+                self.assign(Place::from(made), Rvalue::NewArray(positions, length), node);
+                made
+            })
+            .collect();
+        let next = self.temporary(int, node);
+        self.assign(Place::from(next), start, node);
+        self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
+            tested(builder, indices);
+            builder.when(test, node, &mut |builder| {
+                for (&made, &index) in each.iter().zip(indices) {
+                    let at = Projection::Index(vec![next]);
+                    let written = Rvalue::Use(Operand::Copy(Place::from(index)));
+                    builder.assign(Place::from(made).project(at), written, node);
+                }
+                builder.increment(next, node);
+            });
+        });
+        let moved = each
+            .into_iter()
+            .map(|made| self.take(Place::from(made), positions))
+            .collect();
+        self.assign(place, Rvalue::Aggregate(returns, moved), node);
+    }
+
+    /// Runs `then` when the `bool` in `test` holds, and carries on after it either way.
+    fn when(&mut self, test: Local, node: NodeId, then: &mut dyn FnMut(&mut Self)) {
+        let (set, after) = (self.new_block(), self.new_block());
+        self.branch(Operand::Copy(Place::from(test)), (set, after), node);
+        self.start(set);
+        then(self);
+        self.terminate(mir::TerminatorKind::Goto(after), node);
+        self.start(after);
     }
 
     /// Rounds the float in `value` in place, half to even, at the scale `NumPy` uses:

@@ -360,6 +360,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `a[mask] = [1.0, 2.0]`, and `a[mask] **= 2.0` raises each chosen element, as in NumPy.
 - `a.clip(None, hi)`, `a.clip(lo)` and `a.clip(min=lo, max=hi)` clip on one side or by name,
   as NumPy's `clip` does.
+- `a.nonzero()` takes arrays of any rank and gives one array of positions for each dimension,
+  as NumPy's does.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
