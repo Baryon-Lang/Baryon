@@ -21,6 +21,7 @@ mod array_methods;
 mod array_ranges;
 mod array_walks;
 mod axes;
+mod base64;
 mod broadcast;
 mod bsplines;
 mod builtins;
