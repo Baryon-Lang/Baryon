@@ -528,12 +528,12 @@ and 3.25.
 
 ## Phase 4: ecosystem and interop
 
-Ongoing. Distributed arrays, more targets, a package registry and a standalone IDE are
-candidates, each added here when it is planned. The order, set by the chief designer on 2026-12-06, is:
-AstroBaryon, the astronomy library (4.2); GPU computing for arrays (4.5); graphics, windows and
-GUIs (4.6), which build two black hole simulations end to end; then automatic differentiation
-with the native deep learning library (4.4). AstroBaryon has its own plan in the
-[AstroBaryon roadmap](docs/design/astrobaryon-roadmap.md); its rows stay here.
+Ongoing. Distributed arrays, more targets, a package registry and a standalone IDE are candidates,
+each added here when it is planned. The order, set by the chief designer on 2026-12-06, is:
+AstroBaryon, the astronomy library (4.2); GPU computing for arrays (4.5); graphics, windows and GUIs
+(4.6), which build two black hole simulations end to end; then automatic differentiation with the
+native deep learning library (4.4). AstroBaryon has its own plan in the [AstroBaryon
+roadmap](docs/design/astrobaryon-roadmap.md); its rows stay here.
 
 | ID | Item | Weeks | Depends on | Status | Owner | Link |
 | --- | --- | --- | --- | --- | --- | --- |
