@@ -244,11 +244,10 @@ reductions](parallel-loops.md#reproducible-reductions).
 ### Reductions along an axis
 
 `a.sum(axis=k)`, `a.prod(axis=k)`, `a.min(axis=k)` and `a.max(axis=k)` reduce along one axis, as
-NumPy's do. The
-result has `a`'s lengths without axis `k`: each of its elements reduces the line of elements of
-`a` along `k` that passes through it. For a grid of shape `(rows, columns)`, `axis=0` gives one
-value per column and `axis=1` one per row. A negative axis counts from the last, so `axis=-1` is
-the last axis; the axis can also be written without its name, `a.sum(1)`.
+NumPy's do. The result has `a`'s lengths without axis `k`: each of its elements reduces the line of
+elements of `a` along `k` that passes through it. For a grid of shape `(rows, columns)`, `axis=0`
+gives one value per column and `axis=1` one per row. A negative axis counts from the last, so
+`axis=-1` is the last axis; the axis can also be written without its name, `a.sum(1)`.
 
 | `a` | `a.sum(axis=0)` | `a.sum(axis=1)` |
 | --- | --- | --- |

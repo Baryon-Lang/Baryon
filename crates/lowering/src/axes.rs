@@ -311,12 +311,21 @@ impl<'db> Builder<'db> {
         );
     }
 
+    /// `a.sum()` or, when `method` is `"prod"`, `a.prod()` of `array`, into `place`.
+    pub(crate) fn array_fold(&mut self, place: Place, method: &str, array: NodeId, node: NodeId) {
+        if method == "prod" {
+            self.array_product(place, array, node);
+        } else {
+            self.array_sum(place, array, node);
+        }
+    }
+
     /// `a.prod()` of an `Array` or `Fixed` array of real numbers or `bool`s, of any rank, into
     /// `place` (roadmap 1.14.21): 1, multiplied by every element in row-major order, which is
     /// the order `NumPy` multiplies in, so a float product has its bits. A `bool` counts as an
     /// `int`, as in `a.sum()`, and each integer `*` is checked for overflow as the operator is
     /// (decision 0030). An empty array gives 1. Cost: one pass over the array.
-    pub(crate) fn array_product(&mut self, place: Place, array: NodeId, node: NodeId) {
+    fn array_product(&mut self, place: Place, array: NodeId, node: NodeId) {
         let ty = self.ty(array);
         let element = self.element(ty);
         if !matches!(element.kind(self.db), TypeKind::Primitive(_)) || self.is_complex(element) {

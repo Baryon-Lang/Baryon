@@ -42,8 +42,7 @@ impl<'db> Builder<'db> {
             .is_some_and(|&array| matches!(self.ty(array).kind(self.db), TypeKind::Fixed { .. }));
         match (method, arguments) {
             ("copy", [array]) if !fixed => self.array_copy(place, *array, node),
-            ("sum", [array]) => self.array_sum(place, *array, node),
-            ("prod", [array]) => self.array_product(place, *array, node),
+            ("sum" | "prod", [array]) => self.array_fold(place, method, *array, node),
             ("any" | "all", [array]) => {
                 let (source, ty) = (self.borrow(*array), self.ty(*array));
                 self.truth_of(place, method == "all", (&source, ty), node);
