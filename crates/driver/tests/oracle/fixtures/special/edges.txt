@@ -1,0 +1,1494 @@
+real1 gamma(0.0) gamma 0.0 inf 0 16.0
+real1 gamma(-0.0) gamma -0.0 -inf 0 16.0
+real1 gamma(5e-324) gamma 5e-324 inf 0 16.0
+real1 gamma(-5e-324) gamma -5e-324 -inf 0 16.0
+real1 gamma(1e-315) gamma 1e-315 inf 0 16.0
+real1 gamma(-1e-315) gamma -1e-315 -inf 0 16.0
+real1 gamma(2.225e-308) gamma 2.225e-308 4.49438202247191e+307 0 16.0
+real1 gamma(-2.225e-308) gamma -2.225e-308 -4.49438202247191e+307 0 16.0
+real1 gamma(inf) gamma inf inf 0 16.0
+real1 gamma(-inf) gamma -inf nan 0 16.0
+real1 gamma(nan) gamma nan nan 0 16.0
+real1 gamma(-1.0) gamma -1.0 nan 0 16.0
+real1 gamma(-2.0) gamma -2.0 nan 0 16.0
+real1 gamma(-0.5) gamma -0.5 -3.5449077018110318 0 16.0
+real1 gamma(0.5) gamma 0.5 1.7724538509055159 0 16.0
+real1 gamma(1.0) gamma 1.0 1.0 0 16.0
+real1 gamma(2.0) gamma 2.0 1.0 0 16.0
+real1 gamma(171.62) gamma 171.62 1.7576826789978125e+308 0 16.0
+real1 gamma(171.63) gamma 171.63 inf 0 16.0
+real1 gamma(-171.5) gamma -171.5 0.0 0 16.0
+real1 rgamma(0.0) rgamma 0.0 0.0 0 16.0
+real1 rgamma(-0.0) rgamma -0.0 -0.0 0 16.0
+real1 rgamma(5e-324) rgamma 5e-324 5e-324 0 16.0
+real1 rgamma(1e-315) rgamma 1e-315 1e-315 0 16.0
+real1 rgamma(2.225e-308) rgamma 2.225e-308 2.225e-308 0 16.0
+real1 rgamma(inf) rgamma inf 0.0 0 16.0
+real1 rgamma(-inf) rgamma -inf 0.0 0 16.0
+real1 rgamma(nan) rgamma nan nan 0 16.0
+real1 rgamma(-1.0) rgamma -1.0 0.0 0 16.0
+real1 rgamma(-2.0) rgamma -2.0 0.0 0 16.0
+real1 rgamma(-0.5) rgamma -0.5 -0.28209479177387814 0 16.0
+real1 rgamma(0.5) rgamma 0.5 0.5641895835477563 0 16.0
+real1 rgamma(1.0) rgamma 1.0 1.0 0 16.0
+real1 rgamma(2.0) rgamma 2.0 1.0 0 16.0
+real1 rgamma(171.61) rgamma 171.61 5.98952544136904e-309 0 16.0
+real1 gammaln(0.0) gammaln 0.0 inf 0 16.0
+real1 gammaln(-0.0) gammaln -0.0 inf 0 16.0
+real1 gammaln(5e-324) gammaln 5e-324 744.4400719213812 0 16.0
+real1 gammaln(-5e-324) gammaln -5e-324 744.4400719213812 0 16.0
+real1 gammaln(1e-315) gammaln 1e-315 725.3143042946427 0 16.0
+real1 gammaln(-1e-315) gammaln -1e-315 725.3143042946427 0 16.0
+real1 gammaln(2.225e-308) gammaln 2.225e-308 708.3964517265479 0 16.0
+real1 gammaln(-2.225e-308) gammaln -2.225e-308 708.3964517265479 0 16.0
+real1 gammaln(inf) gammaln inf inf 0 16.0
+real1 gammaln(-inf) gammaln -inf -inf 0 16.0
+real1 gammaln(nan) gammaln nan nan 0 16.0
+real1 gammaln(-1.0) gammaln -1.0 inf 0 16.0
+real1 gammaln(-2.0) gammaln -2.0 inf 0 16.0
+real1 gammaln(1.0) gammaln 1.0 0.0 0 16.0
+real1 gammaln(2.0) gammaln 2.0 0.0 0 16.0
+real1 loggamma(0.0) loggamma 0.0 inf 0 16.0
+real1 loggamma(-0.0) loggamma -0.0 inf 0 16.0
+real1 loggamma(5e-324) loggamma 5e-324 744.4400719213812 0 16.0
+real1 loggamma(-5e-324) loggamma -5e-324 nan 0 16.0
+real1 loggamma(1e-315) loggamma 1e-315 725.3143042946427 0 16.0
+real1 loggamma(-1e-315) loggamma -1e-315 nan 0 16.0
+real1 loggamma(2.225e-308) loggamma 2.225e-308 708.3964517265479 0 16.0
+real1 loggamma(-2.225e-308) loggamma -2.225e-308 nan 0 16.0
+real1 loggamma(inf) loggamma inf inf 0 16.0
+real1 loggamma(-inf) loggamma -inf nan 0 16.0
+real1 loggamma(nan) loggamma nan nan 0 16.0
+real1 loggamma(-1.0) loggamma -1.0 nan 0 16.0
+real1 loggamma(1.0) loggamma 1.0 0.0 0 16.0
+real1 loggamma(2.0) loggamma 2.0 0.0 0 16.0
+real1 gammasgn(0.0) gammasgn 0.0 1.0 0 16.0
+real1 gammasgn(-0.0) gammasgn -0.0 -1.0 0 16.0
+real1 gammasgn(5e-324) gammasgn 5e-324 1.0 0 16.0
+real1 gammasgn(-5e-324) gammasgn -5e-324 -1.0 0 16.0
+real1 gammasgn(1e-315) gammasgn 1e-315 1.0 0 16.0
+real1 gammasgn(-1e-315) gammasgn -1e-315 -1.0 0 16.0
+real1 gammasgn(2.225e-308) gammasgn 2.225e-308 1.0 0 16.0
+real1 gammasgn(-2.225e-308) gammasgn -2.225e-308 -1.0 0 16.0
+real1 gammasgn(inf) gammasgn inf 1.0 0 16.0
+real1 gammasgn(-inf) gammasgn -inf nan 0 16.0
+real1 gammasgn(nan) gammasgn nan nan 0 16.0
+real1 gammasgn(-1.0) gammasgn -1.0 nan 0 16.0
+real1 gammasgn(-1.5) gammasgn -1.5 1.0 0 16.0
+real1 gammasgn(-2.5) gammasgn -2.5 -1.0 0 16.0
+real1 gammasgn(2.5) gammasgn 2.5 1.0 0 16.0
+real1 psi(0.0) psi 0.0 -inf 0 16.0
+real1 psi(-0.0) psi -0.0 inf 0 16.0
+real1 psi(5e-324) psi 5e-324 -inf 0 16.0
+real1 psi(-5e-324) psi -5e-324 inf 0 16.0
+real1 psi(1e-315) psi 1e-315 -inf 0 16.0
+real1 psi(-1e-315) psi -1e-315 inf 0 16.0
+real1 psi(2.225e-308) psi 2.225e-308 -4.49438202247191e+307 0 16.0
+real1 psi(-2.225e-308) psi -2.225e-308 4.49438202247191e+307 0 16.0
+real1 psi(inf) psi inf inf 0 16.0
+real1 psi(-inf) psi -inf nan 0 16.0
+real1 psi(nan) psi nan nan 0 16.0
+real1 psi(-1.0) psi -1.0 nan 0 16.0
+real1 psi(-2.0) psi -2.0 nan 0 16.0
+real1 psi(1.0) psi 1.0 -0.5772156649015329 0 16.0
+real1 psi(2.0) psi 2.0 0.42278433509846713 0 16.0
+real1 digamma(0.0) digamma 0.0 -inf 0 16.0
+real1 digamma(-0.0) digamma -0.0 inf 0 16.0
+real1 digamma(5e-324) digamma 5e-324 -inf 0 16.0
+real1 digamma(-5e-324) digamma -5e-324 inf 0 16.0
+real1 digamma(1e-315) digamma 1e-315 -inf 0 16.0
+real1 digamma(-1e-315) digamma -1e-315 inf 0 16.0
+real1 digamma(2.225e-308) digamma 2.225e-308 -4.49438202247191e+307 0 16.0
+real1 digamma(-2.225e-308) digamma -2.225e-308 4.49438202247191e+307 0 16.0
+real1 digamma(inf) digamma inf inf 0 16.0
+real1 digamma(-inf) digamma -inf nan 0 16.0
+real1 digamma(nan) digamma nan nan 0 16.0
+real1 digamma(-1.0) digamma -1.0 nan 0 16.0
+real1 digamma(1.0) digamma 1.0 -0.5772156649015329 0 16.0
+real1 gamma(-0.500000000001) gamma -0.500000000001 -3.5449077018109025 0 32.0
+real1 gamma(-0.499999999999) gamma -0.499999999999 -3.5449077018111614 0 32.0
+real1 gamma(0.499999999999) gamma 0.499999999999 1.772453850908996 0 32.0
+real1 gamma(0.500000000001) gamma 0.500000000001 1.7724538509020358 0 32.0
+real1 gamma(1.499999999999) gamma 1.499999999999 0.8862269254527256 0 32.0
+real1 gamma(1.5) gamma 1.5 0.8862269254527579 0 32.0
+real1 gamma(1.500000000001) gamma 1.500000000001 0.8862269254527904 0 32.0
+real1 gamma(2.499999999999) gamma 2.499999999999 1.3293403881782022 0 32.0
+real1 gamma(2.5) gamma 2.5 1.329340388179137 0 32.0
+real1 gamma(2.500000000001) gamma 2.500000000001 1.3293403881800718 0 32.0
+real1 gamma(9.999999999999) gamma 9.999999999999 362879.9999991829 0 32.0
+real1 gamma(10.0) gamma 10.0 362880.0 0 32.0
+real1 gamma(10.000000000001) gamma 10.000000000001 362880.00000081706 0 32.0
+real1 gamma(23.999999999999) gamma 23.999999999999 2.58520167388035e+22 0 32.0
+real1 gamma(24.0) gamma 24.0 2.585201673888498e+22 0 32.0
+real1 gamma(24.000000000001) gamma 24.000000000001 2.5852016738966457e+22 0 32.0
+real1 rgamma(-0.500000000001) rgamma -0.500000000001 -0.2820947917738884 0 32.0
+real1 rgamma(-0.499999999999) rgamma -0.499999999999 -0.28209479177386787 0 32.0
+real1 rgamma(0.499999999999) rgamma 0.499999999999 0.5641895835466485 0 32.0
+real1 rgamma(0.500000000001) rgamma 0.500000000001 0.5641895835488641 0 32.0
+real1 rgamma(1.499999999999) rgamma 1.499999999999 1.1283791670955536 0 32.0
+real1 rgamma(1.5) rgamma 1.5 1.1283791670955126 0 32.0
+real1 rgamma(1.500000000001) rgamma 1.500000000001 1.1283791670954715 0 32.0
+real1 rgamma(2.499999999999) rgamma 2.499999999999 0.752252778064204 0 32.0
+real1 rgamma(2.5) rgamma 2.5 0.7522527780636751 0 32.0
+real1 rgamma(2.500000000001) rgamma 2.500000000001 0.752252778063146 0 32.0
+real1 rgamma(9.999999999999) rgamma 9.999999999999 2.755731922404794e-06 0 32.0
+real1 rgamma(10.0) rgamma 10.0 2.7557319223985893e-06 0 32.0
+real1 rgamma(10.000000000001) rgamma 10.000000000001 2.7557319223923843e-06 0 32.0
+real1 rgamma(23.999999999999) rgamma 23.999999999999 3.868170170642875e-23 0 32.0
+real1 rgamma(24.0) rgamma 24.0 3.8681701706306835e-23 0 32.0
+real1 rgamma(24.000000000001) rgamma 24.000000000001 3.8681701706184925e-23 0 32.0
+real1 gammaln(-0.500000000001) gammaln -0.500000000001 1.265512123484609 0 32.0
+real1 gammaln(-0.5) gammaln -0.5 1.2655121234846454 0 32.0
+real1 gammaln(-0.499999999999) gammaln -0.499999999999 1.2655121234846818 0 32.0
+real1 gammaln(0.499999999999) gammaln 0.499999999999 0.5723649429266635 0 32.0
+real1 gammaln(0.5) gammaln 0.5 0.5723649429247 0 32.0
+real1 gammaln(0.500000000001) gammaln 0.500000000001 0.5723649429227364 0 32.0
+real1 gammaln(1.499999999999) gammaln 1.499999999999 -0.12078223763528168 0 32.0
+real1 gammaln(1.5) gammaln 1.5 -0.12078223763524526 0 32.0
+real1 gammaln(1.500000000001) gammaln 1.500000000001 -0.12078223763520868 0 32.0
+real1 gammaln(2.499999999999) gammaln 2.499999999999 0.28468287047221597 0 32.0
+real1 gammaln(2.5) gammaln 2.5 0.2846828704729192 0 32.0
+real1 gammaln(2.500000000001) gammaln 2.500000000001 0.2846828704736224 0 32.0
+real1 gammaln(9.999999999999) gammaln 9.999999999999 12.801827480079217 0 32.0
+real1 gammaln(10.0) gammaln 10.0 12.801827480081469 0 32.0
+real1 gammaln(10.000000000001) gammaln 10.000000000001 12.801827480083722 0 32.0
+real1 gammaln(23.999999999999) gammaln 23.999999999999 51.60667556776122 0 32.0
+real1 gammaln(24.0) gammaln 24.0 51.60667556776438 0 32.0
+real1 gammaln(24.000000000001) gammaln 24.000000000001 51.60667556776752 0 32.0
+real1 psi(-0.500000000001) psi -0.500000000001 0.0364899739696419 0 32.0
+real1 psi(-0.5) psi -0.5 0.03648997397857651 0 32.0
+real1 psi(-0.499999999999) psi -0.499999999999 0.036489973987511116 0 32.0
+real1 psi(0.499999999999) psi 0.499999999999 -1.9635100260263583 0 32.0
+real1 psi(0.5) psi 0.5 -1.9635100260214235 0 32.0
+real1 psi(0.500000000001) psi 0.500000000001 -1.9635100260164886 0 32.0
+real1 psi(1.499999999999) psi 1.499999999999 0.036489973977641636 0 32.0
+real1 psi(1.5) psi 1.5 0.03648997397857652 0 32.0
+real1 psi(1.500000000001) psi 1.500000000001 0.036489973979511404 0 32.0
+real1 psi(2.499999999999) psi 2.499999999999 0.7031566406447528 0 32.0
+real1 psi(2.5) psi 2.5 0.7031566406452432 0 32.0
+real1 psi(2.500000000001) psi 2.500000000001 0.7031566406457336 0 32.0
+real1 psi(9.999999999999) psi 9.999999999999 2.251752589066616 0 32.0
+real1 psi(10.0) psi 10.0 2.251752589066721 0 32.0
+real1 psi(10.000000000001) psi 10.000000000001 2.2517525890668266 0 32.0
+real1 psi(23.999999999999) psi 23.999999999999 3.157075846185265 0 32.0
+real1 psi(24.0) psi 24.0 3.1570758461853075 0 32.0
+real1 psi(24.000000000001) psi 24.000000000001 3.1570758461853496 0 32.0
+real2i polygamma(0.0,0.0) polygamma 0.0 0.0 -inf 0 32.0
+real2i polygamma(0.0,-0.0) polygamma 0.0 -0.0 inf 0 32.0
+real2i polygamma(1.0,0.0) polygamma 1.0 0.0 inf 0 32.0
+real2i polygamma(1.0,-0.0) polygamma 1.0 -0.0 inf 0 32.0
+real2i polygamma(2.0,0.0) polygamma 2.0 0.0 -inf 0 32.0
+real2i polygamma(2.0,-0.0) polygamma 2.0 -0.0 -inf 0 32.0
+real2i polygamma(1.0,-1.0) polygamma 1.0 -1.0 inf 0 32.0
+real2i polygamma(2.0,-1.0) polygamma 2.0 -1.0 -inf 0 32.0
+real2i polygamma(1.0,5e-324) polygamma 1.0 5e-324 inf 0 32.0
+real2i polygamma(1.0,inf) polygamma 1.0 inf 0.0 0 32.0
+real2i polygamma(1.0,-inf) polygamma 1.0 -inf nan 0 32.0
+real2i polygamma(1.0,nan) polygamma 1.0 nan nan 0 32.0
+real2i polygamma(-1.0,1.0) polygamma -1.0 1.0 nan 0 32.0
+real2 beta(0.0,1.0) beta 0.0 1.0 inf 0 32.0
+real2 beta(-0.0,1.0) beta -0.0 1.0 inf 0 32.0
+real2 beta(1.0,-0.0) beta 1.0 -0.0 inf 0 32.0
+real2 beta(-1.0,2.0) beta -1.0 2.0 inf 0 32.0
+real2 beta(-1.0,-1.0) beta -1.0 -1.0 -inf 0 32.0
+real2 beta(5e-324,1.0) beta 5e-324 1.0 inf 0 32.0
+real2 beta(inf,1.0) beta inf 1.0 0.0 0 32.0
+real2 beta(nan,1.0) beta nan 1.0 nan 0 32.0
+real2 beta(1.0,nan) beta 1.0 nan nan 0 32.0
+real2 betaln(0.0,1.0) betaln 0.0 1.0 inf 0 32.0
+real2 betaln(-1.0,2.0) betaln -1.0 2.0 inf 0 32.0
+real2 betaln(5e-324,1.0) betaln 5e-324 1.0 744.4400719213812 0 32.0
+real2 betaln(inf,1.0) betaln inf 1.0 -inf 0 32.0
+real2 betaln(nan,1.0) betaln nan 1.0 nan 0 32.0
+real2 poch(0.0,0.0) poch 0.0 0.0 1.0 0 32.0
+real2 poch(-0.0,1.0) poch -0.0 1.0 0.0 0 32.0
+real2 poch(0.0,1.0) poch 0.0 1.0 0.0 0 32.0
+real2 poch(1.0,-1.0) poch 1.0 -1.0 inf 0 32.0
+real2 poch(3.0,inf) poch 3.0 inf inf 0 32.0
+real2 poch(3.0,nan) poch 3.0 nan nan 0 32.0
+real2 poch(nan,1.0) poch nan 1.0 nan 0 32.0
+real2 poch(5e-324,1.0) poch 5e-324 1.0 5e-324 0 32.0
+real1 erf(0.0) erf 0.0 0.0 0 16.0
+real1 erf(-0.0) erf -0.0 -0.0 0 16.0
+real1 erf(5e-324) erf 5e-324 5e-324 0 16.0
+real1 erf(-5e-324) erf -5e-324 -5e-324 0 16.0
+real1 erf(1e-315) erf 1e-315 1.128379167e-315 0 16.0
+real1 erf(-1e-315) erf -1e-315 -1.128379167e-315 0 16.0
+real1 erf(2.225e-308) erf 2.225e-308 2.5106436467875155e-308 0 16.0
+real1 erf(-2.225e-308) erf -2.225e-308 -2.5106436467875155e-308 0 16.0
+real1 erf(inf) erf inf 1.0 0 16.0
+real1 erf(-inf) erf -inf -1.0 0 16.0
+real1 erf(nan) erf nan nan 0 16.0
+real1 erf(-0.500000000001) erf -0.500000000001 -0.5204998778139253 0 16.0
+real1 erf(-0.5) erf -0.5 -0.5204998778130465 0 16.0
+real1 erf(-0.499999999999) erf -0.499999999999 -0.5204998778121678 0 16.0
+real1 erf(0.499999999999) erf 0.499999999999 0.5204998778121678 0 16.0
+real1 erf(0.5) erf 0.5 0.5204998778130465 0 16.0
+real1 erf(0.500000000001) erf 0.500000000001 0.5204998778139253 0 16.0
+real1 erfc(0.0) erfc 0.0 1.0 0 16.0
+real1 erfc(-0.0) erfc -0.0 1.0 0 16.0
+real1 erfc(5e-324) erfc 5e-324 1.0 0 16.0
+real1 erfc(-5e-324) erfc -5e-324 1.0 0 16.0
+real1 erfc(1e-315) erfc 1e-315 1.0 0 16.0
+real1 erfc(-1e-315) erfc -1e-315 1.0 0 16.0
+real1 erfc(2.225e-308) erfc 2.225e-308 1.0 0 16.0
+real1 erfc(-2.225e-308) erfc -2.225e-308 1.0 0 16.0
+real1 erfc(inf) erfc inf 0.0 0 16.0
+real1 erfc(-inf) erfc -inf 2.0 0 16.0
+real1 erfc(nan) erfc nan nan 0 16.0
+real1 erfc(0.499999999999) erfc 0.499999999999 0.4795001221878322 0 16.0
+real1 erfc(0.5) erfc 0.5 0.4795001221869535 0 16.0
+real1 erfc(0.500000000001) erfc 0.500000000001 0.47950012218607474 0 16.0
+real1 erfc(26.0) erfc 26.0 5.663192408856145e-296 0 16.0
+real1 erfcx(0.0) erfcx 0.0 1.0 0 16.0
+real1 erfcx(-0.0) erfcx -0.0 1.0 0 16.0
+real1 erfcx(5e-324) erfcx 5e-324 1.0 0 16.0
+real1 erfcx(-5e-324) erfcx -5e-324 1.0 0 16.0
+real1 erfcx(1e-315) erfcx 1e-315 1.0 0 16.0
+real1 erfcx(-1e-315) erfcx -1e-315 1.0 0 16.0
+real1 erfcx(2.225e-308) erfcx 2.225e-308 1.0 0 16.0
+real1 erfcx(-2.225e-308) erfcx -2.225e-308 1.0 0 16.0
+real1 erfcx(inf) erfcx inf 0.0 0 16.0
+real1 erfcx(-inf) erfcx -inf inf 0 16.0
+real1 erfcx(nan) erfcx nan nan 0 16.0
+real1 erfcx(0.499999999999) erfcx 0.499999999999 0.6156903441934385 0 16.0
+real1 erfcx(0.5) erfcx 0.5 0.6156903441929258 0 16.0
+real1 erfcx(0.500000000001) erfcx 0.500000000001 0.6156903441924131 0 16.0
+real1 erfcx(0.749999999999) erfcx 0.749999999999 0.5069376502935128 0 16.0
+real1 erfcx(0.75) erfcx 0.75 0.506937650293145 0 16.0
+real1 erfcx(0.750000000001) erfcx 0.750000000001 0.5069376502927768 0 16.0
+real1 erfcx(0.999999999999) erfcx 0.999999999999 0.4275835761560802 0 16.0
+real1 erfcx(1.0) erfcx 1.0 0.427583576155807 0 16.0
+real1 erfcx(1.000000000001) erfcx 1.000000000001 0.4275835761555338 0 16.0
+real1 erfcx(1.249999999999) erfcx 1.249999999999 0.36782291645256987 0 16.0
+real1 erfcx(1.25) erfcx 1.25 0.3678229164523611 0 16.0
+real1 erfcx(1.250000000001) erfcx 1.250000000001 0.3678229164521523 0 16.0
+real1 erfcx(1.749999999999) erfcx 1.749999999999 0.28497223473756744 0 16.0
+real1 erfcx(1.75) erfcx 1.75 0.2849722347374364 0 16.0
+real1 erfcx(1.750000000001) erfcx 1.750000000001 0.28497223473730543 0 16.0
+real1 erfcx(2.249999999999) erfcx 2.249999999999 0.23108725873048042 0 16.0
+real1 erfcx(2.25) erfcx 2.25 0.23108725873039188 0 16.0
+real1 erfcx(2.250000000001) erfcx 2.250000000001 0.2310872587303034 0 16.0
+real1 erfcx(2.749999999999) erfcx 2.749999999999 0.19366209627913195 0 16.0
+real1 erfcx(2.75) erfcx 2.75 0.1936620962790687 0 16.0
+real1 erfcx(2.750000000001) erfcx 2.750000000001 0.19366209627900544 0 16.0
+real1 erfcx(2.999999999999) erfcx 2.999999999999 0.17900115118144436 0 16.0
+real1 erfcx(3.0) erfcx 3.0 0.17900115118138998 0 16.0
+real1 erfcx(3.000000000001) erfcx 3.000000000001 0.1790011511813356 0 16.0
+real1 erfinv(0.0) erfinv 0.0 0.0 0 16.0
+real1 erfinv(-0.0) erfinv -0.0 0.0 0 16.0
+real1 erfinv(5e-324) erfinv 5e-324 5e-324 0 16.0
+real1 erfinv(-5e-324) erfinv -5e-324 -5e-324 0 16.0
+real1 erfinv(1e-315) erfinv 1e-315 8.86226927e-316 0 16.0
+real1 erfinv(-1e-315) erfinv -1e-315 -8.86226927e-316 0 16.0
+real1 erfinv(2.225e-308) erfinv 2.225e-308 1.9718549091323867e-308 0 16.0
+real1 erfinv(-2.225e-308) erfinv -2.225e-308 -1.9718549091323867e-308 0 16.0
+real1 erfinv(inf) erfinv inf nan 0 16.0
+real1 erfinv(-inf) erfinv -inf nan 0 16.0
+real1 erfinv(nan) erfinv nan nan 0 16.0
+real1 erfinv(-1.0) erfinv -1.0 -inf 0 16.0
+real1 erfinv(1.0) erfinv 1.0 inf 0 16.0
+real1 erfinv(-0.5) erfinv -0.5 -0.4769362762044699 0 16.0
+real1 erfinv(0.5) erfinv 0.5 0.4769362762044699 0 16.0
+real1 erfinv(1.5) erfinv 1.5 nan 0 16.0
+real1 erfcinv(0.0) erfcinv 0.0 inf 0 16.0
+real1 erfcinv(-0.0) erfcinv -0.0 inf 0 16.0
+real1 erfcinv(5e-324) erfcinv 5e-324 27.21329321081295 0 16.0
+real1 erfcinv(-5e-324) erfcinv -5e-324 nan 0 16.0
+real1 erfcinv(1e-315) erfcinv 1e-315 26.859832753310737 0 16.0
+real1 erfcinv(-1e-315) erfcinv -1e-315 nan 0 16.0
+real1 erfcinv(2.225e-308) erfcinv 2.225e-308 26.543259079094685 0 16.0
+real1 erfcinv(-2.225e-308) erfcinv -2.225e-308 nan 0 16.0
+real1 erfcinv(inf) erfcinv inf nan 0 16.0
+real1 erfcinv(-inf) erfcinv -inf nan 0 16.0
+real1 erfcinv(nan) erfcinv nan nan 0 16.0
+real1 erfcinv(1.0) erfcinv 1.0 -0.0 0 16.0
+real1 erfcinv(2.0) erfcinv 2.0 -inf 0 16.0
+real1 erfcinv(2.5) erfcinv 2.5 nan 0 16.0
+real1 erfcinv(-0.5) erfcinv -0.5 nan 0 16.0
+real1 ndtr(0.0) ndtr 0.0 0.5 0 16.0
+real1 ndtr(-0.0) ndtr -0.0 0.5 0 16.0
+real1 ndtr(5e-324) ndtr 5e-324 0.5 0 16.0
+real1 ndtr(-5e-324) ndtr -5e-324 0.5 0 16.0
+real1 ndtr(1e-315) ndtr 1e-315 0.5 0 16.0
+real1 ndtr(-1e-315) ndtr -1e-315 0.5 0 16.0
+real1 ndtr(2.225e-308) ndtr 2.225e-308 0.5 0 16.0
+real1 ndtr(-2.225e-308) ndtr -2.225e-308 0.5 0 16.0
+real1 ndtr(inf) ndtr inf 1.0 0 16.0
+real1 ndtr(-inf) ndtr -inf 0.0 0 16.0
+real1 ndtr(nan) ndtr nan nan 0 16.0
+real1 ndtr(-37.0) ndtr -37.0 5.725571222524577e-300 0 16.0
+real1 ndtr(8.0) ndtr 8.0 0.9999999999999993 0 16.0
+real1 ndtri(0.0) ndtri 0.0 -inf 0 16.0
+real1 ndtri(-0.0) ndtri -0.0 -inf 0 16.0
+real1 ndtri(5e-324) ndtri 5e-324 -38.467405617144344 0 16.0
+real1 ndtri(-5e-324) ndtri -5e-324 nan 0 16.0
+real1 ndtri(1e-315) ndtri 1e-315 -37.967300351067365 0 16.0
+real1 ndtri(-1e-315) ndtri -1e-315 nan 0 16.0
+real1 ndtri(2.225e-308) ndtri 2.225e-308 -37.51938023124103 0 16.0
+real1 ndtri(-2.225e-308) ndtri -2.225e-308 nan 0 16.0
+real1 ndtri(inf) ndtri inf nan 0 16.0
+real1 ndtri(-inf) ndtri -inf nan 0 16.0
+real1 ndtri(nan) ndtri nan nan 0 16.0
+real1 ndtri(1.0) ndtri 1.0 inf 0 16.0
+real1 ndtri(1.5) ndtri 1.5 nan 0 16.0
+real1 ndtri(0.07499999999899999) ndtri 0.07499999999899999 -1.4395314709455207 0 16.0
+real1 ndtri(0.075) ndtri 0.075 -1.4395314709384563 0 16.0
+real1 ndtri(0.075000000001) ndtri 0.075000000001 -1.4395314709313918 0 16.0
+real1 ndtri(0.9249999999990001) ndtri 0.9249999999990001 1.4395314709313918 0 16.0
+real1 ndtri(0.925) ndtri 0.925 1.4395314709384563 0 16.0
+real1 ndtri(0.925000000001) ndtri 0.925000000001 1.4395314709455207 0 16.0
+real1 ndtri(0.5) ndtri 0.5 0.0 0 16.0
+real1 ndtri(1.3887943851076077e-11) ndtri 1.3887943851076077e-11 -6.65790464364812 0 16.0
+real1 ndtri(1.3887943878851967e-11) ndtri 1.3887943878851967e-11 -6.657904643354088 0 16.0
+real1 log_ndtr(0.0) log_ndtr 0.0 -0.6931471805599453 0 16.0
+real1 log_ndtr(-0.0) log_ndtr -0.0 -0.6931471805599453 0 16.0
+real1 log_ndtr(5e-324) log_ndtr 5e-324 -0.6931471805599453 0 16.0
+real1 log_ndtr(-5e-324) log_ndtr -5e-324 -0.6931471805599453 0 16.0
+real1 log_ndtr(1e-315) log_ndtr 1e-315 -0.6931471805599453 0 16.0
+real1 log_ndtr(-1e-315) log_ndtr -1e-315 -0.6931471805599453 0 16.0
+real1 log_ndtr(2.225e-308) log_ndtr 2.225e-308 -0.6931471805599453 0 16.0
+real1 log_ndtr(-2.225e-308) log_ndtr -2.225e-308 -0.6931471805599453 0 16.0
+real1 log_ndtr(inf) log_ndtr inf -0.0 0 16.0
+real1 log_ndtr(-inf) log_ndtr -inf -inf 0 16.0
+real1 log_ndtr(nan) log_ndtr nan nan 0 16.0
+real1 dawsn(0.0) dawsn 0.0 0.0 0 16.0
+real1 dawsn(-0.0) dawsn -0.0 -0.0 0 16.0
+real1 dawsn(5e-324) dawsn 5e-324 5e-324 0 16.0
+real1 dawsn(-5e-324) dawsn -5e-324 -5e-324 0 16.0
+real1 dawsn(1e-315) dawsn 1e-315 1e-315 0 16.0
+real1 dawsn(-1e-315) dawsn -1e-315 -1e-315 0 16.0
+real1 dawsn(2.225e-308) dawsn 2.225e-308 2.225e-308 0 16.0
+real1 dawsn(-2.225e-308) dawsn -2.225e-308 -2.225e-308 0 16.0
+real1 dawsn(inf) dawsn inf 0.0 0 16.0
+real1 dawsn(-inf) dawsn -inf -0.0 0 16.0
+real1 dawsn(nan) dawsn nan nan 0 16.0
+real1 dawsn(7.999999999999) dawsn 7.999999999999 0.06300019870756138 0 16.0
+real1 dawsn(8.0) dawsn 8.0 0.06300019870755338 0 16.0
+real1 dawsn(8.000000000001) dawsn 8.000000000001 0.06300019870754538 0 16.0
+real1 j0(0.0) j0 0.0 1.0 0 16.0
+real1 j0(-0.0) j0 -0.0 1.0 0 16.0
+real1 j0(5e-324) j0 5e-324 1.0 0 16.0
+real1 j0(-5e-324) j0 -5e-324 1.0 0 16.0
+real1 j0(1e-315) j0 1e-315 1.0 0 16.0
+real1 j0(-1e-315) j0 -1e-315 1.0 0 16.0
+real1 j0(2.225e-308) j0 2.225e-308 1.0 0 16.0
+real1 j0(-2.225e-308) j0 -2.225e-308 1.0 0 16.0
+real1 j0(nan) j0 nan nan 0 16.0
+real1 j1(0.0) j1 0.0 0.0 0 16.0
+real1 j1(-0.0) j1 -0.0 -0.0 0 16.0
+real1 j1(5e-324) j1 5e-324 0.0 0 16.0
+real1 j1(-5e-324) j1 -5e-324 -0.0 0 16.0
+real1 j1(1e-315) j1 1e-315 4.99999997e-316 0 16.0
+real1 j1(-1e-315) j1 -1e-315 -4.99999997e-316 0 16.0
+real1 j1(2.225e-308) j1 2.225e-308 1.1124999999999997e-308 0 16.0
+real1 j1(-2.225e-308) j1 -2.225e-308 -1.1124999999999997e-308 0 16.0
+real1 j1(nan) j1 nan nan 0 16.0
+real1 y0(0.0) y0 0.0 -inf 0 16.0
+real1 y0(-0.0) y0 -0.0 -inf 0 16.0
+real1 y0(5e-324) y0 5e-324 -473.9990734230043 0 16.0
+real1 y0(-5e-324) y0 -5e-324 nan 0 16.0
+real1 y0(1e-315) y0 1e-315 -461.8232315901148 0 16.0
+real1 y0(-1e-315) y0 -1e-315 nan 0 16.0
+real1 y0(2.225e-308) y0 2.225e-308 -451.05299213926594 0 16.0
+real1 y0(-2.225e-308) y0 -2.225e-308 nan 0 16.0
+real1 y0(-inf) y0 -inf nan 0 16.0
+real1 y0(nan) y0 nan nan 0 16.0
+real1 y1(0.0) y1 0.0 -inf 0 16.0
+real1 y1(-0.0) y1 -0.0 -inf 0 16.0
+real1 y1(5e-324) y1 5e-324 -inf 0 16.0
+real1 y1(-5e-324) y1 -5e-324 nan 0 16.0
+real1 y1(1e-315) y1 1e-315 -inf 0 16.0
+real1 y1(-1e-315) y1 -1e-315 nan 0 16.0
+real1 y1(2.225e-308) y1 2.225e-308 -2.8612124600790175e+307 0 16.0
+real1 y1(-2.225e-308) y1 -2.225e-308 nan 0 16.0
+real1 y1(-inf) y1 -inf nan 0 16.0
+real1 y1(nan) y1 nan nan 0 16.0
+real1 i0(0.0) i0 0.0 1.0 0 16.0
+real1 i0(-0.0) i0 -0.0 1.0 0 16.0
+real1 i0(5e-324) i0 5e-324 1.0 0 16.0
+real1 i0(-5e-324) i0 -5e-324 1.0 0 16.0
+real1 i0(1e-315) i0 1e-315 1.0 0 16.0
+real1 i0(-1e-315) i0 -1e-315 1.0 0 16.0
+real1 i0(2.225e-308) i0 2.225e-308 1.0 0 16.0
+real1 i0(-2.225e-308) i0 -2.225e-308 1.0 0 16.0
+real1 i0(nan) i0 nan nan 0 16.0
+real1 i1(0.0) i1 0.0 0.0 0 16.0
+real1 i1(-0.0) i1 -0.0 0.0 0 16.0
+real1 i1(5e-324) i1 5e-324 5e-324 0 16.0
+real1 i1(-5e-324) i1 -5e-324 -5e-324 0 16.0
+real1 i1(1e-315) i1 1e-315 5e-316 0 16.0
+real1 i1(-1e-315) i1 -1e-315 -5e-316 0 16.0
+real1 i1(2.225e-308) i1 2.225e-308 1.1125e-308 0 16.0
+real1 i1(-2.225e-308) i1 -2.225e-308 -1.1125e-308 0 16.0
+real1 i1(nan) i1 nan nan 0 16.0
+real1 i0e(0.0) i0e 0.0 1.0 0 16.0
+real1 i0e(-0.0) i0e -0.0 1.0 0 16.0
+real1 i0e(5e-324) i0e 5e-324 1.0 0 16.0
+real1 i0e(-5e-324) i0e -5e-324 1.0 0 16.0
+real1 i0e(1e-315) i0e 1e-315 1.0 0 16.0
+real1 i0e(-1e-315) i0e -1e-315 1.0 0 16.0
+real1 i0e(2.225e-308) i0e 2.225e-308 1.0 0 16.0
+real1 i0e(-2.225e-308) i0e -2.225e-308 1.0 0 16.0
+real1 i0e(inf) i0e inf 0.0 0 16.0
+real1 i0e(-inf) i0e -inf 0.0 0 16.0
+real1 i0e(nan) i0e nan nan 0 16.0
+real1 i1e(0.0) i1e 0.0 0.0 0 16.0
+real1 i1e(-0.0) i1e -0.0 0.0 0 16.0
+real1 i1e(5e-324) i1e 5e-324 5e-324 0 16.0
+real1 i1e(-5e-324) i1e -5e-324 -5e-324 0 16.0
+real1 i1e(1e-315) i1e 1e-315 5e-316 0 16.0
+real1 i1e(-1e-315) i1e -1e-315 -5e-316 0 16.0
+real1 i1e(2.225e-308) i1e 2.225e-308 1.1125e-308 0 16.0
+real1 i1e(-2.225e-308) i1e -2.225e-308 -1.1125e-308 0 16.0
+real1 i1e(inf) i1e inf 0.0 0 16.0
+real1 i1e(-inf) i1e -inf -0.0 0 16.0
+real1 i1e(nan) i1e nan nan 0 16.0
+real1 k0(0.0) k0 0.0 inf 0 16.0
+real1 k0(-0.0) k0 -0.0 inf 0 16.0
+real1 k0(5e-324) k0 5e-324 inf 0 16.0
+real1 k0(-5e-324) k0 -5e-324 nan 0 16.0
+real1 k0(1e-315) k0 1e-315 725.4302358152418 0 16.0
+real1 k0(-1e-315) k0 -1e-315 nan 0 16.0
+real1 k0(2.225e-308) k0 2.225e-308 708.5123832422062 0 16.0
+real1 k0(-2.225e-308) k0 -2.225e-308 nan 0 16.0
+real1 k0(inf) k0 inf 0.0 0 16.0
+real1 k0(-inf) k0 -inf nan 0 16.0
+real1 k0(nan) k0 nan nan 0 16.0
+real1 k0e(0.0) k0e 0.0 inf 0 16.0
+real1 k0e(-0.0) k0e -0.0 inf 0 16.0
+real1 k0e(5e-324) k0e 5e-324 inf 0 16.0
+real1 k0e(-5e-324) k0e -5e-324 nan 0 16.0
+real1 k0e(1e-315) k0e 1e-315 725.4302358152418 0 16.0
+real1 k0e(-1e-315) k0e -1e-315 nan 0 16.0
+real1 k0e(2.225e-308) k0e 2.225e-308 708.5123832422062 0 16.0
+real1 k0e(-2.225e-308) k0e -2.225e-308 nan 0 16.0
+real1 k0e(inf) k0e inf 0.0 0 16.0
+real1 k0e(-inf) k0e -inf nan 0 16.0
+real1 k0e(nan) k0e nan nan 0 16.0
+real1 k1(0.0) k1 0.0 inf 0 16.0
+real1 k1(-0.0) k1 -0.0 inf 0 16.0
+real1 k1(-5e-324) k1 -5e-324 nan 0 16.0
+real1 k1(-1e-315) k1 -1e-315 nan 0 16.0
+real1 k1(2.225e-308) k1 2.225e-308 4.49438202247191e+307 0 16.0
+real1 k1(-2.225e-308) k1 -2.225e-308 nan 0 16.0
+real1 k1(inf) k1 inf 0.0 0 16.0
+real1 k1(-inf) k1 -inf nan 0 16.0
+real1 k1(nan) k1 nan nan 0 16.0
+real1 k1e(0.0) k1e 0.0 inf 0 16.0
+real1 k1e(-0.0) k1e -0.0 inf 0 16.0
+real1 k1e(-5e-324) k1e -5e-324 nan 0 16.0
+real1 k1e(-1e-315) k1e -1e-315 nan 0 16.0
+real1 k1e(2.225e-308) k1e 2.225e-308 4.49438202247191e+307 0 16.0
+real1 k1e(-2.225e-308) k1e -2.225e-308 nan 0 16.0
+real1 k1e(inf) k1e inf 0.0 0 16.0
+real1 k1e(-inf) k1e -inf nan 0 16.0
+real1 k1e(nan) k1e nan nan 0 16.0
+real2i jn(0.0,0.0) jn 0.0 0.0 1.0 0 32.0
+real2i jn(0.0,-0.0) jn 0.0 -0.0 1.0 0 32.0
+real2i jn(1.0,0.0) jn 1.0 0.0 0.0 0 32.0
+real2i jn(1.0,-0.0) jn 1.0 -0.0 0.0 0 32.0
+real2i jn(2.0,-0.0) jn 2.0 -0.0 0.0 0 32.0
+real2i jn(3.0,5e-324) jn 3.0 5e-324 0.0 0 32.0
+real2i jn(3.0,nan) jn 3.0 nan nan 0 32.0
+real2i yn(0.0,0.0) yn 0.0 0.0 -inf 0 32.0
+real2i yn(2.0,0.0) yn 2.0 0.0 -inf 0 32.0
+real2i yn(2.0,-0.0) yn 2.0 -0.0 -inf 0 32.0
+real2i yn(2.0,-1.0) yn 2.0 -1.0 nan 0 32.0
+real2i yn(2.0,nan) yn 2.0 nan nan 0 32.0
+real2i kn(0.0,0.0) kn 0.0 0.0 inf 0 32.0
+real2i kn(2.0,0.0) kn 2.0 0.0 inf 0 32.0
+real2i kn(2.0,-0.0) kn 2.0 -0.0 inf 0 32.0
+real2i kn(2.0,-1.0) kn 2.0 -1.0 nan 0 32.0
+real2i kn(2.0,inf) kn 2.0 inf 0.0 0 32.0
+real2i kn(2.0,nan) kn 2.0 nan nan 0 32.0
+real2 jv(0.0,0.0) jv 0.0 0.0 1.0 0 64.0
+real2 jv(0.0,-0.0) jv 0.0 -0.0 1.0 0 64.0
+real2 jv(1.0,0.0) jv 1.0 0.0 0.0 0 64.0
+real2 jv(1.0,-0.0) jv 1.0 -0.0 0.0 0 64.0
+real2 jv(2.0,-0.0) jv 2.0 -0.0 0.0 0 64.0
+real2 jv(0.5,0.0) jv 0.5 0.0 0.0 0 64.0
+real2 jv(0.5,-0.0) jv 0.5 -0.0 0.0 0 64.0
+real2 jv(-1.0,0.0) jv -1.0 0.0 -0.0 0 64.0
+real2 jv(-2.0,-0.0) jv -2.0 -0.0 0.0 0 64.0
+real2 jv(1.0,5e-324) jv 1.0 5e-324 0.0 0 64.0
+real2 jv(1.0,-5e-324) jv 1.0 -5e-324 -0.0 0 64.0
+real2 jv(0.5,5e-324) jv 0.5 5e-324 1.7735048886036274e-162 0 64.0
+real2 jv(1.0,-1.5) jv 1.0 -1.5 -0.5579365079100995 0 64.0
+real2 jv(0.5,-1.5) jv 0.5 -1.5 nan 0 64.0
+real2 jv(nan,1.0) jv nan 1.0 nan 0 64.0
+real2 jv(1.0,nan) jv 1.0 nan nan 0 64.0
+real2 iv(0.0,0.0) iv 0.0 0.0 1.0 0 64.0
+real2 iv(0.0,-0.0) iv 0.0 -0.0 1.0 0 64.0
+real2 iv(1.0,0.0) iv 1.0 0.0 0.0 0 64.0
+real2 iv(1.0,-0.0) iv 1.0 -0.0 0.0 0 64.0
+real2 iv(2.0,-0.0) iv 2.0 -0.0 0.0 0 64.0
+real2 iv(0.5,0.0) iv 0.5 0.0 0.0 0 64.0
+real2 iv(0.5,-0.0) iv 0.5 -0.0 0.0 0 64.0
+real2 iv(-1.0,0.0) iv -1.0 0.0 0.0 0 64.0
+real2 iv(-2.0,-0.0) iv -2.0 -0.0 0.0 0 64.0
+real2 iv(1.0,5e-324) iv 1.0 5e-324 0.0 0 64.0
+real2 iv(1.0,-5e-324) iv 1.0 -5e-324 -0.0 0 64.0
+real2 iv(0.5,5e-324) iv 0.5 5e-324 1.7735048886036274e-162 0 64.0
+real2 iv(1.0,-1.5) iv 1.0 -1.5 -0.9816664285779078 0 64.0
+real2 iv(0.5,-1.5) iv 0.5 -1.5 nan 0 64.0
+real2 iv(nan,1.0) iv nan 1.0 nan 0 64.0
+real2 iv(1.0,nan) iv 1.0 nan nan 0 64.0
+real2 jve(0.0,0.0) jve 0.0 0.0 1.0 0 64.0
+real2 jve(0.0,-0.0) jve 0.0 -0.0 1.0 0 64.0
+real2 jve(1.0,0.0) jve 1.0 0.0 0.0 0 64.0
+real2 jve(1.0,-0.0) jve 1.0 -0.0 0.0 0 64.0
+real2 jve(2.0,-0.0) jve 2.0 -0.0 0.0 0 64.0
+real2 jve(0.5,0.0) jve 0.5 0.0 0.0 0 64.0
+real2 jve(0.5,-0.0) jve 0.5 -0.0 0.0 0 64.0
+real2 jve(-1.0,0.0) jve -1.0 0.0 -0.0 0 64.0
+real2 jve(-2.0,-0.0) jve -2.0 -0.0 0.0 0 64.0
+real2 jve(1.0,5e-324) jve 1.0 5e-324 0.0 0 64.0
+real2 jve(1.0,-5e-324) jve 1.0 -5e-324 -0.0 0 64.0
+real2 jve(0.5,5e-324) jve 0.5 5e-324 1.7735048886036274e-162 0 64.0
+real2 jve(1.0,-1.5) jve 1.0 -1.5 -0.5579365079100995 0 64.0
+real2 jve(0.5,-1.5) jve 0.5 -1.5 nan 0 64.0
+real2 jve(nan,1.0) jve nan 1.0 nan 0 64.0
+real2 jve(1.0,nan) jve 1.0 nan nan 0 64.0
+real2 ive(0.0,0.0) ive 0.0 0.0 1.0 0 64.0
+real2 ive(0.0,-0.0) ive 0.0 -0.0 1.0 0 64.0
+real2 ive(1.0,0.0) ive 1.0 0.0 0.0 0 64.0
+real2 ive(1.0,-0.0) ive 1.0 -0.0 0.0 0 64.0
+real2 ive(2.0,-0.0) ive 2.0 -0.0 0.0 0 64.0
+real2 ive(0.5,0.0) ive 0.5 0.0 0.0 0 64.0
+real2 ive(0.5,-0.0) ive 0.5 -0.0 0.0 0 64.0
+real2 ive(-1.0,0.0) ive -1.0 0.0 0.0 0 64.0
+real2 ive(-2.0,-0.0) ive -2.0 -0.0 0.0 0 64.0
+real2 ive(1.0,5e-324) ive 1.0 5e-324 0.0 0 64.0
+real2 ive(1.0,-5e-324) ive 1.0 -5e-324 -0.0 0 64.0
+real2 ive(0.5,5e-324) ive 0.5 5e-324 1.7735048886036274e-162 0 64.0
+real2 ive(1.0,-1.5) ive 1.0 -1.5 -0.21903938742092566 0 64.0
+real2 ive(0.5,-1.5) ive 0.5 -1.5 nan 0 64.0
+real2 ive(nan,1.0) ive nan 1.0 nan 0 64.0
+real2 ive(1.0,nan) ive 1.0 nan nan 0 64.0
+real2 yv(0.0,0.0) yv 0.0 0.0 -inf 0 64.0
+real2 yv(0.0,-0.0) yv 0.0 -0.0 -inf 0 64.0
+real2 yv(1.0,0.0) yv 1.0 0.0 -inf 0 64.0
+real2 yv(0.5,0.0) yv 0.5 0.0 -inf 0 64.0
+real2 yv(-1.0,0.0) yv -1.0 0.0 inf 0 64.0
+real2 yv(0.5,-1.0) yv 0.5 -1.0 nan 0 64.0
+real2 yv(nan,1.0) yv nan 1.0 nan 0 64.0
+real2 yv(1.0,nan) yv 1.0 nan nan 0 64.0
+real2 yv(1.0,inf) yv 1.0 inf 0.0 0 64.0
+real2 yve(0.0,0.0) yve 0.0 0.0 -inf 0 64.0
+real2 yve(0.0,-0.0) yve 0.0 -0.0 -inf 0 64.0
+real2 yve(1.0,0.0) yve 1.0 0.0 -inf 0 64.0
+real2 yve(0.5,0.0) yve 0.5 0.0 -inf 0 64.0
+real2 yve(-1.0,0.0) yve -1.0 0.0 inf 0 64.0
+real2 yve(0.5,-1.0) yve 0.5 -1.0 nan 0 64.0
+real2 yve(nan,1.0) yve nan 1.0 nan 0 64.0
+real2 yve(1.0,nan) yve 1.0 nan nan 0 64.0
+real2 kv(0.0,0.0) kv 0.0 0.0 inf 0 64.0
+real2 kv(0.0,-0.0) kv 0.0 -0.0 inf 0 64.0
+real2 kv(1.0,0.0) kv 1.0 0.0 inf 0 64.0
+real2 kv(0.5,0.0) kv 0.5 0.0 inf 0 64.0
+real2 kv(-1.0,0.0) kv -1.0 0.0 inf 0 64.0
+real2 kv(0.5,-1.0) kv 0.5 -1.0 nan 0 64.0
+real2 kv(nan,1.0) kv nan 1.0 nan 0 64.0
+real2 kv(1.0,nan) kv 1.0 nan nan 0 64.0
+real2 kv(1.0,inf) kv 1.0 inf 0.0 0 64.0
+real2 kve(0.0,0.0) kve 0.0 0.0 inf 0 64.0
+real2 kve(0.0,-0.0) kve 0.0 -0.0 inf 0 64.0
+real2 kve(1.0,0.0) kve 1.0 0.0 inf 0 64.0
+real2 kve(0.5,0.0) kve 0.5 0.0 inf 0 64.0
+real2 kve(-1.0,0.0) kve -1.0 0.0 inf 0 64.0
+real2 kve(0.5,-1.0) kve 0.5 -1.0 nan 0 64.0
+real2 kve(nan,1.0) kve nan 1.0 nan 0 64.0
+real2 kve(1.0,nan) kve 1.0 nan nan 0 64.0
+besselp jvp(0.0,0.5,n=0) jvp 0.0 0.5 0 0.938469807240813
+besselp jvp(0.0,3.0,n=0) jvp 0.0 3.0 0 -0.2600519549019334
+besselp jvp(0.0,15.0,n=0) jvp 0.0 15.0 0 -0.014224472826780745
+besselp jvp(0.0,0.5,n=1) jvp 0.0 0.5 1 -0.2422684576748739
+besselp jvp(0.0,3.0,n=1) jvp 0.0 3.0 1 -0.33905895852593626
+besselp jvp(0.0,15.0,n=1) jvp 0.0 15.0 1 -0.20510403861352275
+besselp jvp(0.0,0.5,n=2) jvp 0.0 0.5 2 -0.45393289189106517
+besselp jvp(0.0,3.0,n=2) jvp 0.0 3.0 2 0.3730716077439123
+besselp jvp(0.0,15.0,n=2) jvp 0.0 15.0 2 0.027898075401015597
+besselp jvp(0.0,0.5,n=3) jvp 0.0 0.5 3 0.18106041075750862
+besselp jvp(0.0,3.0,n=3) jvp 0.0 3.0 3 0.1770285383306393
+besselp jvp(0.0,15.0,n=3) jvp 0.0 15.0 3 0.2023325934151727
+besselp jvp(0.0,0.5,n=4) jvp 0.0 0.5 4 0.3366442580455091
+besselp jvp(0.0,3.0,n=4) jvp 0.0 3.0 4 -0.3240608403905941
+besselp jvp(0.0,15.0,n=4) jvp 0.0 15.0 4 -0.04101738893558044
+besselp jvp(0.5,0.5,n=0) jvp 0.5 0.5 0 0.5409737899345286
+besselp jvp(0.5,3.0,n=0) jvp 0.5 3.0 0 0.06500818287737592
+besselp jvp(0.5,15.0,n=0) jvp 0.5 15.0 0 0.13396768882244112
+besselp jvp(0.5,0.5,n=1) jvp 0.5 0.5 1 0.4492720903088768
+besselp jvp(0.5,3.0,n=1) jvp 0.5 3.0 1 -0.4668835179408628
+besselp jvp(0.5,15.0,n=1) jvp 0.5 15.0 1 -0.16097110553472432
+besselp jvp(0.5,0.5,n=2) jvp 0.5 0.5 2 -0.898544180617754
+besselp jvp(0.5,3.0,n=2) jvp 0.5 3.0 2 0.09242543929395
+besselp jvp(0.5,15.0,n=2) jvp 0.5 15.0 2 -0.12308742879921185
+besselp jvp(0.5,0.5,n=3) jvp 0.5 0.5 3 1.4302815627329022
+besselp jvp(0.5,3.0,n=3) jvp 0.5 3.0 3 0.3700262498904008
+besselp jvp(0.5,15.0,n=3) jvp 0.5 15.0 3 0.16826280313669034
+besselp jvp(0.5,0.5,n=4) jvp 0.5 0.5 4 -7.848075779392203
+besselp jvp(0.5,3.0,n=4) jvp 0.5 3.0 4 -0.1395813610909192
+besselp jvp(0.5,15.0,n=4) jvp 0.5 15.0 4 0.11078608914225105
+besselp jvp(1.5,0.5,n=0) jvp 1.5 0.5 0 0.09170169962565139
+besselp jvp(1.5,3.0,n=0) jvp 1.5 3.0 0 0.4777182150870922
+besselp jvp(1.5,15.0,n=0) jvp 1.5 15.0 0 0.1654366951621401
+besselp jvp(1.5,0.5,n=1) jvp 1.5 0.5 1 0.26586869105757444
+besselp jvp(1.5,3.0,n=1) jvp 1.5 3.0 1 -0.1738509246661703
+besselp jvp(1.5,15.0,n=1) jvp 1.5 15.0 1 0.1174240193062271
+besselp jvp(1.5,0.5,n=2) jvp 1.5 0.5 2 0.20187621489006205
+besselp jvp(1.5,3.0,n=2) jvp 1.5 3.0 2 -0.3003383530932624
+besselp jvp(1.5,15.0,n=2) jvp 1.5 15.0 2 -0.17161059616426663
+besselp jvp(1.5,0.5,n=3) jvp 1.5 0.5 3 -0.5145893236126812
+besselp jvp(1.5,3.0,n=3) jvp 1.5 3.0 3 0.1315645059421809
+besselp jvp(1.5,15.0,n=3) jvp 1.5 15.0 3 -0.10450777043217978
+besselp jvp(1.5,0.5,n=4) jvp 1.5 0.5 4 0.6703203915405078
+besselp jvp(1.5,3.0,n=4) jvp 1.5 3.0 4 0.2651049302710795
+besselp jvp(1.5,15.0,n=4) jvp 1.5 15.0 4 0.17499764850650232
+besselp jvp(-0.5,0.5,n=0) jvp -0.5 0.5 0 0.990245880243405
+besselp jvp(-0.5,3.0,n=0) jvp -0.5 3.0 0 -0.4560488207946333
+besselp jvp(-0.5,15.0,n=0) jvp -0.5 15.0 0 -0.15650551590730857
+besselp jvp(-0.5,0.5,n=1) jvp -0.5 0.5 1 -1.5312196701779335
+besselp jvp(-0.5,3.0,n=1) jvp -0.5 3.0 1 0.0109999539217297
+besselp jvp(-0.5,15.0,n=1) jvp -0.5 15.0 1 -0.1287508382921966
+besselp jvp(-0.5,0.5,n=2) jvp -0.5 0.5 2 3.0624393403558665
+besselp jvp(-0.5,3.0,n=2) jvp -0.5 3.0 2 0.4397141466875392
+besselp jvp(-0.5,15.0,n=2) jvp -0.5 15.0 2 0.16491501010911408
+besselp jvp(-0.5,0.5,n=3) jvp -0.5 0.5 3 -16.210740882397086
+besselp jvp(-0.5,3.0,n=3) jvp -0.5 3.0 3 -0.14759821623965752
+besselp jvp(-0.5,15.0,n=3) jvp -0.5 15.0 3 0.1170644078523223
+besselp jvp(-0.5,0.5,n=4) jvp -0.5 0.5 4 117.43616969775323
+besselp jvp(-0.5,3.0,n=4) jvp -0.5 3.0 4 -0.29025377023808363
+besselp jvp(-0.5,15.0,n=4) jvp -0.5 15.0 4 -0.17096034587572279
+besselp jvp(2.0,0.5,n=0) jvp 2.0 0.5 0 0.030604023458682638
+besselp jvp(2.0,3.0,n=0) jvp 2.0 3.0 0 0.4860912605858912
+besselp jvp(2.0,15.0,n=0) jvp 2.0 15.0 0 0.041571677975250444
+besselp jvp(2.0,0.5,n=1) jvp 2.0 0.5 1 0.11985236384014333
+besselp jvp(2.0,3.0,n=1) jvp 2.0 3.0 1 0.014998118135342325
+besselp jvp(2.0,15.0,n=1) jvp 2.0 15.0 1 0.1995611482168227
+besselp jvp(2.0,0.5,n=2) jvp 2.0 0.5 2 0.219355624199953
+besselp jvp(2.0,3.0,n=2) jvp 2.0 3.0 2 -0.2750500730372759
+besselp jvp(2.0,15.0,n=2) jvp 2.0 15.0 2 -0.054136702470145286
+besselp jvp(2.0,0.5,n=3) jvp 2.0 0.5 3 -0.1201738367928719
+besselp jvp(2.0,3.0,n=3) jvp 2.0 3.0 3 -0.05900951277687972
+besselp jvp(2.0,15.0,n=3) jvp 2.0 15.0 3 -0.19161588280993608
+besselp jvp(2.0,0.5,n=4) jvp 2.0 0.5 4 -0.22126835466184172
+besselp jvp(2.0,3.0,n=4) jvp 2.0 3.0 4 0.245381490021421
+besselp jvp(2.0,15.0,n=4) jvp 2.0 15.0 4 0.06442283118919126
+besselp yvp(0.0,0.5,n=0) yvp 0.0 0.5 0 -0.44451873350670656
+besselp yvp(0.0,3.0,n=0) yvp 0.0 3.0 0 0.37685001001279056
+besselp yvp(0.0,15.0,n=0) yvp 0.0 15.0 0 0.2054642960389182
+besselp yvp(0.0,0.5,n=1) yvp 0.0 0.5 1 1.4714723926702433
+besselp yvp(0.0,3.0,n=1) yvp 0.0 3.0 1 -0.32467442479180014
+besselp yvp(0.0,15.0,n=1) yvp 0.0 15.0 1 -0.021073628036873533
+besselp yvp(0.0,0.5,n=2) yvp 0.0 0.5 2 -2.4984260518337797
+besselp yvp(0.0,3.0,n=2) yvp 0.0 3.0 2 -0.2686252017488572
+besselp yvp(0.0,15.0,n=2) yvp 0.0 15.0 2 -0.2040593875031266
+besselp yvp(0.0,0.5,n=3) yvp 0.0 0.5 3 9.41126928167829
+besselp yvp(0.0,3.0,n=3) yvp 0.0 3.0 3 0.3781412226201081
+besselp yvp(0.0,15.0,n=3) yvp 0.0 15.0 3 0.034583926634695866
+besselp yvp(0.0,0.5,n=4) yvp 0.0 0.5 4 -59.85507920891693
+besselp yvp(0.0,3.0,n=4) yvp 0.0 3.0 4 0.10693359565661589
+besselp yvp(0.0,15.0,n=4) yvp 0.0 15.0 4 0.19995241924777057
+besselp yvp(0.5,0.5,n=0) yvp 0.5 0.5 0 -0.990245880243405
+besselp yvp(0.5,3.0,n=0) yvp 0.5 3.0 0 0.4560488207946333
+besselp yvp(0.5,15.0,n=0) yvp 0.5 15.0 0 0.15650551590730857
+besselp yvp(0.5,0.5,n=1) yvp 0.5 0.5 1 1.5312196701779335
+besselp yvp(0.5,3.0,n=1) yvp 0.5 3.0 1 -0.0109999539217297
+besselp yvp(0.5,15.0,n=1) yvp 0.5 15.0 1 0.1287508382921966
+besselp yvp(0.5,0.5,n=2) yvp 0.5 0.5 2 -3.0624393403558665
+besselp yvp(0.5,3.0,n=2) yvp 0.5 3.0 2 -0.43971414668753916
+besselp yvp(0.5,15.0,n=2) yvp 0.5 15.0 2 -0.16491501010911408
+besselp yvp(0.5,0.5,n=3) yvp 0.5 0.5 3 16.210740882397086
+besselp yvp(0.5,3.0,n=3) yvp 0.5 3.0 3 0.14759821623965752
+besselp yvp(0.5,15.0,n=3) yvp 0.5 15.0 3 -0.11706440785232229
+besselp yvp(0.5,0.5,n=4) yvp 0.5 0.5 4 -117.43616969775321
+besselp yvp(0.5,3.0,n=4) yvp 0.5 3.0 4 0.29025377023808363
+besselp yvp(0.5,15.0,n=4) yvp 0.5 15.0 4 0.1709603458757228
+besselp yvp(1.5,0.5,n=0) yvp 1.5 0.5 0 -2.5214655504213384
+besselp yvp(1.5,3.0,n=0) yvp 1.5 3.0 0 0.08700809072083532
+besselp yvp(1.5,15.0,n=0) yvp 1.5 15.0 0 -0.12353398776195208
+besselp yvp(1.5,0.5,n=1) yvp 1.5 0.5 1 6.5741507710206095
+besselp yvp(1.5,3.0,n=1) yvp 1.5 3.0 1 0.41254477543421564
+besselp yvp(1.5,15.0,n=1) yvp 1.5 15.0 1 0.16885891468350378
+besselp yvp(1.5,0.5,n=2) yvp 1.5 0.5 2 -33.32002594541193
+besselp yvp(1.5,3.0,n=2) yvp 1.5 3.0 2 -0.202770993185365
+besselp yvp(1.5,15.0,n=2) yvp 1.5 15.0 2 0.11104138690543276
+besselp yvp(1.5,0.5,n=3) yvp 1.5 0.5 3 236.30262095823934
+besselp yvp(1.5,3.0,n=3) yvp 1.5 3.0 3 -0.21048129058576653
+besselp yvp(1.5,15.0,n=3) yvp 1.5 15.0 3 -0.17365788861475523
+besselp yvp(1.5,0.5,n=4) yvp 1.5 0.5 4 -2128.887483783892
+besselp yvp(1.5,3.0,n=4) yvp 1.5 3.0 4 0.023606005430768073
+besselp yvp(1.5,15.0,n=4) yvp 1.5 15.0 4 -0.09795004328971822
+besselp yvp(-0.5,0.5,n=0) yvp -0.5 0.5 0 0.5409737899345286
+besselp yvp(-0.5,3.0,n=0) yvp -0.5 3.0 0 0.06500818287737592
+besselp yvp(-0.5,15.0,n=0) yvp -0.5 15.0 0 0.13396768882244112
+besselp yvp(-0.5,0.5,n=1) yvp -0.5 0.5 1 0.4492720903088768
+besselp yvp(-0.5,3.0,n=1) yvp -0.5 3.0 1 -0.4668835179408628
+besselp yvp(-0.5,15.0,n=1) yvp -0.5 15.0 1 -0.16097110553472432
+besselp yvp(-0.5,0.5,n=2) yvp -0.5 0.5 2 -0.898544180617754
+besselp yvp(-0.5,3.0,n=2) yvp -0.5 3.0 2 0.09242543929395
+besselp yvp(-0.5,15.0,n=2) yvp -0.5 15.0 2 -0.12308742879921185
+besselp yvp(-0.5,0.5,n=3) yvp -0.5 0.5 3 1.4302815627329022
+besselp yvp(-0.5,3.0,n=3) yvp -0.5 3.0 3 0.3700262498904008
+besselp yvp(-0.5,15.0,n=3) yvp -0.5 15.0 3 0.16826280313669034
+besselp yvp(-0.5,0.5,n=4) yvp -0.5 0.5 4 -7.848075779392203
+besselp yvp(-0.5,3.0,n=4) yvp -0.5 3.0 4 -0.13958136109091923
+besselp yvp(-0.5,15.0,n=4) yvp -0.5 15.0 4 0.11078608914225103
+besselp yvp(2.0,0.5,n=0) yvp 2.0 0.5 0 -5.441370837174266
+besselp yvp(2.0,3.0,n=0) yvp 2.0 3.0 0 -0.1604003934849238
+besselp yvp(2.0,15.0,n=0) yvp 2.0 15.0 0 -0.20265447896733504
+besselp yvp(2.0,0.5,n=1) yvp 2.0 0.5 1 20.294010956026824
+besselp yvp(2.0,3.0,n=1) yvp 2.0 3.0 1 0.43160802044841595
+besselp yvp(2.0,15.0,n=1) yvp 2.0 15.0 1 0.048094225232518203
+besselp yvp(2.0,0.5,n=2) yvp 2.0 0.5 2 -122.20858446966764
+besselp yvp(2.0,3.0,n=2) yvp 2.0 3.0 2 -0.05475801043562539
+besselp yvp(2.0,15.0,n=2) yvp 2.0 15.0 2 0.19584545099241454
+besselp yvp(2.0,0.5,n=3) yvp 2.0 0.5 3 978.251110682998
+besselp yvp(2.0,3.0,n=3) yvp 2.0 3.0 3 -0.12604707420670277
+besselp yvp(2.0,15.0,n=3) yvp 2.0 15.0 3 -0.05960146189892286
+besselp yvp(2.0,0.5,n=4) yvp 2.0 0.5 4 -9779.123643311133
+besselp yvp(2.0,3.0,n=4) yvp 2.0 3.0 4 -0.27499636126555266
+besselp yvp(2.0,15.0,n=4) yvp 2.0 15.0 4 -0.18700205060840214
+besselp ivp(0.0,0.5,n=0) ivp 0.0 0.5 0 1.0634833707413236
+besselp ivp(0.0,3.0,n=0) ivp 0.0 3.0 0 4.880792585865025
+besselp ivp(0.0,15.0,n=0) ivp 0.0 15.0 0 339649.3732979138
+besselp ivp(0.0,0.5,n=1) ivp 0.0 0.5 1 0.25789430539089636
+besselp ivp(0.0,3.0,n=1) ivp 0.0 3.0 1 3.95337021740261
+besselp ivp(0.0,15.0,n=1) ivp 0.0 15.0 1 328124.92197020643
+besselp ivp(0.0,0.5,n=2) ivp 0.0 0.5 2 0.547694759959531
+besselp ivp(0.0,3.0,n=2) ivp 0.0 3.0 2 3.563002513397488
+besselp ivp(0.0,15.0,n=2) ivp 0.0 15.0 2 317774.3784999001
+besselp ivp(0.0,0.5,n=3) ivp 0.0 0.5 3 0.19408200703541983
+besselp ivp(0.0,3.0,n=3) ivp 0.0 3.0 3 3.204966070425959
+besselp ivp(0.0,15.0,n=3) ivp 0.0 15.0 3 308398.29639008065
+besselp ivp(0.0,0.5,n=4) ivp 0.0 0.5 4 0.4147799393105973
+besselp ivp(0.0,3.0,n=4) ivp 0.0 3.0 4 2.993616587906602
+besselp ivp(0.0,15.0,n=4) ivp 0.0 15.0 4 299844.7088179115
+besselp ivp(0.5,0.5,n=0) ivp 0.5 0.5 0 0.5879930867904164
+besselp ivp(0.5,3.0,n=0) ivp 0.5 3.0 0 4.614822903407602
+besselp ivp(0.5,15.0,n=0) ivp 0.5 15.0 0 336729.88718706404
+besselp ivp(0.5,0.5,n=1) ivp 0.5 0.5 1 0.684396560624433
+besselp ivp(0.5,3.0,n=1) ivp 0.5 3.0 1 3.86862060729357
+besselp ivp(0.5,15.0,n=1) ivp 0.5 15.0 1 325505.55761422496
+besselp ivp(0.5,0.5,n=2) ivp 0.5 0.5 2 -0.19280694766803336
+besselp ivp(0.5,3.0,n=2) ivp 0.5 3.0 2 3.4534722260710673
+besselp ivp(0.5,15.0,n=2) ivp 0.5 15.0 2 315403.6609985458
+besselp ivp(0.5,0.5,n=3) ivp 0.5 0.5 3 2.140020911921
+besselp ivp(0.5,3.0,n=3) ivp 0.5 3.0 3 3.169311932886439
+besselp ivp(0.5,15.0,n=3) ivp 0.5 15.0 3 306237.12518074363
+besselp ivp(0.5,0.5,n=4) ivp 0.5 0.5 4 -8.521794672538736
+besselp ivp(0.5,3.0,n=4) ivp 0.5 3.0 4 2.9160159208793948
+besselp ivp(0.5,15.0,n=4) ivp 0.5 15.0 4 297862.5281715561
+besselp ivp(1.5,0.5,n=0) ivp 1.5 0.5 0 0.09640347383401678
+besselp ivp(1.5,3.0,n=0) ivp 1.5 3.0 0 3.0994834567256357
+besselp ivp(1.5,15.0,n=0) ivp 1.5 15.0 0 314281.2280413229
+besselp ivp(1.5,0.5,n=1) ivp 1.5 0.5 1 0.29878266528836617
+besselp ivp(1.5,3.0,n=1) ivp 1.5 3.0 1 3.0650811750447837
+besselp ivp(1.5,15.0,n=1) ivp 1.5 15.0 1 305301.7643829318
+besselp ivp(1.5,0.5,n=2) ivp 1.5 0.5 2 0.36646940776343523
+besselp ivp(1.5,3.0,n=2) ivp 1.5 3.0 2 2.8526605958921176
+besselp ivp(1.5,15.0,n=2) ivp 1.5 15.0 2 297070.5893628739
+besselp ivp(1.5,0.5,n=3) ivp 1.5 0.5 3 -0.020506559514347572
+besselp ivp(1.5,3.0,n=3) ivp 1.5 3.0 3 2.7044486023926435
+besselp ivp(1.5,15.0,n=3) ivp 1.5 15.0 3 289487.9311624386
+besselp ivp(1.5,0.5,n=4) ivp 1.5 0.5 4 1.1677382615419278
+besselp ivp(1.5,3.0,n=4) ivp 1.5 3.0 4 2.5661112553685417
+besselp ivp(1.5,15.0,n=4) ivp 1.5 15.0 4 282471.4780317212
+besselp ivp(-0.5,0.5,n=0) ivp -0.5 0.5 0 1.2723896474148493
+besselp ivp(-0.5,3.0,n=0) ivp -0.5 3.0 0 4.637757757861504
+besselp ivp(-0.5,15.0,n=0) ivp -0.5 15.0 0 336729.8871871271
+besselp ivp(-0.5,0.5,n=1) ivp -0.5 0.5 1 -0.6843965606244329
+besselp ivp(-0.5,3.0,n=1) ivp -0.5 3.0 1 3.8418632770973513
+besselp ivp(-0.5,15.0,n=1) ivp -0.5 15.0 1 325505.5576141599
+besselp ivp(-0.5,0.5,n=2) ivp -0.5 0.5 2 3.9135724160785643
+besselp ivp(-0.5,3.0,n=2) ivp -0.5 3.0 2 3.4859632698807617
+besselp ivp(-0.5,15.0,n=2) ivp -0.5 15.0 2 315403.6609986133
+besselp ivp(-0.5,0.5,n=3) ivp -0.5 0.5 3 -17.02308278556312
+besselp ivp(-0.5,3.0,n=3) ivp -0.5 3.0 3 3.127583239366146
+besselp ivp(-0.5,15.0,n=3) ivp -0.5 15.0 3 306237.1251806736
+besselp ivp(-0.5,0.5,n=4) ivp -0.5 0.5 4 120.14475872485467
+besselp ivp(-0.5,3.0,n=4) ivp -0.5 3.0 4 2.97393704636367
+besselp ivp(-0.5,15.0,n=4) ivp -0.5 15.0 4 297862.52817162895
+besselp ivp(2.0,0.5,n=0) ivp 2.0 0.5 0 0.031906149177738256
+besselp ivp(2.0,3.0,n=0) ivp 2.0 3.0 0 2.2452124409299516
+besselp ivp(2.0,15.0,n=0) ivp 2.0 15.0 0 295899.3837018864
+besselp ivp(2.0,0.5,n=1) ivp 2.0 0.5 1 0.13026970867994334
+besselp ivp(2.0,3.0,n=1) ivp 2.0 3.0 1 2.4565619234493092
+besselp ivp(2.0,15.0,n=1) ivp 2.0 15.0 1 288671.67080995487
+besselp ivp(2.0,0.5,n=2) ivp 2.0 0.5 2 0.28186511866166375
+besselp ivp(2.0,3.0,n=2) ivp 2.0 3.0 2 2.424230662415716
+besselp ivp(2.0,15.0,n=2) ivp 2.0 15.0 2 281915.0391359229
+besselp ivp(2.0,0.5,n=3) ivp 2.0 0.5 3 0.1299400975802337
+besselp ivp(2.0,3.0,n=3) ivp 2.0 3.0 3 2.347993529469997
+besselp ivp(2.0,15.0,n=3) ivp 2.0 15.0 3 275590.8697538212
+besselp ivp(2.0,0.5,n=4) ivp 2.0 0.5 4 0.2798710057207796
+besselp ivp(2.0,3.0,n=4) ivp 2.0 3.0 4 2.2852601092158995
+besselp ivp(2.0,15.0,n=4) ivp 2.0 15.0 4 269660.7448446539
+besselp kvp(0.0,0.5,n=0) kvp 0.0 0.5 0 0.9244190712276656
+besselp kvp(0.0,3.0,n=0) kvp 0.0 3.0 0 0.03473950438627925
+besselp kvp(0.0,15.0,n=0) kvp 0.0 15.0 0 9.819536482396433e-08
+besselp kvp(0.0,0.5,n=1) kvp 0.0 0.5 1 -1.6564411200033007
+besselp kvp(0.0,3.0,n=1) kvp 0.0 3.0 1 -0.040156431128194184
+besselp kvp(0.0,15.0,n=1) kvp 0.0 15.0 1 -1.0141729369762089e-07
+besselp kvp(0.0,0.5,n=2) kvp 0.0 0.5 2 4.237301311234267
+besselp kvp(0.0,3.0,n=2) kvp 0.0 3.0 2 0.048124981429010644
+besselp kvp(0.0,15.0,n=2) kvp 0.0 15.0 2 1.0495651773713906e-07
+besselp kvp(0.0,0.5,n=3) kvp 0.0 0.5 3 -16.756808222485038
+besselp kvp(0.0,3.0,n=3) kvp 0.0 3.0 3 -0.060659917285441525
+besselp kvp(0.0,15.0,n=3) kvp 0.0 15.0 3 -1.0886513840764182e-07
+besselp kvp(0.0,0.5,n=4) kvp 0.0 0.5 4 98.1523861661313
+besselp kvp(0.0,3.0,n=4) kvp 0.0 3.0 4 0.0820139446289894
+besselp kvp(0.0,15.0,n=4) kvp 0.0 15.0 4 1.1320723959231799e-07
+besselp kvp(0.5,0.5,n=0) kvp 0.5 0.5 0 1.0750476034999203
+besselp kvp(0.5,3.0,n=0) kvp 0.5 3.0 0 0.036025985131764596
+besselp kvp(0.5,15.0,n=0) kvp 0.5 15.0 0 9.899131203287724e-08
+besselp kvp(0.5,0.5,n=1) kvp 0.5 0.5 1 -2.1500952069998407
+besselp kvp(0.5,3.0,n=1) kvp 0.5 3.0 1 -0.0420303159870587
+besselp kvp(0.5,15.0,n=1) kvp 0.5 15.0 1 -1.0229102243397315e-07
+besselp kvp(0.5,0.5,n=2) kvp 0.5 0.5 2 6.450285620999522
+besselp kvp(0.5,3.0,n=2) kvp 0.5 3.0 2 0.05103681226999984
+besselp kvp(0.5,15.0,n=2) kvp 0.5 15.0 2 1.0592070387517864e-07
+besselp kvp(0.5,0.5,n=3) kvp 0.5 0.5 3 -30.101332897997768
+besselp kvp(0.5,3.0,n=3) kvp 0.5 3.0 3 -0.06554727850362725
+besselp kvp(0.5,15.0,n=3) kvp 0.5 15.0 3 -1.0993535152984533e-07
+besselp kvp(0.5,0.5,n=4) kvp 0.5 0.5 4 202.10894945798503
+besselp kvp(0.5,3.0,n=4) kvp 0.5 3.0 4 0.09098229115452586
+besselp kvp(0.5,15.0,n=4) kvp 0.5 15.0 4 1.1440279277844017e-07
+besselp kvp(1.5,0.5,n=0) kvp 1.5 0.5 0 3.225142810499761
+besselp kvp(1.5,3.0,n=0) kvp 1.5 3.0 0 0.04803464684235279
+besselp kvp(1.5,15.0,n=0) kvp 1.5 15.0 0 1.0559073283506905e-07
+besselp kvp(1.5,0.5,n=1) kvp 1.5 0.5 1 -10.750476034999204
+besselp kvp(1.5,3.0,n=1) kvp 1.5 3.0 1 -0.060043308552940995
+besselp kvp(1.5,15.0,n=1) kvp 1.5 15.0 1 -1.0955038531638414e-07
+besselp kvp(1.5,0.5,n=2) kvp 1.5 0.5 2 53.75238017499601
+besselp kvp(1.5,3.0,n=2) kvp 1.5 3.0 2 0.08005774473725466
+besselp kvp(1.5,15.0,n=2) kvp 1.5 15.0 2 1.1394999918451201e-07
+besselp kvp(1.5,0.5,n=3) kvp 1.5 0.5 3 -374.11656601797233
+besselp kvp(1.5,3.0,n=3) kvp 1.5 3.0 3 -0.11641730380542448
+besselp kvp(1.5,15.0,n=3) kvp 1.5 15.0 3 -1.1887023402703504e-07
+besselp kvp(1.5,0.5,n=4) kvp 1.5 0.5 4 3358.448713333751
+besselp kvp(1.5,3.0,n=4) kvp 1.5 3.0 4 0.1891364219417641
+besselp kvp(1.5,15.0,n=4) kvp 1.5 15.0 4 1.244122809629201e-07
+besselp kvp(-0.5,0.5,n=0) kvp -0.5 0.5 0 1.0750476034999203
+besselp kvp(-0.5,3.0,n=0) kvp -0.5 3.0 0 0.036025985131764596
+besselp kvp(-0.5,15.0,n=0) kvp -0.5 15.0 0 9.899131203287724e-08
+besselp kvp(-0.5,0.5,n=1) kvp -0.5 0.5 1 -2.1500952069998407
+besselp kvp(-0.5,3.0,n=1) kvp -0.5 3.0 1 -0.0420303159870587
+besselp kvp(-0.5,15.0,n=1) kvp -0.5 15.0 1 -1.0229102243397315e-07
+besselp kvp(-0.5,0.5,n=2) kvp -0.5 0.5 2 6.450285620999522
+besselp kvp(-0.5,3.0,n=2) kvp -0.5 3.0 2 0.05103681226999984
+besselp kvp(-0.5,15.0,n=2) kvp -0.5 15.0 2 1.0592070387517865e-07
+besselp kvp(-0.5,0.5,n=3) kvp -0.5 0.5 3 -30.101332897997768
+besselp kvp(-0.5,3.0,n=3) kvp -0.5 3.0 3 -0.06554727850362725
+besselp kvp(-0.5,15.0,n=3) kvp -0.5 15.0 3 -1.0993535152984533e-07
+besselp kvp(-0.5,0.5,n=4) kvp -0.5 0.5 4 202.10894945798506
+besselp kvp(-0.5,3.0,n=4) kvp -0.5 3.0 4 0.09098229115452586
+besselp kvp(-0.5,15.0,n=4) kvp -0.5 15.0 4 1.1440279277844019e-07
+besselp kvp(2.0,0.5,n=0) kvp 2.0 0.5 0 7.550183551240869
+besselp kvp(2.0,3.0,n=0) kvp 2.0 3.0 0 0.06151045847174204
+besselp kvp(2.0,15.0,n=0) kvp 2.0 15.0 0 1.1171767065031378e-07
+besselp kvp(2.0,0.5,n=1) kvp 2.0 0.5 1 -31.857175324966775
+besselp kvp(2.0,3.0,n=1) kvp 2.0 3.0 1 -0.08116340344268888
+besselp kvp(2.0,15.0,n=1) kvp 2.0 15.0 1 -1.1631298311766273e-07
+besselp kvp(2.0,0.5,n=2) kvp 2.0 0.5 2 192.06747102102833
+besselp kvp(2.0,3.0,n=2) kvp 2.0 3.0 2 0.11590290782896812
+besselp kvp(2.0,15.0,n=2) kvp 2.0 15.0 2 1.2145796144749687e-07
+besselp kvp(2.0,0.5,n=3) kvp 2.0 0.5 3 -1536.3473711457746
+besselp kvp(2.0,3.0,n=3) kvp 2.0 3.0 3 -0.1831138067713919
+besselp kvp(2.0,15.0,n=3) kvp 2.0 15.0 3 -1.2725972576202244e-07
+besselp kvp(2.0,0.5,n=4) kvp 2.0 0.5 4 15361.085248288966
+besselp kvp(2.0,3.0,n=4) kvp 2.0 3.0 4 0.3265437052958677
+besselp kvp(2.0,15.0,n=4) kvp 2.0 15.0 4 1.338541204981304e-07
+spherical spherical_jn(-1,0.0,deriv=False) spherical_jn -1 0.0 0 nan
+spherical spherical_jn(-1,-0.0,deriv=False) spherical_jn -1 -0.0 0 nan
+spherical spherical_jn(-1,1e-10,deriv=False) spherical_jn -1 1e-10 0 nan
+spherical spherical_jn(-1,-2.5,deriv=False) spherical_jn -1 -2.5 0 nan
+spherical spherical_jn(-1,inf,deriv=False) spherical_jn -1 inf 0 nan
+spherical spherical_jn(-1,-inf,deriv=False) spherical_jn -1 -inf 0 nan
+spherical spherical_jn(-1,nan,deriv=False) spherical_jn -1 nan 0 nan
+spherical spherical_jn(-1,0.0,deriv=True) spherical_jn -1 0.0 1 nan
+spherical spherical_jn(-1,-0.0,deriv=True) spherical_jn -1 -0.0 1 nan
+spherical spherical_jn(-1,1e-10,deriv=True) spherical_jn -1 1e-10 1 nan
+spherical spherical_jn(-1,-2.5,deriv=True) spherical_jn -1 -2.5 1 nan
+spherical spherical_jn(-1,inf,deriv=True) spherical_jn -1 inf 1 nan
+spherical spherical_jn(-1,-inf,deriv=True) spherical_jn -1 -inf 1 nan
+spherical spherical_jn(-1,nan,deriv=True) spherical_jn -1 nan 1 nan
+spherical spherical_jn(0,0.0,deriv=False) spherical_jn 0 0.0 0 1.0
+spherical spherical_jn(0,-0.0,deriv=False) spherical_jn 0 -0.0 0 1.0
+spherical spherical_jn(0,1e-10,deriv=False) spherical_jn 0 1e-10 0 1.0
+spherical spherical_jn(0,-2.5,deriv=False) spherical_jn 0 -2.5 0 0.23938885764158263
+spherical spherical_jn(0,inf,deriv=False) spherical_jn 0 inf 0 0.0
+spherical spherical_jn(0,-inf,deriv=False) spherical_jn 0 -inf 0 0.0
+spherical spherical_jn(0,nan,deriv=False) spherical_jn 0 nan 0 nan
+spherical spherical_jn(0,0.0,deriv=True) spherical_jn 0 0.0 1 -0.0
+spherical spherical_jn(0,-0.0,deriv=True) spherical_jn 0 -0.0 1 -0.0
+spherical spherical_jn(0,1e-10,deriv=True) spherical_jn 0 1e-10 1 -3.333333333333323e-11
+spherical spherical_jn(0,-2.5,deriv=True) spherical_jn 0 -2.5 1 0.41621298927540656
+spherical spherical_jn(0,inf,deriv=True) spherical_jn 0 inf 1 -0.0
+spherical spherical_jn(0,-inf,deriv=True) spherical_jn 0 -inf 1 0.0
+spherical spherical_jn(0,nan,deriv=True) spherical_jn 0 nan 1 nan
+spherical spherical_jn(1,0.0,deriv=False) spherical_jn 1 0.0 0 0.0
+spherical spherical_jn(1,-0.0,deriv=False) spherical_jn 1 -0.0 0 0.0
+spherical spherical_jn(1,1e-10,deriv=False) spherical_jn 1 1e-10 0 3.333333333333323e-11
+spherical spherical_jn(1,-2.5,deriv=False) spherical_jn 1 -2.5 0 -0.41621298927540656
+spherical spherical_jn(1,inf,deriv=False) spherical_jn 1 inf 0 0.0
+spherical spherical_jn(1,-inf,deriv=False) spherical_jn 1 -inf 0 -0.0
+spherical spherical_jn(1,nan,deriv=False) spherical_jn 1 nan 0 nan
+spherical spherical_jn(1,0.0,deriv=True) spherical_jn 1 0.0 1 0.3333333333333333
+spherical spherical_jn(1,-0.0,deriv=True) spherical_jn 1 -0.0 1 0.3333333333333333
+spherical spherical_jn(1,1e-10,deriv=True) spherical_jn 1 1e-10 1 0.33333333333333537
+spherical spherical_jn(1,-2.5,deriv=True) spherical_jn 1 -2.5 1 -0.09358153377874262
+spherical spherical_jn(1,inf,deriv=True) spherical_jn 1 inf 1 0.0
+spherical spherical_jn(1,-inf,deriv=True) spherical_jn 1 -inf 1 0.0
+spherical spherical_jn(1,nan,deriv=True) spherical_jn 1 nan 1 nan
+spherical spherical_jn(2,0.0,deriv=False) spherical_jn 2 0.0 0 0.0
+spherical spherical_jn(2,-0.0,deriv=False) spherical_jn 2 -0.0 0 0.0
+spherical spherical_jn(2,1e-10,deriv=False) spherical_jn 2 1e-10 0 6.666666666666697e-22
+spherical spherical_jn(2,-2.5,deriv=False) spherical_jn 2 -2.5 0 0.26006672948890525
+spherical spherical_jn(2,inf,deriv=False) spherical_jn 2 inf 0 0.0
+spherical spherical_jn(2,-inf,deriv=False) spherical_jn 2 -inf 0 0.0
+spherical spherical_jn(2,nan,deriv=False) spherical_jn 2 nan 0 nan
+spherical spherical_jn(2,0.0,deriv=True) spherical_jn 2 0.0 1 0.0
+spherical spherical_jn(2,-0.0,deriv=True) spherical_jn 2 -0.0 1 0.0
+spherical spherical_jn(2,1e-10,deriv=True) spherical_jn 2 1e-10 1 1.3333333333333139e-11
+spherical spherical_jn(2,-2.5,deriv=True) spherical_jn 2 -2.5 1 -0.10413291388872026
+spherical spherical_jn(2,inf,deriv=True) spherical_jn 2 inf 1 0.0
+spherical spherical_jn(2,-inf,deriv=True) spherical_jn 2 -inf 1 -0.0
+spherical spherical_jn(2,nan,deriv=True) spherical_jn 2 nan 1 nan
+spherical spherical_yn(-1,0.0,deriv=False) spherical_yn -1 0.0 0 nan
+spherical spherical_yn(-1,-0.0,deriv=False) spherical_yn -1 -0.0 0 nan
+spherical spherical_yn(-1,1e-10,deriv=False) spherical_yn -1 1e-10 0 nan
+spherical spherical_yn(-1,-2.5,deriv=False) spherical_yn -1 -2.5 0 nan
+spherical spherical_yn(-1,inf,deriv=False) spherical_yn -1 inf 0 nan
+spherical spherical_yn(-1,-inf,deriv=False) spherical_yn -1 -inf 0 nan
+spherical spherical_yn(-1,nan,deriv=False) spherical_yn -1 nan 0 nan
+spherical spherical_yn(-1,0.0,deriv=True) spherical_yn -1 0.0 1 nan
+spherical spherical_yn(-1,-0.0,deriv=True) spherical_yn -1 -0.0 1 nan
+spherical spherical_yn(-1,1e-10,deriv=True) spherical_yn -1 1e-10 1 nan
+spherical spherical_yn(-1,-2.5,deriv=True) spherical_yn -1 -2.5 1 nan
+spherical spherical_yn(-1,inf,deriv=True) spherical_yn -1 inf 1 nan
+spherical spherical_yn(-1,-inf,deriv=True) spherical_yn -1 -inf 1 nan
+spherical spherical_yn(-1,nan,deriv=True) spherical_yn -1 nan 1 nan
+spherical spherical_yn(0,0.0,deriv=False) spherical_yn 0 0.0 0 -inf
+spherical spherical_yn(0,-0.0,deriv=False) spherical_yn 0 -0.0 0 -inf
+spherical spherical_yn(0,1e-10,deriv=False) spherical_yn 0 1e-10 0 -10000000000.0
+spherical spherical_yn(0,-2.5,deriv=False) spherical_yn 0 -2.5 0 -0.3204574462187735
+spherical spherical_yn(0,inf,deriv=False) spherical_yn 0 inf 0 0.0
+spherical spherical_yn(0,-inf,deriv=False) spherical_yn 0 -inf 0 -0.0
+spherical spherical_yn(0,nan,deriv=False) spherical_yn 0 nan 0 nan
+spherical spherical_yn(0,0.0,deriv=True) spherical_yn 0 0.0 1 inf
+spherical spherical_yn(0,-0.0,deriv=True) spherical_yn 0 -0.0 1 inf
+spherical spherical_yn(0,1e-10,deriv=True) spherical_yn 0 1e-10 1 1e+20
+spherical spherical_yn(0,-2.5,deriv=True) spherical_yn 0 -2.5 1 0.11120587915407323
+spherical spherical_yn(0,inf,deriv=True) spherical_yn 0 inf 1 -0.0
+spherical spherical_yn(0,-inf,deriv=True) spherical_yn 0 -inf 1 -0.0
+spherical spherical_yn(0,nan,deriv=True) spherical_yn 0 nan 1 nan
+spherical spherical_yn(1,0.0,deriv=False) spherical_yn 1 0.0 0 -inf
+spherical spherical_yn(1,-0.0,deriv=False) spherical_yn 1 -0.0 0 -inf
+spherical spherical_yn(1,1e-10,deriv=False) spherical_yn 1 1e-10 0 -1e+20
+spherical spherical_yn(1,-2.5,deriv=False) spherical_yn 1 -2.5 0 -0.11120587915407323
+spherical spherical_yn(1,inf,deriv=False) spherical_yn 1 inf 0 0.0
+spherical spherical_yn(1,-inf,deriv=False) spherical_yn 1 -inf 0 0.0
+spherical spherical_yn(1,nan,deriv=False) spherical_yn 1 nan 0 nan
+spherical spherical_yn(1,1e-10,deriv=True) spherical_yn 1 1e-10 1 2e+30
+spherical spherical_yn(1,-2.5,deriv=True) spherical_yn 1 -2.5 1 -0.40942214954203204
+spherical spherical_yn(1,inf,deriv=True) spherical_yn 1 inf 1 0.0
+spherical spherical_yn(1,-inf,deriv=True) spherical_yn 1 -inf 1 -0.0
+spherical spherical_yn(1,nan,deriv=True) spherical_yn 1 nan 1 nan
+spherical spherical_yn(2,0.0,deriv=False) spherical_yn 2 0.0 0 -inf
+spherical spherical_yn(2,-0.0,deriv=False) spherical_yn 2 -0.0 0 -inf
+spherical spherical_yn(2,1e-10,deriv=False) spherical_yn 2 1e-10 0 -3e+30
+spherical spherical_yn(2,-2.5,deriv=False) spherical_yn 2 -2.5 0 0.4539045012036614
+spherical spherical_yn(2,inf,deriv=False) spherical_yn 2 inf 0 0.0
+spherical spherical_yn(2,-inf,deriv=False) spherical_yn 2 -inf 0 -0.0
+spherical spherical_yn(2,nan,deriv=False) spherical_yn 2 nan 0 nan
+spherical spherical_yn(2,1e-10,deriv=True) spherical_yn 2 1e-10 1 8.999999999999999e+40
+spherical spherical_yn(2,-2.5,deriv=True) spherical_yn 2 -2.5 1 0.4334795222903205
+spherical spherical_yn(2,inf,deriv=True) spherical_yn 2 inf 1 0.0
+spherical spherical_yn(2,-inf,deriv=True) spherical_yn 2 -inf 1 0.0
+spherical spherical_yn(2,nan,deriv=True) spherical_yn 2 nan 1 nan
+spherical spherical_in(-1,0.0,deriv=False) spherical_in -1 0.0 0 nan
+spherical spherical_in(-1,-0.0,deriv=False) spherical_in -1 -0.0 0 nan
+spherical spherical_in(-1,1e-10,deriv=False) spherical_in -1 1e-10 0 nan
+spherical spherical_in(-1,-2.5,deriv=False) spherical_in -1 -2.5 0 nan
+spherical spherical_in(-1,inf,deriv=False) spherical_in -1 inf 0 nan
+spherical spherical_in(-1,-inf,deriv=False) spherical_in -1 -inf 0 nan
+spherical spherical_in(-1,nan,deriv=False) spherical_in -1 nan 0 nan
+spherical spherical_in(-1,0.0,deriv=True) spherical_in -1 0.0 1 nan
+spherical spherical_in(-1,-0.0,deriv=True) spherical_in -1 -0.0 1 nan
+spherical spherical_in(-1,1e-10,deriv=True) spherical_in -1 1e-10 1 nan
+spherical spherical_in(-1,-2.5,deriv=True) spherical_in -1 -2.5 1 nan
+spherical spherical_in(-1,inf,deriv=True) spherical_in -1 inf 1 nan
+spherical spherical_in(-1,-inf,deriv=True) spherical_in -1 -inf 1 nan
+spherical spherical_in(-1,nan,deriv=True) spherical_in -1 nan 1 nan
+spherical spherical_in(0,0.0,deriv=False) spherical_in 0 0.0 0 1.0
+spherical spherical_in(0,-0.0,deriv=False) spherical_in 0 -0.0 0 1.0
+spherical spherical_in(0,1e-10,deriv=False) spherical_in 0 1e-10 0 0.9999999999999994
+spherical spherical_in(0,-2.5,deriv=False) spherical_in 0 -2.5 0 2.4200817924159153
+spherical spherical_in(0,inf,deriv=False) spherical_in 0 inf 0 inf
+spherical spherical_in(0,-inf,deriv=False) spherical_in 0 -inf 0 inf
+spherical spherical_in(0,nan,deriv=False) spherical_in 0 nan 0 nan
+spherical spherical_in(0,0.0,deriv=True) spherical_in 0 0.0 1 0.0
+spherical spherical_in(0,-0.0,deriv=True) spherical_in 0 -0.0 1 0.0
+spherical spherical_in(0,1e-10,deriv=True) spherical_in 0 1e-10 1 3.3333333333333315e-11
+spherical spherical_in(0,-2.5,deriv=True) spherical_in 0 -2.5 1 -1.4848830748991089
+spherical spherical_in(0,inf,deriv=True) spherical_in 0 inf 1 inf
+spherical spherical_in(0,-inf,deriv=True) spherical_in 0 -inf 1 -inf
+spherical spherical_in(0,nan,deriv=True) spherical_in 0 nan 1 nan
+spherical spherical_in(1,0.0,deriv=False) spherical_in 1 0.0 0 0.0
+spherical spherical_in(1,-0.0,deriv=False) spherical_in 1 -0.0 0 0.0
+spherical spherical_in(1,1e-10,deriv=False) spherical_in 1 1e-10 0 3.3333333333333315e-11
+spherical spherical_in(1,-2.5,deriv=False) spherical_in 1 -2.5 0 -1.4848830748991089
+spherical spherical_in(1,inf,deriv=False) spherical_in 1 inf 0 inf
+spherical spherical_in(1,-inf,deriv=False) spherical_in 1 -inf 0 -inf
+spherical spherical_in(1,nan,deriv=False) spherical_in 1 nan 0 nan
+spherical spherical_in(1,0.0,deriv=True) spherical_in 1 0.0 1 0.3333333333333333
+spherical spherical_in(1,-0.0,deriv=True) spherical_in 1 -0.0 1 0.3333333333333333
+spherical spherical_in(1,1e-10,deriv=True) spherical_in 1 1e-10 1 0.33333333333333315
+spherical spherical_in(1,-2.5,deriv=True) spherical_in 1 -2.5 1 1.2321753324966283
+spherical spherical_in(1,inf,deriv=True) spherical_in 1 inf 1 inf
+spherical spherical_in(1,-inf,deriv=True) spherical_in 1 -inf 1 inf
+spherical spherical_in(1,nan,deriv=True) spherical_in 1 nan 1 nan
+spherical spherical_in(2,0.0,deriv=False) spherical_in 2 0.0 0 0.0
+spherical spherical_in(2,-0.0,deriv=False) spherical_in 2 -0.0 0 0.0
+spherical spherical_in(2,1e-10,deriv=False) spherical_in 2 1e-10 0 6.666666666666663e-22
+spherical spherical_in(2,-2.5,deriv=False) spherical_in 2 -2.5 0 0.6382221025369847
+spherical spherical_in(2,inf,deriv=False) spherical_in 2 inf 0 inf
+spherical spherical_in(2,-inf,deriv=False) spherical_in 2 -inf 0 inf
+spherical spherical_in(2,nan,deriv=False) spherical_in 2 nan 0 nan
+spherical spherical_in(2,0.0,deriv=True) spherical_in 2 0.0 1 0.0
+spherical spherical_in(2,-0.0,deriv=True) spherical_in 2 -0.0 1 0.0
+spherical spherical_in(2,1e-10,deriv=True) spherical_in 2 1e-10 1 1.333333333333333e-11
+spherical spherical_in(2,-2.5,deriv=True) spherical_in 2 -2.5 1 -0.7190165518547271
+spherical spherical_in(2,inf,deriv=True) spherical_in 2 inf 1 inf
+spherical spherical_in(2,-inf,deriv=True) spherical_in 2 -inf 1 -inf
+spherical spherical_in(2,nan,deriv=True) spherical_in 2 nan 1 nan
+spherical spherical_kn(-1,0.0,deriv=False) spherical_kn -1 0.0 0 nan
+spherical spherical_kn(-1,-0.0,deriv=False) spherical_kn -1 -0.0 0 nan
+spherical spherical_kn(-1,1e-10,deriv=False) spherical_kn -1 1e-10 0 nan
+spherical spherical_kn(-1,-2.5,deriv=False) spherical_kn -1 -2.5 0 nan
+spherical spherical_kn(-1,inf,deriv=False) spherical_kn -1 inf 0 nan
+spherical spherical_kn(-1,-inf,deriv=False) spherical_kn -1 -inf 0 nan
+spherical spherical_kn(-1,nan,deriv=False) spherical_kn -1 nan 0 nan
+spherical spherical_kn(-1,0.0,deriv=True) spherical_kn -1 0.0 1 nan
+spherical spherical_kn(-1,-0.0,deriv=True) spherical_kn -1 -0.0 1 nan
+spherical spherical_kn(-1,1e-10,deriv=True) spherical_kn -1 1e-10 1 nan
+spherical spherical_kn(-1,-2.5,deriv=True) spherical_kn -1 -2.5 1 nan
+spherical spherical_kn(-1,inf,deriv=True) spherical_kn -1 inf 1 nan
+spherical spherical_kn(-1,-inf,deriv=True) spherical_kn -1 -inf 1 nan
+spherical spherical_kn(-1,nan,deriv=True) spherical_kn -1 nan 1 nan
+spherical spherical_kn(0,0.0,deriv=False) spherical_kn 0 0.0 0 inf
+spherical spherical_kn(0,-0.0,deriv=False) spherical_kn 0 -0.0 0 inf
+spherical spherical_kn(0,1e-10,deriv=False) spherical_kn 0 1e-10 0 15707963266.37817
+spherical spherical_kn(0,-2.5,deriv=False) spherical_kn 0 -2.5 0 -7.654486705869625
+spherical spherical_kn(0,inf,deriv=False) spherical_kn 0 inf 0 0.0
+spherical spherical_kn(0,-inf,deriv=False) spherical_kn 0 -inf 0 -inf
+spherical spherical_kn(0,nan,deriv=False) spherical_kn 0 nan 0 nan
+spherical spherical_kn(0,0.0,deriv=True) spherical_kn 0 0.0 1 -inf
+spherical spherical_kn(0,-0.0,deriv=True) spherical_kn 0 -0.0 1 -inf
+spherical spherical_kn(0,1e-10,deriv=True) spherical_kn 0 1e-10 1 -1.5707963267948967e+20
+spherical spherical_kn(0,-2.5,deriv=True) spherical_kn 0 -2.5 1 4.592692023521771
+spherical spherical_kn(0,inf,deriv=True) spherical_kn 0 inf 1 -0.0
+spherical spherical_kn(0,-inf,deriv=True) spherical_kn 0 -inf 1 inf
+spherical spherical_kn(0,nan,deriv=True) spherical_kn 0 nan 1 nan
+spherical spherical_kn(1,0.0,deriv=False) spherical_kn 1 0.0 0 inf
+spherical spherical_kn(1,-0.0,deriv=False) spherical_kn 1 -0.0 0 inf
+spherical spherical_kn(1,1e-10,deriv=False) spherical_kn 1 1e-10 0 1.5707963267948967e+20
+spherical spherical_kn(1,-2.5,deriv=False) spherical_kn 1 -2.5 0 -4.592692023521771
+spherical spherical_kn(1,inf,deriv=False) spherical_kn 1 inf 0 0.0
+spherical spherical_kn(1,-inf,deriv=False) spherical_kn 1 -inf 0 -inf
+spherical spherical_kn(1,nan,deriv=False) spherical_kn 1 nan 0 nan
+spherical spherical_kn(1,0.0,deriv=True) spherical_kn 1 0.0 1 -inf
+spherical spherical_kn(1,-0.0,deriv=True) spherical_kn 1 -0.0 1 -inf
+spherical spherical_kn(1,1e-10,deriv=True) spherical_kn 1 1e-10 1 -3.141592653589793e+30
+spherical spherical_kn(1,-2.5,deriv=True) spherical_kn 1 -2.5 1 3.980333087052209
+spherical spherical_kn(1,inf,deriv=True) spherical_kn 1 inf 1 -0.0
+spherical spherical_kn(1,-inf,deriv=True) spherical_kn 1 -inf 1 inf
+spherical spherical_kn(1,nan,deriv=True) spherical_kn 1 nan 1 nan
+spherical spherical_kn(2,0.0,deriv=False) spherical_kn 2 0.0 0 inf
+spherical spherical_kn(2,-0.0,deriv=False) spherical_kn 2 -0.0 0 inf
+spherical spherical_kn(2,1e-10,deriv=False) spherical_kn 2 1e-10 0 4.71238898038469e+30
+spherical spherical_kn(2,-2.5,deriv=False) spherical_kn 2 -2.5 0 -2.1432562776434922
+spherical spherical_kn(2,inf,deriv=False) spherical_kn 2 inf 0 0.0
+spherical spherical_kn(2,-inf,deriv=False) spherical_kn 2 -inf 0 -inf
+spherical spherical_kn(2,nan,deriv=False) spherical_kn 2 nan 0 nan
+spherical spherical_kn(2,0.0,deriv=True) spherical_kn 2 0.0 1 -inf
+spherical spherical_kn(2,-0.0,deriv=True) spherical_kn 2 -0.0 1 -inf
+spherical spherical_kn(2,1e-10,deriv=True) spherical_kn 2 1e-10 1 -1.413716694115407e+41
+spherical spherical_kn(2,-2.5,deriv=True) spherical_kn 2 -2.5 1 2.02078449034958
+spherical spherical_kn(2,inf,deriv=True) spherical_kn 2 inf 1 -0.0
+spherical spherical_kn(2,-inf,deriv=True) spherical_kn 2 -inf 1 inf
+spherical spherical_kn(2,nan,deriv=True) spherical_kn 2 nan 1 nan
+real1 expit(0.0) expit 0.0 0.5 0 16.0
+real1 expit(-0.0) expit -0.0 0.5 0 16.0
+real1 expit(5e-324) expit 5e-324 0.5 0 16.0
+real1 expit(-5e-324) expit -5e-324 0.5 0 16.0
+real1 expit(1e-315) expit 1e-315 0.5 0 16.0
+real1 expit(-1e-315) expit -1e-315 0.5 0 16.0
+real1 expit(2.225e-308) expit 2.225e-308 0.5 0 16.0
+real1 expit(-2.225e-308) expit -2.225e-308 0.5 0 16.0
+real1 expit(inf) expit inf 1.0 0 16.0
+real1 expit(-inf) expit -inf 0.0 0 16.0
+real1 expit(nan) expit nan nan 0 16.0
+real1 log_expit(0.0) log_expit 0.0 -0.6931471805599453 0 16.0
+real1 log_expit(-0.0) log_expit -0.0 -0.6931471805599453 0 16.0
+real1 log_expit(5e-324) log_expit 5e-324 -0.6931471805599453 0 16.0
+real1 log_expit(-5e-324) log_expit -5e-324 -0.6931471805599453 0 16.0
+real1 log_expit(1e-315) log_expit 1e-315 -0.6931471805599453 0 16.0
+real1 log_expit(-1e-315) log_expit -1e-315 -0.6931471805599453 0 16.0
+real1 log_expit(2.225e-308) log_expit 2.225e-308 -0.6931471805599453 0 16.0
+real1 log_expit(-2.225e-308) log_expit -2.225e-308 -0.6931471805599453 0 16.0
+real1 log_expit(inf) log_expit inf -0.0 0 16.0
+real1 log_expit(-inf) log_expit -inf -inf 0 16.0
+real1 log_expit(nan) log_expit nan nan 0 16.0
+real1 logit(0.0) logit 0.0 -inf 0 16.0
+real1 logit(-0.0) logit -0.0 -inf 0 16.0
+real1 logit(5e-324) logit 5e-324 -744.4400719213812 0 16.0
+real1 logit(-5e-324) logit -5e-324 nan 0 16.0
+real1 logit(1e-315) logit 1e-315 -725.3143042946427 0 16.0
+real1 logit(-1e-315) logit -1e-315 nan 0 16.0
+real1 logit(2.225e-308) logit 2.225e-308 -708.3964517265479 0 16.0
+real1 logit(-2.225e-308) logit -2.225e-308 nan 0 16.0
+real1 logit(inf) logit inf nan 0 16.0
+real1 logit(-inf) logit -inf nan 0 16.0
+real1 logit(nan) logit nan nan 0 16.0
+real1 logit(0.5) logit 0.5 0.0 0 16.0
+real1 logit(1.0) logit 1.0 inf 0 16.0
+real1 logit(1.5) logit 1.5 nan 0 16.0
+real1 logit(-0.1) logit -0.1 nan 0 16.0
+real1 entr(0.0) entr 0.0 0.0 0 16.0
+real1 entr(-0.0) entr -0.0 0.0 0 16.0
+real1 entr(5e-324) entr 5e-324 3.676e-321 0 16.0
+real1 entr(-5e-324) entr -5e-324 -inf 0 16.0
+real1 entr(1e-315) entr 1e-315 7.2531430319e-313 0 16.0
+real1 entr(-1e-315) entr -1e-315 -inf 0 16.0
+real1 entr(2.225e-308) entr 2.225e-308 1.576182105091569e-305 0 16.0
+real1 entr(-2.225e-308) entr -2.225e-308 -inf 0 16.0
+real1 entr(inf) entr inf -inf 0 16.0
+real1 entr(-inf) entr -inf -inf 0 16.0
+real1 entr(nan) entr nan nan 0 16.0
+real2 xlogy(0.0,0.0) xlogy 0.0 0.0 0.0 0 32.0
+real2 xlogy(-0.0,0.0) xlogy -0.0 0.0 0.0 0 32.0
+real2 xlogy(0.0,-1.0) xlogy 0.0 -1.0 0.0 0 32.0
+real2 xlogy(0.0,nan) xlogy 0.0 nan nan 0 32.0
+real2 xlogy(1.0,0.0) xlogy 1.0 0.0 -inf 0 32.0
+real2 xlogy(1.0,inf) xlogy 1.0 inf inf 0 32.0
+real2 xlogy(nan,1.0) xlogy nan 1.0 nan 0 32.0
+real2 xlog1py(0.0,-1.0) xlog1py 0.0 -1.0 0.0 0 32.0
+real2 xlog1py(-0.0,-1.0) xlog1py -0.0 -1.0 0.0 0 32.0
+real2 xlog1py(0.0,nan) xlog1py 0.0 nan nan 0 32.0
+real2 xlog1py(1.0,-1.0) xlog1py 1.0 -1.0 -inf 0 32.0
+real2 xlog1py(1.0,-2.0) xlog1py 1.0 -2.0 nan 0 32.0
+real2 rel_entr(0.0,0.0) rel_entr 0.0 0.0 0.0 0 32.0
+real2 rel_entr(-0.0,0.0) rel_entr -0.0 0.0 0.0 0 32.0
+real2 rel_entr(0.0,-1.0) rel_entr 0.0 -1.0 inf 0 32.0
+real2 rel_entr(1.0,0.0) rel_entr 1.0 0.0 inf 0 32.0
+real2 rel_entr(-1.0,1.0) rel_entr -1.0 1.0 inf 0 32.0
+real2 rel_entr(1.0,inf) rel_entr 1.0 inf -inf 0 32.0
+real2 rel_entr(nan,1.0) rel_entr nan 1.0 nan 0 32.0
+real2 kl_div(0.0,1.0) kl_div 0.0 1.0 1.0 0 32.0
+real2 kl_div(-0.0,1.0) kl_div -0.0 1.0 1.0 0 32.0
+real2 kl_div(1.0,0.0) kl_div 1.0 0.0 inf 0 32.0
+real2 kl_div(-1.0,1.0) kl_div -1.0 1.0 inf 0 32.0
+real2 kl_div(inf,1.0) kl_div inf 1.0 nan 0 32.0
+real2 kl_div(1.0,inf) kl_div 1.0 inf nan 0 32.0
+real2 kl_div(nan,1.0) kl_div nan 1.0 nan 0 32.0
+real2 binom(0.0,0.0) binom 0.0 0.0 1.0 0 32.0
+real2 binom(-0.0,0.0) binom -0.0 0.0 1.0 0 32.0
+real2 binom(5.0,-1.0) binom 5.0 -1.0 0.0 0 32.0
+real2 binom(5.0,6.0) binom 5.0 6.0 0.0 0 32.0
+real2 binom(-3.0,2.0) binom -3.0 2.0 nan 0 32.0
+real2 binom(-2.5,3.0) binom -2.5 3.0 -6.5625 0 32.0
+real2 binom(1e+300,2.0) binom 1e+300 2.0 inf 0 32.0
+real2 binom(nan,1.0) binom nan 1.0 nan 0 32.0
+real1 exp1(0.0) exp1 0.0 inf 0 16.0
+real1 exp1(-0.0) exp1 -0.0 inf 0 16.0
+real1 exp1(5e-324) exp1 5e-324 743.8628562564796 0 16.0
+real1 exp1(-5e-324) exp1 -5e-324 nan 0 16.0
+real1 exp1(1e-315) exp1 1e-315 724.7370886297412 0 16.0
+real1 exp1(-1e-315) exp1 -1e-315 nan 0 16.0
+real1 exp1(2.225e-308) exp1 2.225e-308 707.8192360616463 0 16.0
+real1 exp1(-2.225e-308) exp1 -2.225e-308 nan 0 16.0
+real1 exp1(inf) exp1 inf 0.0 0 16.0
+real1 exp1(-inf) exp1 -inf nan 0 16.0
+real1 exp1(nan) exp1 nan nan 0 16.0
+real1 expi(0.0) expi 0.0 -inf 0 16.0
+real1 expi(-0.0) expi -0.0 -inf 0 16.0
+real1 expi(5e-324) expi 5e-324 -743.8628562564796 0 16.0
+real1 expi(-5e-324) expi -5e-324 -743.8628562564796 0 16.0
+real1 expi(1e-315) expi 1e-315 -724.7370886297412 0 16.0
+real1 expi(-1e-315) expi -1e-315 -724.7370886297412 0 16.0
+real1 expi(2.225e-308) expi 2.225e-308 -707.8192360616463 0 16.0
+real1 expi(-2.225e-308) expi -2.225e-308 -707.8192360616463 0 16.0
+real1 expi(inf) expi inf inf 0 16.0
+real1 expi(-inf) expi -inf -0.0 0 16.0
+real1 expi(nan) expi nan nan 0 16.0
+real1 zeta(0.0) zeta 0.0 -0.5 0 16.0
+real1 zeta(-0.0) zeta -0.0 -0.5 0 16.0
+real1 zeta(5e-324) zeta 5e-324 -0.5 0 16.0
+real1 zeta(-5e-324) zeta -5e-324 -0.5 0 16.0
+real1 zeta(1e-315) zeta 1e-315 -0.5 0 16.0
+real1 zeta(-1e-315) zeta -1e-315 -0.5 0 16.0
+real1 zeta(2.225e-308) zeta 2.225e-308 -0.5 0 16.0
+real1 zeta(-2.225e-308) zeta -2.225e-308 -0.5 0 16.0
+real1 zeta(inf) zeta inf 1.0 0 16.0
+real1 zeta(-inf) zeta -inf nan 0 16.0
+real1 zeta(nan) zeta nan nan 0 16.0
+real1 zeta(1.0) zeta 1.0 inf 0 16.0
+real1 zeta(-2.0) zeta -2.0 0.0 0 16.0
+real1 zeta(-3.0) zeta -3.0 0.008333333333333338 0 16.0
+real1 zeta(2.0) zeta 2.0 1.6449340668482264 0 16.0
+real1 zetac(0.0) zetac 0.0 -1.5 0 16.0
+real1 zetac(-0.0) zetac -0.0 -1.5 0 16.0
+real1 zetac(5e-324) zetac 5e-324 -1.5 0 16.0
+real1 zetac(-5e-324) zetac -5e-324 -1.5 0 16.0
+real1 zetac(1e-315) zetac 1e-315 -1.5 0 16.0
+real1 zetac(-1e-315) zetac -1e-315 -1.5 0 16.0
+real1 zetac(2.225e-308) zetac 2.225e-308 -1.5 0 16.0
+real1 zetac(-2.225e-308) zetac -2.225e-308 -1.5 0 16.0
+real1 zetac(inf) zetac inf 0.0 0 16.0
+real1 zetac(-inf) zetac -inf nan 0 16.0
+real1 zetac(nan) zetac nan nan 0 16.0
+real1 zetac(1.0) zetac 1.0 inf 0 16.0
+real1 zetac(-2.0) zetac -2.0 -1.0 0 16.0
+real1 spence(0.0) spence 0.0 1.6449340668482264 0 16.0
+real1 spence(-0.0) spence -0.0 1.6449340668482264 0 16.0
+real1 spence(5e-324) spence 5e-324 1.6449340668482264 0 16.0
+real1 spence(-5e-324) spence -5e-324 nan 0 16.0
+real1 spence(1e-315) spence 1e-315 1.6449340668482264 0 16.0
+real1 spence(-1e-315) spence -1e-315 nan 0 16.0
+real1 spence(2.225e-308) spence 2.225e-308 1.6449340668482264 0 16.0
+real1 spence(-2.225e-308) spence -2.225e-308 nan 0 16.0
+real1 spence(inf) spence inf nan 0 16.0
+real1 spence(-inf) spence -inf nan 0 16.0
+real1 spence(nan) spence nan nan 0 16.0
+real1 spence(1.0) spence 1.0 0.0 0 16.0
+real1 spence(2.0) spence 2.0 -0.8224670334241142 0 16.0
+real2i expn(0.0,0.0) expn 0.0 0.0 inf 0 32.0
+real2i expn(1.0,0.0) expn 1.0 0.0 inf 0 32.0
+real2i expn(2.0,0.0) expn 2.0 0.0 1.0 0 32.0
+real2i expn(2.0,-0.0) expn 2.0 -0.0 1.0 0 32.0
+real2i expn(2.0,-1.0) expn 2.0 -1.0 nan 0 32.0
+real2i expn(-1.0,1.0) expn -1.0 1.0 nan 0 32.0
+real2i expn(2.0,inf) expn 2.0 inf 0.0 0 32.0
+real2i expn(2.0,nan) expn 2.0 nan nan 0 32.0
+real2 zeta(2.0,0.0) zeta 2.0 0.0 inf 0 32.0
+real2 zeta(2.0,-1.0) zeta 2.0 -1.0 inf 0 32.0
+real2 zeta(0.5,1.0) zeta 0.5 1.0 nan 0 32.0
+real2 zeta(1.0,2.0) zeta 1.0 2.0 inf 0 32.0
+real2 zeta(inf,2.0) zeta inf 2.0 nan 0 32.0
+real2 zeta(nan,1.0) zeta nan 1.0 nan 0 32.0
+real1 ellipk(0.0) ellipk 0.0 1.5707963267948966 0 16.0
+real1 ellipk(-0.0) ellipk -0.0 1.5707963267948966 0 16.0
+real1 ellipk(5e-324) ellipk 5e-324 1.5707963267948966 0 16.0
+real1 ellipk(-5e-324) ellipk -5e-324 1.5707963267948966 0 16.0
+real1 ellipk(1e-315) ellipk 1e-315 1.5707963267948966 0 16.0
+real1 ellipk(-1e-315) ellipk -1e-315 1.5707963267948966 0 16.0
+real1 ellipk(2.225e-308) ellipk 2.225e-308 1.5707963267948966 0 16.0
+real1 ellipk(-2.225e-308) ellipk -2.225e-308 1.5707963267948966 0 16.0
+real1 ellipk(inf) ellipk inf nan 0 16.0
+real1 ellipk(-inf) ellipk -inf 0.0 0 16.0
+real1 ellipk(nan) ellipk nan nan 0 16.0
+real1 ellipk(1.0) ellipk 1.0 inf 0 16.0
+real1 ellipk(1.5) ellipk 1.5 nan 0 16.0
+real1 ellipkm1(0.0) ellipkm1 0.0 inf 0 16.0
+real1 ellipkm1(-0.0) ellipkm1 -0.0 inf 0 16.0
+real1 ellipkm1(5e-324) ellipkm1 5e-324 373.6063303218105 0 16.0
+real1 ellipkm1(-5e-324) ellipkm1 -5e-324 nan 0 16.0
+real1 ellipkm1(1e-315) ellipkm1 1e-315 364.04344650844126 0 16.0
+real1 ellipkm1(-1e-315) ellipkm1 -1e-315 nan 0 16.0
+real1 ellipkm1(2.225e-308) ellipkm1 2.225e-308 355.5845202243938 0 16.0
+real1 ellipkm1(-2.225e-308) ellipkm1 -2.225e-308 nan 0 16.0
+real1 ellipkm1(inf) ellipkm1 inf 0.0 0 16.0
+real1 ellipkm1(-inf) ellipkm1 -inf nan 0 16.0
+real1 ellipkm1(nan) ellipkm1 nan nan 0 16.0
+real1 ellipkm1(1.0) ellipkm1 1.0 1.5707963267948966 0 16.0
+real1 ellipkm1(2.0) ellipkm1 2.0 1.3110287771460598 0 16.0
+real1 ellipe(0.0) ellipe 0.0 1.5707963267948966 0 16.0
+real1 ellipe(-0.0) ellipe -0.0 1.5707963267948966 0 16.0
+real1 ellipe(5e-324) ellipe 5e-324 1.5707963267948966 0 16.0
+real1 ellipe(-5e-324) ellipe -5e-324 1.5707963267948966 0 16.0
+real1 ellipe(1e-315) ellipe 1e-315 1.5707963267948966 0 16.0
+real1 ellipe(-1e-315) ellipe -1e-315 1.5707963267948966 0 16.0
+real1 ellipe(2.225e-308) ellipe 2.225e-308 1.5707963267948966 0 16.0
+real1 ellipe(-2.225e-308) ellipe -2.225e-308 1.5707963267948966 0 16.0
+real1 ellipe(inf) ellipe inf nan 0 16.0
+real1 ellipe(-inf) ellipe -inf inf 0 16.0
+real1 ellipe(nan) ellipe nan nan 0 16.0
+real1 ellipe(1.0) ellipe 1.0 1.0 0 16.0
+real1 ellipe(1.5) ellipe 1.5 nan 0 16.0
+real2 ellipkinc(0.0,0.5) ellipkinc 0.0 0.5 0.0 0 32.0
+real2 ellipkinc(-0.0,0.5) ellipkinc -0.0 0.5 0.0 0 32.0
+real2 ellipkinc(1.5707963267948966,1.0) ellipkinc 1.5707963267948966 1.0 inf 0 32.0
+real2 ellipkinc(0.5,1.5) ellipkinc 0.5 1.5 nan 0 32.0
+real2 ellipkinc(inf,0.5) ellipkinc inf 0.5 inf 0 32.0
+real2 ellipkinc(-inf,0.5) ellipkinc -inf 0.5 -inf 0 32.0
+real2 ellipkinc(nan,0.5) ellipkinc nan 0.5 nan 0 32.0
+real2 ellipeinc(0.0,0.5) ellipeinc 0.0 0.5 0.0 0 32.0
+real2 ellipeinc(-0.0,0.5) ellipeinc -0.0 0.5 0.0 0 32.0
+real2 ellipeinc(1.5707963267948966,1.0) ellipeinc 1.5707963267948966 1.0 1.0 0 32.0
+real2 ellipeinc(0.5,1.5) ellipeinc 0.5 1.5 nan 0 32.0
+real2 ellipeinc(inf,0.5) ellipeinc inf 0.5 inf 0 32.0
+real2 ellipeinc(-inf,0.5) ellipeinc -inf 0.5 -inf 0 32.0
+real2 ellipeinc(nan,0.5) ellipeinc nan 0.5 nan 0 32.0
+real2 elliprc(0.0,1.0) elliprc 0.0 1.0 1.5707963267948963 0 32.0
+real2 elliprc(1.0,0.0) elliprc 1.0 0.0 nan 0 32.0
+real2 elliprc(-1.0,1.0) elliprc -1.0 1.0 nan 0 32.0
+real2 elliprc(1.0,-1.0) elliprc 1.0 -1.0 0.6232252401402306 0 32.0
+real2 elliprc(inf,1.0) elliprc inf 1.0 0.0 0 32.0
+real2 elliprc(nan,1.0) elliprc nan 1.0 nan 0 32.0
+real3 elliprf(0.0,1.0,2.0) elliprf 0.0 1.0 2.0 1.3110287771460598 0 64.0
+real3 elliprf(0.0,0.0,1.0) elliprf 0.0 0.0 1.0 inf 0 64.0
+real3 elliprf(-1.0,1.0,2.0) elliprf -1.0 1.0 2.0 nan 0 64.0
+real3 elliprf(inf,1.0,2.0) elliprf inf 1.0 2.0 0.0 0 64.0
+real3 elliprf(nan,1.0,2.0) elliprf nan 1.0 2.0 nan 0 64.0
+real3 elliprd(0.0,1.0,2.0) elliprd 0.0 1.0 2.0 1.067937989667396 0 64.0
+real3 elliprd(1.0,2.0,0.0) elliprd 1.0 2.0 0.0 inf 0 64.0
+real3 elliprd(0.0,0.0,1.0) elliprd 0.0 0.0 1.0 inf 0 64.0
+real3 elliprd(-1.0,1.0,2.0) elliprd -1.0 1.0 2.0 nan 0 64.0
+real3 elliprd(inf,1.0,2.0) elliprd inf 1.0 2.0 0.0 0 64.0
+real3 elliprg(0.0,1.0,2.0) elliprg 0.0 1.0 2.0 0.9550494472569279 0 64.0
+real3 elliprg(0.0,0.0,0.0) elliprg 0.0 0.0 0.0 0.0 0 64.0
+real3 elliprg(-1.0,1.0,2.0) elliprg -1.0 1.0 2.0 nan 0 64.0
+real3 elliprg(inf,1.0,2.0) elliprg inf 1.0 2.0 inf 0 64.0
+real2 hyp0f1(0.0,1.0) hyp0f1 0.0 1.0 nan 0 32.0
+real2 hyp0f1(-1.0,1.0) hyp0f1 -1.0 1.0 nan 0 32.0
+real2 hyp0f1(1.5,0.0) hyp0f1 1.5 0.0 1.0 0 32.0
+real2 hyp0f1(1.5,-0.0) hyp0f1 1.5 -0.0 1.0 0 32.0
+real2 hyp0f1(1.5,5e-324) hyp0f1 1.5 5e-324 1.0 0 32.0
+real2 hyp0f1(inf,2.0) hyp0f1 inf 2.0 1.0 0 32.0
+real2 hyp0f1(nan,1.0) hyp0f1 nan 1.0 nan 0 32.0
+real3 hyp1f1(1.0,0.0,1.0) hyp1f1 1.0 0.0 1.0 inf 0 64.0
+real3 hyp1f1(-2.0,-2.0,1.0) hyp1f1 -2.0 -2.0 1.0 2.5 0 64.0
+real3 hyp1f1(1.0,2.0,0.0) hyp1f1 1.0 2.0 0.0 1.0 0 64.0
+real3 hyp1f1(1.0,2.0,-0.0) hyp1f1 1.0 2.0 -0.0 1.0 0 64.0
+real3 hyp1f1(1.0,inf,2.0) hyp1f1 1.0 inf 2.0 1.0 0 64.0
+real3 hyp1f1(inf,2.0,1.0) hyp1f1 inf 2.0 1.0 nan 0 64.0
+real3 hyp1f1(1.0,2.0,nan) hyp1f1 1.0 2.0 nan nan 0 64.0
+real3 hyperu(1.0,0.5,0.0) hyperu 1.0 0.5 0.0 2.0 0 64.0
+real3 hyperu(1.0,1.0,0.0) hyperu 1.0 1.0 0.0 inf 0 64.0
+real3 hyperu(1.0,2.0,-1.0) hyperu 1.0 2.0 -1.0 nan 0 64.0
+real3 hyperu(nan,1.0,1.0) hyperu nan 1.0 1.0 nan 0 64.0
+real3 hyperu(1.0,inf,1.0) hyperu 1.0 inf 1.0 nan 0 64.0
+hyp2f1 hyp2f1(0.5,0.5,1.5,0.499999999999) 0.5 0.5 1.5 0.499999999999 1.1107207345392882
+hyp2f1 hyp2f1(0.5,0.5,1.5,0.500000000001) 0.5 0.5 1.5 0.500000000001 1.110720734539895
+hyp2f1 hyp2f1(0.5,0.5,1.5,-0.999999999999) 0.5 0.5 1.5 -0.999999999999 0.8813735870196308
+hyp2f1 hyp2f1(0.5,0.5,1.5,-1.000000000001) 0.5 0.5 1.5 -1.000000000001 0.8813735870194559
+hyp2f1 hyp2f1(0.5,0.5,1.5,0.999999999999) 0.5 0.5 1.5 0.999999999999 1.570795326806743
+hyp2f1 hyp2f1(0.5,0.5,1.5,1.0) 0.5 0.5 1.5 1.0 1.5707963267948963
+hyp2f1 hyp2f1(1.0,1.0,2.0,0.999999999999) 1.0 1.0 2.0 0.999999999999 27.631043237920988
+hyp2f1 hyp2f1(1.0,1.0,2.0,1.0) 1.0 1.0 2.0 1.0 inf
+hyp2f1 hyp2f1(1.0,1.0,2.000000000001,0.99999999) 1.0 1.0 2.000000000001 0.99999999 18.420680922981518
+hyp2f1 hyp2f1(-3.0,2.0,1.5,2.5) -3.0 2.0 1.5 2.5 -7.571428571428573
+hyp2f1 hyp2f1(-3.0,2.0,-3.0,2.5) -3.0 2.0 -3.0 2.5 87.25
+hyp2f1 hyp2f1(1.0,2.0,0.0,0.5) 1.0 2.0 0.0 0.5 inf
+hyp2f1 hyp2f1(0.5,0.5,1.5,-0.0) 0.5 0.5 1.5 -0.0 1.0
+hyp2f1 hyp2f1(0.5,0.5,1.5,0.0) 0.5 0.5 1.5 0.0 1.0
+hyp2f1 hyp2f1(0.5,0.5,inf,0.5) 0.5 0.5 inf 0.5 1.0
+real2 gammainc(1.0,0.0) gammainc 1.0 0.0 0.0 0 32.0
+real2 gammainc(1.0,-0.0) gammainc 1.0 -0.0 0.0 0 32.0
+real2 gammainc(0.0,1.0) gammainc 0.0 1.0 1.0 0 32.0
+real2 gammainc(1.0,inf) gammainc 1.0 inf 1.0 0 32.0
+real2 gammainc(-1.0,1.0) gammainc -1.0 1.0 nan 0 32.0
+real2 gammainc(nan,1.0) gammainc nan 1.0 nan 0 32.0
+real2 gammaincc(1.0,0.0) gammaincc 1.0 0.0 1.0 0 32.0
+real2 gammaincc(1.0,-0.0) gammaincc 1.0 -0.0 1.0 0 32.0
+real2 gammaincc(0.0,1.0) gammaincc 0.0 1.0 0.0 0 32.0
+real2 gammaincc(1.0,inf) gammaincc 1.0 inf 0.0 0 32.0
+real2 gammaincc(-1.0,1.0) gammaincc -1.0 1.0 nan 0 32.0
+real2 gammaincc(nan,1.0) gammaincc nan 1.0 nan 0 32.0
+real2 gammaincinv(1.0,0.0) gammaincinv 1.0 0.0 0.0 0 32.0
+real2 gammaincinv(1.0,-0.0) gammaincinv 1.0 -0.0 0.0 0 32.0
+real2 gammaincinv(1.0,1.0) gammaincinv 1.0 1.0 inf 0 32.0
+real2 gammaincinv(1.0,2.0) gammaincinv 1.0 2.0 nan 0 32.0
+real2 gammaincinv(-1.0,0.5) gammaincinv -1.0 0.5 nan 0 32.0
+real2 gammainccinv(1.0,0.0) gammainccinv 1.0 0.0 inf 0 32.0
+real2 gammainccinv(1.0,-0.0) gammainccinv 1.0 -0.0 inf 0 32.0
+real2 gammainccinv(1.0,1.0) gammainccinv 1.0 1.0 0.0 0 32.0
+real2 gammainccinv(1.0,-0.5) gammainccinv 1.0 -0.5 nan 0 32.0
+real3 betainc(1.0,2.0,0.0) betainc 1.0 2.0 0.0 0.0 0 64.0
+real3 betainc(1.0,2.0,-0.0) betainc 1.0 2.0 -0.0 0.0 0 64.0
+real3 betainc(1.0,2.0,1.0) betainc 1.0 2.0 1.0 1.0 0 64.0
+real3 betainc(0.0,2.0,0.5) betainc 0.0 2.0 0.5 1.0 0 64.0
+real3 betainc(1.0,0.0,0.5) betainc 1.0 0.0 0.5 0.0 0 64.0
+real3 betainc(1.0,2.0,1.5) betainc 1.0 2.0 1.5 nan 0 64.0
+real3 betaincc(1.0,2.0,0.0) betaincc 1.0 2.0 0.0 1.0 0 64.0
+real3 betaincc(1.0,2.0,1.0) betaincc 1.0 2.0 1.0 0.0 0 64.0
+real3 betaincc(0.0,2.0,0.5) betaincc 0.0 2.0 0.5 0.0 0 64.0
+real3 betaincc(1.0,0.0,0.5) betaincc 1.0 0.0 0.5 1.0 0 64.0
+real3 betaincc(1.0,2.0,-0.1) betaincc 1.0 2.0 -0.1 nan 0 64.0
+real1 kolmogorov(0.0) kolmogorov 0.0 1.0 0 16.0
+real1 kolmogorov(-0.0) kolmogorov -0.0 1.0 0 16.0
+real1 kolmogorov(5e-324) kolmogorov 5e-324 1.0 0 16.0
+real1 kolmogorov(-5e-324) kolmogorov -5e-324 1.0 0 16.0
+real1 kolmogorov(1e-315) kolmogorov 1e-315 1.0 0 16.0
+real1 kolmogorov(-1e-315) kolmogorov -1e-315 1.0 0 16.0
+real1 kolmogorov(2.225e-308) kolmogorov 2.225e-308 1.0 0 16.0
+real1 kolmogorov(-2.225e-308) kolmogorov -2.225e-308 1.0 0 16.0
+real1 kolmogorov(inf) kolmogorov inf 0.0 0 16.0
+real1 kolmogorov(-inf) kolmogorov -inf 1.0 0 16.0
+real1 kolmogorov(nan) kolmogorov nan nan 0 16.0
+real1 kolmogorov(-1.0) kolmogorov -1.0 1.0 0 16.0
+real1 kolmogorov(0.999999999999) kolmogorov 0.999999999999 0.2699996716784264 0 16.0
+real1 kolmogorov(1.0) kolmogorov 1.0 0.26999967167735456 0 16.0
+real1 kolmogorov(1.000000000001) kolmogorov 1.000000000001 0.26999967167628247 0 16.0
+real1 kolmogi(0.0) kolmogi 0.0 inf 0 16.0
+real1 kolmogi(-0.0) kolmogi -0.0 inf 0 16.0
+real1 kolmogi(5e-324) kolmogi 5e-324 inf 0 16.0
+real1 kolmogi(-5e-324) kolmogi -5e-324 nan 0 16.0
+real1 kolmogi(1e-315) kolmogi 1e-315 19.05265665826164 0 16.0
+real1 kolmogi(-1e-315) kolmogi -1e-315 nan 0 16.0
+real1 kolmogi(2.225e-308) kolmogi 2.225e-308 18.82936003834315 0 16.0
+real1 kolmogi(-2.225e-308) kolmogi -2.225e-308 nan 0 16.0
+real1 kolmogi(inf) kolmogi inf nan 0 16.0
+real1 kolmogi(-inf) kolmogi -inf nan 0 16.0
+real1 kolmogi(nan) kolmogi nan nan 0 16.0
+real1 kolmogi(1.0) kolmogi 1.0 0.0 0 16.0
+real1 kolmogi(1.5) kolmogi 1.5 nan 0 16.0
+real2 owens_t(0.0,1.0) owens_t 0.0 1.0 0.125 0 32.0
+real2 owens_t(-0.0,1.0) owens_t -0.0 1.0 0.125 0 32.0
+real2 owens_t(1.0,0.0) owens_t 1.0 0.0 0.0 0 32.0
+real2 owens_t(1.0,-0.0) owens_t 1.0 -0.0 0.0 0 32.0
+real2 owens_t(1.0,inf) owens_t 1.0 inf 0.07932762696572854 0 32.0
+real2 owens_t(inf,1.0) owens_t inf 1.0 0.0 0 32.0
+real2 owens_t(1.0,-1.0) owens_t 1.0 -1.0 -0.06674188216570097 0 32.0
+real2i eval_legendre(-1.0,0.5) eval_legendre -1.0 0.5 1.0 0 32.0
+real2i eval_legendre(-3.0,0.5) eval_legendre -3.0 0.5 -0.125 0 32.0
+real2i eval_legendre(0.0,-0.0) eval_legendre 0.0 -0.0 1.0 0 32.0
+real2i eval_legendre(2.0,inf) eval_legendre 2.0 inf inf 0 32.0
+real2i eval_legendre(3.0,-inf) eval_legendre 3.0 -inf -inf 0 32.0
+real2i eval_legendre(2.0,nan) eval_legendre 2.0 nan nan 0 32.0
+real2i eval_chebyt(-3.0,0.5) eval_chebyt -3.0 0.5 -1.0 0 32.0
+real2i eval_chebyt(0.0,-0.0) eval_chebyt 0.0 -0.0 1.0 0 32.0
+real2i eval_chebyt(3.0,-inf) eval_chebyt 3.0 -inf nan 0 32.0
+real2i eval_chebyt(2.0,nan) eval_chebyt 2.0 nan nan 0 32.0
+real2i eval_chebyu(-1.0,0.5) eval_chebyu -1.0 0.5 0.0 0 32.0
+real2i eval_chebyu(-4.0,0.5) eval_chebyu -4.0 0.5 -0.0 0 32.0
+real2i eval_chebyu(0.0,-0.0) eval_chebyu 0.0 -0.0 1.0 0 32.0
+real2i eval_chebyu(3.0,nan) eval_chebyu 3.0 nan nan 0 32.0
+real2i eval_hermite(-1.0,0.5) eval_hermite -1.0 0.5 nan 0 32.0
+real2i eval_hermite(0.0,-0.0) eval_hermite 0.0 -0.0 1.0 0 32.0
+real2i eval_hermite(1.0,-0.0) eval_hermite 1.0 -0.0 -0.0 0 32.0
+real2i eval_hermite(2.0,nan) eval_hermite 2.0 nan nan 0 32.0
+real2i eval_hermitenorm(-1.0,0.5) eval_hermitenorm -1.0 0.5 nan 0 32.0
+real2i eval_hermitenorm(0.0,-0.0) eval_hermitenorm 0.0 -0.0 1.0 0 32.0
+real2i eval_hermitenorm(1.0,-0.0) eval_hermitenorm 1.0 -0.0 -0.0 0 32.0
+real2i eval_hermitenorm(2.0,nan) eval_hermitenorm 2.0 nan nan 0 32.0
+real2i eval_laguerre(-1.0,0.5) eval_laguerre -1.0 0.5 0.0 0 32.0
+real2i eval_laguerre(0.0,-0.0) eval_laguerre 0.0 -0.0 1.0 0 32.0
+real2i eval_laguerre(2.0,nan) eval_laguerre 2.0 nan nan 0 32.0
+real3i eval_genlaguerre(2.0,-1.0,0.5) eval_genlaguerre 2.0 -1.0 0.5 nan 0 64.0
+real3i eval_genlaguerre(2.0,-1.5,0.5) eval_genlaguerre 2.0 -1.5 0.5 nan 0 64.0
+real3i eval_genlaguerre(-1.0,0.5,0.5) eval_genlaguerre -1.0 0.5 0.5 0.0 0 64.0
+real3i eval_genlaguerre(0.0,0.5,nan) eval_genlaguerre 0.0 0.5 nan nan 0 64.0
+real3i eval_gegenbauer(0.0,0.0,0.5) eval_gegenbauer 0.0 0.0 0.5 0.0 0 64.0
+real3i eval_gegenbauer(3.0,0.0,0.5) eval_gegenbauer 3.0 0.0 0.5 0.0 0 64.0
+real3i eval_gegenbauer(-1.0,1.0,0.5) eval_gegenbauer -1.0 1.0 0.5 0.0 0 64.0
+real3i eval_gegenbauer(2.0,nan,0.5) eval_gegenbauer 2.0 nan 0.5 nan 0 64.0
+real3i lpmv(1.0,2.0,-0.0) lpmv 1.0 2.0 -0.0 0.0 0 64.0
+real3i lpmv(1.0,-3.0,0.5) lpmv 1.0 -3.0 0.5 -1.299038105676658 0 64.0
+real3i lpmv(3.0,2.0,0.5) lpmv 3.0 2.0 0.5 0.0 0 64.0
+real3i lpmv(-3.0,2.0,0.5) lpmv -3.0 2.0 0.5 nan 0 64.0
+real3i lpmv(1.0,2.0,1.5) lpmv 1.0 2.0 1.5 nan 0 64.0
+real3i lpmv(1.0,2.5,0.5) lpmv 1.0 2.5 0.5 nan 0 64.0
