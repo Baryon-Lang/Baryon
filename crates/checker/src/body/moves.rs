@@ -65,6 +65,20 @@ impl<'db> Body<'db> {
             return;
         }
         match self.tree.kind(node) {
+            // `a.T` and `a.reshape(...)` borrow the array, as a slice does (decision 0074).
+            SyntaxKind::Attribute | SyntaxKind::Call if self.is_array_view(node) => {
+                let hint = format!(
+                    "a view can be passed to a call or assigned to, \
+                     but to keep it, copy it: `{}.copy()`",
+                    self.tree.text(node, self.text)
+                );
+                self.lowerer.error(
+                    node,
+                    "a view of an array cannot be kept",
+                    "a view of the array's memory",
+                    Some(&hint),
+                );
+            }
             // `path.name` and the other parts of a `Path` are new values each time, so reading
             // one moves nothing, even from a path a loop borrows (roadmap 1.9.31).
             SyntaxKind::Attribute if self.is_path_part(node) => {}

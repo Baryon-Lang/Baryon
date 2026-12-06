@@ -378,6 +378,7 @@ mod text_methods;
 mod unions;
 mod unpacking;
 mod user_iterators;
+mod views;
 
 use builder::Builder;
 use diagnostics::Diagnostic;

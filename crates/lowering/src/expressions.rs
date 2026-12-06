@@ -274,6 +274,9 @@ impl<'db> Builder<'db> {
             {
                 self.column(node)
             }
+            SyntaxKind::Attribute | SyntaxKind::Call if self.is_array_view(node) => {
+                self.array_view(node)
+            }
             SyntaxKind::Attribute if self.initializer_field(node).is_some() => {
                 self.initializer_field(node).map(Place::from)
             }

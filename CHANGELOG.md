@@ -9,6 +9,13 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- `a.T` and `a.reshape(n, m)` are views of the array, as in NumPy: they copy nothing, and
+  writing through one changes `a`, so `a.T @ a` and `flat.reshape(2, 3)[1, :] = 0.0` work as
+  NumPy's do. Like a slice, a view is kept in a name only as a copy, `a.T.copy()`. Lengths that
+  do not hold the array's elements panic. `reshape` of a slice or a parameter, and a length of
+  `-1`, are not built yet
+  ([Transpose and reshape](docs/reference/arrays.md#transpose-and-reshape), decision 0074,
+  roadmap 1.14.8).
 - A new `base64` module has Python's `b64encode` and `b64decode`, with `altchars` and
   `validate`, and the `urlsafe_` and `standard_` pairs, on byte arrays, giving Python 3.13's
   bytes. Text that is not base64 raises `ValueError` with Python's `binascii.Error` message,

@@ -149,7 +149,7 @@ error: `Array[f64, 2]` has no method `median` taking these arguments
   |
 3 |     h = grid.median()
   |         ^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: a shape's lengths are integers, found `f64`
  --> main.byn:4:22
@@ -183,7 +183,7 @@ error: `Array[f64, 2]` has no attribute `length`
   |
 8 |     n = grid.length
   |         ^^^^^^^^^^^ not defined
-  = note: an array has `shape` and `size`
+  = note: an array has `shape`, `size` and, at rank 2, `T`
 
 error: expected `f64`, found `f32`
   --> main.byn:10:14
