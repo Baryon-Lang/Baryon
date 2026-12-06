@@ -12,8 +12,8 @@
 //! import numpy as np
 //! from scipy.optimize import minimize
 //! def rosen(p,a): return (a-p[0])*(a-p[0])+100.0*(p[1]-p[0]*p[0])*(p[1]-p[0]*p[0])
-//! def bowl(p): return (p[0]-1.0)*(p[0]-1.0)+2.0*(p[1]+0.5)*(p[1]+0.5)+3.0*(p[2]-2.0)*(p[2]-2.0)
-//!     +p[0]*p[2]
+//! def bowl(p): return ((p[0]-1.0)*(p[0]-1.0)+2.0*(p[1]+0.5)*(p[1]+0.5)
+//!     +3.0*(p[2]-2.0)*(p[2]-2.0)+p[0]*p[2])
 //! def show(r): print(*[repr(float(v)) for v in r.x],repr(float(r.fun)),r.nit,r.nfev,r.status,
 //!     r.success,r.message,repr(float(r.final_simplex[1][-1])))
 //! for a in (1.0,2.0):
