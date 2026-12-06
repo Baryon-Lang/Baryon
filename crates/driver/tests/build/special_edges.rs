@@ -93,7 +93,7 @@ fn edge_cases_match_scipy() -> io::Result<()> {
         let close = if expected.is_nan() {
             value.is_nan()
         } else if expected.is_infinite() || expected == 0.0 {
-            value == expected
+            value.total_cmp(&expected).is_eq()
         } else {
             (value - expected).abs() <= 1e-14 * expected.abs().max(size)
         };
