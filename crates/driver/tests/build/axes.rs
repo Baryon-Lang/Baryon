@@ -7,6 +7,8 @@
 
 /// `keepdims=True` on the reductions (roadmap 1.14.19).
 mod kept;
+/// `prod`, whole and along an axis (roadmap 1.14.21).
+mod products;
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;

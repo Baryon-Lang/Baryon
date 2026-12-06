@@ -42,7 +42,7 @@ impl<'db> Builder<'db> {
             .is_some_and(|&array| matches!(self.ty(array).kind(self.db), TypeKind::Fixed { .. }));
         match (method, arguments) {
             ("copy", [array]) if !fixed => self.array_copy(place, *array, node),
-            ("sum", [array]) => self.array_sum(place, *array, node),
+            ("sum" | "prod", [array]) => self.array_fold(place, method, *array, node),
             ("any" | "all", [array]) => {
                 let (source, ty) = (self.borrow(*array), self.ty(*array));
                 self.truth_of(place, method == "all", (&source, ty), node);
@@ -50,7 +50,7 @@ impl<'db> Builder<'db> {
             ("min" | "max", [array]) if !self.is_text_array(*array) => {
                 self.array_extreme(place, method == "min", *array, node);
             }
-            ("sum" | "min" | "max", [array, axis]) => {
+            ("sum" | "prod" | "min" | "max", [array, axis]) => {
                 self.axis_reduction(place, method, (*array, *axis), node);
             }
             ("mean" | "var" | "std", _) => {

@@ -343,6 +343,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   rules: `m[m < 0.0] = 0.0`, `m[mask] = values`, `m[rows] = rows_values` and `m[mask] += x`.
 - An array assigned to rows chosen from a matrix broadcasts over them, as in NumPy:
   `m[[0, 2]] = row` writes one rank-1 `row` into both rows.
+- `a.prod()` and `a.prod(axis=k)`, with `keepdims=True`, multiply an array's elements as
+  NumPy's `prod` does, with its bits for floats.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

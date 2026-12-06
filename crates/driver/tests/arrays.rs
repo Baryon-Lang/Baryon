@@ -149,7 +149,7 @@ error: `Array[f64, 2]` has no method `median` taking these arguments
   |
 3 |     h = grid.median()
   |         ^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: a shape's lengths are integers, found `f64`
  --> main.byn:4:22

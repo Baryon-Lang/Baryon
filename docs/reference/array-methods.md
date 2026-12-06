@@ -13,9 +13,10 @@ set.
 | `a.copy()` | A new contiguous array with the same elements |
 | `a.sum()`, `a.min()`, `a.max()` | The sum, smallest and largest element. The sum of `bool` elements counts the `True` ones and is an `int`, as in NumPy: `(a > 0.0).sum()` is how many elements are positive |
 | `mask.any()`, `mask.all()` | Whether an element of an array of `bool`s is `True`, and whether every one is, over the whole array whatever its rank, as in NumPy: `(a > 0.0).all()`. Of an empty array `any()` is `False` and `all()` is `True`. An array of numbers is compared first, `(a != 0).any()`, and `axis=` is not built. Cost: one pass over the whole array |
-| `a.sum(axis=k)`, `a.min(axis=k)`, `a.max(axis=k)` | The sums, smallest and largest elements along axis `k`: an array with that axis removed. See [Reductions along an axis](#reductions-along-an-axis) |
-| `a.sum(axis=(j, k))`, and the same on `min`, `max`, `mean`, `var` and `std` | The reduction along several axes together. See [Several axes at once](#several-axes-at-once) |
-| `a.sum(axis=k, keepdims=True)`, and the same on `min`, `max`, `mean`, `var` and `std` | The reduction with the reduced axis kept at length 1, so the result has `a`'s rank. See [Keeping the reduced axis](#keeping-the-reduced-axis) |
+| `a.prod()` | The product of every element, multiplied from the first in row-major order as NumPy multiplies, so a float product has NumPy's bits. Of `bool`s it is an `int`, and of an empty array 1. See [Reductions along an axis](#reductions-along-an-axis) |
+| `a.sum(axis=k)`, `a.prod(axis=k)`, `a.min(axis=k)`, `a.max(axis=k)` | The sums, products, smallest and largest elements along axis `k`: an array with that axis removed. See [Reductions along an axis](#reductions-along-an-axis) |
+| `a.sum(axis=(j, k))`, and the same on `prod`, `min`, `max`, `mean`, `var` and `std` | The reduction along several axes together. See [Several axes at once](#several-axes-at-once) |
+| `a.sum(axis=k, keepdims=True)`, and the same on `prod`, `min`, `max`, `mean`, `var` and `std` | The reduction with the reduced axis kept at length 1, so the result has `a`'s rank. See [Keeping the reduced axis](#keeping-the-reduced-axis) |
 | `a.mean()`, `a.mean(axis=k)` | The mean of the elements, or of each line along axis `k`, with NumPy's bits. See [Means and variances](#means-and-variances) |
 | `a.var(ddof=0)`, `a.std(ddof=0)`, each with `axis=k` | The variance and standard deviation of float elements, dividing by `n - ddof`, with NumPy's bits |
 | `a.dot(b)` | The dot product of two rank-1 arrays or vectors of the same length |
@@ -243,11 +244,11 @@ reductions](parallel-loops.md#reproducible-reductions).
 
 ### Reductions along an axis
 
-`a.sum(axis=k)`, `a.min(axis=k)` and `a.max(axis=k)` reduce along one axis, as NumPy's do. The
-result has `a`'s lengths without axis `k`: each of its elements reduces the line of elements of
-`a` along `k` that passes through it. For a grid of shape `(rows, columns)`, `axis=0` gives one
-value per column and `axis=1` one per row. A negative axis counts from the last, so `axis=-1` is
-the last axis; the axis can also be written without its name, `a.sum(1)`.
+`a.sum(axis=k)`, `a.prod(axis=k)`, `a.min(axis=k)` and `a.max(axis=k)` reduce along one axis, as
+NumPy's do. The result has `a`'s lengths without axis `k`: each of its elements reduces the line of
+elements of `a` along `k` that passes through it. For a grid of shape `(rows, columns)`, `axis=0`
+gives one value per column and `axis=1` one per row. A negative axis counts from the last, so
+`axis=-1` is the last axis; the axis can also be written without its name, `a.sum(1)`.
 
 | `a` | `a.sum(axis=0)` | `a.sum(axis=1)` |
 | --- | --- | --- |
@@ -277,6 +278,12 @@ axis, each row is computed into a buffer one row long and summed by the pairwise
 row keeps its bits. Either way the only memory is the result, and one row, instead of an array
 as large as the expression.
 
+`a.prod()` and `a.prod(axis=k)` start at 1 and multiply the elements one at a time from the
+first, in row-major order, along every axis: that is NumPy's order for products, floats included,
+so the bits are NumPy's. A product of `bool`s is an `int`, and an empty line gives 1. Integer
+overflow is checked as `*` checks it, so a product past the type's range panics where NumPy
+wraps around; a `--release` build wraps as NumPy does. Complex products are not built yet.
+
 `a.min(axis=k)` and `a.max(axis=k)` follow the rules of `a.min()`: a NaN anywhere in a line makes
 that result NaN, and an axis of length 0 panics, even when the other axes are long, as NumPy
 raises. An empty result, from a length of 0 in another axis, is fine.
@@ -297,8 +304,8 @@ Each reduction reads the array once and allocates only its result.
 ### Several axes at once
 
 The axis can be a tuple of axes, as in NumPy: `a.sum(axis=(0, 2))` reduces along axes 0 and 2
-together, and the result has `a`'s lengths without them. `sum`, `min`, `max`, `mean`, `var` and
-`std` take one, on an `Array` or a `Fixed` array. A tuple that names every axis gives one
+together, and the result has `a`'s lengths without them. `sum`, `prod`, `min`, `max`, `mean`,
+`var` and `std` take one, on an `Array` or a `Fixed` array. A tuple that names every axis gives one
 element, the same as the reduction with no axis.
 
 | `a` of shape `(4, 3, 5)` | Shape of the result |
@@ -334,8 +341,8 @@ elements reduced. Cost: one pass over the array, as for one axis.
 
 `keepdims=True` keeps each axis a reduction removes, with length 1, as NumPy's does. The result
 then has the rank of the array, so it [broadcasts](array-arithmetic.md#broadcasting) against the
-array it came from. `sum`, `min`, `max`, `mean`, `var` and `std` of an `Array` take it, along an
-axis or not:
+array it came from. `sum`, `prod`, `min`, `max`, `mean`, `var` and `std` of an `Array` take it,
+along an axis or not:
 
 | `a` of shape `(3, 4)` | Shape of the result |
 | --- | --- |
