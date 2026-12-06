@@ -44,8 +44,9 @@ use types::TypeKind;
 
 impl<'db> Builder<'db> {
     /// `a.sum(axis)`, `a.prod(axis)`, `a.min(axis)` or `a.max(axis)`, the method `method` of
-    /// `array` called with the axis argument `axis`, one axis or a tuple of them, into `place`. A tuple that names
-    /// every axis reduces the whole array, as the method without an axis does.
+    /// `array` called with the axis argument `axis`, one axis or a tuple of them, into `place`.
+    /// A tuple that names every axis reduces the whole array, as the method without an axis
+    /// does.
     pub(crate) fn axis_reduction(
         &mut self,
         place: Place,
