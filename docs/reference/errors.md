@@ -44,6 +44,7 @@ so it is raised, caught and read like one of the program's own.
 | `IndexError` | `message: str` | A subscript of a NetCDF variable or an HDF5 dataset with an index out of bounds, with `netCDF4`'s or h5py's message ([Data files](data-files.md#netcdf-files), [decision 0047](../decisions/0047-netcdf-classic-files.md), [decision 0052](../decisions/0052-hdf5-files.md)), and any program that raises it. A list's or an array's index out of bounds panics instead |
 | `StopIteration` | none | A class's `__next__`, to end the `for` loop over it ([Iterators](syntax.md#iterators), [decision 0053](../decisions/0053-with-and-for-on-user-classes.md)) |
 | `AttributeError` | `message: str` | Reading an attribute of a NetCDF file or variable that is missing, with `netCDF4`'s message, or of another type ([Data files](data-files.md#netcdf-files), [decision 0047](../decisions/0047-netcdf-classic-files.md)), and any program that raises it |
+| `RuntimeError` | `message: str` | A root finder of `optimize` that runs out of iterations, with SciPy's message ([Root finding](optimize.md#failures), [decision 0071](../decisions/0071-optimize-api.md)), and any program that raises it |
 
 ```python
 def positive(mass: f64) -> Raises[f64, ValueError]:

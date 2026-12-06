@@ -42,7 +42,7 @@ impl<'db> Builder<'db> {
             .is_some_and(|&array| matches!(self.ty(array).kind(self.db), TypeKind::Fixed { .. }));
         match (method, arguments) {
             ("copy", [array]) if !fixed => self.array_copy(place, *array, node),
-            ("sum", [array]) => self.array_sum(place, *array, node),
+            ("sum" | "prod", [array]) => self.array_fold(place, method, *array, node),
             ("any" | "all", [array]) => {
                 let (source, ty) = (self.borrow(*array), self.ty(*array));
                 self.truth_of(place, method == "all", (&source, ty), node);
@@ -50,7 +50,7 @@ impl<'db> Builder<'db> {
             ("min" | "max", [array]) if !self.is_text_array(*array) => {
                 self.array_extreme(place, method == "min", *array, node);
             }
-            ("sum" | "min" | "max", [array, axis]) => {
+            ("sum" | "prod" | "min" | "max", [array, axis]) => {
                 self.axis_reduction(place, method, (*array, *axis), node);
             }
             ("mean" | "var" | "std", _) => {
@@ -72,8 +72,8 @@ impl<'db> Builder<'db> {
             ("fill", [array, value]) => self.array_fill(place, (*array, *value), node),
             ("tofile", [array, path]) if !fixed => self.array_tofile(place, *array, *path, node),
             ("tobytes", [array]) if !fixed => self.array_tobytes(place, *array, node),
-            ("concatenate" | "stack", [list]) => {
-                self.array_joined(place, method == "stack", *list, node);
+            ("concatenate" | "stack", [_, ..]) => {
+                self.array_joined(place, method == "stack", arguments, node);
             }
             ("astype", [array, ..]) if !fixed => self.array_astype(place, *array, node),
             ("argmax" | "argmin" | "cumsum" | "cumprod", [array]) if !fixed => {

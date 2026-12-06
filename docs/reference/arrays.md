@@ -71,13 +71,13 @@ view can skip elements or pick a column without copying.
 | `Array.ones(shape)` | Every element one |
 | `Array.fill(shape, value)` | Every element `value`; the element type is `value`'s type |
 | `Array(values)` | A rank-1 array with the elements of the list `values` |
-| `Array([[1.0, 2.0], [3.0, 4.0]])` | An array of rank 2 or more from nested lists written out; see [From nested lists](#from-nested-lists) |
+| `Array([[1.0, 2.0], [3.0, 4.0]])` | An array of rank 2 or more from nested lists, written out or held in variables; see [From nested lists](#from-nested-lists) |
 | `a.copy()` | A new contiguous array with `a`'s elements |
 | `Array.fromfile(path, dtype)` | A rank-1 array of the elements in a binary file; see [Array files](files-and-processes.md#array-files) |
 | `Array.frombuffer(data, dtype)` | A rank-1 array of the elements held in bytes, an `Array[u8, 1]`; see [Bytes as numbers](array-functions.md#bytes-as-numbers) |
 | `Array.arange(start, stop, step)` | A rank-1 array of the numbers from `start` up to but not including `stop`, `step` apart; see [Evenly spaced numbers](array-ranges.md#evenly-spaced-numbers) |
 | `Array.linspace(start, stop, num)` | A rank-1 `Array[f64, 1]` of `num` points spaced evenly from `start` to `stop`; see [Evenly spaced numbers](array-ranges.md#evenly-spaced-numbers) |
-| `Array.concatenate([a, b])`, `Array.stack([a, b])` | Rank-1 arrays joined end to end, or as the rows of a matrix; see [Joining arrays](array-ranges.md#joining-arrays) |
+| `Array.concatenate([a, b])`, `Array.stack([a, b])` | Arrays joined along an axis they have, or stacked along a new one, `axis=` choosing it; see [Joining arrays](array-ranges.md#joining-arrays) |
 | `Array.loadtxt(fname)` | An array of the numbers in a text table, such as a CSV file; see [Text tables](data-files.md#text-tables) |
 | `Array.load(file)` | An array read from NumPy's `.npy` file; see [`.npy` files](data-files.md#npy-files) |
 
@@ -145,10 +145,22 @@ error: the lists that make an array must all have the same length at each depth:
   |                            ^^^^^^^^^^^^^^^ expected 2 items
 ```
 
-A current limit: every level must be a list written out in the call. `Array(rows)` with
-`rows: list[list[f64]]`, or a row held in a variable, `Array([row, [3.0, 4.0]])`, is a compile
-error that says so. Until it builds, write the lists out, or create the array with
-`Array.zeros((rows, columns))` and fill it in a loop.
+Lists held in variables work too, at the top or at any level inside a literal:
+
+```python
+rows = [[1.0, 2.0], [3.0, 4.0]]
+grid = Array(rows)  # Array[f64, 2], shape (2, 2)
+row = [1.0, 2.0]
+pair = Array([row.copy(), row])  # shape (2, 2)
+```
+
+Their lengths are known only when the program runs, so the shape is read from the first list
+at each depth and every other list is checked against it before the array is allocated. A
+ragged list panics there, naming the dimension and the two lengths, where NumPy raises
+`ValueError`. The array is a copy: changing `rows` afterwards leaves it as it was. An empty
+`rows` gives an array of shape `(0, 0)`, one zero for each depth the type has, where NumPy's
+`np.array([])` gives `(0,)` because it cannot see the type. Cost: one pass to check the lengths
+and one to copy the elements, one allocation.
 
 ### Fixed arrays
 

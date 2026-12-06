@@ -1,0 +1,276 @@
+"""Internal file of `compression.zstd` (decision 0049): the literals section of a block
+(RFC 8878, section 3.1.1.3.1). It reads a Huffman tree's weights, decodes one stream or four
+side by side, and copies raw and repeated literals. A program cannot import this file.
+"""
+
+from zstd_tables import Huffman as _Huffman
+from zstd_tables import ZstdState as _ZstdState
+from zstd_tables import backward as _backward
+from zstd_tables import first_bit as _first_bit
+from zstd_tables import fse_read as _fse_read
+from zstd_tables import highest_bit as _highest_bit
+from zstd_tables import match_window as _window
+from zstd_tables import read_back as _read_back
+from zstd_tables import word as _word
+
+
+def huffman_read(data: Array[u8, 1], start: int, stop: int) -> tuple[_Huffman, int]:
+    """Reads a Huffman tree description (RFC 8878, section 4.2.1) at `data[start]`: weights
+    stored 4 bits each, or compressed with FSE and two interleaved states. Gives the decoding
+    table and the position after the description, or -1 for a corrupt one."""
+    failed = (_Huffman(Array.zeros(1, i32), Array.zeros(1, i32), 0), -1)
+    if start >= stop:
+        return failed
+    header = int(data[start])
+    weights = Array.zeros(256, i32)
+    count = 0
+    end = 0
+    if header >= 128:
+        count = header - 127
+        end = start + 1 + (count + 1) // 2
+        if end > stop:
+            return failed
+        for i in range(count):
+            byte = int(data[start + 1 + i // 2])
+            weights[i] = i32(byte >> 4 if i % 2 == 0 else byte & 15)
+    else:
+        end = start + 1 + header
+        if end > stop:
+            return failed
+        table, after = _fse_read(data, start + 1, end, 16, 6)
+        if after < 0:
+            return failed
+        stream = _backward(data, after, end)
+        if stream.position < 0:
+            return failed
+        first = _read_back(data, stream, table.log)
+        second = _read_back(data, stream, table.log)
+        states = [first, second]
+        which = 0
+        while True:
+            if count >= 255:
+                return failed
+            state = states[which]
+            weights[count] = table.symbols[state]
+            count += 1
+            states[which] = int(table.bases[state]) + _read_back(
+                data, stream, int(table.bits[state])
+            )
+            if stream.position < 0:
+                other = states[1 - which]
+                weights[count] = table.symbols[other]
+                count += 1
+                break
+            which = 1 - which
+    total = 0
+    for i in range(count):
+        if weights[i] > 11:
+            return failed
+        if weights[i] > 0:
+            total += 1 << (int(weights[i]) - 1)
+    if total == 0:
+        return failed
+    log = _highest_bit(total) + 1
+    rest = (1 << log) - total
+    if rest & (rest - 1) != 0:
+        return failed
+    weights[count] = i32(_highest_bit(rest) + 1)
+    count += 1
+    if log > 11:
+        return failed
+    starts = Array.zeros(13, int)
+    position = 0
+    for weight in range(1, log + 1):
+        starts[weight] = position
+        for i in range(count):
+            if int(weights[i]) == weight:
+                position += (1 << weight) >> 1
+    size = 1 << log
+    symbols = Array.zeros(size, i32)
+    bits = Array.zeros(size, i32)
+    for symbol in range(count):
+        weight = int(weights[symbol])
+        if weight > 0:
+            length = (1 << weight) >> 1
+            for i in range(starts[weight], starts[weight] + length):
+                symbols[i] = i32(symbol)
+                bits[i] = i32(log + 1 - weight)
+            starts[weight] += length
+    return (_Huffman(symbols, bits, log), end)
+
+
+def _huffman_stream(
+    data: Array[u8, 1],
+    start: int,
+    stop: int,
+    table: _Huffman,
+    literals: InOut[Array[u8, 1]],
+) -> bool:
+    """Decodes the one Huffman-coded stream `data[start:stop]` into `literals`; gives False
+    unless the stream holds exactly that many symbols."""
+    stream = _backward(data, start, stop)
+    if stream.position < 0:
+        return False
+    position = _huffman_lane(data, start, stream.position, table, literals, 0, len(literals))
+    return position == 0
+
+
+def _huffman_lane(
+    data: Array[u8, 1],
+    start: int,
+    position: int,
+    table: _Huffman,
+    literals: InOut[Array[u8, 1]],
+    first: int,
+    last: int,
+) -> int:
+    """Decodes `literals[first:last]` from the Huffman-coded stream at byte `start` whose next
+    unread bit is `position`, and gives the position after them, below 0 when the stream ran
+    out first. It reads each code from a window of 7 bytes held in local variables."""
+    log = table.log
+    mask = (1 << log) - 1
+    low = position + 1
+    window = 0
+    for i in range(first, last):
+        at = position - log
+        if at < low:
+            low, window = _window(data, start, position)
+        index = (window >> (at - low)) & mask
+        literals[i] = u8(table.symbols[index])
+        position -= int(table.bits[index])
+    return position
+
+
+def _huffman_four(
+    data: Array[u8, 1], jumps: int, end: int, table: _Huffman, literals: InOut[Array[u8, 1]]
+) -> bool:
+    """Decodes the four Huffman-coded streams of a literals section into `literals`, a quarter
+    each, the jump table of their sizes at `data[jumps]` and the last ending at `end`. One
+    symbol from each stream is decoded in turn, so the four chains of reads, each waiting on
+    the one before, overlap in the processor. As in the reference decoder's fast path, bits
+    past a stream's start read as zeros and only a stream that does not end in its marker bit
+    is refused; the frame's checksum then catches the damage, with the reference decoder's
+    message."""
+    size = len(literals)
+    share = (size + 3) // 4
+    first = jumps + 6
+    second = first + _word(data, jumps, 2, False)
+    third = second + _word(data, jumps + 2, 2, False)
+    fourth = third + _word(data, jumps + 4, 2, False)
+    if fourth > end:
+        return False
+    at_one = _first_bit(data, first, second)
+    at_two = _first_bit(data, second, third)
+    at_three = _first_bit(data, third, fourth)
+    at_four = _first_bit(data, fourth, end)
+    if at_one < 0 or at_two < 0 or at_three < 0 or at_four < 0:
+        return False
+    log = table.log
+    mask = (1 << log) - 1
+    low_one = at_one + 1
+    low_two = at_two + 1
+    low_three = at_three + 1
+    low_four = at_four + 1
+    window_one = 0
+    window_two = 0
+    window_three = 0
+    window_four = 0
+    together = max(0, min(share, size - 3 * share))
+    for i in range(together):
+        if at_one - log < low_one:
+            low_one, window_one = _window(data, first, at_one)
+        index = (window_one >> (at_one - log - low_one)) & mask
+        literals[i] = u8(table.symbols[index])
+        at_one -= int(table.bits[index])
+        if at_two - log < low_two:
+            low_two, window_two = _window(data, second, at_two)
+        index = (window_two >> (at_two - log - low_two)) & mask
+        literals[share + i] = u8(table.symbols[index])
+        at_two -= int(table.bits[index])
+        if at_three - log < low_three:
+            low_three, window_three = _window(data, third, at_three)
+        index = (window_three >> (at_three - log - low_three)) & mask
+        literals[2 * share + i] = u8(table.symbols[index])
+        at_three -= int(table.bits[index])
+        if at_four - log < low_four:
+            low_four, window_four = _window(data, fourth, at_four)
+        index = (window_four >> (at_four - log - low_four)) & mask
+        literals[3 * share + i] = u8(table.symbols[index])
+        at_four -= int(table.bits[index])
+    _huffman_lane(data, first, at_one, table, literals, together, min(size, share))
+    _huffman_lane(data, second, at_two, table, literals, share + together, min(size, 2 * share))
+    last = min(size, 3 * share)
+    _huffman_lane(data, third, at_three, table, literals, 2 * share + together, last)
+    return True
+
+
+def literals_section(
+    data: Array[u8, 1], start: int, stop: int, state: InOut[_ZstdState]
+) -> tuple[Array[u8, 1], int]:
+    """Reads a compressed block's literals section (RFC 8878, section 3.1.1.3.1) at
+    `data[start]`: raw, one byte repeated, or Huffman-coded in one or four streams. Gives the
+    literals and the position after the section, or -1 for a corrupt one."""
+    failed = (Array.zeros(0, u8), -1)
+    if start >= stop:
+        return failed
+    kind = int(data[start]) & 3
+    form = (int(data[start]) >> 2) & 3
+    if kind <= 1:
+        size = 0
+        position = start
+        if form == 0 or form == 2:
+            size = int(data[start]) >> 3
+            position += 1
+        elif form == 1:
+            if start + 2 > stop:
+                return failed
+            size = (int(data[start]) >> 4) + (int(data[start + 1]) << 4)
+            position += 2
+        else:
+            if start + 3 > stop:
+                return failed
+            size = (
+                (int(data[start]) >> 4) + (int(data[start + 1]) << 4) + (int(data[start + 2]) << 12)
+            )
+            position += 3
+        literals = Array.zeros(size, u8)
+        if kind == 0:
+            if position + size > stop:
+                return failed
+            for i in range(size):
+                literals[i] = data[position + i]
+            return (literals, position + size)
+        if position >= stop:
+            return failed
+        for i in range(size):
+            literals[i] = data[position]
+        return (literals, position + 1)
+    header_size = 3 if form <= 1 else form + 2
+    field = 10 if form <= 1 else 4 * form + 6
+    if start + header_size > stop:
+        return failed
+    header = _word(data, start, header_size, False)
+    size = (header >> 4) & ((1 << field) - 1)
+    compressed = (header >> (4 + field)) & ((1 << field) - 1)
+    position = start + header_size
+    end = position + compressed
+    if end > stop:
+        return failed
+    if kind == 2:
+        huffman, position = huffman_read(data, position, end)
+        if position < 0:
+            return failed
+        state.huffman = huffman
+        state.has_huffman = True
+    elif not state.has_huffman:
+        return failed
+    literals = Array.zeros(size, u8)
+    if form == 0:
+        if not _huffman_stream(data, position, end, state.huffman, literals):
+            return failed
+        return (literals, end)
+    if position + 6 > end:
+        return failed
+    if not _huffman_four(data, position, end, state.huffman, literals):
+        return failed
+    return (literals, end)

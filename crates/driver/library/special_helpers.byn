@@ -1,6 +1,10 @@
 """Everyday helpers for `special` (roadmap 3.18.11): the logistic function and its inverse,
 the terms of entropy, counting, and the log-sum-exp and softmax of an array.
 
+The functions of numbers here, all but `comb` and `perm`, whose keywords are not built for arrays
+yet, are `@elementwise` (decision 0073): each also takes arrays of any rank, broadcast together,
+and applies itself to every element, with no array built for the call.
+
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
@@ -11,6 +15,7 @@ from special_beta import rounding, beta, betaln, poch
 from special_incomplete_gamma import log1pmx
 
 
+@elementwise
 def expit(x: f64) -> f64:
     """The logistic sigmoid 1 / (1 + e⁻ˣ), as `scipy.special.expit`, written so that no
     exponential overflows: below 0 it is eˣ / (1 + eˣ).
@@ -27,6 +32,7 @@ def expit(x: f64) -> f64:
     return grown / (1.0 + grown)
 
 
+@elementwise
 def log_expit(x: f64) -> f64:
     """log(expit(x)), as `scipy.special.log_expit`: −log1p(e⁻ˣ) from 0 up and x − log1p(eˣ)
     below, finite where `expit` itself underflows.
@@ -42,6 +48,7 @@ def log_expit(x: f64) -> f64:
     return x - log1p(exp(x))
 
 
+@elementwise
 def logit(p: f64) -> f64:
     """The inverse of `expit`, log(p / (1 − p)), as `scipy.special.logit`. Near ½ it is
     log1p((2p − 1) / (1 − p)), whose numerator is exact, so a result near 0 keeps its digits.
@@ -59,6 +66,7 @@ def logit(p: f64) -> f64:
     return log1p((2.0 * p - 1.0) / (1.0 - p))
 
 
+@elementwise
 def xlogy(x: f64, y: f64) -> f64:
     """x log(y), and 0 when `x` is 0 and `y` is not NaN, as `scipy.special.xlogy`: the term
     0 log 0 of an entropy is 0.
@@ -74,6 +82,7 @@ def xlogy(x: f64, y: f64) -> f64:
     return x * log(y)
 
 
+@elementwise
 def xlog1py(x: f64, y: f64) -> f64:
     """x log(1 + y), and 0 when `x` is 0 and `y` is not NaN, as `scipy.special.xlog1py`.
 
@@ -88,6 +97,7 @@ def xlog1py(x: f64, y: f64) -> f64:
     return x * log1p(y)
 
 
+@elementwise
 def entr(x: f64) -> f64:
     """The entropy term −x log x, as `scipy.special.entr`: 0 at 0 and −∞ below.
 
@@ -106,6 +116,7 @@ def entr(x: f64) -> f64:
     return -inf
 
 
+@elementwise
 def rel_entr(x: f64, y: f64) -> f64:
     """The relative entropy term x log(x / y), as `scipy.special.rel_entr`: 0 when `x` is 0
     and `y` is not negative, and ∞ for a negative argument or `y` of 0 under a positive `x`.
@@ -125,6 +136,7 @@ def rel_entr(x: f64, y: f64) -> f64:
     return inf
 
 
+@elementwise
 def kl_div(x: f64, y: f64) -> f64:
     """The Kullback-Leibler divergence term x log(x / y) − x + y, as `scipy.special.kl_div`.
 
@@ -153,6 +165,7 @@ def kl_div(x: f64, y: f64) -> f64:
     return inf
 
 
+@elementwise
 def binom(n: f64, k: f64) -> f64:
     """The binomial coefficient Γ(n + 1) / (Γ(k + 1) Γ(n − k + 1)) for real `n` and `k`, as
     `scipy.special.binom`, which gives NaN for a negative whole `n`.

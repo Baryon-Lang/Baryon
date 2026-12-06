@@ -80,14 +80,14 @@ error: `Array[f64, 2]` has no method `cumsum` taking these arguments
    |
 11 |     print(g.cumsum())
    |           ^^^^^^^^^^ not defined
-   = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+   = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: `Array[f64, 1]` has no method `argmax` taking these arguments
   --> main.byn:12:11
    |
 12 |     print(a.argmax(axis=0))
    |           ^^^^^^^^^^^^^^^^ not defined
-   = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+   = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: `a` has type `Array[f64, 1]` here, found `Array[f64, 2]`
   --> main.byn:13:22

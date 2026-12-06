@@ -153,7 +153,7 @@ A comparison is one loop that writes one byte per element. A comparison of two e
 
 ### Choosing elements
 
-An array in a subscript chooses elements of a rank-1 `Array`, as in NumPy:
+An array in a subscript chooses elements of an `Array`, as in NumPy. On a rank-1 `Array`:
 
 ```python
 def main():
@@ -210,6 +210,43 @@ def main() -> None:
 For now `values` is an array, not a `list`, of exactly `a`'s element type
 (`a[mask] = counts.astype(f64)` converts one), `**=` is not built on a choice, and an array
 of text or with missing values takes one value only.
+
+#### Choosing from a matrix
+
+An `Array` of rank 2 or more takes a mask or positions too, as in NumPy (roadmap 1.14.16):
+
+```python
+def main() -> None:
+    m = Array([[1.0, -2.0, 3.0], [-4.0, 5.0, -6.0]])
+    print(m[m > 0.0])               # [1. 3. 5.]
+    print(m[m[:, 0] > 0.0])         # [[ 1. -2.  3.]]
+    print(m[[1, 0, 1]].shape)       # (3, 3)
+```
+
+- `m[mask]`, with `mask` an array of `bool`s of `m`'s rank and shape, is a rank-1 array of
+  the elements where `mask` is `True`, in row-major order: row by row, as `m` is stored.
+  A mask of another shape panics, naming the first dimension that differs, where NumPy
+  raises `IndexError`.
+- `m[rows]`, with `rows` a rank-1 mask as long as `m`'s first axis, or `i64` positions, an
+  array or a `list`, chooses whole rows: the result keeps `m`'s rank and its other lengths.
+  `m[[1, 0, 1]]` of a 2 × 3 matrix is a 3 × 3 matrix. Positions are bounds-checked against
+  the first length.
+- Each is a new array, as for a rank-1 `Array`. Cost: one allocation, a pass over the mask to
+  count, and one copy of each chosen element.
+- Assigning to a choice follows the rank-1 rules above (roadmap 1.14.18). `m[mask] = 0.0`
+  sets every chosen element, `m[mask] = values` takes a rank-1 `values` with one element for
+  each chosen element or one for all, and `m[mask] += x` changes them in place. For rows,
+  `m[rows] = values` takes `values` of `m`'s rank and other lengths, with one row for each
+  chosen row or one for all: `g[[0, 2]] = Array([[-1, -2, -3]])` sets both rows.
+- `values` of a lower rank [broadcasts](#broadcasting) over the chosen rows, as NumPy's does
+  (roadmap 1.14.20): its lengths line up with the last lengths of the rows chosen, and each is
+  that length or 1. `g[[0, 2]] = Array([-1, -2, -3])` writes one row into both, and
+  `g[[0, 2]] = Array([[7], [8]])` fills row 0 with 7 and row 2 with 8. A length that does not
+  fit panics before anything is written, naming the dimension. A row repeated among the
+  positions keeps the last row written to it, and `m[rows] op= x` changes it once, as in
+  NumPy.
+- For now a mask of a rank between 1 and the array's, which NumPy takes for the leading axes,
+  is an error, and so is a `Fixed` array.
 
 Cost: `a[positions]` is one loop and one allocation. `a[mask]` reads the mask twice, once to
 count and once to copy, so the result is allocated once at its final size. Assigning an array

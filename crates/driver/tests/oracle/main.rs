@@ -1,8 +1,11 @@
-//! Differential oracle test suite (`crates/driver/tests/oracle/`, `docs/agent-lanes.md`).
+//! Oracle differential test target (`crates/driver/tests/oracle/`, `docs/agent-lanes.md`).
 //!
-//! Each submodule compiles and runs Baryon programs via [`harness`] against pre-computed,
-//! version-pinned reference fixtures and verifies all case outcomes with [`known`].
+//! Compiles and runs Baryon programs via `baryon build` against pre-computed reference fixtures
+//! generated from trusted libraries (`SciPy`, `mpmath`, `pyarrow`, `h5py`, `netCDF4`, and
+//! `astropy.io.fits`). Discrepancies awaiting fixes in Claude's lane are recorded in each suite's
+//! `KNOWN` slice and verified through [`known::assert_oracle_results`].
 
 mod harness;
 mod known;
 mod parquet;
+mod special;

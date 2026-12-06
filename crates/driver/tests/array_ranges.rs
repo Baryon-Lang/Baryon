@@ -134,6 +134,6 @@ error: `Fixed[f64, (3,)]` has no method `astype` taking these arguments
   |
 7 |     print(Vec3(1.0, 2.0, 3.0).astype(int))
   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round` and `fill`"
+  = note: version 0 defines `copy`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round` and `fill`"
     );
 }

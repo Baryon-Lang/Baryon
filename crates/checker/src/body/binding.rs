@@ -109,8 +109,9 @@ impl<'db> Body<'db> {
 
     /// Checks the value assigned to the elements an array chooses, `a[mask] = value`: one
     /// `element`, set in every chosen element, or, for an array of numbers or `bool`s, an
-    /// array of the type `held` that `a` has, which gives each chosen element its own value,
-    /// as in `NumPy` (roadmap 1.14.11). The array is only read. `ty` is the value's type.
+    /// array of the type `held` that `a` has, or of lower rank, which gives each chosen element
+    /// or row its own value, as in `NumPy` (roadmap 1.14.11 and 1.14.20). The array is only
+    /// read. `ty` is the value's type.
     fn chosen_values(
         &mut self,
         value: NodeId,
@@ -120,7 +121,7 @@ impl<'db> Body<'db> {
         let numbers = matches!(element.kind(self.db), TypeKind::Primitive(_));
         if self.is_scalar(ty) || ty == element {
             self.expect(value, element, ty, "each chosen element holds");
-        } else if numbers && ty != held && !relations::is_open(self.db, ty) {
+        } else if numbers && !self.broadcasts_into(ty, held) && !relations::is_open(self.db, ty) {
             let message = format!(
                 "the chosen elements take one `{}` or an `{}`, found `{}`",
                 self.show(element),
@@ -143,6 +144,22 @@ impl<'db> Body<'db> {
                 "not a single value",
                 Some("every chosen element is set to the same value, as in `a[a < 0.0] = 0.0`"),
             );
+        }
+    }
+
+    /// Whether an array of type `ty` can be written into chosen units of type `held`: the
+    /// same type, or an array of the same element and a lower rank, which broadcasts over the
+    /// leading dimensions as `NumPy`'s does, `m[rows] = row` (roadmap 1.14.20).
+    fn broadcasts_into(&self, ty: Type<'db>, held: Type<'db>) -> bool {
+        match (ty.kind(self.db), held.kind(self.db)) {
+            (
+                TypeKind::Array { element, rank },
+                TypeKind::Array {
+                    element: wanted,
+                    rank: target_rank,
+                },
+            ) => element == wanted && rank <= target_rank,
+            _ => ty == held,
         }
     }
 

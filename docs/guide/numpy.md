@@ -182,11 +182,12 @@ names, imported from `math` rather than called as `np.sin`
 | `a[i, j]`, `a[-1]` | the same | A negative index works only as a literal. A negative index computed at run time panics |
 | `a[i]` past the end | panics with the index and the length | NumPy raises `IndexError`; both stop |
 | `a[1:5]` past the end | panics | NumPy shortens the slice silently |
+| `np.array(rows)`, `rows` a list of lists | `Array(rows)` | A ragged `rows` panics where NumPy raises `ValueError`; an empty `rows` gives shape `(0, 0)` where NumPy gives `(0,)` |
 | `v = a[:, 0]`, kept | `v = a[:, 0].copy()` | A view cannot be kept in a name yet; pass it or use it directly |
 | `x[:, None] - x[None, :]` | the same | `x[None]` is written `x[None, :]` |
-| `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same, on a rank-1 array | A mask or positions on a two-dimensional array are not built |
+| `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same | On a matrix or higher, `m[m > 0.0]` and `m[[3, 0]]` choose as in NumPy, to read or assign, with values broadcast over the rows |
 | `a[mask] = b`, `a[mask] += 1.0`, `a[[0, 0]] += 1` | the same, on a rank-1 array | `b` is an array of `a`'s element type; a repeated position is changed once, as in NumPy |
-| `np.concatenate([a, b])`, `np.stack([a, b])` | `Array.concatenate([a, b])`, `Array.stack([a, b])` | Rank-1 arrays only, of one element type ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
+| `np.concatenate([a, b], axis=1)`, `np.stack([a, b])` | `Array.concatenate([a, b], axis=1)`, `Array.stack([a, b])` | Arrays of one element type and one rank, written out in the list; the axis is a constant ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
 | `a.T`, `a.reshape(...)` | not built | Copy the elements with a loop into an array of the new shape |
 
 Every index is checked in every build, and the compiler removes the check from a loop when it
@@ -227,8 +228,9 @@ checked 1 file(s): 1 error(s)
 | `a + b`, `2.0 * a`, `a ** 2`, `a += b` | the same, with NumPy's broadcasting |
 | `a > 0.0`, `(a > 0.0) & (b < 1.0)`, `~mask` | the same |
 | `np.sin(a)`, `np.exp(a)`, `np.abs(a)` | `sin(a)`, `exp(a)`, `abs(a)`, with `sin` and `exp` imported from `math`; `floor(a)` gives `int`s, where NumPy's gives floats |
-| `a.sum()`, `a.mean()`, `a.std(ddof=1)`, `a.min()`, `a.max()` | the same, with NumPy's bits |
-| `a.sum(axis=0)`, `a.mean(axis=1)` | the same, one axis at a time |
+| `a.sum()`, `a.prod()`, `a.mean()`, `a.std(ddof=1)`, `a.min()`, `a.max()` | the same, with NumPy's bits; an integer `prod` past the type's range panics where NumPy wraps |
+| `a.sum(axis=0)`, `a.prod(axis=0)`, `a.mean(axis=1)`, `a.sum(axis=(0, 1))` | the same, with NumPy's bits |
+| `a.sum(axis=1, keepdims=True)` | the same, with `keepdims` written `True` or `False` |
 | `a @ b`, `a.dot(b)` | the same |
 | `np.clip(a, 0.0, 1.0)`, `np.round(a, 2)`, `np.nonzero(a)` | `a.clip(0.0, 1.0)`, `a.round(2)`, `a.nonzero()`, with NumPy's bits |
 | `np.argsort(a)`, `np.unique(a)` | `a.argsort()`, and `a.unique()`, which keeps first-appearance order where NumPy's sorts |
@@ -249,12 +251,8 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 
 | NumPy | Write instead |
 | --- | --- |
-| `np.abs(a)` of an integer array | A loop; for the largest magnitude, `max(a.max(), -a.min())` |
-| `a.T`, `a.reshape(...)`, `np.concatenate` and `np.stack` of matrices | A loop into an array of the new shape |
-| `np.array(rows)` with `rows` a list of lists in a variable | Write the lists out in the call, or `Array.zeros(shape)`, then one row at a time |
+| `a.T`, `a.reshape(...)` | A loop into an array of the new shape |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
-| `a[mask]` on two dimensions | A loop over the rows |
-| `a.sum(axis=(0, 1))`, `keepdims=True` | One axis at a time |
 | `rng.normal()`, `rng.integers()` | `Philox.uniform()` only, for now |
 
 A loop is not the slow path here that it is in Python: it compiles to machine code, as the

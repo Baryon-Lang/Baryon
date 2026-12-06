@@ -124,48 +124,50 @@ def choices(a: InOut[Array[f64, 1]], order: Array[i64, 1]) -> Array[f64, 1]:
     assert_eq!(check_one(program), "");
 }
 
-/// A mask on a matrix, positions that are floats, an array among several indices, a choice
-/// from a list, and an array or a `str` assigned to a choice are errors.
+/// A mask of another rank than the array's and not rank 1, positions that are floats, an array
+/// among several indices, a choice from a list, an array or a `str` assigned to a choice, and
+/// a row assigned to rows chosen from a matrix, which take a matrix, are errors.
 #[test]
 fn choice_mistakes_are_reported() {
     let program = r#"
-def mistakes(a: InOut[Array[f64, 1]], grid: Array[f64, 2]):
-    b = grid[grid > 0.0]
+def mistakes(a: InOut[Array[f64, 1]], grid: InOut[Array[f64, 2]]):
+    b = grid[Array([[[True]]])]
     c = a[Array([1.0])]
     d = a[a < 0.0, 1]
     e = [1, 2][Array([0])]
     a[a > 5.0] = [1.0]
     a[a > 5.0] = "x"
+    grid[[0]] = a > 1.0
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: `Array[f64, 2]` cannot be indexed by `Array[bool, 2]`
+        r#"error: `Array[f64, 2]` cannot be indexed by `Array[bool, 3]`
  --> main.byn:2:9
   |
-2 |     b = grid[grid > 0.0]
-  |         ^^^^^^^^^^^^^^^^ not a choice of elements
-  = note: a rank-1 `Array` takes one rank-1 array: a mask of `bool`s, `a[a > 0.0]`, or `i64` positions, `a[order]`
+2 |     b = grid[Array([[[True]]])]
+  |         ^^^^^^^^^^^^^^^^^^^^^^^ not a choice of elements
+  = note: an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a rank-1 mask or `i64` positions choosing along its first axis, `a[order]`
 
 error: `Array[f64, 1]` cannot be indexed by `Array[f64, 1]`
  --> main.byn:3:9
   |
 3 |     c = a[Array([1.0])]
   |         ^^^^^^^^^^^^^^^ not a choice of elements
-  = note: a rank-1 `Array` takes one rank-1 array: a mask of `bool`s, `a[a > 0.0]`, or `i64` positions, `a[order]`
+  = note: an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a rank-1 mask or `i64` positions choosing along its first axis, `a[order]`
 
 error: `Array[f64, 1]` cannot be indexed by `Array[bool, 1]`
  --> main.byn:4:9
   |
 4 |     d = a[a < 0.0, 1]
   |         ^^^^^^^^^^^^^ not a choice of elements
-  = note: a rank-1 `Array` takes one rank-1 array: a mask of `bool`s, `a[a > 0.0]`, or `i64` positions, `a[order]`
+  = note: an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a rank-1 mask or `i64` positions choosing along its first axis, `a[order]`
 
 error: `list[i64]` cannot be indexed by `Array[i64, 1]`
  --> main.byn:5:9
   |
 5 |     e = [1, 2][Array([0])]
   |         ^^^^^^^^^^^^^^^^^^ not a choice of elements
-  = note: a rank-1 `Array` takes one rank-1 array: a mask of `bool`s, `a[a > 0.0]`, or `i64` positions, `a[order]`
+  = note: an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a rank-1 mask or `i64` positions choosing along its first axis, `a[order]`
 
 error: the chosen elements take one `f64` or an `Array[f64, 1]`, found `list[f64]`
  --> main.byn:6:18
@@ -178,7 +180,14 @@ error: expected `f64`, found `str`
  --> main.byn:7:18
   |
 7 |     a[a > 5.0] = "x"
-  |                  ^^^ each chosen element holds `f64`"#
+  |                  ^^^ each chosen element holds `f64`
+
+error: the chosen elements take one `f64` or an `Array[f64, 2]`, found `Array[bool, 1]`
+ --> main.byn:8:17
+  |
+8 |     grid[[0]] = a > 1.0
+  |                 ^^^^^^^ neither of them
+  = note: one value sets every chosen element, `a[a < 0.0] = 0.0`; an array of the same element type gives each its own"#
     );
 }
 
@@ -201,7 +210,7 @@ def sorting(grid: Array[f64, 2], waves: Array[complex, 1], prices: Array[f64, 1]
   |
 2 |     a = grid.argsort()
   |         ^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: `argsort` needs elements with an order, found `Array[complex128, 1]`
  --> main.byn:3:9
@@ -214,14 +223,14 @@ error: `Array[f64, 1]` has no method `argsort` taking these arguments
   |
 4 |     c = prices.argsort(kind="stable")
   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: `Array[f64, 1]` has no method `argsort` taking these arguments
  --> main.byn:5:9
   |
 5 |     d = prices.argsort(0)
   |         ^^^^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: expected `f64`, found `Array[i64, 1]`
  --> main.byn:6:18
@@ -253,7 +262,7 @@ fn unique_and_nunique_are_typed_and_report_mistakes() {
   |
 6 |     a = grid.unique()
   |         ^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: `nunique` needs elements with an order, found `Array[complex128, 1]`
  --> main.byn:7:9
@@ -266,7 +275,7 @@ error: `Array[i32, 1]` has no method `unique` taking these arguments
   |
 8 |     c = days.unique(False)
   |         ^^^^^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: expected `f64`, found `Array[i32, 1]`
  --> main.byn:9:18
