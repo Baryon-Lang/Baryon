@@ -99,3 +99,22 @@ holds one type of value, and `method=` already picks an overload (point 1's cons
 
 - A SciPy call with `options=` is rewritten by hand, key for keyword.
 - An option another method takes is a compile error, where SciPy warns that it is unknown.
+
+## Amendment, 2026-12-06: SLSQP takes one function per kind of constraint
+
+The chief designer chose this on 2026-12-06 at 17:35 UTC (card 88, "One function per kind of
+constraint"). It settles point 5. SciPy 1.18 takes SLSQP's constraints as a list of dicts,
+`{"type": "ineq" or "eq", "fun": g, "args": ...}`, or as `NonlinearConstraint` objects, and
+[decision 0026](0026-functions-as-arguments.md) rules out storing a function in a struct, list
+or dict.
+
+1. **`minimize` takes `ineq=` and `eq=` functions.** With SLSQP, `minimize` takes an `ineq=`
+   function and an `eq=` function, each returning an array of its constraints. The language
+   does not change.
+2. **SciPy's list of dicts is rewritten by hand.** The reference says so.
+
+### Consequences
+
+- A SciPy call with `constraints=[...]` is rewritten as one `ineq=` function and one `eq=`
+  function.
+- SciPy's dict form could be added beside it later, if stored functions are ever built.
