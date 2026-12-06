@@ -9,6 +9,12 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Installing has its own page, [Install Baryon](docs/guide/install.md): numbered steps to copy
+  and paste for macOS and for Linux, a build from source, a first program that proves the
+  install, updating, removing and troubleshooting. [Coding Baryon in VS Code](docs/guide/vscode.md)
+  now starts from a downloaded `baryon`: where to find the full path for **Baryon: Path**, how
+  to run a program from the editor's own terminal with `baryon run .`, and what to check when
+  the terminal still shows an error you have fixed (roadmap 0.8.19).
 - `a.T` and `a.reshape(n, m)` are views of the array, as in NumPy: they copy nothing, and
   writing through one changes `a`, so `a.T @ a` and `flat.reshape(2, 3)[1, :] = 0.0` work as
   NumPy's do. Like a slice, a view is kept in a name only as a copy, `a.T.copy()`. Lengths that

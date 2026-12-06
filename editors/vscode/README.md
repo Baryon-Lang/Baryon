@@ -8,12 +8,12 @@ its shape are in [decision 0025](../../docs/decisions/0025-vscode-extension.md).
 
 ## Install
 
-[Coding Baryon in VS Code](../../docs/guide/vscode.md) is the step-by-step setup for testers,
-from building `baryon` to running a first program; this section is the short version.
+[Coding Baryon in VS Code](../../docs/guide/vscode.md) is the step-by-step setup, from
+downloading the extension to running a first program; this section is the short version.
 
 The extension is not on the Visual Studio Marketplace yet. Install it from a `.vsix` file, a
-packaged extension. From 0.4.0 on, the release workflow packages it and attaches it to every
-[release](https://github.com/Baryon-Lang/Baryon/releases), so you can skip step 1 and download it.
+packaged extension. Every [release](https://github.com/Baryon-Lang/Baryon/releases) has one
+attached, `baryon-<version>.vsix`; download it and skip step 1.
 
 1. Package it. This needs [Node.js](https://nodejs.org/) 18 or later, and only on the machine
    that packages it:
@@ -29,9 +29,8 @@ packaged extension. From 0.4.0 on, the release workflow packages it and attaches
    to `package.json`, with those packages inside it (about 470 KB). Git ignores both.
 2. In VS Code, open the Extensions view, choose **Install from VSIX...** in its `...` menu, and
    pick the file. From a terminal, `code --install-extension baryon-0.3.0.vsix` does the same.
-3. Install `baryon` so VS Code can run it: build it as
-   [The `baryon` command](../../docs/reference/commands.md) says, and put it on your `PATH` or set
-   `baryon.path` (below).
+3. Install `baryon` as [Install Baryon](../../docs/guide/install.md) says, and set `baryon.path`
+   (below) to its full path, which `command -v baryon` prints.
 4. Open the folder of a Baryon package, the folder holding its `.byn` files, with **File > Open
    Folder**, and open any `.byn` file. The language picker in the bottom right of the window shows
    **Baryon**, and errors are underlined and listed in the Problems view.
@@ -87,7 +86,7 @@ Microsoft's C/C++ extension stop at `.byn` lines and step through them; the
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `baryon.path` | `baryon` | The program run as `baryon lsp`. A bare name is looked up on `PATH`; give a full path, such as `/Users/you/Baryon/target/release/baryon`, if `baryon` is not on it. Reload the window after changing it |
+| `baryon.path` | `baryon` | The program run as `baryon lsp`. A bare name is looked up on `PATH`; give a full path, such as `/Users/you/.local/baryon/baryon`, if `baryon` is not on it. Reload the window after changing it |
 
 If the server cannot start, VS Code shows one error naming `baryon.path`, and highlighting keeps
 working. If the server crashes, the client restarts it, up to four times in three minutes.

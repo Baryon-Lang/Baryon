@@ -10,11 +10,14 @@ sidebar and search. It opens on [Learn Baryon](guide/learn.md), which shows a fi
 says where a newcomer, a Python programmer, and a NumPy, pandas or SciPy user should start.
 `cargo xtask learn-site` builds it, and the `learn.yml` workflow publishes it from `main`.
 
+[Install Baryon](guide/install.md) comes first: numbered steps for macOS and Linux, from a
+download or from source, a first program to prove the install, and troubleshooting.
+
 How to code in Baryon is taught by eight guide pages, read in order. CI runs every step of each
 as written, so every program in them builds and prints what the page shows.
 
-1. The [beginner's guide](guide/README.md) installs `baryon`, runs a first program, lets the
-   compiler catch a mistake, simulates a mass on a spring and tests it.
+1. The [beginner's guide](guide/README.md) runs a first program, lets the compiler catch a
+   mistake, simulates a mass on a spring and tests it.
 2. [A tour of the language](guide/language-tour.md) covers values, strings and collections,
    structs, enums and unions, generics and traits, who owns a value, errors and modules.
 3. [Arrays and numbers](guide/arrays-and-numbers.md) covers `Array`, parallel and vector loops,

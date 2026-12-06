@@ -19,12 +19,10 @@ options are `--release`, `--blas`, `--timings`, `-k` for `test` and `--run` for 
 
 ## Installing
 
-Each release has prebuilt archives for Linux on x86_64 and macOS on Apple silicon, holding
-`baryon` and `libruntime.a` together; the
-[beginner's guide](../guide/README.md#download-a-prebuilt-baryon) says how to download, check and
-install one. On any other system, or to follow `main`, `baryon` is built from this repository
-with the pinned Rust toolchain
-([rustup](https://rustup.rs) installs it on first use):
+[Install Baryon](../guide/install.md) has the steps: a prebuilt download for Linux on x86_64 and
+macOS on Apple silicon, holding `baryon` and `libruntime.a` together, or a build from source. On
+any other system, or to follow `main`, `baryon` is built from this repository with the pinned
+Rust toolchain ([rustup](https://rustup.rs) installs it on first use):
 
 ```sh
 cargo build --package driver --package runtime
@@ -60,6 +58,11 @@ that directory, at any depth, and each file is a module named by its path:
 
 A program starts at the function `main` in the file `main.byn` at the package's root; `build` and
 `run` need it, and `check`, `test` and `doc` do not.
+
+The directory is a path, relative to where the command is typed or absolute. Inside the package's
+own directory it is `.`, as in `baryon run .`. A file is not accepted: `baryon run main.byn`
+stops with `baryon: main.byn: Not a directory`. Every command reads the files as they are on
+disk, so save an edit in your editor before running one.
 
 ## Exit status
 
