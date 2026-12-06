@@ -47,8 +47,9 @@ def main() -> None:
 }
 
 /// The values are one number, or an array or `list` of the array's own element type: another
-/// element type, in an array or a `list`, and a matrix are errors, an array with missing values takes one value only, and an
-/// in-place operator that would change the element type is the error it is on a whole array.
+/// element type, in an array or a `list`, and a matrix are errors, an array with missing values
+/// takes one value only, and an in-place operator that would change the element type is the
+/// error it is on a whole array.
 #[test]
 fn what_a_choice_does_not_take_is_an_error() {
     let program = r"
