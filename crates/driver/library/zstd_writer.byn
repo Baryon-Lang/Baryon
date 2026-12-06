@@ -1,0 +1,325 @@
+"""Internal file of `compression.zstd` (decision 0049): what its encoder writes a frame with.
+The forward bit writer, length-limited Huffman code lengths, the codes of literal and match
+lengths, and the FSE encoding tables with their normalized counts. A program cannot import
+this file.
+"""
+
+from zstd_tables import fse_predefined as _fse_predefined
+from zstd_tables import highest_bit as _highest_bit
+
+
+class Writer(Struct):
+    """A bit stream being written, as Zstandard writes its forward streams: bits go into
+    `buffer` lowest first and leave as whole bytes into the first `length` bytes of `data`,
+    which doubles when it fills."""
+
+    data: Array[u8, 1]
+    length: int  # bytes written to `data`
+    buffer: int  # bits not yet written, the first lowest
+    count: int  # how many bits `buffer` holds, less than 8 between calls
+
+
+def align(writer: InOut[Writer]):
+    """Pads the stream with zero bits to the next byte boundary."""
+    if writer.count > 0:
+        put(writer, 0, 8 - writer.count)
+
+
+def limited_lengths(counts: Array[int, 1], size: int, limit: int) -> Array[i32, 1]:
+    """Huffman code lengths of at most `limit` bits for symbols with frequencies
+    `counts[0:size]`, 0 for an unused symbol. At least two symbols get a code, as zlib ensures,
+    since a decoder needs a code of at least one bit. The tree is built from frequencies in
+    order; lengths past the limit are then pulled in and the Kraft sum restored by lengthening
+    the next-deepest codes, as miniz does, and the shortest codes go to the most frequent
+    symbols."""
+    lengths = Array.zeros(size, i32)
+    used: list[int] = []
+    for symbol in range(size):
+        if counts[symbol] > 0:
+            used.append(symbol)
+    forced = 0
+    while len(used) < 2:
+        if counts[forced] == 0:
+            used.append(forced)
+        forced += 1
+    n = len(used)
+    # Leaves sorted by frequency (then symbol), smallest first: an insertion sort of at most
+    # 286 symbols.
+    order = Array.zeros(n, int)
+    weights = Array.zeros(2 * n, int)
+    for i in range(n):
+        symbol = used[i]
+        weight = counts[symbol] if counts[symbol] > 0 else 1
+        j = i
+        while j > 0 and weights[j - 1] > weight:
+            weights[j] = weights[j - 1]
+            order[j] = order[j - 1]
+            j -= 1
+        weights[j] = weight
+        order[j] = symbol
+    # Two-queue Huffman: leaves 0..n-1 in order, internal nodes n..2n-2 in the order made.
+    parents = Array.zeros(2 * n, int)
+    leaf = 0
+    node = n
+    for made in range(n, 2 * n - 1):
+        children = Array.zeros(2, int)
+        for k in range(2):
+            if leaf < n and (node >= made or weights[leaf] <= weights[node]):
+                children[k] = leaf
+                leaf += 1
+            else:
+                children[k] = node
+                node += 1
+        weights[made] = weights[children[0]] + weights[children[1]]
+        parents[children[0]] = made
+        parents[children[1]] = made
+    depths = Array.zeros(2 * n, int)
+    for i in range(2 * n - 3, -1, -1):
+        depths[i] = depths[parents[i]] + 1
+    counts_by_length = Array.zeros(64, int)
+    for i in range(n):
+        counts_by_length[depths[i]] += 1
+    for length in range(limit + 1, 64):
+        counts_by_length[limit] += counts_by_length[length]
+        counts_by_length[length] = 0
+    total = 0
+    for length in range(1, limit + 1):
+        total += counts_by_length[length] << (limit - length)
+    while total != (1 << limit):
+        counts_by_length[limit] -= 1
+        for length in range(limit - 1, 0, -1):
+            if counts_by_length[length] > 0:
+                counts_by_length[length] -= 1
+                counts_by_length[length + 1] += 2
+                break
+        total -= 1
+    # The least frequent leaves take the longest lengths.
+    i = 0
+    for length in range(limit, 0, -1):
+        for _ in range(counts_by_length[length]):
+            lengths[order[i]] = i32(length)
+            i += 1
+    return lengths
+
+
+def multiply32(a: int, b: int) -> int:
+    """`a * b` modulo 2 ** 32 for `a` and `b` below 2 ** 32, in 16-bit halves of `a` so no
+    product passes 2 ** 63, which would overflow a debug build."""
+    low = (a & 65535) * b
+    high = (((a >> 16) * b) & 65535) << 16
+    return (low + high) & 0xFFFFFFFF
+
+
+def put(writer: InOut[Writer], value: int, n: int):
+    """Writes the `n` lowest bits of `value`, at most 16, lowest first."""
+    writer.buffer = writer.buffer | (value << writer.count)
+    writer.count += n
+    if writer.length + 3 > len(writer.data):
+        grown = Array.zeros(2 * len(writer.data) + 16, u8)
+        for i in range(writer.length):
+            grown[i] = writer.data[i]
+        writer.data = grown
+    while writer.count >= 8:
+        writer.data[writer.length] = u8(writer.buffer & 255)
+        writer.length += 1
+        writer.buffer = writer.buffer >> 8
+        writer.count -= 8
+
+
+class Sequences(Struct):
+    """A Zstandard block's sequences as the encoder gathers them: each copies `literal_lengths`
+    literals, then `match_lengths` bytes from the offset its Offset_Value names."""
+
+    literal_lengths: Array[i32, 1]
+    match_lengths: Array[i32, 1]
+    offsets: Array[
+        i32, 1
+    ]  # each sequence's Offset_Value: the offset plus 3, or 1 to repeat the last
+    count: int
+
+
+def literal_code(length: int) -> int:
+    """The literal-length code, 0 to 35, of a literal length (RFC 8878, section 3.1.1.3.2.1)."""
+    if length < 16:
+        return length
+    if length < 64:
+        lengths = [16, 18, 20, 22, 24, 28, 32, 40, 48]
+        code = 16
+        for k in range(1, 9):
+            if length >= lengths[k]:
+                code = 16 + k
+        return code
+    return 19 + _highest_bit(length)
+
+
+def match_code(length: int) -> int:
+    """The match-length code, 0 to 52, of a match length from 3 (RFC 8878, section
+    3.1.1.3.2.1)."""
+    if length < 35:
+        return length - 3
+    if length < 131:
+        lengths = [35, 37, 39, 41, 43, 47, 51, 59, 67, 83, 99]
+        code = 32
+        for k in range(1, 11):
+            if length >= lengths[k]:
+                code = 32 + k
+        return code
+    return 36 + _highest_bit(length - 3)
+
+
+def fse_encoder(
+    counts: Array[i32, 1], symbol_count: int, log: int
+) -> tuple[Array[i32, 1], Array[int, 1], Array[int, 1]]:
+    """The FSE encoding tables for normalized counts, mirroring the decoding table's spread, as
+    zstd's `FSE_buildCTable`: the state table, then each symbol's `deltaNbBits` and
+    `deltaFindState`."""
+    size = 1 << log
+    spread = Array.zeros(size, i32)
+    cumulative = Array.zeros(symbol_count + 1, int)
+    high = size - 1
+    for symbol in range(symbol_count):
+        if counts[symbol] == -1:
+            cumulative[symbol + 1] = cumulative[symbol] + 1
+            spread[high] = i32(symbol)
+            high -= 1
+        else:
+            cumulative[symbol + 1] = cumulative[symbol] + int(counts[symbol])
+    step = (size >> 1) + (size >> 3) + 3
+    position = 0
+    for symbol in range(symbol_count):
+        for _ in range(int(counts[symbol])):
+            spread[position] = i32(symbol)
+            position = (position + step) & (size - 1)
+            while position > high:
+                position = (position + step) & (size - 1)
+    states = Array.zeros(size, i32)
+    next = cumulative.copy()
+    for u in range(size):
+        symbol = int(spread[u])
+        states[next[symbol]] = i32(size + u)
+        next[symbol] += 1
+    delta_bits = Array.zeros(symbol_count, int)
+    delta_states = Array.zeros(symbol_count, int)
+    total = 0
+    for symbol in range(symbol_count):
+        count = int(counts[symbol])
+        if count == 0:
+            delta_bits[symbol] = ((log + 1) << 16) - size
+        elif count == -1 or count == 1:
+            delta_bits[symbol] = (log << 16) - size
+            delta_states[symbol] = total - 1
+            total += 1
+        else:
+            out = log - _highest_bit(count - 1)
+            delta_bits[symbol] = (out << 16) - (count << out)
+            delta_states[symbol] = total - count
+            total += count
+    return (states, delta_bits, delta_states)
+
+
+def fse_start(
+    states: Array[i32, 1], delta_bits: Array[int, 1], delta_states: Array[int, 1], symbol: int
+) -> int:
+    """The encoder's state before the last symbol it encodes (the first the decoder reads), as
+    zstd's `FSE_initCState2`."""
+    out = (delta_bits[symbol] + (1 << 15)) >> 16
+    value = (out << 16) - delta_bits[symbol]
+    return int(states[(value >> out) + delta_states[symbol]])
+
+
+def fse_encode(
+    writer: InOut[Writer],
+    state: int,
+    states: Array[i32, 1],
+    delta_bits: Array[int, 1],
+    delta_states: Array[int, 1],
+    symbol: int,
+) -> int:
+    """Encodes `symbol` from `state`, writing the bits the decoder reads to reach `state`;
+    gives the new state."""
+    out = (state + delta_bits[symbol]) >> 16
+    put(writer, state & ((1 << out) - 1), out)
+    return int(states[(state >> out) + delta_states[symbol]])
+
+
+def predefined_counts(kind: int) -> Array[i32, 1]:
+    """The predefined normalized counts of RFC 8878, section 3.1.1.3.2.2, as `_fse_predefined`
+    holds them: `kind` 0 literal lengths, 1 offsets, 2 match lengths."""
+    values = [
+        4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 1,
+        1, -1, -1, -1, -1,
+    ]
+    if kind == 1:
+        values = [
+            1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1,
+            -1,
+        ]
+    elif kind == 2:
+        values = [
+            1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1,
+        ]
+    counts = Array.zeros(len(values), i32)
+    for i in range(len(values)):
+        counts[i] = i32(values[i])
+    return counts
+
+
+def normalized(
+    frequencies: Array[int, 1], symbol_count: int, total: int, log: int
+) -> Array[i32, 1]:
+    """Frequencies scaled to sum to 2 ** log, every used symbol at least 1, the most frequent
+    taking up the rounding, for an FSE table of the block's own statistics. Gives counts all 0
+    when that leaves the most frequent below 1, so the caller keeps the predefined table."""
+    size = 1 << log
+    counts = Array.zeros(symbol_count, i32)
+    largest = 0
+    sum = 0
+    for symbol in range(symbol_count):
+        if frequencies[symbol] > 0:
+            scaled = (frequencies[symbol] * size + total // 2) // total
+            if scaled < 1:
+                scaled = 1
+            counts[symbol] = i32(scaled)
+            sum += scaled
+            if frequencies[symbol] > frequencies[largest]:
+                largest = symbol
+    adjusted = int(counts[largest]) + size - sum
+    if adjusted < 1:
+        return Array.zeros(symbol_count, i32)
+    counts[largest] = i32(adjusted)
+    return counts
+
+
+def write_counts(writer: InOut[Writer], counts: Array[i32, 1], symbol_count: int, log: int):
+    """Writes an FSE table description (RFC 8878, section 4.1.1) of normalized counts, as
+    zstd's `FSE_writeNCount`: the accuracy log, then each count in a variable number of bits,
+    runs of zeros as 2-bit repeat flags, padded to a whole byte."""
+    put(writer, log - 5, 4)
+    remaining = (1 << log) + 1
+    threshold = 1 << log
+    width = log + 1
+    symbol = 0
+    previous_zero = False
+    while symbol < symbol_count and remaining > 1:
+        if previous_zero:
+            start = symbol
+            while symbol < symbol_count and counts[symbol] == 0:
+                symbol += 1
+            while symbol >= start + 3:
+                put(writer, 3, 2)
+                start += 3
+            put(writer, symbol - start, 2)
+        count = int(counts[symbol])
+        symbol += 1
+        largest = 2 * threshold - 1 - remaining
+        remaining -= count if count >= 0 else -count
+        count += 1
+        if count >= threshold:
+            count += largest
+        put(writer, count, width - 1 if count < largest else width)
+        previous_zero = count == 1
+        while remaining < threshold:
+            width -= 1
+            threshold = threshold >> 1
+    align(writer)

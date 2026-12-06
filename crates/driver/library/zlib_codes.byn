@@ -1,0 +1,191 @@
+"""Internal file of `zlib` (decision 0049): what its encoder writes a DEFLATE stream with. The
+bit writer, the symbols of match lengths and distances, length-limited Huffman code lengths
+and the codes they give (RFC 1951, section 3.2). A program cannot import this file.
+"""
+
+from zlib_inflate import reverse as _reverse
+
+
+class Writer(Struct):
+    """A DEFLATE bit stream being written: bits go into `buffer` lowest first and leave as whole
+    bytes into the first `length` bytes of `data`, which doubles when it fills."""
+
+    data: Array[u8, 1]
+    length: int  # bytes written to `data`
+    buffer: int  # bits not yet written, the first lowest
+    count: int  # how many bits `buffer` holds, less than 8 between calls
+
+
+class Block(Struct):
+    """The symbols of the block being gathered: a literal byte has distance 0, a match its
+    length (3 to 258) and distance (1 to 32768). Frequencies are counted as symbols arrive."""
+
+    lengths: Array[i32, 1]  # a literal's byte, or a match's length
+    distances: Array[i32, 1]  # 0 for a literal, or a match's distance
+    count: int  # symbols gathered
+    start: int  # the input position of the block's first byte
+    literal_counts: Array[int, 1]  # frequency of each literal/length symbol, 286 of them
+    distance_counts: Array[int, 1]  # frequency of each distance code, 30 of them
+
+
+def put(writer: InOut[Writer], value: int, n: int):
+    """Writes the `n` lowest bits of `value`, at most 16, lowest first."""
+    writer.buffer = writer.buffer | (value << writer.count)
+    writer.count += n
+    if writer.length + 3 > len(writer.data):
+        grown = Array.zeros(2 * len(writer.data) + 16, u8)
+        for i in range(writer.length):
+            grown[i] = writer.data[i]
+        writer.data = grown
+    while writer.count >= 8:
+        writer.data[writer.length] = u8(writer.buffer & 255)
+        writer.length += 1
+        writer.buffer = writer.buffer >> 8
+        writer.count -= 8
+
+
+def align(writer: InOut[Writer]):
+    """Pads the stream with zero bits to the next byte boundary."""
+    if writer.count > 0:
+        put(writer, 0, 8 - writer.count)
+
+
+def length_symbol(length: int) -> int:
+    """The literal/length symbol, 257 to 285, of a match length from 3 to 258."""
+    if length == 258:
+        return 285
+    if length < 11:
+        return 254 + length
+    extra = 1
+    while (8 << extra) + 3 <= length:
+        extra += 1
+    # Each extra-bit group of four symbols starts at length 3 + 4 * 2 ** extra.
+    group_start = (4 << extra) + 3
+    return 261 + 4 * extra + (length - group_start) // (1 << extra)
+
+
+def distance_code(distance: int) -> int:
+    """The distance code, 0 to 29, of a distance from 1 to 32768."""
+    if distance <= 4:
+        return distance - 1
+    extra = 1
+    while (4 << extra) < distance:
+        extra += 1
+    group_start = (2 << extra) + 1
+    return 2 + 2 * extra + (distance - group_start) // (1 << extra)
+
+
+def limited_lengths(counts: Array[int, 1], size: int, limit: int) -> Array[i32, 1]:
+    """Huffman code lengths of at most `limit` bits for symbols with frequencies
+    `counts[0:size]`, 0 for an unused symbol. At least two symbols get a code, as zlib ensures,
+    since a decoder needs a code of at least one bit. The tree is built from frequencies in
+    order; lengths past the limit are then pulled in and the Kraft sum restored by lengthening
+    the next-deepest codes, as miniz does, and the shortest codes go to the most frequent
+    symbols."""
+    lengths = Array.zeros(size, i32)
+    used: list[int] = []
+    for symbol in range(size):
+        if counts[symbol] > 0:
+            used.append(symbol)
+    forced = 0
+    while len(used) < 2:
+        if counts[forced] == 0:
+            used.append(forced)
+        forced += 1
+    n = len(used)
+    # Leaves sorted by frequency (then symbol), smallest first: an insertion sort of at most
+    # 286 symbols.
+    order = Array.zeros(n, int)
+    weights = Array.zeros(2 * n, int)
+    for i in range(n):
+        symbol = used[i]
+        weight = counts[symbol] if counts[symbol] > 0 else 1
+        j = i
+        while j > 0 and weights[j - 1] > weight:
+            weights[j] = weights[j - 1]
+            order[j] = order[j - 1]
+            j -= 1
+        weights[j] = weight
+        order[j] = symbol
+    # Two-queue Huffman: leaves 0..n-1 in order, internal nodes n..2n-2 in the order made.
+    parents = Array.zeros(2 * n, int)
+    leaf = 0
+    node = n
+    for made in range(n, 2 * n - 1):
+        children = Array.zeros(2, int)
+        for k in range(2):
+            if leaf < n and (node >= made or weights[leaf] <= weights[node]):
+                children[k] = leaf
+                leaf += 1
+            else:
+                children[k] = node
+                node += 1
+        weights[made] = weights[children[0]] + weights[children[1]]
+        parents[children[0]] = made
+        parents[children[1]] = made
+    depths = Array.zeros(2 * n, int)
+    for i in range(2 * n - 3, -1, -1):
+        depths[i] = depths[parents[i]] + 1
+    counts_by_length = Array.zeros(64, int)
+    for i in range(n):
+        counts_by_length[depths[i]] += 1
+    for length in range(limit + 1, 64):
+        counts_by_length[limit] += counts_by_length[length]
+        counts_by_length[length] = 0
+    total = 0
+    for length in range(1, limit + 1):
+        total += counts_by_length[length] << (limit - length)
+    while total != (1 << limit):
+        counts_by_length[limit] -= 1
+        for length in range(limit - 1, 0, -1):
+            if counts_by_length[length] > 0:
+                counts_by_length[length] -= 1
+                counts_by_length[length + 1] += 2
+                break
+        total -= 1
+    # The least frequent leaves take the longest lengths.
+    i = 0
+    for length in range(limit, 0, -1):
+        for _ in range(counts_by_length[length]):
+            lengths[order[i]] = i32(length)
+            i += 1
+    return lengths
+
+
+def huffman_codes(lengths: Array[i32, 1]) -> Array[i32, 1]:
+    """The canonical codes (RFC 1951, section 3.2.2) of a set of code lengths, each with its bits
+    reversed, since codes are written from their first bit and the stream from the lowest."""
+    counts = Array.zeros(16, int)
+    for symbol in range(len(lengths)):
+        counts[int(lengths[symbol])] += 1
+    counts[0] = 0
+    next_code = Array.zeros(16, int)
+    code = 0
+    for length in range(1, 16):
+        code = (code + counts[length - 1]) << 1
+        next_code[length] = code
+    codes = Array.zeros(len(lengths), i32)
+    for symbol in range(len(lengths)):
+        length = int(lengths[symbol])
+        if length > 0:
+            codes[symbol] = i32(_reverse(next_code[length], length))
+            next_code[length] += 1
+    return codes
+
+
+def fixed_lengths() -> Array[i32, 1]:
+    """The fixed code lengths of RFC 1951, section 3.2.6: 288 literal/length symbols, then 30
+    distance codes."""
+    lengths = Array.zeros(318, i32)
+    for symbol in range(288):
+        if symbol < 144:
+            lengths[symbol] = i32(8)
+        elif symbol < 256:
+            lengths[symbol] = i32(9)
+        elif symbol < 280:
+            lengths[symbol] = i32(7)
+        else:
+            lengths[symbol] = i32(8)
+    for code in range(30):
+        lengths[288 + code] = i32(5)
+    return lengths

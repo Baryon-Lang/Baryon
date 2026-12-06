@@ -286,6 +286,7 @@
 
 mod accumulate;
 mod array_bytes;
+mod array_contains;
 mod array_files;
 mod array_joining;
 mod array_math;
@@ -294,6 +295,8 @@ mod arrays;
 mod axes;
 mod builder;
 mod calls;
+mod chosen_rows;
+mod chosen_stores;
 mod collections;
 mod complex;
 mod comprehensions;
@@ -330,9 +333,11 @@ mod generics;
 mod h5by;
 mod h5by_deflate;
 mod h5by_writing;
+mod held_lists;
 mod in_place;
 mod initializers;
 mod iterators;
+mod kept_axes;
 mod lanes;
 mod lists;
 mod loops;
@@ -374,6 +379,7 @@ mod text_methods;
 mod unions;
 mod unpacking;
 mod user_iterators;
+mod views;
 
 use builder::Builder;
 use diagnostics::Diagnostic;

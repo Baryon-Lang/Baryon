@@ -106,13 +106,23 @@ impl<'db> Body<'db> {
             .map(|(overload, signature)| self.listed_parameters(file, *overload, signature))
             .collect();
         // A generic overload that lists literals is chosen by them, as a concrete one is (card
-        // 83); one that lists none is the fallback, chosen when nothing else fits.
+        // 83), and one with a required keyword by that keyword (card 86); one with neither is
+        // the fallback, chosen when nothing else fits.
         let lists = |listed: &[Option<Vec<Value>>]| listed.iter().any(Option::is_some);
+        let keyed: Vec<bool> = signatures
+            .iter()
+            .map(|&(overload, _)| !self.required_keywords(file, overload).is_empty())
+            .collect();
         let fitting: Vec<(NodeId, Vec<u8>)> = signatures
             .iter()
             .zip(&listed)
-            .filter(|((_, signature), listed)| {
-                signature.type_parameters.is_empty() || lists(listed)
+            .zip(&keyed)
+            .filter(|(((_, signature), listed), keyed)| {
+                signature.type_parameters.is_empty() || lists(listed) || **keyed
+            })
+            .map(|(pair, _)| pair)
+            .filter(|((overload, signature), _)| {
+                arguments.positional.len() <= self.positional_parameters(file, *overload, signature)
             })
             .filter_map(|((overload, signature), listed)| {
                 self.ranks(signature, listed, &given, arguments)
@@ -140,10 +150,11 @@ impl<'db> Body<'db> {
             let generic: Vec<NodeId> = signatures
                 .iter()
                 .zip(&listed)
-                .filter(|((_, signature), listed)| {
-                    !signature.type_parameters.is_empty() && !lists(listed)
+                .zip(&keyed)
+                .filter(|(((_, signature), listed), keyed)| {
+                    !signature.type_parameters.is_empty() && !lists(listed) && !**keyed
                 })
-                .map(|((overload, _), _)| *overload)
+                .map(|(((overload, _), _), _)| *overload)
                 .collect();
             if let [chosen] = generic[..] {
                 return Ok(chosen);
@@ -246,6 +257,7 @@ impl<'db> Body<'db> {
             let item = Item::new(self.db, self.lowerer.package, file, overload);
             if let Declaration::Function(first) = &self.db.declaration(item).declaration
                 && !first.type_parameters.is_empty()
+                && !self.separated_by_required_keywords(name, overload, first)
                 && !self.separated_by_literals(name, overload, first)
             {
                 let message = format!(
@@ -311,6 +323,21 @@ impl<'db> Body<'db> {
             (TypeKind::List(element), TypeKind::List(theirs)) => self.unifies(*element, *theirs),
             _ => generic == concrete,
         }
+    }
+
+    /// Each argument's keyword and the literal it is written as, if any, from a trial check as
+    /// [`Self::given`] makes; `None` when an argument's check reported an error.
+    pub(super) fn written(
+        &mut self,
+        arguments: &Arguments,
+    ) -> Option<Vec<(Option<String>, Option<Value>)>> {
+        let (given, failed) = self.given(arguments);
+        (!failed).then(|| {
+            given
+                .into_iter()
+                .map(|(keyword, argument)| (keyword, argument.value))
+                .collect()
+        })
     }
 
     /// Each argument's type and literal kind, checked without an expected type. The check is a
@@ -456,22 +483,5 @@ impl<'db> Body<'db> {
             _ => compatible(self.db, parameter, argument.ty).then_some(0),
         }?;
         Some(if written { 2 * rank + 1 } else { rank })
-    }
-
-    /// The first line of the definition whose name is `overload`, in `file`, without its colon:
-    /// `def jv(v: f64, z: complex128) -> complex128`.
-    fn header(&self, file: File, overload: NodeId) -> String {
-        let tree = self.db.parse(file).tree();
-        let text = file.source(self.db).text();
-        let statement = tree
-            .children_with(tree.root(), Role::Body)
-            .find(|&statement| tree.child(statement, Role::Name) == Some(overload));
-        let Some(statement) = statement else {
-            return tree.text(overload, text).to_owned();
-        };
-        let span = tree.span(statement);
-        let start = span.start() as usize;
-        let line = text[start..].lines().next().unwrap_or_default();
-        line.trim_end().trim_end_matches(':').to_owned()
     }
 }

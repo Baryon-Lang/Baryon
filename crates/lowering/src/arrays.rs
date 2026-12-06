@@ -310,12 +310,13 @@ impl<'db> Builder<'db> {
             SyntaxKind::Compare if self.is_array(ty) && !self.is_text_comparison(node) => {
                 self.comparison_tree(node)
             }
-            SyntaxKind::Call if self.array_math_call(node).is_some() => self.array_math_tree(node),
+            SyntaxKind::Call if self.is_element_call(node) => self.element_call_tree(node),
             _ if self.is_array(ty) => {
-                if matches!(
+                if (matches!(
                     self.tree.kind(node),
                     SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
-                ) && !self.is_selection(node)
+                ) || self.is_array_view(node))
+                    && !self.is_selection(node)
                     && let Some(place) = self.place(node)
                 {
                     return Some(Elementwise::Leaf(Operand::Copy(place)));

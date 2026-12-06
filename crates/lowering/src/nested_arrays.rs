@@ -49,6 +49,19 @@ impl Builder<'_> {
         }
     }
 
+    /// Whether `list` is a list display whose items are list displays, `rank` levels deep, so
+    /// its shape can be read from the program's text.
+    pub(crate) fn written_out(&self, list: NodeId, rank: u32) -> bool {
+        if self.tree.kind(list) != SyntaxKind::List {
+            return false;
+        }
+        rank <= 1
+            || self
+                .tree
+                .children_with(list, Role::Item)
+                .all(|item| self.written_out(item, rank - 1))
+    }
+
     /// Collects each element of the nested list display `list`, `depth` levels deep, with its
     /// position under `prefix`, in the order the program writes them.
     fn nested_leaves(

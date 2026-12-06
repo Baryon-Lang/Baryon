@@ -160,6 +160,7 @@ mod conformance;
 mod constant;
 mod declare;
 mod destructors;
+mod elementwise;
 mod embed;
 mod forms;
 mod frames;
@@ -329,7 +330,8 @@ pub fn copy_method<'db>(
 /// declaration and, for a function, of its body, in source order, methods after their class,
 /// then the errors that compare classes, such as a struct missing a method of a trait it names
 /// (the `classes` module), then the errors of each class's `__del__` (the `destructors` module,
-/// decision 0063), then a warning for each struct whose fields would take fewer bytes in another
+/// decision 0063), then the misuses of the `@elementwise` mark (the `elementwise` module,
+/// decision 0073), then a warning for each struct whose fields would take fewer bytes in another
 /// order (the `padding` module), then the type arguments written in a definition's annotations
 /// that break their parameters' bounds (the `written_bounds` module).
 ///
@@ -349,6 +351,7 @@ pub fn check_file(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnost
         })
         .chain(classes::check(db, package, file))
         .chain(destructors::check(db, package, file))
+        .chain(elementwise::check(db, package, file))
         .chain(padding::padding(db, package, file))
         .chain(written_bounds::check(db, package, file))
         .collect()

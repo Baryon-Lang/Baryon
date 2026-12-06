@@ -1,0 +1,1783 @@
+{
+  "write_all_nan": {
+    "bytes": 418,
+    "sha256": "efe51e12fa5f292425d97c671cf4d108414b27fbba5e47293f7fff71afecccd1",
+    "num_rows": 4,
+    "num_row_groups": 1,
+    "schema": [
+      {
+        "name": "f64_req",
+        "type": "double",
+        "nullable": false
+      },
+      {
+        "name": "f64_opt",
+        "type": "double",
+        "nullable": true
+      },
+      {
+        "name": "f32_req",
+        "type": "float",
+        "nullable": false
+      },
+      {
+        "name": "f32_opt",
+        "type": "float",
+        "nullable": true
+      }
+    ],
+    "row_groups": [
+      {
+        "num_rows": 4,
+        "columns": [
+          {
+            "name": "f64_req",
+            "physical_type": "DOUBLE",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 4,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 0,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "f64_opt",
+            "physical_type": "DOUBLE",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 4,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 2,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "f32_req",
+            "physical_type": "FLOAT",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 4,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 0,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "f32_opt",
+            "physical_type": "FLOAT",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 4,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 2,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          }
+        ]
+      }
+    ],
+    "mismatches": []
+  },
+  "write_all_null": {
+    "bytes": 1002,
+    "sha256": "76ec55d8ff06953119ee8fd896faa2ad2071a5754178aa92281a3e8fef3718ab",
+    "num_rows": 16,
+    "num_row_groups": 1,
+    "schema": [
+      {
+        "name": "f64_n",
+        "type": "double",
+        "nullable": true
+      },
+      {
+        "name": "f32_n",
+        "type": "float",
+        "nullable": true
+      },
+      {
+        "name": "i8_n",
+        "type": "int8",
+        "nullable": true
+      },
+      {
+        "name": "i16_n",
+        "type": "int16",
+        "nullable": true
+      },
+      {
+        "name": "i32_n",
+        "type": "int32",
+        "nullable": true
+      },
+      {
+        "name": "i64_n",
+        "type": "int64",
+        "nullable": true
+      },
+      {
+        "name": "u8_n",
+        "type": "uint8",
+        "nullable": true
+      },
+      {
+        "name": "u16_n",
+        "type": "uint16",
+        "nullable": true
+      },
+      {
+        "name": "u32_n",
+        "type": "uint32",
+        "nullable": true
+      },
+      {
+        "name": "u64_n",
+        "type": "uint64",
+        "nullable": true
+      },
+      {
+        "name": "bool_n",
+        "type": "bool",
+        "nullable": true
+      },
+      {
+        "name": "str_n",
+        "type": "string",
+        "nullable": true
+      }
+    ],
+    "row_groups": [
+      {
+        "num_rows": 16,
+        "columns": [
+          {
+            "name": "f64_n",
+            "physical_type": "DOUBLE",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 16,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 16,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "f32_n",
+            "physical_type": "FLOAT",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 16,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 16,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "i8_n",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 16,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 16,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "i16_n",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 16,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 16,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "i32_n",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 16,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 16,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "i64_n",
+            "physical_type": "INT64",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 16,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 16,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "u8_n",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 16,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 16,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "u16_n",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 16,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 16,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "u32_n",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 16,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 16,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "u64_n",
+            "physical_type": "INT64",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 16,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 16,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "bool_n",
+            "physical_type": "BOOLEAN",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 16,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 16,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "str_n",
+            "physical_type": "BYTE_ARRAY",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 16,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 16,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          }
+        ]
+      }
+    ],
+    "mismatches": []
+  },
+  "write_all_types": {
+    "bytes": 3034,
+    "sha256": "013eb4863c19a07413b2b03f88ea48cccc77a04a1658a2e19ef2dbd528fd8681",
+    "num_rows": 8,
+    "num_row_groups": 1,
+    "schema": [
+      {
+        "name": "req_f64",
+        "type": "double",
+        "nullable": false
+      },
+      {
+        "name": "opt_f64",
+        "type": "double",
+        "nullable": true
+      },
+      {
+        "name": "req_f32",
+        "type": "float",
+        "nullable": false
+      },
+      {
+        "name": "opt_f32",
+        "type": "float",
+        "nullable": true
+      },
+      {
+        "name": "req_i8",
+        "type": "int8",
+        "nullable": false
+      },
+      {
+        "name": "opt_i8",
+        "type": "int8",
+        "nullable": true
+      },
+      {
+        "name": "req_i16",
+        "type": "int16",
+        "nullable": false
+      },
+      {
+        "name": "opt_i16",
+        "type": "int16",
+        "nullable": true
+      },
+      {
+        "name": "req_i32",
+        "type": "int32",
+        "nullable": false
+      },
+      {
+        "name": "opt_i32",
+        "type": "int32",
+        "nullable": true
+      },
+      {
+        "name": "req_i64",
+        "type": "int64",
+        "nullable": false
+      },
+      {
+        "name": "opt_i64",
+        "type": "int64",
+        "nullable": true
+      },
+      {
+        "name": "req_u8",
+        "type": "uint8",
+        "nullable": false
+      },
+      {
+        "name": "opt_u8",
+        "type": "uint8",
+        "nullable": true
+      },
+      {
+        "name": "req_u16",
+        "type": "uint16",
+        "nullable": false
+      },
+      {
+        "name": "opt_u16",
+        "type": "uint16",
+        "nullable": true
+      },
+      {
+        "name": "req_u32",
+        "type": "uint32",
+        "nullable": false
+      },
+      {
+        "name": "opt_u32",
+        "type": "uint32",
+        "nullable": true
+      },
+      {
+        "name": "req_u64",
+        "type": "uint64",
+        "nullable": false
+      },
+      {
+        "name": "opt_u64",
+        "type": "uint64",
+        "nullable": true
+      },
+      {
+        "name": "req_bool",
+        "type": "bool",
+        "nullable": false
+      },
+      {
+        "name": "opt_bool",
+        "type": "bool",
+        "nullable": true
+      },
+      {
+        "name": "req_str",
+        "type": "string",
+        "nullable": false
+      },
+      {
+        "name": "opt_str",
+        "type": "string",
+        "nullable": true
+      }
+    ],
+    "row_groups": [
+      {
+        "num_rows": 8,
+        "columns": [
+          {
+            "name": "req_f64",
+            "physical_type": "DOUBLE",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "-inf",
+              "max_repr": "inf",
+              "min_hex": "000000000000f0ff",
+              "max_hex": "000000000000f07f"
+            }
+          },
+          {
+            "name": "opt_f64",
+            "physical_type": "DOUBLE",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 2,
+              "min_repr": "-inf",
+              "max_repr": "1.5",
+              "min_hex": "000000000000f0ff",
+              "max_hex": "000000000000f83f"
+            }
+          },
+          {
+            "name": "req_f32",
+            "physical_type": "FLOAT",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "-inf",
+              "max_repr": "inf",
+              "min_hex": "000080ff",
+              "max_hex": "0000807f"
+            }
+          },
+          {
+            "name": "opt_f32",
+            "physical_type": "FLOAT",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 3,
+              "min_repr": "-1.5",
+              "max_repr": "2.25",
+              "min_hex": "0000c0bf",
+              "max_hex": "00001040"
+            }
+          },
+          {
+            "name": "req_i8",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "-128",
+              "max_repr": "127",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "opt_i8",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 3,
+              "min_repr": "-128",
+              "max_repr": "127",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "req_i16",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "-32768",
+              "max_repr": "32767",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "opt_i16",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 2,
+              "min_repr": "-32768",
+              "max_repr": "32767",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "req_i32",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "-2147483648",
+              "max_repr": "2147483647",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "opt_i32",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 3,
+              "min_repr": "-2147483648",
+              "max_repr": "2147483647",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "req_i64",
+            "physical_type": "INT64",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "-9223372036854775808",
+              "max_repr": "9223372036854775807",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "opt_i64",
+            "physical_type": "INT64",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 3,
+              "min_repr": "-9223372036854775808",
+              "max_repr": "9223372036854775807",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "req_u8",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "0",
+              "max_repr": "255",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "opt_u8",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 3,
+              "min_repr": "0",
+              "max_repr": "255",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "req_u16",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "0",
+              "max_repr": "65535",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "opt_u16",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 3,
+              "min_repr": "0",
+              "max_repr": "65535",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "req_u32",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "0",
+              "max_repr": "4294967295",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "opt_u32",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 3,
+              "min_repr": "0",
+              "max_repr": "4294967295",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "req_u64",
+            "physical_type": "INT64",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "0",
+              "max_repr": "18446744073709551615",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "opt_u64",
+            "physical_type": "INT64",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 3,
+              "min_repr": "0",
+              "max_repr": "18446744073709551615",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "req_bool",
+            "physical_type": "BOOLEAN",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "False",
+              "max_repr": "True",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "opt_bool",
+            "physical_type": "BOOLEAN",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 3,
+              "min_repr": "False",
+              "max_repr": "True",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "req_str",
+            "physical_type": "BYTE_ARRAY",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE",
+              "RLE_DICTIONARY"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "''",
+              "max_repr": "'🚀'",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "opt_str",
+            "physical_type": "BYTE_ARRAY",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE",
+              "RLE_DICTIONARY"
+            ],
+            "num_values": 8,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 3,
+              "min_repr": "''",
+              "max_repr": "'🚀'",
+              "min_hex": null,
+              "max_hex": null
+            }
+          }
+        ]
+      }
+    ],
+    "mismatches": []
+  },
+  "write_dict_plain": {
+    "bytes": 310339,
+    "sha256": "bc627ec6e7dd25fb5b4606a004e71a8ac349a37e15c9b4baa62c9c0531b3a870",
+    "num_rows": 17000,
+    "num_row_groups": 1,
+    "schema": [
+      {
+        "name": "s_dict",
+        "type": "string",
+        "nullable": false
+      },
+      {
+        "name": "s_plain",
+        "type": "string",
+        "nullable": false
+      },
+      {
+        "name": "n_dict",
+        "type": "int64",
+        "nullable": false
+      },
+      {
+        "name": "n_plain",
+        "type": "int64",
+        "nullable": false
+      },
+      {
+        "name": "n_16k",
+        "type": "int32",
+        "nullable": false
+      }
+    ],
+    "row_groups": [
+      {
+        "num_rows": 17000,
+        "columns": [
+          {
+            "name": "s_dict",
+            "physical_type": "BYTE_ARRAY",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE",
+              "RLE_DICTIONARY"
+            ],
+            "num_values": 17000,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "''",
+              "max_repr": "'🚀'",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "s_plain",
+            "physical_type": "BYTE_ARRAY",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 17000,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "'id_00000_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'",
+              "max_repr": "'id_16999_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "n_dict",
+            "physical_type": "INT64",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE",
+              "RLE_DICTIONARY"
+            ],
+            "num_values": 17000,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "0",
+              "max_repr": "60",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "n_plain",
+            "physical_type": "INT64",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 17000,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "0",
+              "max_repr": "16999050997",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "n_16k",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 17000,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "0",
+              "max_repr": "16999",
+              "min_hex": null,
+              "max_hex": null
+            }
+          }
+        ]
+      }
+    ],
+    "mismatches": []
+  },
+  "write_empty": {
+    "bytes": 570,
+    "sha256": "884b4c96db5c476ddb1147ec7fb64948f17e5831ab6b371fcffa54781a9e75cc",
+    "num_rows": 0,
+    "num_row_groups": 0,
+    "schema": [
+      {
+        "name": "req_f64",
+        "type": "double",
+        "nullable": false
+      },
+      {
+        "name": "opt_f64",
+        "type": "double",
+        "nullable": true
+      },
+      {
+        "name": "req_f32",
+        "type": "float",
+        "nullable": false
+      },
+      {
+        "name": "opt_f32",
+        "type": "float",
+        "nullable": true
+      },
+      {
+        "name": "req_i8",
+        "type": "int8",
+        "nullable": false
+      },
+      {
+        "name": "opt_i8",
+        "type": "int8",
+        "nullable": true
+      },
+      {
+        "name": "req_i16",
+        "type": "int16",
+        "nullable": false
+      },
+      {
+        "name": "opt_i16",
+        "type": "int16",
+        "nullable": true
+      },
+      {
+        "name": "req_i32",
+        "type": "int32",
+        "nullable": false
+      },
+      {
+        "name": "opt_i32",
+        "type": "int32",
+        "nullable": true
+      },
+      {
+        "name": "req_i64",
+        "type": "int64",
+        "nullable": false
+      },
+      {
+        "name": "opt_i64",
+        "type": "int64",
+        "nullable": true
+      },
+      {
+        "name": "req_u8",
+        "type": "uint8",
+        "nullable": false
+      },
+      {
+        "name": "opt_u8",
+        "type": "uint8",
+        "nullable": true
+      },
+      {
+        "name": "req_u16",
+        "type": "uint16",
+        "nullable": false
+      },
+      {
+        "name": "opt_u16",
+        "type": "uint16",
+        "nullable": true
+      },
+      {
+        "name": "req_u32",
+        "type": "uint32",
+        "nullable": false
+      },
+      {
+        "name": "opt_u32",
+        "type": "uint32",
+        "nullable": true
+      },
+      {
+        "name": "req_u64",
+        "type": "uint64",
+        "nullable": false
+      },
+      {
+        "name": "opt_u64",
+        "type": "uint64",
+        "nullable": true
+      },
+      {
+        "name": "req_bool",
+        "type": "bool",
+        "nullable": false
+      },
+      {
+        "name": "opt_bool",
+        "type": "bool",
+        "nullable": true
+      },
+      {
+        "name": "req_str",
+        "type": "string",
+        "nullable": false
+      },
+      {
+        "name": "opt_str",
+        "type": "string",
+        "nullable": true
+      }
+    ],
+    "row_groups": [],
+    "mismatches": []
+  },
+  "write_multipage": {
+    "bytes": 13585,
+    "sha256": "4b59d26c1361277daafafe22f14c88f162df0613ea1d0ae9f81d8866e2aaadc2",
+    "num_rows": 66000,
+    "num_row_groups": 1,
+    "schema": [
+      {
+        "name": "b_req",
+        "type": "bool",
+        "nullable": false
+      },
+      {
+        "name": "b_opt",
+        "type": "bool",
+        "nullable": true
+      },
+      {
+        "name": "n_i8",
+        "type": "int8",
+        "nullable": true
+      },
+      {
+        "name": "s_dict",
+        "type": "string",
+        "nullable": true
+      },
+      {
+        "name": "s_null_p0",
+        "type": "string",
+        "nullable": true
+      },
+      {
+        "name": "s_null_p1",
+        "type": "string",
+        "nullable": true
+      },
+      {
+        "name": "n_null_p1",
+        "type": "int64",
+        "nullable": true
+      }
+    ],
+    "row_groups": [
+      {
+        "num_rows": 66000,
+        "columns": [
+          {
+            "name": "b_req",
+            "physical_type": "BOOLEAN",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 66000,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "False",
+              "max_repr": "True",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "b_opt",
+            "physical_type": "BOOLEAN",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 66000,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 9429,
+              "min_repr": "False",
+              "max_repr": "True",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "n_i8",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE",
+              "RLE_DICTIONARY"
+            ],
+            "num_values": 66000,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 6000,
+              "min_repr": "-125",
+              "max_repr": "125",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "s_dict",
+            "physical_type": "BYTE_ARRAY",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE",
+              "RLE_DICTIONARY"
+            ],
+            "num_values": 66000,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 5077,
+              "min_repr": "''",
+              "max_repr": "'🚀'",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "s_null_p0",
+            "physical_type": "BYTE_ARRAY",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE",
+              "RLE_DICTIONARY"
+            ],
+            "num_values": 66000,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 65536,
+              "min_repr": "''",
+              "max_repr": "'🚀'",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "s_null_p1",
+            "physical_type": "BYTE_ARRAY",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE",
+              "RLE_DICTIONARY"
+            ],
+            "num_values": 66000,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 464,
+              "min_repr": "''",
+              "max_repr": "'🚀'",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "n_null_p1",
+            "physical_type": "INT64",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE",
+              "RLE_DICTIONARY"
+            ],
+            "num_values": 66000,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 464,
+              "min_repr": "0",
+              "max_repr": "40",
+              "min_hex": null,
+              "max_hex": null
+            }
+          }
+        ]
+      }
+    ],
+    "mismatches": []
+  },
+  "write_statistics": {
+    "bytes": 6205,
+    "sha256": "35dc7c951e1955f63d69b70e59e68b0c6a0b49cce8efaba5995300b7655ef1a6",
+    "num_rows": 3,
+    "num_row_groups": 1,
+    "schema": [
+      {
+        "name": "pos_zero",
+        "type": "double",
+        "nullable": false
+      },
+      {
+        "name": "neg_zero",
+        "type": "double",
+        "nullable": false
+      },
+      {
+        "name": "both_zeros",
+        "type": "double",
+        "nullable": false
+      },
+      {
+        "name": "only_neg_zero",
+        "type": "double",
+        "nullable": false
+      },
+      {
+        "name": "f32_zeros",
+        "type": "float",
+        "nullable": false
+      },
+      {
+        "name": "mixed_nan",
+        "type": "double",
+        "nullable": false
+      },
+      {
+        "name": "all_nan",
+        "type": "double",
+        "nullable": false
+      },
+      {
+        "name": "all_null",
+        "type": "int64",
+        "nullable": true
+      },
+      {
+        "name": "u64_edge",
+        "type": "uint64",
+        "nullable": false
+      },
+      {
+        "name": "u32_edge",
+        "type": "uint32",
+        "nullable": false
+      },
+      {
+        "name": "i8_edge",
+        "type": "int8",
+        "nullable": false
+      },
+      {
+        "name": "flag",
+        "type": "bool",
+        "nullable": false
+      },
+      {
+        "name": "utf8_order",
+        "type": "string",
+        "nullable": false
+      },
+      {
+        "name": "str_4096",
+        "type": "string",
+        "nullable": false
+      },
+      {
+        "name": "str_4097",
+        "type": "string",
+        "nullable": false
+      }
+    ],
+    "row_groups": [
+      {
+        "num_rows": 3,
+        "columns": [
+          {
+            "name": "pos_zero",
+            "physical_type": "DOUBLE",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 3,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "-0.0",
+              "max_repr": "2.0",
+              "min_hex": "0000000000000080",
+              "max_hex": "0000000000000040"
+            }
+          },
+          {
+            "name": "neg_zero",
+            "physical_type": "DOUBLE",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 3,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "-3.0",
+              "max_repr": "0.0",
+              "min_hex": "00000000000008c0",
+              "max_hex": "0000000000000000"
+            }
+          },
+          {
+            "name": "both_zeros",
+            "physical_type": "DOUBLE",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 3,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "-0.0",
+              "max_repr": "0.0",
+              "min_hex": "0000000000000080",
+              "max_hex": "0000000000000000"
+            }
+          },
+          {
+            "name": "only_neg_zero",
+            "physical_type": "DOUBLE",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE",
+              "RLE_DICTIONARY"
+            ],
+            "num_values": 3,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "-0.0",
+              "max_repr": "0.0",
+              "min_hex": "0000000000000080",
+              "max_hex": "0000000000000000"
+            }
+          },
+          {
+            "name": "f32_zeros",
+            "physical_type": "FLOAT",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 3,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "-0.0",
+              "max_repr": "1.0",
+              "min_hex": "00000080",
+              "max_hex": "0000803f"
+            }
+          },
+          {
+            "name": "mixed_nan",
+            "physical_type": "DOUBLE",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 3,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "-inf",
+              "max_repr": "2.0",
+              "min_hex": "000000000000f0ff",
+              "max_hex": "0000000000000040"
+            }
+          },
+          {
+            "name": "all_nan",
+            "physical_type": "DOUBLE",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE",
+              "RLE_DICTIONARY"
+            ],
+            "num_values": 3,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 0,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "all_null",
+            "physical_type": "INT64",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 3,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 3,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "u64_edge",
+            "physical_type": "INT64",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 3,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "0",
+              "max_repr": "18446744073709551615",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "u32_edge",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 3,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "0",
+              "max_repr": "4294967295",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "i8_edge",
+            "physical_type": "INT32",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 3,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "-128",
+              "max_repr": "127",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "flag",
+            "physical_type": "BOOLEAN",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE"
+            ],
+            "num_values": 3,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "False",
+              "max_repr": "True",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "utf8_order",
+            "physical_type": "BYTE_ARRAY",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE",
+              "RLE_DICTIONARY"
+            ],
+            "num_values": 3,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "'a'",
+              "max_repr": "'é'",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "str_4096",
+            "physical_type": "BYTE_ARRAY",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE",
+              "RLE_DICTIONARY"
+            ],
+            "num_values": 3,
+            "statistics": {
+              "has_min_max": true,
+              "null_count": 0,
+              "min_repr": "'a'",
+              "max_repr": "'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'",
+              "min_hex": null,
+              "max_hex": null
+            }
+          },
+          {
+            "name": "str_4097",
+            "physical_type": "BYTE_ARRAY",
+            "compression": "SNAPPY",
+            "encodings": [
+              "PLAIN",
+              "RLE",
+              "RLE_DICTIONARY"
+            ],
+            "num_values": 3,
+            "statistics": {
+              "has_min_max": false,
+              "null_count": 0,
+              "min_repr": null,
+              "max_repr": null,
+              "min_hex": null,
+              "max_hex": null
+            }
+          }
+        ]
+      }
+    ],
+    "mismatches": []
+  }
+}

@@ -15,21 +15,41 @@
 //!   logarithms, as on numbers.
 //! - `abs` of floats is `fabs`.
 //!
+//! A call of a standard-library function marked `@elementwise`, such as `expit(a)`, is the same
+//! kind of node, calling the function on each element; the checker has already checked that
+//! each argument's element fits its parameter.
+//!
 //! Not built yet: `floor`, `ceil` and `trunc` of integers other than `int`, and `abs` of
 //! integers or complex numbers, which report that lowering does not handle them.
 
 use crate::builder::Builder;
 use crate::math::{float_constant, function};
 use mir::{
-    BinaryOperator, Builtin, Callee, ElementCall, Elementwise, MathFunction, Operand, UnaryOperator,
+    BinaryOperator, Builtin, Callee, Constant, ElementCall, Elementwise, MathFunction, Operand,
+    UnaryOperator,
 };
 use syntax::{NodeId, SyntaxKind};
-use types::Type;
+use types::{Declaration, Integer, Item, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
+    /// Whether `node` is a call applied to arrays element by element: a `math` function, `abs`
+    /// or an `@elementwise` library function.
+    pub(crate) fn is_element_call(&self, node: NodeId) -> bool {
+        self.array_math_call(node).is_some() || self.array_function_call(node).is_some()
+    }
+
+    /// The [`Elementwise`] tree of a call [`is_element_call`](Self::is_element_call) accepts.
+    pub(crate) fn element_call_tree(&mut self, node: NodeId) -> Option<Elementwise<'db>> {
+        if self.array_math_call(node).is_some() {
+            self.array_math_tree(node)
+        } else {
+            self.array_function_tree(node)
+        }
+    }
+
     /// The member of `math`, or `"abs"`, that the call `node` applies to arrays element by
     /// element, with its arguments in order; `None` for any other node.
-    pub(crate) fn array_math_call(&self, node: NodeId) -> Option<(String, Vec<NodeId>)> {
+    fn array_math_call(&self, node: NodeId) -> Option<(String, Vec<NodeId>)> {
         if self.tree.kind(node) != SyntaxKind::Call || !self.is_array(self.ty(node)) {
             return None;
         }
@@ -52,7 +72,7 @@ impl<'db> Builder<'db> {
 
     /// The [`Elementwise`] tree of the call `node` of a `math` function or `abs` on arrays, or
     /// `None`, with the problem reported, when it is not built yet.
-    pub(crate) fn array_math_tree(&mut self, node: NodeId) -> Option<Elementwise<'db>> {
+    fn array_math_tree(&mut self, node: NodeId) -> Option<Elementwise<'db>> {
         let (member, arguments) = self.array_math_call(node)?;
         let result = self.element(self.ty(node));
         let mut trees = Vec::with_capacity(arguments.len());
@@ -125,8 +145,11 @@ impl<'db> Builder<'db> {
                 element,
                 element,
             )),
-            ("abs", _) => {
-                self.unsupported(node, "`abs` of an array of integers or complex numbers");
+            ("abs", 1) => {
+                if let TypeKind::Primitive(Primitive::Integer(integer)) = *element.kind(self.db) {
+                    return Some(integer_absolute(trees.next()?, element, integer));
+                }
+                self.unsupported(node, "`abs` of an array of complex numbers");
                 None
             }
             _ => match function(&member) {
@@ -139,6 +162,65 @@ impl<'db> Builder<'db> {
                 }
             },
         }
+    }
+
+    /// The `@elementwise` library function the call `node` applies to arrays, with its
+    /// arguments in order; `None` for any other node. The checker gives such a call an array
+    /// type although the function returns a number, which is how it is told apart.
+    fn array_function_call(&self, node: NodeId) -> Option<(Item<'db>, Vec<NodeId>)> {
+        if self.tree.kind(node) != SyntaxKind::Call || !self.is_array(self.ty(node)) {
+            return None;
+        }
+        let call = self.typed.call(node)?;
+        let types::Callee::Function(item) = call.callee else {
+            return None;
+        };
+        let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
+            return None;
+        };
+        // Only an `@elementwise` function gives an array where its signature returns a number:
+        // the checker allows the mark only on a function that is not generic and returns a
+        // number or a `bool`, never one that raises.
+        if !signature.type_parameters.is_empty()
+            || !matches!(signature.returns.kind(self.db), TypeKind::Primitive(_))
+        {
+            return None;
+        }
+        let arguments = call
+            .arguments
+            .iter()
+            .map(|argument| argument.map(|key| key.0))
+            .collect::<Option<Vec<NodeId>>>()?;
+        Some((item, arguments))
+    }
+
+    /// The [`Elementwise`] tree of the call `node` of an `@elementwise` function on arrays: a
+    /// call of the function on each element, each argument converted to its parameter's type.
+    fn array_function_tree(&mut self, node: NodeId) -> Option<Elementwise<'db>> {
+        let (item, arguments) = self.array_function_call(node)?;
+        let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
+            return None;
+        };
+        let parameters: Vec<Type<'db>> = signature
+            .parameters
+            .iter()
+            .map(|parameter| parameter.ty)
+            .collect();
+        let returns = signature.returns;
+        let mut trees = Vec::with_capacity(arguments.len());
+        for &argument in &arguments {
+            trees.push(self.argument_tree(argument)?);
+        }
+        Some(Elementwise::Call(Box::new(ElementCall {
+            callee: Callee::Function {
+                item,
+                type_arguments: Vec::new(),
+            },
+            arguments: trees,
+            parameters,
+            returns,
+            result: self.element(self.ty(node)),
+        })))
     }
 
     /// The tree of one argument: an array's own tree at its element type, or a single number
@@ -178,4 +260,34 @@ fn call<'db>(
         returns: float,
         result,
     }))
+}
+
+/// `abs` of each element of `tree`, whole numbers of type `element`, `integer`, as the tree
+/// `(x ^ s) - s` with `s = x >> (bits - 1)`: `s` is 0 for an element of 0 or more and -1 for
+/// a negative one, so the tree keeps the first and negates the second, with no branch per
+/// element. An unsigned element is its own absolute value. The subtraction is checked as `-`
+/// on arrays is, so the most negative value, whose absolute value does not fit, panics with
+/// "integer overflow in `-`", as `abs` of that one number does (roadmap 1.14.17). `tree` is
+/// read three times, so a subtree, such as the `a - b` of `abs(a - b)`, is computed three
+/// times per element; it is never stored.
+fn integer_absolute<'db>(
+    tree: Elementwise<'db>,
+    element: Type<'db>,
+    integer: Integer,
+) -> Elementwise<'db> {
+    if !integer.is_signed() {
+        return tree;
+    }
+    let width = Constant::integer(element, i128::from(integer.bits() - 1));
+    let sign = Elementwise::Binary(
+        BinaryOperator::ShiftRight,
+        Box::new(tree.clone()),
+        Box::new(Elementwise::Leaf(Operand::Constant(width))),
+    );
+    let flipped = Elementwise::Binary(
+        BinaryOperator::BitXor,
+        Box::new(tree),
+        Box::new(sign.clone()),
+    );
+    Elementwise::Binary(BinaryOperator::Subtract, Box::new(flipped), Box::new(sign))
 }

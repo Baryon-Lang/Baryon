@@ -210,6 +210,11 @@ const RUNTIME: &str = r#"
                (long long)expected, (long long)found);
         stop(at);
     }
+    void baryon_rt_panic_reshape(int64_t size, int64_t elements, const Location *at) {
+        printf("panic: cannot reshape an array of size %lld into a shape of %lld elements\n",
+               (long long)size, (long long)elements);
+        stop(at);
+    }
     void baryon_rt_panic_exponent(int64_t exponent, const Location *at) {
         printf("panic: negative exponent %lld in integer `**`\n", (long long)exponent);
         stop(at);
