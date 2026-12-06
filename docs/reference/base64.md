@@ -131,7 +131,8 @@ This prints `666F6F`, then `foo`.
 
 ## Errors
 
-Text that is not base64, base32 or base16 raises `ValueError` with the message Python's `binascii.Error` carries:
+Text that is not base64, base32 or base16 raises `ValueError` with the message Python's
+`binascii.Error` carries:
 
 | Message | When |
 | --- | --- |
