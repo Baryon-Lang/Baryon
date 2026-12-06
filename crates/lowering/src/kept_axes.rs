@@ -3,9 +3,10 @@
 //!
 //! The reduction is built first exactly as it is without `keepdims`, so its values, and the
 //! order of a float sum's additions, are the same. Its result is then given the lengths `NumPy`
-//! gives it: a reduction along an axis is copied through a view with a new dimension of length 1
-//! at that axis, and a reduction of the whole array is stored as the one element of a new array
-//! with every length 1. `keepdims=False` builds the reduction alone.
+//! gives it: a reduction along an axis, or a tuple of some of the axes, is copied through a view
+//! with a new dimension of length 1 at each of them, and a reduction of the whole array is
+//! stored as the one element of a new array with every length 1. `keepdims=False` builds the
+//! reduction alone.
 //!
 //! Cost: the reduction, plus one copy of its result.
 
@@ -59,20 +60,24 @@ impl<'db> Builder<'db> {
         });
         let (rank, element) = (self.rank(kept), self.element(kept));
         let along = match axis {
-            Some(axis) if rank > 1 => match self.axis_position(axis, rank) {
-                Some(axis) => Some(axis),
+            Some(axis) => match self.axis_positions(axis, rank) {
+                Some(positions) => positions,
                 None => return,
             },
-            _ => None,
+            None => Vec::new(),
         };
-        let reduced_type = self.reduced_type(element, rank, along.is_some());
+        let along = Some(along).filter(|axes| (1..rank as usize).contains(&axes.len()));
+        let left = (0..rank)
+            .filter(|axis| along.as_ref().is_some_and(|axes| !axes.contains(axis)))
+            .count();
+        let reduced_type = self.reduced_type(element, u32::try_from(left).unwrap_or(0));
         let reduced = self.temporary(reduced_type, node);
         self.retyped = Some((node, reduced_type));
         self.array_method(Place::from(reduced), method, arguments, node);
         self.retyped = None;
-        if let Some(axis) = along {
+        if let Some(axes) = along {
             self.drop_later(reduced);
-            let view = self.with_new_axis(Place::from(reduced), reduced_type, axis, node);
+            let view = self.with_new_axes(Place::from(reduced), reduced_type, &axes, node);
             let copy = Elementwise::Leaf(Operand::Copy(view));
             return self.assign(place, Rvalue::Elementwise(Box::new(copy)), node);
         }
@@ -89,15 +94,13 @@ impl<'db> Builder<'db> {
         self.assign(place, Rvalue::Use(moved), node);
     }
 
-    /// The type of a reduction without `keepdims` whose type with it is an `Array` of `element`
-    /// with rank `rank`: an `Array` of one rank less when it reduces along an axis of an array
-    /// of rank 2 or more, or else one `element`.
-    fn reduced_type(&self, element: Type<'db>, rank: u32, along: bool) -> Type<'db> {
-        if along {
-            let rank = rank - 1;
-            Type::new(self.db, TypeKind::Array { element, rank })
-        } else {
+    /// The type of a reduction that leaves `rank` of an array's dimensions, with elements of
+    /// type `element`: an `Array` of that rank, or one `element` when it leaves none.
+    fn reduced_type(&self, element: Type<'db>, rank: u32) -> Type<'db> {
+        if rank == 0 {
             element
+        } else {
+            Type::new(self.db, TypeKind::Array { element, rank })
         }
     }
 }

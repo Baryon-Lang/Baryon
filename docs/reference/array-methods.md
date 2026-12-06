@@ -14,6 +14,7 @@ set.
 | `a.sum()`, `a.min()`, `a.max()` | The sum, smallest and largest element. The sum of `bool` elements counts the `True` ones and is an `int`, as in NumPy: `(a > 0.0).sum()` is how many elements are positive |
 | `mask.any()`, `mask.all()` | Whether an element of an array of `bool`s is `True`, and whether every one is, over the whole array whatever its rank, as in NumPy: `(a > 0.0).all()`. Of an empty array `any()` is `False` and `all()` is `True`. An array of numbers is compared first, `(a != 0).any()`, and `axis=` is not built. Cost: one pass over the whole array |
 | `a.sum(axis=k)`, `a.min(axis=k)`, `a.max(axis=k)` | The sums, smallest and largest elements along axis `k`: an array with that axis removed. See [Reductions along an axis](#reductions-along-an-axis) |
+| `a.sum(axis=(j, k))`, and the same on `min`, `max`, `mean`, `var` and `std` | The reduction along several axes together. See [Several axes at once](#several-axes-at-once) |
 | `a.sum(axis=k, keepdims=True)`, and the same on `min`, `max`, `mean`, `var` and `std` | The reduction with the reduced axis kept at length 1, so the result has `a`'s rank. See [Keeping the reduced axis](#keeping-the-reduced-axis) |
 | `a.mean()`, `a.mean(axis=k)` | The mean of the elements, or of each line along axis `k`, with NumPy's bits. See [Means and variances](#means-and-variances) |
 | `a.var(ddof=0)`, `a.std(ddof=0)`, each with `axis=k` | The variance and standard deviation of float elements, dividing by `n - ddof`, with NumPy's bits |
@@ -291,12 +292,47 @@ def peak_per_channel(signal: Array[f64, 2]) -> Array[f64, 1]:
     return signal.max(axis=-1)
 ```
 
-Each reduction reads the array once and allocates only its result. Version 0 reduces along one
-axis at a time; NumPy's tuple of axes is not built.
+Each reduction reads the array once and allocates only its result.
+
+### Several axes at once
+
+The axis can be a tuple of axes, as in NumPy: `a.sum(axis=(0, 2))` reduces along axes 0 and 2
+together, and the result has `a`'s lengths without them. `sum`, `min`, `max`, `mean`, `var` and
+`std` take one, on an `Array` or a `Fixed` array. A tuple that names every axis gives one
+element, the same as the reduction with no axis.
+
+| `a` of shape `(4, 3, 5)` | Shape of the result |
+| --- | --- |
+| `a.sum(axis=(0, 2))`, the same as `a.sum(axis=(2, 0))` | `(3,)` |
+| `a.max(axis=(1, -1))` | `(4,)` |
+| `a.mean(axis=(0, 1, 2))`, the same as `a.mean()` | one `f64` |
+| `a.sum(axis=(0, 2), keepdims=True)` | `(1, 3, 1)` |
+
+```python
+def channel_means(images: Array[f64, 3]) -> Array[f64, 1]:
+    """The mean of each channel of a stack of images, indexed by row, column and channel."""
+    return images.mean(axis=(0, 1))
+```
+
+The tuple is written out in the call, each entry a constant as one axis is, and names each axis
+once:
+
+```text
+error: axis 0 is named twice
+```
+
+A float sum along several axes has the bits of `numpy.sum(a, axis=(...))`, which adds in an
+order of its own. The reduced axes at the end of the shape, those that include the last axis and
+run back from it without a gap, span one block of memory each time, and each block is summed by
+the pairwise tree of [`a.sum()`](#the-order-sum-adds-in). Each result then starts at `0.0`, and
+the block sums, or the elements when the last axis is kept, are added into it one at a time in
+row-major order. So `a.sum(axis=(0, 2))` is not always `a.sum(axis=2).sum(axis=0)` to the last
+bit, in NumPy or here. `mean`, `var` and `std` use these sums and divide by the number of
+elements reduced. Cost: one pass over the array, as for one axis.
 
 ### Keeping the reduced axis
 
-`keepdims=True` keeps the axis a reduction removes, with length 1, as NumPy's does. The result
+`keepdims=True` keeps each axis a reduction removes, with length 1, as NumPy's does. The result
 then has the rank of the array, so it [broadcasts](array-arithmetic.md#broadcasting) against the
 array it came from. `sum`, `min`, `max`, `mean`, `var` and `std` of an `Array` take it, along an
 axis or not:
