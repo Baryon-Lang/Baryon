@@ -149,8 +149,16 @@ impl<'db> Body<'db> {
 
     /// Whether an array of type `ty` can be written into chosen units of type `held`: the
     /// same type, or an array of the same element and a lower rank, which broadcasts over the
-    /// leading dimensions as `NumPy`'s does, `m[rows] = row` (roadmap 1.14.20).
+    /// leading dimensions as `NumPy`'s does, `m[rows] = row` (roadmap 1.14.20). A `list`,
+    /// nested or not, counts as the array it builds, `a[mask] = [1.0, 2.0]` (roadmap 1.14.22).
     fn broadcasts_into(&self, ty: Type<'db>, held: Type<'db>) -> bool {
+        let (mut ty, mut rank) = (ty, 0);
+        while let TypeKind::List(inner) = *ty.kind(self.db) {
+            (ty, rank) = (inner, rank + 1);
+        }
+        if rank > 0 {
+            ty = Type::new(self.db, TypeKind::Array { element: ty, rank });
+        }
         match (ty.kind(self.db), held.kind(self.db)) {
             (
                 TypeKind::Array { element, rank },

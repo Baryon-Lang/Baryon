@@ -46,8 +46,8 @@ def main() -> None:
     assert_eq!(check_one(program), "");
 }
 
-/// The values are one number or an array of the array's own type: another element type, a
-/// `list` and a matrix are errors, an array with missing values takes one value only, and an
+/// The values are one number, or an array or `list` of the array's own element type: another
+/// element type, in an array or a `list`, and a matrix are errors, an array with missing values takes one value only, and an
 /// in-place operator that would change the element type is the error it is on a whole array.
 #[test]
 fn what_a_choice_does_not_take_is_an_error() {
@@ -58,7 +58,7 @@ def main() -> None:
     bids: Array[f64 | None, 1] = Array([1.0, None])
     g = Array.zeros((2, 2))
     a[a > 1.5] = i
-    a[[0, 1]] = [1.0, 2.0]
+    a[[0, 1]] = [1, 2]
     a[a > 1.5] = g
     bids[[0]] = Array([2.0])
     i[i > 1] /= 2
@@ -75,11 +75,11 @@ error: the chosen elements take one `f64` or an `Array[f64, 1]`, found `Array[i6
   |                  ^ neither of them
   = note: one value sets every chosen element, `a[a < 0.0] = 0.0`; an array of the same element type gives each its own
 
-error: the chosen elements take one `f64` or an `Array[f64, 1]`, found `list[f64]`
+error: the chosen elements take one `f64` or an `Array[f64, 1]`, found `list[i64]`
  --> main.byn:7:17
   |
-7 |     a[[0, 1]] = [1.0, 2.0]
-  |                 ^^^^^^^^^^ neither of them
+7 |     a[[0, 1]] = [1, 2]
+  |                 ^^^^^^ neither of them
   = note: one value sets every chosen element, `a[a < 0.0] = 0.0`; an array of the same element type gives each its own
 
 error: the chosen elements take one `f64` or an `Array[f64, 1]`, found `Array[f64, 2]`

@@ -51,8 +51,7 @@ impl<'db> Builder<'db> {
             return;
         };
         let ty = self.ty(array);
-        let values_type = self.ty(value);
-        if !self.is_array(values_type) {
+        if !self.is_stored_array(value) {
             let element = self.element(ty);
             let stored = self.temporary(element, value);
             let operand = self.operand_as(value, element);
@@ -61,7 +60,7 @@ impl<'db> Builder<'db> {
             let choice = self.choice_of_rank(&destination, ty, index);
             return self.scatter(&destination, &choice, &Source::One(stored), target);
         }
-        let mut values = self.borrow(value);
+        let (mut values, values_type) = self.stored_values(value, target);
         let destination = self.borrow(array);
         if values.local == destination.local {
             values = self.array_copied(&values, values_type, value);
@@ -106,6 +105,36 @@ impl<'db> Builder<'db> {
             &Source::Each(place, steps),
             statement,
         );
+    }
+
+    /// Whether the value `value` stored into a choice gives each chosen element its own: an
+    /// array, or a `list` of numbers, nested or not, which is read as the array it would
+    /// build, `a[mask] = [1.0, 2.0]` (roadmap 1.14.22).
+    pub(crate) fn is_stored_array(&self, value: NodeId) -> bool {
+        let ty = self.ty(value);
+        self.is_array(ty) || matches!(ty.kind(self.db), TypeKind::List(_))
+    }
+
+    /// The array the value `value` of a store into the choice `target` gives, and its type:
+    /// the array itself, borrowed, or, for a `list`, a new array built from it as
+    /// `Array(value)` builds one and dropped when the statement ends.
+    pub(crate) fn stored_values(&mut self, value: NodeId, target: NodeId) -> (Place, Type<'db>) {
+        let mut ty = self.ty(value);
+        let mut rank = 0;
+        while let TypeKind::List(inner) = *ty.kind(self.db) {
+            (ty, rank) = (inner, rank + 1);
+        }
+        if rank == 0 {
+            return (self.borrow(value), ty);
+        }
+        let array = Type::new(self.db, TypeKind::Array { element: ty, rank });
+        let built = self.temporary(array, value);
+        // `Array(value)` reads its type from the call; here `target` stands in for the call.
+        self.retyped = Some((target, array));
+        self.array_from_list(&Place::from(built), value, target);
+        self.retyped = None;
+        self.drop_later(built);
+        (Place::from(built), array)
     }
 
     /// A new array of type `ty` with the lengths and elements of the array at `source`, dropped

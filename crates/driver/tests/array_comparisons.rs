@@ -135,7 +135,7 @@ def mistakes(a: InOut[Array[f64, 1]], grid: InOut[Array[f64, 2]]):
     c = a[Array([1.0])]
     d = a[a < 0.0, 1]
     e = [1, 2][Array([0])]
-    a[a > 5.0] = [1.0]
+    a[a > 5.0] = [[1.0]]
     a[a > 5.0] = "x"
     grid[[0]] = a > 1.0
 "#;
@@ -169,11 +169,11 @@ error: `list[i64]` cannot be indexed by `Array[i64, 1]`
   |         ^^^^^^^^^^^^^^^^^^ not a choice of elements
   = note: an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a rank-1 mask or `i64` positions choosing along its first axis, `a[order]`
 
-error: the chosen elements take one `f64` or an `Array[f64, 1]`, found `list[f64]`
+error: the chosen elements take one `f64` or an `Array[f64, 1]`, found `list[list[f64]]`
  --> main.byn:6:18
   |
-6 |     a[a > 5.0] = [1.0]
-  |                  ^^^^^ neither of them
+6 |     a[a > 5.0] = [[1.0]]
+  |                  ^^^^^^^ neither of them
   = note: one value sets every chosen element, `a[a < 0.0] = 0.0`; an array of the same element type gives each its own
 
 error: expected `f64`, found `str`

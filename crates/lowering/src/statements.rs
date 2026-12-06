@@ -249,7 +249,9 @@ impl<'db> Builder<'db> {
         };
         if self.is_selection(target) {
             let syntax = self.tree.node(statement).operator();
-            let Some(operator) = arithmetic(syntax) else {
+            // `a[mask] **= b` raises each chosen element, as `**=` on an array does.
+            let power = (syntax == Operator::Power).then_some(mir::BinaryOperator::Power);
+            let Some(operator) = arithmetic(syntax).or(power) else {
                 return self.unsupported(
                     statement,
                     &format!("`{}=` on chosen elements", syntax.symbol()),

@@ -102,7 +102,7 @@ impl<'db> Builder<'db> {
         };
         let array_type = self.ty(array);
         let element = self.element(array_type);
-        if self.is_array(self.ty(value)) {
+        if self.is_stored_array(value) {
             return self.selection_put(target, (array, index), value);
         }
         let stored = self.temporary(element, value);
@@ -169,10 +169,10 @@ impl<'db> Builder<'db> {
     /// twice, once to count and once to write.
     fn selection_put(&mut self, target: NodeId, (array, index): (NodeId, NodeId), value: NodeId) {
         let array_type = self.ty(array);
-        let mut values = self.borrow(value);
+        let (mut values, values_type) = self.stored_values(value, target);
         let destination = self.borrow(array);
         if values.local == destination.local {
-            let count = self.length(&values, self.ty(value), 0, value);
+            let count = self.length(&values, values_type, 0, value);
             let copy = self.temporary(array_type, value);
             let new = Rvalue::NewArray(array_type, vec![count.clone()]);
             self.assign(Place::from(copy), new, value);

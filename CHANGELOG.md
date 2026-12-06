@@ -349,6 +349,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `m[[0, 2]] = row` writes one rank-1 `row` into both rows.
 - `a.prod()` and `a.prod(axis=k)`, with `keepdims=True`, multiply an array's elements as
   NumPy's `prod` does, with its bits for floats.
+- A `list` can be stored into the elements or rows a mask or positions choose,
+  `a[mask] = [1.0, 2.0]`, and `a[mask] **= 2.0` raises each chosen element, as in NumPy.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
