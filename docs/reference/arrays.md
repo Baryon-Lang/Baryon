@@ -233,6 +233,34 @@ is treated as the bug it usually is. Negative literals count from the end, as wi
 `None` among the indices adds a dimension of length 1 to the view, for
 [broadcasting](array-arithmetic.md#broadcasting): `x[:, None]` is a vector seen as a column.
 
+### Transpose and reshape
+
+`a.T` is the transpose of a rank-2 array, and `a.reshape(n, m)`, or `a.reshape((n, m))`, reads
+the elements of an array in a new shape of 1 to 4 dimensions, in row-major order. Both are views,
+as in NumPy ([decision 0074](../decisions/0074-transpose-and-reshape-views.md)): they copy
+nothing, and writing through one changes `a`. They follow the rules of a slice, in
+[Values and references](values-and-references.md#slices): pass one to a function, use it in an
+array expression, or assign into it, but copy it, `a.T.copy()`, to keep it in a name.
+
+```python
+def main():
+    a = Array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    print(a.T @ a)                # the 3 by 3 product, with no copy of a
+    a.T[0, 1] = 50.0              # writes a[1, 0]
+    flat = Array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    flat.reshape(2, 3)[1, :] = 0.0
+    print(flat)                   # [1. 2. 3. 0. 0. 0.]
+    rows = flat.reshape(2, 3).copy()
+```
+
+The lengths of `reshape` must hold as many elements as `a` has, and none may be negative; other
+lengths panic when the line runs, with both counts, where NumPy raises `ValueError`.
+
+Current limits, each a compile error that says it is not built yet: `.T` of an array that is not
+rank 2; `reshape` of a slice, a parameter or a field, which may not lie in memory in the order the
+new shape reads (NumPy copies then), so copy it first, `a[1:].copy().reshape(2, 3)`; a length
+written as `-1`, which NumPy works out from the others; and `order=`.
+
 ## More on arrays
 
 This chapter continues on these pages:

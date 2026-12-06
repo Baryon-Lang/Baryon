@@ -380,7 +380,9 @@ so it needs `name.copy()` too.
 ## Slices
 
 A slice of an array, `a[1:n]` or `grid[:, 0]`, is a view: it refers to the array's own memory and
-copies nothing. A view is a borrow, so in version 0 it can be used only where a borrow can:
+copies nothing. So are `a.T` and `a.reshape(shape)`
+([Transpose and reshape](arrays.md#transpose-and-reshape)), and the rules below apply to them
+alike. A view is a borrow, so in version 0 it can be used only where a borrow can:
 
 - as an argument: `total = sum_of(a[1:n])`;
 - as the target of an assignment or compound assignment: `a[1:n] = 0.0`, `a[1:n] += b[0:n - 1]`;

@@ -11,12 +11,14 @@
 //! - Arithmetic on arrays and the matrix product are in the `elementwise` module.
 //! - `a.sum(axis=k)`, `a.min(axis=k)` and `a.max(axis=k)` are in the `axes` module.
 //! - `a.mean()`, `a.var()` and `a.std()` are in the `statistics` module.
+//! - `a.T` and `a.reshape(shape)`, views of the array, are in `views`.
 
 mod from_list;
 mod joining;
 mod numpy_methods;
 mod order;
 mod ranges;
+mod views;
 
 use super::calls::Arguments;
 use super::{Body, relations};
@@ -25,13 +27,15 @@ use syntax::{Flags, NodeId, Role, SyntaxKind};
 use types::{Float, Integer, Primitive, Type, TypeKind};
 
 /// The methods version 0 defines on a `Fixed` array, for messages.
-const FIXED_METHODS: &str =
-    "`copy`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round` and `fill`";
+const FIXED_METHODS: &str = concat!(
+    "`copy`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `reshape` ",
+    "and `fill`"
+);
 
 /// The methods version 0 defines on an `Array`, for messages.
 const ARRAY_METHODS: &str = concat!(
     "`copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, ",
-    "`clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, ",
+    "`clip`, `reshape`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, ",
     "`nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`"
 );
 
@@ -323,6 +327,7 @@ impl<'db> Body<'db> {
         };
         Some(match (name, arguments.positional.as_slice()) {
             ("copy" | "round", []) => base,
+            ("reshape", _) => self.reshape(node, (base, element), arguments),
             ("sum" | "prod" | "min" | "max", []) if arguments.keywords.is_empty() => reduced,
             ("sum" | "prod" | "min" | "max", _) => {
                 self.axis_or_whole(node, (base, reduced), name, arguments)
@@ -407,6 +412,7 @@ impl<'db> Body<'db> {
         Some(match name {
             "shape" => Type::new(self.db, TypeKind::Tuple(vec![int; rank])),
             "size" => int,
+            "T" => self.transpose(node, base),
             // `a.unchecked[i]` inside `with unsafe:` reads like `a[i]`.
             "unchecked" => base,
             _ => {
@@ -415,7 +421,7 @@ impl<'db> Body<'db> {
                     node,
                     &message,
                     "not defined",
-                    Some("an array has `shape` and `size`"),
+                    Some("an array has `shape`, `size` and, at rank 2, `T`"),
                 )
             }
         })
