@@ -2,7 +2,8 @@
 //! 1.14.12), with `NumPy`'s names and results.
 //!
 //! - `a.clip(lo, hi)` on an `Array` of numbers of any rank gives a new array of its shape. The
-//!   bounds are numbers; a float bound on whole numbers gives an array of `f64`, as `NumPy`
+//!   bounds are numbers, by position or as `min=` and `max=`, and either can be left out or
+//!   written `None`; a float bound on whole numbers gives an array of `f64`, as `NumPy`
 //!   promotes it.
 //! - `a.round(decimals)`, or `decimals=`, on an `Array` of numbers of any rank gives a new
 //!   array of its type. `a.round()` with no argument is the `arrays` module's.
@@ -16,7 +17,7 @@
 use crate::body::Body;
 use crate::body::calls::Arguments;
 use crate::body::relations;
-use syntax::NodeId;
+use syntax::{NodeId, SyntaxKind};
 use types::{Float, Integer, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
@@ -55,27 +56,30 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// `a.clip(lo, hi)`: two bounds, each a whole number or a float.
+    /// `a.clip(lo, hi)`: a lowest and a highest value, each a whole number or a float, by
+    /// position or as `min=` and `max=`, as `NumPy` names them. Either can be left out or
+    /// written `None`, which leaves that side unbounded (roadmap 1.14.23).
     fn clip(
         &mut self,
         node: NodeId,
         (base, element): (Type<'db>, Type<'db>),
         arguments: &Arguments,
     ) -> Type<'db> {
-        let ([low, high], []) = (
-            arguments.positional.as_slice(),
-            arguments.keywords.as_slice(),
-        ) else {
+        let Some(bounds) = self.clip_bounds(arguments) else {
             self.untyped(arguments);
             return self.lowerer.error(
                 node,
-                "`clip` takes two bounds, the lowest and the highest value",
+                "`clip` takes a lowest and a highest value, by position or as `min=` and `max=`",
                 "wrong arguments",
-                Some("for example `a.clip(0.0, 1.0)`"),
+                Some("for example `a.clip(0.0, 1.0)`, `a.clip(None, 1.0)` or `a.clip(min=0.0)`"),
             );
         };
         let mut float_bound = false;
-        for bound in [*low, *high] {
+        for bound in bounds.into_iter().flatten() {
+            if self.tree.kind(bound) == SyntaxKind::None {
+                self.expression(bound, None);
+                continue;
+            }
             let found = self.expression(bound, Some(element));
             match found.kind(self.db) {
                 TypeKind::Primitive(Primitive::Integer(_)) => {}
@@ -108,6 +112,28 @@ impl<'db> Body<'db> {
             );
         }
         base
+    }
+
+    /// The lowest and highest value given to `clip`, by position or by the keywords `min` and
+    /// `max`, or `None` when there are more than two, a keyword is another name, or a bound is
+    /// given twice.
+    fn clip_bounds(&self, arguments: &Arguments) -> Option<[Option<NodeId>; 2]> {
+        if arguments.positional.len() > 2 {
+            return None;
+        }
+        let mut bounds = [arguments.positional.first(), arguments.positional.get(1)]
+            .map(Option::<&NodeId>::copied);
+        for &(keyword, value) in &arguments.keywords {
+            let slot = match self.tree.text(keyword, self.text) {
+                "min" => 0,
+                "max" => 1,
+                _ => return None,
+            };
+            if bounds[slot].replace(value).is_some() {
+                return None;
+            }
+        }
+        Some(bounds)
     }
 
     /// `a.round(decimals)` or `a.round(decimals=d)`: `decimals` is a whole number.
