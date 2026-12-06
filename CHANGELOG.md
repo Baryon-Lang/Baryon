@@ -9,6 +9,13 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
+  suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
+  and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an
+  answer that fits; `lambertw` takes an imaginary part of −0.0 as the lower side of its cut;
+  `psi`, `y0`, `y1`, `jn`, `jv`, `iv`, `zeta`, `zetac` and `kolmogorov` give the right value,
+  not NaN, 0 or ∞, at subnormal arguments such as 5e-324; `spherical_in`'s derivative has the
+  right sign at −∞; and `eval_genlaguerre(0, a, nan)` is NaN (roadmap 1.9.85).
 - `a.T` and `a.reshape(n, m)` are views of the array, as in NumPy: they copy nothing, and
   writing through one changes `a`, so `a.T @ a` and `flat.reshape(2, 3)[1, :] = 0.0` work as
   NumPy's do. Like a slice, a view is kept in a name only as a copy, `a.T.copy()`. Lengths that

@@ -241,10 +241,21 @@ def comb(n: f64, k: f64, exact: bool = False, repetition: bool = False) -> f64:
     print(comb(10, 3, repetition=True))     # 220.0
     ```
     """
-    if repetition:
-        return comb(n + k - 1.0, k, exact)
     if isnan(n) or isnan(k):
         return nan
+    if repetition:
+        # Round down first, so that `n + k − 1` is formed from whole numbers as SciPy does, and
+        # give 1 for k = 0 before `n − 1` can fall below 0: there is one way to choose nothing.
+        things = n
+        picks = k
+        if exact:
+            things = float(floor(n))
+            picks = float(floor(k))
+        if things < 0.0 or picks < 0.0:
+            return 0.0
+        if picks == 0.0:
+            return 1.0
+        return comb(things + picks - 1.0, picks, exact)
     if k > n or n < 0.0 or k < 0.0:
         return 0.0
     if not exact:
@@ -253,10 +264,25 @@ def comb(n: f64, k: f64, exact: bool = False, repetition: bool = False) -> f64:
     chosen = int(floor(k))
     if chosen > whole - chosen:
         chosen = whole - chosen
+    # count · (whole − chosen + i) / i is whole at every step; dividing `i`'s common factor
+    # out of `count` first keeps each product below the final count, so nothing overflows
+    # before the answer itself would.
     count = 1
     for i in range(1, chosen + 1):
-        count = count * (whole - chosen + i) // i
+        common = _gcd(count, i)
+        count = (count // common) * ((whole - chosen + i) // (i // common))
     return float(count)
+
+
+def _gcd(a: int, b: int) -> int:
+    """The greatest common divisor of `a` and `b`, both at least 1, by Euclid's algorithm."""
+    larger = a
+    smaller = b
+    while smaller != 0:
+        rest = larger % smaller
+        larger = smaller
+        smaller = rest
+    return larger
 
 
 def perm(n: f64, k: f64, exact: bool = False) -> f64:

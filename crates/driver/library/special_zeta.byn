@@ -5,7 +5,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import exp, fma, inf, isinf, isnan, log, log1p, nan, pi
-from special_common import sinpi
+from special_common import HALF_LOG_TWO_PI, sinpi
 from special_gamma import gamma
 from special_hurwitz import hurwitz_zeta
 from special_beta import rounding
@@ -32,6 +32,10 @@ def _riemann_zeta(x: f64) -> f64:
     """
     if x >= 0.0:
         return hurwitz_zeta(x, 1.0)
+    if x > -1.0e-17:
+        # ζ(x) = −½ − x log(2π)/2 + O(x²): here 1 − x rounds to the pole at 1, and x/2 can
+        # underflow, so the reflection would give −∞ or 0.
+        return -0.5 - HALF_LOG_TWO_PI * x
     sine = sinpi(0.5 * x)
     if sine == 0.0:
         return 0.0
