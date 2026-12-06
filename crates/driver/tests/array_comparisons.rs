@@ -1,6 +1,6 @@
 //! Element-wise comparisons of arrays (roadmap 3.13.1), through every stage up to the type
-//! checker: `a > b` with an array on either side is an array of `bool`s, and `&`, `|`, `^` and
-//! `~` combine such arrays.
+//! checker: `a > b` with an array on either side is an array of `bool`s, `&`, `|`, `^` and `~`
+//! combine such arrays, and `x in a` asks whether any element equals `x` (roadmap 1.14.25).
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -350,5 +350,28 @@ error: `>>` needs whole numbers, found `f64`
   |
 4 |     c = x >> 1
   |         ^^^^^^ not a whole number"
+    );
+}
+
+/// `x in a` on an `Array` of numbers or `bool`s is a `bool` (roadmap 1.14.25), and looking
+/// for anything but a number or a `bool` is reported at the `in`.
+#[test]
+fn membership_in_arrays_is_a_bool_of_numbers() {
+    let program = r#"
+def main() -> None:
+    a = Array([[1.0, 2.0], [3.0, 4.0]])
+    found: bool = 2 in a
+    missing: bool = 2.5 not in a.astype(i32)
+    print(found, missing, True in Array([False]))
+    print("x" in a)
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `in` looks for a number or a `bool` in `Array[f64, 2]`, found `str`
+ --> main.byn:6:14
+  |
+6 |     print(\"x\" in a)
+  |              ^^^^^ not a number"
     );
 }

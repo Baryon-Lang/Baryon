@@ -12,7 +12,9 @@
 //! - `a.sum(axis=k)`, `a.min(axis=k)` and `a.max(axis=k)` are in the `axes` module.
 //! - `a.mean()`, `a.var()` and `a.std()` are in the `statistics` module.
 //! - `a.T` and `a.reshape(shape)`, views of the array, are in `views`.
+//! - `x in a`, whether any element equals `x`, is in `contains`.
 
+mod contains;
 mod from_list;
 mod joining;
 mod numpy_methods;

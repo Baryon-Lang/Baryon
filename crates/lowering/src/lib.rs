@@ -286,6 +286,7 @@
 
 mod accumulate;
 mod array_bytes;
+mod array_contains;
 mod array_files;
 mod array_joining;
 mod array_math;

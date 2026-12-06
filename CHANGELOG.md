@@ -362,6 +362,7 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   as NumPy's `clip` does.
 - `a.nonzero()` takes arrays of any rank and gives one array of positions for each dimension,
   as NumPy's does.
+- `x in a` and `x not in a` ask whether any element of an array equals `x`, as in NumPy.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
