@@ -33,7 +33,9 @@ cargo build --package driver --package runtime
 That writes `target/debug/baryon` and, next to it, the runtime library `libruntime.a`, which every
 program is linked with ([decision 0021](../decisions/0021-runtime-crate-and-unsafe-code.md)).
 `baryon` looks for the runtime next to its own executable, so keep the two together; put
-`target/debug` on your `PATH` or call `baryon` by its path.
+`target/debug` on your `PATH` or call `baryon` by its path. When it is not there, `baryon` says
+where it looked: for a download, unpack the whole archive and keep its files together; for a
+source build, run `cargo build --package runtime`.
 
 `build`, `run` and `test` also need `clang` 15 or newer, which optimizes the compiled program and
 links it ([decision 0020](../decisions/0020-llvm-backend-emits-text.md)); older versions reject
@@ -266,8 +268,10 @@ Builds the package into the executable `output` as [`build`](#baryon-build) does
 running: each time a `.byn` file in the package is saved, it builds again, and prints
 `built <output> in <n> ms, <k> of <m> modules compiled` to standard error. With `--run`, it
 runs the program after each build, with the terminal's input and output, then prints
-`exited with <status>`. A build with errors prints them and `watching for changes`, and the
-next save builds again, so `watch` never stops on its own; stop it with `Ctrl-C`.
+`exited with <status>`. An `output` given as a bare name, `program`, is written to and run
+from the current directory, as `./program`. A build with errors prints them and
+`watching for changes`, and the next save builds again, so `watch` never stops on its own; stop
+it with `Ctrl-C`.
 
 It keeps the package loaded between builds ([decision 0050]): only a saved file's text is read
 again, and the compiler's query engine reuses the parsing and checking of every file the edit did

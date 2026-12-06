@@ -1,5 +1,8 @@
-//! The `baryon` command line itself: the flags that need no package.
+//! The `baryon` command line itself: the flags that need no package, and what it says when the
+//! runtime library is not beside it.
 
+use std::fs;
+use std::path::Path;
 use std::process::Command;
 
 /// The `baryon` executable cargo built for these tests.
@@ -23,4 +26,43 @@ fn version_and_help_print_and_succeed() {
     assert!(String::from_utf8_lossy(&help.stdout).starts_with("usage: baryon check"));
     let wrong = Command::new(BARYON).arg("--bogus").output().unwrap();
     assert_eq!(wrong.status.code(), Some(2));
+}
+
+/// A `baryon` with no `libruntime.a` beside it says where the archive must be and what to do
+/// for a download and for a source build. Before, it told everyone to run cargo, which a user
+/// of a prebuilt download cannot.
+#[test]
+fn a_missing_runtime_is_explained_for_downloads_and_source_builds() {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("missing-runtime");
+    let package = directory.join("package");
+    fs::create_dir_all(&package).unwrap();
+    fs::write(
+        package.join("main.byn"),
+        "def main() -> None:\n    print(1)\n",
+    )
+    .unwrap();
+    // A fresh hard link, so this build's `baryon` finds itself in `directory`, where no
+    // runtime is; a copy where the file system has no hard links.
+    let baryon = directory.join("baryon");
+    let _ = fs::remove_file(&baryon);
+    fs::hard_link(BARYON, &baryon)
+        .or_else(|_| fs::copy(BARYON, &baryon).map(drop))
+        .unwrap();
+    let output = Command::new(&baryon)
+        .arg("build")
+        .arg(&package)
+        .arg(directory.join("program"))
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let archive = directory.join("libruntime.a");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        format!(
+            "baryon: the runtime library `{}` is missing; it must sit beside `baryon`. From a \
+             download, unpack the whole archive and keep its files together; from a source \
+             build, run `cargo build --package runtime`\n",
+            archive.display()
+        )
+    );
 }
