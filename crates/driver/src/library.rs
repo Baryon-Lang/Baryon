@@ -126,6 +126,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "optimize_bracket",
     "optimize_least_squares",
     "optimize_lmdif",
+    "optimize_minimize",
     "optimize_minimize_scalar",
     "optimize_minpack",
     "optimize_newton",

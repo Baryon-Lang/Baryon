@@ -2,8 +2,9 @@
 
 The `optimize` module is SciPy's `scipy.optimize` written in Baryon, with SciPy's names and calls
 ([decision 0071](../decisions/0071-optimize-api.md), roadmap 3.20). The bracketing root finders
-`newton`, `root_scalar` and `minimize_scalar` (roadmap 3.20.1), and `curve_fit` and
-`least_squares` by Levenberg-Marquardt (roadmap 3.20.2) are built. `minimize` comes next.
+`newton`, `root_scalar` and `minimize_scalar` (roadmap 3.20.1), `curve_fit` and
+`least_squares` by Levenberg-Marquardt (roadmap 3.20.2), and `minimize` by Nelder-Mead (roadmap
+3.20.3) are built. SLSQP comes next.
 
 | Name | Method | SciPy |
 | --- | --- | --- |
@@ -294,6 +295,45 @@ line, raises `RuntimeError`; three points that do not bracket a minimum raise `V
 negative `xtol`, a `bracket` of another length or out of order, and `bounds` that are not
 finite or out of order panic with SciPy's messages.
 
+## Minimizing a function of several variables
+
+`minimize(fun, x0, args=(), method="Nelder-Mead")` finds a minimum of `fun(x, *args)` near
+`x0` by the Nelder-Mead simplex method: N + 1 points that reflect, expand, contract and shrink
+downhill, with no derivatives. It is SciPy 1.18's `scipy.optimize.minimize` with that method,
+step for step, so `x`, `fun`, `nit`, `nfev` and the final simplex have SciPy's bits. `fun` takes
+the variables as an `Array[f64, 1]`. SciPy's other methods are not built, so `method` must be
+written; `"nelder-mead"` is the same method, as SciPy lowercases it.
+
+The options are keyword arguments with SciPy's names and defaults, where SciPy takes
+`options={...}` ([decision 0071](../decisions/0071-optimize-api.md), amendment for card 87):
+
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `xatol`, `fatol` | Stop when every point is within `xatol` of the best in each coordinate and every value within `fatol` of the least | `tol`, or `1e-4` |
+| `maxiter`, `maxfev` | The most iterations and calls of `fun`; with one given, the other has no limit | `200 × len(x0)` each |
+| `adaptive` | Scale the steps to the number of variables (Gao and Han), for many variables | `False` |
+| `initial_simplex` | The N + 1 starting points as rows of an `Array[f64, 2]` | `x0` and `x0` with each coordinate 5 % larger |
+
+```python
+from optimize import minimize
+
+
+def rosen(p: Array[f64, 1]) -> f64:
+    return (1.0 - p[0]) * (1.0 - p[0]) + 100.0 * (p[1] - p[0] * p[0]) * (p[1] - p[0] * p[0])
+
+
+def main():
+    found = minimize(rosen, Array([-1.2, 1.0]), method="Nelder-Mead", xatol=1e-8, fatol=1e-8)
+    print(found.x[0], found.x[1], found.nit, found.nfev, found.success)
+    # 0.9999999991878143 0.9999999984419192 117 219 True
+```
+
+The result is a `MinimizeResult` with SciPy's fields `x`, `fun`, `nit`, `nfev`, `status`,
+`success` and `message`; SciPy's `final_simplex` pair is two fields, `final_simplex` and
+`final_values`. As in SciPy, a search that runs out of calls or iterations is not an error:
+`status` is 1 or 2 and `success` false. An `initial_simplex` of the wrong shape panics with
+SciPy's message.
+
 ## Differences from SciPy
 
 - `full_output` must be a literal, and `full_output=True` must be passed by keyword.
@@ -325,4 +365,10 @@ finite or out of order panic with SciPy's messages.
   `ValueError`; `tol` with `"bounded"` gives no `RuntimeWarning`, and `disp` and a callable
   `method` are not built. Its result is a struct named `MinimizeScalarResult`, whose `status`
   is None for `"brent"` and `"golden"`, where SciPy's `OptimizeResult` has no `status`.
-- `toms748` and the rest of `scipy.optimize` are not built yet (roadmap 3.20.3 to 3.20.5).
+- `minimize` needs `method="Nelder-Mead"`; SciPy's default BFGS and its other methods are not
+  built. Nelder-Mead's `bounds`, `callback`, `return_all` and `disp` are not built either, and
+  its options are keyword arguments, not an `options` dict. `final_simplex` is two fields,
+  `final_simplex` and `final_values`, where SciPy's is a pair. Points of the simplex with equal
+  values keep their order when sorted, where NumPy's `argsort` may swap them, so a function
+  whose simplex ties can take another path than SciPy's.
+- `toms748` and the rest of `scipy.optimize` are not built yet (roadmap 3.20.4 and 3.20.5).
