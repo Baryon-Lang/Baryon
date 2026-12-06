@@ -7,7 +7,8 @@ Base64 writes bytes as text of 64 printable ASCII characters, four characters fo
 bytes (RFC 4648). It carries binary data where only text may go: images inside HTML, SVG and
 JSON, keys and checksums in configuration files, and FITS and VOTable cells. The `base64` module
 has Python's names and gives Python 3.13's bytes, byte for byte, written in Baryon itself.
-Base32 and base16, the same idea with 32 and 16 characters, are there too.
+Base32 and base16, the same idea with 32 and 16 characters, are there too, and so are the
+three base85 encodings, which spend five characters on every four bytes.
 
 | Function | What it gives |
 | --- | --- |
@@ -18,6 +19,9 @@ Base32 and base16, the same idea with 32 and 16 characters, are there too.
 | [`b32encode(s)`, `b32decode(s, casefold=False, map01=None)`](#base32) | Base32: eight characters from `A` to `Z` and `2` to `7` for every five bytes |
 | [`b32hexencode(s)`, `b32hexdecode(s, casefold=False)`](#base32) | Base32 with the alphabet `0` to `9` and `A` to `V` |
 | [`b16encode(s)`, `b16decode(s, casefold=False)`](#base16) | Base16: two uppercase hexadecimal digits for each byte |
+| [`a85encode(b, *, foldspaces=False, wrapcol=0, pad=False, adobe=False)`, `a85decode(b, *, foldspaces=False, adobe=False, ignorechars=None)`](#ascii85) | Ascii85, as `btoa`, PostScript and PDF write it: five characters for every four bytes |
+| [`b85encode(b, pad=False)`, `b85decode(b)`](#base85-and-z85) | Base85 with the alphabet of Git's binary patches |
+| [`z85encode(s)`, `z85decode(s)`](#base85-and-z85) | ZeroMQ's Z85, new in Python 3.13 |
 
 As in [`zlib`](compression.md), bytes are `Array[u8, 1]` where Python has `bytes`, and text to
 decode is its ASCII bytes. `text.encode()` gives a `str`'s bytes and `data.decode()` gives the
@@ -129,6 +133,56 @@ def main() -> Raises[None, ValueError]:
 
 This prints `666F6F`, then `foo`.
 
+## Ascii85
+
+`a85encode(b, *, foldspaces=False, wrapcol=0, pad=False, adobe=False)` reads the bytes four at
+a time as a big-endian number and writes it as five digits in base 85, the characters `!` to
+`u`. Four zero bytes are written as the one character `z`. The keywords:
+
+- `foldspaces=True` writes four spaces as `y`, as `btoa` does; PDF does not read it.
+- `wrapcol`, when not 0, puts a newline after every `wrapcol` characters, at least 1, or 2 with
+  `adobe`.
+- `pad=True` keeps the characters of the zero bytes that fill out the last group, so the length
+  is a multiple of 5.
+- `adobe=True` frames the text in `<~` and `~>`, as PostScript writes it.
+
+`a85decode(b, *, foldspaces=False, adobe=False, ignorechars=None)` reads it back. With
+`adobe=True` the text must end with `~>`, and a `<~` at its start is passed over. Bytes in
+`ignorechars` are skipped; `None` stands for Python's default, the ASCII whitespace
+`b' \t\n\r\v'`.
+
+```python
+from base64 import a85decode, a85encode
+
+
+def main() -> Raises[None, ValueError]:
+    encoded = a85encode("Baryon".encode(), adobe=True)
+    print(encoded.decode())
+    print(a85decode(encoded, adobe=True).decode())
+```
+
+This prints `<~6=Fn[Df,~>`, then `Baryon`.
+
+## Base85 and Z85
+
+`b85encode(b, pad=False)` is the same scheme with the alphabet `0` to `9`, `A` to `Z`, `a` to
+`z` and `` !#$%&()*+-;<=>?@^_`{|}~ ``, the one Git's binary patches use, and no `z` shorthand.
+`pad` works as for `a85encode`. `b85decode(b)` reads it back, every byte in the alphabet.
+
+`z85encode(s)` and `z85decode(s)` are ZeroMQ's Z85, base85 with an alphabet that leaves out
+quotes and backslash so the text fits in source code. Python added them in 3.13.
+
+```python
+from base64 import z85decode, z85encode
+
+
+def main() -> Raises[None, ValueError]:
+    print(z85encode("Baryon".encode()).decode())
+    print(z85decode("lsB[Wz/b".encode()).decode())
+```
+
+This prints `lsB[Wz/b`, then `Baryon`.
+
 ## Errors
 
 Text that is not base64, base32 or base16 raises `ValueError` with the message Python's
@@ -148,14 +202,27 @@ Text that is not base64, base32 or base16 raises `ValueError` with the message P
 | `Non-base16 digit found` | From `b16decode`: a byte other than a hexadecimal digit of the right case |
 | `Odd-length string` | From `b16decode`: an odd number of digits |
 
+The base85 decoders raise `ValueError` in Python too, with these messages:
+
+| Message | When |
+| --- | --- |
+| `Non-Ascii85 digit found: C` | From `a85decode`: the character `C` outside `!` to `u` that is not `z`, a `y` with `foldspaces`, or in `ignorechars` |
+| `z inside Ascii85 5-tuple`, `y inside Ascii85 5-tuple` | From `a85decode`: a `z`, or a `y` with `foldspaces`, in the middle of a group |
+| `Ascii85 overflow` | From `a85decode`: a group of five worth more than four bytes |
+| `Ascii85 encoded byte sequences must end with b'~>'` | From `a85decode` with `adobe=True` |
+| `bad base85 character at position N` | From `b85decode`: the byte at `N` is outside the alphabet |
+| `base85 overflow in hunk starting at byte N` | From `b85decode`: the group at `N` is worth more than four bytes |
+| `bad z85 character at position N`, `z85 overflow in hunk starting at byte N` | The same from `z85decode` |
+
 An `altchars` of another length than two panics, and so does a `map01` of another length than
 one.
 
 ## Cost
 
 Each function makes one pass over `s` and one new array for the result. Base64 encoding gives
-four bytes for every three, base32 eight for every five and base16 two for every one; decoding
-gives the inverse. `b32decode` and `b16decode` make one more array the size of `s`.
+four bytes for every three, base32 eight for every five, base16 two for every one and base85
+five for every four; decoding gives the inverse. `b32decode` and `b16decode` make one more
+array the size of `s`.
 
 ## Differences from Python
 
@@ -164,7 +231,8 @@ gives the inverse. `b32decode` and `b16decode` make one more array the size of `
 | A bad text raises `binascii.Error` | It raises `ValueError` with the same message, and there is no `binascii.Error` to catch by name | `binascii.Error` is a subclass of `ValueError`, and Baryon has no error subclasses |
 | An `altchars` of another length than two, or a `map01` of another length than one, fails an `assert`, raising `AssertionError` | It panics | A wrong `altchars` or `map01` is a mistake in the program, not in its data |
 | The functions take and give `bytes`; the decoders and `map01` also take an ASCII `str` | They take and give `Array[u8, 1]`; a `str` goes through `text.encode()` first | Baryon has no `bytes` type yet |
-| The module also has `a85encode`, `b85encode`, `z85encode`, their decoders, `encodebytes` and the file functions `encode` and `decode` | Not built yet | Rows 3.29.1 and 3.29.2 cover base64, base32 and base16 |
+| `a85decode`'s `ignorechars` defaults to `b' \t\n\r\v'` | It defaults to `None`, which stands for those five bytes | A parameter's default cannot be an array yet |
+| The module also has `encodebytes`, `decodebytes` and the file functions `encode` and `decode` | Not built yet | Rows 3.29.1 to 3.29.3 cover the encodings themselves |
 
 Python before 3.13 stopped reading at the first padding that ends a group when `validate` was
 false, so `Zg==Zg==` gave the one byte `66`. Baryon follows Python 3.13.
