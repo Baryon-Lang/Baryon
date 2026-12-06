@@ -10,12 +10,14 @@ use mir::{
     BinaryOperator, Constant, ConstantValue, Local, MathFunction, Operand, Place, Projection,
     Rvalue,
 };
-use syntax::NodeId;
+use syntax::{NodeId, SyntaxKind};
 use types::{Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// `a.clip(lo, hi)` into `place`: a new array of `a`'s shape whose elements are `a`'s,
     /// raised to `lo` and then lowered to `hi`, as `NumPy`'s `minimum(maximum(a, lo), hi)`.
+    /// The bounds are read from the call `node`, by position or as `min=` and `max=`; one left
+    /// out or written `None` is skipped, so `a.clip(None, hi)` only lowers (roadmap 1.14.23).
     ///
     /// The elements are converted to the result's element type first, which is a float type
     /// when the bounds are floats and `a` holds whole numbers. A NaN element stays NaN, and a
@@ -23,28 +25,34 @@ impl<'db> Builder<'db> {
     /// is above `hi` every element is `hi`.
     ///
     /// Cost: one allocation and one pass over the elements.
-    pub(crate) fn array_clip(
-        &mut self,
-        place: Place,
-        (array, low, high): (NodeId, NodeId, NodeId),
-        node: NodeId,
-    ) {
+    pub(crate) fn array_clip(&mut self, place: Place, array: NodeId, node: NodeId) {
         let (from, to) = (self.ty(array), self.ty(node));
         let (source_element, element) = (self.element(from), self.element(to));
         let float = self.is_float(element);
-        let low = self.operand_as(low, element);
-        let low = self.held(element, low, node);
-        let high = self.operand_as(high, element);
-        let high = self.held(element, high, node);
         let boolean = self.boolean_type();
-        let (low_nan, high_nan) = if float {
-            (
-                Some(self.is_nan(low, boolean, node)),
-                Some(self.is_nan(high, boolean, node)),
-            )
-        } else {
-            (None, None)
-        };
+        let (positional, keywords) = self.call_arguments(node);
+        let mut given = [positional.first().copied(), positional.get(1).copied()];
+        for (name, value) in keywords {
+            match name {
+                "min" => given[0] = Some(value),
+                "max" => given[1] = Some(value),
+                _ => {}
+            }
+        }
+        let mut bounds = Vec::new();
+        for (operator, bound) in [BinaryOperator::Less, BinaryOperator::Greater]
+            .into_iter()
+            .zip(given)
+        {
+            let Some(bound) = bound.filter(|&bound| self.tree.kind(bound) != SyntaxKind::None)
+            else {
+                continue;
+            };
+            let value = self.operand_as(bound, element);
+            let value = self.held(element, value, node);
+            let nan = float.then(|| self.is_nan(value, boolean, node));
+            bounds.push((operator, value, nan));
+        }
         let source = self.borrow(array);
         let lengths: Vec<Operand<'db>> = (0..self.rank(from))
             .map(|dimension| self.length(&source, from, dimension, node))
@@ -66,13 +74,9 @@ impl<'db> Builder<'db> {
                 Rvalue::Convert(read, element)
             };
             builder.assign(Place::from(value), read, node);
-            let bounds = [
-                (BinaryOperator::Less, &low, low_nan),
-                (BinaryOperator::Greater, &high, high_nan),
-            ];
-            for (operator, bound, nan) in bounds {
+            for &(operator, bound, nan) in &bounds {
                 let current = Operand::Copy(Place::from(value));
-                let test = Rvalue::Binary(operator, current, Operand::Copy(Place::from(*bound)));
+                let test = Rvalue::Binary(operator, current, Operand::Copy(Place::from(bound)));
                 builder.assign(Place::from(past), test, node);
                 if let Some(nan) = nan {
                     let either = Rvalue::Binary(
@@ -85,7 +89,7 @@ impl<'db> Builder<'db> {
                 let (replace, join) = (builder.new_block(), builder.new_block());
                 builder.branch(Operand::Copy(Place::from(past)), (replace, join), node);
                 builder.start(replace);
-                let bound = Rvalue::Use(Operand::Copy(Place::from(*bound)));
+                let bound = Rvalue::Use(Operand::Copy(Place::from(bound)));
                 builder.assign(Place::from(value), bound, node);
                 builder.terminate(mir::TerminatorKind::Goto(join), node);
                 builder.start(join);

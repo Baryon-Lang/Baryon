@@ -48,7 +48,7 @@ fn numpy_method_mistakes_are_reported() {
 def main() -> None:
     a = Array([1.0, 2.0])
     grid = Array([[1, 0], [0, 1]])
-    print(a.clip(0.0))
+    print(a.clip(0.0, low=1.0))
     print(a.clip(0.0, "high"))
     print(a.round(1.5))
     print(a.round(places=2))
@@ -60,12 +60,12 @@ def main() -> None:
     assert_eq!(
         check_one(program),
         "\
-error: `clip` takes two bounds, the lowest and the highest value
+error: `clip` takes a lowest and a highest value, by position or as `min=` and `max=`
  --> main.byn:4:11
   |
-4 |     print(a.clip(0.0))
-  |           ^^^^^^^^^^^ wrong arguments
-  = note: for example `a.clip(0.0, 1.0)`
+4 |     print(a.clip(0.0, low=1.0))
+  |           ^^^^^^^^^^^^^^^^^^^^ wrong arguments
+  = note: for example `a.clip(0.0, 1.0)`, `a.clip(None, 1.0)` or `a.clip(min=0.0)`
 
 error: a bound of `clip` is a whole number or a float, found `str`
  --> main.byn:5:23

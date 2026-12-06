@@ -358,6 +358,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   NumPy's `prod` does, with its bits for floats.
 - A `list` can be stored into the elements or rows a mask or positions choose,
   `a[mask] = [1.0, 2.0]`, and `a[mask] **= 2.0` raises each chosen element, as in NumPy.
+- `a.clip(None, hi)`, `a.clip(lo)` and `a.clip(min=lo, max=hi)` clip on one side or by name,
+  as NumPy's `clip` does.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

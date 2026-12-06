@@ -28,7 +28,7 @@ set.
 | `a.astype(dtype)` | A new array of the same shape with each element converted to `dtype`, as NumPy's `astype` gives; an `Array` only. See [Converting elements](array-ranges.md#converting-elements) |
 | `a.round()` | A new array with each element rounded to the nearest whole number, ties to even |
 | `a.round(decimals)` | A new array with each element rounded to `decimals` places, NumPy's bits. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
-| `a.clip(lo, hi)` | A new array with each element raised to `lo` and lowered to `hi`, of any rank. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
+| `a.clip(lo, hi)` | A new array with each element raised to `lo` and lowered to `hi`, of any rank; either can be `None`, and they can be named `min=` and `max=`. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
 | `a.nonzero()` | The positions of the elements of a rank-1 `Array` that are not zero, as a tuple of one `Array[i64, 1]`. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
 | `a.fill(value)` | Sets every element to `value`; `a` must be changeable |
 | `a.tofile(path)` | Writes every element to a binary file, as NumPy's `tofile` does; an `Array` only. See [Array files](files-and-processes.md#array-files) |
@@ -120,8 +120,12 @@ def main() -> None:
   `minimum(maximum(a, lo), hi)`, so when `lo` is above `hi` every element is `hi`. A NaN
   element stays NaN, and a NaN bound makes every element NaN, as in NumPy. Whole numbers with a
   float bound give an array of `f64`, as NumPy promotes them; otherwise the result keeps the
-  element type. NumPy's one-sided `clip(None, hi)` and the `min=` and `max=` keywords are not
-  built yet.
+  element type.
+- **Either bound can be left out**, as in NumPy (roadmap 1.14.23): `a.clip(None, hi)` only
+  lowers, `a.clip(lo)` and `a.clip(lo, None)` only raise, and `a.clip()` copies. The bounds can
+  also be named as NumPy names them, `a.clip(min=0.0)`, `a.clip(max=1.0)` or
+  `a.clip(0.0, max=1.0)`. A bound left out is written `None` itself, not a value that may be
+  `None` when the program runs.
 - **`round(decimals)` rounds half to even at NumPy's scale**: with `f` ten to the power of
   `|decimals|`, it computes `rint(x * f) / f`, or `rint(x / f) * f` for negative `decimals`, so
   `2.675` rounds to `2.68` and the bits match NumPy's, where Python's `round(2.675, 2)` gives
