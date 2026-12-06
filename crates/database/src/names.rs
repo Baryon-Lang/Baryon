@@ -107,8 +107,9 @@ pub const BUILTINS: [&str; 62] = [
 /// `scipy.integrate` is (decision 0054), and `interpolate` roadmap 3.21's interpolation, named
 /// as `scipy.interpolate` is (decision 0069). `time` is roadmap 1.13.19's clocks, named as
 /// Python's `time` is. `optimize` is roadmap 3.20's root finding and optimization, named as
-/// `scipy.optimize` is (decision 0071).
-pub const STANDARD_MODULES: [&str; 24] = [
+/// `scipy.optimize` is (decision 0071). `base64` is roadmap 3.29.1's base64 text, named as
+/// Python's `base64` is.
+pub const STANDARD_MODULES: [&str; 25] = [
     "math",
     "random",
     "sys",
@@ -133,6 +134,7 @@ pub const STANDARD_MODULES: [&str; 24] = [
     "bz2",
     "lzma",
     "time",
+    "base64",
 ];
 
 /// What a name refers to.

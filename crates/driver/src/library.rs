@@ -30,6 +30,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "backend_bases",
     "backend_pdf",
     "backend_svg",
+    "base64",
     "builtins",
     "byplot",
     "bz2",
