@@ -1,5 +1,6 @@
 //! `keepdims=True` on an array reduction (roadmap 1.14.19): `a.sum(axis=0, keepdims=True)` and
-//! the same on `min`, `max`, `mean`, `var` and `std`, with `NumPy`'s results.
+//! the same on `prod` (roadmap 1.14.21), `min`, `max`, `mean`, `var` and `std`, with `NumPy`'s
+//! results.
 //!
 //! The reduction is built first exactly as it is without `keepdims`, so its values, and the
 //! order of a float sum's additions, are the same. Its result is then given the lengths `NumPy`
@@ -25,9 +26,12 @@ impl<'db> Builder<'db> {
         arguments: &[NodeId],
         node: NodeId,
     ) {
-        let keepdims = matches!(method, "sum" | "min" | "max" | "mean" | "var" | "std")
-            .then(|| self.call_arguments(node).1)
-            .and_then(|keywords| keywords.into_iter().find(|(name, _)| *name == "keepdims"));
+        let keepdims = matches!(
+            method,
+            "sum" | "prod" | "min" | "max" | "mean" | "var" | "std"
+        )
+        .then(|| self.call_arguments(node).1)
+        .and_then(|keywords| keywords.into_iter().find(|(name, _)| *name == "keepdims"));
         let Some((_, keepdims)) = keepdims else {
             return self.array_method(place, method, arguments, node);
         };

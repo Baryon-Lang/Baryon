@@ -1,5 +1,6 @@
-//! Reductions along one axis (roadmap 3.9): `a.sum(axis=k)`, `a.min(axis=k)` and
-//! `a.max(axis=k)` on an `Array` or a `Fixed` array, as loop nests, with `NumPy`'s results.
+//! Reductions along one axis (roadmap 3.9): `a.sum(axis=k)`, `a.prod(axis=k)` (roadmap
+//! 1.14.21), `a.min(axis=k)` and `a.max(axis=k)` on an `Array` or a `Fixed` array, as loop
+//! nests, with `NumPy`'s results.
 //!
 //! The result has the array's lengths without axis `k`, and each element reduces the line of
 //! elements along `k` that passes through it. The order of the additions is `NumPy`'s, so a float
@@ -12,7 +13,9 @@
 //!   one element at a time from the first, as `NumPy` does, and reads memory in order.
 //!
 //! Integer sums use the second form for every axis, since integer addition is exact in any order;
-//! each `+` is checked for overflow as the operator is (decision 0030). `min` and `max` start
+//! each `+` is checked for overflow as the operator is (decision 0030). A product uses the second
+//! form for every axis too, starting each place at 1: `NumPy` multiplies one element at a time
+//! from the first along every axis, floats included, so the bits are its. `min` and `max` start
 //! each place at the line's first element and scan the rest in row-major order with the rule of
 //! `a.min()`: a NaN anywhere in a line gives NaN. A `min` or `max` along an axis of length 0
 //! panics, as `NumPy`'s does, even when the result would be empty. An array of rank 1 reduces to
@@ -33,8 +36,8 @@ use syntax::NodeId;
 use types::TypeKind;
 
 impl<'db> Builder<'db> {
-    /// `a.sum(axis)`, `a.min(axis)` or `a.max(axis)`, the method `method` of `array` called with
-    /// the axis argument `axis`, into `place`.
+    /// `a.sum(axis)`, `a.prod(axis)`, `a.min(axis)` or `a.max(axis)`, the method `method` of
+    /// `array` called with the axis argument `axis`, into `place`.
     pub(crate) fn axis_reduction(
         &mut self,
         place: Place,
@@ -50,6 +53,7 @@ impl<'db> Builder<'db> {
         if rank == 1 {
             return match method {
                 "sum" => self.array_sum(place, array, node),
+                "prod" => self.array_product(place, array, node),
                 _ => self.array_extreme(place, method == "min", array, node),
             };
         }
@@ -130,7 +134,8 @@ impl<'db> Builder<'db> {
             "sum" if self.is_float(element) && axis == rank - 1 => {
                 self.sum_rows(&reduced, (along, element), node);
             }
-            "sum" => self.sum_along(&reduced, element, node),
+            "sum" => self.fold_along(&reduced, element, BinaryOperator::Add, node),
+            "prod" => self.fold_along(&reduced, element, BinaryOperator::Multiply, node),
             _ => {
                 if matches!(ty.kind(self.db), TypeKind::Array { .. }) {
                     self.not_empty(std::slice::from_ref(&along), false, node);
@@ -222,11 +227,19 @@ impl<'db> Builder<'db> {
         );
     }
 
-    /// Sets each place of the result to 0, then adds every element of the array into its place,
-    /// in row-major order; a `bool` element adds as an `int`, counting the `True` ones.
-    fn sum_along(&mut self, reduced: &Reduced<'_, 'db>, element: types::Type<'db>, node: NodeId) {
+    /// Sets each place of the result to 0 for `operator` `+`, or 1 for `*`, then adds or
+    /// multiplies every element of the array into its place, in row-major order; a `bool`
+    /// element counts as an `int`, so a sum counts the `True` ones.
+    fn fold_along(
+        &mut self,
+        reduced: &Reduced<'_, 'db>,
+        element: types::Type<'db>,
+        operator: BinaryOperator,
+        node: NodeId,
+    ) {
         let counted = self.summand(element);
-        let zero = Operand::Constant(self.number_constant(counted, 0));
+        let start = i64::from(operator == BinaryOperator::Multiply);
+        let zero = Operand::Constant(self.number_constant(counted, start));
         self.loop_nest(
             reduced.kept,
             &mut Vec::new(),
@@ -247,7 +260,7 @@ impl<'db> Builder<'db> {
                     .project(Projection::Index(indices.to_vec()));
                 let value = builder.as_summand(value, element, node);
                 let terms = (Operand::Copy(at.clone()), value);
-                builder.arithmetic(at, BinaryOperator::Add, terms, counted, node);
+                builder.arithmetic(at, operator, terms, counted, node);
             },
         );
     }
@@ -295,6 +308,39 @@ impl<'db> Builder<'db> {
                     .project(Projection::Index(indices.to_vec()));
                 builder.keep_extreme(best, value, (test, float), scratch, node);
             },
+        );
+    }
+
+    /// `a.prod()` of an `Array` or `Fixed` array of real numbers or `bool`s, of any rank, into
+    /// `place` (roadmap 1.14.21): 1, multiplied by every element in row-major order, which is
+    /// the order `NumPy` multiplies in, so a float product has its bits. A `bool` counts as an
+    /// `int`, as in `a.sum()`, and each integer `*` is checked for overflow as the operator is
+    /// (decision 0030). An empty array gives 1. Cost: one pass over the array.
+    pub(crate) fn array_product(&mut self, place: Place, array: NodeId, node: NodeId) {
+        let ty = self.ty(array);
+        let element = self.element(ty);
+        if !matches!(element.kind(self.db), TypeKind::Primitive(_)) || self.is_complex(element) {
+            let what = "`prod` of an array whose elements are not real numbers";
+            return self.unsupported(node, what);
+        }
+        let source = self.borrow(array);
+        let lengths: Vec<Operand<'db>> = (0..self.rank(ty))
+            .map(|dimension| self.length(&source, ty, dimension, node))
+            .collect();
+        let counted = self.summand(element);
+        let one = Operand::Constant(self.number_constant(counted, 1));
+        let product = self.held(counted, one, node);
+        self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, at| {
+            let value = source.clone().project(Projection::Index(at.to_vec()));
+            let value = builder.as_summand(value, element, node);
+            let terms = (Operand::Copy(Place::from(product)), value);
+            let into = Place::from(product);
+            builder.arithmetic(into, BinaryOperator::Multiply, terms, counted, node);
+        });
+        self.assign(
+            place,
+            Rvalue::Use(Operand::Copy(Place::from(product))),
+            node,
         );
     }
 }

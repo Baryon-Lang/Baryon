@@ -26,13 +26,13 @@ use types::{Float, Integer, Primitive, Type, TypeKind};
 
 /// The methods version 0 defines on a `Fixed` array, for messages.
 const FIXED_METHODS: &str =
-    "`copy`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round` and `fill`";
+    "`copy`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round` and `fill`";
 
 /// The methods version 0 defines on an `Array`, for messages.
 const ARRAY_METHODS: &str = concat!(
-    "`copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, ",
-    "`fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, ",
-    "`argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`"
+    "`copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, ",
+    "`clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, ",
+    "`nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`"
 );
 
 impl<'db> Body<'db> {
@@ -316,15 +316,15 @@ impl<'db> Body<'db> {
         if matches!(name, "mean" | "var" | "std" | "any" | "all") {
             return Some(self.summary(node, (base, element), name, arguments));
         }
-        let reduced = if name == "sum" {
+        let reduced = if matches!(name, "sum" | "prod") {
             self.summed(element)
         } else {
             element
         };
         Some(match (name, arguments.positional.as_slice()) {
             ("copy" | "round", []) => base,
-            ("sum" | "min" | "max", []) if arguments.keywords.is_empty() => reduced,
-            ("sum" | "min" | "max", _) => {
+            ("sum" | "prod" | "min" | "max", []) if arguments.keywords.is_empty() => reduced,
+            ("sum" | "prod" | "min" | "max", _) => {
                 self.axis_or_whole(node, (base, reduced), name, arguments)
             }
             ("argsort" | "unique" | "nunique" | "argmax" | "argmin" | "cumsum" | "cumprod", [])
