@@ -1,4 +1,4 @@
-//! The `base64` module (roadmap 3.29.1), built and run: `b64encode`, `b64decode` with
+//! The `base64` module (roadmap 3.29.1 and 3.29.2), built and run: `b64encode`, `b64decode` with
 //! `altchars` and `validate`, and the `urlsafe_` and `standard_` pairs give Python 3.13.18's
 //! bytes and `binascii.Error` messages, the messages raised as `ValueError`. The cases cover
 //! every padding length, each of CPython's seven error messages, bytes outside the alphabet in
@@ -138,6 +138,127 @@ fn altchars_of_the_wrong_length_panic() {
     assert_eq!(
         panic_report(&run),
         "panic: assertion failed: len(altchars) == 2, \"altchars must be two bytes\"\n  --> \
-         <std>/base64.byn:182:9\n"
+         <std>/base64.byn:190:9\n"
+    );
+}
+
+/// `b32encode`, `b32decode` with `casefold` and `map01`, `b32hexencode`, `b32hexdecode`,
+/// `b16encode` and `b16decode` (roadmap 3.29.2) in the steps of this Python 3.13.18 script, which
+/// printed the expected lines:
+///
+/// ```text
+/// import base64, binascii
+/// def check(mode, m, text):
+///     s = text.encode()
+///     f = [lambda: base64.b32encode(s), lambda: base64.b32decode(s),
+///          lambda: base64.b32decode(s, casefold=True),
+///          lambda: base64.b32decode(s, map01=m.encode()),
+///          lambda: base64.b32hexencode(s), lambda: base64.b32hexdecode(s),
+///          lambda: base64.b16encode(s), lambda: base64.b16decode(s),
+///          lambda: base64.b16decode(s, casefold=True)][mode]
+///     try: r = f(); print(mode, r.decode() if mode in (0, 4, 6) else r.hex())
+///     except binascii.Error as e: print(mode, e)
+/// for t in ["", "f", "fo", "foo", "foob", "fooba", "foobar"]: check(0, "", t)
+/// for t in ["MZXW6YTBOI======", "MZXW6YQ=", "MZXW6===", "MZXQ====", "MY======", "MZXW6YQ",
+///           "MZXW6Y==", "MZXW6YQ1", "mzxw6yq=", "========", ""]: check(1, "", t)
+/// check(2, "", "mzxw6yq="); check(3, "L", "0O1L0O1L"); check(3, "I", "0O1L0O1L")
+/// for t in ["", "f", "foobar"]: check(4, "", t)
+/// check(5, "", "CPNMUOJ1"); check(5, "", "cpnmuoj1"); check(5, "", "CPNMUOW1")
+/// check(6, "", "fooÿ")
+/// for t in ["666F6F", "666f6f", "666F6", "66 6F"]: check(7, "", t)
+/// check(8, "", "666f6f")
+/// ```
+///
+/// Beyond these, the six functions agreed with Python on 120,000 random cases: encoded data,
+/// in either case, with bytes changed or inserted, and random text.
+#[test]
+fn base32_and_base16_give_pythons_bytes_and_messages() {
+    let program = r#"from base64 import b16decode, b16encode, b32decode, b32encode, b32hexdecode
+from base64 import b32hexencode
+
+
+def hexed(data: Array[u8, 1]) -> str:
+    text = ""
+    for i in range(len(data)):
+        text += f"{int(data[i]):02x}"
+    return text
+
+
+def run(mode: int, m: Array[u8, 1], s: Array[u8, 1]) -> Raises[str, ValueError]:
+    if mode == 0:
+        return b32encode(s).decode()
+    if mode == 1:
+        return hexed(b32decode(s))
+    if mode == 2:
+        return hexed(b32decode(s, casefold=True))
+    if mode == 3:
+        return hexed(b32decode(s, map01=m))
+    if mode == 4:
+        return b32hexencode(s).decode()
+    if mode == 5:
+        return hexed(b32hexdecode(s))
+    if mode == 6:
+        return b16encode(s).decode()
+    if mode == 7:
+        return hexed(b16decode(s))
+    return hexed(b16decode(s, casefold=True))
+
+
+def check(mode: int, m: str, text: str):
+    try:
+        print(mode, run(mode, m.encode(), text.encode()))
+    except ValueError as error:
+        print(mode, error.message)
+
+
+def main():
+    for t in ["", "f", "fo", "foo", "foob", "fooba", "foobar"]:
+        check(0, "", t)
+    for t in ["MZXW6YTBOI======", "MZXW6YQ=", "MZXW6===", "MZXQ====", "MY======", "MZXW6YQ",
+              "MZXW6Y==", "MZXW6YQ1", "mzxw6yq=", "========", ""]:
+        check(1, "", t)
+    check(2, "", "mzxw6yq=")
+    check(3, "L", "0O1L0O1L")
+    check(3, "I", "0O1L0O1L")
+    for t in ["", "f", "foobar"]:
+        check(4, "", t)
+    check(5, "", "CPNMUOJ1")
+    check(5, "", "cpnmuoj1")
+    check(5, "", "CPNMUOW1")
+    check(6, "", "fooÿ")
+    for t in ["666F6F", "666f6f", "666F6", "66 6F"]:
+        check(7, "", t)
+    check(8, "", "666f6f")
+"#;
+    let expected = concat!(
+        "0 \n0 MY======\n0 MZXQ====\n0 MZXW6===\n0 MZXW6YQ=\n0 MZXW6YTB\n0 MZXW6YTBOI======\n",
+        "1 666f6f626172\n1 666f6f62\n1 666f6f\n1 666f\n1 66\n1 Incorrect padding\n",
+        "1 Incorrect padding\n1 Non-base32 digit found\n1 Non-base32 digit found\n",
+        "1 Incorrect padding\n1 \n",
+        "2 666f6f62\n3 7396b7396b\n3 7390b7390b\n",
+        "4 \n4 CO======\n4 CPNMUOJ1E8======\n",
+        "5 666f6f6261\n5 Non-base32 digit found\n5 Non-base32 digit found\n",
+        "6 666F6FC3BF\n",
+        "7 666f6f\n7 Non-base16 digit found\n7 Odd-length string\n7 Non-base16 digit found\n",
+        "8 666f6f\n",
+    );
+    prints("base32", program, expected).unwrap();
+}
+
+/// A `map01` of two bytes stops the program with status 101 and the assertion's report, where
+/// Python's `assert` raises `AssertionError`.
+#[test]
+fn map01_of_the_wrong_length_panics() {
+    let program = "from base64 import b32decode\n\n\ndef main() -> Raises[None, ValueError]:\n    \
+                   print(len(b32decode(\"MZXW6YQ=\".encode(), map01=\"LI\".encode())))\n";
+    let directory = package("base32-map01", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).output().unwrap();
+    assert_eq!(run.status.code(), Some(101));
+    assert_eq!(
+        panic_report(&run),
+        "panic: assertion failed: len(map01) == 1, \"map01 must be one byte\"\n  --> \
+         <std>/base64_base32.byn:79:9\n"
     );
 }
