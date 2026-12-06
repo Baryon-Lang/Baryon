@@ -1,6 +1,6 @@
-//! `a.clip(lo, hi)`, `a.round(decimals)` and `a.nonzero()` (roadmap 1.14.12), and `clip` with
-//! one bound (1.14.23), built and run: each program prints what the same lines print in `NumPy`
-//! 2.5.3, and the rounded floats have `NumPy`'s bits.
+//! `a.clip(lo, hi)`, `a.round(decimals)` and `a.nonzero()` (roadmap 1.14.12), `clip` with one
+//! bound (1.14.23) and `nonzero` past one dimension (1.14.24), built and run: each program
+//! prints what the same lines print in `NumPy` 2.5.3, and the rounded floats have `NumPy`'s bits.
 
 use super::{baryon_build, package};
 use std::io;
@@ -120,6 +120,41 @@ def main():
 [[ 1  5]
  [-1  6]]
 [nan nan nan nan]
+"
+    );
+}
+
+/// `nonzero` of a matrix of floats with `-0.0` and NaN, of a rank-3 array of `bool`s, of an
+/// array with no element that is not zero, and of whole numbers (roadmap 1.14.24): one array
+/// of positions for each dimension, in row-major order, as `NumPy` gives them.
+#[test]
+fn nonzero_of_any_rank_is_numpys() {
+    let program = "\
+import math
+
+
+def main() -> None:
+    a = Array([[0.0, 1.5, 0.0], [-0.0, math.nan, 2.0]])
+    (rows, columns) = a.nonzero()
+    print(rows, columns)
+    flags = Array([[[True, False], [False, True]], [[True, True], [False, False]]])
+    (i, j, k) = flags.nonzero()
+    print(i, j, k)
+    none = Array.zeros((2, 3), int)
+    print(len(none.nonzero()[0]), len(none.nonzero()[1]))
+    found: tuple[Array[int, 1], Array[int, 1]] = Array([[3, 0], [0, -4]]).nonzero()
+    print(found[0], found[1])
+";
+    let (status, printed, errors) = run("numpy-nonzero", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+[0 1 1] [1 1 2]
+[0 0 1 1] [0 1 0 0] [0 1 0 1]
+0 0
+[0 1] [0 1]
 "
     );
 }

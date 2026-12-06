@@ -7,10 +7,11 @@
 //!   promotes it.
 //! - `a.round(decimals)`, or `decimals=`, on an `Array` of numbers of any rank gives a new
 //!   array of its type. `a.round()` with no argument is the `arrays` module's.
-//! - `a.nonzero()` on a rank-1 `Array` of numbers or `bool`s gives a tuple of one
-//!   `Array[int, 1]`, the positions of the elements that are not zero, as `NumPy` gives.
+//! - `a.nonzero()` on an `Array` of numbers or `bool`s of any rank gives a tuple of one
+//!   `Array[int, 1]` for each dimension, the positions of the elements that are not zero, as
+//!   `NumPy` gives (roadmap 1.14.24).
 //!
-//! Lowering writes `clip` and `round` as loop nests and calls `nonzero` in
+//! Lowering writes `clip`, `round` and `nonzero` past rank 1 as loop nests and calls `nonzero` in
 //! `<std>/arrays.byn`. Complex numbers are not taken: `NumPy` orders them by their real part
 //! for `clip`, which no other comparison here does.
 
@@ -166,7 +167,7 @@ impl<'db> Body<'db> {
         base
     }
 
-    /// `a.nonzero()`, on a rank-1 array only.
+    /// `a.nonzero()`: a tuple of one `Array[int, 1]` for each of the array's dimensions.
     fn nonzero(&mut self, node: NodeId, base: Type<'db>, arguments: &Arguments) -> Type<'db> {
         let rank = match base.kind(self.db) {
             TypeKind::Array { rank, .. } => *rank,
@@ -181,18 +182,6 @@ impl<'db> Body<'db> {
                 None,
             );
         }
-        if rank != 1 {
-            let message = format!(
-                "`nonzero` is built for one dimension only, found `{}`",
-                self.show(base)
-            );
-            return self.lowerer.error(
-                node,
-                &message,
-                "not rank 1",
-                Some("loop over the rows and call `nonzero` on each"),
-            );
-        }
         let int = Type::new(
             self.db,
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),
@@ -204,7 +193,10 @@ impl<'db> Body<'db> {
                 rank: 1,
             },
         );
-        Type::new(self.db, TypeKind::Tuple(vec![positions]))
+        Type::new(
+            self.db,
+            TypeKind::Tuple(vec![positions; rank.max(1) as usize]),
+        )
     }
 }
 
