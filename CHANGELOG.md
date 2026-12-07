@@ -13,6 +13,12 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   the bytes `[255, 255]`, which it refused as damaged, though h5py and `h5by` itself write
   it. An unsigned 64-bit attribute too large for an `int` raises `KeyError` where it read as 0
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.89).
+- Installing has its own page, [Install Baryon](docs/guide/install.md): numbered steps to copy
+  and paste for macOS and for Linux, a build from source, a first program that proves the
+  install, updating, removing and troubleshooting. [Coding Baryon in VS Code](docs/guide/vscode.md)
+  now starts from a downloaded `baryon`: where to find the full path for **Baryon: Path**, how
+  to run a program from the editor's own terminal with `baryon run .`, and what to check when
+  the terminal still shows an error you have fixed (roadmap 0.8.19).
 - Fixed: `DataFrame.read_parquet` reads a file of no rows written by PyArrow, which it
   refused as "the metadata of the file is damaged", and refuses a text column in which a
   character is cut in two by the end of a value, which it read as if the two values were

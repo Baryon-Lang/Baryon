@@ -62,13 +62,16 @@ A parameter of type `Callable[[f64, Vec3], Vec3]` takes a function with that sig
 0, the argument must be the name of a module-level function, not a closure. The compiler generates
 one copy of the receiving function per function passed to it, so the passed function is inlined
 and the call costs nothing ([decision 0026](../decisions/0026-functions-as-arguments.md)).
-The receiving function may pass the parameter on to another `Callable` parameter or copy it into
-a local. A local may hold a module-level function too, `f = sq`, with or without an annotation:
-`f: Callable[[f64], f64] = sq` checks `sq`'s signature, and `f` is still `sq`, so `f(2.0)` is a
-direct call of `sq`, and a function that raises raises through it. Which function a
-name holds must be known when compiling, so a local that holds one of two different functions
-depending on a branch is reported when building. A `prange` loop may call a `Callable` parameter
-or such a local; each iteration calls the function directly.
+
+- **Passing it on.** The receiving function may pass the parameter on to another `Callable`
+  parameter or copy it into a local.
+- **A local may hold a module-level function too**, `f = sq`, with or without an annotation:
+  `f: Callable[[f64], f64] = sq` checks `sq`'s signature, and `f` is still `sq`, so `f(2.0)` is
+  a direct call of `sq`, and a function that raises raises through it.
+- **Which function a name holds must be known when compiling**, so a local that holds one of
+  two different functions depending on a branch is reported when building.
+- **In a `prange` loop**, a `Callable` parameter or such a local may be called; each iteration
+  calls the function directly.
 
 These forms need a function value at run time, which version 0 leaves out. Each is a checker
 error that names decision 0026, at the expression or annotation:

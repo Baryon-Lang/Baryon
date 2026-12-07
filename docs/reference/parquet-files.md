@@ -74,17 +74,17 @@ def main() -> Raises[None, OSError | ValueError]:
       price: f64        # a decimal: 189.50 comes back as 189.5
   ```
 
-  A timestamp's count is in the unit the file's writer chose, milliseconds, microseconds or
-  nanoseconds, and the reader does not convert it or say which it is, so know the unit of
-  the file you read: unless told otherwise, polars writes microseconds and pyarrow, which
-  pandas writes with, the nanoseconds of a `datetime64[ns]` column. A time zone the file
-  notes is dropped; the count is then from 1970-01-01 00:00:00 UTC. A decimal is the float
-  closest to it when it has up to 15 digits, as `float("189.50")` is; with more digits the
-  last ones are lost, as a float holds about 16, and the float may be the next one to the
-  closest, or the one after when more than 22 digits follow the point. A file stores a
-  decimal as a whole number or as bytes, as its writer chose: pyarrow, and pandas through
-  it, write bytes for every decimal, and polars for one of more than 18 digits. Both are
-  read.
+  - **A timestamp's count is in the unit the file's writer chose**, milliseconds, microseconds
+    or nanoseconds, and the reader does not convert it or say which it is, so know the unit of
+    the file you read: unless told otherwise, polars writes microseconds and pyarrow, which
+    pandas writes with, the nanoseconds of a `datetime64[ns]` column. A time zone the file
+    notes is dropped; the count is then from 1970-01-01 00:00:00 UTC.
+  - **A decimal is the float closest to it** when it has up to 15 digits, as `float("189.50")`
+    is. With more digits the last ones are lost, as a float holds about 16, and the float may
+    be the next one to the closest, or the one after when more than 22 digits follow the point.
+  - **A decimal is stored as a whole number or as bytes**, as the file's writer chose: pyarrow,
+    and pandas through it, write bytes for every decimal, and polars for one of more than 18
+    digits. Both are read.
 - **A missing value is `None`** in a column whose field is a `T | None`, a
   [missing value](missing-values-in-frames.md). In a column of `f64` or `f32` with no `None`
   it is NaN, as `read_csv` reads an empty cell. In a column of whole numbers, of `bool` or of
