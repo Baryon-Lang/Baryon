@@ -9,6 +9,23 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed two ways a view could reach memory it does not own, both found by Neon's bug scan:
+  `a.reshape(4, 2**62 + 1)`, whose lengths' product wraps round to 4, now panics instead of
+  reading past the array, in a release build too; and a view now overlaps its array in the
+  exclusivity check, so `f(a, a.reshape(4))` with an `InOut` first parameter, or a loop over
+  `a.reshape(4)` that replaces `a`, is a compile error instead of a read of freed memory
+  ([The exclusivity check](docs/reference/values-and-references.md#the-exclusivity-check),
+  roadmap 1.9.92).
+- Fixed: a loop over `enumerate(xs)`, `zip(xs, ys)` or `reversed(xs)` borrows `xs` as
+  `for x in xs:` does, so a body that replaces `xs` is the same compile error instead of a
+  loop that reads a freed or shorter buffer. Found by the 0.4.0 bug scan
+  ([Loops over collections](docs/reference/values-and-references.md#loops-over-collections),
+  roadmap 1.9.98).
+- Fixed: `Array.zeros`, `Array.ones` and `Array.fill` with two negative lengths, such as
+  `(-2, -4)`, whose product is positive, built an array with negative lengths over memory that
+  was never written; they now panic with `array length -2 is negative`, as one negative length
+  does. Found by the 0.4.0 bug scan ([Creating arrays](docs/reference/arrays.md#creating-arrays),
+  roadmap 1.9.99).
 - Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
   suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
   and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an

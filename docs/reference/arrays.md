@@ -83,7 +83,9 @@ view can skip elements or pick a column without copying.
 
 `shape` is a tuple of integers with one entry per dimension, `(nx, ny, nz)`, or a single integer
 for rank 1. The rank is the tuple's length, so the tuple must be written out where the array is
-created; its entries may be any integer values.
+created; its entries may be any integer values. A negative entry panics when the line runs,
+`array length -2 is negative`, naming the first negative one, where NumPy raises `ValueError`;
+two negative entries do too, though their product is positive.
 
 The element type, when the expression does not fix it, is decided in this order:
 
@@ -254,7 +256,9 @@ def main():
 ```
 
 The lengths of `reshape` must hold as many elements as `a` has, and none may be negative; other
-lengths panic when the line runs, with both counts, where NumPy raises `ValueError`.
+lengths panic when the line runs, with both counts, where NumPy raises `ValueError`. Lengths that
+are negative, or whose product does not fit in an `int`, panic saying so, in a release build as
+well: their product is never allowed to wrap round to the array's size.
 
 Current limits, each a compile error that says it is not built yet: `.T` of an array that is not
 rank 2; `reshape` of a slice, a parameter or a field, which may not lie in memory in the order the

@@ -203,3 +203,135 @@ error: `row` is read after its loop ended
    = note: to keep an element, copy it inside the loop: `last = row.copy()`"
     );
 }
+
+/// A loop over `enumerate`, `zip` or `reversed` of a collection, however the calls nest,
+/// borrows that collection as the bare loop does (roadmap 1.9.98), so the body cannot replace
+/// it, which would leave the loop reading a freed or shorter buffer. The error is the bare
+/// loop's.
+#[test]
+fn loops_over_wrapped_collections_are_reported() {
+    assert_eq!(check_one(WRAPPED), WRAPPED_DIAGNOSTICS);
+}
+
+/// The program of [`loops_over_wrapped_collections_are_reported`].
+const WRAPPED: &str = r#"
+class Box(Struct):
+    names: list[str]
+
+
+def clear(xs: InOut[list[str]]):
+    xs = ["z"]
+
+
+def run(ss: InOut[list[str]], ts: list[str], box: InOut[Box], a: InOut[Array[f64, 1]]):
+    for i, s in enumerate(ss):
+        clear(ss)
+    for x, s in zip(ts, ss):
+        ss = ["z"]
+    for s in reversed(ss):
+        clear(ss)
+    for i, (x, s) in enumerate(zip(ts, reversed(ss)), start=1):
+        clear(ss)
+    for i, name in enumerate(box.names):
+        clear(box.names)
+    for i, v in enumerate(a):
+        a = Array([1.0])
+    for i, s in enumerate(ss):
+        clear(box.names)
+
+
+def tally(d: InOut[dict[str, i64]], m: InOut[Array[f64, 2]]):
+    for i, (k, v) in enumerate(d.items()):
+        d["c"] = 3
+    for i, row in enumerate(m.T):
+        m = Array([[5.0]])
+"#;
+
+/// What [`loops_over_wrapped_collections_are_reported`] reports.
+const WRAPPED_DIAGNOSTICS: &str = r#"error: `ss` cannot be changed while a loop goes over it
+  --> main.byn:11:15
+   |
+11 |         clear(ss)
+   |               ^^ changed here
+  ::: main.byn:10:27
+   |
+10 |     for i, s in enumerate(ss):
+   |                           -- the loop goes over `ss` here
+   = note: loop over the indices instead: `for i in range(len(ss)):`
+
+error: `ss` cannot be changed while a loop goes over it
+  --> main.byn:13:9
+   |
+13 |         ss = ["z"]
+   |         ^^ changed here
+  ::: main.byn:12:25
+   |
+12 |     for x, s in zip(ts, ss):
+   |                         -- the loop goes over `ss` here
+   = note: loop over the indices instead: `for i in range(len(ss)):`
+
+error: `ss` cannot be changed while a loop goes over it
+  --> main.byn:15:15
+   |
+15 |         clear(ss)
+   |               ^^ changed here
+  ::: main.byn:14:23
+   |
+14 |     for s in reversed(ss):
+   |                       -- the loop goes over `ss` here
+   = note: loop over the indices instead: `for i in range(len(ss)):`
+
+error: `ss` cannot be changed while a loop goes over it
+  --> main.byn:17:15
+   |
+17 |         clear(ss)
+   |               ^^ changed here
+  ::: main.byn:16:49
+   |
+16 |     for i, (x, s) in enumerate(zip(ts, reversed(ss)), start=1):
+   |                                                 -- the loop goes over `ss` here
+   = note: loop over the indices instead: `for i in range(len(ss)):`
+
+error: `box.names` cannot be changed while a loop goes over it
+  --> main.byn:19:15
+   |
+19 |         clear(box.names)
+   |               ^^^^^^^^^ changed here
+  ::: main.byn:18:30
+   |
+18 |     for i, name in enumerate(box.names):
+   |                              --------- the loop goes over `box.names` here
+   = note: loop over the indices instead: `for i in range(len(box.names)):`
+
+error: `a` cannot be changed while a loop goes over it
+  --> main.byn:21:9
+   |
+21 |         a = Array([1.0])
+   |         ^ changed here
+  ::: main.byn:20:27
+   |
+20 |     for i, v in enumerate(a):
+   |                           - the loop goes over `a` here
+   = note: loop over the indices instead: `for i in range(len(a)):`
+
+error: `d` cannot be changed while a loop goes over it
+  --> main.byn:28:9
+   |
+28 |         d["c"] = 3
+   |         ^^^^^^ changed here
+  ::: main.byn:27:32
+   |
+27 |     for i, (k, v) in enumerate(d.items()):
+   |                                - the loop goes over `d` here
+   = note: loop over a copy instead: `for k in d.copy():`
+
+error: `m.T` cannot be changed while a loop goes over it
+  --> main.byn:30:9
+   |
+30 |         m = Array([[5.0]])
+   |         ^ changed here
+  ::: main.byn:29:29
+   |
+29 |     for i, row in enumerate(m.T):
+   |                             --- the loop goes over `m.T` here
+   = note: loop over the indices instead: `for i in range(len(m.T)):`"#;
