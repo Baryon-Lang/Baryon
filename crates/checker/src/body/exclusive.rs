@@ -5,8 +5,9 @@
 //! guarantee is what lets the compiler tell LLVM that arrays never alias. A *place* is a
 //! variable followed by `.field` and `[...]` steps, and two places overlap when they start at
 //! the same variable and one's steps are a prefix of the other's, where any `[...]` matches any
-//! other: indices are never compared. Each call is checked on its own, because a borrow ends
-//! where its call ends:
+//! other: indices are never compared. A view, `a.T` or `a.reshape(...)`, is the place of its
+//! array, since it shares every element of it. Each call is checked on its own, because a
+//! borrow ends where its call ends:
 //!
 //! ```text
 //! error: `atoms` is changed by this call and also passed to it
@@ -105,7 +106,9 @@ impl<'db> Body<'db> {
         } else {
             "moved"
         };
+        let view = self.is_array_view(claimed.node) || self.is_array_view(other.node);
         let label = match steps.len().cmp(&other_steps.len()) {
+            _ if view => format!("`{other_name}` shares its elements with `{name}`"),
             std::cmp::Ordering::Less => format!("`{other_name}` is part of `{name}`"),
             std::cmp::Ordering::Greater => format!("`{other_name}` contains `{name}`"),
             std::cmp::Ordering::Equal if name == other_name => format!("`{name}` again"),
@@ -147,6 +150,15 @@ impl<'db> Body<'db> {
     /// The variable a place such as `atoms.forces[i]` starts at, and its steps; `None` when
     /// `node` is not a place, such as `x + 1`.
     fn place(&self, node: NodeId) -> Option<(NodeId, Vec<Step<'_>>)> {
+        if self.is_array_view(node) {
+            // `a.T` and `a.reshape(...)` share every element of `a`, in another order, so a
+            // view is the place of its base: it overlaps whatever `a` overlaps.
+            let attribute = match self.tree.kind(node) {
+                SyntaxKind::Call => self.tree.child(node, Role::Function)?,
+                _ => node,
+            };
+            return self.place(self.tree.child(attribute, Role::Value)?);
+        }
         match self.tree.kind(node) {
             SyntaxKind::Name => match self.lowerer.definition(node) {
                 Some(&Definition::Local(binding)) => Some((binding, Vec::new())),

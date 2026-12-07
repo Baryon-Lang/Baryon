@@ -166,7 +166,8 @@ pub unsafe extern "C" fn baryon_rt_panic_length_mismatch(
 /// `ValueError`. Compiled code calls it on the failing side of an IR `ReshapeSize` check.
 ///
 /// Prints `panic: cannot reshape an array of size <size> into a shape of <elements> elements`
-/// and the location, as [`baryon_rt_panic`] does.
+/// and the location, as [`baryon_rt_panic`] does. An `elements` of -1 means a length is
+/// negative or the lengths' product overflows an `i64`, and the message says that instead.
 ///
 /// # Safety
 ///
