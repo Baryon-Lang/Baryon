@@ -276,13 +276,19 @@ impl<'db> Body<'db> {
                 && self.tree.children_with(index, Role::Item).any(slice))
     }
 
-    /// The variable a place such as `atoms.forces[i]` starts at: its `Name` node, or `None`
-    /// when it starts at something else, such as a call.
+    /// The variable a place such as `atoms.forces[i]` or `a.reshape(4)` starts at: its `Name`
+    /// node, or `None` when it starts at something else, such as another call.
     pub(super) fn place_root(&self, node: NodeId) -> Option<NodeId> {
         match self.tree.kind(node) {
             SyntaxKind::Name => Some(node),
             SyntaxKind::Attribute | SyntaxKind::Subscript => {
                 self.place_root(self.tree.child(node, Role::Value)?)
+            }
+            // `a.reshape(...)` is a view of `a`'s memory, so it is a place in `a` (decision
+            // 0074), as `a.T` is through the arm above.
+            SyntaxKind::Call if self.is_array_view(node) => {
+                let function = self.tree.child(node, Role::Function)?;
+                self.place_root(self.tree.child(function, Role::Value)?)
             }
             _ => None,
         }

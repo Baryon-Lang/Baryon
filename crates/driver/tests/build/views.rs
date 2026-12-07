@@ -31,21 +31,27 @@ fn views_print_what_numpy_prints() {
 }
 
 /// Lengths whose product is not the array's size panic with both counts, as `NumPy` raises
-/// `ValueError`, and so does a negative length.
+/// `ValueError`; a negative length panics saying so, even where the product is the size.
 #[test]
 fn lengths_of_another_size_panic() {
-    for (name, lengths, elements) in [
-        ("reshape-larger", "4, 2", 8),
-        ("reshape-negative", "-2, -3", 6),
+    let negative = "panic: cannot reshape an array of size 6: a length of the new shape is \
+                    negative, or the lengths' product does not fit in an int\n  \
+                    --> main.byn:3:11\n";
+    for (name, lengths, expected) in [
+        (
+            "reshape-larger",
+            "4, 2",
+            "panic: cannot reshape an array of size 6 into a shape of 8 elements\n  \
+             --> main.byn:3:11\n",
+        ),
+        ("reshape-negative", "-2, -3", negative),
     ] {
         let program = format!(
-            "def main():\n    a = Array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])\n    print(a.reshape({lengths}))\n"
+            "def main():\n    a = Array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])\n    \
+             print(a.reshape({lengths}))\n"
         );
         let (code, _, report) = run(name, &program).unwrap();
-        let expected = format!(
-            "panic: cannot reshape an array of size 6 into a shape of {elements} elements\n  --> main.byn:3:11\n"
-        );
-        assert_eq!((code, report), (Some(101), expected));
+        assert_eq!((code, report.as_str()), (Some(101), expected));
     }
 }
 

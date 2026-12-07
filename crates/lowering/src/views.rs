@@ -11,9 +11,10 @@
 use crate::builder::Builder;
 use mir::{
     BinaryOperator, Check, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue,
-    TerminatorKind,
+    TerminatorKind, UnaryOperator,
 };
 use syntax::{NodeId, Role, SyntaxKind};
+use types::{Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// Whether `node` is `a.T` or `a.reshape(...)` of an array, a view of its memory.
@@ -79,6 +80,14 @@ impl<'db> Builder<'db> {
 
     /// Asserts that `lengths` are each 0 or more and that their product is the number of
     /// elements of the array at `base`, written as `value`.
+    ///
+    /// The product is formed from the last length to the first with overflow checked at each
+    /// step, so each partial product, which is the stride the backend gives that dimension, is
+    /// known to fit in an `int`: a wrapped product such as `4 * (2**62 + 1)`, which is 4,
+    /// would otherwise pass and let the view reach past the array. The check is a
+    /// [`ReshapeSize`](Check::ReshapeSize), not an overflow check, so a release build keeps it.
+    /// When a length is negative or the product overflows, the count the panic reports is -1,
+    /// which the runtime words as such rather than printing a wrapped product.
     fn check_reshape(&mut self, base: &Place, value: NodeId, lengths: &[Local], node: NodeId) {
         let int = self.int_type();
         let boolean = self.boolean_type();
@@ -93,36 +102,7 @@ impl<'db> Builder<'db> {
             let length = self.length(base, ty, dimension, node);
             self.multiply_into(size, length, node);
         }
-        let elements = self.temporary(int, node);
-        let fits = self.temporary(boolean, node);
-        self.assign(
-            Place::from(elements),
-            Rvalue::Use(Operand::Constant(Constant::integer(int, 1))),
-            node,
-        );
-        self.assign(
-            Place::from(fits),
-            Rvalue::Use(Operand::Constant(Constant {
-                ty: boolean,
-                value: ConstantValue::Bool(true),
-            })),
-            node,
-        );
-        let zero = Operand::Constant(Constant::integer(int, 0));
-        for &length in lengths {
-            self.multiply_into(elements, Operand::Copy(Place::from(length)), node);
-            let counted = self.temporary(boolean, node);
-            self.assign(
-                Place::from(counted),
-                Rvalue::Binary(
-                    BinaryOperator::GreaterEqual,
-                    Operand::Copy(Place::from(length)),
-                    zero.clone(),
-                ),
-                node,
-            );
-            self.and_into(fits, counted, node);
-        }
+        let (elements, valid) = self.shape_elements(lengths, node);
         let same = self.temporary(boolean, node);
         self.assign(
             Place::from(same),
@@ -133,15 +113,111 @@ impl<'db> Builder<'db> {
             ),
             node,
         );
-        self.and_into(fits, same, node);
+        self.and_into(valid, same, node);
         self.then(node, |target| TerminatorKind::Assert {
-            condition: Operand::Copy(Place::from(fits)),
+            condition: Operand::Copy(Place::from(valid)),
             check: Check::ReshapeSize {
                 size: Operand::Copy(Place::from(size)),
                 elements: Operand::Copy(Place::from(elements)),
             },
             target,
         });
+    }
+
+    /// The number of elements `lengths` hold, and whether they are valid: each 0 or more, and
+    /// their product, formed from the last length to the first with overflow checked at each
+    /// step, within an `int`. When they are not valid the count is -1.
+    fn shape_elements(&mut self, lengths: &[Local], node: NodeId) -> (Local, Local) {
+        let int = self.int_type();
+        let boolean = self.boolean_type();
+        let elements = self.temporary(int, node);
+        let valid = self.temporary(boolean, node);
+        self.assign(
+            Place::from(elements),
+            Rvalue::Use(Operand::Constant(Constant::integer(int, 1))),
+            node,
+        );
+        self.assign(
+            Place::from(valid),
+            Rvalue::Use(Operand::Constant(Constant {
+                ty: boolean,
+                value: ConstantValue::Bool(true),
+            })),
+            node,
+        );
+        let zero = Operand::Constant(Constant::integer(int, 0));
+        for &length in lengths.iter().rev() {
+            let counted = self.temporary(boolean, node);
+            self.assign(
+                Place::from(counted),
+                Rvalue::Binary(
+                    BinaryOperator::GreaterEqual,
+                    Operand::Copy(Place::from(length)),
+                    zero.clone(),
+                ),
+                node,
+            );
+            self.and_into(valid, counted, node);
+            let pair = self.temporary(
+                Type::new(self.db, TypeKind::Tuple(vec![int, boolean])),
+                node,
+            );
+            self.assign(
+                Place::from(pair),
+                Rvalue::CheckedBinary(
+                    BinaryOperator::Multiply,
+                    Operand::Copy(Place::from(elements)),
+                    Operand::Copy(Place::from(length)),
+                ),
+                node,
+            );
+            let fitted = self.temporary(boolean, node);
+            self.assign(
+                Place::from(fitted),
+                Rvalue::Unary(
+                    UnaryOperator::Not,
+                    Operand::Copy(Place::from(pair).project(Projection::Field(1))),
+                ),
+                node,
+            );
+            self.and_into(valid, fitted, node);
+            self.assign(
+                Place::from(elements),
+                Rvalue::Use(Operand::Copy(
+                    Place::from(pair).project(Projection::Field(0)),
+                )),
+                node,
+            );
+        }
+        // The count to report: `elements` when the lengths are valid, else -1, as
+        // elements * v + (v - 1) with v the flag as 0 or 1.
+        let flag = self.temporary(int, node);
+        self.assign(
+            Place::from(flag),
+            Rvalue::Convert(Operand::Copy(Place::from(valid)), int),
+            node,
+        );
+        self.multiply_into(elements, Operand::Copy(Place::from(flag)), node);
+        let offset = self.temporary(int, node);
+        self.assign(
+            Place::from(offset),
+            Rvalue::Binary(
+                BinaryOperator::Subtract,
+                Operand::Copy(Place::from(flag)),
+                Operand::Constant(Constant::integer(int, 1)),
+            ),
+            node,
+        );
+        self.assign(
+            Place::from(elements),
+            Rvalue::Binary(
+                BinaryOperator::Add,
+                Operand::Copy(Place::from(elements)),
+                Operand::Copy(Place::from(offset)),
+            ),
+            node,
+        );
+        (elements, valid)
     }
 
     /// `local = local * factor`, for `i64` counts of elements.
