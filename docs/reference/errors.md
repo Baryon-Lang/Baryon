@@ -102,7 +102,9 @@ def main():
   `except ConvergenceError as error:`, each with its own type, and the name is not defined after
   the block. Unlike Python, a variable of the same name outside the block keeps its value.
 - A bare `raise` inside an `except` block raises the caught error again, so the function must
-  declare it in its `Raises` or a `try` around the block must handle it.
+  declare it in its `Raises` or a `try` around the block must handle it. When the block names the
+  error, `except E as e:`, a bare `raise` moves `e` as `raise e` does, so after the block moved
+  `e` or a field of it, `m = e.msg`, a bare `raise` is the error "`e` was moved".
 - Errors do not chain: `raise ... from` is an error. An error that needs the one that led to it
   keeps it in a field, `raise LoadError(path, cause=error)`, where a handler can read it
   ([decision 0034](../decisions/0034-no-error-chaining.md)).

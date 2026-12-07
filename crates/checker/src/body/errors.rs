@@ -13,6 +13,8 @@
 use super::Body;
 use super::flow::{End, Skip};
 use super::relations;
+use database::Definition;
+use diagnostics::Diagnostic;
 use crate::outline::{Base, Kind, outline};
 use std::collections::BTreeMap;
 use syntax::{NodeId, Role, SyntaxKind};
@@ -54,7 +56,10 @@ impl<'db> Body<'db> {
         }
         let Some(value) = self.tree.child(statement, Role::Value) else {
             match self.caught.last().cloned() {
-                Some(errors) => {
+                Some((errors, name)) => {
+                    if let Some(name) = name {
+                        self.raised_again(statement, name);
+                    }
                     self.typed.errors.insert(Key(statement), errors.clone());
                     self.propagate(statement, "this `raise` passes on", &errors);
                 }
@@ -85,6 +90,32 @@ impl<'db> Body<'db> {
                 Some("an error type is a class with the base `Exception`"),
             );
         }
+    }
+
+    /// A bare `raise`, `statement`, in an `except` block whose error is named `name`: it
+    /// raises the error that name holds, so it moves it, as `raise e` does. After a move of
+    /// the error or a field of it, it is the error `raise e` gets. Before, the bare form
+    /// raised the moved error, which the handler that caught it then read after it was freed
+    /// (roadmap 1.9.147).
+    fn raised_again(&mut self, statement: NodeId, name: NodeId) {
+        let Some(&Definition::Local(binding)) = self.lowerer.definition(name) else {
+            return;
+        };
+        let Some(site) = self.state.moved.remove(&binding) else {
+            return;
+        };
+        let text = self.tree.text(name, self.text);
+        let diagnostic = Diagnostic::error(format!("`{text}` was moved"))
+            .with_primary(
+                self.tree.span(statement),
+                format!("`raise` raises `{text}` again after the move"),
+            )
+            .with_secondary(self.tree.span(site), format!("`{text}` moved here"))
+            .with_note(format!(
+                "a bare `raise` raises the error `{text}` holds; to keep both, move a copy: `{}`",
+                self.copy_of(site)
+            ));
+        self.lowerer.diagnostics.push(diagnostic);
     }
 
     /// `try:` with its `except` clauses. The errors the clauses name are handled in the `try`
@@ -123,14 +154,15 @@ impl<'db> Body<'db> {
             for (&binding, &site) in &raised {
                 self.state.moved.entry(binding).or_insert(site);
             }
-            if let Some(name) = self.tree.child(handler, Role::Name) {
+            let name = self.tree.child(handler, Role::Name);
+            if let Some(name) = name {
                 let ty = match errors.as_slice() {
                     [only] => *only,
                     _ => self.lowerer.unknown(),
                 };
                 self.bind(name, ty, None);
             }
-            self.caught.push(errors);
+            self.caught.push((errors, name));
             if self.block(handler, Role::Body) {
                 let label = "not assigned when this handler runs";
                 ends.push(End {

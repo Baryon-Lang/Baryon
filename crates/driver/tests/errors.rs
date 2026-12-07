@@ -211,3 +211,107 @@ error: `f32(...)` cannot read a number from a `str`
   = note: read it with `int(text)` or `float(text)`, then convert the number"
     );
 }
+
+
+/// A bare `raise` after the handler moved its error, or a field of it, all of it or under an
+/// `if`, is the error `raise e` gets (roadmap 1.9.147): before, it raised the moved error,
+/// and the caller's handler read freed memory. A bare `raise` after only reading the error
+/// checks clean.
+#[test]
+fn a_bare_raise_after_a_move_is_reported() {
+    let program = r#"
+class E(Exception):
+    msg: str
+
+
+def mk(n: i64) -> str:
+    s = ""
+    for i in range(n):
+        s += "ab"
+    return s
+
+
+def eat(s: Owned[str]):
+    pass
+
+
+def fail() -> Raises[str, E]:
+    raise E(mk(3))
+
+
+def mid(c: bool) -> Raises[str, E]:
+    try:
+        return fail()
+    except E as e:
+        m = e.msg
+        raise
+
+
+def whole() -> Raises[str, E]:
+    try:
+        return fail()
+    except E as e:
+        g = e
+        raise
+
+
+def maybe(c: bool) -> Raises[str, E]:
+    try:
+        return fail()
+    except E as e:
+        if c:
+            eat(e.msg)
+        raise
+
+
+def fine() -> Raises[str, E]:
+    try:
+        return fail()
+    except E as e:
+        print(e.msg)
+        raise
+
+
+def main():
+    try:
+        print(fine())
+    except E as e:
+        print("caught", e.msg)
+"#;
+    assert_eq!(check_one(program), RAISED_AFTER_MOVE);
+}
+
+/// What [`a_bare_raise_after_a_move_is_reported`] reports.
+const RAISED_AFTER_MOVE: &str = "\
+error: `e` was moved
+  --> main.byn:25:9
+   |
+25 |         raise
+   |         ^^^^^ `raise` raises `e` again after the move
+  ::: main.byn:24:13
+   |
+24 |         m = e.msg
+   |             ----- `e` moved here
+   = note: a bare `raise` raises the error `e` holds; to keep both, move a copy: `e.msg.copy()`
+
+error: `e` was moved
+  --> main.byn:33:9
+   |
+33 |         raise
+   |         ^^^^^ `raise` raises `e` again after the move
+  ::: main.byn:32:13
+   |
+32 |         g = e
+   |             - `e` moved here
+   = note: a bare `raise` raises the error `e` holds; to keep both, move a copy: `e.copy()`
+
+error: `e` was moved
+  --> main.byn:42:9
+   |
+42 |         raise
+   |         ^^^^^ `raise` raises `e` again after the move
+  ::: main.byn:41:17
+   |
+41 |             eat(e.msg)
+   |                 ----- `e` moved here
+   = note: a bare `raise` raises the error `e` holds; to keep both, move a copy: `e.msg.copy()`";

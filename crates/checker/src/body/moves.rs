@@ -197,7 +197,7 @@ impl<'db> Body<'db> {
     /// new tuple of copies of its items, `(t[0].copy(), t[1])`, with an item of a copy type
     /// taken as it is. A `T | None` variable is copied where it is not `None`:
     /// `o.copy() if o is not None else None` (roadmap 1.9.83).
-    fn copy_of(&self, node: NodeId) -> String {
+    pub(super) fn copy_of(&self, node: NodeId) -> String {
         let text = self.tree.text(node, self.text);
         let ty = self.typed.expressions.get(&Key(node)).copied();
         let name = self.tree.kind(node) == SyntaxKind::Name;

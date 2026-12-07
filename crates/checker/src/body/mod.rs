@@ -243,8 +243,8 @@ struct Body<'db> {
     /// (the `loop_moves` module).
     jumps: Vec<loop_moves::Jumps>,
     /// The error types each enclosing `except` block caught, innermost last, which a bare
-    /// `raise` raises again.
-    caught: Vec<Vec<Type<'db>>>,
+    /// `raise` raises again, with the name after `as` that holds the error, if any.
+    caught: Vec<(Vec<Type<'db>>, Option<NodeId>)>,
     /// The variables statements bind, which are checked for definite assignment (the
     /// `assignment` module).
     bound: BTreeSet<NodeId>,

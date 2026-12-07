@@ -498,6 +498,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - The file of `with open(...) as f:` is held by its block: closing, moving or assigning `f`
   in the block, or using it after, is a compile error; before, it freed the file twice or wrote
   through freed memory (roadmap 1.9.190).
+- A bare `raise` after the `except` block moved its error, or a field of it, is the compile
+  error `raise e` gets; before, the caller's handler read freed memory (roadmap 1.9.147).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
