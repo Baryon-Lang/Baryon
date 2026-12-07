@@ -301,7 +301,7 @@ impl<'db> Body<'db> {
                 .unwrap_or_default();
             let entry = body.state.clone();
             body.assume(&yes);
-            body.block(statement, Role::Body);
+            let falls = body.block(statement, Role::Body);
             // `else` starts where the condition is checked, but what the body moved stays
             // moved: the next pass and the code after the loop see it (roadmap 1.9.120).
             let end = std::mem::replace(&mut body.state, entry);
@@ -309,6 +309,7 @@ impl<'db> Body<'db> {
             for (binding, site) in end.moved {
                 body.state.moved.entry(binding).or_insert(site);
             }
+            falls
         });
         let forever =
             condition.is_some_and(|condition| self.tree.kind(condition) == SyntaxKind::True);
@@ -330,19 +331,27 @@ impl<'db> Body<'db> {
     /// Checks a loop, whose body may run any number of times, including none, with `check`.
     /// Afterwards, what is known is what was known before it, less what it assigns: a variable
     /// first assigned in the loop is skipped by the path that runs the body zero times, which
-    /// starts at `header`.
+    /// starts at `header`. `check` returns whether the body can fall through to its end; when
+    /// it cannot, as `eat(s); break` cannot, what it moved reaches the next pass and the code
+    /// after the loop only through its `continue`s and `break`s (roadmap 1.9.127).
     pub(super) fn repeated(
         &mut self,
         statement: NodeId,
         header: NodeId,
-        check: impl FnOnce(&mut Self),
+        check: impl FnOnce(&mut Self) -> bool,
     ) {
         self.forget_assigned(statement);
         let entry = self.state.clone();
         self.jumps.push(super::loop_moves::Jumps::default());
-        check(self);
+        let falls = check(self);
         let jumps = self.jumps.pop().unwrap_or_default();
-        let inside = std::mem::replace(&mut self.state, entry);
+        let mut inside = std::mem::replace(&mut self.state, entry);
+        if !falls {
+            // The end of the body is never reached. Only the marks a `for` loop leaves on its
+            // borrowed variable, which hold for every way out of the loop, stay.
+            let ends = &self.loop_ends;
+            inside.moved.retain(|_, site| ends.contains(site));
+        }
         self.moved_in_loop(statement, &self.state.clone(), &inside, &jumps.continues);
         // After the loop, a move on any path out of it counts: the end of the body, a
         // `continue` before the loop ends, or a `break`.

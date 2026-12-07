@@ -1,6 +1,7 @@
 //! Moves in a `while` body (roadmap 1.9.120): the next pass, the condition and the code after
 //! the loop see what the body moved, as they do for a `for` body. Each of these compiled before
-//! and read or freed memory twice.
+//! and read or freed memory twice. A body that leaves the loop on every path after a move has
+//! no next pass, so its move is read only after the loop (roadmap 1.9.127).
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -250,4 +251,77 @@ error: `s` was moved
 #[test]
 fn a_move_in_a_while_body_is_seen_by_the_next_pass() {
     assert_eq!(check_one(PROGRAM), EXPECTED);
+}
+
+/// Loops whose body leaves on every path after a move (issue #786): there is no next pass, so
+/// each is clean, in a `while` and a `for`, by `break` and by `return`. The last function reads
+/// the value after the loop, which is the plain move error.
+const LEAVING: &str = r#"
+def eat(s: Owned[str]) -> bool:
+    return len(s) > 1000
+
+
+def mk(i: i64) -> str:
+    return f"heap string number {i}"
+
+
+def forever_break():
+    s = mk(1)
+    while True:
+        eat(s)
+        break
+
+
+def while_return() -> bool:
+    s = mk(1)
+    i = 0
+    while i < 3:
+        eat(s)
+        return True
+    return False
+
+
+def for_break():
+    s = mk(1)
+    for q in range(3):
+        eat(s)
+        break
+
+
+def for_return():
+    s = mk(1)
+    for q in range(3):
+        eat(s)
+        return
+
+
+def read_after():
+    s = mk(1)
+    while True:
+        eat(s)
+        break
+    print(s)
+
+
+def main():
+    forever_break()
+"#;
+
+/// A move before a `break` or `return` that ends every pass is not read by a next pass
+/// (roadmap 1.9.127).
+#[test]
+fn a_move_before_leaving_the_loop_is_not_read_by_a_next_pass() {
+    assert_eq!(
+        check_one(LEAVING),
+        r"error: `s` was moved
+  --> main.byn:44:11
+   |
+44 |     print(s)
+   |           ^ read after the move
+  ::: main.byn:42:13
+   |
+42 |         eat(s)
+   |             - `s` moved here
+   = note: to keep both, move a copy: `s.copy()`"
+    );
 }
