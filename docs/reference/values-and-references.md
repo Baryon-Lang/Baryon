@@ -58,7 +58,9 @@ class Buffered(Struct):
   function that owns it, on every path out, `return` and `raise` included; when the variable,
   field or element holding it is given a new value; at the end of the statement that made a
   temporary; and when what holds it, a list, dict, tuple, optional, union or struct, is dropped.
-  A value that is moved runs it once, where its last owner drops it.
+  A value that is moved runs it once, where its last owner drops it. A value being built when
+  a call inside it raises is dropped too: in `d = {"a": make(1), "b": risky(2)}`, the dict and
+  the first value are dropped, each once, and `d` keeps what it held.
 - **It runs first, then the fields are dropped**, in the order they are declared, each running
   its own `__del__` if its class has one. An outer value is finished before what it holds.
 - **An error that escapes it panics.** A drop cannot raise, since it may come at the end of a
