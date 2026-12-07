@@ -277,6 +277,10 @@ the other, where:
 A view `a.T` or `a.reshape(shape)` is the place of its array, `a`, since it shares every element
 of `a` in another order ([Slices](#slices)).
 
+A frame's column named by a string literal, `df["price"]`, is the step `.price`, so it is the
+same place as `df.price`: a call that changes `df.price` cannot also be passed `df["price"]`, and
+a loop over `df["price"]` keeps `df.price` from being replaced in its body.
+
 So `atoms.positions` and `atoms.forces` do not overlap, `atoms` and `atoms.forces` do,
 `a[0:5]` and `a[5:10]` do, because the check does not compare index values, and `m.T` overlaps
 `m`, `m[:, :]` and `m.reshape(4)`. A call that changes `m` cannot also be passed `m.T`, and a loop
