@@ -302,8 +302,13 @@ impl<'db> Body<'db> {
             let entry = body.state.clone();
             body.assume(&yes);
             body.block(statement, Role::Body);
-            body.state = entry;
+            // `else` starts where the condition is checked, but what the body moved stays
+            // moved: the next pass and the code after the loop see it (roadmap 1.9.120).
+            let end = std::mem::replace(&mut body.state, entry);
             body.block(statement, Role::Else);
+            for (binding, site) in end.moved {
+                body.state.moved.entry(binding).or_insert(site);
+            }
         });
         let forever =
             condition.is_some_and(|condition| self.tree.kind(condition) == SyntaxKind::True);
