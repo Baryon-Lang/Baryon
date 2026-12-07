@@ -1,0 +1,259 @@
+# Gamma, error and distribution functions
+
+Functions of the [`special` module](special-functions.md): the gamma family, the error
+functions, the incomplete gamma and beta functions, and the distribution functions built on
+them.
+[What builds today](status.md) says which parts the compiler builds into programs yet.
+
+## The gamma family
+
+| Function | Result | SciPy |
+| --- | --- | --- |
+| `gamma(x)` | Γ(x), which is (x − 1)! at whole numbers | `scipy.special.gamma` |
+| `rgamma(x)` | 1/Γ(x), finite where Γ overflows | `scipy.special.rgamma` |
+| `gammaln(x)` | log\|Γ(x)\| | `scipy.special.gammaln` |
+| `loggamma(x)` | log Γ(x) for x ≥ 0, NaN below | `scipy.special.loggamma` of a real argument |
+| `loggamma(z)` | The principal branch of log Γ(z) for a `complex128` z, an overload of the same name ([decision 0067](../decisions/0067-library-overloading.md)) | `scipy.special.loggamma` of a complex argument |
+| `gammasgn(x)` | The sign of Γ(x), 1.0 or −1.0 | `scipy.special.gammasgn` |
+| `psi(x)`, `digamma(x)` | ψ(x) = Γ′(x) / Γ(x) | `scipy.special.psi` |
+| `polygamma(n, x)` | The `n`th derivative of ψ, with `n` an `int` | `scipy.special.polygamma` |
+| `beta(a, b)` | B(a, b) = Γ(a) Γ(b) / Γ(a + b) | `scipy.special.beta` |
+| `betaln(a, b)` | log\|B(a, b)\| | `scipy.special.betaln` |
+| `poch(z, m)` | The rising factorial Γ(z + m) / Γ(z) | `scipy.special.poch` |
+
+How each is computed:
+
+- **Near 1 and 2**, from −0.5 to 2.5, 1/Γ(x) − 1 is summed from its Taylor series around 1 or
+  2, about 22 terms. `gamma` is 1 over 1 plus it, and `gammaln` is minus its `log1p`, so
+  `gammaln` keeps its relative precision near its zeros at 1 and 2.
+- **From 2.5 to 10** the recurrence Γ(x + 1) = x Γ(x) brings the argument down into that
+  range, and whole numbers up to 23 give the exact factorial.
+- **From 10 up**, Stirling's series with ten Bernoulli terms. `gamma` raises x to the power
+  x/2 − 1/4 twice, so neither power overflows before e^(−x) scales it down.
+- **Below 0**, the reflection formula Γ(x) Γ(−x) = −π / (x sin(πx)). The sine is taken of x
+  reduced modulo 2 first, so it is exact at whole and half numbers and keeps its precision far
+  from 0, where `sin(pi * x)` loses every digit.
+- **`psi`** sums its Taylor series around its zero at 1.4616 between 1 and 2, so it keeps its
+  relative precision there, and uses the recurrence ψ(x + 1) = ψ(x) + 1/x to reach that range
+  from below 10, and its asymptotic series above.
+- **`polygamma`** is (−1)ⁿ⁺¹ n! ζ(n + 1, x), with the Hurwitz zeta function summed by the
+  Euler–Maclaurin formula.
+- **A function of a sum**, such as Γ(a + b) in `beta` or Γ(z + m) in `poch`, adds the error of
+  rounding `a + b`, found exactly by Knuth's two-sum, times the derivative. Without it the
+  rounding of the sum would cost up to ψ(a + b) (a + b) ULP.
+- **The complex `loggamma`** is the principal branch: the continuation of the real log Γ from
+  the positive axis, cut along the negative axis, so its imaginary part grows past π instead of
+  wrapping. It follows SciPy's method: Stirling's series past Re z = 7 or |Im z| = 7; Taylor
+  series within 0.2 of 1 and 2, and within 0.5 of 1.5, which SciPy lacks; the reflection formula
+  left of Re z = 0.1, plus the multiple of 2πi that keeps the branch; and the recurrence
+  elsewhere. On the real axis it is `gammaln`, with −π⌈−x⌉ i on the cut from above and its
+  negative from below, by the sign of the zero, as SciPy gives.
+- **`betaln` and `poch` with large arguments** take the difference of two log-gamma values
+  from Stirling's series directly, as a `log1p`, so `betaln(1.0, 1e300)` and `poch(1e10, 0.5)`
+  keep their digits instead of subtracting two numbers near 700.
+
+### Poles, zeros and infinities
+
+At the points where Γ has a pole or the result has no limit, each function gives what SciPy
+gives, so a program's NaNs and infinities land where they did:
+
+| Call | Result |
+| --- | --- |
+| `gamma(0.0)`, `gamma(-0.0)` | `inf`, `-inf` |
+| `gamma(-1.0)`, `gamma(-inf)` | `nan` |
+| `gamma(172.0)` | `inf`: Γ overflows above 171.62 |
+| `rgamma(-2.0)`, `rgamma(inf)`, `rgamma(-inf)` | `0.0` |
+| `gammaln(0.0)`, `gammaln(-1.0)`, `gammaln(inf)` | `inf` |
+| `gammaln(-inf)` | `-inf` |
+| `loggamma(-0.5)` | `nan` |
+| `loggamma(complex(-2.0, 0.0))`, `loggamma(complex(0.0, 0.0))`, a part infinite or NaN | `nan+nanj` |
+| `gammasgn(-1.0)` | `nan` |
+| `psi(0.0)`, `psi(-0.0)` | `-inf`, `inf` |
+| `psi(-1.0)` | `nan` |
+| `polygamma(n, 0.0)` | `inf` for odd `n`, `-inf` for even |
+| `polygamma(-1, x)` | `nan` |
+| `beta(0.0, 1.0)`, `beta(-1.0, 2.0)` | `inf` |
+| `beta(-1.0, -1.0)` | `-inf`, SciPy's limit along whole numbers |
+| `poch(3.0, inf)` | `inf` |
+
+Two differ from SciPy, because SciPy's answer is not the function's value:
+
+- `rgamma(-1e-320)` is `-1e-320`, where SciPy gives `-0.0`.
+- `rgamma(x)` from 171.62 to about 178 is the true value, above 1e-308, where SciPy gives 0.
+
+## The error functions
+
+| Function | Result | SciPy |
+| --- | --- | --- |
+| `erf(x)` | The error function, (2/√π) ∫₀ˣ exp(−t²) dt | `scipy.special.erf` |
+| `erfc(x)` | 1 − erf(x), with its full precision in the tail | `scipy.special.erfc` |
+| `erfcx(x)` | exp(x²) erfc(x), finite where erfc underflows | `scipy.special.erfcx` |
+| `erfinv(y)` | The `x` with erf(x) = y | `scipy.special.erfinv` |
+| `erfcinv(q)` | The `x` with erfc(x) = q | `scipy.special.erfcinv` |
+| `ndtr(x)` | The standard normal cumulative distribution, Φ(x) | `scipy.special.ndtr` |
+| `ndtri(p)` | The `x` with Φ(x) = p | `scipy.special.ndtri` |
+| `log_ndtr(x)` | log Φ(x), finite far into the lower tail | `scipy.special.log_ndtr` |
+| `dawsn(x)` | Dawson's integral, exp(−x²) ∫₀ˣ exp(t²) dt | `scipy.special.dawsn` |
+
+```python
+from special import erfc, ndtr, ndtri
+
+
+def main():
+    print(erfc(10.0))       # 2.088487583762545e-45, where 1 - erf(10.0) is 0
+    print(ndtr(1.96))       # 0.9750021048517795
+    print(ndtri(0.975))     # 1.959963984540054
+```
+
+How each is computed:
+
+- **`erf` below 0.5** sums its Taylor series in x², 14 terms, so it keeps its relative precision
+  near 0.
+- **`erfcx` from 0.5 to 3** sums the Taylor series of erfcx itself around the middle of each
+  half-unit interval, 16 to 19 terms; **from 3 up**, (1 + z S(z)) / (x√π) with z = 1/x²
+  and S a rational function of degree 6 fitted with mpmath, which replaced Laplace's continued
+  fraction of 10 to 40 levels (roadmap 3.18.17).
+- **`erfc` from 0.5 up** is exp(−x²) erfcx(x). The square x² is carried as two `f64`s, its
+  rounded value and the rounding error found with `fma`, so the rounding does not reach the
+  exponential; a rounded square alone would cost 2x² ULP, about 1,400 at x = 26. `erf` above
+  0.5 is 1 − erfc(x), and below 0 both use their symmetry.
+- **`ndtr`** is erfc(−x/√2) / 2 with −x/√2 carried as two `f64`s in the same way, so the lower
+  tail keeps its digits down to the underflow near −38.5.
+- **`erfinv`** refines a first guess by Halley's method. Above |y| = 0.5 it is
+  `erfcinv(1 − |y|)`, where the subtraction is exact. **`erfcinv`** below 0.5 solves
+  −x² + log erfcx(x) = log q by Newton's method, which stays finite for the smallest `q`.
+- **`ndtri`** starts from a rational function fitted with mpmath: of 0.180625 − q² times
+  q = p − ½ for |q| up to 0.425, and of t = √(−log p) beyond, in two pieces split at t = 5,
+  with p taken as 1 − p above ½. One Halley step on erf(x/√2) = 2q in the centre, or one Newton
+  step on −v² + log erfcx(v) = log 2p in the tails, takes the fit's 6 ULP to 2.
+- **`log_ndtr`** is log1p(−Φ(−x)) above 0, log Φ(x) down to −20, and log(erfcx(u) / 2) − u²
+  with u = −x/√2 below, so it is finite where Φ underflows.
+- **`dawsn`** below 8 is the continued fraction x / (1 + 2x² / (3 − 4x² / (5 + ⋯))), from a
+  depth of 24 levels plus 12 for each unit of |x|, and from 8 out its asymptotic series
+  (1/(2x)) Σ (2k − 1)!! / (2x²)ᵏ.
+
+At the ends of their ranges they give what SciPy gives: `erf(±inf)` is ±1, `erfc(inf)` 0,
+`erfcx(-inf)` ∞, `erfinv(±1.0)` ±∞, `erfcinv(0.0)` ∞ and `erfcinv(2.0)` −∞, `ndtri(0.0)` −∞
+and `ndtri(1.0)` ∞, `log_ndtr(-inf)` −∞, and NaN outside each function's domain.
+
+## Incomplete gamma and beta functions
+
+| Function | Result | SciPy |
+| --- | --- | --- |
+| `gammainc(a, x)` | The regularized lower incomplete gamma function, P(a, x) = γ(a, x) / Γ(a) | `scipy.special.gammainc` |
+| `gammaincc(a, x)` | Its complement, Q(a, x) = 1 − P(a, x), with its own precision in the tail | `scipy.special.gammaincc` |
+| `gammaincinv(a, p)`, `gammainccinv(a, q)` | The `x` with P(a, x) = p, or with Q(a, x) = q | `scipy.special.gammaincinv`, `gammainccinv` |
+| `betainc(a, b, x)` | The regularized incomplete beta function, Iₓ(a, b) | `scipy.special.betainc` |
+| `betaincc(a, b, x)` | Its complement, 1 − Iₓ(a, b), with its own precision in the tail | `scipy.special.betaincc` |
+| `betaincinv(a, b, p)` | The `x` with Iₓ(a, b) = p | `scipy.special.betaincinv` |
+| `betainccinv(a, b, q)` | The `x` with 1 − Iₓ(a, b) = q, with its own precision when `q` is tiny | `scipy.special.betainccinv` |
+
+P(a, x) is the probability that a gamma variable with shape `a` and scale 1 is below `x`, and
+Iₓ(a, b) that a beta variable with shapes `a` and `b` is. They are the distribution functions
+of the chi-squared, Poisson, Student's t and F distributions (roadmap 3.18.12).
+
+```python
+from special import betainc, gammainc, gammaincc, gammaincinv
+
+
+def main():
+    print(gammainc(2.0, 1.0))           # 0.2642411176571153, which is 1 − 2/e
+    print(gammaincc(100.0, 200.0))      # 1.8438936497115686e-15, where 1 − P would be 0
+    print(gammaincinv(2.0, 0.5))        # 1.6783469900166605, the median
+    print(betainc(2.0, 3.0, 0.4))       # 0.5247999999999999
+```
+
+How each is computed:
+
+- **P and Q** share a prefix xᵃ e⁻ˣ / Γ(a). Below x = a + 1, P is the series
+  Σ xⁿ / ((a + 1)⋯(a + n)) times the prefix; above, Q is Legendre's continued fraction,
+  evaluated by Lentz's method. The other is 1 minus the one computed. For `a` below 1 and `x`
+  below 2, where P is near 1, both come from a series in which 1 − P has no cancellation.
+- **Iₓ(a, b)** is the continued fraction of Abramowitz and Stegun 26.5.8 times the prefix
+  xᵃ (1 − x)ᵇ / (a B(a, b)), below the mean (a + 1)/(a + b + 2); above it, the same fraction of
+  the mirrored shapes gives the complement. For a shape below 1 with `x` close to its own end,
+  where the value is near 1, a power series in `x` gives both the value and its complement.
+- For shapes from 10 up, the prefixes are formed from log r − (r − 1) with r the ratio of `x`
+  to the peak, so no two large logarithms cancel near the peak.
+- **The inverses** start from Wilson and Hilferty's normal approximation or from the
+  leading power of the series, and refine by Newton's method on the logarithm of the smaller
+  of the value and its complement, so a target of 1e-300 is reached as surely as 0.5.
+  `betaincinv` keeps a bracket and bisects whenever a Newton step leaves it.
+
+### Accuracy in the tails
+
+Each value is an exponential of a sum of logarithms, such as a log x − x − log Γ(a), times a
+series. A ULP of absolute error in a sum of size L becomes L ULP of relative error in its
+exponential, so a value of 1e-146, whose logarithm is −336, is held to 16 × 337 ULP; SciPy
+loses the same digits there. A shape `a` below 1 divides the tolerance by `a`: the inverses
+raise their target to the power 1/a, which multiplies its relative error by 1/a.
+
+### At the ends
+
+As SciPy gives: `gammainc(a, 0.0)` is 0 and `gammainc(a, inf)` 1; `gammainc(0.0, x)` is 1 for
+`x` above 0; `gammaincinv(a, 1.0)` and `gammainccinv(a, 0.0)` are ∞; `betainc(a, b, 0.0)` is 0
+and `betainc(a, b, 1.0)` 1; `betainc(0.0, b, x)` is 1 and `betainc(a, 0.0, x)` 0 for `x`
+strictly between 0 and 1. A negative shape, an `x` outside the domain or a target outside
+0 to 1 gives NaN.
+
+## Distribution functions
+
+The distribution functions of seven distributions, each a change of variables into the
+incomplete gamma or beta function, as SciPy's `scipy.stats` builds on them. Counts `k` and `n`
+are rounded down to whole numbers, as SciPy does.
+
+| Function | Result | Computed as |
+| --- | --- | --- |
+| `bdtr(k, n, p)`, `bdtrc(k, n, p)` | The probability of at most `k`, or more than `k`, successes in `n` trials that each succeed with probability `p` | I₁₋ₚ(n − k, k + 1) and Iₚ(k + 1, n − k) |
+| `bdtri(k, n, y)` | The `p` with `bdtr(k, n, p)` = y | |
+| `nbdtr(k, n, p)`, `nbdtrc(k, n, p)` | The probability of at most `k`, or more than `k`, failures before the `n`th success | Iₚ(n, k + 1) and its complement |
+| `nbdtri(k, n, y)` | The `p` with `nbdtr(k, n, p)` = y | |
+| `pdtr(k, m)`, `pdtrc(k, m)` | The probability of at most `k`, or more than `k`, events of a Poisson process with mean `m` | Q(k + 1, m) and P(k + 1, m) |
+| `pdtri(k, y)` | The `m` with `pdtr(k, m)` = y | |
+| `chdtr(v, x)`, `chdtrc(v, x)` | The chi-squared distribution with `v` degrees of freedom, and its complement | P(v/2, x/2) and Q(v/2, x/2) |
+| `chdtri(v, y)` | The `x` with `chdtrc(v, x)` = y | |
+| `fdtr(a, b, x)`, `fdtrc(a, b, x)` | The F distribution with `a` and `b` degrees of freedom, and its complement | I_w(a/2, b/2) with w = ax/(b + ax) |
+| `fdtri(a, b, y)` | The `x` with `fdtr(a, b, x)` = y | |
+| `gdtr(a, b, x)`, `gdtrc(a, b, x)` | The gamma distribution with rate `a` and shape `b`, and its complement | P(b, ax) and Q(b, ax) |
+| `stdtr(df, t)` | Student's t distribution with `df` degrees of freedom | ½ I_w(df/2, ½) with w = df/(df + t²) below 0 |
+| `stdtrit(df, p)` | The `t` with `stdtr(df, t)` = p | |
+| `kolmogorov(y)`, `kolmogi(p)` | The limit, for large samples, of the probability that the Kolmogorov-Smirnov statistic √n Dₙ exceeds `y`, and its inverse | Theta series |
+| `smirnov(n, d)`, `smirnovi(n, p)` | The probability that the one-sided statistic Dₙ⁺ of a sample of `n` is at least `d`, and its inverse | Birnbaum and Tingey's exact sum |
+| `owens_t(h, a)` | Owen's T function, (1/2π) ∫₀ᵃ exp(−h²(1 + x²)/2) / (1 + x²) dx, the bivariate normal probability over a wedge | Gauss-Legendre quadrature |
+
+Each SciPy name is `scipy.special`'s.
+
+```python
+from special import bdtr, chdtri, stdtrit
+
+
+def main():
+    print(bdtr(3, 10, 0.5))     # 0.171875, the chance of at most 3 heads in 10 tosses
+    print(chdtri(3.0, 0.05))    # 7.814727903251179, the 5% critical value with 3 degrees
+    print(stdtrit(3.0, 0.975))  # 3.182446305283708, the two-sided 95% t value
+```
+
+Each complement is computed from its own side, never as 1 minus the function, so a p-value of
+1e-200 keeps its digits. The variable that a distribution passes to the beta function is formed
+with its complement beside it: for the F distribution, w = ax/(b + ax) and 1 − w = b/(b + ax),
+each from one division. The inverses solve for whichever of w and 1 − w is smaller, so a large
+F or t value keeps its precision too.
+
+### At the ends
+
+As SciPy gives: a probability outside 0 to 1, a negative count or `k` above `n` in `bdtr` gives
+NaN; `bdtr(k, n, 0.0)` is 1 and `bdtrc(-1, n, p)` is 1; `pdtri(k, 0.0)` and `chdtri(v, 0.0)`
+are ∞; `stdtr(inf, t)` is the normal distribution's `ndtr(t)`. Two differ from SciPy 1.18:
+`pdtri(k, 1.0)` is 0, where SciPy gives NaN, since `pdtr(k, m)` is 1 only at m = 0; and
+`stdtrit(df, 0.0)` is −∞, where SciPy gives ∞.
+
+`kolmogorov` sums whichever of its two theta series falls fast: √(2π)/y Σ exp(−(2k − 1)²π²/(8y²))
+for the distribution below 1, and 2 Σ (−1)ᵏ⁻¹ exp(−2k²y²) for the complement from 1 up. `smirnov` is
+exact for every `n`, never an asymptotic formula: each of its n(1 − d) terms is a binomial
+probability formed by Loader's saddle-point method, so `smirnov(1000000, 0.001)` costs about a
+million exponentials. Above n = 10¹⁰, where the sum would take minutes, `smirnov` and `smirnovi`
+give NaN; SciPy switches to an asymptotic series there. `owens_t` integrates over at most 12/h,
+where the integrand has fallen below exp(−72) of its peak, with 20 Gauss-Legendre points; above `a`
+= 1 it uses T(h, a) = ½(Q(h) + Q(ah)) − Q(h) Q(ah) − T(ah, 1/a), with Q the normal tail.
+
+SciPy is within a ULP on these five; the functions here meet the same rule as the others.

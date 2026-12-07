@@ -1,0 +1,127 @@
+//! Tests of the [`Transpose`](crate::Projection::Transpose) and
+//! [`Reshape`](crate::Projection::Reshape) views (decision 0074): their text form, the rule
+//! that they are only borrowed, as a slice is, and the [`ReshapeSize`](crate::Check::ReshapeSize)
+//! check.
+
+use super::{Database, assign, end, primitive, span};
+use crate::{
+    BinaryOperator, BlockId, Body, Check, Constant, Elementwise, Invalid, Local, LocalKind,
+    Operand, Place, Projection, Rvalue, Statement, StatementKind, TerminatorKind,
+};
+use types::{Float, Integer, Mode, Primitive, Type, TypeKind};
+
+/// A body of `None` with one `InOut[Array[f64, 2]]` parameter `grid` (local 1) and two `i64`
+/// locals, 2 and 3, for lengths.
+fn grid(database: &Database) -> Body<'_> {
+    let none = Type::new(database, TypeKind::None);
+    let f64 = primitive(database, Primitive::Float(Float::F64));
+    let i64 = primitive(database, Primitive::Integer(Integer::I64));
+    let matrix = Type::new(
+        database,
+        TypeKind::Array {
+            element: f64,
+            rank: 2,
+        },
+    );
+    let mut body = Body::new(none, span());
+    body.push_local(
+        matrix,
+        LocalKind::Parameter {
+            name: "grid".into(),
+            mode: Mode::InOut,
+        },
+        span(),
+    );
+    for _ in 0..2 {
+        body.push_local(i64, LocalKind::Temporary, span());
+    }
+    body
+}
+
+/// `grid.T` and `grid.reshape(n, m)` are views: each may be the destination and a leaf of a
+/// whole-array expression, and the text form writes them as the program does.
+#[test]
+fn transposes_and_reshapes_are_views() {
+    let database = Database::default();
+    let mut body = grid(&database);
+    let f64 = primitive(&database, Primitive::Float(Float::F64));
+    let transpose = Place::from(Local::new(1)).project(Projection::Transpose);
+    let reshape =
+        Place::from(Local::new(1)).project(Projection::Reshape(vec![Local::new(2), Local::new(3)]));
+    assert!(transpose.is_view());
+    assert!(reshape.is_view());
+    let entry = body.push_block(end(TerminatorKind::Return));
+    body.blocks[entry.index()].statements = vec![assign(
+        transpose.clone(),
+        Rvalue::Elementwise(Box::new(Elementwise::Binary(
+            BinaryOperator::Add,
+            Box::new(Elementwise::Leaf(Operand::Copy(reshape))),
+            Box::new(Elementwise::Leaf(Operand::Constant(Constant::float(
+                f64, 1.0,
+            )))),
+        ))),
+    )];
+
+    assert_eq!(body.validate(&database), Vec::new());
+    let text = body.display(&database).to_string();
+    assert!(text.contains("_1.T = elementwise Add(copy _1.reshape(_2, _3), 1.0_f64);"));
+}
+
+/// Copying a transpose whole, or naming a length local that does not exist, is reported.
+#[test]
+fn a_transpose_is_never_a_whole_value() {
+    let database = Database::default();
+    let mut body = grid(&database);
+    let matrix = body.locals[1].ty;
+    let copy = body.push_local(matrix, LocalKind::Temporary, span());
+    let missing = Local::new(9);
+    let entry = body.push_block(end(TerminatorKind::Return));
+    body.blocks[entry.index()].statements = vec![
+        Statement {
+            kind: StatementKind::Assign(
+                copy.into(),
+                Rvalue::Use(Operand::Copy(
+                    Place::from(Local::new(1)).project(Projection::Transpose),
+                )),
+            ),
+            span: span(),
+        },
+        assign(
+            Place::from(Local::new(1)).project(Projection::Reshape(vec![missing])),
+            Rvalue::Elementwise(Box::new(Elementwise::Leaf(Operand::Copy(Place::from(
+                Local::new(1),
+            ))))),
+        ),
+    ];
+    assert_eq!(
+        body.validate(&database),
+        [
+            Invalid::UnknownLocal(entry, missing),
+            Invalid::WholeView(entry)
+        ]
+    );
+}
+
+/// The size check reports the array's size and the shape's number of elements.
+#[test]
+fn the_reshape_check_reports_both_sizes() {
+    let database = Database::default();
+    let mut body = grid(&database);
+    let bool = primitive(&database, Primitive::Bool);
+    let same = body.push_local(bool, LocalKind::Temporary, span());
+    let check = Check::ReshapeSize {
+        size: Operand::Copy(Local::new(2).into()),
+        elements: Operand::Copy(Local::new(3).into()),
+    };
+    assert_eq!(check.operands().len(), 2);
+    body.push_block(end(TerminatorKind::Assert {
+        condition: Operand::Copy(same.into()),
+        check,
+        target: BlockId::new(1),
+    }));
+    body.push_block(end(TerminatorKind::Return));
+
+    assert_eq!(body.validate(&database), Vec::new());
+    let text = body.display(&database).to_string();
+    assert!(text.contains("assert(copy _4, same size: copy _3 == copy _2) -> bb1;"));
+}

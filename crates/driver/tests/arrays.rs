@@ -149,7 +149,7 @@ error: `Array[f64, 2]` has no method `median` taking these arguments
   |
 3 |     h = grid.median()
   |         ^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: a shape's lengths are integers, found `f64`
  --> main.byn:4:22
@@ -183,7 +183,7 @@ error: `Array[f64, 2]` has no attribute `length`
   |
 8 |     n = grid.length
   |         ^^^^^^^^^^^ not defined
-  = note: an array has `shape` and `size`
+  = note: an array has `shape`, `size` and, at rank 2, `T`
 
 error: expected `f64`, found `f32`
   --> main.byn:10:14
@@ -362,12 +362,12 @@ error: `k` is not a constant
 3 |     c = a.max(axis=k)
   |                    ^ used in a constant expression
 
-error: `min` takes no arguments or one axis
- --> main.byn:4:9
+error: `keepdims` must be written `True` or `False`
+ --> main.byn:4:24
   |
 4 |     d = a.min(keepdims=1)
-  |         ^^^^^^^^^^^^^^^^^ wrong arguments
-  = note: the axis is a constant whole number, such as `a.sum(axis=0)` or `a.max(axis=-1)` for the last
+  |                        ^ not `True` or `False`
+  = note: the result's rank depends on `keepdims`, so the compiler must know it
 
 error: `sum` takes no arguments or one axis
  --> main.byn:5:9

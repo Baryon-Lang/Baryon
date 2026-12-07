@@ -1,5 +1,5 @@
-//! Views: the header a `Slice` step builds, elements read through it, its length, and the
-//! panic of a range out of bounds.
+//! Views: the header a `Slice`, `Transpose` or `Reshape` step builds, elements read through it,
+//! its length, and the panics of a range out of bounds and of a reshape of the wrong size.
 
 use super::{Database, assign, build, end, parameter, primitive, run, span};
 use mir::{Body, Check, Local, Operand, Place, Projection, Rvalue, SliceIndex, TerminatorKind};
@@ -200,4 +200,75 @@ fn a_new_axis_has_length_one_and_takes_no_dimension() {
     );
     let executable = build("new-axis", &text, NEW_AXIS_MAIN);
     assert_eq!(run(&executable, &[]), Ok("12 1\n".to_owned()));
+}
+
+/// The C program for [`transposes_and_reshapes_read_the_same_elements`]: the same grid.
+const TRANSPOSE_MAIN: &str = r#"
+    #include <stdio.h>
+    #include <stdint.h>
+    typedef struct { double *data; int64_t length[2], stride[2]; } Grid;
+    double turned(const Grid *, int64_t, int64_t, int64_t, int64_t, int64_t);
+    int64_t rows(const Grid *, int64_t, int64_t, int64_t, int64_t, int64_t);
+    double flat(const Grid *, int64_t, int64_t, int64_t, int64_t, int64_t);
+    double fail(const Grid *, int64_t, int64_t, int64_t, int64_t, int64_t);
+    int main(void) {
+        double data[12];
+        for (int i = 0; i < 12; i++) data[i] = 10 * (i / 3) + i % 3;
+        Grid grid = { data, { 4, 3 }, { 3, 1 } };
+        printf("%g %lld\n", turned(&grid, 2, 0, 0, 0, 1), (long long)rows(&grid, 0, 0, 0, 0, 0));
+        printf("%g %g\n", flat(&grid, 2, 6, 0, 0, 1), flat(&grid, 6, 2, 2, 0, 1));
+        fail(&grid, 0, 0, 0, 0, 0);
+        return 0;
+    }
+"#;
+
+/// `grid.T[k, j]` is `grid[j, k]`, and the transpose has the grid's lengths swapped;
+/// `grid.reshape(n, m)[i, k]` is the grid's element `i * m + k` in row-major order; and a
+/// failed `ReshapeSize` check calls the runtime's reshape panic with both sizes.
+#[test]
+fn transposes_and_reshapes_read_the_same_elements() {
+    let database = Database::default();
+    let f64 = primitive(&database, Primitive::Float(Float::F64));
+    let i64 = primitive(&database, Primitive::Integer(Integer::I64));
+    let transpose = Place::from(Local::new(1)).project(Projection::Transpose);
+    let reshape =
+        Place::from(Local::new(1)).project(Projection::Reshape(vec![Local::new(2), Local::new(3)]));
+    // `k` is local 6; `start`, local 2, is the index into the other dimension.
+    let turned = transpose
+        .clone()
+        .project(Projection::Index(vec![Local::new(6), Local::new(2)]));
+    let flat = reshape.project(Projection::Index(vec![Local::new(4), Local::new(6)]));
+    let check = Check::ReshapeSize {
+        size: Operand::Constant(mir::Constant::integer(i64, 12)),
+        elements: Operand::Constant(mir::Constant::integer(i64, 10)),
+    };
+    let functions = [
+        (
+            "turned",
+            body(&database, f64, Rvalue::Use(Operand::Copy(turned)), None),
+        ),
+        (
+            "rows",
+            body(&database, i64, Rvalue::Length(transpose, 0), None),
+        ),
+        (
+            "flat",
+            body(&database, f64, Rvalue::Use(Operand::Copy(flat)), None),
+        ),
+        (
+            "fail",
+            body(
+                &database,
+                f64,
+                Rvalue::Use(Operand::Constant(mir::Constant::float(f64, 0.0))),
+                Some(check),
+            ),
+        ),
+    ];
+    let text = super::module(&database, &functions);
+    let executable = build("transposes", &text, TRANSPOSE_MAIN);
+    assert_eq!(
+        run(&executable, &[]),
+        Err("21 3\n1 12\npanic: cannot reshape an array of size 12 into a shape of 10 elements\n  --> heat.byn:1:1\n".to_owned())
+    );
 }

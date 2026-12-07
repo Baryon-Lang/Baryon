@@ -1,0 +1,319 @@
+"""`optimize.newton` (roadmap 3.20.1): the secant method, Newton's method and Halley's method
+from one starting point, translated step for step from SciPy 1.18's Python
+(`scipy/optimize/_zeros_py.py`), so a root has SciPy's bits.
+
+SciPy picks the method by whether `fprime` and `fprime2` are given. Here each method is an
+overload of `newton`, told apart by those required keywords (decision 0067, amendment of
+2026-12-05 for card 86), and each has a second overload for `full_output=True`. The search stops
+when two iterates are within `tol + rtol × |x|`, NumPy's `isclose`, or after `maxiter`
+iterations. A search that fails raises `RuntimeError` with SciPy's message when `disp` is true;
+with `disp=False` it gives its last estimate, and `RootResults.converged` is false.
+
+`optimize` re-exports `newton`; a program cannot import this file.
+"""
+
+import math
+
+from optimize_zeros import RootResults as RootResults
+from optimize_least_squares import ROOT_EPSILON
+from optimize_zeros import CONVERGED, CONVERGENCE_ERROR, results
+
+
+def newton_checked(tol: f64, maxiter: int):
+    """Panics, with SciPy's message, where SciPy raises `ValueError` for a tolerance or limit no
+    search can use (decision 0065 point 3)."""
+    assert tol > 0.0, f"tol too small ({tol:g} <= 0)"
+    assert maxiter >= 1, "maxiter must be greater than 0"
+
+
+def _close(p: f64, p0: f64, tol: f64, rtol: f64) -> bool:
+    """NumPy's `isclose(p, p0, rtol=rtol, atol=tol)`: `|p - p0| <= tol + rtol × |p0|`, where an
+    infinity is close only to itself and a NaN to nothing."""
+    if math.isinf(p) or math.isinf(p0):
+        return p == p0
+    return abs(p - p0) <= tol + rtol * abs(p0)
+
+
+def _failed(iterations: int, p: f64) -> str:
+    """SciPy's message for a search that ran out of iterations at `p`."""
+    return f"Failed to converge after {iterations} iterations, value is {p}."
+
+
+def _finished(
+    found: tuple[f64, int, int, int, str], disp: bool
+) -> Raises[f64, RuntimeError]:
+    """The root of `found`, a search's `(root, function_calls, iterations, flag, message)`,
+    raising `RuntimeError` with `message` when it is not empty and `disp` is true."""
+    if disp and found[4] != "":
+        raise RuntimeError(found[4].copy())
+    return found[0]
+
+
+def newton_results(found: tuple[f64, int, int, int, str], method: str) -> RootResults:
+    """The `RootResults` of `found` for the method named `method`."""
+    return results((found[0], found[1], found[2], found[3]), method)
+
+
+def secant_steps[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    x0: f64,
+    args: tuple[*Ts],
+    tolerances: tuple[f64, f64],
+    maxiter: int,
+    x1: f64 | None,
+) -> tuple[f64, int, int, int, str]:
+    """The secant method from `x0` and `x1`, or from `x0` and a point 1e-4 beyond it."""
+    tol, rtol = tolerances
+    p0 = x0 * 1.0
+    p1 = 0.0
+    if x1 is not None:
+        assert x1 != x0, "x1 and x0 must be different"
+        p1 = x1
+    else:
+        eps = 1e-4
+        p1 = x0 * (1.0 + eps)
+        p1 += eps if p1 >= 0.0 else -eps
+    q0 = func(p0, *args)
+    q1 = func(p1, *args)
+    calls = 2
+    if abs(q1) < abs(q0):
+        p0, p1 = p1, p0
+        q0, q1 = q1, q0
+    p = 0.0
+    for iteration in range(maxiter):
+        if q1 == q0:
+            message = ""
+            if p1 != p0:
+                message = f"Tolerance of {p1 - p0} reached. " + _failed(iteration + 1, p1)
+            return ((p1 + p0) / 2.0, calls, iteration + 1, CONVERGENCE_ERROR, message)
+        if abs(q1) > abs(q0):
+            p = (-q0 / q1 * p1 + p0) / (1.0 - q0 / q1)
+        else:
+            p = (-q1 / q0 * p0 + p1) / (1.0 - q1 / q0)
+        if _close(p, p1, tol, rtol):
+            return (p, calls, iteration + 1, CONVERGED, "")
+        p0, q0 = p1, q1
+        p1 = p
+        q1 = func(p1, *args)
+        calls += 1
+    return (p, calls, maxiter, CONVERGENCE_ERROR, _failed(maxiter, p))
+
+
+def halley_steps[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    fprime: Callable[[f64, *Ts], f64],
+    fprime2: Callable[[f64, *Ts], f64],
+    x0: f64,
+    args: tuple[*Ts],
+    tolerances: tuple[f64, f64],
+    maxiter: int,
+) -> tuple[f64, int, int, int, str]:
+    """Halley's method from `x0`: Newton's step divided by `1 - step × f'' / (2 f')` where that
+    adjustment is less than 1 in size."""
+    tol, rtol = tolerances
+    p0 = x0 * 1.0
+    p = p0
+    calls = 0
+    for iteration in range(maxiter):
+        fval = func(p0, *args)
+        calls += 1
+        if fval == 0.0:
+            return (p0, calls, iteration, CONVERGED, "")
+        fder = fprime(p0, *args)
+        calls += 1
+        if fder == 0.0:
+            message = "Derivative was zero. " + _failed(iteration + 1, p0)
+            return (p0, calls, iteration + 1, CONVERGENCE_ERROR, message)
+        step = fval / fder
+        fder2 = fprime2(p0, *args)
+        calls += 1
+        adj = step * fder2 / fder / 2.0
+        if abs(adj) < 1.0:
+            step /= 1.0 - adj
+        p = p0 - step
+        if _close(p, p0, tol, rtol):
+            return (p, calls, iteration + 1, CONVERGED, "")
+        p0 = p
+    return (p, calls, maxiter, CONVERGENCE_ERROR, _failed(maxiter, p))
+
+
+def newton_steps[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    fprime: Callable[[f64, *Ts], f64],
+    x0: f64,
+    args: tuple[*Ts],
+    tolerances: tuple[f64, f64],
+    maxiter: int,
+) -> tuple[f64, int, int, int, str]:
+    """Newton's method from `x0`: each step moves by `f / f'`."""
+    tol, rtol = tolerances
+    p0 = x0 * 1.0
+    p = p0
+    calls = 0
+    for iteration in range(maxiter):
+        fval = func(p0, *args)
+        calls += 1
+        if fval == 0.0:
+            return (p0, calls, iteration, CONVERGED, "")
+        fder = fprime(p0, *args)
+        calls += 1
+        if fder == 0.0:
+            message = "Derivative was zero. " + _failed(iteration + 1, p0)
+            return (p0, calls, iteration + 1, CONVERGENCE_ERROR, message)
+        p = p0 - fval / fder
+        if _close(p, p0, tol, rtol):
+            return (p, calls, iteration + 1, CONVERGED, "")
+        p0 = p
+    return (p, calls, maxiter, CONVERGENCE_ERROR, _failed(maxiter, p))
+
+
+def _slope[*Ts](func: Callable[[f64, *Ts], f64], x: f64, args: tuple[*Ts]) -> f64:
+    """The derivative of `func` at `x` by SciPy's two-point difference, `approx_derivative`
+    with `method="2-point"`: `(func(x + h) - func(x)) / ((x + h) - x)`, with
+    `h = √ε × sign(x) × max(1, |x|)`. Two calls of `func`."""
+    sign = 1.0 if x >= 0.0 else -1.0
+    h = ROOT_EPSILON * sign * max(1.0, abs(x))
+    f0 = func(x, *args)
+    f1 = func(x + h, *args)
+    return (f1 - f0) / ((x + h) - x)
+
+
+def numeric_steps[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    x0: f64,
+    args: tuple[*Ts],
+    tolerances: tuple[f64, f64],
+    maxiter: int,
+) -> tuple[f64, int, int, int, str]:
+    """Newton's method from `x0` with the derivative found by differences, as SciPy's
+    `root_scalar` runs `method="newton"` without `fprime`. As SciPy, the derivative counts as
+    one call of `func` though it makes two."""
+    tol, rtol = tolerances
+    p0 = x0 * 1.0
+    p = p0
+    calls = 0
+    for iteration in range(maxiter):
+        fval = func(p0, *args)
+        calls += 1
+        if fval == 0.0:
+            return (p0, calls, iteration, CONVERGED, "")
+        fder = _slope(func, p0, args)
+        calls += 1
+        if fder == 0.0:
+            message = "Derivative was zero. " + _failed(iteration + 1, p0)
+            return (p0, calls, iteration + 1, CONVERGENCE_ERROR, message)
+        p = p0 - fval / fder
+        if _close(p, p0, tol, rtol):
+            return (p, calls, iteration + 1, CONVERGED, "")
+        p0 = p
+    return (p, calls, maxiter, CONVERGENCE_ERROR, _failed(maxiter, p))
+
+def newton[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    x0: f64,
+    args: tuple[*Ts] = (),
+    tol: f64 = 1.48e-8,
+    maxiter: int = 50,
+    x1: f64 | None = None,
+    rtol: f64 = 0.0,
+    full_output: Literal[False] = False,
+    disp: bool = True,
+) -> Raises[f64, RuntimeError]:
+    """A root of `func(x, *args)` near `x0` by the secant method, as `scipy.optimize.newton`
+    without `fprime`: from `x0` and `x1`, or a point 1e-4 beyond `x0`, at one call of `func`
+    an iteration. See the module's description for the failures."""
+    newton_checked(tol, maxiter)
+    return _finished(secant_steps(func, x0, args, (tol, rtol), maxiter, x1), disp)
+
+
+def newton[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    x0: f64,
+    args: tuple[*Ts] = (),
+    tol: f64 = 1.48e-8,
+    maxiter: int = 50,
+    x1: f64 | None = None,
+    rtol: f64 = 0.0,
+    *,
+    full_output: Literal[True],
+    disp: bool = True,
+) -> Raises[tuple[f64, RootResults], RuntimeError]:
+    """The secant `newton` with `full_output=True`: the root and a `RootResults`."""
+    newton_checked(tol, maxiter)
+    found = secant_steps(func, x0, args, (tol, rtol), maxiter, x1)
+    return (_finished(found, disp), newton_results(found, "secant"))
+
+
+def newton[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    x0: f64,
+    args: tuple[*Ts] = (),
+    tol: f64 = 1.48e-8,
+    maxiter: int = 50,
+    rtol: f64 = 0.0,
+    full_output: Literal[False] = False,
+    disp: bool = True,
+    *,
+    fprime: Callable[[f64, *Ts], f64],
+) -> Raises[f64, RuntimeError]:
+    """A root of `func(x, *args)` near `x0` by Newton's method, as `scipy.optimize.newton`
+    with `fprime`, the derivative of `func`: two calls an iteration."""
+    newton_checked(tol, maxiter)
+    return _finished(newton_steps(func, fprime, x0, args, (tol, rtol), maxiter), disp)
+
+
+def newton[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    x0: f64,
+    args: tuple[*Ts] = (),
+    tol: f64 = 1.48e-8,
+    maxiter: int = 50,
+    rtol: f64 = 0.0,
+    *,
+    fprime: Callable[[f64, *Ts], f64],
+    full_output: Literal[True],
+    disp: bool = True,
+) -> Raises[tuple[f64, RootResults], RuntimeError]:
+    """Newton's `newton` with `full_output=True`: the root and a `RootResults`."""
+    newton_checked(tol, maxiter)
+    found = newton_steps(func, fprime, x0, args, (tol, rtol), maxiter)
+    return (_finished(found, disp), newton_results(found, "newton"))
+
+
+def newton[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    x0: f64,
+    args: tuple[*Ts] = (),
+    tol: f64 = 1.48e-8,
+    maxiter: int = 50,
+    rtol: f64 = 0.0,
+    full_output: Literal[False] = False,
+    disp: bool = True,
+    *,
+    fprime: Callable[[f64, *Ts], f64],
+    fprime2: Callable[[f64, *Ts], f64],
+) -> Raises[f64, RuntimeError]:
+    """A root of `func(x, *args)` near `x0` by Halley's method, as `scipy.optimize.newton`
+    with `fprime` and `fprime2`, the first and second derivatives of `func`: three calls an
+    iteration."""
+    newton_checked(tol, maxiter)
+    return _finished(halley_steps(func, fprime, fprime2, x0, args, (tol, rtol), maxiter), disp)
+
+
+def newton[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    x0: f64,
+    args: tuple[*Ts] = (),
+    tol: f64 = 1.48e-8,
+    maxiter: int = 50,
+    rtol: f64 = 0.0,
+    *,
+    fprime: Callable[[f64, *Ts], f64],
+    fprime2: Callable[[f64, *Ts], f64],
+    full_output: Literal[True],
+    disp: bool = True,
+) -> Raises[tuple[f64, RootResults], RuntimeError]:
+    """Halley's `newton` with `full_output=True`: the root and a `RootResults`."""
+    newton_checked(tol, maxiter)
+    found = halley_steps(func, fprime, fprime2, x0, args, (tol, rtol), maxiter)
+    return (_finished(found, disp), newton_results(found, "halley"))

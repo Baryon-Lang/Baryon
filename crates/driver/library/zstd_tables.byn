@@ -1,0 +1,324 @@
+"""Internal file of `compression.zstd` (decision 0049): what its decoder reads a frame with.
+The forward and backward bit streams, the growing output buffer, and the FSE decoding tables
+(RFC 8878, section 4.1), read from a block, predefined, or of one symbol. A program cannot
+import this file.
+"""
+
+
+class _Bits(Struct):
+    """Where a decoder stands in its input: DEFLATE reads bits from the lowest bit of each byte
+    up, so bits not yet used wait in `buffer`, lowest first."""
+
+    position: int  # the next byte of the input to load into `buffer`
+    buffer: int  # bits loaded and not yet used, the next one lowest
+    count: int  # how many bits `buffer` holds, at most 63
+
+
+class Output(Struct):
+    """The bytes decoded so far: the first `length` bytes of `data`, whose length doubles when
+    it fills, so n bytes cost O(n) copying in all."""
+
+    data: Array[u8, 1]
+    length: int
+
+
+def _fill(bits: InOut[_Bits], data: Array[u8, 1], n: int):
+    """Loads bytes until `bits` holds at least `n` bits or the input ends."""
+    while bits.count < n and bits.position < len(data):
+        bits.buffer = bits.buffer | (int(data[bits.position]) << bits.count)
+        bits.position += 1
+        bits.count += 8
+
+
+def _take(bits: InOut[_Bits], data: Array[u8, 1], n: int) -> int:
+    """The next `n` bits as a number, first bit lowest, or -1 when the input ends first."""
+    _fill(bits, data, n)
+    if bits.count < n:
+        return -1
+    value = bits.buffer & ((1 << n) - 1)
+    bits.buffer = bits.buffer >> n
+    bits.count -= n
+    return value
+
+
+def reserve(output: InOut[Output], extra: int):
+    """Makes room for `extra` more bytes, doubling the buffer as needed."""
+    needed = output.length + extra
+    if needed <= len(output.data):
+        return
+    size = 2 * len(output.data)
+    if size < needed:
+        size = needed
+    grown = Array.zeros(size, u8)
+    grown[0 : output.length] = output.data[0 : output.length]
+    output.data = grown
+
+
+def word(data: Array[u8, 1], position: int, size: int, big: bool) -> int:
+    """The unsigned number in the `size` bytes of `data` from `position`, big-endian or
+    little-endian. The caller checks the bytes are there."""
+    value = 0
+    for i in range(size):
+        if big:
+            value = (value << 8) | int(data[position + i])
+        else:
+            value = value | (int(data[position + i]) << (8 * i))
+    return value
+
+
+class _Backward(Struct):
+    """A bit stream read from its end (RFC 8878, section 4.1): the last byte's highest set bit
+    marks where the stream starts, and each read takes the highest bits not yet read. Bits
+    below the stream's first byte read as zeros, and `position` going below 0 marks reading
+    past the start.
+
+    `read_back` keeps 7 bytes of the stream in `window`, so most reads take bits from it
+    rather than gathering bytes again."""
+
+    base: int  # the stream's first byte in the input
+    stop: int  # the byte after its last
+    position: int  # bits not yet read, counted from the first byte's lowest bit
+    low: int  # the bit `window` starts at, counted as `position` is; above it when unloaded
+    window: int  # the stream's 56 bits from bit `low` on, the first lowest
+
+
+class Fse(Struct):
+    """An FSE decoding table (RFC 8878, section 4.1.1): for each state, the symbol it decodes,
+    how many bits the next state reads, and the base those bits are added to."""
+
+    symbols: Array[i32, 1]
+    bits: Array[i32, 1]
+    bases: Array[i32, 1]
+    log: int  # the accuracy log: the table has 2 ** log states
+
+
+class Huffman(Struct):
+    """A Huffman decoding table for literals (RFC 8878, section 4.2): entry `i` decodes the
+    next `log` bits `i` as `symbols[i]`, which uses `bits[i]` of them."""
+
+    symbols: Array[i32, 1]
+    bits: Array[i32, 1]
+    log: int
+
+
+class ZstdState(Struct):
+    """What a Zstandard frame's blocks pass on to the blocks after them: the last Huffman and
+    FSE tables, for the modes that repeat them, and the three repeated offsets."""
+
+    huffman: Huffman
+    literal_lengths: Fse
+    offsets: Fse
+    match_lengths: Fse
+    repeats: Array[int, 1]
+    has_huffman: bool
+
+
+def highest_bit(value: int) -> int:
+    """The position of `value`'s highest set bit; `value` is positive."""
+    bit = 0
+    while value >> (bit + 1) != 0:
+        bit += 1
+    return bit
+
+
+def backward(data: Array[u8, 1], start: int, stop: int) -> _Backward:
+    """The backward stream in `data[start:stop]`, or one with `position` -1 when its last byte
+    is zero, which no valid stream ends with."""
+    position = first_bit(data, start, stop)
+    return _Backward(start, stop, position, position + 1, 0)
+
+
+def first_bit(data: Array[u8, 1], start: int, stop: int) -> int:
+    """The first bit to read of the backward stream in `data[start:stop]`, the one below its
+    marker bit, counted from the stream's first byte, or -1 when the last byte is zero, which no
+    valid stream ends with."""
+    if stop <= start or data[stop - 1] == 0:
+        return -1
+    return 8 * (stop - start - 1) + highest_bit(int(data[stop - 1]))
+
+
+def match_window(data: Array[u8, 1], start: int, position: int) -> tuple[int, int]:
+    """The window of a backward stream from byte `start` whose next unread bit is `position`:
+    `(low, bits)`, the stream's 56 bits from bit `low` on, the first lowest, covering the 49 or
+    more bits below `position`. It is one read of 7 bytes; near the stream's start, bits below
+    it are zeros, as the format reads them."""
+    byte = (position >> 3) - 6
+    if byte >= 0:
+        bits = int(data[start + byte]) | (int(data[start + byte + 1]) << 8)
+        bits = bits | (int(data[start + byte + 2]) << 16) | (int(data[start + byte + 3]) << 24)
+        bits = bits | (int(data[start + byte + 4]) << 32) | (int(data[start + byte + 5]) << 40)
+        return (8 * byte, bits | (int(data[start + byte + 6]) << 48))
+    bits = 0
+    for i in range(byte + 7):
+        bits = bits | (int(data[start + i]) << (8 * (i - byte)))
+    return (8 * byte, bits)
+
+
+def read_back(data: Array[u8, 1], stream: InOut[_Backward], n: int) -> int:
+    """Reads the next `n` bits, at most 31, of a backward stream, the first of them highest."""
+    at = stream.position - n
+    if at < stream.low:
+        stream.low, stream.window = match_window(data, stream.base, stream.position)
+    stream.position = at
+    return (stream.window >> (at - stream.low)) & ((1 << n) - 1)
+
+
+def read_three(
+    data: Array[u8, 1], stream: InOut[_Backward], first: int, second: int, third: int
+) -> tuple[int, int, int]:
+    """Reads `first` bits, then `second`, then `third`, as three `read_back` calls would, with
+    one check of `stream`'s window when all three fit in it, which is nearly always: a
+    sequence's three extra-bit fields, or its three state updates."""
+    at = stream.position - first - second - third
+    if at < stream.low:
+        stream.low, stream.window = match_window(data, stream.base, stream.position)
+    if at >= stream.low:
+        bits = stream.window >> (at - stream.low)
+        stream.position = at
+        return (
+            (bits >> (second + third)) & ((1 << first) - 1),
+            (bits >> third) & ((1 << second) - 1),
+            bits & ((1 << third) - 1),
+        )
+    one = read_back(data, stream, first)
+    two = read_back(data, stream, second)
+    return (one, two, read_back(data, stream, third))
+
+
+def _fse_from_counts(counts: Array[i32, 1], symbol_count: int, log: int) -> Fse:
+    """The decoding table for normalized counts (RFC 8878, section 4.1.1), -1 meaning a
+    probability below one, as zstd's `FSE_buildDTable` spreads the symbols."""
+    size = 1 << log
+    symbols = Array.zeros(size, i32)
+    bits = Array.zeros(size, i32)
+    bases = Array.zeros(size, i32)
+    next_state = Array.zeros(symbol_count, int)
+    high = size - 1
+    for symbol in range(symbol_count):
+        if counts[symbol] == -1:
+            symbols[high] = i32(symbol)
+            high -= 1
+            next_state[symbol] = 1
+        else:
+            next_state[symbol] = int(counts[symbol])
+    step = (size >> 1) + (size >> 3) + 3
+    position = 0
+    for symbol in range(symbol_count):
+        for _ in range(int(counts[symbol])):
+            symbols[position] = i32(symbol)
+            position = (position + step) & (size - 1)
+            while position > high:
+                position = (position + step) & (size - 1)
+    for state in range(size):
+        symbol = int(symbols[state])
+        following = next_state[symbol]
+        next_state[symbol] += 1
+        read = log - highest_bit(following)
+        bits[state] = i32(read)
+        bases[state] = i32((following << read) - size)
+    return Fse(symbols, bits, bases, log)
+
+
+def fse_read(
+    data: Array[u8, 1], start: int, stop: int, max_symbols: int, max_log: int
+) -> tuple[Fse, int]:
+    """Reads an FSE table description (RFC 8878, section 4.1.1) from `data[start:stop]`, read
+    forward, as zstd's `FSE_readNCount`. Gives the table and the position after the
+    description, or a position of -1 for a corrupt one."""
+    failed = (Fse(Array.zeros(1, i32), Array.zeros(1, i32), Array.zeros(1, i32), 0), -1)
+    bits = _Bits(start, 0, 0)
+    log = _take(bits, data, 4)
+    if log < 0:
+        return failed
+    log += 5
+    if log > max_log:
+        return failed
+    counts = Array.zeros(max_symbols, i32)
+    remaining = (1 << log) + 1
+    threshold = 1 << log
+    width = log + 1
+    symbol = 0
+    while remaining > 1:
+        if symbol >= max_symbols:
+            return failed
+        _fill(bits, data, width)
+        if bits.count < width - 1:
+            return failed
+        low = bits.buffer & (threshold - 1)
+        largest = 2 * threshold - 1 - remaining
+        count = 0
+        if low < largest:
+            count = low
+            bits.buffer = bits.buffer >> (width - 1)
+            bits.count -= width - 1
+        else:
+            if bits.count < width:
+                return failed
+            count = bits.buffer & (2 * threshold - 1)
+            if count >= threshold:
+                count -= largest
+            bits.buffer = bits.buffer >> width
+            bits.count -= width
+        count -= 1
+        remaining -= count if count >= 0 else -count
+        counts[symbol] = i32(count)
+        symbol += 1
+        if count == 0:
+            while True:
+                repeat = _take(bits, data, 2)
+                if repeat < 0:
+                    return failed
+                for _ in range(repeat):
+                    if symbol >= max_symbols:
+                        return failed
+                    counts[symbol] = i32(0)
+                    symbol += 1
+                if repeat != 3:
+                    break
+        while remaining < threshold and threshold > 1:
+            width -= 1
+            threshold = threshold >> 1
+    if remaining != 1:
+        return failed
+    end = bits.position - (bits.count >> 3)
+    if end > stop:
+        return failed
+    return (_fse_from_counts(counts, max_symbols, log), end)
+
+
+def fse_rle(symbol: int) -> Fse:
+    """The one-state table of an RLE mode: every sequence has `symbol`, reading no bits."""
+    symbols = Array.zeros(1, i32)
+    symbols[0] = i32(symbol)
+    return Fse(symbols, Array.zeros(1, i32), Array.zeros(1, i32), 0)
+
+
+def fse_predefined(kind: int) -> Fse:
+    """The predefined table of RFC 8878, section 3.1.1.3.2.2: `kind` 0 for literal lengths,
+    1 for offsets, 2 for match lengths."""
+    if kind == 0:
+        values = [
+            4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1,
+            1, 1, 1, -1, -1, -1, -1,
+        ]
+        counts = Array.zeros(36, i32)
+        for i in range(36):
+            counts[i] = i32(values[i])
+        return _fse_from_counts(counts, 36, 6)
+    if kind == 1:
+        values = [
+            1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1,
+            -1,
+        ]
+        counts = Array.zeros(29, i32)
+        for i in range(29):
+            counts[i] = i32(values[i])
+        return _fse_from_counts(counts, 29, 5)
+    values = [
+        1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1,
+    ]
+    counts = Array.zeros(53, i32)
+    for i in range(53):
+        counts[i] = i32(values[i])
+    return _fse_from_counts(counts, 53, 6)

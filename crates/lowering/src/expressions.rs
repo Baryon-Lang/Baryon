@@ -84,7 +84,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::UnaryOperation => self.unary(place, node),
             SyntaxKind::Compare => self.compare(&place, node),
             SyntaxKind::BooleanOperation => self.boolean(&place, node),
-            SyntaxKind::Call if self.array_math_call(node).is_some() => {
+            SyntaxKind::Call if self.is_element_call(node) => {
                 self.elementwise(place, node);
             }
             SyntaxKind::Call => self.call(place, node),
@@ -273,6 +273,9 @@ impl<'db> Builder<'db> {
                     .is_some_and(|value| self.column_position(value, node).is_some()) =>
             {
                 self.column(node)
+            }
+            SyntaxKind::Attribute | SyntaxKind::Call if self.is_array_view(node) => {
+                self.array_view(node)
             }
             SyntaxKind::Attribute if self.initializer_field(node).is_some() => {
                 self.initializer_field(node).map(Place::from)

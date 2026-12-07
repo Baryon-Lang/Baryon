@@ -1,0 +1,160 @@
+"""MINPACK's `lmdif` for `optimize.curve_fit` (roadmap 3.20.2): the Levenberg-Marquardt
+method with a forward-difference Jacobian, translated step for step from SciPy 1.18's C
+(`scipy/optimize/src/minpack.c`), so a fit has SciPy's bits. The linear algebra is in
+`optimize_minpack`.
+
+The residuals are those SciPy's `curve_fit` gives `leastsq`: `model(xdata, p) - ydata`, each
+times `1 / sigma` when `sigma` is given. `lmdif` minimizes their sum of squares over `p`.
+
+The compiler reads this file for `<std>/optimize.byn`; a program cannot import it.
+"""
+
+import math
+
+from optimize_minpack import EPSILON, larger
+from optimize_trust import Trust, factored, judged, proposed, trust
+
+
+def residuals(
+    model: Callable[[Array[f64, 1], Array[f64, 1]], Array[f64, 1]],
+    xdata: Array[f64, 1],
+    ydata: Array[f64, 1],
+    transform: Array[f64, 1] | None,
+    p: Array[f64, 1],
+) -> Array[f64, 1]:
+    """The residuals at `p`, as SciPy's `_wrap_func` gives them: `model(xdata, p) - ydata`,
+    times `transform`, which is `1 / sigma`, when it is given. Panics when the model gives a
+    vector of another length than `ydata`."""
+    fitted = model(xdata, p)
+    assert len(fitted) == len(ydata), f"the model gave {len(fitted)} values for {len(ydata)}"
+    difference = fitted - ydata
+    if transform is not None:
+        return transform * difference
+    return difference
+
+
+def lmdif(
+    model: Callable[[Array[f64, 1], Array[f64, 1]], Array[f64, 1]],
+    xdata: Array[f64, 1],
+    ydata: Array[f64, 1],
+    transform: Array[f64, 1] | None,
+    x0: Array[f64, 1],
+    tolerances: tuple[f64, f64, f64, f64],
+    limits: tuple[int, f64],
+) -> tuple[Trust, int]:
+    """MINPACK's `lmdif`: the Levenberg-Marquardt fit of the residuals from `x0`, with
+    `tolerances` (`ftol`, `xtol`, `gtol`, `epsfcn`) and `limits` (`maxfev`, `factor`), and the
+    scaling `diag` taken from the Jacobian's column norms, MINPACK's `mode` 1. Each iteration
+    builds the Jacobian by forward differences, `n` calls of the model, then takes the steps of
+    `optimize_trust`. Gives the final state and MINPACK's `info`, 0 for improper input."""
+    ftol, xtol, gtol, epsfcn = tolerances
+    maxfev, factor = limits
+    n = len(x0)
+    state = trust(x0, residuals(model, xdata, ydata, transform, x0))
+    m = len(state.fvec)
+    if n <= 0 or m < n or ftol < 0.0 or xtol < 0.0 or gtol < 0.0 or maxfev <= 0:
+        return (state, 0)
+    if factor <= 0.0:
+        return (state, 0)
+    eps = math.sqrt(larger(epsfcn, EPSILON))
+    while True:
+        for j in range(n):
+            temp = state.x[j]
+            h = eps * abs(temp)
+            if h == 0.0:
+                h = eps
+            state.x[j] = temp + h
+            shifted = residuals(model, xdata, ydata, transform, state.x)
+            state.x[j] = temp
+            for i in range(m):
+                state.fjac[i, j] = (shifted[i] - state.fvec[i]) / h
+        state.nfev += n
+        if factored(state, factor) <= gtol:
+            return (state, 4)
+        ratio = 0.0
+        while ratio < 0.0001:
+            pnorm = proposed(state)
+            trial = residuals(model, xdata, ydata, transform, state.wa2)
+            for i in range(m):
+                state.wa4[i] = trial[i]
+            state.nfev += 1
+            ratio, info = judged(state, pnorm, (ftol, xtol), maxfev)
+            if info != 0:
+                return (state, info)
+
+
+def covariance(fit: Trust) -> Array[f64, 2] | None:
+    """`leastsq`'s `cov_x`: (Rᵀ R)⁻¹ in the original column order, from the factors `fit` ends
+    with, or None where R is singular. As SciPy, R⁻¹ is found by LAPACK's unblocked `dtrti2`,
+    its rows are put back in the original order by `ipvt`, and the covariance is R⁻¹ R⁻ᵀ."""
+    n = len(fit.ipvt)
+    inverse: Array[f64, 2] = Array.zeros((n, n))
+    for i in range(n):
+        for j in range(i, n):
+            inverse[i, j] = fit.fjac[i, j]
+    for j in range(n):
+        if inverse[j, j] == 0.0:
+            return None
+        inverse[j, j] = 1.0 / inverse[j, j]
+        ajj = -inverse[j, j]
+        for k in range(j):
+            if inverse[k, j] != 0.0:
+                temp = inverse[k, j]
+                for i in range(k):
+                    inverse[i, j] += temp * inverse[i, k]
+                inverse[k, j] *= inverse[k, k]
+        for i in range(j):
+            inverse[i, j] *= ajj
+    rows: Array[f64, 2] = Array.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            rows[fit.ipvt[i], j] = inverse[i, j]
+    result: Array[f64, 2] = Array.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            total = 0.0
+            for k in range(n):
+                total += rows[i, k] * rows[j, k]
+            result[i, j] = total
+    return result
+
+
+def message(info: int, tolerances: tuple[f64, f64, f64, f64], maxfev: int) -> str:
+    """SciPy's `leastsq` message for the `info` code `lmdif` stopped with."""
+    ftol, xtol, gtol, _ = tolerances
+    if info == 1:
+        return (
+            "Both actual and predicted relative reductions in the sum of squares\n"
+            f"  are at most {ftol:.6f}"
+        )
+    if info == 2:
+        return f"The relative error between two consecutive iterates is at most {xtol:.6f}"
+    if info == 3:
+        return (
+            "Both actual and predicted relative reductions in the sum of squares\n"
+            f"  are at most {ftol:.6f} and the relative error between two consecutive "
+            f"iterates is at \n  most {xtol:.6f}"
+        )
+    if info == 4:
+        return (
+            "The cosine of the angle between func(x) and any column of the\n"
+            f"  Jacobian is at most {gtol:.6f} in absolute value"
+        )
+    if info == 5:
+        return f"Number of calls to function has reached maxfev = {maxfev}."
+    if info == 6:
+        return (
+            f"ftol={ftol:.6f} is too small, no further reduction in the sum of squares\n"
+            "  is possible."
+        )
+    if info == 7:
+        return (
+            f"xtol={xtol:.6f} is too small, no further improvement in the approximate\n"
+            "  solution is possible."
+        )
+    if info == 8:
+        return (
+            f"gtol={gtol:.6f} is too small, func(x) is orthogonal to the columns of\n"
+            "  the Jacobian to machine precision."
+        )
+    return "Improper input parameters."

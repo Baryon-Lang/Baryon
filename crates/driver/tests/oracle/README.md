@@ -1,50 +1,48 @@
-# Oracle differential test suites
+# Oracle differential test suite
 
-This directory holds the `oracle` Cargo integration test target for Baryon
-([agent lanes](../../../../docs/agent-lanes.md), [roadmap `3.100`](../../../../ROADMAP.md)).
-Each suite compiles and runs real Baryon programs via `baryon build` and verifies their outputs
-and written files against pre-computed answers from reference scientific Python libraries
-(`SciPy`, `mpmath`, `pyarrow`, `h5py`, `netCDF4`, `astropy.io.fits`).
+This directory holds the `oracle` Cargo integration test target (`crates/driver/tests/oracle/`,
+owned by Gemini Neon per [Agent lanes](../../../../docs/agent-lanes.md)). Each suite builds
+and runs Baryon programs via `baryon build` and compares their outputs against pre-computed
+reference fixtures generated from trusted reference libraries (`SciPy`, `mpmath`, `pyarrow`, `h5py`,
+`netCDF4`, and `astropy.io.fits`).
 
-## Layout
-
-- `main.rs`: root of the `oracle` integration test target.
-- `harness.rs`: shared scratch-package builder, runtime archive builder, and runner helpers.
-- `known.rs`: shared `KNOWN` mismatch table verification (`KnownMismatch` and `assert_oracle_results`).
-- `<suite>/`: per-suite test modules (for example `netcdf/` for `netCDF4`).
-- `fixtures/<suite>/`: committed pre-computed fixtures, version-pinned Python generator scripts
-  (`generate.py`), and a suite `README.md` recording the exact Python and library versions used.
-
-## Fixture and generator policy
-
-CI does not install or run Python. All oracle reference inputs and expected answers are
-pre-computed locally using version-pinned `uv run --with ...` commands documented in each
-`fixtures/<suite>/README.md` and committed directly into `fixtures/<suite>/`. Generator scripts
-must remain deterministic so regenerating fixtures reproduces identical results.
-
-## `KNOWN` mismatch table rules
-
-Oracle tests never hide, weaken, or skip a genuine discrepancy against a reference library:
-
-1. Intentional documented differences (recorded in the reference docs or decision records) are
-   asserted explicitly as documented behavior.
-2. Every genuine compiler, runtime, or library mismatch discovered against an oracle is added to
-   the suite's `KNOWN` slice (`KnownMismatch { case, roadmap, summary }`) and tracked in
-   [`ROADMAP.md`](../../../../ROADMAP.md) as a `Planned` bug row in Neon's range
-   (`1.9.500`–`1.9.999`).
-3. `assert_oracle_results` keeps CI green while any `KNOWN` case still fails, and fails with a
-   reminder to delete the `KNOWN` entry once a fix lands and the case begins passing.
-
-## Running
-
-Run the entire oracle target:
+## Running the oracle tests
 
 ```sh
 cargo test --package driver --test oracle
 ```
 
-Run a single suite (for example `netcdf`):
+They also run automatically as part of `cargo xtask ci`.
 
-```sh
-cargo test --package driver --test oracle netcdf
-```
+## Layout
+
+- `main.rs`: root of the `oracle` integration test target.
+- `harness.rs`: shared scratch-package builder, `libruntime.a` builder, and `run_program` helper.
+- `known.rs`: shared `KNOWN` mismatch table verification (`KnownMismatch` and
+  `assert_oracle_results`).
+- `<suite>/`: per-suite test modules (`hdf5/`, `netcdf/`, `parquet/`, `special/`).
+- `fixtures/<suite>/`: committed pre-computed fixtures, version-pinned Python generator scripts
+  (`generate.py`), and a fixture `README.md`.
+
+## Fixture and generator policy
+
+CI does **not** install Python or any external numerical or file-format library. All oracle
+expected values are computed offline by deterministic, version-pinned Python generator scripts
+using `uv run --with ...` and committed under `fixtures/<suite>/`. Every `fixtures/<suite>/README.md`
+records the exact pinned package versions and command needed to regenerate the fixtures.
+
+## `KNOWN` mismatch table policy
+
+When an oracle check finds a genuine discrepancy against Baryon's specification and reference
+library:
+
+1. Never hide, loosen, or delete the failing case.
+2. First check [`docs/reference/special-functions.md`](../../../../docs/reference/special-functions.md)
+   (and the relevant module reference/decision records) to confirm whether Baryon intentionally
+   documents a different value or domain. Intentional documented differences are tested against
+   Baryon's documented specification and noted in the suite comments and fixture `README.md`.
+3. Otherwise, record the failure in the suite's `KNOWN` slice (`KnownMismatch { case, roadmap,
+   summary }`), add a `Planned` bug row in [`ROADMAP.md`](../../../../ROADMAP.md) under row `1.9`
+   using Gemini Neon's bug-row range (`1.9.500`–`1.9.999`), and let `assert_oracle_results` keep
+   CI green while failing as soon as a fix makes the case pass (reminding the fixer to remove the
+   `KNOWN` entry).

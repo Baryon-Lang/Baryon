@@ -82,14 +82,21 @@ impl<'db> Builder<'db> {
     }
 
     /// `Array(xs)` into `place`: a new one-dimensional array as long as the list, then a loop
-    /// that copies each element in order. The list is borrowed, so it stays usable. Nested list
-    /// displays, which give an array of rank 2 or more, go to
-    /// [`Builder::array_from_nested_lists`].
+    /// that copies each element in order. The list is borrowed, so it stays usable. Nested lists,
+    /// which give an array of rank 2 or more, go to [`Builder::array_from_nested_lists`] when
+    /// they are written out to the last level and to [`Builder::array_from_held_lists`]
+    /// otherwise.
     ///
     /// Cost: one allocation and one pass over the elements.
     pub(crate) fn array_from_list(&mut self, place: &Place, list: NodeId, node: NodeId) {
-        if matches!(self.ty(node).kind(self.db), TypeKind::Array { rank, .. } if *rank >= 2) {
-            return self.array_from_nested_lists(place, list, node);
+        if let TypeKind::Array { rank, .. } = *self.ty(node).kind(self.db)
+            && rank >= 2
+        {
+            return if self.written_out(list, rank) {
+                self.array_from_nested_lists(place, list, node);
+            } else {
+                self.array_from_held_lists(place, list, node);
+            };
         }
         let ty = self.ty(list);
         if self.list_element(ty, node).is_none() {

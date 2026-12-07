@@ -12,7 +12,10 @@
 //! the other assignments (the `binding` module).
 //!
 //! `a` is a rank-1 `Array`, an array of `str` or an array with missing values, and the
-//! result is one of the same type. A mask may hold `None`, as `a[bids > 1.0]` does when
+//! result is one of the same type. An `Array` of numbers or `bool`s of rank 2 or more takes a
+//! mask of its own shape, which gives a rank-1 array of the elements where it is `True` in
+//! row-major order, or a rank-1 mask or positions, which choose along its first axis and keep
+//! its rank (roadmap 1.14.16). A mask may hold `None`, as `a[bids > 1.0]` does when
 //! `bids` has missing values: an element whose mask is `None` is not chosen, as in pandas.
 
 use super::Body;
@@ -59,10 +62,10 @@ impl<'db> Body<'db> {
             TypeKind::List(element) => Some(*element),
             _ => None,
         };
-        let by = indices
-            .iter()
-            .filter_map(recorded)
-            .find(|&ty| self.is_any_array(ty) || (chosen_from && listed(ty).is_some()))?;
+        let by = indices.iter().filter_map(recorded).find(|&ty| {
+            let lists = chosen_from || self.chosen_of_rank(base, ty, true).is_some();
+            self.is_any_array(ty) || (lists && listed(ty).is_some())
+        })?;
         let chooses = rank_one(by).or(listed(by)).is_some_and(|element| {
             matches!(
                 element.kind(self.db),
@@ -71,6 +74,11 @@ impl<'db> Body<'db> {
         });
         if indices.len() == 1 && chosen_from && chooses {
             return Some(base);
+        }
+        if indices.len() == 1
+            && let Some(chosen) = self.chosen_of_rank(base, by, chooses)
+        {
+            return Some(chosen);
         }
         let message = format!(
             "`{}` cannot be indexed by `{}`",
@@ -82,9 +90,36 @@ impl<'db> Body<'db> {
             &message,
             "not a choice of elements",
             Some(
-                "a rank-1 `Array` takes one rank-1 array: a mask of `bool`s, `a[a > 0.0]`, or `i64` positions, `a[order]`",
+                "an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a \
+                 rank-1 mask or `i64` positions choosing along its first axis, `a[order]`",
             ),
         ))
+    }
+
+    /// The type of `base[by]` when `base` is an `Array` of numbers or `bool`s of rank 2 or more
+    /// (roadmap 1.14.16), as in `NumPy`: a rank-1 array of its elements when `by` is a mask of
+    /// `base`'s rank, and `base` itself, its rows chosen, when `by` is a rank-1 mask or `i64`
+    /// positions, an array or a `list`, which `chooses` says. `None` otherwise.
+    fn chosen_of_rank(&self, base: Type<'db>, by: Type<'db>, chooses: bool) -> Option<Type<'db>> {
+        let &TypeKind::Array { element, rank } = base.kind(self.db) else {
+            return None;
+        };
+        if rank < 2 || !matches!(element.kind(self.db), TypeKind::Primitive(_)) {
+            return None;
+        }
+        if chooses {
+            return Some(base);
+        }
+        let &TypeKind::Array {
+            element: flag,
+            rank: masked,
+        } = by.kind(self.db)
+        else {
+            return None;
+        };
+        let boolean = matches!(flag.kind(self.db), TypeKind::Primitive(Primitive::Bool));
+        (boolean && masked == rank)
+            .then(|| Type::new(self.db, TypeKind::Array { element, rank: 1 }))
     }
 
     /// Whether the subscript `node` chooses elements with an array, which gives a new array

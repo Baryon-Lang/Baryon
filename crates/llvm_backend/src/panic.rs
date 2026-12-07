@@ -60,6 +60,13 @@ pub(crate) enum Failure {
         /// The other array's length, an `i64` operand.
         found: String,
     },
+    /// `a.reshape(shape)` with a shape of a different size than the array's.
+    Reshape {
+        /// The array's number of elements, an `i64` operand.
+        size: String,
+        /// The number of elements the shape holds, an `i64` operand.
+        elements: String,
+    },
     /// A key that is not in a `dict`: the key as Python's `repr` writes it, a `str`'s byte
     /// pointer and byte count.
     Key {
@@ -156,6 +163,10 @@ impl<'db> Function<'_, '_, 'db> {
                 expected: self.value(expected)?.0,
                 found: self.value(found)?.0,
             },
+            Check::ReshapeSize { size, elements } => Failure::Reshape {
+                size: self.value(size)?.0,
+                elements: self.value(elements)?.0,
+            },
             Check::IndexInBounds {
                 dimension,
                 index,
@@ -227,6 +238,13 @@ pub(crate) fn call(
             ),
             "baryon_rt_panic_length_mismatch",
             "declare void @baryon_rt_panic_length_mismatch(i32, i64, i64, ptr) cold noreturn nounwind",
+        ),
+        Failure::Reshape { size, elements } => (
+            format!(
+                "call void @baryon_rt_panic_reshape(i64 {size}, i64 {elements}, ptr {location})"
+            ),
+            "baryon_rt_panic_reshape",
+            "declare void @baryon_rt_panic_reshape(i64, i64, ptr) cold noreturn nounwind",
         ),
         Failure::Key { bytes, length } => (
             format!("call void @baryon_rt_panic_key(ptr {bytes}, i64 {length}, ptr {location})"),

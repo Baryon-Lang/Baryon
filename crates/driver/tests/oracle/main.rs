@@ -1,9 +1,13 @@
-//! Differential oracle test suites (`docs/agent-lanes.md`, roadmap `3.100`).
+//! Oracle differential test target (`crates/driver/tests/oracle/`, `docs/agent-lanes.md`).
 //!
-//! Each module tests a Baryon standard-library surface by compiling and running real Baryon
-//! programs against pre-computed reference fixtures and manifests produced by Python scientific
-//! libraries. Discrepancies are tracked explicitly via [`known::KnownMismatch`].
+//! Compiles and runs Baryon programs via `baryon build` against pre-computed reference fixtures
+//! generated from trusted libraries (`SciPy`, `mpmath`, `pyarrow`, `h5py`, `netCDF4`, and
+//! `astropy.io.fits`). Discrepancies awaiting fixes in Claude's lane are recorded in each suite's
+//! `KNOWN` slice and verified through [`known::assert_oracle_results`].
 
 mod harness;
+mod hdf5;
 mod known;
 mod netcdf;
+mod parquet;
+mod special;
