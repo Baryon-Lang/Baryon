@@ -48,33 +48,7 @@ const KNOWN_EIGH: &[KnownMismatch] = &[
 ];
 
 /// Known mismatches in `eig_matches_oracle`.
-const KNOWN_EIG: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "eig.f64_zero2",
-        roadmap: "1.9.756",
-        summary: "schur divides 0.0/0.0 on 2x2 zero matrix returning NaN eigenvectors",
-    },
-    KnownMismatch {
-        case: "eig.f64_zero3",
-        roadmap: "1.9.756",
-        summary: "schur uses strict < when s==0 on 3x3 zero matrix and fails to converge",
-    },
-    KnownMismatch {
-        case: "eig.f64_zero4",
-        roadmap: "1.9.756",
-        summary: "schur uses strict < when s==0 on 4x4 zero matrix and fails to converge",
-    },
-    KnownMismatch {
-        case: "eig.f32_zero3",
-        roadmap: "1.9.756",
-        summary: "schur uses strict < when s==0 on f32 3x3 zero matrix and fails to converge",
-    },
-    KnownMismatch {
-        case: "eig.f64_huge_nearmax",
-        roadmap: "1.9.757",
-        summary: "_balance infinite-loops when row>=f64::MAX/2 and column overshoots to inf",
-    },
-];
+const KNOWN_EIG: &[KnownMismatch] = &[];
 
 /// Cases in `eig` whose Baryon execution infinite-loops today and must run under an isolated
 /// watchdog timeout until fixed.

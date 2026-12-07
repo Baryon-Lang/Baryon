@@ -5,7 +5,7 @@ program cannot import this file.
 """
 
 from math import fabs, hypot, isfinite, sqrt
-from linalg_common import LinAlgError
+from linalg_common import LinAlgError, epsilon, split_exponent, times_power_of_two
 from linalg_schur import schur
 
 
@@ -124,6 +124,11 @@ def _eigen_parts[T: Float](
             if not isfinite(a[i, j]):
                 raise LinAlgError("Array must not contain infs or NaNs")
     h = a.copy()
+    power = _scaling_power(h)
+    if power != 0:
+        for i in range(n):
+            for j in range(n):
+                h[i, j] = times_power_of_two(h[i, j], -power)
     scale = _balance(h)
     v = Array.zeros((n, n), T)
     real = Array.zeros(n, T)
@@ -131,7 +136,32 @@ def _eigen_parts[T: Float](
     if n > 0:
         _hessenberg(h, v)
         schur(h, v, real, imaginary)
+    for i in range(n):
+        real[i] = times_power_of_two(real[i], power)
+        imaginary[i] = times_power_of_two(imaginary[i], power)
     return scale, v, real, imaginary
+
+
+def _scaling_power[T: Float](a: Array[T, 2]) -> int:
+    """The power of two `eig` divides `a` by first, as LAPACK's `geev` scales: 0 while the
+    largest entry lies between 2⁻⁴⁵⁸ and 2⁴⁵⁸ (2⁻³⁹ and 2³⁹ in `f32`), the square roots of the
+    type's range less its digits, where the QR iteration's products cannot overflow or
+    underflow; otherwise the largest entry's own power, which brings it to [1, 2). Scaling by a
+    power of two is exact, and the eigenvalues are scaled back.
+    """
+    largest: T = 0.0
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            largest = max(largest, fabs(a[i, j]))
+    if largest == 0.0:
+        return 0
+    _, power = split_exponent(largest)
+    limit = 458
+    if epsilon(largest) > 1e-10:
+        limit = 39
+    if power > limit or power < -limit:
+        return power
+    return 0
 
 
 def _balance[T: Float](a: InOut[Array[T, 2]]) -> Array[T, 1]:
@@ -156,10 +186,13 @@ def _balance[T: Float](a: InOut[Array[T, 2]]) -> Array[T, 1]:
                 continue
             total = column + row
             factor: T = 1.0
-            while column < row / 2.0:
+            # Each loop stops before its next step would overflow, so a row or column near the
+            # largest number ends the scaling instead of reaching `inf`, which compares equal to
+            # itself and would never let the second loop end (roadmap 1.9.757).
+            while column < row / 2.0 and isfinite(column * 4.0):
                 factor *= 2.0
                 column *= 4.0
-            while column >= row * 2.0:
+            while column >= row * 2.0 and isfinite(row * 2.0):
                 factor /= 2.0
                 column /= 4.0
             if (column + row) / factor < 0.95 * total:

@@ -14,6 +14,14 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `linalg.qr` of a column whose entries are below about 1e-162 or above 1e154 (1e-23 and 1e19
   in `f32`) factors it instead of skipping it or giving NaN: its length is summed scaled by a
   power of two, as LAPACK's is. Found by Neon's `linalg` oracle suite (roadmap 1.9.192).
+- Fixed six `linalg` edge cases found by Neon's `linalg` oracle suite: `eig` and `eigvals` of a
+  matrix with an entry near the largest float no longer loop forever, and scale it first as
+  LAPACK does, so its eigenvalues are right; `eig` of a zero matrix
+  gives zero eigenvalues and the identity; `svd` of an empty matrix returns empty factors
+  instead of panicking, and its full `U` is orthonormal for every input; `svd` of a matrix
+  with an infinite or NaN entry raises `LinAlgError`; and `lu_solve` checks `lu` and `piv`
+  when `b` has no columns ([Linear algebra](docs/reference/linear-algebra.md), roadmap
+  1.9.141).
 - Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
   or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
   next", though there is no next pass. A read after the loop is still the move error (roadmap

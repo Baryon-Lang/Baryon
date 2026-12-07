@@ -18,31 +18,6 @@ const KNOWN_QR: &[KnownMismatch] = &[];
 /// Known mismatches in `svd_matches_oracle`.
 const KNOWN_SVD: &[KnownMismatch] = &[
     KnownMismatch {
-        case: "svd.f64_0x0_full",
-        roadmap: "1.9.752",
-        summary: "_jacobi_sweeps indexes work[0, 0] on (0, 0) matrix and panics",
-    },
-    KnownMismatch {
-        case: "svd.f64_0x3_full",
-        roadmap: "1.9.752",
-        summary: "_jacobi_sweeps indexes work[0, 0] on (0, 3) matrix and panics",
-    },
-    KnownMismatch {
-        case: "svd.f64_3x0_full",
-        roadmap: "1.9.752",
-        summary: "_jacobi_sweeps indexes work[0, 0] on (3, 0) matrix and panics",
-    },
-    KnownMismatch {
-        case: "svd.f32_0x0",
-        roadmap: "1.9.752",
-        summary: "_jacobi_sweeps indexes work[0, 0] on f32 (0, 0) matrix and panics",
-    },
-    KnownMismatch {
-        case: "svd.f64_null_ones5x4_full",
-        roadmap: "1.9.753",
-        summary: "_completed rejects basis vectors with residual <= 0.5 leaving zero U column",
-    },
-    KnownMismatch {
         case: "svd.f64_scale_huge",
         roadmap: "1.9.754",
         summary: "unscaled Jacobi alpha*beta overflows at 1e155 and yields NaN",

@@ -251,7 +251,10 @@ orthogonal to working precision. Each sweep over the pairs costs about 3mn² mul
 Like LAPACK's, its error is small relative to the largest singular value, so a singular value
 near 10⁻¹⁰ of the largest keeps only about six digits. A singular vector's sign is not
 part of the answer, and it can differ from NumPy's. Raises `LinAlgError("SVD did not converge")`
-after 60 sweeps, as NumPy raises the same message.
+after 60 sweeps, as NumPy raises the same message, and for a matrix with an infinite or NaN entry,
+where NumPy raises it for NaN but returns NaN singular values for an infinite entry.
+An empty matrix, with no rows or no columns, gives no singular values, and with `full_matrices`
+an identity `u` or `vh` for the side that has length, as in NumPy.
 
 Differences from NumPy: no `compute_uv` argument, so call `svdvals` for the values alone;
 `svdvals` costs about as much as `svd`, where NumPy's skips the vectors.
@@ -304,7 +307,9 @@ prints
 The algorithm balances `a` by powers of two, so that rows and columns of very different sizes do
 not lose digits, reduces it to Hessenberg form with Householder reflections, then runs the shifted
 double QR iteration and finds the eigenvectors by back-substitution: EISPACK's `balanc`, `orthes`
-and `hqr2`. It costs about 25n³ multiply-adds. Raises
+and `hqr2`. A matrix whose largest entry is above 2⁴⁵⁸ or below 2⁻⁴⁵⁸ (2³⁹ and 2⁻³⁹ in `f32`) is
+first divided by a power of two, as LAPACK's `geev` scales it, and the eigenvalues multiplied
+back, so the iteration neither overflows nor underflows. It costs about 25n³ multiply-adds. Raises
 `LinAlgError("Array must not contain infs or NaNs")` for such an entry, as NumPy does, and
 `LinAlgError("Eigenvalues did not converge")` if the iteration does not converge within 100 steps
 for an eigenvalue; panics when `a` is not square.

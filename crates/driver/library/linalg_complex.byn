@@ -84,6 +84,10 @@ def complex_lu_solve_matrix(
     time, so every column gets the bits it would get alone.
     """
     n = lu.shape[0]
+    # Checked here too, so a `b` of no columns, which never reaches the vector solve, is
+    # refused as NumPy and SciPy refuse it (roadmap 1.9.758).
+    assert lu.shape[1] == n, "lu_solve needs a square lu"
+    assert len(piv) == n, "lu_solve needs piv as long as lu has rows"
     assert b.shape[0] == n, "lu_solve needs b with as many rows as lu"
     columns = b.shape[1]
     x = Array.zeros((n, columns), complex128)
