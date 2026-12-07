@@ -13,23 +13,7 @@ use std::fmt::Write;
 const KNOWN_DTYPES: &[KnownMismatch] = &[];
 
 /// Known mismatches in `layouts_and_shapes_match_h5py`.
-const KNOWN_LAYOUTS: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "latest.chunked_empty_fill",
-        roadmap: "1.9.600",
-        summary: "latest-format unallocated chunked dataset stores UNDEFINED_ADDRESS chunk index and raises OSError instead of returning fill values",
-    },
-    KnownMismatch {
-        case: "latest.zero_1d_chunk",
-        roadmap: "1.9.600",
-        summary: "latest-format zero-sized 1D chunked dataset stores UNDEFINED_ADDRESS chunk index and raises OSError instead of empty array",
-    },
-    KnownMismatch {
-        case: "latest.zero_3d_chunk",
-        roadmap: "1.9.600",
-        summary: "latest-format zero-sized 3D chunked dataset stores UNDEFINED_ADDRESS chunk index and raises OSError instead of empty array",
-    },
-];
+const KNOWN_LAYOUTS: &[KnownMismatch] = &[];
 
 /// Baryon test body for [`dtypes_and_conversions_match_h5py`].
 const DTYPES_BODY: &str = r#"

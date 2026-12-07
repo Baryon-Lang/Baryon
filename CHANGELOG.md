@@ -90,6 +90,14 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   naming it, where it read the table's bytes as pixels (roadmap 1.9.126), and `getheader` of
   a header that continues a string on `CONTINUE` cards raises `OSError`, where it gave the
   string cut short ([Data files](docs/reference/data-files.md), roadmap 1.9.125).
+- Fixed six file reading and writing bugs, four found by Neon's oracle suites. An HDF5
+  dataset of `libver="latest"` that was never written, or has no values, reads as its fill
+  values instead of raising `OSError` (roadmap 1.9.129), and an index into an axis of length 0
+  says `empty dimension` as h5py does (1.9.130). A damaged HDF5 dataspace or NetCDF dimension
+  that claims billions of values raises `OSError` instead of running out of memory (1.9.107,
+  1.9.128). An empty text attribute is written to a classic NetCDF file as `netCDF4` writes
+  it (1.9.131), and `lzma.decompress` ignores a short tail after a stream that starts no other
+  stream, as Python does (1.9.124).
 - Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
   suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
   and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an

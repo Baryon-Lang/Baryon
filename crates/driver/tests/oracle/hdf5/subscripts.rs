@@ -24,11 +24,6 @@ const KNOWN_SUBSCRIPTS: &[KnownMismatch] = &[
         roadmap: "1.9.602",
         summary: "leading multi-axis ellipsis f['s3d'][..., -1] fails lowering; only bare dset[...] is lowered",
     },
-    KnownMismatch {
-        case: "empty_0",
-        roadmap: "1.9.603",
-        summary: "empty-axis index formats bounds as `(0--1)` instead of `for empty dimension`",
-    },
 ];
 
 /// Baryon test body for [`subscripts_match_h5py`].

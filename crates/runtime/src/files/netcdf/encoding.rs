@@ -78,6 +78,9 @@ fn push_attributes(bytes: &mut Vec<u8>, attributes: &[Attribute]) {
         push_name(bytes, &attribute.name);
         push_u32(bytes, kind_number(attribute.kind));
         let values: Vec<u8> = match &attribute.values {
+            // An empty text is one NUL, as `netCDF4` (libnetcdf) writes it: the reader stops at
+            // a NUL, so it still reads as "".
+            Values::Text(text) if text.is_empty() => vec![0],
             Values::Text(text) => text.as_bytes().to_vec(),
             Values::Numbers(numbers) => numbers
                 .iter()
@@ -171,5 +174,39 @@ pub(super) fn store(element: &[u8], pixel: Pixel, kind: Kind, scale: Option<Scal
         #[allow(clippy::cast_possible_truncation, reason = "NumPy's astype wraps")]
         (Some(value), Kind::Int) => (value as i32).to_be_bytes().to_vec(),
         _ => encode(float, kind),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Tests of the header's bytes against what `netCDF4` (libnetcdf) writes.
+
+    use super::*;
+
+    #[test]
+    fn an_empty_text_attribute_is_one_nul_as_netcdf4_writes_it() {
+        let attribute = |text: &str| Attribute {
+            name: "s".to_owned(),
+            kind: Kind::Char,
+            values: Values::Text(text.to_owned()),
+        };
+        let mut bytes = Vec::new();
+        push_attributes(&mut bytes, &[attribute("")]);
+        // The list's tag and count, the name "s" padded, the type 2 (char), one value, and
+        // one NUL padded to four bytes.
+        let expected: Vec<u8> = [
+            [0, 0, 0, 12],
+            [0, 0, 0, 1],
+            [0, 0, 0, 1],
+            [b's', 0, 0, 0],
+            [0, 0, 0, 2],
+            [0, 0, 0, 1],
+            [0, 0, 0, 0],
+        ]
+        .concat();
+        assert_eq!(bytes, expected);
+        let mut written = Vec::new();
+        push_attributes(&mut written, &[attribute("hi")]);
+        assert_eq!(written[20..], [0, 0, 0, 2, b'h', b'i', 0, 0]);
     }
 }
