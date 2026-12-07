@@ -314,3 +314,64 @@ error: `e` was moved
 41 |             eat(e.msg)
    |                 ----- `e` moved here
    = note: a bare `raise` raises the error `e` holds; to keep both, move a copy: `e.msg.copy()`";
+
+/// A bare `raise` after the `except` block assigns its name a new value is an error (card
+/// 107): Python raises the error caught, and the block no longer holds it. `raise e` after
+/// the assignment, and a new value under another name, check clean.
+#[test]
+fn a_bare_raise_after_the_name_is_assigned_is_reported() {
+    let program = r#"
+class E(Exception):
+    msg: str
+
+
+def fail() -> Raises[str, E]:
+    raise E("x")
+
+
+def again(c: bool) -> Raises[str, E]:
+    try:
+        return fail()
+    except E as e:
+        if c:
+            e = E("new")
+        raise
+
+
+def explicit() -> Raises[str, E]:
+    try:
+        return fail()
+    except E as e:
+        e = E("new")
+        raise e
+
+
+def other() -> Raises[str, E]:
+    try:
+        return fail()
+    except E as e:
+        f = E("new")
+        print(f.msg)
+        raise
+
+
+def main():
+    try:
+        print(explicit())
+    except E as e:
+        print("caught", e.msg)
+"#;
+    assert_eq!(check_one(program), RAISED_AFTER_ASSIGNMENT);
+}
+
+/// What [`a_bare_raise_after_the_name_is_assigned_is_reported`] reports.
+const RAISED_AFTER_ASSIGNMENT: &str = r#"error: `e` is assigned a new value before this bare `raise`
+  --> main.byn:15:9
+   |
+15 |         raise
+   |         ^^^^^ Python would raise the error caught, not the new value
+  ::: main.byn:14:13
+   |
+14 |             e = E("new")
+   |             - `e` is assigned a new value here
+   = note: write `raise e` to raise the new value, or give the new value another name"#;
