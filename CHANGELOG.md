@@ -76,6 +76,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   signature raises `OSError` (roadmap 1.9.116); a damaged Zstandard frame listing 255 Huffman
   weights raises `OSError` (1.9.117); and `GzipFile.read(size)` and `LZMAFile.read(size)` with
   a `size` near the largest `int` read to the end (1.9.118, 1.9.119).
+- Fixed: FITS reading refuses what it cannot read yet instead of giving a wrong result, both
+  found by Neon's FITS oracle suite. `getdata` of a binary or ASCII table raises `OSError`
+  naming it, where it read the table's bytes as pixels (roadmap 1.9.126), and `getheader` of
+  a header that continues a string on `CONTINUE` cards raises `OSError`, where it gave the
+  string cut short ([Data files](docs/reference/data-files.md), roadmap 1.9.125).
 - Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
   suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
   and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an
