@@ -10,6 +10,7 @@ mod fits;
 mod harness;
 mod hdf5;
 mod known;
+mod linalg;
 mod netcdf;
 mod parquet;
 mod special;
