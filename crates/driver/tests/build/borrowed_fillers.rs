@@ -5,7 +5,7 @@
 use super::{baryon_build, package, stderr};
 use std::process::Command;
 
-/// Text fillers, computed and in a variable, for an array with missing values and for a
+/// Text fillers, computed, from a call, by keyword and in a variable, for an array with missing values and for a
 /// frame, one value for every column and a dict of them. Under Valgrind, where there is one,
 /// nothing is read after it is freed and nothing is lost.
 #[test]
@@ -44,6 +44,10 @@ class Star(Struct):
     kind: str | None
 
 
+def mk(n: int) -> str:
+    return f"m{n}"
+
+
 def main():
     names = Array(["Vega", None, "Deneb"])
     print(names.fillna(f"?{len(names)}"))
@@ -58,6 +62,9 @@ def main():
     print(stars.fillna(s))
     print(stars.fillna({"name": f"n{len(names)}", "kind": s}))
     print(s)
+    print(names.fillna(value=mk(8)))
+    print(stars.name.fillna(mk(7)))
+    print(stars.fillna({"kind": mk(9)}))
 "#;
 
 /// What [`PROGRAM`] prints.
@@ -75,4 +82,9 @@ const PRINTED: &str = "\
 0  Vega   !3
 1    n3    M
 !3
+['Vega' 'm8' 'Deneb']
+['Vega' 'm7']
+   name kind
+0  Vega   m9
+1  <NA>    M
 ";
