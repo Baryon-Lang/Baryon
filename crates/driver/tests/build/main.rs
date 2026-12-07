@@ -193,6 +193,7 @@ mod user_iterators;
 mod utf8_text;
 mod variadic;
 mod vector;
+mod view_safety;
 mod views;
 mod watching;
 mod zlib;
