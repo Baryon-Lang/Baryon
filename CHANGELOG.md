@@ -34,6 +34,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: `fft`, `rfft` and the other transforms give a finite result for values near the largest
   `f64` at a length with a prime factor above 23, such as 97 or 4099. Bluestein's algorithm
   overflowed and gave NaN; it now scales such an input by a power of two (roadmap 1.9.183).
+- Fixed: a spline evaluated at `inf` or `-inf` gives its polynomial's limit instead of NaN.
+  `CubicSpline`, `PPoly`, `PchipInterpolator` and `Akima1DInterpolator` computed `inf - inf`
+  inside the piece. SciPy 1.18 returns NaN there; Baryon returns the limit, which is `inf` or
+  `-inf` by the sign of the highest non-zero coefficient, or that piece's constant
+  (roadmap 1.9.185).
 - Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
   or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
   next", though there is no next pass. A read after the loop is still the move error (roadmap
