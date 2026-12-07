@@ -71,14 +71,20 @@ or a built-in function, add it to the matching rule in the injection grammar and
 [`extension.js`](extension.js) is the extension's only code. The first time a `.byn` file opens,
 it runs `baryon lsp` and connects it to VS Code through Microsoft's `vscode-languageclient`, the
 client most VS Code language extensions use. From then on the server checks the package on every
-change and VS Code shows what it finds. The same server answers hovers (the type or signature of a
-name and its documentation string), **Go to Definition**, completion, inlay hints (the
-inferred type of each variable, after its name), **Rename Symbol** (`F2`) and a **Run test** link
-above each test; the client asks for them on its own once the server says it supports them. The
-one piece of code beyond starting the server is the `baryon.runTest` command that link calls,
-which runs `baryon test -k <name>` as a task in the terminal panel. As the
+change and VS Code shows what it finds. As the
 [`baryon lsp`](../../docs/reference/commands.md#baryon-lsp) reference says, the server reads the
 first folder of the window as one package.
+
+The same server answers, and the client asks on its own once the server says it supports them:
+
+- hovers: the type or signature of a name and its documentation string;
+- **Go to Definition** and completion;
+- inlay hints: the inferred type of each variable, after its name;
+- **Rename Symbol** (`F2`);
+- a **Run test** link above each test.
+
+The one piece of code beyond starting the server is the `baryon.runTest` command that link
+calls, which runs `baryon test -k <name>` as a task in the terminal panel.
 
 The extension has no debugger of its own. A debug build keeps line tables, so CodeLLDB or
 Microsoft's C/C++ extension stop at `.byn` lines and step through them; the

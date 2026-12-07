@@ -38,21 +38,19 @@ To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Cod
 through a first program there.
 
 The compiler is a prototype. `baryon check <directory>` reports every error the checker finds,
-but `baryon build`, `baryon run` and `baryon test` compile only part of the language so far, and
-all nine [example programs](examples/README.md) build and run;
+but `baryon build`, `baryon run` and `baryon test` compile only part of the language so far;
 [What builds today](reference/status.md) lists, chapter by chapter, what builds.
 
-[The `baryon` command](reference/commands.md) says how to build the tool and what each of its
-commands does, including `baryon lsp`, which shows the same diagnostics, types and documentation on
-hover, go to definition and completion in any editor with a Language Server Protocol client, and `baryon doc`, which writes a package's documentation strings
-as Markdown pages. The [VS Code extension](../editors/vscode/README.md) highlights `.byn` files
-and runs `baryon lsp` for you. The [release notes](../CHANGELOG.md) say what each release holds.
-
+- [The `baryon` command](reference/commands.md) says what each command does, what it prints and
+  its exit status, `baryon lsp` for editors and `baryon doc` for documentation pages included.
+- The [VS Code extension](../editors/vscode/README.md) highlights `.byn` files and runs
+  `baryon lsp` for you.
+- The [release notes](../CHANGELOG.md) say what each release holds.
 - The [language reference](reference/README.md) defines what a program may say and what it means.
   Python programmers should start with its
   [differences from Python](reference/differences-from-python.md).
-- [`examples/`](examples/README.md) has seven physics and mathematics programs written in the
-  language, each explaining the features it uses.
+- [`examples/`](examples/README.md) has nine physics, mathematics and data programs written in
+  the language, each explaining the features it uses. All nine build and run.
 - The [decision records](decisions/README.md) explain each settled or proposed design choice.
 - The [design plan](design/language-design-plan.md) gives the reasoning behind the whole design.
   Where it and a decision record differ, the decision record wins.
