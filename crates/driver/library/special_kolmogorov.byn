@@ -30,6 +30,9 @@ def _kolmogorov_parts(y: f64) -> tuple[f64, f64]:
             total += term
             if term <= 1.0e-17 * total:
                 break
+        if total == 0.0:
+            # Every term underflowed; √(2π)/y may be ∞, and ∞ · 0 would give NaN.
+            return (0.0, 1.0)
         lower = SQRT_TWO_PI / y * total
         return (lower, 1.0 - lower)
     square = y * y
