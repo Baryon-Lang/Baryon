@@ -6,6 +6,7 @@
 //! `KNOWN` slice and verified through [`known::assert_oracle_results`].
 
 mod harness;
+mod hdf5;
 mod known;
 mod parquet;
 mod special;
