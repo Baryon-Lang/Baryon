@@ -403,11 +403,12 @@ details and the measurements behind the step length.
 the fixtures' README). Each case is measured against the largest of |R|, |c ∂R/∂c|, |ξ ∂R/∂ξ|,
 the modulus √(R⁽¹⁾² + R⁽²⁾²) the two kinds oscillate under, the sum of the sizes of the Bessel
 terms, and |R| times the cancellation of the normalizing sum. The tests reach orders to 22, c
-from 0.01 to 50, prolate ξ from 1 + 10⁻⁶ and oblate ξ from 0, both to 30. The worst error is 54
-ULP, for the derivative of `obl_rad2(7, 8, 30.6, 0)`: every inward step rounds by about one
-unit of the modulus. Of the 604 cases with values, SciPy misses 150 by more than 128 ULP: 122
-for `obl_rad2`, 24 for `pro_rad2` and 4 for `obl_rad1`. Its second kinds near the spheroid are
-often wrong in the leading digit: `obl_rad2(1, 2, 2.5, 0.5)` is −0.249 against −0.586, and
+from 0.01 to 50, prolate ξ from 1 + 10⁻⁶ and oblate ξ from 0, both to 30.
+
+The worst error is 54 ULP, for the derivative of `obl_rad2(7, 8, 30.6, 0)`: every inward step rounds
+by about one unit of the modulus. Of the 604 cases with values, SciPy misses 150 by more than 128
+ULP: 122 for `obl_rad2`, 24 for `pro_rad2` and 4 for `obl_rad1`. Its second kinds near the spheroid
+are often wrong in the leading digit: `obl_rad2(1, 2, 2.5, 0.5)` is −0.249 against −0.586, and
 `pro_rad2(1, 2, 2.5, 1.05)` is −1.545 against −1.597.
 
 ### At the ends of the radial functions

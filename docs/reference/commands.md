@@ -35,15 +35,17 @@ program is linked with ([decision 0021](../decisions/0021-runtime-crate-and-unsa
 
 `build`, `run` and `test` also need `clang` 15 or newer, which optimizes the compiled program and
 links it ([decision 0020](../decisions/0020-llvm-backend-emits-text.md)); older versions reject
-the opaque pointers the backend emits. On macOS it comes with the command line tools,
-`xcode-select --install`, which also provide the `dsymutil` that keeps line numbers for
-backtraces. On Linux, install your distribution's `clang` package. `baryon` runs `clang` if it is
-15 or newer, and otherwise the newest of `clang-30` down to `clang-15` it finds, the names
-distributions give versions installed side by side; so on Ubuntu 22.04, whose `clang` is 14,
-`sudo apt install clang-15` is enough. With no new enough `clang`, `build` says which version it
-found and how to install one. `check`, `doc` and `lsp` need neither. On Linux, installing
-LLVM's linker too (the `lld` package) makes every build's link about twice as fast; `baryon`
-uses it when `clang` can find it, and links with the system linker otherwise.
+the opaque pointers the backend emits. `check`, `doc` and `lsp` do not need it.
+
+- **macOS:** `clang` comes with the command line tools, `xcode-select --install`, which also
+  provide the `dsymutil` that keeps line numbers for backtraces.
+- **Linux:** install your distribution's `clang` package. Installing LLVM's linker too, the
+  `lld` package, makes every build's link about twice as fast; `baryon` uses it when `clang`
+  can find it, and links with the system linker otherwise.
+- **Which `clang` runs:** `clang` if it is 15 or newer, and otherwise the newest of `clang-30`
+  down to `clang-15` that `baryon` finds, the names distributions give versions installed side
+  by side. So on Ubuntu 22.04, whose `clang` is 14, `sudo apt install clang-15` is enough.
+- **With no new enough `clang`,** `build` says which version it found and how to install one.
 
 Only a build with [`--blas`](#matrix-products-through-blas) needs a BLAS library. macOS has one,
 Accelerate. On Linux, install OpenBLAS: `sudo apt install libopenblas-dev` on Debian and
