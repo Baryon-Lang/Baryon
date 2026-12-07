@@ -24,7 +24,6 @@
 //! loop, and not assigned again before the loop's next pass, is reported at the move.
 
 use super::Body;
-use super::flow::State;
 use crate::traits::{Bound, Trait};
 use database::Definition;
 use diagnostics::Diagnostic;
@@ -64,7 +63,22 @@ impl<'db> Body<'db> {
         if !self.moves(ty) || self.initializer_field_moved(node) {
             return;
         }
+        self.claimed.push((node, false));
         match self.tree.kind(node) {
+            // `a.T` and `a.reshape(...)` borrow the array, as a slice does (decision 0074).
+            SyntaxKind::Attribute | SyntaxKind::Call if self.is_array_view(node) => {
+                let hint = format!(
+                    "a view can be passed to a call or assigned to, \
+                     but to keep it, copy it: `{}.copy()`",
+                    self.tree.text(node, self.text)
+                );
+                self.lowerer.error(
+                    node,
+                    "a view of an array cannot be kept",
+                    "a view of the array's memory",
+                    Some(&hint),
+                );
+            }
             // `path.name` and the other parts of a `Path` are new values each time, so reading
             // one moves nothing, even from a path a loop borrows (roadmap 1.9.31).
             SyntaxKind::Attribute if self.is_path_part(node) => {}
@@ -262,13 +276,19 @@ impl<'db> Body<'db> {
                 && self.tree.children_with(index, Role::Item).any(slice))
     }
 
-    /// The variable a place such as `atoms.forces[i]` starts at: its `Name` node, or `None`
-    /// when it starts at something else, such as a call.
+    /// The variable a place such as `atoms.forces[i]` or `a.reshape(4)` starts at: its `Name`
+    /// node, or `None` when it starts at something else, such as another call.
     pub(super) fn place_root(&self, node: NodeId) -> Option<NodeId> {
         match self.tree.kind(node) {
             SyntaxKind::Name => Some(node),
             SyntaxKind::Attribute | SyntaxKind::Subscript => {
                 self.place_root(self.tree.child(node, Role::Value)?)
+            }
+            // `a.reshape(...)` is a view of `a`'s memory, so it is a place in `a` (decision
+            // 0074), as `a.T` is through the arm above.
+            SyntaxKind::Call if self.is_array_view(node) => {
+                let function = self.tree.child(node, Role::Function)?;
+                self.place_root(self.tree.child(function, Role::Value)?)
             }
             _ => None,
         }
@@ -364,41 +384,5 @@ impl<'db> Body<'db> {
             .with_secondary(self.tree.span(site), format!("`{name}` moved here"))
             .with_note(advice);
         self.lowerer.diagnostics.push(diagnostic);
-    }
-
-    /// Reports each variable the loop `statement` moved and did not assign anywhere in it,
-    /// given what was known before the loop, `entry`, and at the end of its body, `end`: the
-    /// next pass would read a moved value.
-    pub(super) fn moved_in_loop(
-        &mut self,
-        statement: NodeId,
-        entry: &State<'db>,
-        end: &State<'db>,
-    ) {
-        for (&binding, &site) in &end.moved {
-            if entry.moved.contains_key(&binding)
-                || !entry.assigned.contains(&binding)
-                || self.assigns(statement, binding)
-            {
-                continue;
-            }
-            let name = self.tree.text(binding, self.text);
-            let message = format!("`{name}` is moved in one pass of the loop and read in the next");
-            self.lowerer.error(
-                site,
-                &message,
-                "moved here, inside a loop",
-                Some(
-                    "move a copy, `.copy()`, or assign the variable a new value later in the loop",
-                ),
-            );
-        }
-    }
-
-    /// Whether any statement inside `node` assigns the variable `binding`.
-    fn assigns(&self, node: NodeId, binding: NodeId) -> bool {
-        let mut bound = std::collections::BTreeSet::new();
-        self.statement_bindings(node, &mut bound);
-        bound.contains(&binding)
     }
 }

@@ -69,9 +69,9 @@ def make_lsq_spline(
     for i in range(len(t) - 1):
         assert not (t[i + 1] - t[i] < 0.0), "Expect t to be a 1D strictly increasing sequence."
     assert m == len(y), f"Shapes of x ({m},) and y ({len(y)},) are incompatible"
-    if k > 0:
-        for i in range(m):
-            assert not (x[i] < t[k] or x[i] > t[len(t) - k]), f"Out of bounds w/ x = {x}."
+    # Every point in [t[k], t[n]], k = 0 too: SciPy's check is looser, but its solver refuses.
+    for i in range(m):
+        assert not (x[i] < t[k] or x[i] > t[len(t) - k - 1]), f"Out of bounds w/ x = {x}."
     assert m == len(weights), f"Shapes of x ({m},) and w ({len(weights)},) are incompatible"
     normal = method == "norm-eq"
     qr = method == "qr"

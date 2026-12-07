@@ -13,10 +13,10 @@
 //! whose text did not change skips `clang`, which is about half of a build (roadmap 2.2.2).
 //!
 //! It runs until it is stopped, with `Ctrl-C`. Each rebuild prints `built <output> in <time>`
-//! and how many modules `clang` compiled,
-//! or the errors, to standard error; with `--run` the program then runs, with the terminal's
-//! output, and its exit status is printed. A failed build never stops the watch: fixing the error
-//! and saving builds again. Nor does a file that cannot be read after a change, as when an editor
+//! and how many modules `clang` compiled, or the errors, to standard error; with `--run` the
+//! program then runs, with the terminal's output, and its exit status is printed; a bare output
+//! name runs as `./name`. A failed build never stops the watch: fixing the error and saving
+//! builds again. Nor does a file that cannot be read after a change, as when an editor
 //! saves by writing a new file and renaming it over the old one: the message is printed, and the
 //! package is read again from nothing at the next change. Only a package that cannot be read at
 //! the start, or a missing `clang` or runtime, ends the watch.
@@ -232,7 +232,7 @@ fn rebuild(
     .map_err(report)?;
     if run {
         drop(stderr);
-        let status = Command::new(output)
+        let status = Command::new(runnable(output))
             .status()
             .map_err(|error| format!("{}: {error}", output.display()))?;
         let code = status
@@ -258,4 +258,33 @@ fn look(root: &Path) -> Result<BTreeMap<PathBuf, Stamp>, String> {
             Ok((path, (metadata.len(), metadata.modified().ok())))
         })
         .collect()
+}
+
+/// The path to run the built program `output` by: `output` itself, or `./output` when it is a
+/// bare name, since a command named without a directory is looked up on `PATH`, not in the
+/// current directory, and `baryon watch --run . program` would not find what it just built.
+fn runnable(output: &Path) -> PathBuf {
+    if output.parent() == Some(Path::new("")) {
+        Path::new(".").join(output)
+    } else {
+        output.to_path_buf()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bare_output_name_runs_from_the_current_directory() {
+        assert_eq!(runnable(Path::new("program")), Path::new("./program"));
+        assert_eq!(
+            runnable(Path::new("build/program")),
+            Path::new("build/program")
+        );
+        assert_eq!(
+            runnable(Path::new("/tmp/program")),
+            Path::new("/tmp/program")
+        );
+    }
 }

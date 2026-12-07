@@ -185,16 +185,23 @@ exp(-t) + 1.0` runs as one loop over `t` that writes only the result, with no ar
 `sin` or `exp`. On 10 million `f64`s, `2.0 * sin(a) + 1.0` takes 0.10 s, as long as the same
 loop written by hand and as NumPy 2.5 (a `--release` build on one x86-64 core).
 
-`fma` does not take arrays yet, nor does `abs` of integers or complex numbers, nor do `floor`,
-`ceil` and `trunc` of integers other than `int`: each is a compile error that says so.
+`abs` of an array of whole numbers gives an array of their type, as NumPy's does, and leaves
+an unsigned type's elements as they are. The absolute value of a signed type's most negative
+value, such as `-128` for `i8`, does not fit the type: it panics with
+``integer overflow in `-` ``, as `abs` of that one number does, where NumPy gives the
+negative value back. A `--release` build leaves the check out, as for every integer `-`, and
+then gives NumPy's result (roadmap 1.14.17).
 
-The standard library marks other functions of numbers the same way, with `@elementwise` before
-the `def`, so they take arrays by the same rules: the [special-function
-helpers](special-functions.md#everyday-helpers) `expit`, `xlogy` and the rest are the first. The
-mark is the library's alone; a program's own function that writes it is a compile error. A
-marked function takes numbers as plain parameters with no default, returns a number or a `bool`,
-cannot raise, and is not a method or a generic function. An array of `int`s does not convert to
-a marked function's `f64` parameter yet: write `a * 1.0` or `a.astype(f64)`.
+`fma` does not take arrays yet, nor does `abs` of complex numbers, nor do `floor`, `ceil` and
+`trunc` of integers other than `int`: each is a compile error that says so.
+
+The standard library marks other functions of numbers the same way, with `@elementwise` before the
+`def`, so they take arrays by the same rules: the [special-function
+helpers](special-integrals-and-polynomials.md#everyday-helpers) `expit`, `xlogy` and the rest are
+the first. The mark is the library's alone; a program's own function that writes it is a compile
+error. A marked function takes numbers as plain parameters with no default, returns a number or a
+`bool`, cannot raise, and is not a method or a generic function. An array of `int`s does not convert
+to a marked function's `f64` parameter yet: write `a * 1.0` or `a.astype(f64)`.
 
 They and float `**` follow IEEE 754 and the C math library, as NumPy does, never raising and never
 returning a complex number. This is the rule [float division by zero](types.md#numbers) already

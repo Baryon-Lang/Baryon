@@ -251,5 +251,5 @@ each number is measured and how to run it on your machine.
 
 ## Where to go next
 
-[Special functions](special-functions.md) is the last page of this guide: `scipy.special`'s
+[Special functions](special-functions.md) is the next page of this guide: `scipy.special`'s
 functions in Baryon, moving a program from SciPy, and their speed.

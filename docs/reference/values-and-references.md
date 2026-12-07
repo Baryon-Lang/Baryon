@@ -58,7 +58,9 @@ class Buffered(Struct):
   function that owns it, on every path out, `return` and `raise` included; when the variable,
   field or element holding it is given a new value; at the end of the statement that made a
   temporary; and when what holds it, a list, dict, tuple, optional, union or struct, is dropped.
-  A value that is moved runs it once, where its last owner drops it.
+  A value that is moved runs it once, where its last owner drops it. A value being built when
+  a call inside it raises is dropped too: in `d = {"a": make(1), "b": risky(2)}`, the dict and
+  the first value are dropped, each once, and `d` keeps what it held.
 - **It runs first, then the fields are dropped**, in the order they are declared, each running
   its own `__del__` if its class has one. An outer value is finished before what it holds.
 - **An error that escapes it panics.** A drop cannot raise, since it may come at the end of a
@@ -142,9 +144,24 @@ error: `a` was moved
    = note: to keep both, move a copy: `a.copy()`
 ```
 
-A variable moved on only one branch of an `if` counts as moved after it. A variable moved inside
-a loop, and not assigned a new value later in the same pass, is an error at the move, because the
-next pass would read it.
+A variable moved on only one branch of an `if` counts as moved after it, and so does one moved in
+a `match` guard, `case 1 if keep(a):`, in the later cases and after the `match`, since the guard
+runs before its case is chosen. A variable moved inside a loop, `for` or `while`, is an error at
+the move when the next pass may read it before assigning it again: the pass starting after the
+end of the body, or after a `continue`, reads the moved value unless every path through it,
+a `while` loop's condition first, assigns the variable first. An assignment under an `if`, or
+one that a `continue` skips, does not count. After the loop, a move before a `break` counts too.
+
+A call or `raise` inside a `try` body can fail after the body moved a value, so the `except` that
+catches the failure starts with the moves made before it, and so does the code after the `try`
+when the handler falls through:
+
+```python
+try:
+    x = eat_and_fail(x)  # x moves into the call, which then fails
+except SolverError:
+    print(x[0])  # error: `x` was moved
+```
 
 A read-only or `InOut` parameter belongs to the caller, so it cannot be moved, returned included:
 
@@ -274,8 +291,18 @@ the other, where:
 - `.a` and `.a` match, and `.a` and `.b` do not;
 - any `[...]` matches any `[...]`, whatever the indices or slices.
 
-So `atoms.positions` and `atoms.forces` do not overlap, `atoms` and `atoms.forces` do, and
-`a[0:5]` and `a[5:10]` do, because the check does not compare index values. Comparing indices
+A view `a.T` or `a.reshape(shape)` is the place of its array, `a`, since it shares every element
+of `a` in another order ([Slices](#slices)).
+
+A frame's column named by a string literal, `df["price"]`, is the step `.price`, so it is the
+same place as `df.price`: a call that changes `df.price` cannot also be passed `df["price"]`, and
+a loop over `df["price"]` keeps `df.price` from being replaced in its body.
+
+So `atoms.positions` and `atoms.forces` do not overlap, `atoms` and `atoms.forces` do,
+`a[0:5]` and `a[5:10]` do, because the check does not compare index values, and `m.T` overlaps
+`m`, `m[:, :]` and `m.reshape(4)`. A call that changes `m` cannot also be passed `m.T`, and a loop
+over `a.reshape(4)` keeps `a` from being replaced in its body: either would read memory freed
+under the view. Comparing indices
 would make the check depend on arithmetic it cannot always do; version 0 keeps it simple and
 predictable. Disjoint parts of one array go through separate parameters by splitting with a library
 function, planned with the array views work (roadmap 1.14).
@@ -284,9 +311,10 @@ function, planned with the array views work (roadmap 1.14).
 
 For every call, including method calls and operators that change their left side, the compiler:
 
-1. Lists the call's arguments that are places, each with its mode. An argument that is not a place,
-   such as `x + 1`, is a temporary and cannot conflict. A temporary passed as `InOut`, or the
-   receiver of a method that changes it, is changed and then dropped, as in Python:
+1. Lists the call's arguments that are places, each with its mode. A conditional argument, `a if c
+   else b`, may be either branch, so each branch counts as a place of its own. An argument that is
+   not a place, such as `x + 1`, is a temporary and cannot conflict. A temporary passed as `InOut`,
+   or the receiver of a method that changes it, is changed and then dropped, as in Python:
    `numbers(3).pop()` returns the last element of a list nothing else holds.
 2. For every `InOut` or `Owned` argument, checks that its place overlaps no other argument's place.
    If one does, it reports both arguments:
@@ -306,8 +334,58 @@ For every call, including method calls and operators that change their left side
 
 Reading the same place twice is always allowed: `dot(residual, residual)`.
 
-Because a borrow cannot outlive its call, this per-call check is the whole check. There is no
-analysis across statements, and no case where a borrow made in one line blocks a use on another.
+A borrow cannot outlive its call, so there is no analysis across statements, and no case where
+a borrow made in one line blocks a use on another. Within one statement, one more rule applies.
+
+### One statement, one change
+
+When a call in a statement changes a place, passing it `InOut` or as the receiver of a method
+that changes it, or moves it, no other part of the statement outside that call may use an
+overlapping place ([decision 0075](../decisions/0075-statement-level-exclusivity.md)):
+
+```text
+error: `a` is changed by a call in this statement and is also used in it
+  --> main.byn:3:11
+   |
+ 3 |     print(a[5] + f64(shrink(a)))
+   |           ^^^^ `a[5]` is used here
+```
+
+The rest of the statement could see `a` either before the call changed it or after, and an
+element read or a store whose address was worked out before the call could land past the end of
+an array the call shortened. Compute one part in a statement of its own:
+
+```python
+n = f64(shrink(a))
+print(a[5] + n)
+```
+
+Two calls that each change or move the same variable, or the same field, may share a
+statement: they run one after the other, left to right, each on the whole of it, as Python's
+do. So
+`generator.uniform() + generator.uniform()` and `while reader.more() and reader.more():` are
+legal. One difference from Python: in `xs.append(push(xs))`, when `push` binds `xs` to a new
+list, which a Python function cannot do to its caller's variable, `append` adds to the new list.
+
+What counts as a use is any other appearance of an overlapping place: a read, an element or a slice,
+even one passed to a call that changes it, an argument the call around it borrows, or an assignment
+target with steps, such as `xs[0]` or `box.data`. A plain variable that the statement assigns, as in
+`x = step(x)` or `xs = consume(xs)`, is not a use: it is bound after every call in the statement has
+run.
+
+Common Python idioms the rule rejects, each with a rewrite that keeps Python's meaning:
+
+| Rejected | Rewrite |
+| --- | --- |
+| `xs[i] = xs.pop()` | `last = xs.pop()`, then `xs[i] = last` |
+| `d["a"] += d.pop("b")` | `b = d.pop("b")`, then `d["a"] += b` |
+| `total = xs[0] + xs.pop()` | `first = xs[0]`, then `total = first + xs.pop()` |
+| `print(len(xs), xs.pop())` | `n = len(xs)`, then `print(n, xs.pop())` |
+| `d[k] = d.setdefault(k, 0) + 1` | `count = d.setdefault(k, 0) + 1`, then `d[k] = count`; or `d[k] = d.get(k, 0) + 1`, since `get` changes nothing |
+| `print(f.name, f.read())` | `name = f.name.copy()`, then `print(name, f.read())` |
+| `print(fill(grid), grid[0])` | `filled = fill(grid)`, then `print(filled, grid[0])` |
+| `while len(buffer) < 8 and reader.more(buffer):` | `while len(buffer) < 8:` with `if not reader.more(buffer): break` inside |
+| `n = cursor[0] + read_varint(data, cursor)` | `start = cursor[0]`, then `n = start + read_varint(data, cursor)` |
 
 ### Compound assignment
 
@@ -324,7 +402,9 @@ copy. For a `list` of a non-copy type, `v` is a read-only borrow of the element 
 
 The collection is borrowed for the whole loop, so the loop body cannot change it: no `append`, no
 assignment to its elements. To change elements while looping, loop over the indices:
-`for i in range(len(values)):`.
+`for i in range(len(values)):`. A loop over `enumerate`, `zip` or `reversed` borrows each
+collection it wraps the same way, however the calls nest: `for i, (x, s) in
+enumerate(zip(xs, reversed(ss))):` borrows `xs` and `ss`.
 
 ```text
 error: `values` cannot be changed while a loop goes over it
@@ -380,7 +460,9 @@ so it needs `name.copy()` too.
 ## Slices
 
 A slice of an array, `a[1:n]` or `grid[:, 0]`, is a view: it refers to the array's own memory and
-copies nothing. A view is a borrow, so in version 0 it can be used only where a borrow can:
+copies nothing. So are `a.T` and `a.reshape(shape)`
+([Transpose and reshape](arrays.md#transpose-and-reshape)), and the rules below apply to them
+alike. A view is a borrow, so in version 0 it can be used only where a borrow can:
 
 - as an argument: `total = sum_of(a[1:n])`;
 - as the target of an assignment or compound assignment: `a[1:n] = 0.0`, `a[1:n] += b[0:n - 1]`;

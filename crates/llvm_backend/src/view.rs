@@ -1,13 +1,18 @@
-//! Views: the header of a slice of an array, built where a place takes a
-//! [`Slice`](mir::Projection::Slice) step.
+//! Views: the header of a slice, transpose or reshape of an array, built where a place takes a
+//! [`Slice`](mir::Projection::Slice), [`Transpose`](mir::Projection::Transpose) or
+//! [`Reshape`](mir::Projection::Reshape) step.
 //!
 //! A view is an `Array` header, `{ ptr, [rank x i64], [rank x i64] }`, that points into another
-//! array's elements and owns none of them. For each dimension of the base, an index `i` moves
+//! array's elements and owns none of them. A slice moves the pointer and keeps some of the
+//! base's dimensions: for each dimension of the base, an index `i` moves
 //! the data pointer by `i * stride` and drops the dimension; a range moves it by
 //! `start * stride` and keeps the dimension with the range's length and `stride * step` as its
 //! stride; a new axis, `None` in the subscript, adds a dimension of length 1 and stride 0 and
-//! uses up no dimension of the base. The base may be an `Array`, whose pointer and strides are read from its header, or a
-//! `Fixed`, whose elements are in place in row-major order, so its strides are constants.
+//! uses up no dimension of the base. A transpose, `a.T`, swaps the two lengths and the two
+//! strides; a reshape, of a base in row-major order, takes new lengths and their row-major
+//! strides (decision 0074). The base may be an `Array`, whose pointer, lengths and strides are
+//! read from its header, or a `Fixed`, whose elements are in place in row-major order, so its
+//! lengths and strides are constants.
 //!
 //! The header goes in a stack slot of its own that the entry block makes, so building a view
 //! inside a loop does not grow the stack; LLVM keeps its fields in registers once it sees the
@@ -15,7 +20,7 @@
 
 use crate::Unsupported;
 use crate::function::Function;
-use mir::SliceIndex;
+use mir::{Local, SliceIndex};
 use std::fmt::Write as _;
 use types::{Type, TypeKind};
 
@@ -31,30 +36,7 @@ impl<'db> Function<'_, '_, 'db> {
         ty: Type<'db>,
         dimensions: &[SliceIndex],
     ) -> Result<(String, Type<'db>), Unsupported> {
-        let (element, data, strides) = match ty.kind(self.types.db) {
-            TypeKind::Fixed { element, shape } => {
-                // Row-major: each stride is the product of the lengths after it.
-                let mut strides = vec![1_u64; shape.rank()];
-                for dimension in (0..shape.rank().saturating_sub(1)).rev() {
-                    strides[dimension] = strides[dimension + 1] * shape.lengths()[dimension + 1];
-                }
-                let strides = strides.iter().map(ToString::to_string).collect();
-                (*element, address.to_owned(), strides)
-            }
-            &TypeKind::Array { element, rank } => {
-                let header = self.types.value(ty)?;
-                let data = self.emit(&format!("load ptr, ptr {address}"));
-                let mut strides = Vec::new();
-                for dimension in 0..rank {
-                    let field = self.emit(&format!(
-                        "getelementptr inbounds {header}, ptr {address}, i32 0, i32 2, i32 {dimension}"
-                    ));
-                    strides.push(self.emit(&format!("load i64, ptr {field}")));
-                }
-                (element, data, strides)
-            }
-            _ => return Err(self.types.unsupported(ty)),
-        };
+        let (element, data, _, strides) = self.base(address, ty, false)?;
         if strides.len() != dimensions.iter().filter(|entry| entry.of_base()).count() {
             return Err(Unsupported::new(
                 "a slice with the wrong number of dimensions",
@@ -95,15 +77,119 @@ impl<'db> Function<'_, '_, 'db> {
                 self.emit(&format!("add i64 {offset}, {moved}"))
             };
         }
-        let rank = u32::try_from(lengths.len())
-            .map_err(|_| Unsupported::new("a slice with too many dimensions"))?;
-        let view = Type::new(self.types.db, TypeKind::Array { element, rank });
-        let header = self.types.value(view)?;
         let llvm = self.types.value(element)?;
         // Not `inbounds`: an empty view may start one past the end, or before a reversed one.
         let start = self.emit(&format!("getelementptr {llvm}, ptr {data}, i64 {offset}"));
-        let mut value = self.emit(&format!("insertvalue {header} poison, ptr {start}, 0"));
-        for (part, values) in [(1, &lengths), (2, &steps)] {
+        self.header(element, &start, &lengths, &steps)
+    }
+
+    /// The address of the header of `a.T`, the transpose of the rank-2 array of type `ty` at
+    /// `address`, and its type: the base's lengths and strides in the other order, over the
+    /// same elements.
+    ///
+    /// Cost: a store of the header; nothing is copied.
+    pub(crate) fn transpose(
+        &mut self,
+        address: &str,
+        ty: Type<'db>,
+    ) -> Result<(String, Type<'db>), Unsupported> {
+        let (element, data, mut lengths, mut strides) = self.base(address, ty, true)?;
+        if lengths.len() != 2 {
+            return Err(Unsupported::new("a transpose of an array not of rank 2"));
+        }
+        lengths.reverse();
+        strides.reverse();
+        self.header(element, &data, &lengths, &strides)
+    }
+
+    /// The address of the header of `a.reshape(...)`, the array of type `ty` at `address` read
+    /// with the lengths in the locals `lengths`, and its type. The base's elements lie in
+    /// row-major order, which lowering guarantees, so each stride is the product of the
+    /// lengths after it.
+    ///
+    /// Cost: a multiply per dimension and a store of the header; nothing is copied.
+    pub(crate) fn reshape(
+        &mut self,
+        address: &str,
+        ty: Type<'db>,
+        lengths: &[Local],
+    ) -> Result<(String, Type<'db>), Unsupported> {
+        let (element, data, _, _) = self.base(address, ty, false)?;
+        let lengths = lengths
+            .iter()
+            .map(|&length| self.index(length))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut strides = vec!["1".to_owned(); lengths.len()];
+        for dimension in (0..lengths.len().saturating_sub(1)).rev() {
+            strides[dimension] = self.emit(&format!(
+                "mul i64 {}, {}",
+                strides[dimension + 1],
+                lengths[dimension + 1]
+            ));
+        }
+        self.header(element, &data, &lengths, &strides)
+    }
+
+    /// The base of a view of the array of type `ty` at `address`: its element type, its data
+    /// pointer, and its lengths, when `lengths` asks for them, and strides, in elements, as
+    /// operands. An `Array`'s are read from its header; a `Fixed`'s elements are in place in
+    /// row-major order, so its lengths and strides are constants.
+    fn base(
+        &mut self,
+        address: &str,
+        ty: Type<'db>,
+        lengths: bool,
+    ) -> Result<(Type<'db>, String, Vec<String>, Vec<String>), Unsupported> {
+        match ty.kind(self.types.db) {
+            TypeKind::Fixed { element, shape } => {
+                // Row-major: each stride is the product of the lengths after it.
+                let mut strides = vec![1_u64; shape.rank()];
+                for dimension in (0..shape.rank().saturating_sub(1)).rev() {
+                    strides[dimension] = strides[dimension + 1] * shape.lengths()[dimension + 1];
+                }
+                let lengths = shape.lengths().iter().map(ToString::to_string).collect();
+                let strides = strides.iter().map(ToString::to_string).collect();
+                Ok((*element, address.to_owned(), lengths, strides))
+            }
+            &TypeKind::Array { element, rank } => {
+                let header = self.types.value(ty)?;
+                let data = self.emit(&format!("load ptr, ptr {address}"));
+                let parts: &[u32] = if lengths { &[1, 2] } else { &[2] };
+                let (mut lengths, mut strides) = (Vec::new(), Vec::new());
+                for dimension in 0..rank {
+                    for &part in parts {
+                        let values = if part == 1 {
+                            &mut lengths
+                        } else {
+                            &mut strides
+                        };
+                        let field = self.emit(&format!(
+                            "getelementptr inbounds {header}, ptr {address}, i32 0, i32 {part}, i32 {dimension}"
+                        ));
+                        values.push(self.emit(&format!("load i64, ptr {field}")));
+                    }
+                }
+                Ok((element, data, lengths, strides))
+            }
+            _ => Err(self.types.unsupported(ty)),
+        }
+    }
+
+    /// Stores the header of a view of `element`s that starts at `data`, with `lengths` and
+    /// `strides` as operands, in a new stack slot, and returns the slot and the view's type.
+    fn header(
+        &mut self,
+        element: Type<'db>,
+        data: &str,
+        lengths: &[String],
+        strides: &[String],
+    ) -> Result<(String, Type<'db>), Unsupported> {
+        let rank = u32::try_from(lengths.len())
+            .map_err(|_| Unsupported::new("a view with too many dimensions"))?;
+        let view = Type::new(self.types.db, TypeKind::Array { element, rank });
+        let header = self.types.value(view)?;
+        let mut value = self.emit(&format!("insertvalue {header} poison, ptr {data}, 0"));
+        for (part, values) in [(1, lengths), (2, strides)] {
             for (dimension, item) in values.iter().enumerate() {
                 value = self.emit(&format!(
                     "insertvalue {header} {value}, i64 {item}, {part}, {dimension}"

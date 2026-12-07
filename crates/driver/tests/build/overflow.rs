@@ -244,7 +244,8 @@ def main():
     print(total([1, 2, 3]), total([1.5, 2.5]), total([1 + 2j, 1j]))
     p = Acc(2)
     q = Acc(0.5)
-    print(bump(p, 3), bump(q, 0.25), p.s)
+    bumped = (bump(p, 3), bump(q, 0.25))
+    print(bumped[0], bumped[1], p.s)
     big: list[i64] = [4611686018427387904, 4611686018427387904]
     print(total(big))
 ";

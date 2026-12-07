@@ -141,7 +141,7 @@ impl Selection {
             .collect()
     }
 
-    /// The number of values picked.
+    /// The number of values picked, which [`select`] has checked fits in an `i64`.
     pub(crate) fn count(&self) -> usize {
         self.axes.iter().map(|axis| axis.positions.len()).product()
     }
@@ -345,7 +345,25 @@ pub(crate) fn select(
             kept: is_kept,
         });
     }
+    if !countable(&axes) {
+        return Err(Refusal::Data(format!(
+            "the values picked of the NetCDF variable {name} are more than an array can hold"
+        )));
+    }
     Ok(Selection { axes })
+}
+
+/// Whether the number of values `axes` pick fits in an `i64`, as an array's length must: a
+/// product that wrapped would size the result's memory far smaller than the shape it is given
+/// with, and compiled code reads by the shape (roadmap 1.9.114, Neon's 1.9.965).
+fn countable(axes: &[Axis]) -> bool {
+    axes.iter()
+        .try_fold(1_i64, |count, axis| {
+            i64::try_from(axis.positions.len())
+                .ok()
+                .and_then(|length| count.checked_mul(length))
+        })
+        .is_some()
 }
 
 /// The message for a write past [`MOST_RECORDS`] of the variable `name`.

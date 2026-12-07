@@ -86,8 +86,10 @@ fn fitted_splines_give_scipys_bits() {
 }
 
 /// Input that does not fit panics with `SciPy`'s message, where `SciPy` raises `ValueError`:
-/// each line is a statement of `main` and the report it stops with.
-const BAD_INPUT: [(&str, &str); 9] = [
+/// each line is a statement of `main` and the report it stops with. A point past `t[n]`, the
+/// end of the spline, stops here for every `k`, 0 too, where `SciPy`'s solver refuses it after
+/// a looser check (roadmap 1.9.112, Neon's 1.9.957 and 1.9.958).
+const BAD_INPUT: [(&str, &str); 11] = [
     (
         "print(make_lsq_spline(Array([0.0, 1.0, 2.0]), Array([1.0, 2.0, 0.0]), Array([0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 2.0, 2.0]))(0.5))",
         "panic: assertion failed: m >= k + 1, \"Need more x points.\"\n  \
@@ -110,8 +112,18 @@ const BAD_INPUT: [(&str, &str); 9] = [
     ),
     (
         "print(make_lsq_spline(Array([0.0, 1.0, 2.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0]), Array([0.0, 0.0, 3.0, 3.0]), 1)(0.5))",
-        "panic: assertion failed: not (x[i] < t[k] or x[i] > t[len(t) - k]), f\"Out of bounds w/ x = {x}.\"\n  \
-         --> <std>/interpolate_lsq.byn:74:13\n",
+        "panic: assertion failed: not (x[i] < t[k] or x[i] > t[len(t) - k - 1]), f\"Out of bounds w/ x = {x}.\"\n  \
+         --> <std>/interpolate_lsq.byn:74:9\n",
+    ),
+    (
+        "print(make_lsq_spline(Array([-0.5, 0.5, 1.5, 2.5]), Array([1.0, 2.0, 3.0, 4.0]), Array([0.0, 1.0, 2.0, 3.0, 4.0]), 0)(0.5))",
+        "panic: assertion failed: not (x[i] < t[k] or x[i] > t[len(t) - k - 1]), f\"Out of bounds w/ x = {x}.\"\n  \
+         --> <std>/interpolate_lsq.byn:74:9\n",
+    ),
+    (
+        "print(make_lsq_spline(Array([0.0, 0.5, 1.0, 1.5, 2.5]), Array([1.0, 2.0, 3.0, 4.0, 5.0]), Array([0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0]), 2)(0.5))",
+        "panic: assertion failed: not (x[i] < t[k] or x[i] > t[len(t) - k - 1]), f\"Out of bounds w/ x = {x}.\"\n  \
+         --> <std>/interpolate_lsq.byn:74:9\n",
     ),
     (
         "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0]), Array([1.0, 2.0, 0.0, 1.0]))(0.5))",

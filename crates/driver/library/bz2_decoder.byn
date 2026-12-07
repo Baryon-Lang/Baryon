@@ -1,0 +1,399 @@
+"""Internal file of `bz2` (decision 0049): the decoder that `decompress` runs. It reads a
+stream's blocks bit by bit, their Huffman tables and symbols, undoes the move-to-front and
+run-length steps and the Burrows-Wheeler transform, and checks each block's CRC. The CRC
+table is here too; `compress` uses the same one. A program cannot import this file.
+"""
+
+
+def ended_message() -> str:
+    """The message of Python's `ValueError` for a stream cut short."""
+    return "Compressed data ended before the end-of-stream marker was reached"
+
+
+def crc32_table() -> Array[u32, 1]:
+    """The table of bzip2's CRC-32: the polynomial of zlib's, fed highest bit first."""
+    table = Array.zeros(256, u32)
+    for i in range(256):
+        c = i << 24
+        for _ in range(8):
+            if c & 0x80000000 != 0:
+                c = ((c << 1) ^ 0x04C11DB7) & 0xFFFFFFFF
+            else:
+                c = (c << 1) & 0xFFFFFFFF
+        table[i] = u32(c)
+    return table
+
+
+def crc_step(table: Array[u32, 1], crc: int, byte: int) -> int:
+    """`crc` carried over one more `byte`."""
+    return ((crc << 8) & 0xFFFFFFFF) ^ int(table[((crc >> 24) ^ byte) & 255])
+
+
+class Reader(Struct):
+    """Where a decoder stands in a bzip2 stream, which packs its bits from each byte's highest
+    bit down: `position` counts bits from the start of the data."""
+
+    position: int
+
+
+class Output(Struct):
+    """The bytes decoded so far: the first `length` bytes of `data`, whose length doubles when
+    it fills, so n bytes cost O(n) copying in all."""
+
+    data: Array[u8, 1]
+    length: int
+
+
+class _Huffman(Struct):
+    """A bzip2 Huffman table in canonical form: codes of each length run upward from
+    `first[length]`, and the `count[length]` symbols of that length are `symbols[start[length]:]`,
+    in increasing order."""
+
+    first: Array[int, 1]
+    count: Array[int, 1]
+    start: Array[int, 1]
+    symbols: Array[i32, 1]
+
+
+def _reserve(output: InOut[Output], extra: int):
+    """Makes room for `extra` more bytes, doubling the buffer as needed."""
+    needed = output.length + extra
+    if needed <= len(output.data):
+        return
+    grown = Array.zeros(max(2 * len(output.data), needed), u8)
+    for i in range(output.length):
+        grown[i] = output.data[i]
+    output.data = grown
+
+
+def _bits(data: Array[u8, 1], reader: InOut[Reader], n: int) -> int:
+    """The next `n` bits, at most 32, highest first, or -1 when the data ends first."""
+    if reader.position + n > 8 * len(data):
+        return -1
+    value = 0
+    taken = 0
+    while taken < n:
+        byte = int(data[reader.position >> 3])
+        offset = reader.position & 7
+        width = min(8 - offset, n - taken)
+        value = (value << width) | ((byte >> (8 - offset - width)) & ((1 << width) - 1))
+        reader.position += width
+        taken += width
+    return value
+
+
+def _expect(data: Array[u8, 1], reader: InOut[Reader], byte: int) -> int:
+    """0 when the next byte is `byte`, 1 when the data ends first, 2 when it is another."""
+    value = _bits(data, reader, 8)
+    if value < 0:
+        return 1
+    return 0 if value == byte else 2
+
+
+def read_stream(
+    data: Array[u8, 1], reader: InOut[Reader], output: InOut[Output], crc_table: Array[u32, 1]
+) -> int:
+    """Decodes the bzip2 stream at `reader` onto `output` and leaves `reader` at the byte after
+    it. Gives 0, 1 when the data ends first, or 2 for a stream that is not valid. Checks each
+    part as soon as it is read, in the order libbzip2 checks them, so a stream damaged and cut
+    short gives the answer Python gives."""
+    for byte in [66, 90, 104]:
+        status = _expect(data, reader, byte)
+        if status != 0:
+            return status
+    level = _bits(data, reader, 8)
+    if level < 0:
+        return 1
+    if level < 49 or level > 57:
+        return 2
+    limit = 100000 * (level - 48)
+    combined = 0
+    while True:
+        first = _bits(data, reader, 8)
+        if first < 0:
+            return 1
+        magic = [65, 89, 38, 83, 89]
+        if first == 0x17:
+            magic = [114, 69, 56, 80, 144]
+        elif first != 0x31:
+            return 2
+        for byte in magic:
+            status = _expect(data, reader, byte)
+            if status != 0:
+                return status
+        if first == 0x17:
+            break
+        header = Reader(reader.position)
+        status = _block(data, reader, limit, output, crc_table)
+        if status != 0:
+            return status
+        crc = _bits(data, header, 32)
+        combined = (((combined << 1) | (combined >> 31)) & 0xFFFFFFFF) ^ crc
+    stored = _bits(data, reader, 32)
+    if stored < 0:
+        return 1
+    if stored != combined:
+        return 2
+    reader.position = ((reader.position + 7) >> 3) << 3
+    return 0
+
+
+def _block(
+    data: Array[u8, 1],
+    reader: InOut[Reader],
+    limit: int,
+    output: InOut[Output],
+    crc_table: Array[u32, 1],
+) -> int:
+    """Decodes the block after the magic number at `reader` onto `output`, giving 0, 1 when the
+    data ends first, or 2 for a block that is not valid or whose CRC is wrong. `limit` is the
+    most bytes the block may hold before its last run-length decoding."""
+    expected = _bits(data, reader, 32)
+    randomized = _bits(data, reader, 1)
+    origin = _bits(data, reader, 24)
+    if origin < 0:
+        return 1
+    if origin > limit + 10 or randomized != 0:
+        return 2
+    ranges = _bits(data, reader, 16)
+    if ranges < 0:
+        return 1
+    seen = Array.zeros(256, u8)
+    in_use = 0
+    for i in range(16):
+        if (ranges >> (15 - i)) & 1 != 0:
+            bits = _bits(data, reader, 16)
+            if bits < 0:
+                return 1
+            for j in range(16):
+                if (bits >> (15 - j)) & 1 != 0:
+                    seen[in_use] = u8(16 * i + j)
+                    in_use += 1
+    if in_use == 0:
+        return 2
+    tables: list[_Huffman] = []
+    selectors = Array.zeros(18002, i32)
+    status = _tables(data, reader, in_use + 2, tables, selectors)
+    if status < 0:
+        return -status
+    text = Array.zeros(limit, u8)
+    size = _text(data, reader, seen, in_use, tables, selectors, status, text)
+    if size < 0:
+        return -size
+    if origin >= size:
+        return 2
+    crc = _unsort(text, size, origin, output, crc_table)
+    return 0 if crc == expected else 2
+
+
+def _tables(
+    data: Array[u8, 1],
+    reader: InOut[Reader],
+    alphabet: int,
+    tables: InOut[list[_Huffman]],
+    selectors: InOut[Array[i32, 1]],
+) -> int:
+    """Reads a block's Huffman tables into `tables` and its selectors, which table codes each
+    group of 50 symbols, into `selectors`. Gives how many selectors there are, at most 18,002 as
+    libbzip2 keeps, or -1 when the data ends first and -2 for tables that are not valid."""
+    groups = _bits(data, reader, 3)
+    if groups < 0:
+        return -1
+    if groups < 2 or groups > 6:
+        return -2
+    count = _bits(data, reader, 15)
+    if count < 0:
+        return -1
+    if count < 1:
+        return -2
+    order = Array.zeros(6, i32)
+    for i in range(groups):
+        order[i] = i32(i)
+    for i in range(count):
+        index = 0
+        bit = _bits(data, reader, 1)
+        while bit == 1:
+            index += 1
+            if index >= groups:
+                return -2
+            bit = _bits(data, reader, 1)
+        if bit < 0:
+            return -1
+        chosen = order[index]
+        for j in range(index, 0, -1):
+            order[j] = order[j - 1]
+        order[0] = chosen
+        if i < 18002:
+            selectors[i] = chosen
+    for _ in range(groups):
+        lengths = Array.zeros(alphabet, i32)
+        current = _bits(data, reader, 5)
+        if current < 0:
+            return -1
+        for i in range(alphabet):
+            while True:
+                if current < 1 or current > 20:
+                    return -2
+                bit = _bits(data, reader, 1)
+                if bit < 0:
+                    return -1
+                if bit == 0:
+                    break
+                step = _bits(data, reader, 1)
+                if step < 0:
+                    return -1
+                current += 1 if step == 0 else -1
+            lengths[i] = i32(current)
+        tables.append(_huffman(lengths, alphabet))
+    return min(count, 18002)
+
+
+def _huffman(lengths: Array[i32, 1], size: int) -> _Huffman:
+    """The canonical decoding table for `size` symbols with code `lengths` from 1 to 20."""
+    count = Array.zeros(22, int)
+    for i in range(size):
+        count[int(lengths[i])] += 1
+    first = Array.zeros(22, int)
+    start = Array.zeros(22, int)
+    code = 0
+    index = 0
+    for length in range(1, 21):
+        first[length] = code
+        start[length] = index
+        code = (code + count[length]) << 1
+        index += count[length]
+    symbols = Array.zeros(size, i32)
+    placed = start.copy()
+    for length in range(1, 21):
+        for i in range(size):
+            if int(lengths[i]) == length:
+                symbols[placed[length]] = i32(i)
+                placed[length] += 1
+    return _Huffman(first, count, start, symbols)
+
+
+def _symbol(data: Array[u8, 1], reader: InOut[Reader], table: _Huffman) -> int:
+    """The next symbol of `table`'s code: -1 when the data ends, -2 for bits no code starts.
+    A code is matched as libbzip2 matches one, by the last code of each length, so the tables
+    of a damaged block decode as they decode in Python."""
+    code = 0
+    for length in range(1, 21):
+        bit = _bits(data, reader, 1)
+        if bit < 0:
+            return -1
+        code = (code << 1) | bit
+        if code - table.first[length] < table.count[length]:
+            index = table.start[length] + code - table.first[length]
+            if index < 0 or index >= len(table.symbols):
+                return -2
+            return int(table.symbols[index])
+    return -2
+
+
+def _text(
+    data: Array[u8, 1],
+    reader: InOut[Reader],
+    seen: Array[u8, 1],
+    in_use: int,
+    tables: list[_Huffman],
+    selectors: Array[i32, 1],
+    selector_count: int,
+    text: InOut[Array[u8, 1]],
+) -> int:
+    """Decodes a block's symbols into `text`, its bytes in the transform's order, undoing the
+    move-to-front coding and the runs of the front byte. `seen` lists the `in_use` bytes the
+    block uses. Gives the bytes decoded, or -1 when the data ends first and -2 for a block that
+    is not valid or holds more than `text` does."""
+    end = in_use + 1
+    front = Array.zeros(256, u8)
+    for i in range(in_use):
+        front[i] = u8(i)
+    size = 0
+    selector = 0
+    left = 0
+    table = 0
+    run = 0
+    weight = 1
+    while True:
+        if left == 0:
+            if selector >= selector_count:
+                return -2
+            table = int(selectors[selector])
+            selector += 1
+            left = 50
+        left -= 1
+        symbol = _symbol(data, reader, tables[table])
+        if symbol < 0:
+            return symbol
+        if symbol <= 1:
+            if weight >= 2097152:
+                return -2
+            run += weight << symbol
+            weight = weight << 1
+            continue
+        if run > 0:
+            if size + run > len(text):
+                return -2
+            byte = seen[int(front[0])]
+            for i in range(run):
+                text[size + i] = byte
+            size += run
+            run = 0
+            weight = 1
+        if symbol == end:
+            return size
+        if size >= len(text):
+            return -2
+        moved = front[symbol - 1]
+        for j in range(symbol - 1, 0, -1):
+            front[j] = front[j - 1]
+        front[0] = moved
+        text[size] = seen[int(moved)]
+        size += 1
+
+
+def _unsort(
+    text: Array[u8, 1], size: int, origin: int, output: InOut[Output], crc_table: Array[u32, 1]
+) -> int:
+    """Undoes the Burrows-Wheeler transform of `text[:size]`, whose original rotation sorted
+    `origin`-th, and then the first run-length coding, in which four equal bytes are followed
+    by how many more there are, onto `output`. Gives the CRC of the bytes written."""
+    starts = Array.zeros(256, int)
+    for i in range(size):
+        starts[int(text[i])] += 1
+    total = 0
+    for i in range(256):
+        count = starts[i]
+        starts[i] = total
+        total += count
+    links = Array.zeros(size, i32)
+    for i in range(size):
+        byte = int(text[i])
+        links[starts[byte]] = i32(i)
+        starts[byte] += 1
+    crc = 0xFFFFFFFF
+    position = int(links[origin])
+    last = -1
+    repeats = 0
+    for _ in range(size):
+        value = int(text[position])
+        position = int(links[position])
+        if repeats == 4:
+            _reserve(output, value)
+            for i in range(value):
+                output.data[output.length + i] = u8(last)
+                crc = crc_step(crc_table, crc, last)
+            output.length += value
+            repeats = 0
+            last = -1
+            continue
+        if value == last:
+            repeats += 1
+        else:
+            repeats = 1
+            last = value
+        _reserve(output, 1)
+        output.data[output.length] = u8(value)
+        output.length += 1
+        crc = crc_step(crc_table, crc, value)
+    return crc ^ 0xFFFFFFFF

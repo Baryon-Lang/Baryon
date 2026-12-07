@@ -50,6 +50,7 @@ use attributes::Value;
 use chunked::Chunked;
 use encode::Element;
 use filters::Filters;
+pub(super) use filters::fletcher32;
 use objects::Writer;
 
 mod attributes;

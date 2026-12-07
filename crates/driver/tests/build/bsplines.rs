@@ -99,8 +99,10 @@ fn b_splines_give_scipys_bits() {
 }
 
 /// Input that does not fit panics with `SciPy`'s message, where `SciPy` raises: each line is a
-/// statement of `main` and the report it stops with.
-const BAD_INPUT: [(&str, &str); 12] = [
+/// statement of `main` and the report it stops with. A point past `t[n]`, the end of the
+/// spline on given knots, stops here rather than inside `de_boor` (roadmap 1.9.112, Neon's
+/// 1.9.958).
+const BAD_INPUT: [(&str, &str); 13] = [
     (
         "print(BSpline(Array([0.0, 1.0]), Array([1.0]), -1)(0.5))",
         "panic: assertion failed: k >= 0, \"Spline order cannot be negative.\"\n  \
@@ -160,6 +162,11 @@ const BAD_INPUT: [(&str, &str); 12] = [
         "print(make_interp_spline(Array([0.0, 1.0, 2.0, 3.0]), Array([1.0, nan, 0.0, 1.0]))(0.5))",
         "panic: assertion failed: isfinite(values[i]), \"array must not contain infs or NaNs\"\n  \
          --> <std>/interpolate_make.byn:143:9\n",
+    ),
+    (
+        "print(make_interp_spline(Array([0.0, 0.5, 1.0, 2.5]), Array([1.0, 2.0, 3.0, 4.0]), 2, t=Array([0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0]))(0.5))",
+        "panic: assertion failed: not (x[0] < knots[k] or x[n - 1] > knots[m - k - 1]), f\"Out of bounds w/ x = {x}.\"\n  \
+         --> <std>/interpolate_make.byn:114:5\n",
     ),
 ];
 

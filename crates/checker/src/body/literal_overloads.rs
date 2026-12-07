@@ -15,7 +15,7 @@ use super::calls::Arguments;
 use crate::literals::{Value, listed};
 use database::File;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Signature, Type};
+use types::{Declaration, Item, Signature, Type};
 
 impl<'db> Body<'db> {
     /// The literals each parameter of `signature`, the signature of the overload whose name is
@@ -133,6 +133,38 @@ impl<'db> Body<'db> {
 }
 
 impl<'db> Body<'db> {
+    /// Checks a call of the one function `name` in the library file `file`, which has no
+    /// overloads, against the literals its parameters list: a literal it does not list, or a
+    /// variable where it lists literals, is the same error as for an overloaded name, so
+    /// `least_squares(..., method="trf")` is an error naming `"lm"`.
+    ///
+    /// # Errors
+    ///
+    /// The call's type, unknown, after reporting the argument.
+    pub(super) fn single_function_literals(
+        &mut self,
+        callee: &str,
+        file: File,
+        name: NodeId,
+        arguments: &Arguments,
+    ) -> Result<(), Type<'db>> {
+        let item = Item::new(self.db, self.lowerer.package, file, name);
+        let Declaration::Function(signature) = self.db.declaration(item).declaration.clone() else {
+            return Ok(());
+        };
+        if self
+            .listed_parameters(file, name, &signature)
+            .iter()
+            .all(Option::is_none)
+        {
+            return Ok(());
+        }
+        let Some(written) = self.written(arguments) else {
+            return Ok(());
+        };
+        self.unlisted_literal(callee, file, &[(name, signature)], &written, arguments)
+    }
+
     /// Whether the generic function being checked, named `name`, and the earlier generic
     /// overload `earlier`, with signature `signature`, are told apart by literals (card 83):
     /// they list literals for the same parameter and no literal twice, or one lists literals

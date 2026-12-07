@@ -155,8 +155,7 @@ impl<'db> Builder<'db> {
             });
         }
         let temporary = self.temporary(ty, node);
-        self.write(Place::from(temporary), ty, node);
-        self.drop_later(temporary);
+        self.build_temporary(temporary, ty, node);
         self.take(Place::from(temporary), ty)
     }
 
@@ -274,6 +273,9 @@ impl<'db> Builder<'db> {
             {
                 self.column(node)
             }
+            SyntaxKind::Attribute | SyntaxKind::Call if self.is_array_view(node) => {
+                self.array_view(node)
+            }
             SyntaxKind::Attribute if self.initializer_field(node).is_some() => {
                 self.initializer_field(node).map(Place::from)
             }
@@ -327,8 +329,7 @@ impl<'db> Builder<'db> {
         if self.reported() > reported {
             return Place::from(temporary);
         }
-        self.write(Place::from(temporary), ty, node);
-        self.drop_later(temporary);
+        self.build_temporary(temporary, ty, node);
         Place::from(temporary)
     }
 

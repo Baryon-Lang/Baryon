@@ -5,7 +5,7 @@
 use super::exclusive::Passed;
 use super::{Body, relations};
 use crate::outline::{Base, Kind, outline};
-use database::{Definition, File};
+use database::{Definition, File, library_module};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{
     Call, Callee, Declaration, Item, Key, Mode, Nominal, Parameter, Signature, Type, TypeKind,
@@ -210,6 +210,12 @@ impl<'db> Body<'db> {
     ) -> Type<'db> {
         let overloads = self.overloads(file, name);
         let name = if overloads.is_empty() {
+            if library_module(file.source(self.db).name()).is_some()
+                && let Err(error) = self.single_function_literals(callee, file, name, arguments)
+            {
+                self.untyped(arguments);
+                return error;
+            }
             name
         } else {
             match self.choose_overload(node, callee, file, &overloads, arguments) {

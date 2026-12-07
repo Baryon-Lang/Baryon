@@ -236,15 +236,19 @@ roadmap 4.2.5's or come later. Each is an error that names it, never silently ig
 NetCDF is the file format of climate, weather, ocean and much of earth science: model output,
 reanalyses and satellite products arrive as `.nc` files. A NetCDF file holds named dimensions,
 named variables, each an array over some of the dimensions, and attributes, small named values
-on the file or on a variable such as `units = "K"`. The `netCDF4` module reads and writes the
-classic formats, CDF-1 and the 64-bit offset CDF-2, with the names of Unidata's `netCDF4`
-package ([decision 0047](../decisions/0047-netcdf-classic-files.md)). One dimension may be
-unlimited: the records, usually time, that a model appends as it runs. `Dataset(path)` also
-reads NetCDF-4 files, which are HDF5 files underneath, through Baryon's own HDF5 reader
-([decision 0052](../decisions/0052-hdf5-files.md)): the same program reads either format.
-A NetCDF-4 variable compressed with `zlib=True`, the deflate filter with or without shuffle,
-reads as any other: its chunks are inflated by the native [`zlib`](compression.md), as an
-HDF5 dataset's are, and a subscript inflates only the chunks it touches.
+on the file or on a variable such as `units = "K"`. One dimension may be unlimited: the
+records, usually time, that a model appends as it runs.
+
+- **Classic files, read and written.** The `netCDF4` module reads and writes the classic
+  formats, CDF-1 and the 64-bit offset CDF-2, with the names of Unidata's `netCDF4` package
+  ([decision 0047](../decisions/0047-netcdf-classic-files.md)).
+- **NetCDF-4 files, read.** `Dataset(path)` also reads NetCDF-4 files, which are HDF5 files
+  underneath, through Baryon's own HDF5 reader
+  ([decision 0052](../decisions/0052-hdf5-files.md)): the same program reads either format.
+- **Compressed variables.** A NetCDF-4 variable compressed with `zlib=True`, the deflate filter
+  with or without shuffle, reads as any other: its chunks are inflated by the native
+  [`zlib`](compression.md), as an HDF5 dataset's are, and a subscript inflates only the chunks
+  it touches.
 
 ```python
 from netCDF4 import Dataset
@@ -280,7 +284,9 @@ as the same lines would in Python.
   first. A variable of another rank, or one whose values the type cannot hold, such as `i4`
   values in an `Array[i16, 1]`, raises `OSError` with the kind `INVALID_DATA`. A classic file
   holds `i1`, `i2`, `i4`, `f4` and `f8` values, so an array of `i8`, `i16`, `i32`, `i64`, `f32` or
-  `f64` reads them, and text variables are not read yet.
+  `f64` reads them, and text variables are not read yet. A read that picks more values than an
+  array can hold, 2^63 or more, raises `OSError` with the kind `INVALID_DATA` before any memory
+  is set aside.
 - **Packed values are unpacked as `netCDF4` unpacks them.** A float array of a variable with
   `scale_factor` or `add_offset` gets `value * scale_factor + add_offset`, in `float32` where
   NumPy computes in `float32`, so the numbers match `netCDF4`'s bit for bit. Reading a packed
@@ -362,15 +368,17 @@ the same calls, fill values and padding included; the tests compare them.
 
 - **Each call changes the file at once.** The file is the only state, so `ds.close()` and the
   end of a `with` block have nothing left to write, and a program that stops halfway leaves a
-  valid file with what it defined and wrote so far. A new dimension, variable or attribute
-  writes the new file beside the old one and then renames it over it, so a crash or a full disk
-  in the middle of a definition leaves the old file or the new one, never one cut short, and
-  the file keeps its permissions. A write of values, `var[...] = values`, changes the file in
-  place: records it adds go first, then its values, then the header's count of records, each
-  step flushed to the disk before the next. A crash in the middle of a write may leave that one
-  write partly done, some of its values written and others not, but the file stays valid and
-  everything written before it stays. A variable is filled with its type's fill value until it
-  is written.
+  valid file with what it defined and wrote so far.
+- **A new dimension, variable or attribute is safe against a crash.** It writes the new file
+  beside the old one and then renames it over it, so a crash or a full disk in the middle of a
+  definition leaves the old file or the new one, never one cut short, and the file keeps its
+  permissions.
+- **A write of values, `var[...] = values`, changes the file in place:** records it adds go
+  first, then its values, then the header's count of records, each step flushed to the disk
+  before the next. A crash in the middle of a write may leave that one write partly done, some
+  of its values written and others not, but the file stays valid and everything written before
+  it stays.
+- **A variable is filled with its type's fill value** until it is written.
 - **What a change costs.** A new dimension, variable or attribute changes the header's length,
   which moves every value, so the file is copied into its new layout: one pass over the file
   through a buffer of a megabyte, whatever its size (a definition on a 1 GB file takes about

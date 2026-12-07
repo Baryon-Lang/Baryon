@@ -110,16 +110,18 @@ This writes the 11,600-byte table as an xz file, reads it back and prints `11600
   A file that is not xz or `.lzma` raises at that first `read`, as in Python, with the same
   messages.
 - **Writing.** Data is compressed at `preset`, 0 to 9, as [`compress`](#lzmacompress) does it,
-  with the same fast mode and the same sizes. It is gathered a part at a time, the preset's
-  dictionary and at least 4 MiB, and each part becomes one xz stream with a CRC-64 check. `xz`,
-  Python and `decompress` read a file of several streams as the data of all of them joined.
-  Python writes one stream for the whole file, so for data longer than a part Baryon's file is
-  a few bytes longer and loses the matches that would reach back across a part. Baryon cannot
-  yet add bytes to the end of a file, so the streams stay in memory until `close` writes them,
-  and `"ab"` reads the file's bytes in first. Writing needs memory for the compressed file and
-  one part of data. A preset outside 0 to 9 raises `OSError` `INVALID_DATA` `Invalid or
-  unsupported options` at `open`. `format`, `check` and `filters` are not built, and `preset`
-  may be passed by position, where Python takes it by keyword only.
+  with the same fast mode and the same sizes.
+  - **Several streams.** Data is gathered a part at a time, the preset's dictionary and at
+    least 4 MiB, and each part becomes one xz stream with a CRC-64 check. `xz`, Python and
+    `decompress` read a file of several streams as the data of all of them joined. Python
+    writes one stream for the whole file, so for data longer than a part Baryon's file is a few
+    bytes longer and loses the matches that would reach back across a part.
+  - **Memory.** Baryon cannot yet add bytes to the end of a file, so the streams stay in memory
+    until `close` writes them, and `"ab"` reads the file's bytes in first. Writing needs memory
+    for the compressed file and one part of data.
+  - **Errors and limits.** A preset outside 0 to 9 raises `OSError` `INVALID_DATA` `Invalid or
+    unsupported options` at `open`. `format`, `check` and `filters` are not built, and `preset`
+    may be passed by position, where Python takes it by keyword only.
 - **A dropped file is closed.** A file opened to write and dropped without `close()`, at the
   end of a function or when its variable is given a new value, is closed then and written out,
   as in CPython ([decision 0063](../decisions/0063-drop-hooks.md)). An error writing it there

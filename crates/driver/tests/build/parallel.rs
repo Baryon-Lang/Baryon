@@ -36,7 +36,8 @@ def main():
     for i in range(n):
         xs[i] = 1.0 / (i + 1)
     ys: Array[f64, 1] = Array.zeros(n)
-    print(scale(xs, ys, 2.0), ys[0], ys[n - 1])
+    scaled = scale(xs, ys, 2.0)
+    print(scaled, ys[0], ys[n - 1])
     print(odd(12), odd(0))
 ";
     let directory = package("prange", &[("main.byn", program)]).unwrap();

@@ -75,6 +75,9 @@ pub(crate) struct Builder<'db> {
     pub(crate) aliases: BTreeMap<NodeId, (Place, Type<'db>)>,
     /// Inside `__init__`, its `self` and the local of each field (the `initializers` module).
     pub(crate) initializer: Option<crate::initializers::Initializer>,
+    /// A call being built as if it had another type, and that type: a reduction with
+    /// `keepdims=True` builds the reduction without it first (the `kept_axes` module).
+    pub(crate) retyped: Option<(NodeId, Type<'db>)>,
 }
 
 /// One `try` statement whose body is being lowered.
@@ -187,6 +190,7 @@ impl<'db> Builder<'db> {
             lanes: Vec::new(),
             aliases: BTreeMap::new(),
             initializer: None,
+            retyped: None,
         };
         if let (true, Some(class), Some(receiver)) = (
             initializer,
@@ -278,6 +282,7 @@ impl<'db> Builder<'db> {
             lanes: Vec::new(),
             aliases: BTreeMap::new(),
             initializer: None,
+            retyped: None,
         }
     }
 
@@ -333,6 +338,9 @@ impl<'db> Builder<'db> {
     /// The type of the expression `node`, as the checker found it, with a frame as the tuple
     /// that stores it (the `frames` module); unknown if it has none.
     pub(crate) fn ty(&self, node: NodeId) -> Type<'db> {
+        if let Some((_, ty)) = self.retyped.filter(|(retyped, _)| *retyped == node) {
+            return ty;
+        }
         match self.typed.expression(node) {
             Some(ty) => erase(self.db, ty),
             None => Type::new(self.db, TypeKind::Unknown),
