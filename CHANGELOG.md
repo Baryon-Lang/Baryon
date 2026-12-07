@@ -9,6 +9,11 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a value moved inside a `while` body, `while i < 2: eat(s)`, is moved for the next
+  pass, the loop's condition and the code after the loop, as in a `for` body, so reading it
+  again is a compile error instead of a use of freed memory or a second `__del__`. Found by
+  the 0.4.0 bug scan
+  ([Moves](docs/reference/values-and-references.md#moves), roadmap 1.9.120).
 - Fixed: reading a NetCDF variable whose values picked number more than an array can hold,
   such as four dimensions of 65536, raises `OSError` instead of reading past an empty buffer
   in a release build ([Data files](docs/reference/data-files.md), roadmap 1.9.114).

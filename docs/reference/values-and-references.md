@@ -144,10 +144,10 @@ error: `a` was moved
 
 A variable moved on only one branch of an `if` counts as moved after it, and so does one moved in
 a `match` guard, `case 1 if keep(a):`, in the later cases and after the `match`, since the guard
-runs before its case is chosen. A variable moved inside a loop is an error at the move when the
-next pass may read it before assigning it again: the pass starting after the end of the body, or
-after a `continue`, reads the moved value unless every path through it assigns the variable
-first. An assignment under an `if`, or one that a `continue` skips, does not count. After the
+runs before its case is chosen. A variable moved inside a loop, `for` or `while`, is an error at
+the move when the next pass may read it before assigning it again: the pass starting after the
+end of the body, or after a `continue`, reads the moved value unless every path through it,
+a `while` loop's condition first, assigns the variable first. An assignment under an `if`, or one that a `continue` skips, does not count. After the
 loop, a move before a `break` counts too.
 
 A call or `raise` inside a `try` body can fail after the body moved a value, so the `except` that

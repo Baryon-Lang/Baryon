@@ -1,0 +1,251 @@
+//! Moves in a `while` body (roadmap 1.9.120): the next pass, the condition and the code after
+//! the loop see what the body moved, as they do for a `for` body. Each of these compiled before
+//! and read or freed memory twice.
+//!
+//! These tests live in the driver because they need several implementations, and only an
+//! application crate may depend on more than one (decision 0001).
+
+use driver::Session;
+
+/// Checks `main.byn` and returns every diagnostic, rendered and joined by blank lines. An empty
+/// string means the program is clean. The program's first newline is dropped.
+fn check_one(text: &str) -> String {
+    let mut session = Session::new();
+    if let Err(error) = session.add_file("main.byn", text.strip_prefix('\n').unwrap_or(text)) {
+        return error.to_string();
+    }
+    session
+        .check()
+        .iter()
+        .map(|diagnostic| diagnostics::render(diagnostic, &session).to_string())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// The forms of issue #775: a move by a call, an append, a struct with `__del__`, a
+/// `while True` with `break`, an optional the condition reads, a conditional reassignment that
+/// misses a path, a nested `while` (reported by both loops, as a nested `for` is), an `except`
+/// in the body, and a read after the loop. A body that assigns the variable again after the
+/// move is clean.
+#[test]
+fn a_move_in_a_while_body_is_seen_by_the_next_pass() {
+    let program = r#"
+class Err(Exception):
+    code: i64
+
+
+class Token(Struct):
+    n: i64
+
+    def __del__(self: InOut[Self]):
+        print("del", self.n)
+
+
+class Res(Struct):
+    id: i64
+
+
+def eat(s: Owned[str]) -> bool:
+    return len(s) > 1000
+
+
+def eat_token(k: Owned[Token]) -> i64:
+    return k.n
+
+
+def eat_res(r: Owned[Res]):
+    print(r.id)
+
+
+def fail() -> Raises[None, Err]:
+    raise Err(1)
+
+
+def mk(i: i64) -> str:
+    return f"heap string number {i}"
+
+
+def call():
+    s = mk(1)
+    i = 0
+    while i < 2:
+        eat(s)
+        i += 1
+
+
+def append():
+    s = mk(1)
+    xs: list[str] = []
+    i = 0
+    while i < 2:
+        xs.append(s)
+        i += 1
+
+
+def destructor():
+    k = Token(1)
+    n = 0
+    i = 0
+    while i < 2:
+        n += eat_token(k)
+        i += 1
+
+
+def forever():
+    s = mk(1)
+    i = 0
+    while True:
+        eat(s)
+        i += 1
+        if i > 1:
+            break
+
+
+def condition():
+    o: Res | None = Res(1)
+    i = 0
+    while o is not None:
+        eat_res(o)
+        i += 1
+        if i > 1:
+            break
+
+
+def sometimes():
+    s = mk(1)
+    i = 0
+    while i < 3:
+        if i == 2:
+            s = mk(9)
+        eat(s)
+        i += 1
+
+
+def nested():
+    s = mk(1)
+    i = 0
+    while i < 2:
+        j = 0
+        while j < 1:
+            eat(s)
+            j += 1
+        i += 1
+
+
+def handler():
+    s = mk(1)
+    i = 0
+    while i < 2:
+        try:
+            fail()
+        except Err:
+            eat(s)
+        i += 1
+
+
+def after():
+    s = mk(1)
+    i = 0
+    while i < 1:
+        z = s
+        i += 1
+    print(s)
+
+
+def reassigned():
+    s = mk(1)
+    i = 0
+    while i < 2:
+        eat(s)
+        s = mk(i)
+        i += 1
+    print(s)
+
+
+def main():
+    call()
+"#;
+    assert_eq!(
+        check_one(program),
+        r"error: `s` is moved in one pass of the loop and read in the next
+  --> main.byn:40:13
+   |
+40 |         eat(s)
+   |             ^ moved here, inside a loop
+   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+
+error: `s` is moved in one pass of the loop and read in the next
+  --> main.byn:49:19
+   |
+49 |         xs.append(s)
+   |                   ^ moved here, inside a loop
+   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+
+error: `k` is moved in one pass of the loop and read in the next
+  --> main.byn:58:24
+   |
+58 |         n += eat_token(k)
+   |                        ^ moved here, inside a loop
+   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+
+error: `s` is moved in one pass of the loop and read in the next
+  --> main.byn:66:13
+   |
+66 |         eat(s)
+   |             ^ moved here, inside a loop
+   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+
+error: `o` is moved in one pass of the loop and read in the next
+  --> main.byn:76:17
+   |
+76 |         eat_res(o)
+   |                 ^ moved here, inside a loop
+   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+
+error: `s` is moved in one pass of the loop and read in the next
+  --> main.byn:88:13
+   |
+88 |         eat(s)
+   |             ^ moved here, inside a loop
+   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+
+error: `s` is moved in one pass of the loop and read in the next
+  --> main.byn:98:17
+   |
+98 |             eat(s)
+   |                 ^ moved here, inside a loop
+   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+
+error: `s` is moved in one pass of the loop and read in the next
+  --> main.byn:98:17
+   |
+98 |             eat(s)
+   |                 ^ moved here, inside a loop
+   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+
+error: `s` is moved in one pass of the loop and read in the next
+   --> main.byn:110:17
+    |
+110 |             eat(s)
+    |                 ^ moved here, inside a loop
+    = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+
+error: `s` is moved in one pass of the loop and read in the next
+   --> main.byn:118:13
+    |
+118 |         z = s
+    |             ^ moved here, inside a loop
+    = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+
+error: `s` was moved
+   --> main.byn:120:11
+    |
+120 |     print(s)
+    |           ^ read after the move
+   ::: main.byn:118:13
+    |
+118 |         z = s
+    |             - `s` moved here
+    = note: to keep both, move a copy: `s.copy()`"
+    );
+}
