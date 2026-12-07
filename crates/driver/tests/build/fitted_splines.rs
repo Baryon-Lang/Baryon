@@ -87,8 +87,8 @@ fn fitted_splines_give_scipys_bits() {
 
 /// Input that does not fit panics with `SciPy`'s message, where `SciPy` raises `ValueError`:
 /// each line is a statement of `main` and the report it stops with. A point past `t[n]`, the
-/// end of the spline, stops here for every `k`, 0 too, where SciPy's solver refuses it after a
-/// looser check (roadmap 1.9.112, Neon's 1.9.957 and 1.9.958).
+/// end of the spline, stops here for every `k`, 0 too, where `SciPy`'s solver refuses it after
+/// a looser check (roadmap 1.9.112, Neon's 1.9.957 and 1.9.958).
 const BAD_INPUT: [(&str, &str); 11] = [
     (
         "print(make_lsq_spline(Array([0.0, 1.0, 2.0]), Array([1.0, 2.0, 0.0]), Array([0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 2.0, 2.0]))(0.5))",
