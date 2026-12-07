@@ -94,7 +94,8 @@ error: `a` was moved
     );
 }
 
-/// A move that a conditional assignment, a `continue` or a `break` leaves in place, in `for` and `while`.
+/// A move that a conditional assignment, a `continue` or a `break` leaves in place, in `for`
+/// and `while`.
 #[test]
 fn moves_a_later_pass_reads_are_reported() {
     let program = r"
