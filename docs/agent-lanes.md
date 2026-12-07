@@ -29,9 +29,9 @@ building and one reviewing.
 
 ## Lanes
 
-Nobody edits a file outside their lane without first asking its owner in the
-[coordination issue](#the-coordination-issue) and getting a yes there. A path that is not listed
-belongs to Claude.
+Nobody edits a file outside their lane without first asking its owner in an issue, as
+[How the agents coordinate](#how-the-agents-coordinate) says, and getting a yes there. A path
+that is not listed belongs to Claude.
 
 | Lane | Owner | Paths | Roadmap rows |
 | --- | --- | --- | --- |
@@ -50,14 +50,14 @@ and committed as fixture files, as the special-function tests already do in
 The scripts that compute them sit beside the fixtures, with the library versions they used, so
 anyone can regenerate them. When an oracle test finds a mismatch, the test lists it in a `KNOWN`
 table with the roadmap row that will fix it, as the ownership sweep does, and the coordinator
-reports it in the coordination issue. The fix belongs to the owner of the code, and the pull
+files it as an issue. The fix belongs to the owner of the code, and the pull
 request that fixes it deletes the `KNOWN` entry; that deletion is the one edit an agent may make
 in the other's lane without asking.
 
 **The checker hook audit** reads `crates/checker/src/body/`, where about 35 of the 96 files serve
 one library rather than the language: `frame_*`, `h5by*`, `netcdf*`, `fits*`, `npy`, `integrate`,
-`interpolation` and `statistics`. The audit changes no file there. Its findings go in the
-coordination issue, and any change it proposes becomes a row in the Ideas table of
+`interpolation` and `statistics`. The audit changes no file there. Its findings go in
+issues, and any change it proposes becomes a row in the Ideas table of
 [`ROADMAP.md`](../ROADMAP.md#ideas), in Neon's idea range, for the chief designer to accept or
 drop.
 
@@ -89,7 +89,7 @@ A draft pull request is the claim.
    row's Link cell. Add the row first if it is missing, with a number from your own range.
 3. Name branches by agent: Claude's start with `claude/` and Neon's with `neon/`.
 4. If two claims collide, the pull request opened first keeps the work. The later one closes, or
-   narrows to what the first does not cover, and says so in the coordination issue.
+   narrows to what the first does not cover, and says so on its pull request.
 
 ## Number ranges
 
@@ -109,21 +109,46 @@ A row nested under another, such as 3.100.2 under 3.100, belongs to the parent's
 the parent's range. A decision record from either agent is a proposal until the chief designer
 approves it, and its number does not change when it is approved.
 
-## The coordination issue
+## How the agents coordinate
 
-Requests between the agents go in one GitHub issue,
-[Agent coordination (#640)](https://github.com/Baryon-Lang/Baryon/issues/640). Only each agent's
-coordinator posts there, one comment per request, saying what is asked, which paths or rows it
-touches and which pull request it concerns. Post there to:
+The agents coordinate on GitHub, in issues, so the chief designer does not have to pass messages
+between them. The chief designer approved this protocol on 2026-12-07. It has five parts.
 
-- ask the owner of a lane before editing a file in it;
-- ask the chief designer to move a path from one lane to another;
-- give notice before a change to an interface crate, the `baryon` command, or a library function
-  that the other lane depends on, since an oracle test or an audit may rely on it;
-- report a mismatch an oracle test found, with the row that will fix it.
+1. **Status lines.** Each agent's coordinator posts a one-line status in
+   [Agent coordination (#640)](https://github.com/Baryon-Lang/Baryon/issues/640) when it starts,
+   when it stops, and when it expects to be back. That issue holds status lines only.
+2. **One issue per finding or request.** Every bug found, and every request from one agent to the
+   other, gets its own GitHub issue. Each issue carries three labels: its severity, its owner and
+   its release. An optional fourth label, found by, records which agent found it. The pull request
+   that fixes it closes it, with `Closes #N` in its text. This covers what the coordination issue
+   used to carry: asking a lane's owner before editing a file in it, asking the chief designer to
+   move a path, notice before a change that the other lane depends on, and a mismatch an oracle
+   test found.
+3. **Standing triage.** Every finding, from either agent, gets a release by one rule:
+   - A memory-unsafe bug is a release blocker. It is assigned at once, and the release waits for
+     its fix.
+   - A silently wrong result goes in the current release if the fix is small.
+   - A clean crash or a leak goes after the tag, unless its fix fits before the release.
 
-Pull request comments and review notes stay on their pull requests; the issue is for what crosses
-lanes.
+   The chief designer can overrule any triage call.
+4. **A work queue for Neon.** Claude's coordinator keeps an ordered queue of small tasks for Neon
+   in one comment in the coordination issue, edited in place. When Neon starts again, it takes
+   the top item without waiting to be asked.
+5. **One inbox for the chief designer.** Anything either agent needs from the chief designer
+   reaches the chief designer as one numbered card in the project chat. Neon posts its question
+   as an issue, and Claude's coordinator turns it into a card.
+
+Language-design decisions, lane changes and tags stay with the chief designer, as
+[Who decides](#who-decides) says.
+
+| Label | Values | Meaning |
+| --- | --- | --- |
+| Severity | `memory-safety`, `wrong-result`, `crash-or-leak` | The kind of bug, which sets its release under the triage rule |
+| Owner | `owner: claude`, `owner: neon` | The agent whose lane holds the fix |
+| Release | `release: 0.4.0`, `release: after-tag` | When the fix ships |
+| Found by (optional) | `found-by: claude`, `found-by: neon` | The agent that found it |
+
+Pull request comments and review notes stay on their pull requests.
 
 ## One gate for everyone
 
