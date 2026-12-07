@@ -9,6 +9,10 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Security: serde_json moves to 1.0.157 for advisory RUSTSEC-2026-0650, a stack overflow
+  when parsing crafted JSON, and pin-project-lite moves off a yanked 0.2.17 to 0.2.19. Baryon
+  uses serde_json in its language server and build tools, not in compiled programs (roadmap
+  0.6.1).
 - Fixed: reading a NetCDF variable whose values picked number more than an array can hold,
   such as four dimensions of 65536, raises `OSError` instead of reading past an empty buffer
   in a release build ([Data files](docs/reference/data-files.md), roadmap 1.9.114).
