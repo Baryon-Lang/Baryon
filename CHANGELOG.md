@@ -12,6 +12,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: reading a NetCDF variable whose values picked number more than an array can hold,
   such as four dimensions of 65536, raises `OSError` instead of reading past an empty buffer
   in a release build ([Data files](docs/reference/data-files.md), roadmap 1.9.114).
+- Fixed: `h5by` reads a `fletcher32` chunk whose checksum is `0xffffffff`, such as one holding
+  the bytes `[255, 255]`, which it refused as damaged, though h5py and `h5by` itself write
+  it. An unsigned 64-bit attribute too large for an `int` raises `KeyError` where it read as 0
+  ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.89).
 - Fixed two ways a view could reach memory it does not own, both found by Neon's bug scan:
   `a.reshape(4, 2**62 + 1)`, whose lengths' product wraps round to 4, now panics instead of
   reading past the array, in a release build too; and a view now overlaps its array in the
@@ -29,6 +33,13 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   was never written; they now panic with `array length -2 is negative`, as one negative length
   does. Found by the 0.4.0 bug scan ([Creating arrays](docs/reference/arrays.md#creating-arrays),
   roadmap 1.9.99).
+- Fixed five ways a `prange` body could race, all found by the 0.4.0 bug scan, now compile
+  errors: writing a shared dict, even at `d[i]`; writing through a view such as `a.T[i, :]`;
+  `+=` into text, a whole array or a struct field, which is not a reduction (reduce into a local
+  number and assign it after the loop); `f[[j, k]] += x` into an `accumulate=` array; and
+  assigning the loop variable in the body
+  ([Parallel loops](docs/reference/parallel-loops.md#what-a-prange-body-may-do), roadmap 1.9.100
+  to 1.9.104).
 - Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
   suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
   and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an
@@ -402,6 +413,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - `x in a` and `x not in a` ask whether any element of an array equals `x`, as in NumPy.
 - `baryon watch --run <dir> program` runs the program it built when the output is a bare name.
 - A missing runtime library is explained for a prebuilt download as well as a source build.
+- A mask or positions taken from the array they store into, `idx[idx] = 2` or `a[a] += 10`,
+  are read before anything is written, as in NumPy; before, the store overwrote them.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

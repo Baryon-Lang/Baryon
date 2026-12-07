@@ -1,7 +1,8 @@
 //! Assigning to the elements or rows a mask or positions choose from an `Array` of rank 2 or
 //! more (roadmap 1.14.18 and 1.14.20), and a `list` or `**=` stored into a choice of any rank
-//! (1.14.22), built and run: each program prints what the same lines print in `NumPy` 2.5.3,
-//! and values of the wrong count or shape panic before anything is written.
+//! (1.14.22), and a choice taken from the array it stores into (1.9.94), built and run: each
+//! program prints what the same lines print in `NumPy` 2.5.3, and values of the wrong count or
+//! shape panic before anything is written.
 
 use super::{baryon_build, package};
 use std::io;
@@ -283,4 +284,69 @@ def main() -> None:
         assert_eq!(printed, "", "{store}");
         assert_eq!(errors, report, "{store}");
     }
+}
+
+/// A mask or positions taken from the array they store into, or from a view of it, by `=`
+/// and by `op=`, of rank 1 and 2, with one value and with an array of values (roadmap 1.9.94,
+/// Neon's 1.9.955): the choice is read as it was before the store, as `NumPy` reads it, where
+/// before the fix the store overwrote it as it went, giving `[1 2 2]` for `idx[idx] = 2` and
+/// a false out-of-range panic for `a[a] += 10`. Every line is `NumPy`'s.
+#[test]
+fn choices_taken_from_the_stored_array_are_read_first() {
+    let program = "\
+def main() -> None:
+    m = Array([[True, True], [True, True]])
+    m[m[0, :]] = False
+    print(m)
+    idx = Array([1, 0, 2])
+    idx[idx] = 2
+    print(idx)
+    b = Array([2, 0, 1])
+    b[b] = b
+    print(b)
+    k = Array([1, 0, 2])
+    k[k[:]] *= 3
+    print(k)
+    g = Array([[1, 0], [0, 1]])
+    g[g[0, :]] = Array([7, 8])
+    print(g)
+    a = Array([1, 0, 2])
+    a[a] += 10
+    print(a)
+    h = Array([[1, 0, 1], [2, 2, 0], [0, 1, 1]])
+    h[h[:, 0]] += 5
+    print(h)
+    f = Array([[True, False], [False, True]])
+    f[f] = Array([False, True])
+    print(f)
+    c = Array([2, 2, 0, 1])
+    c[c[1:]] = Array([9, 8, 7])
+    print(c)
+    p = Array([True, False, True])
+    p[p] = p[::-1][p]
+    print(p)
+";
+    let (status, printed, errors) = run("aliased-choices", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+[[False False]
+ [False False]]
+[2 2 2]
+[0 1 2]
+[3 0 6]
+[[7 8]
+ [7 8]]
+[11 10 12]
+[[6 5 6]
+ [7 7 5]
+ [5 6 6]]
+[[False False]
+ [False  True]]
+[8 7 9 1]
+[ True False  True]
+"
+    );
 }

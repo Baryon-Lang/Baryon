@@ -19,7 +19,8 @@
 //! roadmap 3.7). It may sit inside a `prange` body, where both loops' rules apply, but holds no
 //! `prange` and no other `simd`.
 //!
-//! Arrays named in `accumulate=` follow their own rule, in the `accumulate` module.
+//! Arrays named in `accumulate=` follow their own rule, in the `accumulate` module. The
+//! `parallel_places` module finds the variable each write reaches and checks the loop variable.
 //!
 //! Each use of a shared variable is found by walking the body from the top, so a place such
 //! as `atoms.forces[i]` is seen whole, and its writes are those the `exclusive` module's
@@ -39,6 +40,9 @@ pub(super) struct Parallel {
     pub(super) call: NodeId,
     /// The loop variable, by its binding.
     pub(super) variable: Option<NodeId>,
+    /// The loop's target, the name that binds the loop variable: the one binding of it the
+    /// body's checks allow.
+    pub(super) target: Option<NodeId>,
     /// The variables assigned before the loop, which every iteration shares.
     shared: BTreeSet<NodeId>,
     /// The places the body changes, by node, recorded as the body is checked.
@@ -199,6 +203,7 @@ impl Body<'_> {
             kind,
             call,
             variable,
+            target: self.tree.child(statement, Role::Target),
             shared,
             writes: BTreeSet::new(),
             accumulate: std::mem::take(&mut self.accumulate),
@@ -284,12 +289,16 @@ impl Body<'_> {
                 self.collect_indices(node, parallel, out);
             }
             SyntaxKind::AugmentedAssign => {
+                let target = self.tree.child(node, Role::Target);
+                let reducible = target.is_some_and(|target| self.reducible(target));
                 let usage = match self.tree.node(node).operator() {
-                    Operator::Add | Operator::Subtract => Usage::Reduce(Reduction::Sum),
-                    Operator::Multiply => Usage::Reduce(Reduction::Product),
+                    Operator::Add | Operator::Subtract if reducible => {
+                        Usage::Reduce(Reduction::Sum)
+                    }
+                    Operator::Multiply if reducible => Usage::Reduce(Reduction::Product),
                     _ => Usage::Write,
                 };
-                if let Some(target) = self.tree.child(node, Role::Target) {
+                if let Some(target) = target {
                     self.record(target, usage, parallel, out);
                     self.collect_indices(target, parallel, out);
                 }
@@ -312,6 +321,7 @@ impl Body<'_> {
             kind => {
                 if kind == SyntaxKind::Assign
                     && let Some((target, reduction, rest)) = self.min_max(node)
+                    && self.reducible(target)
                 {
                     // `x = min(x, e)`: the `x` inside the call is the reduction's own read.
                     self.record(target, Usage::Reduce(reduction), parallel, out);
@@ -380,40 +390,24 @@ impl Body<'_> {
         }
     }
 
-    /// Adds the place `node` to `out` when it starts at a shared variable.
+    /// Adds the place `node` to `out` when it starts at a shared variable. A write through a
+    /// view or a key, which the place's path records as a use of the value whole, is a plain
+    /// write, so the rules for shared values report it.
     fn record(&self, node: NodeId, usage: Usage, parallel: &Parallel, out: &mut Vec<Access>) {
-        if let Some((binding, path)) = self.path(node)
+        if let Some((binding, path, whole)) = self.place_path(node)
             && parallel.shared.contains(&binding)
         {
+            let usage = if whole && usage != Usage::Read {
+                Usage::Write
+            } else {
+                usage
+            };
             out.push(Access {
                 node,
                 binding,
                 path,
                 usage,
             });
-        }
-    }
-
-    /// The variable the place `node` starts at, and its steps.
-    pub(super) fn path(&self, node: NodeId) -> Option<(NodeId, Path)> {
-        let mut path = Vec::new();
-        let mut current = node;
-        loop {
-            match self.tree.kind(current) {
-                SyntaxKind::Name => break,
-                SyntaxKind::Attribute => {
-                    let field = self.tree.child(current, Role::Attribute)?;
-                    path.push(Some(self.tree.text(field, self.text).to_owned()));
-                }
-                SyntaxKind::Subscript => path.push(None),
-                _ => return None,
-            }
-            current = self.tree.child(current, Role::Value)?;
-        }
-        path.reverse();
-        match self.lowerer.definition(current) {
-            Some(&Definition::Local(binding)) => Some((binding, path)),
-            _ => None,
         }
     }
 }

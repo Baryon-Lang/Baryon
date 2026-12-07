@@ -20,7 +20,7 @@ use std::process::{Command, Output};
 fn run(name: &str, program: &str) -> io::Result<(Output, Scratch)> {
     let fixtures = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/hdf5"));
     let directory = package(name, &[("main.byn", program)])?;
-    for file in ["earliest.h5", "latest.h5"] {
+    for file in ["earliest.h5", "latest.h5", "unsigned.h5"] {
         fs::copy(fixtures.join(file), directory.join(file))?;
     }
     let (output, executable) = baryon_build(&directory)?;
@@ -141,6 +141,35 @@ def main() -> Raises[None, OSError]:
          Index (5) out of range for (0-1)\n\
          Step must be >= 1 (got -1)\n\
          the file is not an HDF5 file\n"
+    );
+}
+
+/// An unsigned 64-bit attribute reads as an `int` while it fits, and one past an `int`'s largest
+/// raises `KeyError` rather than reading as 0 (roadmap 1.9.89, Neon's 1.9.604).
+#[test]
+fn h5by_unsigned_attributes_too_large_for_an_int_raise() {
+    let program = "\
+import h5by
+
+
+def main() -> Raises[None, OSError | KeyError]:
+    f = h5by.File(\"unsigned.h5\")
+    for name in [\"small\", \"big\"]:
+        try:
+            value: int = f.attrs[name]
+            print(value)
+        except KeyError as large:
+            print(large.message)
+    whole: float = f.attrs[\"big\"]
+    print(whole)
+";
+    let (output, _) = run("h5by_unsigned", program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "7\n\
+         'the attribute big holds 9223372036854775931, more than an int holds'\n\
+         9.223372036854776e+18\n"
     );
 }
 

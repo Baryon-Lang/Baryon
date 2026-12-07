@@ -108,6 +108,21 @@ impl<'db> Body<'db> {
             let name = self.tree.text(listed, self.text);
             let mut adds = false;
             for access in &members {
+                if access.usage == Usage::Reduce(Reduction::Sum) && self.is_selection(access.node) {
+                    // Lowering adds at chosen positions straight into the shared array, not
+                    // each thread's private blocks, so threads would race (roadmap 1.9.103).
+                    let message = format!(
+                        "`{name}` is listed in `accumulate=`; adding at a list of positions is not built yet"
+                    );
+                    self.lowerer.error(
+                        access.node,
+                        &message,
+                        "positions chosen by a list or an array",
+                        Some("add at each position in a loop: `for j in positions: f[j] += x`"),
+                    );
+                    adds = true;
+                    continue;
+                }
                 if access.usage == Usage::Reduce(Reduction::Sum) {
                     adds = true;
                     continue;
