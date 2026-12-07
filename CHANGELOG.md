@@ -483,6 +483,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - A conditional argument, `a if c else b`, is checked branch by branch against the call's
   other arguments, so `take_two(a, a if c else b)` is the compile error `take_two(a, a)` is;
   before, it freed `a` twice (roadmap 1.9.111).
+- A value a call moves cannot be moved again by a call in a later argument of the same call:
+  `two(s, eats(s))` is a compile error; before, it freed `s` twice (roadmap 1.9.121).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
