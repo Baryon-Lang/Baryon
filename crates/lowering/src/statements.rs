@@ -166,10 +166,10 @@ impl<'db> Builder<'db> {
     }
 
     /// Computes `value` into the return value. A value that owns memory and can raise part way
-    /// through being built is built in a temporary that is dropped if building it fails part way, as a dict
-    /// display whose second value raises, then moved in: the return value itself is never
-    /// dropped on the way out (roadmap 1.9.108). Any other value is written in place, so a
-    /// returned array expression stays one fused loop with no extra move.
+    /// through being built, as a dict display whose second value raises, is built in a
+    /// temporary that is dropped if building it fails, then moved in: the return value itself
+    /// is never dropped on the way out (roadmap 1.9.108). Any other value is written in place,
+    /// so a returned array expression stays one fused loop with no extra move.
     pub(crate) fn return_value(&mut self, value: NodeId) {
         let returns = self.local_type(Local::RETURN);
         if !self.needs_drop(returns) || !self.raises_while_built(value) {
