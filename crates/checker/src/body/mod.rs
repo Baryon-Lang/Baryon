@@ -84,6 +84,7 @@ mod integrate;
 mod keyword_overloads;
 mod library;
 mod literal_overloads;
+mod loop_moves;
 mod loops;
 mod managers;
 mod math;
@@ -160,6 +161,8 @@ pub(crate) fn check<'db>(
         locals: BTreeMap::new(),
         state: flow::State::default(),
         handled: Vec::new(),
+        raised: Vec::new(),
+        jumps: Vec::new(),
         caught: Vec::new(),
         bound: BTreeSet::new(),
         modes: BTreeMap::new(),
@@ -230,6 +233,13 @@ struct Body<'db> {
     state: flow::State<'db>,
     /// The error types each enclosing `try` handles, innermost last.
     handled: Vec<Vec<Type<'db>>>,
+    /// For each enclosing `try`, beside `handled`, the variables moved on some path that
+    /// reaches a call or `raise` failing with an error it handles, with where each moved: its
+    /// handlers start with those moved (the `errors` module, roadmap 1.9.110).
+    raised: Vec<BTreeMap<NodeId, NodeId>>,
+    /// What is moved at the `continue`s and `break`s of each enclosing loop, innermost last
+    /// (the `loop_moves` module).
+    jumps: Vec<loop_moves::Jumps>,
     /// The error types each enclosing `except` block caught, innermost last, which a bare
     /// `raise` raises again.
     caught: Vec<Vec<Type<'db>>>,

@@ -39,6 +39,12 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   memory. Found by Neon's bug scan
   ([The exclusivity check](docs/reference/values-and-references.md#the-exclusivity-check),
   roadmap 1.9.109).
+- Fixed three ways a moved value could be read, all found by Neon's bug scan, now compile
+  errors: in an `except`, or after the `try`, when the body moved it before the call that
+  failed; in a loop's next pass when an assignment under an `if`, or one a `continue` skips,
+  left it moved (and after a loop, when a `break` left it moved); and in a later `case` when a
+  false `match` guard moved it ([Moves](docs/reference/values-and-references.md#moves),
+  roadmap 1.9.110 and 1.9.115).
 - Fixed five ways a `prange` body could race, all found by the 0.4.0 bug scan, now compile
   errors: writing a shared dict, even at `d[i]`; writing through a view such as `a.T[i, :]`;
   `+=` into text, a whole array or a struct field, which is not a reduction (reduce into a local

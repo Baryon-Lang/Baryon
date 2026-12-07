@@ -24,7 +24,6 @@
 //! loop, and not assigned again before the loop's next pass, is reported at the move.
 
 use super::Body;
-use super::flow::State;
 use crate::traits::{Bound, Trait};
 use database::Definition;
 use diagnostics::Diagnostic;
@@ -384,41 +383,5 @@ impl<'db> Body<'db> {
             .with_secondary(self.tree.span(site), format!("`{name}` moved here"))
             .with_note(advice);
         self.lowerer.diagnostics.push(diagnostic);
-    }
-
-    /// Reports each variable the loop `statement` moved and did not assign anywhere in it,
-    /// given what was known before the loop, `entry`, and at the end of its body, `end`: the
-    /// next pass would read a moved value.
-    pub(super) fn moved_in_loop(
-        &mut self,
-        statement: NodeId,
-        entry: &State<'db>,
-        end: &State<'db>,
-    ) {
-        for (&binding, &site) in &end.moved {
-            if entry.moved.contains_key(&binding)
-                || !entry.assigned.contains(&binding)
-                || self.assigns(statement, binding)
-            {
-                continue;
-            }
-            let name = self.tree.text(binding, self.text);
-            let message = format!("`{name}` is moved in one pass of the loop and read in the next");
-            self.lowerer.error(
-                site,
-                &message,
-                "moved here, inside a loop",
-                Some(
-                    "move a copy, `.copy()`, or assign the variable a new value later in the loop",
-                ),
-            );
-        }
-    }
-
-    /// Whether any statement inside `node` assigns the variable `binding`.
-    fn assigns(&self, node: NodeId, binding: NodeId) -> bool {
-        let mut bound = std::collections::BTreeSet::new();
-        self.statement_bindings(node, &mut bound);
-        bound.contains(&binding)
     }
 }

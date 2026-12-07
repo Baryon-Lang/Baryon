@@ -334,10 +334,19 @@ impl<'db> Body<'db> {
     ) {
         self.forget_assigned(statement);
         let entry = self.state.clone();
+        self.jumps.push(super::loop_moves::Jumps::default());
         check(self);
+        let jumps = self.jumps.pop().unwrap_or_default();
         let inside = std::mem::replace(&mut self.state, entry);
-        self.moved_in_loop(statement, &self.state.clone(), &inside);
-        for (&binding, &site) in &inside.moved {
+        self.moved_in_loop(statement, &self.state.clone(), &inside, &jumps.continues);
+        // After the loop, a move on any path out of it counts: the end of the body, a
+        // `continue` before the loop ends, or a `break`.
+        for (&binding, &site) in inside
+            .moved
+            .iter()
+            .chain(&jumps.continues)
+            .chain(&jumps.breaks)
+        {
             self.state.moved.entry(binding).or_insert(site);
         }
         for binding in inside.assigned.difference(&self.state.assigned) {

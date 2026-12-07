@@ -15,6 +15,7 @@
 use super::exhaustive::{self, Pattern, Space};
 use super::flow::{End, Skip};
 use super::{Body, relations};
+use std::collections::BTreeMap;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Declaration, Item, Primitive, Type, TypeKind};
 
@@ -36,8 +37,15 @@ impl<'db> Body<'db> {
         // After an unguarded `case None:`, the later cases see a `T | None` subject as a `T`.
         let mut remaining = subject;
         let cases: Vec<NodeId> = self.tree.children_with(statement, Role::Case).collect();
+        // What the `if` guards of earlier cases moved: a guard runs before its case is chosen,
+        // so when it is false the later cases, and the path where none matches, start with
+        // its moves (roadmap 1.9.115).
+        let mut guarded = BTreeMap::new();
         for case in cases {
             self.state.clone_from(&entry);
+            for (&binding, &site) in &guarded {
+                self.state.moved.entry(binding).or_insert(site);
+            }
             let written = self.tree.child(case, Role::Pattern);
             // A case body's own `match` changes the subject, so each pattern sets it again.
             self.subject = Some(value);
@@ -46,7 +54,13 @@ impl<'db> Body<'db> {
                 None => Pattern::Wild,
             };
             if let Some(guard) = self.tree.child(case, Role::Condition) {
+                let before = self.state.moved.clone();
                 self.condition(Some(guard));
+                for (&binding, &site) in &self.state.moved {
+                    if before.get(&binding) != Some(&site) {
+                        guarded.entry(binding).or_insert(site);
+                    }
+                }
             } else {
                 if let (Pattern::None, TypeKind::Optional(value)) =
                     (&pattern, remaining.kind(self.db))
@@ -74,8 +88,12 @@ impl<'db> Body<'db> {
         if let Some(example) = missing {
             self.not_exhaustive(value, subject, &example);
             let label = "not assigned when no case matches";
+            let mut state = entry.clone();
+            for (&binding, &site) in &guarded {
+                state.moved.entry(binding).or_insert(site);
+            }
             ends.push(End {
-                state: entry.clone(),
+                state,
                 skip: Skip { node: value, label },
             });
         }
