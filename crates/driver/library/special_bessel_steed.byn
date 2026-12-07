@@ -19,7 +19,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import cos, cosh, exp, fabs, inf, isinf, log, pi, pow, sin, sinh, sqrt
-from special_common import EULER, cospi, sinpi
+from special_common import EULER, cospi, half_power, sinpi
 from special_gamma import rgamma, rgamma_near_one
 
 _EPSILON: Final = 1.0e-16  # the relative size at which a continued fraction or series stops
@@ -167,18 +167,10 @@ def _series(nu: f64, x: f64, sign: f64) -> tuple[f64, f64]:
     # steep that this alone would cost ν ψ(ν) ULP, 250 at ν = 63.
     lead = 1.0
     if nu != 0.0:
-        lead = _half_power(x, nu) * rgamma(nu) / nu
+        lead = half_power(x, nu) * rgamma(nu) / nu
     value = lead * total
     following = lead * x / (2.0 * (nu + 1.0)) * total_next
     return value, nu / x * value + sign * following
-
-
-def _half_power(x: f64, nu: f64) -> f64:
-    """(x/2)^ν for `x` above 0. Below twice the smallest normal number, x/2 would round off
-    bits of a subnormal `x`, or all of it, so the power is taken of `x` and of ½ apart."""
-    if x < 4.5e-308:
-        return pow(x, nu) * pow(0.5, nu)
-    return pow(x / 2.0, nu)
 
 
 def _temme_y(mu: f64, x: f64) -> tuple[f64, f64]:

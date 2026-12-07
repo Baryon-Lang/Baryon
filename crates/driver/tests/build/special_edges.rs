@@ -1,7 +1,9 @@
 //! Edge cases of `special` that the `SciPy` oracle suite found wrong (roadmap 1.9.85): signed
 //! zeros on branch cuts, subnormal arguments where a halving or a reciprocal leaves the range of
-//! `f64`, and counts whose working products overflowed before the answer did. Each value is
-//! `SciPy` 1.18's, checked to 1e-14 of its size, or exactly where it is 0, ±∞ or NaN.
+//! `f64`, and counts whose working products overflowed before the answer did. Each value is the
+//! one the oracle's fixtures record: `SciPy` 1.18's where `SciPy` gets it right, and the true
+//! value, from mpmath, where `SciPy` loses it. It is checked to 1e-14 of its size, or exactly
+//! where it is 0, ±∞ or NaN.
 
 use super::{baryon_build, package, stderr};
 use std::io;
@@ -45,8 +47,13 @@ def main():
     print(eval_genlaguerre(0, 0.5, nan))
 ";
 
-/// What `SciPy` 1.18 gives for each line of [`PROGRAM`], and the size its error is measured
-/// against: |w| for a part of Lambert W, as the oracle measures it, and 0 for the value's own.
+/// The value for each line of [`PROGRAM`], and the size its error is measured against. Most
+/// are `SciPy` 1.18's. Five are the true value where `SciPy` 1.18.1 differs: `jv(0.5, 5e-324)`
+/// (`SciPy` gives 0.0) and `iv(0.5, 5e-324)` (NaN) are mpmath's 1.7735e-162; the derivative of
+/// `spherical_in` at −∞ for n = 1 and 2 is the limit, ±∞, where `SciPy` gives NaN; and
+/// `comb(5.8, 2.9, exact=True, repetition=True)` is 15, since Baryon rounds a non-whole
+/// `exact` argument down where `SciPy` raises `ValueError`. The size is |w| for a part of
+/// Lambert W, as the oracle measures it, and 0 for the value's own.
 const EXPECTED: &[(f64, f64)] = &[
     (1.0, 0.0),
     (1.0, 0.0),
@@ -99,7 +106,7 @@ fn edge_cases_match_scipy() -> io::Result<()> {
         };
         assert!(
             close,
-            "line {}: got {line}, SciPy gives {expected:e}",
+            "line {}: got {line}, expected {expected:e}",
             index + 1
         );
     }
