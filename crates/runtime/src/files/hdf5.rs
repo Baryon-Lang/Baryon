@@ -21,9 +21,8 @@
 use super::ErrorKind;
 use super::OsFailure;
 use cursor::{Failure, Source, UNDEFINED};
-use header::read_header;
 use messages::{DATASPACE, DATATYPE, FILL, FILL_OLD, FILTERS, LAYOUT};
-use std::collections::HashSet;
+use walk::Walk;
 
 mod attributes;
 mod btree2;
@@ -37,6 +36,7 @@ mod messages;
 pub(crate) mod selection;
 mod superblock;
 mod values;
+mod walk;
 mod writing;
 
 pub(crate) use values::{Inflate, deflated_chunks, read_dataset};
@@ -241,8 +241,11 @@ pub(crate) struct Object {
 /// An HDF5 file's objects, the root first and each group's members after it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Hdf5 {
-    /// The objects.
+    /// The objects, one for each path a link gives one.
     pub(crate) objects: Vec<Object>,
+    /// The links that lead to nothing the reader opens, soft links to nothing and external
+    /// links: each one's path, and h5py's reason it cannot be opened.
+    pub(crate) dangling: Vec<(String, &'static str)>,
     /// The size of an address in bytes.
     offsets: u8,
     /// The size of a length in bytes.
@@ -269,9 +272,9 @@ impl Hdf5 {
 }
 
 /// Reads every group, dataset and attribute of the HDF5 file at `path`. A group's members and
-/// an object's attributes are listed in name order, as h5py lists them. A member reached by
-/// two hard links is listed once, under the first path found; soft and external links are not
-/// followed.
+/// an object's attributes are listed in name order, as h5py lists them. An object is listed
+/// under every path a hard or soft link gives it, and a link to nothing the reader opens is
+/// listed as dangling, as [`walk`] describes.
 ///
 /// # Errors
 ///
@@ -282,60 +285,17 @@ pub(crate) fn read_file(path: &str) -> Result<Hdf5, OsFailure> {
     let mut source = Source::open(path)?;
     let root =
         superblock::read_superblock(&mut source).map_err(|failure| source.invalid(failure))?;
-    let mut objects = Vec::new();
-    let mut seen = HashSet::new();
-    walk(&mut source, root, "/", &mut objects, &mut seen)
+    let mut walk = Walk::default();
+    walk.object(&mut source, root, "/")
         .map_err(|failure| source.invalid(failure))?;
+    walk.follow_soft();
     Ok(Hdf5 {
-        objects,
+        objects: walk.objects,
+        dangling: walk.dangling,
         offsets: source.offsets,
         lengths: source.lengths,
         base: source.base,
     })
-}
-
-/// Adds the object whose header is at `address`, named `path`, and every object below it to
-/// `objects`, skipping headers already in `seen`.
-fn walk(
-    source: &mut Source,
-    address: u64,
-    path: &str,
-    objects: &mut Vec<Object>,
-    seen: &mut HashSet<u64>,
-) -> Result<(), Failure> {
-    if address == UNDEFINED || !seen.insert(address) {
-        return Ok(());
-    }
-    let within = |failure: Failure| format!("{failure}, in the HDF5 object {path}");
-    let messages = read_header(source, address).map_err(within)?;
-    let mut attributes = attributes::attributes(source, &messages).map_err(within)?;
-    attributes.sort_by(|left, right| left.name.cmp(&right.name));
-    let dataset = if messages.iter().any(|message| message.kind == LAYOUT) {
-        Some(dataset(source, &messages, path).map_err(within)?)
-    } else {
-        None
-    };
-    let group = dataset.is_none();
-    objects.push(Object {
-        path: path.to_owned(),
-        dataset,
-        attributes,
-    });
-    if group {
-        let mut links = groups::links(source, &messages).map_err(within)?;
-        links.sort_by(|left, right| left.0.cmp(&right.0));
-        for (name, target) in links {
-            if let Some(target) = target {
-                let child = if path == "/" {
-                    format!("/{name}")
-                } else {
-                    format!("{path}/{name}")
-                };
-                walk(source, target, &child, objects, seen)?;
-            }
-        }
-    }
-    Ok(())
 }
 
 /// The dataset `path` whose header holds `messages`.
@@ -424,6 +384,8 @@ fn whole(source: &Source, dataset: &Dataset) -> Result<(), Failure> {
 /// - `G`, the group's path;
 /// - `D`, the dataset's path, its `NumPy` type string and its shape, lengths separated by commas
 ///   and empty for a scalar;
+/// - `L`, the path of a dangling link, which h5py lists among its group's keys and finds with
+///   `in` but cannot open, and the reason, such as `component not found`;
 /// - `A`, the owner's path, the attribute's kind (`str`, `int`, `float` or `other`), its shape
 ///   as above, its name, then its values, each in its own field: text as stored, numbers as
 ///   Python prints them.
@@ -444,6 +406,11 @@ pub(crate) fn describe(file: &Hdf5) -> Vec<String> {
             lines.push(attributes::line(&object.path, attribute));
         }
     }
+    lines.extend(
+        file.dangling
+            .iter()
+            .map(|(path, reason)| format!("L\t{path}\t{reason}")),
+    );
     lines
 }
 

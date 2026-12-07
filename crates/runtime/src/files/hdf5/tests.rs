@@ -302,3 +302,33 @@ fn a_damaged_shape_is_refused_before_memory_is_asked_for() {
          HDF5 object /run1/temp"
     );
 }
+
+#[test]
+fn every_path_a_link_gives_lists_the_object() {
+    // `links.h5` reaches the dataset `a` by hard, soft and cyclic links, and has two soft links
+    // HDF5 cannot follow and an external link (roadmap 1.9.132 and 1.9.133, Neon's 1.9.606 and
+    // 1.9.607).
+    let file = read_file(&fixture("links.h5")).unwrap();
+    let paths: Vec<&str> = file
+        .objects
+        .iter()
+        .map(|object| object.path.as_str())
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "/", "/a", "/g", "/g/a2", "/g/back", "/s", "/s/a2", "/s/back"
+        ]
+    );
+    assert!(file.objects[3].dataset.is_some() && file.objects[6].dataset.is_some());
+    assert_eq!(
+        file.dangling,
+        [
+            ("/outside".to_owned(), "can't open file"),
+            ("/g/sa".to_owned(), "component not found"),
+            ("/nowhere".to_owned(), "component not found"),
+            ("/s/sa".to_owned(), "component not found"),
+        ]
+    );
+    assert!(describe(&file).contains(&"L\t/nowhere\tcomponent not found".to_owned()));
+}

@@ -105,7 +105,7 @@ error: an HDF5 dataset is indexed by integers and slices, found `f64`
    |
 10 |     half: Array[f64, 1] = f["lat"][0.5]
    |                                    ^^^ not an integer
-   = note: for example `dset[...]` or `dset[0, :, ::2]`; other indexes come later under decision 0052
+   = note: for example `dset[...]`, `dset[0, :, ::2]` or `dset[0, ...]`; other indexes come later under decision 0052
 
 error: an HDF5 file is opened to read or made new, so far
   --> main.byn:11:31
