@@ -14,6 +14,7 @@ use super::Body;
 use super::flow::{End, Skip};
 use super::relations;
 use crate::outline::{Base, Kind, outline};
+use std::collections::BTreeMap;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Key, Type, TypeKind};
 
@@ -101,6 +102,7 @@ impl<'db> Body<'db> {
         let entry = self.state.clone();
         let mut ends = Vec::new();
         self.handled.push(caught.concat());
+        self.raised.push(BTreeMap::new());
         if self.block(statement, Role::Body) {
             let first = self.tree.children_with(statement, Role::Body).next();
             let label = "not assigned when the `try` body succeeds";
@@ -113,8 +115,14 @@ impl<'db> Body<'db> {
             });
         }
         self.handled.pop();
+        let raised = self.raised.pop().unwrap_or_default();
         for (handler, errors) in handlers.into_iter().zip(caught) {
             self.state.clone_from(&entry);
+            // The body stopped at a call or `raise` that failed, after the moves before it
+            // (roadmap 1.9.110).
+            for (&binding, &site) in &raised {
+                self.state.moved.entry(binding).or_insert(site);
+            }
             if let Some(name) = self.tree.child(handler, Role::Name) {
                 let ty = match errors.as_slice() {
                     [only] => *only,
@@ -180,6 +188,7 @@ impl<'db> Body<'db> {
         // Inside a `prange` body only a `try` inside the body counts: an error cannot leave a
         // parallel loop (the `parallel` module).
         let parallel = self.parallel.last().map(|parallel| parallel.handled);
+        self.raise_moves(parallel.unwrap_or(0), errors);
         for &error in errors {
             let frames = self
                 .handled
@@ -218,6 +227,22 @@ impl<'db> Body<'db> {
             );
             let label = format!("can fail with `{shown}`");
             self.lowerer.error(node, &message, &label, Some(&hint));
+        }
+    }
+
+    /// Records what is moved here with each enclosing `try`, from the `start`th, that handles
+    /// one of `errors`, which a call or `raise` here can fail with: its handler runs with
+    /// those moved.
+    fn raise_moves(&mut self, start: usize, errors: &[Type<'db>]) {
+        for (frame, handled) in self.raised.iter_mut().zip(&self.handled).skip(start) {
+            let catches = errors.iter().any(|error| {
+                matches!(error.kind(self.db), TypeKind::Unknown) || handled.contains(error)
+            });
+            if catches {
+                for (&binding, &site) in &self.state.moved {
+                    frame.entry(binding).or_insert(site);
+                }
+            }
         }
     }
 

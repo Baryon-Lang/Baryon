@@ -33,7 +33,10 @@ impl Body<'_> {
                 self.return_statement(statement);
                 return false;
             }
-            SyntaxKind::Break | SyntaxKind::Continue => return false,
+            SyntaxKind::Break | SyntaxKind::Continue => {
+                self.jump(statement);
+                return false;
+            }
             SyntaxKind::ExpressionStatement => {
                 if let Some(value) = child(Role::Value) {
                     self.expression(value, None);
