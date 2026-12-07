@@ -54,7 +54,8 @@ units, as the same lines would in Python.
 - **An attribute's type comes from where it goes**: `units: str = dset.attrs["units"]`,
   `version: int = f.attrs["version"]`. A `float` reads an integer attribute too, and an
   `Array[f64, 1]` an attribute of several numbers. Where nothing gives a type, the checker asks
-  for one.
+  for one. An unsigned 64-bit attribute larger than an `int` holds, which h5py gives as a
+  Python `int`, raises `KeyError` where an `int` goes; a `float` reads it.
 - **Errors are h5py's**: a missing object raises `KeyError` with h5py's message,
   `"Unable to synchronously open object (object 'nope' doesn't exist)"`, or
   `component not found` when a group on the way is missing; a missing attribute raises
@@ -145,12 +146,21 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
   h5py decides each from the file when it runs.
 - **`dset.shape` is a `list[int]`**, where h5py gives a tuple of the same lengths, and
   `keys()` gives a `list[str]`, where h5py gives a view of the same names.
-- **A subscript takes `...`, integers and slices.** h5py also takes lists of indices, boolean
-  masks and fields of compound types; those are compile errors so far.
+- **A subscript is `...` alone, or integers and slices.** `dset[...]` reads the whole dataset.
+  A `...` beside an integer or a slice, such as `dset[0, ...]` or `dset[..., -1]`, does not
+  build yet (roadmap 1.9.602): write a `:` for each axis instead, `dset[0, :, :]`, or leave
+  the trailing axes out, `dset[0]`. h5py also takes lists of indices, boolean masks and fields
+  of compound types; those are compile errors so far.
+- **`keys()` and lookups see one hard link to each object, and no soft links.** A file made
+  with h5py that links one dataset or group under two names shows it under one of them, and
+  the other raises `KeyError`; a soft link is left out of `keys()` and `in`, and looking it up
+  raises `KeyError` (roadmap 1.9.606 and 1.9.607). A file Baryon writes has neither.
 
 ## Not built yet
 
-The mode `"a"`, which decision 0052 does not offer yet, comes later. Datasets of strings,
+The mode `"a"`, which decision 0052 does not offer yet, comes later. A `...` beside another
+index, a second hard link to an object and soft links come later too, as
+[the differences from h5py](#differences-from-h5py) say. Datasets of strings,
 compound types, enums, references and variable-length data, external and virtual datasets, the
 szip, LZF and Blosc filters, an extensible array's paged blocks (past about 100,000 chunks along
 the growing axis), scalar datasets read as `dset[()]` come later. NetCDF-4 files open with

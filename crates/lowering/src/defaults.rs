@@ -12,7 +12,7 @@
 use crate::builder::Builder;
 use crate::constants::DefaultArgument;
 use diagnostics::Diagnostic;
-use mir::{Argument, Body, Callee, Local, Operand, Place, Rvalue, TerminatorKind};
+use mir::{Argument, Body, Callee, Operand, Place, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Mode, Type, TypeDb, TypeKind};
 
@@ -106,8 +106,7 @@ impl<'db> Builder<'db> {
     /// made.
     pub(crate) fn default_body(&mut self, default: NodeId) {
         self.enter();
-        let returns = self.local_type(Local::RETURN);
-        self.write(Place::from(Local::RETURN), returns, default);
+        self.return_value(default);
         self.leave(default);
         self.terminate(TerminatorKind::Return, default);
     }

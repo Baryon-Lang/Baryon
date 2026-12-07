@@ -67,6 +67,21 @@ for libver, name in [("earliest", "earliest.h5"), ("latest", "latest.h5")]:
         fill(f)
 ```
 
+## Unsigned attributes
+
+`unsigned.h5` holds two `uint64` attributes of the root group: `small`, 7, and `big`,
+2 ** 63 + 123, which h5py reads as a Python `int` and an `int` (a 64-bit signed integer) cannot
+hold. It was written in this directory with:
+
+```python
+import h5py
+import numpy as np
+
+with h5py.File("unsigned.h5", "w") as f:
+    f.attrs["small"] = np.uint64(7)
+    f.attrs["big"] = np.uint64(2**63 + 123)
+```
+
 ## Writing
 
 `writes.txt` holds the scenarios of the HDF5 writer's tests (`files::hdf5::writing` in the

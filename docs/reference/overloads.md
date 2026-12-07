@@ -52,3 +52,10 @@ error: `"RK54"` is not a `method` that `solve_ivp` takes
   |                                                       ^^^^^^ not one of the listed values
   = note: `method` takes "RK45", "DOP853"
 ```
+
+Generic overloads may also be told apart by a required keyword: a keyword-only parameter with no
+default ([decision 0067](../decisions/0067-library-overloading.md), amendment of 2026-12-05 for
+card 86). Two generic overloads may share a name when one has a required keyword the other
+lacks. `optimize.newton` runs the secant method, Newton's method or Halley's method this way:
+a call that names `fprime=` fits only Newton's overload, one that names `fprime=` and
+`fprime2=` only Halley's, and one that names neither only the secant's.

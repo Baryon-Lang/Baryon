@@ -36,7 +36,8 @@ def _bit(rc: InOut[Range], data: Array[u8, 1], probs: InOut[Array[i32, 1]], inde
     """Decodes one bit with the adaptive probability `probs[index]` and updates it."""
     if rc.range < 16777216:
         rc.range = (rc.range << 8) & 0xFFFFFFFF
-        rc.code = ((rc.code << 8) | _byte(rc, data)) & 0xFFFFFFFF
+        byte = _byte(rc, data)
+        rc.code = ((rc.code << 8) | byte) & 0xFFFFFFFF
     prob = int(probs[index])
     bound = (rc.range >> 11) * prob
     if rc.code < bound:
@@ -78,7 +79,8 @@ def _direct(rc: InOut[Range], data: Array[u8, 1], bits: int) -> int:
     for _ in range(bits):
         if rc.range < 16777216:
             rc.range = (rc.range << 8) & 0xFFFFFFFF
-            rc.code = ((rc.code << 8) | _byte(rc, data)) & 0xFFFFFFFF
+            byte = _byte(rc, data)
+            rc.code = ((rc.code << 8) | byte) & 0xFFFFFFFF
         rc.range = rc.range >> 1
         bit = 0
         if rc.code >= rc.range:
@@ -244,7 +246,8 @@ def start_range(rc: InOut[Range], data: Array[u8, 1]) -> int:
     first = _byte(rc, data)
     rc.code = 0
     for _ in range(4):
-        rc.code = (rc.code << 8) | _byte(rc, data)
+        byte = _byte(rc, data)
+        rc.code = (rc.code << 8) | byte
     rc.range = 0xFFFFFFFF
     if rc.ended or rc.over:
         return 2 if rc.over else 1
@@ -257,7 +260,8 @@ def finish_range(rc: InOut[Range], data: Array[u8, 1]) -> bool:
     """Whether the range decoder ended cleanly: its last bytes read, and its code 0."""
     if rc.range < 16777216:
         rc.range = (rc.range << 8) & 0xFFFFFFFF
-        rc.code = ((rc.code << 8) | _byte(rc, data)) & 0xFFFFFFFF
+        byte = _byte(rc, data)
+        rc.code = ((rc.code << 8) | byte) & 0xFFFFFFFF
     return rc.code == 0
 
 

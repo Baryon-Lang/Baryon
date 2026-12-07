@@ -113,7 +113,7 @@ error: `Array[str, 1]` cannot be indexed by `Array[f64, 1]`
    |
 12 |     part = names[Array([1.5])]
    |            ^^^^^^^^^^^^^^^^^^^ not a choice of elements
-   = note: a rank-1 `Array` takes one rank-1 array: a mask of `bool`s, `a[a > 0.0]`, or `i64` positions, `a[order]`
+   = note: an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a rank-1 mask or `i64` positions choosing along its first axis, `a[order]`
 
 error: an array of `str` has one dimension, so it takes one index
   --> main.byn:13:12

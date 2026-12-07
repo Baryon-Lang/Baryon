@@ -1,55 +1,63 @@
-//! `Array.concatenate([a, b, …])` and `Array.stack([a, b, …])` (roadmap 1.14.9): `NumPy`'s
-//! `concatenate` and `stack` of rank-1 arrays, called through `Array` as every `NumPy`
-//! function that makes an array is (decision 0043).
+//! `Array.concatenate([a, b, …], axis=k)` and `Array.stack([a, b, …], axis=k)`: `NumPy`'s
+//! `concatenate` and `stack`, of rank-1 arrays (roadmap 1.14.9) and of any rank with an axis
+//! (1.14.15), called through `Array` as every `NumPy` function that makes an array is
+//! (decision 0043).
 //!
 //! The arrays are written out in a list, as the frames of `concat` are, and only read: the
 //! list is never built, so no array moves into it and each can be used afterwards. They have
 //! one element type, a number type or `bool`, since Baryon mixes no element types on its own;
-//! `astype` converts one first. `concatenate` gives an array of the same type, and `stack` a
-//! matrix with one row for each array.
+//! `astype` converts one first, and one rank, as `NumPy` requires. `concatenate` gives an array
+//! of the same type, joined along an existing axis, and `stack` one of a rank more, with a new
+//! axis whose length is the number of arrays. The axis is a constant, as for `a.sum(axis=k)`,
+//! 0 when it is not given; the lengths along the other axes are checked when the program runs.
 
 use crate::body::calls::Arguments;
 use crate::body::{Body, relations};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
+/// What the axis of `concatenate` and `stack` is, for messages.
+const JOIN_AXIS: &str = "the axis is a constant whole number, such as \
+                         `Array.concatenate([a, b], axis=1)`";
+
 impl<'db> Body<'db> {
     /// The call `node` of `Array.concatenate` or `Array.stack`, the function `name`: the type
-    /// of the first array of its list, or a matrix of its elements, after checking that every
-    /// item is a rank-1 array of numbers or `bool`s of that same type.
+    /// of the first array of its list, or an array of its elements of a rank more, after
+    /// checking that every item is an array of numbers or `bool`s of that same type and that
+    /// the axis, if one is given, is a constant within the result's rank.
     pub(super) fn array_joined(
         &mut self,
         node: NodeId,
         name: &str,
         arguments: &Arguments,
     ) -> Type<'db> {
-        let list = match (arguments.positional.as_slice(), arguments.keywords.len()) {
-            (&[list], 0) if self.tree.kind(list) == SyntaxKind::List => list,
-            _ => {
-                // The arrays of a list are read here too, so that none is reported as moved.
-                let given = arguments.positional.iter().copied();
-                let given = given.chain(arguments.keywords.iter().map(|&(_, value)| value));
-                for argument in given.collect::<Vec<_>>() {
-                    if self.tree.kind(argument) == SyntaxKind::List {
-                        let items: Vec<NodeId> =
-                            self.tree.children_with(argument, Role::Item).collect();
-                        for item in items {
-                            self.expression(item, None);
-                        }
-                    } else {
-                        self.expression(argument, None);
+        let Some((list, axis)) = self.joined_arguments(arguments) else {
+            // The arrays of a list are read here too, so that none is reported as moved.
+            let given = arguments.positional.iter().copied();
+            let given = given.chain(arguments.keywords.iter().map(|&(_, value)| value));
+            for argument in given.collect::<Vec<_>>() {
+                if self.tree.kind(argument) == SyntaxKind::List {
+                    let items: Vec<NodeId> =
+                        self.tree.children_with(argument, Role::Item).collect();
+                    for item in items {
+                        self.expression(item, None);
                     }
+                } else {
+                    self.expression(argument, None);
                 }
-                let message =
-                    format!("`Array.{name}` takes the arrays to join, written out in a list");
-                let hint = format!("for example `Array.{name}([a, b])`; `axis=` is not built");
-                return self
-                    .lowerer
-                    .error(node, &message, "wrong arguments", Some(&hint));
             }
+            let message = format!("`Array.{name}` takes the arrays to join, written out in a list");
+            let hint =
+                format!("for example `Array.{name}([a, b])` or `Array.{name}([a, b], axis=1)`");
+            return self
+                .lowerer
+                .error(node, &message, "wrong arguments", Some(&hint));
         };
         let items: Vec<NodeId> = self.tree.children_with(list, Role::Item).collect();
         if items.is_empty() {
+            if let Some(axis) = axis {
+                self.expression(axis, None);
+            }
             let message = format!("`Array.{name}` needs at least one array");
             return self.lowerer.error(list, &message, "no arrays", None);
         }
@@ -63,12 +71,12 @@ impl<'db> Body<'db> {
             }
             let joins = matches!(
                 found.kind(self.db),
-                TypeKind::Array { element, rank: 1 }
+                TypeKind::Array { element, .. }
                     if matches!(element.kind(self.db), TypeKind::Primitive(_))
             );
             if !joins {
                 let message = format!(
-                    "`Array.{name}` joins rank-1 arrays of numbers, found `{}`",
+                    "`Array.{name}` joins arrays of numbers or `bool`s, found `{}`",
                     self.show(found)
                 );
                 self.lowerer.error(item, &message, "not joined", None);
@@ -80,27 +88,109 @@ impl<'db> Body<'db> {
                 continue;
             };
             if found != first {
-                let message = format!(
-                    "`Array.{name}` joins arrays of one element type: this array is `{}`, the \
-                     first is `{}`",
-                    self.show(found),
-                    self.show(first)
-                );
-                self.lowerer.error(
-                    item,
-                    &message,
-                    "another element type",
-                    Some("convert one first, as in `b.astype(f64)`"),
-                );
+                self.joined_mismatch(item, name, found, first);
                 complete = false;
             }
         }
-        match first.map(|first| (first, first.kind(self.db))) {
-            Some((first, _)) if complete && name == "concatenate" => first,
-            Some((_, &TypeKind::Array { element, .. })) if complete => {
-                Type::new(self.db, TypeKind::Array { element, rank: 2 })
+        let joined = first
+            .filter(|_| complete)
+            .and_then(|first| match first.kind(self.db) {
+                &TypeKind::Array { element, rank } => Some((first, element, rank)),
+                _ => None,
+            });
+        let Some((first, element, rank)) = joined else {
+            if let Some(axis) = axis {
+                self.expression(axis, None);
             }
-            _ => self.lowerer.unknown(),
+            return self.lowerer.unknown();
+        };
+        self.joined_type(name, (first, element, rank), axis)
+    }
+
+    /// The list of arrays and the axis argument, if there is one, of `Array.concatenate` or
+    /// `Array.stack`: the list written out, then the axis as a second argument or `axis=`.
+    /// `None` for any other arguments.
+    fn joined_arguments(&self, arguments: &Arguments) -> Option<(NodeId, Option<NodeId>)> {
+        let found = match (
+            arguments.positional.as_slice(),
+            arguments.keywords.as_slice(),
+        ) {
+            (&[list], []) => Some((list, None)),
+            (&[list, axis], []) => Some((list, Some(axis))),
+            (&[list], &[(keyword, axis)]) if self.tree.text(keyword, self.text) == "axis" => {
+                Some((list, Some(axis)))
+            }
+            _ => None,
+        };
+        found.filter(|&(list, _)| self.tree.kind(list) == SyntaxKind::List)
+    }
+
+    /// The type `Array.{name}` gives for arrays of type `first`, of `element`s and `rank`,
+    /// after checking `axis`, if one is given, against the result's rank: `first` for
+    /// `concatenate`, and an array of a rank more for `stack`.
+    fn joined_type(
+        &mut self,
+        name: &str,
+        (first, element, rank): (Type<'db>, Type<'db>, u32),
+        axis: Option<NodeId>,
+    ) -> Type<'db> {
+        let result_rank = if name == "stack" { rank + 1 } else { rank };
+        if let Some(axis) = axis {
+            let count = i64::from(result_rank);
+            let shown = if name == "stack" {
+                format!("`Array.stack` of arrays of rank {rank}, whose result has {count} axes")
+            } else {
+                format!("arrays of rank {rank}")
+            };
+            if let Err(failed) = self.constant_axis(axis, count, &shown, JOIN_AXIS) {
+                return failed;
+            }
+        }
+        if name == "concatenate" {
+            first
+        } else {
+            Type::new(
+                self.db,
+                TypeKind::Array {
+                    element,
+                    rank: result_rank,
+                },
+            )
         }
     }
+
+    /// Reports that the array `item` of `Array.{name}`, of type `found`, is not of the first
+    /// array's type, `first`: another rank, or another element type.
+    fn joined_mismatch(&mut self, item: NodeId, name: &str, found: Type<'db>, first: Type<'db>) {
+        let rank = |ty: Type<'db>| match ty.kind(self.db) {
+            TypeKind::Array { rank, .. } => *rank,
+            _ => 0,
+        };
+        let (found_rank, first_rank) = (rank(found), rank(first));
+        if found_rank != first_rank {
+            let message = format!(
+                "`Array.{name}` joins arrays of one rank: this array has rank {found_rank}, the \
+                 first has rank {first_rank}"
+            );
+            self.lowerer
+                .error(item, &message, "another rank", Some(NUMPY_RANKS));
+            return;
+        }
+        let message = format!(
+            "`Array.{name}` joins arrays of one element type: this array is `{}`, the first is \
+             `{}`",
+            self.show(found),
+            self.show(first)
+        );
+        self.lowerer.error(
+            item,
+            &message,
+            "another element type",
+            Some("convert one first, as in `b.astype(f64)`"),
+        );
+    }
 }
+
+/// The hint for arrays of different ranks.
+const NUMPY_RANKS: &str = "`NumPy` raises `ValueError` there too; `Array.stack` adds an axis, and \
+                           `m[0, :]` takes a row of a matrix";

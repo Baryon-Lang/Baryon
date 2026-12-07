@@ -21,25 +21,30 @@ def rk4_step[S: VectorSpace](derivative: Callable[[f64, S], S], t: f64, state: S
 
 Generics are compiled once per set of type arguments used (monomorphized), as in Rust and C++, so
 they cost nothing at run time. A type argument is never written at the call; the compiler infers it
-from the arguments. Each type parameter takes the type of the first argument that fixes it, reading
-left to right and number literals last, so `largest(x, 0)` with `x: f32` makes the `0` an `f32`.
-Every other argument must then have the same type: `largest(x, n)` with `x: f64` and `n: i64` is an
-error, as in non-generic code. A generic struct is built the same way: `Pair(1.5, 2.5)` is a
-`Pair[f64]`. Its type arguments may also be written, as on a class function, and the arguments
-are then checked against them: `Box[f64]([])` is a `Box` with an empty `list[f64]`, and
-`Pair[f64](1, 2)` makes its literals `f64`
-([decision 0066](../decisions/0066-converting-to-and-naming-type-parameters.md)). A written
-type argument must satisfy its parameter's bound, as an inferred one must, wherever it is written:
-`p: Pair[str]`, `Pair[str].both("a")` and `Pair[str]("a", "b")` are each an error for
-`class Pair[T: Number]`. Type arguments are never taken from an annotation, so
-`c: Box[f64] = Box([])` is an error. A built-in constructor takes none written:
-`Array[f64, 1]([1.0])` and `DataFrame[Trade]({...})` are errors, and the type goes on the
-variable instead, `a: Array[i64 | None, 1] = Array([10, None])`. A call whose
-arguments leave a type parameter unfixed, such as `make()` for `def make[T]() -> list[T]`, is an
-error too. A `None` passed for a `T | None` fixes `T` only when no other argument
-does: `pick(None, 3)` with `def pick[T: Number](a: T | None, b: T | None)` takes `T` from the
-`3`. When only `None` fixes it, `T` is the type `None`, and `T | None` is then `None`, since
-a union's repeats do not matter: `show(None)` for `def show[T](x: T | None)` builds.
+from the arguments:
+
+- **The first argument that fixes a type parameter decides it**, reading left to right and number
+  literals last, so `largest(x, 0)` with `x: f32` makes the `0` an `f32`. Every other argument
+  must then have the same type: `largest(x, n)` with `x: f64` and `n: i64` is an error, as in
+  non-generic code.
+- **A generic struct is built the same way:** `Pair(1.5, 2.5)` is a `Pair[f64]`.
+- **A struct's type arguments may also be written**, as on a class function, and the arguments
+  are then checked against them: `Box[f64]([])` is a `Box` with an empty `list[f64]`, and
+  `Pair[f64](1, 2)` makes its literals `f64`
+  ([decision 0066](../decisions/0066-converting-to-and-naming-type-parameters.md)).
+- **A written type argument must satisfy its parameter's bound**, as an inferred one must,
+  wherever it is written: `p: Pair[str]`, `Pair[str].both("a")` and `Pair[str]("a", "b")` are
+  each an error for `class Pair[T: Number]`.
+- **Type arguments are never taken from an annotation**, so `c: Box[f64] = Box([])` is an error.
+- **A built-in constructor takes none written:** `Array[f64, 1]([1.0])` and
+  `DataFrame[Trade]({...})` are errors, and the type goes on the variable instead,
+  `a: Array[i64 | None, 1] = Array([10, None])`.
+- **A type parameter no argument fixes is an error**, such as `make()` for
+  `def make[T]() -> list[T]`.
+- **A `None` passed for a `T | None` fixes `T` only when no other argument does:**
+  `pick(None, 3)` with `def pick[T: Number](a: T | None, b: T | None)` takes `T` from the `3`.
+  When only `None` fixes it, `T` is the type `None`, and `T | None` is then `None`, since a
+  union's repeats do not matter: `show(None)` for `def show[T](x: T | None)` builds.
 
 A generic function's body is compiled once for all its type arguments, so for now it cannot
 show four kinds of value whose text the library writes: a frame, an array with missing values,
@@ -76,20 +81,24 @@ print(Pair.total(p))        # 3.0, the same as p.total()
 ```
 
 Inside a generic function, a type parameter is its own type: a `T` matches only `T`, and only the
-operations its bound allows apply to it. Under `Number` or `Float` it converts one real number,
-an integer or a float of any width, as the number type it stands for would: `T(len(xs))` is
-`f32(len(xs))` in the `f32` copy, and `T(n)` panics in the `i8` copy where `i8(n)` would
-([decision 0066](../decisions/0066-converting-to-and-naming-type-parameters.md)). Under any other
-bound `T(0)` is an error. The reverse, a number conversion of a `T`'s value such as `f64(x)`,
-is not built yet and is a compile error; convert the other value to `T` instead, as in
-`x * T(k)`. A type parameter has no methods but its trait's, with one exception: under any
-bound, `x.copy()` on a `T` makes a new value that owns memory of its own (the 0066 amendment).
-Each copy for a type argument copies as that type does: a copy type is the value itself, a
-`str`, a list of copy types or `str`s and an array of copy types are new ones, and a struct
-that defines its own `copy` method calls it. A call that makes `T` a type with no copy, such
-as a tuple, a `T | None` or a struct without its own `copy`, is an error at that call, and so
-is one that makes it a `dict`, a frame, a text array, an array with missing values, a `Path` or
-a list of lists, which are not copied through a type parameter yet (idea I.76):
+operations its bound allows apply to it.
+
+- **Converting to `T`.** Under `Number` or `Float`, `T` converts one real number, an integer or
+  a float of any width, as the number type it stands for would: `T(len(xs))` is `f32(len(xs))`
+  in the `f32` copy, and `T(n)` panics in the `i8` copy where `i8(n)` would
+  ([decision 0066](../decisions/0066-converting-to-and-naming-type-parameters.md)). Under any
+  other bound `T(0)` is an error.
+- **Converting from `T`.** A number conversion of a `T`'s value, such as `f64(x)`, is not built
+  yet and is a compile error; convert the other value to `T` instead, as in `x * T(k)`.
+- **Methods.** A type parameter has no methods but its trait's, with one exception: under any
+  bound, `x.copy()` on a `T` makes a new value that owns memory of its own (the 0066 amendment).
+- **What `copy` does.** Each copy for a type argument copies as that type does: a copy type is
+  the value itself, a `str`, a list of copy types or `str`s and an array of copy types are new
+  ones, and a struct that defines its own `copy` method calls it.
+- **What cannot be copied.** A call that makes `T` a type with no copy, such as a tuple, a
+  `T | None` or a struct without its own `copy`, is an error at that call. So is one that makes
+  it a `dict`, a frame, a text array, an array with missing values, a `Path` or a list of
+  lists, which are not copied through a type parameter yet (idea I.76).
 
 ```python
 def last[T](xs: list[T]) -> T:

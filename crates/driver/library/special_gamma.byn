@@ -354,6 +354,10 @@ def psi(x: f64) -> f64:
     if x < 0.0:
         if is_integer(x):
             return nan
+        if x > -1.0e-17:
+            # ψ(x) = ψ(1 + x) − 1/x, where 1 + x rounds to 1 at no cost next to 1/x; the
+            # reflection below would give −∞ + ∞ when 1/x overflows.
+            return psi(1.0 + x) - 1.0 / x
         return psi(-x) - 1.0 / x - pi * cospi(x) / sinpi(x)
     if x < 1.0:
         return psi(x + 1.0) - 1.0 / x

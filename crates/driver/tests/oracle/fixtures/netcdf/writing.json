@@ -1,0 +1,349 @@
+{
+  "append_mode": {
+    "dimensions": {
+      "x": {
+        "size": 3,
+        "unlimited": false
+      },
+      "y": {
+        "size": 2,
+        "unlimited": false
+      }
+    },
+    "file": {
+      "fnv1a64": "4beb43c5009dc6e2",
+      "sha256": "c1823d480561a2ca2d8fb41598c7f52ae9cd346f40e28d2c74f7194a6a4f08e4",
+      "size": 244
+    },
+    "ncattrs": [
+      "origin"
+    ],
+    "variables": {
+      "u": {
+        "dimensions": [
+          "x"
+        ],
+        "dtype": "int32",
+        "hex": "0a000000140000001e000000",
+        "shape": [
+          3
+        ],
+        "stored_dtype": "int32"
+      },
+      "v": {
+        "dimensions": [
+          "x",
+          "y"
+        ],
+        "dtype": "float64",
+        "hex": "000000000000f83f00000000000004c00000000000000840000000000000124000000000000015c00000000000000000",
+        "shape": [
+          3,
+          2
+        ],
+        "stored_dtype": "float64"
+      }
+    }
+  },
+  "attrs_edge": {
+    "dimensions": {
+      "x": {
+        "size": 2,
+        "unlimited": false
+      }
+    },
+    "file": {
+      "fnv1a64": "4162cab0752d72ba",
+      "sha256": "7757ef83526fbe43c6083bed1c7aeffd15f4053ead57615824beab1a63132b3c",
+      "size": 236
+    },
+    "ncattrs": [
+      "empty",
+      "unicode",
+      "tab_nl",
+      "over"
+    ],
+    "variables": {
+      "v": {
+        "dimensions": [
+          "x"
+        ],
+        "dtype": "float64",
+        "hex": "000000000000f43f00000000000004c0",
+        "shape": [
+          2
+        ],
+        "stored_dtype": "float64"
+      }
+    }
+  },
+  "cdf2_filled": {
+    "dimensions": {
+      "t": {
+        "size": 2,
+        "unlimited": true
+      },
+      "x": {
+        "size": 3,
+        "unlimited": false
+      }
+    },
+    "file": {
+      "fnv1a64": "56c30a7ee7effc92",
+      "sha256": "f1f4dd83aba2d4c724fd3e5982d9e27cdf50c888b8a632b165bfe21ab38f3500",
+      "size": 292
+    },
+    "ncattrs": [],
+    "variables": {
+      "a": {
+        "dimensions": [
+          "t",
+          "x"
+        ],
+        "dtype": "int16",
+        "hex": "018001800180018001800180",
+        "shape": [
+          2,
+          3
+        ],
+        "stored_dtype": "int16"
+      },
+      "b": {
+        "dimensions": [
+          "t"
+        ],
+        "dtype": "int8",
+        "hex": "8181",
+        "shape": [
+          2
+        ],
+        "stored_dtype": "int8"
+      },
+      "c": {
+        "dimensions": [
+          "x"
+        ],
+        "dtype": "int16",
+        "hex": "018001800180",
+        "shape": [
+          3
+        ],
+        "stored_dtype": "int16"
+      },
+      "d": {
+        "dimensions": [
+          "t"
+        ],
+        "dtype": "float64",
+        "hex": "000000000000f03f0000000000000040",
+        "shape": [
+          2
+        ],
+        "stored_dtype": "float64"
+      }
+    }
+  },
+  "classic_written": {
+    "dimensions": {
+      "t": {
+        "size": 1,
+        "unlimited": true
+      },
+      "x": {
+        "size": 3,
+        "unlimited": false
+      }
+    },
+    "file": {
+      "fnv1a64": "724c26e27883cf29",
+      "sha256": "e6e58b3547920aad385c76c5e21ea9dec34e66168d8777e1a652efef3e67316f",
+      "size": 260
+    },
+    "ncattrs": [
+      "n",
+      "x",
+      "s"
+    ],
+    "variables": {
+      "v": {
+        "dimensions": [
+          "t",
+          "x"
+        ],
+        "dtype": "int16",
+        "hex": "010002000300",
+        "shape": [
+          1,
+          3
+        ],
+        "stored_dtype": "int16"
+      },
+      "w": {
+        "dimensions": [
+          "x"
+        ],
+        "dtype": "float32",
+        "hex": "0000f07c0000f07c0000f07c",
+        "shape": [
+          3
+        ],
+        "stored_dtype": "float32"
+      },
+      "z": {
+        "dimensions": [
+          "t"
+        ],
+        "dtype": "float64",
+        "hex": "0000000000009e47",
+        "shape": [
+          1
+        ],
+        "stored_dtype": "float64"
+      }
+    }
+  },
+  "rows_slices": {
+    "dimensions": {
+      "t": {
+        "size": 3,
+        "unlimited": true
+      },
+      "x": {
+        "size": 3,
+        "unlimited": false
+      }
+    },
+    "file": {
+      "fnv1a64": "72a020adeb419bc4",
+      "sha256": "00bc0ec7de3e0eb66077518e4d8797c67d02ca3b731726ac6a6adf8051d0ba4f",
+      "size": 168
+    },
+    "ncattrs": [],
+    "variables": {
+      "a": {
+        "dimensions": [
+          "t",
+          "x"
+        ],
+        "dtype": "int16",
+        "hex": "070001800800018001800180040005000600",
+        "shape": [
+          3,
+          3
+        ],
+        "stored_dtype": "int16"
+      },
+      "b": {
+        "dimensions": [
+          "t"
+        ],
+        "dtype": "int8",
+        "hex": "818181",
+        "shape": [
+          3
+        ],
+        "stored_dtype": "int8"
+      }
+    }
+  },
+  "rplus_mode": {
+    "dimensions": {
+      "x": {
+        "size": 4,
+        "unlimited": false
+      }
+    },
+    "file": {
+      "fnv1a64": "ea8fce77ce9aafa3",
+      "sha256": "9508367faa62ac20f1e1b5d375266d6857394e479fc74dcce6f39ac0fdc2796d",
+      "size": 120
+    },
+    "ncattrs": [
+      "edited"
+    ],
+    "variables": {
+      "v": {
+        "dimensions": [
+          "x"
+        ],
+        "dtype": "float32",
+        "hex": "0000803f0000a4410000f24100008040",
+        "shape": [
+          4
+        ],
+        "stored_dtype": "float32"
+      }
+    }
+  },
+  "scaled_write": {
+    "dimensions": {
+      "x": {
+        "size": 5,
+        "unlimited": false
+      }
+    },
+    "file": {
+      "fnv1a64": "6c177f284673b1d2",
+      "sha256": "24e7d2f9a96c050d50bd00ceee4c256448fd71518b2a7ffe1b3e080c97e487e6",
+      "size": 156
+    },
+    "ncattrs": [],
+    "variables": {
+      "temp": {
+        "dimensions": [
+          "x"
+        ],
+        "dtype": "float64",
+        "hex": "6666666666c27040666666666612714066666666663a71406666666666b271406666666666727040",
+        "shape": [
+          5
+        ],
+        "stored_dtype": "int16"
+      }
+    }
+  },
+  "slices_extra": {
+    "dimensions": {
+      "t": {
+        "size": 5,
+        "unlimited": true
+      },
+      "x": {
+        "size": 4,
+        "unlimited": false
+      }
+    },
+    "file": {
+      "fnv1a64": "8c9413a39cb51aca",
+      "sha256": "ec308a2474de7fb16c4fd9fbde84be045c9f224397216097446d49731d9fa7bb",
+      "size": 232
+    },
+    "ncattrs": [],
+    "variables": {
+      "fixed": {
+        "dimensions": [
+          "x"
+        ],
+        "dtype": "int32",
+        "hex": "01000000140000000300000028000000",
+        "shape": [
+          4
+        ],
+        "stored_dtype": "int32"
+      },
+      "rec": {
+        "dimensions": [
+          "t",
+          "x"
+        ],
+        "dtype": "int32",
+        "hex": "010000800100008001000080010000800a000000140000001e00000028000000320000003c00000046000000500000005a000000640000006e0000007800000001000000020000000300000004000000",
+        "shape": [
+          5,
+          4
+        ],
+        "stored_dtype": "int32"
+      }
+    }
+  }
+}

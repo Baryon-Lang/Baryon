@@ -4,6 +4,7 @@
 use super::chunks::{Grid, chunks};
 use super::cursor::{Failure, Source, UNDEFINED};
 use super::selection::{Axis, count, inside, select};
+use super::writing::fletcher32;
 use super::{Dataset, Datatype, Filter, Hdf5, Layout};
 use crate::files::fits::Pixel;
 use crate::files::netcdf::{Item, SubscriptFailure};
@@ -397,13 +398,7 @@ fn fletcher(mut bytes: Vec<u8>) -> Result<Vec<u8>, Failure> {
         bytes[split + 3],
     ];
     bytes.truncate(split);
-    let (mut first, mut second) = (0_u32, 0_u32);
-    for pair in bytes.chunks(2) {
-        let word = (u32::from(pair[0]) << 8) | pair.get(1).map_or(0, |&low| u32::from(low));
-        first = (first + word) % 65535;
-        second = (second + first) % 65535;
-    }
-    let sum = ((second << 16) | first).to_le_bytes();
+    let sum = fletcher32(&bytes).to_le_bytes();
     let swapped = [sum[1], sum[0], sum[3], sum[2]];
     if stored == sum || stored == swapped {
         Ok(bytes)

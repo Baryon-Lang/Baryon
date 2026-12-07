@@ -1,14 +1,15 @@
-//! Differential oracle test suites (`docs/agent-lanes.md`, roadmap `3.100`).
+//! Oracle differential test target (`crates/driver/tests/oracle/`, `docs/agent-lanes.md`).
 //!
-//! Cargo builds `crates/driver/tests/oracle/` as the standalone integration test target
-//! `oracle`, running compiled Baryon programs against pre-computed reference outputs from
-//! trusted scientific Python libraries (`h5py`, `pyarrow`, `SciPy`, `mpmath`).
-//!
-//! CI runs without Python; generator scripts and pinned library versions live beside each suite's
-//! committed fixtures under `crates/driver/tests/oracle/fixtures/`. Any genuine bug uncovered
-//! against an oracle is recorded in the suite's `KNOWN` table alongside a `1.9.500`–`1.9.999`
-//! roadmap bug row rather than being skipped or loosened.
+//! Compiles and runs Baryon programs via `baryon build` against pre-computed reference fixtures
+//! generated from trusted libraries (`NumPy`, `SciPy`, `mpmath`, `pyarrow`, `h5py`, `netCDF4`,
+//! and `astropy.io.fits`). Discrepancies awaiting fixes in Claude's lane are recorded in each
+//! suite's `KNOWN` slice and verified through [`known::assert_oracle_results`].
 
+mod arrays;
 mod harness;
+mod hdf5;
 mod integrate;
 mod known;
+mod netcdf;
+mod parquet;
+mod special;

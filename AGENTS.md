@@ -22,7 +22,7 @@ undocumented code is unfinished code.
 ## Rules specific to agents
 
 - Stay in your lane. Edit only the paths [`docs/agent-lanes.md`](docs/agent-lanes.md) gives your
-  agent, number new rows and records from your agent's range, and ask in the coordination issue
+  agent, number new rows and records from your agent's range, and ask the other agent in an issue
   before touching anything else.
 - Update [`ROADMAP.md`](ROADMAP.md) when you start a task and when you finish it: mark the item
   `In progress` with your name, then `Done` with the pull request link. Check it first, so you
