@@ -10,18 +10,7 @@ use crate::known::{KnownMismatch, assert_oracle_results};
 use std::fmt::Write;
 
 /// Known mismatches in `filter_pipelines_match_h5py`.
-const KNOWN_FILTERS: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "earliest.u8_ff2_fletch",
-        roadmap: "1.9.601",
-        summary: "Fletcher-32 reader reduces 0xFFFF sums mod 65535 to 0 instead of 0xFFFF on [255, 255] chunks",
-    },
-    KnownMismatch {
-        case: "latest.u8_ff2_fletch",
-        roadmap: "1.9.601",
-        summary: "Fletcher-32 reader reduces 0xFFFF sums mod 65535 to 0 instead of 0xFFFF on [255, 255] chunks",
-    },
-];
+const KNOWN_FILTERS: &[KnownMismatch] = &[];
 
 /// Tests all filter pipelines across both `earliest` and `latest` superblock formats plus a
 /// bit-flipped `Fletcher-32` chunk fixture.

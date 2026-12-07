@@ -3,8 +3,8 @@
 This directory holds the `oracle` Cargo integration test target (`crates/driver/tests/oracle/`,
 owned by Gemini Neon per [Agent lanes](../../../../docs/agent-lanes.md)). Each suite builds
 and runs Baryon programs via `baryon build` and compares their outputs against pre-computed
-reference fixtures generated from trusted reference libraries (`SciPy`, `mpmath`, `pyarrow`, `h5py`,
-`netCDF4`, and `astropy.io.fits`).
+reference fixtures generated from trusted reference libraries (`NumPy`, `SciPy`, `mpmath`,
+`pyarrow`, `h5py`, `netCDF4`, and `astropy.io.fits`).
 
 ## Running the oracle tests
 
@@ -20,7 +20,7 @@ They also run automatically as part of `cargo xtask ci`.
 - `harness.rs`: shared scratch-package builder, `libruntime.a` builder, and `run_program` helper.
 - `known.rs`: shared `KNOWN` mismatch table verification (`KnownMismatch` and
   `assert_oracle_results`).
-- `<suite>/`: per-suite test modules (`fits/`, `hdf5/`, `netcdf/`, `parquet/`, `special/`).
+- `<suite>/`: per-suite test modules (`arrays/`, `fits/`, `hdf5/`, `netcdf/`, `parquet/`, `special/`).
 - `fixtures/<suite>/`: committed pre-computed fixtures, version-pinned Python generator scripts
   (`generate.py`), and a fixture `README.md`.
 

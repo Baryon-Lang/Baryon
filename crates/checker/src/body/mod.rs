@@ -84,6 +84,7 @@ mod integrate;
 mod keyword_overloads;
 mod library;
 mod literal_overloads;
+mod loop_moves;
 mod loops;
 mod managers;
 mod math;
@@ -100,6 +101,7 @@ mod optional_arrays;
 mod overload_headers;
 mod overloads;
 mod parallel;
+mod parallel_places;
 mod parameter_conversions;
 mod parameter_copies;
 mod paths;
@@ -112,6 +114,7 @@ mod selection;
 mod shared;
 mod shown_parameters;
 mod spread_calls;
+mod statement_exclusive;
 mod statements;
 mod states;
 mod statistics;
@@ -159,6 +162,8 @@ pub(crate) fn check<'db>(
         locals: BTreeMap::new(),
         state: flow::State::default(),
         handled: Vec::new(),
+        raised: Vec::new(),
+        jumps: Vec::new(),
         caught: Vec::new(),
         bound: BTreeSet::new(),
         modes: BTreeMap::new(),
@@ -172,6 +177,7 @@ pub(crate) fn check<'db>(
         user_loops: BTreeSet::new(),
         parallel: Vec::new(),
         accumulate: Vec::new(),
+        claimed: Vec::new(),
         conditionals: BTreeSet::new(),
         kept: BTreeSet::new(),
         typed: TypedBody::default(),
@@ -229,6 +235,13 @@ struct Body<'db> {
     state: flow::State<'db>,
     /// The error types each enclosing `try` handles, innermost last.
     handled: Vec<Vec<Type<'db>>>,
+    /// For each enclosing `try`, beside `handled`, the variables moved on some path that
+    /// reaches a call or `raise` failing with an error it handles, with where each moved: its
+    /// handlers start with those moved (the `errors` module, roadmap 1.9.110).
+    raised: Vec<BTreeMap<NodeId, NodeId>>,
+    /// What is moved at the `continue`s and `break`s of each enclosing loop, innermost last
+    /// (the `loop_moves` module).
+    jumps: Vec<loop_moves::Jumps>,
     /// The error types each enclosing `except` block caught, innermost last, which a bare
     /// `raise` raises again.
     caught: Vec<Vec<Type<'db>>>,
@@ -269,6 +282,10 @@ struct Body<'db> {
     /// The valid entries of the `accumulate=` argument of the `prange` call just checked,
     /// waiting for its loop to start (the `accumulate` module).
     accumulate: Vec<NodeId>,
+    /// The places changed (`true`) or moved since the current statement began, which the
+    /// `statement_exclusive` module checks against the rest of the statement when it ends
+    /// (decision 0075).
+    claimed: Vec<(NodeId, bool)>,
     /// The conditional expressions of a type that moves, which the `conditionals` module
     /// checks once the body is done.
     conditionals: BTreeSet<NodeId>,

@@ -4,8 +4,8 @@
 
 use super::Builder;
 use mir::{Local, LocalKind, Place, StatementKind};
-use syntax::NodeId;
-use types::{Mode, Type};
+use syntax::{NodeId, Role, SyntaxKind};
+use types::{Mode, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// A new temporary of type `ty`, for the value of `node`.
@@ -22,6 +22,45 @@ impl<'db> Builder<'db> {
         {
             scope.push(local);
         }
+    }
+
+    /// Computes `node` into the temporary `local` and marks it to be dropped when the statement
+    /// ends. A value that can raise part way through being built is marked first, so the error
+    /// drops what was built (roadmap 1.9.108); any other is marked after, the order fusion
+    /// expects.
+    pub(crate) fn build_temporary(&mut self, local: Local, ty: Type<'db>, node: NodeId) {
+        if self.raises_while_built(node) {
+            self.drop_later(local);
+            self.write(Place::from(local), ty, node);
+        } else {
+            self.write(Place::from(local), ty, node);
+            self.drop_later(local);
+        }
+    }
+
+    /// Whether building `node` can raise after part of it is built, as a dict display whose
+    /// second value raises: a call inside it declares errors, or a comprehension in it goes over
+    /// a class's iterator, whose `__next__` may raise. `node` raising itself does not count,
+    /// since a call that fails leaves its destination unwritten.
+    pub(crate) fn raises_while_built(&self, node: NodeId) -> bool {
+        self.tree
+            .children(node)
+            .any(|child| self.raises_within(child))
+    }
+
+    /// Whether computing `node`, or anything inside it, can raise: see
+    /// [`raises_while_built`](Self::raises_while_built).
+    fn raises_within(&self, node: NodeId) -> bool {
+        let over_class = || {
+            self.tree.kind(node) == SyntaxKind::Comprehension
+                && self
+                    .tree
+                    .child(node, Role::Iterator)
+                    .is_some_and(|iterator| {
+                        matches!(self.ty(iterator).kind(self.db), TypeKind::Struct(_))
+                    })
+        };
+        !self.typed.errors(node).is_empty() || over_class() || self.raises_while_built(node)
     }
 
     /// Starts a statement, or a condition, whose owning temporaries are dropped when it ends.

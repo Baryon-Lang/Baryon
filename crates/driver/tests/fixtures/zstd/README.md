@@ -43,6 +43,12 @@ frames["reserved.zst"] = bytes(reserved)
 window = bytearray(frames["unsized.zst"])
 window[5] = 0x90
 frames["window.zst"] = bytes(window)
+# A damaged frame whose Huffman weights number 255 before the last one is implied: Python
+# refuses it, and a reader that counted one too many read past its table of 256.
+frames["weights.zst"] = bytes.fromhex(
+    "28b52ffd00004d010012800924103f00000000000000000000000000000000000000000000000000"
+    "00000000000000010101"
+)
 for name, frame in frames.items():
     with open(name, "wb") as file:
         file.write(frame)

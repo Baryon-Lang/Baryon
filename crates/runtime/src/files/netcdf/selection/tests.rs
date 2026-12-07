@@ -173,3 +173,18 @@ fn a_slices_count_is_the_number_of_positions_it_lists() {
         i64::MAX.unsigned_abs()
     );
 }
+
+#[test]
+fn a_count_past_an_arrays_length_is_refused() {
+    // Four axes of 65536 hold 2^64 values, a count that wraps to 0 in a `usize`: the result's
+    // memory would be empty while its shape says 2^64 (roadmap 1.9.114, Neon's 1.9.965).
+    let names = ["a", "b", "c", "d"];
+    let refused = select("v", &[], (&names, &[65536; 4]), false, None).unwrap_err();
+    assert!(matches!(
+        refused,
+        Refusal::Data(message)
+            if message == "the values picked of the NetCDF variable v are more than an array can hold"
+    ));
+    // Three of them, 2^48 values, can be counted; reading them is a matter of memory.
+    assert!(select("v", &[], (&names[..3], &[65536; 3]), false, None).is_ok());
+}

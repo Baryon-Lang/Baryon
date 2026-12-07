@@ -9,6 +9,32 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
+  or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
+  next", though there is no next pass. A read after the loop is still the move error (roadmap
+  1.9.127).
+- Fixed: a value moved inside a `while` body, `while i < 2: eat(s)`, is moved for the next
+  pass, the loop's condition and the code after the loop, as in a `for` body, so reading it
+  again is a compile error instead of a use of freed memory or a second `__del__`. Found by
+  the 0.4.0 bug scan
+  ([Moves](docs/reference/values-and-references.md#moves), roadmap 1.9.120).
+- Security: serde_json moves to 1.0.157 for advisory RUSTSEC-2026-0650, a stack overflow
+  when parsing crafted JSON, and pin-project-lite moves off a yanked 0.2.17 to 0.2.19. Baryon
+  uses serde_json in its language server and build tools, not in compiled programs (roadmap
+  0.6.1).
+- Fixed: reading a NetCDF variable whose values picked number more than an array can hold,
+  such as four dimensions of 65536, raises `OSError` instead of reading past an empty buffer
+  in a release build ([Data files](docs/reference/data-files.md), roadmap 1.9.114).
+- Fixed: a value half built when a call inside it raises is dropped, `__del__` included. A
+  dict or list display, a comprehension, a tuple, a nested array literal, a `return` of one,
+  and a value bound for a variable, element or default argument leaked what was already built
+  and skipped its `__del__`. Found by Neon's bug scan
+  ([`__del__`](docs/reference/values-and-references.md#code-that-runs-when-a-value-is-dropped-__del__),
+  roadmap 1.9.108).
+- Fixed: `h5by` reads a `fletcher32` chunk whose checksum is `0xffffffff`, such as one holding
+  the bytes `[255, 255]`, which it refused as damaged, though h5py and `h5by` itself write
+  it. An unsigned 64-bit attribute too large for an `int` raises `KeyError` where it read as 0
+  ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.89).
 - Fixed two ways a view could reach memory it does not own, both found by Neon's bug scan:
   `a.reshape(4, 2**62 + 1)`, whose lengths' product wraps round to 4, now panics instead of
   reading past the array, in a release build too; and a view now overlaps its array in the
@@ -26,6 +52,39 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   was never written; they now panic with `array length -2 is negative`, as one negative length
   does. Found by the 0.4.0 bug scan ([Creating arrays](docs/reference/arrays.md#creating-arrays),
   roadmap 1.9.99).
+- Fixed: `df.price` and `df["price"]` are one place in the exclusivity check and a loop's
+  borrow, so passing both to a call that changes one, or replacing a column through one
+  spelling while a loop goes over the other, is a compile error instead of a read of freed
+  memory. Found by Neon's bug scan
+  ([The exclusivity check](docs/reference/values-and-references.md#the-exclusivity-check),
+  roadmap 1.9.109).
+- Fixed three ways a moved value could be read, all found by Neon's bug scan, now compile
+  errors: in an `except`, or after the `try`, when the body moved it before the call that
+  failed; in a loop's next pass when an assignment under an `if`, or one a `continue` skips,
+  left it moved (and after a loop, when a `break` left it moved); and in a later `case` when a
+  false `match` guard moved it ([Moves](docs/reference/values-and-references.md#moves),
+  roadmap 1.9.110 and 1.9.115).
+- Fixed five ways a `prange` body could race, all found by the 0.4.0 bug scan, now compile
+  errors: writing a shared dict, even at `d[i]`; writing through a view such as `a.T[i, :]`;
+  `+=` into text, a whole array or a struct field, which is not a reduction (reduce into a local
+  number and assign it after the loop); `f[[j, k]] += x` into an `accumulate=` array; and
+  assigning the loop variable in the body
+  ([Parallel loops](docs/reference/parallel-loops.md#what-a-prange-body-may-do), roadmap 1.9.100
+  to 1.9.104).
+- Fixed: `h5by` reads a fixed-length text attribute padded with spaces without its trailing
+  spaces, as h5py does ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.90), and a
+  NetCDF-4 file with a group below the root raises `OSError` naming the group, where it opened
+  as if the group were not there ([Data files](docs/reference/data-files.md), roadmap 1.9.95).
+- Fixed: `make_lsq_spline` and `make_interp_spline` panic with `Out of bounds w/ x` for a point
+  past the end of the spline, `t[n]`, for every degree, where a degree of 0 gave an infinite
+  coefficient and a point one knot too far panicked inside the evaluation
+  ([Interpolation](docs/reference/interpolation.md), roadmap 1.9.112). `h5by` writes a gzip
+  dataset of no values, which it refused ([HDF5 files](docs/reference/hdf5-files.md),
+  roadmap 1.9.113).
+- Fixed four panics on unusual input, all found by Neon's bug scan: a file of only the HDF5
+  signature raises `OSError` (roadmap 1.9.116); a damaged Zstandard frame listing 255 Huffman
+  weights raises `OSError` (1.9.117); and `GzipFile.read(size)` and `LZMAFile.read(size)` with
+  a `size` near the largest `int` read to the end (1.9.118, 1.9.119).
 - Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
   suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
   and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an
@@ -399,6 +458,18 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - `x in a` and `x not in a` ask whether any element of an array equals `x`, as in NumPy.
 - `baryon watch --run <dir> program` runs the program it built when the output is a bare name.
 - A missing runtime library is explained for a prebuilt download as well as a source build.
+- A mask or positions taken from the array they store into, `idx[idx] = 2` or `a[a] += 10`,
+  are read before anything is written, as in NumPy; before, the store overwrote them.
+- A statement may no longer use a variable next to a call in it that changes or moves that
+  variable, as in `a[5] + f64(shrink(a))`, `xs[0] = push(xs)` or `xs[2] = xs.pop()`: the use
+  could read or write past the end of a value the call replaced, so it is a compile error
+  that asks for one part in a statement of its own. Two calls that each change the variable,
+  such as `generator.uniform() + generator.uniform()`, stay legal and run left to right
+  ([One statement, one change](docs/reference/values-and-references.md#one-statement-one-change),
+  decision 0075, roadmap 1.9.96 and 1.9.97).
+- A conditional argument, `a if c else b`, is checked branch by branch against the call's
+  other arguments, so `take_two(a, a if c else b)` is the compile error `take_two(a, a)` is;
+  before, it freed `a` twice (roadmap 1.9.111).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

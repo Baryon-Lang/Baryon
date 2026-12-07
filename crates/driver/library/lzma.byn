@@ -244,8 +244,9 @@ class LZMAFile(Struct):
             self._data = decompress(self._data)
             self._decoded = True
         stop = len(self._data)
-        if size >= 0:
-            stop = min(stop, self._at + size)
+        # Compared as differences, so a `size` near the largest `int` cannot overflow.
+        if size >= 0 and size < stop - self._at:
+            stop = self._at + size
         start = self._at
         self._at = stop
         return self._data[start:stop].copy()

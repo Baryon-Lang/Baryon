@@ -51,7 +51,9 @@ impl<'db> Builder<'db> {
 
     /// What `index` chooses from the array at `source`, of type `ty` and rank 2 or more: the
     /// mask or positions, borrowed or built from a `list`, after checking that a mask is as long
-    /// as the array in each dimension it has.
+    /// as the array in each dimension it has. A chooser that is the array at `source` or a view
+    /// of it, `m[m[0, :]] = 0`, is copied first, so a store does not change it as it reads it
+    /// (roadmap 1.9.94).
     pub(crate) fn choice_of_rank(
         &mut self,
         source: &Place,
@@ -61,7 +63,10 @@ impl<'db> Builder<'db> {
         let lengths: Vec<Operand<'db>> = (0..self.rank(ty))
             .map(|dimension| self.length(source, ty, dimension, index))
             .collect();
-        let (by, by_type) = self.chooser(index);
+        let (mut by, by_type) = self.chooser(index);
+        if by.local == source.local {
+            by = self.array_copied(&by, by_type, index);
+        }
         let by_rank = self.rank(by_type);
         let lengths_by: Vec<Operand<'db>> = (0..by_rank)
             .map(|dimension| self.length(&by, by_type, dimension, index))

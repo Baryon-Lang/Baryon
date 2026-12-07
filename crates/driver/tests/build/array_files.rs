@@ -234,7 +234,8 @@ def main() -> Raises[None, OSError]:
     grid[3, 5] = 2.5
     save(\"heat.bin\", grid)
     other = Array.zeros((64, 64))
-    print(restore(\"heat.bin\", other), other[3, 5])
+    restored = restore(\"heat.bin\", other)
+    print(restored, other[3, 5])
     larger = Array.zeros((65, 64))
     restore(\"heat.bin\", larger)
 ";

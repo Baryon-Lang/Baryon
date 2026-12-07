@@ -155,8 +155,7 @@ impl<'db> Builder<'db> {
             });
         }
         let temporary = self.temporary(ty, node);
-        self.write(Place::from(temporary), ty, node);
-        self.drop_later(temporary);
+        self.build_temporary(temporary, ty, node);
         self.take(Place::from(temporary), ty)
     }
 
@@ -330,8 +329,7 @@ impl<'db> Builder<'db> {
         if self.reported() > reported {
             return Place::from(temporary);
         }
-        self.write(Place::from(temporary), ty, node);
-        self.drop_later(temporary);
+        self.build_temporary(temporary, ty, node);
         Place::from(temporary)
     }
 

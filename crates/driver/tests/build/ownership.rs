@@ -175,6 +175,7 @@ const SITES: &[&str] = &[
     include_str!("../fixtures/ownership/errors.byn"),
     include_str!("../fixtures/ownership/managers.byn"),
     include_str!("../fixtures/ownership/files.byn"),
+    include_str!("../fixtures/ownership/building.byn"),
 ];
 
 /// Sites that fail today for every kind, each with the bug and who owns its fix. They are left

@@ -493,7 +493,6 @@ impl<'db> Builder<'db> {
     pub(crate) fn discard(&mut self, node: NodeId) {
         let ty = self.ty(node);
         let temporary = self.temporary(ty, node);
-        self.write(Place::from(temporary), ty, node);
-        self.drop_later(temporary);
+        self.build_temporary(temporary, ty, node);
     }
 }

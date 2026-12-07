@@ -127,8 +127,10 @@ fn shuffle(bytes: &[u8], element: usize) -> Vec<u8> {
 }
 
 /// The library's Fletcher-32 checksum of `bytes` (`H5_checksum_fletcher32`): 16-bit words,
-/// big-endian, a lone last byte as the high half of one, sums folded every 360 words.
-fn fletcher32(bytes: &[u8]) -> u32 {
+/// big-endian, a lone last byte as the high half of one, sums folded every 360 words. The
+/// reader checks stored checksums with it too, so both sides agree that a sum of `0xffff`
+/// stays `0xffff` rather than wrapping to 0 as a reduction modulo 65535 would.
+pub(in crate::files::hdf5) fn fletcher32(bytes: &[u8]) -> u32 {
     let fold = |sum: u32| (sum & 0xffff) + (sum >> 16);
     let (mut first, mut second) = (0_u32, 0_u32);
     let words = bytes.chunks_exact(2);

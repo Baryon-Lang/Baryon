@@ -89,7 +89,8 @@ def lz4_compress(data: Array[u8, 1]) -> Array[u8, 1]:
             anchor = at
             if at < last_start:
                 table[_hash(_load(data, at - 2))] = i32(at - 1)
-    return output[: _sequence(data, anchor, count - anchor, 0, 0, output, length)].copy()
+    end = _sequence(data, anchor, count - anchor, 0, 0, output, length)
+    return output[:end].copy()
 
 
 def _load(data: Array[u8, 1], at: int) -> int:
