@@ -127,7 +127,9 @@ def main() -> None:
   lowers, `a.clip(lo)` and `a.clip(lo, None)` only raise, and `a.clip()` copies. The bounds can
   also be named as NumPy names them, `a.clip(min=0.0)`, `a.clip(max=1.0)` or
   `a.clip(0.0, max=1.0)`. A bound left out is written `None` itself, not a value that may be
-  `None` when the program runs.
+  `None` when the program runs. With one bound, a tie between `0.0` and `-0.0` gives the bound,
+  as NumPy's `maximum` and `minimum` do, so `Array([-0.0]).clip(0.0)` is `[0.]`; with two, the
+  element is kept, as NumPy's `clip` keeps it.
 - **`round(decimals)` rounds half to even at NumPy's scale**: with `f` ten to the power of
   `|decimals|`, it computes `rint(x * f) / f`, or `rint(x / f) * f` for negative `decimals`, so
   `2.675` rounds to `2.68` and the bits match NumPy's, where Python's `round(2.675, 2)` gives
