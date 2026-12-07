@@ -193,6 +193,9 @@ def main():
 - `values` can also be a `list`, written out or held in a name, `a[mask] = [1.0, 2.0]`: it is
   copied into the array `Array(values)` would build, one allocation, and stored as that array
   is (roadmap 1.14.22). A list of lists gives the rows of a matrix.
+- The mask or positions may be taken from `a` itself or a view of it, `idx[idx] = 2` or
+  `m[m[0, :]] = False`: they are copied first, one allocation, so every choice is read as it
+  was before the store, as in NumPy (roadmap 1.9.94). The same holds for `a[a] += 10`.
 - `a[mask] += x`, and `-=`, `*=`, `/=`, `//=`, `%=` and `**=`, change the chosen elements in place.
   `x` is a number or an array with one element for each chosen element. It is NumPy's rule: the
   chosen elements are read, the operator is applied to them as to a whole array, and the results are

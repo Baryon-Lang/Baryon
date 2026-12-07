@@ -139,7 +139,7 @@ impl<'db> Builder<'db> {
 
     /// A new array of type `ty` with the lengths and elements of the array at `source`, dropped
     /// when the statement ends.
-    fn array_copied(&mut self, source: &Place, ty: Type<'db>, node: NodeId) -> Place {
+    pub(crate) fn array_copied(&mut self, source: &Place, ty: Type<'db>, node: NodeId) -> Place {
         let lengths: Vec<Operand<'db>> = (0..self.rank(ty))
             .map(|dimension| self.length(source, ty, dimension, node))
             .collect();
