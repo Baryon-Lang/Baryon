@@ -54,7 +54,8 @@ def main() -> Raises[None, OSError | ValueError]:
     with lzma.open(\"data.xz\", \"ab\") as f:
         f.write(table)
     with lzma.open(\"data.xz\") as f:
-        print(len(f.read()))
+        head = f.read(5)
+        print(len(head) + len(f.read(9223372036854775807)))
     try:
         lzma.open(\"data.xz\", \"xb\")
     except OSError as error:

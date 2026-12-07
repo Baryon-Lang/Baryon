@@ -12,11 +12,7 @@ use std::fmt::Write;
 const KNOWN_READING: &[KnownMismatch] = &[];
 
 /// Known mismatches in `netcdf4_filters_and_errors_match_netcdf4`.
-const KNOWN_NC4_AND_ERRORS: &[KnownMismatch] = &[KnownMismatch {
-    case: "err.nc4_group",
-    roadmap: "1.9.650",
-    summary: "NetCDF-4 files with subgroups open silently instead of raising OSError naming groups",
-}];
+const KNOWN_NC4_AND_ERRORS: &[KnownMismatch] = &[];
 
 /// Builds a Baryon test program that dumps variables, dimensions, and scaling from classic,
 /// 64-bit offset, and `NETCDF4_CLASSIC` fixtures.
