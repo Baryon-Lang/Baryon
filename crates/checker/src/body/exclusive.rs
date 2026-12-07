@@ -25,6 +25,7 @@
 //! and may change it without the caller seeing.
 
 use super::{Body, relations};
+use crate::embed;
 use database::Definition;
 use diagnostics::Diagnostic;
 use syntax::{NodeId, Role, SyntaxKind};
@@ -205,7 +206,11 @@ impl<'db> Body<'db> {
                 self.place(self.tree.child(node, Role::Value)?)
             }
             SyntaxKind::Attribute => {
-                let (root, mut steps) = self.place(self.tree.child(node, Role::Value)?)?;
+                let value = self.tree.child(node, Role::Value)?;
+                let (root, mut steps) = self.place(value)?;
+                // A field found through embedded fields (decision 0031) is spelled out, so
+                // `o.items` is `o.inner.items` (roadmap 1.9.148).
+                steps.extend(self.promoted(node, value).into_iter().map(Step::Field));
                 let field = self.tree.child(node, Role::Attribute)?;
                 steps.push(Step::Field(self.tree.text(field, self.text)));
                 Some((root, steps))
@@ -224,6 +229,22 @@ impl<'db> Body<'db> {
             }
             _ => None,
         }
+    }
+
+    /// The names of the embedded fields the attribute `node` on `value` was found through,
+    /// outermost first: `["inner"]` for `o.items` with `inner: Embed[Inner]`, and none for a
+    /// struct's own field.
+    pub(super) fn promoted(&self, node: NodeId, value: NodeId) -> Vec<&'db str> {
+        let path = self.typed.promotion(node);
+        if path.is_empty() {
+            return Vec::new();
+        }
+        let Some(TypeKind::Struct(nominal)) =
+            self.typed.expression(value).map(|ty| ty.kind(self.db))
+        else {
+            return Vec::new();
+        };
+        embed::embedded_names(self.db, self.lowerer.package, nominal, path).unwrap_or_default()
     }
 
     /// Whether `node` is `a.unchecked` on an `Array` or a `Fixed` (the reference, "Unchecked

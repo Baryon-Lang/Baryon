@@ -13,9 +13,9 @@
 use super::Body;
 use super::flow::{End, Skip};
 use super::relations;
+use crate::outline::{Base, Kind, outline};
 use database::Definition;
 use diagnostics::Diagnostic;
-use crate::outline::{Base, Kind, outline};
 use std::collections::BTreeMap;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Key, Type, TypeKind};

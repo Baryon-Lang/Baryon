@@ -212,7 +212,6 @@ error: `f32(...)` cannot read a number from a `str`
     );
 }
 
-
 /// A bare `raise` after the handler moved its error, or a field of it, all of it or under an
 /// `if`, is the error `raise e` gets (roadmap 1.9.147): before, it raised the moved error,
 /// and the caller's handler read freed memory. A bare `raise` after only reading the error

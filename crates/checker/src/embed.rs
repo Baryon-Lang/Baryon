@@ -202,6 +202,33 @@ pub(crate) fn embedded<'db>(
         .collect()
 }
 
+/// The names of the embedded fields `path` steps through from the struct `nominal`, the path
+/// [`lookup`] found a promoted name through: `["inner"]` for `o.items` with
+/// `inner: Embed[Inner]`. `None` when a position is not an embedded struct field. The place
+/// checks spell a promoted field out this way, so `o.items` and `o.inner.items` are one
+/// place (roadmap 1.9.148).
+pub(crate) fn embedded_names<'db>(
+    db: &'db dyn TypeDb,
+    package: Package,
+    nominal: &Nominal<'db>,
+    path: &[u32],
+) -> Option<Vec<&'db str>> {
+    let mut current = nominal.clone();
+    let mut names = Vec::with_capacity(path.len());
+    for &position in path {
+        let item = Item::new(db, package, current.file, current.name);
+        let Declaration::Struct { fields, .. } = &db.declaration(item).declaration else {
+            return None;
+        };
+        names.push(fields.get(usize::try_from(position).ok()?)?.name.as_str());
+        current = embedded(db, package, &current)
+            .into_iter()
+            .find(|&(index, _)| index == position)?
+            .1;
+    }
+    Some(names)
+}
+
 /// The `Name` nodes of the type parameters of the class `nominal` names.
 fn class_parameters(db: &dyn TypeDb, nominal: &Nominal<'_>) -> Vec<NodeId> {
     match outline(db, nominal.file)

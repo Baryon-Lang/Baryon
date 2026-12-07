@@ -177,8 +177,9 @@ impl<'db> Body<'db> {
         false
     }
 
-    /// Whether the field access `node` reads a field of a value whose class has `__del__`,
-    /// which needs the whole value when it runs (decision 0063, part 6).
+    /// Whether the field access `node` reads a field of a value whose class has `__del__`, or
+    /// of an embedded struct with `__del__` that the field was found through, which needs the
+    /// whole value when it runs (decision 0063, part 6).
     fn field_of_destructor(&self, node: NodeId) -> bool {
         let Some(value) = self.tree.child(node, Role::Value) else {
             return false;
@@ -189,7 +190,26 @@ impl<'db> Body<'db> {
         let TypeKind::Struct(nominal) = ty.kind(self.db) else {
             return false;
         };
-        crate::destructors::own_destructor(self.db, self.lowerer.package, nominal).is_some()
+        let package = self.lowerer.package;
+        let mut current = nominal.clone();
+        if crate::destructors::own_destructor(self.db, package, &current).is_some() {
+            return true;
+        }
+        // `o.items` found through `inner: Embed[Inner]` is a field of `Inner` too, so moving
+        // it out is moving out of an `Inner` whose `__del__` needs it (roadmap 1.9.148).
+        for &position in self.typed.promotion(node) {
+            let Some((_, inner)) = crate::embed::embedded(self.db, package, &current)
+                .into_iter()
+                .find(|&(index, _)| index == position)
+            else {
+                return false;
+            };
+            if crate::destructors::own_destructor(self.db, package, &inner).is_some() {
+                return true;
+            }
+            current = inner;
+        }
+        false
     }
 
     /// An expression that copies the value `node` writes, for a hint that suggests moving a
