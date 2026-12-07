@@ -13,11 +13,7 @@ use std::fs;
 use std::path::Path;
 
 /// Known mismatches in `uncompressed_writing_matches_h5py_byte_for_byte`.
-const KNOWN_WRITING_BYTES: &[KnownMismatch] = &[KnownMismatch {
-    case: "filters.read_ff2",
-    roadmap: "1.9.601",
-    summary: "Baryon writes ff2_fletch byte-for-byte identically to h5py (checksum 0xFFFFFFFF), then Baryon's reader rejects its own chunk due to mod-65535 Fletcher-32 bug",
-}];
+const KNOWN_WRITING_BYTES: &[KnownMismatch] = &[];
 
 /// Known mismatches in `gzip_and_zero_writing_match_h5py`.
 const KNOWN_WRITING_GZIP: &[KnownMismatch] = &[];
