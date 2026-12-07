@@ -13,6 +13,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `v[j] += 1.0` for a `Vec3`, adds into every lane. The build stopped with a clang error on
   invalid LLVM IR. Found by Neon's bug scan
   ([Parallel loops](docs/reference/parallel-loops.md), roadmap 1.9.140).
+- Fixed: a slice passed as an `InOut` argument no longer leaks its copy when a later argument
+  of the same call raises, as in `bump(x[1:20], fail(1))`. Found by the 0.4.0 bug scan
+  ([Slices](docs/reference/values-and-references.md#slices), roadmap 1.9.142).
 - Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
   or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
   next", though there is no next pass. A read after the loop is still the move error (roadmap
