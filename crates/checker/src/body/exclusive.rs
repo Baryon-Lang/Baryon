@@ -112,6 +112,9 @@ impl<'db> Body<'db> {
             std::cmp::Ordering::Less => format!("`{other_name}` is part of `{name}`"),
             std::cmp::Ordering::Greater => format!("`{other_name}` contains `{name}`"),
             std::cmp::Ordering::Equal if name == other_name => format!("`{name}` again"),
+            std::cmp::Ordering::Equal if !steps.contains(&Step::Index) => {
+                format!("`{other_name}` is the same as `{name}`")
+            }
             std::cmp::Ordering::Equal => {
                 format!("`{other_name}` may be the same as `{name}`: indices are not compared")
             }
@@ -172,7 +175,14 @@ impl<'db> Body<'db> {
             }
             SyntaxKind::Subscript => {
                 let (root, mut steps) = self.place(self.tree.child(node, Role::Value)?)?;
-                steps.push(Step::Index);
+                // `df["price"]` is the same column as `df.price`, so both are one field step
+                // (roadmap 1.9.109).
+                let column = self
+                    .is_column_read(node)
+                    .then(|| self.tree.child(node, Role::Index))
+                    .flatten()
+                    .and_then(|index| self.literal_text(index));
+                steps.push(column.map_or(Step::Index, Step::Field));
                 Some((root, steps))
             }
             _ => None,
