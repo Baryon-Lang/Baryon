@@ -12,43 +12,7 @@ use std::fs;
 use std::process::Command;
 
 /// Known differential mismatches discovered in `special::apis`.
-const KNOWN: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "comb(0.0,0.0,exact=False,repetition=True)",
-        roadmap: "1.9.500",
-        summary: "comb(0, 0, repetition=True) returns 0.0 instead of 1.0",
-    },
-    KnownMismatch {
-        case: "comb(0.0,0.0,exact=True,repetition=True)",
-        roadmap: "1.9.500",
-        summary: "comb(0, 0, exact=True, repetition=True) returns 0.0 instead of 1.0",
-    },
-    KnownMismatch {
-        case: "comb(5.8,2.9,exact=True,repetition=True)",
-        roadmap: "1.9.501",
-        summary: "comb(n, k, exact=True, repetition=True) floors n+k-1 instead of flooring n and k first",
-    },
-    KnownMismatch {
-        case: "comb(66.0,33.0,exact=True,repetition=False)",
-        roadmap: "1.9.502",
-        summary: "comb(66, 33, exact=True) panics on intermediate i64 overflow despite fitting in i64",
-    },
-    KnownMismatch {
-        case: "lambertw(bp_below_m0_k0)",
-        roadmap: "1.9.503",
-        summary: "lambertw ignores -0.0 sign on (-inf, -1/e) branch cut in _sqrt/_branch_point_series",
-    },
-    KnownMismatch {
-        case: "lambertw(bp_below_m0_k-1)",
-        roadmap: "1.9.503",
-        summary: "lambertw uses real branch-point series for k=-1 at (-0.368, -0.0) below -1/e",
-    },
-    KnownMismatch {
-        case: "lambertw(neg_cut_0.5_m0_k0)",
-        roadmap: "1.9.503",
-        summary: "lambertw ignores -0.0 sign on (-inf, -1/e) branch cut in _sqrt",
-    },
-];
+const KNOWN: &[KnownMismatch] = &[];
 
 /// Baryon program exercising all `apis.txt` cases and `ValueError` argument checks.
 const APIS_PROGRAM: &str = r#"from math import inf, nan

@@ -9,6 +9,19 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
+  suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
+  and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an
+  answer that fits; `lambertw` takes an imaginary part of −0.0 as the lower side of its cut;
+  `psi`, `y0`, `y1`, `jn`, `jv`, `iv`, `zeta`, `zetac` and `kolmogorov` give the right value,
+  not NaN, 0 or ∞, at subnormal arguments such as 5e-324; `spherical_in`'s derivative has the
+  right sign at −∞; and `eval_genlaguerre(0, a, nan)` is NaN (roadmap 1.9.85).
+- Installing has its own page, [Install Baryon](docs/guide/install.md): numbered steps to copy
+  and paste for macOS and for Linux, a build from source, a first program that proves the
+  install, updating, removing and troubleshooting. [Coding Baryon in VS Code](docs/guide/vscode.md)
+  now starts from a downloaded `baryon`: where to find the full path for **Baryon: Path**, how
+  to run a program from the editor's own terminal with `baryon run .`, and what to check when
+  the terminal still shows an error you have fixed (roadmap 0.8.19).
 - Fixed: `DataFrame.read_parquet` reads a file of no rows written by PyArrow, which it
   refused as "the metadata of the file is damaged", and refuses a text column in which a
   character is cut in two by the end of a value, which it read as if the two values were
