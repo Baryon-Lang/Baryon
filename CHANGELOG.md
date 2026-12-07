@@ -382,6 +382,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - `x in a` and `x not in a` ask whether any element of an array equals `x`, as in NumPy.
 - `baryon watch --run <dir> program` runs the program it built when the output is a bare name.
 - A missing runtime library is explained for a prebuilt download as well as a source build.
+- A mask or positions taken from the array they store into, `idx[idx] = 2` or `a[a] += 10`,
+  are read before anything is written, as in NumPy; before, the store overwrote them.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

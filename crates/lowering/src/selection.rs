@@ -110,7 +110,7 @@ impl<'db> Builder<'db> {
         self.assign(Place::from(stored), Rvalue::Use(operand), value);
         let destination = self.borrow(array);
         let length = self.length(&destination, array_type, 0, target);
-        let Some((by, chosen, masked)) = self.store_chooser(index, &length) else {
+        let Some((by, chosen, masked)) = self.store_chooser(index, &destination, &length) else {
             return;
         };
         self.loop_nest(
@@ -140,17 +140,23 @@ impl<'db> Builder<'db> {
     /// The array that says which elements a store to `a[index]` writes, with the length to
     /// loop over and whether it is a mask: a mask of `bool`s, checked to be as long as `a`,
     /// whose length is `length`, or `i64` positions. A mask that may hold `None` sets where
-    /// it is `True`, as a plain mask. `None` after an error was reported.
+    /// it is `True`, as a plain mask. A chooser that is the array at `destination` or a view of
+    /// it, `a[a] = 0`, is copied first, so the store does not change it as it reads it (roadmap
+    /// 1.9.94). `None` after an error was reported.
     fn store_chooser(
         &mut self,
         index: NodeId,
+        destination: &Place,
         length: &Operand<'db>,
     ) -> Option<(Place, Operand<'db>, bool)> {
         if self.optional_array_element(index).is_some() {
             let mask = self.chosen_mask(length.clone(), index)?;
             return Some((Place::from(mask), length.clone(), true));
         }
-        let (by, by_type) = self.chooser(index);
+        let (mut by, by_type) = self.chooser(index);
+        if by.local == destination.local {
+            by = self.array_copied(&by, by_type, index);
+        }
         let chosen = self.length(&by, by_type, 0, index);
         let masked = self.element(by_type) == self.boolean_type();
         if masked {
@@ -172,20 +178,10 @@ impl<'db> Builder<'db> {
         let (mut values, values_type) = self.stored_values(value, target);
         let destination = self.borrow(array);
         if values.local == destination.local {
-            let count = self.length(&values, values_type, 0, value);
-            let copy = self.temporary(array_type, value);
-            let new = Rvalue::NewArray(array_type, vec![count.clone()]);
-            self.assign(Place::from(copy), new, value);
-            self.drop_later(copy);
-            self.loop_nest(&[count], &mut Vec::new(), value, &mut |builder, indices| {
-                let from = values.clone().project(Projection::Index(indices.to_vec()));
-                let to = Place::from(copy).project(Projection::Index(indices.to_vec()));
-                builder.assign(to, Rvalue::Use(Operand::Copy(from)), value);
-            });
-            values = Place::from(copy);
+            values = self.array_copied(&values, values_type, value);
         }
         let length = self.length(&destination, array_type, 0, target);
-        let Some((by, chosen, masked)) = self.store_chooser(index, &length) else {
+        let Some((by, chosen, masked)) = self.store_chooser(index, &destination, &length) else {
             return;
         };
         let (int, boolean) = (self.int_type(), self.boolean_type());
@@ -266,7 +262,7 @@ impl<'db> Builder<'db> {
         }
         let destination = self.borrow(array);
         let length = self.length(&destination, array_type, 0, target);
-        let Some((by, chosen, masked)) = self.store_chooser(index, &length) else {
+        let Some((by, chosen, masked)) = self.store_chooser(index, &destination, &length) else {
             return;
         };
         let gathered = self.temporary(array_type, statement);
