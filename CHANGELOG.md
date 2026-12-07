@@ -14,6 +14,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   again is a compile error instead of a use of freed memory or a second `__del__`. Found by
   the 0.4.0 bug scan
   ([Moves](docs/reference/values-and-references.md#moves), roadmap 1.9.120).
+- Security: serde_json moves to 1.0.157 for advisory RUSTSEC-2026-0650, a stack overflow
+  when parsing crafted JSON, and pin-project-lite moves off a yanked 0.2.17 to 0.2.19. Baryon
+  uses serde_json in its language server and build tools, not in compiled programs (roadmap
+  0.6.1).
 - Fixed: reading a NetCDF variable whose values picked number more than an array can hold,
   such as four dimensions of 65536, raises `OSError` instead of reading past an empty buffer
   in a release build ([Data files](docs/reference/data-files.md), roadmap 1.9.114).
@@ -57,6 +61,20 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   assigning the loop variable in the body
   ([Parallel loops](docs/reference/parallel-loops.md#what-a-prange-body-may-do), roadmap 1.9.100
   to 1.9.104).
+- Fixed: `h5by` reads a fixed-length text attribute padded with spaces without its trailing
+  spaces, as h5py does ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.90), and a
+  NetCDF-4 file with a group below the root raises `OSError` naming the group, where it opened
+  as if the group were not there ([Data files](docs/reference/data-files.md), roadmap 1.9.95).
+- Fixed: `make_lsq_spline` and `make_interp_spline` panic with `Out of bounds w/ x` for a point
+  past the end of the spline, `t[n]`, for every degree, where a degree of 0 gave an infinite
+  coefficient and a point one knot too far panicked inside the evaluation
+  ([Interpolation](docs/reference/interpolation.md), roadmap 1.9.112). `h5by` writes a gzip
+  dataset of no values, which it refused ([HDF5 files](docs/reference/hdf5-files.md),
+  roadmap 1.9.113).
+- Fixed four panics on unusual input, all found by Neon's bug scan: a file of only the HDF5
+  signature raises `OSError` (roadmap 1.9.116); a damaged Zstandard frame listing 255 Huffman
+  weights raises `OSError` (1.9.117); and `GzipFile.read(size)` and `LZMAFile.read(size)` with
+  a `size` near the largest `int` read to the end (1.9.118, 1.9.119).
 - Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
   suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
   and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an
