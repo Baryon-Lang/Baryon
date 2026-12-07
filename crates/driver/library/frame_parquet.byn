@@ -71,7 +71,8 @@ def thrift_field(data: Array[u8, 1], cur: InOut[list[int]]) -> int:
     if head == 0:
         return 0
     if head >> 4 == 0:
-        cur[1] = thrift_zigzag(data, cur)
+        number = thrift_zigzag(data, cur)
+        cur[1] = number
     else:
         cur[1] += head >> 4
     return head & 15
@@ -101,7 +102,8 @@ def thrift_skip(data: Array[u8, 1], cur: InOut[list[int]], kind: int, depth: int
     elif kind == 7:
         cur[0] += 8
     elif kind == 8:
-        cur[0] += thrift_varint(data, cur)
+        length = thrift_varint(data, cur)
+        cur[0] += length
     elif kind == 9 or kind == 10:
         items = thrift_list(data, cur)
         item = cur[2]

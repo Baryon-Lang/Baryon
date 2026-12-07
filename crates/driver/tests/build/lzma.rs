@@ -138,7 +138,8 @@ def attempt(path: str, mode: str):
 
 def main() -> Raises[None, OSError | ValueError]:
     with lzma.open(\"streams.xz\") as f:
-        print(f.name, len(f.read(10)), len(f.read()), len(f.read()))
+        name = f.name.copy()
+        print(name, len(f.read(10)), len(f.read()), len(f.read()))
     attempt(\"alone.lzma\", \"r\")
     attempt(\"text.txt\", \"rb\")
     attempt(\"missing.xz\", \"rb\")
