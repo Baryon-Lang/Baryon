@@ -36,21 +36,15 @@ def heat_step(u: Array[f64, 2], alpha: f64) -> Array[f64, 2]:
 
 ## Status
 
-The compiler is a working prototype. `baryon build <directory> <output>` compiles a package through
-LLVM into a native executable that starts at `main` in `main.byn`, with `clang` 15 or newer
-installed; `baryon run` builds and runs it in one step, `baryon test` runs every `@test` function,
-and `baryon watch` rebuilds on every save. It builds numbers, complex numbers, `str`, lists, dicts,
-tuples, optionals, structs, enums, unions of structs with `match`, traits, generics, functions as
-arguments, errors, arrays with slices, broadcasting and `@`, `prange` and `simd` loops, `with` and
-`for` on a program's own classes, and all nine example programs. The standard library, written
-in Baryon itself, covers `math` (with the double-double `f64x2` and `fsum`), `random.Philox`,
-`stats`, `linalg` and `fft`, `DataFrame` with pandas's names, plotting with `byplot` (SVG, PNG
-and PDF), data files (text tables, `.npy`, FITS, NetCDF and HDF5 through `h5by`), compression
-(`zlib`, `gzip`, `compression.zstd`, `bz2` and `lzma`), and files, paths and processes. `baryon lsp` is a language server for any editor, and
-the [VS Code extension](editors/vscode/README.md) runs it for you; `baryon doc` writes a
-package's documentation strings as Markdown pages.
-[What builds today](docs/reference/status.md) lists, feature by feature, what `baryon build`
-compiles so far, and [The `baryon` command](docs/reference/commands.md) documents every command.
+The compiler is a working prototype: it compiles a package through LLVM into a native executable.
+
+| Part | What works today |
+| --- | --- |
+| The tool | `baryon run` builds and runs a package, `baryon build` keeps the executable, `baryon check` reports errors without building, `baryon test` runs every `@test` function, `baryon watch` rebuilds on every save, and `baryon doc` writes documentation strings as Markdown pages ([The `baryon` command](docs/reference/commands.md)) |
+| The language | Numbers, complex numbers, `str`, lists, dicts, tuples, optionals, structs, enums, unions of structs with `match`, traits, generics, functions as arguments, errors, arrays with slices, broadcasting and `@`, `prange` and `simd` loops, and `with` and `for` on a program's own classes ([What builds today](docs/reference/status.md) lists every feature) |
+| The standard library, written in Baryon | `math` (with the double-double `f64x2` and `fsum`), `random.Philox`, `stats`, `linalg`, `fft`, `special`, `integrate`, `interpolate` and `optimize`; `DataFrame` with pandas's names; plotting with `byplot` (SVG, PNG and PDF); data files (text tables, `.npy`, CSV, Parquet, FITS, NetCDF and HDF5); compression (`zlib`, `gzip`, `compression.zstd`, `bz2` and `lzma`); files, paths and processes |
+| Editors | `baryon lsp` is a language server for any editor, and the [VS Code extension](editors/vscode/README.md) runs it for you |
+| Examples | All nine [example programs](docs/examples/README.md) build and run |
 
 Release 0.3.0 is the latest, with prebuilt downloads for Linux and macOS. Releases are
 time-based: a new one every two weeks, cut from `main`. [`CHANGELOG.md`](CHANGELOG.md) says what
@@ -62,8 +56,8 @@ place to add new ideas. The reasoning behind it is in the
 
 ## Getting started
 
-To write Baryon programs, follow the [beginner's guide](docs/guide/README.md): it installs
-`baryon`, from a download or from source, and runs a first program.
+To write Baryon programs, [install Baryon](docs/guide/install.md), from a download or from
+source, then follow the [beginner's guide](docs/guide/README.md).
 
 To work on the compiler, install [rustup](https://rustup.rs). The pinned toolchain installs itself
 on first use.
@@ -92,17 +86,14 @@ The [Learn site](https://baryon-lang.github.io/Baryon/) publishes all of `docs/`
 a sidebar and search, opening on [Learn Baryon](docs/guide/learn.md), which says where each kind
 of reader should start.
 
-New to Baryon? Start with the [beginner's guide](docs/guide/README.md), the first of eight pages
-on how to code in Baryon: then [a tour of the language](docs/guide/language-tour.md),
-[arrays and numbers](docs/guide/arrays-and-numbers.md),
-[coming from NumPy](docs/guide/numpy.md),
-[data, files and plots](docs/guide/data-files-and-plots.md),
-[a worked analysis with DataFrame](docs/guide/dataframes.md),
-[special functions](docs/guide/special-functions.md) and
-[integration](docs/guide/integration.md). To try it in an editor,
-[Coding Baryon in VS Code](docs/guide/vscode.md) sets up VS Code, from building `baryon` to
-running and testing a first program. [`CHANGELOG.md`](CHANGELOG.md) says what each release
-holds.
+| To | Read |
+| --- | --- |
+| Install `baryon` | [Install Baryon](docs/guide/install.md) |
+| Write a first program | The [beginner's guide](docs/guide/README.md), the first of eight pages on how to code in Baryon |
+| Set up an editor | [Coding Baryon in VS Code](docs/guide/vscode.md) |
+| Move from NumPy, pandas or SciPy | [Coming from NumPy](docs/guide/numpy.md), [a worked analysis with DataFrame](docs/guide/dataframes.md), [special functions](docs/guide/special-functions.md) and [integration](docs/guide/integration.md) |
+| Look something up | The [language reference](docs/reference/README.md) and [The `baryon` command](docs/reference/commands.md) |
+| See what a release holds | [`CHANGELOG.md`](CHANGELOG.md) |
 
 [`docs/README.md`](docs/README.md) lists every document by reader: learning the language,
 contributing to the compiler, or integrating one of its crates.

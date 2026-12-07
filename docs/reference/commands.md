@@ -19,12 +19,10 @@ options are `--release`, `--blas`, `--timings`, `-k` for `test` and `--run` for 
 
 ## Installing
 
-Each release has prebuilt archives for Linux on x86_64 and macOS on Apple silicon, holding
-`baryon` and `libruntime.a` together; the
-[beginner's guide](../guide/README.md#download-a-prebuilt-baryon) says how to download, check and
-install one. On any other system, or to follow `main`, `baryon` is built from this repository
-with the pinned Rust toolchain
-([rustup](https://rustup.rs) installs it on first use):
+[Install Baryon](../guide/install.md) has the steps: a prebuilt download for Linux on x86_64 and
+macOS on Apple silicon, holding `baryon` and `libruntime.a` together, or a build from source. On
+any other system, or to follow `main`, `baryon` is built from this repository with the pinned
+Rust toolchain ([rustup](https://rustup.rs) installs it on first use):
 
 ```sh
 cargo build --package driver --package runtime
@@ -37,15 +35,17 @@ program is linked with ([decision 0021](../decisions/0021-runtime-crate-and-unsa
 
 `build`, `run` and `test` also need `clang` 15 or newer, which optimizes the compiled program and
 links it ([decision 0020](../decisions/0020-llvm-backend-emits-text.md)); older versions reject
-the opaque pointers the backend emits. On macOS it comes with the command line tools,
-`xcode-select --install`, which also provide the `dsymutil` that keeps line numbers for
-backtraces. On Linux, install your distribution's `clang` package. `baryon` runs `clang` if it is
-15 or newer, and otherwise the newest of `clang-30` down to `clang-15` it finds, the names
-distributions give versions installed side by side; so on Ubuntu 22.04, whose `clang` is 14,
-`sudo apt install clang-15` is enough. With no new enough `clang`, `build` says which version it
-found and how to install one. `check`, `doc` and `lsp` need neither. On Linux, installing
-LLVM's linker too (the `lld` package) makes every build's link about twice as fast; `baryon`
-uses it when `clang` can find it, and links with the system linker otherwise.
+the opaque pointers the backend emits. `check`, `doc` and `lsp` do not need it.
+
+- **macOS:** `clang` comes with the command line tools, `xcode-select --install`, which also
+  provide the `dsymutil` that keeps line numbers for backtraces.
+- **Linux:** install your distribution's `clang` package. Installing LLVM's linker too, the
+  `lld` package, makes every build's link about twice as fast; `baryon` uses it when `clang`
+  can find it, and links with the system linker otherwise.
+- **Which `clang` runs:** `clang` if it is 15 or newer, and otherwise the newest of `clang-30`
+  down to `clang-15` that `baryon` finds, the names distributions give versions installed side
+  by side. So on Ubuntu 22.04, whose `clang` is 14, `sudo apt install clang-15` is enough.
+- **With no new enough `clang`,** `build` says which version it found and how to install one.
 
 Only a build with [`--blas`](#matrix-products-through-blas) needs a BLAS library. macOS has one,
 Accelerate. On Linux, install OpenBLAS: `sudo apt install libopenblas-dev` on Debian and
@@ -60,6 +60,11 @@ that directory, at any depth, and each file is a module named by its path:
 
 A program starts at the function `main` in the file `main.byn` at the package's root; `build` and
 `run` need it, and `check`, `test` and `doc` do not.
+
+The directory is a path, relative to where the command is typed or absolute. Inside the package's
+own directory it is `.`, as in `baryon run .`. A file is not accepted: `baryon run main.byn`
+stops with `baryon: main.byn: Not a directory`. Every command reads the files as they are on
+disk, so save an edit in your editor before running one.
 
 ## Exit status
 

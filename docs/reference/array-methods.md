@@ -233,14 +233,17 @@ exact, so the order cannot change the result.
 
 A sum of a whole-array expression, such as `(a * b).sum()` or `((u - v) * (u - v)).sum()`,
 adds in the same tree, so it has the same bits as storing the expression and summing it, and as
-`numpy.sum`. It never stores the expression: the compiler computes the elements one leaf of the
-tree at a time, at most 128 of them, into a small buffer, sums each leaf, and adds the leaf sums
-in the tree's order ([decision 0041](../decisions/0041-one-pass-reductions.md)). That saves an
-array as large as the expression and a pass over it. It applies to `Array`s of floats, and also
-of integers and `bool`s, whose sum of an expression, such as `(a * b + r).sum()` or
-`(a > 0.0).sum()`, keeps one running total and checks each `+` for overflow as before. A sum
-along an axis of an expression is one pass too, as the next section says. `Fixed` arrays, which
-are small, store the expression first.
+`numpy.sum`.
+
+- **It never stores the expression.** The compiler computes the elements one leaf of the tree at
+  a time, at most 128 of them, into a small buffer, sums each leaf, and adds the leaf sums in
+  the tree's order ([decision 0041](../decisions/0041-one-pass-reductions.md)). That saves an
+  array as large as the expression and a pass over it.
+- **It applies to `Array`s of floats, and also of integers and `bool`s**, whose sum of an
+  expression, such as `(a * b + r).sum()` or `(a > 0.0).sum()`, keeps one running total and
+  checks each `+` for overflow as before.
+- **A sum along an axis** of an expression is one pass too, as the next section says.
+- **`Fixed` arrays**, which are small, store the expression first.
 
 `a.dot(b)` of floats adds its products in the same tree: each product `a[i] * b[i]` is rounded,
 never fused with the add that follows, and the products are summed as `sum` sums its elements. So
