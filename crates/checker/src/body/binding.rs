@@ -36,8 +36,8 @@ impl<'db> Body<'db> {
             if self.netcdf_store(target, value) || self.h5by_store(target, value) {
                 return;
             }
-            self.change(target);
             let held = self.expression(target, None);
+            self.change(target);
             if self.array_element_unassignable(target) || self.frame_attribute_assigned(target) {
                 self.expression(value, None);
                 return;
@@ -243,8 +243,8 @@ impl<'db> Body<'db> {
             self.expression(value, None);
             return;
         }
-        self.change(target);
         let current = self.expression(target, None);
+        self.change(target);
         if self.path_part_changed(target) {
             self.expression(value, None);
             return;
@@ -373,8 +373,10 @@ impl<'db> Body<'db> {
                 }
             }
             SyntaxKind::Attribute | SyntaxKind::Subscript => {
-                self.change(target);
+                // Typed first, so `change` can tell a frame's column, `df["price"]`, from an
+                // index (roadmap 1.9.109).
                 let held = self.expression(target, None);
+                self.change(target);
                 self.assigned_complex_part(target);
                 self.assigned_state_element(target);
                 self.expect(value.unwrap_or(target), held, ty, "the target holds");

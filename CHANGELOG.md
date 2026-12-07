@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: reading a NetCDF variable whose values picked number more than an array can hold,
+  such as four dimensions of 65536, raises `OSError` instead of reading past an empty buffer
+  in a release build ([Data files](docs/reference/data-files.md), roadmap 1.9.114).
 - Fixed: `h5by` reads a `fletcher32` chunk whose checksum is `0xffffffff`, such as one holding
   the bytes `[255, 255]`, which it refused as damaged, though h5py and `h5by` itself write
   it. An unsigned 64-bit attribute too large for an `int` raises `KeyError` where it read as 0
@@ -30,6 +33,12 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   was never written; they now panic with `array length -2 is negative`, as one negative length
   does. Found by the 0.4.0 bug scan ([Creating arrays](docs/reference/arrays.md#creating-arrays),
   roadmap 1.9.99).
+- Fixed: `df.price` and `df["price"]` are one place in the exclusivity check and a loop's
+  borrow, so passing both to a call that changes one, or replacing a column through one
+  spelling while a loop goes over the other, is a compile error instead of a read of freed
+  memory. Found by Neon's bug scan
+  ([The exclusivity check](docs/reference/values-and-references.md#the-exclusivity-check),
+  roadmap 1.9.109).
 - Fixed five ways a `prange` body could race, all found by the 0.4.0 bug scan, now compile
   errors: writing a shared dict, even at `d[i]`; writing through a view such as `a.T[i, :]`;
   `+=` into text, a whole array or a struct field, which is not a reduction (reduce into a local
