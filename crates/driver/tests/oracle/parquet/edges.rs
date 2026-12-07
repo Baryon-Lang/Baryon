@@ -8,33 +8,7 @@ use std::fs;
 use std::path::Path;
 
 /// Known differential mismatches in [`edge_cases_logical_types_and_errors`].
-const KNOWN: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "empty_dict",
-        roadmap: "1.9.550",
-        summary: "DataFrame.read_parquet rejects 0-row PyArrow file with data_page_offset == 0",
-    },
-    KnownMismatch {
-        case: "empty_bool",
-        roadmap: "1.9.550",
-        summary: "DataFrame.read_parquet rejects 0-row PyArrow file with data_page_offset == 0",
-    },
-    KnownMismatch {
-        case: "empty_plain",
-        roadmap: "1.9.550",
-        summary: "DataFrame.read_parquet rejects 0-row PyArrow file with data_page_offset == 0",
-    },
-    KnownMismatch {
-        case: "bad_utf8_split",
-        roadmap: "1.9.551",
-        summary: "DataFrame.read_parquet validates concatenated UTF-8 bytes instead of per row",
-    },
-    KnownMismatch {
-        case: "bad_utf8_split_opt",
-        roadmap: "1.9.551",
-        summary: "DataFrame.read_parquet validates concatenated UTF-8 bytes instead of per row",
-    },
-];
+const KNOWN: &[KnownMismatch] = &[];
 
 /// Readable cases checked bit-for-bit against `read_expected.json`.
 const READ_CASES: &[&str] = &[
