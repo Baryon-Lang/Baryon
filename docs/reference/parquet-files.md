@@ -54,7 +54,7 @@ def main() -> Raises[None, OSError | ValueError]:
   | `f32` | 32-bit floats (`FLOAT`) |
   | `i8` to `i64`, `u8` to `u64` | whole numbers of 32 or 64 bits (`INT32`, `INT64`), signed or unsigned, each value within the field's range |
   | `bool` | booleans (`BOOLEAN`) |
-  | `str` | bytes (`BYTE_ARRAY`) that are UTF-8 text, whether or not the file marks them as text |
+  | `str` | bytes (`BYTE_ARRAY`) that are UTF-8 text, each value by itself, whether or not the file marks them as text |
   | `i32` | dates, each as its number of days since 1970-01-01 |
   | `i64` | timestamps, each as the file's own count since 1970-01-01 00:00:00 |
   | `f64` | decimals of up to 38 digits, stored as whole numbers of 32 or 64 bits or as up to 16 bytes (`FIXED_LEN_BYTE_ARRAY`), each rounded to a float |
