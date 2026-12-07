@@ -9,6 +9,12 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a compound assignment that reads one element of the array it changes, such as
+  `a /= a[0]` to normalise a vector, reads it before the array changes. It read the element
+  again after changing it, so `a /= a[0]` on `[2.0, 4.0, 6.0]` gave `[1. 4. 6.]`. Found by
+  the 0.4.0 bug hunt
+  ([Compound assignment](docs/reference/values-and-references.md#compound-assignment),
+  roadmap 1.9.177).
 - Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
   or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
   next", though there is no next pass. A read after the loop is still the move error (roadmap
