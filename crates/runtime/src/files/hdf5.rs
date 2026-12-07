@@ -346,7 +346,8 @@ fn dataset(source: &Source, messages: &[header::Message], path: &str) -> Result<
 /// Checks that `dataset` is no larger than its largest shape and, when its
 /// values are in one block, than the block and the file: a damaged dataspace can give a shape
 /// of trillions of values, and a read would ask for memory for them before it found the file
-/// too short (roadmap 1.9.107). HDF5 refuses both when it opens the dataset.
+/// too short (roadmap 1.9.107). HDF5 refuses both when it opens the dataset. A shape whose
+/// bytes do not fit in a `u64`, or chunks HDF5 never writes, are refused too.
 fn whole(source: &Source, dataset: &Dataset) -> Result<(), Failure> {
     if dataset
         .shape
@@ -358,22 +359,54 @@ fn whole(source: &Source, dataset: &Dataset) -> Result<(), Failure> {
             "the dataset is larger than its largest shape, so the file is damaged".to_owned(),
         );
     }
-    if let Layout::Contiguous { address, size } = dataset.layout
-        && address != UNDEFINED
-    {
-        let needed = dataset
-            .shape
+    // Every byte offset a read works out stays below the dataset's size, and below a chunk's
+    // inside a chunk, so with these in a `u64` none wraps (roadmap 1.9.136, Neon's 1.9.979).
+    let element = dataset.datatype.size(source);
+    let bytes = |lengths: &[u64]| {
+        lengths
             .iter()
-            .try_fold(dataset.datatype.size(source), |bytes, &length| {
-                bytes.checked_mul(length)
-            });
-        let end = address.checked_add(size);
-        if needed.is_none_or(|needed| needed > size) || end.is_none_or(|end| end > source.size()) {
+            .try_fold(element, |bytes, &length| bytes.checked_mul(length))
+    };
+    // `dset.size` is an `int`, so the count of values must fit in one too (roadmap 1.9.137,
+    // Neon's 1.9.978).
+    let count = dataset
+        .shape
+        .iter()
+        .try_fold(1_u64, |count, &length| count.checked_mul(length));
+    let (Some(needed), Some(_)) = (
+        bytes(&dataset.shape),
+        count.filter(|&count| i64::try_from(count).is_ok()),
+    ) else {
+        return Err(
+            "the dataset holds more values than an int counts, so the file is damaged".to_owned(),
+        );
+    };
+    match &dataset.layout {
+        &Layout::Contiguous { address, size } if address != UNDEFINED => {
+            if needed > size
+                || address
+                    .checked_add(size)
+                    .is_none_or(|end| end > source.size())
+            {
+                return Err(
+                    "the dataset needs more bytes than the file holds for it, so the file is \
+                     damaged"
+                        .to_owned(),
+                );
+            }
+        }
+        // HDF5 writes no chunk of 4 GiB or more, and no chunk without a length on every axis.
+        Layout::Chunked { chunk, .. }
+            if chunk.len() != dataset.shape.len()
+                || chunk.contains(&0)
+                || bytes(chunk).is_none_or(|bytes| bytes > u64::from(u32::MAX)) =>
+        {
             return Err(
-                "the dataset needs more bytes than the file holds for it, so the file is damaged"
+                "the dataset's chunks are not of a shape HDF5 writes, so the file is damaged"
                     .to_owned(),
             );
         }
+        _ => {}
     }
     Ok(())
 }

@@ -181,7 +181,9 @@ fn super_block(
         );
     }
     let offsets = u64::from(source.offsets);
-    let size = 6 + offsets + header.offset_size as u64 + blocks * offsets + 4;
+    let size = blocks
+        .saturating_mul(offsets)
+        .saturating_add(6 + offsets + header.offset_size as u64 + 4);
     let bytes = source.bytes(address, size)?;
     checked(&bytes, "extensible array super block")?;
     let mut cursor = source.cursor(&bytes);
@@ -200,7 +202,11 @@ fn data_block(
     grid: &Grid,
 ) -> Result<Vec<(u64, Entry)>, Failure> {
     let prefix = 6 + u64::from(source.offsets) + header.offset_size as u64;
-    let bytes = source.bytes(address, prefix + entries * header.entry + 4)?;
+    // A damaged count saturates, so the read is refused as past the file's end, not wrapped.
+    let size = entries
+        .saturating_mul(header.entry)
+        .saturating_add(prefix + 4);
+    let bytes = source.bytes(address, size)?;
     checked(&bytes, "extensible array data block")?;
     let mut cursor = source.cursor(&bytes);
     cursor.signature(*b"EADB", "extensible array data block")?;

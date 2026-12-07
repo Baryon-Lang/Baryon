@@ -104,7 +104,16 @@ pub(super) fn chunks(
         }
         Index::Implicit(address) => {
             let counts = grid.counts(grid.most);
-            let total: u64 = counts.iter().product();
+            // Every chunk is stored, one after another, so they must all lie inside the file.
+            let total = counts
+                .iter()
+                .try_fold(1_u64, |total, &count| total.checked_mul(count));
+            let end = total
+                .and_then(|total| total.checked_mul(bytes))
+                .and_then(|size| size.checked_add(address));
+            let Some(total) = total.filter(|_| end.is_some_and(|end| end <= source.size())) else {
+                return Err("the HDF5 file ends inside a dataset's chunks".to_owned());
+            };
             Ok((0..total)
                 .map(|linear| Chunk {
                     offset: grid.position(linear, &counts, 0),
@@ -193,7 +202,11 @@ fn fixed(source: &mut Source, address: u64, grid: &Grid) -> Result<Vec<Chunk>, F
         );
     }
     let prefix = 4 + 1 + 1 + offsets;
-    let bytes = source.bytes(block, prefix + count * entry + 4)?;
+    let size = count
+        .checked_mul(entry)
+        .and_then(|size| size.checked_add(prefix + 4))
+        .ok_or_else(|| "the HDF5 file has a fixed array of chunks too large to hold".to_owned())?;
+    let bytes = source.bytes(block, size)?;
     checked(&bytes, "fixed array data block")?;
     let mut cursor = source.cursor(&bytes);
     cursor.signature(*b"FADB", "fixed array data block")?;

@@ -203,6 +203,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   1.9.132, 1.9.133); and a `...` beside other items, such as `dset[1, ..., 0]`, reads what
   h5py reads, where only `dset[...]` built ([HDF5 files](docs/reference/hdf5-files.md),
   1.9.134).
+- Fixed: an HDF5 file whose dataset or chunk sizes do not fit in 64 bits, or count more
+  values than an `int`, raises `OSError` when it is opened, where a release build read the
+  wrong values or `dset.size` wrapped to 0, both found by Neon's bug scan (roadmap 1.9.136,
+  1.9.137).
 - Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
   suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
   and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an
