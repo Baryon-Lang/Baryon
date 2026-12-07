@@ -8,18 +8,11 @@ use super::{
 use crate::known::{KnownMismatch, assert_oracle_results};
 
 /// Known mismatches in `attributes_match_h5py`.
-const KNOWN_ATTRIBUTES: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "u64_big_int",
-        roadmap: "1.9.604",
-        summary: "u64 scalar attribute > i64::MAX silently returns 0 because h5by_lines.whole catches int() overflow instead of erroring or preserving unsigned",
-    },
-    KnownMismatch {
-        case: "s_fixed_spacepad",
-        roadmap: "1.9.605",
-        summary: "STR_SPACEPAD fixed-length string attribute keeps trailing ASCII spaces instead of stripping them like h5py",
-    },
-];
+const KNOWN_ATTRIBUTES: &[KnownMismatch] = &[KnownMismatch {
+    case: "u64_big_int",
+    roadmap: "1.9.604",
+    summary: "u64 scalar attribute > i64::MAX silently returns 0 because h5by_lines.whole catches int() overflow instead of erroring or preserving unsigned",
+}];
 
 /// Baryon test body for [`attributes_match_h5py`].
 const ATTRS_BODY: &str = r#"

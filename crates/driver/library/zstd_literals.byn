@@ -57,6 +57,9 @@ def huffman_read(data: Array[u8, 1], start: int, stop: int) -> tuple[_Huffman, i
                 data, stream, int(table.bits[state])
             )
             if stream.position < 0:
+                # The last state's weight is one more, and the weights take at most 255.
+                if count >= 255:
+                    return failed
                 other = states[1 - which]
                 weights[count] = table.symbols[other]
                 count += 1

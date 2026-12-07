@@ -121,7 +121,11 @@ pub(super) fn datatype(data: &[u8]) -> Result<Datatype, Failure> {
         },
         // A float with bit 6 set as well is VAX order, which no reader converts.
         1 if bits[0] & 0x40 == 0 && matches!(size, 4 | 8) => Datatype::Float { size, big },
-        3 => Datatype::Text { size },
+        // The low four bits say how the text is padded: 2 is with spaces.
+        3 => Datatype::Text {
+            size,
+            spaces: bits[0] & 0x0F == 2,
+        },
         9 if bits[0] & 0x0F == 1 => Datatype::VariableText,
         class => Datatype::Other { class, size },
     })

@@ -66,6 +66,9 @@ pub(crate) enum Datatype {
     Text {
         /// Its size in bytes.
         size: u32,
+        /// Whether it is padded with spaces (`H5T_STR_SPACEPAD`) rather than zero bytes, so
+        /// the spaces that end it are padding and not part of the text.
+        spaces: bool,
     },
     /// Text of any length, stored in the global heap: what h5py writes for a `str`.
     VariableText,
@@ -93,7 +96,7 @@ impl Datatype {
                 format!("{}{letter}{size}", order(big, size))
             }
             Self::Float { size, big } => format!("{}f{size}", order(big, size)),
-            Self::Text { size } => format!("|S{size}"),
+            Self::Text { size, .. } => format!("|S{size}"),
             Self::VariableText | Self::Other { .. } => "|O".to_owned(),
         }
     }
@@ -104,7 +107,7 @@ impl Datatype {
         match self {
             Self::Integer { size, .. }
             | Self::Float { size, .. }
-            | Self::Text { size }
+            | Self::Text { size, .. }
             | Self::Other { size, .. } => u64::from(size),
             Self::VariableText => 8 + u64::from(source.offsets),
         }

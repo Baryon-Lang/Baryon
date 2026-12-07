@@ -50,8 +50,11 @@ def _deflated(
     names.append(f"gzip={level}")
     if filters.find("fletcher32") >= 0:
         names.append("fletcher32")
-    head = f"D\t{path}\t{element}\t{_joined(shape)}\t{_joined(chunk)}\t{','.join(names)}"
-    if not _fits(chunk, shape):
+    # A guessed chunk goes to the runtime as no chunk at all, so the runtime guesses the same
+    # one: h5py checks only a chunk the program gave against the dataset's lengths, and its
+    # guess for an axis of length 0 is 1024, longer than the axis.
+    head = f"D\t{path}\t{element}\t{_joined(shape)}\t{given}\t{','.join(names)}"
+    if not _fits(chunk, shape, given == ""):
         return _Deflated(f"{head}\t", Array.zeros(0, u8))
     sizes: list[int] = []
     pieces: list[Array[u8, 1]] = []
@@ -109,13 +112,14 @@ def _product(lengths: list[int]) -> float:
     return product
 
 
-def _fits(chunk: list[int], shape: list[int]) -> bool:
+def _fits(chunk: list[int], shape: list[int], guessed: bool) -> bool:
     """Whether h5py stores a dataset of the lengths `shape` in chunks of `chunk`: as many
-    lengths, each from 1 to the dataset's, and the dataset more than one value."""
+    lengths, each at least 1 and, unless h5py `guessed` the chunk, at most the dataset's; and
+    the dataset more than one value."""
     if len(shape) == 0 or len(chunk) != len(shape):
         return False
     for axis in range(len(shape)):
-        if chunk[axis] < 1 or chunk[axis] > shape[axis]:
+        if chunk[axis] < 1 or (chunk[axis] > shape[axis] and not guessed):
             return False
     return True
 

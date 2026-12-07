@@ -248,3 +248,17 @@ fn a_datatype_of_no_bytes_is_refused() {
         Datatype::Other { class: 0, size: 3 }.name()
     );
 }
+
+#[test]
+fn a_file_of_only_the_signature_is_refused() {
+    // The eight bytes of the signature and nothing after: the version byte that follows is
+    // missing, which must be an error, not a panic across the C boundary (roadmap 1.9.116,
+    // Neon's 1.9.966).
+    let path =
+        std::env::temp_dir().join(format!("baryon-hdf5-signature-{}.h5", std::process::id()));
+    std::fs::write(&path, b"\x89HDF\r\n\x1a\n").unwrap();
+    let failure = read_file(path.to_str().unwrap()).unwrap_err();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(failure.kind, ErrorKind::InvalidData);
+    assert_eq!(failure.strerror, "the HDF5 file ends inside its superblock");
+}
