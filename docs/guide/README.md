@@ -14,7 +14,7 @@ order:
 
 | Page | What it teaches |
 | --- | --- |
-| Beginner's guide, this page | Installing `baryon`, a first program, compiler errors, a physics program in modules, and tests |
+| Beginner's guide, this page | A first program, compiler errors, a physics program in modules, and tests |
 | [A tour of the language](language-tour.md) | Values, strings and collections; structs, enums and unions; generics and traits; who owns a value; errors; modules |
 | [Arrays and numbers](arrays-and-numbers.md) | `Array`, parallel and vector loops, `math`, exact sums, random numbers, `linalg`, `fft` and `stats` |
 | [Coming from NumPy](numpy.md) | NumPy code beside the Baryon that does the same: making arrays, slicing, broadcasting, reductions, and what is not built yet |
@@ -23,83 +23,19 @@ order:
 | [Special functions](special-functions.md) | `scipy.special`'s functions: probability, elliptic integrals, Bessel functions and Gauss quadrature; moving from SciPy; speed against SciPy |
 | [Integration](integration.md) | `scipy.integrate`'s functions: `quad`, integrating samples, differential equations with `solve_ivp` and DOP853; moving from SciPy; speed against SciPy |
 
-[Coding Baryon in VS Code](vscode.md) sets up an editor alongside them.
+Two more pages set things up: [Install Baryon](install.md) puts `baryon` on your machine, which
+section 1 needs, and [Coding Baryon in VS Code](vscode.md) sets up an editor.
 
 ## 1. Install `baryon`
 
-There are two ways to get `baryon`: download a prebuilt one, or build it from source. Either way
-you also need `clang` 15 or newer, which `baryon` uses to optimize and link programs. On macOS,
-`xcode-select --install` provides it. On Linux, install your distribution's `clang` package, such
-as `sudo apt install clang` on Ubuntu 24.04. Ubuntu 22.04's `clang` is version 14, too old, so
-there run `sudo apt install clang-15` as well; `baryon` finds `clang-15` by itself.
-
-### Download a prebuilt `baryon`
-
-Each release has prebuilt archives for two platforms:
-
-| Platform | Archive |
-| --- | --- |
-| Linux on x86_64, with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later) | `baryon-<version>-x86_64-unknown-linux-gnu.tar.gz` |
-| macOS 13.5 or newer on Apple silicon (M1 and later), with the Command Line Tools 15 or newer for `clang` | `baryon-<version>-aarch64-apple-darwin.tar.gz` |
-
-The release is tested on Ubuntu 22.04 and macOS 15. macOS 13.5 is the oldest whose Command Line
-Tools include a new enough `clang`, but no Mac older than macOS 15 has run it yet; if yours does
-or does not, please say so in an issue. Intel Macs, Alpine and other musl Linux distributions have
-no download; build from source there.
-Windows support is planned; roadmap item R.4 tracks it.
-
-Each archive is on the project's
-[releases page](https://github.com/Baryon-Lang/Baryon/releases), next to a `.sha256` file with
-its checksum. Download both with `curl` in a terminal rather than with a browser: macOS marks a
-file a browser downloads as quarantined, and then refuses to run `baryon` until you clear the
-mark. On Linux:
-
-```sh
-version=0.3.0
-target=x86_64-unknown-linux-gnu
-name=baryon-$version-$target
-curl -LO https://github.com/Baryon-Lang/Baryon/releases/download/v$version/$name.tar.gz
-curl -LO https://github.com/Baryon-Lang/Baryon/releases/download/v$version/$name.tar.gz.sha256
-sha256sum -c $name.tar.gz.sha256
-tar -xzf $name.tar.gz
-```
-
-On a Mac, set `target=aarch64-apple-darwin` instead, and check the download with
-`shasum -a 256 -c $name.tar.gz.sha256`. The check prints `OK` when the file is intact; if it
-says `FAILED`, download it again.
-
-The archive unpacks to one directory, such as `baryon-0.3.0-x86_64-unknown-linux-gnu`, holding
-`baryon`, the runtime library `libruntime.a` that every program is linked with, and the licenses.
-`baryon` looks for `libruntime.a` next to itself, so keep the two together: move the whole
-directory where you want it and put it on your `PATH`, for example in `~/.local`:
-
-```sh
-mkdir -p ~/.local
-mv $name ~/.local/baryon
-export PATH="$HOME/.local/baryon:$PATH"
-baryon --version
-```
-
-The last line prints `baryon 0.3.0`. Add the `export` line to `~/.bashrc` on Linux or `~/.zshrc`
-on macOS so new terminals find `baryon` too.
-
-### Build from source
-
-You need [rustup](https://rustup.rs), which installs the Rust toolchain this repository pins.
-Then, from a clone of this repository:
-
-```sh
-cargo build --package driver --package runtime
-export PATH="$PWD/target/debug:$PATH"
-```
-
-That builds `baryon` and the runtime library side by side in `target/debug`, and puts them on your
-`PATH` for this terminal. [The `baryon` command](../reference/commands.md) has the details.
+[Install Baryon](install.md) has the steps for macOS and Linux, from a download or from source,
+and takes about five minutes. Come back here when `baryon --version` prints a version.
 
 ## 2. A first program
 
-A Baryon program is a directory of `.byn` files, called a package. It starts at the function
-`main` in the file `main.byn`. Make a directory `hello` with this file:
+A Baryon program is a folder of `.byn` files, called a package. It starts at the function `main`
+in the file `main.byn`. Make a folder `hello` with this file; if you made it on the install page,
+add the last line:
 
 File `hello/main.byn`:
 
@@ -109,16 +45,17 @@ def main():
     print("1 + 2 =", 1 + 2)
 ```
 
-Every Baryon file is valid Python syntax, so any editor's Python mode highlights it. In VS Code,
-the [Baryon extension](../../editors/vscode/README.md) also shows the compiler's errors as you
-type; [Coding Baryon in VS Code](vscode.md) sets it up. Run the program with `baryon run` and the
-package's directory:
+Run the program with `baryon run` and the name of its folder, from the folder above it:
 
 ```text
 $ baryon run hello
 Hello, Baryon!
 1 + 2 = 3
 ```
+
+Every command in this guide is written that way, so keep the guide's program folders, `hello`,
+`ball` and `spring`, side by side in one folder and run the commands from there. Inside a
+program's folder, the same command is `baryon run .`.
 
 `baryon run` compiled the program to machine code, ran it and removed it. To keep the executable,
 use `baryon build hello hello/program` instead, then run `hello/program`.
@@ -127,6 +64,10 @@ Both make a *debug build*, which compiles quickly but is not optimized. When a p
 enough to wait for, such as a big simulation, add `--release`: `baryon run --release hello`
 takes longer to compile and runs up to ten times faster, with the same results
 ([Debug and release builds](../reference/commands.md#debug-and-release-builds)).
+
+Every Baryon file is valid Python syntax, so any editor's Python mode highlights it. In VS Code,
+the Baryon extension also underlines the compiler's errors as you type;
+[Coding Baryon in VS Code](vscode.md) sets it up.
 
 ## 3. Numbers, functions and loops
 
@@ -359,55 +300,15 @@ The mass starts at 1 m and swings through `-1` m and back with a period of π se
 
 ## 6. Tests
 
-Tests sit next to the code they check. A test is a function decorated `@test`, with no parameters,
-that checks what it expects with `assert`. Velocity Verlet should conserve energy, and `simulate`
-should refuse a time step that is too long, so add two tests to the end of
-`physics/oscillator.byn`:
+A test is a function decorated `@test`, with no parameters, that checks what it expects with
+`assert`. Tests can sit in the file of the code they check or, as here, in a file of their own.
+Velocity Verlet should conserve energy, and `simulate` should refuse a time step that is too
+long, so add a file `tests.byn` with a test for each:
 
-File `spring/physics/oscillator.byn`:
+File `spring/tests.byn`:
 
 ```python
-"""A mass on a spring, stepped with the velocity Verlet method."""
-
-
-class State(Struct, Copy):
-    """Where the mass is, in metres, and how fast it moves, in metres per second."""
-
-    position: f64
-    velocity: f64
-
-    def energy(self, stiffness: f64) -> f64:
-        """The total energy, kinetic plus potential, for a mass of 1 kg."""
-        kinetic = 0.5 * self.velocity * self.velocity
-        return kinetic + 0.5 * stiffness * self.position * self.position
-
-
-class Unstable(Exception):
-    """The time step is too long for the spring: the method would blow up."""
-
-    dt: f64
-
-
-def step(state: InOut[State], stiffness: f64, dt: f64):
-    """Advances `state` by one time step `dt`."""
-    acceleration = -stiffness * state.position
-    state.position += state.velocity * dt + 0.5 * acceleration * dt * dt
-    new_acceleration = -stiffness * state.position
-    state.velocity += 0.5 * (acceleration + new_acceleration) * dt
-
-
-def simulate(
-    start: State, stiffness: f64, dt: f64, steps: i64
-) -> Raises[Array[f64, 1], Unstable]:
-    """The position after each of `steps` time steps, starting from `start`."""
-    if stiffness * dt * dt >= 4.0:
-        raise Unstable(dt)
-    state = start
-    positions = Array.zeros(steps)
-    for i in range(steps):
-        step(state, stiffness, dt)
-        positions[i] = state.position
-    return positions
+from physics.oscillator import State, Unstable, simulate, step
 
 
 @test
@@ -435,14 +336,14 @@ cannot stop the others:
 ```text
 $ baryon test spring
 running 2 tests
-test physics.oscillator.test_energy_is_conserved ... FAILED
-test physics.oscillator.test_long_steps_are_refused ... ok
+test tests.test_energy_is_conserved ... FAILED
+test tests.test_long_steps_are_refused ... ok
 
 failures:
 
----- physics.oscillator.test_energy_is_conserved ----
+---- tests.test_energy_is_conserved ----
 panic: assertion failed: -1e-4 < drift < 1e-4, "energy drifted"
-  --> physics/oscillator.byn:51:5
+  --> tests.byn:11:5
 backtrace, most recent call last:
   ...
 
@@ -453,52 +354,12 @@ The failed `assert` names its condition, its message and its line, followed by a
 calls that led there, shown here as `...`. Did the method fail, or the test? The energy of a
 Verlet integrator does not stay exactly constant: it wobbles by up to about `(ω dt)² / 4` of the
 total, where `ω = √k` is 2 rad/s here, so by about `2e-4` J of 2 J. The method is fine; the
-tolerance was too tight. Change the test's last line to allow for it:
+tolerance was too tight. Change the first test's last line to allow for it:
 
-File `spring/physics/oscillator.byn`:
+File `spring/tests.byn`:
 
 ```python
-"""A mass on a spring, stepped with the velocity Verlet method."""
-
-
-class State(Struct, Copy):
-    """Where the mass is, in metres, and how fast it moves, in metres per second."""
-
-    position: f64
-    velocity: f64
-
-    def energy(self, stiffness: f64) -> f64:
-        """The total energy, kinetic plus potential, for a mass of 1 kg."""
-        kinetic = 0.5 * self.velocity * self.velocity
-        return kinetic + 0.5 * stiffness * self.position * self.position
-
-
-class Unstable(Exception):
-    """The time step is too long for the spring: the method would blow up."""
-
-    dt: f64
-
-
-def step(state: InOut[State], stiffness: f64, dt: f64):
-    """Advances `state` by one time step `dt`."""
-    acceleration = -stiffness * state.position
-    state.position += state.velocity * dt + 0.5 * acceleration * dt * dt
-    new_acceleration = -stiffness * state.position
-    state.velocity += 0.5 * (acceleration + new_acceleration) * dt
-
-
-def simulate(
-    start: State, stiffness: f64, dt: f64, steps: i64
-) -> Raises[Array[f64, 1], Unstable]:
-    """The position after each of `steps` time steps, starting from `start`."""
-    if stiffness * dt * dt >= 4.0:
-        raise Unstable(dt)
-    state = start
-    positions = Array.zeros(steps)
-    for i in range(steps):
-        step(state, stiffness, dt)
-        positions[i] = state.position
-    return positions
+from physics.oscillator import State, Unstable, simulate, step
 
 
 @test
@@ -523,8 +384,8 @@ def test_long_steps_are_refused():
 ```text
 $ baryon test spring
 running 2 tests
-test physics.oscillator.test_energy_is_conserved ... ok
-test physics.oscillator.test_long_steps_are_refused ... ok
+test tests.test_energy_is_conserved ... ok
+test tests.test_long_steps_are_refused ... ok
 
 test result: ok. 2 passed; 0 failed
 ```
@@ -537,7 +398,7 @@ To run only some tests, give `-k` and part of their name, as pytest's `-k` does:
 ```text
 $ baryon test -k long spring
 running 1 test
-test physics.oscillator.test_long_steps_are_refused ... ok
+test tests.test_long_steps_are_refused ... ok
 
 test result: ok. 1 passed; 0 failed; 1 filtered out
 ```

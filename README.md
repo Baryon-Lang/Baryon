@@ -62,8 +62,8 @@ place to add new ideas. The reasoning behind it is in the
 
 ## Getting started
 
-To write Baryon programs, follow the [beginner's guide](docs/guide/README.md): it installs
-`baryon`, from a download or from source, and runs a first program.
+To write Baryon programs, [install Baryon](docs/guide/install.md), from a download or from
+source, then follow the [beginner's guide](docs/guide/README.md).
 
 To work on the compiler, install [rustup](https://rustup.rs). The pinned toolchain installs itself
 on first use.
