@@ -1,0 +1,190 @@
+{
+  "dtype.f32": {
+    "file": {
+      "fnv1a64": "e86a01432b102a70",
+      "sha256": "c8f1b6af7ab7500cc9bf290142942a68879551e430f10fee54a2ea7df8ab59ac",
+      "size": 5760
+    },
+    "readback": {
+      "dtype": ">f4",
+      "hex": "0000000000000080000060c017b751370000807f000080ff",
+      "shape": [
+        2,
+        3
+      ]
+    }
+  },
+  "dtype.f64": {
+    "file": {
+      "fnv1a64": "e572e2f3c75c7361",
+      "sha256": "cf841a2bf8008f9278dff8bc6147c95feecfdbff897d30febbc27557b7509c65",
+      "size": 5760
+    },
+    "readback": {
+      "dtype": ">f8",
+      "hex": "00000000000000000000000000000080fb598c42cac0f33facf74e15927e6896000000000000f07f000000000000f0ff",
+      "shape": [
+        2,
+        3
+      ]
+    }
+  },
+  "dtype.i16": {
+    "file": {
+      "fnv1a64": "71f08c4b1438cda7",
+      "sha256": "f24f5418e0036ac93cab31e4eb701035e795eae1e730b0dfccee4029f7b38599",
+      "size": 5760
+    },
+    "readback": {
+      "dtype": ">i2",
+      "hex": "0080fffe000001000101ff7f",
+      "shape": [
+        2,
+        3
+      ]
+    }
+  },
+  "dtype.i32": {
+    "file": {
+      "fnv1a64": "d571f3f4e3156ea5",
+      "sha256": "4a0d4a89160328973f7736e77b02e41ed29b45f1c78414f8a0fef413801c4adf",
+      "size": 5760
+    },
+    "readback": {
+      "dtype": ">i4",
+      "hex": "00000080fffffeff000000000100000001000100ffffff7f",
+      "shape": [
+        2,
+        3
+      ]
+    }
+  },
+  "dtype.i64": {
+    "file": {
+      "fnv1a64": "419db1c43cd0c716",
+      "sha256": "e34adb0908d378baf4f439305f6714e4e46815ea3ceb3ba4da0602bb722db2dd",
+      "size": 5760
+    },
+    "readback": {
+      "dtype": ">i8",
+      "hex": "0000000000000080fffffffffeffffff000000000000000001000000000000000100000001000000ffffffffffffff7f",
+      "shape": [
+        2,
+        3
+      ]
+    }
+  },
+  "dtype.i8": {
+    "file": {
+      "fnv1a64": "f8754ea5dcdd27a2",
+      "sha256": "6c5538c2baf8a6b10703388f80ad04038fdf82e93778ae8b9ffe199335091dab",
+      "size": 5760
+    },
+    "readback": {
+      "dtype": "int8",
+      "hex": "80ff00012a7f",
+      "shape": [
+        2,
+        3
+      ]
+    }
+  },
+  "dtype.u16": {
+    "file": {
+      "fnv1a64": "9a61d3983783ed48",
+      "sha256": "8b8697c7deffabf1dc550990c7d790173825e80a3f1a97583cfab313c48312d9",
+      "size": 5760
+    },
+    "readback": {
+      "dtype": "uint16",
+      "hex": "00000100ff7f008050c3ffff",
+      "shape": [
+        2,
+        3
+      ]
+    }
+  },
+  "dtype.u32": {
+    "file": {
+      "fnv1a64": "d610e1bca6d6b42c",
+      "sha256": "3b74ed8f45dc30afd0c4b37b552dc6fc41681a71e923c74ccf031e959c45f76f",
+      "size": 5760
+    },
+    "readback": {
+      "dtype": "uint32",
+      "hex": "0000000001000000ffffff7f00000080005ed0b2ffffffff",
+      "shape": [
+        2,
+        3
+      ]
+    }
+  },
+  "dtype.u64": {
+    "file": {
+      "fnv1a64": "77a3774b86ae2c18",
+      "sha256": "11374ef8b61582edb069cb481ee39a00374d3fdebb1546de5039c84984d52802",
+      "size": 5760
+    },
+    "readback": {
+      "dtype": "uint64",
+      "hex": "00000000000000000100000000000000ffffffffffffff7f00000000000000800000b0d86b9088a6ffffffffffffffff",
+      "shape": [
+        2,
+        3
+      ]
+    }
+  },
+  "dtype.u8": {
+    "file": {
+      "fnv1a64": "5994db082c9eb281",
+      "sha256": "fbc643c2721f61f6538f49b25ad279b05e566ee83e6a7caa745745d35ba9ddc1",
+      "size": 5760
+    },
+    "readback": {
+      "dtype": "uint8",
+      "hex": "00017f80c8ff",
+      "shape": [
+        2,
+        3
+      ]
+    }
+  },
+  "edited_header": {
+    "EMPTY": "",
+    "EXPTIME": 31.5,
+    "FILTER": "V",
+    "FLAG": false,
+    "NCOMBINE": 5,
+    "NEWINT": -99,
+    "QUOTE": "O'Brien",
+    "file": {
+      "fnv1a64": "9b45fc94338f364c",
+      "sha256": "e8b17b462c5a765b673294fb1cd2ee9a06b35d4c65d7c77f20ab83f838b417bf",
+      "size": 5760
+    },
+    "readback": {
+      "dtype": "uint16",
+      "hex": "0000e803d007b80ba00f88137017581b401f28231027f82a",
+      "shape": [
+        3,
+        4
+      ]
+    }
+  },
+  "shape_3d": {
+    "file": {
+      "fnv1a64": "925d445a4d9d8520",
+      "sha256": "ff354e017048e421042032d3f54422c1c4a79c10784cd92669ecec35736260c5",
+      "size": 5760
+    },
+    "readback": {
+      "dtype": ">f4",
+      "hex": "000040bf000000bf000080be000000000000803e0000003f0000403f0000803f0000a03f0000c03f0000e03f0000004000001040000020400000304000004040000050400000604000007040000080400000884000009040000098400000a040",
+      "shape": [
+        2,
+        3,
+        4
+      ]
+    }
+  }
+}
