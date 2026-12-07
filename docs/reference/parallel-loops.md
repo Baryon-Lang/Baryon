@@ -62,15 +62,28 @@ before the loop and used inside it is **shared**. The rules concern shared varia
    same way: `atoms.velocities[i] += dt * atoms.forces[i]` is allowed. An array that iterations
    only add into, at any index, is the exception: list it in `accumulate=`, as
    [adding into shared arrays](#adding-into-shared-arrays) explains.
+
+   A view is its array: a write through `a.T[i, :]` or `a.reshape(m, k)[i, 0]` counts as a write
+   to the whole of `a`, since the view's index does not name the same element as the array's. A
+   dict is never written in the body, not even at `d[i]`: adding a key can move every entry.
 3. **Writing a shared scalar** is allowed only as a **reduction**: every write in the body has one
    form, `x += e` and `x -= e` (which may be mixed), `x *= e`, `x = min(x, e)` or
    `x = max(x, e)`, and the body reads `x` nowhere else. Each thread then keeps a private `x`,
    starting from the operation's identity, and the partial results are combined after the loop.
+   `x` is a plain variable holding a number. Reducing into text, a whole array or a
+   struct field is not built yet: reduce into a local number and assign it after the loop.
 
    ```python
    energy = 0.0
    for i in prange(n):
        energy += 0.5 * velocities[i].dot(velocities[i])  # a + reduction, inferred
+   ```
+
+   ```python
+   total = 0.0
+   for i in prange(n):
+       total += masses[i]  # not `system.total += masses[i]`, which is an error
+   system.total = total
    ```
 
 4. **Passing a shared place as `InOut`** to a function counts as writing it, under rule 2 or 3.
@@ -81,6 +94,10 @@ before the loop and used inside it is **shared**. The rules concern shared varia
    files. Count failures with a reduction, `failed += 1`, and call `sys.exit` after the loop.
 6. A `prange` inside a `prange` body is an error that suggests `range` for the inner loop. Nested
    parallelism would oversubscribe the cores for no gain on the loop shapes simulations use.
+7. **The loop variable is never assigned** in the body: not by `=`, `+=`, an inner `for i`,
+   unpacking or a `match` capture. Rule 2 trusts `i` to be this iteration's own index, so
+   `` `i` is this parallel loop's variable and cannot be assigned in its body `` is an error; use
+   another name. The same holds in a `simd` loop.
 
 Anything else that writes a shared variable is a compile error naming the variable, the line, and
 the rule. The most common one:
@@ -178,7 +195,9 @@ Several arrays go in a tuple: `prange(N, accumulate=(forces, virial))`. Inside t
 listed in `accumulate=`:
 
 - is only added to. It appears only as the target of `+=` or `-=`, at any index or slice that `+=`
-  accepts outside a loop, and indices are bounds-checked as everywhere else.
+  accepts outside a loop, and indices are bounds-checked as everywhere else. Adding at a list or
+  array of positions, `f[[j, k]] += x`, is not built yet, because a position can repeat; add at
+  each position in a loop: `for j in positions: f[j] += x`.
 - appears nowhere else in the body. It is never read, assigned with `=` or passed to a function. A
   helper function cannot add into it on the loop's behalf: the helper returns its contribution,
   and the loop adds it.

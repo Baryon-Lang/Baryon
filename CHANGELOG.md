@@ -26,6 +26,13 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   was never written; they now panic with `array length -2 is negative`, as one negative length
   does. Found by the 0.4.0 bug scan ([Creating arrays](docs/reference/arrays.md#creating-arrays),
   roadmap 1.9.99).
+- Fixed five ways a `prange` body could race, all found by the 0.4.0 bug scan, now compile
+  errors: writing a shared dict, even at `d[i]`; writing through a view such as `a.T[i, :]`;
+  `+=` into text, a whole array or a struct field, which is not a reduction (reduce into a local
+  number and assign it after the loop); `f[[j, k]] += x` into an `accumulate=` array; and
+  assigning the loop variable in the body
+  ([Parallel loops](docs/reference/parallel-loops.md#what-a-prange-body-may-do), roadmap 1.9.100
+  to 1.9.104).
 - Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
   suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
   and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an
