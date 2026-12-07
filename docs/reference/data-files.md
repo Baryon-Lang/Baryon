@@ -229,7 +229,10 @@ as AstroPy's are; keywords match in any case.
 `fits.open` and its list of HDUs, binary and ASCII tables, compressed images, memory maps, a
 `(data, header)` pair from `getdata(header=True)`, a new empty header from `fits.Header()`,
 string values longer than one card (the `CONTINUE` convention) and complex values in cards are
-roadmap 4.2.5's or come later. Each is an error that names it, never silently ignored.
+roadmap 4.2.5's or come later. Each is an error that names it, never silently ignored:
+`getdata` of a table raises `OSError` naming the table, not its bytes as pixels, and
+`getheader` of a header with `CONTINUE` cards raises `OSError` rather than give the string cut
+short.
 
 ## NetCDF files
 
