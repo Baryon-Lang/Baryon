@@ -26,6 +26,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   with an infinite or NaN entry raises `LinAlgError`; and `lu_solve` checks `lu` and `piv`
   when `b` has no columns ([Linear algebra](docs/reference/linear-algebra.md), roadmap
   1.9.141).
+- Fixed: `special.beta`, `binom` and `poch` at large negative non-whole arguments give the
+  value instead of −∞, 0 or NaN, and `eval_gegenbauer` at a negative α near ±1 keeps its
+  digits. Found by the 0.4.0 bug hunt
+  ([Orthogonal polynomials](docs/reference/special-integrals-and-polynomials.md#orthogonal-polynomials-and-spherical-harmonics),
+  roadmap 1.9.179 and 1.9.182).
 - Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
   or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
   next", though there is no next pass. A read after the loop is still the move error (roadmap
