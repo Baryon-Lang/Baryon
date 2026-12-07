@@ -294,7 +294,8 @@ function, planned with the array views work (roadmap 1.14).
 
 For every call, including method calls and operators that change their left side, the compiler:
 
-1. Lists the call's arguments that are places, each with its mode. An argument that is not a place,
+1. Lists the call's arguments that are places, each with its mode. A conditional argument,
+   `a if c else b`, may be either branch, so each branch counts as a place of its own. An argument that is not a place,
    such as `x + 1`, is a temporary and cannot conflict. A temporary passed as `InOut`, or the
    receiver of a method that changes it, is changed and then dropped, as in Python:
    `numbers(3).pop()` returns the last element of a list nothing else holds.
@@ -316,8 +317,57 @@ For every call, including method calls and operators that change their left side
 
 Reading the same place twice is always allowed: `dot(residual, residual)`.
 
-Because a borrow cannot outlive its call, this per-call check is the whole check. There is no
-analysis across statements, and no case where a borrow made in one line blocks a use on another.
+A borrow cannot outlive its call, so there is no analysis across statements, and no case where
+a borrow made in one line blocks a use on another. Within one statement, one more rule applies.
+
+### One statement, one change
+
+When a call in a statement changes a place, passing it `InOut` or as the receiver of a method
+that changes it, or moves it, no other part of the statement outside that call may use an
+overlapping place ([decision 0075](../decisions/0075-statement-level-exclusivity.md)):
+
+```text
+error: `a` is changed by a call in this statement and is also used in it
+  --> main.byn:3:11
+   |
+ 3 |     print(a[5] + f64(shrink(a)))
+   |           ^^^^ `a[5]` is used here
+```
+
+The rest of the statement could see `a` either before the call changed it or after, and an
+element read or a store whose address was worked out before the call could land past the end of
+an array the call shortened. Compute one part in a statement of its own:
+
+```python
+n = f64(shrink(a))
+print(a[5] + n)
+```
+
+Two calls that each change or move the same variable, or the same field, may share a
+statement: they run one after the other, left to right, each on the whole of it, as Python's
+do. So
+`generator.uniform() + generator.uniform()` and `while reader.more() and reader.more():` are
+legal. One difference from Python: in `xs.append(push(xs))`, when `push` binds `xs` to a new
+list, which a Python function cannot do to its caller's variable, `append` adds to the new list.
+
+What counts as a use is any other appearance of an overlapping place: a read, an element or a
+slice, even one passed to a call that changes it, an argument the call around it borrows, or an
+assignment target with steps, such as `xs[0]` or `box.data`. A plain variable that the statement assigns, as in `x = step(x)` or
+`xs = consume(xs)`, is not a use: it is bound after every call in the statement has run.
+
+Common Python idioms the rule rejects, each with a rewrite that keeps Python's meaning:
+
+| Rejected | Rewrite |
+| --- | --- |
+| `xs[i] = xs.pop()` | `last = xs.pop()`, then `xs[i] = last` |
+| `d["a"] += d.pop("b")` | `b = d.pop("b")`, then `d["a"] += b` |
+| `total = xs[0] + xs.pop()` | `first = xs[0]`, then `total = first + xs.pop()` |
+| `print(len(xs), xs.pop())` | `n = len(xs)`, then `print(n, xs.pop())` |
+| `d[k] = d.setdefault(k, 0) + 1` | `count = d.setdefault(k, 0) + 1`, then `d[k] = count`; or `d[k] = d.get(k, 0) + 1`, since `get` changes nothing |
+| `print(f.name, f.read())` | `name = f.name.copy()`, then `print(name, f.read())` |
+| `print(fill(grid), grid[0])` | `filled = fill(grid)`, then `print(filled, grid[0])` |
+| `while len(buffer) < 8 and reader.more(buffer):` | `while len(buffer) < 8:` with `if not reader.more(buffer): break` inside |
+| `n = cursor[0] + read_varint(data, cursor)` | `start = cursor[0]`, then `n = start + read_varint(data, cursor)` |
 
 ### Compound assignment
 

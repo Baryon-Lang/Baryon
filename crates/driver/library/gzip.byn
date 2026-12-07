@@ -386,8 +386,9 @@ class GzipFile(Struct):
             self._size = 0
         elif self._decoder.eof:
             self._input = _concatenated([self._decoder.unused_data.copy(), self._input.copy()], -1)
-            while len(self._input) < 8 and self._more():
-                pass
+            while len(self._input) < 8:
+                if not self._more():
+                    break
             if len(self._input) < 8:
                 raise OSError(ErrorKind.INVALID_DATA, i32(0), _ended(), "")
             if _word(self._input, 0) != self._crc:

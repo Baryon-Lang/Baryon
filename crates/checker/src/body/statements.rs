@@ -23,6 +23,15 @@ impl Body<'_> {
     /// `raise`, `break` and `continue` cannot, nor can an `if` or `match` none of whose branches
     /// can.
     pub(super) fn statement(&mut self, statement: NodeId) -> bool {
+        let outer = std::mem::take(&mut self.claimed);
+        let falls = self.statement_kind(statement);
+        let claimed = std::mem::replace(&mut self.claimed, outer);
+        self.exclusive_statement(statement, &claimed);
+        falls
+    }
+
+    /// Checks one statement by its kind, for `statement`.
+    fn statement_kind(&mut self, statement: NodeId) -> bool {
         let child = |role| self.tree.child(statement, role);
         match self.tree.kind(statement) {
             SyntaxKind::Raise => {
