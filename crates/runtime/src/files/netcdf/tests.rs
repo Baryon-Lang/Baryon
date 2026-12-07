@@ -400,3 +400,31 @@ fn writing_a_netcdf4_file_is_refused() {
         "the file is a NetCDF-4 (HDF5) file, which is not written yet"
     );
 }
+
+#[test]
+fn a_dimension_longer_than_the_file_is_refused_before_listing_positions() {
+    // `lon`, of length 3, made 0xFFFFFFFE long: `flags[:]` would list four billion positions,
+    // 32 GiB, before finding the file too short (roadmap 1.9.128, Neon's 1.9.967).
+    let mut bytes = CLASSIC.to_vec();
+    let lon = b"\0\0\0\x03lon\0\0\0\0\x03";
+    let at = bytes
+        .windows(lon.len())
+        .position(|window| window == lon)
+        .unwrap();
+    bytes[at + 8..at + 12].copy_from_slice(&0xFFFF_FFFE_u32.to_be_bytes());
+    let path = file("huge-dimension", &bytes);
+    let header = read_header(&path).unwrap();
+    let flags = header
+        .variables
+        .iter()
+        .find(|variable| variable.name == "flags")
+        .unwrap();
+    let failure = within_file(&path, &header, flags).unwrap_err();
+    assert_eq!(failure.kind, ErrorKind::InvalidData);
+    assert_eq!(
+        failure.strerror,
+        "the file ends inside the NetCDF variable flags"
+    );
+    let whole = read_header(&file("whole-dimension", CLASSIC)).unwrap();
+    assert!(within_file(&path, &whole, &whole.variables[0]).is_ok());
+}

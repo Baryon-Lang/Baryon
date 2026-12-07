@@ -1,0 +1,18 @@
+{
+  "DECVAL": 0.0015,
+  "DONE": true,
+  "EMPTY": "",
+  "EXPTIME": 30.5,
+  "IMAX": 9223372036854775807,
+  "IMIN": -9223372036854775808,
+  "LONG1C": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "NCOMBINE": 3,
+  "NEGI": -42,
+  "OBJECT": "M31",
+  "QUOTE": "O'Brien",
+  "SCIFLT": 1.25e-05,
+  "SKIPPED": false,
+  "SLASH": "a/b/c",
+  "SPACES": "",
+  "TRAIL": "NGC224"
+}

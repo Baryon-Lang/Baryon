@@ -54,20 +54,21 @@ impl Body<'_> {
         // One report for each variable is enough to point at the statement to split.
         let mut reported = Vec::new();
         for used in uses {
-            // Two calls that each change or move the same variable, or the same field, run
-            // one after the other, left to right, so each sees it whole (decision 0075,
+            // Two calls that each change the same variable, or the same field, run one
+            // after the other, left to right, so each sees it whole (decision 0075,
             // point 4). An element is worked out before the calls run, so it stays a use.
+            // A call that moves the value leaves nothing for the other call, so a move is
+            // never shared (roadmap 1.9.121): `two(s, eats(s))` would free `s` twice.
             let whole = self
                 .place(used)
                 .is_some_and(|(_, steps)| !steps.contains(&Step::Index));
-            if whole && claims.iter().any(|&(argument, _, _)| argument == used) {
-                continue;
-            }
+            let shared = whole && claims.iter().any(|&(argument, _, _)| argument == used);
             let used_span = self.tree.span(used);
-            let claim = claims.iter().find(|&&(argument, call, _)| {
+            let claim = claims.iter().find(|&&(argument, call, changed)| {
                 let span = self.tree.span(call);
                 let inside = span.start() <= used_span.start() && used_span.end() <= span.end();
-                !inside && self.overlaps(argument, used)
+                let side_by_side = shared && changed;
+                !inside && !side_by_side && self.overlaps(argument, used)
             });
             if let Some(&(argument, call, changed)) = claim {
                 let root = self.place(argument).map(|(root, _)| root);

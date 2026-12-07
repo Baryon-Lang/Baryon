@@ -91,6 +91,19 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   signature raises `OSError` (roadmap 1.9.116); a damaged Zstandard frame listing 255 Huffman
   weights raises `OSError` (1.9.117); and `GzipFile.read(size)` and `LZMAFile.read(size)` with
   a `size` near the largest `int` read to the end (1.9.118, 1.9.119).
+- Fixed: FITS reading refuses what it cannot read yet instead of giving a wrong result, both
+  found by Neon's FITS oracle suite. `getdata` of a binary or ASCII table raises `OSError`
+  naming it, where it read the table's bytes as pixels (roadmap 1.9.126), and `getheader` of
+  a header that continues a string on `CONTINUE` cards raises `OSError`, where it gave the
+  string cut short ([Data files](docs/reference/data-files.md), roadmap 1.9.125).
+- Fixed six file reading and writing bugs, four found by Neon's oracle suites. An HDF5
+  dataset of `libver="latest"` that was never written, or has no values, reads as its fill
+  values instead of raising `OSError` (roadmap 1.9.129), and an index into an axis of length 0
+  says `empty dimension` as h5py does (1.9.130). A damaged HDF5 dataspace or NetCDF dimension
+  that claims billions of values raises `OSError` instead of running out of memory (1.9.107,
+  1.9.128). An empty text attribute is written to a classic NetCDF file as `netCDF4` writes
+  it (1.9.131), and `lzma.decompress` ignores a short tail after a stream that starts no other
+  stream, as Python does (1.9.124).
 - Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
   suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
   and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an
@@ -476,6 +489,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - A conditional argument, `a if c else b`, is checked branch by branch against the call's
   other arguments, so `take_two(a, a if c else b)` is the compile error `take_two(a, a)` is;
   before, it freed `a` twice (roadmap 1.9.111).
+- A value a call moves cannot be moved again by a call in a later argument of the same call:
+  `two(s, eats(s))` is a compile error; before, it freed `s` twice (roadmap 1.9.121).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

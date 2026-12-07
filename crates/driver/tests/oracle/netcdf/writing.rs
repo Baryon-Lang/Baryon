@@ -12,11 +12,7 @@ use std::fs;
 use std::path::Path;
 
 /// Known mismatches in `writing_matches_netcdf4`.
-const KNOWN_WRITING: &[KnownMismatch] = &[KnownMismatch {
-    case: "attrs_edge.bytes",
-    roadmap: "1.9.651",
-    summary: "empty string attribute '' encodes as nelems=0 (0 payload bytes) instead of netCDF4's NUL byte nelems=1 padded to 4 bytes",
-}];
+const KNOWN_WRITING: &[KnownMismatch] = &[];
 
 /// Baryon writing sequence matching `generate.py` for byte-for-byte comparison against `netCDF4`.
 const WRITING_BODY: &str = r#"

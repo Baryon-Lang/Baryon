@@ -32,7 +32,7 @@ mod writing;
 
 pub(crate) use header::read_header;
 use reading::{Scale, scaling};
-pub(crate) use reading::{deflated_chunks, read_variable};
+pub(crate) use reading::{deflated_chunks, read_variable, within_file};
 pub(crate) use selection::{Item, Selection, SubscriptFailure, is_whole, select};
 pub(crate) use writing::{define, write};
 
