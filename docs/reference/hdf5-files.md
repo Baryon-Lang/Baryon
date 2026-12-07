@@ -54,7 +54,8 @@ units, as the same lines would in Python.
 - **An attribute's type comes from where it goes**: `units: str = dset.attrs["units"]`,
   `version: int = f.attrs["version"]`. A `float` reads an integer attribute too, and an
   `Array[f64, 1]` an attribute of several numbers. Where nothing gives a type, the checker asks
-  for one.
+  for one. An unsigned 64-bit attribute larger than an `int` holds, which h5py gives as a
+  Python `int`, raises `KeyError` where an `int` goes; a `float` reads it.
 - **Errors are h5py's**: a missing object raises `KeyError` with h5py's message,
   `"Unable to synchronously open object (object 'nope' doesn't exist)"`, or
   `component not found` when a group on the way is missing; a missing attribute raises
