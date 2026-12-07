@@ -57,16 +57,26 @@ pub(crate) struct Netcdf4 {
 
 /// Reads the header of the NetCDF-4 file at `path`: its dimensions in the order of their
 /// numbers, the root group's variables and attributes in name order, and its HDF5 objects for
-/// the reads to come. Groups below the root are not read.
+/// the reads to come. A group below the root is refused, never passed over.
 ///
 /// # Errors
 ///
 /// Fails as [`hdf5::read_file`] does, and with `INVALID_DATA` when a variable or an attribute
-/// holds a type the classic formats do not have, or the file's dimensions are not as the
-/// `NetCDF` library writes them.
+/// holds a type the classic formats do not have, the file has a group below the root, or the
+/// file's dimensions are not as the `NetCDF` library writes them.
 pub(super) fn header(path: &str) -> Result<Header, OsFailure> {
     let file = hdf5::read_file(path)?;
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
+    if let Some(group) = file
+        .objects
+        .iter()
+        .find(|object| object.dataset.is_none() && object.path != "/")
+    {
+        return Err(invalid(format!(
+            "the NetCDF-4 file has the group {}, and groups are not read yet",
+            name(group)
+        )));
+    }
     let root: Vec<&Object> = file
         .objects
         .iter()
@@ -143,7 +153,7 @@ fn variable(object: &Object, numbers: &[i128]) -> Result<Variable, String> {
         },
         Datatype::Float { size: 4, .. } => Some(Kind::Float),
         Datatype::Float { size: 8, .. } => Some(Kind::Double),
-        Datatype::Text { size: 1 } => Some(Kind::Char),
+        Datatype::Text { size: 1, .. } => Some(Kind::Char),
         _ => None,
     };
     let Some(kind) = kind else {

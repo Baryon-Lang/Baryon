@@ -31,7 +31,10 @@ pub(super) fn read_superblock(source: &mut Source) -> Result<u64, Failure> {
         }
         at = if at == 0 { 512 } else { at * 2 };
     };
-    let version = bytes[8];
+    // The signature may be all the file holds: the version byte after it is then missing.
+    let Some(&version) = bytes.get(SIGNATURE.len()) else {
+        return Err("the HDF5 file ends inside its superblock".to_owned());
+    };
     match version {
         0 | 1 => early(source, &bytes, version, at),
         2 | 3 => late(source, &bytes, at),

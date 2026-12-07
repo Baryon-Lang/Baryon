@@ -72,3 +72,19 @@ fn positions_in_equal_steps_either_way_are_one_slice() {
     assert_eq!(block(&[0, 1, 3]), None);
     assert_eq!(block(&[2, 2]), None);
 }
+
+#[test]
+fn a_group_below_the_root_is_refused() {
+    // An HDF5 file h5py wrote, whose group `run1` holds a dataset: a NetCDF-4 file with a
+    // group must be refused, never read as if the group were not there (roadmap 1.9.95,
+    // Neon's 1.9.650).
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../driver/tests/fixtures/hdf5/earliest.h5"
+    );
+    let failure = read_header(path).unwrap_err();
+    assert_eq!(
+        failure.strerror,
+        "the NetCDF-4 file has the group run1, and groups are not read yet"
+    );
+}
