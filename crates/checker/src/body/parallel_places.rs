@@ -95,6 +95,8 @@ impl Body<'_> {
             }
             match self.tree.kind(current) {
                 SyntaxKind::Name => break,
+                // `a.unchecked[i]` is the element `a[i]` (roadmap 1.9.143).
+                SyntaxKind::Attribute if self.is_unchecked(current) => {}
                 SyntaxKind::Attribute => {
                     let field = self.tree.child(current, Role::Attribute)?;
                     path.push(Some(self.tree.text(field, self.text).to_owned()));

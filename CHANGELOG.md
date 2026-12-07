@@ -491,6 +491,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   (roadmap 1.9.105).
 - `fillna` with text, `names.fillna(f"?{n}")` or `df.fillna(s)`, no longer leaks the text,
   and a variable passed to it can still be read after (roadmap 1.9.135).
+- `a.unchecked[i]` is the element `a[i]` to the exclusivity and parallel-loop checks:
+  `f(v[0], v.unchecked[0])` with an `InOut` parameter is now a compile error, where release
+  builds miscompiled it; `.unchecked` on a list is a compile error naming the type, where it
+  freed a string twice or failed with an internal message (roadmap 1.9.143 and 1.9.144).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

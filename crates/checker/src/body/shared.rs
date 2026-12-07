@@ -49,6 +49,14 @@ impl Body<'_> {
                 .clone()
                 .find_map(|access| self.first_subscript(access.node))
                 .and_then(|subscript| self.tree.child(subscript, Role::Value))
+                // `a.unchecked[i]` writes the array `a`.
+                .and_then(|value| {
+                    if self.is_unchecked(value) {
+                        self.tree.child(value, Role::Value)
+                    } else {
+                        Some(value)
+                    }
+                })
                 .map(|value| self.tree.text(value, self.text).to_owned())
                 .unwrap_or_default();
             let mut dimensions: Option<BTreeSet<usize>> = None;
