@@ -191,6 +191,9 @@ impl<'db> Body<'db> {
         if self.environ_changed(node) {
             return;
         }
+        if self.loop_variable_changed(node) {
+            return;
+        }
         // A `simd` loop inside a `prange` loop: the write counts for both.
         for parallel in &mut self.parallel {
             parallel.writes.insert(node);

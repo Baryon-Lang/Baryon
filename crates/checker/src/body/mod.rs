@@ -100,6 +100,7 @@ mod optional_arrays;
 mod overload_headers;
 mod overloads;
 mod parallel;
+mod parallel_places;
 mod parameter_conversions;
 mod parameter_copies;
 mod paths;
