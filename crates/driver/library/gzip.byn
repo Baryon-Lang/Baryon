@@ -312,8 +312,9 @@ class GzipFile(Struct):
                     break
             else:
                 stop = len(self._ready)
-                if size >= 0:
-                    stop = min(stop, self._at + size - gathered)
+                # Compared as differences, so a `size` near the largest `int` cannot overflow.
+                if size >= 0 and size - gathered < stop - self._at:
+                    stop = self._at + (size - gathered)
                 parts.append(self._ready[self._at : stop].copy())
                 gathered += stop - self._at
                 self._at = stop

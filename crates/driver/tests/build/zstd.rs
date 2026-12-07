@@ -83,7 +83,7 @@ def attempt(data: Array[u8, 1]) -> Raises[None, OSError]:
 
 def main() -> Raises[None, OSError]:
     attempt(Array.zeros(0, u8))
-    for path in [\"checksum.zst\", \"truncated.zst\", \"junk.zst\", \"dictionary.zst\", \"reserved.zst\", \"window.zst\"]:
+    for path in [\"checksum.zst\", \"truncated.zst\", \"junk.zst\", \"dictionary.zst\", \"reserved.zst\", \"window.zst\", \"weights.zst\"]:
         attempt(Array.fromfile(path, u8))
 ";
     let (output, _) = run("zstd_errors", program).unwrap();
@@ -96,7 +96,8 @@ def main() -> Raises[None, OSError]:
          True Unable to decompress Zstandard data: Unknown frame descriptor\n\
          True Unable to decompress Zstandard data: Dictionary mismatch\n\
          True Unable to decompress Zstandard data: Unsupported frame parameter\n\
-         True Unable to decompress Zstandard data: Frame requires too much memory for decoding\n"
+         True Unable to decompress Zstandard data: Frame requires too much memory for decoding\n\
+         True Unable to decompress Zstandard data: Data corruption detected\n"
     );
 }
 

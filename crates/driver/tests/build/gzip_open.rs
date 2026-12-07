@@ -90,6 +90,9 @@ def main() -> Raises[None, OSError | ValueError]:
     print(same(h.read(len(data)), data), same(h.read(), text))
     h.close()
     h.close()
+    with gzip.open(\"member.gz\") as f:
+        head = f.read(5)
+        print(len(head) + len(f.read(9223372036854775807)) == len(text))
 "
     );
     let (output, directory) = run("gzip_open", &program).unwrap();
@@ -105,7 +108,8 @@ def main() -> Raises[None, OSError | ValueError]:
          4499000\n\
          True\n\
          45\n\
-         True True\n"
+         True True\n\
+         True\n"
     );
     let size = fs::metadata(directory.join("large.gz")).unwrap().len();
     assert!(size > 4_500_000, "{size}");

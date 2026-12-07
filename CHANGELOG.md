@@ -47,6 +47,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   ([Interpolation](docs/reference/interpolation.md), roadmap 1.9.112). `h5by` writes a gzip
   dataset of no values, which it refused ([HDF5 files](docs/reference/hdf5-files.md),
   roadmap 1.9.113).
+- Fixed four panics on unusual input, all found by Neon's bug scan: a file of only the HDF5
+  signature raises `OSError` (roadmap 1.9.116); a damaged Zstandard frame listing 255 Huffman
+  weights raises `OSError` (1.9.117); and `GzipFile.read(size)` and `LZMAFile.read(size)` with
+  a `size` near the largest `int` read to the end (1.9.118, 1.9.119).
 - Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
   suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
   and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an
