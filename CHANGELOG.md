@@ -485,6 +485,12 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   before, it freed `a` twice (roadmap 1.9.111).
 - A value a call moves cannot be moved again by a call in a later argument of the same call:
   `two(s, eats(s))` is a compile error; before, it freed `s` twice (roadmap 1.9.121).
+- `clip` with one bound gives the bound on a tie between `0.0` and `-0.0`, as NumPy does.
+- Moving one field out of an optional variable narrowed to its value, as in
+  `if ob is not None: lb = ob.label`, frees the struct's other fields; before, they leaked
+  (roadmap 1.9.105).
+- `fillna` with text, `names.fillna(f"?{n}")` or `df.fillna(s)`, no longer leaks the text,
+  and a variable passed to it can still be read after (roadmap 1.9.135).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
