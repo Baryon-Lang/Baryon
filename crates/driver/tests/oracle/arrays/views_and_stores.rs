@@ -329,11 +329,11 @@ fn views_and_masked_stores_match_numpy() {
         ),
         (
             "reshape_negative_pair",
-            "cannot reshape an array of size 6 into a shape of 6 elements",
+            "cannot reshape an array of size 6: a length of the new shape is negative, or the lengths' product does not fit in an int",
         ),
         (
             "reshape_negative_var",
-            "cannot reshape an array of size 3 into a shape of -3 elements",
+            "cannot reshape an array of size 3: a length of the new shape is negative, or the lengths' product does not fit in an int",
         ),
         (
             "store_1d_len_short",
