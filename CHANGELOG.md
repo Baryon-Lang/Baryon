@@ -15,6 +15,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   the 0.4.0 bug hunt
   ([Compound assignment](docs/reference/values-and-references.md#compound-assignment),
   roadmap 1.9.177).
+- Fixed: `a.mean()` of integers narrower than 64 bits sums them exactly. It added them in the
+  element type, so the mean of `[200, 100, 50]` as `u8` was 31.333333333333332 in a release
+  build and an overflow panic in a debug build. `a.sum()` keeps the element type. Found by
+  the 0.4.0 bug hunt (roadmap 1.9.178).
 - Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
   or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
   next", though there is no next pass. A read after the loop is still the move error (roadmap
