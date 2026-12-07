@@ -63,6 +63,7 @@ impl<'db> Body<'db> {
         if !self.moves(ty) || self.initializer_field_moved(node) {
             return;
         }
+        self.claimed.push((node, false));
         match self.tree.kind(node) {
             // `a.T` and `a.reshape(...)` borrow the array, as a slice does (decision 0074).
             SyntaxKind::Attribute | SyntaxKind::Call if self.is_array_view(node) => {

@@ -9,6 +9,15 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
+  or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
+  next", though there is no next pass. A read after the loop is still the move error (roadmap
+  1.9.127).
+- Fixed: a value moved inside a `while` body, `while i < 2: eat(s)`, is moved for the next
+  pass, the loop's condition and the code after the loop, as in a `for` body, so reading it
+  again is a compile error instead of a use of freed memory or a second `__del__`. Found by
+  the 0.4.0 bug scan
+  ([Moves](docs/reference/values-and-references.md#moves), roadmap 1.9.120).
 - Security: serde_json moves to 1.0.157 for advisory RUSTSEC-2026-0650, a stack overflow
   when parsing crafted JSON, and pin-project-lite moves off a yanked 0.2.17 to 0.2.19. Baryon
   uses serde_json in its language server and build tools, not in compiled programs (roadmap
@@ -456,6 +465,16 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - A missing runtime library is explained for a prebuilt download as well as a source build.
 - A mask or positions taken from the array they store into, `idx[idx] = 2` or `a[a] += 10`,
   are read before anything is written, as in NumPy; before, the store overwrote them.
+- A statement may no longer use a variable next to a call in it that changes or moves that
+  variable, as in `a[5] + f64(shrink(a))`, `xs[0] = push(xs)` or `xs[2] = xs.pop()`: the use
+  could read or write past the end of a value the call replaced, so it is a compile error
+  that asks for one part in a statement of its own. Two calls that each change the variable,
+  such as `generator.uniform() + generator.uniform()`, stay legal and run left to right
+  ([One statement, one change](docs/reference/values-and-references.md#one-statement-one-change),
+  decision 0075, roadmap 1.9.96 and 1.9.97).
+- A conditional argument, `a if c else b`, is checked branch by branch against the call's
+  other arguments, so `take_two(a, a if c else b)` is the compile error `take_two(a, a)` is;
+  before, it freed `a` twice (roadmap 1.9.111).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

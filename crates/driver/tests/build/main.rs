@@ -26,6 +26,7 @@ mod broadcast;
 mod bsplines;
 mod builtins;
 mod bz2;
+mod calls_side_by_side;
 mod chosen_rows;
 mod chosen_stores;
 mod clang;
