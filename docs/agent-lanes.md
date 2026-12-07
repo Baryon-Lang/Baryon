@@ -131,6 +131,12 @@ between them. The chief designer approved this protocol on 2026-12-07. It has fi
    - A clean crash or a leak goes after the tag, unless its fix fits before the release.
 
    The chief designer can overrule any triage call.
+
+   **Override for 0.4.0.** On 2026-12-07 the chief designer put every known open bug into
+   0.4.0, whatever its severity, and moved the release date as far as that takes. For this
+   release, every finding gets `release: 0.4.0`, and the release waits until no bug issue is
+   open. Memory-unsafe bugs are still fixed first. The rule above applies again from the release
+   after 0.4.0.
 4. **A work queue for Neon.** Claude's coordinator keeps an ordered queue of small tasks for Neon
    in one comment in the coordination issue, edited in place. When Neon starts again, it takes
    the top item without waiting to be asked.
