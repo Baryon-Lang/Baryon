@@ -31,7 +31,7 @@ in `except` as a tuple.
 
 ### Error types the language provides
 
-Seven error types need no declaration or import, as in Python. Each is an ordinary class of the
+Eight error types need no declaration or import, as in Python. Each is an ordinary class of the
 standard library's own Baryon source ([decision 0038](../decisions/0038-standard-library-in-baryon.md)),
 so it is raised, caught and read like one of the program's own.
 

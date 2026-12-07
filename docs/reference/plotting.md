@@ -4,15 +4,20 @@ The `byplot` module draws plots with matplotlib's names and matplotlib's default
 Baryon and saved as SVG files that any browser, VS Code or a LaTeX toolchain can show, as PNG
 images, or as PDF pages ([decision 0046](../decisions/0046-plotting.md)). The `ticker` module
 beside it places and labels the ticks, as `matplotlib.ticker` does. These two are the modules a
-program imports. `byplot` draws through smaller files of the standard library, named as matplotlib
-names its own: `colors` reads color names, `cm` holds the colormaps, `artist` holds what an axes
-draws, `contour` finds contour lines and bands, `transforms` finds the ranges it shows, `figure`
-lays a grid of axes out and draws them, `axis` draws an axis's ticks and labels, `legend`, `image`
-and `colorbar` draw a legend, an image and a colorbar, `backend_bases` lists the calls every
-renderer takes, `backend_svg` writes the SVG file, `backend_agg` draws the PNG image through
-`raster`, which turns shapes into pixels, and `font`, which reads DejaVu Sans's outlines from
-`dejavu_sans`, `png` writes PNG files, and `backend_pdf` draws a PDF page that `pdf_file` writes.
-They are internal, so a program's own `colors.byn` or `image.byn` is never hidden by them.
+program imports.
+
+`byplot` draws through smaller files of the standard library, named as matplotlib names its own.
+They are internal, so a program's own `colors.byn` or `image.byn` is never hidden by them:
+
+| Internal files | What they do |
+| --- | --- |
+| `colors`, `cm` | Read color names; hold the colormaps |
+| `artist`, `contour`, `transforms` | Hold what an axes draws; find contour lines and bands; find the ranges an axes shows |
+| `figure`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out and draw them; draw an axis's ticks and labels, a legend, an image and a colorbar |
+| `backend_bases` | Lists the calls every renderer takes |
+| `backend_svg` | Writes the SVG file |
+| `backend_agg`, `raster`, `font`, `dejavu_sans`, `png` | Draw the PNG image: `raster` turns shapes into pixels, `font` reads DejaVu Sans's outlines from `dejavu_sans`, and `png` writes the file |
+| `backend_pdf`, `pdf_file` | Draw a PDF page and write it |
 
 This chapter covers what builds today, roadmap 3.15.1 to 3.15.8: line plots, scatter plots,
 bars, histograms, error bars, filled areas, text, markers, legends, grid lines, images and

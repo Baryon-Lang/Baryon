@@ -4,7 +4,7 @@ the sine and cosine of πx exact at whole and half numbers.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import cos, floor, fmod, isnan, pi, sin
+from math import cos, floor, fmod, isnan, log, pi, pow, sin
 
 
 SQRT_TWO_PI: Final = 2.5066282746310007  # the square root of 2π
@@ -72,3 +72,22 @@ def cospi(x: f64) -> f64:
     if y < 1.75:
         return sin(pi * (y - 1.5))
     return cos(pi * (y - 2.0))
+
+
+_LOG_TWO: Final = 0.6931471805599453  # log 2, rounded to f64
+
+
+def log_half(x: f64) -> f64:
+    """log(x/2) for `x` above 0. Halving a subnormal `x` rounds away its last bit, or all of it
+    at the smallest, so below twice the smallest normal number log 2 is subtracted instead."""
+    if x < 4.5e-308:
+        return log(x) - _LOG_TWO
+    return log(0.5 * x)
+
+
+def half_power(x: f64, nu: f64) -> f64:
+    """(x/2)^ν for `x` above 0. Below twice the smallest normal number, x/2 would round off
+    bits of a subnormal `x`, or all of it, so the power is taken of `x` and of ½ apart."""
+    if x < 4.5e-308:
+        return pow(x, nu) * pow(0.5, nu)
+    return pow(x / 2.0, nu)

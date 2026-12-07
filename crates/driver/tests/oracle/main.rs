@@ -7,6 +7,8 @@
 
 mod arrays;
 mod harness;
+mod hdf5;
 mod known;
+mod netcdf;
 mod parquet;
 mod special;

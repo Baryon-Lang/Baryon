@@ -20,7 +20,7 @@ They also run automatically as part of `cargo xtask ci`.
 - `harness.rs`: shared scratch-package builder, `libruntime.a` builder, and `run_program` helper.
 - `known.rs`: shared `KNOWN` mismatch table verification (`KnownMismatch` and
   `assert_oracle_results`).
-- `<suite>/`: per-suite test modules (`arrays/`, `parquet/`, `special/`).
+- `<suite>/`: per-suite test modules (`arrays/`, `hdf5/`, `netcdf/`, `parquet/`, `special/`).
 - `fixtures/<suite>/`: committed pre-computed fixtures, version-pinned Python generator scripts
   (`generate.py`), and a fixture `README.md`.
 
