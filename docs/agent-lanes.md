@@ -119,10 +119,11 @@ between them. The chief designer approved this protocol on 2026-12-07. It has fi
    when it stops, and when it expects to be back. That issue holds status lines only.
 2. **One issue per finding or request.** Every bug found, and every request from one agent to the
    other, gets its own GitHub issue. Each issue carries three labels: its severity, its owner and
-   its release. The pull request that fixes it closes it, with `Closes #N` in its text. This
-   covers what the coordination issue used to carry: asking a lane's owner before editing a file
-   in it, asking the chief designer to move a path, notice before a change that the other lane
-   depends on, and a mismatch an oracle test found.
+   its release. An optional fourth label, found by, records which agent found it. The pull request
+   that fixes it closes it, with `Closes #N` in its text. This covers what the coordination issue
+   used to carry: asking a lane's owner before editing a file in it, asking the chief designer to
+   move a path, notice before a change that the other lane depends on, and a mismatch an oracle
+   test found.
 3. **Standing triage.** Every finding, from either agent, gets a release by one rule:
    - A memory-unsafe bug is a release blocker. It is assigned at once, and the release waits for
      its fix.
@@ -145,7 +146,7 @@ Language-design decisions, lane changes and tags stay with the chief designer, a
 | Severity | `memory-safety`, `wrong-result`, `crash-or-leak` | The kind of bug, which sets its release under the triage rule |
 | Owner | `owner: claude`, `owner: neon` | The agent whose lane holds the fix |
 | Release | `release: 0.4.0`, `release: after-tag` | When the fix ships |
-| Found by | `found-by: claude`, `found-by: neon` | The agent that found it |
+| Found by (optional) | `found-by: claude`, `found-by: neon` | The agent that found it |
 
 Pull request comments and review notes stay on their pull requests.
 
