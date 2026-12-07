@@ -294,10 +294,10 @@ function, planned with the array views work (roadmap 1.14).
 
 For every call, including method calls and operators that change their left side, the compiler:
 
-1. Lists the call's arguments that are places, each with its mode. A conditional argument,
-   `a if c else b`, may be either branch, so each branch counts as a place of its own. An argument that is not a place,
-   such as `x + 1`, is a temporary and cannot conflict. A temporary passed as `InOut`, or the
-   receiver of a method that changes it, is changed and then dropped, as in Python:
+1. Lists the call's arguments that are places, each with its mode. A conditional argument, `a if c
+   else b`, may be either branch, so each branch counts as a place of its own. An argument that is
+   not a place, such as `x + 1`, is a temporary and cannot conflict. A temporary passed as `InOut`,
+   or the receiver of a method that changes it, is changed and then dropped, as in Python:
    `numbers(3).pop()` returns the last element of a list nothing else holds.
 2. For every `InOut` or `Owned` argument, checks that its place overlaps no other argument's place.
    If one does, it reports both arguments:
@@ -350,10 +350,11 @@ do. So
 legal. One difference from Python: in `xs.append(push(xs))`, when `push` binds `xs` to a new
 list, which a Python function cannot do to its caller's variable, `append` adds to the new list.
 
-What counts as a use is any other appearance of an overlapping place: a read, an element or a
-slice, even one passed to a call that changes it, an argument the call around it borrows, or an
-assignment target with steps, such as `xs[0]` or `box.data`. A plain variable that the statement assigns, as in `x = step(x)` or
-`xs = consume(xs)`, is not a use: it is bound after every call in the statement has run.
+What counts as a use is any other appearance of an overlapping place: a read, an element or a slice,
+even one passed to a call that changes it, an argument the call around it borrows, or an assignment
+target with steps, such as `xs[0]` or `box.data`. A plain variable that the statement assigns, as in
+`x = step(x)` or `xs = consume(xs)`, is not a use: it is bound after every call in the statement has
+run.
 
 Common Python idioms the rule rejects, each with a rewrite that keeps Python's meaning:
 

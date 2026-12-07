@@ -6,9 +6,10 @@ Roadmap: 1.9.96, 1.9.97
 
 ## Context
 
-The exclusivity check ([values and references](../reference/values-and-references.md#the-exclusivity-check))
-looks at one call at a time: while a call changes or moves a value, no other argument of the
-same call may refer to it. It said nothing about the rest of the statement around the call.
+The exclusivity check ([values and
+references](../reference/values-and-references.md#the-exclusivity-check)) looks at one call at a
+time: while a call changes or moves a value, no other argument of the same call may refer to it. It
+said nothing about the rest of the statement around the call.
 
 The bug scan before 0.4.0 found that gap to be memory-unsafe. An element read `x[i]` next to a
 call is bounds-checked when it is met but read after the call, and an assignment target
@@ -62,15 +63,14 @@ side by side"). The two cards stated the points below, so the answers approve th
    included. So `xs[2] = xs.pop()` and `d["a"] += d.pop("a")` are errors; today they store
    past the end or drop the value.
 
-4. **Calls side by side.** Another call that changes or moves the same variable or field, as
-   an argument or a receiver, is not a use. The calls run one after the other, left to right,
-   each on the whole of it: `generator.uniform() + generator.uniform()`, `f.readline() + f.readline()` and
-   `while reader.more() and reader.more():` are legal. A read, a borrowed argument, a view or
-   a store target of that place next to such a call stays an error, and so does an element
-   passed to the other call, as in `addf(a[5], f64(shrink(a)))`: its address is worked out
-   before the calls run. One difference from
-   Python: when the inner call of `xs.append(push(xs))` binds `xs` to a new list, which a
-   Python function cannot do to its caller's variable, `append` adds to the new list.
+4. **Calls side by side.** Another call that changes or moves the same variable or field, as an
+   argument or a receiver, is not a use. The calls run one after the other, left to right, each on
+   the whole of it: `generator.uniform() + generator.uniform()`, `f.readline() + f.readline()` and
+   `while reader.more() and reader.more():` are legal. A read, a borrowed argument, a view or a
+   store target of that place next to such a call stays an error, and so does an element passed to
+   the other call, as in `addf(a[5], f64(shrink(a)))`: its address is worked out before the calls
+   run. One difference from Python: when the inner call of `xs.append(push(xs))` binds `xs` to a new
+   list, which a Python function cannot do to its caller's variable, `append` adds to the new list.
 
 **Clarification: a plain variable as the whole assignment target is not a use.** In
 `x = step(x)` or `xs = consume(xs)`, the variable is bound after every call in the statement

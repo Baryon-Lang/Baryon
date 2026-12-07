@@ -113,6 +113,7 @@ mod selection;
 mod shared;
 mod shown_parameters;
 mod spread_calls;
+mod statement_exclusive;
 mod statements;
 mod states;
 mod statistics;
@@ -272,8 +273,8 @@ struct Body<'db> {
     /// waiting for its loop to start (the `accumulate` module).
     accumulate: Vec<NodeId>,
     /// The places changed (`true`) or moved since the current statement began, which the
-    /// `exclusive` module checks against the rest of the statement when it ends (decision
-    /// 0075).
+    /// `statement_exclusive` module checks against the rest of the statement when it ends
+    /// (decision 0075).
     claimed: Vec<(NodeId, bool)>,
     /// The conditional expressions of a type that moves, which the `conditionals` module
     /// checks once the body is done.
