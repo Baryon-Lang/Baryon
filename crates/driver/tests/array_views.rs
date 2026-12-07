@@ -115,3 +115,91 @@ error: `reshape` takes no keyword arguments yet
    |
 12 |     print(a.reshape(1, 1, 1, 1, 6), a.reshape(3, order=\"C\"))
    |                                     ^^^^^^^^^^^^^^^^^^^^^^^ `order=` is not built yet";
+
+/// A view shares every element of its array, so it overlaps whatever the array overlaps
+/// (roadmap 1.9.92): an array changed by a call cannot also be passed as its reshape or
+/// transpose, or the other way round, and a loop over a view keeps the array from being
+/// replaced. Each would otherwise read memory the call or the loop body has freed.
+#[test]
+fn views_overlap_their_array() {
+    assert_eq!(check(ALIASES), ALIAS_DIAGNOSTICS);
+}
+
+/// The program of [`views_overlap_their_array`].
+const ALIASES: &str = "def flat(a: InOut[Array[f64, 1]], b: Array[f64, 1]):
+    a = Array([9.0])
+    print(b[3])
+
+
+def square(a: InOut[Array[f64, 2]], b: Array[f64, 2]):
+    a = Array([[9.0]])
+    print(b[1, 1])
+
+
+def main():
+    a = Array([1.0, 2.0, 3.0, 4.0])
+    flat(a, a.reshape(4))
+    m = Array([[1.0, 2.0], [3.0, 4.0]])
+    square(m[:, :], m.T)
+    square(m.T, m[:, :])
+    square(m.reshape(2, 2), m.T)
+    for x in a.reshape(4):
+        a = Array([5.0])
+        print(x)
+";
+
+/// What [`views_overlap_their_array`] reports.
+const ALIAS_DIAGNOSTICS: &str = "error: `a` is changed by this call and also passed to it
+  --> main.byn:13:13
+   |
+13 |     flat(a, a.reshape(4))
+   |             ^^^^^^^^^^^^ `a.reshape(4)` shares its elements with `a`
+  ::: main.byn:13:10
+   |
+13 |     flat(a, a.reshape(4))
+   |          - `a` is passed as `InOut`
+   = note: a value this call changes cannot also be read through another argument; pass a copy: `a.reshape(4).copy()`
+
+error: `m[:, :]` is changed by this call and also passed to it
+  --> main.byn:15:21
+   |
+15 |     square(m[:, :], m.T)
+   |                     ^^^ `m.T` shares its elements with `m[:, :]`
+  ::: main.byn:15:12
+   |
+15 |     square(m[:, :], m.T)
+   |            ------- `m[:, :]` is passed as `InOut`
+   = note: a value this call changes cannot also be read through another argument; pass a copy: `m.T.copy()`
+
+error: `m.T` is changed by this call and also passed to it
+  --> main.byn:16:17
+   |
+16 |     square(m.T, m[:, :])
+   |                 ^^^^^^^ `m[:, :]` shares its elements with `m.T`
+  ::: main.byn:16:12
+   |
+16 |     square(m.T, m[:, :])
+   |            --- `m.T` is passed as `InOut`
+   = note: a value this call changes cannot also be read through another argument; pass a copy: `m[:, :].copy()`
+
+error: `m.reshape(2, 2)` is changed by this call and also passed to it
+  --> main.byn:17:29
+   |
+17 |     square(m.reshape(2, 2), m.T)
+   |                             ^^^ `m.T` shares its elements with `m.reshape(2, 2)`
+  ::: main.byn:17:12
+   |
+17 |     square(m.reshape(2, 2), m.T)
+   |            --------------- `m.reshape(2, 2)` is passed as `InOut`
+   = note: a value this call changes cannot also be read through another argument; pass a copy: `m.T.copy()`
+
+error: `a.reshape(4)` cannot be changed while a loop goes over it
+  --> main.byn:19:9
+   |
+19 |         a = Array([5.0])
+   |         ^ changed here
+  ::: main.byn:18:14
+   |
+18 |     for x in a.reshape(4):
+   |              ------------ the loop goes over `a.reshape(4)` here
+   = note: loop over the indices instead: `for i in range(len(a.reshape(4))):`";

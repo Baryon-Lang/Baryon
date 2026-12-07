@@ -53,6 +53,16 @@ impl<'db> Function<'_, '_, 'db> {
                 self.checked_multiply(&count, &lengths[dimension])
             };
         }
+        // Two negative lengths multiply to a positive count, which the runtime would accept,
+        // leaving a header with negative lengths over memory never written. So past rank 1 the
+        // count passed is the first negative length, when there is one, and the runtime's
+        // "array length is negative" panic names it.
+        if lengths.len() > 1 {
+            for length in lengths.iter().rev() {
+                let negative = self.emit(&format!("icmp slt i64 {length}, 0"));
+                count = self.emit(&format!("select i1 {negative}, i64 {length}, i64 {count}"));
+            }
+        }
         let location = self.constants.location(self.span);
         self.declare(
             "baryon_rt_allocate_array",

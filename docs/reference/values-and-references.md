@@ -274,8 +274,14 @@ the other, where:
 - `.a` and `.a` match, and `.a` and `.b` do not;
 - any `[...]` matches any `[...]`, whatever the indices or slices.
 
-So `atoms.positions` and `atoms.forces` do not overlap, `atoms` and `atoms.forces` do, and
-`a[0:5]` and `a[5:10]` do, because the check does not compare index values. Comparing indices
+A view `a.T` or `a.reshape(shape)` is the place of its array, `a`, since it shares every element
+of `a` in another order ([Slices](#slices)).
+
+So `atoms.positions` and `atoms.forces` do not overlap, `atoms` and `atoms.forces` do,
+`a[0:5]` and `a[5:10]` do, because the check does not compare index values, and `m.T` overlaps
+`m`, `m[:, :]` and `m.reshape(4)`. A call that changes `m` cannot also be passed `m.T`, and a loop
+over `a.reshape(4)` keeps `a` from being replaced in its body: either would read memory freed
+under the view. Comparing indices
 would make the check depend on arithmetic it cannot always do; version 0 keeps it simple and
 predictable. Disjoint parts of one array go through separate parameters by splitting with a library
 function, planned with the array views work (roadmap 1.14).
@@ -324,7 +330,9 @@ copy. For a `list` of a non-copy type, `v` is a read-only borrow of the element 
 
 The collection is borrowed for the whole loop, so the loop body cannot change it: no `append`, no
 assignment to its elements. To change elements while looping, loop over the indices:
-`for i in range(len(values)):`.
+`for i in range(len(values)):`. A loop over `enumerate`, `zip` or `reversed` borrows each
+collection it wraps the same way, however the calls nest: `for i, (x, s) in
+enumerate(zip(xs, reversed(ss))):` borrows `xs` and `ss`.
 
 ```text
 error: `values` cannot be changed while a loop goes over it
