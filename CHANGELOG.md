@@ -13,6 +13,13 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   the bytes `[255, 255]`, which it refused as damaged, though h5py and `h5by` itself write
   it. An unsigned 64-bit attribute too large for an `int` raises `KeyError` where it read as 0
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.89).
+- Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
+  suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
+  and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an
+  answer that fits; `lambertw` takes an imaginary part of −0.0 as the lower side of its cut;
+  `psi`, `y0`, `y1`, `jn`, `jv`, `iv`, `zeta`, `zetac` and `kolmogorov` give the right value,
+  not NaN, 0 or ∞, at subnormal arguments such as 5e-324; `spherical_in`'s derivative has the
+  right sign at −∞; and `eval_genlaguerre(0, a, nan)` is NaN (roadmap 1.9.85).
 - Installing has its own page, [Install Baryon](docs/guide/install.md): numbered steps to copy
   and paste for macOS and for Linux, a build from source, a first program that proves the
   install, updating, removing and troubleshooting. [Coding Baryon in VS Code](docs/guide/vscode.md)

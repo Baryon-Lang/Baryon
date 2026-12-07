@@ -139,7 +139,8 @@ def spherical_in(n: int, z: f64, derivative: bool = False) -> f64:
             return 1.0 / 3.0
         return 0.0
     if isinf(z):
-        if z > 0.0 or n % 2 == 0:
+        # iₙ′ has the parity of n + 1, the opposite of iₙ's.
+        if z > 0.0 or n % 2 == 1:
             return inf
         return -inf
     return _modified_first(n - 1, z) - (n + 1) / z * _modified_first(n, z)
