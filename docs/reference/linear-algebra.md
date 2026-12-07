@@ -403,7 +403,9 @@ about twice NumPy's time. A length whose prime factors are all 23 or less, such 
 power of two near it. Any other length uses Bluestein's algorithm, three power-of-two transforms
 of at least twice the length, so it costs about six times as much. The twiddle factors
 come from `cos` and `sin` for each angle, never from repeated multiplication, so the error stays
-within a few units in the last place of the largest entry, as NumPy's does.
+within a few units in the last place of the largest entry, as NumPy's does. Bluestein's
+algorithm scales an input above 2⁵⁰⁰ down by a power of two and its result back up, so values up
+to the largest `f64` transform without overflow and keep their bits.
 
 Differences from NumPy: `fft` and `ifft` take a `complex128` array, so real samples go through
 `rfft`, or into a complex array first; there is no `n` to pad or cut the input, no `axis` and no

@@ -31,6 +31,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   digits. Found by the 0.4.0 bug hunt
   ([Orthogonal polynomials](docs/reference/special-integrals-and-polynomials.md#orthogonal-polynomials-and-spherical-harmonics),
   roadmap 1.9.179 and 1.9.182).
+- Fixed: `fft`, `rfft` and the other transforms give a finite result for values near the largest
+  `f64` at a length with a prime factor above 23, such as 97 or 4099. Bluestein's algorithm
+  overflowed and gave NaN; it now scales such an input by a power of two (roadmap 1.9.183).
 - Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
   or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
   next", though there is no next pass. A read after the loop is still the move error (roadmap
