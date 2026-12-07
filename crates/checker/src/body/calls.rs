@@ -5,7 +5,7 @@
 use super::exclusive::Passed;
 use super::{Body, relations};
 use crate::outline::{Base, Kind, outline};
-use database::{Definition, File};
+use database::{Definition, File, library_module};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{
     Call, Callee, Declaration, Item, Key, Mode, Nominal, Parameter, Signature, Type, TypeKind,
@@ -210,6 +210,12 @@ impl<'db> Body<'db> {
     ) -> Type<'db> {
         let overloads = self.overloads(file, name);
         let name = if overloads.is_empty() {
+            if library_module(file.source(self.db).name()).is_some()
+                && let Err(error) = self.single_function_literals(callee, file, name, arguments)
+            {
+                self.untyped(arguments);
+                return error;
+            }
             name
         } else {
             match self.choose_overload(node, callee, file, &overloads, arguments) {
@@ -339,6 +345,25 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// Reports the parameters of `callee` with no default that no argument was `given` for.
+    fn missing(&mut self, node: NodeId, callee: &str, parameters: &[Parameter], given: &[bool]) {
+        let missing: Vec<String> = parameters
+            .iter()
+            .zip(given)
+            .filter(|(parameter, given)| !**given && !parameter.default)
+            .map(|(parameter, _)| format!("`{}`", parameter.name))
+            .collect();
+        if !missing.is_empty() {
+            let plural = if missing.len() == 1 { "" } else { "s" };
+            let message = format!(
+                "`{callee}` is missing the argument{plural} {}",
+                missing.join(", ")
+            );
+            self.lowerer
+                .error(node, &message, "missing arguments", None);
+        }
+    }
+
     /// Checks a call's arguments against `signature`, and returns the call's type. A method
     /// call's `receiver` is already checked, and given for the first parameter, `self`. A
     /// generic signature's type arguments are inferred from the arguments. Then the
@@ -395,27 +420,15 @@ impl<'db> Body<'db> {
                 }
             }
         }
-        let missing: Vec<String> = parameters
-            .iter()
-            .zip(&given)
-            .filter(|(parameter, given)| !**given && !parameter.default)
-            .map(|(parameter, _)| format!("`{}`", parameter.name))
-            .collect();
-        if !missing.is_empty() {
-            let plural = if missing.len() == 1 { "" } else { "s" };
-            let message = format!(
-                "`{callee}` is missing the argument{plural} {}",
-                missing.join(", ")
-            );
-            self.lowerer
-                .error(node, &message, "missing arguments", None);
-        }
+        self.missing(node, callee, parameters, &given);
         let (returns, found, type_arguments) = if signature.type_parameters.is_empty() {
-            let found = pairs
+            let each = self.is_elementwise(&target);
+            let found: Vec<Type<'db>> = pairs
                 .iter()
-                .map(|&(argument, index)| self.argument(argument, &parameters[index]))
+                .map(|&(argument, index)| self.argument(argument, &parameters[index], each))
                 .collect();
-            (signature.returns, found, Vec::new())
+            let returns = self.applied(node, callee, signature.returns, &found, each);
+            (returns, found, Vec::new())
         } else {
             self.generic_call(node, callee, signature, parameters, &pairs)
         };
@@ -455,10 +468,12 @@ impl<'db> Body<'db> {
         returns
     }
 
-    /// Checks one argument against its parameter, and returns the argument's type.
-    fn argument(&mut self, argument: NodeId, parameter: &Parameter<'db>) -> Type<'db> {
+    /// Checks one argument against its parameter, and returns the argument's type. For an
+    /// `@elementwise` function, `each`, an array's element is checked instead.
+    fn argument(&mut self, argument: NodeId, parameter: &Parameter<'db>, each: bool) -> Type<'db> {
         let found = self.expression(argument, Some(parameter.ty));
-        if !relations::compatible(self.db, parameter.ty, found)
+        let element = if each { self.element_of(found) } else { found };
+        if !relations::compatible(self.db, parameter.ty, element)
             && !self.unchecked(argument, parameter.ty, found)
         {
             let message = format!(

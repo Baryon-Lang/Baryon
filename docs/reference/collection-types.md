@@ -30,17 +30,20 @@ with room for a value, `t: tuple[f64, f64 | None] = (1.5, None)`.
 
 `list[T]` is a growable sequence of values of one type `T`, stored contiguously on the heap: Rust's
 `Vec`, C++'s `std::vector`. It supports `append`, `pop`, `copy`, `len`, indexing, slicing, `in`,
-iteration and list comprehensions. `copy` makes a new list holding a copy of each element, which is
-how to keep a list and also pass it on, since a list moves
-([values and references](values-and-references.md#moves)). A slice, `values[1:n]`, is a new list
-too, as in Python, unlike an array slice, which is a view; its bounds follow the rules of
-[array slicing](arrays.md#slicing), so a bound past the end panics. Assigning to a slice,
-`values[i:j] = more`, replaces the elements in the range with copies of those of the list `more`,
-which may be longer or shorter, so the list grows or shrinks as in Python; `values[i:i] = more`
-inserts at `i`, and `more` stays as it was. It rebuilds the list, one pass over both. A slice
-with a step, `values[::2] = more`, cannot be assigned to yet. A list is for building up data of
-unknown length; convert it to an `Array` with `Array(values)` for numeric work. An empty list
-needs its type written: `columns: list[i64] = []`.
+iteration and list comprehensions. A list is for building up data of unknown length; convert it
+to an `Array` with `Array(values)` for numeric work.
+
+- **`copy`** makes a new list holding a copy of each element, which is how to keep a list and
+  also pass it on, since a list moves ([values and references](values-and-references.md#moves)).
+- **A slice**, `values[1:n]`, is a new list too, as in Python, unlike an array slice, which is a
+  view. Its bounds follow the rules of [array slicing](arrays.md#slicing), so a bound past the
+  end panics.
+- **Assigning to a slice**, `values[i:j] = more`, replaces the elements in the range with copies
+  of those of the list `more`, which may be longer or shorter, so the list grows or shrinks as
+  in Python. `values[i:i] = more` inserts at `i`, and `more` stays as it was. It rebuilds the
+  list, one pass over both. A slice with a step, `values[::2] = more`, cannot be assigned to
+  yet.
+- **An empty list** needs its type written: `columns: list[i64] = []`.
 
 A list display of numbers or `bool`s written out, such as a table of 100,000 measured values,
 compiles to one constant table that is copied into each new list it makes, so its build time

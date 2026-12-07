@@ -9,14 +9,70 @@
 //!   `bool`s of the broadcast shape, as `NumPy`'s does (roadmap 3.13.1). `&`, `|`, `^` and `~`
 //!   combine such arrays, and integer arrays, element by element. `<<` and `>>` are not
 //!   element-wise, and are an error on an array.
+//! - A call of an `@elementwise` library function with an array argument (decision 0073) gives
+//!   an array of the shape its array arguments broadcast to, as `+` gives, whose element is
+//!   what the function returns.
 //! - `a @ b` is the matrix product of two rank-2 arrays, of a matrix and a vector, or of a
 //!   vector and a matrix.
 
 use super::Body;
 use syntax::{NodeId, Operator};
-use types::{Primitive, Shape, Type, TypeKind};
+use types::{Callee, Primitive, Shape, Type, TypeKind};
 
 impl<'db> Body<'db> {
+    /// Whether `target` is a library function marked `@elementwise`.
+    pub(super) fn is_elementwise(&self, target: &Callee<'db>) -> bool {
+        matches!(target, Callee::Function(item)
+            if crate::elementwise::is_elementwise(self.db, item.file(self.db), item.name(self.db)))
+    }
+
+    /// The element type of an array, or `ty` itself for anything else.
+    pub(super) fn element_of(&self, ty: Type<'db>) -> Type<'db> {
+        match ty.kind(self.db) {
+            TypeKind::Array { element, .. } | TypeKind::Fixed { element, .. } => *element,
+            _ => ty,
+        }
+    }
+
+    /// The type of a call that gives `returns` for numbers, given arguments of types `found`:
+    /// `returns` itself unless the function is `@elementwise`, `each`, and an argument is an
+    /// array; then an array of `returns` of the shape the array arguments broadcast to.
+    pub(super) fn applied(
+        &mut self,
+        node: NodeId,
+        callee: &str,
+        returns: Type<'db>,
+        found: &[Type<'db>],
+        each: bool,
+    ) -> Type<'db> {
+        let arrays: Vec<Type<'db>> = found
+            .iter()
+            .copied()
+            .filter(|&ty| self.is_any_array(ty))
+            .collect();
+        let Some((&first, rest)) = arrays.split_first().filter(|_| each) else {
+            return returns;
+        };
+        let mut shape = first;
+        for &next in rest {
+            shape = self
+                .array_operation(node, callee, shape, next, |_, _, _| returns)
+                .unwrap_or(shape);
+        }
+        let kind = match shape.kind(self.db) {
+            &TypeKind::Array { rank, .. } => TypeKind::Array {
+                element: returns,
+                rank,
+            },
+            TypeKind::Fixed { shape, .. } => TypeKind::Fixed {
+                element: returns,
+                shape: shape.clone(),
+            },
+            _ => return shape,
+        };
+        Type::new(self.db, kind)
+    }
+
     /// `left op right` where at least one side is an array, or `None` when neither is.
     pub(super) fn array_arithmetic(
         &mut self,

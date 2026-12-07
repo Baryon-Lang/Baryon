@@ -21,6 +21,7 @@
 //! | [`baryon_rt_panic_index`] | End the program for an index out of range (decision 0010) |
 //! | [`baryon_rt_panic_slice`] | End the program for a slice out of range |
 //! | [`baryon_rt_panic_length_mismatch`] | End the program for arrays of different lengths combined element by element |
+//! | [`baryon_rt_panic_reshape`] | End the program for `a.reshape(shape)` with a shape of a different size |
 //! | [`baryon_rt_chunk_count`], [`baryon_rt_parallel_for`] | Run a `prange` loop on the thread pool, in fixed chunks |
 //! | [`baryon_rt_accumulator_new`], [`baryon_rt_accumulator_slot`], [`baryon_rt_accumulator_table`], [`baryon_rt_accumulator_chunk_done`], [`baryon_rt_accumulator_finish`] | Give each chunk of a `prange` loop private blocks of an array listed in `accumulate=`, and combine them into it in the fixed tree |
 //! | [`baryon_rt_print_i64`], [`baryon_rt_print_u64`], [`baryon_rt_print_f64`], [`baryon_rt_print_f32`], [`baryon_rt_print_bool`], [`baryon_rt_print_str`] | Print one argument of `print` to standard output, or a field of an error that ends `main` to standard error, as Python writes it |
@@ -135,9 +136,9 @@ pub use abi::{
     baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
     baryon_rt_pairwise_combine_f32, baryon_rt_pairwise_combine_f64, baryon_rt_pairwise_leaf_end,
     baryon_rt_pairwise_leaves, baryon_rt_panic, baryon_rt_panic_exponent, baryon_rt_panic_index,
-    baryon_rt_panic_key, baryon_rt_panic_length_mismatch, baryon_rt_panic_slice,
-    baryon_rt_parallel_for, baryon_rt_path_is, baryon_rt_path_join, baryon_rt_path_list,
-    baryon_rt_path_make_directory, baryon_rt_path_part, baryon_rt_path_remove,
+    baryon_rt_panic_key, baryon_rt_panic_length_mismatch, baryon_rt_panic_reshape,
+    baryon_rt_panic_slice, baryon_rt_parallel_for, baryon_rt_path_is, baryon_rt_path_join,
+    baryon_rt_path_list, baryon_rt_path_make_directory, baryon_rt_path_part, baryon_rt_path_remove,
     baryon_rt_path_rename, baryon_rt_path_size, baryon_rt_philox_new, baryon_rt_philox_uniform,
     baryon_rt_power_complex64, baryon_rt_power_complex128, baryon_rt_print_array,
     baryon_rt_print_bool, baryon_rt_print_complex64, baryon_rt_print_complex128,

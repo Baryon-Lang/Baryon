@@ -1,0 +1,375 @@
+"""Internal file of `compression.zstd` (decision 0049): the frame decoder that `decompress`
+runs. It reads each frame's header and blocks, decodes a block's sequences (RFC 8878, section
+3.1.1.3.2) and copies their literals and matches into the output. The bit streams and FSE
+tables are in `zstd_tables.byn` and the literals in `zstd_literals.byn`. A program cannot
+import this file.
+"""
+
+from zstd_literals import literals_section as _literals
+from zstd_tables import Fse as _Fse
+from zstd_tables import Huffman as _Huffman
+from zstd_tables import Output as _Output
+from zstd_tables import ZstdState as _ZstdState
+from zstd_tables import backward as _backward
+from zstd_tables import fse_predefined as _fse_predefined
+from zstd_tables import fse_read as _fse_read
+from zstd_tables import fse_rle as _fse_rle
+from zstd_tables import read_back as _read_back
+from zstd_tables import read_three as _read_three
+from zstd_tables import reserve as _reserve
+from zstd_tables import word as _word
+from zstd_xxh64 import xxh64 as _xxh64
+
+
+def code_values(kind: int) -> Array[i32, 1]:
+    """Each literal-length (`kind` 0) or match-length (`kind` 2) code's baseline, then its
+    count of extra bits, from RFC 8878, section 3.1.1.3.2.1."""
+    if kind == 0:
+        values = Array.zeros(72, i32)
+        lengths = [
+            16, 18, 20, 22, 24, 28, 32, 40, 48, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384,
+            32768, 65536,
+        ]
+        extras = [1, 1, 1, 1, 2, 2, 3, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        for code in range(36):
+            if code < 16:
+                values[code] = i32(code)
+            else:
+                values[code] = i32(lengths[code - 16])
+                values[36 + code] = i32(extras[code - 16])
+        return values
+    values = Array.zeros(106, i32)
+    lengths = [
+        35, 37, 39, 41, 43, 47, 51, 59, 67, 83, 99, 131, 259, 515, 1027, 2051, 4099, 8195, 16387,
+        32771, 65539,
+    ]
+    extras = [1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    for code in range(53):
+        if code < 32:
+            values[code] = i32(code + 3)
+        else:
+            values[code] = i32(lengths[code - 32])
+            values[53 + code] = i32(extras[code - 32])
+    return values
+
+
+def _sequence_table(
+    data: Array[u8, 1], position: int, stop: int, mode: int, kind: int, previous: _Fse
+) -> tuple[_Fse, int]:
+    """The table one of a block's sequence codes uses, by its compression mode (RFC 8878,
+    section 3.1.1.3.2.1): predefined, RLE, read from the block, or the previous block's.
+    `kind` is 0, 1 or 2 for literal lengths, offsets and match lengths. Gives the table and the
+    position after its description, -1 for a corrupt one."""
+    largest = [35, 31, 52]
+    logs = [9, 8, 9]
+    if mode == 0:
+        return (_fse_predefined(kind), position)
+    if mode == 1:
+        if position >= stop or int(data[position]) > largest[kind]:
+            return (_fse_rle(0), -1)
+        return (_fse_rle(int(data[position])), position + 1)
+    if mode == 2:
+        return _fse_read(data, position, stop, largest[kind] + 1, logs[kind])
+    if previous.log < 0:
+        return (_fse_rle(0), -1)
+    return (
+        _Fse(previous.symbols.copy(), previous.bits.copy(), previous.bases.copy(), previous.log),
+        position,
+    )
+
+
+def _sequences(
+    data: Array[u8, 1],
+    start: int,
+    stop: int,
+    literals: Array[u8, 1],
+    state: InOut[_ZstdState],
+    output: InOut[_Output],
+    frame_start: int,
+    window: int,
+    limit: int,
+) -> int:
+    """Reads a compressed block's sequences section (RFC 8878, section 3.1.1.3.2) and executes
+    it: each sequence copies literals, then a match from earlier in the frame's output. Gives an
+    error code, 0 for none."""
+    if start >= stop:
+        return 26
+    count = int(data[start])
+    position = start + 1
+    if count >= 128:
+        if position >= stop:
+            return 26
+        if count == 255:
+            if position + 2 > stop:
+                return 26
+            count = int(data[position]) + (int(data[position + 1]) << 8) + 0x7F00
+            position += 2
+        else:
+            count = ((count - 128) << 8) + int(data[position])
+            position += 1
+    used = 0
+    if count > 0:
+        if position >= stop:
+            return 26
+        modes = int(data[position])
+        position += 1
+        if modes & 3 != 0:
+            return 26
+        literal_table, position = _sequence_table(
+            data, position, stop, modes >> 6, 0, state.literal_lengths
+        )
+        if position < 0:
+            return 26
+        state.literal_lengths = literal_table
+        offset_table, position = _sequence_table(
+            data, position, stop, (modes >> 4) & 3, 1, state.offsets
+        )
+        if position < 0:
+            return 26
+        state.offsets = offset_table
+        match_table, position = _sequence_table(
+            data, position, stop, (modes >> 2) & 3, 2, state.match_lengths
+        )
+        if position < 0:
+            return 26
+        state.match_lengths = match_table
+        stream = _backward(data, position, stop)
+        if stream.position < 0:
+            return 26
+        literal_values = code_values(0)
+        match_values = code_values(2)
+        literal_state = _read_back(data, stream, state.literal_lengths.log)
+        offset_state = _read_back(data, stream, state.offsets.log)
+        match_state = _read_back(data, stream, state.match_lengths.log)
+        for index in range(count):
+            offset_code = int(state.offsets.symbols[offset_state])
+            match_code = int(state.match_lengths.symbols[match_state])
+            literal_code = int(state.literal_lengths.symbols[literal_state])
+            if offset_code > 31:
+                return 26
+            offset_extra, match_extra, literal_extra = _read_three(
+                data,
+                stream,
+                offset_code,
+                int(match_values[53 + match_code]),
+                int(literal_values[36 + literal_code]),
+            )
+            offset_value = (1 << offset_code) + offset_extra
+            match_length = int(match_values[match_code]) + match_extra
+            literal_length = int(literal_values[literal_code]) + literal_extra
+            offset = 0
+            if offset_value > 3:
+                offset = offset_value - 3
+                state.repeats[2] = state.repeats[1]
+                state.repeats[1] = state.repeats[0]
+                state.repeats[0] = offset
+            else:
+                which = offset_value if literal_length > 0 else offset_value + 1
+                if which == 1:
+                    offset = state.repeats[0]
+                elif which == 2:
+                    offset = state.repeats[1]
+                    state.repeats[1] = state.repeats[0]
+                    state.repeats[0] = offset
+                else:
+                    offset = state.repeats[2] if which == 3 else state.repeats[0] - 1
+                    state.repeats[2] = state.repeats[1]
+                    state.repeats[1] = state.repeats[0]
+                    state.repeats[0] = offset
+            if index + 1 < count:
+                literal_next, match_next, offset_next = _read_three(
+                    data,
+                    stream,
+                    int(state.literal_lengths.bits[literal_state]),
+                    int(state.match_lengths.bits[match_state]),
+                    int(state.offsets.bits[offset_state]),
+                )
+                literal_state = int(state.literal_lengths.bases[literal_state]) + literal_next
+                match_state = int(state.match_lengths.bases[match_state]) + match_next
+                offset_state = int(state.offsets.bases[offset_state]) + offset_next
+            if limit >= 0 and output.length + literal_length + match_length > limit:
+                return 33
+            if used + literal_length > len(literals):
+                return 26
+            _reserve(output, literal_length + match_length)
+            for i in range(literal_length):
+                output.data[output.length + i] = literals[used + i]
+            output.length += literal_length
+            used += literal_length
+            if offset <= 0 or offset > output.length - frame_start or offset > window:
+                return 26
+            source = output.length - offset
+            for i in range(match_length):
+                output.data[output.length + i] = output.data[source + i]
+            output.length += match_length
+        if stream.position != 0:
+            return 26
+    elif position != stop:
+        return 26
+    rest = len(literals) - used
+    if limit >= 0 and output.length + rest > limit:
+        return 33
+    _reserve(output, rest)
+    output.data[output.length : output.length + rest] = literals[used : used + rest]
+    output.length += rest
+    return 0
+
+
+def _zstd_state() -> _ZstdState:
+    """A frame's starting state: no tables yet (`log` -1) and the repeated offsets 1, 4, 8."""
+    repeats = Array.zeros(3, int)
+    repeats[0] = 1
+    repeats[1] = 4
+    repeats[2] = 8
+    return _ZstdState(
+        _Huffman(Array.zeros(1, i32), Array.zeros(1, i32), 0),
+        _fse_none(),
+        _fse_none(),
+        _fse_none(),
+        repeats,
+        False,
+    )
+
+
+def _fse_none() -> _Fse:
+    """The table a frame has before any block gives one: `log` -1, which the repeat mode
+    rejects."""
+    return _Fse(Array.zeros(1, i32), Array.zeros(1, i32), Array.zeros(1, i32), -1)
+
+
+def _magic_start(data: Array[u8, 1], position: int) -> bool:
+    """Whether the bytes from `position` to the end, fewer than four, could begin a frame's
+    magic number, `28 B5 2F FD` or a skippable frame's `5x 2A 4D 18`, so that more input could
+    complete it: the reference decoder calls such input cut short, and any other unknown."""
+    frame = True
+    skippable = True
+    for i in range(len(data) - position):
+        byte = int(data[position + i])
+        frame = frame and byte == [0x28, 0xB5, 0x2F, 0xFD][i]
+        skippable = skippable and (
+            byte >> 4 == 5 if i == 0 else byte == [0x50, 0x2A, 0x4D, 0x18][i]
+        )
+    return frame or skippable
+
+
+def unzstd(data: Array[u8, 1], output: InOut[_Output]) -> int:
+    """Decodes every Zstandard frame in `data` (RFC 8878) into `output`, skipping skippable
+    frames and checking each content checksum and content size that a frame carries. Gives
+    0, 26 for a corrupt frame, 27 for bytes that are not a frame, 28 for a frame that needs a
+    dictionary, 29 for a checksum that differs, or 1 for input that ends inside a frame."""
+    position = 0
+    if len(data) == 0:
+        return 27
+    while position < len(data):
+        if position + 4 > len(data):
+            return 1 if _magic_start(data, position) else 27
+        magic = _word(data, position, 4, False)
+        if magic >> 4 == 0x184D2A5:
+            if position + 8 > len(data):
+                return 1
+            position += 8 + _word(data, position + 4, 4, False)
+            if position > len(data):
+                return 1
+            continue
+        if magic != 0xFD2FB528:
+            return 27
+        position += 4
+        if position >= len(data):
+            return 1
+        descriptor = int(data[position])
+        position += 1
+        size_flag = descriptor >> 6
+        single = (descriptor >> 5) & 1
+        checksum = (descriptor >> 2) & 1
+        dictionary_flag = descriptor & 3
+        if descriptor & 8 != 0:
+            return 32
+        window = 0
+        if single == 0:
+            if position >= len(data):
+                return 1
+            exponent = int(data[position]) >> 3
+            if exponent > 17:
+                return 30
+            window = (1 << (10 + exponent)) + ((1 << (10 + exponent)) >> 3) * (
+                int(data[position]) & 7
+            )
+            position += 1
+        dictionary_size = [0, 1, 2, 4][dictionary_flag]
+        if position + dictionary_size > len(data):
+            return 1
+        if dictionary_size > 0 and _word(data, position, dictionary_size, False) != 0:
+            return 28
+        position += dictionary_size
+        content_bytes = [0, 2, 4, 8][size_flag]
+        if size_flag == 0 and single == 1:
+            content_bytes = 1
+        content_size = -1
+        if content_bytes > 0:
+            if position + content_bytes > len(data):
+                return 1
+            content_size = _word(data, position, content_bytes, False)
+            if content_bytes == 2:
+                content_size += 256
+            position += content_bytes
+        if single == 1:
+            if content_size > 1 << 27:
+                return 30
+            window = content_size
+        frame_start = output.length
+        if content_size > 0:
+            _reserve(output, min(content_size, 1 << 27))
+        state = _zstd_state()
+        last = 0
+        while last == 0:
+            if position + 3 > len(data):
+                return 1
+            header = _word(data, position, 3, False)
+            position += 3
+            last = header & 1
+            kind = (header >> 1) & 3
+            size = header >> 3
+            if kind == 3 or size > min(window, 131072):
+                return 26
+            limit = frame_start + content_size if content_size >= 0 else -1
+            if kind == 1:
+                if position >= len(data):
+                    return 1
+                if limit >= 0 and output.length + size > limit:
+                    return 33
+                _reserve(output, size)
+                for i in range(size):
+                    output.data[output.length + i] = data[position]
+                output.length += size
+                position += 1
+            else:
+                if position + size > len(data):
+                    return 1
+                if kind == 0:
+                    if limit >= 0 and output.length + size > limit:
+                        return 33
+                    _reserve(output, size)
+                    for i in range(size):
+                        output.data[output.length + i] = data[position + i]
+                    output.length += size
+                else:
+                    literals, after = _literals(data, position, position + size, state)
+                    if after < 0:
+                        return 26
+                    error = _sequences(
+                        data, after, position + size, literals, state, output, frame_start, window,
+                        limit,
+                    )
+                    if error != 0:
+                        return error
+                position += size
+        if content_size >= 0 and output.length - frame_start != content_size:
+            return 26
+        if checksum == 1:
+            if position + 4 > len(data):
+                return 1
+            expected = _word(data, position, 4, False)
+            if int(_xxh64(output.data, frame_start, output.length) & u64(0xFFFFFFFF)) != expected:
+                return 29
+            position += 4
+    return 0

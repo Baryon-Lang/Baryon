@@ -20,8 +20,9 @@
 //! - **Checks**: an [`Assert`](TerminatorKind::Assert) before each array index and slice
 //!   (decision 0010), each division and each checked operation.
 //! - **Views**: a slice of an array is a place ending in a [`Slice`](Projection::Slice) step,
-//!   never a value, because a view is a borrow and cannot be bound to a name (language
-//!   reference, "Slices").
+//!   and `a.T` and `a.reshape(shape)` end in a [`Transpose`](Projection::Transpose) or
+//!   [`Reshape`](Projection::Reshape) step, never a value, because a view is a borrow and
+//!   cannot be bound to a name (language reference, "Slices").
 //! - **Errors**: a call to a function that can fail has an [`ErrorEdge`]; a body fails with
 //!   [`Raise`](TerminatorKind::Raise) (decision 0005).
 //! - **Argument modes**: each call [`Argument`] is a read-only borrow, an `InOut` borrow or an

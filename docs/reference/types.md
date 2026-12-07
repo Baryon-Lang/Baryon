@@ -271,18 +271,19 @@ def report(step: i64, name: str, energy: f64) -> str:
     return f"step {step:4d}: {name} = {energy:10.4f} {{ok}}"
 ```
 
-`report(7, "argon", -1.25)` returns `step    7: argon =    -1.2500 {ok}`. Fill, alignment, sign,
-`#`, `0`, width, `,` and `_` grouping, precision and the type letters `d b o x X e E f F g G %`
-and `s` all work as in Python, and a value with no specification is written as `print` writes it,
-whatever its type: `f"{xs}"` of a list is `[1, 2, 3]` and `f"{p}"` of a struct is
-`Point(x=1.5, y=2.0)`. A specification on a value other than a number, `bool` or `str`, such as
-`{xs:>10}`, is not built yet.
-The compiler checks each specification against its value's type, so `{name:+}` on a `str` is a
-compile error rather than a run-time one. Not supported yet: the `z` flag, the `n` and `c` type
-letters, `!r`, `!a`, `{value=}`, `\N{name}` escapes, and a
-specification built from other values, such as `{x:{width}}`. The compiler reports `!r`, `!a`
-and `{value=}` where they are written; `!s` is allowed, since it is what an interpolation does
-anyway.
+`report(7, "argon", -1.25)` returns `step    7: argon =    -1.2500 {ok}`.
+
+- **What works as in Python:** fill, alignment, sign, `#`, `0`, width, `,` and `_` grouping,
+  precision, and the type letters `d b o x X e E f F g G %` and `s`.
+- **A value with no specification** is written as `print` writes it, whatever its type:
+  `f"{xs}"` of a list is `[1, 2, 3]` and `f"{p}"` of a struct is `Point(x=1.5, y=2.0)`.
+- **Checked when compiling:** each specification is checked against its value's type, so
+  `{name:+}` on a `str` is a compile error rather than a run-time one.
+- **Not built yet:** a specification on a value other than a number, `bool` or `str`, such as
+  `{xs:>10}`; the `z` flag; the `n` and `c` type letters; `!r`, `!a` and `{value=}`, which the
+  compiler reports where they are written; `\N{name}` escapes; and a specification built from
+  other values, such as `{x:{width}}`. `!s` is allowed, since it is what an interpolation does
+  anyway.
 
 A `str` is a pointer and a length. A literal points at the program's own copy of its text and is
 never copied ([decision 0022](../decisions/0022-str-values.md)); an f-string, `+` and `s.copy()`

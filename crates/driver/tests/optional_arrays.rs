@@ -116,14 +116,14 @@ error: `Array[f64 | None, 1]` cannot be indexed by `list[f64]`
    |
 14 |     part = bids[[0.5]]
    |            ^^^^^^^^^^^ not a choice of elements
-   = note: a rank-1 `Array` takes one rank-1 array: a mask of `bool`s, `a[a > 0.0]`, or `i64` positions, `a[order]`
+   = note: an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a rank-1 mask or `i64` positions choosing along its first axis, `a[order]`
 
 error: `Array[f64 | None, 1]` cannot be indexed by `Array[f64, 1]`
   --> main.byn:15:14
    |
 15 |     chosen = bids[asks]
    |              ^^^^^^^^^^ not a choice of elements
-   = note: a rank-1 `Array` takes one rank-1 array: a mask of `bool`s, `a[a > 0.0]`, or `i64` positions, `a[order]`
+   = note: an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a rank-1 mask or `i64` positions choosing along its first axis, `a[order]`
 
 error: expected `f64 | None`, found `str`
   --> main.byn:16:15

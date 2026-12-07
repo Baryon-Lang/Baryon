@@ -10,10 +10,11 @@
 //! `Array(values)`: their type is the list display's, or the one the context needs, so
 //! `a: Array[f64, 2] = Array([[1, 2], [3, 4]])` holds floats.
 //!
-//! Every level must be a list display written out, and every list at one depth must have the
-//! same length. A ragged literal is a compile error here, where `NumPy` raises `ValueError`
-//! when the program runs. Building from a list variable that holds lists, `Array(rows)` with
-//! `rows: list[list[f64]]`, is a current limit and reported as one.
+//! Every list at one depth must have the same length. Where the lists are written out, a
+//! ragged literal is a compile error here, where `NumPy` raises `ValueError` when the program
+//! runs. A list of lists held in a variable, `Array(rows)` with `rows: list[list[f64]]`, or a
+//! display with such a list inside it, gives an array of the same rank (roadmap 1.14.14);
+//! lowering checks its lengths when the program runs and panics on a ragged one.
 
 use crate::body::Body;
 use crate::body::calls::Arguments;
@@ -21,14 +22,6 @@ use crate::body::relations;
 use crate::forms::is_copy;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
-
-/// The message and the note on the current limit that an array of rank 2 or more is built
-/// from list displays only.
-const LITERALS_ONLY: (&str, &str) = (
-    "`Array(...)` builds an array of rank 2 or more only from lists written out at every \
-     level, not yet from lists held in variables",
-    "write the lists out, or create it with `Array.zeros((rows, columns))` and fill it in a loop",
-);
 
 impl<'db> Body<'db> {
     /// `Array(values)`: a rank-1 array with the elements of a list, or an array of rank 2 or
@@ -87,7 +80,7 @@ impl<'db> Body<'db> {
                 if matches!(element.kind(self.db), TypeKind::List(_))
                     && self.tree.kind(*values) != SyntaxKind::List =>
             {
-                self.nested_list_variable(*values)
+                self.nested_type(*values, found)
             }
             TypeKind::List(element) => {
                 let message = format!(
@@ -141,6 +134,19 @@ impl<'db> Body<'db> {
         if relations::is_open(self.db, found) {
             return self.lowerer.unknown();
         }
+        let array = self.nested_type(values, found);
+        match array.kind(self.db) {
+            TypeKind::Array { rank, .. } if !self.rectangular(values, *rank) => {
+                self.lowerer.unknown()
+            }
+            _ => array,
+        }
+    }
+
+    /// The `Array` that the list of lists `found`, the type of `values`, gives: its rank is
+    /// how deep the lists go and its element type the innermost one, which must be a copy
+    /// type.
+    fn nested_type(&mut self, values: NodeId, found: Type<'db>) -> Type<'db> {
         let (mut element, mut rank) = (found, 0_u32);
         while let TypeKind::List(inner) = element.kind(self.db) {
             (element, rank) = (*inner, rank + 1);
@@ -158,26 +164,13 @@ impl<'db> Body<'db> {
                 .lowerer
                 .error(values, &message, "not a copy type", None);
         }
-        if !self.rectangular(values, rank) {
-            return self.lowerer.unknown();
-        }
         Type::new(self.db, TypeKind::Array { element, rank })
     }
 
-    /// The error for `Array(rows)` with `rows` a list of lists held in a variable, which
-    /// builds no array yet.
-    fn nested_list_variable(&mut self, values: NodeId) -> Type<'db> {
-        self.lowerer.error(
-            values,
-            LITERALS_ONLY.0,
-            "a list of lists",
-            Some(LITERALS_ONLY.1),
-        )
-    }
-
-    /// Whether the nested list display `values`, `rank` levels deep, is written out at every
-    /// level and has the same length at every list of one depth, after reporting where not.
-    /// The lengths are those of the first list at each depth.
+    /// Whether the nested list display `values`, `rank` levels deep, has the same length at
+    /// every list of one depth, after reporting where not. The lengths are those of the first
+    /// list at each depth, as far down as the first lists are written out; a list held in a
+    /// variable, and what lies below it, is checked when the program runs.
     fn rectangular(&mut self, values: NodeId, rank: u32) -> bool {
         let mut shape = Vec::new();
         let mut level = Some(values);
@@ -195,21 +188,17 @@ impl<'db> Body<'db> {
     /// of lists deep.
     fn rectangular_level(&mut self, node: NodeId, shape: &[usize], depth: u32) -> bool {
         if self.tree.kind(node) != SyntaxKind::List {
-            // An item that is not a list at all has been reported as a list item of the wrong
-            // type; one that is a list held in a variable or made by a call meets the limit.
+            // A list held in a variable or made by a call is checked when the program runs;
+            // an item that is not a list at all has been reported as a list item of the wrong
+            // type.
             let typed = self.typed.expressions.get(&types::Key(node)).copied();
-            if typed.is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::List(_))) {
-                self.lowerer.error(
-                    node,
-                    LITERALS_ONLY.0,
-                    "not a list written out",
-                    Some(LITERALS_ONLY.1),
-                );
-            }
-            return false;
+            return typed.is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::List(_)));
         }
+        // Below a list held in a variable the lengths are known only when the program runs.
+        let Some(&length) = shape.first() else {
+            return true;
+        };
         let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-        let length = shape.first().copied().unwrap_or(0);
         if items.len() != length {
             let message = format!(
                 "the lists that make an array must all have the same length at each depth: \

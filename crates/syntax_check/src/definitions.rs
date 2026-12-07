@@ -8,8 +8,11 @@ use syntax::{Flags, NodeId, Role, SyntaxKind};
 /// trait.
 const KIND_BASES: [&str; 5] = ["Struct", "Copy", "Exception", "Enum", "Protocol"];
 
-/// The function decorators the language has, both marking functions for the test runner.
-const DECORATORS: [&str; 2] = ["test", "bench"];
+/// The function decorators the language has: `@test` and `@bench` mark functions for the test
+/// runner, and `@elementwise` marks a standard-library function that applies to arrays element
+/// by element (decision 0073). The type checker reports `@elementwise` outside the standard
+/// library, so the note below names only the first two.
+const DECORATORS: [&str; 3] = ["test", "bench", "elementwise"];
 
 impl Checker<'_> {
     /// Checks a function definition: where it is, `async`, and its decorators.
@@ -41,7 +44,7 @@ impl Checker<'_> {
         self.decorators(id);
     }
 
-    /// Checks a function's decorators: only `@test` and `@bench` exist.
+    /// Checks a function's decorators: only `@test`, `@bench` and `@elementwise` exist.
     fn decorators(&mut self, id: NodeId) {
         let decorators: Vec<NodeId> = self.tree.children_with(id, Role::Decorator).collect();
         for decorator in decorators {

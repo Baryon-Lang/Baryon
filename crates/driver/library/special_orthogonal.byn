@@ -152,6 +152,8 @@ def eval_genlaguerre(n: int, alpha: f64, x: f64) -> f64:
         return nan
     if n < 0:
         return 0.0
+    if isnan(x):
+        return nan
     if n == 0:
         return 1.0
     previous = 1.0

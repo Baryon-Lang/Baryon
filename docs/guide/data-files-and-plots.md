@@ -107,6 +107,9 @@ The calls and the printed tables are pandas's. What differs:
 
 ## 2. Files, data formats and compression
 
+This program makes a directory, writes a signal to it as a text table and as a `.npy` file,
+reads the table back, compresses its text, and writes and reads a text file line by line:
+
 File `signal/main.byn`:
 
 ```python
@@ -163,7 +166,7 @@ peak: 0.7988
 - **`Array.savetxt` and `Array.save` write NumPy's bytes**, so `numpy.loadtxt` and `numpy.load`
   read these files back, and the other way round.
 - **Compression works on byte arrays**, `Array[u8, 1]`, since there is no `bytes` type yet.
-  `zlib`, `gzip`, `bz2` and `compression.zstd` compress and decompress; `lzma` decompresses.
+  `zlib`, `gzip`, `bz2`, `lzma` and `compression.zstd` compress and decompress.
   `with gzip.open(path) as f:` reads a large `.gz` file a block at a time with `f.read(size)`.
 - `sys.argv`, `sys.exit`, `os.getenv` and `subprocess.run` work as in Python;
   [Files and processes](../reference/files-and-processes.md) has them.

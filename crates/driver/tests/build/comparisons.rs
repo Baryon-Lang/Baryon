@@ -1,6 +1,6 @@
 //! Element-wise comparisons of arrays (roadmap 3.13.1), built and run: `a > b` gives an array
-//! of `bool`s, `&`, `|`, `^` and `~` combine such arrays, and every line prints what `NumPy`
-//! prints for the same program.
+//! of `bool`s, `&`, `|`, `^` and `~` combine such arrays, `x in a` asks whether any element
+//! equals `x` (1.14.25), and every line prints what `NumPy` prints for the same program.
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;
@@ -253,4 +253,46 @@ def main():
     let (code, stdout, report) = run("comparisons-zeros", program).unwrap();
     assert_eq!((code, report.as_str()), (Some(0), ""));
     assert_eq!(stdout, expected.concat());
+}
+
+/// `x in a` and `x not in a` (roadmap 1.14.25) on floats with NaN, `-0.0` and a whole number,
+/// on `f32`s with a float literal, on whole numbers with a variable, a float and a `bool`, on
+/// `bool`s, on complex numbers, on a row slice, a block and a transpose, and on an empty array:
+/// every line is what `NumPy` 2.5.3 prints.
+#[test]
+fn membership_in_arrays_is_numpys() {
+    let program = "\
+import math
+
+
+def main() -> None:
+    a = Array([[1.0, 2.0], [3.0, math.nan]])
+    print(2.0 in a, 2 in a, 5.0 not in a, math.nan in a, -0.0 in Array([0.0]))
+    small = Array([0.1, 0.5]).astype(f32)
+    print(0.1 in small, 0.5 in small)
+    whole = Array([[1, 2], [3, 4]])
+    x = 3
+    print(x in whole, 2.5 in whole, 4.0 in whole, True in whole, 7 not in whole)
+    flags = Array([False, False])
+    print(True in flags, 0 in flags, False not in flags)
+    print(1j in Array([1.0, 2.0]).astype(complex128), 2.0 in Array([2 + 0j]))
+    print(2.0 in a[0, :], 3.0 in a[0, :], 4.0 in a[1:, :], 2.0 in a.T)
+    empty = Array.zeros(0)
+    print(1.0 in empty, 1.0 not in empty)
+";
+    let (status, printed, report) = run("array-membership", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+True True True False True
+True True
+True False True True True
+False True False
+False True
+True False False True
+False True
+"
+    );
 }

@@ -17,7 +17,8 @@ use syntax::NodeId;
 /// `Protocol`, the base of a user trait, `Embed`, which embeds a struct in another, and `Dyn`,
 /// reserved for trait objects (roadmap 3.5). `open`, `File`, the type it returns, and `input` are
 /// decision 0036's, and `DataFrame` and `concat`, which stacks frames, are decision 0045's.
-pub const BUILTINS: [&str; 61] = [
+/// `elementwise` is the decorator decision 0073 gives the standard library.
+pub const BUILTINS: [&str; 62] = [
     "f64",
     "f32",
     "i64",
@@ -45,6 +46,7 @@ pub const BUILTINS: [&str; 61] = [
     "test",
     "bench",
     "layout",
+    "elementwise",
     "Callable",
     "print",
     "len",
@@ -104,8 +106,10 @@ pub const BUILTINS: [&str; 61] = [
 /// Python's `lzma` is. `integrate` is roadmap 3.19's numerical integration, named as `SciPy`'s
 /// `scipy.integrate` is (decision 0054), and `interpolate` roadmap 3.21's interpolation, named
 /// as `scipy.interpolate` is (decision 0069). `time` is roadmap 1.13.19's clocks, named as
-/// Python's `time` is.
-pub const STANDARD_MODULES: [&str; 23] = [
+/// Python's `time` is. `optimize` is roadmap 3.20's root finding and optimization, named as
+/// `scipy.optimize` is (decision 0071). `base64` is roadmap 3.29.1's base64 text, named as
+/// Python's `base64` is.
+pub const STANDARD_MODULES: [&str; 25] = [
     "math",
     "random",
     "sys",
@@ -118,6 +122,7 @@ pub const STANDARD_MODULES: [&str; 23] = [
     "special",
     "integrate",
     "interpolate",
+    "optimize",
     "fits",
     "netCDF4",
     "h5by",
@@ -129,6 +134,7 @@ pub const STANDARD_MODULES: [&str; 23] = [
     "bz2",
     "lzma",
     "time",
+    "base64",
 ];
 
 /// What a name refers to.

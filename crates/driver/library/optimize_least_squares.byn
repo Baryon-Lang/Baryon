@@ -1,0 +1,189 @@
+"""`optimize.least_squares` with `method="lm"` (roadmap 3.20.2): MINPACK's `lmder`, the
+Levenberg-Marquardt method, with the Jacobian found by SciPy's two-point finite differences,
+as SciPy 1.18 runs it (`scipy/optimize/_lsq/least_squares.py`), so a fit has SciPy's bits.
+
+SciPy's default method is `"trf"`, which is not built, so `method="lm"` must be written out
+(decision 0071, roadmap 3.20.2). `lmder` takes the same steps as `curve_fit`'s `lmdif`, in
+`optimize_trust`; only the Jacobian differs. SciPy's steps are `√ε × max(1, |x|)` with the
+sign of `x`, or `diff_step × |x|` when `diff_step` is given, and they are not counted in
+`nfev`, as SciPy does not count them.
+
+`optimize` re-exports `least_squares` and `LeastSquaresResult`; a program cannot import this
+file.
+"""
+
+import math
+
+from optimize_minpack import EPSILON
+from optimize_trust import Trust, factored, judged, proposed, trust
+
+
+# The relative step of two-point differences, √ε, SciPy's default for `f64`.
+ROOT_EPSILON: Final = 1.4901161193847656e-08
+
+
+class LeastSquaresResult(Struct):
+    """What `least_squares` gives, with the fields of SciPy's `OptimizeResult` for it, read as
+    attributes (decision 0071 point 3). `njev` is always None, as SciPy's is for a Jacobian
+    found by differences. The fields are declared in the order that packs them tightest."""
+
+    x: Array[f64, 1]  # the parameters found
+    fun: Array[f64, 1]  # the residuals at `x`
+    jac: Array[f64, 2]  # the m × n Jacobian at `x`, by two-point differences
+    grad: Array[f64, 1]  # the gradient of the cost, `jacᵀ fun`
+    active_mask: Array[int, 1]  # all zeros, since `"lm"` takes no bounds
+    message: str  # SciPy's words for why the fit stopped
+    cost: f64  # half the sum of the squared residuals
+    optimality: f64  # the largest magnitude in `grad`
+    nfev: int  # the calls of `fun`, not counting the Jacobian's
+    njev: int | None  # None: the Jacobian is not given as a function
+    status: int  # SciPy's reason for stopping: -1 for bad input, 0 for `max_nfev`, 1 to 4
+    success: bool  # whether `status` is positive
+
+
+def _jacobian[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    state: InOut[Trust],
+    args: tuple[*Ts],
+    diff_step: f64 | None,
+):
+    """SciPy's two-point Jacobian of `fun` at `state.x`, into `state.fjac`, from the residuals
+    `state.fvec` there: column j is `(fun(x + h e_j) - fun(x)) / ((x_j + h) - x_j)`."""
+    n = len(state.x)
+    m = len(state.fvec)
+    for j in range(n):
+        x = state.x[j]
+        sign = 1.0 if x >= 0.0 else -1.0
+        h = ROOT_EPSILON * sign * max(1.0, abs(x))
+        if diff_step is not None:
+            relative = diff_step * sign * abs(x)
+            if (x + relative) - x != 0.0:
+                h = relative
+        shifted = state.x.copy()
+        shifted[j] = x + h
+        values = fun(shifted, *args)
+        dx = (x + h) - x
+        for i in range(m):
+            state.fjac[i, j] = (values[i] - state.fvec[i]) / dx
+
+
+def _status(info: int) -> int:
+    """SciPy's `status` for MINPACK's `info`."""
+    if info == 0:
+        return -1
+    if info == 4:
+        return 1
+    if info == 5:
+        return 0
+    return info + 1
+
+
+def _message(status: int) -> str:
+    """SciPy's `message` for `status`."""
+    if status == -1:
+        return "Improper input parameters status returned from `leastsq`"
+    if status == 0:
+        return "The maximum number of function evaluations is exceeded."
+    if status == 1:
+        return "`gtol` termination condition is satisfied."
+    if status == 2:
+        return "`ftol` termination condition is satisfied."
+    if status == 3:
+        return "`xtol` termination condition is satisfied."
+    return "Both `ftol` and `xtol` termination conditions are satisfied."
+
+
+def _lmder[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    state: InOut[Trust],
+    args: tuple[*Ts],
+    tolerances: tuple[f64, f64, f64],
+    limits: tuple[int, f64 | None],
+) -> int:
+    """MINPACK's `lmder` from `state`, with `tolerances` (`ftol`, `xtol`, `gtol`) and `limits`
+    (`maxfev`, `diff_step`); gives MINPACK's `info`."""
+    ftol, xtol, gtol = tolerances
+    maxfev, diff_step = limits
+    m = len(state.fvec)
+    while True:
+        _jacobian(fun, state, args, diff_step)
+        if factored(state, 100.0) <= gtol:
+            return 4
+        ratio = 0.0
+        while ratio < 0.0001:
+            pnorm = proposed(state)
+            trial = fun(state.wa2, *args)
+            for i in range(m):
+                state.wa4[i] = trial[i]
+            state.nfev += 1
+            ratio, info = judged(state, pnorm, (ftol, xtol), maxfev)
+            if info != 0:
+                return info
+    return 0
+
+
+def least_squares[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    x0: Array[f64, 1],
+    *,
+    method: Literal["lm"],
+    ftol: f64 = 1e-8,
+    xtol: f64 = 1e-8,
+    gtol: f64 = 1e-8,
+    diff_step: f64 | None = None,
+    max_nfev: int | None = None,
+    args: tuple[*Ts] = (),
+) -> Raises[LeastSquaresResult, ValueError]:
+    """The parameters `x` that minimize half the sum of squares of the residuals
+    `fun(x, *args)`, from `x0`, as `scipy.optimize.least_squares` with `method="lm"`.
+
+    Raises `ValueError` with SciPy's message when the residuals at `x0` are not finite. Panics,
+    with SciPy's message, on a tolerance below ε, a `max_nfev` below 1, or fewer residuals than
+    parameters, where SciPy raises `ValueError`."""
+    assert ftol >= EPSILON and xtol >= EPSILON and gtol >= EPSILON, (
+        "All tolerances must be higher than machine epsilon (2.22e-16) for method 'lm'."
+    )
+    if max_nfev is not None:
+        assert max_nfev > 0, "`max_nfev` must be None or positive integer."
+    n = len(x0)
+    f0 = fun(x0, *args)
+    m = len(f0)
+    for i in range(m):
+        if not math.isfinite(f0[i]):
+            raise ValueError("Residuals are not finite in the initial point.")
+    assert m >= n, (
+        "Method 'lm' doesn't work when the number of residuals is less than the number of "
+        "variables."
+    )
+    calls = 100 * n
+    if max_nfev is not None:
+        calls = max_nfev
+    state = trust(x0, f0)
+    status = _status(_lmder(fun, state, args, (ftol, xtol, gtol), (calls, diff_step)))
+    _jacobian(fun, state, args, diff_step)
+    grad: Array[f64, 1] = Array.zeros(n)
+    optimality = 0.0
+    for j in range(n):
+        total = 0.0
+        for i in range(m):
+            total += state.fjac[i, j] * state.fvec[i]
+        grad[j] = total
+        optimality = max(optimality, abs(total))
+    # SciPy's `np.dot(f, f)`, which its BLAS sums with fused multiply-adds in this order.
+    total = 0.0
+    for i in range(m):
+        total = math.fma(state.fvec[i], state.fvec[i], total)
+    return LeastSquaresResult(
+        state.x.copy(),
+        state.fvec.copy(),
+        state.fjac.copy(),
+        grad,
+        Array.zeros(n),
+        _message(status),
+        0.5 * total,
+        optimality,
+        state.nfev,
+        None,
+        status,
+        status > 0,
+    )

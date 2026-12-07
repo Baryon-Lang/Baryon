@@ -1,10 +1,9 @@
 # Coding Baryon in VS Code
 
-This page sets up Visual Studio Code for Baryon and walks through a first program in it: build the
-compiler, install the extension, open a package, write code with errors underlined as you type,
-read types and documentation on hover, jump to definitions and complete names, then run it and
-test it. It is written for people trying release 0.3.0, and takes about fifteen
-minutes.
+This page sets up Visual Studio Code for Baryon and walks through a first program in it: install
+the extension, open a program's folder, write code with errors underlined as you type, read types
+and documentation on hover, then run, test and debug it from the editor's own terminal. It takes
+about fifteen minutes.
 
 Like the [beginner's guide](README.md), every program here is built and run in CI exactly as
 written, and every output shown is what the command printed. If a step does not work for you,
@@ -16,81 +15,68 @@ part. It is tested on macOS (Apple silicon) and Linux; Windows is untested.
 
 ## 1. What you need
 
-| Tool | Why | How to get it |
-| --- | --- | --- |
-| [VS Code](https://code.visualstudio.com) 1.82 or later | The editor | Download it |
-| [rustup](https://rustup.rs) | Builds `baryon`; installs the Rust version this repository pins on first use | The command on its home page |
-| `clang` | Optimizes and links compiled programs; `baryon run` and `baryon test` need it | macOS: `xcode-select --install`. Linux: your distribution's `clang` package |
-| [Node.js](https://nodejs.org) 18 or later | Packages the extension. Only needed once, and not if someone hands you the `.vsix` file | Download it, or your package manager |
-| `git` | Gets the source | Comes with the macOS command line tools and every Linux distribution |
+| Tool | How to get it |
+| --- | --- |
+| `baryon` and `clang` | Follow [Install Baryon](install.md) until `baryon --version` prints a version |
+| [VS Code](https://code.visualstudio.com) 1.82 or later | Download it from its home page |
 
-## 2. Build `baryon`
+## 2. Find the full path of `baryon`
 
-From a terminal:
+The extension needs to know where `baryon` is. In a terminal, run:
 
 ```sh
-git clone https://github.com/Baryon-Lang/Baryon.git
-cd Baryon
-cargo build --package driver --package runtime
+command -v baryon
 ```
 
-The first build downloads the pinned Rust toolchain and takes a few minutes. It writes the
-`baryon` program and the runtime library every compiled program links with, side by side in
-`target/debug/`. Keep them together: `baryon` finds the runtime next to itself.
+It prints the full path. Copy it; step 4 uses it.
 
-Note the full path of the program; the editor needs it in step 4:
-
-```sh
-echo "$PWD/target/debug/baryon"
-```
-
-To use `baryon` from any terminal, add that directory to your `PATH` in your shell's startup file,
-such as `~/.zshrc` on macOS:
-
-```sh
-export PATH="$HOME/Baryon/target/debug:$PATH"
-```
-
-with `$HOME/Baryon` replaced by wherever you cloned the repository.
+| How you installed | What it prints |
+| --- | --- |
+| From a download, on a Mac | `/Users/<you>/.local/baryon/baryon` |
+| From a download, on Linux | `/home/<you>/.local/baryon/baryon` |
+| Built from source | The clone's folder, then `/target/debug/baryon` |
 
 ## 3. Install the extension
 
-The extension is not on the Visual Studio Marketplace. From 0.4.0 on, every release on the
-[Releases page](https://github.com/Baryon-Lang/Baryon/releases) has it attached as
-`baryon-<version>.vsix`. If you downloaded it there, or were given `baryon-0.3.0.vsix`, skip to
-the second step. Otherwise package it from the clone:
+The extension is not on the Visual Studio Marketplace. Each release carries it as a file,
+`baryon-<version>.vsix`.
 
-```sh
-cd editors/vscode
-npm ci
-npx @vscode/vsce package
-```
+1. Open the [releases page](https://github.com/Baryon-Lang/Baryon/releases) and download
+   `baryon-0.3.0.vsix` from the release's **Assets** list.
+2. In VS Code, open the Extensions view: the icon of four squares in the bar on the left.
+3. Click the `...` at the top right of that view and choose **Install from VSIX...**.
+4. Pick the file you downloaded. A notification says the extension is installed.
 
-`npm ci` installs the extension's one dependency, Microsoft's language server client, at the
-versions `package-lock.json` pins. The last command writes `baryon-0.3.0.vsix`.
-
-Then install it: in VS Code, open the Extensions view (the four squares in the left bar), click
-the `...` at its top right, choose **Install from VSIX...** and pick the file. From a terminal,
-`code --install-extension baryon-0.3.0.vsix` does the same.
+To package the extension from source instead, see the
+[extension's README](../../editors/vscode/README.md#install).
 
 ## 4. Point the extension at `baryon`
 
-Open the settings (**Code > Settings > Settings** on macOS, **File > Preferences > Settings**
-elsewhere), search for `baryon path`, and set **Baryon: Path** to the full path from step 2, for
-example `/Users/you/Baryon/target/debug/baryon`.
+1. Open the settings: **Code > Settings... > Settings** on macOS, **File > Preferences >
+   Settings** elsewhere.
+2. Type `baryon path` in the search box at the top.
+3. In the box under **Baryon: Path**, replace `baryon` with the full path from step 2, such as
+   `/Users/<you>/.local/baryon/baryon`. Write the path out in full: `~` is not understood here.
+4. Open the Command Palette (`Cmd+Shift+P`, or `Ctrl+Shift+P` elsewhere), type `reload window`
+   and press Enter. The extension starts `baryon` once per window, so a new path takes effect
+   only after this.
 
-A full path always works. The default, `baryon`, works only if VS Code itself can find `baryon` on
-its `PATH`, and an editor started from the Dock or a launcher often does not see the `PATH` your
+Why a full path: the default, `baryon`, works only if VS Code itself can find `baryon` on its
+`PATH`, and an editor started from the Dock or a launcher often does not see the `PATH` your
 shell sets.
 
-## 5. Open a package
+## 5. Open a program's folder
 
 A Baryon program is a package: a folder of `.byn` files, one of them `main.byn` with a function
-`main`. The language server checks the first folder you open as one package, so open the package's
+`main`. The extension checks the folder you open as one package, so always open the program's
 own folder, not a folder above it.
 
-Make an empty folder `pendulum`, then **File > Open Folder...** and choose it. If VS Code asks
-whether you trust the folder's authors, answer yes; the extension does not run in restricted mode.
+1. Make an empty folder named `pendulum`, anywhere you keep your work.
+2. In VS Code, choose **File > Open Folder...** and pick `pendulum`.
+3. If VS Code asks whether you trust the authors of the folder, answer yes. The extension does
+   not run in restricted mode.
+4. Open a terminal inside the editor with **Terminal > New Terminal**. It starts in the folder
+   you opened; `pwd` prints that folder's path. Every command on this page is typed here.
 
 ## 6. Write a program
 
@@ -154,9 +140,9 @@ def main():
 ```
 
 As soon as you stop typing, `lenght` is underlined in red. Hover over it to read the error, or open
-the Problems view (**View > Problems**) to see every error in the package. It is the same error
-`baryon check` prints in a terminal (**Terminal > New Terminal** opens one in the package's folder;
-here it is run from the folder above):
+the Problems view (**View > Problems**) to see every error in the package. Save the file and
+type `baryon check .` in the terminal: it prints the same error. Run from the folder above, as
+this page's checks do, that is:
 
 ```text
 $ baryon check pendulum
@@ -169,7 +155,8 @@ error: undefined name `lenght`
 checked 2 file(s): 1 error(s)
 ```
 
-Fix the spelling, and the underline and the Problems entry disappear:
+Fix the spelling and the underline and the Problems entry disappear at once. The terminal is
+different: `baryon` reads the saved file, so save the fix before running a command again.
 
 File `pendulum/main.byn`:
 
@@ -195,23 +182,35 @@ The period, in seconds, of a pendulum `length` metres long released at `angle` r
 ...
 ```
 
-Hover over `swing` and the box shows the type the compiler worked out for it, `swing: f64`,
-although the program never wrote one. The editor also shows it, greyed, right after the name
-where `swing` is first assigned: an inlay hint, which VS Code shows for every variable whose
-type the compiler inferred (turn them off with the `editor.inlayHints.enabled` setting). To
-rename a variable or a function, put the cursor on it and press `F2`: every place the program
-names it changes, in every file, and nothing else does; a new name already in use there is
-refused with a message rather than merged with the other. **Go to Definition** (`F12`, or `Cmd`-click on macOS and
-`Ctrl`-click elsewhere) on `simulated` opens `period.byn` at the `def` line; it works the same on
-variables, constants, fields, methods and enum members, in whichever file of the package they
-are defined. Now type `period.` on a new line inside the loop: the editor offers what `period`
-defines, `G`, `PI`, `simulated` and `small_angle`, each with its type or signature. After a
-struct value and a dot it offers the struct's fields and methods, after an enum's name its
-members, and anywhere else every name in scope. Delete the line again before going on.
+The editor answers four more questions about the code:
+
+- **What type is this?** Hover over `swing`: the box shows `swing: f64`, the type the compiler
+  worked out, although the program never wrote one. The same type is shown, greyed, right after
+  the name where `swing` is first assigned. That is an inlay hint; the `editor.inlayHints.enabled`
+  setting turns them off.
+- **Where is this defined?** Put the cursor on `simulated` and press `F12`, or `Cmd`-click it
+  (`Ctrl`-click outside macOS): `period.byn` opens at the `def` line. It works on variables,
+  constants, fields, methods and enum members too, in whichever file of the package defines them.
+- **What can I write here?** Type `period.` on a new line inside the loop: the editor offers
+  what `period` defines, `G`, `PI`, `simulated` and `small_angle`, each with its type or
+  signature. After a struct value and a dot it offers the struct's fields and methods, after an
+  enum's name its members, and anywhere else every name in scope. Delete the line again before
+  going on.
+- **Can I rename this?** Put the cursor on a variable or a function and press `F2`: every place
+  the program names it changes, in every file, and nothing else does. A new name already in use
+  there is refused with a message.
 
 ## 7. Run it
 
-In the terminal, run the package. Inside the package's folder that is `baryon run .`:
+1. Save both files: `Cmd+S` on macOS, `Ctrl+S` elsewhere, in each. A dot on a file's tab, where
+   the close button usually is, means it has changes that are not saved. `baryon` reads the
+   files on disk, so it does not see an edit until you save it.
+2. Click in the terminal you opened in step 5, or open one with **Terminal > New Terminal**.
+3. Type `baryon run .` and press Enter. The `.` means "the folder I am in", which is the
+   program's folder.
+
+It prints three lines. The checks of this page run the same command from the folder above, by
+the folder's name:
 
 ```text
 $ baryon run pendulum
@@ -223,9 +222,10 @@ $ baryon run pendulum
 `baryon run` compiled the package to machine code with `clang`, ran it, and removed the
 executable. For a 0.1 radian swing, the simulation and the formula agree to a millisecond.
 
-To see the result again after every edit without typing the command, leave
-`baryon watch --run pendulum pendulum/program` running in a terminal: each time you save a file
-it builds the program again and runs it ([`baryon watch`](../reference/commands.md#baryon-watch)).
+After each edit, save and run `baryon run .` again; the up arrow in the terminal brings the
+command back. To skip even that, leave `baryon watch --run . ./program` running in the
+terminal: each time you save a file it builds the program again, as the file `program`, and runs
+it, until you stop it with `Ctrl+C` ([`baryon watch`](../reference/commands.md#baryon-watch)).
 
 ## 8. Test it
 
@@ -248,6 +248,8 @@ def test_small_swings_match_the_formula():
 def test_wide_swings_are_slower():
     assert period.simulated(1.0, 1.0, 0.0001) > period.small_angle(1.0)
 ```
+
+In the terminal, `baryon test .` runs them:
 
 ```text
 $ baryon test pendulum
@@ -352,15 +354,17 @@ line is but not where each variable lives. Print a value with `print` while that
 
 | What you see | Why, and the fix |
 | --- | --- |
+| The terminal still shows an error you have fixed | `baryon` reads files from disk, in the folder you name. Check three things. A dot on the file's tab means the fix is not saved: press `Cmd+S` or `Ctrl+S`. `pwd` in the terminal must print the folder VS Code has open; if not, open a new terminal with **Terminal > New Terminal**. Right-click the file's tab and choose **Copy Path**: if that path is not inside the folder `pwd` printed, you are editing another copy of the file |
+| The terminal says `command not found` for `baryon` | VS Code was started before `baryon` was put on the `PATH`. Quit VS Code completely and start it again. If a terminal outside VS Code says the same, do the "Tell the shell" step of [Install Baryon](install.md) again |
+| ``error: the package has no `main` function to run`` | The folder you named has no `main.byn` with a `main` function. With `baryon run .`, the terminal is in the wrong folder: `pwd` shows which |
 | The language in the bottom right says **Python** or **Plain Text** for a `.byn` file | The extension is not installed or not enabled; check the Extensions view. If your settings map `*.byn` to `python` in `files.associations`, remove that line |
-| A notification says **Could not start `baryon lsp`** | **Baryon: Path** does not name the program. Set it to the full path from step 2 and run **Developer: Reload Window** from the Command Palette |
+| A notification says **Could not start `baryon lsp`** | **Baryon: Path** does not name the program. Set it to the full path from step 2 and reload the window, as step 4 says |
 | Highlighting works but no error is ever underlined | The folder you opened is not the package. Open the folder that holds `main.byn`, or make the package the first folder of a multi-root workspace |
-| Errors stay after you fix them, or the server stopped | Open **View > Output** and pick **Baryon** in the list to read the server's log, then **Developer: Reload Window**. If the server crashed, please open an issue with that log |
-| `baryon run` says `` `clang` was not found `` | Install `clang` as in step 1 |
-| `baryon run` says `` `clang` is version 14 `` | Install `clang` 15 or newer as in step 1 |
-| `baryon run` says the runtime library `libruntime.a` is missing | The runtime was not built, or `baryon` was copied away from it. Run the `cargo build` command of step 2 again and use `baryon` from `target/debug/`, where it puts both |
+| Underlines stay after you fix the code, or the server stopped | Open **View > Output** and pick **Baryon** in the list to read the server's log, then run **Developer: Reload Window** from the Command Palette. If the server crashed, please open an issue with that log |
+| You changed **Baryon: Path** and nothing happened | The server starts once per window; run **Developer: Reload Window** from the Command Palette |
+| `baryon run` says `` `clang` was not found `` or `` `clang` is version 14 `` | Install `clang` 15 or newer: step 2 of [Install Baryon](install.md) |
+| `baryon run` says the runtime library `libruntime.a` is missing | `baryon` was moved or copied away from `libruntime.a`. [Install Baryon](install.md#troubleshooting) says how to put them together again |
 | `baryon run` reports an error that ends in `not lowered yet` or names the backend | The program is valid Baryon that the prototype compiler cannot build yet. [What builds today](../reference/status.md) lists what does |
-| You changed **Baryon: Path** and nothing happened | The server starts once per window; run **Developer: Reload Window** |
 | `.byn` files show a blank page or another icon, not the Baryon logo | A file icon theme draws its own icons and does not know `.byn`. Pick **Seti** or **None** with **File > Preferences > Theme > File Icon Theme**; the [extension's README](../../editors/vscode/README.md#icons) explains |
 
 ## Where to go next

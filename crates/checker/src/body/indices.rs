@@ -1,5 +1,5 @@
 //! Indices that are values but not integers (roadmap 1.9.53). The `index` check lets such a
-//! value through, since a rank-1 `Array` takes one as a choice of elements, `a[mask]` or
+//! value through, since an `Array` takes one as a choice of elements, `a[mask]` or
 //! `a[positions]` (the `selection` module). Everywhere else, a list, a tuple, a struct or an
 //! array as an index would reach the backend, so it is reported here:
 //!
@@ -28,7 +28,7 @@ impl<'db> Body<'db> {
             index,
             &message,
             "not an integer",
-            Some("only a rank-1 `Array` takes a choice of elements, `a[mask]` or `a[positions]`"),
+            Some("only an `Array` takes a choice of elements, `a[mask]` or `a[positions]`"),
         ))
     }
 }

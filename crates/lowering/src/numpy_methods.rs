@@ -2,20 +2,23 @@
 //! 1.14.12), with `NumPy`'s results bit for bit.
 //!
 //! `clip` and `round` work on arrays of any rank, so each writes a loop nest over a new array
-//! of the receiver's shape. `nonzero` is the function of that name in `<std>/arrays.byn`,
-//! generic over the element type, as `argmax` is.
+//! of the receiver's shape. `nonzero` of a rank-1 array is the function of that name in
+//! `<std>/arrays.byn`, generic over the element type, as `argmax` is; past one dimension it is
+//! two loop nests, one to count and one to fill an array of positions per dimension (1.14.24).
 
 use crate::builder::Builder;
 use mir::{
     BinaryOperator, Constant, ConstantValue, Local, MathFunction, Operand, Place, Projection,
     Rvalue,
 };
-use syntax::NodeId;
+use syntax::{NodeId, SyntaxKind};
 use types::{Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// `a.clip(lo, hi)` into `place`: a new array of `a`'s shape whose elements are `a`'s,
     /// raised to `lo` and then lowered to `hi`, as `NumPy`'s `minimum(maximum(a, lo), hi)`.
+    /// The bounds are read from the call `node`, by position or as `min=` and `max=`; one left
+    /// out or written `None` is skipped, so `a.clip(None, hi)` only lowers (roadmap 1.14.23).
     ///
     /// The elements are converted to the result's element type first, which is a float type
     /// when the bounds are floats and `a` holds whole numbers. A NaN element stays NaN, and a
@@ -23,28 +26,34 @@ impl<'db> Builder<'db> {
     /// is above `hi` every element is `hi`.
     ///
     /// Cost: one allocation and one pass over the elements.
-    pub(crate) fn array_clip(
-        &mut self,
-        place: Place,
-        (array, low, high): (NodeId, NodeId, NodeId),
-        node: NodeId,
-    ) {
+    pub(crate) fn array_clip(&mut self, place: Place, array: NodeId, node: NodeId) {
         let (from, to) = (self.ty(array), self.ty(node));
         let (source_element, element) = (self.element(from), self.element(to));
         let float = self.is_float(element);
-        let low = self.operand_as(low, element);
-        let low = self.held(element, low, node);
-        let high = self.operand_as(high, element);
-        let high = self.held(element, high, node);
         let boolean = self.boolean_type();
-        let (low_nan, high_nan) = if float {
-            (
-                Some(self.is_nan(low, boolean, node)),
-                Some(self.is_nan(high, boolean, node)),
-            )
-        } else {
-            (None, None)
-        };
+        let (positional, keywords) = self.call_arguments(node);
+        let mut given = [positional.first().copied(), positional.get(1).copied()];
+        for (name, value) in keywords {
+            match name {
+                "min" => given[0] = Some(value),
+                "max" => given[1] = Some(value),
+                _ => {}
+            }
+        }
+        let mut bounds = Vec::new();
+        for (operator, bound) in [BinaryOperator::Less, BinaryOperator::Greater]
+            .into_iter()
+            .zip(given)
+        {
+            let Some(bound) = bound.filter(|&bound| self.tree.kind(bound) != SyntaxKind::None)
+            else {
+                continue;
+            };
+            let value = self.operand_as(bound, element);
+            let value = self.held(element, value, node);
+            let nan = float.then(|| self.is_nan(value, boolean, node));
+            bounds.push((operator, value, nan));
+        }
         let source = self.borrow(array);
         let lengths: Vec<Operand<'db>> = (0..self.rank(from))
             .map(|dimension| self.length(&source, from, dimension, node))
@@ -66,13 +75,9 @@ impl<'db> Builder<'db> {
                 Rvalue::Convert(read, element)
             };
             builder.assign(Place::from(value), read, node);
-            let bounds = [
-                (BinaryOperator::Less, &low, low_nan),
-                (BinaryOperator::Greater, &high, high_nan),
-            ];
-            for (operator, bound, nan) in bounds {
+            for &(operator, bound, nan) in &bounds {
                 let current = Operand::Copy(Place::from(value));
-                let test = Rvalue::Binary(operator, current, Operand::Copy(Place::from(*bound)));
+                let test = Rvalue::Binary(operator, current, Operand::Copy(Place::from(bound)));
                 builder.assign(Place::from(past), test, node);
                 if let Some(nan) = nan {
                     let either = Rvalue::Binary(
@@ -85,7 +90,7 @@ impl<'db> Builder<'db> {
                 let (replace, join) = (builder.new_block(), builder.new_block());
                 builder.branch(Operand::Copy(Place::from(past)), (replace, join), node);
                 builder.start(replace);
-                let bound = Rvalue::Use(Operand::Copy(Place::from(*bound)));
+                let bound = Rvalue::Use(Operand::Copy(Place::from(bound)));
                 builder.assign(Place::from(value), bound, node);
                 builder.terminate(mir::TerminatorKind::Goto(join), node);
                 builder.start(join);
@@ -175,10 +180,14 @@ impl<'db> Builder<'db> {
         self.assign(place, Rvalue::Use(moved), node);
     }
 
-    /// `a.nonzero()` on a rank-1 `Array` of numbers or `bool`s, into `place`: a call of
+    /// `a.nonzero()` of an `Array` of numbers or `bool`s, into `place`: for rank 1, a call of
     /// `nonzero` in `<std>/arrays.byn`, which gives a tuple of one array, the positions of the
-    /// elements that are not zero. `bool`s go as `i64`s, 0 and 1, as `argmax` sends them.
+    /// elements that are not zero. `bool`s go as `i64`s, 0 and 1, as `argmax` sends them. An
+    /// array of rank 2 or more goes to `array_nonzero_nest`.
     pub(crate) fn array_nonzero(&mut self, place: Place, array: NodeId, node: NodeId) {
+        if self.rank(self.ty(array)) > 1 {
+            return self.array_nonzero_nest(place, array, node);
+        }
         let (source, returns) = (self.borrow(array), self.ty(node));
         let element = self.element(self.ty(array));
         let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
@@ -190,6 +199,87 @@ impl<'db> Builder<'db> {
         };
         let moved = self.take(Place::from(result), returns);
         self.assign(place, Rvalue::Use(moved), node);
+    }
+
+    /// `a.nonzero()` on an `Array` of rank 2 or more, into `place`: a tuple of one
+    /// `Array[i64, 1]` for each dimension, the positions of the elements that are not zero in
+    /// row-major order, as `NumPy` gives them (roadmap 1.14.24). Element `k` of the arrays
+    /// together is the index of the `k`-th such element. A NaN is not zero, `-0.0` is, and a
+    /// `bool` is its own test.
+    ///
+    /// Cost: two passes over the elements, one to count and one to fill, and one allocation
+    /// per dimension.
+    fn array_nonzero_nest(&mut self, place: Place, array: NodeId, node: NodeId) {
+        let (ty, returns) = (self.ty(array), self.ty(node));
+        let element = self.element(ty);
+        let (int, boolean) = (self.int_type(), self.boolean_type());
+        let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
+        let zero = Operand::Constant(self.number_constant(element, 0));
+        let source = self.borrow(array);
+        let lengths: Vec<Operand<'db>> = (0..self.rank(ty))
+            .map(|dimension| self.length(&source, ty, dimension, node))
+            .collect();
+        let test = self.temporary(boolean, node);
+        let tested = |builder: &mut Self, indices: &[Local]| {
+            let read = Operand::Copy(source.clone().project(Projection::Index(indices.to_vec())));
+            let value = if flag {
+                Rvalue::Use(read)
+            } else {
+                Rvalue::Binary(BinaryOperator::NotEqual, read, zero.clone())
+            };
+            builder.assign(Place::from(test), value, node);
+        };
+        let start = Rvalue::Use(Operand::Constant(self.number_constant(int, 0)));
+        let count = self.temporary(int, node);
+        self.assign(Place::from(count), start.clone(), node);
+        self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
+            tested(builder, indices);
+            builder.when(test, node, &mut |builder| builder.increment(count, node));
+        });
+        let positions = Type::new(
+            self.db,
+            TypeKind::Array {
+                element: int,
+                rank: 1,
+            },
+        );
+        let each: Vec<Local> = lengths
+            .iter()
+            .map(|_| {
+                let made = self.temporary(positions, node);
+                let length = vec![Operand::Copy(Place::from(count))];
+                self.assign(Place::from(made), Rvalue::NewArray(positions, length), node);
+                made
+            })
+            .collect();
+        let next = self.temporary(int, node);
+        self.assign(Place::from(next), start, node);
+        self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
+            tested(builder, indices);
+            builder.when(test, node, &mut |builder| {
+                for (&made, &index) in each.iter().zip(indices) {
+                    let at = Projection::Index(vec![next]);
+                    let written = Rvalue::Use(Operand::Copy(Place::from(index)));
+                    builder.assign(Place::from(made).project(at), written, node);
+                }
+                builder.increment(next, node);
+            });
+        });
+        let moved = each
+            .into_iter()
+            .map(|made| self.take(Place::from(made), positions))
+            .collect();
+        self.assign(place, Rvalue::Aggregate(returns, moved), node);
+    }
+
+    /// Runs `then` when the `bool` in `test` holds, and carries on after it either way.
+    fn when(&mut self, test: Local, node: NodeId, then: &mut dyn FnMut(&mut Self)) {
+        let (set, after) = (self.new_block(), self.new_block());
+        self.branch(Operand::Copy(Place::from(test)), (set, after), node);
+        self.start(set);
+        then(self);
+        self.terminate(mir::TerminatorKind::Goto(after), node);
+        self.start(after);
     }
 
     /// Rounds the float in `value` in place, half to even, at the scale `NumPy` uses:

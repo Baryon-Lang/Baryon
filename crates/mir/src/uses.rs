@@ -185,12 +185,15 @@ impl Uses {
         self.locals.push(place.local);
         for projection in &place.projections {
             match projection {
-                Projection::Index(indices) => self.locals.extend(indices),
+                Projection::Index(indices) | Projection::Reshape(indices) => {
+                    self.locals.extend(indices);
+                }
                 Projection::Slice(dimensions) => {
                     self.locals
                         .extend(dimensions.iter().flat_map(SliceIndex::locals));
                 }
                 Projection::Field(_)
+                | Projection::Transpose
                 | Projection::Value
                 | Projection::Error(_)
                 | Projection::Member(_) => {}

@@ -13,7 +13,10 @@ set.
 | `a.copy()` | A new contiguous array with the same elements |
 | `a.sum()`, `a.min()`, `a.max()` | The sum, smallest and largest element. The sum of `bool` elements counts the `True` ones and is an `int`, as in NumPy: `(a > 0.0).sum()` is how many elements are positive |
 | `mask.any()`, `mask.all()` | Whether an element of an array of `bool`s is `True`, and whether every one is, over the whole array whatever its rank, as in NumPy: `(a > 0.0).all()`. Of an empty array `any()` is `False` and `all()` is `True`. An array of numbers is compared first, `(a != 0).any()`, and `axis=` is not built. Cost: one pass over the whole array |
-| `a.sum(axis=k)`, `a.min(axis=k)`, `a.max(axis=k)` | The sums, smallest and largest elements along axis `k`: an array with that axis removed. See [Reductions along an axis](#reductions-along-an-axis) |
+| `a.prod()` | The product of every element, multiplied from the first in row-major order as NumPy multiplies, so a float product has NumPy's bits. Of `bool`s it is an `int`, and of an empty array 1. See [Reductions along an axis](#reductions-along-an-axis) |
+| `a.sum(axis=k)`, `a.prod(axis=k)`, `a.min(axis=k)`, `a.max(axis=k)` | The sums, products, smallest and largest elements along axis `k`: an array with that axis removed. See [Reductions along an axis](#reductions-along-an-axis) |
+| `a.sum(axis=(j, k))`, and the same on `prod`, `min`, `max`, `mean`, `var` and `std` | The reduction along several axes together. See [Several axes at once](#several-axes-at-once) |
+| `a.sum(axis=k, keepdims=True)`, and the same on `prod`, `min`, `max`, `mean`, `var` and `std` | The reduction with the reduced axis kept at length 1, so the result has `a`'s rank. See [Keeping the reduced axis](#keeping-the-reduced-axis) |
 | `a.mean()`, `a.mean(axis=k)` | The mean of the elements, or of each line along axis `k`, with NumPy's bits. See [Means and variances](#means-and-variances) |
 | `a.var(ddof=0)`, `a.std(ddof=0)`, each with `axis=k` | The variance and standard deviation of float elements, dividing by `n - ddof`, with NumPy's bits |
 | `a.dot(b)` | The dot product of two rank-1 arrays or vectors of the same length |
@@ -25,8 +28,8 @@ set.
 | `a.astype(dtype)` | A new array of the same shape with each element converted to `dtype`, as NumPy's `astype` gives; an `Array` only. See [Converting elements](array-ranges.md#converting-elements) |
 | `a.round()` | A new array with each element rounded to the nearest whole number, ties to even |
 | `a.round(decimals)` | A new array with each element rounded to `decimals` places, NumPy's bits. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
-| `a.clip(lo, hi)` | A new array with each element raised to `lo` and lowered to `hi`, of any rank. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
-| `a.nonzero()` | The positions of the elements of a rank-1 `Array` that are not zero, as a tuple of one `Array[i64, 1]`. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
+| `a.clip(lo, hi)` | A new array with each element raised to `lo` and lowered to `hi`, of any rank; either can be `None`, and they can be named `min=` and `max=`. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
+| `a.nonzero()` | The positions of the elements of an `Array` that are not zero, as a tuple of one `Array[i64, 1]` for each dimension. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
 | `a.fill(value)` | Sets every element to `value`; `a` must be changeable |
 | `a.tofile(path)` | Writes every element to a binary file, as NumPy's `tofile` does; an `Array` only. See [Array files](files-and-processes.md#array-files) |
 | `a.tobytes()` | The elements' bytes as a new `Array[u8, 1]`, as NumPy's `tobytes` gives; an `Array` only. See [Bytes as numbers](array-functions.md#bytes-as-numbers) |
@@ -111,14 +114,20 @@ def main() -> None:
     print(Array([15, 25, 14]).round(-1))       # [20 20 10]
     (wet,) = Array([0.0, 1.5, 0.0, 2.0]).nonzero()
     print(wet)                           # [1 3]
+    (rows, columns) = Array([[0, 4], [5, 0]]).nonzero()
+    print(rows, columns)                 # [0 1] [1 0]
 ```
 
 - **`clip` raises each element to `lo`, then lowers it to `hi`**, NumPy's
   `minimum(maximum(a, lo), hi)`, so when `lo` is above `hi` every element is `hi`. A NaN
   element stays NaN, and a NaN bound makes every element NaN, as in NumPy. Whole numbers with a
   float bound give an array of `f64`, as NumPy promotes them; otherwise the result keeps the
-  element type. NumPy's one-sided `clip(None, hi)` and the `min=` and `max=` keywords are not
-  built yet.
+  element type.
+- **Either bound can be left out**, as in NumPy (roadmap 1.14.23): `a.clip(None, hi)` only
+  lowers, `a.clip(lo)` and `a.clip(lo, None)` only raise, and `a.clip()` copies. The bounds can
+  also be named as NumPy names them, `a.clip(min=0.0)`, `a.clip(max=1.0)` or
+  `a.clip(0.0, max=1.0)`. A bound left out is written `None` itself, not a value that may be
+  `None` when the program runs.
 - **`round(decimals)` rounds half to even at NumPy's scale**: with `f` ten to the power of
   `|decimals|`, it computes `rint(x * f) / f`, or `rint(x / f) * f` for negative `decimals`, so
   `2.675` rounds to `2.68` and the bits match NumPy's, where Python's `round(2.675, 2)` gives
@@ -126,9 +135,11 @@ def main() -> None:
   Whole numbers are copied for `decimals` of 0 or more and rounded to tens, hundreds and so on
   for negative ones, through an `f64` as NumPy does, so a value past `2**53` rounds as that
   float does; a result that does not fit the element type panics, where NumPy wraps.
-- **`nonzero` gives a tuple of one array**, as NumPy gives one array of positions for each
-  dimension. A NaN is not zero; `-0.0` is. It takes arrays of numbers and of `bool`s, of rank 1
-  only for now.
+- **`nonzero` gives a tuple of one array of positions for each dimension**, as NumPy does
+  (roadmap 1.14.24): element `k` of the arrays together is the index of the `k`-th element that
+  is not zero, in row-major order. A NaN is not zero; `-0.0` is. It takes arrays of numbers and
+  of `bool`s of any rank. The tuple cannot index an array yet, so `a[a.nonzero()]` is a compile
+  error; `a[a != 0]` chooses the same elements.
 - **Complex numbers** are a compile error for all three, and `bool`s for `clip` and `round`.
 - **Cost**: one pass and one new array each; `nonzero` reads the array twice, once to count.
 
@@ -222,14 +233,17 @@ exact, so the order cannot change the result.
 
 A sum of a whole-array expression, such as `(a * b).sum()` or `((u - v) * (u - v)).sum()`,
 adds in the same tree, so it has the same bits as storing the expression and summing it, and as
-`numpy.sum`. It never stores the expression: the compiler computes the elements one leaf of the
-tree at a time, at most 128 of them, into a small buffer, sums each leaf, and adds the leaf sums
-in the tree's order ([decision 0041](../decisions/0041-one-pass-reductions.md)). That saves an
-array as large as the expression and a pass over it. It applies to `Array`s of floats, and also
-of integers and `bool`s, whose sum of an expression, such as `(a * b + r).sum()` or
-`(a > 0.0).sum()`, keeps one running total and checks each `+` for overflow as before. A sum
-along an axis of an expression is one pass too, as the next section says. `Fixed` arrays, which
-are small, store the expression first.
+`numpy.sum`.
+
+- **It never stores the expression.** The compiler computes the elements one leaf of the tree at
+  a time, at most 128 of them, into a small buffer, sums each leaf, and adds the leaf sums in
+  the tree's order ([decision 0041](../decisions/0041-one-pass-reductions.md)). That saves an
+  array as large as the expression and a pass over it.
+- **It applies to `Array`s of floats, and also of integers and `bool`s**, whose sum of an
+  expression, such as `(a * b + r).sum()` or `(a > 0.0).sum()`, keeps one running total and
+  checks each `+` for overflow as before.
+- **A sum along an axis** of an expression is one pass too, as the next section says.
+- **`Fixed` arrays**, which are small, store the expression first.
 
 `a.dot(b)` of floats adds its products in the same tree: each product `a[i] * b[i]` is rounded,
 never fused with the add that follows, and the products are summed as `sum` sums its elements. So
@@ -241,11 +255,11 @@ reductions](parallel-loops.md#reproducible-reductions).
 
 ### Reductions along an axis
 
-`a.sum(axis=k)`, `a.min(axis=k)` and `a.max(axis=k)` reduce along one axis, as NumPy's do. The
-result has `a`'s lengths without axis `k`: each of its elements reduces the line of elements of
-`a` along `k` that passes through it. For a grid of shape `(rows, columns)`, `axis=0` gives one
-value per column and `axis=1` one per row. A negative axis counts from the last, so `axis=-1` is
-the last axis; the axis can also be written without its name, `a.sum(1)`.
+`a.sum(axis=k)`, `a.prod(axis=k)`, `a.min(axis=k)` and `a.max(axis=k)` reduce along one axis, as
+NumPy's do. The result has `a`'s lengths without axis `k`: each of its elements reduces the line of
+elements of `a` along `k` that passes through it. For a grid of shape `(rows, columns)`, `axis=0`
+gives one value per column and `axis=1` one per row. A negative axis counts from the last, so
+`axis=-1` is the last axis; the axis can also be written without its name, `a.sum(1)`.
 
 | `a` | `a.sum(axis=0)` | `a.sum(axis=1)` |
 | --- | --- | --- |
@@ -275,6 +289,12 @@ axis, each row is computed into a buffer one row long and summed by the pairwise
 row keeps its bits. Either way the only memory is the result, and one row, instead of an array
 as large as the expression.
 
+`a.prod()` and `a.prod(axis=k)` start at 1 and multiply the elements one at a time from the
+first, in row-major order, along every axis: that is NumPy's order for products, floats included,
+so the bits are NumPy's. A product of `bool`s is an `int`, and an empty line gives 1. Integer
+overflow is checked as `*` checks it, so a product past the type's range panics where NumPy
+wraps around; a `--release` build wraps as NumPy does. Complex products are not built yet.
+
 `a.min(axis=k)` and `a.max(axis=k)` follow the rules of `a.min()`: a NaN anywhere in a line makes
 that result NaN, and an axis of length 0 panics, even when the other axes are long, as NumPy
 raises. An empty result, from a length of 0 in another axis, is fine.
@@ -290,8 +310,73 @@ def peak_per_channel(signal: Array[f64, 2]) -> Array[f64, 1]:
     return signal.max(axis=-1)
 ```
 
-Each reduction reads the array once and allocates only its result. Version 0 reduces along one
-axis at a time; NumPy's tuple of axes and `keepdims=` are not built.
+Each reduction reads the array once and allocates only its result.
+
+### Several axes at once
+
+The axis can be a tuple of axes, as in NumPy: `a.sum(axis=(0, 2))` reduces along axes 0 and 2
+together, and the result has `a`'s lengths without them. `sum`, `prod`, `min`, `max`, `mean`,
+`var` and `std` take one, on an `Array` or a `Fixed` array. A tuple that names every axis gives one
+element, the same as the reduction with no axis.
+
+| `a` of shape `(4, 3, 5)` | Shape of the result |
+| --- | --- |
+| `a.sum(axis=(0, 2))`, the same as `a.sum(axis=(2, 0))` | `(3,)` |
+| `a.max(axis=(1, -1))` | `(4,)` |
+| `a.mean(axis=(0, 1, 2))`, the same as `a.mean()` | one `f64` |
+| `a.sum(axis=(0, 2), keepdims=True)` | `(1, 3, 1)` |
+
+```python
+def channel_means(images: Array[f64, 3]) -> Array[f64, 1]:
+    """The mean of each channel of a stack of images, indexed by row, column and channel."""
+    return images.mean(axis=(0, 1))
+```
+
+The tuple is written out in the call, each entry a constant as one axis is, and names each axis
+once:
+
+```text
+error: axis 0 is named twice
+```
+
+A float sum along several axes has the bits of `numpy.sum(a, axis=(...))`, which adds in an
+order of its own. The reduced axes at the end of the shape, those that include the last axis and
+run back from it without a gap, span one block of memory each time, and each block is summed by
+the pairwise tree of [`a.sum()`](#the-order-sum-adds-in). Each result then starts at `0.0`, and
+the block sums, or the elements when the last axis is kept, are added into it one at a time in
+row-major order. So `a.sum(axis=(0, 2))` is not always `a.sum(axis=2).sum(axis=0)` to the last
+bit, in NumPy or here. `mean`, `var` and `std` use these sums and divide by the number of
+elements reduced. Cost: one pass over the array, as for one axis.
+
+### Keeping the reduced axis
+
+`keepdims=True` keeps each axis a reduction removes, with length 1, as NumPy's does. The result
+then has the rank of the array, so it [broadcasts](array-arithmetic.md#broadcasting) against the
+array it came from. `sum`, `prod`, `min`, `max`, `mean`, `var` and `std` of an `Array` take it,
+along an axis or not:
+
+| `a` of shape `(3, 4)` | Shape of the result |
+| --- | --- |
+| `a.sum(axis=0, keepdims=True)` | `(1, 4)` |
+| `a.max(axis=1, keepdims=True)` | `(3, 1)` |
+| `a.mean(keepdims=True)` | `(1, 1)` |
+| `a.sum(axis=0, keepdims=False)`, the same as `a.sum(axis=0)` | `(4,)` |
+
+```python
+def row_shares(counts: Array[f64, 2]) -> Array[f64, 2]:
+    """Each element of a table as a fraction of the total of its row."""
+    return counts / counts.sum(axis=1, keepdims=True)
+```
+
+The values are those of the reduction without `keepdims`, bit for bit. `keepdims` is written
+`True` or `False`, since the result's rank depends on it, for the reason the axis is a constant:
+
+```text
+error: `keepdims` must be written `True` or `False`
+```
+
+Cost: the reduction, and one copy of its result. **For now** `keepdims=True` is built for an
+`Array`; a `Fixed` array reduces without it.
 
 ### Means and variances
 
