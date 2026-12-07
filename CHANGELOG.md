@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: reading a NetCDF variable whose values picked number more than an array can hold,
+  such as four dimensions of 65536, raises `OSError` instead of reading past an empty buffer
+  in a release build ([Data files](docs/reference/data-files.md), roadmap 1.9.114).
 - Fixed two ways a view could reach memory it does not own, both found by Neon's bug scan:
   `a.reshape(4, 2**62 + 1)`, whose lengths' product wraps round to 4, now panics instead of
   reading past the array, in a release build too; and a view now overlaps its array in the
