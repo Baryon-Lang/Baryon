@@ -222,7 +222,10 @@ def alone(data: Array[u8, 1], position: int, output: InOut[Output]) -> tuple[int
     properties = int(data[position])
     if properties >= 225 or properties % 9 + (properties // 9) % 5 > 4:
         return (3, position)
-    if position + 13 > len(data):
+    # The dictionary size is checked as soon as its bytes are there, as liblzma checks each
+    # field as it arrives: a short tail whose size is wrong is not a stream (status 3), which
+    # `decompress` ignores after a first one, not a stream cut short (status 1).
+    if position + 5 > len(data):
         return (1, position)
     window = _word(data, position + 1)
     if window != 0xFFFFFFFF:
@@ -234,6 +237,8 @@ def alone(data: Array[u8, 1], position: int, output: InOut[Output]) -> tuple[int
         rounded |= rounded >> 16
         if rounded + 1 != window:
             return (3, position)
+    if position + 13 > len(data):
+        return (1, position)
     low = _word(data, position + 5)
     high = _word(data, position + 9)
     size = -1

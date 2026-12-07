@@ -73,9 +73,14 @@ pub(crate) fn select(items: &[Item], shape: &[u64]) -> Result<Vec<Axis>, Subscri
                     index
                 };
                 if at < 0 || at >= signed {
+                    // h5py names an axis of no length "empty dimension", not the range 0 to -1.
+                    let range = if signed == 0 {
+                        "empty dimension".to_owned()
+                    } else {
+                        format!("(0-{})", signed - 1)
+                    };
                     return Err(SubscriptFailure::Index(format!(
-                        "Index ({at}) out of range for (0-{})",
-                        signed - 1
+                        "Index ({at}) out of range for {range}"
                     )));
                 }
                 Axis {
@@ -238,6 +243,11 @@ mod tests {
         for (items, kind, message) in cases {
             assert_eq!(refused(items), (kind, message.to_owned()));
         }
+        assert!(matches!(
+            select(&[Item::Index(0)], &[0]).unwrap_err(),
+            SubscriptFailure::Index(message)
+                if message == "Index (0) out of range for empty dimension"
+        ));
     }
 
     #[test]

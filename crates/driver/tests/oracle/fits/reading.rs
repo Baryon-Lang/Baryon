@@ -10,11 +10,7 @@ use crate::known::{KnownMismatch, assert_oracle_results};
 use std::fmt::Write;
 
 /// Known mismatches in `fits_reading_matches_astropy`.
-const KNOWN_READING: &[KnownMismatch] = &[KnownMismatch {
-    case: "err.bintable_hdu",
-    roadmap: "1.9.701",
-    summary: "BinTableHDU with BITPIX=8 NAXIS=2 silently decodes raw table bytes as u8 pixels instead of raising OSError naming binary tables",
-}];
+const KNOWN_READING: &[KnownMismatch] = &[];
 
 /// Image read specifications mapped to `CASE` keys, file names, HDU index, Baryon element type,
 /// and rank.

@@ -86,6 +86,45 @@ pub(crate) fn read_variable(
     })
 }
 
+/// Checks that the file at `path` is long enough to hold every value of `variable` of
+/// `header` before a read lists the positions it picks: a damaged classic header can give a
+/// dimension billions long, and listing a position for each would take memory for each before
+/// the read found the file too short (roadmap 1.9.128, Neon's 1.9.967). A NetCDF-4 file's
+/// lengths come from its HDF5 dataspaces, which its reader bounds itself.
+///
+/// Cost: one `stat` of the file.
+///
+/// # Errors
+///
+/// Fails as the operating system does, and with `INVALID_DATA` when the file is shorter than
+/// the variable's values.
+pub(crate) fn within_file(
+    path: &str,
+    header: &Header,
+    variable: &Variable,
+) -> Result<(), OsFailure> {
+    if header.netcdf4.is_some() {
+        return Ok(());
+    }
+    let length = fs::metadata(path)
+        .map_err(|error| OsFailure::from_io(&error, path))?
+        .len();
+    let bytes = variable
+        .dimensions
+        .iter()
+        .try_fold(variable.kind.size() as u64, |bytes, &dimension| {
+            bytes.checked_mul(header.length(dimension))
+        });
+    if bytes.is_none_or(|bytes| bytes > length) {
+        return Err(OsFailure::new(
+            ErrorKind::InvalidData,
+            format!("the file ends inside the NetCDF variable {}", variable.name),
+            path,
+        ));
+    }
+    Ok(())
+}
+
 /// The address and stored size of each deflated chunk a read of the values `selection` picks
 /// of `variable` of `header`, the file at `path`, takes inflated, in the order
 /// [`read_variable`] takes them: none for a classic file, whose variables are never

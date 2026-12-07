@@ -9,11 +9,7 @@ use crate::known::{KnownMismatch, assert_oracle_results};
 use serde_json::Value;
 
 /// Known mismatches in `fits_headers_match_astropy`.
-const KNOWN_HEADERS: &[KnownMismatch] = &[KnownMismatch {
-    case: "err.continue",
-    roadmap: "1.9.700",
-    summary: "CONTINUE long-string header cards silently return the truncated first card ending in '&' instead of raising an error naming CONTINUE",
-}];
+const KNOWN_HEADERS: &[KnownMismatch] = &[];
 
 /// Baryon program probing `Header` value parsing, membership, defaults, and `KeyError` paths.
 const HEADERS_BODY: &str = r#"

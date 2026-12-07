@@ -54,6 +54,25 @@ impl Hdu {
     fn scaled(&self) -> bool {
         self.bscale != 1.0 || self.bzero != 0.0
     }
+
+    /// What the HDU is when it is an extension other than an image, such as `a binary table`,
+    /// named for an error: its data is not pixels, though its `BITPIX` and `NAXIS` describe
+    /// it as bytes. `None` for the primary HDU and image extensions.
+    pub(crate) fn not_image(&self) -> Option<String> {
+        let kind = value(&self.cards, "XTENSION")?.trim_matches('\'').trim();
+        match kind {
+            "IMAGE" => None,
+            "BINTABLE" => Some("a binary table".to_owned()),
+            "TABLE" => Some("an ASCII table".to_owned()),
+            other => Some(format!("an extension of type {other}")),
+        }
+    }
+
+    /// Whether a string value goes on past its card onto `CONTINUE` cards, the long-string
+    /// convention, which is not read yet: its first card alone would give the text cut short.
+    pub(crate) fn continued(&self) -> bool {
+        self.cards.iter().any(|card| card.starts_with("CONTINUE"))
+    }
 }
 
 /// The type of the elements a program reads an image into or writes one from, numbered as the
