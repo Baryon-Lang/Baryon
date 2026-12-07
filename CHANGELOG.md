@@ -495,6 +495,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `f(v[0], v.unchecked[0])` with an `InOut` parameter is now a compile error, where release
   builds miscompiled it; `.unchecked` on a list is a compile error naming the type, where it
   freed a string twice or failed with an internal message (roadmap 1.9.143 and 1.9.144).
+- The file of `with open(...) as f:` is held by its block: closing, moving or assigning `f`
+  in the block, or using it after, is a compile error; before, it freed the file twice or wrote
+  through freed memory (roadmap 1.9.190).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

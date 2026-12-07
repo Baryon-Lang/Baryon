@@ -350,13 +350,18 @@ impl<'db> Body<'db> {
             return;
         }
         if self.with_ends.contains(&site) {
+            let file = self.locals.get(&binding).is_some_and(|ty| {
+                matches!(ty.kind(self.db), TypeKind::Standard(StandardType::File))
+            });
+            let ends = if file {
+                format!("`{name}` is closed when the block ends")
+            } else {
+                format!("`__exit__` takes `{name}` as `Owned` when the block ends")
+            };
             let diagnostic =
                 Diagnostic::error(format!("`{name}` is read after its `with` block ended"))
                     .with_primary(self.tree.span(node), "read after the block")
-                    .with_secondary(
-                        self.tree.span(site),
-                        format!("`__exit__` takes `{name}` as `Owned` when the block ends"),
-                    )
+                    .with_secondary(self.tree.span(site), ends)
                     .with_note("read what you need from it inside the block (decision 0053)");
             self.lowerer.diagnostics.push(diagnostic);
             return;

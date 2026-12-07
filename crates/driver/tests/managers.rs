@@ -179,3 +179,75 @@ error: `Half` needs both `__enter__` and `__exit__` for `with`
    = note: define `def __enter__(self: Owned[Self]) -> Self` and `def __exit__(self)` (decision 0053)"#
     );
 }
+
+/// A file `open` gave in `with ... as f` is held as a context manager's value is, since the
+/// block's end closes it (roadmap 1.9.190, Neon's 1.9.974): closing, moving or assigning `f`
+/// in the block, and using it after, are errors. Before, each built and freed the file twice
+/// or wrote through freed memory.
+#[test]
+fn a_file_in_with_is_held_and_closed() {
+    let program = r#"
+def eat_file(f: Owned[File]):
+    pass
+
+
+def main() -> Raises[None, OSError]:
+    p = "/tmp/baryon_with_df.txt"
+    with open(p, "w") as f:
+        f.write("hello")
+        f.close()
+    with open(p, "w") as g:
+        g.write("hello")
+    g.write("after")
+    with open(p, "w") as h:
+        eat_file(h)
+    with open(p, "w") as m:
+        m = open(p, "w")
+"#;
+    assert_eq!(check_one(program), FILE_HELD);
+}
+
+/// What [`a_file_in_with_is_held_and_closed`] reports.
+const FILE_HELD: &str = r#"error: `f` is held by a `with` block, so it cannot be moved
+ --> main.byn:9:9
+  |
+9 |         f.close()
+  |         ^ moved here
+ ::: main.byn:7:26
+  |
+7 |     with open(p, "w") as f:
+  |                          - `f` is closed when the block ends
+  = note: use the file inside the block; the block's end closes it
+
+error: `g` is read after its `with` block ended
+  --> main.byn:12:5
+   |
+12 |     g.write("after")
+   |     ^ read after the block
+  ::: main.byn:10:26
+   |
+10 |     with open(p, "w") as g:
+   |                          - `g` is closed when the block ends
+   = note: read what you need from it inside the block (decision 0053)
+
+error: `h` is held by a `with` block, so it cannot be moved
+  --> main.byn:14:18
+   |
+14 |         eat_file(h)
+   |                  ^ moved here
+  ::: main.byn:13:26
+   |
+13 |     with open(p, "w") as h:
+   |                          - `h` is closed when the block ends
+   = note: use the file inside the block; the block's end closes it
+
+error: `m` is held by a `with` block, so it cannot be assigned
+  --> main.byn:16:9
+   |
+16 |         m = open(p, "w")
+   |         ^ assigned here
+  ::: main.byn:15:26
+   |
+15 |     with open(p, "w") as m:
+   |                          - `m` is closed when the block ends
+   = note: use the file inside the block; the block's end closes it"#;
