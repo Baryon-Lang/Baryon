@@ -397,6 +397,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - `a.nonzero()` takes arrays of any rank and gives one array of positions for each dimension,
   as NumPy's does.
 - `x in a` and `x not in a` ask whether any element of an array equals `x`, as in NumPy.
+- `baryon watch --run <dir> program` runs the program it built when the output is a bare name.
+- A missing runtime library is explained for a prebuilt download as well as a source build.
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
