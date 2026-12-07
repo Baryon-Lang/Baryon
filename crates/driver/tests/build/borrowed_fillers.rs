@@ -5,9 +5,9 @@
 use super::{baryon_build, package, stderr};
 use std::process::Command;
 
-/// Text fillers, computed, from a call, by keyword and in a variable, for an array with missing values and for a
-/// frame, one value for every column and a dict of them. Under Valgrind, where there is one,
-/// nothing is read after it is freed and nothing is lost.
+/// Text fillers, computed, from a call, by keyword and in a variable, for an array with missing
+/// values and for a frame, one value for every column and a dict of them. Under Valgrind, where
+/// there is one, nothing is read after it is freed and nothing is lost.
 #[test]
 fn a_text_filler_is_borrowed() {
     let directory = package("borrowed-fillers", &[("main.byn", PROGRAM)]).unwrap();
