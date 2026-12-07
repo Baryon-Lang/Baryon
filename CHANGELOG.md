@@ -37,6 +37,16 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   assigning the loop variable in the body
   ([Parallel loops](docs/reference/parallel-loops.md#what-a-prange-body-may-do), roadmap 1.9.100
   to 1.9.104).
+- Fixed: `h5by` reads a fixed-length text attribute padded with spaces without its trailing
+  spaces, as h5py does ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.90), and a
+  NetCDF-4 file with a group below the root raises `OSError` naming the group, where it opened
+  as if the group were not there ([Data files](docs/reference/data-files.md), roadmap 1.9.95).
+- Fixed: `make_lsq_spline` and `make_interp_spline` panic with `Out of bounds w/ x` for a point
+  past the end of the spline, `t[n]`, for every degree, where a degree of 0 gave an infinite
+  coefficient and a point one knot too far panicked inside the evaluation
+  ([Interpolation](docs/reference/interpolation.md), roadmap 1.9.112). `h5by` writes a gzip
+  dataset of no values, which it refused ([HDF5 files](docs/reference/hdf5-files.md),
+  roadmap 1.9.113).
 - Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
   suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
   and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an

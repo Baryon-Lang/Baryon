@@ -74,15 +74,15 @@ fn values(
         Datatype::Float { big, .. } => {
             Values::Floats(elements.map(|element| float(element, big)).collect())
         }
-        Datatype::Text { .. } => Values::Text(
+        Datatype::Text { spaces, .. } => Values::Text(
             elements
-                .map(|element| text(element.to_vec()))
+                .map(|element| text(element.to_vec(), spaces))
                 .collect::<Result<_, _>>()?,
         ),
         Datatype::VariableText => {
             let mut found = Vec::new();
             for element in elements {
-                found.push(text(heap_object(source, element)?)?);
+                found.push(text(heap_object(source, element)?, false)?);
             }
             Values::Text(found)
         }
@@ -121,9 +121,13 @@ pub(super) fn float(bytes: &[u8], big: bool) -> f64 {
     }
 }
 
-/// The text of `bytes`, without the zero bytes that may end it.
-fn text(mut bytes: Vec<u8>) -> Result<String, Failure> {
-    while bytes.last() == Some(&0) {
+/// The text of `bytes`, without the zero bytes that may end it, nor the spaces when `spaces`
+/// says the text is padded with them: HDF5 drops those when it converts such text for h5py.
+fn text(mut bytes: Vec<u8>, spaces: bool) -> Result<String, Failure> {
+    while bytes
+        .last()
+        .is_some_and(|&last| last == 0 || (spaces && last == b' '))
+    {
         bytes.pop();
     }
     String::from_utf8(bytes).map_err(|_| "the HDF5 file has text that is not UTF-8".to_owned())
@@ -189,4 +193,17 @@ pub(super) fn line(owner: &str, attribute: &Attribute) -> String {
         line.push_str(&value);
     }
     line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::text;
+
+    #[test]
+    fn text_padded_with_spaces_loses_them() {
+        // h5py reads an `H5T_STR_SPACEPAD` "hi" stored in ten bytes as "hi"; text padded
+        // with zero bytes keeps its spaces (roadmap 1.9.90, Neon's 1.9.605).
+        assert_eq!(text(b"hi        ".to_vec(), true).unwrap(), "hi");
+        assert_eq!(text(b"hi  \0\0".to_vec(), false).unwrap(), "hi  ");
+    }
 }

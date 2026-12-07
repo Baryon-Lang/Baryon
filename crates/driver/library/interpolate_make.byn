@@ -111,7 +111,7 @@ def make_interp_spline(
     for i in range(m - 1):
         assert not (knots[i + 1] < knots[i]), "Expect t to be a 1-D sorted array_like."
     assert m >= n + k + 1, f"Got {m} knots, need at least {n + k + 1}."
-    assert not (x[0] < knots[k] or x[n - 1] > knots[m - k]), f"Out of bounds w/ x = {x}."
+    assert not (x[0] < knots[k] or x[n - 1] > knots[m - k - 1]), f"Out of bounds w/ x = {x}."
     if periodic:
         return periodic_spline(x, y, knots, k)
     assert known, f"Unknown boundary condition : {name}"
