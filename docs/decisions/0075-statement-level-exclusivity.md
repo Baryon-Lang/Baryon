@@ -63,14 +63,18 @@ side by side"). The two cards stated the points below, so the answers approve th
    included. So `xs[2] = xs.pop()` and `d["a"] += d.pop("a")` are errors; today they store
    past the end or drop the value.
 
-4. **Calls side by side.** Another call that changes or moves the same variable or field, as an
-   argument or a receiver, is not a use. The calls run one after the other, left to right, each on
-   the whole of it: `generator.uniform() + generator.uniform()`, `f.readline() + f.readline()` and
-   `while reader.more() and reader.more():` are legal. A read, a borrowed argument, a view or a
-   store target of that place next to such a call stays an error, and so does an element passed to
-   the other call, as in `addf(a[5], f64(shrink(a)))`: its address is worked out before the calls
-   run. One difference from Python: when the inner call of `xs.append(push(xs))` binds `xs` to a new
-   list, which a Python function cannot do to its caller's variable, `append` adds to the new list.
+4. **Calls side by side.** Next to a call that only changes a variable or field, another call that
+   changes or moves the same variable or field, as an argument or a receiver, is not a use. The
+   calls run one after the other, left to right, each on the whole of it: `generator.uniform() +
+   generator.uniform()`, `f.readline() + f.readline()` and `while reader.more() and reader.more():`
+   are legal. A read, a borrowed argument, a view or a store target of that place next to such a
+   call stays an error, and so does an element passed to the other call, as in `addf(a[5],
+   f64(shrink(a)))`: its address is worked out before the calls run. One difference from Python:
+   when the inner call of `xs.append(push(xs))` binds `xs` to a new list, which a Python function
+   cannot do to its caller's variable, `append` adds to the new list. Next to a call that moves the
+   variable, any other use is an error, another call's included: the move leaves nothing to share.
+   So `two(s, eats(s))`, where both calls move `s`, is an error (roadmap 1.9.121; it freed `s`
+   twice), and so is `g(s) + eats(s)`, where `g` only changes `s` first, though it is safe.
 
 **Clarification: a plain variable as the whole assignment target is not a use.** In
 `x = step(x)` or `xs = consume(xs)`, the variable is bound after every call in the statement

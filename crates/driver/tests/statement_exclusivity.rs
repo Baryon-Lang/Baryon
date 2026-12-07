@@ -259,3 +259,145 @@ def main() -> None:
 "#;
     assert_eq!(check_one(program), "");
 }
+
+/// A value an outer call moves, moved again by a call in a later argument (roadmap 1.9.121):
+/// the nested call runs first and frees it, and the outer call frees it again. A plain call,
+/// a method, struct constructors by position and by keyword, a struct with `__del__`, a
+/// conditional argument, keyword and default arguments, and a dict key stored with a value that
+/// moves it first: each one report. A call that only changes the value next to the move
+/// stays legal.
+#[test]
+fn a_value_moved_twice_in_one_call_is_reported() {
+    let program = r#"
+def eats(s: Owned[str]) -> i64:
+    return len(s)
+
+
+def two(s: Owned[str], n: i64) -> i64:
+    return len(s) + n
+
+
+def main():
+    s = "heap string long enough to be on the heap for sure yes"
+    print(two(s, eats(s)))
+"#;
+    assert_eq!(
+        check_one(program),
+        "error: `s` is moved by a call in this statement and is also used in it
+  --> main.byn:11:15
+   |
+11 |     print(two(s, eats(s)))
+   |               ^ `s` is used here
+  ::: main.byn:11:18
+   |
+11 |     print(two(s, eats(s)))
+   |                  ------- this call moves `s`
+   = note: the rest of the statement may see `s` before or after the call; compute one of them in a statement of its own: `value = eats(s)`"
+    );
+    let forms = r#"
+class Res(Struct):
+    tag: str
+    n: i64
+
+
+class Token(Struct):
+    name: str
+
+    def __del__(self: InOut[Self]):
+        print("closed", self.name)
+
+
+class Pair(Struct):
+    k: Token
+    n: i64
+
+
+def eats(s: Owned[str]) -> i64:
+    return len(s)
+
+
+def eat_token(k: Owned[Token]) -> i64:
+    return 1
+
+
+def both(s: Owned[str], t: Owned[str]) -> i64:
+    return 1
+
+
+def mk(i: i64) -> str:
+    return f"heap string number {i} long enough to be on the heap for sure yes"
+
+
+def back(s: InOut[str]) -> i64:
+    s = mk(9)
+    return 1
+
+
+def take_back(s: Owned[str], n: i64) -> i64:
+    return n
+
+
+class Runner(Struct):
+    k: i64
+
+    def take(self: InOut[Self], s: Owned[str], n: i64) -> i64:
+        return n
+
+
+def main(n: i64):
+    s = mk(1)
+    t = mk(2)
+    x = Res(s if n == 0 else t, eats(s))
+    u = mk(3)
+    y = Res(tag=u, n=eats(u))
+    v = mk(5)
+    r = Runner(1)
+    print(r.take(v, eats(v)))
+    w = mk(6)
+    print(take_back(w, back(w)))
+    k = Token(mk(4))
+    p = Pair(k, eat_token(k))
+    print(x.n, y.n, p.n)
+"#;
+    let report = check_one(forms);
+    for variable in ["s", "u", "v", "k"] {
+        let header = format!(
+            "error: `{variable}` is moved by a call in this statement and is also used in it"
+        );
+        assert_eq!(report.matches(&header).count(), 1, "{variable}: {report}");
+    }
+    assert_eq!(report.matches("error:").count(), 4, "{report}");
+    let keywords_and_stores = r#"
+def eats(s: Owned[str]) -> i64:
+    return len(s)
+
+
+def pick(s: Owned[str], flag: bool = False, n: i64 = 0) -> i64:
+    return n
+
+
+def mk(i: i64) -> str:
+    return f"heap string number {i} long enough to be on the heap for sure yes"
+
+
+def main():
+    a = mk(1)
+    print(pick(a, n=eats(a)))
+    b = mk(2)
+    print(pick(b, eats(b) > 0))
+    c = mk(3)
+    print(pick(c, False, pick(c)))
+    s = mk(4)
+    d: dict[str, i64] = {}
+    d[s] = eats(s)
+    print(d)
+"#;
+    let report = check_one(keywords_and_stores);
+    for variable in ["a", "b", "c", "s"] {
+        let header = format!(
+            "error: `{variable}` is moved by a call in this statement and is also used in it"
+        );
+        assert_eq!(report.matches(&header).count(), 1, "{variable}: {report}");
+    }
+    assert_eq!(report.matches("error:").count(), 4, "{report}");
+}

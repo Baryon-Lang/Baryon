@@ -371,14 +371,51 @@ fn dataset(source: &Source, messages: &[header::Message], path: &str) -> Result<
         Some(message) => messages::fill(message.kind, &message.data)?,
         None => None,
     };
-    Ok(Dataset {
+    let dataset = Dataset {
         shape,
         most,
         datatype: messages::datatype(&kind.data)?,
         layout: messages::layout(source, &find(LAYOUT)?.data)?,
         filters,
         fill,
-    })
+    };
+    whole(source, &dataset)?;
+    Ok(dataset)
+}
+
+/// Checks that `dataset` is no larger than its largest shape and, when its
+/// values are in one block, than the block and the file: a damaged dataspace can give a shape
+/// of trillions of values, and a read would ask for memory for them before it found the file
+/// too short (roadmap 1.9.107). HDF5 refuses both when it opens the dataset.
+fn whole(source: &Source, dataset: &Dataset) -> Result<(), Failure> {
+    if dataset
+        .shape
+        .iter()
+        .zip(&dataset.most)
+        .any(|(shape, most)| shape > most)
+    {
+        return Err(
+            "the dataset is larger than its largest shape, so the file is damaged".to_owned(),
+        );
+    }
+    if let Layout::Contiguous { address, size } = dataset.layout
+        && address != UNDEFINED
+    {
+        let needed = dataset
+            .shape
+            .iter()
+            .try_fold(dataset.datatype.size(source), |bytes, &length| {
+                bytes.checked_mul(length)
+            });
+        let end = address.checked_add(size);
+        if needed.is_none_or(|needed| needed > size) || end.is_none_or(|end| end > source.size()) {
+            return Err(
+                "the dataset needs more bytes than the file holds for it, so the file is damaged"
+                    .to_owned(),
+            );
+        }
+    }
+    Ok(())
 }
 
 /// The lines that describe `file` to the standard library, one per object and one per

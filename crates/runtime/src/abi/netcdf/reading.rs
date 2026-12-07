@@ -279,6 +279,7 @@ fn selected<'a>(
             path,
         )));
     };
+    netcdf::within_file(path, header, variable).map_err(SubscriptFailure::Os)?;
     let names: Vec<&str> = variable
         .dimensions
         .iter()

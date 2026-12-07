@@ -1,4 +1,4 @@
-<img src="docs/brand/baryon-logo.svg" alt="The Baryon logo" width="96" align="right">
+<img src="docs/brand/baryon-logo.svg" alt="The Baryon logo" width="96">
 
 # Baryon: A new language for math and physics
 
