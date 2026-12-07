@@ -9,6 +9,10 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
+  or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
+  next", though there is no next pass. A read after the loop is still the move error (roadmap
+  1.9.127).
 - Fixed: a value moved inside a `while` body, `while i < 2: eat(s)`, is moved for the next
   pass, the loop's condition and the code after the loop, as in a `for` body, so reading it
   again is a compile error instead of a use of freed memory or a second `__del__`. Found by

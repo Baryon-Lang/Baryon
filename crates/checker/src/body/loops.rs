@@ -83,7 +83,7 @@ impl<'db> Body<'db> {
                 iterator: iterator.unwrap_or(statement),
                 elements: borrowed.iter().map(|&(binding, _)| binding).collect(),
             });
-            body.block(statement, Role::Body);
+            let falls = body.block(statement, Role::Body);
             body.loops.pop();
             // The borrow ends with the loop (decision card, 2026-11-10): the variable holds
             // no element after it, so a read before a new assignment is an error, the `else`
@@ -93,6 +93,7 @@ impl<'db> Body<'db> {
                 body.loop_ends.insert(name);
             }
             body.block(statement, Role::Else);
+            falls
         });
         if parallel {
             self.leave_parallel(statement);
@@ -168,6 +169,7 @@ impl<'db> Body<'db> {
             }
             item = body.comprehension_clauses(rest, inner);
             body.loops.pop();
+            true
         });
         item
     }
