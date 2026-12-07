@@ -24,12 +24,9 @@ fn check_one(text: &str) -> String {
 
 /// The forms of issue #775: a move by a call, an append, a struct with `__del__`, a
 /// `while True` with `break`, an optional the condition reads, a conditional reassignment that
-/// misses a path, a nested `while` (reported by both loops, as a nested `for` is), an `except`
-/// in the body, and a read after the loop. A body that assigns the variable again after the
-/// move is clean.
-#[test]
-fn a_move_in_a_while_body_is_seen_by_the_next_pass() {
-    let program = r#"
+/// misses a path, a nested `while`, an `except` in the body, and a read after the loop; and
+/// `reassigned`, which assigns the variable again after the move and is clean.
+const PROGRAM: &str = r#"
 class Err(Exception):
     code: i64
 
@@ -165,9 +162,10 @@ def reassigned():
 def main():
     call()
 "#;
-    assert_eq!(
-        check_one(program),
-        r"error: `s` is moved in one pass of the loop and read in the next
+
+/// What [`PROGRAM`] reports: one error for each form, a nested `while` reported by both loops,
+/// as a nested `for` is (idea I.83).
+const EXPECTED: &str = r"error: `s` is moved in one pass of the loop and read in the next
   --> main.byn:40:13
    |
 40 |         eat(s)
@@ -246,6 +244,10 @@ error: `s` was moved
     |
 118 |         z = s
     |             - `s` moved here
-    = note: to keep both, move a copy: `s.copy()`"
-    );
+    = note: to keep both, move a copy: `s.copy()`";
+
+/// A move in a `while` body is seen by the next pass, the condition and the code after the loop.
+#[test]
+fn a_move_in_a_while_body_is_seen_by_the_next_pass() {
+    assert_eq!(check_one(PROGRAM), EXPECTED);
 }
