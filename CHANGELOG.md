@@ -23,6 +23,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   array has NumPy's bits. NumPy sums along the axis that is innermost in memory pairwise and
   along the others one element at a time; Baryon chose by the axis's position, so the last bit
   could differ. `mean` and `var` along an axis follow (roadmap 1.9.184).
+- Fixed three sizes at the ends of `int`: a slice whose step is `int`'s largest or smallest,
+  `a[::2**63 - 1]`, takes one element instead of none; `Array.arange` over most of the `int`
+  range holds the numbers NumPy gives instead of none in a release build, and panics when
+  the count does not fit; and `Array.concatenate` of arrays whose lengths sum past an `int`
+  panics in a release build too instead of wrapping (roadmap 1.9.122, 1.9.123 and 1.9.191).
 - Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
   or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
   next", though there is no next pass. A read after the loop is still the move error (roadmap

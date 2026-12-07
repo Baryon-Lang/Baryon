@@ -6,6 +6,7 @@
 use crate::builder::Builder;
 use mir::{BinaryOperator, Constant, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role};
+use types::{Type, TypeKind};
 
 impl Builder<'_> {
     /// The call `node`, `Array.concatenate(list)` or, when `stack`, `Array.stack(list)`, into
@@ -69,10 +70,37 @@ impl Builder<'_> {
             shape.insert(axis, number(count));
         } else {
             let total = self.held(int, number(0), node);
+            let overflowed = self.held(int, number(0), node);
+            let boolean = self.boolean_type();
+            let pair = self.temporary(
+                Type::new(self.db, TypeKind::Tuple(vec![int, boolean])),
+                node,
+            );
+            let flag = self.temporary(int, node);
             for each in &lengths {
-                let sum = Rvalue::Binary(BinaryOperator::Add, copy(total), copy(each[axis]));
-                self.assign(Place::from(total), sum, node);
+                let sum = Rvalue::CheckedBinary(BinaryOperator::Add, copy(total), copy(each[axis]));
+                self.assign(Place::from(pair), sum, node);
+                let at = |field| Operand::Copy(Place::from(pair).project(Projection::Field(field)));
+                self.assign(Place::from(total), Rvalue::Use(at(0)), node);
+                self.assign(Place::from(flag), Rvalue::Convert(at(1), int), node);
+                let either = Rvalue::Binary(BinaryOperator::BitOr, copy(overflowed), copy(flag));
+                self.assign(Place::from(overflowed), either, node);
             }
+            // A sum past an `int` becomes `int`'s minimum, which the new array refuses as a
+            // negative length in a release build too, where it wrapped to a length that might
+            // pass (roadmap 1.9.122): total * (1 - overflowed) + overflowed * minimum.
+            let kept = Rvalue::Binary(BinaryOperator::Subtract, number(1), copy(overflowed));
+            self.assign(Place::from(flag), kept, node);
+            let product = Rvalue::Binary(BinaryOperator::Multiply, copy(total), copy(flag));
+            self.assign(Place::from(total), product, node);
+            let minimum = Rvalue::Binary(
+                BinaryOperator::Multiply,
+                copy(overflowed),
+                number(i128::from(i64::MIN)),
+            );
+            self.assign(Place::from(flag), minimum, node);
+            let sum = Rvalue::Binary(BinaryOperator::Add, copy(total), copy(flag));
+            self.assign(Place::from(total), sum, node);
             shape[axis] = copy(total);
         }
         let result = self.temporary(ty, node);
