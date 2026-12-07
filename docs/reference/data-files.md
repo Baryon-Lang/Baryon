@@ -284,7 +284,9 @@ as the same lines would in Python.
   first. A variable of another rank, or one whose values the type cannot hold, such as `i4`
   values in an `Array[i16, 1]`, raises `OSError` with the kind `INVALID_DATA`. A classic file
   holds `i1`, `i2`, `i4`, `f4` and `f8` values, so an array of `i8`, `i16`, `i32`, `i64`, `f32` or
-  `f64` reads them, and text variables are not read yet.
+  `f64` reads them, and text variables are not read yet. A read that picks more values than an
+  array can hold, 2^63 or more, raises `OSError` with the kind `INVALID_DATA` before any memory
+  is set aside.
 - **Packed values are unpacked as `netCDF4` unpacks them.** A float array of a variable with
   `scale_factor` or `add_offset` gets `value * scale_factor + add_offset`, in `float32` where
   NumPy computes in `float32`, so the numbers match `netCDF4`'s bit for bit. Reading a packed

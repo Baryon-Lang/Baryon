@@ -296,7 +296,7 @@ error: `name` is moved in one pass of the loop and read in the next
   |
 4 |     many = [name for _ in range(2)]
   |             ^^^^ moved here, inside a loop
-  = note: move a copy, `.copy()`, or assign the variable a new value later in the loop
+  = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
 
 error: `name` borrows an element of `species`, so it cannot be moved
   --> main.byn:10:23

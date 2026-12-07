@@ -142,9 +142,24 @@ error: `a` was moved
    = note: to keep both, move a copy: `a.copy()`
 ```
 
-A variable moved on only one branch of an `if` counts as moved after it. A variable moved inside
-a loop, and not assigned a new value later in the same pass, is an error at the move, because the
-next pass would read it.
+A variable moved on only one branch of an `if` counts as moved after it, and so does one moved in
+a `match` guard, `case 1 if keep(a):`, in the later cases and after the `match`, since the guard
+runs before its case is chosen. A variable moved inside a loop is an error at the move when the
+next pass may read it before assigning it again: the pass starting after the end of the body, or
+after a `continue`, reads the moved value unless every path through it assigns the variable
+first. An assignment under an `if`, or one that a `continue` skips, does not count. After the
+loop, a move before a `break` counts too.
+
+A call or `raise` inside a `try` body can fail after the body moved a value, so the `except` that
+catches the failure starts with the moves made before it, and so does the code after the `try`
+when the handler falls through:
+
+```python
+try:
+    x = eat_and_fail(x)  # x moves into the call, which then fails
+except SolverError:
+    print(x[0])  # error: `x` was moved
+```
 
 A read-only or `InOut` parameter belongs to the caller, so it cannot be moved, returned included:
 
