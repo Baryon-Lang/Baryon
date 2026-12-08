@@ -9,7 +9,7 @@ use super::examples::prints;
 
 /// The calls, one group a line. The whole program runs in milliseconds.
 const PROGRAM: &str = r#"
-from special import hyp0f1, hyp1f1, hyp2f1, hyperu
+from special import hyp0f1, hyp1f1, hyp2f1, hyperu, iv, ive, jv, kv, kve, yv
 
 
 def main():
@@ -19,6 +19,8 @@ def main():
     print(hyp2f1(1e19, -1.5, 30.0, 0.5), hyp2f1(-1e19, -3.0, 1.0, 10.0))
     print(hyperu(-1e19, -1.5, 30.0), hyperu(-8.1, 1e300, 171.0), hyperu(1e300, -0.002, 85.0))
     print(hyperu(0.044, 2.0**53, 0.44), hyperu(2.0**53, 0.7, 0.08), hyperu(1e19, 0.0, 0.3))
+    print(jv(1e19, 5.0), yv(1e19, 5.0), jv(3e7, 2e7), jv(3e7, 2.9e7))
+    print(iv(2.0**53, 28.8), kv(1e15, 19.5), ive(1e12, 3.0), kve(1e12, 3.0), iv(1e9, 1e9))
 "#;
 
 /// What [`PROGRAM`] prints. `SciPy` prints the same, except: `hyp1f1(-0.5, 0.7, 1e19)` does
@@ -32,6 +34,8 @@ inf nan
 nan 1.6666666666666667e+59
 nan nan nan
 nan nan nan
+0.0 -inf 0.0 0.0
+0.0 inf 0.0 inf inf
 ";
 
 /// No call panics or runs long, and each prints the value [`OUTPUT`] lists.
