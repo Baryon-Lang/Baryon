@@ -8,7 +8,7 @@
 use super::examples::prints;
 
 /// The calls, one group a line. The whole program runs in milliseconds.
-const PROGRAM: &str = r#"
+const PROGRAM: &str = r"
 from math import inf
 from special import betaincinv, betainccinv, bdtri, fdtri, hyp0f1, hyp1f1, hyp2f1, hyperu
 from special import iv, ive, jv, kv, kve, mathieu_a, mathieu_b, mathieu_cem, mathieu_even_coef
@@ -31,7 +31,7 @@ def main():
         print(error.message)
     print(bdtri(2.5, inf, 0.3), betainccinv(2.5, inf, 0.3), betaincinv(2.5, inf, 0.3))
     print(fdtri(2.5, inf, 0.3), fdtri(2.5, 5e-324, 0.3))
-"#;
+";
 
 /// What [`PROGRAM`] prints. `SciPy` prints the same, except: `hyp1f1(-0.5, 0.7, 1e19)` does
 /// not return there; `jv(1e19, 5.0)`, `yv(1e19, 5.0)`, `kv(1e15, 19.5)`, `ive(1e12, 3.0)` and

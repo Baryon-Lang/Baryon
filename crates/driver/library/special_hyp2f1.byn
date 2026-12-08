@@ -117,16 +117,15 @@ def _series_wide(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:
 
 
 def _cancellation(total: f64, size: f64) -> f64:
-    """How much a sum's terms cancel: their sizes' sum over its value, or ∞ where the sum is
-    not finite or is 0."""
+    """How much a sum's terms cancel: their sizes' sum over its value; ∞ if not finite or 0."""
     if isnan(total) or isinf(total) or isinf(size) or total == 0.0:
         return inf
     return size / fabs(total)
 
 
 def _finish(a: f64x2, b: f64x2, c: f64x2, x: f64, total: f64, cancelled: f64) -> f64:
-    """The `f64` series' value `total` where it barely cancels, the double-double series where
-    it cancels by less than `_WIDE`, and NaN beyond."""
+    """`total`, the `f64` series, where it barely cancels; the double-double series where it
+    cancels by less than `_WIDE`; NaN beyond."""
     if cancelled <= _CLEAN:
         return total
     if cancelled < _WIDE:
@@ -189,8 +188,7 @@ def _near_one_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int) -> f64:
 
 def _log_gamma_step(x: f64, e: f64) -> f64:
     """ln |Γ(x + e)/Γ(x)| for small e with no pole of Γ between: Σ ψ⁽ᵏ⁻¹⁾(y) eᵏ/k! at
-    y = x + N, the first at least 10, less log1p(e/(x + i)) for each step up; NaN where a pole
-    lies between."""
+    y = x + N, the first at least 10, less log1p(e/(x + i)) for each step up; else NaN."""
     total = 0.0
     y = x
     while y < 10.0:
@@ -261,8 +259,7 @@ def _transformed(a: f64x2, b: f64x2, c: f64x2, w: f64) -> f64:
     s = _sum(c, a.neg().sub(b), 0.0)
     left = _sum(c, a.neg(), 0.0)
     right = _sum(c, b.neg(), 0.0)
-    if fabs(s.hi) > MOST_STEPS:
-        # Every path below sums about |s| terms (roadmap 1.9.180).
+    if fabs(s.hi) > MOST_STEPS:  # every path below sums about |s| terms (roadmap 1.9.180)
         return nan
     m = floor(s.hi + 0.5)
     e = _step(s, 0.0 - m)
