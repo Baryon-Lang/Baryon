@@ -243,3 +243,27 @@ def initialized_generic():
     show(pair.first)
     other = InitializedPair(make(3), make(4), 2)
     show(other.rest[0])
+
+
+# site: stored_flagged
+# A value with `__del__` whose fields are stored, then moved on one pass only, so its drops run
+# under a flag (roadmap 1.9.172): `__del__` runs once for each value, on every path.
+class StoredFlaggedKeeper(Struct):
+    item: ITEM
+    count: int
+
+    def __del__(self: InOut[Self]):
+        show(self.item)
+
+
+def stored_flagged_take(keeper: Owned[StoredFlaggedKeeper]):
+    print(keeper.count)
+
+
+def stored_flagged():
+    for k in range(2):
+        keeper = StoredFlaggedKeeper(make(k), 0)
+        keeper.item = make(k + 1)
+        keeper.count += 1
+        if k == 1:
+            stored_flagged_take(keeper)

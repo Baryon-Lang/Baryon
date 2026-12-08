@@ -9,6 +9,31 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a compound assignment that reads one element of the array it changes, such as
+  `a /= a[0]` to normalise a vector, reads it before the array changes. It read the element
+  again after changing it, so `a /= a[0]` on `[2.0, 4.0, 6.0]` gave `[1. 4. 6.]`. Found by
+  the 0.4.0 bug hunt
+  ([Compound assignment](docs/reference/values-and-references.md#compound-assignment),
+  roadmap 1.9.177).
+- Fixed: `a.mean()` of integers narrower than 64 bits sums them exactly. It added them in the
+  element type, so the mean of `[200, 100, 50]` as `u8` was 31.333333333333332 in a release
+  build and an overflow panic in a debug build. `a.sum()` keeps the element type. Found by
+  the 0.4.0 bug hunt (roadmap 1.9.178).
+- Fixed: a float sum along one axis of a transposed array, `m.T.sum(axis=0)`, or of an `n × 1`
+  array has NumPy's bits. NumPy sums along the axis that is innermost in memory pairwise and
+  along the others one element at a time; Baryon chose by the axis's position, so the last bit
+  could differ. `mean` and `var` along an axis follow (roadmap 1.9.184).
+- Fixed three sizes at the ends of `int`: a slice whose step is `int`'s largest or smallest,
+  `a[::2**63 - 1]`, takes one element instead of none; `Array.arange` over most of the `int`
+  range holds the numbers NumPy gives instead of none in a release build, and panics when
+  the count does not fit; and `Array.concatenate` of arrays whose lengths sum past an `int`
+  panics in a release build too instead of wrapping (roadmap 1.9.122, 1.9.123 and 1.9.191).
+- Fixed: `special` returns at once for a huge argument. `hyp0f1`, `hyp1f1`, `hyp2f1`, `hyperu`,
+  the Mathieu functions and the Bessel functions of real order panicked past 2⁶³ or ran for
+  hours; `fdtri`, `bdtri` and the incomplete beta inverses with an infinite or zero shape searched
+  until they gave up. Each now gives NaN, or the limit where the function has under- or
+  overflowed; where that differs from SciPy is listed under
+  [Accuracy](docs/reference/special-functions.md#accuracy) (roadmap 1.9.180 and 1.9.181).
 - Fixed: `linalg.det` of a matrix whose diagonal product passes through `inf` or 0 on the way,
   such as `diag([1e200, 1e200, 1e-200, 1e-200])`, gives its true value, 1.0, as NumPy's does.
   `linalg.qr` of a column whose entries are below about 1e-162 or above 1e154 (1e-23 and 1e19
@@ -46,6 +71,21 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a slice passed as an `InOut` argument no longer leaks its copy when a later argument
   of the same call raises, as in `bump(x[1:20], fail(1))`. Found by the 0.4.0 bug scan
   ([Slices](docs/reference/values-and-references.md#slices), roadmap 1.9.142).
+- Fixed: an error that ends `main` is freed after it is printed. Its heap payload, such as an
+  `OSError`'s text, was lost at the exit. Found by Neon's bug scan
+  ([Errors](docs/reference/errors.md), roadmap 1.9.194).
+- Changed: `self = ...` inside `__del__` is a compile error, "`__del__` cannot assign `self` a
+  new value". Dropping the old value ran `__del__` again until the stack overflowed (card 104,
+  [decision 0063](docs/decisions/0063-drop-hooks.md), roadmap 1.9.153).
+- Fixed: `__del__` runs for a value whose field was stored in the same function and which is
+  dropped where it is only maybe alive, such as a `log` renamed with `log.name = ...` and then
+  handed off on one branch only. Its fields were freed but `__del__` was skipped
+  ([Values and references](docs/reference/values-and-references.md), roadmap 1.9.172).
+- Fixed: a function that changes a read-only parameter of a `Copy` struct type, such as
+  `p.x -= 1` on `p: Pt`, changes its own copy. It changed the caller's value in a debug build,
+  and a release build could read a loop's condition once and never end. The parameter is now
+  copied on entry when the function changes it; one only read is still passed by pointer
+  ([Values and references](docs/reference/values-and-references.md), roadmap 1.9.161).
 - Fixed: a `prange` loop that reuses a name an earlier `prange` loop assigned, such as a
   second `for i in prange(n):`, runs its body. The second loop's body was left unreachable:
   it crashed in a debug build and did nothing in a release build. Assigning such a name in
@@ -552,6 +592,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   error at the field, where it was freed twice. A type parameter is a copy type only when bounded
   by `Copy`, `Number` or `Float`, so `[T: Copy]` is needed for an `Array[T, 1]` (roadmap 1.9.149
   and 1.9.150).
+- A `with` block whose manager has no `as` name and a borrowed `__exit__` that can raise runs
+  once and calls `__exit__`; before, it ran the block and overflowed the stack, and two such
+  managers read uninitialised memory. The manager is dropped when `__exit__` raises too
+  (roadmap 1.9.160).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

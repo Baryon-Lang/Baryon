@@ -95,15 +95,14 @@ fn(_1: InOut[Array[f64, 2]], _2: i64, _3: i64) -> None {
     let _9: i64;
     let _10: bool;
     let _11: i64;
-    let _12: i64;
-    let _13: bool;
-    let _14: i64;
-    let _15: bool;
+    let _12: bool;
+    let _13: i64;
+    let _14: bool;
+    let _15: i64;
     let _16: i64;
-    let _17: i64;
+    let _17: bool;
     let _18: bool;
     let _19: bool;
-    let _20: bool;
 
     bb0: {
         _4 = len(_1, 0);
@@ -121,32 +120,30 @@ fn(_1: InOut[Array[f64, 2]], _2: i64, _3: i64) -> None {
         _7 = Subtract(copy _4, 1_i64);
         _8 = -1_i64;
         _9 = Subtract(copy _7, copy _8);
-        _11 = Subtract(0_i64, copy _5);
-        _12 = Add(copy _9, copy _11);
-        _12 = Subtract(copy _12, 1_i64);
-        _9 = FloorDivide(copy _12, copy _11);
-        _13 = Less(copy _9, 0_i64);
-        branch copy _13 -> [true: bb5, false: bb6];
+        _11 = FloorDivide(copy _9, copy _5);
+        _9 = Subtract(0_i64, copy _11);
+        _12 = Less(copy _9, 0_i64);
+        branch copy _12 -> [true: bb5, false: bb6];
     }
 
     bb3: {
         _7 = 0_i64;
         _8 = copy _4;
         _9 = Subtract(copy _8, copy _7);
-        _14 = Add(copy _9, copy _5);
-        _14 = Subtract(copy _14, 1_i64);
-        _9 = FloorDivide(copy _14, copy _5);
-        _15 = Less(copy _9, 0_i64);
-        branch copy _15 -> [true: bb7, false: bb8];
+        _13 = Subtract(copy _9, 1_i64);
+        _13 = FloorDivide(copy _13, copy _5);
+        _9 = Add(copy _13, 1_i64);
+        _14 = Less(copy _9, 0_i64);
+        branch copy _14 -> [true: bb7, false: bb8];
     }
 
     bb4: {
-        _16 = len(_1, 1);
-        _17 = copy _2;
-        _18 = GreaterEqual(copy _17, 0_i64);
-        _19 = Less(copy _17, copy _16);
-        _20 = BitAnd(copy _18, copy _19);
-        assert(copy _20, index in bounds in dimension 1: copy _17 < copy _16) -> bb9;
+        _15 = len(_1, 1);
+        _16 = copy _2;
+        _17 = GreaterEqual(copy _16, 0_i64);
+        _18 = Less(copy _16, copy _15);
+        _19 = BitAnd(copy _17, copy _18);
+        assert(copy _19, index in bounds in dimension 1: copy _16 < copy _15) -> bb9;
     }
 
     bb5: {
@@ -168,7 +165,7 @@ fn(_1: InOut[Array[f64, 2]], _2: i64, _3: i64) -> None {
     }
 
     bb9: {
-        _1[_7 for _9 by _5, _17] = elementwise Add(copy _1[_7 for _9 by _5, _17], 1.0_f64);
+        _1[_7 for _9 by _5, _16] = elementwise Add(copy _1[_7 for _9 by _5, _16], 1.0_f64);
         _0 = None;
         return;
     }

@@ -12,6 +12,7 @@ HALF_LOG_TWO_PI: Final = 0.9189385332046728  # log(2π) / 2
 _TWO_52: Final = 4503599627370496.0  # 2^52: every f64 at least this large is a whole number
 LARGEST_GAMMA: Final = 171.62437695630272  # `gamma` overflows above this argument
 EULER: Final = 0.5772156649015329  # Euler's constant γ
+MOST_STEPS: Final = 16777216.0  # 2^24: a longer recurrence gives NaN, as it would take too long
 
 
 def is_integer(x: f64) -> bool:

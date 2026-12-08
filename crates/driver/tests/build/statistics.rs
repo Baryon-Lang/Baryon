@@ -217,3 +217,24 @@ fn statistics_along_an_axis_print_what_numpy_prints() -> io::Result<()> {
     assert_eq!(String::from_utf8_lossy(&run.stdout), ALONG_AN_AXIS_EXPECTED);
     Ok(())
 }
+
+/// The mean of `u8`, `i32` and `i8` elements sums them exactly, in `i64`, as the reference
+/// says (roadmap 1.9.178). The sum was added in the element type, so `[200, 100, 50]` as `u8`
+/// gave 31.333333333333332 in a release build and panicked on overflow in a debug build.
+#[test]
+fn the_mean_of_narrow_integers_sums_them_exactly() {
+    super::examples::prints(
+        "narrow-mean",
+        "\
+def main():
+    u = Array([200, 100, 50]).astype(u8)
+    print(u.mean())
+    w = Array([2000000000, 2000000000]).astype(i32)
+    print(w.mean())
+    s = Array([-100, -100, -100]).astype(i8)
+    print(s.mean())
+",
+        "116.66666666666667\n2000000000.0\n-100.0\n",
+    )
+    .unwrap();
+}

@@ -161,3 +161,86 @@ def main():
     assert_eq!(stderr(&ran), "");
     assert_eq!(stdout(&ran), "1 2.5 True\n7 0.5 -0.5\n");
 }
+
+/// A compound assignment that reads one element of the array it writes, `a /= a[0]`, reads
+/// it before the array changes (roadmap 1.9.177): through slices, a rank-2 array, an
+/// integer floor division, an `InOut` parameter and a struct field. The loop read the
+/// element again at every step, after writing it, so `a /= a[0]` gave `[1. 4. 6.]`. Every
+/// line is what `NumPy` prints for the same steps.
+#[test]
+fn an_element_read_by_an_in_place_update_is_read_first() {
+    super::examples::prints("in-place-element", IN_PLACE, IN_PLACE_OUTPUT).unwrap();
+}
+
+/// The program of [`an_element_read_by_an_in_place_update_is_read_first`].
+const IN_PLACE: &str = "\
+class Holder(Struct):
+    values: Array[f64, 1]
+
+
+def norm(a: InOut[Array[f64, 1]]):
+    a /= a[0]
+
+
+def main():
+    a = Array([2.0, 4.0, 6.0])
+    a /= a[0]
+    print(a)
+    b = Array([3.0, 1.0, 2.0])
+    c = Array([2.0, 4.0, 6.0])
+    c *= c[1]
+    print(c)
+    c = Array([2.0, 4.0, 6.0])
+    c[1:] -= c[1]
+    print(c)
+    c = Array([2.0, 4.0, 6.0])
+    c[::-1] += c[2]
+    print(c)
+    c = Array([2.0, 4.0, 6.0])
+    c **= c[0]
+    print(c)
+    c = Array([2.0, 4.0, 6.0])
+    c += b * c[0]
+    print(c)
+    c = Array([2.0, 4.0, 6.0])
+    c -= c[0] * b
+    print(c)
+    c = Array([2.0, 4.0, 6.0])
+    c[:] = b - c[0]
+    print(c)
+    m = Array([[2.0, 4.0], [6.0, 8.0]])
+    m /= m[0, 0]
+    print(m)
+    m = Array([[2.0, 4.0], [6.0, 8.0]])
+    v = Array([1.0, 2.0])
+    m[:, 0] += v * m[0, 0]
+    print(m)
+    k = Array([2, 4, 6])
+    k //= k[0]
+    print(k)
+    c = Array([2.0, 4.0, 6.0])
+    norm(c)
+    print(c)
+    h = Holder(Array([2.0, 4.0, 6.0]))
+    h.values /= h.values[0]
+    print(h.values)
+";
+
+/// What [`IN_PLACE`] prints.
+const IN_PLACE_OUTPUT: &str = "\
+[1. 2. 3.]
+[ 8. 16. 24.]
+[2. 0. 2.]
+[ 8. 10. 12.]
+[ 4. 16. 36.]
+[ 8.  6. 10.]
+[-4.  2.  2.]
+[ 1. -1.  0.]
+[[1. 2.]
+ [3. 4.]]
+[[ 4.  4.]
+ [10.  8.]]
+[1 2 3]
+[1. 2. 3.]
+[1. 2. 3.]
+";

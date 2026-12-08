@@ -77,8 +77,12 @@ class Buffered(Struct):
   every path, use [`with`](syntax.md#with-and-context-managers) or call `close()` yourself.
 - **The compiler forbids** calling `__del__` by name, since it would then run twice; moving a
   field out of a value whose class has it, `kept = log.lines`, since it needs the whole value
-  (take a copy with `.copy()`); `__del__` on a class declared `Copy`, which is copied and never
-  dropped; and, for now, `__del__` on a generic class.
+  (take a copy with `.copy()`); assigning `self` a new value inside `__del__`, `self = ...`,
+  since dropping the old value would run `__del__` again without end (change the fields
+  instead); `__del__` on a class declared `Copy`, which is copied and never dropped; and, for
+  now, `__del__` on a generic class. Passing `self` from `__del__` to a function that assigns
+  its `InOut` parameter whole recurses the same way, and the compiler does not catch it: such
+  a helper should change fields too.
 
 ## Copy types
 
@@ -243,7 +247,8 @@ A read-only parameter is never changed: assigning it, its fields or its elements
 target of `+=`, passing it as `InOut` and calling a method that changes it are all errors. The
 exception is a copy type, such as an `f64`, a `Fixed` vector or a `Copy` struct. It is passed by
 value, so the function holds its own copy and may change it, as in `n = abs(n)`, without the caller
-seeing.
+seeing. A `Copy` struct costs no copy when the function only reads it: it is passed as a pointer to
+the caller's value, and copied when the call starts only if the function changes it.
 
 ```text
 error: `values` is a read-only parameter, so it cannot be changed
@@ -398,7 +403,9 @@ Common Python idioms the rule rejects, each with a rewrite that keeps Python's m
 result is as if `value` were computed in full before `target` changes. On arrays, the compiler
 writes the result in place, with no temporary array, when every read of `target` in `value` is at
 the same index being written, which is the common case. Otherwise it computes `value` into a
-temporary array first. NumPy behaves the same way.
+temporary array first. NumPy behaves the same way. A single element of `target` that `value`
+reads, such as `a[0]` in `a /= a[0]`, is read once before any element changes, so
+`a = Array([2.0, 4.0, 6.0]); a /= a[0]` gives `[1. 2. 3.]`.
 
 ## Loops over collections
 

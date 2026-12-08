@@ -1,0 +1,160 @@
+//! How each parameter arrives: the function's `define` line and entry block, and which locals
+//! a body changes, so a read-only parameter it changes gets a copy of its own.
+//!
+//! A `Borrow` parameter that is not passed by value arrives as a `noalias readonly` pointer to
+//! the caller's memory. The language reference ("Values and references") says a copy type is
+//! passed by value: the function holds its own copy and may change it without the caller
+//! seeing. A `Copy` struct is passed by pointer all the same, so a body that changed it wrote
+//! through the caller's pointer: the caller's value changed, and with the pointer marked
+//! `readonly` the store was undefined behaviour that let LLVM read a loop's condition once
+//! (roadmap 1.9.161). A parameter this module finds changed is copied into a slot of its own on
+//! entry instead; one the body only reads keeps the caller's pointer and costs no copy.
+
+use super::Function;
+use crate::Unsupported;
+use crate::literal::global;
+use crate::ty::Repr;
+use mir::{Argument, Body, LocalKind, Place, StatementKind, TerminatorKind};
+use std::fmt::Write as _;
+use types::Mode;
+
+/// How a parameter arrives, which decides where its local lives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Passing {
+    /// Not a parameter, or a parameter passed by value: the local is a stack slot.
+    Slot,
+    /// A borrow passed as a pointer: the local is the caller's memory, at the parameter.
+    Pointer,
+    /// A borrow passed as a pointer that the body changes: the local is a stack slot that
+    /// the entry block fills from the caller's memory.
+    Copied,
+}
+
+impl Function<'_, '_, '_> {
+    /// The `define` line, and the entry block: a slot per local, each by-value parameter stored
+    /// in its slot, and a jump to the first block.
+    pub(super) fn prologue(&mut self, name: &str) -> Result<(String, String), Unsupported> {
+        let returns = self.returns()?;
+        let mut parameters = Vec::new();
+        let mut entry = String::new();
+        let changed = changed(self.body);
+        for (index, local) in self.body.locals.iter().enumerate() {
+            let Repr::Value(ty) = self.types.repr(local.ty)? else {
+                continue;
+            };
+            let slot = format!("%_{index}");
+            let promoted = self.ssa.is_promoted(index);
+            let LocalKind::Parameter { mode, .. } = &local.kind else {
+                if !promoted {
+                    let _ = writeln!(entry, "  {slot} = alloca {ty}");
+                }
+                continue;
+            };
+            let argument = format!("%a{index}");
+            match mode {
+                Mode::Borrow if !self.types.by_value(local.ty) => {
+                    let pointee = self.types.pointee(local.ty);
+                    parameters.push(format!("ptr noalias readonly{pointee} {argument}"));
+                    self.passing[index] = if changed[index] {
+                        let _ = writeln!(entry, "  {slot} = alloca {ty}");
+                        let _ = writeln!(entry, "  %c{index} = load {ty}, ptr {argument}");
+                        let _ = writeln!(entry, "  store {ty} %c{index}, ptr {slot}");
+                        Passing::Copied
+                    } else {
+                        Passing::Pointer
+                    };
+                }
+                Mode::InOut => {
+                    let pointee = self.types.pointee(local.ty);
+                    parameters.push(format!("ptr noalias{pointee} {argument}"));
+                    self.passing[index] = Passing::Pointer;
+                }
+                Mode::Borrow | Mode::Owned => {
+                    parameters.push(format!("{ty} {argument}"));
+                    if !promoted {
+                        let _ = writeln!(entry, "  {slot} = alloca {ty}");
+                    }
+                }
+            }
+        }
+        for (index, local) in self.body.locals.iter().enumerate() {
+            if let (LocalKind::Parameter { .. }, Passing::Slot, Repr::Value(ty), false) = (
+                &local.kind,
+                self.passing[index],
+                self.types.repr(local.ty)?,
+                self.ssa.is_promoted(index),
+            ) {
+                let _ = writeln!(entry, "  store {ty} %a{index}, ptr %_{index}");
+            }
+        }
+        if !self.errors.is_empty() {
+            parameters.push("ptr noalias %error".to_owned());
+        }
+        entry.push_str("  br label %bb0\n");
+        let signature = format!(
+            "define {returns} {}({})",
+            global(name),
+            parameters.join(", ")
+        );
+        Ok((signature, entry))
+    }
+}
+
+/// Whether each local of `body`, by index, is written anywhere in it: assigned whole or in
+/// part, added into, dropped, given as a call's destination, or passed where the callee or a
+/// `prange` body may change it (`InOut`, a reduction or an accumulation).
+///
+/// The answer is about the body's text, not its paths: a write in a branch never taken still
+/// counts, which at worst copies a parameter that did not need it.
+pub(super) fn changed(body: &Body<'_>) -> Vec<bool> {
+    let mut changed = vec![false; body.locals.len()];
+    let mut mark = |place: &Place| {
+        if let Some(flag) = changed.get_mut(place.local.index()) {
+            *flag = true;
+        }
+    };
+    for block in &body.blocks {
+        for statement in &block.statements {
+            match &statement.kind {
+                StatementKind::Assign(place, _)
+                | StatementKind::Drop(place)
+                | StatementKind::Accumulate { place, .. } => mark(place),
+            }
+        }
+        match &block.terminator.kind {
+            TerminatorKind::Call {
+                arguments,
+                destination,
+                ..
+            } => {
+                mark(destination);
+                in_out(arguments, &mut mark);
+            }
+            TerminatorKind::ParallelFor {
+                arguments,
+                reductions,
+                accumulations,
+                ..
+            } => {
+                in_out(arguments, &mut mark);
+                for reduction in reductions {
+                    mark(&reduction.place);
+                }
+                for place in accumulations {
+                    mark(place);
+                }
+            }
+            _ => {}
+        }
+    }
+    changed
+}
+
+/// Marks the place of each `InOut` argument in `arguments`.
+fn in_out(arguments: &[Argument<'_>], mark: &mut impl FnMut(&Place)) {
+    for argument in arguments {
+        if let Argument::InOut(place) = argument {
+            mark(place);
+        }
+    }
+}

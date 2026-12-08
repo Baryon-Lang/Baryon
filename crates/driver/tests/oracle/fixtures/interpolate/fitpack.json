@@ -1,0 +1,844 @@
+{
+  "arrays": {
+    "ius_k1_coeffs": {
+      "hex": "f8fc3042783405c04a8336943545f33f8d322c90ea85fc3fca89d1cec4bf004038e0a936ee7302403333333333b302404cce9a690c0402404831e5e896420040f3412a204889034050a1a98da03700409a9999999999f93fd5dc651aa8e7f03fccb45ec2572ade3f9c3d624f96b5acbf519b60ee4956e5bf323333333333dfbfd3880563e9e8f0bf59ba38e0a936f9bf17e1fe6d609cffbfc711b57e44cd02c0cdcccccccccc04c098b0ec38341b06c0d836209d15ac00c071b603bf57deffbfe00b27c4b72bfbbf000000000000f5bfe9be918a1068e4bf6019cf561465d13f53a1a98da087f33f47b6e2d17cb42040",
+      "len": 30,
+      "shape": [
+        30
+      ]
+    },
+    "ius_k1_eval": {
+      "hex": "343333333333d3bf9a9999999999f93fa2185932c772f13f0000000000000000aa019df8536ff03f",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "ius_k2_coeffs": {
+      "hex": "a340948935fa12c0a31355367b97eb3f8a1930208e69fc3f1ec979cf87fd00405a6fb84ce1980240134dac0e83c2024055dc08d70a67024058bf4e6c1d25fe3f90e411bf64df04408638d2e6e54100406ed864b9e365f93f05cf762f0cfdf03f63ff590e0dbfdf3fe3b15b929bd8adbf8247a27b801aeabf56e66c88c4e7d5bf21b2842b1784f1bf459d9c3f4de5f8bfbdff7cfb5f0c00c0fe4a7b8433c902c01424008ac6d704c0a24086b5846d07c0c3b35f46f0b4ffbf95f1b51b493f00c0cf282bdf9a9ffbbf719d69bbf913f5bf1a0c3c14646fe5bf8f50a102f6c5cc3f9757775d4ffa0440350b423c7c582a40",
+      "len": 30,
+      "shape": [
+        30
+      ]
+    },
+    "ius_k2_eval": {
+      "hex": "333333333333d3bf9a9999999999f93f9a46e440b178f13f0000000000000000830c61b6732af03f",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "ius_k3_coeffs": {
+      "hex": "02515db3d4581ac0253583266db2e63f9e4e4c249505f73fc6cbc79d52130140d02490ce7ab0024023e4394c3eaa0240da4457b272e302408b8689b5224cfc3f4d3f9e0e4ad80540ccba8e175ffcff3fb7958346aa85f93f9af420432d04f13f1bf158a0eb81df3fb1c95df8a4e298bf36d5881091ccedbf72480a6e512ccdbf7986b2d3d96df2bf5de1cbf81192f8bf83d12d332c2800c0b004adf694d902c047f076d159a004c04faededd826608c0b4324c40b940febf72d61b9302a100c023da8f28a893fbbffe9da8f51b2bf5bf277e81bd64dae5bfb3baccc8cd9ff43fa09c3a55005e09401132a2e32d283340",
+      "len": 30,
+      "shape": [
+        30
+      ]
+    },
+    "ius_k3_eval": {
+      "hex": "323333333333d3bf989999999999f93fb9844a26397cf13f00000000000000001e5d74dcd21cf03f",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "ius_k5_coeffs": {
+      "hex": "6c1f7587fb1f21c0ee2906f5aaa8d5bfd327b7ebd27ef83f5ff10d47b15cf63f0950e056776304404daba67f25c8014020c3b46787de0440cd7a443f9e16f53ff22a6af04a1b09403e675d8173a1fc3f3c6ff49df6f5fa3fa0750e7fdd0cf13f1ee91dd8d047da3fefcb15d775d6c83f6d92d000fb62f5bf3a199a78a99ecc3fffab72f02235f6bf13b8d6e608e0f6bff1ea25e0bf5300c0fb228e861a6503c040181835835903c023f34a120e280bc02a44f38d9361f8bfd4f73a2c645502c04b59ec91f017fabf1cf8114a97a1f2bf8d30196fee68ed3f1e2acedf3832014042d3e3b9a3060940eac792fa603e4040",
+      "len": 30,
+      "shape": [
+        30
+      ]
+    },
+    "ius_k5_eval": {
+      "hex": "353333333333d3bf9b9999999999f93f7a468b395289f13f00000000000000006ab76d269305f03f",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "lsq_empty_t_coeffs": {
+      "hex": "42a1237e8eaa813fd5028c024aaf22405e4374e37fc827c033fb29f4020c0840",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "lsq_empty_t_knots": {
+      "hex": "0000000000000000f5285c8fc2752140",
+      "len": 2,
+      "shape": [
+        2
+      ]
+    },
+    "lsq_k1_coeffs": {
+      "hex": "ffb4731eee4bb4bf1069cb35d5a40940d7725e93199304c0a4e65a7876def83f",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "lsq_k1_eval": {
+      "hex": "ce48677c418fe7bf0816e5e0a576e63fd285506bcb4ef83f0816e5e0a576e63ff0e71b86f4cffebf",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "lsq_k2_coeffs": {
+      "hex": "4f5fa7614bddf8bfd5f20a653b0c0a407b88122b8858f43f2fbe323db81d17c08ac9831eab6b1a40",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "lsq_k2_eval": {
+      "hex": "90559fa4eca60dc0c87a29a6fc6ef13f107fb2eaa90cf23fc97a29a6fc6ef13fac7a98e00594f3bf2fefdd586bb7d8bf",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "lsq_k3_coeffs": {
+      "hex": "ce579f2183ae00c07cd0f107ffd9004095dd4e8439d70c4093371c16bf310ac0c42860d547450dc075b43dd23a782040",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "lsq_k3_eval": {
+      "hex": "20d3d037ca2914c0a1ac8b323eadf03fe804be5956d5f03fa3ac8b323eadf03fe66db823b0a6f6bf0c6f37e946dfd7bf04d17b05d29be03f",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "lsq_k5_coeffs": {
+      "hex": "1f89e042a4a015c0b0af39eb76f802403a5acbd1bdbaf73f2c48dc6c3d591740a4da23a4d34e19c01943e3007e58ffbfe359b173e9b5f1bfaf4b2b3117d62440",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "lsq_k5_eval": {
+      "hex": "7171652f3e3f31c067bc88284960f23fee4b0cf9b642f03f67bc88284960f23f6f30417452dbf7bfae553251c1d1e5bfba689c3925d5ea3f4ac63f5b5544e33f7ef010f10ca8edbf",
+      "len": 9,
+      "shape": [
+        9
+      ]
+    },
+    "roots_3in1": {
+      "hex": "9a9999999999f13f666666666666f63f333333333333fb3f",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "roots_lsq_d2": {
+      "hex": "d2f25ce4d2011040",
+      "len": 1,
+      "shape": [
+        1
+      ]
+    },
+    "roots_quad": {
+      "hex": "343333333333e33f6466666666660640",
+      "len": 2,
+      "shape": [
+        2
+      ]
+    },
+    "roots_single": {
+      "hex": "040000000000e03f000000000000f83fffffffffffff0340",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "roots_zero": {
+      "hex": "",
+      "len": 0,
+      "shape": [
+        0
+      ]
+    },
+    "splev_endpoints": {
+      "hex": "3bf0416ed4e4b63f4b6efb81c13d09408815f5c22c2603c068052740623ce33f4420d2b3bea108405241d9993ba9144076994bf34ad5064068052740623ce33f",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "splev_nan": {
+      "hex": "000000000000f87f000000000000f87f68052740623ce33f000000000000f87f000000000000f87f68052740623ce33f000000000000f87f000000000000f87f68052740623ce33f000000000000f87f000000000000f87f68052740623ce33f",
+      "len": 12,
+      "shape": [
+        12
+      ]
+    },
+    "splrep_dup_c": {
+      "hex": "0d93baf4d17faabfd8374fda22b80d406ac71a7a9dece03f596caf5fee24843f0000000000000000000000000000000000000000000000000000000000000000",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "splrep_dup_t": {
+      "hex": "00000000000000000000000000000000000000000000000000000000000000000000000000001840000000000000184000000000000018400000000000001840",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "splrep_ier3_c": {
+      "hex": "398b42ffffff1340eb6e4c24b0981240f6db6429c87d10403de0c0aa3b5e0b40d7b8e186bb28074070d7cbfc5bf1024096cb598eff81fd3f61b2b5b5cfecf43fe8d16c1b6937ea3f62f41eefc172c33f5abb0345c272c33f42af6c1b6937ea3f205ff9aacfecf43f286f1599ff81fd3f8398cdfc5bf102403fdd7c81bb2807408dc037b03b5e0b40e76b3e28c87d10408b88da21b098124084249a00000014400000000000000000000000000000000000000000000000000000000000000000",
+      "len": 24,
+      "shape": [
+        24
+      ]
+    },
+    "splrep_ier3_t": {
+      "hex": "0000000000000000000000000000000000000000000000000000000000000000790de53594d7f03f3694d7505e43f93f790de53594d70040d7505e43790d05403694d7505e43094094d7505e43790d40790de53594d7104028afa1bc86f21240d7505e43790d154086f21aca6b2817403694d7505e431940e53594d7505e1b4094d7505e43791d4043790de535941f40790de53594d72040515e43790de521400000000000002440000000000000244000000000000024400000000000002440",
+      "len": 24,
+      "shape": [
+        24
+      ]
+    },
+    "splrep_k1_s0_c": {
+      "hex": "333333333333d3bf4a8336943545f33f8d322c90ea85fc3fca89d1cec4bf004038e0a936ee7302403333333333b302404cce9a690c0402404831e5e896420040f3412a204889034050a1a98da03700409a9999999999f93fd5dc651aa8e7f03fccb45ec2572ade3f9c3d624f96b5acbf519b60ee4956e5bf333333333333dfbfd3880563e9e8f0bf59ba38e0a936f9bf18e1fe6d609cffbfc711b57e44cd02c0cdcccccccccc04c098b0ec38341b06c0d836209d15ac00c071b603bf57deffbfe00b27c4b72bfbbf000000000000f5bfe9be918a1068e4bf6019cf561465d13f51a1a98da087f33fd4af7f8dda830a4000000000000000000000000000000000",
+      "len": 32,
+      "shape": [
+        32
+      ]
+    },
+    "splrep_k1_s0_t": {
+      "hex": "000000000000000000000000000000007b14ae47e17ad43f7b14ae47e17ae43f1e85eb51b81eed3fae47e17a14aef33f000000000000f83f1e85eb51b81efd3f1f85eb51b81e014047e17a14ae470340d6a3703d0ad7054000000000000008408fc2f5285c8f0a401e85eb51b81e0d4047e17a14ae470f40ec51b81e85eb1040000000000000124047e17a14ae4713408fc2f5285c8f1440a3703d0ad7a31540ec51b81e85eb1640000000000000184047e17a14ae4719408fc2f5285c8f1a40a3703d0ad7a31b40eb51b81e85eb1c400000000000001e4047e17a14ae471f4047e17a14ae47204052b81e85ebd12040f5285c8fc2752140f5285c8fc2752140",
+      "len": 32,
+      "shape": [
+        32
+      ]
+    },
+    "splrep_k1_s2_c": {
+      "hex": "8fa26d945003c23f54c86f342acefc3feff4308be5960240a0ed0a6a7bb302407e05774283b1e8bf28da5d21089503c07fa050d6d67703c0769de59a424fe9bfe5d8c4b7f93b084000000000000000000000000000000000",
+      "len": 11,
+      "shape": [
+        11
+      ]
+    },
+    "splrep_k1_s2_t": {
+      "hex": "000000000000000000000000000000007b14ae47e17ae43fae47e17a14aef33f47e17a14ae4703400000000000001240ec51b81e85eb16408fc2f5285c8f1a4047e17a14ae471f40f5285c8fc2752140f5285c8fc2752140",
+      "len": 11,
+      "shape": [
+        11
+      ]
+    },
+    "splrep_k1_splev": {
+      "hex": "50ebea07547ef2bf00000000000000008fa26d945003c23fa19f781abebe04400000000000000000a19f781abebe04408fa26d945003c23f8fa26d945003c23f8fa26d945003c23fa19f781abebe0440a19f781abebe0440a19f781abebe0440c94eee7a9e37f03fc94eee7a9e37f03fc94eee7a9e37f03ff083cd6ca5cdf7bff083cd6ca5cdf7bff083cd6ca5cdf7bff6d8c4b7f93b08400000000000000000e5d8c4b7f93b0840c885bb36c9ca10400000000000000000c885bb36c9ca10404a60b58d0d0c19400000000000000000e5d8c4b7f93b0840c885bb36c9ca10400000000000000000c885bb36c9ca1040",
+      "len": 30,
+      "shape": [
+        30
+      ]
+    },
+    "splrep_k2_s0_c": {
+      "hex": "343333333333d3bfed80f56f1e87f33f8d1930208e69fc3f1cc979cf87fd0040586fb84ce1980240124dac0e83c2024055dc08d70a67024056bf4e6c1d25fe3f92e411bf64df04408738d2e6e541004069d864b9e365f93f06cf762f0cfdf03f65ff590e0dbfdf3fdfb15b929bd8adbf8447a27b801aeabf59e66c88c4e7d5bf1eb2842b1784f1bf469d9c3f4de5f8bfc1ff7cfb5f0c00c0fc4a7b8433c902c01424008ac6d704c0a04086b5846d07c0beb35f46f0b4ffbf96f1b51b493f00c0cb282bdf9a9ffbbf719d69bbf913f5bf1b0c3c14646fe5bf9950a102f6c5cc3f27d408011486f63fd4af7f8dda830a40000000000000000000000000000000000000000000000000",
+      "len": 33,
+      "shape": [
+        33
+      ]
+    },
+    "splrep_k2_s0_t": {
+      "hex": "000000000000000000000000000000000000000000000000b81e85eb51b8de3fcccccccccccce83f1e85eb51b81ef13fd7a3703d0ad7f53f8fc2f5285c8ffa3fae47e17a14aeff3f33333333333302408ec2f5285c8f0440eb51b81e85eb064048e17a14ae470940d6a3703d0ad70b403233333333330e4048e17a14ae471040f6285c8fc2751140a4703d0ad7a31240eb51b81e85eb1340999999999919154048e17a14ae471640f6285c8fc2751740a4703d0ad7a31840eb51b81e85eb19409999999999191b4047e17a14ae471c40f6285c8fc2751d40a4703d0ad7a31e40ea51b81e85eb1f40cccccccccc8c2040f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140",
+      "len": 33,
+      "shape": [
+        33
+      ]
+    },
+    "splrep_k2_s2_c": {
+      "hex": "1c21c877f7bbbb3f8204632b5d6a0040d4d3e5533da904409af9d9a50e68fa3f06cb5872c95ec9bf9e78f7902485fbbff2839509d10705c0e619e8c8f04a00c0609d36f0be7c0840000000000000000000000000000000000000000000000000",
+      "len": 12,
+      "shape": [
+        12
+      ]
+    },
+    "splrep_k2_s2_t": {
+      "hex": "000000000000000000000000000000000000000000000000ae47e17a14aef33f47e17a14ae4703401e85eb51b81e0d400000000000001240ec51b81e85eb16408fc2f5285c8f1a40f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140",
+      "len": 12,
+      "shape": [
+        12
+      ]
+    },
+    "splrep_k2_splev": {
+      "hex": "55868f54c8f8fbbf00000000000000001c21c877f7bbbb3fae4f158ec1b001c00000000000000000ae4f158ec1b001c01c21c877f7bbbb3f1c21c877f7bbbb3f1c21c877f7bbbb3fae4f158ec1b001c0ae4f158ec1b001c0ae4f158ec1b001c02dfaf202dddff13f2dfaf202dddff13f2dfaf202dddff13fe65e874150e5e9bfe65e874150e5e9bfe65e874150e5e9bf749d36f0be7c08400000000000000000609d36f0be7c08401a0427a01529014000000000000000001a0427a0152901408ad13af6bccf1d400000000000000000609d36f0be7c08401a0427a01529014000000000000000001a0427a015290140",
+      "len": 30,
+      "shape": [
+        30
+      ]
+    },
+    "splrep_k3_s0_c": {
+      "hex": "343333333333d3bfebcd9085d64cf33ff2291ddb023dfa3fcccbc79d52130140ce2490ce7ab0024022e4394c3eaa0240dd4457b272e302408b8689b5224cfc3f513f9e0e4ad80540cbba8e175ffcff3fb7958346aa85f93f9df420432d04f13f1cf158a0eb81df3fa8c95df8a4e298bf36d5881091ccedbf7d480a6e512ccdbf7686b2d3d96df2bf5ae1cbf81192f8bf83d12d332c2800c0ae04adf694d902c049f076d159a004c04aaededd826608c0b7324c40b940febf70d61b9302a100c022da8f28a893fbbffc9da8f51b2bf5bf277e81bd64dae5bfc333b43551f4e03f15f6f21d28e4f73fd4af7f8dda830a400000000000000000000000000000000000000000000000000000000000000000",
+      "len": 34,
+      "shape": [
+        34
+      ]
+    },
+    "splrep_k3_s0_t": {
+      "hex": "00000000000000000000000000000000000000000000000000000000000000007b14ae47e17ae43f1e85eb51b81eed3fae47e17a14aef33f000000000000f83f1e85eb51b81efd3f1f85eb51b81e014047e17a14ae470340d6a3703d0ad7054000000000000008408fc2f5285c8f0a401e85eb51b81e0d4047e17a14ae470f40ec51b81e85eb1040000000000000124047e17a14ae4713408fc2f5285c8f1440a3703d0ad7a31540ec51b81e85eb1640000000000000184047e17a14ae4719408fc2f5285c8f1a40a3703d0ad7a31b40eb51b81e85eb1c400000000000001e4047e17a14ae471f4047e17a14ae472040f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140",
+      "len": 34,
+      "shape": [
+        34
+      ]
+    },
+    "splrep_k3_s2_c": {
+      "hex": "727a8716e024c03f63b97ff05cf31240c287e0eda3b0f8bf03a2823f7c2111c0d2644383e8dc08400000000000000000000000000000000000000000000000000000000000000000",
+      "len": 9,
+      "shape": [
+        9
+      ]
+    },
+    "splrep_k3_s2_t": {
+      "hex": "00000000000000000000000000000000000000000000000000000000000000000000000000001240f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140",
+      "len": 9,
+      "shape": [
+        9
+      ]
+    },
+    "splrep_k3_splev": {
+      "hex": "280d351aca6bfbbf0000000000000000727a8716e024c03fb4c477c63985e23f0000000000000000b4c477c63985e23f727a8716e024c03f727a8716e024c03f727a8716e024c03fb4c477c63985e23fb4c477c63985e23fb4c477c63985e23ff04b3955a432f13ff04b3955a432f13ff04b3955a432f13fb4c477c63985e23fb4c477c63985e23fb4c477c63985e23fe7644383e8dc08400000000000000000d2644383e8dc084065823897a601e43f000000000000000065823897a601e43fe9a14ccbb91d20400000000000000000d2644383e8dc084065823897a601e43f000000000000000065823897a601e43f",
+      "len": 30,
+      "shape": [
+        30
+      ]
+    },
+    "splrep_k4_s0_c": {
+      "hex": "353333333333d3bfaf648f19888bf23f2061206f58f3f83f882d825a0f48004051c6200244e902401d4204a8b85b02401f53d007f7b30340055bbd957b23f93f286c7b360a4807403301ca33569bfe3ff2fac8ecc20dfa3fc603ab6f0108f13f05973eb41ea7dd3f6cdf8e12b319b13f8feacd525dc5f1bfdf8267b8fd199ebf3d43dd6d4000f4bf63e80864a6ebf7bf26bebd1a323700c06b57ba3a171403c0738f78fd5d2304c02ac9ccaa659509c002b044dd4fbbfbbf1d6928eaff5801c0f97c29f0b905fbbfd2a3ed80fb88f5bfc8ade9eb6c13dcbfbd9089f518aae63ff7af33bf4e8bf73fd4af7f8dda830a4000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "len": 35,
+      "shape": [
+        35
+      ]
+    },
+    "splrep_k4_s0_t": {
+      "hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000cccccccccccce83f1e85eb51b81ef13fd7a3703d0ad7f53f8fc2f5285c8ffa3fae47e17a14aeff3f33333333333302408ec2f5285c8f0440eb51b81e85eb064048e17a14ae470940d6a3703d0ad70b403233333333330e4048e17a14ae471040f6285c8fc2751140a4703d0ad7a31240eb51b81e85eb1340999999999919154048e17a14ae471640f6285c8fc2751740a4703d0ad7a31840eb51b81e85eb19409999999999191b4047e17a14ae471c40f6285c8fc2751d40a4703d0ad7a31e40ea51b81e85eb1f40f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140",
+      "len": 35,
+      "shape": [
+        35
+      ]
+    },
+    "splrep_k4_s2_c": {
+      "hex": "922e35176263c23f8941eec0ecf31a4028117befe9a0efbfafdedf56abd220c0e22d2a3754f3084000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "len": 10,
+      "shape": [
+        10
+      ]
+    },
+    "splrep_k4_s2_t": {
+      "hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140",
+      "len": 10,
+      "shape": [
+        10
+      ]
+    },
+    "splrep_k4_splev": {
+      "hex": "239798a5158ffabf0000000000000000922e35176263c23f68a3f100e207913f000000000000000068a3f100e207913f922e35176263c23f922e35176263c23f922e35176263c23f68a3f100e207913f68a3f100e207913f68a3f100e207913fddced5e72842f13fddced5e72842f13fddced5e72842f13f68a3f100e207913f68a3f100e207913f68a3f100e207913ff72d2a3754f308400000000000000000e22d2a3754f3084068a3f100e207913f000000000000000068a3f100e207913ff6fe691eeb3e20400000000000000000e22d2a3754f3084068a3f100e207913f000000000000000068a3f100e207913f",
+      "len": 30,
+      "shape": [
+        30
+      ]
+    },
+    "splrep_k5_s0_c": {
+      "hex": "343333333333d3bfb9c4b3144724f13f169b53273bb9f93fd070e203403bfd3f611ffe7114e5034050aba67f25c801401fc3b46787de0440c67a443f9e16f53ff32a6af04a1b09403e675d8173a1fc3f3a6ff49df6f5fa3f9f750e7fdd0cf13f2ce91dd8d047da3fcccb15d775d6c83f6692d000fb62f5bfd8189a78a99ecc3ff2ab72f02235f6bf19b8d6e608e0f6bfecea25e0bf5300c003238e861a6503c03f181835835903c022f34a120e280bc02d44f38d9361f8bfd2f73a2c645502c04959ec91f017fabfe9ea4267eaa3f4bfde9ca54ca823c6bf2d3659a27579e83fe490faee52b5f73fd4af7f8dda830a40000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "len": 36,
+      "shape": [
+        36
+      ]
+    },
+    "splrep_k5_s0_t": {
+      "hex": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001e85eb51b81eed3fae47e17a14aef33f000000000000f83f1e85eb51b81efd3f1f85eb51b81e014047e17a14ae470340d6a3703d0ad7054000000000000008408fc2f5285c8f0a401e85eb51b81e0d4047e17a14ae470f40ec51b81e85eb1040000000000000124047e17a14ae4713408fc2f5285c8f1440a3703d0ad7a31540ec51b81e85eb1640000000000000184047e17a14ae4719408fc2f5285c8f1a40a3703d0ad7a31b40eb51b81e85eb1c400000000000001e4047e17a14ae471f40f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140",
+      "len": 36,
+      "shape": [
+        36
+      ]
+    },
+    "splrep_k5_s2_c": {
+      "hex": "ea35ab0fb844a23fe4f8ed41101e184031a81c5f44e7eb3ffc40dd24123306c007f5c8589a851ac058dcc7c22f740940000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "len": 12,
+      "shape": [
+        12
+      ]
+    },
+    "splrep_k5_s2_t": {
+      "hex": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140",
+      "len": 12,
+      "shape": [
+        12
+      ]
+    },
+    "splrep_k5_splev": {
+      "hex": "7c05f9d6969100c00000000000000000ea35ab0fb844a23fc1e6ee3b0c29b23f0000000000000000c1e6ee3b0c29b23fea35ab0fb844a23fea35ab0fb844a23fea35ab0fb844a23fc1e6ee3b0c29b23fc1e6ee3b0c29b23fc1e6ee3b0c29b23fdf30bbd5e684f03fdf30bbd5e684f03fdf30bbd5e684f03fc1e6ee3b0c29b23fc1e6ee3b0c29b23fc1e6ee3b0c29b23f6fdcc7c22f740940000000000000000058dcc7c22f740940c1e6ee3b0c29b23f0000000000000000c1e6ee3b0c29b23ffdf7990341582140000000000000000058dcc7c22f740940c1e6ee3b0c29b23f0000000000000000c1e6ee3b0c29b23f",
+      "len": 30,
+      "shape": [
+        30
+      ]
+    },
+    "splrep_lsq_c": {
+      "hex": "1bb2b3cc938c9c3ff82dc5a6a1ae0240ec82c9afc6160a406840b549e5f405c0754da61c7f3c0cc09c939d34562309400000000000000000000000000000000000000000000000000000000000000000",
+      "len": 10,
+      "shape": [
+        10
+      ]
+    },
+    "splrep_lsq_empty_c": {
+      "hex": "3bf0416ed4e4b63fdf599513b78a2240cfda88c365e727c04420d2b3bea108400000000000000000000000000000000000000000000000000000000000000000",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "splrep_lsq_empty_t": {
+      "hex": "0000000000000000000000000000000000000000000000000000000000000000f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "splrep_lsq_t": {
+      "hex": "000000000000000000000000000000000000000000000000000000000000000000000000000000400000000000001440f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140",
+      "len": 10,
+      "shape": [
+        10
+      ]
+    },
+    "splrep_poly_c": {
+      "hex": "42a1237e8eaa813fd5028c024aaf22405e4374e37fc827c033fb29f4020c08400000000000000000000000000000000000000000000000000000000000000000",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "splrep_poly_t": {
+      "hex": "0000000000000000000000000000000000000000000000000000000000000000f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "splrep_wdef_c": {
+      "hex": "3bf0416ed4e4b63fdf599513b78a2240cfda88c365e727c04420d2b3bea108400000000000000000000000000000000000000000000000000000000000000000",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "splrep_wdef_t": {
+      "hex": "0000000000000000000000000000000000000000000000000000000000000000f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140f5285c8fc2752140",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "splrep_wide_c": {
+      "hex": "375e9f99e1451cc0f4b08cbc7ff4de3f7e08bb1056b1054097232e2b03d60240ce9a68e0d941e93f7aa2d3045bc9efbf7adc3fbf8a8603c06ed5692df40104c09b3d6ac10ec7e9bf9d3bfaf829b014407d76d78fa44b2f400000000000000000000000000000000000000000000000000000000000000000",
+      "len": 15,
+      "shape": [
+        15
+      ]
+    },
+    "splrep_wide_t": {
+      "hex": "000000000000f0bf000000000000f0bf000000000000f0bf000000000000f0bfae47e17a14aef33f47e17a14ae4703401e85eb51b81e0d400000000000001240ec51b81e85eb16408fc2f5285c8f1a4047e17a14ae471f400000000000002440000000000000244000000000000024400000000000002440",
+      "len": 15,
+      "shape": [
+        15
+      ]
+    },
+    "us_k1_coeffs": {
+      "hex": "8fa26d945003c23f54c86f342acefc3feff4308be5960240a0ed0a6a7bb302407e05774283b1e8bf28da5d21089503c07fa050d6d67703c0769de59a424fe9bfe5d8c4b7f93b0840",
+      "len": 9,
+      "shape": [
+        9
+      ]
+    },
+    "us_k1_derived": {
+      "hex": "0000000000000000f083cd6ca5cdf7bf00000000000000000000000000000000000000000000000062ac4aa5175118408fa26d945003c23fa19f781abebe0440",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "us_k1_ders": {
+      "hex": "c94eee7a9e37f03ff083cd6ca5cdf7bf",
+      "len": 2,
+      "shape": [
+        2
+      ]
+    },
+    "us_k1_eval": {
+      "hex": "8fa26d945003c23fc94eee7a9e37f03fe5d8c4b7f93b0840a19f781abebe044079c53111899e03c00000000000000000ff2c7b3e1d3bf23f1e94aa46efa5f33f00000000000000000000000000000000",
+      "len": 10,
+      "shape": [
+        10
+      ]
+    },
+    "us_k1_knots": {
+      "hex": "00000000000000007b14ae47e17ae43fae47e17a14aef33f47e17a14ae4703400000000000001240ec51b81e85eb16408fc2f5285c8f1a4047e17a14ae471f40f5285c8fc2752140",
+      "len": 9,
+      "shape": [
+        9
+      ]
+    },
+    "us_k2_coeffs": {
+      "hex": "1c21c877f7bbbb3f8204632b5d6a0040d4d3e5533da904409af9d9a50e68fa3f06cb5872c95ec9bf9e78f7902485fbbff2839509d10705c0e619e8c8f04a00c0609d36f0be7c0840",
+      "len": 9,
+      "shape": [
+        9
+      ]
+    },
+    "us_k2_derived": {
+      "hex": "000000000000000079926affdbe6f7bf0000000000000000000000000000000000000000000000006897b865ed6018401c21c877f7bbbb3f7ab4866857480940",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "us_k2_ders": {
+      "hex": "2dfaf202dddff13f7a926affdbe6f7bfe65e874150e5e9bf",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "us_k2_eval": {
+      "hex": "1c21c877f7bbbb3f2dfaf202dddff13f609d36f0be7c084014024e7b8c7c1540a48de9396ca110c00000000000000000d8072eef0934f13f6586f468d6fdf33f00000000000000000000000000000000",
+      "len": 10,
+      "shape": [
+        10
+      ]
+    },
+    "us_k2_knots": {
+      "hex": "0000000000000000ae47e17a14aef33f47e17a14ae4703401e85eb51b81e0d400000000000001240ec51b81e85eb16408fc2f5285c8f1a40f5285c8fc2752140",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "us_k3_coeffs": {
+      "hex": "727a8716e024c03f63b97ff05cf31240c287e0eda3b0f8bf03a2823f7c2111c0d2644383e8dc0840",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "us_k3_derived": {
+      "hex": "0000000000000000d518dd72ba2ef7bf000000000000000000000000000000000000000000000000978840f491581840727a8716e024c03f69a764ea47980840",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "us_k3_ders": {
+      "hex": "f04b3955a432f13fd718dd72ba2ef7bfc04dfdd1469bdabfb4c477c63985e23f",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "us_k3_eval": {
+      "hex": "727a8716e024c03ff04b3955a432f13fd2644383e8dc0840ffa5646dedc11640fa56db6b7ed410c00000000000000000ee84550448dbf03f469621ef3cb0f33f00000000000000000000000000000000",
+      "len": 10,
+      "shape": [
+        10
+      ]
+    },
+    "us_k3_knots": {
+      "hex": "00000000000000000000000000001240f5285c8fc2752140",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "us_k4_coeffs": {
+      "hex": "922e35176263c23f8941eec0ecf31a4028117befe9a0efbfafdedf56abd220c0e22d2a3754f30840",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "us_k4_derived": {
+      "hex": "00000000000000001b2e4cba6129f7bf000000000000000000000000000000000000000000000000dfcaf4f892531840922e35176263c23fba61de7e262c0840",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "us_k4_ders": {
+      "hex": "daced5e72842f13f192e4cba6129f7bf185e74c5441adbbf00f7733437a3e23f64a3f100e207913f",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "us_k4_eval": {
+      "hex": "922e35176263c23fddced5e72842f13fe22d2a3754f30840e8393f5a5f261640df4d679fcf5e10c0000000000000000048aca902dac8f03f6d9ac533809cf33f00000000000000000000000000000000",
+      "len": 10,
+      "shape": [
+        10
+      ]
+    },
+    "us_k4_knots": {
+      "hex": "0000000000000000f5285c8fc2752140",
+      "len": 2,
+      "shape": [
+        2
+      ]
+    },
+    "us_k5_coeffs": {
+      "hex": "ea35ab0fb844a23fe4f8ed41101e184031a81c5f44e7eb3ffc40dd24123306c007f5c8589a851ac058dcc7c22f740940",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "us_k5_derived": {
+      "hex": "0000000000000000c8537d4fc5f8f6bf00000000000000000000000000000000000000000000000035977013bb541840ea35ab0fb844a23f57a770b762760b40",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "us_k5_ders": {
+      "hex": "e130bbd5e684f03fc5537d4fc5f8f6bf570af011ea78d6bf5682351f5286e13ff3217e5ed120b0bfc1e6ee3b0c29b23f",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "us_k5_eval": {
+      "hex": "ea35ab0fb844a23fdf30bbd5e684f03f58dcc7c22f740940b36450c10dee1b40f50f6e4f114114c00000000000000000f4b96c744c9bf03fab0334ee3776f33f00000000000000000000000000000000",
+      "len": 10,
+      "shape": [
+        10
+      ]
+    },
+    "us_k5_knots": {
+      "hex": "0000000000000000f5285c8fc2752140",
+      "len": 2,
+      "shape": [
+        2
+      ]
+    },
+    "us_set_s_seq": {
+      "hex": "803f159b60c49bbfcf239cfc1f2400400000000000000040803f159b60c49bbfcf239cfc1f24004000000000000000403eb16bdf1394c6bf51418bb45200e03f000000000000284025a86ac6bcf5d1bf00000000000000000000000000003c40",
+      "len": 12,
+      "shape": [
+        12
+      ]
+    }
+  },
+  "panics": {
+    "ius_dup_x": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "x must be strictly increasing"
+    },
+    "lsq_dec_t": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Interior knots t must satisfy Schoenberg-Whitney conditions"
+    },
+    "lsq_fpchec": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "The input parameters have been rejected by fpchec. This means that at least one of the following conditions is violated:\n\n1) k+1 <= n-k-1 <= m\n2) t(1) <= t(2) <= ... <= t(k+1)\n   t(n-k) <= t(n-k+1) <= ... <= t(n)\n3) t(k+1) < t(k+2) < ... < t(n-k)\n4) t(k+1) <= x(i) <= t(n-k)\n5) The conditions specified by Schoenberg and Whitney must hold\n   for at least one subset of data points, i.e., there must be a\n   subset of data points y(j) such that\n       t(j) < y(j) < t(j+k+1), j=1,2,...,n-k-1\n"
+    },
+    "splev_bad_ext": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "ext = 4 not in (0, 1, 2, 3) "
+    },
+    "splev_der_gt_k": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "0<=der=4<=k=3 must hold"
+    },
+    "splev_der_neg": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "0<=der=-1<=k=3 must hold"
+    },
+    "splev_ext2_oob": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Found x value not in the domain"
+    },
+    "splev_small_c": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "c array is too small"
+    },
+    "splrep_bad_t": {
+      "exc_type": "TypeError",
+      "kind": "exception",
+      "message": "An error occurred"
+    },
+    "splrep_bad_task": {
+      "exc_type": "TypeError",
+      "kind": "exception",
+      "message": "task must be -1, 0 or 1"
+    },
+    "splrep_bad_xb": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Error on input data"
+    },
+    "splrep_bad_xe": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Error on input data"
+    },
+    "splrep_dec_x": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Error on input data"
+    },
+    "splrep_k6": {
+      "exc_type": "TypeError",
+      "kind": "exception",
+      "message": "Given degree of the spline (k=6) is not supported. (1<=k<=5)"
+    },
+    "splrep_len_w": {
+      "exc_type": "TypeError",
+      "kind": "exception",
+      "message": "len(w)=5 is not equal to m=6"
+    },
+    "splrep_len_y": {
+      "exc_type": "TypeError",
+      "kind": "exception",
+      "message": "Lengths of the first three arguments (x,y,w) must be equal"
+    },
+    "splrep_m_le_k": {
+      "exc_type": "TypeError",
+      "kind": "exception",
+      "message": "m > k must hold"
+    },
+    "splrep_neg_s": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Error on input data"
+    },
+    "splrep_task_m1_no_t": {
+      "exc_type": "TypeError",
+      "kind": "exception",
+      "message": "Knots must be given for task=-1"
+    },
+    "us_bad_ext": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Unknown extrapolation mode 4."
+    },
+    "us_bad_k": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "k should be 1 <= k <= 5"
+    },
+    "us_dec_x": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "x must be increasing if s > 0"
+    },
+    "us_der_gt_k": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Order of derivative (n = 4) must be <= order of spline (k = 3)"
+    },
+    "us_ders_oob": {
+      "exc_type": "TypeError",
+      "kind": "exception",
+      "message": "Invalid input data. t(k)<=x<=t(n-k+1) must hold."
+    },
+    "us_dup_x_s0": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "x must be strictly increasing if s = 0"
+    },
+    "us_len_w": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "x, y, and w should have a same length"
+    },
+    "us_len_y": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "x and y should have a same length"
+    },
+    "us_m_le_k": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "m must be > k"
+    },
+    "us_nan_chk": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "x and y array must not contain NaNs or infs."
+    },
+    "us_neg_s": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "s should be s >= 0.0"
+    },
+    "us_roots_k2": {
+      "exc_type": "NotImplementedError",
+      "kind": "exception",
+      "message": "finding roots unsupported for non-cubic splines"
+    }
+  },
+  "scalars": {
+    "k7_antideriv_diff": {
+      "hex": "4f60741020b95440",
+      "is_finite": true,
+      "repr": "82.89258204808105"
+    },
+    "lsq_k1_res": {
+      "hex": "8f0a7dd8ffc94240",
+      "is_finite": true,
+      "repr": "37.578120289855285"
+    },
+    "lsq_k2_res": {
+      "hex": "82af884293a70940",
+      "is_finite": true,
+      "repr": "3.2068238447154167"
+    },
+    "lsq_k3_res": {
+      "hex": "f8fe0c76992cff3f",
+      "is_finite": true,
+      "repr": "1.9483885394437817"
+    },
+    "lsq_k5_res": {
+      "hex": "e0e8be4a6ca9f63f",
+      "is_finite": true,
+      "repr": "1.4163630409007553"
+    },
+    "us_k1_res": {
+      "hex": "22891ace45020040",
+      "is_finite": true,
+      "repr": "2.001109705147557"
+    },
+    "us_k2_res": {
+      "hex": "0ed9e5e6fcffff3f",
+      "is_finite": true,
+      "repr": "1.9999970454642297"
+    },
+    "us_k3_res": {
+      "hex": "9fed828a8af8ff3f",
+      "is_finite": true,
+      "repr": "1.9981789980509814"
+    },
+    "us_k4_res": {
+      "hex": "34265ddee5edff3f",
+      "is_finite": true,
+      "repr": "1.995580547913403"
+    },
+    "us_k5_res": {
+      "hex": "6fc8f16161a8fe3f",
+      "is_finite": true,
+      "repr": "1.9161084962802553"
+    }
+  },
+  "scipy_version": "1.18.1"
+}

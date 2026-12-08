@@ -243,35 +243,48 @@ impl<'db> Builder<'db> {
             node,
         );
         if !unit {
-            let magnitude = if backwards {
-                let magnitude = self.temporary(int, node);
+            // ceil(distance / |step|), without forming |step| or `distance + |step| - 1`,
+            // which overflow for a step of `i64`'s minimum or near its maximum (roadmap
+            // 1.9.191): forwards (distance - 1) // step + 1, which is 0 or less when the
+            // distance is; backwards -(distance // step), as `step` is negative. The step
+            // check has run, so `step` is not 0.
+            let quotient = self.temporary(int, node);
+            if backwards {
                 self.assign(
-                    Place::from(magnitude),
-                    Rvalue::Binary(BinaryOperator::Subtract, constant(0), copy(bounds.step)),
+                    Place::from(quotient),
+                    Rvalue::Binary(
+                        BinaryOperator::FloorDivide,
+                        copy(bounds.length),
+                        copy(bounds.step),
+                    ),
                     node,
                 );
-                magnitude
+                self.assign(
+                    Place::from(bounds.length),
+                    Rvalue::Binary(BinaryOperator::Subtract, constant(0), copy(quotient)),
+                    node,
+                );
             } else {
-                bounds.step
-            };
-            // ceil(distance / magnitude) = floor((distance + magnitude - 1) / magnitude), for a
-            // magnitude above 0; the step check has run.
-            let rounded = self.temporary(int, node);
-            self.assign(
-                Place::from(rounded),
-                Rvalue::Binary(BinaryOperator::Add, copy(bounds.length), copy(magnitude)),
-                node,
-            );
-            self.assign(
-                Place::from(rounded),
-                Rvalue::Binary(BinaryOperator::Subtract, copy(rounded), constant(1)),
-                node,
-            );
-            self.assign(
-                Place::from(bounds.length),
-                Rvalue::Binary(BinaryOperator::FloorDivide, copy(rounded), copy(magnitude)),
-                node,
-            );
+                self.assign(
+                    Place::from(quotient),
+                    Rvalue::Binary(BinaryOperator::Subtract, copy(bounds.length), constant(1)),
+                    node,
+                );
+                self.assign(
+                    Place::from(quotient),
+                    Rvalue::Binary(
+                        BinaryOperator::FloorDivide,
+                        copy(quotient),
+                        copy(bounds.step),
+                    ),
+                    node,
+                );
+                self.assign(
+                    Place::from(bounds.length),
+                    Rvalue::Binary(BinaryOperator::Add, copy(quotient), constant(1)),
+                    node,
+                );
+            }
         }
         // A range that ends before it starts takes nothing.
         let negative = self.compare_locals(BinaryOperator::Less, bounds.length, None, node);
