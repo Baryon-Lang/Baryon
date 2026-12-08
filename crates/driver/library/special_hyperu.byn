@@ -276,7 +276,7 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
             return -value
         return value
     mirror = a - b + 1.0
-    if mirror <= 0.0 and mirror == floor(mirror) and -mirror < _POLYNOMIAL:
+    if mirror <= 0.0 and is_integer(mirror) and -mirror < _POLYNOMIAL:
         # Kummer's U(a, b, x) = x¹⁻ᵇ U(a − b + 1, 2 − b, x): a polynomial too (roadmap 1.9.198).
         value, ratio = _polynomial(int(-mirror), 2.0 - b, x)
         if ratio > 4.0:
