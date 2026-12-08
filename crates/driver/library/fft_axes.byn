@@ -92,10 +92,12 @@ def ifftn(x: Array[complex128, 4]) -> Array[complex128, 4]:
 
 def _along_3(x: InOut[Array[complex128, 3]], axis: int, sign: f64):
     """Replaces every line of `x` along `axis` by its unscaled transform. The two other axes are
-    walked in order, so each line is one call of `transform` on a contiguous copy.
+    walked in order, so each line is one call of `transform` on a contiguous copy. A length of 0
+    along `axis` panics even when another axis is 0 too and there is no line, as NumPy raises.
     """
     shape = [x.shape[0], x.shape[1], x.shape[2]]
     length = shape[axis]
+    assert length > 0, "an FFT needs at least one point"
     others = [d for d in range(3) if d != axis]
     line = Array.zeros(length, complex128)
     for a in range(shape[others[0]]):
@@ -118,6 +120,7 @@ def _along_4(x: InOut[Array[complex128, 4]], axis: int, sign: f64):
     """
     shape = [x.shape[0], x.shape[1], x.shape[2], x.shape[3]]
     length = shape[axis]
+    assert length > 0, "an FFT needs at least one point"
     others = [d for d in range(4) if d != axis]
     line = Array.zeros(length, complex128)
     for a in range(shape[others[0]]):
