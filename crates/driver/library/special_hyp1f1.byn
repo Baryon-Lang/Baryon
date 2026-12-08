@@ -15,7 +15,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import exp, f64x2, fabs, floor, inf, isinf, isnan, log, nan, pow
 from special_beta import poch
-from special_common import is_odd
+from special_common import MOST_STEPS, is_integer, is_odd
 from special_gamma import gamma, gammaln, gammasgn, rgamma
 
 _EPSILON: Final = 1.0e-17  # where an `f64` series stops
@@ -152,6 +152,8 @@ def _down_a(a: f64, b: f64, x: f64) -> f64:
     series, whose terms are then all positive, and down the recurrence in a (DLMF 13.3.1),
     (b − a) M(a − 1) = a M(a + 1) − (2a − b + x) M(a), which is stable going down while b is
     above x. A whole a reaches M(0) = 1 exactly."""
+    if -a > MOST_STEPS:
+        return nan
     steps = int(floor(-a)) + 2
     if a + steps - 2.0 == 0.0:
         steps -= 1
@@ -172,6 +174,8 @@ def _down_b(a: f64, b: f64, x: f64) -> f64:
     b(b − 1) M(b − 1) = b(b − 1 + x) M(b) − x(b − a) M(b + 1), which is stable going down for
     a below 0. Where M oscillates, a below about −(x − 2b)/4, every recurrence in a alone loses
     digits, by up to 10⁴⁰ at x = 100; this path keeps them."""
+    if x - b > MOST_STEPS:
+        return nan
     shift = max(int(floor(x - b)) + 2, 0)
     top = b + shift
     here = _down_a(a, top, x)
@@ -206,7 +210,7 @@ def _infinite(a: f64, b: f64, x: f64) -> f64:
     """M(a, b, ±∞): for a whole a = −n, a polynomial of degree n, whose leading term
     (−1)ⁿ xⁿ/(b)ₙ sets the sign; otherwise eˣ x^(a−b) Γ(b)/Γ(a) at +∞, and at −∞
     Γ(b)/Γ(b − a) |x|⁻ᵃ, which is 0 for a above 0 or where 1/Γ(b − a) is 0."""
-    if a == floor(a) and a < 0.0:
+    if is_integer(a) and a < 0.0:
         sign = gammasgn(b) * gammasgn(b - a)
         if x > 0.0 and is_odd(a):
             sign = -sign
@@ -236,8 +240,8 @@ def hyp1f1(a: f64, b: f64, x: f64) -> f64:
     """
     if isnan(a) or isnan(b) or isnan(x) or isinf(a):
         return nan
-    if b <= 0.0 and b == floor(b):
-        if a <= 0.0 and a == floor(a) and a >= b:
+    if b <= 0.0 and is_integer(b):
+        if a <= 0.0 and is_integer(a) and a >= b:
             return _series(a, b, x)[0]
         return inf
     if isinf(b) or a == 0.0 or x == 0.0:
