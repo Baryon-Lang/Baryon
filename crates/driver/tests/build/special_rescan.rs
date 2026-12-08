@@ -1,5 +1,5 @@
 //! `special` against mpmath at the arguments the pre-tag re-scan found wrong (findings P18 to
-//! P24 and P26, roadmap 1.9.226 to 1.9.234): wrong values at arguments a program could
+//! P26, roadmap 1.9.226 to 1.9.234): wrong values at arguments a program could
 //! reasonably pass. Each true value is mpmath's at 40 digits, or `SciPy`'s where mpmath does not
 //! converge (the incomplete gamma function at a shape past 1e10); each test fails without its
 //! fix. The extreme-argument findings are in `special_rescan_ends`.
@@ -194,6 +194,33 @@ def main():
             (0.100_000_000_040_500_04, 1e-14),
             (0.100_000_000_000_404_98, 1e-14),
             (-0.099_999_999_999_394_98, 1e-14),
+        ],
+    )
+}
+
+/// `obl_rad2` at c from about 50 to 400 below ξ = 1 (roadmap 1.9.233): the Bessel series of the
+/// second kind was summed at ξ itself, where its terms fall until the last coefficient kept and
+/// so looked settled, and `obl_rad2(1, 2, 250, 0.5)` was −7.4e72 where it is 7.8e-5. The true
+/// values are this module's own, carried inward by the radial equation from ξ = 3, where the
+/// series converges; they meet the Wronskian to 1e-15.
+#[test]
+fn obl_rad2_inside_one_at_a_large_c() -> io::Result<()> {
+    let program = "\
+from special import obl_rad2
+
+
+def main():
+    print(obl_rad2(0.0, 7.0, 129.76713800446586, 0.02323533765779658)[0])
+    print(obl_rad2(10.0, 19.0, 200.0, 0.5)[0])
+    print(obl_rad2(1.0, 2.0, 250.0, 0.5)[0])
+";
+    matches(
+        "special-rescan-obl-rad2",
+        program,
+        &[
+            (0.007_589_779_855_751_547, 1e-10),
+            (0.004_647_347_978_099_539, 1e-10),
+            (7.830_575_561_835_886e-5, 1e-10),
         ],
     )
 }

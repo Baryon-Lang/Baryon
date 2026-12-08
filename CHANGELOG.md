@@ -13,6 +13,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   it added them in 64 bits, which wrapped in a release build and panicked in a debug one for
   nanosecond timestamps ([Array methods](docs/reference/array-methods.md#means-and-variances),
   roadmap 1.9.229).
+- Fixed: `obl_rad2` below ξ = 1 at c from about 50 to 400 was off by up to 1e115; its Bessel
+  series now counts only where it meets the Wronskian, and a second kind that misses it is NaN
+  ([Spheroidal wave functions](docs/reference/special-wave-functions.md#radial-functions), roadmap 1.9.233).
 - Fixed: special functions keep their digits where the pre-tag re-scan against mpmath found
   them lost. `betainc` and the distribution functions built on it with one shape past 1e6 and
   the other below 10; `gammainc` and its followers from a = 1e7; `beta`, `betaln` and

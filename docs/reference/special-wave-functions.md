@@ -396,7 +396,11 @@ divided by the normalizing sum Σ d_r (r + 2m)!/r!. The series of j converges ev
 series of y converges only far enough out, so nearer in Baryon starts from the series at the
 nearest point where it is exact and carries R and R′ inward along the equation by Taylor steps,
 each at most 3/c long and at most half the distance to the nearest singular point (ξ = 1, or ±i
-for oblate spheroids). The module documentation of `special_spheroidal_radial` gives the
+for oblate spheroids). The series counts as exact at a point only when its terms add to no more
+than 8 times its sum and the pair it gives meets the Wronskian
+R⁽¹⁾ R⁽²⁾′ − R⁽¹⁾′ R⁽²⁾ = 1/(c(ξ² ∓ 1)) to 10⁻¹⁰: below ξ = 1 the oblate series' terms fall
+until the last coefficient kept and only then grow, so at a large c the first test alone passed
+sums that were wrong by 10¹⁰⁰. The module documentation of `special_spheroidal_radial` gives the
 details and the measurements behind the step length.
 
 **Accuracy.** The reference values are the same series and steps at 60 digits (the script is in
@@ -418,6 +422,9 @@ are often wrong in the leading digit: `obl_rad2(1, 2, 2.5, 0.5)` is −0.249 aga
   oblate ξ below 0.
 - At ξ = ∞ both kinds and their derivatives are 0. At ξ = 0 the oblate first kind is the limit
   of its series.
+- A second kind that misses the Wronskian by more than 10⁻⁶ of its products' sizes is NaN, not
+  a wrong number. Prolate n from about 33 within 10⁻³ of ξ = 1 can end there: the first kind
+  falls below 10⁻⁶⁰ and the steps inward lose the last digits it needs.
 - For prolate spheroids the normalizing sum cancels by about e^c: 3.7 × 10³ at c = 10 and
   6.7 × 10⁷ at c = 20 for low n − m. Where it cancels by more than 10⁸, so that fewer than 8
   digits would be left, the prolate functions give NaN; in the tests that is
