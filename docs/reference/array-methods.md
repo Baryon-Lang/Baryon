@@ -37,7 +37,10 @@ set.
 `a.min()` and `a.max()` of an empty array panic, since there is no smallest element of none;
 NumPy raises `ValueError`. If any element is a float NaN, the result is NaN, as `numpy.min`
 gives. Python's `min(x, y)` of two numbers keeps its own rule instead: it returns `y` only when
-`y < x`.
+`y < x`. When `0.0` and `-0.0` tie for the smallest or largest, `a.min()` and `a.max()`, and
+their axis forms, return the one met first. NumPy's choice depends on which SIMD path it runs
+and is often the last one, so the sign of a zero result can differ from NumPy's; the two zeros
+compare equal (roadmap 1.9.186).
 
 `a.dot(b)` of two `Array`s of different lengths panics, as whole-array arithmetic does:
 
