@@ -7,7 +7,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import exp, floor, inf, isinf, isnan, log, log1p, nan, pow
 from special_common import HALF_LOG_TWO_PI, LARGEST_GAMMA, is_integer, is_odd
-from special_gamma import stirling, gamma, rgamma, gammaln, psi
+from special_gamma import stirling, gamma, gammasgn, rgamma, gammaln, psi
 
 
 def rounding(a: f64, b: f64, total: f64) -> f64:
@@ -90,7 +90,13 @@ def beta(a: f64, b: f64) -> f64:
         if small + large <= LARGEST_GAMMA:
             return gamma(small) * (gamma(large) * _rgamma_of_sum(small, large))
         return exp(betaln(small, large))
-    return gamma(a) * gamma(b) * _rgamma_of_sum(a, b)
+    value = gamma(a) * gamma(b) * _rgamma_of_sum(a, b)
+    if value != 0.0 and not isinf(value) and not isnan(value):
+        return value
+    # A negative argument whose Γ underflows or overflows while the other's does the
+    # opposite: the product lost what the ratio keeps (roadmap 1.9.179).
+    sign = gammasgn(a) * gammasgn(b) * gammasgn(a + b)
+    return sign * exp(betaln(a, b))
 
 
 def betaln(a: f64, b: f64) -> f64:
@@ -174,6 +180,12 @@ def poch(z: f64, m: f64) -> f64:
         return pow(z, m) * exp(rest)
     total = z + m
     lost = rounding(z, m, total)
+    value = gamma(total) * rgamma(z)
+    if (value == 0.0 or isinf(value) or isnan(value)) and not (z <= 0.0 and is_integer(z)):
+        # Γ(z + m) and 1/Γ(z) past the range of `f64` in opposite directions, as for a large
+        # negative `z`: the ratio from the logarithms, with the gammas' signs (roadmap 1.9.179).
+        sign = gammasgn(total) * gammasgn(z)
+        value = sign * exp(gammaln(total) - gammaln(z))
     if lost == 0.0:
-        return gamma(total) * rgamma(z)
-    return gamma(total) * rgamma(z) * (1.0 + psi(total) * lost)
+        return value
+    return value * (1.0 + psi(total) * lost)

@@ -13,87 +13,10 @@ use std::fs;
 use std::process::Command;
 
 /// Known mismatches in `qr_matches_oracle`.
-const KNOWN_QR: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "qr.f64_scale_tiny",
-        roadmap: "1.9.751",
-        summary: "unscaled norm-squared underflows to 0.0 and skips Householder reflection",
-    },
-    KnownMismatch {
-        case: "qr.f64_scale_huge",
-        roadmap: "1.9.751",
-        summary: "unscaled norm-squared overflows to inf and yields NaN Q/R factors",
-    },
-    KnownMismatch {
-        case: "qr.f32_scale_tiny",
-        roadmap: "1.9.751",
-        summary: "unscaled f32 norm-squared underflows to 0.0 and skips reflection",
-    },
-    KnownMismatch {
-        case: "qr.f32_scale_huge",
-        roadmap: "1.9.751",
-        summary: "unscaled f32 norm-squared overflows to inf and yields NaN Q/R factors",
-    },
-    KnownMismatch {
-        case: "qr.c128_scale_tiny",
-        roadmap: "1.9.751",
-        summary: "complex_qr unscaled norm-squared underflows and skips reflection",
-    },
-    KnownMismatch {
-        case: "qr.c128_scale_huge",
-        roadmap: "1.9.751",
-        summary: "complex_qr unscaled norm-squared overflows to inf and yields NaN",
-    },
-];
+const KNOWN_QR: &[KnownMismatch] = &[];
 
 /// Known mismatches in `svd_matches_oracle`.
-const KNOWN_SVD: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "svd.f64_0x0_full",
-        roadmap: "1.9.752",
-        summary: "_jacobi_sweeps indexes work[0, 0] on (0, 0) matrix and panics",
-    },
-    KnownMismatch {
-        case: "svd.f64_0x3_full",
-        roadmap: "1.9.752",
-        summary: "_jacobi_sweeps indexes work[0, 0] on (0, 3) matrix and panics",
-    },
-    KnownMismatch {
-        case: "svd.f64_3x0_full",
-        roadmap: "1.9.752",
-        summary: "_jacobi_sweeps indexes work[0, 0] on (3, 0) matrix and panics",
-    },
-    KnownMismatch {
-        case: "svd.f32_0x0",
-        roadmap: "1.9.752",
-        summary: "_jacobi_sweeps indexes work[0, 0] on f32 (0, 0) matrix and panics",
-    },
-    KnownMismatch {
-        case: "svd.f64_null_ones5x4_full",
-        roadmap: "1.9.753",
-        summary: "_completed rejects basis vectors with residual <= 0.5 leaving zero U column",
-    },
-    KnownMismatch {
-        case: "svd.f64_scale_huge",
-        roadmap: "1.9.754",
-        summary: "unscaled Jacobi alpha*beta overflows at 1e155 and yields NaN",
-    },
-    KnownMismatch {
-        case: "svd.f64_scale_tiny",
-        roadmap: "1.9.754",
-        summary: "unscaled Jacobi dot products underflow into subnormals losing 8 digits",
-    },
-    KnownMismatch {
-        case: "svd.f32_scale_huge",
-        roadmap: "1.9.754",
-        summary: "unscaled f32 alpha*beta overflows at 1e10 skipping Jacobi rotations",
-    },
-    KnownMismatch {
-        case: "svd.f32_scale_tiny",
-        roadmap: "1.9.754",
-        summary: "unscaled f32 dot products underflow to 0.0 returning zero singular values",
-    },
-];
+const KNOWN_SVD: &[KnownMismatch] = &[];
 
 /// Emits Baryon calls for all `qr` cases in `decompositions.json`.
 fn emit_qr_body(out: &mut String, arrays: &Value, cases: &[Value]) -> Result<(), String> {

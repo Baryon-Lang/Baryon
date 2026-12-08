@@ -9,6 +9,36 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `linalg.det` of a matrix whose diagonal product passes through `inf` or 0 on the way,
+  such as `diag([1e200, 1e200, 1e-200, 1e-200])`, gives its true value, 1.0, as NumPy's does.
+  `linalg.qr` of a column whose entries are below about 1e-162 or above 1e154 (1e-23 and 1e19
+  in `f32`) factors it instead of skipping it or giving NaN: its length is summed scaled by a
+  power of two, as LAPACK's is. `linalg.svd` and `svdvals` of a matrix above about 1e72 or
+  below 1e-72 (3e7 and 3e-8 in `f32`) scale it first, so their rotations no longer overflow or
+  lose digits. `linalg.eigh` and `eigvalsh`, real and complex, scale a matrix above 2⁴⁵⁸ or
+  below 2⁻⁴⁵⁸ (2³⁹ and 2⁻³⁹ in `f32`) the same way. Found by Neon's `linalg` oracle suite
+  (roadmap 1.9.192).
+- Fixed six `linalg` edge cases found by Neon's `linalg` oracle suite: `eig` and `eigvals` of a
+  matrix with an entry near the largest float no longer loop forever, and scale it first as
+  LAPACK does, so its eigenvalues are right; `eig` of a zero matrix
+  gives zero eigenvalues and the identity; `svd` of an empty matrix returns empty factors
+  instead of panicking, and its full `U` is orthonormal for every input; `svd` of a matrix
+  with an infinite or NaN entry raises `LinAlgError`; and `lu_solve` checks `lu` and `piv`
+  when `b` has no columns ([Linear algebra](docs/reference/linear-algebra.md), roadmap
+  1.9.141).
+- Fixed: `special.beta`, `binom` and `poch` at large negative non-whole arguments give the
+  value instead of −∞, 0 or NaN, and `eval_gegenbauer` at a negative α near ±1 keeps its
+  digits. Found by the 0.4.0 bug hunt
+  ([Orthogonal polynomials](docs/reference/special-integrals-and-polynomials.md#orthogonal-polynomials-and-spherical-harmonics),
+  roadmap 1.9.179 and 1.9.182).
+- Fixed: `fft`, `rfft` and the other transforms give a finite result for values near the largest
+  `f64` at a length with a prime factor above 23, such as 97 or 4099. Bluestein's algorithm
+  overflowed and gave NaN; it now scales such an input by a power of two (roadmap 1.9.183).
+- Fixed: a spline evaluated at `inf` or `-inf` gives its polynomial's limit instead of NaN.
+  `CubicSpline`, `PPoly`, `PchipInterpolator` and `Akima1DInterpolator` computed `inf - inf`
+  inside the piece. SciPy 1.18 returns NaN there; Baryon returns the limit, which is `inf` or
+  `-inf` by the sign of the highest non-zero coefficient, or that piece's constant
+  (roadmap 1.9.185).
 - Fixed: a number added into a `Fixed` element of an array listed in `accumulate=`, such as
   `v[j] += 1.0` for a `Vec3`, adds into every lane. The build stopped with a clang error on
   invalid LLVM IR. Found by Neon's bug scan
