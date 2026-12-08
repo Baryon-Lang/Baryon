@@ -76,7 +76,11 @@ spaces before the `2` on macOS.
   that may not be run `PERMISSION`, a `cwd` that is missing or not a directory `FILE_NOT_FOUND` or
   `NOT_A_DIRECTORY`, and a timeout `TIMEOUT`. `filename` is the program, or `cwd` when that is
   what was wrong. An empty list panics:
-  `` `subprocess.run` needs a program to run: its argument list is empty ``.
+  `` `subprocess.run` needs a program to run: its argument list is empty ``. So do the two
+  arguments Python refuses with `ValueError`, each with Python's message: a `timeout` that is
+  NaN, `` cannot convert float NaN to integer: `subprocess.run` got `timeout=nan` ``, and an
+  `env` name that holds `=`, which the program would read as another name,
+  `` illegal environment variable name: `B=C` ``.
 - **Output is text.** Captured output is read as a [text file](files-and-processes.md#text-files)
   is: it must be UTF-8, or the call raises `OSError` with the kind `INVALID_DATA`, and `"\r\n"` and
   `"\r"` read as `"\n"`. `text=True` may be written and changes nothing. Captured output is held in

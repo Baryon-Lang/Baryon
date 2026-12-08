@@ -15,6 +15,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   (decision 0076).
 - Fixed: the hint for a moved struct, or an optional of one, no longer offers `.copy()`,
   which does not build for a struct yet; it says so instead.
+- Fixed: `subprocess.run` panics with Python's message for `timeout=nan`, which timed out at
+  once, and for an `env` name holding `=`, which reached the program as another name.
 - Fixed: one generic function called with two classes of the same name from two modules,
   such as `a.Point` and `b.Point`, builds; clang refused the second instance as a
   redefinition.
