@@ -183,3 +183,40 @@ def main():
         ],
     )
 }
+
+/// `binom(n, k)` with a whole `k` (roadmap 1.9.200): the denominator, k!, overflowed while the
+/// numerator stayed small, giving 0 from k = 308, and each factor n − k + i carried the rounding
+/// of n − k, so a tiny `n` lost its digits. A whole `n` still gives the exact count.
+#[test]
+fn binom_with_whole_k() -> io::Result<()> {
+    let program = "\
+from special import binom
+
+
+def main():
+    print(binom(143.017686915103, 308.0))
+    print(binom(150.25, 400.0))
+    print(binom(250.75, 600.0))
+    print(binom(1e-10, 5.0))
+    print(binom(-1e-08, 20.0))
+    print(binom(1.5142944098136899e-12, 57.0))
+    print(binom(50.5, 300.0))
+    print(binom(-7.25, 999.0))
+    print(binom(30.0, 12.0))
+";
+    matches(
+        "special-sweep-binom",
+        program,
+        &[
+            (9.880_056_134_148_922e-96, 1e-12),
+            (-2.289_401_193_673_576_3e-117, 1e-12),
+            (-1.584_521_380_875_248_8e-179, 1e-12),
+            (1.999_999_999_583_333_5e-11, 1e-14),
+            (5.000_000_177_386_985e-10, 1e-14),
+            (2.656_656_859_303_711_3e-14, 1e-13),
+            (-1.845_743_330_999_455e-61, 1e-12),
+            (-4_947_505_657_956_752.0, 1e-12),
+            (86_493_225.0, 0.0),
+        ],
+    )
+}
