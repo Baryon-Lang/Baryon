@@ -1,5 +1,5 @@
-//! How each parameter arrives, and which locals a body changes, so a read-only parameter it
-//! changes gets a copy of its own.
+//! How each parameter arrives: the function's `define` line and entry block, and which locals
+//! a body changes, so a read-only parameter it changes gets a copy of its own.
 //!
 //! A `Borrow` parameter that is not passed by value arrives as a `noalias readonly` pointer to
 //! the caller's memory. The language reference ("Values and references") says a copy type is
@@ -10,7 +10,13 @@
 //! (roadmap 1.9.161). A parameter this module finds changed is copied into a slot of its own on
 //! entry instead; one the body only reads keeps the caller's pointer and costs no copy.
 
-use mir::{Argument, Body, Place, StatementKind, TerminatorKind};
+use super::Function;
+use crate::Unsupported;
+use crate::literal::global;
+use crate::ty::Repr;
+use mir::{Argument, Body, LocalKind, Place, StatementKind, TerminatorKind};
+use std::fmt::Write as _;
+use types::Mode;
 
 /// How a parameter arrives, which decides where its local lives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +28,76 @@ pub(super) enum Passing {
     /// A borrow passed as a pointer that the body changes: the local is a stack slot that
     /// the entry block fills from the caller's memory.
     Copied,
+}
+
+impl Function<'_, '_, '_> {
+    /// The `define` line, and the entry block: a slot per local, each by-value parameter stored
+    /// in its slot, and a jump to the first block.
+    pub(super) fn prologue(&mut self, name: &str) -> Result<(String, String), Unsupported> {
+        let returns = self.returns()?;
+        let mut parameters = Vec::new();
+        let mut entry = String::new();
+        let changed = changed(self.body);
+        for (index, local) in self.body.locals.iter().enumerate() {
+            let Repr::Value(ty) = self.types.repr(local.ty)? else {
+                continue;
+            };
+            let slot = format!("%_{index}");
+            let promoted = self.ssa.is_promoted(index);
+            let LocalKind::Parameter { mode, .. } = &local.kind else {
+                if !promoted {
+                    let _ = writeln!(entry, "  {slot} = alloca {ty}");
+                }
+                continue;
+            };
+            let argument = format!("%a{index}");
+            match mode {
+                Mode::Borrow if !self.types.by_value(local.ty) => {
+                    let pointee = self.types.pointee(local.ty);
+                    parameters.push(format!("ptr noalias readonly{pointee} {argument}"));
+                    self.passing[index] = if changed[index] {
+                        let _ = writeln!(entry, "  {slot} = alloca {ty}");
+                        let _ = writeln!(entry, "  %c{index} = load {ty}, ptr {argument}");
+                        let _ = writeln!(entry, "  store {ty} %c{index}, ptr {slot}");
+                        Passing::Copied
+                    } else {
+                        Passing::Pointer
+                    };
+                }
+                Mode::InOut => {
+                    let pointee = self.types.pointee(local.ty);
+                    parameters.push(format!("ptr noalias{pointee} {argument}"));
+                    self.passing[index] = Passing::Pointer;
+                }
+                Mode::Borrow | Mode::Owned => {
+                    parameters.push(format!("{ty} {argument}"));
+                    if !promoted {
+                        let _ = writeln!(entry, "  {slot} = alloca {ty}");
+                    }
+                }
+            }
+        }
+        for (index, local) in self.body.locals.iter().enumerate() {
+            if let (LocalKind::Parameter { .. }, Passing::Slot, Repr::Value(ty), false) = (
+                &local.kind,
+                self.passing[index],
+                self.types.repr(local.ty)?,
+                self.ssa.is_promoted(index),
+            ) {
+                let _ = writeln!(entry, "  store {ty} %a{index}, ptr %_{index}");
+            }
+        }
+        if !self.errors.is_empty() {
+            parameters.push("ptr noalias %error".to_owned());
+        }
+        entry.push_str("  br label %bb0\n");
+        let signature = format!(
+            "define {returns} {}({})",
+            global(name),
+            parameters.join(", ")
+        );
+        Ok((signature, entry))
+    }
 }
 
 /// Whether each local of `body`, by index, is written anywhere in it: assigned whole or in

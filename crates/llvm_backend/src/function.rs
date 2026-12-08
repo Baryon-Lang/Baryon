@@ -4,7 +4,7 @@
 use crate::Unsupported;
 use crate::constants::Constants;
 use crate::debug::UNWIND_TABLE;
-use crate::literal::{global, wrap};
+use crate::literal::wrap;
 use crate::ty::{Repr, Types};
 use mir::{BlockId, Body, LocalKind, Statement, StatementKind, Terminator, TerminatorKind};
 use source::Span;
@@ -218,74 +218,6 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             text.push_str(helper);
         }
         Ok(text)
-    }
-
-    /// The `define` line, and the entry block: a slot per local, each by-value parameter stored
-    /// in its slot, and a jump to the first block.
-    fn prologue(&mut self, name: &str) -> Result<(String, String), Unsupported> {
-        let returns = self.returns()?;
-        let mut parameters = Vec::new();
-        let mut entry = String::new();
-        let changed = passing::changed(self.body);
-        for (index, local) in self.body.locals.iter().enumerate() {
-            let Repr::Value(ty) = self.types.repr(local.ty)? else {
-                continue;
-            };
-            let slot = format!("%_{index}");
-            let promoted = self.ssa.is_promoted(index);
-            let LocalKind::Parameter { mode, .. } = &local.kind else {
-                if !promoted {
-                    let _ = writeln!(entry, "  {slot} = alloca {ty}");
-                }
-                continue;
-            };
-            let argument = format!("%a{index}");
-            match mode {
-                Mode::Borrow if !self.types.by_value(local.ty) => {
-                    let pointee = self.types.pointee(local.ty);
-                    parameters.push(format!("ptr noalias readonly{pointee} {argument}"));
-                    self.passing[index] = if changed[index] {
-                        let _ = writeln!(entry, "  {slot} = alloca {ty}");
-                        let _ = writeln!(entry, "  %c{index} = load {ty}, ptr {argument}");
-                        let _ = writeln!(entry, "  store {ty} %c{index}, ptr {slot}");
-                        Passing::Copied
-                    } else {
-                        Passing::Pointer
-                    };
-                }
-                Mode::InOut => {
-                    let pointee = self.types.pointee(local.ty);
-                    parameters.push(format!("ptr noalias{pointee} {argument}"));
-                    self.passing[index] = Passing::Pointer;
-                }
-                Mode::Borrow | Mode::Owned => {
-                    parameters.push(format!("{ty} {argument}"));
-                    if !promoted {
-                        let _ = writeln!(entry, "  {slot} = alloca {ty}");
-                    }
-                }
-            }
-        }
-        for (index, local) in self.body.locals.iter().enumerate() {
-            if let (LocalKind::Parameter { .. }, Passing::Slot, Repr::Value(ty), false) = (
-                &local.kind,
-                self.passing[index],
-                self.types.repr(local.ty)?,
-                self.ssa.is_promoted(index),
-            ) {
-                let _ = writeln!(entry, "  store {ty} %a{index}, ptr %_{index}");
-            }
-        }
-        if !self.errors.is_empty() {
-            parameters.push("ptr noalias %error".to_owned());
-        }
-        entry.push_str("  br label %bb0\n");
-        let signature = format!(
-            "define {returns} {}({})",
-            global(name),
-            parameters.join(", ")
-        );
-        Ok((signature, entry))
     }
 
     /// Writes one statement.
