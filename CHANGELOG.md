@@ -46,6 +46,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a slice passed as an `InOut` argument no longer leaks its copy when a later argument
   of the same call raises, as in `bump(x[1:20], fail(1))`. Found by the 0.4.0 bug scan
   ([Slices](docs/reference/values-and-references.md#slices), roadmap 1.9.142).
+- Fixed: `__del__` runs for a value whose field was stored in the same function and which is
+  dropped where it is only maybe alive, such as a `log` renamed with `log.name = ...` and then
+  handed off on one branch only. Its fields were freed but `__del__` was skipped
+  ([Values and references](docs/reference/values-and-references.md), roadmap 1.9.172).
 - Fixed: a function that changes a read-only parameter of a `Copy` struct type, such as
   `p.x -= 1` on `p: Pt`, changes its own copy. It changed the caller's value in a debug build,
   and a release build could read a loop's condition once and never end. The parameter is now
