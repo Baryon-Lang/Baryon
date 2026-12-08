@@ -448,12 +448,13 @@ error: `o` was moved
    |
 18 |     print(keep_some(o))
    |                     - `o` moved here
-   = note: to keep both, move a copy: `o.copy() if o is not None else None`"
+   = note: to keep both, move a copy: `o.copy() if o is not None else None`, and annotate the target as `list[f64] | None` if you assign it"
     );
 }
 
 /// The copies [`a_moved_tuple_or_optional_suggests_a_copy_that_compiles`] suggests, written
-/// out: each checks clean, and the originals stay readable.
+/// out: each checks clean, and the originals stay readable. The conditional copy assigned to
+/// a target annotated as the hint says checks clean too.
 #[test]
 fn the_suggested_copies_check_clean() {
     let program = r"
@@ -476,6 +477,8 @@ def main():
     o: list[f64] | None = [1.0]
     print(keep_some(o.copy() if o is not None else None))
     print(o)
+    kept: list[f64] | None = o.copy() if o is not None else None
+    print(keep_some(kept))
 ";
     assert_eq!(check_one(program), "");
 }
