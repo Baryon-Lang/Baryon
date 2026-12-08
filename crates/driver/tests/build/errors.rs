@@ -165,28 +165,88 @@ def main() -> Raises[None, Oops]:
     let directory = package("main_raises_freed", &[("main.byn", program)]).unwrap();
     let (output, program) = baryon_build(&directory).unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
+    let mut command = valgrind().unwrap_or_else(|| Command::new(&program));
+    if command.get_program() == "valgrind" {
+        command.arg(&program);
+    }
+    let ran = command.output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "1\n");
+    assert_eq!(stderr(&ran), "error: Oops(what='bad 3 of 30')\n");
+    assert_eq!(ran.status.code(), Some(1));
+}
+
+/// Valgrind set to fail on an error or a lost block, when it can run here.
+fn valgrind() -> Option<Command> {
     let there = Command::new("valgrind")
         .arg("--version")
         .output()
         .is_ok_and(|output| output.status.success());
-    let ran = if there {
-        Command::new("valgrind")
-            .args([
-                "--quiet",
-                "--error-exitcode=99",
-                "--leak-check=full",
-                "--errors-for-leak-kinds=definite",
-                "--show-leak-kinds=definite",
-            ])
-            .arg(&program)
-            .output()
-            .unwrap()
-    } else {
-        Command::new(&program).output().unwrap()
-    };
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "1\n");
-    assert_eq!(stderr(&ran), "error: Oops(what='bad 3 of 30')\n");
-    assert_eq!(ran.status.code(), Some(1));
+    there.then(|| {
+        let mut command = Command::new("valgrind");
+        command.args([
+            "--quiet",
+            "--error-exitcode=99",
+            "--leak-check=full",
+            "--errors-for-leak-kinds=definite",
+            "--show-leak-kinds=definite",
+        ]);
+        command
+    })
+}
+
+/// `break` and `continue` out of an `except` clause free the error it caught, named or not
+/// (roadmap 1.9.170, issue #839): the clause with no name kept the error in a temporary that
+/// only the clause's own end dropped. A loop variable that owns text, left by `break`, stays
+/// clean too, since `break` now drops every temporary inside the loop.
+#[test]
+fn leaving_an_except_clause_by_break_or_continue_frees_the_error() {
+    let program = "\
+class F(Exception):
+    xs: list[str]
+
+
+def fail(n: i64) -> Raises[str, F]:
+    raise F([f\"heap {n}\".upper()])
+
+
+def main():
+    for i in range(3):
+        try:
+            print(fail(i))
+        except F:
+            continue
+    for i in range(3):
+        try:
+            print(fail(i))
+        except F:
+            break
+    for i in range(3):
+        try:
+            print(fail(i))
+        except F as error:
+            print(error.xs[0])
+            break
+    for i in range(3):
+        word = f\"case {i}\"
+        if word == \"case 1\":
+            print(word)
+            break
+    print(\"done\")
+";
+    let directory = package("except_break_freed", &[("main.byn", program)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let mut command = valgrind().unwrap_or_else(|| Command::new(&program));
+    if command.get_program() == "valgrind" {
+        command.arg(&program);
+    }
+    let ran = command.output().unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "HEAP 0\ncase 1\ndone\n"
+    );
+    assert_eq!(ran.status.code(), Some(0));
 }
 
 /// A panic ends its report with the `.byn` frames that led to it, most recent last, each with

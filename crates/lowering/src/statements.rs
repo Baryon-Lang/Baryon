@@ -87,7 +87,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::While => self.while_statement(statement),
             SyntaxKind::For => self.for_statement(statement),
             SyntaxKind::Break | SyntaxKind::Continue => {
-                let Some(&Loop { next, end }) = self.loops.last() else {
+                let Some(&Loop { next, end, depth }) = self.loops.last() else {
                     return;
                 };
                 // The `with` blocks inside the loop end here (decision 0053).
@@ -97,6 +97,7 @@ impl<'db> Builder<'db> {
                     .position(|exit| exit.loops() >= self.loops.len())
                     .unwrap_or(self.exits.len());
                 self.exit_from(inside);
+                self.drop_temporaries(depth, statement);
                 let target = if self.tree.kind(statement) == SyntaxKind::Break {
                     end
                 } else {

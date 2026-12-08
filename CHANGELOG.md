@@ -102,6 +102,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   until they gave up. Each now gives NaN, or the limit where the function has under- or
   overflowed; where that differs from SciPy is listed under
   [Accuracy](docs/reference/special-functions.md#accuracy) (roadmap 1.9.180 and 1.9.181).
+- Fixed: `break` or `continue` out of an `except E:` clause with no name frees the error it
+  caught; each such exit leaked it (roadmap 1.9.170).
 - Fixed: a run of signs on a number literal, `--1.5` or `3.0 - --1.5`, builds and gives what
   Python gives, and `-9223372036854775808`, `i64`'s smallest value, is a literal (roadmap
   1.9.155, 1.9.156).

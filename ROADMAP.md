@@ -295,7 +295,7 @@ the Fortran version, and edits in VS Code with live diagnostics; all four test s
 | 1.9.167 | `b = x or b`, `b = x and b` and `b = lo < x < f(b)` read the target after overwriting it (issue #836) | 0.05 | — | Planned | — | — |
 | 1.9.168 | `z = complex(z.imag, z.real)` reads the real part after overwriting it (issue #837) | 0.05 | — | Planned | — | — |
 | 1.9.169 | Keyword arguments and `xs[i()] = v()` are evaluated in a different order than Python's (issue #838) | 0.05 | — | Planned | — | — |
-| 1.9.170 | An `except E:` clause with no name leaks the error when left by `break` or `continue` (issue #839) | 0.05 | — | Planned | — | — |
+| 1.9.170 | Free the error an `except E:` clause with no name caught when `break` or `continue` leaves it (issue #839): the error sat in a temporary that only the clause's own end dropped, so each exit by a jump leaked it; `break` and `continue` now drop every temporary opened inside the loop | 0.05 | 1.8.2 | Done | Claude | [#PRD](https://github.com/Baryon-Lang/Baryon/pull/PRD) |
 | 1.9.171 | `d.get(k, default)` and `d.pop(k, default)` compute `default` only when the key is missing (issue #840) | 0.05 | — | Planned | — | — |
 | 1.9.173 | Name a class in a generic instance's symbol with its module, so two classes of one name from two modules passed to one generic function make two instances, where clang refused the second (issue #842) | 0.05 | — | Done | Claude | [#884](https://github.com/Baryon-Lang/Baryon/pull/884) |
 | 1.9.174 | Truncate `u64(-0.5)` to 0 as `u8`, `u16` and `u32` do, where the `u64` bound check panicked (issue #843) | 0.05 | — | Done | Claude | [#884](https://github.com/Baryon-Lang/Baryon/pull/884) |

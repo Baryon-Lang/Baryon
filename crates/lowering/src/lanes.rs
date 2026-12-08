@@ -228,7 +228,8 @@ impl<'db> Builder<'db> {
             })
             .chain(enclosing.iter().cloned())
             .collect();
-        self.loops.push(Loop { next, end });
+        let depth = self.depth();
+        self.loops.push(Loop { next, end, depth });
         self.block(statement, Role::Body);
         self.loops.pop();
         self.lanes = enclosing;

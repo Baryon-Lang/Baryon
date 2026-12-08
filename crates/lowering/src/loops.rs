@@ -310,7 +310,8 @@ impl<'db> Builder<'db> {
     /// The body of the loop `statement`, from the current block: `continue` and the end of the
     /// body go to `next`, `break` to `end`.
     pub(crate) fn repeat(&mut self, statement: NodeId, next: BlockId, end: BlockId) {
-        self.loops.push(Loop { next, end });
+        let depth = self.depth();
+        self.loops.push(Loop { next, end, depth });
         self.block(statement, Role::Body);
         self.loops.pop();
         self.jump(&mut Some(next), statement);

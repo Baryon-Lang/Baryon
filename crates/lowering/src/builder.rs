@@ -116,6 +116,10 @@ pub(crate) struct Loop {
     pub(crate) next: BlockId,
     /// Where `break` goes: after the loop, past its `else`.
     pub(crate) end: BlockId,
+    /// How many temporary scopes were open when the body started: `break` and `continue` drop
+    /// the owning temporaries of every scope past these, such as the error an `except` clause
+    /// with no name holds (roadmap 1.9.170).
+    pub(crate) depth: usize,
 }
 
 impl<'db> Builder<'db> {
