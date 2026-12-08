@@ -19,7 +19,8 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import cos, cosh, exp, fabs, inf, isinf, log, pi, pow, sin, sinh, sqrt
-from special_common import EULER, cospi, half_power, sinpi
+from special_bessel_far import far_order_ik, far_order_jy, hankel_ik
+from special_common import EULER, MOST_STEPS, cospi, half_power, sinpi
 from special_gamma import rgamma, rgamma_near_one
 
 _EPSILON: Final = 1.0e-16  # the relative size at which a continued fraction or series stops
@@ -50,6 +51,8 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
     values do; once Y_ν is −∞, Y′_ν is ∞."""
     if x >= 30.0 and x > nu * nu / 4.0:
         return _hankel(nu, x)
+    if nu > MOST_STEPS:
+        return far_order_jy(nu, x)
     if x >= 30.0 and x > nu:
         return _hankel_up(nu, x)
     whole = 0
@@ -331,13 +334,15 @@ def bessel_ik(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
     recurrence to μ, K_μ and K_{μ+1} from Temme's series below x = 2 and from Steed's CF2 above,
     the Wronskian I K′ − I′ K = −1/x for the scale, and the upward recurrence for K. Far beyond
     the order, from x = 30 and x above ν², where CF1 would take about x steps, the asymptotic
-    expansions of `_hankel_ik` take over."""
+    expansions of `hankel_ik` take over."""
     if x >= 30.0 and x > nu * nu:
-        i, k, i_slope, k_slope = _hankel_ik(nu, x)
+        i, k, i_slope, k_slope = hankel_ik(nu, x)
         if scaled:
             return i, k, i_slope, k_slope
         up = exp(x / 2.0)
         return i * up * up, k / up / up, i_slope * up * up, k_slope / up / up
+    if nu > MOST_STEPS:
+        return far_order_ik(nu, x, scaled)
     whole = int(nu + 0.5)
     mu = nu - whole
     inverse = 1.0 / x
@@ -470,31 +475,3 @@ def _steed_k(mu: f64, x: f64) -> tuple[f64, f64]:
     k_next = k_mu * (mu + x + 0.5 - a1 * h) * (1.0 / x)
     return k_mu, k_next
 
-
-def _hankel_ik(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
-    """I_ν e⁻ˣ, K_ν eˣ, I′_ν e⁻ˣ and K′_ν eˣ by the large-argument expansions (DLMF 10.40.1 to
-    10.40.4) for x from 30 and above ν²: I_ν e⁻ˣ = Σ (−1)ᵏ aₖ(ν)/xᵏ / √(2πx) and
-    K_ν eˣ = √(π/(2x)) Σ aₖ(ν)/xᵏ, and the derivatives from the same sums with
-    bₖ(ν) = aₖ₋₁(ν) (4ν² + (2k − 1)(2k + 1))/(8k) in place of aₖ(ν). I's
-    expansion leaves out a term of size e⁻²ˣ times K's, below 1e-26 of it from x = 30."""
-    mu = 4.0 * nu * nu
-    alternating = 1.0
-    plain = 1.0
-    alternating_slope = 1.0
-    plain_slope = 1.0
-    term = 1.0
-    sign = 1.0
-    for k in range(1, 80):
-        odd = 2.0 * k - 1.0
-        derivative = term * (mu + odd * (odd + 2.0)) / (8.0 * k * x)
-        term *= (mu - odd * odd) / (8.0 * k * x)
-        sign = -sign
-        alternating += sign * term
-        plain += term
-        alternating_slope += sign * derivative
-        plain_slope += derivative
-        if fabs(term) <= 1.0e-18 and fabs(derivative) <= 1.0e-18:
-            break
-    root = sqrt(2.0 * pi * x)
-    half = sqrt(pi / (2.0 * x))
-    return alternating / root, half * plain, alternating_slope / root, -half * plain_slope

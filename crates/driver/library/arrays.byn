@@ -285,18 +285,30 @@ def arange(start: int, stop: int, step: int = 1) -> Array[int, 1]:
     direction of `step`. A `step` of zero panics, where NumPy raises `ZeroDivisionError`.
     """
     assert step != 0, "division by zero"
-    count = 0
-    if step > 0 and stop > start:
-        count = (stop - start + step - 1) // step
-    elif step < 0 and stop < start:
-        count = (start - stop - step - 1) // -step
-    result: Array[int, 1] = Array.zeros(count)
+    result: Array[int, 1] = Array.zeros(_arange_count(start, stop, step))
     value = start
-    for i in range(count):
+    for i in range(len(result)):
         result[i] = value
-        if i + 1 < count:
+        if i + 1 < len(result):
             value += step
     return result
+
+
+def _arange_count(start: int, stop: int, step: int) -> int:
+    """ceil((stop − start) / step) or 0, from the quotients by `step`, as stop − start overflows
+    past 2⁶³ (roadmap 1.9.123); a count past an `int` panics, where NumPy raises `ValueError`."""
+    if (step > 0 and stop <= start) or (step < 0 and stop >= start):
+        return 0
+    if step == -1:
+        return _arange_count(-1 - start, -1 - stop, 1)
+    stops = stop // step
+    starts = start // step
+    assert starts >= 0 or stops <= 9223372036854775807 + starts, "arange holds too many numbers"
+    rest = (stop - stops * step) - (start - starts * step)
+    if rest != 0 and (rest > 0) == (step > 0):
+        assert stops - starts < 9223372036854775807, "arange holds too many numbers"
+        return stops - starts + 1
+    return stops - starts
 
 
 def arange(stop: f64) -> Array[f64, 1]:

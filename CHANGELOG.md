@@ -9,6 +9,31 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a compound assignment that reads one element of the array it changes, such as
+  `a /= a[0]` to normalise a vector, reads it before the array changes. It read the element
+  again after changing it, so `a /= a[0]` on `[2.0, 4.0, 6.0]` gave `[1. 4. 6.]`. Found by
+  the 0.4.0 bug hunt
+  ([Compound assignment](docs/reference/values-and-references.md#compound-assignment),
+  roadmap 1.9.177).
+- Fixed: `a.mean()` of integers narrower than 64 bits sums them exactly. It added them in the
+  element type, so the mean of `[200, 100, 50]` as `u8` was 31.333333333333332 in a release
+  build and an overflow panic in a debug build. `a.sum()` keeps the element type. Found by
+  the 0.4.0 bug hunt (roadmap 1.9.178).
+- Fixed: a float sum along one axis of a transposed array, `m.T.sum(axis=0)`, or of an `n × 1`
+  array has NumPy's bits. NumPy sums along the axis that is innermost in memory pairwise and
+  along the others one element at a time; Baryon chose by the axis's position, so the last bit
+  could differ. `mean` and `var` along an axis follow (roadmap 1.9.184).
+- Fixed three sizes at the ends of `int`: a slice whose step is `int`'s largest or smallest,
+  `a[::2**63 - 1]`, takes one element instead of none; `Array.arange` over most of the `int`
+  range holds the numbers NumPy gives instead of none in a release build, and panics when
+  the count does not fit; and `Array.concatenate` of arrays whose lengths sum past an `int`
+  panics in a release build too instead of wrapping (roadmap 1.9.122, 1.9.123 and 1.9.191).
+- Fixed: `special` returns at once for a huge argument. `hyp0f1`, `hyp1f1`, `hyp2f1`, `hyperu`,
+  the Mathieu functions and the Bessel functions of real order panicked past 2⁶³ or ran for
+  hours; `fdtri`, `bdtri` and the incomplete beta inverses with an infinite or zero shape searched
+  until they gave up. Each now gives NaN, or the limit where the function has under- or
+  overflowed; where that differs from SciPy is listed under
+  [Accuracy](docs/reference/special-functions.md#accuracy) (roadmap 1.9.180 and 1.9.181).
 - Fixed: `linalg.det` of a matrix whose diagonal product passes through `inf` or 0 on the way,
   such as `diag([1e200, 1e200, 1e-200, 1e-200])`, gives its true value, 1.0, as NumPy's does.
   `linalg.qr` of a column whose entries are below about 1e-162 or above 1e154 (1e-23 and 1e19

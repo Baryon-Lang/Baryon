@@ -25,10 +25,11 @@ over a period is π, with ce_m(0) and se_m′(0) above 0 (DLMF 28.2.29).
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import inf, nan, sqrt
+from math import fabs, inf, nan, sqrt
 from special_common import cospi, is_integer, sinpi
 
 _SQRT_TWO: Final = 1.4142135623730951  # √2
+_LARGEST_Q: Final = 70368744177664.0  # 2⁴⁶: past it, 2√|q| passes 2²⁴ rows
 
 # The four families of matrix, as the table of the module's documentation lists them.
 _CE_EVEN: Final = 0
@@ -273,6 +274,12 @@ def _function(m: f64, q: f64, x: f64, cosine: bool) -> tuple[f64, f64]:
     return (value, slope)
 
 
+def q_fits(q: f64) -> bool:
+    """Whether q is a number of size at most 2⁴⁶, so that the matrix of `_size`, which grows as
+    2√|q|, stays within `MOST_STEPS` rows (roadmap 1.9.180). A larger or NaN q gives NaN."""
+    return fabs(q) <= _LARGEST_Q
+
+
 def allowed(m: f64, least: f64) -> bool:
     """Whether m is a whole number from `least` up, below 1e9, as each Mathieu function
     requires of its order; `special_mathieu_radial` checks its orders with it too."""
@@ -290,7 +297,7 @@ def mathieu_a(m: f64, q: f64) -> f64:
     print(mathieu_a(2.0, 1.5))    # 4.746779468115387
     ```
     """
-    if not allowed(m, 0.0) or q != q:
+    if not allowed(m, 0.0) or not q_fits(q):
         return nan
     return _value(m, q, True)
 
@@ -305,7 +312,7 @@ def mathieu_b(m: f64, q: f64) -> f64:
     print(mathieu_b(2.0, 1.5))    # 3.814290870563324
     ```
     """
-    if not allowed(m, 1.0) or q != q:
+    if not allowed(m, 1.0) or not q_fits(q):
         return nan
     return _value(m, q, False)
 
@@ -322,7 +329,7 @@ def mathieu_cem(m: f64, q: f64, x: f64) -> tuple[f64, f64]:
     print(slope)    # -1.1494447465718143
     ```
     """
-    if not allowed(m, 0.0) or q != q or x != x or abs(x) == inf:
+    if not allowed(m, 0.0) or not q_fits(q) or x != x or abs(x) == inf:
         return (nan, nan)
     return _function(m, q, x, True)
 
@@ -339,6 +346,6 @@ def mathieu_sem(m: f64, q: f64, x: f64) -> tuple[f64, f64]:
     print(slope)    # 1.2043246333574347
     ```
     """
-    if not allowed(m, 1.0) or q != q or x != x or abs(x) == inf:
+    if not allowed(m, 1.0) or not q_fits(q) or x != x or abs(x) == inf:
         return (nan, nan)
     return _function(m, q, x, False)

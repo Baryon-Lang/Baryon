@@ -222,8 +222,12 @@ def beta_inverse(a: f64, b: f64, lower: f64, upper: f64) -> f64:
 
     Newton's method on the logarithm of whichever of Iₓ and 1 − Iₓ is smaller, from a first
     guess, kept inside a bracket that shrinks with every step; a step that would leave the
-    bracket halves it instead, by its geometric mean near 0 so tiny roots are reached.
+    bracket halves it instead, by its geometric mean near 0 so tiny roots are reached. An
+    infinite shape, or one that rounded to 0, as half of the smallest `f64` does, gives NaN, as
+    `SciPy`'s inverses give: the search would otherwise run all its steps (roadmap 1.9.181).
     """
+    if isinf(a) or isinf(b) or a <= 0.0 or b <= 0.0:
+        return nan
     low = 0.0
     high = 1.0
     x = min(max(_beta_inverse_guess(a, b, lower, upper), 1.0e-300), 1.0 - 1.0e-16)
