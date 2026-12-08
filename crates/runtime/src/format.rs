@@ -29,7 +29,8 @@ use crate::{complex, print};
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FormatSpec {
-    /// The fill character's code point; a space by default.
+    /// The fill character's code point; a space by default, and `0` when the `0` flag is
+    /// written without a fill, as Python sets it.
     pub fill: u32,
     /// `<`, `>`, `^` or `=`, or 0 for the default.
     pub align: u8,
@@ -154,7 +155,13 @@ pub(crate) fn float(value: f64, single: bool, spec: &FormatSpec) -> String {
             } else {
                 shortest(magnitude)
             };
-            (print::float(&shortest), "")
+            let mut body = print::float(&shortest);
+            // `#` keeps a point in every form, as Python writes `1.e+16` (roadmap 1.9.106).
+            if alternate && !body.contains('.') {
+                let at = body.find('e').unwrap_or(body.len());
+                body.insert(at, '.');
+            }
+            (body, "")
         }
         (0, Some(precision)) => (general(magnitude, precision, alternate, true), ""),
         (b'f' | b'F', precision) => (fixed(magnitude, precision.unwrap_or(6), alternate), ""),
@@ -279,7 +286,7 @@ fn general(value: f64, precision: usize, alternate: bool, keep_point: bool) -> S
         .and_then(|(_, power)| power.parse().ok())
         .unwrap_or(0);
     let limit = i64::try_from(precision).unwrap_or(i64::MAX) - i64::from(keep_point);
-    let mut text = if (-4..limit.max(1)).contains(&power) || (value == 0.0 && !keep_point) {
+    let mut text = if (-4..limit).contains(&power) || (value == 0.0 && !keep_point) {
         let decimals =
             usize::try_from(i64::try_from(precision).unwrap_or(i64::MAX) - 1 - power).unwrap_or(0);
         fixed(value, decimals, alternate)
@@ -343,7 +350,9 @@ fn number(
         }
         text
     };
-    let zero_padded = spec.zero == 1 && spec.align == 0;
+    // Zeros that pad after the sign are grouped too, written with `0` or as the fill of `=`.
+    let zero_padded =
+        (spec.zero == 1 && spec.align == 0) || (spec.fill == u32::from(b'0') && spec.align == b'=');
     let width = usize::try_from(spec.width).unwrap_or(0);
     let mut digits = digits.to_owned();
     if zero_padded {
@@ -353,8 +362,9 @@ fn number(
             digits.insert(0, '0');
         }
     }
-    let body = format!("{prefix}{}{rest}", grouped(&digits));
-    pad(&body, sign, spec, b'>')
+    // The prefix goes with the sign, so `=` pads after both: `+0x        1`.
+    let body = format!("{}{rest}", grouped(&digits));
+    pad(&body, &format!("{sign}{prefix}"), spec, b'>')
 }
 
 /// `body` after `sign`, padded to the specification's width with its fill character where its

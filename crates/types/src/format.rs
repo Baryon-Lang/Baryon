@@ -324,6 +324,11 @@ impl FormatSpec {
         }
         if characters.get(at) == Some(&'0') {
             spec.zero = true;
+            // `0` makes zero the fill unless one is written, even beside an alignment, as
+            // Python's `>012f` writes `00007.000000` (roadmap 1.9.106).
+            if characters.get(1).copied().and_then(align).is_none() {
+                spec.fill = '0';
+            }
             at += 1;
         }
         let invalid = || FormatError::Invalid(text.to_owned());

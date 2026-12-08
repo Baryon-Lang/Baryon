@@ -31,6 +31,9 @@ fn spec(text: &str) -> FormatSpec {
     }
     if characters.get(at) == Some(&'0') {
         spec.zero = 1;
+        if !is_align(characters.get(1)) {
+            spec.fill = u32::from(b'0');
+        }
         at += 1;
     }
     let number = |at: &mut usize| {

@@ -109,6 +109,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `except (ValueError, Negative) as error:`, is a checker error that says it is not built yet,
   instead of a stop in the backend; a variable holding one function given another names both
   functions and decision 0026 (roadmap 1.9.154, 1.9.157).
+- Fixed: four rare f-string format specifications write what Python writes. The `0` flag beside
+  an alignment pads with zeros, `f"{7:>012f}"` is `00007.000000`; a precision with no type
+  letter switches to scientific notation as Python's does, `f"{2.5:.1}"` is `2e+00`; `#` with no
+  type letter keeps a point, `1.e+16`; and `=` pads after a prefix, `f"{1:=+#12x}"` is
+  `+0x        1` (roadmap 1.9.106).
 - Fixed: `linalg.det` of a matrix whose diagonal product passes through `inf` or 0 on the way,
   such as `diag([1e200, 1e200, 1e-200, 1e-200])`, gives its true value, 1.0, as NumPy's does.
   `linalg.qr` of a column whose entries are below about 1e-162 or above 1e154 (1e-23 and 1e19
