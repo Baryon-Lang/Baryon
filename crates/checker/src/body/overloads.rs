@@ -202,6 +202,7 @@ impl<'db> Body<'db> {
             TypeKind::Callable {
                 parameters,
                 returns,
+                ..
             } => Some((parameters.clone(), *returns)),
             _ => None,
         });

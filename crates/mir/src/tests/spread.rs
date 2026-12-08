@@ -13,10 +13,7 @@ fn a_spread_tuple_is_written_with_a_star() {
     let pair = Type::new(&database, TypeKind::Tuple(vec![f64, f64]));
     let callable = Type::new(
         &database,
-        TypeKind::Callable {
-            parameters: vec![f64, f64, f64],
-            returns: f64,
-        },
+        types::borrowing_callable(vec![f64, f64, f64], f64),
     );
     let mut body = Body::new(f64, span());
     let parameter = |name: &str| LocalKind::Parameter {

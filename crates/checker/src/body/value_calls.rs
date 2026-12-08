@@ -33,6 +33,7 @@ impl<'db> Body<'db> {
             TypeKind::Callable {
                 parameters,
                 returns,
+                ..
             } => {
                 if let Some(star) = self.starred(arguments) {
                     let (parameters, returns) = (parameters.clone(), *returns);

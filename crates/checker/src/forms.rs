@@ -161,13 +161,7 @@ impl<'db> Lowerer<'db> {
         let items: Vec<NodeId> = self.tree.children_with(parameters, Role::Item).collect();
         let parameters = self.items(&items);
         let returns = self.lower(returns);
-        Type::new(
-            self.db,
-            TypeKind::Callable {
-                parameters,
-                returns,
-            },
-        )
+        Type::new(self.db, types::borrowing_callable(parameters, returns))
     }
 
     /// `Raises[value, errors]`, where the errors are one error type or several joined by `|`.

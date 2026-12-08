@@ -135,11 +135,17 @@ impl<'db> Builder<'db> {
             }),
             TypeKind::Callable {
                 parameters: callable,
+                modes,
                 returns,
-            } => TypeKind::Callable {
-                parameters: types::spliced(self.db, list(callable)),
-                returns: map(*returns),
-            },
+            } => {
+                let (parameters, modes) =
+                    types::spliced_callable(self.db, list(callable), modes.clone());
+                TypeKind::Callable {
+                    parameters,
+                    modes,
+                    returns: map(*returns),
+                }
+            }
             TypeKind::Fallible { value, errors } => TypeKind::Fallible {
                 value: map(*value),
                 errors: list(errors),

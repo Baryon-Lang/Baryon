@@ -1,6 +1,6 @@
 //! Writing a type the way a program spells it, for diagnostics and hovers.
 
-use crate::{Type, TypeKind};
+use crate::{Mode, Type, TypeKind};
 use database::{Db, File};
 use std::fmt;
 use syntax::NodeId;
@@ -73,13 +73,25 @@ impl fmt::Display for Displayed<'_> {
             }
             TypeKind::Callable {
                 parameters,
+                modes,
                 returns,
-            } => write!(
-                formatter,
-                "Callable[[{}], {}]",
-                list(parameters).join(", "),
-                show(*returns)
-            ),
+            } => {
+                let parameters: Vec<String> = parameters
+                    .iter()
+                    .zip(modes)
+                    .map(|(&parameter, mode)| match mode {
+                        Mode::Borrow => show(parameter),
+                        Mode::InOut => format!("InOut[{}]", show(parameter)),
+                        Mode::Owned => format!("Owned[{}]", show(parameter)),
+                    })
+                    .collect();
+                write!(
+                    formatter,
+                    "Callable[[{}], {}]",
+                    parameters.join(", "),
+                    show(*returns)
+                )
+            }
             TypeKind::Function { callable, .. } => write!(formatter, "{}", show(*callable)),
             TypeKind::Standard(standard) => formatter.write_str(standard.name()),
             TypeKind::Fallible { value, errors } => {
