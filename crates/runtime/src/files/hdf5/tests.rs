@@ -275,14 +275,17 @@ fn a_damaged_shape_is_refused_before_memory_is_asked_for() {
         .position(|window| window == lengths)
         .unwrap();
     let huge = (1_u64 << 40).to_le_bytes();
-    let refused = |copies: usize| {
+    // `copies` of the lengths changed, the first `axes` lengths of each.
+    let refused = |copies: usize, axes: usize| {
         let mut bytes = fixture.clone();
         for copy in 0..copies {
-            let start = at + copy * lengths.len();
-            bytes[start..start + 8].copy_from_slice(&huge);
+            for axis in 0..axes {
+                let start = at + copy * lengths.len() + 8 * axis;
+                bytes[start..start + 8].copy_from_slice(&huge);
+            }
         }
         let path = std::env::temp_dir().join(format!(
-            "baryon-hdf5-damaged-{copies}-{}.h5",
+            "baryon-hdf5-damaged-{copies}-{axes}-{}.h5",
             std::process::id()
         ));
         std::fs::write(&path, bytes).unwrap();
@@ -292,13 +295,75 @@ fn a_damaged_shape_is_refused_before_memory_is_asked_for() {
         failure.strerror
     };
     assert_eq!(
-        refused(1),
+        refused(1, 1),
         "the dataset is larger than its largest shape, so the file is damaged, in the HDF5 \
          object /run1/temp"
     );
     assert_eq!(
-        refused(2),
+        refused(2, 1),
         "the dataset needs more bytes than the file holds for it, so the file is damaged, in the \
          HDF5 object /run1/temp"
+    );
+    // Three lengths of 2**40 count 2**120 values, which `dset.size` cannot hold (roadmap
+    // 1.9.137, Neon's 1.9.978).
+    assert_eq!(
+        refused(2, 3),
+        "the dataset holds more values than an int counts, so the file is damaged, in the HDF5 \
+         object /run1/temp"
+    );
+}
+
+#[test]
+fn every_path_a_link_gives_lists_the_object() {
+    // `links.h5` reaches the dataset `a` by hard, soft and cyclic links, and has two soft links
+    // HDF5 cannot follow and an external link (roadmap 1.9.132 and 1.9.133, Neon's 1.9.606 and
+    // 1.9.607).
+    let file = read_file(&fixture("links.h5")).unwrap();
+    let paths: Vec<&str> = file
+        .objects
+        .iter()
+        .map(|object| object.path.as_str())
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "/", "/a", "/g", "/g/a2", "/g/back", "/s", "/s/a2", "/s/back"
+        ]
+    );
+    assert!(file.objects[3].dataset.is_some() && file.objects[6].dataset.is_some());
+    assert_eq!(
+        file.dangling,
+        [
+            ("/outside".to_owned(), "can't open file"),
+            ("/g/sa".to_owned(), "component not found"),
+            ("/nowhere".to_owned(), "component not found"),
+            ("/s/sa".to_owned(), "component not found"),
+        ]
+    );
+    assert!(describe(&file).contains(&"L\t/nowhere\tcomponent not found".to_owned()));
+}
+
+#[test]
+fn chunks_whose_bytes_wrap_are_refused() {
+    // The first dataset chunked 4 by 2 of `f8` in `earliest.h5`, its chunk made 2**24 by 2**24:
+    // 2**51 bytes, past the 4 GiB HDF5 allows a chunk, whose offsets would wrap in a release
+    // build and read other values (roadmap 1.9.136, Neon's 1.9.979).
+    let mut bytes = std::fs::read(fixture("earliest.h5")).unwrap();
+    let chunk = [4, 0, 0, 0, 2, 0, 0, 0, 8, 0, 0, 0];
+    let at = bytes
+        .windows(chunk.len())
+        .position(|window| window == chunk)
+        .unwrap();
+    bytes[at..at + 8].copy_from_slice(&[0, 0, 0, 1, 0, 0, 0, 1]);
+    let path = std::env::temp_dir().join(format!("baryon-hdf5-chunk-{}.h5", std::process::id()));
+    std::fs::write(&path, bytes).unwrap();
+    let failure = read_file(path.to_str().unwrap()).unwrap_err();
+    std::fs::remove_file(&path).unwrap();
+    assert!(
+        failure.strerror.starts_with(
+            "the dataset's chunks are not of a shape HDF5 writes, so the file is damaged"
+        ),
+        "{}",
+        failure.strerror
     );
 }

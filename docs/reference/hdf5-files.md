@@ -31,7 +31,7 @@ units, as the same lines would in Python.
 | `h5by.File(name, mode="r")` | `File` | opens the file and reads its structure; alone or in a `with` block |
 | `f[path]`, `group[path]` | `Group` or `Dataset` | the object at `path`, such as `"run1/temp"`, from the group, or from the root when it starts with `/` |
 | `dset[...]` | `Array[T, rank]` | reads every value of the dataset into a new array |
-| `dset[0, :, ::2]` | `Array[T, rank]` | reads the values a subscript picks, as h5py picks them |
+| `dset[0, :, ::2]`, `dset[0, ...]` | `Array[T, rank]` | reads the values a subscript picks, as h5py picks them; `...` stands for the axes the other items leave |
 | `dset.shape`, `dset.ndim`, `dset.size` | `list[int]`, `int`, `int` | the dataset's lengths, slowest first, its number of axes and of values |
 | `dset.dtype`, `obj.name` | `str` | the type as NumPy spells it, such as `"<f4"`, and the path from the root, such as `"/run1/temp"` |
 | `obj.attrs[name]` | the type the context needs | an attribute of the file, a group or a dataset |
@@ -146,20 +146,21 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
   h5py decides each from the file when it runs.
 - **`dset.shape` is a `list[int]`**, where h5py gives a tuple of the same lengths, and
   `keys()` gives a `list[str]`, where h5py gives a view of the same names.
-- **A subscript is `...` alone, or integers and slices.** `dset[...]` reads the whole dataset.
-  A `...` beside an integer or a slice, such as `dset[0, ...]` or `dset[..., -1]`, does not
-  build yet (roadmap 1.9.602): write a `:` for each axis instead, `dset[0, :, :]`, or leave
-  the trailing axes out, `dset[0]`. h5py also takes lists of indices, boolean masks and fields
-  of compound types; those are compile errors so far.
-- **`keys()` and lookups see one hard link to each object, and no soft links.** A file made
-  with h5py that links one dataset or group under two names shows it under one of them, and
-  the other raises `KeyError`; a soft link is left out of `keys()` and `in`, and looking it up
-  raises `KeyError` (roadmap 1.9.606 and 1.9.607). A file Baryon writes has neither.
+- **A subscript is integers, slices and at most one `...`.** `dset[...]` reads the whole
+  dataset, and a `...` beside other items stands for the axes they leave, so `dset[0, ...]`,
+  `dset[..., -1]` and `dset[1, ..., 0]` pick what h5py picks. h5py also takes lists of
+  indices, boolean masks and fields of compound types; those are compile errors so far.
+- **Links are followed as h5py follows them, except through a cycle.** An object linked under
+  two names, by hard or soft links, opens by either, and a soft link to nothing, or an
+  external link, is in `keys()` and `in` but raises h5py's `KeyError` when looked up. A hard
+  link back to a group above it, such as `g["back"] = f["/"]`, is a key, but what is below it
+  is not walked again: `f["g/back/a"]` raises `KeyError` where h5py opens `a`. External links
+  are not opened. A file Baryon writes has no links of these kinds.
 
 ## Not built yet
 
-The mode `"a"`, which decision 0052 does not offer yet, comes later. A `...` beside another
-index, a second hard link to an object and soft links come later too, as
+The mode `"a"`, which decision 0052 does not offer yet, comes later. Objects below a link that
+loops back and the files external links name come later too, as
 [the differences from h5py](#differences-from-h5py) say. Datasets of strings,
 compound types, enums, references and variable-length data, external and virtual datasets, the
 szip, LZF and Blosc filters, an extensible array's paged blocks (past about 100,000 chunks along

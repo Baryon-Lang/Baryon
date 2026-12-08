@@ -85,13 +85,17 @@ impl<'db> Builder<'db> {
 
     /// The four `int` words of each subscript item in `items`, as the runtime reads them: `0`
     /// and the index for an integer, `1` and the start, stop and step for a slice, with
-    /// `i64::MIN` for a part the program left out.
+    /// `i64::MIN` for a part the program left out, and `2` for `...`, which only an HDF5
+    /// dataset's subscript takes.
     pub(crate) fn subscript_words(&mut self, items: &[Option<NodeId>]) -> Vec<Argument<'db>> {
         let int = self.int_type();
         let left_out = || Operand::Constant(Constant::integer(int, i128::from(i64::MIN)));
         let mut words = Vec::with_capacity(items.len() * 4);
         for &item in items.iter().flatten() {
-            if self.tree.kind(item) == SyntaxKind::Slice {
+            if self.tree.kind(item) == SyntaxKind::Ellipsis {
+                words.push(Operand::Constant(Constant::integer(int, 2)));
+                words.extend([left_out(), left_out(), left_out()]);
+            } else if self.tree.kind(item) == SyntaxKind::Slice {
                 words.push(Operand::Constant(Constant::integer(int, 1)));
                 for role in [Role::Lower, Role::Upper, Role::Step] {
                     let part = self.tree.child(item, role);

@@ -7,58 +7,7 @@ use super::{
 use crate::known::{KnownMismatch, assert_oracle_results};
 
 /// Known mismatches in `groups_and_links_match_h5py`.
-const KNOWN_GROUPS: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "latest.root_keys",
-        roadmap: "1.9.606",
-        summary: "root.keys() drops hard link z_hard_grp (1.9.606) and all soft links soft_dangling/soft_dset/soft_grp (1.9.607)",
-    },
-    KnownMismatch {
-        case: "latest.hard_dset",
-        roadmap: "1.9.606",
-        summary: "alphabetically earlier hard link a_hard_early causes target_grp/target_dset lookup to raise KeyError",
-    },
-    KnownMismatch {
-        case: "latest.hard_late",
-        roadmap: "1.9.606",
-        summary: "alphabetically later hard link z_hard_late is dropped by global address deduplication and raises KeyError",
-    },
-    KnownMismatch {
-        case: "latest.soft_dset",
-        roadmap: "1.9.607",
-        summary: "soft links to datasets are skipped during file walk and raise KeyError",
-    },
-    KnownMismatch {
-        case: "latest.soft_grp",
-        roadmap: "1.9.607",
-        summary: "soft links to groups are skipped during file walk and raise KeyError",
-    },
-    KnownMismatch {
-        case: "earliest.root_keys",
-        roadmap: "1.9.606",
-        summary: "root.keys() drops hard link z_hard_grp (1.9.606) and all soft links soft_dangling/soft_dset/soft_grp (1.9.607)",
-    },
-    KnownMismatch {
-        case: "earliest.hard_dset",
-        roadmap: "1.9.606",
-        summary: "alphabetically earlier hard link a_hard_early causes target_grp/target_dset lookup to raise KeyError",
-    },
-    KnownMismatch {
-        case: "earliest.hard_late",
-        roadmap: "1.9.606",
-        summary: "alphabetically later hard link z_hard_late is dropped by global address deduplication and raises KeyError",
-    },
-    KnownMismatch {
-        case: "earliest.soft_dset",
-        roadmap: "1.9.607",
-        summary: "soft links to datasets are skipped during file walk and raise KeyError",
-    },
-    KnownMismatch {
-        case: "earliest.soft_grp",
-        roadmap: "1.9.607",
-        summary: "soft links to groups are skipped during file walk and raise KeyError",
-    },
-];
+const KNOWN_GROUPS: &[KnownMismatch] = &[];
 
 /// Baryon test body for [`groups_and_links_match_h5py`].
 const GROUPS_BODY: &str = r#"
