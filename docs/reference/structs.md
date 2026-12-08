@@ -194,7 +194,11 @@ def main():
 
 Two structs may hold each other the same way, such as a `Team` with `members: list[Person]` and
 a `Person` with `team: Team | None`. Dropping the outermost value frees every value inside it,
-however deep, and `print` writes the whole structure, as a dataclass's `repr` does.
+and `print` writes the whole structure, as a dataclass's `repr` does. A chain of links through
+a struct's own `T | None` field, such as a linked list, is freed in a loop, so a list of a
+million links drops as safely as one of three. Nesting through a `list` or a `dict`, as a tree
+does, takes one stack frame per level to drop and to print: a few hundred thousand levels can
+overflow the stack, where a tree a few thousand levels deep is fine.
 
 A struct cannot hold itself by value, as a field, a tuple's item, a `Fixed` array's element or
 a union's member: it would contain a whole copy of itself, which contains another, without end.

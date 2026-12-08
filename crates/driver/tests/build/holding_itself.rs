@@ -42,6 +42,61 @@ fn structs_that_hold_themselves_build_and_free_what_they_hold() {
     assert_eq!(String::from_utf8_lossy(&ran.stdout), EXPECTED);
 }
 
+/// A linked list of a million links, and one whose links have `__del__`, are freed at the end
+/// of `main` without one stack frame per link: the drop walks the chain in a loop. Before, the
+/// drop recursed once per link and overflowed the 8 MB stack from about 200,000 links. Each
+/// `__del__` runs once, front to back, and sees its own `next`. Not under Valgrind, which would
+/// take minutes on a million allocations; the program above checks the same drop under it.
+#[test]
+fn a_million_links_are_dropped_in_a_loop() {
+    let directory = package("holding-itself-deep", &[("main.byn", DEEP)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output().unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "n999999\n1000000\ndel 1000000 999999\ndel 750000 749999\ndel 500000 499999\n\
+         del 250000 249999\ndel 0 none\n"
+    );
+}
+
+/// The program of [`a_million_links_are_dropped_in_a_loop`].
+const DEEP: &str = "\
+class Link(Struct):
+    name: str
+    next: Link | None
+
+
+class Noisy(Struct):
+    value: int
+    next: Noisy | None
+
+    def __del__(self: InOut[Self]):
+        if self.value % 250000 == 0:
+            print(f\"del {self.value} {following(self)}\")
+
+
+def following(noisy: Noisy) -> str:
+    match noisy.next:
+        case None:
+            return \"none\"
+        case after:
+            return f\"{after.value}\"
+
+
+def main():
+    head = Link(\"start\", None)
+    for i in range(1000000):
+        head = Link(f\"n{i}\", head)
+    print(head.name)
+    noisy = Noisy(0, None)
+    for i in range(1, 1000001):
+        noisy = Noisy(i, noisy)
+    print(noisy.value)
+";
+
 /// What [`PROGRAM`] prints, as Python prints the same values.
 const EXPECTED: &str = "10 Node(value=1, kids=[Node(value=2, kids=[]), Node(value=3, kids=[Node(value=4, kids=[])])])\n2 c7\n5\n4 Link(name='n2', next=Link(name='n1', next=Link(name='n0', next=Link(name='a7', next=None))))\nn2 none\nx7\nPerson(name='bo7', team=Team(name='sub7', members=[]))\ndel 2\ndel 3\ncut\n4 z7\ndel 1\n";
 

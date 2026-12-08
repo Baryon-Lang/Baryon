@@ -253,14 +253,10 @@ impl<'db> Function<'_, '_, 'db> {
                 self.drop_hdf5_writer(address);
                 Ok(())
             }
-            // A struct that holds itself is dropped by a function of its own, which calls itself
-            // for the structs inside (decision 0076).
+            // A struct that holds itself is dropped by functions of its own, which walk a chain
+            // of links in a loop (the `chains` module, decision 0076).
             TypeKind::Struct(_) if types::holds_itself(self.types.db, ty, self.types.declared) => {
-                let drop = self.outlined("drop", ty, "ptr %value", &mut |function| {
-                    function.drop_fields("%value", ty)
-                })?;
-                self.line(&format!("call void {drop}(ptr {address})"));
-                Ok(())
+                self.drop_holding_itself(address, ty)
             }
             TypeKind::Tuple(_) | TypeKind::Struct(_) => self.drop_fields(address, ty),
             TypeKind::Optional(value) if self.types.boxed(ty) => {
