@@ -39,6 +39,13 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   inside the piece. SciPy 1.18 returns NaN there; Baryon returns the limit, which is `inf` or
   `-inf` by the sign of the highest non-zero coefficient, or that piece's constant
   (roadmap 1.9.185).
+- Fixed: a number added into a `Fixed` element of an array listed in `accumulate=`, such as
+  `v[j] += 1.0` for a `Vec3`, adds into every lane. The build stopped with a clang error on
+  invalid LLVM IR. Found by Neon's bug scan
+  ([Parallel loops](docs/reference/parallel-loops.md), roadmap 1.9.140).
+- Fixed: a slice passed as an `InOut` argument no longer leaks its copy when a later argument
+  of the same call raises, as in `bump(x[1:20], fail(1))`. Found by the 0.4.0 bug scan
+  ([Slices](docs/reference/values-and-references.md#slices), roadmap 1.9.142).
 - Fixed: a `prange` loop that reuses a name an earlier `prange` loop assigned, such as a
   second `for i in prange(n):`, runs its body. The second loop's body was left unreachable:
   it crashed in a debug build and did nothing in a release build. Assigning such a name in
@@ -527,6 +534,20 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   (roadmap 1.9.105).
 - `fillna` with text, `names.fillna(f"?{n}")` or `df.fillna(s)`, no longer leaks the text,
   and a variable passed to it can still be read after (roadmap 1.9.135).
+- `a.unchecked[i]` is the element `a[i]` to the exclusivity and parallel-loop checks:
+  `f(v[0], v.unchecked[0])` with an `InOut` parameter is now a compile error, where release
+  builds miscompiled it; `.unchecked` on a list is a compile error naming the type, where it
+  freed a string twice or failed with an internal message (roadmap 1.9.143 and 1.9.144).
+- The file of `with open(...) as f:` is held by its block: closing, moving or assigning `f`
+  in the block, or using it after, is a compile error; before, it freed the file twice or wrote
+  through freed memory (roadmap 1.9.190).
+- A bare `raise` after the `except` block moved its error, or a field of it, is the compile
+  error `raise e` gets; before, the caller's handler read freed memory. A bare `raise` after the
+  block assigns its error's name a new value is a compile error too, where it raised the new
+  value (roadmap 1.9.147).
+- A field reached through an embedded struct, `o.items` with `inner: Embed[Inner]`, is the same
+  place as `o.inner.items` to every check, so `grow(o.inner, o.items[4])` is a compile error
+  where it read freed memory (roadmap 1.9.148).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

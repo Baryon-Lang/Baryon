@@ -19,6 +19,10 @@
 //! is neither a number nor an array variable, field or slice, such as `0.5 * f`, is computed
 //! into a new array first, which costs an allocation per add.
 //!
+//! A number added into a `Fixed` element, `v[j] += 1.0`, adds into each of its lanes: one
+//! `Accumulate` per lane at constant indices, as the backend adds a single lane for
+//! `v[j][2] += 1.0`.
+//!
 //! The checker already allows nothing else on an accumulated array inside the loop: no read, no
 //! `=`, no call, and it lists only variables and their fields. Not lowered yet: the whole array
 //! as the target of the add.
@@ -154,6 +158,10 @@ impl<'db> Builder<'db> {
         if !indexed || matches!(ty.kind(self.db), TypeKind::Array { .. }) {
             return self.unsupported(statement, "adding into a whole accumulated array");
         }
+        if let Some((scalar, lengths)) = self.broadcast_lanes(ty, self.ty(value)) {
+            let value = self.operand_as(value, scalar);
+            return self.accumulate_lanes(&place, operator, &lengths, &value, statement);
+        }
         let value = self.operand_as(value, ty);
         self.push(
             StatementKind::Accumulate {
@@ -163,6 +171,60 @@ impl<'db> Builder<'db> {
             },
             statement,
         );
+    }
+
+    /// The scalar type and lengths of `element` when a value of type `value` added into it is
+    /// broadcast: `element` is a `Fixed` array and the value a number, as in `v[j] += 1.0`.
+    fn broadcast_lanes(
+        &self,
+        element: Type<'db>,
+        value: Type<'db>,
+    ) -> Option<(Type<'db>, Vec<u64>)> {
+        match element.kind(self.db) {
+            TypeKind::Fixed { element, shape } if !self.is_array(value) => {
+                Some((*element, shape.lengths().to_vec()))
+            }
+            _ => None,
+        }
+    }
+
+    /// Adds the number `value` into every lane of the `Fixed` element at `place`, whose lengths
+    /// are `lengths`: one `Accumulate` per lane, at constant indices, in row-major order. A
+    /// single `Accumulate` of the number would hand the backend a number where it adds a whole
+    /// `Fixed` value (roadmap 1.9.140).
+    fn accumulate_lanes(
+        &mut self,
+        place: &Place,
+        operator: AccumulateOperator,
+        lengths: &[u64],
+        value: &Operand<'db>,
+        statement: NodeId,
+    ) {
+        let int = self.int_type();
+        let lanes: u64 = lengths.iter().product();
+        for lane in 0..lanes {
+            let mut rest = lane;
+            let mut indices = vec![Local::new(0); lengths.len()];
+            for (slot, &length) in indices.iter_mut().zip(lengths).rev() {
+                let index = self.temporary(int, statement);
+                let position = i128::from(rest % length.max(1));
+                self.assign(
+                    Place::from(index),
+                    Rvalue::Use(Operand::Constant(mir::Constant::integer(int, position))),
+                    statement,
+                );
+                *slot = index;
+                rest /= length.max(1);
+            }
+            self.push(
+                StatementKind::Accumulate {
+                    place: place.clone().project(Projection::Index(indices)),
+                    operator,
+                    value: value.clone(),
+                },
+                statement,
+            );
+        }
     }
 }
 
@@ -194,7 +256,9 @@ impl<'db> Builder<'db> {
             })
             .collect();
         let right_type = self.ty(value);
-        let right = self.accumulated_value(value, element, &lengths, statement);
+        let broadcast = self.broadcast_lanes(element, right_type);
+        let converted = broadcast.as_ref().map_or(element, |(scalar, _)| *scalar);
+        let right = self.accumulated_value(value, converted, &lengths, statement);
         let right_element = self.element(right_type);
         self.loop_nest(
             &lengths,
@@ -249,9 +313,13 @@ impl<'db> Builder<'db> {
                         builder.convert(Operand::Copy(at), right_element, element, statement)
                     }
                 };
+                let place = base.clone().project(Projection::Index(indices));
+                if let Some((_, lanes)) = &broadcast {
+                    return builder.accumulate_lanes(&place, operator, lanes, &value, statement);
+                }
                 builder.push(
                     StatementKind::Accumulate {
-                        place: base.clone().project(Projection::Index(indices)),
+                        place,
                         operator,
                         value,
                     },
