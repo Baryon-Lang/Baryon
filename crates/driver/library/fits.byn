@@ -177,8 +177,10 @@ def _get_bool_or(header: Header, key: str, default: bool) -> Raises[bool, KeyErr
 
 def _set(header: InOut[Header], key: str, value: str, comment: str, commented: bool):
     """Sets the card `key` to the formatted `value`, as AstroPy does: in its place when there is
-    one, keeping its comment unless `commented`, else as a new card at the end. The value is
-    written from column 11, after `= `, then ` / comment` when there is a comment."""
+    one, keeping its comment unless `commented`, else as a new card after the last card that is
+    not commentary (`COMMENT`, `HISTORY` or no keyword), taking the place of a blank card at
+    the end when there is one. The value is written from column 11, after `= `, then
+    ` / comment` when there is a comment."""
     index = _index(header, key)
     kept = comment.copy()
     if index >= 0 and not commented:
@@ -188,8 +190,18 @@ def _set(header: InOut[Header], key: str, value: str, comment: str, commented: b
         card = card + " / " + kept
     if index >= 0:
         header._cards[index] = card
-    else:
-        header._cards.append(card)
+        return
+    at = len(header._cards)
+    while at > 0 and _keyword(header._cards[at - 1]) in ["", "COMMENT", "HISTORY"]:
+        at -= 1
+    header._cards.append(card.copy())
+    last = len(header._cards) - 1
+    if at < last:
+        for place in range(last, at, -1):
+            header._cards[place] = header._cards[place - 1].copy()
+        header._cards[at] = card
+        if header._cards[last].strip() == "":
+            header._cards.pop()
 
 
 def _str_text(value: str) -> str:

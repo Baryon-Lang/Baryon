@@ -207,7 +207,7 @@ as AstroPy's are; keywords match in any case.
 | `header[key]` | the type the context needs | the card's value, as a `str`, an `int`, a `float` or a `bool` |
 | `header.get(key, default)` | the type of `default` | the card's value, or `default` when there is no card `key` |
 | `key in header`, `key not in header` | `bool` | whether there is a card `key` |
-| `header[key] = value` | | sets the card's value, keeping its comment, or adds the card at the end |
+| `header[key] = value` | | sets the card's value, keeping its comment, or adds the card before the commentary cards at the end, as AstroPy does |
 | `header[key] = (value, comment)` | | sets the card's value and comment |
 
 - **A value's type comes from where it goes**, since a card can hold text, an integer, a float

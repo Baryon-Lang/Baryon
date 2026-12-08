@@ -284,7 +284,7 @@ the Fortran version, and edits in VS Code with live diagnostics; all four test s
 | 1.9.163 | Skip a line of only spaces and tabs in `read_csv`, as pandas does, rather than read it as a row (issue #832) | 0.05 | — | Done | Claude | [#PRNUM](https://github.com/Baryon-Lang/Baryon/pull/PRNUM) |
 | 1.9.164 | Read a Parquet decimal column stored as bytes in `DELTA_BYTE_ARRAY`, which pyarrow writes when asked, and say so in the reference (issue #833) | 0.05 | — | Done | Claude | [#PRNUM](https://github.com/Baryon-Lang/Baryon/pull/PRNUM) |
 | 1.9.165 | Unpack a NetCDF variable with an `f4` `scale_factor` and an `f8` `add_offset` as `netCDF4` does, each step in the precision NumPy gives it (issue #834) | 0.05 | — | Done | Claude | [#PRNUM](https://github.com/Baryon-Lang/Baryon/pull/PRNUM) |
-| 1.9.166 | FITS: `writeto` moves `BSCALE`/`BZERO` after commentary cards, and an `f32` read quiets signalling NaNs (issue #835) | 0.05 | — | Planned | — | — |
+| 1.9.166 | Write FITS `BSCALE`, `BZERO` and a new header card before the commentary cards at the header's end, dropping blank cards as AstroPy does, and read an `f32` image without quieting signalling NaNs (issue #835) | 0.05 | — | Done | Claude | [#PRNUM](https://github.com/Baryon-Lang/Baryon/pull/PRNUM) |
 | 1.9.167 | `b = x or b`, `b = x and b` and `b = lo < x < f(b)` read the target after overwriting it (issue #836) | 0.05 | — | Planned | — | — |
 | 1.9.168 | `z = complex(z.imag, z.real)` reads the real part after overwriting it (issue #837) | 0.05 | — | Planned | — | — |
 | 1.9.169 | Keyword arguments and `xs[i()] = v()` are evaluated in a different order than Python's (issue #838) | 0.05 | — | Planned | — | — |
