@@ -3,6 +3,7 @@
 //! of an element store before the element's index.
 
 use super::examples::prints;
+use std::process::Command;
 
 /// Each `take` returns one more than the last, so the order of the calls shows in the values.
 const PROGRAM: &str = "\
@@ -46,4 +47,61 @@ fn arguments_and_element_stores_run_left_to_right() {
 [0. 0. 1. 0.]
 ";
     prints("evaluation_order", PROGRAM, expected).unwrap();
+}
+
+/// `d.get(k, default)` and `d.pop(k, default)` compute `default` whether or not `k` is there,
+/// as Python computes every argument before the call (roadmap 1.9.171, issue #840); an owning
+/// default that is not used is freed, which the program shows under Valgrind where there is
+/// one.
+const DEFAULTS: &str = "\
+def noisy(n: i64) -> i64:
+    print(\"evaluated\", n)
+    return n
+
+
+def label(n: i64) -> str:
+    print(\"label\", n)
+    return f\"none {n}\"
+
+
+def main():
+    d = {\"a\": 1}
+    print(d.get(\"a\", noisy(4)))
+    print(d.pop(\"a\", noisy(2)))
+    print(d.get(\"a\", noisy(3)))
+    names = {\"x\": \"kept\", \"y\": \"gone\"}
+    spare = f\"spare {len(names)}\"
+    print(names.get(\"x\", spare))
+    print(names.pop(\"y\", label(5)))
+    print(names.pop(\"z\", label(6)))
+";
+
+#[test]
+fn dict_defaults_are_always_computed() {
+    let directory = super::package("dict_defaults", &[("main.byn", DEFAULTS)]).unwrap();
+    let (output, program) = super::baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", super::stderr(&output));
+    let there = Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let mut command = if there {
+        let mut command = Command::new("valgrind");
+        command.args([
+            "--quiet",
+            "--error-exitcode=99",
+            "--leak-check=full",
+            "--errors-for-leak-kinds=definite",
+        ]);
+        command.arg(&program);
+        command
+    } else {
+        Command::new(&program)
+    };
+    let ran = command.output().unwrap();
+    assert_eq!(super::stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "evaluated 4\n1\nevaluated 2\n1\nevaluated 3\n3\nkept\nlabel 5\ngone\nlabel 6\nnone 6\n"
+    );
 }
