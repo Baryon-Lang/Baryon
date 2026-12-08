@@ -16,28 +16,7 @@ use std::process::Command;
 const KNOWN_QR: &[KnownMismatch] = &[];
 
 /// Known mismatches in `svd_matches_oracle`.
-const KNOWN_SVD: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "svd.f64_scale_huge",
-        roadmap: "1.9.754",
-        summary: "unscaled Jacobi alpha*beta overflows at 1e155 and yields NaN",
-    },
-    KnownMismatch {
-        case: "svd.f64_scale_tiny",
-        roadmap: "1.9.754",
-        summary: "unscaled Jacobi dot products underflow into subnormals losing 8 digits",
-    },
-    KnownMismatch {
-        case: "svd.f32_scale_huge",
-        roadmap: "1.9.754",
-        summary: "unscaled f32 alpha*beta overflows at 1e10 skipping Jacobi rotations",
-    },
-    KnownMismatch {
-        case: "svd.f32_scale_tiny",
-        roadmap: "1.9.754",
-        summary: "unscaled f32 dot products underflow to 0.0 returning zero singular values",
-    },
-];
+const KNOWN_SVD: &[KnownMismatch] = &[];
 
 /// Emits Baryon calls for all `qr` cases in `decompositions.json`.
 fn emit_qr_body(out: &mut String, arrays: &Value, cases: &[Value]) -> Result<(), String> {

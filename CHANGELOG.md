@@ -13,7 +13,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   such as `diag([1e200, 1e200, 1e-200, 1e-200])`, gives its true value, 1.0, as NumPy's does.
   `linalg.qr` of a column whose entries are below about 1e-162 or above 1e154 (1e-23 and 1e19
   in `f32`) factors it instead of skipping it or giving NaN: its length is summed scaled by a
-  power of two, as LAPACK's is. Found by Neon's `linalg` oracle suite (roadmap 1.9.192).
+  power of two, as LAPACK's is. `linalg.svd` and `svdvals` of a matrix above about 1e72 or
+  below 1e-72 (3e7 and 3e-8 in `f32`) scale it first, so their rotations no longer overflow or
+  lose digits. Found by Neon's `linalg` oracle suite (roadmap 1.9.192).
 - Fixed six `linalg` edge cases found by Neon's `linalg` oracle suite: `eig` and `eigvals` of a
   matrix with an entry near the largest float no longer loop forever, and scale it first as
   LAPACK does, so its eigenvalues are right; `eig` of a zero matrix

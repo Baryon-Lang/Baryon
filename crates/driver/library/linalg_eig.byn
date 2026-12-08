@@ -5,7 +5,7 @@ program cannot import this file.
 """
 
 from math import fabs, hypot, isfinite, sqrt
-from linalg_common import LinAlgError, epsilon, split_exponent, times_power_of_two
+from linalg_common import LinAlgError, scaling_power, times_power_of_two
 from linalg_schur import schur
 
 
@@ -124,7 +124,7 @@ def _eigen_parts[T: Float](
             if not isfinite(a[i, j]):
                 raise LinAlgError("Array must not contain infs or NaNs")
     h = a.copy()
-    power = _scaling_power(h)
+    power = scaling_power(h, 458, 39)
     if power != 0:
         for i in range(n):
             for j in range(n):
@@ -140,28 +140,6 @@ def _eigen_parts[T: Float](
         real[i] = times_power_of_two(real[i], power)
         imaginary[i] = times_power_of_two(imaginary[i], power)
     return scale, v, real, imaginary
-
-
-def _scaling_power[T: Float](a: Array[T, 2]) -> int:
-    """The power of two `eig` divides `a` by first, as LAPACK's `geev` scales: 0 while the
-    largest entry lies between 2⁻⁴⁵⁸ and 2⁴⁵⁸ (2⁻³⁹ and 2³⁹ in `f32`), the square roots of the
-    type's range less its digits, where the QR iteration's products cannot overflow or
-    underflow; otherwise the largest entry's own power, which brings it to [1, 2). Scaling by a
-    power of two is exact, and the eigenvalues are scaled back.
-    """
-    largest: T = 0.0
-    for i in range(a.shape[0]):
-        for j in range(a.shape[1]):
-            largest = max(largest, fabs(a[i, j]))
-    if largest == 0.0:
-        return 0
-    _, power = split_exponent(largest)
-    limit = 458
-    if epsilon(largest) > 1e-10:
-        limit = 39
-    if power > limit or power < -limit:
-        return power
-    return 0
 
 
 def _balance[T: Float](a: InOut[Array[T, 2]]) -> Array[T, 1]:

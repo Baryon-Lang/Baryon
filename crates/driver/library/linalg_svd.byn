@@ -4,7 +4,7 @@ cannot import this file.
 """
 
 from math import copysign, fabs, isfinite, sqrt
-from linalg_common import LinAlgError, epsilon
+from linalg_common import LinAlgError, epsilon, scaling_power, times_power_of_two
 
 
 def svd[T: Float](
@@ -19,8 +19,10 @@ def svd[T: Float](
     wide, until every pair of columns is orthogonal to working precision: each sweep costs about
     3mn² multiply-adds, and 6 to 10 sweeps are typical. Its error is small relative to the largest
     singular value, as LAPACK's is. A singular vector's sign is the algorithm's, and
-    can differ from NumPy's. Raises `LinAlgError("SVD did not converge")` after 60 sweeps, or
-    when an entry is infinite or NaN.
+    can differ from NumPy's. A matrix whose largest entry is above 2²⁴⁰ or below 2⁻²⁴⁰ (2²⁵ and
+    2⁻²⁵ in `f32`) is first divided by a power of two, so the rotations neither overflow nor
+    underflow, and `s` is multiplied back. Raises `LinAlgError("SVD did not converge")` after 60
+    sweeps, or when an entry is infinite or NaN.
     """
     m = a.shape[0]
     n = a.shape[1]
@@ -41,6 +43,11 @@ def svd[T: Float](
                 work[i, j] = a[i, j]
             else:
                 work[j, i] = a[i, j]
+    power = scaling_power(work, 240, 25)
+    if power != 0:
+        for i in range(columns):
+            for j in range(rows):
+                work[i, j] = times_power_of_two(work[i, j], -power)
     v = Array.zeros((columns, columns), T)
     for i in range(columns):
         v[i, i] = 1.0
@@ -56,7 +63,7 @@ def svd[T: Float](
         for row in range(rows):
             norm += work[column, row] * work[column, row]
         norm = sqrt(norm)
-        s[position] = norm
+        s[position] = times_power_of_two(norm, power)
         for row in range(rows):
             if norm > 0.0:
                 left[position, row] = work[column, row] / norm

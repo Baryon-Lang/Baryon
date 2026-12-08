@@ -1,5 +1,6 @@
 """Internal file of `linalg` (decision 0040): what its other files share, the error every
-function raises, the machine epsilon of a float type and the power-of-two scaling `det` uses.
+function raises, the machine epsilon of a float type and the power-of-two scaling `det`,
+`eig` and `svd` use.
 `linalg` re-exports `LinAlgError` (decision 0062); a program cannot import this file.
 """
 
@@ -74,3 +75,26 @@ def times_power_of_two[T: Float](x: T, e: int) -> T:
         result /= 2.0
         exponent += 1
     return result
+
+
+def scaling_power[T: Float](a: Array[T, 2], limit: int, narrow_limit: int) -> int:
+    """The power of two to divide `a` by before an iteration whose products would overflow or
+    underflow, as LAPACK's drivers scale: 0 while `a`'s largest entry lies between 2⁻ˡⁱᵐⁱᵗ and
+    2ˡⁱᵐⁱᵗ (`narrow_limit` for `f32`), otherwise that entry's own power, which brings it to
+    [1, 2). Scaling by a power of two is exact, so a matrix in range keeps its bits. `eig` uses
+    458 and 39, the square roots of each type's range less its digits; `svd`, whose rotation
+    test multiplies four entries, 240 and 25.
+    """
+    largest: T = 0.0
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            largest = max(largest, fabs(a[i, j]))
+    if largest == 0.0:
+        return 0
+    _, power = split_exponent(largest)
+    bound = limit
+    if epsilon(largest) > 1e-10:
+        bound = narrow_limit
+    if power > bound or power < -bound:
+        return power
+    return 0
