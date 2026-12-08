@@ -125,6 +125,10 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   costs one more sort of a number for each group and a copy of the reduced columns. A key
   of `str` is in the order of Python's `<`, by code point, and texts are one group only
   when exactly equal.
+- **`0.0` and `-0.0` are one group**, as in pandas, since the two are equal. The group's
+  key is the zero met first in the frame. pandas usually shows the same one, but the sign
+  it shows is not promised, so a key may print as `0.0` in one and `-0.0` in the other
+  (roadmap 1.9.189). The same holds for the rows of `value_counts`.
 - **A column of `str` has seven of the reductions**: `count`, `size` and `nunique`, each
   an `i64`, and `first`, `last`, `min` and `max`, which give a `str`, the smallest and
   largest by `<`. The
@@ -453,6 +457,10 @@ With the prices 189.5, 410.0, 191.0 and 20.0 and the volumes 100, 250, 50 and 10
   ([Columns](dataframes.md#columns)). A column with no values has the count 0 and NaN for the rest.
 - **A quartile between two values is taken on the line between them**, as pandas and
   NumPy's `percentile` take it.
+- **A column holding both `0.0` and `-0.0` may print a zero with the other sign** in
+  `min`, `max` or a quartile. The two are equal, so which one a sort puts first, and which
+  one `min` and `max` return ([the tie rule](array-methods.md#methods)), is a choice; Baryon and
+  NumPy choose differently. The numbers are the same (roadmap 1.9.189).
 - **The frame is read, not taken.**
 - **`percentiles=` chooses the percentiles shown** in place of the three quartiles:
   `df.describe(percentiles=[0.1, 0.9])` has the rows `10%` and `90%`, and no `50%` unless

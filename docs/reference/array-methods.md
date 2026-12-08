@@ -37,7 +37,10 @@ set.
 `a.min()` and `a.max()` of an empty array panic, since there is no smallest element of none;
 NumPy raises `ValueError`. If any element is a float NaN, the result is NaN, as `numpy.min`
 gives. Python's `min(x, y)` of two numbers keeps its own rule instead: it returns `y` only when
-`y < x`.
+`y < x`. When `0.0` and `-0.0` tie for the smallest or largest, `a.min()` and `a.max()`, and
+their axis forms, return the one met first. NumPy's choice depends on which SIMD path it runs
+and is often the last one, so the sign of a zero result can differ from NumPy's; the two zeros
+compare equal (roadmap 1.9.186).
 
 `a.dot(b)` of two `Array`s of different lengths panics, as whole-array arithmetic does:
 
@@ -201,6 +204,19 @@ how much rounding error it collects. `a.sum()` of floats fixes the order: NumPy'
 so the result has the same bits as `numpy.sum` of the same array. Rounding error grows with the
 logarithm of the length rather than the length, at the same cost as adding one element at a time.
 
+The bits match NumPy's for an array in its own memory order, a forward-stepped view of one, and
+a sum along one axis. NumPy picks its order from the memory layout, and Baryon from the shape,
+so three kinds of view match NumPy only to rounding, as accurate but not always to the last bit
+(roadmap 1.9.216):
+
+- a sum along several axes when one of the kept axes has length 1, and a whole sum of a stepped
+  view that leaves an axis of length 1, such as `a[:, ::2].sum()` of shape `(5000, 3)`;
+- the whole sum of a transposed view, `m.T.sum()`, which NumPy adds in memory order;
+- a reversed view of rank 2 or more with over 8,192 elements, such as `m[::-1, :].sum()`, which
+  NumPy adds in chunks of its 8,192-element buffer.
+
+`mean`, `var` and `std` of the same views differ from NumPy's with their sums.
+
 The elements are taken in row-major order (decision 0008) as one run of `n` values, and summed by
 this tree, written in Python:
 
@@ -346,14 +362,15 @@ once:
 error: axis 0 is named twice
 ```
 
-A float sum along several axes has the bits of `numpy.sum(a, axis=(...))`, which adds in an
-order of its own. The reduced axes at the end of the shape, those that include the last axis and
-run back from it without a gap, span one block of memory each time, and each block is summed by
-the pairwise tree of [`a.sum()`](#the-order-sum-adds-in). Each result then starts at `0.0`, and
-the block sums, or the elements when the last axis is kept, are added into it one at a time in
-row-major order. So `a.sum(axis=(0, 2))` is not always `a.sum(axis=2).sum(axis=0)` to the last
-bit, in NumPy or here. `mean`, `var` and `std` use these sums and divide by the number of
-elements reduced. Cost: one pass over the array, as for one axis.
+A float sum along several axes has the bits of `numpy.sum(a, axis=(...))`, which adds in an order of
+its own, unless a kept axis has length 1 ([which views differ](#the-order-sum-adds-in)). The reduced
+axes at the end of the shape, those that include the last axis and run back from it without a gap,
+span one block of memory each time, and each block is summed by the pairwise tree of
+[`a.sum()`](#the-order-sum-adds-in). Each result then starts at `0.0`, and the block sums, or the
+elements when the last axis is kept, are added into it one at a time in row-major order. So
+`a.sum(axis=(0, 2))` is not always `a.sum(axis=2).sum(axis=0)` to the last bit, in NumPy or here.
+`mean`, `var` and `std` use these sums and divide by the number of elements reduced. Cost: one pass
+over the array, as for one axis.
 
 ### Keeping the reduced axis
 

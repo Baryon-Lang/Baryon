@@ -10,28 +10,11 @@ const KNOWN_CUBIC_PPOLY_PANICS: &[KnownMismatch] = &[];
 
 /// Known differential mismatches for `BSpline`, `make_interp_spline`, `make_lsq_spline`, and
 /// `make_smoothing_spline` error panics.
-const KNOWN_BSPLINE_PANICS: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "lsq_oob_unclamped",
-        roadmap: "1.9.902",
-        summary: "make_lsq_spline checks t[len(t)-k] instead of t[len(t)-k-1], crashing in de_boor",
-    },
-    KnownMismatch {
-        case: "lsq_nc_gt_m_qr",
-        roadmap: "1.9.903",
-        summary: "make_lsq_spline qr misses m >= nc check, crashing out of bounds in _qr_solve",
-    },
-    KnownMismatch {
-        case: "sm_bad_w_len",
-        roadmap: "1.9.904",
-        summary: "make_smoothing_spline misses len(w) == n check, crashing OOB in _penalty",
-    },
-    KnownMismatch {
-        case: "sm_w_too_long",
-        roadmap: "1.9.904",
-        summary: "make_smoothing_spline misses len(w) == n check, ignoring extra weights",
-    },
-];
+const KNOWN_BSPLINE_PANICS: &[KnownMismatch] = &[KnownMismatch {
+    case: "lsq_oob_unclamped",
+    roadmap: "1.9.902",
+    summary: "make_lsq_spline checks t[len(t)-k] instead of t[len(t)-k-1], crashing in de_boor",
+}];
 
 /// Returns the expected stderr substring for a cubic/hermite/ppoly panic case.
 ///
@@ -73,6 +56,10 @@ fn expected_bspline_panic_needle<'a>(key: &str, want_msg: &'a str) -> &'a str {
         "mis_oob_base" | "lsq_oob_base" => Some("Out of bounds w/ x = "),
         "lsq_sw_norm_eq" => Some("-th leading minor not positive definite"),
         "lsq_bad_method" => Some("Unknown method ='"),
+        "lsq_nc_gt_m_qr" => Some("nc = "),
+        "sm_bad_w_len" | "sm_w_too_long" => {
+            Some("operands could not be broadcast together with shapes ")
+        }
         _ => None,
     };
     if let Some(sub) = needle {

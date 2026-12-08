@@ -108,10 +108,10 @@ fn whole_numbers_are_read_into_other_widths() {
          types_snappy.parquet: column 'c', row 9: {missing}\n\
          types_snappy.parquet: column 'q', row 14: {missing}\n\
          13821 3237196 279275416375 191\n     \
-              p      q           r    a\n\
-         0  244  61134  2797234027 -128\n\
-         1   68  19452  4128445427   45\n\
-         2  136  17218  3921280790  -67\n\
+              p      q           r     a\n\
+         0  244  61134  2797234027  -128\n\
+         1   68  19452  4128445427    45\n\
+         2  136  17218  3921280790   -67\n\
          None 50223 None 63\n"
     );
     assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);

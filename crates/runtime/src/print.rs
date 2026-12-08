@@ -10,7 +10,8 @@
 //! text for `print(..., file=f)`, which then writes it to the file in one piece ([`captured`]).
 //!
 //! A float prints as Python's `repr` writes it: the fewest digits that read back as the same
-//! value, `.0` on a whole number, and an exponent below `1e-4` and from `1e16` up.
+//! value, `.0` on a whole number, and an exponent below `1e-4` and from `1e16` up. An `f32`
+//! prints as `NumPy`'s `str` writes a `float32`, with an exponent from `1e6` up instead.
 //!
 //! Output goes through Rust's standard output, which holds a line until it ends and then writes
 //! it, so a program that prints many lines makes one system call per line. What is held when
@@ -120,6 +121,24 @@ pub(crate) fn bool(value: bool) -> &'static str {
 /// writes `d.ddde±XX` when the decimal exponent `X` is below -4 or at least 16, with at least
 /// two exponent digits, and plain digits otherwise, with `.0` after a whole number.
 pub(crate) fn float(shortest: &str) -> String {
+    place(shortest, |exponent| !(-4..16).contains(&exponent))
+}
+
+/// `value` as `NumPy`'s `str` writes an `f32` scalar, where `print` of a `numpy.float32` goes:
+/// the same shortest digits as [`float`], from `shortest`, its `{:e}` form, but in exponent form
+/// when the value is below `1e-4` or from `1e6` up, so `f32(-2147483648)` prints
+/// `-2.1474836e+09`, not `-2147483600.0` with digits the value does not hold (roadmap 1.9.188).
+/// `NumPy` compares the value itself, so `f32(1e-4)`, just below `1e-4`, prints `1e-04`.
+pub(crate) fn float32(value: f32, shortest: &str) -> String {
+    let magnitude = f64::from(value.abs());
+    let scientific = value != 0.0 && !(1e-4..1e6).contains(&magnitude);
+    place(shortest, |_| scientific)
+}
+
+/// `shortest`, a float's `{:e}` form, written as `d.ddde±XX`, with at least two exponent
+/// digits, where `scientific` says so for its decimal exponent `X`, and as plain digits with `.0`
+/// after a whole number otherwise. `inf` and `NaN` are written `inf` and `nan`.
+fn place(shortest: &str, scientific: impl Fn(i32) -> bool) -> String {
     let (sign, unsigned) = match shortest.strip_prefix('-') {
         Some(rest) => ("-", rest),
         None => ("", shortest),
@@ -133,7 +152,7 @@ pub(crate) fn float(shortest: &str) -> String {
     };
     let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
     let mut text = String::from(sign);
-    if !(-4..16).contains(&exponent) {
+    if scientific(exponent) {
         let (first, rest) = digits.split_at(1);
         text.push_str(first);
         if !rest.is_empty() {
@@ -167,7 +186,8 @@ pub(crate) fn float(shortest: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{bool, captured, float, quoted, write};
+    use super::{bool, captured, float, float32, quoted, write};
+    use crate::shortest::shortest;
 
     #[test]
     fn stream_three_holds_text_until_it_is_taken() {
@@ -230,6 +250,30 @@ mod tests {
     fn f32_values_print_their_own_shortest_digits() {
         assert_eq!(float(&format!("{:e}", 0.1_f32)), "0.1");
         assert_eq!(float(&format!("{:e}", 16_777_216_f32)), "16777216.0");
+    }
+
+    /// Each `f32` with the text `print(numpy.float32(value))` gives, `NumPy` 2.5.
+    #[test]
+    fn f32_values_print_where_numpy_puts_the_point() {
+        let numpy: [(f32, &str); 14] = [
+            (-2_147_483_648.0, "-2.1474836e+09"),
+            (1_234_567.0, "1.234567e+06"),
+            (1_000_000.0, "1e+06"),
+            (999_999.0, "999999.0"),
+            (999_999.9, "999999.9"),
+            (123_456.0, "123456.0"),
+            (1e20, "1e+20"),
+            (0.1, "0.1"),
+            (0.000_123_45, "0.00012345"),
+            (1e-4, "1e-04"),
+            (1e-5, "1e-05"),
+            (0.0, "0.0"),
+            (-0.0, "-0.0"),
+            (f32::INFINITY, "inf"),
+        ];
+        for (value, text) in numpy {
+            assert_eq!(float32(value, &shortest(value)), text, "{value}");
+        }
     }
 
     #[test]
