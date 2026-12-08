@@ -2,11 +2,16 @@
 //! `accumulate=`, and the fixed tree that combines them (decisions 0013 and 0024).
 //!
 //! Every chunk of the loop gets its own copy of the array, but only of the parts it touches.
-//! The array's scalars, the numbers inside its elements, are split into blocks of
-//! [`BLOCK_BYTES`]. A chunk makes its block table the first time it adds, and a block the first
-//! time it adds into it, filled with the identity: `-0.0` for floats, `0` for integers. A block
-//! no chunk touched is therefore exactly the identity, so leaving it out of a sum changes no bits.
-//! The block size changes speed and memory, never results.
+//! The copy holds the chunk's change to each scalar, the numbers inside the array's elements,
+//! split into blocks of [`BLOCK_BYTES`]. A chunk makes its block table the first time it adds,
+//! and a block the first time it adds into it, filled with the identity: `-0.0` for floats, `0`
+//! for integers. A block no chunk touched is therefore exactly the identity, so leaving it out of
+//! a sum changes no bits. The block size changes speed and memory, never results.
+//!
+//! The change to an unsigned scalar can be negative, since `-=` is allowed, so it is held in the
+//! signed integer one width wider: `i16` for `u8` up to `i128` for `u64`. A total is then exact:
+//! only a result outside the array's type overflows, never a partial sum on the way (decision
+//! 0030). Signed and float changes have the scalar's own type.
 //!
 //! The copies combine in the reference's pairwise tree ("Reproducible reductions"): at stride
 //! `s = 1, 2, 4, ...`, copy `i` absorbs copy `i + s` for every `i` divisible by `2s`. A node of
@@ -20,6 +25,7 @@
 
 use crate::Location;
 use crate::parallel::chunk_count;
+use scalar::Scalar;
 use std::cell::UnsafeCell;
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -35,9 +41,12 @@ const _: () = assert!(
     "compiled code finds a block with a shift and a mask"
 );
 
-/// One block's storage. Words of 8 bytes keep it aligned for every scalar kind, and a boxed
-/// array is one pointer, so a block table costs 8 bytes per block.
-type Block = Box<[u64; BLOCK_BYTES / 8]>;
+/// One block's storage: words of 8 bytes, aligned to 16 for every change type, `i128` included.
+#[repr(C, align(16))]
+struct Words([u64; BLOCK_BYTES / 8]);
+
+/// One block. A box is one pointer, so a block table costs 8 bytes per block.
+type Block = Box<Words>;
 
 /// One chunk's private copy: an entry per block of the array, empty until the chunk adds into it.
 type Table = Box<[Option<Block>]>;
@@ -99,13 +108,22 @@ impl Kind {
         }
     }
 
-    /// The size of one scalar, in bytes.
+    /// The size of one scalar of the array, in bytes.
     pub(crate) fn size(self) -> usize {
         match self {
             Self::I8 | Self::U8 => 1,
             Self::I16 | Self::U16 => 2,
             Self::I32 | Self::U32 | Self::F32 => 4,
             Self::I64 | Self::U64 | Self::F64 => 8,
+        }
+    }
+
+    /// The size of one scalar's change in a private copy, in bytes: twice the scalar's for an
+    /// unsigned kind, whose change is the signed type one width wider, the scalar's otherwise.
+    pub(crate) fn change_size(self) -> usize {
+        match self {
+            Self::U8 | Self::U16 | Self::U32 | Self::U64 => 2 * self.size(),
+            _ => self.size(),
         }
     }
 }
@@ -128,62 +146,28 @@ macro_rules! with_scalar {
     };
 }
 
-/// A scalar an accumulated array may hold, with its checked addition. Its additive identity,
-/// the value a private copy starts at, is [`Kind::identity_word`].
-trait Scalar: Copy {
-    /// `self + other`, or `None` when an integer sum overflows. Floats never fail.
-    fn combine(self, other: Self) -> Option<Self>;
-}
-
-/// Implements [`Scalar`] for integer types: checked addition.
-macro_rules! integer_scalar {
-    ($($ty:ty),*) => {$(
-        impl Scalar for $ty {
-            fn combine(self, other: Self) -> Option<Self> {
-                self.checked_add(other)
-            }
-        }
-    )*};
-}
-
-integer_scalar!(i8, i16, i32, i64, u8, u16, u32, u64);
-
-/// Implements [`Scalar`] for float types: plain addition. Their identity is `-0.0`, which unlike
-/// `0.0` leaves `-0.0` unchanged.
-macro_rules! float_scalar {
-    ($($ty:ty),*) => {$(
-        impl Scalar for $ty {
-            fn combine(self, other: Self) -> Option<Self> {
-                Some(self + other)
-            }
-        }
-    )*};
-}
-
-float_scalar!(f32, f64);
-
 /// `block` seen as the scalars it holds.
 fn scalars<T: Scalar>(block: &mut Block) -> &mut [T] {
     let count = BLOCK_BYTES / size_of::<T>();
-    // SAFETY: the block is `BLOCK_BYTES` bytes aligned to 8, which holds `count` values of any
+    // SAFETY: the block is `BLOCK_BYTES` bytes aligned to 16, which holds `count` values of any
     // scalar type at their alignment; every bit pattern is a valid integer or float; and the
     // slice borrows the block mutably, so nothing else reads or writes it meanwhile.
     #[allow(unsafe_code, reason = "a block is untyped storage for one scalar kind")]
     unsafe {
-        std::slice::from_raw_parts_mut(block.as_mut_ptr().cast::<T>(), count)
+        std::slice::from_raw_parts_mut(block.0.as_mut_ptr().cast::<T>(), count)
     }
 }
 
 /// A new block filled with the identity of `kind`'s scalars.
 fn fresh(kind: Kind) -> Block {
-    Box::new([kind.identity_word(); BLOCK_BYTES / 8])
+    Box::new(Words([kind.identity_word(); BLOCK_BYTES / 8]))
 }
 
-/// Adds `right` into `left`, scalar by scalar, `left` first. Returns `false` when an integer sum
-/// overflows.
+/// Adds the changes in `right` into those in `left`, for an array of `T`, scalar by scalar,
+/// `left` first. Returns `false` when an integer sum overflows.
 fn absorb<T: Scalar>(left: &mut Block, right: &mut Block) -> bool {
-    let right = &*scalars::<T>(right);
-    for (into, &value) in scalars::<T>(left).iter_mut().zip(right) {
+    let right = &*scalars::<T::Change>(right);
+    for (into, &value) in scalars::<T::Change>(left).iter_mut().zip(right) {
         match into.combine(value) {
             Some(sum) => *into = sum,
             None => return false,
@@ -238,7 +222,7 @@ impl Accumulator {
         location: Option<&'static Location>,
     ) -> Self {
         let chunks = usize::try_from(chunk_count(iterations)).unwrap_or(0);
-        let per_block = BLOCK_BYTES / kind.size();
+        let per_block = BLOCK_BYTES / kind.change_size();
         let mut arrivals = Vec::new();
         let mut stride = 1;
         while stride < chunks {
@@ -272,9 +256,10 @@ impl Accumulator {
         let table = copy.get_or_insert_with(|| self.empty_table());
         // In bytes, so the division and remainder are by the constant `BLOCK_BYTES`, a power of
         // two, and compile to a shift and a mask: this runs on every add of the loop.
-        let byte = scalar * self.kind.size();
+        let byte = scalar * self.kind.change_size();
         let block = table[byte / BLOCK_BYTES].get_or_insert_with(|| fresh(self.kind));
         block
+            .0
             .as_mut_ptr()
             .cast::<u8>()
             .wrapping_add(byte % BLOCK_BYTES)
@@ -402,7 +387,7 @@ impl Accumulator {
             lanes,
             scalars: self.scalars,
         };
-        let per_block = BLOCK_BYTES / self.kind.size();
+        let per_block = BLOCK_BYTES / self.kind.change_size();
         for (index, block) in table.iter_mut().enumerate() {
             if let Some(block) = block {
                 // SAFETY: the caller's promise about the array, passed on.
@@ -446,16 +431,18 @@ impl Target<'_> {
     }
 }
 
-/// Adds `block`, the scalars from `first` on, into `target`, the array's value first. Returns
-/// `false` when an integer sum overflows.
+/// Adds `block`, the changes to the scalars from `first` on, into `target`, the array's value
+/// first. Returns `false` when an integer result does not fit `T`.
 ///
 /// # Safety
 ///
 /// `target` describes a live array of `T` that nothing else touches meanwhile.
 #[allow(unsafe_code, reason = "writes into the array compiled code passes")]
 unsafe fn add_into<T: Scalar>(target: &Target<'_>, first: usize, block: &mut Block) -> bool {
-    let last = target.scalars.min(first + BLOCK_BYTES / size_of::<T>());
-    for (scalar, &value) in (first..last).zip(scalars::<T>(block).iter()) {
+    let last = target
+        .scalars
+        .min(first + BLOCK_BYTES / size_of::<T::Change>());
+    for (scalar, &value) in (first..last).zip(scalars::<T::Change>(block).iter()) {
         let lane = isize::try_from(scalar % target.lanes).unwrap_or(0);
         let lanes = isize::try_from(target.lanes).unwrap_or(1);
         let offset = target.element(scalar / target.lanes) * lanes + lane;
@@ -463,7 +450,7 @@ unsafe fn add_into<T: Scalar>(target: &Target<'_>, first: usize, block: &mut Blo
         let address = unsafe { target.data.cast::<T>().offset(offset) };
         // SAFETY: as above, and nothing else touches the array.
         let current = unsafe { address.read() };
-        let Some(sum) = current.combine(value) else {
+        let Some(sum) = current.apply(value) else {
             return false;
         };
         // SAFETY: as above.
@@ -471,6 +458,8 @@ unsafe fn add_into<T: Scalar>(target: &Target<'_>, first: usize, block: &mut Blo
     }
     true
 }
+
+mod scalar;
 
 #[cfg(test)]
 mod tests;

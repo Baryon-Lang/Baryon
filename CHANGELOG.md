@@ -9,6 +9,12 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: subtracting from an unsigned array in `prange(..., accumulate=a)`, `a[i] -= 1`,
+  gives the exact total. Each chunk's change wrapped below zero and the combined result
+  panicked with an integer overflow in both builds. Only a total outside the element's type
+  is now an overflow, and an add that overflows inside one chunk panics in a debug build as
+  `+=` does elsewhere. Found by Neon's bug scan
+  ([Parallel loops](docs/reference/parallel-loops.md#adding-into-shared-arrays), roadmap 1.9.193).
 - Fixed: a `prange` loop that reuses a name an earlier `prange` loop assigned, such as a
   second `for i in prange(n):`, runs its body. The second loop's body was left unreachable:
   it crashed in a debug build and did nothing in a release build. Assigning such a name in

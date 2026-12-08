@@ -120,6 +120,39 @@ fn integer_overflow_is_reported() {
     assert_eq!(finished, Err(Overflow));
 }
 
+/// An unsigned array's changes are signed and one width wider, so a chunk that only subtracts,
+/// or chunks whose partial sums leave the type's range, combine exactly: 1000 minus 100 is 900
+/// for a `u64`, and 250 + 250 - 300 is 200 for a `u8`. Only a result outside the type
+/// overflows.
+#[test]
+fn unsigned_totals_are_exact() {
+    let accumulator = Accumulator::new(4, 2, Kind::U64, None);
+    for chunk in 0..4 {
+        update(&accumulator, chunk, 0, |change: i128| change - 25);
+        update(&accumulator, chunk, 1, |change: i128| change + 2 - 1);
+    }
+    assert_eq!(done(&accumulator, &[3, 1, 0, 2]), Ok(()));
+    let mut array = [1000_u64, 1000];
+    // SAFETY: a live two-element `u64` array.
+    #[allow(unsafe_code, reason = "drives the accumulator as compiled code does")]
+    let finished = unsafe { accumulator.finish(array.as_mut_ptr().cast(), &[2], &[1], 1) };
+    assert_eq!(finished, Ok(()));
+    assert_eq!(array, [900, 1004]);
+
+    for (start, result) in [(0_u8, Ok([200])), (100, Err(Overflow))] {
+        let accumulator = Accumulator::new(3, 1, Kind::U8, None);
+        for (chunk, change) in [250_i16, 250, -300].into_iter().enumerate() {
+            update(&accumulator, chunk, 0, |current: i16| current + change);
+        }
+        assert_eq!(done(&accumulator, &[0, 1, 2]), Ok(()));
+        let mut array = [start];
+        // SAFETY: a live one-element `u8` array.
+        #[allow(unsafe_code, reason = "drives the accumulator as compiled code does")]
+        let finished = unsafe { accumulator.finish(array.as_mut_ptr().cast(), &[1], &[1], 1) };
+        assert_eq!(finished.map(|()| array), result);
+    }
+}
+
 /// The result lands in a strided view, lane by lane: a 2 × 2 array of three-lane elements
 /// whose rows are 3 elements apart.
 #[test]
@@ -154,6 +187,8 @@ fn kind_codes_follow_the_documented_order() {
     assert_eq!(Kind::from_code(10), None);
     assert_eq!(Kind::from_code(-1), None);
     assert_eq!(Kind::F32.size(), 4);
+    assert_eq!(Kind::U64.change_size(), 16);
+    assert_eq!(Kind::I64.change_size(), 8);
 }
 
 /// A fresh block holds the additive identity in every scalar: `-0.0` in each `f32` and `f64`,
@@ -182,6 +217,6 @@ fn a_fresh_block_holds_the_identity() {
         Kind::U32,
         Kind::U64,
     ] {
-        assert!(fresh(kind).iter().all(|&word| word == 0));
+        assert!(fresh(kind).0.iter().all(|&word| word == 0));
     }
 }

@@ -230,7 +230,25 @@ everything the loop added, as the same loop run serially would. That is why the 
 iterations in order, and the chunk results combine in the fixed tree described in
 [reproducible reductions](#reproducible-reductions). Float results are bit-identical on every run
 and any number of cores, and may differ from the serial loop's in the last bits. Integer results
-are exact.
+are exact: only a total outside the array's type overflows, never a partial sum on the way. A
+chunk's change to an unsigned element can be negative, since `-=` is allowed, so the chunk keeps
+it in the signed type one width wider: `i16` for `u8` up to `i128` for `u64`. A signed or float
+element's change has the element's own type. In a debug build an add that overflows a chunk's
+change panics at the add, as the same `+=` outside the loop would, and a release build wraps
+there. Adding the changes into the array is checked in both builds and panics at the loop when a
+result does not fit, for example `u8` elements that end above 255:
+
+```python
+def main():
+    counts: Array[u8, 1] = Array.zeros(1, dtype=u8)
+    counts[0] = 250
+    for i in prange(500, accumulate=counts):
+        if i < 250:
+            counts[0] -= 1
+        else:
+            counts[0] += 1
+    print(counts[0])  # 250: the chunks' changes cancel, in any order
+```
 
 **Cost.** The runtime gives each chunk private copies of only the blocks of the array it adds
 into, made when it first touches them, and combines two chunks' copies as soon as both are done,
