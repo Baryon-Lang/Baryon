@@ -1,0 +1,31 @@
+# Release checklist
+
+The steps every release follows, in order. Each release gets its own rows in
+[`ROADMAP.md`](../ROADMAP.md), numbered `R.<n>.<step>`, that repeat these steps; the last step of
+each release adds the rows for the next one. Releases are time-based: a release holds whatever is
+on `main` at feature freeze, with no feature minimum.
+
+Only the chief designer approves a release and creates its tag. Version tags are permanent.
+
+1. **Feature freeze.** From the date the release's rows give, new features stop merging. Bug
+   fixes, documentation and the release's own pull requests still merge.
+2. **Full bug hunt.** Three hunts run at once, one per lane: the compiler, numerics and the
+   runtime, and data and feature interactions ([Bug hunts](bug-hunts.md), rule 3). Each finding
+   becomes an issue labelled for this release.
+3. **Fix, then hunt again.** When the findings are fixed and merged, the hunts run again, and
+   again after each round of fixes, until a full pass finds nothing at all, of any severity.
+   The release waits for that clean pass and for every bug issue labelled for it to be closed.
+4. **Release pull request.** It writes the notes in [`CHANGELOG.md`](../CHANGELOG.md) for
+   everything since the last release, sets the workspace version in `Cargo.toml` and
+   `Cargo.lock` and the VS Code extension's version in `editors/vscode/package.json` to the new
+   version, and checks [What builds today](reference/status.md), the README, the guides and the
+   VS Code setup guide against `main`. It merges green on Linux and macOS; its squash commit is
+   the release commit.
+5. **Dry run.** Start the release workflow by hand (Actions, Release, Run workflow) on the
+   release commit. Both builds and both clean-machine tests pass before anyone tags.
+6. **Tag and publish.** The chief designer approves and publishes the release on the release
+   commit: either by pushing the tag `v<version>` and publishing the draft the release workflow
+   fills, or by publishing from the GitHub website, which creates the tag. Either way the
+   workflow attaches both archives, their SHA-256 files and the VS Code extension. Check them and
+   the notes.
+7. **Next release.** Add the next release's rows to the roadmap, with these steps.
