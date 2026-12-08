@@ -137,7 +137,22 @@ impl<'db> Function<'_, '_, 'db> {
                     Declared::Struct(fields) => fields,
                     Declared::Enum { .. } => return Err(self.printing(ty)),
                 };
-                self.print_struct(stream, value, ty, nominal, &fields)?;
+                // A struct that holds itself is printed by a function of its own, which calls
+                // itself for the structs inside (decision 0076).
+                if types::holds_itself(self.types.db, ty, self.types.declared) {
+                    let llvm = self.types.value(ty)?;
+                    let print = self.outlined(
+                        &format!("print{stream}"),
+                        ty,
+                        &format!("{llvm} %value"),
+                        &mut |function| {
+                            function.print_struct(stream, "%value", ty, nominal, &fields)
+                        },
+                    )?;
+                    self.line(&format!("call void {print}({llvm} {value})"));
+                } else {
+                    self.print_struct(stream, value, ty, nominal, &fields)?;
+                }
             }
             TypeKind::Enum(nominal) => self.print_enum(stream, value, ty, nominal)?,
             TypeKind::Union(_) => self.print_union(stream, value, ty, form)?,
@@ -153,7 +168,8 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// Prints the `T | None` `value`, of type `ty`: its `T` in `form` when present, else
-    /// `None`. A branch on the presence flag picks which.
+    /// `None`. A branch on the presence flag picks which, or on whether a boxed one's pointer is
+    /// null (decision 0076).
     fn print_optional(
         &mut self,
         stream: u8,
@@ -163,11 +179,21 @@ impl<'db> Function<'_, '_, 'db> {
         form: Form,
     ) -> Result<(), Unsupported> {
         let llvm = self.types.value(ty)?;
-        let present = self.emit(&format!("extractvalue {llvm} {value}, 1"));
+        let boxed = self.types.boxed(ty);
+        let present = if boxed {
+            self.emit(&format!("icmp ne ptr {value}, null"))
+        } else {
+            self.emit(&format!("extractvalue {llvm} {value}, 1"))
+        };
         let (some, none, done) = (self.fresh_block(), self.fresh_block(), self.fresh_block());
         self.line(&format!("br i1 {present}, label %{some}, label %{none}"));
         self.line_label(&some);
-        let held = self.emit(&format!("extractvalue {llvm} {value}, 0"));
+        let held = if boxed {
+            let inner = self.types.value(inner)?;
+            self.emit(&format!("load {inner}, ptr {value}"))
+        } else {
+            self.emit(&format!("extractvalue {llvm} {value}, 0"))
+        };
         self.print_value(stream, &held, inner, form)?;
         self.line(&format!("br label %{done}"));
         self.line_label(&none);

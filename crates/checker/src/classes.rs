@@ -17,7 +17,7 @@
 //! For a struct or error type:
 //!
 //! - it does not embed itself through another struct (embedding itself directly is reported
-//!   with its field);
+//!   with its field), nor contain itself by value (the `holding` module, decision 0076);
 //! - no name is provided by two embedded structs at the same depth, unless a shallower name
 //!   hides it: the error is at the class, never a silent pick where the name is used;
 //! - it defines the methods of every trait it names (the `conformance` module).
@@ -205,6 +205,7 @@ impl<'db> Classes<'db> {
         if self.embeds_itself(entry, &nominal, diagnostics) {
             return;
         }
+        self.contains_itself(entry, &nominal, diagnostics);
         self.ambiguous_names(entry, &nominal, diagnostics);
         self.conformance(entry, &nominal, diagnostics);
     }
