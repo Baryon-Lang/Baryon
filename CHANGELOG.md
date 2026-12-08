@@ -13,8 +13,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   hold equal values or both are `None` (card 103). The build failed on them before
   ([Optional values](docs/reference/collection-types.md), roadmap 1.9.151).
 - Fixed: a value that may be `None` given to `len`, `min`, `abs`, a number conversion, a `for`
-  loop, `in` or a format specification is the checker's "may be `None`" error, not a lowering
-  message ([Optional values](docs/reference/collection-types.md), roadmap 1.9.152).
+  loop, the container of `in` or a format specification is the checker's "may be `None`" error,
+  not a lowering message. On the left of `in` it follows Python (card 111): `code in [0, 1]` is
+  `False` for a missing `code` ([Optional values](docs/reference/collection-types.md), roadmap
+  1.9.152).
 - Fixed: `case A(...) as a:` on a union binds `a` as an `A`, and reading a field from a union no
   `match` narrowed is a compile error. Found by Neon's bug scan
   ([Unions](docs/reference/structs.md#unions-of-structs), roadmap 1.9.195).

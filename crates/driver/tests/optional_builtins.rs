@@ -35,7 +35,7 @@ def main():
         print(x)
     for i, x in enumerate(xs):
         print(i)
-    found = o in [1, 2]
+    found = 1 in xs
     for k in range(o):
         print(k)
     text = f"{o:5d}"
@@ -86,12 +86,12 @@ error: `xs` may be `None`
    |                           ^^ has type `list[i64] | None`
    = note: check it first: `if xs is not None:`
 
-error: `o` may be `None`
-  --> main.byn:12:13
+error: `xs` may be `None`
+  --> main.byn:12:18
    |
-12 |     found = o in [1, 2]
-   |             ^ has type `i64 | None`
-   = note: check it first: `if o is not None:`
+12 |     found = 1 in xs
+   |                  ^^ has type `list[i64] | None`
+   = note: check it first: `if xs is not None:`
 
 error: `o` may be `None`
   --> main.byn:13:20

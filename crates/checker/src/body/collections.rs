@@ -167,4 +167,22 @@ impl<'db> Body<'db> {
         self.lowerer
             .error(at, &message, "only ever `None`", Some(&note))
     }
+
+    /// For `left in right`: whether `right` is a list, dict or array, and the type to look for
+    /// in it, `None` when there is nothing to look for. A value that may be `None` is looked
+    /// for as its value and `None` itself is in no such container, as in Python (card 111);
+    /// text and other containers take `left` as it is, so a maybe-`None` value is reported
+    /// there, where Python raises.
+    pub(super) fn sought(&self, left: Type<'db>, right: Type<'db>) -> (bool, Option<Type<'db>>) {
+        let collection = matches!(
+            right.kind(self.db),
+            TypeKind::List(_) | TypeKind::Dict { .. } | TypeKind::Array { .. }
+        );
+        let sought = match left.kind(self.db) {
+            TypeKind::Optional(value) if collection => Some(*value),
+            TypeKind::None if collection => None,
+            _ => Some(left),
+        };
+        (collection, sought)
+    }
 }

@@ -79,3 +79,49 @@ fn equality_on_optionals_is_pythons() {
     )
     .unwrap();
 }
+
+/// `x in c` and `x not in c` with `x` that may be `None` (card 111, roadmap 1.9.152): a missing
+/// `x` is in no list, dict or array, as in Python, and a present one is looked for as its
+/// value; the `None` literal is in none of them either.
+const CONTAINS: &str = "\
+def maybe_int(n: i64) -> i64 | None:
+    if n < 0:
+        return None
+    return n
+
+
+def maybe_text(n: i64) -> str | None:
+    if n < 0:
+        return None
+    return f\"k{n}\"
+
+
+def main():
+    numbers = [0, 2, 4]
+    table = {\"k2\": 1.5}
+    values = Array([1, 2, 3])
+    for n in [-1, 2, 3]:
+        i = maybe_int(n)
+        t = maybe_text(n)
+        print(n, i in numbers, i not in numbers, i in values, t in table, t not in table)
+        print(maybe_int(n) in [3], maybe_text(n) in [\"k2\", \"k3\"])
+    print(None in numbers, None not in table)
+";
+
+#[test]
+fn a_value_that_may_be_none_is_looked_for_as_python_does() {
+    prints(
+        "optional-containment",
+        CONTAINS,
+        "\
+-1 False True False False True
+False False
+2 True False True True False
+False True
+3 False True True False True
+True True
+False True
+",
+    )
+    .unwrap();
+}

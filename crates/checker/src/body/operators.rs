@@ -304,6 +304,19 @@ impl<'db> Body<'db> {
         boolean
     }
 
+    /// Reports a chain of `count` comparisons whose link compared arrays: an array of `bool`s
+    /// has no single truth value for the next link to read.
+    fn array_chain(&mut self, node: NodeId, count: usize) {
+        if count > 1 {
+            self.lowerer.error(
+                node,
+                "a chain of comparisons cannot compare arrays",
+                "more than one comparison",
+                Some("compare in pairs and combine them: `(a < b) & (b < c)`"),
+            );
+        }
+    }
+
     /// `a < b <= c`: each link compares numbers that mix, or values of one type. A single
     /// comparison with an array on either side compares element by element and gives an array
     /// of `bool`s (the `elementwise` module).
@@ -345,38 +358,28 @@ impl<'db> Body<'db> {
             if self.is_optional_array(left_type) || self.is_optional_array(right_type) {
                 let compared =
                     self.optional_array_comparison(comparator, operator, left_type, right_type);
-                if count > 1 {
-                    self.lowerer.error(
-                        node,
-                        "a chain of comparisons cannot compare arrays",
-                        "more than one comparison",
-                        Some("compare in pairs and combine them: `(a < b) & (b < c)`"),
-                    );
-                }
+                self.array_chain(node, count);
                 return compared;
             }
             if self.is_text_array(left_type) || self.is_text_array(right_type) {
                 let compared =
                     self.text_array_comparison(comparator, operator, left_type, right_type);
-                if count > 1 {
-                    self.lowerer.error(
-                        node,
-                        "a chain of comparisons cannot compare arrays",
-                        "more than one comparison",
-                        Some("compare in pairs and combine them: `(a < b) & (b < c)`"),
-                    );
-                }
+                self.array_chain(node, count);
                 return compared;
             }
             let ordering = matches!(
                 operator,
                 Operator::Less | Operator::LessEqual | Operator::Greater | Operator::GreaterEqual
             );
-            // `in` needs both values too, as Python's does (roadmap 1.9.152).
+            // `in` needs a container, as Python's does (roadmap 1.9.152); see `sought`.
             let containment = matches!(operator, Operator::In | Operator::NotIn);
-            let unchecked = (ordering || containment)
+            let (collection, sought) = self.sought(left_type, right_type);
+            let unchecked = (ordering
                 && (self.maybe_none(left_node, left_type)
-                    | self.maybe_none(right_node, right_type));
+                    | self.maybe_none(right_node, right_type)))
+                || (containment
+                    && (self.maybe_none(right_node, right_type)
+                        | (!collection && self.maybe_none(left_node, left_type))));
             let identity = matches!(
                 operator,
                 Operator::Is | Operator::IsNot | Operator::In | Operator::NotIn
@@ -387,22 +390,17 @@ impl<'db> Body<'db> {
                     self.array_comparison(comparator, operator, left_type, right_type)
             {
                 // Element by element, giving an array, which no further link can read.
-                if count > 1 {
-                    self.lowerer.error(
-                        node,
-                        "a chain of comparisons cannot compare arrays",
-                        "more than one comparison",
-                        Some("compare in pairs and combine them: `(a < b) & (b < c)`"),
-                    );
-                }
+                self.array_chain(node, count);
                 return array;
             }
             if !unchecked && !identity {
                 self.comparable(comparator, operator, left_type, right_type);
             }
-            if matches!(operator, Operator::In | Operator::NotIn) {
-                self.dict_contains(left_node, left_type, right_type);
-                self.array_contains(comparator, left_type, right_type);
+            if matches!(operator, Operator::In | Operator::NotIn)
+                && let Some(sought) = sought
+            {
+                self.dict_contains(left_node, sought, right_type);
+                self.array_contains(comparator, sought, right_type);
             }
             left = Some(right_type);
             left_node = right_node;

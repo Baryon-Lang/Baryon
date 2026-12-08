@@ -32,7 +32,7 @@ library modules that keep a Python module's name.
 | Any value can be a condition: `if items:` | Conditions must be `bool`: `if len(items) > 0:` | A condition should not depend on a rule the reader has to remember. [bool](types.md#bool) |
 | A variable can change type: `x = 1` then `x = "one"` | A variable keeps the type of its first value | One name meaning two things is a common bug in long code. [Type inference](types.md#type-inference) |
 | `int("٣")` is 3: `int` and `float` read digits from every script | `int(text)` and `float(text)` read ASCII digits only, and an integer past 64 bits raises `ValueError` | Numbers in data files are ASCII, and `int` has 64 bits. [Decision 0037](../decisions/0037-reading-numbers-from-text.md) |
-| `None in [1, 2]` is `False`, and `None` passes to any function, failing only inside it | A value that may be `None` given to `in`, `len`, `min`, a number conversion, a loop or a format specification is a compile error until checked; `==`, `print` and `str` take it as Python's do | Each of these needs a value; the check names the variable before the program runs. [Optional values](collection-types.md#optional-values) |
+| `None in [1, 2]` is `False`, and `None` passes to any function, failing only inside it | A value that may be `None` given to `len`, `min`, a number conversion, a loop, a format specification or `in` text, or a container that may be `None` on the right of `in`, is a compile error until checked; `==`, `in` a list, dict or array, `print` and `str` take it as Python's do | Each of these needs a value; the check names the variable before the program runs. [Optional values](collection-types.md#optional-values) |
 
 ### Indexing, lists and dictionaries
 
