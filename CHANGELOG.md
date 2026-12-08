@@ -9,6 +9,13 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a number added into a `Fixed` element of an array listed in `accumulate=`, such as
+  `v[j] += 1.0` for a `Vec3`, adds into every lane. The build stopped with a clang error on
+  invalid LLVM IR. Found by Neon's bug scan
+  ([Parallel loops](docs/reference/parallel-loops.md), roadmap 1.9.140).
+- Fixed: a slice passed as an `InOut` argument no longer leaks its copy when a later argument
+  of the same call raises, as in `bump(x[1:20], fail(1))`. Found by the 0.4.0 bug scan
+  ([Slices](docs/reference/values-and-references.md#slices), roadmap 1.9.142).
 - Fixed: a `prange` loop that reuses a name an earlier `prange` loop assigned, such as a
   second `for i in prange(n):`, runs its body. The second loop's body was left unreachable:
   it crashed in a debug build and did nothing in a release build. Assigning such a name in
