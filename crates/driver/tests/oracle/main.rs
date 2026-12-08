@@ -14,5 +14,6 @@ mod interpolate;
 mod known;
 mod linalg;
 mod netcdf;
+mod optimize;
 mod parquet;
 mod special;
