@@ -38,3 +38,41 @@ def main():
     assert_eq!(stderr(&run), "");
     assert_eq!(String::from_utf8_lossy(&run.stdout), "19.62 9.81\ngas\n");
 }
+
+/// Two classes named `Point`, in two modules, passed to one generic function make two
+/// instances of it. Their symbols were both `main.wrap[Point]`, and clang refused the second
+/// definition (roadmap 1.9.173); now they are `main.wrap[a.Point]` and `main.wrap[b.Point]`.
+#[test]
+fn same_named_classes_of_two_modules_make_two_instances() {
+    let point = |field: &str, scale: &str| {
+        format!(
+            "class Point(Struct):\n    {field}: int\n\n\n\
+             def make({field}: int) -> Point:\n    return Point({field}{scale})\n"
+        )
+    };
+    let program = "\
+import a
+import b
+
+
+def wrap[T](value: Owned[T]) -> list[T]:
+    return [value]
+
+
+def main():
+    first = wrap(a.make(1))
+    second = wrap(b.make(2))
+    print(len(first), first[0].x, second[0].y)
+";
+    let (first, second) = (point("x", ""), point("y", " * 10"));
+    let directory = package(
+        "modules-same-names",
+        &[("a.byn", &first), ("b.byn", &second), ("main.byn", program)],
+    )
+    .unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&program).output().unwrap();
+    assert_eq!(stderr(&run), "");
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "1 1 20\n");
+}

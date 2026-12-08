@@ -290,7 +290,7 @@ the Fortran version, and edits in VS Code with live diagnostics; all four test s
 | 1.9.169 | Keyword arguments and `xs[i()] = v()` are evaluated in a different order than Python's (issue #838) | 0.05 | — | Planned | — | — |
 | 1.9.170 | An `except E:` clause with no name leaks the error when left by `break` or `continue` (issue #839) | 0.05 | — | Planned | — | — |
 | 1.9.171 | `d.get(k, default)` and `d.pop(k, default)` compute `default` only when the key is missing (issue #840) | 0.05 | — | Planned | — | — |
-| 1.9.173 | One generic function instantiated with two same-named types from two modules fails in clang (issue #842) | 0.05 | — | Planned | — | — |
+| 1.9.173 | Name a class in a generic instance's symbol with its module, so two classes of one name from two modules passed to one generic function make two instances, where clang refused the second (issue #842) | 0.05 | — | Done | Claude | [#PRNUM](https://github.com/Baryon-Lang/Baryon/pull/PRNUM) |
 | 1.9.174 | Truncate `u64(-0.5)` to 0 as `u8`, `u16` and `u32` do, where the `u64` bound check panicked (issue #843) | 0.05 | — | Done | Claude | [#PRNUM](https://github.com/Baryon-Lang/Baryon/pull/PRNUM) |
 | 1.9.175 | Name a `prange` reduction on a complex number as what is not built yet, where the error said `complex128` values were not compiled at all (issue #844) | 0.05 | — | Done | Claude | [#PRNUM](https://github.com/Baryon-Lang/Baryon/pull/PRNUM) |
 | 1.9.176 | Escape in a text's `repr` every character Python's `str.isprintable` calls not printable, as `\uNNNN` and the rest, so `print(["a\u2028b"])` prints what Python prints (issue #845) | 0.05 | — | Done | Claude | [#PRNUM](https://github.com/Baryon-Lang/Baryon/pull/PRNUM) |

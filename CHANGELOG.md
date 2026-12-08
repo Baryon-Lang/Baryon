@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: one generic function called with two classes of the same name from two modules,
+  such as `a.Point` and `b.Point`, builds; clang refused the second instance as a
+  redefinition.
 - Fixed: a `prange` reduction on a complex number stops the build with "does not compile a
   `prange` reduction on `complex128` yet", where the error read as if complex numbers were not
   compiled at all.

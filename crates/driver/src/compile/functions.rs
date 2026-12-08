@@ -81,15 +81,8 @@ pub(super) fn file_functions(
     file: File,
 ) -> Vec<Function<'_>> {
     let mut functions = Vec::new();
-    // A library file's module is `<std>.linalg`, which no program's module can spell, so
-    // its symbols never clash with the program's own.
-    let library = database::library_module(file.source(database).name());
-    let module = match library {
-        Some(name) => format!("<std>.{name}"),
-        None => match database::module_name(database, file) {
-            Ok(module) => module.to_string(),
-            Err(_) => return functions,
-        },
+    let Some(module) = module(database, file) else {
+        return functions;
     };
     let tree = database.parse(file).tree();
     let text = file.source(database).text();
@@ -118,7 +111,7 @@ pub(super) fn file_functions(
             in_main_module,
             test: decorated,
             defaults,
-            library: library.is_some(),
+            library: module.starts_with("<std>."),
         });
     };
     // How many functions each name has defined so far.
@@ -192,4 +185,17 @@ pub(super) fn is_generic<'db>(
             .parameters
             .iter()
             .any(|parameter| matches!(parameter.ty.kind(database), TypeKind::Callable { .. }))
+}
+
+/// The module `file` is, as symbols name it: `fluids.heat_2d`, or `<std>.linalg` for a library
+/// file, which no program's module can spell, so its symbols never clash with the program's
+/// own. `None` for a file whose name is not a module's.
+pub(super) fn module(database: &dyn TypeDb, file: File) -> Option<String> {
+    match database::library_module(file.source(database).name()) {
+        Some(name) => Some(format!("<std>.{name}")),
+        None => database::module_name(database, file)
+            .as_ref()
+            .ok()
+            .map(ToString::to_string),
+    }
 }
