@@ -288,7 +288,8 @@ pub(crate) fn read_file(path: &str) -> Result<Hdf5, OsFailure> {
     let mut walk = Walk::default();
     walk.object(&mut source, root, "/")
         .map_err(|failure| source.invalid(failure))?;
-    walk.follow_soft();
+    walk.follow_soft()
+        .map_err(|failure| source.invalid(failure))?;
     Ok(Hdf5 {
         objects: walk.objects,
         dangling: walk.dangling,
