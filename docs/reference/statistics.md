@@ -34,7 +34,8 @@ def summary(times: Array[f64, 1]):
 `median(a)` sorts nothing: it copies `a` once and moves the middle element into place, an
 expected 3n comparisons, so it costs about as much as two passes over the array. `a` itself is
 unchanged. For an even length the result is `(x + y) / 2` of the two middle values, NumPy's
-formula, so the median of `[1.0, 2.0, 3.0, 4.0]` is `2.5`.
+formula, so the median of `[1.0, 2.0, 3.0, 4.0]` is `2.5`. A middle of `-0.0` gives `0.0`, as in
+NumPy, which takes the mean of the middle values, and a mean starts from `0.0`.
 
 A NaN anywhere in `a` makes the median NaN, as in NumPy, since a NaN has no place in the sorted
 order. An empty array's median is NaN too; NumPy also warns.
