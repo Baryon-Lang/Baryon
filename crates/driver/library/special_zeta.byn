@@ -5,7 +5,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import exp, fma, inf, isinf, isnan, log, log1p, nan, pi
-from special_common import HALF_LOG_TWO_PI, sinpi
+from special_common import EULER, HALF_LOG_TWO_PI, sinpi
 from special_gamma import gamma
 from special_hurwitz import hurwitz_zeta
 from special_beta import rounding
@@ -26,7 +26,9 @@ def _riemann_zeta(x: f64) -> f64:
 
     (2π)ˣ is exp(x log 2π) with x log 2π carried as a rounded product and its exact remainder,
     log 2π itself in two parts, since a ULP of an exponent near −400 is 260 ULP of the power;
-    Γ(1 − x) is corrected for the rounding of 1 − x. Past 171, where Γ overflows, the last
+    Γ(1 − x) is corrected for the rounding of 1 − x. Within 0.1 of 0, ζ(1 − x) is the Laurent
+    series −1/x + Σ γₙ xⁿ/n! to n = 8, in x exactly, since the pole term of the rounded 1 − x
+    would carry its rounding (roadmap 1.9.197); the first term left out is below 1e-19. Past 171, where Γ overflows, the last
     factors of Γ are multiplied in after the small power, so nothing overflows before the
     result does.
     """
@@ -41,7 +43,19 @@ def _riemann_zeta(x: f64) -> f64:
         return 0.0
     mirror = 1.0 - x
     lost = rounding(1.0, -x, mirror)
-    reflected = hurwitz_zeta(mirror, 1.0)
+    if x > -0.1:
+        # γₙ/n! from n = 8 down to 1, the Stieltjes constants of the Laurent series
+        regular = -8.733218100273798e-09
+        regular = regular * x - 1.0462094584479188e-07
+        regular = regular * x - 3.316240908752772e-07
+        regular = regular * x + 6.6110318108421895e-06
+        regular = regular * x + 9.689041939447084e-05
+        regular = regular * x + 0.00034230573671722433
+        regular = regular * x - 0.00484518159643616
+        regular = regular * x - 0.07281584548367673
+        reflected = -1.0 / x + EULER + regular * x
+    else:
+        reflected = hurwitz_zeta(mirror, 1.0)
     product = x * _LOG_TWO_PI
     remainder = fma(x, _LOG_TWO_PI, -product) + x * _LOG_TWO_PI_LOW
     power = exp(product) * (1.0 + remainder) / pi

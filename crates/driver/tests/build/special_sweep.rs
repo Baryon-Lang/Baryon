@@ -67,3 +67,45 @@ def main():
         ],
     )
 }
+
+/// `zeta` and `zetac` just below 0 (roadmap 1.9.197): the reflection's ζ(1 − x) took its pole
+/// term from the rounded 1 − x, so `zeta(-1e-15)` was 10% off and `zeta(-1e-16)` was −∞.
+#[test]
+fn zeta_just_below_zero() -> io::Result<()> {
+    let program = "\
+from special import zeta, zetac
+
+
+def main():
+    print(zeta(-1e-16))
+    print(zeta(-1e-15))
+    print(zeta(-1e-12))
+    print(zeta(-1e-09))
+    print(zeta(-1e-06))
+    print(zeta(-9e-05))
+    print(zeta(-0.00011))
+    print(zeta(-0.05))
+    print(zeta(-0.0999))
+    print(zeta(-0.1001))
+    print(zeta(-0.3))
+    print(zetac(-1e-15))
+";
+    matches(
+        "special-sweep-zeta",
+        program,
+        &[
+            (-0.499_999_999_999_999_9, 1e-15),
+            (-0.499_999_999_999_999_06, 1e-15),
+            (-0.499_999_999_999_081_07, 1e-15),
+            (-0.499_999_999_081_061_46, 1e-15),
+            (-0.499_999_081_062_47, 1e-15),
+            (-0.499_917_303_657_025_75, 1e-15),
+            (-0.499_898_928_898_472_15, 1e-15),
+            (-0.456_441_872_386_330_66, 1e-15),
+            (-0.417_302_525_631_366_16, 1e-15),
+            (-0.417_153_570_988_371_86, 1e-15),
+            (-0.293_813_068_129_721_24, 1e-15),
+            (-1.499_999_999_999_999_1, 1e-15),
+        ],
+    )
+}
