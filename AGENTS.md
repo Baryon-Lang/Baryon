@@ -29,6 +29,9 @@ undocumented code is unfinished code.
   never start work someone else has claimed. Put any idea you have along the way in its Ideas
   table instead of acting on it.
 - Run `cargo xtask ci` and make it pass before every push.
+  xtask finds the repository from the path it was compiled in, so git worktrees that share one
+  `CARGO_TARGET_DIR` can run a stale xtask against another worktree and report a false pass.
+  Give each worktree its own target directory, or run `touch xtask/src/main.rs` first.
 - Document everything you add or change, public and private, as `CONTRIBUTING.md` rule 2
   requires: what it is for, why it works this way, and a tested example for anything public.
   Update every document your change affects in the same pull request.
