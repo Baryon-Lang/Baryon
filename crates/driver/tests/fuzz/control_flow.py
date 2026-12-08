@@ -5,7 +5,7 @@ Two functions, one plain and one that raises, are run over a grid of arguments, 
 variable is printed. Integers stay small (each assignment takes the value modulo 100003) and
 floats stay below 10**6, so Python's unbounded integers and Baryon's `i64` agree. An `InOut`
 argument, `bump(x, d)`, becomes `x += d` in the twin, which has no `InOut`. This generator found
-S4, `b = x or b` returning `x` (roadmap 1.9.165).
+S4, `b = x or b` returning `x` (roadmap 1.9.167, issue #836).
 """
 
 import random
