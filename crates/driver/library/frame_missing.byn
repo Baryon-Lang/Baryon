@@ -393,18 +393,16 @@ def _shown_count(count: int) -> int:
 
 def optional_cells[T: Copy](values: Array[T, 1], bits: Array[u8, 1]) -> list[str]:
     """The cells of a column of integers or of `bool` that may hold `None`: each value as
-    `print` writes it, and `<NA>` for a missing one, as pandas shows its nullable columns.
-    Cost: one text for each row that is printed, at most 60."""
+    `print` writes it after one space, and `<NA>` for a missing one, as pandas shows its
+    nullable columns. The space comes before a minus sign too, so `-264` takes five places
+    where a plain column gives it four. Cost: one text for each row that is printed, at
+    most 60."""
     count = len(values)
     cells: list[str] = []
     for cell in range(_shown_count(count)):
         row = _shown_row(cell, count)
         if _valid(bits, row):
-            text = f"{values[row]}"
-            if text.startswith("-"):
-                cells.append(text)
-            else:
-                cells.append(" " + text)
+            cells.append(f" {values[row]}")
         else:
             cells.append(" <NA>")
     return cells
@@ -424,7 +422,8 @@ def _float_cell(value: f64) -> str:
     """One cell of a column of floats that may hold `None`: `value` with 6 decimals and the
     zeros it ends with removed, down to one decimal, so 1.5 is ` 1.5` and 2.0 is ` 2.0`.
     pandas formats each cell of a nullable column alone like this, where a plain column of
-    floats shares one number of decimals."""
+    floats shares one number of decimals. A cell longer than 50 characters, such as 1e300
+    written out, is cut to its first 47 and `...`, as pandas cuts it."""
     if isnan(value):
         return " NaN"
     if isinf(value):
@@ -434,9 +433,11 @@ def _float_cell(value: f64) -> str:
     text = f"{value:.6f}"
     while text.endswith("0") and not text.endswith(".0"):
         text = text[:len(text) - 1]
-    if text.startswith("-"):
-        return text
-    return " " + text
+    if not text.startswith("-"):
+        text = " " + text
+    if len(text) > 50:
+        return text[0:47] + "..."
+    return text
 
 
 def optional_float_cells(values: Array[f64, 1], bits: Array[u8, 1]) -> list[str]:

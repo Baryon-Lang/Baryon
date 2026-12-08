@@ -9,6 +9,17 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `print(frame)` lays out a column that may hold `None` as pandas 3.0 does. Each
+  integer gets a space in front even when it has a minus sign, so `-264` takes five places
+  and the row of dots is `...` where it was `..`, and a float cell longer than 50 characters,
+  such as 1e300 written out, is cut to its first 47 and `...`. The sign a zero key prints
+  with in `groupby`, `value_counts` and `describe` is documented (roadmap 1.9.189).
+- Fixed: an `f32` of 1e6 or more, or below 1e-4, prints in exponent form, `1e+06`, where
+  NumPy does, instead of in positional form (roadmap 1.9.188).
+- Documented: integer `/` and comparing an integer with a float above 2\*\*53 differ from
+  Python ([Differences from Python](docs/reference/differences-from-python.md), roadmap
+  1.9.187), and which zero `min()` and `max()` return when `0.0` and `-0.0` tie
+  ([Array methods](docs/reference/array-methods.md#methods), roadmap 1.9.186).
 - Fixed: one generic function called with two classes of the same name from two modules,
   such as `a.Point` and `b.Point`, builds; clang refused the second instance as a
   redefinition.
