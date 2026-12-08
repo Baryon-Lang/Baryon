@@ -330,10 +330,12 @@ const STATS_PANIC_SPECS: &[(&str, &str, &str)] = &[
         "print(corrcoef(Array([1.0, 2.0]), Array([1.0, 2.0, 3.0])))",
         "same length",
     ),
+    // NumPy sums a narrow-int mean in a wider type and returns 210.0; since roadmap 1.9.178 so
+    // does Baryon. This suite checks panics, so the case panics exactly when the mean is 210.0.
     (
         "u8_mean_overflow",
-        "print(Array([200, 210, 220]).astype(u8).mean())",
-        "overflow",
+        "assert Array([200, 210, 220]).astype(u8).mean() != 210.0",
+        "!= 210.0",
     ),
 ];
 
