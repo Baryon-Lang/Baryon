@@ -3,6 +3,7 @@
 //! ones are those files cut short or changed by these tests, under the system's temporary
 //! directory.
 
+use super::reading::place;
 use super::*;
 use crate::files::{ErrorKind, OsFailure};
 use std::fs;
@@ -427,4 +428,47 @@ fn a_dimension_longer_than_the_file_is_refused_before_listing_positions() {
     );
     let whole = read_header(&file("whole-dimension", CLASSIC)).unwrap();
     assert!(within_file(&path, &whole, &whole.variables[0]).is_ok());
+}
+
+#[test]
+fn each_scaling_step_is_in_the_precision_numpy_promotes_it_to() {
+    // `netCDF4` 1.7.5 under NumPy 2 computes `data * scale_factor + add_offset`: an `i2` times
+    // an `NC_FLOAT` factor is a `float32`, rounded before an `NC_DOUBLE` offset is added in
+    // `float64`; an `i4` times an `NC_FLOAT` is a `float64`. The bits are `.view("u8")`'s.
+    let variable = |kind, factor_kind, offset_kind| Variable {
+        name: "v".to_owned(),
+        dimensions: Vec::new(),
+        attributes: [
+            ("scale_factor", factor_kind, 1.054_525_732_994_079_6),
+            ("add_offset", offset_kind, 48.029_876_708_984_375),
+        ]
+        .map(|(name, kind, value)| Attribute {
+            name: name.to_owned(),
+            kind,
+            values: Values::Numbers(vec![value]),
+        })
+        .to_vec(),
+        kind,
+        begin: 0,
+        size: 0,
+    };
+    let scaled = |variable: &Variable, stored: f64| {
+        let mut element = [0_u8; 8];
+        place(stored, scaling(variable), Pixel::F64, &mut element);
+        f64::from_ne_bytes(element).to_bits()
+    };
+    let mut mixed = variable(Kind::Short, Kind::Float, Kind::Double);
+    mixed.attributes[1].values = Values::Numbers(vec![48.029_875_604_648_68]);
+    assert_eq!(
+        [11965.0, -7.0, 300.0].map(|stored| scaled(&mixed, stored)),
+        [
+            0x40C8_BCB7_12F6_BC75,
+            0x4044_52F8_12BC_7508,
+            0x4076_C633_9ED7_8EA1
+        ]
+    );
+    let wide = variable(Kind::Int, Kind::Float, Kind::Float);
+    assert_eq!(scaled(&wide, 2_000_000_001.0), 0x41DF_6D64_9EC4_A4DA);
+    let single = variable(Kind::Short, Kind::Float, Kind::Float);
+    assert_eq!(scaled(&single, 11965.0), 0x40C8_BCB7_2000_0000);
 }

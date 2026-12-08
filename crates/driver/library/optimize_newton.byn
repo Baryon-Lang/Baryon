@@ -28,9 +28,12 @@ def newton_checked(tol: f64, maxiter: int):
 
 def _close(p: f64, p0: f64, tol: f64, rtol: f64) -> bool:
     """NumPy's `isclose(p, p0, rtol=rtol, atol=tol)`: `|p - p0| <= tol + rtol × |p0|`, where an
-    infinity is close only to itself and a NaN to nothing."""
+    infinity is close only to itself and a NaN to nothing. Equal values are always close, as in
+    NumPy, even where a negative `rtol` makes the bound negative (roadmap 1.9.214)."""
+    if p == p0:
+        return True
     if math.isinf(p) or math.isinf(p0):
-        return p == p0
+        return False
     return abs(p - p0) <= tol + rtol * abs(p0)
 
 
@@ -52,6 +55,13 @@ def _finished(
 def newton_results(found: tuple[f64, int, int, int, str], method: str) -> RootResults:
     """The `RootResults` of `found` for the method named `method`."""
     return results((found[0], found[1], found[2], found[3]), method)
+
+
+def halley_results(found: tuple[f64, int, int, int, str]) -> RootResults:
+    """The `RootResults` of `halley_steps`' `found`. As SciPy's, it names Newton's method until
+    the first call of `fprime2`, the third call in all, so a search that ends at `x0`, where
+    `f` or `f'` is 0, says `"newton"` (roadmap 1.9.215)."""
+    return newton_results(found, "halley" if found[1] >= 3 else "newton")
 
 
 def secant_steps[*Ts](
@@ -316,4 +326,4 @@ def newton[*Ts](
     """Halley's `newton` with `full_output=True`: the root and a `RootResults`."""
     newton_checked(tol, maxiter)
     found = halley_steps(func, fprime, fprime2, x0, args, (tol, rtol), maxiter)
-    return (_finished(found, disp), newton_results(found, "halley"))
+    return (_finished(found, disp), halley_results(found))

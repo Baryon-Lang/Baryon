@@ -143,6 +143,8 @@ def _trigonometric[*Ts](
         result = -result
     if ier == 6:
         _invalid((epsabs, epsrel), maxp1, infinite)
+        # What is left over a finite interval is a `limit` below 1 (roadmap 1.9.206).
+        assert False, "The input is invalid."
     if ier != 0:
         raise IntegrationError(_cycle_failure(ier, limit) if infinite else failure(ier, limit))
     return (result, error)

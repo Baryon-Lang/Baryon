@@ -295,19 +295,19 @@ impl<'db> Body<'db> {
     pub(super) fn netcdf_items(&mut self, index: NodeId) -> Option<Vec<NodeId>> {
         self.subscript_items(
             index,
-            "a NetCDF variable",
+            ("a NetCDF variable", false),
             "for example `var[0, :, ::2]`; other indexes come later under decision 0047",
         )
     }
 
     /// The items of the subscript's `index` that pick part of `what`, a variable or a
-    /// dataset, each an integer or a slice of integers: none for `:`, which picks the whole.
-    /// `None`, after reporting it with the `help` that shows what is taken, when an item is
-    /// anything else.
+    /// dataset, each an integer or a slice of integers, or `...` when `ellipsis` says `what`
+    /// takes it: none for `:`, which picks the whole. `None`, after reporting it with the
+    /// `help` that shows what is taken, when an item is anything else.
     pub(super) fn subscript_items(
         &mut self,
         index: NodeId,
-        what: &str,
+        (what, ellipsis): (&str, bool),
         help: &str,
     ) -> Option<Vec<NodeId>> {
         let whole = self.tree.kind(index) == SyntaxKind::Slice
@@ -328,6 +328,9 @@ impl<'db> Body<'db> {
         );
         let mut integers = true;
         for &item in &items {
+            if ellipsis && self.tree.kind(item) == SyntaxKind::Ellipsis {
+                continue;
+            }
             let parts: Vec<NodeId> = if self.tree.kind(item) == SyntaxKind::Slice {
                 self.tree.children(item).collect()
             } else {

@@ -155,6 +155,72 @@ print(line.slope, line.offset, line.side)   # 2.0 1.0 right
   argument whose default's type names a type parameter, such as `scale: T = T(1)`, as for any
   generic function (roadmap 1.7.18).
 
+### Structs that hold themselves
+
+A struct may hold values of its own type through a `list`, a `dict` or a `T | None`, directly or
+through other structs ([decision 0076](../decisions/0076-structs-that-hold-themselves.md)). That
+is how a tree or a linked list is written:
+
+```python
+class Node(Struct):
+    """A tree: each node keeps its children."""
+
+    value: f64
+    kids: list[Node]
+
+
+class Link(Struct):
+    """A linked list: each link keeps the next one, or `None` at the end."""
+
+    name: str
+    next: Link | None
+
+
+def total(node: Node) -> f64:
+    result = node.value
+    for kid in node.kids:
+        result += total(kid)
+    return result
+
+
+def main():
+    tree = Node(1.0, [Node(2.0, []), Node(3.0, [Node(4.0, [])])])
+    print(total(tree))  # 10.0
+    head = Link("c", None)
+    head = Link("b", head)
+    head = Link("a", head)
+    print(head)  # Link(name='a', next=Link(name='b', next=Link(name='c', next=None)))
+```
+
+Two structs may hold each other the same way, such as a `Team` with `members: list[Person]` and
+a `Person` with `team: Team | None`. Dropping the outermost value frees every value inside it,
+and `print` writes the whole structure, as a dataclass's `repr` does. A chain of links through
+a struct's own `T | None` field, such as a linked list, is freed in a loop, so a list of a
+million links drops as safely as one of three. Nesting through a `list` or a `dict`, as a tree
+does, takes one stack frame per level to drop and to print: a few hundred thousand levels can
+overflow the stack, where a tree a few thousand levels deep is fine.
+
+A struct cannot hold itself by value, as a field, a tuple's item, a `Fixed` array's element or
+a union's member: it would contain a whole copy of itself, which contains another, without end.
+Python allows any attribute to refer to any object, because every attribute is a reference;
+here a struct's fields are stored inside it. The error is at the class:
+
+```text
+error: `Node` contains itself, so it would be infinitely large
+ --> main.byn:1:7
+  |
+1 | class Node(Struct):
+  |       ^^^^
+  = note: through the field `next`; hold it through a `list`, a `dict` or `Node | None` instead
+```
+
+A `list` or a `dict` already keeps its elements on the heap. A `T | None` keeps its `T` inline
+everywhere else, but when `T` is a struct that holds itself, the `T` goes on the heap and the
+optional is one pointer, null for `None`. Building a `Link(...)` where a `Link | None` is
+expected therefore allocates once, and a link takes 8 bytes for its `next` whatever the size of
+a `Link`. For the same reason a struct declared `Copy`, which is copied by its bits, cannot hold
+itself: two copies would free the same allocation twice, and the checker says so at the class.
+
 ### Field layout
 
 A struct stores its fields in the order they are declared, each at the next offset its alignment

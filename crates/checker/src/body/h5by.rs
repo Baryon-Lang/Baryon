@@ -247,9 +247,10 @@ impl<'db> Body<'db> {
         self.lowerer.error(node, &message, label, Some(&help))
     }
 
-    /// `dset[...]` or `dset[0, ::2]`, the subscript `node` of the `Dataset` `value` with the
-    /// index `index`: the values it picks, as an array of the type `expected` the context needs.
-    /// The runtime checks the array's rank against the axes the subscript keeps.
+    /// `dset[...]`, `dset[0, ::2]` or `dset[0, ...]`, the subscript `node` of the `Dataset`
+    /// `value` with the index `index`: the values it picks, as an array of the type `expected`
+    /// the context needs. The runtime checks the array's rank against the axes the subscript
+    /// keeps, and expands a `...` among other items to the axes they leave.
     fn h5by_read(
         &mut self,
         node: NodeId,
@@ -262,9 +263,9 @@ impl<'db> Body<'db> {
         } else {
             self.subscript_items(
                 index,
-                "an HDF5 dataset",
-                "for example `dset[...]` or `dset[0, :, ::2]`; other indexes come later under \
-                 decision 0052",
+                ("an HDF5 dataset", true),
+                "for example `dset[...]`, `dset[0, :, ::2]` or `dset[0, ...]`; other indexes \
+                 come later under decision 0052",
             )
         };
         let Some(items) = items else {

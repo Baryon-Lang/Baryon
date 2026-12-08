@@ -62,6 +62,35 @@ struct Reduced<'db> {
 }
 
 impl<'db> Function<'_, '_, 'db> {
+    /// Each of `reductions` as the parent function writes it: the place's address and type, the
+    /// number it holds, and the operator's identity.
+    fn reductions(&mut self, reductions: &[Reduction]) -> Result<Vec<Reduced<'db>>, Unsupported> {
+        let mut reduced = Vec::new();
+        for reduction in reductions {
+            let (address, ty) = self.place(&reduction.place)?;
+            // A complex number is a pair, which no reduction here combines yet.
+            let (number, llvm) = self.scalar(ty).map_err(|_| {
+                Unsupported::new(format!(
+                    "a `prange` reduction on `{}`",
+                    ty.display(self.types.db)
+                ))
+            })?;
+            let identity = identity(reduction.operator, number, &llvm)?;
+            let layout = types::layout(self.types.db, ty, self.types.declared)
+                .map_err(|_| self.types.unsupported(ty))?;
+            reduced.push(Reduced {
+                operator: reduction.operator,
+                address,
+                ty,
+                number,
+                llvm,
+                identity,
+                layout,
+            });
+        }
+        Ok(reduced)
+    }
+
     /// Writes a `prange` loop: the outlined body `index` run `count` times with `arguments`,
     /// reducing into `reductions` and accumulating into `accumulations`, then a jump to
     /// `target`. The chunk function goes into [`helpers`](Function::helpers).
@@ -82,23 +111,7 @@ impl<'db> Function<'_, '_, 'db> {
         let body_symbol = format!("{}.body{index}", self.name);
         let chunk_symbol = format!("{}.chunk{index}", self.name);
         let passed = self.passed(outlined, arguments.len())?;
-        let mut reduced = Vec::new();
-        for reduction in reductions {
-            let (address, ty) = self.place(&reduction.place)?;
-            let (number, llvm) = self.scalar(ty)?;
-            let identity = identity(reduction.operator, number, &llvm)?;
-            let layout = types::layout(self.types.db, ty, self.types.declared)
-                .map_err(|_| self.types.unsupported(ty))?;
-            reduced.push(Reduced {
-                operator: reduction.operator,
-                address,
-                ty,
-                number,
-                llvm,
-                identity,
-                layout,
-            });
-        }
+        let reduced = self.reductions(reductions)?;
         let (iterations, _) = self.value(count)?;
         self.declare("llvm.stacksave", STACK_SAVE);
         self.declare("llvm.stackrestore", STACK_RESTORE);

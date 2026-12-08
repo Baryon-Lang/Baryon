@@ -148,7 +148,8 @@ impl Heap {
         let offset = cursor.sized(self.offset_size)?;
         let length = cursor.sized(self.length_size)?;
         let (block, start) = self.block(source, offset)?;
-        let bytes = source.bytes(block, offset - start + length)?;
+        // Past the file's end, a damaged length is refused by the read, not wrapped.
+        let bytes = source.bytes(block, (offset - start).saturating_add(length))?;
         let prefix = 5 + usize::from(source.offsets) + self.offset_size;
         if bytes.len() < prefix || bytes[..4] != *b"FHDB" {
             return Err("the HDF5 file has no fractal heap block where one should be".to_owned());
@@ -168,20 +169,27 @@ impl Heap {
         let direct_rows = self.largest.ilog2() - self.start.ilog2() + 2;
         let direct = self.rows.min(u64::from(direct_rows));
         let (mut row_start, mut index) = (0_u64, 0_u64);
+        // The sizes come from the file, so each step is checked: a heap whose rows' offsets
+        // do not fit in a `u64` is damaged.
+        let too_large = || "the HDF5 file has a fractal heap too large to address".to_owned();
         for row in 0..direct {
             let size = if row < 2 {
-                self.start
+                Some(self.start)
             } else {
-                self.start << (row - 1)
+                1_u64
+                    .checked_shl(u32::try_from(row - 1).unwrap_or(u32::MAX))
+                    .and_then(|factor| self.start.checked_mul(factor))
             };
-            let row_size = size * self.width;
-            if offset < row_start + row_size {
+            let size = size.ok_or_else(too_large)?;
+            let row_size = size.checked_mul(self.width).ok_or_else(too_large)?;
+            let row_end = row_start.checked_add(row_size).ok_or_else(too_large)?;
+            if offset < row_end {
                 index += (offset - row_start) / size;
                 let start = row_start + (offset - row_start) / size * size;
                 return Ok((self.entry(source, index)?, start));
             }
-            row_start += row_size;
-            index += self.width;
+            row_start = row_end;
+            index = index.checked_add(self.width).ok_or_else(too_large)?;
         }
         Err(
             "the HDF5 file has a fractal heap object below a nested indirect block, which is not \
@@ -193,7 +201,11 @@ impl Heap {
     /// The address of the `index`th direct block of the root indirect block.
     fn entry(&self, source: &mut Source, index: u64) -> Result<u64, Failure> {
         let offsets = u64::from(source.offsets);
-        let at = self.root + 5 + offsets + self.offset_size as u64 + index * offsets;
+        // Saturating, so a damaged index is refused by the read as past the file's end.
+        let at = self
+            .root
+            .saturating_add(5 + offsets + self.offset_size as u64)
+            .saturating_add(index.saturating_mul(offsets));
         let bytes = source.bytes(at, offsets)?;
         let address = source.cursor(&bytes).address()?;
         if address == UNDEFINED {
@@ -206,4 +218,36 @@ impl Heap {
 /// The bytes needed for any number up to `limit`, as the HDF5 library counts them.
 fn bytes_for(limit: u64) -> usize {
     (limit.max(1).ilog2() / 8 + 1) as usize
+}
+
+#[cfg(test)]
+mod tests {
+    //! Tests of the fractal heap's arithmetic on sizes read from a file.
+
+    use super::*;
+
+    #[test]
+    fn a_heap_whose_rows_pass_a_u64_is_refused_not_wrapped() {
+        // Rows of 2**40 blocks each of 2**40 bytes: the first row's size does not fit in a
+        // `u64`, which wrapped (or panicked in a debug build) before (roadmap 1.9.146, #814).
+        let heap = Heap {
+            id_length: 8,
+            width: 1 << 40,
+            start: 1 << 40,
+            largest: 1 << 50,
+            offset_size: 8,
+            length_size: 8,
+            root: 0,
+            rows: 4,
+        };
+        let path = format!(
+            "{}/../driver/tests/fixtures/hdf5/latest.h5",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let mut source = Source::open(&path).unwrap();
+        assert_eq!(
+            heap.block(&mut source, u64::MAX - 1),
+            Err("the HDF5 file has a fractal heap too large to address".to_owned())
+        );
+    }
 }

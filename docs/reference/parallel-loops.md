@@ -72,6 +72,8 @@ before the loop and used inside it is **shared**. The rules concern shared varia
    starting from the operation's identity, and the partial results are combined after the loop.
    `x` is a plain variable holding a number. Reducing into text, a whole array or a
    struct field is not built yet: reduce into a local number and assign it after the loop.
+   Neither is a reduction on a complex number: reduce the real and imaginary parts into two
+   floats.
 
    ```python
    energy = 0.0
@@ -230,7 +232,25 @@ everything the loop added, as the same loop run serially would. That is why the 
 iterations in order, and the chunk results combine in the fixed tree described in
 [reproducible reductions](#reproducible-reductions). Float results are bit-identical on every run
 and any number of cores, and may differ from the serial loop's in the last bits. Integer results
-are exact.
+are exact: only a total outside the array's type overflows, never a partial sum on the way. Each
+chunk keeps its change to an integer element in the signed type one width wider: `i16` for `i8`
+and `u8` up to `i128` for `i64` and `u64`. So a change to an unsigned element can be negative,
+since `-=` is allowed, and a chunk's running change can pass the element's range while the total
+fits. A float element's change has the element's own type. Adding the changes into the array is
+checked in both builds and panics at the loop when a result does not fit, for example `u8`
+elements that end above 255:
+
+```python
+def main():
+    counts: Array[u8, 1] = Array.zeros(1, dtype=u8)
+    counts[0] = 250
+    for i in prange(500, accumulate=counts):
+        if i < 250:
+            counts[0] -= 1
+        else:
+            counts[0] += 1
+    print(counts[0])  # 250: the chunks' changes cancel, in any order
+```
 
 **Cost.** The runtime gives each chunk private copies of only the blocks of the array it adds
 into, made when it first touches them, and combines two chunks' copies as soon as both are done,

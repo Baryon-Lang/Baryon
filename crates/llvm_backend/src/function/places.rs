@@ -62,10 +62,15 @@ impl<'db> Function<'_, '_, 'db> {
                     let TypeKind::Optional(value) = ty.kind(self.types.db) else {
                         return Err(self.types.unsupported(ty));
                     };
-                    let container = self.types.value(ty)?;
-                    address = self.emit(&format!(
-                        "getelementptr inbounds {container}, ptr {address}, i32 0, i32 0"
-                    ));
+                    // A boxed `T | None` holds the address of its `T` (decision 0076).
+                    address = if self.types.boxed(ty) {
+                        self.emit(&format!("load ptr, ptr {address}"))
+                    } else {
+                        let container = self.types.value(ty)?;
+                        self.emit(&format!(
+                            "getelementptr inbounds {container}, ptr {address}, i32 0, i32 0"
+                        ))
+                    };
                     ty = *value;
                     continue;
                 }
@@ -130,6 +135,31 @@ impl<'db> Function<'_, '_, 'db> {
         Ok(self.load(&address, ty)?.map(|value| (value, ty)))
     }
 
+    /// Frees the box of a boxed `T | None` whose `T` the move of `place` just took out
+    /// (decision 0076): the `T` lives on in its new owner, and the optional it came from counts
+    /// as moved, so nothing else would free the box. Moving any other place frees nothing.
+    fn free_emptied_box(&mut self, place: &Place) -> Result<(), Unsupported> {
+        let Some((Projection::Value, outer)) = place.projections.split_last() else {
+            return Ok(());
+        };
+        let optional = Place {
+            local: place.local,
+            projections: outer.to_vec(),
+        };
+        let (address, ty) = self.place(&optional)?;
+        let TypeKind::Optional(value) = ty.kind(self.types.db) else {
+            return Ok(());
+        };
+        if !self.types.boxed(ty) {
+            return Ok(());
+        }
+        let layout = types::layout(self.types.db, *value, self.types.declared)
+            .map_err(|_| self.types.unsupported(*value))?;
+        let boxed = self.emit(&format!("load ptr, ptr {address}"));
+        self.deallocate(&boxed, &layout.size().to_string(), layout);
+        Ok(())
+    }
+
     /// The type of item or field `position` of the tuple or struct type `ty`, or of part
     /// `position` of a complex number: 0 the real part, 1 the imaginary part.
     pub(crate) fn field(&self, ty: Type<'db>, position: u32) -> Result<Type<'db>, Unsupported> {
@@ -160,10 +190,16 @@ impl<'db> Function<'_, '_, 'db> {
         operand: &Operand<'db>,
     ) -> Result<Option<(String, Type<'db>)>, Unsupported> {
         match operand {
-            Operand::Copy(place) | Operand::Move(place) => self.place_value(place),
+            Operand::Copy(place) => self.place_value(place),
+            Operand::Move(place) => {
+                let value = self.place_value(place)?;
+                self.free_emptied_box(place)?;
+                Ok(value)
+            }
             Operand::Constant(constant) => {
                 let value = match &constant.value {
                     // An absent `T | None` is all zeros, its flag false; `None` itself has no value.
+                    ConstantValue::None if self.types.boxed(constant.ty) => "null".to_owned(),
                     ConstantValue::None
                         if matches!(constant.ty.kind(self.types.db), TypeKind::Optional(_)) =>
                     {

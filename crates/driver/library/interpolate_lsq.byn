@@ -99,9 +99,11 @@ def _qr_solve(
     """The least-squares coefficients by Givens rotations, SciPy's `_lsq_solve_qr`: the packed
     design matrix (`data_matrix`), each row rotated into the triangle above it
     (`qr_reduce`), then back substitution (`fpback`). Row `i` of the packed matrix `a` holds
-    its `k + 1` entries from column `offset[i]` on."""
+    its `k + 1` entries from column `offset[i]` on. More coefficients than points panics with
+    SciPy's message, where the back substitution read past the rows (roadmap 1.9.211)."""
     m = len(x)
     count = len(t) - k - 1
+    assert count <= m, f"nc = {count} > m = {m}"
     width = k + 1
     a: Array[f64, 2] = Array.zeros((m, width))
     offset: list[int] = []

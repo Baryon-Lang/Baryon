@@ -1,0 +1,575 @@
+{
+  "cases": {
+    "bounded.degenerate_eq": {
+      "fun": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      },
+      "message": "Solution found.",
+      "nfev": 1,
+      "nit": 1,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "bounded.edge_left": {
+      "fun": {
+        "hex": "82afe2e103001040",
+        "val": "4.000014810047903"
+      },
+      "message": "Solution found.",
+      "nfev": 29,
+      "nit": 29,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "e55abd99130fcf3e",
+        "val": "3.7025085485685465e-06"
+      }
+    },
+    "bounded.edge_right": {
+      "fun": {
+        "hex": "225dbc6002003940",
+        "val": "25.00003628348089"
+      },
+      "message": "Solution found.",
+      "nfev": 29,
+      "nit": 29,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "237a810cffff1340",
+        "val": "4.999996371653228"
+      }
+    },
+    "bounded.interior": {
+      "fun": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      },
+      "message": "Solution found.",
+      "nfev": 6,
+      "nit": 6,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "bounded.maxiter_one": {
+      "fun": {
+        "hex": "ce30433d5c06f83f",
+        "val": "1.5015528100075701"
+      },
+      "message": "Maximum number of function calls reached.",
+      "nfev": 2,
+      "nit": 2,
+      "status": 1,
+      "success": false,
+      "x": {
+        "hex": "f6ddc7d266aa0540",
+        "val": "2.7082039324993685"
+      }
+    },
+    "bounded.maxiter_zero": {
+      "fun": {
+        "hex": "ce30433d5c06f83f",
+        "val": "1.5015528100075701"
+      },
+      "message": "Maximum number of function calls reached.",
+      "nfev": 2,
+      "nit": 2,
+      "status": 1,
+      "success": false,
+      "x": {
+        "hex": "f6ddc7d266aa0540",
+        "val": "2.7082039324993685"
+      }
+    },
+    "bounded.nan_mid": {
+      "fun": {
+        "hex": "000000000000f87f",
+        "val": "nan"
+      },
+      "message": "NaN result encountered.",
+      "nfev": 28,
+      "nit": 28,
+      "status": 2,
+      "success": false,
+      "x": {
+        "hex": "804a7fb97937debf",
+        "val": "-0.4721359549995796"
+      }
+    },
+    "bounded.narrow": {
+      "fun": {
+        "hex": "fc35dbd6ffffff3f",
+        "val": "1.9999998467277456"
+      },
+      "message": "Solution found.",
+      "nfev": 3,
+      "nit": 3,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "0f6592140000f03f",
+        "val": "1.00000007663613"
+      }
+    },
+    "bounded.neg_bounds": {
+      "fun": {
+        "hex": "0000000000000840",
+        "val": "3.0"
+      },
+      "message": "Solution found.",
+      "nfev": 6,
+      "nit": 6,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "00000000000049c0",
+        "val": "-50.0"
+      }
+    },
+    "bounded.tol_precedence": {
+      "fun": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      },
+      "message": "Solution found.",
+      "nfev": 6,
+      "nit": 6,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "bounded.wide": {
+      "fun": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      },
+      "message": "Solution found.",
+      "nfev": 6,
+      "nit": 6,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "brent.bracket3_args": {
+      "fun": {
+        "hex": "f49f6ce469f7f63f",
+        "val": "1.4354037211251098"
+      },
+      "message": "\nOptimization terminated successfully;\nThe returned value satisfies the termination criteria\n(using xtol = 1.48e-08 )",
+      "nfev": 15,
+      "nit": 12,
+      "status": null,
+      "success": true,
+      "x": {
+        "hex": "ff753873aed2f53f",
+        "val": "1.3639358998110536"
+      }
+    },
+    "brent.bracket3_rev": {
+      "fun": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      },
+      "message": "\nOptimization terminated successfully;\nThe returned value satisfies the termination criteria\n(using xtol = 1.48e-08 )",
+      "nfev": 7,
+      "nit": 4,
+      "status": null,
+      "success": true,
+      "x": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "brent.flat_unbracketed": {
+      "fun": {
+        "hex": "0000000000001c40",
+        "val": "7.0"
+      },
+      "message": "The algorithm terminated without finding a valid bracket. Consider trying different initial points.",
+      "nfev": 3,
+      "nit": 0,
+      "status": null,
+      "success": false,
+      "x": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      }
+    },
+    "brent.maxiter_one": {
+      "fun": {
+        "hex": "00000000000000c0",
+        "val": "-2.0"
+      },
+      "message": "\nMaximum number of iterations exceeded",
+      "nfev": 6,
+      "nit": 1,
+      "status": null,
+      "success": false,
+      "x": {
+        "hex": "e701000000004940",
+        "val": "50.00000000000346"
+      }
+    },
+    "brent.maxiter_zero": {
+      "fun": {
+        "hex": "00000000000000c0",
+        "val": "-2.0"
+      },
+      "message": "\nMaximum number of iterations exceeded",
+      "nfev": 5,
+      "nit": 0,
+      "status": null,
+      "success": false,
+      "x": {
+        "hex": "e701000000004940",
+        "val": "50.00000000000346"
+      }
+    },
+    "brent.nan_mid_search": {
+      "fun": {
+        "hex": "000000000000f87f",
+        "val": "nan"
+      },
+      "message": "NaN result encountered.",
+      "nfev": 56,
+      "nit": 53,
+      "status": null,
+      "success": false,
+      "x": {
+        "hex": "f292c562a788b33d",
+        "val": "1.7765891338994978e-11"
+      }
+    },
+    "brent.nan_walk_unbracketed": {
+      "fun": {
+        "hex": "000000000000f87f",
+        "val": "nan"
+      },
+      "message": "The algorithm terminated without finding a valid bracket. Consider trying different initial points.",
+      "nfev": 3,
+      "nit": 0,
+      "status": null,
+      "success": false,
+      "x": {
+        "hex": "000000000000f87f",
+        "val": "nan"
+      }
+    },
+    "brent.tol_fallback": {
+      "fun": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      },
+      "message": "\nOptimization terminated successfully;\nThe returned value satisfies the termination criteria\n(using xtol = 1e-05 )",
+      "nfev": 8,
+      "nit": 4,
+      "status": null,
+      "success": true,
+      "x": {
+        "hex": "ffffffffffffff3f",
+        "val": "1.9999999999999998"
+      }
+    },
+    "brent.tol_precedence": {
+      "fun": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      },
+      "message": "\nOptimization terminated successfully;\nThe returned value satisfies the termination criteria\n(using xtol = 1e-09 )",
+      "nfev": 28,
+      "nit": 24,
+      "status": null,
+      "success": true,
+      "x": {
+        "hex": "b3fd2b0100000040",
+        "val": "2.0000000087308876"
+      }
+    },
+    "brent.walk_2pt_noswap": {
+      "fun": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      },
+      "message": "\nOptimization terminated successfully;\nThe returned value satisfies the termination criteria\n(using xtol = 1.48e-08 )",
+      "nfev": 8,
+      "nit": 5,
+      "status": null,
+      "success": true,
+      "x": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "brent.walk_2pt_swap": {
+      "fun": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      },
+      "message": "\nOptimization terminated successfully;\nThe returned value satisfies the termination criteria\n(using xtol = 1.48e-08 )",
+      "nfev": 8,
+      "nit": 5,
+      "status": null,
+      "success": true,
+      "x": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "brent.walk_left": {
+      "fun": {
+        "hex": "0000000000000840",
+        "val": "3.0"
+      },
+      "message": "\nOptimization terminated successfully;\nThe returned value satisfies the termination criteria\n(using xtol = 1.48e-08 )",
+      "nfev": 9,
+      "nit": 4,
+      "status": null,
+      "success": true,
+      "x": {
+        "hex": "e7ffffffffff48c0",
+        "val": "-49.99999999999982"
+      }
+    },
+    "brent.walk_right": {
+      "fun": {
+        "hex": "00000000000000c0",
+        "val": "-2.0"
+      },
+      "message": "\nOptimization terminated successfully;\nThe returned value satisfies the termination criteria\n(using xtol = 1.48e-08 )",
+      "nfev": 9,
+      "nit": 4,
+      "status": null,
+      "success": true,
+      "x": {
+        "hex": "e701000000004940",
+        "val": "50.00000000000346"
+      }
+    },
+    "brent.xtol_zero": {
+      "fun": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      },
+      "message": "\nOptimization terminated successfully;\nThe returned value satisfies the termination criteria\n(using xtol = 0.0 )",
+      "nfev": 40,
+      "nit": 37,
+      "status": null,
+      "success": true,
+      "x": {
+        "hex": "dfdac50000000040",
+        "val": "2.0000000057583374"
+      }
+    },
+    "golden.bracket3_args": {
+      "fun": {
+        "hex": "f49f6ce469f7f63f",
+        "val": "1.4354037211251098"
+      },
+      "message": "\nOptimization terminated successfully;\nThe returned value satisfies the termination criteria\n(using xtol = 1.4901161193847656e-08 )",
+      "nfev": 45,
+      "nit": 40,
+      "status": null,
+      "success": true,
+      "x": {
+        "hex": "143d0f71aed2f53f",
+        "val": "1.363935891760609"
+      }
+    },
+    "golden.flat_unbracketed": {
+      "fun": {
+        "hex": "0000000000001c40",
+        "val": "7.0"
+      },
+      "message": "The algorithm terminated without finding a valid bracket. Consider trying different initial points.",
+      "nfev": 3,
+      "nit": 0,
+      "status": null,
+      "success": false,
+      "x": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "golden.maxiter_three": {
+      "fun": {
+        "hex": "00000000000000c0",
+        "val": "-2.0"
+      },
+      "message": "\nMaximum number of iterations exceeded",
+      "nfev": 10,
+      "nit": 3,
+      "status": null,
+      "success": false,
+      "x": {
+        "hex": "e701000000004940",
+        "val": "50.00000000000346"
+      }
+    },
+    "golden.maxiter_zero": {
+      "fun": {
+        "hex": "00000000000000c0",
+        "val": "-2.0"
+      },
+      "message": "\nMaximum number of iterations exceeded",
+      "nfev": 7,
+      "nit": 0,
+      "status": null,
+      "success": false,
+      "x": {
+        "hex": "e701000000004940",
+        "val": "50.00000000000346"
+      }
+    },
+    "golden.neg_xtol": {
+      "fun": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      },
+      "message": "\nMaximum number of iterations exceeded",
+      "nfev": 5006,
+      "nit": 5000,
+      "status": null,
+      "success": false,
+      "x": {
+        "hex": "34ec2bfdffffff3f",
+        "val": "1.999999989463288"
+      }
+    },
+    "golden.tol_precedence": {
+      "fun": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      },
+      "message": "\nOptimization terminated successfully;\nThe returned value satisfies the termination criteria\n(using xtol = 1e-09 )",
+      "nfev": 48,
+      "nit": 42,
+      "status": null,
+      "success": true,
+      "x": {
+        "hex": "c67a60fdffffff3f",
+        "val": "1.9999999902280918"
+      }
+    },
+    "golden.walk_right": {
+      "fun": {
+        "hex": "00000000000000c0",
+        "val": "-2.0"
+      },
+      "message": "\nOptimization terminated successfully;\nThe returned value satisfies the termination criteria\n(using xtol = 1.4901161193847656e-08 )",
+      "nfev": 45,
+      "nit": 38,
+      "status": null,
+      "success": true,
+      "x": {
+        "hex": "e701000000004940",
+        "val": "50.00000000000346"
+      }
+    },
+    "trans.cos_well_brent": {
+      "fun": {
+        "hex": "00000000000008c0",
+        "val": "-3.0"
+      },
+      "message": "\nOptimization terminated successfully;\nThe returned value satisfies the termination criteria\n(using xtol = 1.48e-08 )",
+      "nfev": 40,
+      "nit": 37,
+      "status": null,
+      "success": true,
+      "x": {
+        "hex": "fa7f8529be37c43d",
+        "val": "3.677586463672047e-11"
+      }
+    },
+    "trans.exp_well_golden": {
+      "fun": {
+        "hex": "208c0b027aa3e33f",
+        "val": "0.6137056388801092"
+      },
+      "message": "\nOptimization terminated successfully;\nThe returned value satisfies the termination criteria\n(using xtol = 1.4901161193847656e-08 )",
+      "nfev": 46,
+      "nit": 41,
+      "status": null,
+      "success": true,
+      "x": {
+        "hex": "0a9d0701432ee63f",
+        "val": "0.6931471843826398"
+      }
+    },
+    "trans.xlogx_bounded": {
+      "fun": {
+        "hex": "38ef2c36568bd7bf",
+        "val": "-0.36787944117144233"
+      },
+      "message": "Solution found.",
+      "nfev": 14,
+      "nit": 14,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "18c35a30568bd73f",
+        "val": "0.36787943575022686"
+      }
+    }
+  },
+  "errors": {
+    "invalid_bracket3_eq": {
+      "message": "Bracketing values (xa, xb, xc) do not fulfill this requirement: (f(xb) < f(xa)) and (f(xb) < f(xc))",
+      "type": "ValueError"
+    },
+    "invalid_bracket3_gt": {
+      "message": "Bracketing values (xa, xb, xc) do not fulfill this requirement: (f(xb) < f(xa)) and (f(xb) < f(xc))",
+      "type": "ValueError"
+    },
+    "walk_overflow_monotone": {
+      "message": "No valid bracket was found before the iteration limit was reached. Consider trying different initial points or increasing `maxiter`.",
+      "type": "RuntimeError"
+    }
+  },
+  "mpmath_minima": {
+    "trans.cos_well_brent": {
+      "fun": {
+        "hex": "00000000000008c0",
+        "val": "-3.0"
+      },
+      "x": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      }
+    },
+    "trans.exp_well_golden": {
+      "fun": {
+        "hex": "228c0b027aa3e33f",
+        "val": "0.6137056388801094"
+      },
+      "x": {
+        "hex": "ef39fafe422ee63f",
+        "val": "0.6931471805599453"
+      }
+    },
+    "trans.xlogx_bounded": {
+      "fun": {
+        "hex": "38ef2c36568bd7bf",
+        "val": "-0.36787944117144233"
+      },
+      "x": {
+        "hex": "38ef2c36568bd73f",
+        "val": "0.36787944117144233"
+      }
+    }
+  }
+}

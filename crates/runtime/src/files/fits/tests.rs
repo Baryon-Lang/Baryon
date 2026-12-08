@@ -263,3 +263,26 @@ fn a_written_file_is_whole_blocks_and_reads_back() {
     assert_eq!(again.kind, ErrorKind::FileExists);
     fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn an_f32_image_read_as_f32_keeps_its_bits() {
+    // A signalling NaN, as `numpy` and `AstroPy` keep it: widened to an `f64` it came back
+    // quiet, `0x7FEA_A9DE`.
+    let path = file("signalling");
+    let mut bytes = block(&[
+        "SIMPLE  =                    T",
+        "BITPIX  =                  -32",
+        "NAXIS   =                    1",
+        "NAXIS1  =                    2",
+    ]);
+    bytes.extend(data(&[0x7f, 0xaa, 0xa9, 0xde, 0x3f, 0xc0, 0, 0]));
+    fs::write(&path, &bytes).unwrap();
+    let hdu = read_hdu(&path, 0).unwrap();
+    let mut floats = [0_u8; 8];
+    read_image(&path, &hdu, Pixel::F32, &mut floats).unwrap();
+    let bits: Vec<u32> = floats
+        .chunks_exact(4)
+        .map(|word| u32::from_ne_bytes(word.try_into().unwrap()))
+        .collect();
+    assert_eq!(bits, [0x7FAA_A9DE, 1.5_f32.to_bits()]);
+}

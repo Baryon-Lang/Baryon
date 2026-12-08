@@ -2,6 +2,7 @@
 //! layout, the filter pipeline, attributes, and the messages that list a group's links.
 
 use super::cursor::{Cursor, Failure, Source, name};
+use super::groups::{Link, Target};
 use super::{Datatype, Filter, Layout};
 
 /// A dataspace message.
@@ -283,9 +284,9 @@ pub(super) fn attribute(
     Ok((label, kind, shape, cursor.rest().to_vec()))
 }
 
-/// A link message: the link's name and, for a hard link, the address of the object's header;
-/// `None` for a soft or external link, which names a path instead.
-pub(super) fn link(source: &Source, data: &[u8]) -> Result<(String, Option<u64>), Failure> {
+/// A link message: the link's name and where it leads, the address of the object's header for
+/// a hard link and the path it names for a soft one.
+pub(super) fn link(source: &Source, data: &[u8]) -> Result<Link, Failure> {
     let mut cursor = source.cursor(data);
     let version = cursor.u8()?;
     if version != 1 {
@@ -303,12 +304,15 @@ pub(super) fn link(source: &Source, data: &[u8]) -> Result<(String, Option<u64>)
     let length = usize::try_from(length).map_err(|_| "a link name too long".to_owned())?;
     let label = String::from_utf8(cursor.take(length)?.to_vec())
         .map_err(|_| "the HDF5 file has a name that is not UTF-8".to_owned())?;
-    let address = if kind == 0 {
-        Some(cursor.address()?)
-    } else {
-        None
+    let target = match kind {
+        0 => Target::Hard(cursor.address()?),
+        1 => {
+            let length = usize::from(cursor.u16()?);
+            Target::Soft(name(cursor.take(length)?)?)
+        }
+        _ => Target::External,
     };
-    Ok((label, address))
+    Ok((label, target))
 }
 
 /// A link info or attribute info message: the address of the fractal heap that holds the

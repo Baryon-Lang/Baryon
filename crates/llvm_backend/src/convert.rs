@@ -144,13 +144,14 @@ impl<'db> Function<'_, '_, 'db> {
             value.to_owned()
         };
         let (minimum, maximum) = integer_range(bits, signed);
-        // Above `minimum - 1` truncates to `minimum` or more. For 64-bit types `minimum - 1` has
-        // no exact `f64`, but nothing lies between it and `minimum` either.
+        // Above `minimum - 1` truncates to `minimum` or more. For `i64` `minimum - 1` has no
+        // exact `f64`, but nothing lies between it and `minimum` either. For `u64` it is -1,
+        // exact, and `-0.5` truncates to 0, so the general test is the right one.
         #[expect(
             clippy::cast_precision_loss,
             reason = "each bound used is a power of two or below 2^53, so it is exact"
         )]
-        let above = if bits == 64 {
+        let above = if bits == 64 && signed {
             format!("fcmp oge double {wide}, {}", float(minimum as f64, false))
         } else {
             format!(

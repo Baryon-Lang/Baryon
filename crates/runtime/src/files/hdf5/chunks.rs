@@ -28,7 +28,10 @@ pub(super) struct Grid<'a> {
 impl Grid<'_> {
     /// The bytes of one chunk before its filters.
     fn chunk_bytes(&self) -> u64 {
-        self.chunk.iter().product::<u64>() * self.element
+        // The dataset's check at open keeps a chunk under 4 GiB; saturating all the same.
+        self.chunk
+            .iter()
+            .fold(self.element, |bytes, &length| bytes.saturating_mul(length))
     }
 
     /// The number of chunks along each dimension of `shape`.
@@ -59,7 +62,9 @@ impl Grid<'_> {
         scaled
             .iter()
             .zip(self.chunk)
-            .map(|(&at, &chunk)| at * chunk)
+            // Saturating: a position past the dataset picks nothing, where a wrapped one would
+            // pick the wrong values.
+            .map(|(&at, &chunk)| at.saturating_mul(chunk))
             .collect()
     }
 }
@@ -104,7 +109,16 @@ pub(super) fn chunks(
         }
         Index::Implicit(address) => {
             let counts = grid.counts(grid.most);
-            let total: u64 = counts.iter().product();
+            // Every chunk is stored, one after another, so they must all lie inside the file.
+            let total = counts
+                .iter()
+                .try_fold(1_u64, |total, &count| total.checked_mul(count));
+            let end = total
+                .and_then(|total| total.checked_mul(bytes))
+                .and_then(|size| size.checked_add(address));
+            let Some(total) = total.filter(|_| end.is_some_and(|end| end <= source.size())) else {
+                return Err("the HDF5 file ends inside a dataset's chunks".to_owned());
+            };
             Ok((0..total)
                 .map(|linear| Chunk {
                     offset: grid.position(linear, &counts, 0),
@@ -122,8 +136,10 @@ pub(super) fn chunks(
                 let mut cursor = source.cursor(record);
                 let address = cursor.address()?;
                 let (size, mask) = if grid.filtered {
-                    let width =
-                        record.len() - usize::from(source.offsets) - 4 - 8 * grid.shape.len();
+                    let width = record
+                        .len()
+                        .checked_sub(usize::from(source.offsets) + 4 + 8 * grid.shape.len())
+                        .ok_or_else(|| "the HDF5 file has a chunk record cut short".to_owned())?;
                     (cursor.sized(width)?, cursor.u32()?)
                 } else {
                     (bytes, 0)
@@ -131,7 +147,7 @@ pub(super) fn chunks(
                 let offset = grid
                     .chunk
                     .iter()
-                    .map(|&chunk| cursor.u64().map(|scaled| scaled * chunk))
+                    .map(|&chunk| cursor.u64().map(|scaled| scaled.saturating_mul(chunk)))
                     .collect::<Result<_, _>>()?;
                 Ok(Chunk {
                     offset,
@@ -193,7 +209,11 @@ fn fixed(source: &mut Source, address: u64, grid: &Grid) -> Result<Vec<Chunk>, F
         );
     }
     let prefix = 4 + 1 + 1 + offsets;
-    let bytes = source.bytes(block, prefix + count * entry + 4)?;
+    let size = count
+        .checked_mul(entry)
+        .and_then(|size| size.checked_add(prefix + 4))
+        .ok_or_else(|| "the HDF5 file has a fixed array of chunks too large to hold".to_owned())?;
+    let bytes = source.bytes(block, size)?;
     checked(&bytes, "fixed array data block")?;
     let mut cursor = source.cursor(&bytes);
     cursor.signature(*b"FADB", "fixed array data block")?;

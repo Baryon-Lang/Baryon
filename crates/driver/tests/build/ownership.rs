@@ -6,8 +6,9 @@
 //! literal shows nothing. The sweep closes that gap by generating the programs instead:
 //!
 //! - A *kind* is a type that owns memory, such as `str` built at run time, `list[str]`, a dict,
-//!   an `Array`, a struct with a `str` and a list, a union of structs or a tuple. Every value a
-//!   kind makes is new, built from a number, never a literal.
+//!   an `Array`, a struct with a `str` and a list, a union of structs, a tuple, or a struct that
+//!   holds itself (decision 0076). Every value a kind makes is new, built from a number, never a
+//!   literal.
 //! - A *site* is one place values go through: a temporary borrowed by a call, a conditional
 //!   expression, a loop over a temporary list, an `Owned` parameter, a `raise` with locals alive,
 //!   and so on. Sites are Baryon functions in `tests/fixtures/ownership/`, written once against
@@ -15,7 +16,7 @@
 //!
 //! Each kind gets one program: the prelude, the kind's `show`, `size` and `make`, and every site
 //! with `ITEM` replaced by the kind's type, each called from `main` after printing its name. One
-//! program per kind, not per site, keeps the sweep to fourteen builds.
+//! program per kind, not per site, keeps the sweep to seventeen builds.
 //!
 //! A site the compiler does not build yet for a kind, such as `copy()` of a list of structs, is
 //! reported by `baryon build` as not lowered or as a type error. The test drops each site the
@@ -160,6 +161,39 @@ const KINDS: &[Kind] = &[
         new: r#"(f"t{@}", [f"w{@}"])"#,
         show: &["print(v[0], v[1][0])"],
         size: "len(v[1])",
+    },
+    Kind {
+        name: "tree",
+        annotation: "Tree",
+        new: r#"Tree(f"r{@}", [Tree(f"k{@}", []), Tree(f"j{@}", [Tree(f"g{@}", [])])])"#,
+        show: &["print(v.name, len(v.kids), v.kids[1].kids[0].name)"],
+        size: "len(v.kids)",
+    },
+    Kind {
+        name: "linked-list",
+        annotation: "Link",
+        new: r#"Link(f"a{@}", Link(f"b{@}", Link(f"z{@}", None)))"#,
+        show: &[
+            "print(v.name)",
+            "match v.next:",
+            "    case None:",
+            "        print(\"end\")",
+            "    case rest:",
+            "        print(rest.name)",
+        ],
+        size: "1",
+    },
+    Kind {
+        name: "boxed-optional",
+        annotation: "Link | None",
+        new: r#"Link(f"o{@}", Link(f"p{@}", None))"#,
+        show: &[
+            "if v is not None:",
+            "    print(v.name)",
+            "else:",
+            "    print(\"none\")",
+        ],
+        size: "1",
     },
 ];
 
@@ -407,12 +441,15 @@ sweeps! {
     ownership_of_destructor => 11,
     ownership_of_list_of_destructors => 12,
     ownership_of_tuple => 13,
+    ownership_of_tree => 14,
+    ownership_of_linked_list => 15,
+    ownership_of_boxed_optional => 16,
 }
 
 /// The kinds and the test functions agree: one test per kind.
 #[test]
 fn every_kind_has_a_test() {
-    assert_eq!(KINDS.len(), 14);
+    assert_eq!(KINDS.len(), 17);
     assert!(sites().len() > 100);
     assert!(
         KNOWN

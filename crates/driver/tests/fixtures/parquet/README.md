@@ -68,6 +68,9 @@ writes data pages of version 1 only; polars reads from them the values the tests
   in 16 bytes, with values on both sides of zero, past 64 bits and at the largest 38 digits
   hold. The rows the test expects are Python's `float(Decimal(...))` of each value, but for
   the two of `huge` the test names.
+- `decimals_delta.parquet` is `decimals.parquet` written again by pyarrow 26.0.1 with every
+  column in `DELTA_BYTE_ARRAY` and no dictionary. pyarrow reads it as a table equal to the
+  one in `decimals.parquet`, and the test expects the same rows from it.
 
 The scripts that wrote these files, to record one again, are in
 [`RECORDING.md`](RECORDING.md).

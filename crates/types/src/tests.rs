@@ -1,6 +1,8 @@
 //! Tests of type display and layout, over a small database.
 
-use crate::{Declared, Layout, LayoutError, Nominal, Primitive, Shape, Type, TypeKind, layout};
+use crate::{
+    Declared, Layout, LayoutError, Nominal, Primitive, Shape, Type, TypeKind, holds_itself, layout,
+};
 use database::{Db, File, Package, ParsedFile, Resolution};
 use source::{FileId, SourceFile};
 use syntax::{NodeId, Role, SyntaxKind, TreeBuilder};
@@ -257,6 +259,69 @@ fn a_struct_that_contains_itself_has_no_layout() {
         layout(&database, node, &declared),
         Err(LayoutError::Recursive)
     );
+}
+
+/// The size of `ty`, when it has a layout.
+fn size<'db>(
+    db: &'db dyn salsa::Database,
+    ty: Type<'db>,
+    declared: &dyn Fn(&Nominal<'db>) -> Declared<'db>,
+) -> Result<u64, LayoutError> {
+    layout(db, ty, declared).map(Layout::size)
+}
+
+/// A struct holds itself through a `list`, a `dict`, a `T | None` or another struct, and its
+/// `T | None` is then one pointer, so the struct has a size (decision 0076). A struct that only
+/// holds other structs does not hold itself.
+#[test]
+fn a_struct_that_holds_itself_through_a_container_has_a_layout() {
+    let database = Database::default();
+    let db: &dyn salsa::Database = &database;
+    let node = class(&database, "Node", false);
+    let other = class(&database, "Other", false);
+    let word = primitive(&database, "i64");
+    let next = Type::new(db, TypeKind::Optional(node));
+    let kids = Type::new(db, TypeKind::List(node));
+    let named = Type::new(
+        db,
+        TypeKind::Dict {
+            key: Type::new(db, TypeKind::Str),
+            value: node,
+        },
+    );
+    for field in [next, kids, named] {
+        let declared = |nominal: &Nominal<'_>| {
+            if nominal.file.source(&database).text() == "Node" {
+                Declared::Struct(vec![word, field])
+            } else {
+                Declared::Struct(vec![word])
+            }
+        };
+        assert!(holds_itself(db, node, &declared));
+        assert!(!holds_itself(db, other, &declared));
+        assert!(!holds_itself(db, field, &declared));
+        assert_eq!(
+            size(db, node, &declared),
+            Ok(8 + size(db, field, &declared).unwrap())
+        );
+    }
+    // `Node | None` inside `Node` is a pointer; a `Node` by value is still infinitely large.
+    let declared = |_: &Nominal<'_>| Declared::Struct(vec![word, next]);
+    assert_eq!(size(db, next, &declared), Ok(8));
+    let declared = |_: &Nominal<'_>| Declared::Struct(vec![word, node]);
+    assert!(holds_itself(db, node, &declared));
+    assert_eq!(layout(db, node, &declared), Err(LayoutError::Recursive));
+    // Two structs that hold each other each hold themselves.
+    let declared = |nominal: &Nominal<'_>| {
+        if nominal.file.source(&database).text() == "Node" {
+            Declared::Struct(vec![Type::new(db, TypeKind::List(other))])
+        } else {
+            Declared::Struct(vec![next])
+        }
+    };
+    assert!(holds_itself(db, node, &declared));
+    assert!(holds_itself(db, other, &declared));
+    assert_eq!(size(db, other, &declared), Ok(8));
 }
 
 #[test]

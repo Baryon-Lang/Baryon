@@ -12,11 +12,6 @@ const KNOWN_CUBIC_PPOLY_PANICS: &[KnownMismatch] = &[];
 /// `make_smoothing_spline` error panics.
 const KNOWN_BSPLINE_PANICS: &[KnownMismatch] = &[
     KnownMismatch {
-        case: "mis_singular",
-        roadmap: "1.9.901",
-        summary: "collocation_matrix writes out of bounds on Schoenberg-Whitney violation",
-    },
-    KnownMismatch {
         case: "lsq_oob_unclamped",
         roadmap: "1.9.902",
         summary: "make_lsq_spline checks t[len(t)-k] instead of t[len(t)-k-1], crashing in de_boor",
@@ -35,21 +30,6 @@ const KNOWN_BSPLINE_PANICS: &[KnownMismatch] = &[
         case: "sm_w_too_long",
         roadmap: "1.9.904",
         summary: "make_smoothing_spline misses len(w) == n check, ignoring extra weights",
-    },
-    KnownMismatch {
-        case: "sm_nan_y_lam",
-        roadmap: "1.9.905",
-        summary: "make_smoothing_spline lacks isfinite check on y with explicit lam, returning NaN",
-    },
-    KnownMismatch {
-        case: "sm_inf_y_lam",
-        roadmap: "1.9.905",
-        summary: "make_smoothing_spline lacks isfinite check on y with explicit lam, returning NaN",
-    },
-    KnownMismatch {
-        case: "sm_inf_w",
-        roadmap: "1.9.905",
-        summary: "make_smoothing_spline lacks isfinite check on w, failing later in GCV Cholesky",
     },
 ];
 

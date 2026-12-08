@@ -32,6 +32,18 @@ class Square(Struct):
 Shape = Circle | Square
 
 
+# Structs that hold themselves (decision 0076): a tree whose node keeps a list of nodes, and a
+# linked list whose node keeps the next one as `Link | None`, which is a box on the heap.
+class Tree(Struct):
+    name: str
+    kids: list[Tree]
+
+
+class Link(Struct):
+    name: str
+    next: Link | None
+
+
 class Holder[T](Struct):
     item: T
 
