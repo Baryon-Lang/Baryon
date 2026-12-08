@@ -181,14 +181,8 @@ Each needs the chief designer's answer. The recommended answer is first.
 
 ### Q1. When 0.5.0 ships
 
-The planner has put this to the chief designer already; its answer replaces this section.
-
-- **Recommended: 0.5.0 ships when the prototype list above is done**, and fixes in between ship
-  as 0.4.x releases on the two-week schedule. *Why I recommend it:* the prototype is many weeks
-  of work behind ERFA, operators and units, so a 0.5.0 cut two weeks after 0.4.0 would ship
-  without it, and the goal names the release.
-- *Not recommended: keep 0.5.0 on the two-week schedule.* It would hold whatever had merged,
-  likely no AstroBaryon at all, and the prototype would land in 0.6.0 or later.
+**Decided (the chief designer, 2026-12-08): 0.5.0 waits for the prototype.** It ships when the
+prototype list above is done, and 0.4.x releases go out every two weeks in between.
 
 ### Q2. Units before the time and coordinate APIs
 
