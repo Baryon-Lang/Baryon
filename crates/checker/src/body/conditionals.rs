@@ -25,7 +25,7 @@ use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Key, Type, TypeKind};
 
-impl Body<'_> {
+impl<'db> Body<'db> {
     /// Reports each conditional expression of a type that moves that was only lent, not
     /// kept, and has a branch naming a variable. Runs once the body is checked, when every
     /// keeping use has been seen. A conditional inside a branch of another is judged with it.
