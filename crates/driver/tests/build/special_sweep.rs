@@ -109,3 +109,38 @@ def main():
         ],
     )
 }
+
+/// `hyperu(a, b, x)` where a − b + 1 is a whole number at most 0 (roadmap 1.9.198): U is then
+/// x¹⁻ᵇ times a polynomial, but it went to the series whose terms cancel, wrong from 1e-8 up to
+/// the sign and 97 orders of magnitude.
+#[test]
+fn hyperu_mirror_polynomials() -> io::Result<()> {
+    let program = "\
+from special import hyperu
+
+
+def main():
+    print(hyperu(-9.25, -3.25, 0.0010758416744339934))
+    print(hyperu(-8.5, -2.5, 0.0029762423794318016))
+    print(hyperu(-9.2342746080914, -4.2342746080914, 0.00036439276071188097))
+    print(hyperu(-23.5, -14.5, 0.0031548830640849555))
+    print(hyperu(-33.5, -25.5, 0.0009675190691716401))
+    print(hyperu(-7.5, -0.5, 3.0))
+    print(hyperu(-3.25, 1.75, 15.0))
+    print(hyperu(-12.5, -7.5, 0.5))
+";
+    matches(
+        "special-sweep-hyperu",
+        program,
+        &[
+            (-4.400_058_951_246_953e-9, 1e-12),
+            (-1.470_180_916_961_496_6e-5, 1e-12),
+            (3.446_825_589_789_573_4e-15, 1e-12),
+            (4.156_686_443_476_412e-29, 1e-12),
+            (-3.187_196_264_820_799e-70, 1e-12),
+            (8_665.477_253_560_96, 1e-12),
+            (2_109.123_743_041_844_6, 1e-12),
+            (31.846_735_978_068_736, 1e-12),
+        ],
+    )
+}

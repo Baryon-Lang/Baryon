@@ -269,6 +269,15 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
         if is_odd(a):
             return -value
         return value
+    mirror = a - b + 1.0
+    if mirror <= 0.0 and mirror == floor(mirror) and -mirror < _POLYNOMIAL:
+        # Kummer's U(a, b, x) = x¹⁻ᵇ U(a − b + 1, 2 − b, x): a polynomial too (roadmap 1.9.198).
+        value, ratio = _polynomial(int(-mirror), 2.0 - b, x)
+        if ratio > 4.0:
+            value = poch(2.0 - b, -mirror) * hyp1f1(mirror, 2.0 - b, x)
+            if is_odd(mirror):
+                value = -value
+        return pow(x, 1.0 - b) * value
     if a >= 1.0:
         return _quadrature(a, b, x, 0.0)
     if b == floor(b):
