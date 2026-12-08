@@ -6,7 +6,7 @@ use super::*;
 /// Replaces scalar `scalar` of chunk `chunk`'s copy with `change` of it, as compiled code adds
 /// in place.
 #[allow(unsafe_code, reason = "drives the accumulator as compiled code does")]
-fn update<T: Scalar>(
+fn update<T: Copy>(
     accumulator: &Accumulator,
     chunk: usize,
     scalar: usize,
@@ -100,18 +100,18 @@ fn only_touched_blocks_are_made() {
     );
 }
 
-/// An integer sum that overflows in the tree is reported, and so is one that overflows only
-/// when added into the array.
+/// A change that overflows its wider type in the tree is reported, and so is a total that
+/// overflows the array's type only when added into the array.
 #[test]
 fn integer_overflow_is_reported() {
     let accumulator = Accumulator::new(2, 1, Kind::I8, None);
     for chunk in 0..2 {
-        update(&accumulator, chunk, 0, |_: i8| 100);
+        update(&accumulator, chunk, 0, |_: i16| 20_000);
     }
     assert_eq!(done(&accumulator, &[0, 1]), Err(Overflow));
 
     let accumulator = Accumulator::new(1, 1, Kind::I8, None);
-    update(&accumulator, 0, 0, |_: i8| 100);
+    update(&accumulator, 0, 0, |_: i16| 100);
     assert_eq!(done(&accumulator, &[0]), Ok(()));
     let mut array = [100_i8];
     // SAFETY: a live one-element `i8` array.
@@ -120,12 +120,12 @@ fn integer_overflow_is_reported() {
     assert_eq!(finished, Err(Overflow));
 }
 
-/// An unsigned array's changes are signed and one width wider, so a chunk that only subtracts,
+/// An integer array's changes are signed and one width wider, so a chunk that only subtracts,
 /// or chunks whose partial sums leave the type's range, combine exactly: 1000 minus 100 is 900
-/// for a `u64`, and 250 + 250 - 300 is 200 for a `u8`. Only a result outside the type
-/// overflows.
+/// for a `u64`, 250 + 250 - 300 is 200 for a `u8`, and -100 + 200 is 100 for an `i8`. Only a
+/// result outside the type overflows.
 #[test]
-fn unsigned_totals_are_exact() {
+fn integer_totals_are_exact() {
     let accumulator = Accumulator::new(4, 2, Kind::U64, None);
     for chunk in 0..4 {
         update(&accumulator, chunk, 0, |change: i128| change - 25);
@@ -147,6 +147,17 @@ fn unsigned_totals_are_exact() {
         assert_eq!(done(&accumulator, &[0, 1, 2]), Ok(()));
         let mut array = [start];
         // SAFETY: a live one-element `u8` array.
+        #[allow(unsafe_code, reason = "drives the accumulator as compiled code does")]
+        let finished = unsafe { accumulator.finish(array.as_mut_ptr().cast(), &[1], &[1], 1) };
+        assert_eq!(finished.map(|()| array), result);
+    }
+
+    for (start, result) in [(-100_i8, Ok([100])), (0, Err(Overflow))] {
+        let accumulator = Accumulator::new(1, 1, Kind::I8, None);
+        update(&accumulator, 0, 0, |current: i16| current + 200);
+        assert_eq!(done(&accumulator, &[0]), Ok(()));
+        let mut array = [start];
+        // SAFETY: a live one-element `i8` array.
         #[allow(unsafe_code, reason = "drives the accumulator as compiled code does")]
         let finished = unsafe { accumulator.finish(array.as_mut_ptr().cast(), &[1], &[1], 1) };
         assert_eq!(finished.map(|()| array), result);
@@ -188,7 +199,8 @@ fn kind_codes_follow_the_documented_order() {
     assert_eq!(Kind::from_code(-1), None);
     assert_eq!(Kind::F32.size(), 4);
     assert_eq!(Kind::U64.change_size(), 16);
-    assert_eq!(Kind::I64.change_size(), 8);
+    assert_eq!(Kind::I64.change_size(), 16);
+    assert_eq!(Kind::F64.change_size(), 8);
 }
 
 /// A fresh block holds the additive identity in every scalar: `-0.0` in each `f32` and `f64`,

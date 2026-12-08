@@ -9,11 +9,12 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
-- Fixed: subtracting from an unsigned array in `prange(..., accumulate=a)`, `a[i] -= 1`,
-  gives the exact total. Each chunk's change wrapped below zero and the combined result
-  panicked with an integer overflow in both builds. Only a total outside the element's type
-  is now an overflow, and an add that overflows inside one chunk panics in a debug build as
-  `+=` does elsewhere. Found by Neon's bug scan
+- Fixed: an integer array in `prange(..., accumulate=a)` totals exactly. Subtracting from an
+  unsigned array, `a[i] -= 1`, wrapped each chunk's change below zero and panicked with an
+  integer overflow in both builds, and a signed array's running change could not pass its
+  type's range. Each chunk now keeps its changes in the signed type one width wider, so only a
+  total outside the element's type is an overflow, reported at the loop. Found by Neon's bug
+  scan
   ([Parallel loops](docs/reference/parallel-loops.md#adding-into-shared-arrays), roadmap 1.9.193).
 - Fixed: `linalg.det` of a matrix whose diagonal product passes through `inf` or 0 on the way,
   such as `diag([1e200, 1e200, 1e-200, 1e-200])`, gives its true value, 1.0, as NumPy's does.

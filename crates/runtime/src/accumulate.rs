@@ -8,10 +8,11 @@
 //! for integers. A block no chunk touched is therefore exactly the identity, so leaving it out of
 //! a sum changes no bits. The block size changes speed and memory, never results.
 //!
-//! The change to an unsigned scalar can be negative, since `-=` is allowed, so it is held in the
-//! signed integer one width wider: `i16` for `u8` up to `i128` for `u64`. A total is then exact:
-//! only a result outside the array's type overflows, never a partial sum on the way (decision
-//! 0030). Signed and float changes have the scalar's own type.
+//! An integer scalar's change is held in the signed integer one width wider: `i16` for `i8` and
+//! `u8` up to `i128` for `i64` and `u64`, so an unsigned change can be negative and a chunk's
+//! running change can pass the scalar's range. A total is then exact: only a result outside the
+//! array's type overflows, never a partial sum on the way (decision 0030). A float's change has
+//! the float's own type.
 //!
 //! The copies combine in the reference's pairwise tree ("Reproducible reductions"): at stride
 //! `s = 1, 2, 4, ...`, copy `i` absorbs copy `i + s` for every `i` divisible by `2s`. A node of
@@ -25,7 +26,7 @@
 
 use crate::Location;
 use crate::parallel::chunk_count;
-use scalar::Scalar;
+use scalar::{Change as _, Scalar};
 use std::cell::UnsafeCell;
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -119,11 +120,11 @@ impl Kind {
     }
 
     /// The size of one scalar's change in a private copy, in bytes: twice the scalar's for an
-    /// unsigned kind, whose change is the signed type one width wider, the scalar's otherwise.
+    /// integer, whose change is the signed type one width wider, the float's own otherwise.
     pub(crate) fn change_size(self) -> usize {
         match self {
-            Self::U8 | Self::U16 | Self::U32 | Self::U64 => 2 * self.size(),
-            _ => self.size(),
+            Self::F32 | Self::F64 => self.size(),
+            _ => 2 * self.size(),
         }
     }
 }
@@ -147,7 +148,7 @@ macro_rules! with_scalar {
 }
 
 /// `block` seen as the scalars it holds.
-fn scalars<T: Scalar>(block: &mut Block) -> &mut [T] {
+fn scalars<T: Copy>(block: &mut Block) -> &mut [T] {
     let count = BLOCK_BYTES / size_of::<T>();
     // SAFETY: the block is `BLOCK_BYTES` bytes aligned to 16, which holds `count` values of any
     // scalar type at their alignment; every bit pattern is a valid integer or float; and the

@@ -57,11 +57,13 @@ The chief designer chose this on 2026-11-09.
   type's minimum; whole-array arithmetic on integer arrays, `a + b`; integer `a.sum()` and
   `v.dot(w)`; and indices the compiler computes itself, such as a `range` loop's counter. Roadmap
   idea I.29 checks them. Combining the private copies of an `accumulate=` array checks for
-  overflow in both builds, in the runtime. Each add into a chunk's copy is checked in a debug
-  build and wraps in a release one, as the body's own `+=` does. A copy holds each element's
-  change, and an unsigned element's change is the signed integer one width wider (`i16` for
-  `u8` up to `i128` for `u64`), so subtracting never overflows a copy and only a final value
-  outside the element's type is reported (the chief designer's answer "Exact" to card 98).
+  overflow in both builds, in the runtime. A copy holds each element's change, and an integer
+  element's change is the signed integer one width wider (`i16` for `i8` and `u8` up to `i128`
+  for `i64` and `u64`), so subtracting from an unsigned element, or a running change past the
+  element's range, never overflows a copy, and only a final value outside the element's type is
+  reported (the chief designer's answers to cards 98 and 109). Each add into a chunk's copy is
+  checked in a debug build and wraps in a release one, as the body's own `+=` does; it can
+  overflow only the wider type.
 - The panic names the operator but not the operands. Naming them is roadmap idea I.18.
 - Other checks, such as bounds, division by zero and lossy conversions, stay on in both builds.
   A future flag that turns more checks off would be a new decision.

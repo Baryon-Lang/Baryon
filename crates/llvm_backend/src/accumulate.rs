@@ -16,8 +16,9 @@
 //! In the body, an [`Accumulate`](mir::StatementKind::Accumulate) finds the element's row-major
 //! position from the indices and the lengths, then the address of each of its scalars in the
 //! chunk's copy, and adds there with the arithmetic of `+=`. A `Fixed` element is added lane by
-//! lane. The copy holds changes: an unsigned scalar's change is the signed integer one width
-//! wider, since `-=` makes it negative, so the value is zero-extended before the add. An integer
+//! lane. The copy holds changes: an integer's change is the signed integer one width wider, so
+//! an unsigned change can be negative and a running change can pass the element's range; the
+//! value is extended before the add. An integer
 //! add checks for overflow of the change, or wraps in a release build (decision 0030); the
 //! runtime checks the result against the array's type when it adds the changes in. The address comes from the chunk's block table without a call when the block exists:
 //! the scalar's byte position, shifted by [`BLOCK_BYTES`], indexes the table, and the rest is the
@@ -79,8 +80,8 @@ struct Scalars {
     number: Number,
     /// The scalar's LLVM type.
     llvm: String,
-    /// The LLVM type of a change to one scalar in a chunk's copy: the scalar's own, or for an
-    /// unsigned integer the signed integer one width wider, as the runtime's copies hold it.
+    /// The LLVM type of a change to one scalar in a chunk's copy: for an integer the signed
+    /// integer one width wider, as the runtime's copies hold it, for a float the float's own.
     change: String,
     /// The size in bytes of a change in a chunk's copy.
     bytes: u64,
@@ -106,13 +107,8 @@ impl<'db> Function<'_, '_, 'db> {
         };
         let (number, llvm) = self.scalar(scalar)?;
         let (change, bytes) = match number {
-            Number::Integer {
-                bits,
-                signed: false,
-            } => (format!("i{}", 2 * bits), u64::from(bits / 4)),
-            Number::Integer { bits, .. } | Number::Float(bits) => {
-                (llvm.clone(), u64::from(bits / 8))
-            }
+            Number::Integer { bits, .. } => (format!("i{}", 2 * bits), u64::from(bits / 4)),
+            Number::Float(bits) => (llvm.clone(), u64::from(bits / 8)),
             Number::Bool => (llvm.clone(), 1),
         };
         let kind = match number {
@@ -279,10 +275,12 @@ impl<'db> Function<'_, '_, 'db> {
             let slot =
                 self.scalar_address(&index, scalars.bytes, &table_field, &accumulator, &chunk);
             let current = self.emit(&format!("load {change}, ptr {slot}"));
-            let scalar = if *change == scalars.llvm {
-                scalar
-            } else {
-                self.emit(&format!("zext {} {scalar} to {change}", scalars.llvm))
+            let scalar = match scalars.number {
+                Number::Integer { signed, .. } => {
+                    let extend = if signed { "sext" } else { "zext" };
+                    self.emit(&format!("{extend} {} {scalar} to {change}", scalars.llvm))
+                }
+                _ => scalar,
             };
             let sum = self.add_change(scalars.number, operator, change, &current, &scalar);
             self.line(&format!("store {change} {sum}, ptr {slot}"));
