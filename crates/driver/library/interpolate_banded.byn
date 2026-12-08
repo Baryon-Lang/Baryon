@@ -23,7 +23,10 @@ def collocation_matrix(x: Array[f64, 1], t: Array[f64, 1], k: int, offset: int) 
     """The collocation matrix `A[offset + i, j] = B[j](x[i])` in LAPACK's banded storage for
     `gbsv` with `k` diagonals below and above, SciPy's `_coloc_matrix`: `A[i, j]` is held at
     `ab[2 * k + i - j, j]`, and the first `k` rows are room for the factorization's fill-in.
-    `ab` has `3 * k + 1` rows and `len(t) - k - 1` columns."""
+    `ab` has `3 * k + 1` rows and `len(t) - k - 1` columns. An entry outside the band means a
+    point lies outside its basis function's support, `t[i] < x[i] < t[i + k + 1]` fails (the
+    Schoenberg-Whitney condition), and the matrix is singular: that panics with SciPy's
+    message, where an index past the band did before (roadmap 1.9.209)."""
     count = len(t) - k - 1
     ab: Array[f64, 2] = Array.zeros((3 * k + 1, count))
     work: Array[f64, 1] = Array.zeros(2 * k + 2)
@@ -33,7 +36,9 @@ def collocation_matrix(x: Array[f64, 1], t: Array[f64, 1], k: int, offset: int) 
         de_boor(t, x[j], k, left, 0, work)
         for a in range(k + 1):
             column = left - k + a
-            ab[2 * k + j + offset - column, column] = work[a]
+            row = 2 * k + j + offset - column
+            assert row >= 0 and row <= 3 * k, "Colocation matrix is singular."
+            ab[row, column] = work[a]
     return ab
 
 

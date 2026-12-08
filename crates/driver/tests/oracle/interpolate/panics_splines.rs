@@ -12,11 +12,6 @@ const KNOWN_CUBIC_PPOLY_PANICS: &[KnownMismatch] = &[];
 /// `make_smoothing_spline` error panics.
 const KNOWN_BSPLINE_PANICS: &[KnownMismatch] = &[
     KnownMismatch {
-        case: "mis_singular",
-        roadmap: "1.9.901",
-        summary: "collocation_matrix writes out of bounds on Schoenberg-Whitney violation",
-    },
-    KnownMismatch {
         case: "lsq_oob_unclamped",
         roadmap: "1.9.902",
         summary: "make_lsq_spline checks t[len(t)-k] instead of t[len(t)-k-1], crashing in de_boor",
