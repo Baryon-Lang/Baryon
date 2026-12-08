@@ -12,9 +12,9 @@ relative precision, even the smallest. Chebyshev's rules have closed forms.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import copysign, fabs, hypot, isfinite, isnan, nan, pi, sin, sqrt
-from special_beta import beta
-from special_gamma import gamma
+from math import copysign, exp, fabs, hypot, isfinite, isnan, log, nan, pi, sin, sqrt
+from special_beta import beta, betaln
+from special_gamma import gamma, gammaln
 
 
 _HUGE: Final = 3.273390607896142e150  # 2^500: past it, a recurrence's values are scaled down
@@ -403,6 +403,9 @@ def roots_jacobi(n: int, alpha: f64, beta_: f64) -> tuple[Array[f64, 1], Array[f
     _check(n)
     assert alpha > -1.0 and beta_ > -1.0, "alpha and beta must be greater than -1."
     total = 2.0 ** (alpha + beta_ + 1.0) * beta(alpha + 1.0, beta_ + 1.0)
+    if not isfinite(total) or total == 0.0:
+        # The power overflows while the beta function underflows (roadmap 1.9.205).
+        total = exp((alpha + beta_ + 1.0) * log(2.0) + betaln(alpha + 1.0, beta_ + 1.0))
     return _rule(_jacobi_recurrence(n, alpha, beta_, total), alpha == beta_, nan)
 
 
@@ -431,4 +434,7 @@ def roots_gegenbauer(n: int, alpha: f64) -> tuple[Array[f64, 1], Array[f64, 1]]:
         return roots_chebyt(n)
     half = alpha - 0.5
     total = sqrt(pi) * gamma(alpha + 0.5) / gamma(alpha + 1.0)
+    if not isfinite(total) or total == 0.0:
+        # Both gamma functions overflow from α near 171 (roadmap 1.9.205).
+        total = sqrt(pi) * exp(gammaln(alpha + 0.5) - gammaln(alpha + 1.0))
     return _rule(_jacobi_recurrence(n, half, half, total), True, nan)

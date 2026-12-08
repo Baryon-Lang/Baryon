@@ -220,3 +220,43 @@ def main():
         ],
     )
 }
+
+/// The weights of `roots_gegenbauer` and `roots_jacobi` at large parameters (roadmap 1.9.205):
+/// the integral of the weight function overflowed or underflowed on the way, Γ(α + 1) past
+/// α = 170.6 and 2^(α + β + 1) at α + β + 1 = 1024, so the weights were 0, NaN or ∞. The true
+/// weights are a 50-digit Golub–Welsch rule's; `w[0]` and `w[2]`, a line each.
+#[test]
+fn quadrature_weights_at_large_parameters() -> io::Result<()> {
+    let program = "\
+from special import roots_gegenbauer, roots_jacobi
+
+
+def main():
+    for alpha in [170.7, 171.0, 171.1]:
+        nodes, weights = roots_gegenbauer(5, alpha)
+        print(weights[0])
+        print(weights[2])
+    nodes, weights = roots_jacobi(5, 500.0, 523.0)
+    print(weights[0])
+    print(weights[2])
+    nodes, weights = roots_jacobi(5, 1030.0, 20.0)
+    print(weights[0])
+    print(weights[2])
+";
+    matches(
+        "special-sweep-quadrature",
+        program,
+        &[
+            (0.001_590_419_255_207_217_4, 1e-11),
+            (0.071_880_841_756_347_476, 1e-11),
+            (0.001_588_912_293_147_550_2, 1e-11),
+            (0.071_818_580_426_440_838, 1e-11),
+            (0.001_588_410_918_738_372, 1e-11),
+            (0.071_797_862_574_865_558, 1e-11),
+            (0.001_143_724_715_716_105_2, 1e-11),
+            (0.053_972_252_835_907_329, 1e-11),
+            (1.404_443_373_927_595_2e270, 1e-11),
+            (1.109_160_860_436_921_2e271, 1e-11),
+        ],
+    )
+}
