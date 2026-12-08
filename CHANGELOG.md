@@ -9,6 +9,22 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `a.mean()` of an `i64` or `u64` array adds the elements as `f64`s, as NumPy does;
+  it added them in 64 bits, which wrapped in a release build and panicked in a debug one for
+  nanosecond timestamps ([Array methods](docs/reference/array-methods.md#means-and-variances),
+  roadmap 1.9.229).
+- Fixed: special functions keep their digits where the pre-tag re-scan against mpmath found
+  them lost. `betainc` and the distribution functions built on it with one shape past 1e6 and
+  the other below 10; `gammainc` and its followers from a = 1e7; `beta`, `betaln` and
+  `binom` with one huge argument and one negative; `hyp0f1`, `hyp1f1` and `hyp2f1` at a
+  large negative lower parameter, and `hyp0f1` near a tiny one; `rgamma` above 709.78 and
+  `zeta` below −405, which were NaN, 0 or −1; the weights of `roots_gegenbauer` past α = 171;
+  `polygamma` and Hurwitz `zeta` at a huge argument; the Bessel functions at a tiny argument
+  or a subnormal order; and NaN, ∞ or 0 at the far ends of the `f64` range in about twenty
+  more. `jn`, `kn`, `struve`, `modstruve`, `hyperu` and `smirnov` no longer panic or take
+  minutes at huge arguments. Found by the pre-tag re-scan
+  ([Special functions](docs/reference/special-functions.md), roadmap 1.9.226 to 1.9.232 and
+  1.9.234 to 1.9.242).
 - Fixed: `fft2` and `ifft2` of a `(0, 0)` array, and `fftn` and `ifftn` of an array with two
   or more axes of length 0, panic as the reference says an empty array does, where NumPy
   raises `ValueError`; they returned an empty result. `stats.median` gives `0.0` where the

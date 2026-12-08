@@ -182,8 +182,13 @@ def carlson_rg(x: f64, y: f64, z: f64) -> f64:
         x, y = y, x
     # Now x ≤ y ≤ z; put the middle value last.
     y, z = z, y
-    if z == 0.0:
+    if z <= 1.0e-20 * y:
+        # R_G(x, z, y) = (√y/2)(1 + O((z/y) log(y/z))) with x ≤ z: R_D of so small a middle
+        # value overflowed, which gave ∞ (roadmap 1.9.242).
         return 0.5 * sqrt(y)
+    if y > 1.0e300:
+        # (x − z)(y − z) overflows; R_G is homogeneous of degree ½ (roadmap 1.9.242).
+        return sqrt(y) * carlson_rg(x / y, 1.0, z / y)
     first = z * carlson_rf(x, y, z) - (x - z) * (y - z) * carlson_rd(x, y, z) / 3.0
     return 0.5 * (first + sqrt(x * y / z))
 
@@ -289,6 +294,10 @@ def elliprj(x: f64, y: f64, z: f64, p: f64) -> f64:
         return inf
     if _any_infinite(x, y, z) or isinf(p):
         return 0.0
+    if p > 1.0e40 * max(x, max(y, z)):
+        # R_J = (3/p) R_F (1 + O(√(max/p))): the iteration's sums of p with the others round to
+        # p and its products overflow, which gave NaN (roadmap 1.9.242).
+        return 3.0 / p * carlson_rf(x, y, z)
     if p > 0.0:
         return _rj(x, y, z, p)
     # Order x ≤ y ≤ z; the principal value takes the largest as z.

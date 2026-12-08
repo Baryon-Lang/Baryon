@@ -169,10 +169,18 @@ How each is computed:
   Σ xⁿ / ((a + 1)⋯(a + n)) times the prefix; above, Q is Legendre's continued fraction,
   evaluated by Lentz's method. The other is 1 minus the one computed. For `a` below 1 and `x`
   below 2, where P is near 1, both come from a series in which 1 − P has no cancellation.
+  From a = 1e7 up, where the series and the fraction would need several √a steps near the
+  mean, both come from Temme's uniform expansion (DLMF 8.12.3), ½ erfc(η √(a/2)) plus
+  e^(−aη²/2)/√(2πa) (c₀(η) + c₁(η)/a), whose next term is below 1e-16 of the last.
 - **Iₓ(a, b)** is the continued fraction of Abramowitz and Stegun 26.5.8 times the prefix
   xᵃ (1 − x)ᵇ / (a B(a, b)), below the mean (a + 1)/(a + b + 2); above it, the same fraction of
   the mirrored shapes gives the complement. For a shape below 1 with `x` close to its own end,
   where the value is near 1, a power series in `x` gives both the value and its complement.
+  With one shape past 1e6 and the other below 10, the value is near Q(b, u) with
+  u = −(a + (b − 1)/2) log x, for `a` the large shape: past u = b, DiDonato and Morris's
+  BGRAT series in the incomplete gamma function gives Iₓ, and below, a series in `1 − x` whose
+  terms are all positive gives the complement. The fractions cancel there: `betainc(1.0, 1e16,
+  2e-16)` was 1.6e-2 off before.
 - For shapes from 10 up, the prefixes are formed from log r − (r − 1) with r the ratio of `x`
   to the peak, so no two large logarithms cancel near the peak.
 - **The inverses** start from Wilson and Hilferty's normal approximation or from the
@@ -251,8 +259,9 @@ are ∞; `stdtr(inf, t)` is the normal distribution's `ndtr(t)`. Two differ from
 for the distribution below 1, and 2 Σ (−1)ᵏ⁻¹ exp(−2k²y²) for the complement from 1 up. `smirnov` is
 exact for every `n`, never an asymptotic formula: each of its n(1 − d) terms is a binomial
 probability formed by Loader's saddle-point method, so `smirnov(1000000, 0.001)` costs about a
-million exponentials. Above n = 10¹⁰, where the sum would take minutes, `smirnov` and `smirnovi`
-give NaN; SciPy switches to an asymptotic series there. `owens_t` integrates over at most 12/h,
+million exponentials. Where 2nd² passes 745, the probability is below exp(−2nd²), which has
+underflowed, so `smirnov` returns 0 at once. Above n = 10¹⁰, where the sum would take minutes,
+`smirnov` and `smirnovi` give NaN; SciPy switches to an asymptotic series there. `owens_t` integrates over at most 12/h,
 where the integrand has fallen below exp(−72) of its peak, with 20 Gauss-Legendre points; above `a`
 = 1 it uses T(h, a) = ½(Q(h) + Q(ah)) − Q(h) Q(ah) − T(ah, 1/a), with Q the normal tail.
 

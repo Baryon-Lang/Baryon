@@ -16,7 +16,7 @@ when it is too large itself, and its phase x/√2 as two `f64`s, so the oscillat
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import cos, exp, fma, hypot, inf, isinf, isnan, log, nan, pi, sin, sqrt
+from math import copysign, cos, exp, fma, hypot, inf, isinf, isnan, log, nan, pi, sin, sqrt
 from special_common import EULER
 
 _HALF_ROOT: Final = 0.7071067811865476  # 1/√2, rounded to f64
@@ -24,6 +24,8 @@ _HALF_ROOT_LOW: Final = -4.833646656726457e-17  # 1/√2 minus `_HALF_ROOT`
 _SERIES: Final = 2.0  # the power series is used up to here, as CF2 is (Numerical Recipes)
 _EPSILON: Final = 1.0e-17  # where a series or continued fraction stops
 _TINY: Final = 1.0e-300  # stands in for 0 in the modified Lentz method
+_COS_EIGHTH: Final = 0.9238795325112867  # cos(π/8)
+_SIN_EIGHTH: Final = 0.3826834323650898  # sin(π/8)
 
 
 def _sqrt(z: complex128) -> complex128:
@@ -146,6 +148,8 @@ def _kelvin(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
     if x <= _SERIES:
         i_zero, i_one, k_zero, k_one = _series(x)
         return i_zero, k_zero, turn * i_one, -turn * k_one
+    if x > 1100.0:
+        return _overflowed(x)
     i_zero, i_one, k_zero, k_one = _steed(x)
     half, cosine, sine = _phase(x)
     grow = complex(cosine, sine)
@@ -157,6 +161,25 @@ def _kelvin(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
     second = k_zero * shrink / half / half
     second_slope = -turn * k_one * shrink / half / half
     return first, second, first_slope, second_slope
+
+
+def _overflowed(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
+    """`_kelvin` from x = 1100, where ber, bei and their derivatives have overflowed and ker,
+    kei and theirs underflowed. I₀(z) and I₁(z) are e^z/√(2πz) to first order, so ber + i bei
+    is ∞ with the signs of cos and sin of θ − π/8, θ = x/√2, and ber′ + i bei′ of θ + π/8.
+    Steed's continued fraction there takes about x steps, and from 1e6 steps it stopped short
+    and gave NaN (roadmap 1.9.242)."""
+    half, cosine, sine = _phase(x)
+    first = complex(
+        copysign(inf, cosine * _COS_EIGHTH + sine * _SIN_EIGHTH),
+        copysign(inf, sine * _COS_EIGHTH - cosine * _SIN_EIGHTH),
+    )
+    first_slope = complex(
+        copysign(inf, cosine * _COS_EIGHTH - sine * _SIN_EIGHTH),
+        copysign(inf, sine * _COS_EIGHTH + cosine * _SIN_EIGHTH),
+    )
+    nothing = complex(0.0, 0.0)
+    return first, nothing, first_slope, nothing
 
 
 def kelvin(x: f64) -> tuple[complex128, complex128, complex128, complex128]:

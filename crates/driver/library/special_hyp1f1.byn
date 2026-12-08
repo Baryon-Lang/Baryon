@@ -15,7 +15,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import exp, f64x2, fabs, floor, inf, isinf, isnan, log, nan, pow
 from special_beta import poch
-from special_common import MOST_STEPS, is_integer, is_odd
+from special_common import MOST_STEPS, is_integer, is_odd, series_tail
 from special_gamma import gamma, gammaln, gammasgn, rgamma
 
 _EPSILON: Final = 1.0e-17  # where an `f64` series stops
@@ -45,14 +45,23 @@ def _series(a: f64, b: f64, x: f64, first: f64 = 1.0) -> tuple[f64, f64]:
     term = first
     total = first
     size = fabs(first)
+    asked = False
     for k in range(_TERMS):
         if a + k == 0.0:
             return total, size
         term *= (a + k) * x / ((b + k) * (k + 1.0))
         total += term
         size += fabs(term)
-        if fabs(term) <= _EPSILON * fabs(total) and _settled(a, b, x, k):
-            return total, size
+        if fabs(term) <= _EPSILON * fabs(total):
+            if _settled(a, b, x, k):
+                return total, size
+            if not asked:
+                # As in `hyp0f1`'s series (roadmap 1.9.231).
+                asked = True
+                limit = _EPSILON * fabs(total)
+                tail = series_tail((a, 0.0, 1), b, x, k + 1.0, term, limit)
+                if not isnan(tail):
+                    return total + tail, size
     return nan, inf
 
 

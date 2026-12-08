@@ -5,10 +5,10 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import exp, expm1, isinf, isnan, log, log1p, nan, pi, pow, sqrt
-from special_gamma import rgamma_near_one, rgamma_near_two, stirling
+from special_gamma import gammaln, rgamma_near_one, rgamma_near_two, stirling
 from special_beta import log_gamma_ratio, beta, betaln
 from special_ndtri import ndtri
-from special_incomplete_gamma import log_minus_linear
+from special_incomplete_gamma import gamma_parts, log_minus_linear
 
 
 def _beta_prefix(a: f64, b: f64, x: f64, y: f64) -> f64:
@@ -22,6 +22,10 @@ def _beta_prefix(a: f64, b: f64, x: f64, y: f64) -> f64:
     """
     if x == 0.0 or y == 0.0:
         return 0.0
+    if a < 10.0 and b > 1.0e6:
+        return _prefix_lopsided(a, b, x, y)
+    if b < 10.0 and a > 1.0e6:
+        return _prefix_lopsided(b, a, y, x)
     if a >= 10.0 and b >= 10.0:
         total = a + b
         exponent = a * log_minus_linear(x * total / a) + b * log_minus_linear(y * total / b)
@@ -35,6 +39,21 @@ def _beta_prefix(a: f64, b: f64, x: f64, y: f64) -> f64:
     if a < 10.0 and b < 10.0 and logarithm > -700.0 and abs(scale) < 700.0:
         return pow(x, a) * pow(y, b) / beta(a, b)
     return exp(logarithm - scale)
+
+
+def _prefix_lopsided(small: f64, large: f64, x: f64, y: f64) -> f64:
+    """xˢ yᴸ / B(s, L) for a shape s = `small` below 10 and L = `large` past 1e6, with x the
+    variable of s and y = 1 − x: exp(s log(x(s + L)) + L log y + (L − ½) log1p(s/L) − s
+    − log Γ(s) − S(L) + S(s + L)), log B taken apart by Stirling's series so that s log x and
+    −s log L, each near 400 at L = 1e18, never meet; subtracted, they cost 4e-14 (roadmap
+    1.9.226)."""
+    total = small + large
+    if x <= 0.5:
+        tail = large * log1p(-x)
+    else:
+        tail = large * log(y)
+    exponent = small * log(x * total) + tail + (large - 0.5) * log1p(small / large) - small
+    return exp(exponent + stirling(total) - stirling(large) - gammaln(small))
 
 
 def _beta_fraction(a: f64, b: f64, x: f64) -> f64:
@@ -115,6 +134,77 @@ def _beta_small_parts(a: f64, b: f64, x: f64) -> tuple[f64, f64]:
     return (value, -(grown + tail + grown * tail))
 
 
+def _bgrat(a: f64, b: f64, x: f64, logarithm: f64) -> f64:
+    """Iₓ(a, b) for a huge `a` and a small `b`, with `logarithm` = log x: DiDonato and Morris's
+    BGRAT (TOMS 708, equations 9 to 9.6), a series in the incomplete gamma function of
+    u = −t log x, t = a + (b − 1)/2, Σ pₙ Jₙ times Γ(a + b)/(Γ(a) tᵇ), with
+    J₀ = Q(b, u) / (uᵇ e⁻ᵘ / Γ(b)). Each Jₙ is carried times that factor, so a prefix that
+    underflows takes the terms with it. Its terms fall as t⁻²ⁿ."""
+    t = a + 0.5 * (b - 1.0)
+    u = -t * logarithm
+    # Γ(a + b)/(Γ(a) tᵇ) by Stirling's series, (a − ½) log1p(b/a) − b + b log1p((b + 1)/(2t))
+    # − S(a) + S(a + b), with no two terms of size b log a to cancel.
+    shift = (a - 0.5) * log1p(b / a) - b + b * log1p((b + 1.0) / (2.0 * t))
+    scale = exp(shift - stirling(a) + stirling(a + b))
+    weight = exp(b * log(u) - u - gammaln(b))
+    lower, upper = gamma_parts(b, u)
+    carried = upper
+    total = scale * carried
+    half = 0.5 * logarithm
+    half_square = half * half
+    power = 1.0
+    four = 4.0 * t * t
+    shifted = b
+    coefficients = [1.0]
+    factorials = [1.0, 6.0]
+    for n in range(1, 30):
+        factorials.append(factorials[n] * (2.0 * n + 2.0) * (2.0 * n + 3.0))
+        p = 0.0
+        for m in range(1, n):
+            p += (m * b - n) * coefficients[n - m] / factorials[m]
+        p = p / n + (b - 1.0) / factorials[n]
+        coefficients.append(p)
+        carried = (shifted * (shifted + 1.0) * carried + (u + shifted + 1.0) * power * weight) / four
+        power *= half_square
+        shifted += 2.0
+        change = scale * p * carried
+        total += change
+        if abs(change) <= 1.0e-17 * abs(total):
+            break
+    return total
+
+
+def _positive_series(a: f64, b: f64, x: f64, y: f64) -> f64:
+    """Iₓ(a, b) = xᵃ yᵇ / (a B(a, b)) Σ (a + b)ₙ xⁿ / (a + 1)ₙ, all of whose terms are positive,
+    for an `x` where (a + b) x is not far above a, so its terms soon fall."""
+    term = 1.0
+    total = 1.0
+    for n in range(100000):
+        term *= (a + b + n) * x / (a + 1.0 + n)
+        total += term
+        if term <= 1.0e-17 * total and (a + b + n + 1.0) * x < a + 2.0 + n:
+            break
+    return _beta_prefix(a, b, x, y) / a * total
+
+
+def _large_shape(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
+    """Iₓ(a, b) and its complement for `a` past 1e6 and `b` below 10 (roadmap 1.9.226):
+    with u = −(a + (b − 1)/2) log x, the value is near Q(b, u). Where u is past b, Iₓ is the
+    smaller and comes from `_bgrat`; below, the complement I_y(b, a) is, and comes from the
+    positive series in `y`. The continued fractions cancelled here: Iₓ(1, 1e16) at x near its
+    mean was 1.6e-2 off, and from 1e17 it was huge or negative."""
+    if y < 0.35:
+        logarithm = log1p(-y)
+    else:
+        logarithm = log(x)
+    u = -(a + 0.5 * (b - 1.0)) * logarithm
+    if u >= b:
+        value = _bgrat(a, b, x, logarithm)
+        return (value, 1.0 - value)
+    complement = _positive_series(b, a, y, x)
+    return (1.0 - complement, complement)
+
+
 def beta_parts(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
     """Iₓ(a, b) and 1 − Iₓ(a, b) for `a` and `b` above 0, `x` strictly between 0 and 1 and
     `y` = 1 − x, which a caller passes with its own precision when it has it, as the
@@ -126,6 +216,11 @@ def beta_parts(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
     fraction gives Iₓ(a, b) and above it the fraction of the mirrored shapes gives
     1 − Iₓ(a, b); the other value is 1 minus the one computed.
     """
+    if a > 1.0e6 and b < 10.0:
+        return _large_shape(a, b, x, y)
+    if b > 1.0e6 and a < 10.0:
+        upper, lower = _large_shape(b, a, y, x)
+        return (lower, upper)
     if a < 1.0 and x * max(b, 1.0) <= 0.7:
         return _beta_small_parts(a, b, x)
     if b < 1.0 and y * max(a, 1.0) <= 0.7:

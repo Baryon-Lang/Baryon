@@ -208,6 +208,10 @@ def rgamma(x: f64) -> f64:
         return 1.0 + _rgamma_minus_one(x)
     if x < 10.0:
         return 1.0 / gamma(x)
+    if x > 200.0:
+        # 1/Γ(x) has underflowed below the smallest subnormal by x = 179; above 709.78 the
+        # quotient below would be ∞/∞ (roadmap 1.9.230).
+        return 0.0
     half = pow(x, 0.5 * x - 0.25)
     return exp(x) / half / half * exp(-stirling(x)) / SQRT_TWO_PI
 

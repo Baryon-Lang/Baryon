@@ -322,6 +322,9 @@ def _hankel_jy(nu: f64, x: f64) -> tuple[f64, f64]:
     cosine = cos(x) * cos_phase + sin(x) * sin_phase
     sine = sin(x) * cos_phase - cos(x) * sin_phase
     scale = sqrt(2.0 / (pi * x))
+    if x > 1.0e300:
+        # πx overflows from about 5.7e307 (roadmap 1.9.242).
+        scale = sqrt(2.0 / pi) / sqrt(x)
     return scale * (p * cosine - q * sine), scale * (p * sine + q * cosine)
 
 
