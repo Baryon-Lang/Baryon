@@ -13,7 +13,8 @@ ends have the same sign, or an `f` that gives NaN in a bracketing search, raises
 `optimize` re-exports `root_scalar`; a program cannot import this file.
 """
 
-from optimize_newton import halley_steps, newton_checked, newton_results, newton_steps
+from optimize_newton import halley_results, halley_steps, newton_checked
+from optimize_newton import newton_results, newton_steps
 from optimize_newton import numeric_steps, secant_steps
 from optimize_zeros import RootResults as RootResults
 from optimize_zeros import bisect, brent, checked, results, ridder
@@ -110,4 +111,4 @@ def root_scalar[*Ts](
     `method="halley"`."""
     newton_checked(xtol, maxiter)
     found = halley_steps(f, fprime, fprime2, x0, args, (xtol, rtol), maxiter)
-    return newton_results(found, "halley")
+    return halley_results(found)

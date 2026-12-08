@@ -8,23 +8,7 @@ use crate::known::{KnownMismatch, assert_oracle_results};
 use serde_json::Value;
 
 /// Known mismatches in `subscripts_match_h5py`.
-const KNOWN_SUBSCRIPTS: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "s3d_ellipsis_mid",
-        roadmap: "1.9.602",
-        summary: "multi-axis ellipsis f['s3d'][1, ..., 0] fails lowering; only bare dset[...] is lowered",
-    },
-    KnownMismatch {
-        case: "s3d_ellipsis_trail",
-        roadmap: "1.9.602",
-        summary: "trailing multi-axis ellipsis f['s3d'][0, ...] fails lowering; only bare dset[...] is lowered",
-    },
-    KnownMismatch {
-        case: "s3d_ellipsis_lead",
-        roadmap: "1.9.602",
-        summary: "leading multi-axis ellipsis f['s3d'][..., -1] fails lowering; only bare dset[...] is lowered",
-    },
-];
+const KNOWN_SUBSCRIPTS: &[KnownMismatch] = &[];
 
 /// Baryon test body for [`subscripts_match_h5py`].
 const SUBSCRIPTS_BODY: &str = r#"

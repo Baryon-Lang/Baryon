@@ -11,29 +11,8 @@ use serde_json::Value;
 /// Known differential mismatches in weighted `quad` value/error checks.
 const KNOWN_QUAD_WEIGHTS: &[KnownMismatch] = &[];
 
-/// Known bugs in weighted `quad` input validation (`1.9.800` and `1.9.801`).
-const KNOWN_WEIGHT_PANICS: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "panic_cos_limit_0",
-        roadmap: "1.9.800",
-        summary: "QAWO qawoe fails with out-of-bounds index 0 when limit=0 instead of ier=6 panic",
-    },
-    KnownMismatch {
-        case: "panic_sin_inf_limit_0",
-        roadmap: "1.9.800",
-        summary: "QAWF qawfe calls qawoe without limit>=1 check, panicking with index 0 OOB",
-    },
-    KnownMismatch {
-        case: "panic_cauchy_limit_0_fast",
-        roadmap: "1.9.801",
-        summary: "QAWC qawce silently succeeds with limit=0 when 1st Cauchy rule satisfies bound",
-    },
-    KnownMismatch {
-        case: "panic_cauchy_limit_0_sub",
-        roadmap: "1.9.801",
-        summary: "QAWC qawce crashes with index 0 OOB on limit=0 subdivision instead of ier=6",
-    },
-];
+/// Known bugs in weighted `quad` input validation.
+const KNOWN_WEIGHT_PANICS: &[KnownMismatch] = &[];
 
 /// Baryon program exercising all 48 weighted `quad` successes and 8 `IntegrationError` cases.
 const QUAD_WEIGHTS_PROGRAM: &str = r#"from math import cos, exp, inf

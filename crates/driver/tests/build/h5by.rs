@@ -20,7 +20,7 @@ use std::process::{Command, Output};
 fn run(name: &str, program: &str) -> io::Result<(Output, Scratch)> {
     let fixtures = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/hdf5"));
     let directory = package(name, &[("main.byn", program)])?;
-    for file in ["earliest.h5", "latest.h5", "unsigned.h5"] {
+    for file in ["earliest.h5", "latest.h5", "unsigned.h5", "links.h5"] {
         fs::copy(fixtures.join(file), directory.join(file))?;
     }
     let (output, executable) = baryon_build(&directory)?;
@@ -288,5 +288,43 @@ def main() -> Raises[None, OSError | ValueError | KeyError | IndexError]:
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
         "34.5\n0.5 34.5 17.5 34.5 -8 5 -21\n0 [2, 0]\n"
+    );
+}
+
+/// Every link h5py follows reaches its object, a link it cannot follow is a key that `in`
+/// finds and a lookup refuses with h5py's message, and a link back to the root is a key
+/// (roadmap 1.9.132, 1.9.133).
+#[test]
+fn h5by_links_are_followed_as_h5py_follows_them() {
+    let program = "\
+import h5by
+
+
+def main() -> Raises[None, OSError | KeyError | IndexError | ValueError]:
+    f = h5by.File(\"links.h5\")
+    print(f.keys(), f[\"g\"].keys(), f[\"s\"].keys())
+    for name in [\"a\", \"g/a2\", \"s/a2\"]:
+        values: Array[i64, 1] = f[name][...]
+        print(name, values)
+    print(\"nowhere\" in f, \"outside\" in f, \"g/back\" in f)
+    for name in [\"nowhere\", \"outside\", \"g/sa\"]:
+        try:
+            missing: Array[i64, 1] = f[name][...]
+            print(missing)
+        except KeyError as error:
+            print(name, error.message)
+";
+    let (output, _) = run("h5by_links", program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "['a', 'g', 'nowhere', 'outside', 's'] ['a2', 'back', 'sa'] ['a2', 'back', 'sa']\n\
+         a [1 2]\n\
+         g/a2 [1 2]\n\
+         s/a2 [1 2]\n\
+         True True True\n\
+         nowhere 'Unable to synchronously open object (component not found)'\n\
+         outside \"Unable to synchronously open object (can't open file)\"\n\
+         g/sa 'Unable to synchronously open object (component not found)'\n"
     );
 }

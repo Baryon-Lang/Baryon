@@ -143,7 +143,7 @@ const BAD_INPUT: [(&str, &str); 3] = [
     (
         "newton(flat, 1.0, x1=1.0)",
         "panic: assertion failed: x1 != x0, \"x1 and x0 must be different\"\n  \
-         --> <std>/optimize_newton.byn:70:9\n",
+         --> <std>/optimize_newton.byn:80:9\n",
     ),
 ];
 

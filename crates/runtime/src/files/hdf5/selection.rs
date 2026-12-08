@@ -42,25 +42,60 @@ impl Axis {
     }
 }
 
-/// The positions `items` pick of a dataset of `shape`, axis by axis.
+/// `items` with a `...` replaced by a whole slice for each axis of `shape` the other items
+/// leave.
 ///
 /// # Errors
 ///
-/// As h5py: more items than axes or a step that is not positive raise `ValueError`, and an
-/// index past its axis `IndexError`, with h5py's messages.
-pub(crate) fn select(items: &[Item], shape: &[u64]) -> Result<Vec<Axis>, SubscriptFailure> {
-    if items.len() > shape.len() {
+/// As h5py: a second `...`, or more items than axes, raises `ValueError`.
+fn expanded(items: &[Item], shape: &[u64]) -> Result<Vec<Item>, SubscriptFailure> {
+    let ellipses = items.iter().filter(|&&item| item == Item::Ellipsis).count();
+    if ellipses > 1 {
+        return Err(SubscriptFailure::Value(
+            "Only one ellipsis may be used.".to_owned(),
+        ));
+    }
+    // h5py counts `...` among the arguments in its message, but not against the axes.
+    if items.len() - ellipses > shape.len() {
         return Err(SubscriptFailure::Value(format!(
             "{} indexing arguments for {} dimensions",
             items.len(),
             shape.len()
         )));
     }
+    let whole = Item::Slice {
+        start: None,
+        stop: None,
+        stride: None,
+    };
+    let items: Vec<Item> = items
+        .iter()
+        .flat_map(|&item| {
+            let copies = if item == Item::Ellipsis {
+                shape.len() + 1 - items.len()
+            } else {
+                1
+            };
+            std::iter::repeat_n(if item == Item::Ellipsis { whole } else { item }, copies)
+        })
+        .collect();
+    Ok(items)
+}
+
+/// The positions `items` pick of a dataset of `shape`, axis by axis.
+///
+/// # Errors
+///
+/// As h5py: more items than axes, a second `...` or a step that is not positive raise
+/// `ValueError`, and an index past its axis `IndexError`, with h5py's messages.
+pub(crate) fn select(items: &[Item], shape: &[u64]) -> Result<Vec<Axis>, SubscriptFailure> {
+    let items = expanded(items, shape)?;
     let mut axes = Vec::with_capacity(shape.len());
     for (axis, &length) in shape.iter().enumerate() {
         let signed = i64::try_from(length).unwrap_or(i64::MAX);
         let picked = match items.get(axis) {
-            None => Axis {
+            // Past the items, and for a `...` already expanded, the whole axis.
+            None | Some(&Item::Ellipsis) => Axis {
                 first: 0,
                 step: 1,
                 count: length,
@@ -243,6 +278,40 @@ mod tests {
         for (items, kind, message) in cases {
             assert_eq!(refused(items), (kind, message.to_owned()));
         }
+        // `...` stands for the axes the other items leave, and h5py counts it in its message.
+        let every = |items: &[Item]| shape(&select(items, &[2, 3, 4]).unwrap());
+        assert_eq!(
+            every(&[Item::Index(1), Item::Ellipsis, Item::Index(0)]),
+            [3]
+        );
+        assert_eq!(every(&[Item::Index(0), Item::Ellipsis]), [3, 4]);
+        assert_eq!(every(&[Item::Ellipsis, Item::Index(-1)]), [2, 3]);
+        assert_eq!(
+            every(&[
+                Item::Ellipsis,
+                Item::Index(0),
+                Item::Index(0),
+                Item::Index(0)
+            ]),
+            []
+        );
+        assert_eq!(
+            refused(&[Item::Ellipsis, Item::Ellipsis]),
+            ("ValueError", "Only one ellipsis may be used.".to_owned())
+        );
+        assert_eq!(
+            refused(&[
+                Item::Index(0),
+                Item::Index(0),
+                Item::Index(0),
+                Item::Index(0),
+                Item::Ellipsis
+            ]),
+            (
+                "ValueError",
+                "5 indexing arguments for 3 dimensions".to_owned()
+            )
+        );
         assert!(matches!(
             select(&[Item::Index(0)], &[0]).unwrap_err(),
             SubscriptFailure::Index(message)

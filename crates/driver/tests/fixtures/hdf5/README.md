@@ -82,6 +82,27 @@ with h5py.File("unsigned.h5", "w") as f:
     f.attrs["big"] = np.uint64(2**63 + 123)
 ```
 
+## Links
+
+`links.h5` holds the dataset `a`, `[1, 2]`, reached by every kind of link: the hard link
+`g/a2`, the hard link `g/back` to the root (a cycle), the soft link `s` to the group `g`, the
+soft links `g/sa` to `../a` and `nowhere` to `/nope`, which HDF5 cannot follow, and the
+external link `outside`. It was written in this directory with:
+
+```python
+import h5py
+
+with h5py.File("links.h5", "w") as f:
+    f["a"] = [1, 2]
+    g = f.create_group("g")
+    g["a2"] = f["a"]
+    g["back"] = f["/"]
+    g["sa"] = h5py.SoftLink("../a")
+    f["s"] = h5py.SoftLink("/g")
+    f["nowhere"] = h5py.SoftLink("/nope")
+    f["outside"] = h5py.ExternalLink("other.h5", "/x")
+```
+
 ## Writing
 
 `writes.txt` holds the scenarios of the HDF5 writer's tests (`files::hdf5::writing` in the
