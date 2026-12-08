@@ -181,10 +181,11 @@ def _down_b(a: f64, b: f64, x: f64) -> f64:
     here = _down_a(a, top, x)
     above = _down_a(a, top + 1.0, x)
     for k in range(shift):
-        level = top - k
-        below = (level * (level - 1.0 + x) * here - x * (level - a) * above) / (
-            level * (level - 1.0)
-        )
+        # Each level is b plus a whole number, not top − k − 1: for a b near 0 that would carry
+        # the rounding of b + n into the last step's b − 1 + 1, where M has its pole (1.9.204).
+        level = b + (shift - k)
+        lower = b + (shift - k - 1)
+        below = (level * (lower + x) * here - x * (level - a) * above) / (level * lower)
         above = here
         here = below
     return here

@@ -130,7 +130,11 @@ def rel_entr(x: f64, y: f64) -> f64:
     if isnan(x) or isnan(y):
         return nan
     if x > 0.0 and y > 0.0:
-        return x * log(x / y)
+        ratio = x / y
+        if ratio > 1.0e-290 and ratio < 1.0e290:
+            return x * log(ratio)
+        # x / y overflows, underflows or is subnormal: the logarithms apart (roadmap 1.9.201).
+        return x * (log(x) - log(y))
     if x == 0.0 and y >= 0.0:
         return 0.0
     return inf
@@ -193,10 +197,12 @@ def binom(n: f64, k: f64) -> f64:
             numerator = 1.0
             denominator = 1.0
             i = 1.0
+            # n − (k − i) rather than n − k + i, since k − i is exact and the factor at i = k is
+            # then n itself; both products are scaled down before either overflows (1.9.200).
             while i <= k:
-                numerator *= n - k + i
+                numerator *= n - (k - i)
                 denominator *= i
-                if abs(numerator) > 1.0e250:
+                if abs(numerator) > 1.0e250 or denominator > 1.0e250:
                     numerator /= denominator
                     denominator = 1.0
                 i += 1.0
