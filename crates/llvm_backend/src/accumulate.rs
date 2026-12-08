@@ -16,11 +16,11 @@
 //! In the body, an [`Accumulate`](mir::StatementKind::Accumulate) finds the element's row-major
 //! position from the indices and the lengths, then the address of each of its scalars in the
 //! chunk's copy, and adds there with the arithmetic of `+=`. A `Fixed` element is added lane by
-//! lane. The copy holds changes: an integer's change is the signed integer one width wider, so
-//! an unsigned change can be negative and a running change can pass the element's range; the
-//! value is extended before the add. An integer
-//! add checks for overflow of the change, or wraps in a release build (decision 0030); the
-//! runtime checks the result against the array's type when it adds the changes in. The address comes from the chunk's block table without a call when the block exists:
+//! lane. The copy holds changes: an integer's change is the signed integer one width wider, so an
+//! unsigned change can be negative and a running change can pass the element's range; the value is
+//! extended before the add. An integer add checks for overflow of the change, or wraps in a release
+//! build (decision 0030); the runtime checks the result against the array's type when it adds the
+//! changes in. The address comes from the chunk's block table without a call when the block exists:
 //! the scalar's byte position, shifted by [`BLOCK_BYTES`], indexes the table, and the rest is the
 //! offset in the block. Otherwise, on the chunk's first add into a block, it calls
 //! `baryon_rt_accumulator_slot`, which makes the block, and `baryon_rt_accumulator_table` to keep
