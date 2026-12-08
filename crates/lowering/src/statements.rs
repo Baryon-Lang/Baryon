@@ -87,7 +87,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::While => self.while_statement(statement),
             SyntaxKind::For => self.for_statement(statement),
             SyntaxKind::Break | SyntaxKind::Continue => {
-                let Some(&Loop { next, end }) = self.loops.last() else {
+                let Some(&Loop { next, end, depth }) = self.loops.last() else {
                     return;
                 };
                 // The `with` blocks inside the loop end here (decision 0053).
@@ -97,6 +97,7 @@ impl<'db> Builder<'db> {
                     .position(|exit| exit.loops() >= self.loops.len())
                     .unwrap_or(self.exits.len());
                 self.exit_from(inside);
+                self.drop_temporaries(depth, statement);
                 let target = if self.tree.kind(statement) == SyntaxKind::Break {
                     end
                 } else {
@@ -212,6 +213,9 @@ impl<'db> Builder<'db> {
         if self.is_column(target) {
             return self.column_store(target, value);
         }
+        if self.calls_within(target) && !self.is_array(self.ty(target)) {
+            return self.store_value_first(target, value);
+        }
         let Some((place, ty)) = self.target(target) else {
             return;
         };
@@ -229,6 +233,41 @@ impl<'db> Builder<'db> {
         }
         self.write(Place::from(temporary), ty, value);
         self.replace(place, Operand::Move(Place::from(temporary)), target);
+    }
+
+    /// `target = value` where computing the target's place calls a function, as
+    /// `xs[d.take()] = d.take()`: the value first, then the place, as Python computes them
+    /// (roadmap 1.9.169).
+    fn store_value_first(&mut self, target: NodeId, value: NodeId) {
+        let ty = self.ty(target);
+        let temporary = self.temporary(ty, value);
+        let owns = self.needs_drop(ty);
+        if owns {
+            self.drop_later(temporary);
+        }
+        self.write(Place::from(temporary), ty, value);
+        let Some((place, _)) = self.target(target) else {
+            return;
+        };
+        if owns {
+            self.forget_temporary(temporary);
+            self.replace(place, Operand::Move(Place::from(temporary)), target);
+        } else {
+            self.assign(
+                place,
+                Rvalue::Use(Operand::Copy(Place::from(temporary))),
+                target,
+            );
+        }
+    }
+
+    /// Whether `node` holds a call anywhere inside it.
+    fn calls_within(&self, node: NodeId) -> bool {
+        self.tree.kind(node) == SyntaxKind::Call
+            || self
+                .tree
+                .children(node)
+                .any(|child| self.calls_within(child))
     }
 
     /// The place the assignment target `target` names, and the type it holds: a variable, a

@@ -176,6 +176,45 @@ error: undefined name `error`
     );
 }
 
+/// An `except` naming two error types binds a variable lowering gives no type yet, so reading
+/// it is a checker error rather than a stop in the backend (roadmap 1.9.154, issue #823); a
+/// clause that does not read it, and a bare `raise`, still check.
+#[test]
+fn reading_an_error_caught_as_one_of_several_types_is_reported() {
+    let program = r#"
+class Negative(Exception):
+    value: f64
+
+
+def parse(text: str) -> Raises[f64, ValueError | Negative]:
+    return float(text)
+
+
+def again() -> Raises[f64, ValueError | Negative]:
+    try:
+        return parse("1")
+    except (ValueError, Negative) as error:
+        raise
+
+
+def main():
+    try:
+        print(parse("1"))
+    except (ValueError, Negative) as error:
+        print(error)
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `error` may hold one of several error types, which is not built yet
+  --> main.byn:20:15
+   |
+20 |         print(error)
+   |               ^^^^^ caught by an `except` naming several types
+   = note: catch each error type in its own `except` clause to use the error, or drop `as error`"
+    );
+}
+
 /// `int(text)` and `float(text)` raise the library's `ValueError` (decision 0037), so a
 /// function that neither catches it nor lists it is told to; another number type cannot read
 /// text, and a number converts as before, without `Raises`.

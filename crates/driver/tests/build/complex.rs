@@ -80,3 +80,38 @@ def main():
     )
     .unwrap();
 }
+
+/// `complex(...)` assigned to a number its parts read swaps or mixes the parts as Python does
+/// (roadmap 1.9.168, issue #837): the real part was stored before the imaginary part read it.
+/// Through a variable, a field, a list element, an array element and a `complex64`.
+#[test]
+fn complex_parts_that_read_the_target_give_pythons_value() {
+    let program = "\
+class Wave(Struct):
+    z: complex128
+
+
+def main():
+    z = complex(1.0, 2.0)
+    z = complex(z.imag, z.real)
+    w = complex(1.0, 2.0)
+    w = complex(w.imag + w.real, w.real - w.imag)
+    print(z, w)
+    wave = Wave(complex(5.0, 6.0))
+    wave.z = complex(wave.z.imag, wave.z.real)
+    items = [complex(3.0, 4.0)]
+    items[0] = complex(items[0].imag, items[0].real)
+    values = Array([complex(7.0, 8.0)])
+    values[0] = complex(values[0].imag, values[0].real)
+    print(wave.z, items[0], values[0])
+    small = complex64(complex(1.5, 2.5))
+    small = complex64(complex(small.imag, small.real))
+    print(small)
+";
+    super::examples::prints(
+        "complex-parts",
+        program,
+        "(2+1j) (3-1j)\n(6+5j) (4+3j) (8+7j)\n(2.5+1.5j)\n",
+    )
+    .unwrap();
+}

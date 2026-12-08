@@ -37,6 +37,14 @@ impl Lowerer<'_> {
             SyntaxKind::Name | SyntaxKind::Attribute => self.constant(node),
             SyntaxKind::UnaryOperation => {
                 let operand = self.tree.child(node, Role::Value)?;
+                // `-9223372036854775808` is `i64`'s smallest value, though its digits alone
+                // do not fit (roadmap 1.9.156).
+                if self.tree.node(node).operator() == Operator::Negate
+                    && self.tree.kind(operand) == SyntaxKind::Integer
+                    && self.magnitude(operand) == Some(i64::MIN.unsigned_abs())
+                {
+                    return Some(Value::Integer(i64::MIN));
+                }
                 let value = self.evaluate(operand)?;
                 match self.tree.node(node).operator() {
                     Operator::Plus => Some(value),
@@ -95,14 +103,10 @@ impl Lowerer<'_> {
 
     /// The value of an integer literal such as `64`, `100_000` or `0xff`.
     fn integer(&mut self, node: NodeId) -> Option<Value> {
-        let written = self.tree.text(node, self.text);
-        let digits = written.replace('_', "");
-        let lowered = digits.to_ascii_lowercase();
-        let (radix, digits) = [("0x", 16), ("0o", 8), ("0b", 2)]
-            .into_iter()
-            .find_map(|(prefix, radix)| lowered.strip_prefix(prefix).map(|rest| (radix, rest)))
-            .unwrap_or((10, lowered.as_str()));
-        if let Ok(value) = i64::from_str_radix(digits, radix) {
+        if let Some(value) = self
+            .magnitude(node)
+            .and_then(|value| i64::try_from(value).ok())
+        {
             return Some(Value::Integer(value));
         }
         self.error(
@@ -112,6 +116,21 @@ impl Lowerer<'_> {
             Some("integers are 64-bit, from -2^63 to 2^63 - 1"),
         );
         None
+    }
+
+    /// The value of the integer literal `node` as written, without a sign, or `None` past
+    /// `u64`.
+    fn magnitude(&self, node: NodeId) -> Option<u64> {
+        let lowered = self
+            .tree
+            .text(node, self.text)
+            .replace('_', "")
+            .to_ascii_lowercase();
+        let (radix, digits) = [("0x", 16), ("0o", 8), ("0b", 2)]
+            .into_iter()
+            .find_map(|(prefix, radix)| lowered.strip_prefix(prefix).map(|rest| (radix, rest)))
+            .unwrap_or((10, lowered.as_str()));
+        u64::from_str_radix(digits, radix).ok()
     }
 
     /// The value of a float literal such as `0.1` or `6.37e6`.

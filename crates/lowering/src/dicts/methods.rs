@@ -79,10 +79,12 @@ impl<'db> Builder<'db> {
         let Some(position) = self.find(&base, ty, key, node) else {
             return;
         };
+        let default = default.map(|default| self.dict_default(default, held));
         let (found, missing, join) = (self.new_block(), self.new_block(), self.new_block());
         let present = self.at_least_zero(position, node);
         self.branch(present, (found, missing), node);
         self.start(found);
+        self.drop_default(default, held, node);
         let value = self.key_copy(entry(base, position, 1), held, node);
         let result = self.ty(node);
         let rvalue = if default.is_some() {
@@ -94,7 +96,7 @@ impl<'db> Builder<'db> {
         self.terminate(TerminatorKind::Goto(join), node);
         self.start(missing);
         let fallback = match default {
-            Some(default) => self.operand_as(default, held),
+            Some(default) => Operand::Move(Place::from(default)),
             None => Operand::Constant(Constant {
                 ty: result,
                 value: ConstantValue::None,
@@ -129,17 +131,39 @@ impl<'db> Builder<'db> {
         let Some(position) = self.find(&base, ty, key, node) else {
             return;
         };
+        let default = self.dict_default(default, held);
         let (found, missing, join) = (self.new_block(), self.new_block(), self.new_block());
         let present = self.at_least_zero(position, node);
         self.branch(present, (found, missing), node);
         self.start(found);
+        self.drop_default(Some(default), held, node);
         self.remove(&base, position, place.clone(), node);
         self.terminate(TerminatorKind::Goto(join), node);
         self.start(missing);
-        let fallback = self.operand_as(default, held);
+        let fallback = Operand::Move(Place::from(default));
         self.assign(place, Rvalue::Use(fallback), node);
         self.terminate(TerminatorKind::Goto(join), node);
         self.start(join);
+    }
+
+    /// The `default` of `d.get(k, default)` or `d.pop(k, default)`, of the `dict`'s value type
+    /// `held`, computed into a new temporary whether or not the key is found, as Python computes
+    /// every argument before the call (roadmap 1.9.171).
+    fn dict_default(&mut self, default: NodeId, held: Type<'db>) -> Local {
+        let operand = self.operand_as(default, held);
+        let value = self.temporary(held, default);
+        self.assign(Place::from(value), Rvalue::Use(operand), default);
+        value
+    }
+
+    /// Drops the computed `default`, of type `held`, on the path where the key was found and
+    /// the default is not used.
+    fn drop_default(&mut self, default: Option<Local>, held: Type<'db>, node: NodeId) {
+        if let Some(default) = default
+            && self.needs_drop(held)
+        {
+            self.push(StatementKind::Drop(Place::from(default)), node);
+        }
     }
 
     /// `d.copy()` into `place`: a new `dict` with a copy of each key and value, in order. Keys

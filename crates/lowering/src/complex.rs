@@ -56,10 +56,17 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         let part = self.part_type(ty);
-        for (field, argument) in [(REAL, real), (IMAGINARY, imaginary)] {
+        // Both parts are copied out before either is stored, since one may read the other's
+        // place: `z = complex(z.imag, z.real)` (roadmap 1.9.168).
+        let parts = [real, imaginary].map(|argument| {
             let operand = self.operand_as(argument, part);
+            let value = self.temporary(part, argument);
+            self.assign(Place::from(value), Rvalue::Use(operand), node);
+            value
+        });
+        for (field, value) in [REAL, IMAGINARY].into_iter().zip(parts) {
             let target = place.clone().project(Projection::Field(field));
-            self.assign(target, Rvalue::Use(operand), node);
+            self.assign(target, Rvalue::Use(Operand::Copy(Place::from(value))), node);
         }
     }
 

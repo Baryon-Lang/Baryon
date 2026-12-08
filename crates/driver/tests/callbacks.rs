@@ -207,3 +207,34 @@ error: a function cannot return a `Callable` in version 0
    = note: a `Callable` is a parameter type only (decision 0026); return the value the function computes, or pass the function on as an argument"
     );
 }
+
+/// A variable that holds one function given another of the same signature names both, since
+/// their `Callable` types print alike, and says why one variable holds one function (roadmap
+/// 1.9.157, issue #826).
+#[test]
+fn a_variable_given_a_second_function_names_both() {
+    let program = r"
+def double(x: f64) -> f64:
+    return 2.0 * x
+
+
+def square(x: f64) -> f64:
+    return x * x
+
+
+def main():
+    f = double
+    f = square
+    print(f(3.0))
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `f` holds the function `double`, so it cannot hold the function `square`
+  --> main.byn:11:9
+   |
+11 |     f = square
+   |         ^^^^^^ another function
+   = note: each function is a value of its own type, compiled into the code that calls it (decision 0026), so one variable holds one function; choose between them where you call them, or give each its own name"
+    );
+}

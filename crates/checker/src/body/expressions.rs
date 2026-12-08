@@ -171,6 +171,9 @@ impl<'db> Body<'db> {
     pub(super) fn name(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
         match self.lowerer.definition(node) {
             Some(&Definition::Local(binding)) => {
+                if let Some(error) = self.mixed_error_read(node, binding) {
+                    return error;
+                }
                 // A read after a borrowing loop is reported once, as that, even when the loop
                 // may also have run zero times.
                 let ended = self
@@ -448,53 +451,5 @@ impl<'db> Body<'db> {
             ty.kind(self.db),
             TypeKind::Primitive(_) | TypeKind::Str | TypeKind::None
         )
-    }
-
-    /// `value if condition else other`: both branches have one type, or, where the context
-    /// needs a type, both fit it and the expression has that type. So `None if c else x`
-    /// is an `f64 | None` where one is expected, as each branch alone would be.
-    fn conditional(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
-        let condition = self.tree.child(node, Role::Condition);
-        self.condition(condition);
-        let (yes, no) = condition
-            .map(|condition| self.facts(condition))
-            .unwrap_or_default();
-        let entry = self.state.narrowed.clone();
-        self.assume(&yes);
-        let value = self
-            .tree
-            .child(node, Role::Value)
-            .map(|value| self.expression(value, expected));
-        self.state.narrowed.clone_from(&entry);
-        self.assume(&no);
-        let other = self
-            .tree
-            .child(node, Role::Else)
-            .map(|other| self.expression(other, value));
-        self.state.narrowed = entry;
-        let Some(value) = value else {
-            return self.lowerer.unknown();
-        };
-        if self.moves(value) {
-            self.conditionals.insert(node);
-        }
-        let Some(other) = other else {
-            return value;
-        };
-        if relations::compatible(self.db, value, other) {
-            return value;
-        }
-        if let Some(expected) = expected
-            && relations::compatible(self.db, expected, value)
-            && relations::compatible(self.db, expected, other)
-        {
-            return expected;
-        }
-        let message = format!(
-            "both branches must have one type, found `{}` and `{}`",
-            self.show(value),
-            self.show(other)
-        );
-        self.lowerer.error(node, &message, "branches differ", None)
     }
 }

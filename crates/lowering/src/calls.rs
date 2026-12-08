@@ -4,7 +4,7 @@
 
 use crate::builder::Builder;
 use crate::frames::erase;
-use mir::{Argument, Callee, Operand, Place, Projection, Rvalue, TerminatorKind};
+use mir::{Argument, Callee, Operand, Place, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Declaration, Item, Mode, Type, TypeKind};
 
@@ -293,20 +293,27 @@ impl<'db> Builder<'db> {
         }
         // The arguments passed come first, then each default left out, in parameter order
         // (decision 0027).
-        let mut passed = Vec::with_capacity(arguments.len());
+        // They are computed in source order, as Python computes keyword arguments, and kept
+        // in parameter order (roadmap 1.9.169).
+        let mut passed: Vec<Option<Argument<'db>>> = vec![None; arguments.len()];
         let mut changed = Vec::new();
-        for (position, (&argument, &(mode, ty))) in arguments.iter().zip(&parameters).enumerate() {
-            let Some(argument) = argument else {
-                passed.push(None);
+        let mut order: Vec<(usize, NodeId)> = arguments
+            .iter()
+            .enumerate()
+            .filter_map(|(position, argument)| Some((position, (*argument)?)))
+            .collect();
+        order.sort_by_key(|&(_, argument)| self.tree.span(argument).start());
+        for (position, argument) in order {
+            let Some(&(mode, ty)) = parameters.get(position) else {
                 continue;
             };
             if position == 0
                 && let Some(receiver) = self.promoted_receiver(argument, mode, node)
             {
-                passed.push(Some(receiver));
+                passed[position] = Some(receiver);
                 continue;
             }
-            passed.push(Some(match mode {
+            passed[position] = Some(match mode {
                 Mode::Borrow => Argument::Borrow(self.borrow_as(argument, ty)),
                 Mode::InOut => match self.changed_place(argument) {
                     Some(place) => {
@@ -316,8 +323,9 @@ impl<'db> Builder<'db> {
                     None => return,
                 },
                 Mode::Owned => Argument::Owned(self.operand_as(argument, ty)),
-            }));
+            });
         }
+        changed.sort_by_key(|&(position, ..)| position);
         let mut complete = Vec::with_capacity(passed.len());
         for (position, (argument, parameter)) in passed.into_iter().zip(parameters).enumerate() {
             complete.push(match argument {
@@ -397,36 +405,6 @@ impl<'db> Builder<'db> {
                     Some(nominal.arguments.clone())
                 }
                 _ => None,
-            }
-        })
-    }
-
-    /// The receiver of the method call `node` when the checker found the method through
-    /// embedded fields (decision 0031): the receiver `argument`'s place, stepped into each
-    /// embedded field, so `ion.energy()` passes `ion.particle` as `self`. `None` for any other
-    /// call. The checker rejects a promoted method that takes `self` as `Owned`.
-    fn promoted_receiver(
-        &mut self,
-        argument: NodeId,
-        mode: Mode,
-        node: NodeId,
-    ) -> Option<Argument<'db>> {
-        let function = self.tree.child(node, Role::Function)?;
-        let path = self.typed.promotion(function).to_vec();
-        if path.is_empty() {
-            return None;
-        }
-        let project = |base: Place| {
-            path.iter().fold(base, |place, &field| {
-                place.project(Projection::Field(field))
-            })
-        };
-        Some(match mode {
-            Mode::Borrow => Argument::Borrow(project(self.borrow(argument))),
-            Mode::InOut => Argument::InOut(project(self.changed_place(argument)?)),
-            Mode::Owned => {
-                self.unsupported(argument, "moving an embedded field out of its struct");
-                return None;
             }
         })
     }

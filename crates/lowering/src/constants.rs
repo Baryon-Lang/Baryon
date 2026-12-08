@@ -244,10 +244,14 @@ impl<'db> Builder<'db> {
                     self.tree.node(node).operator(),
                     Operator::Negate | Operator::Plus
                 ) && self.tree.child(node, Role::Value).is_some_and(|value| {
+                    // Signs may repeat, `--1.5`, as the checker allows (roadmap 1.9.155).
                     matches!(
                         self.tree.kind(value),
-                        SyntaxKind::Integer | SyntaxKind::Float | SyntaxKind::Imaginary
-                    )
+                        SyntaxKind::Integer
+                            | SyntaxKind::Float
+                            | SyntaxKind::Imaginary
+                            | SyntaxKind::UnaryOperation
+                    ) && self.is_literal(value)
                 })
             }
             _ => false,
@@ -279,15 +283,16 @@ impl<'db> Builder<'db> {
     }
 
     /// The value of the number literal `node`, possibly signed, as a constant of type `ty`.
+    /// Each `-` in a run of signs, `--1.5`, flips the sign (roadmap 1.9.155).
     fn number(&mut self, node: NodeId, ty: Type<'db>) -> ConstantValue {
-        let (negative, digits) = match self.tree.kind(node) {
-            SyntaxKind::UnaryOperation => {
-                let negative = self.tree.node(node).operator() == Operator::Negate;
-                let value = self.tree.child(node, Role::Value);
-                (negative, value.unwrap_or(node))
+        let (mut negative, mut digits) = (false, node);
+        while self.tree.kind(digits) == SyntaxKind::UnaryOperation {
+            negative ^= self.tree.node(digits).operator() == Operator::Negate;
+            match self.tree.child(digits, Role::Value) {
+                Some(value) => digits = value,
+                None => break,
             }
-            _ => (false, node),
-        };
+        }
         let written = self.text_of(digits).replace('_', "").to_ascii_lowercase();
         let sign = if negative { -1.0 } else { 1.0 };
         let primitive = match *ty.kind(self.db) {

@@ -236,6 +236,13 @@ impl<'db> Body<'db> {
                     _ => self.lowerer.unknown(),
                 };
                 self.bind(name, ty, None);
+                if errors.len() > 1 {
+                    let binding = match self.lowerer.definition(name) {
+                        Some(&Definition::Local(binding)) => binding,
+                        _ => name,
+                    };
+                    self.mixed_errors.insert(binding);
+                }
             }
             self.caught.push((errors, name.map(|name| (name, handler))));
             if self.block(handler, Role::Body) {
@@ -362,5 +369,26 @@ impl<'db> Body<'db> {
             ),
             _ => false,
         }
+    }
+
+    /// Reports the read `node` of `binding` when an `except` naming more than one error type
+    /// bound it with `as`: lowering gives such a variable no type yet, so the read is an error
+    /// here rather than a stop in the backend (roadmap 1.9.154). `None` for any other variable.
+    pub(super) fn mixed_error_read(&mut self, node: NodeId, binding: NodeId) -> Option<Type<'db>> {
+        if !self.mixed_errors.contains(&binding) {
+            return None;
+        }
+        let name = self.tree.text(node, self.text);
+        let message =
+            format!("`{name}` may hold one of several error types, which is not built yet");
+        let hint = format!(
+            "catch each error type in its own `except` clause to use the error, or drop `as {name}`"
+        );
+        Some(self.lowerer.error(
+            node,
+            &message,
+            "caught by an `except` naming several types",
+            Some(&hint),
+        ))
     }
 }

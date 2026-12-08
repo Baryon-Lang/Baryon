@@ -287,6 +287,7 @@ impl<'db> Builder<'db> {
         self.loops.push(crate::builder::Loop {
             next: finish,
             end: finish,
+            depth: self.depth(),
         });
         self.block(statement, Role::Body);
         self.loops.pop();

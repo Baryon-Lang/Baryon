@@ -1,4 +1,5 @@
-//! Lending through a conditional expression (language reference, "Values and references",
+//! Conditional expressions, `value if condition else other`: their type, and lending through
+//! one (language reference, "Values and references",
 //! "Moves"). A conditional of a type that moves, such as a `str`, is computed
 //! into a temporary that the statement frees. When the value is kept, by an assignment, a
 //! return or an `Owned` argument, a branch that names a variable moves out of it, and the
@@ -19,12 +20,12 @@
 //! A branch that builds a new value, `name[0:1]`, `name + "s"` or a literal, lends nothing
 //! and is never reported.
 
-use super::Body;
+use super::{Body, relations};
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Key, TypeKind};
+use types::{Key, Type, TypeKind};
 
-impl Body<'_> {
+impl<'db> Body<'db> {
     /// Reports each conditional expression of a type that moves that was only lent, not
     /// kept, and has a branch naming a variable. Runs once the body is checked, when every
     /// keeping use has been seen. A conditional inside a branch of another is judged with it.
@@ -103,5 +104,53 @@ impl Body<'_> {
             }
             _ => false,
         }
+    }
+
+    /// `value if condition else other`: both branches have one type, or, where the context
+    /// needs a type, both fit it and the expression has that type. So `None if c else x`
+    /// is an `f64 | None` where one is expected, as each branch alone would be.
+    pub(super) fn conditional(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
+        let condition = self.tree.child(node, Role::Condition);
+        self.condition(condition);
+        let (yes, no) = condition
+            .map(|condition| self.facts(condition))
+            .unwrap_or_default();
+        let entry = self.state.narrowed.clone();
+        self.assume(&yes);
+        let value = self
+            .tree
+            .child(node, Role::Value)
+            .map(|value| self.expression(value, expected));
+        self.state.narrowed.clone_from(&entry);
+        self.assume(&no);
+        let other = self
+            .tree
+            .child(node, Role::Else)
+            .map(|other| self.expression(other, value));
+        self.state.narrowed = entry;
+        let Some(value) = value else {
+            return self.lowerer.unknown();
+        };
+        if self.moves(value) {
+            self.conditionals.insert(node);
+        }
+        let Some(other) = other else {
+            return value;
+        };
+        if relations::compatible(self.db, value, other) {
+            return value;
+        }
+        if let Some(expected) = expected
+            && relations::compatible(self.db, expected, value)
+            && relations::compatible(self.db, expected, other)
+        {
+            return expected;
+        }
+        let message = format!(
+            "both branches must have one type, found `{}` and `{}`",
+            self.show(value),
+            self.show(other)
+        );
+        self.lowerer.error(node, &message, "branches differ", None)
     }
 }

@@ -20,6 +20,17 @@ fn parses_every_part_in_order() {
     assert_eq!(parsed.presentation, Presentation::Fixed);
 }
 
+/// `0` makes zero the fill unless a fill is written, beside an alignment too, as Python does:
+/// `>012f` writes `00007.000000` (roadmap 1.9.106).
+#[test]
+fn the_zero_flag_fills_with_zeros_unless_a_fill_is_written() {
+    assert_eq!(spec("012f").fill, '0');
+    assert_eq!(spec(">012f").fill, '0');
+    assert_eq!(spec(" >012f").fill, ' ');
+    assert_eq!(spec("*^012").fill, '*');
+    assert_eq!(spec(">12f").fill, ' ');
+}
+
 #[test]
 fn a_specification_writes_back_as_written() {
     for text in ["", "*^+#012,.3f", " >5", "<8", "_x", ".6f", "+.6f", "%"] {
