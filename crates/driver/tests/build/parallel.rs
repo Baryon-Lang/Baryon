@@ -375,3 +375,30 @@ def main():
         "[0. 1. 4. 9.]\n80.0\n[0. 1. 8.]\n"
     );
 }
+
+/// A reduction on a complex number in a `prange` loop is not built yet, and the error says
+/// so, where it said the backend did not compile `complex128` values at all.
+#[test]
+fn a_complex_reduction_names_what_is_not_built() {
+    let program = "
+def main():
+    z = complex(0.0, 0.0)
+    for i in prange(4):
+        z += complex(1.0, 2.0)
+    print(z)
+";
+    let directory = package("parallel-complex", &[("main.byn", program)]).unwrap();
+    let (built, _) = baryon_build(&directory).unwrap();
+    assert!(!built.status.success());
+    assert_eq!(
+        stderr(&built),
+        "\
+error: the LLVM backend does not compile a `prange` reduction on `complex128` yet
+ --> main.byn:2:5
+  |
+2 | def main():
+  |     ^^^^ the LLVM backend does not compile a `prange` reduction on `complex128` yet
+
+"
+    );
+}
