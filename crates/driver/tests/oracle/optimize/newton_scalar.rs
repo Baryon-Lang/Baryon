@@ -12,11 +12,6 @@ use std::collections::BTreeMap;
 /// Known differential mismatches for `newton` and `root_scalar`.
 const KNOWN_NEWTON_SCALAR: &[KnownMismatch] = &[
     KnownMismatch {
-        case: "neg_rtol",
-        roadmap: "1.9.950",
-        summary: "_close omits p == p0 check when rtol < 0, failing to converge at fixed point",
-    },
-    KnownMismatch {
         case: "exact_halley",
         roadmap: "1.9.951",
         summary: "Halley at exact root sets method='halley' where SciPy leaves method='newton'",

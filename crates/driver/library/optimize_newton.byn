@@ -28,9 +28,12 @@ def newton_checked(tol: f64, maxiter: int):
 
 def _close(p: f64, p0: f64, tol: f64, rtol: f64) -> bool:
     """NumPy's `isclose(p, p0, rtol=rtol, atol=tol)`: `|p - p0| <= tol + rtol × |p0|`, where an
-    infinity is close only to itself and a NaN to nothing."""
+    infinity is close only to itself and a NaN to nothing. Equal values are always close, as in
+    NumPy, even where a negative `rtol` makes the bound negative (roadmap 1.9.214)."""
+    if p == p0:
+        return True
     if math.isinf(p) or math.isinf(p0):
-        return p == p0
+        return False
     return abs(p - p0) <= tol + rtol * abs(p0)
 
 
