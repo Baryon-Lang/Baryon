@@ -302,7 +302,7 @@ error: `e` was moved
    |
 32 |         g = e
    |             - `e` moved here
-   = note: a bare `raise` raises the error `e` holds; to keep both, move a copy: `e.copy()`
+   = note: a bare `raise` raises the error `e` holds; a copy of `E` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
 
 error: `e` was moved
   --> main.byn:42:9

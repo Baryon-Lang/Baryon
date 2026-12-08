@@ -28,6 +28,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   or a linked list, now builds, prints and is freed; `baryon build` overflowed the compiler's
   stack on one. A struct that holds itself by value is now an error at the class
   (decision 0076).
+- Fixed: the hint for a moved struct, or an optional of one, no longer offers `.copy()`,
+  which does not build for a struct yet; it says so instead.
 - Fixed: one generic function called with two classes of the same name from two modules,
   such as `a.Point` and `b.Point`, builds; clang refused the second instance as a
   redefinition.

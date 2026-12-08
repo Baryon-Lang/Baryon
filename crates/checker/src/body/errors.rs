@@ -135,8 +135,8 @@ impl<'db> Body<'db> {
             )
             .with_secondary(self.tree.span(site), format!("`{text}` moved here"))
             .with_note(format!(
-                "a bare `raise` raises the error `{text}` holds; to keep both, move a copy: `{}`",
-                self.copy_of(site)
+                "a bare `raise` raises the error `{text}` holds; {}",
+                self.copy_advice(site, "to keep both, move a copy")
             ));
         self.lowerer.diagnostics.push(diagnostic);
     }

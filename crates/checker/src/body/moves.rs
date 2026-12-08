@@ -212,27 +212,58 @@ impl<'db> Body<'db> {
         false
     }
 
+    /// The advice to keep a copy of the value `node` writes, for a hint that suggests moving
+    /// one: `lead`, such as "move a copy instead", and the copy, as [`Body::copy_of`] writes
+    /// it. A conditional copy, `o.copy() if o is not None else None`, needs an expected type
+    /// where it is assigned, so the advice says to annotate the target. A value whose copy is
+    /// not built, such as a struct with no `copy` of its own, gets no code that would not
+    /// build: the advice says so instead (roadmap 1.9.217).
+    pub(super) fn copy_advice(&self, node: NodeId, lead: &str) -> String {
+        match self.copy_of(node) {
+            Some(copy) if copy.contains(" if ") => {
+                let annotation = self.typed.expressions.get(&Key(node)).map_or_else(
+                    || "`T | None`".to_owned(),
+                    |ty| format!("`{}`", ty.display(self.db)),
+                );
+                format!(
+                    "{lead}: `{copy}`, and annotate the target as {annotation} if you assign it"
+                )
+            }
+            Some(copy) => format!("{lead}: `{copy}`"),
+            None => {
+                let ty = self.typed.expressions.get(&Key(node)).copied();
+                let name =
+                    ty.map_or_else(String::new, |ty| format!(" of `{}`", ty.display(self.db)));
+                format!(
+                    "a copy{name} is not built yet, as `.copy()` on a struct is not; restructure \
+                     so the value has one owner"
+                )
+            }
+        }
+    }
+
     /// An expression that copies the value `node` writes, for a hint that suggests moving a
     /// copy: `xs.copy()` for most values. A tuple has no `copy` method yet, so its copy is a
     /// new tuple of copies of its items, `(t[0].copy(), t[1])`, with an item of a copy type
     /// taken as it is. A `T | None` variable is copied where it is not `None`:
-    /// `o.copy() if o is not None else None` (roadmap 1.9.83).
-    pub(super) fn copy_of(&self, node: NodeId) -> String {
+    /// `o.copy() if o is not None else None` (roadmap 1.9.83). `None` when the copy is not
+    /// built: the value holds a struct with no `copy` method of its own, or a union.
+    fn copy_of(&self, node: NodeId) -> Option<String> {
         let text = self.tree.text(node, self.text);
         let ty = self.typed.expressions.get(&Key(node)).copied();
         let name = self.tree.kind(node) == SyntaxKind::Name;
         match ty {
             Some(ty) => self.copy_expression(text, ty, name),
-            None => format!("{text}.copy()"),
+            None => Some(format!("{text}.copy()")),
         }
     }
 
     /// An expression that copies the value `text`, of type `ty`, as [`Body::copy_of`] says.
     /// `name` says whether `text` is a variable's name, which an `is not None` test narrows.
-    fn copy_expression(&self, text: &str, ty: Type<'db>, name: bool) -> String {
+    fn copy_expression(&self, text: &str, ty: Type<'db>, name: bool) -> Option<String> {
         match ty.kind(self.db) {
             TypeKind::Tuple(items) => {
-                let parts: Vec<String> = items
+                let parts = items
                     .iter()
                     .enumerate()
                     .map(|(index, &item)| {
@@ -240,27 +271,41 @@ impl<'db> Body<'db> {
                         if self.moves(item) {
                             self.copy_expression(&part, item, false)
                         } else {
-                            part
+                            Some(part)
                         }
                     })
-                    .collect();
+                    .collect::<Option<Vec<String>>>()?;
                 let comma = if parts.len() == 1 { "," } else { "" };
-                format!("({}{comma})", parts.join(", "))
+                Some(format!("({}{comma})", parts.join(", ")))
             }
-            TypeKind::Optional(value) if name && self.moves(*value) => format!(
+            TypeKind::Optional(value) if name && self.moves(*value) => Some(format!(
                 "{} if {text} is not None else None",
-                self.copy_expression(text, *value, true)
+                self.copy_expression(text, *value, true)?
+            )),
+            TypeKind::Optional(value) if !self.copy_built(*value) => None,
+            _ if !self.copy_built(ty) => None,
+            _ => Some(format!("{text}.copy()")),
+        }
+    }
+
+    /// Whether `.copy()` on a value of `ty` builds, as far as a hint needs to know: not on a
+    /// struct with no `copy` method of its own, nor on a union.
+    fn copy_built(&self, ty: Type<'db>) -> bool {
+        match ty.kind(self.db) {
+            TypeKind::Struct(nominal) if self.moves(ty) => matches!(
+                crate::embed::own(self.db, self.lowerer.package, nominal, "copy"),
+                Some(crate::embed::Own::Method { .. })
             ),
-            _ => format!("{text}.copy()"),
+            TypeKind::Union(_) => !self.moves(ty),
+            _ => true,
         }
     }
 
     /// Reports `node`, a field moved out of a value whose class has `__del__`.
     fn moved_out_of_destructor(&mut self, node: NodeId) {
         let hint = format!(
-            "`__del__` runs on the whole value when it is dropped (decision 0063); move a copy \
-             instead: `{}`",
-            self.copy_of(node)
+            "`__del__` runs on the whole value when it is dropped (decision 0063); {}",
+            self.copy_advice(node, "move a copy instead")
         );
         self.lowerer.error(
             node,
@@ -274,7 +319,7 @@ impl<'db> Body<'db> {
     /// still owns the element and frees it, so the move would free it twice; a copy is the
     /// way to keep it.
     fn moved_out_of_element(&mut self, node: NodeId) {
-        let hint = format!("move a copy instead: `{}`", self.copy_of(node));
+        let hint = self.copy_advice(node, "move a copy instead");
         self.lowerer.error(
             node,
             "a value cannot be moved out of an element",
@@ -326,8 +371,8 @@ impl<'db> Body<'db> {
                 let message =
                     format!("`{text}` is borrowed from the caller, so it cannot be moved");
                 let hint = format!(
-                    "move a copy instead: `{}`, or take the parameter as `Owned[...]`",
-                    self.copy_of(site)
+                    "{}, or take the parameter as `Owned[...]`",
+                    self.copy_advice(site, "move a copy instead")
                 );
                 self.lowerer
                     .error(site, &message, "moved here", Some(&hint));
@@ -337,8 +382,8 @@ impl<'db> Body<'db> {
                     "`{text}` is borrowed from the caller as `InOut`, so it cannot be moved"
                 );
                 let hint = format!(
-                    "move a copy instead: `{}`, or assign it a new value in place",
-                    self.copy_of(site)
+                    "{}, or assign it a new value in place",
+                    self.copy_advice(site, "move a copy instead")
                 );
                 self.lowerer
                     .error(site, &message, "moved here", Some(&hint));
@@ -402,7 +447,7 @@ impl<'db> Body<'db> {
             "a file has one owner, and `close()` or `with` ends it; open it again to read it again"
                 .to_owned()
         } else {
-            format!("to keep both, move a copy: `{}`", self.copy_of(site))
+            self.copy_advice(site, "to keep both, move a copy")
         };
         let diagnostic = Diagnostic::error(format!("`{name}` was moved"))
             .with_primary(self.tree.span(node), "read after the move")
