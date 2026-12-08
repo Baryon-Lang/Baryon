@@ -1,0 +1,547 @@
+{
+  "bare": {
+    "newton_bare_halley": {
+      "hex": "e3190835a4c10040",
+      "val": "2.0945514815423265"
+    },
+    "newton_bare_newton": {
+      "hex": "e3190835a4c10040",
+      "val": "2.0945514815423265"
+    },
+    "newton_bare_secant": {
+      "hex": "e4190835a4c10040",
+      "val": "2.094551481542327"
+    }
+  },
+  "errors": {
+    "maxiter_exceeded": {
+      "message": "Failed to converge after 3 iterations, value is 1.0006001200357866.",
+      "type": "RuntimeError"
+    },
+    "rs_same_sign": {
+      "message": "f(a) and f(b) must have different signs",
+      "type": "ValueError"
+    },
+    "secant_q1_eq_q0": {
+      "message": "Tolerance of 0.00019999999999997797 reached. Failed to converge after 1 iterations, value is 1.0002.",
+      "type": "RuntimeError"
+    },
+    "zero_deriv_iter0": {
+      "message": "Derivative was zero. Failed to converge after 1 iterations, value is 0.0.",
+      "type": "RuntimeError"
+    },
+    "zero_deriv_iter1": {
+      "message": "Derivative was zero. Failed to converge after 2 iterations, value is 1.0.",
+      "type": "RuntimeError"
+    }
+  },
+  "mpmath_roots": {
+    "exp": {
+      "hex": "0b03ad7aea93f13f",
+      "val": "1.0986122886681098"
+    },
+    "kepler": {
+      "hex": "fc2dfe91931dff3f",
+      "val": "1.9447208121154054"
+    }
+  },
+  "newton": {
+    "args3_halley": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 13,
+      "iterations": 4,
+      "method": "halley",
+      "root": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "args3_newton": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 12,
+      "iterations": 6,
+      "method": "newton",
+      "root": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "args3_secant": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 9,
+      "iterations": 8,
+      "method": "secant",
+      "root": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "double_root_halley": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 54,
+      "iterations": 18,
+      "method": "halley",
+      "root": {
+        "hex": "c3100a010000f83f",
+        "val": "1.5000000038717622"
+      }
+    },
+    "double_root_newton": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 54,
+      "iterations": 27,
+      "method": "newton",
+      "root": {
+        "hex": "000000030000f83f",
+        "val": "1.500000011175871"
+      }
+    },
+    "double_root_secant": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 38,
+      "iterations": 37,
+      "method": "secant",
+      "root": {
+        "hex": "3b155e060000f83f",
+        "val": "1.5000000237208286"
+      }
+    },
+    "exact_halley": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 1,
+      "iterations": 0,
+      "method": "newton",
+      "root": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "exact_newton": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 1,
+      "iterations": 0,
+      "method": "newton",
+      "root": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "exact_secant": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 2,
+      "method": "secant",
+      "root": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "exact_secant_x1": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 2,
+      "method": "secant",
+      "root": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "halley_damped_fallback": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 39,
+      "iterations": 13,
+      "method": "halley",
+      "root": {
+        "hex": "e3190835a4c10040",
+        "val": "2.0945514815423265"
+      }
+    },
+    "halley_undamped": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 9,
+      "iterations": 3,
+      "method": "halley",
+      "root": {
+        "hex": "e3190835a4c10040",
+        "val": "2.0945514815423265"
+      }
+    },
+    "large_rtol": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 3,
+      "iterations": 2,
+      "method": "secant",
+      "root": {
+        "hex": "0000000084d79741",
+        "val": "100000000.0"
+      }
+    },
+    "neg_rtol": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 9,
+      "iterations": 8,
+      "method": "secant",
+      "root": {
+        "hex": "e3190835a4c10040",
+        "val": "2.0945514815423265"
+      }
+    },
+    "secant_const_dispF": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 2,
+      "iterations": 1,
+      "method": "secant",
+      "root": {
+        "hex": "71ac8bdb6800f03f",
+        "val": "1.0001"
+      }
+    },
+    "secant_noswap": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 6,
+      "iterations": 5,
+      "method": "secant",
+      "root": {
+        "hex": "e4190835a4c10040",
+        "val": "2.094551481542327"
+      }
+    },
+    "secant_swap_better": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 6,
+      "iterations": 5,
+      "method": "secant",
+      "root": {
+        "hex": "e4190835a4c10040",
+        "val": "2.094551481542327"
+      }
+    },
+    "tight_tol_1e15": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 12,
+      "iterations": 6,
+      "method": "newton",
+      "root": {
+        "hex": "e3190835a4c10040",
+        "val": "2.0945514815423265"
+      }
+    },
+    "trans_exp_newton": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 8,
+      "iterations": 4,
+      "method": "newton",
+      "root": {
+        "hex": "0a03ad7aea93f13f",
+        "val": "1.0986122886681096"
+      }
+    },
+    "trans_kepler_halley": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 12,
+      "iterations": 4,
+      "method": "halley",
+      "root": {
+        "hex": "fc2dfe91931dff3f",
+        "val": "1.9447208121154054"
+      }
+    },
+    "trans_kepler_newton": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 10,
+      "iterations": 5,
+      "method": "newton",
+      "root": {
+        "hex": "fd2dfe91931dff3f",
+        "val": "1.9447208121154056"
+      }
+    },
+    "trans_kepler_secant": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 7,
+      "iterations": 6,
+      "method": "secant",
+      "root": {
+        "hex": "fd2dfe91931dff3f",
+        "val": "1.9447208121154056"
+      }
+    },
+    "triple_root_halley": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 84,
+      "iterations": 28,
+      "method": "halley",
+      "root": {
+        "hex": "000000fdffffffbf",
+        "val": "-1.999999988824129"
+      }
+    },
+    "triple_root_newton": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 92,
+      "iterations": 46,
+      "method": "newton",
+      "root": {
+        "hex": "e72b9bf9ffffffbf",
+        "val": "-1.9999999761810103"
+      }
+    },
+    "x0_neg_large_newton": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 82,
+      "iterations": 41,
+      "method": "newton",
+      "root": {
+        "hex": "e3190835a4c10040",
+        "val": "2.0945514815423265"
+      }
+    },
+    "x0_neg_tiny_secant": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 12,
+      "iterations": 11,
+      "method": "secant",
+      "root": {
+        "hex": "9f190835a4c10040",
+        "val": "2.0945514815422963"
+      }
+    },
+    "x0_zero_secant": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 12,
+      "iterations": 11,
+      "method": "secant",
+      "root": {
+        "hex": "9f190835a4c10040",
+        "val": "2.0945514815422963"
+      }
+    },
+    "zero_deriv_iter0_dispF": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 2,
+      "iterations": 1,
+      "method": "newton",
+      "root": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      }
+    },
+    "zero_deriv_iter1_dispF": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 4,
+      "iterations": 2,
+      "method": "newton",
+      "root": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      }
+    }
+  },
+  "root_scalar": {
+    "rs.bisect": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 43,
+      "iterations": 41,
+      "method": "bisect",
+      "root": {
+        "hex": "001c0835a4c10040",
+        "val": "2.0945514815425668"
+      }
+    },
+    "rs.brenth": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 11,
+      "iterations": 10,
+      "method": "brenth",
+      "root": {
+        "hex": "e3190835a4c10040",
+        "val": "2.0945514815423265"
+      }
+    },
+    "rs.brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 11,
+      "iterations": 10,
+      "method": "brentq",
+      "root": {
+        "hex": "e6190835a4c10040",
+        "val": "2.094551481542328"
+      }
+    },
+    "rs.halley": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 39,
+      "iterations": 13,
+      "method": "halley",
+      "root": {
+        "hex": "e3190835a4c10040",
+        "val": "2.0945514815423265"
+      }
+    },
+    "rs.newton_fd_const": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 2,
+      "iterations": 1,
+      "method": "newton",
+      "root": {
+        "hex": "000000000000f03f",
+        "val": "1.0"
+      }
+    },
+    "rs.newton_fd_exact": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 1,
+      "iterations": 0,
+      "method": "newton",
+      "root": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      }
+    },
+    "rs.newton_fd_neg": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 22,
+      "iterations": 11,
+      "method": "newton",
+      "root": {
+        "hex": "e3190835a4c10040",
+        "val": "2.0945514815423265"
+      }
+    },
+    "rs.newton_fd_pos": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 8,
+      "iterations": 4,
+      "method": "newton",
+      "root": {
+        "hex": "e3190835a4c10040",
+        "val": "2.0945514815423265"
+      }
+    },
+    "rs.newton_fd_zero": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 38,
+      "iterations": 19,
+      "method": "newton",
+      "root": {
+        "hex": "e3190835a4c10040",
+        "val": "2.0945514815423265"
+      }
+    },
+    "rs.newton_fd_zero_slope": {
+      "converged": false,
+      "flag": "convergence error",
+      "function_calls": 100,
+      "iterations": 50,
+      "method": "newton",
+      "root": {
+        "hex": "6beadea370e2f13f",
+        "val": "1.1177832032396064"
+      }
+    },
+    "rs.newton_fp": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 28,
+      "iterations": 14,
+      "method": "newton",
+      "root": {
+        "hex": "e3190835a4c10040",
+        "val": "2.0945514815423265"
+      }
+    },
+    "rs.ridder": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 14,
+      "iterations": 6,
+      "method": "ridder",
+      "root": {
+        "hex": "a2120835a4c10040",
+        "val": "2.094551481541502"
+      }
+    },
+    "rs.secant": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 7,
+      "iterations": 6,
+      "method": "secant",
+      "root": {
+        "hex": "e3190835a4c10040",
+        "val": "2.0945514815423265"
+      }
+    },
+    "rs.trans_exp_halley": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 9,
+      "iterations": 3,
+      "method": "halley",
+      "root": {
+        "hex": "0b03ad7aea93f13f",
+        "val": "1.0986122886681098"
+      }
+    },
+    "rs.trans_kepler_brentq": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 10,
+      "iterations": 9,
+      "method": "brentq",
+      "root": {
+        "hex": "fc2dfe91931dff3f",
+        "val": "1.9447208121154054"
+      }
+    },
+    "rs.trans_kepler_newton_fd": {
+      "converged": true,
+      "flag": "converged",
+      "function_calls": 10,
+      "iterations": 5,
+      "method": "newton",
+      "root": {
+        "hex": "fc2dfe91931dff3f",
+        "val": "1.9447208121154054"
+      }
+    }
+  }
+}

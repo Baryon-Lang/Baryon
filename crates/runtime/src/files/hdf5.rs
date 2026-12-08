@@ -21,9 +21,8 @@
 use super::ErrorKind;
 use super::OsFailure;
 use cursor::{Failure, Source, UNDEFINED};
-use header::read_header;
 use messages::{DATASPACE, DATATYPE, FILL, FILL_OLD, FILTERS, LAYOUT};
-use std::collections::HashSet;
+use walk::Walk;
 
 mod attributes;
 mod btree2;
@@ -37,6 +36,7 @@ mod messages;
 pub(crate) mod selection;
 mod superblock;
 mod values;
+mod walk;
 mod writing;
 
 pub(crate) use values::{Inflate, deflated_chunks, read_dataset};
@@ -241,8 +241,11 @@ pub(crate) struct Object {
 /// An HDF5 file's objects, the root first and each group's members after it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Hdf5 {
-    /// The objects.
+    /// The objects, one for each path a link gives one.
     pub(crate) objects: Vec<Object>,
+    /// The links that lead to nothing the reader opens, soft links to nothing and external
+    /// links: each one's path, and h5py's reason it cannot be opened.
+    pub(crate) dangling: Vec<(String, &'static str)>,
     /// The size of an address in bytes.
     offsets: u8,
     /// The size of a length in bytes.
@@ -269,9 +272,9 @@ impl Hdf5 {
 }
 
 /// Reads every group, dataset and attribute of the HDF5 file at `path`. A group's members and
-/// an object's attributes are listed in name order, as h5py lists them. A member reached by
-/// two hard links is listed once, under the first path found; soft and external links are not
-/// followed.
+/// an object's attributes are listed in name order, as h5py lists them. An object is listed
+/// under every path a hard or soft link gives it, and a link to nothing the reader opens is
+/// listed as dangling, as [`walk`] describes.
 ///
 /// # Errors
 ///
@@ -282,60 +285,18 @@ pub(crate) fn read_file(path: &str) -> Result<Hdf5, OsFailure> {
     let mut source = Source::open(path)?;
     let root =
         superblock::read_superblock(&mut source).map_err(|failure| source.invalid(failure))?;
-    let mut objects = Vec::new();
-    let mut seen = HashSet::new();
-    walk(&mut source, root, "/", &mut objects, &mut seen)
+    let mut walk = Walk::default();
+    walk.object(&mut source, root, "/")
+        .map_err(|failure| source.invalid(failure))?;
+    walk.follow_soft()
         .map_err(|failure| source.invalid(failure))?;
     Ok(Hdf5 {
-        objects,
+        objects: walk.objects,
+        dangling: walk.dangling,
         offsets: source.offsets,
         lengths: source.lengths,
         base: source.base,
     })
-}
-
-/// Adds the object whose header is at `address`, named `path`, and every object below it to
-/// `objects`, skipping headers already in `seen`.
-fn walk(
-    source: &mut Source,
-    address: u64,
-    path: &str,
-    objects: &mut Vec<Object>,
-    seen: &mut HashSet<u64>,
-) -> Result<(), Failure> {
-    if address == UNDEFINED || !seen.insert(address) {
-        return Ok(());
-    }
-    let within = |failure: Failure| format!("{failure}, in the HDF5 object {path}");
-    let messages = read_header(source, address).map_err(within)?;
-    let mut attributes = attributes::attributes(source, &messages).map_err(within)?;
-    attributes.sort_by(|left, right| left.name.cmp(&right.name));
-    let dataset = if messages.iter().any(|message| message.kind == LAYOUT) {
-        Some(dataset(source, &messages, path).map_err(within)?)
-    } else {
-        None
-    };
-    let group = dataset.is_none();
-    objects.push(Object {
-        path: path.to_owned(),
-        dataset,
-        attributes,
-    });
-    if group {
-        let mut links = groups::links(source, &messages).map_err(within)?;
-        links.sort_by(|left, right| left.0.cmp(&right.0));
-        for (name, target) in links {
-            if let Some(target) = target {
-                let child = if path == "/" {
-                    format!("/{name}")
-                } else {
-                    format!("{path}/{name}")
-                };
-                walk(source, target, &child, objects, seen)?;
-            }
-        }
-    }
-    Ok(())
 }
 
 /// The dataset `path` whose header holds `messages`.
@@ -386,7 +347,8 @@ fn dataset(source: &Source, messages: &[header::Message], path: &str) -> Result<
 /// Checks that `dataset` is no larger than its largest shape and, when its
 /// values are in one block, than the block and the file: a damaged dataspace can give a shape
 /// of trillions of values, and a read would ask for memory for them before it found the file
-/// too short (roadmap 1.9.107). HDF5 refuses both when it opens the dataset.
+/// too short (roadmap 1.9.107). HDF5 refuses both when it opens the dataset. A shape whose
+/// bytes do not fit in a `u64`, or chunks HDF5 never writes, are refused too.
 fn whole(source: &Source, dataset: &Dataset) -> Result<(), Failure> {
     if dataset
         .shape
@@ -398,22 +360,54 @@ fn whole(source: &Source, dataset: &Dataset) -> Result<(), Failure> {
             "the dataset is larger than its largest shape, so the file is damaged".to_owned(),
         );
     }
-    if let Layout::Contiguous { address, size } = dataset.layout
-        && address != UNDEFINED
-    {
-        let needed = dataset
-            .shape
+    // Every byte offset a read works out stays below the dataset's size, and below a chunk's
+    // inside a chunk, so with these in a `u64` none wraps (roadmap 1.9.136, Neon's 1.9.979).
+    let element = dataset.datatype.size(source);
+    let bytes = |lengths: &[u64]| {
+        lengths
             .iter()
-            .try_fold(dataset.datatype.size(source), |bytes, &length| {
-                bytes.checked_mul(length)
-            });
-        let end = address.checked_add(size);
-        if needed.is_none_or(|needed| needed > size) || end.is_none_or(|end| end > source.size()) {
+            .try_fold(element, |bytes, &length| bytes.checked_mul(length))
+    };
+    // `dset.size` is an `int`, so the count of values must fit in one too (roadmap 1.9.137,
+    // Neon's 1.9.978).
+    let count = dataset
+        .shape
+        .iter()
+        .try_fold(1_u64, |count, &length| count.checked_mul(length));
+    let (Some(needed), Some(_)) = (
+        bytes(&dataset.shape),
+        count.filter(|&count| i64::try_from(count).is_ok()),
+    ) else {
+        return Err(
+            "the dataset holds more values than an int counts, so the file is damaged".to_owned(),
+        );
+    };
+    match &dataset.layout {
+        &Layout::Contiguous { address, size } if address != UNDEFINED => {
+            if needed > size
+                || address
+                    .checked_add(size)
+                    .is_none_or(|end| end > source.size())
+            {
+                return Err(
+                    "the dataset needs more bytes than the file holds for it, so the file is \
+                     damaged"
+                        .to_owned(),
+                );
+            }
+        }
+        // HDF5 writes no chunk of 4 GiB or more, and no chunk without a length on every axis.
+        Layout::Chunked { chunk, .. }
+            if chunk.len() != dataset.shape.len()
+                || chunk.contains(&0)
+                || bytes(chunk).is_none_or(|bytes| bytes > u64::from(u32::MAX)) =>
+        {
             return Err(
-                "the dataset needs more bytes than the file holds for it, so the file is damaged"
+                "the dataset's chunks are not of a shape HDF5 writes, so the file is damaged"
                     .to_owned(),
             );
         }
+        _ => {}
     }
     Ok(())
 }
@@ -424,6 +418,8 @@ fn whole(source: &Source, dataset: &Dataset) -> Result<(), Failure> {
 /// - `G`, the group's path;
 /// - `D`, the dataset's path, its `NumPy` type string and its shape, lengths separated by commas
 ///   and empty for a scalar;
+/// - `L`, the path of a dangling link, which h5py lists among its group's keys and finds with
+///   `in` but cannot open, and the reason, such as `component not found`;
 /// - `A`, the owner's path, the attribute's kind (`str`, `int`, `float` or `other`), its shape
 ///   as above, its name, then its values, each in its own field: text as stored, numbers as
 ///   Python prints them.
@@ -444,6 +440,11 @@ pub(crate) fn describe(file: &Hdf5) -> Vec<String> {
             lines.push(attributes::line(&object.path, attribute));
         }
     }
+    lines.extend(
+        file.dangling
+            .iter()
+            .map(|(path, reason)| format!("L\t{path}\t{reason}")),
+    );
     lines
 }
 

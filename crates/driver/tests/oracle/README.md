@@ -21,7 +21,7 @@ They also run automatically as part of `cargo xtask ci`.
 - `known.rs`: shared `KNOWN` mismatch table verification (`KnownMismatch` and
   `assert_oracle_results`).
 - `<suite>/`: per-suite test modules (`arrays/`, `fft_stats/`, `fits/`, `hdf5/`, `integrate/`,
-  `interpolate/`, `linalg/`, `netcdf/`, `parquet/`, `special/`).
+  `interpolate/`, `linalg/`, `netcdf/`, `optimize/`, `parquet/`, `special/`).
 - `fixtures/<suite>/`: committed pre-computed fixtures, version-pinned Python generator scripts
   (`generate.py`), and a fixture `README.md`.
 

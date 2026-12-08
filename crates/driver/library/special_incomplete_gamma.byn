@@ -100,9 +100,11 @@ def _gamma_small_parts(a: f64, x: f64) -> tuple[f64, f64]:
 
     With E = xᵃ − 1 from `expm1`, q = 1/Γ(1 + a) − 1 from its Taylor series and
     T = Σ (−x)ⁿ a / (n! (a + n)) from n = 1, P = (1 + E)(1 + q)(1 + T) and
-    Q = −(E + q + E q) − (1 + E)(1 + q) T, each without cancellation.
+    Q = −(E + q + E q) − (1 + E)(1 + q) T, each without cancellation. Where xᵃ is below about
+    ½, 1 + E would round xᵃ to a multiple of 1.1e-16, so P takes xᵃ from `pow` itself and Q is
+    1 − P, which no longer cancels (roadmap 1.9.196).
     """
-    grown = expm1(a * log(x))
+    exponent = a * log(x)
     if a < 0.5:
         reciprocal = rgamma_near_one(a)
     else:
@@ -115,6 +117,10 @@ def _gamma_small_parts(a: f64, x: f64) -> tuple[f64, f64]:
         tail += change
         if abs(change) <= 1.0e-17 * abs(tail):
             break
+    if exponent < -0.7:
+        lower = pow(x, a) * (1.0 + reciprocal) * (1.0 + tail)
+        return (lower, 1.0 - lower)
+    grown = expm1(exponent)
     factor = (1.0 + grown) * (1.0 + reciprocal)
     upper = -(grown + reciprocal + grown * reciprocal) - factor * tail
     return (factor * (1.0 + tail), upper)

@@ -40,12 +40,12 @@ def qawoe[*Ts](
     `reflect`), where `reflect` −1.0 integrates f(−x) instead, as `oscillatory_rule` takes it,
     and `tolerance` is (`epsabs`, `epsrel`, `limit`). `m` keeps the moments; `icall` 1 starts it
     afresh, and a later call on a piece of the same length reuses it, as `dqawfe` does from one
-    cycle to the next. Keeps 6 × `limit` numbers besides `m`."""
+    cycle to the next. Keeps 6 × `limit` numbers besides `m`; a `limit` below 1 gives 6."""
     a, b, omega, integr, reflect = problem
     epsabs, epsrel, limit = tolerance
     if (integr != 1 and integr != 2) or (
         epsabs <= 0.0 and epsrel < max(50.0 * EPSILON, 0.5e-28)
-    ) or icall < 1 or m.size < 1:
+    ) or icall < 1 or m.size < 1 or limit < 1:
         return (0.0, 0.0, 6)
     sign = -1.0 if integr == 2 and omega < 0.0 else 1.0
     ier = 0
@@ -241,10 +241,10 @@ def qawfe[*Ts](
     `problem` is (a, ω, `integr`, `reflect`) and `limits` is (`limlst`, `limit`, `maxp1`). It
     integrates over cycles of length (2 ⌊|ω|⌋ + 1) π / |ω|, each to a tolerance 0.9 times the
     one before, until the extrapolated sum of at most `limlst` cycles meets `epsabs`. `ier` 7
-    means a cycle failed; `limlst` below 3 gives 6."""
+    means a cycle failed; `limlst` below 3 or `limit` below 1 gives 6."""
     a, omega, integr, reflect = problem
     limlst, limit, maxp1 = limits
-    if (integr != 1 and integr != 2) or epsabs <= 0.0 or limlst < 3:
+    if (integr != 1 and integr != 2) or epsabs <= 0.0 or limlst < 3 or limit < 1:
         return (0.0, 0.0, 6)
     if omega == 0.0 and integr == 2:
         return (0.0, 0.0, 0)

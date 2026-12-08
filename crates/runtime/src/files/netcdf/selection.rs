@@ -63,7 +63,8 @@ pub(crate) const MOST_RECORDS: u64 = u32::MAX as u64 - 1;
 pub(crate) const LEFT_OUT: i64 = i64::MIN;
 
 /// One item of a subscript, as compiled code passes it: four 64-bit words, `0` and the index,
-/// or `1` and the slice's start, stop and step, each [`LEFT_OUT`] when the program left it out.
+/// `1` and the slice's start, stop and step, each [`LEFT_OUT`] when the program left it out,
+/// or `2` for `...`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Item {
     /// An integer index, which may count from the end when negative.
@@ -77,6 +78,9 @@ pub(crate) enum Item {
         /// Its stride, Python's step, or `None` for 1.
         stride: Option<i64>,
     },
+    /// `...`, as many whole axes as the other items leave; an HDF5 dataset's subscript takes
+    /// it, which [`crate::files::hdf5::selection::select`] expands.
+    Ellipsis,
 }
 
 impl Item {
@@ -87,6 +91,7 @@ impl Item {
             .chunks_exact(4)
             .map(|item| match *item {
                 [0, index, _, _] => Self::Index(index),
+                [2, _, _, _] => Self::Ellipsis,
                 [_, start, stop, stride] => Self::Slice {
                     start: given(start),
                     stop: given(stop),
@@ -253,15 +258,10 @@ pub(crate) fn select(
             items.len()
         )));
     }
-    let whole = Item::Slice {
-        start: None,
-        stop: None,
-        stride: None,
-    };
     let mut kept = 0;
     let mut axes = Vec::with_capacity(lengths.len());
     for (axis, &length) in lengths.iter().enumerate() {
-        let item = items.get(axis).copied().unwrap_or(whole);
+        let item = items.get(axis).copied().unwrap_or(WHOLE);
         let unbounded = record && axis == 0 && writing.is_some();
         let rows = writing.and_then(|shape| shape.get(kept).copied());
         let positions = match item {
@@ -285,6 +285,7 @@ pub(crate) fn select(
                     }
                 }
             }
+            Item::Ellipsis => return Err(ellipsis(name)),
             Item::Slice {
                 start,
                 stop,
@@ -364,6 +365,21 @@ fn countable(axes: &[Axis]) -> bool {
                 .and_then(|length| count.checked_mul(length))
         })
         .is_some()
+}
+
+/// The item `:`, which picks a whole axis.
+const WHOLE: Item = Item::Slice {
+    start: None,
+    stop: None,
+    stride: None,
+};
+
+/// The refusal of `...` in a subscript of the variable `name`, which the checker refuses
+/// first, so compiled code never passes it.
+fn ellipsis(name: &str) -> Refusal {
+    Refusal::Data(format!(
+        "a subscript of the NetCDF variable {name} has `...`, which is not read yet"
+    ))
 }
 
 /// The message for a write past [`MOST_RECORDS`] of the variable `name`.

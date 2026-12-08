@@ -4,7 +4,7 @@
 use crate::Unsupported;
 use crate::constants::Constants;
 use crate::debug::UNWIND_TABLE;
-use crate::literal::{global, wrap};
+use crate::literal::wrap;
 use crate::ty::{Repr, Types};
 use mir::{BlockId, Body, LocalKind, Statement, StatementKind, Terminator, TerminatorKind};
 use source::Span;
@@ -12,19 +12,12 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use types::{Item, Mode, Type, TypeKind};
 
+mod passing;
 mod places;
 
+use passing::Passing;
 pub(crate) use places::Destination;
 mod ssa;
-
-/// How a parameter arrives, which decides where its local lives.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Passing {
-    /// Not a parameter, or a parameter passed by value: the local is a stack slot.
-    Slot,
-    /// A borrow passed as a pointer: the local is the caller's memory, at the parameter.
-    Pointer,
-}
 
 /// The state of writing one function.
 pub(crate) struct Function<'f, 'a, 'db> {
@@ -225,66 +218,6 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             text.push_str(helper);
         }
         Ok(text)
-    }
-
-    /// The `define` line, and the entry block: a slot per local, each by-value parameter stored
-    /// in its slot, and a jump to the first block.
-    fn prologue(&mut self, name: &str) -> Result<(String, String), Unsupported> {
-        let returns = self.returns()?;
-        let mut parameters = Vec::new();
-        let mut entry = String::new();
-        for (index, local) in self.body.locals.iter().enumerate() {
-            let Repr::Value(ty) = self.types.repr(local.ty)? else {
-                continue;
-            };
-            let slot = format!("%_{index}");
-            let promoted = self.ssa.is_promoted(index);
-            let LocalKind::Parameter { mode, .. } = &local.kind else {
-                if !promoted {
-                    let _ = writeln!(entry, "  {slot} = alloca {ty}");
-                }
-                continue;
-            };
-            let argument = format!("%a{index}");
-            match mode {
-                Mode::Borrow if !self.types.by_value(local.ty) => {
-                    let pointee = self.types.pointee(local.ty);
-                    parameters.push(format!("ptr noalias readonly{pointee} {argument}"));
-                    self.passing[index] = Passing::Pointer;
-                }
-                Mode::InOut => {
-                    let pointee = self.types.pointee(local.ty);
-                    parameters.push(format!("ptr noalias{pointee} {argument}"));
-                    self.passing[index] = Passing::Pointer;
-                }
-                Mode::Borrow | Mode::Owned => {
-                    parameters.push(format!("{ty} {argument}"));
-                    if !promoted {
-                        let _ = writeln!(entry, "  {slot} = alloca {ty}");
-                    }
-                }
-            }
-        }
-        for (index, local) in self.body.locals.iter().enumerate() {
-            if let (LocalKind::Parameter { .. }, Passing::Slot, Repr::Value(ty), false) = (
-                &local.kind,
-                self.passing[index],
-                self.types.repr(local.ty)?,
-                self.ssa.is_promoted(index),
-            ) {
-                let _ = writeln!(entry, "  store {ty} %a{index}, ptr %_{index}");
-            }
-        }
-        if !self.errors.is_empty() {
-            parameters.push("ptr noalias %error".to_owned());
-        }
-        entry.push_str("  br label %bb0\n");
-        let signature = format!(
-            "define {returns} {}({})",
-            global(name),
-            parameters.join(", ")
-        );
-        Ok((signature, entry))
     }
 
     /// Writes one statement.

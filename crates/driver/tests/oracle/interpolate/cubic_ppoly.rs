@@ -9,11 +9,7 @@ use crate::known::{KnownMismatch, assert_oracle_results};
 
 /// Known differential mismatches for `CubicSpline`, `PchipInterpolator`, `Akima1DInterpolator`,
 /// and `PPoly`.
-const KNOWN_CUBIC_PPOLY: &[KnownMismatch] = &[KnownMismatch {
-    case: "ppoly_rep_bp",
-    roadmap: "1.9.900",
-    summary: "PPoly.antiderivative _fix_continuity skips zero-width repeated breakpoints",
-}];
+const KNOWN_CUBIC_PPOLY: &[KnownMismatch] = &[];
 
 /// Baryon helpers shared across `CubicSpline`, Hermite, and `PPoly` oracle programs.
 const CUBIC_HELPERS: &str = r#"from math import fabs, nan

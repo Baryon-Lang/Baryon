@@ -60,10 +60,10 @@ pub(super) fn is_mandatory(card: &str) -> bool {
 
 /// Writes a FITS file of one image to `path` as `AstroPy`'s `writeto` does: `SIMPLE`, `BITPIX`,
 /// `NAXIS` and each `NAXISn`; then `EXTEND` when the program gave no header, or the program's
-/// `cards` without their mandatory ones when it did; then `BSCALE` and `BZERO` for a type stored
-/// shifted; `END` and blank cards to a whole block; then the image that `emit` writes in
-/// big-endian order, returning its size in bytes; then zeros to a whole block. Makes the file,
-/// or replaces the one there when `overwrite` is true.
+/// `cards` without their mandatory ones when it did; with `BSCALE` and `BZERO` for a type stored
+/// shifted placed as [`placed`] places them; `END` and blank cards to a whole block; then the
+/// image that `emit` writes in big-endian order, returning its size in bytes; then zeros to a
+/// whole block. Makes the file, or replaces the one there when `overwrite` is true.
 ///
 /// # Errors
 ///
@@ -106,15 +106,18 @@ pub(crate) fn write(
         None => extend,
         Some(_) => &[],
     };
-    let program = given.iter().filter(|card| !is_mandatory(card));
-    for card in leading
+    let program: Vec<&str> = given
         .iter()
+        .filter(|card| !is_mandatory(card))
         .map(String::as_str)
-        .chain(middle.iter().map(String::as_str))
-    {
-        push_card(&mut header, card);
-    }
-    for card in program.chain(scaling) {
+        .collect();
+    let scaling: Vec<&str> = scaling.iter().map(String::as_str).collect();
+    let cards = leading
+        .iter()
+        .chain(middle)
+        .map(String::as_str)
+        .chain(placed(&program, &scaling, axes.len()));
+    for card in cards {
         push_card(&mut header, card);
     }
     push_card(&mut header, "END");
@@ -126,6 +129,30 @@ pub(crate) fn write(
     let padding = padded(written) - written;
     io::copy(&mut io::repeat(0).take(padding), &mut writer).map_err(failed)?;
     writer.flush().map_err(failed)
+}
+
+/// The program's cards `program` with the scaling cards `scaling` among them, as `AstroPy`
+/// appends a card it adds: after the last card that is not commentary (`COMMENT`, `HISTORY`
+/// or no keyword), so commentary cards at the end stay at the end, wherever the program's
+/// header had its own `BSCALE` and `BZERO`. Each card `AstroPy` adds, every `NAXISn` of the
+/// `axes` axes and each scaling card, takes the place of one blank card at the end of the
+/// header while there is one, so those blank cards are dropped.
+fn placed<'a>(program: &[&'a str], scaling: &[&'a str], axes: usize) -> Vec<&'a str> {
+    let blank = program
+        .iter()
+        .rev()
+        .take_while(|card| card.trim().is_empty())
+        .count();
+    let kept = &program[..program.len() - blank.min(axes + scaling.len())];
+    let commentary = |card: &&&str| {
+        let keyword = card.get(..8).unwrap_or(card).trim_end();
+        matches!(keyword, "" | "COMMENT" | "HISTORY")
+    };
+    let at = kept.len() - kept.iter().rev().take_while(commentary).count();
+    let mut cards = kept[..at].to_vec();
+    cards.extend_from_slice(scaling);
+    cards.extend_from_slice(&kept[at..]);
+    cards
 }
 
 /// Appends `card`, at most 80 characters, to `header`, padded with spaces to 80.

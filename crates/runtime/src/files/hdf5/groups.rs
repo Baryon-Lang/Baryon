@@ -12,9 +12,20 @@ use super::dense;
 use super::header::Message;
 use super::messages::{LINK, LINK_INFO, SYMBOL_TABLE, dense as dense_info, link};
 
-/// A link: the member's name and the address of its object header; `None` for a soft or
-/// external link, which a reader does not follow.
-pub(super) type Link = (String, Option<u64>);
+/// Where a link leads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Target {
+    /// A hard link: the address of the member's object header.
+    Hard(u64),
+    /// A soft link: the path it names, followed once the whole file is read, and dangling when
+    /// nothing is there.
+    Soft(String),
+    /// An external link, to an object of another file, which the reader does not open.
+    External,
+}
+
+/// A link: the member's name and where it leads.
+pub(super) type Link = (String, Target);
 
 /// The links of the group whose header holds `messages`, in name order for an older group
 /// and in the file's order for a newer one.
@@ -94,19 +105,34 @@ fn entries(
     cursor.skip(2)?;
     let count = u64::from(cursor.u16()?);
     let entry = 2 * u64::from(source.offsets) + 24;
-    let bytes = source.bytes(address + 8, count * entry)?;
+    let bytes = source.bytes(address.saturating_add(8), count * entry)?;
     let mut cursor = source.cursor(&bytes);
     for _ in 0..count {
         let offset = cursor.address()?;
         let header = cursor.address()?;
-        cursor.skip(24)?;
-        let start = usize::try_from(offset)
-            .ok()
-            .filter(|&start| start < names.len())
-            .ok_or_else(|| "the HDF5 file names a link outside its local heap".to_owned())?;
-        found.push((name(&names[start..])?, Some(header)));
+        // The cache type, 2 for a soft link, whose scratch pad starts with the offset of the
+        // path it names in the same heap.
+        let cache = cursor.u32()?;
+        cursor.skip(4)?;
+        let value = cursor.u32()?;
+        cursor.skip(12)?;
+        let target = if cache == 2 {
+            Target::Soft(name(heap_text(names, u64::from(value))?)?)
+        } else {
+            Target::Hard(header)
+        };
+        found.push((name(heap_text(names, offset)?)?, target));
     }
     Ok(())
+}
+
+/// The bytes from `offset` to the end of a local heap's data `names`, where a name starts.
+fn heap_text(names: &[u8], offset: u64) -> Result<&[u8], Failure> {
+    usize::try_from(offset)
+        .ok()
+        .filter(|&start| start < names.len())
+        .map(|start| &names[start..])
+        .ok_or_else(|| "the HDF5 file names a link outside its local heap".to_owned())
 }
 
 /// A child of a version 1 B-tree node: its address, and the key before it, whose bytes are a
@@ -148,7 +174,7 @@ pub(super) fn node(
         key_size
     };
     let size = (count + 1) * key + count * u64::from(source.offsets);
-    let bytes = source.bytes(address + head_size, size)?;
+    let bytes = source.bytes(address.saturating_add(head_size), size)?;
     let mut cursor = source.cursor(&bytes);
     let mut children = Vec::new();
     for _ in 0..count {

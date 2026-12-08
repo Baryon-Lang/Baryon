@@ -5,9 +5,9 @@
 //! Each follows `NumPy`'s own steps, so each rounding happens where `NumPy`'s does:
 //!
 //! - `a.mean()` is `a.sum()` divided by the number of elements, `n`. A float sum adds in the
-//!   pairwise tree of `a.sum()`, as `NumPy`'s does. An integer sum is exact and converted to `f64`
-//!   once; `NumPy` adds the elements as floats, which is exact too while the sum stays below
-//!   2⁵³, so the bits are the same up to there.
+//!   pairwise tree of `a.sum()`, as `NumPy`'s does. An integer sum is exact, in `i64` for
+//!   narrower integers, and converted to `f64` once; `NumPy` adds the elements as floats,
+//!   which is exact too while the sum stays below 2⁵³, so the bits are the same up to there.
 //! - `a.var(ddof)` is the pairwise sum of `(a - m) * (a - m)`, where `m` is the mean, divided by
 //!   `max(n - ddof, 0)`. The squares are written as the whole-array expression they are, so
 //!   array expansion sums them in one pass without storing them (decision 0041), with the bits

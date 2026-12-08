@@ -259,11 +259,13 @@ def _fix_continuity(c: InOut[Array[f64, 2]], x: Array[f64, 1], order: int):
     """Sets the lowest `order + 1` coefficients of each interval after the first so that the
     piecewise polynomial `c` on `x` and its first `order` derivatives are continuous at each
     breakpoint, SciPy's `fix_continuity`: each is the previous piece's derivative at the
-    breakpoint over the factorial of its order."""
+    breakpoint over the factorial of its order. The piece starting at `x[i]` is piece `i`
+    itself, even when a repeated breakpoint makes the one before it zero wide; a search for
+    the interval holding `x[i]` would skip the zero-wide piece and leave the next one
+    unjoined (roadmap 1.9.208)."""
     k = c.shape[0]
-    for i in range(1, len(x) - 1):
-        point = x[i]
-        interval = find_interval_ascending(x, point, i, True)
+    for interval in range(1, len(x) - 1):
+        point = x[interval]
         for derivative in range(order, -1, -1):
             value = _piece(point - x[interval - 1], c, interval - 1, derivative)
             factorial = 1.0

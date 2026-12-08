@@ -39,3 +39,23 @@ def main():
          [(1+2j), (-0-0.5j)]\n[1.5, 2.5] [1.5, 0.0]\n"
     );
 }
+
+/// A list of `str` prints each text as CPython's `repr` writes it, escaping what
+/// `str.isprintable` calls not printable: a line separator, a no-break space and a zero-width
+/// joiner, with accents and other scripts written as they are.
+#[test]
+fn text_in_a_list_escapes_what_python_escapes() {
+    let program = "
+def main():
+    print([\"a\u{2028}b\", \"x\u{a0}y\", \"z\u{200d}\", \"é 中\"])
+";
+    let directory = package("list-literals-text", &[("main.byn", program)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&program).output().unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "['a\\u2028b', 'x\\xa0y', 'z\\u200d', 'é 中']\n"
+    );
+}

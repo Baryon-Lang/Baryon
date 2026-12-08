@@ -24,7 +24,7 @@ computed with mpmath and rounded to `f64`. The compiler reads this file for `<st
 a program cannot import it.
 """
 
-from math import atan2, cosh, floor, hypot, inf, isinf, isnan, log, log1p, nan, pi, sinh
+from math import atan2, copysign, cosh, floor, hypot, inf, isinf, isnan, log, log1p, nan, pi, sinh
 from special_common import HALF_LOG_TWO_PI, cospi, is_integer, sinpi
 from special_gamma import gammaln
 
@@ -202,10 +202,16 @@ def _reflection(z: complex128) -> complex128:
     """log Γ(z) for Re z below 0.1, by log π − log sin(πz) − log Γ(1 − z) and the multiple of
     2πi that puts it on the principal branch. sin(πz) is sin(πx) cosh(πy) + i cos(πx) sinh(πy),
     with sin(πx) and cos(πx) reduced exactly, so that it keeps its relative precision near the
-    poles. Its |Im z| is at most 7 here, so sin(πz) stays far below overflow."""
+    poles. Its |Im z| is at most 7 here, so sin(πz) stays far below overflow. Where cos(πx) is
+    0, at x = 2k − ½, sin(πz) is on the cut of its logarithm, and its zero imaginary part takes
+    the sign of y, the side the count of turns stands on (roadmap 1.9.199)."""
     x = z.real
     y = z.imag
-    sine = complex(sinpi(x) * cosh(pi * y), cospi(x) * sinh(pi * y))
+    cosine = cospi(x)
+    imaginary = cosine * sinh(pi * y)
+    if cosine == 0.0 and y != 0.0:
+        imaginary = copysign(0.0, y)
+    sine = complex(sinpi(x) * cosh(pi * y), imaginary)
     turns = floor(0.5 * x + 0.25)
     if y < 0.0:
         turns = -turns

@@ -120,13 +120,13 @@ impl<'db> Builder<'db> {
         let lengths: Vec<Operand<'db>> = (0..self.rank(ty))
             .map(|dimension| self.length(source, ty, dimension, node))
             .collect();
-        let counted = self.summand(element);
+        let counted = self.summand_for(element, result);
         let total = self.temporary(counted, node);
         let zero = Operand::Constant(self.number_constant(counted, 0));
         self.assign(Place::from(total), Rvalue::Use(zero), node);
         self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
             let value = source.clone().project(Projection::Index(indices.to_vec()));
-            let value = builder.as_summand(value, element, node);
+            let value = builder.as_term(value, element, counted, node);
             let operands = (Operand::Copy(Place::from(total)), value);
             builder.arithmetic(
                 Place::from(total),
@@ -198,6 +198,22 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// The type a sum of elements of type `element` adds in when its result is `result`: as
+    /// [`summand`](Self::summand) says, but `i64` for an integer narrower than 64 bits when the
+    /// result is a float. So `a.mean()` of `u8` or `i32` elements sums them exactly, as the
+    /// reference says, where adding in the element type overflowed (roadmap 1.9.178); `a.sum()`
+    /// keeps the element type, as documented.
+    fn summand_for(&self, element: types::Type<'db>, result: types::Type<'db>) -> types::Type<'db> {
+        match element.kind(self.db) {
+            TypeKind::Primitive(types::Primitive::Integer(integer))
+                if integer.bits() < 64 && self.is_float(result) =>
+            {
+                self.int_type()
+            }
+            _ => self.summand(element),
+        }
+    }
+
     /// The element at `value`, of type `element`, as a term of a sum: converted to `int`
     /// through a temporary when it is a `bool`, as [`summand`](Self::summand) says, and read as
     /// it is otherwise.
@@ -208,6 +224,18 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) -> Operand<'db> {
         let counted = self.summand(element);
+        self.as_term(value, element, counted, node)
+    }
+
+    /// The element at `value`, of type `element`, as a term of a sum that adds in `counted`:
+    /// converted through a temporary when the types differ, and read as it is otherwise.
+    fn as_term(
+        &mut self,
+        value: Place,
+        element: types::Type<'db>,
+        counted: types::Type<'db>,
+        node: NodeId,
+    ) -> Operand<'db> {
         if counted == element {
             return Operand::Copy(value);
         }

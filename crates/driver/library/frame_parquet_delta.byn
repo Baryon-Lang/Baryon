@@ -13,6 +13,8 @@ format's version 2. A program cannot import this file.
   bytes end to end.
 - `DELTA_BYTE_ARRAY`, for text: for each value how many bytes it shares with the start of
   the one before, delta-packed, then what is left of each as `DELTA_LENGTH_BYTE_ARRAY`.
+  A column of bytes of one length, such as a decimal stored as bytes, takes it too, each
+  value then having to be that length.
 - `BYTE_STREAM_SPLIT`, for floats and whole numbers: the first byte of every value, then the
   second byte of every value, and so on, which compresses better than the bytes in order.
 
@@ -327,3 +329,46 @@ def parquet_split(
         for k in range(count):
             raw[used + k * width + part] = page[stream + k]
     return True
+
+
+def _delta_fixed(
+    page: Array[u8, 1],
+    start: int,
+    stop: int,
+    count: int,
+    width: int,
+    raw: InOut[Array[u8, 1]],
+    used: int,
+) -> bool:
+    """Decodes `count` values of `width` bytes each stored in `DELTA_BYTE_ARRAY` from byte
+    `start` of `page`, which ends at `stop`, into `raw` from byte `used`, where there is room.
+    False when the page is damaged or a value is not `width` bytes long, which a column of
+    `FIXED_LEN_BYTE_ARRAY` never holds. The values are decoded as text first, into arrays of
+    their own, then copied."""
+    values = Array.zeros(count * width, u8)
+    ends = Array.zeros(count + 1, i64)
+    if parquet_delta_text(page, start, stop, count, True, values, ends, 0, 0) != count * width:
+        return False
+    for k in range(count):
+        if ends[k + 1] - ends[k] != width:
+            return False
+    parquet_copy(raw, used, values, 0, count * width)
+    return True
+
+
+def parquet_fixed(
+    page: Array[u8, 1],
+    start: int,
+    stop: int,
+    count: int,
+    width: int,
+    shared: bool,
+    raw: InOut[Array[u8, 1]],
+    used: int,
+) -> bool:
+    """Puts `count` values of `width` bytes into `raw` from byte `used`, where there is room,
+    from byte `start` of `page`, which ends at `stop`: stored in `DELTA_BYTE_ARRAY` when
+    `shared`, and in `BYTE_STREAM_SPLIT` otherwise. False when the page is damaged."""
+    if shared:
+        return _delta_fixed(page, start, stop, count, width, raw, used)
+    return parquet_split(page, start, stop, count, width, raw, used)

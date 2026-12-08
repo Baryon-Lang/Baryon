@@ -13,6 +13,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import exp, fabs, floor, fma, inf, isinf, isnan, nan, pow, sqrt
 from special_bessel_real import ive, jv, jvp
+from special_common import MOST_STEPS, is_integer
 from special_gamma import gamma, gammasgn
 
 _EPSILON: Final = 1.0e-17  # where the series stops
@@ -47,7 +48,10 @@ def _bessel(b: f64, x: f64) -> f64:
     rounding error of z is put back by I or J's slope, (I e⁻ᶻ)′ = (I_{ν+1} + (ν/z − 1) I_ν) e⁻ᶻ
     for the scaled I. Γ(b) (z/2)^{−ν} is Γ(b₀) (z/2)^{1−b₀} times (b₀ + k)/(z/2) for each step
     from b₀ in [1, 2) up to b, or divided by such factors going down, and eᶻ is multiplied in
-    last, in halves."""
+    last, in halves. NaN for a b past `MOST_STEPS`, which would take as many steps (roadmap
+    1.9.180)."""
+    if fabs(b) > MOST_STEPS:
+        return nan
     nu = b - 1.0
     root = sqrt(fabs(x))
     high = 2.0 * root
@@ -92,7 +96,7 @@ def hyp0f1(b: f64, x: f64) -> f64:
     """
     if isnan(b) or isnan(x):
         return nan
-    if b <= 0.0 and b == floor(b):
+    if b <= 0.0 and is_integer(b):
         return nan
     if x == 0.0 or isinf(b):
         return 1.0

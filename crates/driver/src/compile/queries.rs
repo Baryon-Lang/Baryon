@@ -12,7 +12,7 @@
 //! function whose own text, and the text above it, did not change keeps its text, whatever
 //! changed below it.
 
-use super::functions::{Function, file_functions};
+use super::functions::{self, Function, file_functions};
 use crate::compile::instances;
 use database::{Db, File, Package};
 use diagnostics::Diagnostic;
@@ -210,8 +210,10 @@ impl Sources for Before<'_> {
 
 /// The symbol of `item` at the type `arguments`: its module's name and its own, joined by
 /// dots, with a method's class between them, then the arguments in brackets for an instance
-/// of a generic function: `main.square[f64]`. A default's function is the function's symbol
-/// with the parameter's name after a colon (decision 0027).
+/// of a generic function: `main.square[f64]`, `main.wrap[geometry.Point]`. A class in an
+/// argument is named with its module, so two classes of one name from two modules make two
+/// instances (roadmap 1.9.173). A default's function is the function's symbol with the
+/// parameter's name after a colon (decision 0027).
 pub(super) fn symbol<'db>(
     db: &'db dyn TypeDb,
     package: Package,
@@ -222,16 +224,57 @@ pub(super) fn symbol<'db>(
     if arguments.is_empty() {
         return base;
     }
-    // A function's own type shows as its signature, which two functions can share, so its
-    // symbol names the function instead.
     let shown: Vec<String> = arguments
         .iter()
-        .map(|argument| match argument.kind(db) {
-            TypeKind::Function { item, .. } => base_symbol(db, package, *item),
-            _ => argument.display(db).to_string(),
-        })
+        .map(|&argument| shown(db, package, argument))
         .collect();
     format!("{base}[{}]", shown.join(", "))
+}
+
+/// `ty` as an instance's symbol writes it: as a program spells it, but with each class named
+/// with its module, `geometry.Point`, and a function's own type as the function's symbol, since
+/// its signature, which is what `display` shows, can be another function's too.
+fn shown<'db>(db: &'db dyn TypeDb, package: Package, ty: types::Type<'db>) -> String {
+    let show = |ty: types::Type<'db>| shown(db, package, ty);
+    let joined = |types: &[types::Type<'db>], separator: &str| {
+        types
+            .iter()
+            .map(|&ty| show(ty))
+            .collect::<Vec<_>>()
+            .join(separator)
+    };
+    let list = |types: &[types::Type<'db>]| joined(types, ", ");
+    match ty.kind(db) {
+        TypeKind::Struct(nominal) | TypeKind::Enum(nominal) => {
+            let tree = db.parse(nominal.file).tree();
+            let name = tree.text(nominal.name, nominal.file.source(db).text());
+            let module = functions::module(db, nominal.file).unwrap_or_default();
+            let arguments = if nominal.arguments.is_empty() {
+                String::new()
+            } else {
+                format!("[{}]", list(&nominal.arguments))
+            };
+            format!("{module}.{name}{arguments}")
+        }
+        TypeKind::Function { item, .. } => base_symbol(db, package, *item),
+        TypeKind::Tuple(items) => format!("tuple[{}]", list(items)),
+        TypeKind::List(item) => format!("list[{}]", show(*item)),
+        TypeKind::Dict { key, value } => format!("dict[{}, {}]", show(*key), show(*value)),
+        TypeKind::Optional(value) => format!("{} | None", show(*value)),
+        TypeKind::Union(members) => joined(members, " | "),
+        TypeKind::Array { element, rank } => format!("Array[{}, {rank}]", show(*element)),
+        TypeKind::OptionalArray(element) => format!("Array[{} | None, 1]", show(*element)),
+        TypeKind::Fixed { element, shape } => format!("Fixed[{}, {shape}]", show(*element)),
+        TypeKind::DataFrame { row: Some(row), .. } => format!("DataFrame[{}]", show(*row)),
+        TypeKind::Callable {
+            parameters,
+            returns,
+        } => format!("Callable[[{}], {}]", list(parameters), show(*returns)),
+        TypeKind::Fallible { value, errors } => {
+            format!("Raises[{}, {}]", show(*value), joined(errors, " | "))
+        }
+        _ => ty.display(db).to_string(),
+    }
 }
 
 /// The symbol of `item` without type arguments, from its file's functions; empty for an item

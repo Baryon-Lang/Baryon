@@ -9,6 +9,82 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: one generic function called with two classes of the same name from two modules,
+  such as `a.Point` and `b.Point`, builds; clang refused the second instance as a
+  redefinition.
+- Fixed: a `prange` reduction on a complex number stops the build with "does not compile a
+  `prange` reduction on `complex128` yet", where the error read as if complex numbers were not
+  compiled at all.
+- Fixed: a text printed inside a list, or named in an error, escapes every character
+  Python's `str.isprintable` calls not printable, such as U+2028, a no-break space or a
+  zero-width joiner, as `\u2028`, `\xa0` or `\u200d`, where it wrote them raw.
+- Fixed: `u64(-0.5)`, and any float between -1 and 0 converted to `u64`, gives 0 as it does
+  for the other unsigned types, where it panicked.
+- Fixed: `fits.writeto` places `BSCALE` and `BZERO`, and `header[key] = value` a new card,
+  before the commentary cards (`COMMENT`, `HISTORY`, cards with no keyword) at the header's
+  end, and drops blank cards for the cards it adds, so the file matches AstroPy's byte for
+  byte. An `f32` image read into an `Array[f32]` keeps a signalling NaN's bits.
+- Fixed: `DataFrame.read_parquet` reads a decimal column stored as bytes in
+  `DELTA_BYTE_ARRAY`, which pyarrow writes when asked, where it said the encoding was not
+  read yet.
+- Fixed: `DataFrame.read_csv` skips a line of only spaces and tabs, as pandas does, where it
+  read one as a row whose first cell was the spaces.
+- Fixed: `DataFrame.read_csv` raises `ValueError` for a quote never closed, with pandas'
+  `EOF inside string starting at row N`, where it read the rest of the file as one cell.
+- Fixed: a packed NetCDF variable whose `scale_factor` is an `f4` and whose `add_offset` is an
+  `f8` unpacks to `netCDF4`'s numbers. The product is rounded to `float32` before the offset is
+  added in `float64`, as NumPy computes it; the whole sum was in one precision.
+- Fixed: nine cases in `integrate`, `interpolate` and `optimize` now do what SciPy does.
+  `quad` with `weight=` and `limit=0` panics with "The input is invalid." where it indexed an
+  empty table or returned a value. `PPoly.antiderivative` is continuous across a repeated
+  breakpoint. `make_interp_spline` reports a singular collocation matrix where it indexed past
+  the band. `make_lsq_spline(..., method="qr")` with more coefficients than points, and
+  `make_smoothing_spline` with weights of the wrong length or a NaN or an infinity in its
+  input, panic with SciPy's messages where they read out of bounds or returned NaN. `newton`
+  stops at a fixed point under a negative `rtol`, and a Halley search that ends at `x0`
+  reports `"newton"`, as SciPy's does. Found by Neon's oracle suites (roadmap 1.9.206 to
+  1.9.209 and 1.9.211 to 1.9.215).
+- Fixed: ten special functions give their digits where the 0.4.0 bug hunt's sweep against
+  mpmath found them lost. `gammainc` (and `chdtr`, `gdtr` and the inverses built on it) for
+  a below 1 with a small xᵃ; `zeta` and `zetac` just below 0; `hyperu` where a − b + 1 is a
+  negative whole number; complex `loggamma` at real parts of half an odd number; `binom` with
+  a whole k at a large k or a tiny n; `rel_entr` where x / y leaves the range of `f64`;
+  `eval_gegenbauer` for α near 0; `smirnovi` as p nears 1; `hyp1f1` for b near 0; and the
+  weights of `roots_gegenbauer` and `roots_jacobi` at large parameters, which were 0, NaN or
+  ∞. Found by the 0.4.0 bug hunt
+  ([Special functions](docs/reference/special-functions.md), roadmap 1.9.196 to 1.9.205).
+- Fixed: an integer array in `prange(..., accumulate=a)` totals exactly. Subtracting from an
+  unsigned array, `a[i] -= 1`, wrapped each chunk's change below zero and panicked with an
+  integer overflow in both builds, and a signed array's running change could not pass its
+  type's range. Each chunk now keeps its changes in the signed type one width wider, so only a
+  total outside the element's type is an overflow, reported at the loop. Found by Neon's bug
+  scan
+  ([Parallel loops](docs/reference/parallel-loops.md#adding-into-shared-arrays), roadmap 1.9.193).
+- Fixed: a compound assignment that reads one element of the array it changes, such as
+  `a /= a[0]` to normalise a vector, reads it before the array changes. It read the element
+  again after changing it, so `a /= a[0]` on `[2.0, 4.0, 6.0]` gave `[1. 4. 6.]`. Found by
+  the 0.4.0 bug hunt
+  ([Compound assignment](docs/reference/values-and-references.md#compound-assignment),
+  roadmap 1.9.177).
+- Fixed: `a.mean()` of integers narrower than 64 bits sums them exactly. It added them in the
+  element type, so the mean of `[200, 100, 50]` as `u8` was 31.333333333333332 in a release
+  build and an overflow panic in a debug build. `a.sum()` keeps the element type. Found by
+  the 0.4.0 bug hunt (roadmap 1.9.178).
+- Fixed: a float sum along one axis of a transposed array, `m.T.sum(axis=0)`, or of an `n × 1`
+  array has NumPy's bits. NumPy sums along the axis that is innermost in memory pairwise and
+  along the others one element at a time; Baryon chose by the axis's position, so the last bit
+  could differ. `mean` and `var` along an axis follow (roadmap 1.9.184).
+- Fixed three sizes at the ends of `int`: a slice whose step is `int`'s largest or smallest,
+  `a[::2**63 - 1]`, takes one element instead of none; `Array.arange` over most of the `int`
+  range holds the numbers NumPy gives instead of none in a release build, and panics when
+  the count does not fit; and `Array.concatenate` of arrays whose lengths sum past an `int`
+  panics in a release build too instead of wrapping (roadmap 1.9.122, 1.9.123 and 1.9.191).
+- Fixed: `special` returns at once for a huge argument. `hyp0f1`, `hyp1f1`, `hyp2f1`, `hyperu`,
+  the Mathieu functions and the Bessel functions of real order panicked past 2⁶³ or ran for
+  hours; `fdtri`, `bdtri` and the incomplete beta inverses with an infinite or zero shape searched
+  until they gave up. Each now gives NaN, or the limit where the function has under- or
+  overflowed; where that differs from SciPy is listed under
+  [Accuracy](docs/reference/special-functions.md#accuracy) (roadmap 1.9.180 and 1.9.181).
 - Fixed: `linalg.det` of a matrix whose diagonal product passes through `inf` or 0 on the way,
   such as `diag([1e200, 1e200, 1e-200, 1e-200])`, gives its true value, 1.0, as NumPy's does.
   `linalg.qr` of a column whose entries are below about 1e-162 or above 1e154 (1e-23 and 1e19
@@ -46,6 +122,21 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a slice passed as an `InOut` argument no longer leaks its copy when a later argument
   of the same call raises, as in `bump(x[1:20], fail(1))`. Found by the 0.4.0 bug scan
   ([Slices](docs/reference/values-and-references.md#slices), roadmap 1.9.142).
+- Fixed: an error that ends `main` is freed after it is printed. Its heap payload, such as an
+  `OSError`'s text, was lost at the exit. Found by Neon's bug scan
+  ([Errors](docs/reference/errors.md), roadmap 1.9.194).
+- Changed: `self = ...` inside `__del__` is a compile error, "`__del__` cannot assign `self` a
+  new value". Dropping the old value ran `__del__` again until the stack overflowed (card 104,
+  [decision 0063](docs/decisions/0063-drop-hooks.md), roadmap 1.9.153).
+- Fixed: `__del__` runs for a value whose field was stored in the same function and which is
+  dropped where it is only maybe alive, such as a `log` renamed with `log.name = ...` and then
+  handed off on one branch only. Its fields were freed but `__del__` was skipped
+  ([Values and references](docs/reference/values-and-references.md), roadmap 1.9.172).
+- Fixed: a function that changes a read-only parameter of a `Copy` struct type, such as
+  `p.x -= 1` on `p: Pt`, changes its own copy. It changed the caller's value in a debug build,
+  and a release build could read a loop's condition once and never end. The parameter is now
+  copied on entry when the function changes it; one only read is still passed by pointer
+  ([Values and references](docs/reference/values-and-references.md), roadmap 1.9.161).
 - Fixed: a `prange` loop that reuses a name an earlier `prange` loop assigned, such as a
   second `for i in prange(n):`, runs its body. The second loop's body was left unreachable:
   it crashed in a debug build and did nothing in a release build. Assigning such a name in
@@ -141,6 +232,17 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   1.9.128). An empty text attribute is written to a classic NetCDF file as `netCDF4` writes
   it (1.9.131), and `lzma.decompress` ignores a short tail after a stream that starts no other
   stream, as Python does (1.9.124).
+- `h5by` follows links and takes `...` as h5py does, all found by Neon's HDF5 oracle suite: an
+  object linked under two names opens by either, a soft link opens what it names, and one to
+  nothing, or an external link, is in `keys()` and `in` but raises h5py's `KeyError` (roadmap
+  1.9.132, 1.9.133); and a `...` beside other items, such as `dset[1, ..., 0]`, reads what
+  h5py reads, where only `dset[...]` built ([HDF5 files](docs/reference/hdf5-files.md),
+  1.9.134).
+- Fixed: an HDF5 file whose dataset or chunk sizes do not fit in 64 bits, or count more
+  values than an `int`, raises `OSError` when it is opened, where a release build read the
+  wrong values or `dset.size` wrapped to 0, both found by Neon's bug scan (roadmap 1.9.136,
+  1.9.137). The rest of the HDF5 reader's arithmetic on sizes from the file is checked too, so a
+  damaged file raises `OSError` where it could wrap (1.9.146).
 - Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
   suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
   and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an

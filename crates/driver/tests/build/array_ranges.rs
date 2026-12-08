@@ -196,6 +196,26 @@ fn arguments_that_give_no_array_panic() {
     }
 }
 
+/// A float between -1 and 0 truncates to 0 for every unsigned type, `u64` too, as for `u8`;
+/// -1.0 does not fit and panics.
+#[test]
+fn small_negative_floats_truncate_to_zero_in_every_unsigned_type() {
+    let program = "\
+def main() -> None:
+    half = -0.5
+    print(u64(half), u64(-0.99999), u32(half), u8(half))
+    print(Array([-0.5, 2.0]).astype(u64))
+    print(u64(half - 0.5))
+";
+    let (status, printed, errors) = run("array-ranges-unsigned", program).unwrap();
+    assert_eq!(status, Some(101));
+    assert_eq!(printed, "0 0 0 0\n[0 2]\n");
+    assert_eq!(
+        errors.lines().next(),
+        Some("panic: the value does not fit in `u64`")
+    );
+}
+
 /// The examples of the reference's "Ranges and conversions of arrays" print
 /// what their comments say.
 #[test]

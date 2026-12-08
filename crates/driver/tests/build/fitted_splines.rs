@@ -88,8 +88,11 @@ fn fitted_splines_give_scipys_bits() {
 /// Input that does not fit panics with `SciPy`'s message, where `SciPy` raises `ValueError`:
 /// each line is a statement of `main` and the report it stops with. A point past `t[n]`, the
 /// end of the spline, stops here for every `k`, 0 too, where `SciPy`'s solver refuses it after
-/// a looser check (roadmap 1.9.112, Neon's 1.9.957 and 1.9.958).
-const BAD_INPUT: [(&str, &str); 11] = [
+/// a looser check (roadmap 1.9.112, Neon's 1.9.957 and 1.9.958). Weights of the wrong length
+/// give `NumPy`'s broadcasting message, where they read past the end or were left unused
+/// (roadmap 1.9.212), and a NaN or an infinity gives `NumPy`'s message (roadmap 1.9.213).
+/// More coefficients than points gives `SciPy`'s QR message (roadmap 1.9.211).
+const BAD_INPUT: [(&str, &str); 16] = [
     (
         "print(make_lsq_spline(Array([0.0, 1.0, 2.0]), Array([1.0, 2.0, 0.0]), Array([0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 2.0, 2.0]))(0.5))",
         "panic: assertion failed: m >= k + 1, \"Need more x points.\"\n  \
@@ -133,7 +136,7 @@ const BAD_INPUT: [(&str, &str); 11] = [
     (
         "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]), lam=-1.0)(0.5))",
         "panic: assertion failed: lam >= 0.0, \"Regularization parameter should be non-negative\"\n  \
-         --> <std>/interpolate_smoothing.byn:77:9\n",
+         --> <std>/interpolate_smoothing.byn:79:9\n",
     ),
     (
         "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]), Array([1.0, 1.0, 0.0, 1.0, 1.0]))(0.5))",
@@ -145,6 +148,31 @@ const BAD_INPUT: [(&str, &str); 11] = [
         "panic: assertion failed: x[i + 1] - x[i] > 0.0, \"``x`` should be an ascending array\"\n  \
          --> <std>/interpolate_smoothing.byn:57:9\n",
     ),
+    (
+        "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]), Array([1.0, 1.0]))(0.5))",
+        "panic: assertion failed: len(weights) == n, ( f\"operands could not be broadcast together with shapes ({n},) ({len(weights)},) \" )\n  \
+         --> <std>/interpolate_smoothing.byn:66:5\n",
+    ),
+    (
+        "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]), Array.ones(7))(0.5))",
+        "panic: assertion failed: len(weights) == n, ( f\"operands could not be broadcast together with shapes ({n},) ({len(weights)},) \" )\n  \
+         --> <std>/interpolate_smoothing.byn:66:5\n",
+    ),
+    (
+        "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, nan, 0.0, 1.0, 3.0]), lam=0.5)(0.5))",
+        "panic: assertion failed: finite, \"array must not contain infs or NaNs\"\n  \
+         --> <std>/interpolate_smoothing.byn:85:9\n",
+    ),
+    (
+        "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]), Array([1.0, 1.0, inf, 1.0, 1.0]))(0.5))",
+        "panic: assertion failed: finite, \"array must not contain infs or NaNs\"\n  \
+         --> <std>/interpolate_smoothing.byn:85:9\n",
+    ),
+    (
+        "print(make_lsq_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 2.0]), Array([0.0, 0.0, 0.0, 0.0, 1.5, 2.5, 4.0, 4.0, 4.0, 4.0]), 3, method=\"qr\")(0.5))",
+        "panic: assertion failed: count <= m, f\"nc = {count} > m = {m}\"\n  \
+         --> <std>/interpolate_lsq.byn:106:5\n",
+    ),
 ];
 
 /// Each line of [`BAD_INPUT`] stops its program with status 101 and its report.
@@ -152,7 +180,7 @@ const BAD_INPUT: [(&str, &str); 11] = [
 fn input_that_does_not_fit_panics() {
     for (index, (statement, report)) in BAD_INPUT.iter().enumerate() {
         let program = format!(
-            "from interpolate import make_lsq_spline, make_smoothing_spline\n\n\ndef main():\n    \
+            "from math import inf, nan\nfrom interpolate import make_lsq_spline, make_smoothing_spline\n\n\ndef main():\n    \
              {statement}\n"
         );
         let name = format!("fit-panic-{index}");

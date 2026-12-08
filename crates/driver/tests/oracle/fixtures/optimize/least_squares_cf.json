@@ -1,0 +1,1304 @@
+{
+  "cf_errors": {
+    "improper_factor0": {
+      "message": "Optimal parameters not found: Improper input parameters.",
+      "raised": true,
+      "type": "RuntimeError"
+    },
+    "maxfev_hit": {
+      "message": "Optimal parameters not found: Number of calls to function has reached maxfev = 5.",
+      "raised": true,
+      "type": "RuntimeError"
+    },
+    "tol_zero_info6": {
+      "message": "Optimal parameters not found: ftol=0.000000 is too small, no further reduction in the sum of squares\n  is possible.",
+      "raised": true,
+      "type": "RuntimeError"
+    }
+  },
+  "curve_fit": {
+    "custom_epsfcn_factor": {
+      "pcov": {
+        "hex": "d53e5021441f693fe33b5021441f79bfe33b5021441f79bfe845fc1873d7923f",
+        "len": 4,
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "popt": {
+        "hex": "7988c2f5285cff3fa0ad99999999f13f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "exact_zero_abs": {
+      "pcov": {
+        "hex": "6965cf6392e8623fd4fadd93e9f269bfd4fadd93e9f269bf2d3bd2ecfebe803f",
+        "len": 4,
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "popt": {
+        "hex": "0000000000000040000000000000f03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "exact_zero_rel": {
+      "pcov": {
+        "hex": "c058f223222262390c74da24222272b90c74da24222272b90dae473733338b39",
+        "len": 4,
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "popt": {
+        "hex": "ffffffffffffff3f010000000000f03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "line_sigma10x_rel": {
+      "pcov": {
+        "hex": "53e51edf60b0683f0dfa25fbdaf070bf0dfa25fbdaf070bfc5a214b491dd853f",
+        "len": 4,
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "popt": {
+        "hex": "4592fd599f92ff3f3d33dc767c08f23f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "line_sigma_abs": {
+      "pcov": {
+        "hex": "2b1f626292e8623f24990c93e9f269bf24990c93e9f269bf7c26d3e8febe803f",
+        "len": 4,
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "popt": {
+        "hex": "cb01185a9f92ff3fef88c3767c08f23f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "line_sigma_rel": {
+      "pcov": {
+        "hex": "b98a26d860b0683f2f601af7daf070bf2f601af7daf070bff8ca85ab91dd853f",
+        "len": 4,
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "popt": {
+        "hex": "cb01185a9f92ff3fef88c3767c08f23f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "m_eq_n_abs": {
+      "pcov": {
+        "hex": "feffffffffffdf3ffdffffffffffcfbffdffffffffffcfbffdffffffffffcf3f",
+        "len": 4,
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "popt": {
+        "hex": "0000000000000040000000000000f03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "m_eq_n_rel": {
+      "pcov": {
+        "hex": "000000000000f07f000000000000f07f000000000000f07f000000000000f07f",
+        "len": 4,
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "popt": {
+        "hex": "0000000000000040000000000000f03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "pivot4_plain": {
+      "pcov": {
+        "hex": "8af4afa8ccf8343f1660f1b0880a134128726e935df7d3bf5cea22c40fcb0a3f1660f1b0880a1341dc14b027c266174345c6c380c789d8c17dda4fa8de84f24028726e935df7d3bf45c6c380c789d8c1f0c50b00f0ba9940697464ca326bb3bf5cea22c40fcb0a3f7dda4fa8de84f240697464ca326bb3bf21ac56865214e73e",
+        "len": 16,
+        "shape": [
+          4,
+          4
+        ]
+      },
+      "popt": {
+        "hex": "f559ac72c141ef3f1666b58cc6c6aec00767da017422e03f12106d1ab387d3bf",
+        "len": 4,
+        "shape": [
+          4
+        ]
+      }
+    },
+    "singular_jac": {
+      "pcov": {
+        "hex": "0000000000000000000000000000008000000000000000800000000000000000",
+        "len": 4,
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "popt": {
+        "hex": "000000000000f03f000000000000f03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "trans_exp_sigma": {
+      "pcov": {
+        "hex": "3a7a5f5db1cc503f9b1eae9ecce140bff511563f19c351bf9b1eae9ecce140bfb08a78eceab7323fa0220a60039a423ff511563f19c351bfa0220a60039a423fde454cb1b730533f",
+        "len": 9,
+        "shape": [
+          3,
+          3
+        ]
+      },
+      "popt": {
+        "hex": "e3268b7a12cf03401d49a7b982dde63fb121cb79b518d53f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      }
+    },
+    "trans_gauss": {
+      "pcov": {
+        "hex": "718f3cba2a57503f16592647d4f3cbbe8759b81b3eaa2bbf16592647d4f3cbbe51cde48d08d21e3f1fb3165d44f1be3e8759b81b3eaa2bbf1fb3165d44f1be3e232e26d6b7bb203f",
+        "len": 9,
+        "shape": [
+          3,
+          3
+        ]
+      },
+      "popt": {
+        "hex": "87faf82e58001040c4da18078fdbdf3fbb335671ea2ef33f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      }
+    }
+  },
+  "least_squares": {
+    "diff_step_neg_large": {
+      "active_mask": [
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "e43f8d9065c3953f",
+        "val": "0.02125319189809706"
+      },
+      "fun": {
+        "hex": "60b52141d071a73f80091d001130a4bf483c78651e3bc93f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "grad": {
+        "hex": "0000805c293a643e0000005ac66d4fbe",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "jac": {
+        "hex": "811525f5ae8c0bc0000000000000f03f000000000000f03ffc7f4fdc12b40ec0000000000000f03f000000000000f0bf",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "message": "`ftol` termination condition is satisfied.",
+      "nfev": 7,
+      "njev": null,
+      "optimality": {
+        "hex": "0000805c293a643e",
+        "val": "3.7676084085891404e-08"
+      },
+      "status": 2,
+      "success": true,
+      "x": {
+        "hex": "68210c0eae8cfbbff128bbda11b4febf",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "diff_step_small_x0": {
+      "active_mask": [
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "5acda3316172ca3f",
+        "val": "0.2066155903226939"
+      },
+      "fun": {
+        "hex": "34cda9b52106dd3fd40f50c2f4cdd7bf5eeb7843c5d6d0bf",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "grad": {
+        "hex": "0000e994fc65f93e000044a6d9fec83e",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "jac": {
+        "hex": "baffe92f0568f63f000000000000f03f000000000000f03f559a6a6883d3fe3f000000000000f03f000000000000f0bf",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "message": "`ftol` termination condition is satisfied.",
+      "nfev": 10,
+      "njev": null,
+      "optimality": {
+        "hex": "0000e994fc65f93e",
+        "val": "2.4221787777500836e-05"
+      },
+      "status": 2,
+      "success": true,
+      "x": {
+        "hex": "d60510c5bb67e63f857bcc661ed3ee3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "diff_step_tiny_fallback": {
+      "active_mask": [
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "6a6b2b316172ca3f",
+        "val": "0.20661559010371927"
+      },
+      "fun": {
+        "hex": "ccfaa7c50c06dd3f88a86dc036ced7bf5461c10d8cd6d0bf",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "grad": {
+        "hex": "00803b5c69f9ebbe00001cda9c68c6be",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "jac": {
+        "hex": "00000058c367f63f000000000000f03f000000000000f03f0000005c09d3fe3f000000000000f03f000000000000f0bf",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "message": "`ftol` termination condition is satisfied.",
+      "nfev": 10,
+      "njev": null,
+      "optimality": {
+        "hex": "00803b5c69f9eb3e",
+        "val": "1.3339168510595467e-05"
+      },
+      "status": 2,
+      "success": true,
+      "x": {
+        "hex": "e5f75153c367e63f8fa8325a09d3ee3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "diff_step_zero_x0": {
+      "active_mask": [
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "92cae2316172ca3f",
+        "val": "0.20661559043727046"
+      },
+      "fun": {
+        "hex": "48fea8be1206dd3f185f4e69f7cdd7bf16e12f4fdbd6d0bf",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "grad": {
+        "hex": "0080851e00fae43e000060b2da13c33e",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "jac": {
+        "hex": "10542e7afd67f63f471400000000f03f000000000000f03f564baeb886d3fe3f000000000000f03f000000000000f0bf",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "message": "`ftol` termination condition is satisfied.",
+      "nfev": 13,
+      "njev": null,
+      "optimality": {
+        "hex": "0080851e00fae43e",
+        "val": "1.0002405318843e-05"
+      },
+      "status": 2,
+      "success": true,
+      "x": {
+        "hex": "0b806d0fb467e63f967005b721d3ee3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "mgh_bard": {
+      "active_mask": [
+        0,
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "64b7fa2af6d2703f",
+        "val": "0.004107438653290749"
+      },
+      "fun": {
+        "hex": "a0b5ee87c616783f00b031a10564313f00345b493b0032bf80d2677248cb7abf005a5cafdcf74a3f007775e47f4a553f00711034e847723f207716162a71943f803efc8e1c0cb5bfc061e62627a6923fc06ac3c04f558e3f006f0c9142208e3f001a4cd436f4863f00e296b53e38713f00f410948be27bbf",
+        "len": 15,
+        "shape": [
+          15
+        ]
+      },
+      "grad": {
+        "hex": "0000004014eaef3d000020f3b272223e000090f1d93d20be",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "jac": {
+        "hex": "000000000000f0bf961014ffce88a43f7ea4433643e7653f000000000000f0bfa62dbc5749f9b03f6753b8be0a66833f000000000000f0bf27c09c44a515b53f9f90df307176933f000000000000f0bfd4a2f9607749b73f4c79493f9f0c9f3f000000000000f0bfa1a79afcff13b83f55f7b9dea2e3a53f000000000000f0bfb0717ed171d2b73f1000e0262296ac3f000000000000f0bfac1278d1d1c9b63f28732f3b6ab9b13f000000000000f0bf7a72ef1dba2db53fe8047e24ba2db53f000000000000f0bf5f0616ddca3abb3f52a669e0ca3abb3f000000000000f0bf6f5530351ba6c13f6de8562e1ba6c13f000000000000f0bf010b6d5fe64bc73fcdc1fe68e64bc73f000000000000f0bf6b4c254997c4cf3f5d5d644497c4cf3f000000000000f0bf0d32acbc89f1d63f283fe0ba89f1d63f000000000000f0bf849450e80288e23f8cafe0eb0288e23f000000000000f0bf069c4e98dedaf33fba2f998bdedaf33f",
+        "len": 45,
+        "shape": [
+          15,
+          3
+        ]
+      },
+      "message": "`ftol` termination condition is satisfied.",
+      "nfev": 6,
+      "njev": null,
+      "optimality": {
+        "hex": "000020f3b272223e",
+        "val": "2.147634869421877e-09"
+      },
+      "status": 2,
+      "success": true,
+      "x": {
+        "hex": "2ad5dc0edc18b53f9f43aa12eb20f23f56c6baf5e2bf0240",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      }
+    },
+    "mgh_beale": {
+      "active_mask": [
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "0000000000006039",
+        "val": "2.465190328815662e-32"
+      },
+      "fun": {
+        "hex": "000000000000b03c00000000000000000000000000000000",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "grad": {
+        "hex": "000000000000a0bc000000000000c83c",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "jac": {
+        "hex": "000000000000e0bf0000000000000840000000000000e8bf0000000800000840000000000000ecbf0000000800000240",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "message": "`xtol` termination condition is satisfied.",
+      "nfev": 9,
+      "njev": null,
+      "optimality": {
+        "hex": "000000000000c83c",
+        "val": "6.661338147750939e-16"
+      },
+      "status": 3,
+      "success": true,
+      "x": {
+        "hex": "0100000000000840010000000000e03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "mgh_brown_bad": {
+      "active_mask": [
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      },
+      "fun": {
+        "hex": "000000000000000000000000000000000000000000000000",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "grad": {
+        "hex": "00000000000000000000000000000000",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "jac": {
+        "hex": "000000000000f03f00000000000000000000000000000000000000000000f03f8dedb5a0f7c6c03e0000000080842e41",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "message": "`xtol` termination condition is satisfied.",
+      "nfev": 16,
+      "njev": null,
+      "optimality": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      },
+      "status": 3,
+      "success": true,
+      "x": {
+        "hex": "0000000080842e418dedb5a0f7c6c03e",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "mgh_freud_roth": {
+      "active_mask": [
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "fa59b006fc7d3840",
+        "val": "24.492126863531645"
+      },
+      "fun": {
+        "hex": "09cf8061bccb1340be6c01d1b7cb13c0",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "grad": {
+        "hex": "000000221d34f23e71c74f67d72563bf",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "jac": {
+        "hex": "000000000000f03f0000000c2ac32ac076cfcd020000f03f00000050f2c22ac0",
+        "len": 4,
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "message": "`ftol` termination condition is satisfied.",
+      "nfev": 14,
+      "njev": null,
+      "optimality": {
+        "hex": "71c74f67d725633f",
+        "val": "0.002337380132751692"
+      },
+      "status": 2,
+      "success": true,
+      "x": {
+        "hex": "e14a082b31d3264033a20f73d0b2ecbf",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "mgh_kowalik": {
+      "active_mask": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "1301d8831627243f",
+        "val": "0.0001537528022908038"
+      },
+      "fun": {
+        "hex": "001364904c66553f00599a46c9bc5e3f60b3ae61134482bf7049c92a80c0863fb0c91fe93a1b81bf00aac8556eb9263f00883dc6ce0efbbec022487fdcae54bfc05343eb20de6c3f60d991df783244bfa0c2e2011fdc6f3f",
+        "len": 11,
+        "shape": [
+          11
+        ]
+      },
+      "grad": {
+        "hex": "0000c0b8c041fbbd000080fc94cbe1bd00006b62640417be00c00fb7315f75be",
+        "len": 4,
+        "shape": [
+          4
+        ]
+      },
+      "jac": {
+        "hex": "000080b7b121f0bf0000007037bfa7bf000000a039f1a73f0000008039f1873f000000b15700f0bf00000010f486b6bf000000886f87b63f000000906f87a63f000000e49846eebf00000090c999c3bf000000086b8bc23f000000086b8bc23f0000003c0db6e8bf00000038e191cbbf000000fc414ac53f000000f8414ad53f000000cabcc9debf00000040c8e7cabf00000050eae2b93f0000003deae2d93f0000003640c1d4bf00000068e956c6bf000000c075faac3f00000039bdb0d53f000000ef2d4acebf0000001b4b77c2bf000000c4a47aa13f000000aea47ad13f00000028e48ac7bf00000026452bbfbf0000008062ee963f000000fefaa9cc3f000080028c1ac3bf00000022a3d4babf000000088304903f000080763a09c83f000000ab9d02c0bf000000dd2f81b7bf000000a00785873f000000408296c43f0000001cb07fbbbf000000c1b9e4b4bf000000785bf4813f0000005a5bf4c13f",
+        "len": 44,
+        "shape": [
+          11,
+          4
+        ]
+      },
+      "message": "`ftol` termination condition is satisfied.",
+      "nfev": 18,
+      "njev": null,
+      "optimality": {
+        "hex": "00c00fb7315f753e",
+        "val": "7.961635418974287e-08"
+      },
+      "status": 2,
+      "success": true,
+      "x": {
+        "hex": "ad3e3124edadc83f285832724b7bc83faf072e746380bf3feb5cc925316ac13f",
+        "len": 4,
+        "shape": [
+          4
+        ]
+      }
+    },
+    "mgh_powell": {
+      "active_mask": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "892dc164112bd038",
+        "val": "4.865450985422209e-35"
+      },
+      "fun": {
+        "hex": "000000000000e03aa8f4979b77e3d1bad0c7dd29368f463cad6e44c52809663c",
+        "len": 4,
+        "shape": [
+          4
+        ]
+      },
+      "grad": {
+        "hex": "1c83250025bef23a333cf70c69c9133b6c1470145489dbba8e8b835c95adf03a",
+        "len": 4,
+        "shape": [
+          4
+        ]
+      },
+      "jac": {
+        "hex": "000000000000f03f00000000000024400000000000000000000000000000000000000000000000000000000000000080a7f4979b77e30140a9f4979b77e301c000000000000000000c19287dc85b53be860c943ee4ad713e00000000000000004dbd243b6e336f3e000000000000008000000000000000005af98f3a4265633e",
+        "len": 16,
+        "shape": [
+          4,
+          4
+        ]
+      },
+      "message": "`xtol` termination condition is satisfied.",
+      "nfev": 67,
+      "njev": null,
+      "optimality": {
+        "hex": "333cf70c69c9133b",
+        "val": "4.091805897978643e-24"
+      },
+      "status": 3,
+      "success": true,
+      "x": {
+        "hex": "35d1167d6c9e243ec30ddf30bd7ef0bde804099d94be063ee904099d94be063e",
+        "len": 4,
+        "shape": [
+          4
+        ]
+      }
+    },
+    "mgh_wood": {
+      "active_mask": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      },
+      "fun": {
+        "hex": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "len": 6,
+        "shape": [
+          6
+        ]
+      },
+      "grad": {
+        "hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "len": 4,
+        "shape": [
+          4
+        ]
+      },
+      "jac": {
+        "hex": "00008002000034c0000000000000244000000000000000000000000000000000000000000000f0bf00000000000000000000000000000000000000000000000000000000000000000000000000000000c4ec822e42f932c07ec4232c42f9224000000000000000000000000000000000000000000000f0bf00000000000000000000000000000000535bda3a584c09400000000000000000535bda3a584c094000000000000000000f494862133dd43f00000000000000000f494862133dd4bf",
+        "len": 24,
+        "shape": [
+          6,
+          4
+        ]
+      },
+      "message": "`xtol` termination condition is satisfied.",
+      "nfev": 70,
+      "njev": null,
+      "optimality": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      },
+      "status": 3,
+      "success": true,
+      "x": {
+        "hex": "000000000000f03f000000000000f03f000000000000f03f000000000000f03f",
+        "len": 4,
+        "shape": [
+          4
+        ]
+      }
+    },
+    "rank_def_collinear": {
+      "active_mask": [
+        0,
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "000000000000e03f",
+        "val": "0.5"
+      },
+      "fun": {
+        "hex": "00000000000000000000000000000000000000000000f03f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "grad": {
+        "hex": "000000000000000000000000000000000000000000000000",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "jac": {
+        "hex": "000000000000f03f000000000000f03f0000000000000000000000000000004000000000000000400000000000000000000000000000000000000000000000000000000000000000",
+        "len": 9,
+        "shape": [
+          3,
+          3
+        ]
+      },
+      "message": "`gtol` termination condition is satisfied.",
+      "nfev": 2,
+      "njev": null,
+      "optimality": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      },
+      "status": 1,
+      "success": true,
+      "x": {
+        "hex": "00000000000000400000000000000000000000000000f03f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      }
+    },
+    "scale_dwarf": {
+      "active_mask": [
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "3e44d1fb07c8f10d",
+        "val": "1.666666666666667e-241"
+      },
+      "fun": {
+        "hex": "761e497d438beb2626ccfb81438beb26418cca7f438beba6",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "grad": {
+        "hex": "8a6c28be4dc84f8c1754e78b25a5460c",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "jac": {
+        "hex": "abae619f72a80427000000000000008000000000000000002a87ca9f72a804278765cf9f72a804272a87ca9f72a80427",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "message": "`gtol` termination condition is satisfied.",
+      "nfev": 2,
+      "njev": null,
+      "optimality": {
+        "hex": "8a6c28be4dc84f0c",
+        "val": "2.2195288165724392e-249"
+      },
+      "status": 1,
+      "success": true,
+      "x": {
+        "hex": "85276faaaaaa024097681c55555505c0",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "scale_giant": {
+      "active_mask": [
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "d29e87e99531ef71",
+        "val": "6.500000000000001e+240"
+      },
+      "fun": {
+        "hex": "2a34a0c6dac8e8d82027f814a496f2580000000000000000",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "grad": {
+        "hex": "e2508bdf3432d3f14aa705464fcbdc71",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "jac": {
+        "hex": "000000c8dac8d85800000000000000000000000000000000000000c0dac8d8582a34a0c6dac8d8582a34a0c6dac8d858",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "message": "`ftol` termination condition is satisfied.",
+      "nfev": 2,
+      "njev": null,
+      "optimality": {
+        "hex": "4aa705464fcbdc71",
+        "val": "2.999999952196719e+240"
+      },
+      "status": 2,
+      "success": true,
+      "x": {
+        "hex": "00000000000000000000000000000000",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "status_0_max_nfev": {
+      "active_mask": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "3fb64449cbf1573f",
+        "val": "0.0014614567963450312"
+      },
+      "fun": {
+        "hex": "54a660ad2988a1bf30e06cc3137c96bf5025b860f68c87bfd831aee3e83d9d3f8030f8c64e22813f6c33443dba2d863f107ba8016eae7b3fe83210ca99a16a3f90dc253ab7337b3fe0c4fba9414b5a3fcccaacbffc91763f",
+        "len": 11,
+        "shape": [
+          11
+        ]
+      },
+      "grad": {
+        "hex": "f79d3d80fda6a33f12e3d2bfb18561bff409730196475cbf68bf670bb7d1793f",
+        "len": 4,
+        "shape": [
+          4
+        ]
+      },
+      "jac": {
+        "hex": "0000008184eceebf0000002050b5aabf000000e062cfa93f0000000063cf893f0000008c2923edbf000000408408b7bf0000000807f9b43f0000000007f9a43f000000c737e1e8bf0000008467d1c0bf000000a8d626ba3f000000a8d626ba3f0000007961ade1bf0000000c7d87c2bf000000b8be78b43f000000b4be78c43f0000009f6e73d4bf000000ecbd94bdbf00000080abe7a23f00000076abe7c23f0000008245e7cbbf0000004ade17b7bf000000000a23943f000000ce1f25be3f0000005f0ae5c4bf0000003ec5a7b2bf000000d0c35c883f000000cac35cb83f000000ee1aa6c0bf000000522e31afbf00000080803a803f0000009e2049b43f000000c6239bbbbf0000006646bdaabf000000205611773f0000003cc64eb13f0000006e818eb7bf000000e02c62a7bf00000080b236713f00000044ce22ae3f00000089ce89b4bf0000004ae1c5a4bf0000002044aa6a3f0000000a44aaaa3f",
+        "len": 44,
+        "shape": [
+          11,
+          4
+        ]
+      },
+      "message": "The maximum number of function evaluations is exceeded.",
+      "nfev": 3,
+      "njev": null,
+      "optimality": {
+        "hex": "f79d3d80fda6a33f",
+        "val": "0.03838340940893297"
+      },
+      "status": 0,
+      "success": false,
+      "x": {
+        "hex": "db5cc275ef74ce3f6dcb7889db1cda3fc54ece80179bde3f502096fec04bd53f",
+        "len": 4,
+        "shape": [
+          4
+        ]
+      }
+    },
+    "status_1_exact_zero": {
+      "active_mask": [
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      },
+      "fun": {
+        "hex": "00000000000000000000000000000000",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "grad": {
+        "hex": "00000000000000000000000000000000",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "jac": {
+        "hex": "000000000000f03f00000000000000000000000000000000000000000000f03f",
+        "len": 4,
+        "shape": [
+          2,
+          2
+        ]
+      },
+      "message": "`gtol` termination condition is satisfied.",
+      "nfev": 1,
+      "njev": null,
+      "optimality": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      },
+      "status": 1,
+      "success": true,
+      "x": {
+        "hex": "000000000000f03f0000000000000040",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "status_1_gtol": {
+      "active_mask": [
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "f0bd89316172ca3f",
+        "val": "0.20661559027529064"
+      },
+      "fun": {
+        "hex": "08876838ed05dd3f08067b4244ced7bf1c2ee357afd6d0bf",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "grad": {
+        "hex": "002047f9d7c505bf0000f17bf082e3be",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "jac": {
+        "hex": "0000006cb567f63f000000000000f03f000000000000f03f000000140dd3fe3f000000000000f03f000000000000f0bf",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "message": "`gtol` termination condition is satisfied.",
+      "nfev": 9,
+      "njev": null,
+      "optimality": {
+        "hex": "002047f9d7c5053f",
+        "val": "4.152837132981313e-05"
+      },
+      "status": 1,
+      "success": true,
+      "x": {
+        "hex": "6708ef66b567e63f759fe0120dd3ee3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "status_2_ftol": {
+      "active_mask": [
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "dc74a90f6572ca3f",
+        "val": "0.20661605133765348"
+      },
+      "fun": {
+        "hex": "ec695051120fdd3fb8d9eec04ecad7bf9a788d6686ccd0bf",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "grad": {
+        "hex": "80599d92e9c5603f0068a995e611403f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "jac": {
+        "hex": "000000a8ba6bf63f000000000000f03f000000000000f03f000000dcfdd1fe3f000000000000f03f000000000000f0bf",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "message": "`ftol` termination condition is satisfied.",
+      "nfev": 6,
+      "njev": null,
+      "optimality": {
+        "hex": "80599d92e9c5603f",
+        "val": "0.002047496983247743"
+      },
+      "status": 2,
+      "success": true,
+      "x": {
+        "hex": "34db71a5ba6be63f8197b8d8fdd1ee3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "status_3_xtol": {
+      "active_mask": [
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "f0bd89316172ca3f",
+        "val": "0.20661559027529064"
+      },
+      "fun": {
+        "hex": "08876838ed05dd3f08067b4244ced7bf1c2ee357afd6d0bf",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "grad": {
+        "hex": "002047f9d7c505bf0000f17bf082e3be",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "jac": {
+        "hex": "0000006cb567f63f000000000000f03f000000000000f03f000000140dd3fe3f000000000000f03f000000000000f0bf",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "message": "`xtol` termination condition is satisfied.",
+      "nfev": 9,
+      "njev": null,
+      "optimality": {
+        "hex": "002047f9d7c5053f",
+        "val": "4.152837132981313e-05"
+      },
+      "status": 3,
+      "success": true,
+      "x": {
+        "hex": "6708ef66b567e63f759fe0120dd3ee3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "status_4_ftol_xtol": {
+      "active_mask": [
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "dc74a90f6572ca3f",
+        "val": "0.20661605133765348"
+      },
+      "fun": {
+        "hex": "ec695051120fdd3fb8d9eec04ecad7bf9a788d6686ccd0bf",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "grad": {
+        "hex": "80599d92e9c5603f0068a995e611403f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "jac": {
+        "hex": "000000a8ba6bf63f000000000000f03f000000000000f03f000000dcfdd1fe3f000000000000f03f000000000000f0bf",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "message": "Both `ftol` and `xtol` termination conditions are satisfied.",
+      "nfev": 6,
+      "njev": null,
+      "optimality": {
+        "hex": "80599d92e9c5603f",
+        "val": "0.002047496983247743"
+      },
+      "status": 4,
+      "success": true,
+      "x": {
+        "hex": "34db71a5ba6be63f8197b8d8fdd1ee3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "tol_at_eps": {
+      "active_mask": [
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "df6020316172ca3f",
+        "val": "0.20661559008363548"
+      },
+      "fun": {
+        "hex": "d0d0ed841b06dd3fc8e5991931ced7bfd6e4b79f7ad6d0bf",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "grad": {
+        "hex": "000000641b064dbe000000000000c03c",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "jac": {
+        "hex": "0000000cca67f63f000000000000f03f000000000000f03f0000005807d3fe3f000000000000f03f000000000000f0bf",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "message": "`ftol` termination condition is satisfied.",
+      "nfev": 16,
+      "njev": null,
+      "optimality": {
+        "hex": "000000641b064d3e",
+        "val": "1.351528589044193e-08"
+      },
+      "status": 2,
+      "success": true,
+      "x": {
+        "hex": "f2ab2f07ca67e63f5d9e0b5707d3ee3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "trans_exp": {
+      "active_mask": [
+        0,
+        0,
+        0
+      ],
+      "cost": {
+        "hex": "bfe16cd6ae62273f",
+        "val": "0.00017841705558808808"
+      },
+      "fun": {
+        "hex": "00de005962017c3f00368ebb219477bf0086174d284882bf0096dd89b3d963bf002eee8fb3297a3f009de2232170823f00c61c2d21936b3f00638e52fe2a72bf003d76cc753f78bf0084d5c95d9b5e3f",
+        "len": 10,
+        "shape": [
+          10
+        ]
+      },
+      "grad": {
+        "hex": "00000070c757aabd00000042f6b7f23d0000000000745d3d",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "jac": {
+        "hex": "000000000000f03f0000000000000000000000000000f03f22c0f56185b5eb3f000000207357dbbf000000000000f03fa10db1cf56fee73f000000a0e1ace7bf000000000000f03f3a60f0ddb3c6e43f0000006840c0eebf000000000000f03f0fbc5f4982fde13f000000a86ec0f1bf000000000000f03fc2f748afe527df3f000000c0d336f3bf000000000000f03f64fc925865fada3f000000a81af7f3bf000000000000f03f782bbb424e5cd73f000000505f2bf4bf000000000000f03fda200b8b653ad43f000000f0b8f5f3bf000000000000f03f84bb02490484d13f000000c49e71f3bf000000000000f03f",
+        "len": 30,
+        "shape": [
+          10,
+          3
+        ]
+      },
+      "message": "`ftol` termination condition is satisfied.",
+      "nfev": 13,
+      "njev": null,
+      "optimality": {
+        "hex": "00000042f6b7f23d",
+        "val": "2.7239149998081746e-10"
+      },
+      "status": 2,
+      "success": true,
+      "x": {
+        "hex": "7af88eae19bc034079307f1c4409e73fd9721f486bc2d53f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      }
+    }
+  },
+  "lsq_errors": {
+    "inf_initial": {
+      "message": "Residuals are not finite in the initial point.",
+      "type": "ValueError"
+    },
+    "nan_initial": {
+      "message": "Residuals are not finite in the initial point.",
+      "type": "ValueError"
+    }
+  }
+}
