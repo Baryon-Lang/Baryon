@@ -89,8 +89,8 @@ fn fitted_splines_give_scipys_bits() {
 /// each line is a statement of `main` and the report it stops with. A point past `t[n]`, the
 /// end of the spline, stops here for every `k`, 0 too, where `SciPy`'s solver refuses it after
 /// a looser check (roadmap 1.9.112, Neon's 1.9.957 and 1.9.958). Weights of the wrong length
-/// give NumPy's broadcasting message, where they read past the end or were left unused
-/// (roadmap 1.9.212), and a NaN or an infinity gives NumPy's message (roadmap 1.9.213).
+/// give `NumPy`'s broadcasting message, where they read past the end or were left unused
+/// (roadmap 1.9.212), and a NaN or an infinity gives `NumPy`'s message (roadmap 1.9.213).
 /// More coefficients than points gives `SciPy`'s QR message (roadmap 1.9.211).
 const BAD_INPUT: [(&str, &str); 16] = [
     (
