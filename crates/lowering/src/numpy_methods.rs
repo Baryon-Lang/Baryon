@@ -23,7 +23,8 @@ impl<'db> Builder<'db> {
     /// The elements are converted to the result's element type first, which is a float type
     /// when the bounds are floats and `a` holds whole numbers. A NaN element stays NaN, and a
     /// NaN bound makes every element NaN, as `NumPy`'s `maximum` and `minimum` give. When `lo`
-    /// is above `hi` every element is `hi`.
+    /// is above `hi` every element is `hi`. On a tie between `0.0` and `-0.0`, one bound gives
+    /// the bound and two keep the element, as `NumPy` does (roadmap 1.9.91).
     ///
     /// Cost: one allocation and one pass over the elements.
     pub(crate) fn array_clip(&mut self, place: Place, array: NodeId, node: NodeId) {
@@ -40,13 +41,18 @@ impl<'db> Builder<'db> {
                 _ => {}
             }
         }
+        let given =
+            given.map(|bound| bound.filter(|&bound| self.tree.kind(bound) != SyntaxKind::None));
+        // One bound is `NumPy`'s `maximum` or `minimum`, which gives the bound on a tie, so
+        // `-0.0` raised to `0.0` is `0.0`; with two, its `clip` keeps the element on a tie.
+        let operators = if given.iter().flatten().count() == 1 {
+            [BinaryOperator::LessEqual, BinaryOperator::GreaterEqual]
+        } else {
+            [BinaryOperator::Less, BinaryOperator::Greater]
+        };
         let mut bounds = Vec::new();
-        for (operator, bound) in [BinaryOperator::Less, BinaryOperator::Greater]
-            .into_iter()
-            .zip(given)
-        {
-            let Some(bound) = bound.filter(|&bound| self.tree.kind(bound) != SyntaxKind::None)
-            else {
+        for (operator, bound) in operators.into_iter().zip(given) {
+            let Some(bound) = bound else {
                 continue;
             };
             let value = self.operand_as(bound, element);

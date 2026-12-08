@@ -5,43 +5,7 @@ use super::run_suite_cases;
 use crate::known::{KnownMismatch, assert_oracle_results};
 
 /// Known differential mismatches in [`clip_nonzero_and_membership_match_numpy`].
-const KNOWN: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "clip_pos_one",
-        roadmap: "1.9.952",
-        summary: "one-bound clip(min) keeps element -0.0 instead of bound +0.0 on ties",
-    },
-    KnownMismatch {
-        case: "clip_pos_lo_none",
-        roadmap: "1.9.952",
-        summary: "one-bound clip(min, None) keeps element -0.0 instead of bound +0.0 on ties",
-    },
-    KnownMismatch {
-        case: "clip_kw_min_only",
-        roadmap: "1.9.952",
-        summary: "one-bound clip(min=...) keeps element -0.0 instead of bound +0.0 on ties",
-    },
-    KnownMismatch {
-        case: "clip_kw_max_none",
-        roadmap: "1.9.952",
-        summary: "one-bound clip(min=..., max=None) keeps -0.0 instead of bound +0.0 on ties",
-    },
-    KnownMismatch {
-        case: "clip_one_max_neg0",
-        roadmap: "1.9.952",
-        summary: "one-bound clip(None, -0.0) keeps +0.0 instead of bound -0.0 on ties",
-    },
-    KnownMismatch {
-        case: "clip_one_max_pos0",
-        roadmap: "1.9.952",
-        summary: "one-bound clip(None, +0.0) keeps -0.0 instead of bound +0.0 on ties",
-    },
-    KnownMismatch {
-        case: "clip_f32_min",
-        roadmap: "1.9.952",
-        summary: "one-bound f32 clip(min) keeps element -0.0 instead of bound +0.0 on ties",
-    },
-];
+const KNOWN: &[KnownMismatch] = &[];
 
 /// Baryon program exercising `clip`, `nonzero`, and `in` / `not in` across ranks, edge floats,
 /// dtypes, views, and empty arrays, emitting exact `dtype`, `shape`, and `.tobytes()` records.

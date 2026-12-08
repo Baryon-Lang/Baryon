@@ -3,8 +3,8 @@
 cannot import this file.
 """
 
-from math import copysign, fabs, sqrt
-from linalg_common import LinAlgError, epsilon
+from math import copysign, fabs, isfinite, sqrt
+from linalg_common import LinAlgError, epsilon, scaling_power, times_power_of_two
 
 
 def svd[T: Float](
@@ -19,7 +19,10 @@ def svd[T: Float](
     wide, until every pair of columns is orthogonal to working precision: each sweep costs about
     3mn² multiply-adds, and 6 to 10 sweeps are typical. Its error is small relative to the largest
     singular value, as LAPACK's is. A singular vector's sign is the algorithm's, and
-    can differ from NumPy's. Raises `LinAlgError("SVD did not converge")` after 60 sweeps.
+    can differ from NumPy's. A matrix whose largest entry is above 2²⁴⁰ or below 2⁻²⁴⁰ (2²⁵ and
+    2⁻²⁵ in `f32`) is first divided by a power of two, so the rotations neither overflow nor
+    underflow, and `s` is multiplied back. Raises `LinAlgError("SVD did not converge")` after 60
+    sweeps, or when an entry is infinite or NaN.
     """
     m = a.shape[0]
     n = a.shape[1]
@@ -32,10 +35,19 @@ def svd[T: Float](
     work = Array.zeros((columns, rows), T)
     for i in range(m):
         for j in range(n):
+            if not isfinite(a[i, j]):
+                # A rotation test of `inf` against itself passes, so an infinite or NaN entry
+                # would come back as if converged; LAPACK reports it instead (roadmap 1.9.754).
+                raise LinAlgError("SVD did not converge")
             if wide:
                 work[i, j] = a[i, j]
             else:
                 work[j, i] = a[i, j]
+    power = scaling_power(work, 240, 25)
+    if power != 0:
+        for i in range(columns):
+            for j in range(rows):
+                work[i, j] = times_power_of_two(work[i, j], -power)
     v = Array.zeros((columns, columns), T)
     for i in range(columns):
         v[i, i] = 1.0
@@ -51,7 +63,7 @@ def svd[T: Float](
         for row in range(rows):
             norm += work[column, row] * work[column, row]
         norm = sqrt(norm)
-        s[position] = norm
+        s[position] = times_power_of_two(norm, power)
         for row in range(rows):
             if norm > 0.0:
                 left[position, row] = work[column, row] / norm
@@ -86,6 +98,10 @@ def _jacobi_sweeps[T: Float](work: InOut[Array[T, 2]], v: InOut[Array[T, 2]]) ->
     """
     columns = work.shape[0]
     rows = work.shape[1]
+    if columns == 0 or rows == 0:
+        # An empty matrix has nothing to rotate, and no entry to read the type from (roadmap
+        # 1.9.752).
+        return
     machine_epsilon = epsilon(work[0, 0])
     for _ in range(60):
         rotated = False
@@ -162,24 +178,48 @@ def _completed[T: Float](vectors: Array[T, 2], length: int, full: bool) -> Array
                 if result[i, j] != 0.0:
                     filled = True
         while not filled and candidate < length:
-            trial = Array.zeros(length, T)
-            trial[candidate] = 1.0
+            trial = _residual(result, i, candidate)
             candidate += 1
-            for _ in range(2):
-                for other in range(total):
-                    if other == i:
-                        continue
-                    projection: T = 0.0
-                    for j in range(length):
-                        projection += result[other, j] * trial[j]
-                    for j in range(length):
-                        trial[j] -= projection * result[other, j]
             norm = sqrt(trial.dot(trial))
             if norm > 0.5:
                 for j in range(length):
                     result[i, j] = trial[j] / norm
                 filled = True
+        if not filled:
+            # No unit vector left keeps more than half its length, as when the missing
+            # direction is (1, 1, 1, 1, 1) / √5: take the one that keeps the most. The rows
+            # filled so far span fewer than `length` directions, so some unit vector keeps at
+            # least 1 / √length of its length (roadmap 1.9.753).
+            best = Array.zeros(length, T)
+            longest: T = 0.0
+            for trying in range(length):
+                trial = _residual(result, i, trying)
+                norm = sqrt(trial.dot(trial))
+                if norm > longest:
+                    longest = norm
+                    best = trial
+            for j in range(length):
+                result[i, j] = best[j] / longest
     return result
+
+
+def _residual[T: Float](rows: Array[T, 2], skip: int, unit: int) -> Array[T, 1]:
+    """The `unit`-th vector of the standard basis less its projections on every row of `rows`
+    but row `skip`, by Gram-Schmidt twice, so the result is orthogonal to working precision.
+    """
+    length = rows.shape[1]
+    trial = Array.zeros(length, T)
+    trial[unit] = 1.0
+    for _ in range(2):
+        for other in range(rows.shape[0]):
+            if other == skip:
+                continue
+            projection: T = 0.0
+            for j in range(length):
+                projection += rows[other, j] * trial[j]
+            for j in range(length):
+                trial[j] -= projection * rows[other, j]
+    return trial
 
 
 def _transposed[T: Float](a: Array[T, 2]) -> Array[T, 2]:

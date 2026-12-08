@@ -177,8 +177,9 @@ impl<'db> Body<'db> {
         false
     }
 
-    /// Whether the field access `node` reads a field of a value whose class has `__del__`,
-    /// which needs the whole value when it runs (decision 0063, part 6).
+    /// Whether the field access `node` reads a field of a value whose class has `__del__`, or
+    /// of an embedded struct with `__del__` that the field was found through, which needs the
+    /// whole value when it runs (decision 0063, part 6).
     fn field_of_destructor(&self, node: NodeId) -> bool {
         let Some(value) = self.tree.child(node, Role::Value) else {
             return false;
@@ -189,7 +190,26 @@ impl<'db> Body<'db> {
         let TypeKind::Struct(nominal) = ty.kind(self.db) else {
             return false;
         };
-        crate::destructors::own_destructor(self.db, self.lowerer.package, nominal).is_some()
+        let package = self.lowerer.package;
+        let mut current = nominal.clone();
+        if crate::destructors::own_destructor(self.db, package, &current).is_some() {
+            return true;
+        }
+        // `o.items` found through `inner: Embed[Inner]` is a field of `Inner` too, so moving
+        // it out is moving out of an `Inner` whose `__del__` needs it (roadmap 1.9.148).
+        for &position in self.typed.promotion(node) {
+            let Some((_, inner)) = crate::embed::embedded(self.db, package, &current)
+                .into_iter()
+                .find(|&(index, _)| index == position)
+            else {
+                return false;
+            };
+            if crate::destructors::own_destructor(self.db, package, &inner).is_some() {
+                return true;
+            }
+            current = inner;
+        }
+        false
     }
 
     /// An expression that copies the value `node` writes, for a hint that suggests moving a
@@ -197,7 +217,7 @@ impl<'db> Body<'db> {
     /// new tuple of copies of its items, `(t[0].copy(), t[1])`, with an item of a copy type
     /// taken as it is. A `T | None` variable is copied where it is not `None`:
     /// `o.copy() if o is not None else None` (roadmap 1.9.83).
-    fn copy_of(&self, node: NodeId) -> String {
+    pub(super) fn copy_of(&self, node: NodeId) -> String {
         let text = self.tree.text(node, self.text);
         let ty = self.typed.expressions.get(&Key(node)).copied();
         let name = self.tree.kind(node) == SyntaxKind::Name;
@@ -350,13 +370,18 @@ impl<'db> Body<'db> {
             return;
         }
         if self.with_ends.contains(&site) {
+            let file = self.locals.get(&binding).is_some_and(|ty| {
+                matches!(ty.kind(self.db), TypeKind::Standard(StandardType::File))
+            });
+            let ends = if file {
+                format!("`{name}` is closed when the block ends")
+            } else {
+                format!("`__exit__` takes `{name}` as `Owned` when the block ends")
+            };
             let diagnostic =
                 Diagnostic::error(format!("`{name}` is read after its `with` block ended"))
                     .with_primary(self.tree.span(node), "read after the block")
-                    .with_secondary(
-                        self.tree.span(site),
-                        format!("`__exit__` takes `{name}` as `Owned` when the block ends"),
-                    )
+                    .with_secondary(self.tree.span(site), ends)
                     .with_note("read what you need from it inside the block (decision 0053)");
             self.lowerer.diagnostics.push(diagnostic);
             return;

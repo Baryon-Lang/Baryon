@@ -217,6 +217,11 @@ out of range there is undefined behavior: the program may crash or silently corr
 only where a benchmark shows the check costs time the compiler could not remove, and say in a
 comment why the index is in range.
 
+Only the bounds check is skipped. `a.unchecked[i]` is the element `a[i]` to every other check, so
+`f(a[0], a.unchecked[0])` with an `InOut` parameter is the same error as `f(a[0], a[0])`, and a
+parallel loop treats an unchecked write as a write to `a`. `.unchecked` exists on an `Array` and a
+`Fixed` only; on a list it is a compile error, since a list's index is always checked.
+
 ```python
 with unsafe:
     total += a.unchecked[indices[k]]  # every entry of indices is < len(a), checked at load time

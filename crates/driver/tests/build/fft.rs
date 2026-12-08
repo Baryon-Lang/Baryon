@@ -400,3 +400,39 @@ fn the_reference_example_of_rfft2_runs() {
         .unwrap();
     prints("fft-reference-rfft2", program, printed).unwrap();
 }
+
+/// `rfft` of 97 and of 4099 points, both through Bluestein's algorithm, with one sample at
+/// 1e308 (issue #852): the chirp convolution's products overflowed and every
+/// entry was NaN. Entries 0, 1, 2 and n/2, which `NumPy` prints the same for
+///
+/// ```python
+/// for n in (97, 4099):
+///     x = np.zeros(n); x[5] = 1e308; x[7] = -2.5
+///     r = np.fft.rfft(x)
+///     for k in (0, 1, 2, n // 2): print(f"{r[k].real:.12g},{r[k].imag:.12g}")
+/// ```
+#[test]
+fn a_bluestein_transform_of_huge_values_stays_finite() {
+    let program = r#"
+from fft import rfft
+
+
+def main():
+    for n in [97, 4099]:
+        x = Array.zeros(n)
+        x[5] = 1e308
+        x[7] = -2.5
+        r = rfft(x)
+        for k in [0, 1, 2, n // 2]:
+            print(f"{r[k].real:.12g},{r[k].imag:.12g}")
+"#;
+    prints(
+        "fft-bluestein-huge",
+        program.trim_start(),
+        "1e+308,0\n9.48009179956e+307,-3.18242980627e+307\n\
+         7.97442810563e+307,-6.03394534183e+307\n-9.86916708734e+307,-1.6123092142e+307\n\
+         1e+308,0\n9.9997062947e+307,-7.66421541054e+305\n\
+         9.99882519604e+307,-1.53279806169e+306\n-9.9999265734e+307,-3.83213584334e+305\n",
+    )
+    .unwrap();
+}

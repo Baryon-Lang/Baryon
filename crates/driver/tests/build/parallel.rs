@@ -186,6 +186,39 @@ def main():
     }
 }
 
+/// A number added into a `Fixed` element of an accumulated array adds into every lane
+/// (roadmap 1.9.140): `v[0] += 1.0` on a vector, through a slice, and into a rank-2 `Fixed`
+/// of integers. Lowering passed the number where the backend adds a whole element, which
+/// wrote LLVM IR that clang refused.
+#[test]
+fn a_number_adds_into_every_lane_of_an_accumulated_element() {
+    prints(
+        "accumulate-broadcast",
+        "\
+Vec3 = Fixed[f64, (3,)]
+Pair = Fixed[i64, (2, 2)]
+
+
+def main():
+    v: Array[Vec3, 1] = Array.zeros(2, dtype=Vec3)
+    for i in prange(4, accumulate=v):
+        v[0] += 1.0
+        v[1] -= 0.5
+    print(v[0][0], v[0][2], v[1][1])
+    w: Array[Vec3, 1] = Array.zeros(3, dtype=Vec3)
+    for j in prange(5, accumulate=w):
+        w[0:2] += 2.0
+    print(w[0][1], w[1][2], w[2][0])
+    p: Array[Pair, 1] = Array.zeros(1, dtype=Pair)
+    for k in prange(3, accumulate=p):
+        p[0] += 2
+    print(p[0][0, 0], p[0][1, 1], p[0][0, 1])
+",
+        "4.0 4.0 -2.0\n10.0 10.0 0.0\n6 6 6\n",
+    )
+    .unwrap();
+}
+
 /// `sys.exit` reached through a call inside a `prange` body panics instead of writing out files
 /// other iterations are still writing, which crashed the program before (roadmap 1.13.17). Each
 /// of 64 iterations writes 400 KB to its own file, so writers are busy when iteration 3 exits.
@@ -247,6 +280,48 @@ def main():
     print(total)
 ",
         "270.0\n",
+    )
+    .unwrap();
+}
+
+/// Loops after the first that reuse its names (roadmap 1.9.976): the loop variable `i`, the
+/// private `x` and the unpacked `p, q`. Lowering keyed each name by its first binding, in the
+/// first loop, so the second loop's body never set its own `i` and was left unreachable: it
+/// crashed in a debug build and did nothing in a release build. Assigning `x` again stopped
+/// the build as a write to a shared variable. `y`, assigned again between loops but only read
+/// inside them, stays shared.
+#[test]
+fn later_loops_reuse_the_names_of_earlier_ones() {
+    prints(
+        "prange-reuse",
+        "\
+def main():
+    a: Array[i64, 1] = Array.zeros(2, dtype=i64)
+    b: Array[i64, 1] = Array.zeros(2, dtype=i64)
+    for i in prange(1, accumulate=a):
+        a[0] += 2
+    for i in prange(1, accumulate=b):
+        b[0] += 3
+    s = 0
+    low = 100
+    for i in prange(3):
+        x = i * 2
+        p, q = i, i + 1
+        s += x + p * q
+    for i in prange(4):
+        x = i + 10
+        p, q = i + 1, 2
+        s += p * q
+        low = min(low, x)
+    y = 1
+    for i in prange(2):
+        s += y
+    y = 5
+    for i in prange(2):
+        s += y
+    print(a[0], b[0], s, low)
+",
+        "2 3 46 10\n",
     )
     .unwrap();
 }

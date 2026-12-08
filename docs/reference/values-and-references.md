@@ -86,7 +86,10 @@ Some types copy instead of moving. Using a value of a copy type leaves the origi
 
 The copy types are: every number type, `bool`, `None`, enums without data, `Fixed` arrays,
 tuples whose elements are all copy types, and structs declared with the `Copy` base whose fields
-are all copy types.
+are all copy types. A `Copy` class with a field of another type is a compile error at the field.
+A type parameter is a copy type only when its bound is `Copy`, `Number` or `Float`: write
+`def first[T: Copy](xs: Array[T, 1]) -> T`, since an unbounded `T` may stand for a `str`
+([decision 0006](../decisions/0006-parameter-passing.md), card 100).
 
 ```python
 class Vec2(Struct, Copy):
@@ -360,12 +363,14 @@ n = f64(shrink(a))
 print(a[5] + n)
 ```
 
-Two calls that each change or move the same variable, or the same field, may share a
-statement: they run one after the other, left to right, each on the whole of it, as Python's
-do. So
-`generator.uniform() + generator.uniform()` and `while reader.more() and reader.more():` are
-legal. One difference from Python: in `xs.append(push(xs))`, when `push` binds `xs` to a new
-list, which a Python function cannot do to its caller's variable, `append` adds to the new list.
+Two calls that each change the same variable, or the same field, may share a statement: they run one
+after the other, left to right, each on the whole of it, as Python's do. So `generator.uniform() +
+generator.uniform()` and `while reader.more() and reader.more():` are legal, and so is a call that
+moves the variable after one that only changes it, as in `keep(xs, push(xs))`. One difference from
+Python: in `xs.append(push(xs))`, when `push` binds `xs` to a new list, which a Python function
+cannot do to its caller's variable, `append` adds to the new list. A call that moves the variable
+shares it with nothing: `two(s, eats(s))`, where both calls move `s`, is an error, and so is `g(s) +
+eats(s)`.
 
 What counts as a use is any other appearance of an overlapping place: a read, an element or a slice,
 even one passed to a call that changes it, an argument the call around it borrows, or an assignment

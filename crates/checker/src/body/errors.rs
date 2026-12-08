@@ -14,6 +14,8 @@ use super::Body;
 use super::flow::{End, Skip};
 use super::relations;
 use crate::outline::{Base, Kind, outline};
+use database::Definition;
+use diagnostics::Diagnostic;
 use std::collections::BTreeMap;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Key, Type, TypeKind};
@@ -54,7 +56,10 @@ impl<'db> Body<'db> {
         }
         let Some(value) = self.tree.child(statement, Role::Value) else {
             match self.caught.last().cloned() {
-                Some(errors) => {
+                Some((errors, name)) => {
+                    if let Some((name, handler)) = name {
+                        self.raised_again(statement, name, handler);
+                    }
                     self.typed.errors.insert(Key(statement), errors.clone());
                     self.propagate(statement, "this `raise` passes on", &errors);
                 }
@@ -84,6 +89,107 @@ impl<'db> Body<'db> {
                 "not an error type",
                 Some("an error type is a class with the base `Exception`"),
             );
+        }
+    }
+
+    /// A bare `raise`, `statement`, in an `except` block whose error is named `name`: it
+    /// raises the error that name holds, so it moves it, as `raise e` does. After a move of
+    /// the error or a field of it, it is the error `raise e` gets. Before, the bare form
+    /// raised the moved error, which the handler that caught it then read after it was freed
+    /// (roadmap 1.9.147).
+    ///
+    /// After the block assigns `e` a new value, a bare `raise` would raise that value where
+    /// Python raises the error caught, so it is an error (card 107): write `raise e`, or give
+    /// the new value another name.
+    fn raised_again(&mut self, statement: NodeId, name: NodeId, handler: NodeId) {
+        let Some(&Definition::Local(binding)) = self.lowerer.definition(name) else {
+            return;
+        };
+        if let Some(assigned) = self.assigned_before(handler, binding, statement) {
+            let text = self.tree.text(name, self.text);
+            let diagnostic = Diagnostic::error(format!(
+                "`{text}` is assigned a new value before this bare `raise`"
+            ))
+            .with_primary(
+                self.tree.span(statement),
+                "Python would raise the error caught, not the new value",
+            )
+            .with_secondary(
+                self.tree.span(assigned),
+                format!("`{text}` is assigned a new value here"),
+            )
+            .with_note(format!(
+                "write `raise {text}` to raise the new value, or give the new value another name"
+            ));
+            self.lowerer.diagnostics.push(diagnostic);
+            return;
+        }
+        let Some(site) = self.state.moved.remove(&binding) else {
+            return;
+        };
+        let text = self.tree.text(name, self.text);
+        let diagnostic = Diagnostic::error(format!("`{text}` was moved"))
+            .with_primary(
+                self.tree.span(statement),
+                format!("`raise` raises `{text}` again after the move"),
+            )
+            .with_secondary(self.tree.span(site), format!("`{text}` moved here"))
+            .with_note(format!(
+                "a bare `raise` raises the error `{text}` holds; to keep both, move a copy: `{}`",
+                self.copy_of(site)
+            ));
+        self.lowerer.diagnostics.push(diagnostic);
+    }
+
+    /// The first target in the body of the `except` clause `handler`, before `statement`,
+    /// that assigns the variable `binding`: `e = ...`, `e += ...`, a `for e in` or an
+    /// unpacking that names `e`. Written order, not paths: an assignment in a branch counts.
+    fn assigned_before(
+        &self,
+        handler: NodeId,
+        binding: NodeId,
+        statement: NodeId,
+    ) -> Option<NodeId> {
+        let before = self.tree.span(statement).start();
+        let mut stack: Vec<NodeId> = self.tree.children_with(handler, Role::Body).collect();
+        stack.reverse();
+        while let Some(node) = stack.pop() {
+            if self.tree.span(node).start() >= before {
+                continue;
+            }
+            if let Some(target) = self.tree.child(node, Role::Target)
+                && matches!(
+                    self.tree.kind(node),
+                    SyntaxKind::Assign
+                        | SyntaxKind::AnnotatedAssign
+                        | SyntaxKind::AugmentedAssign
+                        | SyntaxKind::For
+                )
+                && let Some(found) = self.names_binding(target, binding)
+            {
+                return Some(found);
+            }
+            let mut children: Vec<NodeId> = self.tree.children(node).collect();
+            children.reverse();
+            stack.extend(children);
+        }
+        None
+    }
+
+    /// The `Name` in the assignment target `target`, itself or inside a tuple or list, that
+    /// refers to the variable `binding`.
+    fn names_binding(&self, target: NodeId, binding: NodeId) -> Option<NodeId> {
+        match self.tree.kind(target) {
+            SyntaxKind::Name => matches!(
+                self.lowerer.definition(target),
+                Some(&Definition::Local(found)) if found == binding
+            )
+            .then_some(target),
+            SyntaxKind::Tuple | SyntaxKind::List => self
+                .tree
+                .children(target)
+                .find_map(|item| self.names_binding(item, binding)),
+            _ => None,
         }
     }
 
@@ -123,14 +229,15 @@ impl<'db> Body<'db> {
             for (&binding, &site) in &raised {
                 self.state.moved.entry(binding).or_insert(site);
             }
-            if let Some(name) = self.tree.child(handler, Role::Name) {
+            let name = self.tree.child(handler, Role::Name);
+            if let Some(name) = name {
                 let ty = match errors.as_slice() {
                     [only] => *only,
                     _ => self.lowerer.unknown(),
                 };
                 self.bind(name, ty, None);
             }
-            self.caught.push(errors);
+            self.caught.push((errors, name.map(|name| (name, handler))));
             if self.block(handler, Role::Body) {
                 let label = "not assigned when this handler runs";
                 ends.push(End {

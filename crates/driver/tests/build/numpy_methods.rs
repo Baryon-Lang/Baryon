@@ -158,3 +158,20 @@ def main() -> None:
 "
     );
 }
+
+/// `clip` on a tie between `0.0` and `-0.0` (roadmap 1.9.91): one bound, by position, by name
+/// or on `f32`s, gives the bound, as `NumPy`'s `maximum` and `minimum` do; two bounds keep the
+/// element, as `NumPy`'s `clip` does. Every line is `NumPy` 2.5.3's.
+#[test]
+fn clip_on_a_tie_between_zeros_is_numpys() {
+    let program = "\
+def main() -> None:
+    z = Array([-0.0, 0.0])
+    print(z.clip(0.0), z.clip(None, -0.0), z.clip(min=-0.0), z.clip(0.0, 0.0))
+    print(z.astype(f32).clip(0.0))
+";
+    let (status, printed, errors) = run("numpy-clip-zeros", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(printed, "[0. 0.] [-0. -0.] [-0. -0.] [-0.  0.]\n[0. 0.]\n");
+}

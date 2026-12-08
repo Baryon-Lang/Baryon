@@ -137,6 +137,11 @@ impl<'db> Builder<'db> {
                 let copy = self.copy_view(place, ty, node);
                 return Operand::Move(Place::from(copy));
             }
+            if !self.is_copy(ty)
+                && let Some(place) = self.unwrapped_field(node, &place)
+            {
+                return Operand::Move(place);
+            }
             return self.take(place, ty);
         }
         if matches!(
@@ -306,6 +311,45 @@ impl<'db> Builder<'db> {
             SyntaxKind::Subscript => self.subscript(node),
             _ => None,
         }
+    }
+
+    /// For a move of a field out of a `T | None` variable narrowed to `T`, such as `ob.label`
+    /// after `if ob is not None:`, the field's place in a temporary that holds the whole
+    /// struct, taken out of the optional and dropped when the statement ends; `None` for any
+    /// other place. Moving out of an optional's value consumes the whole optional (the checker
+    /// reports a later read of `ob.tag`), so its drop is skipped, and the fields left behind
+    /// were never freed (roadmap 1.9.105). In the temporary they are a struct partly moved,
+    /// whose other fields the drop frees.
+    fn unwrapped_field(&mut self, node: NodeId, place: &Place) -> Option<Place> {
+        let mut root = node;
+        while self.tree.kind(root) == SyntaxKind::Attribute {
+            root = self.tree.child(root, Role::Value)?;
+        }
+        if root == node || self.tree.kind(root) != SyntaxKind::Name {
+            return None;
+        }
+        let unwrapped = self.place(root)?;
+        let length = unwrapped.projections.len();
+        if unwrapped.projections.last() != Some(&Projection::Value)
+            || place.local != unwrapped.local
+            || place.projections.get(..length) != Some(&unwrapped.projections[..])
+            || !place.projections[length..]
+                .iter()
+                .all(|projection| matches!(projection, Projection::Field(_)))
+        {
+            return None;
+        }
+        let value = erase(self.db, self.ty(root));
+        let whole = self.temporary(value, root);
+        self.assign(
+            Place::from(whole),
+            Rvalue::Use(Operand::Move(unwrapped)),
+            root,
+        );
+        self.drop_later(whole);
+        let mut field = Place::from(whole);
+        field.projections = place.projections[length..].to_vec();
+        Some(field)
     }
 
     /// A place holding the value of `node`, for a borrow: the place it names, or a temporary

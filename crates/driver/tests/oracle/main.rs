@@ -6,10 +6,12 @@
 //! suite's `KNOWN` slice and verified through [`known::assert_oracle_results`].
 
 mod arrays;
+mod fits;
 mod harness;
 mod hdf5;
 mod integrate;
 mod known;
+mod linalg;
 mod netcdf;
 mod parquet;
 mod special;

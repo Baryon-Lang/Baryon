@@ -76,25 +76,32 @@ pub(super) fn chunks(
     grid: &Grid,
 ) -> Result<Vec<Chunk>, Failure> {
     let bytes = grid.chunk_bytes();
+    // An index never allocated, as HDF5 leaves a dataset of no values or one never written,
+    // has the undefined address whatever its kind: no chunks, so every value is the fill.
+    let (Index::Tree(address)
+    | Index::Single { address, .. }
+    | Index::Implicit(address)
+    | Index::Fixed(address)
+    | Index::Extensible(address)
+    | Index::Tree2(address)) = *index;
+    if address == UNDEFINED {
+        return Ok(Vec::new());
+    }
     match *index {
         Index::Tree(address) => {
             let mut found = Vec::new();
-            if address != UNDEFINED {
-                tree(source, address, grid, &mut found, 0)?;
-            }
+            tree(source, address, grid, &mut found, 0)?;
             Ok(found)
         }
-        Index::Single { address, filtered } => Ok(if address == UNDEFINED {
-            Vec::new()
-        } else {
+        Index::Single { address, filtered } => {
             let (size, mask) = filtered.unwrap_or((bytes, 0));
-            vec![Chunk {
+            Ok(vec![Chunk {
                 offset: vec![0; grid.shape.len()],
                 address,
                 size,
                 mask,
-            }]
-        }),
+            }])
+        }
         Index::Implicit(address) => {
             let counts = grid.counts(grid.most);
             let total: u64 = counts.iter().product();

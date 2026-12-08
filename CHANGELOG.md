@@ -9,6 +9,49 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `linalg.det` of a matrix whose diagonal product passes through `inf` or 0 on the way,
+  such as `diag([1e200, 1e200, 1e-200, 1e-200])`, gives its true value, 1.0, as NumPy's does.
+  `linalg.qr` of a column whose entries are below about 1e-162 or above 1e154 (1e-23 and 1e19
+  in `f32`) factors it instead of skipping it or giving NaN: its length is summed scaled by a
+  power of two, as LAPACK's is. `linalg.svd` and `svdvals` of a matrix above about 1e72 or
+  below 1e-72 (3e7 and 3e-8 in `f32`) scale it first, so their rotations no longer overflow or
+  lose digits. `linalg.eigh` and `eigvalsh`, real and complex, scale a matrix above 2⁴⁵⁸ or
+  below 2⁻⁴⁵⁸ (2³⁹ and 2⁻³⁹ in `f32`) the same way. Found by Neon's `linalg` oracle suite
+  (roadmap 1.9.192).
+- Fixed six `linalg` edge cases found by Neon's `linalg` oracle suite: `eig` and `eigvals` of a
+  matrix with an entry near the largest float no longer loop forever, and scale it first as
+  LAPACK does, so its eigenvalues are right; `eig` of a zero matrix
+  gives zero eigenvalues and the identity; `svd` of an empty matrix returns empty factors
+  instead of panicking, and its full `U` is orthonormal for every input; `svd` of a matrix
+  with an infinite or NaN entry raises `LinAlgError`; and `lu_solve` checks `lu` and `piv`
+  when `b` has no columns ([Linear algebra](docs/reference/linear-algebra.md), roadmap
+  1.9.141).
+- Fixed: `special.beta`, `binom` and `poch` at large negative non-whole arguments give the
+  value instead of −∞, 0 or NaN, and `eval_gegenbauer` at a negative α near ±1 keeps its
+  digits. Found by the 0.4.0 bug hunt
+  ([Orthogonal polynomials](docs/reference/special-integrals-and-polynomials.md#orthogonal-polynomials-and-spherical-harmonics),
+  roadmap 1.9.179 and 1.9.182).
+- Fixed: `fft`, `rfft` and the other transforms give a finite result for values near the largest
+  `f64` at a length with a prime factor above 23, such as 97 or 4099. Bluestein's algorithm
+  overflowed and gave NaN; it now scales such an input by a power of two (roadmap 1.9.183).
+- Fixed: a spline evaluated at `inf` or `-inf` gives its polynomial's limit instead of NaN.
+  `CubicSpline`, `PPoly`, `PchipInterpolator` and `Akima1DInterpolator` computed `inf - inf`
+  inside the piece. SciPy 1.18 returns NaN there; Baryon returns the limit, which is `inf` or
+  `-inf` by the sign of the highest non-zero coefficient, or that piece's constant
+  (roadmap 1.9.185).
+- Fixed: a number added into a `Fixed` element of an array listed in `accumulate=`, such as
+  `v[j] += 1.0` for a `Vec3`, adds into every lane. The build stopped with a clang error on
+  invalid LLVM IR. Found by Neon's bug scan
+  ([Parallel loops](docs/reference/parallel-loops.md), roadmap 1.9.140).
+- Fixed: a slice passed as an `InOut` argument no longer leaks its copy when a later argument
+  of the same call raises, as in `bump(x[1:20], fail(1))`. Found by the 0.4.0 bug scan
+  ([Slices](docs/reference/values-and-references.md#slices), roadmap 1.9.142).
+- Fixed: a `prange` loop that reuses a name an earlier `prange` loop assigned, such as a
+  second `for i in prange(n):`, runs its body. The second loop's body was left unreachable:
+  it crashed in a debug build and did nothing in a release build. Assigning such a name in
+  the later loop, `x = 2` then `x = 3`, no longer stops the build as a write to a shared
+  variable. Found by Neon's bug scan
+  ([Parallel loops](docs/reference/parallel-loops.md), roadmap 1.9.138).
 - Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
   or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
   next", though there is no next pass. A read after the loop is still the move error (roadmap
@@ -85,6 +128,19 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   signature raises `OSError` (roadmap 1.9.116); a damaged Zstandard frame listing 255 Huffman
   weights raises `OSError` (1.9.117); and `GzipFile.read(size)` and `LZMAFile.read(size)` with
   a `size` near the largest `int` read to the end (1.9.118, 1.9.119).
+- Fixed: FITS reading refuses what it cannot read yet instead of giving a wrong result, both
+  found by Neon's FITS oracle suite. `getdata` of a binary or ASCII table raises `OSError`
+  naming it, where it read the table's bytes as pixels (roadmap 1.9.126), and `getheader` of
+  a header that continues a string on `CONTINUE` cards raises `OSError`, where it gave the
+  string cut short ([Data files](docs/reference/data-files.md), roadmap 1.9.125).
+- Fixed six file reading and writing bugs, four found by Neon's oracle suites. An HDF5
+  dataset of `libver="latest"` that was never written, or has no values, reads as its fill
+  values instead of raising `OSError` (roadmap 1.9.129), and an index into an axis of length 0
+  says `empty dimension` as h5py does (1.9.130). A damaged HDF5 dataspace or NetCDF dimension
+  that claims billions of values raises `OSError` instead of running out of memory (1.9.107,
+  1.9.128). An empty text attribute is written to a classic NetCDF file as `netCDF4` writes
+  it (1.9.131), and `lzma.decompress` ignores a short tail after a stream that starts no other
+  stream, as Python does (1.9.124).
 - Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
   suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
   and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an
@@ -470,6 +526,32 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - A conditional argument, `a if c else b`, is checked branch by branch against the call's
   other arguments, so `take_two(a, a if c else b)` is the compile error `take_two(a, a)` is;
   before, it freed `a` twice (roadmap 1.9.111).
+- A value a call moves cannot be moved again by a call in a later argument of the same call:
+  `two(s, eats(s))` is a compile error; before, it freed `s` twice (roadmap 1.9.121).
+- `clip` with one bound gives the bound on a tie between `0.0` and `-0.0`, as NumPy does.
+- Moving one field out of an optional variable narrowed to its value, as in
+  `if ob is not None: lb = ob.label`, frees the struct's other fields; before, they leaked
+  (roadmap 1.9.105).
+- `fillna` with text, `names.fillna(f"?{n}")` or `df.fillna(s)`, no longer leaks the text,
+  and a variable passed to it can still be read after (roadmap 1.9.135).
+- `a.unchecked[i]` is the element `a[i]` to the exclusivity and parallel-loop checks:
+  `f(v[0], v.unchecked[0])` with an `InOut` parameter is now a compile error, where release
+  builds miscompiled it; `.unchecked` on a list is a compile error naming the type, where it
+  freed a string twice or failed with an internal message (roadmap 1.9.143 and 1.9.144).
+- The file of `with open(...) as f:` is held by its block: closing, moving or assigning `f`
+  in the block, or using it after, is a compile error; before, it freed the file twice or wrote
+  through freed memory (roadmap 1.9.190).
+- A bare `raise` after the `except` block moved its error, or a field of it, is the compile
+  error `raise e` gets; before, the caller's handler read freed memory. A bare `raise` after the
+  block assigns its error's name a new value is a compile error too, where it raised the new
+  value (roadmap 1.9.147).
+- A field reached through an embedded struct, `o.items` with `inner: Embed[Inner]`, is the same
+  place as `o.inner.items` to every check, so `grow(o.inner, o.items[4])` is a compile error
+  where it read freed memory (roadmap 1.9.148).
+- A class declared `Copy` may hold only copy types: a `str`, list or array field is a compile
+  error at the field, where it was freed twice. A type parameter is a copy type only when bounded
+  by `Copy`, `Number` or `Float`, so `[T: Copy]` is needed for an `Array[T, 1]` (roadmap 1.9.149
+  and 1.9.150).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

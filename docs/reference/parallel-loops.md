@@ -121,6 +121,19 @@ A variable assigned before the loop counts as shared even when the body assigns 
 `last = a[i]` with `last` assigned earlier is an error under rule 3. Give a value that belongs to
 one iteration a name first assigned inside the loop.
 
+"Assigned before the loop" means assigned on every path that reaches it. A name an earlier
+`prange` loop assigned inside its body is not, so a later loop may reuse it, its loop variable
+included: each loop's `i`, and each loop's `x = ...`, belong to its own iterations.
+
+```python
+for i in prange(n):
+    x = a[i] * 2.0
+    b[i] = x
+for i in prange(n):     # a new `i` and a new `x`, private to this loop
+    x = b[i] + 1.0
+    c[i] = x
+```
+
 ### Reproducible reductions
 
 Floating-point addition is not associative, so a parallel sum normally changes with the number of
