@@ -22,7 +22,10 @@ pub(super) fn matches(name: &str, program: &str, expected: &[(f64, f64)]) -> io:
         let value: f64 = line.parse().unwrap_or(f64::NAN);
         if want.is_nan() || want.is_infinite() {
             assert!(
-                value.is_nan() == want.is_nan() && (want.is_nan() || value == want),
+                value.is_nan() == want.is_nan()
+                    && (want.is_nan()
+                        || (value.is_infinite()
+                            && value.is_sign_negative() == want.is_sign_negative())),
                 "line {}: got {line}, expected {want}",
                 index + 1
             );
