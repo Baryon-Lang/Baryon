@@ -343,3 +343,27 @@ def main():
         ],
     )
 }
+
+/// `hyp1f1` with `b` near 0 runs its recurrence in b on levels b + n, so the last step's b is
+/// exact where M has its pole (roadmap 1.9.204).
+#[test]
+fn hyp1f1_near_zero_b() -> io::Result<()> {
+    let program = "\
+from special import hyp1f1
+
+
+def main():
+    print(hyp1f1(-62.35143752646923, -1.4464229469689834e-10, 41.36422139806024))
+    print(hyp1f1(63.510822113490576, -5.176284491141847e-12, -143.84063550902295))
+    print(hyp1f1(76.5, 5.204069166303253e-09, -95.14495157896644))
+";
+    matches(
+        "special-sweep-hyp1f1",
+        program,
+        &[
+            (-1.380_281_306_060_662_6e19, 1e-12),
+            (5.048_123_333_993_302_4e-20, 1e-12),
+            (7.470_324_684_014_950_3e-13, 1e-12),
+        ],
+    )
+}
