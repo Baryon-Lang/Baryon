@@ -242,6 +242,9 @@ ion.energy()    # ion.particle.energy()
 
 - The layout is the same as a plain field: `ion.m` is the same offset as `ion.particle.m`, so
   embedding costs nothing at run time.
+- `ion.m` and `ion.particle.m` are one place to every check: passing `ion.particle` as `InOut`
+  next to `ion.m` is the same error as next to `ion.particle.m`, and a field reached through an
+  embedded struct whose class has `__del__` cannot be moved out by either name.
 - A name the outer struct defines itself hides an embedded one. A name two embedded structs
   provide at the same depth is an error at the class. An embedded struct's own embedded fields are
   reached too, one depth further.

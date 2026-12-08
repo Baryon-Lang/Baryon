@@ -67,6 +67,9 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.array_attribute(node, base, name) {
             return ty;
         }
+        if name == "unchecked" {
+            return self.unchecked_elsewhere(node, base);
+        }
         if let Some(ty) = self.complex_attribute(node, base, name) {
             return ty;
         }
@@ -101,6 +104,24 @@ impl<'db> Body<'db> {
             Some(Member::Method { .. } | Member::Copy) => self.method_value(node, name),
             None => self.lowerer.unknown(),
         }
+    }
+
+    /// Reports `value.unchecked` on a value that is not an `Array` or a `Fixed`, such as a list:
+    /// unchecked access is for arrays only (the reference, "Unchecked access"). Before, the
+    /// attribute had no type, so a list's element read through it escaped the move and
+    /// exclusivity checks and freed a string twice (roadmap 1.9.143), and lowering failed with
+    /// messages about an unknown type (roadmap 1.9.144).
+    fn unchecked_elsewhere(&mut self, node: NodeId, base: Type<'db>) -> Type<'db> {
+        let message = format!("`{}` has no attribute `unchecked`", self.show(base));
+        self.lowerer.error(
+            node,
+            &message,
+            "not an array",
+            Some(
+                "`.unchecked` reads an element of an `Array` or a `Fixed` with no bounds check; \
+                 index anything else as usual, `xs[i]`",
+            ),
+        )
     }
 
     /// Reports the method `name` read as a value, `node`, such as `s.at` passed where a
