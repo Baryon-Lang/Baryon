@@ -157,8 +157,25 @@ impl<'db> Builder<'db> {
             );
             return Some(());
         }
-        if !self.is_copy(left_type) || !self.is_copy(right_type) {
-            self.unsupported(node, "`==` on optional values that are not copied");
+        // As for values that are not optional, numbers, `bool`s, enums and `str`s are compared
+        // so far, and a tuple or a `Copy` struct is not, though it is copied (roadmap 1.9.224).
+        let compared = |builder: &Self, ty: Type<'db>| {
+            builder.is_copy(ty)
+                && !matches!(
+                    ty.kind(builder.db),
+                    TypeKind::Tuple(_) | TypeKind::Struct(_)
+                )
+        };
+        if !compared(self, left_type) || !compared(self, right_type) {
+            let shown = if compared(self, left_type) {
+                right.ty
+            } else {
+                left.ty
+            };
+            self.unsupported(
+                node,
+                &format!("`==` on values of type `{}`", shown.display(self.db)),
+            );
             return None;
         }
         let common = self.common(left_type, right_type);
