@@ -124,6 +124,12 @@ The repository should look like someone obsessive built it, because someone did.
   programs under Valgrind on Linux. A new type that owns memory, or a new way to move or drop a
   value, gets a kind or a site in it. A bug it finds is listed in its `KNOWN` table with the fix's
   owner, and the fix deletes the entry.
+- Hunting for bugs is standard process ([Bug hunts](docs/bug-hunts.md)): fuzzing runs every
+  night under Valgrind; a short hunt follows a merged change to the ownership checker, code
+  generation or a language rule, and a library addition gets a run against the library it
+  follows; a full hunt runs at feature freeze, then again until a full pass is clean, before
+  every tag ([release checklist](docs/releasing.md)). Review is a gate, not a hunt. No hunt per
+  pull request, and no hunt while features still land.
 
 ## Rule 6: few dependencies
 
