@@ -19,6 +19,8 @@
 //! interleave. A failed write, such as to a closed pipe, is ignored: the program carries on, as
 //! one printing to `head` should.
 
+mod printable;
+
 use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -68,9 +70,10 @@ const STDERR: i32 = 2;
 const CAPTURE: i32 = 3;
 
 /// `text` as Python's `repr` writes a `str`: in single quotes, or in double quotes when it holds
-/// a single quote and no double quote, with the backslash, that quote, and each control
-/// character escaped as `\n`, `\r`, `\t` or `\xNN`. Other characters, accented letters
-/// included, are written as they are.
+/// a single quote and no double quote, with the backslash, that quote, and each character
+/// `str.isprintable` calls not printable escaped as `\n`, `\r`, `\t`, `\xNN`, `\uNNNN` or
+/// `\UNNNNNNNN`, the shortest that holds it. Other characters, accented letters included, are
+/// written as they are.
 pub(crate) fn quoted(text: &str) -> String {
     let quote = if text.contains('\'') && !text.contains('"') {
         '"'
@@ -88,8 +91,13 @@ pub(crate) fn quoted(text: &str) -> String {
                 written.push('\\');
                 written.push(character);
             }
-            _ if character.is_ascii_control() || ('\u{80}'..='\u{9f}').contains(&character) => {
-                let _ = write!(written, "\\x{:02x}", u32::from(character));
+            _ if !printable::is_printable(character) => {
+                let code = u32::from(character);
+                let _ = match code {
+                    0..0x100 => write!(written, "\\x{code:02x}"),
+                    0x100..0x1_0000 => write!(written, "\\u{code:04x}"),
+                    _ => write!(written, "\\U{code:08x}"),
+                };
             }
             _ => written.push(character),
         }
@@ -185,6 +193,14 @@ mod tests {
         assert_eq!(quoted("one\ntwo\tthree\r"), "'one\\ntwo\\tthree\\r'");
         assert_eq!(quoted("bell\u{7}"), "'bell\\x07'");
         assert_eq!(quoted("\u{7f}\u{85}"), "'\\x7f\\x85'");
+        // Python 3.13's `repr` of each: separators, format characters, spaces other than the
+        // space, a private-use and an unassigned code point.
+        assert_eq!(quoted("a\u{2028}b"), "'a\\u2028b'");
+        assert_eq!(
+            quoted("\u{a0}\u{ad}\u{200d}\u{2003}\u{feff}\u{e000}\u{10ffff}"),
+            "'\\xa0\\xad\\u200d\\u2003\\ufeff\\ue000\\U0010ffff'"
+        );
+        assert_eq!(quoted("é ü 中 😀 \u{301}"), "'é ü 中 😀 \u{301}'");
         assert_eq!(quoted("Ångström"), "'Ångström'");
         assert_eq!(quoted("a, b=1"), "'a, b=1'");
     }

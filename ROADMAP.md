@@ -293,7 +293,7 @@ the Fortran version, and edits in VS Code with live diagnostics; all four test s
 | 1.9.173 | One generic function instantiated with two same-named types from two modules fails in clang (issue #842) | 0.05 | — | Planned | — | — |
 | 1.9.174 | Truncate `u64(-0.5)` to 0 as `u8`, `u16` and `u32` do, where the `u64` bound check panicked (issue #843) | 0.05 | — | Done | Claude | [#PRNUM](https://github.com/Baryon-Lang/Baryon/pull/PRNUM) |
 | 1.9.175 | A `complex128` reduction in `prange` fails with "the LLVM backend does not compile values of type `complex128` yet" (issue #844) | 0.05 | — | Planned | — | — |
-| 1.9.176 | `print` of a list of `str` writes non-printable Unicode characters raw where Python escapes them (issue #845) | 0.05 | — | Planned | — | — |
+| 1.9.176 | Escape in a text's `repr` every character Python's `str.isprintable` calls not printable, as `\uNNNN` and the rest, so `print(["a\u2028b"])` prints what Python prints (issue #845) | 0.05 | — | Done | Claude | [#PRNUM](https://github.com/Baryon-Lang/Baryon/pull/PRNUM) |
 | 1.9.186 | `min()`/`max()` pick a different signed zero than NumPy when `0.0` and `-0.0` tie: document it (issue #855) | 0.05 | — | Planned | — | — |
 | 1.9.187 | Integer `/` and integer-to-float comparison above 2**53 differ from Python and are not listed in the differences (issue #856) | 0.05 | — | Planned | — | — |
 | 1.9.188 | An `f32` prints in positional form where NumPy uses exponent form (issue #857) | 0.05 | — | Planned | — | — |

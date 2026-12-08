@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a text printed inside a list, or named in an error, escapes every character
+  Python's `str.isprintable` calls not printable, such as U+2028, a no-break space or a
+  zero-width joiner, as `\u2028`, `\xa0` or `\u200d`, where it wrote them raw.
 - Fixed: `u64(-0.5)`, and any float between -1 and 0 converted to `u64`, gives 0 as it does
   for the other unsigned types, where it panicked.
 - Fixed: `fits.writeto` places `BSCALE` and `BZERO`, and `header[key] = value` a new card,
