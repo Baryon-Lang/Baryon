@@ -284,6 +284,48 @@ def main():
     .unwrap();
 }
 
+/// Loops after the first that reuse its names (roadmap 1.9.976): the loop variable `i`, the
+/// private `x` and the unpacked `p, q`. Lowering keyed each name by its first binding, in the
+/// first loop, so the second loop's body never set its own `i` and was left unreachable: it
+/// crashed in a debug build and did nothing in a release build. Assigning `x` again stopped
+/// the build as a write to a shared variable. `y`, assigned again between loops but only read
+/// inside them, stays shared.
+#[test]
+fn later_loops_reuse_the_names_of_earlier_ones() {
+    prints(
+        "prange-reuse",
+        "\
+def main():
+    a: Array[i64, 1] = Array.zeros(2, dtype=i64)
+    b: Array[i64, 1] = Array.zeros(2, dtype=i64)
+    for i in prange(1, accumulate=a):
+        a[0] += 2
+    for i in prange(1, accumulate=b):
+        b[0] += 3
+    s = 0
+    low = 100
+    for i in prange(3):
+        x = i * 2
+        p, q = i, i + 1
+        s += x + p * q
+    for i in prange(4):
+        x = i + 10
+        p, q = i + 1, 2
+        s += p * q
+        low = min(low, x)
+    y = 1
+    for i in prange(2):
+        s += y
+    y = 5
+    for i in prange(2):
+        s += y
+    print(a[0], b[0], s, low)
+",
+        "2 3 46 10\n",
+    )
+    .unwrap();
+}
+
 /// A `Callable` parameter called inside a `prange` body (roadmap 1.9.45): one received
 /// function, and two parameters of one signature that received different functions, one also
 /// copied into a local before the loop; and a local of `main` that holds a function. Each call in the outlined body is a direct call of the
