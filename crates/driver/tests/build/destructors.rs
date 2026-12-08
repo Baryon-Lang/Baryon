@@ -169,6 +169,93 @@ del moved
     .unwrap();
 }
 
+/// A value with a field stored in the same function, dropped where it is only maybe alive
+/// (roadmap 1.9.172): moved on one branch, first given a value inside an `if`, given a new one
+/// in a loop, and one level down. The field store made the field a path of its own, so the
+/// drop was split into field drops and `__del__` never ran.
+const STORED: &str = "\
+class Log(Struct):
+    name: str
+    lines: list[str]
+
+    def __del__(self: InOut[Self]):
+        print(\"flush\", self.name, len(self.lines))
+
+
+class Job(Struct):
+    log: Log
+    id: i64
+
+
+def archive(log: Owned[Log]):
+    print(\"archived\", log.name)
+
+
+def run(keep: bool):
+    log = Log(\"run.log\", [])
+    log.name = \"run-2.log\"
+    if keep:
+        archive(log)
+    print(\"end of run\")
+
+
+def branch(make: bool):
+    if make:
+        log = Log(\"b.log\", [])
+        log.name += \"!\"
+        print(\"made\", log.name)
+
+
+def again():
+    for k in range(2):
+        log = Log(f\"l{k}\", [])
+        log.name += \"+\"
+
+
+def nested(keep: bool):
+    job = Job(Log(\"j.log\", []), 1)
+    job.log.name += \"2\"
+    if keep:
+        archive(job.log)
+    print(\"end of nested\")
+
+
+def main():
+    run(False)
+    run(True)
+    branch(True)
+    branch(False)
+    again()
+    nested(False)
+    nested(True)
+";
+
+/// [`STORED`]: `__del__` runs once for every value, on every path.
+#[test]
+fn a_stored_field_keeps_del_on_a_maybe_alive_value() {
+    prints(
+        "destructors-stored",
+        STORED,
+        "\
+end of run
+flush run-2.log 0
+archived run-2.log
+flush run-2.log 0
+end of run
+made b.log!
+flush b.log! 0
+flush l0+ 0
+flush l1+ 0
+end of nested
+flush j.log2 0
+archived j.log2
+flush j.log2 0
+end of nested
+",
+    )
+    .unwrap();
+}
+
 /// An error from `__del__` is printed, then the program panics naming the class; values
 /// dropped after it never run theirs.
 #[test]

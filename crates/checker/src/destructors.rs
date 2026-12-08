@@ -10,7 +10,7 @@ use crate::embed::{self, Own};
 use crate::outline::{Base, Kind, outline};
 use database::{File, Package};
 use diagnostics::Diagnostic;
-use syntax::{Role, SyntaxKind};
+use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Mode, Nominal, TypeDb, TypeKind};
 
 /// The `__del__` method the struct `nominal`, a class of `package`, defines itself, whatever
@@ -124,6 +124,15 @@ pub(crate) fn check(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagno
                      `__del__` (decision 0063)",
                 ),
             );
+        } else if let Some(target) = assigns_self(tree, text, definition) {
+            diagnostics.push(
+                Diagnostic::error("`__del__` cannot assign `self` a new value")
+                    .with_primary(tree.span(target), "assigned here")
+                    .with_note(
+                        "the old value would be dropped and run `__del__` again; change \
+                         `self`'s fields instead (decision 0063)",
+                    ),
+            );
         } else if !class.type_parameters.is_empty() {
             diagnostics.push(
                 Diagnostic::error(format!(
@@ -138,4 +147,46 @@ pub(crate) fn check(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagno
         }
     }
     diagnostics
+}
+
+/// A target in the body of `definition`, a `__del__`, that assigns the name `self`
+/// whole: by `=`, an annotated or augmented assignment, or a `for` loop, alone or inside a
+/// tuple or list of targets. Assigning `self` drops its old value, which runs `__del__` again
+/// and recurses until the stack overflows (roadmap 1.9.153). A function or class nested in the
+/// body has a `self` of its own and is not looked into.
+fn assigns_self(tree: &SyntaxTree, text: &str, definition: NodeId) -> Option<NodeId> {
+    let mut stack: Vec<NodeId> = tree.children_with(definition, Role::Body).collect();
+    while let Some(node) = stack.pop() {
+        match tree.kind(node) {
+            SyntaxKind::FunctionDefinition | SyntaxKind::ClassDefinition | SyntaxKind::Lambda => {
+                continue;
+            }
+            SyntaxKind::Assign
+            | SyntaxKind::AnnotatedAssign
+            | SyntaxKind::AugmentedAssign
+            | SyntaxKind::For => {
+                let found = tree
+                    .children_with(node, Role::Target)
+                    .find_map(|target| names_self(tree, text, target));
+                if found.is_some() {
+                    return found;
+                }
+            }
+            _ => {}
+        }
+        stack.extend(tree.children(node));
+    }
+    None
+}
+
+/// `target` itself when it is the name `self`, or the first such name in a tuple or list of
+/// targets.
+fn names_self(tree: &SyntaxTree, text: &str, target: NodeId) -> Option<NodeId> {
+    match tree.kind(target) {
+        SyntaxKind::Name => (tree.text(target, text) == "self").then_some(target),
+        SyntaxKind::Tuple | SyntaxKind::List => tree
+            .children(target)
+            .find_map(|item| names_self(tree, text, item)),
+        _ => None,
+    }
 }

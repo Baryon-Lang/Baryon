@@ -127,6 +127,9 @@ impl<'db> Function<'_, '_, 'db> {
                 .map_err(|_| Unsupported::new("a function that raises this many errors"))?;
             let (payload, _) = self.error_payload(&error, fallible, position)?;
             self.report(&payload, ty)?;
+            // The error is dropped once printed, so it is freed before the program ends
+            // (roadmap 1.9.977).
+            self.drop_value(&payload, ty)?;
             self.exit(1);
         }
         Ok(())

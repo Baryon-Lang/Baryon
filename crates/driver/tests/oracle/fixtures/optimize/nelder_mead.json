@@ -1,0 +1,796 @@
+{
+  "cases": {
+    "1d_adaptive": {
+      "final_simplex": {
+        "hex": "0000c0feffff0b40000098ffffff0b40",
+        "len": 2,
+        "shape": [
+          2,
+          1
+        ]
+      },
+      "final_values": {
+        "hex": "00000000000000400000000000000040",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "fun": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 44,
+      "nit": 22,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "0000c0feffff0b40",
+        "len": 1,
+        "shape": [
+          1
+        ]
+      }
+    },
+    "1d_plain": {
+      "final_simplex": {
+        "hex": "0a00000000000c40275a643bdfff0b40",
+        "len": 2,
+        "shape": [
+          2,
+          1
+        ]
+      },
+      "final_values": {
+        "hex": "0000000000000040bd37860000000040",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "fun": {
+        "hex": "0000000000000040",
+        "val": "2.0"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 56,
+      "nit": 28,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "0a00000000000c40",
+        "len": 1,
+        "shape": [
+          1
+        ]
+      }
+    },
+    "beale": {
+      "final_simplex": {
+        "hex": "b663edffffff0740080934000000e03fa7692affffff074096cf28feffffdf3f06f5e50000000840ac9acb000000e03f",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "d0e23ddf76325c3ca0371b8885b25f3c4062299e0c38623c",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "d0e23ddf76325c3c",
+        "val": "6.1142771278625556e-18"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 162,
+      "nit": 84,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "b663edffffff0740080934000000e03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "booth": {
+      "final_simplex": {
+        "hex": "a9b7e95b1300f03fd998d90feeff07404c30e538b1ffef3f124a087a1000084000874dfefbffef3f5eb069da0c000840",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "4056a8394582253e4c64337d24e6253ec6362aa354c0263e",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "4056a8394582253e",
+        "val": "2.5039618826825238e-09"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 132,
+      "nit": 67,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "a9b7e95b1300f03fd998d90feeff0740",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "bowl5_adaptive": {
+      "final_simplex": {
+        "hex": "60cac3ba0644e33f93783b4b112af03f535621e99e02f83f20accf33b6faff3fc0528d5919cf0340ae9875a9ef43e33f8b731364142af03f19022d27a702f83f36d43453b4faff3fc2dd59911ccf03408dd4db070044e33f7c4a22830a2af03f188ae76c9d02f83fed0ff38ebefaff3f310742a71bcf03404b3d03c4f543e33fcec836820f2af03f67862d309c02f83f1e24226aaffaff3f879074f01acf0340e43da0bbfe43e33f6240d6c7182af03fe37f2baf9902f83f782301ecb9faff3fbc7a58b81ccf0340b1a63e5e1b44e33f8aac67c3132af03fdec4c8c09a02f83f14496803bbfaff3f5291660c1fcf0340",
+        "len": 30,
+        "shape": [
+          6,
+          5
+        ]
+      },
+      "final_values": {
+        "hex": "f4fd143136fccd3f3c16613136fccd3faa1d6f3136fccd3f78796f3136fccd3f44f57c3136fccd3fce67813136fccd3f",
+        "len": 6,
+        "shape": [
+          6
+        ]
+      },
+      "fun": {
+        "hex": "f4fd143136fccd3f",
+        "val": "0.23425938984472305"
+      },
+      "message": "Maximum number of function evaluations has been exceeded.",
+      "nfev": 1000,
+      "nit": 574,
+      "status": 1,
+      "success": false,
+      "x": {
+        "hex": "60cac3ba0644e33f93783b4b112af03f535621e99e02f83f20accf33b6faff3fc0528d5919cf0340",
+        "len": 5,
+        "shape": [
+          5
+        ]
+      }
+    },
+    "bowl5_plain": {
+      "final_simplex": {
+        "hex": "2411494c6945f0bf508a9d7d05f6edbf0453a6f32a06ef3ff282a89f75df0040fc030ae52ad8fe3f92a52bf64cabf0bfba29513f108defbf84ead405c23bf03f88c6dfcbb1a1ff3f0a68f2fd5b86ff3f209f114ea9c4edbfe82b20fed813f0bf40155186544df13fdebb89b70dcd0040d4cb3b7b10cefe3fd6fcf6cdf45ff0bf7c636c10cb85efbfc2ea97f34618f13f786bfd397895ff3f202b154d9490fe3f58d5416608b7f0bff0f2c5dd9685efbff01126250527f03f364fc443ec3b004014e84ef11119ff3f08c7d750c58bf0bf9ccd4ec449ebefbf645d7a42e950ef3fd0d62b1978d200400c723f12d8c8ff3f",
+        "len": 30,
+        "shape": [
+          6,
+          5
+        ]
+      },
+      "final_values": {
+        "hex": "9897850d6c242b407647ac7c65382b40d6d9d684ff502b401060014389862b40baabc63523982b40fc36675c3f9c2b40",
+        "len": 6,
+        "shape": [
+          6
+        ]
+      },
+      "fun": {
+        "hex": "9897850d6c242b40",
+        "val": "13.57113687759174"
+      },
+      "message": "Maximum number of function evaluations has been exceeded.",
+      "nfev": 1000,
+      "nit": 627,
+      "status": 1,
+      "success": false,
+      "x": {
+        "hex": "2411494c6945f0bf508a9d7d05f6edbf0453a6f32a06ef3ff282a89f75df0040fc030ae52ad8fe3f",
+        "len": 5,
+        "shape": [
+          5
+        ]
+      }
+    },
+    "himmelblau": {
+      "final_simplex": {
+        "hex": "e414f0e607000840cce3f4ecd9ffff3fe859c58c0200084001140e1112000040c7e09f9af5ff0740bc09a0bbe2ffff3f",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "b1e0cd62af56553e6e4a0083de365a3e10ec52e7dfdc643e",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "b1e0cd62af56553e",
+        "val": "1.9873132628645527e-08"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 86,
+      "nit": 44,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "e414f0e607000840cce3f4ecd9ffff3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "init_simplex_adaptive_args": {
+      "final_simplex": {
+        "hex": "5d1357661300f83f2432fc5a1d00024028fa4539f8fff73fe4cd2ca0f6ff01409e8df632f4fff73fa0609bcdebff0140",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "5ebbcc4ea556f83df366f2f86955113e11a34e0a2ba3153e",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "5ebbcc4ea556f83d",
+        "val": "3.541712052105208e-10"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 134,
+      "nit": 74,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "5d1357661300f83f2432fc5a1d000240",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "matyas": {
+      "final_simplex": {
+        "hex": "4f11e5aa9809f83e27580d44e450f13ec34d8375826504bf68deb0d14e8b0abf909e85e81673cf3eacb60203b9cef93e",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "a80e89724f65bc3d90dbc548917bdf3d9e9c6711970fe03d",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "a80e89724f65bc3d",
+        "val": "2.5825778285413044e-11"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 105,
+      "nit": 54,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "4f11e5aa9809f83e27580d44e450f13e",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "maxfev_one": {
+      "final_simplex": {
+        "hex": "00000000000000000000000000000000fca9f1d24d62303f00000000000000000000000000000000fca9f1d24d62303f",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "0000000000805240000000000000f07f000000000000f07f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "0000000000805240",
+        "val": "74.0"
+      },
+      "message": "Maximum number of function evaluations has been exceeded.",
+      "nfev": 1,
+      "nit": 1,
+      "status": 1,
+      "success": false,
+      "x": {
+        "hex": "00000000000000000000000000000000",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "maxfev_only": {
+      "final_simplex": {
+        "hex": "96716d171700f03fea3f47452c00f03f1e926420f6ffef3f6d651158e5ffef3f4e2dc86dcdffef3f4a7d1bbd9fffef3f",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "5233989825190c3e848f3e490d07133eaf1da170b24a133e",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "5233989825190c3e",
+        "val": "8.177661197416674e-10"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 159,
+      "nit": 85,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "96716d171700f03fea3f47452c00f03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "maxfev_zero": {
+      "final_simplex": {
+        "hex": "000000000000f03fcdccccccccccf03f",
+        "len": 2,
+        "shape": [
+          2,
+          1
+        ]
+      },
+      "final_values": {
+        "hex": "000000000000f07f000000000000f07f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "fun": {
+        "hex": "000000000000f07f",
+        "val": "inf"
+      },
+      "message": "Maximum number of function evaluations has been exceeded.",
+      "nfev": 0,
+      "nit": 1,
+      "status": 1,
+      "success": false,
+      "x": {
+        "hex": "000000000000f03f",
+        "len": 1,
+        "shape": [
+          1
+        ]
+      }
+    },
+    "maxiter_one": {
+      "final_simplex": {
+        "hex": "0000000000000000fca9f1d24d62303ffca9f1d24d62303f000000000000000000000000000000000000000000000000",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "61376c5b647f5240520ababd747f52400000000000805240",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "61376c5b647f5240",
+        "val": "73.9905003125"
+      },
+      "message": "Maximum number of iterations has been exceeded.",
+      "nfev": 3,
+      "nit": 1,
+      "status": 2,
+      "success": false,
+      "x": {
+        "hex": "0000000000000000fca9f1d24d62303f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "maxiter_only": {
+      "final_simplex": {
+        "hex": "96716d171700f03fea3f47452c00f03f1e926420f6ffef3f6d651158e5ffef3f4e2dc86dcdffef3f4a7d1bbd9fffef3f",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "5233989825190c3e848f3e490d07133eaf1da170b24a133e",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "5233989825190c3e",
+        "val": "8.177661197416674e-10"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 159,
+      "nit": 85,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "96716d171700f03fea3f47452c00f03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "maxiter_zero": {
+      "final_simplex": {
+        "hex": "0000000000000000fca9f1d24d62303ffca9f1d24d62303f000000000000000000000000000000000000000000000000",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "61376c5b647f5240520ababd747f52400000000000805240",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "61376c5b647f5240",
+        "val": "73.9905003125"
+      },
+      "message": "Maximum number of iterations has been exceeded.",
+      "nfev": 3,
+      "nit": 1,
+      "status": 2,
+      "success": false,
+      "x": {
+        "hex": "0000000000000000fca9f1d24d62303f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "nan_vertex": {
+      "final_simplex": {
+        "hex": "000000000000f03f0000000000000000000000000000f23f000000000000d0bf000000000000e03f0000000000000000",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "0000000000000000000000000000b43f000000000000d03f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      },
+      "message": "Maximum number of iterations has been exceeded.",
+      "nfev": 9,
+      "nit": 3,
+      "status": 2,
+      "success": false,
+      "x": {
+        "hex": "000000000000f03f0000000000000000",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "powell_4d": {
+      "final_simplex": {
+        "hex": "3f20ae1a6250d7be9853a310b5a6a23ec43cdbb71b73cdbe0488a9751f73cdbeb187ae56c42fd8beb379a6d76f59a33ed4b7bc90cdb7d1be8895cbacceb7d1bec98f45465c56d5bec2107097d811a13eeaf86fe36ac7d1beb5f6fc8b6ac7d1be685094b4bf78d9be9c854edca460a43e889fdffc1d7ad0be36c08c04167ad0be0af70329ea84d3be029c3146303b9f3ea0b02e7945fdd1be4a2865a548fdd1be",
+        "len": 20,
+        "shape": [
+          5,
+          4
+        ]
+      },
+      "final_values": {
+        "hex": "6f6581806d7eb13b592b1dffbfbbc13b92cdc8155527c53b1311da552fffcc3b31bdc22432e1cd3b",
+        "len": 5,
+        "shape": [
+          5
+        ]
+      },
+      "fun": {
+        "hex": "6f6581806d7eb13b",
+        "val": "3.704468602974507e-21"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 761,
+      "nit": 461,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "3f20ae1a6250d7be9853a310b5a6a23ec43cdbb71b73cdbe0488a9751f73cdbe",
+        "len": 4,
+        "shape": [
+          4
+        ]
+      }
+    },
+    "rosen_zero_neg": {
+      "final_simplex": {
+        "hex": "9e57e5b3ffffef3f93b3e36effffef3f86d8ef5d0000f03faa9bc1bc0000f03fb71785560000f03f9e7ec8ba0000f03f",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "41f0dd84cb26253d93130cae0163413dec11c9506dc1593d",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "41f0dd84cb26253d",
+        "val": "3.757268798961434e-14"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 218,
+      "nit": 114,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "9e57e5b3ffffef3f93b3e36effffef3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "shrink_mid_maxfev": {
+      "final_simplex": {
+        "hex": "00000000000000000000000000000000000000000000e03f00000000000000000000000000000000000000000000e03f",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "0000000000000000000000000000e03f0000000000000c40",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      },
+      "message": "Maximum number of function evaluations has been exceeded.",
+      "nfev": 6,
+      "nit": 1,
+      "status": 1,
+      "success": false,
+      "x": {
+        "hex": "00000000000000000000000000000000",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "shrink_step": {
+      "final_simplex": {
+        "hex": "0000000000000000000000000000e0bf000000000000d0bf000000000000c0bf000000000000b0bf000000000000c4bf",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "000000000000d0bf000000000000ccbf000000000040cbbf",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "000000000000d0bf",
+        "val": "-0.25"
+      },
+      "message": "Maximum number of iterations has been exceeded.",
+      "nfev": 14,
+      "nit": 6,
+      "status": 2,
+      "success": false,
+      "x": {
+        "hex": "0000000000000000000000000000e0bf",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "tol_fatol_prec": {
+      "final_simplex": {
+        "hex": "7fc1066a3b00f03f7a347a75cdff074098db9c0829ffef3fb8a11ecc330008405bef22071400f03fa2f5061419000840",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "642194c52335543efd1eab533ed2553ea8a9adc10917563e",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "642194c52335543e",
+        "val": "1.8819772716817923e-08"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 126,
+      "nit": 64,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "7fc1066a3b00f03f7a347a75cdff0740",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "tol_xatol_prec": {
+      "final_simplex": {
+        "hex": "144b75000000f03f669d1a00000008408cf134fcffffef3f14b1d500000008402626d1010000f03f8aabcafeffff0740",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "00e17e523b39803c40a38a30b65c9a3c00faefc0eb28a53c",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "00e17e523b39803c",
+        "val": "2.8143392886420635e-17"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 188,
+      "nit": 96,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "144b75000000f03f669d1a0000000840",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "trans_bowl": {
+      "final_simplex": {
+        "hex": "a05747a5db31f93fa1e6529fb9bcf3bf91375ea5db31f93f67a67b9fb9bcf3bfcc3158a5db31f93fe3955e9fb9bcf3bf",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "be2c3d9e972ae03fbf2c3d9e972ae03fc02c3d9e972ae03f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "be2c3d9e972ae03f",
+        "val": "0.5051992502789273"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 180,
+      "nit": 91,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "a05747a5db31f93fa1e6529fb9bcf3bf",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "wood_4d_adaptive": {
+      "final_simplex": {
+        "hex": "78dc77510000f03f6d3254a80000f03f245a9868ffffef3fc828a8adfeffef3fb261875c0000f03f8f2d65b00000f03fb6b3ed3fffffef3fbd9e675ffeffef3f3e2770140000f03f135ffb3d0000f03f90834082ffffef3fca389005ffffef3f9e92111dffffef3f02449935feffef3fc10272890000f03f50b1221e0100f03fe11a9c92ffffef3ffdda2132ffffef3fed504f1d0000f03feafdc5210000f03f",
+        "len": 20,
+        "shape": [
+          5,
+          4
+        ]
+      },
+      "final_values": {
+        "hex": "1e38fd9a52e56a3d988aee3f8c0e723dfaceeff22091763d527c3a3a990e793d331e5e7efea77b3d",
+        "len": 5,
+        "shape": [
+          5
+        ]
+      },
+      "fun": {
+        "hex": "1e38fd9a52e56a3d",
+        "val": "7.644243768474897e-13"
+      },
+      "message": "Maximum number of function evaluations has been exceeded.",
+      "nfev": 800,
+      "nit": 467,
+      "status": 1,
+      "success": false,
+      "x": {
+        "hex": "78dc77510000f03f6d3254a80000f03f245a9868ffffef3fc828a8adfeffef3f",
+        "len": 4,
+        "shape": [
+          4
+        ]
+      }
+    }
+  }
+}

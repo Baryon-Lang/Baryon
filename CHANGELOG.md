@@ -18,6 +18,13 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   weights of `roots_gegenbauer` and `roots_jacobi` at large parameters, which were 0, NaN or
   ∞. Found by the 0.4.0 bug hunt
   ([Special functions](docs/reference/special-functions.md), roadmap 1.9.196 to 1.9.205).
+- Fixed: an integer array in `prange(..., accumulate=a)` totals exactly. Subtracting from an
+  unsigned array, `a[i] -= 1`, wrapped each chunk's change below zero and panicked with an
+  integer overflow in both builds, and a signed array's running change could not pass its
+  type's range. Each chunk now keeps its changes in the signed type one width wider, so only a
+  total outside the element's type is an overflow, reported at the loop. Found by Neon's bug
+  scan
+  ([Parallel loops](docs/reference/parallel-loops.md#adding-into-shared-arrays), roadmap 1.9.193).
 - Fixed: a compound assignment that reads one element of the array it changes, such as
   `a /= a[0]` to normalise a vector, reads it before the array changes. It read the element
   again after changing it, so `a /= a[0]` on `[2.0, 4.0, 6.0]` gave `[1. 4. 6.]`. Found by
@@ -80,6 +87,21 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a slice passed as an `InOut` argument no longer leaks its copy when a later argument
   of the same call raises, as in `bump(x[1:20], fail(1))`. Found by the 0.4.0 bug scan
   ([Slices](docs/reference/values-and-references.md#slices), roadmap 1.9.142).
+- Fixed: an error that ends `main` is freed after it is printed. Its heap payload, such as an
+  `OSError`'s text, was lost at the exit. Found by Neon's bug scan
+  ([Errors](docs/reference/errors.md), roadmap 1.9.194).
+- Changed: `self = ...` inside `__del__` is a compile error, "`__del__` cannot assign `self` a
+  new value". Dropping the old value ran `__del__` again until the stack overflowed (card 104,
+  [decision 0063](docs/decisions/0063-drop-hooks.md), roadmap 1.9.153).
+- Fixed: `__del__` runs for a value whose field was stored in the same function and which is
+  dropped where it is only maybe alive, such as a `log` renamed with `log.name = ...` and then
+  handed off on one branch only. Its fields were freed but `__del__` was skipped
+  ([Values and references](docs/reference/values-and-references.md), roadmap 1.9.172).
+- Fixed: a function that changes a read-only parameter of a `Copy` struct type, such as
+  `p.x -= 1` on `p: Pt`, changes its own copy. It changed the caller's value in a debug build,
+  and a release build could read a loop's condition once and never end. The parameter is now
+  copied on entry when the function changes it; one only read is still passed by pointer
+  ([Values and references](docs/reference/values-and-references.md), roadmap 1.9.161).
 - Fixed: a `prange` loop that reuses a name an earlier `prange` loop assigned, such as a
   second `for i in prange(n):`, runs its body. The second loop's body was left unreachable:
   it crashed in a debug build and did nothing in a release build. Assigning such a name in

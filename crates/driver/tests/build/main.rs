@@ -28,6 +28,7 @@ mod bsplines;
 mod builtins;
 mod bz2;
 mod calls_side_by_side;
+mod changed_parameters;
 mod chosen_rows;
 mod chosen_stores;
 mod clang;

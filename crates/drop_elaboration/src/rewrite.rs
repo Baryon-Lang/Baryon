@@ -309,7 +309,10 @@ impl<'db> Decider<'_, 'db> {
             .paths
             .strictly_under(place)
             .any(|path| state.maybe_uninit[path]);
-        let fields = if partly_moved {
+        // A struct whose class has `__del__` is never split into field drops: its drop runs
+        // `__del__`, and the checker lets no field move out of one, so a field that looks
+        // moved is only uninitialised where the whole value is (roadmap 1.9.172).
+        let fields = if partly_moved && !self.destroys(place) {
             self.fields(place)
         } else {
             None
@@ -332,6 +335,20 @@ impl<'db> Decider<'_, 'db> {
 
     /// The field types of the struct or tuple at `place`, or `None` if it holds neither.
     fn fields(&self, place: &Place) -> Option<Vec<Type<'db>>> {
+        self.parts(self.place_type(place)?)
+    }
+
+    /// Whether the value at `place` is a struct whose class has `__del__`.
+    fn destroys(&self, place: &Place) -> bool {
+        self.place_type(place)
+            .is_some_and(|ty| match ty.kind(self.db) {
+                TypeKind::Struct(nominal) => (self.destructor)(nominal),
+                _ => false,
+            })
+    }
+
+    /// The type of the value at `place`, a local and field steps, or `None` past any other step.
+    fn place_type(&self, place: &Place) -> Option<Type<'db>> {
         let mut ty = self.locals.get(place.local.index())?.ty;
         for projection in &place.projections {
             let Projection::Field(position) = projection else {
@@ -339,7 +356,7 @@ impl<'db> Decider<'_, 'db> {
             };
             ty = *self.parts(ty)?.get(*position as usize)?;
         }
-        self.parts(ty)
+        Some(ty)
     }
 
     /// The field types of a struct, or the item types of a tuple.

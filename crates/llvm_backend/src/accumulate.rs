@@ -16,7 +16,11 @@
 //! In the body, an [`Accumulate`](mir::StatementKind::Accumulate) finds the element's row-major
 //! position from the indices and the lengths, then the address of each of its scalars in the
 //! chunk's copy, and adds there with the arithmetic of `+=`. A `Fixed` element is added lane by
-//! lane. The address comes from the chunk's block table without a call when the block exists:
+//! lane. The copy holds changes: an integer's change is the signed integer one width wider, so an
+//! unsigned change can be negative and a running change can pass the element's range; the value is
+//! extended before the add. An integer add checks for overflow of the change, or wraps in a release
+//! build (decision 0030); the runtime checks the result against the array's type when it adds the
+//! changes in. The address comes from the chunk's block table without a call when the block exists:
 //! the scalar's byte position, shifted by [`BLOCK_BYTES`], indexes the table, and the rest is the
 //! offset in the block. Otherwise, on the chunk's first add into a block, it calls
 //! `baryon_rt_accumulator_slot`, which makes the block, and `baryon_rt_accumulator_table` to keep
@@ -25,8 +29,9 @@
 
 use crate::Unsupported;
 use crate::function::Function;
+use crate::panic::Failure;
 use crate::ty::Number;
-use mir::{AccumulateOperator, Operand, Place, Projection};
+use mir::{AccumulateOperator, BinaryOperator, Check, Operand, Place, Projection};
 use std::fmt::Write as _;
 use types::{Type, TypeKind};
 
@@ -75,7 +80,10 @@ struct Scalars {
     number: Number,
     /// The scalar's LLVM type.
     llvm: String,
-    /// The scalar's size in bytes.
+    /// The LLVM type of a change to one scalar in a chunk's copy: for an integer the signed
+    /// integer one width wider, as the runtime's copies hold it, for a float the float's own.
+    change: String,
+    /// The size in bytes of a change in a chunk's copy.
     bytes: u64,
     /// The lengths of a `Fixed` element, outermost first; empty for a number.
     shape: Vec<u64>,
@@ -98,9 +106,10 @@ impl<'db> Function<'_, '_, 'db> {
             _ => (element, Vec::new()),
         };
         let (number, llvm) = self.scalar(scalar)?;
-        let bytes = match number {
-            Number::Integer { bits, .. } | Number::Float(bits) => u64::from(bits / 8),
-            Number::Bool => 1,
+        let (change, bytes) = match number {
+            Number::Integer { bits, .. } => (format!("i{}", 2 * bits), u64::from(bits / 4)),
+            Number::Float(bits) => (llvm.clone(), u64::from(bits / 8)),
+            Number::Bool => (llvm.clone(), 1),
         };
         let kind = match number {
             Number::Integer { bits, signed } => {
@@ -121,6 +130,7 @@ impl<'db> Function<'_, '_, 'db> {
             kind,
             number,
             llvm,
+            change,
             bytes,
             shape,
         })
@@ -259,22 +269,66 @@ impl<'db> Function<'_, '_, 'db> {
         let table_field = self.emit(&format!(
             "getelementptr inbounds {view_type}, ptr {view}, i32 0, i32 3"
         ));
-        let llvm = &scalars.llvm;
-        let instruction = match (scalars.number, operator) {
-            (Number::Float(_), AccumulateOperator::Add) => "fadd",
-            (Number::Float(_), AccumulateOperator::Subtract) => "fsub",
-            (_, AccumulateOperator::Add) => "add",
-            (_, AccumulateOperator::Subtract) => "sub",
-        };
+        let change = &scalars.change;
         for (lane, scalar) in lane_values {
             let index = self.emit(&format!("add i64 {first}, {lane}"));
             let slot =
                 self.scalar_address(&index, scalars.bytes, &table_field, &accumulator, &chunk);
-            let current = self.emit(&format!("load {llvm}, ptr {slot}"));
-            let sum = self.emit(&format!("{instruction} {llvm} {current}, {scalar}"));
-            self.line(&format!("store {llvm} {sum}, ptr {slot}"));
+            let current = self.emit(&format!("load {change}, ptr {slot}"));
+            let scalar = match scalars.number {
+                Number::Integer { signed, .. } => {
+                    let extend = if signed { "sext" } else { "zext" };
+                    self.emit(&format!("{extend} {} {scalar} to {change}", scalars.llvm))
+                }
+                _ => scalar,
+            };
+            let sum = self.add_change(scalars.number, operator, change, &current, &scalar);
+            self.line(&format!("store {change} {sum}, ptr {slot}"));
         }
         Ok(())
+    }
+
+    /// `current` plus or minus `value`, both of the change type `llvm`: float arithmetic for a
+    /// float, otherwise signed integer arithmetic that panics on overflow, or wraps in a release
+    /// build, as the body's own `+=` does (decision 0030).
+    fn add_change(
+        &mut self,
+        number: Number,
+        operator: AccumulateOperator,
+        llvm: &str,
+        current: &str,
+        value: &str,
+    ) -> String {
+        let (operation, binary) = match operator {
+            AccumulateOperator::Add => ("add", BinaryOperator::Add),
+            AccumulateOperator::Subtract => ("sub", BinaryOperator::Subtract),
+        };
+        if matches!(number, Number::Float(_)) {
+            return self.emit(&format!("f{operation} {llvm} {current}, {value}"));
+        }
+        if self.constants.wraps {
+            return self.emit(&format!("{operation} {llvm} {current}, {value}"));
+        }
+        let name = format!("llvm.s{operation}.with.overflow.{llvm}");
+        self.declare(
+            &name,
+            &format!("declare {{ {llvm}, i1 }} @{name}({llvm}, {llvm})"),
+        );
+        let pair = self.emit(&format!(
+            "call {{ {llvm}, i1 }} @{name}({llvm} {current}, {llvm} {value})"
+        ));
+        let overflowed = self.emit(&format!("extractvalue {{ {llvm}, i1 }} {pair}, 1"));
+        let failure = match self.failure(&Check::NoOverflow(binary)) {
+            Ok(failure) => failure,
+            Err(_) => Failure::Message("integer overflow".to_owned()),
+        };
+        let failed = self.failure_block(&failure);
+        let fine = self.fresh_block();
+        self.line(&format!(
+            "br i1 {overflowed}, label %{failed}, label %{fine}"
+        ));
+        self.line_label(&fine);
+        self.emit(&format!("extractvalue {{ {llvm}, i1 }} {pair}, 0"))
     }
 }
 
