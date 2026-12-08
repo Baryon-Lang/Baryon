@@ -14,7 +14,7 @@ options are `--release`, `--blas`, `--timings`, `-k` for `test` and `--run` for 
 | [`baryon watch [--release] [--blas] [--run] <directory> <output>`](#baryon-watch) | Builds the package, then rebuilds it each time a file is saved |
 | [`baryon doc <directory> <output>`](#baryon-doc) | Writes the package's documentation as Markdown |
 | [`baryon lsp`](#baryon-lsp) | Runs the language server an editor talks to |
-| `baryon --version` | Prints the release, such as `baryon 0.3.0`; put it in a bug report |
+| `baryon --version` | Prints the release, such as `baryon 0.4.0`; put it in a bug report |
 | `baryon --help` | Prints the usage line |
 
 ## Installing
