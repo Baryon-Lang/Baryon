@@ -13,11 +13,7 @@ use std::fs;
 use std::process::Command;
 
 /// Known mismatches in `stats_scalar_and_cov_match_oracle`.
-const KNOWN_STATS: &[KnownMismatch] = &[KnownMismatch {
-    case: "med.neg_zeros_even",
-    roadmap: "1.9.852",
-    summary: "stats.median preserves -0.0 where NumPy median reduces through mean to +0.0",
-}];
+const KNOWN_STATS: &[KnownMismatch] = &[];
 
 /// Known mismatches in `histogram_matches_oracle`.
 const KNOWN_HISTOGRAM: &[KnownMismatch] = &[];

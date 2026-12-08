@@ -8,9 +8,11 @@ from math import cos, pi, sin
 
 
 def transform_2d(x: Array[complex128, 2], sign: f64) -> Array[complex128, 2]:
-    """The unscaled transform of each row of `x`, then of each column of the result."""
+    """The unscaled transform of each row of `x`, then of each column of the result. Either
+    length 0 panics, as NumPy raises, though a `(0, 0)` array has no line to transform."""
     rows = x.shape[0]
     columns = x.shape[1]
+    assert rows > 0 and columns > 0, "an FFT needs at least one point"
     result = Array.zeros((rows, columns), complex128)
     for i in range(rows):
         row = Array.zeros(columns, complex128)

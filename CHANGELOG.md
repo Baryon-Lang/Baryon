@@ -9,6 +9,11 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `fft2` and `ifft2` of a `(0, 0)` array, and `fftn` and `ifftn` of an array with two
+  or more axes of length 0, panic as the reference says an empty array does, where NumPy
+  raises `ValueError`; they returned an empty result. `stats.median` gives `0.0` where the
+  middle is `-0.0`, as `numpy.median` does. Found by Neon's oracle suites (roadmap 1.9.218 to
+  1.9.220).
 - Fixed: `print(frame)` lays out a column that may hold `None` as pandas 3.0 does. Each
   integer gets a space in front even when it has a minus sign, so `-264` takes five places
   and the row of dots is `...` where it was `..`, and a float cell longer than 50 characters,

@@ -10,38 +10,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// Known mismatches in `fft_invalid_inputs_panic`.
-const KNOWN_FFT_PANICS: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "fft2_0x0",
-        roadmap: "1.9.850",
-        summary: "transform_2d runs 0 row/col loops on (0, 0) instead of panicking",
-    },
-    KnownMismatch {
-        case: "ifft2_0x0",
-        roadmap: "1.9.850",
-        summary: "transform_2d runs 0 row/col loops on (0, 0) instead of panicking",
-    },
-    KnownMismatch {
-        case: "fftn_3d_0x0x3",
-        roadmap: "1.9.851",
-        summary: "_along_3 loops over zero outer dims and skips transform on >=2 zero axes",
-    },
-    KnownMismatch {
-        case: "ifftn_3d_0x0x3",
-        roadmap: "1.9.851",
-        summary: "_along_3 loops over zero outer dims and skips transform on >=2 zero axes",
-    },
-    KnownMismatch {
-        case: "fftn_4d_0x0x3x4",
-        roadmap: "1.9.851",
-        summary: "_along_4 loops over zero outer dims and skips transform on >=2 zero axes",
-    },
-    KnownMismatch {
-        case: "ifftn_4d_0x0x0x0",
-        roadmap: "1.9.851",
-        summary: "_along_4 loops over zero outer dims and skips transform on >=2 zero axes",
-    },
-];
+const KNOWN_FFT_PANICS: &[KnownMismatch] = &[];
 
 /// Known mismatches in `stats_invalid_inputs_panic`.
 const KNOWN_STATS_PANICS: &[KnownMismatch] = &[];

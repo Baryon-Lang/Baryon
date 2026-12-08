@@ -77,6 +77,8 @@ def median(a: Array[f64, 1]) -> f64:
     the two middle elements, `(x + y) / 2`, when the length is even.
 
     NaN when any element is NaN, and NaN for an empty array, as NumPy gives (it also warns).
+    A middle of `-0.0` gives `0.0`: NumPy takes the mean of the middle elements, and a mean adds
+    them to `0.0`, so the `0.0 +` here is for that sign alone.
     Copies `a` once and selects in place, about 3n comparisons on average; `a` is unchanged.
     """
     n = len(a)
@@ -85,9 +87,9 @@ def median(a: Array[f64, 1]) -> f64:
     values = a.copy()
     half = n // 2
     if n % 2 == 1:
-        return _select(values, half)
+        return 0.0 + _select(values, half)
     low = _select(values, half - 1)
-    return (low + _smallest_after(values, half - 1)) / 2.0
+    return (0.0 + (low + _smallest_after(values, half - 1))) / 2.0
 
 
 def quantile(a: Array[f64, 1], q: f64) -> f64:
