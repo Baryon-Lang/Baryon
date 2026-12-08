@@ -552,6 +552,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   error at the field, where it was freed twice. A type parameter is a copy type only when bounded
   by `Copy`, `Number` or `Float`, so `[T: Copy]` is needed for an `Array[T, 1]` (roadmap 1.9.149
   and 1.9.150).
+- A `with` block whose manager has no `as` name and a borrowed `__exit__` that can raise runs
+  once and calls `__exit__`; before, it ran the block and overflowed the stack, and two such
+  managers read uninitialised memory. The manager is dropped when `__exit__` raises too
+  (roadmap 1.9.160).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 
