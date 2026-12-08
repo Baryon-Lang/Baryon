@@ -291,9 +291,11 @@ as the same lines would in Python.
   array can hold, 2^63 or more, raises `OSError` with the kind `INVALID_DATA` before any memory
   is set aside.
 - **Packed values are unpacked as `netCDF4` unpacks them.** A float array of a variable with
-  `scale_factor` or `add_offset` gets `value * scale_factor + add_offset`, in `float32` where
-  NumPy computes in `float32`, so the numbers match `netCDF4`'s bit for bit. Reading a packed
-  variable into an integer array raises `OSError`.
+  `scale_factor` or `add_offset` gets `value * scale_factor + add_offset`, each step in the
+  precision NumPy gives it, so the numbers match `netCDF4`'s bit for bit: an `i1`, `i2` or `f4`
+  value times an `f4` factor is a `float32`, rounded before an `f8` offset is added in
+  `float64`; an `i4` or `f8` value, or an `f8` factor, makes the step `float64`. Reading a
+  packed variable into an integer array raises `OSError`.
 - **An attribute's type comes from where it goes**: `units: str = var.getncattr("units")`,
   `version: int = ds.getncattr("version")`. A `float` reads an integer attribute too. Where
   nothing gives a type, as in `print(ds.getncattr("title"))`, the checker asks for one.
