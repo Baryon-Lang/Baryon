@@ -91,7 +91,8 @@ fn fitted_splines_give_scipys_bits() {
 /// a looser check (roadmap 1.9.112, Neon's 1.9.957 and 1.9.958). Weights of the wrong length
 /// give NumPy's broadcasting message, where they read past the end or were left unused
 /// (roadmap 1.9.212), and a NaN or an infinity gives NumPy's message (roadmap 1.9.213).
-const BAD_INPUT: [(&str, &str); 15] = [
+/// More coefficients than points gives `SciPy`'s QR message (roadmap 1.9.211).
+const BAD_INPUT: [(&str, &str); 16] = [
     (
         "print(make_lsq_spline(Array([0.0, 1.0, 2.0]), Array([1.0, 2.0, 0.0]), Array([0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 2.0, 2.0]))(0.5))",
         "panic: assertion failed: m >= k + 1, \"Need more x points.\"\n  \
@@ -166,6 +167,11 @@ const BAD_INPUT: [(&str, &str); 15] = [
         "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]), Array([1.0, 1.0, inf, 1.0, 1.0]))(0.5))",
         "panic: assertion failed: finite, \"array must not contain infs or NaNs\"\n  \
          --> <std>/interpolate_smoothing.byn:85:9\n",
+    ),
+    (
+        "print(make_lsq_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 2.0]), Array([0.0, 0.0, 0.0, 0.0, 1.5, 2.5, 4.0, 4.0, 4.0, 4.0]), 3, method=\"qr\")(0.5))",
+        "panic: assertion failed: count <= m, f\"nc = {count} > m = {m}\"\n  \
+         --> <std>/interpolate_lsq.byn:106:5\n",
     ),
 ];
 
