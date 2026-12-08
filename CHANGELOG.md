@@ -9,6 +9,16 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: nine cases in `integrate`, `interpolate` and `optimize` now do what SciPy does.
+  `quad` with `weight=` and `limit=0` panics with "The input is invalid." where it indexed an
+  empty table or returned a value. `PPoly.antiderivative` is continuous across a repeated
+  breakpoint. `make_interp_spline` reports a singular collocation matrix where it indexed past
+  the band. `make_lsq_spline(..., method="qr")` with more coefficients than points, and
+  `make_smoothing_spline` with weights of the wrong length or a NaN or an infinity in its
+  input, panic with SciPy's messages where they read out of bounds or returned NaN. `newton`
+  stops at a fixed point under a negative `rtol`, and a Halley search that ends at `x0`
+  reports `"newton"`, as SciPy's does. Found by Neon's oracle suites (roadmap 1.9.206 to
+  1.9.209 and 1.9.211 to 1.9.215).
 - Fixed: ten special functions give their digits where the 0.4.0 bug hunt's sweep against
   mpmath found them lost. `gammainc` (and `chdtr`, `gdtr` and the inverses built on it) for
   a below 1 with a small xᵃ; `zeta` and `zetac` just below 0; `hyperu` where a − b + 1 is a

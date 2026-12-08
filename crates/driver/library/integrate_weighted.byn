@@ -94,10 +94,15 @@ def qawce[*Ts](
     """The principal value of the integral of f(x) / (x − c) from a to b, its error estimate
     and QUADPACK's code `ier`, as `dqawce`. `bounds` is (a, b, c) and `tolerance` is
     (`epsabs`, `epsrel`). Each halving puts `c` well inside one half, never on its end. Keeps
-    5 × `limit` numbers."""
+    5 × `limit` numbers; a `limit` below 1 gives 6, before the first rule."""
     a, b, c = bounds
     epsabs, epsrel = tolerance
-    if c == a or c == b or (epsabs <= 0.0 and epsrel < max(50.0 * EPSILON, 0.5e-28)):
+    if (
+        c == a
+        or c == b
+        or (epsabs <= 0.0 and epsrel < max(50.0 * EPSILON, 0.5e-28))
+        or limit < 1
+    ):
         return (0.0, 0.0, 6)
     aa = a if a <= b else b
     bb = b if a <= b else a
