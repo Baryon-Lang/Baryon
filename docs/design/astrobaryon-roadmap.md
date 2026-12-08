@@ -148,6 +148,10 @@ In the order AstroBaryon's milestones need them.
 
 ## Building AstroBaryon
 
+Release 0.5.0 builds a usable prototype from parts of milestones 1, 2 and 4: units and
+constants, time, the core coordinate frames with offline name lookup, and cosmology (the chief
+designer, 2026-12-08). The [0.5.0 plan](astrobaryon-0.5.0-plan.md) gives its rows and order.
+
 AstroBaryon comes before any interop with other languages: Python interop (3.17) and C++
 interop (4.1) both wait for it (chief designer, 2026-11-12).
 
