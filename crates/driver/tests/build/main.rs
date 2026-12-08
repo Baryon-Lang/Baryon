@@ -169,6 +169,7 @@ mod special_hypergeometric;
 mod special_mathieu;
 mod special_parabolic;
 mod special_polynomials;
+mod special_sweep;
 mod special_waves;
 mod spectral;
 mod splines;
