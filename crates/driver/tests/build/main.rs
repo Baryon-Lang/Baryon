@@ -22,6 +22,7 @@ mod array_ranges;
 mod array_walks;
 mod axes;
 mod base64;
+mod boolean_targets;
 mod borrowed_fillers;
 mod broadcast;
 mod bsplines;

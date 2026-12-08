@@ -294,6 +294,7 @@ mod array_sums;
 mod arrays;
 mod axes;
 mod axis_lines;
+mod boolean_chains;
 mod builder;
 mod calls;
 mod chosen_rows;

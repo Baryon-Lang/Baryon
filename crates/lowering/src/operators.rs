@@ -1,5 +1,5 @@
-//! Operators: arithmetic, comparisons, chained comparisons, `is None`, `and`, `or` and the
-//! conditional expression, each computed into a place.
+//! Operators: arithmetic, comparisons, chained comparisons, `is None` and the conditional
+//! expression, each computed into a place; `and` and `or` are in the `boolean_chains` module.
 
 use crate::builder::Builder;
 use mir::{
@@ -246,11 +246,12 @@ impl<'db> Builder<'db> {
 
     /// A comparison chain, `a < b <= c`, into `place`: each link is computed only when the ones
     /// before it held, and each operand is computed once.
-    pub(crate) fn compare(&mut self, place: &Place, node: NodeId) {
+    pub(crate) fn compare(&mut self, target: &Place, node: NodeId) {
         let Some(mut left) = self.tree.child(node, Role::Left) else {
             return;
         };
         let comparators: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
+        let place = &self.working_place(target, comparators.len(), node);
         let mut join = None;
         let mut previous: Option<Operand<'db>> = None;
         for (index, comparator) in comparators.into_iter().enumerate() {
@@ -278,6 +279,7 @@ impl<'db> Builder<'db> {
             self.terminate(TerminatorKind::Goto(end), node);
             self.start(end);
         }
+        self.finish_working(target, place, node);
     }
 
     /// One link of a comparison chain, `left op right`, into `place`. `previous` is the left
@@ -402,36 +404,6 @@ impl<'db> Builder<'db> {
             Rvalue::Unary(UnaryOperator::Not, Operand::Copy(Place::from(present))),
             node,
         );
-    }
-
-    /// `a and b` and `a or b`, into `place`: each operand is computed only when the ones before
-    /// it did not decide the result.
-    pub(crate) fn boolean(&mut self, place: &Place, node: NodeId) {
-        let is_and = self.tree.node(node).operator() == Operator::And;
-        let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-        let boolean = self.boolean_type();
-        let mut join = None;
-        for (index, item) in items.into_iter().enumerate() {
-            if index > 0 {
-                let next = self.new_block();
-                let end = *join.get_or_insert_with(|| self.new_block());
-                let (then, otherwise) = if is_and { (next, end) } else { (end, next) };
-                self.terminate(
-                    TerminatorKind::Branch {
-                        condition: Operand::Copy(place.clone()),
-                        then,
-                        otherwise,
-                    },
-                    item,
-                );
-                self.start(next);
-            }
-            self.write(place.clone(), boolean, item);
-        }
-        if let Some(end) = join {
-            self.terminate(TerminatorKind::Goto(end), node);
-            self.start(end);
-        }
     }
 
     /// `value if condition else other`, into `place` of type `to`.
