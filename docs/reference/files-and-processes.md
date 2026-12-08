@@ -206,7 +206,8 @@ With `e.txt` holding the lines `# step energy`, `0 1.5` and `1 -0.25`, `total("e
   where the body ends. A failure to write it out then is an `OSError` raised by the `with`
   statement. A body left by `return`, `break` or an error drops the file instead. A file in `with`
   takes one `as` name. The block holds the file: the body cannot close it, move it or assign
-  the name, and the name cannot be used after the block, since the file is closed there. A class of the program's own can work in `with` too: see
+  the name, and the name cannot be used after the block, since the file is closed there. A
+  class of the program's own can work in `with` too: see
   [context managers](syntax.md#with-and-context-managers).
 - **A dropped file is closed.** A file that reaches the end of its owner's scope without
   `close()` or `with` is closed then. A drop cannot raise, so a failure to write the file out
