@@ -1,0 +1,432 @@
+class Boom(Exception):
+    code: i64
+
+
+class Show(Protocol):
+    def show(self) -> str: ...
+
+
+class Tk(Struct, Show):
+    id: i64
+    tag: str
+
+    def __del__(self: InOut[Self]):
+        print("del", self.id)
+
+    def copy(self) -> Tk:
+        print("new", self.id + 1000)
+        return Tk(self.id + 1000, self.tag + "c")
+
+    def show(self) -> str:
+        return f"T{self.id}.{len(self.tag)}"
+
+
+class Named(Struct, Show):
+    name: str
+    hits: list[i64]
+
+    def show(self) -> str:
+        return f"N{self.name}.{len(self.hits)}"
+
+
+Item = Tk | Named
+
+
+class Pair(Struct):
+    a: Tk
+    b: list[str]
+    n: i64
+
+
+class Wrap(Struct):
+    inner: Tk | None
+    items: list[Tk]
+    label: str
+
+    def __del__(self: InOut[Self]):
+        print("delw", self.label, len(self.items))
+
+
+class Box[T](Struct):
+    item: T
+    count: i64
+
+    def put(self: InOut[Self], v: Owned[T]):
+        self.item = v
+        self.count += 1
+
+    def take(self: Owned[Self]) -> T:
+        return self.item
+
+
+class Maker(Struct):
+    base: i64
+    made: list[Tk]
+
+    def __call__(self: InOut[Self], n: i64) -> Tk:
+        self.made.append(mk(self.base + n + 500))
+        return mk(self.base + n)
+
+
+def mk(n: i64) -> Tk:
+    print("new", n)
+    return Tk(n, f"tag-{n}-with-enough-text-to-live-on-the-heap")
+
+
+def cp(s: str) -> str:
+    return s.copy()
+
+
+def s_t(t: Tk) -> str:
+    return f"T{t.id}.{len(t.tag)}"
+
+
+def s_lt(xs: list[Tk]) -> str:
+    out = "["
+    for x in xs:
+        out += s_t(x) + ","
+    return out + "]"
+
+
+def s_dt(d: dict[str, Tk]) -> str:
+    out = "{"
+    for k, v in d.items():
+        out += k + "=" + s_t(v) + ","
+    return out + "}"
+
+
+def s_ot(o: Tk | None) -> str:
+    if o is None:
+        return "None"
+    return s_t(o)
+
+
+def s_p(p: Pair) -> str:
+    return f"P({s_t(p.a)},{p.b},{p.n})"
+
+
+def s_w(w: Wrap) -> str:
+    return f"W({s_ot(w.inner)},{s_lt(w.items)},{w.label})"
+
+
+def s_u(u: Item) -> str:
+    match u:
+        case Tk(id, tag):
+            return f"UT{id}.{len(tag)}"
+        case Named(name, hits):
+            return f"UN{name}.{len(hits)}"
+
+
+def s_lu(xs: list[Item]) -> str:
+    out = "["
+    for x in xs:
+        out += s_u(x) + ","
+    return out + "]"
+
+
+def s_lot(xs: list[Tk | None]) -> str:
+    out = "["
+    for x in xs:
+        out += s_ot(x) + ","
+    return out + "]"
+
+
+def show_all[T: Show](xs: list[T]) -> str:
+    out = "<"
+    for x in xs:
+        out += x.show() + ";"
+    return out + ">"
+
+
+def touch(t: InOut[Tk]):
+    t.tag += "!"
+
+
+def eat(t: Owned[Tk]) -> i64:
+    return t.id + len(t.tag)
+
+
+def through(t: Owned[Tk]) -> Tk:
+    t.tag += "+"
+    return t
+
+
+def ident[T](x: Owned[T]) -> T:
+    return x
+
+
+def pick[T](a: Owned[T], b: Owned[T], first: bool) -> T:
+    if first:
+        return a
+    return b
+
+
+def last_or[T](xs: InOut[list[T]], fallback: Owned[T]) -> T:
+    if len(xs) > 0:
+        return xs.pop()
+    return fallback
+
+
+def wrap_list[T](x: Owned[T]) -> list[T]:
+    out: list[T] = []
+    out.append(x)
+    return out
+
+
+def swap_last[T](xs: InOut[list[T]], v: Owned[T]) -> T:
+    if len(xs) == 0:
+        return v
+    old = xs.pop()
+    xs.append(v)
+    return old
+
+
+def grow(xs: InOut[list[Tk]], n: i64):
+    xs.append(mk(n))
+    xs.append(mk(n + 1))
+
+
+def rotate(xs: InOut[list[Tk]]):
+    if len(xs) > 1:
+        t = xs.pop()
+        xs[0] = t
+
+
+def drain(xs: Owned[list[Tk]]) -> i64:
+    total = 0
+    while len(xs) > 0:
+        t = xs.pop()
+        total += t.id
+    return total
+
+
+def keep_even(xs: Owned[list[Tk]]) -> list[Tk]:
+    out: list[Tk] = []
+    while len(xs) > 0:
+        t = xs.pop()
+        if t.id % 2 == 0:
+            out.append(t)
+    return out
+
+
+def peek(o: Tk | None) -> i64:
+    if o is None:
+        return -1
+    return o.id
+
+
+def absorb(o: Owned[Tk | None]) -> i64:
+    if o is None:
+        return -1
+    return o.id * 2
+
+
+def maybe_mk(n: i64) -> Tk | None:
+    if n % 3 == 0:
+        return None
+    return mk(n)
+
+
+def risky(n: i64, t: Owned[Tk]) -> Raises[Tk, Boom]:
+    if n % 2 == 1:
+        raise Boom(n)
+    t.tag += "r"
+    return t
+
+
+def maybe(n: i64) -> Raises[i64, Boom]:
+    if n % 3 == 0:
+        raise Boom(n)
+    return n * 2
+
+
+def risky_list(n: i64, xs: InOut[list[Tk]]) -> Raises[i64, Boom]:
+    xs.append(mk(n))
+    if n % 2 == 0:
+        raise Boom(n)
+    xs.append(mk(n + 1))
+    return len(xs)
+
+
+def build(n: i64) -> list[Tk]:
+    if n <= 0:
+        out: list[Tk] = []
+        return out
+    xs = build(n - 1)
+    xs.append(mk(n))
+    return xs
+
+
+def chain(n: i64, acc: Owned[list[Tk]]) -> list[Tk]:
+    if n <= 0:
+        return acc
+    acc.append(mk(n + 100))
+    if n % 2 == 0 and len(acc) > 1:
+        t = acc.pop()
+        acc[0] = t
+    return chain(n - 1, acc)
+
+
+def weigh(u: Item) -> i64:
+    match u:
+        case Tk(id):
+            return id
+        case Named(name):
+            return len(name)
+
+
+def to_item(n: i64) -> Item:
+    if n % 2 == 0:
+        return mk(n)
+    return Named(f"name{n}", [n, n])
+
+
+def reset_list(xs: InOut[list[Tk]], n: i64):
+    xs = [mk(n)]
+
+
+def reset_tk(t: InOut[Tk], n: i64):
+    t = mk(n)
+
+
+def fill_wrap(w: InOut[Wrap], n: i64):
+    w.inner = mk(n)
+    w.items.append(mk(n + 1))
+    w.label += "f"
+
+
+class Gate(Struct):
+    held: Tk
+    notes: list[str]
+
+    def __enter__(self: Owned[Self]) -> Self:
+        self.notes.append("enter")
+        return self
+
+    def __exit__(self: InOut[Self]):
+        self.notes.append("exit")
+        print("gate exit", s_t(self.held), len(self.notes))
+
+
+def s_ll(xs: list[list[Tk]]) -> str:
+    out = "["
+    for x in xs:
+        out += s_lt(x) + ";"
+    return out + "]"
+
+
+def s_dl(d: dict[str, list[Tk]]) -> str:
+    out = "{"
+    for k, v in d.items():
+        out += k + "=" + s_lt(v) + ","
+    return out + "}"
+
+
+def s_ol(o: list[Tk] | None) -> str:
+    if o is None:
+        return "None"
+    return s_lt(o)
+
+
+def s_ow(o: Wrap | None) -> str:
+    if o is None:
+        return "None"
+    return s_w(o)
+
+
+def s_lw(xs: list[Wrap]) -> str:
+    out = "["
+    for x in xs:
+        out += s_w(x) + ";"
+    return out + "]"
+
+
+def s_tp(t: tuple[Tk, str]) -> str:
+    return f"({s_t(t[0])},{t[1]})"
+
+
+def maybe_list(n: i64) -> list[Tk] | None:
+    if n % 3 == 1:
+        return None
+    return build(n % 3)
+
+
+def maybe_wrap(n: i64) -> Wrap | None:
+    if n % 2 == 1:
+        return None
+    return Wrap(maybe_mk(n), build(1), f"mw{n}")
+
+
+def merge(into: InOut[Wrap], other: Owned[Wrap]):
+    while len(other.items) > 0:
+        into.items.append(other.items.pop())
+    into.label += other.label
+
+
+def two(n: i64) -> tuple[Tk, list[Tk]]:
+    return (mk(n), build(n % 3))
+
+
+class Feed(Struct):
+    left: i64
+    base: i64
+
+    def __next__(self: InOut[Self]) -> Raises[Tk, StopIteration]:
+        if self.left == 0:
+            raise StopIteration()
+        self.left -= 1
+        return mk(self.base + self.left)
+
+
+class Shelf(Struct):
+    top: Tk
+    rest: list[Tk]
+    name: str
+
+    def into_top(self: Owned[Self]) -> Tk:
+        return self.top
+
+    def into_rest(self: Owned[Self]) -> list[Tk]:
+        return self.rest
+
+    def take_from(self: InOut[Self], other: Owned[Shelf]):
+        self.name += other.name
+        self.top = other.top
+
+    def push(self: InOut[Self], t: Owned[Tk]) -> i64:
+        self.rest.append(t)
+        return len(self.rest)
+
+    def clear(self: InOut[Self]):
+        self.rest = []
+        self.name = "cleared"
+
+    def show(self) -> str:
+        return f"Sh({s_t(self.top)},{s_lt(self.rest)},{self.name})"
+
+
+def keep_showing[T: Show](xs: InOut[list[T]], extra: Owned[T], flag: bool) -> str:
+    if flag:
+        xs.append(extra)
+    return show_all(xs)
+
+
+def tk_id(t: Tk) -> i64:
+    return t.id
+
+
+def tk_len(t: Tk) -> i64:
+    return len(t.tag)
+
+
+def tally(f: Callable[[Tk], i64], xs: list[Tk]) -> i64:
+    total = 0
+    for x in xs:
+        total += f(x)
+    return total
+
+
+def dflt(n: i64, t: Owned[Tk] = mk(900), xs: Owned[list[Tk]] = build(1)) -> i64:
+    if n % 2 == 0:
+        xs.append(t)
+    return n + len(xs)

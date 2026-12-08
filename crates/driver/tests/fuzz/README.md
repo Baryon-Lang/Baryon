@@ -16,6 +16,7 @@ These files are not Rust tests: `cargo test` does not run them.
 | [`control_flow.py`](control_flow.py) | Integers, floats and `bool`s through `if`, loops with `break` and `continue`, `while`, `try`, `match` and `raise` | CPython |
 | [`struct_modes.py`](struct_modes.py) | `Copy` structs and a struct that owns memory, passed read-only, `InOut` and `Owned`, written through fields and elements, and returned | CPython |
 | [`arrays.py`](arrays.py) | Array arithmetic with broadcasting, reductions, slices, `.T`, `.reshape` and assignments through views, `f64` for even seeds and `i64` for odd ones | NumPy |
+| [`features.py`](features.py) | A struct with `__del__` and its own `copy`, unions, optionals, generic structs and functions, `InOut` and `Owned` parameters, tuples, dicts, lists of lists, `with`, a user iterator, `Callable` arguments, default arguments, comprehensions and `Raises` functions, mixed in a few functions and `main` over one prelude, [`features_prelude.byn`](features_prelude.byn) | CPython, running the same prelude through [`features_shims.py`](features_shims.py) |
 
 For each seed, [`fuzz.py`](fuzz.py) writes the program and its twin, builds the program in a
 debug build and with `--release`, and runs both builds under Valgrind and the twin under
@@ -30,6 +31,11 @@ Python. A seed fails when:
 Where NumPy raises, as for shapes that do not broadcast, the program must panic after printing
 what NumPy printed first. A program that panics ends without freeing what it holds, so for such
 a seed Valgrind checks for memory errors only, not leaks.
+
+The `features` programs print `new <id>` and `del <id>` as each value is made and dropped.
+Python drops values at other times, so those `del` lines are left out of the comparison;
+instead every id must be dropped exactly once in the Baryon program, and it must drop as many
+`Wrap`s as the twin made.
 
 ## Running it
 
@@ -70,7 +76,10 @@ A generator is a module in this directory with one function, `program(seed)`, th
 Baryon program and its Python twin as two strings. It must be deterministic: the same seed
 always gives the same two programs, from its own `random.Random(seed)`. Set
 `EXCEPTION_MEANS_PANIC = True` in the module when a twin that raises means the program must
-panic. Add its name to `GENERATORS` in `fuzz.py` and a row to the table above.
+panic. Two more functions are optional: `normalize(output)`, applied to both outputs before
+they are compared, and `check(output, twin_errors)`, which returns what else is wrong with the
+program's output, given the twin's standard error, or `None`. Add the generator's name to
+`GENERATORS` in `fuzz.py` and a row to the table above.
 
 A generator found during a hunt joins this directory once the bugs it found are fixed, so the
 nightly run starts clean and a failure means something new.
