@@ -364,6 +364,7 @@ mod parameter_copies;
 mod paths;
 mod patterns;
 mod process;
+mod promoted_receivers;
 mod random;
 mod range_walks;
 mod reductions;

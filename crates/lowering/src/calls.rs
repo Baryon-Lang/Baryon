@@ -409,36 +409,6 @@ impl<'db> Builder<'db> {
         })
     }
 
-    /// The receiver of the method call `node` when the checker found the method through
-    /// embedded fields (decision 0031): the receiver `argument`'s place, stepped into each
-    /// embedded field, so `ion.energy()` passes `ion.particle` as `self`. `None` for any other
-    /// call. The checker rejects a promoted method that takes `self` as `Owned`.
-    fn promoted_receiver(
-        &mut self,
-        argument: NodeId,
-        mode: Mode,
-        node: NodeId,
-    ) -> Option<Argument<'db>> {
-        let function = self.tree.child(node, Role::Function)?;
-        let path = self.typed.promotion(function).to_vec();
-        if path.is_empty() {
-            return None;
-        }
-        let project = |base: Place| {
-            path.iter().fold(base, |place, &field| {
-                place.project(Projection::Field(field))
-            })
-        };
-        Some(match mode {
-            Mode::Borrow => Argument::Borrow(project(self.borrow(argument))),
-            Mode::InOut => Argument::InOut(project(self.changed_place(argument)?)),
-            Mode::Owned => {
-                self.unsupported(argument, "moving an embedded field out of its struct");
-                return None;
-            }
-        })
-    }
-
     /// A call of a `Callable` value, such as the parameter `derivative` in
     /// `derivative(t, state)`, into `place`. Each argument is borrowed, the mode a `Callable`
     /// gives every parameter. Monomorphization turns it into a direct call of the function the
