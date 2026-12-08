@@ -30,10 +30,7 @@ fn callable_parameters_become_direct_calls_and_vector_arithmetic_whole_array() {
     let signature = |argument| {
         Type::new(
             &database,
-            TypeKind::Callable {
-                parameters: vec![argument],
-                returns: argument,
-            },
+            types::borrowing_callable(vec![argument], argument),
         )
     };
     let (generic, concrete) = (signature(s), signature(vector));
@@ -121,13 +118,7 @@ fn(_1: Callable[[Fixed[f64, (3,)]], Fixed[f64, (3,)]], _2: Fixed[f64, (3,)], _3:
 fn callables_passed_on_and_copied_keep_their_function() {
     let database = Database::default();
     let f64 = Type::new(&database, TypeKind::Primitive(Primitive::Float(Float::F64)));
-    let callable = Type::new(
-        &database,
-        TypeKind::Callable {
-            parameters: vec![f64],
-            returns: f64,
-        },
-    );
+    let callable = Type::new(&database, types::borrowing_callable(vec![f64], f64));
     let function = |name: &str| {
         let (file, node) = named(&database, name);
         let package = Package::new(&database, vec![file]);

@@ -19,7 +19,7 @@ fn name_node(database: &Database, file: File) -> NodeId {
 /// A database whose files each hold one name, such as `Particle`, standing for a class.
 #[salsa::db]
 #[derive(Clone, Default)]
-struct Database {
+pub(crate) struct Database {
     /// Salsa's inputs and caches.
     storage: salsa::Storage<Self>,
 }
@@ -71,7 +71,7 @@ fn class<'db>(database: &'db Database, name: &str, enumeration: bool) -> Type<'d
     Type::new(database, kind)
 }
 
-fn primitive<'db>(database: &'db Database, name: &str) -> Type<'db> {
+pub(crate) fn primitive<'db>(database: &'db Database, name: &str) -> Type<'db> {
     Type::new(
         database,
         TypeKind::Primitive(Primitive::from_name(name).unwrap()),
@@ -118,10 +118,7 @@ fn types_display_as_programs_spell_them() {
     assert_eq!(shown(TypeKind::Tuple(vec![int, f64])), "tuple[i64, f64]");
     assert_eq!(shown(TypeKind::Optional(f64)), "f64 | None");
     assert_eq!(
-        shown(TypeKind::Callable {
-            parameters: vec![f64, int],
-            returns: f64
-        }),
+        shown(crate::borrowing_callable(vec![f64, int], f64)),
         "Callable[[f64, i64], f64]"
     );
     let error = class(&database, "SolverError", false);
@@ -201,13 +198,7 @@ fn layouts_follow_the_documented_rules() {
     assert_eq!(of(TypeKind::Tuple(vec![byte, f64, byte])), Ok((24, 8)));
     assert_eq!(of(TypeKind::Optional(f64)), Ok((16, 8)));
     assert_eq!(of(TypeKind::None), Ok((0, 1)));
-    assert_eq!(
-        of(TypeKind::Callable {
-            parameters: vec![f64],
-            returns: f64
-        }),
-        Ok((0, 1))
-    );
+    assert_eq!(of(crate::borrowing_callable(vec![f64], f64)), Ok((0, 1)));
     let particle = class(&database, "Particle", false);
     assert_eq!(layout_of(&database, particle), Ok((16, 8)));
     assert_eq!(
@@ -347,13 +338,7 @@ fn a_function_type_shows_its_signature_and_takes_no_bytes() {
     let package = Package::new(&database, vec![file]);
     let item = crate::Item::new(&database, package, file, name_node(&database, file));
     let f64 = primitive(&database, "f64");
-    let callable = Type::new(
-        &database,
-        TypeKind::Callable {
-            parameters: vec![f64],
-            returns: f64,
-        },
-    );
+    let callable = Type::new(&database, crate::borrowing_callable(vec![f64], f64));
     let function = Type::new(&database, TypeKind::Function { item, callable });
     assert_ne!(function, callable);
     assert_eq!(
@@ -474,10 +459,7 @@ fn an_unpacked_type_parameter_shows_and_splices() {
     let tuple = Type::new(&database, TypeKind::Tuple(vec![unpacked]));
     let callable = Type::new(
         &database,
-        TypeKind::Callable {
-            parameters: vec![float, unpacked],
-            returns: float,
-        },
+        crate::borrowing_callable(vec![float, unpacked], float),
     );
     assert_eq!(tuple.display(&database).to_string(), "tuple[*Ts]");
     assert_eq!(

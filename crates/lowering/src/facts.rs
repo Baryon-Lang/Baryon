@@ -67,6 +67,7 @@ impl<'db> Builder<'db> {
             TypeKind::Callable {
                 parameters,
                 returns,
+                ..
             } => {
                 parameters
                     .iter()

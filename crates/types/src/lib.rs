@@ -18,6 +18,9 @@
 //!   (decision 0032).
 //! - [`spliced()`]: a bound variadic type parameter, `*Ts`, spliced into the list of types it
 //!   stands in (the decision 0026 amendment).
+//! - [`spliced_callable()`] and [`borrowing_callable()`]: a `Callable`'s parameters and their
+//!   modes kept in step when a `*Ts` splices, and a `Callable` whose parameters are all
+//!   read-only borrows (decision 0077).
 //! - [`Column`]: one column of a `DataFrame` type, with how a frame
 //!   [is stored](Type::frame_storage) (decision 0045).
 //! - [`Item`], [`Declaration`] and the [`TypeDb`] trait: what each definition declares in
@@ -53,6 +56,7 @@
 //! ```
 
 mod body;
+mod callable;
 mod declaration;
 mod display;
 mod format;
@@ -68,6 +72,7 @@ mod text_array;
 mod union;
 
 pub use body::{Call, Callee, Key, TypedBody};
+pub use callable::{borrowing_callable, spliced_callable};
 pub use declaration::{Checked, Declaration, Field, Mode, Parameter, Signature, TypeDb, Value};
 pub use display::Displayed;
 pub use format::{Align, FormatClass, FormatError, FormatSpec, Presentation, Sign};
@@ -221,10 +226,15 @@ pub enum TypeKind<'db> {
     Struct(Nominal<'db>),
     /// A class with the base `Enum`: one of a fixed set of named constants.
     Enum(Nominal<'db>),
-    /// `Callable[[A, B], R]`: a function passed as an argument.
+    /// `Callable[[A, InOut[B]], R]`: a function passed as an argument. The modes are part of
+    /// the type, as they are of a `def` (card 99), so a function matches only a `Callable` whose
+    /// every parameter takes its argument the same way.
     Callable {
-        /// The parameter types, in order.
+        /// The parameter types, in order, without their modes: `B` for `InOut[B]`.
         parameters: Vec<Type<'db>>,
+        /// How each parameter takes its argument, one entry per entry of `parameters`, always
+        /// the same length. A bare type is a read-only borrow, [`Mode::Borrow`].
+        modes: Vec<Mode>,
         /// The return type.
         returns: Type<'db>,
     },

@@ -97,11 +97,17 @@ impl<'db> Substitution<'_, 'db> {
             TypeKind::Enum(nominal) => TypeKind::Enum(self.nominal(nominal)),
             TypeKind::Callable {
                 parameters,
+                modes,
                 returns,
-            } => TypeKind::Callable {
-                parameters: types::spliced(self.db, list(parameters)),
-                returns: self.ty(*returns),
-            },
+            } => {
+                let (parameters, modes) =
+                    types::spliced_callable(self.db, list(parameters), modes.clone());
+                TypeKind::Callable {
+                    parameters,
+                    modes,
+                    returns: self.ty(*returns),
+                }
+            }
             TypeKind::Fallible { value, errors } => TypeKind::Fallible {
                 value: self.ty(*value),
                 errors: list(errors),

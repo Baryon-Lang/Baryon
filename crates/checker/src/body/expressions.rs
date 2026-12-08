@@ -241,10 +241,7 @@ impl<'db> Body<'db> {
                 let parameters = signature.parameters.iter().map(|p| p.ty).collect();
                 let callable = Type::new(
                     self.db,
-                    TypeKind::Callable {
-                        parameters,
-                        returns: signature.returns,
-                    },
+                    types::borrowing_callable(parameters, signature.returns),
                 );
                 Type::new(self.db, TypeKind::Function { item, callable })
             }

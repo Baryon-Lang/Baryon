@@ -6,8 +6,8 @@
 //! of the types passed, so substituting turns `*Ts` into `*tuple[f64, f64]`; [`spliced`] then
 //! puts that tuple's elements in its place, which gives `tuple[f64, f64]` and
 //! `Callable[[f64, S, f64, f64], S]`. Every stage that substitutes type parameters calls it on
-//! the elements of a tuple and the parameters of a `Callable`, so a concrete type holds no
-//! `Unpacked`.
+//! the elements of a tuple, and [`spliced_callable`](crate::spliced_callable) on the parameters
+//! of a `Callable`, so a concrete type holds no `Unpacked`.
 
 use crate::{Type, TypeKind};
 

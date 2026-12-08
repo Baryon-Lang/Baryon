@@ -95,9 +95,11 @@ fn unnamed_rows<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> Type<'db> {
         }),
         TypeKind::Callable {
             parameters,
+            modes,
             returns,
         } => TypeKind::Callable {
             parameters: all(parameters),
+            modes: modes.clone(),
             returns: map(*returns),
         },
         TypeKind::Fallible { value, errors } => TypeKind::Fallible {
@@ -148,6 +150,7 @@ fn contains<'db>(db: &'db dyn TypeDb, ty: Type<'db>, test: &dyn Fn(Type<'db>) ->
         TypeKind::Callable {
             parameters,
             returns,
+            ..
         } => all(parameters) || contains(db, *returns, test),
         TypeKind::Fallible { value, errors } => contains(db, *value, test) || all(errors),
     }
@@ -224,11 +227,16 @@ pub(crate) fn substitute<'db>(
         }),
         TypeKind::Callable {
             parameters: callable,
+            modes,
             returns,
-        } => TypeKind::Callable {
-            parameters: types::spliced(db, all(callable)),
-            returns: map(*returns),
-        },
+        } => {
+            let (parameters, modes) = types::spliced_callable(db, all(callable), modes.clone());
+            TypeKind::Callable {
+                parameters,
+                modes,
+                returns: map(*returns),
+            }
+        }
         TypeKind::Fallible { value, errors } => TypeKind::Fallible {
             value: map(*value),
             errors: all(errors),

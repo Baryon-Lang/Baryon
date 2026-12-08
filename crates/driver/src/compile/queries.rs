@@ -18,7 +18,7 @@ use database::{Db, File, Package};
 use diagnostics::Diagnostic;
 use mir::Body;
 use source::{FileId, SourceFile, Sources};
-use types::{Declaration, Item, Nominal, TypeDb, TypeKind};
+use types::{Declaration, Item, Mode, Nominal, TypeDb, TypeKind};
 
 /// A function and the type arguments it is compiled at, interned so a query can take it.
 #[salsa::interned(debug)]
@@ -268,8 +268,22 @@ fn shown<'db>(db: &'db dyn TypeDb, package: Package, ty: types::Type<'db>) -> St
         TypeKind::DataFrame { row: Some(row), .. } => format!("DataFrame[{}]", show(*row)),
         TypeKind::Callable {
             parameters,
+            modes,
             returns,
-        } => format!("Callable[[{}], {}]", list(parameters), show(*returns)),
+        } => {
+            // Modes are part of the type (card 99), so two instances that differ only in a
+            // mode need two symbols.
+            let parameters: Vec<String> = parameters
+                .iter()
+                .zip(modes)
+                .map(|(&parameter, mode)| match mode {
+                    Mode::Borrow => show(parameter),
+                    Mode::InOut => format!("InOut[{}]", show(parameter)),
+                    Mode::Owned => format!("Owned[{}]", show(parameter)),
+                })
+                .collect();
+            format!("Callable[[{}], {}]", parameters.join(", "), show(*returns))
+        }
         TypeKind::Fallible { value, errors } => {
             format!("Raises[{}, {}]", show(*value), joined(errors, " | "))
         }

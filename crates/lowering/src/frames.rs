@@ -56,9 +56,11 @@ pub(crate) fn erase<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> Type<'db> {
         TypeKind::Enum(class) => TypeKind::Enum(nominal(class)),
         TypeKind::Callable {
             parameters,
+            modes,
             returns,
         } => TypeKind::Callable {
             parameters: all(parameters),
+            modes: modes.clone(),
             returns: map(*returns),
         },
         TypeKind::Fallible { value, errors } => TypeKind::Fallible {

@@ -378,6 +378,7 @@ fn has_parameter(db: &dyn Db, ty: Type<'_>) -> bool {
         TypeKind::Callable {
             parameters,
             returns,
+            ..
         } => any(parameters) || has_parameter(db, *returns),
         TypeKind::Fallible { value, errors } => has_parameter(db, *value) || any(errors),
     }

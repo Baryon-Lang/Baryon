@@ -244,10 +244,12 @@ impl<'db> Body<'db> {
                 TypeKind::Callable {
                     parameters: a,
                     returns: r,
+                    ..
                 },
                 TypeKind::Callable {
                     parameters: b,
                     returns: s,
+                    ..
                 },
             ) => all(a, b) && self.fits(*r, *s),
             _ => false,
@@ -296,10 +298,12 @@ impl<'db> Body<'db> {
                 TypeKind::Callable {
                     parameters: a,
                     returns: r,
+                    ..
                 },
                 TypeKind::Callable {
                     parameters: b,
                     returns: s,
+                    ..
                 },
             ) => {
                 self.unify_lists(a, b, names, bindings);
