@@ -37,3 +37,18 @@ signature (roadmap decision D.3).
   faster; the borrow rules are unchanged.
 - Mutation is visible in the signature but not at the call site, which is the trade-off D.3
   weighs.
+
+## Amendment, 2026-12-08: what may be a copy type
+
+The chief designer approved two rules on card 100 ("Approve both rules"). Both follow from what a
+copy is: the value's bits, with no second owner made for anything it holds.
+
+1. **A `Copy` struct holds only copy types.** Each field of a class declared `Copy` is a copy
+   type, or a tuple or `T | None` of them, else the field is a compile error. Before, a `str`, a
+   list or an array in a `Copy` struct had two owners after `b = a` and was freed twice
+   (roadmap 1.9.149).
+2. **An unbounded type parameter is not a copy type.** `T` is one only when its bound is `Copy`,
+   `Number` or `Float`, so `[T: Copy]` is written where a generic function needs copies, such as
+   an `Array[T, 1]`. Before, an unbounded `T` passed for `T: Copy` and stood for a `str` (roadmap
+   1.9.150). The library's `put_where` and `put_at`, and its frame and Parquet helpers that hold
+   `Array[T, 1]`, now say `[T: Copy]`.

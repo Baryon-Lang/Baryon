@@ -96,7 +96,7 @@ def _missing(path: str, name: str, row: int) -> str:
     return where + ": the value is missing, and the column's type has no None"
 
 
-def parquet_spread[T](
+def parquet_spread[T: Copy](
     held: InOut[Array[T, 1]], valid: Array[u8, 1], present: int, fill: T
 ) -> None:
     """Moves the first `present` values of `held`, one for each row `valid` marks as there,

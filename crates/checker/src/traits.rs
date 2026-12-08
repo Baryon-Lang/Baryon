@@ -185,6 +185,25 @@ pub(crate) fn written_bound(
     })
 }
 
+/// Whether the type parameter whose `Name` node is `name` in `file` is bounded by `Copy`,
+/// `Number` or `Float`, whose values are copy types (card 100). Any other bound, a user trait
+/// included, and no bound at all leave it a type whose values may own memory.
+pub(crate) fn copies_by_bound(db: &dyn TypeDb, file: File, name: NodeId) -> bool {
+    let tree = db.parse(file).tree();
+    let text = file.source(db).text();
+    outline(db, file).entries().iter().any(|entry| {
+        tree.child(entry.statement, Role::TypeParameters)
+            .and_then(|parameters| {
+                tree.children_with(parameters, Role::Item)
+                    .find(|&variable| tree.child(variable, Role::Name) == Some(name))
+            })
+            .and_then(|variable| tree.child(variable, Role::Bound))
+            .filter(|&bound| tree.kind(bound) == SyntaxKind::Name)
+            .and_then(|bound| Trait::from_name(tree.text(bound, text)))
+            .is_some_and(|bound| matches!(bound, Trait::Copy | Trait::Number | Trait::Float))
+    })
+}
+
 /// The user trait the name or attribute `node`, in `file`, refers to, if it names a class with
 /// the base `Protocol`.
 pub(crate) fn user_trait(
