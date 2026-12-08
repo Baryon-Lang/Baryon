@@ -62,6 +62,7 @@ mod layout;
 mod optional_array;
 mod pack;
 mod primitive;
+mod recursion;
 mod shape;
 mod text_array;
 mod union;
@@ -74,6 +75,7 @@ pub use interned::{Item, Type};
 pub use layout::{Declared, Layout, LayoutError, Record, layout};
 pub use pack::spliced;
 pub use primitive::{Complex, Float, Integer, Primitive};
+pub use recursion::holds_itself;
 pub use shape::Shape;
 pub use union::union;
 
