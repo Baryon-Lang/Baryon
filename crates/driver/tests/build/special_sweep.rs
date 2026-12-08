@@ -144,3 +144,42 @@ def main():
         ],
     )
 }
+
+/// `loggamma` of a complex number at Re z = 2k − ½ (roadmap 1.9.199): sin(πz) lay on the cut
+/// of its logarithm there, with a zero imaginary part whose sign disagreed with the count of
+/// turns, so the imaginary part was off by exactly 2π. Real and imaginary parts, a line each.
+#[test]
+fn loggamma_at_half_odd_real_parts() -> io::Result<()> {
+    let program = "\
+from special import loggamma
+
+
+def main():
+    for z in [complex(-0.5, 1.0), complex(-2.5, 1.0), complex(-2.5, -1.0)]:
+        value = loggamma(z)
+        print(value.real)
+        print(value.imag)
+    for z in [complex(-4.5, 0.001), complex(-1.5, 2.0), complex(-6.5, -7.0)]:
+        value = loggamma(z)
+        print(value.real)
+        print(value.imag)
+";
+    matches(
+        "special-sweep-loggamma",
+        program,
+        &[
+            (-0.764_362_419_861_477_8, 1e-14),
+            (-2.989_451_660_138_272, 1e-14),
+            (-2.344_190_652_465_592_4, 1e-14),
+            (-8.304_127_986_657_926, 1e-14),
+            (-2.344_190_652_465_592_4, 1e-14),
+            (8.304_127_986_657_926, 1e-14),
+            (-2.813_088_916_892_206_6, 1e-14),
+            (-15.706_352_174_793_784, 1e-14),
+            (-3.862_406_087_395_576, 1e-14),
+            (-4.622_609_407_486_976, 1e-14),
+            (-24.618_831_117_232_98, 1e-14),
+            (7.443_000_842_737_939, 1e-14),
+        ],
+    )
+}
