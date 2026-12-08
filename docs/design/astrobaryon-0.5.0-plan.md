@@ -33,7 +33,8 @@ and every answer recommended under [Open questions](#open-questions).
 ## The usable prototype, as a list of things a user can do
 
 The prototype is narrow, never sloppy ([CONTRIBUTING](../../CONTRIBUTING.md)): each task below
-works end to end, with AstroPy's names ([decision 0039](../decisions/0039-astrobaryon-keeps-astropy-names.md)),
+works end to end, with AstroPy's names
+([decision 0039](../decisions/0039-astrobaryon-keeps-astropy-names.md)),
 reference documentation, transition guide entries, a worked example beside its AstroPy version,
 and validation against data recorded from AstroPy, as the
 [five documentation rules](astrobaryon-roadmap.md#documentation-is-a-deliverable) require.
@@ -160,7 +161,8 @@ OpenNGC. The examples run in CI on small extracts written by the tests, not on t
 ## Earth orientation data
 
 The release carries a recent `finals2000A` file. A user replaces it with a newer file of the same
-format, named in code or in the configuration file ([question 5](#q5-how-a-user-points-baryon-at-their-files)).
+format, named in code or in the configuration file
+([question 5](#q5-how-a-user-points-baryon-at-their-files)).
 Only transforms that need UT1 or polar motion read it: UT1 itself, `ITRS`, `AltAz` and the Sun and
 Moon seen from Earth. ICRS to Galactic, for example, never does. A date past the end of the
 table is [question 4](#q4-a-date-past-the-end-of-the-earth-orientation-table). The release
