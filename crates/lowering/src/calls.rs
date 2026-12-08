@@ -4,7 +4,7 @@
 
 use crate::builder::Builder;
 use crate::frames::erase;
-use mir::{Argument, Callee, Operand, Place, Projection, Rvalue, TerminatorKind};
+use mir::{Argument, Callee, Operand, Place, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Declaration, Item, Mode, Type, TypeKind};
 
