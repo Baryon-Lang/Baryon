@@ -201,24 +201,26 @@ impl<'db> Body<'db> {
         let wanted = expected.and_then(|expected| match expected.kind(self.db) {
             TypeKind::Callable {
                 parameters,
+                modes,
                 returns,
-                ..
-            } => Some((parameters.clone(), *returns)),
+            } => Some((parameters.clone(), modes.clone(), *returns)),
             _ => None,
         });
         let matching: Vec<NodeId> = match &wanted {
-            Some((parameters, returns)) => overloads
+            Some((parameters, modes, returns)) => overloads
                 .iter()
                 .copied()
                 .filter(|&overload| {
                     let item = Item::new(self.db, self.lowerer.package, file, overload);
                     matches!(&self.db.declaration(item).declaration,
-                        Declaration::Function(signature)
-                            if signature.type_parameters.is_empty()
-                                && signature.returns == *returns
-                                && signature.parameters.len() == parameters.len()
-                                && signature.parameters.iter().zip(parameters)
-                                    .all(|(parameter, ty)| parameter.ty == *ty))
+                    Declaration::Function(signature)
+                        if signature.type_parameters.is_empty()
+                            && signature.returns == *returns
+                            && signature.parameters.len() == parameters.len()
+                            && signature.parameters.iter().zip(parameters).zip(modes)
+                                .all(|((parameter, ty), mode)| {
+                                    parameter.ty == *ty && parameter.mode == *mode
+                                }))
                 })
                 .collect(),
             None => Vec::new(),

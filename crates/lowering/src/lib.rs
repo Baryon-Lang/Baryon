@@ -385,6 +385,7 @@ mod text_methods;
 mod unions;
 mod unpacking;
 mod user_iterators;
+mod value_calls;
 mod views;
 
 use builder::Builder;

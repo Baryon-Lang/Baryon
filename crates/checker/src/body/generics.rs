@@ -240,18 +240,19 @@ impl<'db> Body<'db> {
             (TypeKind::Struct(a), TypeKind::Struct(b)) | (TypeKind::Enum(a), TypeKind::Enum(b)) => {
                 a.file == b.file && a.name == b.name && all(&a.arguments, &b.arguments)
             }
+            // The modes are part of the type, so they must be the same (decision 0077).
             (
                 TypeKind::Callable {
                     parameters: a,
+                    modes,
                     returns: r,
-                    ..
                 },
                 TypeKind::Callable {
                     parameters: b,
+                    modes: found_modes,
                     returns: s,
-                    ..
                 },
-            ) => all(a, b) && self.fits(*r, *s),
+            ) => all(a, b) && modes == found_modes && self.fits(*r, *s),
             _ => false,
         }
     }

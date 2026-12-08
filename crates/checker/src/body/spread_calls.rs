@@ -12,7 +12,7 @@ use super::Body;
 use super::calls::Arguments;
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Callee, Key, Mode, Parameter, Signature, Type, TypeKind};
+use types::{Callee, Key, Mode, Signature, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// The position of the first `*value` among `arguments`, if any.
@@ -53,16 +53,20 @@ impl<'db> Body<'db> {
         )
     }
 
-    /// `fun(arguments, *args)`, where `fun` is a `Callable` with `parameters` and `returns`,
-    /// and the star is at `star` among the positional arguments.
+    /// `fun(arguments, *args)`, where `fun` is a `Callable` with the parameters of `signature`
+    /// (see [`value_signature`](super::value_calls::value_signature)), and the star is at
+    /// `star` among the positional arguments. The tuple's elements are borrowed, so a parameter
+    /// they fill that is `InOut` or `Owned` is reported as not built yet.
     pub(super) fn spread_call(
         &mut self,
         node: NodeId,
         callee: &str,
-        (parameters, returns): (&[Type<'db>], Type<'db>),
+        signature: &Signature<'db>,
         arguments: &Arguments,
         star: usize,
     ) -> Type<'db> {
+        let parameters: Vec<Type<'db>> = signature.parameters.iter().map(|p| p.ty).collect();
+        let parameters = parameters.as_slice();
         let starred = arguments.positional[star];
         if star + 1 != arguments.positional.len() || !arguments.keywords.is_empty() {
             return self.misplaced_star(starred, arguments);
@@ -102,19 +106,35 @@ impl<'db> Body<'db> {
             );
             return self.lowerer.error(starred, &message, "does not fit", None);
         }
+        let filled = signature.parameters.get(star..).unwrap_or_default();
+        if let Some(moded) = filled.iter().find(|p| p.mode != Mode::Borrow) {
+            self.untyped_before(arguments, star);
+            let wrapper = if moded.mode == Mode::InOut {
+                "InOut"
+            } else {
+                "Owned"
+            };
+            let message = format!(
+                "`*{}` fills {}, which is `{wrapper}`, and a tuple's element passed that way is \
+                 not built yet",
+                self.tree.text(value, self.text),
+                moded.name
+            );
+            return self.lowerer.error(
+                starred,
+                &message,
+                "not built yet",
+                Some("pass that argument by position, before the `*`"),
+            );
+        }
         let signature = Signature {
             type_parameters: Vec::new(),
-            parameters: fixed
-                .iter()
-                .enumerate()
-                .map(|(index, &ty)| Parameter {
-                    name: format!("argument {}", index + 1),
-                    ty,
-                    mode: Mode::Borrow,
-                    default: false,
-                })
-                .collect(),
-            returns,
+            parameters: signature
+                .parameters
+                .get(..fixed.len())
+                .unwrap_or_default()
+                .to_vec(),
+            returns: signature.returns,
         };
         let before = Arguments {
             positional: arguments.positional[..star].to_vec(),
