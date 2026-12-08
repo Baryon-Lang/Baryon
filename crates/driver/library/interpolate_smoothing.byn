@@ -48,7 +48,7 @@ def make_smoothing_spline(
     passed by position; in SciPy it is keyword-only.
 
     Panics with SciPy's message where SciPy raises `ValueError`: `x` not increasing, lengths
-    that differ, a weight that is not positive, fewer than 5 points, a negative `lam`, a
+    that differ (`w`'s too), a weight that is not positive, fewer than 5 points, a negative `lam`, a
     cross-validation problem that is ill-posed, or a search that does not converge. Costs about
     30 numbers a point; choosing `lam` solves the system about 20 to 40 times.
     """
@@ -62,6 +62,10 @@ def make_smoothing_spline(
         for i in range(len(weights)):
             assert weights[i] > 0.0, "Invalid vector of weights"
     assert n > 4, "``x`` and ``y`` length must be at least 5"
+    # NumPy's broadcasting error, where SciPy multiplies by `w` (roadmap 1.9.212).
+    assert len(weights) == n, (
+        f"operands could not be broadcast together with shapes ({n},) ({len(weights)},) "
+    )
     t: Array[f64, 1] = Array.zeros(n + 6)
     for i in range(3):
         t[i] = x[0]

@@ -88,8 +88,10 @@ fn fitted_splines_give_scipys_bits() {
 /// Input that does not fit panics with `SciPy`'s message, where `SciPy` raises `ValueError`:
 /// each line is a statement of `main` and the report it stops with. A point past `t[n]`, the
 /// end of the spline, stops here for every `k`, 0 too, where `SciPy`'s solver refuses it after
-/// a looser check (roadmap 1.9.112, Neon's 1.9.957 and 1.9.958).
-const BAD_INPUT: [(&str, &str); 11] = [
+/// a looser check (roadmap 1.9.112, Neon's 1.9.957 and 1.9.958). Weights of the wrong length
+/// give NumPy's broadcasting message, where they read past the end or were left unused
+/// (roadmap 1.9.212).
+const BAD_INPUT: [(&str, &str); 13] = [
     (
         "print(make_lsq_spline(Array([0.0, 1.0, 2.0]), Array([1.0, 2.0, 0.0]), Array([0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 2.0, 2.0]))(0.5))",
         "panic: assertion failed: m >= k + 1, \"Need more x points.\"\n  \
@@ -133,7 +135,7 @@ const BAD_INPUT: [(&str, &str); 11] = [
     (
         "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]), lam=-1.0)(0.5))",
         "panic: assertion failed: lam >= 0.0, \"Regularization parameter should be non-negative\"\n  \
-         --> <std>/interpolate_smoothing.byn:77:9\n",
+         --> <std>/interpolate_smoothing.byn:81:9\n",
     ),
     (
         "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]), Array([1.0, 1.0, 0.0, 1.0, 1.0]))(0.5))",
@@ -144,6 +146,16 @@ const BAD_INPUT: [(&str, &str); 11] = [
         "print(make_smoothing_spline(Array([0.0, 1.0, 1.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]))(0.5))",
         "panic: assertion failed: x[i + 1] - x[i] > 0.0, \"``x`` should be an ascending array\"\n  \
          --> <std>/interpolate_smoothing.byn:57:9\n",
+    ),
+    (
+        "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]), Array([1.0, 1.0]))(0.5))",
+        "panic: assertion failed: len(weights) == n, ( f\"operands could not be broadcast together with shapes ({n},) ({len(weights)},) \" )\n  \
+         --> <std>/interpolate_smoothing.byn:66:5\n",
+    ),
+    (
+        "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]), Array.ones(7))(0.5))",
+        "panic: assertion failed: len(weights) == n, ( f\"operands could not be broadcast together with shapes ({n},) ({len(weights)},) \" )\n  \
+         --> <std>/interpolate_smoothing.byn:66:5\n",
     ),
 ];
 
