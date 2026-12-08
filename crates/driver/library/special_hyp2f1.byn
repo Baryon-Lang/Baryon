@@ -21,7 +21,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import exp, expm1, f64x2, fabs, floor, inf, isinf, isnan, log, log1p, nan, pi, pow, sin
 from special_beta import poch
-from special_common import is_odd
+from special_common import MOST_STEPS, is_integer, is_odd
 from special_gamma import factorial, gamma, polygamma, psi, rgamma
 
 _EPSILON: Final = 1.0e-17  # where an `f64` series stops
@@ -34,8 +34,8 @@ _CLEAR: Final = 0.05  # how far c − a − b must be from a whole number for DL
 
 
 def _whole(value: f64) -> bool:
-    """Whether `value` is a whole number."""
-    return value == floor(value)
+    """Whether `value` is a whole number, for any size."""
+    return not isinf(value) and is_integer(value)
 
 
 def _exact(value: f64) -> f64x2:
@@ -261,6 +261,9 @@ def _transformed(a: f64x2, b: f64x2, c: f64x2, w: f64) -> f64:
     s = _sum(c, a.neg().sub(b), 0.0)
     left = _sum(c, a.neg(), 0.0)
     right = _sum(c, b.neg(), 0.0)
+    if fabs(s.hi) > MOST_STEPS:
+        # Every path below sums about |s| terms (roadmap 1.9.180).
+        return nan
     m = floor(s.hi + 0.5)
     e = _step(s, 0.0 - m)
     if e == 0.0:

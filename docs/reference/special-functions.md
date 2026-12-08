@@ -114,6 +114,11 @@ result is a small difference of two numbers near 1. Those functions are held to 
 exponential of `betaln`, so each ULP of the logarithm's absolute error becomes its size in
 relative error; a logarithm of −316 costs about 200 ULP.
 
+Huge arguments return at once. A function whose method steps a recurrence once per unit of an
+argument gives NaN where that would take more than 2²⁴ steps: `hyp0f1`, `hyp1f1`, `hyp2f1` and
+`hyperu` with a parameter, or `hyp1f1` with x − b, past about 1.7e7. SciPy gives NaN there too
+from about 1e12, and between the two it gives a value where Baryon gives NaN.
+
 ## The functions, by page
 
 | Page | What it covers |

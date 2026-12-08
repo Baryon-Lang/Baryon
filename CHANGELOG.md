@@ -28,6 +28,12 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   range holds the numbers NumPy gives instead of none in a release build, and panics when
   the count does not fit; and `Array.concatenate` of arrays whose lengths sum past an `int`
   panics in a release build too instead of wrapping (roadmap 1.9.122, 1.9.123 and 1.9.191).
+- Fixed: `special` returns at once for a huge argument. `hyp0f1`, `hyp1f1`, `hyp2f1`, `hyperu`,
+  the Mathieu functions and the Bessel functions of real order panicked past 2⁶³ or ran for
+  hours; `fdtri`, `bdtri` and the incomplete beta inverses with an infinite or zero shape searched
+  until they gave up. Each now gives SciPy's NaN, or the limit where the function has under- or
+  overflowed ([Special functions](docs/reference/special-functions.md#accuracy), roadmap 1.9.180
+  and 1.9.181).
 - Fixed: a `prange` loop that reuses a name an earlier `prange` loop assigned, such as a
   second `for i in prange(n):`, runs its body. The second loop's body was left unreachable:
   it crashed in a debug build and did nothing in a release build. Assigning such a name in
