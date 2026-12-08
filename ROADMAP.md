@@ -286,20 +286,20 @@ the Fortran version, and edits in VS Code with live diagnostics; all four test s
 | 1.9.157 | Assigning two different functions to one variable reports "`Callable[[f64], f64]` cannot hold `Callable[[f64], f64]`" (issue #826) | 0.05 | — | Planned | — | — |
 | 1.9.158 | A function with an `InOut` or `Owned` parameter passes as a `Callable`, and calls through it treat every argument as a read-only borrow (issue #827) | 0.5 | — | Planned | — | — |
 | 1.9.159 | A struct that holds itself through a list, dict or optional overflows the compiler's stack on build (issue #828) | 0.5 | — | Planned | — | — |
-| 1.9.162 | `read_csv` accepts a quoted cell that is never closed (issue #831) | 0.05 | — | Planned | — | — |
-| 1.9.163 | `read_csv` treats a line of only spaces as a row (issue #832) | 0.05 | — | Planned | — | — |
-| 1.9.164 | Parquet: DELTA_BYTE_ARRAY on a fixed-length decimal column is not read and not documented (issue #833) | 0.05 | — | Planned | — | — |
-| 1.9.165 | A packed NetCDF variable with an `f32` `scale_factor` and an `f64` `add_offset` unpacks to different numbers than `netCDF4` (issue #834) | 0.05 | — | Planned | — | — |
-| 1.9.166 | FITS: `writeto` moves `BSCALE`/`BZERO` after commentary cards, and an `f32` read quiets signalling NaNs (issue #835) | 0.05 | — | Planned | — | — |
+| 1.9.162 | Raise pandas' `ValueError` when `read_csv` meets a quoted cell that is never closed, rather than reading the rest of the file as one cell (issue #831) | 0.05 | — | Done | Claude | [#884](https://github.com/Baryon-Lang/Baryon/pull/884) |
+| 1.9.163 | Skip a line of only spaces and tabs in `read_csv`, as pandas does, rather than read it as a row (issue #832) | 0.05 | — | Done | Claude | [#884](https://github.com/Baryon-Lang/Baryon/pull/884) |
+| 1.9.164 | Read a Parquet decimal column stored as bytes in `DELTA_BYTE_ARRAY`, which pyarrow writes when asked, and say so in the reference (issue #833) | 0.05 | — | Done | Claude | [#884](https://github.com/Baryon-Lang/Baryon/pull/884) |
+| 1.9.165 | Unpack a NetCDF variable with an `f4` `scale_factor` and an `f8` `add_offset` as `netCDF4` does, each step in the precision NumPy gives it (issue #834) | 0.05 | — | Done | Claude | [#884](https://github.com/Baryon-Lang/Baryon/pull/884) |
+| 1.9.166 | Write FITS `BSCALE`, `BZERO` and a new header card before the commentary cards at the header's end, dropping blank cards as AstroPy does, and read an `f32` image without quieting signalling NaNs (issue #835) | 0.05 | — | Done | Claude | [#884](https://github.com/Baryon-Lang/Baryon/pull/884) |
 | 1.9.167 | `b = x or b`, `b = x and b` and `b = lo < x < f(b)` read the target after overwriting it (issue #836) | 0.05 | — | Planned | — | — |
 | 1.9.168 | `z = complex(z.imag, z.real)` reads the real part after overwriting it (issue #837) | 0.05 | — | Planned | — | — |
 | 1.9.169 | Keyword arguments and `xs[i()] = v()` are evaluated in a different order than Python's (issue #838) | 0.05 | — | Planned | — | — |
 | 1.9.170 | An `except E:` clause with no name leaks the error when left by `break` or `continue` (issue #839) | 0.05 | — | Planned | — | — |
 | 1.9.171 | `d.get(k, default)` and `d.pop(k, default)` compute `default` only when the key is missing (issue #840) | 0.05 | — | Planned | — | — |
-| 1.9.173 | One generic function instantiated with two same-named types from two modules fails in clang (issue #842) | 0.05 | — | Planned | — | — |
-| 1.9.174 | `u64(-0.5)` panics where `u8`, `u16` and `u32` give 0 (issue #843) | 0.05 | — | Planned | — | — |
-| 1.9.175 | A `complex128` reduction in `prange` fails with "the LLVM backend does not compile values of type `complex128` yet" (issue #844) | 0.05 | — | Planned | — | — |
-| 1.9.176 | `print` of a list of `str` writes non-printable Unicode characters raw where Python escapes them (issue #845) | 0.05 | — | Planned | — | — |
+| 1.9.173 | Name a class in a generic instance's symbol with its module, so two classes of one name from two modules passed to one generic function make two instances, where clang refused the second (issue #842) | 0.05 | — | Done | Claude | [#884](https://github.com/Baryon-Lang/Baryon/pull/884) |
+| 1.9.174 | Truncate `u64(-0.5)` to 0 as `u8`, `u16` and `u32` do, where the `u64` bound check panicked (issue #843) | 0.05 | — | Done | Claude | [#884](https://github.com/Baryon-Lang/Baryon/pull/884) |
+| 1.9.175 | Name a `prange` reduction on a complex number as what is not built yet, where the error said `complex128` values were not compiled at all (issue #844) | 0.05 | — | Done | Claude | [#884](https://github.com/Baryon-Lang/Baryon/pull/884) |
+| 1.9.176 | Escape in a text's `repr` every character Python's `str.isprintable` calls not printable, as `\uNNNN` and the rest, so `print(["a\u2028b"])` prints what Python prints (issue #845) | 0.05 | — | Done | Claude | [#884](https://github.com/Baryon-Lang/Baryon/pull/884) |
 | 1.9.186 | `min()`/`max()` pick a different signed zero than NumPy when `0.0` and `-0.0` tie: document it (issue #855) | 0.05 | — | Planned | — | — |
 | 1.9.187 | Integer `/` and integer-to-float comparison above 2**53 differ from Python and are not listed in the differences (issue #856) | 0.05 | — | Planned | — | — |
 | 1.9.188 | An `f32` prints in positional form where NumPy uses exponent form (issue #857) | 0.05 | — | Planned | — | — |

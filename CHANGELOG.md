@@ -9,6 +9,31 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: one generic function called with two classes of the same name from two modules,
+  such as `a.Point` and `b.Point`, builds; clang refused the second instance as a
+  redefinition.
+- Fixed: a `prange` reduction on a complex number stops the build with "does not compile a
+  `prange` reduction on `complex128` yet", where the error read as if complex numbers were not
+  compiled at all.
+- Fixed: a text printed inside a list, or named in an error, escapes every character
+  Python's `str.isprintable` calls not printable, such as U+2028, a no-break space or a
+  zero-width joiner, as `\u2028`, `\xa0` or `\u200d`, where it wrote them raw.
+- Fixed: `u64(-0.5)`, and any float between -1 and 0 converted to `u64`, gives 0 as it does
+  for the other unsigned types, where it panicked.
+- Fixed: `fits.writeto` places `BSCALE` and `BZERO`, and `header[key] = value` a new card,
+  before the commentary cards (`COMMENT`, `HISTORY`, cards with no keyword) at the header's
+  end, and drops blank cards for the cards it adds, so the file matches AstroPy's byte for
+  byte. An `f32` image read into an `Array[f32]` keeps a signalling NaN's bits.
+- Fixed: `DataFrame.read_parquet` reads a decimal column stored as bytes in
+  `DELTA_BYTE_ARRAY`, which pyarrow writes when asked, where it said the encoding was not
+  read yet.
+- Fixed: `DataFrame.read_csv` skips a line of only spaces and tabs, as pandas does, where it
+  read one as a row whose first cell was the spaces.
+- Fixed: `DataFrame.read_csv` raises `ValueError` for a quote never closed, with pandas'
+  `EOF inside string starting at row N`, where it read the rest of the file as one cell.
+- Fixed: a packed NetCDF variable whose `scale_factor` is an `f4` and whose `add_offset` is an
+  `f8` unpacks to `netCDF4`'s numbers. The product is rounded to `float32` before the offset is
+  added in `float64`, as NumPy computes it; the whole sum was in one precision.
 - Fixed: nine cases in `integrate`, `interpolate` and `optimize` now do what SciPy does.
   `quad` with `weight=` and `limit=0` panics with "The input is invalid." where it indexed an
   empty table or returned a value. `PPoly.antiderivative` is continuous across a repeated

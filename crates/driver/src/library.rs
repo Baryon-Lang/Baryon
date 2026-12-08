@@ -51,6 +51,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "fits",
     "font",
     "frame_csv",
+    "frame_csv_records",
     "frame_csv_types",
     "frame_csv_write",
     "frame_holders",

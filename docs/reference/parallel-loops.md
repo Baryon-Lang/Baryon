@@ -72,6 +72,8 @@ before the loop and used inside it is **shared**. The rules concern shared varia
    starting from the operation's identity, and the partial results are combined after the loop.
    `x` is a plain variable holding a number. Reducing into text, a whole array or a
    struct field is not built yet: reduce into a local number and assign it after the loop.
+   Neither is a reduction on a complex number: reduce the real and imaginary parts into two
+   floats.
 
    ```python
    energy = 0.0

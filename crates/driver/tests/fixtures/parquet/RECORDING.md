@@ -461,3 +461,20 @@ pl.DataFrame(
     }
 ).write_parquet("decimals.parquet", compression="snappy", statistics=False)
 ```
+
+And `decimals_delta.parquet`, with pyarrow in this directory:
+
+```text
+import pyarrow.parquet as pq
+
+table = pq.read_table("decimals.parquet")
+pq.write_table(
+    table,
+    "decimals_delta.parquet",
+    use_dictionary=False,
+    column_encoding={name: "DELTA_BYTE_ARRAY" for name in table.column_names},
+    compression="snappy",
+    write_statistics=False,
+)
+assert pq.read_table("decimals_delta.parquet").equals(table)
+```

@@ -424,7 +424,13 @@ fn convert(stored: &[u8], hdu: &Hdu, pixel: Pixel, element: &mut [u8]) {
         Pixel::U64 => element.copy_from_slice(&((integer as u64) ^ (1 << 63)).to_ne_bytes()),
         Pixel::F32 => {
             // `AstroPy` scales in the precision of the result: `stored * bscale + bzero` as `f32`s.
-            let value = float as f32;
+            // A stored `f32` read unscaled keeps its bits, a signalling NaN's too, which a trip
+            // through an `f64` would quiet.
+            let value = if hdu.bitpix == -32 && !scaled {
+                f32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
+            } else {
+                float as f32
+            };
             let value = if scaled {
                 value * hdu.bscale as f32 + hdu.bzero as f32
             } else {

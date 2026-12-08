@@ -207,7 +207,7 @@ as AstroPy's are; keywords match in any case.
 | `header[key]` | the type the context needs | the card's value, as a `str`, an `int`, a `float` or a `bool` |
 | `header.get(key, default)` | the type of `default` | the card's value, or `default` when there is no card `key` |
 | `key in header`, `key not in header` | `bool` | whether there is a card `key` |
-| `header[key] = value` | | sets the card's value, keeping its comment, or adds the card at the end |
+| `header[key] = value` | | sets the card's value, keeping its comment, or adds the card before the commentary cards at the end, as AstroPy does |
 | `header[key] = (value, comment)` | | sets the card's value and comment |
 
 - **A value's type comes from where it goes**, since a card can hold text, an integer, a float
@@ -291,9 +291,11 @@ as the same lines would in Python.
   array can hold, 2^63 or more, raises `OSError` with the kind `INVALID_DATA` before any memory
   is set aside.
 - **Packed values are unpacked as `netCDF4` unpacks them.** A float array of a variable with
-  `scale_factor` or `add_offset` gets `value * scale_factor + add_offset`, in `float32` where
-  NumPy computes in `float32`, so the numbers match `netCDF4`'s bit for bit. Reading a packed
-  variable into an integer array raises `OSError`.
+  `scale_factor` or `add_offset` gets `value * scale_factor + add_offset`, each step in the
+  precision NumPy gives it, so the numbers match `netCDF4`'s bit for bit: an `i1`, `i2` or `f4`
+  value times an `f4` factor is a `float32`, rounded before an `f8` offset is added in
+  `float64`; an `i4` or `f8` value, or an `f8` factor, makes the step `float64`. Reading a
+  packed variable into an integer array raises `OSError`.
 - **An attribute's type comes from where it goes**: `units: str = var.getncattr("units")`,
   `version: int = ds.getncattr("version")`. A `float` reads an integer attribute too. Where
   nothing gives a type, as in `print(ds.getncattr("title"))`, the checker asks for one.

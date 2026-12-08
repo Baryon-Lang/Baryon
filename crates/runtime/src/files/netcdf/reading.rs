@@ -178,44 +178,49 @@ pub(super) struct Scale {
     pub(super) factor: Option<f64>,
     /// `add_offset`, when the variable has one.
     pub(super) offset: Option<f64>,
-    /// Whether `NumPy` computes in 32-bit floats: the stored type is `i1`, `i2` or `f4` and every
-    /// factor present is an `NC_FLOAT`, so the stored array and the factors promote to `float32`.
-    /// Any other mix promotes to `float64`.
-    pub(super) single: bool,
+    /// Whether `NumPy` multiplies by the factor in 32-bit floats: the stored type is `i1`, `i2`
+    /// or `f4` and the factor is an `NC_FLOAT`, so `NumPy` promotes the product to `float32`.
+    /// Any other mix promotes to `float64`. Without a factor, whether the stored type is one of
+    /// those three, the type the offset is then added to.
+    pub(super) multiply_single: bool,
+    /// Whether `NumPy` adds the offset in 32-bit floats: the value it is added to is a
+    /// `float32` and the offset an `NC_FLOAT`. An `NC_DOUBLE` offset makes the sum a `float64`,
+    /// added to the `float32` product rounded first, as `netCDF4`'s `data * scale_factor +
+    /// add_offset` adds it.
+    pub(super) add_single: bool,
 }
 
 impl Scale {
-    /// `value` multiplied by the factor and then the offset added, each only when present, in
-    /// the precision `NumPy` computes in.
+    /// `value` multiplied by the factor and then the offset added, each only when present,
+    /// each step in the precision `NumPy` computes it in.
     fn apply(self, value: f64) -> f64 {
-        if self.single {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "the value and factors are f32 values, exact in an f32"
-            )]
-            let (mut scaled, factor, offset) = (
-                value as f32,
-                self.factor.map(|factor| factor as f32),
-                self.offset.map(|offset| offset as f32),
-            );
-            if let Some(factor) = factor {
-                scaled *= factor;
-            }
-            if let Some(offset) = offset {
-                scaled += offset;
-            }
-            f64::from(scaled)
-        } else {
-            let mut scaled = value;
-            if let Some(factor) = self.factor {
-                scaled *= factor;
-            }
-            if let Some(offset) = self.offset {
-                scaled += offset;
-            }
-            scaled
+        let mut scaled = value;
+        if let Some(factor) = self.factor {
+            scaled = if self.multiply_single {
+                f64::from(single(scaled) * single(factor))
+            } else {
+                scaled * factor
+            };
         }
+        if let Some(offset) = self.offset {
+            scaled = if self.add_single {
+                f64::from(single(scaled) + single(offset))
+            } else {
+                scaled + offset
+            };
+        }
+        scaled
     }
+}
+
+/// `value`, a value of a single-precision step, as the `f32` it is.
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "the value is an i1, i2 or f4 value, a product already rounded to f32, or an \
+              NC_FLOAT factor, each exact in an f32"
+)]
+fn single(value: f64) -> f32 {
+    value as f32
 }
 
 /// How `variable`'s values are scaled, or `None` when it has neither `scale_factor` nor
@@ -236,15 +241,14 @@ pub(super) fn scaling(variable: &Variable) -> Option<Scale> {
     if factor.is_none() && offset.is_none() {
         return None;
     }
-    let single = matches!(variable.kind, Kind::Byte | Kind::Short | Kind::Float)
-        && [factor, offset]
-            .iter()
-            .flatten()
-            .all(|&(_, kind)| kind == Kind::Float);
+    let small = matches!(variable.kind, Kind::Byte | Kind::Short | Kind::Float);
+    let multiply_single = small && factor.is_none_or(|(_, kind)| kind == Kind::Float);
+    let add_single = multiply_single && offset.is_some_and(|(_, kind)| kind == Kind::Float);
     Some(Scale {
         factor: factor.map(|(value, _)| value),
         offset: offset.map(|(value, _)| value),
-        single,
+        multiply_single,
+        add_single,
     })
 }
 

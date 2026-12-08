@@ -91,7 +91,9 @@ def main() -> Raises[None, OSError | KeyError]:
 }
 
 /// A program changes a header and writes an image with it, and one with no header, and each
-/// file holds the bytes `AstroPy` wrote for the same image and header. Writing over a file needs
+/// file holds the bytes `AstroPy` wrote for the same image and header: `BSCALE`, `BZERO` and a
+/// new card before the commentary cards at the header's end, as `AstroPy` places them, and an
+/// `f32` signalling NaN kept bit for bit. Writing over a file needs
 /// `overwrite=True`, as in `AstroPy`.
 #[test]
 fn written_files_match_astropy() {
@@ -106,6 +108,13 @@ def main() -> Raises[None, OSError | KeyError]:
     header[\"FILTER\"] = (\"V\", \"band\")
     fits.writeto(\"out_edited.fits\", image, header)
     fits.writeto(\"out_plain.fits\", fits.getdata(\"image.fits\"), overwrite=True)
+    commentary: Array[u16, 2] = fits.getdata(\"commentary.fits\")
+    notes = fits.getheader(\"commentary.fits\")
+    fits.writeto(\"out_commentary_written.fits\", commentary, notes)
+    notes[\"FILTER\"] = (\"V\", \"band\")
+    fits.writeto(\"out_commentary_edited.fits\", commentary, notes)
+    signalling: Array[f32, 1] = fits.getdata(\"signalling.fits\")
+    fits.writeto(\"out_signalling.fits\", signalling)
     try:
         fits.writeto(\"out_plain.fits\", image)
     except OSError as error:
@@ -117,7 +126,14 @@ def main() -> Raises[None, OSError | KeyError]:
         String::from_utf8_lossy(&output.stdout),
         "ErrorKind.FILE_EXISTS\n"
     );
-    for name in ["edited", "plain"] {
+    let names = [
+        "edited",
+        "plain",
+        "commentary_written",
+        "commentary_edited",
+        "signalling",
+    ];
+    for name in names {
         let written = fs::read(directory.join(format!("out_{name}.fits"))).unwrap();
         let astropy = fs::read(fixtures().join(format!("{name}.fits"))).unwrap();
         assert_eq!(written, astropy, "{name}");
