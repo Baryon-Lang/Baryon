@@ -7,18 +7,10 @@ use crate::known::{KnownMismatch, assert_oracle_results};
 use std::process::Command;
 
 /// Known mismatches in `linalg_errors_match_oracle`.
-const KNOWN_ERRORS: &[KnownMismatch] = &[KnownMismatch {
-    case: "svd.f64_inf",
-    roadmap: "1.9.754",
-    summary: "svd skips rotations when inf<=inf instead of raising LinAlgError",
-}];
+const KNOWN_ERRORS: &[KnownMismatch] = &[];
 
 /// Known mismatches in `shape_mismatches_panic`.
-const KNOWN_PANICS: &[KnownMismatch] = &[KnownMismatch {
-    case: "lu_solve_2d_nonsquare_empty_rhs",
-    roadmap: "1.9.758",
-    summary: "_lu_solve_matrix skips lu squareness and piv length checks when b has 0 cols",
-}];
+const KNOWN_PANICS: &[KnownMismatch] = &[];
 
 /// Verifies a `CASE\t<id>\t...` entry matched `ERR\tLinAlgError\t<expected_msg>`.
 fn check_linalg_err(

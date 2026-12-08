@@ -11,7 +11,7 @@ use crate::known::{KnownMismatch, assert_oracle_results};
 const KNOWN_ATTRIBUTES: &[KnownMismatch] = &[KnownMismatch {
     case: "u64_big_int",
     roadmap: "1.9.604",
-    summary: "u64 scalar attribute > i64::MAX silently returns 0 because h5by_lines.whole catches int() overflow instead of erroring or preserving unsigned",
+    summary: "h5py returns uint64 scalar attributes above i64::MAX as unsigned integers while Baryon raises KeyError by design (#734, #791)",
 }];
 
 /// Baryon test body for [`attributes_match_h5py`].

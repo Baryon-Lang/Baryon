@@ -13,38 +13,7 @@ use std::fmt::Write;
 const KNOWN_SOLVE_LU: &[KnownMismatch] = &[];
 
 /// Known mismatches in `det_inv_and_cholesky_match_oracle`.
-const KNOWN_DET_INV_CHOL: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "det.f64_balanced_overflow",
-        roadmap: "1.9.750",
-        summary: "sequential lu[k, k] product overflows intermediate to inf instead of 1.0",
-    },
-    KnownMismatch {
-        case: "det.f64_balanced_underflow",
-        roadmap: "1.9.750",
-        summary: "sequential lu[k, k] product underflows intermediate to 0.0 instead of 1.0",
-    },
-    KnownMismatch {
-        case: "det.f32_balanced_overflow",
-        roadmap: "1.9.750",
-        summary: "sequential f32 lu[k, k] product overflows intermediate to inf instead of 1.0",
-    },
-    KnownMismatch {
-        case: "det.f32_balanced_underflow",
-        roadmap: "1.9.750",
-        summary: "sequential f32 lu[k, k] product underflows intermediate to 0.0 instead of 1.0",
-    },
-    KnownMismatch {
-        case: "det.c128_balanced_overflow",
-        roadmap: "1.9.750",
-        summary: "sequential complex128 lu[k, k] product yields NaN+NaNj via inf*0",
-    },
-    KnownMismatch {
-        case: "det.c128_balanced_underflow",
-        roadmap: "1.9.750",
-        summary: "sequential complex128 lu[k, k] product underflows to 0j instead of 1+0j",
-    },
-];
+const KNOWN_DET_INV_CHOL: &[KnownMismatch] = &[];
 
 /// Emits Baryon calls for all `solve` cases in `manifest`.
 fn emit_solve_body(out: &mut String, arrays: &Value, cases: &[Value]) -> Result<(), String> {

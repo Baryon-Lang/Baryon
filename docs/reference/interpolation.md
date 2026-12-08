@@ -102,6 +102,11 @@ Like SciPy, `Akima1DInterpolator` defaults to `extrapolate=False`, so a point ou
 NaN. `PchipInterpolator` extrapolates. Both are `PPoly`s of order 4, embedded as `CubicSpline`'s
 is, and building one costs about 20 operations a point.
 
+A spline evaluated at `inf` or `-inf`, where it extrapolates, is the limit of its end piece: the
+highest term whose coefficient is not 0 decides, so a cubic whose leading coefficient is positive
+gives `inf` at `inf`, and a piece that is a constant gives that constant. SciPy 1.18 gives NaN
+there, because it computes `inf - inf` inside the piece.
+
 ```python
 from interpolate import PchipInterpolator
 

@@ -42,13 +42,13 @@ Only the rows shown are formatted, so printing costs the same for ten rows or te
 from math import fsum, isinf, isnan, nan, sqrt
 
 
-def masked[T](column: Array[T, 1], mask: Array[bool, 1]) -> Array[T, 1]:
+def masked[T: Copy](column: Array[T, 1], mask: Array[bool, 1]) -> Array[T, 1]:
     """The elements of `column` where `mask` is true, as a new array. The compiler has
     checked that the two have one length. Cost: two passes over `mask`."""
     return column[mask]
 
 
-def taken[T](column: Array[T, 1], positions: Array[i64, 1]) -> Array[T, 1]:
+def taken[T: Copy](column: Array[T, 1], positions: Array[i64, 1]) -> Array[T, 1]:
     """The elements of `column` at `positions`, in that order, as a new array."""
     return column[positions]
 
@@ -361,7 +361,7 @@ def single_cells(column: Array[f32, 1]) -> list[str]:
     return _floats([f64(value) for value in values], small)
 
 
-def cells[T](column: Array[T, 1]) -> list[str]:
+def cells[T: Copy](column: Array[T, 1]) -> list[str]:
     """The cells of a column of integers or of `bool`: each value as `print` writes it."""
     return [_signed(f"{column[row]}") for row in _shown(len(column))]
 

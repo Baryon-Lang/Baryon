@@ -112,3 +112,52 @@ fn edge_cases_match_scipy() -> io::Result<()> {
     }
     Ok(())
 }
+
+/// The program of [`far_arguments_match_mpmath`]: one value a line, in the order of [`FAR`].
+const FAR_PROGRAM: &str = "\
+from special import beta, binom, eval_gegenbauer, poch
+
+
+def main():
+    print(binom(-114.02321457529263, 87.5))
+    print(binom(168.0, 174.52144228086775))
+    print(beta(-108.8220440453891, -115.16903996986667))
+    print(poch(-197.2293681942927, 40.5))
+    print(eval_gegenbauer(27, -4.043583737206264, -0.9808190387863509))
+    print(eval_gegenbauer(22, -4.91838208828071, -0.9149761641716716))
+";
+
+/// The true value of each line of [`FAR_PROGRAM`], from mpmath, and the error allowed, as a
+/// fraction of it. `binom`, `beta` and `poch` at large negative non-whole arguments gave −∞,
+/// 0 or NaN, as one Γ overflowed and another underflowed (roadmap 1.9.179); `SciPy` 1.18.1 is
+/// within 2.2e-13 of each. `eval_gegenbauer` at a negative α near −1 lost 1.8e-7 to
+/// cancellation (roadmap 1.9.182), where `SciPy` loses 8.2e-10.
+const FAR: &[(f64, f64)] = &[
+    (-3.518_149_416_448_392e59, 1e-12),
+    (2.529_503_802_506_033e-13, 1e-12),
+    (-4.273_397_692_618_444e65, 1e-12),
+    (-9.902_436_370_942_15e90, 1e-12),
+    (8.293_521_515_847_461e-9, 1e-12),
+    (1.623_487_830_029_895_5e-7, 1e-12),
+];
+
+/// Every value of [`FAR_PROGRAM`] is within its allowance of [`FAR`].
+#[test]
+fn far_arguments_match_mpmath() -> io::Result<()> {
+    let directory = package("special-far", &[("main.byn", FAR_PROGRAM)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let text = String::from_utf8_lossy(&ran.stdout);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), FAR.len(), "{text}");
+    for (line, &(expected, allowed)) in lines.iter().zip(FAR) {
+        let value: f64 = line.parse().unwrap_or(f64::NAN);
+        assert!(
+            (value - expected).abs() <= allowed * expected.abs(),
+            "got {line}, expected {expected:e}"
+        );
+    }
+    Ok(())
+}

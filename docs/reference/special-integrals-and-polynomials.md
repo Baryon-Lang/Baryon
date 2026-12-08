@@ -286,7 +286,9 @@ As SciPy gives:
 - `eval_hermite` and `eval_hermitenorm` are NaN for a negative degree. `eval_laguerre`,
   `eval_genlaguerre`, `eval_jacobi` and `eval_gegenbauer` are 0 there.
 - `eval_genlaguerre` is NaN for α of −1 or below.
-- `eval_gegenbauer` is 0 at α = 0, even at degree 0.
+- `eval_gegenbauer` is 0 at α = 0, even at degree 0. For a negative α near ±1, where the
+  recurrence would cancel, it sums the hypergeometric series in (1 − |x|)/2 while n (1 − |x|)/2
+  is at most 1. Past that, at a large degree, digits are lost to cancellation, as SciPy's are.
 - `eval_legendre` at x = ±∞ is ±∞ to the power n.
 - `lpmv` is NaN for |x| above 1. For |m| above v, it is 0 when m is positive and NaN when m is
   negative.

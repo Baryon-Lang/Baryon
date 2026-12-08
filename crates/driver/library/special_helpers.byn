@@ -10,7 +10,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import exp, floor, inf, isinf, isnan, log, log1p, nan
 from special_common import is_integer
-from special_gamma import gamma, rgamma, psi
+from special_gamma import gamma, gammaln, gammasgn, rgamma, psi
 from special_beta import rounding, beta, betaln, poch
 from special_incomplete_gamma import log1pmx
 
@@ -212,6 +212,11 @@ def binom(n: f64, k: f64) -> f64:
         rest = difference + 1.0
         rest_lost = rounding(n, -k, difference) + rounding(difference, 1.0, rest)
         value = gamma(top) * rgamma(chosen) * rgamma(rest)
+        if value == 0.0 or isinf(value) or isnan(value):
+            # One Γ past the range of `f64` and another past it the other way, as at large
+            # negative non-whole `n` or `n - k`: the ratio from the logarithms (roadmap 1.9.179).
+            sign = gammasgn(top) * gammasgn(chosen) * gammasgn(rest)
+            value = sign * exp(gammaln(top) - gammaln(chosen) - gammaln(rest))
         correction = 1.0 + shift(top, top_lost) - shift(chosen, chosen_lost)
         return value * (correction - shift(rest, rest_lost))
     return 1.0 / (n + 1.0) / beta(1.0 + n - k, 1.0 + k)

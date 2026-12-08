@@ -1,7 +1,11 @@
 """Internal file of `linalg` (decision 0040): what its other files share, the error every
-function raises and the machine epsilon of a float type. `linalg` re-exports `LinAlgError`
-(decision 0062); a program cannot import this file.
+function raises, the machine epsilon of a float type and the power-of-two scaling `det`,
+`eig` and `svd` use.
+`linalg` re-exports `LinAlgError` (decision 0062); a program cannot import this file.
 """
+
+
+from math import fabs
 
 
 class LinAlgError(Exception):
@@ -23,3 +27,74 @@ def epsilon[T: Float](like: T) -> T:
     while 1.0 + gap / 2.0 != 1.0:
         gap /= 2.0
     return gap
+
+
+def split_exponent[T: Float](x: T) -> tuple[T, int]:
+    """`x` as `m * 2**e` with `1 <= |m| < 2`, for a finite `x` that is not 0; `(x, 0)` for 0,
+    an infinity or NaN. Each step scales by a power of two, so `m` has `x`'s digits exactly.
+    `det` multiplies the `m`s and adds the `e`s, so its product cannot overflow or underflow
+    on the way to a result that fits. About 70 steps at most.
+    """
+    if x == 0.0 or x != x or x - x != 0.0:
+        return (x, 0)
+    big: T = 18446744073709551616.0
+    m = x
+    e = 0
+    while fabs(m) >= big:
+        m /= big
+        e += 64
+    while fabs(m) < 1.0 / big:
+        m *= big
+        e -= 64
+    while fabs(m) >= 2.0:
+        m /= 2.0
+        e += 1
+    while fabs(m) < 1.0:
+        m *= 2.0
+        e -= 1
+    return (m, e)
+
+
+def times_power_of_two[T: Float](x: T, e: int) -> T:
+    """`x * 2**e`, in steps of at most 2⁶⁰, so neither the factor nor `x` overflows before the
+    result does: a result past the type's range is an infinity and one below it rounds to 0.
+    """
+    step: T = 1152921504606846976.0
+    result = x
+    exponent = e
+    while exponent >= 60 and result - result == 0.0:
+        result *= step
+        exponent -= 60
+    while exponent <= -60 and result != 0.0:
+        result /= step
+        exponent += 60
+    while exponent > 0:
+        result *= 2.0
+        exponent -= 1
+    while exponent < 0:
+        result /= 2.0
+        exponent += 1
+    return result
+
+
+def scaling_power[T: Float](a: Array[T, 2], limit: int, narrow_limit: int) -> int:
+    """The power of two to divide `a` by before an iteration whose products would overflow or
+    underflow, as LAPACK's drivers scale: 0 while `a`'s largest entry lies between 2⁻ˡⁱᵐⁱᵗ and
+    2ˡⁱᵐⁱᵗ (`narrow_limit` for `f32`), otherwise that entry's own power, which brings it to
+    [1, 2). Scaling by a power of two is exact, so a matrix in range keeps its bits. `eig` uses
+    458 and 39, the square roots of each type's range less its digits; `svd`, whose rotation
+    test multiplies four entries, 240 and 25.
+    """
+    largest: T = 0.0
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            largest = max(largest, fabs(a[i, j]))
+    if largest == 0.0:
+        return 0
+    _, power = split_exponent(largest)
+    bound = limit
+    if epsilon(largest) > 1e-10:
+        bound = narrow_limit
+    if power > bound or power < -bound:
+        return power
+    return 0

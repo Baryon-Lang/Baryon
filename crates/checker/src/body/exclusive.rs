@@ -25,10 +25,11 @@
 //! and may change it without the caller seeing.
 
 use super::{Body, relations};
+use crate::embed;
 use database::Definition;
 use diagnostics::Diagnostic;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Mode, Parameter, Type};
+use types::{Mode, Parameter, Type, TypeKind};
 
 /// One argument of a call, as passed: the receiver of a method call counts as one.
 pub(super) struct Passed<'db> {
@@ -197,8 +198,19 @@ impl<'db> Body<'db> {
                 Some(&Definition::Local(binding)) => Some((binding, Vec::new())),
                 _ => None,
             },
+            // `a.unchecked[i]` is `a[i]` with no bounds check: the same element, so the same
+            // place (roadmap 1.9.143, Neon's 1.9.975). As a field step it overlapped nothing,
+            // and `f(a[0], a.unchecked[0])` gave the backend two `noalias` pointers to one
+            // element.
+            SyntaxKind::Attribute if self.is_unchecked(node) => {
+                self.place(self.tree.child(node, Role::Value)?)
+            }
             SyntaxKind::Attribute => {
-                let (root, mut steps) = self.place(self.tree.child(node, Role::Value)?)?;
+                let value = self.tree.child(node, Role::Value)?;
+                let (root, mut steps) = self.place(value)?;
+                // A field found through embedded fields (decision 0031) is spelled out, so
+                // `o.items` is `o.inner.items` (roadmap 1.9.148).
+                steps.extend(self.promoted(node, value).into_iter().map(Step::Field));
                 let field = self.tree.child(node, Role::Attribute)?;
                 steps.push(Step::Field(self.tree.text(field, self.text)));
                 Some((root, steps))
@@ -217,6 +229,40 @@ impl<'db> Body<'db> {
             }
             _ => None,
         }
+    }
+
+    /// The names of the embedded fields the attribute `node` on `value` was found through,
+    /// outermost first: `["inner"]` for `o.items` with `inner: Embed[Inner]`, and none for a
+    /// struct's own field.
+    pub(super) fn promoted(&self, node: NodeId, value: NodeId) -> Vec<&'db str> {
+        let path = self.typed.promotion(node);
+        if path.is_empty() {
+            return Vec::new();
+        }
+        let Some(TypeKind::Struct(nominal)) =
+            self.typed.expression(value).map(|ty| ty.kind(self.db))
+        else {
+            return Vec::new();
+        };
+        embed::embedded_names(self.db, self.lowerer.package, nominal, path).unwrap_or_default()
+    }
+
+    /// Whether `node` is `a.unchecked` on an `Array` or a `Fixed` (the reference, "Unchecked
+    /// access").
+    pub(super) fn is_unchecked(&self, node: NodeId) -> bool {
+        self.tree
+            .child(node, Role::Attribute)
+            .is_some_and(|name| self.tree.text(name, self.text) == "unchecked")
+            && self
+                .tree
+                .child(node, Role::Value)
+                .and_then(|value| self.typed.expression(value))
+                .is_some_and(|ty| {
+                    matches!(
+                        ty.kind(self.db),
+                        TypeKind::Array { .. } | TypeKind::Fixed { .. }
+                    )
+                })
     }
 
     /// Records that the place `node` is changed: an assignment target, the target of `+=`,
@@ -259,7 +305,7 @@ impl<'db> Body<'db> {
         let standard = self
             .locals
             .get(&binding)
-            .is_some_and(|&ty| matches!(ty.kind(self.db), types::TypeKind::Standard(_)));
+            .is_some_and(|&ty| matches!(ty.kind(self.db), TypeKind::Standard(_)));
         let hint = if name == "self" {
             "to change the struct, declare the method's first parameter `self: InOut[Self]`"
                 .to_owned()

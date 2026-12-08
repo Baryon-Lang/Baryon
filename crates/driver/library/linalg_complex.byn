@@ -9,7 +9,7 @@ a complex number, is a float rather than a `T`.
 """
 
 from math import copysign, fabs, hypot, sqrt
-from linalg_common import LinAlgError
+from linalg_common import LinAlgError, split_exponent, times_power_of_two
 
 
 def complex_lu_factor(
@@ -84,6 +84,10 @@ def complex_lu_solve_matrix(
     time, so every column gets the bits it would get alone.
     """
     n = lu.shape[0]
+    # Checked here too, so a `b` of no columns, which never reaches the vector solve, is
+    # refused as NumPy and SciPy refuse it (roadmap 1.9.758).
+    assert lu.shape[1] == n, "lu_solve needs a square lu"
+    assert len(piv) == n, "lu_solve needs piv as long as lu has rows"
     assert b.shape[0] == n, "lu_solve needs b with as many rows as lu"
     columns = b.shape[1]
     x = Array.zeros((n, columns), complex128)
@@ -99,18 +103,36 @@ def complex_lu_solve_matrix(
 
 def complex_det(a: Array[complex128, 2]) -> complex128:
     """The determinant of a square complex matrix: the product of `U`'s diagonal, negated once
-    for each row swap. A singular matrix gives `0j`.
+    for each row swap. A singular matrix gives `0j`. As in `det`, the product keeps its powers
+    of two apart, here those of each number's larger part, so it overflows or underflows only
+    when its value does.
     """
     try:
         lu, piv = complex_lu_factor(a)
     except LinAlgError:
         return 0j
     result = 1 + 0j
+    exponent = 0
     for k in range(len(piv)):
-        result *= lu[k, k]
+        result *= _without_exponent(lu[k, k])
+        exponent += _exponent_of(lu[k, k]) + _exponent_of(result)
+        result = _without_exponent(result)
         if piv[k] != k:
             result = -result
-    return result
+    real = times_power_of_two(result.real, exponent)
+    return complex(real, times_power_of_two(result.imag, exponent))
+
+
+def _exponent_of(z: complex128) -> int:
+    """The power of two of `z`'s larger part, as `split_exponent` gives it."""
+    _, power = split_exponent(max(fabs(z.real), fabs(z.imag)))
+    return power
+
+
+def _without_exponent(z: complex128) -> complex128:
+    """`z` divided by 2 to the power `_exponent_of(z)`, so its larger part lies in [1, 2)."""
+    power = _exponent_of(z)
+    return complex(times_power_of_two(z.real, -power), times_power_of_two(z.imag, -power))
 
 
 def complex_inv(a: Array[complex128, 2]) -> Raises[Array[complex128, 2], LinAlgError]:
@@ -175,12 +197,10 @@ def complex_qr(a: Array[complex128, 2]) -> tuple[Array[complex128, 2], Array[com
     tau = Array.zeros(k, complex128)
     for i in range(k):
         alpha = work[i, i]
-        squares = 0.0
-        for row in range(i + 1, m):
-            squares += work[row, i].real * work[row, i].real + work[row, i].imag * work[row, i].imag
-        if squares == 0.0 and alpha.imag == 0.0:
+        below = _complex_norm_below(work, i)
+        if below == 0.0 and alpha.imag == 0.0:
             continue
-        beta = -copysign(hypot(hypot(alpha.real, alpha.imag), sqrt(squares)), alpha.real)
+        beta = -copysign(hypot(hypot(alpha.real, alpha.imag), below), alpha.real)
         tau[i] = complex((beta - alpha.real) / beta, -alpha.imag / beta)
         scale = (1 + 0j) / (alpha - complex(beta, 0.0))
         for row in range(i + 1, m):
@@ -222,3 +242,19 @@ def _reflect(matrix: InOut[Array[complex128, 2]], tau: complex128, i: int, start
         total *= tau
         for row in range(i, m):
             matrix[row, column] -= total * matrix[row, i]
+
+
+def _complex_norm_below(work: Array[complex128, 2], i: int) -> f64:
+    """The length of column `i` of `work` below the diagonal, as LAPACK's `dznrm2`, scaled by a
+    power of two as `qr`'s `_norm_below` is, so it neither overflows nor underflows.
+    """
+    largest = 0.0
+    for row in range(i + 1, work.shape[0]):
+        largest = max(largest, max(fabs(work[row, i].real), fabs(work[row, i].imag)))
+    _, power = split_exponent(largest)
+    squares = 0.0
+    for row in range(i + 1, work.shape[0]):
+        real = times_power_of_two(work[row, i].real, -power)
+        imag = times_power_of_two(work[row, i].imag, -power)
+        squares += real * real + imag * imag
+    return times_power_of_two(sqrt(squares), power)

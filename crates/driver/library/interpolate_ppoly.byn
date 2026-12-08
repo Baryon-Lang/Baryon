@@ -17,7 +17,7 @@ The compiler reads this file for `<std>/interpolate.byn`, which re-exports `PPol
 0062); a program cannot import it.
 """
 
-from math import fmod, nan
+from math import fmod, isinf, nan
 
 
 class PPoly(Struct):
@@ -178,8 +178,12 @@ def find_interval_ascending(
 def _piece(s: f64, c: Array[f64, 2], interval: int, nu: int) -> f64:
     """The polynomial of `interval` at the local point `s`, differentiated `nu` times, or
     integrated `-nu` times from 0 when `nu` is negative: SciPy's `evaluate_poly1`, which adds
-    the terms lowest power first, each `c * s**p * factor`, rather than by Horner's rule."""
+    the terms lowest power first, each `c * s**p * factor`, rather than by Horner's rule.
+    At an infinite `s` it is the polynomial's limit, its highest term that is not 0, where
+    adding the terms would give NaN from 0 × ∞ or ∞ − ∞ (roadmap 1.9.185)."""
     k = c.shape[0]
+    if isinf(s):
+        return _piece_limit(s, c, interval, nu)
     total = 0.0
     power = 1.0
     if nu < 0:
@@ -199,6 +203,31 @@ def _piece(s: f64, c: Array[f64, 2], interval: int, nu: int) -> f64:
         if p < k - 1 and p >= nu:
             power *= s
     return total
+
+
+def _piece_limit(s: f64, c: Array[f64, 2], interval: int, nu: int) -> f64:
+    """`_piece` at an infinite `s`: the highest term of the polynomial differentiated `nu`
+    times (integrated when `nu` is negative) whose coefficient is not 0, c · factor · s^d with
+    d its degree then, ±∞ for d above 0 and c · factor for d of 0; 0 when every one is 0.
+    SciPy adds the terms as for a finite `s`, which gives NaN when two infinities of opposite
+    sign meet or a zero coefficient meets an infinity."""
+    k = c.shape[0]
+    for p in range(k - 1, -1, -1):
+        coefficient = c[k - p - 1, interval]
+        if coefficient == 0.0 or p < nu:
+            continue
+        factor = 1.0
+        if nu > 0:
+            for j in range(p, p - nu, -1):
+                factor *= f64(j)
+        elif nu < 0:
+            for j in range(p, p - nu):
+                factor /= f64(j + 1)
+        power = 1.0
+        for _ in range(p - nu):
+            power *= s
+        return coefficient * factor * power
+    return 0.0
 
 
 def _evaluate(c: Array[f64, 2], x: Array[f64, 1], point: f64, nu: int, extrapolate: bool) -> f64:

@@ -212,7 +212,9 @@ def eval_gegenbauer(n: int, alpha: f64, x: f64) -> f64:
     """The Gegenbauer polynomial Cₙ^(α)(x), orthogonal with weight (1 − x²)^(α − ½) on
     [−1, 1], as `scipy.special.eval_gegenbauer` for a whole degree, by
     (k + 1) Cₖ₊₁ = 2(k + α) x Cₖ − (k + 2α − 1) Cₖ₋₁. At α = 0 every degree is 0, even
-    degree 0, and a negative degree is 0, as SciPy gives.
+    degree 0, and a negative degree is 0, as SciPy gives. For a negative α near ±1, while
+    n (1 − |x|)/2 is at most 1, it sums the hypergeometric series instead, where the
+    recurrence cancels.
 
     ```python
     from special import eval_gegenbauer
@@ -226,6 +228,10 @@ def eval_gegenbauer(n: int, alpha: f64, x: f64) -> f64:
         return 0.0
     if n == 0:
         return 1.0
+    half = alpha + 0.5
+    near = n * (1.0 - abs(x)) * 0.5 <= 1.0
+    if alpha < 0.0 and near and not (half <= 0.0 and fmod(half, 1.0) == 0.0):
+        return _gegenbauer_near_end(n, alpha, x)
     previous = 1.0
     current = 2.0 * alpha * x
     for k in range(1, n):
@@ -234,6 +240,28 @@ def eval_gegenbauer(n: int, alpha: f64, x: f64) -> f64:
         previous = current
         current = following
     return current
+
+
+def _gegenbauer_near_end(n: int, alpha: f64, x: f64) -> f64:
+    """Cₙ^(α)(x) for a negative α near x = ±1, where the recurrence in `eval_gegenbauer`
+    cancels away up to all its digits (roadmap 1.9.182): the terminating series
+    Cₙ^(α)(x) = binom(n + 2α − 1, n) ₂F₁(−n, n + 2α; α + ½; z) in z = (1 − |x|)/2, with
+    Cₙ^(α)(−x) = (−1)ⁿ Cₙ^(α)(x). The caller uses it while n z is at most 1, where its
+    terms shrink fast enough to keep 1e-8 of the value or better; α + ½ is not 0 or a
+    negative whole number."""
+    sign = 1.0
+    if x < 0.0 and n % 2 == 1:
+        sign = -1.0
+    z = 0.5 * (1.0 - abs(x))
+    term = 1.0
+    total = 1.0
+    for k in range(n):
+        term *= (k - n) * (n + 2.0 * alpha + k) / ((alpha + 0.5 + k) * (k + 1)) * z
+        total += term
+    scale = 1.0
+    for i in range(1, n + 1):
+        scale *= (2.0 * alpha - 1.0 + i) / i
+    return sign * scale * total
 
 
 def lpmv(m: int, v: f64, x: f64) -> f64:

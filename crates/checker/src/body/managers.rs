@@ -39,6 +39,9 @@ pub(super) struct Held {
     binding: NodeId,
     /// The name after `as` that binds it in the `with` statement.
     target: NodeId,
+    /// Whether it is a file `open` gave, which the block's end closes, rather than a value
+    /// whose `__exit__` runs then.
+    file: bool,
 }
 
 /// The two methods of a context manager's class, with the class's type arguments in their
@@ -80,6 +83,22 @@ impl<'db> Body<'db> {
                 Some(target) => {
                     if let Some(ty) = self.with_file(statement, value, ty) {
                         self.bind(target, ty, Some(value));
+                        // The block's end closes the file, which consumes it, as `__exit__`
+                        // taking `Owned[Self]` does: the block holds it, and after the block
+                        // it is moved. Before, closing, moving or reassigning `f` in the
+                        // block freed it twice, and a use after the block read freed memory
+                        // (roadmap 1.9.190, Neon's 1.9.974).
+                        if self.tree.kind(target) == SyntaxKind::Name
+                            && let Some(&Definition::Local(binding)) =
+                                self.lowerer.definition(target)
+                        {
+                            self.held.push(Held {
+                                binding,
+                                target,
+                                file: true,
+                            });
+                            consumed.push((binding, target));
+                        }
                     }
                 }
                 None if is_unsafe => {}
@@ -222,7 +241,11 @@ impl<'db> Body<'db> {
         let Some(&Definition::Local(binding)) = self.lowerer.definition(target) else {
             return None;
         };
-        self.held.push(Held { binding, target });
+        self.held.push(Held {
+            binding,
+            target,
+            file: false,
+        });
         let owned = manager
             .exit
             .parameters
@@ -240,17 +263,30 @@ impl<'db> Body<'db> {
         let Some(&Definition::Local(binding)) = self.lowerer.definition(root) else {
             return false;
         };
-        let Some(target) = self
+        let Some((target, file)) = self
             .held
             .iter()
             .rev()
             .find(|held| held.binding == binding)
-            .map(|held| held.target)
+            .map(|held| (held.target, held.file))
         else {
             return false;
         };
         let name = self.tree.text(root, self.text);
-        let advice = if verb == "moved" {
+        let (ends, advice) = if file {
+            (
+                format!("`{name}` is closed when the block ends"),
+                "use the file inside the block; the block's end closes it".to_owned(),
+            )
+        } else {
+            (
+                format!("`__exit__` is called on `{name}` when the block ends"),
+                String::new(),
+            )
+        };
+        let advice = if file {
+            advice
+        } else if verb == "moved" {
             format!(
                 "keep a copy instead: `{}.copy()`",
                 self.tree.text(node, self.text)
@@ -262,10 +298,7 @@ impl<'db> Body<'db> {
             "`{name}` is held by a `with` block, so it cannot be {verb}"
         ))
         .with_primary(self.tree.span(node), format!("{verb} here"))
-        .with_secondary(
-            self.tree.span(target),
-            format!("`__exit__` is called on `{name}` when the block ends"),
-        )
+        .with_secondary(self.tree.span(target), ends)
         .with_note(advice);
         self.lowerer.diagnostics.push(diagnostic);
         true

@@ -5,6 +5,7 @@
 
 mod blas;
 mod complex;
+mod edges;
 
 use super::examples::prints;
 use super::{baryon_build, package, panic_report, stderr};

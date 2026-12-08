@@ -6,7 +6,7 @@ this file.
 """
 
 from math import copysign, fabs, hypot, sqrt
-from linalg_common import LinAlgError, epsilon
+from linalg_common import LinAlgError, epsilon, scaling_power, split_exponent, times_power_of_two
 
 
 def eigh[T: Float](a: Array[T, 2]) -> Raises[tuple[Array[T, 1], Array[T, 2]], LinAlgError]:
@@ -15,8 +15,10 @@ def eigh[T: Float](a: Array[T, 2]) -> Raises[tuple[Array[T, 1], Array[T, 2]], Li
 
     Reads only `a`'s lower triangle, as NumPy does. Householder reduction to a tridiagonal matrix,
     then the implicit QL iteration, EISPACK's `tred2` and `tql2`: about 9n³ multiply-adds. Each
-    eigenvector's sign is the algorithm's, as in NumPy, whose signs can differ. Raises
-    `LinAlgError` when the iteration does not converge; panics when `a` is not square.
+    eigenvector's sign is the algorithm's, as in NumPy, whose signs can differ. A matrix whose
+    largest entry lies outside 2^±458 (2^±39 in `f32`) is first divided by a power of two, as
+    LAPACK's `syevd` scales it, and the eigenvalues multiplied back. Raises `LinAlgError` when the
+    iteration does not converge; panics when `a` is not square.
     """
     n = a.shape[0]
     assert a.shape[1] == n, "eigh needs a square matrix"
@@ -25,11 +27,18 @@ def eigh[T: Float](a: Array[T, 2]) -> Raises[tuple[Array[T, 1], Array[T, 2]], Li
         for j in range(i + 1):
             v[i, j] = a[i, j]
             v[j, i] = a[i, j]
+    power = scaling_power(v, 458, 39)
+    if power != 0:
+        for i in range(n):
+            for j in range(n):
+                v[i, j] = times_power_of_two(v[i, j], -power)
     d = Array.zeros(n, T)
     e = Array.zeros(n, T)
     if n > 0:
         _tridiagonalize(v, d, e)
         _diagonalize(v, d, e)
+    for i in range(n):
+        d[i] = times_power_of_two(d[i], power)
     for i in range(n - 1):
         smallest = i
         for j in range(i + 1, n):
@@ -225,11 +234,20 @@ def eigh(
     vectors = Array.zeros((n, n), complex128)
     if n == 0:
         return d, vectors
-    unitary = _reduce_hermitian(a, d, e)
+    power = _hermitian_power(a)
+    scaled = a.copy()
+    if power != 0:
+        for i in range(n):
+            for j in range(n):
+                real = times_power_of_two(a[i, j].real, -power)
+                scaled[i, j] = complex(real, times_power_of_two(a[i, j].imag, -power))
+    unitary = _reduce_hermitian(scaled, d, e)
     z = Array.zeros((n, n), f64)
     for i in range(n):
         z[i, i] = 1.0
     _diagonalize(z, d, e)
+    for i in range(n):
+        d[i] = times_power_of_two(d[i], power)
     for i in range(n):
         for j in range(n):
             total = 0j
@@ -335,3 +353,19 @@ def _reflect_columns(
         total *= tau
         for column in range(start, n):
             matrix[row, column] -= total * reflector[column].conjugate()
+
+
+def _hermitian_power(a: Array[complex128, 2]) -> int:
+    """The power of two the complex `eigh` divides `a` by first: `scaling_power`'s rule with
+    the limit 2⁴⁵⁸, applied to the largest real or imaginary part.
+    """
+    largest = 0.0
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            largest = max(largest, max(fabs(a[i, j].real), fabs(a[i, j].imag)))
+    if largest == 0.0:
+        return 0
+    _, power = split_exponent(largest)
+    if power > 458 or power < -458:
+        return power
+    return 0

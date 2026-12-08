@@ -213,6 +213,10 @@ pub(crate) fn check<'db>(
     typed
 }
 
+/// What a bare `raise` in an `except` block raises again: the error types the block caught,
+/// and the name after `as` with the clause it belongs to, if any.
+type Caught<'db> = (Vec<Type<'db>>, Option<(NodeId, NodeId)>);
+
 /// The state of checking one function body.
 struct Body<'db> {
     /// The database.
@@ -243,8 +247,9 @@ struct Body<'db> {
     /// (the `loop_moves` module).
     jumps: Vec<loop_moves::Jumps>,
     /// The error types each enclosing `except` block caught, innermost last, which a bare
-    /// `raise` raises again.
-    caught: Vec<Vec<Type<'db>>>,
+    /// `raise` raises again, with the name after `as` that holds the error and the clause it
+    /// belongs to, if any.
+    caught: Vec<Caught<'db>>,
     /// The variables statements bind, which are checked for definite assignment (the
     /// `assignment` module).
     bound: BTreeSet<NodeId>,
