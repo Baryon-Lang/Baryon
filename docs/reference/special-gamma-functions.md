@@ -37,7 +37,11 @@ How each is computed:
   relative precision there, and uses the recurrence ψ(x + 1) = ψ(x) + 1/x to reach that range
   from below 10, and its asymptotic series above.
 - **`polygamma`** is (−1)ⁿ⁺¹ n! ζ(n + 1, x), with the Hurwitz zeta function summed by the
-  Euler–Maclaurin formula.
+  Euler–Maclaurin formula. At a negative x it is the reflection
+  (−1)ⁿ ψ⁽ⁿ⁾(1 − x) − π dⁿ/dxⁿ cot(πx), with the cotangent's derivative a polynomial in
+  cot πx that is exactly 0 at a half number for an even n. The Hurwitz sum there adds terms of
+  both signs to a value up to 10⁴⁰ times smaller, so SciPy, which sums it, is 0.7% off at
+  `polygamma(4, -1000.5)`.
 - **A function of a sum**, such as Γ(a + b) in `beta` or Γ(z + m) in `poch`, adds the error of
   rounding `a + b`, found exactly by Knuth's two-sum, times the derivative. Without it the
   rounding of the sum would cost up to ψ(a + b) (a + b) ULP.

@@ -251,3 +251,33 @@ def main():
         ],
     )
 }
+
+/// `polygamma(n, x)` of an even order at a negative half number (roadmap 1.9.246): ζ(n + 1, x)
+/// there sums terms of both signs near 2ⁿ⁺¹ to a value up to 10⁴⁰ times smaller, so
+/// `polygamma(4, -1000.5)` was 0.7% off, and `polygamma(20, -126.5)` 10³³ times too large. True
+/// values are mpmath's at 150 digits (at 60 it is itself wrong at `polygamma(20, -355.5)`).
+#[test]
+fn polygamma_at_a_negative_half_number() -> io::Result<()> {
+    let program = "\
+from special import polygamma
+
+
+def main():
+    print(polygamma(4, -1000.5))
+    print(polygamma(2, -27231.5))
+    print(polygamma(20, -126.5))
+    print(polygamma(4, -1000.5000001))
+    print(polygamma(3, -2.25))
+";
+    matches(
+        "special-rescan-polygamma-reflected",
+        program,
+        &[
+            (-5.976_054_910_111_020e-12, 1e-14),
+            (-1.348_468_863_852_416_6e-9, 1e-14),
+            (-1.019_880_215_452_565_5e-25, 1e-14),
+            (-0.001_538_222_187_186_306_4, 1e-14),
+            (1_558.455_023_188_714_3, 1e-14),
+        ],
+    )
+}

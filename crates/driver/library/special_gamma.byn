@@ -9,7 +9,7 @@ it.
 
 from math import exp, floor, inf, isinf, isnan, log, log1p, nan, pi, pow
 from special_common import SQRT_TWO_PI, HALF_LOG_TWO_PI, LARGEST_GAMMA, is_integer, is_odd, sinpi
-from special_common import cospi
+from special_common import cospi, cot_derivative
 from special_hurwitz import hurwitz_zeta
 
 
@@ -421,6 +421,14 @@ def polygamma(n: int, x: f64) -> f64:
         return 0.0
     if x == -inf:
         return nan
+    if x < 0.0 and not is_integer(x):
+        # ψ⁽ⁿ⁾(x) = (−1)ⁿ ψ⁽ⁿ⁾(1 − x) − π dⁿ/dxⁿ cot(πx). ζ(n + 1, x) at a negative x sums
+        # terms of both signs, about (½)⁻ⁿ⁻¹ each, to a value that can be 10¹⁵ times smaller,
+        # so `polygamma(4, -1000.5)` was 0.7% off (roadmap 1.9.246).
+        mirrored = polygamma(n, 1.0 - x)
+        if n % 2 == 1:
+            mirrored = -mirrored
+        return mirrored - cot_derivative(n, x)
     factorial = 1.0
     for k in range(2, n + 1):
         factorial *= k

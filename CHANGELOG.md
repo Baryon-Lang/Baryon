@@ -23,6 +23,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   ([Special integrals](docs/reference/special-integrals-and-polynomials.md), roadmap 1.9.244).
 - Fixed: `hyp0f1(b, x)` grew past its size at x below −1e15, to 9e133 for a cosine at −1e300
   ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap 1.9.245).
+- Fixed: `polygamma` at a negative x lost its digits, up to every one at a half number for an
+  even order, as SciPy's does ([Gamma functions](docs/reference/special-gamma-functions.md),
+  roadmap 1.9.246).
 - Fixed: special functions keep their digits where the pre-tag re-scan against mpmath found
   them lost. `betainc` and the distribution functions built on it with one shape past 1e6 and
   the other below 10; `gammainc` and its followers from a = 1e7; `beta`, `betaln` and
