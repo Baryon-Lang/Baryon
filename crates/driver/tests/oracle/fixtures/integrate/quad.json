@@ -1,0 +1,393 @@
+{
+  "cases": {
+    "alg_sing_ends": {
+      "error": 3.029970940815474e-09,
+      "error_hex": "00000000fa062a3e",
+      "kind": "ok",
+      "mpmath": 3.8897344678066412,
+      "mpmath_hex": "f2d3ca1a2d1e0f40",
+      "value": 3.8897344671686804,
+      "value_hex": "62e8b41a2d1e0f40"
+    },
+    "args_multi": {
+      "error": 2.2321703574958332e-14,
+      "error_hex": "88343603cb21193d",
+      "kind": "ok",
+      "mpmath": -0.30501868786286773,
+      "mpmath_hex": "e38c421a6d85d3bf",
+      "value": -0.3050186878628677,
+      "value_hex": "e28c421a6d85d3bf"
+    },
+    "err_bad_behavior": {
+      "error": 1.599822293842017,
+      "error_hex": "2069f742df98f93f",
+      "kind": "warning",
+      "message": "Extremely bad integrand behavior occurs at some points of the\n  integration interval.",
+      "value": 34.433007274810976,
+      "value_hex": "221f4ac86c374140"
+    },
+    "err_divergent": {
+      "error": 1.4344081478157023e-13,
+      "error_hex": "000000000030443d",
+      "kind": "warning",
+      "message": "The integral is probably divergent, or slowly convergent.",
+      "value": -2.0000000000000036,
+      "value_hex": "08000000000000c0"
+    },
+    "err_dup_pts_lim2": {
+      "error": 9.99200722162641e-14,
+      "error_hex": "0100000000203c3d",
+      "kind": "warning",
+      "message": "The maximum number of subdivisions (2) has been achieved.\n  If increasing the limit yields no improvement it is advised to analyze \n  the integrand in order to determine the difficulties.  If the position of a \n  local difficulty can be determined (singularity, discontinuity) one will \n  probably gain from splitting up the interval and calling the integrator \n  on the subranges.  Perhaps a special-purpose integrator should be used.",
+      "value": 9.000000000000002,
+      "value_hex": "0100000000002240"
+    },
+    "err_inf_div": {
+      "error": 8.156214940493651,
+      "error_hex": "36229967fb4f2040",
+      "kind": "warning",
+      "message": "The maximum number of subdivisions (50) has been achieved.\n  If increasing the limit yields no improvement it is advised to analyze \n  the integrand in order to determine the difficulties.  If the position of a \n  local difficulty can be determined (singularity, discontinuity) one will \n  probably gain from splitting up the interval and calling the integrator \n  on the subranges.  Perhaps a special-purpose integrator should be used.",
+      "value": 40.996012819169536,
+      "value_hex": "6e5d1a597d7f4440"
+    },
+    "err_inf_lim2": {
+      "error": 0.025423795205338245,
+      "error_hex": "48dcc903b2089a3f",
+      "kind": "warning",
+      "message": "The maximum number of subdivisions (2) has been achieved.\n  If increasing the limit yields no improvement it is advised to analyze \n  the integrand in order to determine the difficulties.  If the position of a \n  local difficulty can be determined (singularity, discontinuity) one will \n  probably gain from splitting up the interval and calling the integrator \n  on the subranges.  Perhaps a special-purpose integrator should be used.",
+      "value": 1.7724541637517275,
+      "value_hex": "2c90afe5f85bfc3f"
+    },
+    "err_inf_osc": {
+      "error": 40229039.04611343,
+      "error_hex": "b8705e78c52e8341",
+      "kind": "warning",
+      "message": "The maximum number of subdivisions (50) has been achieved.\n  If increasing the limit yields no improvement it is advised to analyze \n  the integrand in order to determine the difficulties.  If the position of a \n  local difficulty can be determined (singularity, discontinuity) one will \n  probably gain from splitting up the interval and calling the integrator \n  on the subranges.  Perhaps a special-purpose integrator should be used.",
+      "value": 19750109.207199536,
+      "value_hex": "76b050d3cdd57241"
+    },
+    "err_limit1_osc": {
+      "error": 2.134375636517225,
+      "error_hex": "ecc3a18833130140",
+      "kind": "warning",
+      "message": "The maximum number of subdivisions (1) has been achieved.\n  If increasing the limit yields no improvement it is advised to analyze \n  the integrand in order to determine the difficulties.  If the position of a \n  local difficulty can be determined (singularity, discontinuity) one will \n  probably gain from splitting up the interval and calling the integrator \n  on the subranges.  Perhaps a special-purpose integrator should be used.",
+      "value": -0.015009020401091994,
+      "value_hex": "0a39249e0cbd8ebf"
+    },
+    "err_limit5_jump": {
+      "error": 0.009931372160322924,
+      "error_hex": "055e1035e656843f",
+      "kind": "warning",
+      "message": "The maximum number of subdivisions (5) has been achieved.\n  If increasing the limit yields no improvement it is advised to analyze \n  the integrand in order to determine the difficulties.  If the position of a \n  local difficulty can be determined (singularity, discontinuity) one will \n  probably gain from splitting up the interval and calling the integrator \n  on the subranges.  Perhaps a special-purpose integrator should be used.",
+      "value": 0.36956098835748097,
+      "value_hex": "3edcb721e3a6d73f"
+    },
+    "err_no_conv": {
+      "error": 1.0591527654923993e-13,
+      "error_hex": "0000000000d03d3d",
+      "kind": "warning",
+      "message": "The algorithm does not converge.  Roundoff error is detected\n  in the extrapolation table.  It is assumed that the requested tolerance\n  cannot be achieved, and that the returned result (if full_output = 1) is \n  the best which can be obtained.",
+      "value": 8.000000000000012,
+      "value_hex": "0700000000002040"
+    },
+    "err_roundoff": {
+      "error": 3.700743415417189e-15,
+      "error_hex": "abaaaaaaaaaaf03c",
+      "kind": "warning",
+      "message": "The occurrence of roundoff error is detected, which prevents \n  the requested tolerance from being achieved.  The error may be \n  underestimated.",
+      "value": 0.33333333333333337,
+      "value_hex": "565555555555d53f"
+    },
+    "inf_heavy_tail": {
+      "error": 4.477661847330133e-09,
+      "error_hex": "0050a2c33d3b333e",
+      "kind": "ok",
+      "mpmath": 2.221441469079183,
+      "mpmath_hex": "e462dd1a83c50140",
+      "value": 2.2214414690791835,
+      "value_hex": "e562dd1a83c50140"
+    },
+    "inf_shifted_gauss": {
+      "error": 4.556175294829965e-09,
+      "error_hex": "c0afc2559191333e",
+      "kind": "ok",
+      "mpmath": 1.772453850905516,
+      "mpmath_hex": "6befb491f85bfc3f",
+      "value": 1.7724538509055159,
+      "value_hex": "6aefb491f85bfc3f"
+    },
+    "inf_shifted_rev": {
+      "error": 4.556175294829965e-09,
+      "error_hex": "c0afc2559191333e",
+      "kind": "ok",
+      "mpmath": -1.772453850905516,
+      "mpmath_hex": "6befb491f85bfcbf",
+      "value": -1.7724538509055159,
+      "value_hex": "6aefb491f85bfcbf"
+    },
+    "jump_discont_pts": {
+      "error": 1.887379141862766e-14,
+      "error_hex": "000000000040153d",
+      "kind": "ok",
+      "mpmath": -1.1,
+      "mpmath_hex": "9a9999999999f1bf",
+      "value": -1.0999999999999999,
+      "value_hex": "999999999999f1bf"
+    },
+    "left_neg_exp": {
+      "error": 7.90710683619874e-12,
+      "error_hex": "007857304e63a13d",
+      "kind": "ok",
+      "mpmath": 0.1353352832366127,
+      "mpmath_hex": "cc81bfa3aa52c13f",
+      "value": 0.13533528323661267,
+      "value_hex": "cb81bfa3aa52c13f"
+    },
+    "left_pos_lorentz": {
+      "error": 2.042429168323506e-10,
+      "error_hex": "0094f5a52812ec3d",
+      "kind": "ok",
+      "mpmath": 2.677945044588987,
+      "mpmath_hex": "aef597736e6c0540",
+      "value": 2.677945044588984,
+      "value_hex": "a7f597736e6c0540"
+    },
+    "left_rev": {
+      "error": 2.042429168323506e-10,
+      "error_hex": "0094f5a52812ec3d",
+      "kind": "ok",
+      "mpmath": -2.677945044588987,
+      "mpmath_hex": "aef597736e6c05c0",
+      "value": -2.677945044588984,
+      "value_hex": "a7f597736e6c05c0"
+    },
+    "log_interior_no_pts": {
+      "error": 1.857416073180192e-15,
+      "error_hex": "df4f14ede8bae03c",
+      "kind": "ok",
+      "mpmath": -1.6730116670092565,
+      "mpmath_hex": "6419bae1a7c4fabf",
+      "value": -1.6730116670092567,
+      "value_hex": "6519bae1a7c4fabf"
+    },
+    "log_interior_pts": {
+      "error": 3.1086244689504383e-15,
+      "error_hex": "000000000000ec3c",
+      "kind": "ok",
+      "mpmath": -1.6730116670092565,
+      "mpmath_hex": "6419bae1a7c4fabf",
+      "value": -1.6730116670092567,
+      "value_hex": "6519bae1a7c4fabf"
+    },
+    "multi_kinks_pts": {
+      "error": 1.0436096431476471e-14,
+      "error_hex": "000000000080073d",
+      "kind": "ok",
+      "mpmath": 0.94,
+      "mpmath_hex": "14ae47e17a14ee3f",
+      "value": 0.94,
+      "value_hex": "14ae47e17a14ee3f"
+    },
+    "multi_kinks_rev": {
+      "error": 1.0436096431476471e-14,
+      "error_hex": "000000000080073d",
+      "kind": "ok",
+      "mpmath": -0.94,
+      "mpmath_hex": "14ae47e17a14eebf",
+      "value": -0.94,
+      "value_hex": "14ae47e17a14eebf"
+    },
+    "panic_limit0": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Invalid 'limit' argument. There must be at least one subinterval"
+    },
+    "panic_limit_neg": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Invalid 'limit' argument. There must be at least one subinterval"
+    },
+    "panic_pts_eq_lim": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Number of break points (2) must be less than subinterval limit (2)"
+    },
+    "panic_pts_inf": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Infinity inputs cannot be used with break points."
+    },
+    "panic_pts_oob_lim1": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "All break points in 'points' must lie within the integration limits."
+    },
+    "panic_tight_eps": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and 50*(machine epsilon)."
+    },
+    "points_empty_lim1": {
+      "error": 9.992007221626411e-14,
+      "error_hex": "0200000000203c3d",
+      "kind": "ok",
+      "mpmath": 9.0,
+      "mpmath_hex": "0000000000002240",
+      "value": 9.000000000000002,
+      "value_hex": "0100000000002240"
+    },
+    "points_oob_lim50": {
+      "error": 9.99200722162641e-14,
+      "error_hex": "0100000000203c3d",
+      "kind": "ok",
+      "mpmath": 9.0,
+      "mpmath_hex": "0000000000002240",
+      "value": 9.000000000000002,
+      "value_hex": "0100000000002240"
+    },
+    "reversed_smooth": {
+      "error": 8.976249864928176e-12,
+      "error_hex": "000000f02dbda33d",
+      "kind": "ok",
+      "mpmath": -0.0017264778707586175,
+      "mpmath_hex": "abcf7f7f5f495cbf",
+      "value": -0.0017264778707585839,
+      "value_hex": "10cf7f7f5f495cbf"
+    },
+    "right_neg_lorentz": {
+      "error": 2.042429168323506e-10,
+      "error_hex": "0094f5a52812ec3d",
+      "kind": "ok",
+      "mpmath": 2.677945044588987,
+      "mpmath_hex": "aef597736e6c0540",
+      "value": 2.677945044588984,
+      "value_hex": "a7f597736e6c0540"
+    },
+    "right_pos_exp": {
+      "error": 1.2470918570116754e-08,
+      "error_hex": "0082cdc1f5c74a3e",
+      "kind": "ok",
+      "mpmath": 0.024893534183931972,
+      "mpmath_hex": "afb0ceccb07d993f",
+      "value": 0.02489353418389939,
+      "value_hex": "008cceccb07d993f"
+    },
+    "right_rev": {
+      "error": 2.042429168323506e-10,
+      "error_hex": "0094f5a52812ec3d",
+      "kind": "ok",
+      "mpmath": -2.677945044588987,
+      "mpmath_hex": "aef597736e6c05c0",
+      "value": -2.677945044588984,
+      "value_hex": "a7f597736e6c05c0"
+    },
+    "right_sing_root": {
+      "error": 3.770408874004261e-09,
+      "error_hex": "000000c09b31303e",
+      "kind": "ok",
+      "mpmath": 3.141592653589793,
+      "mpmath_hex": "182d4454fb210940",
+      "value": 3.141592653591123,
+      "value_hex": "cb384454fb210940"
+    },
+    "sharp_lorentz": {
+      "error": 3.94154624733245e-06,
+      "error_hex": "00008bfb3388d03e",
+      "kind": "ok",
+      "mpmath": 312.815862078822,
+      "mpmath_hex": "652965c50d8d7340",
+      "value": 312.815862078809,
+      "value_hex": "802865c50d8d7340"
+    },
+    "smooth_gauss_cos": {
+      "error": 8.976249864928176e-12,
+      "error_hex": "000000f02dbda33d",
+      "kind": "ok",
+      "mpmath": 0.0017264778707586175,
+      "mpmath_hex": "abcf7f7f5f495c3f",
+      "value": 0.0017264778707585839,
+      "value_hex": "10cf7f7f5f495c3f"
+    },
+    "tol_abs_only": {
+      "error": 6.826471172919111e-15,
+      "error_hex": "00c09caa62befe3c",
+      "kind": "ok",
+      "mpmath": 0.2963460502654651,
+      "mpmath_hex": "ac178c6c55f7d23f",
+      "value": 0.2963460502654651,
+      "value_hex": "ac178c6c55f7d23f"
+    },
+    "tol_loose": {
+      "error": 2.0559995701496803e-06,
+      "error_hex": "000090b7393fc13e",
+      "kind": "ok",
+      "mpmath": 0.5493603067780063,
+      "mpmath_hex": "45a0ea105c94e13f",
+      "value": 0.5493603067819172,
+      "value_hex": "df29eb105c94e13f"
+    },
+    "tol_neg_epsabs": {
+      "error": 9.992007221626411e-14,
+      "error_hex": "0200000000203c3d",
+      "kind": "ok",
+      "mpmath": 9.0,
+      "mpmath_hex": "0000000000002240",
+      "value": 9.000000000000002,
+      "value_hex": "0100000000002240"
+    },
+    "tol_tight": {
+      "error": 6.826471172919111e-15,
+      "error_hex": "00c09caa62befe3c",
+      "kind": "ok",
+      "mpmath": 0.2963460502654651,
+      "mpmath_hex": "ac178c6c55f7d23f",
+      "value": 0.2963460502654651,
+      "value_hex": "ac178c6c55f7d23f"
+    },
+    "zero_width_bad_lim0": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    },
+    "zero_width_bad_pts": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    },
+    "zero_width_finite": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    },
+    "zero_width_neg_inf": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    },
+    "zero_width_pos_inf": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    }
+  }
+}
