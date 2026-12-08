@@ -175,3 +175,34 @@ def main():
         ],
     )
 }
+
+/// `smirnov` and `smirnovi` at a sample of 10⁸ and up: the sum took one term per j, about 1.5
+/// seconds at n = 10⁸ and minutes near 10¹⁰, past which it was NaN, and `smirnovi` calls it
+/// dozens of times. The middle of the sum is now an integral with Gregory's end corrections.
+/// The true values at n = 10⁸ and 2 × 10⁷ are the term-by-term sum's; at 10¹² Smirnov's form
+/// exp(−2nd²)(1 − 2d/3), whose next term is near 1/n, gives d.
+#[test]
+fn smirnov_at_a_huge_sample() -> io::Result<()> {
+    let program = "\
+from special import smirnov, smirnovi
+
+
+def main():
+    print(smirnov(1e8, 1e-4))
+    print(smirnov(1e8, 2e-5))
+    print(smirnov(20000000.0, 0.0003))
+    print(smirnov(1e15, smirnovi(1e15, 0.3)))
+    print(smirnovi(1e12, 0.5))
+";
+    matches(
+        "special-rescan-smirnov-huge",
+        program,
+        &[
+            (0.135_326_261_185_117_95, 1e-14),
+            (0.923_104_038_408_296_2, 1e-14),
+            (0.027_318_257_374_933_024, 1e-14),
+            (0.3, 1e-14),
+            (5.887_048_445_910_616e-7, 1e-12),
+        ],
+    )
+}
