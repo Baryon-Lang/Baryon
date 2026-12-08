@@ -28,7 +28,10 @@ pub(super) struct Grid<'a> {
 impl Grid<'_> {
     /// The bytes of one chunk before its filters.
     fn chunk_bytes(&self) -> u64 {
-        self.chunk.iter().product::<u64>() * self.element
+        // The dataset's check at open keeps a chunk under 4 GiB; saturating all the same.
+        self.chunk
+            .iter()
+            .fold(self.element, |bytes, &length| bytes.saturating_mul(length))
     }
 
     /// The number of chunks along each dimension of `shape`.
@@ -59,7 +62,9 @@ impl Grid<'_> {
         scaled
             .iter()
             .zip(self.chunk)
-            .map(|(&at, &chunk)| at * chunk)
+            // Saturating: a position past the dataset picks nothing, where a wrapped one would
+            // pick the wrong values.
+            .map(|(&at, &chunk)| at.saturating_mul(chunk))
             .collect()
     }
 }
@@ -131,8 +136,10 @@ pub(super) fn chunks(
                 let mut cursor = source.cursor(record);
                 let address = cursor.address()?;
                 let (size, mask) = if grid.filtered {
-                    let width =
-                        record.len() - usize::from(source.offsets) - 4 - 8 * grid.shape.len();
+                    let width = record
+                        .len()
+                        .checked_sub(usize::from(source.offsets) + 4 + 8 * grid.shape.len())
+                        .ok_or_else(|| "the HDF5 file has a chunk record cut short".to_owned())?;
                     (cursor.sized(width)?, cursor.u32()?)
                 } else {
                     (bytes, 0)
@@ -140,7 +147,7 @@ pub(super) fn chunks(
                 let offset = grid
                     .chunk
                     .iter()
-                    .map(|&chunk| cursor.u64().map(|scaled| scaled * chunk))
+                    .map(|&chunk| cursor.u64().map(|scaled| scaled.saturating_mul(chunk)))
                     .collect::<Result<_, _>>()?;
                 Ok(Chunk {
                     offset,

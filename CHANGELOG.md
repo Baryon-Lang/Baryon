@@ -206,7 +206,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: an HDF5 file whose dataset or chunk sizes do not fit in 64 bits, or count more
   values than an `int`, raises `OSError` when it is opened, where a release build read the
   wrong values or `dset.size` wrapped to 0, both found by Neon's bug scan (roadmap 1.9.136,
-  1.9.137).
+  1.9.137). The rest of the HDF5 reader's arithmetic on sizes from the file is checked too, so a
+  damaged file raises `OSError` where it could wrap (1.9.146).
 - Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
   suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
   and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an

@@ -105,7 +105,7 @@ fn entries(
     cursor.skip(2)?;
     let count = u64::from(cursor.u16()?);
     let entry = 2 * u64::from(source.offsets) + 24;
-    let bytes = source.bytes(address + 8, count * entry)?;
+    let bytes = source.bytes(address.saturating_add(8), count * entry)?;
     let mut cursor = source.cursor(&bytes);
     for _ in 0..count {
         let offset = cursor.address()?;
@@ -174,7 +174,7 @@ pub(super) fn node(
         key_size
     };
     let size = (count + 1) * key + count * u64::from(source.offsets);
-    let bytes = source.bytes(address + head_size, size)?;
+    let bytes = source.bytes(address.saturating_add(head_size), size)?;
     let mut cursor = source.cursor(&bytes);
     let mut children = Vec::new();
     for _ in 0..count {

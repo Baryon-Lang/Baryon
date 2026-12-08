@@ -98,8 +98,18 @@ pub(super) fn chunks(
         .collect::<Result<Vec<_>, _>>()?;
     let mut direct = direct.into_iter();
     for block in 0..header.listed + header.supers {
-        let entries = header.smallest << block.div_ceil(2).min(63);
-        let blocks = 1_u64 << (block / 2).min(63);
+        // A shift that loses bits would give a wrong count, so a damaged header whose blocks
+        // grow past a `u64` is refused rather than wrapped.
+        let grown = |base: u64, shift: u64| {
+            u32::try_from(shift)
+                .ok()
+                .and_then(|shift| base.checked_mul(1_u64.checked_shl(shift)?))
+                .ok_or_else(|| {
+                    "the HDF5 file has an extensible array too large to address".to_owned()
+                })
+        };
+        let entries = grown(header.smallest, block.div_ceil(2))?;
+        let blocks = grown(1, block / 2)?;
         let addresses: Vec<u64> = if block < header.listed {
             let count = usize::try_from(blocks).unwrap_or(usize::MAX);
             direct.by_ref().take(count).collect()
@@ -114,7 +124,7 @@ pub(super) fn chunks(
         for data in addresses {
             if data != UNDEFINED {
                 for (at, entry) in data_block(source, &header, data, entries, grid)? {
-                    keep(linear + at, entry, &mut found);
+                    keep(linear.saturating_add(at), entry, &mut found);
                 }
             }
             linear = linear.saturating_add(entries);
