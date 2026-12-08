@@ -6,8 +6,9 @@
 //! elements along `k` that passes through it. The order of the additions is `NumPy`'s, so a float
 //! sum has the same bits as `numpy.sum(a, axis=k)` (chief designer, 2026-11-11):
 //!
-//! - Along the last axis, each line is one row in memory, and each is added in the pairwise tree
-//!   of `a.sum()` by a call of [`Builtin::Sum`] on a view of the row.
+//! - Along the innermost axis in memory, each line is added in the pairwise tree of `a.sum()` by
+//!   a call of [`Builtin::Sum`] on a view of the line. For one axis, which axis that is depends on
+//!   the strides, so [`axis_lines`](crate::axis_lines) tests them when the program runs.
 //! - Along any other axis, the result starts at 0 and the loop nest walks the array in row-major
 //!   order (decision 0008), adding each element into its place in the result. That adds each line
 //!   one element at a time from the first, as `NumPy` does, and reads memory in order.
@@ -168,6 +169,9 @@ impl<'db> Builder<'db> {
             axes,
         };
         match method {
+            "sum" if self.is_float(element) && axes.len() == 1 => {
+                self.sum_by_layout(&reduced, (ty, element), node);
+            }
             "sum" if self.is_float(element) && trailing > 0 => {
                 self.sum_rows(&reduced, (trailing, element), node);
             }
@@ -301,7 +305,7 @@ impl<'db> Builder<'db> {
     /// Sets each place of the result to 0 for `operator` `+`, or 1 for `*`, then adds or
     /// multiplies every element of the array into its place, in row-major order; a `bool`
     /// element counts as an `int`, so a sum counts the `True` ones.
-    fn fold_along(
+    pub(crate) fn fold_along(
         &mut self,
         reduced: &Reduced<'_, 'db>,
         element: types::Type<'db>,
@@ -420,22 +424,22 @@ impl<'db> Builder<'db> {
 }
 
 /// One reduction along an axis, as the loops that build it see it.
-struct Reduced<'a, 'db> {
+pub(crate) struct Reduced<'a, 'db> {
     /// The array reduced, borrowed.
-    source: Place,
+    pub(crate) source: Place,
     /// The new array, or `Fixed` value, the reductions are written into.
-    result: Place,
+    pub(crate) result: Place,
     /// The array's lengths, one per dimension.
-    lengths: &'a [Operand<'db>],
+    pub(crate) lengths: &'a [Operand<'db>],
     /// The result's lengths: the array's without the axes reduced.
-    kept: &'a [Operand<'db>],
+    pub(crate) kept: &'a [Operand<'db>],
     /// The dimensions reduced, from 0, in order.
-    axes: &'a [u32],
+    pub(crate) axes: &'a [u32],
 }
 
 impl Reduced<'_, '_> {
     /// The place in the result at `indices`, one per dimension of the result.
-    fn at(&self, indices: &[Local]) -> Place {
+    pub(crate) fn at(&self, indices: &[Local]) -> Place {
         self.result
             .clone()
             .project(Projection::Index(indices.to_vec()))
@@ -443,7 +447,7 @@ impl Reduced<'_, '_> {
 
     /// `indices`, one for each of the array's first dimensions, without those of the
     /// dimensions reduced.
-    fn without_axes(&self, indices: &[Local]) -> Vec<Local> {
+    pub(crate) fn without_axes(&self, indices: &[Local]) -> Vec<Local> {
         let kept = (0..).zip(indices);
         kept.filter(|(dimension, _)| !self.axes.contains(dimension))
             .map(|(_, index)| *index)

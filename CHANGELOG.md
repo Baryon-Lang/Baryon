@@ -19,6 +19,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   element type, so the mean of `[200, 100, 50]` as `u8` was 31.333333333333332 in a release
   build and an overflow panic in a debug build. `a.sum()` keeps the element type. Found by
   the 0.4.0 bug hunt (roadmap 1.9.178).
+- Fixed: a float sum along one axis of a transposed array, `m.T.sum(axis=0)`, or of an `n × 1`
+  array has NumPy's bits. NumPy sums along the axis that is innermost in memory pairwise and
+  along the others one element at a time; Baryon chose by the axis's position, so the last bit
+  could differ. `mean` and `var` along an axis follow (roadmap 1.9.184).
 - Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
   or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
   next", though there is no next pass. A read after the loop is still the move error (roadmap
