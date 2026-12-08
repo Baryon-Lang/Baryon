@@ -79,6 +79,9 @@ The file is read as pandas reads one with its defaults:
 
 - Cells are split by commas. A cell in double quotes may hold commas and line ends, and a
   double quote written twice, `""`, is one double quote. The quotes are not part of the text.
+  A quote never closed before the end of the file raises `ValueError` with pandas' words and
+  row, the record's line counted from 0 with blank lines in: `data.csv: EOF inside string
+  starting at row 2`.
 - A line ends with `"\n"`, `"\r\n"` or `"\r"`. A blank line is skipped.
 - The file is UTF-8. A byte-order mark at its start is skipped.
 

@@ -81,7 +81,9 @@ def main() -> Raises[None, OSError | ValueError]:
 }
 
 /// Each way a file can fail to fit the schema raises `ValueError` with a message that names
-/// the file or the column and the data row, and a file that is not there raises `OSError`.
+/// the file or the column and the data row, and a file that is not there raises `OSError`. A
+/// quote never closed names the record's line as pandas does, counting from 0 with blank lines
+/// in, rather than reading the rest of the file as one cell.
 /// The columns read before the bad one are freed: under Valgrind nothing leaks.
 #[test]
 fn bad_files_raise() {
@@ -92,7 +94,10 @@ def rows(path: str) -> Raises[int, OSError | ValueError]:
 
 
 def main():
-    for name in [\"number\", \"whole\", \"flag\", \"empty\", \"header\", \"long\", \"nothing\"]:
+    names = [\"number\", \"whole\", \"flag\", \"empty\", \"header\", \"long\", \"nothing\"]
+    names.append(\"open\")
+    names.append(\"quote\")
+    for name in names:
         try:
             print(rows(name + \".csv\"))
         except ValueError as error:
@@ -124,6 +129,11 @@ def main():
             format!("{header}A,1.5,1,True,x\n\nB,2.5,2,True,y,z\n"),
         ),
         ("nothing.csv", "\n\n".to_owned()),
+        (
+            "open.csv",
+            format!("{header}A,1.5,1,True,x\n\n\"unterminated,2\n"),
+        ),
+        ("quote.csv", "\"symbol,price\n".to_owned()),
     ];
     let files: Vec<(&str, &str)> = files
         .iter()
@@ -140,6 +150,8 @@ def main():
          header.csv: the header has no column 'volume'\n\
          long.csv: expected 5 fields in row 2, saw 6\n\
          nothing.csv: no columns to read, the file is empty\n\
+         open.csv: EOF inside string starting at row 3\n\
+         quote.csv: EOF inside string starting at row 0\n\
          absent.csv 2\n"
     );
 }

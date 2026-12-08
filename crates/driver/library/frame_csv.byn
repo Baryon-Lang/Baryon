@@ -17,10 +17,11 @@ columns it wants and then asks for each column by the type its field has.
 
 The file is read as `pandas.read_csv` reads one with its defaults: fields separated by
 commas, or by the one character given as `sep=` (roadmap 3.14.4.2); a field in double
-quotes may hold separators, line ends and, written twice, a double quote; a line ends with
-`"\\n"`, `"\\r\\n"` or `"\\r"`; a blank line is skipped; a row with fewer fields than the header
-has empty cells at its end, and a row with more is an error. Only an empty cell is missing,
-and `na_values=` names more cells to read as empty ones.
+quotes may hold separators, line ends and, written twice, a double quote, and one never
+closed is an error; a line ends with `"\\n"`, `"\\r\\n"` or `"\\r"`; a blank line is
+skipped; a row with fewer fields than the header has empty cells at its end, and a row with
+more is an error. Only an empty cell is missing, and `na_values=` names more cells to read as
+empty ones.
 `skiprows=` passes over lines before the header and `nrows=` stops after so many rows.
 
 Cost: the whole file is held in memory while its columns are built, with 16 bytes for each
@@ -41,7 +42,8 @@ def _record(
 
     A quoted field is rewritten in place without its quotes, a doubled quote inside it
     becoming one, so every field is a plain run of bytes afterwards. The rewritten field is
-    never longer than the original, so nothing unread is overwritten.
+    never longer than the original, so nothing unread is overwritten. A quote never closed
+    before the end of `data` gives -1, for the caller to raise pandas' error.
 
     The bytes it looks for are 34, a double quote; `split`, 44 for a comma; 10, `"\\n"`; and
     13, `"\\r"`.
@@ -53,6 +55,7 @@ def _record(
         write = at
         if at < count and data[at] == u8(34):
             at += 1
+            closed = False
             while at < count:
                 byte = data[at]
                 if byte != u8(34):
@@ -65,7 +68,10 @@ def _record(
                     at += 2
                 else:
                     at += 1
+                    closed = True
                     break
+            if not closed:
+                return -1
         if write == at:
             # Nothing was taken out, so the bytes stay where they are and are only read.
             while at < count:
@@ -100,6 +106,31 @@ def _skip_blank(data: Array[u8, 1], start: int) -> int:
     while at < len(data) and (data[at] == u8(10) or data[at] == u8(13)):
         at += 1
     return at
+
+
+def _unclosed(path: str, start: int) -> Raises[ValueError, OSError]:
+    """pandas' error for a quote opened in the record that starts at byte `start` of the file
+    at `path` and never closed. pandas names the record's row by the line ends before it that
+    are outside quotes, blank and skipped lines included, counting from 0. The file is read
+    again, since reading it rewrote its quoted fields in place."""
+    data = Array.fromfile(path, u8)
+    row = 0
+    quoted = False
+    at = 0
+    while at < start:
+        byte = data[at]
+        at += 1
+        if byte == u8(34):
+            quoted = not quoted
+        elif quoted:
+            continue
+        elif byte == u8(10):
+            row += 1
+        elif byte == u8(13):
+            if at < start and data[at] == u8(10):
+                at += 1
+            row += 1
+    return ValueError(f"{path}: EOF inside string starting at row {row}")
 
 
 def _skip_lines(data: Array[u8, 1], start: int, lines: int) -> int:
@@ -188,7 +219,7 @@ def csv_cells(
 
     Raises `OSError` when the file cannot be read, and `ValueError` when it is not UTF-8,
     holds no header, its header lacks one of `names`, a row has more fields than the
-    header, or `limit` is negative.
+    header, a quote is never closed, or `limit` is negative.
     """
     if limit < 0:
         raise ValueError(f"{path}: nrows is {limit}, and it cannot be less than 0")
@@ -205,7 +236,10 @@ def csv_cells(
             raise ValueError(f"{path}: no columns to read after skipping {skip} lines")
         raise ValueError(f"{path}: no columns to read, the file is empty")
     header: list[int] = []
+    start = at
     at = _record(data, at, header, split)
+    if at < 0:
+        raise _unclosed(path, start)
     width = len(header) // 2
     positions: list[int] = []
     for name in names:
@@ -222,7 +256,10 @@ def csv_cells(
     while at < len(data) and row < limit:
         while len(fields) > 0:
             fields.pop()
+        start = at
         at = _record(data, at, fields, split)
+        if at < 0:
+            raise _unclosed(path, start)
         row += 1
         seen = len(fields) // 2
         if seen > width:
