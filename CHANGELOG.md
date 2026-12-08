@@ -102,6 +102,13 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   until they gave up. Each now gives NaN, or the limit where the function has under- or
   overflowed; where that differs from SciPy is listed under
   [Accuracy](docs/reference/special-functions.md#accuracy) (roadmap 1.9.180 and 1.9.181).
+- Fixed: a run of signs on a number literal, `--1.5` or `3.0 - --1.5`, builds and gives what
+  Python gives, and `-9223372036854775808`, `i64`'s smallest value, is a literal (roadmap
+  1.9.155, 1.9.156).
+- Fixed: reading the variable of an `except` that names several error types,
+  `except (ValueError, Negative) as error:`, is a checker error that says it is not built yet,
+  instead of a stop in the backend; a variable holding one function given another names both
+  functions and decision 0026 (roadmap 1.9.154, 1.9.157).
 - Fixed: `linalg.det` of a matrix whose diagonal product passes through `inf` or 0 on the way,
   such as `diag([1e200, 1e200, 1e-200, 1e-200])`, gives its true value, 1.0, as NumPy's does.
   `linalg.qr` of a column whose entries are below about 1e-162 or above 1e154 (1e-23 and 1e19

@@ -165,6 +165,7 @@ pub(crate) fn check<'db>(
         raised: Vec::new(),
         jumps: Vec::new(),
         caught: Vec::new(),
+        mixed_errors: BTreeSet::new(),
         bound: BTreeSet::new(),
         modes: BTreeMap::new(),
         subject: None,
@@ -250,6 +251,9 @@ struct Body<'db> {
     /// `raise` raises again, with the name after `as` that holds the error and the clause it
     /// belongs to, if any.
     caught: Vec<Caught<'db>>,
+    /// The variables, by the `Name` node of their first binding, that an `except` naming more
+    /// than one error type binds with `as`. Reading one is not built yet (the `errors` module).
+    mixed_errors: BTreeSet<NodeId>,
     /// The variables statements bind, which are checked for definite assignment (the
     /// `assignment` module).
     bound: BTreeSet<NodeId>,

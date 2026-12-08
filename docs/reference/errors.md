@@ -95,8 +95,9 @@ def main():
 ```
 
 - Each `except` names one error type, or a parenthesized tuple of them, and may bind the error to a
-  name with `as`. A name bound by a tuple `except` has no single type, so its fields cannot be
-  read; give each error type its own `except` to read them.
+  name with `as`. A name bound by a tuple `except` has no single type yet, so reading it, even to
+  print it, is a compile error; give each error type its own `except` to use the error. A bare
+  `raise` still raises it again.
 - The name `as` binds belongs to its `except` block, as in Python, which deletes it when the block
   ends. Each `except` of a `try` can use the same name, `except ValueError as error:` and
   `except ConvergenceError as error:`, each with its own type, and the name is not defined after

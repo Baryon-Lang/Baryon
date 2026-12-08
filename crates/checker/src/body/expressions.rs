@@ -171,6 +171,9 @@ impl<'db> Body<'db> {
     pub(super) fn name(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
         match self.lowerer.definition(node) {
             Some(&Definition::Local(binding)) => {
+                if let Some(error) = self.mixed_error_read(node, binding) {
+                    return error;
+                }
                 // A read after a borrowing loop is reported once, as that, even when the loop
                 // may also have run zero times.
                 let ended = self

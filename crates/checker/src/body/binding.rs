@@ -292,6 +292,32 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// The message for a variable `target` that holds one function, of type `held`, given
+    /// another of the same signature, `ty` (roadmap 1.9.157): both types print as the same
+    /// `Callable`, so the message names the functions. `None` unless both are functions.
+    fn two_functions(&self, target: NodeId, held: Type<'db>, ty: Type<'db>) -> Option<String> {
+        let (TypeKind::Function { item: first, .. }, TypeKind::Function { item: second, .. }) =
+            (held.kind(self.db), ty.kind(self.db))
+        else {
+            return None;
+        };
+        let named = |item: &types::Item<'db>| {
+            let file = item.file(self.db);
+            let text = file.source(self.db).text();
+            self.db
+                .parse(file)
+                .tree()
+                .text(item.name(self.db), text)
+                .to_owned()
+        };
+        let name = self.tree.text(target, self.text);
+        Some(format!(
+            "`{name}` holds the function `{}`, so it cannot hold the function `{}`",
+            named(first),
+            named(second)
+        ))
+    }
+
     /// Binds `target` to a value of type `ty`. A new variable takes the type; a variable that
     /// has one keeps it, and a value of another type is an error at `value`, or at the target
     /// when there is no value node, as in a `for` loop.
@@ -311,6 +337,18 @@ impl<'db> Body<'db> {
                     Some(&held) => {
                         if relations::compatible(self.db, held, ty) {
                             self.assigned(binding, held, ty);
+                        } else if let Some(message) = self.two_functions(target, held, ty) {
+                            self.lowerer.error(
+                                value.unwrap_or(target),
+                                &message,
+                                "another function",
+                                Some(
+                                    "each function is a value of its own type, compiled into \
+                                     the code that calls it (decision 0026), so one variable \
+                                     holds one function; choose between them where you call \
+                                     them, or give each its own name",
+                                ),
+                            );
                         } else {
                             let name = self.tree.text(target, self.text);
                             let message = format!(

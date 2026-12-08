@@ -155,6 +155,7 @@ mod reductions;
 mod root_scalar;
 mod shapes;
 mod shown_holders;
+mod signed_literals;
 mod slices;
 mod snappy;
 mod solve_ivp;
