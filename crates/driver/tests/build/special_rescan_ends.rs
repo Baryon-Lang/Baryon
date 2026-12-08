@@ -206,3 +206,33 @@ def main():
         ],
     )
 }
+
+/// `elliprj` with its largest argument past 1e205, or a principal value past 1e100 (roadmap
+/// 1.9.244): the closing mean^(3/2) overflowed and gave NaN. The true values are mpmath's at
+/// 120 digits, and for the principal values, which mpmath does not give, R_J(1, 2, 3, −4)
+/// scaled by λ^(−3/2).
+#[test]
+fn elliprj_at_a_huge_or_tiny_scale() -> io::Result<()> {
+    let program = "\
+from special import elliprj
+
+
+def main():
+    print(elliprj(1e210, 0.5, 0.5, 1e19))
+    print(elliprj(1e300, 0.5, 0.5, 1e100))
+    print(elliprj(1e-200, 2e-200, 3e-200, 4e-200))
+    print(elliprj(1e150, 2e150, 3e150, -4e150))
+    print(elliprj(1e-150, 2e-150, 3e-150, -4e-150))
+";
+    matches(
+        "special-rescan-elliprj-scale",
+        program,
+        &[
+            (6.666_339_592_117_022e-123, 1e-14),
+            (3.464_274_847_199_468e-248, 1e-14),
+            (2.398_480_997_495_677_6e299, 1e-14),
+            (-2.378_676_947_299_816e-226, 1e-14),
+            (-2.378_676_947_299_816e224, 1e-14),
+        ],
+    )
+}

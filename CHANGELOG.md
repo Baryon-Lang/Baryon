@@ -19,6 +19,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: `smirnov` and `smirnovi` take milliseconds at any n up to 10¹⁵, where they took
   seconds from n = 10⁸ and gave NaN past 10¹⁰
   ([Gamma and error functions](docs/reference/special-gamma-functions.md), roadmap 1.9.243).
+- Fixed: `elliprj` with an argument past 1e205, or a principal value past 1e100, gave NaN or ∞
+  ([Special integrals](docs/reference/special-integrals-and-polynomials.md), roadmap 1.9.244).
 - Fixed: special functions keep their digits where the pre-tag re-scan against mpmath found
   them lost. `betainc` and the distribution functions built on it with one shape past 1e6 and
   the other below 10; `gammainc` and its followers from a = 1e7; `beta`, `betaln` and
