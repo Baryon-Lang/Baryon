@@ -286,3 +286,33 @@ def main():
         ],
     )
 }
+
+/// `eval_gegenbauer` for α near 0 (roadmap 1.9.202): the recurrence's coefficient at k = 1,
+/// 2α, was formed as 1 + 2α − 1 and carried the rounding of 1 + 2α into every later value.
+#[test]
+fn gegenbauer_near_zero_alpha() -> io::Result<()> {
+    let program = "\
+from special import eval_gegenbauer
+
+
+def main():
+    print(eval_gegenbauer(40, -1e-14, -2.0))
+    print(eval_gegenbauer(100, -1e-14, -2.0))
+    print(eval_gegenbauer(13, -2.911425596929752e-12, -2.0))
+    print(eval_gegenbauer(2, 1e-14, 0.3))
+    print(eval_gegenbauer(7, 1e-9, 0.4))
+    print(eval_gegenbauer(5, 2.5, 0.3))
+";
+    matches(
+        "special-sweep-gegenbauer",
+        program,
+        &[
+            (-18_873_042.157_455_564, 1e-12),
+            (-1.565_866_573_483_696_8e41, 1e-12),
+            (6.102_116_032_883_696e-6, 1e-12),
+            (-8.199_999_999_999_982e-15, 1e-14),
+            (-7.372_068_572_242_135e-11, 1e-12),
+            (4.928_411_25, 1e-14),
+        ],
+    )
+}
