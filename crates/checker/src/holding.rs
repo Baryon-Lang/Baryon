@@ -1,0 +1,115 @@
+//! A struct that contains itself by value (decision 0076).
+//!
+//! A struct may hold itself through a `list`, a `dict` or a `T | None`: a tree whose node keeps
+//! a `list[Node]`, a linked list whose node keeps `next: Node | None`. A `list` and a `dict` keep
+//! their elements on the heap, and a `T | None` whose `T` holds itself keeps its `T` there too
+//! ([`types::holds_itself`]), so each such field takes a fixed number of bytes.
+//!
+//! Held any other way, by value in a field, a tuple, a `Fixed` array or a union, the struct
+//! would contain a whole copy of itself, which contains another, without end. This module
+//! reports that at the class, naming the field the cycle starts from:
+//!
+//! ```text
+//! error: `Node` contains itself, so it would be infinitely large
+//!   --> main.byn:1:7
+//!    |
+//!  1 | class Node(Struct):
+//!    |       ^^^^
+//!    = note: through the field `next`; hold it through a `list`, a `dict` or `Node | None`
+//!            instead
+//! ```
+//!
+//! Embedding itself, `Embed[Node]`, is reported by the embedding checks instead, and the check
+//! here is skipped for a struct that does.
+//!
+//! A struct declared `Copy` is copied by its bits (card 100), so it cannot hold itself either:
+//! its `T | None` of itself is a box on the heap, which two copies would free twice. Holding
+//! itself through a `list` or `dict` is already a field that is not a copy type.
+
+use crate::classes::Classes;
+use crate::outline::Entry;
+use diagnostics::Diagnostic;
+use types::{Declaration, Item, Nominal, Type, TypeKind};
+
+impl<'db> Classes<'db> {
+    /// Reports the struct `entry`, the class `nominal` names, when one of its fields holds it by
+    /// value, through any number of structs, tuples, `Fixed` arrays, unions and optionals
+    /// stored inline. A struct of another class is followed once, so the walk ends even when
+    /// other structs hold each other. Reports a `Copy` struct that holds itself at all.
+    pub(crate) fn contains_itself(
+        &self,
+        entry: &Entry,
+        nominal: &Nominal<'db>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        let item = Item::new(self.db, self.package, self.file, entry.name);
+        let Declaration::Struct { fields, copy, .. } = &self.db.declaration(item).declaration
+        else {
+            return;
+        };
+        let declared = |nominal: &Nominal<'db>| crate::declared(self.db, self.package, nominal);
+        let held = |ty: Type<'db>| match ty.kind(self.db) {
+            TypeKind::Struct(inner) => match declared(inner) {
+                types::Declared::Struct(fields) => fields,
+                types::Declared::Enum { .. } => Vec::new(),
+            },
+            TypeKind::Tuple(items) | TypeKind::Union(items) => items.clone(),
+            TypeKind::Fixed { element, .. } => vec![*element],
+            TypeKind::Optional(value) if !types::holds_itself(self.db, *value, &declared) => {
+                vec![*value]
+            }
+            _ => Vec::new(),
+        };
+        let mut seen = Vec::new();
+        for field in fields {
+            let mut pending = vec![field.ty];
+            while let Some(ty) = pending.pop() {
+                if let TypeKind::Struct(inner) = ty.kind(self.db) {
+                    if (inner.file, inner.name) == (nominal.file, nominal.name) {
+                        let written = self.text(entry.name);
+                        diagnostics.push(
+                            Diagnostic::error(format!(
+                                "`{written}` contains itself, so it would be infinitely large"
+                            ))
+                            .with_primary(self.tree.span(entry.name), "")
+                            .with_note(format!(
+                                "through the field `{}`; hold it through a `list`, a `dict` or \
+                                 `{written} | None` instead",
+                                field.name
+                            )),
+                        );
+                        return;
+                    }
+                    if seen.contains(&(inner.file, inner.name)) {
+                        continue;
+                    }
+                    seen.push((inner.file, inner.name));
+                }
+                pending.extend(held(ty));
+            }
+        }
+        // A `Copy` struct whose fields are all copy types can still hold itself through a
+        // `T | None`, which is then a box on the heap: copied by its bits, it would be freed
+        // twice (card 100). A field that is not a copy type is reported where it is declared.
+        let ty = Type::new(self.db, TypeKind::Struct(nominal.clone()));
+        if *copy
+            && fields
+                .iter()
+                .all(|field| crate::declare::field_copies(self.db, field.ty))
+            && types::holds_itself(self.db, ty, &declared)
+        {
+            let written = self.text(entry.name);
+            diagnostics.push(
+                Diagnostic::error(format!(
+                    "`{written}` is declared `Copy`, but it holds itself, so it is not a copy type"
+                ))
+                .with_primary(self.tree.span(entry.name), "")
+                .with_note(
+                    "a struct that holds itself keeps it on the heap, which a copy by its bits \
+                     would free twice; remove `Copy`, and write `.copy()` where a second one is \
+                     wanted",
+                ),
+            );
+        }
+    }
+}
