@@ -566,6 +566,30 @@ for name, arguments in edges:
 # only at m = 0, and the t with probability 0 is minus infinity.
 lines.append("pdtri 3.0 1.0 0.0")
 lines.append("stdtrit 3.0 0.0 -inf")
+# SciPy 1.18 gives NaN for smirnov at n = 1e11. The file holds Birnbaum and Tingey's sum with its
+# 256 terms at each end added one by one and the rest by mpmath's Euler-Maclaurin summation, at
+# 30 digits (roadmap 1.9.243).
+
+
+def smirnov_far(n, d):
+    """smirnov(n, d) for an n too large to add every term."""
+    with mpmath.workdps(30):
+        n, d = mpmath.mpf(n), mpmath.mpf(d)
+
+        def term(j):
+            j = mpmath.mpf(j)
+            return mpmath.exp(mpmath.loggamma(n + 1) - mpmath.loggamma(j + 1)
+                              - mpmath.loggamma(n - j + 1) + (n - j) * mpmath.log(1 - d - j / n)
+                              + (j - 1) * mpmath.log(d + j / n))
+
+        top = int(mpmath.floor(n * (1 - d)))
+        ends = mpmath.fsum(term(j) for j in range(256))
+        ends += mpmath.fsum(term(j) for j in range(top - 255, top + 1))
+        return d * (ends + mpmath.sumem(term, [256, top - 256]))
+
+
+far = "smirnov 100000000000.0 1e-06 nan"
+lines[lines.index(far)] = f"smirnov 100000000000.0 1e-06 {float(smirnov_far(1e11, 1e-6))!r}"
 # The Kolmogorov distribution and Owen's T function, drawn after the other distribution
 # functions.
 
