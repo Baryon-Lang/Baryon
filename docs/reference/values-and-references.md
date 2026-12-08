@@ -184,6 +184,11 @@ error: `u` is borrowed from the caller, so it cannot be moved
 The copy a note suggests is one that compiles. A tuple has no `copy` method yet, so for a tuple
 the note rebuilds it from copies of its items, `(t[0].copy(), t[1])`, and for a `T | None`
 variable it copies the value only where there is one: `o.copy() if o is not None else None`.
+That conditional needs an expected type, so assigned to a name it needs an annotation,
+`kept: list[f64] | None = o.copy() if o is not None else None`, and the note says so. A struct's
+own `.copy()` is not built yet ([What builds today](status.md)), so for a struct, or a value
+that holds one, the note says the copy is not built instead of suggesting it; a struct that
+defines its own `copy` method gets `.copy()`.
 
 Python programmers expect `b = a` to make two names for one list. Here it moves, and the error
 appears at the first use that would have shared data, which is where a Python bug of the same shape
