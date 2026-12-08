@@ -31,9 +31,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: `special` returns at once for a huge argument. `hyp0f1`, `hyp1f1`, `hyp2f1`, `hyperu`,
   the Mathieu functions and the Bessel functions of real order panicked past 2⁶³ or ran for
   hours; `fdtri`, `bdtri` and the incomplete beta inverses with an infinite or zero shape searched
-  until they gave up. Each now gives SciPy's NaN, or the limit where the function has under- or
-  overflowed ([Special functions](docs/reference/special-functions.md#accuracy), roadmap 1.9.180
-  and 1.9.181).
+  until they gave up. Each now gives NaN, or the limit where the function has under- or
+  overflowed; where that differs from SciPy is listed under
+  [Accuracy](docs/reference/special-functions.md#accuracy) (roadmap 1.9.180 and 1.9.181).
 - Fixed: `linalg.det` of a matrix whose diagonal product passes through `inf` or 0 on the way,
   such as `diag([1e200, 1e200, 1e-200, 1e-200])`, gives its true value, 1.0, as NumPy's does.
   `linalg.qr` of a column whose entries are below about 1e-162 or above 1e154 (1e-23 and 1e19
