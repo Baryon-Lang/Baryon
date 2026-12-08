@@ -316,3 +316,30 @@ def main():
         ],
     )
 }
+
+/// `smirnovi` near p = 1 solves on the complement, which 1 − p gives exactly (roadmap 1.9.203).
+#[test]
+fn smirnovi_near_one() -> io::Result<()> {
+    let program = "\
+from special import smirnovi
+
+
+def main():
+    print(smirnovi(182.0, 0.9999999999975312))
+    print(smirnovi(81.0, 0.9999999999872388))
+    print(smirnovi(1.0e9, 0.9999999999))
+    print(smirnovi(3.0, 0.999))
+    print(smirnovi(10.0, 0.75))
+";
+    matches(
+        "special-sweep-smirnovi",
+        program,
+        &[
+            (2.468_802_938_755_768_2e-12, 1e-14),
+            (1.276_123_649_892_100_4e-11, 1e-14),
+            (9.127_653_408_941_348e-11, 1e-14),
+            (9.980_069_701_422_767e-4, 1e-14),
+            (0.104_275_765_308_705_36, 1e-14),
+        ],
+    )
+}

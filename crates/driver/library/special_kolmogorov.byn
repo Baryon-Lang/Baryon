@@ -294,7 +294,8 @@ def smirnovi(n: f64, p: f64) -> f64:
 
     The Illinois method, a secant method kept inside a bracket, on log `smirnov`, which is
     close to a straight line in `d`; the end of the bracket that stays put has its value halved,
-    so the bracket shrinks from both sides.
+    so the bracket shrinks from both sides. For 1 − `p` up to e/n, where log `smirnov` near 0
+    holds too few digits, it solves for the complement instead.
 
     ```python
     from special import smirnovi
@@ -311,6 +312,9 @@ def smirnovi(n: f64, p: f64) -> f64:
         return 1.0
     if p == 1.0:
         return 0.0
+    tail = 1.0 - p
+    if tail <= exp((n - 1.0) * log1p(1.0 / n)) / n:
+        return _smirnovi_small(n, tail)
     target = log(p)
     low = 0.0
     high = 1.0
@@ -343,3 +347,23 @@ def smirnovi(n: f64, p: f64) -> f64:
             return following
         d = following
     return d
+
+
+def _smirnovi_small(n: f64, tail: f64) -> f64:
+    """The `d` from 0 to 1/n with 1 − `smirnov(n, d)` = `tail`. By Abel's identity the
+    Birnbaum-Tingey terms for every j from 0 to n sum to 1, so the complement is the terms
+    past n(1 − d), and for d up to 1/n that is the one at j = n: d (1 + d)ⁿ⁻¹. Solving
+    log d + (n − 1) log(1 + d) = log `tail` on it keeps the digits that log `smirnov` near 0
+    loses, since 1 − p is exact (roadmap 1.9.203). The left side is concave and rising in d,
+    so Newton's method from below, from `tail`/e, rises to the root without passing it. A last
+    step d = `tail` / (1 + d)ⁿ⁻¹ sheds the rounding of log `tail`, since an error in d reaches
+    it scaled by (n − 1) d / (1 + d), below 1."""
+    target = log(tail)
+    d = tail * exp(-1.0)
+    for _ in range(100):
+        value = log(d) + (n - 1.0) * log1p(d) - target
+        step = value / (1.0 / d + (n - 1.0) / (1.0 + d))
+        d -= step
+        if abs(step) <= 1.0e-15 * d:
+            break
+    return tail * exp(-(n - 1.0) * log1p(d))
