@@ -10,13 +10,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// Known differential mismatches for `newton` and `root_scalar`.
-const KNOWN_NEWTON_SCALAR: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "exact_halley",
-        roadmap: "1.9.951",
-        summary: "Halley at exact root sets method='halley' where SciPy leaves method='newton'",
-    },
-];
+const KNOWN_NEWTON_SCALAR: &[KnownMismatch] = &[];
 
 /// Baryon program exercising `newton` (secant, Newton, Halley) and all 7 `root_scalar` methods.
 const NEWTON_SCALAR_PROGRAM: &str = r#"from math import cos, exp, nan, sin
