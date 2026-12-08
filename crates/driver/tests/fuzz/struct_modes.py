@@ -6,7 +6,8 @@ The twin copies a value wherever Baryon would (`cp`, a deep copy) and writes an 
 argument in place (`put`), so the two agree when Baryon passes, copies and writes back every
 struct as the reference says. A read-only parameter is never written, and no call passes one
 variable twice where one of them is `InOut`, so every program passes the checker. This
-generator found S7, a read-only `Copy` parameter written by the callee (roadmap 1.9.161, issue #830).
+generator found S7, a read-only `Copy` parameter written by the callee (roadmap 1.9.161,
+issue #830).
 """
 
 import random
