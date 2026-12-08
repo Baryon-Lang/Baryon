@@ -238,3 +238,183 @@ error: `f` holds the function `double`, so it cannot hold the function `square`
    = note: each function is a value of its own type, compiled into the code that calls it (decision 0026), so one variable holds one function; choose between them where you call them, or give each its own name"
     );
 }
+
+/// The bug hunt's program for issue #827, with the modes each function really has.
+const HUNT: &str = r#"
+def mk(n: i64) -> list[i64]:
+    return [i for i in range(n)]
+
+
+def ms(n: i64) -> str:
+    s = ""
+    for i in range(n):
+        s += "ab"
+    return s
+
+
+def g(a: InOut[list[i64]], b: list[i64]) -> i64:
+    a.append(b[0])
+    return len(a)
+
+
+def eat(s: Owned[str]) -> i64:
+    return len(s)
+
+
+def grow(a: InOut[list[i64]]) -> i64:
+    a.append(7)
+    return len(a)
+
+
+def use(f: Callable[[list[i64]], i64], xs: list[i64]) -> i64:
+    return f(xs)
+
+
+def twice(f: Callable[[Owned[str]], i64], s: Owned[str]) -> i64:
+    return f(s) + f(s)
+
+
+def main():
+    xs = mk(5)
+    f = g
+    print(f(xs, xs))
+    s = ms(3)
+    h = eat
+    print(h(s))
+    print(s)
+    ys = mk(5)
+    print(use(grow, ys))
+    zs = mk(5)
+    k = grow
+    zs[0] = k(zs)
+    print(twice(eat, ms(2)))
+    for x in zs:
+        print(x, k(zs))
+"#;
+
+/// A function's modes are part of its `Callable` type (decision 0077), so each form of the bug
+/// hunt's program (issue #827) is now an error: a function passed where its modes do not
+/// match, and calls through a value that move, change or loop as a direct call may not.
+#[test]
+fn a_call_through_a_callable_is_checked_by_mode() {
+    let program = HUNT;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `s` was moved
+  --> main.byn:31:21
+   |
+31 |     return f(s) + f(s)
+   |                     ^ read after the move
+  ::: main.byn:31:14
+   |
+31 |     return f(s) + f(s)
+   |              - `s` moved here
+   = note: to keep both, move a copy: `s.copy()`
+
+error: `s` is moved by a call in this statement and is also used in it
+  --> main.byn:31:14
+   |
+31 |     return f(s) + f(s)
+   |              ^ `s` is used here
+  ::: main.byn:31:19
+   |
+31 |     return f(s) + f(s)
+   |                   ---- this call moves `s`
+   = note: the rest of the statement may see `s` before or after the call; compute one of them in a statement of its own: `value = f(s)`
+
+error: `xs` is changed by this call and also passed to it
+  --> main.byn:37:17
+   |
+37 |     print(f(xs, xs))
+   |                 ^^ `xs` again
+  ::: main.byn:37:13
+   |
+37 |     print(f(xs, xs))
+   |             -- `xs` is passed as `InOut`
+   = note: a value this call changes cannot also be read through another argument; pass a copy: `xs.copy()`
+
+error: `s` was moved
+  --> main.byn:41:11
+   |
+41 |     print(s)
+   |           ^ read after the move
+  ::: main.byn:40:13
+   |
+40 |     print(h(s))
+   |             - `s` moved here
+   = note: to keep both, move a copy: `s.copy()`
+
+error: `f` has type `Callable[[list[i64]], i64]`, found `Callable[[InOut[list[i64]]], i64]`
+  --> main.byn:43:15
+   |
+43 |     print(use(grow, ys))
+   |               ^^^^ type `Callable[[InOut[list[i64]]], i64]`
+
+error: `zs` is changed by a call in this statement and is also used in it
+  --> main.byn:46:5
+   |
+46 |     zs[0] = k(zs)
+   |     ^^^^^ `zs[0]` is used here
+  ::: main.byn:46:13
+   |
+46 |     zs[0] = k(zs)
+   |             ----- this call changes `zs`
+   = note: the rest of the statement may see `zs` before or after the call; compute one of them in a statement of its own: `value = k(zs)`
+
+error: `zs` cannot be changed while a loop goes over it
+  --> main.byn:49:20
+   |
+49 |         print(x, k(zs))
+   |                    ^^ changed here
+  ::: main.byn:48:14
+   |
+48 |     for x in zs:
+   |              -- the loop goes over `zs` here
+   = note: loop over the indices instead: `for i in range(len(zs)):`"
+    );
+}
+
+/// A wrapper inside a `Callable` takes one type, as it does in a `def`, and a tuple spread
+/// into an `Owned` or `InOut` parameter is not built yet; the same `Callable` called by
+/// position checks clean.
+#[test]
+fn modes_in_a_callable_are_written_as_a_def_writes_them() {
+    let program = r#"
+def eat(x: f64, s: Owned[str]) -> f64:
+    return x
+
+
+def spread(f: Callable[[f64, Owned[str]], f64], t: tuple[str]) -> f64:
+    return f(1.0, *t)
+
+
+def wrong(f: Callable[[InOut[f64, i64]], f64]) -> f64:
+    return 0.0
+
+
+def fine(f: Callable[[f64, Owned[str]], f64], s: Owned[str]) -> f64:
+    return f(2.0, s)
+
+
+def main():
+    print(fine(eat, "a"))
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `*t` fills argument 2, which is `Owned`, and a tuple's element passed that way is not built yet
+ --> main.byn:6:19
+  |
+6 |     return f(1.0, *t)
+  |                   ^^ not built yet
+  = note: pass that argument by position, before the `*`
+
+error: `InOut` takes 1 type argument, found 2
+ --> main.byn:9:24
+  |
+9 | def wrong(f: Callable[[InOut[f64, i64]], f64]) -> f64:
+  |                        ^^^^^^^^^^^^^^^ wrong number of arguments
+  = note: for example `InOut[Array[f64, 1]]`"
+    );
+}
