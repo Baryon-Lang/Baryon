@@ -291,7 +291,7 @@ the Fortran version, and edits in VS Code with live diagnostics; all four test s
 | 1.9.170 | An `except E:` clause with no name leaks the error when left by `break` or `continue` (issue #839) | 0.05 | — | Planned | — | — |
 | 1.9.171 | `d.get(k, default)` and `d.pop(k, default)` compute `default` only when the key is missing (issue #840) | 0.05 | — | Planned | — | — |
 | 1.9.173 | One generic function instantiated with two same-named types from two modules fails in clang (issue #842) | 0.05 | — | Planned | — | — |
-| 1.9.174 | `u64(-0.5)` panics where `u8`, `u16` and `u32` give 0 (issue #843) | 0.05 | — | Planned | — | — |
+| 1.9.174 | Truncate `u64(-0.5)` to 0 as `u8`, `u16` and `u32` do, where the `u64` bound check panicked (issue #843) | 0.05 | — | Done | Claude | [#PRNUM](https://github.com/Baryon-Lang/Baryon/pull/PRNUM) |
 | 1.9.175 | A `complex128` reduction in `prange` fails with "the LLVM backend does not compile values of type `complex128` yet" (issue #844) | 0.05 | — | Planned | — | — |
 | 1.9.176 | `print` of a list of `str` writes non-printable Unicode characters raw where Python escapes them (issue #845) | 0.05 | — | Planned | — | — |
 | 1.9.186 | `min()`/`max()` pick a different signed zero than NumPy when `0.0` and `-0.0` tie: document it (issue #855) | 0.05 | — | Planned | — | — |

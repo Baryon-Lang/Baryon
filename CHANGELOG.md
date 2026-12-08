@@ -9,6 +9,8 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `u64(-0.5)`, and any float between -1 and 0 converted to `u64`, gives 0 as it does
+  for the other unsigned types, where it panicked.
 - Fixed: `fits.writeto` places `BSCALE` and `BZERO`, and `header[key] = value` a new card,
   before the commentary cards (`COMMENT`, `HISTORY`, cards with no keyword) at the header's
   end, and drops blank cards for the cards it adds, so the file matches AstroPy's byte for
