@@ -286,7 +286,9 @@ As SciPy gives:
 - `eval_hermite` and `eval_hermitenorm` are NaN for a negative degree. `eval_laguerre`,
   `eval_genlaguerre`, `eval_jacobi` and `eval_gegenbauer` are 0 there.
 - `eval_genlaguerre` is NaN for α of −1 or below.
-- `eval_gegenbauer` is 0 at α = 0, even at degree 0.
+- `eval_gegenbauer` is 0 at α = 0, even at degree 0. For a negative α near ±1, where the
+  recurrence would cancel, it sums the hypergeometric series in (1 − |x|)/2 while n (1 − |x|)/2
+  is at most 1. Past that, at a large degree, digits are lost to cancellation, as SciPy's are.
 - `eval_legendre` at x = ±∞ is ±∞ to the power n.
 - `lpmv` is NaN for |x| above 1. For |m| above v, it is 0 when m is positive and NaN when m is
   negative.
@@ -340,13 +342,14 @@ tridiagonal matrix of its three-term recurrence (Golub and Welsch, 1969), found 
 implicit QL method in about 30n² operations. Two steps of Newton's method on the polynomial
 then sharpen each node, as SciPy does. Laguerre's polynomials are evaluated there in the
 difference form SciPy's `eval_genlaguerre` uses, which keeps the relative precision of nodes
-near 0. Each weight is μ₀ / Σ qₖ(xᵢ)², where the qₖ are the orthonormal polynomials and μ₀ is
-the integral of the weight function. That is a sum of positive terms, so even a weight of
-1e-300 keeps its relative precision. Where the qₖ would pass the range of `f64`, far out in
-the tail of a rule of a few hundred nodes, the recurrence rescales itself by 2⁵⁰⁰, so a weight
-underflows to 0 only where the true weight does. Rules for even weight functions have nodes
-exactly opposite in pairs and weights equal in pairs, as SciPy makes them. Chebyshev's two
-rules have closed forms.
+near 0.
+
+Each weight is μ₀ / Σ qₖ(xᵢ)², where the qₖ are the orthonormal polynomials and μ₀ is the integral
+of the weight function. That is a sum of positive terms, so even a weight of 1e-300 keeps its
+relative precision. Where the qₖ would pass the range of `f64`, far out in the tail of a rule of a
+few hundred nodes, the recurrence rescales itself by 2⁵⁰⁰, so a weight underflows to 0 only where
+the true weight does. Rules for even weight functions have nodes exactly opposite in pairs and
+weights equal in pairs, as SciPy makes them. Chebyshev's two rules have closed forms.
 
 **Weights differ from SciPy's in the last digits.** SciPy rescales its weights so that they sum
 to μ₀ exactly. These are left as computed, each to its own precision, so their sum can differ

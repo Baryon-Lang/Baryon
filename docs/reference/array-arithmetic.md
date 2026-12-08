@@ -129,6 +129,7 @@ def main():
     print(volume > 75)                          # [ True  True  True False]
     print((prices > 180.0) & (volume >= 250))   # [False  True  True False]
     print(~(prices == 410.0))                   # [ True False  True  True]
+    print(250 in volume, 171 not in prices)     # True False
 ```
 
 - `==`, `!=`, `<`, `<=`, `>` and `>=` compare two arrays whose shapes
@@ -147,6 +148,10 @@ def main():
   `(0.0 < a) & (a < 1.0)`.
 - An array of `bool`s is not a condition: `if a > 0.0:` is an error, as it is ambiguous in
   NumPy.
+- `x in a` is one `bool`, whether any element of an `Array` of numbers or `bool`s, of any rank,
+  equals `x`, as NumPy's `(a == x).any()` (roadmap 1.14.25). `x not in a` is its opposite.
+  `x` and the elements compare as `==` does, so `2 in prices` finds `2.0` and a NaN is in no
+  array. It reads every element once and stores nothing.
 
 A comparison is one loop that writes one byte per element. A comparison of two expressions,
 `a * 2.0 <= b + 1.0`, computes both sides inside that loop and stores neither.
@@ -185,12 +190,17 @@ def main():
   before anything is written; NumPy raises `ValueError`. A position that repeats keeps the
   last value written to it. `values` is only read, and may be `a` itself or a slice of it:
   the elements read are those from before the assignment.
-- `a[mask] += x`, and `-=`, `*=`, `/=`, `//=` and `%=`, change the chosen elements in place.
-  `x` is a number or an array with one element for each chosen element. It is NumPy's rule:
-  the chosen elements are read, the operator is applied to them as to a whole array, and
-  the results are written back. So `counts[[0, 0, 2]] += 1` adds 1 to `counts[0]` once,
-  not twice. As for a whole array, `/=` on an array of whole numbers is an error, since the
-  result would be floats.
+- `values` can also be a `list`, written out or held in a name, `a[mask] = [1.0, 2.0]`: it is
+  copied into the array `Array(values)` would build, one allocation, and stored as that array
+  is (roadmap 1.14.22). A list of lists gives the rows of a matrix.
+- The mask or positions may be taken from `a` itself or a view of it, `idx[idx] = 2` or
+  `m[m[0, :]] = False`: they are copied first, one allocation, so every choice is read as it
+  was before the store, as in NumPy (roadmap 1.9.94). The same holds for `a[a] += 10`.
+- `a[mask] += x`, and `-=`, `*=`, `/=`, `//=`, `%=` and `**=`, change the chosen elements in place.
+  `x` is a number or an array with one element for each chosen element. It is NumPy's rule: the
+  chosen elements are read, the operator is applied to them as to a whole array, and the results are
+  written back. So `counts[[0, 0, 2]] += 1` adds 1 to `counts[0]` once, not twice. As for a whole
+  array, `/=` on an array of whole numbers is an error, since the result would be floats.
 
 ```python
 def main() -> None:
@@ -207,9 +217,9 @@ def main() -> None:
     print(counts)                  # [1 0 1]
 ```
 
-For now `values` is an array, not a `list`, of exactly `a`'s element type
-(`a[mask] = counts.astype(f64)` converts one), `**=` is not built on a choice, and an array
-of text or with missing values takes one value only.
+For now `values` has exactly `a`'s element type, so `prices[high] = [400, 190]`, a list of
+`int`s, is an error (`a[mask] = counts.astype(f64)` converts an array), and an array of text or
+with missing values takes one value only.
 
 #### Choosing from a matrix
 

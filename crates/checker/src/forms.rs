@@ -133,16 +133,19 @@ impl<'db> Lowerer<'db> {
         if is_copy(self.db, element) {
             return element;
         }
-        let message = format!(
-            "an array's elements must be a copy type, found `{}`",
-            element.display(self.db)
-        );
-        self.error(
-            node,
-            &message,
-            "not a copy type",
-            Some("a copy type is a number, `bool`, a `Fixed` array, an enum, or a struct declared `Copy`; use a `list` for other values"),
-        )
+        let shown = element.display(self.db).to_string();
+        let message = format!("an array's elements must be a copy type, found `{shown}`");
+        let hint = if matches!(element.kind(self.db), TypeKind::Parameter { .. }) {
+            format!(
+                "a type parameter is a copy type only when bounded by `Copy`, `Number` or \
+                 `Float`: `[{shown}: Copy]`"
+            )
+        } else {
+            "a copy type is a number, `bool`, a `Fixed` array, an enum, or a struct declared \
+             `Copy`; use a `list` for other values"
+                .to_owned()
+        };
+        self.error(node, &message, "not a copy type", Some(&hint))
     }
 
     /// `Callable[[parameters], returns]`.
@@ -288,16 +291,17 @@ impl<'db> Lowerer<'db> {
 }
 
 /// Whether `ty` is a copy type, one an array may hold: a number, `bool`, a `Fixed` array, an
-/// enum, a struct declared `Copy`, or a union whose members are all of these or `None`
-/// (decision 0032). An unknown type or a type parameter counts as one, so an
-/// error is reported once, where it was made.
+/// enum, a struct declared `Copy`, a type parameter bounded by `Copy`, `Number` or `Float`,
+/// or a union whose members are all of these or `None` (decision 0032). An unknown type
+/// counts as one, so an error is reported once, where it was made. An unbounded type
+/// parameter does not (card 100): a `str` or a list may stand for it, and copying one by its
+/// bits would free it twice.
 pub(crate) fn is_copy<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
     match ty.kind(db) {
-        TypeKind::Primitive(_)
-        | TypeKind::Fixed { .. }
-        | TypeKind::Enum(_)
-        | TypeKind::Parameter { .. }
-        | TypeKind::Unknown => true,
+        TypeKind::Primitive(_) | TypeKind::Fixed { .. } | TypeKind::Enum(_) | TypeKind::Unknown => {
+            true
+        }
+        &TypeKind::Parameter { file, name } => crate::traits::copies_by_bound(db, file, name),
         TypeKind::Struct(nominal) => matches!(
             outline(db, nominal.file).get(nominal.name).map(|entry| &entry.kind),
             Some(Kind::Class(class)) if class.copy

@@ -159,8 +159,10 @@ fn dict_follow_ups_build_and_run() {
 def main():
     counts: dict[str, int] = {}
     for w in ["a", "b", "a", "c", "a"]:
-        counts[w] = counts.setdefault(w, 0) + 1
-    print(counts.setdefault("a", 100), counts.setdefault("z", 7), len(counts))
+        count = counts.setdefault(w, 0) + 1
+        counts[w] = count
+    pair = (counts.setdefault("a", 100), counts.setdefault("z", 7))
+    print(pair[0], pair[1], len(counts))
     more: dict[str, int] = {"b": 20, "y": 9}
     counts.update(more)
     for k, v in counts.items():
@@ -212,7 +214,8 @@ def main():
     print(first, missing)
     fallback = "none"
     print(names.get(2, "x"), names.get(7, "unknown"), names.get(8, fallback), names.get(1, "?"))
-    print(names.setdefault(3, "Li"), names.setdefault(1, "hydrogen"), len(names))
+    pair = (names.setdefault(3, "Li"), names.setdefault(1, "hydrogen"))
+    print(pair[0], pair[1], len(names))
     for z, n in names.items():
         print(z, n)
     pairs: dict[str, tuple[str, int]] = {"a": ("x", 1)}

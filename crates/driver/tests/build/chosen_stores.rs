@@ -1,7 +1,8 @@
 //! Assigning to the elements or rows a mask or positions choose from an `Array` of rank 2 or
-//! more (roadmap 1.14.18 and 1.14.20), built and run: each program prints what the same lines
-//! print in `NumPy` 2.5.3, and values of the wrong count or shape panic before anything is
-//! written.
+//! more (roadmap 1.14.18 and 1.14.20), and a `list` or `**=` stored into a choice of any rank
+//! (1.14.22), and a choice taken from the array it stores into (1.9.94), built and run: each
+//! program prints what the same lines print in `NumPy` 2.5.3, and values of the wrong count or
+//! shape panic before anything is written.
 
 use super::{baryon_build, package};
 use std::io;
@@ -165,6 +166,70 @@ def main() -> None:
     );
 }
 
+/// A `list` stored into a choice, flat or nested, written out or held in a variable, gives each
+/// chosen element or row its own value as the array it builds would, and `**=` raises each
+/// chosen element, on arrays of rank 1 and 2 (roadmap 1.14.22): every line is `NumPy`'s.
+#[test]
+fn lists_and_powers_store_into_choices_as_numpys() {
+    let program = "\
+def main():
+    a = Array([1.0, -2.0, 3.0, -4.0])
+    a[a < 0.0] **= 2.0
+    print(a)
+    a[a > 2.0] = [10.0, 20.0, 30.0]
+    print(a)
+    a[[3, 0]] **= 0.5
+    print(a)
+    xs = [1.0, 2.0]
+    a[[0, 1]] = xs
+    print(a)
+    a[a > 15.0] = [0.25]
+    print(a)
+    n = Array([1, 2, 3, 4, 5])
+    n[n % 2 == 1] **= 3
+    print(n)
+    n[[4, 0]] = [7, 8]
+    print(n)
+    m = Array([[1.0, 2.0], [3.0, 4.0]])
+    m[m > 1.5] = [7.0, 8.0, 9.0]
+    print(m)
+    m[[0]] = [[5.0, 6.0]]
+    print(m)
+    m[[1, 0]] = [0.5, 1.5]
+    print(m)
+    m[m > 1.0] **= 2.0
+    print(m)
+    rows = [[1.0, 2.0], [3.0, 4.0]]
+    m[[1, 0]] = rows
+    print(m)
+";
+    let (status, printed, errors) = run("chosen-stores-lists", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+[ 1.  4.  3. 16.]
+[ 1. 10. 20. 30.]
+[ 1.         10.         20.          5.47722558]
+[ 1.          2.         20.          5.47722558]
+[1.         2.         0.25       5.47722558]
+[  1   2  27   4 125]
+[ 8  2 27  4  7]
+[[1. 7.]
+ [8. 9.]]
+[[5. 6.]
+ [8. 9.]]
+[[0.5 1.5]
+ [0.5 1.5]]
+[[0.5  2.25]
+ [0.5  2.25]]
+[[3. 4.]
+ [1. 2.]]
+"
+    );
+}
+
 /// Values whose count is neither the number chosen nor 1, rows of another length, a position
 /// past the first axis, and an in-place operand of another row length panic before anything
 /// is written, naming the dimension, where `NumPy` raises `ValueError` or `IndexError`.
@@ -192,6 +257,10 @@ fn stores_of_the_wrong_shape_panic() {
             "panic: array lengths differ in dimension 0: 3 and 2",
         ),
         (
+            "g[g > 2] = [1, 2]",
+            "panic: array lengths differ in dimension 0: 4 and 2",
+        ),
+        (
             "g[[0, 5]] = 1",
             "panic: index 5 is out of range for dimension 0 of length 2",
         ),
@@ -215,4 +284,69 @@ def main() -> None:
         assert_eq!(printed, "", "{store}");
         assert_eq!(errors, report, "{store}");
     }
+}
+
+/// A mask or positions taken from the array they store into, or from a view of it, by `=`
+/// and by `op=`, of rank 1 and 2, with one value and with an array of values (roadmap 1.9.94,
+/// Neon's 1.9.955): the choice is read as it was before the store, as `NumPy` reads it, where
+/// before the fix the store overwrote it as it went, giving `[1 2 2]` for `idx[idx] = 2` and
+/// a false out-of-range panic for `a[a] += 10`. Every line is `NumPy`'s.
+#[test]
+fn choices_taken_from_the_stored_array_are_read_first() {
+    let program = "\
+def main() -> None:
+    m = Array([[True, True], [True, True]])
+    m[m[0, :]] = False
+    print(m)
+    idx = Array([1, 0, 2])
+    idx[idx] = 2
+    print(idx)
+    b = Array([2, 0, 1])
+    b[b] = b
+    print(b)
+    k = Array([1, 0, 2])
+    k[k[:]] *= 3
+    print(k)
+    g = Array([[1, 0], [0, 1]])
+    g[g[0, :]] = Array([7, 8])
+    print(g)
+    a = Array([1, 0, 2])
+    a[a] += 10
+    print(a)
+    h = Array([[1, 0, 1], [2, 2, 0], [0, 1, 1]])
+    h[h[:, 0]] += 5
+    print(h)
+    f = Array([[True, False], [False, True]])
+    f[f] = Array([False, True])
+    print(f)
+    c = Array([2, 2, 0, 1])
+    c[c[1:]] = Array([9, 8, 7])
+    print(c)
+    p = Array([True, False, True])
+    p[p] = p[::-1][p]
+    print(p)
+";
+    let (status, printed, errors) = run("aliased-choices", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+[[False False]
+ [False False]]
+[2 2 2]
+[0 1 2]
+[3 0 6]
+[[7 8]
+ [7 8]]
+[11 10 12]
+[[6 5 6]
+ [7 7 5]
+ [5 6 6]]
+[[False False]
+ [False  True]]
+[8 7 9 1]
+[ True False  True]
+"
+    );
 }

@@ -1,6 +1,6 @@
 //! Element-wise comparisons of arrays (roadmap 3.13.1), through every stage up to the type
-//! checker: `a > b` with an array on either side is an array of `bool`s, and `&`, `|`, `^` and
-//! `~` combine such arrays.
+//! checker: `a > b` with an array on either side is an array of `bool`s, `&`, `|`, `^` and `~`
+//! combine such arrays, and `x in a` asks whether any element equals `x` (roadmap 1.14.25).
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -135,7 +135,7 @@ def mistakes(a: InOut[Array[f64, 1]], grid: InOut[Array[f64, 2]]):
     c = a[Array([1.0])]
     d = a[a < 0.0, 1]
     e = [1, 2][Array([0])]
-    a[a > 5.0] = [1.0]
+    a[a > 5.0] = [[1.0]]
     a[a > 5.0] = "x"
     grid[[0]] = a > 1.0
 "#;
@@ -169,11 +169,11 @@ error: `list[i64]` cannot be indexed by `Array[i64, 1]`
   |         ^^^^^^^^^^^^^^^^^^ not a choice of elements
   = note: an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a rank-1 mask or `i64` positions choosing along its first axis, `a[order]`
 
-error: the chosen elements take one `f64` or an `Array[f64, 1]`, found `list[f64]`
+error: the chosen elements take one `f64` or an `Array[f64, 1]`, found `list[list[f64]]`
  --> main.byn:6:18
   |
-6 |     a[a > 5.0] = [1.0]
-  |                  ^^^^^ neither of them
+6 |     a[a > 5.0] = [[1.0]]
+  |                  ^^^^^^^ neither of them
   = note: one value sets every chosen element, `a[a < 0.0] = 0.0`; an array of the same element type gives each its own
 
 error: expected `f64`, found `str`
@@ -210,7 +210,7 @@ def sorting(grid: Array[f64, 2], waves: Array[complex, 1], prices: Array[f64, 1]
   |
 2 |     a = grid.argsort()
   |         ^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: `argsort` needs elements with an order, found `Array[complex128, 1]`
  --> main.byn:3:9
@@ -223,14 +223,14 @@ error: `Array[f64, 1]` has no method `argsort` taking these arguments
   |
 4 |     c = prices.argsort(kind="stable")
   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: `Array[f64, 1]` has no method `argsort` taking these arguments
  --> main.byn:5:9
   |
 5 |     d = prices.argsort(0)
   |         ^^^^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: expected `f64`, found `Array[i64, 1]`
  --> main.byn:6:18
@@ -262,7 +262,7 @@ fn unique_and_nunique_are_typed_and_report_mistakes() {
   |
 6 |     a = grid.unique()
   |         ^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: `nunique` needs elements with an order, found `Array[complex128, 1]`
  --> main.byn:7:9
@@ -275,7 +275,7 @@ error: `Array[i32, 1]` has no method `unique` taking these arguments
   |
 8 |     c = days.unique(False)
   |         ^^^^^^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
+  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`
 
 error: expected `f64`, found `Array[i32, 1]`
  --> main.byn:9:18
@@ -350,5 +350,28 @@ error: `>>` needs whole numbers, found `f64`
   |
 4 |     c = x >> 1
   |         ^^^^^^ not a whole number"
+    );
+}
+
+/// `x in a` on an `Array` of numbers or `bool`s is a `bool` (roadmap 1.14.25), and looking
+/// for anything but a number or a `bool` is reported at the `in`.
+#[test]
+fn membership_in_arrays_is_a_bool_of_numbers() {
+    let program = r#"
+def main() -> None:
+    a = Array([[1.0, 2.0], [3.0, 4.0]])
+    found: bool = 2 in a
+    missing: bool = 2.5 not in a.astype(i32)
+    print(found, missing, True in Array([False]))
+    print("x" in a)
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `in` looks for a number or a `bool` in `Array[f64, 2]`, found `str`
+ --> main.byn:6:14
+  |
+6 |     print(\"x\" in a)
+  |              ^^^^^ not a number"
     );
 }

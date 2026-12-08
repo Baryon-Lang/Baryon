@@ -28,8 +28,8 @@ set.
 | `a.astype(dtype)` | A new array of the same shape with each element converted to `dtype`, as NumPy's `astype` gives; an `Array` only. See [Converting elements](array-ranges.md#converting-elements) |
 | `a.round()` | A new array with each element rounded to the nearest whole number, ties to even |
 | `a.round(decimals)` | A new array with each element rounded to `decimals` places, NumPy's bits. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
-| `a.clip(lo, hi)` | A new array with each element raised to `lo` and lowered to `hi`, of any rank. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
-| `a.nonzero()` | The positions of the elements of a rank-1 `Array` that are not zero, as a tuple of one `Array[i64, 1]`. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
+| `a.clip(lo, hi)` | A new array with each element raised to `lo` and lowered to `hi`, of any rank; either can be `None`, and they can be named `min=` and `max=`. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
+| `a.nonzero()` | The positions of the elements of an `Array` that are not zero, as a tuple of one `Array[i64, 1]` for each dimension. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
 | `a.fill(value)` | Sets every element to `value`; `a` must be changeable |
 | `a.tofile(path)` | Writes every element to a binary file, as NumPy's `tofile` does; an `Array` only. See [Array files](files-and-processes.md#array-files) |
 | `a.tobytes()` | The elements' bytes as a new `Array[u8, 1]`, as NumPy's `tobytes` gives; an `Array` only. See [Bytes as numbers](array-functions.md#bytes-as-numbers) |
@@ -114,14 +114,22 @@ def main() -> None:
     print(Array([15, 25, 14]).round(-1))       # [20 20 10]
     (wet,) = Array([0.0, 1.5, 0.0, 2.0]).nonzero()
     print(wet)                           # [1 3]
+    (rows, columns) = Array([[0, 4], [5, 0]]).nonzero()
+    print(rows, columns)                 # [0 1] [1 0]
 ```
 
 - **`clip` raises each element to `lo`, then lowers it to `hi`**, NumPy's
   `minimum(maximum(a, lo), hi)`, so when `lo` is above `hi` every element is `hi`. A NaN
   element stays NaN, and a NaN bound makes every element NaN, as in NumPy. Whole numbers with a
   float bound give an array of `f64`, as NumPy promotes them; otherwise the result keeps the
-  element type. NumPy's one-sided `clip(None, hi)` and the `min=` and `max=` keywords are not
-  built yet.
+  element type.
+- **Either bound can be left out**, as in NumPy (roadmap 1.14.23): `a.clip(None, hi)` only
+  lowers, `a.clip(lo)` and `a.clip(lo, None)` only raise, and `a.clip()` copies. The bounds can
+  also be named as NumPy names them, `a.clip(min=0.0)`, `a.clip(max=1.0)` or
+  `a.clip(0.0, max=1.0)`. A bound left out is written `None` itself, not a value that may be
+  `None` when the program runs. With one bound, a tie between `0.0` and `-0.0` gives the bound,
+  as NumPy's `maximum` and `minimum` do, so `Array([-0.0]).clip(0.0)` is `[0.]`; with two, the
+  element is kept, as NumPy's `clip` keeps it.
 - **`round(decimals)` rounds half to even at NumPy's scale**: with `f` ten to the power of
   `|decimals|`, it computes `rint(x * f) / f`, or `rint(x / f) * f` for negative `decimals`, so
   `2.675` rounds to `2.68` and the bits match NumPy's, where Python's `round(2.675, 2)` gives
@@ -129,9 +137,11 @@ def main() -> None:
   Whole numbers are copied for `decimals` of 0 or more and rounded to tens, hundreds and so on
   for negative ones, through an `f64` as NumPy does, so a value past `2**53` rounds as that
   float does; a result that does not fit the element type panics, where NumPy wraps.
-- **`nonzero` gives a tuple of one array**, as NumPy gives one array of positions for each
-  dimension. A NaN is not zero; `-0.0` is. It takes arrays of numbers and of `bool`s, of rank 1
-  only for now.
+- **`nonzero` gives a tuple of one array of positions for each dimension**, as NumPy does
+  (roadmap 1.14.24): element `k` of the arrays together is the index of the `k`-th element that
+  is not zero, in row-major order. A NaN is not zero; `-0.0` is. It takes arrays of numbers and
+  of `bool`s of any rank. The tuple cannot index an array yet, so `a[a.nonzero()]` is a compile
+  error; `a[a != 0]` chooses the same elements.
 - **Complex numbers** are a compile error for all three, and `bool`s for `clip` and `round`.
 - **Cost**: one pass and one new array each; `nonzero` reads the array twice, once to count.
 
@@ -225,14 +235,17 @@ exact, so the order cannot change the result.
 
 A sum of a whole-array expression, such as `(a * b).sum()` or `((u - v) * (u - v)).sum()`,
 adds in the same tree, so it has the same bits as storing the expression and summing it, and as
-`numpy.sum`. It never stores the expression: the compiler computes the elements one leaf of the
-tree at a time, at most 128 of them, into a small buffer, sums each leaf, and adds the leaf sums
-in the tree's order ([decision 0041](../decisions/0041-one-pass-reductions.md)). That saves an
-array as large as the expression and a pass over it. It applies to `Array`s of floats, and also
-of integers and `bool`s, whose sum of an expression, such as `(a * b + r).sum()` or
-`(a > 0.0).sum()`, keeps one running total and checks each `+` for overflow as before. A sum
-along an axis of an expression is one pass too, as the next section says. `Fixed` arrays, which
-are small, store the expression first.
+`numpy.sum`.
+
+- **It never stores the expression.** The compiler computes the elements one leaf of the tree at
+  a time, at most 128 of them, into a small buffer, sums each leaf, and adds the leaf sums in
+  the tree's order ([decision 0041](../decisions/0041-one-pass-reductions.md)). That saves an
+  array as large as the expression and a pass over it.
+- **It applies to `Array`s of floats, and also of integers and `bool`s**, whose sum of an
+  expression, such as `(a * b + r).sum()` or `(a > 0.0).sum()`, keeps one running total and
+  checks each `+` for overflow as before.
+- **A sum along an axis** of an expression is one pass too, as the next section says.
+- **`Fixed` arrays**, which are small, store the expression first.
 
 `a.dot(b)` of floats adds its products in the same tree: each product `a[i] * b[i]` is rounded,
 never fused with the add that follows, and the products are summed as `sum` sums its elements. So

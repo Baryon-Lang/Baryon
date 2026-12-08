@@ -248,3 +248,57 @@ fn a_datatype_of_no_bytes_is_refused() {
         Datatype::Other { class: 0, size: 3 }.name()
     );
 }
+
+#[test]
+fn a_file_of_only_the_signature_is_refused() {
+    // The eight bytes of the signature and nothing after: the version byte that follows is
+    // missing, which must be an error, not a panic across the C boundary (roadmap 1.9.116,
+    // Neon's 1.9.966).
+    let path =
+        std::env::temp_dir().join(format!("baryon-hdf5-signature-{}.h5", std::process::id()));
+    std::fs::write(&path, b"\x89HDF\r\n\x1a\n").unwrap();
+    let failure = read_file(path.to_str().unwrap()).unwrap_err();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(failure.kind, ErrorKind::InvalidData);
+    assert_eq!(failure.strerror, "the HDF5 file ends inside its superblock");
+}
+
+#[test]
+fn a_damaged_shape_is_refused_before_memory_is_asked_for() {
+    // `run1/temp` of `earliest.h5` is contiguous, of shape (2, 3, 4), its dataspace's lengths
+    // followed by the same largest lengths. A damaged first length of 2**40 would have a read
+    // ask for trillions of bytes and end the program (roadmap 1.9.107).
+    let fixture = std::fs::read(fixture("earliest.h5")).unwrap();
+    let lengths: Vec<u8> = [2_u64, 3, 4].iter().flat_map(|n| n.to_le_bytes()).collect();
+    let at = fixture
+        .windows(lengths.len())
+        .position(|window| window == lengths)
+        .unwrap();
+    let huge = (1_u64 << 40).to_le_bytes();
+    let refused = |copies: usize| {
+        let mut bytes = fixture.clone();
+        for copy in 0..copies {
+            let start = at + copy * lengths.len();
+            bytes[start..start + 8].copy_from_slice(&huge);
+        }
+        let path = std::env::temp_dir().join(format!(
+            "baryon-hdf5-damaged-{copies}-{}.h5",
+            std::process::id()
+        ));
+        std::fs::write(&path, bytes).unwrap();
+        let failure = read_file(path.to_str().unwrap()).unwrap_err();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(failure.kind, ErrorKind::InvalidData);
+        failure.strerror
+    };
+    assert_eq!(
+        refused(1),
+        "the dataset is larger than its largest shape, so the file is damaged, in the HDF5 \
+         object /run1/temp"
+    );
+    assert_eq!(
+        refused(2),
+        "the dataset needs more bytes than the file holds for it, so the file is damaged, in the \
+         HDF5 object /run1/temp"
+    );
+}

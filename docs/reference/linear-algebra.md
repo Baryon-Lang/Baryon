@@ -154,7 +154,9 @@ def inv(a: Array[complex128, 2]) -> Raises[Array[complex128, 2], LinAlgError]: .
 ```
 
 `det(a)` is the determinant: the product of `U`'s diagonal, negated for each row swap. A singular
-matrix gives `0.0`, or `0j` when it is complex, and an empty one `1.0`, as in NumPy. `inv(a)` is the
+matrix gives `0.0`, or `0j` when it is complex, and an empty one `1.0`, as in NumPy. Only a
+determinant itself out of range overflows: `det(diag([1e200, 1e200, 1e-200, 1e-200]))` is `1.0`.
+`inv(a)` is the
 inverse, one `lu_solve` per column of the identity, and raises `LinAlgError("Singular matrix")` as
 `solve` does. Both cost about n³ operations and panic when `a` is not square.
 
@@ -219,6 +221,8 @@ eigenvalues by the implicit QL iteration, EISPACK's `tred2` and `tql2`: about 9n
 0.15 s for n = 400 on one core. An eigenvector's sign is not part of the answer, and it can
 differ from NumPy's. Raises `LinAlgError("Eigenvalues did not converge")` if the iteration does
 not converge within 30 steps for an eigenvalue, as LAPACK does; panics when `a` is not square.
+A matrix whose largest entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of two first,
+as LAPACK does, so the iteration neither overflows nor underflows.
 
 A complex `a` must be Hermitian, equal to its conjugate transpose, as a quantum Hamiltonian is.
 Its eigenvalues are real, so `w` is `f64`, and `v` is `complex128` with `vᴴ @ v` the identity.
@@ -246,10 +250,14 @@ principal component analysis, and least squares on a matrix that may be rank def
 The algorithm is one-sided Jacobi (Hestenes): it rotates pairs of columns until every pair is
 orthogonal to working precision. Each sweep over the pairs costs about 3mn² multiply-adds and 6 to
 10 sweeps are typical, about 0.3 s for a 300 × 300 matrix on one core, ten times NumPy's time.
+A matrix whose largest entry is past 2^±240 (2^±25 in `f32`) is scaled by a power of two first.
 Like LAPACK's, its error is small relative to the largest singular value, so a singular value
 near 10⁻¹⁰ of the largest keeps only about six digits. A singular vector's sign is not
 part of the answer, and it can differ from NumPy's. Raises `LinAlgError("SVD did not converge")`
-after 60 sweeps, as NumPy raises the same message.
+after 60 sweeps, as NumPy raises the same message, and for a matrix with an infinite or NaN entry,
+where NumPy raises it for NaN but returns NaN singular values for an infinite entry.
+An empty matrix, with no rows or no columns, gives no singular values, and with `full_matrices`
+an identity `u` or `vh` for the side that has length, as in NumPy.
 
 Differences from NumPy: no `compute_uv` argument, so call `svdvals` for the values alone;
 `svdvals` costs about as much as `svd`, where NumPy's skips the vectors.
@@ -302,7 +310,9 @@ prints
 The algorithm balances `a` by powers of two, so that rows and columns of very different sizes do
 not lose digits, reduces it to Hessenberg form with Householder reflections, then runs the shifted
 double QR iteration and finds the eigenvectors by back-substitution: EISPACK's `balanc`, `orthes`
-and `hqr2`. It costs about 25n³ multiply-adds. Raises
+and `hqr2`. A matrix whose largest entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of
+two first, as LAPACK's `geev` does, so the iteration cannot overflow. It costs about 25n³
+multiply-adds. Raises
 `LinAlgError("Array must not contain infs or NaNs")` for such an entry, as NumPy does, and
 `LinAlgError("Eigenvalues did not converge")` if the iteration does not converge within 100 steps
 for an eigenvalue; panics when `a` is not square.
@@ -391,7 +401,8 @@ about twice NumPy's time. A length whose prime factors are all 23 or less, such 
 power of two near it. Any other length uses Bluestein's algorithm, three power-of-two transforms
 of at least twice the length, so it costs about six times as much. The twiddle factors
 come from `cos` and `sin` for each angle, never from repeated multiplication, so the error stays
-within a few units in the last place of the largest entry, as NumPy's does.
+within a few units in the last place of the largest entry, as NumPy's does. Bluestein's
+algorithm scales an input above 2⁵⁰⁰ by a power of two, so values up to the largest `f64` work.
 
 Differences from NumPy: `fft` and `ifft` take a `complex128` array, so real samples go through
 `rfft`, or into a complex array first; there is no `n` to pad or cut the input, no `axis` and no

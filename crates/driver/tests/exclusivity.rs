@@ -296,7 +296,7 @@ error: `name` is moved in one pass of the loop and read in the next
   |
 4 |     many = [name for _ in range(2)]
   |             ^^^^ moved here, inside a loop
-  = note: move a copy, `.copy()`, or assign the variable a new value later in the loop
+  = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
 
 error: `name` borrows an element of `species`, so it cannot be moved
   --> main.byn:10:23
@@ -429,5 +429,59 @@ error: `x` is changed by the call, so it must have type `str | None`, found `str
    |
 34 |     reset(xs[0])
    |           ^^^^^ type `str`"
+    );
+}
+
+/// A branch of a conditional argument is checked as an argument of its own (roadmap 1.9.111,
+/// Neon's 1.9.960): `a if c else b` next to `a` moved, or next to `a` changed, would move or
+/// free `a` twice when the branch is taken.
+#[test]
+fn a_branch_of_a_conditional_argument_overlaps_like_an_argument() {
+    let moved = r"
+def take_two(x: Owned[Array[f64, 1]], y: Owned[Array[f64, 1]]):
+    print(x.sum() + y.sum())
+
+
+def main(c: bool):
+    a = Array.ones((4,))
+    b = Array.zeros((4,))
+    take_two(a, a if c else b)
+";
+    assert_eq!(
+        check_one(moved),
+        "error: `a` is moved by this call and also passed to it
+ --> main.byn:8:17
+  |
+8 |     take_two(a, a if c else b)
+  |                 ^ `a` again
+ ::: main.byn:8:14
+  |
+8 |     take_two(a, a if c else b)
+  |              - `a` is passed as `Owned`
+  = note: a value this call moves cannot also be read through another argument; pass a copy: `a.copy()`"
+    );
+    let changed = r"
+def take_mix(x: InOut[Array[f64, 1]], y: Owned[Array[f64, 1]]):
+    x = Array.zeros((4,))
+    print(y.sum())
+
+
+def main(c: bool):
+    a = Array.ones((4,))
+    b = Array.zeros((4,))
+    take_mix(a, b if c else a)
+";
+    assert_eq!(
+        check_one(changed),
+        "error: `a` is changed by this call and also passed to it
+ --> main.byn:9:29
+  |
+9 |     take_mix(a, b if c else a)
+  |                             ^ `a` again
+ ::: main.byn:9:14
+  |
+9 |     take_mix(a, b if c else a)
+  |              - `a` is passed as `InOut`
+  = note: a value this call changes cannot also be read through another argument; pass a copy: `a.copy()`"
     );
 }

@@ -274,10 +274,15 @@ def _text(line: str) -> Raises[str, KeyError]:
 
 
 def _integer(line: str) -> Raises[int, KeyError]:
-    """The one integer of the attribute on `line`."""
+    """The one integer of the attribute on `line`. An unsigned 64-bit value past an `int`'s
+    largest, which h5py gives as a Python `int`, raises rather than reading as another number."""
     if _field(line, 2) != "int" or _field(line, 3) != "":
         raise _wrong(line, "one int")
-    return _whole(_field(line, 5))
+    text = _field(line, 5)
+    try:
+        return int(text)
+    except ValueError:
+        raise _quoted(f"the attribute {_field(line, 4)} holds {text}, more than an int holds")
 
 
 def _real(line: str) -> Raises[float, KeyError]:

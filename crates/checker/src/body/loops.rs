@@ -24,9 +24,10 @@ use types::{Type, TypeKind};
 
 /// A `for` loop the body being checked is inside.
 pub(super) struct Loop {
-    /// The collection it goes over, when that is a place such as `atoms.forces`; a loop over
-    /// a temporary, such as `range(n)`, borrows no collection.
-    collection: Option<NodeId>,
+    /// The collections it goes over that are places, such as `atoms.forces`: the iterator
+    /// itself, or each sequence `enumerate`, `zip` and `reversed` wrap, however nested. A loop
+    /// over a temporary, such as `range(n)`, borrows no collection.
+    collections: Vec<NodeId>,
     /// The expression it goes over, a place or a temporary such as `words(3)`. A borrowed
     /// element belongs to it either way: the loop frees a temporary, elements included, when
     /// it ends.
@@ -57,14 +58,9 @@ impl<'db> Body<'db> {
             || rows.is_some()
             || self.user_loops.contains(&statement)
             || iterator.is_some_and(|iterator| self.is_text_literal(iterator));
-        let collection = iterator
-            .map(|iterator| {
-                self.dict_view_receiver(iterator)
-                    .or(rows)
-                    .or_else(|| self.grouping_receiver(iterator))
-                    .unwrap_or(iterator)
-            })
-            .filter(|&collection| self.place_root(collection).is_some());
+        let collections = iterator
+            .map(|iterator| self.loop_collections(iterator))
+            .unwrap_or_default();
         let parallel = iterator.is_some_and(|iterator| {
             self.loop_kind(iterator)
                 .is_some_and(|kind| self.enter_parallel(statement, iterator, kind))
@@ -83,11 +79,11 @@ impl<'db> Body<'db> {
                 body.borrowed_elements(target, element)
             };
             body.loops.push(Loop {
-                collection,
+                collections: collections.clone(),
                 iterator: iterator.unwrap_or(statement),
                 elements: borrowed.iter().map(|&(binding, _)| binding).collect(),
             });
-            body.block(statement, Role::Body);
+            let falls = body.block(statement, Role::Body);
             body.loops.pop();
             // The borrow ends with the loop (decision card, 2026-11-10): the variable holds
             // no element after it, so a read before a new assignment is an error, the `else`
@@ -97,6 +93,7 @@ impl<'db> Body<'db> {
                 body.loop_ends.insert(name);
             }
             body.block(statement, Role::Else);
+            falls
         });
         if parallel {
             self.leave_parallel(statement);
@@ -146,14 +143,9 @@ impl<'db> Body<'db> {
         let owned = lines
             || rows.is_some()
             || iterator.is_some_and(|iterator| self.is_text_literal(iterator));
-        let collection = iterator
-            .map(|iterator| {
-                self.dict_view_receiver(iterator)
-                    .or(rows)
-                    .or_else(|| self.grouping_receiver(iterator))
-                    .unwrap_or(iterator)
-            })
-            .filter(|&collection| self.place_root(collection).is_some());
+        let collections = iterator
+            .map(|iterator| self.loop_collections(iterator))
+            .unwrap_or_default();
         let mut item = self.lowerer.unknown();
         self.repeated(clause, iterator.unwrap_or(clause), |body| {
             let target = body.tree.child(clause, Role::Target);
@@ -166,7 +158,7 @@ impl<'db> Body<'db> {
                 body.borrowed_elements(target, element)
             };
             body.loops.push(Loop {
-                collection,
+                collections: collections.clone(),
                 iterator: iterator.unwrap_or(clause),
                 elements: borrowed.into_iter().map(|(binding, _)| binding).collect(),
             });
@@ -177,8 +169,40 @@ impl<'db> Body<'db> {
             }
             item = body.comprehension_clauses(rest, inner);
             body.loops.pop();
+            true
         });
         item
+    }
+
+    /// The places a loop over `iterator` borrows: the receiver of a dict view, of `rows` or of
+    /// a grouping, or the iterator itself, when it is a place; otherwise, when it is a call of
+    /// the built-in `enumerate`, `zip` or `reversed`, the same for each of its sequences,
+    /// looking through nested calls, since each pass reads those sequences as the bare loop
+    /// would.
+    fn loop_collections(&self, iterator: NodeId) -> Vec<NodeId> {
+        let mut found = Vec::new();
+        self.wrapped_places(iterator, &mut found);
+        found
+    }
+
+    /// Adds to `found` the place a loop over `node` borrows, or the places among its sequences
+    /// when it is a call of `enumerate`, `zip` or `reversed`.
+    fn wrapped_places(&self, node: NodeId, found: &mut Vec<NodeId>) {
+        let base = self
+            .dict_view_receiver(node)
+            .or_else(|| self.rows_receiver(node))
+            .or_else(|| self.grouping_receiver(node))
+            .unwrap_or(node);
+        if self.place_root(base).is_some() {
+            found.push(base);
+        } else if ["enumerate", "zip", "reversed"]
+            .iter()
+            .any(|name| self.calls_builtin(base, name))
+        {
+            for sequence in self.arguments(base).positional {
+                self.wrapped_places(sequence, found);
+            }
+        }
     }
 
     /// Reports `prange` as the iterator of a comprehension clause (chief designer, 2026-11-10): a
@@ -248,9 +272,11 @@ impl<'db> Body<'db> {
             if binding.is_some_and(|binding| found.elements.contains(&binding)) {
                 return Some((found.iterator, true));
             }
-            let collection = found.collection?;
-            self.overlaps(node, collection)
-                .then_some((collection, false))
+            found
+                .collections
+                .iter()
+                .find(|&&collection| self.overlaps(node, collection))
+                .map(|&collection| (collection, false))
         });
         let Some((collection, element)) = found else {
             return false;

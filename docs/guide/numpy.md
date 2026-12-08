@@ -188,7 +188,7 @@ names, imported from `math` rather than called as `np.sin`
 | `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same | On a matrix or higher, `m[m > 0.0]` and `m[[3, 0]]` choose as in NumPy, to read or assign, with values broadcast over the rows |
 | `a[mask] = b`, `a[mask] += 1.0`, `a[[0, 0]] += 1` | the same, on a rank-1 array | `b` is an array of `a`'s element type; a repeated position is changed once, as in NumPy |
 | `np.concatenate([a, b], axis=1)`, `np.stack([a, b])` | `Array.concatenate([a, b], axis=1)`, `Array.stack([a, b])` | Arrays of one element type and one rank, written out in the list; the axis is a constant ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
-| `a.T`, `a.reshape(...)` | not built | Copy the elements with a loop into an array of the new shape |
+| `a.T`, `a.reshape(n, m)` | the same, views of `a` | Kept in a name only as a copy, `a.T.copy()`; `reshape` of a slice or a parameter, and a length of `-1`, are not built yet ([Transpose and reshape](../reference/arrays.md#transpose-and-reshape)) |
 
 Every index is checked in every build, and the compiler removes the check from a loop when it
 can prove the index stays in range. A negative index computed at run time panics on purpose: in
@@ -251,7 +251,7 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 
 | NumPy | Write instead |
 | --- | --- |
-| `a.T`, `a.reshape(...)` | A loop into an array of the new shape |
+| `x[1:].reshape(2, 3)`, `a.reshape(-1)` | `x[1:].copy().reshape(2, 3)`, `a.reshape(a.size)` |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
 | `rng.normal()`, `rng.integers()` | `Philox.uniform()` only, for now |
 

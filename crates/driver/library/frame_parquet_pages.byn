@@ -261,7 +261,8 @@ def _header(data: Array[u8, 1], at: int, end: int, head: InOut[list[int]]) -> in
         if field == 0:
             break
         if cur[1] >= 1 and cur[1] <= 3:
-            head[cur[1] - 1] = thrift_zigzag(data, cur)
+            value = thrift_zigzag(data, cur)
+            head[cur[1] - 1] = value
         elif (cur[1] == 5 or cur[1] == 7 or cur[1] == 8) and field == 12:
             outer = cur[1]
             second = outer == 8
@@ -275,7 +276,8 @@ def _header(data: Array[u8, 1], at: int, end: int, head: InOut[list[int]]) -> in
                 elif cur[1] == (4 if second else 2):
                     head[4] = thrift_zigzag(data, cur)
                 elif second and (cur[1] == 5 or cur[1] == 6):
-                    head[cur[1]] = thrift_zigzag(data, cur)
+                    value = thrift_zigzag(data, cur)
+                    head[cur[1]] = value
                 elif second and cur[1] == 7:
                     head[7] = 1 if inner == 1 else 0
                 else:

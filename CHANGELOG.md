@@ -9,6 +9,162 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `linalg.det` of a matrix whose diagonal product passes through `inf` or 0 on the way,
+  such as `diag([1e200, 1e200, 1e-200, 1e-200])`, gives its true value, 1.0, as NumPy's does.
+  `linalg.qr` of a column whose entries are below about 1e-162 or above 1e154 (1e-23 and 1e19
+  in `f32`) factors it instead of skipping it or giving NaN: its length is summed scaled by a
+  power of two, as LAPACK's is. `linalg.svd` and `svdvals` of a matrix above about 1e72 or
+  below 1e-72 (3e7 and 3e-8 in `f32`) scale it first, so their rotations no longer overflow or
+  lose digits. `linalg.eigh` and `eigvalsh`, real and complex, scale a matrix above 2⁴⁵⁸ or
+  below 2⁻⁴⁵⁸ (2³⁹ and 2⁻³⁹ in `f32`) the same way. Found by Neon's `linalg` oracle suite
+  (roadmap 1.9.192).
+- Fixed six `linalg` edge cases found by Neon's `linalg` oracle suite: `eig` and `eigvals` of a
+  matrix with an entry near the largest float no longer loop forever, and scale it first as
+  LAPACK does, so its eigenvalues are right; `eig` of a zero matrix
+  gives zero eigenvalues and the identity; `svd` of an empty matrix returns empty factors
+  instead of panicking, and its full `U` is orthonormal for every input; `svd` of a matrix
+  with an infinite or NaN entry raises `LinAlgError`; and `lu_solve` checks `lu` and `piv`
+  when `b` has no columns ([Linear algebra](docs/reference/linear-algebra.md), roadmap
+  1.9.141).
+- Fixed: `special.beta`, `binom` and `poch` at large negative non-whole arguments give the
+  value instead of −∞, 0 or NaN, and `eval_gegenbauer` at a negative α near ±1 keeps its
+  digits. Found by the 0.4.0 bug hunt
+  ([Orthogonal polynomials](docs/reference/special-integrals-and-polynomials.md#orthogonal-polynomials-and-spherical-harmonics),
+  roadmap 1.9.179 and 1.9.182).
+- Fixed: `fft`, `rfft` and the other transforms give a finite result for values near the largest
+  `f64` at a length with a prime factor above 23, such as 97 or 4099. Bluestein's algorithm
+  overflowed and gave NaN; it now scales such an input by a power of two (roadmap 1.9.183).
+- Fixed: a spline evaluated at `inf` or `-inf` gives its polynomial's limit instead of NaN.
+  `CubicSpline`, `PPoly`, `PchipInterpolator` and `Akima1DInterpolator` computed `inf - inf`
+  inside the piece. SciPy 1.18 returns NaN there; Baryon returns the limit, which is `inf` or
+  `-inf` by the sign of the highest non-zero coefficient, or that piece's constant
+  (roadmap 1.9.185).
+- Fixed: a number added into a `Fixed` element of an array listed in `accumulate=`, such as
+  `v[j] += 1.0` for a `Vec3`, adds into every lane. The build stopped with a clang error on
+  invalid LLVM IR. Found by Neon's bug scan
+  ([Parallel loops](docs/reference/parallel-loops.md), roadmap 1.9.140).
+- Fixed: a slice passed as an `InOut` argument no longer leaks its copy when a later argument
+  of the same call raises, as in `bump(x[1:20], fail(1))`. Found by the 0.4.0 bug scan
+  ([Slices](docs/reference/values-and-references.md#slices), roadmap 1.9.142).
+- Fixed: a `prange` loop that reuses a name an earlier `prange` loop assigned, such as a
+  second `for i in prange(n):`, runs its body. The second loop's body was left unreachable:
+  it crashed in a debug build and did nothing in a release build. Assigning such a name in
+  the later loop, `x = 2` then `x = 3`, no longer stops the build as a write to a shared
+  variable. Found by Neon's bug scan
+  ([Parallel loops](docs/reference/parallel-loops.md), roadmap 1.9.138).
+- Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
+  or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
+  next", though there is no next pass. A read after the loop is still the move error (roadmap
+  1.9.127).
+- Fixed: a value moved inside a `while` body, `while i < 2: eat(s)`, is moved for the next
+  pass, the loop's condition and the code after the loop, as in a `for` body, so reading it
+  again is a compile error instead of a use of freed memory or a second `__del__`. Found by
+  the 0.4.0 bug scan
+  ([Moves](docs/reference/values-and-references.md#moves), roadmap 1.9.120).
+- Security: serde_json moves to 1.0.157 for advisory RUSTSEC-2026-0650, a stack overflow
+  when parsing crafted JSON, and pin-project-lite moves off a yanked 0.2.17 to 0.2.19. Baryon
+  uses serde_json in its language server and build tools, not in compiled programs (roadmap
+  0.6.1).
+- Fixed: reading a NetCDF variable whose values picked number more than an array can hold,
+  such as four dimensions of 65536, raises `OSError` instead of reading past an empty buffer
+  in a release build ([Data files](docs/reference/data-files.md), roadmap 1.9.114).
+- Fixed: a value half built when a call inside it raises is dropped, `__del__` included. A
+  dict or list display, a comprehension, a tuple, a nested array literal, a `return` of one,
+  and a value bound for a variable, element or default argument leaked what was already built
+  and skipped its `__del__`. Found by Neon's bug scan
+  ([`__del__`](docs/reference/values-and-references.md#code-that-runs-when-a-value-is-dropped-__del__),
+  roadmap 1.9.108).
+- Fixed: `h5by` reads a `fletcher32` chunk whose checksum is `0xffffffff`, such as one holding
+  the bytes `[255, 255]`, which it refused as damaged, though h5py and `h5by` itself write
+  it. An unsigned 64-bit attribute too large for an `int` raises `KeyError` where it read as 0
+  ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.89).
+- Fixed two ways a view could reach memory it does not own, both found by Neon's bug scan:
+  `a.reshape(4, 2**62 + 1)`, whose lengths' product wraps round to 4, now panics instead of
+  reading past the array, in a release build too; and a view now overlaps its array in the
+  exclusivity check, so `f(a, a.reshape(4))` with an `InOut` first parameter, or a loop over
+  `a.reshape(4)` that replaces `a`, is a compile error instead of a read of freed memory
+  ([The exclusivity check](docs/reference/values-and-references.md#the-exclusivity-check),
+  roadmap 1.9.92).
+- Fixed: a loop over `enumerate(xs)`, `zip(xs, ys)` or `reversed(xs)` borrows `xs` as
+  `for x in xs:` does, so a body that replaces `xs` is the same compile error instead of a
+  loop that reads a freed or shorter buffer. Found by the 0.4.0 bug scan
+  ([Loops over collections](docs/reference/values-and-references.md#loops-over-collections),
+  roadmap 1.9.98).
+- Fixed: `Array.zeros`, `Array.ones` and `Array.fill` with two negative lengths, such as
+  `(-2, -4)`, whose product is positive, built an array with negative lengths over memory that
+  was never written; they now panic with `array length -2 is negative`, as one negative length
+  does. Found by the 0.4.0 bug scan ([Creating arrays](docs/reference/arrays.md#creating-arrays),
+  roadmap 1.9.99).
+- Fixed: `df.price` and `df["price"]` are one place in the exclusivity check and a loop's
+  borrow, so passing both to a call that changes one, or replacing a column through one
+  spelling while a loop goes over the other, is a compile error instead of a read of freed
+  memory. Found by Neon's bug scan
+  ([The exclusivity check](docs/reference/values-and-references.md#the-exclusivity-check),
+  roadmap 1.9.109).
+- Fixed three ways a moved value could be read, all found by Neon's bug scan, now compile
+  errors: in an `except`, or after the `try`, when the body moved it before the call that
+  failed; in a loop's next pass when an assignment under an `if`, or one a `continue` skips,
+  left it moved (and after a loop, when a `break` left it moved); and in a later `case` when a
+  false `match` guard moved it ([Moves](docs/reference/values-and-references.md#moves),
+  roadmap 1.9.110 and 1.9.115).
+- Fixed five ways a `prange` body could race, all found by the 0.4.0 bug scan, now compile
+  errors: writing a shared dict, even at `d[i]`; writing through a view such as `a.T[i, :]`;
+  `+=` into text, a whole array or a struct field, which is not a reduction (reduce into a local
+  number and assign it after the loop); `f[[j, k]] += x` into an `accumulate=` array; and
+  assigning the loop variable in the body
+  ([Parallel loops](docs/reference/parallel-loops.md#what-a-prange-body-may-do), roadmap 1.9.100
+  to 1.9.104).
+- Fixed: `h5by` reads a fixed-length text attribute padded with spaces without its trailing
+  spaces, as h5py does ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.90), and a
+  NetCDF-4 file with a group below the root raises `OSError` naming the group, where it opened
+  as if the group were not there ([Data files](docs/reference/data-files.md), roadmap 1.9.95).
+- Fixed: `make_lsq_spline` and `make_interp_spline` panic with `Out of bounds w/ x` for a point
+  past the end of the spline, `t[n]`, for every degree, where a degree of 0 gave an infinite
+  coefficient and a point one knot too far panicked inside the evaluation
+  ([Interpolation](docs/reference/interpolation.md), roadmap 1.9.112). `h5by` writes a gzip
+  dataset of no values, which it refused ([HDF5 files](docs/reference/hdf5-files.md),
+  roadmap 1.9.113).
+- Fixed four panics on unusual input, all found by Neon's bug scan: a file of only the HDF5
+  signature raises `OSError` (roadmap 1.9.116); a damaged Zstandard frame listing 255 Huffman
+  weights raises `OSError` (1.9.117); and `GzipFile.read(size)` and `LZMAFile.read(size)` with
+  a `size` near the largest `int` read to the end (1.9.118, 1.9.119).
+- Fixed: FITS reading refuses what it cannot read yet instead of giving a wrong result, both
+  found by Neon's FITS oracle suite. `getdata` of a binary or ASCII table raises `OSError`
+  naming it, where it read the table's bytes as pixels (roadmap 1.9.126), and `getheader` of
+  a header that continues a string on `CONTINUE` cards raises `OSError`, where it gave the
+  string cut short ([Data files](docs/reference/data-files.md), roadmap 1.9.125).
+- Fixed six file reading and writing bugs, four found by Neon's oracle suites. An HDF5
+  dataset of `libver="latest"` that was never written, or has no values, reads as its fill
+  values instead of raising `OSError` (roadmap 1.9.129), and an index into an axis of length 0
+  says `empty dimension` as h5py does (1.9.130). A damaged HDF5 dataspace or NetCDF dimension
+  that claims billions of values raises `OSError` instead of running out of memory (1.9.107,
+  1.9.128). An empty text attribute is written to a classic NetCDF file as `netCDF4` writes
+  it (1.9.131), and `lzma.decompress` ignores a short tail after a stream that starts no other
+  stream, as Python does (1.9.124).
+- Thirteen edge cases of `special` now give SciPy's values, all found by the SciPy oracle
+  suite: `comb(0, 0, repetition=True)` is 1, `comb` with `exact` and `repetition` rounds `n`
+  and `k` down first, and `comb(66, 33, exact=True)` no longer overflows on the way to an
+  answer that fits; `lambertw` takes an imaginary part of −0.0 as the lower side of its cut;
+  `psi`, `y0`, `y1`, `jn`, `jv`, `iv`, `zeta`, `zetac` and `kolmogorov` give the right value,
+  not NaN, 0 or ∞, at subnormal arguments such as 5e-324; `spherical_in`'s derivative has the
+  right sign at −∞; and `eval_genlaguerre(0, a, nan)` is NaN (roadmap 1.9.85).
+- Installing has its own page, [Install Baryon](docs/guide/install.md): numbered steps to copy
+  and paste for macOS and for Linux, a build from source, a first program that proves the
+  install, updating, removing and troubleshooting. [Coding Baryon in VS Code](docs/guide/vscode.md)
+  now starts from a downloaded `baryon`: where to find the full path for **Baryon: Path**, how
+  to run a program from the editor's own terminal with `baryon run .`, and what to check when
+  the terminal still shows an error you have fixed (roadmap 0.8.19).
+- Fixed: `DataFrame.read_parquet` reads a file of no rows written by PyArrow, which it
+  refused as "the metadata of the file is damaged", and refuses a text column in which a
+  character is cut in two by the end of a value, which it read as if the two values were
+  joined ([Parquet files](docs/reference/parquet-files.md), roadmap 1.9.84).
+- `a.T` and `a.reshape(n, m)` are views of the array, as in NumPy: they copy nothing, and
+  writing through one changes `a`, so `a.T @ a` and `flat.reshape(2, 3)[1, :] = 0.0` work as
+  NumPy's do. Like a slice, a view is kept in a name only as a copy, `a.T.copy()`. Lengths that
+  do not hold the array's elements panic. `reshape` of a slice or a parameter, and a length of
+  `-1`, are not built yet
+  ([Transpose and reshape](docs/reference/arrays.md#transpose-and-reshape), decision 0074,
+  roadmap 1.14.8).
 - A new `base64` module has Python's `b64encode` and `b64decode`, with `altchars` and
   `validate`, and the `urlsafe_` and `standard_` pairs, on byte arrays, giving Python 3.13's
   bytes. Text that is not base64 raises `ValueError` with Python's `binascii.Error` message,
@@ -349,6 +505,53 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `m[[0, 2]] = row` writes one rank-1 `row` into both rows.
 - `a.prod()` and `a.prod(axis=k)`, with `keepdims=True`, multiply an array's elements as
   NumPy's `prod` does, with its bits for floats.
+- A `list` can be stored into the elements or rows a mask or positions choose,
+  `a[mask] = [1.0, 2.0]`, and `a[mask] **= 2.0` raises each chosen element, as in NumPy.
+- `a.clip(None, hi)`, `a.clip(lo)` and `a.clip(min=lo, max=hi)` clip on one side or by name,
+  as NumPy's `clip` does.
+- `a.nonzero()` takes arrays of any rank and gives one array of positions for each dimension,
+  as NumPy's does.
+- `x in a` and `x not in a` ask whether any element of an array equals `x`, as in NumPy.
+- `baryon watch --run <dir> program` runs the program it built when the output is a bare name.
+- A missing runtime library is explained for a prebuilt download as well as a source build.
+- A mask or positions taken from the array they store into, `idx[idx] = 2` or `a[a] += 10`,
+  are read before anything is written, as in NumPy; before, the store overwrote them.
+- A statement may no longer use a variable next to a call in it that changes or moves that
+  variable, as in `a[5] + f64(shrink(a))`, `xs[0] = push(xs)` or `xs[2] = xs.pop()`: the use
+  could read or write past the end of a value the call replaced, so it is a compile error
+  that asks for one part in a statement of its own. Two calls that each change the variable,
+  such as `generator.uniform() + generator.uniform()`, stay legal and run left to right
+  ([One statement, one change](docs/reference/values-and-references.md#one-statement-one-change),
+  decision 0075, roadmap 1.9.96 and 1.9.97).
+- A conditional argument, `a if c else b`, is checked branch by branch against the call's
+  other arguments, so `take_two(a, a if c else b)` is the compile error `take_two(a, a)` is;
+  before, it freed `a` twice (roadmap 1.9.111).
+- A value a call moves cannot be moved again by a call in a later argument of the same call:
+  `two(s, eats(s))` is a compile error; before, it freed `s` twice (roadmap 1.9.121).
+- `clip` with one bound gives the bound on a tie between `0.0` and `-0.0`, as NumPy does.
+- Moving one field out of an optional variable narrowed to its value, as in
+  `if ob is not None: lb = ob.label`, frees the struct's other fields; before, they leaked
+  (roadmap 1.9.105).
+- `fillna` with text, `names.fillna(f"?{n}")` or `df.fillna(s)`, no longer leaks the text,
+  and a variable passed to it can still be read after (roadmap 1.9.135).
+- `a.unchecked[i]` is the element `a[i]` to the exclusivity and parallel-loop checks:
+  `f(v[0], v.unchecked[0])` with an `InOut` parameter is now a compile error, where release
+  builds miscompiled it; `.unchecked` on a list is a compile error naming the type, where it
+  freed a string twice or failed with an internal message (roadmap 1.9.143 and 1.9.144).
+- The file of `with open(...) as f:` is held by its block: closing, moving or assigning `f`
+  in the block, or using it after, is a compile error; before, it freed the file twice or wrote
+  through freed memory (roadmap 1.9.190).
+- A bare `raise` after the `except` block moved its error, or a field of it, is the compile
+  error `raise e` gets; before, the caller's handler read freed memory. A bare `raise` after the
+  block assigns its error's name a new value is a compile error too, where it raised the new
+  value (roadmap 1.9.147).
+- A field reached through an embedded struct, `o.items` with `inner: Embed[Inner]`, is the same
+  place as `o.inner.items` to every check, so `grow(o.inner, o.items[4])` is a compile error
+  where it read freed memory (roadmap 1.9.148).
+- A class declared `Copy` may hold only copy types: a `str`, list or array field is a compile
+  error at the field, where it was freed twice. A type parameter is a copy type only when bounded
+  by `Copy`, `Number` or `Float`, so `[T: Copy]` is needed for an `Array[T, 1]` (roadmap 1.9.149
+  and 1.9.150).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

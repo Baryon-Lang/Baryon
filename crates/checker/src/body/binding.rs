@@ -36,8 +36,8 @@ impl<'db> Body<'db> {
             if self.netcdf_store(target, value) || self.h5by_store(target, value) {
                 return;
             }
-            self.change(target);
             let held = self.expression(target, None);
+            self.change(target);
             if self.array_element_unassignable(target) || self.frame_attribute_assigned(target) {
                 self.expression(value, None);
                 return;
@@ -149,8 +149,16 @@ impl<'db> Body<'db> {
 
     /// Whether an array of type `ty` can be written into chosen units of type `held`: the
     /// same type, or an array of the same element and a lower rank, which broadcasts over the
-    /// leading dimensions as `NumPy`'s does, `m[rows] = row` (roadmap 1.14.20).
+    /// leading dimensions as `NumPy`'s does, `m[rows] = row` (roadmap 1.14.20). A `list`,
+    /// nested or not, counts as the array it builds, `a[mask] = [1.0, 2.0]` (roadmap 1.14.22).
     fn broadcasts_into(&self, ty: Type<'db>, held: Type<'db>) -> bool {
+        let (mut ty, mut rank) = (ty, 0);
+        while let TypeKind::List(inner) = *ty.kind(self.db) {
+            (ty, rank) = (inner, rank + 1);
+        }
+        if rank > 0 {
+            ty = Type::new(self.db, TypeKind::Array { element: ty, rank });
+        }
         match (ty.kind(self.db), held.kind(self.db)) {
             (
                 TypeKind::Array { element, rank },
@@ -235,8 +243,8 @@ impl<'db> Body<'db> {
             self.expression(value, None);
             return;
         }
-        self.change(target);
         let current = self.expression(target, None);
+        self.change(target);
         if self.path_part_changed(target) {
             self.expression(value, None);
             return;
@@ -365,8 +373,10 @@ impl<'db> Body<'db> {
                 }
             }
             SyntaxKind::Attribute | SyntaxKind::Subscript => {
-                self.change(target);
+                // Typed first, so `change` can tell a frame's column, `df["price"]`, from an
+                // index (roadmap 1.9.109).
                 let held = self.expression(target, None);
+                self.change(target);
                 self.assigned_complex_part(target);
                 self.assigned_state_element(target);
                 self.expect(value.unwrap_or(target), held, ty, "the target holds");

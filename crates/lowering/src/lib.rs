@@ -286,6 +286,7 @@
 
 mod accumulate;
 mod array_bytes;
+mod array_contains;
 mod array_files;
 mod array_joining;
 mod array_math;
@@ -354,6 +355,7 @@ mod optional_masks;
 mod optional_selection;
 mod optional_text;
 mod parallel;
+mod parallel_private;
 mod parameter_copies;
 mod paths;
 mod patterns;
@@ -378,6 +380,7 @@ mod text_methods;
 mod unions;
 mod unpacking;
 mod user_iterators;
+mod views;
 
 use builder::Builder;
 use diagnostics::Diagnostic;

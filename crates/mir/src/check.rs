@@ -72,6 +72,15 @@ pub enum Check<'db> {
         /// Whether the sequence is a list rather than an array.
         list: bool,
     },
+    /// The lengths `a.reshape(shape)` gives hold as many elements as the array has, as `NumPy`
+    /// requires (decision 0074). The stage that writes the check computes its condition; the
+    /// panic message names both counts.
+    ReshapeSize {
+        /// The number of elements the array has.
+        size: Operand<'db>,
+        /// The number of elements the new shape holds, the product of its lengths.
+        elements: Operand<'db>,
+    },
     /// A key looked up with `d[k]` or `d.pop(k)` is in the `dict` (decision 0035). A missing key
     /// panics rather than raising `KeyError`, as an index out of range does.
     KeyPresent {
@@ -100,6 +109,7 @@ impl<'db> Check<'db> {
             } => vec![expected, found],
             Self::NonNegativeExponent { exponent } => vec![exponent],
             Self::KeyPresent { key } => vec![key],
+            Self::ReshapeSize { size, elements } => vec![size, elements],
             Self::NoOverflow(_)
             | Self::NoPowerOverflow
             | Self::NonZeroDivisor
@@ -142,6 +152,7 @@ impl<'db> Check<'db> {
             } => vec![expected, found],
             Self::NonNegativeExponent { exponent } => vec![exponent],
             Self::KeyPresent { key } => vec![key],
+            Self::ReshapeSize { size, elements } => vec![size, elements],
             Self::NoOverflow(_)
             | Self::NoPowerOverflow
             | Self::NonZeroDivisor

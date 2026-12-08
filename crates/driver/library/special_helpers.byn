@@ -10,7 +10,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import exp, floor, inf, isinf, isnan, log, log1p, nan
 from special_common import is_integer
-from special_gamma import gamma, rgamma, psi
+from special_gamma import gamma, gammaln, gammasgn, rgamma, psi
 from special_beta import rounding, beta, betaln, poch
 from special_incomplete_gamma import log1pmx
 
@@ -212,6 +212,11 @@ def binom(n: f64, k: f64) -> f64:
         rest = difference + 1.0
         rest_lost = rounding(n, -k, difference) + rounding(difference, 1.0, rest)
         value = gamma(top) * rgamma(chosen) * rgamma(rest)
+        if value == 0.0 or isinf(value) or isnan(value):
+            # One Γ past the range of `f64` and another past it the other way, as at large
+            # negative non-whole `n` or `n - k`: the ratio from the logarithms (roadmap 1.9.179).
+            sign = gammasgn(top) * gammasgn(chosen) * gammasgn(rest)
+            value = sign * exp(gammaln(top) - gammaln(chosen) - gammaln(rest))
         correction = 1.0 + shift(top, top_lost) - shift(chosen, chosen_lost)
         return value * (correction - shift(rest, rest_lost))
     return 1.0 / (n + 1.0) / beta(1.0 + n - k, 1.0 + k)
@@ -230,7 +235,8 @@ def comb(n: f64, k: f64, exact: bool = False, repetition: bool = False) -> f64:
     0 when `k` is above `n` or either is negative, and with `repetition` the number of ways
     with repetition, comb(n + k − 1, k).
 
-    With `exact`, `n` and `k` are rounded down to whole numbers and the count is formed in
+    With `exact`, `n` and `k` are rounded down to whole numbers, where SciPy 1.18 raises
+    `ValueError` for a number that is not whole, and the count is formed in
     integer arithmetic, then returned as an `f64`, where SciPy returns a Python `int`: exact up
     to 2⁵³, and an overflow of `int` past about 9.2e18 is caught as any `int` overflow is.
 
@@ -241,10 +247,21 @@ def comb(n: f64, k: f64, exact: bool = False, repetition: bool = False) -> f64:
     print(comb(10, 3, repetition=True))     # 220.0
     ```
     """
-    if repetition:
-        return comb(n + k - 1.0, k, exact)
     if isnan(n) or isnan(k):
         return nan
+    if repetition:
+        # Round down first, so that `n + k − 1` is formed from whole numbers as SciPy does, and
+        # give 1 for k = 0 before `n − 1` can fall below 0: there is one way to choose nothing.
+        things = n
+        picks = k
+        if exact:
+            things = float(floor(n))
+            picks = float(floor(k))
+        if things < 0.0 or picks < 0.0:
+            return 0.0
+        if picks == 0.0:
+            return 1.0
+        return comb(things + picks - 1.0, picks, exact)
     if k > n or n < 0.0 or k < 0.0:
         return 0.0
     if not exact:
@@ -253,10 +270,25 @@ def comb(n: f64, k: f64, exact: bool = False, repetition: bool = False) -> f64:
     chosen = int(floor(k))
     if chosen > whole - chosen:
         chosen = whole - chosen
+    # count · (whole − chosen + i) / i is whole at every step; dividing `i`'s common factor
+    # out of `count` first keeps each product below the final count, so nothing overflows
+    # before the answer itself would.
     count = 1
     for i in range(1, chosen + 1):
-        count = count * (whole - chosen + i) // i
+        common = _gcd(count, i)
+        count = (count // common) * ((whole - chosen + i) // (i // common))
     return float(count)
+
+
+def _gcd(a: int, b: int) -> int:
+    """The greatest common divisor of `a` and `b`, both at least 1, by Euclid's algorithm."""
+    larger = a
+    smaller = b
+    while smaller != 0:
+        rest = larger % smaller
+        larger = smaller
+        smaller = rest
+    return larger
 
 
 def perm(n: f64, k: f64, exact: bool = False) -> f64:

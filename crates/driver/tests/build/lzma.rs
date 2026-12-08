@@ -138,7 +138,8 @@ def attempt(path: str, mode: str):
 
 def main() -> Raises[None, OSError | ValueError]:
     with lzma.open(\"streams.xz\") as f:
-        print(f.name, len(f.read(10)), len(f.read()), len(f.read()))
+        name = f.name.copy()
+        print(name, len(f.read(10)), len(f.read()), len(f.read()))
     attempt(\"alone.lzma\", \"r\")
     attempt(\"text.txt\", \"rb\")
     attempt(\"missing.xz\", \"rb\")
@@ -166,4 +167,30 @@ def main() -> Raises[None, OSError | ValueError]:
          q Invalid mode: 'q'\n\
          I/O operation on closed file\n"
     );
+}
+
+/// Bytes after the first stream whose dictionary size is wrong start no other stream, so
+/// `decompress` ignores them as Python does, even when fewer than an `.lzma` header's 13 bytes
+/// are left (roadmap 1.9.124).
+#[test]
+fn a_short_tail_that_starts_no_stream_is_ignored() {
+    let program = "\
+import lzma
+
+
+def main() -> Raises[None, OSError]:
+    text = Array.zeros(11, u8)
+    for i in range(11):
+        text[i] = u8(104 + i)
+    packed = lzma.compress(text)
+    for tail in [[126, 181, 170, 206, 229], [0, 0, 0, 0, 97, 98, 99]]:
+        data = Array.zeros(len(packed) + len(tail), u8)
+        data[: len(packed)] = packed
+        for i in range(len(tail)):
+            data[len(packed) + i] = u8(tail[i])
+        print(len(lzma.decompress(data)))
+";
+    let (output, _) = run("lzma_tail", program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "11\n11\n");
 }

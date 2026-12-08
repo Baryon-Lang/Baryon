@@ -72,7 +72,7 @@ impl<'db> Builder<'db> {
                     Some(value) if !self.exits.is_empty() => {
                         self.return_through_exits(value, statement);
                     }
-                    Some(value) => self.write(Place::from(Local::RETURN), self.returns, value),
+                    Some(value) => self.return_value(value),
                     None => {
                         self.exit_from(0);
                         self.return_none(statement);
@@ -165,6 +165,23 @@ impl<'db> Builder<'db> {
         self.assign(Place::from(Local::RETURN), Rvalue::Use(nothing), node);
     }
 
+    /// Computes `value` into the return value. A value that owns memory and can raise part way
+    /// through being built, as a dict display whose second value raises, is built in a
+    /// temporary that is dropped if building it fails, then moved in: the return value itself
+    /// is never dropped on the way out (roadmap 1.9.108). Any other value is written in place,
+    /// so a returned array expression stays one fused loop with no extra move.
+    pub(crate) fn return_value(&mut self, value: NodeId) {
+        let returns = self.local_type(Local::RETURN);
+        if !self.needs_drop(returns) || !self.raises_while_built(value) {
+            return self.write(Place::from(Local::RETURN), returns, value);
+        }
+        let temporary = self.temporary(returns, value);
+        self.drop_later(temporary);
+        self.write(Place::from(temporary), returns, value);
+        let moved = Operand::Move(Place::from(temporary));
+        self.assign(Place::from(Local::RETURN), Rvalue::Use(moved), value);
+    }
+
     /// `target = value`. The value is computed first, then the old value of a target that owns
     /// memory is dropped, then the new one moves in, so `x = f(x)` reads the old `x`.
     pub(crate) fn store(&mut self, target: NodeId, value: NodeId) {
@@ -205,6 +222,11 @@ impl<'db> Builder<'db> {
             return self.write(place, ty, value);
         }
         let temporary = self.temporary(ty, value);
+        // Dropped if building the value fails part way; moved into the target otherwise. A value
+        // that cannot raise is not registered, so fusion still sees `t = a * b` as one step.
+        if self.raises_while_built(value) {
+            self.drop_later(temporary);
+        }
         self.write(Place::from(temporary), ty, value);
         self.replace(place, Operand::Move(Place::from(temporary)), target);
     }
@@ -249,7 +271,9 @@ impl<'db> Builder<'db> {
         };
         if self.is_selection(target) {
             let syntax = self.tree.node(statement).operator();
-            let Some(operator) = arithmetic(syntax) else {
+            // `a[mask] **= b` raises each chosen element, as `**=` on an array does.
+            let power = (syntax == Operator::Power).then_some(mir::BinaryOperator::Power);
+            let Some(operator) = arithmetic(syntax).or(power) else {
                 return self.unsupported(
                     statement,
                     &format!("`{}=` on chosen elements", syntax.symbol()),

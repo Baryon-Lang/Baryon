@@ -2,18 +2,21 @@
 
 The `interpolate` module is SciPy's `scipy.interpolate` written in Baryon, with SciPy's names
 ([decision 0054](../decisions/0054-scipy-module-names.md),
-[decision 0069](../decisions/0069-interpolate-api.md)). It holds `CubicSpline`, the twice
-continuously differentiable cubic through given points; `PchipInterpolator` and
-`Akima1DInterpolator`, cubics that take each point's slope from the nearby data; and `PPoly`, the
-piecewise polynomial each of them is (roadmap 3.21.2); and `BSpline`, a spline held as a sum
-of B-splines, with `make_interp_spline`, which builds one of any degree through given points,
-and `make_lsq_spline` and `make_smoothing_spline`, which fit one to noisy data (roadmap
-3.21.3); and [FITPACK's `splrep` and `splev`](fitpack-splines.md), which fit a smoothing
-spline with as few knots as the data allow and evaluate it, with the same fit as an object in
-`UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4);
-and [`RegularGridInterpolator` and `interpn`](grid-interpolation.md), which interpolate data on
-a 2-D grid (roadmap 3.21.5). NumPy's linear interpolation is
-[`Array.interp`](array-functions.md#interpolation).
+[decision 0069](../decisions/0069-interpolate-api.md)). It holds:
+
+- `CubicSpline`, the twice continuously differentiable cubic through given points;
+  `PchipInterpolator` and `Akima1DInterpolator`, cubics that take each point's slope from the
+  nearby data; and `PPoly`, the piecewise polynomial each of them is (roadmap 3.21.2).
+- `BSpline`, a spline held as a sum of B-splines, with `make_interp_spline`, which builds one of
+  any degree through given points, and `make_lsq_spline` and `make_smoothing_spline`, which fit
+  one to noisy data (roadmap 3.21.3).
+- [FITPACK's `splrep` and `splev`](fitpack-splines.md), which fit a smoothing spline with as few
+  knots as the data allow and evaluate it, with the same fit as an object in
+  `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4).
+- [`RegularGridInterpolator` and `interpn`](grid-interpolation.md), which interpolate data on a
+  2-D grid (roadmap 3.21.5).
+
+NumPy's linear interpolation is [`Array.interp`](array-functions.md#interpolation).
 
 | Class | What it is | SciPy |
 | --- | --- | --- |
@@ -98,6 +101,11 @@ continuously differentiable, where a spline is twice.
 Like SciPy, `Akima1DInterpolator` defaults to `extrapolate=False`, so a point outside `x` gives
 NaN. `PchipInterpolator` extrapolates. Both are `PPoly`s of order 4, embedded as `CubicSpline`'s
 is, and building one costs about 20 operations a point.
+
+A spline evaluated at `inf` or `-inf`, where it extrapolates, is the limit of its end piece: the
+highest term whose coefficient is not 0 decides, so a cubic whose leading coefficient is positive
+gives `inf` at `inf`, and a piece that is a constant gives that constant. SciPy 1.18 gives NaN
+there, because it computes `inf - inf` inside the piece.
 
 ```python
 from interpolate import PchipInterpolator

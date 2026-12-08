@@ -40,7 +40,9 @@ def schur[T: Float](
             s = fabs(h[l - 1, l - 1]) + fabs(h[l, l])
             if s == 0.0:
                 s = norm
-            if fabs(h[l, l - 1]) < machine_epsilon * s:
+            # `<=`, so an exactly zero subdiagonal deflates even when `s` is 0, as in a zero
+            # matrix (roadmap 1.9.756).
+            if fabs(h[l, l - 1]) <= machine_epsilon * s:
                 break
             l -= 1
         if l == n:

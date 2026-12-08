@@ -451,14 +451,20 @@ fn dsymutil(output: &Path) -> Result<(), String> {
 fn runtime() -> Result<PathBuf, String> {
     let executable = env::current_exe().map_err(|error| format!("baryon: {error}"))?;
     let archive = executable.with_file_name("libruntime.a");
-    if archive.is_file() {
-        Ok(archive)
-    } else {
-        Err(format!(
-            "the runtime library `{}` is missing; build it with `cargo build --package runtime`",
-            archive.display()
-        ))
+    if !archive.is_file() {
+        return Err(missing_runtime(&archive));
     }
+    Ok(archive)
+}
+
+/// What to do when the runtime `archive` is missing, for a download and for a source build.
+fn missing_runtime(archive: &Path) -> String {
+    format!(
+        "the runtime library `{}` is missing; it must sit beside `baryon`. From a download, \
+         unpack the whole archive and keep its files together; from a source build, run \
+         `cargo build --package runtime`",
+        archive.display()
+    )
 }
 
 #[cfg(test)]

@@ -23,7 +23,7 @@ def _text(
 ) -> Raises[tuple[Array[u8, 1], Array[i64, 1]], OSError | ValueError]:
     """The column for a field of `str`: the two buffers of a text array, and in `valid` the
     validity bitmap. The column is a `BYTE_ARRAY` that the file marks as text or does not
-    mark, and its bytes are UTF-8, or it is a `ValueError`."""
+    mark, and each value's bytes are UTF-8, or it is a `ValueError`."""
     note = plan[5 + 4 * column]
     if plan[3 + 4 * column] != 6 or (note != 0 and note != 1):
         raise ValueError(parquet_refused(plan, column, path, name, "str"))
@@ -35,10 +35,18 @@ def _text(
     # Bytes below 128 alone are ASCII, which is UTF-8 already, and finding the greatest
     # byte costs a thirtieth of decoding them; only other text is decoded to check it.
     if used > 0 and held.max() >= u8(128):
+        wrong = f"{path}: the column '{name}' holds bytes that are not UTF-8 text"
         try:
             checked = held.decode()
         except ValueError:
-            raise ValueError(f"{path}: the column '{name}' holds bytes that are not UTF-8 text")
+            raise ValueError(wrong)
+        # The values are checked joined end to end, which would pass a character cut in
+        # two by the end of a value. Each value is UTF-8 by itself when the joined bytes
+        # are and no value starts inside a character, on a continuation byte, 10xxxxxx.
+        for value in range(1, got.present):
+            start = got.ends[value]
+            if start < used and held[start] & u8(192) == u8(128):
+                raise ValueError(wrong)
     valid = got.valid.copy()
     if got.present == rows:
         # With no value missing, where each text ends is where the next row starts.

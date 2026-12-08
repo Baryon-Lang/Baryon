@@ -161,6 +161,39 @@ pub unsafe extern "C" fn baryon_rt_panic_length_mismatch(
     panic(failure, unsafe { self::location(location) })
 }
 
+/// Ends the program with a panic for `a.reshape(shape)` with a shape whose lengths hold
+/// `elements` elements, where the array has `size` (decision 0074), as `NumPy` raises a
+/// `ValueError`. Compiled code calls it on the failing side of an IR `ReshapeSize` check.
+///
+/// Prints `panic: cannot reshape an array of size <size> into a shape of <elements> elements`
+/// and the location, as [`baryon_rt_panic`] does. An `elements` of -1 means a length is
+/// negative or the lengths' product overflows an `i64`, and the message says that instead.
+///
+/// # Safety
+///
+/// `location` is null or points to a valid [`Location`] that lives as long as the program.
+///
+/// # Example
+///
+/// ```no_run
+/// use runtime::{Location, baryon_rt_panic_reshape};
+///
+/// static HERE: Location = Location::new("grid.byn", 8, 11);
+/// // SAFETY: the location is a constant that lives as long as the program.
+/// unsafe { baryon_rt_panic_reshape(12, 10, &HERE) }
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_panic_reshape(
+    size: i64,
+    elements: i64,
+    location: *const Location,
+) -> ! {
+    let failure = Failure::ReshapeSize { size, elements };
+    // SAFETY: the caller's promise about `location`, passed on.
+    panic(failure, unsafe { self::location(location) })
+}
+
 /// Ends the program with a panic for integer `**` with a negative `exponent`, whose result would
 /// be a fraction (language reference, "Errors and panics"). Compiled code calls it on the failing
 /// side of an IR `NonNegativeExponent` check.
