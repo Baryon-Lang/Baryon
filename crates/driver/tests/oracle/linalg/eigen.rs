@@ -14,67 +14,10 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// Known mismatches in `eigh_matches_oracle`.
-const KNOWN_EIGH: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "eigh.f64_scale_huge",
-        roadmap: "1.9.755",
-        summary: "_diagonalize multiplies next_off*e[l] before dividing, overflowing at 1e200",
-    },
-    KnownMismatch {
-        case: "eigh.f64_scale_tiny",
-        roadmap: "1.9.755",
-        summary: "_diagonalize multiplies next_off*e[l] before dividing, underflowing at 1e-200",
-    },
-    KnownMismatch {
-        case: "eigh.f32_scale_huge",
-        roadmap: "1.9.755",
-        summary: "_diagonalize f32 next_off*e[l] overflows to inf/NaN at 1e25",
-    },
-    KnownMismatch {
-        case: "eigh.f32_scale_tiny",
-        roadmap: "1.9.755",
-        summary: "_diagonalize f32 next_off*e[l] underflows to 0.0 at 1e-25",
-    },
-    KnownMismatch {
-        case: "eigh.c128_scale_huge",
-        roadmap: "1.9.755",
-        summary: "_reduce_hermitian and _diagonalize overflow at 1e200 giving NaN",
-    },
-    KnownMismatch {
-        case: "eigh.c128_scale_tiny",
-        roadmap: "1.9.755",
-        summary: "_reduce_hermitian unscaled squares underflow at 1e-200 corrupting eigenvalues",
-    },
-];
+const KNOWN_EIGH: &[KnownMismatch] = &[];
 
 /// Known mismatches in `eig_matches_oracle`.
-const KNOWN_EIG: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "eig.f64_zero2",
-        roadmap: "1.9.756",
-        summary: "schur divides 0.0/0.0 on 2x2 zero matrix returning NaN eigenvectors",
-    },
-    KnownMismatch {
-        case: "eig.f64_zero3",
-        roadmap: "1.9.756",
-        summary: "schur uses strict < when s==0 on 3x3 zero matrix and fails to converge",
-    },
-    KnownMismatch {
-        case: "eig.f64_zero4",
-        roadmap: "1.9.756",
-        summary: "schur uses strict < when s==0 on 4x4 zero matrix and fails to converge",
-    },
-    KnownMismatch {
-        case: "eig.f32_zero3",
-        roadmap: "1.9.756",
-        summary: "schur uses strict < when s==0 on f32 3x3 zero matrix and fails to converge",
-    },
-    KnownMismatch {
-        case: "eig.f64_huge_nearmax",
-        roadmap: "1.9.757",
-        summary: "_balance infinite-loops when row>=f64::MAX/2 and column overshoots to inf",
-    },
-];
+const KNOWN_EIG: &[KnownMismatch] = &[];
 
 /// Cases in `eig` whose Baryon execution infinite-loops today and must run under an isolated
 /// watchdog timeout until fixed.

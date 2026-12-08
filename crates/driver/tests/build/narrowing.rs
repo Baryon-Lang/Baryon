@@ -99,7 +99,7 @@ def main():
 #[test]
 fn none_arguments_leave_type_parameters_to_the_others() {
     let program = "\
-class Slot[T](Struct, Copy):
+class Slot[T: Copy](Struct, Copy):
     a: T | None
     b: T
 

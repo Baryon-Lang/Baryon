@@ -39,7 +39,7 @@ class Sample(Struct):
     at: Point
 
 
-class Pair[T](Struct, Copy):
+class Pair[T: Copy](Struct, Copy):
     first: T
     second: T
 

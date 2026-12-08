@@ -457,7 +457,7 @@ def cumprod[T: Number](a: Array[T, 1]) -> Array[T, 1]:
     return result
 
 
-def put_where[T](a: InOut[Array[T, 1]], mask: Array[bool, 1], values: Array[T, 1]) -> None:
+def put_where[T: Copy](a: InOut[Array[T, 1]], mask: Array[bool, 1], values: Array[T, 1]) -> None:
     """`a[mask] = values`: the elements of `a` where `mask` is `True` take the elements of
     `values`, in order. `values` has one element for each `True`, or one element for all of
     them, as NumPy broadcasts it. The compiler writes the call, after checking that `mask` is
@@ -471,7 +471,7 @@ def put_where[T](a: InOut[Array[T, 1]], mask: Array[bool, 1], values: Array[T, 1
                 next += 1
 
 
-def put_at[T](a: InOut[Array[T, 1]], positions: Array[i64, 1], values: Array[T, 1]) -> None:
+def put_at[T: Copy](a: InOut[Array[T, 1]], positions: Array[i64, 1], values: Array[T, 1]) -> None:
     """`a[positions] = values`: `a[positions[i]] = values[i]` for each `i` in turn, so the
     last value written to a repeated position stays, as in NumPy. `values` is as long as
     `positions`, or of one element for all of them, which the compiler checks before it

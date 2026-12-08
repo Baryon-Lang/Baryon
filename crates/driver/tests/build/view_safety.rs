@@ -86,8 +86,33 @@ fn new_arrays_with_negative_lengths_panic() {
 /// or after it is freed, and nothing is lost.
 #[test]
 fn views_run_clean_under_valgrind() {
-    let directory = package("view-safety", &[("main.byn", PROGRAM)]).unwrap();
-    let (output, executable) = baryon_build(&directory).unwrap();
+    let ran = clean_run("view-safety", PROGRAM).unwrap();
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), OUTPUT);
+}
+
+/// An argument after an `InOut` view that raises, as `bump(x[1:20], fail(1))` does, leaves no
+/// copy of the view behind (roadmap 1.9.142): one view, a view of each of two arrays, a
+/// rank-2 view, and a method's view argument. The copies were made as the arguments were
+/// computed and dropped only after the call, which the raise skipped, so each leaked.
+#[test]
+fn a_raise_after_an_in_out_view_leaves_no_copy() {
+    let ran = clean_run("view-raise", RAISE).unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "caught\n1.0 1.0 0.0 0.0 1.0 1.0\n"
+    );
+}
+
+/// Builds `program` as package `name` and runs it under Valgrind, where there is one, which
+/// fails it on a bad read or write or a definite leak; the run writes nothing to standard
+/// error and exits with 0.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written, or the compiler or the program cannot be started.
+fn clean_run(name: &str, program: &str) -> std::io::Result<std::process::Output> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let there = Command::new("valgrind")
         .arg("--version")
@@ -103,14 +128,13 @@ fn views_run_clean_under_valgrind() {
                 "--show-leak-kinds=definite",
             ])
             .arg(&executable)
-            .output()
-            .unwrap()
+            .output()?
     } else {
-        Command::new(&executable).output().unwrap()
+        Command::new(&executable).output()?
     };
     assert_eq!(stderr(&ran), "");
     assert_eq!(ran.status.code(), Some(0));
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), OUTPUT);
+    Ok(ran)
 }
 
 /// The program of [`views_run_clean_under_valgrind`].
@@ -224,3 +248,44 @@ fn counts_past_int_panic_in_a_release_build() {
         );
     }
 }
+/// The program of [`a_raise_after_an_in_out_view_leaves_no_copy`].
+const RAISE: &str = r#"class Box(Struct):
+    n: i64
+
+    def poke(self, a: InOut[Array[f64, 1]], k: i64):
+        a[0] += f64(k)
+
+
+def bump(a: InOut[Array[f64, 1]], k: i64):
+    a[0] += 1.0
+
+
+def two(a: InOut[Array[f64, 1]], b: InOut[Array[f64, 1]], k: i64):
+    a[0] += 1.0
+    b[0] += 1.0
+
+
+def rows(g: InOut[Array[f64, 2]], k: i64):
+    g[0, 0] += 1.0
+
+
+def failn(i: i64) -> Raises[i64, ValueError]:
+    if i > 0:
+        raise ValueError("no")
+    return i
+
+
+def main():
+    x = Array.zeros(40)
+    g = Array.zeros((4, 5))
+    bx = Box(1)
+    for i in range(2):
+        try:
+            bump(x[1:20], failn(i))
+            two(x[0:3], g[0, :], failn(i))
+            rows(g[1:, :], failn(i))
+            bx.poke(x[3:9], failn(i))
+        except ValueError:
+            print("caught")
+    print(x[0], x[1], x[3], x[5], g[1, 0], g[0, 0])
+"#;
