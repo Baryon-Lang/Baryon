@@ -27,6 +27,9 @@ impl<'db> Body<'db> {
             .iter()
             .map(|&argument| self.expression(argument, None))
             .collect();
+        if self.needs_present(name, arguments, &types) {
+            return self.lowerer.unknown();
+        }
         if let Some(unbuilt) = self.array_builtin_unbuilt(name, &all, &types) {
             return unbuilt;
         }
@@ -112,6 +115,25 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// Reports each positional argument of the built-in `name`, of types `types`, that may be
+    /// `None` where the built-in needs a value: a number conversion, `len`, `abs`, `round`,
+    /// `min`, `max`, `sum` and `sorted` (roadmap 1.9.152). Returns whether any was reported.
+    /// `print` and `str` show `None`, so they take one.
+    fn needs_present(&mut self, name: &str, arguments: &Arguments, types: &[Type<'db>]) -> bool {
+        let needs = Primitive::from_name(name).is_some()
+            || matches!(
+                name,
+                "len" | "abs" | "round" | "min" | "max" | "sum" | "sorted"
+            );
+        let mut reported = false;
+        if needs {
+            for (&argument, &ty) in arguments.positional.iter().zip(types) {
+                reported |= self.maybe_none(argument, ty);
+            }
+        }
+        reported
+    }
+
     /// `int(text)` or `float(text)` (decision 0037): `Raises[int, ValueError]` or
     /// `Raises[float, ValueError]`, since text may not be a number. Another number type, such as
     /// `f32(text)`, is an error that names the two that read text.
@@ -190,6 +212,9 @@ impl<'db> Body<'db> {
                 let mut element: Option<Type<'db>> = None;
                 for &argument in &arguments.positional {
                     let found = self.expression(argument, Some(element.unwrap_or(int)));
+                    if self.maybe_none(argument, found) {
+                        continue;
+                    }
                     let is_integer = matches!(
                         found.kind(self.db),
                         TypeKind::Primitive(Primitive::Integer(_))

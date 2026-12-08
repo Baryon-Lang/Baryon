@@ -282,7 +282,7 @@ impl<'db> Builder<'db> {
 
     /// One link of a comparison chain, `left op right`, into `place`. `previous` is the left
     /// operand when the link before computed it. Returns the right operand, for the next link.
-    fn comparison(
+    pub(crate) fn comparison(
         &mut self,
         place: Place,
         operator: Operator,
@@ -300,6 +300,12 @@ impl<'db> Builder<'db> {
             return None;
         }
         let (left_type, right_type) = (self.ty(left), self.ty(right));
+        if matches!(operator, Operator::In | Operator::NotIn)
+            && self.is_optional_containment(left, right)
+        {
+            self.optional_containment(place, operator, (left, right), node);
+            return None;
+        }
         if matches!(operator, Operator::In | Operator::NotIn) {
             match right_type.kind(self.db) {
                 TypeKind::List(_) => {
@@ -320,6 +326,11 @@ impl<'db> Builder<'db> {
                 }
                 _ => {}
             }
+        }
+        if matches!(operator, Operator::Equal | Operator::NotEqual)
+            && (self.may_be_none(left_type) || self.may_be_none(right_type))
+        {
+            return self.optional_equality(place, operator, (left, right), previous, node);
         }
         let is_text = |builder: &Self, ty: Type<'db>| matches!(ty.kind(builder.db), TypeKind::Str);
         if is_text(self, left_type) && is_text(self, right_type) {

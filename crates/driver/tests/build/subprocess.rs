@@ -92,6 +92,38 @@ def main() -> Raises[None, OSError]:
     );
 }
 
+/// A `timeout` that is NaN and an environment variable name holding `=` panic with Python's
+/// `ValueError` message (card 114, roadmap 1.9.145). Before, NaN timed out at once and the name
+/// reached the program's environment, where it reads as another name.
+#[test]
+fn a_nan_timeout_and_a_name_with_equals_panic() {
+    for (name, call, message) in [
+        (
+            "subprocess_nan",
+            "subprocess.run([\"true\"], timeout=math.nan)",
+            "cannot convert float NaN to integer: `subprocess.run` got `timeout=nan`",
+        ),
+        (
+            "subprocess_equals",
+            "subprocess.run([\"true\"], env={\"B=C\": \"2\"})",
+            "illegal environment variable name: `B=C`",
+        ),
+    ] {
+        let program = format!(
+            "import math\nimport subprocess\n\n\ndef main() -> Raises[None, OSError]:\n    {call}\n"
+        );
+        let directory = package(name, &[("main.byn", &program)]).unwrap();
+        let (output, executable) = baryon_build(&directory).unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let run = Command::new(&executable).output().unwrap();
+        assert_eq!(run.status.code(), Some(101), "{run:?}");
+        assert_eq!(
+            super::panic_report(&run),
+            format!("panic: {message}\n  --> main.byn:6:5\n")
+        );
+    }
+}
+
 /// An empty command panics, where Python raises `IndexError`.
 #[test]
 fn an_empty_command_panics() {

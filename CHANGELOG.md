@@ -24,12 +24,25 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   Python ([Differences from Python](docs/reference/differences-from-python.md), roadmap
   1.9.187), and which zero `min()` and `max()` return when `0.0` and `-0.0` tie
   ([Array methods](docs/reference/array-methods.md#methods), roadmap 1.9.186).
+- Changed: `==` and `!=` on a value that may be `None` mean what Python's do: equal when both
+  hold equal values or both are `None` (card 103). The build failed on them before
+  ([Optional values](docs/reference/collection-types.md), roadmap 1.9.151).
+- Fixed: a value that may be `None` given to `len`, `min`, `abs`, a number conversion, a `for`
+  loop, the container of `in` or a format specification is the checker's "may be `None`" error,
+  not a lowering message. On the left of `in` it follows Python (card 111): `code in [0, 1]` is
+  `False` for a missing `code` ([Optional values](docs/reference/collection-types.md), roadmap
+  1.9.152).
+- Fixed: `case A(...) as a:` on a union binds `a` as an `A`, and reading a field from a union no
+  `match` narrowed is a compile error. Found by Neon's bug scan
+  ([Unions](docs/reference/structs.md#unions-of-structs), roadmap 1.9.195).
 - Fixed: a struct that holds itself through a `list`, a `dict` or a `T | None`, such as a tree
   or a linked list, now builds, prints and is freed; `baryon build` overflowed the compiler's
   stack on one. A struct that holds itself by value is now an error at the class
   (decision 0076).
 - Fixed: the hint for a moved struct, or an optional of one, no longer offers `.copy()`,
   which does not build for a struct yet; it says so instead.
+- Fixed: `subprocess.run` panics with Python's message for `timeout=nan`, which timed out at
+  once, and for an `env` name holding `=`, which reached the program as another name.
 - Fixed: one generic function called with two classes of the same name from two modules,
   such as `a.Point` and `b.Point`, builds; clang refused the second instance as a
   redefinition.

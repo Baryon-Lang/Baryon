@@ -88,6 +88,9 @@ impl<'db> Body<'db> {
             if self.has_no_members(base) {
                 return self.no_member(node, base, name, false);
             }
+            if matches!(base.kind(self.db), TypeKind::Union(_)) {
+                return self.union_attribute(node, base, name);
+            }
             if matches!(base.kind(self.db), TypeKind::Parameter { .. }) {
                 let message = format!("`{}` has no attribute `{name}`", self.show(base));
                 return self.lowerer.error(
@@ -104,6 +107,22 @@ impl<'db> Body<'db> {
             Some(Member::Method { .. } | Member::Copy) => self.method_value(node, name),
             None => self.lowerer.unknown(),
         }
+    }
+
+    /// Reports the attribute `name` read from a union not narrowed to one member, such as
+    /// `u.x` with `u: A | B` (roadmap 1.9.195). Before, it had no type and the build stopped
+    /// in lowering with a message about something else.
+    fn union_attribute(&mut self, node: NodeId, base: Type<'db>, name: &str) -> Type<'db> {
+        let message = format!("`{}` has no attribute `{name}`", self.show(base));
+        self.lowerer.error(
+            node,
+            &message,
+            "may be any member of the union",
+            Some(&format!(
+                "narrow it to one member first: `match value:` with `case A() as a:`, then \
+                 read `a.{name}`"
+            )),
+        )
     }
 
     /// Reports `value.unchecked` on a value that is not an `Array` or a `Fixed`, such as a list:

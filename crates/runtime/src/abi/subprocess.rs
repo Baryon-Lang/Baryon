@@ -134,7 +134,9 @@ unsafe fn environment<'a>(table: *const Table) -> Vec<(&'a str, &'a str)> {
 /// # Panics
 ///
 /// Ends the program with a panic, reporting `location`, when `args` is empty, where Python
-/// raises `IndexError`, or when the system has no memory left for the result.
+/// raises `IndexError`; when `timeout` is NaN, or an `env` name holds `=`, where Python raises
+/// `ValueError` (card 114), with Python's message; or when the system has no memory left for
+/// the result.
 ///
 /// # Safety
 ///
@@ -211,15 +213,32 @@ pub unsafe extern "C" fn baryon_rt_subprocess_run(
             super::location(location)
         });
     }
+    let timeout = (given & GIVEN_TIMEOUT != 0).then_some(timeout);
+    // SAFETY: the caller guarantees `env` is null or a live table when `given` names it.
+    let env = (given & GIVEN_ENV != 0).then(|| unsafe { environment(env) });
+    // Python's `ValueError`s for these two, as panics (card 114), like the empty list above.
+    let refused = if timeout.is_some_and(f64::is_nan) {
+        Some("cannot convert float NaN to integer: `subprocess.run` got `timeout=nan`".to_owned())
+    } else {
+        env.iter()
+            .flatten()
+            .find(|(name, _)| name.contains('='))
+            .map(|(name, _)| format!("illegal environment variable name: `{name}`"))
+    };
+    if let Some(message) = refused {
+        // SAFETY: the caller's promise about `location`, passed on.
+        panic(Failure::Message(&message), unsafe {
+            super::location(location)
+        });
+    }
     let request = Request {
         capture,
         // SAFETY: the caller guarantees readable UTF-8 at `input` when `given` names it.
         input: (given & GIVEN_INPUT != 0).then(|| unsafe { text(input, input_length) }),
         // SAFETY: the caller guarantees readable UTF-8 at `cwd` when `given` names it.
         cwd: (given & GIVEN_CWD != 0).then(|| unsafe { text(cwd, cwd_length) }),
-        // SAFETY: the caller guarantees `env` is null or a live table when `given` names it.
-        env: (given & GIVEN_ENV != 0).then(|| unsafe { environment(env) }),
-        timeout: (given & GIVEN_TIMEOUT != 0).then_some(timeout),
+        env,
+        timeout,
         args,
     };
     let write = |done: Completed| {

@@ -143,9 +143,18 @@ impl<'db> Body<'db> {
     pub(super) fn plain_pattern(&mut self, node: NodeId, ty: Type<'db>) -> Pattern {
         match self.tree.kind(node) {
             SyntaxKind::PatternAs => {
+                // `case A(...) as a:` on a union binds `a` to the member `A` the pattern names,
+                // as Python's does (roadmap 1.9.195).
+                let inner = self.tree.child(node, Role::Pattern);
+                let bound = match (ty.kind(self.db), inner) {
+                    (TypeKind::Union(members), Some(inner)) => {
+                        self.named_member(inner, members).unwrap_or(ty)
+                    }
+                    _ => ty,
+                };
                 if let Some(name) = self.tree.child(node, Role::Name) {
-                    self.bind(name, ty, None);
-                    self.borrowing_capture(name, ty);
+                    self.bind(name, bound, None);
+                    self.borrowing_capture(name, bound);
                 }
                 match self.tree.child(node, Role::Pattern) {
                     Some(inner) => self.pattern(inner, ty),

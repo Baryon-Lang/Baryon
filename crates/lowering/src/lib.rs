@@ -352,6 +352,8 @@ mod numpy_methods;
 mod operators;
 mod optional_arithmetic;
 mod optional_arrays;
+mod optional_containment;
+mod optional_equality;
 mod optional_masks;
 mod optional_selection;
 mod optional_text;
