@@ -9,7 +9,7 @@ a complex number, is a float rather than a `T`.
 """
 
 from math import copysign, fabs, hypot, sqrt
-from linalg_common import LinAlgError
+from linalg_common import LinAlgError, split_exponent, times_power_of_two
 
 
 def complex_lu_factor(
@@ -99,18 +99,36 @@ def complex_lu_solve_matrix(
 
 def complex_det(a: Array[complex128, 2]) -> complex128:
     """The determinant of a square complex matrix: the product of `U`'s diagonal, negated once
-    for each row swap. A singular matrix gives `0j`.
+    for each row swap. A singular matrix gives `0j`. As in `det`, the product keeps its powers
+    of two apart, here those of each number's larger part, so it overflows or underflows only
+    when its value does.
     """
     try:
         lu, piv = complex_lu_factor(a)
     except LinAlgError:
         return 0j
     result = 1 + 0j
+    exponent = 0
     for k in range(len(piv)):
-        result *= lu[k, k]
+        result *= _without_exponent(lu[k, k])
+        exponent += _exponent_of(lu[k, k]) + _exponent_of(result)
+        result = _without_exponent(result)
         if piv[k] != k:
             result = -result
-    return result
+    real = times_power_of_two(result.real, exponent)
+    return complex(real, times_power_of_two(result.imag, exponent))
+
+
+def _exponent_of(z: complex128) -> int:
+    """The power of two of `z`'s larger part, as `split_exponent` gives it."""
+    _, power = split_exponent(max(fabs(z.real), fabs(z.imag)))
+    return power
+
+
+def _without_exponent(z: complex128) -> complex128:
+    """`z` divided by 2 to the power `_exponent_of(z)`, so its larger part lies in [1, 2)."""
+    power = _exponent_of(z)
+    return complex(times_power_of_two(z.real, -power), times_power_of_two(z.imag, -power))
 
 
 def complex_inv(a: Array[complex128, 2]) -> Raises[Array[complex128, 2], LinAlgError]:

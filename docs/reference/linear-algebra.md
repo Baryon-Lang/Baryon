@@ -154,7 +154,9 @@ def inv(a: Array[complex128, 2]) -> Raises[Array[complex128, 2], LinAlgError]: .
 ```
 
 `det(a)` is the determinant: the product of `U`'s diagonal, negated for each row swap. A singular
-matrix gives `0.0`, or `0j` when it is complex, and an empty one `1.0`, as in NumPy. `inv(a)` is the
+matrix gives `0.0`, or `0j` when it is complex, and an empty one `1.0`, as in NumPy. The product
+keeps its powers of two apart, so `det` of `diag([1e200, 1e200, 1e-200, 1e-200])` is `1.0`, not
+`inf`: only a determinant that is itself out of range overflows or underflows. `inv(a)` is the
 inverse, one `lu_solve` per column of the identity, and raises `LinAlgError("Singular matrix")` as
 `solve` does. Both cost about n³ operations and panic when `a` is not square.
 

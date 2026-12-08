@@ -4,7 +4,7 @@ cannot import this file. The `complex128` overloads call their bodies in `linalg
 """
 
 from math import copysign, fabs, hypot, sqrt
-from linalg_common import LinAlgError
+from linalg_common import LinAlgError, split_exponent, times_power_of_two
 from linalg_complex import complex_cholesky, complex_det, complex_inv, complex_lu_factor, complex_qr
 from linalg_complex import complex_lu_solve_matrix, complex_lu_solve_vector
 
@@ -208,6 +208,9 @@ def _lu_solve_matrix[T: Float](lu: Array[T, 2], piv: Array[int, 1], b: Array[T, 
 def det[T: Float](a: Array[T, 2]) -> T:
     """The determinant of a square matrix `a`, as `numpy.linalg.det`: the product of `U`'s
     diagonal from `lu_factor`, negated once for each row swap. A singular matrix gives `0.0`.
+    The product keeps its powers of two apart, by `split_exponent`, so a product that only
+    passes through `inf` or 0 on the way, as `diag([1e200, 1e200, 1e-200, 1e-200])`'s does,
+    gives its true value, 1.0, as NumPy's does; one whose value is out of range is `inf` or 0.
 
     About 2n³/3 multiply-adds. Panics when `a` is not square.
     """
@@ -216,11 +219,14 @@ def det[T: Float](a: Array[T, 2]) -> T:
     except LinAlgError:
         return 0.0
     result: T = 1.0
+    exponent = 0
     for k in range(len(piv)):
-        result *= lu[k, k]
+        digits, power = split_exponent(lu[k, k])
+        result, carried = split_exponent(result * digits)
+        exponent += power + carried
         if piv[k] != k:
             result = -result
-    return result
+    return times_power_of_two(result, exponent)
 
 
 def det(a: Array[complex128, 2]) -> complex128:
