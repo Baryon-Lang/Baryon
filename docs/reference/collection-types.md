@@ -166,8 +166,17 @@ def describe(distance: f64 | None) -> str:
     return f"{distance:.2f} m"
 ```
 
-Using a `T | None` as a `T` without the check is a compile error. There is no null pointer and no
-sentinel value: `None` on a value type costs a flag, not an allocation.
+Using a `T | None` as a `T` without the check is a compile error: arithmetic, `<`, a method, an
+index, `len`, `min`, `abs`, a number conversion such as `float(x)`, a `for` loop, the container
+of `in` and a format specification such as `{x:5d}` all need the value. There is no null
+pointer and no sentinel value: `None` on a value type costs a flag, not an allocation.
+
+Four things take a `T | None` as it is. `print(x)` and `str(x)` show `None` when it is missing.
+`x == y` and `x != y` mean what they mean in Python: equal when both hold equal values, or when
+both are `None`, so `if code == 0:` needs no check and is `False` for a missing `code`. And
+`x in c` and `x not in c` look for `x` in a list, dict or array as Python does: a missing `x`
+is in none of them, so `code in [0, 1]` is `False` when `code` is `None`. In text, where Python
+raises, `x` still needs the check.
 
 A `T` or `None` goes wherever a `T | None` is expected, and so does a conditional expression whose
 branches are one of each: `best: f64 | None = None if empty else total / count`, or the same as a

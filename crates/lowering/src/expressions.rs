@@ -237,6 +237,11 @@ impl<'db> Builder<'db> {
     /// `T | None` variable the checker narrowed to `T` reads the value inside, and a loop
     /// variable that borrows an element reads the element.
     pub(crate) fn place(&mut self, node: NodeId) -> Option<Place> {
+        if let Some((substituted, place)) = &self.substituted
+            && *substituted == node
+        {
+            return Some(place.clone());
+        }
         if self.is_computed(node) {
             // `sys.argv` names no place: each read builds a new list. Neither does a standard
             // stream, a part of a `Path` or a variable of the environment.

@@ -159,6 +159,23 @@ impl<'db> Body<'db> {
         )
     }
 
+    /// The member of `members` that `node` names when it is a class pattern, such as `A` in
+    /// `case A(x) as a:`, so `a` is bound to that member; `None` for any other pattern. A class
+    /// that is no member is reported by [`member_pattern`](Self::member_pattern).
+    pub(super) fn named_member(&self, node: NodeId, members: &[Type<'db>]) -> Option<Type<'db>> {
+        if self.tree.kind(node) != SyntaxKind::PatternClass {
+            return None;
+        }
+        let class = self.tree.child(node, Role::Class)?;
+        let &Definition::Item(file, name) = self.lowerer.definition(class)? else {
+            return None;
+        };
+        members.iter().copied().find(|member| {
+            matches!(member.kind(self.db), TypeKind::Struct(nominal)
+                if (nominal.file, nominal.name) == (file, name))
+        })
+    }
+
     /// The class a class pattern names, as the file and `Name` node that declare it, or `None`
     /// after reporting that it names no struct.
     fn pattern_class(&mut self, node: NodeId) -> Option<(database::File, NodeId)> {

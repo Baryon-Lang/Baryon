@@ -352,3 +352,31 @@ error: `Array.ones` cannot make an array of the union `{union}`
         )
     );
 }
+
+/// A field read from a union not narrowed to one member is an error that says how to narrow
+/// it (roadmap 1.9.195, Neon's 1.9.982). Before, it had no type and the build stopped in
+/// lowering with a message about something else.
+#[test]
+fn a_field_of_an_unnarrowed_union_is_reported() {
+    let program = r"
+class A(Struct):
+    x: f64
+
+
+class B(Struct):
+    y: i64
+
+
+def show(u: A | B) -> f64:
+    return u.x
+";
+    assert_eq!(check_one(program), EXPECTED_UNION_FIELD);
+}
+
+/// The error of [`a_field_of_an_unnarrowed_union_is_reported`].
+const EXPECTED_UNION_FIELD: &str = r"error: `A | B` has no attribute `x`
+  --> main.byn:10:12
+   |
+10 |     return u.x
+   |            ^^^ may be any member of the union
+   = note: narrow it to one member first: `match value:` with `case A() as a:`, then read `a.x`";

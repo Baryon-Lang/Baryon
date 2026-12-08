@@ -78,6 +78,9 @@ pub(crate) struct Builder<'db> {
     /// A call being built as if it had another type, and that type: a reduction with
     /// `keepdims=True` builds the reduction without it first (the `kept_axes` module).
     pub(crate) retyped: Option<(NodeId, Type<'db>)>,
+    /// A node read as a given place instead of what it names: the value inside a `T | None`
+    /// checked present (the `optional_containment` module).
+    pub(crate) substituted: Option<(NodeId, Place)>,
 }
 
 /// One `try` statement whose body is being lowered.
@@ -191,6 +194,7 @@ impl<'db> Builder<'db> {
             aliases: BTreeMap::new(),
             initializer: None,
             retyped: None,
+            substituted: None,
         };
         if let (true, Some(class), Some(receiver)) = (
             initializer,
@@ -289,6 +293,7 @@ impl<'db> Builder<'db> {
             aliases: BTreeMap::new(),
             initializer: None,
             retyped: None,
+            substituted: None,
         }
     }
 

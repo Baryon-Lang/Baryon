@@ -111,6 +111,37 @@ impl<'db> Builder<'db> {
         self.test(pattern, inner, member, fail, captures)
     }
 
+    /// `case A(...) as a:` on a union, `pattern`: tests the class pattern, then binds `a` to
+    /// the member `A`, which the checker typed it as (roadmap 1.9.195). Returns whether the
+    /// test can match, or `None` when `pattern` is any other `as`, which binds the whole value.
+    pub(crate) fn member_as(
+        &mut self,
+        pattern: NodeId,
+        place: &Place,
+        ty: Type<'db>,
+        fail: BlockId,
+        captures: &mut Vec<Capture<'db>>,
+    ) -> Option<bool> {
+        let inner = self.tree.child(pattern, Role::Pattern)?;
+        let TypeKind::Union(members) = ty.kind(self.db) else {
+            return None;
+        };
+        if self.tree.kind(inner) != SyntaxKind::PatternClass {
+            return None;
+        }
+        let position = self.member_of(inner, members)?;
+        let index = u32::try_from(position).ok()?;
+        let member = members[position];
+        if !self.member_test(inner, place.clone(), members, fail, captures) {
+            return Some(false);
+        }
+        if let Some(name) = self.tree.child(pattern, Role::Name) {
+            let bound = place.clone().project(Projection::Member(index));
+            captures.push((name, bound, member));
+        }
+        Some(true)
+    }
+
     /// The position in `members` of the member `pattern` matches: the struct a class pattern
     /// names, `None` for `case None:`, or the enum of an enum member.
     fn member_of(&self, pattern: NodeId, members: &[Type<'db>]) -> Option<usize> {
