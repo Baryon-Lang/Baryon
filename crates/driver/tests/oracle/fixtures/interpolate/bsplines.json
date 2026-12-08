@@ -1,0 +1,904 @@
+{
+  "arrays": {
+    "bs_extra_c_le_t": {
+      "hex": "feffffffffffef3f01000000000000c036d069039d36f03f",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "bs_k0": {
+      "hex": "00000000000000400000000000000040000000000000f8bf000000000000f8bf0000000000000c400000000000000c400000000000000c40000000000000f87f000000000000f87f0000000000000040000000000000f8bf000000000000f8bf0000000000000c400000000000000c40000000000000f87f000000000000f87f00000000000000000000000000000000fcffffffffffdf3ffcffffffffffdfbf00000000000014409b99999999990140",
+      "len": 22,
+      "shape": [
+        22
+      ]
+    },
+    "bs_k2_nc": {
+      "hex": "000000000000f87f0000000000000000000000000000e8bfabaaaaaaaaaafa3f000000000000f87fabaaaaaaaaaa28c0e3388ee3388eeb3fe3388ee3388eebbf",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "bs_k3_dbl_der": {
+      "hex": "0000000000000840abaaaaaaaaaa22c0b2b139b942d9f23f",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "bs_k3_mult": {
+      "hex": "22dbf97e6abc1440000000000000f03f000000000000eb3f000000000000f43f000000000000c43f000000000000f83f000000000000e33f000000000000d03f0000000000902540000000000000f87f000000000000f03f000000000000eb3f000000000000f43f000000000000c43f000000000000f83f000000000000e33f000000000000d03f000000000000f87f13ae47e17a9431c000000000000012c0000000000080004000000000000002c0000000000000eebf00000000000012400000000000c012c00000000000001b4000000000006843403333333333b344400000000000003840000000000000024000000000000012c0000000000080234000000000008043c000000000000002400000000000c045400000000000305540000000000000f87f0000000000000000000000000000000000000000009039400000000000800140000000000040febf000000000000f8ff000000000000f87f9e1a2fdd2406e03f9e1a2fdd2406e03f",
+      "len": 46,
+      "shape": [
+        46
+      ]
+    },
+    "bs_k5": {
+      "hex": "3abbd215c007e03fe17cb6e63587e5bf1e0c1752a832f0bfd8b4a63077001340a443472a77c5054099ef38d7e7c439c00000000000000000d8b4a63077001340492fc0141dc6eb3f96f8ad3d9de21340",
+      "len": 10,
+      "shape": [
+        10
+      ]
+    },
+    "lsq_dup_qr_c": {
+      "hex": "c7761711253aee3f4d095044f1731340c1d23e1ddf6117c0cf00b6fae4e0104034b2a59b9d0d0040",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "lsq_k0_norm-eq_c": {
+      "hex": "2638d2bc6be8cf3f28a64a7992fef13f3317633d19911040",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "lsq_k0_norm-eq_eval": {
+      "hex": "5177d983f61bde3fa45c9603897ef03f0000000000000000d515f4ad11952940",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "lsq_k0_norm-eq_wc": {
+      "hex": "5177d983f61bde3fa45c9603897ef03f8092a65dbfeb0c40",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "lsq_k0_qr_c": {
+      "hex": "2838d2bc6be8cf3f28a64a7992fef13f3217633d19911040",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "lsq_k0_qr_eval": {
+      "hex": "5177d983f61bde3fa35c9603897ef03f0000000000000000d515f4ad11952940",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "lsq_k0_qr_wc": {
+      "hex": "5177d983f61bde3fa35c9603897ef03f8092a65dbfeb0c40",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "lsq_k1_norm-eq_c": {
+      "hex": "663cc485d825e0bfc450ee274e48f03f4f8495b03730ec3f59130608460a0140969c53d911fa1740",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "lsq_k1_norm-eq_eval": {
+      "hex": "a4c985eaf0d9efbf6af67eed788fef3f1097369be95e98bf0aeb9221d5d12b40",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "lsq_k1_norm-eq_wc": {
+      "hex": "9bcd89f4efbadfbfdce03e6bf90bf03f4758ca3c0492ee3f99891500d303024090b31cf6b31c1840",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "lsq_k1_qr_c": {
+      "hex": "653cc485d825e0bfc450ee274e48f03f4c8495b03730ec3f59130608460a0140969c53d911fa1740",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "lsq_k1_qr_eval": {
+      "hex": "a9c985eaf0d9efbf6af67eed788fef3fd097369be95e98bf0aeb9221d5d12b40",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "lsq_k1_qr_wc": {
+      "hex": "a0cd89f4efbadfbfdee03e6bf90bf03f3f58ca3c0492ee3f9a891500d303024090b31cf6b31c1840",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "lsq_k2_norm-eq_c": {
+      "hex": "0daa6d25642de2bf3374d1c10dcbee3f7664a8ec68c7e93f06b08fce67330040371e177f2d7b1840",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "lsq_k2_norm-eq_eval": {
+      "hex": "47cf37e00de8f9bf9f75bbb42a96ec3f34c7ae20be1a90bfe9f529cd82c02a40",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "lsq_k2_norm-eq_wc": {
+      "hex": "7cc0090badd6e5bfb19b1dd9ee30ef3f279173959c50ea3f6c909229b38600408bbbb27618491840",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "lsq_k2_qr_c": {
+      "hex": "0eaa6d25642de2bf3c74d1c10dcbee3f6764a8ec68c7e93f0db08fce67330040331e177f2d7b1840",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "lsq_k2_qr_eval": {
+      "hex": "46cf37e00de8f9bf9d75bbb42a96ec3f48c7ae20be1a90bfe8f529cd82c02a40",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "lsq_k2_qr_wc": {
+      "hex": "7bc0090badd6e5bfb09b1dd9ee30ef3f259173959c50ea3f6b909229b38600408bbbb27618491840",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "lsq_k3_norm-eq_c": {
+      "hex": "d0b5cccfee09e0bfb0799944cce2bf3ff1117102f62cf73f501e66e9b7a2e33f8d9d7d438506ff3f058a2e3cc249134065bbbb837a351840",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "lsq_k3_norm-eq_eval": {
+      "hex": "eb88c5624574f0bf6e7c33d1d08ef03f1d6af6dd5f08a53fa3bb67ee960f2b40",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "lsq_k3_norm-eq_wc": {
+      "hex": "d652b11a5a2ce0bf37d10643ce61c13f0e97611275e1f63fb8cc67461d66e43f0e5f33bd7b26ff3fbaef653db94e13406548b35fa4351840",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "lsq_k3_qr_c": {
+      "hex": "d1b5cccfee09e0bf98799944cce2bf3ff3117102f62cf73f411e66e9b7a2e33f959d7d438506ff3f058a2e3cc249134065bbbb837a351840",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "lsq_k3_qr_eval": {
+      "hex": "d888c5624574f0bf717c33d1d08ef03fc169f6dd5f08a53fa6bb67ee960f2b40",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "lsq_k3_qr_wc": {
+      "hex": "ce52b11a5a2ce0bff8d00643ce61c13f1a97611275e1f63fa5cc67461d66e43f1d5f33bd7b26ff3fb5ef653db94e13406648b35fa4351840",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "lsq_k5_norm-eq_c": {
+      "hex": "869a417b4ef1dfbf58d4243ebb588dbffbbc1a890d29f23fe60f11c3a92df83f5bea7a3edca8c9bfd658d15ea3b904408557452c747d1340bdb35589eb351840",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "lsq_k5_norm-eq_eval": {
+      "hex": "b4f8d36ad442ebbfbede9ff7a287f03fbb75338dab86b23ffa8614cc84182b40",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "lsq_k5_norm-eq_wc": {
+      "hex": "36ffe8aea4acdfbf8aae074a7aad98bf3f947ba7be63f23f3e6f7dae35e4f73fae1d0d5e882cc8bffc50d28146ab04408e683977418013403776320be6351840",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "lsq_k5_qr_c": {
+      "hex": "7f9a417b4ef1dfbf2bd6243ebb588dbff8bc1a890d29f23fff0f11c3a92df83fadeb7a3edca8c9bfe258d15ea3b904408657452c747d1340bdb35589eb351840",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "lsq_k5_qr_eval": {
+      "hex": "43fed36ad442ebbfd0de9ff7a287f03fce79338dab86b23fec8614cc84182b40",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "lsq_k5_qr_wc": {
+      "hex": "2a00e9aea4acdfbf2277074a7aad98bf78927ba7be63f23f6b727dae35e4f73f2f390d5e882cc8bfe051d28146ab044052683977418013403576320be6351840",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "lsq_min_ne_c": {
+      "hex": "010000000000f03fdddddddddddd17c0eeeeeeeeeeee1e40feffffffffffdf3f",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "lsq_min_qr_c": {
+      "hex": "feffffffffffef3fdddddddddddd17c0efeeeeeeeeee1e40000000000000e03f",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "mis_cust_t_c": {
+      "hex": "cb3ea6a36174fabf5cd9ba20ad7df83f96ed2f57f4b0f9bff66a56fe906805c03e42cca3c219dabf2045a4e32164144060208de7e416f9bfdcb174338821f93f",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "mis_cust_t_vals": {
+      "hex": "5396044106603bc0000000000000f03fa352f3e5d971febf2406d2784e6ef93f000000000000f03f96155e9a986403409e75c4b909602640",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "mis_min_k0_c": {
+      "hex": "000000000000e03f9a9999999999e9bf",
+      "len": 2,
+      "shape": [
+        2
+      ]
+    },
+    "mis_min_k0_eval": {
+      "hex": "000000000000e03f000000000000e03f000000000000e03f9a9999999999e9bf9a9999999999e9bf9a9999999999a93f",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "mis_min_k0_t": {
+      "hex": "0000000000000000333333333333e33f333333333333e33f",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "mis_min_k1_c": {
+      "hex": "000000000000e03f9a9999999999e9bf",
+      "len": 2,
+      "shape": [
+        2
+      ]
+    },
+    "mis_min_k1_eval": {
+      "hex": "dfdddddddddded3f000000000000e03f343333333333c3bf9a9999999999e9bf343333333333f7bfb61e85eb51b8bebf",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "mis_min_k1_t": {
+      "hex": "00000000000000000000000000000000333333333333e33f333333333333e33f",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "mis_min_k2_c": {
+      "hex": "000000000000e03fefeeeeeeee6e05c0666666666666fe3f",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "mis_min_k2_eval": {
+      "hex": "111111111111f93f000000000000e03fabaaaaaaaaaae7bf666666666666fe3f0000000000e01040d48a4602be79c53f",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "mis_min_k2_t": {
+      "hex": "000000000000000000000000000000000000000000000000666666666666f63f666666666666f63f666666666666f63f",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "mis_min_k3_c": {
+      "hex": "000000000000e03f2085eb51b81e15c09e36d069039d2140666666666666f6bf",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "mis_min_k3_eval": {
+      "hex": "6b24e09b57130340000000000000e03f5d8fc2f5285cf33f666666666666f6bf8cc2f5285ccf19c0f9e0b67b2f52f73f",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "mis_min_k3_t": {
+      "hex": "00000000000000000000000000000000000000000000000000000000000000003433333333330340343333333333034034333333333303403433333333330340",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "mis_min_k4_c": {
+      "hex": "000000000000e03fb3c02b0bbc9221c0b81e85eb51f836408df8d7887f3d34c06666666666660a40",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "mis_min_k4_eval": {
+      "hex": "000c4fb6033f0b40000000000000e03f812134184283f93f6666666666660a407277777777892c402489552dbbb9f0bf",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "mis_min_k4_t": {
+      "hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000cdcccccccccc0c40cdcccccccccc0c40cdcccccccccc0c40cdcccccccccc0c40cdcccccccccc0c40",
+      "len": 10,
+      "shape": [
+        10
+      ]
+    },
+    "mis_min_k5_c": {
+      "hex": "000000000000e03f0edc62b9c4c52ac04bf0137dc9d447407cdeae5f172b52c0fc35d41493584a4000000000000000c0",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "mis_min_k5_eval": {
+      "hex": "1b6cdac7bd981240000000000000e03fe08378164b8afbbf00000000000000c0fd520624a2dd39c042b5795082962440",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "mis_min_k5_t": {
+      "hex": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000144000000000000014400000000000001440000000000000144000000000000014400000000000001440",
+      "len": 12,
+      "shape": [
+        12
+      ]
+    },
+    "mis_per_f_k2": {
+      "hex": "ffffffffffffef3fffffffffffffef3f000000000000f03f0400000000001440",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "mis_per_f_k3": {
+      "hex": "ffffffffffffef3f444444444444f43f000000000000f03f0000000000001740",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "mis_per_f_k4": {
+      "hex": "4fb7daa8aa8e01c0ca717a34a9a5f43fa09c04b1833c0ac0879a8de859ca35c0",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "mis_per_f_k5": {
+      "hex": "c32cef35404a1dc0f73ca7f053a6f23f93dd48e205d20cc0eb06bcc8d86549c0",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "mis_per_k1": {
+      "hex": "00000000000014c0000000000000f03f0000000000000440",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "mis_per_w_k2": {
+      "hex": "a0c9679ae955bc3fe84e5e2910c8e53f404b03face8df43f0000000000000840000000000000f03f61767dab0e9edabfc8cdf5810236fc3f1e123b8536b2e8bf000000000000f87f5412e6fed1783d405412e6fed1783dc00000000000000000f27b273479d72840",
+      "len": 13,
+      "shape": [
+        13
+      ]
+    },
+    "mis_per_w_k3": {
+      "hex": "fe17cf2242a50a40961db37072cac93f6789cca491ecf33f0100000000000840000000000000f03faa66304ffea3dfbf2bdb8ec1e795fa3faa8cf939de72e6bf000000000000f87fcb7e37a64aca4f40cb7e37a64aca4fc0000000000000000062e5548128603840",
+      "len": 13,
+      "shape": [
+        13
+      ]
+    },
+    "mis_per_w_k4": {
+      "hex": "74d414227bbc3540e87358d68440c13f4815ba39b703f63ffbffffffffff0740feffffffffffef3fd3f93e9e7707f9bf25f8b7fcd5921ac0c95d7979389220c0000000000000f87f5c882e5bf40572405c882e5bf40572c000000000000000005e8cb5d66d8e5b40",
+      "len": 13,
+      "shape": [
+        13
+      ]
+    },
+    "mis_per_w_k5": {
+      "hex": "303aec216d18584030ad48be732cf4bfc7c659b286f2f43f0a00000000000840020000000000f03fec4db75aeb1bf5bf2a289f2fedfe29c0462fd2295e673ec0000000000000f87f4c1dec871d5c94404c1dec871d5c94c00000000000000000d3e46af493fe7d40",
+      "len": 13,
+      "shape": [
+        13
+      ]
+    },
+    "mis_sk_clamped_c": {
+      "hex": "000000000000f03f000000000000f03f9043b18b73ebfc3fd9458aa66f5712c0cb11f3a6a94106c0a7cd25960716d73f681379e770191c403b2e0eedc9f508c0000000000000f03f000000000000f03f",
+      "len": 10,
+      "shape": [
+        10
+      ]
+    },
+    "mis_sk_k0_c": {
+      "hex": "000000000000f03fcdccccccccccf43f9a9999999999d93f00000000000000c0cdccccccccccfcbf0000000000000840000000000000e03f000000000000f03f",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "mis_sk_k0_vals": {
+      "hex": "000000000000f03fcdccccccccccf43f00000000000000c00000000000000840000000000000f03f",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "mis_sk_k1_c": {
+      "hex": "000000000000f03fcdccccccccccf43f9a9999999999d93f00000000000000c0cdccccccccccfcbf0000000000000840000000000000e03f000000000000f03f",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "mis_sk_k1_vals": {
+      "hex": "00000000000000c0000000000000f03f666666666666febfb66ddbb66ddbfe3f000000000000f83f",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "mis_sk_k2_c": {
+      "hex": "000000000000f03f9c6f907589c2f93f8e4f1784d5da01c0b896ea220ff504c072ba9202eeb9bbbf06be261d5fc114408800e30b2327f5bf000000000000f03f",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "mis_sk_k2_vals": {
+      "hex": "d0659a06f4ad36c00de718778a95f33fee2ced711e6ffebfb7784ee39c2a01404480f1859193fa3f",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "mis_sk_k3_c": {
+      "hex": "000000000000f03f14684a185caefb3f50e5366037600dc0b736072ba07106c00e5d0769ac6ada3ff34a58feeac51b4083e83afa72c500c0000000000000f03f",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "mis_sk_k3_vals": {
+      "hex": "3f672f0353074cc0eb31c8ed3a3df33f307d73307a67febffdc65128d93bfe3fb24bd5e398f9fb3f",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "mis_sk_k5_c": {
+      "hex": "000000000000f03f14c74904ad221040c086734437ed2bc0787d257385be4940c57909d27a0568c01cf88f59c12b7340b19c86de5f273ec0010000000000f03f",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "mis_sk_k5_vals": {
+      "hex": "8c23a576266447c0d9488303f1f5f33f51254e533ef2fdbf703f573884d05040e2297d34c8f73040",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "mis_sk_natural_c": {
+      "hex": "000000000000f03faa22ee80ec03f23f53ada6849e13fa3f3f0129d79f7d0fc0818a1a0be76206c025f80e9ac265d93f6951fe3b10d21a40949e4daed0ecfdbf2d4c36ea6542ea3f000000000000f03f",
+      "len": 10,
+      "shape": [
+        10
+      ]
+    },
+    "sm_n20_gcv_c": {
+      "hex": "9be9ef9518dde1bfad0cb08bcfa4e2bf10d1540f1ec2e3bfaed6b7e6ff39e5bf19fe103a2c41e6bffb1c058fe2c1e7bfea3e427fff4ae9bf2de16e0492dbeabfdce173c723f4ebbf645f62b0028eedbf2bbe51fda12defbf30590e80a467f0bf2f80a80528f8f0bf9e81b98c8bc8f1bf6b37423e0098f2bfe6cc36338c64f3bf85ad14a4d7f0f3bfe4b54c3a67b9f4bf2441d1e51b7ff5bfcb83ea10fc43f6bf81c5fc66b29ef6bf5ce605920dccf6bf",
+      "len": 22,
+      "shape": [
+        22
+      ]
+    },
+    "sm_n20_gcv_eval": {
+      "hex": "5059f6a37d3ae5bf276849fff8c7f0bf283bae85ac18cebfd8c7070a7f7fcdbf50bbcef1fc0f10c0",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "sm_n20_lam0_c": {
+      "hex": "343333333333f3bf703f6794ba96f2bfea501fd632b7f1bf6e4fa68d71f8c73f0fdf43697ca4f2bf629091dbc802d33fd037c20f8aaef6bfc6a451b21814e7bfb24852731a1492bf5792153fc3f2fcbf084cff26df16a13fab878067bd5dfcbf930339d50c5ef1bf8d9c779f2afcdabf8446920a267101c06c368ca36523e9bf54082c40855a01c0d39e555208c5f0bfc848a8c87de4dabf267cffced099fdbf16a875006283f5bf0ebe30992a78f1bf",
+      "len": 22,
+      "shape": [
+        22
+      ]
+    },
+    "sm_n20_lam0_eval": {
+      "hex": "010000000000c8bf48d7943fb405f5bf0439de175b380c408220fd4ff15113c030618fc61e1e0fc0",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "sm_n20_lam1e6_c": {
+      "hex": "fde67671e98ae1bfdc005369b664e2bf1bb81f39db9be3bfc65e7fe75730e5bfff06d7775f48e6bf3e390532dcdce7bf460e80f75871e9bf74df29c7d505ebbf9d61106fdd1decbfb672714b5ab2edbfe46bca2fd746efbf3e0f930baa6df0bfd0357ee5adf9f0bf2f08c458ecc3f1bff03feaca2a8ef2bf509d4a396958f3bfff64d60d6de4f3bf23820177abaef4bfbc896edce978f5bf7a4bc4402843f6bfd3bb1a2080a0f6bf00f4c50f2ccff6bf",
+      "len": 22,
+      "shape": [
+        22
+      ]
+    },
+    "sm_n20_lam1e6_eval": {
+      "hex": "ae0b27e85730e5bf556a2cf201cbf0bf9097d90d782bcdbfbbe50d32772bcdbf18062032521010c0",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "sm_n20_lam2_c": {
+      "hex": "5eec9b095df7e0bf7400f500ff7de1bf241d2b19543ee2bf7eaffe7cf861e3bfbc1e95da8345e4bfb1b19aca41b5e5bfc82c97a1256de7bf8d0c15464759e9bfa766cf3ae0c4eabff1b32c8720f3ecbf14d9275f133eefbf98118ee5c5b9f0bfff75172a5b73f1bf141da9d1fd6ef2bf7a8c7f6bfa4cf3bf65de61877efdf3bf57e71b517765f4bf52b2b55e67e1f4bf5a74b0aae038f5bfcf01a1121285f5bfe361c6ce47a6f5bfed11d9ace2b6f5bf",
+      "len": 22,
+      "shape": [
+        22
+      ]
+    },
+    "sm_n20_lam2_eval": {
+      "hex": "253189633e66e3bfc4b1fbe6de34f1bfa011e5138720d3bf2225fde91ce6d3bfc073d9ada58e0fc0",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "sm_n20_wgcv_c": {
+      "hex": "8651e234a607e0bfc5f4f0c2a7e8e0bfd79473b2172ae2bfb9fc54c44dd0e3bf125e1c5745f7e4bf9f126f2266a5e6bfc72c1796f65ae8bff21bd6188c15eabf5a58d81c094aebbf092bf6ef6d0aedbf10d558886acceebf633bb09ff344f0bf29ed4aae91ddf0bf3ebcb03c77b7f1bf8224186dd38cf2bf3842295c0f5cf3bf65179a1a19e9f3bfb2632d5c6eb1f4bf50c13e2c1375f5bf34999d093137f6bfd80ad3808a90f6bfaac36d3c37bdf6bf",
+      "len": 22,
+      "shape": [
+        22
+      ]
+    },
+    "sm_n20_wgcv_eval": {
+      "hex": "a0ab3e8fbfd0e3bfb2401b7e99aaf0bfe8378b7960bbcfbf6783c27bc425d0bff0a478312f8d0fc0",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "sm_n5_gcv_c": {
+      "hex": "6c55de100897d93f1e9633f9af25dc3f5ea439d052dee23f68c80f2e9a53ee3ffcd9e9be2fdef53f28159371a2af0040301bdd05f1a40340",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "sm_n5_gcv_eval": {
+      "hex": "6c55de100897d93f6f22fd6bbbe2f03ff231b66171d5d33f70249abc34a7a43f1899fe03a0511f40",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "sm_n5_lam05_c": {
+      "hex": "d6a7a3e717e6c93f8a2dc6690f1bc63fb58b1e47be86af3f169ee720d770d53fd567dac230fbb6bf6a50e771b612fd3fcfbbf17dbf610640",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "sm_n5_lam05_eval": {
+      "hex": "d6a7a3e717e6c93fac9b9183714bc93f30a6f020db699abf7059b00b48cac13f83b1ffbeae191440",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "sm_n5_lam0_c": {
+      "hex": "000000000000f03f4079ef513188d73f04d059b7220700c0a5ca67e0716213406c8aefd434ecfebf089705ae3132f53f0000000000000840",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "sm_n5_lam0_eval": {
+      "hex": "000000000000f03f77d745a74a3c0140ee4d9a3361a7f3bfe16b8a7fb6730cc0d9447cf3ed451f40",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "sm_n5_lam1e5_c": {
+      "hex": "9ddc1550260cd53f6ee64c1a5779d83f9ea54d0867a9e23f86b41459172ff03f89662f040509fa3fda7f642ffdc300407ec4e3796fb10240",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "sm_n5_lam1e5_eval": {
+      "hex": "9ddc1550260cd53f97964f75fcc0f23f547eae17f8b2d93f00001ced68eace3ed7a191f160fc1f40",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "sm_n5_wgcv_c": {
+      "hex": "749f969114fd97bf08600118654381bfeec878847e7aa83f41aec4314adccd3fb7c8b62be941e53fc61a36bc5107fc3f94ce0d47117d0240",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "sm_n5_wgcv_eval": {
+      "hex": "749f969114fd97bf6890aa711e45d73fd52e8c194ec4d23f6074b22e3526c73faf87e0eb0aa01340",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    }
+  },
+  "panics": {
+    "bs_dec_knots": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Knots must be in a non-decreasing order."
+    },
+    "bs_der_gt_k": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Order of derivative (n = 2) must be <= order of spline (k = 1)"
+    },
+    "bs_der_mult_k": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "The spline has internal repeated knots and is not differentiable 1 times"
+    },
+    "bs_few_c": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Knots, coefficients and degree are inconsistent."
+    },
+    "bs_few_knots": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Need at least 4 knots for degree 1"
+    },
+    "bs_flat_base": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Need at least two internal knots."
+    },
+    "bs_nan_knot": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Knots should not have nans or infs."
+    },
+    "bs_neg_k": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Spline order cannot be negative."
+    },
+    "bs_neg_nu": {
+      "exc_type": "NotImplementedError",
+      "kind": "exception",
+      "message": "Cannot do derivative order nu= -1"
+    },
+    "lsq_bad_method": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Unknown method ='lu'."
+    },
+    "lsq_dec_t": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Expect t to be a 1D strictly increasing sequence."
+    },
+    "lsq_few_x": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Need more x points."
+    },
+    "lsq_nc_gt_m_qr": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "nc = 6 > m = 5"
+    },
+    "lsq_neg_k": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Expect non-negative k."
+    },
+    "lsq_oob_base": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Out of bounds w/ x = [0. 1. 2. 3. 4.]."
+    },
+    "lsq_oob_unclamped": {
+      "exc_type": "RuntimeError",
+      "kind": "exception",
+      "message": "find_interval: out of bounds with x = 4.000000"
+    },
+    "lsq_sw_norm_eq": {
+      "exc_type": "LinAlgError",
+      "kind": "exception",
+      "message": "5-th leading minor not positive definite"
+    },
+    "mis_bad_bc": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Unknown boundary condition : bad"
+    },
+    "mis_dec_x": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Expect x to be a 1D strictly increasing sequence."
+    },
+    "mis_dup_x": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Expect x to not have duplicates"
+    },
+    "mis_k0_with_t": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Too much info for k=0: t and bc_type can only be None."
+    },
+    "mis_len_mismatch": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Shapes of x (2,) and y (3,) are incompatible"
+    },
+    "mis_n2_k3": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "The number of derivatives at boundaries does not match: expected 2, got 0+0"
+    },
+    "mis_oob_base": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Out of bounds w/ x = [0. 1. 2. 3. 4.]."
+    },
+    "mis_per_mismatch": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "First and last points does not match while periodic case expected"
+    },
+    "mis_per_with_t": {
+      "exc_type": "NotImplementedError",
+      "kind": "exception",
+      "message": "For periodic case t is constructed automatically and can not be passed manually"
+    },
+    "mis_singular": {
+      "exc_type": "LinAlgError",
+      "kind": "exception",
+      "message": "Colocation matrix is singular."
+    },
+    "sm_bad_w_len": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "operands could not be broadcast together with shapes (3,) (2,) "
+    },
+    "sm_dup_x": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "``x`` should be an ascending array"
+    },
+    "sm_few_pts": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "``x`` and ``y`` length must be at least 5"
+    },
+    "sm_ill_posed": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Seems like the problem is ill-posed"
+    },
+    "sm_inf_w": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "array must not contain infs or NaNs"
+    },
+    "sm_inf_y_lam": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "array must not contain infs or NaNs"
+    },
+    "sm_nan_y_lam": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "array must not contain infs or NaNs"
+    },
+    "sm_neg_lam": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Regularization parameter should be non-negative"
+    },
+    "sm_nonpos_w": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Invalid vector of weights"
+    },
+    "sm_w_too_long": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "operands could not be broadcast together with shapes (5,) (7,) (5,) "
+    }
+  },
+  "scalars": {
+    "mis_sk_clamped_int": {
+      "hex": "2e9d5731b3b28440",
+      "is_finite": true,
+      "repr": "662.337496456608"
+    },
+    "mis_sk_natural_int": {
+      "hex": "4d04e30d68f56440",
+      "is_finite": true,
+      "repr": "167.6689519342348"
+    }
+  },
+  "scipy_version": "1.18.1"
+}

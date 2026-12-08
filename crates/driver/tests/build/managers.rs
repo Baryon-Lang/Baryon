@@ -237,3 +237,38 @@ enter failed: refused
     )
     .unwrap();
 }
+
+/// A manager without `as` whose borrowed `__exit__` can raise: the block runs once, `__exit__`
+/// runs, and the hidden manager is dropped whether it returns or fails (roadmap 1.9.160, where
+/// the call looped on itself until the stack overflowed).
+#[test]
+fn a_fallible_exit_without_a_name_runs_once() {
+    prints(
+        "managers-hidden-fallible",
+        "\
+class Gate(Struct):
+    level: i64
+
+    def __enter__(self: Owned[Self]) -> Self:
+        return self
+
+    def __exit__(self) -> Raises[None, ValueError]:
+        print(\"exit\", self.level)
+        if self.level < 0:
+            raise ValueError(\"negative\")
+
+
+def main() -> Raises[None, ValueError]:
+    with Gate(3):
+        print(\"in block\")
+    try:
+        with Gate(-1), Gate(2):
+            print(\"in both\")
+    except ValueError as error:
+        print(error.message)
+    print(\"after\")
+",
+        "in block\nexit 3\nin both\nexit 2\nexit -1\nnegative\nafter\n",
+    )
+    .unwrap();
+}

@@ -41,6 +41,45 @@ def with_hidden():
         show(a)
 
 
+# site: with_hidden_fallible
+# Managers without `as` whose borrowed `__exit__` can raise, so the block drops each after a
+# call that returns or fails; the second of two managers fails as it is built, and the first's
+# `__exit__` fails (roadmap 1.9.160).
+class WithFallibleKeeper(Struct):
+    item: ITEM
+    level: int
+
+    def __enter__(self: Owned[Self]) -> Self:
+        return self
+
+    def __exit__(self) -> Raises[None, Oops]:
+        show(self.item)
+        if self.level < 0:
+            raise Oops(f"exit{size(self.item)}")
+
+
+def with_fallible_keeper(k: int) -> Raises[WithFallibleKeeper, Oops]:
+    if k < 0:
+        raise Oops("built")
+    return WithFallibleKeeper(make(k), k)
+
+
+def with_hidden_fallible_run(k: int) -> Raises[None, Oops]:
+    with WithFallibleKeeper(make(4), k):
+        a = make(5)
+        show(a)
+    with WithFallibleKeeper(make(6), 1), with_fallible_keeper(k):
+        show(make(7))
+
+
+def with_hidden_fallible():
+    for k in [1, -1]:
+        try:
+            with_hidden_fallible_run(k)
+        except Oops as error:
+            print(error.what)
+
+
 # site: with_return
 # A `return` from inside the block whose value is built from the manager's before `__exit__`
 # consumes it.

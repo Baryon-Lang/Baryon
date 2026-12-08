@@ -180,16 +180,22 @@ impl<'db> Builder<'db> {
         let result = self.temporary(nothing, node);
         let edge = self.error_edge(&exit.errors, node);
         let next = self.new_block();
-        let mut call_edge = edge.clone();
+        // The call fails to `edge`'s block; the error is dispatched from `dispatch_edge`'s.
+        let mut dispatch_edge = edge.clone();
         if exit.drop_after
-            && let Some(edge) = call_edge.as_mut()
+            && let Some(dispatched) = dispatch_edge.as_mut()
         {
-            // The hidden value is dropped whether `__exit__` returns or fails.
+            // The hidden value is dropped whether `__exit__` returns or fails: on failure in the
+            // call's error block, which then goes on to the dispatch. The builder goes back to
+            // the block the call is made from (roadmap 1.9.160): the call left in the error
+            // block would fail to itself and loop, and the error would skip the drop.
             let dispatch = self.new_block();
-            self.start(edge.target);
+            let calling = self.current();
+            self.start(dispatched.target);
             self.push(StatementKind::Drop(holder.clone()), node);
             self.terminate(TerminatorKind::Goto(dispatch), node);
-            edge.target = dispatch;
+            self.start(calling);
+            dispatched.target = dispatch;
         }
         self.terminate(
             TerminatorKind::Call {
@@ -200,11 +206,11 @@ impl<'db> Builder<'db> {
                 arguments: vec![argument],
                 destination: Place::from(result),
                 target: next,
-                error: call_edge.clone(),
+                error: edge,
             },
             node,
         );
-        if let Some(edge) = call_edge {
+        if let Some(edge) = dispatch_edge {
             self.dispatch(&edge, &exit.errors, node);
         }
         self.start(next);
