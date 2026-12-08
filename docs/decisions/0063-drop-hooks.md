@@ -128,3 +128,16 @@ both as written").
 - A program that relies on `__del__` at a panic or at `sys.exit` loses that work; `with` is the
   way to finish a value on every path.
 - Generic classes with `__del__` wait for the hook to be compiled per instance.
+
+## Amendment, 2026-12-08: `__del__` cannot assign `self`
+
+The chief designer approved on card 104 that `self = ...` inside `__del__` is a compile error.
+Assigning `self` a new value drops the old one, and that drop runs `__del__` again, which assigns
+again, until the stack overflows (roadmap 1.9.153). The checker reports any target in the body
+of `__del__` that names `self` whole: `=`, an annotated or augmented assignment, a `for` loop,
+or one name among several targets. A function or class nested in `__del__` has a `self` of its
+own and is not looked into. A field store, `self.name = ...`, is still allowed.
+
+The rule looks only at what `__del__` writes. A helper that takes `InOut` and assigns its
+parameter whole, called from `__del__` with `self`, still recurses; the reference warns against
+it.

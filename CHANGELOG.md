@@ -46,6 +46,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a slice passed as an `InOut` argument no longer leaks its copy when a later argument
   of the same call raises, as in `bump(x[1:20], fail(1))`. Found by the 0.4.0 bug scan
   ([Slices](docs/reference/values-and-references.md#slices), roadmap 1.9.142).
+- Changed: `self = ...` inside `__del__` is a compile error, "`__del__` cannot assign `self` a
+  new value". Dropping the old value ran `__del__` again until the stack overflowed (card 104,
+  [decision 0063](docs/decisions/0063-drop-hooks.md), roadmap 1.9.153).
 - Fixed: `__del__` runs for a value whose field was stored in the same function and which is
   dropped where it is only maybe alive, such as a `log` renamed with `log.name = ...` and then
   handed off on one branch only. Its fields were freed but `__del__` was skipped

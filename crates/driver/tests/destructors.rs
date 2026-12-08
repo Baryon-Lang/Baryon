@@ -127,3 +127,56 @@ error: a field cannot be moved out of a value whose class has `__del__`
    = note: `__del__` runs on the whole value when it is dropped (decision 0063); move a copy instead: `log.name.copy()`"
     );
 }
+
+/// Assigning `self` a new value inside `__del__` (roadmap 1.9.153, card 104) would drop the
+/// old value and run `__del__` again without end, so it is an error, written directly or as
+/// one of several targets. A function nested in `__del__` has a `self` of its own, and a field
+/// store is still allowed.
+#[test]
+fn del_cannot_assign_self() {
+    let program = r#"
+class R(Struct):
+    id: i64
+    tag: str
+
+    def __del__(self: InOut[Self]):
+        print("del", self.id)
+        self = R(0, "empty")
+
+
+class S(Struct):
+    id: i64
+
+    def __del__(self: InOut[Self]):
+        self.id = 0
+        n, self = 1, S(2)
+
+
+class T(Struct):
+    id: i64
+
+    def __del__(self: InOut[Self]):
+        self.id = 5
+        print(self.id)
+
+
+def main():
+    print("made")
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `__del__` cannot assign `self` a new value
+ --> main.byn:7:9
+  |
+7 |         self = R(0, "empty")
+  |         ^^^^ assigned here
+  = note: the old value would be dropped and run `__del__` again; change `self`'s fields instead (decision 0063)
+
+error: `__del__` cannot assign `self` a new value
+  --> main.byn:15:12
+   |
+15 |         n, self = 1, S(2)
+   |            ^^^^ assigned here
+   = note: the old value would be dropped and run `__del__` again; change `self`'s fields instead (decision 0063)"#
+    );
+}
