@@ -91,6 +91,14 @@ impl<'db> Builder<'db> {
         self.push(StatementKind::Drop(Place::from(local)), node);
     }
 
+    /// Stops treating the owning temporary `local` as one to drop when its statement ends,
+    /// because the code that follows moves it, after a call that may fail has run.
+    pub(crate) fn forget_temporary(&mut self, local: Local) {
+        for scope in &mut self.temporaries {
+            scope.retain(|&temporary| temporary != local);
+        }
+    }
+
     /// Ends what [`enter`](Self::enter) started without dropping its temporaries, which the
     /// code that follows moves: what a temporary needs while calls that may fail run, and no
     /// longer after (the `managers` module).

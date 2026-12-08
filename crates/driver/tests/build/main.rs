@@ -40,6 +40,7 @@ mod defaults;
 mod destructors;
 mod dicts;
 mod errors;
+mod evaluation_order;
 mod examples;
 mod fft;
 mod files;

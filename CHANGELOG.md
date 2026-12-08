@@ -102,6 +102,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   until they gave up. Each now gives NaN, or the limit where the function has under- or
   overflowed; where that differs from SciPy is listed under
   [Accuracy](docs/reference/special-functions.md#accuracy) (roadmap 1.9.180 and 1.9.181).
+- Fixed: keyword arguments are computed in the order they are written, and an element store
+  computes its value before its index, left to right as the reference says and Python does
+  (roadmap 1.9.169).
 - Fixed: `z = complex(z.imag, z.real)` swaps the parts as Python does; the real part was
   stored before the imaginary part read it (roadmap 1.9.168).
 - Fixed: `b = x or b`, `b = x and b` and a comparison chain that reads its own target give
