@@ -101,8 +101,9 @@ The reader has what the common writers use by default:
   `PLAIN_DICTIONARY`), and booleans stored as runs (`RLE`);
 - the encodings writers choose for the format's version 2: whole numbers as packed
   differences (`DELTA_BINARY_PACKED`), text as lengths then bytes or as shared prefixes
-  (`DELTA_LENGTH_BYTE_ARRAY`, `DELTA_BYTE_ARRAY`), and numbers as split byte streams
-  (`BYTE_STREAM_SPLIT`);
+  (`DELTA_LENGTH_BYTE_ARRAY`, `DELTA_BYTE_ARRAY`), decimals stored as bytes as shared
+  prefixes too (`DELTA_BYTE_ARRAY`, which pyarrow writes when asked), and numbers as split
+  byte streams (`BYTE_STREAM_SPLIT`);
 - data pages of version 1 and version 2.
 
 ## Writing a file

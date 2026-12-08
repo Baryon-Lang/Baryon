@@ -282,7 +282,7 @@ the Fortran version, and edits in VS Code with live diagnostics; all four test s
 | 1.9.159 | A struct that holds itself through a list, dict or optional overflows the compiler's stack on build (issue #828) | 0.5 | — | Planned | — | — |
 | 1.9.162 | Raise pandas' `ValueError` when `read_csv` meets a quoted cell that is never closed, rather than reading the rest of the file as one cell (issue #831) | 0.05 | — | Done | Claude | [#PRNUM](https://github.com/Baryon-Lang/Baryon/pull/PRNUM) |
 | 1.9.163 | Skip a line of only spaces and tabs in `read_csv`, as pandas does, rather than read it as a row (issue #832) | 0.05 | — | Done | Claude | [#PRNUM](https://github.com/Baryon-Lang/Baryon/pull/PRNUM) |
-| 1.9.164 | Parquet: DELTA_BYTE_ARRAY on a fixed-length decimal column is not read and not documented (issue #833) | 0.05 | — | Planned | — | — |
+| 1.9.164 | Read a Parquet decimal column stored as bytes in `DELTA_BYTE_ARRAY`, which pyarrow writes when asked, and say so in the reference (issue #833) | 0.05 | — | Done | Claude | [#PRNUM](https://github.com/Baryon-Lang/Baryon/pull/PRNUM) |
 | 1.9.165 | Unpack a NetCDF variable with an `f4` `scale_factor` and an `f8` `add_offset` as `netCDF4` does, each step in the precision NumPy gives it (issue #834) | 0.05 | — | Done | Claude | [#PRNUM](https://github.com/Baryon-Lang/Baryon/pull/PRNUM) |
 | 1.9.166 | FITS: `writeto` moves `BSCALE`/`BZERO` after commentary cards, and an `f32` read quiets signalling NaNs (issue #835) | 0.05 | — | Planned | — | — |
 | 1.9.167 | `b = x or b`, `b = x and b` and `b = lo < x < f(b)` read the target after overwriting it (issue #836) | 0.05 | — | Planned | — | — |

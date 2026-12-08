@@ -34,9 +34,9 @@ from frame_parquet_delta import (
     parquet_copy,
     parquet_delta,
     parquet_delta_text,
+    parquet_fixed,
     parquet_ones,
     parquet_reserve,
-    parquet_split,
     parquet_width,
 )
 from parquet_lz4 import lz4_decompress
@@ -475,8 +475,8 @@ def parquet_column(
                 if parquet_delta(page, spot, stop, there, width, raw, used) < 0:
                     raise ValueError(damaged)
                 used += there * width
-            elif encoding == 9 and (width >= 4 or physical == 7):
-                if not parquet_split(page, spot, stop, there, width, raw, used):
+            elif physical == 7 and encoding == 7 or encoding == 9 and (width >= 4 or physical == 7):
+                if not parquet_fixed(page, spot, stop, there, width, encoding == 7, raw, used):
                     raise ValueError(damaged)
                 used += there * width
             elif (encoding == 6 or encoding == 7) and width == 0:

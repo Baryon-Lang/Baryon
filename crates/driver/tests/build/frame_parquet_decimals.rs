@@ -68,10 +68,17 @@ price,price_gap,huge,tiny,whole
 -189.5,,1.8446744073709552e+19,0.0,9007199254740992.0
 ";
 
+/// What the program prints for `decimals.parquet`.
+const PRINTED: &str = "decimals.parquet: the column 'price' holds decimals, which only a \
+                       column of f64 reads, rounded\n\
+                       1.25 True 0.3\n\
+                       True True True\n";
+
 /// A decimal stored as bytes comes back as a float: short ones as the closest float,
 /// negative ones, ones past 64 bits and ones with 30 digits after the point included, and a
 /// missing one as `None`, or NaN where the field has no `None`. A field that is not an
-/// `f64` is a `ValueError`.
+/// `f64` is a `ValueError`. The same columns stored in `DELTA_BYTE_ARRAY`, which pyarrow
+/// writes when asked, read the same.
 #[test]
 fn decimals_stored_as_bytes_are_read_as_floats() {
     let directory = package("frame_parquet_decimals", &[("main.byn", PROGRAM)]).unwrap();
@@ -84,13 +91,19 @@ fn decimals_stored_as_bytes_are_read_as_floats() {
         .output()
         .unwrap();
     assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
-    assert_eq!(
-        String::from_utf8_lossy(&ran.stdout),
-        "decimals.parquet: the column 'price' holds decimals, which only a column of f64 \
-         reads, rounded\n\
-         1.25 True 0.3\n\
-         True True True\n"
-    );
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), PRINTED);
+    let read = fs::read_to_string(directory.join("read.csv")).unwrap();
+    assert_eq!(read, ROWS);
+    // The same columns as pyarrow writes them when asked for `DELTA_BYTE_ARRAY`.
+    let delta = fs::read(Path::new(FIXTURES).join("decimals_delta.parquet")).unwrap();
+    fs::write(directory.join("decimals.parquet"), delta).unwrap();
+    fs::remove_file(directory.join("read.csv")).unwrap();
+    let ran = Command::new(&executable)
+        .current_dir(&*directory)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), PRINTED);
     let read = fs::read_to_string(directory.join("read.csv")).unwrap();
     assert_eq!(read, ROWS);
 }

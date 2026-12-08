@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `DataFrame.read_parquet` reads a decimal column stored as bytes in
+  `DELTA_BYTE_ARRAY`, which pyarrow writes when asked, where it said the encoding was not
+  read yet.
 - Fixed: `DataFrame.read_csv` skips a line of only spaces and tabs, as pandas does, where it
   read one as a row whose first cell was the spaces.
 - Fixed: `DataFrame.read_csv` raises `ValueError` for a quote never closed, with pandas'
