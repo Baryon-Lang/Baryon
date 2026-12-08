@@ -22,7 +22,9 @@
 //! - **`dict[K, V]`** is one pointer to a table the runtime allocates and owns, or null while the
 //!   dict is empty (decision 0035). The table's own layout is the runtime's business, so it can
 //!   change without touching any other stage.
-//! - **`T | None`** is a `T` followed by a one-byte flag, as a record.
+//! - **`T | None`** is a `T` followed by a one-byte flag, as a record. When `T` is a struct that
+//!   [holds itself](crate::holds_itself) (decision 0076), it is instead one pointer to a `T` on
+//!   the heap, null for `None`, so the struct has a size.
 //! - **Enums** are the smallest unsigned integer that numbers their variants.
 //! - **A union** `A | B | C` (decision 0032) is a tag, the smallest unsigned integer that
 //!   numbers its members, followed by room for its largest member, aligned for its most aligned
@@ -237,6 +239,9 @@ impl<'db> Layouter<'_, 'db> {
             TypeKind::Tuple(items) => {
                 let fields = self.all(items)?;
                 Ok(Layout::record(fields).ok_or(too_large)?.layout())
+            }
+            TypeKind::Optional(value) if crate::holds_itself(self.db, *value, self.declared) => {
+                Ok(WORD)
             }
             TypeKind::Optional(value) => {
                 let flag = primitive_layout(Primitive::Bool);
