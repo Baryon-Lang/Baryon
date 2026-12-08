@@ -9,6 +9,13 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: an integer array in `prange(..., accumulate=a)` totals exactly. Subtracting from an
+  unsigned array, `a[i] -= 1`, wrapped each chunk's change below zero and panicked with an
+  integer overflow in both builds, and a signed array's running change could not pass its
+  type's range. Each chunk now keeps its changes in the signed type one width wider, so only a
+  total outside the element's type is an overflow, reported at the loop. Found by Neon's bug
+  scan
+  ([Parallel loops](docs/reference/parallel-loops.md#adding-into-shared-arrays), roadmap 1.9.193).
 - Fixed: a compound assignment that reads one element of the array it changes, such as
   `a /= a[0]` to normalise a vector, reads it before the array changes. It read the element
   again after changing it, so `a /= a[0]` on `[2.0, 4.0, 6.0]` gave `[1. 4. 6.]`. Found by

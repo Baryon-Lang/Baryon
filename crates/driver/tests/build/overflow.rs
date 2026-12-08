@@ -261,3 +261,83 @@ def main():
         "panic: integer overflow in `+`\n  --> main.byn:8:9\n"
     );
 }
+
+/// Adds into accumulated arrays: a `u64` array only subtracted from, a `u8` array whose total
+/// stays in range, an `i8` array whose running change passes 127 while its total fits, and one
+/// whose total does not.
+const ACCUMULATED: &str = "\
+def unsigned() -> None:
+    a: Array[u64, 1] = Array.zeros(2, dtype=u64)
+    a[0] = 1000
+    a[1] = 1000
+    for i in prange(100, accumulate=a):
+        a[0] -= 1
+        a[1] += 2
+        a[1] -= 1
+    b: Array[u8, 1] = Array.zeros(1, dtype=u8)
+    b[0] = 250
+    for i in prange(500, accumulate=b):
+        if i < 250:
+            b[0] -= 1
+        else:
+            b[0] += 1
+    print(a[0], a[1], b[0])
+
+
+def signed() -> None:
+    c: Array[i8, 1] = Array.zeros(1, dtype=i8)
+    c[0] = -100
+    for i in prange(1, accumulate=c):
+        for k in range(200):
+            c[0] += 1
+    print(c[0])
+    for i in prange(1, accumulate=c):
+        for k in range(200):
+            c[0] += 1
+    print(c[0])
+
+
+def main():
+    unsigned()
+    signed()
+";
+
+/// An integer array listed in `accumulate=` totals exactly: subtracting from an unsigned array
+/// is allowed, a chunk's running change may pass the type's range, and only a result outside
+/// the type overflows, at the loop, in debug and release builds alike.
+#[test]
+fn accumulated_arrays_check_only_the_true_result() {
+    let directory = package("overflow-accumulate", &[("main.byn", ACCUMULATED)]).unwrap();
+    for arguments in [&["run"][..], &["run", "--release"]] {
+        let ran = baryon(arguments, &directory).unwrap();
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), "900 1100 250\n100\n");
+        assert_eq!(ran.status.code(), Some(101), "{}", stderr(&ran));
+        assert_eq!(
+            panic_report(&ran),
+            "panic: integer overflow in `+`\n  --> main.byn:26:5\n"
+        );
+    }
+}
+
+/// A total outside an unsigned array's type is reported at the loop, in both builds: the
+/// runtime checks each result as it adds the chunks' changes into the array.
+#[test]
+fn an_accumulated_total_out_of_range_panics() {
+    let program = "\
+def main():
+    b: Array[u8, 1] = Array.zeros(1, dtype=u8)
+    b[0] = 200
+    for i in prange(60, accumulate=b):
+        b[0] += 1
+    print(b[0])
+";
+    let directory = package("overflow-accumulate-range", &[("main.byn", program)]).unwrap();
+    for arguments in [&["run"][..], &["run", "--release"]] {
+        let ran = baryon(arguments, &directory).unwrap();
+        assert_eq!(ran.status.code(), Some(101), "{}", stderr(&ran));
+        assert_eq!(
+            panic_report(&ran),
+            "panic: integer overflow in `+`\n  --> main.byn:4:5\n"
+        );
+    }
+}
