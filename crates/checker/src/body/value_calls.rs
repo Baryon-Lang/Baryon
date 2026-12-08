@@ -32,27 +32,14 @@ impl<'db> Body<'db> {
         match ty.kind(self.db) {
             TypeKind::Callable {
                 parameters,
+                modes,
                 returns,
-                ..
             } => {
+                let signature = value_signature(parameters, modes, *returns);
                 if let Some(star) = self.starred(arguments) {
-                    let (parameters, returns) = (parameters.clone(), *returns);
-                    return self.spread_call(node, callee, (&parameters, returns), arguments, star);
+                    return self.spread_call(node, callee, &signature, arguments, star);
                 }
-                let signature = Signature {
-                    type_parameters: Vec::new(),
-                    parameters: parameters
-                        .iter()
-                        .enumerate()
-                        .map(|(index, &ty)| Parameter {
-                            name: format!("argument {}", index + 1),
-                            ty,
-                            mode: Mode::Borrow,
-                            default: false,
-                        })
-                        .collect(),
-                    returns: *returns,
-                };
+                // Each argument is checked by its mode, as a direct call's is (decision 0077).
                 self.check_call(node, callee, &signature, None, Callee::Value, arguments)
             }
             TypeKind::Struct(_) => self.called_struct((node, function), callee, ty, arguments),
@@ -76,5 +63,29 @@ impl<'db> Body<'db> {
             ty.kind(self.db),
             TypeKind::Primitive(_) | TypeKind::Str | TypeKind::None
         )
+    }
+}
+
+/// The signature a call through a `Callable` value checks its arguments against: its
+/// `parameters` with their `modes`, named by position since a `Callable` names none.
+pub(super) fn value_signature<'db>(
+    parameters: &[Type<'db>],
+    modes: &[Mode],
+    returns: Type<'db>,
+) -> Signature<'db> {
+    Signature {
+        type_parameters: Vec::new(),
+        parameters: parameters
+            .iter()
+            .zip(modes)
+            .enumerate()
+            .map(|(index, (&ty, &mode))| Parameter {
+                name: format!("argument {}", index + 1),
+                ty,
+                mode,
+                default: false,
+            })
+            .collect(),
+        returns,
     }
 }

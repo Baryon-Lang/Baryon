@@ -345,3 +345,45 @@ def match_capture_show(v: ITEM | None):
 def match_capture():
     match_capture_show(make(4))
     match_capture_show(None)
+
+
+# site: callable_moves
+# A function taking its argument `Owned`, passed as a `Callable` and held in a local
+# (decision 0077): each call moves a new value or a variable into it.
+def callable_moves_keep(x: Owned[ITEM]):
+    show(x)
+
+
+def callable_moves_apply(f: Callable[[Owned[ITEM]], None], x: Owned[ITEM]):
+    f(x)
+
+
+def callable_moves():
+    callable_moves_apply(callable_moves_keep, NEW1)
+    a = NEW2
+    callable_moves_apply(callable_moves_keep, a)
+    k = callable_moves_keep
+    b = NEW3
+    k(b)
+    k(NEW1)
+
+
+# site: callable_changes
+# A function giving its `InOut` argument a new value, passed as a `Callable` and held in a
+# local (decision 0077): the caller's variable holds the new value, and the old one is freed.
+def callable_changes_set(x: InOut[ITEM]):
+    x = NEW3
+
+
+def callable_changes_apply(f: Callable[[InOut[ITEM]], None], x: InOut[ITEM]):
+    f(x)
+
+
+def callable_changes():
+    a = NEW1
+    callable_changes_apply(callable_changes_set, a)
+    show(a)
+    k = callable_changes_set
+    b = NEW2
+    k(b)
+    show(b)

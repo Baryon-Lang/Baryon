@@ -4,7 +4,7 @@
 
 use crate::builder::Builder;
 use crate::frames::erase;
-use mir::{Argument, Callee, Operand, Place, Rvalue, TerminatorKind};
+use mir::{Argument, Operand, Place, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Declaration, Item, Mode, Type, TypeKind};
 
@@ -407,25 +407,6 @@ impl<'db> Builder<'db> {
                 _ => None,
             }
         })
-    }
-
-    /// A call of a `Callable` value, such as the parameter `derivative` in
-    /// `derivative(t, state)`, into `place`. Each argument is borrowed, the mode a `Callable`
-    /// gives every parameter. Monomorphization turns it into a direct call of the function the
-    /// instance received (decision 0026), or the function a local holds (roadmap 1.9.43). A
-    /// function that can raise gets the call's error edge, as a direct call of it does. A
-    /// `*args` argument is an [`Argument::Spread`] of its tuple.
-    fn value_call(&mut self, place: Place, arguments: &[NodeId], node: NodeId) {
-        let Some(function) = self.tree.child(node, Role::Function) else {
-            return self.unsupported(node, "this call");
-        };
-        let callee = self.operand(function);
-        let mut passed = Vec::with_capacity(arguments.len());
-        for &argument in arguments {
-            self.pass_to_value(argument, &mut passed);
-        }
-        // A function that raises raises through the call, as any call of it does.
-        self.raising_callee(Callee::Value(callee), passed, place, node);
     }
 
     /// A place holding `argument` as the parameter type `ty`, to borrow. An argument that
