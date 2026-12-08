@@ -27,7 +27,7 @@ import sys
 import tempfile
 import time
 
-GENERATORS = ("ownership", "control_flow", "struct_modes", "arrays")
+GENERATORS = ("ownership", "control_flow", "struct_modes", "arrays", "features")
 """The generator modules, each a file in this directory, in the order a run takes them."""
 
 VALGRIND = ["valgrind", "--quiet", "--error-exitcode=42"]
@@ -125,32 +125,41 @@ def check(module, seed, work, settings):
             return f"the {mode} program hung"
         write(os.path.join(work, f"{mode}.out"), program.stdout)
         write(os.path.join(work, f"{mode}.err"), program.stderr)
-        failure = compare(mode, program, twin, expect_panic)
+        failure = compare(module, mode, program, twin, expect_panic)
         if failure is not None:
             return failure
     return None
 
 
-def compare(mode, program, twin, expect_panic):
+def compare(module, mode, program, twin, expect_panic):
     """The way the `mode` build's run differs from the twin's, or `None` when it does not.
 
     A twin that raised, where the generator allows it, means the Baryon program must panic
-    after printing what the twin printed, or a first part of it.
+    after printing what the twin printed, or a first part of it. A generator may also define
+    `normalize(output)`, applied to both outputs before they are compared, and
+    `check(output, twin_errors)`, which returns what else is wrong with the program's output,
+    given the twin's standard error, or `None`.
     """
+    normalize = getattr(module, "normalize", lambda output: output)
+    got, expected = normalize(program.stdout), normalize(twin.stdout)
     if program.returncode == MEMORY_ERROR:
         lines = program.stderr.strip().splitlines()
         found = " / ".join(lines[:3])
         return f"Valgrind found a memory error or a leak in the {mode} program: {found}"
     if expect_panic:
-        if program.returncode == PANIC and twin.stdout.startswith(program.stdout):
+        if program.returncode == PANIC and expected.startswith(got):
             return None
         return f"the twin raised, but the {mode} program exited with {program.returncode}"
     if program.returncode != 0:
         lines = program.stderr.strip().splitlines()
         return f"the {mode} program exited with {program.returncode}: {' / '.join(lines[:2])}"
-    if program.stdout != twin.stdout:
-        difference = first_difference(program.stdout, twin.stdout)
+    if got != expected:
+        difference = first_difference(got, expected)
         return f"the {mode} program printed something else: {difference}"
+    extra = getattr(module, "check", None)
+    problem = extra(program.stdout, twin.stderr) if extra else None
+    if problem is not None:
+        return f"the {mode} program: {problem}"
     return None
 
 

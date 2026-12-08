@@ -68,6 +68,10 @@ jobs:
           FIRST: ${{ inputs.first }}
           COUNT: ${{ inputs.count || '200' }}
         run: |
+          if [[ ! $COUNT =~ ^[0-9]+$ || ! ${FIRST:-0} =~ ^[0-9]+$ ]]; then
+            echo "::error::first and count must be whole numbers"
+            exit 1
+          fi
           first=${FIRST:-$(( GITHUB_RUN_NUMBER * COUNT ))}
           echo "range=$first:$(( first + COUNT ))" >> "$GITHUB_OUTPUT"
           echo "Seeds $first to $(( first + COUNT - 1 )) of each generator."
