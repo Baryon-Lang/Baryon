@@ -130,7 +130,11 @@ def rel_entr(x: f64, y: f64) -> f64:
     if isnan(x) or isnan(y):
         return nan
     if x > 0.0 and y > 0.0:
-        return x * log(x / y)
+        ratio = x / y
+        if ratio > 1.0e-290 and ratio < 1.0e290:
+            return x * log(ratio)
+        # x / y overflows, underflows or is subnormal: the logarithms apart (roadmap 1.9.201).
+        return x * (log(x) - log(y))
     if x == 0.0 and y >= 0.0:
         return 0.0
     return inf

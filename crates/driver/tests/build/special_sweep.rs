@@ -260,3 +260,29 @@ def main():
         ],
     )
 }
+
+/// `rel_entr(x, y)` where x / y leaves the range of `f64` (roadmap 1.9.201): x log(x / y)
+/// overflowed to ±∞ or lost digits to a subnormal quotient.
+#[test]
+fn rel_entr_far_apart() -> io::Result<()> {
+    let program = "\
+from special import rel_entr
+
+
+def main():
+    print(rel_entr(1e160, 1e-160))
+    print(rel_entr(5.730365626947376e-153, 1.138945428794399e+178))
+    print(rel_entr(7.780846218444046e-175, 4.1401104741259236e+148))
+    print(rel_entr(0.5, 0.25))
+";
+    matches(
+        "special-sweep-rel-entr",
+        program,
+        &[
+            (7.368_272_297_580_946e162, 1e-14),
+            (-4.358_172_212_116_042e-150, 1e-14),
+            (-5.781_978_278_284_012e-172, 1e-14),
+            (0.346_573_590_279_972_64, 1e-15),
+        ],
+    )
+}
