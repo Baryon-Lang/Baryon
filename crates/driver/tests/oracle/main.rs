@@ -6,6 +6,7 @@
 //! suite's `KNOWN` slice and verified through [`known::assert_oracle_results`].
 
 mod arrays;
+mod fft_stats;
 mod fits;
 mod harness;
 mod hdf5;
