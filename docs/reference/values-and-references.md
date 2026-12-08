@@ -403,7 +403,9 @@ Common Python idioms the rule rejects, each with a rewrite that keeps Python's m
 result is as if `value` were computed in full before `target` changes. On arrays, the compiler
 writes the result in place, with no temporary array, when every read of `target` in `value` is at
 the same index being written, which is the common case. Otherwise it computes `value` into a
-temporary array first. NumPy behaves the same way.
+temporary array first. NumPy behaves the same way. A single element of `target` that `value`
+reads, such as `a[0]` in `a /= a[0]`, is read once before any element changes, so
+`a = Array([2.0, 4.0, 6.0]); a /= a[0]` gives `[1. 2. 3.]`.
 
 ## Loops over collections
 

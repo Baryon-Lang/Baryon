@@ -146,6 +146,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "special",
     "special_airy",
     "special_bessel_complex",
+    "special_bessel_far",
     "special_bessel_hankel",
     "special_bessel_ik",
     "special_bessel_jy",

@@ -1,0 +1,575 @@
+{
+  "cases": {
+    "alg_args": {
+      "error": 9.904967527918062e-12,
+      "error_hex": "4381174200c8a53d",
+      "kind": "ok",
+      "mpmath": 1.2015314339225178,
+      "mpmath_hex": "dd025d067939f33f",
+      "value": 1.2015314339225176,
+      "value_hex": "dc025d067939f33f"
+    },
+    "alg_log_0_0": {
+      "error": 1.4410694859634532e-13,
+      "error_hex": "000000000048443d",
+      "kind": "ok",
+      "mpmath": -1.1945039971356015,
+      "mpmath_hex": "0f382a39b01cf3bf",
+      "value": -1.1945039971356013,
+      "value_hex": "0e382a39b01cf3bf"
+    },
+    "alg_log_neg8_pos3": {
+      "error": 3.9084741929166327e-13,
+      "error_hex": "f2db3194e1805b3d",
+      "kind": "ok",
+      "mpmath": -22.626019944409155,
+      "mpmath_hex": "8de1d3d742a036c0",
+      "value": -22.62601994440915,
+      "value_hex": "8ce1d3d742a036c0"
+    },
+    "alg_log_rev": {
+      "error": 1.21189872995326e-12,
+      "error_hex": "c56a6f1be851753d",
+      "kind": "ok",
+      "mpmath": 9.37311788411026,
+      "mpmath_hex": "d19cab4e09bf2240",
+      "value": 9.373117884110254,
+      "value_hex": "ce9cab4e09bf2240"
+    },
+    "alg_loga_0_neg5": {
+      "error": 1.5176907345869326e-13,
+      "error_hex": "109ad1a00e5c453d",
+      "kind": "ok",
+      "mpmath": 0.22897297367424568,
+      "mpmath_hex": "faa3cc84fc4ecd3f",
+      "value": 0.22897297367424552,
+      "value_hex": "f4a3cc84fc4ecd3f"
+    },
+    "alg_loga_rev": {
+      "error": 7.561994300700156e-13,
+      "error_hex": "4ab05d2b3d9b6a3d",
+      "kind": "ok",
+      "mpmath": 13.472597260439212,
+      "mpmath_hex": "fe87a344f8f12a40",
+      "value": 13.472597260439201,
+      "value_hex": "f887a344f8f12a40"
+    },
+    "alg_logb_neg5_0": {
+      "error": 1.5285235795556334e-13,
+      "error_hex": "a3ba042a1683453d",
+      "kind": "ok",
+      "mpmath": 0.2534048172154805,
+      "mpmath_hex": "dbb7a5d6c837d03f",
+      "value": 0.2534048172154808,
+      "value_hex": "e0b7a5d6c837d03f"
+    },
+    "alg_logb_rev": {
+      "error": 2.088166837526966e-13,
+      "error_hex": "027835f669634d3d",
+      "kind": "ok",
+      "mpmath": -1.7516130483487744,
+      "mpmath_hex": "477a5e679b06fcbf",
+      "value": -1.7516130483487742,
+      "value_hex": "467a5e679b06fcbf"
+    },
+    "alg_maxp1_0": {
+      "error": 1.354204745614756e-14,
+      "error_hex": "97772178757e0e3d",
+      "kind": "ok",
+      "mpmath": 1.9634954084936207,
+      "mpmath_hex": "5e3855297a6aff3f",
+      "value": 1.9634954084936216,
+      "value_hex": "623855297a6aff3f"
+    },
+    "alg_neg75_pos25": {
+      "error": 1.5831780331154732e-13,
+      "error_hex": "000000000048463d",
+      "kind": "ok",
+      "mpmath": 4.702977934163251,
+      "mpmath_hex": "c9299472d9cf1240",
+      "value": 4.702977934163251,
+      "value_hex": "c9299472d9cf1240"
+    },
+    "alg_neg9_neg9": {
+      "error": 2.8862784217973803e-11,
+      "error_hex": "2a42b9c926bcbf3d",
+      "kind": "ok",
+      "mpmath": 12.196770380129468,
+      "mpmath_hex": "82f45616bf642840",
+      "value": 12.196770380129472,
+      "value_hex": "84f45616bf642840"
+    },
+    "alg_rev_asym": {
+      "error": 1.4119248779808822e-13,
+      "error_hex": "bd5d01d8fede433d",
+      "kind": "ok",
+      "mpmath": -4.787214148065765,
+      "mpmath_hex": "589033771b2613c0",
+      "value": -4.787214148065764,
+      "value_hex": "579033771b2613c0"
+    },
+    "cauchy_asym": {
+      "error": 7.993605777301127e-15,
+      "error_hex": "000000000000023d",
+      "kind": "ok",
+      "mpmath": 3.784889168294511,
+      "mpmath_hex": "fd79e6f873470e40",
+      "value": 3.784889168294512,
+      "value_hex": "ff79e6f873470e40"
+    },
+    "cauchy_lorentz": {
+      "error": 1.224699621990209e-10,
+      "error_hex": "00df2c5a07d5e03d",
+      "kind": "ok",
+      "mpmath": -1.193518935936725,
+      "mpmath_hex": "4a14d04fa718f3bf",
+      "value": -1.1935189359367249,
+      "value_hex": "4914d04fa718f3bf"
+    },
+    "cauchy_maxp1_0": {
+      "error": 4.440892098500626e-16,
+      "error_hex": "000000000000c03c",
+      "kind": "ok",
+      "mpmath": 4.0,
+      "mpmath_hex": "0000000000001040",
+      "value": 3.9999999999999987,
+      "value_hex": "fdffffffffff0f40"
+    },
+    "cauchy_near_end": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 13.815509557963773,
+      "mpmath_hex": "450f02788aa12b40",
+      "value": 13.815509557990529,
+      "value_hex": "1b4a02788aa12b40"
+    },
+    "cauchy_outside_left": {
+      "error": 6.7151661890825925e-09,
+      "error_hex": "1f6f263f67d73c3e",
+      "kind": "ok",
+      "mpmath": 1.0986122886681098,
+      "mpmath_hex": "0b03ad7aea93f13f",
+      "value": 1.098612288668111,
+      "value_hex": "1003ad7aea93f13f"
+    },
+    "cauchy_outside_right": {
+      "error": 4.547550297540955e-14,
+      "error_hex": "77de15eeb599293d",
+      "kind": "ok",
+      "mpmath": -0.770640594149767,
+      "mpmath_hex": "f9fb9a7616a9e8bf",
+      "value": -0.7706405941497669,
+      "value_hex": "f8fb9a7616a9e8bf"
+    },
+    "cauchy_rev_inside": {
+      "error": 7.993605777301127e-15,
+      "error_hex": "000000000000023d",
+      "kind": "ok",
+      "mpmath": -3.784889168294511,
+      "mpmath_hex": "fd79e6f873470ec0",
+      "value": -3.784889168294512,
+      "value_hex": "ff79e6f873470ec0"
+    },
+    "cauchy_sym_default": {
+      "error": 7.273434969752738e-13,
+      "error_hex": "83c6f4ea5397693d",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 2.220446049250313e-16,
+      "value_hex": "000000000000b03c"
+    },
+    "cos_fin_zero_wvar": {
+      "error": 2.9605947323337504e-14,
+      "error_hex": "aaaaaaaaaaaa203d",
+      "kind": "ok",
+      "mpmath": 2.6666666666666665,
+      "mpmath_hex": "5555555555550540",
+      "value": 2.666666666666666,
+      "value_hex": "5455555555550540"
+    },
+    "cos_high_freq": {
+      "error": 9.817189231345872e-10,
+      "error_hex": "a0867d3ea5dd103e",
+      "kind": "ok",
+      "mpmath": 0.00019430980047857574,
+      "mpmath_hex": "f9b7087af477293f",
+      "value": 0.00019430980047748642,
+      "value_hex": "fc1a087af477293f"
+    },
+    "cos_maxp1_1_vs_50": {
+      "error": 5.88590924348349e-10,
+      "error_hex": "407f0cef4c39043e",
+      "kind": "ok",
+      "mpmath": -0.0018483352565890265,
+      "mpmath_hex": "5c78a9de7a485ebf",
+      "value": -0.0018483352565890308,
+      "value_hex": "7078a9de7a485ebf"
+    },
+    "cos_neg_wvar": {
+      "error": 9.254552480087651e-16,
+      "error_hex": "50cd0db6e8abd03c",
+      "kind": "ok",
+      "mpmath": -0.2282606068472249,
+      "mpmath_hex": "6bddafc0a437cdbf",
+      "value": -0.22826060684722485,
+      "value_hex": "69ddafc0a437cdbf"
+    },
+    "cos_rev_neg_wvar": {
+      "error": 9.254552480087651e-16,
+      "error_hex": "50cd0db6e8abd03c",
+      "kind": "ok",
+      "mpmath": 0.2282606068472249,
+      "mpmath_hex": "6bddafc0a437cd3f",
+      "value": 0.22826060684722485,
+      "value_hex": "69ddafc0a437cd3f"
+    },
+    "cos_tiny_wvar": {
+      "error": 2.4216085799127817e-14,
+      "error_hex": "6e46b2bfcf431b3d",
+      "kind": "ok",
+      "mpmath": 2.18119109962648,
+      "mpmath_hex": "adc6b95114730140",
+      "value": 2.18119109962648,
+      "value_hex": "adc6b95114730140"
+    },
+    "eq_alg": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    },
+    "eq_cauchy": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    },
+    "eq_cos": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    },
+    "eq_sin": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    },
+    "err_alg_epsneg": {
+      "error": 1.96397292215555e-16,
+      "error_hex": "e86eecfac74dac3c",
+      "kind": "warning",
+      "message": "The occurrence of roundoff error is detected, which prevents \n  the requested tolerance from being achieved.  The error may be \n  underestimated.",
+      "value": 0.1227184630308513,
+      "value_hex": "5e3855297a6abf3f"
+    },
+    "err_qawc_lim1": {
+      "error": 8.680860475085428e-05,
+      "error_hex": "00204279a0c1163f",
+      "kind": "warning",
+      "message": "The maximum number of subdivisions (1) has been achieved.\n  If increasing the limit yields no improvement it is advised to analyze \n  the integrand in order to determine the difficulties.  If the position of a \n  local difficulty can be determined (singularity, discontinuity) one will \n  probably gain from splitting up the interval and calling the integrator \n  on the subranges.  Perhaps a special-purpose integrator should be used.",
+      "value": -0.9199517885827583,
+      "value_hex": "4782bbbb3e70edbf"
+    },
+    "err_qawc_sym_zero": {
+      "error": 7.695479593116615e-15,
+      "error_hex": "407d33572454013d",
+      "kind": "warning",
+      "message": "The maximum number of subdivisions (50) has been achieved.\n  If increasing the limit yields no improvement it is advised to analyze \n  the integrand in order to determine the difficulties.  If the position of a \n  local difficulty can be determined (singularity, discontinuity) one will \n  probably gain from splitting up the interval and calling the integrator \n  on the subranges.  Perhaps a special-purpose integrator should be used.",
+      "value": 3.0010716134398763e-16,
+      "value_hex": "0000000000a0b53c"
+    },
+    "err_qawf_cycle": {
+      "error": 9.635014395089683e-07,
+      "error_hex": "af183f09352ab03e",
+      "kind": "warning",
+      "message": "Bad integrand behavior occurs within one or more of the cycles.\n  Location and type of the difficulty involved can be determined from \n  the vector info['ierlist'] obtained with full_output=1.",
+      "value": 0.003336448989127403,
+      "value_hex": "aedd60690a556b3f"
+    },
+    "err_qawf_limlst": {
+      "error": 0.02482951853278092,
+      "error_hex": "3e7d4bc8e86c993f",
+      "kind": "warning",
+      "message": "The maximum number of cycles allowed has been achieved., e.e.\n  of subintervals (a+(k-1)c, a+kc) where c = (2*int(abs(omega)+1))\n  *pi/abs(omega), for k = 1, 2, ..., lst.  One can allow more cycles by increasing the value of limlst.  Look at info['ierlst'] with full_output=1.",
+      "value": -0.04922862719738073,
+      "value_hex": "9df0ad9f7e34a9bf"
+    },
+    "err_qawf_slow_eps14": {
+      "error": 1.5832674864761996e-13,
+      "error_hex": "26df93815248463d",
+      "kind": "warning",
+      "message": "Bad integrand behavior occurs within one or more of the cycles.\n  Location and type of the difficulty involved can be determined from \n  the vector info['ierlist'] obtained with full_output=1.",
+      "value": 0.1445453030373325,
+      "value_hex": "f1f9aae27580c23f"
+    },
+    "err_qawo_lim1": {
+      "error": 3.630443964726675e-05,
+      "error_hex": "a0a9410cb308033f",
+      "kind": "warning",
+      "message": "The maximum number of subdivisions (1) has been achieved.\n  If increasing the limit yields no improvement it is advised to analyze \n  the integrand in order to determine the difficulties.  If the position of a \n  local difficulty can be determined (singularity, discontinuity) one will \n  probably gain from splitting up the interval and calling the integrator \n  on the subranges.  Perhaps a special-purpose integrator should be used.",
+      "value": 0.008997642955375753,
+      "value_hex": "8119e0315b6d823f"
+    },
+    "err_qaws_lim2": {
+      "error": 0.0016592069488530654,
+      "error_hex": "d0a449e5372f5b3f",
+      "kind": "warning",
+      "message": "The maximum number of subdivisions (2) has been achieved.\n  If increasing the limit yields no improvement it is advised to analyze \n  the integrand in order to determine the difficulties.  If the position of a \n  local difficulty can be determined (singularity, discontinuity) one will \n  probably gain from splitting up the interval and calling the integrator \n  on the subranges.  Perhaps a special-purpose integrator should be used.",
+      "value": -0.041853515097718536,
+      "value_hex": "d47a22edd26da5bf"
+    },
+    "panic_alg_eq_neg1": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "The input is invalid."
+    },
+    "panic_alg_limit_1": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "The input is invalid."
+    },
+    "panic_alg_lt_neg1": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "wvar parameters (alpha, beta) must both be >= -1."
+    },
+    "panic_cauchy_at_a": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Parameter 'wvar' must not equal integration limits 'a' or 'b'."
+    },
+    "panic_cauchy_at_b": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Parameter 'wvar' must not equal integration limits 'a' or 'b'."
+    },
+    "panic_cauchy_inf": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Cannot integrate with this weight over an infinite interval."
+    },
+    "panic_cauchy_limit_0_fast": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "The input is invalid."
+    },
+    "panic_cauchy_limit_0_sub": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "The input is invalid."
+    },
+    "panic_cos_full_inf": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Cannot integrate with this weight from -Inf to +Inf."
+    },
+    "panic_cos_limit_0": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "The input is invalid."
+    },
+    "panic_cos_maxp1_0": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Chebyshev moment limit maxp1 must be >=1."
+    },
+    "panic_cos_tight": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and 50*(machine epsilon)."
+    },
+    "panic_qawf_epsabs0": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Sine or cosine weighted integrals with infinite domain must have 'epsabs'>0."
+    },
+    "panic_sin_inf_limit_0": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Cycle limit limlst must be >=3."
+    },
+    "panic_sin_limlst_2": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Cycle limit limlst must be >=3."
+    },
+    "qawf_cos_neg_inf_neg_wvar": {
+      "error": 6.836221828456327e-09,
+      "error_hex": "00a44461815c3d3e",
+      "kind": "ok",
+      "mpmath": -0.15372524985419972,
+      "mpmath_hex": "52bb58dc44adc3bf",
+      "value": -0.1537252498336734,
+      "value_hex": "7f724ddc44adc3bf"
+    },
+    "qawf_cos_neg_inf_pos_b": {
+      "error": 1.2416291045905629e-08,
+      "error_hex": "9e41d29deda94a3e",
+      "kind": "ok",
+      "mpmath": 0.07204802572033436,
+      "mpmath_hex": "dccf354abd71b23f",
+      "value": 0.0720480257537814,
+      "value_hex": "5d965a4abd71b23f"
+    },
+    "qawf_cos_pos_inf": {
+      "error": 3.6058514530715722e-09,
+      "error_hex": "004055e859f92e3e",
+      "kind": "ok",
+      "mpmath": 0.03076820836964418,
+      "mpmath_hex": "d408d182b3819f3f",
+      "value": 0.030768208356556158,
+      "value_hex": "06799782b3819f3f"
+    },
+    "qawf_cos_rev_pos_inf": {
+      "error": 3.6058514530715722e-09,
+      "error_hex": "004055e859f92e3e",
+      "kind": "ok",
+      "mpmath": -0.03076820836964418,
+      "mpmath_hex": "d408d182b3819fbf",
+      "value": -0.030768208356556158,
+      "value_hex": "06799782b3819fbf"
+    },
+    "qawf_cos_zero_wvar_card76_neg": {
+      "error": 3.64686968122708e-11,
+      "error_hex": "f2196646830cc43d",
+      "kind": "ok",
+      "mpmath": 0.5880026035475675,
+      "mpmath_hex": "956306d6ead0e23f",
+      "value": 0.5880026035475676,
+      "value_hex": "966306d6ead0e23f"
+    },
+    "qawf_cos_zero_wvar_card76_pos": {
+      "error": 4.110950821070726e-10,
+      "error_hex": "c06f99a80f40fc3d",
+      "kind": "ok",
+      "mpmath": 0.4636476090008061,
+      "mpmath_hex": "4fbb610567acdd3f",
+      "value": 0.4636476090008061,
+      "value_hex": "4fbb610567acdd3f"
+    },
+    "qawf_sin_neg_a_pos_inf": {
+      "error": 1.4274445698236968e-08,
+      "error_hex": "86b89ea275a74e3e",
+      "kind": "ok",
+      "mpmath": -0.13890551664457693,
+      "mpmath_hex": "f7789ceda7c7c1bf",
+      "value": -0.13890551664369744,
+      "value_hex": "30fd9beda7c7c1bf"
+    },
+    "qawf_sin_neg_inf_neg_wvar": {
+      "error": 6.795302445998196e-09,
+      "error_hex": "00c80499832f3d3e",
+      "kind": "ok",
+      "mpmath": -0.09545265130652847,
+      "mpmath_hex": "7893adbf956fb8bf",
+      "value": -0.09545265128398482,
+      "value_hex": "ffc994bf956fb8bf"
+    },
+    "qawf_sin_pos_inf_neg_wvar": {
+      "error": 5.448232668218606e-09,
+      "error_hex": "00a7d4296566373e",
+      "kind": "ok",
+      "mpmath": 0.10810709964458566,
+      "mpmath_hex": "515c7029e8acbb3f",
+      "value": 0.10810709962101257,
+      "value_hex": "15715629e8acbb3f"
+    },
+    "qawf_sin_rev_neg_inf": {
+      "error": 4.920402148142406e-09,
+      "error_hex": "80837e140a22353e",
+      "kind": "ok",
+      "mpmath": 0.15299908259915487,
+      "mpmath_hex": "6d6a0a547995c33f",
+      "value": 0.15299908258980874,
+      "value_hex": "134705547995c33f"
+    },
+    "qawf_sin_zero_wvar_neg": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    },
+    "qawf_sin_zero_wvar_pos": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    },
+    "qawf_slow_inv_1px": {
+      "error": 1.4379569476575066e-08,
+      "error_hex": "c040e47d40e14e3e",
+      "kind": "ok",
+      "mpmath": 0.14454530303733243,
+      "mpmath_hex": "eef9aae27580c23f",
+      "value": 0.14454530303934346,
+      "value_hex": "f514ace27580c23f"
+    },
+    "sin_fin_zero_wvar": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    },
+    "sin_high_freq": {
+      "error": 9.596258820831305e-10,
+      "error_hex": "602ef5b07a7c103e",
+      "kind": "ok",
+      "mpmath": 0.0038674379979395067,
+      "mpmath_hex": "b8fd0df79aae6f3f",
+      "value": 0.0038674379979359353,
+      "value_hex": "8ddd0df79aae6f3f"
+    },
+    "sin_neg_wvar": {
+      "error": 9.292119278975303e-16,
+      "error_hex": "9adee1d03bbdd03c",
+      "kind": "ok",
+      "mpmath": -0.2098730076902608,
+      "mpmath_hex": "bee12b641eddcabf",
+      "value": -0.20987300769026077,
+      "value_hex": "bde12b641eddcabf"
+    },
+    "sin_rev_neg_wvar": {
+      "error": 9.292119278975303e-16,
+      "error_hex": "9adee1d03bbdd03c",
+      "kind": "ok",
+      "mpmath": 0.2098730076902608,
+      "mpmath_hex": "bee12b641eddca3f",
+      "value": 0.20987300769026077,
+      "value_hex": "bde12b641eddca3f"
+    },
+    "sin_tiny_wvar": {
+      "error": 2.4542385501606213e-18,
+      "error_hex": "f872e62ce8a2463c",
+      "kind": "ok",
+      "mpmath": 0.0002210581563996336,
+      "mpmath_hex": "2993c01a7bf92c3f",
+      "value": 0.0002210581563996336,
+      "value_hex": "2993c01a7bf92c3f"
+    }
+  }
+}

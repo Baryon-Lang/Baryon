@@ -293,6 +293,7 @@ mod array_math;
 mod array_sums;
 mod arrays;
 mod axes;
+mod axis_lines;
 mod builder;
 mod calls;
 mod chosen_rows;

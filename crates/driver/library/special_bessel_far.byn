@@ -1,0 +1,72 @@
+"""The Bessel functions of real order far from where `special_bessel_steed`'s recurrences work,
+for `special`: `hankel_ik`, I and K far beyond the order by their large-argument expansions, and
+`far_order_jy` and `far_order_ik`, J, Y, I and K at an order past `MOST_STEPS` (2²⁴, roadmap
+1.9.181). At such an order every recurrence would step through the orders up to ν, but the
+function has under- or overflowed long before, and Debye's exponents say which way. Where they
+cannot tell, the value is NaN, as `SciPy` gives for most such orders.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import fabs, inf, log, nan, pi, sqrt
+
+
+def far_order_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
+    """J_ν, Y_ν, J′_ν and Y′_ν for an order past `MOST_STEPS`, where every other path would
+    step through the orders up to ν (roadmap 1.9.181): below x = ν, J_ν is about e^(−η) and Y_ν
+    about −e^η, η = ν(atanh s − s) and s = √(1 − (x/ν)²) (Debye's expansion, DLMF 10.19.3), so
+    where η is past 800 they are 0 and −∞, slopes 0 and ∞, as the true values round. Anywhere
+    else, NaN."""
+    if x < nu:
+        ratio = x / nu
+        s = sqrt((1.0 - ratio) * (1.0 + ratio))
+        eta = nu * (0.5 * log((1.0 + s) / (1.0 - s)) - s)
+        if eta > 800.0:
+            return 0.0, -inf, 0.0, inf
+    return nan, nan, nan, nan
+
+
+def far_order_ik(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
+    """I_ν, K_ν, I′_ν and K′_ν for an order past `MOST_STEPS`, as `far_order_jy`: I_ν is
+    about e^g and K_ν about e^(−g), g = ν(√(1 + z²) + log(z/(1 + √(1 + z²)))) and z = x/ν
+    (DLMF 10.41.3), each times e^(∓x) when `scaled`. Where the exponent is past ±800 they are 0
+    and ∞ or ∞ and 0; anywhere else, NaN."""
+    z = x / nu
+    root = sqrt(1.0 + z * z)
+    g = nu * (root + log(z / (1.0 + root)))
+    if scaled:
+        g -= x
+    if g < -800.0:
+        return 0.0, inf, 0.0, -inf
+    if g > 800.0:
+        return inf, 0.0, inf, 0.0
+    return nan, nan, nan, nan
+
+
+def hankel_ik(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
+    """I_ν e⁻ˣ, K_ν eˣ, I′_ν e⁻ˣ and K′_ν eˣ by the large-argument expansions (DLMF 10.40.1 to
+    10.40.4) for x from 30 and above ν²: I_ν e⁻ˣ = Σ (−1)ᵏ aₖ(ν)/xᵏ / √(2πx) and
+    K_ν eˣ = √(π/(2x)) Σ aₖ(ν)/xᵏ, and the derivatives from the same sums with
+    bₖ(ν) = aₖ₋₁(ν) (4ν² + (2k − 1)(2k + 1))/(8k) in place of aₖ(ν). I's
+    expansion leaves out a term of size e⁻²ˣ times K's, below 1e-26 of it from x = 30."""
+    mu = 4.0 * nu * nu
+    alternating = 1.0
+    plain = 1.0
+    alternating_slope = 1.0
+    plain_slope = 1.0
+    term = 1.0
+    sign = 1.0
+    for k in range(1, 80):
+        odd = 2.0 * k - 1.0
+        derivative = term * (mu + odd * (odd + 2.0)) / (8.0 * k * x)
+        term *= (mu - odd * odd) / (8.0 * k * x)
+        sign = -sign
+        alternating += sign * term
+        plain += term
+        alternating_slope += sign * derivative
+        plain_slope += derivative
+        if fabs(term) <= 1.0e-18 and fabs(derivative) <= 1.0e-18:
+            break
+    root = sqrt(2.0 * pi * x)
+    half = sqrt(pi / (2.0 * x))
+    return alternating / root, half * plain, alternating_slope / root, -half * plain_slope

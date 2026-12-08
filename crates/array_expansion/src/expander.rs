@@ -4,6 +4,7 @@ mod broadcast;
 mod calls;
 mod checks;
 mod exact;
+mod hoisted;
 mod power;
 mod summed;
 
@@ -73,6 +74,10 @@ impl<'a, 'b, 'db> Expander<'a, 'b, 'db> {
         terminator: Terminator<'db>,
     ) {
         let in_place = destination.is_view();
+        let hoisted = in_place
+            .then(|| self.hoisted(tree, leaves, destination))
+            .flatten();
+        let tree = hoisted.as_ref().unwrap_or(tree);
         let mut broadcast = Broadcast::default();
         // Each fused subexpression checks its own operands first, where its statement was.
         for (subexpression, span) in fused(tree) {

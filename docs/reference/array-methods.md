@@ -278,18 +278,23 @@ error: axis 2 is out of range for `Array[f64, 2]`, which has 2 axes
 ```
 
 A float sum along an axis has the same bits as `numpy.sum(a, axis=k)`. NumPy adds in two orders,
-and Baryon follows both. Along the last axis each line is one row in memory, and each row is
-summed by the pairwise tree of [`a.sum()`](#the-order-sum-adds-in). Along any other axis, each
-result starts at `0.0` and the elements are added one at a time from the first, which reads the
-array in row-major order. Integer sums are exact in any order, and overflow is checked as `+`
-checks it.
+and Baryon follows both. When the axis is the innermost in memory, each line is summed by the
+pairwise tree of [`a.sum()`](#the-order-sum-adds-in). Otherwise each result starts at `0.0` and
+the elements are added one at a time from the first, which reads the array in row-major order.
+The innermost axis is the one whose elements lie closest together, ignoring axes of length 1: the
+last axis of a new array, but the first of a transpose `m.T`, and the only one of length above 1
+in an `n × 1` array. A function's parameter may hold either, so the test runs with the program,
+from the strides; it costs one comparison per axis. Integer sums are exact in any order, and
+overflow is checked as `+` checks it. A sum along a tuple of axes keeps the row-major rule below.
 
 A sum along an axis of a whole-array expression, such as `((u - v) * (u - v)).sum(axis=0)`,
 adds in the same orders without storing the expression (decision 0041's amendment). Along any
 axis but the last of floats, each value is computed and added into its place. Along the last
 axis, each row is computed into a buffer one row long and summed by the pairwise tree, so each
 row keeps its bits. Either way the only memory is the result, and one row, instead of an array
-as large as the expression.
+as large as the expression. An expression's value is a new array, so its innermost axis is its
+last; one exception is a current limit: along the first axis of an `n × 1` expression, NumPy sums
+pairwise and Baryon one at a time, so the last bit can differ.
 
 `a.prod()` and `a.prod(axis=k)` start at 1 and multiply the elements one at a time from the
 first, in row-major order, along every axis: that is NumPy's order for products, floats included,
@@ -395,8 +400,9 @@ give the same bits as NumPy, because they round in the same places NumPy does:
 - `a.std()` is the square root of `a.var()`, with the same `ddof`.
 
 `var` and `std` take arrays of floats; `mean` takes integers too. The mean of an integer array
-sums the integers exactly, as `a.sum()` does, and converts the total to `f64` once, which has
-NumPy's bits while the total stays below 2⁵³. Complex arrays are not built.
+sums the integers exactly, in `i64` for elements narrower than 64 bits, so a mean of `u8`
+elements never overflows the way their `a.sum()` can, and converts the total to `f64` once,
+which has NumPy's bits while the total stays below 2⁵³. Complex arrays are not built.
 
 An empty array has no mean: `a.mean()` is NaN, 0 / 0, as NumPy's is, without NumPy's warning.
 When `n - ddof` is 0 or less, the variance divides by 0 and is infinity or NaN, again as NumPy's
