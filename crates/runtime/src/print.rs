@@ -11,7 +11,7 @@
 //!
 //! A float prints as Python's `repr` writes it: the fewest digits that read back as the same
 //! value, `.0` on a whole number, and an exponent below `1e-4` and from `1e16` up. An `f32`
-//! prints as NumPy's `str` writes a `float32`, with an exponent from `1e6` up instead.
+//! prints as `NumPy`'s `str` writes a `float32`, with an exponent from `1e6` up instead.
 //!
 //! Output goes through Rust's standard output, which holds a line until it ends and then writes
 //! it, so a program that prints many lines makes one system call per line. What is held when
@@ -124,11 +124,11 @@ pub(crate) fn float(shortest: &str) -> String {
     place(shortest, |exponent| !(-4..16).contains(&exponent))
 }
 
-/// `value` as NumPy's `str` writes an `f32` scalar, where `print` of a `numpy.float32` goes:
+/// `value` as `NumPy`'s `str` writes an `f32` scalar, where `print` of a `numpy.float32` goes:
 /// the same shortest digits as [`float`], from `shortest`, its `{:e}` form, but in exponent form
 /// when the value is below `1e-4` or from `1e6` up, so `f32(-2147483648)` prints
 /// `-2.1474836e+09`, not `-2147483600.0` with digits the value does not hold (roadmap 1.9.188).
-/// NumPy compares the value itself, so `f32(1e-4)`, just below `1e-4`, prints `1e-04`.
+/// `NumPy` compares the value itself, so `f32(1e-4)`, just below `1e-4`, prints `1e-04`.
 pub(crate) fn float32(value: f32, shortest: &str) -> String {
     let magnitude = f64::from(value.abs());
     let scientific = value != 0.0 && !(1e-4..1e6).contains(&magnitude);
@@ -252,7 +252,7 @@ mod tests {
         assert_eq!(float(&format!("{:e}", 16_777_216_f32)), "16777216.0");
     }
 
-    /// Each `f32` with the text `print(numpy.float32(value))` gives, NumPy 2.5.
+    /// Each `f32` with the text `print(numpy.float32(value))` gives, `NumPy` 2.5.
     #[test]
     fn f32_values_print_where_numpy_puts_the_point() {
         let numpy: [(f32, &str); 14] = [

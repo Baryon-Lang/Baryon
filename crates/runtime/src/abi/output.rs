@@ -60,7 +60,7 @@ pub extern "C" fn baryon_rt_print_f64(stream: i32, value: f64) {
     print::write(stream, &print::float(&shortest(value)));
 }
 
-/// Prints an `f32` with the fewest digits that read back as the same `f32`, placed as NumPy's
+/// Prints an `f32` with the fewest digits that read back as the same `f32`, placed as `NumPy`'s
 /// `str` of a `float32` places them: `0.1`, not the `0.10000000149011612` of the same value
 /// widened, and `1.234567e+06` from `1e6` up and below `1e-4`.
 ///
