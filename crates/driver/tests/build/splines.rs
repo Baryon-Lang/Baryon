@@ -264,7 +264,7 @@ fn input_that_does_not_fit_panics() {
 /// NaN from ∞ − ∞. `SciPy` 1.18.1 gives NaN for these; Baryon gives the limit.
 #[test]
 fn a_spline_at_infinity_is_its_limit() {
-    super::examples::prints(
+    prints(
         "spline-infinity",
         "\
 from interpolate import CubicSpline
