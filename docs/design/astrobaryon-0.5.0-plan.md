@@ -19,16 +19,20 @@ area.
 - **Earth orientation data ships with the release** and can be replaced by a file the user
   names, by path or in a configuration file.
 - **Name lookup works offline**, from a star catalog file, not from an online service.
-- **A small catalog is a separate download in the repository**, not built into the release.
+- **A small catalog is a separate download in the repository**, not built into the release: an
+  OpenNGC extract under its own licence
+  ([question 3](#q3-which-small-catalog-and-under-which-licence)).
 - **Large catalogs are linked, not hosted**: the documentation links each to its official
   download page, and the user reads their own copy.
 - **The lookup is catalog-agnostic.** Any table file works: the user names the columns that hold
   the name, the position and, optionally, proper motion, distance and epoch. No code path is
   written for one catalog.
 - **The documentation for pointing at a catalog is very thorough, yet clear and concise.**
+- **0.5.0 waits for the prototype**, with 0.4.x releases every two weeks until then.
+- **The scope is the list below**, and the parts it leaves for later wait until after 0.5.0.
 
-**Proposed, not yet confirmed:** the prototype's scope below, the row order, the data sources,
-and every answer recommended under [Open questions](#open-questions).
+**Decided by the chief designer's answers on 2026-12-08:** every question under
+[Open questions](#open-questions), each marked there. The row order is this plan's proposal.
 
 ## The usable prototype, as a list of things a user can do
 
@@ -60,10 +64,11 @@ and validation against data recorded from AstroPy, as the
    sets such as `Planck18`, for comoving, luminosity and angular diameter distances, the distance
    modulus, ages, lookback times and `z_at_value`.
 
-Left for after 0.5.0, in the roadmap's milestone order: world coordinate systems (3.32), FITS
-beyond images (4.2.5), tables (4.2.6), models and fitting (4.2.7), statistics and periodograms
-(4.2.9), visualization (4.2.10), data containers (4.2.15), JPL ephemeris files, catalog
-cross-matching (it needs the spatial search of 3.22), and online lookup (3.30).
+Left for after 0.5.0, in the roadmap's milestone order: world coordinate systems (3.32), the
+rest of 4.2.5 (FITS compression, writing tables, memory mapping), tables (4.2.6), models and
+fitting (4.2.7), statistics and periodograms (4.2.9), visualization (4.2.10), data
+containers (4.2.15), JPL ephemeris files, catalog cross-matching (it needs the spatial search
+of 3.22), and online lookup (3.30).
 
 ## Prerequisites and where they stand
 
@@ -88,14 +93,15 @@ Each row is done only with the five documentation rules met.
 | 1 | 4.2.1.1 Reference data for the prototype: AstroPy 8.0.2 recordings for every task in the list above | — |
 | 1 | 4.2.13 and 4.2.11 Package skeleton, documentation site and transition guide frame, for `units`, `constants`, `time`, `coordinates` and `cosmology` first | — |
 | 2 | D.36 Units syntax decision record, then 3.35 compile-time units | 3.34 |
+| 2 | 4.2.5.1 Reading FITS binary tables, the slice of 4.2.5 the name lookup needs | 3.14.3 (built) |
 | 3 | 4.2.3.1 Units and constants | 3.35 |
 | 3 | 4.2.2.1 Earth orientation data: the bundled IERS file, its reader and interpolation, the override by path or configuration, and the release step that refreshes the file | 3.31.1 |
 | 4 | 4.2.2.2 `Time` and `TimeDelta` | 4.2.3.1, 4.2.2.1 |
 | 4 | 4.2.8.1 Cosmology | 4.2.3.1 |
 | 5 | 4.2.4.1 Angles, `EarthLocation` and the observatory list | 4.2.3.1, 3.31.1 |
 | 6 | 4.2.4.2 `SkyCoord` with the core frames, transforms, separations, space motion, `AltAz`, and the Sun and Moon | 4.2.2.2, 4.2.4.1 |
-| 7 | 4.2.4.3 Catalog-agnostic name lookup | 4.2.4.2 |
-| 7 | 4.2.4.4 The small catalog: a data folder and the script that builds it | [question 3](#q3-which-small-catalog-and-under-which-licence) |
+| 7 | 4.2.4.3 Catalog-agnostic name lookup | 4.2.4.2, 4.2.5.1 |
+| 7 | 4.2.4.4 The small catalog: an OpenNGC extract (NGC, IC and Messier, with cross-names) in a data folder outside the release archive, under CC-BY-SA-4.0, and the script that builds it | 4.2.4.3 |
 | 7 | 4.2.13.1 User configuration file for data paths | [question 5](#q5-how-a-user-points-baryon-at-their-files) |
 | 8 | 4.2.12.1 Worked examples and tutorials: plan a night's observation, convert times, compute distances | every row above |
 | 8 | 4.2.14.1 Benchmarks against AstroPy: a million positions from ICRS to Galactic and to `AltAz`, a million times from UTC to TDB (slice of 4.2.14) | every row above |
@@ -110,8 +116,8 @@ time. ERFA tranche 2 is not needed for the prototype and can follow the release.
 | --- | --- | --- | --- |
 | Leap seconds | ERFA's own table in `eraDat` | ERFA's BSD-3-Clause, with its notice, as the ERFA port carries it | Inside the ERFA port |
 | Earth orientation: UT1−UTC and polar motion | IERS Rapid Service `finals2000A`, published by USNO | USNO marks it "Distribution Statement A. Approved for public release: distribution unlimited"; no other terms found | A file in the standard library, refreshed by a release step |
+| Small catalog | [OpenNGC](https://github.com/mattiaverga/OpenNGC): NGC, IC and Messier objects with their cross-names | CC-BY-SA-4.0, an exception to rule 6 for its folder ([question 3](#q3-which-small-catalog-and-under-which-licence)) | A data folder in the repository, outside the release archive |
 | Observatory list | Each observatory's own published coordinates, with the source per entry | Facts with sources; AstroPy's `sites.json` is not copied, since its repository states no licence that was found | A file in the standard library |
-| Small catalog | [Question 3](#q3-which-small-catalog-and-under-which-licence) | See the question | A data folder in the repository, outside the release archive |
 
 Every file of third-party data is listed in [`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md)
 in the pull request that adds it.
@@ -142,8 +148,8 @@ order registered, then in the small catalog, and returns the first match. The ru
   epoch for the whole file. Each mapped column says its unit, such as degrees, hours or
   sexagesimal text. Nothing else in the file is read.
 - **File formats in the prototype**: CSV and TSV (with `#` comment lines, so ECSV files read
-  too), Parquet, and fixed-width text described by byte ranges, the layout VizieR and the CDS
-  publish catalogs in. FITS binary tables and VOTable follow with 4.2.5 and 4.2.6
+  too), Parquet, fixed-width text described by byte ranges, the layout VizieR and the CDS
+  publish catalogs in, and FITS binary tables (4.2.5.1). VOTable follows with 4.2.6
   ([question 8](#q8-catalog-file-formats-in-the-prototype)).
 - **Names match as astronomers write them**: case and runs of spaces are ignored, so `m31`,
   `M 31` and `M31` are one name. A catalog prefix such as `HIP` is part of the name as the
@@ -170,14 +176,15 @@ checklist gains a step that refreshes the file before each tag.
 
 ## How "75% by 1.0.0" is measured
 
-[Question 7](#q7-what-75-percent-measures) proposes measuring it with the transition guide's
-coverage list (4.2.11): the share of the public names in the AstroPy subpackages in scope that
-are mapped, out of all of them. The list exists, is checked in CI, and is how a user sees what
-is missing.
+By the transition guide's coverage list (4.2.11): the share of the public names in the AstroPy
+subpackages in scope that AstroBaryon provides, out of all of them (the chief designer,
+2026-12-08, [question 7](#q7-what-75-percent-measures)).
 
 ## Open questions
 
-Each needs the chief designer's answer. The recommended answer is first.
+All eight were answered by the chief designer on 2026-12-08, each with the recommended answer,
+and the answer to question 8 was then widened to add FITS binary tables; the answers are
+recorded below.
 
 ### Q1. When 0.5.0 ships
 
@@ -186,75 +193,55 @@ prototype list above is done, and 0.4.x releases go out every two weeks in betwe
 
 ### Q2. Units before the time and coordinate APIs
 
-- **Recommended: build operators (3.34) and compile-time units (3.35) first**, so every
-  prototype API takes and returns quantities with units from the start. *Why I recommend it:*
-  units are decided ([decision 0059](../decisions/0059-units-compile-time-first.md)), the
-  prototype's headline is unit errors at compile time, and `Time + TimeDelta` needs operators
-  anyway.
-- *Not recommended: plain `f64` arguments with the unit in the name now, units later.* Faster
-  to a first build, but every signature changes when units arrive, breaking every user's code
-  one release later.
-- *Not recommended: a run-time `Quantity` first.* It reverses decision 0059's order and costs
-  run time on every operation, which is what Baryon is meant to beat.
-
-The units syntax itself comes as its own question with the 3.35 decision record.
+**Decided (the chief designer, 2026-12-08): units first.** Operators on user types (3.34) and
+compile-time units (3.35) are built before the time and coordinate rows, so every prototype API
+takes and returns quantities with units from the start. ERFA, the reference data and the
+documentation skeleton are built alongside. The units syntax is its own decision, D.36.
 
 ### Q3. Which small catalog, and under which licence
 
-- **Recommended: host an OpenNGC extract (NGC, IC and Messier, with cross-names) under its own
-  CC-BY-SA-4.0 licence, in a data folder outside the release archive, with its build script.**
-  *Why I recommend it:* it is what was asked, a downloadable catalog in the repository; OpenNGC
-  is made to be redistributed, and allows commercial use; share-alike binds only the data file,
-  not the code that reads it. It needs an exception to
-  [rule 6](../../CONTRIBUTING.md#rule-6-few-dependencies), which asks third-party content to be
-  compatible with Apache-2.0 and MIT.
-- *Not recommended: host only the build script*, which downloads OpenNGC on the user's machine.
-  No exception is needed, but `from_name("M31")` fails until the user runs it once, online.
-- *Not recommended: Hipparcos, NGC 2000.0 or the Yale Bright Star Catalogue*: non-commercial or
-  research-only terms (see [the check above](#what-was-checked-about-catalog-licences-2026-12-08)).
+**Decided (the chief designer, 2026-12-08): OpenNGC, with an exception.** An OpenNGC extract
+(NGC, IC and Messier, with cross-names) sits in a data folder outside the release archive, under
+its own CC-BY-SA-4.0 licence, with the script that builds it.
+[Rule 6](../../CONTRIBUTING.md#rule-6-few-dependencies) gets an exception for that folder,
+written into the rule by the pull request that adds the folder. Stars
+are found by name only in catalogs the user points Baryon at.
 
 ### Q4. A date past the end of the Earth orientation table
 
-- **Recommended: raise an error that names the table's last date and how to point at a newer
-  file, with a setting that allows degraded accuracy instead**, as AstroPy's default
-  `iers_degraded_accuracy = "error"` does. *Why I recommend it:* a silent error of up to a second
-  in UT1 moves a star by up to 15 arcseconds in `AltAz`; the error matches AstroPy.
-- *Not recommended: warn and carry on.* Baryon has no warnings mechanism yet, so a warning would
-  be a line on standard error that pipelines miss.
+**Decided (the chief designer, 2026-12-08): an error, with an opt-out.** A date past the end
+of the table stops with an error that gives the table's last date and how to point Baryon at a newer
+file. A setting lets the user accept reduced accuracy instead, as AstroPy's
+`iers_degraded_accuracy` does.
 
 ### Q5. How a user points Baryon at their files
 
-- **Recommended: in code, and in a configuration file with AstroPy's layout** (an INI file with
-  AstroPy's section and key names, such as `[utils.iers.iers] iers_file`, plus a section per
-  catalog), read from Baryon's configuration folder or a path in an environment variable. *Why
-  I recommend it:* it meets "config/input files", an AstroPy user already knows the keys, and a
-  script need not repeat paths.
-- *Not recommended: in code only.* Every program repeats the paths.
-- *Not recommended: environment variables only.* Clumsy for several catalogs, each with a column
-  map.
+**Decided (the chief designer, 2026-12-08): in code and in a configuration file.** The file is
+INI text with AstroPy's section and key names, such as `[utils.iers.iers] iers_file`, plus one
+section per catalog with its column map. It is read from Baryon's configuration folder, or from
+a path given in an environment variable.
 
 ### Q6. Frames as a closed set until dynamic dispatch
 
-- **Recommended: the prototype's frames are a fixed set (a sum type), and a user cannot define a
-  new frame until `Dyn[Trait]` (3.5).** *Why I recommend it:* sum types are built; waiting for
-  3.5 and its record delays every coordinate row.
-- *Not recommended: build 3.5 first.* User-defined frames are rare in day-to-day astrometry.
+**Decided (the chief designer, 2026-12-08): a fixed set of frames for now.** The prototype's
+frames are a sum type; a user defines a new frame once `Dyn[Trait]` (3.5) is built.
 
 ### Q7. What 75 percent measures
 
-- **Recommended: the coverage list of the transition guide (4.2.11)**: mapped public names over
-  all public names in the subpackages in scope. *Why I recommend it:* it is already planned and
-  checked in CI, and it is what a user sees.
-- *Not recommended: the share of AstroPy's tests passed against recorded data.* A better measure
-  of correctness, but tests are uneven across subpackages and not all can be recorded.
+**Decided (the chief designer, 2026-12-08): the share of AstroPy's names mapped.** Progress
+toward "75% by 1.0.0" is the share of the public names in the AstroPy subpackages in scope that
+AstroBaryon provides, shown on the transition guide's coverage list (4.2.11), which CI checks.
 
 ### Q8. Catalog file formats in the prototype
 
-- **Recommended: CSV and TSV (ECSV included), Parquet, and fixed-width text by byte ranges.**
-  *Why I recommend it:* VizieR, the Gaia archive and most survey sites offer one of these, and
-  the readers exist or are small.
-- *Not recommended: add FITS binary tables and VOTable now.* They are rows 4.2.5 and 4.2.6, each
-  larger than the whole lookup.
+**Decided (the chief designer, 2026-12-08): text, Parquet and FITS now; VOTable later.** The
+prototype reads CSV, TSV and ECSV, Parquet, fixed-width text described by byte ranges, and FITS
+binary tables. The FITS part is row 4.2.5.1, a slice of 4.2.5: read-only `BINTABLE` extensions
+with fixed-size columns of every type code and repeat count, `TSCAL`/`TZERO` scaling and
+`TNULL` missing values, built on the `fits` module of 3.14.3. Variable-length array columns,
+writing tables, tile compression and memory mapping stay in 4.2.5. Its size is an estimate of
+3 weeks, against 6 for the lookup itself (4.2.4.3) and 221 for the rows of steps 1 to 8, so
+about 1.4 percent more; the whole of 4.2.5 is 115. VOTable follows with 4.2.6.
 
 ## Risks
 
