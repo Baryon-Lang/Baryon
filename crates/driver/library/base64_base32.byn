@@ -1,0 +1,196 @@
+"""Base32 and base16 for the `base64` module, which re-exports them: `b32encode`, `b32decode`,
+`b32hexencode`, `b32hexdecode`, `b16encode` and `b16decode` (RFC 4648), with Python 3.13's
+names, bytes and messages.
+
+Bytes are `Array[u8, 1]`, as in the rest of `base64`; text that is not valid raises
+`ValueError` with the message Python's `binascii.Error` carries.
+"""
+
+
+def _letter32(value: int, extended: bool) -> int:
+    """The ASCII code of the character for the five bits `value`, 0 to 31: in the base32
+    alphabet, `A` to `Z` then `2` to `7`, or, when `extended`, in the base32hex alphabet, `0`
+    to `9` then `A` to `V`."""
+    if extended:
+        return 48 + value if value < 10 else 55 + value
+    return 65 + value if value < 26 else 24 + value
+
+
+def _value32(code: int, extended: bool) -> int:
+    """The five bits the character `code` stands for in the alphabet `_letter32` names, or -1
+    for a byte outside it."""
+    if extended:
+        if code >= 48 and code <= 57:
+            return code - 48
+        if code >= 65 and code <= 86:
+            return code - 55
+        return -1
+    if code >= 65 and code <= 90:
+        return code - 65
+    if code >= 50 and code <= 55:
+        return code - 24
+    return -1
+
+
+def _upper(code: int) -> int:
+    """`code` with an ASCII lowercase letter made uppercase, as `bytes.upper` makes it."""
+    return code - 32 if code >= 97 and code <= 122 else code
+
+
+def _encoded32(s: Array[u8, 1], extended: bool) -> Array[u8, 1]:
+    """`s` in base32, or base32hex when `extended`, as Python's `_b32encode` gives it: eight
+    characters for every five bytes, the last group filled with zero bits and its unused
+    characters written as `=`."""
+    count = len(s)
+    groups = (count + 4) // 5
+    result = Array.zeros(groups * 8, u8)
+    for group in range(groups):
+        bits = 0
+        for i in range(5):
+            at = group * 5 + i
+            bits = (bits << 8) | (int(s[at]) if at < count else 0)
+        for i in range(8):
+            result[group * 8 + i] = u8(_letter32((bits >> (35 - 5 * i)) & 31, extended))
+    leftover = count % 5
+    pads = 0
+    if leftover == 1:
+        pads = 6
+    elif leftover == 2:
+        pads = 4
+    elif leftover == 3:
+        pads = 3
+    elif leftover == 4:
+        pads = 1
+    for i in range(len(result) - pads, len(result)):
+        result[i] = u8(61)
+    return result
+
+
+def _decoded32(
+    s: Array[u8, 1], extended: bool, casefold: bool, map01: Array[u8, 1] | None
+) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes the base32 text `s` stands for, or base32hex when `extended`, as Python's
+    `_b32decode` gives them, step by step: the length must be a multiple of 8, `0` and `1`
+    are read as `O` and `map01` when it is given, lowercase is read as uppercase when
+    `casefold`, and the `=` at the end must number 0, 1, 3, 4 or 6."""
+    if len(s) % 8 != 0:
+        raise ValueError("Incorrect padding")
+    if map01 is not None:
+        assert len(map01) == 1, "map01 must be one byte"
+    text = Array.zeros(len(s), u8)
+    for i in range(len(s)):
+        code = int(s[i])
+        if map01 is not None:
+            if code == 48:
+                code = 79
+            elif code == 49:
+                code = int(map01[0])
+        text[i] = u8(_upper(code) if casefold else code)
+    end = len(text)
+    while end > 0 and text[end - 1] == 61:
+        end -= 1
+    pads = len(text) - end
+    result = Array.zeros((end + 7) // 8 * 5, u8)
+    length = 0
+    bits = 0
+    start = 0
+    while start < end:
+        bits = 0
+        for i in range(start, min(start + 8, end)):
+            value = _value32(int(text[i]), extended)
+            if value < 0:
+                raise ValueError("Non-base32 digit found")
+            bits = (bits << 5) + value
+        for shift in [32, 24, 16, 8, 0]:
+            result[length] = u8((bits >> shift) & 255)
+            length += 1
+        start += 8
+    if pads != 0 and pads != 1 and pads != 3 and pads != 4 and pads != 6:
+        raise ValueError("Incorrect padding")
+    if pads != 0 and length > 0:
+        bits = bits << (5 * pads)
+        length -= 5
+        for i in range((43 - 5 * pads) // 8):
+            result[length] = u8((bits >> (32 - 8 * i)) & 255)
+            length += 1
+    exact = Array.zeros(length, u8)
+    for i in range(length):
+        exact[i] = result[i]
+    return exact
+
+
+def b32encode(s: Array[u8, 1]) -> Array[u8, 1]:
+    """`s` in base32, as `base64.b32encode(s)` gives it: eight characters from `A` to `Z` and
+    `2` to `7` for every five bytes, the last group padded with `=`. Costs one pass over `s`.
+
+    ```python
+    from base64 import b32encode
+
+    print(b32encode("foob".encode()).decode())  # MZXW6YQ=
+    ```
+    """
+    return _encoded32(s, False)
+
+
+def b32decode(
+    s: Array[u8, 1], casefold: bool = False, map01: Array[u8, 1] | None = None
+) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes the base32 text `s` stands for, as `base64.b32decode(s, casefold, map01)` gives
+    them.
+
+    With `casefold`, lowercase letters are read as uppercase. `map01`, one byte, has the digit
+    `0` read as the letter `O` and the digit `1` read as that byte, usually `L` or `I`
+    (RFC 4648 section 2.4). A length that is not a multiple of 8, or a wrong number of `=` at
+    the end, raises `ValueError` with `Incorrect padding`; any other byte outside the alphabet
+    raises it with `Non-base32 digit found`. A `map01` of another length than one panics, where
+    Python's `assert` raises `AssertionError`. Costs one pass over `s`.
+    """
+    return _decoded32(s, False, casefold, map01)
+
+
+def b32hexencode(s: Array[u8, 1]) -> Array[u8, 1]:
+    """`s` in base32hex, as `base64.b32hexencode(s)` gives it: base32 with the alphabet `0` to
+    `9` then `A` to `V`, which keeps the order of the bytes when the text is sorted."""
+    return _encoded32(s, True)
+
+
+def b32hexdecode(s: Array[u8, 1], casefold: bool = False) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes the base32hex text `s` stands for, as `base64.b32hexdecode(s, casefold)` gives
+    them, with the errors of `b32decode`; base32hex has no `map01`."""
+    return _decoded32(s, True, casefold, None)
+
+
+def b16encode(s: Array[u8, 1]) -> Array[u8, 1]:
+    """`s` in base16, as `base64.b16encode(s)` gives it: two uppercase hexadecimal digits for
+    each byte."""
+    result = Array.zeros(2 * len(s), u8)
+    for i in range(len(s)):
+        byte = int(s[i])
+        for j in range(2):
+            digit = (byte >> (4 - 4 * j)) & 15
+            result[2 * i + j] = u8(48 + digit if digit < 10 else 55 + digit)
+    return result
+
+
+def b16decode(s: Array[u8, 1], casefold: bool = False) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes the base16 text `s` stands for, as `base64.b16decode(s, casefold)` gives them.
+
+    Only `0` to `9` and `A` to `F` are read, and with `casefold` `a` to `f` too; any other byte
+    raises `ValueError` with `Non-base16 digit found`, and an odd number of digits raises it with
+    `Odd-length string`.
+    """
+    digits = Array.zeros(len(s), u8)
+    for i in range(len(s)):
+        code = _upper(int(s[i])) if casefold else int(s[i])
+        if code >= 48 and code <= 57:
+            digits[i] = u8(code - 48)
+        elif code >= 65 and code <= 70:
+            digits[i] = u8(code - 55)
+        else:
+            raise ValueError("Non-base16 digit found")
+    if len(s) % 2 != 0:
+        raise ValueError("Odd-length string")
+    result = Array.zeros(len(s) // 2, u8)
+    for i in range(len(result)):
+        result[i] = u8((int(digits[2 * i]) << 4) | int(digits[2 * i + 1]))
+    return result

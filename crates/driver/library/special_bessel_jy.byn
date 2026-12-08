@@ -5,7 +5,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import cos, floor, inf, isinf, isnan, log, nan, pi, sin, sqrt
-from special_common import EULER
+from special_common import EULER, log_half
 
 
 def _bessel_j_series(order: int, x: f64) -> f64:
@@ -222,7 +222,8 @@ def _bessel_y_small(order: int, x: f64) -> f64:
     series of Y: Y₀ = (2/π)(log(x/2) + γ) J₀ + (2/π) Σ (−1)ᵏ⁺¹ Hₖ (x²/4)ᵏ / (k!)², and
     Y₁ = (2/π)(log(x/2) J₁ − 1/x) − (x/(2π)) Σ (ψ(k + 1) + ψ(k + 2)) (−x²/4)ᵏ / (k! (k + 1)!),
     Hₖ being the harmonic numbers."""
-    logarithm = log(0.5 * x) + EULER
+    plain = log_half(x)
+    logarithm = plain + EULER
     w = -0.25 * x * x
     if order == 0:
         term = 1.0
@@ -244,7 +245,6 @@ def _bessel_y_small(order: int, x: f64) -> f64:
         total += term * digammas
         if abs(term * digammas) <= 1.0e-17 * abs(total):
             break
-    plain = log(0.5 * x)
     return 2.0 / pi * (plain * _bessel_j_series(1, x) - 1.0 / x) - x / (2.0 * pi) * total
 
 
@@ -354,6 +354,9 @@ def jn(n: int, x: f64) -> f64:
             before = current
             current = after
         value = current
+    elif size < 1.0e-200:
+        # (x/2)ⁿ / n! itself, the series' first term: Miller's 2k/x would overflow down here.
+        value = _bessel_j_series(n, size)
     else:
         value = _bessel_j_high(n, size)
     if x < 0.0 and n % 2 == 1:

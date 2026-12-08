@@ -250,8 +250,15 @@ impl<'db> Builder<'db> {
     }
 
     /// A temporary of type `ty` holding `operand`, for an argument a library function
-    /// borrows.
+    /// borrows. The temporary is never dropped, so it holds a copy of the operand's bits
+    /// and the value stays where it was: a variable, such as `s` in `names.fillna(s)`, keeps
+    /// it, and a temporary, such as the text of `names.fillna(f"?{n}")`, is dropped when the
+    /// statement ends. Moving it in instead leaked the value (roadmap 1.9.135).
     pub(crate) fn held(&mut self, ty: Type<'db>, operand: Operand<'db>, node: NodeId) -> Local {
+        let operand = match operand {
+            Operand::Move(place) => Operand::Copy(place),
+            other => other,
+        };
         let local = self.temporary(ty, node);
         self.assign(Place::from(local), Rvalue::Use(operand), node);
         local

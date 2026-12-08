@@ -5,7 +5,7 @@ program cannot import this file.
 """
 
 from math import fabs, hypot, isfinite, sqrt
-from linalg_common import LinAlgError
+from linalg_common import LinAlgError, scaling_power, times_power_of_two
 from linalg_schur import schur
 
 
@@ -124,6 +124,11 @@ def _eigen_parts[T: Float](
             if not isfinite(a[i, j]):
                 raise LinAlgError("Array must not contain infs or NaNs")
     h = a.copy()
+    power = scaling_power(h, 458, 39)
+    if power != 0:
+        for i in range(n):
+            for j in range(n):
+                h[i, j] = times_power_of_two(h[i, j], -power)
     scale = _balance(h)
     v = Array.zeros((n, n), T)
     real = Array.zeros(n, T)
@@ -131,6 +136,9 @@ def _eigen_parts[T: Float](
     if n > 0:
         _hessenberg(h, v)
         schur(h, v, real, imaginary)
+    for i in range(n):
+        real[i] = times_power_of_two(real[i], power)
+        imaginary[i] = times_power_of_two(imaginary[i], power)
     return scale, v, real, imaginary
 
 
@@ -156,10 +164,13 @@ def _balance[T: Float](a: InOut[Array[T, 2]]) -> Array[T, 1]:
                 continue
             total = column + row
             factor: T = 1.0
-            while column < row / 2.0:
+            # Each loop stops before its next step would overflow, so a row or column near the
+            # largest number ends the scaling instead of reaching `inf`, which compares equal to
+            # itself and would never let the second loop end (roadmap 1.9.757).
+            while column < row / 2.0 and isfinite(column * 4.0):
                 factor *= 2.0
                 column *= 4.0
-            while column >= row * 2.0:
+            while column >= row * 2.0 and isfinite(row * 2.0):
                 factor /= 2.0
                 column /= 4.0
             if (column + row) / factor < 0.95 * total:

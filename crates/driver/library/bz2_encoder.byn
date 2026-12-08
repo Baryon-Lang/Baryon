@@ -1,0 +1,318 @@
+"""Internal file of `bz2` (decision 0049): the encoder that `compress` runs. It sorts a block
+for the Burrows-Wheeler transform, turns it into move-to-front symbols and runs, chooses
+Huffman tables for groups of symbols and writes the block. A program cannot import this
+file.
+"""
+
+
+class Writer(Struct):
+    """The bits written so far, highest first: `length` whole bytes in `data`, and the last
+    `count` bits, fewer than 8, in the low bits of `buffer`."""
+
+    data: Array[u8, 1]
+    length: int
+    buffer: int
+    count: int
+
+
+def put(writer: InOut[Writer], n: int, value: int):
+    """Writes the low `n` bits of `value`, at most 32, highest first."""
+    writer.buffer = (writer.buffer << n) | (value & ((1 << n) - 1))
+    writer.count += n
+    while writer.count >= 8:
+        writer.count -= 8
+        if writer.length == len(writer.data):
+            grown = Array.zeros(2 * len(writer.data) + 64, u8)
+            for i in range(writer.length):
+                grown[i] = writer.data[i]
+            writer.data = grown
+        writer.data[writer.length] = u8((writer.buffer >> writer.count) & 255)
+        writer.length += 1
+    writer.buffer = writer.buffer & ((1 << writer.count) - 1)
+
+
+def write_block(writer: InOut[Writer], block: Array[u8, 1], n: int, crc: int):
+    """Writes the block of the first `n` bytes of `block`, which hold bzip2's first run-length
+    coding of bytes whose CRC is `crc`: sorted, move-to-front coded, and Huffman coded with the
+    tables `_choose` picks."""
+    used = Array.zeros(256, bool)
+    for i in range(n):
+        used[int(block[i])] = True
+    index = Array.zeros(256, int)
+    in_use = 0
+    for i in range(256):
+        if used[i]:
+            index[i] = in_use
+            in_use += 1
+    symbols = Array.zeros(n + 1, i32)
+    count, origin = _symbols(block, n, index, in_use, symbols)
+    alphabet = in_use + 2
+    lengths = Array.zeros(6 * 258, i32)
+    selectors = Array.zeros((count + 49) // 50, i32)
+    groups = _choose(symbols, count, alphabet, lengths, selectors)
+    put(writer, 24, 0x314159)
+    put(writer, 24, 0x265359)
+    put(writer, 32, crc)
+    put(writer, 1, 0)
+    put(writer, 24, origin)
+    ranges = 0
+    for i in range(256):
+        if used[i]:
+            ranges = ranges | (1 << (15 - i // 16))
+    put(writer, 16, ranges)
+    for i in range(16):
+        if (ranges >> (15 - i)) & 1 != 0:
+            bits = 0
+            for j in range(16):
+                if used[16 * i + j]:
+                    bits = bits | (1 << (15 - j))
+            put(writer, 16, bits)
+    put(writer, 3, groups)
+    put(writer, 15, len(selectors))
+    order = Array.zeros(6, i32)
+    for i in range(groups):
+        order[i] = i32(i)
+    for group in range(len(selectors)):
+        chosen = selectors[group]
+        position = 0
+        while order[position] != chosen:
+            position += 1
+            put(writer, 1, 1)
+        put(writer, 1, 0)
+        for k in range(position, 0, -1):
+            order[k] = order[k - 1]
+        order[0] = chosen
+    codes = Array.zeros(6 * 258, int)
+    for table in range(groups):
+        current = int(lengths[258 * table])
+        put(writer, 5, current)
+        for symbol in range(alphabet):
+            wanted = int(lengths[258 * table + symbol])
+            while current < wanted:
+                put(writer, 2, 2)
+                current += 1
+            while current > wanted:
+                put(writer, 2, 3)
+                current -= 1
+            put(writer, 1, 0)
+        code = 0
+        for length in range(1, 21):
+            for symbol in range(alphabet):
+                if int(lengths[258 * table + symbol]) == length:
+                    codes[258 * table + symbol] = code
+                    code += 1
+            code = code << 1
+    for group in range(len(selectors)):
+        table = int(selectors[group])
+        for i in range(50 * group, min(50 * group + 50, count)):
+            symbol = 258 * table + int(symbols[i])
+            put(writer, int(lengths[symbol]), codes[symbol])
+
+
+def _symbols(
+    block: Array[u8, 1], n: int, index: Array[int, 1], in_use: int, symbols: InOut[Array[i32, 1]]
+) -> tuple[int, int]:
+    """Writes into `symbols` the block's last column after the sort, move-to-front coded over
+    the `in_use` bytes it uses, `index` numbering them, with runs of the front byte as RUNA and
+    RUNB digits and an end symbol last. Gives how many symbols there are and where the
+    unrotated block sorted."""
+    order = _sort(block, n)
+    origin = 0
+    front = Array.zeros(256, i32)
+    for i in range(in_use):
+        front[i] = i32(i)
+    count = 0
+    zeros = 0
+    for j in range(n):
+        start = int(order[j])
+        if start == 0:
+            origin = j
+        value = index[int(block[(start + n - 1) % n])]
+        position = 0
+        while int(front[position]) != value:
+            position += 1
+        for k in range(position, 0, -1):
+            front[k] = front[k - 1]
+        front[0] = i32(value)
+        if position == 0:
+            zeros += 1
+            continue
+        count = _run(symbols, count, zeros)
+        zeros = 0
+        symbols[count] = i32(position + 1)
+        count += 1
+    count = _run(symbols, count, zeros)
+    symbols[count] = i32(in_use + 1)
+    return (count + 1, origin)
+
+
+def _run(symbols: InOut[Array[i32, 1]], count: int, zeros: int) -> int:
+    """Writes a run of `zeros` front bytes as bzip2's RUNA (0) and RUNB (1) digits, lowest
+    first, after the first `count` symbols, and gives the new count."""
+    if zeros == 0:
+        return count
+    pending = zeros - 1
+    while True:
+        symbols[count] = i32(pending & 1)
+        count += 1
+        if pending < 2:
+            return count
+        pending = (pending - 2) >> 1
+
+
+def _sort(block: Array[u8, 1], n: int) -> Array[i32, 1]:
+    """The starts of the rotations of `block[:n]` in sorted order: the Burrows-Wheeler sort, by
+    prefix doubling with counting sorts, so O(n log n) whatever the bytes."""
+    size = max(n, 256)
+    rank = Array.zeros(n, i32)
+    order = Array.zeros(n, i32)
+    counts = Array.zeros(size + 1, int)
+    for i in range(n):
+        rank[i] = i32(block[i])
+        counts[int(block[i]) + 1] += 1
+    for i in range(size):
+        counts[i + 1] += counts[i]
+    for i in range(n):
+        value = int(block[i])
+        order[counts[value]] = i32(i)
+        counts[value] += 1
+    shifted = Array.zeros(n, i32)
+    fresh = Array.zeros(n, i32)
+    step = 1
+    while step < n:
+        for i in range(size + 1):
+            counts[i] = 0
+        for j in range(n):
+            shifted[j] = i32((int(order[j]) - step + n) % n)
+            counts[int(rank[int(shifted[j])]) + 1] += 1
+        for i in range(size):
+            counts[i + 1] += counts[i]
+        for j in range(n):
+            start = int(shifted[j])
+            key = int(rank[start])
+            order[counts[key]] = i32(start)
+            counts[key] += 1
+        classes = 0
+        fresh[int(order[0])] = i32(0)
+        for j in range(1, n):
+            here = int(order[j])
+            before = int(order[j - 1])
+            if rank[here] != rank[before] or rank[(here + step) % n] != rank[(before + step) % n]:
+                classes += 1
+            fresh[here] = i32(classes)
+        for i in range(n):
+            rank[i] = fresh[i]
+        if classes == n - 1:
+            break
+        step = 2 * step
+    return order
+
+
+def _choose(
+    symbols: Array[i32, 1],
+    count: int,
+    alphabet: int,
+    lengths: InOut[Array[i32, 1]],
+    selectors: InOut[Array[i32, 1]],
+) -> int:
+    """Picks the Huffman tables for a block's `count` symbols as bzip2 picks them, and gives how
+    many: two to six by the block's size, first coding equal shares of the symbols, then four
+    rounds of choosing each group of 50 symbols' cheapest table and rebuilding the tables from
+    what they were chosen for. Table t's code lengths go to `lengths[258 * t:]`."""
+    groups = 6
+    if count < 200:
+        groups = 2
+    elif count < 600:
+        groups = 3
+    elif count < 1200:
+        groups = 4
+    elif count < 2400:
+        groups = 5
+    frequencies = Array.zeros(alphabet, int)
+    for i in range(count):
+        frequencies[int(symbols[i])] += 1
+    remaining = count
+    low = 0
+    for table in range(groups):
+        target = remaining // (groups - table)
+        high = low - 1
+        taken = 0
+        while taken < target and high < alphabet - 1:
+            high += 1
+            taken += frequencies[high]
+        for symbol in range(alphabet):
+            lengths[258 * table + symbol] = i32(0 if symbol >= low and symbol <= high else 15)
+        low = high + 1
+        remaining -= taken
+    tally = Array.zeros(alphabet, int)
+    for _ in range(4):
+        tallies = Array.zeros(6 * alphabet, int)
+        for group in range(len(selectors)):
+            first = 50 * group
+            last = min(first + 50, count)
+            best = 0
+            best_cost = -1
+            for table in range(groups):
+                cost = 0
+                for i in range(first, last):
+                    cost += int(lengths[258 * table + int(symbols[i])])
+                if best_cost < 0 or cost < best_cost:
+                    best = table
+                    best_cost = cost
+            selectors[group] = i32(best)
+            for i in range(first, last):
+                tallies[best * alphabet + int(symbols[i])] += 1
+        for table in range(groups):
+            for symbol in range(alphabet):
+                tally[symbol] = tallies[table * alphabet + symbol]
+            _code_lengths(tally, alphabet, lengths, 258 * table)
+    return groups
+
+
+def _code_lengths(
+    frequencies: Array[int, 1], size: int, lengths: InOut[Array[i32, 1]], offset: int
+):
+    """Huffman code lengths of at most 17 bits for `size` symbols with `frequencies`, into
+    `lengths[offset:offset + size]`. A symbol never seen still gets a code, as bzip2 needs;
+    while the longest code is over 17 bits the weights are halved, as bzip2 halves them. Costs
+    O(size²), at most 258² steps, for each try."""
+    weights = Array.zeros(2 * size, int)
+    parents = Array.zeros(2 * size, int)
+    alive = Array.zeros(2 * size, bool)
+    for i in range(size):
+        weights[i] = max(frequencies[i], 1)
+    while True:
+        for i in range(2 * size):
+            alive[i] = i < size
+            parents[i] = -1
+        nodes = size
+        for _ in range(size - 1):
+            first = -1
+            second = -1
+            for i in range(nodes):
+                if alive[i]:
+                    if first < 0 or weights[i] < weights[first]:
+                        second = first
+                        first = i
+                    elif second < 0 or weights[i] < weights[second]:
+                        second = i
+            weights[nodes] = weights[first] + weights[second]
+            parents[first] = nodes
+            parents[second] = nodes
+            alive[first] = False
+            alive[second] = False
+            alive[nodes] = True
+            nodes += 1
+        longest = 0
+        for i in range(size):
+            depth = 0
+            node = i
+            while parents[node] >= 0:
+                node = parents[node]
+                depth += 1
+            lengths[offset + i] = i32(depth)
+            longest = max(longest, depth)
+        if longest <= 17:
+            return
+        for i in range(size):
+            weights[i] = 1 + weights[i] // 2

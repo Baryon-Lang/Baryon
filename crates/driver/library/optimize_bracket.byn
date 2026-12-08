@@ -1,0 +1,123 @@
+"""Bracketing a minimum for `optimize.minimize_scalar` (roadmap 3.20.1): three points whose
+middle one gives the least value, found as SciPy 1.18's Python (`scipy.optimize.bracket` and
+`Brent.get_bracket_info` in `scipy/optimize/_optimize.py`) finds them, so a search that starts
+from them has SciPy's bits.
+
+The compiler reads this file for `<std>/optimize.byn`; a program cannot import it.
+"""
+
+import math
+
+
+class Bracket(Struct):
+    """Three points `xa`, `xb`, `xc`, the values there, the calls made to find them, and
+    whether they bracket a minimum: `xb` between the others with the least value of the
+    three."""
+
+    xa: f64  # one end
+    xb: f64  # the middle point
+    xc: f64  # the other end
+    fa: f64  # the value at `xa`
+    fb: f64  # the value at `xb`
+    fc: f64  # the value at `xc`
+    calls: int  # the calls of the function made so far
+    found: bool  # whether the three bracket a minimum
+
+
+def _walked[*Ts](
+    func: Callable[[f64, *Ts], f64], start: tuple[f64, f64], args: tuple[*Ts]
+) -> Raises[Bracket, RuntimeError]:
+    """SciPy's `bracket`: from the two points of `start`, step downhill, each step up to 1.618
+    times the last or to a parabola's vertex, until the value rises again."""
+    gold = 1.618034
+    tiny = 1e-21
+    xa, xb = start
+    fa = func(xa, *args)
+    fb = func(xb, *args)
+    if fa < fb:
+        xa, xb = xb, xa
+        fa, fb = fb, fa
+    xc = xb + gold * (xb - xa)
+    fc = func(xc, *args)
+    calls = 3
+    iteration = 0
+    while fc < fb:
+        tmp1 = (xb - xa) * (fb - fc)
+        tmp2 = (xb - xc) * (fb - fa)
+        val = tmp2 - tmp1
+        denom = 2.0 * tiny if abs(val) < tiny else 2.0 * val
+        w = xb - ((xb - xc) * tmp2 - (xb - xa) * tmp1) / denom
+        wlim = xb + 110.0 * (xc - xb)
+        if iteration > 1000:
+            message = "No valid bracket was found before the iteration limit was reached. "
+            message += "Consider trying different initial points or increasing `maxiter`."
+            raise RuntimeError(message)
+        iteration += 1
+        fw = 0.0
+        if (w - xc) * (xb - w) > 0.0:
+            fw = func(w, *args)
+            calls += 1
+            if fw < fc:
+                xa, xb = xb, w
+                fa, fb = fb, fw
+                break
+            if fw > fb:
+                xc = w
+                fc = fw
+                break
+            w = xc + gold * (xc - xb)
+            fw = func(w, *args)
+            calls += 1
+        elif (w - wlim) * (wlim - xc) >= 0.0:
+            w = wlim
+            fw = func(w, *args)
+            calls += 1
+        elif (w - wlim) * (xc - w) > 0.0:
+            fw = func(w, *args)
+            calls += 1
+            if fw < fc:
+                xb, xc = xc, w
+                w = xc + gold * (xc - xb)
+                fb, fc = fc, fw
+                fw = func(w, *args)
+                calls += 1
+        else:
+            w = xc + gold * (xc - xb)
+            fw = func(w, *args)
+            calls += 1
+        xa, xb, xc = xb, xc, w
+        fa, fb, fc = fb, fc, fw
+    lowest = (fb < fc and fb <= fa) or (fb < fa and fb <= fc)
+    between = (xa < xb and xb < xc) or (xc < xb and xb < xa)
+    finite = math.isfinite(xa) and math.isfinite(xb) and math.isfinite(xc)
+    return Bracket(xa, xb, xc, fa, fb, fc, calls, lowest and between and finite)
+
+
+def bracketed[*Ts](
+    func: Callable[[f64, *Ts], f64], bracket: list[f64] | None, args: tuple[*Ts]
+) -> Raises[Bracket, ValueError | RuntimeError]:
+    """The bracket the search starts from, as SciPy's `Brent.get_bracket_info` finds it: walked
+    to from 0 and 1, walked to from the two points given, or the three points given, checked.
+    Panics, as SciPy raises `ValueError`, when `bracket` has another length or three points out
+    of order (decision 0065 point 3)."""
+    if bracket is None:
+        return _walked(func, (0.0, 1.0), args)
+    length = len(bracket)
+    assert length == 2 or length == 3, "Bracketing interval must be length 2 or 3 sequence."
+    if length == 2:
+        return _walked(func, (bracket[0], bracket[1]), args)
+    xa = bracket[0]
+    xb = bracket[1]
+    xc = bracket[2]
+    if xa > xc:
+        xa, xc = xc, xa
+    assert xa < xb and xb < xc, (
+        "Bracketing values (xa, xb, xc) do not fulfill this requirement: (xa < xb) and (xb < xc)"
+    )
+    fa = func(xa, *args)
+    fb = func(xb, *args)
+    fc = func(xc, *args)
+    if not (fb < fa and fb < fc):
+        message = "Bracketing values (xa, xb, xc) do not fulfill this requirement: "
+        raise ValueError(message + "(f(xb) < f(xa)) and (f(xb) < f(xc))")
+    return Bracket(xa, xb, xc, fa, fb, fc, 3, True)

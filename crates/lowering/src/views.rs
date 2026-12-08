@@ -1,0 +1,248 @@
+//! `a.T` and `a.reshape(shape)` as views (decision 0074, roadmap 1.14.8): places that end in a
+//! [`Transpose`](mir::Projection::Transpose) or [`Reshape`](mir::Projection::Reshape) step,
+//! used wherever a slice's view is (the `slices` module): borrowed by a call, read as a leaf of
+//! a whole-array expression, or assigned into, which writes the array's own elements.
+//!
+//! `reshape` checks before the view is built that its lengths are not negative and hold as
+//! many elements as the array, and panics otherwise, where `NumPy` raises `ValueError`. The
+//! checker allows it only on an array known to lie in memory in row-major order, a variable
+//! the function holds or a `Fixed` array, which is what the `Reshape` step requires.
+
+use crate::builder::Builder;
+use mir::{
+    BinaryOperator, Check, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue,
+    TerminatorKind, UnaryOperator,
+};
+use syntax::{NodeId, Role, SyntaxKind};
+use types::{Type, TypeKind};
+
+impl<'db> Builder<'db> {
+    /// Whether `node` is `a.T` or `a.reshape(...)` of an array, a view of its memory.
+    pub(crate) fn is_array_view(&self, node: NodeId) -> bool {
+        self.view_parts(node).is_some()
+    }
+
+    /// The array `node` views and the attribute named, `T` or `reshape`, for `a.T` or
+    /// `a.reshape(...)`; `None` for any other node.
+    fn view_parts(&self, node: NodeId) -> Option<(NodeId, &'static str)> {
+        let (attribute, wanted) = match self.tree.kind(node) {
+            SyntaxKind::Attribute => (node, "T"),
+            SyntaxKind::Call => (self.tree.child(node, Role::Function)?, "reshape"),
+            _ => return None,
+        };
+        if self.tree.kind(attribute) != SyntaxKind::Attribute
+            || !self.is_array(self.ty(node))
+            || self.text_of(self.tree.child(attribute, Role::Attribute)?) != wanted
+        {
+            return None;
+        }
+        let value = self.tree.child(attribute, Role::Value)?;
+        self.is_array(self.ty(value)).then_some((value, wanted))
+    }
+
+    /// The view `node` names, `a.T` or `a.reshape(...)`: the array's place followed by a
+    /// `Transpose` step, or by a `Reshape` step after the check of its lengths. `None` after
+    /// an error, or for any other node.
+    pub(crate) fn array_view(&mut self, node: NodeId) -> Option<Place> {
+        let (value, attribute) = self.view_parts(node)?;
+        let base = self.borrow(value);
+        if attribute == "T" {
+            return Some(base.project(Projection::Transpose));
+        }
+        let lengths = self.reshape_lengths(node)?;
+        self.check_reshape(&base, value, &lengths, node);
+        Some(base.project(Projection::Reshape(lengths)))
+    }
+
+    /// The lengths of the `reshape` call `node`, each evaluated once into an `i64` local, in
+    /// order: its arguments, or the items of its one tuple argument.
+    fn reshape_lengths(&mut self, node: NodeId) -> Option<Vec<Local>> {
+        let arguments = self.tree.child(node, Role::Arguments)?;
+        let mut written: Vec<NodeId> = self.tree.children_with(arguments, Role::Item).collect();
+        if let [tuple] = written[..]
+            && self.tree.kind(tuple) == SyntaxKind::Tuple
+        {
+            written = self.tree.children_with(tuple, Role::Item).collect();
+        }
+        let int = self.int_type();
+        Some(
+            written
+                .into_iter()
+                .map(|length| {
+                    let local = self.temporary(int, length);
+                    let operand = self.operand_as(length, int);
+                    self.assign(Place::from(local), Rvalue::Use(operand), length);
+                    local
+                })
+                .collect(),
+        )
+    }
+
+    /// Asserts that `lengths` are each 0 or more and that their product is the number of
+    /// elements of the array at `base`, written as `value`.
+    ///
+    /// The product is formed from the last length to the first with overflow checked at each
+    /// step, so each partial product, which is the stride the backend gives that dimension, is
+    /// known to fit in an `int`: a wrapped product such as `4 * (2**62 + 1)`, which is 4,
+    /// would otherwise pass and let the view reach past the array. The check is a
+    /// [`ReshapeSize`](Check::ReshapeSize), not an overflow check, so a release build keeps it.
+    /// When a length is negative or the product overflows, the count the panic reports is -1,
+    /// which the runtime words as such rather than printing a wrapped product.
+    fn check_reshape(&mut self, base: &Place, value: NodeId, lengths: &[Local], node: NodeId) {
+        let int = self.int_type();
+        let boolean = self.boolean_type();
+        let ty = self.ty(value);
+        let size = self.temporary(int, node);
+        self.assign(
+            Place::from(size),
+            Rvalue::Use(Operand::Constant(Constant::integer(int, 1))),
+            node,
+        );
+        for dimension in 0..self.rank(ty) {
+            let length = self.length(base, ty, dimension, node);
+            self.multiply_into(size, length, node);
+        }
+        let (elements, valid) = self.shape_elements(lengths, node);
+        let same = self.temporary(boolean, node);
+        self.assign(
+            Place::from(same),
+            Rvalue::Binary(
+                BinaryOperator::Equal,
+                Operand::Copy(Place::from(elements)),
+                Operand::Copy(Place::from(size)),
+            ),
+            node,
+        );
+        self.and_into(valid, same, node);
+        self.then(node, |target| TerminatorKind::Assert {
+            condition: Operand::Copy(Place::from(valid)),
+            check: Check::ReshapeSize {
+                size: Operand::Copy(Place::from(size)),
+                elements: Operand::Copy(Place::from(elements)),
+            },
+            target,
+        });
+    }
+
+    /// The number of elements `lengths` hold, and whether they are valid: each 0 or more, and
+    /// their product, formed from the last length to the first with overflow checked at each
+    /// step, within an `int`. When they are not valid the count is -1.
+    fn shape_elements(&mut self, lengths: &[Local], node: NodeId) -> (Local, Local) {
+        let int = self.int_type();
+        let boolean = self.boolean_type();
+        let elements = self.temporary(int, node);
+        let valid = self.temporary(boolean, node);
+        self.assign(
+            Place::from(elements),
+            Rvalue::Use(Operand::Constant(Constant::integer(int, 1))),
+            node,
+        );
+        self.assign(
+            Place::from(valid),
+            Rvalue::Use(Operand::Constant(Constant {
+                ty: boolean,
+                value: ConstantValue::Bool(true),
+            })),
+            node,
+        );
+        let zero = Operand::Constant(Constant::integer(int, 0));
+        for &length in lengths.iter().rev() {
+            let counted = self.temporary(boolean, node);
+            self.assign(
+                Place::from(counted),
+                Rvalue::Binary(
+                    BinaryOperator::GreaterEqual,
+                    Operand::Copy(Place::from(length)),
+                    zero.clone(),
+                ),
+                node,
+            );
+            self.and_into(valid, counted, node);
+            let pair = self.temporary(
+                Type::new(self.db, TypeKind::Tuple(vec![int, boolean])),
+                node,
+            );
+            self.assign(
+                Place::from(pair),
+                Rvalue::CheckedBinary(
+                    BinaryOperator::Multiply,
+                    Operand::Copy(Place::from(elements)),
+                    Operand::Copy(Place::from(length)),
+                ),
+                node,
+            );
+            let fitted = self.temporary(boolean, node);
+            self.assign(
+                Place::from(fitted),
+                Rvalue::Unary(
+                    UnaryOperator::Not,
+                    Operand::Copy(Place::from(pair).project(Projection::Field(1))),
+                ),
+                node,
+            );
+            self.and_into(valid, fitted, node);
+            self.assign(
+                Place::from(elements),
+                Rvalue::Use(Operand::Copy(
+                    Place::from(pair).project(Projection::Field(0)),
+                )),
+                node,
+            );
+        }
+        // The count to report: `elements` when the lengths are valid, else -1, as
+        // elements * v + (v - 1) with v the flag as 0 or 1.
+        let flag = self.temporary(int, node);
+        self.assign(
+            Place::from(flag),
+            Rvalue::Convert(Operand::Copy(Place::from(valid)), int),
+            node,
+        );
+        self.multiply_into(elements, Operand::Copy(Place::from(flag)), node);
+        let offset = self.temporary(int, node);
+        self.assign(
+            Place::from(offset),
+            Rvalue::Binary(
+                BinaryOperator::Subtract,
+                Operand::Copy(Place::from(flag)),
+                Operand::Constant(Constant::integer(int, 1)),
+            ),
+            node,
+        );
+        self.assign(
+            Place::from(elements),
+            Rvalue::Binary(
+                BinaryOperator::Add,
+                Operand::Copy(Place::from(elements)),
+                Operand::Copy(Place::from(offset)),
+            ),
+            node,
+        );
+        (elements, valid)
+    }
+
+    /// `local = local * factor`, for `i64` counts of elements.
+    fn multiply_into(&mut self, local: Local, factor: Operand<'db>, node: NodeId) {
+        self.assign(
+            Place::from(local),
+            Rvalue::Binary(
+                BinaryOperator::Multiply,
+                Operand::Copy(Place::from(local)),
+                factor,
+            ),
+            node,
+        );
+    }
+
+    /// `local = local & other`, for `bool` conditions.
+    fn and_into(&mut self, local: Local, other: Local, node: NodeId) {
+        self.assign(
+            Place::from(local),
+            Rvalue::Binary(
+                BinaryOperator::BitAnd,
+                Operand::Copy(Place::from(local)),
+                Operand::Copy(Place::from(other)),
+            ),
+            node,
+        );
+    }
+}

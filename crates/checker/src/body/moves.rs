@@ -24,7 +24,6 @@
 //! loop, and not assigned again before the loop's next pass, is reported at the move.
 
 use super::Body;
-use super::flow::State;
 use crate::traits::{Bound, Trait};
 use database::Definition;
 use diagnostics::Diagnostic;
@@ -64,7 +63,22 @@ impl<'db> Body<'db> {
         if !self.moves(ty) || self.initializer_field_moved(node) {
             return;
         }
+        self.claimed.push((node, false));
         match self.tree.kind(node) {
+            // `a.T` and `a.reshape(...)` borrow the array, as a slice does (decision 0074).
+            SyntaxKind::Attribute | SyntaxKind::Call if self.is_array_view(node) => {
+                let hint = format!(
+                    "a view can be passed to a call or assigned to, \
+                     but to keep it, copy it: `{}.copy()`",
+                    self.tree.text(node, self.text)
+                );
+                self.lowerer.error(
+                    node,
+                    "a view of an array cannot be kept",
+                    "a view of the array's memory",
+                    Some(&hint),
+                );
+            }
             // `path.name` and the other parts of a `Path` are new values each time, so reading
             // one moves nothing, even from a path a loop borrows (roadmap 1.9.31).
             SyntaxKind::Attribute if self.is_path_part(node) => {}
@@ -163,8 +177,9 @@ impl<'db> Body<'db> {
         false
     }
 
-    /// Whether the field access `node` reads a field of a value whose class has `__del__`,
-    /// which needs the whole value when it runs (decision 0063, part 6).
+    /// Whether the field access `node` reads a field of a value whose class has `__del__`, or
+    /// of an embedded struct with `__del__` that the field was found through, which needs the
+    /// whole value when it runs (decision 0063, part 6).
     fn field_of_destructor(&self, node: NodeId) -> bool {
         let Some(value) = self.tree.child(node, Role::Value) else {
             return false;
@@ -175,7 +190,26 @@ impl<'db> Body<'db> {
         let TypeKind::Struct(nominal) = ty.kind(self.db) else {
             return false;
         };
-        crate::destructors::own_destructor(self.db, self.lowerer.package, nominal).is_some()
+        let package = self.lowerer.package;
+        let mut current = nominal.clone();
+        if crate::destructors::own_destructor(self.db, package, &current).is_some() {
+            return true;
+        }
+        // `o.items` found through `inner: Embed[Inner]` is a field of `Inner` too, so moving
+        // it out is moving out of an `Inner` whose `__del__` needs it (roadmap 1.9.148).
+        for &position in self.typed.promotion(node) {
+            let Some((_, inner)) = crate::embed::embedded(self.db, package, &current)
+                .into_iter()
+                .find(|&(index, _)| index == position)
+            else {
+                return false;
+            };
+            if crate::destructors::own_destructor(self.db, package, &inner).is_some() {
+                return true;
+            }
+            current = inner;
+        }
+        false
     }
 
     /// An expression that copies the value `node` writes, for a hint that suggests moving a
@@ -183,7 +217,7 @@ impl<'db> Body<'db> {
     /// new tuple of copies of its items, `(t[0].copy(), t[1])`, with an item of a copy type
     /// taken as it is. A `T | None` variable is copied where it is not `None`:
     /// `o.copy() if o is not None else None` (roadmap 1.9.83).
-    fn copy_of(&self, node: NodeId) -> String {
+    pub(super) fn copy_of(&self, node: NodeId) -> String {
         let text = self.tree.text(node, self.text);
         let ty = self.typed.expressions.get(&Key(node)).copied();
         let name = self.tree.kind(node) == SyntaxKind::Name;
@@ -262,13 +296,19 @@ impl<'db> Body<'db> {
                 && self.tree.children_with(index, Role::Item).any(slice))
     }
 
-    /// The variable a place such as `atoms.forces[i]` starts at: its `Name` node, or `None`
-    /// when it starts at something else, such as a call.
+    /// The variable a place such as `atoms.forces[i]` or `a.reshape(4)` starts at: its `Name`
+    /// node, or `None` when it starts at something else, such as another call.
     pub(super) fn place_root(&self, node: NodeId) -> Option<NodeId> {
         match self.tree.kind(node) {
             SyntaxKind::Name => Some(node),
             SyntaxKind::Attribute | SyntaxKind::Subscript => {
                 self.place_root(self.tree.child(node, Role::Value)?)
+            }
+            // `a.reshape(...)` is a view of `a`'s memory, so it is a place in `a` (decision
+            // 0074), as `a.T` is through the arm above.
+            SyntaxKind::Call if self.is_array_view(node) => {
+                let function = self.tree.child(node, Role::Function)?;
+                self.place_root(self.tree.child(function, Role::Value)?)
             }
             _ => None,
         }
@@ -330,13 +370,18 @@ impl<'db> Body<'db> {
             return;
         }
         if self.with_ends.contains(&site) {
+            let file = self.locals.get(&binding).is_some_and(|ty| {
+                matches!(ty.kind(self.db), TypeKind::Standard(StandardType::File))
+            });
+            let ends = if file {
+                format!("`{name}` is closed when the block ends")
+            } else {
+                format!("`__exit__` takes `{name}` as `Owned` when the block ends")
+            };
             let diagnostic =
                 Diagnostic::error(format!("`{name}` is read after its `with` block ended"))
                     .with_primary(self.tree.span(node), "read after the block")
-                    .with_secondary(
-                        self.tree.span(site),
-                        format!("`__exit__` takes `{name}` as `Owned` when the block ends"),
-                    )
+                    .with_secondary(self.tree.span(site), ends)
                     .with_note("read what you need from it inside the block (decision 0053)");
             self.lowerer.diagnostics.push(diagnostic);
             return;
@@ -364,41 +409,5 @@ impl<'db> Body<'db> {
             .with_secondary(self.tree.span(site), format!("`{name}` moved here"))
             .with_note(advice);
         self.lowerer.diagnostics.push(diagnostic);
-    }
-
-    /// Reports each variable the loop `statement` moved and did not assign anywhere in it,
-    /// given what was known before the loop, `entry`, and at the end of its body, `end`: the
-    /// next pass would read a moved value.
-    pub(super) fn moved_in_loop(
-        &mut self,
-        statement: NodeId,
-        entry: &State<'db>,
-        end: &State<'db>,
-    ) {
-        for (&binding, &site) in &end.moved {
-            if entry.moved.contains_key(&binding)
-                || !entry.assigned.contains(&binding)
-                || self.assigns(statement, binding)
-            {
-                continue;
-            }
-            let name = self.tree.text(binding, self.text);
-            let message = format!("`{name}` is moved in one pass of the loop and read in the next");
-            self.lowerer.error(
-                site,
-                &message,
-                "moved here, inside a loop",
-                Some(
-                    "move a copy, `.copy()`, or assign the variable a new value later in the loop",
-                ),
-            );
-        }
-    }
-
-    /// Whether any statement inside `node` assigns the variable `binding`.
-    fn assigns(&self, node: NodeId, binding: NodeId) -> bool {
-        let mut bound = std::collections::BTreeSet::new();
-        self.statement_bindings(node, &mut bound);
-        bound.contains(&binding)
     }
 }

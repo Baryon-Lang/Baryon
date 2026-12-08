@@ -137,6 +137,11 @@ impl<'db> Builder<'db> {
                 let copy = self.copy_view(place, ty, node);
                 return Operand::Move(Place::from(copy));
             }
+            if !self.is_copy(ty)
+                && let Some(place) = self.unwrapped_field(node, &place)
+            {
+                return Operand::Move(place);
+            }
             return self.take(place, ty);
         }
         if matches!(
@@ -155,8 +160,7 @@ impl<'db> Builder<'db> {
             });
         }
         let temporary = self.temporary(ty, node);
-        self.write(Place::from(temporary), ty, node);
-        self.drop_later(temporary);
+        self.build_temporary(temporary, ty, node);
         self.take(Place::from(temporary), ty)
     }
 
@@ -274,6 +278,9 @@ impl<'db> Builder<'db> {
             {
                 self.column(node)
             }
+            SyntaxKind::Attribute | SyntaxKind::Call if self.is_array_view(node) => {
+                self.array_view(node)
+            }
             SyntaxKind::Attribute if self.initializer_field(node).is_some() => {
                 self.initializer_field(node).map(Place::from)
             }
@@ -306,6 +313,45 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// For a move of a field out of a `T | None` variable narrowed to `T`, such as `ob.label`
+    /// after `if ob is not None:`, the field's place in a temporary that holds the whole
+    /// struct, taken out of the optional and dropped when the statement ends; `None` for any
+    /// other place. Moving out of an optional's value consumes the whole optional (the checker
+    /// reports a later read of `ob.tag`), so its drop is skipped, and the fields left behind
+    /// were never freed (roadmap 1.9.105). In the temporary they are a struct partly moved,
+    /// whose other fields the drop frees.
+    fn unwrapped_field(&mut self, node: NodeId, place: &Place) -> Option<Place> {
+        let mut root = node;
+        while self.tree.kind(root) == SyntaxKind::Attribute {
+            root = self.tree.child(root, Role::Value)?;
+        }
+        if root == node || self.tree.kind(root) != SyntaxKind::Name {
+            return None;
+        }
+        let unwrapped = self.place(root)?;
+        let length = unwrapped.projections.len();
+        if unwrapped.projections.last() != Some(&Projection::Value)
+            || place.local != unwrapped.local
+            || place.projections.get(..length) != Some(&unwrapped.projections[..])
+            || !place.projections[length..]
+                .iter()
+                .all(|projection| matches!(projection, Projection::Field(_)))
+        {
+            return None;
+        }
+        let value = erase(self.db, self.ty(root));
+        let whole = self.temporary(value, root);
+        self.assign(
+            Place::from(whole),
+            Rvalue::Use(Operand::Move(unwrapped)),
+            root,
+        );
+        self.drop_later(whole);
+        let mut field = Place::from(whole);
+        field.projections = place.projections[length..].to_vec();
+        Some(field)
+    }
+
     /// A place holding the value of `node`, for a borrow: the place it names, or a temporary
     /// it is computed into, dropped when the statement ends. `a.shape` and `a.size` name no place,
     /// so they are computed too. When `node` names a place this
@@ -327,8 +373,7 @@ impl<'db> Builder<'db> {
         if self.reported() > reported {
             return Place::from(temporary);
         }
-        self.write(Place::from(temporary), ty, node);
-        self.drop_later(temporary);
+        self.build_temporary(temporary, ty, node);
         Place::from(temporary)
     }
 

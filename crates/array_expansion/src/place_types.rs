@@ -59,6 +59,26 @@ impl<'db> Types<'_, 'db> {
                         },
                     )
                 }
+                (
+                    Projection::Transpose,
+                    TypeKind::Array { element, .. } | TypeKind::Fixed { element, .. },
+                ) => Type::new(
+                    self.db,
+                    TypeKind::Array {
+                        element: *element,
+                        rank: 2,
+                    },
+                ),
+                (
+                    Projection::Reshape(lengths),
+                    TypeKind::Array { element, .. } | TypeKind::Fixed { element, .. },
+                ) => Type::new(
+                    self.db,
+                    TypeKind::Array {
+                        element: *element,
+                        rank: u32::try_from(lengths.len()).ok()?,
+                    },
+                ),
                 (Projection::Value, TypeKind::Optional(value)) => *value,
                 (Projection::Error(position), TypeKind::Fallible { errors, .. }) => {
                     *errors.get(*position as usize)?

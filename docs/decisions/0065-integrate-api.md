@@ -162,7 +162,7 @@ vector"). It settles the `events=` item of point 5 and is built in roadmap row 3
   for none, and the sign of the crossings that count, 0 for both. A single event may write
   them as `terminal=True` and `direction=-1.0`.
 - **No compiler or language change**, as the card said. The reference's
-  [Events](../reference/integration.md#events) section says how a call reaches the events
+  [Events](../reference/differential-equations.md#events) section says how a call reaches the events
   code and lists the current limits that come with it.
 
 SciPy code is rewritten: its event functions merge into one, and their attributes move onto the

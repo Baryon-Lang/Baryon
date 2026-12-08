@@ -1,0 +1,285 @@
+"""Base85 for the `base64` module, which re-exports it: `a85encode` and `a85decode` (Ascii85,
+as `btoa` and PostScript write it), `b85encode` and `b85decode` (the alphabet of Git's binary
+patches) and `z85encode` and `z85decode` (ZeroMQ's Z85, new in Python 3.13), with Python
+3.13's names, bytes and messages.
+
+Bytes are `Array[u8, 1]`, as in the rest of `base64`; text that is not valid raises
+`ValueError` with Python's message.
+"""
+
+
+def _b85_alphabet() -> Array[u8, 1]:
+    """The 85 characters of base85, in order, as Python's `_b85alphabet` holds them."""
+    letters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+    letters += "!#$%&()*+-;<=>?@^_`{|}~"
+    return letters.encode()
+
+
+def _z85_alphabet() -> Array[u8, 1]:
+    """The 85 characters of Z85, in order, as Python's `_z85alphabet` holds them."""
+    letters = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    letters += ".-:+=^!/*?&<>()[]{}@%$#"
+    return letters.encode()
+
+
+def _encoded85(
+    b: Array[u8, 1], alphabet: Array[u8, 1], pad: bool, foldnuls: bool, foldspaces: bool
+) -> Array[u8, 1]:
+    """`b` in base 85 over `alphabet`, as Python's `_85encode` gives it: the bytes filled with
+    zeros to a multiple of four, each four read as a big-endian word and written as five
+    digits, most significant first. With `foldnuls` a word of zeros is written `z`, and with
+    `foldspaces` a word of four spaces `y`. Unless `pad`, the last group drops one character
+    for each byte of filling, after a `z` there is written out in full."""
+    count = len(b)
+    words = (count + 3) // 4
+    filling = words * 4 - count
+    result = Array.zeros(words * 5, u8)
+    length = 0
+    last = 0
+    for w in range(words):
+        word = 0
+        for i in range(4):
+            at = w * 4 + i
+            word = (word << 8) | (int(b[at]) if at < count else 0)
+        last = length
+        if foldnuls and word == 0:
+            result[length] = u8(122)
+            length += 1
+        elif foldspaces and word == 0x20202020:
+            result[length] = u8(121)
+            length += 1
+        else:
+            for i in range(5):
+                digit = word
+                for _ in range(4 - i):
+                    digit = digit // 85
+                result[length] = alphabet[digit % 85]
+                length += 1
+    if filling > 0 and not pad:
+        if length - last == 1 and result[last] == 122:
+            for i in range(5):
+                result[last + i] = alphabet[0]
+            length = last + 5
+        length -= filling
+    exact = Array.zeros(length, u8)
+    for i in range(length):
+        exact[i] = result[i]
+    return exact
+
+
+def _character(code: int) -> Raises[str, ValueError]:
+    """The byte `code` as the one character Python's `%c` writes for it, the code point of the
+    same number."""
+    if code < 128:
+        one = Array.zeros(1, u8)
+        one[0] = u8(code)
+        return one.decode()
+    two = Array.zeros(2, u8)
+    two[0] = u8(192 | (code >> 6))
+    two[1] = u8(128 | (code & 63))
+    return two.decode()
+
+
+def a85encode(
+    b: Array[u8, 1], *, foldspaces: bool = False, wrapcol: int = 0, pad: bool = False,
+    adobe: bool = False
+) -> Array[u8, 1]:
+    """`b` in Ascii85, as `base64.a85encode(b, foldspaces=, wrapcol=, pad=, adobe=)` gives it:
+    five characters from `!` to `u` for every four bytes, and `z` for four zero bytes.
+
+    `foldspaces` writes four spaces as `y`, as `btoa` does. A nonzero `wrapcol` puts a newline
+    after every `wrapcol` characters, at least 1, or 2 with `adobe`. `pad` keeps the characters
+    of the zero bytes that fill the last group, so the length is a multiple of 5. `adobe` frames
+    the text in `<~` and `~>`, as PostScript writes it. Costs one pass over `b`.
+
+    ```python
+    from base64 import a85encode
+
+    print(a85encode("Baryon".encode()).decode())  # 6=Fn[Df,
+    ```
+    """
+    body = _encoded85(b, _a85_alphabet(), pad, True, foldspaces)
+    start = 2 if adobe else 0
+    text = Array.zeros(start + len(body), u8)
+    if adobe:
+        text[0] = u8(60)
+        text[1] = u8(126)
+    for i in range(len(body)):
+        text[start + i] = body[i]
+    lines = 0
+    width = 0
+    if wrapcol != 0:
+        width = max(2 if adobe else 1, wrapcol)
+        lines = (len(text) + width - 1) // width
+        if adobe and lines > 0 and len(text) - (lines - 1) * width + 2 > width:
+            lines += 1
+    breaks = lines - 1 if lines > 0 else 0
+    result = Array.zeros(len(text) + breaks + (2 if adobe else 0), u8)
+    length = 0
+    for i in range(len(text)):
+        if width > 0 and i > 0 and i % width == 0:
+            result[length] = u8(10)
+            length += 1
+        result[length] = text[i]
+        length += 1
+    if length < len(text) + breaks:
+        result[length] = u8(10)
+        length += 1
+    if adobe:
+        result[length] = u8(126)
+        result[length + 1] = u8(62)
+    return result
+
+
+def _a85_alphabet() -> Array[u8, 1]:
+    """The 85 characters of Ascii85, `!` to `u`, in order."""
+    alphabet = Array.zeros(85, u8)
+    for i in range(85):
+        alphabet[i] = u8(33 + i)
+    return alphabet
+
+
+def a85decode(
+    b: Array[u8, 1], *, foldspaces: bool = False, adobe: bool = False,
+    ignorechars: Array[u8, 1] | None = None
+) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes the Ascii85 text `b` stands for, as `base64.a85decode(b, foldspaces=, adobe=,
+    ignorechars=)` gives them.
+
+    `z` stands for four zero bytes, and with `foldspaces` `y` for four spaces. With `adobe` the
+    text must end with `~>`, and a `<~` at its start is passed over. Bytes in `ignorechars`
+    are skipped; `None`, the default here, means Python's default, ASCII's whitespace
+    `b' \\t\\n\\r\\v'`. Anything else raises `ValueError` with Python's message, as does a
+    group of five worth more than four bytes. Costs one pass over `b`.
+    """
+    begin = 0
+    end = len(b)
+    if adobe:
+        if end < 2 or b[end - 2] != 126 or b[end - 1] != 62:
+            raise ValueError("Ascii85 encoded byte sequences must end with b'~>'")
+        if end >= 2 and b[0] == 60 and b[1] == 126:
+            begin = 2
+        end -= 2
+    skipped = Array.zeros(256, bool)
+    if ignorechars is not None:
+        for i in range(len(ignorechars)):
+            skipped[int(ignorechars[i])] = True
+    else:
+        for code in [32, 9, 10, 13, 11]:
+            skipped[code] = True
+    result = Array.zeros((max(end - begin, 0) + 5) * 4, u8)
+    length = 0
+    group = 0
+    held = 0
+    for at in range(begin, max(end, begin) + 4):
+        code = int(b[at]) if at < end else 117
+        if code >= 33 and code <= 117:
+            group = 85 * group + (code - 33)
+            held += 1
+            if held == 5:
+                if group > 0xFFFFFFFF:
+                    raise ValueError("Ascii85 overflow")
+                for shift in [24, 16, 8, 0]:
+                    result[length] = u8((group >> shift) & 255)
+                    length += 1
+                group = 0
+                held = 0
+        elif code == 122:
+            if held > 0:
+                raise ValueError("z inside Ascii85 5-tuple")
+            length += 4
+        elif foldspaces and code == 121:
+            if held > 0:
+                raise ValueError("y inside Ascii85 5-tuple")
+            for i in range(4):
+                result[length + i] = u8(32)
+            length += 4
+        elif skipped[code]:
+            continue
+        else:
+            raise ValueError("Non-Ascii85 digit found: " + _character(code))
+    length = max(length - (4 - held), 0) if held < 4 else length
+    exact = Array.zeros(length, u8)
+    for i in range(length):
+        exact[i] = result[i]
+    return exact
+
+
+def b85encode(b: Array[u8, 1], pad: bool = False) -> Array[u8, 1]:
+    """`b` in base85, as `base64.b85encode(b, pad)` gives it: five characters from Git's
+    alphabet of 85 for every four bytes. `pad` keeps the characters of the zero bytes that fill
+    the last group, so the length is a multiple of 5. Costs one pass over `b`."""
+    return _encoded85(b, _b85_alphabet(), pad, False, False)
+
+
+def _decoded85(b: Array[u8, 1], name: str) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes the base85 text `b` stands for, as Python's `b85decode` gives them, with
+    `name`, `base85` or `z85`, in the messages: the text filled with `~` to a multiple of 5,
+    each five read as a big-endian word, and one byte dropped for each `~` added."""
+    alphabet = _b85_alphabet()
+    values = Array.zeros(256, i32)
+    for i in range(256):
+        values[i] = i32(-1)
+    for i in range(85):
+        values[int(alphabet[i])] = i32(i)
+    count = len(b)
+    filling = (5 - count % 5) % 5
+    groups = (count + filling) // 5
+    result = Array.zeros(groups * 4, u8)
+    for g in range(groups):
+        word = 0
+        for j in range(5):
+            at = g * 5 + j
+            value = int(values[int(b[at])]) if at < count else 84
+            if value < 0:
+                raise ValueError(f"bad {name} character at position {at}")
+            word = word * 85 + value
+        if word > 0xFFFFFFFF:
+            raise ValueError(f"{name} overflow in hunk starting at byte {g * 5}")
+        for i in range(4):
+            result[g * 4 + i] = u8((word >> (24 - 8 * i)) & 255)
+    exact = Array.zeros(groups * 4 - filling, u8)
+    for i in range(len(exact)):
+        exact[i] = result[i]
+    return exact
+
+
+def b85decode(b: Array[u8, 1]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes the base85 text `b` stands for, as `base64.b85decode(b)` gives them. A byte
+    outside the alphabet raises `ValueError` with `bad base85 character at position N`, and a
+    group of five worth more than four bytes with `base85 overflow in hunk starting at byte N`.
+    Costs one pass over `b`."""
+    return _decoded85(b, "base85")
+
+
+def z85encode(s: Array[u8, 1]) -> Array[u8, 1]:
+    """`s` in Z85, as `base64.z85encode(s)` gives it in Python 3.13: `b85encode(s)` with each
+    character changed to the one at the same place in ZeroMQ's alphabet."""
+    z85 = _z85_alphabet()
+    b85 = _b85_alphabet()
+    table = Array.zeros(256, u8)
+    for i in range(85):
+        table[int(b85[i])] = z85[i]
+    encoded = _encoded85(s, b85, False, False, False)
+    for i in range(len(encoded)):
+        encoded[i] = table[int(encoded[i])]
+    return encoded
+
+
+def z85decode(s: Array[u8, 1]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes the Z85 text `s` stands for, as `base64.z85decode(s)` gives them in Python
+    3.13: each character changed to the one at the same place in base85's alphabet, then
+    `b85decode`, with `z85` for `base85` in its messages."""
+    z85 = _z85_alphabet()
+    b85 = _b85_alphabet()
+    table = Array.zeros(256, u8)
+    for i in range(256):
+        table[i] = u8(i)
+    for code in [59, 95, 96, 124, 126]:
+        table[code] = u8(0)
+    for i in range(85):
+        table[int(z85[i])] = b85[i]
+    text = Array.zeros(len(s), u8)
+    for i in range(len(s)):
+        text[i] = table[int(s[i])]
+    return _decoded85(text, "z85")

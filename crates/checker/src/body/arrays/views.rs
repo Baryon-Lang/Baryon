@@ -1,0 +1,202 @@
+//! `a.T` and `a.reshape(shape)`, views of an array's memory under the rules slices follow
+//! (decision 0074, roadmap 1.14.8).
+//!
+//! - `a.T` of a rank-2 `Array`, `Fixed` or slice is its transpose, an `Array` of rank 2.
+//! - `a.reshape(n, m)` or `a.reshape((n, m))`, of 1 to 4 `int` lengths, reads the elements of
+//!   an array in a new shape, an `Array` of that rank. It is a view of a variable or a `Fixed`
+//!   array, and of a new array such as `a.copy()` it views that array for the statement.
+//!   Lowering checks when the line runs that the lengths hold as many elements as the array,
+//!   and panics otherwise.
+//!
+//! Neither may be bound to a name, returned or stored, as a slice may not: the `moves` module
+//! reports that, with `.copy()` as the fix.
+//!
+//! Current limits, each a compile error that says it is not built yet: `reshape` of a slice,
+//! a parameter or a field, which may not lie in memory in the order the new shape reads
+//! (`NumPy` copies then); a length written as `-1`, which `NumPy` works out; and `order=`.
+
+use crate::body::Body;
+use crate::body::calls::Arguments;
+use crate::body::relations;
+use database::Definition;
+use syntax::{NodeId, Role, SyntaxKind};
+use types::{Integer, Mode, Primitive, Type, TypeKind};
+
+impl<'db> Body<'db> {
+    /// The type of `a.T`, the attribute `node`, for the array `base`: an `Array` of rank 2 of
+    /// its elements, or an error for an array of another rank.
+    pub(super) fn transpose(&mut self, node: NodeId, base: Type<'db>) -> Type<'db> {
+        let (element, rank) = match base.kind(self.db) {
+            TypeKind::Array { element, rank } => (*element, *rank as usize),
+            TypeKind::Fixed { element, shape } => (*element, shape.rank()),
+            _ => return self.lowerer.unknown(),
+        };
+        if rank != 2 {
+            let message = format!("`.T` takes an array of rank 2, found `{}`", self.show(base));
+            return self.lowerer.error(
+                node,
+                &message,
+                "not rank 2",
+                Some("a rank-1 array is its own transpose; higher ranks are not built yet"),
+            );
+        }
+        Type::new(self.db, TypeKind::Array { element, rank: 2 })
+    }
+
+    /// The type of `a.reshape(...)`, the call `node` of the array `base` of `element`s with
+    /// `arguments`: an `Array` with one dimension per length.
+    pub(super) fn reshape(
+        &mut self,
+        node: NodeId,
+        (base, element): (Type<'db>, Type<'db>),
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let int = Type::new(
+            self.db,
+            TypeKind::Primitive(Primitive::Integer(Integer::I64)),
+        );
+        let lengths = self.reshape_lengths(arguments);
+        let mut failed = false;
+        for &length in &lengths {
+            let found = self.expression(length, Some(int));
+            failed |= !relations::compatible(self.db, int, found);
+            self.expect(length, int, found, "each length is");
+            if self.is_minus_one(length) {
+                self.lowerer.error(
+                    length,
+                    "a length of `-1` in `reshape` is not built yet",
+                    "worked out from the others in NumPy",
+                    Some("write the length out: `a.size // n`"),
+                );
+                failed = true;
+            }
+        }
+        if !arguments.keywords.is_empty() {
+            for &(_, value) in &arguments.keywords {
+                self.expression(value, None);
+            }
+            return self.lowerer.error(
+                node,
+                "`reshape` takes no keyword arguments yet",
+                "`order=` is not built yet",
+                None,
+            );
+        }
+        if lengths.is_empty() || lengths.len() > 4 {
+            let found = lengths.len();
+            let message = format!("`reshape` takes 1 to 4 lengths, found {found}");
+            return self.lowerer.error(
+                node,
+                &message,
+                "wrong number of lengths",
+                Some("write the new shape's lengths: `a.reshape(3, 4)`"),
+            );
+        }
+        if !self.reshapes_in_place(node, base) {
+            let call = self.tree.text(node, self.text);
+            let hint = match call.rsplit_once(".reshape(") {
+                Some((receiver, rest)) => {
+                    format!("copy it first: `{receiver}.copy().reshape({rest}`")
+                }
+                None => "copy it first, with `.copy()`".to_owned(),
+            };
+            return self.lowerer.error(
+                node,
+                "`reshape` of a slice, a parameter or a field is not built yet",
+                "may not lie in memory in the new shape's order",
+                Some(&hint),
+            );
+        }
+        if failed {
+            return self.lowerer.unknown();
+        }
+        let rank = u32::try_from(lengths.len()).unwrap_or(4);
+        Type::new(self.db, TypeKind::Array { element, rank })
+    }
+
+    /// The length expressions of a `reshape` call: its positional arguments, or the items of
+    /// its one tuple argument, `a.reshape((2, 3))`.
+    fn reshape_lengths(&self, arguments: &Arguments) -> Vec<NodeId> {
+        match *arguments.positional.as_slice() {
+            [tuple] if self.tree.kind(tuple) == SyntaxKind::Tuple => {
+                self.tree.children_with(tuple, Role::Item).collect()
+            }
+            _ => arguments.positional.clone(),
+        }
+    }
+
+    /// Whether `node` is written `-1`.
+    fn is_minus_one(&self, node: NodeId) -> bool {
+        self.tree.kind(node) == SyntaxKind::UnaryOperation
+            && self.tree.text(node, self.text).replace(' ', "") == "-1"
+    }
+
+    /// Whether the receiver of the `reshape` call `node`, of type `base`, is known to lie in
+    /// memory in row-major order: a `Fixed` array, a new array a call or an operation gives,
+    /// or a variable the function holds, which is not a parameter unless it is `Owned`.
+    fn reshapes_in_place(&self, node: NodeId, base: Type<'db>) -> bool {
+        if matches!(base.kind(self.db), TypeKind::Fixed { .. }) {
+            return true;
+        }
+        let Some(receiver) = self
+            .tree
+            .child(node, Role::Function)
+            .and_then(|function| self.tree.child(function, Role::Value))
+        else {
+            return false;
+        };
+        // A new array, such as `a.copy()` or `a * 2.0`, is in row-major order.
+        if !matches!(
+            self.tree.kind(receiver),
+            SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
+        ) && !self.is_array_view(receiver)
+        {
+            return true;
+        }
+        if self.tree.kind(receiver) != SyntaxKind::Name
+            || !matches!(
+                self.lowerer.definition(receiver),
+                Some(Definition::Local(_))
+            )
+        {
+            return false;
+        }
+        let name = self.tree.text(receiver, self.text);
+        self.signature
+            .parameters
+            .iter()
+            .find(|parameter| parameter.name == name)
+            .is_none_or(|parameter| parameter.mode == Mode::Owned)
+    }
+
+    /// Whether `node` is a view `a.T` or `a.reshape(...)` gives, which cannot be kept.
+    pub(in crate::body) fn is_array_view(&self, node: NodeId) -> bool {
+        let (attribute, value) = match self.tree.kind(node) {
+            SyntaxKind::Attribute => (Some(node), self.tree.child(node, Role::Value)),
+            SyntaxKind::Call => {
+                let function = self.tree.child(node, Role::Function);
+                let value = function.and_then(|function| self.tree.child(function, Role::Value));
+                (function, value)
+            }
+            _ => return false,
+        };
+        let (Some(attribute), Some(value)) = (attribute, value) else {
+            return false;
+        };
+        if self.tree.kind(attribute) != SyntaxKind::Attribute {
+            return false;
+        }
+        let wanted = if node == attribute { "T" } else { "reshape" };
+        let named = self
+            .tree
+            .child(attribute, Role::Attribute)
+            .is_some_and(|name| self.tree.text(name, self.text) == wanted);
+        named
+            && self.typed.expression(value).is_some_and(|ty| {
+                matches!(
+                    ty.kind(self.db),
+                    TypeKind::Array { .. } | TypeKind::Fixed { .. }
+                )
+            })
+    }
+}

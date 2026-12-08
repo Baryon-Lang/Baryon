@@ -1,9 +1,10 @@
-# Root finding
+# Root finding and curve fitting
 
 The `optimize` module is SciPy's `scipy.optimize` written in Baryon, with SciPy's names and calls
 ([decision 0071](../decisions/0071-optimize-api.md), roadmap 3.20). The bracketing root finders
-are built (roadmap 3.20.1). `newton`, `root_scalar`, `minimize_scalar`, `least_squares`,
-`curve_fit` and `minimize` come next, in that order.
+`newton`, `root_scalar` and `minimize_scalar` (roadmap 3.20.1), `curve_fit` and
+`least_squares` by Levenberg-Marquardt (roadmap 3.20.2), and `minimize` by Nelder-Mead (roadmap
+3.20.3) are built. SLSQP comes next.
 
 | Name | Method | SciPy |
 | --- | --- | --- |
@@ -78,6 +79,261 @@ With `disp=False`, running out of iterations gives the last estimate instead, an
 SciPy's message, where SciPy raises `ValueError`
 ([decision 0065](../decisions/0065-integrate-api.md) point 3).
 
+## Fitting curves
+
+`curve_fit(f, xdata, ydata, p0)` finds the parameters `popt` that make `f(xdata, popt)` closest
+to `ydata` in the least-squares sense, starting from the guess `p0`, and gives them with their
+estimated covariance `pcov`. The parameters' standard errors are the square roots of `pcov`'s
+diagonal. The fit is MINPACK's `lmdif`, the Levenberg-Marquardt method with a forward-difference
+Jacobian, step for step as SciPy 1.18 runs it, so `popt` has SciPy's bits.
+
+The model takes the points and the parameters as arrays and gives one value for each point
+([decision 0071](../decisions/0071-optimize-api.md) point 2). Where SciPy writes
+`def f(x, a, b)`, Baryon writes `p[0]` for `a` and `p[1]` for `b`:
+
+```python
+from optimize import curve_fit
+
+
+def line(x: Array[f64, 1], p: Array[f64, 1]) -> Array[f64, 1]:
+    return p[0] * x + p[1]
+
+
+def main() -> Raises[None, RuntimeError]:
+    x = Array([0.0, 1.0, 2.0, 3.0, 4.0])
+    y = Array([1.1, 2.9, 5.2, 7.1, 8.8])
+    popt, pcov = curve_fit(line, x, y, Array([1.0, 1.0]))
+    print(popt[0], popt[1])  # 1.9600000000000002 1.0999999999999994
+    print(pcov[0, 0] ** 0.5)  # 0.05537749248375412, the standard error of the slope
+```
+
+| Argument | Meaning | Default |
+| --- | --- | --- |
+| `sigma` | The uncertainty of each `ydata` value: each residual is divided by it | `None` |
+| `absolute_sigma` | `True` leaves `pcov` as it comes from `sigma`; `False` scales it by the reduced chi-square, the sum of squared residuals over `len(ydata) - len(p0)` | `False` |
+| `method` | Only `"lm"` is built | `"lm"` |
+| `ftol`, `xtol`, `gtol` | Stop when the sum of squares, the parameters or the gradient's cosine change by less than these | `1.49012e-8`, `1.49012e-8`, `0.0` |
+| `maxfev` | The most calls of `f`; 0 means `200 × (len(p0) + 1)` | `0` |
+| `epsfcn`, `factor` | The relative step of the finite differences, and the first trust region's size | `2.220446049250313e-16`, `100.0` |
+
+`method` and the tolerances after it are keyword-only. A fit that stops before converging,
+because it ran out of calls or a tolerance is too small to reach, raises `RuntimeError` with
+SciPy's message, `Optimal parameters not found: ...`. A `pcov` that cannot be estimated, because
+the Jacobian is singular or there are no more points than parameters, is all infinities, as
+SciPy's is. A `sigma` whose length differs from `ydata`'s, or more parameters than points,
+panics with SciPy's message.
+
+`pcov` agrees with SciPy's to about 15 digits rather than to the bit: SciPy multiplies the
+inverted factor with OpenBLAS, whose sums are ordered differently.
+
+## Least squares
+
+`least_squares(fun, x0, method="lm")` finds the parameters `x` that make the residuals
+`fun(x, *args)` smallest, in the sense of half their sum of squares, starting from `x0`. It is
+MINPACK's `lmder`, the Levenberg-Marquardt method, with SciPy's two-point finite differences for
+the Jacobian, step for step as SciPy 1.18 runs it, so `x`, `cost`, `nfev`, `status` and `jac`
+have SciPy's bits.
+
+SciPy's default method is `"trf"`, which is not built, so `method="lm"` must be written out; any
+other method is a compile error. `fun` takes the parameters as an array, and any constants
+through `args`:
+
+```python
+from optimize import least_squares
+
+
+def saturation(p: Array[f64, 1], t: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+    return p[0] * t / (p[1] + t) - y
+
+
+def main() -> Raises[None, ValueError]:
+    t = Array([0.5, 1.0, 2.0, 4.0, 8.0])
+    y = Array([0.9, 1.4, 2.1, 2.4, 2.8])
+    fit = least_squares(saturation, Array([1.0, 1.0]), method="lm", args=(t, y))
+    print(fit.x[0], fit.x[1], fit.nfev, fit.success)  # 3.22673929430652 1.241317446185543 7 True
+```
+
+| Argument | Meaning | Default |
+| --- | --- | --- |
+| `method` | Only `"lm"` is built, and it must be written | none |
+| `ftol`, `xtol`, `gtol` | Stop when the cost, the parameters or the gradient change by less than these; each must be at least ε | `1e-8` |
+| `diff_step` | The relative step of the finite differences; None means `√ε × max(1, |x|)` | `None` |
+| `max_nfev` | The most calls of `fun`, not counting the Jacobian's; None means `100 × len(x0)` | `None` |
+| `args` | Constants passed to `fun` after the parameters | `()` |
+
+All but `fun` and `x0` are keyword-only. The result, a `LeastSquaresResult`, has SciPy's fields:
+`x`, `cost`, `fun`, `jac`, `grad`, `optimality`, `active_mask`, `nfev`, `njev`, `status`,
+`message` and `success`. A fit that stops early is not an error, as in SciPy: `status` 0 and
+`success` false mean `max_nfev` ran out. Residuals that are not finite at `x0` raise
+`ValueError`; a tolerance below ε, `max_nfev` below 1, or fewer residuals than parameters panics
+with SciPy's message.
+
+## Newton's method and the secant method
+
+`newton(func, x0)` finds a root of `func(x, *args)` near the starting point `x0`, without a
+bracket. It gives SciPy 1.18's root to the last bit, after the same number of iterations and
+calls of `func`. Which method runs depends on the derivatives given, as in SciPy:
+
+| Call | Method | Calls an iteration |
+| --- | --- | --- |
+| `newton(func, x0)` | The secant method, from `x0` and `x1`, or a point 1e-4 beyond `x0` | 1 |
+| `newton(func, x0, fprime=d)` | Newton's method, with `d` the derivative of `func` | 2 |
+| `newton(func, x0, fprime=d, fprime2=d2)` | Halley's method, with the second derivative too | 3 |
+
+The three are overloads of one name, told apart by `fprime` and `fprime2`, which must be passed
+by keyword ([overloads](overloads.md)). Each takes `args=()`, `tol=1.48e-8`, `maxiter=50`,
+`rtol=0.0`, `full_output=False` and `disp=True`; the secant method also takes `x1`. The search
+stops when two iterates are within `tol + rtol × |x|`.
+
+```python
+from optimize import newton
+
+
+def cubic(x: f64) -> f64:
+    return x * x * x - 2.0 * x - 5.0
+
+
+def slope(x: f64) -> f64:
+    return 3.0 * x * x - 2.0
+
+
+def main() -> Raises[None, RuntimeError]:
+    print(newton(cubic, 2.0))  # 2.094551481542326
+    root, info = newton(cubic, 2.0, fprime=slope, full_output=True)
+    print(root, info.iterations, info.function_calls, info.method)  # 2.0945514815423265 4 8 newton
+```
+
+A search that fails raises `RuntimeError` with SciPy's message, such as `Derivative was zero.
+Failed to converge after 1 iterations, value is 0.0.`, or, with `disp=False`, gives its last
+estimate. `tol <= 0`, `maxiter < 1` and an `x1` equal to `x0` panic with SciPy's messages.
+
+## One entry for every method
+
+`root_scalar(f, args=(), method=...)` reaches each root finder above through one name, as SciPy's
+`scipy.optimize.root_scalar` does, and always gives a `RootResults`. The method is written as a
+literal, and it decides which other arguments the call takes; each method's options are keyword
+arguments with that method's defaults ([decision 0071](../decisions/0071-optimize-api.md),
+amendment for card 87):
+
+| `method` | Also takes | Defaults |
+| --- | --- | --- |
+| `"bisect"`, `"brentq"`, `"brenth"`, `"ridder"` | `bracket=(a, b)` | `xtol=2e-12`, `rtol=8.881784197001252e-16`, `maxiter=100` |
+| `"secant"` | `x0=`, and `x1=` or a point 1e-4 beyond `x0` | `xtol=1.48e-8`, `rtol=0.0`, `maxiter=50` |
+| `"newton"` | `x0=`, and `fprime=`, or a derivative by two-point differences | the same |
+| `"halley"` | `x0=`, `fprime=` and `fprime2=` | the same |
+
+Everything after `args` is keyword-only. The results have SciPy 1.18's bits, iteration and call
+counts, `flag` and `method`. Without `fprime`, `"newton"` finds each derivative as SciPy's
+`approx_derivative` does, `(f(x + h) - f(x)) / ((x + h) - x)` with `h = √ε × max(1, |x|)`, and
+counts it as one call of `f` though it makes two, as SciPy does.
+
+```python
+from optimize import root_scalar
+
+
+def cubic(x: f64) -> f64:
+    return x * x * x - 2.0 * x - 5.0
+
+
+def slope(x: f64) -> f64:
+    return 3.0 * x * x - 2.0
+
+
+def main() -> Raises[None, ValueError]:
+    found = root_scalar(cubic, method="brentq", bracket=(2.0, 3.0))
+    # 2.094551481542327 7 8 True
+    print(found.root, found.iterations, found.function_calls, found.converged)
+    found = root_scalar(cubic, method="newton", x0=2.0, fprime=slope)
+    print(found.root, found.function_calls, found.method)  # 2.0945514815423265 8 newton
+    found = root_scalar(cubic, method="newton", x0=2.0)
+    print(found.root, found.function_calls)  # 2.0945514815423265 8
+```
+
+As in SciPy, a search that runs out of iterations is not an error: `converged` is false and
+`flag` is `"convergence error"`. A bracket whose ends give values of the same sign raises
+`ValueError`. A method that is not built, such as `"toms748"`, is a compile error.
+
+## Minimizing a function of one variable
+
+`minimize_scalar(fun)` finds a minimum of `fun(x, *args)`, as SciPy's
+`scipy.optimize.minimize_scalar` does, and gives SciPy 1.18's `x`, `fun`, `nit`, `nfev`,
+`success`, `message` and `status`, to the last bit. The method is written as a literal, and each
+method's options are keyword arguments with that method's defaults
+([decision 0071](../decisions/0071-optimize-api.md), amendment for card 87):
+
+| `method` | Takes | Options |
+| --- | --- | --- |
+| `"brent"`, the default without `bounds` | `bracket`, positional or by keyword | `xtol=1.48e-8`, relative; `maxiter=500` |
+| `"golden"` | `bracket` | `xtol=√ε`, relative; `maxiter=5000` |
+| `"bounded"`, the default with `bounds` | `bounds=(a, b)` | `xatol=1e-5`, absolute; `maxiter=500` calls of `fun` |
+
+`bracket` is a list of two or three points. With three, `[a, b, c]`, the middle one must give a
+lower value than both ends. With two, or None, the search first walks downhill from them, or
+from 0 and 1, until the value rises again, as SciPy's `bracket` does. `tol` sets `xtol` or
+`xatol` when they are not given. Everything after `bracket` is keyword-only.
+
+```python
+from optimize import minimize_scalar
+
+
+def well(x: f64) -> f64:
+    return (x - 2.0) * (x - 2.0) * (x * x + 1.0) + x
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    found = minimize_scalar(well)
+    # 1.8846461769894916 1.9452159378146034 15 True
+    print(found.x, found.fun, found.nfev, found.success)
+    found = minimize_scalar(well, bounds=(0.0, 1.5))
+    print(found.x, found.nfev, found.message)  # 1.499994473977962 26 Solution found.
+```
+
+The result is a `MinimizeScalarResult`. As in SciPy, a search that runs out of iterations is
+not an error: `success` is false and `message` says why. So is a walk that ends without a
+bracket, at the lowest of its last three points. A walk still going after 1,000 steps, as on a
+line, raises `RuntimeError`; three points that do not bracket a minimum raise `ValueError`. A
+negative `xtol`, a `bracket` of another length or out of order, and `bounds` that are not
+finite or out of order panic with SciPy's messages.
+
+## Minimizing a function of several variables
+
+`minimize(fun, x0, args=(), method="Nelder-Mead")` finds a minimum of `fun(x, *args)` near
+`x0` by the Nelder-Mead simplex method: N + 1 points that reflect, expand, contract and shrink
+downhill, with no derivatives. It is SciPy 1.18's `scipy.optimize.minimize` with that method,
+step for step, so `x`, `fun`, `nit`, `nfev` and the final simplex have SciPy's bits. `fun` takes
+the variables as an `Array[f64, 1]`. SciPy's other methods are not built, so `method` must be
+written; `"nelder-mead"` is the same method, as SciPy lowercases it.
+
+The options are keyword arguments with SciPy's names and defaults, where SciPy takes
+`options={...}` ([decision 0071](../decisions/0071-optimize-api.md), amendment for card 87):
+
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `xatol`, `fatol` | Stop when every point is within `xatol` of the best in each coordinate and every value within `fatol` of the least | `tol`, or `1e-4` |
+| `maxiter`, `maxfev` | The most iterations and calls of `fun`; with one given, the other has no limit | `200 × len(x0)` each |
+| `adaptive` | Scale the steps to the number of variables (Gao and Han), for many variables | `False` |
+| `initial_simplex` | The N + 1 starting points as rows of an `Array[f64, 2]` | `x0` and `x0` with each coordinate 5 % larger |
+
+```python
+from optimize import minimize
+
+
+def rosen(p: Array[f64, 1]) -> f64:
+    return (1.0 - p[0]) * (1.0 - p[0]) + 100.0 * (p[1] - p[0] * p[0]) * (p[1] - p[0] * p[0])
+
+
+def main():
+    found = minimize(rosen, Array([-1.2, 1.0]), method="Nelder-Mead", xatol=1e-8, fatol=1e-8)
+    print(found.x[0], found.x[1], found.nit, found.nfev, found.success)
+    # 0.9999999991878143 0.9999999984419192 117 219 True
+```
+
+The result is a `MinimizeResult` with SciPy's fields `x`, `fun`, `nit`, `nfev`, `status`,
+`success` and `message`; SciPy's `final_simplex` pair is two fields, `final_simplex` and
+`final_values`. As in SciPy, a search that runs out of calls or iterations is not an error:
+`status` is 1 or 2 and `success` false. An `initial_simplex` of the wrong shape panics with
+SciPy's message.
+
 ## Differences from SciPy
 
 - `full_output` must be a literal, and `full_output=True` must be passed by keyword.
@@ -85,5 +341,34 @@ SciPy's message, where SciPy raises `ValueError`
 - `RootResults` has attributes but is not a dict.
 - With `full_output=True`, a call whose bracket end is a root gives `iterations` 0, where SciPy
   gives whatever its C left in an unset variable.
-- `toms748`, `newton`, `root_scalar` and the rest of `scipy.optimize` are not built yet
-  (roadmap 3.20.1 to 3.20.5).
+- `curve_fit`'s model takes its parameters as one array, `f(x, p)`, not spread, `f(x, a, b)`,
+  and `p0` must be given, since the array does not say how many parameters there are.
+- `curve_fit` takes `xdata`, `ydata` and `sigma` as one-dimensional `f64` arrays: no
+  two-dimensional `xdata`, covariance matrix `sigma` or scalar `sigma`. It has no `bounds`,
+  `jac`, `check_finite`, `nan_policy`, `full_output` or `diag`, and `method` is `"lm"` only.
+- `curve_fit` gives a `pcov` of infinities without SciPy's `OptimizeWarning`.
+- `least_squares` needs `method="lm"`; `"trf"`, `"dogbox"`, `bounds`, `jac`, `x_scale`, `loss`,
+  `kwargs`, `callback` and `verbose` are not built. Its result is a struct named
+  `LeastSquaresResult`, where SciPy's is an `OptimizeResult` dict. `grad` and `optimality` are
+  summed in another order than SciPy's BLAS sums them, so where the gradient nearly cancels
+  they agree to fewer digits.
+- `newton`'s `fprime` and `fprime2` must be passed by keyword, and its `args` is its third
+  parameter, where SciPy's third is `fprime`. `x0` is one `f64`: no array of starting points
+  and no complex roots. With `disp=False` a failed search gives no `RuntimeWarning`.
+- `root_scalar` needs `method` written as a literal, where SciPy picks one from the arguments
+  given. Its `bracket` is a tuple of two `f64`s. `fprime=True` and `fprime2=True`, for an `f`
+  that gives its derivatives too, and `options=` are not built. An `f` that gives NaN in a
+  bracketing search raises `ValueError`, where SciPy's `root_scalar` gives a `RootResults` whose
+  `flag` is the message and whose `iterations` is NaN.
+- `minimize_scalar`'s `bracket` is a list, and its options are keyword arguments, not an
+  `options` dict. `bounds` with `"brent"` or `"golden"` is a compile error, where SciPy raises
+  `ValueError`; `tol` with `"bounded"` gives no `RuntimeWarning`, and `disp` and a callable
+  `method` are not built. Its result is a struct named `MinimizeScalarResult`, whose `status`
+  is None for `"brent"` and `"golden"`, where SciPy's `OptimizeResult` has no `status`.
+- `minimize` needs `method="Nelder-Mead"`; SciPy's default BFGS and its other methods are not
+  built. Nelder-Mead's `bounds`, `callback`, `return_all` and `disp` are not built either, and
+  its options are keyword arguments, not an `options` dict. `final_simplex` is two fields,
+  `final_simplex` and `final_values`, where SciPy's is a pair. Points of the simplex with equal
+  values keep their order when sorted, where NumPy's `argsort` may swap them, so a function
+  whose simplex ties can take another path than SciPy's.
+- `toms748` and the rest of `scipy.optimize` are not built yet (roadmap 3.20.4 and 3.20.5).

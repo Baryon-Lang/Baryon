@@ -30,8 +30,8 @@ use std::io::{self, Write};
 /// `fits.getheader(path, ext)`: writes to `out` a new `list[str]` of the cards of HDU `ext` in
 /// the FITS file whose path is the `length` bytes at `path`, each 80 characters, `END` and the
 /// blank cards after it left out. Returns `true`, with the error at `error`, when the operating
-/// system refuses, or with the kind `INVALID_DATA` when the file is not FITS or has no HDU
-/// `ext`.
+/// system refuses, or with the kind `INVALID_DATA` when the file is not FITS, has no HDU
+/// `ext`, or the header continues a string on `CONTINUE` cards, which are not read yet.
 ///
 /// Cost: the headers of the HDUs up to `ext`; the data before it is skipped, not read.
 ///
@@ -58,7 +58,19 @@ pub unsafe extern "C" fn baryon_rt_fits_cards(
 ) -> bool {
     // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
     let path = unsafe { text(path, length) };
-    let result = fits::read_hdu(path, ext);
+    let result = fits::read_hdu(path, ext).and_then(|hdu| {
+        if hdu.continued() {
+            return Err(OsFailure::new(
+                ErrorKind::InvalidData,
+                format!(
+                    "HDU {ext} of the FITS file has a string value on CONTINUE cards, which \
+                     are not read yet"
+                ),
+                path,
+            ));
+        }
+        Ok(hdu)
+    });
     let write = |hdu: fits::Hdu| {
         let cards: Vec<&str> = hdu.cards.iter().map(String::as_str).collect();
         // SAFETY: the caller guarantees `out` is writable.
@@ -74,8 +86,9 @@ pub unsafe extern "C" fn baryon_rt_fits_cards(
 /// file stores, or its other signedness shifted by `BZERO` as `AstroPy` writes it; a float type
 /// reads any image, with `BSCALE` and `BZERO` applied in its precision. Returns `true`, with the
 /// error at `error`, when the operating system refuses, or with the kind `INVALID_DATA` when
-/// the file is not FITS, the HDU holds no image or one of another rank, the image does not
-/// read as the type, or the file ends inside it.
+/// the file is not FITS, the HDU is a table or another extension that is not an image, holds
+/// no image or one of another rank, the image does not read as the type, or the file ends
+/// inside it.
 ///
 /// Cost: the headers up to the HDU, one allocation, and one pass over the pixels, converted
 /// from big-endian as they are read.
@@ -126,6 +139,11 @@ fn read(
     rank: usize,
 ) -> Result<(*mut u8, Vec<usize>), OsFailure> {
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
+    if let Some(kind) = hdu.not_image() {
+        return Err(invalid(format!(
+            "HDU {ext} of the FITS file is {kind}, which is not read yet"
+        )));
+    }
     if hdu.axes.is_empty() {
         return Err(invalid(format!(
             "HDU {ext} of the FITS file holds no image"

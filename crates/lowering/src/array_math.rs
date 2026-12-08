@@ -25,10 +25,11 @@
 use crate::builder::Builder;
 use crate::math::{float_constant, function};
 use mir::{
-    BinaryOperator, Builtin, Callee, ElementCall, Elementwise, MathFunction, Operand, UnaryOperator,
+    BinaryOperator, Builtin, Callee, Constant, ElementCall, Elementwise, MathFunction, Operand,
+    UnaryOperator,
 };
 use syntax::{NodeId, SyntaxKind};
-use types::{Declaration, Item, Type, TypeKind};
+use types::{Declaration, Integer, Item, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// Whether `node` is a call applied to arrays element by element: a `math` function, `abs`
@@ -144,8 +145,11 @@ impl<'db> Builder<'db> {
                 element,
                 element,
             )),
-            ("abs", _) => {
-                self.unsupported(node, "`abs` of an array of integers or complex numbers");
+            ("abs", 1) => {
+                if let TypeKind::Primitive(Primitive::Integer(integer)) = *element.kind(self.db) {
+                    return Some(integer_absolute(trees.next()?, element, integer));
+                }
+                self.unsupported(node, "`abs` of an array of complex numbers");
                 None
             }
             _ => match function(&member) {
@@ -256,4 +260,34 @@ fn call<'db>(
         returns: float,
         result,
     }))
+}
+
+/// `abs` of each element of `tree`, whole numbers of type `element`, `integer`, as the tree
+/// `(x ^ s) - s` with `s = x >> (bits - 1)`: `s` is 0 for an element of 0 or more and -1 for
+/// a negative one, so the tree keeps the first and negates the second, with no branch per
+/// element. An unsigned element is its own absolute value. The subtraction is checked as `-`
+/// on arrays is, so the most negative value, whose absolute value does not fit, panics with
+/// "integer overflow in `-`", as `abs` of that one number does (roadmap 1.14.17). `tree` is
+/// read three times, so a subtree, such as the `a - b` of `abs(a - b)`, is computed three
+/// times per element; it is never stored.
+fn integer_absolute<'db>(
+    tree: Elementwise<'db>,
+    element: Type<'db>,
+    integer: Integer,
+) -> Elementwise<'db> {
+    if !integer.is_signed() {
+        return tree;
+    }
+    let width = Constant::integer(element, i128::from(integer.bits() - 1));
+    let sign = Elementwise::Binary(
+        BinaryOperator::ShiftRight,
+        Box::new(tree.clone()),
+        Box::new(Elementwise::Leaf(Operand::Constant(width))),
+    );
+    let flipped = Elementwise::Binary(
+        BinaryOperator::BitXor,
+        Box::new(tree),
+        Box::new(sign.clone()),
+    );
+    Elementwise::Binary(BinaryOperator::Subtract, Box::new(flipped), Box::new(sign))
 }

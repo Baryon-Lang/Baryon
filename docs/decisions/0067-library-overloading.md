@@ -150,3 +150,40 @@ third picks one by name at run time and raises `ValueError` for a name it does n
   without `wvar=`, becomes the error for a call no overload accepts, which lists each overload.
 - `Literal` is the spelling of Python's `typing.Literal`, so a signature reads as SciPy's stubs
   do. User code cannot write it, as it cannot write overloads.
+
+## Amendment, 2026-12-05: required keywords separate generic overloads
+
+The chief designer chose this on 2026-12-05 at 16:00 UTC (card 86, "Required keywords
+separate"). SciPy's `newton` is one function that runs the secant method, Newton's method or
+Halley's method, according to whether `fprime` and `fprime2` are given. Those are functions,
+and a `Callable` parameter cannot be left out, so each method needs an overload of its own
+(row 3.20.1). The overloads are generic, since they pass `args` through, and the amendment
+above separates generic overloads only by literals.
+
+1. **Required keywords separate generic overloads.** Generic overloads may share a name when,
+   of any two of them, one has a required keyword parameter that the other lacks. A required
+   keyword parameter is keyword-only and has no default. The library checks this where it
+   defines the overloads, as point 6 of the decision does.
+
+The card said each overload has a required keyword the others lack. The rule is written
+pairwise because that is the only reading under which the card's three `newton` overloads,
+which it approved, can share the name: Halley's overload has `fprime` too.
+
+So `newton` reads:
+
+```python
+def newton[*Ts](func, x0, args, ...) -> ...                          # secant
+def newton[*Ts](func, x0, args, ..., *, fprime) -> ...               # Newton
+def newton[*Ts](func, x0, args, ..., *, fprime, fprime2) -> ...      # Halley
+```
+
+A call that names `fprime2` fits only Halley's overload, one that names `fprime` alone only
+Newton's, and one that names neither only the secant's, since a keyword the call does not name
+leaves an overload that requires it unfit, and a keyword it names leaves one without it unfit.
+
+### Consequences
+
+- `fprime` and `fprime2` must be passed by keyword, where SciPy also takes `fprime` third by
+  position.
+- A program that holds `fprime` in a variable that may be None cannot pick a method at run
+  time; it calls the overload it means.

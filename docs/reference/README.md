@@ -23,6 +23,8 @@ chapter, which features `baryon build` compiles into a working program and which
 
 ## Chapters
 
+### The language
+
 | Chapter | What it defines |
 | --- | --- |
 | [Syntax](syntax.md) | Source files, which Python constructs the language accepts, and the names it adds |
@@ -33,37 +35,70 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Generics and traits](generics.md) | Generic functions and structs, traits, embedded structs |
 | [Overloaded library functions](overloads.md) | Library functions that share a name, picked by argument type or by a literal option |
 | [Values and references](values-and-references.md) | Moves, copies, borrows, and the exclusivity check, written as a decision procedure |
+| [Errors and panics](errors.md) | `Raises`, `raise`, `try`/`except`, and failures that stop the program |
+| [Parallel and vector loops](parallel-loops.md) | `prange`, reductions, the disjoint-write rule, adding into shared arrays with `accumulate=`, and `simd` |
+| [Tests](tests.md) | `@test` functions and how `baryon test` runs and reports them |
+
+### Arrays
+
+| Chapter | What it defines |
+| --- | --- |
 | [Arrays](arrays.md) | `Array` and `Fixed`: element types, layout, construction, shape, indexing and slicing |
 | [Arithmetic on whole arrays](array-arithmetic.md) | Operators on whole arrays, broadcasting, comparisons that give masks, and choosing elements with a mask or positions |
 | [Array methods](array-methods.md) | `sum`, `min`, `max`, `mean`, `var` and `std`, whole or along an axis, `argsort`, `unique`, `dot`, and the matrix product `@` |
 | [Bytes, printing and functions of arrays](array-functions.md) | `Array.frombuffer` and `a.tobytes()`, how `print` writes an array, the math functions, exact sums, `Array.interp` and random numbers |
-| [Ranges and conversions of arrays](array-ranges.md) | `Array.arange` and `Array.linspace`, evenly spaced numbers with NumPy's bits, `a.astype(dtype)`, an array's elements converted to another number type, and `Array.concatenate` and `Array.stack`, rank-1 arrays joined |
+| [Ranges and conversions of arrays](array-ranges.md) | `Array.arange` and `Array.linspace` with NumPy's bits, `a.astype(dtype)`, and `Array.concatenate` and `Array.stack` |
 | [Arrays of text](text-arrays.md) | `Array[str, 1]`: an array of strings stored end to end as Arrow stores text, built from a list, read by borrowing, looped over and copied |
 | [Missing values](missing-values.md) | `Array[f64 \| None, 1]`: an array whose elements may be `None`, stored as its values and one validity bit each as Arrow stores a nullable column, built from a list, read as `T \| None`, copied, with `isna` and `notna` |
+| [Comparing missing values](missing-comparisons.md) | `bids > 2.0` on an array with missing values: a mask that is `None` where the array is, as pandas compares, combined with `&`, `\|` and `~`, and used to choose rows and elements |
+
+### DataFrames
+
+| Chapter | What it defines |
+| --- | --- |
+| [DataFrames](dataframes.md) | `DataFrame[S]`: a table whose columns are arrays and whose column names the compiler checks, with pandas's names |
+| [Sorting, grouping and joining DataFrames](dataframe-operations.md) | `sort_values`, `groupby(...).agg(...)`, the inner `merge`, `drop_duplicates` and `concat`, with what each costs and where it differs from pandas |
 | [Missing values in a DataFrame](missing-values-in-frames.md) | A column whose field is a `T \| None`: how it is built and read, what `sort_values`, `groupby` and `merge` do with its gaps, and `dropna` and `fillna` of a frame |
-| [Comparing missing values](missing-comparisons.md) | `bids > 2.0` on an array with missing values: an `Array[bool \| None, 1]` that is `None` where the array is, as pandas compares, such masks combined with `&`, `\|` and `~`, and such a mask choosing rows of a frame and elements of an array |
-| [Special functions](special-functions.md) | The `special` module: SciPy's special functions written in Baryon: the gamma family, error functions, Bessel functions of whole order, incomplete gamma and beta functions, distribution functions, exponential integrals, zeta and everyday helpers, with the accuracy of each against mpmath |
-| [Numerical integration](integration.md) | The `integrate` module: SciPy's `quad` on finite and infinite intervals, the fixed rules `trapezoid`, `cumulative_trapezoid`, `simpson` and `romb` with SciPy's bits, and `solve_ivp` with RK45, DOP853, `t_eval` and dense output, validated against mpmath |
+| [CSV files](csv-files.md) | `DataFrame.read_csv(path)` and `df.to_csv(path)`: how each type of column reads its cells, empty cells as `None`, the keywords built, the errors, and the differences from pandas |
+| [Parquet files](parquet-files.md) | `DataFrame.read_parquet(path)` and `df.to_parquet(path)`: which of the file's types each field reads, the codecs and encodings, the errors, the cost, and the differences from pandas |
+
+### Mathematics
+
+| Chapter | What it defines |
+| --- | --- |
+| [Linear algebra and FFT](linear-algebra.md) | `linalg` and `fft`: solving systems, factoring matrices and Fourier transforms, with NumPy's names, and `LinAlgError` |
+| [Statistics](statistics.md) | The `stats` module: `median`, `quantile`, `percentile`, `average`, `histogram`, `cov` and `corrcoef`, with NumPy's bits |
+| [Special functions](special-functions.md) | The `special` module: SciPy's special functions written in Baryon, how to call them, how accurate they are against mpmath, and a table of the pages below |
+| [Gamma, error and distribution functions](special-gamma-functions.md) | The gamma family, the error functions, incomplete gamma and beta functions, distribution functions |
+| [Bessel, Airy, Kelvin and Struve functions](special-bessel-functions.md) | Bessel functions of whole and real order and of complex argument, Airy, Kelvin and Struve functions |
+| [Hypergeometric and wave functions](special-wave-functions.md) | Hypergeometric, parabolic cylinder, Mathieu and spheroidal wave functions |
+| [Helpers, integrals, elliptic functions and polynomials](special-integrals-and-polynomials.md) | Everyday helpers, exponential integrals, zeta, the dilogarithm, Lambert W, elliptic integrals and functions, orthogonal polynomials, Gauss quadrature |
+| [Numerical integration](integration.md) | The `integrate` module: SciPy's `quad` on finite and infinite intervals and the fixed rules `trapezoid`, `cumulative_trapezoid`, `simpson` and `romb`, with SciPy's bits |
+| [Solving differential equations](differential-equations.md) | `solve_ivp`: RK45 and DOP853, tolerances, output times, dense output and events |
 | [Interpolation](interpolation.md) | The `interpolate` module: SciPy's `CubicSpline` with its four `bc_type` names, `PchipInterpolator`, `Akima1DInterpolator` and `PPoly`, with their derivatives, antiderivatives and integrals, with SciPy's bits |
 | [FITPACK splines](fitpack-splines.md) | `splrep`, `splev`, `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline`: FITPACK's smoothing splines with SciPy's bits, their methods, the errors and the differences from SciPy |
 | [Grid interpolation](grid-interpolation.md) | `RegularGridInterpolator` and `interpn`: data on a 2-D grid interpolated linearly or by the nearest point, with SciPy's bits, the errors and the differences from SciPy |
-| [Root finding](optimize.md) | The `optimize` module: SciPy's bracketing root finders `brentq`, `brenth`, `ridder` and `bisect`, with SciPy's bits, `RootResults`, the errors and the differences from SciPy |
-| [Statistics](statistics.md) | The `stats` module: `median`, `quantile`, `percentile`, `average`, `histogram`, `cov` and `corrcoef`, with NumPy's bits |
-| [DataFrames](dataframes.md) | `DataFrame[S]`: a table whose columns are arrays and whose column names the compiler checks, with pandas's names |
-| [Sorting, grouping and joining DataFrames](dataframe-operations.md) | `sort_values`, `groupby(...).agg(...)`, the inner `merge`, `drop_duplicates` and `concat`, with what each costs and where it differs from pandas |
-| [Errors and panics](errors.md) | `Raises`, `raise`, `try`/`except`, and failures that stop the program |
-| [Parallel and vector loops](parallel-loops.md) | `prange`, reductions, the disjoint-write rule, adding into shared arrays with `accumulate=`, and `simd` |
-| [Tests](tests.md) | `@test` functions and how `baryon test` runs and reports them |
-| [Linear algebra and FFT](linear-algebra.md) | `linalg` and `fft`: solving systems, factoring matrices and Fourier transforms, with NumPy's names, and `LinAlgError` |
+| [Root finding and curve fitting](optimize.md) | The `optimize` module: SciPy's root finders, `root_scalar`, `minimize_scalar`, `minimize` by Nelder-Mead, `curve_fit` and `least_squares`, with SciPy's bits, the errors and the differences from SciPy |
+
+### Files, data and plots
+
+| Chapter | What it defines |
+| --- | --- |
 | [Files and processes](files-and-processes.md) | Command-line arguments, the exit status and environment variables: `sys` and `os` |
+| [The `subprocess` module](subprocess.md) | `subprocess.run`: running another program, its input, what it prints and its exit status |
 | [Clocks: `time`](time.md) | `time.perf_counter`, `time.monotonic` and `time.time`, for timing a program's phases |
-| [CSV files](csv-files.md) | `DataFrame.read_csv(path)` and `df.to_csv(path)`: a CSV file read into a `DataFrame` whose type the program names, how each type of column reads its cells, empty cells as `None`, a frame written as pandas writes it, the seven keywords built, from `sep=` to `columns=`, the errors, and the differences from pandas |
-| [Parquet files](parquet-files.md) | `DataFrame.read_parquet(path)` and `df.to_parquet(path)`: a Parquet file read into a `DataFrame` whose type the program names, which of the file's types each field reads, the codecs and encodings the reader has, a frame written with Snappy, the errors, the cost, and the differences from pandas |
 | [Data files](data-files.md) | Text tables, NumPy's `.npy` files, FITS, NetCDF and HDF5, each with its Python library's names: `Array.loadtxt`, `Array.save`, `fits.getdata`, `netCDF4.Dataset` and `h5by.File` |
-| [HDF5 files](hdf5-files.md) | `h5by.File`: an HDF5 file read with h5py's names, its groups, datasets and attributes typed by their use, and a file written through the `File`, byte for byte as h5py writes it, with the errors, the cost and the differences from h5py |
+| [HDF5 files](hdf5-files.md) | `h5by.File`: an HDF5 file read and written with h5py's names, byte for byte as h5py writes it, with the errors, the cost and the differences from h5py |
 | [Plotting](plotting.md) | The `byplot` and `ticker` modules: line, scatter, bar, histogram, image and contour plots with matplotlib's names and look, saved as SVG, PNG or PDF |
+| [Plot files: SVG, PNG and PDF](plot-files.md) | What `savefig` writes for each kind of file: sizes, fonts, how text and images are stored, and how large a file gets |
 | [Compression](compression.md) | `zlib`, `gzip`, `compression.zstd`, `bz2` and `lzma`, with Python's names, on byte arrays |
 | [`lzma`](lzma.md) | xz and `.lzma` files: `lzma.decompress`, `lzma.compress` and `lzma.open` |
+| [Base64](base64.md) | The `base64` module: `b64encode` and `b64decode` with `altchars` and `validate`, the URL-safe and standard pairs, base32, base32hex, base16, Ascii85, base85 and Z85, on byte arrays, with Python's bytes and messages |
+
+### Python, the tool and the compiler
+
+| Chapter | What it defines |
+| --- | --- |
 | [Differences from Python](differences-from-python.md) | Every place a Python programmer will be surprised, with the reason |
 | [The `baryon` command](commands.md) | Every command of the `baryon` tool: what it needs, what it prints, and its exit status |
 | [What builds today](status.md) | Which of the above the compiler builds into a working program today, and what it still rejects |
