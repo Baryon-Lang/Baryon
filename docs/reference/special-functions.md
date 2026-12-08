@@ -116,11 +116,12 @@ relative error; a logarithm of −316 costs about 200 ULP.
 
 Huge arguments return at once. A function whose method steps a recurrence once per unit of an
 argument gives NaN where that would take more than 2²⁴ steps: `hyp0f1`, `hyp1f1`, `hyp2f1` and
-`hyperu` with a parameter, or `hyp1f1` with x − b, past about 1.7e7. SciPy gives NaN there too
-from about 1e12, and between the two it gives a value where Baryon gives NaN.
-`jv`, `yv`, `iv`, `kv` and their scaled forms at an order past 2²⁴ give the limit where the
-function has under- or overflowed, 0 or ±∞ as Debye's expansion says, where SciPy gives NaN, and
-NaN nearer the turning point.
+`hyperu` with a parameter, or `hyp1f1` with x − b, past about 1.7e7, and the Mathieu functions
+with |q| past 2⁴⁶. SciPy gives NaN there too from about 1e12, and between the two it gives a
+value where Baryon gives NaN. `jv`, `yv`, `iv`, `kv` and their scaled forms at an order past 2²⁴
+give the limit where the function has under- or overflowed, 0 or ±∞ as Debye's expansion
+says, where SciPy gives NaN, and NaN nearer the turning point. `mathieu_even_coef` raises
+`ValueError` where SciPy's count of coefficients would pass 2²⁴; SciPy tries to allocate them.
 
 ## The functions, by page
 

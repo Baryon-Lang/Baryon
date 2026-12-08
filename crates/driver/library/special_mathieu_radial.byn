@@ -21,7 +21,8 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import exp, isfinite, nan, sqrt
 from special_bessel_jy import jn, y0, y1
-from special_mathieu import allowed, fourier_coefficients
+from special_common import MOST_STEPS
+from special_mathieu import allowed, fourier_coefficients, q_fits
 
 
 def _signed(ladder: Array[f64, 1], k: int) -> f64:
@@ -117,7 +118,7 @@ def _radial(m: f64, q: f64, z: f64, cosine: bool, second: bool) -> tuple[f64, f6
 def _checked(m: f64, q: f64, z: f64, cosine: bool, second: bool) -> tuple[f64, f64]:
     """The radial function after the checks every one of them makes: a whole m its kind
     allows, q above 0 and finite arguments, or NaN in both places, as SciPy gives."""
-    if not allowed(m, 0.0 if cosine else 1.0) or not q > 0.0 or z != z:
+    if not allowed(m, 0.0 if cosine else 1.0) or not q > 0.0 or not q_fits(q) or z != z:
         return (nan, nan)
     if abs(q) == abs(q) + 1.0 or abs(z) == abs(z) + 1.0:
         return (nan, nan)
@@ -223,6 +224,9 @@ def _coefficients(m: f64, q: f64, cosine: bool) -> Raises[Array[f64, 1], ValueEr
                          "m must be a whole number at least 1")
     if not q >= 0.0 or abs(q) == abs(q) + 1.0:
         raise ValueError("q must be a finite number at least 0")
+    if 0.0037 * sqrt(q) * q > MOST_STEPS:
+        # SciPy's own count would pass 2²⁴ entries, and SciPy does not return (roadmap 1.9.180).
+        raise ValueError("q is too large: the coefficients would number more than 2**24")
     count = _scipy_count(m, q)
     # Twenty more than are returned, so that the last returned is not cut short by the end of
     # the matrix.

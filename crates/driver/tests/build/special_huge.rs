@@ -9,7 +9,8 @@ use super::examples::prints;
 
 /// The calls, one group a line. The whole program runs in milliseconds.
 const PROGRAM: &str = r#"
-from special import hyp0f1, hyp1f1, hyp2f1, hyperu, iv, ive, jv, kv, kve, yv
+from special import hyp0f1, hyp1f1, hyp2f1, hyperu, iv, ive, jv, kv, kve, mathieu_a, mathieu_b
+from special import mathieu_cem, mathieu_even_coef, yv
 
 
 def main():
@@ -21,6 +22,11 @@ def main():
     print(hyperu(0.044, 2.0**53, 0.44), hyperu(2.0**53, 0.7, 0.08), hyperu(1e19, 0.0, 0.3))
     print(jv(1e19, 5.0), yv(1e19, 5.0), jv(3e7, 2e7), jv(3e7, 2.9e7))
     print(iv(2.0**53, 28.8), kv(1e15, 19.5), ive(1e12, 3.0), kve(1e12, 3.0), iv(1e9, 1e9))
+    print(mathieu_a(1e19, 1.0), mathieu_b(3.0, 1e300), mathieu_cem(2.0, 1e300, 10.0))
+    try:
+        print(mathieu_even_coef(2.0, 1e10))
+    except ValueError as error:
+        print(error.message)
 "#;
 
 /// What [`PROGRAM`] prints. `SciPy` prints the same, except: `hyp1f1(-0.5, 0.7, 1e19)` does
@@ -36,6 +42,8 @@ nan nan nan
 nan nan nan
 0.0 -inf 0.0 0.0
 0.0 inf 0.0 inf inf
+nan nan (nan, nan)
+q is too large: the coefficients would number more than 2**24
 ";
 
 /// No call panics or runs long, and each prints the value [`OUTPUT`] lists.
