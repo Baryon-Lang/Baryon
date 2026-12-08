@@ -24,6 +24,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   Python ([Differences from Python](docs/reference/differences-from-python.md), roadmap
   1.9.187), and which zero `min()` and `max()` return when `0.0` and `-0.0` tie
   ([Array methods](docs/reference/array-methods.md#methods), roadmap 1.9.186).
+- Fixed: a struct that holds itself through a `list`, a `dict` or a `T | None`, such as a tree
+  or a linked list, now builds, prints and is freed; `baryon build` overflowed the compiler's
+  stack on one. A struct that holds itself by value is now an error at the class
+  (decision 0076).
 - Fixed: one generic function called with two classes of the same name from two modules,
   such as `a.Point` and `b.Point`, builds; clang refused the second instance as a
   redefinition.

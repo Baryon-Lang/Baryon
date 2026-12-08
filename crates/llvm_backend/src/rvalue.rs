@@ -348,6 +348,9 @@ impl<'db> Function<'_, '_, 'db> {
             }
             return Ok("null".to_owned());
         }
+        if self.types.boxed(ty) {
+            return self.boxed(ty, operands);
+        }
         let llvm = self.types.value(ty)?;
         // A `Fixed` array's operands are its elements in row-major order; each goes at the
         // indices that position unravels to. A tuple's or struct's go at their own position.
@@ -376,12 +379,40 @@ impl<'db> Function<'_, '_, 'db> {
         Ok(built)
     }
 
+    /// A present boxed `T | None` of type `ty` (decision 0076): its one operand, the `T`, moved
+    /// into a new allocation of its own, whose address is the value.
+    ///
+    /// An operand that is copied rather than moved is a value lowering lends to a parameter
+    /// that takes `T | None`: the wrapper is only read and never dropped (the `calls` module of
+    /// lowering), so its box is a stack slot of this function, which needs no freeing.
+    fn boxed(&mut self, ty: Type<'db>, operands: &[Operand<'db>]) -> Result<String, Unsupported> {
+        let (TypeKind::Optional(inner), [operand]) = (ty.kind(self.types.db), operands) else {
+            return Err(self.types.unsupported(ty));
+        };
+        let layout = types::layout(self.types.db, *inner, self.types.declared)
+            .map_err(|_| self.types.unsupported(*inner))?;
+        let (value, held) = self.value(operand)?;
+        let llvm = self.types.value(held)?;
+        let address = if matches!(operand, Operand::Copy(_)) {
+            self.slot(&llvm)
+        } else {
+            self.allocate_elements("1", layout)
+        };
+        self.line(&format!("store {llvm} {value}, ptr {address}"));
+        Ok(address)
+    }
+
     /// Whether the `T | None` at `place` holds a value: its flag.
     fn is_present(&mut self, place: &Place) -> Result<String, Unsupported> {
         let (address, ty) = self.place(place)?;
         // A `T | None` whose `T` is the type `None` is `None` itself (roadmap 1.9.51).
         if matches!(ty.kind(self.types.db), TypeKind::None) {
             return Ok("false".to_owned());
+        }
+        // A boxed `T | None` is present when its pointer is not null (decision 0076).
+        if self.types.boxed(ty) {
+            let boxed = self.emit(&format!("load ptr, ptr {address}"));
+            return Ok(self.emit(&format!("icmp ne ptr {boxed}, null")));
         }
         let llvm = self.types.value(ty)?;
         let flag = self.emit(&format!(

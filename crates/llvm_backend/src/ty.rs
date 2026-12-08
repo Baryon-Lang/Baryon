@@ -16,6 +16,7 @@
 //! | `Raises[T, E1 \| E2]` | `{ i8, [n x iA] }`: the tag, then room for the largest of `T` and the errors |
 //! | `Array[T, rank]` | its header `{ ptr, [rank x i64], [rank x i64] }`: the elements, each length, each stride |
 //! | `T \| None` | `{ T, i1 }`: the value, then whether it is present; `None` is all zeros |
+//! | `T \| None` where `T` is a struct that holds itself (decision 0076) | `ptr`: the `T` on the heap, null for `None` |
 //! | `A \| B \| C`, a union (decision 0032) | `{ iT, [n x iA] }`: the tag, then room for the largest member (the `unions` module) |
 //! | `str` | `{ ptr, i64 }`: the bytes, then the length with a "not owned" top bit (decision 0022) |
 //!
@@ -104,6 +105,7 @@ impl<'db> Types<'_, 'db> {
             | TypeKind::Standard(types::StandardType::File | types::StandardType::Hdf5Writer) => {
                 Ok("ptr".to_owned())
             }
+            TypeKind::Optional(_) if self.boxed(ty) => Ok("ptr".to_owned()),
             TypeKind::Optional(value) => Ok(format!("{{ {}, i1 }}", self.value(*value)?)),
             // The runtime's `Philox`: 11 words it reads and writes through a pointer.
             TypeKind::Standard(types::StandardType::Philox) => Ok("[11 x i64]".to_owned()),
@@ -175,6 +177,13 @@ impl<'db> Types<'_, 'db> {
     /// The error for a type this backend does not represent yet.
     pub(crate) fn unsupported(&self, ty: Type<'db>) -> Unsupported {
         Unsupported::new(format!("values of type `{}`", ty.display(self.db)))
+    }
+
+    /// Whether `ty` is a `T | None` whose `T` is a struct that holds itself, which is a pointer to
+    /// its `T` on the heap, null for `None`, rather than the `T` and a flag (decision 0076).
+    pub(crate) fn boxed(&self, ty: Type<'db>) -> bool {
+        matches!(ty.kind(self.db), TypeKind::Optional(value)
+            if types::holds_itself(self.db, *value, self.declared))
     }
 
     /// Whether a value of `ty` is passed by value when borrowed: the copy types (decision 0006,

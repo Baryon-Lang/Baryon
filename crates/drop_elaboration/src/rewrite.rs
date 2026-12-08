@@ -395,6 +395,10 @@ impl<'db> Decider<'_, 'db> {
             | TypeKind::Parameter { .. }
             | TypeKind::Unpacked(_)
             | TypeKind::Unknown => true,
+            // A `T | None` whose `T` holds itself is a box on the heap (decision 0076).
+            TypeKind::Optional(value) if types::holds_itself(self.db, *value, self.declared) => {
+                true
+            }
             TypeKind::Optional(value) => self.owns_memory(*value, open),
             TypeKind::Tuple(items) | TypeKind::Union(items) => {
                 items.iter().any(|&item| self.owns_memory(item, open))

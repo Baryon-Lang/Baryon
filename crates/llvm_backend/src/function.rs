@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use types::{Item, Mode, Type, TypeKind};
 
+mod outlined;
 mod passing;
 mod places;
 
@@ -63,6 +64,9 @@ pub(crate) struct Function<'f, 'a, 'db> {
     /// The functions written alongside this one, such as a `prange` loop's chunk function, each
     /// a whole definition.
     pub(crate) helpers: Vec<String>,
+    /// The functions [outlined](Function::outlined) so far, each by what it does and the type it
+    /// does it to, with its symbol.
+    pub(crate) outlined: Vec<(String, Type<'db>, String)>,
     /// Stack slots instructions need beyond the locals', such as the sign `lgamma_r` writes or
     /// a view's header, written in the entry block so an instruction inside a loop does not
     /// grow the stack each time.
@@ -101,6 +105,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             location: None,
             name: String::new(),
             helpers: Vec::new(),
+            outlined: Vec::new(),
             slots: String::new(),
             ssa: ssa::Ssa::default(),
             block: BlockId::new(0),

@@ -233,7 +233,9 @@ impl<'db> Function<'_, '_, 'db> {
         self.drop_value(&address, ty)
     }
 
-    /// Frees what the value of type `ty` at `address` owns.
+    /// Frees what the value of type `ty` at `address` owns. A struct that holds itself is dropped
+    /// by one [outlined](Function::outlined) function per type, and a boxed `T | None` frees its
+    /// box after its `T` (decision 0076).
     pub(crate) fn drop_value(&mut self, address: &str, ty: Type<'db>) -> Result<(), Unsupported> {
         match ty.kind(self.types.db) {
             TypeKind::Array { .. } => self.free_array(address, ty),
@@ -251,19 +253,24 @@ impl<'db> Function<'_, '_, 'db> {
                 self.drop_hdf5_writer(address);
                 Ok(())
             }
-            TypeKind::Tuple(_) | TypeKind::Struct(_) => {
-                self.destroy(address, ty)?;
-                let container = self.types.value(ty)?;
-                let mut position = 0;
-                while let Ok(field) = self.field(ty, position) {
-                    if self.owns_memory(field) {
-                        let at = self.emit(&format!(
-                            "getelementptr inbounds {container}, ptr {address}, i32 0, i32 {position}"
-                        ));
-                        self.drop_value(&at, field)?;
-                    }
-                    position += 1;
-                }
+            // A struct that holds itself is dropped by functions of its own, which walk a chain
+            // of links in a loop (the `chains` module, decision 0076).
+            TypeKind::Struct(_) if types::holds_itself(self.types.db, ty, self.types.declared) => {
+                self.drop_holding_itself(address, ty)
+            }
+            TypeKind::Tuple(_) | TypeKind::Struct(_) => self.drop_fields(address, ty),
+            TypeKind::Optional(value) if self.types.boxed(ty) => {
+                let layout = types::layout(self.types.db, *value, self.types.declared)
+                    .map_err(|_| self.types.unsupported(*value))?;
+                let boxed = self.emit(&format!("load ptr, ptr {address}"));
+                let present = self.emit(&format!("icmp ne ptr {boxed}, null"));
+                let (drop, done) = (self.fresh_block(), self.fresh_block());
+                self.line(&format!("br i1 {present}, label %{drop}, label %{done}"));
+                self.line_label(&drop);
+                self.drop_value(&boxed, *value)?;
+                self.deallocate(&boxed, &layout.size().to_string(), layout);
+                self.line(&format!("br label %{done}"));
+                self.line_label(&done);
                 Ok(())
             }
             TypeKind::Optional(value) if self.owns_memory(*value) => {
@@ -288,21 +295,56 @@ impl<'db> Function<'_, '_, 'db> {
         }
     }
 
+    /// Runs the `__del__` of the tuple or struct of type `ty` at `address`, if it has one, then
+    /// drops each of its fields that owns memory, in order.
+    fn drop_fields(&mut self, address: &str, ty: Type<'db>) -> Result<(), Unsupported> {
+        self.destroy(address, ty)?;
+        let container = self.types.value(ty)?;
+        let mut position = 0;
+        while let Ok(field) = self.field(ty, position) {
+            if self.owns_memory(field) {
+                let at = self.emit(&format!(
+                    "getelementptr inbounds {container}, ptr {address}, i32 0, i32 {position}"
+                ));
+                self.drop_value(&at, field)?;
+            }
+            position += 1;
+        }
+        Ok(())
+    }
+
     /// Whether a value of `ty` owns memory a drop frees, or a file a drop closes: an array, a
     /// list, a `dict`, a `str` or a `File`, or a tuple, struct, optional or union holding one;
     /// or is a struct whose class has `__del__`, which its drop calls.
     pub(crate) fn owns_memory(&self, ty: Type<'db>) -> bool {
+        self.owns_memory_within(ty, &mut Vec::new())
+    }
+
+    /// Whether a value of `ty` owns memory, where `open` holds the structs whose fields are being
+    /// looked through: a struct met again inside itself adds nothing its other fields do not
+    /// (decision 0076).
+    fn owns_memory_within(&self, ty: Type<'db>, open: &mut Vec<Type<'db>>) -> bool {
         match ty.kind(self.types.db) {
             TypeKind::Array { .. } | TypeKind::List(_) | TypeKind::Dict { .. } | TypeKind::Str => {
                 true
             }
-            TypeKind::Optional(value) => self.owns_memory(*value),
+            // A boxed `T | None` owns its box.
+            TypeKind::Optional(_) if self.types.boxed(ty) => true,
+            TypeKind::Optional(value) => self.owns_memory_within(*value, open),
             TypeKind::Standard(standard) => standard.owns_resources(),
-            TypeKind::Union(members) => members.iter().any(|&member| self.owns_memory(member)),
+            TypeKind::Union(members) => members
+                .iter()
+                .any(|&member| self.owns_memory_within(member, open)),
             TypeKind::Struct(_) if self.has_destructor(ty) => true,
-            TypeKind::Tuple(_) | TypeKind::Struct(_) => (0..)
-                .map_while(|position| self.field(ty, position).ok())
-                .any(|field| self.owns_memory(field)),
+            TypeKind::Struct(_) if open.contains(&ty) => false,
+            TypeKind::Tuple(_) | TypeKind::Struct(_) => {
+                open.push(ty);
+                let owns = (0..)
+                    .map_while(|position| self.field(ty, position).ok())
+                    .any(|field| self.owns_memory_within(field, open));
+                open.pop();
+                owns
+            }
             _ => false,
         }
     }
