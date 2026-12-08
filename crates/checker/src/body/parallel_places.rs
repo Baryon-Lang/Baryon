@@ -95,9 +95,16 @@ impl Body<'_> {
             }
             match self.tree.kind(current) {
                 SyntaxKind::Name => break,
+                // `a.unchecked[i]` is the element `a[i]` (roadmap 1.9.143).
+                SyntaxKind::Attribute if self.is_unchecked(current) => {}
                 SyntaxKind::Attribute => {
                     let field = self.tree.child(current, Role::Attribute)?;
                     path.push(Some(self.tree.text(field, self.text).to_owned()));
+                    // `s.f` with `g: Embed[Grid]` is `s.g.f` (roadmap 1.9.148); the path is
+                    // built backwards, so the embedded fields go in innermost first.
+                    let value = self.tree.child(current, Role::Value)?;
+                    let embedded = self.promoted(current, value);
+                    path.extend(embedded.into_iter().rev().map(|name| Some(name.to_owned())));
                 }
                 SyntaxKind::Subscript if self.indexes_elements(current) => path.push(None),
                 SyntaxKind::Subscript => {

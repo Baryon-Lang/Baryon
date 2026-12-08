@@ -211,3 +211,167 @@ error: `f32(...)` cannot read a number from a `str`
   = note: read it with `int(text)` or `float(text)`, then convert the number"
     );
 }
+
+/// A bare `raise` after the handler moved its error, or a field of it, all of it or under an
+/// `if`, is the error `raise e` gets (roadmap 1.9.147): before, it raised the moved error,
+/// and the caller's handler read freed memory. A bare `raise` after only reading the error
+/// checks clean.
+#[test]
+fn a_bare_raise_after_a_move_is_reported() {
+    let program = r#"
+class E(Exception):
+    msg: str
+
+
+def mk(n: i64) -> str:
+    s = ""
+    for i in range(n):
+        s += "ab"
+    return s
+
+
+def eat(s: Owned[str]):
+    pass
+
+
+def fail() -> Raises[str, E]:
+    raise E(mk(3))
+
+
+def mid(c: bool) -> Raises[str, E]:
+    try:
+        return fail()
+    except E as e:
+        m = e.msg
+        raise
+
+
+def whole() -> Raises[str, E]:
+    try:
+        return fail()
+    except E as e:
+        g = e
+        raise
+
+
+def maybe(c: bool) -> Raises[str, E]:
+    try:
+        return fail()
+    except E as e:
+        if c:
+            eat(e.msg)
+        raise
+
+
+def fine() -> Raises[str, E]:
+    try:
+        return fail()
+    except E as e:
+        print(e.msg)
+        raise
+
+
+def main():
+    try:
+        print(fine())
+    except E as e:
+        print("caught", e.msg)
+"#;
+    assert_eq!(check_one(program), RAISED_AFTER_MOVE);
+}
+
+/// What [`a_bare_raise_after_a_move_is_reported`] reports.
+const RAISED_AFTER_MOVE: &str = "\
+error: `e` was moved
+  --> main.byn:25:9
+   |
+25 |         raise
+   |         ^^^^^ `raise` raises `e` again after the move
+  ::: main.byn:24:13
+   |
+24 |         m = e.msg
+   |             ----- `e` moved here
+   = note: a bare `raise` raises the error `e` holds; to keep both, move a copy: `e.msg.copy()`
+
+error: `e` was moved
+  --> main.byn:33:9
+   |
+33 |         raise
+   |         ^^^^^ `raise` raises `e` again after the move
+  ::: main.byn:32:13
+   |
+32 |         g = e
+   |             - `e` moved here
+   = note: a bare `raise` raises the error `e` holds; to keep both, move a copy: `e.copy()`
+
+error: `e` was moved
+  --> main.byn:42:9
+   |
+42 |         raise
+   |         ^^^^^ `raise` raises `e` again after the move
+  ::: main.byn:41:17
+   |
+41 |             eat(e.msg)
+   |                 ----- `e` moved here
+   = note: a bare `raise` raises the error `e` holds; to keep both, move a copy: `e.msg.copy()`";
+
+/// A bare `raise` after the `except` block assigns its name a new value is an error (card
+/// 107): Python raises the error caught, and the block no longer holds it. `raise e` after
+/// the assignment, and a new value under another name, check clean.
+#[test]
+fn a_bare_raise_after_the_name_is_assigned_is_reported() {
+    let program = r#"
+class E(Exception):
+    msg: str
+
+
+def fail() -> Raises[str, E]:
+    raise E("x")
+
+
+def again(c: bool) -> Raises[str, E]:
+    try:
+        return fail()
+    except E as e:
+        if c:
+            e = E("new")
+        raise
+
+
+def explicit() -> Raises[str, E]:
+    try:
+        return fail()
+    except E as e:
+        e = E("new")
+        raise e
+
+
+def other() -> Raises[str, E]:
+    try:
+        return fail()
+    except E as e:
+        f = E("new")
+        print(f.msg)
+        raise
+
+
+def main():
+    try:
+        print(explicit())
+    except E as e:
+        print("caught", e.msg)
+"#;
+    assert_eq!(check_one(program), RAISED_AFTER_ASSIGNMENT);
+}
+
+/// What [`a_bare_raise_after_the_name_is_assigned_is_reported`] reports.
+const RAISED_AFTER_ASSIGNMENT: &str = r#"error: `e` is assigned a new value before this bare `raise`
+  --> main.byn:15:9
+   |
+15 |         raise
+   |         ^^^^^ Python would raise the error caught, not the new value
+  ::: main.byn:14:13
+   |
+14 |             e = E("new")
+   |             - `e` is assigned a new value here
+   = note: write `raise e` to raise the new value, or give the new value another name"#;
