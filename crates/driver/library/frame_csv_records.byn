@@ -1,0 +1,145 @@
+"""The records of a CSV file, found in Baryon for `<std>/frame_csv.byn` (roadmap 3.14.4,
+decision 0045), which reads the file's columns from them. A program cannot import this file.
+
+- `csv_record` finds the fields of one record and rewrites its quoted ones in place.
+- `csv_skip_blank` passes over blank lines and lines of only spaces and tabs.
+- `csv_skip_lines` passes over the lines `skiprows=` names.
+- `csv_unclosed` is pandas' error for a quote that is never closed.
+
+Each scans the file's bytes once from where it is asked to start, as pandas' tokenizer does.
+"""
+
+
+def csv_record(
+    data: InOut[Array[u8, 1]], start: int, fields: InOut[list[int]], split: u8
+) -> int:
+    """Reads the record that starts at byte `start` of `data`, whose fields the byte `split`
+    separates, and gives where the next one starts. For each field it appends two numbers
+    to `fields`: where the field's bytes start and where they end.
+
+    A quoted field is rewritten in place without its quotes, a doubled quote inside it
+    becoming one, so every field is a plain run of bytes afterwards. The rewritten field is
+    never longer than the original, so nothing unread is overwritten. A quote never closed
+    before the end of `data` gives -1, for the caller to raise pandas' error.
+
+    The bytes it looks for are 34, a double quote; `split`, 44 for a comma; 10, `"\\n"`; and
+    13, `"\\r"`.
+    """
+    count = len(data)
+    at = start
+    while True:
+        begin = at
+        write = at
+        if at < count and data[at] == u8(34):
+            at += 1
+            closed = False
+            while at < count:
+                byte = data[at]
+                if byte != u8(34):
+                    data[write] = byte
+                    write += 1
+                    at += 1
+                elif at + 1 < count and data[at + 1] == u8(34):
+                    data[write] = byte
+                    write += 1
+                    at += 2
+                else:
+                    at += 1
+                    closed = True
+                    break
+            if not closed:
+                return -1
+        if write == at:
+            # Nothing was taken out, so the bytes stay where they are and are only read.
+            while at < count:
+                byte = data[at]
+                if byte == split or byte == u8(10) or byte == u8(13):
+                    break
+                at += 1
+            write = at
+        while at < count:
+            byte = data[at]
+            if byte == split or byte == u8(10) or byte == u8(13):
+                break
+            data[write] = byte
+            write += 1
+            at += 1
+        fields.append(begin)
+        fields.append(write)
+        if at >= count:
+            return at
+        byte = data[at]
+        at += 1
+        if byte == split:
+            continue
+        if byte == u8(13) and at < count and data[at] == u8(10):
+            at += 1
+        return at
+
+
+def csv_skip_blank(data: Array[u8, 1], start: int, split: u8) -> int:
+    """Where the first line at or after byte `start` that holds more than spaces and tabs
+    begins: blank lines, and lines of only spaces and tabs, are skipped, as pandas skips
+    them. A space or tab that is the separator `split` is not skipped, so with `sep="\\t"` a
+    line of tabs is a row of empty cells, as in pandas. The end of `data` when no such line
+    is left."""
+    at = start
+    while True:
+        end = at
+        while end < len(data) and data[end] != split:
+            if data[end] != u8(32) and data[end] != u8(9):
+                break
+            end += 1
+        if end >= len(data):
+            return end
+        if data[end] != u8(10) and data[end] != u8(13):
+            return at
+        at = end + 1
+
+
+def csv_unclosed(path: str, start: int) -> Raises[ValueError, OSError]:
+    """pandas' error for a quote opened in the record that starts at byte `start` of the file
+    at `path` and never closed. pandas names the record's row by the line ends before it that
+    are outside quotes, blank and skipped lines included, counting from 0. The file is read
+    again, since reading it rewrote its quoted fields in place."""
+    data = Array.fromfile(path, u8)
+    row = 0
+    quoted = False
+    at = 0
+    while at < start:
+        byte = data[at]
+        at += 1
+        if byte == u8(34):
+            quoted = not quoted
+        elif quoted:
+            continue
+        elif byte == u8(10):
+            row += 1
+        elif byte == u8(13):
+            if at < start and data[at] == u8(10):
+                at += 1
+            row += 1
+    return ValueError(f"{path}: EOF inside string starting at row {row}")
+
+
+def csv_skip_lines(data: Array[u8, 1], start: int, lines: int) -> int:
+    """Where the line `lines` lines after byte `start` of `data` begins, for `skiprows=`:
+    every line counts, a blank one too, and a line end inside double quotes ends no line,
+    which is how pandas counts them. The end of `data` when it has fewer lines."""
+    at = start
+    left = lines
+    quoted = False
+    while left > 0 and at < len(data):
+        byte = data[at]
+        at += 1
+        if byte == u8(34):
+            quoted = not quoted
+        elif quoted:
+            continue
+        elif byte == u8(10):
+            left -= 1
+        elif byte == u8(13):
+            if at < len(data) and data[at] == u8(10):
+                at += 1
+            left -= 1
+    return at

@@ -30,142 +30,8 @@ decimal of up to about sixteen digits are read where they lie; any other cell of
 is copied once to be read (roadmap 3.14.4.3 and 3.14.4.4).
 """
 
+from frame_csv_records import csv_record, csv_skip_blank, csv_skip_lines, csv_unclosed
 from math import nan
-
-
-def _record(
-    data: InOut[Array[u8, 1]], start: int, fields: InOut[list[int]], split: u8
-) -> int:
-    """Reads the record that starts at byte `start` of `data`, whose fields the byte `split`
-    separates, and gives where the next one starts. For each field it appends two numbers
-    to `fields`: where the field's bytes start and where they end.
-
-    A quoted field is rewritten in place without its quotes, a doubled quote inside it
-    becoming one, so every field is a plain run of bytes afterwards. The rewritten field is
-    never longer than the original, so nothing unread is overwritten. A quote never closed
-    before the end of `data` gives -1, for the caller to raise pandas' error.
-
-    The bytes it looks for are 34, a double quote; `split`, 44 for a comma; 10, `"\\n"`; and
-    13, `"\\r"`.
-    """
-    count = len(data)
-    at = start
-    while True:
-        begin = at
-        write = at
-        if at < count and data[at] == u8(34):
-            at += 1
-            closed = False
-            while at < count:
-                byte = data[at]
-                if byte != u8(34):
-                    data[write] = byte
-                    write += 1
-                    at += 1
-                elif at + 1 < count and data[at + 1] == u8(34):
-                    data[write] = byte
-                    write += 1
-                    at += 2
-                else:
-                    at += 1
-                    closed = True
-                    break
-            if not closed:
-                return -1
-        if write == at:
-            # Nothing was taken out, so the bytes stay where they are and are only read.
-            while at < count:
-                byte = data[at]
-                if byte == split or byte == u8(10) or byte == u8(13):
-                    break
-                at += 1
-            write = at
-        while at < count:
-            byte = data[at]
-            if byte == split or byte == u8(10) or byte == u8(13):
-                break
-            data[write] = byte
-            write += 1
-            at += 1
-        fields.append(begin)
-        fields.append(write)
-        if at >= count:
-            return at
-        byte = data[at]
-        at += 1
-        if byte == split:
-            continue
-        if byte == u8(13) and at < count and data[at] == u8(10):
-            at += 1
-        return at
-
-
-def _skip_blank(data: Array[u8, 1], start: int, split: u8) -> int:
-    """Where the first line at or after byte `start` that holds more than spaces and tabs
-    begins: blank lines, and lines of only spaces and tabs, are skipped, as pandas skips
-    them. A space or tab that is the separator `split` is not skipped, so with `sep="\\t"` a
-    line of tabs is a row of empty cells, as in pandas. The end of `data` when no such line
-    is left."""
-    at = start
-    while True:
-        end = at
-        while end < len(data) and data[end] != split:
-            if data[end] != u8(32) and data[end] != u8(9):
-                break
-            end += 1
-        if end >= len(data):
-            return end
-        if data[end] != u8(10) and data[end] != u8(13):
-            return at
-        at = end + 1
-
-
-def _unclosed(path: str, start: int) -> Raises[ValueError, OSError]:
-    """pandas' error for a quote opened in the record that starts at byte `start` of the file
-    at `path` and never closed. pandas names the record's row by the line ends before it that
-    are outside quotes, blank and skipped lines included, counting from 0. The file is read
-    again, since reading it rewrote its quoted fields in place."""
-    data = Array.fromfile(path, u8)
-    row = 0
-    quoted = False
-    at = 0
-    while at < start:
-        byte = data[at]
-        at += 1
-        if byte == u8(34):
-            quoted = not quoted
-        elif quoted:
-            continue
-        elif byte == u8(10):
-            row += 1
-        elif byte == u8(13):
-            if at < start and data[at] == u8(10):
-                at += 1
-            row += 1
-    return ValueError(f"{path}: EOF inside string starting at row {row}")
-
-
-def _skip_lines(data: Array[u8, 1], start: int, lines: int) -> int:
-    """Where the line `lines` lines after byte `start` of `data` begins, for `skiprows=`:
-    every line counts, a blank one too, and a line end inside double quotes ends no line,
-    which is how pandas counts them. The end of `data` when it has fewer lines."""
-    at = start
-    left = lines
-    quoted = False
-    while left > 0 and at < len(data):
-        byte = data[at]
-        at += 1
-        if byte == u8(34):
-            quoted = not quoted
-        elif quoted:
-            continue
-        elif byte == u8(10):
-            left -= 1
-        elif byte == u8(13):
-            if at < len(data) and data[at] == u8(10):
-                at += 1
-            left -= 1
-    return at
 
 
 def _position(data: Array[u8, 1], header: list[int], name: str) -> int:
@@ -219,12 +85,12 @@ def csv_cells(
     Each cell of a wanted column is compared with each text, and nothing is when `missing`
     is empty.
 
-    Gives the file's bytes, with quoted fields rewritten in place as `_record` does, and the
+    Gives the file's bytes, with quoted fields rewritten in place as `csv_record` does, and the
     bounds of each cell: for each data row, for each of `names` in turn, where the cell
     starts and where it ends. A cell its row is too short to hold is empty.
 
     `skip` is what the program wrote as `skiprows=`, and 0 without it: so many lines are
-    passed over before the header, as `_skip_lines` counts them, and none when it is
+    passed over before the header, as `csv_skip_lines` counts them, and none when it is
     negative, as in pandas. `limit` is what it wrote as `nrows=`, and the largest `int`
     without it: reading stops after so many data rows, and what follows them is not looked
     at, so it cannot be an error.
@@ -242,16 +108,16 @@ def csv_cells(
     at = 0
     if checked.startswith("﻿"):
         at = 3
-    at = _skip_blank(data, _skip_lines(data, at, skip), split)
+    at = csv_skip_blank(data, csv_skip_lines(data, at, skip), split)
     if at >= len(data):
         if skip > 0 and len(data) > 0:
             raise ValueError(f"{path}: no columns to read after skipping {skip} lines")
         raise ValueError(f"{path}: no columns to read, the file is empty")
     header: list[int] = []
     start = at
-    at = _record(data, at, header, split)
+    at = csv_record(data, at, header, split)
     if at < 0:
-        raise _unclosed(path, start)
+        raise csv_unclosed(path, start)
     width = len(header) // 2
     positions: list[int] = []
     for name in names:
@@ -264,14 +130,14 @@ def csv_cells(
     spellings = [text.encode() for text in missing]
     some = len(spellings) > 0
     row = 0
-    at = _skip_blank(data, at, split)
+    at = csv_skip_blank(data, at, split)
     while at < len(data) and row < limit:
         while len(fields) > 0:
             fields.pop()
         start = at
-        at = _record(data, at, fields, split)
+        at = csv_record(data, at, fields, split)
         if at < 0:
-            raise _unclosed(path, start)
+            raise csv_unclosed(path, start)
         row += 1
         seen = len(fields) // 2
         if seen > width:
@@ -287,7 +153,7 @@ def csv_cells(
             else:
                 bounds.append(0)
                 bounds.append(0)
-        at = _skip_blank(data, at, split)
+        at = csv_skip_blank(data, at, split)
     return (data, bounds)
 
 
