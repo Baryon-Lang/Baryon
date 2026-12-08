@@ -11,7 +11,7 @@ neither overflows nor rounds its exponent.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, fabs, floor, fma, inf, isinf, isnan, nan, pow, sqrt
+from math import cos, exp, fabs, floor, fma, inf, isinf, isnan, nan, pow, sin, sqrt
 from special_bessel_real import ive, jv, jvp
 from special_common import MOST_STEPS, is_integer, series_tail
 from special_gamma import gamma, gammasgn
@@ -71,7 +71,10 @@ def _bessel(b: f64, x: f64) -> f64:
         value = ive(nu, high)
         value += low * (ive(nu + 1.0, high) + (nu / high - 1.0) * value)
     else:
-        value = jv(nu, high) + low * jvp(nu, high)
+        # J(z + δ) = J(z) cos δ + J′(z) sin δ, up to δ²/z: past |x| = 10¹⁵ the rounding δ of z
+        # is no longer small, and the first-order step J + δ J′ grew past the bound of 1, to
+        # 9e133 at x = −1e300 (roadmap 1.9.245).
+        value = jv(nu, high) * cos(low) + jvp(nu, high) * sin(low)
     half = high / 2.0
     shift = floor(b) - 1.0
     start = b - shift

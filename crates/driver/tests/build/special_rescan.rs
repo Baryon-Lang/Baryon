@@ -224,3 +224,30 @@ def main():
         ],
     )
 }
+
+/// `hyp0f1(b, x)` at a huge negative x (roadmap 1.9.245): the rounding δ of 2√|x| was put back by
+/// the step J + δ J′, and past |x| = 10¹⁵ δ is not small, so `hyp0f1(0.5, -1e34)`, which is
+/// cos(2√|x|), was 5.05 and at −1e300 it was 9e133. True values are mpmath's at 400 digits.
+#[test]
+fn hyp0f1_at_a_huge_negative_x() -> io::Result<()> {
+    let program = "\
+from special import hyp0f1
+
+
+def main():
+    print(hyp0f1(0.5, -1e20))
+    print(hyp0f1(0.5, -1e34))
+    print(hyp0f1(2.5, -1e34))
+    print(hyp0f1(1.5, -1e40))
+";
+    matches(
+        "special-rescan-hyp0f1-far",
+        program,
+        &[
+            (0.524_675_751_006_750_8, 1e-14),
+            (-0.233_931_969_826_624_6, 1e-14),
+            (1.754_489_773_699_684_6e-35, 1e-14),
+            (4.970_717_090_880_180_6e-21, 1e-13),
+        ],
+    )
+}

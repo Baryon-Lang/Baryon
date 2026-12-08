@@ -21,6 +21,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   ([Gamma and error functions](docs/reference/special-gamma-functions.md), roadmap 1.9.243).
 - Fixed: `elliprj` with an argument past 1e205, or a principal value past 1e100, gave NaN or ∞
   ([Special integrals](docs/reference/special-integrals-and-polynomials.md), roadmap 1.9.244).
+- Fixed: `hyp0f1(b, x)` grew past its size at x below −1e15, to 9e133 for a cosine at −1e300
+  ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap 1.9.245).
 - Fixed: special functions keep their digits where the pre-tag re-scan against mpmath found
   them lost. `betainc` and the distribution functions built on it with one shape past 1e6 and
   the other below 10; `gammainc` and its followers from a = 1e7; `beta`, `betaln` and

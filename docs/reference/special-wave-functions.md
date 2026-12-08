@@ -38,7 +38,8 @@ the first of several that keeps its digits:
 - ₀F₁ is its series where the terms barely cancel, which is always for b and x above 0, and
   elsewhere the Bessel function it equals, Γ(b) (√x)^{1−b} I_{b−1}(2√x) above 0 and the same
   with J below (DLMF 10.39.9 and 10.16.9). The argument 2√|x| is carried as two `f64`s, and
-  the part rounding would drop is put back by a step along the Bessel function's slope.
+  the part δ rounding would drop is put back along the Bessel function's slope: e^δ for I, and
+  for J a turn, J cos δ + J′ sin δ, which keeps J's size where δ is not small.
 - M is its series where the terms barely cancel; the same series in double-double arithmetic
   (`math.f64x2`) where they cancel by less than 10¹⁴; the asymptotic expansion for large |x|
   (DLMF 13.7.2), where the term it drops is below e⁻⁴⁰ of the one it keeps; and, for a below 0
@@ -79,7 +80,12 @@ arguments to ±3e4.
 U's worst cases, from 64 to 385 ULP, are at b below about −30 with |a| below 1, where the series
 it is summed from cancel by up to 64 times. Outside the tested ranges these can lose digits:
 
-- ₀F₁ overflows to ∞ for b below about −300 where x is large, since I_{b−1} does.
+- ₀F₁ overflows to ∞ for b below about −300 where x is large, since I_{b−1} does. Below
+  x = −1e36 it keeps its size but loses digits as δ²/2√|x|, where δ, the rounding of 2√|x|,
+  passes 1: 7e-13 at −1e40, and no digits from about −1e64.
+- M misses 64 ULP by 2 to 8 times for a from 10⁶ to 1.7 × 10⁷ with b near ½ and x near −1:
+  `hyp1f1(1000000.5, 0.5, -1.5)` is 6.7e-11 off. Larger parameters are on the roadmap
+  (3.18.18).
 - M loses digits where |a| is above 100 and x is below about −380, and can give NaN for x
   below −1,000. For b within 0.01 of 0 and x below −30 it can be off by about 1,000 ULP.
 - U loses digits for a below −35, and for a below 0 and not whole with b above a + 1 and

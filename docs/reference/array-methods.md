@@ -309,8 +309,10 @@ axis but the last of floats, each value is computed and added into its place. Al
 axis, each row is computed into a buffer one row long and summed by the pairwise tree, so each
 row keeps its bits. Either way the only memory is the result, and one row, instead of an array
 as large as the expression. An expression's value is a new array, so its innermost axis is its
-last; one exception is a current limit: along the first axis of an `n × 1` expression, NumPy sums
-pairwise and Baryon one at a time, so the last bit can differ.
+last; one exception is a current limit: along an axis followed only by axes of length 1, such
+as the first of an `n × 1` expression or the middle of a `p × n × 1` one, NumPy takes that axis
+as the innermost and sums it pairwise where Baryon adds one at a time, so the last bit can
+differ.
 
 `a.prod()` and `a.prod(axis=k)` start at 1 and multiply the elements one at a time from the
 first, in row-major order, along every axis: that is NumPy's order for products, floats included,
