@@ -8,7 +8,7 @@ use diagnostics::Diagnostic;
 use mir::{
     BlockId, Body, Local, LocalKind, Place, Statement, StatementKind, Terminator, TerminatorKind,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Item, Signature, Type, TypeDb, TypeKind, TypedBody};
 
@@ -227,9 +227,14 @@ impl<'db> Builder<'db> {
 
     /// A builder for the outlined body of the `prange` loop `statement` in the same function,
     /// which returns `None` and takes `parameters` in order. A parameter that stands for a
-    /// variable reads and writes that variable; each variable first bound inside the loop gets
-    /// a local of its own.
-    pub(crate) fn nested(&self, statement: NodeId, parameters: &[Passed<'db>]) -> Self {
+    /// variable reads and writes that variable; each variable first bound inside the loop, and
+    /// each one in `rebound` that the loop assigns afresh, gets a local of its own.
+    pub(crate) fn nested(
+        &self,
+        statement: NodeId,
+        parameters: &[Passed<'db>],
+        rebound: &BTreeSet<NodeId>,
+    ) -> Self {
         let none = Type::new(self.db, TypeKind::None);
         let span = self.tree.span(statement);
         let mut body = Body::new(none, span);
@@ -246,7 +251,8 @@ impl<'db> Builder<'db> {
         }
         for (key, &ty) in &self.typed.locals {
             let binding = self.tree.span(key.0);
-            if binding.start() >= span.start() && binding.end() <= span.end() {
+            let inside = binding.start() >= span.start() && binding.end() <= span.end();
+            if (inside || rebound.contains(&key.0)) && !variables.contains_key(&key.0) {
                 let name = self.text_of(key.0).to_owned();
                 let kind = LocalKind::Variable { name };
                 let ty = erase(self.db, ty);
