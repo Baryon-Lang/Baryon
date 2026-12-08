@@ -9,6 +9,7 @@ mod arrays;
 mod fits;
 mod harness;
 mod hdf5;
+mod interpolate;
 mod known;
 mod linalg;
 mod netcdf;
