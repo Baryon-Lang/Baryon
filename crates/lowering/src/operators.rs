@@ -321,6 +321,11 @@ impl<'db> Builder<'db> {
                 _ => {}
             }
         }
+        if matches!(operator, Operator::Equal | Operator::NotEqual)
+            && (self.may_be_none(left_type) || self.may_be_none(right_type))
+        {
+            return self.optional_equality(place, operator, (left, right), previous, node);
+        }
         let is_text = |builder: &Self, ty: Type<'db>| matches!(ty.kind(builder.db), TypeKind::Str);
         if is_text(self, left_type) && is_text(self, right_type) {
             return self.text_comparison(place, operator, (left, right), previous, node);

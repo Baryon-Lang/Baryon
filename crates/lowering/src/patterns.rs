@@ -91,6 +91,9 @@ impl<'db> Builder<'db> {
         }
         match self.tree.kind(pattern) {
             SyntaxKind::PatternAs => {
+                if let Some(matched) = self.member_as(pattern, &place, ty, fail, captures) {
+                    return matched;
+                }
                 if let Some(inner) = self.tree.child(pattern, Role::Pattern)
                     && !self.test(inner, place.clone(), ty, fail, captures)
                 {

@@ -283,3 +283,37 @@ def main():
         (printed.to_owned(), String::new())
     );
 }
+
+/// `case A(...) as a:` on a union binds `a` to the member `A` (roadmap 1.9.195, Neon's
+/// 1.9.982), so its fields read as `A`'s, owned memory included. Before, `a` kept the union's
+/// type, the checker let `a.x` through as unknown, and the build stopped in lowering.
+#[test]
+fn as_binds_the_matched_member() {
+    let program = "\
+class A(Struct):
+    x: Array[f64, 1]
+    name: str
+
+
+class B(Struct):
+    y: i64
+
+
+def show(u: A | B):
+    match u:
+        case A(x, n) as p:
+            print(\"A:\", x.sum(), n, p.x[0], p.name)
+        case B(y) as q:
+            print(\"B:\", y, q.y)
+
+
+def main():
+    show(A(Array.ones(4), \"heap_\" + \"name\"))
+    show(B(7))
+";
+    let printed = "A: 4.0 heap_name 1.0 heap_name\nB: 7 7\n";
+    assert_eq!(
+        run("unions-as-member", program).unwrap(),
+        (printed.to_owned(), String::new())
+    );
+}

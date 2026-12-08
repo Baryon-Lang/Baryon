@@ -372,7 +372,9 @@ impl<'db> Body<'db> {
                 operator,
                 Operator::Less | Operator::LessEqual | Operator::Greater | Operator::GreaterEqual
             );
-            let unchecked = ordering
+            // `in` needs both values too, as Python's does (roadmap 1.9.152).
+            let containment = matches!(operator, Operator::In | Operator::NotIn);
+            let unchecked = (ordering || containment)
                 && (self.maybe_none(left_node, left_type)
                     | self.maybe_none(right_node, right_type));
             let identity = matches!(

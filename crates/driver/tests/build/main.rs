@@ -124,6 +124,7 @@ mod optional_arguments;
 mod optional_arithmetic;
 mod optional_arrays;
 mod optional_comparisons;
+mod optional_equality;
 mod optional_field_moves;
 mod optional_lists;
 mod optional_loops;

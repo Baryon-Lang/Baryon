@@ -46,6 +46,15 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a slice passed as an `InOut` argument no longer leaks its copy when a later argument
   of the same call raises, as in `bump(x[1:20], fail(1))`. Found by the 0.4.0 bug scan
   ([Slices](docs/reference/values-and-references.md#slices), roadmap 1.9.142).
+- Changed: `==` and `!=` on a value that may be `None` mean what Python's do: equal when both
+  hold equal values or both are `None` (card 103). The build failed on them before
+  ([Optional values](docs/reference/collection-types.md), roadmap 1.9.151).
+- Fixed: a value that may be `None` given to `len`, `min`, `abs`, a number conversion, a `for`
+  loop, `in` or a format specification is the checker's "may be `None`" error, not a lowering
+  message ([Optional values](docs/reference/collection-types.md), roadmap 1.9.152).
+- Fixed: `case A(...) as a:` on a union binds `a` as an `A`, and reading a field from a union no
+  `match` narrowed is a compile error. Found by Neon's bug scan
+  ([Unions](docs/reference/structs.md#unions-of-structs), roadmap 1.9.195).
 - Fixed: an error that ends `main` is freed after it is printed. Its heap payload, such as an
   `OSError`'s text, was lost at the exit. Found by Neon's bug scan
   ([Errors](docs/reference/errors.md), roadmap 1.9.194).

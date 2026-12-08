@@ -24,7 +24,10 @@ impl<'db> Body<'db> {
                     }
                     if let Some(format) = self.tree.child(part, Role::Format) {
                         self.interpolations(format);
-                        if let Some(ty) = ty {
+                        // A specification formats a present value (roadmap 1.9.152).
+                        if let (Some(value), Some(ty)) = (value, ty)
+                            && !self.maybe_none(value, ty)
+                        {
                             self.format_spec(format, ty);
                         }
                     }
