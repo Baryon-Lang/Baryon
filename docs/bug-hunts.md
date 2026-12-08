@@ -10,9 +10,12 @@ process. The chief designer agreed to the four rules below, and to the two thing
 ## The four rules
 
 1. **Nightly fuzzing.** A scheduled CI job runs the hunters' generators against `main` every
-   night, under Valgrind, the memory checker the [ownership sweep](../CONTRIBUTING.md#rule-5-tested)
-   uses. It never runs on a pull request, so it never slows the merge gate. A failure names the
-   generator and the seed, so one command reproduces it (roadmap 1.18.3).
+   night, under Valgrind, the memory checker the
+   [ownership sweep](../CONTRIBUTING.md#rule-5-tested) uses. It never runs on a pull request, so
+   it never slows the merge gate. A failure names the generator and the seed, so one command
+   reproduces it, and it is reported in one open issue, "Nightly fuzzing found failures"
+   (roadmap 1.18.3). [Fuzzing](../crates/driver/tests/fuzz/README.md) lists the generators and
+   says how to run them.
 2. **A targeted hunt after a risky merge.** When a change to the ownership checker, to code
    generation (lowering, the LLVM backend or the runtime) or a new language rule merges, a short
    hunt follows. It aims at the seams: where the new code meets the features already there, such
