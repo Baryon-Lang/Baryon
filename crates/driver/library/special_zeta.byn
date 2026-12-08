@@ -28,9 +28,9 @@ def _riemann_zeta(x: f64) -> f64:
     log 2π itself in two parts, since a ULP of an exponent near −400 is 260 ULP of the power;
     Γ(1 − x) is corrected for the rounding of 1 − x. Within 0.1 of 0, ζ(1 − x) is the Laurent
     series −1/x + Σ γₙ xⁿ/n! to n = 8, in x exactly, since the pole term of the rounded 1 − x
-    would carry its rounding (roadmap 1.9.197); the first term left out is below 1e-19. Past 171, where Γ overflows, the last
-    factors of Γ are multiplied in after the small power, so nothing overflows before the
-    result does.
+    would carry its rounding (roadmap 1.9.197); the first term left out is below 1e-19. Past
+    171, where Γ overflows, the last factors of Γ are multiplied in after the small power, so
+    nothing overflows before the result does.
     """
     if x >= 0.0:
         return hurwitz_zeta(x, 1.0)
