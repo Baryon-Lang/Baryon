@@ -28,6 +28,12 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   range holds the numbers NumPy gives instead of none in a release build, and panics when
   the count does not fit; and `Array.concatenate` of arrays whose lengths sum past an `int`
   panics in a release build too instead of wrapping (roadmap 1.9.122, 1.9.123 and 1.9.191).
+- Fixed: a `prange` loop that reuses a name an earlier `prange` loop assigned, such as a
+  second `for i in prange(n):`, runs its body. The second loop's body was left unreachable:
+  it crashed in a debug build and did nothing in a release build. Assigning such a name in
+  the later loop, `x = 2` then `x = 3`, no longer stops the build as a write to a shared
+  variable. Found by Neon's bug scan
+  ([Parallel loops](docs/reference/parallel-loops.md), roadmap 1.9.138).
 - Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
   or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
   next", though there is no next pass. A read after the loop is still the move error (roadmap
