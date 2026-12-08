@@ -173,6 +173,81 @@ const OUTPUT: &str = "\
 (0, 5)
 ";
 
+/// Sizes at the ends of `int` (roadmap 1.9.191, 1.9.122 and 1.9.123), in a debug and a
+/// release build: a slice whose step is `int`'s largest or smallest takes one element, where
+/// forming `distance + step - 1` wrapped to an empty slice; and `Array.arange` over most of
+/// `int`'s range holds the numbers `NumPy` gives, where `stop - start` wrapped to an empty
+/// array. Every line is what `NumPy` prints.
+#[test]
+fn sizes_at_the_ends_of_int_are_counted() {
+    let program = "\
+def p(k: i64) -> i64:
+    return 2 ** k
+
+
+def main():
+    a = Array([1.0, 2.0, 3.0, 4.0, 5.0])
+    big = p(62) + (p(62) - 1)
+    print(a[::big], a[::-big], a[::-big - 1], a[1::big], a[3::-big - 1])
+    print(a[::2], a[::-2], a[1:4:2], a[4:0:-3], a[::3], a[2:2:2], a[3:1:2])
+    print(Array.arange(-p(62) * 2, big, p(62)))
+    print(Array.arange(p(62), -p(62) * 2, -p(62)))
+    print(Array.arange(2, 11, 3), Array.arange(10, 1, -4), Array.arange(-7, -1, 5))
+";
+    let expected = "\
+[1.] [5.] [5.] [2.] [4.]
+[1. 3. 5.] [5. 3. 1.] [2. 4.] [5. 2.] [1. 4.] [] []
+[-9223372036854775808 -4611686018427387904                    0
+  4611686018427387904]
+[ 4611686018427387904                    0 -4611686018427387904]
+[2 5 8] [10  6  2] [-7 -2]
+";
+    let directory = package("int-ends", &[("main.byn", program)]).unwrap();
+    for mode in [&["run"][..], &["run", "--release"][..]] {
+        let ran = Command::new(BARYON)
+            .args(mode)
+            .arg(directory.join("package"))
+            .output()
+            .unwrap();
+        assert_eq!(stderr(&ran), "", "{mode:?}");
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), expected, "{mode:?}");
+    }
+}
+
+/// A count past `int` panics in a release build too (roadmap 1.9.122 and 1.9.123): four
+/// copies of an array of 2⁶² empty rows joined along the rows, whose length summed to 2⁶⁴
+/// and wrapped to 0, and `Array.arange` with step 1 over more than 2⁶³ numbers.
+#[test]
+fn counts_past_int_panic_in_a_release_build() {
+    build_runtime();
+    for (name, line, report) in [
+        (
+            "join-past-int",
+            "x = Array.zeros((p(62), 0))\n    print(Array.concatenate([x, x, x, x]).shape)",
+            "panic: array length -9223372036854775808 is negative\n  --> main.byn:7:11\n",
+        ),
+        (
+            "arange-past-int",
+            "print(Array.arange(-p(62) * 2, p(62), 1).shape)",
+            "panic: assertion failed: starts >= 0 or stops <= 9223372036854775807 + starts, \
+             \"arange holds too many numbers\"\n  --> <std>/arrays.byn:306:5\n",
+        ),
+    ] {
+        let program =
+            format!("def p(k: i64) -> i64:\n    return 2 ** k\n\n\ndef main():\n    {line}\n");
+        let directory = package(name, &[("main.byn", &program)]).unwrap();
+        let ran = Command::new(BARYON)
+            .args(["run", "--release"])
+            .arg(directory.join("package"))
+            .output()
+            .unwrap();
+        assert_eq!(
+            (ran.status.code(), panic_report(&ran)),
+            (Some(101), report.to_owned()),
+            "{name}"
+        );
+    }
+}
 /// The program of [`a_raise_after_an_in_out_view_leaves_no_copy`].
 const RAISE: &str = r#"class Box(Struct):
     n: i64

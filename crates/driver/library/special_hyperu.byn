@@ -19,7 +19,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import exp, fabs, floor, inf, isinf, isnan, log, log1p, nan, pi, pow, sqrt
 from special_beta import poch
-from special_common import is_odd
+from special_common import MOST_STEPS, is_integer, is_odd
 from special_gamma import factorial, gamma, psi, rgamma
 from special_hyp1f1 import hyp1f1
 
@@ -48,9 +48,12 @@ def _times(result: f64, count: int, factor: f64) -> tuple[f64, int]:
 
 
 def _times_power(result: f64, count: int, base: f64, power: f64) -> tuple[f64, int]:
-    """result · base^power, as two half powers wherever one would be beyond 2^±400."""
+    """result · base^power, as two half powers wherever one would be beyond 2^±400. A power
+    whose size passes e^1000000 is far past any `f64` either way, so it is taken whole: halving
+    it there would make about 2^(log₂ of its size) calls (roadmap 1.9.181)."""
     value = pow(base, power)
-    if (fabs(value) > _BIG or fabs(value) < _SMALL) and fabs(power) > 1.0:
+    far = fabs(power * log(fabs(base))) > 1.0e6
+    if (fabs(value) > _BIG or fabs(value) < _SMALL) and fabs(power) > 1.0 and not far:
         result, count = _times_power(result, count, base, power / 2.0)
         return _times_power(result, count, base, power / 2.0)
     return _times(result, count, value)
@@ -207,7 +210,10 @@ def _kummer(a: f64, b: f64, x: f64) -> f64:
 
 def _down(a: f64, b: f64, x: f64) -> f64:
     """U for a below 1 from U at a₀ = a − ⌊a⌋ + 1 in [1, 2) and a₀ + 1 by quadrature, down the
-    recurrence U(a − 1) = (2a − b + x) U(a) − a(a − b + 1) U(a + 1) (DLMF 13.3.7)."""
+    recurrence U(a − 1) = (2a − b + x) U(a) − a(a − b + 1) U(a + 1) (DLMF 13.3.7). NaN past
+    `MOST_STEPS` steps (roadmap 1.9.181)."""
+    if -a > MOST_STEPS:
+        return nan
     start = a - floor(a) + 1.0
     here = _quadrature(start, b, x, 0.0)
     above = _quadrature(start + 1.0, b, x, 0.0)
@@ -228,7 +234,7 @@ def _edge(a: f64, b: f64, x: f64) -> f64:
         if a > 0.0:
             return 0.0
         return inf
-    if a <= 0.0 and a == floor(a):
+    if a <= 0.0 and is_integer(a):
         value = poch(b, -a)
         if is_odd(a):
             return -value
@@ -261,9 +267,9 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
     far = _asymptotic(a, b, x)
     if not isnan(far):
         return far
-    if a <= 0.0 and a == floor(a) and -a < _POLYNOMIAL:
+    if a <= 0.0 and is_integer(a) and -a < _POLYNOMIAL:
         value, ratio = _polynomial(int(-a), b, x)
-        if ratio <= 4.0 or (b <= 0.0 and b == floor(b)):
+        if ratio <= 4.0 or (b <= 0.0 and is_integer(b)):
             return value
         value = poch(b, -a) * hyp1f1(a, b, x)
         if is_odd(a):
@@ -271,7 +277,10 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
         return value
     if a >= 1.0:
         return _quadrature(a, b, x, 0.0)
-    if b == floor(b):
+    if fabs(b) > MOST_STEPS:
+        # The paths below sum about |b| terms (roadmap 1.9.181).
+        return nan
+    if is_integer(b):
         if b >= 1.0:
             value, ratio = _whole_b(a, int(b) - 1, x)
         else:
