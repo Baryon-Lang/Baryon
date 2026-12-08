@@ -221,6 +221,9 @@ eigenvalues by the implicit QL iteration, EISPACK's `tred2` and `tql2`: about 9n
 0.15 s for n = 400 on one core. An eigenvector's sign is not part of the answer, and it can
 differ from NumPy's. Raises `LinAlgError("Eigenvalues did not converge")` if the iteration does
 not converge within 30 steps for an eigenvalue, as LAPACK does; panics when `a` is not square.
+A matrix whose largest entry is above 2⁴⁵⁸ or below 2⁻⁴⁵⁸ (2³⁹ and 2⁻³⁹ in `f32`) is first
+divided by a power of two, as LAPACK scales it, and the eigenvalues multiplied back, so the
+iteration neither overflows nor underflows.
 
 A complex `a` must be Hermitian, equal to its conjugate transpose, as a quantum Hamiltonian is.
 Its eigenvalues are real, so `w` is `f64`, and `v` is `complex128` with `vᴴ @ v` the identity.
@@ -248,6 +251,8 @@ principal component analysis, and least squares on a matrix that may be rank def
 The algorithm is one-sided Jacobi (Hestenes): it rotates pairs of columns until every pair is
 orthogonal to working precision. Each sweep over the pairs costs about 3mn² multiply-adds and 6 to
 10 sweeps are typical, about 0.3 s for a 300 × 300 matrix on one core, ten times NumPy's time.
+A matrix whose largest entry is above 2²⁴⁰ or below 2⁻²⁴⁰ (2²⁵ and 2⁻²⁵ in `f32`) is first divided
+by a power of two, since each rotation test multiplies four entries, and `s` multiplied back.
 Like LAPACK's, its error is small relative to the largest singular value, so a singular value
 near 10⁻¹⁰ of the largest keeps only about six digits. A singular vector's sign is not
 part of the answer, and it can differ from NumPy's. Raises `LinAlgError("SVD did not converge")`

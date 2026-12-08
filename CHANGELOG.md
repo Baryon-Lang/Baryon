@@ -15,7 +15,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   in `f32`) factors it instead of skipping it or giving NaN: its length is summed scaled by a
   power of two, as LAPACK's is. `linalg.svd` and `svdvals` of a matrix above about 1e72 or
   below 1e-72 (3e7 and 3e-8 in `f32`) scale it first, so their rotations no longer overflow or
-  lose digits. Found by Neon's `linalg` oracle suite (roadmap 1.9.192).
+  lose digits. `linalg.eigh` and `eigvalsh`, real and complex, scale a matrix above 2⁴⁵⁸ or
+  below 2⁻⁴⁵⁸ (2³⁹ and 2⁻³⁹ in `f32`) the same way. Found by Neon's `linalg` oracle suite
+  (roadmap 1.9.192).
 - Fixed six `linalg` edge cases found by Neon's `linalg` oracle suite: `eig` and `eigvals` of a
   matrix with an entry near the largest float no longer loop forever, and scale it first as
   LAPACK does, so its eigenvalues are right; `eig` of a zero matrix
