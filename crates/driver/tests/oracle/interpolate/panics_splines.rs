@@ -31,21 +31,6 @@ const KNOWN_BSPLINE_PANICS: &[KnownMismatch] = &[
         roadmap: "1.9.904",
         summary: "make_smoothing_spline misses len(w) == n check, ignoring extra weights",
     },
-    KnownMismatch {
-        case: "sm_nan_y_lam",
-        roadmap: "1.9.905",
-        summary: "make_smoothing_spline lacks isfinite check on y with explicit lam, returning NaN",
-    },
-    KnownMismatch {
-        case: "sm_inf_y_lam",
-        roadmap: "1.9.905",
-        summary: "make_smoothing_spline lacks isfinite check on y with explicit lam, returning NaN",
-    },
-    KnownMismatch {
-        case: "sm_inf_w",
-        roadmap: "1.9.905",
-        summary: "make_smoothing_spline lacks isfinite check on w, failing later in GCV Cholesky",
-    },
 ];
 
 /// Returns the expected stderr substring for a cubic/hermite/ppoly panic case.

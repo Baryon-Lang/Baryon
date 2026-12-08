@@ -25,7 +25,7 @@ The compiler reads this file for `<std>/interpolate.byn`, which re-exports
 `make_smoothing_spline` (decision 0062); a program cannot import it.
 """
 
-from math import fabs, fma, isnan, sqrt
+from math import fabs, fma, isfinite, isnan, sqrt
 from interpolate_banded import solve_banded
 from interpolate_bspline import BSpline, de_boor, find_interval
 
@@ -48,9 +48,9 @@ def make_smoothing_spline(
     passed by position; in SciPy it is keyword-only.
 
     Panics with SciPy's message where SciPy raises `ValueError`: `x` not increasing, lengths
-    that differ (`w`'s too), a weight that is not positive, fewer than 5 points, a negative `lam`, a
-    cross-validation problem that is ill-posed, or a search that does not converge. Costs about
-    30 numbers a point; choosing `lam` solves the system about 20 to 40 times.
+    that differ (`w`'s too), a weight not positive, fewer than 5 points, a negative `lam`, NaN or
+    ∞ in any input, an ill-posed cross-validation or a search that does not converge. Costs
+    about 30 numbers a point; choosing `lam` solves the system about 20 to 40 times.
     """
     n = len(x)
     for i in range(n - 1):
@@ -75,10 +75,17 @@ def make_smoothing_spline(
     design = _natural_design(x, t)
     penalty = _penalty(x, weights)
     chosen = 0.0
+    if lam is not None:
+        assert lam >= 0.0, "Regularization parameter should be non-negative"
+        assert isfinite(lam), "array must not contain infs or NaNs"
+    # SciPy's banded solver checks its input as NumPy's `asarray_chkfinite` does: a NaN or an
+    # infinity in x, y or w gave a spline of NaN or an ill-posed search (roadmap 1.9.213).
+    for i in range(n):
+        finite = isfinite(x[i]) and isfinite(y[i]) and isfinite(weights[i])
+        assert finite, "array must not contain infs or NaNs"
     if lam is None:
         chosen = _optimal_lam(design, penalty, y, weights)
     else:
-        assert lam >= 0.0, "Regularization parameter should be non-negative"
         chosen = lam
     c = solve_banded(_combined(design, penalty, chosen), 2, y)
     coefficients: Array[f64, 1] = Array.zeros(n + 2)
