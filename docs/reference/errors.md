@@ -31,7 +31,7 @@ in `except` as a tuple.
 
 ### Error types the language provides
 
-Seven error types need no declaration or import, as in Python. Each is an ordinary class of the
+Eight error types need no declaration or import, as in Python. Each is an ordinary class of the
 standard library's own Baryon source ([decision 0038](../decisions/0038-standard-library-in-baryon.md)),
 so it is raised, caught and read like one of the program's own.
 
@@ -44,6 +44,7 @@ so it is raised, caught and read like one of the program's own.
 | `IndexError` | `message: str` | A subscript of a NetCDF variable or an HDF5 dataset with an index out of bounds, with `netCDF4`'s or h5py's message ([Data files](data-files.md#netcdf-files), [decision 0047](../decisions/0047-netcdf-classic-files.md), [decision 0052](../decisions/0052-hdf5-files.md)), and any program that raises it. A list's or an array's index out of bounds panics instead |
 | `StopIteration` | none | A class's `__next__`, to end the `for` loop over it ([Iterators](syntax.md#iterators), [decision 0053](../decisions/0053-with-and-for-on-user-classes.md)) |
 | `AttributeError` | `message: str` | Reading an attribute of a NetCDF file or variable that is missing, with `netCDF4`'s message, or of another type ([Data files](data-files.md#netcdf-files), [decision 0047](../decisions/0047-netcdf-classic-files.md)), and any program that raises it |
+| `RuntimeError` | `message: str` | A root finder of `optimize` that runs out of iterations, with SciPy's message ([Root finding](optimize.md#failures), [decision 0071](../decisions/0071-optimize-api.md)), and any program that raises it |
 
 ```python
 def positive(mass: f64) -> Raises[f64, ValueError]:
@@ -101,7 +102,12 @@ def main():
   `except ConvergenceError as error:`, each with its own type, and the name is not defined after
   the block. Unlike Python, a variable of the same name outside the block keeps its value.
 - A bare `raise` inside an `except` block raises the caught error again, so the function must
-  declare it in its `Raises` or a `try` around the block must handle it.
+  declare it in its `Raises` or a `try` around the block must handle it. When the block names the
+  error, `except E as e:`, a bare `raise` moves `e` as `raise e` does, so after the block moved
+  `e` or a field of it, `m = e.msg`, a bare `raise` is the error "`e` was moved". After the
+  block assigns `e` a new value, a bare `raise` is an error too, since Python would raise the
+  error caught, which the block no longer holds: write `raise e`, or give the new value another
+  name.
 - Errors do not chain: `raise ... from` is an error. An error that needs the one that led to it
   keeps it in a field, `raise LoadError(path, cause=error)`, where a handler can read it
   ([decision 0034](../decisions/0034-no-error-chaining.md)).

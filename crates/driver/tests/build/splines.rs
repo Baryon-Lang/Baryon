@@ -257,3 +257,28 @@ fn input_that_does_not_fit_panics() {
         assert_eq!(panic_report(&run), *report, "{statement}");
     }
 }
+
+/// A piecewise polynomial at ±∞ is its limit (roadmap 1.9.185): the highest term whose
+/// coefficient is not 0, differentiated `nu` times. A three-point spline, whose cubic
+/// coefficient is 0, gave NaN from 0 × ∞, and adding a quadratic's two infinite terms gave
+/// NaN from ∞ − ∞. `SciPy` 1.18.1 gives NaN for these; Baryon gives the limit.
+#[test]
+fn a_spline_at_infinity_is_its_limit() {
+    prints(
+        "spline-infinity",
+        "\
+from interpolate import CubicSpline
+from math import inf
+
+
+def main():
+    s = CubicSpline(Array([0.0, 1.0, 2.0]), Array([0.0, 1.0, 0.0]))
+    print(s(inf), s(-inf), s(0.5), s(3.0))
+    t = CubicSpline(Array([0.0, 1.0, 2.0]), Array([0.0, 1.0, 3.0]))
+    print(t(inf), t(-inf))
+    print(s(inf, 1), s(-inf, 2), s(inf, 3), t(inf, 1), t(-inf, 2))
+",
+        "-inf -inf 0.75 -3.0\ninf inf\n-inf -2.0 0.0 inf 1.0\n",
+    )
+    .unwrap();
+}

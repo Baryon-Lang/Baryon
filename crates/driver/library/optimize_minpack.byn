@@ -1,0 +1,313 @@
+"""MINPACK's linear algebra for `optimize`'s Levenberg-Marquardt fits (roadmap 3.20.2):
+`enorm`, `qrfac`, `qrsolv` and `lmpar`, translated step for step from SciPy 1.18's C
+(`scipy/optimize/src/minpack.c`, itself from the public-domain Fortran of Moré, Garbow and
+Hillstrom, 1980), so a fit has SciPy's bits.
+
+Matrices are `Array[f64, 2]` indexed `[row, column]`, where the C indexes a column-major
+buffer as `a[row + lda*column]`. Indices count from 0, as in SciPy's C. C's `fmax` and `fmin`
+are kept as `_larger` and `_smaller`, which pass over a NaN as C's do, and `pow(t, 2.0)` is
+written `t * t`, the same correctly rounded square.
+
+The compiler reads this file for `optimize_lmdif`; a program cannot import it.
+"""
+
+import math
+
+
+# The smallest positive normal f64, MINPACK's `dpmpar(2)`.
+TINY: Final = 2.2250738585072014e-308
+# The machine epsilon of an f64, MINPACK's `dpmpar(1)`.
+EPSILON: Final = 2.220446049250313e-16
+
+
+def larger(a: f64, b: f64) -> f64:
+    """C's `fmax`: the larger of `a` and `b`, or the other when one is NaN."""
+    if math.isnan(a):
+        return b
+    if math.isnan(b):
+        return a
+    return a if a > b else b
+
+
+def smaller(a: f64, b: f64) -> f64:
+    """C's `fmin`: the smaller of `a` and `b`, or the other when one is NaN."""
+    if math.isnan(a):
+        return b
+    if math.isnan(b):
+        return a
+    return a if a < b else b
+
+
+def enorm(x: Array[f64, 1], start: int, stop: int) -> f64:
+    """The Euclidean norm of `x[start:stop]`, as MINPACK's `enorm`: the squares are summed in
+    three groups, of small, middling and large elements, each scaled so that no square
+    overflows or underflows."""
+    rgiant = 1.3043817825332783e19
+    rdwarf = 3.833233541708435e-20
+    s1 = 0.0
+    s2 = 0.0
+    s3 = 0.0
+    x1max = 0.0
+    x3max = 0.0
+    agiant = rgiant / f64(stop - start)
+    for i in range(start, stop):
+        xabs = abs(x[i])
+        if xabs <= rdwarf or xabs >= agiant:
+            if xabs > rdwarf:
+                if xabs > x1max:
+                    ratio = x1max / xabs
+                    s1 = 1.0 + s1 * (ratio * ratio)
+                    x1max = xabs
+                else:
+                    ratio = xabs / x1max
+                    s1 += ratio * ratio
+            elif xabs > x3max:
+                ratio = x3max / xabs
+                s3 = 1.0 + s3 * (ratio * ratio)
+                x3max = xabs
+            elif xabs != 0.0:
+                ratio = xabs / x3max
+                s3 += ratio * ratio
+        else:
+            s2 += xabs * xabs
+    if s1 != 0.0:
+        return x1max * math.sqrt(s1 + (s2 / x1max) / x1max)
+    if s2 != 0.0:
+        if s2 >= x3max:
+            return math.sqrt(s2 * (1.0 + (x3max / s2) * (x3max * s3)))
+        return math.sqrt(x3max * ((s2 / x3max) + (x3max * s3)))
+    return x3max * math.sqrt(s3)
+
+
+def column_norm(a: Array[f64, 2], column: int, start: int) -> f64:
+    """`enorm` of column `column` of `a`, from row `start` to the last."""
+    rows = a.shape[0]
+    part: Array[f64, 1] = Array.zeros(rows)
+    for i in range(start, rows):
+        part[i] = a[i, column]
+    return enorm(part, start, rows)
+
+
+def qrfac(
+    a: InOut[Array[f64, 2]],
+    ipvt: InOut[list[int]],
+    rdiag: InOut[Array[f64, 1]],
+    acnorm: InOut[Array[f64, 1]],
+):
+    """MINPACK's `qrfac` with column pivoting: the Householder QR factorization of the m × n
+    matrix `a`, in place. On return the upper triangle of `a` holds R but for its diagonal,
+    which is in `rdiag`, the lower part holds the Householder vectors, `ipvt[j]` is the column
+    of the original `a` that became column `j`, and `acnorm` holds the original columns'
+    norms."""
+    m = a.shape[0]
+    n = a.shape[1]
+    wa: Array[f64, 1] = Array.zeros(n)
+    for j in range(n):
+        acnorm[j] = column_norm(a, j, 0)
+        rdiag[j] = acnorm[j]
+        wa[j] = rdiag[j]
+        ipvt[j] = j
+    for j in range(min(m, n)):
+        kmax = j
+        for k in range(j, n):
+            if rdiag[k] > rdiag[kmax]:
+                kmax = k
+        if kmax != j:
+            for i in range(m):
+                temp = a[i, j]
+                a[i, j] = a[i, kmax]
+                a[i, kmax] = temp
+            rdiag[kmax] = rdiag[j]
+            wa[kmax] = wa[j]
+            swapped = ipvt[j]
+            ipvt[j] = ipvt[kmax]
+            ipvt[kmax] = swapped
+        ajnorm = column_norm(a, j, j)
+        if ajnorm == 0.0:
+            rdiag[j] = -ajnorm
+            continue
+        if a[j, j] < 0.0:
+            ajnorm = -ajnorm
+        for i in range(j, m):
+            a[i, j] /= ajnorm
+        a[j, j] += 1.0
+        if j == n - 1:
+            rdiag[j] = -ajnorm
+            continue
+        for k in range(j + 1, n):
+            total = 0.0
+            for i in range(j, m):
+                total += a[i, j] * a[i, k]
+            temp = total / a[j, j]
+            for i in range(j, m):
+                a[i, k] -= temp * a[i, j]
+            if rdiag[k] != 0.0:
+                temp = a[j, k] / rdiag[k]
+                rdiag[k] *= math.sqrt(larger(0.0, 1.0 - temp * temp))
+                ratio = rdiag[k] / wa[k]
+                if 0.05 * (ratio * ratio) <= EPSILON:
+                    rdiag[k] = column_norm(a, k, j + 1)
+                    wa[k] = rdiag[k]
+        rdiag[j] = -ajnorm
+
+
+def qrsolv(
+    r: InOut[Array[f64, 2]],
+    ipvt: list[int],
+    diag: Array[f64, 1],
+    qtb: Array[f64, 1],
+    x: InOut[Array[f64, 1]],
+    sdiag: InOut[Array[f64, 1]],
+):
+    """MINPACK's `qrsolv`: given the QR factors of a matrix A in the first n rows of `r`,
+    solve A x = b, D x = 0 in the least-squares sense for the diagonal D of `diag`, by Givens
+    rotations that fold D into R. `qtb` is Qᵀ b. The strict lower triangle of `r` and `sdiag`
+    receive the factor S with Sᵀ S = Pᵀ (Aᵀ A + D D) P."""
+    n = r.shape[1]
+    wa: Array[f64, 1] = Array.zeros(n)
+    for j in range(n):
+        for i in range(j, n):
+            r[i, j] = r[j, i]
+        x[j] = r[j, j]
+        wa[j] = qtb[j]
+    for j in range(n):
+        l = ipvt[j]
+        if diag[l] != 0.0:
+            for k in range(j, n):
+                sdiag[k] = 0.0
+            sdiag[j] = diag[l]
+            qtbpj = 0.0
+            for k in range(j, n):
+                if sdiag[k] != 0.0:
+                    ccos = 0.0
+                    ssin = 0.0
+                    if abs(r[k, k]) < abs(sdiag[k]):
+                        ccotan = r[k, k] / sdiag[k]
+                        ssin = 0.5 / math.sqrt(0.25 + 0.25 * (ccotan * ccotan))
+                        ccos = ssin * ccotan
+                    else:
+                        ttan = sdiag[k] / r[k, k]
+                        ccos = 0.5 / math.sqrt(0.25 + 0.25 * (ttan * ttan))
+                        ssin = ccos * ttan
+                    r[k, k] *= ccos
+                    r[k, k] += ssin * sdiag[k]
+                    temp = ccos * wa[k] + ssin * qtbpj
+                    qtbpj = -ssin * wa[k] + ccos * qtbpj
+                    wa[k] = temp
+                    for i in range(k + 1, n):
+                        temp = ccos * r[i, k] + ssin * sdiag[i]
+                        sdiag[i] = -ssin * r[i, k] + ccos * sdiag[i]
+                        r[i, k] = temp
+        sdiag[j] = r[j, j]
+        r[j, j] = x[j]
+    nsing = n
+    for j in range(n):
+        if sdiag[j] == 0.0 and nsing == n:
+            nsing = j
+        if nsing < n:
+            wa[j] = 0.0
+    for k in range(1, nsing + 1):
+        j = nsing - k
+        total = 0.0
+        for i in range(j + 1, nsing):
+            total += r[i, j] * wa[i]
+        wa[j] = (wa[j] - total) / sdiag[j]
+    for j in range(n):
+        x[ipvt[j]] = wa[j]
+
+
+def lmpar(
+    r: InOut[Array[f64, 2]],
+    ipvt: list[int],
+    diag: Array[f64, 1],
+    qtb: Array[f64, 1],
+    delta: f64,
+    par: f64,
+    x: InOut[Array[f64, 1]],
+) -> f64:
+    """MINPACK's `lmpar`: the Levenberg-Marquardt parameter that brings the scaled step
+    ‖D x‖ within 10% of the trust radius `delta`, starting from `par`, by at most ten Newton
+    steps on the secular equation, each solving with `qrsolv`. Returns the parameter and
+    leaves the step in `x`."""
+    n = r.shape[1]
+    wa1: Array[f64, 1] = Array.zeros(n)
+    wa2: Array[f64, 1] = Array.zeros(n)
+    sdiag: Array[f64, 1] = Array.zeros(n)
+    nsing = n
+    for j in range(n):
+        wa1[j] = qtb[j]
+        if r[j, j] == 0.0 and nsing == n:
+            nsing = j
+        if nsing < n:
+            wa1[j] = 0.0
+    for k in range(1, nsing + 1):
+        j = nsing - k
+        wa1[j] /= r[j, j]
+        temp = wa1[j]
+        for i in range(j):
+            wa1[i] -= r[i, j] * temp
+    for j in range(n):
+        x[ipvt[j]] = wa1[j]
+    for j in range(n):
+        wa2[j] = diag[j] * x[j]
+    dxnorm = enorm(wa2, 0, n)
+    fp = dxnorm - delta
+    if fp <= 0.1 * delta:
+        return 0.0
+    parl = 0.0
+    if nsing == n:
+        for j in range(n):
+            l = ipvt[j]
+            wa1[j] = diag[l] * (wa2[l] / dxnorm)
+        for j in range(n):
+            total = 0.0
+            for i in range(j):
+                total += r[i, j] * wa1[i]
+            wa1[j] = (wa1[j] - total) / r[j, j]
+        temp = enorm(wa1, 0, n)
+        parl = ((fp / delta) / temp) / temp
+    for j in range(n):
+        total = 0.0
+        for i in range(j + 1):
+            total += r[i, j] * qtb[i]
+        wa1[j] = total / diag[ipvt[j]]
+    gnorm = enorm(wa1, 0, n)
+    paru = gnorm / delta
+    if paru == 0.0:
+        paru = TINY / smaller(delta, 0.1)
+    par = smaller(larger(par, parl), paru)
+    if par == 0.0:
+        par = gnorm / dxnorm
+    iteration = 0
+    while True:
+        iteration += 1
+        if par == 0.0:
+            par = larger(TINY, paru * 0.001)
+        temp = math.sqrt(par)
+        for j in range(n):
+            wa1[j] = temp * diag[j]
+        qrsolv(r, ipvt, wa1, qtb, x, sdiag)
+        for j in range(n):
+            wa2[j] = diag[j] * x[j]
+        dxnorm = enorm(wa2, 0, n)
+        temp = fp
+        fp = dxnorm - delta
+        if abs(fp) <= 0.1 * delta or (parl == 0.0 and fp <= temp and temp < 0.0):
+            return par
+        if iteration == 10:
+            return par
+        for j in range(n):
+            l = ipvt[j]
+            wa1[j] = diag[l] * (wa2[l] / dxnorm)
+        for j in range(n):
+            wa1[j] /= sdiag[j]
+            temp = wa1[j]
+            for i in range(j + 1, n):
+                wa1[i] -= r[i, j] * temp
+        temp = enorm(wa1, 0, n)
+        parc = ((fp / delta) / temp) / temp
+        if fp > 0.0:
+            parl = larger(parl, par)
+        if fp < 0.0:
+            paru = smaller(paru, par)
+        par = larger(parl, par + parc)

@@ -80,13 +80,16 @@ def main() -> None:
 
 ## Joining arrays
 
-`Array.concatenate` and `Array.stack` are NumPy's `concatenate` and `stack` for rank-1 arrays
-(roadmap 1.14.9). The arrays are written out in a list.
+`Array.concatenate` and `Array.stack` are NumPy's `concatenate` and `stack`, for arrays of any
+rank (roadmap 1.14.9 and 1.14.15). The arrays are written out in a list, and `axis=` chooses
+the axis, the first when it is not given.
 
 | Call | Result |
 | --- | --- |
-| `Array.concatenate([a, b, c])` | A rank-1 array of `a`'s elements, then `b`'s, then `c`'s |
-| `Array.stack([a, b, c])` | A matrix with `a`, `b` and `c` as its rows, of shape `(3, len(a))` |
+| `Array.concatenate([a, b, c])` | `a`'s elements, then `b`'s, then `c`'s, along the first axis: for rank-1 arrays, one longer array; for matrices, `b`'s rows below `a`'s |
+| `Array.concatenate([a, b], axis=1)` | The same along axis 1: for matrices, `b`'s columns to the right of `a`'s |
+| `Array.stack([a, b, c])` | An array of a rank more, with `a`, `b` and `c` along a new first axis: for rank-1 arrays, a matrix with them as its rows, of shape `(3, len(a))` |
+| `Array.stack([a, b], axis=1)` | The same with the new axis second: for rank-1 arrays, a matrix with them as its columns |
 
 ```python
 def main() -> None:
@@ -97,6 +100,10 @@ def main() -> None:
     day = Array.stack([morning, evening])
     print(day.shape)    # (2, 3)
     print(day[1, :])    # [-1.  0.  9.]
+    week = Array.concatenate([day, day * 2.0], axis=1)
+    print(week.shape)   # (2, 6)
+    pairs = Array.stack([morning, evening], axis=1)
+    print(pairs[0, :])  # [ 1.5 -1. ]
 ```
 
 - **The arrays are only read.** The list is not built, so no array moves into it and each
@@ -105,11 +112,17 @@ def main() -> None:
 - **One element type**, a number type or `bool`. NumPy converts mixed arrays to a common
   type; here that is a compile error, and `astype` converts one first:
   `Array.concatenate([counts.astype(f64), weights])`.
-- **`stack` needs arrays of one length**, and panics with
-  `array lengths differ in dimension 0: 3 and 2` otherwise, where NumPy raises `ValueError`.
-  `concatenate` takes any lengths, empty arrays included.
+- **One rank.** Arrays of different ranks are a compile error, where NumPy raises
+  `ValueError` when the program runs.
+- **The axis is a constant**: a literal such as `1` or `-1`, counted from the last as in
+  NumPy, or a `Final` constant. It may also be the second argument, `Array.stack([a, b], 1)`.
+  An axis outside the result's rank is a compile error, where NumPy raises `AxisError`. For
+  `concatenate` the axis is one the arrays have, 0 to rank - 1; for `stack` it is one of the
+  result's, 0 to rank, so `Array.stack([a, b], axis=-1)` puts the new axis last.
+- **The other lengths must match.** `concatenate` takes any lengths along its axis, empty
+  arrays included, and `stack` none: every other length is checked against the first array's
+  when the program runs, and a difference panics with
+  `array lengths differ in dimension 1: 2 and 1`, where NumPy raises `ValueError`.
 - **A view is taken as its own elements**: `Array.concatenate([grid[0, :], grid[:, 1]])` joins
   a row and a column.
-- **For now** both take rank-1 arrays only and there is no `axis=`, so a matrix is not
-  joined to a matrix, and `stack` always makes rows.
 - **Cost**: one allocation and one copy of every element.

@@ -5,8 +5,9 @@
 //! guarantee is what lets the compiler tell LLVM that arrays never alias. A *place* is a
 //! variable followed by `.field` and `[...]` steps, and two places overlap when they start at
 //! the same variable and one's steps are a prefix of the other's, where any `[...]` matches any
-//! other: indices are never compared. Each call is checked on its own, because a borrow ends
-//! where its call ends:
+//! other: indices are never compared. A view, `a.T` or `a.reshape(...)`, is the place of its
+//! array, since it shares every element of it. Each call is checked on its own, because a
+//! borrow ends where its call ends:
 //!
 //! ```text
 //! error: `atoms` is changed by this call and also passed to it
@@ -24,10 +25,11 @@
 //! and may change it without the caller seeing.
 
 use super::{Body, relations};
+use crate::embed;
 use database::Definition;
 use diagnostics::Diagnostic;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Mode, Parameter, Type};
+use types::{Mode, Parameter, Type, TypeKind};
 
 /// One argument of a call, as passed: the receiver of a method call counts as one.
 pub(super) struct Passed<'db> {
@@ -41,7 +43,7 @@ pub(super) struct Passed<'db> {
 
 /// One step of a place after its variable.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Step<'text> {
+pub(super) enum Step<'text> {
     /// `.name`.
     Field(&'text str),
     /// `[...]`, whatever the indices.
@@ -56,10 +58,26 @@ impl<'db> Body<'db> {
     pub(super) fn pass(&mut self, passed: &[Passed<'db>]) {
         for (index, first) in passed.iter().enumerate() {
             for second in &passed[index + 1..] {
-                if self.claims(first) {
-                    self.overlap(first, second);
+                let (claimed, other) = if self.claims(first) {
+                    (first, second)
                 } else if self.claims(second) {
-                    self.overlap(second, first);
+                    (second, first)
+                } else {
+                    continue;
+                };
+                // A conditional, `a if c else b`, may be either branch, so each is checked
+                // (roadmap 1.9.111): `take_two(a, a if c else b)` would move `a` twice.
+                'pairs: for node in self.branches(claimed.node) {
+                    for other_node in self.branches(other.node) {
+                        let claimed = Passed { node, ..*claimed };
+                        let other = Passed {
+                            node: other_node,
+                            ..*other
+                        };
+                        if self.overlap(&claimed, &other) {
+                            break 'pairs;
+                        }
+                    }
                 }
             }
         }
@@ -82,16 +100,29 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// The expressions `node` may be: the branches of a conditional, `a if c else b`, each
+    /// followed into any conditional it holds, or `node` itself.
+    pub(super) fn branches(&self, node: NodeId) -> Vec<NodeId> {
+        if self.tree.kind(node) != SyntaxKind::Conditional {
+            return vec![node];
+        }
+        [Role::Value, Role::Else]
+            .into_iter()
+            .filter_map(|role| self.tree.child(node, role))
+            .flat_map(|branch| self.branches(branch))
+            .collect()
+    }
+
     /// Reports `other` when its place overlaps that of `claimed`, which the call changes or
-    /// moves.
-    fn overlap(&mut self, claimed: &Passed<'db>, other: &Passed<'db>) {
+    /// moves, and returns whether it did.
+    fn overlap(&mut self, claimed: &Passed<'db>, other: &Passed<'db>) -> bool {
         let (Some((_, steps)), Some((_, other_steps))) =
             (self.place(claimed.node), self.place(other.node))
         else {
-            return;
+            return false;
         };
         if !self.overlaps(claimed.node, other.node) {
-            return;
+            return false;
         }
         let name = self.tree.text(claimed.node, self.text);
         let other_name = self.tree.text(other.node, self.text);
@@ -105,10 +136,15 @@ impl<'db> Body<'db> {
         } else {
             "moved"
         };
+        let view = self.is_array_view(claimed.node) || self.is_array_view(other.node);
         let label = match steps.len().cmp(&other_steps.len()) {
+            _ if view => format!("`{other_name}` shares its elements with `{name}`"),
             std::cmp::Ordering::Less => format!("`{other_name}` is part of `{name}`"),
             std::cmp::Ordering::Greater => format!("`{other_name}` contains `{name}`"),
             std::cmp::Ordering::Equal if name == other_name => format!("`{name}` again"),
+            std::cmp::Ordering::Equal if !steps.contains(&Step::Index) => {
+                format!("`{other_name}` is the same as `{name}`")
+            }
             std::cmp::Ordering::Equal => {
                 format!("`{other_name}` may be the same as `{name}`: indices are not compared")
             }
@@ -130,6 +166,7 @@ impl<'db> Body<'db> {
                     )
                 });
         self.lowerer.diagnostics.push(diagnostic);
+        true
     }
 
     /// Whether the places `first` and `second` overlap: they start at the same variable, and
@@ -146,37 +183,102 @@ impl<'db> Body<'db> {
 
     /// The variable a place such as `atoms.forces[i]` starts at, and its steps; `None` when
     /// `node` is not a place, such as `x + 1`.
-    fn place(&self, node: NodeId) -> Option<(NodeId, Vec<Step<'_>>)> {
+    pub(super) fn place(&self, node: NodeId) -> Option<(NodeId, Vec<Step<'_>>)> {
+        if self.is_array_view(node) {
+            // `a.T` and `a.reshape(...)` share every element of `a`, in another order, so a
+            // view is the place of its base: it overlaps whatever `a` overlaps.
+            let attribute = match self.tree.kind(node) {
+                SyntaxKind::Call => self.tree.child(node, Role::Function)?,
+                _ => node,
+            };
+            return self.place(self.tree.child(attribute, Role::Value)?);
+        }
         match self.tree.kind(node) {
             SyntaxKind::Name => match self.lowerer.definition(node) {
                 Some(&Definition::Local(binding)) => Some((binding, Vec::new())),
                 _ => None,
             },
+            // `a.unchecked[i]` is `a[i]` with no bounds check: the same element, so the same
+            // place (roadmap 1.9.143, Neon's 1.9.975). As a field step it overlapped nothing,
+            // and `f(a[0], a.unchecked[0])` gave the backend two `noalias` pointers to one
+            // element.
+            SyntaxKind::Attribute if self.is_unchecked(node) => {
+                self.place(self.tree.child(node, Role::Value)?)
+            }
             SyntaxKind::Attribute => {
-                let (root, mut steps) = self.place(self.tree.child(node, Role::Value)?)?;
+                let value = self.tree.child(node, Role::Value)?;
+                let (root, mut steps) = self.place(value)?;
+                // A field found through embedded fields (decision 0031) is spelled out, so
+                // `o.items` is `o.inner.items` (roadmap 1.9.148).
+                steps.extend(self.promoted(node, value).into_iter().map(Step::Field));
                 let field = self.tree.child(node, Role::Attribute)?;
                 steps.push(Step::Field(self.tree.text(field, self.text)));
                 Some((root, steps))
             }
             SyntaxKind::Subscript => {
                 let (root, mut steps) = self.place(self.tree.child(node, Role::Value)?)?;
-                steps.push(Step::Index);
+                // `df["price"]` is the same column as `df.price`, so both are one field step
+                // (roadmap 1.9.109).
+                let column = self
+                    .is_column_read(node)
+                    .then(|| self.tree.child(node, Role::Index))
+                    .flatten()
+                    .and_then(|index| self.literal_text(index));
+                steps.push(column.map_or(Step::Index, Step::Field));
                 Some((root, steps))
             }
             _ => None,
         }
     }
 
+    /// The names of the embedded fields the attribute `node` on `value` was found through,
+    /// outermost first: `["inner"]` for `o.items` with `inner: Embed[Inner]`, and none for a
+    /// struct's own field.
+    pub(super) fn promoted(&self, node: NodeId, value: NodeId) -> Vec<&'db str> {
+        let path = self.typed.promotion(node);
+        if path.is_empty() {
+            return Vec::new();
+        }
+        let Some(TypeKind::Struct(nominal)) =
+            self.typed.expression(value).map(|ty| ty.kind(self.db))
+        else {
+            return Vec::new();
+        };
+        embed::embedded_names(self.db, self.lowerer.package, nominal, path).unwrap_or_default()
+    }
+
+    /// Whether `node` is `a.unchecked` on an `Array` or a `Fixed` (the reference, "Unchecked
+    /// access").
+    pub(super) fn is_unchecked(&self, node: NodeId) -> bool {
+        self.tree
+            .child(node, Role::Attribute)
+            .is_some_and(|name| self.tree.text(name, self.text) == "unchecked")
+            && self
+                .tree
+                .child(node, Role::Value)
+                .and_then(|value| self.typed.expression(value))
+                .is_some_and(|ty| {
+                    matches!(
+                        ty.kind(self.db),
+                        TypeKind::Array { .. } | TypeKind::Fixed { .. }
+                    )
+                })
+    }
+
     /// Records that the place `node` is changed: an assignment target, the target of `+=`,
     /// an `InOut` argument or receiver. Reports it when an enclosing loop borrows it (the
     /// `loops` module), or when it is part of a read-only parameter.
     pub(super) fn change(&mut self, node: NodeId) {
+        self.claimed.push((node, true));
         // Changing a conditional is reported by lowering as not built yet (roadmap 1.9.24),
         // which says more than the lending error of the `conditionals` module would.
         if self.tree.kind(node) == SyntaxKind::Conditional {
             self.kept.insert(node);
         }
         if self.environ_changed(node) {
+            return;
+        }
+        if self.loop_variable_changed(node) {
             return;
         }
         // A `simd` loop inside a `prange` loop: the write counts for both.
@@ -203,7 +305,7 @@ impl<'db> Body<'db> {
         let standard = self
             .locals
             .get(&binding)
-            .is_some_and(|&ty| matches!(ty.kind(self.db), types::TypeKind::Standard(_)));
+            .is_some_and(|&ty| matches!(ty.kind(self.db), TypeKind::Standard(_)));
         let hint = if name == "self" {
             "to change the struct, declare the method's first parameter `self: InOut[Self]`"
                 .to_owned()

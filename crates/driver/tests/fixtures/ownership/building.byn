@@ -1,0 +1,192 @@
+# Ownership sweep sites (roadmap 1.9.108): a call that raises while a value is being built in
+# place, with part of it already built. What was built is dropped, `__del__` included.
+# Each `# site:` block is one function the test calls; `once` marks a site that does not use
+# `ITEM` and runs only in the first kind's program. See crates/driver/tests/build/ownership.rs.
+
+
+# site: build_dict_display
+# A dict display whose second value raises, after the first entry went in.
+def build_dict_display_risky(k: int) -> Raises[ITEM, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return make(k)
+
+
+def build_dict_display():
+    try:
+        d = {"a": build_dict_display_risky(1), "b": build_dict_display_risky(5)}
+        print(len(d))
+    except Oops as e:
+        print("caught", e.what)
+
+
+# site: build_dict_key
+# A dict display whose second key raises, after the first entry went in.
+def build_dict_key_risky(k: int) -> Raises[str, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return f"key{k}"
+
+
+def build_dict_key():
+    try:
+        d = {build_dict_key_risky(1): make(1), build_dict_key_risky(5): make(2)}
+        print(len(d))
+    except Oops as e:
+        print("caught", e.what)
+
+
+# site: build_list_comprehension
+# A list comprehension whose third element raises.
+def build_list_comprehension_risky(k: int) -> Raises[ITEM, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return make(k)
+
+
+def build_list_comprehension():
+    try:
+        xs = [build_list_comprehension_risky(i) for i in range(3)]
+        print(len(xs))
+    except Oops as e:
+        print("caught", e.what)
+
+
+# site: build_dict_comprehension
+# A dict comprehension whose third value raises.
+def build_dict_comprehension_risky(k: int) -> Raises[ITEM, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return make(k)
+
+
+def build_dict_comprehension():
+    try:
+        d = {f"k{i}": build_dict_comprehension_risky(i) for i in range(3)}
+        print(len(d))
+    except Oops as e:
+        print("caught", e.what)
+
+
+# site: build_nested_comprehension
+# A list of lists built by nested comprehensions, raising in an inner one.
+def build_nested_comprehension_risky(k: int) -> Raises[ITEM, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return make(k)
+
+
+def build_nested_comprehension():
+    try:
+        xs = [[build_nested_comprehension_risky(j) for j in range(i)] for i in range(4)]
+        print(len(xs))
+    except Oops as e:
+        print("caught", e.what)
+
+
+# site: build_dict_of_lists
+# A dict display of list displays, raising inside the second list.
+def build_dict_of_lists_risky(k: int) -> Raises[ITEM, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return make(k)
+
+
+def build_dict_of_lists():
+    try:
+        d = {"a": [make(1)], "b": [make(2), build_dict_of_lists_risky(5)]}
+        print(len(d))
+    except Oops as e:
+        print("caught", e.what)
+
+
+# site: build_returned_dict
+# A `return` of a dict display whose second value raises.
+def build_returned_dict_risky(k: int) -> Raises[ITEM, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return make(k)
+
+
+def build_returned_dict_make() -> Raises[dict[str, ITEM], Oops]:
+    return {"a": build_returned_dict_risky(1), "b": build_returned_dict_risky(5)}
+
+
+def build_returned_dict():
+    try:
+        d = build_returned_dict_make()
+        print(len(d))
+    except Oops as e:
+        print("caught", e.what)
+
+
+# site: build_assigned_dict
+# A dict display assigned over a variable that already holds one, raising part way: the old
+# value stays.
+def build_assigned_dict_risky(k: int) -> Raises[ITEM, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return make(k)
+
+
+def build_assigned_dict():
+    d = {"old": make(7)}
+    try:
+        d = {"a": build_assigned_dict_risky(1), "b": build_assigned_dict_risky(5)}
+    except Oops as e:
+        print("caught", e.what)
+    print(len(d))
+
+
+# site: build_nested_array once
+# A nested array literal whose last element raises, after the array was allocated.
+def build_nested_array_risky(k: int) -> Raises[float, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return float(k)
+
+
+def build_nested_array():
+    try:
+        a = Array([[1.0, 2.0], [3.0, build_nested_array_risky(5)]])
+        print(a)
+    except Oops as e:
+        print("caught", e.what)
+
+
+# site: build_tuple
+# A tuple holding a list display whose second element raises, after the tuple's first element
+# and the list's first were built.
+def build_tuple_risky(k: int) -> Raises[ITEM, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return make(k)
+
+
+def build_tuple():
+    try:
+        t = (make(0), [build_tuple_risky(1), build_tuple_risky(5)])
+        print(len(t[1]))
+    except Oops as e:
+        print("caught", e.what)
+
+
+# site: build_element_assign
+# An element assignment and an append whose value raises: the list keeps what it held.
+def build_element_assign_risky(k: int) -> Raises[ITEM, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return make(k)
+
+
+def build_element_assign():
+    xs = [make(1), make(2)]
+    try:
+        xs[0] = build_element_assign_risky(5)
+    except Oops as e:
+        print("caught", e.what)
+    try:
+        xs.append(build_element_assign_risky(6))
+    except Oops as e:
+        print("caught", e.what)
+    print(len(xs))

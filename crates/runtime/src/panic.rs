@@ -49,6 +49,15 @@ pub(crate) enum Failure<'text> {
         /// The length the other array has.
         found: i64,
     },
+    /// `a.reshape(shape)` with a shape that does not hold as many elements as the array
+    /// (decision 0074).
+    ReshapeSize {
+        /// The number of elements the array has.
+        size: i64,
+        /// The number of elements the new shape holds, or -1 when a length is negative or
+        /// the lengths' product does not fit in an `int`.
+        elements: i64,
+    },
     /// `d[k]` or `d.pop(k)` of a key that is not in the `dict` (decision 0035).
     MissingKey {
         /// The key, as Python's `repr` writes it.
@@ -117,6 +126,15 @@ impl fmt::Display for Failure<'_> {
             } => write!(
                 formatter,
                 "array lengths differ in dimension {dimension}: {expected} and {found}"
+            ),
+            Self::ReshapeSize { size, elements } if elements < 0 => write!(
+                formatter,
+                "cannot reshape an array of size {size}: a length of the new shape is negative, \
+                 or the lengths' product does not fit in an int"
+            ),
+            Self::ReshapeSize { size, elements } => write!(
+                formatter,
+                "cannot reshape an array of size {size} into a shape of {elements} elements"
             ),
             Self::MissingKey { key } => write!(formatter, "key {key} is not in the dict"),
             Self::NegativeExponent { exponent } => {
@@ -211,6 +229,21 @@ mod tests {
                     found: 63,
                 },
                 "array lengths differ in dimension 1: 64 and 63",
+            ),
+            (
+                Failure::ReshapeSize {
+                    size: 12,
+                    elements: 10,
+                },
+                "cannot reshape an array of size 12 into a shape of 10 elements",
+            ),
+            (
+                Failure::ReshapeSize {
+                    size: 4,
+                    elements: -1,
+                },
+                "cannot reshape an array of size 4: a length of the new shape is negative, \
+                 or the lengths' product does not fit in an int",
             ),
             (
                 Failure::NegativeExponent { exponent: -2 },

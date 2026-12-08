@@ -51,6 +51,11 @@ impl Source {
         })
     }
 
+    /// The file's size in bytes.
+    pub(super) fn size(&self) -> u64 {
+        self.size
+    }
+
     /// The `OSError` for the file with the message `failure`.
     pub(super) fn invalid(&self, failure: Failure) -> OsFailure {
         OsFailure {

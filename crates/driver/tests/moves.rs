@@ -179,7 +179,7 @@ error: `work` is moved in one pass of the loop and read in the next
    |
 36 |         total += consume(work)
    |                          ^^^^ moved here, inside a loop
-   = note: move a copy, `.copy()`, or assign the variable a new value later in the loop"
+   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass"
     );
 }
 

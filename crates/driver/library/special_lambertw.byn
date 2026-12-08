@@ -4,7 +4,7 @@ every branch and for complex arguments, as `scipy.special.lambertw` computes it.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import atan2, cos, exp, hypot, inf, isnan, log, nan, pi, sin, sqrt
+from math import atan2, copysign, cos, exp, hypot, inf, isnan, log, nan, pi, sin, sqrt
 
 
 _E: Final = 2.718281828459045  # e, rounded to f64
@@ -91,6 +91,10 @@ def _branch_point_series(z: complex128, k: int) -> complex128 | None:
     distance = complex((z.real + _EXP_MINUS_ONE) + _EXP_MINUS_ONE_LOW, z.imag)
     if abs(distance) >= 0.00184:
         return None
+    if k == -1 and distance.real < 0.0 and copysign(1.0, z.imag) < 0.0:
+        # Below −1/e, −0.0 puts `z` on the lower side of the cut, where branch −1 is complex
+        # and far from this series' real values.
+        return None
     p = _sqrt(_TWO_E * distance)
     if k == -1:
         p = -p
@@ -120,7 +124,10 @@ def _start(z: complex128, k: int) -> complex128:
     log z + 2πk i − log(log z + 2πk i)."""
     if k == 0:
         if abs(z + _EXP_MINUS_ONE) < 0.3:
-            p = _sqrt(2.0 * (_E * z + 1.0))
+            # e z + 1 built part by part: adding 1.0 to a complex would turn an imaginary −0.0
+            # into +0.0 and move a `z` on the cut's lower side to its upper side.
+            scaled = _E * z
+            p = _sqrt(2.0 * complex(scaled.real + 1.0, scaled.imag))
             return -1.0 + p * (1.0 + p * (-1.0 / 3.0 + p * (11.0 / 72.0)))
         if (
             -1.0 < z.real
@@ -157,6 +164,8 @@ def _sqrt(z: complex128) -> complex128:
     t = sqrt((abs(z.real) + hypot(z.real, z.imag)) / 2.0)
     if z.real >= 0.0:
         return complex(t, z.imag / (2.0 * t))
-    if z.imag >= 0.0:
+    if copysign(1.0, z.imag) > 0.0:
+        # The sign of −0.0 counts: it puts `z` on the lower side of the cut along the
+        # negative reals, as `SciPy` takes it.
         return complex(abs(z.imag) / (2.0 * t), t)
     return complex(abs(z.imag) / (2.0 * t), -t)

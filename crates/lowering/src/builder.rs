@@ -8,7 +8,7 @@ use diagnostics::Diagnostic;
 use mir::{
     BlockId, Body, Local, LocalKind, Place, Statement, StatementKind, Terminator, TerminatorKind,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Item, Signature, Type, TypeDb, TypeKind, TypedBody};
 
@@ -75,6 +75,9 @@ pub(crate) struct Builder<'db> {
     pub(crate) aliases: BTreeMap<NodeId, (Place, Type<'db>)>,
     /// Inside `__init__`, its `self` and the local of each field (the `initializers` module).
     pub(crate) initializer: Option<crate::initializers::Initializer>,
+    /// A call being built as if it had another type, and that type: a reduction with
+    /// `keepdims=True` builds the reduction without it first (the `kept_axes` module).
+    pub(crate) retyped: Option<(NodeId, Type<'db>)>,
 }
 
 /// One `try` statement whose body is being lowered.
@@ -187,6 +190,7 @@ impl<'db> Builder<'db> {
             lanes: Vec::new(),
             aliases: BTreeMap::new(),
             initializer: None,
+            retyped: None,
         };
         if let (true, Some(class), Some(receiver)) = (
             initializer,
@@ -223,9 +227,14 @@ impl<'db> Builder<'db> {
 
     /// A builder for the outlined body of the `prange` loop `statement` in the same function,
     /// which returns `None` and takes `parameters` in order. A parameter that stands for a
-    /// variable reads and writes that variable; each variable first bound inside the loop gets
-    /// a local of its own.
-    pub(crate) fn nested(&self, statement: NodeId, parameters: &[Passed<'db>]) -> Self {
+    /// variable reads and writes that variable; each variable first bound inside the loop, and
+    /// each one in `rebound` that the loop assigns afresh, gets a local of its own.
+    pub(crate) fn nested(
+        &self,
+        statement: NodeId,
+        parameters: &[Passed<'db>],
+        rebound: &BTreeSet<NodeId>,
+    ) -> Self {
         let none = Type::new(self.db, TypeKind::None);
         let span = self.tree.span(statement);
         let mut body = Body::new(none, span);
@@ -242,7 +251,8 @@ impl<'db> Builder<'db> {
         }
         for (key, &ty) in &self.typed.locals {
             let binding = self.tree.span(key.0);
-            if binding.start() >= span.start() && binding.end() <= span.end() {
+            let inside = binding.start() >= span.start() && binding.end() <= span.end();
+            if (inside || rebound.contains(&key.0)) && !variables.contains_key(&key.0) {
                 let name = self.text_of(key.0).to_owned();
                 let kind = LocalKind::Variable { name };
                 let ty = erase(self.db, ty);
@@ -278,6 +288,7 @@ impl<'db> Builder<'db> {
             lanes: Vec::new(),
             aliases: BTreeMap::new(),
             initializer: None,
+            retyped: None,
         }
     }
 
@@ -333,6 +344,9 @@ impl<'db> Builder<'db> {
     /// The type of the expression `node`, as the checker found it, with a frame as the tuple
     /// that stores it (the `frames` module); unknown if it has none.
     pub(crate) fn ty(&self, node: NodeId) -> Type<'db> {
+        if let Some((_, ty)) = self.retyped.filter(|(retyped, _)| *retyped == node) {
+            return ty;
+        }
         match self.typed.expression(node) {
             Some(ty) => erase(self.db, ty),
             None => Type::new(self.db, TypeKind::Unknown),

@@ -294,10 +294,15 @@ pub(crate) fn terminator_writes(terminator: &TerminatorKind<'_>, local: Local) -
 /// Whether `place` is `local` or a field of it: a place whose write may change its shape.
 fn whole(place: &Place, local: Local) -> bool {
     place.local == local
-        && !place
-            .projections
-            .iter()
-            .any(|step| matches!(step, Projection::Index(_) | Projection::Slice(_)))
+        && !place.projections.iter().any(|step| {
+            matches!(
+                step,
+                Projection::Index(_)
+                    | Projection::Slice(_)
+                    | Projection::Transpose
+                    | Projection::Reshape(_)
+            )
+        })
 }
 
 /// Whether `operand` moves `local`, or a part of it, out.

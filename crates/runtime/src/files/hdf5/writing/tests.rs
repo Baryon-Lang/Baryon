@@ -410,3 +410,35 @@ fn an_attributes_numbers_may_come_with_the_change() {
     fs::remove_file(&path).unwrap();
     assert_eq!(bytes, encoded(&lines, &given));
 }
+
+#[test]
+fn a_checksum_whose_sums_are_all_ones_reads_back() {
+    // Two bytes of 255 make one word of 0xffff, so both Fletcher-32 sums are 0xffff and the
+    // stored checksum is 0xffffffff, as h5py writes it. A reader that reduced the sums modulo
+    // 65535 would get 0 and refuse the chunk (roadmap 1.9.89, Neon's 1.9.601).
+    let path = file("all-ones");
+    WritingFile::create(&path)
+        .unwrap()
+        .change("D\tf\t|u1\t2\t2\tfletcher32", &[255, 255])
+        .unwrap();
+    let stored = fs::read(&path).unwrap();
+    assert!(stored.windows(6).any(|bytes| bytes == [255; 6]));
+    let file = super::super::read_file(&path).unwrap();
+    let dataset = file.find("/f").unwrap().dataset.as_ref().unwrap();
+    let mut memory = vec![0; 16];
+    let mut inflate = |_: &[u8]| -> Result<Vec<u8>, String> { unreachable!() };
+    super::super::values::read_dataset(
+        &path,
+        &file,
+        ("f", dataset, &[]),
+        crate::files::fits::Pixel::F64,
+        &mut memory,
+        &mut inflate,
+    )
+    .unwrap();
+    fs::remove_file(&path).unwrap();
+    assert_eq!(
+        memory,
+        [255.0_f64.to_le_bytes(), 255.0_f64.to_le_bytes()].concat()
+    );
+}

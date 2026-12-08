@@ -1,0 +1,250 @@
+"""The `base64` module: bytes written as text of 64 printable characters (RFC 4648), with
+Python's names and Python's results byte for byte. Base32 and base16 are in `base64_base32`,
+base85 in `base64_base85`, both re-exported here (decision 0062).
+
+Bytes are `Array[u8, 1]` where Python has `bytes`, as in `zlib`, `gzip` and `bz2`; text to
+decode is its ASCII bytes, so a `str` goes through `text.encode()` first. Data that is not
+valid base64 raises `ValueError` with the message Python's `binascii.Error` carries, such as
+`Incorrect padding`; Baryon has no `binascii.Error` to catch by name.
+"""
+
+from base64_base32 import b16decode as b16decode
+from base64_base32 import b16encode as b16encode
+from base64_base32 import b32decode as b32decode
+from base64_base32 import b32encode as b32encode
+from base64_base32 import b32hexdecode as b32hexdecode
+from base64_base32 import b32hexencode as b32hexencode
+from base64_base85 import a85decode as a85decode
+from base64_base85 import a85encode as a85encode
+from base64_base85 import b85decode as b85decode
+from base64_base85 import b85encode as b85encode
+from base64_base85 import z85decode as z85decode
+from base64_base85 import z85encode as z85encode
+
+
+def _letter(value: int) -> int:
+    """The ASCII code of the standard alphabet's character for the six bits `value`, 0 to 63:
+    `A` to `Z`, `a` to `z`, `0` to `9`, `+` and `/`."""
+    if value < 26:
+        return 65 + value
+    if value < 52:
+        return 71 + value
+    if value < 62:
+        return value - 4
+    return 43 if value == 62 else 47
+
+
+def _value(code: int) -> int:
+    """The six bits the standard alphabet's character `code` stands for, or -1 for a byte
+    outside the alphabet; `_letter` read backwards."""
+    if code >= 65 and code <= 90:
+        return code - 65
+    if code >= 97 and code <= 122:
+        return code - 71
+    if code >= 48 and code <= 57:
+        return code + 4
+    if code == 43:
+        return 62
+    if code == 47:
+        return 63
+    return -1
+
+
+def _translated(data: Array[u8, 1], source: Array[u8, 1], target: Array[u8, 1]) -> Array[u8, 1]:
+    """A copy of `data` with each byte of `source` replaced by the byte of `target` at the same
+    position, as `data.translate(bytes.maketrans(source, target))` gives it: when `source`
+    names a byte twice, its last replacement wins."""
+    table = Array.zeros(256, u8)
+    for i in range(256):
+        table[i] = u8(i)
+    for i in range(len(source)):
+        table[int(source[i])] = target[i]
+    result = Array.zeros(len(data), u8)
+    for i in range(len(data)):
+        result[i] = table[int(data[i])]
+    return result
+
+
+def _plain() -> Array[u8, 1]:
+    """The bytes `+/`, the two characters `altchars` and the URL-safe alphabet replace."""
+    pair = Array.zeros(2, u8)
+    pair[0] = u8(43)
+    pair[1] = u8(47)
+    return pair
+
+
+def _url() -> Array[u8, 1]:
+    """The bytes `-_`, the URL-safe alphabet's characters for 62 and 63."""
+    pair = Array.zeros(2, u8)
+    pair[0] = u8(45)
+    pair[1] = u8(95)
+    return pair
+
+
+def _encoded(data: Array[u8, 1]) -> Array[u8, 1]:
+    """`data` in the standard alphabet with `=` padding and no newline, as
+    `binascii.b2a_base64(data, newline=False)` gives it: four characters for every three
+    bytes, the last group padded to four."""
+    count = len(data)
+    result = Array.zeros((count + 2) // 3 * 4, u8)
+    at = 0
+    i = 0
+    while i + 3 <= count:
+        bits = (int(data[i]) << 16) | (int(data[i + 1]) << 8) | int(data[i + 2])
+        for shift in [18, 12, 6, 0]:
+            result[at] = u8(_letter((bits >> shift) & 63))
+            at += 1
+        i += 3
+    left = count - i
+    if left > 0:
+        bits = int(data[i]) << 16
+        if left == 2:
+            bits |= int(data[i + 1]) << 8
+        result[at] = u8(_letter((bits >> 18) & 63))
+        result[at + 1] = u8(_letter((bits >> 12) & 63))
+        result[at + 2] = u8(_letter((bits >> 6) & 63) if left == 2 else 61)
+        result[at + 3] = u8(61)
+    return result
+
+
+def _decoded(text: Array[u8, 1], strict: bool) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes the standard alphabet's `text` stands for, as
+    `binascii.a2b_base64(text, strict_mode=strict)` gives them in Python 3.13, read the way
+    CPython reads them, one character at a time.
+
+    Padding that completes a group is passed over, and so, out of strict mode, are a byte
+    outside the alphabet and padding anywhere else (RFC 4648 section 3.3): data after padding
+    is read on as part of the same group, as CPython reads it. In strict mode each of those
+    raises `ValueError` with CPython's message. In either mode a last group of one character,
+    or of two or three without enough padding, raises it too.
+    """
+    result = Array.zeros((len(text) + 3) // 4 * 3, u8)
+    length = 0
+    quad = 0
+    left = 0
+    pads = 0
+    for i in range(len(text)):
+        code = int(text[i])
+        if code == 61:
+            pads += 1
+            if quad >= 2 and quad + pads <= 4:
+                continue
+            if not strict:
+                continue
+            if quad == 1:
+                break
+            if quad == 0 and i == 0:
+                raise ValueError("Leading padding not allowed")
+            raise ValueError("Excess padding not allowed")
+        value = _value(code)
+        if value < 0:
+            if strict:
+                raise ValueError("Only base64 data is allowed")
+            continue
+        if pads > 0 and strict:
+            if quad + pads == 4:
+                raise ValueError("Excess data after padding")
+            raise ValueError("Discontinuous padding not allowed")
+        pads = 0
+        if quad == 0:
+            left = value
+        elif quad == 1:
+            result[length] = u8(((left << 2) | (value >> 4)) & 255)
+            left = value & 15
+            length += 1
+        elif quad == 2:
+            result[length] = u8(((left << 4) | (value >> 2)) & 255)
+            left = value & 3
+            length += 1
+        else:
+            result[length] = u8(((left << 6) | value) & 255)
+            left = 0
+            length += 1
+        quad = (quad + 1) % 4
+    if quad == 1:
+        message = "Invalid base64-encoded string: number of data characters ("
+        message += f"{length // 3 * 4 + 1}) cannot be 1 more than a multiple of 4"
+        raise ValueError(message)
+    if quad != 0 and quad + pads < 4:
+        raise ValueError("Incorrect padding")
+    return _prefix(result, length)
+
+
+def _prefix(data: Array[u8, 1], length: int) -> Array[u8, 1]:
+    """A new array of the first `length` bytes of `data`."""
+    result = Array.zeros(length, u8)
+    for i in range(length):
+        result[i] = data[i]
+    return result
+
+
+def b64encode(s: Array[u8, 1], altchars: Array[u8, 1] | None = None) -> Array[u8, 1]:
+    """`s` in base64, as `base64.b64encode(s, altchars)` gives it: four ASCII characters for
+    every three bytes, the last group padded with `=`, no newline.
+
+    `altchars`, two bytes, replace `+` and `/`. A length other than two panics, where Python's
+    `assert` raises `AssertionError`. Costs one pass over `s`.
+
+    ```python
+    from base64 import b64encode
+
+    print(b64encode("Baryon".encode()).decode())  # QmFyeW9u
+    ```
+    """
+    result = _encoded(s)
+    if altchars is not None:
+        assert len(altchars) == 2, "altchars must be two bytes"
+        return _translated(result, _plain(), altchars)
+    return result
+
+
+def b64decode(
+    s: Array[u8, 1], altchars: Array[u8, 1] | None = None, validate: bool = False
+) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes the base64 text `s` stands for, as `base64.b64decode(s, altchars, validate)`
+    gives them.
+
+    `altchars`, two bytes, are read as `+` and `/`; `+` and `/` themselves are still read, as
+    in Python. With `validate` false, bytes outside the alphabet and padding that does not
+    complete a group are skipped, and data after padding is read on, as Python 3.13 reads it.
+    With `validate` true, those raise `ValueError`. Too little padding, or a last group of one
+    character, raises it either way, with Python's message.
+
+    An `altchars` of another length than two panics, where Python's `assert` raises
+    `AssertionError`. Costs one pass over `s`.
+
+    ```python
+    from base64 import b64decode
+
+    print(b64decode("QmFyeW9u".encode()).decode())  # Baryon
+    ```
+    """
+    if altchars is not None:
+        assert len(altchars) == 2, "altchars must be two bytes"
+        return _decoded(_translated(s, altchars, _plain()), validate)
+    return _decoded(s, validate)
+
+
+def standard_b64encode(s: Array[u8, 1]) -> Array[u8, 1]:
+    """`s` in the standard base64 alphabet, as `base64.standard_b64encode(s)` gives it: the
+    same as `b64encode(s)`."""
+    return _encoded(s)
+
+
+def standard_b64decode(s: Array[u8, 1]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes the standard base64 text `s` stands for, as `base64.standard_b64decode(s)`
+    gives them: the same as `b64decode(s)`, so bytes outside the alphabet are skipped."""
+    return _decoded(s, False)
+
+
+def urlsafe_b64encode(s: Array[u8, 1]) -> Array[u8, 1]:
+    """`s` in the URL- and filename-safe alphabet, as `base64.urlsafe_b64encode(s)` gives it:
+    `-` and `_` in place of `+` and `/`, padding kept."""
+    return _translated(_encoded(s), _plain(), _url())
+
+
+def urlsafe_b64decode(s: Array[u8, 1]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes the URL-safe base64 text `s` stands for, as `base64.urlsafe_b64decode(s)`
+    gives them: `-` and `_` read as `+` and `/`, which are still read too, and bytes outside
+    the alphabet skipped. Padding is still needed, as in Python."""
+    return _decoded(_translated(s, _url(), _plain()), False)

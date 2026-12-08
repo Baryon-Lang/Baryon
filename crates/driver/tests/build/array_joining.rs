@@ -1,6 +1,7 @@
-//! `Array.concatenate` and `Array.stack` of rank-1 arrays (roadmap 1.14.9), built and run: the
-//! program prints what the same lines print in `NumPy` 2.5.3, the arrays joined are still
-//! usable afterwards, and stacking arrays of different lengths panics.
+//! `Array.concatenate` and `Array.stack` of rank-1 arrays (roadmap 1.14.9) and of any rank
+//! along an axis (1.14.15), built and run: the program prints what the same lines print in
+//! `NumPy` 2.5.3, the arrays joined are still usable afterwards, and joining arrays whose
+//! lengths differ where they must match panics.
 
 use super::{baryon_build, package};
 use std::io;
@@ -98,6 +99,104 @@ def main() -> None:
     );
 }
 
+/// Matrices and arrays of rank 3, of floats, whole numbers and `bool`s, joined along every
+/// axis, counted from the first or the last, with an axis given by name or by position,
+/// columns taken as views, and an empty matrix: every line is what `NumPy` prints.
+#[test]
+fn arrays_of_any_rank_join_as_numpys() {
+    let program = "\
+def main() -> None:
+    a = Array([[1.0, 2.0], [3.0, 4.0]])
+    b = Array([[5.0, 6.0]])
+    print(Array.concatenate([a, b]))
+    print(Array.concatenate([a, b], axis=0).shape)
+    c = Array([[7.0], [8.0]])
+    print(Array.concatenate([a, c], axis=1))
+    print(Array.concatenate([a, c, a], axis=-1).shape)
+    print(Array.stack([a, a * 10.0]))
+    print(Array.stack([a, a * 10.0], axis=1))
+    print(Array.stack([a, a * 10.0], axis=2))
+    print(Array.stack([a, a], axis=-1).shape)
+    r = Array([1, 2, 3])
+    print(Array.stack([r, r * 2], axis=1))
+    print(Array.stack([r, r * 2], 1).shape)
+    cube = Array([[[1, 2], [3, 4]], [[5, 6], [7, 8]]])
+    print(Array.concatenate([cube, cube], axis=2))
+    print(Array.stack([cube, cube], axis=3).shape)
+    m = Array([[True, False], [False, True]])
+    print(Array.concatenate([m, m], axis=1))
+    print(Array.concatenate([a[:, 0:1], a[:, 1:2]], axis=1))
+    e = Array.zeros((0, 2))
+    print(Array.concatenate([e, a]).shape)
+";
+    let (status, printed, errors) = run("array-joining-axes", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+[[1. 2.]
+ [3. 4.]
+ [5. 6.]]
+(3, 2)
+[[1. 2. 7.]
+ [3. 4. 8.]]
+(2, 5)
+[[[ 1.  2.]
+  [ 3.  4.]]
+
+ [[10. 20.]
+  [30. 40.]]]
+[[[ 1.  2.]
+  [10. 20.]]
+
+ [[ 3.  4.]
+  [30. 40.]]]
+[[[ 1. 10.]
+  [ 2. 20.]]
+
+ [[ 3. 30.]
+  [ 4. 40.]]]
+(2, 2, 2)
+[[1 2]
+ [2 4]
+ [3 6]]
+(3, 2)
+[[[1 2 1 2]
+  [3 4 3 4]]
+
+ [[5 6 5 6]
+  [7 8 7 8]]]
+(2, 2, 2, 2)
+[[ True False  True False]
+ [False  True False  True]]
+[[1. 2.]
+ [3. 4.]]
+(2, 2)
+"
+    );
+}
+
+/// Matrices whose lengths differ along an axis that is not joined panic, naming the
+/// dimension and the two lengths, where `NumPy` raises `ValueError`.
+#[test]
+fn joining_matrices_of_other_lengths_panics() {
+    let program = "\
+def main() -> None:
+    a = Array([[1.0, 2.0], [3.0, 4.0]])
+    c = Array([[7.0], [8.0]])
+    print(Array.stack([a, a], axis=1).shape)
+    print(Array.concatenate([a, c]))
+";
+    let (status, printed, errors) = run("array-joining-axis-lengths", program).unwrap();
+    assert_eq!(status, Some(101));
+    assert_eq!(printed, "(2, 2, 2)\n");
+    assert_eq!(
+        errors,
+        "panic: array lengths differ in dimension 1: 2 and 1"
+    );
+}
+
 /// The example of the reference's "Joining arrays" prints what its comments say.
 #[test]
 fn the_reference_example_prints_what_it_says() {
@@ -110,12 +209,16 @@ def main() -> None:
     day = Array.stack([morning, evening])
     print(day.shape)
     print(day[1, :])
+    week = Array.concatenate([day, day * 2.0], axis=1)
+    print(week.shape)
+    pairs = Array.stack([morning, evening], axis=1)
+    print(pairs[0, :])
 ";
     let (status, printed, errors) = run("array-joining-reference", program).unwrap();
     assert_eq!(errors, "");
     assert_eq!(status, Some(0));
     assert_eq!(
         printed,
-        "[ 1.5  2.5  3.5 -1.   0.   9.   1.5]\n(2, 3)\n[-1.  0.  9.]\n"
+        "[ 1.5  2.5  3.5 -1.   0.   9.   1.5]\n(2, 3)\n[-1.  0.  9.]\n(2, 6)\n[ 1.5 -1. ]\n"
     );
 }

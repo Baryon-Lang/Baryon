@@ -71,19 +71,21 @@ view can skip elements or pick a column without copying.
 | `Array.ones(shape)` | Every element one |
 | `Array.fill(shape, value)` | Every element `value`; the element type is `value`'s type |
 | `Array(values)` | A rank-1 array with the elements of the list `values` |
-| `Array([[1.0, 2.0], [3.0, 4.0]])` | An array of rank 2 or more from nested lists written out; see [From nested lists](#from-nested-lists) |
+| `Array([[1.0, 2.0], [3.0, 4.0]])` | An array of rank 2 or more from nested lists, written out or held in variables; see [From nested lists](#from-nested-lists) |
 | `a.copy()` | A new contiguous array with `a`'s elements |
 | `Array.fromfile(path, dtype)` | A rank-1 array of the elements in a binary file; see [Array files](files-and-processes.md#array-files) |
 | `Array.frombuffer(data, dtype)` | A rank-1 array of the elements held in bytes, an `Array[u8, 1]`; see [Bytes as numbers](array-functions.md#bytes-as-numbers) |
 | `Array.arange(start, stop, step)` | A rank-1 array of the numbers from `start` up to but not including `stop`, `step` apart; see [Evenly spaced numbers](array-ranges.md#evenly-spaced-numbers) |
 | `Array.linspace(start, stop, num)` | A rank-1 `Array[f64, 1]` of `num` points spaced evenly from `start` to `stop`; see [Evenly spaced numbers](array-ranges.md#evenly-spaced-numbers) |
-| `Array.concatenate([a, b])`, `Array.stack([a, b])` | Rank-1 arrays joined end to end, or as the rows of a matrix; see [Joining arrays](array-ranges.md#joining-arrays) |
+| `Array.concatenate([a, b])`, `Array.stack([a, b])` | Arrays joined along an axis they have, or stacked along a new one, `axis=` choosing it; see [Joining arrays](array-ranges.md#joining-arrays) |
 | `Array.loadtxt(fname)` | An array of the numbers in a text table, such as a CSV file; see [Text tables](data-files.md#text-tables) |
 | `Array.load(file)` | An array read from NumPy's `.npy` file; see [`.npy` files](data-files.md#npy-files) |
 
 `shape` is a tuple of integers with one entry per dimension, `(nx, ny, nz)`, or a single integer
 for rank 1. The rank is the tuple's length, so the tuple must be written out where the array is
-created; its entries may be any integer values.
+created; its entries may be any integer values. A negative entry panics when the line runs,
+`array length -2 is negative`, naming the first negative one, where NumPy raises `ValueError`;
+two negative entries do too, though their product is positive.
 
 The element type, when the expression does not fix it, is decided in this order:
 
@@ -145,10 +147,22 @@ error: the lists that make an array must all have the same length at each depth:
   |                            ^^^^^^^^^^^^^^^ expected 2 items
 ```
 
-A current limit: every level must be a list written out in the call. `Array(rows)` with
-`rows: list[list[f64]]`, or a row held in a variable, `Array([row, [3.0, 4.0]])`, is a compile
-error that says so. Until it builds, write the lists out, or create the array with
-`Array.zeros((rows, columns))` and fill it in a loop.
+Lists held in variables work too, at the top or at any level inside a literal:
+
+```python
+rows = [[1.0, 2.0], [3.0, 4.0]]
+grid = Array(rows)  # Array[f64, 2], shape (2, 2)
+row = [1.0, 2.0]
+pair = Array([row.copy(), row])  # shape (2, 2)
+```
+
+Their lengths are known only when the program runs, so the shape is read from the first list
+at each depth and every other list is checked against it before the array is allocated. A
+ragged list panics there, naming the dimension and the two lengths, where NumPy raises
+`ValueError`. The array is a copy: changing `rows` afterwards leaves it as it was. An empty
+`rows` gives an array of shape `(0, 0)`, one zero for each depth the type has, where NumPy's
+`np.array([])` gives `(0,)` because it cannot see the type. Cost: one pass to check the lengths
+and one to copy the elements, one allocation.
 
 ### Fixed arrays
 
@@ -203,6 +217,11 @@ out of range there is undefined behavior: the program may crash or silently corr
 only where a benchmark shows the check costs time the compiler could not remove, and say in a
 comment why the index is in range.
 
+Only the bounds check is skipped. `a.unchecked[i]` is the element `a[i]` to every other check, so
+`f(a[0], a.unchecked[0])` with an `InOut` parameter is the same error as `f(a[0], a[0])`, and a
+parallel loop treats an unchecked write as a write to `a`. `.unchecked` exists on an `Array` and a
+`Fixed` only; on a list it is a compile error, since a list's index is always checked.
+
 ```python
 with unsafe:
     total += a.unchecked[indices[k]]  # every entry of indices is < len(a), checked at load time
@@ -220,6 +239,36 @@ is treated as the bug it usually is. Negative literals count from the end, as wi
 
 `None` among the indices adds a dimension of length 1 to the view, for
 [broadcasting](array-arithmetic.md#broadcasting): `x[:, None]` is a vector seen as a column.
+
+### Transpose and reshape
+
+`a.T` is the transpose of a rank-2 array, and `a.reshape(n, m)`, or `a.reshape((n, m))`, reads
+the elements of an array in a new shape of 1 to 4 dimensions, in row-major order. Both are views,
+as in NumPy ([decision 0074](../decisions/0074-transpose-and-reshape-views.md)): they copy
+nothing, and writing through one changes `a`. They follow the rules of a slice, in
+[Values and references](values-and-references.md#slices): pass one to a function, use it in an
+array expression, or assign into it, but copy it, `a.T.copy()`, to keep it in a name.
+
+```python
+def main():
+    a = Array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    print(a.T @ a)                # the 3 by 3 product, with no copy of a
+    a.T[0, 1] = 50.0              # writes a[1, 0]
+    flat = Array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    flat.reshape(2, 3)[1, :] = 0.0
+    print(flat)                   # [1. 2. 3. 0. 0. 0.]
+    rows = flat.reshape(2, 3).copy()
+```
+
+The lengths of `reshape` must hold as many elements as `a` has, and none may be negative; other
+lengths panic when the line runs, with both counts, where NumPy raises `ValueError`. Lengths that
+are negative, or whose product does not fit in an `int`, panic saying so, in a release build as
+well: their product is never allowed to wrap round to the array's size.
+
+Current limits, each a compile error that says it is not built yet: `.T` of an array that is not
+rank 2; `reshape` of a slice, a parameter or a field, which may not lie in memory in the order the
+new shape reads (NumPy copies then), so copy it first, `a[1:].copy().reshape(2, 3)`; a length
+written as `-1`, which NumPy works out from the others; and `order=`.
 
 ## More on arrays
 

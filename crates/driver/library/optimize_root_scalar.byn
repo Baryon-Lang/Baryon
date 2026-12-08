@@ -1,0 +1,113 @@
+"""`optimize.root_scalar` (roadmap 3.20.1): SciPy's one entry to every scalar root finder, run as
+SciPy 1.18's Python (`scipy/optimize/_root_scalar.py`) runs it, so a root has SciPy's bits.
+
+Each method is an overload of `root_scalar`, told apart by its literal `method` (decision 0067,
+amendment of 2026-12-05 for card 79) and, for the two forms of `"newton"`, by the required
+keyword `fprime` (amendment for card 86). A method's options are keyword arguments of its own
+overload (decision 0071, amendment for card 87), with that method's defaults.
+
+As SciPy, `root_scalar` always gives a `RootResults` and never raises for a search that runs
+out of iterations: `converged` is false and `flag` says "convergence error". A bracket whose
+ends have the same sign, or an `f` that gives NaN in a bracketing search, raises `ValueError`.
+
+`optimize` re-exports `root_scalar`; a program cannot import this file.
+"""
+
+from optimize_newton import halley_steps, newton_checked, newton_results, newton_steps
+from optimize_newton import numeric_steps, secant_steps
+from optimize_zeros import RootResults as RootResults
+from optimize_zeros import bisect, brent, checked, results, ridder
+
+
+def root_scalar[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["bisect", "brentq", "brenth", "ridder"],
+    bracket: tuple[f64, f64],
+    xtol: f64 = 2e-12,
+    rtol: f64 = 8.881784197001252e-16,
+    maxiter: int = 100,
+) -> Raises[RootResults, ValueError]:
+    """A root of `f(x, *args)` inside `bracket`, by the bracketing finder `method` names, as
+    `scipy.optimize.root_scalar` with `bracket` gives it. The ends of `bracket` must give
+    values of opposite signs."""
+    checked(xtol, rtol, maxiter)
+    if method == "bisect":
+        return results(bisect(f, bracket, args, (xtol, rtol), maxiter), method)
+    if method == "ridder":
+        return results(ridder(f, bracket, args, (xtol, rtol), maxiter), method)
+    hyperbolic = method == "brenth"
+    return results(brent(f, bracket, args, (xtol, rtol), (maxiter, hyperbolic)), method)
+
+
+def root_scalar[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["secant"],
+    x0: f64,
+    x1: f64 | None = None,
+    xtol: f64 = 1.48e-8,
+    rtol: f64 = 0.0,
+    maxiter: int = 50,
+) -> RootResults:
+    """A root of `f(x, *args)` near `x0` by the secant method, from `x0` and `x1`, or a point
+    1e-4 beyond `x0`, as `scipy.optimize.root_scalar` with `method="secant"`."""
+    newton_checked(xtol, maxiter)
+    return newton_results(secant_steps(f, x0, args, (xtol, rtol), maxiter, x1), "secant")
+
+
+def root_scalar[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["newton"],
+    x0: f64,
+    fprime: Callable[[f64, *Ts], f64],
+    xtol: f64 = 1.48e-8,
+    rtol: f64 = 0.0,
+    maxiter: int = 50,
+) -> RootResults:
+    """A root of `f(x, *args)` near `x0` by Newton's method, with `fprime` the derivative of
+    `f`, as `scipy.optimize.root_scalar` with `method="newton"` and `fprime`."""
+    newton_checked(xtol, maxiter)
+    found = newton_steps(f, fprime, x0, args, (xtol, rtol), maxiter)
+    return newton_results(found, "newton")
+
+
+def root_scalar[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["newton"],
+    x0: f64,
+    xtol: f64 = 1.48e-8,
+    rtol: f64 = 0.0,
+    maxiter: int = 50,
+) -> RootResults:
+    """A root of `f(x, *args)` near `x0` by Newton's method with the derivative found by
+    two-point differences, as `scipy.optimize.root_scalar` with `method="newton"` and no
+    `fprime`. Each derivative takes two calls of `f` but counts as one, as in SciPy."""
+    newton_checked(xtol, maxiter)
+    return newton_results(numeric_steps(f, x0, args, (xtol, rtol), maxiter), "newton")
+
+
+def root_scalar[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["halley"],
+    x0: f64,
+    fprime: Callable[[f64, *Ts], f64],
+    fprime2: Callable[[f64, *Ts], f64],
+    xtol: f64 = 1.48e-8,
+    rtol: f64 = 0.0,
+    maxiter: int = 50,
+) -> RootResults:
+    """A root of `f(x, *args)` near `x0` by Halley's method, with `fprime` and `fprime2` the
+    first and second derivatives of `f`, as `scipy.optimize.root_scalar` with
+    `method="halley"`."""
+    newton_checked(xtol, maxiter)
+    found = halley_steps(f, fprime, fprime2, x0, args, (xtol, rtol), maxiter)
+    return newton_results(found, "halley")

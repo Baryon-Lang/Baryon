@@ -227,7 +227,7 @@ impl<'db> Builder<'db> {
             (Some(("list", "pop")), [list]) => self.list_pop(place, *list, node),
             (Some(("dict", method)), _) => self.dict_method(place, method, arguments, node),
             (Some(("Array" | "Fixed", method)), _) => {
-                self.array_method(place, method, arguments, node);
+                self.array_call(place, method, arguments, node);
             }
             (Some(("math", member)), _) => self.math_function(place, member, arguments, node),
             (Some((owner, member)), _) if STANDARD_OWNERS.contains(&owner) => {
@@ -294,7 +294,7 @@ impl<'db> Builder<'db> {
         // The arguments passed come first, then each default left out, in parameter order
         // (decision 0027).
         let mut passed = Vec::with_capacity(arguments.len());
-        let mut views = Vec::new();
+        let mut changed = Vec::new();
         for (position, (&argument, &(mode, ty))) in arguments.iter().zip(&parameters).enumerate() {
             let Some(argument) = argument else {
                 passed.push(None);
@@ -310,9 +310,8 @@ impl<'db> Builder<'db> {
                 Mode::Borrow => Argument::Borrow(self.borrow_as(argument, ty)),
                 Mode::InOut => match self.changed_place(argument) {
                     Some(place) => {
-                        let (passed, view) = self.in_out(place, ty, argument);
-                        views.extend(view);
-                        passed
+                        changed.push((position, ty, argument));
+                        Argument::InOut(place)
                     }
                     None => return,
                 },
@@ -329,6 +328,7 @@ impl<'db> Builder<'db> {
                 },
             });
         }
+        let views = self.copy_views(&mut complete, changed);
         let passed = complete;
         let errors = self.typed.errors(node);
         let edge = self.error_edge(errors, node);
@@ -493,7 +493,6 @@ impl<'db> Builder<'db> {
     pub(crate) fn discard(&mut self, node: NodeId) {
         let ty = self.ty(node);
         let temporary = self.temporary(ty, node);
-        self.write(Place::from(temporary), ty, node);
-        self.drop_later(temporary);
+        self.build_temporary(temporary, ty, node);
     }
 }

@@ -107,3 +107,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0072. The standard library declares the functions the runtime implements, with `@builtin`](0072-builtin-declarations.md) | Accepted |
 | [0073. Math functions and `abs` take arrays, and `@elementwise` marks library functions that do](0073-elementwise-functions.md) | Accepted |
 | [0074. `.T` and `reshape` give views of the array, under the rules slices follow](0074-transpose-and-reshape-views.md) | Accepted |
+| [0075. A place a call changes or moves is not used elsewhere in the same statement](0075-statement-level-exclusivity.md) | Accepted |

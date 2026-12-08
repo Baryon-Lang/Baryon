@@ -1,5 +1,6 @@
-//! Arrays of rank 2 or more from nested list literals (roadmap 1.14.10), built and run: each
-//! program prints what `numpy.array` of the same lists prints in `NumPy` 2.5.3.
+//! Arrays of rank 2 or more from nested lists, written out (roadmap 1.14.10) or held in
+//! variables (1.14.14), built and run: each program prints what `numpy.array` of the same
+//! lists prints in `NumPy` 2.5.3, except where a test names a difference.
 
 use super::{baryon_build, package};
 use std::io;
@@ -64,5 +65,67 @@ def main() -> None:
  [10.]]
 (0, 0)
 "
+    );
+}
+
+/// Lists held in variables (roadmap 1.14.14), at the top or inside a literal, build the array
+/// `NumPy` builds: the array is a copy, so a later `append` to the list leaves it as it was.
+/// An empty list where rank 2 is needed gives shape `(0, 0)`, where `NumPy` gives `(0,)`, a
+/// documented difference; empty inner lists give `(2, 0)`, as in `NumPy`.
+#[test]
+fn held_lists_build_numpys_arrays() {
+    let program = "\
+def main() -> None:
+    rows = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]
+    a = Array(rows)
+    print(a.shape, a)
+    rows.append([7.0, 8.0, 9.0])
+    print(a.shape, Array(rows).shape)
+    row = [1, 2]
+    b = Array([row.copy(), [3, 4], row])
+    print(b)
+    cube = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]
+    c = Array(cube)
+    print(c.shape, c[1, 0, 1])
+    empty: list[list[f64]] = []
+    print(Array(empty).shape)
+    hollow: list[list[int]] = [[], []]
+    print(Array(hollow).shape)
+";
+    let (status, printed, errors) = run("nested-array-held", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+(2, 3) [[1. 2. 3.]
+ [4. 5. 6.]]
+(2, 3) (3, 3)
+[[1 2]
+ [3 4]
+ [1 2]]
+(2, 2, 2) 6
+(0, 0)
+(2, 0)
+"
+    );
+}
+
+/// A ragged list held in a variable panics where the array is built, naming the dimension and
+/// the two lengths, where `NumPy` raises `ValueError`.
+#[test]
+fn ragged_held_lists_panic() {
+    let program = "\
+def main() -> None:
+    rows = [[1.0, 2.0], [3.0]]
+    print(\"before\")
+    print(Array(rows))
+";
+    let (status, printed, errors) = run("nested-array-held-ragged", program).unwrap();
+    assert_eq!(status, Some(101));
+    assert_eq!(printed, "before\n");
+    assert_eq!(
+        errors.lines().next(),
+        Some("panic: array lengths differ in dimension 1: 2 and 1")
     );
 }

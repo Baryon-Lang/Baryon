@@ -52,7 +52,7 @@ registers. Local variables need no types; they keep the type of their first valu
 
 | If you are | Read |
 | --- | --- |
-| New to Baryon | The [beginner's guide](README.md): install `baryon`, run a first program, let the compiler catch a mistake, and simulate a mass on a spring, with tests |
+| New to Baryon | [Install Baryon](install.md), then the [beginner's guide](README.md): run a first program, let the compiler catch a mistake, and simulate a mass on a spring, with tests |
 | A Python programmer | [A tour of the language](language-tour.md), which teaches the language as Python with types and points out each of the four new ideas, then [Differences from Python](../reference/differences-from-python.md), every place the same code means something else, with the reason |
 | A NumPy user | [Arrays and numbers](arrays-and-numbers.md): `Array`, parallel and vector loops, `math`, random numbers, `linalg`, `fft` and `stats`; then [Coming from NumPy](numpy.md), NumPy code beside Baryon's with what is not built yet, and the [Arrays](../reference/arrays.md) reference |
 | A pandas user | [A worked analysis with DataFrame](dataframes.md), one pandas analysis written again line for line, then [Data, files and plots](data-files-and-plots.md) |

@@ -1,0 +1,253 @@
+"""The `optimize` module: SciPy's `scipy.optimize` written in Baryon (decision 0071).
+
+This file holds the bracketing root finders of roadmap 3.20.1, `brentq`, `brenth`, `ridder` and
+`bisect`, and `curve_fit` of roadmap 3.20.2, with SciPy's calls and SciPy's bits. The root
+finders find a root of `f(x, *args)` between `a` and `b`, where `f(a)` and `f(b)` have opposite
+signs. The search stops when the bracket is
+shorter than about `xtol + rtol × |x|`, or after `maxiter` iterations. The steps are in
+`optimize_zeros`.
+
+Each name has two overloads, told apart by `full_output` (decision 0067, amendment of
+2026-12-05). Left out or `False`, the call gives the root, an `f64`. Written as `True`, it gives
+`(root, RootResults)`. `full_output` must be a literal, and it is keyword-only in its `True`
+form.
+
+Failures follow SciPy (decision 0071 point 4). Ends of the same sign, or an `f` that returns NaN,
+raise `ValueError`. A search that runs out of iterations raises `RuntimeError` with `disp=True`,
+the default; with `disp=False` it gives its last estimate, and `RootResults.converged` is false.
+A tolerance or limit no search can use panics with SciPy's message, where SciPy raises
+`ValueError` (decision 0065 point 3).
+"""
+
+from math import inf, isnan
+from optimize_lmdif import covariance, lmdif, message
+from optimize_least_squares import LeastSquaresResult as LeastSquaresResult
+from optimize_least_squares import least_squares as least_squares
+from optimize_minimize import MinimizeResult as MinimizeResult
+from optimize_minimize import minimize as minimize
+from optimize_minimize_scalar import MinimizeScalarResult as MinimizeScalarResult
+from optimize_minimize_scalar import minimize_scalar as minimize_scalar
+from optimize_newton import newton as newton
+from optimize_root_scalar import root_scalar as root_scalar
+from optimize_zeros import RootResults as RootResults
+from optimize_zeros import checked, finished, results
+from optimize_zeros import bisect as bisect_steps, brent, ridder as ridder_steps
+
+
+def brentq[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    xtol: f64 = 2e-12,
+    rtol: f64 = 8.881784197001252e-16,
+    maxiter: int = 100,
+    full_output: Literal[False] = False,
+    disp: bool = True,
+) -> Raises[f64, ValueError | RuntimeError]:
+    """The root of `f(x, *args)` between `a` and `b`.
+
+    Brent's method, as `scipy.optimize.brentq`: inverse quadratic interpolation where it
+    helps and bisection where it does not, at one call of `f` an iteration.
+    See the module's description for the failures."""
+    checked(xtol, rtol, maxiter)
+    return finished(brent(f, (a, b), args, (xtol, rtol), (maxiter, False)), disp)
+
+
+def brentq[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    xtol: f64 = 2e-12,
+    rtol: f64 = 8.881784197001252e-16,
+    maxiter: int = 100,
+    *,
+    full_output: Literal[True],
+    disp: bool = True,
+) -> Raises[tuple[f64, RootResults], ValueError | RuntimeError]:
+    """`brentq` with `full_output=True`: the root and a `RootResults` that says how the search
+    went."""
+    checked(xtol, rtol, maxiter)
+    found = brent(f, (a, b), args, (xtol, rtol), (maxiter, False))
+    return (finished(found, disp), results(found, "brentq"))
+
+
+def brenth[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    xtol: f64 = 2e-12,
+    rtol: f64 = 8.881784197001252e-16,
+    maxiter: int = 100,
+    full_output: Literal[False] = False,
+    disp: bool = True,
+) -> Raises[f64, ValueError | RuntimeError]:
+    """The root of `f(x, *args)` between `a` and `b`.
+
+    Brent's method in Bus and Dekker's hyperbolic form, as `scipy.optimize.brenth`: as
+    `brentq`, with hyperbolic extrapolation in place of inverse quadratic.
+    See the module's description for the failures."""
+    checked(xtol, rtol, maxiter)
+    return finished(brent(f, (a, b), args, (xtol, rtol), (maxiter, True)), disp)
+
+
+def brenth[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    xtol: f64 = 2e-12,
+    rtol: f64 = 8.881784197001252e-16,
+    maxiter: int = 100,
+    *,
+    full_output: Literal[True],
+    disp: bool = True,
+) -> Raises[tuple[f64, RootResults], ValueError | RuntimeError]:
+    """`brenth` with `full_output=True`: the root and a `RootResults` that says how the search
+    went."""
+    checked(xtol, rtol, maxiter)
+    found = brent(f, (a, b), args, (xtol, rtol), (maxiter, True))
+    return (finished(found, disp), results(found, "brenth"))
+
+
+def ridder[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    xtol: f64 = 2e-12,
+    rtol: f64 = 8.881784197001252e-16,
+    maxiter: int = 100,
+    full_output: Literal[False] = False,
+    disp: bool = True,
+) -> Raises[f64, ValueError | RuntimeError]:
+    """The root of `f(x, *args)` between `a` and `b`.
+
+    Ridders' method, as `scipy.optimize.ridder`: an exponential fit through the ends and
+    the midpoint, at two calls of `f` an iteration.
+    See the module's description for the failures."""
+    checked(xtol, rtol, maxiter)
+    return finished(ridder_steps(f, (a, b), args, (xtol, rtol), maxiter), disp)
+
+
+def ridder[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    xtol: f64 = 2e-12,
+    rtol: f64 = 8.881784197001252e-16,
+    maxiter: int = 100,
+    *,
+    full_output: Literal[True],
+    disp: bool = True,
+) -> Raises[tuple[f64, RootResults], ValueError | RuntimeError]:
+    """`ridder` with `full_output=True`: the root and a `RootResults` that says how the search
+    went."""
+    checked(xtol, rtol, maxiter)
+    found = ridder_steps(f, (a, b), args, (xtol, rtol), maxiter)
+    return (finished(found, disp), results(found, "ridder"))
+
+
+def bisect[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    xtol: f64 = 2e-12,
+    rtol: f64 = 8.881784197001252e-16,
+    maxiter: int = 100,
+    full_output: Literal[False] = False,
+    disp: bool = True,
+) -> Raises[f64, ValueError | RuntimeError]:
+    """The root of `f(x, *args)` between `a` and `b`.
+
+    Bisection, as `scipy.optimize.bisect`: the bracket halves at each iteration, at one
+    call of `f` an iteration. Slow, but it never fails on a bracket.
+    See the module's description for the failures."""
+    checked(xtol, rtol, maxiter)
+    return finished(bisect_steps(f, (a, b), args, (xtol, rtol), maxiter), disp)
+
+
+def bisect[*Ts](
+    f: Callable[[f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    args: tuple[*Ts] = (),
+    xtol: f64 = 2e-12,
+    rtol: f64 = 8.881784197001252e-16,
+    maxiter: int = 100,
+    *,
+    full_output: Literal[True],
+    disp: bool = True,
+) -> Raises[tuple[f64, RootResults], ValueError | RuntimeError]:
+    """`bisect` with `full_output=True`: the root and a `RootResults` that says how the search
+    went."""
+    checked(xtol, rtol, maxiter)
+    found = bisect_steps(f, (a, b), args, (xtol, rtol), maxiter)
+    return (finished(found, disp), results(found, "bisect"))
+
+
+def curve_fit(
+    f: Callable[[Array[f64, 1], Array[f64, 1]], Array[f64, 1]],
+    xdata: Array[f64, 1],
+    ydata: Array[f64, 1],
+    p0: Array[f64, 1],
+    sigma: Array[f64, 1] | None = None,
+    absolute_sigma: bool = False,
+    *,
+    method: Literal["lm"] = "lm",
+    ftol: f64 = 1.49012e-8,
+    xtol: f64 = 1.49012e-8,
+    gtol: f64 = 0.0,
+    maxfev: int = 0,
+    epsfcn: f64 = 2.220446049250313e-16,
+    factor: f64 = 100.0,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError]:
+    """The parameters `popt` that fit `f(xdata, p)` to `ydata` in the least-squares sense, from
+    the first guess `p0`, and their estimated covariance `pcov`, as `scipy.optimize.curve_fit`
+    with `method="lm"`.
+
+    `f` takes the points and the parameters as arrays and gives one value for each point
+    (decision 0071 point 2). With `sigma`, each residual is divided by its `sigma`. The
+    covariance is scaled by the reduced chi-square unless `absolute_sigma` is true, and is all
+    infinities where it cannot be computed. `maxfev` 0 means `200 × (len(p0) + 1)` calls.
+
+    Raises `RuntimeError` with SciPy's message when the fit stops without converging. Panics
+    when `sigma` or `p0` has a length the data cannot take."""
+    n = len(p0)
+    m = len(ydata)
+    many = f"The number of func parameters={n} must not exceed the number of data points={m}"
+    assert m == 1 or n <= m, many
+    transform: Array[f64, 1] | None = None
+    if sigma is not None:
+        assert len(sigma) == m, "`sigma` has incorrect shape."
+        transform = 1.0 / sigma
+    calls = maxfev
+    if calls == 0:
+        calls = 200 * (n + 1)
+    tolerances = (ftol, xtol, gtol, epsfcn)
+    fit, info = lmdif(f, xdata, ydata, transform, p0, tolerances, (calls, factor))
+    if info < 1 or info > 4:
+        raise RuntimeError("Optimal parameters not found: " + message(info, tolerances, calls))
+    found = covariance(fit)
+    pcov: Array[f64, 2] = Array.zeros((n, n))
+    usable = found is not None
+    if found is not None:
+        pcov = found
+        for i in range(n):
+            for j in range(n):
+                if isnan(pcov[i, j]):
+                    usable = False
+    if usable and not absolute_sigma:
+        if m > n:
+            pcov = pcov * ((fit.fvec * fit.fvec).sum() / f64(m - n))
+        else:
+            usable = False
+    if not usable:
+        for i in range(n):
+            for j in range(n):
+                pcov[i, j] = inf
+    return (fit.x, pcov)

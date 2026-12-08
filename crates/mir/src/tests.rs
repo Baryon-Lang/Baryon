@@ -474,4 +474,5 @@ mod vector;
 mod slices;
 mod spread;
 mod strides;
+mod transposes;
 mod unions;

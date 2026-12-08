@@ -1,0 +1,389 @@
+"""`optimize.minimize_scalar` (roadmap 3.20.1): the minimum of a function of one variable by
+Brent's method, the golden-section search or Brent's bounded method, translated step for step
+from SciPy 1.18's Python (`scipy/optimize/_optimize.py`), so a minimum has SciPy's bits.
+
+Each method is an overload of `minimize_scalar`, told apart by its literal `method` (decision
+0067, amendment of 2026-12-05 for card 79), and each method's options are keyword arguments of
+its own overload with that method's defaults (decision 0071, amendment for card 87). As SciPy,
+`"brent"` is the default without `bounds`, and `"bounded"` with them.
+
+`"brent"` and `"golden"` start from a bracket: three points whose middle one gives the least
+value. Given two points or none, SciPy's `bracket` walks downhill from them, starting at 0 and
+1, to find one. A walk that ends without a bracket gives a failed result, as SciPy's does; one
+that runs past its 1,000 steps raises `RuntimeError`.
+
+`optimize` re-exports `minimize_scalar`; a program cannot import this file.
+"""
+
+import math
+
+from optimize_bracket import Bracket, bracketed
+
+# SciPy's √ε, the default tolerance of the golden-section search.
+ROOT_EPSILON: Final = 1.4901161193847656e-08
+
+
+class MinimizeScalarResult(Struct):
+    """What `minimize_scalar` gives, with the fields of SciPy's `OptimizeResult` for it, read as
+    attributes (decision 0071 point 3). The fields are declared in the order that packs them
+    tightest."""
+
+    x: f64  # where the least value found is
+    fun: f64  # that value, `fun(x, *args)`
+    nit: int  # how many iterations ran
+    nfev: int  # how many times `fun` was called
+    status: int | None  # `"bounded"`'s 0, 1 or 2; None for the others, as in SciPy
+    message: str  # SciPy's words for how the search ended
+    success: bool  # whether it met its tolerance with a number
+
+
+def _nan() -> str:
+    """SciPy's message for a search that met a NaN."""
+    return "NaN result encountered."
+
+
+def _finished(xtol: f64) -> str:
+    """SciPy's message for a search that met its tolerance `xtol`."""
+    message = "\nOptimization terminated successfully;\n"
+    message += "The returned value satisfies the termination criteria\n"
+    return message + f"(using xtol = {xtol} )"
+
+
+def _unbracketed(found: Bracket) -> MinimizeScalarResult:
+    """SciPy's `_recover_from_bracket_error`: the failed result of a walk that found no
+    bracket, at the least of its three values, or NaN where any point or value is NaN."""
+    x = math.nan
+    fun = math.nan
+    points = math.isnan(found.xa) or math.isnan(found.xb) or math.isnan(found.xc)
+    values = math.isnan(found.fa) or math.isnan(found.fb) or math.isnan(found.fc)
+    if not (points or values):
+        x = found.xa
+        fun = found.fa
+        if found.fb < fun:
+            x = found.xb
+            fun = found.fb
+        if found.fc < fun:
+            x = found.xc
+            fun = found.fc
+    message = "The algorithm terminated without finding a valid bracket. Consider trying "
+    message += "different initial points."
+    return MinimizeScalarResult(x, fun, 0, found.calls, None, message, False)
+
+
+def _ended(xmin: f64, fval: f64, counts: tuple[int, int], limits: tuple[int, f64]) -> str:
+    """SciPy's message for a `"brent"` or `"golden"` search that ran `counts` (`nit`, `nfev`)
+    with `limits` (`maxiter`, `xtol`)."""
+    nit, _ = counts
+    maxiter, xtol = limits
+    if math.isnan(xmin) or math.isnan(fval):
+        return _nan()
+    if nit >= maxiter:
+        return "\nMaximum number of iterations exceeded"
+    return _finished(xtol)
+
+
+def _result(
+    xmin: f64, fval: f64, counts: tuple[int, int], limits: tuple[int, f64]
+) -> MinimizeScalarResult:
+    """The result of a `"brent"` or `"golden"` search that ended at `xmin` with `fval`."""
+    nit, nfev = counts
+    maxiter, _ = limits
+    success = nit < maxiter and not (math.isnan(xmin) or math.isnan(fval))
+    message = _ended(xmin, fval, counts, limits)
+    return MinimizeScalarResult(xmin, fval, nit, nfev, None, message, success)
+
+
+def _brent[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    bracket: list[f64] | None,
+    args: tuple[*Ts],
+    limits: tuple[int, f64],
+) -> Raises[MinimizeScalarResult, ValueError | RuntimeError]:
+    """SciPy's `Brent.optimize`: from a bracket, a parabola through the three best points where
+    its step is useful, a golden-section step where not, each at one call of `func`."""
+    maxiter, tol = limits
+    found = bracketed(func, bracket, args)
+    if not found.found:
+        return _unbracketed(found)
+    mintol = 1.0e-11
+    cg = 0.3819660
+    x = found.xb
+    w = x
+    v = x
+    fx = found.fb
+    fw = fx
+    fv = fx
+    a = found.xa if found.xa < found.xc else found.xc
+    b = found.xc if found.xa < found.xc else found.xa
+    deltax = 0.0
+    rat = 0.0
+    calls = found.calls
+    iteration = 0
+    while iteration < maxiter:
+        tol1 = tol * abs(x) + mintol
+        tol2 = 2.0 * tol1
+        xmid = 0.5 * (a + b)
+        if abs(x - xmid) < tol2 - 0.5 * (b - a):
+            break
+        if abs(deltax) <= tol1:
+            deltax = a - x if x >= xmid else b - x
+            rat = cg * deltax
+        else:
+            tmp1 = (x - w) * (fx - fv)
+            tmp2 = (x - v) * (fx - fw)
+            p = (x - v) * tmp2 - (x - w) * tmp1
+            tmp2 = 2.0 * (tmp2 - tmp1)
+            if tmp2 > 0.0:
+                p = -p
+            tmp2 = abs(tmp2)
+            dx_temp = deltax
+            deltax = rat
+            if p > tmp2 * (a - x) and p < tmp2 * (b - x) and abs(p) < abs(0.5 * tmp2 * dx_temp):
+                rat = p * 1.0 / tmp2
+                u = x + rat
+                if u - a < tol2 or b - u < tol2:
+                    rat = tol1 if xmid - x >= 0.0 else -tol1
+            else:
+                deltax = a - x if x >= xmid else b - x
+                rat = cg * deltax
+        u = x + rat
+        if abs(rat) < tol1:
+            u = x + tol1 if rat >= 0.0 else x - tol1
+        fu = func(u, *args)
+        calls += 1
+        if fu > fx:
+            if u < x:
+                a = u
+            else:
+                b = u
+            if fu <= fw or w == x:
+                v, w = w, u
+                fv, fw = fw, fu
+            elif fu <= fv or v == x or v == w:
+                v = u
+                fv = fu
+        else:
+            if u >= x:
+                a = x
+            else:
+                b = x
+            v, w, x = w, x, u
+            fv, fw, fx = fw, fx, fu
+        iteration += 1
+    return _result(x, fx, (iteration, calls), limits)
+
+
+def _golden[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    bracket: list[f64] | None,
+    args: tuple[*Ts],
+    limits: tuple[int, f64],
+) -> Raises[MinimizeScalarResult, ValueError | RuntimeError]:
+    """SciPy's `_minimize_scalar_golden`: from a bracket, shrink it by the golden ratio each
+    iteration, at one call of `func`, until it is shorter than `xtol × (|x1| + |x2|)`."""
+    maxiter, tol = limits
+    found = bracketed(func, bracket, args)
+    if not found.found:
+        return _unbracketed(found)
+    g_r = 0.61803399
+    g_c = 1.0 - g_r
+    x3 = found.xc
+    x0 = found.xa
+    xb = found.xb
+    x1 = xb
+    x2 = xb
+    if abs(found.xc - xb) > abs(xb - found.xa):
+        x2 = xb + g_c * (found.xc - xb)
+    else:
+        x1 = xb - g_c * (xb - found.xa)
+    f1 = func(x1, *args)
+    f2 = func(x2, *args)
+    calls = found.calls + 2
+    nit = 0
+    for _ in range(maxiter):
+        if abs(x3 - x0) <= tol * (abs(x1) + abs(x2)):
+            break
+        if f2 < f1:
+            x0 = x1
+            x1 = x2
+            x2 = g_r * x1 + g_c * x3
+            f1 = f2
+            f2 = func(x2, *args)
+        else:
+            x3 = x2
+            x2 = x1
+            x1 = g_r * x2 + g_c * x0
+            f2 = f1
+            f1 = func(x1, *args)
+        calls += 1
+        nit += 1
+    if f1 < f2:
+        return _result(x1, f1, (nit, calls), limits)
+    return _result(x2, f2, (nit, calls), limits)
+
+
+def _sign(x: f64) -> f64:
+    """NumPy's `sign(x) + (x == 0)`: -1 below zero, 1 at or above it, NaN for NaN."""
+    if math.isnan(x):
+        return x
+    return -1.0 if x < 0.0 else 1.0
+
+
+def _bounded[*Ts](
+    func: Callable[[f64, *Ts], f64],
+    bounds: tuple[f64, f64],
+    args: tuple[*Ts],
+    limits: tuple[int, f64],
+) -> MinimizeScalarResult:
+    """SciPy's `_minimize_scalar_bounded`, Brent's method kept inside `bounds`: parabolic steps
+    where useful and golden-section steps where not, until the interval is shorter than about
+    `xatol`, or after `maxiter` calls of `func`. Panics, as SciPy raises `ValueError`, for
+    bounds that are not finite or out of order (decision 0065 point 3)."""
+    maxfun, xatol = limits
+    x1, x2 = bounds
+    assert math.isfinite(x1) and math.isfinite(x2), "Optimization bounds must be finite scalars."
+    assert x1 <= x2, "The lower bound exceeds the upper bound."
+    flag = 0
+    sqrt_eps = math.sqrt(2.2e-16)
+    golden_mean = 0.5 * (3.0 - math.sqrt(5.0))
+    a = x1
+    b = x2
+    fulc = a + golden_mean * (b - a)
+    nfc = fulc
+    xf = fulc
+    rat = 0.0
+    e = 0.0
+    x = xf
+    fx = func(x, *args)
+    num = 1
+    fu = math.inf
+    ffulc = fx
+    fnfc = fx
+    xm = 0.5 * (a + b)
+    tol1 = sqrt_eps * abs(xf) + xatol / 3.0
+    tol2 = 2.0 * tol1
+    while abs(xf - xm) > tol2 - 0.5 * (b - a):
+        golden = True
+        if abs(e) > tol1:
+            golden = False
+            r = (xf - nfc) * (fx - ffulc)
+            q = (xf - fulc) * (fx - fnfc)
+            p = (xf - fulc) * q - (xf - nfc) * r
+            q = 2.0 * (q - r)
+            if q > 0.0:
+                p = -p
+            q = abs(q)
+            r = e
+            e = rat
+            if abs(p) < abs(0.5 * q * r) and p > q * (a - xf) and p < q * (b - xf):
+                rat = (p + 0.0) / q
+                x = xf + rat
+                if x - a < tol2 or b - x < tol2:
+                    rat = tol1 * _sign(xm - xf)
+            else:
+                golden = True
+        if golden:
+            e = a - xf if xf >= xm else b - xf
+            rat = golden_mean * e
+        x = xf + _sign(rat) * max(abs(rat), tol1)
+        fu = func(x, *args)
+        num += 1
+        if fu <= fx:
+            if x >= xf:
+                a = xf
+            else:
+                b = xf
+            fulc, ffulc = nfc, fnfc
+            nfc, fnfc = xf, fx
+            xf, fx = x, fu
+        else:
+            if x < xf:
+                a = x
+            else:
+                b = x
+            if fu <= fnfc or nfc == xf:
+                fulc, ffulc = nfc, fnfc
+                nfc, fnfc = x, fu
+            elif fu <= ffulc or fulc == xf or fulc == nfc:
+                fulc, ffulc = x, fu
+        xm = 0.5 * (a + b)
+        tol1 = sqrt_eps * abs(xf) + xatol / 3.0
+        tol2 = 2.0 * tol1
+        if num >= maxfun:
+            flag = 1
+            break
+    if math.isnan(xf) or math.isnan(fx) or math.isnan(fu):
+        flag = 2
+    message = "Solution found."
+    if flag == 1:
+        message = "Maximum number of function calls reached."
+    elif flag == 2:
+        message = _nan()
+    return MinimizeScalarResult(xf, fx, num, num, flag, message, flag == 0)
+
+
+def minimize_scalar[*Ts](
+    fun: Callable[[f64, *Ts], f64],
+    bracket: list[f64] | None = None,
+    *,
+    args: tuple[*Ts] = (),
+    method: Literal["brent"] = "brent",
+    tol: f64 | None = None,
+    xtol: f64 | None = None,
+    maxiter: int = 500,
+) -> Raises[MinimizeScalarResult, ValueError | RuntimeError]:
+    """The minimum of `fun(x, *args)` by Brent's method, as `scipy.optimize.minimize_scalar`
+    with `method="brent"`, its default without `bounds`. `bracket` is two or three points to
+    start from, or None to start from 0 and 1. `xtol` is the relative tolerance, 1.48e-8 when
+    neither it nor `tol` is given. Panics, as SciPy raises `ValueError`, for a negative
+    tolerance."""
+    tolerance = 1.48e-8
+    if xtol is not None:
+        tolerance = xtol
+    elif tol is not None:
+        tolerance = tol
+    assert tolerance >= 0.0, f"tolerance should be >= 0, got {tolerance}"
+    return _brent(fun, bracket, args, (maxiter, tolerance))
+
+
+def minimize_scalar[*Ts](
+    fun: Callable[[f64, *Ts], f64],
+    bracket: list[f64] | None = None,
+    *,
+    args: tuple[*Ts] = (),
+    method: Literal["golden"],
+    tol: f64 | None = None,
+    xtol: f64 | None = None,
+    maxiter: int = 5000,
+) -> Raises[MinimizeScalarResult, ValueError | RuntimeError]:
+    """The minimum of `fun(x, *args)` by the golden-section search, as
+    `scipy.optimize.minimize_scalar` with `method="golden"`. `bracket` is as for `"brent"`.
+    `xtol` is the relative tolerance, √ε when neither it nor `tol` is given."""
+    tolerance = ROOT_EPSILON
+    if xtol is not None:
+        tolerance = xtol
+    elif tol is not None:
+        tolerance = tol
+    return _golden(fun, bracket, args, (maxiter, tolerance))
+
+
+def minimize_scalar[*Ts](
+    fun: Callable[[f64, *Ts], f64],
+    *,
+    bounds: tuple[f64, f64],
+    args: tuple[*Ts] = (),
+    method: Literal["bounded"] = "bounded",
+    tol: f64 | None = None,
+    xatol: f64 | None = None,
+    maxiter: int = 500,
+) -> MinimizeScalarResult:
+    """The minimum of `fun(x, *args)` between the two `bounds` by Brent's bounded method, as
+    `scipy.optimize.minimize_scalar` with `method="bounded"`, its default with `bounds`.
+    `xatol` is the absolute tolerance, 1e-5 when neither it nor `tol` is given, and `maxiter`
+    is the most calls of `fun`."""
+    tolerance = 1e-5
+    if xatol is not None:
+        tolerance = xatol
+    elif tol is not None:
+        tolerance = tol
+    return _bounded(fun, bounds, args, (maxiter, tolerance))

@@ -214,6 +214,9 @@ impl<'db> Lowerer<'db> {
                             Some("every field is given when a struct is built: `Particle(position, velocity, 1.0)`"),
                         );
                     }
+                    if copy && let Some(annotation) = self.tree.child(statement, Role::Annotation) {
+                        self.copy_field(class, &name, ty, annotation);
+                    }
                     fields.push(Field { name, ty, embedded });
                 }
                 SyntaxKind::Assign => {
@@ -239,6 +242,33 @@ impl<'db> Lowerer<'db> {
             methods,
             traits,
         }
+    }
+
+    /// Reports the field `name` of type `ty`, written at `annotation`, of the class `class`
+    /// declared `Copy`, when `ty` is not a copy type (card 100): a `Copy` struct is copied by
+    /// its bits, so a `str`, a list or an array in it would have two owners and be freed
+    /// twice. A tuple or a `T | None` of copy types is one too. A type parameter must be
+    /// bounded by `Copy`, `Number` or `Float`.
+    fn copy_field(&mut self, class: NodeId, name: &str, ty: Type<'db>, annotation: NodeId) {
+        if field_copies(self.db, ty) {
+            return;
+        }
+        let class_name = self
+            .tree
+            .child(class, Role::Name)
+            .map_or("", |class_name| self.tree.text(class_name, self.text));
+        let shown = ty.display(self.db).to_string();
+        let message = format!(
+            "`{class_name}` is declared `Copy`, but its field `{name}` has type `{shown}`, which is not a copy type"
+        );
+        let hint = if matches!(ty.kind(self.db), TypeKind::Parameter { .. }) {
+            format!("bound the type parameter by `Copy`: `[{shown}: Copy]`, or remove `Copy`")
+        } else {
+            "remove `Copy`; the struct then moves, and `.copy()` is written where a second one is \
+             wanted"
+                .to_owned()
+        };
+        self.error(annotation, &message, "not a copy type", Some(&hint));
     }
 
     /// An enum: the names of its variants, in order. An enum has no methods in version 0, so
@@ -424,6 +454,17 @@ pub(crate) fn finish<'db>(lowerer: Lowerer<'db>, declaration: Declaration<'db>) 
     Checked {
         declaration,
         diagnostics,
+    }
+}
+
+/// Whether a field of type `ty` may be part of a `Copy` struct: a copy type, or a tuple or a
+/// `T | None` of copy types, which are copied by their bits as safely.
+fn field_copies<'db>(db: &'db dyn types::TypeDb, ty: Type<'db>) -> bool {
+    match ty.kind(db) {
+        TypeKind::Tuple(items) => items.iter().all(|&item| field_copies(db, item)),
+        &TypeKind::Optional(value) => field_copies(db, value),
+        TypeKind::None => true,
+        _ => crate::forms::is_copy(db, ty),
     }
 }
 

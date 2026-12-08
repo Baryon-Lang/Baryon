@@ -81,8 +81,10 @@ mod indices;
 mod initializer_calls;
 mod initializers;
 mod integrate;
+mod keyword_overloads;
 mod library;
 mod literal_overloads;
+mod loop_moves;
 mod loops;
 mod managers;
 mod math;
@@ -96,8 +98,10 @@ mod numbers;
 mod operators;
 mod optional_arithmetic;
 mod optional_arrays;
+mod overload_headers;
 mod overloads;
 mod parallel;
+mod parallel_places;
 mod parameter_conversions;
 mod parameter_copies;
 mod paths;
@@ -110,6 +114,8 @@ mod selection;
 mod shared;
 mod shown_parameters;
 mod spread_calls;
+mod statement_exclusive;
+mod statements;
 mod states;
 mod statistics;
 mod streams;
@@ -130,7 +136,7 @@ pub(crate) use dicts::key_error as dict_key_error;
 pub(crate) use files::literal as string_literal;
 use std::collections::{BTreeMap, BTreeSet};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
-use types::{Declaration, Item, Primitive, Signature, Type, TypeDb, TypeKind, TypedBody};
+use types::{Declaration, Item, Signature, Type, TypeDb, TypeKind, TypedBody};
 
 /// Checks the body of the function or method `entry` in `file`, returning what the stages
 /// after the checker read and the errors found.
@@ -156,6 +162,8 @@ pub(crate) fn check<'db>(
         locals: BTreeMap::new(),
         state: flow::State::default(),
         handled: Vec::new(),
+        raised: Vec::new(),
+        jumps: Vec::new(),
         caught: Vec::new(),
         bound: BTreeSet::new(),
         modes: BTreeMap::new(),
@@ -169,6 +177,7 @@ pub(crate) fn check<'db>(
         user_loops: BTreeSet::new(),
         parallel: Vec::new(),
         accumulate: Vec::new(),
+        claimed: Vec::new(),
         conditionals: BTreeSet::new(),
         kept: BTreeSet::new(),
         typed: TypedBody::default(),
@@ -204,6 +213,10 @@ pub(crate) fn check<'db>(
     typed
 }
 
+/// What a bare `raise` in an `except` block raises again: the error types the block caught,
+/// and the name after `as` with the clause it belongs to, if any.
+type Caught<'db> = (Vec<Type<'db>>, Option<(NodeId, NodeId)>);
+
 /// The state of checking one function body.
 struct Body<'db> {
     /// The database.
@@ -226,9 +239,17 @@ struct Body<'db> {
     state: flow::State<'db>,
     /// The error types each enclosing `try` handles, innermost last.
     handled: Vec<Vec<Type<'db>>>,
+    /// For each enclosing `try`, beside `handled`, the variables moved on some path that
+    /// reaches a call or `raise` failing with an error it handles, with where each moved: its
+    /// handlers start with those moved (the `errors` module, roadmap 1.9.110).
+    raised: Vec<BTreeMap<NodeId, NodeId>>,
+    /// What is moved at the `continue`s and `break`s of each enclosing loop, innermost last
+    /// (the `loop_moves` module).
+    jumps: Vec<loop_moves::Jumps>,
     /// The error types each enclosing `except` block caught, innermost last, which a bare
-    /// `raise` raises again.
-    caught: Vec<Vec<Type<'db>>>,
+    /// `raise` raises again, with the name after `as` that holds the error and the clause it
+    /// belongs to, if any.
+    caught: Vec<Caught<'db>>,
     /// The variables statements bind, which are checked for definite assignment (the
     /// `assignment` module).
     bound: BTreeSet<NodeId>,
@@ -266,6 +287,10 @@ struct Body<'db> {
     /// The valid entries of the `accumulate=` argument of the `prange` call just checked,
     /// waiting for its loop to start (the `accumulate` module).
     accumulate: Vec<NodeId>,
+    /// The places changed (`true`) or moved since the current statement began, which the
+    /// `statement_exclusive` module checks against the rest of the statement when it ends
+    /// (decision 0075).
+    claimed: Vec<(NodeId, bool)>,
     /// The conditional expressions of a type that moves, which the `conditionals` module
     /// checks once the body is done.
     conditionals: BTreeSet<NodeId>,
@@ -314,131 +339,6 @@ impl<'db> Body<'db> {
                 let found = self.expression(default, Some(ty));
                 self.expect(default, ty, found, "the parameter's type is");
             }
-        }
-    }
-
-    /// Checks every statement of `parent` with the role `role`, in order, and returns whether
-    /// the block can fall through to what follows it. Statements after one that cannot are
-    /// still checked.
-    fn block(&mut self, parent: NodeId, role: Role) -> bool {
-        let statements: Vec<NodeId> = self.tree.children_with(parent, role).collect();
-        let mut falls = true;
-        for statement in statements {
-            falls &= self.statement(statement);
-        }
-        falls
-    }
-
-    /// Checks one statement, and returns whether it can fall through to the next: `return`,
-    /// `raise`, `break` and `continue` cannot, nor can an `if` or `match` none of whose branches
-    /// can.
-    fn statement(&mut self, statement: NodeId) -> bool {
-        let child = |role| self.tree.child(statement, role);
-        match self.tree.kind(statement) {
-            SyntaxKind::Raise => {
-                self.raise(statement);
-                return false;
-            }
-            SyntaxKind::Return => {
-                self.return_statement(statement);
-                return false;
-            }
-            SyntaxKind::Break | SyntaxKind::Continue => return false,
-            SyntaxKind::ExpressionStatement => {
-                if let Some(value) = child(Role::Value) {
-                    self.expression(value, None);
-                }
-            }
-            SyntaxKind::Assign => self.assignment(statement),
-            SyntaxKind::AnnotatedAssign => self.annotated(statement),
-            SyntaxKind::AugmentedAssign => self.augmented(statement),
-            SyntaxKind::If => return self.if_statement(statement),
-            SyntaxKind::While => return self.while_statement(statement),
-            SyntaxKind::For => self.for_statement(statement),
-            SyntaxKind::With => return self.with_statement(statement),
-            SyntaxKind::Delete => self.delete(statement),
-            SyntaxKind::Match => return self.match_statement(statement),
-            SyntaxKind::Try => return self.try_statement(statement),
-            SyntaxKind::Assert => {
-                let condition = child(Role::Condition);
-                self.condition(condition);
-                if let Some(message) = child(Role::Message) {
-                    self.in_message = true;
-                    self.expression(message, None);
-                    self.in_message = false;
-                }
-                if let Some(condition) = condition {
-                    let (yes, _) = self.facts(condition);
-                    self.assume(&yes);
-                }
-            }
-            _ => {}
-        }
-        true
-    }
-
-    /// `return value`, checked against the function's return type. In a function that returns
-    /// `Raises[T, E]`, a `return` gives the `T`.
-    fn return_statement(&mut self, statement: NodeId) {
-        if self.initializer.is_some() {
-            if let Some(value) = self.tree.child(statement, Role::Value) {
-                self.lowerer.error(
-                    value,
-                    "`__init__` returns nothing",
-                    "a value",
-                    Some("calling the class gives the struct; write `return` alone"),
-                );
-            }
-            return self.initializer_end(statement);
-        }
-        let expected = match self.signature.returns.kind(self.db) {
-            TypeKind::Fallible { value, .. } => *value,
-            _ => self.signature.returns,
-        };
-        if let Some(value) = self.tree.child(statement, Role::Value) {
-            let found = self.expression(value, Some(expected));
-            self.consume(value, found);
-            if self.tree.child(self.function, Role::Returns).is_none()
-                && !relations::compatible(self.db, expected, found)
-            {
-                let message = format!(
-                    "this function has no return type, so it cannot return `{}`",
-                    self.show(found)
-                );
-                let note = format!("declare what it returns: `-> {}`", self.show(found));
-                self.lowerer
-                    .error(value, &message, "returns a value", Some(&note));
-            } else {
-                self.expect(value, expected, found, "the function returns");
-            }
-        } else {
-            let nothing = Type::new(self.db, TypeKind::None);
-            if !relations::compatible(self.db, expected, nothing) {
-                let message = format!(
-                    "this function returns `{}`, so `return` needs a value",
-                    self.show(expected)
-                );
-                self.lowerer.error(statement, &message, "no value", None);
-            }
-        }
-    }
-
-    /// Checks that a condition is a `bool`. A missing condition, after a syntax error, is
-    /// skipped.
-    fn condition(&mut self, condition: Option<NodeId>) {
-        let Some(condition) = condition else {
-            return;
-        };
-        let boolean = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
-        let found = self.expression(condition, Some(boolean));
-        if !relations::compatible(self.db, boolean, found) {
-            let message = format!("a condition must be a `bool`, found `{}`", self.show(found));
-            self.lowerer.error(
-                condition,
-                &message,
-                "not a `bool`",
-                Some("compare explicitly, such as `n != 0` or `x is not None`"),
-            );
         }
     }
 

@@ -221,8 +221,18 @@ def _bluestein(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
     """Transforms `x` of any length n by Bluestein's algorithm: `jk = (j² + k² - (k - j)²) / 2`
     turns the transform into a convolution with a chirp, done by power-of-two transforms of a
     length at least 2n - 1. The chirp's angle uses `j²` modulo `2n`, so it stays exact for any n.
+
+    The convolution's products grow to about n·m times the largest input, so an input above 2⁵⁰⁰
+    is scaled by 2⁻⁵¹² first and the result by 2⁵¹² after. A power of two scales exactly, so the
+    result keeps its bits, and an input up to the largest `f64` no longer overflows to NaN.
     """
     n = len(x)
+    largest = 0.0
+    for j in range(n):
+        largest = max(largest, abs(x[j].real), abs(x[j].imag))
+    if largest > _power_of_two_value(500):
+        shrunk = x * (1.0 / _power_of_two_value(512))
+        return _bluestein(shrunk, sign) * _power_of_two_value(512)
     m = 1
     while m < 2 * n - 1:
         m *= 2
@@ -247,3 +257,13 @@ def _bluestein(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
     for k in range(n):
         result[k] = a[k] * chirp[k] * scale
     return result
+
+
+def _power_of_two_value(exponent: int) -> f64:
+    """2 to the power `exponent`, for an `exponent` from 0 to 1023, built by doubling, so it is
+    exact.
+    """
+    value = 1.0
+    for _ in range(exponent):
+        value *= 2.0
+    return value

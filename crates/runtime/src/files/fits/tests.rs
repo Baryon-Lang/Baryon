@@ -88,6 +88,7 @@ fn an_extension_is_found_past_the_primary_hdu() {
     assert_eq!((hdu.bscale, hdu.bzero), (2.0, 0.0));
     assert_eq!(hdu.cards.len(), 9);
     assert!(hdu.cards[8].starts_with("OBJECT  = 'M31 / core'"));
+    assert_eq!((hdu.not_image(), hdu.continued()), (None, false));
     let mut memory = [0_u8; 16];
     read_image(&path, &hdu, Pixel::F64, &mut memory).unwrap();
     assert_eq!(memory[..8], 3.0_f64.to_ne_bytes());
@@ -95,6 +96,37 @@ fn an_extension_is_found_past_the_primary_hdu() {
     let missing = read_hdu(&path, 2).unwrap_err();
     assert_eq!(missing.kind, ErrorKind::InvalidData);
     assert_eq!(missing.strerror, "there is no HDU 2; the file has 2");
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn a_table_and_a_continued_string_are_named_not_read() {
+    let path = file("table");
+    let mut bytes = block(&[
+        "SIMPLE  =                    T",
+        "BITPIX  =                    8",
+        "NAXIS   =                    0",
+        "EXTEND  =                    T",
+        "LONGSTR = 'the first part of a string &'",
+        "CONTINUE  'and the rest of it'",
+    ]);
+    bytes.extend(block(&[
+        "XTENSION= 'BINTABLE'           / binary table extension",
+        "BITPIX  =                    8",
+        "NAXIS   =                    2",
+        "NAXIS1  =                    8",
+        "NAXIS2  =                    1",
+        "PCOUNT  =                    0",
+        "GCOUNT  =                    1",
+        "TFIELDS =                    1",
+    ]));
+    bytes.extend(data(&[0; 8]));
+    fs::write(&path, &bytes).unwrap();
+    let primary = read_hdu(&path, 0).unwrap();
+    assert_eq!((primary.not_image(), primary.continued()), (None, true));
+    let table = read_hdu(&path, 1).unwrap();
+    assert_eq!(table.not_image().as_deref(), Some("a binary table"));
+    assert!(!table.continued());
     fs::remove_file(path).unwrap();
 }
 

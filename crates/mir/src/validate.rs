@@ -47,8 +47,9 @@ pub enum Invalid {
     /// [`Body::unit_strides`] names a block the body does not have, or a place whose local it
     /// does not have.
     UnknownUnitStride(BlockId),
-    /// A block uses a view, a place that ends in a [`Slice`](crate::Projection::Slice), as a whole
-    /// value: moves or copies it, drops it, or assigns it anything but a whole-array
+    /// A block uses a view, a place that ends in a [`Slice`](crate::Projection::Slice),
+    /// [`Transpose`](crate::Projection::Transpose) or [`Reshape`](crate::Projection::Reshape), as
+    /// a whole value: moves or copies it, drops it, or assigns it anything but a whole-array
     /// expression. A view is a borrow and owns no memory, so any of these would store a borrow
     /// or free memory it does not own.
     WholeView(BlockId),
@@ -173,9 +174,11 @@ impl Body<'_> {
     ///   and passes it one value per parameter;
     /// - an [`Accumulate`](crate::StatementKind::Accumulate) adds only into an accumulated parameter
     ///   of an outlined body, so never in a function's own body;
-    /// - a view, a place that ends in a [`Slice`](crate::Projection::Slice), is only borrowed, read
-    ///   by [`Length`](crate::Rvalue::Length), a leaf of a whole-array expression or the destination
-    ///   of one: never moved, copied whole, dropped or assigned anything else;
+    /// - a view, a place that ends in a [`Slice`](crate::Projection::Slice),
+    ///   [`Transpose`](crate::Projection::Transpose) or [`Reshape`](crate::Projection::Reshape), is
+    ///   only borrowed, read by [`Length`](crate::Rvalue::Length), a leaf of a whole-array
+    ///   expression or the destination of one: never moved, copied whole, dropped or assigned
+    ///   anything else;
     /// - [`Power`](crate::BinaryOperator::Power) appears only in a whole-array expression;
     /// - each block marked as a `simd` loop header exists, and each block and local that
     ///   [`Body::unit_strides`] names,
