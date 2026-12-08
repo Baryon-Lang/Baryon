@@ -277,7 +277,6 @@ the Fortran version, and edits in VS Code with live diagnostics; all four test s
 | 1.9.157 | Assigning two different functions to one variable reports "`Callable[[f64], f64]` cannot hold `Callable[[f64], f64]`" (issue #826) | 0.05 | — | Planned | — | — |
 | 1.9.158 | A function with an `InOut` or `Owned` parameter passes as a `Callable`, and calls through it treat every argument as a read-only borrow (issue #827) | 0.5 | — | Planned | — | — |
 | 1.9.159 | A struct that holds itself through a list, dict or optional overflows the compiler's stack on build (issue #828) | 0.5 | — | Planned | — | — |
-| 1.9.160 | `with M():` without `as` never ends when `__exit__` can raise; with two managers it reads uninitialised memory (issue #829) | 0.05 | — | Planned | — | — |
 | 1.9.161 | A read-only parameter of a `Copy` struct type is changed through the caller's pointer (issue #830) | 0.05 | — | Planned | — | — |
 | 1.9.162 | `read_csv` accepts a quoted cell that is never closed (issue #831) | 0.05 | — | Planned | — | — |
 | 1.9.163 | `read_csv` treats a line of only spaces as a row (issue #832) | 0.05 | — | Planned | — | — |
