@@ -10,7 +10,9 @@
 //! array listed in `accumulate=`, `InOut`, which the body only adds into (the `accumulate`
 //! module). The loop variable is computed from the iteration number as `start + iteration *
 //! step`. Variables first assigned in the body are private: they are the outlined body's own, and
-//! are dropped when the iteration ends, so `continue` returns.
+//! are dropped when the iteration ends, so `continue` returns. So are the variables an earlier
+//! loop bound first that this one assigns afresh, such as a second `for i in prange(n):` (the
+//! `parallel_private` module).
 //!
 //! The checker proved the body safe to run this way (its `parallel` module): shared arrays are
 //! written only at the loop variable's index, shared scalars only as reductions, and nothing leaves
@@ -24,7 +26,7 @@ use mir::{
     Argument, BinaryOperator, Constant, Local, Operand, Place, Reduction, ReductionOperator,
     Rvalue, TerminatorKind,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Integer, Mode, Primitive, Type, TypeKind};
 
@@ -179,7 +181,7 @@ impl<'db> Builder<'db> {
         passed.extend(reduced);
         let (accumulations, targets) = pass_accumulated(accumulated, &mut passed);
 
-        let mut nested = self.nested(statement, &passed);
+        let mut nested = self.nested(statement, &passed, &self.rebound(statement));
         nested.accumulated = targets;
         nested.iteration(statement, offset.then_some(step));
         let body = match nested.finish() {
@@ -256,7 +258,7 @@ impl<'db> Builder<'db> {
             .child(statement, Role::Target)
             .and_then(|target| self.target_variable(target))
         else {
-            return;
+            return self.unsupported(statement, "this `prange` loop variable");
         };
         let ty = self.local_type(variable);
         let iteration = Operand::Copy(Place::from(Local::new(1)));
@@ -304,6 +306,7 @@ impl<'db> Builder<'db> {
         accumulated: &[Listed<'db>],
     ) -> Option<BTreeMap<NodeId, (Local, Use)>> {
         let loop_start = self.tree.span(statement).start();
+        let rebound = self.rebound(statement);
         let mut shared = BTreeMap::new();
         let mut nodes = Vec::new();
         for body in self.tree.children_with(statement, Role::Body) {
@@ -316,7 +319,7 @@ impl<'db> Builder<'db> {
             let Some(&Definition::Local(binding)) = self.definition(node) else {
                 continue;
             };
-            if self.tree.span(binding).start() >= loop_start {
+            if self.tree.span(binding).start() >= loop_start || rebound.contains(&binding) {
                 continue;
             }
             if let Some(local) = self.variable(node) {
@@ -327,7 +330,7 @@ impl<'db> Builder<'db> {
             if self.adds_into(node, accumulated) {
                 continue;
             }
-            for (binding, usage) in self.writes(node, loop_start)? {
+            for (binding, usage) in self.writes(node, loop_start, &rebound)? {
                 if let Some((_, current)) = shared.get_mut(&binding) {
                     *current = match (*current, usage) {
                         (Use::Read, usage) => usage,
@@ -351,9 +354,14 @@ impl<'db> Builder<'db> {
     /// in-place operator on a number variable reduces into it; any other assignment, in-place
     /// operator or `InOut` argument writes into the variable it starts from. `loop_start` is
     /// where the `prange` loop begins, so a variable bound inside its body is private to the
-    /// iteration and may be assigned again. `None` after reporting a write lowering does not
-    /// handle.
-    fn writes(&mut self, node: NodeId, loop_start: u32) -> Option<Vec<(NodeId, Use)>> {
+    /// iteration and may be assigned again, as may one in `rebound`. `None` after reporting a
+    /// write lowering does not handle.
+    fn writes(
+        &mut self,
+        node: NodeId,
+        loop_start: u32,
+        rebound: &BTreeSet<NodeId>,
+    ) -> Option<Vec<(NodeId, Use)>> {
         let mut writes = Vec::new();
         match self.tree.kind(node) {
             SyntaxKind::Assign | SyntaxKind::AnnotatedAssign => {
@@ -364,7 +372,7 @@ impl<'db> Builder<'db> {
                     });
                     if self.tree.kind(target) == SyntaxKind::Name
                         && number
-                        && self.is_shared_name(target, loop_start)
+                        && self.is_shared_name(target, loop_start, rebound)
                     {
                         // The checker allows only `x = min(x, e)` and `x = max(x, e)` here.
                         let Some(operator) = self.min_max_reduction(node) else {
@@ -448,25 +456,6 @@ impl<'db> Builder<'db> {
                 .iter()
                 .any(|listed| listed.binding == binding && listed.fields == fields)
         })
-    }
-
-    /// The reduction `x = min(x, …)` or `x = max(x, …)` makes, from the assignment
-    /// `statement`; `None` when its value is not a call of `min` or `max`.
-    fn min_max_reduction(&self, statement: NodeId) -> Option<ReductionOperator> {
-        let value = self.tree.child(statement, Role::Value)?;
-        let function = self.tree.child(value, Role::Function)?;
-        match self.definition(function)? {
-            Definition::Builtin("min") => Some(ReductionOperator::Min),
-            Definition::Builtin("max") => Some(ReductionOperator::Max),
-            _ => None,
-        }
-    }
-
-    /// Whether the name `target` names a variable bound before the `prange` loop that begins
-    /// at `loop_start`, and so shared by its iterations.
-    fn is_shared_name(&self, target: NodeId, loop_start: u32) -> bool {
-        matches!(self.definition(target), Some(&Definition::Local(binding))
-            if self.tree.span(binding).start() < loop_start)
     }
 
     /// Whether the expression `node` is a number.
