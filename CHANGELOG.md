@@ -511,6 +511,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - A field reached through an embedded struct, `o.items` with `inner: Embed[Inner]`, is the same
   place as `o.inner.items` to every check, so `grow(o.inner, o.items[4])` is a compile error
   where it read freed memory (roadmap 1.9.148).
+- A class declared `Copy` may hold only copy types: a `str`, list or array field is a compile
+  error at the field, where it was freed twice. A type parameter is a copy type only when bounded
+  by `Copy`, `Number` or `Float`, so `[T: Copy]` is needed for an `Array[T, 1]` (roadmap 1.9.149
+  and 1.9.150).
 
 ## 0.3.0: missing values, CSV files and SciPy's special functions
 

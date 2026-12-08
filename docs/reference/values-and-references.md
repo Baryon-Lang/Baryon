@@ -86,7 +86,10 @@ Some types copy instead of moving. Using a value of a copy type leaves the origi
 
 The copy types are: every number type, `bool`, `None`, enums without data, `Fixed` arrays,
 tuples whose elements are all copy types, and structs declared with the `Copy` base whose fields
-are all copy types.
+are all copy types. A `Copy` class with a field of another type is a compile error at the field.
+A type parameter is a copy type only when its bound is `Copy`, `Number` or `Float`: write
+`def first[T: Copy](xs: Array[T, 1]) -> T`, since an unbounded `T` may stand for a `str`
+([decision 0006](../decisions/0006-parameter-passing.md), card 100).
 
 ```python
 class Vec2(Struct, Copy):
