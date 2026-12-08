@@ -193,12 +193,10 @@ def complex_qr(a: Array[complex128, 2]) -> tuple[Array[complex128, 2], Array[com
     tau = Array.zeros(k, complex128)
     for i in range(k):
         alpha = work[i, i]
-        squares = 0.0
-        for row in range(i + 1, m):
-            squares += work[row, i].real * work[row, i].real + work[row, i].imag * work[row, i].imag
-        if squares == 0.0 and alpha.imag == 0.0:
+        below = _complex_norm_below(work, i)
+        if below == 0.0 and alpha.imag == 0.0:
             continue
-        beta = -copysign(hypot(hypot(alpha.real, alpha.imag), sqrt(squares)), alpha.real)
+        beta = -copysign(hypot(hypot(alpha.real, alpha.imag), below), alpha.real)
         tau[i] = complex((beta - alpha.real) / beta, -alpha.imag / beta)
         scale = (1 + 0j) / (alpha - complex(beta, 0.0))
         for row in range(i + 1, m):
@@ -240,3 +238,19 @@ def _reflect(matrix: InOut[Array[complex128, 2]], tau: complex128, i: int, start
         total *= tau
         for row in range(i, m):
             matrix[row, column] -= total * matrix[row, i]
+
+
+def _complex_norm_below(work: Array[complex128, 2], i: int) -> f64:
+    """The length of column `i` of `work` below the diagonal, as LAPACK's `dznrm2`, scaled by a
+    power of two as `qr`'s `_norm_below` is, so it neither overflows nor underflows.
+    """
+    largest = 0.0
+    for row in range(i + 1, work.shape[0]):
+        largest = max(largest, max(fabs(work[row, i].real), fabs(work[row, i].imag)))
+    _, power = split_exponent(largest)
+    squares = 0.0
+    for row in range(i + 1, work.shape[0]):
+        real = times_power_of_two(work[row, i].real, -power)
+        imag = times_power_of_two(work[row, i].imag, -power)
+        squares += real * real + imag * imag
+    return times_power_of_two(sqrt(squares), power)

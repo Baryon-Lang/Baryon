@@ -13,38 +13,7 @@ use std::fs;
 use std::process::Command;
 
 /// Known mismatches in `qr_matches_oracle`.
-const KNOWN_QR: &[KnownMismatch] = &[
-    KnownMismatch {
-        case: "qr.f64_scale_tiny",
-        roadmap: "1.9.751",
-        summary: "unscaled norm-squared underflows to 0.0 and skips Householder reflection",
-    },
-    KnownMismatch {
-        case: "qr.f64_scale_huge",
-        roadmap: "1.9.751",
-        summary: "unscaled norm-squared overflows to inf and yields NaN Q/R factors",
-    },
-    KnownMismatch {
-        case: "qr.f32_scale_tiny",
-        roadmap: "1.9.751",
-        summary: "unscaled f32 norm-squared underflows to 0.0 and skips reflection",
-    },
-    KnownMismatch {
-        case: "qr.f32_scale_huge",
-        roadmap: "1.9.751",
-        summary: "unscaled f32 norm-squared overflows to inf and yields NaN Q/R factors",
-    },
-    KnownMismatch {
-        case: "qr.c128_scale_tiny",
-        roadmap: "1.9.751",
-        summary: "complex_qr unscaled norm-squared underflows and skips reflection",
-    },
-    KnownMismatch {
-        case: "qr.c128_scale_huge",
-        roadmap: "1.9.751",
-        summary: "complex_qr unscaled norm-squared overflows to inf and yields NaN",
-    },
-];
+const KNOWN_QR: &[KnownMismatch] = &[];
 
 /// Known mismatches in `svd_matches_oracle`.
 const KNOWN_SVD: &[KnownMismatch] = &[

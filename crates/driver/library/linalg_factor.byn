@@ -309,12 +309,10 @@ def qr[T: Float](a: Array[T, 2]) -> tuple[Array[T, 2], Array[T, 2]]:
     tau = Array.zeros(k, T)
     for i in range(k):
         alpha = work[i, i]
-        squares: T = 0.0
-        for row in range(i + 1, m):
-            squares += work[row, i] * work[row, i]
-        if squares == 0.0:
+        below = _norm_below(work, i)
+        if below == 0.0:
             continue
-        beta = -copysign(hypot(alpha, sqrt(squares)), alpha)
+        beta = -copysign(hypot(alpha, below), alpha)
         tau[i] = (beta - alpha) / beta
         scale = 1.0 / (alpha - beta)
         for row in range(i + 1, m):
@@ -363,3 +361,21 @@ def _reflect[T: Float](matrix: InOut[Array[T, 2]], tau: T, i: int, start: int, s
         total *= tau
         for row in range(i, m):
             matrix[row, column] -= total * matrix[row, i]
+
+
+def _norm_below[T: Float](work: Array[T, 2], i: int) -> T:
+    """The length of column `i` of `work` below the diagonal, as LAPACK's `dnrm2`: each entry is
+    scaled by the power of two that brings the largest to [1, 2) before it is squared, so the
+    sum neither overflows past 1e154 nor underflows below 1e-162 (1e19 and 1e-23 in `f32`).
+    Scaling by a power of two is exact, so where the plain sum of squares stays in range the
+    result has its bits.
+    """
+    largest: T = 0.0
+    for row in range(i + 1, work.shape[0]):
+        largest = max(largest, fabs(work[row, i]))
+    _, power = split_exponent(largest)
+    squares: T = 0.0
+    for row in range(i + 1, work.shape[0]):
+        scaled = times_power_of_two(work[row, i], -power)
+        squares += scaled * scaled
+    return times_power_of_two(sqrt(squares), power)

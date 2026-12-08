@@ -11,7 +11,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
 - Fixed: `linalg.det` of a matrix whose diagonal product passes through `inf` or 0 on the way,
   such as `diag([1e200, 1e200, 1e-200, 1e-200])`, gives its true value, 1.0, as NumPy's does.
-  Found by Neon's `linalg` oracle suite (roadmap 1.9.192).
+  `linalg.qr` of a column whose entries are below about 1e-162 or above 1e154 (1e-23 and 1e19
+  in `f32`) factors it instead of skipping it or giving NaN: its length is summed scaled by a
+  power of two, as LAPACK's is. Found by Neon's `linalg` oracle suite (roadmap 1.9.192).
 - Fixed: a loop body that moves a value and then always leaves the loop, `eat(s)` then `break`
   or `return`, compiles again. It was refused as "moved in one pass of the loop and read in the
   next", though there is no next pass. A read after the loop is still the move error (roadmap
