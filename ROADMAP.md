@@ -267,6 +267,36 @@ the Fortran version, and edits in VS Code with live diagnostics; all four test s
 | 1.9.149 | Make a field that is not a copy type, or a tuple or optional of them, a compile error in a class declared `Copy` (card 100, issue #818): `class Named(Struct, Copy): name: str` copied the `str` by its bits, so `b = a` gave it two owners and it was freed twice; the error names the field and its type | 0.05 | 1.8.2 | Done | Claude | [#864](https://github.com/Baryon-Lang/Baryon/pull/864) |
 | 1.9.150 | Count a type parameter as a copy type only when its bound is `Copy`, `Number` or `Float` (card 100, issue #819): an unbounded `U` passed for `T: Copy` and an `Array[T, 1]` of an unbounded `T` let a `str` stand for a copy type and freed it twice; `put_where`, `put_at` and the library's frame and Parquet helpers now say `[T: Copy]` | 0.05 | 1.8.2 | Done | Claude | [#864](https://github.com/Baryon-Lang/Baryon/pull/864) |
 | 1.9.190 | Hold the file of `with open(...) as f:` for its block and treat it as moved after (fixes Neon's 1.9.974, issue #800): closing, moving or assigning `f` in the block freed the file twice when the block's end closed it, and `f.write` after the block wrote through freed memory; each is now the compile error a context manager's value gets, worded for a file | 0.05 | 1.8.2 | Done | Claude | [#861](https://github.com/Baryon-Lang/Baryon/pull/861) |
+| 1.9.151 | `==` and `!=` on an optional value pass the checker and produce invalid LLVM IR (issue #820) | 0.05 | — | Planned | — | — |
+| 1.9.152 | Built-ins applied to an optional value pass the checker and fail later with internal messages (issue #821) | 0.05 | — | Planned | — | — |
+| 1.9.153 | A `__del__` that assigns `self` whole recurses until the stack overflows (issue #822) | 0.05 | — | Planned | — | — |
+| 1.9.154 | `except (E, F) as e:` then `print(e)` stops in the backend with a misleading message (issue #823) | 0.05 | — | Planned | — | — |
+| 1.9.155 | A doubled sign on a literal, `--1.5`, stops with a misleading lowering error (issue #824) | 0.05 | — | Planned | — | — |
+| 1.9.156 | The literal `-9223372036854775808` is refused although it is the smallest `i64` (issue #825) | 0.05 | — | Planned | — | — |
+| 1.9.157 | Assigning two different functions to one variable reports "`Callable[[f64], f64]` cannot hold `Callable[[f64], f64]`" (issue #826) | 0.05 | — | Planned | — | — |
+| 1.9.158 | A function with an `InOut` or `Owned` parameter passes as a `Callable`, and calls through it treat every argument as a read-only borrow (issue #827) | 0.5 | — | Planned | — | — |
+| 1.9.159 | A struct that holds itself through a list, dict or optional overflows the compiler's stack on build (issue #828) | 0.5 | — | Planned | — | — |
+| 1.9.160 | `with M():` without `as` never ends when `__exit__` can raise; with two managers it reads uninitialised memory (issue #829) | 0.05 | — | Planned | — | — |
+| 1.9.161 | A read-only parameter of a `Copy` struct type is changed through the caller's pointer (issue #830) | 0.05 | — | Planned | — | — |
+| 1.9.162 | `read_csv` accepts a quoted cell that is never closed (issue #831) | 0.05 | — | Planned | — | — |
+| 1.9.163 | `read_csv` treats a line of only spaces as a row (issue #832) | 0.05 | — | Planned | — | — |
+| 1.9.164 | Parquet: DELTA_BYTE_ARRAY on a fixed-length decimal column is not read and not documented (issue #833) | 0.05 | — | Planned | — | — |
+| 1.9.165 | A packed NetCDF variable with an `f32` `scale_factor` and an `f64` `add_offset` unpacks to different numbers than `netCDF4` (issue #834) | 0.05 | — | Planned | — | — |
+| 1.9.166 | FITS: `writeto` moves `BSCALE`/`BZERO` after commentary cards, and an `f32` read quiets signalling NaNs (issue #835) | 0.05 | — | Planned | — | — |
+| 1.9.167 | `b = x or b`, `b = x and b` and `b = lo < x < f(b)` read the target after overwriting it (issue #836) | 0.05 | — | Planned | — | — |
+| 1.9.168 | `z = complex(z.imag, z.real)` reads the real part after overwriting it (issue #837) | 0.05 | — | Planned | — | — |
+| 1.9.169 | Keyword arguments and `xs[i()] = v()` are evaluated in a different order than Python's (issue #838) | 0.05 | — | Planned | — | — |
+| 1.9.170 | An `except E:` clause with no name leaks the error when left by `break` or `continue` (issue #839) | 0.05 | — | Planned | — | — |
+| 1.9.171 | `d.get(k, default)` and `d.pop(k, default)` compute `default` only when the key is missing (issue #840) | 0.05 | — | Planned | — | — |
+| 1.9.172 | `__del__` never runs for a value whose field was assigned in the same function when the value is only maybe alive at its drop (issue #841) | 0.05 | — | Planned | — | — |
+| 1.9.173 | One generic function instantiated with two same-named types from two modules fails in clang (issue #842) | 0.05 | — | Planned | — | — |
+| 1.9.174 | `u64(-0.5)` panics where `u8`, `u16` and `u32` give 0 (issue #843) | 0.05 | — | Planned | — | — |
+| 1.9.175 | A `complex128` reduction in `prange` fails with "the LLVM backend does not compile values of type `complex128` yet" (issue #844) | 0.05 | — | Planned | — | — |
+| 1.9.176 | `print` of a list of `str` writes non-printable Unicode characters raw where Python escapes them (issue #845) | 0.05 | — | Planned | — | — |
+| 1.9.186 | `min()`/`max()` pick a different signed zero than NumPy when `0.0` and `-0.0` tie: document it (issue #855) | 0.05 | — | Planned | — | — |
+| 1.9.187 | Integer `/` and integer-to-float comparison above 2**53 differ from Python and are not listed in the differences (issue #856) | 0.05 | — | Planned | — | — |
+| 1.9.188 | An `f32` prints in positional form where NumPy uses exponent form (issue #857) | 0.05 | — | Planned | — | — |
+| 1.9.189 | `print(frame)` differs from pandas 3.0.5 in four cosmetic ways (issue #858) | 0.05 | — | Planned | — | — |
 | 1.9.500 | Return `1.0` for `comb(0, 0, repetition=True)` (both `exact=False` and `exact=True`) instead of `0.0`: `crates/driver/library/special_helpers.byn` delegates `comb(n + k - 1.0, k, exact)`, turning `(0, 0)` into `comb(-1.0, 0.0)` and hitting the negative guard. Found by the `special::apis` oracle suite | 0.1 | 3.18 | Done | Claude | [#647](https://github.com/Baryon-Lang/Baryon/pull/647), [#732](https://github.com/Baryon-Lang/Baryon/pull/732) |
 | 1.9.501 | Floor `n` and `k` before adding `n + k - 1` in `comb(n, k, exact=True, repetition=True)`: `crates/driver/library/special_helpers.byn` recurses on `n + k - 1.0` first, so `comb(5.8, 2.9, exact=True, repetition=True)` computes `comb(7, 2) = 21.0` instead of flooring `(5.8, 2.9)` to `(5, 2)` and returning `15.0`. Found by the `special::apis` oracle suite | 0.1 | 3.18 | Done | Claude | [#647](https://github.com/Baryon-Lang/Baryon/pull/647), [#732](https://github.com/Baryon-Lang/Baryon/pull/732) |
 | 1.9.502 | Avoid intermediate `int` overflow in `comb(n, k, exact=True)` when the result fits in `i64`: `crates/driver/library/special_helpers.byn` computes `count * (whole - chosen + i) // i` without dividing out `gcd` first, so `comb(66, 33, exact=True)` panics on overflow even though the answer (`7,219,428,434,016,265,740`) fits below `i64::MAX`. Found by the `special::apis` oracle suite | 0.1 | 3.18 | Done | Claude | [#647](https://github.com/Baryon-Lang/Baryon/pull/647), [#732](https://github.com/Baryon-Lang/Baryon/pull/732) |
