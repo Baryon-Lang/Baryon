@@ -9,6 +9,15 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: ten special functions give their digits where the 0.4.0 bug hunt's sweep against
+  mpmath found them lost. `gammainc` (and `chdtr`, `gdtr` and the inverses built on it) for
+  a below 1 with a small xᵃ; `zeta` and `zetac` just below 0; `hyperu` where a − b + 1 is a
+  negative whole number; complex `loggamma` at real parts of half an odd number; `binom` with
+  a whole k at a large k or a tiny n; `rel_entr` where x / y leaves the range of `f64`;
+  `eval_gegenbauer` for α near 0; `smirnovi` as p nears 1; `hyp1f1` for b near 0; and the
+  weights of `roots_gegenbauer` and `roots_jacobi` at large parameters, which were 0, NaN or
+  ∞. Found by the 0.4.0 bug hunt
+  ([Special functions](docs/reference/special-functions.md), roadmap 1.9.196 to 1.9.205).
 - Fixed: a compound assignment that reads one element of the array it changes, such as
   `a /= a[0]` to normalise a vector, reads it before the array changes. It read the element
   again after changing it, so `a /= a[0]` on `[2.0, 4.0, 6.0]` gave `[1. 4. 6.]`. Found by
