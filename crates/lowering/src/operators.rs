@@ -359,6 +359,11 @@ impl<'db> Builder<'db> {
                     TypeKind::Tuple(_) | TypeKind::Struct(_)
                 )
         };
+        let symbol = operator.symbol();
+        let Some(operator) = comparison(operator) else {
+            self.unsupported(node, &format!("`{symbol}`"));
+            return None;
+        };
         if !compared(self, left_type) || !compared(self, right_type) {
             let shown = if compared(self, left_type) {
                 right_type
@@ -367,18 +372,10 @@ impl<'db> Builder<'db> {
             };
             self.unsupported(
                 node,
-                &format!(
-                    "`{}` on values of type `{}`",
-                    operator.symbol(),
-                    shown.display(self.db)
-                ),
+                &format!("`{symbol}` on values of type `{}`", shown.display(self.db)),
             );
             return None;
         }
-        let Some(operator) = comparison(operator) else {
-            self.unsupported(node, &format!("`{}`", operator.symbol()));
-            return None;
-        };
         let common = self.common(left_type, right_type);
         let left = match previous {
             Some(operand) => self.convert(operand, left_type, common, node),
