@@ -12,19 +12,12 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use types::{Item, Mode, Type, TypeKind};
 
+mod passing;
 mod places;
 
+use passing::Passing;
 pub(crate) use places::Destination;
 mod ssa;
-
-/// How a parameter arrives, which decides where its local lives.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Passing {
-    /// Not a parameter, or a parameter passed by value: the local is a stack slot.
-    Slot,
-    /// A borrow passed as a pointer: the local is the caller's memory, at the parameter.
-    Pointer,
-}
 
 /// The state of writing one function.
 pub(crate) struct Function<'f, 'a, 'db> {
@@ -233,6 +226,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
         let returns = self.returns()?;
         let mut parameters = Vec::new();
         let mut entry = String::new();
+        let changed = passing::changed(self.body);
         for (index, local) in self.body.locals.iter().enumerate() {
             let Repr::Value(ty) = self.types.repr(local.ty)? else {
                 continue;
@@ -250,7 +244,14 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                 Mode::Borrow if !self.types.by_value(local.ty) => {
                     let pointee = self.types.pointee(local.ty);
                     parameters.push(format!("ptr noalias readonly{pointee} {argument}"));
-                    self.passing[index] = Passing::Pointer;
+                    self.passing[index] = if changed[index] {
+                        let _ = writeln!(entry, "  {slot} = alloca {ty}");
+                        let _ = writeln!(entry, "  %c{index} = load {ty}, ptr {argument}");
+                        let _ = writeln!(entry, "  store {ty} %c{index}, ptr {slot}");
+                        Passing::Copied
+                    } else {
+                        Passing::Pointer
+                    };
                 }
                 Mode::InOut => {
                     let pointee = self.types.pointee(local.ty);

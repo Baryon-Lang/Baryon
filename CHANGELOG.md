@@ -46,6 +46,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a slice passed as an `InOut` argument no longer leaks its copy when a later argument
   of the same call raises, as in `bump(x[1:20], fail(1))`. Found by the 0.4.0 bug scan
   ([Slices](docs/reference/values-and-references.md#slices), roadmap 1.9.142).
+- Fixed: a function that changes a read-only parameter of a `Copy` struct type, such as
+  `p.x -= 1` on `p: Pt`, changes its own copy. It changed the caller's value in a debug build,
+  and a release build could read a loop's condition once and never end. The parameter is now
+  copied on entry when the function changes it; one only read is still passed by pointer
+  ([Values and references](docs/reference/values-and-references.md), roadmap 1.9.161).
 - Fixed: a `prange` loop that reuses a name an earlier `prange` loop assigned, such as a
   second `for i in prange(n):`, runs its body. The second loop's body was left unreachable:
   it crashed in a debug build and did nothing in a release build. Assigning such a name in

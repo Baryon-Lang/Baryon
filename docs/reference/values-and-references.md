@@ -243,7 +243,8 @@ A read-only parameter is never changed: assigning it, its fields or its elements
 target of `+=`, passing it as `InOut` and calling a method that changes it are all errors. The
 exception is a copy type, such as an `f64`, a `Fixed` vector or a `Copy` struct. It is passed by
 value, so the function holds its own copy and may change it, as in `n = abs(n)`, without the caller
-seeing.
+seeing. A `Copy` struct costs no copy when the function only reads it: it is passed as a pointer to
+the caller's value, and copied when the call starts only if the function changes it.
 
 ```text
 error: `values` is a read-only parameter, so it cannot be changed
