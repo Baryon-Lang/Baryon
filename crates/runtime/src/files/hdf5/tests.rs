@@ -344,6 +344,41 @@ fn every_path_a_link_gives_lists_the_object() {
 }
 
 #[test]
+fn a_soft_link_is_followed_through_other_soft_links() {
+    // `chains.h5` has soft links to a soft link (`chain1` to `chain2` to `soft` to `g/x`),
+    // through one (`deep` to `softg/y`, where `softg` is `g/h`), to a path with `.` and an empty
+    // part, and a cycle (`c1` and `c2`), which dangles (roadmap 1.9.222).
+    let file = read_file(&fixture("chains.h5")).unwrap();
+    let paths: Vec<&str> = file
+        .objects
+        .iter()
+        .map(|object| object.path.as_str())
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "/", "/g", "/g/h", "/g/h/y", "/g/x", "/chain1", "/chain2", "/deep", "/dotted", "/soft",
+            "/softg", "/softg/y"
+        ]
+    );
+    let shape = |path: &str| {
+        file.find(path)
+            .and_then(|object| object.dataset.as_ref())
+            .map(|dataset| dataset.shape.clone())
+    };
+    assert_eq!(shape("chain1"), Some(vec![2]));
+    assert_eq!(shape("deep"), Some(vec![3]));
+    assert_eq!(shape("dotted"), Some(vec![3]));
+    assert_eq!(
+        file.dangling,
+        [
+            ("/c1".to_owned(), "component not found"),
+            ("/c2".to_owned(), "component not found"),
+        ]
+    );
+}
+
+#[test]
 fn chunks_whose_bytes_wrap_are_refused() {
     // The first dataset chunked 4 by 2 of `f8` in `earliest.h5`, its chunk made 2**24 by 2**24:
     // 2**51 bytes, past the 4 GiB HDF5 allows a chunk, whose offsets would wrap in a release
