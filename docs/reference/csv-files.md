@@ -82,7 +82,9 @@ The file is read as pandas reads one with its defaults:
   A quote never closed before the end of the file raises `ValueError` with pandas' words and
   row, the record's line counted from 0 with blank lines in: `data.csv: EOF inside string
   starting at row 2`.
-- A line ends with `"\n"`, `"\r\n"` or `"\r"`. A blank line is skipped.
+- A line ends with `"\n"`, `"\r\n"` or `"\r"`. A blank line is skipped, and so is a line of
+  only spaces and tabs, unless one of them is the separator: with `sep="\t"` a line of tabs
+  is a row of empty cells, as in pandas.
 - The file is UTF-8. A byte-order mark at its start is skipped.
 
 ## Writing a file

@@ -156,6 +156,34 @@ def main():
     );
 }
 
+/// A line of only spaces and tabs is skipped as pandas skips it, rather than read as a row
+/// whose first cell is the spaces; a tab that is the separator makes a row of empty cells.
+#[test]
+fn lines_of_spaces_are_skipped() {
+    let body = "\
+class Pair(Struct):
+    a: str
+    b: f64
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    pairs: DataFrame[Pair] = DataFrame.read_csv(\"pairs.csv\")
+    print(pairs.a, pairs.b)
+    tabbed: DataFrame[Pair] = DataFrame.read_csv(\"tabbed.tsv\", sep=\"\\t\")
+    print(tabbed.a, tabbed.b)
+";
+    let files = [
+        ("pairs.csv", "   \na,b\nx,1\n   \n \t \r\ny,2\n  "),
+        ("tabbed.tsv", "a\tb\nx\t1\n  \n\t\ny\t2\n"),
+    ];
+    let (ran, _directory) = run("csv_spaces", body, &files).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "['x' 'y'] [1. 2.]\n['x' '' 'y'] [ 1. nan  2.]\n"
+    );
+}
+
 /// An empty cell of a column of `f64` whose type has no `None` is NaN, as pandas reads it
 /// into a `float64` column, and the same cell of a column that may hold `None` is `None`.
 #[test]

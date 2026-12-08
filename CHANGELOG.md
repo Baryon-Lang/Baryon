@@ -9,6 +9,8 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `DataFrame.read_csv` skips a line of only spaces and tabs, as pandas does, where it
+  read one as a row whose first cell was the spaces.
 - Fixed: `DataFrame.read_csv` raises `ValueError` for a quote never closed, with pandas'
   `EOF inside string starting at row N`, where it read the rest of the file as one cell.
 - Fixed: a packed NetCDF variable whose `scale_factor` is an `f4` and whose `add_offset` is an

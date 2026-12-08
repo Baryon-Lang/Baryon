@@ -18,10 +18,10 @@ columns it wants and then asks for each column by the type its field has.
 The file is read as `pandas.read_csv` reads one with its defaults: fields separated by
 commas, or by the one character given as `sep=` (roadmap 3.14.4.2); a field in double
 quotes may hold separators, line ends and, written twice, a double quote, and one never
-closed is an error; a line ends with `"\\n"`, `"\\r\\n"` or `"\\r"`; a blank line is
-skipped; a row with fewer fields than the header has empty cells at its end, and a row with
-more is an error. Only an empty cell is missing, and `na_values=` names more cells to read as
-empty ones.
+closed is an error; a line ends with `"\\n"`, `"\\r\\n"` or `"\\r"`; a blank line, or one of
+only spaces and tabs, is skipped; a row with fewer fields than the header has empty cells at
+its end, and a row with more is an error. Only an empty cell is missing, and `na_values=`
+names more cells to read as empty ones.
 `skiprows=` passes over lines before the header and `nrows=` stops after so many rows.
 
 Cost: the whole file is held in memory while its columns are built, with 16 bytes for each
@@ -100,12 +100,24 @@ def _record(
         return at
 
 
-def _skip_blank(data: Array[u8, 1], start: int) -> int:
-    """The first byte at or after `start` that does not end a line: blank lines are skipped."""
+def _skip_blank(data: Array[u8, 1], start: int, split: u8) -> int:
+    """Where the first line at or after byte `start` that holds more than spaces and tabs
+    begins: blank lines, and lines of only spaces and tabs, are skipped, as pandas skips
+    them. A space or tab that is the separator `split` is not skipped, so with `sep="\\t"` a
+    line of tabs is a row of empty cells, as in pandas. The end of `data` when no such line
+    is left."""
     at = start
-    while at < len(data) and (data[at] == u8(10) or data[at] == u8(13)):
-        at += 1
-    return at
+    while True:
+        end = at
+        while end < len(data) and data[end] != split:
+            if data[end] != u8(32) and data[end] != u8(9):
+                break
+            end += 1
+        if end >= len(data):
+            return end
+        if data[end] != u8(10) and data[end] != u8(13):
+            return at
+        at = end + 1
 
 
 def _unclosed(path: str, start: int) -> Raises[ValueError, OSError]:
@@ -230,7 +242,7 @@ def csv_cells(
     at = 0
     if checked.startswith("﻿"):
         at = 3
-    at = _skip_blank(data, _skip_lines(data, at, skip))
+    at = _skip_blank(data, _skip_lines(data, at, skip), split)
     if at >= len(data):
         if skip > 0 and len(data) > 0:
             raise ValueError(f"{path}: no columns to read after skipping {skip} lines")
@@ -252,7 +264,7 @@ def csv_cells(
     spellings = [text.encode() for text in missing]
     some = len(spellings) > 0
     row = 0
-    at = _skip_blank(data, at)
+    at = _skip_blank(data, at, split)
     while at < len(data) and row < limit:
         while len(fields) > 0:
             fields.pop()
@@ -275,7 +287,7 @@ def csv_cells(
             else:
                 bounds.append(0)
                 bounds.append(0)
-        at = _skip_blank(data, at)
+        at = _skip_blank(data, at, split)
     return (data, bounds)
 
 
