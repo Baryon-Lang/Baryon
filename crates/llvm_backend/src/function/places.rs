@@ -27,7 +27,7 @@ impl<'db> Function<'_, '_, 'db> {
         }
         let mut ty = self.body.locals[local].ty;
         let mut address = match self.passing[local] {
-            Passing::Slot => format!("%_{local}"),
+            Passing::Slot | Passing::Copied => format!("%_{local}"),
             Passing::Pointer => format!("%a{local}"),
         };
         for (step, projection) in place.projections.iter().enumerate() {

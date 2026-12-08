@@ -142,6 +142,53 @@ def main() -> Raises[None, ConfigError | LimitError]:
     assert_eq!(ran.status.code(), Some(1));
 }
 
+/// An error that ends `main` is freed once it is printed (roadmap 1.9.194, Neon's 1.9.977): its
+/// `str` field, built at run time, was left allocated at the exit. Under Valgrind, where there
+/// is one, nothing is lost.
+#[test]
+fn an_error_that_ends_main_is_freed() {
+    let program = "\
+class Oops(Exception):
+    what: str
+
+
+def risky(n: i64) -> Raises[i64, Oops]:
+    if n > 2:
+        raise Oops(f\"bad {n} of {n * 10}\")
+    return n
+
+
+def main() -> Raises[None, Oops]:
+    print(risky(1))
+    print(risky(3))
+";
+    let directory = package("main_raises_freed", &[("main.byn", program)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let there = Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let ran = if there {
+        Command::new("valgrind")
+            .args([
+                "--quiet",
+                "--error-exitcode=99",
+                "--leak-check=full",
+                "--errors-for-leak-kinds=definite",
+                "--show-leak-kinds=definite",
+            ])
+            .arg(&program)
+            .output()
+            .unwrap()
+    } else {
+        Command::new(&program).output().unwrap()
+    };
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "1\n");
+    assert_eq!(stderr(&ran), "error: Oops(what='bad 3 of 30')\n");
+    assert_eq!(ran.status.code(), Some(1));
+}
+
 /// A panic ends its report with the `.byn` frames that led to it, most recent last, each with
 /// its function and source position, read from the line tables (roadmap 1.12.3). Inlined calls
 /// keep their frames, and the runtime's own frames are left out.
