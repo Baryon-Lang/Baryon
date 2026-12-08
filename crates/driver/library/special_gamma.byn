@@ -450,3 +450,24 @@ def factorial(n: f64, exact: bool = False) -> f64:
     for i in range(2, int(floor(n)) + 1):
         count = count * i
     return float(count)
+
+
+def log_gamma_step(x: f64, e: f64) -> f64:
+    """ln |Γ(x + e)/Γ(x)| for small e with no pole of Γ between: Σ ψ⁽ᵏ⁻¹⁾(y) eᵏ/k! at
+    y = x + N, the first at least 10, less log1p(e/(x + i)) for each step up; else NaN. `hyp2f1`
+    uses it where c − a − b is near a whole number."""
+    total = 0.0
+    y = x
+    while y < 10.0:
+        if e / y <= -1.0:
+            return nan
+        total -= log1p(e / y)
+        y += 1.0
+    power = e
+    for k in range(1, 30):
+        piece = polygamma(k - 1, y) * power
+        total += piece
+        if abs(piece) <= 1.0e-18 * abs(total):
+            break
+        power *= e / (k + 1.0)
+    return total

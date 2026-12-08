@@ -261,8 +261,9 @@ exact for every `n`, never an asymptotic formula: each of its n(1 − d) terms i
 probability formed by Loader's saddle-point method, so `smirnov(1000000, 0.001)` costs about a
 million exponentials. Where 2nd² passes 745, the probability is below exp(−2nd²), which has
 underflowed, so `smirnov` returns 0 at once. Above n = 10¹⁰, where the sum would take minutes,
-`smirnov` and `smirnovi` give NaN; SciPy switches to an asymptotic series there. `owens_t` integrates over at most 12/h,
-where the integrand has fallen below exp(−72) of its peak, with 20 Gauss-Legendre points; above `a`
-= 1 it uses T(h, a) = ½(Q(h) + Q(ah)) − Q(h) Q(ah) − T(ah, 1/a), with Q the normal tail.
+`smirnov` and `smirnovi` give NaN; SciPy switches to an asymptotic series there. `owens_t`
+integrates over at most 12/h, where the integrand has fallen below exp(−72) of its peak, with 20
+Gauss-Legendre points; above `a` = 1 it uses T(h, a) = ½(Q(h) + Q(ah)) − Q(h) Q(ah) − T(ah, 1/a),
+with Q the normal tail.
 
 SciPy is within a ULP on these five; the functions here meet the same rule as the others.

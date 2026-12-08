@@ -164,7 +164,8 @@ def _bgrat(a: f64, b: f64, x: f64, logarithm: f64) -> f64:
             p += (m * b - n) * coefficients[n - m] / factorials[m]
         p = p / n + (b - 1.0) / factorials[n]
         coefficients.append(p)
-        carried = (shifted * (shifted + 1.0) * carried + (u + shifted + 1.0) * power * weight) / four
+        carried = (shifted * (shifted + 1.0) * carried
+                   + (u + shifted + 1.0) * power * weight) / four
         power *= half_square
         shifted += 2.0
         change = scale * p * carried

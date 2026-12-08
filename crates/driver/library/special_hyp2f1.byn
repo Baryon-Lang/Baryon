@@ -22,7 +22,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 from math import exp, expm1, f64x2, fabs, floor, inf, isinf, isnan, log, log1p, nan, pi, pow, sin
 from special_beta import poch
 from special_common import MOST_STEPS, is_integer, is_odd, series_tail
-from special_gamma import factorial, gamma, polygamma, psi, rgamma
+from special_gamma import factorial, gamma, log_gamma_step, psi, rgamma
 
 _EPSILON: Final = 1.0e-17  # where an `f64` series stops
 _WIDE_EPSILON: Final = 1.0e-33  # where a double-double series stops
@@ -196,26 +196,6 @@ def _near_one_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int) -> f64:
     return finite - value
 
 
-def _log_gamma_step(x: f64, e: f64) -> f64:
-    """ln |Γ(x + e)/Γ(x)| for small e with no pole of Γ between: Σ ψ⁽ᵏ⁻¹⁾(y) eᵏ/k! at
-    y = x + N, the first at least 10, less log1p(e/(x + i)) for each step up; else NaN."""
-    total = 0.0
-    y = x
-    while y < 10.0:
-        if e / y <= -1.0:
-            return nan
-        total -= log1p(e / y)
-        y += 1.0
-    power = e
-    for k in range(1, 30):
-        piece = polygamma(k - 1, y) * power
-        total += piece
-        if fabs(piece) <= 0.1 * _EPSILON * fabs(total):
-            break
-        power *= e / (k + 1.0)
-    return total
-
-
 def _near_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int, e: f64) -> f64:
     """F at x = 1 − w for c = a + b + m + e, m a whole number from 0 and e small but not 0:
     DLMF 15.8.4 with the terms of its two parts, which grow as 1/e, joined in pairs. Past the
@@ -236,10 +216,10 @@ def _near_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int, e: f64) -> f64:
             finite += term
     first = _step(a, m + 0.0)
     second = _step(b, m + 0.0)
-    step_first = _log_gamma_step(first, e)
-    step_second = _log_gamma_step(second, e)
-    step_count = _log_gamma_step(m + 1.0, e)
-    step_rest = _log_gamma_step(1.0 - e, e)
+    step_first = log_gamma_step(first, e)
+    step_second = log_gamma_step(second, e)
+    step_count = log_gamma_step(m + 1.0, e)
+    step_rest = log_gamma_step(1.0 - e, e)
     lead = _gamma(c) * _rgamma(a) * _rgamma(b) * (pi * e / sin(pi * e))
     lead *= exp(-step_first - step_second) * pow(w, m + 0.0)
     if m % 2 == 1:
