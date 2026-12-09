@@ -109,9 +109,10 @@ def wrap(line, indent="    ", tail=0):
 def program(subject, imports, lines, raises):
     """The text of one program."""
     signature = "def main() -> Raises[None, ValueError]:" if raises else "def main():"
+    start = "    table = fairhead()\n" if "table" in "".join(lines) else ""
     return (
         HEADER.format(subject=subject, imports=imports)
-        + "\n\n" + signature + "\n"
+        + "\n\n" + signature + "\n" + start
         + "\n".join(wrap(line) for line in lines)
         + '\n    print("done")\n'
     )
@@ -222,11 +223,37 @@ def scales(random):
         u = numpy.hypot(where.x, where.y).to_value(units.km)
         v = where.z.to_value(units.km)
         lines.append(
-            f"pair(convert({numbers(start.jd1, start.jd2)}, {quoted(source)}, {quoted(target)}, "
+            f"pair(convert(table, {numbers(start.jd1, start.jd2)}, {quoted(source)}, "
+            f"{quoted(target)}, "
             f"{numbers(dut[i], elong, u, v)}), {numbers(end.jd1, end.jd2)}, "
             f"{quoted(source + '-' + target)})"
         )
+    for source, target in (("utc", "tdb"), ("tcb", "ut1")):
+        utc = Time(random.uniform(41500.0, 62000.0, 4), format="mjd", scale="utc")
+        moved = getattr(utc, source)
+        start = Time(moved.jd1, moved.jd2, format="jd", scale=source)
+        dut = random.uniform(-0.9, 0.9, 4)
+        start.delta_ut1_utc = dut
+        end = getattr(start, target)
+        lines.append(f"many(Array([{numbers(*start.jd1)}]), "
+                     f"Array([{numbers(*start.jd2)}]), {quoted(source)}, "
+                     f"{quoted(target)}, Array([{numbers(*dut)}]), "
+                     f"Array([{numbers(*end.jd1)}]), Array([{numbers(*end.jd2)}]))")
     return lines
+
+
+MANY = '''
+
+def many(
+    jd1: Array[f64, 1], jd2: Array[f64, 1], source: str, target: str, dut1: Array[f64, 1],
+    want1: Array[f64, 1], want2: Array[f64, 1],
+) -> Raises[None, ErfaError]:
+    """Checks `convert_many` on arrays at the geocentre."""
+    got1, got2 = convert_many(jd1, jd2, source, target, dut1, 0.0, 0.0, 0.0)
+    for i in range(len(want1)):
+        same(got1[i], want1[i], f"{source}-{target} many jd1")
+        same(got2[i], want2[i], f"{source}-{target} many jd2")
+'''
 
 
 def deltas(random):
@@ -256,7 +283,7 @@ def deltas(random):
         d = TimeDelta(day, format="jd")
         for sign, moved in ((1.0, t + d), (-1.0, t - d)):
             moved = getattr(moved, scale)
-            lines.append(f"pair(shift({numbers(t.jd1, t.jd2)}, {quoted(scale)}, "
+            lines.append(f"pair(shift(table, {numbers(t.jd1, t.jd2)}, {quoted(scale)}, "
                          f"{numbers(d.jd1, d.jd2, sign)}, 0.0, 0.0, 0.0, 0.0), "
                          f'{numbers(moved.jd1, moved.jd2)}, "shift {scale}")')
         other_scale = SCALES[(i * 3) % len(SCALES)]
@@ -266,7 +293,7 @@ def deltas(random):
         other = getattr(later, other_scale)
         other = Time(other.jd1, other.jd2, format="jd", scale=other_scale)
         gap = t - other
-        lines.append(f"pair(difference({numbers(t.jd1, t.jd2)}, {quoted(scale)}, "
+        lines.append(f"pair(difference(table, {numbers(t.jd1, t.jd2)}, {quoted(scale)}, "
                      f"{numbers(other.jd1, other.jd2)}, {quoted(other_scale)}, 0.0, 0.0, 0.0, "
                      f'0.0), {numbers(gap.jd1, gap.jd2)}, "{scale} - {other_scale}")')
     for source, target in [("tt", "tcg"), ("tcg", "tt"), ("tai", "tcg"), ("tcg", "tai"),
@@ -321,7 +348,8 @@ def main():
     imports = "from astrobaryon_time_formats import to_iso, to_jd, to_mjd"
     with open(f"{out}/printing.byn", "w") as file:
         file.write(program("writing dates", imports, printing(random), False))
-    imports = ("from erfa import ErfaError\nfrom astrobaryon_time_deltas import difference, "
+    imports = ("from erfa import ErfaError, fairhead\n"
+               "from astrobaryon_time_deltas import difference, "
                "from_delta_jd, from_sec, rescale, shift\n"
                "from astrobaryon_time_deltas import to_delta_jd, to_sec")
     with open(f"{out}/deltas.byn", "w") as file:
@@ -329,10 +357,12 @@ def main():
         signature = "def main() -> Raises[None, ErfaError]:"
         head, tail = text.split("\n\ndef main():")
         file.write(head + RESCALED + "\n\n" + signature + tail)
-    imports = "from erfa import ErfaError\nfrom astrobaryon_time_scales import convert"
+    imports = ("from erfa import ErfaError, fairhead\n"
+               "from astrobaryon_time_scales import convert, convert_many")
     with open(f"{out}/scales.byn", "w") as file:
         text = program("changing scales", imports, scales(random), False)
-        file.write(text.replace("def main():", "def main() -> Raises[None, ErfaError]:"))
+        head, tail = text.split("\n\ndef main():")
+        file.write(head + MANY + "\n\ndef main() -> Raises[None, ErfaError]:" + tail)
 
 
 if __name__ == "__main__":

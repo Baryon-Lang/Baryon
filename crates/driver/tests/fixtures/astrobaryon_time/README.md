@@ -9,7 +9,7 @@ engine's files beside it and expects it to print only `done`.
 | --- | --- |
 | `parsing.byn` | ISO and ISOT text read by the fast and the slow parser, text AstroPy refuses with its message, JD and MJD numbers, and `day_frac` with a factor, a divisor and ties |
 | `printing.byn` | ISO and ISOT text at precisions 0 to 9, leap seconds included, and JD and MJD |
-| `scales.byn` | All 42 ordered pairs of the seven scales, each at a random date and place with a random UT1 − UTC |
+| `scales.byn` | All 42 ordered pairs of the seven scales, each at a random date and place with a random UT1 − UTC, and `convert_many` on arrays |
 | `deltas.byn` | Differences in days and seconds, `Time + TimeDelta` and `Time - TimeDelta` across leap seconds, `Time - Time` between scales, and a difference's change of scale |
 | `record.py` | The script that writes the four programs |
 

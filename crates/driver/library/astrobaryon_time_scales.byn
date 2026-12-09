@@ -2,18 +2,19 @@
 4.2.2.2): AstroPy 8's `Time._set_scale`, step for step, on the routines of `erfa`.
 
 The scales are AstroPy's, in lower case: `"utc"`, `"tai"`, `"tt"`, `"tdb"`, `"tcg"`, `"tcb"`
-and `"ut1"`. A change goes through the same intermediate scales as in AstroPy, its `MULTI_HOPS`, one `erfa` routine
-per step, so the result has AstroPy's bits. Two steps need a number from outside the date: UTC
-and UT1 need UT1 − UTC in seconds, which the caller reads from the Earth orientation table, and
-TT and TDB need TDB − TT, which `delta_tdb_tt` computes as AstroPy does, at the observer's
-place or at the geocentre.
+and `"ut1"`. A change goes through the same intermediate scales as in AstroPy, its
+`MULTI_HOPS`, one `erfa` routine per step, so the result has AstroPy's bits. Two steps need a
+number from outside the date: UTC and UT1 need UT1 − UTC in seconds, which the caller reads
+from the Earth orientation table, and TT and TDB need TDB − TT, which `delta_tdb_tt` computes
+as AstroPy does, at the observer's place or at the geocentre, from `dtdb`'s table, which the
+caller reads once with `erfa.fairhead()`.
 
 AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from erfa import ErfaError, dtdb, taitt, taiutc, tcbtdb, tcgtt, tdbtcb, tdbtt, tttai, tttcg
-from erfa import tttdb, ut1utc, utctai, utcut1
+from erfa import ErfaError, dtdb_with, taitt, taiutc, tcbtdb, tcgtt, tdbtcb, tdbtt, tttai, tttcg
+from erfa import fairhead, tttdb, ut1utc, utctai, utcut1
 from astrobaryon_time_arithmetic import day_frac
 
 def _between(first: str, last: str) -> list[str]:
@@ -65,62 +66,116 @@ def path(source: str, target: str) -> list[str]:
     return reversed_scales
 
 
-def delta_tdb_tt(jd1: f64, jd2: f64, elong: f64, u: f64, v: f64) -> Raises[f64, ErfaError]:
+def delta_tdb_tt(
+    table: Array[f64, 1], jd1: f64, jd2: f64, elong: f64, u: f64, v: f64,
+) -> Raises[f64, ErfaError]:
     """TDB − TT in seconds at the TT or TDB date `jd1 + jd2`, as AstroPy's `_get_delta_tdb_tt`:
     the date is taken as TT and turned into UTC for the time of day, then `dtdb` gives the
     difference at east longitude `elong` in radians, `u` km from the Earth's axis and `v` km
-    north of the equator. All three are 0.0 at the geocentre, AstroPy's default."""
+    north of the equator. All three are 0.0 at the geocentre, AstroPy's default. `table` is
+    `erfa.fairhead()`, read once by the caller."""
     tai1, tai2 = tttai(jd1, jd2)
     utc1, utc2 = taiutc(tai1, tai2)
     whole, ut = day_frac(utc1 - 0.5, utc2)
-    return dtdb(jd1, jd2, ut, elong, u, v)
+    return dtdb_with(table, jd1, jd2, ut, elong, u, v)
 
 
-def step(
-    jd1: f64, jd2: f64, source: str, target: str, dut1: f64, elong: f64, u: f64, v: f64,
-) -> Raises[tuple[f64, f64], ErfaError]:
-    """One step between neighbouring scales, with the `erfa` routine AstroPy calls for it.
-    `dut1` is UT1 − UTC in seconds, used only between UTC and UT1."""
+def _code(source: str, target: str) -> int:
+    """A number for the step from `source` to `target`, so a batch of dates looks the step up
+    once: 0 to 11 in `_apply`'s order, or 12 for TDB to TT."""
     pair = source + "-" + target
-    if pair == "utc-tai":
+    names = [
+        "utc-tai", "tai-utc", "tai-tt", "tt-tai", "tt-tcg", "tcg-tt", "tdb-tcb", "tcb-tdb",
+        "utc-ut1", "ut1-utc", "tt-tdb",
+    ]
+    for index in range(len(names)):
+        if names[index] == pair:
+            return index
+    return 12
+
+
+def _apply(
+    table: Array[f64, 1], code: int, jd1: f64, jd2: f64, dut1: f64, elong: f64, u: f64,
+    v: f64,
+) -> Raises[tuple[f64, f64], ErfaError]:
+    """The step numbered `code` by `_code`, with the `erfa` routine AstroPy calls for it."""
+    if code == 0:
         return utctai(jd1, jd2)
-    if pair == "tai-utc":
+    if code == 1:
         return taiutc(jd1, jd2)
-    if pair == "tai-tt":
+    if code == 2:
         return taitt(jd1, jd2)
-    if pair == "tt-tai":
+    if code == 3:
         return tttai(jd1, jd2)
-    if pair == "tt-tcg":
+    if code == 4:
         return tttcg(jd1, jd2)
-    if pair == "tcg-tt":
+    if code == 5:
         return tcgtt(jd1, jd2)
-    if pair == "tdb-tcb":
+    if code == 6:
         return tdbtcb(jd1, jd2)
-    if pair == "tcb-tdb":
+    if code == 7:
         return tcbtdb(jd1, jd2)
-    if pair == "utc-ut1":
+    if code == 8:
         return utcut1(jd1, jd2, dut1)
-    if pair == "ut1-utc":
+    if code == 9:
         return ut1utc(jd1, jd2, dut1)
-    if pair == "tt-tdb":
-        return tttdb(jd1, jd2, delta_tdb_tt(jd1, jd2, elong, u, v))
-    return tdbtt(jd1, jd2, delta_tdb_tt(jd1, jd2, elong, u, v))
+    if code == 10:
+        return tttdb(jd1, jd2, delta_tdb_tt(table, jd1, jd2, elong, u, v))
+    return tdbtt(jd1, jd2, delta_tdb_tt(table, jd1, jd2, elong, u, v))
+
+
+def steps(source: str, target: str) -> list[int]:
+    """The steps from `source` to `target`, in AstroPy's order, as `_code` numbers them; none
+    when the two are the same scale."""
+    codes: list[int] = []
+    if source == target:
+        return codes
+    scales = path(source, target)
+    for index in range(1, len(scales)):
+        codes.append(_code(scales[index - 1], scales[index]))
+    return codes
+
+
+def along(
+    table: Array[f64, 1], codes: list[int], jd1: f64, jd2: f64, dut1: f64, elong: f64, u: f64,
+    v: f64,
+) -> Raises[tuple[f64, f64], ErfaError]:
+    """The date `jd1 + jd2` taken through the steps `codes` from `steps`, then split by
+    `day_frac`: `convert` with the path already found. Unchanged for no steps."""
+    if len(codes) == 0:
+        return (jd1, jd2)
+    a = jd1
+    b = jd2
+    for code in codes:
+        a, b = _apply(table, code, a, b, dut1, elong, u, v)
+    return day_frac(a, b)
 
 
 def convert(
-    jd1: f64, jd2: f64, source: str, target: str, dut1: f64, elong: f64, u: f64, v: f64,
+    table: Array[f64, 1], jd1: f64, jd2: f64, source: str, target: str, dut1: f64, elong: f64,
+    u: f64, v: f64,
 ) -> Raises[tuple[f64, f64], ErfaError]:
     """The date `jd1 + jd2` in scale `source` as the same instant in scale `target`, split by
     `day_frac`, as AstroPy's `Time._set_scale`. `dut1` is UT1 − UTC in seconds, read for the
     date as AstroPy reads it; it is used only when the path passes between UTC and UT1. The
-    observer is at `elong`, `u` and `v`, as `delta_tdb_tt` says."""
-    if source == target:
-        return (jd1, jd2)
-    scales = path(source, target)
-    a = jd1
-    b = jd2
-    index = 1
-    while index < len(scales):
-        a, b = step(a, b, scales[index - 1], scales[index], dut1, elong, u, v)
-        index += 1
-    return day_frac(a, b)
+    observer is at `elong`, `u` and `v`, and `table` is `erfa.fairhead()`, as `delta_tdb_tt`
+    says."""
+    return along(table, steps(source, target), jd1, jd2, dut1, elong, u, v)
+
+
+def convert_many(
+    jd1: Array[f64, 1], jd2: Array[f64, 1], source: str, target: str, dut1: Array[f64, 1],
+    elong: f64, u: f64, v: f64,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ErfaError]:
+    """`convert` for every date of `jd1` and `jd2`, with `dut1[i]` for date `i`, finding the
+    path and reading `dtdb`'s table once for them all; the arrays have one length."""
+    table = fairhead()
+    codes = steps(source, target)
+    n = len(jd1)
+    out1: Array[f64, 1] = Array.zeros(n)
+    out2: Array[f64, 1] = Array.zeros(n)
+    for i in range(n):
+        a, b = along(table, codes, jd1[i], jd2[i], dut1[i], elong, u, v)
+        out1[i] = a
+        out2[i] = b
+    return (out1, out2)
