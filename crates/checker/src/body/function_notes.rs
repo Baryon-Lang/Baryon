@@ -1,4 +1,5 @@
-//! Notes for type mismatches between function types that print alike (issue #929). Each
+//! Diagnostics about function values: notes for type mismatches between function types that
+//! print alike (issue #929), and errors for showing or comparing a function (issue #928). Each
 //! module-level function's name is a type of its own, `TypeKind::Function`, which diagnostics
 //! show as its signature, so `[sq, cube]` reported "found `Callable[[f64], f64]` and
 //! `Callable[[f64], f64]`". The note names the functions and says why they differ: which
@@ -6,6 +7,7 @@
 //! only as a parameter's whole type (decision 0026).
 
 use super::Body;
+use syntax::NodeId;
 use types::{Type, TypeKind};
 
 impl<'db> Body<'db> {
@@ -76,6 +78,63 @@ impl<'db> Body<'db> {
                 .or_else(|| self.differing_function(*first, *second, false)),
             _ => None,
         }
+    }
+
+    /// Reports `node`, a value of type `ty` that `print` or an f-string shows, when it holds
+    /// something whose text is not built yet: a `Path` inside another value, a text array
+    /// inside another value, or a function.
+    pub(super) fn shown(&mut self, node: NodeId, ty: Type<'db>) {
+        self.shows_no_path(node, ty);
+        self.shows_no_text_array(node, ty);
+        self.shows_no_function(node, ty);
+    }
+
+    /// `str(value)`, with `value` the node `node` of type `ty`: a `str`, after reporting a
+    /// function, whose text is not built yet.
+    pub(super) fn text_of(&mut self, node: NodeId, ty: Type<'db>) -> Type<'db> {
+        self.shows_no_function(node, ty);
+        Type::new(self.db, TypeKind::Str)
+    }
+
+    /// Reports `node`, a value of type `ty` that `print`, `str` or an f-string shows, when it is
+    /// or holds a function (issue #928). A function's text is not built, and it printed
+    /// `None`; Python prints `<function sq at 0x...>`.
+    pub(super) fn shows_no_function(&mut self, node: NodeId, ty: Type<'db>) {
+        if super::relations::holds_function(self.db, ty) {
+            self.lowerer.error(
+                node,
+                "a function cannot be shown yet",
+                "a function",
+                Some(
+                    "a function has no text yet (decision 0026); show what it computes, or its \
+                     name as text",
+                ),
+            );
+        }
+    }
+
+    /// Reports `node`, a comparison by `symbol` of `left` and `right`, when either is or holds
+    /// a function, and returns whether it did (issue #928). Which function a name holds is known
+    /// when compiling (decision 0026), so there is nothing to compare at run time, and the
+    /// backend could not build it.
+    pub(super) fn compares_no_function(
+        &mut self,
+        node: NodeId,
+        symbol: &str,
+        (left, right): (Type<'db>, Type<'db>),
+    ) -> bool {
+        let holds = |ty| super::relations::holds_function(self.db, ty);
+        if !holds(left) && !holds(right) {
+            return false;
+        }
+        let message = format!("`{symbol}` cannot compare functions yet");
+        self.lowerer.error(
+            node,
+            &message,
+            "a function",
+            Some("which function a name holds is known when compiling (decision 0026)"),
+        );
+        true
     }
 
     /// The name of the module-level function `item`, as its `def` writes it.
