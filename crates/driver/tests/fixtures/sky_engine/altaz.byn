@@ -1,0 +1,53 @@
+"""Four places from their longitude, latitude and height, and ICRS to AltAz there at 48 UTC
+times, without refraction and with it, and the airmass, checked to the bit against
+`frames_altaz.txt`, which AstroPy 8.0.2 wrote with the release's Earth orientation table.
+Prints `done`, or each value that differs."""
+
+from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG
+from astrobaryon_frames_dated import icrs_to_altaz, instant, observer_astrom, refraction, secz
+from astrobaryon_frames_dated import site
+from erfa import ErfaError
+from iers import IERS_A, IERSRangeError
+
+
+def differs(name: str, got: f64, want: f64) -> int:
+    """1 and a line naming the value when `got` is not `want`; 0 when it is."""
+    if got == want:
+        return 0
+    print(f"{name}: {got}, want {want}")
+    return 1
+
+
+def main() -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:
+    table = IERS_A.open()
+    refa, refb = refraction(1013.25, 10.0, 0.5, 0.55)
+    wrong = 0
+    rows = 0
+    with open("frames_altaz.txt") as cases:
+        for line in cases:
+            if line.startswith("#"):
+                continue
+            fields = line.strip().split(" ")
+            v: list[f64] = []
+            for field in fields[1:]:
+                v.append(float(field))
+            place = site(v[0], v[1], v[2])
+            wrong += differs(f"{fields[0]} x", place.x, v[3])
+            wrong += differs(f"{fields[0]} y", place.y, v[4])
+            wrong += differs(f"{fields[0]} z", place.z, v[5])
+            ra = v[6] * DEG_TO_RAD
+            dec = v[7] * DEG_TO_RAD
+            xp, yp = table.pm_xy(v[8], v[9])
+            when = instant(v[8], v[9], table.ut1_utc(v[8], v[9]), xp, yp)
+            az, alt = icrs_to_altaz(ra, dec, observer_astrom(when, place, 0.0, 0.0))
+            wrong += differs("az", az * RAD_TO_DEG, v[10])
+            wrong += differs("alt", alt * RAD_TO_DEG, v[11])
+            wrong += differs("secz", secz(alt), v[14])
+            az, alt = icrs_to_altaz(ra, dec, observer_astrom(when, place, refa, refb))
+            wrong += differs("refracted az", az * RAD_TO_DEG, v[12])
+            wrong += differs("refracted alt", alt * RAD_TO_DEG, v[13])
+            rows += 1
+    if rows == 192 and wrong == 0:
+        print("done")
+    else:
+        print(f"{rows} rows, {wrong} wrong")

@@ -1,0 +1,199 @@
+"""The engine of AstroBaryon's sky coordinates (roadmap 4.2.4.2): the frames whose orientation
+is fixed or set by an equinox, ICRS, FK5, Galactic and the barycentric mean ecliptic, and the
+rotations between them, each in AstroPy 8's order of operations so a result has AstroPy's bits.
+
+A direction is a longitude and a latitude in radians. A transform turns it into a unit vector
+with `s2c`, multiplies it by the transform's rotation matrix with `rxp`, turns it back with
+`c2s` and brings the longitude into 0 to 2π the way AstroPy's `Longitude` does. A path of two
+transforms, such as ICRS to Galactic through FK5, does that twice, as AstroPy does; multiplying
+the two matrices first would change the last bits.
+
+A rotation matrix is built from smaller ones with `matmul`, which forms each element as NumPy's
+`@` does on x86_64 Linux, where AstroPy's reference values were recorded: two fused
+multiply-adds per element. NumPy elsewhere may round differently in the last bit.
+
+Equinoxes are two-part Julian dates in TT. The public `SkyCoord` and frame classes will wrap
+this file; until then no program can import it.
+"""
+
+from math import atan2, copysign, cos, fma, fmod, hypot, sin
+
+from erfa import Mat3, bp06, c2s, ecm06, rxp, s2c, tr
+
+DEG_TO_RAD: Final = 0.017453292519943295  # AstroPy's degree to radian factor, π / 180
+RAD_TO_DEG: Final = 57.29577951308232  # AstroPy's radian to degree factor, 180 / π
+FULL_TURN: Final = 6.283185307179586  # 360 degrees in radians, as AstroPy converts it
+J2000_TT1: Final = 2451545.0  # J2000.0 in TT, AstroPy's `EQUINOX_J2000`, first part
+J2000_TT2: Final = 0.0  # J2000.0 in TT, second part
+
+GALACTIC_LON0: Final = 122.9319185680026  # Galactic longitude of the north celestial pole, deg
+GALACTIC_POLE_RA: Final = 192.8594812065348  # FK5 J2000 right ascension of the Galactic pole
+GALACTIC_POLE_DEC: Final = 27.12825118085622  # FK5 J2000 declination of the Galactic pole
+
+
+def rotation_matrix(degrees: f64, axis: int) -> Mat3:
+    """The matrix of a rotation by `degrees` about axis 0 (x), 1 (y) or 2 (z), laid out as
+    AstroPy's `rotation_matrix(angle, axis)`: it turns the frame, not the vector."""
+    return rotation_matrix_radians(degrees * DEG_TO_RAD, axis)
+
+
+def rotation_matrix_radians(angle: f64, axis: int) -> Mat3:
+    """`rotation_matrix` for an angle already in radians, which AstroPy uses as it is."""
+    s = sin(angle)
+    c = cos(angle)
+    first = (axis + 1) % 3
+    second = (axis + 2) % 3
+    result = Mat3.zeros()
+    result[axis, axis] = 1.0
+    result[first, first] = c
+    result[first, second] = s
+    result[second, first] = -s
+    result[second, second] = c
+    return result
+
+
+def matmul(a: Mat3, b: Mat3) -> Mat3:
+    """The product a b, each element `fma(a[i,2], b[2,j], fma(a[i,1], b[1,j], a[i,0] b[0,j]))`,
+    NumPy's `a @ b` for 3×3 matrices on x86_64."""
+    result = Mat3.zeros()
+    for i in range(3):
+        for j in range(3):
+            first = a[i, 0] * b[0, j]
+            result[i, j] = fma(a[i, 2], b[2, j], fma(a[i, 1], b[1, j], first))
+    return result
+
+
+def _floor(x: f64) -> f64:
+    """The largest whole number not above `x`, as an `f64`, for any `x`: `math.floor` gives an
+    `int`, which cannot hold every float."""
+    whole = x - fmod(x, 1.0)
+    if whole > x:
+        whole -= 1.0
+    return whole
+
+
+def floor_divide(a: f64, b: f64) -> f64:
+    """`a // b` for floats as NumPy computes it, from `fmod`, which can differ in the last
+    place from `floor(a / b)`."""
+    if b == 0.0:
+        return a / b
+    remainder = fmod(a, b)
+    quotient = (a - remainder) / b
+    if remainder != 0.0 and (b < 0.0) != (remainder < 0.0):
+        quotient -= 1.0
+    if quotient == 0.0:
+        return copysign(0.0, a / b)
+    whole = _floor(quotient)
+    if quotient - whole > 0.5:
+        whole += 1.0
+    return whole
+
+
+def wrap_angle(angle: f64, wrap_at: f64, full_turn: f64) -> f64:
+    """`angle` brought into `wrap_at - full_turn` ≤ angle < `wrap_at`, all three in one unit,
+    as AstroPy's `Angle.wrap_at`: whole turns taken off, then one more turn for a rounding at
+    either end. An angle already in range is returned as it is."""
+    low = wrap_at - full_turn
+    if angle >= low and angle < wrap_at:
+        return angle
+    wrapped = angle - floor_divide(angle - low, full_turn) * full_turn
+    if wrapped >= wrap_at:
+        wrapped -= full_turn
+    if wrapped < low:
+        wrapped += full_turn
+    return wrapped
+
+
+def wrap_longitude(angle: f64) -> f64:
+    """`angle`, in radians, brought into 0 ≤ angle < 2π, as AstroPy's `Longitude` does."""
+    return wrap_angle(angle, FULL_TURN, FULL_TURN)
+
+
+def rotate(matrix: Mat3, lon: f64, lat: f64) -> tuple[f64, f64]:
+    """The direction at longitude `lon` and latitude `lat`, in radians, seen in the frame
+    `matrix` rotates into: `(lon, lat)` in radians, the longitude in 0 to 2π."""
+    theta, phi = c2s(rxp(matrix, s2c(lon, lat)))
+    return (wrap_longitude(theta), phi)
+
+
+def precession_matrix(old1: f64, old2: f64, new1: f64, new2: f64) -> Mat3:
+    """FK5's precession from the equinox `old1 + old2` to `new1 + new2`, both TT, through J2000
+    with IAU 2006 precession and no frame bias, as AstroPy's `FK5._precession_matrix`."""
+    to_new = bp06(new1, new2)[1]
+    from_old = tr(bp06(old1, old2)[1])
+    return matmul(to_new, from_old)
+
+
+def icrs_to_fk5_j2000() -> Mat3:
+    """The frame bias from ICRS to FK5 J2000, USNO circular 179's B matrix, as AstroPy builds
+    it from three small rotations, in degrees."""
+    eta0 = -19.9 / 3600000.0
+    xi0 = 9.1 / 3600000.0
+    da0 = -22.9 / 3600000.0
+    turned = matmul(rotation_matrix(-eta0, 0), rotation_matrix(xi0, 1))
+    return matmul(turned, rotation_matrix(da0, 2))
+
+
+def icrs_to_fk5(equinox1: f64, equinox2: f64) -> Mat3:
+    """The rotation from ICRS to FK5 at the equinox `equinox1 + equinox2` (TT)."""
+    precession = precession_matrix(J2000_TT1, J2000_TT2, equinox1, equinox2)
+    return matmul(precession, icrs_to_fk5_j2000())
+
+
+def fk5_to_icrs(equinox1: f64, equinox2: f64) -> Mat3:
+    """The rotation from FK5 at the equinox `equinox1 + equinox2` (TT) to ICRS."""
+    precession = precession_matrix(equinox1, equinox2, J2000_TT1, J2000_TT2)
+    return matmul(tr(icrs_to_fk5_j2000()), precession)
+
+
+def fk5_to_galactic(equinox1: f64, equinox2: f64) -> Mat3:
+    """The rotation from FK5 at the equinox `equinox1 + equinox2` (TT) to Galactic: precession
+    to J2000, then the IAU 1958 Galactic system's three angles."""
+    node = rotation_matrix(180.0 - GALACTIC_LON0, 2)
+    pole = matmul(node, rotation_matrix(90.0 - GALACTIC_POLE_DEC, 1))
+    galactic = matmul(pole, rotation_matrix(GALACTIC_POLE_RA, 2))
+    return matmul(galactic, precession_matrix(equinox1, equinox2, J2000_TT1, J2000_TT2))
+
+
+def galactic_to_fk5(equinox1: f64, equinox2: f64) -> Mat3:
+    """The rotation from Galactic to FK5 at the equinox `equinox1 + equinox2` (TT)."""
+    return tr(fk5_to_galactic(equinox1, equinox2))
+
+
+def icrs_to_mean_ecliptic(equinox1: f64, equinox2: f64) -> Mat3:
+    """The rotation from ICRS to the barycentric mean ecliptic and equinox of `equinox1 +
+    equinox2` (TT): IAU 2006 precession without nutation, ERFA's `ecm06`, as AstroPy."""
+    return ecm06(equinox1, equinox2)
+
+
+def mean_ecliptic_to_icrs(equinox1: f64, equinox2: f64) -> Mat3:
+    """The rotation from the barycentric mean ecliptic of `equinox1 + equinox2` (TT) to ICRS."""
+    return tr(ecm06(equinox1, equinox2))
+
+
+def separation(lon1: f64, lat1: f64, lon2: f64, lat2: f64) -> f64:
+    """The angle between two directions, all in degrees, by Vincenty's formula, which keeps its
+    precision at every distance, as AstroPy's `separation`. The longitudes are subtracted in
+    degrees before the change to radians, as AstroPy does."""
+    difference = (lon2 - lon1) * DEG_TO_RAD
+    sin_lon = sin(difference)
+    cos_lon = cos(difference)
+    sin_lat1 = sin(lat1 * DEG_TO_RAD)
+    sin_lat2 = sin(lat2 * DEG_TO_RAD)
+    cos_lat1 = cos(lat1 * DEG_TO_RAD)
+    cos_lat2 = cos(lat2 * DEG_TO_RAD)
+    across = cos_lat2 * sin_lon
+    along = cos_lat1 * sin_lat2 - sin_lat1 * cos_lat2 * cos_lon
+    toward = sin_lat1 * sin_lat2 + cos_lat1 * cos_lat2 * cos_lon
+    return atan2(hypot(across, along), toward) * RAD_TO_DEG
+
+
+def position_angle(lon1: f64, lat1: f64, lon2: f64, lat2: f64) -> f64:
+    """The direction from the first place to the second, east of north, in degrees from 0 to
+    360, all in degrees, as AstroPy's `position_angle`."""
+    difference = (lon2 - lon1) * DEG_TO_RAD
+    cos_lat2 = cos(lat2 * DEG_TO_RAD)
+    x = sin(lat2 * DEG_TO_RAD) * cos(lat1 * DEG_TO_RAD)
+    x = x - cos_lat2 * sin(lat1 * DEG_TO_RAD) * cos(difference)
+    y = sin(difference) * cos_lat2
+    return wrap_longitude(atan2(y, x)) * RAD_TO_DEG
