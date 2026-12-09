@@ -9,6 +9,49 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
+  group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
+  ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).
+- Fixed: `T | None` where a call fixes `T` to a union with `None` among its members, as
+  `some(hit)` with `hit: Wall | Side | None`, is reported as not built yet, as an optional of
+  an optional is; a `None` inside failed `is None` and `== None` (roadmap 1.9.302).
+- Fixed: an `Array[T, 1]` made in a function bounded `[T: Copy]` when a call fixes `T` to a
+  tuple or an optional, as `filled((1, 2.5), 3)`, is reported as not built yet. Written, an
+  array of either is refused, and the optional one was not the array with missing values, so
+  passing or printing it failed with messages naming the same type twice (roadmap 1.9.277).
+- Security: serde, serde_core and serde_derive move off the yanked 1.0.229 to 1.0.230. Baryon
+  uses serde in its language server and build tools, not in compiled programs (roadmap 1.9.303).
+- Fixed: `iv`, `ive`, `jv`, `jve`, their derivatives and the spherical forms at a large order
+  far above x gave a value 1e500 too large where the true one underflows, such as
+  `iv(1200.0, 378.0)`, 5.2e68 for 0, and `iv` was ∞ at an x past 745 with a larger order
+  ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.285).
+- Fixed: `kv`, `kvp` and `spherical_kn` at a large order lost digits from x = 708 and gave 0
+  from 745, and `kn` gave ∞, where K fits an `f64`: `kv(2200.0, 1450.5618125954138)` is
+  18775.796840586 ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap
+  1.9.292).
+- Fixed: `betainc`, `betaincc`, `betaincinv`, `fdtr`, `bdtr` and `nbdtr` with both
+  shapes huge were wrong by up to 100%, such as `betainc(1e9, 1e12, x)` at the mean, 0.987
+  for 0.5000042 ([Gamma and beta functions](docs/reference/special-gamma-functions.md),
+  roadmap 1.9.286).
+- Fixed: `binom(n, k)` is 0 where k + 1 or n − k + 1 is 0 or a negative whole number; it was
+  NaN at `binom(5.0, 7.0)` and `binom(5.5, -2.0)` and 6.5e85 at `binom(-61.75, 1061.25)`.
+  `binom(99.5, 5000.0)` is 1.46e-215, where it was 0, and `binom(0.0, 2.0)` is +0.0
+  ([Helpers](docs/reference/special-integrals-and-polynomials.md), roadmap 1.9.290, 1.9.291
+  and 1.9.299).
+- Fixed: `poch(z, m)` at a whole z of 0 or less and a whole m past 64 in size gave NaN, such
+  as `poch(-96.0, 85.0)`, −2.48e142; `polygamma(n, x)` at a negative subnormal x gave NaN for
+  ∞ ([Gamma and beta functions](docs/reference/special-gamma-functions.md), roadmap 1.9.295
+  and 1.9.296).
+- Fixed: `eval_chebyu` and `eval_hermitenorm` gave NaN where their value is past the `f64`
+  range, such as `eval_chebyu(28, 1.0e80)`, ∞
+  ([Orthogonal polynomials](docs/reference/special-integrals-and-polynomials.md), roadmap
+  1.9.293).
+- Fixed: two fields, methods or enum members of one name in a class are an error naming the
+  name twice, as two top-level definitions of one name are; two methods of one name stopped in
+  clang with a message calling it a bug in baryon (roadmap 1.9.300).
+- Fixed: a comprehension whose target stores into the dict its clause goes over, as
+  `[key for key, counts[key + 1] in counts.items()]`, is refused as the same `for` statement is;
+  it built and grew the dict on every pass, so it never ended (roadmap 1.9.301).
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).
@@ -26,6 +69,14 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   context names, with every fixed-size column type, `TSCAL` and `TZERO` scaling, and missing
   values from `TNULL`, NaN, empty text and logical 0 as AstroPy's `Table.read` masks them
   ([FITS binary tables](docs/reference/fits-tables.md), decision 0079, roadmap 4.2.5.1).
+- Fixed: a struct that holds itself drops in Python's order again: its `__del__` on the whole
+  value, then its fields in declared order, a link's whole chain where the link is declared. The
+  looped drop had dropped every other field first, and a struct held by value inside it ran its
+  `__del__` with its links already `None` ([Structs](docs/reference/structs.md), roadmap 1.9.281
+  and 1.9.283).
+- Fixed: a chain whose link sits in a union member or a `T | None` held by value, such as an
+  expression tree, is freed in a loop; it overflowed the stack from 20,000 links
+  ([Structs](docs/reference/structs.md), roadmap 1.9.282).
 - Fixed: a tree of `T | None` links of any shape is freed in a loop; one whose long branch was
   not its last link field, such as a left spine with a leaf on every right, overflowed the stack
   from 200,000 nodes ([Structs](docs/reference/structs.md), roadmap 1.9.279).
