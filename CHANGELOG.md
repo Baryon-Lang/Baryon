@@ -16,6 +16,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a list, dict or tuple written where a `T | None` is expected is typed as a `T`, so
   `t: tuple[i64, f64] | None = (1, 2)` and `tags: list[str] | None = []` build
   ([Collection types](docs/reference/collection-types.md#optional-values), roadmap 1.9.306).
+- Fixed: an error caught by `except E as e:` is dropped at the end of its block, where Python
+  deletes `e`, so its `__del__` runs there; it was dropped at the end of the function. A list's
+  and a tuple's items are dropped first to last, which the reference now says
+  ([Values and references](docs/reference/values-and-references.md), roadmap 1.9.307).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).

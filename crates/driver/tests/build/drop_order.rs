@@ -178,3 +178,82 @@ def main():
     unions(1000000)
     tuples(1000000)
 ";
+
+/// An error caught by `except E as e:` is dropped at the end of its block, where Python deletes
+/// `e` (roadmap 1.9.307, card 151), and also when the block returns; a block that moves it out
+/// leaves nothing to drop. Before, it was dropped at the end of the function. List and tuple
+/// items drop first to last, as the reference documents, and locals last declared first.
+/// Under Valgrind.
+#[test]
+fn a_caught_error_drops_at_the_end_of_its_block() {
+    let directory = package("caught-drop", &[("main.byn", CAUGHT)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = checked(&executable).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "caught\nLog 9\nafter the block\ncaught in a return\nLog 8\nreturned\nkept\nLog 0\n\
+         after the kept block\nend of kept\nLog 7\nLog 4\nLog 5\nLog 1\nLog 2\n"
+    );
+}
+
+/// The program of [`a_caught_error_drops_at_the_end_of_its_block`].
+const CAUGHT: &str = "\
+class Log(Struct):
+    n: i64
+
+    def __del__(self: InOut[Self]):
+        print(\"Log\", self.n)
+
+
+class Failed(Exception):
+    log: Log
+
+
+def fail(n: i64) -> Raises[i64, Failed]:
+    raise Failed(Log(n))
+
+
+def caught():
+    try:
+        fail(9)
+    except Failed as e:
+        print(\"caught\")
+    print(\"after the block\")
+
+
+def returns() -> i64:
+    try:
+        fail(8)
+    except Failed as e:
+        print(\"caught in a return\")
+        return 1
+    return 0
+
+
+def kept():
+    keep = Log(0)
+    try:
+        fail(7)
+    except Failed as e:
+        print(\"kept\")
+        keep = e.log
+    print(\"after the kept block\")
+    keep.n = 7
+    print(\"end of kept\")
+
+
+def items():
+    xs = [Log(1), Log(2)]
+    t = (Log(4), Log(5))
+
+
+def main():
+    caught()
+    returns()
+    print(\"returned\")
+    kept()
+    items()
+";
