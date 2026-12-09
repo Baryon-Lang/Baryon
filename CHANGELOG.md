@@ -13,6 +13,20 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   it added them in 64 bits, which wrapped in a release build and panicked in a debug one for
   nanosecond timestamps ([Array methods](docs/reference/array-methods.md#means-and-variances),
   roadmap 1.9.229).
+- Fixed: `obl_rad2` below ξ = 1 at c from about 50 to 400 was off by up to 1e115; its Bessel
+  series now counts only where it meets the Wronskian, and a second kind that misses it is NaN
+  ([Spheroidal wave functions](docs/reference/special-wave-functions.md#radial-functions),
+  roadmap 1.9.233).
+- Fixed: `smirnov` and `smirnovi` take milliseconds at any n up to 10¹⁵, where they took
+  seconds from n = 10⁸ and gave NaN past 10¹⁰
+  ([Gamma and error functions](docs/reference/special-gamma-functions.md), roadmap 1.9.243).
+- Fixed: `elliprj` with an argument past 1e205, or a principal value past 1e100, gave NaN or ∞
+  ([Special integrals](docs/reference/special-integrals-and-polynomials.md), roadmap 1.9.244).
+- Fixed: `hyp0f1(b, x)` grew past its size at x below −1e15, to 9e133 for a cosine at −1e300
+  ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap 1.9.245).
+- Fixed: `polygamma` at a negative x lost its digits, up to every one at a half number for an
+  even order, as SciPy's does ([Gamma functions](docs/reference/special-gamma-functions.md),
+  roadmap 1.9.246).
 - Fixed: special functions keep their digits where the pre-tag re-scan against mpmath found
   them lost. `betainc` and the distribution functions built on it with one shape past 1e6 and
   the other below 10; `gammainc` and its followers from a = 1e7; `beta`, `betaln` and

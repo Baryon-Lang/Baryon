@@ -1,5 +1,5 @@
 //! `special` against mpmath at the arguments the pre-tag re-scan found wrong (findings P18 to
-//! P24 and P26, roadmap 1.9.226 to 1.9.234): wrong values at arguments a program could
+//! P26, roadmap 1.9.226 to 1.9.234): wrong values at arguments a program could
 //! reasonably pass. Each true value is mpmath's at 40 digits, or `SciPy`'s where mpmath does not
 //! converge (the incomplete gamma function at a shape past 1e10); each test fails without its
 //! fix. The extreme-argument findings are in `special_rescan_ends`.
@@ -194,6 +194,90 @@ def main():
             (0.100_000_000_040_500_04, 1e-14),
             (0.100_000_000_000_404_98, 1e-14),
             (-0.099_999_999_999_394_98, 1e-14),
+        ],
+    )
+}
+
+/// `obl_rad2` at c from about 50 to 400 below ξ = 1 (roadmap 1.9.233): the Bessel series of the
+/// second kind was summed at ξ itself, where its terms fall until the last coefficient kept and
+/// so looked settled, and `obl_rad2(1, 2, 250, 0.5)` was −7.4e72 where it is 7.8e-5. The true
+/// values are this module's own, carried inward by the radial equation from ξ = 3, where the
+/// series converges; they meet the Wronskian to 1e-15.
+#[test]
+fn obl_rad2_inside_one_at_a_large_c() -> io::Result<()> {
+    let program = "\
+from special import obl_rad2
+
+
+def main():
+    print(obl_rad2(0.0, 7.0, 129.76713800446586, 0.02323533765779658)[0])
+    print(obl_rad2(10.0, 19.0, 200.0, 0.5)[0])
+    print(obl_rad2(1.0, 2.0, 250.0, 0.5)[0])
+";
+    matches(
+        "special-rescan-obl-rad2",
+        program,
+        &[
+            (0.007_589_779_855_751_547, 1e-10),
+            (0.004_647_347_978_099_539, 1e-10),
+            (7.830_575_561_835_886e-5, 1e-10),
+        ],
+    )
+}
+
+/// `hyp0f1(b, x)` at a huge negative x (roadmap 1.9.245): the rounding δ of 2√|x| was put back by
+/// the step J + δ J′, and past |x| = 10¹⁵ δ is not small, so `hyp0f1(0.5, -1e34)`, which is
+/// cos(2√|x|), was 5.05 and at −1e300 it was 9e133. True values are mpmath's at 400 digits.
+#[test]
+fn hyp0f1_at_a_huge_negative_x() -> io::Result<()> {
+    let program = "\
+from special import hyp0f1
+
+
+def main():
+    print(hyp0f1(0.5, -1e20))
+    print(hyp0f1(0.5, -1e34))
+    print(hyp0f1(2.5, -1e34))
+    print(hyp0f1(1.5, -1e40))
+";
+    matches(
+        "special-rescan-hyp0f1-far",
+        program,
+        &[
+            (0.524_675_751_006_750_8, 1e-14),
+            (-0.233_931_969_826_624_6, 1e-14),
+            (1.754_489_773_699_684_6e-35, 1e-14),
+            (4.970_717_090_880_180_6e-21, 1e-13),
+        ],
+    )
+}
+
+/// `polygamma(n, x)` of an even order at a negative half number (roadmap 1.9.246): ζ(n + 1, x)
+/// there sums terms of both signs near 2ⁿ⁺¹ to a value up to 10⁴⁰ times smaller, so
+/// `polygamma(4, -1000.5)` was 0.7% off, and `polygamma(20, -126.5)` 10³³ times too large. True
+/// values are mpmath's at 150 digits (at 60 it is itself wrong at `polygamma(20, -355.5)`).
+#[test]
+fn polygamma_at_a_negative_half_number() -> io::Result<()> {
+    let program = "\
+from special import polygamma
+
+
+def main():
+    print(polygamma(4, -1000.5))
+    print(polygamma(2, -27231.5))
+    print(polygamma(20, -126.5))
+    print(polygamma(4, -1000.5000001))
+    print(polygamma(3, -2.25))
+";
+    matches(
+        "special-rescan-polygamma-reflected",
+        program,
+        &[
+            (-5.976_054_910_111_02e-12, 1e-14),
+            (-1.348_468_863_852_416_6e-9, 1e-14),
+            (-1.019_880_215_452_565_5e-25, 1e-14),
+            (-0.001_538_222_187_186_306_4, 1e-14),
+            (1_558.455_023_188_714_3, 1e-14),
         ],
     )
 }

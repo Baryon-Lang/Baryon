@@ -18,6 +18,10 @@ from math import inf, isinf, isnan, nan, sqrt
 _RF_SPREAD: Final = 386.8  # (3e-16)^(-1/6), rounded up
 _RD_SPREAD: Final = 584.8  # (2.5e-17)^(-1/6), rounded up
 _RC_SPREAD: Final = 87.2  # (3e-16)^(-1/8), rounded up
+_FOUR_200: Final = 2.5822498780869086e120  # 4^200 = 2^400
+_QUARTER_200: Final = 3.8725919148493183e-121  # 4^(-200)
+_EIGHT_200: Final = 4.149515568880993e180  # 8^200 = (4^200)^(3/2)
+_EIGHTH_200: Final = 2.409919865102884e-181  # 8^(-200)
 
 
 def carlson_rf(x: f64, y: f64, z: f64) -> f64:
@@ -294,6 +298,16 @@ def elliprj(x: f64, y: f64, z: f64, p: f64) -> f64:
         return inf
     if _any_infinite(x, y, z) or isinf(p):
         return 0.0
+    largest = max(max(x, y), max(z, abs(p)))
+    if largest > 1.0e100 or largest < 1.0e-100:
+        # R_J(λx, λy, λz, λp) = λ^(−3/2) R_J(x, y, z, p), and with λ = 4^(∓200) every product is
+        # exact. Past 1e205 the closing mean^(3/2) overflowed and gave NaN, past 1e100 the
+        # principal value's product x y z overflows, and below 1e-100 the product d of three
+        # sums underflows (roadmap 1.9.244).
+        if largest > 1.0e100:
+            return elliprj(x * _QUARTER_200, y * _QUARTER_200, z * _QUARTER_200,
+                           p * _QUARTER_200) * _EIGHTH_200
+        return elliprj(x * _FOUR_200, y * _FOUR_200, z * _FOUR_200, p * _FOUR_200) * _EIGHT_200
     if p > 1.0e40 * max(x, max(y, z)):
         # R_J = (3/p) R_F (1 + O(√(max/p))): the iteration's sums of p with the others round to
         # p and its products overflow, which gave NaN (roadmap 1.9.242).

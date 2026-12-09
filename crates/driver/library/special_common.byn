@@ -145,3 +145,31 @@ def series_tail(
         n += 1.0
         steps += 1.0
     return nan
+
+
+def cot_derivative(n: int, x: f64) -> f64:
+    """π dⁿ/dxⁿ cot(πx) = πⁿ⁺¹ Pₙ(cot πx), for `n` from 0, where P₀(c) = c and
+    Pₖ₊₁(c) = −(1 + c²) Pₖ′(c). Every coefficient of Pₙ has the same sign, so the sum in c² does
+    not cancel, and cot πx comes from `cospi` and `sinpi`, exact at half numbers: for an even n
+    the value there is 0 exactly, as it should be, where differentiating a cotangent formed
+    from π x would leave the rounding of π x. `polygamma` reflects with it."""
+    coefficients = Array.zeros(n + 3, f64)
+    coefficients[1] = 1.0
+    following = Array.zeros(n + 3, f64)
+    for k in range(n):
+        for j in range(k + 3):
+            above = 0.0
+            if j + 1 <= k + 2:
+                above = float(j + 1) * coefficients[j + 1]
+            below = 0.0
+            if j >= 1:
+                below = float(j - 1) * coefficients[j - 1]
+            following[j] = -(above + below)
+        for j in range(k + 3):
+            coefficients[j] = following[j]
+    c = cospi(x) / sinpi(x)
+    total = 0.0
+    for j in range(n + 1, -1, -1):
+        total = total * c + coefficients[j]
+    return pow(pi, float(n + 1)) * total
+

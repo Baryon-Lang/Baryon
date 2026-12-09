@@ -175,3 +175,64 @@ def main():
         ],
     )
 }
+
+/// `smirnov` and `smirnovi` at a sample of 10⁸ and up: the sum took one term per j, about 1.5
+/// seconds at n = 10⁸ and minutes near 10¹⁰, past which it was NaN, and `smirnovi` calls it
+/// dozens of times. The middle of the sum is now an integral with Gregory's end corrections.
+/// The true values at n = 10⁸ and 2 × 10⁷ are the term-by-term sum's; at 10¹² Smirnov's form
+/// exp(−2nd²)(1 − 2d/3), whose next term is near 1/n, gives d.
+#[test]
+fn smirnov_at_a_huge_sample() -> io::Result<()> {
+    let program = "\
+from special import smirnov, smirnovi
+
+
+def main():
+    print(smirnov(1e8, 1e-4))
+    print(smirnov(1e8, 2e-5))
+    print(smirnov(20000000.0, 0.0003))
+    print(smirnov(1e15, smirnovi(1e15, 0.3)))
+    print(smirnovi(1e12, 0.5))
+";
+    matches(
+        "special-rescan-smirnov-huge",
+        program,
+        &[
+            (0.135_326_261_185_117_95, 1e-14),
+            (0.923_104_038_408_296_2, 1e-14),
+            (0.027_318_257_374_933_024, 1e-14),
+            (0.3, 1e-14),
+            (5.887_048_445_910_616e-7, 1e-12),
+        ],
+    )
+}
+
+/// `elliprj` with its largest argument past 1e205, or a principal value past 1e100 (roadmap
+/// 1.9.244): the closing mean^(3/2) overflowed and gave NaN. The true values are mpmath's at
+/// 120 digits, and for the principal values, which mpmath does not give, `R_J(1, 2, 3, −4)`
+/// scaled by λ^(−3/2).
+#[test]
+fn elliprj_at_a_huge_or_tiny_scale() -> io::Result<()> {
+    let program = "\
+from special import elliprj
+
+
+def main():
+    print(elliprj(1e210, 0.5, 0.5, 1e19))
+    print(elliprj(1e300, 0.5, 0.5, 1e100))
+    print(elliprj(1e-200, 2e-200, 3e-200, 4e-200))
+    print(elliprj(1e150, 2e150, 3e150, -4e150))
+    print(elliprj(1e-150, 2e-150, 3e-150, -4e-150))
+";
+    matches(
+        "special-rescan-elliprj-scale",
+        program,
+        &[
+            (6.666_339_592_117_022e-123, 1e-14),
+            (3.464_274_847_199_468e-248, 1e-14),
+            (2.398_480_997_495_677_6e299, 1e-14),
+            (-2.378_676_947_299_816e-226, 1e-14),
+            (-2.378_676_947_299_816e224, 1e-14),
+        ],
+    )
+}

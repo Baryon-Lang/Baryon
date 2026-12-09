@@ -38,7 +38,8 @@ the first of several that keeps its digits:
 - ₀F₁ is its series where the terms barely cancel, which is always for b and x above 0, and
   elsewhere the Bessel function it equals, Γ(b) (√x)^{1−b} I_{b−1}(2√x) above 0 and the same
   with J below (DLMF 10.39.9 and 10.16.9). The argument 2√|x| is carried as two `f64`s, and
-  the part rounding would drop is put back by a step along the Bessel function's slope.
+  the part δ rounding would drop is put back along the Bessel function's slope: e^δ for I, and
+  for J a turn, J cos δ + J′ sin δ, which keeps J's size where δ is not small.
 - M is its series where the terms barely cancel; the same series in double-double arithmetic
   (`math.f64x2`) where they cancel by less than 10¹⁴; the asymptotic expansion for large |x|
   (DLMF 13.7.2), where the term it drops is below e⁻⁴⁰ of the one it keeps; and, for a below 0
@@ -79,7 +80,12 @@ arguments to ±3e4.
 U's worst cases, from 64 to 385 ULP, are at b below about −30 with |a| below 1, where the series
 it is summed from cancel by up to 64 times. Outside the tested ranges these can lose digits:
 
-- ₀F₁ overflows to ∞ for b below about −300 where x is large, since I_{b−1} does.
+- ₀F₁ overflows to ∞ for b below about −300 where x is large, since I_{b−1} does. Below
+  x = −1e36 it keeps its size but loses digits as δ²/2√|x|, where δ, the rounding of 2√|x|,
+  passes 1: 7e-13 at −1e40, and no digits from about −1e64.
+- M misses 64 ULP by 2 to 8 times for a from 10⁶ to 1.7 × 10⁷ with b near ½ and x near −1:
+  `hyp1f1(1000000.5, 0.5, -1.5)` is 6.7e-11 off. Larger parameters are on the roadmap
+  (3.18.18).
 - M loses digits where |a| is above 100 and x is below about −380, and can give NaN for x
   below −1,000. For b within 0.01 of 0 and x below −30 it can be off by about 1,000 ULP.
 - U loses digits for a below −35, and for a below 0 and not whole with b above a + 1 and
@@ -396,7 +402,11 @@ divided by the normalizing sum Σ d_r (r + 2m)!/r!. The series of j converges ev
 series of y converges only far enough out, so nearer in Baryon starts from the series at the
 nearest point where it is exact and carries R and R′ inward along the equation by Taylor steps,
 each at most 3/c long and at most half the distance to the nearest singular point (ξ = 1, or ±i
-for oblate spheroids). The module documentation of `special_spheroidal_radial` gives the
+for oblate spheroids). The series counts as exact at a point only when its terms add to no more
+than 8 times its sum and the pair it gives meets the Wronskian
+R⁽¹⁾ R⁽²⁾′ − R⁽¹⁾′ R⁽²⁾ = 1/(c(ξ² ∓ 1)) to 10⁻¹⁰: below ξ = 1 the oblate series' terms fall
+until the last coefficient kept and only then grow, so at a large c the first test alone passed
+sums that were wrong by 10¹⁰⁰. The module documentation of `special_spheroidal_radial` gives the
 details and the measurements behind the step length.
 
 **Accuracy.** The reference values are the same series and steps at 60 digits (the script is in
@@ -418,6 +428,9 @@ are often wrong in the leading digit: `obl_rad2(1, 2, 2.5, 0.5)` is −0.249 aga
   oblate ξ below 0.
 - At ξ = ∞ both kinds and their derivatives are 0. At ξ = 0 the oblate first kind is the limit
   of its series.
+- A second kind that misses the Wronskian by more than 10⁻⁶ of its products' sizes is NaN, not
+  a wrong number. Prolate n from about 33 within 10⁻³ of ξ = 1 can end there: the first kind
+  falls below 10⁻⁶⁰ and the steps inward lose the last digits it needs.
 - For prolate spheroids the normalizing sum cancels by about e^c: 3.7 × 10³ at c = 10 and
   6.7 × 10⁷ at c = 20 for low n − m. Where it cancels by more than 10⁸, so that fewer than 8
   digits would be left, the prolate functions give NaN; in the tests that is

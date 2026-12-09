@@ -12,6 +12,10 @@ from special_error import square, ndtr
 from special_incomplete_gamma import log1pmx
 from special_helpers import shift
 
+_SUMMED: Final = 100000.0  # up to this many terms `smirnov` adds each one
+_ENDS: Final = 256.0  # terms added one by one at each end above that
+_LARGEST: Final = 1.0e15  # the largest n for `smirnov` and `smirnovi`: j and n − j stay exact
+
 
 def _kolmogorov_parts(y: f64) -> tuple[f64, f64]:
     """The Kolmogorov distribution function K(y) and its complement Q(y) = 1 − K(y), for `y`
@@ -247,10 +251,14 @@ def smirnov(n: f64, d: f64) -> f64:
     j from 0 to ⌊n(1 − d)⌋. Each term is a binomial probability at p = d + j/n over p, formed
     by Loader's saddle-point method, whose deviations from the mean are exactly ±nd, so every
     term keeps its relative precision, and the sum, all of whose terms are positive, is
-    compensated, so it does too. The cost is one term per j, about n(1 − d) exponentials, so
-    `n` above 10¹⁰, which would take minutes, gives NaN; SciPy switches to an asymptotic series
-    there. Where 2nd² passes 745 the value is below exp(−2nd²), which has underflowed, and 0
-    comes back at once.
+    compensated, so it does too. Up to 10⁵ terms each one is added. Past that the 256 at each
+    end still are, where the terms change within a step, and the smooth middle is their
+    integral over j, by Gauss-Legendre panels that grow with the distance from the ends, plus
+    Gregory's end corrections from the differences of the terms; against the term-by-term sum
+    this is within 2e-15 at ordinary values, and the cost is about 25,000 terms at any n. It
+    took one term per j before, 1.5 seconds at n = 10⁸ (roadmap 1.9.243). An `n` above 10¹⁵
+    gives NaN: past it n − j no longer holds its digits. Where 2nd² passes 745 the value is
+    below exp(−2nd²), which has underflowed, and 0 comes back at once.
 
     ```python
     from special import smirnov
@@ -261,7 +269,7 @@ def smirnov(n: f64, d: f64) -> f64:
     if isnan(n) or isnan(d) or d < 0.0 or d > 1.0:
         return nan
     n = floor_count(n)
-    if n < 1.0 or n > 1.0e10:
+    if n < 1.0 or n > _LARGEST:
         return nan
     if d == 0.0:
         return 1.0
@@ -272,28 +280,115 @@ def smirnov(n: f64, d: f64) -> f64:
         # which has underflowed; summing the n(1 − d) terms to find 0 took minutes (roadmap
         # 1.9.237).
         return 0.0
-    shift = n * d
-    last = floor_count(n * (1.0 - d))
     whole = _stirling_any(n)
+    top = min(floor_count(n * (1.0 - d)), n - 1.0)
+    total = 0.0
+    if top <= _SUMMED:
+        total = _summed(n, d, whole, 1.0, top)
+    else:
+        # Every term on its own near the ends, where they change within a step, and the
+        # integral with Gregory's end corrections in between, where they are smooth.
+        start = _ENDS
+        end = top - _ENDS
+        middle = 0.5 * (start + end)
+        total = (_summed(n, d, whole, 1.0, start - 1.0) + _summed(n, d, whole, end + 1.0, top)
+                 + _integral(n, d, whole, start, middle, False)
+                 + _integral(n, d, whole, n - end, n - middle, True)
+                 + _gregory(n, d, whole, start, end))
+    return exp(n * log1p(-d)) + d * total
+
+
+def _term(n: f64, d: f64, whole: f64, j: f64, rest: f64) -> f64:
+    """The Birnbaum-Tingey term at j, with `rest` = n − j given apart so that it keeps its
+    digits where j is near n, over d: C(n, j) (1 − d − j/n)ⁿ⁻ʲ (d + j/n)ʲ⁻¹, a binomial
+    probability at p = d + j/n over p, formed by Loader's saddle-point method. `whole` is
+    S(n). It is defined for any real j inside (0, n), which `_integral` needs, and 0 where
+    1 − d − j/n is not above 0."""
+    shift = n * d
+    if shift >= rest:
+        return 0.0
+    exponent = (
+        whole
+        - _stirling_any(j)
+        - _stirling_any(rest)
+        + j * _log1pmx_any(shift / j)
+        + rest * _log1pmx_any(-shift / rest)
+    )
+    return sqrt(n / (2.0 * pi * j * rest)) * exp(exponent) / (d + j / n)
+
+
+def _summed(n: f64, d: f64, whole: f64, first: f64, last: f64) -> f64:
+    """The terms for every whole j from `first` to `last`, compensated: all are positive, so
+    the sum keeps the relative precision of its terms."""
     total = 0.0
     lost = 0.0
-    j = 1.0
-    while j <= last and j < n:
-        rest = n - j
-        exponent = (
-            whole
-            - _stirling_any(j)
-            - _stirling_any(rest)
-            + j * _log1pmx_any(shift / j)
-            + rest * _log1pmx_any(-shift / rest)
-        )
-        probability = sqrt(n / (2.0 * pi * j * rest)) * exp(exponent)
-        term = probability / (d + j / n)
+    j = first
+    while j <= last:
+        term = _term(n, d, whole, j, n - j)
         following = total + term
         lost += rounding(total, term, following)
         total = following
         j += 1.0
-    return exp(n * log1p(-d)) + d * (total + lost)
+    return total + lost
+
+
+def _integral(n: f64, d: f64, whole: f64, start: f64, end: f64, mirrored: bool) -> f64:
+    """∫ of the terms over v from `start` to `end`, with j = v, or with j = n − v where
+    `mirrored`, by 20-point Gauss-Legendre on panels each 1.05 times as long as the last. The
+    terms vary on a scale that grows with the distance from j = 0 or j = n, so the panels do
+    too; from 256 out they reach a ULP of the sum against the term-by-term sum."""
+    # 20-point Gauss-Legendre nodes, the positive half, and their weights.
+    nodes = [0.07652652113349734, 0.22778585114164507, 0.37370608871541955, 0.5108670019508271,
+             0.636053680726515, 0.7463319064601508, 0.8391169718222188, 0.912234428251326,
+             0.9639719272779138, 0.993128599185095]
+    weights = [0.15275338713072628, 0.14917298647260424, 0.1420961093183824, 0.1316886384491769,
+               0.1181945319615186, 0.1019301198172407, 0.08327674157670471, 0.06267204833410879,
+               0.040601429800386446, 0.017614007139150893]
+    total = 0.0
+    left = start
+    while left < end:
+        right = min(end, 1.05 * left)
+        middle = 0.5 * (left + right)
+        half = 0.5 * (right - left)
+        for i in range(10):
+            for side in [-1.0, 1.0]:
+                v = middle + side * half * nodes[i]
+                term = 0.0
+                if mirrored:
+                    term = _term(n, d, whole, n - v, v)
+                else:
+                    term = _term(n, d, whole, v, n - v)
+                total += weights[i] * half * term
+        left = right
+    return total
+
+
+def _gregory(n: f64, d: f64, whole: f64, start: f64, end: f64) -> f64:
+    """Σ of the terms at every whole j from `start` to `end`, less their integral: half of the
+    two end terms plus Gregory's corrections, Σ G_k (∇ᵏf(end) ∓ Δᵏf(start)) for k from 1 to 6,
+    with the forward differences Δ at `start` and the backward ones ∇ at `end` (Abramowitz
+    and Stegun 25.4.7)."""
+    front = Array.zeros(7, f64)
+    back = Array.zeros(7, f64)
+    for i in range(7):
+        front[i] = _term(n, d, whole, start + float(i), n - start - float(i))
+        back[i] = _term(n, d, whole, end - float(i), n - end + float(i))
+    # 1/12, 1/24, 19/720, 3/160, 863/60480 and 275/24192.
+    coefficients = [0.08333333333333333, 0.041666666666666664, 0.02638888888888889, 0.01875,
+                    0.014269179894179895, 0.01136739417989418]
+    total = 0.5 * (front[0] + back[0])
+    sign = -1.0
+    for k in range(6):
+        for i in range(6 - k):
+            front[i] = front[i + 1] - front[i]
+            back[i] = back[i + 1] - back[i]
+        backward = sign * back[0]
+        if k % 2 == 0:
+            total += coefficients[k] * (backward - front[0])
+        else:
+            total += coefficients[k] * (backward + front[0])
+        sign = -sign
+    return total
 
 
 def smirnovi(n: f64, p: f64) -> f64:
@@ -314,7 +409,7 @@ def smirnovi(n: f64, p: f64) -> f64:
     if isnan(n) or isnan(p) or p < 0.0 or p > 1.0:
         return nan
     n = floor_count(n)
-    if n < 1.0 or n > 1.0e10:
+    if n < 1.0 or n > _LARGEST:
         return nan
     if p == 0.0:
         return 1.0
