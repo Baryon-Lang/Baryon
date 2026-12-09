@@ -442,3 +442,59 @@ fn a_checksum_whose_sums_are_all_ones_reads_back() {
         [255.0_f64.to_le_bytes(), 255.0_f64.to_le_bytes()].concat()
     );
 }
+
+#[test]
+fn a_dot_part_names_the_group_it_is_in() {
+    let path = file("dots");
+    let log = [
+        "D\t./temp\t|u1\t",
+        "G\t/./a/./b",
+        "D\tb/./d/c\t|u1\t",
+        "D\ta/./x\t|u1\t",
+        "A\t./temp\tunits\tstr\tK",
+    ];
+    let mut writing = WritingFile::create(&path).unwrap();
+    let mut lines = vec!["G\t/".to_owned()];
+    for line in log {
+        lines.extend(writing.change(line, &[7]).unwrap());
+    }
+    let file = super::super::read_file(&path).unwrap();
+    fs::remove_file(&path).unwrap();
+    let expected = [
+        "G\t/",
+        "D\t/temp\t|u1\t",
+        "G\t/a",
+        "G\t/a/b",
+        "G\t/b",
+        "G\t/b/d",
+        "D\t/b/d/c\t|u1\t",
+        "D\t/a/x\t|u1\t",
+        "A\t/temp\tstr\t\tunits\tK",
+    ];
+    assert_eq!(lines, expected);
+    let read = super::super::describe(&file);
+    assert!(read.len() == expected.len() && read.iter().all(|line| expected.contains(&&**line)));
+}
+
+#[test]
+fn a_dot_h5py_refuses_is_refused() {
+    // HDF5 makes a dataset's groups on the way one at a time, and looks a `.` after one this
+    // change makes up as a group to make; after a group that is there already it is not refused.
+    for (name, line, what) in [
+        ("dot", "G\t.", "group"),
+        ("dot_last", "D\ta/.\t|u1\t", "dataset"),
+        ("dot_new", "D\ta/./b\t|u1\t", "group"),
+    ] {
+        let taken = format!("Unable to synchronously create {what} (name already exists)");
+        assert_eq!(refusal(name, &[line], &[7]), taken);
+    }
+    let path = file("dot_old");
+    let mut writing = WritingFile::create(&path).unwrap();
+    writing.change("G\ta", &[]).unwrap();
+    assert_eq!(
+        writing.change("D\ta/./b\t|u1\t", &[7]).unwrap(),
+        ["D\t/a/b\t|u1\t"]
+    );
+    drop(writing);
+    fs::remove_file(&path).unwrap();
+}

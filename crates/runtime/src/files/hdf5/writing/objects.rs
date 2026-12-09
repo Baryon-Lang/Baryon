@@ -7,6 +7,7 @@ use super::encode::{Element, dataspace, datatype, pad8};
 use super::groups::{Entry, SymbolTable};
 use super::header::Header;
 use super::space::{Space, UNDEFINED, Use};
+use crate::files::hdf5::walk::parts;
 use std::collections::BTreeSet;
 
 /// The type number of a dataspace message.
@@ -175,10 +176,11 @@ impl Writer {
         }
     }
 
-    /// The index of the object at `path`, names separated by `/`.
+    /// The index of the object at `path`, names separated by `/`; a `.` part names the group
+    /// it is in, as HDF5 reads it.
     pub(super) fn find(&self, path: &str) -> Result<usize, String> {
         let mut object = 0;
-        for name in path.split('/').filter(|name| !name.is_empty()) {
+        for name in parts(path) {
             let Kind::Group(_, members) = &self.objects[object].kind else {
                 return Err(format!("'{path}' is not in a group"));
             };
@@ -195,11 +197,23 @@ impl Writer {
 
     /// The group that `path` names a new member of, and the member's name. Groups on the way
     /// that are not there yet are made, as h5py makes them (`H5Pset_create_intermediate_group`).
-    fn parent<'a>(&mut self, path: &'a str) -> Result<(usize, &'a str), String> {
+    /// A `.` part on the way names the group it is in, so `./a` and `a/./b` make `a` and `a/b`,
+    /// as HDF5 reads them back; a last part `.` names a group that is there already. A
+    /// `dataset` whose group this change makes, followed by a `.`, as `a/./b` in a file without
+    /// `a`, is refused as h5py refuses it: HDF5 looks the `.` up as a group to make.
+    fn parent<'a>(&mut self, path: &'a str, dataset: bool) -> Result<(usize, &'a str), String> {
         let trimmed = path.trim_end_matches('/');
         let (parents, name) = trimmed.rsplit_once('/').unwrap_or(("", trimmed));
+        if name == "." {
+            return Err("Unable to synchronously create object (name already exists)".to_owned());
+        }
+        let mut steps = parents.split('/').filter(|step| !step.is_empty());
+        let dot_last = steps.clone().next_back() == Some(".");
+        if dataset && dot_last && steps.any(|step| step != ".") && self.find(parents).is_err() {
+            return Err("Unable to synchronously create group (name already exists)".to_owned());
+        }
         let mut group = 0;
-        for step in parents.split('/').filter(|step| !step.is_empty()) {
+        for step in parts(parents) {
             if let Some(member) = self.member(group, step)? {
                 group = member;
                 continue;
@@ -241,7 +255,7 @@ impl Writer {
 
     /// `create_group(path)`.
     pub(super) fn create_group(&mut self, path: &str) -> Result<(), String> {
-        let (parent, name) = self.parent(path)?;
+        let (parent, name) = self.parent(path, false)?;
         let group = self.new_group();
         let index = self.push(group);
         self.link(parent, name, index);
@@ -266,7 +280,7 @@ impl Writer {
                 size.checked_mul(length)
             })
             .ok_or("the dataset is too large")?;
-        let (parent, name) = self.parent(path)?;
+        let (parent, name) = self.parent(path, true)?;
         let space = &mut self.space;
         let mut header = Header::new(space, DATASET_HINT);
         header.add(space, DATASPACE, dataspace(shape), 0);
