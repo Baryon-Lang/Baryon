@@ -15,8 +15,8 @@ The rows themselves, with status, owners and pull requests, are in
 cites rows by ID and never copies their status
 ([decision 0002](../decisions/0002-roadmap-source-of-truth.md)). The order of the work is the
 chief designer's (2026-12-09): the Photutils, GIMP and PixInsight studies first, then the
-AstroBaryon build (4.2), then the three tools. The Photutils plan (`photutils-roadmap.md`, in
-its own pull request) covers 4.7, which this plan builds on.
+AstroBaryon build (4.2), then the three tools. The [Photutils plan](photutils-roadmap.md)
+covers 4.7, which this plan builds on.
 
 The study's notes, the licence evidence and the log of what was and was not read are in the
 project files under `pixinsight-study/`. Every size here is an **estimate** in the roadmap's
@@ -53,7 +53,8 @@ expert weeks, about 45 to a person-year.
   StarNet 2, PixInsight's own MLDenoise) and the tools that need PixInsight's private data
   (MultiscaleGradientCorrection on the MARS database). Each has a published alternative, listed
   under [Unpublished and restricted](#unpublished-and-restricted).
-- **Four questions are the chief designer's** (see [Open questions](#open-questions-for-the-chief-designer)):
+- **Four questions are the chief designer's** (see
+  [Open questions](#open-questions-for-the-chief-designer)):
   the library's names, the machine-learning tools, star catalogue data under a non-commercial
   licence, and validating against PixInsight's own output.
 
@@ -77,7 +78,7 @@ Every 4.9 row follows these rules, and its pull request says it did.
    open alternatives, but their code cannot enter Apache-2.0 and MIT Baryon. Their documentation
    may be read; their code is treated like PCL's. BSD and MIT code (AstroPy, Photutils, ccdproc,
    STScI's `drizzle`, `astroalign`, SEP) may be read and ported with its notice, as the
-   Photutils plan does.
+   [Photutils plan](photutils-roadmap.md) does.
 5. **Names and marks.** "PixInsight" and "Pleiades Astrophoto" may not be used to endorse or
    promote Baryon (PCL License section 6c); third-party tool names such as "BlurXTerminator"
    belong to their makers. The library and its documentation name PixInsight only to say what
