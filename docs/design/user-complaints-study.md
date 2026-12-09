@@ -98,10 +98,10 @@ keep that is [question 1](#question-1-earth-orientation-downloads).
 to fix it; 17 issues in the tracker mention "dubious year".
 [Decision 0082](../decisions/0082-warnings.md) (accepted 2026-12-09) gives Baryon's ports a
 warning with a message, issued once per call with counts. When the ERFA and time rows adopt
-it, the message should say in plain words what the status means and what to do: for example, that UTC is not defined for dates after the last leap
-second in the bundled table, so the result assumes no further leap seconds. This changes no name
-and no result, only the text, so it is a note for the rows that write those messages, not a
-question.
+it, the message should say in plain words what the status means and what to do: for example,
+that UTC is not defined for dates after the last leap second in the bundled table, so the result
+assumes no further leap seconds. This changes no name and no result, only the text, so it is a
+note for the rows that write those messages, not a question.
 
 **Import is slow. Solved by design; small anyway.** Issue #4598 ("importing astropy takes very
 long", 52 comments, closed 2016), #9555, and #13821 ("Adopt Lazy Loading", open). Measured
@@ -333,7 +333,8 @@ shortcuts most other editors use, switched in Preferences?
 - AstroPy mailing list, "Using quantities is slow" (2015-08):
   <https://mail.python.org/pipermail/astropy/2015-August/003589.html>; "IERS issue again"
   (2020-11): <https://mail.python.org/pipermail/astropy/2020-November/004824.html>; "Bad time
-  file being downloaded" (2022-03): <https://www.python.org/pipermail/astropy/2022-March/005035.html>.
+  file being downloaded" (2022-03):
+  <https://www.python.org/pipermail/astropy/2022-March/005035.html>.
 - OpenAstronomy forum: fit uncertainties (2021-12),
   <https://community.openastronomy.org/t/is-it-possible-to-get-the-cor-variance-matrix-or-std-of-fitting-parameters/232>;
   PSF photometry memory (2022-01),
@@ -351,7 +352,8 @@ shortcuts most other editors use, switched in Preferences?
   <https://gimp.org/release-notes/gimp-3.2.html>.
 - gimp-user mailing list, "HATE the new save vs. export behavior" (2012-05):
   <https://mail.gnome.org/archives/gimp-user-list/2012-May/msg00009.html>; "Save Export
-  Complaints" (2012-09): <https://lists.gnome.org/archives/gimp-user-list/2012-September/msg00121.html>.
+  Complaints" (2012-09):
+  <https://lists.gnome.org/archives/gimp-user-list/2012-September/msg00121.html>.
 - GIMP GitLab issues #4465, #4711 and #8340: <https://gitlab.gnome.org/GNOME/gimp/-/issues>.
 - Photoshop shortcuts in GIMP (Linux Uprising, 2018):
   <https://www.linuxuprising.com/2018/11/configure-gimp-210-to-use-photoshop.html>.
