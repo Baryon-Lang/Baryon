@@ -124,9 +124,10 @@ other than `del d[k]`, `*args` in a definition, `*` on anything but a tuple in a
 star assignment, `:=`, `set` displays, `set` comprehensions, generator expressions, `try` with
 `finally` or `else`, `raise ... from`, `for` and `while` with `else`, `with` other than `with
 unsafe:`, files and [context managers](syntax.md#with-and-context-managers), decorators other than
-`@test`, `@bench`, `@layout("C")` and [`@property`](structs.md#properties), and the `type` statement. The compiler rejects each with a
-message; none is silently ignored. Some will come later; the [Syntax](syntax.md) chapter lists what
-is accepted. Class inheritance will not come: it is left out by design (see the table above).
+`@test`, `@bench`, `@layout("C")` and [`@property`](structs.md#properties), and the `type`
+statement. The compiler rejects each with a message; none is silently ignored. Some will come
+later; the [Syntax](syntax.md) chapter lists what is accepted. Class inheritance will not come: it
+is left out by design (see the table above).
 
 ## Names that look like Python's modules
 

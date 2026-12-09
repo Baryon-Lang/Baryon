@@ -1,4 +1,4 @@
-# 0081. How a struct's operators are found: reflected, in-place and comparison forms, and several operand types
+# 0081. How a struct's operators are found: reflected, in-place, comparison, per operand type
 
 Status: Accepted
 Date: 2026-12-09
