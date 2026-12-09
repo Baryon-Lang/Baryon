@@ -192,6 +192,16 @@ def binom(n: f64, k: f64) -> f64:
         return nan
     if n < 0.0 and is_integer(n):
         return nan
+    if not isinf(k) and not isinf(n):
+        # 1/Γ(k + 1) or 1/Γ(n − k + 1) at a pole is 0, and Γ(n + 1) is finite: a whole k below
+        # 0, or n − k a whole number below 0, as `binom(5.0, 7.0)`. Left to the branches below,
+        # the first gave NaN and the second, at a k from 1,000, a rounded sine times a huge
+        # ratio (roadmap 1.9.290 and 1.9.291).
+        apart = n - k
+        if k < 0.0 and is_integer(k):
+            return 0.0
+        if apart < 0.0 and is_integer(apart) and rounding(n, -k, apart) == 0.0:
+            return 0.0
     if not isinf(k) and is_integer(k):
         if is_integer(n) and k > 0.5 * n and n > 0.0:
             k = n - k
@@ -213,7 +223,10 @@ def binom(n: f64, k: f64) -> f64:
             # (−1)ᵏ Γ(k − n) / (Γ(k + 1) Γ(−n)), the ratio from Stirling's series: through
             # B(n − k + 1, k + 1) both arguments are huge and of opposite signs, which lost
             # every digit by k = 1e15 (roadmap 1.9.228).
-            value = rgamma(-n) * exp(-log_gamma_ratio(-n - 1.0, k + 1.0))
+            # The ratio is about k^(−n − 1), past the `f64` range from |n| log k = 708 where
+            # the product is not, so it is multiplied in as two halves (roadmap 1.9.299).
+            half = exp(-0.5 * log_gamma_ratio(-n - 1.0, k + 1.0))
+            value = rgamma(-n) * half * half
             if is_odd(k):
                 return -value
             return value
@@ -225,21 +238,23 @@ def binom(n: f64, k: f64) -> f64:
         turn = 0.0
         size = 0.0
         if k > 0.0:
-            # sin π(n − k + 1) Γ(k − n)/Γ(k + 1).
+            # sin π(n − k + 1) Γ(k − n)/Γ(k + 1). The sine is of k − n itself where that is
+            # exact, so it keeps its digits next to a whole number; the sum of products of
+            # the two fractions' sines is good to 1e-16 of 1 only.
             turn = cospi(n) * sinpi(k) - sinpi(n) * cospi(k)
+            if rounding(k, -n, k - n) == 0.0:
+                turn = sinpi(k - n)
             size = -log_gamma_ratio(-n - 1.0, k + 1.0)
         else:
             # sin π(k + 1) Γ(−k)/Γ(n − k + 1).
             turn = -sinpi(k)
             size = log_gamma_ratio(n + 1.0, -k)
+        # The ratio can be past the `f64` range where the product is not, Γ(n + 1) or the sine
+        # going the other way, so it is multiplied in as two halves.
         if turn == 0.0:
             return 0.0
-        value = gamma(n + 1.0) / pi * turn * exp(size)
-        if abs(size) > 700.0 or value == 0.0 or isinf(value):
-            # The ratio past the normal `f64` range, Γ(n + 1) perhaps the other way.
-            sign = gammasgn(n + 1.0) * (1.0 if turn > 0.0 else -1.0)
-            return sign * exp(gammaln(n + 1.0) - log(pi) + log(abs(turn)) + size)
-        return value
+        half = exp(0.5 * size)
+        return gamma(n + 1.0) / pi * turn * half * half
     if k > 0.0 and n >= 1.0e10 * k:
         return exp(-betaln(1.0 + n - k, 1.0 + k) - log(n + 1.0))
     if abs(n) < 170.0 and abs(k) < 170.0 and abs(n - k) < 170.0:

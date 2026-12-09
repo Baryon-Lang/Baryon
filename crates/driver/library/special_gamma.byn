@@ -10,7 +10,7 @@ it.
 from math import exp, floor, inf, isinf, isnan, log, log1p, nan, pi, pow
 from special_common import SQRT_TWO_PI, HALF_LOG_TWO_PI, LARGEST_GAMMA, is_integer, is_odd, sinpi
 from special_common import cospi, cot_derivative
-from special_hurwitz import far_polygamma, far_reflection, hurwitz_zeta
+from special_hurwitz import far_polygamma, far_reflection, hurwitz_zeta, left_of_zero
 
 
 _PSI_ROOT: Final = 1.4616321449683622  # the positive zero of `psi`, rounded to f64
@@ -425,6 +425,8 @@ def polygamma(n: int, x: f64) -> f64:
         if n % 2 == 0:
             return -inf
         return inf
+    if x < 0.0 and x > -1.0e-100:
+        return left_of_zero(n, x)
     if x < 0.0:
         # ψ⁽ⁿ⁾(x) = (−1)ⁿ ψ⁽ⁿ⁾(1 − x) − π dⁿ/dxⁿ cot(πx). ζ(n + 1, x) at a negative x sums
         # terms of both signs, about (½)⁻ⁿ⁻¹ each, to a value that can be 10¹⁵ times smaller,
