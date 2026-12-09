@@ -15,7 +15,7 @@ const CHECK: &str = include_str!("../fixtures/erfa/check.byn");
 
 /// Builds and runs the fixture program `program` with the checks beside it, and asserts that
 /// every check passes: the program prints `done` and nothing else.
-fn passes(name: &str, program: &str) -> io::Result<()> {
+pub(super) fn passes(name: &str, program: &str) -> io::Result<()> {
     let directory = package(name, &[("main.byn", program), ("check.byn", CHECK)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));

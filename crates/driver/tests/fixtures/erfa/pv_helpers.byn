@@ -1,0 +1,307 @@
+"""ERFA's tests of `cpv`, `p2pv`, `p2s`, `pap`, `pas`, `pv2p`, `pvdpv`, `pvm`, `pvup`, `pvxpv`,
+`rm2v`, `rv2m`, `s2p`, `s2xpv`, `sxpv`, `zpv`, `zr` (roadmap 3.31.2), for `erfa`.
+
+Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
+expected values and tolerances, translated by `generate_tranche_two.py`. A check that fails
+prints a line, as `t_erfa_c.c` does; `main` prints `done` at the end.
+"""
+
+from erfa import ErfaError, Mat3, PV, Vec3, cpv, p2pv, p2s, pap, pas, pv2p, pvdpv, pvm, pvup, pvxpv
+from erfa import rm2v, rv2m, s2p, s2xpv, sxpv, zpv, zr
+
+from check import viv, vvd
+
+
+def t_cpv() -> Raises[None, ErfaError]:
+    pv = PV.zeros()
+    pv[0, 0] = 0.3
+    pv[0, 1] = 1.2
+    pv[0, 2] = -2.5
+    pv[1, 0] = -0.5
+    pv[1, 1] = 3.1
+    pv[1, 2] = 0.9
+    c = cpv(pv)
+    vvd(c[0, 0], 0.3, 0.0, "eraCpv", "p1")
+    vvd(c[0, 1], 1.2, 0.0, "eraCpv", "p2")
+    vvd(c[0, 2], -2.5, 0.0, "eraCpv", "p3")
+    vvd(c[1, 0], -0.5, 0.0, "eraCpv", "v1")
+    vvd(c[1, 1], 3.1, 0.0, "eraCpv", "v2")
+    vvd(c[1, 2], 0.9, 0.0, "eraCpv", "v3")
+
+
+def t_p2pv() -> Raises[None, ErfaError]:
+    p = Vec3.zeros()
+    pv = PV.zeros()
+    p[0] = 0.25
+    p[1] = 1.2
+    p[2] = 3.0
+    pv[0, 0] = 0.3
+    pv[0, 1] = 1.2
+    pv[0, 2] = -2.5
+    pv[1, 0] = -0.5
+    pv[1, 1] = 3.1
+    pv[1, 2] = 0.9
+    pv = p2pv(p)
+    vvd(pv[0, 0], 0.25, 0.0, "eraP2pv", "p1")
+    vvd(pv[0, 1], 1.2, 0.0, "eraP2pv", "p2")
+    vvd(pv[0, 2], 3.0, 0.0, "eraP2pv", "p3")
+    vvd(pv[1, 0], 0.0, 0.0, "eraP2pv", "v1")
+    vvd(pv[1, 1], 0.0, 0.0, "eraP2pv", "v2")
+    vvd(pv[1, 2], 0.0, 0.0, "eraP2pv", "v3")
+
+
+def t_p2s() -> Raises[None, ErfaError]:
+    p = Vec3.zeros()
+    p[0] = 100.0
+    p[1] = -50.0
+    p[2] = 25.0
+    theta, phi, r = p2s(p)
+    vvd(theta, -0.4636476090008061162, 1e-12, "eraP2s", "theta")
+    vvd(phi, 0.2199879773954594463, 1e-12, "eraP2s", "phi")
+    vvd(r, 114.5643923738960002, 1e-9, "eraP2s", "r")
+
+
+def t_pap() -> Raises[None, ErfaError]:
+    a = Vec3.zeros()
+    b = Vec3.zeros()
+    a[0] = 1.0
+    a[1] = 0.1
+    a[2] = 0.2
+    b[0] = -3.0
+    b[1] = 1e-3
+    b[2] = 0.2
+    theta = pap(a, b)
+    vvd(theta, 0.3671514267841113674, 1e-12, "eraPap", "")
+
+
+def t_pas() -> Raises[None, ErfaError]:
+    al = 1.0
+    ap = 0.1
+    bl = 0.2
+    bp = -1.0
+    theta = pas(al, ap, bl, bp)
+    vvd(theta, -2.724544922932270424, 1e-12, "eraPas", "")
+
+
+def t_pv2p() -> Raises[None, ErfaError]:
+    pv = PV.zeros()
+    pv[0, 0] = 0.3
+    pv[0, 1] = 1.2
+    pv[0, 2] = -2.5
+    pv[1, 0] = -0.5
+    pv[1, 1] = 3.1
+    pv[1, 2] = 0.9
+    p = pv2p(pv)
+    vvd(p[0], 0.3, 0.0, "eraPv2p", "1")
+    vvd(p[1], 1.2, 0.0, "eraPv2p", "2")
+    vvd(p[2], -2.5, 0.0, "eraPv2p", "3")
+
+
+def t_pvdpv() -> Raises[None, ErfaError]:
+    a = PV.zeros()
+    b = PV.zeros()
+    a[0, 0] = 2.0
+    a[0, 1] = 2.0
+    a[0, 2] = 3.0
+    a[1, 0] = 6.0
+    a[1, 1] = 0.0
+    a[1, 2] = 4.0
+    b[0, 0] = 1.0
+    b[0, 1] = 3.0
+    b[0, 2] = 4.0
+    b[1, 0] = 0.0
+    b[1, 1] = 2.0
+    b[1, 2] = 8.0
+    adb = pvdpv(a, b)
+    vvd(adb[0], 20.0, 1e-12, "eraPvdpv", "1")
+    vvd(adb[1], 50.0, 1e-12, "eraPvdpv", "2")
+
+
+def t_pvm() -> Raises[None, ErfaError]:
+    pv = PV.zeros()
+    pv[0, 0] = 0.3
+    pv[0, 1] = 1.2
+    pv[0, 2] = -2.5
+    pv[1, 0] = 0.45
+    pv[1, 1] = -0.25
+    pv[1, 2] = 1.1
+    r, s = pvm(pv)
+    vvd(r, 2.789265136196270604, 1e-12, "eraPvm", "r")
+    vvd(s, 1.214495780149111922, 1e-12, "eraPvm", "s")
+
+
+def t_pvup() -> Raises[None, ErfaError]:
+    pv = PV.zeros()
+    pv[0, 0] = 126668.5912743160734
+    pv[0, 1] = 2136.792716839935565
+    pv[0, 2] = -245251.2339876830229
+    pv[1, 0] = -0.4051854035740713039e-2
+    pv[1, 1] = -0.6253919754866175788e-2
+    pv[1, 2] = 0.1189353719774107615e-1
+    p = pvup(2920.0, pv)
+    vvd(p[0], 126656.7598605317105, 1e-6, "eraPvup", "1")
+    vvd(p[1], 2118.531271155726332, 1e-8, "eraPvup", "2")
+    vvd(p[2], -245216.5048590656190, 1e-6, "eraPvup", "3")
+
+
+def t_pvxpv() -> Raises[None, ErfaError]:
+    a = PV.zeros()
+    b = PV.zeros()
+    a[0, 0] = 2.0
+    a[0, 1] = 2.0
+    a[0, 2] = 3.0
+    a[1, 0] = 6.0
+    a[1, 1] = 0.0
+    a[1, 2] = 4.0
+    b[0, 0] = 1.0
+    b[0, 1] = 3.0
+    b[0, 2] = 4.0
+    b[1, 0] = 0.0
+    b[1, 1] = 2.0
+    b[1, 2] = 8.0
+    axb = pvxpv(a, b)
+    vvd(axb[0, 0], -1.0, 1e-12, "eraPvxpv", "p1")
+    vvd(axb[0, 1], -5.0, 1e-12, "eraPvxpv", "p2")
+    vvd(axb[0, 2], 4.0, 1e-12, "eraPvxpv", "p3")
+    vvd(axb[1, 0], -2.0, 1e-12, "eraPvxpv", "v1")
+    vvd(axb[1, 1], -36.0, 1e-12, "eraPvxpv", "v2")
+    vvd(axb[1, 2], 22.0, 1e-12, "eraPvxpv", "v3")
+
+
+def t_rm2v() -> Raises[None, ErfaError]:
+    r = Mat3.zeros()
+    r[0, 0] = 0.00
+    r[0, 1] = -0.80
+    r[0, 2] = -0.60
+    r[1, 0] = 0.80
+    r[1, 1] = -0.36
+    r[1, 2] = 0.48
+    r[2, 0] = 0.60
+    r[2, 1] = 0.48
+    r[2, 2] = -0.64
+    w = rm2v(r)
+    vvd(w[0], 0.0, 1e-12, "eraRm2v", "1")
+    vvd(w[1], 1.413716694115406957, 1e-12, "eraRm2v", "2")
+    vvd(w[2], -1.884955592153875943, 1e-12, "eraRm2v", "3")
+
+
+def t_rv2m() -> Raises[None, ErfaError]:
+    w = Vec3.zeros()
+    w[0] = 0.0
+    w[1] = 1.41371669
+    w[2] = -1.88495559
+    r = rv2m(w)
+    vvd(r[0, 0], -0.7071067782221119905, 1e-14, "eraRv2m", "11")
+    vvd(r[0, 1], -0.5656854276809129651, 1e-14, "eraRv2m", "12")
+    vvd(r[0, 2], -0.4242640700104211225, 1e-14, "eraRv2m", "13")
+    vvd(r[1, 0], 0.5656854276809129651, 1e-14, "eraRv2m", "21")
+    vvd(r[1, 1], -0.0925483394532274246, 1e-14, "eraRv2m", "22")
+    vvd(r[1, 2], -0.8194112531408833269, 1e-14, "eraRv2m", "23")
+    vvd(r[2, 0], 0.4242640700104211225, 1e-14, "eraRv2m", "31")
+    vvd(r[2, 1], -0.8194112531408833269, 1e-14, "eraRv2m", "32")
+    vvd(r[2, 2], 0.3854415612311154341, 1e-14, "eraRv2m", "33")
+
+
+def t_s2p() -> Raises[None, ErfaError]:
+    p = s2p(-3.21, 0.123, 0.456)
+    vvd(p[0], -0.4514964673880165228, 1e-12, "eraS2p", "x")
+    vvd(p[1], 0.0309339427734258688, 1e-12, "eraS2p", "y")
+    vvd(p[2], 0.0559466810510877933, 1e-12, "eraS2p", "z")
+
+
+def t_s2xpv() -> Raises[None, ErfaError]:
+    pv = PV.zeros()
+    s1 = 2.0
+    s2 = 3.0
+    pv[0, 0] = 0.3
+    pv[0, 1] = 1.2
+    pv[0, 2] = -2.5
+    pv[1, 0] = 0.5
+    pv[1, 1] = 2.3
+    pv[1, 2] = -0.4
+    spv = s2xpv(s1, s2, pv)
+    vvd(spv[0, 0], 0.6, 1e-12, "eraS2xpv", "p1")
+    vvd(spv[0, 1], 2.4, 1e-12, "eraS2xpv", "p2")
+    vvd(spv[0, 2], -5.0, 1e-12, "eraS2xpv", "p3")
+    vvd(spv[1, 0], 1.5, 1e-12, "eraS2xpv", "v1")
+    vvd(spv[1, 1], 6.9, 1e-12, "eraS2xpv", "v2")
+    vvd(spv[1, 2], -1.2, 1e-12, "eraS2xpv", "v3")
+
+
+def t_sxpv() -> Raises[None, ErfaError]:
+    pv = PV.zeros()
+    s = 2.0
+    pv[0, 0] = 0.3
+    pv[0, 1] = 1.2
+    pv[0, 2] = -2.5
+    pv[1, 0] = 0.5
+    pv[1, 1] = 3.2
+    pv[1, 2] = -0.7
+    spv = sxpv(s, pv)
+    vvd(spv[0, 0], 0.6, 0.0, "eraSxpv", "p1")
+    vvd(spv[0, 1], 2.4, 0.0, "eraSxpv", "p2")
+    vvd(spv[0, 2], -5.0, 0.0, "eraSxpv", "p3")
+    vvd(spv[1, 0], 1.0, 0.0, "eraSxpv", "v1")
+    vvd(spv[1, 1], 6.4, 0.0, "eraSxpv", "v2")
+    vvd(spv[1, 2], -1.4, 0.0, "eraSxpv", "v3")
+
+
+def t_zpv() -> Raises[None, ErfaError]:
+    pv = PV.zeros()
+    pv[0, 0] = 0.3
+    pv[0, 1] = 1.2
+    pv[0, 2] = -2.5
+    pv[1, 0] = -0.5
+    pv[1, 1] = 3.1
+    pv[1, 2] = 0.9
+    pv = zpv()
+    vvd(pv[0, 0], 0.0, 0.0, "eraZpv", "p1")
+    vvd(pv[0, 1], 0.0, 0.0, "eraZpv", "p2")
+    vvd(pv[0, 2], 0.0, 0.0, "eraZpv", "p3")
+    vvd(pv[1, 0], 0.0, 0.0, "eraZpv", "v1")
+    vvd(pv[1, 1], 0.0, 0.0, "eraZpv", "v2")
+    vvd(pv[1, 2], 0.0, 0.0, "eraZpv", "v3")
+
+
+def t_zr() -> Raises[None, ErfaError]:
+    r = Mat3.zeros()
+    r[0, 0] = 2.0
+    r[1, 0] = 3.0
+    r[2, 0] = 2.0
+    r[0, 1] = 3.0
+    r[1, 1] = 2.0
+    r[2, 1] = 3.0
+    r[0, 2] = 3.0
+    r[1, 2] = 4.0
+    r[2, 2] = 5.0
+    r = zr()
+    vvd(r[0, 0], 0.0, 0.0, "eraZr", "00")
+    vvd(r[1, 0], 0.0, 0.0, "eraZr", "01")
+    vvd(r[2, 0], 0.0, 0.0, "eraZr", "02")
+    vvd(r[0, 1], 0.0, 0.0, "eraZr", "10")
+    vvd(r[1, 1], 0.0, 0.0, "eraZr", "11")
+    vvd(r[2, 1], 0.0, 0.0, "eraZr", "12")
+    vvd(r[0, 2], 0.0, 0.0, "eraZr", "20")
+    vvd(r[1, 2], 0.0, 0.0, "eraZr", "21")
+    vvd(r[2, 2], 0.0, 0.0, "eraZr", "22")
+
+
+def main() -> Raises[None, ErfaError]:
+    t_cpv()
+    t_p2pv()
+    t_p2s()
+    t_pap()
+    t_pas()
+    t_pv2p()
+    t_pvdpv()
+    t_pvm()
+    t_pvup()
+    t_pvxpv()
+    t_rm2v()
+    t_rv2m()
+    t_s2p()
+    t_s2xpv()
+    t_sxpv()
+    t_zpv()
+    t_zr()
+    print("done")

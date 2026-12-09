@@ -1,0 +1,155 @@
+# ERFA: projections, long-term precession and vector helpers
+
+Routines of the `erfa` module that the AstroBaryon prototype does not call: the second tranche
+of ERFA (roadmap 3.31.2). They are ported from ERFA 2.0.1, the Essential Routines for
+Fundamental Astronomy, and keep `pyerfa`'s names, argument order and result order, so a program
+moved from Python changes `import erfa` to `from erfa import ...` and little else. The types,
+the constants, the errors and the routines of the first tranche (time scales, Earth rotation,
+precession and nutation, astrometry) are tranche 1's, in roadmap row 3.31.1.
+[What builds today](status.md) says which parts the compiler builds into programs yet.
+
+Every angle is an `f64` in radians. A vector is a `Vec3`, `Fixed[f64, (3,)]`; a rotation matrix a
+`Mat3`, `Fixed[f64, (3, 3)]`; and a position-velocity vector a `PV`, `Fixed[f64, (2, 3)]`, the
+position in row 0 and the velocity in row 1. All three are values, so each routine returns a new
+one, as `pyerfa` does, where ERFA writes into an array the caller passes. Several results come
+back as a tuple. These routines take single values; arrays wait, as tranche 1's do.
+
+Each routine does ERFA's arithmetic line for line, in the same order, and passes ERFA's own tests
+from `t_erfa_c.c`, with its tolerances
+([the test programs](../../crates/driver/tests/fixtures/erfa/generate_tranche_two.py)).
+
+## Gnomonic projections
+
+A gnomonic projection maps the sky onto the plane that touches the celestial sphere at one point,
+the tangent point, along lines from the sphere's centre. It is how a photographic plate or a CCD
+sees the sky. A star's position on the plane is its pair of standard coordinates ξ (xi) and η
+(eta), in radians at the tangent point, ξ towards larger longitude and η towards the pole.
+
+| Routine | Result | ERFA |
+| --- | --- | --- |
+| `tpxes(a, b, a0, b0)` | `(xi, eta)` of the star at (`a`, `b`) on the plane at (`a0`, `b0`) | `eraTpxes` |
+| `tpxev(v, v0)` | The same, for a star and tangent point given as unit vectors | `eraTpxev` |
+| `tpsts(xi, eta, a0, b0)` | `(a, b)` of the star at (`xi`, `eta`) on the plane at (`a0`, `b0`); `a` from 0 to 2π | `eraTpsts` |
+| `tpstv(xi, eta, v0)` | The same, as a unit vector | `eraTpstv` |
+| `tpors(xi, eta, a, b)` | `(a01, b01, a02, b02)`: the tangent points from which the star at (`a`, `b`) is at (`xi`, `eta`) | `eraTpors` |
+| `tporv(xi, eta, v)` | `(v01, v02)`: the same, as unit vectors | `eraTporv` |
+
+```python
+from erfa import tpsts, tpxes
+
+
+def main():
+    xi, eta = tpxes(1.3, 1.55, 2.3, 1.5)
+    print(f"{xi:.6f} {eta:.6f}")  # -0.017532 0.059629
+    a, b = tpsts(xi, eta, 2.3, 1.5)
+    print(f"{a:.6f} {b:.6f}")  # 1.300000 1.550000, back where it started
+```
+
+**Stars 90° or more from the tangent point.** ERFA's `eraTpxes` and `eraTpxev` return a status
+for a star too far from the tangent point to project soundly. `pyerfa` turns it into a warning and
+returns ξ and η alone; so do these, without the warning, as tranche 1 leaves out every positive
+status for now. ξ and η are still ERFA's numbers: computed with the distance to the plane clamped
+to ±1e-6 near 90°, and at the mirrored point for a star on the far side.
+
+**Solutions that are not useful are NaN.** Finding the tangent point has two solutions, one or
+none. Usually only the first is useful; near a pole there can be two, or none. ERFA says which
+with a count and leaves numbers in the solutions it does not count. `tpors` and `tporv` return
+NaN for those instead, in every component, so a missing solution cannot pass for a real one: the
+second solution is NaN in the usual case, and both are NaN when there is none. Test a solution
+with `isnan` before using it. `pyerfa` 2.0's `tpors` and `tporv` raise `KeyError` whenever ERFA's
+count is not 0, so a program moved from Python never relied on those numbers.
+
+## Horizon coordinates
+
+| Routine | Result | ERFA |
+| --- | --- | --- |
+| `hd2ae(ha, dec, phi)` | `(az, el)`: azimuth, from 0 to 2π north through east, and elevation of the point at hour angle `ha` and declination `dec` seen from latitude `phi` | `eraHd2ae` |
+| `hd2pa(ha, dec, phi)` | The parallactic angle, from −π to π: the angle at the point from the direction of the pole to the direction of the zenith | `eraHd2pa` |
+
+Their partner `ae2hd`, from azimuth and elevation to hour angle and declination, is in tranche 1.
+They are geometry only: refraction, diurnal aberration and the tilt of the local vertical are left
+out, as ERFA leaves them out.
+
+```python
+from erfa import hd2ae, hd2pa
+
+
+def main():
+    az, el = hd2ae(1.1, 1.2, 0.3)
+    print(f"{az:.6f} {el:.6f}")  # 5.916889 0.447219
+    print(f"{hd2pa(1.1, 1.2, 0.3):.6f}")  # 1.906227
+```
+
+## Long-term precession
+
+The IAU 2006 precession of tranche 1 is a polynomial in time, good for a few centuries around
+2000. The model of Vondrák, Capitaine and Wallace (2011, A&A 534, A22, with the erratum in A&A
+541, C1) fits the motion of the two poles with a short polynomial and long-period terms instead,
+and stays within a few arcseconds of the full theory for ±200,000 years: what a study of ancient
+observations or of the climate's astronomical cycles needs. Each routine takes a Julian epoch,
+such as 2000.0, or −1500.0 for 1501 BC.
+
+| Routine | Result | ERFA |
+| --- | --- | --- |
+| `ltpecl(epj)` | The pole of the ecliptic, a unit `Vec3` in the GCRS | `eraLtpecl` |
+| `ltpequ(epj)` | The pole of the equator, a unit `Vec3` in the GCRS | `eraLtpequ` |
+| `ltp(epj)` | The precession matrix from the J2000.0 mean equator and equinox to those of date, without the frame bias | `eraLtp` |
+| `ltpb(epj)` | The same with the IERS 2010 frame bias: from the GCRS to the mean equator and equinox of date | `eraLtpb` |
+| `ltecm(epj)` | The matrix from the GCRS to ecliptic coordinates of date | `eraLtecm` |
+| `lteqec(epj, dr, dd)` | `(dl, db)`: ecliptic longitude, from 0 to 2π, and latitude of the ICRS position (`dr`, `dd`) | `eraLteqec` |
+| `lteceq(epj, dl, db)` | `(dr, dd)`: the ICRS right ascension and declination of ecliptic (`dl`, `db`); undoes `lteqec` | `eraLteceq` |
+
+A matrix multiplies a GCRS vector from the left, as `rxp(m, v)` does. The conversions apply the
+rotation alone: no aberration and no light deflection.
+
+```python
+from erfa import lteqec, ltpequ
+
+
+def main():
+    pole = ltpequ(-11000.0)
+    print(f"{pole[2]:.4f}")  # 0.6550: 13,000 years ago, half a precession cycle, 49° away
+    dl, db = lteqec(-1500.0, 1.234, 0.987)
+    print(f"{dl:.6f} {db:.6f}")  # 0.503948 0.584853
+```
+
+## Vector helpers
+
+The vector and matrix routines of ERFA that tranche 1 does not need. The rest, such as `pdp`,
+`pxp`, `rxp` and `s2c`, are tranche 1's.
+
+| Routine | Result | ERFA |
+| --- | --- | --- |
+| `cpv(pv)` | A copy of `pv`; plain assignment copies too, since a `PV` is a value | `eraCpv` |
+| `zpv()`, `zr()` | The null `PV` and the null `Mat3` | `eraZpv`, `eraZr` |
+| `p2pv(p)` | The `PV` of position `p` and zero velocity | `eraP2pv` |
+| `pv2p(pv)` | The position of `pv` | `eraPv2p` |
+| `p2s(p)` | `(theta, phi, r)`: longitude, latitude and length of `p` | `eraP2s` |
+| `s2p(theta, phi, r)` | The vector of longitude `theta`, latitude `phi` and length `r` | `eraS2p` |
+| `pap(a, b)` | The position angle of direction `b` seen from direction `a`, north through east | `eraPap` |
+| `pas(al, ap, bl, bp)` | The same for two points given by longitude and latitude | `eraPas` |
+| `pvdpv(a, b)` | `Fixed[f64, (2,)]`: a · b and its rate of change | `eraPvdpv` |
+| `pvxpv(a, b)` | A `PV`: a × b and its rate of change | `eraPvxpv` |
+| `pvm(pv)` | `(r, s)`: the distance and the speed | `eraPvm` |
+| `pvup(dt, pv)` | The position after time `dt` at constant velocity | `eraPvup` |
+| `sxpv(s, pv)`, `s2xpv(s1, s2, pv)` | `pv` scaled, both rows by `s`, or the position by `s1` and the velocity by `s2` | `eraSxpv`, `eraS2xpv` |
+| `rv2m(w)` | The rotation matrix of the rotation vector `w`, whose direction is the axis and whose length is the angle | `eraRv2m` |
+| `rm2v(r)` | The rotation vector of the rotation matrix `r`, an angle from 0 to π | `eraRm2v` |
+
+```python
+from erfa import PV, Vec3, pas, pvm, rm2v, rv2m
+
+
+def main():
+    r, s = pvm(PV((3.0, 4.0, 0.0), (0.0, 0.0, 2.0)))
+    print(r, s)  # 5.0 2.0
+    print(f"{pas(0.0, 0.0, 0.1, 0.0):.6f}")  # 1.570796: due east
+    w = rm2v(rv2m(Vec3(0.1, -0.2, 0.3)))
+    print(f"{w[2]:.12f}")  # 0.300000000000
+```
+
+## Licence
+
+ERFA is distributed under the BSD-3-Clause licence, copyright (C) 2013-2023 NumFOCUS
+Foundation, derived with permission from the IAU's SOFA library. Its notice is in
+[`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md).

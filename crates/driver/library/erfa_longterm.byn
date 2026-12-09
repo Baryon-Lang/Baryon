@@ -17,25 +17,22 @@ The coefficients and the arithmetic are ERFA's, in the same order, and ERFA's ow
 check them (`crates/driver/tests/build/erfa_tranche_two.rs`).
 
 ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
-IAU's SOFA library, copyright (C) 2013-2021 NumFOCUS Foundation; its notice is in
+IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
 `THIRD-PARTY-NOTICES.md`.
 
 The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 """
 
 from math import cos, sin, sqrt
+from erfa_common import D2PI, DAS2R, Mat3, Vec3
 from erfa_vector import anp, anpm, c2s, pn, pxp, rxp, s2c, trxp
 
-_Vector = Fixed[f64, (3,)]  # a direction or a pole, as ERFA's `double[3]`
-_TWO_PI: Final = 6.283185307179586476925287  # 2π, ERFA's `ERFA_D2PI`
-_ARCSECOND: Final = 4.848136811095359935899141e-6  # one arcsecond in radians, `ERFA_DAS2R`
-_OBLIQUITY_ARCSECONDS: Final = 84381.406  # the obliquity of the ecliptic at J2000.0
+_OBLIQUITYDAS2RS: Final = 84381.406  # the obliquity of the ecliptic at J2000.0
 # The frame bias of the IERS Conventions 2010 (equations 5.21 and 5.33), in arcseconds: the
 # offsets of the GCRS pole in x and in y, and of its equinox in right ascension.
-_BIAS_X_ARCSECONDS: Final = -0.016617
-_BIAS_Y_ARCSECONDS: Final = -0.0068192
-_BIAS_RA_ARCSECONDS: Final = -0.0146
-_Matrix = Fixed[f64, (3, 3)]  # a rotation, as ERFA's `double[3][3]`
+_BIAS_XDAS2RS: Final = -0.016617
+_BIAS_YDAS2RS: Final = -0.0068192
+_BIAS_RADAS2RS: Final = -0.0146
 
 
 def _periodic(
@@ -50,7 +47,7 @@ def _periodic(
     return c * cosine_first + s * sine_first, c * cosine_second + s * sine_second
 
 
-def ltpecl(epj: f64) -> _Vector:
+def ltpecl(epj: f64) -> Vec3:
     """The pole of the ecliptic at Julian epoch `epj` as a unit vector in the GCRS, from the
     long-term precession model of Vondrák, Capitaine and Wallace (2011), as ERFA's `eraLtpecl`
     does. Good to a few arcseconds within ±200,000 years of J2000.0.
@@ -65,7 +62,7 @@ def ltpecl(epj: f64) -> _Vector:
     ```
     """
     t = (epj - 2000.0) / 100.0
-    w = _TWO_PI * t
+    w = D2PI * t
     # The periodic terms in ERFA's order: the period in centuries, then the cosine and sine
     # coefficients of P_A and Q_A in arcseconds, each added to the sums in turn.
     p, q = _periodic(w, 708.15, -5486.751211, -684.661560, 667.666730, -5523.863691)
@@ -101,20 +98,20 @@ def ltpecl(epj: f64) -> _Vector:
     t3 = t2 * t
     p += 0.000000101 * t3
     q += -0.000000437 * t3
-    p *= _ARCSECOND
-    q *= _ARCSECOND
+    p *= DAS2R
+    q *= DAS2R
     w = 1.0 - p * p - q * q
     if w < 0.0:
         w = 0.0
     else:
         w = sqrt(w)
-    obliquity = _OBLIQUITY_ARCSECONDS * _ARCSECOND
+    obliquity = _OBLIQUITYDAS2RS * DAS2R
     s = sin(obliquity)
     c = cos(obliquity)
-    return _Vector(p, -q * c - w * s, -q * s + w * c)
+    return Vec3(p, -q * c - w * s, -q * s + w * c)
 
 
-def ltpequ(epj: f64) -> _Vector:
+def ltpequ(epj: f64) -> Vec3:
     """The pole of the equator at Julian epoch `epj` as a unit vector in the GCRS, from the
     long-term precession model of Vondrák, Capitaine and Wallace (2011), as ERFA's `eraLtpequ`
     does. Good to a few arcseconds within ±200,000 years of J2000.0.
@@ -129,7 +126,7 @@ def ltpequ(epj: f64) -> _Vector:
     ```
     """
     t = (epj - 2000.0) / 100.0
-    w = _TWO_PI * t
+    w = D2PI * t
     # The periodic terms in ERFA's order: the period in centuries, then the cosine and sine
     # coefficients of X and Y in arcseconds, each added to the sums in turn.
     x, y = _periodic(w, 256.75, -819.940624, 75004.344875, 81491.287984, 1558.515853)
@@ -183,29 +180,29 @@ def ltpequ(epj: f64) -> _Vector:
     t3 = t2 * t
     x += -0.000000152 * t3
     y += 0.000000231 * t3
-    x *= _ARCSECOND
-    y *= _ARCSECOND
+    x *= DAS2R
+    y *= DAS2R
     w = 1.0 - x * x - y * y
     z = 0.0
     if w >= 0.0:
         z = sqrt(w)
-    return _Vector(x, y, z)
+    return Vec3(x, y, z)
 
 
-def _biased(row: _Vector) -> _Vector:
+def _biased(row: Vec3) -> Vec3:
     """One row of a precession matrix times the frame bias, as `eraLtpb` and `eraLtecm` apply it
     row by row, each term in ERFA's order."""
-    dx = _BIAS_X_ARCSECONDS * _ARCSECOND
-    de = _BIAS_Y_ARCSECONDS * _ARCSECOND
-    dr = _BIAS_RA_ARCSECONDS * _ARCSECOND
-    return _Vector(
+    dx = _BIAS_XDAS2RS * DAS2R
+    de = _BIAS_YDAS2RS * DAS2R
+    dr = _BIAS_RADAS2RS * DAS2R
+    return Vec3(
         row[0] - row[1] * dr + row[2] * dx,
         row[0] * dr + row[1] + row[2] * de,
         -row[0] * dx - row[1] * de + row[2],
     )
 
 
-def ltp(epj: f64) -> _Matrix:
+def ltp(epj: f64) -> Mat3:
     """The long-term precession matrix at Julian epoch `epj`, from the GCRS-aligned mean
     equator and equinox of J2000.0 to the mean equator and equinox of date, as ERFA's `eraLtp`
     does. Its rows are the equinox of date, the direction 90° east of it on the equator, and
@@ -225,14 +222,14 @@ def ltp(epj: f64) -> _Matrix:
     ecliptic = ltpecl(epj)
     modulus, equinox = pn(pxp(equator, ecliptic))
     middle = pxp(equator, equinox)
-    return _Matrix(
+    return Mat3(
         (equinox[0], equinox[1], equinox[2]),
         (middle[0], middle[1], middle[2]),
         (equator[0], equator[1], equator[2]),
     )
 
 
-def ltpb(epj: f64) -> _Matrix:
+def ltpb(epj: f64) -> Mat3:
     """The long-term precession matrix at Julian epoch `epj` with the frame bias included: from
     the GCRS to the mean equator and equinox of date, as ERFA's `eraLtpb` does. It is `ltp`
     with the IERS 2010 frame bias applied to each row.
@@ -247,17 +244,17 @@ def ltpb(epj: f64) -> _Matrix:
     ```
     """
     rotation = ltp(epj)
-    first = _biased(_Vector(rotation[0, 0], rotation[0, 1], rotation[0, 2]))
-    second = _biased(_Vector(rotation[1, 0], rotation[1, 1], rotation[1, 2]))
-    third = _biased(_Vector(rotation[2, 0], rotation[2, 1], rotation[2, 2]))
-    return _Matrix(
+    first = _biased(Vec3(rotation[0, 0], rotation[0, 1], rotation[0, 2]))
+    second = _biased(Vec3(rotation[1, 0], rotation[1, 1], rotation[1, 2]))
+    third = _biased(Vec3(rotation[2, 0], rotation[2, 1], rotation[2, 2]))
+    return Mat3(
         (first[0], first[1], first[2]),
         (second[0], second[1], second[2]),
         (third[0], third[1], third[2]),
     )
 
 
-def ltecm(epj: f64) -> _Matrix:
+def ltecm(epj: f64) -> Mat3:
     """The matrix from ICRS equatorial coordinates to ecliptic coordinates (mean equinox and
     ecliptic of date) at Julian epoch `epj`, from the long-term precession model, as ERFA's
     `eraLtecm` does. Its rows are the equinox of date, the direction 90° along the ecliptic
@@ -279,7 +276,7 @@ def ltecm(epj: f64) -> _Matrix:
     first = _biased(equinox)
     second = _biased(middle)
     third = _biased(ecliptic)
-    return _Matrix(
+    return Mat3(
         (first[0], first[1], first[2]),
         (second[0], second[1], second[2]),
         (third[0], third[1], third[2]),

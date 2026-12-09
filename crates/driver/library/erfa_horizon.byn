@@ -14,15 +14,15 @@ tranche 1 (row 3.31.1). The arithmetic is ERFA's, line for line, and ERFA's own 
 check it (`crates/driver/tests/build/erfa_tranche_two.rs`). Every angle is an `f64` in radians.
 
 ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
-IAU's SOFA library, copyright (C) 2013-2021 NumFOCUS Foundation; its notice is in
+IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
 `THIRD-PARTY-NOTICES.md`.
 
 The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 """
 
 from math import atan2, cos, sin, sqrt
+from erfa_common import D2PI
 
-_TWO_PI: Final = 6.283185307179586476925287  # 2π, ERFA's `ERFA_D2PI`
 
 
 def hd2ae(ha: f64, dec: f64, phi: f64) -> tuple[f64, f64]:
@@ -54,7 +54,7 @@ def hd2ae(ha: f64, dec: f64, phi: f64) -> tuple[f64, f64]:
     if r != 0.0:
         a = atan2(y, x)
     if a < 0.0:
-        a += _TWO_PI
+        a += D2PI
     el = atan2(z, r)
     return a, el
 

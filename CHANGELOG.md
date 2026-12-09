@@ -9,6 +9,15 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Added: 32 more routines of the `erfa` module, ported from ERFA 2.0.1 with `pyerfa`'s names and
+  checked against ERFA's own tests: the gnomonic projections `tpxes`, `tpxev`, `tpsts`,
+  `tpstv`, `tpors` and `tporv`, `hd2ae` and the parallactic angle `hd2pa`, the long-term
+  precession routines `ltpecl`, `ltpequ`, `ltp`, `ltpb`, `ltecm`, `lteqec` and `lteceq`, and
+  the vector helpers `cpv`, `zpv`, `zr`, `p2pv`, `pv2p`, `p2s`, `s2p`, `pap`, `pas`, `pvdpv`,
+  `pvxpv`, `pvm`, `pvup`, `sxpv`, `s2xpv`, `rv2m` and `rm2v`. A solution of `tpors` or `tporv`
+  that ERFA marks as not useful is NaN
+  ([ERFA: projections, long-term precession and vector helpers](docs/reference/erfa-further-routines.md),
+  roadmap 3.31.2).
 - Fixed: a tree of `T | None` links of any shape is freed in a loop; one whose long branch was
   not its last link field, such as a left spine with a leaf on every right, overflowed the stack
   from 200,000 nodes ([Structs](docs/reference/structs.md), roadmap 1.9.279).

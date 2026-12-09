@@ -22,26 +22,17 @@ The arithmetic is ERFA's, line for line, in the same order, and ERFA's own test 
 results come back as a tuple in `pyerfa`'s order.
 
 ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
-IAU's SOFA library, copyright (C) 2013-2021 NumFOCUS Foundation; its notice is in
+IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
 `THIRD-PARTY-NOTICES.md`.
 
 The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 """
 
-from math import atan2, cos, fmod, nan, sin, sqrt
+from math import atan2, cos, nan, sin, sqrt
+from erfa_common import Vec3
+from erfa_vector import anp
 
-_Vector = Fixed[f64, (3,)]  # a direction or a pole, as ERFA's `double[3]`
-_TWO_PI: Final = 6.283185307179586476925287  # 2π, ERFA's `ERFA_D2PI`
 _TINY: Final = 1e-6  # the least distance to the plane a projection divides by
-
-
-def _anp(a: f64) -> f64:
-    """`a` in radians brought into the range 0 to 2π, as ERFA's `eraAnp` does: the remainder
-    of `fmod`, plus 2π when it is negative."""
-    w = fmod(a, _TWO_PI)
-    if w < 0.0:
-        w += _TWO_PI
-    return w
 
 
 def tpxes(a: f64, b: f64, a0: f64, b0: f64) -> tuple[f64, f64]:
@@ -98,7 +89,7 @@ def tpsts(xi: f64, eta: f64, a0: f64, b0: f64) -> tuple[f64, f64]:
     sb0 = sin(b0)
     cb0 = cos(b0)
     d = cb0 - eta * sb0
-    a = _anp(atan2(xi, d) + a0)
+    a = anp(atan2(xi, d) + a0)
     b = atan2(sb0 + eta * cb0, sqrt(xi * xi + d * d))
     return a, b
 
@@ -139,19 +130,19 @@ def tpors(xi: f64, eta: f64, a: f64, b: f64) -> tuple[f64, f64, f64, f64]:
     c = rsb * eta + w
     if xi == 0.0 and w == 0.0:
         w = 1.0
-    a01 = _anp(a - atan2(xi, w))
+    a01 = anp(a - atan2(xi, w))
     b01 = atan2(s, c)
     w = -w
     s = rsb - eta * w
     c = rsb * eta + w
     if abs(rsb) < 1.0:
         return a01, b01, nan, nan
-    a02 = _anp(a - atan2(xi, w))
+    a02 = anp(a - atan2(xi, w))
     b02 = atan2(s, c)
     return a01, b01, a02, b02
 
 
-def tpxev(v: _Vector, v0: _Vector) -> tuple[f64, f64]:
+def tpxev(v: Vec3, v0: Vec3) -> tuple[f64, f64]:
     """`tpxes` for direction cosines: projects the star in direction `v` onto the tangent plane
     whose tangent point is in direction `v0`, both unit vectors, and returns ξ and η in
     radians, as ERFA's `eraTpxev` and `pyerfa`'s `tpxev` do. A tangent point at a pole is moved
@@ -159,14 +150,13 @@ def tpxev(v: _Vector, v0: _Vector) -> tuple[f64, f64]:
     tangent point are handled as `tpxes` handles them.
 
     ```python
-    from erfa import tpxev
+    from erfa import Vec3, tpxev
 
-    Vector = Fixed[f64, (3,)]
 
 
     def main():
-        star = Vector(0.0, 0.0499792, 0.99875)
-        xi, eta = tpxev(star, Vector(0.0, 0.0, 1.0))
+        star = Vec3(0.0, 0.0499792, 0.99875)
+        xi, eta = tpxev(star, Vec3(0.0, 0.0, 1.0))
         print(f"{xi:.6f} {eta:.6f}")  # 0.050042 0.000000
     ```
     """
@@ -193,20 +183,19 @@ def tpxev(v: _Vector, v0: _Vector) -> tuple[f64, f64]:
     return xi, eta
 
 
-def tpstv(xi: f64, eta: f64, v0: _Vector) -> _Vector:
+def tpstv(xi: f64, eta: f64, v0: Vec3) -> Vec3:
     """`tpsts` for direction cosines: the unit vector of the star whose standard coordinates are
     ξ = `xi` and η = `eta`, in radians, on the tangent plane whose tangent point is in
     direction `v0`, a unit vector, as ERFA's `eraTpstv` does. A tangent point at a pole is moved
     1e-20 off it, as ERFA moves it.
 
     ```python
-    from erfa import tpstv
+    from erfa import Vec3, tpstv
 
-    Vector = Fixed[f64, (3,)]
 
 
     def main():
-        star = tpstv(0.0, 0.05, Vector(0.0, 0.0, 1.0))
+        star = tpstv(0.0, 0.05, Vec3(0.0, 0.0, 1.0))
         print(f"{star[2]:.6f}")  # 0.998752, cos of the 0.05 rad the star is from the pole
     ```
     """
@@ -218,14 +207,14 @@ def tpstv(xi: f64, eta: f64, v0: _Vector) -> _Vector:
         r = 1e-20
         x = r
     f = sqrt(1.0 + xi * xi + eta * eta)
-    return _Vector(
+    return Vec3(
         (x - (xi * y + eta * x * z) / r) / f,
         (y + (xi * x - eta * y * z) / r) / f,
         (z + eta * r) / f,
     )
 
 
-def tporv(xi: f64, eta: f64, v: _Vector) -> tuple[_Vector, _Vector]:
+def tporv(xi: f64, eta: f64, v: Vec3) -> tuple[Vec3, Vec3]:
     """`tpors` for direction cosines: the tangent point, as a unit vector, of a plane on which
     the star in direction `v`, a unit vector, has standard coordinates ξ = `xi` and η = `eta`,
     in radians, as ERFA's `eraTporv` does: the first solution, then the second. As in `tpors`,
@@ -233,13 +222,12 @@ def tporv(xi: f64, eta: f64, v: _Vector) -> tuple[_Vector, _Vector]:
     both when there is no solution.
 
     ```python
-    from erfa import tporv
+    from erfa import Vec3, tporv
 
-    Vector = Fixed[f64, (3,)]
 
 
     def main():
-        first, second = tporv(-0.03, 0.07, Vector(0.0026, 0.0712, 0.9975))
+        first, second = tporv(-0.03, 0.07, Vec3(0.0026, 0.0712, 0.9975))
         print(f"{first[2]:.6f}")  # 0.990993
     ```
     """
@@ -253,15 +241,15 @@ def tporv(xi: f64, eta: f64, v: _Vector) -> tuple[_Vector, _Vector]:
     rsb = r * z
     rcb = r * sqrt(x * x + y * y)
     w2 = rcb * rcb - xi2
-    missing = _Vector(nan, nan, nan)
+    missing = Vec3(nan, nan, nan)
     if w2 <= 0.0:
         return missing, missing
     w = sqrt(w2)
     c = (rsb * eta + w) / (eta2p1 * sqrt(rxy2 * (w2 + xi2)))
-    first = _Vector(c * (x * w + y * xi), c * (y * w - x * xi), (rsb - eta * w) / eta2p1)
+    first = Vec3(c * (x * w + y * xi), c * (y * w - x * xi), (rsb - eta * w) / eta2p1)
     if abs(rsb) < 1.0:
         return first, missing
     w = -w
     c = (rsb * eta + w) / (eta2p1 * sqrt(rxy2 * (w2 + xi2)))
-    second = _Vector(c * (x * w + y * xi), c * (y * w - x * xi), (rsb - eta * w) / eta2p1)
+    second = Vec3(c * (x * w + y * xi), c * (y * w - x * xi), (rsb - eta * w) / eta2p1)
     return first, second

@@ -51,3 +51,11 @@ from erfa_time import tcbtdb as tcbtdb, tcgtt as tcgtt, tdbtcb as tdbtcb, tdbtt 
 from erfa_time import tttai as tttai, tttcg as tttcg, tttdb as tttdb, ttut1 as ttut1
 from erfa_time import ut1tai as ut1tai, ut1tt as ut1tt, ut1utc as ut1utc, utctai as utctai
 from erfa_time import utcut1 as utcut1
+from erfa_horizon import hd2ae as hd2ae, hd2pa as hd2pa
+from erfa_longterm import ltecm as ltecm, lteceq as lteceq, lteqec as lteqec, ltp as ltp
+from erfa_longterm import ltpb as ltpb, ltpecl as ltpecl, ltpequ as ltpequ
+from erfa_projections import tpors as tpors, tporv as tporv, tpsts as tpsts, tpstv as tpstv
+from erfa_projections import tpxes as tpxes, tpxev as tpxev
+from erfa_pv import cpv as cpv, p2pv as p2pv, p2s as p2s, pap as pap, pas as pas, pv2p as pv2p
+from erfa_pv import pvdpv as pvdpv, pvm as pvm, pvup as pvup, pvxpv as pvxpv, rm2v as rm2v
+from erfa_pv import rv2m as rv2m, s2p as s2p, s2xpv as s2xpv, sxpv as sxpv, zpv as zpv, zr as zr

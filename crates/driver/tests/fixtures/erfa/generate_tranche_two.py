@@ -1,0 +1,266 @@
+"""Writes the test programs of ERFA tranche 2 (roadmap 3.31.2) in this folder from ERFA
+2.0.1's own test file, `t_erfa_c.c`.
+
+Each test function of `t_erfa_c.c` becomes a Baryon function of the same name that sets up the
+same arguments, calls the Baryon function, and checks every result with `vvd` or `viv` (in
+`check.byn`), with the expected values and tolerances copied unchanged. Assignments carry over
+as written; each ERFA call is replaced by the Baryon call given in `GROUPS` below, since ERFA
+writes results through pointers and Baryon returns them. A call with no entry stops the script,
+so nothing is skipped silently. The only checks left out are those of a status the Baryon
+function does not return, listed as `unreturned`: `tpxes` and `tpxev` give no status yet, as
+`pyerfa` gives none. The count of solutions of `tpors` and `tporv` is checked through
+`solutions`, which counts the answers that are not NaN.
+
+Run from the repository root with the path to `t_erfa_c.c`:
+
+    python3 crates/driver/tests/fixtures/erfa/generate_tranche_two.py \\
+        path/to/erfa-2.0.1/src/t_erfa_c.c
+"""
+
+import os
+import re
+import sys
+import textwrap
+
+# `tpors` and `tporv` return NaN for a solution that is not useful, where ERFA returns a count:
+# this counts the solutions back, so ERFA's check of the count still runs.
+SOLUTIONS = '''
+
+def solutions(first: f64, second: f64) -> int:
+    """How many solutions `tpors` or `tporv` found, from one component of each: 0 when the
+    first is NaN, 1 when only the second is, 2 when neither is."""
+    if isnan(first):
+        return 0
+    if isnan(second):
+        return 1
+    return 2
+'''
+
+
+# Every group: the file it writes, the names it imports from `erfa`, and for each ERFA test its
+# local declarations and the Baryon form of each ERFA call.
+GROUPS = {
+    "projections": {
+        "imports": ["s2c", "tpors", "tporv", "tpsts", "tpstv", "tpxes", "tpxev"],
+        "helpers": SOLUTIONS,
+        "tests": {
+            "tpxes": {
+                "calls": {
+                    "j = eraTpxes(ra, dec, raz, decz, &xi, &eta)": (
+                        "xi, eta = tpxes(ra, dec, raz, decz)"
+                    )
+                },
+                "unreturned": ["j"],
+            },
+            "tpxev": {
+                "calls": {
+                    "eraS2c(ra, dec, v)": "v = s2c(ra, dec)",
+                    "eraS2c(raz, decz, vz)": "vz = s2c(raz, decz)",
+                    "j = eraTpxev(v, vz, &xi, &eta)": "xi, eta = tpxev(v, vz)",
+                },
+                "unreturned": ["j"],
+            },
+            "tpsts": {
+                "calls": {
+                    "eraTpsts(xi, eta, raz, decz, &ra, &dec)": "ra, dec = tpsts(xi, eta, raz, decz)"
+                }
+            },
+            "tpstv": {
+                "calls": {
+                    "eraS2c(raz, decz, vz)": "vz = s2c(raz, decz)",
+                    "eraTpstv(xi, eta, vz, v)": "v = tpstv(xi, eta, vz)",
+                }
+            },
+            "tpors": {
+                "calls": {
+                    "n = eraTpors(xi, eta, ra, dec, &az1, &bz1, &az2, &bz2)": (
+                        "az1, bz1, az2, bz2 = tpors(xi, eta, ra, dec)\nn = solutions(az1, az2)"
+                    )
+                }
+            },
+            "tporv": {
+                "calls": {
+                    "eraS2c(ra, dec, v)": "v = s2c(ra, dec)",
+                    "n = eraTporv(xi, eta, v, vz1, vz2)": (
+                        "vz1, vz2 = tporv(xi, eta, v)\nn = solutions(vz1[0], vz2[0])"
+                    ),
+                }
+            },
+        },
+    },
+    "horizon": {
+        "imports": ["hd2ae", "hd2pa"],
+        "tests": {
+            "hd2ae": {"calls": {"eraHd2ae(h, d, p, &a, &e)": "a, e = hd2ae(h, d, p)"}},
+            "hd2pa": {"calls": {"q = eraHd2pa(h, d, p)": "q = hd2pa(h, d, p)"}},
+        },
+    },
+    "longterm": {
+        "imports": ["ltecm", "lteceq", "lteqec", "ltp", "ltpb", "ltpecl", "ltpequ"],
+        "tests": {
+            "ltpecl": {"calls": {"eraLtpecl(epj, vec)": "vec = ltpecl(epj)"}},
+            "ltpequ": {"calls": {"eraLtpequ(epj, veq)": "veq = ltpequ(epj)"}},
+            "ltp": {"calls": {"eraLtp(epj, rp)": "rp = ltp(epj)"}},
+            "ltpb": {"calls": {"eraLtpb(epj, rpb)": "rpb = ltpb(epj)"}},
+            "ltecm": {"calls": {"eraLtecm(epj, rm)": "rm = ltecm(epj)"}},
+            "lteceq": {
+                "calls": {"eraLteceq(epj, dl, db, &dr, &dd)": "dr, dd = lteceq(epj, dl, db)"}
+            },
+            "lteqec": {
+                "calls": {"eraLteqec(epj, dr, dd, &dl, &db)": "dl, db = lteqec(epj, dr, dd)"}
+            },
+        },
+    },
+    "pv_helpers": {
+        "imports": [
+            "cpv",
+            "p2pv",
+            "p2s",
+            "pap",
+            "pas",
+            "pv2p",
+            "pvdpv",
+            "pvm",
+            "pvup",
+            "pvxpv",
+            "rm2v",
+            "rv2m",
+            "s2p",
+            "s2xpv",
+            "sxpv",
+            "zpv",
+            "zr",
+        ],
+        "tests": {
+            "cpv": {"decl": ["pv = PV.zeros()"], "calls": {"eraCpv(pv, c)": "c = cpv(pv)"}},
+            "p2pv": {
+                "decl": ["p = Vec3.zeros()", "pv = PV.zeros()"],
+                "calls": {"eraP2pv(p, pv)": "pv = p2pv(p)"},
+            },
+            "p2s": {
+                "decl": ["p = Vec3.zeros()"],
+                "calls": {"eraP2s(p, &theta, &phi, &r)": "theta, phi, r = p2s(p)"},
+            },
+            "pap": {
+                "decl": ["a = Vec3.zeros()", "b = Vec3.zeros()"],
+                "calls": {"theta = eraPap(a, b)": "theta = pap(a, b)"},
+            },
+            "pas": {"calls": {"theta = eraPas(al, ap, bl, bp)": "theta = pas(al, ap, bl, bp)"}},
+            "pv2p": {"decl": ["pv = PV.zeros()"], "calls": {"eraPv2p(pv, p)": "p = pv2p(pv)"}},
+            "pvdpv": {
+                "decl": ["a = PV.zeros()", "b = PV.zeros()"],
+                "calls": {"eraPvdpv(a, b, adb)": "adb = pvdpv(a, b)"},
+            },
+            "pvm": {"decl": ["pv = PV.zeros()"], "calls": {"eraPvm(pv, &r, &s)": "r, s = pvm(pv)"}},
+            "pvup": {
+                "decl": ["pv = PV.zeros()"],
+                "calls": {"eraPvup(2920.0, pv, p)": "p = pvup(2920.0, pv)"},
+            },
+            "pvxpv": {
+                "decl": ["a = PV.zeros()", "b = PV.zeros()"],
+                "calls": {"eraPvxpv(a, b, axb)": "axb = pvxpv(a, b)"},
+            },
+            "rm2v": {"decl": ["r = Mat3.zeros()"], "calls": {"eraRm2v(r, w)": "w = rm2v(r)"}},
+            "rv2m": {"decl": ["w = Vec3.zeros()"], "calls": {"eraRv2m(w, r)": "r = rv2m(w)"}},
+            "s2p": {"calls": {"eraS2p(-3.21, 0.123, 0.456, p)": "p = s2p(-3.21, 0.123, 0.456)"}},
+            "s2xpv": {
+                "decl": ["pv = PV.zeros()"],
+                "calls": {"eraS2xpv(s1, s2, pv, spv)": "spv = s2xpv(s1, s2, pv)"},
+            },
+            "sxpv": {
+                "decl": ["pv = PV.zeros()"],
+                "calls": {"eraSxpv(s, pv, spv)": "spv = sxpv(s, pv)"},
+            },
+            "zpv": {"decl": ["pv = PV.zeros()"], "calls": {"eraZpv(pv)": "pv = zpv()"}},
+            "zr": {"decl": ["r = Mat3.zeros()"], "calls": {"eraZr(r)": "r = zr()"}},
+        },
+    },
+}
+
+# What every program starts with: the checks and the names it uses.
+HEADER = '''\
+"""{title}
+
+Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
+expected values and tolerances, translated by `generate_tranche_two.py`. A check that fails
+prints a line, as `t_erfa_c.c` does; `main` prints `done` at the end.
+"""
+
+{imports}
+
+from check import viv, vvd
+'''
+
+
+def baryon_index(text):
+    """C's `a[i][j]` as Baryon's `a[i, j]`."""
+    return re.sub(r"\[(\d+)\]\[(\d+)\]", r"[\1, \2]", text)
+
+
+def convert(source, name, spec):
+    """The Baryon function for ERFA's test `t_<name>` and the count of checks it makes."""
+    pattern = rf"static void t_{name}\(int \*status\)\n.*?\n\{{(.*?)\n\}}"
+    body = re.search(pattern, source, re.DOTALL).group(1)
+    body = re.sub(r"/\*.*?\*/", "", body, flags=re.DOTALL)
+    lines = [f"def t_{name}() -> Raises[None, ErfaError]:"]
+    lines += ["    " + line for line in spec.get("decl", [])]
+    count = 0
+    for statement in (re.sub(r"\s+", " ", s).strip() for s in body.split(";")):
+        if not statement or re.match(r"^(double|int|char|const)\b", statement):
+            continue
+        if statement.startswith(("vvd(", "viv(")):
+            arguments = [a.strip() for a in statement[4:-1].split(",")]
+            if arguments[0] in spec.get("unreturned", []):
+                continue
+            function = arguments[-3].strip('"')
+            result = arguments[-2].strip('"')
+            values = ", ".join(baryon_index(a) for a in arguments[:-3])
+            lines.append(f'    {statement[:3]}({values}, "{function}", "{result}")')
+            count += 1
+        elif statement.startswith("era") or " = era" in statement:
+            if statement not in spec["calls"]:
+                sys.exit(f"no Baryon form for `{statement}` in t_{name}")
+            lines += ["    " + line for line in spec["calls"][statement].split("\n")]
+        else:
+            lines.append("    " + baryon_index(statement))
+    return "\n".join(lines), count
+
+
+def main():
+    """Writes one program per group, each ending in a `main` that runs every test and prints
+    `done`."""
+    with open(sys.argv[1]) as test_file:
+        source = test_file.read()
+    here = os.path.dirname(os.path.abspath(__file__))
+    for group, spec in GROUPS.items():
+        functions = []
+        total = 0
+        for name, test in spec["tests"].items():
+            function, count = convert(source, name, test)
+            functions.append(function)
+            total += count
+        names = ", ".join(f"`{name}`" for name in spec["tests"])
+        title = "\n".join(
+            textwrap.wrap(f"ERFA's tests of {names} (roadmap 3.31.2), for `erfa`.", 96)
+        )
+        body = "\n".join(functions)
+        used = [
+            name
+            for name in ("ErfaError", "Mat3", "PV", "Vec3")
+            if name in body or name == "ErfaError"
+        ]
+        imports = textwrap.wrap(", ".join(used + spec["imports"]), 85, break_on_hyphens=False)
+        imports = "\n".join("from erfa import " + line.rstrip(",") for line in imports)
+        text = HEADER.format(title=title, imports=imports)
+        if "helpers" in spec:
+            text = text.replace("from erfa import", "from math import isnan\nfrom erfa import")
+            text += spec["helpers"]
+        text += "\n\n" + "\n\n\n".join(functions) + "\n\n\ndef main() -> Raises[None, ErfaError]:\n"
+        text += "".join(f"    t_{name}()\n" for name in spec["tests"])
+        text += '    print("done")\n'
+        with open(os.path.join(here, f"{group}.byn"), "w") as output:
+            output.write(text)
+        print(f"{group}.byn: {total} checks")
+
+
+main()
