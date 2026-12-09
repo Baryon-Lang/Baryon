@@ -20,6 +20,7 @@ mod array_math;
 mod array_methods;
 mod array_ranges;
 mod array_walks;
+mod astrobaryon_time;
 mod axes;
 mod base64;
 mod boolean_targets;

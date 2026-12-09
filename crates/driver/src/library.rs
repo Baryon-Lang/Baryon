@@ -25,6 +25,9 @@ macro_rules! library {
 pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "arrays",
     "artist",
+    "astrobaryon_time_arithmetic",
+    "astrobaryon_time_formats",
+    "astrobaryon_time_scales",
     "axis",
     "backend_agg",
     "backend_bases",

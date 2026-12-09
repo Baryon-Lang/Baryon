@@ -17,7 +17,15 @@ const CHECK: &str = include_str!("../fixtures/erfa/check.byn");
 /// Builds and runs the fixture program `program` with the checks beside it, and asserts that
 /// every check passes: the program prints `done` and nothing else.
 pub(super) fn passes(name: &str, program: &str) -> io::Result<()> {
-    let directory = package(name, &[("main.byn", program), ("check.byn", CHECK)])?;
+    passes_with(name, program, &[("check.byn", CHECK)])
+}
+
+/// Builds and runs `program` with the files `others` beside it, each a name and its text, and
+/// asserts that it prints `done` and nothing else.
+pub(super) fn passes_with(name: &str, program: &str, others: &[(&str, &str)]) -> io::Result<()> {
+    let mut files = vec![("main.byn", program)];
+    files.extend_from_slice(others);
+    let directory = package(name, &files)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).output()?;
