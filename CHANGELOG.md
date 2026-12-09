@@ -26,6 +26,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   'b' is not in the dict" (roadmap 1.9.252).
 - Fixed: an unpacking assignment whose target's index or key raises, as
   `first, names[slot()] = a, b`, frees the values not yet stored; they leaked (roadmap 1.9.248).
+- Fixed: a `Copy` bound takes a tuple of copy types and an optional of one, such as
+  `dup((1, 2.5))` or `dup(maybe)` with `maybe: i64 | None`, as the reference lists them; it
+  refused both (roadmap 1.9.251).
 - Fixed: a value of `tuple[*Ts]`, such as the `args` of a generic callback runner, moves as
   an unbounded `T` does. It counted as a copy, so a function that returned, kept or passed on
   its `args` twice built and freed the same string twice (roadmap 1.9.247).
