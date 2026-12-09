@@ -1,5 +1,5 @@
-//! The numerical core of AstroBaryon's cosmology (roadmap 4.2.8.1), built and run against the
-//! values AstroPy 8.0.3 gives: every FLRW class, the eight built-in parameter sets, and models
+//! The numerical core of `AstroBaryon`'s cosmology (roadmap 4.2.8.1), built and run against the
+//! values `AstroPy` 8.0.3 gives: every FLRW class, the eight built-in parameter sets, and models
 //! with massless, massive and no neutrinos, and without radiation.
 //!
 //! The core is five files of the standard library, `<std>/cosmology_*.byn`, which no program
@@ -7,7 +7,7 @@
 //! each test puts those same files into its package, where the program imports them as its own
 //! modules, as the Snappy codec's tests do.
 //!
-//! `tests/fixtures/cosmology/values.txt` holds AstroPy's values, one per line, and
+//! `tests/fixtures/cosmology/values.txt` holds `AstroPy`'s values, one per line, and
 //! `record.py` beside it wrote them; its `README.md` says how.
 
 use super::{baryon_build, package, stderr};
@@ -38,11 +38,11 @@ const CORE: [(&str, &str); 5] = [
     ),
 ];
 
-/// The largest relative difference from AstroPy's value a line may have. Most lines match to
-/// the bit, since the core follows AstroPy's formulas in its order of operations and `quad`
-/// gives SciPy's bits. The rest differ in the last digits where AstroPy's NumPy functions,
+/// The largest relative difference from `AstroPy`'s value a line may have. Most lines match to
+/// the bit, since the core follows `AstroPy`'s formulas in its order of operations and `quad`
+/// gives `SciPy`'s bits. The rest differ in the last digits where `AstroPy`'s `NumPy` functions,
 /// such as `sinh`, round differently from the C library's, or where a closed form subtracts
-/// two close values of `hyp2f1` or `ellipkinc`, which this library and SciPy round
+/// two close values of `hyp2f1` or `ellipkinc`, which this library and `SciPy` round
 /// differently: at most 6e-14 in the values recorded.
 const TOLERANCE: f64 = 1e-13;
 
@@ -50,7 +50,7 @@ const TOLERANCE: f64 = 1e-13;
 /// nearly equal terms at small `z`: 1.2e-12 at worst in the values recorded.
 const VOLUME_TOLERANCE: f64 = 5e-12;
 
-/// Every quantity of every model matches AstroPy's value within [`TOLERANCE`], and the lines
+/// Every quantity of every model matches `AstroPy`'s value within [`TOLERANCE`], and the lines
 /// come in `values.txt`'s order, so none is missing or extra.
 #[test]
 fn every_model_matches_astropy() {
@@ -98,8 +98,8 @@ fn split(line: &str) -> (&str, f64) {
     (key, value.parse().unwrap_or(f64::NAN))
 }
 
-/// `flrw` refuses what AstroPy's constructors refuse, with AstroPy's messages, and takes a
-/// negative `H0`, `Ode0` or `Tcmb0`, as AstroPy does.
+/// `flrw` refuses what `AstroPy`'s constructors refuse, with `AstroPy`'s messages, and takes a
+/// negative `H0`, `Ode0` or `Tcmb0`, as `AstroPy` does.
 #[test]
 fn invalid_parameters_raise_astropy_s_errors() -> io::Result<()> {
     let program = "\
