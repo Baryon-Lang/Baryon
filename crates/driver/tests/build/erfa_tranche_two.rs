@@ -48,6 +48,12 @@ fn catalogue_frames_pass_erfa_tests() {
     .unwrap();
 }
 
+/// Julian dates as calendar dates with the fraction of the day rounded.
+#[test]
+fn rounded_calendar_dates_pass_erfa_tests() {
+    passes("erfa-dates", include_str!("../fixtures/erfa/dates.byn")).unwrap();
+}
+
 /// The IAU 2006 ecliptic coordinates of a date, from and to the ICRS.
 #[test]
 fn ecliptic_coordinates_pass_erfa_tests() {
@@ -137,6 +143,31 @@ def main():
         program,
         "-0.789311579431\n7.001974918929\n1.041666666667\n\
 ('+', (5, 44, 0, 0))\n('+', (24, 0, 0, 0))\n",
+    )
+    .unwrap();
+}
+
+/// A fraction that rounds up to a whole day moves the date, a bad `ndp` counts as 0, and a
+/// date out of range raises `ErfaError` with `pyerfa`'s message.
+#[test]
+fn rounded_calendar_dates_carry_and_fail_as_pyerfa() {
+    let program = "\
+from erfa import ErfaError, jdcalf
+
+
+def main() -> Raises[None, ErfaError]:
+    print(jdcalf(3, 2400000.5, 50123.9999))
+    print(jdcalf(-1, 2400000.5, 50123.9999))
+    try:
+        jdcalf(4, -1e10, 0.0)
+    except ErfaError as error:
+        print(error.message)
+";
+    prints(
+        "erfa-dates-edges",
+        program,
+        "(1996, 2, 11, 0)\n(1996, 2, 11, 0)\n\
+         ERFA function \"jdcalf\" yielded 1 of \"date out of range\"\n",
     )
     .unwrap();
 }

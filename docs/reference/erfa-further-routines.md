@@ -93,6 +93,8 @@ def main():
 | `fk45z(r1950, d1950, bepoch)` | `(r2000, d2000)`: an FK4 position at Besselian epoch `bepoch` in FK5, taking the star to have no proper motion in FK5 | `eraFk45z` |
 | `fk54z(r2000, d2000, bepoch)` | `(r1950, d1950, dr1950, dd1950)`: the reverse, with the fictitious FK4 proper motion | `eraFk54z` |
 | `fk5hip()` | `(r5h, s5h)`: the FK5 to Hipparcos rotation matrix and the spin of Hipparcos against FK5, in radians per year | `eraFk5hip` |
+| `fk52h(r5, d5, dr5, dd5, px5, rv5)` | `(rh, dh, drh, ddh, pxh, rvh)`: a star's Hipparcos coordinates from its FK5 J2000.0 ones, spin included | `eraFk52h` |
+| `h2fk5(rh, dh, drh, ddh, pxh, rvh)` | `(r5, d5, dr5, dd5, px5, rv5)`: the reverse | `eraH2fk5` |
 | `fk5hz(r5, d5, date1, date2)` | `(rh, dh)`: the Hipparcos position at TDB `date1 + date2` of an FK5 J2000.0 position with no proper motion in Hipparcos | `eraFk5hz` |
 | `hfk5z(rh, dh, date1, date2)` | `(r5, d5, dr5, dd5)`: the reverse, with the fictitious FK5 proper motion | `eraHfk5z` |
 
@@ -184,6 +186,24 @@ def main():
     print(f"{gst94(2400000.5, 53736.0):.6f}")  # 1.754166
     zeta, z, theta = prec76(2451545.0, 0.0, 2400000.5, 53736.0)
     print(f"{zeta:.9f} {z:.9f} {theta:.9f}")  # 0.000670857 0.000670871 0.000583023
+```
+
+## Calendar dates for display
+
+`jd2cal` of [Fundamental astronomy](erfa.md) gives the fraction of the day as an `f64`.
+`jdcalf(ndp, dj1, dj2)` (`eraJdcalf`) rounds it to `ndp` decimal places first and lets the
+rounding carry into the date, so 1996 February 10 at 0.99999 of a day, rounded to three places,
+is February 11 and not February 10 at 1.000. It returns `(iy, im, id, f)`, with `f` in units of
+10^−`ndp` day. An `ndp` outside 0 to 9 counts as 0, where `pyerfa` warns, and a date outside
+`jd2cal`'s range raises `ErfaError` with `pyerfa`'s message.
+
+```python
+from erfa import ErfaError, jdcalf
+
+
+def main() -> Raises[None, ErfaError]:
+    print(jdcalf(4, 2400000.5, 50123.9999))  # (1996, 2, 10, 9999)
+    print(jdcalf(3, 2400000.5, 50123.9999))  # (1996, 2, 11, 0)
 ```
 
 ## Ecliptic coordinates

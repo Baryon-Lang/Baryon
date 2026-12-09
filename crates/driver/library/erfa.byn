@@ -81,9 +81,10 @@ from erfa_pv import pvdpv as pvdpv, pvm as pvm, pvup as pvup, pvxpv as pvxpv, rm
 from erfa_pv import rv2m as rv2m, s2p as s2p, s2xpv as s2xpv, sxpv as sxpv, zpv as zpv, zr as zr
 from erfa_catalogs import fk425 as fk425, fk45z as fk45z, fk524 as fk524, fk54z as fk54z
 from erfa_catalogs import fk5hip as fk5hip, fk5hz as fk5hz, g2icrs as g2icrs, hfk5z as hfk5z
-from erfa_catalogs import icrs2g as icrs2g
+from erfa_catalogs import fk52h as fk52h, h2fk5 as h2fk5, icrs2g as icrs2g
 from erfa_iau1980 import eqeq94 as eqeq94, gmst82 as gmst82, gst94 as gst94, numat as numat
 from erfa_iau1980 import nut80 as nut80, nutm80 as nutm80, pmat76 as pmat76, pnm80 as pnm80
 from erfa_iau1980 import prec76 as prec76
 from erfa_ecliptic import eceq06 as eceq06, eqec06 as eqec06
 from erfa_sexagesimal import a2af as a2af, a2tf as a2tf, af2a as af2a, tf2a as tf2a, tf2d as tf2d
+from erfa_dates import jdcalf as jdcalf

@@ -147,6 +147,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_calendar.byn`](crates/driver/library/erfa_calendar.byn) | `cal2jd`, `jd2cal`, the epochs, `dat` with its leap-second table, `d2dtf` and `dtf2d` |
 | [`crates/driver/library/erfa_catalogs.byn`](crates/driver/library/erfa_catalogs.byn) | The Galactic, FK4, FK5 and Hipparcos conversions, with Seidelmann's FK4 matrices (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_common.byn`](crates/driver/library/erfa_common.byn) | ERFA's constants and its `dint`, `dnint` and `dsign` macros |
+| [`crates/driver/library/erfa_dates.byn`](crates/driver/library/erfa_dates.byn) | `jdcalf` (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_ecliptic.byn`](crates/driver/library/erfa_ecliptic.byn) | `eqec06` and `eceq06` (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_ephemeris.byn`](crates/driver/library/erfa_ephemeris.byn) | `epv00` and `moon98` with the Moon's series |
 | [`crates/driver/library/erfa_epv_earth_x.byn`](crates/driver/library/erfa_epv_earth_x.byn) | `epv00`'s Earth series for x |

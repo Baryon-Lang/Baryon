@@ -1,6 +1,7 @@
 """Star catalogue frames for `erfa` (roadmap 3.31.2), ported from ERFA 2.0.1: Galactic
 coordinates (`icrs2g`, `g2icrs`), the old FK4 system of B1950.0 and the FK5 system of J2000.0
-(`fk425`, `fk524`, `fk45z`, `fk54z`), and FK5 against Hipparcos (`fk5hip`, `fk5hz`, `hfk5z`).
+(`fk425`, `fk524`, `fk45z`, `fk54z`), and FK5 against Hipparcos (`fk5hip`, `fk52h`, `h2fk5`,
+`fk5hz`, `hfk5z`).
 
 - **Galactic coordinates** are the IAU 1958 system as the Hipparcos catalogue states it: a
   fixed rotation of the ICRS, with the Galactic north pole at right ascension 192.85948° and
@@ -33,6 +34,7 @@ from math import cos, sin
 from erfa_calendar import epb2jd, epj
 from erfa_common import DAS2R, DJ00, DJY, DR2AS, Mat3, PV, Vec3
 from erfa_pv import rv2m
+from erfa_stars import pvstar_status, starpv
 from erfa_vector import anp, anpm, c2s, pdp, pm, pmp, ppp, ppsp, pv_from, pv_position
 from erfa_vector import pv_velocity, pv2s, pvmpv, pvppv, pvu, pxp, rxp, rxr, s2c, s2pv, sxp
 from erfa_vector import trxp
@@ -316,6 +318,68 @@ def fk5hip() -> tuple[Mat3, Vec3]:
     orientation = Vec3(-19.9e-3 * DAS2R, -9.1e-3 * DAS2R, 22.9e-3 * DAS2R)
     spin = Vec3(-0.30e-3 * DAS2R, 0.60e-3 * DAS2R, 0.70e-3 * DAS2R)
     return rv2m(orientation), spin
+
+
+def fk52h(
+    r5: f64, d5: f64, dr5: f64, dd5: f64, px5: f64, rv5: f64
+) -> tuple[f64, f64, f64, f64, f64, f64]:
+    """The Hipparcos catalogue coordinates of a star from its FK5 J2000.0 ones, as ERFA's
+    `eraFk52h` gives them: `(rh, dh, drh, ddh, pxh, rvh)`. The star's motion is rotated into
+    the Hipparcos frame and the frames' spin added to it, so the proper motion changes by up to
+    about a milliarcsecond a year.
+
+    The star goes through `starpv` and back through `pvstar`, as in ERFA: a parallax under
+    10⁻⁷ arcsecond is taken as 10⁻⁷, and a speed over half that of light as zero, where
+    `pyerfa` would warn (cards 135 and 138).
+
+    ```python
+    from erfa import fk52h
+
+
+    def main():
+        rh, dh, drh, ddh, pxh, rvh = fk52h(1.76779433, -0.2917517103, -1.91851572e-7,
+                                           -5.8468475e-6, 0.379210, -7.6)
+        print(f"{rh:.9f} {dh:.9f} {drh:.6e}")  # 1.767794226 -0.291751607 -1.961874e-07
+    ```
+    """
+    pv5 = starpv(r5, d5, dr5, dd5, px5, rv5)
+    r5h, s5h = fk5hip()
+    # The spin per day instead of per year.
+    for i in range(3):
+        s5h[i] /= 365.25
+    position = rxp(r5h, pv_position(pv5))
+    wxp = pxp(pv_position(pv5), s5h)
+    vv = ppp(wxp, pv_velocity(pv5))
+    _, rh, dh, drh, ddh, pxh, rvh = pvstar_status(pv_from(position, rxp(r5h, vv)))
+    return (rh, dh, drh, ddh, pxh, rvh)
+
+
+def h2fk5(
+    rh: f64, dh: f64, drh: f64, ddh: f64, pxh: f64, rvh: f64
+) -> tuple[f64, f64, f64, f64, f64, f64]:
+    """The FK5 J2000.0 catalogue coordinates of a star from its Hipparcos ones, as ERFA's
+    `eraH2fk5` gives them: `(r5, d5, dr5, dd5, px5, rv5)`. It undoes `fk52h`.
+
+    ```python
+    from erfa import h2fk5
+
+
+    def main():
+        r5, d5, dr5, dd5, px5, rv5 = h2fk5(1.767794352, -0.2917512594, -2.76413026e-6,
+                                           -5.92994449e-6, 0.379210, -7.6)
+        print(f"{r5:.9f} {d5:.9f} {dr5:.6e}")  # 1.767794456 -0.291751363 -2.759795e-06
+    ```
+    """
+    pvh = starpv(rh, dh, drh, ddh, pxh, rvh)
+    r5h, s5h = fk5hip()
+    for i in range(3):
+        s5h[i] /= 365.25
+    sh = rxp(r5h, s5h)
+    position = trxp(r5h, pv_position(pvh))
+    wxp = pxp(pv_position(pvh), sh)
+    vv = pmp(pv_velocity(pvh), wxp)
+    _, r5, d5, dr5, dd5, px5, rv5 = pvstar_status(pv_from(position, trxp(r5h, vv)))
+    return (r5, d5, dr5, dd5, px5, rv5)
 
 
 def fk5hz(r5: f64, d5: f64, date1: f64, date2: f64) -> tuple[f64, f64]:

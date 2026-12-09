@@ -115,15 +115,31 @@ GROUPS = {
         "imports": [
             "fk425",
             "fk45z",
+            "fk52h",
             "fk524",
             "fk54z",
             "fk5hip",
             "fk5hz",
             "g2icrs",
+            "h2fk5",
             "hfk5z",
             "icrs2g",
         ],
         "tests": {
+            "fk52h": {
+                "calls": {
+                    "eraFk52h(r5, d5, dr5, dd5, px5, rv5, &rh, &dh, &drh, &ddh, &pxh, &rvh)": (
+                        "rh, dh, drh, ddh, pxh, rvh = fk52h(r5, d5, dr5, dd5, px5, rv5)"
+                    )
+                }
+            },
+            "h2fk5": {
+                "calls": {
+                    "eraH2fk5(rh, dh, drh, ddh, pxh, rvh, &r5, &d5, &dr5, &dd5, &px5, &rv5)": (
+                        "r5, d5, dr5, dd5, px5, rv5 = h2fk5(rh, dh, drh, ddh, pxh, rvh)"
+                    )
+                }
+            },
             "g2icrs": {"calls": {"eraG2icrs (dl, db, &dr, &dd)": "dr, dd = g2icrs(dl, db)"}},
             "icrs2g": {"calls": {"eraIcrs2g (dr, dd, &dl, &db)": "dl, db = icrs2g(dr, dd)"}},
             "fk425": {
@@ -238,6 +254,15 @@ GROUPS = {
                 "calls": {
                     "theta = eraGst94(2400000.5, 53736.0)": "theta = gst94(2400000.5, 53736.0)"
                 }
+            },
+        },
+    },
+    "dates": {
+        "imports": ["jdcalf"],
+        "tests": {
+            "jdcalf": {
+                "unreturned": ["j"],
+                "calls": {"j = eraJdcalf(4, dj1, dj2, iydmf)": "iydmf = jdcalf(4, dj1, dj2)"},
             },
         },
     },

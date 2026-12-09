@@ -1,14 +1,47 @@
-"""ERFA's tests of `g2icrs`, `icrs2g`, `fk425`, `fk45z`, `fk524`, `fk54z`, `fk5hip`, `fk5hz`,
-`hfk5z` (roadmap 3.31.2), for `erfa`.
+"""ERFA's tests of `fk52h`, `h2fk5`, `g2icrs`, `icrs2g`, `fk425`, `fk45z`, `fk524`, `fk54z`,
+`fk5hip`, `fk5hz`, `hfk5z` (roadmap 3.31.2), for `erfa`.
 
 Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
 expected values and tolerances, translated by `generate_tranche_two.py`. A check that fails
 prints a line, as `t_erfa_c.c` does; `main` prints `done` at the end.
 """
 
-from erfa import ErfaError, fk425, fk45z, fk524, fk54z, fk5hip, fk5hz, g2icrs, hfk5z, icrs2g
+from erfa import ErfaError, fk425, fk45z, fk52h, fk524, fk54z, fk5hip, fk5hz, g2icrs, h2fk5, hfk5z
+from erfa import icrs2g
 
 from check import viv, vvd
+
+
+def t_fk52h() -> Raises[None, ErfaError]:
+    r5 = 1.76779433
+    d5 = -0.2917517103
+    dr5 = -1.91851572e-7
+    dd5 = -5.8468475e-6
+    px5 = 0.379210
+    rv5 = -7.6
+    rh, dh, drh, ddh, pxh, rvh = fk52h(r5, d5, dr5, dd5, px5, rv5)
+    vvd(rh, 1.767794226299947632, 1e-14, "eraFk52h", "ra")
+    vvd(dh, -0.2917516070530391757, 1e-14, "eraFk52h", "dec")
+    vvd(drh, -0.1961874125605721270e-6, 1e-19, "eraFk52h", "dr5")
+    vvd(ddh, -0.58459905176693911e-5, 1e-19, "eraFk52h", "dd5")
+    vvd(pxh, 0.37921, 1e-14, "eraFk52h", "px")
+    vvd(rvh, -7.6000000940000254, 1e-11, "eraFk52h", "rv")
+
+
+def t_h2fk5() -> Raises[None, ErfaError]:
+    rh = 1.767794352
+    dh = -0.2917512594
+    drh = -2.76413026e-6
+    ddh = -5.92994449e-6
+    pxh = 0.379210
+    rvh = -7.6
+    r5, d5, dr5, dd5, px5, rv5 = h2fk5(rh, dh, drh, ddh, pxh, rvh)
+    vvd(r5, 1.767794455700065506, 1e-13, "eraH2fk5", "ra")
+    vvd(d5, -0.2917513626469638890, 1e-13, "eraH2fk5", "dec")
+    vvd(dr5, -0.27597945024511204e-5, 1e-18, "eraH2fk5", "dr5")
+    vvd(dd5, -0.59308014093262838e-5, 1e-18, "eraH2fk5", "dd5")
+    vvd(px5, 0.37921, 1e-13, "eraH2fk5", "px")
+    vvd(rv5, -7.6000001309071126, 1e-11, "eraH2fk5", "rv")
 
 
 def t_g2icrs() -> Raises[None, ErfaError]:
@@ -118,6 +151,8 @@ def t_hfk5z() -> Raises[None, ErfaError]:
 
 
 def main() -> Raises[None, ErfaError]:
+    t_fk52h()
+    t_h2fk5()
     t_g2icrs()
     t_icrs2g()
     t_fk425()
