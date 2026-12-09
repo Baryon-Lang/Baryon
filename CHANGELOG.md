@@ -9,6 +9,14 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a struct that holds itself drops in Python's order again: its `__del__` on the whole
+  value, then its fields in declared order, a link's whole chain where the link is declared. The
+  looped drop had dropped every other field first, and a struct held by value inside it ran its
+  `__del__` with its links already `None` ([Structs](docs/reference/structs.md), roadmap 1.9.281
+  and 1.9.283).
+- Fixed: a chain whose link sits in a union member or a `T | None` held by value, such as an
+  expression tree, is freed in a loop; it overflowed the stack from 20,000 links
+  ([Structs](docs/reference/structs.md), roadmap 1.9.282).
 - Fixed: a tree of `T | None` links of any shape is freed in a loop; one whose long branch was
   not its last link field, such as a left spine with a leaf on every right, overflowed the stack
   from 200,000 nodes ([Structs](docs/reference/structs.md), roadmap 1.9.279).

@@ -198,12 +198,22 @@ and `print` writes the whole structure, as a dataclass's `repr` does. A chain of
 `T | None` fields, such as a linked list, is freed in a loop, so a list of a million links drops
 as safely as one of three. The chain may go through any of the struct's own fields, in turn or
 not, through structs that hold each other, `A.b: B | None` and `B.a: A | None`, through any
-number of types, or through a struct held by value or a tuple on the way, such as `rest:
-tuple[int, Tup | None]`. A tree of `T | None` fields, such as a node with `left` and `right`, is
-freed in a loop too, whatever its shape. Nesting through a `list` or a `dict` takes one stack
-frame per level to drop, and `print` takes one per level of any structure, a chain of links too:
-a few hundred thousand levels can overflow the stack, where a few thousand are fine. Python's
-`repr` stops at about a thousand levels with `RecursionError`.
+number of types, or through a struct, a tuple, a union member or a `T | None` held by value on
+the way, such as `rest: tuple[int, Tup | None]` or an expression tree's `Neg | Num`. A tree of
+`T | None` fields, such as a node with `left` and `right`, is freed in a loop too, whatever its
+shape. Nesting through a `list` or a `dict` takes one stack frame per level to drop, and `print`
+takes one per level of any structure, a chain of links too: a few hundred thousand levels can
+overflow the stack, where a few thousand are fine. Python's `repr` stops at about a thousand
+levels with `RecursionError`.
+
+The loop drops in Python's order: a value's `__del__` runs first, on the whole value, then its
+fields are dropped in the order they are declared, and a link's whole chain is dropped where
+the link is declared, before the fields after it. To come back to those fields, the loop keeps
+16 bytes for each value whose link is declared before a field that runs a `__del__`, such as
+`next` before a `log` field with `__del__`: a million such links take 16 MB more to drop. With
+the link declared last, or no `__del__` in the fields after it, a chain takes none. A `__del__`
+that sets its own link to `None` drops the rest of the chain from inside itself, one stack
+frame per link, as Python's does; leave the links alone, since the drop frees them in a loop.
 
 A struct cannot hold itself by value, as a field, a tuple's item, a `Fixed` array's element or
 a union's member: it would contain a whole copy of itself, which contains another, without end.
