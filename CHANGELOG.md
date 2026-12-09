@@ -13,6 +13,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   precession, nutation, astrometry, star motion, the Earth and Moon ephemerides and geodetic
   conversions, with `pyerfa`'s names; the 123 routines AstroPy's time and coordinate code needs
   pass ERFA's own tests ([Fundamental astronomy](docs/reference/erfa.md), roadmap 3.31.1).
+- Fixed: an `Array[T, 1]` made in a function bounded `[T: Copy]` when a call fixes `T` to a
+  tuple or an optional, as `filled((1, 2.5), 3)`, is reported as not built yet. Written, an
+  array of either is refused, and the optional one was not the array with missing values, so
+  passing or printing it failed with messages naming the same type twice (roadmap 1.9.277).
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).
