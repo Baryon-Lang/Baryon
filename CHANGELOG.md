@@ -9,6 +9,10 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `binom(n, k)` at a non-whole k was NaN where n − k is a negative whole number (true
+  0), lost digits from k = 1e4 with |n| below 100, was 4.5 times off at k = 2³¹ + ½, and NaN
+  for a negative n at k past 1e14
+  ([Helpers](docs/reference/special-integrals-and-polynomials.md), roadmap 1.9.262).
 - Fixed: `betainc`, `betaincc`, `fdtr`, `bdtr`, `nbdtr` and their complements with one shape
   past 1e6 and the other from 10 to 2e-3 times it were off by up to 0.2 at 1e16
   ([Gamma and beta functions](docs/reference/special-gamma-functions.md), roadmap 1.9.261).

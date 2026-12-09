@@ -41,7 +41,9 @@ for it ([On arrays](array-functions.md#on-arrays)).
 (x − y)²/(2y) and the three terms of its formula cancel: it is formed from t = (x − y)/y, whose
 numerator is exact there. `binom` multiplies its factors for a whole `k` below 1,000, so whole
 results are exact up to 2⁵³, and otherwise corrects each argument of Γ for the rounding of its
-sum.
+sum. For `n` below 100 in size and a non-whole `k` of 1,000 or more in size, it uses the
+reflection formula with a ratio of Γ functions, so the result keeps its digits where n − k is
+far from 0; where n − k + 1 is 0 or a negative whole number, the result is 0.
 
 `exact=True` in `comb`, `perm` and `factorial` counts in integer arithmetic and returns the
 count as an `f64`, where SciPy returns a Python `int` of any size: exact up to 2⁵³, and a count

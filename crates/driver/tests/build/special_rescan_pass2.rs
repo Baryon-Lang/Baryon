@@ -184,3 +184,48 @@ def main():
         ],
     )
 }
+
+/// `binom` at a non-whole k (roadmap 1.9.262): NaN where n − k + 1 is a pole (true 0), and
+/// through B(n − k + 1, k + 1), with both arguments huge and of opposite signs, digits lost
+/// from k = 1e4, 4.5 times off at 2³¹ + ½, and NaN for a negative n at k past 1e14. True
+/// values from mpmath at 80 digits.
+#[test]
+fn binom_at_a_non_whole_k() -> io::Result<()> {
+    let program = "\
+from special import binom
+
+
+def main():
+    print(binom(0.25, 3.25))
+    print(binom(2.5, 100.5))
+    print(binom(10.0, 10000.5))
+    print(binom(10.0, 1000000.5))
+    print(binom(10.0, 2147483648.5))
+    print(binom(10.0, -2147483649.5))
+    print(binom(10.0, 1000000000000.5))
+    print(binom(2.5, 2147483648.25))
+    print(binom(-4.999, 489571346816573.75))
+    print(binom(-15.001, 46394821246022.92))
+    print(binom(-6.1, 625915122743970.9))
+    print(binom(-1.25, 1101040144799781.4))
+";
+    let zero = (0.0, 0.0);
+    matches(
+        "special-rescan2-binom",
+        program,
+        &[
+            zero,
+            zero,
+            (1.160_816_682_271_075_7e-38, 1e-13),
+            (1.155_140_093_195_363e-60, 1e-13),
+            (2.578_603_980_749_905e-97, 1e-13),
+            (-2.578_603_835_458_427e-97, 1e-13),
+            (1.155_082_915_040_916_1e-126, 1e-13),
+            (-1.629_884_422_555_391_2e-33, 1e-13),
+            (5.232_544_171_932_564e59, 1e-13),
+            (1.930_224_917_214_208e182, 1e-13),
+            (5.166_796_082_936_768_5e72, 1e-13),
+            (-8_303.478_175_712_957, 1e-13),
+        ],
+    )
+}
