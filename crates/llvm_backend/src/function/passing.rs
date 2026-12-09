@@ -16,7 +16,7 @@ use crate::literal::global;
 use crate::ty::Repr;
 use mir::{Argument, Body, LocalKind, Place, StatementKind, TerminatorKind};
 use std::fmt::Write as _;
-use types::Mode;
+use types::{Mode, Type, TypeKind};
 
 /// How a parameter arrives, which decides where its local lives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,7 +38,9 @@ impl Function<'_, '_, '_> {
     /// a drop flag, so that first value is never used; but at `-O2` LLVM may test the pointer
     /// before the flag, and Valgrind then reports a branch on an uninitialised value that
     /// changes nothing (roadmap 1.9.225, found by the 0.4.0 re-scan). One store per such local
-    /// keeps the check strict without that report.
+    /// keeps the check strict without that report. A local that holds such a box inside it, a
+    /// struct, tuple, union or optional with one in a field, is zeroed whole, which leaves each
+    /// box null, for the same reason (roadmap 1.9.257).
     pub(super) fn prologue(&mut self, name: &str) -> Result<(String, String), Unsupported> {
         let returns = self.returns()?;
         let mut parameters = Vec::new();
@@ -55,6 +57,8 @@ impl Function<'_, '_, '_> {
                     let _ = writeln!(entry, "  {slot} = alloca {ty}");
                     if self.types.boxed(local.ty) {
                         let _ = writeln!(entry, "  store ptr null, ptr {slot}");
+                    } else if self.holds_box(local.ty) {
+                        let _ = writeln!(entry, "  store {ty} zeroinitializer, ptr {slot}");
                     }
                 }
                 continue;
@@ -106,6 +110,23 @@ impl Function<'_, '_, '_> {
             parameters.join(", ")
         );
         Ok((signature, entry))
+    }
+}
+
+impl<'db> Function<'_, '_, 'db> {
+    /// Whether a value of `ty` holds a boxed `T | None` inside it, in a field, a tuple item, a
+    /// union's member or an optional's value, without passing through another box. A struct
+    /// holds no struct by value that holds it by value, so this ends.
+    fn holds_box(&self, ty: Type<'db>) -> bool {
+        match ty.kind(self.types.db) {
+            TypeKind::Optional(_) if self.types.boxed(ty) => true,
+            TypeKind::Optional(value) => self.holds_box(*value),
+            TypeKind::Union(members) => members.iter().any(|&member| self.holds_box(member)),
+            TypeKind::Tuple(_) | TypeKind::Struct(_) => (0..)
+                .map_while(|position| self.field(ty, position).ok())
+                .any(|field| self.holds_box(field)),
+            _ => false,
+        }
     }
 }
 

@@ -208,3 +208,160 @@ def main():
 ";
     assert_eq!(check_one(program), "");
 }
+
+/// The program of `a_pack_of_types_moves`: each way the 0.4.0 re-scan kept, returned or passed
+/// on a `tuple[*Ts]` more than once (issue #926).
+const PACK_MOVES: &str = r#"
+def ms(n: i64) -> str:
+    s = ""
+    for i in range(n):
+        s += "ab"
+    return s
+
+
+def ident[*Ts](args: tuple[*Ts]) -> tuple[*Ts]:
+    return args
+
+
+def both[*Ts](args: tuple[*Ts]) -> i64:
+    a = args
+    b = args
+    return 1
+
+
+def changed[*Ts](args: InOut[tuple[*Ts]]) -> i64:
+    a = args
+    return 1
+
+
+def owned_twice[*Ts](args: Owned[tuple[*Ts]]) -> i64:
+    a = args
+    b = args
+    return 1
+
+
+def looped[*Ts](args: Owned[tuple[*Ts]]) -> i64:
+    for i in range(3):
+        a = args
+    return 1
+
+
+def listed[*Ts](args: Owned[tuple[*Ts]]) -> i64:
+    xs = [args, args]
+    return len(xs)
+
+
+def eat[*Ts](args: Owned[tuple[*Ts]]) -> i64:
+    return 1
+
+
+def eaten[*Ts](args: Owned[tuple[*Ts]]) -> i64:
+    return eat(args) + eat(args)
+
+
+def fixed_first[*Ts](args: tuple[f64, *Ts]) -> i64:
+    a = args
+    return 1
+
+
+def main():
+    t = (1, ms(1))
+    print(ident(t), both(t))
+    print(changed(t), fixed_first((1.5, ms(1))))
+"#;
+
+/// `*Ts` may stand for a `str` or a list, so a `tuple[*Ts]` moves, as an unbounded `T` does
+/// (issue #926, roadmap 1.9.247). It counted as a copy type, so each form below built and freed
+/// one string two or three times. No copy can be written for a pack, so the hint says so.
+#[test]
+fn a_pack_of_types_moves() {
+    assert_eq!(
+        check_one(PACK_MOVES),
+        "\
+error: `args` is borrowed from the caller, so it cannot be moved
+ --> main.byn:9:12
+  |
+9 |     return args
+  |            ^^^^ moved here
+  = note: a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take the parameter as `Owned[...]`
+
+error: `args` is borrowed from the caller, so it cannot be moved
+  --> main.byn:13:9
+   |
+13 |     a = args
+   |         ^^^^ moved here
+   = note: a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take the parameter as `Owned[...]`
+
+error: `args` is borrowed from the caller, so it cannot be moved
+  --> main.byn:14:9
+   |
+14 |     b = args
+   |         ^^^^ moved here
+   = note: a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take the parameter as `Owned[...]`
+
+error: `args` is borrowed from the caller as `InOut`, so it cannot be moved
+  --> main.byn:19:9
+   |
+19 |     a = args
+   |         ^^^^ moved here
+   = note: a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or assign it a new value in place
+
+error: `args` was moved
+  --> main.byn:25:9
+   |
+25 |     b = args
+   |         ^^^^ read after the move
+  ::: main.byn:24:9
+   |
+24 |     a = args
+   |         ---- `args` moved here
+   = note: a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner
+
+error: `args` is moved in one pass of the loop and read in the next
+  --> main.byn:31:13
+   |
+31 |         a = args
+   |             ^^^^ moved here, inside a loop
+   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+
+error: `args` was moved
+  --> main.byn:36:17
+   |
+36 |     xs = [args, args]
+   |                 ^^^^ read after the move
+  ::: main.byn:36:11
+   |
+36 |     xs = [args, args]
+   |           ---- `args` moved here
+   = note: a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner
+
+error: `args` was moved
+  --> main.byn:45:28
+   |
+45 |     return eat(args) + eat(args)
+   |                            ^^^^ read after the move
+  ::: main.byn:45:16
+   |
+45 |     return eat(args) + eat(args)
+   |                ---- `args` moved here
+   = note: a copy of `tuple[*Ts]` is not built, as its types are known only at each call; restructure so the value has one owner
+
+error: `args` is moved by a call in this statement and is also used in it
+  --> main.byn:45:16
+   |
+45 |     return eat(args) + eat(args)
+   |                ^^^^ `args` is used here
+  ::: main.byn:45:24
+   |
+45 |     return eat(args) + eat(args)
+   |                        --------- this call moves `args`
+   = note: the rest of the statement may see `args` before or after the call; compute one of them in a statement of its own: `value = eat(args)`
+
+error: `args` is borrowed from the caller, so it cannot be moved
+  --> main.byn:49:9
+   |
+49 |     a = args
+   |         ^^^^ moved here
+   = note: a copy of `tuple[f64, *Ts]` is not built, as its types are known only at each call; restructure so the value has one owner, or take the parameter as `Owned[...]`"
+    );
+}
