@@ -12,6 +12,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).
+- Added: the OpenNGC catalog extract, NGC, IC and Messier objects with their other names, in
+  the repository's `data/openngc` folder under OpenNGC's CC-BY-SA-4.0 licence and outside the
+  release archive; `Catalogs.add_openngc(path)` searches it after every other catalog
+  ([Star catalogs](docs/reference/catalogs.md#the-openngc-extract), decision 0085, roadmap
+  4.2.4.4).
 - Added: offline name lookup in star catalogs: the `coordinates` module's `Catalog` maps a
   catalog file's columns, in CSV, TSV, ECSV, fixed-width text, Parquet or a FITS binary table,
   and `Catalogs.lookup(name)` finds a name ignoring case, spaces and leading zeros, read once

@@ -142,6 +142,31 @@ A field is `None` when the map names no column for it or the row's cell is empty
 | `OSError` | A catalog's file cannot be read, or is a damaged Parquet or FITS file |
 | `ValueError` | A map does not fit its file: a column the file lacks, a format that cannot be told, a unit not listed, a position that is not a number or an angle, or a matched row with no position; the message names the file, and the row where one is at fault |
 
+## The OpenNGC extract
+
+The repository's [`data/openngc`](../../data/openngc/README.md) folder holds `openngc.tsv`, the
+NGC, IC and Messier objects of [OpenNGC](https://github.com/mattiaverga/OpenNGC), each with the
+other names it goes by: its Messier, NGC and IC numbers, its common names and the names of its
+duplicate entries. It is under OpenNGC's own CC-BY-SA-4.0 licence, so it is not in the release
+archive ([decision 0085](../decisions/0085-data-folder-outside-the-release.md)): download it,
+then name its path.
+
+```python
+from coordinates import Catalog, Catalogs
+
+catalogs = Catalogs()
+catalogs.add_openngc("data/openngc/openngc.tsv")
+catalogs.add(Catalog("hip.fits", names=["HIP"], prefix="HIP", ra="RAICRS", dec="DEICRS"))
+print(catalogs.lookup("M31").name)            # NGC0224, from OpenNGC
+print(catalogs.lookup("Andromeda Galaxy").ra) # 10.684792...
+print(catalogs.lookup("IC 11").name)          # NGC0281, which IC 11 duplicates
+```
+
+`add_openngc(path)` adds the extract with its column map; it is searched after every catalog
+added with `add`, whatever the order of the calls, so a catalog of your own always wins. A
+second call replaces the path. Its positions are OpenNGC's J2000 right ascension and
+declination, with no motion, parallax or epoch.
+
 ## Cost
 
 A catalog's file is read on the first lookup that reaches it: the mapped columns, each in one
@@ -152,7 +177,7 @@ searched.
 ## Not built yet
 
 `SkyCoord.from_name(name, catalogs=catalogs)`, which waits for `SkyCoord` (roadmap 4.2.4.2);
-catalogs named in the configuration file (roadmap 4.2.13.1); the bundled OpenNGC catalog
-searched last (roadmap 4.2.4.4); VOTable files; and units checked when compiling (roadmap
+catalogs named in the configuration file (roadmap 4.2.13.1), which will also name the OpenNGC
+extract's path; VOTable files; and units checked when compiling (roadmap
 4.2.3.1). A how-to page with the map for each big catalog, Hipparcos, Tycho-2, Gaia DR3, 2MASS,
 SDSS, the Yale Bright Star Catalogue and OpenNGC, comes with `from_name`.

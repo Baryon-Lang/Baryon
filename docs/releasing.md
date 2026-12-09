@@ -20,7 +20,10 @@ Only the chief designer approves a release and creates its tag. Version tags are
    `Cargo.lock` and the VS Code extension's version in `editors/vscode/package.json` to the new
    version, and checks [What builds today](reference/status.md), the README, the guides and the
    VS Code setup guide against `main`. It merges green on Linux and macOS; its squash commit is
-   the release commit.
+   the release commit. It also refreshes each dataset in `data/`: set the `TAG` in its
+   `generate.py` to the upstream's newest release, run the script, and review the change, as
+   [the OpenNGC extract's README](../data/openngc/README.md#refreshing-it) says
+   ([decision 0085](decisions/0085-data-folder-outside-the-release.md)).
 5. **Dry run.** Start the release workflow by hand (Actions, Release, Run workflow) on the
    release commit. Both builds and both clean-machine tests pass before anyone tags.
 6. **Tag and publish.** The chief designer approves and publishes the release on the release

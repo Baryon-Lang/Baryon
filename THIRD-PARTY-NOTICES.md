@@ -93,6 +93,31 @@ file. The license's text is this repository's own [`LICENSE`](LICENSE) file, wor
 These are the only files here under that license alone: Baryon's own files are under it or
 the MIT License, at the user's option.
 
+## OpenNGC
+
+The NGC, IC and Messier objects of [OpenNGC](https://github.com/mattiaverga/OpenNGC), by Mattia
+Verga and its contributors, release `v20260501`, adapted into one table of names and positions
+for `Catalogs.add_openngc` (roadmap 4.2.4.4). OpenNGC and this adaptation are licensed under
+the Creative Commons Attribution-ShareAlike 4.0 International licence (CC-BY-SA-4.0), which
+is not compatible with Apache-2.0 and MIT; under the exception in
+[rule 6](CONTRIBUTING.md#rule-6-few-dependencies)
+([decision 0085](docs/decisions/0085-data-folder-outside-the-release.md)), it lives only in
+`data/openngc/`, is never compiled into Baryon and is not in the release archive. The licence
+text and the list of authors are in that folder, and its README says what was changed.
+
+| File | Holds |
+| --- | --- |
+| [`data/openngc/openngc.tsv`](data/openngc/openngc.tsv) | The extract, written from OpenNGC's `NGC.csv` and `addendum.csv` by [`data/openngc/generate.py`](data/openngc/generate.py) |
+| [`data/openngc/LICENSE`](data/openngc/LICENSE) | The CC-BY-SA-4.0 licence text, as OpenNGC carries it |
+| [`data/openngc/AUTHORS`](data/openngc/AUTHORS) | OpenNGC's authors, as OpenNGC lists them |
+
+Its credit line, as OpenNGC's README gives it:
+
+```text
+Credits: Mattia Verga
+	https://github.com/mattiaverga/OpenNGC
+```
+
 ## DejaVu Sans
 
 The outlines, advances, kerning and character codes of DejaVu Sans, the font matplotlib draws

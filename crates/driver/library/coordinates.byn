@@ -5,7 +5,8 @@ catalogs the program describes (roadmap 4.2.4.3, decision 0080).
 AstroPy's `SkyCoord.from_name("M31")` asks an online service. Here a program describes each
 catalog it has as a file, with a `Catalog`, a column map naming which columns hold the names,
 the position and, when the file has them, the motion, parallax, distance, radial velocity and
-epoch. A `Catalogs` value holds them in the order they are searched:
+epoch. A `Catalogs` value holds them in the order they are searched, and the OpenNGC extract of
+the repository's `data/openngc` folder last when `add_openngc` names it (decision 0085):
 
     from coordinates import Catalog, Catalogs
 
@@ -289,20 +290,39 @@ class Catalogs(Struct):
 
     _catalogs: list[Catalog]  # in the order they are searched
     _read: list[_Read]  # each catalog's file once read; `ready` is false before
+    _last: int  # the place in `_catalogs` of the OpenNGC extract, searched last, or -1
 
     def __init__(self):
         """No catalogs yet."""
         self._catalogs = []
         self._read = []
+        self._last = -1
 
     def add(self: InOut[Self], catalog: Owned[Catalog]):
         """Adds `catalog`, searched after those added before it. Its file is not read yet."""
         self._catalogs.append(catalog)
         self._read.append(_Read(False, {}, []))
 
+    def add_openngc(self: InOut[Self], path: str):
+        """Adds the OpenNGC extract at `path`, the `openngc.tsv` of the repository's
+        `data/openngc` folder, searched after every other catalog whatever the order of the
+        calls (decision 0080). It holds the NGC, IC and Messier objects, each by its own name,
+        its Messier, NGC and IC numbers and its common names. A second call replaces the
+        first's path. The file is not read yet."""
+        catalog = Catalog(
+            path, ["name", "names"], "ra", "dec", format="ascii.tab", separator=",",
+            ra_unit="hourangle",
+        )
+        if self._last >= 0:
+            self._catalogs[self._last] = catalog
+            self._read[self._last] = _Read(False, {}, [])
+            return
+        self._last = len(self._catalogs)
+        self.add(catalog)
+
     def lookup(self: InOut[Self], name: str) -> Raises[CatalogEntry, NameResolveError | OSError | ValueError]:
         """The entry of the object called `name` in the first catalog that holds it, the
-        catalogs searched in the order they were added. Case, spaces and the leading zeros of
+        catalogs searched in the order they were added and the OpenNGC extract last. Case, spaces and the leading zeros of
         the name's last number do not matter (decision 0080).
 
         Reads a catalog's file the first time a lookup reaches it, the mapped columns only,
@@ -313,13 +333,16 @@ class Catalogs(Struct):
         not fit its map, such as a missing column or a position that is not a number.
         """
         key = catalog_key(name)
-        for at in range(len(self._catalogs)):
+        order = [at for at in range(len(self._catalogs)) if at != self._last]
+        if self._last >= 0:
+            order.append(self._last)
+        for at in order:
             if not self._read[at].ready:
                 self._read[at] = _read(self._catalogs[at])
             if key in self._read[at].index:
                 row = self._read[at].index[key]
                 return _entry(self._catalogs[at], self._read[at], row)
-        searched = ", ".join([catalog.path.copy() for catalog in self._catalogs])
+        searched = ", ".join([self._catalogs[at].path.copy() for at in order])
         if searched == "":
             searched = "no catalogs"
         raise NameResolveError(f"Unable to find coordinates for name '{name}' in {searched}")

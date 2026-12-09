@@ -144,6 +144,12 @@ The repository should look like someone obsessive built it, because someone did.
   listed in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) with its license text and the files
   that hold it, in the same pull request that adds it. Its license must permit the use and be
   compatible with Apache-2.0 and MIT.
+- The one exception is a dataset in [`data/`](data/openngc/README.md), which is never compiled
+  into Baryon or packed into a release: its license must allow redistribution, commercial use
+  included, but need not be compatible with Apache-2.0 and MIT, as OpenNGC's CC-BY-SA-4.0 is
+  not. Its folder carries the license text and attribution, and it is still listed in
+  `THIRD-PARTY-NOTICES.md`
+  ([decision 0085](docs/decisions/0085-data-folder-outside-the-release.md)).
 - The licenses of external crates need no hand-written list: each release archive carries
   `CRATE-LICENSES.md`, which `cargo xtask crate-licenses` writes from `Cargo.lock` with every
   linked crate's license files. A crate that ships no license file and is not MIT stops the
