@@ -54,7 +54,7 @@ expert weeks, about 45 to a person-year.
   (MultiscaleGradientCorrection on the MARS database). Each has a published alternative, listed
   under [Unpublished and restricted](#unpublished-and-restricted).
 - **Four questions are the chief designer's** (see
-  [Open questions](#open-questions-for-the-chief-designer); the first two are answered):
+  [Open questions](#open-questions-for-the-chief-designer); the first three are answered):
   the library's names, the machine-learning tools, star catalogue data under a non-commercial
   licence, and validating against PixInsight's own output.
 
@@ -360,12 +360,11 @@ The plan assumes the recommended option of each; none blocks this plan's pull re
    methods now (4.9.18, 4.9.19, 4.9.20), and an open learned denoiser, deconvolver and star
    remover later on the deep learning library (4.4), trained on data with a known licence.
    Calling RC Astro's binaries is not planned: it would be interop with closed software.
-3. **Star catalogue data.** Plate solving and spectrophotometric colour calibration need Gaia
-   DR3, which ESA distributes under CC BY-NC 3.0 IGO, a non-commercial licence. Recommended: do
-   not carry Gaia in the repository or release; the library reads catalogue files the user
-   downloads, with a how-to page, as the AstroBaryon name lookup does. Not recommended:
-   carrying an extract with a non-commercial exception to rule 6, which makes part of every
-   Baryon download non-commercial.
+3. **Star catalogue data. Answered by the chief designer on 2026-12-09:** Gaia DR3, which
+   plate solving and spectrophotometric colour calibration need, is distributed by ESA under
+   CC BY-NC 3.0 IGO, a non-commercial licence, so it is not carried in the repository or the
+   release. The library reads catalogue files the user downloads, and 4.9.14 and 4.9.15 each
+   ship a how-to page for getting them, as the AstroBaryon name lookup does.
 4. **Validation against PixInsight.** Recommended: validate first against the methods and open
    implementations, and add PixInsight's own outputs when someone with a PixInsight licence
    records them, if its end-user licence allows that use. Not recommended: making PixInsight's
