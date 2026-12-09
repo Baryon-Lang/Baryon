@@ -44,10 +44,17 @@ the first of several that keeps its digits:
   (`math.f64x2`) where they cancel by less than 10¹⁴; the asymptotic expansion for large |x|
   (DLMF 13.7.2), where the term it drops is below e⁻⁴⁰ of the one it keeps; and, for a below 0
   and x above 0, the recurrences: b is raised above x, a is taken down its recurrence, which is
-  stable there, and b brought back down by its own (DLMF 13.3.1 and 13.3.2). A negative x is
-  sent to a positive one by Kummer's transformation M(a, b, x) = eˣ M(b − a, b, −x): at once
-  for b above 0 and at least a, where the new series' terms are all positive, and otherwise
-  where M's own series cancels.
+  stable there, and b brought back down by its own (DLMF 13.3.1 and 13.3.2), which is stable
+  down to the lower of a and −x. A negative x is sent to a positive one by Kummer's
+  transformation M(a, b, x) = eˣ M(b − a, b, −x): at once for b above 0 and at least a, where
+  the new series' terms are all positive, and otherwise where M's own series cancels. eˣ and M
+  are each carried as an `f64` and a power of 2, since M can be past the `f64` range and eˣ 0
+  where their product is neither: `hyp1f1(-5.5, -599.25, -1498.125)` is 9.8473437919688.
+- For a lower parameter below 0, the terms of M and F shrink and then grow again once the
+  parameter plus the term's number passes 0, past the first terms and even past the largest
+  `f64`. Those late terms are summed under a power of 2, each to about 32 digits with the
+  sum's roundings kept, and added to the `f64` or the double-double series; a sum past the
+  range whose terms cancel by less than 10³ is ∞ with its sign.
 - U is its asymptotic expansion for large x (DLMF 13.7.3); the polynomial it is for a whole a at
   most 0 (DLMF 13.2.7); for a at least 1, its integral 1/Γ(a) ∫₀^∞ t^{a−1} (1 + t)^{b−a−1}
   e^{−xt} dt (DLMF 13.4.4) by double-exponential quadrature centred on the integrand's peak, or,
@@ -90,6 +97,8 @@ it is summed from cancel by up to 64 times. Outside the tested ranges these can 
   (3.18.18).
 - M loses digits where |a| is above 100 and x is below about −380, and can give NaN for x
   below −1,000. For b within 0.01 of 0 and x below −30 it can be off by about 1,000 ULP.
+- M for a below 0, x above 0 and b below both a and −x is NaN where its series cancels by
+  10¹⁴ or more and the expansion does not hold: the recurrence in b loses every digit there.
 - U loses digits for a below −35, and for a below 0 and not whole with b above a + 1 and
   within 0.001 of a whole number, where Kummer's two M cancel and the recurrence in a is
   unstable.

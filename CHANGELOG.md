@@ -21,6 +21,16 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   passing or printing it failed with messages naming the same type twice (roadmap 1.9.277).
 - Security: serde, serde_core and serde_derive move off the yanked 1.0.229 to 1.0.230. Baryon
   uses serde in its language server and build tools, not in compiled programs (roadmap 1.9.303).
+- Fixed: `hyp2f1` near x = 0.5 with c not whole and far below 0 gave about 1 where its late
+  terms cancel its first ones, such as `hyp2f1(1.0, 1.0, -2326.25, 0.499)`, 0.99979 for
+  −0.87011 ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap
+  1.9.288).
+- Fixed: `hyp1f1` whose value is past the `f64` range gave the wrong infinity or NaN for a
+  below 0 with b far below 0, such as `hyp1f1(-0.5, -1390.5, 620.0)`, −∞ for 1.6e381, and NaN
+  at a b within 1e-294 of 0; at a negative x with b far below 0 it gave 0, such as
+  `hyp1f1(-5.5, -599.25, -1498.125)`, 0 for 9.847
+  ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap 1.9.289 and
+  1.9.297).
 - Fixed: `iv`, `ive`, `jv`, `jve`, their derivatives and the spherical forms at a large order
   far above x gave a value 1e500 too large where the true one underflows, such as
   `iv(1200.0, 378.0)`, 5.2e68 for 0, and `iv` was ∞ at an x past 745 with a larger order
