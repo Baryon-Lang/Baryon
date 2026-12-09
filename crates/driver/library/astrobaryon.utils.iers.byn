@@ -1,5 +1,5 @@
-"""The `iers` module: Earth orientation data, UT1-UTC and polar motion, as AstroPy's
-`astropy.utils.iers` gives them (roadmap 4.2.2.1).
+"""The `astrobaryon.utils.iers` module: Earth orientation data, UT1-UTC and polar motion, as
+AstroPy's `astropy.utils.iers` gives them (roadmap 4.2.2.1).
 
 Converting a time to UT1, or a position to a frame fixed to the Earth such as `AltAz`, needs how
 far the Earth's rotation has drifted from UTC (UT1-UTC, in seconds) and where its rotation pole
@@ -23,6 +23,7 @@ placeholder until the package skeleton (roadmap 4.2.13) names AstroBaryon's modu
 AstroPy's and re-exports it as `astropy.utils.iers`'s counterpart.
 """
 
+from astrobaryon_config import config_section, config_text, iers_section, read_config
 from math import floor
 from iers_finals import finals, finals_date
 
@@ -114,6 +115,35 @@ class IERS_A(Struct):
     def last_date(self) -> str:
         """The table's last day as ISO text, such as `"2027-12-31"`."""
         return _iso_date(self.mjd[len(self.mjd) - 1])
+
+
+def earth_orientation_table() -> Raises[IERS_A, OSError | ValueError]:
+    """The table AstroBaryon uses by default, as AstroPy's `earth_orientation_table.get()`: the
+    `finals2000A` file the settings file names as `iers_file` in `[utils.iers.iers]`, or the
+    release's table, with that section's `iers_degraded_accuracy` (roadmap 4.2.13.1).
+
+    Reads the settings file, and the table, on each call; a program that converts many times
+    keeps the table it gets. Raises `OSError` when either file cannot be read and
+    `ValueError` for a settings file or table that is not in its format, or an
+    `iers_degraded_accuracy` other than AstroPy's `"error"`, `"warn"` and `"ignore"`."""
+    sections = read_config()
+    at = config_section(sections, iers_section())
+    if at < 0:
+        return IERS_A.open()
+    file = config_text(sections[at], "iers_file", "")
+    accuracy = config_text(sections[at], "iers_degraded_accuracy", "error")
+    if accuracy != "error" and accuracy != "warn" and accuracy != "ignore":
+        raise ValueError(
+            f"{sections[at].path}: iers_degraded_accuracy in [{iers_section()}] is `{accuracy}`;"
+            + " it is one of error, warn and ignore"
+        )
+    if file == "":
+        table = IERS_A.open()
+        table.iers_degraded_accuracy = accuracy
+        return table
+    table = IERS_A.read(file)
+    table.iers_degraded_accuracy = accuracy
+    return table
 
 
 def bundled_date() -> str:
@@ -227,8 +257,9 @@ def _range_message(table: IERS_A, mjd: f64) -> str:
     last = _iso_date(table.mjd[len(table.mjd) - 1])
     return (
         f"the time MJD {mjd} is outside the Earth orientation table, which covers {first} to"
-        + f" {last} ({table.data_path}). Read a newer finals2000A file with IERS_A.read(path),"
-        + " from https://maia.usno.navy.mil/ser7/finals2000A.all, or set"
+        + f" {last} ({table.data_path}). Read a newer finals2000A file, from"
+        + " https://maia.usno.navy.mil/ser7/finals2000A.all, with IERS_A.read(path) or as"
+        + " iers_file in [utils.iers.iers] of the settings file, or set"
         + ' iers_degraded_accuracy = "ignore" to use the table\'s end values with reduced accuracy.'
     )
 

@@ -208,12 +208,12 @@ from Tavmjong Bah. For further information, contact: tavmjong @ free
 
 ## IERS Earth orientation data
 
-UT1-UTC and polar motion from the IERS Rapid Service file `finals2000A.all`, which the U.S.
-Naval Observatory publishes at <https://maia.usno.navy.mil/ser7/finals2000A.all> for the
-International Earth Rotation and Reference Systems Service. The `iers` module reads the table
-the release carries (roadmap 4.2.2.1). The copy in this repository came through
-`astropy-iers-data` 0.2026.12.7.0.34.41, which carries USNO's file; the release checklist
-replaces it before each tag with one downloaded from USNO.
+UT1-UTC and polar motion from the IERS Rapid Service file `finals2000A.all`, which the U.S. Naval
+Observatory publishes at <https://maia.usno.navy.mil/ser7/finals2000A.all> for the International
+Earth Rotation and Reference Systems Service. The `astrobaryon.utils.iers` module reads the table
+the release carries (roadmap 4.2.2.1). The copy in this repository came through `astropy-iers-data`
+0.2026.12.7.0.34.41, which carries USNO's file; the release checklist replaces it before each tag
+with one downloaded from USNO.
 
 | File | Holds |
 | --- | --- |

@@ -1,6 +1,6 @@
-//! The `iers` module (roadmap 4.2.2.1), built and run: UT1-UTC and polar motion from the
-//! release's Earth orientation table and from a `finals2000A` file, as `AstroPy` 8.0.2's `IERS_A`
-//! gives them, to the last bit.
+//! The `astrobaryon.utils.iers` module (roadmap 4.2.2.1), built and run: UT1-UTC and polar
+//! motion from the release's Earth orientation table and from a `finals2000A` file, as `AstroPy`
+//! 8.0.2's `IERS_A` gives them, to the last bit.
 //!
 //! The release's table is checked against `tests/fixtures/astropy/iers.txt`, 408 times recorded
 //! by `tests/fixtures/astropy/record.py` with `AstroPy`'s `IERS_A` reading the same USNO file the
@@ -71,7 +71,7 @@ fn numbers(line: &str) -> Vec<u64> {
 /// time of `iers.txt`.
 #[test]
 fn bundled_table_matches_astropy_to_the_bit() {
-    let program = r##"from iers import IERS_A, IERSRangeError
+    let program = r##"from astrobaryon.utils.iers import IERS_A, IERSRangeError
 
 
 def main() -> Raises[None, IERSRangeError | OSError | ValueError]:
@@ -105,7 +105,7 @@ def main() -> Raises[None, IERSRangeError | OSError | ValueError]:
 /// table's dates, until `iers_degraded_accuracy` is `"ignore"`, which gives the end values.
 #[test]
 fn a_finals_file_reads_as_astropy_reads_it() {
-    let program = r#"from iers import IERS_A, IERSRangeError
+    let program = r#"from astrobaryon.utils.iers import IERS_A, IERSRangeError
 
 
 def show(table: IERS_A, jd1: f64, jd2: f64):
@@ -149,8 +149,9 @@ def main() -> Raises[None, OSError | ValueError]:
     let outside = |mjd: &str| {
         format!(
             "the time MJD {mjd} is outside the Earth orientation table, which covers 2026-11-16 \
-             to 2026-12-26 (finals2000A-slice.all). Read a newer finals2000A file with \
-             IERS_A.read(path), from https://maia.usno.navy.mil/ser7/finals2000A.all, or set \
+             to 2026-12-26 (finals2000A-slice.all). Read a newer finals2000A file, from \
+             https://maia.usno.navy.mil/ser7/finals2000A.all, with IERS_A.read(path) or as \
+             iers_file in [utils.iers.iers] of the settings file, or set \
              iers_degraded_accuracy = \"ignore\" to use the table's end values with reduced \
              accuracy."
         )
@@ -166,7 +167,7 @@ def main() -> Raises[None, OSError | ValueError]:
 /// raises `OSError`.
 #[test]
 fn a_broken_finals_file_raises() {
-    let program = r#"from iers import IERS_A
+    let program = r#"from astrobaryon.utils.iers import IERS_A
 
 
 def main():
@@ -195,7 +196,7 @@ def main():
 /// the page says, which is what `AstroPy` prints for the same steps.
 #[test]
 fn the_reference_example_prints_astropys_values() {
-    let program = r#"from iers import IERS_A, IERSRangeError
+    let program = r#"from astrobaryon.utils.iers import IERS_A, IERSRangeError
 
 
 def main() -> Raises[None, IERSRangeError]:

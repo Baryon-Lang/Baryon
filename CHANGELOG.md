@@ -9,11 +9,16 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
-- Added: the `iers` module, the first part of AstroBaryon: UT1-UTC and polar motion from the IERS
-  `finals2000A` table the release carries, or from a newer file, as AstroPy's `IERS_A` gives them to
-  the last bit, and an error for a time past the table's end that the setting
+- Added: the `astrobaryon.utils.iers` module, the first part of AstroBaryon: UT1-UTC and polar
+  motion from the IERS `finals2000A` table the release carries, or from a newer file, as AstroPy's
+  `IERS_A` gives them to the last bit, and an error for a time past the table's end that the setting
   `iers_degraded_accuracy = "ignore"` turns off
   ([Earth orientation data](docs/reference/earth-orientation.md), roadmap 4.2.2.1).
+- Added: AstroBaryon's settings file, `astrobaryon.cfg` in `~/.config/baryon/` or the file
+  `BARYON_ASTROBARYON_CONFIG` names, in AstroPy's INI form: `iers_file` and
+  `iers_degraded_accuracy` for `earth_orientation_table()` in `astrobaryon.utils.iers`, and one
+  section per star catalog
+  ([AstroBaryon's settings file](docs/reference/astrobaryon-settings.md), roadmap 4.2.13.1).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).

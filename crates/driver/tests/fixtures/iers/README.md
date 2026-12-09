@@ -1,6 +1,6 @@
 # Earth orientation fixtures and the release's table
 
-The `iers` module (roadmap 4.2.2.1,
+The `astrobaryon.utils.iers` module (roadmap 4.2.2.1,
 [Earth orientation data](../../../../../docs/reference/earth-orientation.md)) reads the IERS
 Rapid Service file `finals2000A`. This folder holds the script that writes the table the release
 carries and a slice of the file for the build tests in [`../../build/iers.rs`](../../build/iers.rs).
