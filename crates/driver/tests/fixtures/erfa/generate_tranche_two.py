@@ -379,6 +379,171 @@ GROUPS = {
             },
         },
     },
+    "cio": {
+        "imports": [
+            "c2i00a",
+            "c2i00b",
+            "c2ibpn",
+            "c2ixy",
+            "eo06a",
+            "ir",
+            "s00",
+            "s00a",
+            "s00b",
+            "s06a",
+            "xys00a",
+            "xys00b",
+            "xys06a",
+        ],
+        "tests": {
+            "s00": {
+                "calls": {
+                    "s = eraS00(2400000.5, 53736.0, x, y)": "s = s00(2400000.5, 53736.0, x, y)"
+                }
+            },
+            "s00a": {"calls": {"s = eraS00a(2400000.5, 52541.0)": "s = s00a(2400000.5, 52541.0)"}},
+            "s00b": {"calls": {"s = eraS00b(2400000.5, 52541.0)": "s = s00b(2400000.5, 52541.0)"}},
+            "s06a": {"calls": {"s = eraS06a(2400000.5, 52541.0)": "s = s06a(2400000.5, 52541.0)"}},
+            "xys00a": {
+                "calls": {
+                    "eraXys00a(2400000.5, 53736.0, &x, &y, &s)": (
+                        "x, y, s = xys00a(2400000.5, 53736.0)"
+                    )
+                }
+            },
+            "xys00b": {
+                "calls": {
+                    "eraXys00b(2400000.5, 53736.0, &x, &y, &s)": (
+                        "x, y, s = xys00b(2400000.5, 53736.0)"
+                    )
+                }
+            },
+            "xys06a": {
+                "calls": {
+                    "eraXys06a(2400000.5, 53736.0, &x, &y, &s)": (
+                        "x, y, s = xys06a(2400000.5, 53736.0)"
+                    )
+                }
+            },
+            "c2i00a": {
+                "calls": {
+                    "eraC2i00a(2400000.5, 53736.0, rc2i)": "rc2i = c2i00a(2400000.5, 53736.0)"
+                }
+            },
+            "c2i00b": {
+                "calls": {
+                    "eraC2i00b(2400000.5, 53736.0, rc2i)": "rc2i = c2i00b(2400000.5, 53736.0)"
+                }
+            },
+            "c2ibpn": {
+                "decl": ["rbpn = ir()"],
+                "calls": {
+                    "eraC2ibpn(2400000.5, 50123.9999, rbpn, rc2i)": (
+                        "rc2i = c2ibpn(2400000.5, 50123.9999, rbpn)"
+                    )
+                },
+            },
+            "c2ixy": {
+                "calls": {
+                    "eraC2ixy(2400000.5, 53736, x, y, rc2i)": (
+                        "rc2i = c2ixy(2400000.5, 53736.0, x, y)"
+                    )
+                }
+            },
+            "eo06a": {
+                "calls": {"eo = eraEo06a(2400000.5, 53736.0)": "eo = eo06a(2400000.5, 53736.0)"}
+            },
+        },
+    },
+    "sidereal": {
+        "imports": ["ee00", "ee00a", "ee00b", "ee06a", "eect00", "gmst00", "gst00a", "gst00b"],
+        "tests": {
+            "eect00": {
+                "calls": {
+                    "eect = eraEect00(2400000.5, 53736.0)": "eect = eect00(2400000.5, 53736.0)"
+                }
+            },
+            "ee00": {
+                "calls": {
+                    "ee = eraEe00(2400000.5, 53736.0, epsa, dpsi)": (
+                        "ee = ee00(2400000.5, 53736.0, epsa, dpsi)"
+                    )
+                }
+            },
+            "ee00a": {
+                "calls": {"ee = eraEe00a(2400000.5, 53736.0)": "ee = ee00a(2400000.5, 53736.0)"}
+            },
+            "ee00b": {
+                "calls": {"ee = eraEe00b(2400000.5, 53736.0)": "ee = ee00b(2400000.5, 53736.0)"}
+            },
+            "ee06a": {
+                "calls": {"ee = eraEe06a(2400000.5, 53736.0)": "ee = ee06a(2400000.5, 53736.0)"}
+            },
+            "gmst00": {
+                "calls": {
+                    "theta = eraGmst00(2400000.5, 53736.0, 2400000.5, 53736.0)": (
+                        "theta = gmst00(2400000.5, 53736.0, 2400000.5, 53736.0)"
+                    )
+                }
+            },
+            "gst00a": {
+                "calls": {
+                    "theta = eraGst00a(2400000.5, 53736.0, 2400000.5, 53736.0)": (
+                        "theta = gst00a(2400000.5, 53736.0, 2400000.5, 53736.0)"
+                    )
+                }
+            },
+            "gst00b": {
+                "calls": {
+                    "theta = eraGst00b(2400000.5, 53736.0)": "theta = gst00b(2400000.5, 53736.0)"
+                }
+            },
+        },
+    },
+    "terrestrial": {
+        "imports": ["c2t00a", "c2t00b", "c2t06a", "c2teqx", "c2tpe", "c2txy", "ir"],
+        "tests": {
+            "c2t00a": {
+                "calls": {
+                    "eraC2t00a(tta, ttb, uta, utb, xp, yp, rc2t)": (
+                        "rc2t = c2t00a(tta, ttb, uta, utb, xp, yp)"
+                    )
+                }
+            },
+            "c2t00b": {
+                "calls": {
+                    "eraC2t00b(tta, ttb, uta, utb, xp, yp, rc2t)": (
+                        "rc2t = c2t00b(tta, ttb, uta, utb, xp, yp)"
+                    )
+                }
+            },
+            "c2t06a": {
+                "calls": {
+                    "eraC2t06a(tta, ttb, uta, utb, xp, yp, rc2t)": (
+                        "rc2t = c2t06a(tta, ttb, uta, utb, xp, yp)"
+                    )
+                }
+            },
+            "c2teqx": {
+                "decl": ["rbpn = ir()", "rpom = ir()"],
+                "calls": {"eraC2teqx(rbpn, gst, rpom, rc2t)": "rc2t = c2teqx(rbpn, gst, rpom)"},
+            },
+            "c2tpe": {
+                "calls": {
+                    "eraC2tpe(tta, ttb, uta, utb, dpsi, deps, xp, yp, rc2t)": (
+                        "rc2t = c2tpe(tta, ttb, uta, utb, dpsi, deps, xp, yp)"
+                    )
+                }
+            },
+            "c2txy": {
+                "calls": {
+                    "eraC2txy(tta, ttb, uta, utb, x, y, xp, yp, rc2t)": (
+                        "rc2t = c2txy(tta, ttb, uta, utb, x, y, xp, yp)"
+                    )
+                }
+            },
+        },
+    },
     "dates": {
         "imports": ["jdcalf"],
         "tests": {

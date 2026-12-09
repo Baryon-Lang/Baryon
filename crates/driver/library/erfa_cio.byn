@@ -1,0 +1,300 @@
+"""The CIO-based routines of IAU 2000 and the rest of IAU 2006 for `erfa` (roadmap 3.31.2),
+ported from ERFA 2.0.1: the CIO locator s of IAU 2000 (`s00`, `s00a`, `s00b`) and of IAU 2006
+(`s06a`), the CIP coordinates with s (`xys00a`, `xys00b`, `xys06a`), the celestial-to-
+intermediate matrices of IAU 2000 (`c2i00a`, `c2i00b`, `c2ibpn`, `c2ixy`), and the equation of
+the origins of IAU 2006 (`eo06a`). Tranche 1 (row 3.31.1) holds `s06`, `c2ixys`, `c2i06a`,
+`bpn2xy` and `eors`, which these build on.
+
+The CIO-based way from the GCRS to the Earth uses the celestial intermediate pole (CIP), whose
+GCRS coordinates X and Y the precession-nutation gives, and the celestial intermediate origin
+(CIO) on its equator, placed by the CIO locator s. The CIO replaces the equinox as the origin of
+right ascension: the Earth turns by the Earth rotation angle about the CIP from the CIO, with no
+precession mixed in. The equation of the origins is the distance from the CIO to the equinox.
+
+Dates are two-part TT Julian dates and angles are in radians. The arithmetic is ERFA's, line for
+line, and ERFA's own test values check it (`crates/driver/tests/build/erfa_tranche_two.rs`).
+
+ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
+IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
+`THIRD-PARTY-NOTICES.md`.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+"""
+
+from math import cos, sin
+from erfa_arguments import fad03, fae03, faf03, fal03, falp03, faom03, fapa03, fave03
+from erfa_common import DAS2R, DJ00, DJC, Mat3, numbers
+from erfa_iau2000 import pnm00a, pnm00b
+from erfa_precession import pnm06a
+from erfa_rotation import bpn2xy, c2ixys, eors, s06
+
+FundamentalArguments = Fixed[f64, (8,)]  # l, l′, F, D, Ω, the longitudes of Venus and Earth, p_A
+
+
+def fundamental_arguments(t: f64) -> FundamentalArguments:
+    """The eight fundamental arguments of the IERS Conventions 2003 at `t` Julian centuries
+    from J2000.0 (TDB, with TT accurate enough): the arguments of `s00`'s and `eect00`'s
+    series, in ERFA's order."""
+    return FundamentalArguments(
+        fal03(t), falp03(t), faf03(t), fad03(t), faom03(t), fave03(t), fae03(t), fapa03(t)
+    )
+
+
+def fundamental_series(
+    table: Array[f64, 1], arguments: FundamentalArguments, first: int, last: int, start: f64
+) -> f64:
+    """`start` plus the terms of `table` from row `first` down to row `last`, as ERFA sums them,
+    smallest first: each row holds eight multiples of the fundamental arguments and then a sine
+    and a cosine coefficient, ten numbers a row."""
+    total = start
+    i = first
+    while i >= last:
+        a = 0.0
+        for j in range(8):
+            a += table[10 * i + j] * arguments[j]
+        total += table[10 * i + 8] * sin(a) + table[10 * i + 9] * cos(a)
+        i -= 1
+    return total
+
+
+def _series00() -> Array[f64, 1]:
+    """The 66 terms of `s00`'s series for s + XY/2, in ERFA's order, ten numbers a term: rows 0
+    to 32 multiply t⁰, 33 to 35 t¹, 36 to 60 t², 61 to 64 t³ and 65 t⁴. Each row holds the
+    multiples of l, l′, F, D, Ω, the longitudes of Venus and Earth and p_A, then the sine and
+    cosine coefficients in arcseconds."""
+    return numbers(
+        """\
+0 0 0 0 1 0 0 0 -2640.73e-6 0.39e-6 0 0 0 0 2 0 0 0 -63.53e-6 0.02e-6 0 0 2 -2 3 0 0 0 -11.75e-6
+-0.01e-6 0 0 2 -2 1 0 0 0 -11.21e-6 -0.01e-6 0 0 2 -2 2 0 0 0 4.57e-6 0.00e-6 0 0 2 0 3 0 0 0
+-2.02e-6 0.00e-6 0 0 2 0 1 0 0 0 -1.98e-6 0.00e-6 0 0 0 0 3 0 0 0 1.72e-6 0.00e-6 0 1 0 0 1 0 0 0
+1.41e-6 0.01e-6 0 1 0 0 -1 0 0 0 1.26e-6 0.01e-6 1 0 0 0 -1 0 0 0 0.63e-6 0.00e-6 1 0 0 0 1 0 0 0
+0.63e-6 0.00e-6 0 1 2 -2 3 0 0 0 -0.46e-6 0.00e-6 0 1 2 -2 1 0 0 0 -0.45e-6 0.00e-6 0 0 4 -4 4 0 0
+0 -0.36e-6 0.00e-6 0 0 1 -1 1 -8 12 0 0.24e-6 0.12e-6 0 0 2 0 0 0 0 0 -0.32e-6 0.00e-6 0 0 2 0 2 0
+0 0 -0.28e-6 0.00e-6 1 0 2 0 3 0 0 0 -0.27e-6 0.00e-6 1 0 2 0 1 0 0 0 -0.26e-6 0.00e-6 0 0 2 -2 0 0
+0 0 0.21e-6 0.00e-6 0 1 -2 2 -3 0 0 0 -0.19e-6 0.00e-6 0 1 -2 2 -1 0 0 0 -0.18e-6 0.00e-6 0 0 0 0 0
+8 -13 -1 0.10e-6 -0.05e-6 0 0 0 2 0 0 0 0 -0.15e-6 0.00e-6 2 0 -2 0 -1 0 0 0 0.14e-6 0.00e-6 0 1 2
+-2 2 0 0 0 0.14e-6 0.00e-6 1 0 0 -2 1 0 0 0 -0.14e-6 0.00e-6 1 0 0 -2 -1 0 0 0 -0.14e-6 0.00e-6 0 0
+4 -2 4 0 0 0 -0.13e-6 0.00e-6 0 0 2 -2 4 0 0 0 0.11e-6 0.00e-6 1 0 -2 0 -3 0 0 0 -0.11e-6 0.00e-6 1
+0 -2 0 -1 0 0 0 -0.11e-6 0.00e-6 0 0 0 0 2 0 0 0 -0.07e-6 3.57e-6 0 0 0 0 1 0 0 0 1.71e-6 -0.03e-6
+0 0 2 -2 3 0 0 0 0.00e-6 0.48e-6 0 0 0 0 1 0 0 0 743.53e-6 -0.17e-6 0 0 2 -2 2 0 0 0 56.91e-6
+0.06e-6 0 0 2 0 2 0 0 0 9.84e-6 -0.01e-6 0 0 0 0 2 0 0 0 -8.85e-6 0.01e-6 0 1 0 0 0 0 0 0 -6.38e-6
+-0.05e-6 1 0 0 0 0 0 0 0 -3.07e-6 0.00e-6 0 1 2 -2 2 0 0 0 2.23e-6 0.00e-6 0 0 2 0 1 0 0 0 1.67e-6
+0.00e-6 1 0 2 0 2 0 0 0 1.30e-6 0.00e-6 0 1 -2 2 -2 0 0 0 0.93e-6 0.00e-6 1 0 0 -2 0 0 0 0 0.68e-6
+0.00e-6 0 0 2 -2 1 0 0 0 -0.55e-6 0.00e-6 1 0 -2 0 -2 0 0 0 0.53e-6 0.00e-6 0 0 0 2 0 0 0 0
+-0.27e-6 0.00e-6 1 0 0 0 1 0 0 0 -0.27e-6 0.00e-6 1 0 -2 -2 -2 0 0 0 -0.26e-6 0.00e-6 1 0 0 0 -1 0
+0 0 -0.25e-6 0.00e-6 1 0 2 0 1 0 0 0 0.22e-6 0.00e-6 2 0 0 -2 0 0 0 0 -0.21e-6 0.00e-6 2 0 -2 0 -1
+0 0 0 0.20e-6 0.00e-6 0 0 2 2 2 0 0 0 0.17e-6 0.00e-6 2 0 2 0 2 0 0 0 0.13e-6 0.00e-6 2 0 0 0 0 0 0
+0 -0.13e-6 0.00e-6 1 0 2 -2 2 0 0 0 -0.12e-6 0.00e-6 0 0 2 0 0 0 0 0 -0.11e-6 0.00e-6 0 0 0 0 1 0 0
+0 0.30e-6 -23.51e-6 0 0 2 -2 2 0 0 0 -0.03e-6 -1.39e-6 0 0 2 0 2 0 0 0 -0.01e-6 -0.24e-6 0 0 0 0 2
+0 0 0 0.00e-6 0.22e-6 0 0 0 0 1 0 0 0 -0.26e-6 -0.01e-6
+""",
+        660,
+    )
+
+
+def s00(date1: f64, date2: f64, x: f64, y: f64) -> f64:
+    """The CIO locator s of IAU 2000A at the TT date `date1 + date2`, given the CIP's
+    coordinates `x` and `y`, as ERFA's `eraS00`: the series for s + XY/2 of the IERS
+    Conventions 2003, minus XY/2, in radians. It goes with the IAU 2000 X and Y; `s06` goes
+    with the IAU 2006 ones.
+
+    ```python
+    from erfa import s00
+
+
+    def main():
+        s = s00(2400000.5, 53736.0, 0.5791308486706011000e-3, 0.4020579816732961219e-4)
+        print(f"{s:.12e}")  # -1.220036263271e-08
+    ```
+    """
+    t = ((date1 - DJ00) + date2) / DJC
+    arguments = fundamental_arguments(t)
+    table = _series00()
+    w0 = fundamental_series(table, arguments, 32, 0, 94.00e-6)
+    w1 = fundamental_series(table, arguments, 35, 33, 3808.35e-6)
+    w2 = fundamental_series(table, arguments, 60, 36, -119.94e-6)
+    w3 = fundamental_series(table, arguments, 64, 61, -72574.09e-6)
+    w4 = fundamental_series(table, arguments, 65, 65, 27.70e-6)
+    w5 = 15.61e-6
+    return (w0 + (w1 + (w2 + (w3 + (w4 + w5 * t) * t) * t) * t) * t) * DAS2R - x * y / 2.0
+
+
+def s00a(date1: f64, date2: f64) -> f64:
+    """The CIO locator s of IAU 2000A at the TT date `date1 + date2`, with X and Y from
+    `pnm00a`, as ERFA's `eraS00a`.
+
+    ```python
+    from erfa import s00a
+
+
+    def main():
+        print(f"{s00a(2400000.5, 52541.0):.12e}")  # -1.340684448921e-08
+    ```
+    """
+    x, y = bpn2xy(pnm00a(date1, date2))
+    return s00(date1, date2, x, y)
+
+
+def s00b(date1: f64, date2: f64) -> f64:
+    """The CIO locator s of IAU 2000B at the TT date `date1 + date2`, with X and Y from
+    `pnm00b`, as ERFA's `eraS00b`.
+
+    ```python
+    from erfa import s00b
+
+
+    def main():
+        print(f"{s00b(2400000.5, 52541.0):.12e}")  # -1.340695782952e-08
+    ```
+    """
+    x, y = bpn2xy(pnm00b(date1, date2))
+    return s00(date1, date2, x, y)
+
+
+def s06a(date1: f64, date2: f64) -> f64:
+    """The CIO locator s of IAU 2006/2000A at the TT date `date1 + date2`, with X and Y from
+    `pnm06a`, as ERFA's `eraS06a`.
+
+    ```python
+    from erfa import s06a
+
+
+    def main():
+        print(f"{s06a(2400000.5, 52541.0):.12e}")  # -1.340680437291e-08
+    ```
+    """
+    x, y = bpn2xy(pnm06a(date1, date2))
+    return s06(date1, date2, x, y)
+
+
+def xys00a(date1: f64, date2: f64) -> tuple[f64, f64, f64]:
+    """The CIP's X and Y and the CIO locator s of IAU 2000A at the TT date `date1 + date2`, as
+    ERFA's `eraXys00a`: `(x, y, s)`.
+
+    ```python
+    from erfa import xys00a
+
+
+    def main():
+        x, y, s = xys00a(2400000.5, 53736.0)
+        print(f"{x:.12e} {s:.6e}")  # 5.791308472168e-04 -1.220041e-08
+    ```
+    """
+    x, y = bpn2xy(pnm00a(date1, date2))
+    return (x, y, s00(date1, date2, x, y))
+
+
+def xys00b(date1: f64, date2: f64) -> tuple[f64, f64, f64]:
+    """`xys00a` with IAU 2000B, as ERFA's `eraXys00b`: `(x, y, s)`.
+
+    ```python
+    from erfa import xys00b
+
+
+    def main():
+        x, y, s = xys00b(2400000.5, 53736.0)
+        print(f"{x:.12e}")  # 5.791301929950e-04
+    ```
+    """
+    x, y = bpn2xy(pnm00b(date1, date2))
+    return (x, y, s00(date1, date2, x, y))
+
+
+def xys06a(date1: f64, date2: f64) -> tuple[f64, f64, f64]:
+    """The CIP's X and Y and the CIO locator s of IAU 2006/2000A at the TT date
+    `date1 + date2`, as ERFA's `eraXys06a`: `(x, y, s)`.
+
+    ```python
+    from erfa import xys06a
+
+
+    def main():
+        x, y, s = xys06a(2400000.5, 53736.0)
+        print(f"{x:.12e}")  # 5.791308482835e-04
+    ```
+    """
+    x, y = bpn2xy(pnm06a(date1, date2))
+    return (x, y, s06(date1, date2, x, y))
+
+
+def c2ixy(date1: f64, date2: f64, x: f64, y: f64) -> Mat3:
+    """The celestial-to-intermediate matrix, GCRS to CIRS, of IAU 2000 at the TT date
+    `date1 + date2`, from the CIP's coordinates `x` and `y`, as ERFA's `eraC2ixy`: s comes
+    from `s00`.
+
+    ```python
+    from erfa import c2ixy
+
+
+    def main():
+        rc2i = c2ixy(2400000.5, 53736.0, 0.5791308486706011000e-3, 0.4020579816732961219e-4)
+        print(f"{rc2i[0, 0]:.12f}")  # 0.999999832304
+    ```
+    """
+    return c2ixys(x, y, s00(date1, date2, x, y))
+
+
+def c2ibpn(date1: f64, date2: f64, rbpn: Mat3) -> Mat3:
+    """The celestial-to-intermediate matrix, GCRS to CIRS, of IAU 2000 at the TT date
+    `date1 + date2`, from a bias-precession-nutation matrix `rbpn`, as ERFA's `eraC2ibpn`.
+
+    ```python
+    from erfa import c2ibpn, pnm00a
+
+
+    def main():
+        rc2i = c2ibpn(2400000.5, 50123.9999, pnm00a(2400000.5, 50123.9999))
+        print(f"{rc2i[0, 2]:.12e}")  # 3.639337005598e-04
+    ```
+    """
+    x, y = bpn2xy(rbpn)
+    return c2ixy(date1, date2, x, y)
+
+
+def c2i00a(date1: f64, date2: f64) -> Mat3:
+    """The celestial-to-intermediate matrix, GCRS to CIRS, of IAU 2000A at the TT date
+    `date1 + date2`, as ERFA's `eraC2i00a`.
+
+    ```python
+    from erfa import c2i00a
+
+
+    def main():
+        print(f"{c2i00a(2400000.5, 53736.0)[0, 2]:.12e}")  # -5.791308477073e-04
+    ```
+    """
+    return c2ibpn(date1, date2, pnm00a(date1, date2))
+
+
+def c2i00b(date1: f64, date2: f64) -> Mat3:
+    """The celestial-to-intermediate matrix, GCRS to CIRS, of IAU 2000B at the TT date
+    `date1 + date2`, as ERFA's `eraC2i00b`.
+
+    ```python
+    from erfa import c2i00b
+
+
+    def main():
+        print(f"{c2i00b(2400000.5, 53736.0)[0, 2]:.12e}")  # -5.791301934855e-04
+    ```
+    """
+    return c2ibpn(date1, date2, pnm00b(date1, date2))
+
+
+def eo06a(date1: f64, date2: f64) -> f64:
+    """The equation of the origins of IAU 2006/2000A at the TT date `date1 + date2`, as ERFA's
+    `eraEo06a`: the distance from the CIO to the equinox along the intermediate equator, in
+    radians, so that the Greenwich apparent sidereal time is the Earth rotation angle minus
+    it.
+
+    ```python
+    from erfa import eo06a
+
+
+    def main():
+        print(f"{eo06a(2400000.5, 53736.0):.12e}")  # -1.332882371942e-03
+    ```
+    """
+    r = pnm06a(date1, date2)
+    x, y = bpn2xy(r)
+    return eors(r, s06(date1, date2, x, y))

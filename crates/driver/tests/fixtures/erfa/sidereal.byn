@@ -1,0 +1,65 @@
+"""ERFA's tests of `eect00`, `ee00`, `ee00a`, `ee00b`, `ee06a`, `gmst00`, `gst00a`, `gst00b`
+(roadmap 3.31.2), for `erfa`.
+
+Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
+expected values and tolerances, translated by `generate_tranche_two.py`. A check that fails
+prints a line, as `t_erfa_c.c` does; `main` prints `done` at the end.
+"""
+
+from erfa import ErfaError, ee00, ee00a, ee00b, ee06a, eect00, gmst00, gst00a, gst00b
+
+from check import viv, vvd
+
+
+def t_eect00() -> Raises[None, ErfaError]:
+    eect = eect00(2400000.5, 53736.0)
+    vvd(eect, 0.2046085004885125264e-8, 1e-20, "eraEect00", "")
+
+
+def t_ee00() -> Raises[None, ErfaError]:
+    epsa = 0.4090789763356509900
+    dpsi = -0.9630909107115582393e-5
+    ee = ee00(2400000.5, 53736.0, epsa, dpsi)
+    vvd(ee, -0.8834193235367965479e-5, 1e-18, "eraEe00", "")
+
+
+def t_ee00a() -> Raises[None, ErfaError]:
+    ee = ee00a(2400000.5, 53736.0)
+    vvd(ee, -0.8834192459222588227e-5, 1e-18, "eraEe00a", "")
+
+
+def t_ee00b() -> Raises[None, ErfaError]:
+    ee = ee00b(2400000.5, 53736.0)
+    vvd(ee, -0.8835700060003032831e-5, 1e-18, "eraEe00b", "")
+
+
+def t_ee06a() -> Raises[None, ErfaError]:
+    ee = ee06a(2400000.5, 53736.0)
+    vvd(ee, -0.8834195072043790156e-5, 1e-15, "eraEe06a", "")
+
+
+def t_gmst00() -> Raises[None, ErfaError]:
+    theta = gmst00(2400000.5, 53736.0, 2400000.5, 53736.0)
+    vvd(theta, 1.754174972210740592, 1e-12, "eraGmst00", "")
+
+
+def t_gst00a() -> Raises[None, ErfaError]:
+    theta = gst00a(2400000.5, 53736.0, 2400000.5, 53736.0)
+    vvd(theta, 1.754166138018281369, 1e-12, "eraGst00a", "")
+
+
+def t_gst00b() -> Raises[None, ErfaError]:
+    theta = gst00b(2400000.5, 53736.0)
+    vvd(theta, 1.754166136510680589, 1e-12, "eraGst00b", "")
+
+
+def main() -> Raises[None, ErfaError]:
+    t_eect00()
+    t_ee00()
+    t_ee00a()
+    t_ee00b()
+    t_ee06a()
+    t_gmst00()
+    t_gst00a()
+    t_gst00b()
+    print("done")

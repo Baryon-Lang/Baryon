@@ -68,6 +68,32 @@ fn iau_2006_models_pass_erfa_tests() {
     .unwrap();
 }
 
+/// The CIO locator, the CIP coordinates with s, and the celestial-to-intermediate matrices.
+#[test]
+fn cio_based_routines_pass_erfa_tests() {
+    passes("erfa-cio", include_str!("../fixtures/erfa/cio.byn")).unwrap();
+}
+
+/// The equation of the equinoxes and the sidereal times of IAU 2000 and 2006.
+#[test]
+fn sidereal_times_pass_erfa_tests() {
+    passes(
+        "erfa-sidereal",
+        include_str!("../fixtures/erfa/sidereal.byn"),
+    )
+    .unwrap();
+}
+
+/// The celestial-to-terrestrial matrices, CIO-based and equinox-based.
+#[test]
+fn terrestrial_matrices_pass_erfa_tests() {
+    passes(
+        "erfa-terrestrial",
+        include_str!("../fixtures/erfa/terrestrial.byn"),
+    )
+    .unwrap();
+}
+
 /// Julian dates as calendar dates with the fraction of the day rounded.
 #[test]
 fn rounded_calendar_dates_pass_erfa_tests() {

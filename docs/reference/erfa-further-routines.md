@@ -227,6 +227,49 @@ def main():
     print(f"{(dpsi_b - dpsi_a) * DR2AS * 1e3:.3f} mas")  # -0.339 mas: 2000B against 2000A
 ```
 
+## Earth rotation of IAU 2000 and 2006
+
+The routines that take the GCRS to the Earth-fixed ITRS, beyond the IAU 2006/2000A chain of
+tranche 1 (`c2i06a`, `era00`, `pom00`, `c2tcio`, `gst06a`). The **CIO-based** way rotates by the
+Earth rotation angle about the celestial intermediate pole (CIP), from the celestial intermediate
+origin (CIO) that the CIO locator s places; the **equinox-based** way rotates by Greenwich
+apparent sidereal time from the equinox. The equation of the origins is the distance between
+the two origins. UT1 dates give the Earth's rotation and TT dates the precession and nutation;
+`xp` and `yp` are the IERS pole coordinates.
+
+| Routine | Result | ERFA |
+| --- | --- | --- |
+| `s00(date1, date2, x, y)` | The CIO locator s of IAU 2000 for CIP coordinates `x`, `y` | `eraS00` |
+| `s00a`, `s00b`, `s06a` `(date1, date2)` | s with X and Y from IAU 2000A, 2000B or 2006/2000A | `eraS00a`, `eraS00b`, `eraS06a` |
+| `xys00a`, `xys00b`, `xys06a` `(date1, date2)` | `(x, y, s)`: the CIP coordinates and s together | `eraXys00a`, `eraXys00b`, `eraXys06a` |
+| `c2ixy(date1, date2, x, y)` | The celestial-to-intermediate matrix (GCRS to CIRS) of given CIP coordinates, s from `s00` | `eraC2ixy` |
+| `c2ibpn(date1, date2, rbpn)` | The same from a bias-precession-nutation matrix | `eraC2ibpn` |
+| `c2i00a`, `c2i00b` `(date1, date2)` | The same with IAU 2000A or 2000B | `eraC2i00a`, `eraC2i00b` |
+| `eo06a(date1, date2)` | The equation of the origins, IAU 2006/2000A | `eraEo06a` |
+| `eect00(date1, date2)` | The complementary terms of the equation of the equinoxes | `eraEect00` |
+| `ee00(date1, date2, epsa, dpsi)` | The equation of the equinoxes from a mean obliquity and nutation | `eraEe00` |
+| `ee00a`, `ee00b`, `ee06a` `(date1, date2)` | The equation of the equinoxes of IAU 2000A, 2000B or 2006/2000A | `eraEe00a`, `eraEe00b`, `eraEe06a` |
+| `gmst00(uta, utb, tta, ttb)` | Greenwich mean sidereal time of IAU 2000 | `eraGmst00` |
+| `gst00a(uta, utb, tta, ttb)`, `gst00b(uta, utb)` | Greenwich apparent sidereal time of IAU 2000A or 2000B | `eraGst00a`, `eraGst00b` |
+| `c2t00a`, `c2t00b`, `c2t06a` `(tta, ttb, uta, utb, xp, yp)` | The celestial-to-terrestrial matrix (GCRS to ITRS), CIO-based | `eraC2t00a`, `eraC2t00b`, `eraC2t06a` |
+| `c2txy(tta, ttb, uta, utb, x, y, xp, yp)` | The same from given CIP coordinates | `eraC2txy` |
+| `c2teqx(rbpn, gst, rpom)` | The celestial-to-terrestrial matrix, equinox-based, from its parts | `eraC2teqx` |
+| `c2tpe(tta, ttb, uta, utb, dpsi, deps, xp, yp)` | The same, IAU 2000, from a given nutation | `eraC2tpe` |
+
+`gst00b`, like `gst94`, uses its UT1 date as TT, as ERFA does; the difference is far below
+IAU 2000B's own error. `c2t00b` takes the TIO locator s′ as 0.
+
+```python
+from erfa import era00, eo06a, gst06a
+
+
+def main():
+    # Apparent sidereal time is the Earth rotation angle minus the equation of the origins.
+    gst = gst06a(2400000.5, 53736.0, 2400000.5, 53736.0)
+    era = era00(2400000.5, 53736.0)
+    print(abs(gst - (era - eo06a(2400000.5, 53736.0))) < 1e-12)  # True
+```
+
 ## Calendar dates for display
 
 `jd2cal` of [Fundamental astronomy](erfa.md) gives the fraction of the day as an `f64`.
