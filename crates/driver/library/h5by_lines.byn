@@ -62,11 +62,7 @@ def normal(group: str, name: str) -> str:
     names nothing: h5py says no object's name is empty, even the root's."""
     if name == "":
         return ""
-    parts: list[str] = []
-    for part in joined(group, name).split("/"):
-        if part != "" and part != ".":
-            parts.append(part.copy())
-    return "/" + "/".join(parts)
+    return "/" + "/".join(parts(joined(group, name)))
 
 
 def last_slash(path: str) -> int:
@@ -87,20 +83,81 @@ def parent(path: str) -> str:
     return path[:found].copy()
 
 
-def object_line(lines: list[str], path: str) -> Raises[str, KeyError]:
-    """The `G` or `D` line of the object at `path`, or h5py's `KeyError`: `object 'x' doesn't
-    exist` when its group is there, `component not found` when a group on the way is not, and
-    the reason a dangling link at `path` cannot be opened. An empty `path` names nothing."""
+def listed(lines: list[str], path: str, tags: str) -> bool:
+    """Whether `lines` hold a line whose tag is one of the letters in `tags` for `path`."""
+    for line in lines:
+        if line != "" and tags.find(line[:1]) >= 0 and field(line, 1) == path:
+            return True
+    return False
+
+
+def resolved(lines: list[str], path: str) -> Raises[str, KeyError]:
+    """The path from the root of the object `path` names, once the soft links on the way are
+    followed (the `S` lines: a link's path, then the path it names), as HDF5 follows them when it
+    looks a path up: part by part from the root, a part that is a soft link is replaced by the
+    parts of the path it names. Raises `KeyError` with h5py's message: `too many links` past 16
+    soft links, which is how a cycle of them ends (h5py raises a `RuntimeError` there), `object
+    'x' doesn't exist` when the last part of `path` is not in its group, and `component not
+    found` when a group on the way, or what a soft link names, is not there. The path returned is
+    a `G`, `D` or `L` line's, or `/`. An empty `path` names nothing.
+
+    Cost: one pass over the lines for each part of the path and of each path a link names."""
     if path == "":
         raise missing("name parameter cannot be an empty string")
+    rest = parts(path)
+    at = 0
+    borrowed = 0  # how many of the parts from `at` on came from a soft link's path
+    followed = 0
+    current = "/"
+    while at < len(rest):
+        part = rest[at].copy()
+        at += 1
+        from_link = borrowed > 0
+        if from_link:
+            borrowed -= 1
+        candidate = joined(current, part)
+        target = ""
+        for line in lines:
+            if line.startswith("S\t") and field(line, 1) == candidate:
+                target = field(line, 2)
+        if target != "":
+            followed += 1
+            if followed > 16:
+                raise quoted("Special link traversal failed (too many links)")
+            named = parts(target)
+            borrowed += len(named)
+            for index in range(at, len(rest)):
+                named.append(rest[index].copy())
+            rest = named
+            at = 0
+            current = "/"
+        elif listed(lines, candidate, "GDL"):
+            current = candidate
+        elif at == len(rest) and not from_link and listed(lines, current, "G"):
+            raise missing(f"object '{part}' doesn't exist")
+        else:
+            raise missing("component not found")
+    return current
+
+
+def parts(path: str) -> list[str]:
+    """The names in `path` from the root down, without the empty and `.` parts `normal` leaves
+    out."""
+    found: list[str] = []
+    for part in path.split("/"):
+        if part != "" and part != ".":
+            found.append(part.copy())
+    return found
+
+
+def object_line(lines: list[str], path: str) -> Raises[str, KeyError]:
+    """The `G` or `D` line of the object at `path`, through the soft links on the way as
+    `resolved` follows them, or h5py's `KeyError`: as `resolved` raises it, or the reason the
+    external link at `path` cannot be opened. An empty `path` names nothing."""
+    found = resolved(lines, path)
     for line in lines:
-        if (line.startswith("G\t") or line.startswith("D\t")) and field(line, 1) == path:
+        if (line.startswith("G\t") or line.startswith("D\t")) and field(line, 1) == found:
             return line.copy()
-        if line.startswith("L\t") and field(line, 1) == path:
+        if line.startswith("L\t") and field(line, 1) == found:
             raise missing(field(line, 2))
-    holder = parent(path)
-    for line in lines:
-        if line.startswith("G\t") and field(line, 1) == holder:
-            last = path[last_slash(path) + 1 :].copy()
-            raise missing(f"object '{last}' doesn't exist")
     raise missing("component not found")

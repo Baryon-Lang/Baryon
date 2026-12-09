@@ -414,6 +414,19 @@ def yn(n: int, x: f64) -> f64:
     print(yn(3, 2.0))   # -1.1277837768404282
     ```
     """
+    if n > MOST_STEPS or n < -MOST_STEPS:
+        # As in `jn`: the recurrence could step through every order up to n, and −n overflows
+        # at the least `int` (roadmap 1.9.265).
+        if isnan(x) or x < 0.0:
+            return nan
+        if x == 0.0:
+            return -inf
+        if isinf(x):
+            return 0.0
+        far, second, slope, other = far_order_jy(fabs(float(n)), x)
+        if n < 0 and n % 2 != 0:
+            return -second
+        return second
     if n < 0:
         if n % 2 == 0:
             return yn(-n, x)

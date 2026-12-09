@@ -5,7 +5,8 @@ than a power of x as x → ∞, for real a and b and x at least 0.
 Each value takes the first of these that keeps its digits: the asymptotic expansion for large x
 (DLMF 13.7.3); the polynomial for a whole a at most 0 (DLMF 13.2.7); for a at least 1, the
 integral U = 1/Γ(a) ∫₀^∞ t^(a−1) (1 + t)^(b−a−1) e^(−xt) dt (DLMF 13.4.4) by double-exponential
-quadrature centred on the integrand's peak; for a whole b, the series with a logarithm
+quadrature centred on the integrand's peak, or below x = 1e-8 with b from 1, where that peak is
+too far out, by the trapezoidal rule in log t; for a whole b, the series with a logarithm
 (DLMF 13.2.9); for any other b, U as two of Kummer's M (DLMF 13.2.42); the integral again
 through U(a, b, x) = x^(1−b) U(a − b + 1, 2 − b, x) (DLMF 13.2.40); and last the recurrence in
 a, U(a − 1) = (2a − b + x) U(a) − a(a − b + 1) U(a + 1) (DLMF 13.3.7), stable going down,
@@ -20,7 +21,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 from math import exp, fabs, floor, inf, isinf, isnan, log, log1p, nan, pi, pow, sqrt
 from special_beta import poch
 from special_common import MOST_STEPS, is_integer, is_odd
-from special_gamma import factorial, gamma, psi, rgamma
+from special_gamma import factorial, gamma, gammaln, psi, rgamma
 from special_hyp1f1 import hyp1f1
 
 _EPSILON: Final = 1.0e-17  # where a series or the expansion stops
@@ -32,6 +33,8 @@ _SMALL: Final = 3.872591914849318e-121  # 2⁻⁴⁰⁰
 _HIGH: Final = 1.6069380442589903e60  # 2²⁰⁰: a scaled fraction is kept below this
 _LOW: Final = 6.223015277861142e-61  # 2⁻²⁰⁰: and above this
 _POLYNOMIAL: Final = 500.0  # the highest degree the polynomial is summed to
+_SMALL_X: Final = 1.0e-8  # below this a at least 1 takes the series about 0, not quadrature
+_LOG_LARGEST: Final = 709.782712893384  # log of the largest `f64`
 
 
 def _times(result: f64, count: int, factor: f64) -> tuple[f64, int]:
@@ -80,6 +83,10 @@ def _quadrature(a: f64, b: f64, x: f64, lift: f64) -> f64:
     peak = (linear + root) / (2.0 * x)
     if linear < 0.0:
         peak = 2.0 * a / (root - linear)
+    if isinf(peak) or peak > 1.0e300 or not peak > 0.0:
+        # Its position is past the `f64` range; `floor` of it does not fit an `int`, which
+        # panicked (roadmap 1.9.260).
+        return nan
     peak = pow(2.0, floor(log(peak) / log(2.0) + 0.5))
     rate = x * peak
     shift = peak / (1.0 + peak)
@@ -121,6 +128,67 @@ def _quadrature(a: f64, b: f64, x: f64, lift: f64) -> f64:
     if lift != 0.0:
         result, count = _times_power(result, count, x, lift)
     return _unscale(result, count)
+
+
+def _small_x(a: f64, b: f64, x: f64) -> f64:
+    """U for a at least 1, b at least 1 and x below `_SMALL_X`, by DLMF 13.4.4 in u = log t:
+    U = 1/Γ(a) ∫ e^(a u) (1 + eᵘ)^(b−a−1) e^(−x eᵘ) du. The integrand is analytic in a strip
+    about the real line and falls as e^(a u) to the left and doubly exponentially to the right,
+    so the trapezoidal rule with a step of 1/32 is exact to far below 1e-17 (Trefethen and
+    Weideman 2014); it is near flat between u = 0 and log(1/x) for b near 1, which is the
+    logarithm U has there, and the nodes cover that span, up to 25,000 at the smallest x.
+
+    Past u = 0 the nodes are taken as w = u + log x, the logarithm of s = x t, and the integrand
+    as x^(1−b) times e^((b−1) w) (1 + x/s)^(b−a−1) e^(−s): its exponent is then small at the
+    peak, s near b − 1, and x^(1−b) comes from `pow`, exact to an ULP. Before u = 0 the exponent
+    a u + (b − a − 1) log1p(eᵘ) − x eᵘ is small itself. Grid nodes are whole multiples of the
+    step from u = 0, so both forms are exact at every node; each part is scaled by its largest
+    exponent, so neither Γ(a) nor x^(1−b) overflows before they cancel."""
+    power = b - a - 1.0
+    step = 0.03125
+    logarithm = log(x)
+    # From s = x to where e^(−s) has made the integrand negligible, and from t = 1 back to
+    # where e^(a u) has.
+    ahead = int(floor((log(b + 60.0) + 1.0 - logarithm) / step)) + 1
+    behind = int(floor(50.0 / (a * step))) + 1
+    top = -inf
+    for k in range(ahead):
+        w = logarithm + k * step
+        top = max(top, (b - 1.0) * w + power * log1p(exp(-k * step)) - exp(w))
+    near = 0.0
+    for k in range(ahead):
+        w = logarithm + k * step
+        near += exp((b - 1.0) * w + power * log1p(exp(-k * step)) - exp(w) - top)
+    lowest = -inf
+    for k in range(1, behind):
+        u = -k * step
+        lowest = max(lowest, a * u + power * log1p(exp(u)) - x * exp(u))
+    far = 0.0
+    for k in range(1, behind):
+        u = -k * step
+        far += exp(a * u + power * log1p(exp(u)) - x * exp(u) - lowest)
+    first, scale = _times(near * step, 0, 1.0)
+    if fabs(top) < 700.0:
+        first, scale = _times(first, scale, exp(top))
+    else:
+        first, scale = _times_power(first, scale, exp(1.0), top)
+    first, scale = _times_power(first, scale, x, 1.0 - b)
+    second = 0.0
+    if behind > 1:
+        second = far * step * exp(lowest)
+    first, scale = _gamma_scaled(first, scale, a)
+    second, other = _gamma_scaled(second, 0, a)
+    return _unscale(first, scale) + _unscale(second, other)
+
+
+def _gamma_scaled(result: f64, count: int, a: f64) -> tuple[f64, int]:
+    """result / Γ(a) as `_times` keeps it, in halves of Γ past a = 150."""
+    if a < 150.0:
+        return _times(result, count, rgamma(a))
+    result, count = _times(result, count, sqrt(pi))
+    result, count = _times_power(result, count, 2.0, 1.0 - a)
+    result, count = _times(result, count, rgamma(a / 2.0))
+    return _times(result, count, rgamma((a + 1.0) / 2.0))
 
 
 def _asymptotic(a: f64, b: f64, x: f64) -> f64:
@@ -269,6 +337,12 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
         # An infinite sum at a subnormal x, or at a b past 2²⁴, is the expansion's terms
         # overflowing, not U (roadmap 1.9.242).
         return far
+    if a > 0.0 and b > 1.0 and x < 1.0 and b <= MOST_STEPS:
+        # U = Γ(b − 1)/Γ(a) x^(1−b) (1 + o(1)) as x → 0 (DLMF 13.2.16 to 13.2.19), positive
+        # for a above 0: ∞ where that leading term is, instead of NaN or a panic from the
+        # forms below (roadmap 1.9.260).
+        if gammaln(b - 1.0) - gammaln(a) + (1.0 - b) * log(x) > _LOG_LARGEST:
+            return inf
     if a <= 0.0 and is_integer(a) and -a < _POLYNOMIAL:
         value, ratio = _polynomial(int(-a), b, x)
         if ratio <= 4.0 or (b <= 0.0 and is_integer(b)):
@@ -293,6 +367,10 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
         # past 2²⁴.
         return nan
     if a >= 1.0:
+        if x < _SMALL_X and b >= 1.0:
+            # The quadrature's peak, near (b − 1)/x or √(a/x), is too far out for its nodes
+            # there, which lost digits from x = 1e-12 and gave ∞ from 1e-16 (roadmap 1.9.260).
+            return _small_x(a, b, x)
         return _quadrature(a, b, x, 0.0)
     if is_integer(b):
         if b >= 1.0:

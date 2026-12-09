@@ -48,9 +48,9 @@ def _series(b: f64, x: f64) -> tuple[f64, f64]:
                 # (roadmap 1.9.231).
                 asked = True
                 limit = _EPSILON * fabs(total)
-                tail = series_tail((0.0, 0.0, 0), b, x, k + 1.0, term, limit)
+                tail, spread = series_tail((0.0, 0.0, 0), b, x, k + 1.0, term, limit)
                 if not isnan(tail):
-                    return total + tail, size
+                    return total + tail, size + spread
     return nan, inf
 
 

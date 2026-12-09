@@ -417,6 +417,9 @@ impl<'db> Body<'db> {
         right: Type<'db>,
     ) {
         let symbol = operator.symbol();
+        if self.compares_no_function(node, symbol, (left, right)) {
+            return;
+        }
         let ordering = matches!(
             operator,
             Operator::Less | Operator::LessEqual | Operator::Greater | Operator::GreaterEqual

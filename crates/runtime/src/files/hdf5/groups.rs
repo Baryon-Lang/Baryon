@@ -17,8 +17,8 @@ use super::messages::{LINK, LINK_INFO, SYMBOL_TABLE, dense as dense_info, link};
 pub(super) enum Target {
     /// A hard link: the address of the member's object header.
     Hard(u64),
-    /// A soft link: the path it names, followed once the whole file is read, and dangling when
-    /// nothing is there.
+    /// A soft link: the path it names, followed when a path through it is looked up, and
+    /// dangling when nothing is there.
     Soft(String),
     /// An external link, to an object of another file, which the reader does not open.
     External,

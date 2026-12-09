@@ -239,6 +239,62 @@ error: `f` holds the function `double`, so it cannot hold the function `square`
     );
 }
 
+/// A list, a conditional expression and a pack argument that would hold two different
+/// functions, or a function inside a tuple where a `Callable` is expected, name the function in
+/// a note, since their types print alike (issue #929).
+#[test]
+fn mismatched_functions_are_named() {
+    let program = r"
+def sq(x: f64) -> f64:
+    return x * x
+
+
+def cube(x: f64) -> f64:
+    return x * x * x
+
+
+def apply[*Ts](f: Callable[[f64, *Ts], f64], x: f64, args: tuple[*Ts]) -> f64:
+    return f(x, *args)
+
+
+def g2(x: f64, h: Callable[[f64], f64]) -> f64:
+    return h(x)
+
+
+def pick(c: bool) -> f64:
+    fs = [sq, cube]
+    g = sq if c else cube
+    return apply(g2, 2.0, (sq,)) + g(1.0) + fs[0](1.0)
+
+
+def main():
+    print(pick(True))
+";
+    assert_eq!(check_one(program), FUNCTION_NOTES);
+}
+
+/// What [`mismatched_functions_are_named`] reports.
+const FUNCTION_NOTES: &str = "error: list items must share one type, found `Callable[[f64], f64]` and `Callable[[f64], f64]`
+  --> main.byn:18:15
+   |
+18 |     fs = [sq, cube]
+   |               ^^^^ a different type
+   = note: `sq` and `cube` are different functions, and which function a value holds must be known when compiling (decision 0026)
+
+error: both branches must have one type, found `Callable[[f64], f64]` and `Callable[[f64], f64]`
+  --> main.byn:19:9
+   |
+19 |     g = sq if c else cube
+   |         ^^^^^^^^^^^^^^^^^ branches differ
+   = note: `sq` and `cube` are different functions, and which function a value holds must be known when compiling (decision 0026)
+
+error: `args` has type `tuple[Callable[[f64], f64]]` here, found `tuple[Callable[[f64], f64]]`
+  --> main.byn:20:27
+   |
+20 |     return apply(g2, 2.0, (sq,)) + g(1.0) + fs[0](1.0)
+   |                           ^^^^^ type `tuple[Callable[[f64], f64]]`
+   = note: `sq` is a function, which matches a `Callable` only as a parameter's whole type, not inside another type (decision 0026)";
+
 /// The bug hunt's program for issue #827, with the modes each function really has.
 const HUNT: &str = r#"
 def mk(n: i64) -> list[i64]:

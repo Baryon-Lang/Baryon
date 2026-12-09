@@ -41,7 +41,9 @@ for it ([On arrays](array-functions.md#on-arrays)).
 (x − y)²/(2y) and the three terms of its formula cancel: it is formed from t = (x − y)/y, whose
 numerator is exact there. `binom` multiplies its factors for a whole `k` below 1,000, so whole
 results are exact up to 2⁵³, and otherwise corrects each argument of Γ for the rounding of its
-sum.
+sum. For `n` below 100 in size and a non-whole `k` of 1,000 or more in size, it uses the
+reflection formula with a ratio of Γ functions, so the result keeps its digits where n − k is
+far from 0; where n − k + 1 is 0 or a negative whole number, the result is 0.
 
 `exact=True` in `comb`, `perm` and `factorial` counts in integer arithmetic and returns the
 count as an `f64`, where SciPy returns a Python `int` of any size: exact up to 2⁵³, and a count
@@ -197,10 +199,16 @@ How each is computed:
   2√p (p + λ)/d. The usual form subtracts two nearly equal numbers when `p` is far below the
   other arguments. That is where SciPy's `elliprj` loses 116 ULP; this one stays within 6.
   `elliprg` is ½[z R_F − (x − z)(y − z) R_D/3 + √(xy/z)] with z the middle argument, so the
-  three terms never cancel. For `y` below 0, `elliprc` is Cauchy's principal value. For `p`
-  below 0, so is `elliprj` (Carlson 1995, equation 4.3). Where its largest argument is past
-  1e100 or below 1e-100, `elliprj` first scales all four by a power of 4, which R_J follows
-  exactly as λ^(−3/2): past about 1e205 its last step overflowed and gave NaN.
+  three terms never cancel. Where the largest argument is past 1e150 or below 1e-150, those
+  products would leave the range, so all three are first scaled by a power of 4 that brings
+  the largest near 1, and R_G by its square root. For `y` below 0, `elliprc` is Cauchy's
+  principal value. For `p` below 0, so is `elliprj` (Carlson 1995, equation 4.3). Where an
+  argument is past 1e100 or
+  below 1e-100, `elliprj` first scales all four by a power of 2 that centres the largest and
+  smallest on 1, which R_J follows exactly as λ^(−3/2). Arguments more than e^690 apart fit
+  no single scale: for a positive `p` one duplication step, taken in their own units, pulls
+  them within the root of that spread first, and the principal value splits each product it
+  forms. A `p` more than 1e40 times every other argument takes R_J = 3 R_F/p, for either sign.
 - **The complete integrals** K(m) and E(m) are P(p) − log(p) Q(p) in p = 1 − m, the form both
   take near m = 1, with polynomials P and Q of degree 9 for K and 10 for E fitted with mpmath.
   Below m = 0 they use K(m) = K(m/(m − 1))/√(1 − m) and E(m) = √(1 − m) E(m/(m − 1)), where
@@ -220,6 +228,11 @@ How each is computed:
 The integrals are held to 8 ULP of the mpmath value, and `ellipj` to 128 ULP, at the 1,860 cases
 of `elliptic_functions.txt`. Each of sn, cn and dn is measured against the larger of its value
 and 1, since all three come from the sine and cosine of the amplitude.
+
+Near x = y = −p with `p` far below z, the principal value of R_J is ill-conditioned: there
+`elliprj(1e-90, 3.0, 1e-90, -1e-90)` is −30.1, while `elliprj(1e-90, 3.0, 2e-90, -1e-90)` is
+1.2e89. The result there has the error that rounding the inputs alone causes, about 1e74 at
+this point and 5e-13 relative at 1e-4, as SciPy's does (a current limit, roadmap 1.9.267).
 
 ### At the ends
 

@@ -82,6 +82,10 @@ def _series(nu: f64, x: f64, sign: f64) -> tuple[f64, f64]:
     term = _power(half, nu, 2.0 * k + 1.0, k + 1.5, k + 1.5)
     if first % 2 == 1:
         term *= sign
+    if isinf(term):
+        # The first term has overflowed, where x is too small beside a negative order for the
+        # rest to matter; times x² below it gave 0 · ∞ (roadmap 1.9.270).
+        return term, inf
     total = term
     size = abs(term)
     for step in range(100000):
@@ -178,7 +182,8 @@ def _laplace(nu: f64, x: f64) -> f64:
                 s += _STEP
             else:
                 s -= _STEP
-    return total * _STEP * 2.0 * _power(x / 2.0, nu, 0.0, 1.0, 0.5) / (_ROOT_PI * x)
+    # √π x overflowed at the largest x, which made K 0 (roadmap 1.9.270).
+    return total * _STEP * 2.0 * _power(x / 2.0, nu, 0.0, 1.0, 0.5) / _ROOT_PI / x
 
 
 def _asymptotic(nu: f64, x: f64) -> f64:
@@ -240,8 +245,17 @@ def _struve(nu: f64, x: f64, modified: bool) -> f64:
         return 0.0
     if modified:
         if x >= _FAR and x > abs(nu):
-            return iv(-nu, x) + _asymptotic(nu, x)
+            bessel = iv(-nu, x)
+            if isinf(bessel):
+                # I₋ᵥ outgrows the rest; its overflow is L's (roadmap 1.9.270).
+                return bessel
+            return bessel + _asymptotic(nu, x)
         total, size = _series(nu, x, 1.0)
+        return total
+    if x < 1.0e-150 or (x < nu and nu > 1.0e300):
+        # The series' first term alone, or 0: Miller's recurrence divides by x, and its start
+        # took √((ν − x)(ν + x)), which overflow there and gave NaN (roadmap 1.9.270).
+        total, size = _series(nu, x, -1.0)
         return total
     if x < nu:
         return _bessel_series(nu, x)

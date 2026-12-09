@@ -50,10 +50,12 @@ the first of several that keeps its digits:
   where M's own series cancels.
 - U is its asymptotic expansion for large x (DLMF 13.7.3); the polynomial it is for a whole a at
   most 0 (DLMF 13.2.7); for a at least 1, its integral 1/Γ(a) ∫₀^∞ t^{a−1} (1 + t)^{b−a−1}
-  e^{−xt} dt (DLMF 13.4.4) by double-exponential quadrature centred on the integrand's peak; for
-  a whole b, the series with a logarithm (DLMF 13.2.9); otherwise two of Kummer's M
-  (DLMF 13.2.42); and last the same integral through x^{1−b} U(a − b + 1, 2 − b, x), or the
-  recurrence in a run down from two values by quadrature.
+  e^{−xt} dt (DLMF 13.4.4) by double-exponential quadrature centred on the integrand's peak, or,
+  below x = 1e-8 with b from 1, where that peak is too far out for its nodes, by the trapezoidal
+  rule in log t, exact there since the integrand falls fast at both ends; for a whole b, the
+  series with a logarithm (DLMF 13.2.9); otherwise two of Kummer's M (DLMF 13.2.42); and last
+  the same integral through x^{1−b} U(a − b + 1, 2 − b, x), or the recurrence in a run down from
+  two values by quadrature.
 - F is the series of whichever of four equal forms cancels least: F itself, Euler's (1 − x)^{c−a−b}
   F(c − a, c − b; c; x), and Pfaff's two in x/(x − 1) (DLMF 15.8.1), in `f64` or double-double. The
   first that barely cancels is taken; below 0 Pfaff's are tried first. Near x = 1, and far below 0
@@ -105,7 +107,8 @@ it is summed from cancel by up to 64 times. Outside the tested ranges these can 
 - M: a b of 0 or a negative whole number is ∞, as SciPy gives, unless a is a negative whole
   number no further from 0, where the series is a polynomial that stops first. An infinite b
   gives 1 and an infinite a NaN. At x = ±∞ this gives the limit, ∞ or 0 with its sign, where
-  SciPy gives NaN or, for `hyp1f1(2.0, 3.0, inf)`, does not return.
+  SciPy gives NaN or, for `hyp1f1(2.0, 3.0, inf)`, does not return. Where the value is past the
+  `f64` range it gives ∞ with its sign: `hyp1f1(2.95, -700.3, 1126.0)` is −∞, for −3.1e945.
 - U: a negative x, or an infinite a or b, is NaN, as SciPy gives. At x = 0, Γ(1 − b)/Γ(a − b + 1)
   for b below 1 and ∞ from 1 up, as SciPy gives, except for a whole a at most 0, where U is a
   polynomial and this gives its value: `hyperu(-2.0, 3.0, 0.0)` is 12, where SciPy gives ∞. At

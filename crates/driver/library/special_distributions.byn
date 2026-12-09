@@ -6,10 +6,11 @@ incomplete gamma or beta function. Counts are rounded down to whole numbers, as 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import inf, isinf, isnan, nan, sqrt
+from math import exp, inf, isinf, isnan, log, nan, sqrt
 from special_common import floor_count
 from special_error import square, ndtr
 from special_ndtri import ndtri
+from special_beta import betaln
 from special_incomplete_gamma import gammainc, gammaincc, gammainccinv
 from special_incomplete_beta import beta_parts, beta_inverse
 
@@ -243,9 +244,15 @@ def chdtri(v: f64, y: f64) -> f64:
     print(chdtri(3.0, 0.05))    # 7.814727903251179
     ```
     """
-    if isnan(v) or isnan(y) or v <= 0.0 or y < 0.0 or y > 1.0 or isinf(v):
+    if isnan(v) or isnan(y) or v <= 0.0 or y < 0.0 or y > 1.0:
+        return nan
+    if isinf(v):
         # An infinite shape is NaN, as the reference says the inverse distribution functions
-        # give (roadmap 1.9.242).
+        # give (roadmap 1.9.242), except at the ends, where SciPy gives ∞ and 0 (1.9.271).
+        if y == 0.0:
+            return inf
+        if y == 1.0:
+            return 0.0
         return nan
     return 2.0 * gammainccinv(0.5 * v, y)
 
@@ -383,6 +390,14 @@ def stdtr(df: f64, t: f64) -> f64:
             return 1.0
         return 0.0
     square = t * t
+    if isinf(square):
+        # w = df/(df + t²) is below 1e-300 wherever the tail is not 0, and then the tail is
+        # I_w(a, ½) = wᵃ/(a B(a, ½)) to within w; t² overflowing gave NaN (roadmap 1.9.270).
+        half = 0.5 * df
+        tail = exp(half * (log(df) - 2.0 * log(abs(t))) - log(half) - betaln(half, 0.5))
+        if t < 0.0:
+            return 0.5 * tail
+        return 1.0 - 0.5 * tail
     denominator = df + square
     lower, upper = beta_parts(0.5 * df, 0.5, df / denominator, square / denominator)
     if t < 0.0:
