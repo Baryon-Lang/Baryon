@@ -132,3 +132,46 @@ error: an array's elements must be a copy type, found `T`
    |
 11 |     return Array(xs)
    |                  ^^ not a copy type";
+
+/// A `Copy` bound takes every copy type the reference lists: a tuple of copy types, nested or
+/// holding a `Copy` struct, and an optional of one (issue #930). A tuple or an optional that
+/// holds a `str` or a list is still refused at the call.
+#[test]
+fn a_copy_bound_takes_tuples_and_optionals_of_copy_types() {
+    let program = r#"
+class Point(Struct, Copy):
+    x: f64
+
+
+def dup[T: Copy](x: T) -> tuple[T, T]:
+    y = x
+    return (x, y)
+
+
+def main():
+    maybe: i64 | None = 4
+    print(dup((1, 2.5)), dup(maybe), dup(((Point(1.0), 2), maybe)))
+    named: str | None = "x"
+    print(dup((1, "a")), dup(named), dup(([1], 2)))
+"#;
+    assert_eq!(check_one(program), COPY_BOUND);
+}
+
+/// What [`a_copy_bound_takes_tuples_and_optionals_of_copy_types`] reports.
+const COPY_BOUND: &str = r#"error: `dup` needs `T` to be a `Copy`, found `tuple[i64, str]`
+  --> main.byn:14:11
+   |
+14 |     print(dup((1, "a")), dup(named), dup(([1], 2)))
+   |           ^^^^^^^^^^^^^ bound not satisfied
+
+error: `dup` needs `T` to be a `Copy`, found `str | None`
+  --> main.byn:14:26
+   |
+14 |     print(dup((1, "a")), dup(named), dup(([1], 2)))
+   |                          ^^^^^^^^^^ bound not satisfied
+
+error: `dup` needs `T` to be a `Copy`, found `tuple[list[i64], i64]`
+  --> main.byn:14:38
+   |
+14 |     print(dup((1, "a")), dup(named), dup(([1], 2)))
+   |                                      ^^^^^^^^^^^^^ bound not satisfied"#;

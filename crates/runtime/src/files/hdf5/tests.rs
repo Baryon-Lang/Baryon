@@ -314,53 +314,55 @@ fn a_damaged_shape_is_refused_before_memory_is_asked_for() {
 }
 
 #[test]
-fn every_path_a_link_gives_lists_the_object() {
+fn every_path_a_hard_link_gives_lists_the_object() {
     // `links.h5` reaches the dataset `a` by hard, soft and cyclic links, and has two soft links
     // HDF5 cannot follow and an external link (roadmap 1.9.132 and 1.9.133, Neon's 1.9.606 and
-    // 1.9.607).
+    // 1.9.607). A soft link is listed with the path it names and followed when a path through
+    // it is looked up (roadmap 1.9.253).
     let file = read_file(&fixture("links.h5")).unwrap();
     let paths: Vec<&str> = file
         .objects
         .iter()
         .map(|object| object.path.as_str())
         .collect();
-    assert_eq!(
-        paths,
-        [
-            "/", "/a", "/g", "/g/a2", "/g/back", "/s", "/s/a2", "/s/back"
-        ]
+    assert_eq!(paths, ["/", "/a", "/g", "/g/a2", "/g/back"]);
+    assert!(file.objects[3].dataset.is_some());
+    assert_eq!(file.dangling, [("/outside".to_owned(), "can't open file")]);
+    assert_eq!(SOFT_IN_LINKS, soft(&file));
+    let lines = describe(&file);
+    assert!(lines.contains(&"S\t/s\t/g".to_owned()), "{lines:?}");
+    assert!(lines.contains(&"L\t/outside\tcan't open file".to_owned()));
+    assert!(
+        file.find("s/a2")
+            .is_some_and(|object| object.dataset.is_some())
     );
-    assert!(file.objects[3].dataset.is_some() && file.objects[6].dataset.is_some());
-    assert_eq!(
-        file.dangling,
-        [
-            ("/outside".to_owned(), "can't open file"),
-            ("/g/sa".to_owned(), "component not found"),
-            ("/nowhere".to_owned(), "component not found"),
-            ("/s/sa".to_owned(), "component not found"),
-        ]
-    );
-    assert!(describe(&file).contains(&"L\t/nowhere\tcomponent not found".to_owned()));
+    assert!(file.find("s/back/a").is_none());
+    assert!(file.find("nowhere").is_none());
+}
+
+/// The soft links of `links.h5`, as [`soft`] writes them.
+const SOFT_IN_LINKS: &[(&str, &str)] = &[("/g/sa", "/g/../a"), ("/nowhere", "/nope"), ("/s", "/g")];
+
+/// The soft links of `file`, each its path and the path it names.
+fn soft(file: &Hdf5) -> Vec<(&str, &str)> {
+    file.soft
+        .iter()
+        .map(|(link, target)| (link.as_str(), target.as_str()))
+        .collect()
 }
 
 #[test]
 fn a_soft_link_is_followed_through_other_soft_links() {
     // `chains.h5` has soft links to a soft link (`chain1` to `chain2` to `soft` to `g/x`),
     // through one (`deep` to `softg/y`, where `softg` is `g/h`), to a path with `.` and an empty
-    // part, and a cycle (`c1` and `c2`), which dangles (roadmap 1.9.222).
+    // part, and a cycle (`c1` and `c2`), which cannot be opened (roadmap 1.9.222).
     let file = read_file(&fixture("chains.h5")).unwrap();
     let paths: Vec<&str> = file
         .objects
         .iter()
         .map(|object| object.path.as_str())
         .collect();
-    assert_eq!(
-        paths,
-        [
-            "/", "/g", "/g/h", "/g/h/y", "/g/x", "/chain1", "/chain2", "/deep", "/dotted", "/soft",
-            "/softg", "/softg/y"
-        ]
-    );
+    assert_eq!(paths, ["/", "/g", "/g/h", "/g/h/y", "/g/x"]);
     let shape = |path: &str| {
         file.find(path)
             .and_then(|object| object.dataset.as_ref())
@@ -369,13 +371,9 @@ fn a_soft_link_is_followed_through_other_soft_links() {
     assert_eq!(shape("chain1"), Some(vec![2]));
     assert_eq!(shape("deep"), Some(vec![3]));
     assert_eq!(shape("dotted"), Some(vec![3]));
-    assert_eq!(
-        file.dangling,
-        [
-            ("/c1".to_owned(), "component not found"),
-            ("/c2".to_owned(), "component not found"),
-        ]
-    );
+    assert_eq!(shape("softg/y"), Some(vec![3]));
+    assert!(file.find("c1").is_none() && file.find("c2").is_none());
+    assert!(file.dangling.is_empty());
 }
 
 #[test]
@@ -401,4 +399,19 @@ fn chunks_whose_bytes_wrap_are_refused() {
         "{}",
         failure.strerror
     );
+}
+
+#[test]
+fn a_paged_fixed_array_of_chunks_is_read() {
+    // `paged.h5` was written with `libver="latest"`, so its datasets of more than 1,024 chunks
+    // keep their chunks in a paged fixed array; `gaps` was written in its first and last pages
+    // only, so its middle page was never written (roadmap 1.9.256).
+    let full = read("paged.h5", "full", &mut never).unwrap();
+    assert_eq!(full.len(), 1100);
+    assert_eq!(full, (0_u16..1100).map(f64::from).collect::<Vec<_>>());
+    let gaps = read("paged.h5", "gaps", &mut never).unwrap();
+    assert_eq!(gaps.len(), 2100);
+    assert_eq!(gaps[..4], [5.0, 6.0, 7.0, -1.0]);
+    assert_eq!(gaps[2097..], [-1.0, 8.0, 9.0]);
+    assert_eq!(gaps.iter().filter(|&&value| value < 0.0).count(), 2095);
 }
