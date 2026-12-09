@@ -16,6 +16,14 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: `match` on a `str` is an error that names `match` on `str` and points at the case;
   the build stopped with a backend message that named neither
   ([What builds today](docs/reference/status.md)).
+- Fixed: `ber`, `bei`, `berp` and `beip` overflowed to an infinity of the wrong sign at some x
+  from about 7e15, such as `ber(1e18)`, which was +∞ where it is −∞
+  ([Kelvin functions](docs/reference/special-bessel-functions.md#kelvin-functions), roadmap
+  1.9.269).
+- Fixed: `elliprj` at arguments of mixed scale, such as `elliprj(1.0, 2.0, 3.0, -1e300)` or
+  arguments 1e-291 and 8e255 in one call, gave NaN or ∞, and some calls with one argument near
+  1e300 never returned ([Special integrals](docs/reference/special-integrals-and-polynomials.md),
+  roadmap 1.9.267).
 - Fixed: an HDF5 dataset of more than 1,024 chunks written with `libver="latest"` reads; its
   paged chunk index was refused as not read yet ([HDF5 files](docs/reference/hdf5-files.md),
   roadmap 1.9.256).
@@ -25,6 +33,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   follows at most 16 soft links as HDF5 does, and a file of many soft links opens at once
   where one of 38 was refused ([HDF5 files](docs/reference/hdf5-files.md#differences-from-h5py),
   roadmap 1.9.253 and 1.9.255).
+- Fixed: showing a function, `print(f)`, `str(f)` or `f"{f}"`, and comparing two with `==` or
+  `!=` are errors that say they are not built yet; `print(f)` printed `None`, and `f == sq` failed
+  in the backend (roadmap 1.9.249).
 - Fixed: a list, a conditional expression or an argument that would hold two different
   functions of one signature names them in a note, as `sq` and `cube`; the message showed the
   same `Callable` type twice (roadmap 1.9.250).

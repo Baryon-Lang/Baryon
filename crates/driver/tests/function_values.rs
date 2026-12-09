@@ -1,0 +1,115 @@
+//! Function values that cannot be shown or compared yet (issue #928): `print(f)`, `str(f)` and
+//! `f"{f}"` with `f` a function, or a tuple that holds one, and `f == sq`. A function's text is
+//! not built, so printing one printed `None`, and the backend could not build `==` on two.
+//!
+//! These tests live in the driver because they need several implementations, and only an
+//! application crate may depend on more than one (decision 0001).
+
+use driver::Session;
+
+/// Checks `main.byn` and returns every diagnostic, rendered and joined by blank lines.
+fn check_one(text: &str) -> String {
+    let mut session = Session::new();
+    if let Err(error) = session.add_file("main.byn", text.strip_prefix('\n').unwrap_or(text)) {
+        return error.to_string();
+    }
+    session
+        .check()
+        .iter()
+        .map(|diagnostic| diagnostics::render(diagnostic, &session).to_string())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// Each way a program shows or compares a function is an error at the function; a call of
+/// it, `f(2.0) == sq(2.0)`, is not.
+#[test]
+fn a_function_is_not_shown_or_compared() {
+    let program = r#"
+def sq(x: f64) -> f64:
+    return x * x
+
+
+def show(f: Callable[[f64], f64]) -> str:
+    print(f)
+    return f"{f}"
+
+
+def main():
+    f = sq
+    print(f)
+    print(sq, 1)
+    print(f"{f}")
+    print(str(sq))
+    print(show(sq))
+    print(f == sq, f != sq)
+    print(f(2.0) == sq(2.0))
+    t = (sq, 1)
+    print(t)
+"#;
+    assert_eq!(check_one(program), FUNCTIONS);
+}
+
+/// What [`a_function_is_not_shown_or_compared`] reports.
+const FUNCTIONS: &str = r#"error: a function cannot be shown yet
+ --> main.byn:6:11
+  |
+6 |     print(f)
+  |           ^ a function
+  = note: a function has no text yet (decision 0026); show what it computes, or its name as text
+
+error: a function cannot be shown yet
+ --> main.byn:7:15
+  |
+7 |     return f"{f}"
+  |               ^ a function
+  = note: a function has no text yet (decision 0026); show what it computes, or its name as text
+
+error: a function cannot be shown yet
+  --> main.byn:12:11
+   |
+12 |     print(f)
+   |           ^ a function
+   = note: a function has no text yet (decision 0026); show what it computes, or its name as text
+
+error: a function cannot be shown yet
+  --> main.byn:13:11
+   |
+13 |     print(sq, 1)
+   |           ^^ a function
+   = note: a function has no text yet (decision 0026); show what it computes, or its name as text
+
+error: a function cannot be shown yet
+  --> main.byn:14:14
+   |
+14 |     print(f"{f}")
+   |              ^ a function
+   = note: a function has no text yet (decision 0026); show what it computes, or its name as text
+
+error: a function cannot be shown yet
+  --> main.byn:15:15
+   |
+15 |     print(str(sq))
+   |               ^^ a function
+   = note: a function has no text yet (decision 0026); show what it computes, or its name as text
+
+error: `==` cannot compare functions yet
+  --> main.byn:17:12
+   |
+17 |     print(f == sq, f != sq)
+   |            ^^^^^^ a function
+   = note: which function a name holds is known when compiling (decision 0026)
+
+error: `!=` cannot compare functions yet
+  --> main.byn:17:21
+   |
+17 |     print(f == sq, f != sq)
+   |                     ^^^^^^ a function
+   = note: which function a name holds is known when compiling (decision 0026)
+
+error: a function cannot be shown yet
+  --> main.byn:20:11
+   |
+20 |     print(t)
+   |           ^ a function
+   = note: a function has no text yet (decision 0026); show what it computes, or its name as text"#;

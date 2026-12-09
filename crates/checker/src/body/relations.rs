@@ -56,6 +56,16 @@ pub(crate) fn holds_frame<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
     })
 }
 
+/// Whether `ty` is or contains a function, a module-level function's own type or a `Callable`.
+pub(crate) fn holds_function<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
+    contains(db, ty, &|ty| {
+        matches!(
+            ty.kind(db),
+            TypeKind::Function { .. } | TypeKind::Callable { .. }
+        )
+    })
+}
+
 /// Whether `ty` is or contains a text array, `Array[str, 1]`.
 pub(crate) fn holds_text_array<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
     contains(db, ty, &|ty| matches!(ty.kind(db), TypeKind::TextArray))

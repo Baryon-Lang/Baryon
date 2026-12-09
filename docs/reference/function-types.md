@@ -110,6 +110,8 @@ error that names decision 0026, at the expression or annotation:
 - a `Callable` in a struct field, a return type, or inside a parameter's type, such as
   `Callable[[f64], f64] | None` or `list[Callable[[f64], f64]]`: a `Callable` must be a
   parameter's whole type;
+- showing a function, `print(f)`, `str(f)` or `f"{f}"`, or a tuple that holds one, and comparing
+  two with `==` or `!=`; call the function and show or compare what it computes;
 - a struct value with a `__call__` method passed to a `Callable` parameter. The struct can be
   called, `p(3.0)`, but it carries data, so passing it would make it a closure.
 

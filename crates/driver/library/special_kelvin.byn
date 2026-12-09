@@ -16,7 +16,7 @@ when it is too large itself, and its phase x/√2 as two `f64`s, so the oscillat
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import copysign, cos, exp, fma, hypot, inf, isinf, isnan, log, nan, pi, sin, sqrt
+from math import copysign, cos, exp, fma, fmod, hypot, inf, isinf, isnan, log, nan, pi, sin, sqrt
 from special_common import EULER
 
 _HALF_ROOT: Final = 0.7071067811865476  # 1/√2, rounded to f64
@@ -26,6 +26,8 @@ _EPSILON: Final = 1.0e-17  # where a series or continued fraction stops
 _TINY: Final = 1.0e-300  # stands in for 0 in the modified Lentz method
 _COS_EIGHTH: Final = 0.9238795325112867  # cos(π/8)
 _SIN_EIGHTH: Final = 0.3826834323650898  # sin(π/8)
+_EXACT_TURNS: Final = 35184372088832.0  # 2^45, from where `_overflowed` reduces θ exactly
+_TWO_TO_MINUS_128: Final = 2.938735877055719e-39  # 2^(−128)
 
 
 def _sqrt(z: complex128) -> complex128:
@@ -163,13 +165,57 @@ def _kelvin(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
     return first, second, first_slope, second_slope
 
 
+def _turn_bits() -> list[f64]:
+    """2^128/(2π√2) in pieces of 26 bits, the largest first: piece i holds bits 26i + 1 to
+    26(i + 1) after the binary point of 1/(2π√2), times their place value and 2^128, so each is
+    an exact `f64` and its product with any `f64` is two `f64`s exactly. They reach 2^(−964),
+    past the last bit any finite x needs."""
+    return [
+        3.829521757265472e+37, 3.3072802765002215e+30, 5.309065043025989e+21, 453186510913536.0,
+        10185602.25, 0.14679795503616333, 2.99324548480584e-09, 2.770201070788243e-17,
+        3.718205774052721e-25, 1.0390548133578408e-32, 1.322859770127142e-40, 2.25124912797506e-48,
+        2.1383065664236644e-56, 5.0017594483246733e-64, 1.3091106417410506e-72,
+        1.0856348758156985e-79, 9.357188477215111e-88, 1.5088030507950305e-95,
+        2.95024543394334e-103, 3.0911815327158473e-111, 2.3973338867209353e-119,
+        1.0713752335563427e-126, 2.1405979182159267e-134, 3.1644128675060493e-142,
+        3.9154422068557524e-150, 2.831536772098443e-158, 9.08327252379566e-166,
+        5.80553406779877e-174, 2.0641765881762224e-181, 1.365886623764089e-189,
+        6.672980406092499e-198, 4.384146589865046e-205, 7.565648510382425e-213,
+        7.595241561227515e-221, 1.4633364561152883e-228, 2.467136700226818e-236,
+        1.8065548230225379e-245, 5.926239499421959e-252, 9.618313509088984e-260,
+        7.487019412086969e-268, 3.4778336483705604e-276, 2.752919374236348e-283
+    ]
+
+
+def _turns(x: f64) -> f64:
+    """The fractional part of x/(2π√2), the turns of θ = x/√2, exact to about 1e-14 at any
+    finite `x` from 2^45 (a Payne–Hanek reduction). x is taken as x 2^(−128), exactly, times
+    the pieces of 2^128/(2π√2); each product is split by `fma` into two `f64`s whose fractional
+    parts `fmod` gives exactly, and the parts are added modulo 1."""
+    scaled = x * _TWO_TO_MINUS_128
+    total = 0.0
+    for piece in _turn_bits():
+        high = scaled * piece
+        low = fma(scaled, piece, -high)
+        total = fmod(total + fmod(high, 1.0) + fmod(low, 1.0), 1.0)
+    if total < 0.0:
+        total += 1.0
+    return total
+
+
 def _overflowed(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
     """`_kelvin` from x = 1100, where ber, bei and their derivatives have overflowed and ker,
     kei and theirs underflowed. I₀(z) and I₁(z) are e^z/√(2πz) to first order, so ber + i bei
     is ∞ with the signs of cos and sin of θ − π/8, θ = x/√2, and ber′ + i bei′ of θ + π/8.
     Steed's continued fraction there takes about x steps, and from 1e6 steps it stopped short
-    and gave NaN (roadmap 1.9.242)."""
+    and gave NaN (roadmap 1.9.242). From x = 2^45 θ is reduced exactly: `_phase` carries it as
+    two `f64`s, and once the first one's spacing nears 1 the second is no small correction to
+    a cosine, which gave the wrong sign from x about 7e15 (roadmap 1.9.269)."""
     half, cosine, sine = _phase(x)
+    if x >= _EXACT_TURNS:
+        angle = 2.0 * pi * _turns(x)
+        cosine = cos(angle)
+        sine = sin(angle)
     first = complex(
         copysign(inf, cosine * _COS_EIGHTH + sine * _SIN_EIGHTH),
         copysign(inf, sine * _COS_EIGHTH - cosine * _SIN_EIGHTH),
