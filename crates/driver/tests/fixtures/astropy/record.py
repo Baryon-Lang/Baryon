@@ -30,8 +30,10 @@ from astropy.coordinates import (
     Angle,
     BarycentricMeanEcliptic,
     EarthLocation,
+    Galactic,
     GeocentricTrueEcliptic,
     SkyCoord,
+    ICRS,
     get_body,
 )
 from astropy.cosmology import WMAP9, FlatLambdaCDM, Planck18, z_at_value
@@ -738,6 +740,78 @@ def record_cosmology():
     )
 
 
+def record_frames_back():
+    """The files of transforms back to ICRS: from each frame of the prototype, with positions
+    and times of their own, written last so every other file's random values stay as they
+    are."""
+    lon, lat = random_positions(100)
+    lines = []
+    for i in range(len(lon)):
+        values = [lon[i], lat[i]]
+        for frame in (
+            FK5(equinox="J2000"),
+            FK5(equinox="J2025.5"),
+            Galactic(),
+            BarycentricMeanEcliptic(),
+        ):
+            c = SkyCoord(lon[i] * u.deg, lat[i] * u.deg, frame=frame).transform_to(ICRS())
+            values += [c.ra.deg, c.dec.deg]
+        g = SkyCoord(l=lon[i] * u.deg, b=lat[i] * u.deg, frame="galactic")
+        f = g.transform_to(FK5(equinox="J2025.5"))
+        values += [f.ra.deg, f.dec.deg]
+        lines.append(" ".join(r(v) for v in values))
+    write(
+        "frames_fixed_back.txt",
+        [
+            versions(),
+            "lon lat (deg) in FK5 J2000, FK5 J2025.5, Galactic and BarycentricMeanEcliptic, each"
+            " to ICRS, and Galactic to FK5 J2025.5, in deg",
+            "lon lat fk5_ra fk5_dec fk5_2025_ra fk5_2025_dec gal_ra gal_dec ecl_ra ecl_dec"
+            " gal_fk5_2025_ra gal_fk5_2025_dec",
+        ],
+        lines,
+    )
+    times = utc_times(30, first="1990-01-01")
+    _, site_lon, site_lat, height = SITES[2]
+    location = EarthLocation.from_geodetic(site_lon * u.deg, site_lat * u.deg, height * u.m)
+    lines = []
+    for k, t in enumerate(times):
+        i = (k * 3) % len(lon)
+        values = [lon[i], lat[i], t.jd1, t.jd2]
+        for frame in (
+            GCRS(obstime=t),
+            CIRS(obstime=t),
+            GeocentricTrueEcliptic(equinox=t),
+            AltAz(obstime=t, location=location),
+            AltAz(
+                obstime=t,
+                location=location,
+                pressure=1013.25 * u.hPa,
+                temperature=10 * u.deg_C,
+                relative_humidity=0.5,
+                obswl=0.55 * u.micron,
+            ),
+        ):
+            # An AltAz altitude near the horizon refracts far, so keep it above 10 degrees.
+            b = lat[i] if not isinstance(frame, AltAz) else 10.0 + abs(lat[i]) * 80.0 / 90.0
+            c = SkyCoord(lon[i] * u.deg, b * u.deg, frame=frame).transform_to(ICRS())
+            values += [b, c.ra.deg, c.dec.deg]
+        lines.append(" ".join(r(v) for v in values))
+    write(
+        "frames_dated_back.txt",
+        [
+            versions(),
+            f"lon lat (deg) in GCRS and CIRS at a UTC time, the geocentric true ecliptic of that"
+            f" equinox, and AltAz at {SITES[2][0]} without and with refraction (1013.25 hPa,"
+            f" 10 C, 50% humidity, 0.55 micron), each to ICRS, in deg; each frame's latitude"
+            f" comes first",
+            "lon lat utc_jd1 utc_jd2 gcrs_lat gcrs_ra gcrs_dec cirs_lat cirs_ra cirs_dec gte_lat"
+            " gte_ra gte_dec alt altaz_ra altaz_dec alt_refracted refracted_ra refracted_dec",
+        ],
+        lines,
+    )
+
+
 def main():
     finals = sys.argv[1]
     iers.conf.auto_download = False
@@ -753,6 +827,7 @@ def main():
     record_sun_moon()
     record_catalog()
     record_cosmology()
+    record_frames_back()
 
 
 if __name__ == "__main__":

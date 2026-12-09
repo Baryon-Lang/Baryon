@@ -124,3 +124,19 @@ fn space_motion_matches_astropy_to_the_bit() {
     let program = include_str!("../fixtures/sky_engine/space_motion.byn");
     passes("sky-engine-space-motion", program, &["space_motion.txt"]).unwrap();
 }
+
+/// FK5 at J2000 and J2025.5, Galactic through FK5, and the barycentric mean ecliptic back to
+/// ICRS, and Galactic to FK5 J2025.5, at 104 places.
+#[test]
+fn fixed_frames_back_match_astropy_to_the_bit() {
+    let program = include_str!("../fixtures/sky_engine/fixed_frames_back.byn");
+    passes("sky-engine-fixed-back", program, &["frames_fixed_back.txt"]).unwrap();
+}
+
+/// GCRS, CIRS, the true ecliptic of date and `AltAz` with and without refraction back to
+/// ICRS, at 38 times from 1990.
+#[test]
+fn dated_frames_back_match_astropy_to_the_bit() {
+    let program = include_str!("../fixtures/sky_engine/dated_frames_back.byn");
+    passes("sky-engine-dated-back", program, &["frames_dated_back.txt"]).unwrap();
+}

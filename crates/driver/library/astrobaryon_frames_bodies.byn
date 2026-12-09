@@ -9,9 +9,7 @@ light left it (found by iterating on the light travel time), then light deflecti
 aberration for the observer. A nearby body has a distance, so a change of frame first moves the
 origin to the observer, unlike a star's.
 
-Positions are in astronomical units, the observer's in metres, as in AstroPy. A few sums follow
-NumPy's order on x86_64, where the reference values were recorded: a vector's squared length is
-`(x² + z²) + y²`, as `numpy.einsum` adds three terms.
+Positions are in astronomical units, the observer's in metres, as in AstroPy.
 
 The public `get_body`, `get_sun` and `SkyCoord` will wrap this file; until then no program can
 import it.
@@ -20,10 +18,9 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import sqrt
-
 from astrobaryon_frames import wrap_longitude, matmul
-from astrobaryon_frames_dated import HALF_PI, Instant, Site
+from astrobaryon_frames_dated import HALF_PI, Instant, Site, minus, plus, scaled
+from astrobaryon_frames_dated import unit_vector
 from astrobaryon_time_deltas import from_delta_jd, shift
 from astrobaryon_time_scales import convert
 from erfa import Astrom, ErfaError, PV, Vec3, ab, anp, apcs, atioq, c2i06a, c2s, c2tcio
@@ -36,28 +33,6 @@ AU_TO_KM: Final = 149597870.7  # AstroPy's au to km factor
 LIGHT_TIME_TO_DAYS: Final = 1731456.8368055555  # AstroPy's factor from au s/m to days
 AU_S_PER_M_TO_S: Final = 149597870700.0  # AstroPy's factor from au s/m to seconds
 SPEED_OF_LIGHT: Final = 299792458.0  # m/s
-
-
-def _plus(a: Vec3, b: Vec3) -> Vec3:
-    """a + b, element by element."""
-    return Vec3(a[0] + b[0], a[1] + b[1], a[2] + b[2])
-
-
-def _minus(a: Vec3, b: Vec3) -> Vec3:
-    """a − b, element by element."""
-    return Vec3(a[0] - b[0], a[1] - b[1], a[2] - b[2])
-
-
-def _scaled(s: f64, a: Vec3) -> Vec3:
-    """s a, element by element."""
-    return Vec3(s * a[0], s * a[1], s * a[2])
-
-
-def _unit(p: Vec3) -> Vec3:
-    """`p` divided by its length, the length as AstroPy's `norm` helper takes it with
-    `numpy.einsum`: `sqrt((x² + z²) + y²)`."""
-    length = sqrt((p[0] * p[0] + p[2] * p[2]) + p[1] * p[1])
-    return Vec3(p[0] / length, p[1] / length, p[2] / length)
 
 
 def _row(pv: PV, row: int) -> Vec3:
@@ -73,7 +48,7 @@ def observer_posvel(when: Instant, place: Site) -> PV:
     polar = pom00(when.xp, when.yp, sp00(when.tt1, when.tt2))
     to_itrs = c2tcio(ir(), era00(when.ut11, when.ut12), polar)
     itrs_to_gcrs = matmul(to_gcrs, tr(to_itrs))
-    axis = _scaled(OMEGA_EARTH, Vec3(to_gcrs[0, 2], to_gcrs[1, 2], to_gcrs[2, 2]))
+    axis = scaled(OMEGA_EARTH, Vec3(to_gcrs[0, 2], to_gcrs[1, 2], to_gcrs[2, 2]))
     position = rxp(itrs_to_gcrs, Vec3(place.x, place.y, place.z))
     velocity = pxp(axis, position)
     result = PV.zeros()
@@ -91,8 +66,8 @@ def body_barycentric(body: str, tdb1: f64, tdb2: f64) -> Vec3:
     if body == "earth":
         return earth
     if body == "moon":
-        return _plus(_row(moon98(tdb1, tdb2), 0), earth)
-    return _minus(earth, _row(heliocentric, 0))
+        return plus(_row(moon98(tdb1, tdb2), 0), earth)
+    return minus(earth, _row(heliocentric, 0))
 
 
 def apparent_position(
@@ -103,13 +78,13 @@ def apparent_position(
     `_get_apparent_body_position`: the light travel time is iterated until it changes by no
     more than 10 nanoseconds."""
     tdb1, tdb2 = convert(utc1, utc2, "utc", "tdb", dut1, 0.0, 0.0, 0.0)
-    earth = _plus(body_barycentric("earth", tdb1, tdb2), _scaled(METRE_TO_AU, observer))
+    earth = plus(body_barycentric("earth", tdb1, tdb2), scaled(METRE_TO_AU, observer))
     emitted1 = tdb1
     emitted2 = tdb2
     light_time = 0.0
     change = 20.0
     while change > 1.0e-8 or change < -1.0e-8:
-        distance = pm(_minus(body_barycentric(body, emitted1, emitted2), earth))
+        distance = pm(minus(body_barycentric(body, emitted1, emitted2), earth))
         new_light_time = distance / SPEED_OF_LIGHT
         change = (light_time - new_light_time) * AU_S_PER_M_TO_S
         light_time = new_light_time
@@ -133,7 +108,7 @@ def atciqz_near(lon: f64, lat: f64, distance: f64, astrom: Astrom) -> tuple[f64,
     Sun to the source, not to the observer, as AstroPy's own `atciqz`. The longitude is in 0
     to 2π."""
     direction = s2c(lon, lat)
-    sun_to_source = _plus(_scaled(astrom.em, astrom.eh), _scaled(distance, direction))
+    sun_to_source = plus(scaled(astrom.em, astrom.eh), scaled(distance, direction))
     sun_distance, q = pn(sun_to_source)
     if not sun_distance > 1.0e-10:
         q = direction
@@ -149,20 +124,20 @@ def aticq_near(lon: f64, lat: f64, distance: f64, astrom: Astrom) -> tuple[f64, 
     proper = trxp(astrom.bpn, s2c(lon, lat))
     d = Vec3.zeros()
     for step in range(2):
-        before = _unit(_minus(proper, d))
+        before = unit_vector(minus(proper, d))
         after = ab(before, astrom.v, astrom.em, astrom.bm1)
-        d = _minus(after, before)
-    natural = _unit(_minus(proper, d))
+        d = minus(after, before)
+    natural = unit_vector(minus(proper, d))
     d = Vec3.zeros()
     for step in range(5):
-        before = _unit(_minus(natural, d))
-        sun_to_source = _plus(_scaled(astrom.em, astrom.eh), _scaled(distance, before))
+        before = unit_vector(minus(natural, d))
+        sun_to_source = plus(scaled(astrom.em, astrom.eh), scaled(distance, before))
         sun_distance, q = pn(sun_to_source)
         if not sun_distance > 1.0e-10:
             q = before
         after = ld(1.0, before, q, astrom.eh, astrom.em, 1e-6)
-        d = _minus(after, before)
-    theta, phi = c2s(_unit(_minus(natural, d)))
+        d = minus(after, before)
+    theta, phi = c2s(unit_vector(minus(natural, d)))
     return (anp(theta), phi)
 
 
@@ -175,7 +150,7 @@ def get_body(
     observer = observer_posvel(when, place)
     position = apparent_position(body, utc1, utc2, dut1, _row(observer, 0))
     astrom = gcrs_astrom_at(when, observer)
-    theta, phi, distance = p2s(_minus(position, astrom.eb))
+    theta, phi, distance = p2s(minus(position, astrom.eb))
     lon, lat = atciqz_near(wrap_longitude(theta), phi, distance, astrom)
     return (wrap_longitude(lon), lat, distance)
 
@@ -188,10 +163,10 @@ def gcrs_to_altaz(
     built with, then to AltAz with `observed`, from `observer_astrom` for the same place and
     time."""
     icrs_lon, icrs_lat = aticq_near(lon, lat, distance, gcrs)
-    barycentric = _plus(s2p(wrap_longitude(icrs_lon), icrs_lat, distance), gcrs.eb)
+    barycentric = plus(s2p(wrap_longitude(icrs_lon), icrs_lat, distance), gcrs.eb)
     theta, phi, length = p2s(barycentric)
     barycentric = s2p(wrap_longitude(theta), phi, length)
-    theta, phi, length = p2s(_minus(barycentric, observed.eb))
+    theta, phi, length = p2s(minus(barycentric, observed.eb))
     cirs_lon, cirs_lat = atciqz_near(wrap_longitude(theta), phi, length, observed)
     result = atioq(cirs_lon, cirs_lat, observed)
     return (wrap_longitude(result[0]), HALF_PI - result[1])

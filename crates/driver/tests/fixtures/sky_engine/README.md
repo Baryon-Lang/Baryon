@@ -10,7 +10,9 @@ program prints `done` or every value that differs.
 | Program | Checks | Against |
 | --- | --- | --- |
 | `fixed_frames.byn` | ICRS to FK5 J2000 and J2025.5, Galactic and the barycentric mean ecliptic | `frames_fixed.txt` |
+| `fixed_frames_back.byn` | FK5, Galactic and the mean ecliptic back to ICRS, and Galactic to FK5 J2025.5 | `frames_fixed_back.txt` |
 | `dated_frames.byn` | ICRS to GCRS and CIRS at the geocentre and to the true ecliptic of date | `frames_dated.txt` |
+| `dated_frames_back.byn` | GCRS, CIRS, the true ecliptic and `AltAz` with and without refraction back to ICRS | `frames_dated_back.txt` |
 | `altaz.byn` | Places from longitude, latitude and height; ICRS to `AltAz` with and without refraction; airmass | `frames_altaz.txt` |
 | `itrs.byn` | ICRS to ITRS through CIRS | `frames_itrs.txt` |
 | `separations.byn` | Separations and position angles | `separations.txt` |

@@ -21,14 +21,15 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import cos, sin
+from math import cos, sin, sqrt
 
 from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG, matmul, rotation_matrix_radians
 from astrobaryon_frames import wrap_angle, wrap_longitude
 from astrobaryon_time_scales import convert
-from erfa import Astrom, ErfaError, Mat3, PV, Vec3, ab, anp, apco, apcs, atioq, bpn2xy, c2s
+from erfa import Astrom, ErfaError, Mat3, PV, Vec3, ab, anp, apco, apcs, atioq, atoiq, bpn2xy
+from erfa import c2s
 from erfa import c2tcio, epv00, era00, fw2m, gc2gde, gd2gce, ir, ld, nut06a, obl06, pfw06
-from erfa import pnm06a, pom00, refco, rxp, s06, s2c, sp00
+from erfa import p2s, pnm06a, pom00, refco, rxp, s06, s2c, sp00, tr, trxp
 
 ARCSEC_TO_RAD: Final = 4.84813681109536e-06  # AstroPy's arcsecond to radian factor
 HALF_PI: Final = 1.5707963267948966  # 90 degrees in radians, AstroPy's `PIOVER2`
@@ -61,6 +62,29 @@ class Site(Struct, Copy):
     lon: f64  # east longitude, radians, −π to π
     lat: f64  # geodetic latitude, radians
     height: f64  # height above the WGS84 ellipsoid, m
+
+
+def plus(a: Vec3, b: Vec3) -> Vec3:
+    """a + b, element by element."""
+    return Vec3(a[0] + b[0], a[1] + b[1], a[2] + b[2])
+
+
+def minus(a: Vec3, b: Vec3) -> Vec3:
+    """a − b, element by element."""
+    return Vec3(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+
+def scaled(s: f64, a: Vec3) -> Vec3:
+    """s a, element by element."""
+    return Vec3(s * a[0], s * a[1], s * a[2])
+
+
+def unit_vector(p: Vec3) -> Vec3:
+    """`p` divided by its length, the length as AstroPy's `norm` helper takes it with
+    `numpy.einsum`, which on x86_64, where the reference values were recorded, adds three
+    squares as `(x² + z²) + y²`."""
+    length = sqrt((p[0] * p[0] + p[2] * p[2]) + p[1] * p[1])
+    return Vec3(p[0] / length, p[1] / length, p[2] / length)
 
 
 def instant(
@@ -187,3 +211,50 @@ def gcrs_to_true_ecliptic(equinox1: f64, equinox2: f64) -> Mat3:
     rnpb = fw2m(gamb, phib, psib + dpsi, epsa + deps)
     obliquity = obl06(equinox1, equinox2) + deps
     return matmul(rotation_matrix_radians(obliquity, 0), rnpb)
+
+
+def aticq(lon: f64, lat: f64, astrom: Astrom) -> tuple[f64, f64]:
+    """The ICRS direction of the GCRS or CIRS direction `lon`, `lat` (radians) that `astrom`
+    was built for, for a distant source, as AstroPy's own `aticq`: the frame's rotation
+    undone, then aberration in two iterations and light deflection in five. The longitude is
+    in 0 to 2π."""
+    proper = trxp(astrom.bpn, s2c(lon, lat))
+    d = Vec3.zeros()
+    for step in range(2):
+        before = unit_vector(minus(proper, d))
+        after = ab(before, astrom.v, astrom.em, astrom.bm1)
+        d = minus(after, before)
+    natural = unit_vector(minus(proper, d))
+    d = Vec3.zeros()
+    for step in range(5):
+        before = unit_vector(minus(natural, d))
+        after = ld(1.0, before, before, astrom.eh, astrom.em, 1e-6)
+        d = minus(after, before)
+    theta, phi = c2s(unit_vector(minus(natural, d)))
+    return (anp(theta), phi)
+
+
+def apparent_to_icrs(lon: f64, lat: f64, astrom: Astrom) -> tuple[f64, f64]:
+    """The GCRS or CIRS direction `lon`, `lat` (radians), whichever `astrom` was built for, in
+    ICRS, as AstroPy's `gcrs_to_icrs` and `cirs_to_icrs`: `(lon, lat)` in radians."""
+    theta, phi = aticq(lon, lat, astrom)
+    return (wrap_longitude(theta), phi)
+
+
+def true_ecliptic_to_icrs(
+    lon: f64, lat: f64, equinox1: f64, equinox2: f64, gcrs: Astrom,
+) -> tuple[f64, f64]:
+    """The direction `lon`, `lat` (radians) in the true ecliptic of `equinox1 + equinox2` (TT)
+    in ICRS, through GCRS at the frame's time of observation, whose parameters `gcrs` holds
+    (AstroPy's default is J2000.0), as AstroPy: `(lon, lat)` in radians."""
+    rotation = tr(gcrs_to_true_ecliptic(equinox1, equinox2))
+    theta, phi, length = p2s(rxp(rotation, s2c(lon, lat)))
+    return apparent_to_icrs(wrap_longitude(theta), phi, gcrs)
+
+
+def altaz_to_icrs(azimuth: f64, altitude: f64, astrom: Astrom) -> tuple[f64, f64]:
+    """The azimuth and altitude (radians) at the place and time of `astrom` in ICRS, as
+    AstroPy's `observed_to_icrs` for a distant source: refraction undone by `atoiq`, then
+    `aticq`. `(lon, lat)` in radians."""
+    cirs_lon, cirs_lat = atoiq("A", azimuth, HALF_PI - altitude, astrom)
+    return apparent_to_icrs(wrap_longitude(cirs_lon), cirs_lat, astrom)

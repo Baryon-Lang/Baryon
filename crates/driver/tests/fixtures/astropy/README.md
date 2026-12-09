@@ -42,6 +42,8 @@ a tag leaves every recorded value as it is.
 | `frames_fixed.txt` | `SkyCoord` (4.2.4.2) | ICRS to FK5 at J2000 and J2025.5, Galactic and the barycentric mean ecliptic |
 | `frames_dated.txt` | `SkyCoord` | ICRS to GCRS and CIRS at a time, and to the geocentric true ecliptic of that equinox |
 | `frames_itrs.txt` | `SkyCoord` | ICRS to ITRS at a time |
+| `frames_fixed_back.txt` | `SkyCoord` | FK5 J2000 and J2025.5, Galactic and the barycentric mean ecliptic back to ICRS, and Galactic to FK5 J2025.5 |
+| `frames_dated_back.txt` | `SkyCoord` | GCRS and CIRS at a time, the true ecliptic of that equinox and `AltAz` at Paranal without and with refraction, back to ICRS |
 | `frames_altaz.txt` | `EarthLocation` (4.2.4.1), `AltAz` (4.2.4.2) | A place's geocentric x, y and z, and ICRS to `AltAz` there, with and without refraction, with the airmass `secz` |
 | `separations.txt` | `SkyCoord` | `separation` and `position_angle`, down to points a nanodegree apart |
 | `space_motion.txt` | `SkyCoord` | `apply_space_motion` with proper motion, parallax and radial velocity, back 50 years and forward 16 and 25.5 |

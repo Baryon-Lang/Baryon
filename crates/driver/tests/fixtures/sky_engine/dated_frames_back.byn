@@ -1,0 +1,62 @@
+"""GCRS and CIRS at the Earth's centre, the true ecliptic of date and AltAz at Paranal without
+and with refraction, back to ICRS at 38 UTC times, checked to the bit against
+`frames_dated_back.txt`, which AstroPy 8.0.2 wrote with the release's Earth orientation table.
+Prints `done`, or each value that differs."""
+
+from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG, J2000_TT1, J2000_TT2
+from astrobaryon_frames_dated import altaz_to_icrs, apparent_to_icrs, gcrs_astrom, geocentre
+from astrobaryon_frames_dated import instant, observer_astrom, refraction, site, tdb_of_tt
+from astrobaryon_frames_dated import true_ecliptic_to_icrs
+from erfa import ErfaError
+from iers import IERS_A, IERSRangeError
+
+
+def check(name: str, lon: f64, lat: f64, want_lon: f64, want_lat: f64) -> int:
+    """1 and a line naming the frame when `(lon, lat)`, in radians, is not the recorded pair in
+    degrees; 0 when it is."""
+    got_lon = lon * RAD_TO_DEG
+    got_lat = lat * RAD_TO_DEG
+    if got_lon == want_lon and got_lat == want_lat:
+        return 0
+    print(f"{name}: {got_lon} {got_lat}, want {want_lon} {want_lat}")
+    return 1
+
+
+def main() -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:
+    table = IERS_A.open()
+    centre = geocentre()
+    paranal = site(-70.4045, -24.6272, 2635.0)
+    refa, refb = refraction(1013.25, 10.0, 0.5, 0.55)
+    tdb1, tdb2 = tdb_of_tt(J2000_TT1, J2000_TT2)
+    at_j2000 = gcrs_astrom(J2000_TT1, J2000_TT2, tdb1, tdb2)
+    wrong = 0
+    rows = 0
+    with open("frames_dated_back.txt") as cases:
+        for line in cases:
+            if line.startswith("#"):
+                continue
+            v: list[f64] = []
+            for field in line.strip().split(" "):
+                v.append(float(field))
+            lon = v[0] * DEG_TO_RAD
+            xp, yp = table.pm_xy(v[2], v[3])
+            when = instant(v[2], v[3], table.ut1_utc(v[2], v[3]), xp, yp)
+            gcrs = gcrs_astrom(when.tt1, when.tt2, when.tdb1, when.tdb2)
+            ra, dec = apparent_to_icrs(lon, v[4] * DEG_TO_RAD, gcrs)
+            wrong += check("GCRS", ra, dec, v[5], v[6])
+            cirs = observer_astrom(when, centre, 0.0, 0.0)
+            ra, dec = apparent_to_icrs(lon, v[7] * DEG_TO_RAD, cirs)
+            wrong += check("CIRS", ra, dec, v[8], v[9])
+            ra, dec = true_ecliptic_to_icrs(lon, v[10] * DEG_TO_RAD, when.tt1, when.tt2, at_j2000)
+            wrong += check("true ecliptic", ra, dec, v[11], v[12])
+            plain = observer_astrom(when, paranal, 0.0, 0.0)
+            ra, dec = altaz_to_icrs(lon, v[13] * DEG_TO_RAD, plain)
+            wrong += check("AltAz", ra, dec, v[14], v[15])
+            refracted = observer_astrom(when, paranal, refa, refb)
+            ra, dec = altaz_to_icrs(lon, v[16] * DEG_TO_RAD, refracted)
+            wrong += check("refracted AltAz", ra, dec, v[17], v[18])
+            rows += 1
+    if rows == 38 and wrong == 0:
+        print("done")
+    else:
+        print(f"{rows} rows, {wrong} wrong")
