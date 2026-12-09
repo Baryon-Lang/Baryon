@@ -252,6 +252,10 @@ def times_power_of_two(value: f64, power: int) -> f64:
 def exp_minus(x: f64) -> tuple[f64, int]:
     """e⁻ˣ for x of 0 or more as a fraction in (½, 1] and a power of 2, e⁻ˣ = fraction · 2^power,
     which holds where e⁻ˣ itself underflows, from x = 745 (roadmap 1.9.285). log 2 is split in
-    two, its leading 32 bits times a power below 2²⁰ exact, so the split costs about an ULP."""
+    two, its leading 32 bits times a power below 2²⁰ exact, so the split costs about an ULP.
+    Past x = 1e6, ∞ included, it is ½ · 2^−1,442,696: below any `f64` times any power of 2 a
+    caller carries, and an int, where e⁻ˣ's own power would not fit in one or would be ∞."""
+    if x > 1e6:
+        return 0.5, -1442696
     power = -int(x / (_LOG_TWO_HIGH + _LOG_TWO_LOW))
     return exp((-x - power * _LOG_TWO_HIGH) - power * _LOG_TWO_LOW), power

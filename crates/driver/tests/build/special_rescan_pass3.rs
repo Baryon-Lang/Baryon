@@ -49,10 +49,12 @@ def main():
 
 /// K of a large order at an x from about 700 (roadmap 1.9.292, issue #1000). e⁻ˣ was applied
 /// before the upward recurrence in the order, where it is subnormal from 708 and 0 from 745,
-/// and `kn` returned ∞ once the scaled K overflowed.
+/// and `kn` returned ∞ once the scaled K overflowed. At x = ∞ the power of 2 of e⁻ˣ must not
+/// be formed as an int: `kn(2, inf)` is 0.
 #[test]
 fn second_kind_modified_bessel_at_a_large_x() -> io::Result<()> {
     let program = "\
+from math import inf
 from special import kn, kv, kvp, spherical_kn
 
 
@@ -66,6 +68,8 @@ def main():
     print(kvp(2200.0, 1450.5618125954138))
     print(spherical_kn(900, 740.0))
     print(kn(2200, 1450.5618125954138))
+    print(kn(2, inf))
+    print(kn(5, 2e6))
 ";
     matches(
         "special-rescan3-second-kind-modified-bessel-at-a-large-x",
@@ -80,6 +84,8 @@ def main():
             (-34_111.123_156_128_42, 1e-13),
             (3.785_696_066_812_548e-108, 1e-13),
             (18_775.796_840_586_4, 1e-13),
+            (0.0, 0.0),
+            (0.0, 0.0),
         ],
     )
 }
