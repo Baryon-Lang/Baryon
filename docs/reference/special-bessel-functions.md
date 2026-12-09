@@ -120,8 +120,11 @@ method's own derivative for n = 1 and the sum 2⁻ⁿ Σ (−1)ᵏ C(n, k) Jᵥ�
 as SciPy does, with each weight carrying its 2⁻ⁿ (rescaled by powers of 2 past n = 1,000), so
 C(n, k) does not overflow. Where a term of the sum overflows, which happens where the derivative
 is within 2ⁿ of the largest `f64` (from n = 180 at v = 1.5, x = 2.5, where the derivative is
-about 1e258), the result is ±∞ or NaN, as in SciPy. The spherical functions are √(π/(2x))
-times J, Y, I or K of order n + ½.
+about 1e258), the result is ±∞ or NaN, as in SciPy. A term of `jvp` or `ivp` whose order
+v − n + 2k is below 0 is reflected with the sine and cosine of vπ itself, since the
+subtraction rounds away a v next to a whole number and Y and K are up to 1e30 times J and I
+there; SciPy gives NaN for a v within 1e-9 of 0 at n = 20. The spherical functions are
+√(π/(2x)) times J, Y, I or K of order n + ½.
 
 **Accuracy.** J and Y oscillate past the turning point x = |v|, so there they are tested
 against the modulus √(J² + Y²), the envelope they oscillate under, and elsewhere against

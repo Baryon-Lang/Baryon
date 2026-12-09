@@ -7,11 +7,14 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 from math import exp, expm1, fma, isinf, isnan, log, log1p, nan, pi, pow, sqrt
 from special_gamma import gammaln, rgamma_near_one, rgamma_near_two, stirling
 from special_beta import log_gamma_ratio, beta, betaln
+from special_beta_large import beta_both_large
 from special_ndtri import ndtri
 from special_incomplete_gamma import gamma_parts, log1pmx, log_minus_linear
 
 
 _LOPSIDED: Final = 2.0e-3  # how far below the large shape `_large_shape` takes the small one
+_BOTH_LARGE: Final = 100.0  # shapes from here up take `beta_both_large` near the mean
+_NEAR_MEAN: Final = 0.03  # how far from the mean it reaches, in the smaller shape
 _BGRAT_REACH: Final = 100.0  # the most the small shape squared over the large one may be there
 
 
@@ -237,6 +240,21 @@ def _lopsided(large: f64, small: f64) -> bool:
     return large >= 1.0e6 and small < _LOPSIDED * large and small * small <= _BGRAT_REACH * large
 
 
+def _margin(a: f64, b: f64, x: f64, y: f64) -> f64:
+    """a − (a + b) x, which is (a + b) y − b: how far `x` is below the mean, a/(a + b), times
+    a + b. It is formed from whichever of `x` and `y` is at most ½, the one a caller has
+    exactly, with the rounding of a + b and of the product put back, since the difference is
+    about the root of a shape where the two parts are the shape itself (roadmap 1.9.287)."""
+    total = a + b
+    back = total - a
+    slip = (a - (total - back)) + (b - back)
+    if x <= 0.5:
+        product = total * x
+        return (a - product) - fma(total, x, -product) - slip * x
+    product = total * y
+    return (product - b) + fma(total, y, -product) + slip * y
+
+
 def beta_parts(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
     """Iₓ(a, b) and 1 − Iₓ(a, b) for `a` and `b` above 0, `x` strictly between 0 and 1 and
     `y` = 1 − x, which a caller passes with its own precision when it has it, as the
@@ -246,8 +264,17 @@ def beta_parts(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
     summed as a series whose complement keeps its digits. Otherwise the continued fraction
     converges fast only on one side of the mean, (a + 1)/(a + b + 2), so below it the
     fraction gives Iₓ(a, b) and above it the fraction of the mirrored shapes gives
-    1 − Iₓ(a, b); the other value is 1 minus the one computed.
+    1 − Iₓ(a, b); the other value is 1 minus the one computed. With both shapes from 100 up
+    and `x` near the mean, `beta_both_large` gives the smaller of the two instead.
     """
+    if a >= _BOTH_LARGE and b >= _BOTH_LARGE:
+        margin = _margin(a, b, x, y)
+        if 0.0 <= margin <= _NEAR_MEAN * min(a, b):
+            lower = beta_both_large(a, b, margin)
+            return (lower, 1.0 - lower)
+        if 0.0 <= -margin <= _NEAR_MEAN * min(a, b):
+            upper = beta_both_large(b, a, -margin)
+            return (1.0 - upper, upper)
     if _lopsided(a, b):
         lower, upper = _large_shape(a, b, x, y)
         if not isnan(lower):

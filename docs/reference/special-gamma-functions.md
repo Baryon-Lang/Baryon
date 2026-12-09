@@ -194,6 +194,12 @@ How each is computed:
   u = b, DiDonato and Morris's BGRAT series in the incomplete gamma function gives Iₓ, and
   below, a series in `1 − x` whose terms are all positive gives the complement. The fractions
   cancel there: `betainc(1.0, 1e16, 2e-16)` was 1.6e-2 off before.
+- With both shapes from 100 up and `x` within 0.03 of the smaller shape from the mean,
+  measured as a − (a + b) x, the smaller of Iₓ and its complement is DiDonato and Morris's
+  asymptotic expansion (Algorithm 708, BASYM): a series in 1/√(smaller shape) whose leading
+  term is ½ erfc of the root of the exponent the prefix would have. The distance from the
+  mean is found exactly, with `fma`, where the prefix's logarithms each lose about 1e-16
+  times a shape: `betainc(2.1e12, 1e15, x)` 0.7 deviations above the mean was 3.7e-8 off.
 - For shapes from 10 up, the prefixes are formed from log r − (r − 1) with r the ratio of `x`
   to the peak, so no two large logarithms cancel near the peak; r − 1 itself comes from one
   difference, x b − a (1 − x), formed with `fma`, since r rounded near 1 and multiplied by a

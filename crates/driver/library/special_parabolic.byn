@@ -84,21 +84,27 @@ def _growing(v: f64, x: f64) -> f64:
     return scale * (even + odd)
 
 
-def _d(v: f64, x: f64) -> f64:
-    """D_v(x) for any finite x."""
+def _d(v: f64, x: f64, below: f64 = nan) -> f64:
+    """D_v(x) for any finite x. `below` is v − 1 where the caller formed v as `below` + 1 with
+    `below` under ½ in size, which rounds `below` away: 1/Γ(−v) is next to its zero at v = 1
+    there, so it is taken as −v/Γ(−below) from the order as given. With v = 1 + 1e-12 and
+    x = −8.57 the rounded order left the derivative of `pbdv` 2.6e-6 off (roadmap 1.9.294)."""
     if x >= 0.0:
         return _decaying(v, x)
     y = -x
-    reciprocal = rgamma(-v)
+    shifted = not isnan(below)
+    reciprocal = -v * rgamma(-below) if shifted else rgamma(-v)
     if reciprocal == 0.0:
         # A whole v from 0 up: D_n(−x) = (−1)ⁿ D_n(x).
         return cospi(v) * _decaying(v, y)
     if y > 37.0:
         # π/Γ(−v) V_v(y) with 1/Γ(−v) folded into the exponential: V_v alone can pass the
         # largest `f64` where the product does not.
-        far = _growing_far(v, y, -gammaln(-v))
+        size = log(v) - gammaln(-below) if shifted else -gammaln(-v)
+        sign = -gammasgn(-below) if shifted else gammasgn(-v)
+        far = _growing_far(v, y, size)
         if not isnan(far):
-            return cospi(v) * _decaying(v, y) + pi * gammasgn(-v) * far
+            return cospi(v) * _decaying(v, y) + pi * sign * far
     return cospi(v) * _decaying(v, y) + pi * reciprocal * _growing(v, y)
 
 
@@ -134,7 +140,8 @@ def pbdv(v: f64, x: f64) -> tuple[f64, f64]:
         sign = copysign(1.0, rgamma(-v))
         return (sign * inf, -sign * inf)
     value = _d(v, x)
-    return (value, 0.5 * x * value - _d(v + 1.0, x))
+    below = v if abs(v) < 0.5 else nan
+    return (value, 0.5 * x * value - _d(v + 1.0, x, below))
 
 
 def pbvv(v: f64, x: f64) -> tuple[f64, f64]:

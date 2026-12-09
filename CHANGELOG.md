@@ -21,6 +21,19 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   passing or printing it failed with messages naming the same type twice (roadmap 1.9.277).
 - Security: serde, serde_core and serde_derive move off the yanked 1.0.229 to 1.0.230. Baryon
   uses serde in its language server and build tools, not in compiled programs (roadmap 1.9.303).
+- Fixed: `betainc`, `betaincc` and the functions built on them lost digits near the mean
+  with both shapes large, 3.7e-8 at shapes of 2.1e12 and 1e15; they keep every digit there
+  from shapes of 100 up
+  ([Gamma and beta functions](docs/reference/special-gamma-functions.md), roadmap 1.9.287).
+- Fixed: the derivative from `pbdv` at an order next to 0 and a negative x was up to 0.6% off,
+  and `jvp` and `ivp` at an order next to a whole number lost digits from a derivative order
+  of about 15, all of them at `jvp(1e-15, 2.85, 31)`
+  ([Parabolic cylinder functions](docs/reference/special-wave-functions.md),
+  [Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.294 and
+  1.9.298).
+- Documented: `quantile` and `percentile` of data that hold both `0.0` and `-0.0` can return
+  a zero of the other sign from NumPy's, as `min` and `max` can
+  ([Statistics](docs/reference/statistics.md), roadmap 1.9.186).
 - Fixed: `hyp2f1` near x = 0.5 with c not whole and far below 0 gave about 1 where its late
   terms cancel its first ones, such as `hyp2f1(1.0, 1.0, -2326.25, 0.499)`, 0.99979 for
   −0.87011 ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap

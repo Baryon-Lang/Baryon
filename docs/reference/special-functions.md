@@ -154,6 +154,7 @@ for those working on the library. A panic inside a function names the file it is
 | `special_gamma` | `gamma`, `rgamma`, `gammasgn`, `gammaln`, `psi`, `digamma`, `polygamma` and `factorial`, which `polygamma` uses |
 | `special_hurwitz` | The Hurwitz zeta function, which `polygamma` and `zeta` sum |
 | `special_beta` | `beta`, `betaln` and `poch` |
+| `special_beta_large` | the incomplete beta function near its mean with both shapes from 100 up |
 | `special_error` | `erf`, `erfc`, `erfcx`, `erfinv`, `erfcinv`, `ndtr`, `log_ndtr` and `dawsn` |
 | `special_ndtri` | `ndtri` and the three rational functions it is made of |
 | `special_bessel_jy` | `j0`, `j1`, `jn`, `y0`, `y1` and `yn` |

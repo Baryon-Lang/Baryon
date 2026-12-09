@@ -47,7 +47,9 @@ position `p = (n - 1) * q` of `a` sorted, and interpolates between the elements 
 `floor(p) + 1`. With `t` the fraction of `p` past `floor(p)`, and `x` and `y` those two elements,
 the result is `x + (y - x) * t` when `t < 0.5` and `y - (y - x) * (1 - t)` otherwise, the two
 formulas NumPy uses so that the result never strays outside `[x, y]`. `quantile(a, 0.0)` is the
-smallest element and `quantile(a, 1.0)` the largest.
+smallest element and `quantile(a, 1.0)` the largest. Where the data hold both `0.0` and
+`-0.0`, a zero result can have the other sign from NumPy's, as for
+[`min` and `max`](array-methods.md).
 
 `percentile(a, q)` is `quantile(a, q / 100.0)`, with `q / 100.0` rounded first as NumPy rounds
 it, so `percentile(a, 95.0)` has NumPy's bits.

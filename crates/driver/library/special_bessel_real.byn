@@ -19,7 +19,7 @@ from special_bessel_hankel import (
     bessel_y_complex,
 )
 from special_bessel_far import first_term, second_overflows, series_factor
-from special_bessel_steed import bessel_ik, bessel_jy
+from special_bessel_steed import bessel_ik, bessel_jy, reflected_first_kind
 from special_common import TWO_TO_600, TWO_TO_MINUS_600, cospi, half_power, is_integer, is_odd
 from special_common import sinpi, times_power_of_two
 from special_gamma import gamma, gammasgn
@@ -311,8 +311,13 @@ def _derivative(kind: int, v: f64, x: f64, n: int) -> f64:
     total = 0.0
     weight = times_power_of_two(1.0, -first)
     shift = first
+    turned = kind % 2 == 0 and x >= 1.0e-300 and not isinf(x) and not isinf(v) and not isnan(v)
     for k in range(n):
-        total += weight * _term(kind, v - n + 2.0 * k, x)
+        if turned and v - n + 2.0 * k < 0.0:
+            # The order v − m is below 0: its reflection takes the sine of v itself.
+            total += weight * reflected_first_kind(kind == 0, v, n - 2 * k, x)
+        else:
+            total += weight * _term(kind, v - n + 2.0 * k, x)
         weight *= (n - k) / (k + 1.0)
         if kind < 2:
             weight = -weight

@@ -40,7 +40,9 @@ gives. Python's `min(x, y)` of two numbers keeps its own rule instead: it return
 `y < x`. When `0.0` and `-0.0` tie for the smallest or largest, `a.min()` and `a.max()`, and
 their axis forms, return the one met first. NumPy's choice depends on which SIMD path it runs
 and is often the last one, so the sign of a zero result can differ from NumPy's; the two zeros
-compare equal (roadmap 1.9.186).
+compare equal (roadmap 1.9.186). The same holds for `quantile` and `percentile` of the
+[`stats` module](statistics.md) where the data hold both zeros: a zero result can have the
+other sign from NumPy's.
 
 `a.dot(b)` of two `Array`s of different lengths panics, as whole-array arithmetic does:
 
