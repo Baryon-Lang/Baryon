@@ -177,6 +177,8 @@ mod special_hypergeometric;
 mod special_mathieu;
 mod special_parabolic;
 mod special_polynomials;
+mod special_rescan;
+mod special_rescan_ends;
 mod special_sweep;
 mod special_waves;
 mod spectral;

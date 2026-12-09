@@ -4,8 +4,9 @@
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import cos, floor, inf, isinf, isnan, log, nan, pi, sin, sqrt
-from special_common import EULER, log_half
+from math import cos, fabs, floor, inf, isinf, isnan, log, nan, pi, sin, sqrt
+from special_bessel_far import far_order_jy
+from special_common import EULER, MOST_STEPS, log_half
 
 
 def _bessel_j_series(order: int, x: f64) -> f64:
@@ -162,6 +163,9 @@ def _bessel_hankel(order: int, x: f64) -> tuple[f64, f64]:
         along = sine - cosine
         across = -sine - cosine
     scale = sqrt(1.0 / (pi * x))
+    if x > 1.0e300:
+        # πx overflows from about 5.7e307 (roadmap 1.9.242).
+        scale = 1.0 / (sqrt(pi) * sqrt(x))
     return (scale * (p * along - q * across), scale * (p * across + q * along))
 
 
@@ -333,6 +337,16 @@ def jn(n: int, x: f64) -> f64:
     """
     if isnan(x):
         return nan
+    if n > MOST_STEPS or n < -MOST_STEPS:
+        # Either recurrence would step through every order up to n, for hours; `jv`'s Debye
+        # bound settles it at once. The order is negated as a float, since −n overflows at the
+        # least `int` (roadmap 1.9.236).
+        if isinf(x):
+            return 0.0
+        far, second, slope, other = far_order_jy(fabs(float(n)), fabs(x))
+        if n % 2 != 0 and (n < 0) != (x < 0.0):
+            return -far
+        return far
     if n < 0:
         if n % 2 == 0:
             return jn(-n, x)

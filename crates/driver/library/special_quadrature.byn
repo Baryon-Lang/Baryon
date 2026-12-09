@@ -13,8 +13,8 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import copysign, exp, fabs, hypot, isfinite, isnan, log, nan, pi, sin, sqrt
-from special_beta import beta, betaln
-from special_gamma import gamma, gammaln
+from special_beta import beta, betaln, log_gamma_ratio
+from special_gamma import gamma
 
 
 _HUGE: Final = 3.273390607896142e150  # 2^500: past it, a recurrence's values are scaled down
@@ -435,6 +435,8 @@ def roots_gegenbauer(n: int, alpha: f64) -> tuple[Array[f64, 1], Array[f64, 1]]:
     half = alpha - 0.5
     total = sqrt(pi) * gamma(alpha + 0.5) / gamma(alpha + 1.0)
     if not isfinite(total) or total == 0.0:
-        # Both gamma functions overflow from α near 171 (roadmap 1.9.205).
-        total = sqrt(pi) * exp(gammaln(alpha + 0.5) - gammaln(alpha + 1.0))
+        # Both gamma functions overflow from α near 171 (roadmap 1.9.205); their ratio comes
+        # from Stirling's series, since subtracting the two log-gammas lost digits as α grew
+        # (roadmap 1.9.238).
+        total = sqrt(pi) * exp(log_gamma_ratio(0.5, alpha + 0.5))
     return _rule(_jacobi_recurrence(n, half, half, total), True, nan)

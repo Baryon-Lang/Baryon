@@ -10,7 +10,7 @@ rounding errors stay a few ULP of the largest value it passes through.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import cos, fmod, inf, isinf, isnan, nan, pi, sin, sqrt
+from math import cos, fmod, inf, isfinite, isinf, isnan, nan, pi, sin, sqrt
 
 
 def eval_legendre(n: int, x: f64) -> f64:
@@ -36,6 +36,10 @@ def eval_legendre(n: int, x: f64) -> f64:
     current = x
     for k in range(1, n):
         following = ((2 * k + 1) * x * current - k * previous) / (k + 1)
+        if not isfinite(following) and abs(x) > 1.0:
+            # Past ±1, beyond every zero, the value has overflowed with the sign of xⁿ; the
+            # recurrence would go on to ∞ − ∞ (roadmap 1.9.242).
+            return _infinite(n, x)
         previous = current
         current = following
     return current
@@ -160,6 +164,10 @@ def eval_genlaguerre(n: int, alpha: f64, x: f64) -> f64:
     current = 1.0 + alpha - x
     for k in range(1, n):
         following = ((2 * k + 1 + alpha - x) * current - (k + alpha) * previous) / (k + 1)
+        if not isfinite(following) and (x < 0.0 or x > 4.0 * n + 2.0 * abs(alpha) + 10.0):
+            # Outside its zeros, all in (0, 4n + 2α + 2), the value has overflowed with the
+            # sign of (−x)ⁿ, the leading term's (roadmap 1.9.242).
+            return _infinite(n, -x)
         previous = current
         current = following
     return current
@@ -203,6 +211,12 @@ def eval_jacobi(n: int, alpha: f64, beta: f64, x: f64) -> f64:
         slope = (a + 1.0) * ((a + 2.0) * a * x + alpha * alpha - beta * beta)
         back = 2.0 * (k + alpha) * (k + beta) * (a + 2.0)
         following = (slope * current - back * previous) / scale
+        if not isfinite(following):
+            # The products can overflow before the quotient does, as at α = 1e77 (roadmap
+            # 1.9.242); past ±1, beyond every zero, an overflowed value has the sign of xⁿ.
+            following = slope / scale * current - back / scale * previous
+            if not isfinite(following) and abs(x) > 1.0 and ab + 1.0 > 0.0:
+                return _infinite(n, x)
         previous = current
         current = following
     return current
@@ -239,6 +253,10 @@ def eval_gegenbauer(n: int, alpha: f64, x: f64) -> f64:
         # (k − 1) + 2α, not k + 2α − 1: at k = 1 that is 2α exactly, where k + 2α − 1 carries
         # the rounding of 1 + 2α into every later value (roadmap 1.9.202).
         following = (rising - ((k - 1.0) + 2.0 * alpha) * previous) / (k + 1)
+        if not isfinite(following) and abs(x) > 1.0 and alpha > 0.0:
+            # Past ±1, beyond every zero, the value has overflowed with the sign of xⁿ
+            # (roadmap 1.9.242).
+            return _infinite(n, x)
         previous = current
         current = following
     return current

@@ -11,9 +11,9 @@ neither overflows nor rounds its exponent.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, fabs, floor, fma, inf, isinf, isnan, nan, pow, sqrt
+from math import cos, exp, fabs, floor, fma, inf, isinf, isnan, nan, pow, sin, sqrt
 from special_bessel_real import ive, jv, jvp
-from special_common import MOST_STEPS, is_integer
+from special_common import MOST_STEPS, is_integer, series_tail
 from special_gamma import gamma, gammasgn
 
 _EPSILON: Final = 1.0e-17  # where the series stops
@@ -34,12 +34,23 @@ def _series(b: f64, x: f64) -> tuple[f64, f64]:
     term = 1.0
     total = 1.0
     size = 1.0
+    asked = False
     for k in range(_TERMS):
         term *= x / ((b + k) * (k + 1.0))
         total += term
         size += fabs(term)
-        if fabs(term) <= _EPSILON * fabs(total) and _settled(b, x, k):
-            return total, size
+        if fabs(term) <= _EPSILON * fabs(total):
+            if _settled(b, x, k):
+                return total, size
+            if not asked:
+                # Below 0, b + k only passes 0 after |b| terms: sum the rest once by their
+                # logarithms, since they can fall past the smallest `f64` and grow back
+                # (roadmap 1.9.231).
+                asked = True
+                limit = _EPSILON * fabs(total)
+                tail = series_tail((0.0, 0.0, 0), b, x, k + 1.0, term, limit)
+                if not isnan(tail):
+                    return total + tail, size
     return nan, inf
 
 
@@ -60,7 +71,10 @@ def _bessel(b: f64, x: f64) -> f64:
         value = ive(nu, high)
         value += low * (ive(nu + 1.0, high) + (nu / high - 1.0) * value)
     else:
-        value = jv(nu, high) + low * jvp(nu, high)
+        # J(z + δ) = J(z) cos δ + J′(z) sin δ, up to δ²/z: past |x| = 10¹⁵ the rounding δ of z
+        # is no longer small, and the first-order step J + δ J′ grew past the bound of 1, to
+        # 9e133 at x = −1e300 (roadmap 1.9.245).
+        value = jv(nu, high) * cos(low) + jvp(nu, high) * sin(low)
     half = high / 2.0
     shift = floor(b) - 1.0
     start = b - shift
@@ -109,6 +123,13 @@ def hyp0f1(b: f64, x: f64) -> f64:
     total, size = _series(b, x)
     if size <= _CANCEL * fabs(total) and not isinf(total):
         return total
+    if fabs(b) < 0.25 and fabs(x) < 1.0:
+        # The series' first two terms, 1 + x/b, cancel near x = −b, and the Bessel form's
+        # order b − 1 would round away the low digits of b (roadmap 1.9.234). Gauss's
+        # contiguous relation ₀F₁(; b; x) = ₀F₁(; b + 1; x) + x/(b(b + 1)) ₀F₁(; b + 2; x) takes
+        # b exactly and loses only what the cancellation itself costs.
+        step = x / (b * (b + 1.0))
+        return hyp0f1(b + 1.0, x) + step * hyp0f1(b + 2.0, x)
     value = _bessel(b, x)
     if isnan(value) and not isnan(total):
         return total

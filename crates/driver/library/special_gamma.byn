@@ -9,7 +9,7 @@ it.
 
 from math import exp, floor, inf, isinf, isnan, log, log1p, nan, pi, pow
 from special_common import SQRT_TWO_PI, HALF_LOG_TWO_PI, LARGEST_GAMMA, is_integer, is_odd, sinpi
-from special_common import cospi
+from special_common import cospi, cot_derivative
 from special_hurwitz import hurwitz_zeta
 
 
@@ -208,6 +208,10 @@ def rgamma(x: f64) -> f64:
         return 1.0 + _rgamma_minus_one(x)
     if x < 10.0:
         return 1.0 / gamma(x)
+    if x > 200.0:
+        # 1/Γ(x) has underflowed below the smallest subnormal by x = 179; above 709.78 the
+        # quotient below would be ∞/∞ (roadmap 1.9.230).
+        return 0.0
     half = pow(x, 0.5 * x - 0.25)
     return exp(x) / half / half * exp(-stirling(x)) / SQRT_TWO_PI
 
@@ -417,6 +421,14 @@ def polygamma(n: int, x: f64) -> f64:
         return 0.0
     if x == -inf:
         return nan
+    if x < 0.0 and not is_integer(x):
+        # ψ⁽ⁿ⁾(x) = (−1)ⁿ ψ⁽ⁿ⁾(1 − x) − π dⁿ/dxⁿ cot(πx). ζ(n + 1, x) at a negative x sums
+        # terms of both signs, about (½)⁻ⁿ⁻¹ each, to a value that can be 10¹⁵ times smaller,
+        # so `polygamma(4, -1000.5)` was 0.7% off (roadmap 1.9.246).
+        mirrored = polygamma(n, 1.0 - x)
+        if n % 2 == 1:
+            mirrored = -mirrored
+        return mirrored - cot_derivative(n, x)
     factorial = 1.0
     for k in range(2, n + 1):
         factorial *= k
@@ -446,3 +458,24 @@ def factorial(n: f64, exact: bool = False) -> f64:
     for i in range(2, int(floor(n)) + 1):
         count = count * i
     return float(count)
+
+
+def log_gamma_step(x: f64, e: f64) -> f64:
+    """ln |Γ(x + e)/Γ(x)| for small e with no pole of Γ between: Σ ψ⁽ᵏ⁻¹⁾(y) eᵏ/k! at
+    y = x + N, the first at least 10, less log1p(e/(x + i)) for each step up; else NaN. `hyp2f1`
+    uses it where c − a − b is near a whole number."""
+    total = 0.0
+    y = x
+    while y < 10.0:
+        if e / y <= -1.0:
+            return nan
+        total -= log1p(e / y)
+        y += 1.0
+    power = e
+    for k in range(1, 30):
+        piece = polygamma(k - 1, y) * power
+        total += piece
+        if abs(piece) <= 1.0e-18 * abs(total):
+            break
+        power *= e / (k + 1.0)
+    return total

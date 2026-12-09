@@ -265,7 +265,9 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
     if x == 0.0 or isinf(x):
         return _edge(a, b, x)
     far = _asymptotic(a, b, x)
-    if not isnan(far):
+    if not isnan(far) and (not isinf(far) or (x > 1.0 and fabs(b) <= MOST_STEPS)):
+        # An infinite sum at a subnormal x, or at a b past 2²⁴, is the expansion's terms
+        # overflowing, not U (roadmap 1.9.242).
         return far
     if a <= 0.0 and is_integer(a) and -a < _POLYNOMIAL:
         value, ratio = _polynomial(int(-a), b, x)
@@ -284,11 +286,14 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
             if is_odd(mirror):
                 value = -value
         return pow(x, 1.0 - b) * value
+    if fabs(a) > MOST_STEPS or fabs(b) > MOST_STEPS:
+        # The series below sum about |b| terms (roadmap 1.9.181), and the quadrature's nodes
+        # miss a peak this sharp, which gave a value 9 times too big at b = −1e19, or let its
+        # position overflow, which panicked (roadmap 1.9.237, 1.9.242). The reference gives NaN
+        # past 2²⁴.
+        return nan
     if a >= 1.0:
         return _quadrature(a, b, x, 0.0)
-    if fabs(b) > MOST_STEPS:
-        # The paths below sum about |b| terms (roadmap 1.9.181).
-        return nan
     if is_integer(b):
         if b >= 1.0:
             value, ratio = _whole_b(a, int(b) - 1, x)

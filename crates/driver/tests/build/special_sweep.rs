@@ -7,9 +7,9 @@ use std::io;
 use std::process::Command;
 
 /// Builds and runs `program`, which prints one value a line, and checks each against its
-/// `(true value, allowed relative error)` in `expected`; a true value of 0 must be printed
-/// exactly.
-fn matches(name: &str, program: &str, expected: &[(f64, f64)]) -> io::Result<()> {
+/// `(true value, allowed relative error)` in `expected`; a true value of 0 or ±∞ must be
+/// printed exactly, and a NaN as NaN.
+pub(super) fn matches(name: &str, program: &str, expected: &[(f64, f64)]) -> io::Result<()> {
     let directory = package(name, &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
@@ -20,6 +20,17 @@ fn matches(name: &str, program: &str, expected: &[(f64, f64)]) -> io::Result<()>
     assert_eq!(lines.len(), expected.len(), "{text}");
     for (index, (line, &(want, allowed))) in lines.iter().zip(expected).enumerate() {
         let value: f64 = line.parse().unwrap_or(f64::NAN);
+        if want.is_nan() || want.is_infinite() {
+            assert!(
+                value.is_nan() == want.is_nan()
+                    && (want.is_nan()
+                        || (value.is_infinite()
+                            && value.is_sign_negative() == want.is_sign_negative())),
+                "line {}: got {line}, expected {want}",
+                index + 1
+            );
+            continue;
+        }
         assert!(
             (value - want).abs() <= allowed * want.abs(),
             "line {}: got {line}, expected {want:e}",

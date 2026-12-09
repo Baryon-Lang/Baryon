@@ -4,8 +4,9 @@
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, inf, isinf, isnan, log, nan, pi, cosh, sinh, sqrt
-from special_common import EULER
+from math import exp, fabs, inf, isinf, isnan, log, nan, pi, cosh, sinh, sqrt
+from special_bessel_far import far_order_ik
+from special_common import EULER, MOST_STEPS, log_half
 
 
 def _bessel_i_scaled_series(order: int, x: f64) -> f64:
@@ -40,6 +41,14 @@ def _bessel_asymptotic(order: int, x: f64, sign: f64) -> f64:
     return total
 
 
+def _root_two_pi(x: f64) -> f64:
+    """√(2πx) for `x` from 20 up, whose product 2πx overflows from about 2.9e307 (roadmap
+    1.9.242)."""
+    if x > 1.0e300:
+        return sqrt(2.0 * pi) * sqrt(x)
+    return sqrt(2.0 * pi * x)
+
+
 def i0e(x: f64) -> f64:
     """The exponentially scaled modified Bessel function of order 0, I₀(x) e^−|x|, as
     `scipy.special.i0e`: finite for every `x`, about 1/√(2π|x|) far out.
@@ -57,7 +66,7 @@ def i0e(x: f64) -> f64:
         return _bessel_i_scaled_series(0, size)
     if isinf(size):
         return 0.0
-    return _bessel_asymptotic(0, size, -1.0) / sqrt(2.0 * pi * size)
+    return _bessel_asymptotic(0, size, -1.0) / _root_two_pi(size)
 
 
 def i1e(x: f64) -> f64:
@@ -78,7 +87,7 @@ def i1e(x: f64) -> f64:
     elif isinf(size):
         value = 0.0
     else:
-        value = _bessel_asymptotic(1, size, -1.0) / sqrt(2.0 * pi * size)
+        value = _bessel_asymptotic(1, size, -1.0) / _root_two_pi(size)
     if x < 0.0:
         return -value
     return value
@@ -101,6 +110,10 @@ def i0(x: f64) -> f64:
         return inf
     if size < 700.0:
         return i0e(size) * exp(size)
+    if size > 1000.0:
+        # e^|x| has overflowed; the product below would be 0 · ∞ once i0e underflows
+        # (roadmap 1.9.242).
+        return inf
     half = exp(0.5 * size)
     return i0e(size) * half * half
 
@@ -120,6 +133,11 @@ def i1(x: f64) -> f64:
     if isinf(x):
         return x
     size = abs(x)
+    if size > 1000.0:
+        # As in `i0` (roadmap 1.9.242).
+        if x < 0.0:
+            return -inf
+        return inf
     half = exp(0.5 * size)
     return i1e(x) * half * half
 
@@ -128,7 +146,8 @@ def _bessel_k_small(order: int, x: f64) -> f64:
     """K₀(x) or K₁(x) for `x` above 0 up to 0.5, by their logarithmic series:
     K₀ = −(log(x/2) + γ) I₀ + Σ Hₖ (x²/4)ᵏ / (k!)², and
     K₁ = 1/x + log(x/2) I₁ − (x/4) Σ (ψ(k + 1) + ψ(k + 2)) (x²/4)ᵏ / (k! (k + 1)!)."""
-    logarithm = log(0.5 * x)
+    # log(x/2) without halving x, which rounds the least subnormal to 0 (roadmap 1.9.242).
+    logarithm = log_half(x)
     w = 0.25 * x * x
     if order == 0:
         term = 1.0
@@ -261,6 +280,18 @@ def kn(n: int, x: f64) -> f64:
     print(kn(3, 2.0))   # 0.6473853909486341
     ```
     """
+    if n > MOST_STEPS or n < -MOST_STEPS:
+        # The recurrence would step through every order up to n; `kv`'s Debye bound settles it
+        # at once. The order is negated as a float, since −n overflows at the least `int`
+        # (roadmap 1.9.236).
+        if isnan(x) or x < 0.0:
+            return nan
+        if x == 0.0:
+            return inf
+        if isinf(x):
+            return 0.0
+        first, far, slope, other = far_order_ik(fabs(float(n)), x, False)
+        return far
     if n < 0:
         return kn(-n, x)
     if n == 0:

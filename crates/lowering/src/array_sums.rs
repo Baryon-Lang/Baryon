@@ -200,15 +200,19 @@ impl<'db> Builder<'db> {
 
     /// The type a sum of elements of type `element` adds in when its result is `result`: as
     /// [`summand`](Self::summand) says, but `i64` for an integer narrower than 64 bits when the
-    /// result is a float. So `a.mean()` of `u8` or `i32` elements sums them exactly, as the
-    /// reference says, where adding in the element type overflowed (roadmap 1.9.178); `a.sum()`
-    /// keeps the element type, as documented.
+    /// result is a float, and the float `result` itself for a 64-bit integer. So `a.mean()` of
+    /// `u8` or `i32` elements sums them exactly, as the reference says, where adding in the
+    /// element type overflowed (roadmap 1.9.178), and `a.mean()` of `i64` or `u64` elements adds
+    /// them as floats, as `NumPy` does, where adding in 64 bits wrapped (roadmap 1.9.229);
+    /// `a.sum()` keeps the element type, as documented.
     fn summand_for(&self, element: types::Type<'db>, result: types::Type<'db>) -> types::Type<'db> {
         match element.kind(self.db) {
-            TypeKind::Primitive(types::Primitive::Integer(integer))
-                if integer.bits() < 64 && self.is_float(result) =>
-            {
-                self.int_type()
+            TypeKind::Primitive(types::Primitive::Integer(integer)) if self.is_float(result) => {
+                if integer.bits() < 64 {
+                    self.int_type()
+                } else {
+                    result
+                }
             }
             _ => self.summand(element),
         }

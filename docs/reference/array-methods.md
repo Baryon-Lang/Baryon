@@ -305,12 +305,12 @@ overflow is checked as `+` checks it. A sum along a tuple of axes keeps the row-
 
 A sum along an axis of a whole-array expression, such as `((u - v) * (u - v)).sum(axis=0)`,
 adds in the same orders without storing the expression (decision 0041's amendment). Along any
-axis but the last of floats, each value is computed and added into its place. Along the last
-axis, each row is computed into a buffer one row long and summed by the pairwise tree, so each
-row keeps its bits. Either way the only memory is the result, and one row, instead of an array
-as large as the expression. An expression's value is a new array, so its innermost axis is its
-last; one exception is a current limit: along the first axis of an `n × 1` expression, NumPy sums
-pairwise and Baryon one at a time, so the last bit can differ.
+axis but the last of floats, each value is computed and added into its place. Along the last,
+each row is computed into a one-row buffer and summed by the pairwise tree, so it keeps its
+bits. The only memory is the result and one row. An expression's innermost axis is its last;
+one exception is a current limit: along an axis followed only by axes of length 1, such as the
+first of `n × 1` or the middle of `p × n × 1`, NumPy sums pairwise where Baryon adds one at a
+time, so the last bit can differ.
 
 `a.prod()` and `a.prod(axis=k)` start at 1 and multiply the elements one at a time from the
 first, in row-major order, along every axis: that is NumPy's order for products, floats included,
@@ -417,9 +417,12 @@ give the same bits as NumPy, because they round in the same places NumPy does:
 - `a.std()` is the square root of `a.var()`, with the same `ddof`.
 
 `var` and `std` take arrays of floats; `mean` takes integers too. The mean of an integer array
-sums the integers exactly, in `i64` for elements narrower than 64 bits, so a mean of `u8`
-elements never overflows the way their `a.sum()` can, and converts the total to `f64` once,
-which has NumPy's bits while the total stays below 2⁵³. Complex arrays are not built.
+narrower than 64 bits sums the integers exactly, in `i64`, so a mean of `u8` elements never
+overflows the way their `a.sum()` can, and converts the total to `f64` once, which has NumPy's
+bits while the total stays below 2⁵³. The mean of `i64` or `u64` elements converts each one to
+`f64` and adds them in order, so it never wraps either: nanosecond timestamps average to the
+right size. Each addition rounds once, so for totals past 2⁵³ the last bits can differ from
+NumPy's, which adds the same floats pairwise. Complex arrays are not built.
 
 An empty array has no mean: `a.mean()` is NaN, 0 / 0, as NumPy's is, without NumPy's warning.
 When `n - ddof` is 0 or less, the variance divides by 0 and is infinity or NaN, again as NumPy's

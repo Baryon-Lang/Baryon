@@ -6,6 +6,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import exp, expm1, inf, isinf, isnan, log, log1p, nan, pi, pow, sqrt
 from special_gamma import rgamma_near_one, rgamma_near_two, stirling, gamma, gammaln
+from special_error import erfc
 from special_ndtri import ndtri
 
 
@@ -126,9 +127,70 @@ def _gamma_small_parts(a: f64, x: f64) -> tuple[f64, f64]:
     return (factor * (1.0 + tail), upper)
 
 
-def _gamma_parts(a: f64, x: f64) -> tuple[f64, f64]:
+def _temme_coefficients(eta: f64) -> tuple[f64, f64]:
+    """c₀(η) and c₁(η) of Temme's uniform expansion (DLMF 8.12.8), with λ = x/a: c₀ =
+    1/(λ − 1) − 1/η and c₁ = 1/η³ − 1/(λ − 1)³ − 1/(λ − 1)² − 1/(12(λ − 1)). Both cancel near
+    η = 0, so below 0.3 they are Taylor series in η, with DiDonato and Morris's coefficients
+    (TOMS 654) to η¹³ and η¹², whose first left-out terms are below 1e-17 there."""
+    c0 = 4.38203601845335e-09
+    c0 = c0 * eta + 1.02618097842403e-08
+    c0 = c0 * eta + 6.7078535434015e-09
+    c0 = c0 * eta - 1.76659527368261e-07
+    c0 = c0 * eta + 8.29671134095309e-07
+    c0 = c0 * eta - 1.85406221071516e-06
+    c0 = c0 * eta - 2.18544851067999e-06
+    c0 = c0 * eta + 3.91926317852244e-05
+    c0 = c0 * eta - 1.78755144032922e-04
+    c0 = c0 * eta + 3.52733686067019e-04
+    c0 = c0 * eta + 1.15740740740741e-03
+    c0 = c0 * eta - 1.48148148148148e-02
+    c0 = c0 * eta + 8.33333333333333e-02
+    c0 = c0 * eta - 0.3333333333333333
+    c1 = 1.19516285997781e-08
+    c1 = c1 * eta - 5.7525456035177e-08
+    c1 = c1 * eta + 1.37863344691572e-07
+    c1 = c1 * eta + 4.64712780280743e-09
+    c1 = c1 * eta - 1.61209008945634e-06
+    c1 = c1 * eta + 7.64916091608111e-06
+    c1 = c1 * eta - 1.809855033449e-05
+    c1 = c1 * eta - 4.01877572016461e-07
+    c1 = c1 * eta + 2.05761316872428e-04
+    c1 = c1 * eta - 9.9022633744856e-04
+    c1 = c1 * eta + 2.64550264550265e-03
+    c1 = c1 * eta - 3.47222222222222e-03
+    c1 = c1 * eta - 1.85185185185185e-03
+    return c0, c1
+
+
+def _gamma_temme(a: f64, x: f64) -> tuple[f64, f64]:
+    """P(a, x) and Q(a, x) for `a` from 1e7 up by Temme's uniform expansion (DLMF 8.12.3):
+    Q = ½ erfc(η √(a/2)) + e^(−aη²/2)/√(2πa) (c₀(η) + c₁(η)/a), and P the same with −η and
+    the sum subtracted, where η²/2 = λ − 1 − log λ with the sign of λ − 1. The next term is
+    c₂/a² of the last, below 1e-16 of it here. λ − 1 is (x − a)/a, which keeps its relative
+    precision near the mean, and aη²/2 comes from `log1pmx`. The series and continued fraction
+    need about √a steps near x = a, which from a near 3e10 took a million and stopped short,
+    and from 1e16 x < a + 1 cannot tell the sides apart (roadmap 1.9.227)."""
+    t = (x - a) / a
+    half_square = -log1pmx(t)
+    eta = sqrt(2.0 * half_square)
+    if t < 0.0:
+        eta = -eta
+    if abs(eta) < 0.3:
+        c0, c1 = _temme_coefficients(eta)
+    else:
+        c0 = 1.0 / t - 1.0 / eta
+        c1 = 1.0 / (eta * eta * eta) - 1.0 / (t * t * t) - 1.0 / (t * t) - 1.0 / (12.0 * t)
+    rest = exp(-a * half_square) / sqrt(2.0 * pi * a) * (c0 + c1 / a)
+    z = eta * sqrt(0.5 * a)
+    return (0.5 * erfc(-z) - rest, 0.5 * erfc(z) + rest)
+
+
+def gamma_parts(a: f64, x: f64) -> tuple[f64, f64]:
     """P(a, x) and Q(a, x) = 1 − P(a, x) for `a` above 0 and finite `x` above 0, each with
-    its own precision: the smaller is computed and the larger is 1 minus it."""
+    its own precision: the smaller is computed and the larger is 1 minus it, except from
+    a = 1e7, where Temme's expansion gives both."""
+    if a >= 1.0e7:
+        return _gamma_temme(a, x)
     if a < 1.0 and x < 2.0:
         return _gamma_small_parts(a, x)
     if x < a + 1.0:
@@ -144,7 +206,8 @@ def gammainc(a: f64, x: f64) -> f64:
 
     0 at x = 0 and 1 at ∞; NaN for a negative `a` or `x`. For `x` below a + 1 it sums its
     power series, and above it is 1 − Q(a, x) from Legendre's continued fraction; for `a`
-    below 1 and `x` below 2 both come from series that do not cancel.
+    below 1 and `x` below 2 both come from series that do not cancel, and from `a` = 1e7 up
+    from Temme's uniform expansion.
 
     ```python
     from special import gammainc
@@ -166,7 +229,7 @@ def gammainc(a: f64, x: f64) -> f64:
         return 1.0
     if isinf(a):
         return 0.0
-    lower, _ = _gamma_parts(a, x)
+    lower, _ = gamma_parts(a, x)
     return lower
 
 
@@ -195,7 +258,7 @@ def gammaincc(a: f64, x: f64) -> f64:
         return 0.0
     if isinf(a):
         return 1.0
-    _, upper = _gamma_parts(a, x)
+    _, upper = gamma_parts(a, x)
     return upper
 
 
@@ -236,7 +299,7 @@ def _gamma_inverse(a: f64, lower: f64, upper: f64) -> f64:
     """
     x = _gamma_inverse_guess(a, lower, upper)
     for _ in range(100):
-        p, q = _gamma_parts(a, x)
+        p, q = gamma_parts(a, x)
         if lower <= upper:
             value = p
             target = lower

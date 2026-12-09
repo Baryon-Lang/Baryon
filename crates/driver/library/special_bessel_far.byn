@@ -69,4 +69,8 @@ def hankel_ik(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
             break
     root = sqrt(2.0 * pi * x)
     half = sqrt(pi / (2.0 * x))
+    if x > 1.0e300:
+        # 2πx overflows from about 2.9e307 (roadmap 1.9.242).
+        root = sqrt(2.0 * pi) * sqrt(x)
+        half = sqrt(0.5 * pi) / sqrt(x)
     return alternating / root, half * plain, alternating_slope / root, -half * plain_slope
