@@ -1,12 +1,13 @@
-# Photutils in Baryon: the plan
+# Photutils-Baryon: the plan
 
 Photutils is AstroPy's package for finding sources in astronomical images and measuring them:
 background estimation, star finding, segmentation, aperture photometry, centroids, PSF
 photometry and isophotes. The chief designer asked on 2026-12-09 for "the functionality and
 usability" of Photutils in Baryon, by porting its code or recreating it natively, whichever it
-takes. This file is the plan that row 4.7.1's study ends with: what the library covers, what
-Baryon must build first, the rows in build order, how the port is checked against Photutils,
-and how a Photutils user's program reads in Baryon.
+takes. The library is named Photutils-Baryon (the chief designer, 2026-12-09); its modules
+keep Photutils' names. This file is the plan that row 4.7.1's study ends with: what the library
+covers, what Baryon must build first, the rows in build order, how the port is checked against
+Photutils, and how a Photutils user's program reads in Baryon.
 
 The rows themselves, with status, owners and pull requests, are in
 [`ROADMAP.md`](../../ROADMAP.md) under 4.7 and in the base-library rows this file names; it
@@ -293,9 +294,13 @@ not provided or not yet built.
 
 ## Names and place
 
-The chief designer chose on 2026-12-09 (card 126) that the library is the `photutils` modules,
-`photutils.aperture` and the rest, with Photutils' class, function and argument names, shipped
-with Baryon's standard distribution beside AstroBaryon, as decisions
-[0039](../decisions/0039-astrobaryon-keeps-astropy-names.md) and
-[0061](../decisions/0061-astrobaryon-ships-with-baryon.md) settle for AstroPy. "photutils" has
-no "py" in it. Row 4.7.2 records the choice in the transition guide's frame.
+The library is named **Photutils-Baryon** (the chief designer, 2026-12-09). That is its name in
+the roadmap, this plan, its reference pages, the transition guide and the changelog.
+
+Everything a program writes keeps Photutils' names (the chief designer, 2026-12-09, card 126):
+the modules are `photutils`, `photutils.aperture` and the rest, a hyphen being no part of an
+import name, with Photutils' class, function and argument names, so a Photutils program's
+imports and calls stay as they are. It ships with Baryon's standard distribution beside
+AstroBaryon, as decisions [0039](../decisions/0039-astrobaryon-keeps-astropy-names.md) and
+[0061](../decisions/0061-astrobaryon-ships-with-baryon.md) settle for AstroPy. Neither name has
+"py" in it. Row 4.7.2 records both in the transition guide's frame.
