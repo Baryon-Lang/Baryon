@@ -302,8 +302,11 @@ impl<'db> Builder<'db> {
                 let fields = self.field(value, node)?;
                 // A part of any complex value, such as `(z * w).real`, reads the value's
                 // temporary, as does a field of a library call's result, such as
-                // `ds.dimensions["time"].size`, and a field of a frame's row, `df[0].price`.
-                let computed = self.is_library_access(value) || self.is_frame_row(value);
+                // `ds.dimensions["time"].size`, a field of a frame's row, `df[0].price`, and
+                // a field of what a struct's operator gives, `(a - b).x` (roadmap 3.34).
+                let computed = self.is_library_access(value)
+                    || self.is_frame_row(value)
+                    || self.is_operator_call(value);
                 let base = if self.is_complex(self.ty(value)) || computed {
                     self.borrow(value)
                 } else if matches!(

@@ -190,6 +190,7 @@ mod states;
 mod statistics;
 mod stats;
 mod streams;
+mod struct_operators;
 mod structs;
 mod subprocess;
 mod temporaries;

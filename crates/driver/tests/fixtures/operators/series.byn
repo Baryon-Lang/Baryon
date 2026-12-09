@@ -1,0 +1,83 @@
+class DivisionError(Exception):
+    pass
+
+
+class Series(Struct):
+    terms: list[f64]
+
+    def __add__(self, other: Self) -> Self:
+        out: list[f64] = []
+        for i in range(len(self.terms)):
+            out.append(self.terms[i] + other.terms[i])
+        return Series(out)
+
+    def __add__(self, other: f64) -> Series:
+        out: list[f64] = []
+        for t in self.terms:
+            out.append(t + other)
+        return Series(out)
+
+    def __truediv__(self, other: f64) -> Raises[Series, DivisionError]:
+        if other == 0.0:
+            raise DivisionError()
+        out: list[f64] = []
+        for t in self.terms:
+            out.append(t / other)
+        return Series(out)
+
+    def __lt__(self, other: Series) -> bool:
+        return self.terms[0] < other.terms[0]
+
+
+class Pair[T: Number](Struct, Copy):
+    a: T
+    b: T
+
+    def __add__(self, other: Pair[T]) -> Pair[T]:
+        return Pair(self.a + other.a, self.b + other.b)
+
+    def __neg__(self) -> Pair[T]:
+        return Pair(-self.a, -self.b)
+
+    def __eq__(self, other: Pair[T]) -> bool:
+        return self.a == other.a and self.b == other.b
+
+
+class Body(Struct):
+    position: Series
+    mass: f64
+
+
+def halve(s: Series) -> Raises[Series, DivisionError]:
+    return s / 2.0
+
+
+def main():
+    s = Series([1.0, 2.0])
+    t = Series([3.0, 4.0])
+    s += t
+    s += 1
+    print(s.terms)
+    body = Body(Series([0.0, 0.0]), 1.0)
+    body.position += s
+    body.position += s + t
+    print(body.position.terms)
+    try:
+        u = s / 0.0
+        print(u.terms)
+    except DivisionError:
+        print("caught")
+    try:
+        v = halve(s) + (t / 4.0)
+        print(v.terms)
+        v += t / 0.0
+        print("not reached")
+    except DivisionError:
+        print("caught again")
+    i = 0
+    while s < t and i < 3:
+        i += 1
+    print(s < t, t < s, s > t, i)
+    p = Pair(1, 2) + Pair(3, 4)
+    q = -Pair(1.5, 2.5)
+    print(p.a, p.b, q.a, p == Pair(4, 6), p != Pair(4, 6))
