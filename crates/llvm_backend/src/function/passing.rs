@@ -33,6 +33,12 @@ pub(super) enum Passing {
 impl Function<'_, '_, '_> {
     /// The `define` line, and the entry block: a slot per local, each by-value parameter stored
     /// in its slot, and a jump to the first block.
+    ///
+    /// A boxed `T | None` local (decision 0076) starts as null, `None`. Its drop is guarded by
+    /// a drop flag, so that first value is never used; but at `-O2` LLVM may test the pointer
+    /// before the flag, and Valgrind then reports a branch on an uninitialised value that
+    /// changes nothing (roadmap 1.9.225, found by the 0.4.0 re-scan). One store per such local
+    /// keeps the check strict without that report.
     pub(super) fn prologue(&mut self, name: &str) -> Result<(String, String), Unsupported> {
         let returns = self.returns()?;
         let mut parameters = Vec::new();
@@ -47,6 +53,9 @@ impl Function<'_, '_, '_> {
             let LocalKind::Parameter { mode, .. } = &local.kind else {
                 if !promoted {
                     let _ = writeln!(entry, "  {slot} = alloca {ty}");
+                    if self.types.boxed(local.ty) {
+                        let _ = writeln!(entry, "  store ptr null, ptr {slot}");
+                    }
                 }
                 continue;
             };
