@@ -3,8 +3,9 @@
 
 use crate::lower::Lowerer;
 use crate::outline::{Base, Kind, outline};
+use database::Definition;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Shape, Type, TypeDb, TypeKind, Value};
+use types::{Mode, Shape, Type, TypeDb, TypeKind, Value};
 
 impl<'db> Lowerer<'db> {
     /// `Array[element, rank]`.
@@ -148,7 +149,8 @@ impl<'db> Lowerer<'db> {
         self.error(node, &message, "not a copy type", Some(&hint))
     }
 
-    /// `Callable[[parameters], returns]`.
+    /// `Callable[[parameters], returns]`. A parameter written `InOut[T]` or `Owned[T]` takes its
+    /// argument that way, as a `def`'s does; a bare type is a read-only borrow (decision 0077).
     pub(crate) fn callable(&mut self, parameters: NodeId, returns: NodeId) -> Type<'db> {
         if self.tree.kind(parameters) != SyntaxKind::List {
             return self.error(
@@ -158,10 +160,41 @@ impl<'db> Lowerer<'db> {
                 Some("for example `Callable[[f64, Vec3], Vec3]`"),
             );
         }
-        let items: Vec<NodeId> = self.tree.children_with(parameters, Role::Item).collect();
+        let (items, modes): (Vec<NodeId>, Vec<Mode>) = self
+            .tree
+            .children_with(parameters, Role::Item)
+            .map(|item| self.mode_of(item))
+            .unzip();
         let parameters = self.items(&items);
         let returns = self.lower(returns);
-        Type::new(self.db, types::borrowing_callable(parameters, returns))
+        Type::new(
+            self.db,
+            TypeKind::Callable {
+                parameters,
+                modes,
+                returns,
+            },
+        )
+    }
+
+    /// The type inside `InOut[T]` or `Owned[T]` at `item`, a `def`'s or a `Callable`'s
+    /// parameter, with the mode it writes; any other `item` is itself, a read-only borrow
+    /// (decision 0077). A wrapper with the wrong
+    /// number of types is left whole, for [`lower`](Self::lower) to report.
+    pub(crate) fn mode_of(&self, item: NodeId) -> (NodeId, Mode) {
+        if self.tree.kind(item) == SyntaxKind::Subscript
+            && let Some(value) = self.tree.child(item, Role::Value)
+            && let Some(Definition::Builtin(name @ ("InOut" | "Owned"))) = self.definition(value)
+            && let [inner] = self.arguments(item).as_slice()
+        {
+            let mode = if *name == "InOut" {
+                Mode::InOut
+            } else {
+                Mode::Owned
+            };
+            return (*inner, mode);
+        }
+        (item, Mode::Borrow)
     }
 
     /// `Raises[value, errors]`, where the errors are one error type or several joined by `|`.

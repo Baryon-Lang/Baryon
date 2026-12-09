@@ -114,3 +114,39 @@ error: `Marked` is declared `Copy`, but it holds itself, so it is not a copy typ
         expected.strip_prefix('\n').unwrap_or(expected)
     );
 }
+
+/// A boxed `T | None` local starts as null in the entry block, before any path assigns it. Its
+/// drop at the end of `main` is guarded by a drop flag, since the loop that assigns it may run
+/// zero times; at `-O2` LLVM may test the pointer before the flag, and without the null
+/// Valgrind reported a branch on an uninitialised value in the release build, which the nightly
+/// fuzzing run would count as a failure (roadmap 1.9.225).
+#[test]
+fn a_boxed_optional_local_starts_as_none() {
+    let program = "
+class Chain(Struct):
+    value: str
+    next: Chain | None
+
+
+def link(n: int) -> Chain | None:
+    return Chain(f\"v{n}\", None)
+
+
+def main():
+    for x in range(len(\"\")):
+        c = link(x)
+    print(\"done\")
+";
+    let mut session = Session::new();
+    session.add_file("main.byn", program).unwrap();
+    let module = session.compile(None, driver::Profile::Release).unwrap();
+    let main = module
+        .split("\ndefine ")
+        .find(|function| function.contains("@main.main("))
+        .unwrap();
+    let entry = main.split("br label %bb0").next().unwrap();
+    assert!(
+        entry.contains("alloca ptr\n  store ptr null, ptr"),
+        "{entry}"
+    );
+}
