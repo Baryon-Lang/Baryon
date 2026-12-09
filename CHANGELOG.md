@@ -159,6 +159,9 @@ that built and went wrong into a compile error that names the problem.
 - Changed: `self = ...` inside `__del__` is a compile error, "`__del__` cannot assign `self` a
   new value". Dropping the old value ran `__del__` again until the stack overflowed (card 104,
   [decision 0063](docs/decisions/0063-drop-hooks.md), roadmap 1.9.153).
+- A value of `tuple[*Ts]`, such as the `args` of a generic callback runner, moves as
+  an unbounded `T` does. It counted as a copy, so a function that returned, kept or passed on
+  its `args` twice built and freed the same string twice (roadmap 1.9.247).
 
 ### New in the language
 
@@ -813,6 +816,8 @@ by the 0.4.0 bug hunts and Neon's oracle suites.
   that goes through a struct held by value or a tuple, such as `rest: tuple[int, Tup | None]`,
   is freed in a loop as a chain through a struct's own field is; it overflowed the stack when
   dropped, from 100,000 links in a debug build (roadmap 1.9.221).
+- An unpacking assignment whose target's index or key raises, as
+  `first, names[slot()] = a, b`, frees the values not yet stored; they leaked (roadmap 1.9.248).
 
 ### Security
 

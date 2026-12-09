@@ -249,6 +249,93 @@ def main():
     assert_eq!(ran.status.code(), Some(0));
 }
 
+/// An unpacking assignment whose target's index or key raises, at each of nine forms: a list
+/// element after or before a name, among three targets, from a returned tuple, from a local
+/// tuple, nested, after another element, a dict entry and a struct's list. The parts not yet
+/// stored are freed on the way out (issue #927); they leaked when the unpacked value was
+/// marked to be dropped only after its targets.
+const UNPACKING: &str = r#"class E(Exception):
+    what: str
+
+
+class Holder(Struct):
+    name: str
+    names: list[str]
+
+
+def name(k: i64) -> str:
+    return f"name{k}"
+
+
+def slot(k: i64) -> Raises[i64, E]:
+    if k > 2:
+        raise E(f"no slot {k}")
+    return k
+
+
+def pair(k: i64) -> tuple[str, str]:
+    return (name(k), name(k + 1))
+
+
+def at(form: i64, which: i64, k: i64) -> i64:
+    if form == which:
+        return k
+    return 2
+
+
+def unpack(form: i64, k: i64) -> Raises[str, E]:
+    names = [name(0), name(1), name(2)]
+    first = name(3)
+    first, names[slot(at(form, 1, k))] = name(4), name(5)
+    names[slot(at(form, 2, k))], first = name(6), name(7)
+    first, names[slot(at(form, 3, k))], last = name(8), name(9), name(10)
+    first, names[slot(at(form, 4, k))] = pair(11)
+    both = (name(13), name(14))
+    first, names[slot(at(form, 5, k))] = both
+    first, (last, names[slot(at(form, 6, k))]) = name(15), (name(16), name(17))
+    names[slot(1)], names[slot(at(form, 7, k))] = name(18), name(19)
+    table = {name(0): name(0)}
+    first, table[f"name{slot(at(form, 8, k)) - 2}"] = name(20), name(21)
+    holder = Holder(name(22), [name(23)])
+    holder.name, holder.names[slot(at(form, 9, k)) - 2] = name(24), name(25)
+    return f"{first} {last} {names} {len(table)} {holder.name} {holder.names}"
+
+
+def main():
+    for form in range(10):
+        try:
+            print(unpack(form, form + 2))
+        except E as error:
+            print(error.what)
+"#;
+
+#[test]
+fn unpacking_into_a_target_that_raises_frees_the_rest() {
+    let directory = package("unpacking_raises", &[("main.byn", UNPACKING)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let mut command = valgrind().unwrap_or_else(|| Command::new(&program));
+    if command.get_program() == "valgrind" {
+        command.arg(&program);
+    }
+    let ran = command.output().unwrap();
+    assert_eq!(stderr(&ran), "");
+    let expected = "\
+name20 name16 ['name0', 'name18', 'name19'] 1 name24 ['name25']
+no slot 3
+no slot 4
+no slot 5
+no slot 6
+no slot 7
+no slot 8
+no slot 9
+no slot 10
+no slot 11
+";
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
+    assert_eq!(ran.status.code(), Some(0));
+}
+
 /// A panic ends its report with the `.byn` frames that led to it, most recent last, each with
 /// its function and source position, read from the line tables (roadmap 1.12.3). Inlined calls
 /// keep their frames, and the runtime's own frames are left out.

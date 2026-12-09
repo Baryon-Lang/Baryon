@@ -150,3 +150,35 @@ def main():
         "{entry}"
     );
 }
+
+/// A local that holds a boxed `T | None` inside it, here a struct with one in a field, starts
+/// zeroed in the entry block, which leaves the box null, for the reason of
+/// [`a_boxed_optional_local_starts_as_none`] (roadmap 1.9.257).
+#[test]
+fn a_local_holding_a_boxed_optional_starts_zeroed() {
+    let program = "
+class Chain(Struct):
+    value: str
+    next: Chain | None
+
+
+class Holder(Struct):
+    item: Chain | None
+    count: int
+
+
+def main():
+    for x in range(len(\"\")):
+        h = Holder(Chain(f\"v{x}\", None), 0)
+    print(\"done\")
+";
+    let mut session = Session::new();
+    session.add_file("main.byn", program).unwrap();
+    let module = session.compile(None, driver::Profile::Release).unwrap();
+    let main = module
+        .split("\ndefine ")
+        .find(|function| function.contains("@main.main("))
+        .unwrap();
+    let entry = main.split("br label %bb0").next().unwrap();
+    assert!(entry.contains(" zeroinitializer, ptr %_"), "{entry}");
+}
