@@ -53,10 +53,10 @@ expert weeks, about 45 to a person-year.
   StarNet 2, PixInsight's own MLDenoise) and the tools that need PixInsight's private data
   (MultiscaleGradientCorrection on the MARS database). Each has a published alternative, listed
   under [Unpublished and restricted](#unpublished-and-restricted).
-- **Four questions are the chief designer's** (see
-  [Open questions](#open-questions-for-the-chief-designer); the first three are answered):
-  the library's names, the machine-learning tools, star catalogue data under a non-commercial
-  licence, and validating against PixInsight's own output.
+- **The chief designer settled four questions** on 2026-12-09 (see
+  [Questions the chief designer answered](#questions-the-chief-designer-answered)): Baryon's own
+  names with a transition table, classical methods now and open learned tools later, no Gaia
+  data carried, and validation against published methods first.
 
 ## Clean-room rules
 
@@ -124,11 +124,11 @@ the first pull request of each row that recreates a method the table marks "docs
 
 | PixInsight part | Why it is not recreated as it is | What Baryon does instead |
 | --- | --- | --- |
-| BlurXTerminator, NoiseXTerminator, StarXTerminator | RC Astro's proprietary neural networks, sold separately; no method or weights published | Deconvolution (4.9.19), denoising (4.9.18) and classical star removal (4.9.20); an open learned tool is a later idea on 4.4 (question 2) |
+| BlurXTerminator, NoiseXTerminator, StarXTerminator | RC Astro's proprietary neural networks, sold separately; no method or weights published | Deconvolution (4.9.19), denoising (4.9.18) and classical star removal (4.9.20); an open learned tool is idea I.86, on 4.4 (answer 2) |
 | StarNet 2 | Version 1 was open source; version 2 is closed | As above |
 | MLDenoise (PixInsight 1.9.5, 2026) | A trained model with no published method | As above |
 | MultiscaleGradientCorrection | Needs MARS, PixInsight's own database of gradient-free sky images, available to PixInsight users only | ABE, DBE and gradient correction (4.9.13); an open reference survey is an idea row |
-| PixInsight's Gaia and APASS database files | PixInsight's own packaging of catalogues | Read the catalogues from their publishers (question 3) |
+| PixInsight's Gaia and APASS database files | PixInsight's own packaging of catalogues | Read the catalogues from their publishers (answer 3) |
 | Process icons, `.xpsm` and `.xosm` project files | PixInsight's private formats, defined only by its code | Baryon's own saved settings and project files (4.9.28, 4.9.30); a reader for PixInsight's files is not planned |
 | Loading PixInsight modules or running PJSR scripts | Forbidden by PCL License 4c | Not planned |
 
@@ -275,7 +275,7 @@ reference is first the method, then PixInsight's behaviour.
   combination and sigma clipping, STScI's `drizzle`, `astroalign`'s triangle matching, SEP's
   background, Photutils' finders, scikit-image's CLAHE and morphology. Their code may be read,
   as rule 4 above allows.
-- **Against PixInsight's output** (question 4). Run the same frames through PixInsight and
+- **Against PixInsight's output** (answer 4). Run the same frames through PixInsight and
   record its results: noise estimates, star counts, registration residuals, rejection maps,
   integrated images and stretched images, compared by statistics and by image difference,
   not bit for bit. This needs a licensed copy of PixInsight and terms that allow it; the
@@ -292,7 +292,7 @@ reference is first the method, then PixInsight's behaviour.
 A PixInsight user calibrates, registers and integrates with WBPP's window, then works on the
 stack process by process. In Baryon the same work is a program, and the application (4.9.27 to
 4.9.30) drives the same functions. The prototype, with the library's module name still to be
-chosen (question 1; `astrophoto` here):
+chosen (it goes with D.37; `astrophoto` here):
 
 ```python
 from astrophoto import background, calibrate, color, files, integration, register, stretch
@@ -346,9 +346,9 @@ in the table above, checked in CI.
 | Camera and mount control, scheduling | Acquisition, which PixInsight does not do either |
 | PixInsight's update and repository system | Baryon's packages (4.3) cover distribution |
 
-## Open questions for the chief designer
+## Questions the chief designer answered
 
-The plan assumes the recommended option of each; none blocks this plan's pull request.
+He answered all four on 2026-12-09, each with the option the study recommended.
 
 1. **Names. Answered by the chief designer on 2026-12-09:** Baryon's own descriptive names for
    the library's module, functions and arguments, with a transition table from each PixInsight
@@ -358,14 +358,15 @@ The plan assumes the recommended option of each; none blocks this plan's pull re
    D.37.
 2. **Machine-learning tools. Answered by the chief designer on 2026-12-09:** classical published
    methods now (4.9.18, 4.9.19, 4.9.20), and an open learned denoiser, deconvolver and star
-   remover later on the deep learning library (4.4), trained on data with a known licence.
+   remover later on the deep learning library (4.4), trained on data with a known licence
+   (idea I.86).
    Calling RC Astro's binaries is not planned: it would be interop with closed software.
 3. **Star catalogue data. Answered by the chief designer on 2026-12-09:** Gaia DR3, which
    plate solving and spectrophotometric colour calibration need, is distributed by ESA under
    CC BY-NC 3.0 IGO, a non-commercial licence, so it is not carried in the repository or the
    release. The library reads catalogue files the user downloads, and 4.9.14 and 4.9.15 each
    ship a how-to page for getting them, as the AstroBaryon name lookup does.
-4. **Validation against PixInsight.** Recommended: validate first against the methods and open
-   implementations, and add PixInsight's own outputs when someone with a PixInsight licence
-   records them, if its end-user licence allows that use. Not recommended: making PixInsight's
-   outputs the gate for every row, which ties progress to a licence and a person.
+4. **Validation. Answered by the chief designer on 2026-12-09:** validate first against the
+   published methods and open implementations, and add PixInsight's own outputs when someone
+   with a PixInsight licence records them, if its end-user licence allows that use. PixInsight's
+   output is never the gate for a row, so progress does not hang on one licence or one person.
