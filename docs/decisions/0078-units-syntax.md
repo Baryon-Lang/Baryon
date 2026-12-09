@@ -1,6 +1,6 @@
 # 0078. Units are written as AstroPy writes them, and the unit is part of the type
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-09
 Roadmap: D.36
 
@@ -148,8 +148,9 @@ read from files, both run-time forms for row 4.2.3.
 
 ## Decision
 
-Proposed, waiting for the chief designer: **option 1.** Until the chief designer answers, this
-record settles nothing. The full rule, if accepted:
+**Option 1.** The chief designer chose it on 2026-12-09 at 15:07 UTC (card 133, "AstroPy
+spelling, auto-convert same kind"). The card stated the whole rule below, so the answer
+approves it:
 
 1. **Values.** A quantity is a number times a unit, `5.0 * u.km`, or an array times a unit. Its
    type is `Quantity[T, unit]`, written `Quantity[unit]` when `T` is `f64`, as AstroPy's
@@ -191,4 +192,4 @@ record settles nothing. The full rule, if accepted:
   more work in row 3.35 than option 3 would be.
 - The parts of row 4.2.3.1 that no option changes can be built before the answer: the table of
   AstroPy's units and SI prefixes with their scales and kinds, kind algebra with rational
-  exponents, conversion factors, and the CODATA 2018 and IAU 2015 constants with their tests.
+  exponents, conversion factors, and the CODATA 2022 and IAU 2015 constants with their tests.
