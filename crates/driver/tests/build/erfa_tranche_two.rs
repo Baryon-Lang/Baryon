@@ -94,6 +94,12 @@ fn terrestrial_matrices_pass_erfa_tests() {
     .unwrap();
 }
 
+/// Star places in one call: the `*13` context builders and transformations, `atciq` and `atccq`.
+#[test]
+fn star_places_pass_erfa_tests() {
+    passes("erfa-places", include_str!("../fixtures/erfa/places.byn")).unwrap();
+}
+
 /// Julian dates as calendar dates with the fraction of the day rounded.
 #[test]
 fn rounded_calendar_dates_pass_erfa_tests() {
@@ -214,6 +220,34 @@ def main() -> Raises[None, ErfaError]:
         program,
         "(1996, 2, 11, 0)\n(1996, 2, 11, 0)\n\
          ERFA function \"jdcalf\" yielded 1 of \"date out of range\"\n",
+    )
+    .unwrap();
+}
+
+/// A UTC date before the leap-second table raises `ErfaError` with `pyerfa`'s message, named
+/// for the routine called, not the one inside it that failed.
+#[test]
+fn star_places_name_themselves_in_errors() {
+    let program = "\
+from erfa import ErfaError, atco13, atio13
+
+
+def main():
+    try:
+        atco13(2.71, 0.174, 0.0, 0.0, 0.0, 0.0, -1e10, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 1000.0,
+               10.0, 0.5, 0.55)
+    except ErfaError as error:
+        print(error.message)
+    try:
+        atio13(2.71, 0.174, -1e10, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 1000.0, 10.0, 0.5, 0.55)
+    except ErfaError as error:
+        print(error.message)
+";
+    prints(
+        "erfa-places-errors",
+        program,
+        "ERFA function \"atco13\" yielded 1 of \"unacceptable date\"\n\
+         ERFA function \"atio13\" yielded 1 of \"unacceptable date\"\n",
     )
     .unwrap();
 }

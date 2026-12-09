@@ -2,7 +2,8 @@
 ported from ERFA 2.0.1: the CIO locator s of IAU 2000 (`s00`, `s00a`, `s00b`) and of IAU 2006
 (`s06a`), the CIP coordinates with s (`xys00a`, `xys00b`, `xys06a`), the celestial-to-
 intermediate matrices of IAU 2000 (`c2i00a`, `c2i00b`, `c2ibpn`, `c2ixy`), and the equation of
-the origins of IAU 2006 (`eo06a`). Tranche 1 (row 3.31.1) holds `s06`, `c2ixys`, `c2i06a`,
+the origins of IAU 2006 (`eo06a`), and the one fundamental argument tranche 1 does not need,
+the mean longitude of Neptune (`fane03`). Tranche 1 (row 3.31.1) holds `s06`, `c2ixys`, `c2i06a`,
 `bpn2xy` and `eors`, which these build on.
 
 The CIO-based way from the GCRS to the Earth uses the celestial intermediate pole (CIP), whose
@@ -21,9 +22,9 @@ IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is i
 The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 """
 
-from math import cos, sin
+from math import cos, fmod, sin
 from erfa_arguments import fad03, fae03, faf03, fal03, falp03, faom03, fapa03, fave03
-from erfa_common import DAS2R, DJ00, DJC, Mat3, numbers
+from erfa_common import D2PI, DAS2R, DJ00, DJC, Mat3, numbers
 from erfa_iau2000 import pnm00a, pnm00b
 from erfa_precession import pnm06a
 from erfa_rotation import bpn2xy, c2ixys, eors, s06
@@ -38,6 +39,23 @@ def fundamental_arguments(t: f64) -> FundamentalArguments:
     return FundamentalArguments(
         fal03(t), falp03(t), faf03(t), fad03(t), faom03(t), fave03(t), fae03(t), fapa03(t)
     )
+
+
+def fane03(t: f64) -> f64:
+    """The mean longitude of Neptune at `t` TDB Julian centuries from J2000.0, in radians, as
+    ERFA's `eraFane03` gives it from the IERS Conventions 2003 (Souchay et al. 1999, in the form
+    of Simon et al. 1994). The other fundamental arguments, `fal03` to `fapa03`, are tranche
+    1's.
+
+    ```python
+    from erfa import fane03
+
+
+    def main():
+        print(f"{fane03(0.80):.12f}")  # 2.079343830860
+    ```
+    """
+    return fmod(5.311886287 + 3.8133035638 * t, D2PI)
 
 
 def fundamental_series(

@@ -68,6 +68,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "erfa_lunisolar",
     "erfa_nutation",
     "erfa_observed",
+    "erfa_places",
     "erfa_planetary",
     "erfa_precession",
     "erfa_projections",

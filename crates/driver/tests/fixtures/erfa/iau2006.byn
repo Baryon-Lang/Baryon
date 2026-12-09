@@ -1,13 +1,35 @@
-"""ERFA's tests of `pb06`, `pn06`, `pn06a`, `num06a`, `fw2xy` (roadmap 3.31.2), for `erfa`.
+"""ERFA's tests of `p06e`, `pb06`, `pn06`, `pn06a`, `num06a`, `fw2xy` (roadmap 3.31.2), for `erfa`.
 
 Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
 expected values and tolerances, translated by `generate_tranche_two.py`. A check that fails
 prints a line, as `t_erfa_c.c` does; `main` prints `done` at the end.
 """
 
-from erfa import ErfaError, fw2xy, num06a, pb06, pn06, pn06a
+from erfa import ErfaError, fw2xy, num06a, p06e, pb06, pn06, pn06a
 
 from check import viv, vvd
+
+
+def t_p06e() -> Raises[None, ErfaError]:
+    eps0, psia, oma, bpa, bqa, pia, bpia, epsa, chia, za, zetaa, thetaa, pa, gam, phi, psi = p06e(
+        2400000.5, 52541.0
+    )
+    vvd(eps0, 0.4090926006005828715, 1e-14, "eraP06e", "eps0")
+    vvd(psia, 0.6664369630191613431e-3, 1e-14, "eraP06e", "psia")
+    vvd(oma, 0.4090925973783255982, 1e-14, "eraP06e", "oma")
+    vvd(bpa, 0.5561149371265209445e-6, 1e-14, "eraP06e", "bpa")
+    vvd(bqa, -0.6191517193290621270e-5, 1e-14, "eraP06e", "bqa")
+    vvd(pia, 0.6216441751884382923e-5, 1e-14, "eraP06e", "pia")
+    vvd(bpia, 3.052014180023779882, 1e-14, "eraP06e", "bpia")
+    vvd(epsa, 0.4090864054922431688, 1e-14, "eraP06e", "epsa")
+    vvd(chia, 0.1387703379530915364e-5, 1e-14, "eraP06e", "chia")
+    vvd(za, 0.2921789846651790546e-3, 1e-14, "eraP06e", "za")
+    vvd(zetaa, 0.3178773290332009310e-3, 1e-14, "eraP06e", "zetaa")
+    vvd(thetaa, 0.2650932701657497181e-3, 1e-14, "eraP06e", "thetaa")
+    vvd(pa, 0.6651637681381016288e-3, 1e-14, "eraP06e", "pa")
+    vvd(gam, 0.1398077115963754987e-5, 1e-14, "eraP06e", "gam")
+    vvd(phi, 0.4090864090837462602, 1e-14, "eraP06e", "phi")
+    vvd(psi, 0.6664464807480920325e-3, 1e-14, "eraP06e", "psi")
 
 
 def t_pb06() -> Raises[None, ErfaError]:
@@ -145,6 +167,7 @@ def t_fw2xy() -> Raises[None, ErfaError]:
 
 
 def main() -> Raises[None, ErfaError]:
+    t_p06e()
     t_pb06()
     t_pn06()
     t_pn06a()

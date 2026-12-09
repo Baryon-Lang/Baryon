@@ -1,7 +1,8 @@
 """More of the IAU 2006 precession and IAU 2006/2000A nutation for `erfa` (roadmap 3.31.2),
 ported from ERFA 2.0.1: the bias, precession and nutation matrices `pn06` and `pn06a`, the
 nutation matrix `num06a`, the CIP coordinates of Fukushima-Williams angles `fw2xy`, and the
-equatorial precession angles `pb06`. The angles and matrices they build on, `pfw06`, `fw2m`,
+equatorial precession angles `pb06`, and every precession angle of the model at once, `p06e`.
+The angles and matrices they build on, `pfw06`, `fw2m`,
 `pmat06`, `obl06` and `nut06a`, are in tranche 1 (row 3.31.1).
 
 IAU 2006 is the precession of Capitaine, Wallace and Chapront (2003), written as the four
@@ -20,7 +21,7 @@ The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 """
 
 from math import atan2
-from erfa_common import DJM0, DJM00, Mat3
+from erfa_common import DAS2R, DJ00, DJC, DJM0, DJM00, Mat3
 from erfa_iau1980 import numat
 from erfa_nutation import nut06a
 from erfa_precession import fw2m, obl06, pfw06, pmat06
@@ -149,3 +150,62 @@ def pb06(date1: f64, date2: f64) -> tuple[f64, f64, f64]:
     x = r[1, 1]
     bzeta = -atan2(y, x) if x != 0.0 or y != 0.0 else 0.0
     return (bzeta, bz, btheta)
+
+
+def p06e(
+    date1: f64, date2: f64
+) -> tuple[f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64]:
+    """Every precession angle of the IAU 2006 model at the TT date `date1 + date2`, in radians,
+    as ERFA's `eraP06e`: `(eps0, psia, oma, bpa, bqa, pia, bpia, epsa, chia, za, zetaa, thetaa,
+    pa, gam, phi, psi)`. In order: the obliquity at J2000.0; Lieske's ψ_A, ω_A, P_A, Q_A, π_A
+    and Π_A; the mean obliquity ε_A; χ_A; the equatorial angles z_A, ζ_A and θ_A; the general
+    precession p_A; and the Fukushima-Williams angles γ̄, φ̄ and ψ̄ (without frame bias, unlike
+    `pfw06`'s).
+
+    ```python
+    from erfa import p06e
+
+
+    def main():
+        angles = p06e(2400000.5, 52541.0)
+        print(f"{angles[1]:.12e} {angles[12]:.12e}")  # 6.664369630192e-04 6.651637681381e-04
+    ```
+    """
+    t = ((date1 - DJ00) + date2) / DJC
+    eps0 = 84381.406 * DAS2R
+    psia = _horner(5038.481507, -1.0790069, -0.00114045, 0.000132851, -0.0000000951, t) * t * DAS2R
+    oma = (
+        eps0 + _horner(-0.025754, 0.0512623, -0.00772503, -0.000000467, 0.0000003337, t) * t * DAS2R
+    )
+    bpa = _horner(4.199094, 0.1939873, -0.00022466, -0.000000912, 0.0000000120, t) * t * DAS2R
+    bqa = _horner(-46.811015, 0.0510283, 0.00052413, -0.000000646, -0.0000000172, t) * t * DAS2R
+    pia = _horner(46.998973, -0.0334926, -0.00012559, 0.000000113, -0.0000000022, t) * t * DAS2R
+    bpia = (
+        629546.7936 + _horner(-867.95758, 0.157992, -0.0005371, -0.00004797, 0.000000072, t) * t
+    ) * DAS2R
+    epsa = obl06(date1, date2)
+    chia = _horner(10.556403, -2.3814292, -0.00121197, 0.000170663, -0.0000000560, t) * t * DAS2R
+    za = (
+        -2.650545 + _horner(2306.077181, 1.0927348, 0.01826837, -0.000028596, -0.0000002904, t) * t
+    ) * DAS2R
+    zetaa = (
+        2.650545 + _horner(2306.083227, 0.2988499, 0.01801828, -0.000005971, -0.0000003173, t) * t
+    ) * DAS2R
+    thetaa = (
+        _horner(2004.191903, -0.4294934, -0.04182264, -0.000007089, -0.0000001274, t) * t * DAS2R
+    )
+    pa = _horner(5028.796195, 1.1054348, 0.00007964, -0.000023857, -0.0000000383, t) * t * DAS2R
+    gam = _horner(10.556403, 0.4932044, -0.00031238, -0.000002788, 0.0000000260, t) * t * DAS2R
+    phi = eps0 + (
+        _horner(-46.811015, 0.0511269, 0.00053289, -0.000000440, -0.0000000176, t) * t * DAS2R
+    )
+    psi = _horner(5038.481507, 1.5584176, -0.00018522, -0.000026452, -0.0000000148, t) * t * DAS2R
+    return (
+        eps0, psia, oma, bpa, bqa, pia, bpia, epsa, chia, za, zetaa, thetaa, pa, gam, phi, psi
+    )
+
+
+def _horner(c0: f64, c1: f64, c2: f64, c3: f64, c4: f64, t: f64) -> f64:
+    """c0 + (c1 + (c2 + (c3 + c4 t) t) t) t, in the order ERFA writes `eraP06e`'s polynomials,
+    so the rounding is ERFA's."""
+    return c0 + (c1 + (c2 + (c3 + (c4) * t) * t) * t) * t

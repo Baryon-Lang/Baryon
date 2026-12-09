@@ -211,11 +211,14 @@ need. Dates are two-part TT Julian dates.
 | `pn06a(date1, date2)` | `(dpsi, deps, epsa, rb, rp, rbp, rn, rbpn)`: the same with IAU 2006/2000A nutation | `eraPn06a` |
 | `num06a(date1, date2)` | The IAU 2006/2000A nutation matrix | `eraNum06a` |
 | `fw2xy(gamb, phib, psi, eps)` | `(x, y)`: the CIP coordinates of four Fukushima-Williams angles | `eraFw2xy` |
+| `p06e(date1, date2)` | Every IAU 2006 precession angle at once, sixteen of them, from the J2000.0 obliquity to the Fukushima-Williams angles | `eraP06e` |
 | `pb06(date1, date2)` | `(bzeta, bz, btheta)`: the IAU 2006 precession, bias included, as the three angles of the IAU 1976 form | `eraPb06` |
 
 In the eight-part results, `epsa` is the mean obliquity of date, `rb` the frame bias (GCRS to
 mean J2000.0), `rp` the precession (mean J2000.0 to mean of date), `rbp` their product, `rn` the
-nutation (mean to true of date) and `rbpn` all three (GCRS to true of date).
+nutation (mean to true of date) and `rbpn` all three (GCRS to true of date). `fane03(t)`
+(`eraFane03`) is the mean longitude of Neptune at `t` TDB centuries from J2000.0, the one
+fundamental argument of the IERS Conventions 2003 that tranche 1 does not need.
 
 ```python
 from erfa import DR2AS, nut00a, nut00b
@@ -225,6 +228,53 @@ def main():
     dpsi_a, deps_a = nut00a(2400000.5, 53736.0)
     dpsi_b, deps_b = nut00b(2400000.5, 53736.0)
     print(f"{(dpsi_b - dpsi_a) * DR2AS * 1e3:.3f} mas")  # -0.339 mas: 2000B against 2000A
+```
+
+## Star places in one call
+
+Tranche 1 ports ERFA's astrometry as AstroPy uses it: a context builder (`apci13`, `apco13`,
+`apio`) puts everything that does not depend on the star into an `Astrom`, and a quick routine
+(`atciqz`, `aticq`, `atioq`, `atoiq`) applies it to one star. These are the rest: context
+builders for other observers, the quick routines with proper motion and parallax, and the `*13`
+routines that do both steps in one call, with the Earth from `epv00` and IAU 2006/2000A
+precession-nutation. One call is simplest for one star; for many stars at one instant, build
+the `Astrom` once and call the quick routine for each.
+
+| Routine | Result | ERFA |
+| --- | --- | --- |
+| `apcg13(date1, date2)` | The `Astrom` for a geocentric observer, ICRS to GCRS | `eraApcg13` |
+| `apcs13(date1, date2, pv)` | The `Astrom` for an observer at geocentric `pv` (metres, m/s), such as a spacecraft | `eraApcs13` |
+| `apio13(utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl)` | The `Astrom` for CIRS to observed places at a site and weather | `eraApio13` |
+| `aper(theta, astrom)`, `aper13(ut11, ut12, astrom)` | `astrom` with its local Earth rotation angle refreshed for a new time | `eraAper`, `eraAper13` |
+| `atciq(rc, dc, pr, pd, px, rv, astrom)` | `(ri, di)`: ICRS to CIRS with proper motion and parallax | `eraAtciq` |
+| `atccq(rc, dc, pr, pd, px, rv, astrom)` | `(ra, da)`: ICRS to astrometric, proper motion and parallax only | `eraAtccq` |
+| `atci13(rc, dc, pr, pd, px, rv, date1, date2)` | `(ri, di, eo)`: ICRS to CIRS in one call | `eraAtci13` |
+| `atic13(ri, di, date1, date2)` | `(rc, dc, eo)`: CIRS to ICRS in one call | `eraAtic13` |
+| `atcc13(rc, dc, pr, pd, px, rv, date1, date2)` | `(ra, da)`: ICRS to astrometric in one call | `eraAtcc13` |
+| `atco13(rc, dc, pr, pd, px, rv, utc1, ..., wl)` | `(aob, zob, hob, dob, rob, eo)`: ICRS to observed in one call | `eraAtco13` |
+| `atio13(ri, di, utc1, ..., wl)` | `(aob, zob, hob, dob, rob)`: CIRS to observed | `eraAtio13` |
+| `atoc13(type, ob1, ob2, utc1, ..., wl)`, `atoi13(...)` | `(rc, dc)` or `(ri, di)`: observed to ICRS or CIRS | `eraAtoc13`, `eraAtoi13` |
+
+The site is the longitude `elong`, geodetic latitude `phi` and height `hm` in metres on WGS84,
+with the polar motion `xp`, `yp`; the weather is pressure `phpa` in hPa, temperature `tc` in °C,
+relative humidity `rh` from 0 to 1 and wavelength `wl` in μm, as `refco` takes them. `dut1` is
+UT1 − UTC in seconds. An observed place is azimuth `aob` (north through east), zenith distance
+`zob`, hour angle `hob`, declination `dob` and CIO-based right ascension `rob`; `type` is `"R"`,
+`"H"` or `"A"` for which pair `ob1`, `ob2` is. **A UTC date the leap-second table cannot take**
+raises `ErfaError` naming the routine called, as `pyerfa` does; a dubious year gives the result
+without a warning for now. `pyerfa`'s `aper` changes `astrom` in place; this one returns the
+changed copy, since an `Astrom` is a value.
+
+```python
+from erfa import ErfaError, atco13
+
+
+def main() -> Raises[None, ErfaError]:
+    aob, zob, hob, dob, rob, eo = atco13(2.71, 0.174, 1e-5, 5e-6, 0.1, 55.0, 2456384.5,
+                                         0.969254051, 0.1550675, -0.527800806, -1.2345856,
+                                         2738.0, 2.47230737e-7, 1.82640464e-6, 731.0, 12.8,
+                                         0.59, 0.55)
+    print(f"{aob:.9f} {zob:.9f}")  # 0.092517745 1.407661405
 ```
 
 ## Earth rotation of IAU 2000 and 2006
