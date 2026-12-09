@@ -151,6 +151,8 @@ impl<'db> Body<'db> {
             self.show(value),
             self.show(other)
         );
-        self.lowerer.error(node, &message, "branches differ", None)
+        let reason = self.function_note(value, other);
+        self.lowerer
+            .error(node, &message, "branches differ", reason.as_deref())
     }
 }

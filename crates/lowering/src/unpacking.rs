@@ -72,6 +72,9 @@ impl<'db> Builder<'db> {
         if self.tree.kind(target) == syntax::SyntaxKind::Tuple {
             return self.unpack_place(target, &source, from);
         }
+        if self.is_dict_subscript(target) {
+            return self.dict_part_store(target, source, from);
+        }
         let Some((place, to)) = self.target(target) else {
             return;
         };

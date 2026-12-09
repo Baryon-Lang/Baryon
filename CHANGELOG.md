@@ -17,6 +17,12 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   arguments 1e-291 and 8e255 in one call, gave NaN or ∞, and some calls with one argument near
   1e300 never returned ([Special integrals](docs/reference/special-integrals-and-polynomials.md),
   roadmap 1.9.267).
+- Fixed: a list, a conditional expression or an argument that would hold two different
+  functions of one signature names them in a note, as `sq` and `cube`; the message showed the
+  same `Callable` type twice (roadmap 1.9.250).
+- Fixed: an unpacking assignment or a `for` loop that stores into a dict entry, as
+  `first, table["b"] = a, b`, adds a new key as `table["b"] = b` does; it panicked with "key
+  'b' is not in the dict" (roadmap 1.9.252).
 - Fixed: an unpacking assignment whose target's index or key raises, as
   `first, names[slot()] = a, b`, frees the values not yet stored; they leaked (roadmap 1.9.248).
 - Fixed: a value of `tuple[*Ts]`, such as the `args` of a generic callback runner, moves as

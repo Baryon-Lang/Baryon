@@ -123,7 +123,9 @@ impl<'db> Body<'db> {
                     self.show(ty)
                 );
                 let label = format!("type `{}`", self.show(ty));
-                self.lowerer.error(argument, &message, &label, None);
+                let reason = self.function_note(shown, ty);
+                self.lowerer
+                    .error(argument, &message, &label, reason.as_deref());
             }
         }
         for (&(file, name), binding) in names.iter().zip(&bindings) {
