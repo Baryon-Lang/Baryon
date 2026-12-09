@@ -12,6 +12,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a tree of `T | None` links of any shape is freed in a loop; one whose long branch was
   not its last link field, such as a left spine with a leaf on every right, overflowed the stack
   from 200,000 nodes ([Structs](docs/reference/structs.md), roadmap 1.9.279).
+- Fixed: `T | None` where a call fixes `T` to an optional, as `some(n)` with `n: i64 | None`
+  for `def some[T](x: Owned[T]) -> T | None`, is reported as not built yet. It held two levels
+  of `None`, so a `None` inside failed `is None`, `== None` and `case None` while printing as
+  `None`, and comparing two such values was an internal compiler error (roadmap 1.9.275).
 - Fixed: a `for` loop whose own target stores into the collection it goes over, as
   `for key, counts[key + 1] in counts.items()`, is refused as the same store in the body is; it
   built and saw its own additions, so the loop never ended (roadmap 1.9.274).

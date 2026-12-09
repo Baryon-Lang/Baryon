@@ -105,6 +105,14 @@ impl<'db> Types<'_, 'db> {
             | TypeKind::Standard(types::StandardType::File | types::StandardType::Hdf5Writer) => {
                 Ok("ptr".to_owned())
             }
+            // `T | None` with a call fixing `T` to an optional: the two levels would let a `None`
+            // inside fail `is None` while it prints as `None` (issue #973), so it is not built.
+            TypeKind::Optional(value) if matches!(value.kind(self.db), TypeKind::Optional(_)) => {
+                Err(Unsupported::new(format!(
+                    "an optional of an optional, made from `T | None` when a call fixes `T` to `{}`,",
+                    value.display(self.db)
+                )))
+            }
             TypeKind::Optional(_) if self.boxed(ty) => Ok("ptr".to_owned()),
             TypeKind::Optional(value) => Ok(format!("{{ {}, i1 }}", self.value(*value)?)),
             // The runtime's `Philox`: 11 words it reads and writes through a pointer.
