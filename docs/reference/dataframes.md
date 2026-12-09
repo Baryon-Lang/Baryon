@@ -121,6 +121,8 @@ the names of the schema's fields. The context names the type here too:
 `trades.to_csv("trades.csv")` writes a frame as such a file, with no index column.
 `DataFrame.read_parquet(path)` reads a frame from a [Parquet file](parquet-files.md) the same
 way, each field from the file's column of its name, and `trades.to_parquet(path)` writes one.
+`fits.getdata(path, ext)` reads a frame from a [FITS binary table](fits-tables.md), astronomy's
+catalogue format, where the context names a frame: `stars: DataFrame[Star] = fits.getdata(path)`.
 
 ## Columns
 

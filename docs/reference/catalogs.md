@@ -1,0 +1,183 @@
+# Star catalogs
+
+[What builds today](status.md#data-files) says which parts of this chapter the compiler builds
+into programs yet.
+
+AstroPy's `SkyCoord.from_name("Vega")` asks an online service where Vega is. AstroBaryon
+answers offline, from star catalogs the program points it at: a Hipparcos file, a Gaia
+extract, a survey's source list, or a table of one's own. The `astrobaryon.coordinates`
+module, AstroPy's `astropy.coordinates`, describes each catalog with a `Catalog`, a column map,
+and keeps them in a `Catalogs` value that looks names up
+([decision 0080](../decisions/0080-offline-catalog-lookup.md), roadmap 4.2.4.3). No catalog
+needs code of its own: a map of column names is enough.
+
+## Looking a name up
+
+With `hip_main.fits`, the Hipparcos catalogue as VizieR serves it (I/239), this program finds
+Vega by its Hipparcos number and by name in a second, smaller file:
+
+```python
+from astrobaryon.coordinates import Catalog, Catalogs, NameResolveError
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    catalogs = Catalogs()
+    catalogs.add(
+        Catalog(
+            "hip_main.fits",
+            names=["HIP"],
+            prefix="HIP",
+            ra="RAICRS",
+            dec="DEICRS",
+            pm_ra_cosdec="pmRA",
+            pm_dec="pmDE",
+            parallax="Plx",
+            epoch=1991.25,
+        )
+    )
+    catalogs.add(Catalog("bright.csv", names=["Name", "Bayer"], ra="RAdeg", dec="DEdeg"))
+    for name in ["HIP 91262", "hip091262", "alf Lyr", "M31"]:
+        try:
+            star = catalogs.lookup(name)
+            print(star.name, star.ra, star.dec, star.parallax)
+        except NameResolveError as error:
+            print(error.message)
+```
+
+- **`Catalogs()` starts empty**, and `catalogs.add(catalog)` adds one, searched after those
+  added before it. `catalogs.lookup(name)` gives the `CatalogEntry` of the first catalog that
+  holds the name.
+- **A file is read once.** The first lookup that reaches a catalog reads its file, only the
+  columns its map names, and builds a name index; every later lookup is a dictionary search.
+  Keep the `Catalogs` value and look names up through it, rather than building it again.
+- **A miss raises `NameResolveError`**, AstroPy's error class, whose `message` names every
+  catalog searched: `Unable to find coordinates for name 'M31' in hip_main.fits, bright.csv`.
+
+## Names
+
+Names are matched as astronomers write them:
+
+- case does not matter, and neither do spaces: `HIP 91262`, `hip91262` and `Hip 91262` are one
+  name;
+- the leading zeros of the name's last number do not matter: `M31`, `M 031` and `M031` are one
+  name, and `NGC 224` finds the `NGC0224` OpenNGC writes.
+
+The same rule is applied to every name in a catalog and to the name asked for. A name in two
+rows of one catalog is found in the first.
+
+The map's `names` are the columns that hold names; the first is the entry's own `name`.
+`prefix` is put before each value of the first one, for a catalog whose names are bare numbers,
+as Hipparcos's `HIP` column is: with `prefix="HIP"`, its `91262` is found as `HIP 91262`.
+`separator` splits a cell that holds several names, such as `Vega,alf Lyr`.
+
+## The column map
+
+| Keyword | What it names | Default |
+| --- | --- | --- |
+| `path` | The catalog file, the first argument | required |
+| `names` | The columns of names, a `list[str]` | required |
+| `ra`, `dec` | The columns of right ascension and declination | required |
+| `ra_unit` | `"deg"`, `"hourangle"` or `"rad"` | `"deg"` |
+| `dec_unit` | `"deg"` or `"rad"` | `"deg"` |
+| `format` | The file's format, by AstroPy's `Table.read` name, below | from the file's name |
+| `prefix`, `separator` | See [Names](#names) | none |
+| `pm_ra_cosdec`, `pm_dec` | The columns of proper motion, mas/yr, the first times cos(dec) as AstroPy's are | none |
+| `parallax` | The column of parallax, mas | none |
+| `distance` | The column of distance, pc | none |
+| `radial_velocity` | The column of radial velocity, km/s | none |
+| `epoch` | The epoch of every position, a Julian year such as `2016.0` | none |
+| `epoch_column` | The column of each row's epoch, a Julian year | none |
+| `hdu` | The HDU of a FITS table | the first table, as AstroPy chooses |
+| `col_names`, `col_starts`, `col_ends` | Fixed-width text: each column's name and its first and last character, 0-based | none |
+
+- **Columns are named by strings**, so any name a file holds can be mapped, `B-V` and
+  `e_RAdeg` included.
+- **A position in text is read as sexagesimal**, as AstroPy's `Angle` reads it: `06 45 08.9`,
+  `-16:42:58` or `6h45m08.9s`, in the column's unit, hours for `ra_unit="hourangle"`. A number
+  is read in the column's unit. Every position comes back in degrees.
+- **Units are strings for now.** Once units are checked when compiling (roadmap 4.2.3.1), the
+  same keywords take units.
+
+## Formats
+
+| `format` | The file | Told from |
+| --- | --- | --- |
+| `"ascii.csv"` | Text with a header row, fields separated by commas, as [CSV files](csv-files.md) | `.csv` |
+| `"ascii.tab"` | The same, fields separated by tabs | `.tsv`, `.tab` |
+| `"ascii.ecsv"` | AstroPy's ECSV: `#` header lines, then text with a header row, fields separated by the `delimiter` the header names, a space by default | `.ecsv` |
+| `"ascii.fixed_width_no_header"` | Lines with no header, each column the characters from its `col_starts` to its `col_ends` entry; blank lines and `#` lines are passed over | `col_starts` given |
+| `"parquet"` | A [Parquet file](parquet-files.md)'s columns of text, whole numbers or floats | `.parquet`, `.pq` |
+| `"fits"` | A [FITS binary table](fits-tables.md) | `.fits`, `.fit`, `.fts` |
+
+The CDS and VizieR describe fixed-width catalogs by byte ranges counted from 1, `Bytes 9-20`:
+`col_starts` takes each range's first byte less one, and `col_ends` its last less one.
+
+A column of whole numbers keeps every digit as a name, so a Gaia `source_id` of 19 digits is
+found exactly.
+
+## What a lookup gives
+
+A `CatalogEntry`, until `SkyCoord` (roadmap 4.2.4.2) builds a coordinate from it:
+
+| Field | Type | Holds |
+| --- | --- | --- |
+| `catalog` | `str` | the path of the catalog that held the name |
+| `name` | `str` | the entry's name, from the first name column, with the prefix |
+| `ra`, `dec` | `f64` | the position, degrees |
+| `pm_ra_cosdec`, `pm_dec` | `f64 \| None` | proper motion, mas/yr |
+| `parallax` | `f64 \| None` | mas |
+| `distance` | `f64 \| None` | pc |
+| `radial_velocity` | `f64 \| None` | km/s |
+| `epoch` | `f64 \| None` | the position's epoch, a Julian year: the row's, else the catalog's |
+
+A field is `None` when the map names no column for it or the row's cell is empty.
+
+## Errors
+
+`catalogs.lookup(name)` raises:
+
+| Error | When |
+| --- | --- |
+| `NameResolveError` | No catalog holds the name |
+| `OSError` | A catalog's file cannot be read, or is a damaged Parquet or FITS file |
+| `ValueError` | A map does not fit its file: a column the file lacks, a format that cannot be told, a unit not listed, a position that is not a number or an angle, or a matched row with no position; the message names the file, and the row where one is at fault |
+
+## The OpenNGC extract
+
+The repository's [`data/openngc`](../../data/openngc/README.md) folder holds `openngc.tsv`, the
+NGC, IC and Messier objects of [OpenNGC](https://github.com/mattiaverga/OpenNGC), each with the
+other names it goes by: its Messier, NGC and IC numbers, its common names and the names of its
+duplicate entries. It is under OpenNGC's own CC-BY-SA-4.0 licence, so it is not in the release
+archive ([decision 0085](../decisions/0085-data-folder-outside-the-release.md)): download it,
+then name its path.
+
+```python
+from astrobaryon.coordinates import Catalog, Catalogs
+
+catalogs = Catalogs()
+catalogs.add_openngc("data/openngc/openngc.tsv")
+catalogs.add(Catalog("hip.fits", names=["HIP"], prefix="HIP", ra="RAICRS", dec="DEICRS"))
+print(catalogs.lookup("M31").name)            # NGC0224, from OpenNGC
+print(catalogs.lookup("Andromeda Galaxy").ra) # 10.684792...
+print(catalogs.lookup("IC 11").name)          # NGC0281, which IC 11 duplicates
+```
+
+`add_openngc(path)` adds the extract with its column map; it is searched after every catalog
+added with `add`, whatever the order of the calls, so a catalog of your own always wins. A
+second call replaces the path. Its positions are OpenNGC's J2000 right ascension and
+declination, with no motion, parallax or epoch.
+
+## Cost
+
+A catalog's file is read on the first lookup that reaches it: the mapped columns, each in one
+pass, and a dictionary of every name's key to its row, kept with the columns for as long as
+the `Catalogs` value lives. Each later lookup costs one dictionary search for each catalog
+searched.
+
+## Not built yet
+
+`SkyCoord.from_name(name, catalogs=catalogs)`, which waits for `SkyCoord` (roadmap 4.2.4.2);
+catalogs named in the configuration file (roadmap 4.2.13.1), which will also name the OpenNGC
+extract's path; VOTable files; and units checked when compiling (roadmap
+4.2.3.1). A how-to page with the map for each big catalog, Hipparcos, Tycho-2, Gaia DR3, 2MASS,
+SDSS, the Yale Bright Star Catalogue and OpenNGC, comes with `from_name`.

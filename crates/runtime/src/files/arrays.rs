@@ -92,9 +92,13 @@ pub(crate) fn read<'a>(
         Some(bytes) => memory.copy_from_slice(&bytes[..memory.len()]),
         None => file.read_exact(memory).map_err(failed)?,
     }
-    for item in memory.chunks_exact_mut(element.size) {
-        for &at in element.bools {
-            item[at] = u8::from(item[at] != 0);
+    // Only an element with `bool`s needs a pass over the bytes; skipping it otherwise keeps a
+    // read of plain numbers to the copy from the file.
+    if !element.bools.is_empty() {
+        for item in memory.chunks_exact_mut(element.size) {
+            for &at in element.bools {
+                item[at] = u8::from(item[at] != 0);
+            }
         }
     }
     Ok(elements)

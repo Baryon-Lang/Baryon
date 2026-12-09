@@ -110,6 +110,7 @@ contributing to the compiler, or integrating one of its crates.
 | `deny.toml` | Dependency rules: allowed licenses and sources, advisories, duplicate crates |
 | `editors/` | Editor integrations; `editors/vscode/` is the VS Code extension |
 | `bench/` | Baseline physics kernels in C++ and Fortran, and `cargo kernels`, which times them |
+| `data/` | Third-party data to download and point Baryon at, each folder under its own license, never in a release; `data/openngc/` is the OpenNGC catalog extract ([decision 0085](docs/decisions/0085-data-folder-outside-the-release.md)) |
 | `docs/README.md` | Map of all documentation |
 | `docs/architecture.md` | Crate kinds and dependency rules |
 | `docs/brand/` | Baryon's logo |

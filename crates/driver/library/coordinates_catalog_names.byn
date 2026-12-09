@@ -1,0 +1,117 @@
+"""Catalog names and angles as people write them, in Baryon (roadmap 4.2.4.3, decision 0080).
+
+`<std>/astrobaryon.coordinates.byn` reads a catalog's names and positions with these
+functions; a program cannot import this file.
+
+- `catalog_key` turns a name into the key the name index holds, so `M31`, `m 31` and `M031`
+  are one name.
+- `catalog_angle` reads a right ascension or declination cell, a number or sexagesimal text,
+  as degrees.
+"""
+
+from math import nan, pi
+
+
+def catalog_key(name: str) -> str:
+    """The key of `name` in a catalog's name index: its letters in upper case, every space
+    dropped, and the leading zeros of its last run of digits dropped, one digit always kept,
+    so `"NGC 0224"` and `"ngc224"` give `"NGC224"`. The same rule is applied to the names a
+    catalog holds and to the name asked for, so two names match when they read the same to a
+    person.
+
+    The digits are found in the name's UTF-8 bytes, where a digit is one byte and no byte of
+    another character looks like one, so the key costs a few passes over the bytes and one
+    new text, which matters when a catalog of millions of names is indexed."""
+    plain = name.upper()
+    if " " in plain:
+        plain = plain.replace(" ", "")
+    if "\t" in plain:
+        plain = plain.replace("\t", "")
+    data = plain.encode()
+    end = len(data)
+    while end > 0 and not (data[end - 1] >= u8(48) and data[end - 1] <= u8(57)):
+        end -= 1
+    start = end
+    while start > 0 and data[start - 1] >= u8(48) and data[start - 1] <= u8(57):
+        start -= 1
+    first = start
+    while first < end - 1 and data[first] == u8(48):
+        first += 1
+    if first == start:
+        return plain
+    kept = Array.concatenate([data[:start], data[first:]])
+    try:
+        return kept.decode()
+    except ValueError:
+        # Only ASCII zeros were taken out of valid UTF-8, so the bytes still decode.
+        return plain
+
+
+def _number(text: str, what: str) -> Raises[float, ValueError]:
+    """The number `text` holds, or a `ValueError` naming `what` it was to be."""
+    try:
+        return float(text)
+    except ValueError:
+        raise ValueError(f"'{text}' is not a number, as a {what} must be")
+
+
+def catalog_number(text: str, what: str) -> Raises[float, ValueError]:
+    """The number a text cell holds, NaN when it is empty, or a `ValueError` naming `what` it
+    was to be."""
+    cell = text.strip()
+    if cell == "":
+        return nan
+    return _number(cell, what)
+
+
+def _sexagesimal(text: str, what: str) -> Raises[float, ValueError]:
+    """The value of sexagesimal text, `"06 45 08.9"`, `"-16:42:58"` or `"6h45m08.9s"`: its
+    first part plus its second over 60 plus its third over 3600, with the sign written before
+    the first, in the unit of the first part."""
+    cell = text.strip()
+    negative = cell.startswith("-")
+    if negative or cell.startswith("+"):
+        cell = cell[1:].copy()
+    spaced = ""
+    for c in cell:
+        if c == ":" or c == "h" or c == "d" or c == "m" or c == "s" or c == "'" or c == '"':
+            spaced = spaced + " "
+        else:
+            spaced = spaced + c
+    parts = spaced.split()
+    if len(parts) < 1 or len(parts) > 3:
+        raise ValueError(f"'{text}' is not an angle, as a {what} must be")
+    value = 0.0
+    scale = 1.0
+    for part in parts:
+        value += _number(part, what) / scale
+        scale *= 60.0
+    return -value if negative else value
+
+
+def catalog_angle(text: str, unit: str, what: str) -> Raises[float, ValueError]:
+    """The angle in degrees that the text cell `text` holds in `unit`, `"deg"`,
+    `"hourangle"` or `"rad"`: a number, or sexagesimal text when it has more than one part.
+    NaN when the cell is empty."""
+    cell = text.strip()
+    if cell == "":
+        return nan
+    value = 0.0
+    parted = False
+    for c in cell:
+        if c == " " or c == ":" or c == "h" or c == "d" or c == "m" or c == "'" or c == '"':
+            parted = True
+    try:
+        value = _sexagesimal(cell, what) if parted else _number(cell, what)
+    except ValueError:
+        raise ValueError(f"'{cell}' is not an angle, as a {what} must be")
+    return catalog_degrees(value, unit)
+
+
+def catalog_degrees(value: float, unit: str) -> float:
+    """`value`, an angle in `unit`, `"deg"`, `"hourangle"` or `"rad"`, in degrees."""
+    if unit == "hourangle":
+        return value * 15.0
+    if unit == "rad":
+        return value * 180.0 / pi
+    return value

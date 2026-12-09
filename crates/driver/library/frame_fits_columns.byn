@@ -1,0 +1,306 @@
+"""FITS binary tables: the columns of a table as arrays of the types a program's schema names,
+in Baryon (roadmap 4.2.5.1, decision 0079).
+
+For `fits.getdata(path, ext)` read into a `DataFrame`, the compiler calls `fits_table_read`
+once, which reads the planned columns from the file, then one function for each column, by the
+type of the column's field: `fits_table_f64` for a field of `f64`, and `fits_table_optional_f64`
+for one of `f64 | None`, which gives the values and the validity bitmap as the frame stores
+them. The functions for floats are here, with what all of them share; those for whole numbers,
+`bool` and `str` are in `<std>/frame_fits_whole.byn`. A program cannot import this file. Every
+column function takes the plan `fits_table_plan` of `<std>/frame_fits.byn` gave, the position
+of the column among the planned ones, the file's path, what `fits_table_read` gave, from which
+it takes its column, and the column's name, and raises `ValueError` when the column does not
+hold what the field reads. Each declares `OSError` too, as `fits_table_read` raises it when the
+file cannot be read, because the compiler hands every one's error to the `getdata` call as it
+is, so each must raise the call's own type.
+
+A field's type says what the table's column may hold, by its `TFORM` type code:
+
+- a float reads `E` and `D`, and the whole numbers `B`, `I`, `J` and `K`, with `TSCAL` and
+  `TZERO` applied, `TZERO + TSCAL * stored`, as AstroPy applies them; an `f32` reads `E`, `B`
+  and `I` alone, since a `D`, a `J` or a `K` does not fit one;
+- a whole number reads `B`, `I`, `J` and `K` with no scaling, or with a whole `TZERO` alone,
+  each value checked against the field's range; that is how a table stores unsigned numbers,
+  `I` with `TZERO = 32768` for a `u16`, and a signed byte, `B` with `TZERO = -128`. A `K`
+  column with `TZERO = 2**63` holds `u64`s, and only a `u64` field reads it;
+- a `bool` reads `L`, whose bytes are `T`, `F`, or 0 for a missing value, and `X` of one bit;
+- a `str` reads `A`: the bytes up to the first 0 byte, without the spaces at their end, as
+  AstroPy reads them, which must be UTF-8 text.
+
+A value is missing where a whole number equals the column's `TNULL`, where an `L` byte is 0,
+where a float is NaN and where a text is empty, as AstroPy's `Table.read` masks them. A
+missing value is `None` in a field that may be `None`. In one that may not, it is NaN in a
+float, an empty text in a `str`, and a `ValueError` anywhere else.
+
+Cost: `fits_table_read` reads the table's rows once, in chunks of about 256 KiB, and copies
+every planned column out of each chunk, so a table bigger than memory is never held whole. A
+`D` or an `E` column lands straight in its array; the bytes of any other column are kept until
+its function makes its values from them.
+"""
+
+from frame_fits import fits_codes
+from math import isnan, nan
+
+
+def fits_at(plan: list[int], column: int, item: int) -> int:
+    """The number `item` of the column `column` of `plan`, as `<std>/frame_fits.byn` lays the
+    ten numbers of each column out."""
+    return plan[4 + 10 * column + item]
+
+
+# The columns of a table as `fits_table_read` gives them, for the column functions to take:
+# the values of the `D` columns, then those of the `E` columns, then the bytes of every other
+# column in the machine's order. Each list holds its columns last to first, so the function of
+# each column, called in order, takes its own off the end of its list with `pop`, which moves
+# it out instead of copying it.
+FitsRead = tuple[list[Array[f64, 1]], list[Array[f32, 1]], list[Array[u8, 1]]]
+
+
+def fits_table_read(plan: list[int], path: str) -> Raises[FitsRead, OSError | ValueError]:
+    """Reads the columns `plan` names from the table of the file `path`, in one pass over the
+    table's rows: a chunk of rows at a time, each chunk read from the file once and every
+    planned column copied out of it, its bytes turned from big-endian as they are copied. A
+    `D` or an `E` column lands straight in an array of `f64` or `f32`, so its bytes are never
+    held apart from its values."""
+    rows = plan[0]
+    doubles: list[Array[f64, 1]] = []
+    singles: list[Array[f32, 1]] = []
+    others: list[Array[u8, 1]] = []
+    slots = Array.zeros(plan[3], i64)
+    for column in range(plan[3] - 1, -1, -1):
+        code = fits_code(plan, column)
+        if code == "D":
+            slots[column] = len(doubles)
+            doubles.append(Array.zeros(rows, f64))
+        elif code == "E":
+            slots[column] = len(singles)
+            singles.append(Array.zeros(rows, f32))
+        else:
+            slots[column] = len(others)
+            others.append(Array.zeros(rows * fits_at(plan, column, 3), u8))
+    first = 0
+    while first < rows:
+        count = _chunk_rows(plan, first)
+        chunk = Array.fromfile(path, u8, count=count * plan[1], offset=plan[2] + first * plan[1])
+        for column in range(plan[3]):
+            # The column's bytes in this chunk, copied out of the chunk seen as rows: read
+            # backwards within each value to turn a number from big-endian, which costs
+            # nothing beyond the copy.
+            code = fits_code(plan, column)
+            place = fits_at(plan, column, 2)
+            width = fits_at(plan, column, 3)
+            cells = Array.zeros(count * width, u8)
+            if width == 0:
+                continue
+            if code == "D" or code == "E" or code == "I" or code == "J" or code == "K":
+                cells.reshape(count, width)[:, ::-1] = chunk.reshape(count, plan[1])[
+                    :, place : place + width
+                ]
+            else:
+                cells.reshape(count, width)[:, :] = chunk.reshape(count, plan[1])[
+                    :, place : place + width
+                ]
+            slot = slots[column]
+            if code == "D":
+                doubles[slot][first : first + count] = Array.frombuffer(cells, f64)
+            elif code == "E":
+                singles[slot][first : first + count] = Array.frombuffer(cells, f32)
+            else:
+                others[slot][first * width : (first + count) * width] = cells
+        first += count
+    return (doubles, singles, others)
+
+
+def _chunk_rows(plan: list[int], first: int) -> int:
+    """How many rows the chunk starting at row `first` holds: as many as fit in 256 KiB, at
+    least one, and no more than are left. A chunk that size stays in the processor's cache
+    while its columns are copied out: it measured faster than chunks of 1 MiB and more."""
+    rows = plan[0]
+    row = plan[1]
+    step = 262144 // row if row > 0 and row < 262144 else 1
+    return rows - first if rows - first < step else step
+
+
+def fits_bitmap(missing: Array[bool, 1]) -> Array[u8, 1]:
+    """The validity bitmap of a column whose missing values `missing` marks: a bit for each
+    row, lowest bit first, 1 where the value is there, as a frame stores one."""
+    rows = len(missing)
+    valid = Array.zeros((rows + 7) // 8, u8)
+    for row in range(rows):
+        if not missing[row]:
+            valid[row >> 3] = valid[row >> 3] | (u8(1) << u8(row & 7))
+    return valid
+
+
+def fits_code(plan: list[int], column: int) -> str:
+    """The type code of the column `column` of `plan`, such as `"D"`."""
+    return fits_codes()[fits_at(plan, column, 0)].copy()
+
+
+def fits_refused(plan: list[int], column: int, path: str, name: str, kind: str) -> ValueError:
+    """The error for a column whose type code a field of the type `kind` does not read."""
+    code = fits_code(plan, column)
+    words = [
+        "logical values",
+        "bits",
+        "bytes",
+        "16-bit whole numbers",
+        "32-bit whole numbers",
+        "64-bit whole numbers",
+        "text",
+        "32-bit floats",
+        "64-bit floats",
+    ]
+    held = f"{words[fits_at(plan, column, 0)]} (type code {code})"
+    if code == "K" and fits_at(plan, column, 6) == 2:
+        held = "u64 values (type code K with TZERO = 2**63)"
+    elif fits_at(plan, column, 6) == 3:
+        held = f"{held} scaled by TSCAL and TZERO to numbers that need not be whole"
+    message = f"{path}: the column '{name}' holds {held}"
+    return ValueError(f"{message}, which a column of {kind} does not read")
+
+
+def fits_missing(path: str, name: str, missing: Array[bool, 1]) -> Raises[None, ValueError]:
+    """Raises `ValueError` for the first row `missing` marks, in a column whose type has no
+    `None`."""
+    for row in range(len(missing)):
+        if missing[row]:
+            where = f"{path}: column '{name}', row {row + 1}"
+            raise ValueError(where + ": the value is missing, and the column's type has no None")
+
+
+def fits_stored(plan: list[int], column: int, read: InOut[FitsRead]) -> Array[i64, 1]:
+    """The stored whole numbers of the `B`, `I`, `J` or `K` column `column`, as `i64`, taken
+    from `read`."""
+    code = fits_code(plan, column)
+    raw = read[2].pop()
+    if code == "B":
+        return raw.astype(i64)
+    if code == "I":
+        return Array.frombuffer(raw, i16).astype(i64)
+    if code == "J":
+        return Array.frombuffer(raw, i32).astype(i64)
+    return Array.frombuffer(raw, i64)
+
+
+def fits_nulls(plan: list[int], column: int, stored: Array[i64, 1]) -> Array[bool, 1]:
+    """Which of the `stored` whole numbers equal the column's `TNULL`."""
+    missing = Array.fill((len(stored),), False)
+    if fits_at(plan, column, 4) == 1:
+        null = fits_at(plan, column, 5)
+        for row in range(len(stored)):
+            missing[row] = stored[row] == null
+    return missing
+
+
+def _scale(plan: list[int], column: int) -> tuple[float, float]:
+    """The `TSCAL` and `TZERO` of the column `column`, from their bits in `plan`."""
+    bits = Array.fill((2,), 0)
+    bits[0] = fits_at(plan, column, 8)
+    bits[1] = fits_at(plan, column, 9)
+    pair = Array.frombuffer(bits.tobytes(), f64)
+    return (pair[0], pair[1])
+
+
+def _floats(
+    plan: list[int],
+    column: int,
+    path: str,
+    read: InOut[FitsRead],
+    name: str,
+    kind: str,
+    missing: InOut[Array[bool, 1]],
+    masked: bool,
+) -> Raises[Array[f64, 1], OSError | ValueError]:
+    """The column as `f64`s for a field of the float type `kind`, `TSCAL` and `TZERO`
+    applied, with NaN under a missing value, and, when `masked`, in `missing` which values
+    are missing: a NaN, or a whole number equal to `TNULL`. An unscaled float keeps every bit
+    the file holds, a NaN's included."""
+    code = fits_code(plan, column)
+    narrow = kind == "f32"
+    if code == "D" and not narrow:
+        values = read[0].pop()
+    elif code == "E":
+        values = read[1].pop().astype(f64)
+    elif code == "B" or code == "I" or ((code == "J" or code == "K") and not narrow):
+        stored = fits_stored(plan, column, read)
+        values = stored.astype(f64)
+        if code == "K" and fits_at(plan, column, 6) == 2:
+            # TZERO = 2**63 makes a u64 of the stored i64: its top bit flipped.
+            top = u64(9223372036854775807) + u64(1)
+            values = (Array.frombuffer(stored.tobytes(), u64) ^ top).astype(f64)
+        nulls = fits_nulls(plan, column, stored)
+        for row in range(len(values)):
+            if nulls[row]:
+                values[row] = nan
+    else:
+        raise fits_refused(plan, column, path, name, kind)
+    if fits_at(plan, column, 6) != 0 and not (code == "K" and fits_at(plan, column, 6) == 2):
+        scaling = _scale(plan, column)
+        values = scaling[1] + scaling[0] * values
+    if masked:
+        missing = _nans(values)
+    return values
+
+
+def _nans(values: Array[f64, 1]) -> Array[bool, 1]:
+    """Which of `values` are NaN."""
+    missing = Array.fill((len(values),), False)
+    for row in range(len(values)):
+        missing[row] = isnan(values[row])
+    return missing
+
+
+def _narrow(
+    plan: list[int],
+    column: int,
+    path: str,
+    read: InOut[FitsRead],
+    name: str,
+    missing: InOut[Array[bool, 1]],
+    masked: bool,
+) -> Raises[Array[f32, 1], OSError | ValueError]:
+    """The column as `f32`s for a field of `f32`, as `_floats` reads it: an unscaled `E`
+    column straight from its bytes, any other through `f64`, which holds every `f32` exactly."""
+    if fits_code(plan, column) != "E" or fits_at(plan, column, 6) != 0:
+        return _floats(plan, column, path, read, name, "f32", missing, masked).astype(f32)
+    values = read[1].pop()
+    if masked:
+        missing = Array.fill((len(values),), False)
+        for row in range(len(values)):
+            missing[row] = isnan(f64(values[row]))
+    return values
+
+
+def fits_table_f64(
+    plan: list[int], column: int, path: str, read: InOut[FitsRead], name: str
+) -> Raises[Array[f64, 1], OSError | ValueError]:
+    """The column for a field of `f64`; a missing value is NaN, as AstroPy reads one."""
+    missing = Array.fill((0,), False)
+    return _floats(plan, column, path, read, name, "f64", missing, False)
+
+
+def fits_table_optional_f64(
+    plan: list[int], column: int, path: str, read: InOut[FitsRead], name: str
+) -> Raises[tuple[Array[f64, 1], Array[u8, 1]], OSError | ValueError]:
+    """The column for a field of `f64 | None`: its values and its validity bitmap."""
+    missing = Array.fill((0,), False)
+    values = _floats(plan, column, path, read, name, "f64", missing, True)
+    return (values, fits_bitmap(missing))
+
+
+def fits_table_f32(
+    plan: list[int], column: int, path: str, read: InOut[FitsRead], name: str
+) -> Raises[Array[f32, 1], OSError | ValueError]:
+    """The column for a field of `f32`; a missing value is NaN."""
+    missing = Array.fill((0,), False)
+    return _narrow(plan, column, path, read, name, missing, False)
+
+
+def fits_table_optional_f32(
+    plan: list[int], column: int, path: str, read: InOut[FitsRead], name: str
+) -> Raises[tuple[Array[f32, 1], Array[u8, 1]], OSError | ValueError]:
+    """The column for a field of `f32 | None`: its values and its validity bitmap."""
+    missing = Array.fill((0,), False)
+    values = _narrow(plan, column, path, read, name, missing, True)
+    return (values, fits_bitmap(missing))

@@ -5,7 +5,8 @@
 //! - `fits.getheader(filename, ext)` writes the HDU's cards straight into the `Header`'s one
 //!   field, a `list[str]`. An `ext` left out is 0, the primary HDU.
 //! - `fits.getdata(filename, ext)` passes the path and the HDU; the element type and rank are
-//!   the destination's.
+//!   the destination's. Where the destination is a `DataFrame`, the checker recorded the call
+//!   as `fits.table`, a binary table that the `fits_table` module reads (decision 0079).
 //! - `fits.writeto(filename, data, header, overwrite)` borrows the array and the header's
 //!   cards; an `overwrite` left out is `False`, and a header left out passes no cards, which
 //!   tells the runtime to write `AstroPy`'s `EXTEND` card.
@@ -31,6 +32,9 @@ impl Builder<'_> {
         node: NodeId,
     ) {
         let int = self.int_type();
+        if let ("fits.table", &[Some(path), ext]) = (name, arguments) {
+            return self.frame_read_fits(place, path, ext, node);
+        }
         let (method, given, place) = match (name, arguments) {
             ("fits.getheader" | "fits.getdata", &[Some(path), ext]) => {
                 let path = self.text_argument(path);
