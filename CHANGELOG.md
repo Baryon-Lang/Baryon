@@ -9,6 +9,11 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Added: a struct's `__init__` may raise. `def __init__(self, ...) -> Raises[None, E]` makes
+  calling the class raise `E`, caught or passed on as any raising call is, so `Latitude(91.0)`
+  can be refused without a panic. A raise part way builds nothing: the fields already set are
+  dropped and `__del__` does not run ([`__init__`](docs/reference/structs.md#__init__),
+  decision 0068, amendment of 2026-12-09, roadmap 1.7.28).
 - Added: units of measure checked when the program is compiled. `5.0 * u.km` is a quantity
   and `Quantity[u.km / u.s]` its type, as AstroPy writes them; units multiply and divide,
   quantities of one kind add and compare, a different kind is a compile error, and a quantity

@@ -36,7 +36,11 @@ pub(crate) fn is_initializer(
         && tree
             .child(function, Role::Name)
             .is_some_and(|name| tree.text(name, text) == "__init__")
-        && matches!(signature.returns.kind(db), TypeKind::Struct(_))
+        && match signature.returns.kind(db) {
+            // A constructor that raises returns `Raises[Self, E]` (the 0068 amendment).
+            TypeKind::Fallible { value, .. } => matches!(value.kind(db), TypeKind::Struct(_)),
+            kind => matches!(kind, TypeKind::Struct(_)),
+        }
 }
 
 /// The `Name` node of the first parameter of `function`, `self` in a method.

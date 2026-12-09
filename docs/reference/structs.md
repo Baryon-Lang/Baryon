@@ -162,8 +162,11 @@ print(line.slope, line.offset, line.side)   # 2.0 1.0 right
   `return self` are errors, because the struct is not whole until `__init__` ends. Compute what
   a method would give from the arguments first. Moving a field back out, `kept = self.points`,
   is an error too; keep a copy with `.copy()`.
-- It returns nothing. `return` takes no value, and a return type other than `None` is an
-  error. A bad argument panics, as an `assert` does.
+- It returns nothing: `return` takes no value. A bad argument panics, as an `assert` does, or
+  raises: `def __init__(self, d: f64) -> Raises[None, OutOfRange]` makes calling the class
+  raise `OutOfRange`, handled as any raising call is
+  ([decision 0068](../decisions/0068-struct-init.md#amendment-2026-12-09-a-constructor-may-raise)).
+  A raise part way builds nothing: the fields set are dropped once and `__del__` does not run.
 - Its parameters are passed as any function's are: a `str`, list or array argument is
   borrowed, so keeping it in a field needs `name.copy()` or the parameter written
   `Owned[str]`.
