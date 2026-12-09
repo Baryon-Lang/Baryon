@@ -54,15 +54,15 @@ class Buffered(Struct):
 - **The method is `def __del__(self: InOut[Self])`**, returning `None`, or `Raises[None, E]`
   when it can fail. `self` is the whole value, still owning every field. Any other signature is
   an error that shows this one.
-- **It runs exactly once for each value, where the value is dropped:** at the end of the
-  function that owns it, on every path out, `return` and `raise` included; when the variable,
-  field or element holding it is given a new value; at the end of the statement that made a
-  temporary; and when what holds it, a list, dict, tuple, optional, union or struct, is dropped.
-  A value that is moved runs it once, where its last owner drops it. A value being built when
-  a call inside it raises is dropped too: in `d = {"a": make(1), "b": risky(2)}`, the dict and
-  the first value are dropped, each once, and `d` keeps what it held.
-- **It runs first, then the fields are dropped**, in the order they are declared, each running
-  its own `__del__` if its class has one. An outer value is finished before what it holds.
+- **It runs exactly once for each value, where the value is dropped:** at the end of the function
+  that owns it, last declared first, on every path out, `return` and `raise` included; at the end of
+  the `except E as e:` block that caught it, where Python deletes `e`; when the variable, field or
+  element holding it gets a new value; at the end of the statement that made a temporary; and when
+  what holds it, a list, dict, tuple, optional, union or struct, is dropped. A moved value runs it
+  once, where its last owner drops it. A value being built when a call in it raises is dropped too:
+  in `d = {"a": make(1), "b": risky(2)}`, the dict and the first value are dropped, each once, and
+  `d` keeps what it held.
+- **It runs first, then the fields are dropped**, in declared order, as are list and tuple items.
 - **An error that escapes it panics.** A drop cannot raise, since it may come at the end of a
   function that raises nothing, so the program prints the error as an uncaught error is
   printed, then stops:

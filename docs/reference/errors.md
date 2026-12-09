@@ -101,7 +101,8 @@ def main():
 - The name `as` binds belongs to its `except` block, as in Python, which deletes it when the block
   ends. Each `except` of a `try` can use the same name, `except ValueError as error:` and
   `except ConvergenceError as error:`, each with its own type, and the name is not defined after
-  the block. Unlike Python, a variable of the same name outside the block keeps its value.
+  the block. Unlike Python, a variable of the same name outside the block keeps its value. The
+  error is dropped when the block ends, so its `__del__` runs there, unless the block moved it.
 - A bare `raise` inside an `except` block raises the caught error again, so the function must
   declare it in its `Raises` or a `try` around the block must handle it. When the block names the
   error, `except E as e:`, a bare `raise` moves `e` as `raise e` does, so after the block moved
