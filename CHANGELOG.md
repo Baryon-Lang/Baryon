@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a `for` loop whose own target stores into the collection it goes over, as
+  `for key, counts[key + 1] in counts.items()`, is refused as the same store in the body is; it
+  built and saw its own additions, so the loop never ended (roadmap 1.9.274).
 - Fixed: `ber`, `bei`, `berp` and `beip` overflowed to an infinity of the wrong sign at some x
   from about 7e15, such as `ber(1e18)`, which was +∞ where it is −∞
   ([Kelvin functions](docs/reference/special-bessel-functions.md#kelvin-functions), roadmap

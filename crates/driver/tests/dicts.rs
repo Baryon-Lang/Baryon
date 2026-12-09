@@ -273,3 +273,66 @@ error: expected `i64`, found `f64`
    |                                        ^^^ the dict's values are `i64`"#
     );
 }
+
+/// A `for` loop's own target that stores into the dict the loop goes over, as
+/// `for key, counts[key + 1] in counts.items()`, is refused as the same store in the body is
+/// (issue #972): it built and saw its own additions, so the loop never ended. A target that
+/// stores into another dict is fine.
+#[test]
+fn a_loop_target_cannot_change_the_dict_it_goes_over() {
+    let program = r"
+class Holder(Struct):
+    table: dict[i64, i64]
+
+
+def main():
+    seen = {1: 10, 2: 20}
+    for seen[0] in seen:
+        pass
+    counts = {1: 1}
+    for key, counts[key + 1] in counts.items():
+        pass
+    h = Holder({1: 2})
+    for k, h.table[k] in h.table.items():
+        pass
+    other = {1: 1}
+    for k, other[k] in counts.items():
+        pass
+    print(other)
+";
+    assert_eq!(check_one(program), LOOP_TARGETS);
+}
+
+/// What [`a_loop_target_cannot_change_the_dict_it_goes_over`] reports.
+const LOOP_TARGETS: &str = r"error: `seen` cannot be changed while a loop goes over it
+ --> main.byn:7:9
+  |
+7 |     for seen[0] in seen:
+  |         ^^^^^^^ changed here
+ ::: main.byn:7:20
+  |
+7 |     for seen[0] in seen:
+  |                    ---- the loop goes over `seen` here
+  = note: loop over a copy instead: `for k in seen.copy():`
+
+error: `counts` cannot be changed while a loop goes over it
+  --> main.byn:10:14
+   |
+10 |     for key, counts[key + 1] in counts.items():
+   |              ^^^^^^^^^^^^^^^ changed here
+  ::: main.byn:10:33
+   |
+10 |     for key, counts[key + 1] in counts.items():
+   |                                 ------ the loop goes over `counts` here
+   = note: loop over a copy instead: `for k in counts.copy():`
+
+error: `h.table` cannot be changed while a loop goes over it
+  --> main.byn:13:12
+   |
+13 |     for k, h.table[k] in h.table.items():
+   |            ^^^^^^^^^^ changed here
+  ::: main.byn:13:26
+   |
+13 |     for k, h.table[k] in h.table.items():
+   |                          ------- the loop goes over `h.table` here
+   = note: loop over a copy instead: `for k in h.table.copy():`";
