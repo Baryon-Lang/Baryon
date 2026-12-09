@@ -55,6 +55,20 @@ def joined(group: str, name: str) -> str:
     return f"{group}/{name}"
 
 
+def normal(group: str, name: str) -> str:
+    """The path h5py opens for `name` in the group at `group`, as `joined` gives it
+    but written the one way the file's lines write it: an empty part, as in `g//x` or `g/`,
+    and a `.` part are left out, as HDF5 leaves them out. An empty `name` stays empty, which
+    names nothing: h5py says no object's name is empty, even the root's."""
+    if name == "":
+        return ""
+    parts: list[str] = []
+    for part in joined(group, name).split("/"):
+        if part != "" and part != ".":
+            parts.append(part.copy())
+    return "/" + "/".join(parts)
+
+
 def last_slash(path: str) -> int:
     """The position of the last `/` in `path`, -1 when it has none."""
     last = -1
@@ -76,7 +90,9 @@ def parent(path: str) -> str:
 def object_line(lines: list[str], path: str) -> Raises[str, KeyError]:
     """The `G` or `D` line of the object at `path`, or h5py's `KeyError`: `object 'x' doesn't
     exist` when its group is there, `component not found` when a group on the way is not, and
-    the reason a dangling link at `path` cannot be opened."""
+    the reason a dangling link at `path` cannot be opened. An empty `path` names nothing."""
+    if path == "":
+        raise missing("name parameter cannot be an empty string")
     for line in lines:
         if (line.startswith("G\t") or line.startswith("D\t")) and field(line, 1) == path:
             return line.copy()
