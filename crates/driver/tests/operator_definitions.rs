@@ -25,7 +25,7 @@ fn check(text: &str) -> String {
 /// Two `__add__` for the same operand type, and a method that is no operator defined twice.
 #[test]
 fn one_definition_per_operand_type() {
-    let program = r#"
+    let program = r"
 class V(Struct):
     xs: list[f64]
 
@@ -44,10 +44,10 @@ class V(Struct):
 
 def main():
     pass
-"#;
+";
     assert_eq!(
         check(program.strip_prefix('\n').unwrap_or(program)),
-        r#"error: `V` defines `__add__` twice for a `V` operand
+        r"error: `V` defines `__add__` twice for a `V` operand
  --> main.byn:7:9
   |
 7 |     def __add__(self, other: V) -> V:
@@ -67,14 +67,14 @@ error: `norm` is defined twice in `V`
    |
 10 |     def norm(self) -> f64:
    |         ---- first here
-   = note: only an operator method such as `__add__` may be defined more than once, once for each type of its other operand (record 0081)"#
+   = note: only an operator method such as `__add__` may be defined more than once, once for each type of its other operand (record 0081)"
     );
 }
 
 /// Definitions for `W` and `f64` operands are both kept; an integer literal takes the `f64` one.
 #[test]
 fn definitions_for_different_operands_check() {
-    let program = r#"
+    let program = r"
 class W(Struct, Copy):
     x: f64
 
@@ -91,7 +91,7 @@ def main():
     c = b - 1
     c -= 0.5
     print(c.x)
-"#;
+";
     assert_eq!(check(program.strip_prefix('\n').unwrap_or(program)), "");
 }
 
@@ -99,7 +99,7 @@ def main():
 /// defined twice cannot be called by name yet.
 #[test]
 fn fallback_on_a_computed_index_and_calls_by_name() {
-    let program = r#"
+    let program = r"
 class W(Struct, Copy):
     x: f64
 
@@ -119,10 +119,10 @@ def main():
     ws[pick()] -= W(1.0)
     ws[0] -= 1.0
     h = ws[0].__sub__(1.0)
-"#;
+";
     assert_eq!(
         check(program.strip_prefix('\n').unwrap_or(program)),
-        r#"error: `-=` on a struct at a computed index is not built yet without an in-place method
+        r"error: `-=` on a struct at a computed index is not built yet without an in-place method
   --> main.byn:17:5
    |
 17 |     ws[pick()] -= W(1.0)
@@ -134,6 +134,6 @@ error: calling `__sub__` by name is not built yet for a class that defines it mo
    |
 19 |     h = ws[0].__sub__(1.0)
    |         ^^^^^^^^^^^^^^^^^^ not built yet
-   = note: write the operator instead, which picks the method by its operand's type"#
+   = note: write the operator instead, which picks the method by its operand's type"
     );
 }

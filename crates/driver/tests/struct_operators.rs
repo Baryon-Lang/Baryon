@@ -26,7 +26,7 @@ fn check(text: &str) -> String {
 /// reflected form that were looked for, once each side that is a struct.
 #[test]
 fn a_missing_method_names_both_forms() {
-    let program = r#"
+    let program = r"
 class V(Struct):
     xs: list[f64]
 
@@ -38,10 +38,10 @@ def main():
     d = a + 1.0
     e = 1.0 + a
     a @= b
-"#;
+";
     assert_eq!(
         check(program.strip_prefix('\n').unwrap_or(program)),
-        r#"error: `-` cannot combine `V` and `V`
+        r"error: `-` cannot combine `V` and `V`
  --> main.byn:8:9
   |
 8 |     c = a - b
@@ -67,14 +67,14 @@ error: `@` cannot combine `V` and `V`
    |
 11 |     a @= b
    |     ^^^^^^ no such operation
-   = note: `V` defines no `__matmul__` that takes `V`, and `V` defines no `__rmatmul__` that takes `V`"#
+   = note: `V` defines no `__matmul__` that takes `V`, and `V` defines no `__rmatmul__` that takes `V`"
     );
 }
 
 /// Comparisons and unary operators name the one method each looks for; `not` has no method.
 #[test]
 fn a_missing_comparison_or_unary_method_is_named() {
-    let program = r#"
+    let program = r"
 class V(Struct):
     xs: list[f64]
 
@@ -86,10 +86,10 @@ def main():
     print(a > 1.0)
     print(not a)
     k = ~a
-"#;
+";
     assert_eq!(
         check(program.strip_prefix('\n').unwrap_or(program)),
-        r#"error: `==` cannot compare `V` and `V`
+        r"error: `==` cannot compare `V` and `V`
  --> main.byn:8:12
   |
 8 |     print(a == b)
@@ -114,7 +114,7 @@ error: `~` does not apply to `V`
    |
 11 |     k = ~a
    |         ^^ no such operation
-   = note: `V` defines no `__invert__`"#
+   = note: `V` defines no `__invert__`"
     );
 }
 
@@ -149,7 +149,7 @@ def main():
 /// `-=` uses it.
 #[test]
 fn an_in_place_method_returns_nothing() {
-    let program = r#"
+    let program = r"
 class V(Struct):
     xs: list[f64]
 
@@ -161,10 +161,10 @@ def main():
     a = V([1.0])
     b = V([2.0])
     a -= b
-"#;
+";
     assert_eq!(
         check(program.strip_prefix('\n').unwrap_or(program)),
-        r#"error: `self` is borrowed from the caller as `InOut`, so it cannot be moved
+        r"error: `self` is borrowed from the caller as `InOut`, so it cannot be moved
  --> main.byn:5:16
   |
 5 |         return self
@@ -176,7 +176,7 @@ error: an in-place operator method returns nothing: `__isub__`
    |
 11 |     a -= b
    |     ^^^^^^ returns a value
-   = note: it changes `self` where it is, through `self: InOut[Self]`, so Python's `return self` is left out"#
+   = note: it changes `self` where it is, through `self: InOut[Self]`, so Python's `return self` is left out"
     );
 }
 
@@ -184,7 +184,7 @@ error: an in-place operator method returns nothing: `__isub__`
 /// the other operand.
 #[test]
 fn in_place_changes_need_a_changeable_target() {
-    let program = r#"
+    let program = r"
 class V(Struct):
     xs: list[f64]
 
@@ -199,10 +199,10 @@ def frozen(v: V, w: V):
 def main():
     a = V([1.0])
     a += a
-"#;
+";
     assert_eq!(
         check(program.strip_prefix('\n').unwrap_or(program)),
-        r#"error: `v` is a read-only parameter, so it cannot be changed
+        r"error: `v` is a read-only parameter, so it cannot be changed
  --> main.byn:9:5
   |
 9 |     v += w
@@ -218,7 +218,7 @@ error: `a` is changed by this call and also passed to it
    |
 14 |     a += a
    |     - `a` is passed as `InOut`
-   = note: a value this call changes cannot also be read through another argument; pass a copy: `a.copy()`"#
+   = note: a value this call changes cannot also be read through another argument; pass a copy: `a.copy()`"
     );
 }
 
@@ -226,7 +226,7 @@ error: `a` is changed by this call and also passed to it
 /// operand and a wrong parameter count each get one error.
 #[test]
 fn forms_not_built_yet_say_so() {
-    let program = r#"
+    let program = r"
 class V(Struct):
     xs: list[f64]
 
@@ -250,10 +250,10 @@ def main():
     print(a <= b)
     c = a * V([3.0])
     d = -a
-"#;
+";
     assert_eq!(
         check(program.strip_prefix('\n').unwrap_or(program)),
-        r#"error: a chain of comparisons with a struct in it is not built yet
+        r"error: a chain of comparisons with a struct in it is not built yet
   --> main.byn:20:11
    |
 20 |     print(a < b < a)
@@ -277,6 +277,6 @@ error: `__neg__` takes `self` and nothing else
   --> main.byn:23:9
    |
 23 |     d = -a
-   |         ^^ wrong parameters"#
+   |         ^^ wrong parameters"
     );
 }

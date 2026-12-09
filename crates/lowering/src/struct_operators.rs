@@ -10,7 +10,7 @@
 
 use crate::builder::Builder;
 use mir::{Operand, Place, Rvalue, UnaryOperator};
-use syntax::{NodeId, Operator, Role};
+use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Callee, Type, TypeKind};
 
 impl<'db> Builder<'db> {
@@ -18,6 +18,26 @@ impl<'db> Builder<'db> {
     /// `node` as a call of a struct's operator method.
     pub(crate) fn is_operator_call(&self, node: NodeId) -> bool {
         self.operator_method(node).is_some()
+    }
+
+    /// Whether `node` is an operator or a comparison that calls a struct's operator method.
+    pub(crate) fn is_struct_operator(&self, node: NodeId) -> bool {
+        match self.tree.kind(node) {
+            SyntaxKind::BinaryOperation | SyntaxKind::UnaryOperation => self.is_operator_call(node),
+            SyntaxKind::Compare => self.is_struct_comparison(node),
+            _ => false,
+        }
+    }
+
+    /// Writes the operator or comparison `node`, which [`Self::is_struct_operator`] holds
+    /// for, to `place`. An operator on a struct is a call of its method (decision 0081),
+    /// whatever it gives, so it comes before the forms chosen by the result's type.
+    pub(crate) fn struct_operator(&mut self, place: Place, node: NodeId) {
+        if self.tree.kind(node) == SyntaxKind::Compare {
+            self.compare(&place, node);
+        } else {
+            self.call(place, node);
+        }
     }
 
     /// Whether any link of the comparison chain `node` is a struct's operator method.
