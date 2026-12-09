@@ -199,12 +199,11 @@ and `print` writes the whole structure, as a dataclass's `repr` does. A chain of
 as safely as one of three. The chain may go through any of the struct's own fields, in turn or
 not, through structs that hold each other, `A.b: B | None` and `B.a: A | None`, through any
 number of types, or through a struct held by value or a tuple on the way, such as `rest:
-tuple[int, Tup | None]`. A tree of `T | None` fields, such as a node with `left` and `right`,
-takes one stack frame to drop only at a node with more than one child, for each child but its
-last. Nesting through a `list` or a `dict` takes one stack frame per level to drop, and `print`
-takes one per level of any structure, a chain of links too: a few hundred thousand levels can
-overflow the stack, where a few thousand are fine. Python's `repr` stops at about a thousand
-levels with `RecursionError`.
+tuple[int, Tup | None]`. A tree of `T | None` fields, such as a node with `left` and `right`, is
+freed in a loop too, whatever its shape. Nesting through a `list` or a `dict` takes one stack
+frame per level to drop, and `print` takes one per level of any structure, a chain of links too:
+a few hundred thousand levels can overflow the stack, where a few thousand are fine. Python's
+`repr` stops at about a thousand levels with `RecursionError`.
 
 A struct cannot hold itself by value, as a field, a tuple's item, a `Fixed` array's element or
 a union's member: it would contain a whole copy of itself, which contains another, without end.

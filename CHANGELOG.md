@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a tree of `T | None` links of any shape is freed in a loop; one whose long branch was
+  not its last link field, such as a left spine with a leaf on every right, overflowed the stack
+  from 200,000 nodes ([Structs](docs/reference/structs.md), roadmap 1.9.279).
 - Fixed: a chain of `T | None` links that switches field or cycle at every link, such as a
   binary search tree filled low, high, low, high, or that cycles through five or more struct
   types, is freed in a loop; it overflowed the stack from 100,000 to 300,000 links

@@ -164,8 +164,9 @@ def main():
 ";
 
 /// A tree drops each node's `__del__` before its children's, left before right, as Python
-/// runs them, and every node is freed once under Valgrind: only a node with two children takes
-/// a stack frame, for the child that is not its last (roadmap 1.9.254).
+/// runs them, and every node is freed once under Valgrind (roadmap 1.9.254). So does a tree
+/// whose left spine has a leaf on every right, which keeps more children waiting than the
+/// worklist holds on the stack, so it moves to the heap and grows (roadmap 1.9.279).
 #[test]
 fn trees_and_alternating_chains_drop_in_order() {
     let directory = package("holding-itself-tree", &[("main.byn", TREE)]).unwrap();
@@ -176,7 +177,8 @@ fn trees_and_alternating_chains_drop_in_order() {
     assert_eq!(ran.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "built\ndel 0\ndel 1\ndel 3\ndel 4\ndel 2\ndel 5\n"
+        "built\ndel 0\ndel 1\ndel 3\ndel 4\ndel 2\ndel 5\ndel 300\ndel 200\ndel 100\ndel 0\ndel -100\n\
+         del -200\ndel -300\nspine\ndel 6\n"
     );
 }
 
@@ -191,16 +193,34 @@ class Node(Struct):
         print(f\"del {self.key}\")
 
 
+class Spine(Struct):
+    key: int
+    left: Spine | None
+    right: Spine | None
+
+    def __del__(self: InOut[Self]):
+        if self.key % 100 == 0:
+            print(f\"del {self.key}\")
+
+
 def main():
     tree = Node(0, Node(1, Node(3, None, None), Node(4, None, None)), Node(2, None, Node(5, None, None)))
     print(\"built\")
+    tree = Node(6, None, None)
+    root = Spine(0, None, None)
+    for i in range(1, 301):
+        root = Spine(i, root, Spine(-i, None, None))
+    root = Spine(1, None, None)
+    print(\"spine\")
 ";
 
 /// Chains that switch link field or cycle at every link, and a cycle through five types, drop
 /// in a loop at a million links: a tree filled low, high, low, high, which takes its `left`
 /// and its `right` in turn, two cycles back to one struct taken in turn, and a cycle through
 /// five struct types. Before, each overflowed the stack from 100,000 to 300,000 links in a
-/// debug build (roadmap 1.9.254). Not under Valgrind, as for the test below.
+/// debug build (roadmap 1.9.254). So does a tree whose left spine has a leaf on every right,
+/// which overflowed from 200,000 nodes (roadmap 1.9.279). Not under Valgrind, as for the test
+/// below.
 #[test]
 fn a_million_links_that_switch_path_are_dropped_in_a_loop() {
     let directory = package("holding-itself-switching", &[("main.byn", SWITCHING)]).unwrap();
@@ -211,7 +231,7 @@ fn a_million_links_that_switch_path_are_dropped_in_a_loop() {
     assert_eq!(ran.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "999999\n999999\n999999\n"
+        "999999\n999999\n999999\n999999\n"
     );
 }
 
@@ -277,6 +297,10 @@ def main():
     for i in range(1, 1000000):
         t = T0(i, T1(T2(T3(T4(t)))))
     print(t.key)
+    spine = Node(0, None, None)
+    for i in range(1, 1000000):
+        spine = Node(i, spine, Node(-i, None, None))
+    print(spine.key)
 ";
 
 /// A linked list of a million links, and one whose links have `__del__`, are freed at the end
