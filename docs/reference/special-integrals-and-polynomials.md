@@ -224,6 +224,11 @@ The integrals are held to 8 ULP of the mpmath value, and `ellipj` to 128 ULP, at
 of `elliptic_functions.txt`. Each of sn, cn and dn is measured against the larger of its value
 and 1, since all three come from the sine and cosine of the amplitude.
 
+Near x = y = −p with `p` far below z, the principal value of R_J is ill-conditioned: there
+`elliprj(1e-90, 3.0, 1e-90, -1e-90)` is −30.1, while `elliprj(1e-90, 3.0, 2e-90, -1e-90)` is
+1.2e89. The result there has the error that rounding the inputs alone causes, about 1e74 at
+this point and 5e-13 relative at 1e-4, as SciPy's does (a current limit, roadmap 1.9.267).
+
 ### At the ends
 
 As SciPy gives: `ellipk(1.0)` is ∞, `ellipe(1.0)` is 1, and both are NaN above 1. At m = −∞,
