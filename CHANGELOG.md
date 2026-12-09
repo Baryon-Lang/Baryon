@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a tree of `T | None` links of any shape is freed in a loop; one whose long branch was
+  not its last link field, such as a left spine with a leaf on every right, overflowed the stack
+  from 200,000 nodes ([Structs](docs/reference/structs.md), roadmap 1.9.279).
 - Fixed: `T | None` where a call fixes `T` to an optional, as `some(n)` with `n: i64 | None`
   for `def some[T](x: Owned[T]) -> T | None`, is reported as not built yet. It held two levels
   of `None`, so a `None` inside failed `is None`, `== None` and `case None` while printing as
