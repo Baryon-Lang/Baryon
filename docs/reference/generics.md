@@ -47,9 +47,9 @@ from the arguments:
   union's repeats do not matter: `show(None)` for `def show[T](x: T | None)` builds.
 - **`T | None` with `T` an optional is not built yet.** A call such as `some(n)` with
   `n: i64 | None`, for `def some[T](x: Owned[T]) -> T | None`, would hold two levels of
-  `None`, so the build reports it at each function that holds one (issue #973). A parameter
-  written `x: T | None` takes the type inside as `T`, so `is_missing(n)` for
-  `def is_missing[T](x: T | None) -> bool` builds.
+  `None`, so the build reports it at each function that holds one (issue #973; roadmap 1.7.20
+  flattens it). A parameter written `x: T | None` takes the type inside as `T`, so
+  `is_missing(n)` for `def is_missing[T](x: T | None) -> bool` builds.
 
 A generic function's body is compiled once for all its type arguments, so for now it cannot
 show four kinds of value whose text the library writes: a frame, an array with missing values,
