@@ -18,11 +18,12 @@ The plan `fits_table_plan` gives is a list of whole numbers:
 
 - four to start: the rows of the table, the bytes of a row, where the table's data starts in
   the file, and the columns wanted;
-- ten for each wanted column: its type code as its position in `fits_codes()` (8 for `D`), its repeat
-  count, where its bytes start in a row, how many bytes it takes, 1 when `TNULL` is set and
-  then its value, how it is scaled (0 not at all, 1 by a whole `TZERO` alone, which is in the
-  next number, 2 by `TZERO = 2**63` on a `K` column, which stores a `u64`, and 3 by any other
-  `TSCAL` and `TZERO`), and the bits of `TSCAL` and of `TZERO` as `f64`s.
+- ten for each wanted column: its type code as its position in `fits_codes()` (8 for
+  `D`), its repeat count, where its bytes start in a row, how many bytes it takes, 1 when
+  `TNULL` is set and then its value, how it is scaled (0 not at all, 1 by a whole `TZERO`
+  alone, which is in the next number, 2 by `TZERO = 2**63` on a `K` column, which stores a
+  `u64`, and 3 by any other `TSCAL` and `TZERO`), and the bits of `TSCAL` and of `TZERO` as
+  `f64`s.
 
 Cost: only the headers are read here, one block of 2,880 bytes at a time, and the headers of
 the HDUs before the table to find where it starts; no data is read.
@@ -135,7 +136,8 @@ def _data_bytes(cards: list[str], primary: bool, path: str) -> Raises[int, OSErr
     if axes > 0:
         count = 1
         first = 1
-        if primary and _whole(cards, "NAXIS1", 0, path) == 0 and _plain(_value(cards, "GROUPS")) == "T":
+        groups = _plain(_value(cards, "GROUPS")) == "T"
+        if primary and groups and _whole(cards, "NAXIS1", 0, path) == 0:
             first = 2
         for axis in range(first, axes + 1):
             count *= _whole(cards, f"NAXIS{axis}", 0, path)
@@ -224,7 +226,8 @@ def _refused(code: str, repeat: int, cards: list[str], number: int, path: str) -
         return "complex numbers, which a frame's column does not hold yet"
     if code == "A":
         shape = _text(_value(cards, f"TDIM{number}"))
-        if shape != "" and not shape.startswith(f"({repeat})") and not shape.startswith(f"({repeat},"):
+        one = shape.startswith(f"({repeat})") or shape.startswith(f"({repeat},")
+        if shape != "" and not one:
             return f"an array of strings, shaped {shape}, and a frame's column holds one string"
         return ""
     if repeat != 1:
@@ -342,7 +345,7 @@ def _columns(
         plan.append(places[column])
         plan.append(_width(code, repeats[column]))
         null = _value(cards, f"TNULL{number}")
-        if null != "" and code != "A" and code != "L" and code != "X" and code != "E" and code != "D":
+        if null != "" and "BIJK".find(code) >= 0:
             plan.append(1)
             plan.append(_whole(cards, f"TNULL{number}", 0, path))
         else:

@@ -171,7 +171,8 @@ def _floats(
         values = stored.astype(f64)
         if code == "K" and fits_at(plan, column, 6) == 2:
             # TZERO = 2**63 makes a u64 of the stored i64: its top bit flipped.
-            values = (Array.frombuffer(stored.tobytes(), u64) ^ (u64(9223372036854775807) + u64(1))).astype(f64)
+            top = u64(9223372036854775807) + u64(1)
+            values = (Array.frombuffer(stored.tobytes(), u64) ^ top).astype(f64)
         nulls = fits_nulls(plan, column, stored)
         for row in range(len(values)):
             if nulls[row]:

@@ -156,15 +156,9 @@ def main() -> Raises[None, OSError | ValueError]:
     );
 }
 
-/// A table the program's frame cannot hold is an error that names the column and says why: a
-/// vector, a complex number, a variable-length array, an array of strings or a bit field in a
-/// column, an HDU that is an image or is not there, a missing value or a value out of range
-/// where the field's type cannot hold it, a scaled column or a `u64` column read as whole
-/// numbers, a `D` column read as `f32`, text read as a float, a column the table lacks, and a
-/// file that is not FITS.
-#[test]
-fn tables_unlike_the_program_are_errors() {
-    let program = r#"
+/// The program of [`tables_unlike_the_program_are_errors`]: one function for each table that
+/// does not fit, each called in turn and its error printed.
+const ERRORS: &str = r#"
 import fits
 
 
@@ -334,7 +328,16 @@ def main() -> None:
         except OSError as error:
             print("OSError:", error.strerror)
 "#;
-    let (output, _) = run("fits_tables_errors", program).unwrap();
+
+/// A table the program's frame cannot hold is an error that names the column and says why: a
+/// vector, a complex number, a variable-length array, an array of strings or a bit field in a
+/// column, an HDU that is an image or is not there, a missing value or a value out of range
+/// where the field's type cannot hold it, a scaled column or a `u64` column read as whole
+/// numbers, a `D` column read as `f32`, text read as a float, a column the table lacks, and a
+/// file that is not FITS.
+#[test]
+fn tables_unlike_the_program_are_errors() {
+    let (output, _) = run("fits_tables_errors", ERRORS).unwrap();
     assert!(output.status.success(), "{output:?}");
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),

@@ -44,7 +44,8 @@ def _wholes(
             stored[row] = 0
             continue
         value = stored[row]
-        past = (offset > 0 and value > greatest - offset) or (offset < 0 and value < -greatest - 1 - offset)
+        above = offset > 0 and value > greatest - offset
+        past = above or (offset < 0 and value < -greatest - 1 - offset)
         if not past:
             value = value + offset
         if past or value < limits[0] or value > limits[1]:
@@ -195,7 +196,8 @@ def fits_table_i64(
 ) -> Raises[Array[i64, 1], OSError | ValueError]:
     """The column for a field of `i64`; a missing value is a `ValueError`."""
     missing = Array.fill((0,), False)
-    values = _wholes(plan, column, path, name, "i64", (-9223372036854775807 - 1, 9223372036854775807), missing)
+    limits = (-9223372036854775807 - 1, 9223372036854775807)
+    values = _wholes(plan, column, path, name, "i64", limits, missing)
     fits_missing(path, name, missing)
     return values.astype(i64)
 
@@ -205,7 +207,8 @@ def fits_table_optional_i64(
 ) -> Raises[tuple[Array[i64, 1], Array[u8, 1]], OSError | ValueError]:
     """The column for a field of `i64 | None`: its values and its validity bitmap."""
     missing = Array.fill((0,), False)
-    values = _wholes(plan, column, path, name, "i64", (-9223372036854775807 - 1, 9223372036854775807), missing)
+    limits = (-9223372036854775807 - 1, 9223372036854775807)
+    values = _wholes(plan, column, path, name, "i64", limits, missing)
     return (values.astype(i64), fits_bitmap(missing))
 
 def fits_table_u8(
