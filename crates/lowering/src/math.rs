@@ -157,6 +157,14 @@ impl<'db> Builder<'db> {
         Operand::Copy(Place::from(logarithm))
     }
 
+    /// The `i64` type, of indices and lengths.
+    pub(crate) fn int_type(&self) -> Type<'db> {
+        Type::new(
+            self.db,
+            TypeKind::Primitive(Primitive::Integer(types::Integer::I64)),
+        )
+    }
+
     /// `f64`, the type an integer converts to before a `math` function.
     pub(crate) fn float_type(&self) -> Type<'db> {
         Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)))

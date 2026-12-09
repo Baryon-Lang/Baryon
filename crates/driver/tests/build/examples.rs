@@ -381,3 +381,22 @@ back at the start exactly: False
     )
     .unwrap();
 }
+
+/// The units example prints what the same program prints in `AstroPy` 8.0.3: a period in
+/// millions of years from kiloparsecs and kilometres per second, a ratio whose units cancel,
+/// and an array of periods (roadmap 3.35).
+#[test]
+fn galactic_year_builds_and_runs() {
+    prints(
+        "example-galactic-year",
+        include_str!("../../../../docs/examples/galactic_year.byn"),
+        "\
+one galactic year: 216.2 Myr
+orbits since the Sun formed: 21.1
+distance travelled: 1089 kpc
+[ 52.73519074 105.47038147 216.21428202 421.88152589] Myr
+longest: 421.8815258876717 Myr at 16.0 kpc
+",
+    )
+    .unwrap();
+}

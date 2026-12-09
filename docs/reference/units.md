@@ -1,0 +1,135 @@
+# Units of measure
+
+A number can carry a unit of measure, such as kilometres or seconds, in its type. A number with
+a unit is a *quantity*. The compiler checks every unit when it checks the program, so adding a
+distance to a time does not compile, and then removes them: the compiled program holds plain
+numbers and costs what plain numbers cost
+([decision 0059](../decisions/0059-units-compile-time-first.md),
+[decision 0078](../decisions/0078-units-syntax.md)). Units are written as AstroPy writes them,
+and a quantity prints as AstroPy prints it.
+
+```python
+import units as u           # the package's own units.byn; see "Defining units" below
+
+
+def travel_time(distance: Quantity[u.pc], speed: Quantity[u.km / u.s]) -> Quantity[u.Myr]:
+    return distance / speed             # pc s / km: a time, converted to Myr on return
+
+
+def main():
+    d = 8.2 * u.kpc                     # Quantity[f64, kpc]
+    v = 220.0 * u.km / u.s
+    t = travel_time(d, v)               # kpc becomes pc at the call: one multiply
+    print(t)                            # 36.44498280810214 Myr
+    print(d.to(u.pc), d.value, d.unit)  # 8200.0 pc 8.2 kpc
+    print(1.0 * u.km + 1.0 * u.m)       # 1.001 km
+    e = d + v                           # compile error: `km / s` and `kpc` are different kinds
+```
+
+The worked example is [`galactic_year.byn`](../examples/galactic_year.byn).
+
+## Quantities and their types
+
+`number * unit` makes a quantity: `5.0 * u.km`, `x * u.km / u.s`, or an array times a unit,
+`Array([1.0, 2.0]) * u.m`. An integer becomes a float, as in AstroPy: `5 * u.km` is `5.0 km`.
+
+The type is written `Quantity[unit]` for an `f64`, or `Quantity[T, unit]` for another float type
+or an array of floats: `Quantity[u.km / u.s]`, `Quantity[f32, u.K]`,
+`Quantity[Array[f64, 1], u.m]`. The unit in a type is a constant expression: unit constants
+combined with `*`, `/` and `**`.
+
+A quantity keeps the unit it was given, as in AstroPy: `8.2 * u.kpc` stores `8.2`, not a number
+of metres, so `.value` and `print` show what the program wrote.
+
+## What units allow
+
+| Operation | Rule |
+| --- | --- |
+| `a * b`, `a / b` | Units multiply and divide. The same unit cancels, `km / km`; two units of one kind stay as written, `km / m`, until the quantity is converted |
+| `a ** n` | The power is a number the compiler knows, a literal or a `Final`: a whole number or a simple fraction such as `0.5` |
+| `a + b`, `a - b`, comparisons | Both sides are the same kind of unit. The right side is converted to the left side's unit: `1.0 * u.km + 1.0 * u.m` is `1.001 km` |
+| `a += b`, `a -= b`, `xs[i] = b` | The value is converted to the target's unit |
+| `-a`, `+a`, `abs(a)` | Keep the unit |
+| A number and a quantity | `*` and `/` only. `d + 1.0` is a compile error: one side has no unit |
+
+Two units are the same *kind* when they reduce to the same base units: kilometres and parsecs
+are both lengths, and `pc / (km / s)` is a time. A different kind is always a compile error, and
+the message says what each unit reduces to.
+
+## Where a unit is converted for you
+
+Where the program names a unit in a type, a quantity of the same kind is converted to it
+(decision 0078, point 4):
+
+- a parameter: `travel_time(d, v)` above converts `d` from kiloparsecs to parsecs;
+- a return type: `return distance / speed` converts to `Myr`;
+- a struct's field: `Star(8.2 * u.kpc)` with `distance: Quantity[u.pc]` stores `8200.0`;
+- an annotation: `span: Quantity[u.m] = 3.0 * u.km` stores `3000.0`.
+
+Each conversion is one multiply by a constant the compiler computes. For an array it is one
+pass over the array, folded into the loop that uses the result where there is one. AstroPy's
+`@u.quantity_input` checks the kind of unit and does not convert; a Baryon function receives
+its parameter in the unit it names.
+
+A variable without an annotation keeps the unit it first held. `d = 2.0 * u.km` then
+`d = 500.0 * u.m` is a compile error; write `d = (500.0 * u.m).to(u.km)`.
+
+## Members of a quantity
+
+| Member | Gives |
+| --- | --- |
+| `q.to(unit)` | The quantity in another unit of the same kind |
+| `q.to_value(unit)` | Its number in that unit, without a unit |
+| `q.value` | Its number in its own unit. For an array, a copy of the numbers |
+| `q.unit` | Its unit, which prints as its name: `km / s` |
+
+A quantity that stores an array also has the array's indexing and slices, `len`, a `for` loop
+over its elements, `shape`, `size`, and the methods whose result is in the array's unit: `sum`,
+`mean`, `min`, `max`, `std`, `cumsum`, `copy` and `reshape`. `argmin` and `argmax` give plain
+integers. `value` and `unit` cannot be assigned.
+
+`print` and an f-string write a quantity as its number, a space and its unit, and a format
+specification applies to the number: `f"{v:.1f}"` is `220.0 km / s`.
+
+## Defining units
+
+A unit is a module-level constant made by `def_unit`:
+
+```python
+m: Final = def_unit("m")                        # a base unit: the name alone
+s: Final = def_unit("s")
+km: Final = def_unit("km", 1000.0 * m)          # any other unit says what it stands for
+h: Final = def_unit("h", 3600.0 * s)
+knot: Final = def_unit("knot", 1852.0 * m / h)
+```
+
+The base units are the ones AstroPy treats as irreducible: the SI base units `m`, `s`, `kg`,
+`A`, `K`, `mol` and `cd`, the radian `rad`, and its counting and detector units. A number may
+scale a unit only inside `def_unit`; anywhere else a number times a unit is a quantity.
+
+`Quantity` and `def_unit` are provisional names the compiler provides while the units library
+is being written (roadmap 4.2.3.1). The library will define AstroPy's table of units and
+export both names, so the supported spelling will be AstroPy's: `from astrobaryon import
+units as u`, then `u.km`, `u.Quantity[u.km]` and `u.def_unit(...)`. Until then a program
+defines the units it uses, as above, in its own file.
+
+## Not built yet
+
+Each of these is a compile error that says so, never a number without its unit
+(roadmap 3.35.1):
+
+- a quantity as a module-level constant, `G: Final = 6.6743e-11 * ...`;
+- a unit of a new kind, `def_unit("smoot")` with no definition;
+- a plain number added to a quantity whose unit reduces to a plain number, such as `km / km`;
+- `%` and `//` on quantities, and the built-ins `min`, `max`, `sum`, `round`, `str` and the
+  number conversions, such as `f64(q)`, given a quantity: take `.value` or `.to_value(...)`;
+- the array methods whose result has another unit, `var`, `prod` and `dot`, and the `math`
+  functions, such as `math.sqrt` of an area or `math.sin` of an angle;
+- AstroPy's `decompose`, `si` and `cgs`;
+- an array quantity borrowed from the caller, returned where another unit is named: write
+  `return x.to(unit)`.
+
+A list of quantities prints its numbers without their unit.
+
+Units for values read from files, whose unit is known only when the program runs, are
+roadmap 4.2.3.

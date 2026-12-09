@@ -9,6 +9,13 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Added: units of measure checked when the program is compiled. `5.0 * u.km` is a quantity
+  and `Quantity[u.km / u.s]` its type, as AstroPy writes them; units multiply and divide,
+  quantities of one kind add and compare, a different kind is a compile error, and a quantity
+  given where a type names another unit of its kind is converted. The compiled program holds
+  plain numbers and one multiply for each conversion, and prints what AstroPy prints.
+  `Quantity` and `def_unit` are provisional names until the units library exports them
+  ([Units of measure](docs/reference/units.md), decision 0078, roadmap 3.35).
 - Added: `@property` on a struct's method makes it a read-only computed attribute, read without
   parentheses and computed on every read, as `t.jd` on a `Time`
   ([Properties](docs/reference/structs.md#properties), decision 0083, roadmap 3.34.2).

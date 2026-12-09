@@ -1,0 +1,115 @@
+//! Units of measure (decision 0078): a quantity is its number, so the only code a unit ever
+//! costs is one multiply where a value changes unit.
+//!
+//! The checker works out every unit and leaves two kinds of step in
+//! [`TypedBody::units`](types::TypedBody): a read that is another expression's value, such as
+//! `q.value` or `q.to(u.m)`, and a factor to multiply by, where a value in kilometres meets
+//! one in metres. Lowering sees a `Quantity[u.km]` as its number type, so everything else
+//! about a quantity lowers as plain arithmetic.
+
+use crate::builder::Builder;
+use crate::math::float_constant;
+use mir::{BinaryOperator, Elementwise, Operand, Place, Rvalue};
+use syntax::NodeId;
+use types::{Type, TypeKind, UnitStep};
+
+impl<'db> Builder<'db> {
+    /// The number a unit read as a value is in the compiled program, when `node` is one: the
+    /// constant one, whatever the expression, `u.km`, `u.km / u.s` or `distance.unit`. The
+    /// unit is known from the type alone, so nothing of the expression is computed.
+    pub(crate) fn unit_constant(&self, node: NodeId) -> Option<Operand<'db>> {
+        match self.typed.expression(node)?.kind(self.db) {
+            TypeKind::Unit(_) => Some(Operand::Constant(float_constant(self.ty(node), 1.0))),
+            _ => None,
+        }
+    }
+
+    /// What `print` and an f-string write for `node` when it is a unit or a quantity, as
+    /// `AstroPy` does: a unit is its name, `km / s`, and a quantity is followed by a space
+    /// and its unit, `220.0 km / s`. The flag says the text stands in place of the value.
+    /// `None` for any other expression and for a quantity whose unit is the plain number one.
+    pub(crate) fn unit_text(&self, node: NodeId) -> Option<(String, bool)> {
+        let (unit, alone) = match self.typed.expression(node)?.kind(self.db) {
+            TypeKind::Unit(unit) => (unit, true),
+            TypeKind::Quantity { unit, .. } => (unit, false),
+            _ => return None,
+        };
+        let text = unit.to_string();
+        match (alone, text.is_empty()) {
+            (true, _) => Some((text, true)),
+            (false, true) => None,
+            (false, false) => Some((format!(" {text}"), false)),
+        }
+    }
+
+    /// The unit step the checker recorded at `node`, unless it is the one being built now.
+    pub(crate) fn unit_step(&self, node: NodeId) -> Option<UnitStep> {
+        if self.converting == Some(node) {
+            return None;
+        }
+        self.typed.unit_step(node)
+    }
+
+    /// The value of `node`, which has the unit step `step`, into `place` of type `to`.
+    ///
+    /// A single number is read and multiplied by the factor: one multiply. An array becomes
+    /// one [`Elementwise`] tree, so array fusion folds the multiply into the loop that uses
+    /// it, and a read with no factor, `positions.value`, is a new array with the same
+    /// elements. Cost for an array: one pass and one allocation, or neither when it fuses.
+    pub(crate) fn unit_write(&mut self, place: Place, to: Type<'db>, node: NodeId, step: UnitStep) {
+        let ty = self.ty(node);
+        if self.is_array(ty) {
+            let element = self.element(ty);
+            if let Some(tree) = self.unit_tree(node, element, step) {
+                self.assign(place, Rvalue::Elementwise(Box::new(tree)), node);
+            }
+            return;
+        }
+        let source = step.inner.map_or(node, |key| key.0);
+        let Some(factor) = step.factor else {
+            return self.unit_source(source, node, |builder| builder.write(place, to, source));
+        };
+        let value = self.unit_source(source, node, |builder| builder.operand_as(source, to));
+        let factor = Operand::Constant(float_constant(to, f64::from_bits(factor)));
+        let product = Rvalue::Binary(BinaryOperator::Multiply, value, factor);
+        self.assign(place, product, node);
+    }
+
+    /// The [`Elementwise`] tree of the array `node`, which has the unit step `step`: the tree
+    /// of what it reads, times the factor when there is one.
+    pub(crate) fn unit_tree(
+        &mut self,
+        node: NodeId,
+        element: Type<'db>,
+        step: UnitStep,
+    ) -> Option<Elementwise<'db>> {
+        let source = step.inner.map_or(node, |key| key.0);
+        let tree = self.unit_source(source, node, |builder| builder.tree_of(source, element))?;
+        let Some(factor) = step.factor else {
+            return Some(tree);
+        };
+        let factor = Operand::Constant(float_constant(element, f64::from_bits(factor)));
+        Some(Elementwise::Binary(
+            BinaryOperator::Multiply,
+            Box::new(tree),
+            Box::new(Elementwise::Leaf(factor)),
+        ))
+    }
+
+    /// Runs `build` on `source`, the expression the step at `node` reads. When the step reads
+    /// `node` itself, its step is set aside while it is built, so it is applied once.
+    fn unit_source<T>(
+        &mut self,
+        source: NodeId,
+        node: NodeId,
+        build: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        if source != node {
+            return build(self);
+        }
+        let outer = self.converting.replace(node);
+        let value = build(self);
+        self.converting = outer;
+        value
+    }
+}

@@ -42,7 +42,10 @@ impl<'db> Body<'db> {
                 self.expression(value, None);
                 return;
             }
-            if self.path_part_changed(target) || self.property_changed(target) {
+            if self.path_part_changed(target)
+                || self.property_changed(target)
+                || self.unit_part_changed(target, held)
+            {
                 self.expression(value, None);
                 return;
             }
@@ -274,8 +277,12 @@ impl<'db> Body<'db> {
             return;
         }
         // `bids += 1.0` is `bids = bids + 1.0` for an array with missing values.
+        let sides = ((target, current), (value, operand));
         let result = if gaps {
             self.optional_array_arithmetic(statement, operator, current, operand)
+        } else if let Some(result) = self.unit_binary(statement, operator, sides.0, sides.1) {
+            // `span += 5.0 * u.cm` converts the value to the target's unit (decision 0078).
+            result
         } else {
             self.combine(statement, operator, current, operand)
         };
@@ -343,6 +350,7 @@ impl<'db> Body<'db> {
                                      them, or give each its own name",
                                 ),
                             );
+                        } else if self.other_unit(value.unwrap_or(target), held, ty) {
                         } else {
                             let name = self.tree.text(target, self.text);
                             let message = format!(
@@ -408,6 +416,9 @@ impl<'db> Body<'db> {
                 // Typed first, so `change` can tell a frame's column, `df["price"]`, from an
                 // index (roadmap 1.9.109).
                 let held = self.expression(target, None);
+                if self.unit_part_changed(target, held) {
+                    return;
+                }
                 self.change(target);
                 self.assigned_complex_part(target);
                 self.assigned_state_element(target);

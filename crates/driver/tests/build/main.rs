@@ -205,6 +205,7 @@ mod text_tables;
 mod timings;
 mod traits;
 mod unions;
+mod units;
 mod univariate_splines;
 mod user_iterators;
 mod utf8_text;

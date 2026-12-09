@@ -473,7 +473,9 @@ impl<'db> Body<'db> {
     fn argument(&mut self, argument: NodeId, parameter: &Parameter<'db>, each: bool) -> Type<'db> {
         let found = self.expression(argument, Some(parameter.ty));
         let element = if each { self.element_of(found) } else { found };
-        if !relations::compatible(self.db, parameter.ty, element)
+        let converted = !each && self.unit_expected(argument, parameter.ty, found);
+        if !converted
+            && !relations::compatible(self.db, parameter.ty, element)
             && !self.unchecked(argument, parameter.ty, found)
         {
             let message = format!(

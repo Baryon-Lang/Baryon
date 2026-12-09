@@ -209,6 +209,7 @@ impl<'db> Lowerer<'db> {
                 self.standard_type(node, module, member.as_deref(), subscript)
             }
             Some(Definition::Builtin("DataFrame")) => self.frame(node, subscript),
+            Some(Definition::Builtin("Quantity")) => self.quantity(node, subscript),
             Some(Definition::Builtin(builtin)) => self.builtin(node, builtin, subscript),
             Some(&Definition::Item(file, item)) => self.item(node, written, file, item, subscript),
             Some(Definition::Local(local)) if self.type_parameters.contains(local) => {

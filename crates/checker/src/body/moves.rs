@@ -96,6 +96,8 @@ impl<'db> Body<'db> {
             SyntaxKind::Attribute if self.is_path_part(node) => {}
             // A property is computed on every read, so it is a new value too (decision 0083).
             SyntaxKind::Attribute if self.is_property_read(node) => {}
+            // So is a quantity's `value`, a copy of its number (decision 0078).
+            SyntaxKind::Attribute if self.typed.units.contains_key(&Key(node)) => {}
             SyntaxKind::Name | SyntaxKind::Attribute
                 if self.borrowed_by_loop(node, "moved")
                     || self.borrowed_by_capture(node, "moved") => {}

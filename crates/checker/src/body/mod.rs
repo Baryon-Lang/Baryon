@@ -41,6 +41,7 @@ mod class_functions;
 mod class_patterns;
 mod clock;
 mod collections;
+mod comparable;
 mod complex;
 mod conditionals;
 mod dicts;
@@ -110,6 +111,7 @@ mod paths;
 mod patterns;
 mod process;
 mod properties;
+mod quantities;
 mod random;
 mod reductions;
 pub(crate) mod relations;
@@ -128,6 +130,7 @@ mod text;
 mod text_arrays;
 mod text_tables;
 mod union_methods;
+mod units;
 mod untyped_calls;
 mod user_iterators;
 mod value_calls;
@@ -364,6 +367,9 @@ impl<'db> Body<'db> {
     /// Reports `found` where `expected` is needed, at `node`. `context` says where the expected
     /// type comes from, such as "the function returns".
     fn expect(&mut self, node: NodeId, expected: Type<'db>, found: Type<'db>, context: &str) {
+        if self.unit_expected(node, expected, found) {
+            return;
+        }
         if relations::compatible(self.db, expected, found) || self.unchecked(node, expected, found)
         {
             return;
@@ -389,6 +395,12 @@ impl<'db> Body<'db> {
             | TypeKind::OptionalArray(element) => self.number_context(*element),
             // `3 in counts` looks up a key, so the literal takes the key type.
             TypeKind::Dict { key, .. } => self.number_context(*key),
+            // A literal beside a quantity or a unit is a float, as in `5 * u.km` (0078).
+            TypeKind::Quantity { value, .. } => self.number_context(*value),
+            TypeKind::Unit(_) => Some(Type::new(
+                self.db,
+                TypeKind::Primitive(types::Primitive::Float(types::Float::F64)),
+            )),
             _ => self.generic_literal(ty),
         }
     }

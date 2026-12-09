@@ -1,0 +1,59 @@
+# Ownership sweep sites (roadmap 1.18.2): Arrays with a unit of measure (roadmap 3.35, decision 0078), which are owned, borrowed and dropped as the array is, with a converted copy where a type names another unit.
+# Each `# site:` block is one function the test calls; `once` marks a site that does not use
+# `ITEM` and runs only in the first kind's program. See crates/driver/tests/build/ownership.rs.
+
+
+# site: quantity_converted once
+# A quantity's array given where a parameter, a return type or a field names another unit is
+# converted into a new array; given where the same unit is named, it is borrowed or moved.
+sweep_m: Final = def_unit("m")
+sweep_km: Final = def_unit("km", 1000.0 * sweep_m)
+
+
+class Track(Struct):
+    points: Quantity[Array[f64, 1], sweep_m]
+
+
+def track_total(points: Quantity[Array[f64, 1], sweep_m]) -> Quantity[sweep_m]:
+    return points.sum()
+
+
+def track_in_km(points: Quantity[Array[f64, 1], sweep_m]) -> Quantity[Array[f64, 1], sweep_km]:
+    return points.to(sweep_km)
+
+
+def track_show(track: Track):
+    print(track.points)
+
+
+def track_new(n: int) -> Quantity[Array[f64, 1], sweep_m]:
+    return Array.zeros(n) * sweep_km
+
+
+def quantity_converted():
+    a = Array([1.0, 2.0]) * sweep_km
+    print(track_total(a), track_total(Array([3.0]) * sweep_km))
+    metres = a.to(sweep_m)
+    print(track_total(metres), track_total(track_new(2)))
+    converted = Track(a)
+    moved = Track(metres)
+    print(converted.points, moved.points, track_in_km(moved.points))
+    track_show(Track(Array([5.0]) * sweep_km))
+
+
+# site: quantity_arithmetic once
+# Sums that convert the right side inside the loop, an element store and `+=` that convert
+# what they are given, a loop over the elements, and `value`, a copy of the numbers.
+def quantity_arithmetic():
+    a = Array([1.0, 2.0]) * sweep_km
+    b = Array([10.0, 20.0]) * sweep_m
+    c = a + b + track_new(2)
+    print(c, (a - b).to(sweep_m), c > a)
+    a[0] = b[1]
+    a += b
+    a += Array([1.0, 1.0]) * sweep_m
+    for x in a:
+        print(x + b[0])
+    numbers = a.value
+    held = [a.value, b.value]
+    print(numbers, held[1], a.value.sum(), a[0:1], b.copy())

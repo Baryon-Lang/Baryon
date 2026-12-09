@@ -49,7 +49,9 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.initializer_read(node) {
             return ty;
         }
-        if let Some(&Definition::Item(file, class)) = self.lowerer.definition(value) {
+        if let Some(&Definition::Item(file, class)) = self.lowerer.definition(value)
+            && !self.is_unit_constant(file, class)
+        {
             return self.class_attribute(node, file, class, attribute);
         }
         let base = self.expression(value, None);
@@ -57,6 +59,21 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         }
         let name = self.tree.text(attribute, self.text);
+        if let Some(ty) = self.quantity_attribute(node, (value, base), name) {
+            return ty;
+        }
+        // `shape`, `size` and `T` of a quantity's array; `T` keeps the unit (0078).
+        let written = base;
+        let (base, unit) = self.unit_view(base);
+        if unit.is_some() {
+            return match self.array_attribute(node, base, name) {
+                Some(ty) => self.with_unit(ty, unit.filter(|_| name == "T")),
+                None => self.no_member(node, written, name, false),
+            };
+        }
+        if self.quantity_parts(base).is_some() || matches!(base.kind(self.db), TypeKind::Unit(_)) {
+            return self.no_member(node, base, name, false);
+        }
         if self.is_text_array(base) {
             let what = format!("`{name}`");
             return self.text_array_unbuilt(node, &what);
@@ -185,6 +202,8 @@ impl<'db> Body<'db> {
                 | TypeKind::Enum(_)
                 | TypeKind::Tuple(_)
                 | TypeKind::None
+                | TypeKind::Unit(_)
+                | TypeKind::Quantity { .. }
         )
     }
 
@@ -202,6 +221,11 @@ impl<'db> Body<'db> {
         let message = format!("`{}` has no {what} `{name}`", self.show(base));
         let advice = match base.kind(self.db) {
             TypeKind::Str => "a `str` has no attributes, only methods such as `split` and `strip`",
+            TypeKind::Quantity { .. } => {
+                "a quantity has `value`, `unit`, `to(...)` and `to_value(...)`; an array's \
+                 other members are reached through `.value`"
+            }
+            TypeKind::Unit(_) => "a unit multiplies, divides and takes a power; it has no members",
             _ => "version 0 defines no methods or attributes on numbers, `bool`, enums or tuples",
         };
         self.lowerer

@@ -9,7 +9,7 @@ use mir::{
     Rvalue, TerminatorKind, UnaryOperator,
 };
 use syntax::{Flags, NodeId, Operator, Role, SyntaxKind};
-use types::{Integer, Primitive, Shape, Type, TypeKind};
+use types::{Shape, Type, TypeKind};
 
 /// How the lengths of an array's dimensions are known.
 enum Lengths<'a> {
@@ -269,6 +269,9 @@ impl<'db> Builder<'db> {
     /// arrays and scalars leaves. A scalar converts to the arrays' element type, `element`. A
     /// comparison is a node whose sides have their own element type, not `bool`.
     pub(crate) fn tree_of(&mut self, node: NodeId, element: Type<'db>) -> Option<Elementwise<'db>> {
+        if let Some(step) = self.unit_step(node) {
+            return self.unit_tree(node, element, step);
+        }
         let ty = self.ty(node);
         let child = |role| self.tree.child(node, role);
         // An operator on a struct is a call of its method (decision 0081): a leaf.
@@ -486,13 +489,5 @@ impl<'db> Builder<'db> {
         let array = self.borrow(argument);
         let length = self.length(&array, ty, 0, node);
         self.assign(place, Rvalue::Use(length), node);
-    }
-
-    /// The `i64` type, of indices and lengths.
-    pub(crate) fn int_type(&self) -> Type<'db> {
-        Type::new(
-            self.db,
-            TypeKind::Primitive(Primitive::Integer(Integer::I64)),
-        )
     }
 }

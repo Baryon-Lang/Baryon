@@ -107,6 +107,12 @@ impl<'db> Body<'db> {
             return element;
         }
         let unknown = self.lowerer.unknown();
+        // A loop over a quantity's array gives each element in the array's unit (0078).
+        if let (value, Some(unit)) = self.unit_view(ty)
+            && let TypeKind::Array { element, rank: 1 } = value.kind(self.db)
+        {
+            return self.with_unit(*element, Some(unit));
+        }
         match ty.kind(self.db) {
             TypeKind::List(item) | TypeKind::Dict { key: item, .. } => *item,
             TypeKind::Str => ty,

@@ -1,0 +1,19 @@
+"""A few units, defined as the units library will define its table (decision 0078).
+
+A base unit has only a name; every other unit says what it stands for.
+"""
+
+m: Final = def_unit("m")
+s: Final = def_unit("s")
+kg: Final = def_unit("kg")
+rad: Final = def_unit("rad")
+km: Final = def_unit("km", 1000.0 * m)
+cm: Final = def_unit("cm", 0.01 * m)
+h: Final = def_unit("h", 3600.0 * s)
+yr: Final = def_unit("yr", 31557600.0 * s)
+pc: Final = def_unit("pc", 3.0856775814913674e16 * m)
+kpc: Final = def_unit("kpc", 1000.0 * pc)
+Myr: Final = def_unit("Myr", 1.0e6 * yr)
+deg: Final = def_unit("deg", 0.017453292519943295 * rad)
+N: Final = def_unit("N", kg * m / s ** 2)
+J: Final = def_unit("J", N * m)
