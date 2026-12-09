@@ -190,7 +190,10 @@ fn tree(
     Ok(())
 }
 
-/// The chunks of a fixed array index whose header is at `address`.
+/// The chunks of a fixed array index whose header is at `address`. Its data block holds one
+/// entry per chunk, or, past `1 << page_bits` entries (1,024 by default), a bitmap of the pages
+/// written, with the entries in pages of that many after the block, each page with its own
+/// checksum; a page never written holds no chunk and is not read (roadmap 1.9.256).
 fn fixed(source: &mut Source, address: u64, grid: &Grid) -> Result<Vec<Chunk>, Failure> {
     let offsets = u64::from(source.offsets);
     let size = 4 + 1 + 1 + 1 + 1 + u64::from(source.lengths) + offsets + 4;
@@ -203,16 +206,24 @@ fn fixed(source: &mut Source, address: u64, grid: &Grid) -> Result<Vec<Chunk>, F
     let page_bits = cursor.u8()?;
     let count = cursor.length()?;
     let block = cursor.address()?;
-    if page_bits < 64 && count > 1 << page_bits {
-        return Err(
-            "the HDF5 file has a paged fixed array of chunks, which is not read yet".to_owned(),
-        );
-    }
+    let too_large = || "the HDF5 file has a fixed array of chunks too large to hold".to_owned();
     let prefix = 4 + 1 + 1 + offsets;
-    let size = count
+    // A page of entries; the whole block when it is not paged.
+    let per_page = if page_bits < 64 && count > 1 << page_bits {
+        1 << page_bits
+    } else {
+        count
+    };
+    let pages = if per_page == count {
+        0
+    } else {
+        count.div_ceil(per_page)
+    };
+    let inline = if pages == 0 { count } else { 0 };
+    let size = inline
         .checked_mul(entry)
-        .and_then(|size| size.checked_add(prefix + 4))
-        .ok_or_else(|| "the HDF5 file has a fixed array of chunks too large to hold".to_owned())?;
+        .and_then(|size| size.checked_add(prefix + pages.div_ceil(8) + 4))
+        .ok_or_else(too_large)?;
     let bytes = source.bytes(block, size)?;
     checked(&bytes, "fixed array data block")?;
     let mut cursor = source.cursor(&bytes);
@@ -220,16 +231,44 @@ fn fixed(source: &mut Source, address: u64, grid: &Grid) -> Result<Vec<Chunk>, F
     cursor.skip(2 + usize::from(source.offsets))?;
     let counts = grid.counts(grid.most);
     let mut found = Vec::new();
-    for linear in 0..count {
-        let (address, size, mask) = element(&mut cursor, grid, entry)?;
-        if address != UNDEFINED {
-            found.push(Chunk {
-                offset: grid.position(linear, &counts, 0),
-                address,
-                size,
-                mask,
-            });
+    let mut add = |cursor: &mut Cursor<'_>, first: u64, entries: u64| -> Result<(), Failure> {
+        for linear in first..first + entries {
+            let (address, size, mask) = element(cursor, grid, entry)?;
+            if address != UNDEFINED {
+                found.push(Chunk {
+                    offset: grid.position(linear, &counts, 0),
+                    address,
+                    size,
+                    mask,
+                });
+            }
         }
+        Ok(())
+    };
+    if pages == 0 {
+        add(&mut cursor, 0, count)?;
+        return Ok(found);
+    }
+    let bitmap = cursor.take(usize::try_from(pages.div_ceil(8)).map_err(|_| too_large())?)?;
+    let mut at = block.checked_add(size).ok_or_else(too_large)?;
+    for page in 0..pages {
+        let first = page * per_page;
+        let entries = per_page.min(count - first);
+        let length = entries
+            .checked_mul(entry)
+            .and_then(|length| length.checked_add(4))
+            .ok_or_else(too_large)?;
+        // The bitmap's first bit, its first byte's highest, is the first page's.
+        let written = usize::try_from(page / 8)
+            .ok()
+            .and_then(|index| bitmap.get(index))
+            .is_some_and(|byte| byte & (0x80 >> (page % 8)) != 0);
+        if written {
+            let bytes = source.bytes(at, length)?;
+            checked(&bytes, "fixed array data block page")?;
+            add(&mut source.cursor(&bytes), first, entries)?;
+        }
+        at = at.checked_add(length).ok_or_else(too_large)?;
     }
     Ok(found)
 }

@@ -243,9 +243,12 @@ pub(crate) struct Object {
 pub(crate) struct Hdf5 {
     /// The objects, one for each path a link gives one.
     pub(crate) objects: Vec<Object>,
-    /// The links that lead to nothing the reader opens, soft links to nothing and external
-    /// links: each one's path, and h5py's reason it cannot be opened.
+    /// The external links, which lead to nothing the reader opens: each one's path, and
+    /// h5py's reason it cannot be opened.
     pub(crate) dangling: Vec<(String, &'static str)>,
+    /// The soft links: each one's path and the path it names, from the root. They are
+    /// followed when a path is looked up, as [`walk::resolved`] describes.
+    pub(crate) soft: Vec<(String, String)>,
     /// The size of an address in bytes.
     offsets: u8,
     /// The size of a length in bytes.
@@ -255,9 +258,10 @@ pub(crate) struct Hdf5 {
 }
 
 impl Hdf5 {
-    /// The object at `path`, with or without its leading `/`.
+    /// The object at `path`, with or without its leading `/`, through the soft links on the
+    /// way to it; `None` when nothing is there or more than 16 soft links are on the way.
     pub(crate) fn find(&self, path: &str) -> Option<&Object> {
-        let path = format!("/{}", path.trim_start_matches('/'));
+        let path = walk::resolved(path, &self.soft)?;
         self.objects.iter().find(|object| object.path == path)
     }
 
@@ -273,8 +277,8 @@ impl Hdf5 {
 
 /// Reads every group, dataset and attribute of the HDF5 file at `path`. A group's members and
 /// an object's attributes are listed in name order, as h5py lists them. An object is listed
-/// under every path a hard or soft link gives it, and a link to nothing the reader opens is
-/// listed as dangling, as [`walk`] describes.
+/// under every path a hard link gives it, a soft link with the path it names, and an external
+/// link as dangling, as [`walk`] describes.
 ///
 /// # Errors
 ///
@@ -288,11 +292,10 @@ pub(crate) fn read_file(path: &str) -> Result<Hdf5, OsFailure> {
     let mut walk = Walk::default();
     walk.object(&mut source, root, "/")
         .map_err(|failure| source.invalid(failure))?;
-    walk.follow_soft()
-        .map_err(|failure| source.invalid(failure))?;
     Ok(Hdf5 {
         objects: walk.objects,
         dangling: walk.dangling,
+        soft: walk.soft,
         offsets: source.offsets,
         lengths: source.lengths,
         base: source.base,
@@ -418,8 +421,10 @@ fn whole(source: &Source, dataset: &Dataset) -> Result<(), Failure> {
 /// - `G`, the group's path;
 /// - `D`, the dataset's path, its `NumPy` type string and its shape, lengths separated by commas
 ///   and empty for a scalar;
-/// - `L`, the path of a dangling link, which h5py lists among its group's keys and finds with
-///   `in` but cannot open, and the reason, such as `component not found`;
+/// - `S`, the path of a soft link and the path it names, from the root, which the standard
+///   library follows when it looks a path up;
+/// - `L`, the path of an external link, which h5py lists among its group's keys and finds with
+///   `in` but cannot open, and the reason, `can't open file`;
 /// - `A`, the owner's path, the attribute's kind (`str`, `int`, `float` or `other`), its shape
 ///   as above, its name, then its values, each in its own field: text as stored, numbers as
 ///   Python prints them.
@@ -440,6 +445,11 @@ pub(crate) fn describe(file: &Hdf5) -> Vec<String> {
             lines.push(attributes::line(&object.path, attribute));
         }
     }
+    lines.extend(
+        file.soft
+            .iter()
+            .map(|(path, target)| format!("S\t{path}\t{target}")),
+    );
     lines.extend(
         file.dangling
             .iter()
