@@ -271,7 +271,12 @@ impl<'db> Builder<'db> {
     pub(crate) fn tree_of(&mut self, node: NodeId, element: Type<'db>) -> Option<Elementwise<'db>> {
         let ty = self.ty(node);
         let child = |role| self.tree.child(node, role);
-        match self.tree.kind(node) {
+        // An operator on a struct is a call of its method (decision 0081): a leaf.
+        let kind = match self.tree.kind(node) {
+            _ if self.is_operator_call(node) => SyntaxKind::Call,
+            kind => kind,
+        };
+        match kind {
             SyntaxKind::BinaryOperation if self.is_array(ty) && !self.is_matrix_product(node) => {
                 let syntax = self.tree.node(node).operator();
                 // `**` is one operation on each pair of elements (roadmap 1.9.58).
@@ -364,12 +369,6 @@ impl<'db> Builder<'db> {
             Box::new(left),
             Box::new(right),
         ))
-    }
-
-    /// Whether `node` is the binary operation `a @ b`.
-    fn is_matrix_product(&self, node: NodeId) -> bool {
-        self.tree.kind(node) == SyntaxKind::BinaryOperation
-            && self.tree.node(node).operator() == Operator::MatrixMultiply
     }
 
     /// Whether `node` reads `a.shape`, one of its entries `a.shape[k]`, or `a.size` of an

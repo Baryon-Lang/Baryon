@@ -362,3 +362,22 @@ fn a_negative_philox_seed_panics() {
         "panic: a `Philox` seed and stream must not be negative\n  --> main.byn:6:5\n"
     );
 }
+
+/// A Kepler orbit stepped by leapfrog with a `Vec2` struct of the program's own, whose
+/// operators are its methods (roadmap 3.34, decision 0081): the energy per unit mass of an
+/// orbit with semi-major axis 1 is -1/2, and after one period the planet is back at its start
+/// to the step's accuracy.
+#[test]
+fn kepler_orbit_builds_and_runs() {
+    prints(
+        "example-kepler-orbit",
+        include_str!("../../../../docs/examples/kepler_orbit.byn"),
+        "\
+energy: -0.500000, largest drift 1.3e-07
+angular momentum kept to 1e-12: True
+distance from the start after one period: 5.6e-07
+back at the start exactly: False
+",
+    )
+    .unwrap();
+}

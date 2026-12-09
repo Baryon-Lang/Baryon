@@ -293,6 +293,12 @@ impl<'db> Builder<'db> {
         previous: Option<Operand<'db>>,
         node: NodeId,
     ) -> Option<Operand<'db>> {
+        if self.is_operator_call(node) {
+            // A struct's comparison method. The checker allows no longer chain, so no later
+            // link reads the right operand.
+            self.struct_comparison(place, operator, node);
+            return None;
+        }
         if matches!(operator, Operator::Is | Operator::IsNot) {
             self.is_none(place, operator, left, right, node);
             return None;

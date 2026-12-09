@@ -27,10 +27,16 @@ use mir::{
     Argument, BinaryOperator, Builtin, Callee, Local, Operand, Place, Projection, Rvalue,
     TerminatorKind,
 };
-use syntax::{NodeId, Role};
+use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
 impl<'db> Builder<'db> {
+    /// Whether `node` is the binary operation `a @ b`.
+    pub(crate) fn is_matrix_product(&self, node: NodeId) -> bool {
+        self.tree.kind(node) == SyntaxKind::BinaryOperation
+            && self.tree.node(node).operator() == Operator::MatrixMultiply
+    }
+
     /// `left @ right`, the binary operation `node`, into `place`.
     pub(crate) fn matrix_product(&mut self, place: Place, node: NodeId) {
         let (Some(left), Some(right)) = (

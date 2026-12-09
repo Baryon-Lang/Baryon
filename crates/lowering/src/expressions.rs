@@ -58,6 +58,14 @@ impl<'db> Builder<'db> {
                 let operand = self.operand(node);
                 self.assign(place, Rvalue::Use(operand), node);
             }
+            // An operator on a struct is a call of its method (decision 0081), whatever it
+            // gives, so it comes before the forms chosen by the result's type.
+            SyntaxKind::BinaryOperation | SyntaxKind::UnaryOperation
+                if self.is_operator_call(node) =>
+            {
+                self.call(place, node);
+            }
+            SyntaxKind::Compare if self.is_struct_comparison(node) => self.compare(&place, node),
             SyntaxKind::BinaryOperation | SyntaxKind::UnaryOperation
                 if self.is_optional_mask_operation(node) =>
             {
@@ -294,8 +302,11 @@ impl<'db> Builder<'db> {
                 let fields = self.field(value, node)?;
                 // A part of any complex value, such as `(z * w).real`, reads the value's
                 // temporary, as does a field of a library call's result, such as
-                // `ds.dimensions["time"].size`, and a field of a frame's row, `df[0].price`.
-                let computed = self.is_library_access(value) || self.is_frame_row(value);
+                // `ds.dimensions["time"].size`, a field of a frame's row, `df[0].price`, and
+                // a field of what a struct's operator gives, `(a - b).x` (roadmap 3.34).
+                let computed = self.is_library_access(value)
+                    || self.is_frame_row(value)
+                    || self.is_operator_call(value);
                 let base = if self.is_complex(self.ty(value)) || computed {
                     self.borrow(value)
                 } else if matches!(

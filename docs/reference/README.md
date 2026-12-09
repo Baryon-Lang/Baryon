@@ -31,6 +31,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Types](types.md) | Numbers, number mixing, `bool`, strings, type aliases, type inference, scope, constants |
 | [Tuples, lists, dictionaries and optional values](collection-types.md) | `tuple`, `list`, `dict` and `T \| None`, a value that may be missing |
 | [Structs, enums and unions](structs.md) | Structs, `__init__`, field layout, enums, unions of structs and `match` |
+| [Operators on structs](operators.md) | `+`, `==`, `+=` and the rest on a struct through `__add__`, `__eq__`, `__iadd__`: how an operator finds its method, reflected and in-place forms, several operand types |
 | [Functions as values](function-types.md) | Default parameter values, functions as arguments, extra arguments for a callback |
 | [Generics and traits](generics.md) | Generic functions and structs, traits, embedded structs |
 | [Overloaded library functions](overloads.md) | Library functions that share a name, picked by argument type or by a literal option |

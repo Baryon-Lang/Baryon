@@ -47,6 +47,8 @@ class Particle(Struct):
   start = Point.origin()
   end = Point.on_axis(2.5)
   ```
+- A struct answers `+`, `==`, `+=` and the other operators by defining `__add__`, `__eq__`,
+  `__iadd__` and the rest: see [Operators on structs](operators.md).
 - A struct that defines `__call__` can be called like a function, as a Python object can:
   `p(3.0)` is `p.__call__(3.0)`, with `p` passed as `self`
   ([decision 0058](../decisions/0058-operators-are-dunder-methods.md)). It costs what the

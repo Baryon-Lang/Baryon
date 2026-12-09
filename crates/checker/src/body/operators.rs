@@ -20,6 +20,10 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         }
         let operator = self.tree.node(node).operator();
+        let sides = ((left, left_type), (right, right_type));
+        if let Some(result) = self.struct_binary(node, operator, sides.0, sides.1) {
+            return result;
+        }
         if self.is_text_array(left_type) || self.is_text_array(right_type) {
             return self.text_array_unbuilt(node, &format!("`{}`", operator.symbol()));
         }
@@ -183,6 +187,9 @@ impl<'db> Body<'db> {
             && self.maybe_none(value, operand)
         {
             return self.lowerer.unknown();
+        }
+        if let Some(result) = self.struct_unary(node, operator, operand) {
+            return result;
         }
         if self.is_text_array(operand) {
             return self.text_array_unbuilt(node, &format!("`{}`", operator.symbol()));
@@ -355,6 +362,11 @@ impl<'db> Body<'db> {
                 }
                 None => self.operands(left_node, right_node),
             };
+            let sides = ((left_node, left_type), (right_node, right_type));
+            if self.struct_comparison((node, comparator), operator, sides.0, sides.1) {
+                (left, left_node) = (Some(right_type), right_node);
+                continue;
+            }
             if self.is_optional_array(left_type) || self.is_optional_array(right_type) {
                 let compared =
                     self.optional_array_comparison(comparator, operator, left_type, right_type);

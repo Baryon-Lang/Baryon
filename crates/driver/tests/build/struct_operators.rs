@@ -1,0 +1,129 @@
+//! Operators on user types (roadmap 3.34, decision 0081), built and run under Valgrind: `a + b`
+//! calls the left operand's `__add__` or the right operand's `__radd__`, comparisons mirror,
+//! `!=` falls back on `__eq__`, and `a += b` calls `__iadd__` or assigns `a + b`. The programs
+//! are in `tests/fixtures/operators/`.
+
+use super::{baryon_build, package, stderr};
+use std::io;
+use std::process::Command;
+
+/// Builds `program` as the package `name` and runs it, under Valgrind when `valgrind` is on
+/// the search path, which must find no invalid access and no memory definitely lost. Returns
+/// what the program printed.
+///
+/// # Errors
+///
+/// When writing the package or starting `baryon`, Valgrind or the program fails.
+fn run(name: &str, program: &str) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let there = Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let mut command = if there {
+        let mut command = Command::new("valgrind");
+        command.args([
+            "--quiet",
+            "--error-exitcode=99",
+            "--leak-check=full",
+            "--errors-for-leak-kinds=definite",
+        ]);
+        command.arg(&executable);
+        command
+    } else {
+        Command::new(&executable)
+    };
+    let ran = command.output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
+
+/// A polynomial that owns a list: `+`, `*` by a number on either side, unary `-`, `+=` through
+/// `__iadd__` on a variable and a list element, `==` and the `!=` it gives, an operator whose
+/// result is an `Array`, and both operands computed left to right.
+#[test]
+fn a_struct_that_owns_memory_answers_operators() {
+    let printed = run(
+        "operators-polynomial",
+        include_str!("../fixtures/operators/polynomial.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        concat!(
+            "[25.0, 50.0, 75.0]\n",
+            "[37.0, 74.0, 105.0]\n",
+            "False True False\n",
+            "left\n",
+            "right\n",
+            "only\n",
+            "[20.0, 40.0, 60.0] [20.0, 40.0, 60.0]\n",
+            "[12. 21.]\n",
+            "[4.0, 2.0] [6.0, 2.0]\n",
+            "commutes\n",
+        )
+    );
+}
+
+/// Operator methods that raise, one defined twice for two operand types, an integer literal
+/// taken by the `f64` definition, `+=` on a field with and without `__iadd__`, a comparison as
+/// a loop's condition, and a generic `Copy` struct whose operators use its type parameter.
+#[test]
+fn operators_raise_and_pick_by_operand_type() {
+    let printed = run(
+        "operators-series",
+        include_str!("../fixtures/operators/series.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        concat!(
+            "[5.0, 7.0]\n",
+            "[13.0, 18.0]\n",
+            "caught\n",
+            "[3.25, 4.5]\n",
+            "caught again\n",
+            "False True True 0\n",
+            "4 6 -1.5 True False\n",
+        )
+    );
+}
+
+/// Reflected forms and their order: `1000 - a` calls `a.__rsub__(1000)` with the left operand
+/// still computed first, `300 > a` calls `a.__lt__(300)`, `a >= b` calls `b.__le__(a)`, `!=`
+/// calls `__ne__` when the class has one and `not __eq__` when it does not, unary `+` and `~`,
+/// and a field of an operator's result, read and moved out.
+#[test]
+fn reflected_forms_mirror_and_keep_source_order() {
+    let printed = run(
+        "operators-reflected",
+        include_str!("../fixtures/operators/reflected.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        concat!(
+            "350 150 750\n",
+            "cents 7\n",
+            "money 5\n",
+            "2\n",
+            "True False True False True True False True\n",
+            "False True True False False True\n",
+            "1250 -250\n",
+            "251 -98\n",
+            "text x\n",
+            "tag y\n",
+            "tag p\n",
+            "text q\n",
+            "x!y pq!\n",
+            "asked __eq__\n",
+            "asked __ne__\n",
+            "False True\n",
+            "x!yz 4 x!yk\n",
+            "['x!ya', 'bpq!']\n",
+        )
+    );
+}

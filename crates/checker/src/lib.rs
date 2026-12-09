@@ -168,6 +168,7 @@ mod holding;
 mod initializers;
 mod literals;
 mod lower;
+mod method_overloads;
 mod outline;
 mod packs;
 mod padding;

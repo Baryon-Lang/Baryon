@@ -151,6 +151,9 @@ impl<'db> Body<'db> {
                 else {
                     return self.untyped(arguments);
                 };
+                if self.operator_methods(base, &callee).len() > 1 {
+                    return self.overloaded_operator_call(node, &callee, arguments);
+                }
                 let signature = relations::substitute_signature(
                     self.db,
                     signature,
