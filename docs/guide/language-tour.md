@@ -413,5 +413,7 @@ Python, and the program starts at `main` in `main.byn`. The
 [Syntax](../reference/syntax.md) defines imports.
 
 The standard library is imported the same way: `math`, `random`, `stats`, `linalg`, `fft`,
-`byplot`, `netCDF4`, `h5by`, `zlib`, `os`, `pathlib` and the rest. The next two pages use them:
-[Arrays and numbers](arrays-and-numbers.md) and [Data, files and plots](data-files-and-plots.md).
+`byplot`, `netCDF4`, `h5by`, `zlib`, `os`, `pathlib` and the rest. The next page,
+[How strict the compiler is](compiler-checks.md), shows the errors a Python habit meets first and
+how to fix each; [Arrays and numbers](arrays-and-numbers.md) and
+[Data, files and plots](data-files-and-plots.md) then use the standard library.
