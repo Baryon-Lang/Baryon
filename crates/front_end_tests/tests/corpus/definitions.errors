@@ -17,14 +17,14 @@ error: this decorator is not supported
   |
 5 | @staticmethod
   | ^^^^^^^^^^^^^
-  = note: the only function decorators are `@test` and `@bench`, which mark test and benchmark functions
+  = note: the only function decorators are `@test` and `@bench`, which mark test and benchmark functions, and `@property` on a struct's method
 
 error: this decorator is not supported
   --> definitions.byn:11:1
    |
 11 | @timed(10)
    | ^^^^^^^^^^
-   = note: the only function decorators are `@test` and `@bench`, which mark test and benchmark functions
+   = note: the only function decorators are `@test` and `@bench`, which mark test and benchmark functions, and `@property` on a struct's method
 
 error: a class needs a base: `Struct`, `Exception`, `Enum` or `Protocol`
   --> definitions.byn:16:7
@@ -117,5 +117,5 @@ error: this decorator is not supported
    |
 68 | @layout("C")
    | ^^^^^^^^^^^^
-   = note: the only function decorators are `@test` and `@bench`, which mark test and benchmark functions
+   = note: the only function decorators are `@test` and `@bench`, which mark test and benchmark functions, and `@property` on a struct's method
 
