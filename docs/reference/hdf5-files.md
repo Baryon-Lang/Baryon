@@ -29,7 +29,7 @@ units, as the same lines would in Python.
 | Code | Gives | Does |
 | --- | --- | --- |
 | `h5by.File(name, mode="r")` | `File` | opens the file and reads its structure; alone or in a `with` block |
-| `f[path]`, `group[path]` | `Group` or `Dataset` | the object at `path`, such as `"run1/temp"`, from the group, or from the root when it starts with `/` |
+| `f[path]`, `group[path]` | `Group` or `Dataset` | the object at `path`, such as `"run1/temp"`, from the group, or from the root when it starts with `/`; as in h5py, an empty part or a `.` part is left out, so `"run1//temp"`, `"run1/./temp"` and `"run1/"` name what `"run1/temp"` and `"run1"` name, and the empty path `""` names nothing |
 | `dset[...]` | `Array[T, rank]` | reads every value of the dataset into a new array |
 | `dset[0, :, ::2]`, `dset[0, ...]` | `Array[T, rank]` | reads the values a subscript picks, as h5py picks them; `...` stands for the axes the other items leave |
 | `dset.shape`, `dset.ndim`, `dset.size` | `list[int]`, `int`, `int` | the dataset's lengths, slowest first, its number of axes and of values |
@@ -151,8 +151,12 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
   `dset[..., -1]` and `dset[1, ..., 0]` pick what h5py picks. h5py also takes lists of
   indices, boolean masks and fields of compound types; those are compile errors so far.
 - **Links are followed as h5py follows them, except through a cycle.** An object linked under
-  two names, by hard or soft links, opens by either, and a soft link to nothing, or an
-  external link, is in `keys()` and `in` but raises h5py's `KeyError` when looked up. A hard
+  two names, by hard or soft links, opens by either. A soft link may lead to another soft
+  link, or through one, as `f["deep"] = h5py.SoftLink("/softg/y")` does where `softg` is a
+  soft link to a group; it is followed through up to 16 of them, as HDF5 follows them. A soft
+  link to nothing, one in a cycle of soft links, or an external link, is in `keys()` and `in`
+  but raises h5py's `KeyError` when looked up, where h5py raises `RuntimeError` for the
+  cycle. A hard
   link back to a group above it, such as `g["back"] = f["/"]`, is a key, but what is below it
   is not walked again: `f["g/back/a"]` raises `KeyError` where h5py opens `a`. External links
   are not opened. A file Baryon writes has no links of these kinds.

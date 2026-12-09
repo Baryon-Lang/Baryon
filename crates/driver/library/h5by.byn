@@ -29,7 +29,7 @@ The objects come in h5py's order: each group's members by name, after the group.
 
 import zlib
 from h5by_lines import field as _field
-from h5by_lines import joined as _joined
+from h5by_lines import normal as _normal
 from h5by_lines import last_slash as _last_slash
 from h5by_lines import missing as _missing
 from h5by_lines import object_line as _line
@@ -128,22 +128,22 @@ def _file_path(lines: list[str]) -> str:
 
 def _dataset(file: File, name: str) -> Raises[Dataset, KeyError]:
     """`f[name]` read as a `Dataset`."""
-    return _open(file._lines, _joined("/", name), _file_path(file._lines))
+    return _open(file._lines, _normal("/", name), _file_path(file._lines))
 
 
 def _group(file: File, name: str) -> Raises[Group, KeyError]:
     """`f[name]` read as a `Group`."""
-    return _enter(file._lines, _joined("/", name))
+    return _enter(file._lines, _normal("/", name))
 
 
 def _group_dataset(group: Group, name: str) -> Raises[Dataset, KeyError]:
     """`group[name]` read as a `Dataset`."""
-    return _open(group._lines, _joined(group.name, name), _file_path(group._lines))
+    return _open(group._lines, _normal(group.name, name), _file_path(group._lines))
 
 
 def _group_group(group: Group, name: str) -> Raises[Group, KeyError]:
     """`group[name]` read as a `Group`."""
-    return _enter(group._lines, _joined(group.name, name))
+    return _enter(group._lines, _normal(group.name, name))
 
 
 def _members(lines: list[str], path: str) -> list[str]:
@@ -181,12 +181,12 @@ def _has(lines: list[str], path: str) -> bool:
 
 def _contains(file: File, name: str) -> bool:
     """`name in f`: whether the file has an object at `name`."""
-    return _has(file._lines, _joined("/", name))
+    return _has(file._lines, _normal("/", name))
 
 
 def _group_contains(group: Group, name: str) -> bool:
     """`name in group`: whether the group has an object at `name`."""
-    return _has(group._lines, _joined(group.name, name))
+    return _has(group._lines, _normal(group.name, name))
 
 
 def _lacks(file: File, name: str) -> bool:

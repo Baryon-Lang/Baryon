@@ -5,9 +5,12 @@
 //! A link back to a group on the way down, a cycle, is listed but its members are not, since
 //! walking them again would never end: `g/back` of a link to the root is there, `g/back/a`
 //! is not. A soft link names a path, followed once the whole file is listed: the object
-//! there, and every object below it, is listed again under the link's path. A soft link to
-//! nothing, or an external link, is dangling: h5py lists its name among the group's keys, and
-//! `in` finds it, but it cannot open it.
+//! there, and every object below it, is listed again under the link's path. The path it names
+//! may itself be, or pass through, another soft link, as in `chain1` to `/chain2` to `/soft`
+//! to `/g/x`; it is followed through up to [`MOST_LINKS`] of them, as HDF5 follows them. A
+//! soft link to nothing, through more links than that (a cycle among them), or an external
+//! link, is dangling: h5py lists its name among the group's keys, and `in` finds it, but it
+//! cannot open it.
 
 use super::cursor::{Failure, Source, UNDEFINED};
 use super::groups::{self, Target};
@@ -18,6 +21,10 @@ use super::{Object, attributes, dataset};
 /// The most objects and dangling links a file is listed with, so a damaged or hostile file whose
 /// hard or soft links fan out to the same groups many times over cannot take all memory.
 const MOST_OBJECTS: usize = 1 << 20;
+
+/// The most soft links a path is followed through, HDF5's own limit (`H5L_NUM_LINKS`), past
+/// which h5py reports "too many links": a cycle of soft links never ends otherwise.
+const MOST_LINKS: usize = 16;
 
 /// What the walk has found so far.
 #[derive(Default)]
@@ -84,12 +91,14 @@ impl Walk {
         Ok(())
     }
 
-    /// Follows the soft links, once every hard link is listed: the object each names, and the
-    /// objects and dangling links below it, are listed again under the link's path; a link to
-    /// nothing dangles. The links are followed in the order the walk found them, so a soft link
-    /// below the one being followed is copied only when it was followed first.
+    /// Follows the soft links, once every hard link is listed: the object each names, through
+    /// any soft links on the way to it ([`through`]), and the objects and dangling links below
+    /// it, are listed again under the link's path; a link to nothing dangles. The links are
+    /// followed in the order the walk found them, so a soft link below the one being followed
+    /// is copied only when it was followed first.
     ///
-    /// Cost: one pass over the objects for each soft link.
+    /// Cost: one pass over the objects for each soft link, and one over the soft links for
+    /// each link a path passes through.
     ///
     /// # Errors
     ///
@@ -97,7 +106,13 @@ impl Walk {
     /// before the copies that pass it are kept, so many soft links to a large group cannot
     /// take all memory.
     pub(super) fn follow_soft(&mut self) -> Result<(), Failure> {
-        for (path, named) in std::mem::take(&mut self.soft) {
+        let links = std::mem::take(&mut self.soft);
+        for (path, named) in &links {
+            let Some(named) = through(named, &links) else {
+                self.dangling.push((path.clone(), "component not found"));
+                continue;
+            };
+            let path = path.clone();
             let copies: Vec<Object> = self
                 .objects
                 .iter()
@@ -147,29 +162,86 @@ fn renamed(item: &str, named: &str, link: &str) -> Option<String> {
     Some(format!("{link}/{rest}"))
 }
 
+/// The path `named` names once the soft links in `links` on the way to it are followed: a
+/// soft link's path at its start is replaced by the path the link names, again until none is
+/// left. `None` past [`MOST_LINKS`] of them, which is how a cycle ends.
+fn through(named: &str, links: &[(String, String)]) -> Option<String> {
+    let mut path = named.to_owned();
+    for _ in 0..=MOST_LINKS {
+        let found = links.iter().find_map(|(link, target)| {
+            let rest = path.strip_prefix(link.as_str())?;
+            (rest.is_empty() || rest.starts_with('/')).then(|| format!("{target}/{rest}"))
+        });
+        match found {
+            Some(next) => path = normal(&next),
+            None => return Some(path),
+        }
+    }
+    None
+}
+
 /// The path of the member `name` of the group at `group`: `name` itself when it starts at the
-/// root, as a soft link's path may.
+/// root, as a soft link's path may, written as [`normal`] writes it.
 fn joined(group: &str, name: &str) -> String {
     if name.starts_with('/') {
-        name.to_owned()
-    } else if group == "/" {
-        format!("/{name}")
+        normal(name)
     } else {
-        format!("{group}/{name}")
+        normal(&format!("{group}/{name}"))
     }
+}
+
+/// `path` from the root, written the one way the walk lists paths: an empty part, as in `g//x`
+/// or `g/`, and a `.` part are left out, as HDF5 leaves them out of a soft link's path.
+fn normal(path: &str) -> String {
+    let parts: Vec<&str> = path
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    format!("/{}", parts.join("/"))
 }
 
 #[cfg(test)]
 mod tests {
     //! Tests of the paths links give.
 
-    use super::{MOST_OBJECTS, Object, Walk, joined, renamed};
+    use super::{MOST_LINKS, MOST_OBJECTS, Object, Walk, joined, renamed, through};
 
     #[test]
     fn a_link_s_path_is_under_its_group_unless_it_starts_at_the_root() {
         assert_eq!(joined("/", "a"), "/a");
         assert_eq!(joined("/g", "a"), "/g/a");
         assert_eq!(joined("/g", "/t/d"), "/t/d");
+        assert_eq!(joined("/g", "h//./y/"), "/g/h/y");
+        assert_eq!(joined("/", "/"), "/");
+    }
+
+    #[test]
+    fn a_soft_link_is_followed_through_the_soft_links_on_its_way() {
+        let links = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+            pairs
+                .iter()
+                .map(|(link, target)| ((*link).to_owned(), (*target).to_owned()))
+                .collect()
+        };
+        let file = links(&[
+            ("/soft", "/g/x"),
+            ("/chain1", "/chain2"),
+            ("/chain2", "/soft"),
+            ("/softg", "/g/h"),
+            ("/deep", "/softg/y"),
+        ]);
+        assert_eq!(through("/chain2", &file).as_deref(), Some("/g/x"));
+        assert_eq!(through("/softg/y", &file).as_deref(), Some("/g/h/y"));
+        assert_eq!(through("/softgy", &file).as_deref(), Some("/softgy"));
+        let cycle = links(&[("/c1", "/c2"), ("/c2", "/c1")]);
+        assert_eq!(through("/c2", &cycle), None);
+        let long: Vec<(String, String)> = (0..MOST_LINKS)
+            .map(|index| (format!("/l{index}"), format!("/l{}", index + 1)))
+            .collect();
+        assert_eq!(
+            through("/l1", &long).as_deref(),
+            Some(format!("/l{MOST_LINKS}").as_str())
+        );
     }
 
     #[test]
