@@ -10,12 +10,14 @@ published to a package registry yet. Releases are time-based: one every two week
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
 - Fixed: an HDF5 dataset of more than 1,024 chunks written with `libver="latest"` reads; its
-  paged chunk index was refused as not read yet ([HDF5 files](docs/reference/hdf5-files.md)).
+  paged chunk index was refused as not read yet ([HDF5 files](docs/reference/hdf5-files.md),
+  roadmap 1.9.256).
 - Fixed: an HDF5 soft link is followed when a path through it is looked up, as HDF5 follows
   it, not copied when the file opens. A soft link to a group now reaches the soft links inside
   it whatever the names sort as, a path may pass through one soft link many times, a lookup
   follows at most 16 soft links as HDF5 does, and a file of many soft links opens at once
-  where one of 38 was refused ([HDF5 files](docs/reference/hdf5-files.md#differences-from-h5py)).
+  where one of 38 was refused ([HDF5 files](docs/reference/hdf5-files.md#differences-from-h5py),
+  roadmap 1.9.253 and 1.9.255).
 - Fixed: a value of `tuple[*Ts]`, such as the `args` of a generic callback runner, moves as
   an unbounded `T` does. It counted as a copy, so a function that returned, kept or passed on
   its `args` twice built and freed the same string twice (roadmap 1.9.247).

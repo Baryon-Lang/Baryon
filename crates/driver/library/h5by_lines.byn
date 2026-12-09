@@ -93,13 +93,13 @@ def listed(lines: list[str], path: str, tags: str) -> bool:
 
 def resolved(lines: list[str], path: str) -> Raises[str, KeyError]:
     """The path from the root of the object `path` names, once the soft links on the way are
-    followed (the `S` lines: a link's path, then the path it names), as HDF5 follows them when
-    it looks a path up: part by part from the root, a part that is a soft link is replaced by
-    the parts of the path it names. Raises `KeyError` with h5py's message: `too many links` past
-    16 soft links, which is how a cycle of them ends (h5py raises a `RuntimeError` there), `object 'x' doesn't exist` when the last part of
-    `path` is not in its group, and `component not found` when a group on the way, or what a
-    soft link names, is not there. The path returned is a `G`, `D` or `L` line's, or `/`.
-    An empty `path` names nothing.
+    followed (the `S` lines: a link's path, then the path it names), as HDF5 follows them when it
+    looks a path up: part by part from the root, a part that is a soft link is replaced by the
+    parts of the path it names. Raises `KeyError` with h5py's message: `too many links` past 16
+    soft links, which is how a cycle of them ends (h5py raises a `RuntimeError` there), `object
+    'x' doesn't exist` when the last part of `path` is not in its group, and `component not
+    found` when a group on the way, or what a soft link names, is not there. The path returned is
+    a `G`, `D` or `L` line's, or `/`. An empty `path` names nothing.
 
     Cost: one pass over the lines for each part of the path and of each path a link names."""
     if path == "":
