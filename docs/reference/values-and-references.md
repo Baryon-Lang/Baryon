@@ -88,12 +88,11 @@ class Buffered(Struct):
 
 Some types copy instead of moving. Using a value of a copy type leaves the original untouched.
 
-The copy types are: every number type, `bool`, `None`, enums without data, `Fixed` arrays,
-tuples whose elements are all copy types, and structs declared with the `Copy` base whose fields
-are all copy types. A `Copy` class with a field of another type is a compile error at the field.
-A type parameter is a copy type only when its bound is `Copy`, `Number` or `Float`: write
-`def first[T: Copy](xs: Array[T, 1]) -> T`, since an unbounded `T` may stand for a `str`
-([decision 0006](../decisions/0006-parameter-passing.md), card 100).
+The copy types: every number type, `bool`, `None`, enums without data, `Fixed` arrays, tuples and
+optionals (`i64 | None`) of copy types, and `Copy` structs whose fields are all copy types (another
+field is an error). Each meets a `Copy` bound: `dup((1, 2.5))` calls `def dup[T: Copy](x: T)`. A
+type parameter is a copy type only when bounded by `Copy`, `Number` or `Float`, as an unbounded `T`
+may stand for a `str` ([decision 0006](../decisions/0006-parameter-passing.md), card 100).
 
 ```python
 class Vec2(Struct, Copy):
@@ -417,11 +416,11 @@ reads, such as `a[0]` in `a /= a[0]`, is read once before any element changes, s
 `for v in values:` gives `v` each element in turn. Elements of arrays are copy types, so `v` is a
 copy. For a `list` of a non-copy type, `v` is a read-only borrow of the element for one iteration.
 
-The collection is borrowed for the whole loop, so the loop body cannot change it: no `append`, no
-assignment to its elements. To change elements while looping, loop over the indices:
-`for i in range(len(values)):`. A loop over `enumerate`, `zip` or `reversed` borrows each
-collection it wraps the same way, however the calls nest: `for i, (x, s) in
-enumerate(zip(xs, reversed(ss))):` borrows `xs` and `ss`.
+The collection is borrowed for the whole loop, so neither the body nor the loop's own target,
+`for d[k] in d:`, can change it: no `append`, no assignment to its elements. To change elements,
+loop over the indices: `for i in range(len(values)):`. A loop over `enumerate`, `zip` or
+`reversed` borrows each collection it wraps the same way, however the calls nest:
+`for i, (x, s) in enumerate(zip(xs, reversed(ss))):` borrows `xs` and `ss`.
 
 ```text
 error: `values` cannot be changed while a loop goes over it

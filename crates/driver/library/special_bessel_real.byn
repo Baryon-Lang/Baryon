@@ -18,9 +18,11 @@ from special_bessel_hankel import (
     bessel_k_complex,
     bessel_y_complex,
 )
+from special_bessel_far import first_term, second_overflows, series_factor
 from special_bessel_steed import bessel_ik, bessel_jy
-from special_common import cospi, half_power, is_integer, is_odd, sinpi
-from special_gamma import gamma, gammasgn, rgamma
+from special_common import TWO_TO_600, TWO_TO_MINUS_600, cospi, half_power, is_integer, is_odd
+from special_common import sinpi, times_power_of_two
+from special_gamma import gamma, gammasgn
 
 
 def _jy(v: f64, x: f64, derivative: bool) -> tuple[f64, f64]:
@@ -35,7 +37,7 @@ def _jy(v: f64, x: f64, derivative: bool) -> tuple[f64, f64]:
         # The leading terms, whose next is (x/2)^{2v} of them, below 1e-26 here: at the least
         # subnormal x, x/2 rounds to 0 inside Temme's series, which gave NaN (roadmap 1.9.242).
         power = half_power(x, v)
-        return _first_term(v, x), -gamma(v) / pi / power
+        return first_term(v, x), -gamma(v) / pi / power
     j, y, j_slope, y_slope = bessel_jy(abs(v), x)
     if derivative:
         j = j_slope
@@ -60,14 +62,6 @@ def _at_zero(v: f64) -> f64:
     if v > 0.0 or is_integer(v):
         return 0.0
     return gammasgn(v + 1.0) * inf
-
-
-def _first_term(v: f64, x: f64) -> f64:
-    """Jᵥ(x) and Iᵥ(x) for an order from 0 up and x below 1e-100: (x/2)ᵛ/Γ(v + 1), the first
-    term of the series, whose next is x²/(4(v + 1)) of it, below 1e-200. Down here the second
-    kind, which `bessel_jy` and `bessel_ik` find alongside the first, overflows, and the first
-    came out as 0 · ∞ (roadmap 1.9.239)."""
-    return half_power(x, v) * rgamma(v + 1.0)
 
 
 def jv(v: f64, x: f64) -> f64:
@@ -97,8 +91,8 @@ def jv(v: f64, x: f64) -> f64:
         return _at_zero(v)
     if isinf(x):
         return 0.0
-    if v >= 0.0 and x < 1.0e-100:
-        return _first_term(v, x)
+    if v >= 0.0 and (x < 1.0e-100 or second_overflows(v, x, 690.0)):
+        return first_term(v, x) * series_factor(v, x, -1.0)
     j, y = _jy(v, x, False)
     return j
 
@@ -168,7 +162,7 @@ def _ik(v: f64, x: f64, scaled: bool, derivative: bool) -> tuple[f64, f64]:
         v = 0.0
     if x < 1.0e-300 and v > 0.05 and not derivative:
         # As in `_jy`; e^{∓x} is 1 here, so the scaled forms are the same.
-        return _first_term(v, x), 0.5 * gamma(v) / half_power(x, v)
+        return first_term(v, x), 0.5 * gamma(v) / half_power(x, v)
     i, k, i_slope, k_slope = bessel_ik(abs(v), x, scaled)
     if derivative:
         i = i_slope
@@ -202,9 +196,12 @@ def _modified(v: f64, x: f64, scaled: bool) -> f64:
         if scaled:
             return 0.0
         return inf
-    if v >= 0.0 and x < 1.0e-100:
-        # As in `jv`; e⁻ˣ is 1 here, so the scaled form is the same.
-        return _first_term(v, x)
+    if v >= 0.0 and (x < 1.0e-100 or second_overflows(v, x, 690.0)):
+        # As in `jv`.
+        value = first_term(v, x) * series_factor(v, x, 1.0)
+        if scaled:
+            return value * exp(-x)
+        return value
     i, k = _ik(v, x, scaled, False)
     return i
 
@@ -290,6 +287,45 @@ def _direct(v: f64, x: f64, n: int) -> bool:
     return n == 1 and x > 0.0 and not isinf(x) and not isnan(v) and not isinf(v)
 
 
+def _term(kind: int, order: f64, x: f64) -> f64:
+    """Jᵥ(x), Yᵥ(x), Iᵥ(x) or Kᵥ(x) of order `order`, for `kind` 0 to 3."""
+    if kind == 0:
+        return jv(order, x)
+    if kind == 1:
+        return yv(order, x)
+    if kind == 2:
+        return iv(order, x)
+    return kv(order, x)
+
+
+def _derivative(kind: int, v: f64, x: f64, n: int) -> f64:
+    """2⁻ⁿ Σₖ wₖ Zᵥ₋ₙ₊₂ₖ(x) with wₖ = (−1)ᵏ C(n, k) for J (`kind` 0) and Y (1), and C(n, k) for
+    I (2) and K (3, then times (−1)ⁿ). C(n, k) overflows from n = 1,030 and, times a large
+    term, from about 180, so the weight starts at 2⁻ⁿ, or 2⁻¹⁰⁰⁰ past n = 1,000, with the rest of
+    2⁻ⁿ applied last, and the weight and the sum are scaled down by 2⁻⁶⁰⁰ whenever the weight
+    passes 2⁶⁰⁰. The loop takes the last term apart, since n + 1 overflows at the largest `int`
+    (roadmap 1.9.265, 1.9.266)."""
+    first = n
+    if first > 1000:
+        first = 1000
+    total = 0.0
+    weight = times_power_of_two(1.0, -first)
+    shift = first
+    for k in range(n):
+        total += weight * _term(kind, v - n + 2.0 * k, x)
+        weight *= (n - k) / (k + 1.0)
+        if kind < 2:
+            weight = -weight
+        if abs(weight) > TWO_TO_600:
+            weight *= TWO_TO_MINUS_600
+            total *= TWO_TO_MINUS_600
+            shift += 600
+    total += weight * _term(kind, v - n + 2.0 * n, x)
+    if kind == 3 and n % 2 == 1:
+        total = -total
+    return times_power_of_two(total, shift - n)
+
+
 def jvp(v: f64, x: f64, n: int = 1) -> f64:
     """The `n`-th derivative of Jᵥ(x) with respect to `x`, as `scipy.special.jvp` for a real
     `x`: 2⁻ⁿ Σₖ (−1)ᵏ C(n, k) Jᵥ₋ₙ₊₂ₖ(x) (DLMF 10.6.7). Panics when `n` is negative, where
@@ -305,12 +341,7 @@ def jvp(v: f64, x: f64, n: int = 1) -> f64:
     if _direct(v, x, n):
         j, y = _jy(v, x, True)
         return j
-    total = 0.0
-    weight = 1.0
-    for k in range(n + 1):
-        total += weight * jv(v - n + 2.0 * k, x)
-        weight *= -(n - k) / (k + 1.0)
-    return total / 2.0**n
+    return _derivative(0, v, x, n)
 
 
 def yvp(v: f64, x: f64, n: int = 1) -> f64:
@@ -327,12 +358,7 @@ def yvp(v: f64, x: f64, n: int = 1) -> f64:
     if _direct(v, x, n):
         j, y = _jy(v, x, True)
         return y
-    total = 0.0
-    weight = 1.0
-    for k in range(n + 1):
-        total += weight * yv(v - n + 2.0 * k, x)
-        weight *= -(n - k) / (k + 1.0)
-    return total / 2.0**n
+    return _derivative(1, v, x, n)
 
 
 def ivp(v: f64, x: f64, n: int = 1) -> f64:
@@ -349,12 +375,7 @@ def ivp(v: f64, x: f64, n: int = 1) -> f64:
     if _direct(v, x, n):
         value, other = _ik(v, x, False, True)
         return value
-    total = 0.0
-    weight = 1.0
-    for k in range(n + 1):
-        total += weight * iv(v - n + 2.0 * k, x)
-        weight *= (n - k) / (k + 1.0)
-    return total / 2.0**n
+    return _derivative(2, v, x, n)
 
 
 def kvp(v: f64, x: f64, n: int = 1) -> f64:
@@ -371,12 +392,7 @@ def kvp(v: f64, x: f64, n: int = 1) -> f64:
     if _direct(v, x, n):
         other, value = _ik(v, x, False, True)
         return value
-    total = 0.0
-    weight = 1.0
-    for k in range(n + 1):
-        total += weight * kv(v - n + 2.0 * k, x)
-        weight *= (n - k) / (k + 1.0)
-    return total / (-2.0) ** n
+    return _derivative(3, v, x, n)
 
 
 def jv(v: f64, z: complex128) -> complex128:

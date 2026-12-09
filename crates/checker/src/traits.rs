@@ -11,7 +11,6 @@
 //! (nominal, decision 0031). A type parameter bounded by a trait has that trait and every
 //! trait it requires.
 
-use crate::forms::is_copy;
 use crate::outline::{Base, Kind, outline};
 use database::{Definition, File, Package};
 use syntax::{NodeId, Role, SyntaxKind};
@@ -146,7 +145,7 @@ pub(crate) fn satisfies<'db>(
             f64(*element)
         }
         (Trait::VectorSpace, _) => f64(ty),
-        (Trait::Copy, _) => is_copy(db, ty),
+        (Trait::Copy, _) => crate::declare::field_copies(db, ty),
         _ => false,
     }
 }

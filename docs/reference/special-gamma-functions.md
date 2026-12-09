@@ -41,7 +41,11 @@ How each is computed:
   (−1)ⁿ ψ⁽ⁿ⁾(1 − x) − π dⁿ/dxⁿ cot(πx), with the cotangent's derivative a polynomial in
   cot πx that is exactly 0 at a half number for an even n. The Hurwitz sum there adds terms of
   both signs to a value up to 10⁴⁰ times smaller, so SciPy, which sums it, is 0.7% off at
-  `polygamma(4, -1000.5)`.
+  `polygamma(4, -1000.5)`. From order 162 the cotangent's term is at least n! 2ⁿ⁺¹, past the
+  largest `f64`, so the value is its infinity, or at a half number and an even n the mirrored
+  value alone. Where n!, ζ or their product leaves the range of `f64`, which SciPy does not
+  handle, the value is formed from log n! and the logarithm of ζ(n + 1, x) xⁿ⁺¹, to about
+  1e-13: `polygamma(171, 2.5)` is 4.4473019163477e240, where SciPy gives ∞.
 - **A function of a sum**, such as Γ(a + b) in `beta` or Γ(z + m) in `poch`, adds the error of
   rounding `a + b`, found exactly by Knuth's two-sum, times the derivative. Without it the
   rounding of the sum would cost up to ψ(a + b) (a + b) ULP.
@@ -180,13 +184,15 @@ How each is computed:
   xᵃ (1 − x)ᵇ / (a B(a, b)), below the mean (a + 1)/(a + b + 2); above it, the same fraction of
   the mirrored shapes gives the complement. For a shape below 1 with `x` close to its own end,
   where the value is near 1, a power series in `x` gives both the value and its complement.
-  With one shape past 1e6 and the other below 10, the value is near Q(b, u) with
+  With one shape from 1e6 and the other below 2e-3 times it, the value is near Q(b, u) with
   u = −(a + (b − 1)/2) log x, for `a` the large shape: past u = b, DiDonato and Morris's
   BGRAT series in the incomplete gamma function gives Iₓ, and below, a series in `1 − x` whose
   terms are all positive gives the complement. The fractions cancel there: `betainc(1.0, 1e16,
   2e-16)` was 1.6e-2 off before.
 - For shapes from 10 up, the prefixes are formed from log r − (r − 1) with r the ratio of `x`
-  to the peak, so no two large logarithms cancel near the peak.
+  to the peak, so no two large logarithms cancel near the peak; r − 1 itself comes from one
+  difference, x b − a (1 − x), formed with `fma`, since r rounded near 1 and multiplied by a
+  shape of 1e15 would leave the exponent 0.1 off.
 - **The inverses** start from Wilson and Hilferty's normal approximation or from the
   leading power of the series, and refine by Newton's method on the logarithm of the smaller
   of the value and its complement, so a target of 1e-300 is reached as surely as 0.5.
@@ -255,7 +261,10 @@ F or t value keeps its precision too.
 
 As SciPy gives: a probability outside 0 to 1, a negative count or `k` above `n` in `bdtr` gives
 NaN; `bdtr(k, n, 0.0)` is 1 and `bdtrc(-1, n, p)` is 1; `pdtri(k, 0.0)` and `chdtri(v, 0.0)`
-are ∞; `stdtr(inf, t)` is the normal distribution's `ndtr(t)`. Two differ from SciPy 1.18:
+are ∞, also at an infinite `v`, where `chdtri(inf, 1.0)` is 0 and between the ends NaN;
+`stdtr(inf, t)` is the normal distribution's `ndtr(t)`, and past |t| = 1e154, where t²
+overflows, `stdtr` is the tail's leading term wᵃ/(a B(a, ½)), 0 or 1 at a large `df`. Two differ
+from SciPy 1.18:
 `pdtri(k, 1.0)` is 0, where SciPy gives NaN, since `pdtr(k, m)` is 1 only at m = 0; and
 `stdtrit(df, 0.0)` is −∞, where SciPy gives ∞.
 

@@ -818,6 +818,98 @@ by the 0.4.0 bug hunts and Neon's oracle suites.
   dropped, from 100,000 links in a debug build (roadmap 1.9.221).
 - An unpacking assignment whose target's index or key raises, as
   `first, names[slot()] = a, b`, frees the values not yet stored; they leaked (roadmap 1.9.248).
+- A dict argument fixes the type parameters in its parameter's type, so
+  `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
+  what `V` is from its arguments" (roadmap 1.9.278).
+- A tree of `T | None` links of any shape is freed in a loop; one whose long branch was
+  not its last link field, such as a left spine with a leaf on every right, overflowed the stack
+  from 200,000 nodes ([Structs](docs/reference/structs.md), roadmap 1.9.279).
+- `T | None` where a call fixes `T` to an optional, as `some(n)` with `n: i64 | None`
+  for `def some[T](x: Owned[T]) -> T | None`, is reported as not built yet. It held two levels
+  of `None`, so a `None` inside failed `is None`, `== None` and `case None` while printing as
+  `None`, and comparing two such values was an internal compiler error (roadmap 1.9.275).
+- A `for` loop whose own target stores into the collection it goes over, as
+  `for key, counts[key + 1] in counts.items()`, is refused as the same store in the body is; it
+  built and saw its own additions, so the loop never ended (roadmap 1.9.274).
+- A chain of `T | None` links that switches field or cycle at every link, such as a
+  binary search tree filled low, high, low, high, or that cycles through five or more struct
+  types, is freed in a loop; it overflowed the stack from 100,000 to 300,000 links
+  ([Structs](docs/reference/structs.md)).
+- `match` on a `str` is an error that names `match` on `str` and points at the case;
+  the build stopped with a backend message that named neither
+  ([What builds today](docs/reference/status.md)).
+- `hyp1f1(a, b, x)` with b below 0 and not whole and x past −b gave NaN where its value
+  is past the `f64` range, such as `hyp1f1(2.95, -700.3, 1126.0)`, −∞ as −3.1e945 overflows
+  ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap 1.9.273).
+- `iv` and `ive` at a large order with x well below it gave 0 or lost most of their
+  digits, such as `iv(636.2, 190.0)`, 0 where it is 1.46e-245
+  ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.272).
+- `chdtri` of an infinite shape gives ∞ at 0 and 0 at 1, as SciPy does, where it gave
+  NaN ([Distribution functions](docs/reference/special-gamma-functions.md), roadmap 1.9.271).
+- NaN where the value is 0, 1 or an infinity: `struve` at a subnormal or the largest x,
+  `struve` and `modstruve` at a tiny x and a negative order, `modstruve` from x = 1e16, `stdtr`
+  past |t| = 1e154, `eval_hermite` and `eval_chebyt` where they overflow, the derivative of
+  `spherical_yn` where yₙ overflows, and `hyp1f1` where its value overflows; `struve(0.5, x)` at
+  the largest x was half its value
+  ([Struve functions](docs/reference/special-bessel-functions.md#struve-functions), roadmap
+  1.9.270).
+- `elliprg` with two or three arguments past 1e154, or all below 1e-154, gave ∞, NaN or
+  a wrong value ([Special integrals](docs/reference/special-integrals-and-polynomials.md),
+  roadmap 1.9.268).
+- `jvp`, `yvp`, `ivp` and `kvp` gave 0 or NaN from derivative order 1,029, and ±∞ or NaN
+  from about 180 where the binomial weights overflowed before the 2⁻ⁿ scale
+  ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.266).
+- `lpmv`, `yn`, `sph_harm_y`, the `eval_*` polynomials, the spherical Bessel derivatives,
+  `jvp` and its siblings, and `polygamma` panicked or hung at an order at the least or largest
+  `int` (roadmap 1.9.265).
+- `polygamma` from order 160 gave NaN, ±∞ or 0 where its value is finite, ran out of
+  memory at order 2³¹ below 0, and never returned at order 2⁶²
+  ([Gamma functions](docs/reference/special-gamma-functions.md), roadmap 1.9.264).
+- `jv`, `jve`, `iv`, `ive`, `spherical_jn` and `spherical_in` gave NaN or 0 at a small x
+  where Y and K overflow, such as `jv(50.0, 1e-30)` and `spherical_jn(1, 3.25e-289)`
+  ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.263).
+- `binom(n, k)` at a non-whole k was NaN where n − k is a negative whole number (true
+  0), lost digits from k = 1e4 with |n| below 100, was 4.5 times off at k = 2³¹ + ½, and NaN
+  for a negative n at k past 1e14
+  ([Helpers](docs/reference/special-integrals-and-polynomials.md), roadmap 1.9.262).
+- `betainc`, `betaincc`, `fdtr`, `bdtr`, `nbdtr` and their complements with one shape
+  past 1e6 and the other from 10 to 2e-3 times it were off by up to 0.2 at 1e16
+  ([Gamma and beta functions](docs/reference/special-gamma-functions.md), roadmap 1.9.261).
+- `hyperu(a, b, x)` with a and b from 1 lost digits from x = 1e-12, gave ∞ from 1e-16
+  where the value is finite, and panicked at a subnormal x
+  ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap 1.9.260).
+- `hyp2f1` with c non-whole below about −700 and x above ½ returned about 1 where the
+  value is 1e50 to ±∞, and NaN at some c near −10⁶ where it is finite
+  ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap 1.9.259).
+- `ber`, `bei`, `berp` and `beip` overflowed to an infinity of the wrong sign at some x
+  from about 7e15, such as `ber(1e18)`, which was +∞ where it is −∞
+  ([Kelvin functions](docs/reference/special-bessel-functions.md#kelvin-functions), roadmap
+  1.9.269).
+- `elliprj` at arguments of mixed scale, such as `elliprj(1.0, 2.0, 3.0, -1e300)` or
+  arguments 1e-291 and 8e255 in one call, gave NaN or ∞, and some calls with one argument near
+  1e300 never returned ([Special integrals](docs/reference/special-integrals-and-polynomials.md),
+  roadmap 1.9.267).
+- An HDF5 dataset of more than 1,024 chunks written with `libver="latest"` reads; its
+  paged chunk index was refused as not read yet ([HDF5 files](docs/reference/hdf5-files.md),
+  roadmap 1.9.256).
+- An HDF5 soft link is followed when a path through it is looked up, as HDF5 follows
+  it, not copied when the file opens. A soft link to a group now reaches the soft links inside
+  it whatever the names sort as, a path may pass through one soft link many times, a lookup
+  follows at most 16 soft links as HDF5 does, and a file of many soft links opens at once
+  where one of 38 was refused ([HDF5 files](docs/reference/hdf5-files.md#differences-from-h5py),
+  roadmap 1.9.253 and 1.9.255).
+- Showing a function, `print(f)`, `str(f)` or `f"{f}"`, and comparing two with `==` or
+  `!=` are errors that say they are not built yet; `print(f)` printed `None`, and `f == sq` failed
+  in the backend (roadmap 1.9.249).
+- A list, a conditional expression or an argument that would hold two different
+  functions of one signature names them in a note, as `sq` and `cube`; the message showed the
+  same `Callable` type twice (roadmap 1.9.250).
+- An unpacking assignment or a `for` loop that stores into a dict entry, as
+  `first, table["b"] = a, b`, adds a new key as `table["b"] = b` does; it panicked with "key
+  'b' is not in the dict" (roadmap 1.9.252).
+- A `Copy` bound takes a tuple of copy types and an optional of one, such as
+  `dup((1, 2.5))` or `dup(maybe)` with `maybe: i64 | None`, as the reference lists them; it
+  refused both (roadmap 1.9.251).
 
 ### Security
 

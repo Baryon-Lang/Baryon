@@ -89,7 +89,7 @@ of reader should start.
 | To | Read |
 | --- | --- |
 | Install `baryon` | [Install Baryon](docs/guide/install.md) |
-| Write a first program | The [beginner's guide](docs/guide/README.md), the first of eight pages on how to code in Baryon |
+| Write a first program | The [beginner's guide](docs/guide/README.md), the first of eleven pages on how to code in Baryon |
 | Set up an editor | [Coding Baryon in VS Code](docs/guide/vscode.md) |
 | Move from NumPy, pandas or SciPy | [Coming from NumPy](docs/guide/numpy.md), [a worked analysis with DataFrame](docs/guide/dataframes.md), [special functions](docs/guide/special-functions.md) and [integration](docs/guide/integration.md) |
 | Look something up | The [language reference](docs/reference/README.md) and [The `baryon` command](docs/reference/commands.md) |

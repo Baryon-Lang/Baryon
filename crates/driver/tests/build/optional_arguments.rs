@@ -130,3 +130,55 @@ def main():
          --> main.byn:8:5\n"
     );
 }
+
+/// `T | None` where a call fixes `T` to an optional would hold two levels of `None`, so a `None`
+/// inside failed `is None` while printing as `None` (issue #973). The build reports it at each
+/// function that holds such a value, until the instance is flattened.
+#[test]
+fn an_optional_of_an_optional_is_not_built() {
+    let program = "\
+def some[T](x: Owned[T], keep: bool) -> T | None:
+    if keep:
+        return x
+    return None
+
+
+def first[T: Copy](xs: list[T]) -> T | None:
+    if len(xs) == 0:
+        return None
+    return xs[0]
+
+
+def main():
+    n: i64 | None = None
+    print(some(n, True) is None)
+    values: list[i64 | None] = [None, 4]
+    print(first(values) is None)
+";
+    let directory = package("optional-of-optional", &[("main.byn", program)]).unwrap();
+    let (built, _) = baryon_build(&directory).unwrap();
+    assert!(!built.status.success());
+    assert_eq!(stderr(&built), TWO_LEVELS);
+}
+
+/// What [`an_optional_of_an_optional_is_not_built`] reports.
+const TWO_LEVELS: &str = "\
+error: the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `i64 | None`, yet
+  --> main.byn:13:5
+   |
+13 | def main():
+   |     ^^^^ the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `i64 | None`, yet
+
+error: the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `i64 | None`, yet
+ --> main.byn:1:5
+  |
+1 | def some[T](x: Owned[T], keep: bool) -> T | None:
+  |     ^^^^ the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `i64 | None`, yet
+
+error: the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `i64 | None`, yet
+ --> main.byn:7:5
+  |
+7 | def first[T: Copy](xs: list[T]) -> T | None:
+  |     ^^^^^ the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `i64 | None`, yet
+
+";

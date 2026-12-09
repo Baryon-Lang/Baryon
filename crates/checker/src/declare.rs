@@ -457,8 +457,9 @@ pub(crate) fn finish<'db>(lowerer: Lowerer<'db>, declaration: Declaration<'db>) 
     }
 }
 
-/// Whether a field of type `ty` may be part of a `Copy` struct: a copy type, or a tuple or a
-/// `T | None` of copy types, which are copied by their bits as safely.
+/// Whether a field of type `ty` may be part of a `Copy` struct, and whether `ty` meets a `Copy`
+/// bound: a copy type, or a tuple or a `T | None` of copy types, which are copied by their bits
+/// as safely (the reference's "Copy types", issue #930).
 pub(crate) fn field_copies<'db>(db: &'db dyn types::TypeDb, ty: Type<'db>) -> bool {
     match ty.kind(db) {
         TypeKind::Tuple(items) => items.iter().all(|&item| field_copies(db, item)),

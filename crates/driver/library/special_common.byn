@@ -4,7 +4,7 @@ the sine and cosine of πx exact at whole and half numbers.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import cos, exp, floor, fmod, isnan, log, nan, pi, pow, sin
+from math import cos, floor, fma, fmod, inf, isinf, isnan, log, nan, pi, pow, sin
 
 
 SQRT_TWO_PI: Final = 2.5066282746310007  # the square root of 2π
@@ -13,6 +13,8 @@ _TWO_52: Final = 4503599627370496.0  # 2^52: every f64 at least this large is a 
 LARGEST_GAMMA: Final = 171.62437695630272  # `gamma` overflows above this argument
 EULER: Final = 0.5772156649015329  # Euler's constant γ
 MOST_STEPS: Final = 16777216.0  # 2^24: a longer recurrence gives NaN, as it would take too long
+TWO_TO_600: Final = 4.149515568880993e180  # 2^600, a step that scales a sum exactly
+TWO_TO_MINUS_600: Final = 2.409919865102884e-181  # 2^-600, its inverse, also exact
 
 
 def is_integer(x: f64) -> bool:
@@ -95,56 +97,109 @@ def half_power(x: f64, nu: f64) -> f64:
 
 
 
+def _plus(a: f64, b: f64) -> tuple[f64, f64]:
+    """a + b rounded, and its rounding error exactly (Knuth's two-sum)."""
+    total = a + b
+    back = total - a
+    return total, (a - (total - back)) + (b - back)
+
+
+def _scaled(value: f64, shift: int) -> f64:
+    """value × 2^(600 `shift`), over- or underflowing only if the product itself does, for a
+    `value` within 2^±1000. Three steps of 2^±600 take any such value past the `f64` range, so
+    no more are taken: a term carried far below it costs no more than one near it."""
+    for _ in range(min(abs(shift), 3)):
+        value *= TWO_TO_600 if shift > 0 else TWO_TO_MINUS_600
+    return value
+
+
 def series_tail(
     top: tuple[f64, f64, int], bottom: f64, x: f64, start: f64, term: f64, limit: f64
-) -> f64:
+) -> tuple[f64, f64]:
     """The sum of every term after the current one, `term`, of a hypergeometric series whose
     next term is the last times rₙ = (p + n)(q + n) x / ((`bottom` + n)(n + 1)) for n from
     `start`, with `top` = (p, q, count) naming how many of p and q the series has: 0 for ₀F₁,
-    1 for ₁F₁, 2 for ₂F₁. NaN where a later term passes 10⁶ times `limit`, the size below which
-    the caller counts a term as small, or after `MOST_STEPS` steps.
+    1 for ₁F₁, 2 for ₂F₁; and the sum of those terms' sizes, so the caller can tell how much
+    they cancel. ±∞ where the sum is past the largest `f64` and its terms cancel by less than
+    10³; NaN where they cancel by more, or after `MOST_STEPS` steps.
 
     A series whose lower parameter is below 0 shrinks and can grow again as n passes it, so its
     sum is not final while that parameter plus n is below 0, and summing to there took |b|
     terms, more than a series' cap, from b near −3,000 (roadmap 1.9.231). In between, the
-    terms can fall far below the smallest `f64` and come back. So the walk carries each term as
-    its logarithm and sign, a few operations a step, and adds those that are not below 1e-320,
+    terms can fall far below the smallest `f64` and come back, past the first ones and past the
+    largest `f64`: then those late terms are most of the value (roadmap 1.9.259). So each term,
+    the sum and the sum of sizes are carried as an `f64` times 2^(600 k), the term to about 32
+    digits, each factor's roundings found by `fma` and put back, so that a million factors leave
+    no drift,
     until every factor is past 0, the ratio below 1 and the term below 1e-3 of `limit`, after
-    which the terms only fall. A factor of exactly 0 ends a polynomial. A kept term's logarithm
-    has summed up to `MOST_STEPS` roundings, an error far below what 10⁶ `limit` can reach."""
+    which the terms only fall. A factor of exactly 0 ends a polynomial."""
     p, q, count = top
-    size = log(abs(term))
-    sign = 1.0
-    if term < 0.0:
-        sign = -1.0
-    ceiling = log(limit) + 13.815510557964274  # log 10⁶
-    floor_size = log(limit) - 6.907755278982137  # log 10⁻³
-    tail = 0.0
+    value = term
+    error = 0.0
+    shift = 0
+    total = 0.0
+    spread = 0.0
+    level = 0
+    floor_size = limit * 1.0e-3
     n = start
     steps = 0.0
     while steps < MOST_STEPS:
-        upper = x
-        if count >= 1:
-            upper *= p + n
-        if count >= 2:
-            upper *= q + n
-        if upper == 0.0:
-            return tail
-        ratio = upper / ((bottom + n) * (n + 1.0))
-        signs_settled = bottom + n > 0.0 and (count < 1 or p + n > 0.0)
-        falling = signs_settled and (count < 2 or q + n > 0.0) and abs(ratio) < 1.0
-        size += log(abs(ratio))
-        if ratio < 0.0:
-            sign = -sign
-        if size > ceiling:
-            return nan
-        if size > -736.8:
-            tail += sign * exp(size)
-        if falling and size < floor_size:
-            return tail
+        first, first_error = _plus(p, n)
+        second, second_error = _plus(q, n)
+        if count < 2:
+            second = 1.0
+            second_error = 0.0
+        if count < 1:
+            first = 1.0
+            first_error = 0.0
+        if first == 0.0 or second == 0.0:
+            break
+        third, third_error = _plus(bottom, n)
+        # r = x f s / (t (n + 1)), with the relative rounding of each step summed to first order.
+        partial = x * first
+        upper = partial * second
+        lower = third * (n + 1.0)
+        ratio = upper / lower
+        drift = first_error / first + second_error / second - third_error / third
+        drift += fma(x, first, -partial) / partial + fma(partial, second, -upper) / upper
+        drift -= fma(third, n + 1.0, -lower) / lower
+        drift += fma(-ratio, lower, upper) / upper
+        # The term as `value` + `error`, carried to about 32 digits.
+        product = value * ratio
+        low = fma(value, ratio, -product) + error * ratio + product * drift
+        value = product + low
+        error = low - (value - product)
+        settled = bottom + n > 0.0 and (count < 1 or p + n > 0.0)
+        settled = settled and (count < 2 or q + n > 0.0)
+        if abs(value) > 1.0e150:
+            value *= TWO_TO_MINUS_600
+            error *= TWO_TO_MINUS_600
+            shift += 1
+        elif abs(value) < 1.0e-150:
+            value *= TWO_TO_600
+            error *= TWO_TO_600
+            shift -= 1
+        if shift > level:
+            total = _scaled(total, level - shift)
+            spread = _scaled(spread, level - shift)
+            level = shift
+        added = _scaled(value, shift - level)
+        total += added
+        spread += abs(added)
+        if spread > 1.0e150:
+            total *= TWO_TO_MINUS_600
+            spread *= TWO_TO_MINUS_600
+            level += 1
+        if settled and abs(ratio) < 1.0 and abs(_scaled(value, shift)) < floor_size:
+            break
         n += 1.0
         steps += 1.0
-    return nan
+    if steps >= MOST_STEPS:
+        return nan, inf
+    sum = _scaled(total, level)
+    if isinf(sum) and spread > 1.0e3 * abs(total):
+        return nan, inf
+    return sum, _scaled(spread, level)
 
 
 def cot_derivative(n: int, x: f64) -> f64:
@@ -173,3 +228,20 @@ def cot_derivative(n: int, x: f64) -> f64:
         total = total * c + coefficients[j]
     return pow(pi, float(n + 1)) * total
 
+
+
+def times_power_of_two(value: f64, power: int) -> f64:
+    """`value` 2^`power`, exact while the result is a normal number, in steps of 2^±600 so that
+    no factor over- or underflows on the way (roadmap 1.9.266). A finite `value` is within 2^±1,075
+    of 1, so a `power` past ±2,200 gives the same result as ±2,200."""
+    if power > 2200:
+        power = 2200
+    if power < -2200:
+        power = -2200
+    while power >= 600:
+        value *= TWO_TO_600
+        power -= 600
+    while power <= -600:
+        value *= TWO_TO_MINUS_600
+        power += 600
+    return value * pow(2.0, float(power))

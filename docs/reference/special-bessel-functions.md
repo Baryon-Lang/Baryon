@@ -102,12 +102,21 @@ Three other methods take over where they are more accurate:
 - From x = 30 and above v, below v²/4, Hankel's expansion at the small order μ and μ + 1, then
   the recurrence up to v, which is stable for both J and Y while the order is below x. The
   continued fraction would take about x steps there and lose up to 100,000 ULP.
+- Where Y and K overflow, from about Γ(v)(2/x)ᵛ = e⁶⁹⁰, and x² is below v + 1, the series of J
+  and I is summed from its first term (x/2)ᵛ/Γ(v + 1), taken in Stirling's form where that
+  power or 1/Γ leaves the range. Found beside an infinite Y, J came out as 0 · ∞. The spherical
+  forms take their own first term xⁿ/(2n + 1)!! there, since √(π/(2x)) times a J that has
+  underflowed is 0 where their value is not.
 
 A negative order uses the reflection formulas J₋ᵥ = cos(vπ) Jᵥ − sin(vπ) Yᵥ,
 Y₋ᵥ = sin(vπ) Jᵥ + cos(vπ) Yᵥ, I₋ᵥ = Iᵥ + (2/π) sin(vπ) Kᵥ and K₋ᵥ = Kᵥ, with a cosine and sine
 of vπ that are exact at whole and half-whole orders. `jvp` and the other derivatives take the
 method's own derivative for n = 1 and the sum 2⁻ⁿ Σ (−1)ᵏ C(n, k) Jᵥ₋ₙ₊₂ₖ (DLMF 10.6.7) above it,
-as SciPy does. The spherical functions are √(π/(2x)) times J, Y, I or K of order n + ½.
+as SciPy does, with each weight carrying its 2⁻ⁿ (rescaled by powers of 2 past n = 1,000), so
+C(n, k) does not overflow. Where a term of the sum overflows, which happens where the derivative
+is within 2ⁿ of the largest `f64` (from n = 180 at v = 1.5, x = 2.5, where the derivative is
+about 1e258), the result is ±∞ or NaN, as in SciPy. The spherical functions are √(π/(2x))
+times J, Y, I or K of order n + ½.
 
 **Accuracy.** J and Y oscillate past the turning point x = |v|, so there they are tested
 against the modulus √(J² + Y²), the envelope they oscillate under, and elsewhere against
@@ -294,9 +303,10 @@ million ULP of `ker` near x = 9.7, where its methods meet.
 As SciPy gives: ber and bei are even and their derivatives odd, so a negative x takes the
 value at |x|; ker and kei and their derivatives are NaN below 0; at 0 the values are 1, 0, ∞,
 −π/4, 0, 0, −∞ and 0. From x = 1,004 ber, bei and their derivatives overflow to infinities with
-the sign of their phase, and ker and kei fall to 0. At x = ∞, where SciPy gives NaN for all,
-ker, kei and their derivatives are 0, and ber, bei and theirs, which oscillate without bound,
-NaN.
+the sign of their phase, and ker and kei fall to 0. From x = 2⁴⁵ that phase is reduced modulo
+2π exactly, against 1/(2π√2) to 1,092 bits, so the signs stay right up to the largest `f64`.
+At x = ∞, where SciPy gives NaN for all, ker, kei and their derivatives are 0, and ber, bei and
+theirs, which oscillate without bound, NaN.
 
 ## Struve functions
 
@@ -342,6 +352,10 @@ worst is 57 ULP, near zeros of H at negative orders; SciPy loses up to 13,138 UL
 - At x = 0 the value is the first term of the series: 0 above order −1, 2/π at −1, and below
   it an infinity with the sign of 1/Γ(v + 3/2), as SciPy gives. At the orders −3/2, −5/2 and so
   on that term is 0 and the function is ±J₋ᵥ(0) = 0, where SciPy gives ∞ or NaN.
+- At a tiny x, from below 1e-150 and at an order past 1e300, H is the first term of its
+  series, or 0, and where that term overflows at a negative order, H and L are its infinity:
+  Miller's recurrence divides by x, and Steed's sum met 0 · ∞, both NaN. From x = 1e16 L is
+  the infinity of I₋ᵥ, which it has outgrown long before.
 - At x = ∞, H is 0 below order 1, 2/π at 1 and ∞ above, where SciPy gives ∞ for every order,
   and L is ∞, where SciPy gives NaN at order 0. SciPy's H also loses its precision past about
   x = 1e9: `struve(0.5, 1e10)` is 1e10 there, where the value is about 8e-6.

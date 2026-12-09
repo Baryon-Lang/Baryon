@@ -227,17 +227,18 @@ as current limits, worded as the AstroBaryon roadmap words them.
 
 - **D.34**, already open: the image library's name and whether it keeps Pillow's names. This plan
   adds GIMP's operations to that library rather than starting a second one.
-- **D.37:** where the editor application lives and what it is called. It cannot be called GIMP.
-  A new top-level directory needs a decision record; a separate repository in the organisation,
-  once packages (4.3) exist, is the other choice. The black hole programs (4.6.11, 4.6.12) face
-  the same question, so one answer covers both. The study recommends a separate repository.
-- **D.38:** whether patent-pool codecs, HEIC and its HEVC video coding, are read at all. GIMP
-  reads HEIC through libheif. The study recommends leaving them out; AVIF, JPEG XL and WebP are
-  royalty-free and cover the same need.
+- **D.37**, decided by the chief designer on 2026-12-09: the editor lives in a separate
+  repository in the organisation and depends on released Baryon, as later applications, the
+  black hole programs (4.6.11, 4.6.12) included, will. Its name is still open; it cannot be
+  called GIMP.
+- **D.38**, decided by the chief designer on 2026-12-09: HEIC, whose HEVC coding is covered by
+  patent pools, is not read. The reference tells users to convert such files to AVIF, JPEG XL,
+  PNG or TIFF first.
 
 ## Not planned
 
 - Running Script-Fu, Python-Fu or GIMP plug-ins: that is interop, which comes last.
+- HEIC (D.38).
 - PDF and PostScript import, which needs a PDF or PostScript renderer of its own.
 - WMF import, raw camera formats other than DNG, and C-source, header, HTML-table and ASCII-art
   export.

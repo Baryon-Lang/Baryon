@@ -110,3 +110,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0075. A place a call changes or moves is not used elsewhere in the same statement](0075-statement-level-exclusivity.md) | Accepted |
 | [0076. A struct may hold itself through a `list`, a `dict` or `T \| None`, never by value](0076-structs-that-hold-themselves.md) | Accepted |
 | [0077. A `Callable` writes its parameters' modes as a `def` does, and they are part of its type](0077-callable-modes.md) | Accepted |
+| [0078. Units are written as AstroPy writes them, and the unit is part of the type](0078-units-syntax.md) | Proposed |
