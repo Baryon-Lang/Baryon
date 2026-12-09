@@ -44,7 +44,7 @@ def tpxes(a: f64, b: f64, a0: f64, b0: f64) -> tuple[f64, f64]:
     tangent point. Past that, ξ and η are still returned, as ERFA returns them: computed with
     the distance to the plane clamped to ±1e-6 near 90°, and at the mirrored point when the star
     is on the far side of the sphere. ERFA's status for those cases, which `pyerfa` turns into a
-    warning, is not returned yet.
+    warning, is not returned, as `erfa` returns no warning status.
 
     ```python
     from erfa import tpxes
