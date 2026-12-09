@@ -48,6 +48,16 @@ fn catalogue_frames_pass_erfa_tests() {
     .unwrap();
 }
 
+/// The IAU 1976 precession, the IAU 1980 nutation and the sidereal time of 1982 and 1994.
+#[test]
+fn iau_1980_models_pass_erfa_tests() {
+    passes(
+        "erfa-iau-1980",
+        include_str!("../fixtures/erfa/iau1980.byn"),
+    )
+    .unwrap();
+}
+
 /// The pv-vector, spherical, position-angle and rotation-vector helpers that tranche 1 leaves
 /// out.
 #[test]

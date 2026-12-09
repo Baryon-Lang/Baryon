@@ -13,16 +13,17 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   precession, nutation, astrometry, star motion, the Earth and Moon ephemerides and geodetic
   conversions, with `pyerfa`'s names; the 123 routines AstroPy's time and coordinate code needs
   pass ERFA's own tests ([Fundamental astronomy](docs/reference/erfa.md), roadmap 3.31.1).
-- Added: 41 more routines of the `erfa` module, ported from ERFA 2.0.1 with `pyerfa`'s names and
+- Added: 50 more routines of the `erfa` module, ported from ERFA 2.0.1 with `pyerfa`'s names and
   checked against ERFA's own tests: the gnomonic projections `tpxes`, `tpxev`, `tpsts`, `tpstv`,
   `tpors` and `tporv`, `hd2ae` and the parallactic angle `hd2pa`, the Galactic, FK4, FK5 and
   Hipparcos conversions `icrs2g`, `g2icrs`, `fk425`, `fk524`, `fk45z`, `fk54z`, `fk5hip`, `fk5hz`
   and `hfk5z`, the long-term precession routines `ltpecl`, `ltpequ`, `ltp`, `ltpb`, `ltecm`,
-  `lteqec` and `lteceq`, and the vector helpers `cpv`, `zpv`, `zr`, `p2pv`, `pv2p`, `p2s`, `s2p`,
-  `pap`, `pas`, `pvdpv`, `pvxpv`, `pvm`, `pvup`, `sxpv`, `s2xpv`, `rv2m` and `rm2v`. A solution of
-  `tpors` or `tporv` that ERFA marks as not useful is NaN
-  ([ERFA: projections, catalogue frames, long-term precession and vector helpers](docs/reference/erfa-further-routines.md),
-  roadmap 3.31.2).
+  `lteqec` and `lteceq`, the IAU 1976 and 1980 models `prec76`, `pmat76`, `nut80`, `numat`,
+  `nutm80`, `pnm80`, `eqeq94`, `gmst82` and `gst94`, and the vector helpers `cpv`, `zpv`, `zr`,
+  `p2pv`, `pv2p`, `p2s`, `s2p`, `pap`, `pas`, `pvdpv`, `pvxpv`, `pvm`, `pvup`, `sxpv`, `s2xpv`,
+  `rv2m` and `rm2v`. A solution of `tpors` or `tporv` that ERFA marks as not useful is NaN
+  ([ERFA: projections, catalogue frames, older models and vector
+  helpers](docs/reference/erfa-further-routines.md), roadmap 3.31.2).
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).

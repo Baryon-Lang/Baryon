@@ -82,3 +82,6 @@ from erfa_pv import rv2m as rv2m, s2p as s2p, s2xpv as s2xpv, sxpv as sxpv, zpv 
 from erfa_catalogs import fk425 as fk425, fk45z as fk45z, fk524 as fk524, fk54z as fk54z
 from erfa_catalogs import fk5hip as fk5hip, fk5hz as fk5hz, g2icrs as g2icrs, hfk5z as hfk5z
 from erfa_catalogs import icrs2g as icrs2g
+from erfa_iau1980 import eqeq94 as eqeq94, gmst82 as gmst82, gst94 as gst94, numat as numat
+from erfa_iau1980 import nut80 as nut80, nutm80 as nutm80, pmat76 as pmat76, pnm80 as pnm80
+from erfa_iau1980 import prec76 as prec76

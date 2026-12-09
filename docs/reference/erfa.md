@@ -103,8 +103,8 @@ this behavior. These are the warnings, by routine:
 The routines below are tranche 1 (roadmap 3.31.1): the ones AstroPy's time and coordinate code
 calls for the AstroBaryon prototype, and every routine they call. Roadmap 3.31.2 ports the rest:
 the gnomonic projections, the catalogue frames (Galactic, FK4, FK5 and Hipparcos), long-term
-precession and the remaining vector helpers so far, in
-[ERFA: projections, catalogue frames, long-term precession and vector helpers](erfa-further-routines.md).
+precession, the IAU 1976 and 1980 models and the remaining vector helpers so far, in
+[ERFA: projections, catalogue frames, older models and vector helpers](erfa-further-routines.md).
 
 | Family | Routines |
 | --- | --- |

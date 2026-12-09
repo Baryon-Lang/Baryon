@@ -1,4 +1,4 @@
-# ERFA: projections, catalogue frames, long-term precession and vector helpers
+# ERFA: projections, catalogue frames, older models and vector helpers
 
 Routines of the `erfa` module that the AstroBaryon prototype does not call: the second tranche
 of ERFA (roadmap 3.31.2). They are ported from ERFA 2.0.1, the Essential Routines for
@@ -45,13 +45,13 @@ def main():
     print(f"{a:.6f} {b:.6f}")  # 1.300000 1.550000, back where it started
 ```
 
-**Stars 90° or more from the tangent point.** ERFA's `eraTpxes` and `eraTpxev` return a status
-for a star too far from the tangent point to project soundly. `pyerfa` turns it into a warning and
-returns ξ and η alone. So do these, without the warning for now: a status that `pyerfa` turns
-into a warning gives its result silently in `erfa`, and the reference says when it happens. Once
-Python's `warnings` module is built, `erfa` will warn as `pyerfa` does, with the same results
-(the chief designer, 2026-12-09). ξ and η are still ERFA's numbers: computed with the distance to the plane clamped
-to ±1e-6 near 90°, and at the mirrored point for a star on the far side.
+**Stars 90° or more from the tangent point.** ERFA's `eraTpxes` and `eraTpxev` return a status for a
+star too far from the tangent point to project soundly. `pyerfa` turns it into a warning and returns
+ξ and η alone. So do these, without the warning for now: a status that `pyerfa` turns into a warning
+gives its result silently in `erfa`, and the reference says when it happens. Once Python's
+`warnings` module is built, `erfa` will warn as `pyerfa` does, with the same results (the chief
+designer, 2026-12-09). ξ and η are still ERFA's numbers: computed with the distance to the plane
+clamped to ±1e-6 near 90°, and at the mirrored point for a star on the far side.
 
 **Solutions that are not useful are NaN.** Finding the tangent point has two solutions, one or
 none. Usually only the first is useful; near a pole there can be two, or none. ERFA says which
@@ -150,6 +150,40 @@ def main():
     print(f"{pole[2]:.4f}")  # 0.6550: 13,000 years ago, half a precession cycle, 49° away
     dl, db = lteqec(-1500.0, 1.234, 0.987)
     print(f"{dl:.6f} {db:.6f}")  # 0.503948 0.584853
+```
+
+## IAU 1976 and 1980 models
+
+The precession, nutation and sidereal time that the IAU adopted in 1976 to 1982 and that the
+FK5 catalogue, older star catalogues and many observatory programs still use. The IAU 2006
+and 2000 models of [Fundamental astronomy](erfa.md) replace them for new work; these are here to
+match results computed with the old ones. Dates are two-part Julian dates: TT for precession and
+nutation, UT1 for sidereal time.
+
+| Routine | Result | ERFA |
+| --- | --- | --- |
+| `prec76(date01, date02, date11, date12)` | `(zeta, z, theta)`: Lieske's 1977 precession angles from the first date to the second | `eraPrec76` |
+| `pmat76(date1, date2)` | The IAU 1976 precession matrix from J2000.0 to the date | `eraPmat76` |
+| `nut80(date1, date2)` | `(dpsi, deps)`: the IAU 1980 nutation in longitude and obliquity, 106 terms | `eraNut80` |
+| `numat(epsa, dpsi, deps)` | The nutation matrix from a mean obliquity and the two nutation angles | `eraNumat` |
+| `nutm80(date1, date2)` | The IAU 1980 nutation matrix, from mean to true equator and equinox of date | `eraNutm80` |
+| `pnm80(date1, date2)` | Precession times nutation: from the J2000.0 mean frame to the true equator and equinox of date | `eraPnm80` |
+| `eqeq94(date1, date2)` | The equation of the equinoxes of 1994, in radians | `eraEqeq94` |
+| `gmst82(dj1, dj2)` | The Greenwich mean sidereal time of 1982, from 0 to 2π | `eraGmst82` |
+| `gst94(uta, utb)` | The Greenwich apparent sidereal time of 1994, `gmst82` plus `eqeq94`, from 0 to 2π | `eraGst94` |
+
+`gst94` passes its UT1 date to `eqeq94` as TT, as ERFA does: the difference, about a minute, moves
+the equation of the equinoxes by less than a tenth of a milliarcsecond.
+
+```python
+from erfa import gmst82, gst94, prec76
+
+
+def main():
+    print(f"{gmst82(2400000.5, 53736.0):.6f}")  # 1.754175
+    print(f"{gst94(2400000.5, 53736.0):.6f}")  # 1.754166
+    zeta, z, theta = prec76(2451545.0, 0.0, 2400000.5, 53736.0)
+    print(f"{zeta:.9f} {z:.9f} {theta:.9f}")  # 0.000670857 0.000670871 0.000583023
 ```
 
 ## Vector helpers

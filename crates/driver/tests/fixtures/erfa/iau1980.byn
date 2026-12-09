@@ -1,0 +1,111 @@
+"""ERFA's tests of `prec76`, `pmat76`, `nut80`, `nutm80`, `numat`, `pnm80`, `eqeq94`, `gmst82`,
+`gst94` (roadmap 3.31.2), for `erfa`.
+
+Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
+expected values and tolerances, translated by `generate_tranche_two.py`. A check that fails
+prints a line, as `t_erfa_c.c` does; `main` prints `done` at the end.
+"""
+
+from erfa import ErfaError, eqeq94, gmst82, gst94, numat, nut80, nutm80, pmat76, pnm80, prec76
+
+from check import viv, vvd
+
+
+def t_prec76() -> Raises[None, ErfaError]:
+    ep01 = 2400000.5
+    ep02 = 33282.0
+    ep11 = 2400000.5
+    ep12 = 51544.0
+    zeta, z, theta = prec76(ep01, ep02, ep11, ep12)
+    vvd(zeta, 0.5588961642000161243e-2, 1e-12, "eraPrec76", "zeta")
+    vvd(z, 0.5589922365870680624e-2, 1e-12, "eraPrec76", "z")
+    vvd(theta, 0.4858945471687296760e-2, 1e-12, "eraPrec76", "theta")
+
+
+def t_pmat76() -> Raises[None, ErfaError]:
+    rmatp = pmat76(2400000.5, 50123.9999)
+    vvd(rmatp[0, 0], 0.9999995504328350733, 1e-12, "eraPmat76", "11")
+    vvd(rmatp[0, 1], 0.8696632209480960785e-3, 1e-14, "eraPmat76", "12")
+    vvd(rmatp[0, 2], 0.3779153474959888345e-3, 1e-14, "eraPmat76", "13")
+    vvd(rmatp[1, 0], -0.8696632209485112192e-3, 1e-14, "eraPmat76", "21")
+    vvd(rmatp[1, 1], 0.9999996218428560614, 1e-12, "eraPmat76", "22")
+    vvd(rmatp[1, 2], -0.1643284776111886407e-6, 1e-14, "eraPmat76", "23")
+    vvd(rmatp[2, 0], -0.3779153474950335077e-3, 1e-14, "eraPmat76", "31")
+    vvd(rmatp[2, 1], -0.1643306746147366896e-6, 1e-14, "eraPmat76", "32")
+    vvd(rmatp[2, 2], 0.9999999285899790119, 1e-12, "eraPmat76", "33")
+
+
+def t_nut80() -> Raises[None, ErfaError]:
+    dpsi, deps = nut80(2400000.5, 53736.0)
+    vvd(dpsi, -0.9643658353226563966e-5, 1e-13, "eraNut80", "dpsi")
+    vvd(deps, 0.4060051006879713322e-4, 1e-13, "eraNut80", "deps")
+
+
+def t_nutm80() -> Raises[None, ErfaError]:
+    rmatn = nutm80(2400000.5, 53736.0)
+    vvd(rmatn[0, 0], 0.9999999999534999268, 1e-12, "eraNutm80", "11")
+    vvd(rmatn[0, 1], 0.8847935789636432161e-5, 1e-12, "eraNutm80", "12")
+    vvd(rmatn[0, 2], 0.3835906502164019142e-5, 1e-12, "eraNutm80", "13")
+    vvd(rmatn[1, 0], -0.8847780042583435924e-5, 1e-12, "eraNutm80", "21")
+    vvd(rmatn[1, 1], 0.9999999991366569963, 1e-12, "eraNutm80", "22")
+    vvd(rmatn[1, 2], -0.4060052702727130809e-4, 1e-12, "eraNutm80", "23")
+    vvd(rmatn[2, 0], -0.3836265729708478796e-5, 1e-12, "eraNutm80", "31")
+    vvd(rmatn[2, 1], 0.4060049308612638555e-4, 1e-12, "eraNutm80", "32")
+    vvd(rmatn[2, 2], 0.9999999991684415129, 1e-12, "eraNutm80", "33")
+
+
+def t_numat() -> Raises[None, ErfaError]:
+    epsa = 0.4090789763356509900
+    dpsi = -0.9630909107115582393e-5
+    deps = 0.4063239174001678826e-4
+    rmatn = numat(epsa, dpsi, deps)
+    vvd(rmatn[0, 0], 0.9999999999536227949, 1e-12, "eraNumat", "11")
+    vvd(rmatn[0, 1], 0.8836239320236250577e-5, 1e-12, "eraNumat", "12")
+    vvd(rmatn[0, 2], 0.3830833447458251908e-5, 1e-12, "eraNumat", "13")
+    vvd(rmatn[1, 0], -0.8836083657016688588e-5, 1e-12, "eraNumat", "21")
+    vvd(rmatn[1, 1], 0.9999999991354654959, 1e-12, "eraNumat", "22")
+    vvd(rmatn[1, 2], -0.4063240865361857698e-4, 1e-12, "eraNumat", "23")
+    vvd(rmatn[2, 0], -0.3831192481833385226e-5, 1e-12, "eraNumat", "31")
+    vvd(rmatn[2, 1], 0.4063237480216934159e-4, 1e-12, "eraNumat", "32")
+    vvd(rmatn[2, 2], 0.9999999991671660407, 1e-12, "eraNumat", "33")
+
+
+def t_pnm80() -> Raises[None, ErfaError]:
+    rmatpn = pnm80(2400000.5, 50123.9999)
+    vvd(rmatpn[0, 0], 0.9999995831934611169, 1e-12, "eraPnm80", "11")
+    vvd(rmatpn[0, 1], 0.8373654045728124011e-3, 1e-14, "eraPnm80", "12")
+    vvd(rmatpn[0, 2], 0.3639121916933106191e-3, 1e-14, "eraPnm80", "13")
+    vvd(rmatpn[1, 0], -0.8373804896118301316e-3, 1e-14, "eraPnm80", "21")
+    vvd(rmatpn[1, 1], 0.9999996485439674092, 1e-12, "eraPnm80", "22")
+    vvd(rmatpn[1, 2], 0.4130202510421549752e-4, 1e-14, "eraPnm80", "23")
+    vvd(rmatpn[2, 0], -0.3638774789072144473e-3, 1e-14, "eraPnm80", "31")
+    vvd(rmatpn[2, 1], -0.4160674085851722359e-4, 1e-14, "eraPnm80", "32")
+    vvd(rmatpn[2, 2], 0.9999999329310274805, 1e-12, "eraPnm80", "33")
+
+
+def t_eqeq94() -> Raises[None, ErfaError]:
+    eqeq = eqeq94(2400000.5, 41234.0)
+    vvd(eqeq, 0.5357758254609256894e-4, 1e-17, "eraEqeq94", "")
+
+
+def t_gmst82() -> Raises[None, ErfaError]:
+    theta = gmst82(2400000.5, 53736.0)
+    vvd(theta, 1.754174981860675096, 1e-12, "eraGmst82", "")
+
+
+def t_gst94() -> Raises[None, ErfaError]:
+    theta = gst94(2400000.5, 53736.0)
+    vvd(theta, 1.754166136020645203, 1e-12, "eraGst94", "")
+
+
+def main() -> Raises[None, ErfaError]:
+    t_prec76()
+    t_pmat76()
+    t_nut80()
+    t_nutm80()
+    t_numat()
+    t_pnm80()
+    t_eqeq94()
+    t_gmst82()
+    t_gst94()
+    print("done")

@@ -80,8 +80,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 The routines of ERFA 2.0.1, the Essential Routines for Fundamental Astronomy, derived from the
 International Astronomical Union's SOFA library, ported to Baryon step for step for the `erfa`
-module (roadmaps 3.31.1 and 3.31.2), with their coefficient tables and the tests of `t_erfa_c.c`. ERFA is
-under a BSD 3-clause license, whose text, from ERFA 2.0.1's `LICENSE`, is:
+module (roadmaps 3.31.1 and 3.31.2), with their coefficient tables and the tests of
+`t_erfa_c.c`. ERFA is under a BSD 3-clause license, whose text, from ERFA 2.0.1's `LICENSE`, is:
 
 ```text
 Copyright (C) 2013-2021, NumFOCUS Foundation.
@@ -154,6 +154,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_epv_sun.byn`](crates/driver/library/erfa_epv_sun.byn) | `epv00`'s Sun series |
 | [`crates/driver/library/erfa_fairhead.byn`](crates/driver/library/erfa_fairhead.byn) | `dtdb`'s 787 terms |
 | [`crates/driver/library/erfa_geodetic.byn`](crates/driver/library/erfa_geodetic.byn) | `eform`, `gc2gd`, `gc2gde`, `gd2gc` and `gd2gce` |
+| [`crates/driver/library/erfa_iau1980.byn`](crates/driver/library/erfa_iau1980.byn) | The IAU 1976 precession, the IAU 1980 nutation with its 106 terms, and the 1982 and 1994 sidereal times (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_horizon.byn`](crates/driver/library/erfa_horizon.byn) | `hd2ae` and `hd2pa` (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_longterm.byn`](crates/driver/library/erfa_longterm.byn) | The long-term precession routines `lt*` with their coefficients (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_lunisolar.byn`](crates/driver/library/erfa_lunisolar.byn) | `nut00a`'s luni-solar terms |

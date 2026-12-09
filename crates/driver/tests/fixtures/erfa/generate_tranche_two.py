@@ -175,6 +175,72 @@ GROUPS = {
             },
         },
     },
+    "iau1980": {
+        "imports": [
+            "eqeq94",
+            "gmst82",
+            "gst94",
+            "numat",
+            "nut80",
+            "nutm80",
+            "pmat76",
+            "pnm80",
+            "prec76",
+        ],
+        "tests": {
+            "prec76": {
+                "calls": {
+                    "eraPrec76(ep01, ep02, ep11, ep12, &zeta, &z, &theta)": (
+                        "zeta, z, theta = prec76(ep01, ep02, ep11, ep12)"
+                    )
+                }
+            },
+            "pmat76": {
+                "calls": {
+                    "eraPmat76(2400000.5, 50123.9999, rmatp)": (
+                        "rmatp = pmat76(2400000.5, 50123.9999)"
+                    )
+                }
+            },
+            "nut80": {
+                "calls": {
+                    "eraNut80(2400000.5, 53736.0, &dpsi, &deps)": (
+                        "dpsi, deps = nut80(2400000.5, 53736.0)"
+                    )
+                }
+            },
+            "nutm80": {
+                "calls": {
+                    "eraNutm80(2400000.5, 53736.0, rmatn)": "rmatn = nutm80(2400000.5, 53736.0)"
+                }
+            },
+            "numat": {
+                "calls": {"eraNumat(epsa, dpsi, deps, rmatn)": "rmatn = numat(epsa, dpsi, deps)"}
+            },
+            "pnm80": {
+                "calls": {
+                    "eraPnm80(2400000.5, 50123.9999, rmatpn)": (
+                        "rmatpn = pnm80(2400000.5, 50123.9999)"
+                    )
+                }
+            },
+            "eqeq94": {
+                "calls": {
+                    "eqeq = eraEqeq94(2400000.5, 41234.0)": "eqeq = eqeq94(2400000.5, 41234.0)"
+                }
+            },
+            "gmst82": {
+                "calls": {
+                    "theta = eraGmst82(2400000.5, 53736.0)": "theta = gmst82(2400000.5, 53736.0)"
+                }
+            },
+            "gst94": {
+                "calls": {
+                    "theta = eraGst94(2400000.5, 53736.0)": "theta = gst94(2400000.5, 53736.0)"
+                }
+            },
+        },
+    },
     "pv_helpers": {
         "imports": [
             "cpv",

@@ -92,7 +92,8 @@ def g2icrs(dl: f64, db: f64) -> tuple[f64, f64]:
 
     def main():
         dr, dd = g2icrs(0.0, 0.0)
-        print(f"{dr:.6f} {dd:.6f}")  # 4.649644 -0.505032: RA 266.4°, Dec −28.9°, towards the Galactic centre
+        # RA 266.4°, Dec −28.9°: towards the Galactic centre
+        print(f"{dr:.6f} {dd:.6f}")  # 4.649644 -0.505032
     ```
     """
     dr, dd = c2s(trxp(_galactic(), s2c(dl, db)))
