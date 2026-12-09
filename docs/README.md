@@ -84,6 +84,7 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`design/photutils-roadmap.md`](design/photutils-roadmap.md) | Photutils remade in Baryon: what it covers, the base-library slices it needs first, its rows in build order, validation against Photutils 3.1.1, and a Photutils program side by side with its Baryon version |
 | [`design/image-editing-roadmap.md`](design/image-editing-roadmap.md) | GIMP remade in Baryon (row 4.8): the image library and the editor, the clean-recreation licence rule, rows in build order, validation against GIMP's output, and how the library reads in code |
 | [`design/pixinsight-roadmap.md`](design/pixinsight-roadmap.md) | PixInsight remade in Baryon: the published method behind each process, the clean-room rules, what it needs from the Photutils, GIMP, graphics and GPU rows, its library and application rows in build order, validation, and a stacking session as a Baryon program |
+| [`design/warnings-study.md`](design/warnings-study.md) | Warnings for every library port: how Python's `warnings` module is used by AstroPy, Photutils, pyerfa and SciPy, what other compiled languages do, measured loop costs, and four designs compared |
 
 ## Integrating a crate
 
