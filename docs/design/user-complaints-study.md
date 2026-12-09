@@ -235,15 +235,15 @@ doing in part: question 2.** Every review read makes this its first point. Creat
 3.0 review (2024-12-16) lists "needlessly poor ergonomics" and a steep learning curve, and notes
 that B does not pick the brush and C does not pick the crop tool as in Photoshop or Krita.
 Tedium (2024-01-22) calls the interface "buried in decades of cruft". GitLab issue #4711 asks for
-saved shortcut sets that can be switched. Users have written guides to load Photoshop's
-shortcuts into GIMP for years (Linux Uprising, 2018).
+an option to switch GIMP's shortcuts to Photoshop's, pointing to Krita, which has one, and to
+PhotoGIMP, a community fork made to fill the gap. A 2018 how-to (Linux Uprising) tells users to
+replace GIMP's `menurc` file with one from a third-party project to get Photoshop's shortcuts.
 
 The editor plan says "a GIMP user finds what they know: the same menus in the same places, the
 same tools with the same single-key shortcuts" ([plan](image-editing-roadmap.md)). That is right
 for GIMP's users, and it also copies the complaint. Redesigning the menus would cost GIMP's users
 what they know and would make the editor a different program from the one the plan validates.
-A second shortcut set costs little: shortcuts are a table that row 4.8.27 already builds, and
-Krita ships such a set. That is [question 2](#question-2-a-second-shortcut-set-in-the-editor).
+A second shortcut set costs little: shortcuts are a table that row 4.8.27 already builds. That is [question 2](#question-2-a-second-shortcut-set-in-the-editor).
 
 **Save writes only XCF; other formats need Export. Not worth doing.** The change in GIMP 2.8
 drew mailing list threads titled "HATE the new save vs. export behavior" (2012-05) and "Save
