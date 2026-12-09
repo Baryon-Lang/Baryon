@@ -150,21 +150,23 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
   dataset, and a `...` beside other items stands for the axes they leave, so `dset[0, ...]`,
   `dset[..., -1]` and `dset[1, ..., 0]` pick what h5py picks. h5py also takes lists of
   indices, boolean masks and fields of compound types; those are compile errors so far.
-- **Links are followed as h5py follows them, except through a cycle.** An object linked under
-  two names, by hard or soft links, opens by either. A soft link may lead to another soft
-  link, or through one, as `f["deep"] = h5py.SoftLink("/softg/y")` does where `softg` is a
-  soft link to a group; it is followed through up to 16 of them, as HDF5 follows them. A soft
-  link to nothing, one in a cycle of soft links, or an external link, is in `keys()` and `in`
-  but raises h5py's `KeyError` when looked up, where h5py raises `RuntimeError` for the
-  cycle. A hard
-  link back to a group above it, such as `g["back"] = f["/"]`, is a key, but what is below it
-  is not walked again: `f["g/back/a"]` raises `KeyError` where h5py opens `a`. External links
-  are not opened. A file Baryon writes has no links of these kinds.
+- **Links are followed as h5py follows them, except below a hard link that loops back.** An
+  object linked under two names, by hard or soft links, opens by either. A soft link is
+  followed when a path through it is looked up, as HDF5 follows it: it may lead to another
+  soft link, or through one, as `f["deep"] = h5py.SoftLink("/softg/y")` does where `softg` is
+  a soft link to a group, and a path may pass through the same soft link many times. One
+  lookup follows up to 16 soft links, as HDF5 does. A soft link to nothing, one in a cycle of
+  soft links, or an external link, is in `keys()` and `in` but raises h5py's `KeyError` when
+  looked up, where h5py raises `RuntimeError` for more than 16 links; `in` of a path through
+  such a cycle is `False`, where h5py raises the same `RuntimeError`. A hard link back to a
+  group above it, such as `g["back"] = f["/"]`, is a key, but what is below it is not walked
+  again: `f["g/back/a"]` raises `KeyError` where h5py opens `a`. External links are not
+  opened. A file Baryon writes has no links of these kinds.
 
 ## Not built yet
 
-The mode `"a"`, which decision 0052 does not offer yet, comes later. Objects below a link that
-loops back and the files external links name come later too, as
+The mode `"a"`, which decision 0052 does not offer yet, comes later. Objects below a hard link
+that loops back and the files external links name come later too, as
 [the differences from h5py](#differences-from-h5py) say. Datasets of strings,
 compound types, enums, references and variable-length data, external and virtual datasets, the
 szip, LZF and Blosc filters, an extensible array's paged blocks (past about 100,000 chunks along

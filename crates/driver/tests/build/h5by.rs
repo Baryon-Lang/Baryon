@@ -26,6 +26,8 @@ fn run(name: &str, program: &str) -> io::Result<(Output, Scratch)> {
         "unsigned.h5",
         "links.h5",
         "chains.h5",
+        "soft.h5",
+        "paged.h5",
     ] {
         fs::copy(fixtures.join(file), directory.join(file))?;
     }
@@ -373,5 +375,77 @@ def main() -> Raises[None, OSError | KeyError | IndexError | ValueError]:
          nowhere 'Unable to synchronously open object (component not found)'\n\
          outside \"Unable to synchronously open object (can't open file)\"\n\
          g/sa 'Unable to synchronously open object (component not found)'\n"
+    );
+}
+
+/// A path is looked up through the soft links on the way as HDF5 looks it up: a soft link to a
+/// group reaches the soft links inside it whatever their names (roadmap 1.9.253), a path may
+/// pass through one soft link many times, and a lookup follows at most 16 soft links (roadmap
+/// 1.9.255). The output is h5py's for the same lookups, except that h5py raises a
+/// `RuntimeError` for too many links.
+#[test]
+fn h5by_soft_links_are_followed_when_a_path_is_looked_up() {
+    let program = "\
+import h5by
+
+
+def main() -> Raises[None, OSError | KeyError]:
+    f = h5by.File(\"soft.h5\")
+    a: h5by.Group = f[\"a\"]
+    z: h5by.Group = f[\"z\"]
+    print(a.keys(), z.keys())
+    print(\"a/s\" in f, \"z/s\" in f, \"a/dang\" in f, \"a/nope\" in f, \"c17_0\" in f)
+    s: Array[i64, 1] = f[\"a/s\"][...]
+    t: h5by.Dataset = a[\"t\"]
+    x: Array[f64, 1] = t[...]
+    units: str = a.attrs[\"units\"]
+    scale: int = t.attrs[\"scale\"]
+    print(s, t.name, x, units, scale, t.attrs.keys())
+    twice: Array[f64, 1] = f[\"g/in/out/in/out/x\"][...]
+    up: Array[i64, 1] = f[\"g/k/up/g/k/up/h/d\"][...]
+    most: Array[f64, 1] = f[\"c16_0\"][...]
+    print(twice, up, most)
+    for name in [\"c17_0\", \"a/dang\", \"a/nope\"]:
+        try:
+            nothing: Array[f64, 1] = f[name][...]
+            print(nothing)
+        except KeyError as error:
+            print(name, error.message)
+";
+    let (output, _) = run("h5by_soft", program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "['dang', 'in', 'k', 's', 't', 'x'] ['dang', 'in', 'k', 's', 't', 'x']\n\
+         True True True False True\n\
+         [1 2 3 4] /a/t [1.5 2.5] m 2 ['scale']\n\
+         [1.5 2.5] [1 2 3 4] [1.5 2.5]\n\
+         c17_0 'Special link traversal failed (too many links)'\n\
+         a/dang 'Unable to synchronously open object (component not found)'\n\
+         a/nope \"Unable to synchronously open object (object 'nope' doesn't exist)\"\n"
+    );
+}
+
+/// Datasets of more than 1,024 chunks written with `libver="latest"`, whose chunk index is a
+/// paged fixed array, read as h5py reads them, deflated chunks and a page never written
+/// included (roadmap 1.9.256).
+#[test]
+fn h5by_reads_a_paged_fixed_array_of_chunks() {
+    let program = "\
+import h5by
+
+
+def main() -> Raises[None, OSError | KeyError]:
+    f = h5by.File(\"paged.h5\")
+    full: Array[u16, 1] = f[\"full\"][...]
+    gaps: Array[i16, 1] = f[\"gaps\"][...]
+    packed: Array[i32, 1] = f[\"packed\"][...]
+    print(full[1099], gaps[1], gaps[1500], gaps[2099], packed[2199], packed.sum())
+";
+    let (output, _) = run("h5by_paged", program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "1099 6 -1 9 1 6595\n"
     );
 }

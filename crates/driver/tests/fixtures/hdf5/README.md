@@ -228,3 +228,52 @@ for start, end in zip(heads, heads[1:] + [len(lines)]):
             out.append(line)
 open(sys.argv[1], "w").write("\n".join(out))
 ```
+
+`soft.h5` holds soft links that a lookup follows inside other soft links: `a` and `z`, which
+sort before and after the group `g` they lead to, the soft links `s`, `t` and `dang` inside
+`g`, the soft links `g/in` and `g/k/out` that a path may pass through many times, `g/k/up` to
+the root, and chains of 16 and 17 soft links to `g/x`, one within HDF5's limit and one past
+it. It was written with h5py 3.16 (HDF5 2.0) and NumPy 2.5.5:
+
+```python
+import h5py
+
+with h5py.File("soft.h5", "w") as f:
+    g = f.create_group("g")
+    g.attrs["units"] = "m"
+    g["x"] = [1.5, 2.5]
+    g["x"].attrs["scale"] = 2
+    h = f.create_group("h")
+    h["d"] = [1, 2, 3, 4]
+    f["a"] = h5py.SoftLink("/g")
+    g["s"] = h5py.SoftLink("/h/d")
+    g["t"] = h5py.SoftLink("x")
+    g["dang"] = h5py.SoftLink("/nope")
+    f["z"] = h5py.SoftLink("/g")
+    k = g.create_group("k")
+    g["in"] = h5py.SoftLink("/g/k")
+    k["out"] = h5py.SoftLink("/g")
+    k["up"] = h5py.SoftLink("/")
+    for count in (16, 17):
+        for index in range(count):
+            following = f"/c{count}_{index + 1}" if index + 1 < count else "/g/x"
+            f[f"c{count}_{index}"] = h5py.SoftLink(following)
+```
+
+`paged.h5` holds datasets of more than 1,024 chunks written with `libver="latest"`, whose chunk
+index is a paged fixed array: `full`, every chunk written; `gaps`, only its first three and
+last two values written, so the middle page of its index was never written; and `packed`,
+deflated. It was written with h5py 3.16 (HDF5 2.0) and NumPy 2.5.5:
+
+```python
+import h5py
+import numpy as np
+
+with h5py.File("paged.h5", "w", libver="latest") as f:
+    f.create_dataset("full", data=np.arange(1100, dtype="<u2"), chunks=(1,))
+    gaps = f.create_dataset("gaps", shape=(2100,), dtype="<i2", chunks=(1,), fillvalue=-1)
+    gaps[0:3] = [5, 6, 7]
+    gaps[2098:2100] = [8, 9]
+    data = np.arange(2200, dtype="<i4") % 7
+    f.create_dataset("packed", data=data, chunks=(2,), compression="gzip")
+```
