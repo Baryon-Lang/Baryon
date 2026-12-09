@@ -3,7 +3,8 @@
 Programs in this language are valid Python syntax and mostly read the way Python does. This page
 lists every place where the same code means something different, or where Python code is rejected,
 so that nothing surprises a Python programmer twice. Each row links to the rule and gives the
-reason in a line.
+reason in a line. [How strict the compiler is](../guide/compiler-checks.md), in the guide, shows
+the error each rejected habit gets, as the compiler prints it, with the fix.
 
 ## What a program means
 
