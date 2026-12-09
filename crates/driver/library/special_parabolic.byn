@@ -31,6 +31,7 @@ from special_hyperu import hyperu
 
 _SQRT_TWO: Final = 1.4142135623730951  # √2
 _SQRT_TWO_OVER_PI: Final = 0.7978845608028654  # √(2/π)
+_NEAR_ZERO: Final = 0.01  # orders nearer 0 than this take the other derivative recurrence
 
 
 def _gauss(x: f64) -> f64:
@@ -84,22 +85,26 @@ def _growing(v: f64, x: f64) -> f64:
     return scale * (even + odd)
 
 
-def _d(v: f64, x: f64) -> f64:
-    """D_v(x) for any finite x."""
+def _d(v: f64, x: f64, scale: f64 = 1.0) -> f64:
+    """`scale` D_v(x) for any finite x. A `scale` other than 1 is folded into the exponential
+    far below 0, where D_v alone can pass the largest `f64` and the product does not."""
+    if scale == 0.0:
+        return 0.0
     if x >= 0.0:
-        return _decaying(v, x)
+        return scale * _decaying(v, x)
     y = -x
     reciprocal = rgamma(-v)
     if reciprocal == 0.0:
         # A whole v from 0 up: D_n(−x) = (−1)ⁿ D_n(x).
-        return cospi(v) * _decaying(v, y)
+        return scale * cospi(v) * _decaying(v, y)
     if y > 37.0:
         # π/Γ(−v) V_v(y) with 1/Γ(−v) folded into the exponential: V_v alone can pass the
         # largest `f64` where the product does not.
-        far = _growing_far(v, y, -gammaln(-v))
+        far = _growing_far(v, y, log(abs(scale)) - gammaln(-v))
         if not isnan(far):
-            return cospi(v) * _decaying(v, y) + pi * gammasgn(-v) * far
-    return cospi(v) * _decaying(v, y) + pi * reciprocal * _growing(v, y)
+            sign = copysign(1.0, scale) * gammasgn(-v)
+            return scale * cospi(v) * _decaying(v, y) + pi * sign * far
+    return scale * (cospi(v) * _decaying(v, y) + pi * reciprocal * _growing(v, y))
 
 
 def _v(v: f64, x: f64) -> f64:
@@ -114,7 +119,8 @@ def pbdv(v: f64, x: f64) -> tuple[f64, f64]:
     """The parabolic cylinder function D_v(x) and its derivative D_v′(x), as
     `scipy.special.pbdv`.
 
-    D_v′ is x/2 D_v(x) − D_{v+1}(x) (DLMF 12.8.3). For a whole v = n, D_n(x) is
+    D_v′ is x/2 D_v(x) − D_{v+1}(x) (DLMF 12.8.3), or v D_{v−1}(x) − x/2 D_v(x) for v within
+    0.01 of 0, where v + 1 would round v away. For a whole v = n, D_n(x) is
     e^(−x²/4) Heₙ(x), a Hermite polynomial times a Gaussian.
 
     ```python
@@ -134,6 +140,14 @@ def pbdv(v: f64, x: f64) -> tuple[f64, f64]:
         sign = copysign(1.0, rgamma(-v))
         return (sign * inf, -sign * inf)
     value = _d(v, x)
+    if isinf(value):
+        # Far below 0 the derivative has passed the largest `f64` too, with the other sign.
+        return (value, -value)
+    if abs(v) < _NEAR_ZERO:
+        # v + 1 rounds a small v away, and D_{v+1} holds terms in proportion to v: 1/Γ(−1 − v)
+        # below 0, 1/Γ(−v/2) at 0. The other recurrence, D_v′ = v D_{v−1} − x/2 D_v
+        # (DLMF 12.8.2), has v as a factor instead (roadmap 1.9.294).
+        return (value, _d(v - 1.0, x, v) - 0.5 * x * value)
     return (value, 0.5 * x * value - _d(v + 1.0, x))
 
 

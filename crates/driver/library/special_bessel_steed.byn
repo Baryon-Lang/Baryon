@@ -21,7 +21,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 from math import cosh, exp, fabs, inf, isinf, log, pi, pow, sin, sinh, sqrt
 from special_bessel_far import far_order_ik, far_order_jy, hankel_ik, hankel_jy_slopes, hankel_up
 from special_common import EULER, MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, half_power
-from special_common import exp_minus, times_power_of_two
+from special_common import cospi, exp_minus, sinpi, times_power_of_two
 from special_gamma import rgamma, rgamma_near_one
 
 _EPSILON: Final = 1.0e-16  # the relative size at which a continued fraction or series stops
@@ -453,3 +453,25 @@ def _steed_k(mu: f64, x: f64) -> tuple[f64, f64]:
     k_next = k_mu * (mu + x + 0.5 - a1 * h) * (1.0 / x)
     return k_mu, k_next
 
+
+def reflected_first_kind(ordinary: bool, v: f64, m: int, x: f64) -> f64:
+    """J (`ordinary`) or I of the order v − m below 0, for a whole `m` and `x` above 0, by the
+    reflection formulas J₋μ = cos(μπ) Jμ − sin(μπ) Yμ and I₋μ = Iμ + (2/π) sin(μπ) Kμ with
+    μ = m − v, whose sine and cosine are taken of `v` itself: sin(μπ) = −(−1)ᵐ sin(vπ). Formed
+    first, v − m rounds a small v away, by about m · 1e-16, and Y and K at an order of 20 to 30
+    are 1e10 to 1e30 times J and I, so the sums of `jvp` and `ivp` lost every digit at
+    v = 1e-15 (roadmap 1.9.298)."""
+    sign = -1.0 if m % 2 != 0 else 1.0
+    sine = -sign * sinpi(v)
+    cosine = sign * cospi(v)
+    if ordinary:
+        j, y, j_slope, y_slope = bessel_jy(float(m) - v, x)
+        if sine == 0.0:
+            return cosine * j
+        if cosine == 0.0:
+            return -sine * y
+        return cosine * j - sine * y
+    i, k, i_slope, k_slope = bessel_ik(float(m) - v, x, False)
+    if sine == 0.0:
+        return i
+    return i + 2.0 / pi * sine * k
