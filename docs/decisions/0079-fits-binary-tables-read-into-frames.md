@@ -1,6 +1,6 @@
 # 0079. FITS binary tables are read into a `DataFrame` by `fits.getdata`, typed by the context
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-09
 Roadmap: 4.2.5.1
 
@@ -26,6 +26,8 @@ with AstroPy's names, and left tables to 4.2.5. Three questions remain:
    masks a `TNULL` number, a NaN, an empty string and a logical 0.
 
 ## Decision
+
+The chief designer accepted this record on 2026-12-09 (card 134).
 
 1. **`fits.getdata(filename, ext)` reads a binary table into a `DataFrame` when the context
    needs a frame**, as it reads an image into an `Array` when the context needs an array
