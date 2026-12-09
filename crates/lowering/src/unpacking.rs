@@ -20,8 +20,16 @@ impl<'db> Builder<'db> {
         }
         let whole = self.temporary(ty, value);
         self.write(Place::from(whole), ty, value);
-        self.unpack_place(targets, &Place::from(whole), ty);
-        self.drop_later(whole);
+        // A target that can raise, as `xs[i()]` whose index call declares errors, is lowered
+        // after `whole` is marked, so its error drops the parts not yet moved out (issue #927).
+        // Any other unpacking marks it after, the order fusion expects.
+        if self.raises_while_built(targets) {
+            self.drop_later(whole);
+            self.unpack_place(targets, &Place::from(whole), ty);
+        } else {
+            self.unpack_place(targets, &Place::from(whole), ty);
+            self.drop_later(whole);
+        }
     }
 
     /// Assigns each part of the value at `source`, of type `ty`, to its target in the tuple of
