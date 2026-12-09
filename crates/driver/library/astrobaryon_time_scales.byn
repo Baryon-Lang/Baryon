@@ -136,6 +136,30 @@ def steps(source: str, target: str) -> list[int]:
     return codes
 
 
+def passes_ut1(source: str, target: str) -> bool:
+    """Whether the change from `source` to `target` passes between UTC and UT1, and so needs
+    UT1 − UTC."""
+    return source != target and (source == "ut1" or target == "ut1")
+
+
+def steps_to_utc(source: str) -> list[int]:
+    """The steps from `source` to UTC, which AstroPy takes on its way to UT1."""
+    return steps(source, "utc")
+
+
+def through(
+    table: Array[f64, 1], codes: list[int], jd1: f64, jd2: f64, dut1: f64, elong: f64, u: f64,
+    v: f64,
+) -> Raises[tuple[f64, f64], ErfaError]:
+    """The date `jd1 + jd2` taken through the steps `codes`, not split at the end: the date a
+    change reaches part way, as AstroPy holds it between steps."""
+    a = jd1
+    b = jd2
+    for code in codes:
+        a, b = _apply(table, code, a, b, dut1, elong, u, v)
+    return (a, b)
+
+
 def along(
     table: Array[f64, 1], codes: list[int], jd1: f64, jd2: f64, dut1: f64, elong: f64, u: f64,
     v: f64,
@@ -144,10 +168,7 @@ def along(
     `day_frac`: `convert` with the path already found. Unchanged for no steps."""
     if len(codes) == 0:
         return (jd1, jd2)
-    a = jd1
-    b = jd2
-    for code in codes:
-        a, b = _apply(table, code, a, b, dut1, elong, u, v)
+    a, b = through(table, codes, jd1, jd2, dut1, elong, u, v)
     return day_frac(a, b)
 
 
