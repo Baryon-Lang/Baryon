@@ -51,7 +51,8 @@ const TOLERANCE: f64 = 1e-13;
 const VOLUME_TOLERANCE: f64 = 5e-12;
 
 /// Every quantity of every model matches `AstroPy`'s value within [`TOLERANCE`], and the lines
-/// come in `values.txt`'s order, so none is missing or extra.
+/// come in `values.txt`'s order, so none is missing or extra. On GNU targets, at least 90% of
+/// the lines match to the bit.
 #[test]
 fn every_model_matches_astropy() {
     let mut files = vec![("main.byn", include_str!("../fixtures/cosmology/main.byn"))];
@@ -85,10 +86,15 @@ fn every_model_matches_astropy() {
     }
     assert_eq!(lines, expected.lines().count());
     assert_eq!(printed.lines().count(), lines);
-    assert!(
-        exact * 10 >= lines * 9,
-        "only {exact} of {lines} lines match to the bit"
-    );
+    // glibc's libm rounds `pow`, `exp` and `sinh` as the C library AstroPy was recorded with
+    // does; Apple's rounds some of them 1 or 2 ulps apart, so the count of exact lines holds
+    // on GNU targets only, and the tolerance above holds everywhere.
+    if cfg!(target_env = "gnu") {
+        assert!(
+            exact * 10 >= lines * 9,
+            "only {exact} of {lines} lines match to the bit"
+        );
+    }
 }
 
 /// A line of `values.txt`, split into its key, the model, quantity and redshift, and its
