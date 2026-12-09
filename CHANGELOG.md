@@ -46,9 +46,20 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: two fields, methods or enum members of one name in a class are an error naming the
   name twice, as two top-level definitions of one name are; two methods of one name stopped in
   clang with a message calling it a bug in baryon (roadmap 1.9.300).
+- Fixed: a comprehension whose target stores into the dict its clause goes over, as
+  `[key for key, counts[key + 1] in counts.items()]`, is refused as the same `for` statement is;
+  it built and grew the dict on every pass, so it never ended (roadmap 1.9.301).
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).
+- Fixed: a struct that holds itself drops in Python's order again: its `__del__` on the whole
+  value, then its fields in declared order, a link's whole chain where the link is declared. The
+  looped drop had dropped every other field first, and a struct held by value inside it ran its
+  `__del__` with its links already `None` ([Structs](docs/reference/structs.md), roadmap 1.9.281
+  and 1.9.283).
+- Fixed: a chain whose link sits in a union member or a `T | None` held by value, such as an
+  expression tree, is freed in a loop; it overflowed the stack from 20,000 links
+  ([Structs](docs/reference/structs.md), roadmap 1.9.282).
 - Fixed: a tree of `T | None` links of any shape is freed in a loop; one whose long branch was
   not its last link field, such as a left spine with a leaf on every right, overflowed the stack
   from 200,000 nodes ([Structs](docs/reference/structs.md), roadmap 1.9.279).
