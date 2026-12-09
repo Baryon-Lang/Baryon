@@ -1,0 +1,244 @@
+"""The `iers` module: Earth orientation data, UT1-UTC and polar motion, as AstroPy's
+`astropy.utils.iers` gives them (roadmap 4.2.2.1).
+
+Converting a time to UT1, or a position to a frame fixed to the Earth such as `AltAz`, needs how
+far the Earth's rotation has drifted from UTC (UT1-UTC, in seconds) and where its rotation pole
+stands (polar motion, x and y in arcseconds). Both are measured, not computed, so they come from a
+table the International Earth Rotation and Reference Systems Service (IERS) publishes: the Rapid
+Service file `finals2000A`, one line a day from 1973, with predictions about a year ahead.
+
+`IERS_A.open()` gives the table the release carries, written from USNO's file shortly before the
+release (see `iers_finals`). `IERS_A.read(path)` reads a newer `finals2000A` file instead, such
+as one downloaded from https://maia.usno.navy.mil/ser7/finals2000A.all. A table answers for any
+time its days cover, by straight-line interpolation between days, exactly as AstroPy's does.
+
+A time past the table's last day, or before its first, raises `IERSRangeError`, whose message
+gives the table's last date and how to read a newer file (the chief designer, 2026-12-08). A
+program that accepts reduced accuracy instead sets `table.iers_degraded_accuracy = "ignore"`,
+AstroPy's setting of the same name; the table then gives its first or last day's values.
+
+The module is AstroBaryon's ([decision 0061](../../../docs/decisions/0061-astrobaryon-ships-with-baryon.md)).
+Its name is a placeholder until the package skeleton (roadmap 4.2.13) names AstroBaryon's
+modules after AstroPy's and re-exports it as `astropy.utils.iers`'s counterpart.
+"""
+
+from math import floor
+from iers_finals import finals, finals_date
+
+# The modified Julian date's zero, as a Julian date: MJD = JD - 2400000.5.
+MJD_ZERO: Final[f64] = 2400000.5
+
+
+class IERSRangeError(Exception):
+    """A time outside the days an Earth orientation table covers, with
+    `iers_degraded_accuracy` set to `"error"`, AstroPy's `IERSRangeError`."""
+
+    message: str
+
+
+class IERS_A(Struct):
+    """An Earth orientation table: UT1-UTC and polar motion for each day it covers, as AstroPy's
+    `IERS_A` holds them.
+
+    `IERS_A.open()` gives the table the release carries and `IERS_A.read(path)` reads a
+    `finals2000A` file. `table.ut1_utc(jd1, jd2)` and `table.pm_xy(jd1, jd2)` interpolate
+    for a UTC time given as a two-part Julian date. Each day keeps the IERS Bulletin B value
+    where the file has one, else Bulletin A's measured or predicted value, as AstroPy combines
+    them. Memory: four `f64` and two letters a day, about 700 KiB for the release's table.
+    """
+
+    mjd: list[f64]  # each day's modified Julian date (UTC), consecutive and rising
+    ut1_utc_values: list[f64]  # UT1-UTC of each day, in seconds
+    pm_x: list[f64]  # the pole's x of each day, in arcseconds
+    pm_y: list[f64]  # the pole's y of each day, in arcseconds
+    ut1_flags: str  # one letter a day, where UT1-UTC came from: `B`, `I` or `P`
+    pm_flags: str  # one letter a day, where polar motion came from: `B`, `I` or `P`
+    data_path: str  # the file the table was read from, or `"bundled"` for the release's
+    iers_degraded_accuracy: str  # `"error"` (the default) raises past the table; `"ignore"` does not
+
+    def open() -> IERS_A:
+        """The table the release carries. Costs a few milliseconds to read its 20,000 days."""
+        table = IERS_A([], [], [], [], "", "", "bundled", "error")
+        for line in finals().split("\n"):
+            parts = line.split()
+            if len(parts) != 6:
+                continue
+            try:
+                _add(table, float(parts[0]), parts[1], float(parts[2]), parts[3], float(parts[4]),
+                     float(parts[5]))
+            except ValueError:
+                assert False, f"the release's Earth orientation table has a bad line: {line}"
+        return table
+
+    def read(file: str) -> Raises[IERS_A, OSError | ValueError]:
+        """The table in the `finals2000A` file at `file`, as USNO publishes it. Raises
+        `OSError` if it cannot be read, and `ValueError` for a line that is not in the format,
+        or for a file with no days or with days that are not consecutive."""
+        table = IERS_A([], [], [], [], "", "", file.copy(), "error")
+        with open(file) as source:
+            for line in source:
+                _read_line(table, line.rstrip("\n"))
+        if len(table.mjd) == 0:
+            raise ValueError(f"{file} holds no Earth orientation data")
+        return table
+
+    def ut1_utc(self, jd1: f64, jd2: f64) -> Raises[f64, IERSRangeError]:
+        """UT1-UTC in seconds at the UTC time `jd1 + jd2`, a two-part Julian date, interpolated
+        between days. A leap second between two days is taken out first, so the value never
+        jumps by a second in between. Raises `IERSRangeError` outside the table, unless
+        `iers_degraded_accuracy` is `"ignore"`."""
+        return _interpolate(self, jd1, jd2, self.ut1_utc_values, True)
+
+    def pm_xy(self, jd1: f64, jd2: f64) -> Raises[tuple[f64, f64], IERSRangeError]:
+        """The pole's x and y in arcseconds at the UTC time `jd1 + jd2`, interpolated between
+        days. Raises `IERSRangeError` outside the table, unless `iers_degraded_accuracy` is
+        `"ignore"`."""
+        x = _interpolate(self, jd1, jd2, self.pm_x, False)
+        y = _interpolate(self, jd1, jd2, self.pm_y, False)
+        return (x, y)
+
+    def mjd_utc(self, jd1: f64, jd2: f64) -> tuple[f64, f64]:
+        """The whole modified Julian date of the UTC time `jd1 + jd2` and the fraction of its
+        day, as AstroPy's `mjd_utc` splits them."""
+        return _mjd_utc(jd1, jd2)
+
+    def predictive_mjd(self) -> f64:
+        """The first day whose UT1-UTC or polar motion is a prediction, or the day after the
+        table if none is; AstroPy keeps it as `meta["predictive_mjd"]`."""
+        for i in range(len(self.mjd)):
+            if self.ut1_flags[i] == "P" or self.pm_flags[i] == "P":
+                return self.mjd[i]
+        return self.mjd[len(self.mjd) - 1] + 1.0
+
+    def last_date(self) -> str:
+        """The table's last day as ISO text, such as `"2027-12-31"`."""
+        return _iso_date(self.mjd[len(self.mjd) - 1])
+
+
+def bundled_date() -> str:
+    """The date the release's table was taken from USNO's file, as ISO text."""
+    return finals_date()
+
+
+def _add(table: InOut[IERS_A], mjd: f64, ut1_flag: str, ut1_utc: f64, pm_flag: str, x: f64, y: f64):
+    """Append one day to `table`."""
+    table.mjd.append(mjd)
+    table.ut1_flags += ut1_flag
+    table.ut1_utc_values.append(ut1_utc)
+    table.pm_flags += pm_flag
+    table.pm_x.append(x)
+    table.pm_y.append(y)
+
+
+def _column(line: str, first: int, last: int) -> str:
+    """The text of `line` in the 1-based byte columns `first` to `last` of the format, without
+    spaces; empty where the line is shorter."""
+    if len(line) < first:
+        return ""
+    return line[first - 1 : min(last, len(line))].strip()
+
+
+def _read_line(table: InOut[IERS_A], line: str) -> Raises[None, ValueError]:
+    """Add the day on one line of a `finals2000A` file to `table`, with the columns its
+    `ReadMe.finals2000A` gives, combining Bulletins A and B as AstroPy does. A line with no
+    Bulletin A UT1-UTC or no polar motion flag, as at the file's end, is skipped."""
+    pm_flag = _column(line, 17, 17)
+    ut1_a = _column(line, 59, 68)
+    if pm_flag == "" or ut1_a == "":
+        return None
+    mjd = float(_column(line, 8, 15))
+    if len(table.mjd) > 0 and mjd != table.mjd[len(table.mjd) - 1] + 1.0:
+        raise ValueError(f"{table.data_path}: the day after MJD {table.mjd[len(table.mjd) - 1]} is MJD {mjd}")
+    ut1_flag = _column(line, 58, 58)
+    ut1 = float(ut1_a)
+    ut1_b = _column(line, 155, 165)
+    if ut1_b != "":
+        ut1 = float(ut1_b)
+        ut1_flag = "B"
+    x_b = _column(line, 135, 144)
+    y_b = _column(line, 145, 154)
+    if x_b != "" and y_b != "":
+        _add(table, mjd, ut1_flag, ut1, "B", float(x_b), float(y_b))
+    else:
+        _add(table, mjd, ut1_flag, ut1, pm_flag, float(_column(line, 19, 27)), float(_column(line, 38, 46)))
+    return None
+
+
+def _mjd_utc(jd1: f64, jd2: f64) -> tuple[f64, f64]:
+    """The whole MJD of `jd1 + jd2` and the fraction of its day, in AstroPy's order of
+    operations, so the two agree to the last bit."""
+    mjd = _floor(jd1 - MJD_ZERO + jd2)
+    utc = jd1 - (MJD_ZERO + mjd) + jd2
+    return (mjd, utc)
+
+
+def _floor(x: f64) -> f64:
+    """`x` rounded down to a whole number, as an `f64`."""
+    if abs(x) >= 4503599627370496.0:
+        return x
+    return f64(floor(x))
+
+
+def _after(days: list[f64], mjd: f64) -> int:
+    """How many of `days` are at or before `mjd`: NumPy's `searchsorted(days, mjd, "right")`."""
+    low = 0
+    high = len(days)
+    while low < high:
+        middle = (low + high) // 2
+        if days[middle] <= mjd:
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
+def _interpolate(
+    table: IERS_A, jd1: f64, jd2: f64, values: list[f64], leap: bool
+) -> Raises[f64, IERSRangeError]:
+    """`values` at the UTC time `jd1 + jd2`, on the straight line between the days around it,
+    as AstroPy's `IERS._interpolate`; `leap` takes a whole second out of the step between the
+    two days first, as for UT1-UTC across a leap second. Outside the table, the first or last
+    day's value when `iers_degraded_accuracy` is `"ignore"`, else `IERSRangeError`."""
+    count = len(table.mjd)
+    mjd, utc = _mjd_utc(jd1, jd2)
+    i = _after(table.mjd, mjd)
+    if i == 0 or i == count:
+        if table.iers_degraded_accuracy != "ignore":
+            raise IERSRangeError(_range_message(table, mjd + utc))
+        if i == 0:
+            return values[0]
+        return values[count - 1]
+    mjd_0 = table.mjd[i - 1]
+    mjd_1 = table.mjd[i]
+    value_0 = values[i - 1]
+    step = values[i] - value_0
+    if leap:
+        step -= f64(round(step))
+    return value_0 + (mjd - mjd_0 + utc) / (mjd_1 - mjd_0) * step
+
+
+def _range_message(table: IERS_A, mjd: f64) -> str:
+    """The message of the error for the time `mjd` outside `table`."""
+    first = _iso_date(table.mjd[0])
+    last = _iso_date(table.mjd[len(table.mjd) - 1])
+    return (
+        f"the time MJD {mjd} is outside the Earth orientation table, which covers {first} to"
+        + f" {last} ({table.data_path}). Read a newer finals2000A file with IERS_A.read(path),"
+        + " from https://maia.usno.navy.mil/ser7/finals2000A.all, or set"
+        + ' iers_degraded_accuracy = "ignore" to use the table\'s end values with reduced accuracy.'
+    )
+
+
+def _iso_date(mjd: f64) -> str:
+    """The Gregorian date of the whole MJD `mjd` as ISO text, `YYYY-MM-DD`."""
+    # Howard Hinnant's days-to-civil algorithm, counted from 0000-03-01; MJD 0 is 1858-11-17.
+    days = int(mjd) + 678881
+    era = days // 146097
+    day_of_era = days - era * 146097
+    year_of_era = (day_of_era - day_of_era // 1460 + day_of_era // 36524 - day_of_era // 146096) // 365
+    day_of_year = day_of_era - (365 * year_of_era + year_of_era // 4 - year_of_era // 100)
+    shifted_month = (5 * day_of_year + 2) // 153
+    day = day_of_year - (153 * shifted_month + 2) // 5 + 1
+    month = shifted_month + 3 if shifted_month < 10 else shifted_month - 9
+    year = year_of_era + era * 400 + (1 if month <= 2 else 0)
+    return f"{year:04d}-{month:02d}-{day:02d}"

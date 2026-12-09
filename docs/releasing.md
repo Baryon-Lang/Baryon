@@ -19,8 +19,12 @@ Only the chief designer approves a release and creates its tag. Version tags are
    everything since the last release, sets the workspace version in `Cargo.toml` and
    `Cargo.lock` and the VS Code extension's version in `editors/vscode/package.json` to the new
    version, and checks [What builds today](reference/status.md), the README, the guides and the
-   VS Code setup guide against `main`. It merges green on Linux and macOS; its squash commit is
-   the release commit.
+   VS Code setup guide against `main`. It refreshes the Earth orientation table the release
+   carries (roadmap 4.2.2.1): download <https://maia.usno.navy.mil/ser7/finals2000A.all> and run
+   `python3 -I crates/driver/tests/fixtures/iers/make_finals.py finals2000A.all <today's date>`,
+   which rewrites `crates/driver/library/iers_finals.byn`, so a release's table predicts about a
+   year past its tag ([Earth orientation data](reference/earth-orientation.md)). It merges green
+   on Linux and macOS; its squash commit is the release commit.
 5. **Dry run.** Start the release workflow by hand (Actions, Release, Run workflow) on the
    release commit. Both builds and both clean-machine tests pass before anyone tags.
 6. **Tag and publish.** The chief designer approves and publishes the release on the release

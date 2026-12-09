@@ -206,6 +206,26 @@ from Tavmjong Bah. For further information, contact: tavmjong @ free
 . fr.
 ```
 
+## IERS Earth orientation data
+
+UT1-UTC and polar motion from the IERS Rapid Service file `finals2000A.all`, which the U.S.
+Naval Observatory publishes at <https://maia.usno.navy.mil/ser7/finals2000A.all> for the
+International Earth Rotation and Reference Systems Service. The `iers` module reads the table
+the release carries (roadmap 4.2.2.1). The copy in this repository came through
+`astropy-iers-data` 0.2026.12.7.0.34.41, which carries USNO's file; the release checklist
+replaces it before each tag with one downloaded from USNO.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/iers_finals.byn`](crates/driver/library/iers_finals.byn) | Each day's UT1-UTC and polar motion, the values of the file's Bulletin A and B columns, written by [`make_finals.py`](crates/driver/tests/fixtures/iers/make_finals.py) |
+| [`crates/driver/tests/fixtures/iers/finals2000A-slice.all`](crates/driver/tests/fixtures/iers/README.md) | 44 lines of the file, unchanged |
+
+USNO marks its Earth orientation products as follows; no other terms were found:
+
+```text
+Distribution Statement A: Approved for public release; distribution unlimited.
+```
+
 ## The Unicode Character Database
 
 Which characters Python's `str.isprintable` calls not printable, as ranges of code points

@@ -45,7 +45,8 @@ and validation against data recorded from AstroPy, as the
 
 1. **Units and constants.** Write `5.0 * u.km / u.s`, convert with `.to(u.pc / u.Myr)`, and get a
    compile error for `distance + velocity`. Use the physical and astronomical constants AstroPy
-   uses by default (CODATA 2018 and IAU 2015), such as `const.c`, `const.G` and `const.M_sun`.
+   8.0.2 uses by default (CODATA 2022 and IAU 2015), such as `const.c`, `const.G` and
+   `const.M_sun`.
 2. **Time.** Make a `Time` from an ISO string, a Julian date or a modified Julian date, one value
    or an array; convert between UTC, TAI, TT, TDB, TCG, TCB and UT1; print it as ISO, JD or MJD;
    add a `TimeDelta`. Leap seconds and UT1 come from the bundled tables, offline.

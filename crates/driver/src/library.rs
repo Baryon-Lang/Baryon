@@ -79,6 +79,8 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "h5by_lines",
     "h5by_writing",
     "image",
+    "iers",
+    "iers_finals",
     "integrate",
     "integrate_chebyshev",
     "integrate_dop853",
