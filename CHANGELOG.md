@@ -18,6 +18,31 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   passing or printing it failed with messages naming the same type twice (roadmap 1.9.277).
 - Security: serde, serde_core and serde_derive move off the yanked 1.0.229 to 1.0.230. Baryon
   uses serde in its language server and build tools, not in compiled programs (roadmap 1.9.303).
+- Fixed: `iv`, `ive`, `jv`, `jve`, their derivatives and the spherical forms at a large order
+  far above x gave a value 1e500 too large where the true one underflows, such as
+  `iv(1200.0, 378.0)`, 5.2e68 for 0, and `iv` was ∞ at an x past 745 with a larger order
+  ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.285).
+- Fixed: `kv`, `kvp` and `spherical_kn` at a large order lost digits from x = 708 and gave 0
+  from 745, and `kn` gave ∞, where K fits an `f64`: `kv(2200.0, 1450.5618125954138)` is
+  18775.796840586 ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap
+  1.9.292).
+- Fixed: `betainc`, `betaincc`, `betaincinv`, `fdtr`, `bdtr` and `nbdtr` with both
+  shapes huge were wrong by up to 100%, such as `betainc(1e9, 1e12, x)` at the mean, 0.987
+  for 0.5000042 ([Gamma and beta functions](docs/reference/special-gamma-functions.md),
+  roadmap 1.9.286).
+- Fixed: `binom(n, k)` is 0 where k + 1 or n − k + 1 is 0 or a negative whole number; it was
+  NaN at `binom(5.0, 7.0)` and `binom(5.5, -2.0)` and 6.5e85 at `binom(-61.75, 1061.25)`.
+  `binom(99.5, 5000.0)` is 1.46e-215, where it was 0, and `binom(0.0, 2.0)` is +0.0
+  ([Helpers](docs/reference/special-integrals-and-polynomials.md), roadmap 1.9.290, 1.9.291
+  and 1.9.299).
+- Fixed: `poch(z, m)` at a whole z of 0 or less and a whole m past 64 in size gave NaN, such
+  as `poch(-96.0, 85.0)`, −2.48e142; `polygamma(n, x)` at a negative subnormal x gave NaN for
+  ∞ ([Gamma and beta functions](docs/reference/special-gamma-functions.md), roadmap 1.9.295
+  and 1.9.296).
+- Fixed: `eval_chebyu` and `eval_hermitenorm` gave NaN where their value is past the `f64`
+  range, such as `eval_chebyu(28, 1.0e80)`, ∞
+  ([Orthogonal polynomials](docs/reference/special-integrals-and-polynomials.md), roadmap
+  1.9.293).
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).
