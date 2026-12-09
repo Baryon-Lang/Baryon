@@ -217,6 +217,19 @@ def _texts(column: CatalogColumn) -> list[str]:
     return texts
 
 
+def _cell(column: CatalogColumn, row: int) -> str:
+    """The cell in `row` of a name column as text, as `_texts` writes each cell; one cell is
+    read, so a lookup costs the same however long the catalog is."""
+    if len(column.text) > 0 or not column.numeric:
+        return column.text[row].copy()
+    value = column.numbers[row]
+    if isnan(value):
+        return ""
+    if value == float(int(value)):
+        return f"{int(value)}"
+    return f"{value}"
+
+
 def _split(cell: str, separator: str) -> list[str]:
     """The names a name cell holds: the cell, or its parts between `separator`s."""
     if separator == "":
@@ -252,7 +265,7 @@ def _entry(catalog: Catalog, read: _Read, row: int) -> Raises[CatalogEntry, Valu
     """The entry for `row` of `catalog`, whose file `read` holds."""
     first = len(catalog.names)
     where = f"{catalog.path}, row {row + 1}"
-    name = _texts(read.columns[0])[row].copy()
+    name = _cell(read.columns[0], row)
     if catalog.prefix != "":
         name = catalog.prefix + " " + name
     ra = 0.0
