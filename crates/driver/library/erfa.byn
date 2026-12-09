@@ -51,6 +51,16 @@ from erfa_time import tcbtdb as tcbtdb, tcgtt as tcgtt, tdbtcb as tdbtcb, tdbtt 
 from erfa_time import tttai as tttai, tttcg as tttcg, tttdb as tttdb, ttut1 as ttut1
 from erfa_time import ut1tai as ut1tai, ut1tt as ut1tt, ut1utc as ut1utc, utctai as utctai
 from erfa_time import utcut1 as utcut1
+from erfa_arguments import fad03 as fad03, fae03 as fae03, faf03 as faf03, faju03 as faju03
+from erfa_arguments import fal03 as fal03, falp03 as falp03, fama03 as fama03, fame03 as fame03
+from erfa_arguments import faom03 as faom03, fapa03 as fapa03, fasa03 as fasa03
+from erfa_arguments import faur03 as faur03, fave03 as fave03
+from erfa_nutation import nut00a as nut00a, nut06a as nut06a
+from erfa_precession import bp06 as bp06, ecm06 as ecm06, fw2m as fw2m, obl06 as obl06
+from erfa_precession import obl80 as obl80, pfw06 as pfw06, pmat06 as pmat06, pnm06a as pnm06a
+from erfa_rotation import bpn2xy as bpn2xy, c2i06a as c2i06a, c2ixys as c2ixys, c2tcio as c2tcio
+from erfa_rotation import eors as eors, era00 as era00, gmst06 as gmst06, gst06 as gst06
+from erfa_rotation import gst06a as gst06a, pom00 as pom00, s06 as s06, sp00 as sp00
 from erfa_horizon import hd2ae as hd2ae, hd2pa as hd2pa
 from erfa_longterm import ltecm as ltecm, lteceq as lteceq, lteqec as lteqec, ltp as ltp
 from erfa_longterm import ltpb as ltpb, ltpecl as ltpecl, ltpequ as ltpequ

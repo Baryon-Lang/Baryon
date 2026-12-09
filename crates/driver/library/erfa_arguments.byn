@@ -1,0 +1,118 @@
+"""ERFA's fundamental arguments of the IERS Conventions 2003 (roadmap 3.31.1): the angles the
+nutation and CIO series are built from, each a function of `t`, TDB (TT serves as well) in Julian
+centuries since J2000.0, returning radians.
+
+The five Delaunay arguments are polynomials in arcseconds from Simon et al. (1994), reduced
+modulo a full circle before they are turned into radians, as ERFA does, so a large `t` loses no
+more than the polynomial itself does. The planetary longitudes are Souchay et al. (1999) and
+`fapa03` Kinoshita and Souchay (1990).
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+
+Copyright (C) 2013-2023, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+The full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import fmod
+
+from erfa_common import D2PI, DAS2R, TURNAS
+
+
+def fal03(t: f64) -> f64:
+    """The mean anomaly of the Moon, l, as `eraFal03`."""
+    return (
+        fmod(
+            485868.249036
+            + t * (1717915923.2178 + t * (31.8792 + t * (0.051635 + t * (-0.00024470)))),
+            TURNAS,
+        )
+        * DAS2R
+    )
+
+
+def falp03(t: f64) -> f64:
+    """The mean anomaly of the Sun, l', as `eraFalp03`."""
+    return (
+        fmod(
+            1287104.793048
+            + t * (129596581.0481 + t * (-0.5532 + t * (0.000136 + t * (-0.00001149)))),
+            TURNAS,
+        )
+        * DAS2R
+    )
+
+
+def faf03(t: f64) -> f64:
+    """The mean longitude of the Moon minus that of its ascending node, F, as `eraFaf03`."""
+    return (
+        fmod(
+            335779.526232
+            + t * (1739527262.8478 + t * (-12.7512 + t * (-0.001037 + t * 0.00000417))),
+            TURNAS,
+        )
+        * DAS2R
+    )
+
+
+def fad03(t: f64) -> f64:
+    """The mean elongation of the Moon from the Sun, D, as `eraFad03`."""
+    return (
+        fmod(
+            1072260.703692
+            + t * (1602961601.2090 + t * (-6.3706 + t * (0.006593 + t * (-0.00003169)))),
+            TURNAS,
+        )
+        * DAS2R
+    )
+
+
+def faom03(t: f64) -> f64:
+    """The mean longitude of the Moon's ascending node, Ω, as `eraFaom03`."""
+    return (
+        fmod(
+            450160.398036
+            + t * (-6962890.5431 + t * (7.4722 + t * (0.007702 + t * (-0.00005939)))),
+            TURNAS,
+        )
+        * DAS2R
+    )
+
+
+def fame03(t: f64) -> f64:
+    """The mean longitude of Mercury, as `eraFame03`."""
+    return fmod(4.402608842 + 2608.7903141574 * t, D2PI)
+
+
+def fave03(t: f64) -> f64:
+    """The mean longitude of Venus, as `eraFave03`."""
+    return fmod(3.176146697 + 1021.3285546211 * t, D2PI)
+
+
+def fae03(t: f64) -> f64:
+    """The mean longitude of the Earth, as `eraFae03`."""
+    return fmod(1.753470314 + 628.3075849991 * t, D2PI)
+
+
+def fama03(t: f64) -> f64:
+    """The mean longitude of Mars, as `eraFama03`."""
+    return fmod(6.203480913 + 334.0612426700 * t, D2PI)
+
+
+def faju03(t: f64) -> f64:
+    """The mean longitude of Jupiter, as `eraFaju03`."""
+    return fmod(0.599546497 + 52.9690962641 * t, D2PI)
+
+
+def fasa03(t: f64) -> f64:
+    """The mean longitude of Saturn, as `eraFasa03`."""
+    return fmod(0.874016757 + 21.3299104960 * t, D2PI)
+
+
+def faur03(t: f64) -> f64:
+    """The mean longitude of Uranus, as `eraFaur03`."""
+    return fmod(5.481293872 + 7.4781598567 * t, D2PI)
+
+
+def fapa03(t: f64) -> f64:
+    """The general accumulated precession in longitude, as `eraFapa03`."""
+    return (0.024381750 + 0.00000538691 * t) * t

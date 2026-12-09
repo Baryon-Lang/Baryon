@@ -61,3 +61,15 @@ fn statuses_match_pyerfa() {
     )
     .unwrap();
 }
+
+/// Precession, nutation and Earth rotation: the fundamental arguments, the IAU 2000A nutation
+/// series, the IAU 2006 precession angles and matrices, the CIO locator, sidereal times and the
+/// celestial-to-terrestrial matrices.
+#[test]
+fn rotation_routines_pass_erfa_tests() {
+    passes(
+        "erfa-rotation",
+        include_str!("../fixtures/erfa/rotation.byn"),
+    )
+    .unwrap();
+}

@@ -1,0 +1,131 @@
+"""ERFA's IAU 2000A and 2006A nutation routines (roadmap 3.31.1): `nut00a`, the full series of
+Mathews, Herring and Buffett (2002), and `nut06a`, the same with the IAU 2006 corrections.
+
+The series has 678 luni-solar and 687 planetary terms, held in `erfa_lunisolar` and
+`erfa_planetary`. Each term is a sine and cosine of a whole-number combination of the
+fundamental arguments; the sums run from the last term to the first, smallest first, in ERFA's
+order. Cost: 1365 sine-cosine pairs and reading the tables' 19 000 numbers from text.
+Accurate to about 0.1 milliarcsecond for 1995 to 2050 against VLBI observations.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+
+Copyright (C) 2013-2023, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+The full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, fmod, sin
+
+from erfa_arguments import fae03, faf03, faju03, fal03, fama03, fame03, faom03, fapa03
+from erfa_arguments import fasa03, faur03, fave03
+from erfa_common import D2PI, DAS2R, DJ00, DJC, TURNAS
+from erfa_lunisolar import lunisolar
+from erfa_planetary import planetary
+
+_UNIT: Final = 4.848136811095359935899141e-6 / 1e7  # 0.1 microarcsecond, in radians
+_Arguments = Fixed[f64, (13,)]  # the arguments the planetary terms combine, in the table's order
+
+
+def _lunisolar(t: f64, el: f64, elp: f64, f: f64, d: f64, om: f64) -> tuple[f64, f64]:
+    """The luni-solar sums for longitude and obliquity, in 0.1 microarcsecond, from the table's
+    last row to its first, as `eraNut00a` adds them; `t` is in Julian centuries."""
+    table = lunisolar()
+    dp = 0.0
+    de = 0.0
+    i = 677
+    while i >= 0:
+        r = 11 * i
+        arg = fmod(
+            table[r] * el + table[r + 1] * elp + table[r + 2] * f + table[r + 3] * d
+            + table[r + 4] * om,
+            D2PI,
+        )
+        sarg = sin(arg)
+        carg = cos(arg)
+        dp += (table[r + 5] + table[r + 6] * t) * sarg + table[r + 7] * carg
+        de += (table[r + 8] + table[r + 9] * t) * carg + table[r + 10] * sarg
+        i -= 1
+    return (dp, de)
+
+
+def _planetary(arguments: _Arguments) -> tuple[f64, f64]:
+    """The planetary sums for longitude and obliquity, in 0.1 microarcsecond, from the table's
+    last row to its first, as `eraNut00a` adds them; `arguments` are l, F, D, Ω, the eight
+    planetary longitudes and the precession."""
+    table = planetary()
+    dp = 0.0
+    de = 0.0
+    i = 686
+    while i >= 0:
+        r = 17 * i
+        combined = table[r] * arguments[0]
+        for k in range(1, 13):
+            combined += table[r + k] * arguments[k]
+        arg = fmod(combined, D2PI)
+        sarg = sin(arg)
+        carg = cos(arg)
+        dp += table[r + 13] * sarg + table[r + 14] * carg
+        de += table[r + 15] * sarg + table[r + 16] * carg
+        i -= 1
+    return (dp, de)
+
+
+def nut00a(date1: f64, date2: f64) -> tuple[f64, f64]:
+    """The nutation, IAU 2000A model, as `eraNut00a`: `(dpsi, deps)`, the nutation in longitude
+    and in obliquity, in radians, at the TT date `date1 + date2`, with respect to the mean
+    equinox and ecliptic of date. The free core nutation is not included.
+
+    ```python
+    from erfa import nut00a
+
+    print(nut00a(2400000.5, 53736.0))  # (−9.630909107115518e−06, 4.063239174001679e−05)
+    ```
+    """
+    t = ((date1 - DJ00) + date2) / DJC
+    el = fal03(t)
+    elp = (
+        fmod(
+            1287104.79305
+            + t * (129596581.0481 + t * (-0.5532 + t * (0.000136 + t * (-0.00001149)))),
+            TURNAS,
+        )
+        * DAS2R
+    )
+    f = faf03(t)
+    d = (
+        fmod(
+            1072260.70369
+            + t * (1602961601.2090 + t * (-6.3706 + t * (0.006593 + t * (-0.00003169)))),
+            TURNAS,
+        )
+        * DAS2R
+    )
+    om = faom03(t)
+    dp, de = _lunisolar(t, el, elp, f, d, om)
+    dpsils = dp * _UNIT
+    depsls = de * _UNIT
+    arguments = _Arguments(
+        fmod(2.35555598 + 8328.6914269554 * t, D2PI),
+        fmod(1.627905234 + 8433.466158131 * t, D2PI),
+        fmod(5.198466741 + 7771.3771468121 * t, D2PI),
+        fmod(2.18243920 - 33.757045 * t, D2PI),
+        fame03(t),
+        fave03(t),
+        fae03(t),
+        fama03(t),
+        faju03(t),
+        fasa03(t),
+        faur03(t),
+        fmod(5.321159000 + 3.8127774000 * t, D2PI),
+        fapa03(t),
+    )
+    dp, de = _planetary(arguments)
+    return (dpsils + dp * _UNIT, depsls + de * _UNIT)
+
+
+def nut06a(date1: f64, date2: f64) -> tuple[f64, f64]:
+    """The nutation, IAU 2000A model with the IAU 2006 adjustments for the changed obliquity
+    rate and J2, as `eraNut06a`: `(dpsi, deps)` in radians, at the TT date `date1 + date2`."""
+    t = ((date1 - DJ00) + date2) / DJC
+    fj2 = -2.7774e-6 * t
+    dp, de = nut00a(date1, date2)
+    return (dp + dp * (0.4697e-6 + fj2), de + de * fj2)
