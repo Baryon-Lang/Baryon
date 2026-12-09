@@ -220,7 +220,8 @@ file. A setting lets the user accept reduced accuracy instead, as AstroPy's
 **Decided (the chief designer, 2026-12-08): in code and in a configuration file.** The file is
 INI text with AstroPy's section and key names, such as `[utils.iers.iers] iers_file`, plus one
 section per catalog with its column map. It is read from Baryon's configuration folder, or from
-a path given in an environment variable. As built (row 4.2.13.1): `astrobaryon.cfg` in
+a path given in an environment variable. As built (row 4.2.13.1), and confirmed by the chief
+designer on card 142 (2026-12-09, "Baryon's own settings folder"): `astrobaryon.cfg` in
 `~/.config/baryon/` or `$XDG_CONFIG_HOME/baryon/`, or the file `BARYON_ASTROBARYON_CONFIG` names;
 one `[coordinates.catalogs.<label>]` section per catalog, searched in file order, and
 `[coordinates] openngc` for the OpenNGC extract, searched last

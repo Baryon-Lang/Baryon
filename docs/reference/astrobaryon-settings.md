@@ -12,7 +12,8 @@ key names.
 
 ## Where the file is
 
-The first of these that applies:
+The chief designer chose Baryon's own settings folder on card 142 (2026-12-09). The first of
+these that applies:
 
 1. The file the environment variable `BARYON_ASTROBARYON_CONFIG` names. It must exist; a path
    that names no file is an `OSError`. Set it per project or per job:
