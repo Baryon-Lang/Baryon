@@ -184,6 +184,49 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_xy06_frequencies.byn`](crates/driver/library/erfa_xy06_frequencies.byn) | `xy06`'s 1309 luni-solar and planetary frequencies (roadmap 3.31.2) |
 | [`crates/driver/tests/fixtures/erfa/`](crates/driver/tests/fixtures/erfa/) | The tests of `t_erfa_c.c`, translated |
 
+## AstroPy's time
+
+The engine of AstroBaryon's `Time` (roadmap 4.2.2.2) follows `astropy.time` 8.0.2 step for step:
+its two-part arithmetic, its JD, MJD, ISO and ISOT formats, and its path between time scales.
+AstroPy is under its BSD 3-clause license, whose text, from AstroPy 8.0.2's `LICENSE.rst`, is:
+
+```text
+Copyright (c) 2011-2026, Astropy Developers
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+* Neither the name of the Astropy Team nor the names of its contributors may be
+  used to endorse or promote products derived from this software without
+  specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/astrobaryon_time_arithmetic.byn`](crates/driver/library/astrobaryon_time_arithmetic.byn) | `two_sum`, `two_product` and `day_frac` of `astropy/time/utils.py` |
+| [`crates/driver/library/astrobaryon_time_deltas.byn`](crates/driver/library/astrobaryon_time_deltas.byn) | The `TimeDelta` formats, the scale offsets and `Time.__add__` and `__sub__` of `astropy/time/core.py` and `formats.py` |
+| [`crates/driver/library/astrobaryon_time_formats.byn`](crates/driver/library/astrobaryon_time_formats.byn) | The JD, MJD, ISO and ISOT formats of `astropy/time/formats.py`, with the fast parser of `astropy/time/src/parse_times.c` |
+| [`crates/driver/library/astrobaryon_time_scales.byn`](crates/driver/library/astrobaryon_time_scales.byn) | The scale changes of `Time._set_scale` and `_get_delta_tdb_tt` in `astropy/time/core.py` |
+| [`crates/driver/tests/fixtures/astrobaryon_time/`](crates/driver/tests/fixtures/astrobaryon_time/) | The programs that check the engine against AstroPy, with its values |
+
 ## Apache parquet-testing
 
 Ten Parquet files of the Apache Parquet project's

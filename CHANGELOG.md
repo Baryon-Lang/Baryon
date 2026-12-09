@@ -33,6 +33,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `p2pv`, `pv2p`, `p2s`, `s2p`, `pap`, `pas`, `pvdpv`, `pvxpv`, `pvm`, `pvup`, `sxpv`, `s2xpv`,
   `rv2m` and `rm2v`. A solution of `tpors` or `tporv` that ERFA marks as not useful is NaN ([More of
   ERFA](docs/reference/erfa-further-routines.md), roadmap 3.31.2).
+- Fixed: an `Array[T, 1]` made in a function bounded `[T: Copy]` when a call fixes `T` to a
+  tuple or an optional, as `filled((1, 2.5), 3)`, is reported as not built yet. Written, an
+  array of either is refused, and the optional one was not the array with missing values, so
+  passing or printing it failed with messages naming the same type twice (roadmap 1.9.277).
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).

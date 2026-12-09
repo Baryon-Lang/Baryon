@@ -16,7 +16,7 @@ by writing `from erfa import ...` and leaving the call alone. The port follows E
 step, in ERFA's order of operations. Every routine passes the test of the same name in ERFA's
 own `t_erfa_c.c`, and the tests also run the main chains, from UTC to TT, precession-nutation,
 sidereal time, the ephemerides, and catalog place to observed place and back, on random inputs:
-every result is `pyerfa`'s to the last bit.
+on Linux every result is `pyerfa`'s to the last bit (see [Accuracy](#accuracy) for macOS).
 
 ## A worked example
 
@@ -34,7 +34,8 @@ def main() -> Raises[None, ErfaError]:
     tai1, tai2 = utctai(utc1, utc2)
     tt1, tt2 = taitt(tai1, tai2)
     year, month, day, hmsf = d2dtf("TT", 3, tt1, tt2)
-    print(f"TT {year}-{month:02d}-{day:02d} {hmsf[0]:02d}:{hmsf[1]:02d}:{hmsf[2]:02d}.{hmsf[3]:03d}")
+    clock = f"{hmsf[0]:02d}:{hmsf[1]:02d}:{hmsf[2]:02d}.{hmsf[3]:03d}"
+    print(f"TT {year}-{month:02d}-{day:02d} {clock}")
 
     # Betelgeuse, ICRS right ascension and declination in radians.
     rc = 88.79293899 * DD2R
@@ -111,7 +112,7 @@ helpers, in [More of ERFA](erfa-further-routines.md).
 | --- | --- |
 | Vectors and matrices | `anp`, `anpm`, `c2s`, `cp`, `cr`, `d2tf`, `ir`, `pdp`, `pm`, `pmp`, `pn`, `ppp`, `ppsp`, `pv2s`, `pvmpv`, `pvppv`, `pvu`, `pxp`, `rx`, `rxp`, `rxpv`, `rxr`, `ry`, `rz`, `s2c`, `s2pv`, `sepp`, `seps`, `sxp`, `tr`, `trxp`, `trxpv`, `zp` |
 | Calendars | `cal2jd`, `jd2cal`, `epb`, `epb2jd`, `epj`, `epj2jd`, `dat`, `d2dtf`, `dtf2d` |
-| Time scales | `taitt`, `tttai`, `taiut1`, `ut1tai`, `ttut1`, `ut1tt`, `tttdb`, `tdbtt`, `tttcg`, `tcgtt`, `tdbtcb`, `tcbtdb`, `utctai`, `taiutc`, `utcut1`, `ut1utc`, `dtdb` |
+| Time scales | `fairhead` and `dtdb_with` (Baryon's own: `dtdb` with its table read once), `taitt`, `tttai`, `taiut1`, `ut1tai`, `ttut1`, `ut1tt`, `tttdb`, `tdbtt`, `tttcg`, `tcgtt`, `tdbtcb`, `tcbtdb`, `utctai`, `taiutc`, `utcut1`, `ut1utc`, `dtdb` |
 | Fundamental arguments | `fad03`, `fae03`, `faf03`, `faju03`, `fal03`, `falp03`, `fama03`, `fame03`, `faom03`, `fapa03`, `fasa03`, `faur03`, `fave03` |
 | Precession and nutation | `nut00a`, `nut06a`, `obl06`, `obl80`, `pfw06`, `fw2m`, `pmat06`, `bp06`, `pnm06a`, `ecm06` |
 | Earth rotation | `era00`, `gmst06`, `gst06`, `gst06a`, `bpn2xy`, `eors`, `s06`, `c2ixys`, `c2i06a`, `sp00`, `pom00`, `c2tcio` |
@@ -119,6 +120,21 @@ helpers, in [More of ERFA](erfa-further-routines.md).
 | Star motion | `starpv`, `pvstar`, `starpm`, `pmsafe`, `pmpx` |
 | Ephemerides | `epv00`, `moon98` |
 | Geodetic | `eform`, `gc2gd`, `gc2gde`, `gd2gc`, `gd2gce` |
+
+## Accuracy
+
+On Linux, every result is `pyerfa`'s to the last bit: the tests compare them on random inputs
+with values `pyerfa` 2.0.1.5 computed on Linux x86_64. Both call the same system maths library,
+glibc, for `sin`, `cos`, `atan2` and the rest, and Baryon never fuses a multiply and an add
+unless the code calls `fma`.
+
+On macOS the maths library is Apple's, which rounds some results of `sin`, `cos` and `atan2` the
+other way in the last bit. A routine's result can then differ from the Linux one by a unit or
+two in its last place: the largest seen, over the random-input tests, is 2 units, or 4.3 × 10⁻¹⁶
+of the result's size (of 1, for a result smaller than 1, such as an element of a rotation
+matrix). The tests allow 10⁻¹⁴ of that size on macOS, and none on Linux; ERFA's own
+`t_erfa_c.c` allows 10⁻¹² in most of its checks. `pyerfa` on macOS calls Apple's library
+too, so it can differ from Linux `pyerfa` the same way; that has not been measured.
 
 ## Limits
 
@@ -129,6 +145,14 @@ helpers, in [More of ERFA](erfa-further-routines.md).
   `leap_seconds` are not ported, since they change a table every caller shares; the Earth
   orientation data of roadmap 4.2.2.1 brings a newer table.
 - **No warnings.** A positive status is not reported, as the section above says.
+- **The routines with large tables are slower than `pyerfa`.** `nut00a` (and the routines
+  that call it, such as `pnm06a`, `apco13` and `apci13`), `epv00`, `moon98`, `s06` and `dtdb`
+  read their coefficient tables from text on every call, about 175 µs for `nut00a`, 195 µs for
+  `epv00` and 45 µs for `dtdb` against `pyerfa`'s 31, 22 and 5 µs on one array element.
+  Written as array literals, those tables took the compiler over a minute to build. The
+  results are the same bits. For many calls to `dtdb`, read its table once with `fairhead()`
+  and call `dtdb_with(table, ...)`, which costs what `pyerfa` does. A compiler change that
+  keeps constant arrays as read-only data will remove the gap.
 
 ## For AstroPy users
 

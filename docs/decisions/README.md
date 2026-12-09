@@ -111,3 +111,5 @@ What becomes easier, what becomes harder, and what we give up.
 | [0076. A struct may hold itself through a `list`, a `dict` or `T \| None`, never by value](0076-structs-that-hold-themselves.md) | Accepted |
 | [0077. A `Callable` writes its parameters' modes as a `def` does, and they are part of its type](0077-callable-modes.md) | Accepted |
 | [0078. Units are written as AstroPy writes them, and the unit is part of the type](0078-units-syntax.md) | Proposed |
+| [0082. Warnings follow Python's `warnings` module, with compile-time deprecations](0082-warnings.md) | Accepted |
+| [0084. A `Time` holds one time or many, chosen at compile time from what it is built from](0084-one-time-or-many.md) | Accepted |

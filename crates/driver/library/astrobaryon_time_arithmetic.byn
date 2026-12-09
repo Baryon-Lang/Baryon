@@ -1,0 +1,115 @@
+"""Exact arithmetic on two-part dates, for AstroBaryon's `Time` (roadmap 4.2.2.2): AstroPy 8's
+`astropy.time.utils`, step for step, so a date splits into the same two `f64`s as in AstroPy.
+
+A date is held as two `f64`s, `jd1 + jd2`, whose sum carries about 30 significant digits: enough
+for a Julian date to a few picoseconds. `day_frac` keeps `jd1` a whole number of days and `jd2`
+the fraction, between −0.5 and 0.5. `two_sum` and `two_product` are Shewchuk's (1997) error-free
+sum and product, the building blocks AstroPy uses.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import fabs, floor, isfinite
+
+_TWO_52: Final = 4503599627370496.0  # 2⁵², from which every `f64` is a whole number
+
+
+def round_half_even(x: f64) -> f64:
+    """`x` rounded to the nearest whole number, a tie to the even one, as NumPy's `np.round`.
+    NaN, infinities and values past 2⁵² come back unchanged."""
+    if not isfinite(x) or fabs(x) >= _TWO_52:
+        return x
+    below = float(floor(x))
+    rest = x - below
+    if rest > 0.5:
+        return below + 1.0
+    if rest < 0.5:
+        return below
+    half = below * 0.5
+    return below if half == float(floor(half)) else below + 1.0
+
+
+def _sign(x: f64) -> f64:
+    """−1.0, 0.0 or 1.0 by the sign of `x`, NaN for NaN, as NumPy's `np.sign`."""
+    if x > 0.0:
+        return 1.0
+    if x < 0.0:
+        return -1.0
+    return x
+
+
+def two_sum(a: f64, b: f64) -> tuple[f64, f64]:
+    """`a + b` exactly, as `(sum, error)`: the rounded sum and what the rounding lost."""
+    x = a + b
+    eb = x - a
+    ea = x - eb
+    eb = b - eb
+    ea = a - ea
+    return (x, ea + eb)
+
+
+def _split(a: f64) -> tuple[f64, f64]:
+    """`a` as two halves of 26 bits each, whose products are exact."""
+    c = 134217729.0 * a
+    abig = c - a
+    ah = c - abig
+    return (ah, a - ah)
+
+
+def two_product(a: f64, b: f64) -> tuple[f64, f64]:
+    """`a * b` exactly, as `(product, error)`: the rounded product and what the rounding lost."""
+    x = a * b
+    ah, al = _split(a)
+    bh, bl = _split(b)
+    y = x - ah * bh
+    y -= al * bh
+    y -= ah * bl
+    y = al * bl - y
+    return (x, y)
+
+
+def _whole_and_fraction(sum12: f64, err12: f64) -> tuple[f64, f64]:
+    """The end of `day_frac`: the exact sum `sum12 + err12` as a whole number and a fraction
+    between −0.5 and 0.5, a tie going to the even whole number."""
+    day = round_half_even(sum12)
+    frac, check = two_sum(sum12 - day, err12)
+    if frac * _sign(check) != 0.5:
+        day += round_half_even(frac)
+    else:
+        day += round_half_even(frac + 2.0 * check)
+    frac = sum12 - day
+    frac += err12
+    return (day, frac)
+
+
+def day_frac(val1: f64, val2: f64) -> tuple[f64, f64]:
+    """`val1 + val2` as a whole number of days and a fraction between −0.5 and 0.5, exactly, as
+    AstroPy's `day_frac(val1, val2)`. Exact while the sum is under about 10¹⁶."""
+    sum12, err12 = two_sum(val1, val2)
+    return _whole_and_fraction(sum12, err12)
+
+
+def day_frac_times(val1: f64, val2: f64, factor: f64) -> tuple[f64, f64]:
+    """`(val1 + val2) * factor` as `day_frac` splits it, as AstroPy's `day_frac(val1, val2,
+    factor=factor)`."""
+    sum12, err12 = two_sum(val1, val2)
+    sum12, carry = two_product(sum12, factor)
+    carry += err12 * factor
+    sum12, err12 = two_sum(sum12, carry)
+    return _whole_and_fraction(sum12, err12)
+
+
+def day_frac_over(val1: f64, val2: f64, divisor: f64) -> tuple[f64, f64]:
+    """`(val1 + val2) / divisor` as `day_frac` splits it, as AstroPy's `day_frac(val1, val2,
+    divisor=divisor)`: dividing by 86,400 this way is exact where multiplying by its inverse
+    is not."""
+    sum12, err12 = two_sum(val1, val2)
+    q1 = sum12 / divisor
+    p1, p2 = two_product(q1, divisor)
+    d1, d2 = two_sum(sum12, -p1)
+    d2 += err12
+    d2 -= p2
+    q2 = (d1 + d2) / divisor
+    sum12, err12 = two_sum(q1, q2)
+    return _whole_and_fraction(sum12, err12)

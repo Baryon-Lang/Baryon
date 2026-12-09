@@ -9,21 +9,21 @@ check that fails prints a line; `main` prints `done` at the end.
 from erfa import ErfaError, Vec3, aticq, atciqz, atioq, atoiq, apco13, gc2gd, gd2gc
 from erfa import starpm
 
-from check import vvd
+from check import vvp
 
 
 def two(routine: str, got: tuple[f64, f64], first: f64, second: f64):
     """Checks a routine's two results."""
     a, b = got
-    vvd(a, first, 0.0, routine, "1")
-    vvd(b, second, 0.0, routine, "2")
+    vvp(a, first, routine, "1")
+    vvp(b, second, routine, "2")
 
 
 def three(routine: str, got: Vec3, x: f64, y: f64, z: f64):
     """Checks a p-vector's three parts."""
-    vvd(got[0], x, 0.0, routine, "x")
-    vvd(got[1], y, 0.0, routine, "y")
-    vvd(got[2], z, 0.0, routine, "z")
+    vvp(got[0], x, routine, "x")
+    vvp(got[1], y, routine, "y")
+    vvp(got[2], z, routine, "z")
 
 
 def triple(routine: str, got: tuple[f64, f64, f64], x: f64, y: f64, z: f64):
@@ -40,11 +40,11 @@ def observed(
     ri, di = atciqz(rc, dc, astrom)
     aob, zob, hob, dob, rob = atioq(ri, di, astrom)
     a, z, h, d, r = want
-    vvd(aob, a, 0.0, "atco13", "aob")
-    vvd(zob, z, 0.0, "atco13", "zob")
-    vvd(hob, h, 0.0, "atco13", "hob")
-    vvd(dob, d, 0.0, "atco13", "dob")
-    vvd(rob, r, 0.0, "atco13", "rob")
+    vvp(aob, a, "atco13", "aob")
+    vvp(zob, z, "atco13", "zob")
+    vvp(hob, h, "atco13", "hob")
+    vvp(dob, d, "atco13", "dob")
+    vvp(rob, r, "atco13", "rob")
 
 
 def back(
@@ -64,12 +64,12 @@ def stars(
     got = starpm(ra, dec, pmr, pmd, px, rv, 2451545.0, 0.0, 2451545.0, ep)
     a, b, c, d, e, f = got
     p, q, r, s, t, u = want
-    vvd(a, p, 0.0, "starpm", "ra")
-    vvd(b, q, 0.0, "starpm", "dec")
-    vvd(c, r, 0.0, "starpm", "pmr")
-    vvd(d, s, 0.0, "starpm", "pmd")
-    vvd(e, t, 0.0, "starpm", "px")
-    vvd(f, u, 0.0, "starpm", "rv")
+    vvp(a, p, "starpm", "ra")
+    vvp(b, q, "starpm", "dec")
+    vvp(c, r, "starpm", "pmr")
+    vvp(d, s, "starpm", "pmd")
+    vvp(e, t, "starpm", "px")
+    vvp(f, u, "starpm", "rv")
 
 
 def main() -> Raises[None, ErfaError]:

@@ -315,7 +315,8 @@ def dtdb(date1: f64, date2: f64, ut: f64, elong: f64, u: f64, v: f64) -> f64:
     get the geocentric value, as AstroPy does by default.
 
     Accurate to a few nanoseconds from 1600 to 2200, against a numerical integration of the
-    solar system. Cost: 797 sines and cosines, and reading the 2361 numbers of the table.
+    solar system. Cost: 797 sines and cosines, and reading the 2361 numbers of the table,
+    about 40 µs in all; `dtdb_with` skips the reading.
 
     ```python
     from erfa import dtdb
@@ -323,6 +324,15 @@ def dtdb(date1: f64, date2: f64, ut: f64, elong: f64, u: f64, v: f64) -> f64:
     print(dtdb(2448939.5, 0.123, 0.76543, 5.0123, 5525.242, 3190.0))  # −0.001280368…
     ```
     """
+    return dtdb_with(fairhead(), date1, date2, ut, elong, u, v)
+
+
+def dtdb_with(
+    table: Array[f64, 1], date1: f64, date2: f64, ut: f64, elong: f64, u: f64, v: f64,
+) -> f64:
+    """`dtdb` with Fairhead and Bretagnon's table already read, as `fairhead()` gives it: the
+    same bits, without reading 2361 numbers on each call. A caller that converts many dates,
+    such as AstroBaryon's `Time`, reads the table once and passes it here."""
     t = ((date1 - DJ00) + date2) / DJM
     tsol = fmod(ut, 1.0) * D2PI + elong
     w = t / 3600.0
@@ -343,7 +353,6 @@ def dtdb(date1: f64, date2: f64, ut: f64, elong: f64, u: f64, v: f64) -> f64:
         - 1.31840e-10 * v * cos(elsun)
         + 3.17679e-10 * u * sin(tsol)
     )
-    table = fairhead()
     w0 = _series(table, t, 473, 0)
     w1 = _series(table, t, 678, 474)
     w2 = _series(table, t, 763, 679)

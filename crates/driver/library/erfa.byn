@@ -17,6 +17,10 @@ The routines live in internal files of the standard library, one for each family
 re-exports each public name (decision 0062), so a program imports `erfa` alone. The routines
 the AstroBaryon prototype needs come first (roadmap 3.31.1); the rest follow in 3.31.2.
 
+Two names are Baryon's own, with no `pyerfa` twin: `fairhead()` reads `dtdb`'s 787-term table
+once, and `dtdb_with(table, ...)` is `dtdb` on a table already read. `pyerfa` speeds a million
+dates up by taking arrays; a Baryon loop does it by reading the table once, outside the loop.
+
 ```python
 from erfa import cal2jd, dat, utctai
 
@@ -50,7 +54,8 @@ from erfa_time import dtdb as dtdb, taitt as taitt, taiut1 as taiut1, taiutc as 
 from erfa_time import tcbtdb as tcbtdb, tcgtt as tcgtt, tdbtcb as tdbtcb, tdbtt as tdbtt
 from erfa_time import tttai as tttai, tttcg as tttcg, tttdb as tttdb, ttut1 as ttut1
 from erfa_time import ut1tai as ut1tai, ut1tt as ut1tt, ut1utc as ut1utc, utctai as utctai
-from erfa_time import utcut1 as utcut1
+from erfa_time import dtdb_with as dtdb_with, utcut1 as utcut1
+from erfa_fairhead import fairhead as fairhead
 from erfa_arguments import fad03 as fad03, fae03 as fae03, faf03 as faf03, faju03 as faju03
 from erfa_arguments import fal03 as fal03, falp03 as falp03, fama03 as fama03, fame03 as fame03
 from erfa_arguments import faom03 as faom03, fapa03 as fapa03, fasa03 as fasa03
