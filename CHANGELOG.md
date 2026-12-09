@@ -18,6 +18,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   follows at most 16 soft links as HDF5 does, and a file of many soft links opens at once
   where one of 38 was refused ([HDF5 files](docs/reference/hdf5-files.md#differences-from-h5py),
   roadmap 1.9.253 and 1.9.255).
+- Fixed: a list, a conditional expression or an argument that would hold two different
+  functions of one signature names them in a note, as `sq` and `cube`; the message showed the
+  same `Callable` type twice (roadmap 1.9.250).
 - Fixed: an unpacking assignment or a `for` loop that stores into a dict entry, as
   `first, table["b"] = a, b`, adds a new key as `table["b"] = b` does; it panicked with "key
   'b' is not in the dict" (roadmap 1.9.252).
