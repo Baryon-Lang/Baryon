@@ -154,6 +154,7 @@ mod array_files;
 mod bytes;
 mod call;
 mod chain_steps;
+mod chain_worklist;
 mod chains;
 mod complex;
 mod constants;
