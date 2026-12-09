@@ -180,11 +180,9 @@ class Generator:
                 inner = self.expression(depth + 1)
                 if not inner[2]:
                     continue
-                methods = (
-                    ["sum", "min", "max", "mean", "prod"]
-                    if floats
-                    else ["sum", "min", "max", "prod"]
-                )
+                # An integer `prod` soon passes an `i64`'s range, which panics in a debug build
+                # where NumPy wraps (seed 7041), so integers are not multiplied out.
+                methods = ["sum", "min", "max", "mean", "prod"] if floats else ["sum", "min", "max"]
                 method = r.choice(methods)
                 empty = any(length == 0 for length in inner[2])
                 if empty and method in ("min", "max", "mean"):

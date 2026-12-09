@@ -20,7 +20,13 @@ use std::process::{Command, Output};
 fn run(name: &str, program: &str) -> io::Result<(Output, Scratch)> {
     let fixtures = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/hdf5"));
     let directory = package(name, &[("main.byn", program)])?;
-    for file in ["earliest.h5", "latest.h5", "unsigned.h5", "links.h5"] {
+    for file in [
+        "earliest.h5",
+        "latest.h5",
+        "unsigned.h5",
+        "links.h5",
+        "chains.h5",
+    ] {
         fs::copy(fixtures.join(file), directory.join(file))?;
     }
     let (output, executable) = baryon_build(&directory)?;
@@ -141,6 +147,47 @@ def main() -> Raises[None, OSError]:
          Index (5) out of range for (0-1)\n\
          Step must be >= 1 (got -1)\n\
          the file is not an HDF5 file\n"
+    );
+}
+
+/// A path opens as h5py opens it: through soft links to soft links (roadmap 1.9.222), and with
+/// an empty or a `.` part left out, while the empty path names nothing (roadmap 1.9.223). The
+/// output is h5py's for the same lookups.
+#[test]
+fn h5by_paths_are_followed_as_h5py_follows_them() {
+    let program = "\
+import h5by
+
+
+def main() -> Raises[None, OSError | KeyError]:
+    f = h5by.File(\"chains.h5\")
+    for name in [\"chain1\", \"g//x\", \"g/./x\", \"/g/x\"]:
+        dataset: h5by.Dataset = f[name]
+        values: Array[f64, 1] = dataset[...]
+        print(name, dataset.name, values)
+    deep: Array[i64, 1] = f[\"deep\"][...]
+    print(deep)
+    g: h5by.Group = f[\"g/\"]
+    print(g.name, g.keys())
+    print(\"g//x\" in f, \"\" in f, \"c1\" in f)
+    try:
+        nothing: h5by.Group = f[\"\"]
+        print(nothing.name)
+    except KeyError as empty:
+        print(empty.message)
+";
+    let (output, _) = run("h5by_paths", program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "chain1 /chain1 [1.5 2.5]\n\
+         g//x /g/x [1.5 2.5]\n\
+         g/./x /g/x [1.5 2.5]\n\
+         /g/x /g/x [1.5 2.5]\n\
+         [7 8 9]\n\
+         /g ['h', 'x']\n\
+         True False True\n\
+         'Unable to synchronously open object (name parameter cannot be an empty string)'\n"
     );
 }
 

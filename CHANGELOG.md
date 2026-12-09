@@ -771,6 +771,14 @@ by the 0.4.0 bug hunts and Neon's oracle suites.
   refused as "the metadata of the file is damaged", and refuses a text column in which a
   character is cut in two by the end of a value, which it read as if the two values were
   joined ([Parquet files](docs/reference/parquet-files.md), roadmap 1.9.84).
+- `h5by` follows a soft link that leads to another soft link, or through one, as h5py
+  does, up to 16 links; it raised `KeyError`. A path with an empty or a `.` part, such as
+  `"g//x"`, `"g/./x"` or `"g/"`, opens what h5py opens, and the empty path `""` is not in a
+  file, where it named the root (roadmap 1.9.222 and 1.9.223).
+- `==` and `<` on a tuple, such as `(1, 2) == (1, 3)`, or on a `Copy` struct, stopped
+  `build` with a message about the type at the function; like comparisons of lists, dicts and
+  other structs, which are not built yet, it is now an error at the comparison that names the
+  operator and the type (roadmap 1.9.224).
 
 ### Security
 
