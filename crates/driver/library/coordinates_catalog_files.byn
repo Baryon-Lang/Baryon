@@ -29,7 +29,7 @@ the mapped columns.
 
 from frame_csv import csv_cells
 from frame_fits import fits_codes, fits_table_plan
-from frame_fits_columns import fits_table_optional_f64
+from frame_fits_columns import fits_table_optional_f64, fits_table_read
 from frame_fits_whole import fits_table_optional_i64, fits_table_optional_str
 from frame_parquet import parquet_plan
 from frame_parquet_text import parquet_optional_str
@@ -193,19 +193,20 @@ def _fits(
 ) -> Raises[list[CatalogColumn], OSError | ValueError]:
     """The columns `names` of the binary table in the HDU `hdu` of the FITS file `path`."""
     plan = fits_table_plan(path, hdu, names)
+    read = fits_table_read(plan, path)
     columns: list[CatalogColumn] = []
     for column in range(len(names)):
         code = fits_codes()[plan[4 + 10 * column]].copy()
         scaled = plan[10 + 10 * column]
         name = names[column].copy()
         if code == "A":
-            got = fits_table_optional_str(plan, column, path, name)
+            got = fits_table_optional_str(plan, column, path, read, name)
             columns.append(_text(_texts(got[0][0], got[0][1], got[1])))
         elif "BIJK".find(code) >= 0 and scaled <= 1:
-            whole = fits_table_optional_i64(plan, column, path, name)
+            whole = fits_table_optional_i64(plan, column, path, read, name)
             columns.append(_wholes(whole[0], whole[1]))
         else:
-            real = fits_table_optional_f64(plan, column, path, name)
+            real = fits_table_optional_f64(plan, column, path, read, name)
             columns.append(_floats(real[0], real[1]))
     return columns
 

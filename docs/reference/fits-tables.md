@@ -131,11 +131,20 @@ field yet.
 ## Cost
 
 The reader walks the headers of the HDUs before the table, reading 2,880 bytes at a time and
-none of their data, then reads each column the schema names in one pass over the table's rows,
-in chunks of about 64 KiB, so the table is never held in memory whole: a frame of five
-columns costs its own size and one chunk. A million-row catalogue of five columns, 36 MB, reads
-in 0.18 seconds built with `--release` on a Linux x86-64 container, against 0.55 seconds for
-`Table.read` in AstroPy 8.0.2, Python's start included.
+none of their data. Then it reads the table's rows once, in chunks of about 256 KiB, and copies
+each column the schema names out of every chunk, turning its numbers from big-endian as it
+copies. A float column lands straight in its array; the bytes of any other column are kept
+until its values are made from them. The table is never held in memory whole: a frame costs its
+own size, one chunk, and the stored bytes of those of its columns that are not floats.
+
+Built with `--release` on a four-core Linux x86-64 container, a table of three columns, two `D`
+and one `E`, reads 1,000,000 rows in 0.020 seconds and 10,000,000 rows in 0.19 seconds. In
+AstroPy 8.0.2, `fits.getdata`, which maps the file into memory, followed by the same three
+columns copied into arrays in the machine's byte order, as a frame holds them, takes 0.013 and
+0.11 seconds, so Baryon is 1.6 to 1.8 times slower. Both sides are timed inside the process,
+Python's start left out; `getdata` alone reads nothing until a column is used. The difference
+is copies: Baryon copies each value three times, out of the chunk, into an array of its type
+and into the column, where NumPy copies it once.
 
 ## Differences from AstroPy
 
