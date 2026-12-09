@@ -25,30 +25,16 @@ from astropy.coordinates import (
     CIRS,
     FK5,
     GCRS,
-    ICRS,
     ITRS,
     AltAz,
     Angle,
     BarycentricMeanEcliptic,
     EarthLocation,
-    Galactic,
     GeocentricTrueEcliptic,
     SkyCoord,
     get_body,
 )
-from astropy.cosmology import (
-    FlatLambdaCDM,
-    FlatwCDM,
-    LambdaCDM,
-    Flatw0waCDM,
-    Planck13,
-    Planck15,
-    Planck18,
-    WMAP9,
-    w0waCDM,
-    wCDM,
-    z_at_value,
-)
+from astropy.cosmology import WMAP9, FlatLambdaCDM, Planck18, z_at_value
 from astropy.time import Time, TimeDelta
 from astropy.utils import iers
 
@@ -440,37 +426,9 @@ def record_catalog():
 
 
 def record_cosmology():
-    """`cosmology.txt` and `z_at_value.txt`."""
-    models = {
-        "Planck18": Planck18, "Planck15": Planck15, "Planck13": Planck13, "WMAP9": WMAP9,
-        "FlatLambdaCDM(70,0.3)": FlatLambdaCDM(H0=70, Om0=0.3),
-        "FlatLambdaCDM(70,0.3,Tcmb0=2.725)": FlatLambdaCDM(H0=70, Om0=0.3, Tcmb0=2.725),
-        "LambdaCDM(70,0.3,0.6)": LambdaCDM(H0=70, Om0=0.3, Ode0=0.6),
-        "LambdaCDM(70,0.3,0.8)": LambdaCDM(H0=70, Om0=0.3, Ode0=0.8),
-        "wCDM(70,0.3,0.7,w0=-0.9)": wCDM(H0=70, Om0=0.3, Ode0=0.7, w0=-0.9),
-        "FlatwCDM(70,0.3,w0=-1.1)": FlatwCDM(H0=70, Om0=0.3, w0=-1.1),
-        "w0waCDM(70,0.3,0.7,w0=-0.9,wa=0.2)": w0waCDM(H0=70, Om0=0.3, Ode0=0.7, w0=-0.9, wa=0.2),
-        "Flatw0waCDM(70,0.3,w0=-1.0,wa=0.1)": Flatw0waCDM(H0=70, Om0=0.3, w0=-1.0, wa=0.1),
-    }
-    redshifts = [0.0, 0.01, 0.1, 0.5, 1.0, 2.0, 3.0, 6.0, 10.0, 1100.0]
-    lines = []
-    for name, m in models.items():
-        for z in redshifts:
-            lines.append(" ".join([name] + [r(v) for v in (
-                z, m.H(z).to_value(u.km / u.s / u.Mpc), m.comoving_distance(z).to_value(u.Mpc),
-                m.comoving_transverse_distance(z).to_value(u.Mpc), m.luminosity_distance(z).to_value(u.Mpc),
-                m.angular_diameter_distance(z).to_value(u.Mpc),
-                m.distmod(z).to_value(u.mag) if z > 0 else float("-inf"),
-                m.age(z).to_value(u.Gyr), m.lookback_time(z).to_value(u.Gyr),
-                m.comoving_volume(z).to_value(u.Mpc**3), m.Om(z), m.Ode(z))]))
-    write(
-        "cosmology.txt",
-        [versions(), "model at z: H (km/s/Mpc), comoving, transverse comoving, luminosity and angular diameter"
-         " distances (Mpc), distmod (mag; -inf at z 0, where AstroPy warns), age and lookback time (Gyr),"
-         " comoving volume (Mpc3), Om, Ode",
-         "model z H comoving transverse luminosity angular_diameter distmod age lookback volume Om Ode"],
-        lines,
-    )
+    """`z_at_value.txt`; the cosmology row (4.2.8.1) records the models' functions itself, in
+    `tests/fixtures/cosmology`."""
+    models = {"Planck18": Planck18, "WMAP9": WMAP9, "FlatLambdaCDM(70,0.3)": FlatLambdaCDM(H0=70, Om0=0.3)}
     lines = []
     for name in ("Planck18", "WMAP9", "FlatLambdaCDM(70,0.3)"):
         m = models[name]

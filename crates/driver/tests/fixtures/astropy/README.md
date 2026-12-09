@@ -47,8 +47,7 @@ a tag leaves every recorded value as it is.
 | `space_motion.txt` | `SkyCoord` | `apply_space_motion` with proper motion, parallax and radial velocity, back 50 years and forward 16 and 25.5 |
 | `sun_moon.txt` | `SkyCoord` | The Sun and the Moon from the built-in ephemeris, in GCRS and in `AltAz` from Mauna Kea |
 | `catalog.csv`, `catalog_lookup.txt` | Name lookup (4.2.4.3) | A small catalog with sexagesimal text, proper motion and parallax in columns, and the position AstroPy builds from each row, at J2000.0 and moved to J2025.0 |
-| `cosmology.txt` | Cosmology (4.2.8.1) | Twelve models, the built-in parameter sets among them, at ten redshifts: `H`, the four distances, the distance modulus, age, lookback time, comoving volume, `Om` and `Ode` |
-| `z_at_value.txt` | Cosmology | `z_at_value` of age, angular diameter distance and distance modulus |
+| `z_at_value.txt` | Cosmology (4.2.8.1) | `z_at_value` of age, angular diameter distance and distance modulus for three models; the models' own functions are recorded by the cosmology row, in `tests/fixtures/cosmology` |
 
 ## What a port must know
 
@@ -60,6 +59,5 @@ a tag leaves every recorded value as it is.
 - **A star moving too fast.** Lines 82 to 84 of `space_motion.txt` (parallax 1.29 mas, proper
   motion over 2 arcseconds a year, so a speed past 0.5% of light's) make ERFA's `pmsafe` override
   the distance, its note 6; the file holds what AstroPy gives.
-- **Distance modulus at z = 0** is −∞, where AstroPy warns of a division by zero.
 - **The places** in `frames_altaz.txt` are coordinates to compute at, from each observatory's
   published position, not AstroPy's site list, whose licence was not found.
