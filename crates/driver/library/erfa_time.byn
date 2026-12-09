@@ -315,7 +315,7 @@ def dtdb(date1: f64, date2: f64, ut: f64, elong: f64, u: f64, v: f64) -> f64:
     get the geocentric value, as AstroPy does by default.
 
     Accurate to a few nanoseconds from 1600 to 2200, against a numerical integration of the
-    solar system. Cost: 797 sines and cosines.
+    solar system. Cost: 797 sines and cosines, and reading the 2361 numbers of the table.
 
     ```python
     from erfa import dtdb
@@ -360,12 +360,12 @@ def dtdb(date1: f64, date2: f64, ut: f64, elong: f64, u: f64, v: f64) -> f64:
     return wt + wf + wj
 
 
-def _series(table: Fixed[f64, (787, 3)], t: f64, first: int, last: int) -> f64:
+def _series(table: Array[f64, 1], t: f64, first: int, last: int) -> f64:
     """The sum of the table's terms `first` down to `last`, each amplitude × sin(frequency × t
     + phase), from the smallest term up, in ERFA's order."""
     total = 0.0
     j = first
     while j >= last:
-        total += table[j, 0] * sin(table[j, 1] * t + table[j, 2])
+        total += table[3 * j] * sin(table[3 * j + 1] * t + table[3 * j + 2])
         j -= 1
     return total

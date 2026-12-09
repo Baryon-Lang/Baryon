@@ -96,3 +96,74 @@ def failure(name: str, text: str) -> ErfaError:
     """The `ErfaError` that `pyerfa` raises when ERFA's routine `name` returns the negative status
     that `pyerfa` describes as `text`, with `pyerfa`'s message for one value."""
     return ErfaError('ERFA function "' + name + '" yielded 1 of "' + text + '"')
+
+
+def _power_of_ten(k: int) -> f64:
+    """10^k, for k from 0 to 22, where every power is exact in an `f64`."""
+    result = 1.0
+    for _ in range(k):
+        result *= 10.0
+    return result
+
+
+def numbers(text: str, count: int) -> Array[f64, 1]:
+    """The `count` decimal numbers written in `text`, separated by spaces or line breaks, such
+    as `"-172064161 1656.674564e-6"`: the way `erfa` holds its large tables of coefficients.
+
+    Each number is read as a whole-number mantissa and a power of ten and becomes one division
+    or multiplication of two exact `f64`s, which IEEE 754 rounds correctly, so it is the `f64`
+    nearest the written value, the same `f64` C's compiler makes of the same literal. That needs
+    a mantissa of at most 15 digits and a power of ten of at most 22 either way, which every
+    table of `erfa` keeps to. Cost: one pass over the text; for the nutation series' 19 000
+    numbers, about 80 000 bytes.
+
+    A table is held as text rather than as a `Fixed` array literal because the machine code of
+    a literal grows with each element: the nutation series as literals took over a minute of
+    `clang` time to compile, as text it takes milliseconds.
+    """
+    data = text.encode()
+    values = Array.zeros(count)
+    size = len(data)
+    n = 0
+    i = 0
+    while i < size:
+        letter = int(data[i])
+        if letter == 32 or letter == 10:
+            i += 1
+            continue
+        negative = letter == 45
+        if negative:
+            i += 1
+        mantissa = 0
+        decimals = 0
+        after_point = False
+        exponent = 0
+        exponent_sign = 1
+        in_exponent = False
+        while i < size:
+            letter = int(data[i])
+            if letter >= 48 and letter <= 57:
+                if in_exponent:
+                    exponent = 10 * exponent + (letter - 48)
+                else:
+                    mantissa = 10 * mantissa + (letter - 48)
+                    if after_point:
+                        decimals += 1
+            elif letter == 46:
+                after_point = True
+            elif letter == 101:
+                in_exponent = True
+            elif letter == 45 and in_exponent:
+                exponent_sign = -1
+            else:
+                break
+            i += 1
+        power = exponent_sign * exponent - decimals
+        value = float(mantissa)
+        if power < 0:
+            value = value / _power_of_ten(-power)
+        elif power > 0:
+            value = value * _power_of_ten(power)
+        values[n] = -value if negative else value
+        n += 1
+    return values

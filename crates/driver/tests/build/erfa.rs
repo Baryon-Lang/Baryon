@@ -15,7 +15,7 @@ const CHECK: &str = include_str!("../fixtures/erfa/check.byn");
 
 /// Builds and runs the fixture program `program` with the checks beside it, and asserts that
 /// every check passes: the program prints `done` and nothing else.
-fn passes(name: &str, program: &str) -> io::Result<()> {
+pub(super) fn passes(name: &str, program: &str) -> io::Result<()> {
     let directory = package(name, &[("main.byn", program), ("check.byn", CHECK)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
@@ -58,6 +58,18 @@ fn statuses_match_pyerfa() {
          0.0\n\
          37.0\n\
          (2457755.5, 1.0000057870370371)\n",
+    )
+    .unwrap();
+}
+
+/// Precession, nutation and Earth rotation: the fundamental arguments, the IAU 2000A nutation
+/// series, the IAU 2006 precession angles and matrices, the CIO locator, sidereal times and the
+/// celestial-to-terrestrial matrices.
+#[test]
+fn rotation_routines_pass_erfa_tests() {
+    passes(
+        "erfa-rotation",
+        include_str!("../fixtures/erfa/rotation.byn"),
     )
     .unwrap();
 }

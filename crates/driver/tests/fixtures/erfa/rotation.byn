@@ -1,0 +1,349 @@
+"""ERFA's tests of its precession, nutation and Earth rotation routines (roadmap 3.31.1), for `erfa`.
+
+Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
+expected values and tolerances, translated by `README.md`'s script. A check that fails prints a
+line, as `t_erfa_c.c` does; `main` prints `done` at the end.
+"""
+
+from erfa import ErfaError, Mat3, PV, Vec3, bp06, bpn2xy, c2i06a, c2ixys, c2tcio, ecm06, eors, era00
+from erfa import fad03, fae03, faf03, faju03, fal03, falp03, fama03, fame03, faom03, fapa03, fasa03
+from erfa import faur03, fave03, fw2m, gmst06, gst06, gst06a, nut00a, nut06a, obl06, obl80, pfw06
+from erfa import pmat06, pnm06a, pom00, s06, sp00
+
+from check import viv, vvd, vvs
+
+
+def t_fad03() -> Raises[None, ErfaError]:
+    vvd(fad03(0.80), 1.946709205396925672, 1e-12, "eraFad03", "")
+
+
+def t_fae03() -> Raises[None, ErfaError]:
+    vvd(fae03(0.80), 1.744713738913081846, 1e-12, "eraFae03", "")
+
+
+def t_faf03() -> Raises[None, ErfaError]:
+    vvd(faf03(0.80), 0.2597711366745499518, 1e-12, "eraFaf03", "")
+
+
+def t_faju03() -> Raises[None, ErfaError]:
+    vvd(faju03(0.80), 5.275711665202481138, 1e-12, "eraFaju03", "")
+
+
+def t_fal03() -> Raises[None, ErfaError]:
+    vvd(fal03(0.80), 5.132369751108684150, 1e-12, "eraFal03", "")
+
+
+def t_falp03() -> Raises[None, ErfaError]:
+    vvd(falp03(0.80), 6.226797973505507345, 1e-12, "eraFalp03", "")
+
+
+def t_fama03() -> Raises[None, ErfaError]:
+    vvd(fama03(0.80), 3.275506840277781492, 1e-12, "eraFama03", "")
+
+
+def t_fame03() -> Raises[None, ErfaError]:
+    vvd(fame03(0.80), 5.417338184297289661, 1e-12, "eraFame03", "")
+
+
+def t_faom03() -> Raises[None, ErfaError]:
+    vvd(faom03(0.80), -5.973618440951302183, 1e-12, "eraFaom03", "")
+
+
+def t_fapa03() -> Raises[None, ErfaError]:
+    vvd(fapa03(0.80), 0.1950884762240000000e-1, 1e-12, "eraFapa03", "")
+
+
+def t_fasa03() -> Raises[None, ErfaError]:
+    vvd(fasa03(0.80), 5.371574539440827046, 1e-12, "eraFasa03", "")
+
+
+def t_faur03() -> Raises[None, ErfaError]:
+    vvd(faur03(0.80), 5.180636450180413523, 1e-12, "eraFaur03", "")
+
+
+def t_fave03() -> Raises[None, ErfaError]:
+    vvd(fave03(0.80), 3.424900460533758000, 1e-12, "eraFave03", "")
+
+
+def t_nut00a() -> Raises[None, ErfaError]:
+    dpsi, deps = nut00a(2400000.5, 53736.0)
+    vvd(dpsi, -0.9630909107115518431e-5, 1e-13, "eraNut00a", "dpsi")
+    vvd(deps, 0.4063239174001678710e-4, 1e-13, "eraNut00a", "deps")
+
+
+def t_nut06a() -> Raises[None, ErfaError]:
+    dpsi, deps = nut06a(2400000.5, 53736.0)
+    vvd(dpsi, -0.9630912025820308797e-5, 1e-13, "eraNut06a", "dpsi")
+    vvd(deps, 0.4063238496887249798e-4, 1e-13, "eraNut06a", "deps")
+
+
+def t_pfw06() -> Raises[None, ErfaError]:
+    gamb, phib, psib, epsa = pfw06(2400000.5, 50123.9999)
+    vvd(gamb, -0.2243387670997995690e-5, 1e-16, "eraPfw06", "gamb")
+    vvd(phib, 0.4091014602391312808, 1e-12, "eraPfw06", "phib")
+    vvd(psib, -0.9501954178013031895e-3, 1e-14, "eraPfw06", "psib")
+    vvd(epsa, 0.4091014316587367491, 1e-12, "eraPfw06", "epsa")
+
+
+def t_fw2m() -> Raises[None, ErfaError]:
+    gamb = -0.2243387670997992368e-5
+    phib = 0.4091014602391312982
+    psi = -0.9501954178013015092e-3
+    eps = 0.4091014316587367472
+    r = fw2m(gamb, phib, psi, eps)
+    vvd(r[0, 0], 0.9999995505176007047, 1e-12, "eraFw2m", "11")
+    vvd(r[0, 1], 0.8695404617348192957e-3, 1e-12, "eraFw2m", "12")
+    vvd(r[0, 2], 0.3779735201865582571e-3, 1e-12, "eraFw2m", "13")
+    vvd(r[1, 0], -0.8695404723772016038e-3, 1e-12, "eraFw2m", "21")
+    vvd(r[1, 1], 0.9999996219496027161, 1e-12, "eraFw2m", "22")
+    vvd(r[1, 2], -0.1361752496887100026e-6, 1e-12, "eraFw2m", "23")
+    vvd(r[2, 0], -0.3779734957034082790e-3, 1e-12, "eraFw2m", "31")
+    vvd(r[2, 1], -0.1924880848087615651e-6, 1e-12, "eraFw2m", "32")
+    vvd(r[2, 2], 0.9999999285679971958, 1e-12, "eraFw2m", "33")
+
+
+def t_pmat06() -> Raises[None, ErfaError]:
+    rbp = pmat06(2400000.5, 50123.9999)
+    vvd(rbp[0, 0], 0.9999995505176007047, 1e-12, "eraPmat06", "11")
+    vvd(rbp[0, 1], 0.8695404617348208406e-3, 1e-14, "eraPmat06", "12")
+    vvd(rbp[0, 2], 0.3779735201865589104e-3, 1e-14, "eraPmat06", "13")
+    vvd(rbp[1, 0], -0.8695404723772031414e-3, 1e-14, "eraPmat06", "21")
+    vvd(rbp[1, 1], 0.9999996219496027161, 1e-12, "eraPmat06", "22")
+    vvd(rbp[1, 2], -0.1361752497080270143e-6, 1e-14, "eraPmat06", "23")
+    vvd(rbp[2, 0], -0.3779734957034089490e-3, 1e-14, "eraPmat06", "31")
+    vvd(rbp[2, 1], -0.1924880847894457113e-6, 1e-14, "eraPmat06", "32")
+    vvd(rbp[2, 2], 0.9999999285679971958, 1e-12, "eraPmat06", "33")
+
+
+def t_bp06() -> Raises[None, ErfaError]:
+    rb, rp, rbp = bp06(2400000.5, 50123.9999)
+    vvd(rb[0, 0], 0.9999999999999942497, 1e-12, "eraBp06", "rb11")
+    vvd(rb[0, 1], -0.7078368960971557145e-7, 1e-14, "eraBp06", "rb12")
+    vvd(rb[0, 2], 0.8056213977613185606e-7, 1e-14, "eraBp06", "rb13")
+    vvd(rb[1, 0], 0.7078368694637674333e-7, 1e-14, "eraBp06", "rb21")
+    vvd(rb[1, 1], 0.9999999999999969484, 1e-12, "eraBp06", "rb22")
+    vvd(rb[1, 2], 0.3305943742989134124e-7, 1e-14, "eraBp06", "rb23")
+    vvd(rb[2, 0], -0.8056214211620056792e-7, 1e-14, "eraBp06", "rb31")
+    vvd(rb[2, 1], -0.3305943172740586950e-7, 1e-14, "eraBp06", "rb32")
+    vvd(rb[2, 2], 0.9999999999999962084, 1e-12, "eraBp06", "rb33")
+    vvd(rp[0, 0], 0.9999995504864960278, 1e-12, "eraBp06", "rp11")
+    vvd(rp[0, 1], 0.8696112578855404832e-3, 1e-14, "eraBp06", "rp12")
+    vvd(rp[0, 2], 0.3778929293341390127e-3, 1e-14, "eraBp06", "rp13")
+    vvd(rp[1, 0], -0.8696112560510186244e-3, 1e-14, "eraBp06", "rp21")
+    vvd(rp[1, 1], 0.9999996218880458820, 1e-12, "eraBp06", "rp22")
+    vvd(rp[1, 2], -0.1691646168941896285e-6, 1e-14, "eraBp06", "rp23")
+    vvd(rp[2, 0], -0.3778929335557603418e-3, 1e-14, "eraBp06", "rp31")
+    vvd(rp[2, 1], -0.1594554040786495076e-6, 1e-14, "eraBp06", "rp32")
+    vvd(rp[2, 2], 0.9999999285984501222, 1e-12, "eraBp06", "rp33")
+    vvd(rbp[0, 0], 0.9999995505176007047, 1e-12, "eraBp06", "rbp11")
+    vvd(rbp[0, 1], 0.8695404617348208406e-3, 1e-14, "eraBp06", "rbp12")
+    vvd(rbp[0, 2], 0.3779735201865589104e-3, 1e-14, "eraBp06", "rbp13")
+    vvd(rbp[1, 0], -0.8695404723772031414e-3, 1e-14, "eraBp06", "rbp21")
+    vvd(rbp[1, 1], 0.9999996219496027161, 1e-12, "eraBp06", "rbp22")
+    vvd(rbp[1, 2], -0.1361752497080270143e-6, 1e-14, "eraBp06", "rbp23")
+    vvd(rbp[2, 0], -0.3779734957034089490e-3, 1e-14, "eraBp06", "rbp31")
+    vvd(rbp[2, 1], -0.1924880847894457113e-6, 1e-14, "eraBp06", "rbp32")
+    vvd(rbp[2, 2], 0.9999999285679971958, 1e-12, "eraBp06", "rbp33")
+
+
+def t_obl06() -> Raises[None, ErfaError]:
+    vvd(obl06(2400000.5, 54388.0), 0.4090749229387258204, 1e-14, "eraObl06", "")
+
+
+def t_obl80() -> Raises[None, ErfaError]:
+    eps0 = obl80(2400000.5, 54388.0)
+    vvd(eps0, 0.4090751347643816218, 1e-14, "eraObl80", "")
+
+
+def t_pnm06a() -> Raises[None, ErfaError]:
+    rbpn = pnm06a(2400000.5, 50123.9999)
+    vvd(rbpn[0, 0], 0.9999995832794205484, 1e-12, "eraPnm06a", "11")
+    vvd(rbpn[0, 1], 0.8372382772630962111e-3, 1e-14, "eraPnm06a", "12")
+    vvd(rbpn[0, 2], 0.3639684771140623099e-3, 1e-14, "eraPnm06a", "13")
+    vvd(rbpn[1, 0], -0.8372533744743683605e-3, 1e-14, "eraPnm06a", "21")
+    vvd(rbpn[1, 1], 0.9999996486492861646, 1e-12, "eraPnm06a", "22")
+    vvd(rbpn[1, 2], 0.4132905944611019498e-4, 1e-14, "eraPnm06a", "23")
+    vvd(rbpn[2, 0], -0.3639337469629464969e-3, 1e-14, "eraPnm06a", "31")
+    vvd(rbpn[2, 1], -0.4163377605910663999e-4, 1e-14, "eraPnm06a", "32")
+    vvd(rbpn[2, 2], 0.9999999329094260057, 1e-12, "eraPnm06a", "33")
+
+
+def t_bpn2xy() -> Raises[None, ErfaError]:
+    rbpn = Mat3(
+        (9.999962358680738e-1, -2.516417057665452e-3, -1.093569785342370e-3),
+        (2.516462370370876e-3, 9.999968329010883e-1, 4.006159587358310e-5),
+        (1.093465510215479e-3, -4.281337229063151e-5, 9.999994012499173e-1),
+    )
+    x, y = bpn2xy(rbpn)
+    vvd(x, 1.093465510215479e-3, 1e-12, "eraBpn2xy", "x")
+    vvd(y, -4.281337229063151e-5, 1e-12, "eraBpn2xy", "y")
+
+
+def t_s06() -> Raises[None, ErfaError]:
+    x = 0.5791308486706011000e-3
+    y = 0.4020579816732961219e-4
+    s = s06(2400000.5, 53736.0, x, y)
+    vvd(s, -0.1220032213076463117e-7, 1e-18, "eraS06", "")
+
+
+def t_eors() -> Raises[None, ErfaError]:
+    rnpb = Mat3(
+        (0.9999989440476103608, -0.1332881761240011518e-2, -0.5790767434730085097e-3),
+        (0.1332858254308954453e-2, 0.9999991109044505944, -0.4097782710401555759e-4),
+        (0.5791308472168153320e-3, 0.4020595661593994396e-4, 0.9999998314954572365),
+    )
+    s = -0.1220040848472271978e-7
+    eo = eors(rnpb, s)
+    vvd(eo, -0.1332882715130744606e-2, 1e-14, "eraEors", "")
+
+
+def t_era00() -> Raises[None, ErfaError]:
+    value = era00(2400000.5, 54388.0)
+    vvd(value, 0.4022837240028158102, 1e-12, "eraEra00", "")
+
+
+def t_gmst06() -> Raises[None, ErfaError]:
+    theta = gmst06(2400000.5, 53736.0, 2400000.5, 53736.0)
+    vvd(theta, 1.754174971870091203, 1e-12, "eraGmst06", "")
+
+
+def t_gst06() -> Raises[None, ErfaError]:
+    rnpb = Mat3(
+        (0.9999989440476103608, -0.1332881761240011518e-2, -0.5790767434730085097e-3),
+        (0.1332858254308954453e-2, 0.9999991109044505944, -0.4097782710401555759e-4),
+        (0.5791308472168153320e-3, 0.4020595661593994396e-4, 0.9999998314954572365),
+    )
+    theta = gst06(2400000.5, 53736.0, 2400000.5, 53736.0, rnpb)
+    vvd(theta, 1.754166138018167568, 1e-12, "eraGst06", "")
+
+
+def t_gst06a() -> Raises[None, ErfaError]:
+    theta = gst06a(2400000.5, 53736.0, 2400000.5, 53736.0)
+    vvd(theta, 1.754166137675019159, 1e-12, "eraGst06a", "")
+
+
+def t_c2i06a() -> Raises[None, ErfaError]:
+    rc2i = c2i06a(2400000.5, 53736.0)
+    vvd(rc2i[0, 0], 0.9999998323037159379, 1e-12, "eraC2i06a", "11")
+    vvd(rc2i[0, 1], 0.5581121329587613787e-9, 1e-12, "eraC2i06a", "12")
+    vvd(rc2i[0, 2], -0.5791308487740529749e-3, 1e-12, "eraC2i06a", "13")
+    vvd(rc2i[1, 0], -0.2384253169452306581e-7, 1e-12, "eraC2i06a", "21")
+    vvd(rc2i[1, 1], 0.9999999991917467827, 1e-12, "eraC2i06a", "22")
+    vvd(rc2i[1, 2], -0.4020579392895682558e-4, 1e-12, "eraC2i06a", "23")
+    vvd(rc2i[2, 0], 0.5791308482835292617e-3, 1e-12, "eraC2i06a", "31")
+    vvd(rc2i[2, 1], 0.4020580099454020310e-4, 1e-12, "eraC2i06a", "32")
+    vvd(rc2i[2, 2], 0.9999998314954628695, 1e-12, "eraC2i06a", "33")
+
+
+def t_c2ixys() -> Raises[None, ErfaError]:
+    x = 0.5791308486706011000e-3
+    y = 0.4020579816732961219e-4
+    s = -0.1220040848472271978e-7
+    rc2i = c2ixys(x, y, s)
+    vvd(rc2i[0, 0], 0.9999998323037157138, 1e-12, "eraC2ixys", "11")
+    vvd(rc2i[0, 1], 0.5581984869168499149e-9, 1e-12, "eraC2ixys", "12")
+    vvd(rc2i[0, 2], -0.5791308491611282180e-3, 1e-12, "eraC2ixys", "13")
+    vvd(rc2i[1, 0], -0.2384261642670440317e-7, 1e-12, "eraC2ixys", "21")
+    vvd(rc2i[1, 1], 0.9999999991917468964, 1e-12, "eraC2ixys", "22")
+    vvd(rc2i[1, 2], -0.4020579110169668931e-4, 1e-12, "eraC2ixys", "23")
+    vvd(rc2i[2, 0], 0.5791308486706011000e-3, 1e-12, "eraC2ixys", "31")
+    vvd(rc2i[2, 1], 0.4020579816732961219e-4, 1e-12, "eraC2ixys", "32")
+    vvd(rc2i[2, 2], 0.9999998314954627590, 1e-12, "eraC2ixys", "33")
+
+
+def t_sp00() -> Raises[None, ErfaError]:
+    vvd(sp00(2400000.5, 52541.0), -0.6216698469981019309e-11, 1e-12, "eraSp00", "")
+
+
+def t_pom00() -> Raises[None, ErfaError]:
+    xp = 2.55060238e-7
+    yp = 1.860359247e-6
+    sp = -0.1367174580728891460e-10
+    rpom = pom00(xp, yp, sp)
+    vvd(rpom[0, 0], 0.9999999999999674721, 1e-12, "eraPom00", "11")
+    vvd(rpom[0, 1], -0.1367174580728846989e-10, 1e-16, "eraPom00", "12")
+    vvd(rpom[0, 2], 0.2550602379999972345e-6, 1e-16, "eraPom00", "13")
+    vvd(rpom[1, 0], 0.1414624947957029801e-10, 1e-16, "eraPom00", "21")
+    vvd(rpom[1, 1], 0.9999999999982695317, 1e-12, "eraPom00", "22")
+    vvd(rpom[1, 2], -0.1860359246998866389e-5, 1e-16, "eraPom00", "23")
+    vvd(rpom[2, 0], -0.2550602379741215021e-6, 1e-16, "eraPom00", "31")
+    vvd(rpom[2, 1], 0.1860359247002414021e-5, 1e-16, "eraPom00", "32")
+    vvd(rpom[2, 2], 0.9999999999982370039, 1e-12, "eraPom00", "33")
+
+
+def t_c2tcio() -> Raises[None, ErfaError]:
+    rc2i = Mat3(
+        (0.9999998323037164738, 0.5581526271714303683e-9, -0.5791308477073443903e-3),
+        (-0.2384266227524722273e-7, 0.9999999991917404296, -0.4020594955030704125e-4),
+        (0.5791308472168153320e-3, 0.4020595661593994396e-4, 0.9999998314954572365),
+    )
+    era = 1.75283325530307
+    rpom = Mat3(
+        (0.9999999999999674705, -0.1367174580728847031e-10, 0.2550602379999972723e-6),
+        (0.1414624947957029721e-10, 0.9999999999982694954, -0.1860359246998866338e-5),
+        (-0.2550602379741215275e-6, 0.1860359247002413923e-5, 0.9999999999982369658),
+    )
+    rc2t = c2tcio(rc2i, era, rpom)
+    vvd(rc2t[0, 0], -0.1810332128307110439, 1e-12, "eraC2tcio", "11")
+    vvd(rc2t[0, 1], 0.9834769806938470149, 1e-12, "eraC2tcio", "12")
+    vvd(rc2t[0, 2], 0.6555535638685466874e-4, 1e-12, "eraC2tcio", "13")
+    vvd(rc2t[1, 0], -0.9834768134135996657, 1e-12, "eraC2tcio", "21")
+    vvd(rc2t[1, 1], -0.1810332203649448367, 1e-12, "eraC2tcio", "22")
+    vvd(rc2t[1, 2], 0.5749801116141106528e-3, 1e-12, "eraC2tcio", "23")
+    vvd(rc2t[2, 0], 0.5773474014081407076e-3, 1e-12, "eraC2tcio", "31")
+    vvd(rc2t[2, 1], 0.3961832391772658944e-4, 1e-12, "eraC2tcio", "32")
+    vvd(rc2t[2, 2], 0.9999998325501691969, 1e-12, "eraC2tcio", "33")
+
+
+def t_ecm06() -> Raises[None, ErfaError]:
+    date1 = 2456165.5
+    date2 = 0.401182685
+    rm = ecm06(date1, date2)
+    vvd(rm[0, 0], 0.9999952427708701137, 1e-14, "eraEcm06", "rm11")
+    vvd(rm[0, 1], -0.2829062057663042347e-2, 1e-14, "eraEcm06", "rm12")
+    vvd(rm[0, 2], -0.1229163741100017629e-2, 1e-14, "eraEcm06", "rm13")
+    vvd(rm[1, 0], 0.3084546876908653562e-2, 1e-14, "eraEcm06", "rm21")
+    vvd(rm[1, 1], 0.9174891871550392514, 1e-14, "eraEcm06", "rm22")
+    vvd(rm[1, 2], 0.3977487611849338124, 1e-14, "eraEcm06", "rm23")
+    vvd(rm[2, 0], 0.2488512951527405928e-5, 1e-14, "eraEcm06", "rm31")
+    vvd(rm[2, 1], -0.3977506604161195467, 1e-14, "eraEcm06", "rm32")
+    vvd(rm[2, 2], 0.9174935488232863071, 1e-14, "eraEcm06", "rm33")
+
+
+def main() -> Raises[None, ErfaError]:
+    t_fad03()
+    t_fae03()
+    t_faf03()
+    t_faju03()
+    t_fal03()
+    t_falp03()
+    t_fama03()
+    t_fame03()
+    t_faom03()
+    t_fapa03()
+    t_fasa03()
+    t_faur03()
+    t_fave03()
+    t_nut00a()
+    t_nut06a()
+    t_pfw06()
+    t_fw2m()
+    t_pmat06()
+    t_bp06()
+    t_obl06()
+    t_obl80()
+    t_pnm06a()
+    t_bpn2xy()
+    t_s06()
+    t_eors()
+    t_era00()
+    t_gmst06()
+    t_gst06()
+    t_gst06a()
+    t_c2i06a()
+    t_c2ixys()
+    t_sp00()
+    t_pom00()
+    t_c2tcio()
+    t_ecm06()
+    print("done")
