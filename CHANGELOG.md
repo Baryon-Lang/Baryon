@@ -13,6 +13,13 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   precession, nutation, astrometry, star motion, the Earth and Moon ephemerides and geodetic
   conversions, with `pyerfa`'s names; the 123 routines AstroPy's time and coordinate code needs
   pass ERFA's own tests ([Fundamental astronomy](docs/reference/erfa.md), roadmap 3.31.1).
+- Fixed: `x is None`, `x is not None`, `x == None` and `x != None` on a union with a `None`
+  member, as `p: Cat | Dog | None`, test the member it holds; they were always `False` or always
+  `True`. The test narrows `p` to `Cat | Dog`, as it narrows a `T | None`
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.305).
+- Fixed: a list, dict or tuple written where a `T | None` is expected is typed as a `T`, so
+  `t: tuple[i64, f64] | None = (1, 2)` and `tags: list[str] | None = []` build
+  ([Collection types](docs/reference/collection-types.md#optional-values), roadmap 1.9.306).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).
