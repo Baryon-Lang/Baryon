@@ -1,0 +1,213 @@
+"""The `cosmology_arrays` library file: the cosmology core's distances and times on arrays of
+redshifts, run under `prange`, and several distances from one integral (roadmap 4.2.8.2).
+
+A survey asks for the distance to a million galaxies at once, as AstroPy's functions take an
+array of redshifts. Each element is the scalar function of `cosmology_integrals` at that
+redshift, so an array's results have the scalar's bits, whatever the number of threads: the
+elements are independent, and no sum crosses them.
+
+AstroPy integrates `1 / E(z)` again for each distance it is asked for: the luminosity distance
+and the distance modulus of one redshift cost two integrals. `distances` integrates once and
+derives the comoving, transverse comoving, angular diameter and luminosity distances and the
+distance modulus from that one value, each by the same operations as its own function, so each
+has that function's bits. It is AstroBaryon's addition, beside AstroPy's functions (the chief
+designer, 2026-12-09, card 157); its public name waits for the public `cosmology` module.
+
+Where `quad` misses its tolerance at some element, the array function raises that element's
+`IntegrationError`, for the lowest such index, after the loop, as a `prange` body may not raise.
+
+It is internal to the standard library, under the public `astrobaryon.cosmology` module still to
+come; see `cosmology_flrw`.
+
+```python
+from cosmology_arrays import distances_array
+from cosmology_realizations import Planck18
+
+z = Array.linspace(0.01, 3.0, 1000)
+result = distances_array(Planck18(), z)
+print(result.luminosity[999], result.distmod[999])  # 26016.0..., 47.07...
+```
+"""
+
+from math import log10
+from integrate import IntegrationError
+from cosmology_flrw import FLRW
+from cosmology_integrals import age, comoving_distance, comoving_transverse_distance
+from cosmology_integrals import angular_diameter_distance, distmod, lookback_time
+from cosmology_integrals import luminosity_distance, transverse_from_comoving
+
+
+class Distances(Struct, Copy):
+    """The distances to one redshift from one integral, each in AstroPy's unit and with the
+    bits of its own function."""
+
+    comoving: f64  # the line-of-sight comoving distance, in Mpc
+    transverse: f64  # the transverse comoving distance, in Mpc
+    angular_diameter: f64  # the angular diameter distance, in Mpc
+    luminosity: f64  # the luminosity distance, in Mpc
+    distmod: f64  # the distance modulus, in magnitudes; minus infinity at z = 0, as AstroPy's
+
+
+class DistanceArrays(Struct):
+    """`Distances` for each redshift of an array, one array per distance, each as long as the
+    redshifts."""
+
+    comoving: Array[f64, 1]  # the line-of-sight comoving distances, in Mpc
+    transverse: Array[f64, 1]  # the transverse comoving distances, in Mpc
+    angular_diameter: Array[f64, 1]  # the angular diameter distances, in Mpc
+    luminosity: Array[f64, 1]  # the luminosity distances, in Mpc
+    distmod: Array[f64, 1]  # the distance moduli, in magnitudes
+
+
+def distances(model: FLRW, z: f64) -> Raises[Distances, IntegrationError]:
+    """Every distance to redshift `z` from one integral: one call of `quad` where calling
+    `luminosity_distance` and `distmod` costs two. Each value is computed as its own function
+    computes it, from the same transverse comoving distance, so it has that function's bits."""
+    comoving = comoving_distance(model, 0.0, z)
+    transverse = transverse_from_comoving(model, comoving)
+    luminosity = (z + 1.0) * transverse
+    return Distances(
+        comoving,
+        transverse,
+        transverse / (z + 1.0),
+        luminosity,
+        5.0 * log10(abs(luminosity)) + 25.0,
+    )
+
+
+def distances_array(model: FLRW, z: Array[f64, 1]) -> Raises[DistanceArrays, IntegrationError]:
+    """`distances` at each redshift of `z`, under `prange`: one integral per element. Keeps
+    five arrays as long as `z`."""
+    n = len(z)
+    comoving = Array.zeros(n)
+    transverse = Array.zeros(n)
+    angular_diameter = Array.zeros(n)
+    luminosity = Array.zeros(n)
+    modulus = Array.zeros(n)
+    failed = n
+    for i in prange(n):
+        try:
+            each = distances(model, z[i])
+            comoving[i] = each.comoving
+            transverse[i] = each.transverse
+            angular_diameter[i] = each.angular_diameter
+            luminosity[i] = each.luminosity
+            modulus[i] = each.distmod
+        except IntegrationError:
+            failed = min(failed, i)
+    if failed < n:
+        distances(model, z[failed])
+    return DistanceArrays(comoving, transverse, angular_diameter, luminosity, modulus)
+
+
+def comoving_distance_array(
+    model: FLRW, z: Array[f64, 1]
+) -> Raises[Array[f64, 1], IntegrationError]:
+    """`comoving_distance` from 0 to each redshift of `z`, in Mpc, under `prange`."""
+    n = len(z)
+    out = Array.zeros(n)
+    failed = n
+    for i in prange(n):
+        try:
+            out[i] = comoving_distance(model, 0.0, z[i])
+        except IntegrationError:
+            failed = min(failed, i)
+    if failed < n:
+        comoving_distance(model, 0.0, z[failed])
+    return out
+
+
+def comoving_transverse_distance_array(
+    model: FLRW, z: Array[f64, 1]
+) -> Raises[Array[f64, 1], IntegrationError]:
+    """`comoving_transverse_distance` from 0 to each redshift of `z`, in Mpc, under `prange`."""
+    n = len(z)
+    out = Array.zeros(n)
+    failed = n
+    for i in prange(n):
+        try:
+            out[i] = comoving_transverse_distance(model, 0.0, z[i])
+        except IntegrationError:
+            failed = min(failed, i)
+    if failed < n:
+        comoving_transverse_distance(model, 0.0, z[failed])
+    return out
+
+
+def angular_diameter_distance_array(
+    model: FLRW, z: Array[f64, 1]
+) -> Raises[Array[f64, 1], IntegrationError]:
+    """`angular_diameter_distance` from 0 to each redshift of `z`, in Mpc, under `prange`."""
+    n = len(z)
+    out = Array.zeros(n)
+    failed = n
+    for i in prange(n):
+        try:
+            out[i] = angular_diameter_distance(model, 0.0, z[i])
+        except IntegrationError:
+            failed = min(failed, i)
+    if failed < n:
+        angular_diameter_distance(model, 0.0, z[failed])
+    return out
+
+
+def luminosity_distance_array(
+    model: FLRW, z: Array[f64, 1]
+) -> Raises[Array[f64, 1], IntegrationError]:
+    """`luminosity_distance` to each redshift of `z`, in Mpc, under `prange`."""
+    n = len(z)
+    out = Array.zeros(n)
+    failed = n
+    for i in prange(n):
+        try:
+            out[i] = luminosity_distance(model, z[i])
+        except IntegrationError:
+            failed = min(failed, i)
+    if failed < n:
+        luminosity_distance(model, z[failed])
+    return out
+
+
+def distmod_array(model: FLRW, z: Array[f64, 1]) -> Raises[Array[f64, 1], IntegrationError]:
+    """`distmod` at each redshift of `z`, in magnitudes, under `prange`."""
+    n = len(z)
+    out = Array.zeros(n)
+    failed = n
+    for i in prange(n):
+        try:
+            out[i] = distmod(model, z[i])
+        except IntegrationError:
+            failed = min(failed, i)
+    if failed < n:
+        distmod(model, z[failed])
+    return out
+
+
+def lookback_time_array(model: FLRW, z: Array[f64, 1]) -> Raises[Array[f64, 1], IntegrationError]:
+    """`lookback_time` to each redshift of `z`, in Gyr, under `prange`."""
+    n = len(z)
+    out = Array.zeros(n)
+    failed = n
+    for i in prange(n):
+        try:
+            out[i] = lookback_time(model, z[i])
+        except IntegrationError:
+            failed = min(failed, i)
+    if failed < n:
+        lookback_time(model, z[failed])
+    return out
+
+
+def age_array(model: FLRW, z: Array[f64, 1]) -> Raises[Array[f64, 1], IntegrationError]:
+    """`age` at each redshift of `z`, in Gyr, under `prange`."""
+    n = len(z)
+    out = Array.zeros(n)
+    failed = n
+    for i in prange(n):
+        try:
+            out[i] = age(model, z[i])
+        except IntegrationError:
+            failed = min(failed, i)
+    if failed < n:
+        age(model, z[failed])
+    return out

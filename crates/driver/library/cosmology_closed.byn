@@ -1,0 +1,137 @@
+"""The `cosmology_closed` library file: the closed forms AstroPy 8.0.3 uses in place of an
+integral for a `LambdaCDM` model without radiation, `Tcmb0 = 0` (roadmap 4.2.8.1).
+
+Without radiation, `E(z)²` is a cubic in `1 + z`, and the integrals have closed forms:
+
+- **Flat**, `Ok0 = 0`: the comoving distance through the hypergeometric function `hyp2f1`
+  (Baes, Camps and Van De Putte 2017, MNRAS 468, 927), and the age and lookback time through
+  `asinh`; with `Om0 = 1`, Einstein-de Sitter, powers of `1 + z`; with `Om0 = 0`, de Sitter,
+  straight lines and logarithms.
+- **Curved**: the comoving distance through the incomplete elliptic integral of the first kind,
+  `ellipkinc` (Kantowski, Kao and Thomas 2000, ApJ 545, 549; Thomas and Kantowski 2000, PRD
+  62, 103507), where AstroPy has one; the age and lookback time stay integrals.
+
+Each function gives `None` where AstroPy integrates instead, and `cosmology_integrals` then
+integrates. A closed form is more accurate than `quad` and costs a few special-function calls.
+
+It is internal to the standard library, under the public `cosmology` module still to come; see
+`cosmology_flrw`.
+"""
+
+from math import acos, asin, asinh, cos, inf, log, sin, sqrt
+from special import ellipkinc, hyp2f1
+from cosmology_flrw import FLRW, DarkEnergy
+
+
+def _cold_lambda(model: FLRW) -> bool:
+    """Whether the model is a `LambdaCDM` without radiation, the only one with closed forms."""
+    return model.shape.dark_energy == DarkEnergy.LAMBDA and model.Tcmb0 == 0.0
+
+
+def _t_hypergeometric(x: f64) -> f64:
+    """`T(x) = 2 √x ₂F₁(1/6, 1/2; 7/6; -x³)`, the flat model's comoving distance in units of
+    the prefactor, as AstroPy's `_T_hypergeometric`."""
+    return 2.0 * sqrt(x) * hyp2f1(1.0 / 6.0, 1.0 / 2.0, 7.0 / 6.0, -(x**3.0))
+
+
+def _phi_outside(model: FLRW, kappa: f64, y1: f64, root: f64, z: f64) -> f64:
+    """The elliptic amplitude at `z` when the cubic has one real root, AstroPy's
+    `phi_amplitude_b_outside`."""
+    shape = model.shape
+    term = (z + 1.0) * shape.Om0 / abs(shape.Ok0) + kappa * y1
+    return acos((term - root) / (term + root))
+
+
+def _phi_inside(model: FLRW, y1: f64, y2: f64, z: f64) -> f64:
+    """The elliptic amplitude at `z` when the cubic has three real roots, AstroPy's
+    `phi_amplitude_b_inside`."""
+    shape = model.shape
+    return asin(sqrt((y1 - y2) / ((z + 1.0) * shape.Om0 / abs(shape.Ok0) + y1)))
+
+
+def _elliptic(model: FLRW, dh: f64, z1: f64, z2: f64) -> f64 | None:
+    """The curved model's comoving distance in Mpc through `ellipkinc`, AstroPy's
+    `_elliptic_comoving_distance_z1z2`, or `None` where it integrates."""
+    shape = model.shape
+    Om0 = shape.Om0
+    Ode0 = shape.Ode0
+    Ok0 = shape.Ok0
+    if Om0 == 0.0 or Ode0 == 0.0:
+        return None
+    b = -(27.0 / 2.0) * (Om0 * Om0) * Ode0 / Ok0**3.0
+    kappa = b / abs(b)
+    if b < 0.0 or 2.0 < b:
+        v_k = (kappa * (b - 1.0) + sqrt(b * (b - 2.0))) ** (1.0 / 3.0)
+        y1 = (-1.0 + kappa * (v_k + 1.0 / v_k)) / 3.0
+        root = sqrt(y1 * (3.0 * y1 + 2.0))
+        g = 1.0 / sqrt(root)
+        k2 = (2.0 * root + kappa * (1.0 + 3.0 * y1)) / (4.0 * root)
+        phi_z1 = _phi_outside(model, kappa, y1, root, z1)
+        phi_z2 = _phi_outside(model, kappa, y1, root, z2)
+    elif 0.0 < b and b < 2.0 and Om0 > Ode0:
+        yb = cos(acos(1.0 - b) / 3.0)
+        yc = sqrt(3.0) * sin(acos(1.0 - b) / 3.0)
+        y1 = 1.0 / 3.0 * (-1.0 + yb + yc)
+        y2 = 1.0 / 3.0 * (-1.0 - 2.0 * yb)
+        y3 = 1.0 / 3.0 * (-1.0 + yb - yc)
+        g = 2.0 / sqrt(y1 - y2)
+        k2 = (y1 - y3) / (y1 - y2)
+        phi_z1 = _phi_inside(model, y1, y2, z1)
+        phi_z2 = _phi_inside(model, y1, y2, z2)
+    else:
+        return None
+    prefactor = dh / sqrt(abs(Ok0))
+    return prefactor * g * (ellipkinc(phi_z1, k2) - ellipkinc(phi_z2, k2))
+
+
+def closed_comoving_distance(model: FLRW, dh: f64, z1: f64, z2: f64) -> f64 | None:
+    """The comoving distance from `z1` to `z2` in Mpc in closed form, for the Hubble distance
+    `dh`, or `None` where AstroPy integrates."""
+    if not _cold_lambda(model):
+        return None
+    Om0 = model.shape.Om0
+    if model.shape.Ok0 != 0.0:
+        return _elliptic(model, dh, z1, z2)
+    if Om0 == 0.0:
+        return dh * (z2 - z1)
+    if Om0 == 1.0:
+        return 2.0 * dh * ((z1 + 1.0) ** (-1.0 / 2.0) - (z2 + 1.0) ** (-1.0 / 2.0))
+    s = ((1.0 - Om0) / Om0) ** (1.0 / 3.0)
+    prefactor = dh / sqrt(s * Om0)
+    return prefactor * (_t_hypergeometric(s / (z1 + 1.0)) - _t_hypergeometric(s / (z2 + 1.0)))
+
+
+def _flat_age(model: FLRW, ht: f64, z: f64) -> f64:
+    """The flat model's age at `z` in Gyr, AstroPy's `_flat_age`: `asinh` for `Om0 < 1`, and
+    the real part AstroPy's complex form takes, `asin`, for `Om0 > 1`."""
+    Om0 = model.shape.Om0
+    ratio = (1.0 / Om0 - 1.0) / (z + 1.0) ** 3.0
+    if Om0 < 1.0:
+        return 2.0 / 3.0 * ht / sqrt(1.0 - Om0) * asinh(sqrt(ratio))
+    return 2.0 / 3.0 * ht / sqrt(Om0 - 1.0) * asin(sqrt(-ratio))
+
+
+def closed_age(model: FLRW, ht: f64, z: f64) -> f64 | None:
+    """The age at `z` in Gyr in closed form, for the Hubble time `ht`, or `None` where AstroPy
+    integrates. A de Sitter model, with no matter, is infinitely old."""
+    if not _cold_lambda(model) or model.shape.Ok0 != 0.0:
+        return None
+    Om0 = model.shape.Om0
+    if Om0 == 0.0:
+        return ht * inf
+    if Om0 == 1.0:
+        return 2.0 / 3.0 * ht * (z + 1.0) ** -1.5
+    return _flat_age(model, ht, z)
+
+
+def closed_lookback_time(model: FLRW, ht: f64, z: f64) -> f64 | None:
+    """The lookback time to `z` in Gyr in closed form, for the Hubble time `ht`, or `None`
+    where AstroPy integrates: the age today less the age at `z`."""
+    if not _cold_lambda(model) or model.shape.Ok0 != 0.0:
+        return None
+    Om0 = model.shape.Om0
+    if Om0 == 0.0:
+        return ht * log(z + 1.0)
+    if Om0 == 1.0:
+        return 2.0 / 3.0 * ht * 1.0**-1.5 - 2.0 / 3.0 * ht * (z + 1.0) ** -1.5
+    return _flat_age(model, ht, 0.0) - _flat_age(model, ht, z)
