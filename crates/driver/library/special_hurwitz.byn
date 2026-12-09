@@ -4,7 +4,7 @@
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import inf, pow
+from math import exp, floor, inf, log, log1p, pow
 from special_common import is_integer
 
 
@@ -72,3 +72,60 @@ def hurwitz_zeta(s: f64, q: f64) -> f64:
         factor *= (s + 2.0 * j + 1.0) * (s + 2.0 * j + 2.0)
         power /= a * a
     return total
+
+
+def scaled_hurwitz_zeta(s: f64, q: f64) -> f64:
+    """ζ(s, q) qˢ for `q` above 0 and `s` above 1: the sum of (1 + k/q)⁻ˢ, by the same steps as
+    `hurwitz_zeta` with every term divided by its first. It is 1 or more and stays finite
+    where ζ(s, q) itself over- or underflows, so `polygamma` takes the logarithm of its scale
+    apart (roadmap 1.9.264)."""
+    k = 0.0
+    a = q
+    total = 0.0
+    while a < 10.0 + s:
+        term = exp(-s * log1p(k / q))
+        total += term
+        k += 1.0
+        a = q + k
+        if a > 1.0 and a * term <= 1.0e-17 * (s - 1.0) * total:
+            return total
+    term = exp(-s * log1p(k / q))
+    total += a * term / (s - 1.0) + 0.5 * term
+    factor = s
+    power = term / a
+    for j in range(12):
+        change = _bernoulli_weight(j) * factor * power
+        total += change
+        if abs(change) <= 1.0e-17 * abs(total):
+            break
+        factor *= (s + 2.0 * j + 1.0) * (s + 2.0 * j + 2.0)
+        power /= a * a
+    return total
+
+
+def far_polygamma(n: int, x: f64, log_factorial: f64) -> f64:
+    """(−1)ⁿ⁺¹ n! ζ(n + 1, x) for `x` above 0, given log n!, where n! or ζ is out of range or
+    their product is: from the logarithm of each scale, which costs about 1e-13 of the value
+    near the ends of the range. n! is never formed, so a huge `n` returns at once."""
+    s = float(n) + 1.0
+    value = exp(log_factorial - s * log(x) + log(scaled_hurwitz_zeta(s, x)))
+    if n % 2 == 0:
+        return -value
+    return value
+
+
+def far_reflection(n: int, x: f64, mirrored: f64) -> f64:
+    """ψ⁽ⁿ⁾(x) for an order `n` from 162 and a negative `x` that is not whole, given
+    `mirrored`, (−1)ⁿ ψ⁽ⁿ⁾(1 − x). Of (−1)ⁿ⁺¹ n! Σₖ (x + k)⁻ⁿ⁻¹ the term of the nearest pole,
+    at a distance d of ½ or less, is at least n! 2ⁿ⁺¹, past the largest `f64`, so the value is
+    infinite with that term's sign; at a half number and an even `n`, the two nearest terms
+    cancel exactly and the mirrored term is the value. Below 162 `cot_derivative` forms the
+    reflection; its coefficients overflow from 164 and cost n² (roadmap 1.9.264)."""
+    d = x - floor(x + 0.5)
+    if n % 2 == 1:
+        return inf
+    if d == 0.5 or d == -0.5:
+        return mirrored
+    if d > 0.0:
+        return -inf
+    return inf

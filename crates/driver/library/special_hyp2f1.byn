@@ -100,9 +100,9 @@ def _series(a: f64x2, b: f64x2, c: f64x2, x: f64) -> tuple[f64, f64]:
                 asked = True
                 top = (a.hi, b.hi, 2)
                 limit = _EPSILON * fabs(total)
-                tail = series_tail(top, c.hi, x, k + 1.0, term, limit)
+                tail, spread = series_tail(top, c.hi, x, k + 1.0, term, limit)
                 if not isnan(tail):
-                    return total + tail, size
+                    return total + tail, size + spread
     return nan, inf
 
 
@@ -146,6 +146,9 @@ def _finish(a: f64x2, b: f64x2, c: f64x2, x: f64, total: f64, cancelled: f64) ->
 def _summed(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:
     """F(a, b; c; x) by its series in `f64` or double-double, or NaN where neither holds."""
     total, size = _series(a, b, c, x)
+    if isinf(total):
+        # Late terms past the largest `f64`, all of one sign (roadmap 1.9.259).
+        return total
     return _finish(a, b, c, x, total, _cancellation(total, size))
 
 
@@ -402,7 +405,8 @@ def _general(a: f64, b: f64, c: f64, x: f64) -> f64:
             here, size = _series(first, right, base, z)
         elif candidate == 3 and fabs(z) < 1.0:
             here, size = _series(second, left, base, z)
-        cancelled = _cancellation(here, size)
+        # A sum past the largest `f64`, of late terms all of one sign, is kept (1.9.259).
+        cancelled = 0.0 if isinf(here) else _cancellation(here, size)
         if cancelled < best:
             best = cancelled
             total = here

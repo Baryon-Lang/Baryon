@@ -91,6 +91,7 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
     slope = ratio * value
     top_value = value
     top_slope = slope
+    drops = 0
     # Each factor (ν − l)/x is formed afresh: carried down by subtracting 1/x, its rounding
     # would build up over the steps and cost about l²/2 ULP, 1,000 at ν = 116.
     for level in range(whole):
@@ -100,8 +101,7 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
         if fabs(value) > _HUGE:
             value /= _HUGE
             slope /= _HUGE
-            top_value /= _HUGE
-            top_slope /= _HUGE
+            drops += 1
     if value == 0.0:
         value = _EPSILON
     low_ratio = slope / value
@@ -126,14 +126,32 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
     for level in range(1, whole + 1):
         following = (mu + level) * twice * y_next - y_mu
         if isinf(following) and level < whole:
-            return top_value * scale, -inf, top_slope * scale, inf
+            return _ends(top_value, scale, drops), -inf, _ends(top_slope, scale, drops), inf
         y_mu = y_next
         y_next = following
-    j = top_value * scale
-    j_slope = top_slope * scale
+    j = _ends(top_value, scale, drops)
+    j_slope = _ends(top_slope, scale, drops)
     if _series_fits(nu, x, False):
         j, j_slope = _series(nu, x, -1.0)
     return j, y_mu, j_slope, nu * inverse * y_mu - y_next
+
+
+def _ends(top: f64, scale: f64, drops: int) -> f64:
+    """`top` · `scale` / `_HUGE`^`drops`; dividing `top` per drop made it 0 (roadmap 1.9.272)."""
+    if drops == 0:
+        return top * scale
+    result = top * _HUGE * scale
+    for _ in range(drops - 1):
+        result /= _HUGE
+    return result
+
+
+def _ends_i(top: f64, value: f64, i_mu: f64, drops: int) -> f64:
+    """`_ends` for I, from `top` / `value` while normal: I₆₃₆(190) was 0 for 1.5e-245."""
+    ratio = top / value
+    if drops == 0 and fabs(ratio) >= 2.2250738585072014e-308:
+        return ratio * i_mu
+    return _ends(top, i_mu / value, drops)
 
 
 def _series_fits(nu: f64, x: f64, modified: bool) -> bool:
@@ -368,6 +386,7 @@ def bessel_ik(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
     slope = ratio * value
     top_value = value
     top_slope = slope
+    drops = 0
     for level in range(whole):
         following = (nu - level) / x * value + slope
         slope = (nu - level - 1.0) / x * following + value
@@ -375,8 +394,7 @@ def bessel_ik(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
         if fabs(value) > _HUGE:
             value /= _HUGE
             slope /= _HUGE
-            top_value /= _HUGE
-            top_slope /= _HUGE
+            drops += 1
     low_ratio = slope / value
     k_mu = 0.0
     k_next = 0.0
@@ -396,11 +414,12 @@ def bessel_ik(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
     for level in range(1, whole + 1):
         following = (mu + level) * twice * k_next + k_mu
         if isinf(following) and level < whole:
-            return top_value / value * i_mu, inf, top_slope / value * i_mu, -inf
+            i = _ends_i(top_value, value, i_mu, drops)
+            return i, inf, _ends_i(top_slope, value, i_mu, drops), -inf
         k_mu = k_next
         k_next = following
-    i = top_value / value * i_mu
-    i_slope = top_slope / value * i_mu
+    i = _ends_i(top_value, value, i_mu, drops)
+    i_slope = _ends_i(top_slope, value, i_mu, drops)
     if _series_fits(nu, x, True):
         i, i_slope = _series(nu, x, 1.0)
         if scaled:
