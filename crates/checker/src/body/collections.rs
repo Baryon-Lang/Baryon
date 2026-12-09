@@ -47,7 +47,9 @@ impl<'db> Body<'db> {
                         self.show(first),
                         self.show(found)
                     );
-                    self.lowerer.error(item, &message, "a different type", None);
+                    let reason = self.function_note(first, found);
+                    self.lowerer
+                        .error(item, &message, "a different type", reason.as_deref());
                 }
                 Some(_) => {}
             }
