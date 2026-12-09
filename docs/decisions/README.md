@@ -114,3 +114,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0081. How a struct's operators are found: reflected, in-place, comparison, per operand type](0081-operator-rules.md) | Accepted |
 | [0082. Warnings follow Python's `warnings` module, with compile-time deprecations](0082-warnings.md) | Accepted |
 | [0083. A struct's `@property` is a read-only computed attribute](0083-read-only-properties.md) | Accepted |
+| [0086. A struct's methods and `__init__` may share a name, chosen by argument type](0086-method-overloads.md) | Accepted |
