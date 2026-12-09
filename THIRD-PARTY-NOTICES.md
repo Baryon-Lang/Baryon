@@ -158,6 +158,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_geodetic.byn`](crates/driver/library/erfa_geodetic.byn) | `eform`, `gc2gd`, `gc2gde`, `gd2gc` and `gd2gce` |
 | [`crates/driver/library/erfa_iau1980.byn`](crates/driver/library/erfa_iau1980.byn) | The IAU 1976 precession, the IAU 1980 nutation with its 106 terms, and the 1982 and 1994 sidereal times (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_horizon.byn`](crates/driver/library/erfa_horizon.byn) | `hd2ae` and `hd2pa` (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_iau2000.byn`](crates/driver/library/erfa_iau2000.byn) | The IAU 2000 bias, precession and nutation matrices and `nut00b` with its 77 terms (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_iau2006.byn`](crates/driver/library/erfa_iau2006.byn) | `pn06`, `pn06a`, `num06a`, `fw2xy` and `pb06` (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_longterm.byn`](crates/driver/library/erfa_longterm.byn) | The long-term precession routines `lt*` with their coefficients (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_lunisolar.byn`](crates/driver/library/erfa_lunisolar.byn) | `nut00a`'s luni-solar terms |
 | [`crates/driver/library/erfa_nutation.byn`](crates/driver/library/erfa_nutation.byn) | `nut00a` and `nut06a` |

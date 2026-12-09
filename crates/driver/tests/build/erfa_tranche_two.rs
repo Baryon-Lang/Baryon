@@ -48,6 +48,26 @@ fn catalogue_frames_pass_erfa_tests() {
     .unwrap();
 }
 
+/// The IAU 2000 frame bias, precession and nutation matrices, and the abridged nutation 2000B.
+#[test]
+fn iau_2000_models_pass_erfa_tests() {
+    passes(
+        "erfa-iau-2000",
+        include_str!("../fixtures/erfa/iau2000.byn"),
+    )
+    .unwrap();
+}
+
+/// The IAU 2006 matrices, angles and CIP coordinates that tranche 1 does not need.
+#[test]
+fn iau_2006_models_pass_erfa_tests() {
+    passes(
+        "erfa-iau-2006",
+        include_str!("../fixtures/erfa/iau2006.byn"),
+    )
+    .unwrap();
+}
+
 /// Julian dates as calendar dates with the fraction of the day rounded.
 #[test]
 fn rounded_calendar_dates_pass_erfa_tests() {

@@ -257,6 +257,128 @@ GROUPS = {
             },
         },
     },
+    "iau2000": {
+        "imports": [
+            "bi00",
+            "bp00",
+            "num00a",
+            "num00b",
+            "nut00b",
+            "pmat00",
+            "pn00",
+            "pn00a",
+            "pn00b",
+            "pnm00a",
+            "pnm00b",
+            "pr00",
+        ],
+        "tests": {
+            "bi00": {"calls": {"eraBi00(&dpsibi, &depsbi, &dra)": "dpsibi, depsbi, dra = bi00()"}},
+            "bp00": {
+                "calls": {
+                    "eraBp00(2400000.5, 50123.9999, rb, rp, rbp)": (
+                        "rb, rp, rbp = bp00(2400000.5, 50123.9999)"
+                    )
+                }
+            },
+            "pr00": {
+                "calls": {
+                    "eraPr00(2400000.5, 53736, &dpsipr, &depspr)": (
+                        "dpsipr, depspr = pr00(2400000.5, 53736.0)"
+                    )
+                }
+            },
+            "pmat00": {
+                "calls": {
+                    "eraPmat00(2400000.5, 50123.9999, rbp)": "rbp = pmat00(2400000.5, 50123.9999)"
+                }
+            },
+            "pn00": {
+                "calls": {
+                    "eraPn00(2400000.5, 53736.0, dpsi, deps, &epsa, rb, rp, rbp, rn, rbpn)": (
+                        "epsa, rb, rp, rbp, rn, rbpn = pn00(2400000.5, 53736.0, dpsi, deps)"
+                    )
+                }
+            },
+            "pn00a": {
+                "calls": {
+                    "eraPn00a(2400000.5, 53736.0, &dpsi, &deps, &epsa, rb, rp, rbp, rn, rbpn)": (
+                        "dpsi, deps, epsa, rb, rp, rbp, rn, rbpn = pn00a(2400000.5, 53736.0)"
+                    )
+                }
+            },
+            "pn00b": {
+                "calls": {
+                    "eraPn00b(2400000.5, 53736.0, &dpsi, &deps, &epsa, rb, rp, rbp, rn, rbpn)": (
+                        "dpsi, deps, epsa, rb, rp, rbp, rn, rbpn = pn00b(2400000.5, 53736.0)"
+                    )
+                }
+            },
+            "pnm00a": {
+                "calls": {
+                    "eraPnm00a(2400000.5, 50123.9999, rbpn)": "rbpn = pnm00a(2400000.5, 50123.9999)"
+                }
+            },
+            "pnm00b": {
+                "calls": {
+                    "eraPnm00b(2400000.5, 50123.9999, rbpn)": "rbpn = pnm00b(2400000.5, 50123.9999)"
+                }
+            },
+            "num00a": {
+                "calls": {
+                    "eraNum00a(2400000.5, 53736.0, rmatn)": "rmatn = num00a(2400000.5, 53736.0)"
+                }
+            },
+            "num00b": {
+                "calls": {
+                    "eraNum00b(2400000.5, 53736, rmatn)": "rmatn = num00b(2400000.5, 53736.0)"
+                }
+            },
+            "nut00b": {
+                "calls": {
+                    "eraNut00b(2400000.5, 53736.0, &dpsi, &deps)": (
+                        "dpsi, deps = nut00b(2400000.5, 53736.0)"
+                    )
+                }
+            },
+        },
+    },
+    "iau2006": {
+        "imports": ["fw2xy", "num06a", "pb06", "pn06", "pn06a"],
+        "tests": {
+            "pb06": {
+                "calls": {
+                    "eraPb06(2400000.5, 50123.9999, &bzeta, &bz, &btheta)": (
+                        "bzeta, bz, btheta = pb06(2400000.5, 50123.9999)"
+                    )
+                }
+            },
+            "pn06": {
+                "calls": {
+                    "eraPn06(2400000.5, 53736.0, dpsi, deps, &epsa, rb, rp, rbp, rn, rbpn)": (
+                        "epsa, rb, rp, rbp, rn, rbpn = pn06(2400000.5, 53736.0, dpsi, deps)"
+                    )
+                }
+            },
+            "pn06a": {
+                "calls": {
+                    "eraPn06a(2400000.5, 53736.0, &dpsi, &deps, &epsa, rb, rp, rbp, rn, rbpn)": (
+                        "dpsi, deps, epsa, rb, rp, rbp, rn, rbpn = pn06a(2400000.5, 53736.0)"
+                    )
+                }
+            },
+            "num06a": {
+                "calls": {
+                    "eraNum06a(2400000.5, 53736, rmatn)": "rmatn = num06a(2400000.5, 53736.0)"
+                }
+            },
+            "fw2xy": {
+                "calls": {
+                    "eraFw2xy(gamb, phib, psi, eps, &x, &y)": "x, y = fw2xy(gamb, phib, psi, eps)"
+                }
+            },
+        },
+    },
     "dates": {
         "imports": ["jdcalf"],
         "tests": {

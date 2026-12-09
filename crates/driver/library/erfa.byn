@@ -88,3 +88,8 @@ from erfa_iau1980 import prec76 as prec76
 from erfa_ecliptic import eceq06 as eceq06, eqec06 as eqec06
 from erfa_sexagesimal import a2af as a2af, a2tf as a2tf, af2a as af2a, tf2a as tf2a, tf2d as tf2d
 from erfa_dates import jdcalf as jdcalf
+from erfa_iau2000 import bi00 as bi00, bp00 as bp00, num00a as num00a, num00b as num00b
+from erfa_iau2000 import nut00b as nut00b, pmat00 as pmat00, pn00 as pn00, pn00a as pn00a
+from erfa_iau2000 import pn00b as pn00b, pnm00a as pnm00a, pnm00b as pnm00b, pr00 as pr00
+from erfa_iau2006 import fw2xy as fw2xy, num06a as num06a, pb06 as pb06, pn06 as pn06
+from erfa_iau2006 import pn06a as pn06a

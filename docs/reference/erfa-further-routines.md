@@ -188,6 +188,45 @@ def main():
     print(f"{zeta:.9f} {z:.9f} {theta:.9f}")  # 0.000670857 0.000670871 0.000583023
 ```
 
+## IAU 2000 and 2006 models
+
+Tranche 1 ports what AstroPy calls of the current models: IAU 2006 precession with IAU 2000A
+nutation through `pnm06a`, `c2i06a` and their parts. These routines are the rest: the IAU 2000
+precession-nutation, which the IAU 2006 precession replaced but which older results and
+software use, the abridged nutation IAU 2000B, and the IAU 2006 routines tranche 1 does not
+need. Dates are two-part TT Julian dates.
+
+| Routine | Result | ERFA |
+| --- | --- | --- |
+| `bi00()` | `(dpsibi, depsbi, dra)`: the frame bias, as offsets in longitude and obliquity and the right ascension of the J2000.0 equinox | `eraBi00` |
+| `pr00(date1, date2)` | `(dpsipr, depspr)`: the IAU 2000 corrections to the IAU 1976 precession | `eraPr00` |
+| `bp00(date1, date2)` | `(rb, rp, rbp)`: the IAU 2000 bias, precession, and their product | `eraBp00` |
+| `pmat00(date1, date2)` | The IAU 2000 bias-precession matrix, GCRS to mean of date | `eraPmat00` |
+| `nut00b(date1, date2)` | `(dpsi, deps)`: IAU 2000B nutation, 77 terms, within 1 milliarcsecond of 2000A from 1995 to 2050 | `eraNut00b` |
+| `pn00(date1, date2, dpsi, deps)` | `(epsa, rb, rp, rbp, rn, rbpn)`: the IAU 2000 matrices for a nutation the caller gives | `eraPn00` |
+| `pn00a(date1, date2)`, `pn00b(date1, date2)` | `(dpsi, deps, epsa, rb, rp, rbp, rn, rbpn)`: the same with IAU 2000A or 2000B nutation | `eraPn00a`, `eraPn00b` |
+| `pnm00a(date1, date2)`, `pnm00b(date1, date2)` | The bias-precession-nutation matrix, GCRS to true of date | `eraPnm00a`, `eraPnm00b` |
+| `num00a(date1, date2)`, `num00b(date1, date2)` | The nutation matrix, mean to true of date | `eraNum00a`, `eraNum00b` |
+| `pn06(date1, date2, dpsi, deps)` | `(epsa, rb, rp, rbp, rn, rbpn)`: the IAU 2006 matrices for a nutation the caller gives | `eraPn06` |
+| `pn06a(date1, date2)` | `(dpsi, deps, epsa, rb, rp, rbp, rn, rbpn)`: the same with IAU 2006/2000A nutation | `eraPn06a` |
+| `num06a(date1, date2)` | The IAU 2006/2000A nutation matrix | `eraNum06a` |
+| `fw2xy(gamb, phib, psi, eps)` | `(x, y)`: the CIP coordinates of four Fukushima-Williams angles | `eraFw2xy` |
+| `pb06(date1, date2)` | `(bzeta, bz, btheta)`: the IAU 2006 precession, bias included, as the three angles of the IAU 1976 form | `eraPb06` |
+
+In the eight-part results, `epsa` is the mean obliquity of date, `rb` the frame bias (GCRS to
+mean J2000.0), `rp` the precession (mean J2000.0 to mean of date), `rbp` their product, `rn` the
+nutation (mean to true of date) and `rbpn` all three (GCRS to true of date).
+
+```python
+from erfa import DR2AS, nut00a, nut00b
+
+
+def main():
+    dpsi_a, deps_a = nut00a(2400000.5, 53736.0)
+    dpsi_b, deps_b = nut00b(2400000.5, 53736.0)
+    print(f"{(dpsi_b - dpsi_a) * DR2AS * 1e3:.3f} mas")  # -0.339 mas: 2000B against 2000A
+```
+
 ## Calendar dates for display
 
 `jd2cal` of [Fundamental astronomy](erfa.md) gives the fraction of the day as an `f64`.

@@ -1,0 +1,151 @@
+"""More of the IAU 2006 precession and IAU 2006/2000A nutation for `erfa` (roadmap 3.31.2),
+ported from ERFA 2.0.1: the bias, precession and nutation matrices `pn06` and `pn06a`, the
+nutation matrix `num06a`, the CIP coordinates of Fukushima-Williams angles `fw2xy`, and the
+equatorial precession angles `pb06`. The angles and matrices they build on, `pfw06`, `fw2m`,
+`pmat06`, `obl06` and `nut06a`, are in tranche 1 (row 3.31.1).
+
+IAU 2006 is the precession of Capitaine, Wallace and Chapront (2003), written as the four
+Fukushima-Williams angles; the nutation is IAU 2000A with the small corrections that make it
+consistent with that precession. These are the current IAU models.
+
+Dates are two-part TT Julian dates and angles are in radians. A matrix multiplies a GCRS
+vector from the left, as `rxp(m, v)` does. The arithmetic is ERFA's, line for line, and ERFA's
+own test values check it (`crates/driver/tests/build/erfa_tranche_two.rs`).
+
+ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
+IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
+`THIRD-PARTY-NOTICES.md`.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+"""
+
+from math import atan2
+from erfa_common import DJM0, DJM00, Mat3
+from erfa_iau1980 import numat
+from erfa_nutation import nut06a
+from erfa_precession import fw2m, obl06, pfw06, pmat06
+from erfa_rotation import bpn2xy
+from erfa_vector import cr, rxr, rz, tr
+
+
+def pn06(
+    date1: f64, date2: f64, dpsi: f64, deps: f64
+) -> tuple[f64, Mat3, Mat3, Mat3, Mat3, Mat3]:
+    """The IAU 2006 bias, precession and nutation matrices at the TT date `date1 + date2` for a
+    nutation `(dpsi, deps)` given by the caller, as ERFA's `eraPn06`: `(epsa, rb, rp, rbp, rn,
+    rbpn)`, the mean obliquity, the bias, the precession, bias times precession, the nutation
+    (mean to true of date), and all three (GCRS to true of date).
+
+    ```python
+    from erfa import pn06
+
+
+    def main():
+        epsa, rb, rp, rbp, rn, rbpn = pn06(2400000.5, 53736.0, -0.9632552291149335877e-5,
+                                           0.4063197106621141414e-4)
+        print(f"{epsa:.12f} {rbpn[2, 2]:.12f}")  # 0.409078976336 0.999999831496
+    ```
+    """
+    # The bias alone: the Fukushima-Williams angles at J2000.0.
+    gamb, phib, psib, eps = pfw06(DJM0, DJM00)
+    r1 = fw2m(gamb, phib, psib, eps)
+    rb = cr(r1)
+    # Bias times precession: the angles at the date.
+    gamb, phib, psib, eps = pfw06(date1, date2)
+    r2 = fw2m(gamb, phib, psib, eps)
+    rbp = cr(r2)
+    rp = rxr(r2, tr(r1))
+    # Bias, precession and nutation, then the nutation alone.
+    r1 = fw2m(gamb, phib, psib + dpsi, eps + deps)
+    rn = rxr(r1, tr(r2))
+    return (eps, rb, rp, rbp, rn, cr(r1))
+
+
+def pn06a(
+    date1: f64, date2: f64
+) -> tuple[f64, f64, f64, Mat3, Mat3, Mat3, Mat3, Mat3]:
+    """`pn06` with the IAU 2006/2000A nutation, as ERFA's `eraPn06a`: `(dpsi, deps, epsa, rb,
+    rp, rbp, rn, rbpn)`.
+
+    ```python
+    from erfa import pn06a
+
+
+    def main():
+        dpsi, deps, epsa, rb, rp, rbp, rn, rbpn = pn06a(2400000.5, 53736.0)
+        print(f"{dpsi:.6e} {rbpn[2, 2]:.12f}")  # -9.630912e-06 0.999999831495
+    ```
+    """
+    dpsi, deps = nut06a(date1, date2)
+    epsa, rb, rp, rbp, rn, rbpn = pn06(date1, date2, dpsi, deps)
+    return (dpsi, deps, epsa, rb, rp, rbp, rn, rbpn)
+
+
+def num06a(date1: f64, date2: f64) -> Mat3:
+    """The IAU 2006/2000A nutation matrix, mean to true of date, at the TT date
+    `date1 + date2`, as ERFA's `eraNum06a`.
+
+    ```python
+    from erfa import num06a
+
+
+    def main():
+        print(f"{num06a(2400000.5, 53736.0)[1, 2]:.9e}")  # -4.063240188e-05
+    ```
+    """
+    eps = obl06(date1, date2)
+    dp, de = nut06a(date1, date2)
+    return numat(eps, dp, de)
+
+
+def fw2xy(gamb: f64, phib: f64, psi: f64, eps: f64) -> tuple[f64, f64]:
+    """The x and y coordinates of the celestial intermediate pole from the Fukushima-Williams
+    angles `gamb`, `phib`, `psi` and `eps`, with nutation applied to `psi` and `eps`, as ERFA's
+    `eraFw2xy`: `(x, y)`, the CIP's GCRS unit vector's first two components.
+
+    ```python
+    from erfa import fw2xy
+
+
+    def main():
+        x, y = fw2xy(-0.2243387670997992368e-5, 0.4091014602391312982, -0.9501954178013015092e-3,
+                     0.4091014316587367472)
+        print(f"{x:.9e} {y:.9e}")  # -3.779734957e-04 -1.924880849e-07
+    ```
+    """
+    return bpn2xy(fw2m(gamb, phib, psi, eps))
+
+
+def pb06(date1: f64, date2: f64) -> tuple[f64, f64, f64]:
+    """The three equatorial precession angles ζ, z and θ of the IAU 2006 precession, frame bias
+    included, at the TT date `date1 + date2`, as ERFA's `eraPb06`: `(bzeta, bz, btheta)`, in
+    radians, so that `rz(-bz, ry(btheta, rz(-bzeta, ir())))` is `pmat06`. They exist for
+    programs written for the IAU 1976 angles (`prec76`); IAU 2006 work uses `pfw06`'s angles.
+
+    ```python
+    from erfa import pb06
+
+
+    def main():
+        bzeta, bz, btheta = pb06(2400000.5, 50123.9999)
+        print(f"{bzeta:.9e} {bz:.9e}")  # -5.092634020e-04 -3.602772057e-04
+        print(f"{btheta:.9e}")  # -3.779735537e-04
+    ```
+    """
+    r = pmat06(date1, date2)
+    # The z rotation: the pole's direction.
+    y = r[1, 2]
+    x = -r[0, 2]
+    if x < 0.0:
+        y = -y
+        x = -x
+    bz = -atan2(y, x) if x != 0.0 or y != 0.0 else 0.0
+    r = rz(bz, r)
+    # The θ rotation, then the ζ rotation.
+    y = r[0, 2]
+    x = r[2, 2]
+    btheta = -atan2(y, x) if x != 0.0 or y != 0.0 else 0.0
+    y = -r[1, 0]
+    x = r[1, 1]
+    bzeta = -atan2(y, x) if x != 0.0 or y != 0.0 else 0.0
+    return (bzeta, bz, btheta)
