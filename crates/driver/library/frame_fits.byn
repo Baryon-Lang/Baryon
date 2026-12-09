@@ -1,0 +1,352 @@
+"""FITS binary tables: the headers of a file, walked in Baryon to plan the reading of one
+table (roadmap 4.2.5.1, decision 0079).
+
+The compiler calls `fits_table_plan` for `fits.getdata(path, ext)` where the context needs a
+`DataFrame`; a program cannot import this file. The schema comes from the program, so the
+compiler passes the names of the columns it wants, then asks `<std>/frame_fits_columns.byn`
+for each column by the type its field has.
+
+A FITS file is a sequence of HDUs, each a header of 80-character cards in blocks of 2,880
+bytes, ending with the card `END`, then its data, padded to 2,880 bytes. A binary table
+(`XTENSION = 'BINTABLE'`) holds `NAXIS2` rows of `NAXIS1` bytes each, big-endian, and its
+column `n` is named by `TTYPEn` and typed by `TFORMn`: a repeat count and a type code, such as
+`12A` for text of 12 bytes or `D` for one `f64`. `TSCALn` and `TZEROn` turn a stored number
+into the physical one, `TZERO + TSCAL * stored`, and `TNULLn` is the stored whole number that
+marks a missing value.
+
+The plan `fits_table_plan` gives is a list of whole numbers:
+
+- four to start: the rows of the table, the bytes of a row, where the table's data starts in
+  the file, and the columns wanted;
+- ten for each wanted column: its type code as its position in `fits_codes()` (8 for `D`), its repeat
+  count, where its bytes start in a row, how many bytes it takes, 1 when `TNULL` is set and
+  then its value, how it is scaled (0 not at all, 1 by a whole `TZERO` alone, which is in the
+  next number, 2 by `TZERO = 2**63` on a `K` column, which stores a `u64`, and 3 by any other
+  `TSCAL` and `TZERO`), and the bits of `TSCAL` and of `TZERO` as `f64`s.
+
+Cost: only the headers are read here, one block of 2,880 bytes at a time, and the headers of
+the HDUs before the table to find where it starts; no data is read.
+"""
+
+import os
+from os import ErrorKind
+
+
+
+def fits_codes() -> str:
+    """The type codes of the FITS standard, each numbered in a plan by its position here."""
+    return "LXBIJKAEDCMPQ"
+
+
+def _value(cards: list[str], key: str) -> str:
+    """The text after `= ` of the first card of `cards` whose keyword is `key`, holding its
+    value and any comment, or `""` when no card has it."""
+    for card in cards:
+        if card[:8].rstrip() == key and card[8:10] == "= ":
+            return card[10:].copy()
+    return ""
+
+
+def _text(field: str) -> str:
+    """The string a card's `field` holds: the text between its quotes, each doubled quote
+    read as one, without the spaces at its end, as the FITS standard defines a string."""
+    text = ""
+    closing = False
+    quoted = field.lstrip()
+    if not quoted.startswith("'"):
+        return text
+    for c in quoted[1:]:
+        if closing:
+            if c != "'":
+                break
+            text = text + "'"
+            closing = False
+        elif c == "'":
+            closing = True
+        else:
+            text = text + c
+    return text.rstrip()
+
+
+def _plain(field: str) -> str:
+    """The value of a card's `field` that is not a string: the text before any comment,
+    without the spaces around it."""
+    found = field.find("/")
+    value = field[:found].copy() if found >= 0 else field.copy()
+    return value.strip()
+
+
+def _damaged(path: str, why: str) -> OSError:
+    """The error for a file that is not FITS, or whose headers do not say what they must."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), f"{path}: {why}", path.copy())
+
+
+def _whole(cards: list[str], key: str, default: int, path: str) -> Raises[int, OSError]:
+    """The whole number of the card `key`, or `default` when no card has it."""
+    field = _value(cards, key)
+    if field == "":
+        return default
+    try:
+        return int(_plain(field))
+    except ValueError:
+        raise _damaged(path, f"the card {key} does not hold a whole number")
+
+
+def _real(cards: list[str], key: str, default: float, path: str) -> Raises[float, OSError]:
+    """The number of the card `key`, its exponent marked `E` or `D`, or `default` when no
+    card has it."""
+    field = _value(cards, key)
+    if field == "":
+        return default
+    try:
+        return float(_plain(field).replace("D", "E"))
+    except ValueError:
+        raise _damaged(path, f"the card {key} does not hold a number")
+
+
+def _header(path: str, start: int, size: int) -> Raises[tuple[list[str], int], OSError]:
+    """The cards of the header that starts at byte `start` of the file `path`, of `size`
+    bytes, before its `END` card, and the bytes the header takes, a multiple of 2,880."""
+    cards: list[str] = []
+    at = start
+    while at + 2880 <= size:
+        block = Array.fromfile(path, u8, count=2880, offset=at)
+        at += 2880
+        text = ""
+        try:
+            text = block.decode()
+        except ValueError:
+            raise _damaged(path, "a header holds bytes that are not text")
+        for card in range(36):
+            line = text[80 * card : 80 * card + 80].copy()
+            if line[:8].rstrip() == "END":
+                return (cards, at - start)
+            cards.append(line)
+    raise _damaged(path, "the file is cut short inside a header")
+
+
+def _data_bytes(cards: list[str], primary: bool, path: str) -> Raises[int, OSError]:
+    """The bytes of data after the header `cards`, before the padding to 2,880: `BITPIX`
+    over 8, times `GCOUNT`, times `PCOUNT` and the product of the axes, as the FITS standard
+    counts them. A primary HDU of random groups (`NAXIS1 = 0`, `GROUPS = T`) leaves its first
+    axis out of the product."""
+    axes = _whole(cards, "NAXIS", 0, path)
+    count = 0
+    if axes > 0:
+        count = 1
+        first = 1
+        if primary and _whole(cards, "NAXIS1", 0, path) == 0 and _plain(_value(cards, "GROUPS")) == "T":
+            first = 2
+        for axis in range(first, axes + 1):
+            count *= _whole(cards, f"NAXIS{axis}", 0, path)
+    elements = _whole(cards, "PCOUNT", 0, path) + count
+    if count == 0 and elements == 0:
+        return 0
+    bits = _whole(cards, "BITPIX", 8, path)
+    width = bits // 8 if bits > 0 else -bits // 8
+    return width * _whole(cards, "GCOUNT", 1, path) * elements
+
+
+def _width(code: str, repeat: int) -> int:
+    """The bytes a column of the type `code` and the count `repeat` takes in a row, or -1 for
+    a code the FITS standard does not define."""
+    if code == "X":
+        return (repeat + 7) // 8
+    sizes = {"L": 1, "B": 1, "A": 1, "I": 2, "J": 4, "K": 8, "E": 4, "D": 8, "C": 8, "M": 16}
+    if code in sizes:
+        return repeat * sizes[code]
+    if code == "P":
+        return repeat * 8
+    if code == "Q":
+        return repeat * 16
+    return -1
+
+
+def _form(form: str) -> tuple[int, str]:
+    """The repeat count and the type code of the `TFORM` value `form`, such as `(12, "A")`
+    for `12A`; the count is 1 when it is left out, and -1 when it is not a number."""
+    digits = ""
+    rest = ""
+    for c in form.strip():
+        if rest == "" and c >= "0" and c <= "9":
+            digits = digits + c
+        else:
+            rest = rest + c
+    code = rest[:1].copy() if rest != "" else ""
+    if digits == "":
+        return (1, code)
+    try:
+        return (int(digits), code)
+    except ValueError:
+        return (-1, code)
+
+
+def _bits(value: float) -> int:
+    """The 64 bits of `value` as an `f64`, held in a whole number."""
+    return int(Array.frombuffer(Array.fill((1,), value).tobytes(), i64)[0])
+
+
+def _find(names: list[str], wanted: str) -> int:
+    """The 0-based position of the column named `wanted` among `names`: the first with that
+    exact name, else the first with it in any case, as AstroPy finds a column; -1 when none
+    has it."""
+    at = 0
+    for name in names:
+        if name == wanted:
+            return at
+        at += 1
+    at = 0
+    for name in names:
+        if name.upper() == wanted.upper():
+            return at
+        at += 1
+    return -1
+
+
+def _kind(cards: list[str], path: str) -> str:
+    """What the HDU whose header is `cards` holds, as an error names it."""
+    extension = _text(_value(cards, "XTENSION"))
+    if extension == "":
+        return "the primary HDU, an image"
+    if extension == "IMAGE":
+        return "an image"
+    if extension == "TABLE":
+        return "an ASCII table"
+    return f"an extension of the type {extension}"
+
+
+def _refused(code: str, repeat: int, cards: list[str], number: int, path: str) -> str:
+    """Why a frame's column cannot hold the table's column `number`, of the type `code` and
+    the count `repeat`, or `""` when it can."""
+    if code == "P" or code == "Q":
+        return "variable-length arrays, which are not read yet"
+    if code == "C" or code == "M":
+        return "complex numbers, which a frame's column does not hold yet"
+    if code == "A":
+        shape = _text(_value(cards, f"TDIM{number}"))
+        if shape != "" and not shape.startswith(f"({repeat})") and not shape.startswith(f"({repeat},"):
+            return f"an array of strings, shaped {shape}, and a frame's column holds one string"
+        return ""
+    if repeat != 1:
+        return f"{repeat} values in each row, and a frame's column holds one"
+    return ""
+
+
+def _scaling(
+    cards: list[str], number: int, code: str, path: str, plan: InOut[list[int]]
+) -> Raises[None, OSError]:
+    """Adds to `plan` how the column `number`, of the type `code`, is scaled: its kind, its
+    whole offset, and the bits of `TSCAL` and `TZERO`, as this file's documentation lays
+    them out."""
+    scale = _real(cards, f"TSCAL{number}", 1.0, path)
+    zero = _real(cards, f"TZERO{number}", 0.0, path)
+    kind = 3
+    offset = 0
+    if scale == 1.0 and zero == 0.0:
+        kind = 0
+    elif scale == 1.0 and code == "K" and zero == 9223372036854775808.0:
+        kind = 2
+    elif scale == 1.0 and zero == float(int(zero)) and zero > -4.0e18 and zero < 4.0e18:
+        kind = 1
+        offset = int(zero)
+    plan.append(kind)
+    plan.append(offset)
+    plan.append(_bits(scale))
+    plan.append(_bits(zero))
+
+
+def fits_table_plan(
+    path: str, ext: int, names: list[str]
+) -> Raises[list[int], OSError | ValueError]:
+    """Reads the headers of the FITS file `path` and plans the reading of the columns `names`
+    of its binary table in the HDU `ext`: gives the plan this file's documentation lays out.
+    An `ext` below 0 is AstroPy's choice when none is given: the primary HDU, or HDU 1 when
+    the primary HDU has no data. A column is found by its name, in any case when no column
+    has the exact name.
+
+    Raises `OSError` when the file cannot be read, is not FITS, is cut short, or has a header
+    that does not say what the standard requires, and `ValueError` when the HDU is not a
+    binary table, has no column of one of `names`, or that column holds values a frame's
+    column does not: variable-length arrays, complex numbers, or more than one value in a
+    row.
+    """
+    size = os.path.getsize(path)
+    if size < 2880:
+        raise _damaged(path, "the file is too short to be FITS")
+    at = 0
+    index = 0
+    wanted = ext
+    while True:
+        if at >= size:
+            raise _damaged(path, f"the file has no HDU {wanted}")
+        found = _header(path, at, size)
+        cards = found[0].copy()
+        if index == 0 and (len(cards) == 0 or _plain(_value(cards, "SIMPLE")) != "T"):
+            raise _damaged(path, "the file is not FITS: it does not start with SIMPLE = T")
+        data = _data_bytes(cards, index == 0, path)
+        if index == 0 and wanted < 0:
+            wanted = 1 if data == 0 else 0
+        start = at + found[1]
+        if index == wanted:
+            extension = _text(_value(cards, "XTENSION"))
+            if extension != "BINTABLE" and extension != "A3DTABLE":
+                what = _kind(cards, path)
+                raise ValueError(f"{path}: HDU {wanted} is {what}, not a binary table")
+            return _columns(cards, path, start, size, names)
+        at = start + (data + 2879) // 2880 * 2880
+        index += 1
+
+
+def _columns(
+    cards: list[str], path: str, start: int, size: int, names: list[str]
+) -> Raises[list[int], OSError | ValueError]:
+    """The plan for the columns `names` of the binary table whose header is `cards` and
+    whose data starts at byte `start` of the file `path`, of `size` bytes."""
+    row = _whole(cards, "NAXIS1", -1, path)
+    rows = _whole(cards, "NAXIS2", -1, path)
+    fields = _whole(cards, "TFIELDS", -1, path)
+    if row < 0 or rows < 0 or fields < 0 or _whole(cards, "BITPIX", 0, path) != 8:
+        raise _damaged(path, "the table's header lacks BITPIX = 8, NAXIS1, NAXIS2 or TFIELDS")
+    if start + row * rows > size:
+        raise _damaged(path, "the file is cut short inside the table")
+    titles: list[str] = []
+    codes: list[str] = []
+    repeats: list[int] = []
+    places: list[int] = []
+    place = 0
+    for number in range(1, fields + 1):
+        form = _form(_text(_value(cards, f"TFORM{number}")))
+        width = _width(form[1], form[0])
+        if form[0] < 0 or width < 0:
+            raise _damaged(path, f"the card TFORM{number} does not hold a column's type")
+        titles.append(_text(_value(cards, f"TTYPE{number}")))
+        codes.append(form[1].copy())
+        repeats.append(form[0])
+        places.append(place)
+        place += width
+    if place != row:
+        raise _damaged(path, "the columns' widths do not add up to NAXIS1")
+    plan = [rows, row, start, len(names)]
+    for name in names:
+        column = _find(titles, name)
+        if column < 0:
+            listed = ", ".join(titles)
+            raise ValueError(f"{path}: the table has no column '{name}'; it has {listed}")
+        code = codes[column].copy()
+        number = column + 1
+        why = _refused(code, repeats[column], cards, number, path)
+        if why != "":
+            raise ValueError(f"{path}: the column '{name}' holds {why}")
+        plan.append(fits_codes().find(code))
+        plan.append(repeats[column])
+        plan.append(places[column])
+        plan.append(_width(code, repeats[column]))
+        null = _value(cards, f"TNULL{number}")
+        if null != "" and code != "A" and code != "L" and code != "X" and code != "E" and code != "D":
+            plan.append(1)
+            plan.append(_whole(cards, f"TNULL{number}", 0, path))
+        else:
+            plan.append(0)
+            plan.append(0)
+        _scaling(cards, number, code, path, plan)
+    return plan

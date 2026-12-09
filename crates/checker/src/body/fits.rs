@@ -6,6 +6,8 @@
 //! rank come from the context, as `Array.load`'s do, else `Array[f64, 2]`; the runtime checks
 //! the image against them. A FITS image holds integers or floats, so `T` is one of those.
 //! `getheader` gives the library's `Header`, whose values the `fits_header` module reads.
+//! Where the context needs a `DataFrame`, `getdata` reads a binary table instead, which the
+//! `fits_table` module checks (decision 0079).
 
 use super::Body;
 use super::calls::Arguments;
@@ -50,7 +52,7 @@ impl<'db> Body<'db> {
                     "not built yet",
                     Some(
                         "decision 0044 builds `getdata`, `getheader`, `writeto` and `Header`; \
-                         `fits.open` and tables are roadmap 4.2.5's",
+                         `fits.open` is roadmap 4.2.5's",
                     ),
                 )
             }
@@ -69,6 +71,11 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         };
         self.fits_path_and_ext(&given);
+        if let Some(frame) =
+            expected.filter(|ty| matches!(ty.kind(self.db), TypeKind::DataFrame { .. }))
+        {
+            return self.fits_table(node, &given, frame);
+        }
         let array = match expected.map(|ty| (ty, ty.kind(self.db))) {
             Some((ty, TypeKind::Array { element, .. })) if self.is_fits_element(*element) => ty,
             Some((ty, TypeKind::Array { .. })) => {

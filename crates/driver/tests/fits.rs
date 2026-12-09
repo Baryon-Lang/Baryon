@@ -100,7 +100,7 @@ error: the `fits` module has no function `open` yet
    |
 10 |     fits.open("in.fits")
    |     ^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: decision 0044 builds `getdata`, `getheader`, `writeto` and `Header`; `fits.open` and tables are roadmap 4.2.5's
+   = note: decision 0044 builds `getdata`, `getheader`, `writeto` and `Header`; `fits.open` is roadmap 4.2.5's
 
 error: reading a header value can fail with `KeyError`, which is not handled here
   --> main.byn:13:17

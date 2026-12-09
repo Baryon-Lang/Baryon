@@ -47,6 +47,7 @@ mod fft;
 mod files;
 mod fitpack_splines;
 mod fits;
+mod fits_tables;
 mod fitted_splines;
 mod float_generics;
 mod frame_arguments;

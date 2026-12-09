@@ -53,6 +53,7 @@ mod expressions;
 mod files;
 mod fits;
 mod fits_header;
+mod fits_table;
 mod flow;
 mod formatted;
 mod frame_agg_forms;
