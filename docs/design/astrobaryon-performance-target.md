@@ -169,7 +169,7 @@ Weeks are estimates. Each row is tied to the stage it moves.
 | --- | --- | --- | --- |
 | 2.10 | ERFA's coefficient tables back to constant literals once 2.8 and 2.9 merge | 1 | Every ERFA-series stage: 5 to 6 times, from slower than AstroPy to level |
 | 4.2.16 | Array forms of the ERFA-backed operations (`Time` scales, `SkyCoord` transforms, `light_travel_time`, `apply_space_motion`, `EarthLocation`) under `prange` | 3 | C, C-events, A's proper motion and Galactic: 3.8 to 4.2 times |
-| 4.2.8.2 | Cosmology distances on arrays under `prange` | 1 | B's distances, 74% of B in AstroPy: 13 times measured |
+| 4.2.8.2 | Cosmology distances on arrays under `prange`, and several distances from one integral (question 5) | 1.5 | B's distances, 74% of B in AstroPy: 13 times measured |
 | 4.2.4.5 | `match_to_catalog_sky` and `search_around_sky` on the k-d tree of 3.22.2, with a parallel build and query bounded by the match radius | 2 | B's match: 3.3 s to about 0.9 s |
 | 4.2.5.2 | Writing FITS binary tables, fixed-size columns, byte-swapped in one pass | 2 | A's and B's write: 0.73 and 1.03 s to about 0.15 s; needed to finish either pipeline at all |
 | 4.2.17 | Per-epoch values once per distinct time, for repeated or broadcast times | 2 | C written per row: 171 s to 0.5 s; nothing against the expert code |
@@ -178,8 +178,9 @@ Weeks are estimates. Each row is tied to the stage it moves.
 | 4.2.14.2 | These pipelines as benchmarks, with one-core and 4-core figures, replacing the estimates | 2 | Measures the target |
 
 Rows 2.10 and 4.2.16 together decide the several-core verdict; the next three settle pipeline
-B and the writes. Question 3 adds one more row (4.2.4.7, reading JPL ephemeris files, 3 weeks) if
-the chief designer chooses it.
+B and the writes. Question 3's answer adds row 4.2.4.7, reading JPL ephemeris files, 3 weeks;
+question 4's adds the study row 1.13.24; question 5's adds the combined distances function to
+row 4.2.8.2.
 
 Left out: skipping zero-fill (under 1%); vectorizing ERFA's series across rows with SIMD, which
 needs a sine and cosine that give the same bits in every lane as the scalar ones (question 4);
@@ -220,7 +221,11 @@ can only come from three places.
 
 ## Questions for the chief designer
 
-Each has a recommendation; none blocks rows 2.10 and 4.2.16.
+The chief designer answered all five on 2026-12-09, each with the recommended option (cards 153
+to 157): the target is measured on 4 cores against expert AstroPy code; JPL ephemeris files are
+read opt-in from a named file (row 4.2.4.7); correctly rounded mathematics is studied first (row
+1.13.24), with the validation rule unchanged until then; and the combined distances function
+joins row 4.2.8.2. The questions stay below as they were asked.
 
 1. **Which machine is the 5 times measured on?**
    - **A 4-core machine, like the CI runner** (recommended). Why I recommend: it is the machine
