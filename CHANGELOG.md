@@ -18,6 +18,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   passing or printing it failed with messages naming the same type twice (roadmap 1.9.277).
 - Security: serde, serde_core and serde_derive move off the yanked 1.0.229 to 1.0.230. Baryon
   uses serde in its language server and build tools, not in compiled programs (roadmap 1.9.303).
+- Fixed: two fields, methods or enum members of one name in a class are an error naming the
+  name twice, as two top-level definitions of one name are; two methods of one name stopped in
+  clang with a message calling it a bug in baryon (roadmap 1.9.300).
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).
