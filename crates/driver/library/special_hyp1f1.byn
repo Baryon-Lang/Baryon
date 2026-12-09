@@ -59,9 +59,9 @@ def _series(a: f64, b: f64, x: f64, first: f64 = 1.0) -> tuple[f64, f64]:
                 # As in `hyp0f1`'s series (roadmap 1.9.231).
                 asked = True
                 limit = _EPSILON * fabs(total)
-                tail = series_tail((a, 0.0, 1), b, x, k + 1.0, term, limit)
+                tail, spread = series_tail((a, 0.0, 1), b, x, k + 1.0, term, limit)
                 if not isnan(tail):
-                    return total + tail, size
+                    return total + tail, size + spread
     return nan, inf
 
 
@@ -125,14 +125,25 @@ def _ratio(z: f64, m: f64, b: f64) -> f64:
 def _above(a: f64, b: f64, x: f64) -> f64:
     """M(a, b, x) for large x above 0 (DLMF 13.7.2): Γ(b)/Γ(a) eˣ x^(a−b) Σ (1−a)ₛ (b−a)ₛ / (s!
     xˢ), or NaN where it does not hold to an `f64`. The expansion drops the term
-    Γ(b)/Γ(b − a) x⁻ᵃ, so it is used only where that is below e⁻⁴⁰ of the one it keeps."""
+    Γ(b)/Γ(b − a) x⁻ᵃ, so it is used only where that is below e⁻⁴⁰ of the one it keeps. Where
+    eˣ or Γ(b)/Γ(a) leaves the range, the logarithm of the product says whether M does: if so,
+    the infinity with its sign, where `hyp1f1` gave NaN (roadmap 1.9.270); if not, NaN."""
     if -x + (b - 2.0 * a) * log(x) + gammaln(a) - gammaln(b - a) > _DROPPED:
         return nan
     total = _expansion(a, b, x)
     lead = _ratio(a, b - a, b)
-    if isnan(total) or isnan(lead) or isinf(lead) or lead == 0.0:
+    if isnan(total) or isnan(lead) or total == 0.0:
         return nan
-    return lead * exp(x) * pow(x, a - b) * total
+    if not isinf(lead) and lead != 0.0:
+        value = lead * exp(x) * pow(x, a - b) * total
+        if not isinf(value):
+            return value
+    if fabs(total) > 2.0 or gammaln(b) - gammaln(a) + x + (a - b) * log(x) <= 709.0:
+        # A sum far from 1 is the expansion failing, not M overflowing.
+        return nan
+    if total < 0.0:
+        return -gammasgn(b) * gammasgn(a) * inf
+    return gammasgn(b) * gammasgn(a) * inf
 
 
 def _below(a: f64, b: f64, y: f64) -> f64:
@@ -209,10 +220,17 @@ def _positive(a: f64, b: f64, x: f64) -> f64:
     if cancelled < _WIDE:
         return _series_wide(a, b, x)
     far = _above(a, b, x)
-    if not isnan(far) and not isinf(far):
+    if not isnan(far) and (not isinf(far) or x - b <= MOST_STEPS):
+        # Past 2²⁴ the reference gives NaN, as the recurrence below would.
         return far
     if a < 0.0:
-        return _down_b(a, b, x)
+        down = _down_b(a, b, x)
+        if isnan(down) and isinf(total) and -a <= MOST_STEPS and x - b <= MOST_STEPS:
+            # The recurrence met infinities. A series whose sum overflowed without meeting an
+            # infinity of the other sign has overflowed with M (roadmap 1.9.270); past 2²⁴
+            # steps the reference gives NaN.
+            return total
+        return down
     return total
 
 

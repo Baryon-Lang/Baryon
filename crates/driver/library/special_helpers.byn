@@ -8,8 +8,8 @@ and applies itself to every element, with no array built for the call.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, floor, inf, isinf, isnan, log, log1p, nan
-from special_common import is_integer, is_odd
+from math import exp, floor, inf, isinf, isnan, log, log1p, nan, pi
+from special_common import cospi, is_integer, is_odd, sinpi
 from special_gamma import gamma, gammaln, gammasgn, rgamma, psi
 from special_beta import log_gamma_ratio, rounding, beta, betaln, poch
 from special_incomplete_gamma import log1pmx
@@ -178,7 +178,9 @@ def binom(n: f64, k: f64) -> f64:
     the product of k ratios, rescaled before it overflows, so whole-number results are exact
     up to 2⁵³. Otherwise, while every Γ is finite, it is Γ(n + 1) / (Γ(k + 1) Γ(n − k + 1)),
     each argument corrected for the rounding of its sum, which near a pole of Γ costs ψ times
-    the rounding; beyond, 1 / ((n + 1) B(n − k + 1, k + 1)).
+    the rounding, and 0 where n − k + 1 is a pole; for |n| below 100 and |k| from 1,000, the
+    Γ whose argument is below 0 reflected and the other two taken as one ratio; beyond,
+    1 / ((n + 1) B(n − k + 1, k + 1)).
 
     ```python
     from special import binom
@@ -215,6 +217,29 @@ def binom(n: f64, k: f64) -> f64:
             if is_odd(k):
                 return -value
             return value
+    if not isinf(k) and abs(n) < 100.0 and abs(k) >= 1000.0:
+        # Through B(n − k + 1, k + 1) both arguments are huge and of opposite signs, which lost
+        # digits from k = 1e4 and every one by 1e12 (roadmap 1.9.262). Γ of the argument below
+        # 0 is reflected, Γ(z) Γ(1 − z) = π/sin πz, leaving Γ(n + 1)/π times a sine of the
+        # exact fractions of n and k and a ratio of two large Γ from Stirling's series.
+        turn = 0.0
+        size = 0.0
+        if k > 0.0:
+            # sin π(n − k + 1) Γ(k − n)/Γ(k + 1).
+            turn = cospi(n) * sinpi(k) - sinpi(n) * cospi(k)
+            size = -log_gamma_ratio(-n - 1.0, k + 1.0)
+        else:
+            # sin π(k + 1) Γ(−k)/Γ(n − k + 1).
+            turn = -sinpi(k)
+            size = log_gamma_ratio(n + 1.0, -k)
+        if turn == 0.0:
+            return 0.0
+        value = gamma(n + 1.0) / pi * turn * exp(size)
+        if abs(size) > 700.0 or value == 0.0 or isinf(value):
+            # The ratio past the normal `f64` range, Γ(n + 1) perhaps the other way.
+            sign = gammasgn(n + 1.0) * (1.0 if turn > 0.0 else -1.0)
+            return sign * exp(gammaln(n + 1.0) - log(pi) + log(abs(turn)) + size)
+        return value
     if k > 0.0 and n >= 1.0e10 * k:
         return exp(-betaln(1.0 + n - k, 1.0 + k) - log(n + 1.0))
     if abs(n) < 170.0 and abs(k) < 170.0 and abs(n - k) < 170.0:
@@ -225,6 +250,10 @@ def binom(n: f64, k: f64) -> f64:
         difference = n - k
         rest = difference + 1.0
         rest_lost = rounding(n, -k, difference) + rounding(difference, 1.0, rest)
+        if rest <= 0.0 and rest_lost == 0.0 and is_integer(rest):
+            # 1/Γ(n − k + 1) is 0 at its pole: the gammasgn below would be NaN there
+            # (roadmap 1.9.262).
+            return 0.0
         value = gamma(top) * rgamma(chosen) * rgamma(rest)
         if value == 0.0 or isinf(value) or isnan(value):
             # One Γ past the range of `f64` and another past it the other way, as at large

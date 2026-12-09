@@ -8,13 +8,29 @@ SciPy's continuation of the closed form, −π iₙ(|x|) − (−1)ⁿ kₙ(|x|)
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import inf, isinf, isnan, nan, pi, sqrt
+from math import exp, inf, isinf, isnan, log, nan, pi, pow, sqrt
+from special_bessel_far import second_overflows, series_factor
 from special_bessel_real import iv, jv, kv, yv
+from special_gamma import gammaln
 
 
 def _root(x: f64) -> f64:
     """√(π/(2x)), the factor between a spherical Bessel function and its cylinder function."""
     return sqrt(pi / (2.0 * x))
+
+
+def _lead(n: int, x: f64) -> f64:
+    """xⁿ/(2n + 1)!!, the first term of the series of jₙ(x) and iₙ(x), for `x` above 0. Through
+    √(π/(2x)) Jₙ₊½(x) it came out as 0 where Jₙ₊½ had underflowed and the result had not
+    (roadmap 1.9.263). Past n = 100 the double factorial overflows, so the term is formed from
+    logarithms."""
+    if n > 100:
+        log_factorial = (float(n) + 1.0) * log(2.0) + gammaln(float(n) + 1.5) - 0.5 * log(pi)
+        return exp(float(n) * log(x) - log_factorial)
+    factorial = 1.0
+    for k in range(1, n + 1):
+        factorial = factorial * float(2 * k + 1)
+    return pow(x, float(n)) / factorial
 
 
 def _first(n: int, x: f64) -> f64:
@@ -31,6 +47,8 @@ def _first(n: int, x: f64) -> f64:
         if n % 2 == 1:
             return -_first(n, -x)
         return _first(n, -x)
+    if second_overflows(n + 0.5, x, 600.0):
+        return _lead(n, x) * series_factor(n + 0.5, x, -1.0)
     return _root(x) * jv(n + 0.5, x)
 
 
@@ -57,7 +75,7 @@ def spherical_jn(n: int, z: f64, derivative: bool = False) -> f64:
         return 0.0
     if isinf(z):
         return 0.0
-    return _first(n - 1, z) - (n + 1) / z * _first(n, z)
+    return _first(n - 1, z) - (float(n) + 1.0) / z * _first(n, z)
 
 
 def _second(n: int, x: f64) -> f64:
@@ -97,7 +115,12 @@ def spherical_yn(n: int, z: f64, derivative: bool = False) -> f64:
         return inf
     if isinf(z):
         return 0.0
-    return _second(n - 1, z) - (n + 1) / z * _second(n, z)
+    current = _second(n, z)
+    if isinf(current):
+        # yₙ₋₁ has overflowed too, and the difference of the two infinities was NaN; yₙ's own
+        # term outgrows it (roadmap 1.9.270).
+        return -(float(n) + 1.0) / z * current
+    return _second(n - 1, z) - (float(n) + 1.0) / z * current
 
 
 def _modified_first(n: int, x: f64) -> f64:
@@ -114,6 +137,8 @@ def _modified_first(n: int, x: f64) -> f64:
         return _modified_first(n, -x)
     if isinf(x):
         return inf
+    if second_overflows(n + 0.5, x, 600.0):
+        return _lead(n, x) * series_factor(n + 0.5, x, 1.0)
     return _root(x) * iv(n + 0.5, x)
 
 
@@ -143,7 +168,7 @@ def spherical_in(n: int, z: f64, derivative: bool = False) -> f64:
         if z > 0.0 or n % 2 == 1:
             return inf
         return -inf
-    return _modified_first(n - 1, z) - (n + 1) / z * _modified_first(n, z)
+    return _modified_first(n - 1, z) - (float(n) + 1.0) / z * _modified_first(n, z)
 
 
 def _modified_second(n: int, x: f64) -> f64:
@@ -193,4 +218,4 @@ def spherical_kn(n: int, z: f64, derivative: bool = False) -> f64:
         if z > 0.0:
             return 0.0
         return inf
-    return -_modified_second(n - 1, z) - (n + 1) / z * _modified_second(n, z)
+    return -_modified_second(n - 1, z) - (float(n) + 1.0) / z * _modified_second(n, z)
