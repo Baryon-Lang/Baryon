@@ -84,9 +84,11 @@ fn literal_rank(kind: &TypeKind<'_>) -> u8 {
 }
 
 impl<'db> Body<'db> {
-    /// Whether `ty` is a struct, the kind of type that defines operators.
+    /// Whether `ty` is a struct, the kind of type that defines operators. `pathlib.Path` is
+    /// left out: the compiler builds its `/`, `==` and `<` in (the `paths` module), so they
+    /// keep their own rules.
     pub(super) fn defines_operators(&self, ty: Type<'db>) -> bool {
-        matches!(ty.kind(self.db), TypeKind::Struct(_))
+        matches!(ty.kind(self.db), TypeKind::Struct(_)) && !self.is_path(ty)
     }
 
     /// Every method named `name` the class of `ty` defines, in source order, each with the
