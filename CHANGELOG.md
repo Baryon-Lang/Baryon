@@ -13,6 +13,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   tuple or an optional, as `filled((1, 2.5), 3)`, is reported as not built yet. Written, an
   array of either is refused, and the optional one was not the array with missing values, so
   passing or printing it failed with messages naming the same type twice (roadmap 1.9.277).
+- Security: serde, serde_core and serde_derive move off the yanked 1.0.229 to 1.0.230. Baryon
+  uses serde in its language server and build tools, not in compiled programs (roadmap 1.9.303).
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).
