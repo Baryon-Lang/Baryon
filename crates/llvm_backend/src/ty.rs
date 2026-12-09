@@ -94,6 +94,20 @@ impl<'db> Types<'_, 'db> {
                 let count = (layout.size() - align) / align;
                 Ok(format!("{{ i8, [{count} x i{}] }}", align * 8))
             }
+            // An array of tuples or of optionals, made through a `Copy` bound when a call fixes
+            // the element's type parameter to one: written, the checker refuses both, and the
+            // optional one is not the array with missing values (issue #975), so neither is built.
+            TypeKind::Array { element, .. }
+                if matches!(
+                    element.kind(self.db),
+                    TypeKind::Tuple(_) | TypeKind::Optional(_)
+                ) =>
+            {
+                Err(Unsupported::new(format!(
+                    "an array of `{}`, made from `Array[T, ...]` when a call fixes `T` to it,",
+                    element.display(self.db)
+                )))
+            }
             TypeKind::Array { rank, .. } => {
                 Ok(format!("{{ ptr, [{rank} x i64], [{rank} x i64] }}"))
             }
