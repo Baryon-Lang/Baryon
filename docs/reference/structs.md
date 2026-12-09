@@ -78,6 +78,47 @@ class Particle(Struct):
 Python programmers will recognize this as a `@dataclass`. It is written as a class with a base
 rather than a decorator so that the base, not a convention, is what changes the semantics.
 
+### Properties
+
+A method decorated `@property` is read as an attribute, without parentheses, as in Python
+([decision 0083](../decisions/0083-read-only-properties.md)). It takes `self` and nothing else,
+and declares the type it gives:
+
+```python
+class Time(Struct, Copy):
+    jd1: f64
+    jd2: f64
+
+    @property
+    def jd(self) -> f64:
+        return self.jd1 + self.jd2
+
+    @property
+    def mjd(self) -> f64:
+        return self.jd - 2400000.5
+
+
+def main():
+    t = Time(2460000.0, 0.5)
+    print(t.jd, t.mjd)      # 2460000.5 60000.0
+```
+
+- **Computed on every read.** `t.jd` calls the method each time and stores nothing, so it is
+  never out of date, and it costs what the call `t.jd()` would cost as a plain method.
+- **A new value each time.** A property that gives a `str`, a list or a struct gives a new one
+  on each read. Keeping it, `name = person.full_name`, moves nothing out of the struct, and
+  changing the kept value does not change the struct.
+- **Read-only.** `t.jd = 2.0` and `t.jd += 1.0` are errors: assign the fields the property is
+  computed from. Python's setters, `@jd.setter`, are an error too.
+- **Not a call.** `t.jd()` is an error that says to drop the parentheses.
+- **Any struct.** A plain struct, a `Copy` struct, a generic struct and an error type may all
+  define properties, and one property may read another.
+
+Not built yet, each reported where the property is defined: a property whose `self` is `InOut`
+or `Owned`, one that raises, and one with type parameters of its own. A property of an
+[embedded struct](generics.md#embedded-structs) is read through the embedded field by name,
+`outer.inner.double`, not through the outer struct.
+
 ### `__init__`
 
 A struct that defines `__init__` is built by calling the class with `__init__`'s arguments,

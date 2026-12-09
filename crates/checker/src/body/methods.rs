@@ -7,6 +7,7 @@ use super::exclusive::Passed;
 use super::members::Member;
 use super::{Body, relations};
 use crate::outline::{Base, Kind, outline};
+use crate::properties::is_property;
 use crate::traits::{self, Trait, UserTrait};
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
@@ -151,6 +152,9 @@ impl<'db> Body<'db> {
                 else {
                     return self.untyped(arguments);
                 };
+                if is_property(self.db, item) {
+                    return self.property_called(node, &callee, arguments);
+                }
                 if self.operator_methods(base, &callee).len() > 1 {
                     return self.overloaded_operator_call(node, &callee, arguments);
                 }

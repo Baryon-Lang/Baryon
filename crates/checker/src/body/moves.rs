@@ -94,6 +94,8 @@ impl<'db> Body<'db> {
             // `path.name` and the other parts of a `Path` are new values each time, so reading
             // one moves nothing, even from a path a loop borrows (roadmap 1.9.31).
             SyntaxKind::Attribute if self.is_path_part(node) => {}
+            // A property is computed on every read, so it is a new value too (decision 0083).
+            SyntaxKind::Attribute if self.is_property_read(node) => {}
             SyntaxKind::Name | SyntaxKind::Attribute
                 if self.borrowed_by_loop(node, "moved")
                     || self.borrowed_by_capture(node, "moved") => {}

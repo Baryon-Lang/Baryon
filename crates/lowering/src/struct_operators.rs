@@ -23,7 +23,10 @@ impl<'db> Builder<'db> {
     /// Whether `node` is an operator or a comparison that calls a struct's operator method.
     pub(crate) fn is_struct_operator(&self, node: NodeId) -> bool {
         match self.tree.kind(node) {
-            SyntaxKind::BinaryOperation | SyntaxKind::UnaryOperation => self.is_operator_call(node),
+            // A property read, `t.jd`, is recorded as a call the same way (decision 0083).
+            SyntaxKind::BinaryOperation | SyntaxKind::UnaryOperation | SyntaxKind::Attribute => {
+                self.is_operator_call(node)
+            }
             SyntaxKind::Compare => self.is_struct_comparison(node),
             _ => false,
         }

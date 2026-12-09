@@ -172,6 +172,7 @@ mod method_overloads;
 mod outline;
 mod packs;
 mod padding;
+mod properties;
 mod standard_types;
 mod traits;
 mod written_bounds;

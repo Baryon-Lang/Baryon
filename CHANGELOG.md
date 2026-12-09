@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Added: `@property` on a struct's method makes it a read-only computed attribute, read without
+  parentheses and computed on every read, as `t.jd` on a `Time`
+  ([Properties](docs/reference/structs.md#properties), decision 0083, roadmap 3.34.2).
 - Added: operators on structs. A struct answers `+`, `-`, `*`, `/`, `==`, `<`, `+=` and the rest
   by defining Python's methods, `__add__`, `__eq__`, `__iadd__` and so on, with reflected forms
   such as `__rmul__` for `2.0 * v`, `!=` from `__eq__`, and one definition of an operator method

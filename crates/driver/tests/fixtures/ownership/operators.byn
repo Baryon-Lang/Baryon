@@ -177,3 +177,33 @@ def operator_raises():
     except Oops as e:
         print(e.what)
     show(a.inner)
+
+
+# site: property_read
+# A property (decision 0083) that gives a new value on each read: read into a variable, passed
+# to a call, read off a new struct and off a list element, and read twice.
+class Boxed(Struct):
+    inner: ITEM
+    note: str
+
+    @property
+    def fresh(self) -> ITEM:
+        return make(size(self.inner))
+
+    @property
+    def label(self) -> str:
+        return self.note + f"/{size(self.inner)}"
+
+
+def property_read():
+    a = Boxed(NEW1, f"n{1}")
+    first = a.fresh
+    show(first)
+    show(a.fresh)
+    print(a.label, len(a.label))
+    show(Boxed(make(2), f"n{2}").fresh)
+    items = [Boxed(make(3), f"n{3}"), Boxed(NEW2, f"n{4}")]
+    second = items[1].fresh
+    show(second)
+    print(items[0].label, a.label == a.label)
+    show(a.inner)

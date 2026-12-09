@@ -56,6 +56,7 @@ pub(crate) fn check(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagno
             Base::Struct | Base::Error => checker.struct_class(entry, &mut diagnostics),
             Base::Enum => {}
         }
+        checker.properties(entry, class.base, &mut diagnostics);
     }
     diagnostics
 }

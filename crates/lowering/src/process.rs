@@ -53,6 +53,7 @@ impl<'db> Builder<'db> {
             || self.is_library_access(node)
             || self.is_frame_attribute(node)
             || self.is_frame_row(node)
+            || (self.tree.kind(node) == SyntaxKind::Attribute && self.is_operator_call(node))
     }
 
     /// Whether `node` names the member `member` of the standard module `module`, as

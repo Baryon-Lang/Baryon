@@ -23,6 +23,7 @@ impl<'db> Builder<'db> {
             return self.assign(place, rvalue, node);
         }
         match kind {
+            _ if self.is_struct_operator(node) => self.struct_operator(place, node),
             _ if self.is_library_access(node) => self.call(place, node),
             _ if self.is_literal(node) => {
                 let operand = self.operand(node);
@@ -58,7 +59,6 @@ impl<'db> Builder<'db> {
                 let operand = self.operand(node);
                 self.assign(place, Rvalue::Use(operand), node);
             }
-            _ if self.is_struct_operator(node) => self.struct_operator(place, node),
             SyntaxKind::BinaryOperation | SyntaxKind::UnaryOperation
                 if self.is_optional_mask_operation(node) =>
             {

@@ -1,0 +1,91 @@
+class Time(Struct, Copy):
+    jd1: f64
+    jd2: f64
+
+    @property
+    def jd(self) -> f64:
+        return self.jd1 + self.jd2
+
+    @property
+    def mjd(self) -> f64:
+        return self.jd - 2400000.5
+
+    @property
+    def next_day(self) -> Time:
+        return Time(self.jd1 + 1.0, self.jd2)
+
+
+class Named(Struct):
+    first: str
+    last: str
+    tags: list[str]
+
+    @property
+    def full(self) -> str:
+        return self.first + " " + self.last
+
+    @property
+    def shouted(self) -> list[str]:
+        out: list[str] = []
+        for tag in self.tags:
+            out.append(tag + "!")
+        return out
+
+    @property
+    def count(self) -> int:
+        return len(self.tags)
+
+    def describe(self) -> str:
+        return f"{self.full} ({self.count})"
+
+
+class Pair[T: Number](Struct, Copy):
+    a: T
+    b: T
+
+    @property
+    def total(self) -> T:
+        return self.a + self.b
+
+    @property
+    def swapped(self) -> Pair[T]:
+        return Pair(self.b, self.a)
+
+
+class Holder(Struct):
+    who: Named
+    when: Time
+
+
+def length(s: str) -> int:
+    return len(s)
+
+
+def make(k: int) -> Named:
+    return Named(f"f{k}", f"l{k}", [f"t{k}"])
+
+
+def main():
+    t = Time(2460000.0, 0.5)
+    print(t.jd, t.mjd, t.next_day.jd, t.next_day.next_day.mjd)
+    n = Named("Ada", "Lovelace", ["math", "engine"])
+    full = n.full
+    again = n.full
+    print(full, again, length(n.full), n.shouted, len(n.shouted), n.count)
+    print(n.describe(), n.full == again, n.full + "?")
+    for tag in n.shouted:
+        print(tag)
+    kept = n.shouted
+    kept.append("more")
+    print(kept, n.tags)
+    p = Pair(1, 2)
+    q = Pair(1.5, 2.25)
+    print(p.total, q.total, p.swapped.a, q.swapped.swapped.total)
+    h = Holder(make(3), t)
+    print(h.who.full, h.when.mjd, make(4).full, make(5).shouted)
+    people = [make(1), make(2)]
+    print(people[1].full, [person.count for person in people])
+    if t.jd > 2460000.0 and n.count == 2:
+        print("ok")
+    x = t.jd * 2.0 + t.mjd
+    print(x, f"{t.mjd:.1f} {n.full}")

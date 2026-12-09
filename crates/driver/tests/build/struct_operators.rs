@@ -1,4 +1,5 @@
-//! Operators on user types (roadmap 3.34, decision 0081), built and run under Valgrind: `a + b`
+//! Operators and properties on user types (roadmap 3.34 and 3.34.2, decisions 0081 and 0083),
+//! built and run under Valgrind: `a + b`
 //! calls the left operand's `__add__` or the right operand's `__radd__`, comparisons mirror,
 //! `!=` falls back on `__eq__`, and `a += b` calls `__iadd__` or assigns `a + b`. The programs
 //! are in `tests/fixtures/operators/`.
@@ -124,6 +125,35 @@ fn reflected_forms_mirror_and_keep_source_order() {
             "False True\n",
             "x!yz 4 x!yk\n",
             "['x!ya', 'bpq!']\n",
+        )
+    );
+}
+
+/// Properties (roadmap 3.34.2, decision 0083): read without parentheses on a `Copy` struct, a
+/// struct that owns text and a list, and a generic struct; one property read from another, in
+/// a method, through a field, on a list element and on a new struct; a property's value kept,
+/// changed and looped over without touching the struct it came from.
+#[test]
+fn properties_are_computed_on_every_read() {
+    let printed = run(
+        "operators-properties",
+        include_str!("../fixtures/operators/properties.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        concat!(
+            "2460000.5 60000.0 2460001.5 60002.0\n",
+            "Ada Lovelace Ada Lovelace 12 ['math!', 'engine!'] 2 2\n",
+            "Ada Lovelace (2) True Ada Lovelace?\n",
+            "math!\n",
+            "engine!\n",
+            "['math!', 'engine!', 'more'] ['math', 'engine']\n",
+            "3 3.75 2 3.75\n",
+            "f3 l3 60000.0 f4 l4 ['t5!']\n",
+            "f2 l2 [1, 1]\n",
+            "ok\n",
+            "4980001.0 60000.0 Ada Lovelace\n",
         )
     );
 }

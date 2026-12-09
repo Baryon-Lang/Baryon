@@ -7,6 +7,7 @@ use super::calls::Arguments;
 use super::exclusive::Passed;
 use crate::embed::{self, Lookup, Own};
 use crate::outline::{Base, Kind, outline};
+use crate::properties::is_property;
 use database::Definition;
 use syntax::{NodeId, Role};
 use types::{Callee, Declaration, Item, Key, Nominal, Type, TypeKind};
@@ -104,6 +105,16 @@ impl<'db> Body<'db> {
         };
         match self.member(node, nominal, base, attribute) {
             Some(Member::Field(ty)) => ty,
+            Some(Member::Method {
+                item,
+                parameters,
+                arguments,
+            }) if is_property(self.db, item) => self.property_read(
+                node,
+                (value, base),
+                item,
+                (nominal.file, &parameters, &arguments),
+            ),
             Some(Member::Method { .. } | Member::Copy) => self.method_value(node, name),
             None => self.lowerer.unknown(),
         }

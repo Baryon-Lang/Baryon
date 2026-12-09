@@ -109,6 +109,7 @@ mod parameter_copies;
 mod paths;
 mod patterns;
 mod process;
+mod properties;
 mod random;
 mod reductions;
 pub(crate) mod relations;

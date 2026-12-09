@@ -67,6 +67,7 @@ library modules that keep a Python module's name.
 | An iterator's `__next__` changes it and raises `StopIteration`; `for` calls `__iter__` first | `__next__` is written `def __next__(self: InOut[Self]) -> Raises[T, StopIteration]`; `for` calls it on the iterator itself, without `__iter__`, and the body cannot change or move the iterator | Raising is how any Baryon function says it has no value, and borrowing the iterator lets a loop over a variable leave it usable. [Iterators](syntax.md#iterators) |
 | A context manager's `__enter__` returns `self`, and `__exit__(self, exc_type, exc, tb)` sees the error and may swallow it | `__enter__` is written `def __enter__(self: Owned[Self]) -> Self`; `__exit__(self)` takes nothing else and cannot swallow an error; the name after `as` cannot be moved or reassigned in the block | A method returns `self` only when it owns it, and errors are handled by `try`, where the reader sees them. [`with` and context managers](syntax.md#with-and-context-managers) |
 | `a + b` calls `a.__add__(b)`, and tries `b.__radd__(a)` when that returns `NotImplemented`; `__iadd__` returns the new value; `==` without `__eq__` compares identity | The method is picked when the program is compiled, by the operands' types: one definition of `__add__` for each operand type in place of `isinstance` tests, no `NotImplemented`; `__iadd__` takes `self: InOut[Self]` and returns nothing; `==` without `__eq__` is an error | An operator then costs what a direct call costs, and a missing operation is found before the program runs. [Operators on structs](operators.md) |
+| `@property` may have a setter and a deleter, and may cache what it computes | A property is read-only and computed on every read; `@x.setter` is an error; it takes `self` read-only and declares its return type | The card that decided it asked for read-only computed attributes first; a read then never changes the struct. [Properties](structs.md#properties) |
 | `print` of a class instance writes `<Point object at 0x…>` unless the class defines `__repr__`; inside a list or tuple an enum member is `<Phase.GAS: 3>` | A struct prints as a dataclass does, `Point(x=1.0, y=2.0)`, and an enum member prints `Phase.GAS` everywhere | Every struct is a plain value, as a dataclass is, and the compiler keeps an enum member's position, not its value. [`print`](syntax.md#what-print-writes-for-each-value) |
 
 ### Functions and modules
@@ -123,7 +124,7 @@ other than `del d[k]`, `*args` in a definition, `*` on anything but a tuple in a
 star assignment, `:=`, `set` displays, `set` comprehensions, generator expressions, `try` with
 `finally` or `else`, `raise ... from`, `for` and `while` with `else`, `with` other than `with
 unsafe:`, files and [context managers](syntax.md#with-and-context-managers), decorators other than
-`@test`, `@bench` and `@layout("C")`, and the `type` statement. The compiler rejects each with a
+`@test`, `@bench`, `@layout("C")` and [`@property`](structs.md#properties), and the `type` statement. The compiler rejects each with a
 message; none is silently ignored. Some will come later; the [Syntax](syntax.md) chapter lists what
 is accepted. Class inheritance will not come: it is left out by design (see the table above).
 
