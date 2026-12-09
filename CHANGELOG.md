@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: an unpacking assignment or a `for` loop that stores into a dict entry, as
+  `first, table["b"] = a, b`, adds a new key as `table["b"] = b` does; it panicked with "key
+  'b' is not in the dict" (roadmap 1.9.252).
 - Fixed: an unpacking assignment whose target's index or key raises, as
   `first, names[slot()] = a, b`, frees the values not yet stored; they leaked (roadmap 1.9.248).
 - Fixed: a value of `tuple[*Ts]`, such as the `args` of a generic callback runner, moves as
