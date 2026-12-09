@@ -108,8 +108,12 @@ pub const BUILTINS: [&str; 62] = [
 /// as `scipy.interpolate` is (decision 0069). `time` is roadmap 1.13.19's clocks, named as
 /// Python's `time` is. `optimize` is roadmap 3.20's root finding and optimization, named as
 /// `scipy.optimize` is (decision 0071). `base64` is roadmap 3.29.1's base64 text, named as
-/// Python's `base64` is.
-pub const STANDARD_MODULES: [&str; 25] = [
+/// Python's `base64` is. `iers` is roadmap 4.2.2.1's Earth orientation data, with the names of
+/// `AstroPy`'s `astropy.utils.iers`, until the `AstroBaryon` package skeleton (roadmap 4.2.13)
+/// names its modules; the table it reads, `iers_finals`, is not a standard module.
+/// `coordinates` is roadmap 4.2.4's celestial coordinates, named as `AstroPy`'s
+/// `astropy.coordinates` is (decision 0039), its offline catalog lookup first (decision 0080).
+pub const STANDARD_MODULES: [&str; 27] = [
     "math",
     "random",
     "sys",
@@ -135,6 +139,8 @@ pub const STANDARD_MODULES: [&str; 25] = [
     "lzma",
     "time",
     "base64",
+    "iers",
+    "coordinates",
 ];
 
 /// What a name refers to.
