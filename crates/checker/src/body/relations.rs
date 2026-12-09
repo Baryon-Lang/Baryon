@@ -141,7 +141,9 @@ fn contains<'db>(db: &'db dyn TypeDb, ty: Type<'db>, test: &dyn Fn(Type<'db>) ->
         | TypeKind::OptionalArray(_)
         | TypeKind::None
         | TypeKind::Function { .. }
+        | TypeKind::Unit(_)
         | TypeKind::Standard(_) => false,
+        TypeKind::Quantity { value, .. } => contains(db, *value, test),
         TypeKind::Tuple(items) | TypeKind::Union(items) => all(items),
         TypeKind::List(item) | TypeKind::Optional(item) | TypeKind::Unpacked(item) => {
             contains(db, *item, test)
@@ -199,7 +201,12 @@ pub(crate) fn substitute<'db>(
         | TypeKind::Parameter { .. }
         | TypeKind::Function { .. }
         | TypeKind::Standard(_)
+        | TypeKind::Unit(_)
         | TypeKind::Unknown => return ty,
+        TypeKind::Quantity { value, unit } => TypeKind::Quantity {
+            value: map(*value),
+            unit: unit.clone(),
+        },
         // A bound `*Ts` becomes its types in place (the 0026 amendment).
         TypeKind::Tuple(items) => TypeKind::Tuple(types::spliced(db, all(items))),
         TypeKind::Unpacked(pack) => TypeKind::Unpacked(map(*pack)),

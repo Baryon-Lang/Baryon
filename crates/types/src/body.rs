@@ -70,6 +70,9 @@ pub struct TypedBody<'db> {
     /// and the method receives the innermost embedded struct as `self`. A name found on the
     /// struct itself has no entry.
     pub promotions: BTreeMap<Key, Vec<u32>>,
+    /// For each expression where a unit of measure changes what is computed (decision 0078),
+    /// the [`UnitStep`] lowering applies. Everything else about units is erased.
+    pub units: BTreeMap<Key, UnitStep>,
     /// The errors and warnings found in the body, in source order.
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -85,6 +88,12 @@ impl<'db> TypedBody<'db> {
     #[must_use]
     pub fn local(&self, binding: NodeId) -> Option<Type<'db>> {
         self.locals.get(&Key(binding)).copied()
+    }
+
+    /// The unit step at the expression `node`, if it has one.
+    #[must_use]
+    pub fn unit_step(&self, node: NodeId) -> Option<UnitStep> {
+        self.units.get(&Key(node)).copied()
     }
 
     /// What the `Call` node `node` calls, if the checker could tell.
@@ -160,4 +169,19 @@ pub enum Callee<'db> {
     Builtin(String),
     /// A call of a local variable or parameter holding a `Callable`.
     Value,
+}
+
+/// What a unit of measure adds to the compiled program at one expression (decision 0078,
+/// point 5): which expression's value to read, and the factor to multiply it by.
+///
+/// - `q.value` and `q.to(u.km)` with `q` already in kilometres: `inner` is `q`, no factor.
+/// - `q.to(u.m)` with `q` in kilometres: `inner` is `q`, the factor is `1000.0`.
+/// - The `b` of `a + b` with `a` in metres and `b` in kilometres: no `inner`, so the
+///   expression itself is read, and the factor is `1000.0`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, salsa::SalsaValue)]
+pub struct UnitStep {
+    /// The expression whose value is read in place of this one's own; `None` reads this one.
+    pub inner: Option<Key>,
+    /// The bits of the `f64` the value is multiplied by; `None` leaves it as it is.
+    pub factor: Option<u64>,
 }
