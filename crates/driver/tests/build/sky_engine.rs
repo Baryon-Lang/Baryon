@@ -16,10 +16,14 @@ use std::process::Command;
 
 /// The engine's files, and the time engine file the programs use, each the name a program
 /// imports it by and the text the library holds.
-const ENGINE: [(&str, &str); 4] = [
+const ENGINE: [(&str, &str); 6] = [
     (
         "astrobaryon_frames.byn",
         include_str!("../../library/astrobaryon_frames.byn"),
+    ),
+    (
+        "astrobaryon_frames_bodies.byn",
+        include_str!("../../library/astrobaryon_frames_bodies.byn"),
     ),
     (
         "astrobaryon_frames_dated.byn",
@@ -28,6 +32,10 @@ const ENGINE: [(&str, &str); 4] = [
     (
         "astrobaryon_time_arithmetic.byn",
         include_str!("../../library/astrobaryon_time_arithmetic.byn"),
+    ),
+    (
+        "astrobaryon_time_deltas.byn",
+        include_str!("../../library/astrobaryon_time_deltas.byn"),
     ),
     (
         "astrobaryon_time_scales.byn",
@@ -99,4 +107,12 @@ fn itrs_matches_astropy_to_the_bit() {
 fn separations_match_astropy_to_the_bit() {
     let program = include_str!("../fixtures/sky_engine/separations.byn");
     passes("sky-engine-separations", program, &["separations.txt"]).unwrap();
+}
+
+/// The Sun and the Moon from the built-in ephemeris, seen from Mauna Kea at 48 times: GCRS
+/// place and distance, and AltAz.
+#[test]
+fn sun_and_moon_match_astropy_to_the_bit() {
+    let program = include_str!("../fixtures/sky_engine/sun_moon.byn");
+    passes("sky-engine-sun-moon", program, &["sun_moon.txt"]).unwrap();
 }
