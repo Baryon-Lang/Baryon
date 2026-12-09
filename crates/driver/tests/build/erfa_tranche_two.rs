@@ -146,3 +146,57 @@ def main():
     )
     .unwrap();
 }
+
+
+/// The long-term precession matrices `ltp`, `ltpb` and `ltecm` and the conversions `lteceq` and
+/// `lteqec` give ERFA's values for its own test epochs and positions.
+#[test]
+fn long_term_precession_gives_erfa_test_values() {
+    let main = "\
+def main():
+    checks = 0
+    rp = ltp(1666.666)
+    checks += vvd(rp[0, 0], 0.9967044141159213819, 1e-14, \"ltp\", \"rp11\")
+    checks += vvd(rp[0, 1], 0.7437801893193210840e-1, 1e-14, \"ltp\", \"rp12\")
+    checks += vvd(rp[0, 2], 0.3237624409345603401e-1, 1e-14, \"ltp\", \"rp13\")
+    checks += vvd(rp[1, 0], -0.7437802731819618167e-1, 1e-14, \"ltp\", \"rp21\")
+    checks += vvd(rp[1, 1], 0.9972293894454533070, 1e-14, \"ltp\", \"rp22\")
+    checks += vvd(rp[1, 2], -0.1205768842723593346e-2, 1e-14, \"ltp\", \"rp23\")
+    checks += vvd(rp[2, 0], -0.3237622482766575399e-1, 1e-14, \"ltp\", \"rp31\")
+    checks += vvd(rp[2, 1], -0.1206286039697609008e-2, 1e-14, \"ltp\", \"rp32\")
+    checks += vvd(rp[2, 2], 0.9994750246704010914, 1e-14, \"ltp\", \"rp33\")
+    rpb = ltpb(1666.666)
+    checks += vvd(rpb[0, 0], 0.9967044167723271851, 1e-14, \"ltpb\", \"rpb11\")
+    checks += vvd(rpb[0, 1], 0.7437794731203340345e-1, 1e-14, \"ltpb\", \"rpb12\")
+    checks += vvd(rpb[0, 2], 0.3237632684841625547e-1, 1e-14, \"ltpb\", \"rpb13\")
+    checks += vvd(rpb[1, 0], -0.7437795663437177152e-1, 1e-14, \"ltpb\", \"rpb21\")
+    checks += vvd(rpb[1, 1], 0.9972293947500013666, 1e-14, \"ltpb\", \"rpb22\")
+    checks += vvd(rpb[1, 2], -0.1205741865911243235e-2, 1e-14, \"ltpb\", \"rpb23\")
+    checks += vvd(rpb[2, 0], -0.3237630543224664992e-1, 1e-14, \"ltpb\", \"rpb31\")
+    checks += vvd(rpb[2, 1], -0.1206316791076485295e-2, 1e-14, \"ltpb\", \"rpb32\")
+    checks += vvd(rpb[2, 2], 0.9994750220222438819, 1e-14, \"ltpb\", \"rpb33\")
+    rm = ltecm(-3000.0)
+    checks += vvd(rm[0, 0], 0.3564105644859788825, 1e-14, \"ltecm\", \"rm11\")
+    checks += vvd(rm[0, 1], 0.8530575738617682284, 1e-14, \"ltecm\", \"rm12\")
+    checks += vvd(rm[0, 2], 0.3811355207795060435, 1e-14, \"ltecm\", \"rm13\")
+    checks += vvd(rm[1, 0], -0.9343283469640709942, 1e-14, \"ltecm\", \"rm21\")
+    checks += vvd(rm[1, 1], 0.3247830597681745976, 1e-14, \"ltecm\", \"rm22\")
+    checks += vvd(rm[1, 2], 0.1467872751535940865, 1e-14, \"ltecm\", \"rm23\")
+    checks += vvd(rm[2, 0], 0.1431636191201167793e-2, 1e-14, \"ltecm\", \"rm31\")
+    checks += vvd(rm[2, 1], -0.4084222566960599342, 1e-14, \"ltecm\", \"rm32\")
+    checks += vvd(rm[2, 2], 0.9127919865189030899, 1e-14, \"ltecm\", \"rm33\")
+    dr, dd = lteceq(2500.0, 1.5, 0.6)
+    checks += vvd(dr, 1.275156021861921167, 1e-14, \"lteceq\", \"dr\")
+    checks += vvd(dd, 0.9966573543519204791, 1e-14, \"lteceq\", \"dd\")
+    dl, db = lteqec(-1500.0, 1.234, 0.987)
+    checks += vvd(dl, 0.5039483649047114859, 1e-14, \"lteqec\", \"dl\")
+    checks += vvd(db, 0.5848534459726224882, 1e-14, \"lteqec\", \"db\")
+    print(checks, \"checks passed\")
+";
+    prints(
+        "erfa-long-term-precession",
+        &program("from erfa import lteceq, lteqec, ltecm, ltp, ltpb", main),
+        "31 checks passed\n",
+    )
+    .unwrap();
+}

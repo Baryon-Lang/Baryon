@@ -1,14 +1,17 @@
-"""Long-term precession for `erfa` (roadmap 3.31.2): `ltpecl` and `ltpequ`, the poles of the
-ecliptic and of the equator over ±200,000 years, ported from ERFA 2.0.1 (`eraLtpecl`,
-`eraLtpequ`).
+"""Long-term precession for `erfa` (roadmap 3.31.2), ported from ERFA 2.0.1: `ltpecl` and
+`ltpequ`, the poles of the ecliptic and of the equator over ±200,000 years; `ltp` and `ltpb`,
+the precession matrix built from them, without and with the frame bias; `ltecm`, the matrix
+from ICRS equatorial to ecliptic coordinates of date; and `lteqec` and `lteceq`, which convert
+a position between the two.
 
 The IAU 2006 precession is a polynomial in time and is good for a few centuries around 2000.
 Vondrák, Capitaine and Wallace (2011, A&A 534, A22, with the 2012 erratum in A&A 541, C1) fit
 the motion of the two poles with a short polynomial plus a handful of long-period sine and
 cosine terms instead, so the model stays within a few arcseconds of the exact theory for
 hundreds of thousands of years: what a historian of astronomy or a paleoclimate study needs.
-Each function gives one pole as a unit vector in the GCRS (the ICRS axes) at a Julian epoch,
-such as 2000.0 or −1500.0 for 1501 BC.
+Every function takes a Julian epoch, such as 2000.0, or −1500.0 for 1501 BC. A pole is a unit
+vector in the GCRS (the ICRS axes); a matrix is `Fixed[f64, (3, 3)]` and rotates a GCRS vector
+into the frame of date when it multiplies it from the left.
 
 The coefficients and the arithmetic are ERFA's, in the same order, and ERFA's own test values
 check them (`crates/driver/tests/build/erfa_tranche_two.rs`).
@@ -21,11 +24,18 @@ The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 """
 
 from math import cos, sin, sqrt
+from erfa_vector import anp, anpm, c2s, pn, pxp, rxp, s2c, trxp
 
 _Vector = Fixed[f64, (3,)]  # a direction or a pole, as ERFA's `double[3]`
 _TWO_PI: Final = 6.283185307179586476925287  # 2π, ERFA's `ERFA_D2PI`
 _ARCSECOND: Final = 4.848136811095359935899141e-6  # one arcsecond in radians, `ERFA_DAS2R`
 _OBLIQUITY_ARCSECONDS: Final = 84381.406  # the obliquity of the ecliptic at J2000.0
+# The frame bias of the IERS Conventions 2010 (equations 5.21 and 5.33), in arcseconds: the
+# offsets of the GCRS pole in x and in y, and of its equinox in right ascension.
+_BIAS_X_ARCSECONDS: Final = -0.016617
+_BIAS_Y_ARCSECONDS: Final = -0.0068192
+_BIAS_RA_ARCSECONDS: Final = -0.0146
+_Matrix = Fixed[f64, (3, 3)]  # a rotation, as ERFA's `double[3][3]`
 
 
 def _periodic(
@@ -180,3 +190,136 @@ def ltpequ(epj: f64) -> _Vector:
     if w >= 0.0:
         z = sqrt(w)
     return _Vector(x, y, z)
+
+
+def _biased(row: _Vector) -> _Vector:
+    """One row of a precession matrix times the frame bias, as `eraLtpb` and `eraLtecm` apply it
+    row by row, each term in ERFA's order."""
+    dx = _BIAS_X_ARCSECONDS * _ARCSECOND
+    de = _BIAS_Y_ARCSECONDS * _ARCSECOND
+    dr = _BIAS_RA_ARCSECONDS * _ARCSECOND
+    return _Vector(
+        row[0] - row[1] * dr + row[2] * dx,
+        row[0] * dr + row[1] + row[2] * de,
+        -row[0] * dx - row[1] * de + row[2],
+    )
+
+
+def ltp(epj: f64) -> _Matrix:
+    """The long-term precession matrix at Julian epoch `epj`, from the GCRS-aligned mean
+    equator and equinox of J2000.0 to the mean equator and equinox of date, as ERFA's `eraLtp`
+    does. Its rows are the equinox of date, the direction 90° east of it on the equator, and
+    the pole of the equator, all built from `ltpequ` and `ltpecl`. It leaves out the frame bias;
+    `ltpb` includes it.
+
+    ```python
+    from erfa import ltp
+
+
+    def main():
+        rotation = ltp(1666.666)
+        print(f"{rotation[0, 1]:.6f}")  # 0.074378: the equinox moves about 4.3° in 333 years
+    ```
+    """
+    equator = ltpequ(epj)
+    ecliptic = ltpecl(epj)
+    modulus, equinox = pn(pxp(equator, ecliptic))
+    middle = pxp(equator, equinox)
+    return _Matrix(
+        (equinox[0], equinox[1], equinox[2]),
+        (middle[0], middle[1], middle[2]),
+        (equator[0], equator[1], equator[2]),
+    )
+
+
+def ltpb(epj: f64) -> _Matrix:
+    """The long-term precession matrix at Julian epoch `epj` with the frame bias included: from
+    the GCRS to the mean equator and equinox of date, as ERFA's `eraLtpb` does. It is `ltp`
+    with the IERS 2010 frame bias applied to each row.
+
+    ```python
+    from erfa import ltpb
+
+
+    def main():
+        rotation = ltpb(1666.666)
+        print(f"{rotation[0, 1]:.6f}")  # 0.074378
+    ```
+    """
+    rotation = ltp(epj)
+    first = _biased(_Vector(rotation[0, 0], rotation[0, 1], rotation[0, 2]))
+    second = _biased(_Vector(rotation[1, 0], rotation[1, 1], rotation[1, 2]))
+    third = _biased(_Vector(rotation[2, 0], rotation[2, 1], rotation[2, 2]))
+    return _Matrix(
+        (first[0], first[1], first[2]),
+        (second[0], second[1], second[2]),
+        (third[0], third[1], third[2]),
+    )
+
+
+def ltecm(epj: f64) -> _Matrix:
+    """The matrix from ICRS equatorial coordinates to ecliptic coordinates (mean equinox and
+    ecliptic of date) at Julian epoch `epj`, from the long-term precession model, as ERFA's
+    `eraLtecm` does. Its rows are the equinox of date, the direction 90° along the ecliptic
+    from it, and the pole of the ecliptic, with the frame bias applied.
+
+    ```python
+    from erfa import ltecm
+
+
+    def main():
+        rotation = ltecm(2000.0)
+        print(f"{rotation[1, 1]:.6f}")  # 0.917482, the cosine of the obliquity
+    ```
+    """
+    pole = ltpequ(epj)
+    ecliptic = ltpecl(epj)
+    modulus, equinox = pn(pxp(pole, ecliptic))
+    middle = pxp(ecliptic, equinox)
+    first = _biased(equinox)
+    second = _biased(middle)
+    third = _biased(ecliptic)
+    return _Matrix(
+        (first[0], first[1], first[2]),
+        (second[0], second[1], second[2]),
+        (third[0], third[1], third[2]),
+    )
+
+
+def lteqec(epj: f64, dr: f64, dd: f64) -> tuple[f64, f64]:
+    """The ecliptic longitude and latitude, in radians, of the ICRS right ascension `dr` and
+    declination `dd`, in radians, in the mean equinox and ecliptic of Julian epoch `epj`, from
+    the long-term precession model, as ERFA's `eraLteqec` does. The longitude is from 0 to 2π
+    and the latitude from −π/2 to π/2. Aberration and light deflection are left out: the
+    rotation is all it applies.
+
+    ```python
+    from erfa import lteqec
+
+
+    def main():
+        dl, db = lteqec(2000.0, 1.5707963267948966, 0.4090926)
+        print(f"{dl:.6f} {abs(db) < 1e-6}")  # 1.570796 True: on the ecliptic, 90° from the equinox
+    ```
+    """
+    a, b = c2s(rxp(ltecm(epj), s2c(dr, dd)))
+    return anp(a), anpm(b)
+
+
+def lteceq(epj: f64, dl: f64, db: f64) -> tuple[f64, f64]:
+    """The ICRS right ascension and declination, in radians, of the ecliptic longitude `dl` and
+    latitude `db`, in radians, in the mean equinox and ecliptic of Julian epoch `epj`, from the
+    long-term precession model, as ERFA's `eraLteceq` does. It undoes `lteqec`. The right
+    ascension is from 0 to 2π and the declination from −π/2 to π/2.
+
+    ```python
+    from erfa import lteceq
+
+
+    def main():
+        dr, dd = lteceq(2000.0, 1.5707963267948966, 0.0)
+        print(f"{dr:.6f} {dd:.6f}")  # 1.570796 0.409093, the ecliptic's northernmost point
+    ```
+    """
+    a, b = c2s(trxp(ltecm(epj), s2c(dl, db)))
+    return anp(a), anpm(b)
