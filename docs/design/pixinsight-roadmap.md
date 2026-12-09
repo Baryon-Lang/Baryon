@@ -54,7 +54,7 @@ expert weeks, about 45 to a person-year.
   (MultiscaleGradientCorrection on the MARS database). Each has a published alternative, listed
   under [Unpublished and restricted](#unpublished-and-restricted).
 - **Four questions are the chief designer's** (see
-  [Open questions](#open-questions-for-the-chief-designer)):
+  [Open questions](#open-questions-for-the-chief-designer); the first is answered):
   the library's names, the machine-learning tools, star catalogue data under a non-commercial
   licence, and validating against PixInsight's own output.
 
@@ -350,14 +350,12 @@ in the table above, checked in CI.
 
 The plan assumes the recommended option of each; none blocks this plan's pull request.
 
-1. **Names.** Recommended: Baryon's own descriptive names for the library's module, functions
-   and arguments, with a transition table from each PixInsight process and parameter. For: the
-   licence forbids using "PixInsight" to promote derived products, the third-party tool names
-   are trademarks, and names like `integration.integrate(rejection=WinsorizedSigma())` read
-   better in code than `ImageIntegration`. Against: PixInsight users search by process name, so
-   the guide must be good. The other option, PixInsight's process and parameter names as
-   functions, is not recommended: it ties Baryon's API to a proprietary product's, with no
-   licence behind it as AstroPy's and Photutils' had. The module name itself goes with D.37.
+1. **Names. Answered by the chief designer on 2026-12-09:** Baryon's own descriptive names for
+   the library's module, functions and arguments, with a transition table from each PixInsight
+   process and parameter. The licence forbids using "PixInsight" to promote derived products,
+   the third-party tool names are trademarks, and descriptive names read better in code; the
+   transition table serves users who search by process name. The module name itself goes with
+   D.37.
 2. **Machine-learning tools.** Recommended: classical published methods now, and an open learned
    denoiser, deconvolver and star remover later on the deep learning library (4.4), trained on
    data with a known licence. Not recommended: leaving them out for good, which drops tools most
