@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `betainc`, `betaincc`, `fdtr`, `bdtr`, `nbdtr` and their complements with one shape
+  past 1e6 and the other from 10 to 2e-3 times it were off by up to 0.2 at 1e16
+  ([Gamma and beta functions](docs/reference/special-gamma-functions.md), roadmap 1.9.261).
 - Fixed: `hyperu(a, b, x)` with a and b from 1 lost digits from x = 1e-12, gave ∞ from 1e-16
   where the value is finite, and panicked at a subnormal x
   ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap 1.9.260).

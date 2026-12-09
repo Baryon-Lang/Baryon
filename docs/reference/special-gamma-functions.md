@@ -180,13 +180,15 @@ How each is computed:
   xᵃ (1 − x)ᵇ / (a B(a, b)), below the mean (a + 1)/(a + b + 2); above it, the same fraction of
   the mirrored shapes gives the complement. For a shape below 1 with `x` close to its own end,
   where the value is near 1, a power series in `x` gives both the value and its complement.
-  With one shape past 1e6 and the other below 10, the value is near Q(b, u) with
+  With one shape from 1e6 and the other below 2e-3 times it, the value is near Q(b, u) with
   u = −(a + (b − 1)/2) log x, for `a` the large shape: past u = b, DiDonato and Morris's
   BGRAT series in the incomplete gamma function gives Iₓ, and below, a series in `1 − x` whose
   terms are all positive gives the complement. The fractions cancel there: `betainc(1.0, 1e16,
   2e-16)` was 1.6e-2 off before.
 - For shapes from 10 up, the prefixes are formed from log r − (r − 1) with r the ratio of `x`
-  to the peak, so no two large logarithms cancel near the peak.
+  to the peak, so no two large logarithms cancel near the peak; r − 1 itself comes from one
+  difference, x b − a (1 − x), formed with `fma`, since r rounded near 1 and multiplied by a
+  shape of 1e15 would leave the exponent 0.1 off.
 - **The inverses** start from Wilson and Hilferty's normal approximation or from the
   leading power of the series, and refine by Newton's method on the logarithm of the smaller
   of the value and its complement, so a target of 1e-300 is reached as surely as 0.5.

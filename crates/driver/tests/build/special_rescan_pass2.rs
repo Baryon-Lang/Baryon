@@ -159,3 +159,28 @@ def main():
         ],
     )
 }
+
+/// `betainc` and its followers with one shape from 1e6 and the other from 10 to 2e-3 times it
+/// (roadmap 1.9.261): the continued fraction of the mirrored shapes cancelled, and the prefix
+/// rounded r and s near 1, 2e-11 to 0.2 off. True values from mpmath at 60 digits.
+#[test]
+fn betainc_with_one_huge_shape() -> io::Result<()> {
+    let program = "\
+from special import bdtr, betainc, fdtrc
+
+
+def main():
+    print(betainc(12.144764414168684, 346294251459065.8, 5.489732686470967e-14))
+    print(fdtrc(52.36384746803024, 3064012087593518.0, 1.1122800367267547))
+    print(bdtr(14.0, 960326724560991.0, 1.8489648120503116e-14))
+";
+    matches(
+        "special-rescan2-betainc",
+        program,
+        &[
+            (0.962_418_696_756_159_4, 1e-14),
+            (0.267_978_350_407_515_6, 1e-14),
+            (0.224_481_169_989_144_8, 1e-14),
+        ],
+    )
+}

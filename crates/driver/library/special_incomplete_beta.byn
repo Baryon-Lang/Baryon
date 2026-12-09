@@ -4,11 +4,14 @@
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, expm1, isinf, isnan, log, log1p, nan, pi, pow, sqrt
+from math import exp, expm1, fma, isinf, isnan, log, log1p, nan, pi, pow, sqrt
 from special_gamma import gammaln, rgamma_near_one, rgamma_near_two, stirling
 from special_beta import log_gamma_ratio, beta, betaln
 from special_ndtri import ndtri
-from special_incomplete_gamma import gamma_parts, log_minus_linear
+from special_incomplete_gamma import gamma_parts, log1pmx, log_minus_linear
+
+
+_LOPSIDED: Final = 2.0e-3  # how far below the large shape `_large_shape` takes the small one
 
 
 def _beta_prefix(a: f64, b: f64, x: f64, y: f64) -> f64:
@@ -28,7 +31,13 @@ def _beta_prefix(a: f64, b: f64, x: f64, y: f64) -> f64:
         return _prefix_lopsided(b, a, y, x)
     if a >= 10.0 and b >= 10.0:
         total = a + b
-        exponent = a * log_minus_linear(x * total / a) + b * log_minus_linear(y * total / b)
+        # r − 1 = (x b − a y)/a and s − 1 = −(x b − a y)/b, from one difference formed with
+        # `fma`: forming r and s first rounds them near 1, and with one shape past 1e6 that
+        # rounding, times the shape, reached the exponent as 2e-11 to 0.2 (roadmap 1.9.261).
+        product = a * y
+        difference = fma(x, b, -product) - fma(a, y, -product)
+        exponent = a * _log_one_plus(difference / a, x * total / a)
+        exponent += b * _log_one_plus(-difference / b, y * total / b)
         correction = stirling(total) - stirling(a) - stirling(b)
         return sqrt(a * b / (2.0 * pi * total)) * exp(exponent + correction)
     if x <= 0.5:
@@ -39,6 +48,15 @@ def _beta_prefix(a: f64, b: f64, x: f64, y: f64) -> f64:
     if a < 10.0 and b < 10.0 and logarithm > -700.0 and abs(scale) < 700.0:
         return pow(x, a) * pow(y, b) / beta(a, b)
     return exp(logarithm - scale)
+
+
+def _log_one_plus(t: f64, ratio: f64) -> f64:
+    """log(1 + t) − t for t above −1, with `ratio` its 1 + t formed directly: `log1pmx` of t near
+    0, and away from it log r − (r − 1) of the ratio, since 1 + t rounds a ratio near 0 to the
+    spacing of 1, which cost 6e-5 of `betaincc` at a tail of 4e-297."""
+    if abs(t) < 0.5:
+        return log1pmx(t)
+    return log_minus_linear(ratio)
 
 
 def _prefix_lopsided(small: f64, large: f64, x: f64, y: f64) -> f64:
@@ -189,7 +207,9 @@ def _positive_series(a: f64, b: f64, x: f64, y: f64) -> f64:
 
 
 def _large_shape(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
-    """Iₓ(a, b) and its complement for `a` past 1e6 and `b` below 10 (roadmap 1.9.226):
+    """Iₓ(a, b) and its complement for `a` from 1e6 and `b` below 2e-3 a (roadmap 1.9.226 and
+    1.9.261; up to b = 10 at first, and from there to 1e4 the continued fraction of the mirrored
+    shapes cancelled in 1 − (a + b) y/(a + 1), 2e-11 to 0.2 off):
     with u = −(a + (b − 1)/2) log x, the value is near Q(b, u). Where u is past b, Iₓ is the
     smaller and comes from `_bgrat`; below, the complement I_y(b, a) is, and comes from the
     positive series in `y`. The continued fractions cancelled here: Iₓ(1, 1e16) at x near its
@@ -206,6 +226,11 @@ def _large_shape(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
     return (1.0 - complement, complement)
 
 
+def _lopsided(large: f64, small: f64) -> bool:
+    """Whether `large` is past 1e6 and `small` so far below it that `_large_shape` holds."""
+    return large >= 1.0e6 and small < _LOPSIDED * large
+
+
 def beta_parts(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
     """Iₓ(a, b) and 1 − Iₓ(a, b) for `a` and `b` above 0, `x` strictly between 0 and 1 and
     `y` = 1 − x, which a caller passes with its own precision when it has it, as the
@@ -217,9 +242,9 @@ def beta_parts(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
     fraction gives Iₓ(a, b) and above it the fraction of the mirrored shapes gives
     1 − Iₓ(a, b); the other value is 1 minus the one computed.
     """
-    if a > 1.0e6 and b < 10.0:
+    if _lopsided(a, b):
         return _large_shape(a, b, x, y)
-    if b > 1.0e6 and a < 10.0:
+    if _lopsided(b, a):
         upper, lower = _large_shape(b, a, y, x)
         return (lower, upper)
     if a < 1.0 and x * max(b, 1.0) <= 0.7:
