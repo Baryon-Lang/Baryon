@@ -40,7 +40,8 @@ for it ([On arrays](array-functions.md#on-arrays)).
 `kl_div` keeps its digits when `x` and `y` are close, where the result is about
 (x − y)²/(2y) and the three terms of its formula cancel: it is formed from t = (x − y)/y, whose
 numerator is exact there. `binom` multiplies its factors for a whole `k` below 1,000, so whole
-results are exact up to 2⁵³, and otherwise corrects each argument of Γ for the rounding of its
+results are exact up to 2⁵³ (for `n` below `k` the factors run down from `n`, so the product
+never passes the result on the way), and otherwise corrects each argument of Γ for the rounding of its
 sum. For `n` below 100 in size and a non-whole `k` of 1,000 or more in size, it uses the
 reflection formula with a ratio of Γ functions, so the result keeps its digits where n − k is
 far from 0. Where k + 1 or n − k + 1 is 0 or a negative whole number, the result is 0, as in

@@ -21,6 +21,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   passing or printing it failed with messages naming the same type twice (roadmap 1.9.277).
 - Security: serde, serde_core and serde_derive move off the yanked 1.0.229 to 1.0.230. Baryon
   uses serde in its language server and build tools, not in compiled programs (roadmap 1.9.303).
+- Fixed: `binom(n, k)` at a whole k below 1,000 with n far below k gave ±∞ where the value
+  fits, such as `binom(-112.5, 914.0)`, ∞ for 5.5e151
+  ([Helpers](docs/reference/special-integrals-and-polynomials.md), roadmap 1.9.304).
 - Fixed: `betainc`, `betaincc` and the functions built on them lost digits near the mean
   with both shapes large, 3.7e-8 at shapes of 2.1e12 and 1e15; they keep every digit there
   from shapes of 100 up

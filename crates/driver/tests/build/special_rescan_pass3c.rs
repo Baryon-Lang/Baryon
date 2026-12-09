@@ -1,6 +1,6 @@
 //! `special` at the third pre-tag re-scan's findings P49, P56 and P60 (roadmap 1.9.287, 1.9.294
-//! and 1.9.298). Each true value is mpmath's at 60 digits or more; each test fails without
-//! its fix.
+//! and 1.9.298) and at a `binom` overflow found while sweeping their fixes (roadmap 1.9.304).
+//! Each true value is mpmath's at 60 digits or more; each test fails without its fix.
 
 use super::special_sweep::matches;
 use std::io;
@@ -104,6 +104,37 @@ def main():
             (1.340_728_506_143_060_5, 1e-12),
             (-97_351.824_717_058_03, 1e-12),
             (1.301_462_635_386_584_4, 1e-12),
+        ],
+    )
+}
+
+/// `binom(n, k)` at a whole k below 1,000 with n far below k (roadmap 1.9.304, issue #1020).
+/// The product of the ratios (n − k + i)/i climbs to a central binomial coefficient on the
+/// way, past the largest `f64` from k − n of about 1,026, so the result was ±∞.
+#[test]
+fn binom_with_n_far_below_a_whole_k() -> io::Result<()> {
+    let program = "\
+from special import binom
+
+
+def main():
+    print(binom(-112.5, 914.0))
+    print(binom(-112.5, 999.0))
+    print(binom(-300.5, 900.0))
+    print(binom(-398.45248506514577, 683.0))
+    print(binom(-112.5, 800.0))
+    print(binom(60.0, 30.0))
+";
+    matches(
+        "special-rescan3-binom-with-n-far-below-a-whole-k",
+        program,
+        &[
+            (5.501_638_084_889_035e151, 1e-13),
+            (-6.474_624_409_517_085e155, 1e-13),
+            (1.536_930_338_388_895_4e291, 1e-13),
+            (-1.163_664_503_360_991_7e307, 1e-13),
+            (4.790_115_459_966_935e145, 1e-13),
+            (1.182_645_815_648_614_2e17, 1e-15),
         ],
     )
 }
