@@ -1,0 +1,182 @@
+"""Long-term precession for `erfa` (roadmap 3.31.2): `ltpecl` and `ltpequ`, the poles of the
+ecliptic and of the equator over ±200,000 years, ported from ERFA 2.0.1 (`eraLtpecl`,
+`eraLtpequ`).
+
+The IAU 2006 precession is a polynomial in time and is good for a few centuries around 2000.
+Vondrák, Capitaine and Wallace (2011, A&A 534, A22, with the 2012 erratum in A&A 541, C1) fit
+the motion of the two poles with a short polynomial plus a handful of long-period sine and
+cosine terms instead, so the model stays within a few arcseconds of the exact theory for
+hundreds of thousands of years: what a historian of astronomy or a paleoclimate study needs.
+Each function gives one pole as a unit vector in the GCRS (the ICRS axes) at a Julian epoch,
+such as 2000.0 or −1500.0 for 1501 BC.
+
+The coefficients and the arithmetic are ERFA's, in the same order, and ERFA's own test values
+check them (`crates/driver/tests/build/erfa_tranche_two.rs`).
+
+ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
+IAU's SOFA library, copyright (C) 2013-2021 NumFOCUS Foundation; its notice is in
+`THIRD-PARTY-NOTICES.md`.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+"""
+
+from math import cos, sin, sqrt
+
+_Vector = Fixed[f64, (3,)]  # a direction or a pole, as ERFA's `double[3]`
+_TWO_PI: Final = 6.283185307179586476925287  # 2π, ERFA's `ERFA_D2PI`
+_ARCSECOND: Final = 4.848136811095359935899141e-6  # one arcsecond in radians, `ERFA_DAS2R`
+_OBLIQUITY_ARCSECONDS: Final = 84381.406  # the obliquity of the ecliptic at J2000.0
+
+
+def _periodic(
+    w: f64, period: f64, cosine_first: f64, cosine_second: f64, sine_first: f64, sine_second: f64
+) -> tuple[f64, f64]:
+    """One periodic term of the long-term model at w = 2π T, T in Julian centuries since
+    J2000.0: the term's two parts, cos(w/`period`) times the cosine coefficients plus
+    sin(w/`period`) times the sine ones, in arcseconds. `period` is in centuries."""
+    a = w / period
+    s = sin(a)
+    c = cos(a)
+    return c * cosine_first + s * sine_first, c * cosine_second + s * sine_second
+
+
+def ltpecl(epj: f64) -> _Vector:
+    """The pole of the ecliptic at Julian epoch `epj` as a unit vector in the GCRS, from the
+    long-term precession model of Vondrák, Capitaine and Wallace (2011), as ERFA's `eraLtpecl`
+    does. Good to a few arcseconds within ±200,000 years of J2000.0.
+
+    ```python
+    from erfa import ltpecl
+
+
+    def main():
+        pole = ltpecl(2000.0)
+        print(f"{pole[1]:.6f} {pole[2]:.6f}")  # -0.397777 0.917482, tilted by the obliquity
+    ```
+    """
+    t = (epj - 2000.0) / 100.0
+    w = _TWO_PI * t
+    # The periodic terms in ERFA's order: the period in centuries, then the cosine and sine
+    # coefficients of P_A and Q_A in arcseconds, each added to the sums in turn.
+    p, q = _periodic(w, 708.15, -5486.751211, -684.661560, 667.666730, -5523.863691)
+    dp, dq = _periodic(w, 2309.00, -17.127623, 2446.283880, -2354.886252, -549.747450)
+    p += dp
+    q += dq
+    dp, dq = _periodic(w, 1620.00, -617.517403, 399.671049, -428.152441, -310.998056)
+    p += dp
+    q += dq
+    dp, dq = _periodic(w, 492.20, 413.442940, -356.652376, 376.202861, 421.535876)
+    p += dp
+    q += dq
+    dp, dq = _periodic(w, 1183.00, 78.614193, -186.387003, 184.778874, -36.776172)
+    p += dp
+    q += dq
+    dp, dq = _periodic(w, 622.00, -180.732815, -316.800070, 335.321713, -145.278396)
+    p += dp
+    q += dq
+    dp, dq = _periodic(w, 882.00, -87.676083, 198.296701, -185.138669, -34.744450)
+    p += dp
+    q += dq
+    dp, dq = _periodic(w, 547.00, 46.140315, 101.135679, -120.972830, 22.885731)
+    p += dp
+    q += dq
+    # The polynomial terms, in powers of T from 0 to 3.
+    p += 5851.607687
+    q += -1600.886300
+    p += -0.1189000 * t
+    q += 1.1689818 * t
+    t2 = t * t
+    p += -0.00028913 * t2
+    q += -0.00000020 * t2
+    t3 = t2 * t
+    p += 0.000000101 * t3
+    q += -0.000000437 * t3
+    p *= _ARCSECOND
+    q *= _ARCSECOND
+    w = 1.0 - p * p - q * q
+    if w < 0.0:
+        w = 0.0
+    else:
+        w = sqrt(w)
+    obliquity = _OBLIQUITY_ARCSECONDS * _ARCSECOND
+    s = sin(obliquity)
+    c = cos(obliquity)
+    return _Vector(p, -q * c - w * s, -q * s + w * c)
+
+
+def ltpequ(epj: f64) -> _Vector:
+    """The pole of the equator at Julian epoch `epj` as a unit vector in the GCRS, from the
+    long-term precession model of Vondrák, Capitaine and Wallace (2011), as ERFA's `eraLtpequ`
+    does. Good to a few arcseconds within ±200,000 years of J2000.0.
+
+    ```python
+    from erfa import ltpequ
+
+
+    def main():
+        pole = ltpequ(2000.0)
+        print(f"{pole[2]:.9f}")  # 1.000000000, the GCRS pole itself to the model's accuracy
+    ```
+    """
+    t = (epj - 2000.0) / 100.0
+    w = _TWO_PI * t
+    # The periodic terms in ERFA's order: the period in centuries, then the cosine and sine
+    # coefficients of X and Y in arcseconds, each added to the sums in turn.
+    x, y = _periodic(w, 256.75, -819.940624, 75004.344875, 81491.287984, 1558.515853)
+    dx, dy = _periodic(w, 708.15, -8444.676815, 624.033993, 787.163481, 7774.939698)
+    x += dx
+    y += dy
+    dx, dy = _periodic(w, 274.20, 2600.009459, 1251.136893, 1251.296102, -2219.534038)
+    x += dx
+    y += dy
+    dx, dy = _periodic(w, 241.45, 2755.175630, -1102.212834, -1257.950837, -2523.969396)
+    x += dx
+    y += dy
+    dx, dy = _periodic(w, 2309.00, -167.659835, -2660.664980, -2966.799730, 247.850422)
+    x += dx
+    y += dy
+    dx, dy = _periodic(w, 492.20, 871.855056, 699.291817, 639.744522, -846.485643)
+    x += dx
+    y += dy
+    dx, dy = _periodic(w, 396.10, 44.769698, 153.167220, 131.600209, -1393.124055)
+    x += dx
+    y += dy
+    dx, dy = _periodic(w, 288.90, -512.313065, -950.865637, -445.040117, 368.526116)
+    x += dx
+    y += dy
+    dx, dy = _periodic(w, 231.10, -819.415595, 499.754645, 584.522874, 749.045012)
+    x += dx
+    y += dy
+    dx, dy = _periodic(w, 1610.00, -538.071099, -145.188210, -89.756563, 444.704518)
+    x += dx
+    y += dy
+    dx, dy = _periodic(w, 620.00, -189.793622, 558.116553, 524.429630, 235.934465)
+    x += dx
+    y += dy
+    dx, dy = _periodic(w, 157.87, -402.922932, -23.923029, -13.549067, 374.049623)
+    x += dx
+    y += dy
+    dx, dy = _periodic(w, 220.30, 179.516345, -165.405086, -210.157124, -171.330180)
+    x += dx
+    y += dy
+    dx, dy = _periodic(w, 1200.00, -9.814756, 9.344131, -44.919798, -22.899655)
+    x += dx
+    y += dy
+    # The polynomial terms, in powers of T from 0 to 3.
+    x += 5453.282155
+    y += -73750.930350
+    x += 0.4252841 * t
+    y += -0.7675452 * t
+    t2 = t * t
+    x += -0.00037173 * t2
+    y += -0.00018725 * t2
+    t3 = t2 * t
+    x += -0.000000152 * t3
+    y += 0.000000231 * t3
+    x *= _ARCSECOND
+    y *= _ARCSECOND
+    w = 1.0 - x * x - y * y
+    z = 0.0
+    if w >= 0.0:
+        z = sqrt(w)
+    return _Vector(x, y, z)
