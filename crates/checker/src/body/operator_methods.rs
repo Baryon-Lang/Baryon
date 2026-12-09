@@ -10,7 +10,7 @@
 //!
 //! The `struct_operators` module turns each operator form into such a call.
 
-use super::{Body, calls::Arguments, exclusive::Passed, relations};
+use super::{Body, exclusive::Passed, relations};
 use crate::embed::{self, Own};
 use syntax::{NodeId, Operator};
 use types::{
@@ -266,24 +266,6 @@ impl<'db> Body<'db> {
         self.overlapping(&passed);
         self.fallible_at(node, signature.returns, &format!("`{name}` can fail with"));
         self.operator_value(&signature)
-    }
-
-    /// Reports the call `node` of the operator method `name` by its name, `a.__add__(b)`, on
-    /// a class that defines it for more than one operand type: choosing among them by a
-    /// written call's argument is not built yet, and the operator does it.
-    pub(super) fn overloaded_operator_call(
-        &mut self,
-        node: NodeId,
-        name: &str,
-        arguments: &Arguments,
-    ) -> Type<'db> {
-        self.untyped(arguments);
-        let message = format!(
-            "calling `{name}` by name is not built yet for a class that defines it more than once"
-        );
-        let hint = "write the operator instead, which picks the method by its operand's type";
-        self.lowerer
-            .error(node, &message, "not built yet", Some(hint))
     }
 
     /// Reports `left symbol right` with no method to compute it, naming the method looked for

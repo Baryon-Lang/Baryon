@@ -182,16 +182,26 @@ impl<'db> Body<'db> {
                 if is_property(self.db, item) {
                     return self.property_called(node, &callee, arguments);
                 }
-                if self.operator_methods(base, &callee).len() > 1 {
-                    return self.overloaded_operator_call(node, &callee, arguments);
-                }
-                let signature = relations::substitute_signature(
-                    self.db,
-                    signature,
-                    nominal.file,
-                    &parameters,
-                    &type_arguments,
-                );
+                // A method defined more than once is picked by its arguments (decision 0086).
+                let overloads = self.operator_methods(base, &callee);
+                let (item, signature) = if overloads.len() > 1 {
+                    match self.choose_method(node, &callee, &overloads, 1, arguments) {
+                        Ok(chosen) => chosen,
+                        Err(error) => {
+                            self.untyped(arguments);
+                            return error;
+                        }
+                    }
+                } else {
+                    let signature = relations::substitute_signature(
+                        self.db,
+                        signature,
+                        nominal.file,
+                        &parameters,
+                        &type_arguments,
+                    );
+                    (item, signature)
+                };
                 let receiver = signature.parameters.first().map(|parameter| Passed {
                     mode: parameter.mode,
                     ..receiver
@@ -330,13 +340,26 @@ impl<'db> Body<'db> {
         let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
             return self.untyped(arguments);
         };
-        let signature = relations::substitute_signature(
-            self.db,
-            signature,
-            nominal.file,
-            &parameters,
-            &type_arguments,
-        );
+        // Through the class, each argument is matched from `self` on (decision 0086, point 6).
+        let overloads = self.operator_methods(ty, &callee);
+        let (item, signature) = if overloads.len() > 1 {
+            match self.choose_method(node, &callee, &overloads, 0, arguments) {
+                Ok(chosen) => chosen,
+                Err(error) => {
+                    self.untyped(arguments);
+                    return error;
+                }
+            }
+        } else {
+            let signature = relations::substitute_signature(
+                self.db,
+                signature,
+                nominal.file,
+                &parameters,
+                &type_arguments,
+            );
+            (item, signature)
+        };
         self.check_call(
             node,
             &callee,

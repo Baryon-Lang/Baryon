@@ -91,7 +91,8 @@ error: a property cannot be assigned
     );
 }
 
-/// A property is read-only: `@jd.setter` is reported at the decorator.
+/// A property is read-only: `@jd.setter` is reported at the decorator, and the setter as a
+/// second definition of the property's name.
 #[test]
 fn a_setter_is_an_error() {
     let program = r"
@@ -129,7 +130,7 @@ error: `jd` is defined twice in `Time`
    |
  6 |     def jd(self) -> f64:
    |         -- first here
-   = note: only an operator method such as `__add__` may be defined more than once, once for each type of its other operand (record 0081)"
+   = note: a property is read without parentheses, so its name has one definition (decisions 0083 and 0086)"
     );
 }
 

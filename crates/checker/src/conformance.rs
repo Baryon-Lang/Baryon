@@ -12,7 +12,7 @@ use crate::outline::Entry;
 use crate::traits::{self, UserTrait, user_trait};
 use diagnostics::Diagnostic;
 use syntax::{NodeId, Role};
-use types::{Declaration, Item, Mode, Nominal, Signature, Type, TypeKind};
+use types::{Declaration, Item, Mode, Nominal, Signature, Type, TypeDb, TypeKind};
 
 impl<'db> Classes<'db> {
     /// Reports each method of each trait the struct names, or a trait one requires, that the
@@ -78,17 +78,11 @@ impl<'db> Classes<'db> {
                         );
                         continue;
                     };
-                    let Declaration::Function(defined) = &self.db.declaration(item).declaration
+                    let Some((item, defined)) =
+                        self.implementing(item, (&owner, &parameters, &arguments), &required)
                     else {
                         continue;
                     };
-                    let defined = relations::substitute_signature(
-                        self.db,
-                        defined,
-                        owner.file,
-                        &parameters,
-                        &arguments,
-                    );
                     let promoted_owned = !path.is_empty()
                         && defined
                             .parameters
@@ -96,7 +90,7 @@ impl<'db> Classes<'db> {
                             .is_some_and(|receiver| receiver.mode == Mode::Owned);
                     if promoted_owned {
                         diagnostics.push(self.owned_promotion(base, written, &name, &owner));
-                    } else if !self.matches(&required, &defined) {
+                    } else if !signature_matches(self.db, &required, &defined) {
                         let owner_name = self.class_name(&owner);
                         let tree = self.db.parse(item.file(self.db)).tree();
                         diagnostics.push(
@@ -142,6 +136,29 @@ impl<'db> Classes<'db> {
         ))
     }
 
+    /// The definition of `item`'s name, a method of `owner` whose class has the type
+    /// `parameters` set to `arguments`, that implements the trait method `required`, with its
+    /// signature: of a method defined more than once, the one with the trait's signature
+    /// (decision 0086, point 5), and otherwise `item`.
+    fn implementing(
+        &self,
+        item: Item<'db>,
+        (owner, parameters, arguments): (&Nominal<'db>, &[NodeId], &[Type<'db>]),
+        required: &Signature<'db>,
+    ) -> Option<(Item<'db>, Signature<'db>)> {
+        let (item, defined) =
+            embed::matching_overload(self.db, self.package, owner, item, required);
+        if let Some(defined) = defined {
+            return Some((item, defined));
+        }
+        let Declaration::Function(defined) = &self.db.declaration(item).declaration else {
+            return None;
+        };
+        let defined =
+            relations::substitute_signature(self.db, defined, owner.file, parameters, arguments);
+        Some((item, defined))
+    }
+
     /// The name of the method `method`.
     fn method_name(&self, method: Item<'db>) -> String {
         let file = method.file(self.db);
@@ -160,26 +177,6 @@ impl<'db> Classes<'db> {
         implementor: Type<'db>,
     ) -> Signature<'db> {
         relations::substitute_signature(self.db, signature, user.file, &[user.name], &[implementor])
-    }
-
-    /// Whether the defined method matches the required one: the same number of parameters,
-    /// the same modes, the same types after the receiver, the same return type, and no type
-    /// parameters. A type unknown from an earlier error matches anything.
-    fn matches(&self, required: &Signature<'db>, defined: &Signature<'db>) -> bool {
-        let same = |a: Type<'db>, b: Type<'db>| {
-            a == b || relations::is_unknown(self.db, a) || relations::is_unknown(self.db, b)
-        };
-        defined.type_parameters.is_empty()
-            && required.parameters.len() == defined.parameters.len()
-            && required
-                .parameters
-                .iter()
-                .zip(&defined.parameters)
-                .enumerate()
-                .all(|(position, (wanted, found))| {
-                    wanted.mode == found.mode && (position == 0 || same(wanted.ty, found.ty))
-                })
-            && same(required.returns, defined.returns)
     }
 
     /// A method's signature as a program writes it: `def energy(self) -> f64`.
@@ -209,4 +206,28 @@ impl<'db> Classes<'db> {
         };
         format!("def {name}({}){returns}", parameters.join(", "))
     }
+}
+
+/// Whether the defined method matches the required one: the same number of parameters, the
+/// same modes, the same types after the receiver, the same return type, and no type
+/// parameters. A type unknown from an earlier error matches anything.
+pub(crate) fn signature_matches<'db>(
+    db: &'db dyn TypeDb,
+    required: &Signature<'db>,
+    defined: &Signature<'db>,
+) -> bool {
+    let same = |a: Type<'db>, b: Type<'db>| {
+        a == b || relations::is_unknown(db, a) || relations::is_unknown(db, b)
+    };
+    defined.type_parameters.is_empty()
+        && required.parameters.len() == defined.parameters.len()
+        && required
+            .parameters
+            .iter()
+            .zip(&defined.parameters)
+            .enumerate()
+            .all(|(position, (wanted, found))| {
+                wanted.mode == found.mode && (position == 0 || same(wanted.ty, found.ty))
+            })
+        && same(required.returns, defined.returns)
 }

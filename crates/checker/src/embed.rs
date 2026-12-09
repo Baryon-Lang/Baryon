@@ -12,7 +12,7 @@ use crate::body::relations;
 use crate::outline::{Kind, outline};
 use database::{File, Package};
 use syntax::NodeId;
-use types::{Declaration, Item, Nominal, Type, TypeDb, TypeKind};
+use types::{Declaration, Item, Nominal, Signature, Type, TypeDb, TypeKind};
 
 /// A field or method of one struct, found by name.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -265,4 +265,43 @@ fn class_parameters(db: &dyn TypeDb, nominal: &Nominal<'_>) -> Vec<NodeId> {
         Some(Kind::Class(class)) => class.type_parameters.clone(),
         _ => Vec::new(),
     }
+}
+
+/// Of the methods `owner` defines with the name of `first`, the one whose signature, with the
+/// class's type arguments in place, matches `required`, a trait method's (decision 0086, point
+/// 5), with that signature; `first` and `None` when the class defines the name once, or none
+/// of its definitions matches, so the caller reports `first`.
+pub(crate) fn matching_overload<'db>(
+    db: &'db dyn TypeDb,
+    package: Package,
+    owner: &Nominal<'db>,
+    first: Item<'db>,
+    required: &Signature<'db>,
+) -> (Item<'db>, Option<Signature<'db>>) {
+    let tree = db.parse(owner.file).tree();
+    let name = tree.text(first.name(db), owner.file.source(db).text());
+    let overloads = own_methods(db, package, owner, name);
+    if overloads.len() < 2 {
+        return (first, None);
+    }
+    overloads
+        .into_iter()
+        .find_map(|own| {
+            let Own::Method {
+                item,
+                parameters,
+                arguments,
+            } = own
+            else {
+                return None;
+            };
+            let Declaration::Function(defined) = &db.declaration(item).declaration else {
+                return None;
+            };
+            let defined =
+                relations::substitute_signature(db, defined, owner.file, &parameters, &arguments);
+            crate::conformance::signature_matches(db, required, &defined)
+                .then_some((item, Some(defined)))
+        })
+        .unwrap_or((first, None))
 }

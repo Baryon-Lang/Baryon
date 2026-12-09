@@ -9,6 +9,12 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Added: a struct's methods and `__init__` may be defined more than once, with different
+  parameter types, in a program's own code too. A call picks the definition its arguments fit,
+  by the rules overloaded library functions use, so `Time("J2000")` and `Time(2451545.0)` can
+  both be AstroPy's spelling; a trait takes the definition with its signature
+  ([Overloaded functions and methods](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
+  decision 0086, roadmap 1.7.27).
 - Added: a struct's `__init__` may raise. `def __init__(self, ...) -> Raises[None, E]` makes
   calling the class raise `E`, caught or passed on as any raising call is, so `Latitude(91.0)`
   can be refused without a panic. A raise part way builds nothing: the fields already set are

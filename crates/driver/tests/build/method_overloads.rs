@@ -1,0 +1,128 @@
+//! Methods and `__init__` defined more than once, built and run (decision 0086, roadmap
+//! 1.7.27): each call runs the definition its arguments pick, and a trait's generic call runs
+//! the one with the trait's signature. The ownership sweep's `build_overloads` site runs an
+//! overloaded constructor and method for every kind of value under Valgrind.
+
+use super::examples::prints;
+
+/// `Time` with three constructors, one raising, one with a default left out or given by
+/// keyword, and a method for a number of days, an integer and a label, called on an instance
+/// and through the class; a generic struct with two constructors, its type argument found or
+/// written.
+const TIME: &str = "\
+class BadTime(Exception):
+    pass
+
+
+class Time(Struct):
+    jd: f64
+    label: str
+
+    def __init__(self, text: str) -> Raises[None, BadTime]:
+        if text == \"J2000\":
+            self.jd = 2451545.0
+            self.label = \"parsed\"
+            return
+        raise BadTime()
+
+    def __init__(self, jd: f64):
+        self.jd = jd
+        self.label = \"number\"
+
+    def __init__(self, jd: f64, offset: f64, label: str = \"pair\"):
+        self.jd = jd + offset
+        self.label = label.copy()
+
+    def shifted(self, days: f64) -> Time:
+        return Time(self.jd + days)
+
+    def shifted(self, days: int) -> Time:
+        return Time(self.jd + f64(days) * 10.0)
+
+    def shifted(self, text: str) -> str:
+        return f\"{text}:{self.jd}\"
+
+
+class Box[T: Number](Struct):
+    value: T
+    note: str
+
+    def __init__(self, value: T):
+        self.value = value
+        self.note = \"one\"
+
+    def __init__(self, value: T, note: str):
+        self.value = value
+        self.note = note.copy()
+
+
+def main():
+    a = Time(2451545.5)
+    b = Time(2451545, 0.5)
+    c = Time(1.0, 2.0, label=\"kw\")
+    print(a.jd, a.label, b.jd, b.label, c.jd, c.label)
+    try:
+        t = Time(\"J2000\")
+        print(t.jd, t.label)
+        u = Time(\"never\")
+        print(u.jd)
+    except BadTime:
+        print(\"bad time\")
+    print(a.shifted(1.5).jd, a.shifted(2).jd, a.shifted(\"at\"))
+    print(Time.shifted(a, 0.5).jd)
+    print(Box(3).value, Box(2.5, \"two\").note, Box[f32](1).note)
+";
+
+/// A trait whose method a struct defines twice, the trait's signature second, called through
+/// a generic function; a class function defined twice.
+const TRAIT: &str = "\
+class Shape(Protocol):
+    def scaled(self, k: f64) -> f64: ...
+
+
+class Square(Struct, Shape):
+    side: f64
+
+    def scaled(self, k: str) -> f64:
+        return self.side
+
+    def scaled(self, k: f64) -> f64:
+        return self.side * k
+
+
+def area[S: Shape](s: S) -> f64:
+    return s.scaled(2.0)
+
+
+def twice(f: Callable[[f64, f64], f64], x: f64) -> f64:
+    return f(x, x)
+
+
+class Calc(Struct):
+    base: f64
+
+    def add(a: f64, b: f64) -> f64:
+        return a + b
+
+    def add(a: str, b: str) -> f64:
+        return 0.0
+
+
+def main():
+    print(area(Square(3.0)))
+    print(Calc.add(1.0, 2.0), Calc.add(\"a\", \"b\"))
+";
+
+/// [`TIME`] picks each definition by its arguments.
+#[test]
+fn overloaded_methods_pick_by_argument_type() {
+    let expected = "2451545.5 number 2451545.5 pair 3.0 kw\n2451545.0 parsed\nbad time\n\
+                    2451547.0 2451565.5 at:2451545.5\n2451546.0\n3 two one\n";
+    prints("overloads-time", TIME, expected).unwrap();
+}
+
+/// [`TRAIT`] runs the definition with the trait's signature through the generic call.
+#[test]
+fn a_trait_call_runs_the_definition_with_its_signature() {
+    prints("overloads-trait", TRAIT, "6.0\n3.0 0.0\n").unwrap();
+}

@@ -21,8 +21,8 @@
 //! - no name is provided by two embedded structs at the same depth, unless a shallower name
 //!   hides it: the error is at the class, never a silent pick where the name is used;
 //! - it defines the methods of every trait it names (the `conformance` module);
-//! - no method is defined twice, except operator methods for different operand types (the
-//!   `method_overloads` module, record 0081).
+//! - no method is defined twice with the same parameter types (the `method_overloads` module,
+//!   decision 0086; record 0081 for operator methods).
 
 use crate::embed;
 use crate::outline::{Base, Entry, Kind, outline};

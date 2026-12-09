@@ -105,6 +105,7 @@ mod lzma_open_write;
 mod managers;
 mod mask_truth;
 mod math;
+mod method_overloads;
 mod minimize;
 mod minimize_scalar;
 mod missing_distinct;

@@ -232,8 +232,8 @@ impl<'db> Body<'db> {
         else {
             return self.untyped(arguments);
         };
-        if let Some(initializer) = self.initializer(&kind, file, name) {
-            return self.initialized(node, callee, (file, name), initializer, arguments);
+        if let Some(first) = self.initializer(&kind, file, name) {
+            return self.overloaded_initialized(node, callee, (file, name), first, arguments);
         }
         let item = Item::new(self.db, self.lowerer.package, file, name);
         let declaration = self.db.declaration(item).declaration.clone();

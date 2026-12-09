@@ -244,3 +244,31 @@ def build_raising_init_destructor():
         print(len(broken.tags))
     except Oops as e:
         print("caught", e.what)
+
+
+# site: build_overloads
+# Overloaded `__init__` and methods (decision 0086): the overload that takes the value moves it
+# in, and the one that takes a number builds without it.
+class Overloaded(Struct):
+    items: list[ITEM]
+
+    def __init__(self, first: Owned[ITEM]):
+        self.items = [first]
+
+    def __init__(self, count: f64):
+        self.items = []
+
+    def put(self: InOut[Self], item: Owned[ITEM]):
+        self.items.append(item)
+
+    def put(self: InOut[Self], count: f64):
+        self.items.append(make(2))
+
+
+def build_overloads():
+    held = Overloaded(make(1))
+    held.put(make(3))
+    held.put(1.0)
+    empty = Overloaded(0.0)
+    empty.put(make(4))
+    print(len(held.items), len(empty.items))

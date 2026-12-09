@@ -22,7 +22,8 @@ fn check(text: &str) -> String {
         .join("\n\n")
 }
 
-/// Two `__add__` for the same operand type, and a method that is no operator defined twice.
+/// Two `__add__` for the same operand type, and a method that is no operator defined twice
+/// with the same parameters: each pair could never be told apart (decision 0086).
 #[test]
 fn one_definition_per_operand_type() {
     let program = r"
@@ -47,7 +48,7 @@ def main():
 ";
     assert_eq!(
         check(program.strip_prefix('\n').unwrap_or(program)),
-        r"error: `V` defines `__add__` twice for a `V` operand
+        r"error: `V` defines `__add__` twice with the same parameter types
  --> main.byn:7:9
   |
 7 |     def __add__(self, other: V) -> V:
@@ -56,9 +57,9 @@ def main():
   |
 4 |     def __add__(self, other: V) -> V:
   |         ------- first here
-  = note: each definition of an operator method takes a different type of operand, so the compiler can pick one by it (record 0081)
+  = note: each definition of a method takes different parameter types, so the compiler can pick one by its arguments (decision 0086)
 
-error: `norm` is defined twice in `V`
+error: `V` defines `norm` twice with the same parameter types
   --> main.byn:13:9
    |
 13 |     def norm(self) -> f64:
@@ -67,7 +68,7 @@ error: `norm` is defined twice in `V`
    |
 10 |     def norm(self) -> f64:
    |         ---- first here
-   = note: only an operator method such as `__add__` may be defined more than once, once for each type of its other operand (record 0081)"
+   = note: each definition of a method takes different parameter types, so the compiler can pick one by its arguments (decision 0086)"
     );
 }
 
@@ -95,8 +96,8 @@ def main():
     assert_eq!(check(program.strip_prefix('\n').unwrap_or(program)), "");
 }
 
-/// Without an in-place method, `ws[pick()] -= w` would compute the index twice, and a method
-/// defined twice cannot be called by name yet.
+/// Without an in-place method, `ws[pick()] -= w` would compute the index twice. A method
+/// defined twice may be called by name, picked by its argument (decision 0086).
 #[test]
 fn fallback_on_a_computed_index_and_calls_by_name() {
     let program = r"
@@ -127,13 +128,6 @@ def main():
    |
 17 |     ws[pick()] -= W(1.0)
    |     ^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: the index would be computed twice; name it first, `i = ...`, or define the in-place method, such as `__iadd__` for `+=`
-
-error: calling `__sub__` by name is not built yet for a class that defines it more than once
-  --> main.byn:19:9
-   |
-19 |     h = ws[0].__sub__(1.0)
-   |         ^^^^^^^^^^^^^^^^^^ not built yet
-   = note: write the operator instead, which picks the method by its operand's type"
+   = note: the index would be computed twice; name it first, `i = ...`, or define the in-place method, such as `__iadd__` for `+=`"
     );
 }

@@ -102,6 +102,7 @@ mod operators;
 mod optional_arithmetic;
 mod optional_arrays;
 mod overload_headers;
+mod overloaded_methods;
 mod overloads;
 mod parallel;
 mod parallel_places;
