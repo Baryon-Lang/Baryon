@@ -12,6 +12,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).
+- Fixed: `T | None` where a call fixes `T` to a union with `None` among its members, as
+  `some(hit)` with `hit: Wall | Side | None`, is reported as not built yet, as an optional of
+  an optional is; a `None` inside failed `is None` and `== None` (roadmap 1.9.302).
 - Fixed: an `Array[T, 1]` made in a function bounded `[T: Copy]` when a call fixes `T` to a
   tuple or an optional, as `filled((1, 2.5), 3)`, is reported as not built yet. Written, an
   array of either is refused, and the optional one was not the array with missing values, so
