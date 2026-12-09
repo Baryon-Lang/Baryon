@@ -13,6 +13,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   binary search tree filled low, high, low, high, or that cycles through five or more struct
   types, is freed in a loop; it overflowed the stack from 100,000 to 300,000 links
   ([Structs](docs/reference/structs.md)).
+- Fixed: `match` on a `str` is an error that names `match` on `str` and points at the case;
+  the build stopped with a backend message that named neither
+  ([What builds today](docs/reference/status.md)).
 - Fixed: `a.mean()` of an `i64` or `u64` array adds the elements as `f64`s, as NumPy does;
   it added them in 64 bits, which wrapped in a release build and panicked in a debug one for
   nanosecond timestamps ([Array methods](docs/reference/array-methods.md#means-and-variances),
