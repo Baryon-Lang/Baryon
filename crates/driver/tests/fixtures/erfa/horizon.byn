@@ -1,0 +1,33 @@
+"""ERFA's tests of `hd2ae`, `hd2pa` (roadmap 3.31.2), for `erfa`.
+
+Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
+expected values and tolerances, translated by `generate_tranche_two.py`. A check that fails
+prints a line, as `t_erfa_c.c` does; `main` prints `done` at the end.
+"""
+
+from erfa import ErfaError, hd2ae, hd2pa
+
+from check import viv, vvd
+
+
+def t_hd2ae() -> Raises[None, ErfaError]:
+    h = 1.1
+    d = 1.2
+    p = 0.3
+    a, e = hd2ae(h, d, p)
+    vvd(a, 5.916889243730066194, 1e-13, "eraHd2ae", "a")
+    vvd(e, 0.4472186304990486228, 1e-14, "eraHd2ae", "e")
+
+
+def t_hd2pa() -> Raises[None, ErfaError]:
+    h = 1.1
+    d = 1.2
+    p = 0.3
+    q = hd2pa(h, d, p)
+    vvd(q, 1.906227428001995580, 1e-13, "eraHd2pa", "q")
+
+
+def main() -> Raises[None, ErfaError]:
+    t_hd2ae()
+    t_hd2pa()
+    print("done")

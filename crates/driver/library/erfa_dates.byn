@@ -1,0 +1,72 @@
+"""Calendar dates rounded for display for `erfa` (roadmap 3.31.2): `jdcalf`, ported from ERFA
+2.0.1 (`eraJdcalf`). The date conversions it builds on, `jd2cal` among them, are in tranche 1
+(row 3.31.1).
+
+`jd2cal` gives the fraction of the day as an `f64`; a table or a log wants it as a fixed number
+of decimal places, and rounding it alone can turn 0.99999 into 1.0000 on the wrong day.
+`jdcalf` rounds the fraction first and lets the rounding carry into the date.
+
+The arithmetic is ERFA's, line for line, and ERFA's own test values check it
+(`crates/driver/tests/build/erfa_tranche_two.rs`).
+
+ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
+IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
+`THIRD-PARTY-NOTICES.md`.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+"""
+
+from math import fabs, pow
+from erfa_calendar import jd2cal_status
+from erfa_common import ErfaError, dnint, failure
+
+
+def jdcalf(ndp: int, dj1: f64, dj2: f64) -> Raises[tuple[int, int, int, int], ErfaError]:
+    """The Gregorian date of the Julian date `dj1 + dj2`, with the fraction of the day rounded to
+    `ndp` decimal places, as ERFA's `eraJdcalf`: `(iy, im, id, f)`, where `f` counts units of
+    10^−ndp day. The rounding carries into the date, so a fraction that rounds up to a whole day
+    gives the next day and `f = 0`. An `ndp` outside 0 to 9 is taken as 0, where `pyerfa` warns
+    (cards 135 and 138).
+
+    # Errors
+
+    `ErfaError` for a Julian date before −68569.5 or after 10⁹, as `jd2cal`.
+
+    ```python
+    from erfa import ErfaError, jdcalf
+
+
+    def main() -> Raises[None, ErfaError]:
+        print(jdcalf(4, 2400000.5, 50123.9999))  # (1996, 2, 10, 9999)
+        print(jdcalf(3, 2400000.5, 50123.9999))  # (1996, 2, 11, 0)
+    ```
+    """
+    denom = pow(10.0, float(ndp)) if ndp >= 0 and ndp <= 9 else 1.0
+    # The date, big then small.
+    d1 = dj1
+    d2 = dj2
+    if fabs(dj1) < fabs(dj2):
+        d1 = dj2
+        d2 = dj1
+    # Realign to midnight, without rounding error.
+    d1 -= 0.5
+    # Separate the days from the fraction, as precisely as possible.
+    d = dnint(d1)
+    f1 = d1 - d
+    djd = d
+    d = dnint(d2)
+    f2 = d2 - d
+    djd += d
+    d = dnint(f1 + f2)
+    f = (f1 - d) + f2
+    if f < 0.0:
+        f += 1.0
+        d -= 1.0
+    djd += d
+    # Round the fraction, then realign to noon.
+    rf = dnint(f * denom) / denom
+    djd += 0.5
+    status, iy, im, id, fd = jd2cal_status(djd, rf)
+    if status != 0:
+        raise failure("jdcalf", "date out of range")
+    return (iy, im, id, int(dnint(fd * denom)))

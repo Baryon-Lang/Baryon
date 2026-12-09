@@ -1,0 +1,165 @@
+"""ERFA's tests of `fk52h`, `h2fk5`, `g2icrs`, `icrs2g`, `fk425`, `fk45z`, `fk524`, `fk54z`,
+`fk5hip`, `fk5hz`, `hfk5z` (roadmap 3.31.2), for `erfa`.
+
+Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
+expected values and tolerances, translated by `generate_tranche_two.py`. A check that fails
+prints a line, as `t_erfa_c.c` does; `main` prints `done` at the end.
+"""
+
+from erfa import ErfaError, fk425, fk45z, fk52h, fk524, fk54z, fk5hip, fk5hz, g2icrs, h2fk5, hfk5z
+from erfa import icrs2g
+
+from check import viv, vvd
+
+
+def t_fk52h() -> Raises[None, ErfaError]:
+    r5 = 1.76779433
+    d5 = -0.2917517103
+    dr5 = -1.91851572e-7
+    dd5 = -5.8468475e-6
+    px5 = 0.379210
+    rv5 = -7.6
+    rh, dh, drh, ddh, pxh, rvh = fk52h(r5, d5, dr5, dd5, px5, rv5)
+    vvd(rh, 1.767794226299947632, 1e-14, "eraFk52h", "ra")
+    vvd(dh, -0.2917516070530391757, 1e-14, "eraFk52h", "dec")
+    vvd(drh, -0.1961874125605721270e-6, 1e-19, "eraFk52h", "dr5")
+    vvd(ddh, -0.58459905176693911e-5, 1e-19, "eraFk52h", "dd5")
+    vvd(pxh, 0.37921, 1e-14, "eraFk52h", "px")
+    vvd(rvh, -7.6000000940000254, 1e-11, "eraFk52h", "rv")
+
+
+def t_h2fk5() -> Raises[None, ErfaError]:
+    rh = 1.767794352
+    dh = -0.2917512594
+    drh = -2.76413026e-6
+    ddh = -5.92994449e-6
+    pxh = 0.379210
+    rvh = -7.6
+    r5, d5, dr5, dd5, px5, rv5 = h2fk5(rh, dh, drh, ddh, pxh, rvh)
+    vvd(r5, 1.767794455700065506, 1e-13, "eraH2fk5", "ra")
+    vvd(d5, -0.2917513626469638890, 1e-13, "eraH2fk5", "dec")
+    vvd(dr5, -0.27597945024511204e-5, 1e-18, "eraH2fk5", "dr5")
+    vvd(dd5, -0.59308014093262838e-5, 1e-18, "eraH2fk5", "dd5")
+    vvd(px5, 0.37921, 1e-13, "eraH2fk5", "px")
+    vvd(rv5, -7.6000001309071126, 1e-11, "eraH2fk5", "rv")
+
+
+def t_g2icrs() -> Raises[None, ErfaError]:
+    dl = 5.5850536063818546461558105
+    db = -0.7853981633974483096156608
+    dr, dd = g2icrs(dl, db)
+    vvd(dr, 5.9338074302227188048671, 1e-14, "eraG2icrs", "R")
+    vvd(dd, -1.1784870613579944551541, 1e-14, "eraG2icrs", "D")
+
+
+def t_icrs2g() -> Raises[None, ErfaError]:
+    dr = 5.9338074302227188048671087
+    dd = -1.1784870613579944551540570
+    dl, db = icrs2g(dr, dd)
+    vvd(dl, 5.5850536063818546461558, 1e-14, "eraIcrs2g", "L")
+    vvd(db, -0.7853981633974483096157, 1e-14, "eraIcrs2g", "B")
+
+
+def t_fk425() -> Raises[None, ErfaError]:
+    r1950 = 0.07626899753879587532
+    d1950 = -1.137405378399605780
+    dr1950 = 0.1973749217849087460e-4
+    dd1950 = 0.5659714913272723189e-5
+    p1950 = 0.134
+    v1950 = 8.7
+    r2000, d2000, dr2000, dd2000, p2000, v2000 = fk425(
+        r1950, d1950, dr1950, dd1950, p1950, v1950
+    )
+    vvd(r2000, 0.08757989933556446040, 1e-14, "eraFk425", "r2000")
+    vvd(d2000, -1.132279113042091895, 1e-12, "eraFk425", "d2000")
+    vvd(dr2000, 0.1953670614474396139e-4, 1e-17, "eraFk425", "dr2000")
+    vvd(dd2000, 0.5637686678659640164e-5, 1e-18, "eraFk425", "dd2000")
+    vvd(p2000, 0.1339919950582767871, 1e-13, "eraFk425", "p2000")
+    vvd(v2000, 8.736999669183529069, 1e-12, "eraFk425", "v2000")
+
+
+def t_fk45z() -> Raises[None, ErfaError]:
+    r1950 = 0.01602284975382960982
+    d1950 = -0.1164347929099906024
+    bepoch = 1954.677617625256806
+    r2000, d2000 = fk45z(r1950, d1950, bepoch)
+    vvd(r2000, 0.02719295911606862303, 1e-15, "eraFk45z", "r2000")
+    vvd(d2000, -0.1115766001565926892, 1e-13, "eraFk45z", "d2000")
+
+
+def t_fk524() -> Raises[None, ErfaError]:
+    r2000 = 0.8723503576487275595
+    d2000 = -0.7517076365138887672
+    dr2000 = 0.2019447755430472323e-4
+    dd2000 = 0.3541563940505160433e-5
+    p2000 = 0.1559
+    v2000 = 86.87
+    r1950, d1950, dr1950, dd1950, p1950, v1950 = fk524(
+        r2000, d2000, dr2000, dd2000, p2000, v2000
+    )
+    vvd(r1950, 0.8636359659799603487, 1e-13, "eraFk524", "r1950")
+    vvd(d1950, -0.7550281733160843059, 1e-13, "eraFk524", "d1950")
+    vvd(dr1950, 0.2023628192747172486e-4, 1e-17, "eraFk524", "dr1950")
+    vvd(dd1950, 0.3624459754935334718e-5, 1e-18, "eraFk524", "dd1950")
+    vvd(p1950, 0.1560079963299390241, 1e-13, "eraFk524", "p1950")
+    vvd(v1950, 86.79606353469163751, 1e-11, "eraFk524", "v1950")
+
+
+def t_fk54z() -> Raises[None, ErfaError]:
+    r2000 = 0.02719026625066316119
+    d2000 = -0.1115815170738754813
+    bepoch = 1954.677308160316374
+    r1950, d1950, dr1950, dd1950 = fk54z(r2000, d2000, bepoch)
+    vvd(r1950, 0.01602015588390065476, 1e-14, "eraFk54z", "r1950")
+    vvd(d1950, -0.1164397101110765346, 1e-13, "eraFk54z", "d1950")
+    vvd(dr1950, -0.1175712648471090704e-7, 1e-20, "eraFk54z", "dr1950")
+    vvd(dd1950, 0.2108109051316431056e-7, 1e-20, "eraFk54z", "dd1950")
+
+
+def t_fk5hip() -> Raises[None, ErfaError]:
+    r5h, s5h = fk5hip()
+    vvd(r5h[0, 0], 0.9999999999999928638, 1e-14, "eraFk5hip", "11")
+    vvd(r5h[0, 1], 0.1110223351022919694e-6, 1e-17, "eraFk5hip", "12")
+    vvd(r5h[0, 2], 0.4411803962536558154e-7, 1e-17, "eraFk5hip", "13")
+    vvd(r5h[1, 0], -0.1110223308458746430e-6, 1e-17, "eraFk5hip", "21")
+    vvd(r5h[1, 1], 0.9999999999999891830, 1e-14, "eraFk5hip", "22")
+    vvd(r5h[1, 2], -0.9647792498984142358e-7, 1e-17, "eraFk5hip", "23")
+    vvd(r5h[2, 0], -0.4411805033656962252e-7, 1e-17, "eraFk5hip", "31")
+    vvd(r5h[2, 1], 0.9647792009175314354e-7, 1e-17, "eraFk5hip", "32")
+    vvd(r5h[2, 2], 0.9999999999999943728, 1e-14, "eraFk5hip", "33")
+    vvd(s5h[0], -0.1454441043328607981e-8, 1e-17, "eraFk5hip", "s1")
+    vvd(s5h[1], 0.2908882086657215962e-8, 1e-17, "eraFk5hip", "s2")
+    vvd(s5h[2], 0.3393695767766751955e-8, 1e-17, "eraFk5hip", "s3")
+
+
+def t_fk5hz() -> Raises[None, ErfaError]:
+    r5 = 1.76779433
+    d5 = -0.2917517103
+    rh, dh = fk5hz(r5, d5, 2400000.5, 54479.0)
+    vvd(rh, 1.767794191464423978, 1e-12, "eraFk5hz", "ra")
+    vvd(dh, -0.2917516001679884419, 1e-12, "eraFk5hz", "dec")
+
+
+def t_hfk5z() -> Raises[None, ErfaError]:
+    rh = 1.767794352
+    dh = -0.2917512594
+    r5, d5, dr5, dd5 = hfk5z(rh, dh, 2400000.5, 54479.0)
+    vvd(r5, 1.767794490535581026, 1e-13, "eraHfk5z", "ra")
+    vvd(d5, -0.2917513695320114258, 1e-14, "eraHfk5z", "dec")
+    vvd(dr5, 0.4335890983539243029e-8, 1e-22, "eraHfk5z", "dr5")
+    vvd(dd5, -0.8569648841237745902e-9, 1e-23, "eraHfk5z", "dd5")
+
+
+def main() -> Raises[None, ErfaError]:
+    t_fk52h()
+    t_h2fk5()
+    t_g2icrs()
+    t_icrs2g()
+    t_fk425()
+    t_fk45z()
+    t_fk524()
+    t_fk54z()
+    t_fk5hip()
+    t_fk5hz()
+    t_hfk5z()
+    print("done")

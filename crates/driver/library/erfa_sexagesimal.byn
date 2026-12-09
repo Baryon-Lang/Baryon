@@ -1,0 +1,112 @@
+"""Angles in sexagesimal units for `erfa` (roadmap 3.31.2): `a2af`, `a2tf`, `af2a`, `tf2a` and
+`tf2d`, ported from ERFA 2.0.1. Their partner `d2tf`, which the others build on, is in tranche 1
+(row 3.31.1).
+
+Astronomers write an angle as degrees, arcminutes and arcseconds (45° 13′ 27.2″) or, for right
+ascension and hour angle, as hours, minutes and seconds of time (4h 58m 20.2s), where 24 hours
+are a full turn. These functions turn radians into those parts, rounded to a number of decimal
+places of a second, and the parts back into radians or days. A sign travels apart from the
+parts, so that −0° 30′ keeps its sign.
+
+The arithmetic is ERFA's, line for line, and ERFA's own test values check it
+(`crates/driver/tests/build/erfa_tranche_two.rs`).
+
+ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
+IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
+`THIRD-PARTY-NOTICES.md`.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+"""
+
+from math import fabs
+from erfa_common import D2PI, DAS2R, DAYSEC, DS2R
+from erfa_vector import d2tf
+
+
+def a2af(ndp: int, angle: f64) -> tuple[str, tuple[int, int, int, int]]:
+    """The angle `angle`, in radians, as a sign and degrees, arcminutes, arcseconds and fraction,
+    as ERFA's `eraA2af`: `("+", (d, m, s, f))` or `("-", ...)`, rounded to `ndp` decimal places
+    of an arcsecond, so `f` counts units of 10^−ndp″. A negative `ndp` rounds to coarser units,
+    as `d2tf` describes. The degrees are not reduced: 2π gives 360°, and more gives more.
+
+    ```python
+    from erfa import a2af
+
+
+    def main():
+        sign, (d, m, s, f) = a2af(4, 2.345)
+        print(f"{sign}{d}° {m}′ {s}.{f:04d}″")  # +134° 21′ 30.9706″
+    ```
+    """
+    # Hours to degrees times radians to turns, then days to hours, minutes and seconds.
+    return d2tf(ndp, angle * (15.0 / D2PI))
+
+
+def a2tf(ndp: int, angle: f64) -> tuple[str, tuple[int, int, int, int]]:
+    """The angle `angle`, in radians, as a sign and hours, minutes, seconds and fraction of time,
+    as ERFA's `eraA2tf`: `("+", (h, m, s, f))` or `("-", ...)`, rounded to `ndp` decimal places
+    of a second. The hours are not reduced: 2π gives 24 hours.
+
+    ```python
+    from erfa import a2tf
+
+
+    def main():
+        sign, (h, m, s, f) = a2tf(4, -3.01234)
+        print(f"{sign}{h}h {m}m {s}.{f:04d}s")  # -11h 30m 22.6484s
+    ```
+    """
+    return d2tf(ndp, angle / D2PI)
+
+
+def af2a(s: str, ideg: int, iamin: int, asec: f64) -> f64:
+    """The angle in radians of the sign `s` and the degrees, arcminutes and arcseconds `ideg`,
+    `iamin` and `asec`, as ERFA's `eraAf2a`. The sign is negative when `s` is `"-"` and
+    positive for anything else; the signs of the three parts are ignored. Parts out of range
+    (degrees outside 0 to 359, arcminutes outside 0 to 59, arcseconds outside 0 up to 60) still
+    give the angle they add up to, where ERFA returns a warning status with it (cards 135 and
+    138).
+
+    ```python
+    from erfa import af2a
+
+
+    def main():
+        print(f"{af2a('-', 45, 13, 27.2):.12f}")  # -0.789311579431
+    ```
+    """
+    sign = -1.0 if s == "-" else 1.0
+    return sign * (60.0 * (60.0 * float(abs(ideg)) + float(abs(iamin))) + fabs(asec)) * DAS2R
+
+
+def tf2a(s: str, ihour: int, imin: int, sec: f64) -> f64:
+    """The angle in radians of the sign `s` and the hours, minutes and seconds of time `ihour`,
+    `imin` and `sec`, as ERFA's `eraTf2a`; 24 hours are 2π. The sign and the parts out of range
+    behave as in `af2a`, with the hours from 0 to 23.
+
+    ```python
+    from erfa import tf2a
+
+
+    def main():
+        print(f"{tf2a('+', 4, 58, 20.2):.12f}")  # 1.301739278190
+    ```
+    """
+    sign = -1.0 if s == "-" else 1.0
+    return sign * (60.0 * (60.0 * float(abs(ihour)) + float(abs(imin))) + fabs(sec)) * DS2R
+
+
+def tf2d(s: str, ihour: int, imin: int, sec: f64) -> f64:
+    """The interval in days of the sign `s` and the hours, minutes and seconds `ihour`, `imin`
+    and `sec`, as ERFA's `eraTf2d`. The sign and the parts out of range behave as in `tf2a`.
+
+    ```python
+    from erfa import tf2d
+
+
+    def main():
+        print(f"{tf2d(' ', 23, 55, 10.9):.12f}")  # 0.996653935185
+    ```
+    """
+    sign = -1.0 if s == "-" else 1.0
+    return sign * (60.0 * (60.0 * float(abs(ihour)) + float(abs(imin))) + fabs(sec)) / DAYSEC

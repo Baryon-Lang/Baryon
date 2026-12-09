@@ -1,0 +1,145 @@
+"""The celestial-to-terrestrial matrices of IAU 2000 and 2006 for `erfa` (roadmap 3.31.2),
+ported from ERFA 2.0.1: CIO-based (`c2t00a`, `c2t00b`, `c2t06a`, `c2txy`) and equinox-based
+(`c2teqx`, `c2tpe`). Tranche 1 (row 3.31.1) holds the parts they assemble: `era00`, `sp00`,
+`pom00` and `c2tcio`.
+
+A celestial-to-terrestrial matrix takes a GCRS direction to the ITRS, the frame fixed to the
+Earth's crust, at an instant given by a UT1 date (the Earth's rotation) and a TT date
+(precession and nutation), with the pole coordinates `xp` and `yp` of the IERS for polar
+motion. The CIO-based routines rotate by the Earth rotation angle from the CIO; the
+equinox-based ones by the Greenwich apparent sidereal time from the equinox. Both give the same
+matrix to the accuracy of the models.
+
+Angles are in radians. The arithmetic is ERFA's, line for line, and ERFA's own test values
+check it (`crates/driver/tests/build/erfa_tranche_two.rs`).
+
+ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
+IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
+`THIRD-PARTY-NOTICES.md`.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+"""
+
+from erfa_cio import c2i00a, c2i00b, c2ixy
+from erfa_common import Mat3
+from erfa_iau2000 import pn00
+from erfa_rotation import c2i06a, c2tcio, era00, pom00, sp00
+from erfa_sidereal import ee00, gmst00
+from erfa_vector import rxr, rz
+
+
+def c2t00a(tta: f64, ttb: f64, uta: f64, utb: f64, xp: f64, yp: f64) -> Mat3:
+    """The celestial-to-terrestrial matrix, GCRS to ITRS, of IAU 2000A, CIO-based, at the TT
+    date `tta + ttb` and the UT1 date `uta + utb`, with the pole coordinates `xp` and `yp`, as
+    ERFA's `eraC2t00a`.
+
+    ```python
+    from erfa import c2t00a
+
+
+    def main():
+        rc2t = c2t00a(2400000.5, 53736.0, 2400000.5, 53736.0, 2.55060238e-7, 1.860359247e-6)
+        print(f"{rc2t[0, 0]:.12f}")  # -0.181033212831
+    ```
+    """
+    rc2i = c2i00a(tta, ttb)
+    era = era00(uta, utb)
+    sp = sp00(tta, ttb)
+    return c2tcio(rc2i, era, pom00(xp, yp, sp))
+
+
+def c2t00b(tta: f64, ttb: f64, uta: f64, utb: f64, xp: f64, yp: f64) -> Mat3:
+    """`c2t00a` with IAU 2000B and the TIO locator s′ taken as 0, as ERFA's `eraC2t00b`.
+
+    ```python
+    from erfa import c2t00b
+
+
+    def main():
+        rc2t = c2t00b(2400000.5, 53736.0, 2400000.5, 53736.0, 2.55060238e-7, 1.860359247e-6)
+        print(f"{rc2t[0, 0]:.12f}")  # -0.181033212844
+    ```
+    """
+    rc2i = c2i00b(tta, ttb)
+    era = era00(uta, utb)
+    return c2tcio(rc2i, era, pom00(xp, yp, 0.0))
+
+
+def c2t06a(tta: f64, ttb: f64, uta: f64, utb: f64, xp: f64, yp: f64) -> Mat3:
+    """The celestial-to-terrestrial matrix, GCRS to ITRS, of IAU 2006/2000A, CIO-based, as
+    ERFA's `eraC2t06a`; the arguments are those of `c2t00a`.
+
+    ```python
+    from erfa import c2t06a
+
+
+    def main():
+        rc2t = c2t06a(2400000.5, 53736.0, 2400000.5, 53736.0, 2.55060238e-7, 1.860359247e-6)
+        print(f"{rc2t[0, 0]:.12f}")  # -0.181033212831
+    ```
+    """
+    rc2i = c2i06a(tta, ttb)
+    era = era00(uta, utb)
+    sp = sp00(tta, ttb)
+    return c2tcio(rc2i, era, pom00(xp, yp, sp))
+
+
+def c2txy(tta: f64, ttb: f64, uta: f64, utb: f64, x: f64, y: f64, xp: f64, yp: f64) -> Mat3:
+    """The celestial-to-terrestrial matrix, GCRS to ITRS, CIO-based, from CIP coordinates `x`
+    and `y` the caller gives, such as the IERS's observed ones, as ERFA's `eraC2txy`; s comes
+    from `s00`.
+
+    ```python
+    from erfa import c2txy
+
+
+    def main():
+        rc2t = c2txy(2400000.5, 53736.0, 2400000.5, 53736.0, 0.5791308486706011000e-3,
+                     0.4020579816732961219e-4, 2.55060238e-7, 1.860359247e-6)
+        print(f"{rc2t[0, 0]:.12f}")  # -0.181033212831
+    ```
+    """
+    rc2i = c2ixy(tta, ttb, x, y)
+    era = era00(uta, utb)
+    sp = sp00(tta, ttb)
+    return c2tcio(rc2i, era, pom00(xp, yp, sp))
+
+
+def c2teqx(rbpn: Mat3, gst: f64, rpom: Mat3) -> Mat3:
+    """The celestial-to-terrestrial matrix, equinox-based, from a bias-precession-nutation
+    matrix `rbpn`, the Greenwich apparent sidereal time `gst` and a polar motion matrix
+    `rpom`, as ERFA's `eraC2teqx`: `rpom` times R_z(gst) times `rbpn`.
+
+    ```python
+    from erfa import c2teqx, ir
+
+
+    def main():
+        print(f"{c2teqx(ir(), 1.0, ir())[0, 1]:.12f}")  # 0.841470984808
+    ```
+    """
+    return rxr(rpom, rz(gst, rbpn))
+
+
+def c2tpe(
+    tta: f64, ttb: f64, uta: f64, utb: f64, dpsi: f64, deps: f64, xp: f64, yp: f64
+) -> Mat3:
+    """The celestial-to-terrestrial matrix, equinox-based, of IAU 2000 for a nutation
+    `(dpsi, deps)` the caller gives, as ERFA's `eraC2tpe`; the other arguments are those of
+    `c2t00a`.
+
+    ```python
+    from erfa import c2tpe
+
+
+    def main():
+        rc2t = c2tpe(2400000.5, 53736.0, 2400000.5, 53736.0, -0.9630909107115582393e-5,
+                     0.4090789763356509900, 2.55060238e-7, 1.860359247e-6)
+        print(f"{rc2t[0, 0]:.12f}")  # -0.181367799576
+    ```
+    """
+    epsa, rb, rp, rbp, rn, rbpn = pn00(tta, ttb, dpsi, deps)
+    gmst = gmst00(uta, utb, tta, ttb)
+    ee = ee00(tta, ttb, epsa, dpsi)
+    sp = sp00(tta, ttb)
+    return c2teqx(rbpn, gmst + ee, pom00(xp, yp, sp))

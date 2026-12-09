@@ -13,6 +13,26 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   precession, nutation, astrometry, star motion, the Earth and Moon ephemerides and geodetic
   conversions, with `pyerfa`'s names; the 123 routines AstroPy's time and coordinate code needs
   pass ERFA's own tests ([Fundamental astronomy](docs/reference/erfa.md), roadmap 3.31.1).
+- Added: 124 more routines of the `erfa` module, ported from ERFA 2.0.1 with `pyerfa`'s names and
+  checked against ERFA's own tests: the gnomonic projections `tpxes`, `tpxev`, `tpsts`, `tpstv`,
+  `tpors` and `tporv`, `hd2ae` and the parallactic angle `hd2pa`, the Galactic, FK4, FK5 and
+  Hipparcos conversions `icrs2g`, `g2icrs`, `fk425`, `fk524`, `fk45z`, `fk54z`, `fk5hip`, `fk52h`,
+  `h2fk5`, `fk5hz` and `hfk5z`, the long-term precession routines `ltpecl`, `ltpequ`, `ltp`, `ltpb`,
+  `ltecm`, `lteqec` and `lteceq`, the IAU 1976 and 1980 models `prec76`, `pmat76`, `nut80`, `numat`,
+  `nutm80`, `pnm80`, `eqeq94`, `gmst82` and `gst94`, the IAU 2000 models `bi00`, `pr00`, `bp00`,
+  `pmat00`, `nut00b`, `pn00`, `pn00a`, `pn00b`, `pnm00a`, `pnm00b`, `num00a` and `num00b`, the IAU
+  2006 routines `pn06`, `pn06a`, `num06a`, `fw2xy`, `pb06` and `p06e`, the star places `apcg13`,
+  `apcs13`, `apio13`, `aper`, `aper13`, `atciq`, `atccq`, `atci13`, `atic13`, `atcc13`, `atco13`,
+  `atio13`, `atoc13` and `atoi13`, light deflection by several bodies `ldn`, `atciqn` and `aticqn`
+  with the body record `LdBody`, the mean longitude of Neptune `fane03`, the Earth rotation routines
+  of IAU 2000 and 2006 `s00`, `s00a`, `s00b`, `s06a`, `xys00a`, `xys00b`, `xys06a`, `xy06`, `c2ixy`,
+  `c2ibpn`, `c2i00a`, `c2i00b`, `eo06a`, `eect00`, `ee00`, `ee00a`, `ee00b`, `ee06a`, `gmst00`,
+  `gst00a`, `gst00b`, `c2t00a`, `c2t00b`, `c2t06a`, `c2txy`, `c2teqx` and `c2tpe`, the IAU 2006
+  ecliptic routines `eqec06` and `eceq06`, the sexagesimal angles `a2af`, `a2tf`, `af2a`, `tf2a` and
+  `tf2d`, `jdcalf`, the approximate planets `plan94`, and the vector helpers `cpv`, `zpv`, `zr`,
+  `p2pv`, `pv2p`, `p2s`, `s2p`, `pap`, `pas`, `pvdpv`, `pvxpv`, `pvm`, `pvup`, `sxpv`, `s2xpv`,
+  `rv2m` and `rm2v`. A solution of `tpors` or `tporv` that ERFA marks as not useful is NaN ([More of
+  ERFA](docs/reference/erfa-further-routines.md), roadmap 3.31.2).
 - Fixed: an `Array[T, 1]` made in a function bounded `[T: Copy]` when a call fixes `T` to a
   tuple or an optional, as `filled((1, 2.5), 3)`, is reported as not built yet. Written, an
   array of either is refused, and the optional one was not the array with missing values, so
