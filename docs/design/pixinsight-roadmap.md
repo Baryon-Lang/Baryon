@@ -54,7 +54,7 @@ expert weeks, about 45 to a person-year.
   (MultiscaleGradientCorrection on the MARS database). Each has a published alternative, listed
   under [Unpublished and restricted](#unpublished-and-restricted).
 - **Four questions are the chief designer's** (see
-  [Open questions](#open-questions-for-the-chief-designer); the first is answered):
+  [Open questions](#open-questions-for-the-chief-designer); the first two are answered):
   the library's names, the machine-learning tools, star catalogue data under a non-commercial
   licence, and validating against PixInsight's own output.
 
@@ -356,10 +356,10 @@ The plan assumes the recommended option of each; none blocks this plan's pull re
    the third-party tool names are trademarks, and descriptive names read better in code; the
    transition table serves users who search by process name. The module name itself goes with
    D.37.
-2. **Machine-learning tools.** Recommended: classical published methods now, and an open learned
-   denoiser, deconvolver and star remover later on the deep learning library (4.4), trained on
-   data with a known licence. Not recommended: leaving them out for good, which drops tools most
-   users now run; or calling RC Astro's binaries, which is interop with closed software.
+2. **Machine-learning tools. Answered by the chief designer on 2026-12-09:** classical published
+   methods now (4.9.18, 4.9.19, 4.9.20), and an open learned denoiser, deconvolver and star
+   remover later on the deep learning library (4.4), trained on data with a known licence.
+   Calling RC Astro's binaries is not planned: it would be interop with closed software.
 3. **Star catalogue data.** Plate solving and spectrophotometric colour calibration need Gaia
    DR3, which ESA distributes under CC BY-NC 3.0 IGO, a non-commercial licence. Recommended: do
    not carry Gaia in the repository or release; the library reads catalogue files the user
