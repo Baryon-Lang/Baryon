@@ -48,3 +48,35 @@ def main():
         ],
     )
 }
+
+/// `ber`, `bei`, `berp` and `beip` overflow with the signs of cos and sin of x/√2 ∓ π/8 at any
+/// x (roadmap 1.9.269). From about 7e15 the phase, carried as two `f64`s, no longer gave the
+/// cosine's sign, so `ber(1e18)` was +∞; it is now reduced exactly. Signs from mpmath at 800
+/// digits.
+#[test]
+fn kelvin_overflow_signs_at_huge_x() -> io::Result<()> {
+    let program = "\
+from special import bei, beip, ber, berp
+
+
+def main():
+    for x in [7e15, 1e18, 1e19, 1e300, 1.7976931348623157e308]:
+        print(ber(x))
+        print(bei(x))
+        print(berp(x))
+        print(beip(x))
+";
+    let up = (f64::INFINITY, 0.0);
+    let down = (f64::NEG_INFINITY, 0.0);
+    matches(
+        "special-rescan2-kelvin",
+        program,
+        &[
+            down, down, up, down, // 7e15
+            down, down, up, down, // 1e18
+            up, down, up, up, // 1e19
+            up, down, up, down, // 1e300
+            up, down, up, up, // the largest f64
+        ],
+    )
+}
