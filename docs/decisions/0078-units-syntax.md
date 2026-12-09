@@ -11,8 +11,8 @@ compile time and erased to plain numbers first (row 3.35), with a run-time unit 
 from files after (row 4.2.3). It left open how a unit is written, in a type and on a value, and
 how units combine and convert. That is question D.36. The AstroBaryon 0.5.0 prototype builds
 units first (the chief designer, 2026-12-08, question 2 of the
-[0.5.0 plan](../design/astrobaryon-0.5.0-plan.md#q2-units-before-the-time-and-coordinate-apis)), so every time and coordinate
-API waits on this answer.
+[0.5.0 plan](../design/astrobaryon-0.5.0-plan.md#q2-units-before-the-time-and-coordinate-apis)),
+so every time and coordinate API waits on this answer.
 
 Four things bear on it:
 
