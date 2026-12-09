@@ -25,6 +25,7 @@ macro_rules! library {
 pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "arrays",
     "artist",
+    "astrobaryon.utils.iers",
     "astrobaryon_config",
     "axis",
     "backend_agg",
@@ -80,7 +81,6 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "h5by_lines",
     "h5by_writing",
     "image",
-    "iers",
     "iers_finals",
     "integrate",
     "integrate_chebyshev",

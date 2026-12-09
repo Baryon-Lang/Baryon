@@ -99,7 +99,7 @@ chapter, which features `baryon build` compiles into a working program and which
 
 | Chapter | What it defines |
 | --- | --- |
-| [Earth orientation data: `iers`](earth-orientation.md) | UT1-UTC and polar motion from the IERS `finals2000A` table the release carries or a newer file, as AstroPy's `IERS_A` gives them, and the error for a time past the table's end |
+| [Earth orientation data: `astrobaryon.utils.iers`](earth-orientation.md) | UT1-UTC and polar motion from the IERS `finals2000A` table the release carries or a newer file, as AstroPy's `IERS_A` gives them, and the error for a time past the table's end |
 | [AstroBaryon's settings file](astrobaryon-settings.md) | Where the settings file is, its sections and keys for the Earth orientation table and the star catalogs, and how settings in code take precedence |
 
 ### Python, the tool and the compiler

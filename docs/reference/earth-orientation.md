@@ -1,4 +1,4 @@
-# Earth orientation data: `iers`
+# Earth orientation data: `astrobaryon.utils.iers`
 
 [What builds today](status.md#astronomy) says which parts of this page the compiler builds into
 programs yet.
@@ -15,8 +15,8 @@ into one seen from a place on the ground, needs them:
 Both are measured, not computed, so they come from a table. The International Earth Rotation and
 Reference Systems Service (IERS) publishes them in its Rapid Service file `finals2000A`: one line a
 day since 1973, with the final values of IERS Bulletin B, the rapid values of Bulletin A, and
-Bulletin A's predictions for about a year ahead. The `iers` module reads it, with the names of
-AstroPy's `astropy.utils.iers`
+Bulletin A's predictions for about a year ahead. The `astrobaryon.utils.iers` module reads it,
+with the names of AstroPy's `astropy.utils.iers`
 ([decision 0039](../decisions/0039-astrobaryon-keeps-astropy-names.md); roadmap 4.2.2.1). It is
 the first part of AstroBaryon, the astronomy library
 ([decision 0061](../decisions/0061-astrobaryon-ships-with-baryon.md)); time scales (4.2.2.2) and
@@ -29,7 +29,7 @@ Every release carries a copy of `finals2000A`, refreshed before each tag, so a p
 offline:
 
 ```python
-from iers import IERS_A, IERSRangeError
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
 
 
 def main() -> Raises[None, IERSRangeError]:
@@ -64,7 +64,7 @@ Download `finals2000A.all` from the U.S. Naval Observatory,
 <https://maia.usno.navy.mil/ser7/finals2000A.all>, and read it with `IERS_A.read(path)`:
 
 ```python
-from iers import IERS_A
+from astrobaryon.utils.iers import IERS_A
 
 
 def table(path: str) -> Raises[IERS_A, OSError | ValueError]:
@@ -86,7 +86,7 @@ release's table, with that section's `iers_degraded_accuracy`. With no settings 
 table it gets rather than calling it for each time it converts:
 
 ```python
-from iers import IERS_A, earth_orientation_table
+from astrobaryon.utils.iers import IERS_A, earth_orientation_table
 
 
 def default_table() -> Raises[IERS_A, OSError | ValueError]:
@@ -134,7 +134,7 @@ A program that accepts reduced accuracy sets the table's `iers_degraded_accuracy
 AstroPy's setting of the same name:
 
 ```python
-from iers import IERS_A, IERSRangeError
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
 
 
 def far_future_ut1_utc(jd1: f64, jd2: f64) -> Raises[f64, IERSRangeError]:
@@ -152,7 +152,7 @@ few tenths of an arcsecond. Any other value raises, as `"error"`, the default, d
 
 | AstroPy | Baryon | Note |
 | --- | --- | --- |
-| `from astropy.utils import iers` | `import iers` | The module's name is a placeholder until AstroBaryon's package skeleton (roadmap 4.2.13) names its modules |
+| `from astropy.utils import iers` | `from astrobaryon.utils.iers import IERS_A` | AstroBaryon's modules sit under `astrobaryon`, in AstroPy's places (the chief designer, card 144, 2026-12-09) |
 | `iers.earth_orientation_table.get()` | `earth_orientation_table()` | Reads the settings file on each call; AstroPy keeps one table for the session |
 | `iers.IERS_A.open()` | `IERS_A.open()` | The release's table; AstroPy's default table also substitutes the IERS EOP C04 values for past days |
 | `iers.IERS_A.open(path)` | `IERS_A.read(path)` | `read` as in AstroPy; Baryon reads the file every call, where AstroPy's `open` keeps the first table it read |

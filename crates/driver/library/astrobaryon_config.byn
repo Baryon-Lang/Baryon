@@ -1,10 +1,10 @@
 """AstroBaryon's settings file, read for the modules that take their defaults from it (roadmap
 4.2.13.1).
 
-It is internal to the standard library: `iers` and `coordinates` read it, and a program cannot
-import it. A program that never asks for configured defaults never reads the file, and nothing
-read is kept between calls: each call that wants the file's settings reads it again, as
-decision 0080 has `from_name` do, so no state is global (CONTRIBUTING rule 1).
+It is internal to the standard library: `astrobaryon.utils.iers` and `astrobaryon.coordinates` read
+it, and a program cannot import it. A program that never asks for configured defaults never reads
+the file, and nothing read is kept between calls: each call that wants the file's settings reads it
+again, as decision 0080 has `from_name` do, so no state is global (CONTRIBUTING rule 1).
 
 The file is INI text, the form AstroPy's own `astropy.cfg` takes, with AstroPy's section and key
 names where AstroPy has the setting (the chief designer, 2026-12-08):

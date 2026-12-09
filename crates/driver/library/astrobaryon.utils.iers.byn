@@ -1,5 +1,5 @@
-"""The `iers` module: Earth orientation data, UT1-UTC and polar motion, as AstroPy's
-`astropy.utils.iers` gives them (roadmap 4.2.2.1).
+"""The `astrobaryon.utils.iers` module: Earth orientation data, UT1-UTC and polar motion, as
+AstroPy's `astropy.utils.iers` gives them (roadmap 4.2.2.1).
 
 Converting a time to UT1, or a position to a frame fixed to the Earth such as `AltAz`, needs how
 far the Earth's rotation has drifted from UTC (UT1-UTC, in seconds) and where its rotation pole

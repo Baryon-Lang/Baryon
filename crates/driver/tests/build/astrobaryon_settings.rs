@@ -1,7 +1,7 @@
-//! `AstroBaryon`'s settings file (roadmap 4.2.13.1), built and run: where `iers` finds it, the
-//! defaults `earth_orientation_table()` takes from it, and the error for each kind of line the
-//! reader refuses, each naming the file and the line. The program runs once per case with the
-//! environment it would meet, so no test reads or writes the real user folder.
+//! `AstroBaryon`'s settings file (roadmap 4.2.13.1), built and run: where `astrobaryon.utils.iers`
+//! finds it, the defaults `earth_orientation_table()` takes from it, and the error for each kind of
+//! line the reader refuses, each naming the file and the line. The program runs once per case with
+//! the environment it would meet, so no test reads or writes the real user folder.
 
 use super::{baryon_build, package, stderr};
 use std::fs;
@@ -11,7 +11,7 @@ use std::process::Command;
 
 /// A program that prints where its default table comes from, its setting, and UT1-UTC long
 /// past the release's table, or the message of the error it meets.
-const PROGRAM: &str = r#"from iers import IERSRangeError, earth_orientation_table
+const PROGRAM: &str = r#"from astrobaryon.utils.iers import IERSRangeError, earth_orientation_table
 
 
 def main():
