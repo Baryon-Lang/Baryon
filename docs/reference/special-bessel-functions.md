@@ -295,9 +295,9 @@ As SciPy gives: ber and bei are even and their derivatives odd, so a negative x 
 value at |x|; ker and kei and their derivatives are NaN below 0; at 0 the values are 1, 0, ∞,
 −π/4, 0, 0, −∞ and 0. From x = 1,004 ber, bei and their derivatives overflow to infinities with
 the sign of their phase, and ker and kei fall to 0. From x = 2⁴⁵ that phase is reduced modulo
-2π exactly, against 1/(2π√2) to 1,092 bits, so the signs stay right up to the largest `f64`. At x = ∞, where SciPy gives NaN for all,
-ker, kei and their derivatives are 0, and ber, bei and theirs, which oscillate without bound,
-NaN.
+2π exactly, against 1/(2π√2) to 1,092 bits, so the signs stay right up to the largest `f64`.
+At x = ∞, where SciPy gives NaN for all, ker, kei and their derivatives are 0, and ber, bei and
+theirs, which oscillate without bound, NaN.
 
 ## Struve functions
 
