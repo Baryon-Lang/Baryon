@@ -12,6 +12,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).
+- Fixed: a dict argument fixes the type parameters in its parameter's type, so
+  `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
+  what `V` is from its arguments" (roadmap 1.9.278).
 - Fixed: a tree of `T | None` links of any shape is freed in a loop; one whose long branch was
   not its last link field, such as a left spine with a leaf on every right, overflowed the stack
   from 200,000 nodes ([Structs](docs/reference/structs.md), roadmap 1.9.279).
