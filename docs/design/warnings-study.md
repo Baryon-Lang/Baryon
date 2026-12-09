@@ -1,7 +1,7 @@
 # Warnings: a design study for every library port
 
-Roadmap row 1.7.21. Proposed answer: [decision 0082](../decisions/0082-warnings.md), which waits
-for the chief designer.
+Roadmap row 1.7.21. Answer: [decision 0082](../decisions/0082-warnings.md), design A, accepted by
+the chief designer on 2026-12-09 (card 138).
 
 A **warning** is a message a library gives when it returns a result it does not fully trust: a
 date outside the range a table covers, a fit that stopped early, a search that found nothing.
@@ -341,7 +341,7 @@ the panic on `"error"`, flat categories, and module filters by prefix rather tha
 expression, and each is listed in [Differences from Python](../reference/differences-from-python.md)
 when it is built.
 
-What happens next if the chief designer accepts it: decision 0082 becomes `Accepted`, the build
+The chief designer accepted it on 2026-12-09 (card 138). Next, the build
 gets its own roadmap rows (the checker's `Warning` and `@deprecated`, the runtime module, the
 `prange` buffers, the test helper), and ERFA, Photutils and the PixInsight and GIMP plans each
 gain a line that says which of their documented warnings start to warn. Until then the ports keep
