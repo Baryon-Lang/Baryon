@@ -15,7 +15,7 @@ comes with the Earth orientation data of roadmap 4.2.2.1.
 
 The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 
-Copyright (C) 2013-2023, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
 The full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 

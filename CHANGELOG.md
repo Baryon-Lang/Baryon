@@ -9,6 +9,10 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Added: the `erfa` module, ERFA 2.0.1's routines for time scales, calendars, Earth rotation,
+  precession, nutation, astrometry, star motion, the Earth and Moon ephemerides and geodetic
+  conversions, with `pyerfa`'s names; the 123 routines AstroPy's time and coordinate code needs
+  pass ERFA's own tests ([Fundamental astronomy](docs/reference/erfa.md), roadmap 3.31.1).
 - Added: 41 more routines of the `erfa` module, ported from ERFA 2.0.1 with `pyerfa`'s names and
   checked against ERFA's own tests: the gnomonic projections `tpxes`, `tpxev`, `tpsts`, `tpstv`,
   `tpors` and `tporv`, `hd2ae` and the parallactic angle `hd2pa`, the Galactic, FK4, FK5 and
@@ -19,6 +23,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `tpors` or `tporv` that ERFA marks as not useful is NaN
   ([ERFA: projections, catalogue frames, long-term precession and vector helpers](docs/reference/erfa-further-routines.md),
   roadmap 3.31.2).
+- Fixed: a dict argument fixes the type parameters in its parameter's type, so
+  `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
+  what `V` is from its arguments" (roadmap 1.9.278).
 - Fixed: a tree of `T | None` links of any shape is freed in a loop; one whose long branch was
   not its last link field, such as a left spine with a leaf on every right, overflowed the stack
   from 200,000 nodes ([Structs](docs/reference/structs.md), roadmap 1.9.279).

@@ -1,0 +1,123 @@
+"""ERFA's observed-place routines (roadmap 3.31.1): CIRS to observed azimuth, zenith distance,
+hour angle, declination and right ascension, and back, from the parameters in an `Astrom`.
+
+`atioq` applies the Earth's rotation to the local meridian, polar motion, diurnal aberration
+and refraction; `atoiq` undoes them. Refraction is `refco`'s model, ΔZ = A tan Z + B tan³ Z,
+with the zenith distance limited near the horizon, so it stays finite but is not accurate
+below about 5° altitude. Angles are in radians.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+
+Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+The full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, cos, sin, sqrt
+
+from erfa_astrometry import Astrom
+from erfa_common import Vec3
+from erfa_vector import anp, c2s, s2c
+
+_CELMIN: Final = 1e-6  # the smallest horizontal distance `atioq` divides by
+_SELMIN: Final = 0.05  # the smallest sine of altitude refraction is computed at
+
+
+def atioq(ri: f64, di: f64, astrom: Astrom) -> tuple[f64, f64, f64, f64, f64]:
+    """Observed place `(aob, zob, hob, dob, rob)` of the CIRS position `ri`, `di`, as `eraAtioq`:
+    azimuth (north through east), zenith distance, hour angle, declination and right ascension,
+    with refraction if `astrom.refa` and `refb` are not zero."""
+    x, y, z = s2c(ri - astrom.eral, di)
+    sx = sin(astrom.xpl)
+    cx = cos(astrom.xpl)
+    sy = sin(astrom.ypl)
+    cy = cos(astrom.ypl)
+    xhd = cx * x + sx * z
+    yhd = sx * sy * x + cy * y - cx * sy * z
+    zhd = -sx * cy * x + sy * y + cx * cy * z
+    f = 1.0 - astrom.diurab * yhd
+    xhdt = f * xhd
+    yhdt = f * (yhd + astrom.diurab)
+    zhdt = f * zhd
+    xaet = astrom.sphi * xhdt - astrom.cphi * zhdt
+    yaet = yhdt
+    zaet = astrom.cphi * xhdt + astrom.sphi * zhdt
+    azobs = atan2(yaet, -xaet) if xaet != 0.0 or yaet != 0.0 else 0.0
+    r = sqrt(xaet * xaet + yaet * yaet)
+    r = r if r > _CELMIN else _CELMIN
+    z = zaet if zaet > _SELMIN else _SELMIN
+    tz = r / z
+    w = astrom.refb * tz * tz
+    delta = (astrom.refa + w) * tz / (1.0 + (astrom.refa + 3.0 * w) / (z * z))
+    cosdel = 1.0 - delta * delta / 2.0
+    f = cosdel - delta * z / r
+    xaeo = xaet * f
+    yaeo = yaet * f
+    zaeo = cosdel * zaet + delta * r
+    zdobs = atan2(sqrt(xaeo * xaeo + yaeo * yaeo), zaeo)
+    v = Vec3(
+        astrom.sphi * xaeo + astrom.cphi * zaeo, yaeo, -astrom.cphi * xaeo + astrom.sphi * zaeo
+    )
+    hmobs, dcobs = c2s(v)
+    raobs = astrom.eral + hmobs
+    return (anp(azobs), zdobs, -hmobs, dcobs, anp(raobs))
+
+
+def atoiq(type: str, ob1: f64, ob2: f64, astrom: Astrom) -> tuple[f64, f64]:
+    """CIRS right ascension and declination `(ri, di)` of an observed place, as `eraAtoiq`:
+    `type` `"A"` for azimuth and zenith distance, `"H"` for hour angle and declination or `"R"`
+    for right ascension and declination (lower case too; anything else counts as `"A"`), with
+    the coordinates `ob1` and `ob2`. The inverse of `atioq`."""
+    letter = "A"
+    if type.startswith("r") or type.startswith("R"):
+        letter = "R"
+    elif type.startswith("h") or type.startswith("H"):
+        letter = "H"
+    c1 = ob1
+    c2 = ob2
+    sphi = astrom.sphi
+    cphi = astrom.cphi
+    xaeo = 0.0
+    yaeo = 0.0
+    zaeo = 0.0
+    if letter == "A":
+        ce = sin(c2)
+        xaeo = -cos(c1) * ce
+        yaeo = sin(c1) * ce
+        zaeo = cos(c2)
+    else:
+        if letter == "R":
+            c1 = astrom.eral - c1
+        xmhdo, ymhdo, zmhdo = s2c(-c1, c2)
+        xaeo = sphi * xmhdo - cphi * zmhdo
+        yaeo = ymhdo
+        zaeo = cphi * xmhdo + sphi * zmhdo
+    az = atan2(yaeo, xaeo) if xaeo != 0.0 or yaeo != 0.0 else 0.0
+    sz = sqrt(xaeo * xaeo + yaeo * yaeo)
+    zdo = atan2(sz, zaeo)
+    refa = astrom.refa
+    refb = astrom.refb
+    tz = sz / (zaeo if zaeo > _SELMIN else _SELMIN)
+    dref = (refa + refb * tz * tz) * tz
+    zdt = zdo + dref
+    ce = sin(zdt)
+    xaet = cos(az) * ce
+    yaet = sin(az) * ce
+    zaet = cos(zdt)
+    xmhda = sphi * xaet + cphi * zaet
+    ymhda = yaet
+    zmhda = -cphi * xaet + sphi * zaet
+    f = 1.0 + astrom.diurab * ymhda
+    xhd = f * xmhda
+    yhd = f * (ymhda - astrom.diurab)
+    zhd = f * zmhda
+    sx = sin(astrom.xpl)
+    cx = cos(astrom.xpl)
+    sy = sin(astrom.ypl)
+    cy = cos(astrom.ypl)
+    v = Vec3(
+        cx * xhd + sx * sy * yhd - sx * cy * zhd,
+        cy * yhd + sy * zhd,
+        sx * xhd - cx * sy * yhd + cx * cy * zhd,
+    )
+    hma, di = c2s(v)
+    return (anp(astrom.eral + hma), di)

@@ -1,4 +1,4 @@
-"""ERFA's tests of its precession, nutation and Earth rotation routines (roadmap 3.31.1), for `erfa`.
+"""ERFA's tests of its precession, nutation and Earth rotation routines (roadmap 3.31.1).
 
 Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
 expected values and tolerances, translated by `README.md`'s script. A check that fails prints a

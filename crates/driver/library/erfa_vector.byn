@@ -9,7 +9,7 @@ ERFA's bits. Every routine is a handful of multiply-adds on values held in regis
 
 The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 
-Copyright (C) 2013-2023, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
 The full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 

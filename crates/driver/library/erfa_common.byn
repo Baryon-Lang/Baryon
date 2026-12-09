@@ -7,11 +7,11 @@ binding AstroPy uses (decision 0039): `erfa.DAS2R` is ERFA's `ERFA_DAS2R`.
 
 The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 
-Copyright (C) 2013-2023, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
 The full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import ceil, fabs, floor, isnan
+from math import ceil, f64x2, fabs, floor, isnan
 
 Vec3 = Fixed[f64, (3,)]  # a p-vector: a position, or any 3-vector
 Mat3 = Fixed[f64, (3, 3)]  # an r-matrix: a rotation, row by row
@@ -106,6 +106,15 @@ def _power_of_ten(k: int) -> f64:
     return result
 
 
+def _power_of_ten_x2(k: int) -> f64x2:
+    """10^k as a double-double, exact for k up to 44, where 5^k still fits in 106 bits."""
+    result = f64x2.of(1.0)
+    ten = f64x2.of(10.0)
+    for _ in range(k):
+        result = result.mul(ten)
+    return result
+
+
 def numbers(text: str, count: int) -> Array[f64, 1]:
     """The `count` decimal numbers written in `text`, separated by spaces or line breaks, such
     as `"-172064161 1656.674564e-6"`: the way `erfa` holds its large tables of coefficients.
@@ -113,8 +122,11 @@ def numbers(text: str, count: int) -> Array[f64, 1]:
     Each number is read as a whole-number mantissa and a power of ten and becomes one division
     or multiplication of two exact `f64`s, which IEEE 754 rounds correctly, so it is the `f64`
     nearest the written value, the same `f64` C's compiler makes of the same literal. That needs
-    a mantissa of at most 15 digits and a power of ten of at most 22 either way, which every
-    table of `erfa` keeps to. Cost: one pass over the text; for the nutation series' 19 000
+    a mantissa of at most 15 digits and a power of ten of at most 22 either way. A smaller power,
+    down to 10^(−44), which `epv00`'s coefficients such as `0.9015823460025e-10` need, divides
+    in double-double arithmetic, `f64x2`, whose 106 bits round to the nearest `f64` except within
+    10^(−32) of a halfway point; every table of `erfa` was checked to decode to its C literals'
+    exact bits. Cost: one pass over the text; for the nutation series' 19 000
     numbers, about 80 000 bytes.
 
     A table is held as text rather than as a `Fixed` array literal because the machine code of
@@ -160,7 +172,9 @@ def numbers(text: str, count: int) -> Array[f64, 1]:
             i += 1
         power = exponent_sign * exponent - decimals
         value = float(mantissa)
-        if power < 0:
+        if power < -22:
+            value = f64x2.of(value).div(_power_of_ten_x2(-power)).to_f64()
+        elif power < 0:
             value = value / _power_of_ten(-power)
         elif power > 0:
             value = value * _power_of_ten(power)
