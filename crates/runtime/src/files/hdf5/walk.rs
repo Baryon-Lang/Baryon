@@ -128,8 +128,9 @@ pub(super) fn resolved<'a>(path: &'a str, soft: &'a [(String, String)]) -> Optio
 }
 
 /// The names in `path` from the root down, without the empty and `.` parts [`normal`] leaves
-/// out.
-fn parts(path: &str) -> impl DoubleEndedIterator<Item = &str> {
+/// out, as HDF5 reads a path: a `.` part names the group it is in. Writing splits paths with it
+/// too, so a file reads as it is written (roadmap 1.9.280).
+pub(super) fn parts(path: &str) -> impl DoubleEndedIterator<Item = &str> {
     path.split('/')
         .filter(|part| !part.is_empty() && *part != ".")
 }
@@ -147,11 +148,8 @@ fn joined(group: &str, name: &str) -> String {
 /// `path` from the root, written the one way the walk lists paths: an empty part, as in `g//x`
 /// or `g/`, and a `.` part are left out, as HDF5 leaves them out of a soft link's path.
 fn normal(path: &str) -> String {
-    let parts: Vec<&str> = path
-        .split('/')
-        .filter(|part| !part.is_empty() && *part != ".")
-        .collect();
-    format!("/{}", parts.join("/"))
+    let names: Vec<&str> = parts(path).collect();
+    format!("/{}", names.join("/"))
 }
 
 #[cfg(test)]
