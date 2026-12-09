@@ -19,6 +19,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: `match` on a `str` is an error that names `match` on `str` and points at the case;
   the build stopped with a backend message that named neither
   ([What builds today](docs/reference/status.md)).
+- Fixed: `hyp1f1(a, b, x)` with b below 0 and not whole and x past −b gave NaN where its value
+  is past the `f64` range, such as `hyp1f1(2.95, -700.3, 1126.0)`, −∞ as −3.1e945 overflows
+  ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap 1.9.273).
 - Fixed: `iv` and `ive` at a large order with x well below it gave 0 or lost most of their
   digits, such as `iv(636.2, 190.0)`, 0 where it is 1.46e-245
   ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.272).

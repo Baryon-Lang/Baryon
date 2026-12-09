@@ -7,7 +7,9 @@ where its terms cancel by less than 10¹⁴; the asymptotic expansion for large 
 where the term it drops is below e⁻⁴⁰ of the one it keeps; and, for a below 0, the
 recurrences: b is raised above x, where the recurrence in a is stable going down, a is taken
 down to its value there, and b is brought back down by its own recurrence (DLMF 13.3.1 and
-13.3.2), as Boost's `hypergeometric_1F1` does. A negative x is first sent to a positive one by
+13.3.2), as Boost's `hypergeometric_1F1` does; for a above 0 and b below 0, the recurrence in a
+going up from there. Each recurrence carries its values under a power of 2, so a value past the
+`f64` range still has its sign. A negative x is first sent to a positive one by
 Kummer's transformation M(a, b, x) = eˣ M(b − a, b, −x) (DLMF 13.2.39) where that helps.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
@@ -15,7 +17,8 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import exp, f64x2, fabs, floor, inf, isinf, isnan, log, nan, pow
 from special_beta import poch
-from special_common import MOST_STEPS, is_integer, is_odd, series_tail
+from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, is_integer, is_odd
+from special_common import series_tail, times_power_of_two
 from special_gamma import gamma, gammaln, gammasgn, rgamma
 
 _EPSILON: Final = 1.0e-17  # where an `f64` series stops
@@ -167,48 +170,104 @@ def _cancellation(total: f64, size: f64) -> f64:
     return size / fabs(total)
 
 
-def _down_a(a: f64, b: f64, x: f64) -> f64:
-    """M(a, b, x) for a below 0 and b above x: M(a₀) and M(a₀ − 1), a₀ in (1, 2], by the
-    series, whose terms are then all positive, and down the recurrence in a (DLMF 13.3.1),
+def _rescaled(high: f64, low: f64, shift: int) -> tuple[f64, f64, int]:
+    """Two neighbouring values of a recurrence, and the power of 2 they are carried under, taken
+    by 2^∓600 once the larger leaves 2^±600: M can pass the `f64` range on the way to a value
+    that is itself past it, whose sign and size are then still known (roadmap 1.9.273)."""
+    larger = max(fabs(high), fabs(low))
+    if larger > TWO_TO_600:
+        return high * TWO_TO_MINUS_600, low * TWO_TO_MINUS_600, shift + 600
+    if 0.0 < larger < TWO_TO_MINUS_600:
+        return high * TWO_TO_600, low * TWO_TO_600, shift - 600
+    return high, low, shift
+
+
+def _down_a(a: f64, b: f64, x: f64) -> tuple[f64, int]:
+    """M(a, b, x) for a below 0 and b above x, as an `f64` and the power of 2 it is carried
+    under: M(a₀) and M(a₀ − 1), a₀ in (1, 2], by the series, whose terms are then all positive,
+    and down the recurrence in a (DLMF 13.3.1),
     (b − a) M(a − 1) = a M(a + 1) − (2a − b + x) M(a), which is stable going down while b is
     above x. A whole a reaches M(0) = 1 exactly."""
     if -a > MOST_STEPS:
-        return nan
+        return nan, 0
     steps = int(floor(-a)) + 2
     if a + steps - 2.0 == 0.0:
         steps -= 1
     start = a + steps
     high = _series(start, b, x)[0]
     low = _series(start - 1.0, b, x)[0]
+    shift = 0
     for k in range(steps - 1):
         level = start - 1.0 - k
         previous = ((2.0 * level - b + x) * low - level * high) / (level - b)
-        high = low
-        low = previous
-    return low
+        high, low, shift = _rescaled(low, previous, shift)
+    return low, shift
 
 
-def _down_b(a: f64, b: f64, x: f64) -> f64:
-    """M(a, b, x) for a below 0 and x above 0: `_down_a` at b′ = b + n and b′ + 1, both above
-    x, then down the recurrence in b (DLMF 13.3.2),
-    b(b − 1) M(b − 1) = b(b − 1 + x) M(b) − x(b − a) M(b + 1), which is stable going down for
-    a below 0. Where M oscillates, a below about −(x − 2b)/4, every recurrence in a alone loses
-    digits, by up to 10⁴⁰ at x = 100; this path keeps them."""
+def _down_b(a: f64, b: f64, x: f64) -> tuple[f64, int]:
+    """M(a, b, x) for a below 0 and x above 0, as an `f64` and the power of 2 it is carried
+    under: `_down_a` at b′ = b + n and b′ + 1, both above x, then down the recurrence in b
+    (DLMF 13.3.2), b(b − 1) M(b − 1) = b(b − 1 + x) M(b) − x(b − a) M(b + 1), which is stable
+    going down for a below 0. Where M oscillates, a below about −(x − 2b)/4, every recurrence in
+    a alone loses digits, by up to 10⁴⁰ at x = 100; this path keeps them."""
     if x - b > MOST_STEPS:
-        return nan
-    shift = max(int(floor(x - b)) + 2, 0)
-    top = b + shift
-    here = _down_a(a, top, x)
-    above = _down_a(a, top + 1.0, x)
-    for k in range(shift):
+        return nan, 0
+    steps = max(int(floor(x - b)) + 2, 0)
+    top = b + steps
+    here, here_shift = _down_a(a, top, x)
+    above, above_shift = _down_a(a, top + 1.0, x)
+    shift = max(here_shift, above_shift)
+    here = times_power_of_two(here, here_shift - shift)
+    above = times_power_of_two(above, above_shift - shift)
+    for k in range(steps):
         # Each level is b plus a whole number, not top − k − 1: for a b near 0 that would carry
         # the rounding of b + n into the last step's b − 1 + 1, where M has its pole (1.9.204).
-        level = b + (shift - k)
-        lower = b + (shift - k - 1)
+        level = b + (steps - k)
+        lower = b + (steps - k - 1)
         below = (level * (lower + x) * here - x * (level - a) * above) / (level * lower)
-        above = here
-        here = below
-    return here
+        above, here, shift = _rescaled(here, below, shift)
+    return here, shift
+
+
+def _first(b: f64, x: f64) -> tuple[f64, int]:
+    """M(1, b, x) for b below 0 and x above 0, as an `f64` and the power of 2 it is carried
+    under: the series at b′ = b + n above x, then down M(1, b) = 1 + x/b M(1, b + 1), which
+    follows from the series and only adds to a value of the same sign once b + n passes x."""
+    steps = max(int(floor(x - b)) + 2, 0)
+    value = _series(1.0, b + steps, x)[0]
+    shift = 0
+    for k in range(steps):
+        level = b + (steps - k - 1)
+        value = times_power_of_two(1.0, -shift) + x / level * value
+        _, value, shift = _rescaled(0.0, value, shift)
+    return value, shift
+
+
+def _up_a(a: f64, b: f64, x: f64) -> f64:
+    """M(a, b, x) for a above 0, b below 0 and not whole, and x past −b, where the series'
+    terms change sign until b + k passes 0 and cancel past every `f64`, by the recurrence in a
+    (DLMF 13.3.1) going up, a M(a + 1) = (b − a) M(a − 1) + (2a − b + x) M(a), which is stable
+    that way for x above 0, as M grows with a. It starts from M(0) = 1 and `_first` for a whole
+    a, and otherwise from `_down_b` at a₀ − 1 and a₀, a₀ = a − ⌊a⌋ − 1 in [−1, 0)
+    (roadmap 1.9.273)."""
+    if a > MOST_STEPS or x - b > MOST_STEPS:
+        return nan
+    if is_integer(a):
+        level = 1.0
+        here, shift = _first(b, x)
+        below = times_power_of_two(1.0, -shift)
+    else:
+        level = a - floor(a) - 1.0
+        below, below_shift = _down_b(level - 1.0, b, x)
+        here, here_shift = _down_b(level, b, x)
+        shift = max(below_shift, here_shift)
+        below = times_power_of_two(below, below_shift - shift)
+        here = times_power_of_two(here, here_shift - shift)
+    for k in range(int(floor(a - level + 0.5))):
+        step = level + k
+        above = ((b - step) * below + (2.0 * step - b + x) * here) / step
+        below, here, shift = _rescaled(here, above, shift)
+    return times_power_of_two(here, shift)
 
 
 def _positive(a: f64, b: f64, x: f64) -> f64:
@@ -224,13 +283,10 @@ def _positive(a: f64, b: f64, x: f64) -> f64:
         # Past 2²⁴ the reference gives NaN, as the recurrence below would.
         return far
     if a < 0.0:
-        down = _down_b(a, b, x)
-        if isnan(down) and isinf(total) and -a <= MOST_STEPS and x - b <= MOST_STEPS:
-            # The recurrence met infinities. A series whose sum overflowed without meeting an
-            # infinity of the other sign has overflowed with M (roadmap 1.9.270); past 2²⁴
-            # steps the reference gives NaN.
-            return total
-        return down
+        down, shift = _down_b(a, b, x)
+        return times_power_of_two(down, shift)
+    if b < 0.0 and x > -b:
+        return _up_a(a, b, x)
     return total
 
 

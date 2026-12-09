@@ -107,7 +107,8 @@ it is summed from cancel by up to 64 times. Outside the tested ranges these can 
 - M: a b of 0 or a negative whole number is ∞, as SciPy gives, unless a is a negative whole
   number no further from 0, where the series is a polynomial that stops first. An infinite b
   gives 1 and an infinite a NaN. At x = ±∞ this gives the limit, ∞ or 0 with its sign, where
-  SciPy gives NaN or, for `hyp1f1(2.0, 3.0, inf)`, does not return.
+  SciPy gives NaN or, for `hyp1f1(2.0, 3.0, inf)`, does not return. Where the value is past the
+  `f64` range it gives ∞ with its sign: `hyp1f1(2.95, -700.3, 1126.0)` is −∞, for −3.1e945.
 - U: a negative x, or an infinite a or b, is NaN, as SciPy gives. At x = 0, Γ(1 − b)/Γ(a − b + 1)
   for b below 1 and ∞ from 1 up, as SciPy gives, except for a whole a at most 0, where U is a
   polynomial and this gives its value: `hyperu(-2.0, 3.0, 0.0)` is 12, where SciPy gives ∞. At

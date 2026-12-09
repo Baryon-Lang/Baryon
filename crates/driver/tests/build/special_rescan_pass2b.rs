@@ -1,6 +1,6 @@
 //! `special` at the rest of the second pre-tag re-scan's findings (P39 to P46, roadmap 1.9.263
-//! to 1.9.271) and at one bug found while fixing them (roadmap 1.9.272). Each true value is
-//! mpmath's at 60 digits or more; each test fails without its fix.
+//! to 1.9.271) and at two bugs found while fixing them (roadmap 1.9.272 and 1.9.273). Each true
+//! value is mpmath's at 50 digits or more; each test fails without its fix.
 
 use super::special_sweep::matches;
 use std::io;
@@ -256,6 +256,44 @@ def main():
             (f64::INFINITY, 0.0),
             (0.0, 0.0),
             (f64::NAN, 0.0),
+        ],
+    )
+}
+
+/// `hyp1f1` at a b below 0 and not whole with x past −b (roadmap 1.9.273): the series' terms
+/// change sign until b + k passes 0 and cancel past every `f64`, and the recurrence that takes
+/// their place overflowed on the way, so a value past the `f64` range came out as NaN, not as
+/// its signed infinity. For a above 0 the series' sum was given whatever its cancellation.
+#[test]
+fn hyp1f1_past_the_range_at_a_negative_b() -> io::Result<()> {
+    let program = "\
+from special import hyp1f1
+
+
+def main():
+    print(hyp1f1(-0.2746, -1500.5, 1369.5))
+    print(hyp1f1(-3.275, -1500.5, 2844.7))
+    print(hyp1f1(2.95, -700.3, 1126.0))
+    print(hyp1f1(1.0, -700.3, 1126.0))
+    print(hyp1f1(5.3, -50.5, 60.0))
+    print(hyp1f1(30.2, -100.5, 150.0))
+    print(hyp1f1(2.0, -50.5, 60.0))
+    print(hyp1f1(7.0, -15.5, 13.5))
+    print(hyp1f1(-2.3, -50.5, 60.0))
+";
+    matches(
+        "special-rescan2-hyp1f1-past-the-range-at-a-negative-b",
+        program,
+        &[
+            (f64::INFINITY, 0.0),
+            (f64::NEG_INFINITY, 0.0),
+            (f64::NEG_INFINITY, 0.0),
+            (f64::NEG_INFINITY, 0.0),
+            (-1.186_547_008_438_597_5e60, 1e-13),
+            (-3.162_090_553_372_593_4e167, 1e-13),
+            (-6.997_858_776_929_472e54, 1e-13),
+            (4.597_996_089_169_337_3e18, 1e-13),
+            (8.081_879_045_413_043e45, 1e-13),
         ],
     )
 }
