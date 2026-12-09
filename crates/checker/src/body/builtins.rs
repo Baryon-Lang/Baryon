@@ -65,11 +65,10 @@ impl<'db> Body<'db> {
         }
         let int = primitive(self.db, Primitive::Integer(Integer::I64));
         match (name, types.as_slice()) {
-            ("str", [_]) => Type::new(self.db, TypeKind::Str),
+            ("str", [value]) => self.text_of(all[0], *value),
             ("print", _) => {
                 for (&argument, &ty) in all.iter().zip(&types) {
-                    self.shows_no_path(argument, ty);
-                    self.shows_no_text_array(argument, ty);
+                    self.shown(argument, ty);
                 }
                 let keywords = &types[arguments.positional.len()..];
                 self.print_keywords(arguments, keywords);
