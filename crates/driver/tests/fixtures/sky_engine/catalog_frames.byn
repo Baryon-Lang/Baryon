@@ -1,0 +1,88 @@
+"""A catalog through the array forms: 100 stars with proper motion and distance to Galactic,
+the same without their motion, moved from J2016.0 to J2000.0 without a radial velocity, and
+again without a distance, four with longitudes just outside 0 to 360. Checked to the bit against
+`frames_catalog.txt`, which AstroPy 8.0.2 wrote, and against the scalar functions one star at a
+time. Prints `done`, or each value that differs."""
+
+from astrobaryon_frames import (
+    DEG_TO_RAD, J2000_TT1, J2000_TT2, RAD_TO_DEG, fk5_to_galactic, icrs_to_fk5,
+    rotate_with_distance, space_motion, wrap_angle,
+)
+from astrobaryon_frames_many import rotate_with_distance_many, space_motion_many
+from erfa import ErfaError, Mat3
+
+
+def differs(name: str, row: int, got: f64, want: f64) -> int:
+    """1 and a line naming the value when `got` is not `want`; 0 when it is."""
+    if got == want:
+        return 0
+    print(f"row {row} {name}: {got}, want {want}")
+    return 1
+
+
+def column(rows: list[list[f64]], index: int) -> Array[f64, 1]:
+    """Field `index` of every row, as an array."""
+    out = Array.zeros(len(rows))
+    for i in range(len(rows)):
+        out[i] = rows[i][index]
+    return out
+
+
+def main() -> Raises[None, OSError | ValueError | ErfaError]:
+    rows: list[list[f64]] = []
+    with open("frames_catalog.txt") as cases:
+        for line in cases:
+            if line.startswith("#"):
+                continue
+            v: list[f64] = []
+            for field in line.strip().split(" "):
+                v.append(float(field))
+            rows.append(v)
+    n = len(rows)
+    ra = column(rows, 0)
+    dec = column(rows, 1)
+    pm_ra = column(rows, 2)
+    pm_dec = column(rows, 3)
+    distance = column(rows, 4)
+    none = Array.zeros(n)
+    start1 = rows[0][16]
+    start2 = rows[0][17]
+    end1 = rows[0][18]
+    end2 = rows[0][19]
+    path: list[Mat3] = [icrs_to_fk5(J2000_TT1, J2000_TT2), fk5_to_galactic(J2000_TT1, J2000_TT2)]
+    l, b, d = rotate_with_distance_many(path, ra, dec, distance, True)
+    still_l, still_b, still_d = rotate_with_distance_many(path, ra, dec, distance, False)
+    new_ra, new_dec, new_d = space_motion_many(
+        ra, dec, pm_ra, pm_dec, distance, none, False, start1, start2, end1, end2
+    )
+    bare_ra, bare_dec, bare_d = space_motion_many(
+        ra, dec, pm_ra, pm_dec, none, none, False, start1, start2, end1, end2
+    )
+    wrong = 0
+    for i in range(n):
+        v = rows[i].copy()
+        wrong += differs("l", i, l[i], v[5])
+        wrong += differs("b", i, b[i], v[6])
+        wrong += differs("distance", i, d[i], v[7])
+        wrong += differs("still l", i, still_l[i], v[8])
+        wrong += differs("still b", i, still_b[i], v[9])
+        wrong += differs("still distance", i, still_d[i], v[10])
+        wrong += differs("new ra", i, new_ra[i] * RAD_TO_DEG, v[11])
+        wrong += differs("new dec", i, new_dec[i] * RAD_TO_DEG, v[12])
+        wrong += differs("new distance", i, new_d[i], v[13])
+        wrong += differs("bare ra", i, bare_ra[i] * RAD_TO_DEG, v[14])
+        wrong += differs("bare dec", i, bare_dec[i] * RAD_TO_DEG, v[15])
+        wrong += differs("bare distance", i, bare_d[i], 0.0)
+        lon = wrap_angle(v[0], 360.0, 360.0)
+        x, y, r = rotate_with_distance(path, lon * DEG_TO_RAD, v[1] * DEG_TO_RAD, v[4], True)
+        wrong += differs("scalar l", i, x * RAD_TO_DEG, l[i])
+        wrong += differs("scalar b", i, y * RAD_TO_DEG, b[i])
+        wrong += differs("scalar distance", i, r, d[i])
+        moved = space_motion(lon, v[1], v[2], v[3], v[4], 0.0, False, start1, start2, end1, end2)
+        wrong += differs("scalar ra", i, moved[0], new_ra[i])
+        wrong += differs("scalar dec", i, moved[1], new_dec[i])
+        wrong += differs("scalar distance", i, moved[2], new_d[i])
+    if n == 100 and wrong == 0:
+        print("done")
+    else:
+        print(f"{n} rows, {wrong} wrong")

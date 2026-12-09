@@ -21,7 +21,7 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import cos, sin, sqrt
+from math import cos, hypot, sin, sqrt
 
 from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG, matmul, rotation_matrix_radians
 from astrobaryon_frames import wrap_angle, wrap_longitude
@@ -92,10 +92,29 @@ def instant(
 ) -> Raises[Instant, ErfaError]:
     """The UTC time `utc1 + utc2` in TT, UT1 and TDB, given UT1 − UTC `dut1` in seconds and
     polar motion `xp`, `yp` in arcseconds, as an Earth orientation table gives them for that
-    time: `IERS_A.ut1_utc` and `IERS_A.pm_xy`."""
-    tt1, tt2 = convert(utc1, utc2, "utc", "tt", dut1, 0.0, 0.0, 0.0)
-    ut11, ut12 = convert(utc1, utc2, "utc", "ut1", dut1, 0.0, 0.0, 0.0)
-    tdb1, tdb2 = convert(utc1, utc2, "utc", "tdb", dut1, 0.0, 0.0, 0.0)
+    time: `IERS_A.ut1_utc` and `IERS_A.pm_xy`. TDB is the geocentre's, as for an AstroPy
+    `Time` with no `location`; `instant_at` gives it for a place."""
+    return _instant(utc1, utc2, dut1, xp, yp, 0.0, 0.0, 0.0)
+
+
+def instant_at(
+    utc1: f64, utc2: f64, dut1: f64, xp: f64, yp: f64, place: Site,
+) -> Raises[Instant, ErfaError]:
+    """`instant` with TDB at `place`, as for an AstroPy `Time` whose `location` is `place`: the
+    observer's longitude, distance from the Earth's axis and height above the equator, in km,
+    go to `dtdb`. TDB moves by up to about 2 microseconds."""
+    axis_km = hypot(place.x, place.y) * 0.001
+    return _instant(utc1, utc2, dut1, xp, yp, place.lon, axis_km, place.z * 0.001)
+
+
+def _instant(
+    utc1: f64, utc2: f64, dut1: f64, xp: f64, yp: f64, elong: f64, u: f64, v: f64,
+) -> Raises[Instant, ErfaError]:
+    """`instant` with the observer at `elong` (radians), `u` and `v` (km), as `convert` takes
+    them."""
+    tt1, tt2 = convert(utc1, utc2, "utc", "tt", dut1, elong, u, v)
+    ut11, ut12 = convert(utc1, utc2, "utc", "ut1", dut1, elong, u, v)
+    tdb1, tdb2 = convert(utc1, utc2, "utc", "tdb", dut1, elong, u, v)
     return Instant(tt1, tt2, ut11, ut12, tdb1, tdb2, xp * ARCSEC_TO_RAD, yp * ARCSEC_TO_RAD)
 
 

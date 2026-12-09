@@ -30,12 +30,12 @@ def main() -> Raises[None, OSError | ValueError | ErfaError]:
             distance = 1000.0 / v[4]
             epoch1, epoch2 = epj2jd(2000.0 + v[6])
             end1, end2 = day_frac(epoch1, epoch2)
-            lon, lat, parallax = space_motion(
-                v[0], v[1], v[2], v[3], 1.0 / distance, v[5], start1, start2, end1, end2,
+            lon, lat, moved_distance = space_motion(
+                v[0], v[1], v[2], v[3], distance, v[5], True, start1, start2, end1, end2,
             )
             wrong += differs("ra", lon * RAD_TO_DEG, v[7])
             wrong += differs("dec", lat * RAD_TO_DEG, v[8])
-            wrong += differs("distance", 1.0 / parallax, v[9])
+            wrong += differs("distance", moved_distance, v[9])
             rows += 1
     if rows == 180 and wrong == 0:
         print("done")

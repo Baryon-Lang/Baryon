@@ -47,6 +47,8 @@ a tag leaves every recorded value as it is.
 | `frames_altaz.txt` | `EarthLocation` (4.2.4.1), `AltAz` (4.2.4.2) | A place's geocentric x, y and z, and ICRS to `AltAz` there, with and without refraction, with the airmass `secz` |
 | `separations.txt` | `SkyCoord` | `separation` and `position_angle`, down to points a nanodegree apart |
 | `space_motion.txt` | `SkyCoord` | `apply_space_motion` with proper motion, parallax and radial velocity, back 50 years and forward 16 and 25.5 |
+| `frames_catalog.txt` | `SkyCoord` | A catalog's paths: Galactic with distance, with and without proper motion; `apply_space_motion` without a radial velocity, with and without distance; longitudes just outside 0 to 360 |
+| `frames_altaz_located.txt` | `SkyCoord` | `AltAz` at Paranal for a `Time` whose `location` is Paranal, so TDB is Paranal's |
 | `sun_moon.txt` | `SkyCoord` | The Sun and the Moon from the built-in ephemeris, in GCRS and in `AltAz` from Mauna Kea |
 | `catalog.csv`, `catalog_lookup.txt` | Name lookup (4.2.4.3) | A small catalog with sexagesimal text, proper motion and parallax in columns, and the position AstroPy builds from each row, at J2000.0 and moved to J2025.0 |
 | `z_at_value.txt` | Cosmology (4.2.8.1) | `z_at_value` of age, angular diameter distance and distance modulus for three models; the models' own functions are recorded by the cosmology row, in `tests/fixtures/cosmology` |

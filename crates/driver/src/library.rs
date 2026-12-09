@@ -30,6 +30,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "astrobaryon_frames",
     "astrobaryon_frames_bodies",
     "astrobaryon_frames_dated",
+    "astrobaryon_frames_many",
     "astrobaryon_time_arithmetic",
     "astrobaryon_time_deltas",
     "astrobaryon_time_formats",

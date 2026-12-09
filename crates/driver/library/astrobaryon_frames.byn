@@ -24,7 +24,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import atan2, copysign, cos, fma, fmod, hypot, sin
 
-from erfa import ErfaError, Mat3, bp06, c2s, ecm06, pmsafe, rxp, s2c, tr
+from erfa import ErfaError, Mat3, bp06, c2s, ecm06, p2s, pmsafe, rxp, s2c, s2p, tr
 
 DEG_TO_RAD: Final = 0.017453292519943295  # AstroPy's degree to radian factor, π / 180
 RAD_TO_DEG: Final = 57.29577951308232  # AstroPy's radian to degree factor, 180 / π
@@ -123,6 +123,30 @@ def rotate(matrix: Mat3, lon: f64, lat: f64) -> tuple[f64, f64]:
     return (wrap_longitude(theta), phi)
 
 
+def rotate_with_distance(
+    path: list[Mat3], lon: f64, lat: f64, distance: f64, has_motion: bool
+) -> tuple[f64, f64, f64]:
+    """A point at `lon`, `lat` (radians) and `distance` turned through each rotation of `path`,
+    as AstroPy turns a coordinate that has a distance: `(lon, lat, distance)`, the longitude in
+    0 to 2π. AstroPy works on the position vector `s2p` gives, not on the unit vector, so the
+    last bits differ from `rotate`'s. When the coordinate also has a proper motion
+    (`has_motion`), AstroPy goes back to angles with `p2s` after every step, as `rotate` does;
+    without one it keeps the vector through the whole path and goes back once at the end."""
+    if has_motion:
+        theta = lon
+        phi = lat
+        length = distance
+        for matrix in path:
+            theta, phi, length = p2s(rxp(matrix, s2p(theta, phi, length)))
+            theta = wrap_longitude(theta)
+        return (theta, phi, length)
+    vector = s2p(lon, lat, distance)
+    for matrix in path:
+        vector = rxp(matrix, vector)
+    theta, phi, length = p2s(vector)
+    return (wrap_longitude(theta), phi, length)
+
+
 def precession_matrix(old1: f64, old2: f64, new1: f64, new2: f64) -> Mat3:
     """FK5's precession from the equinox `old1 + old2` to `new1 + new2`, both TT, through J2000
     with IAU 2006 precession and no frame bias, as AstroPy's `FK5._precession_matrix`."""
@@ -207,23 +231,79 @@ def position_angle(lon1: f64, lat1: f64, lon2: f64, lat2: f64) -> f64:
 
 
 def space_motion(
-    lon: f64, lat: f64, pm_lon_coslat: f64, pm_lat: f64, parallax: f64, radial_velocity: f64,
-    start1: f64, start2: f64, end1: f64, end2: f64,
+    lon: f64, lat: f64, pm_lon_coslat: f64, pm_lat: f64, distance: f64,
+    radial_velocity: f64, has_radial_velocity: bool, start1: f64, start2: f64, end1: f64,
+    end2: f64,
 ) -> Raises[tuple[f64, f64, f64], ErfaError]:
     """An ICRS position at `lon`, `lat` (degrees) with proper motion `pm_lon_coslat`, `pm_lat`
-    (mas a year), `parallax` (arcseconds, the reciprocal of the distance in parsecs, or 0.0
-    for none) and `radial_velocity` (km/s) at the TDB date `start1 + start2`, moved to `end1 +
-    end2`, as AstroPy's `SkyCoord.apply_space_motion`: `(lon, lat, parallax)`, the angles in
-    radians and the longitude in 0 to 2π. ERFA's `pmsafe` raises a parallax too small for the
-    motion, as AstroPy relies on.
+    (mas a year), `distance` (parsecs, or 0.0 for none) and, when `has_radial_velocity`,
+    `radial_velocity` (km/s) at the TDB date `start1 + start2`, moved to `end1 + end2`, as
+    AstroPy's `SkyCoord.apply_space_motion`: `(lon, lat, distance)`, the angles in radians, the
+    longitude in 0 to 2π, and the distance in parsecs, 0.0 for none. ERFA's `pmsafe` raises a
+    parallax too small for the motion, as AstroPy relies on.
+
+    AstroPy turns the proper motion into a rate of longitude two ways, and the last bits differ.
+    With a radial velocity it divides by the cosine of the latitude. Without one it stores the
+    motion as a direction-only differential and converts it through a Cartesian vector scaled
+    by the distance; `_proper_motion_through_cartesian` repeats that. Without a distance the
+    position goes through a unit vector and back before `pmsafe` and again after it.
 
     # Errors
 
     `ErfaError` from `pmsafe`, which ERFA documents as unable to happen.
     """
-    pm_lon = pm_lon_coslat / cos(lat * DEG_TO_RAD)
+    lon_radians = lon * DEG_TO_RAD
+    lat_radians = lat * DEG_TO_RAD
+    pm_lon = 0.0
+    pm_lat_rate = pm_lat
+    if has_radial_velocity:
+        pm_lon = pm_lon_coslat / cos(lat_radians)
+    else:
+        scale = 1.0
+        if distance != 0.0:
+            scale = distance
+        pm_lon, pm_lat_rate = _proper_motion_through_cartesian(
+            lon_radians, lat_radians, pm_lon_coslat, pm_lat, scale
+        )
+    parallax = 0.0
+    if distance != 0.0:
+        parallax = 1.0 / distance
+    else:
+        # A direction-only coordinate reaches `pmsafe` through a Cartesian vector, as AstroPy
+        # represents it with a distance of one.
+        theta, phi, length = p2s(s2c(lon_radians, lat_radians))
+        lon_radians = wrap_longitude(theta)
+        lat_radians = phi
+    velocity = 0.0
+    if has_radial_velocity:
+        velocity = radial_velocity
     moved = pmsafe(
-        lon * DEG_TO_RAD, lat * DEG_TO_RAD, pm_lon * MAS_PER_YEAR_TO_RAD,
-        pm_lat * MAS_PER_YEAR_TO_RAD, parallax, radial_velocity, start1, start2, end1, end2,
+        lon_radians, lat_radians, pm_lon * MAS_PER_YEAR_TO_RAD,
+        pm_lat_rate * MAS_PER_YEAR_TO_RAD, parallax, velocity, start1, start2, end1, end2,
     )
-    return (wrap_longitude(moved[0]), moved[1], moved[4])
+    if distance != 0.0:
+        return (wrap_longitude(moved[0]), moved[1], 1.0 / moved[4])
+    theta, phi, length = p2s(s2c(moved[0], moved[1]))
+    return (wrap_longitude(theta), phi, 0.0)
+
+
+def _proper_motion_through_cartesian(
+    lon: f64, lat: f64, pm_lon_coslat: f64, pm_lat: f64, distance: f64
+) -> tuple[f64, f64]:
+    """The rates of longitude and latitude (mas a year) of a star at `lon`, `lat` (radians) and
+    `distance` (parsecs, 1.0 for none) moving by `pm_lon_coslat` and `pm_lat`, as AstroPy
+    converts a `UnitSphericalCosLatDifferential` into a `SphericalDifferential`: the motion as
+    a Cartesian vector along the unit vectors, scaled by the distance, then dotted with each unit
+    vector divided by its scale factor, in AstroPy's order of operations."""
+    sin_lon = sin(lon)
+    cos_lon = cos(lon)
+    sin_lat = sin(lat)
+    cos_lat = cos(lat)
+    x = distance * (pm_lon_coslat * -sin_lon + pm_lat * (-sin_lat * cos_lon))
+    y = distance * (pm_lon_coslat * cos_lon + pm_lat * (-sin_lat * sin_lon))
+    z = distance * (pm_lon_coslat * 0.0 + pm_lat * cos_lat)
+    along_lon = distance * cos_lat
+    rate_lon = x * (-sin_lon / along_lon) + y * (cos_lon / along_lon) + z * (0.0 / along_lon)
+    rate_lat = x * ((-sin_lat * cos_lon) / distance) + y * ((-sin_lat * sin_lon) / distance)
+    rate_lat = rate_lat + z * (cos_lat / distance)
+    return (rate_lon, rate_lat)

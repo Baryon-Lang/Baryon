@@ -16,7 +16,7 @@ use std::process::Command;
 
 /// The engine's files, and the time engine file the programs use, each the name a program
 /// imports it by and the text the library holds.
-const ENGINE: [(&str, &str); 6] = [
+const ENGINE: [(&str, &str); 7] = [
     (
         "astrobaryon_frames.byn",
         include_str!("../../library/astrobaryon_frames.byn"),
@@ -28,6 +28,10 @@ const ENGINE: [(&str, &str); 6] = [
     (
         "astrobaryon_frames_dated.byn",
         include_str!("../../library/astrobaryon_frames_dated.byn"),
+    ),
+    (
+        "astrobaryon_frames_many.byn",
+        include_str!("../../library/astrobaryon_frames_many.byn"),
     ),
     (
         "astrobaryon_time_arithmetic.byn",
@@ -139,4 +143,26 @@ fn fixed_frames_back_match_astropy_to_the_bit() {
 fn dated_frames_back_match_astropy_to_the_bit() {
     let program = include_str!("../fixtures/sky_engine/dated_frames_back.byn");
     passes("sky-engine-dated-back", program, &["frames_dated_back.txt"]).unwrap();
+}
+
+/// A catalog of 100 stars through the array forms: Galactic with and without proper motion,
+/// proper motion without a radial velocity with and without a distance, and longitudes just
+/// outside 0 to 360, each also checked against the scalar functions.
+#[test]
+fn catalog_paths_match_astropy_to_the_bit() {
+    let program = include_str!("../fixtures/sky_engine/catalog_frames.byn");
+    passes("sky-engine-catalog", program, &["frames_catalog.txt"]).unwrap();
+}
+
+/// `AltAz` at 48 times whose `Time` carries the observatory's location, through the one-epoch
+/// array form.
+#[test]
+fn located_altaz_matches_astropy_to_the_bit() {
+    let program = include_str!("../fixtures/sky_engine/altaz_located.byn");
+    passes(
+        "sky-engine-altaz-located",
+        program,
+        &["frames_altaz_located.txt"],
+    )
+    .unwrap();
 }

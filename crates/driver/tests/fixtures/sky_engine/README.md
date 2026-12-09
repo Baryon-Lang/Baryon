@@ -1,8 +1,9 @@
 # Sky coordinate engine checks
 
 The programs here check the engine of AstroBaryon's sky coordinates (roadmap 4.2.4.2), the
-internal library files `astrobaryon_frames.byn`, `astrobaryon_frames_dated.byn` and
-`astrobaryon_frames_bodies.byn`, against values AstroPy 8.0.2 recorded. The values are in
+internal library files `astrobaryon_frames.byn`, `astrobaryon_frames_dated.byn`,
+`astrobaryon_frames_bodies.byn` and their array forms `astrobaryon_frames_many.byn` (roadmap
+4.2.16), against values AstroPy 8.0.2 recorded. The values are in
 [`../astropy/`](../astropy/README.md), written by its `record.py`; the test
 `crates/driver/tests/build/sky_engine.rs` copies the file a program reads beside it, and each
 program prints `done` or every value that differs.
@@ -17,6 +18,8 @@ program prints `done` or every value that differs.
 | `itrs.byn` | ICRS to ITRS through CIRS | `frames_itrs.txt` |
 | `separations.byn` | Separations and position angles | `separations.txt` |
 | `space_motion.byn` | Proper motion, parallax and radial velocity applied over 16 to 50 years | `space_motion.txt` |
+| `catalog_frames.byn` | A 100-star catalog through the array forms, against `AstroPy` and the scalar functions | `frames_catalog.txt` |
+| `altaz_located.byn` | `AltAz` for a time located at the observatory, through the one-epoch array form | `frames_altaz_located.txt` |
 | `sun_moon.byn` | The Sun and the Moon from the built-in ephemeris, in GCRS and `AltAz` | `sun_moon.txt` |
 
 Every value agrees to the bit except 19 of the 312 separations and position angles, which agree

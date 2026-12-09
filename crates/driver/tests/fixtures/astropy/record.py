@@ -812,6 +812,81 @@ def record_frames_back():
     )
 
 
+def record_catalog_frames():
+    """The files of the paths a catalog takes, written after every other file so their random
+    values stay as they are: a `SkyCoord` with a distance, with and without proper motion, to
+    Galactic; proper motion without a radial velocity, with and without a distance; longitudes
+    just outside 0 to 360; and AltAz for a `Time` that carries the observatory's location."""
+    lon, lat = random_positions(96)
+    lon[:4] = [360.0001, -0.0002, 359.99999999999994, 720.5]
+    count = len(lon)
+    pm_ra_cosdec = RANDOM.normal(0.0, 50.0, count)
+    pm_dec = RANDOM.normal(0.0, 50.0, count)
+    distance = 1000.0 / (np.abs(RANDOM.normal(1.0, 0.5, count)) + 0.05)
+    start, end = Time("J2016.0"), Time("J2000.0")
+    lines = []
+    for i in range(count):
+        values = [lon[i], lat[i], pm_ra_cosdec[i], pm_dec[i], distance[i]]
+        moving = SkyCoord(
+            ra=lon[i] * u.deg,
+            dec=lat[i] * u.deg,
+            pm_ra_cosdec=pm_ra_cosdec[i] * u.mas / u.yr,
+            pm_dec=pm_dec[i] * u.mas / u.yr,
+            distance=distance[i] * u.pc,
+            obstime=start,
+        )
+        still = SkyCoord(ra=lon[i] * u.deg, dec=lat[i] * u.deg, distance=distance[i] * u.pc)
+        for c in (moving.galactic, still.galactic):
+            values += [c.l.deg, c.b.deg, c.distance.to_value(u.pc)]
+        moved = moving.apply_space_motion(new_obstime=end)
+        values += [moved.ra.deg, moved.dec.deg, moved.distance.to_value(u.pc)]
+        bare = SkyCoord(
+            ra=lon[i] * u.deg,
+            dec=lat[i] * u.deg,
+            pm_ra_cosdec=pm_ra_cosdec[i] * u.mas / u.yr,
+            pm_dec=pm_dec[i] * u.mas / u.yr,
+            obstime=start,
+        )
+        moved = bare.apply_space_motion(new_obstime=end)
+        values += [moved.ra.deg, moved.dec.deg]
+        values += [start.tdb.jd1, start.tdb.jd2, end.tdb.jd1, end.tdb.jd2]
+        lines.append(" ".join(r(v) for v in values))
+    write(
+        "frames_catalog.txt",
+        [
+            versions(),
+            "ICRS ra dec (deg), pm (mas/yr) and distance (pc) at J2016.0: Galactic of the moving"
+            " star, Galactic without its motion, apply_space_motion to J2000.0 with no radial"
+            " velocity, the same with no distance, and the two epochs in TDB",
+            "ra dec pm_ra_cosdec pm_dec distance gal_l gal_b gal_distance still_l still_b"
+            " still_distance new_ra new_dec new_distance bare_ra bare_dec start_tdb1 start_tdb2"
+            " end_tdb1 end_tdb2",
+        ],
+        lines,
+    )
+    times = utc_times(40, first="1990-01-01")
+    _, site_lon, site_lat, height = SITES[2]
+    location = EarthLocation.from_geodetic(site_lon * u.deg, site_lat * u.deg, height * u.m)
+    lines = []
+    for k, t in enumerate(times):
+        i = (k * 5) % count
+        located = Time(t, location=location)
+        c = SkyCoord(lon[i] * u.deg, lat[i] * u.deg).transform_to(
+            AltAz(obstime=located, location=location)
+        )
+        lines.append(" ".join(r(v) for v in (lon[i], lat[i], t.jd1, t.jd2, c.az.deg, c.alt.deg)))
+    write(
+        "frames_altaz_located.txt",
+        [
+            versions(),
+            f"ICRS ra dec (deg) to AltAz at {SITES[2][0]} for a UTC Time whose location is the"
+            " observatory, so TDB is the observatory's: az, alt in deg",
+            "ra dec utc_jd1 utc_jd2 az alt",
+        ],
+        lines,
+    )
+
+
 def main():
     finals = sys.argv[1]
     iers.conf.auto_download = False
@@ -828,6 +903,7 @@ def main():
     record_catalog()
     record_cosmology()
     record_frames_back()
+    record_catalog_frames()
 
 
 if __name__ == "__main__":
