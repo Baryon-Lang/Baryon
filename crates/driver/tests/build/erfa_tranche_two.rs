@@ -157,6 +157,42 @@ fn vector_helpers_pass_erfa_tests() {
     .unwrap();
 }
 
+/// `plan94`, the approximate heliocentric planets of Simon et al. (1994).
+#[test]
+fn approximate_planets_pass_erfa_tests() {
+    passes("erfa-plan94", include_str!("../fixtures/erfa/plan94.byn")).unwrap();
+}
+
+/// A planet number outside 1 to 8 raises `ErfaError` with `pyerfa`'s message; a date far from
+/// J2000 returns its result, as ERFA's warning status does (card 135).
+#[test]
+fn approximate_planets_refuse_unknown_planets() {
+    let program = "\
+from erfa import ErfaError, plan94
+
+
+def main():
+    for np in [0, 9]:
+        try:
+            plan94(2400000.5, 1e6, np)
+        except ErfaError as error:
+            print(error.message)
+    try:
+        pv = plan94(2400000.5, -320000.0, 3)
+        print(f\"{pv[0, 0]:.6f}\")
+    except ErfaError as error:
+        print(error.message)
+";
+    prints(
+        "erfa-plan94-errors",
+        program,
+        "ERFA function \"plan94\" yielded 1 of \"illegal NP (outside 1-8)\"\n\
+         ERFA function \"plan94\" yielded 1 of \"illegal NP (outside 1-8)\"\n\
+         0.930804\n",
+    )
+    .unwrap();
+}
+
 /// `tpors` and `tporv` give NaN for an answer ERFA says is not useful: the second solution in
 /// the usual case, and both when there is none. The arguments are ones where ERFA counts 1
 /// solution and 0.

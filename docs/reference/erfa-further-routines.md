@@ -350,6 +350,29 @@ def main():
     print(abs(gst - (era - eo06a(2400000.5, 53736.0))) < 1e-12)  # True
 ```
 
+## Approximate planets
+
+`plan94(date1, date2, np)` (`eraPlan94`) gives the heliocentric position and velocity of a major
+planet at a TDB date, as a `PV` in au and au a day, in the ICRS-aligned J2000.0 frame. `np` is 1
+for Mercury, 2 Venus, 3 the Earth-Moon barycentre, 4 Mars, 5 Jupiter, 6 Saturn, 7 Uranus and 8
+Neptune. It sums the mean elements and periodic terms of Simon et al. (1994), so it is good to
+arcseconds, an arcminute or so for the giant planets: enough for a finder chart or a rise time,
+not for pointing a telescope. ERFA's notes give the largest error in heliocentric longitude
+against JPL's DE200 from 1800 to 2100 as 7″ for Mercury and Venus, 9″ for the Earth-Moon
+barycentre, 26″ for Mars and up to 87″ for the giant planets, and at most 1.5 times that from
+1000 to 3000. A date further than that, or Kepler's equation not converging, still gives the
+result, where `pyerfa` warns; an `np` outside 1 to 8 raises `ErfaError` with `pyerfa`'s message.
+The Earth's own ephemeris `epv00` and the Moon's `moon98` are in [Fundamental astronomy](erfa.md).
+
+```python
+from erfa import ErfaError, plan94
+
+
+def main() -> Raises[None, ErfaError]:
+    pv = plan94(2400000.5, 43999.9, 1)
+    print(f"{pv[0, 0]:.9f} {pv[1, 0]:.9f}")  # 0.294529396 0.014138679
+```
+
 ## Calendar dates for display
 
 `jd2cal` of [Fundamental astronomy](erfa.md) gives the fraction of the day as an `f64`.

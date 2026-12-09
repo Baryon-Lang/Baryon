@@ -167,6 +167,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_nutation.byn`](crates/driver/library/erfa_nutation.byn) | `nut00a` and `nut06a` |
 | [`crates/driver/library/erfa_observed.byn`](crates/driver/library/erfa_observed.byn) | `atioq` and `atoiq` |
 | [`crates/driver/library/erfa_places.byn`](crates/driver/library/erfa_places.byn) | The `*13` context builders and transformations, `aper`, `atciq` and `atccq` (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_plan94.byn`](crates/driver/library/erfa_plan94.byn) | `plan94` with the planetary elements and periodic terms of Simon et al. (1994) (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_planetary.byn`](crates/driver/library/erfa_planetary.byn) | `nut00a`'s planetary terms |
 | [`crates/driver/library/erfa_precession.byn`](crates/driver/library/erfa_precession.byn) | `obl06`, `obl80`, `pfw06`, `fw2m`, `pmat06`, `bp06`, `pnm06a` and `ecm06` |
 | [`crates/driver/library/erfa_projections.byn`](crates/driver/library/erfa_projections.byn) | The gnomonic projections `tpxes`, `tpxev`, `tpsts`, `tpstv`, `tpors` and `tporv` (roadmap 3.31.2) |

@@ -106,3 +106,4 @@ from erfa_places import apio13 as apio13, atcc13 as atcc13, atccq as atccq, atci
 from erfa_places import atciq as atciq, atco13 as atco13, atic13 as atic13, atio13 as atio13
 from erfa_places import atoc13 as atoc13, atoi13 as atoi13
 from erfa_deflection import LdBody as LdBody, aticqn as aticqn, atciqn as atciqn, ldn as ldn
+from erfa_plan94 import plan94 as plan94

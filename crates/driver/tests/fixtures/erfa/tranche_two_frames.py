@@ -1,6 +1,7 @@
-"""The ERFA tests of tranche 2's frames, projections, dates, angles and vector helpers, for
-`generate_tranche_two.py`: per group, the file it writes, the routines it imports from `erfa`,
-and per ERFA test its declarations, unreturned statuses and the Baryon form of each ERFA call.
+"""The ERFA tests of tranche 2's frames, projections, dates, angles, vector helpers and
+`plan94`, for `generate_tranche_two.py`: per group, the file it writes, the routines it imports
+from `erfa`, and per ERFA test its declarations, unreturned statuses and the Baryon form of each
+ERFA call.
 """
 
 # `tpors` and `tporv` return NaN for a solution that is not useful, where ERFA returns a count:
@@ -279,6 +280,31 @@ FRAMES = {
             },
             "zpv": {"decl": ["pv = PV.zeros()"], "calls": {"eraZpv(pv)": "pv = zpv()"}},
             "zr": {"decl": ["r = Mat3.zeros()"], "calls": {"eraZr(r)": "r = zr()"}},
+        },
+    },
+    "plan94": {
+        "imports": ["plan94"],
+        "tests": {
+            "plan94": {
+                "unreturned": ["j"],
+                "calls": {
+                    # An `np` outside 1 to 8 raises; ERFA's checks of the zeroed result stay.
+                    "j = eraPlan94(2400000.5, 1e6, 0, pv)": (
+                        "try:\n    pv = plan94(2400000.5, 1e6, 0)\nexcept ErfaError:\n"
+                        "    pv = PV.zeros()"
+                    ),
+                    "j = eraPlan94(2400000.5, 1e6, 10, pv)": (
+                        "try:\n    pv = plan94(2400000.5, 1e6, 10)\nexcept ErfaError:\n"
+                        "    pv = PV.zeros()"
+                    ),
+                    "j = eraPlan94(2400000.5, -320000, 3, pv)": (
+                        "pv = plan94(2400000.5, -320000.0, 3)"
+                    ),
+                    "j = eraPlan94(2400000.5, 43999.9, 1, pv)": (
+                        "pv = plan94(2400000.5, 43999.9, 1)"
+                    ),
+                },
+            },
         },
     },
 }
