@@ -32,7 +32,7 @@ That leaves two changes worth asking about, both cheap, and two internal notes:
 | Tool | Proposal | Kind | Cost |
 | --- | --- | --- | --- |
 | AstroBaryon | Never download Earth orientation tables on its own, once downloads exist | Decided by the chief designer, card 146 ([question 1](#question-1-earth-orientation-downloads)) | None: less code than AstroPy's behaviour |
-| Editor | A second shortcut set for users coming from Photoshop or Krita, switched in Preferences, with GIMP's set the default | The chief designer's choice ([question 2](#question-2-a-second-shortcut-set-in-the-editor)) | About one week inside 4.8.27 (estimate) |
+| Editor | A second shortcut set for users coming from Photoshop or Krita, switched in Preferences, with GIMP's set the default | Decided by the chief designer: yes ([question 2](#question-2-a-second-shortcut-set-in-the-editor)) | About one week inside 4.8.27 (estimate) |
 | AstroBaryon | ERFA's status messages say what went wrong and how to fix it, in plain words, under [decision 0082](../decisions/0082-warnings.md) | Internal: message wording | Nothing beyond writing the messages |
 | Photutils-Baryon | Fit a group of stars as one parameter vector over one model, with buffers reused between groups | Internal: no name or result changes | None beyond the planned row 4.7 work |
 
@@ -320,6 +320,9 @@ newer Earth orientation table on their own when the copy is old, as AstroPy does
    gets with one refresh call.
 
 ### Question 2: a second shortcut set in the editor
+
+**Decided by the chief designer on 2026-12-09 (card 147): option 1, "Yes, GIMP's keys stay
+default".** Row 4.8.27 carries the second set.
 
 Should the editor offer, beside GIMP's shortcuts, a second set that matches the single-key
 shortcuts most other editors use, switched in Preferences?

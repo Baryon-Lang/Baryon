@@ -189,6 +189,19 @@ def poch(z: f64, m: f64) -> f64:
         if m > 0.0:
             return inf
         return 0.0
+    if z <= 0.0 and is_integer(z) and not isinf(z):
+        # Γ(z) is at a pole, so (z)ₘ is 0 unless z + m is at one too, where it is the limit
+        # (−1)ᵐ Γ(1 − z)/Γ(1 − z − m), a ratio of Γ at arguments from 1 up. Left to the
+        # product of Γ(z + m) and 1/Γ(z) below, both were ∞ · 0 (roadmap 1.9.295).
+        total = z + m
+        if not is_integer(m) or total > 0.0:
+            return 0.0
+        if m < 0.0:
+            return 1.0 / poch(total, -m)
+        value = poch(1.0 - total, m)
+        if is_odd(m):
+            return -value
+        return value
     if z >= 10.0 and z + m >= 10.0:
         growth = log1p(m / z)
         rest = (z + m - 0.5) * growth - m + stirling(z + m) - stirling(z)
