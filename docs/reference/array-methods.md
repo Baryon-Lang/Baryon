@@ -305,14 +305,12 @@ overflow is checked as `+` checks it. A sum along a tuple of axes keeps the row-
 
 A sum along an axis of a whole-array expression, such as `((u - v) * (u - v)).sum(axis=0)`,
 adds in the same orders without storing the expression (decision 0041's amendment). Along any
-axis but the last of floats, each value is computed and added into its place. Along the last
-axis, each row is computed into a buffer one row long and summed by the pairwise tree, so each
-row keeps its bits. Either way the only memory is the result, and one row, instead of an array
-as large as the expression. An expression's value is a new array, so its innermost axis is its
-last; one exception is a current limit: along an axis followed only by axes of length 1, such
-as the first of an `n × 1` expression or the middle of a `p × n × 1` one, NumPy takes that axis
-as the innermost and sums it pairwise where Baryon adds one at a time, so the last bit can
-differ.
+axis but the last of floats, each value is computed and added into its place. Along the last,
+each row is computed into a one-row buffer and summed by the pairwise tree, so it keeps its
+bits. The only memory is the result and one row. An expression's innermost axis is its last;
+one exception is a current limit: along an axis followed only by axes of length 1, such as the
+first of `n × 1` or the middle of `p × n × 1`, NumPy sums pairwise where Baryon adds one at a
+time, so the last bit can differ.
 
 `a.prod()` and `a.prod(axis=k)` start at 1 and multiply the elements one at a time from the
 first, in row-major order, along every axis: that is NumPy's order for products, floats included,

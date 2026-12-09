@@ -15,7 +15,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   roadmap 1.9.229).
 - Fixed: `obl_rad2` below ξ = 1 at c from about 50 to 400 was off by up to 1e115; its Bessel
   series now counts only where it meets the Wronskian, and a second kind that misses it is NaN
-  ([Spheroidal wave functions](docs/reference/special-wave-functions.md#radial-functions), roadmap 1.9.233).
+  ([Spheroidal wave functions](docs/reference/special-wave-functions.md#radial-functions),
+  roadmap 1.9.233).
 - Fixed: `smirnov` and `smirnovi` take milliseconds at any n up to 10¹⁵, where they took
   seconds from n = 10⁸ and gave NaN past 10¹⁰
   ([Gamma and error functions](docs/reference/special-gamma-functions.md), roadmap 1.9.243).

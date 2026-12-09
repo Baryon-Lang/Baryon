@@ -25,9 +25,10 @@ is summed only from a starting point ξ* out. Every y_k(cξ) is still below its 
 max(2, (k + 2)/(2c)); it starts at (k + 2)/(8c) (and at least 2 for prolate spheroids) and moves
 out by a quarter at a time until the series is exact there: its terms add to no more than 8 times
 its modulus, with 10¹⁶ times its last term counted among them, and the pair meets the Wronskian
-to 10⁻¹⁰ (see `_wronskian_error`). A result that misses the Wronskian by 10⁻⁶ is NaN. Nearer in, the equation itself
-carries R and R′ inward from ξ*, by Taylor series about one point after another, each step at most
-half the distance to the nearest singular point (ξ = ±1, or ±i for oblate ones) and at most 3/c.
+to 10⁻¹⁰ (see `_wronskian_error`). A result that misses the Wronskian by 10⁻⁶ is NaN. Nearer
+in, the equation itself carries R and R′ inward from ξ*, by Taylor series about one point after
+another, each step at most half the distance to the nearest singular point (ξ = ±1, or ±i for
+oblate ones) and at most 3/c.
 Every step rounds by about one unit in the last place of R's modulus, so fewer, longer steps keep
 the error down; measured on the reference values, 3/c does best, where the terms of a step peak
 near e³ times its result before they fall, while steps of 1/(2c), six times as many, lost up to
