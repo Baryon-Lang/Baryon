@@ -74,6 +74,7 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`design/language-design-plan.md`](design/language-design-plan.md) | Goals, language design, compiler architecture, roadmap and open questions |
 | [`design/astrobaryon-roadmap.md`](design/astrobaryon-roadmap.md) | AstroBaryon, the astronomy library: scope, build order, prerequisite libraries, and the documentation each piece ships with, including the transition guide from AstroPy |
 | [`design/astrobaryon-0.5.0-plan.md`](design/astrobaryon-0.5.0-plan.md) | AstroBaryon's 0.5.0 prototype: what a user can do with it, its rows in build order, the data it carries, offline name lookup with any catalog, and the questions open for the chief designer |
+| [`design/pixinsight-roadmap.md`](design/pixinsight-roadmap.md) | PixInsight remade in Baryon: the published method behind each process, the clean-room rules, what it needs from the Photutils, GIMP, graphics and GPU rows, its library and application rows in build order, validation, and a stacking session as a Baryon program |
 
 ## Integrating a crate
 
