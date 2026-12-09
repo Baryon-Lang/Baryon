@@ -113,8 +113,10 @@ Y₋ᵥ = sin(vπ) Jᵥ + cos(vπ) Yᵥ, I₋ᵥ = Iᵥ + (2/π) sin(vπ) Kᵥ a
 of vπ that are exact at whole and half-whole orders. `jvp` and the other derivatives take the
 method's own derivative for n = 1 and the sum 2⁻ⁿ Σ (−1)ᵏ C(n, k) Jᵥ₋ₙ₊₂ₖ (DLMF 10.6.7) above it,
 as SciPy does, with each weight carrying its 2⁻ⁿ (rescaled by powers of 2 past n = 1,000), so
-C(n, k) does not overflow. The spherical functions are √(π/(2x)) times J, Y, I or K of order
-n + ½.
+C(n, k) does not overflow. Where a term of the sum overflows, which happens where the derivative
+is within 2ⁿ of the largest `f64` (from n = 180 at v = 1.5, x = 2.5, where the derivative is
+about 1e258), the result is ±∞ or NaN, as in SciPy. The spherical functions are √(π/(2x))
+times J, Y, I or K of order n + ½.
 
 **Accuracy.** J and Y oscillate past the turning point x = |v|, so there they are tested
 against the modulus √(J² + Y²), the envelope they oscillate under, and elsewhere against

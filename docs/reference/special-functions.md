@@ -124,6 +124,13 @@ NaN, and NaN nearer the turning point. An infinite or zero shape makes the inver
 functions NaN, as in SciPy, except `chdtri` at the ends 0 and 1. `mathieu_even_coef` raises
 `ValueError` where SciPy's count of coefficients would pass 2²⁴; SciPy tries to allocate them.
 
+`jvp`, `yvp`, `ivp` and `kvp` give ±∞ or NaN where the derivative is within 2ⁿ of the largest
+`f64` though it fits, since a term of their sum overflows first: from n = 180 at v = 1.5 and
+x = 2.5, where the derivative is about 1e258, and from n = 140 at x = 0.5. SciPy gives the same.
+An order or parameter whose fraction an `f64` cannot hold, past 2⁵² or so, is the nearest `f64`,
+and the result is that number's: `poch(0.5, -1e19)` is ∞, `struve(-1e19, -1.5)` −0.0 and
+`lpmv(4611686018427387904, -3.0, 1.0)` 0.0.
+
 ## The functions, by page
 
 | Page | What it covers |
