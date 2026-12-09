@@ -47,8 +47,9 @@ def main():
 }
 
 /// The derivative of `pbdv` at an order next to 0 and a negative x (roadmap 1.9.294, issue
-/// #1003). D_{v+1} was taken at the rounded v + 1, and its 1/Γ(−1 − v), next to a zero, is
-/// proportional to the v that the rounding dropped: 2.6e-6 off at v = 1e-12.
+/// #1003). D_{v+1} was taken at the rounded v + 1, and its terms in proportion to v lost the
+/// digits the rounding dropped: 2.6e-6 off at v = 1e-12. Where D_v overflows far below 0, the
+/// derivative is the infinity of the other sign, not NaN.
 #[test]
 fn pbdv_derivative_at_an_order_next_to_zero() -> io::Result<()> {
     let program = "\
@@ -61,6 +62,8 @@ def main():
     print(pbdv(1e-16, -8.571480712542048)[1])
     print(pbdv(1e-9, -40.0)[1])
     print(pbdv(1e-12, -40.0)[1])
+    print(pbdv(1.5812693690964584e-12, -5.567774463310634e-12)[1])
+    print(pbdv(1e-5, -60.0)[1])
 ";
     matches(
         "special-rescan3-pbdv-derivative-at-an-order-next-to-zero",
@@ -71,6 +74,8 @@ def main():
             (5.691_110_462_826_797e-8, 1e-13),
             (6.540_043_970_243_98e164, 1e-12),
             (6.540_043_998_118_584e161, 1e-12),
+            (4.765_714_486_854_06e-12, 1e-13),
+            (f64::INFINITY, 0.0),
         ],
     )
 }

@@ -165,8 +165,8 @@ come from the same two at |x| (DLMF 12.2.15 and 12.2.18), with Γ's reflection f
 in so that no pole is reached at a whole v: D_v(−x) = cos(πv) D_v(x) + π/Γ(−v) V_v(x) and
 V_v(−x) = −sin(πv)/Γ(1 + v) D_v(x) − cos(πv) V_v(x). The derivatives come from the
 recurrences D_v′ = x/2 D_v − D_{v+1} and V_v′ = V_{v−1} − x/2 V_v (DLMF 12.8.3 and 12.8.9).
-For v below ½ in size, v + 1 rounds v away, and the 1/Γ(−1 − v) in D_{v+1}(−x) is next to its
-zero, so it is taken as −(1 + v)/Γ(−v) from v as given.
+For v within 0.01 of 0, v + 1 rounds v away and D_{v+1} holds terms in proportion to v, so
+D_v′ is v D_{v−1} − x/2 D_v there (DLMF 12.8.2), which has v as a factor.
 e^(−x²/4) is taken with x² carried as two `f64`s, so that it is rounded once.
 
 W(a, ±x) is 2^(−3/4) (√(G₁/G₃) y₁(x) ∓ √(2G₃/G₁) y₂(x)) (DLMF 12.14.4 to 12.14.9), with y₁
