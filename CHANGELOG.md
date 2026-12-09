@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a value of `tuple[*Ts]`, such as the `args` of a generic callback runner, moves as
+  an unbounded `T` does. It counted as a copy, so a function that returned, kept or passed on
+  its `args` twice built and freed the same string twice (roadmap 1.9.247).
 - Fixed: `a.mean()` of an `i64` or `u64` array adds the elements as `f64`s, as NumPy does;
   it added them in 64 bits, which wrapped in a release build and panicked in a debug one for
   nanosecond timestamps ([Array methods](docs/reference/array-methods.md#means-and-variances),
