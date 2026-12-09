@@ -46,6 +46,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "dejavu_sans",
     "erfa",
     "erfa_calendar",
+    "erfa_catalogs",
     "erfa_common",
     "erfa_fairhead",
     "erfa_horizon",

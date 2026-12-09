@@ -1,4 +1,4 @@
-# ERFA: projections, long-term precession and vector helpers
+# ERFA: projections, catalogue frames, long-term precession and vector helpers
 
 Routines of the `erfa` module that the AstroBaryon prototype does not call: the second tranche
 of ERFA (roadmap 3.31.2). They are ported from ERFA 2.0.1, the Essential Routines for
@@ -78,6 +78,43 @@ def main():
     az, el = hd2ae(1.1, 1.2, 0.3)
     print(f"{az:.6f} {el:.6f}")  # 5.916889 0.447219
     print(f"{hd2pa(1.1, 1.2, 0.3):.6f}")  # 1.906227
+```
+
+## Catalogue frames
+
+| Routine | Result | ERFA |
+| --- | --- | --- |
+| `icrs2g(dr, dd)` | `(dl, db)`: Galactic longitude, from 0 to 2π, and latitude of the ICRS position | `eraIcrs2g` |
+| `g2icrs(dl, db)` | `(dr, dd)`: the ICRS position of a Galactic one; undoes `icrs2g` | `eraG2icrs` |
+| `fk425(r1950, d1950, dr1950, dd1950, p1950, v1950)` | The star in FK5 at J2000.0: `(r2000, d2000, dr2000, dd2000, p2000, v2000)` | `eraFk425` |
+| `fk524(r2000, d2000, dr2000, dd2000, p2000, v2000)` | The star in FK4 at B1950.0: `(r1950, d1950, dr1950, dd1950, p1950, v1950)` | `eraFk524` |
+| `fk45z(r1950, d1950, bepoch)` | `(r2000, d2000)`: an FK4 position at Besselian epoch `bepoch` in FK5, taking the star to have no proper motion in FK5 | `eraFk45z` |
+| `fk54z(r2000, d2000, bepoch)` | `(r1950, d1950, dr1950, dd1950)`: the reverse, with the fictitious FK4 proper motion | `eraFk54z` |
+| `fk5hip()` | `(r5h, s5h)`: the FK5 to Hipparcos rotation matrix and the spin of Hipparcos against FK5, in radians per year | `eraFk5hip` |
+| `fk5hz(r5, d5, date1, date2)` | `(rh, dh)`: the Hipparcos position at TDB `date1 + date2` of an FK5 J2000.0 position with no proper motion in Hipparcos | `eraFk5hz` |
+| `hfk5z(rh, dh, date1, date2)` | `(r5, d5, dr5, dd5)`: the reverse, with the fictitious FK5 proper motion | `eraHfk5z` |
+
+Galactic coordinates are the IAU 1958 system as the Hipparcos catalogue states it: a fixed
+rotation of the ICRS. FK4 is the frame of the Fourth Fundamental Catalogue and of most catalogues
+before 1984, equinox B1950.0, with the E-terms of aberration in its positions; FK5 is its
+successor at J2000.0. `fk425` and `fk524` follow the Explanatory Supplement (Seidelmann 1992,
+3.59). The Hipparcos frame, to which the ICRS was aligned, is rotated from FK5 by tens of
+milliarcseconds and spins against it by under a milliarcsecond a year.
+
+The units are ERFA's: proper motions in radians per year (tropical years in FK4, Julian years in
+FK5) as dα/dt, not cos δ dα/dt; parallaxes in arcseconds; radial velocities in km/s, positive
+receding. A parallax of 0 means the distance is unknown, and the radial velocity passes through
+unchanged.
+
+```python
+from erfa import fk45z, g2icrs
+
+
+def main():
+    dr, dd = g2icrs(0.0, 0.0)
+    print(f"{dr:.6f} {dd:.6f}")  # 4.649644 -0.505032: towards the Galactic centre
+    r, d = fk45z(0.01602284975382960982, -0.1164347929099906024, 1954.677617625256806)
+    print(f"{r:.6f} {d:.6f}")  # 0.027193 -0.111577
 ```
 
 ## Long-term precession

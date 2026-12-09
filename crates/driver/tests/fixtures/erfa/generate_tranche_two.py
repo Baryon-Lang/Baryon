@@ -111,6 +111,70 @@ GROUPS = {
             },
         },
     },
+    "catalogs": {
+        "imports": [
+            "fk425",
+            "fk45z",
+            "fk524",
+            "fk54z",
+            "fk5hip",
+            "fk5hz",
+            "g2icrs",
+            "hfk5z",
+            "icrs2g",
+        ],
+        "tests": {
+            "g2icrs": {"calls": {"eraG2icrs (dl, db, &dr, &dd)": "dr, dd = g2icrs(dl, db)"}},
+            "icrs2g": {"calls": {"eraIcrs2g (dr, dd, &dl, &db)": "dl, db = icrs2g(dr, dd)"}},
+            "fk425": {
+                "calls": {
+                    "eraFk425(r1950, d1950, dr1950, dd1950, p1950, v1950, &r2000, &d2000, "
+                    "&dr2000, &dd2000, &p2000, &v2000)": (
+                        "r2000, d2000, dr2000, dd2000, p2000, v2000 = fk425(\n"
+                        "    r1950, d1950, dr1950, dd1950, p1950, v1950\n)"
+                    )
+                }
+            },
+            "fk45z": {
+                "calls": {
+                    "eraFk45z(r1950, d1950, bepoch, &r2000, &d2000)": (
+                        "r2000, d2000 = fk45z(r1950, d1950, bepoch)"
+                    )
+                }
+            },
+            "fk524": {
+                "calls": {
+                    "eraFk524(r2000, d2000, dr2000, dd2000, p2000, v2000, &r1950, &d1950, "
+                    "&dr1950,&dd1950, &p1950, &v1950)": (
+                        "r1950, d1950, dr1950, dd1950, p1950, v1950 = fk524(\n"
+                        "    r2000, d2000, dr2000, dd2000, p2000, v2000\n)"
+                    )
+                }
+            },
+            "fk54z": {
+                "calls": {
+                    "eraFk54z(r2000, d2000, bepoch, &r1950, &d1950, &dr1950, &dd1950)": (
+                        "r1950, d1950, dr1950, dd1950 = fk54z(r2000, d2000, bepoch)"
+                    )
+                }
+            },
+            "fk5hip": {"calls": {"eraFk5hip(r5h, s5h)": "r5h, s5h = fk5hip()"}},
+            "fk5hz": {
+                "calls": {
+                    "eraFk5hz(r5, d5, 2400000.5, 54479.0, &rh, &dh)": (
+                        "rh, dh = fk5hz(r5, d5, 2400000.5, 54479.0)"
+                    )
+                }
+            },
+            "hfk5z": {
+                "calls": {
+                    "eraHfk5z(rh, dh, 2400000.5, 54479.0, &r5, &d5, &dr5, &dd5)": (
+                        "r5, d5, dr5, dd5 = hfk5z(rh, dh, 2400000.5, 54479.0)"
+                    )
+                }
+            },
+        },
+    },
     "pv_helpers": {
         "imports": [
             "cpv",
@@ -199,7 +263,7 @@ def baryon_index(text):
 
 def convert(source, name, spec):
     """The Baryon function for ERFA's test `t_<name>` and the count of checks it makes."""
-    pattern = rf"static void t_{name}\(int \*status\)\n.*?\n\{{(.*?)\n\}}"
+    pattern = rf"static void t_{name}\(int \*status\)\n.*?\n\{{(.*?)\n ?\}}\n"
     body = re.search(pattern, source, re.DOTALL).group(1)
     body = re.sub(r"/\*.*?\*/", "", body, flags=re.DOTALL)
     lines = [f"def t_{name}() -> Raises[None, ErfaError]:"]

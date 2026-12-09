@@ -59,3 +59,6 @@ from erfa_projections import tpxes as tpxes, tpxev as tpxev
 from erfa_pv import cpv as cpv, p2pv as p2pv, p2s as p2s, pap as pap, pas as pas, pv2p as pv2p
 from erfa_pv import pvdpv as pvdpv, pvm as pvm, pvup as pvup, pvxpv as pvxpv, rm2v as rm2v
 from erfa_pv import rv2m as rv2m, s2p as s2p, s2xpv as s2xpv, sxpv as sxpv, zpv as zpv, zr as zr
+from erfa_catalogs import fk425 as fk425, fk45z as fk45z, fk524 as fk524, fk54z as fk54z
+from erfa_catalogs import fk5hip as fk5hip, fk5hz as fk5hz, g2icrs as g2icrs, hfk5z as hfk5z
+from erfa_catalogs import icrs2g as icrs2g

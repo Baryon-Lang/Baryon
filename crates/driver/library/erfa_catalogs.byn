@@ -1,0 +1,366 @@
+"""Star catalogue frames for `erfa` (roadmap 3.31.2), ported from ERFA 2.0.1: Galactic
+coordinates (`icrs2g`, `g2icrs`), the old FK4 system of B1950.0 and the FK5 system of J2000.0
+(`fk425`, `fk524`, `fk45z`, `fk54z`), and FK5 against Hipparcos (`fk5hip`, `fk5hz`, `hfk5z`).
+
+- **Galactic coordinates** are the IAU 1958 system as the Hipparcos catalogue states it: a
+  fixed rotation of the ICRS, with the Galactic north pole at right ascension 192.85948° and
+  declination 27.12825°.
+- **FK4** is the frame of the Fourth Fundamental Catalogue and of most catalogues before 1984,
+  equinox B1950.0, with its E-terms of aberration folded into the positions; **FK5** is its
+  successor, equinox J2000.0, close to the ICRS. `fk425` and `fk524` convert a star with its
+  proper motion, parallax and radial velocity, by the method of the Explanatory Supplement
+  (Seidelmann 1992, sections 3.59); `fk45z` and `fk54z` convert a position alone, assuming no
+  proper motion in FK5.
+- **FK5 to Hipparcos**: the Hipparcos frame, which the ICRS was aligned to, is rotated from FK5
+  by tens of milliarcseconds and spins against it by under a milliarcsecond a year (Mignard and
+  Froeschlé 2000).
+
+Units are ERFA's: angles in radians, proper motions in radians per year (per tropical year in
+FK4, per Julian year in FK5, as ERFA's notes say, with right ascension's motion dα/dt, not
+cos δ dα/dt), parallaxes in arcseconds and radial velocities in km/s, positive receding.
+
+The tables and the arithmetic are ERFA's, in the same order, and ERFA's own test values check
+them (`crates/driver/tests/fixtures/erfa/catalogs.byn`).
+
+ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
+IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
+`THIRD-PARTY-NOTICES.md`.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+"""
+
+from math import cos, sin
+from erfa_calendar import epb2jd, epj
+from erfa_common import DAS2R, DJ00, DJY, DR2AS, Mat3, PV, Vec3
+from erfa_pv import rv2m
+from erfa_vector import anp, anpm, c2s, pdp, pm, pmp, ppp, ppsp, pv_from, pv_position
+from erfa_vector import pv_velocity, pv2s, pvmpv, pvppv, pvu, pxp, rxp, rxr, s2c, s2pv, sxp
+from erfa_vector import trxp
+
+_Table = Fixed[f64, (6, 6)]  # a 3 × 2 matrix of pv-vectors, row i·3 + j and column k·3 + l
+_TINY: Final = 1e-30  # a parallax below this is taken as none
+_VF: Final = 21.095  # km/s to au per tropical century: 86400 × 36524.2198782 / 149597870.7
+
+
+def _galactic() -> Mat3:
+    """The rotation from the ICRS to Galactic coordinates, R₃(−R) R₁(π/2 − Q) R₃(π/2 + P) with
+    P = 192.85948°, Q = 27.12825° and R = 32.93192° of the Hipparcos catalogue, to the digits
+    ERFA writes."""
+    return Mat3(
+        (
+            -0.054875560416215368492398900454,
+            -0.873437090234885048760383168409,
+            -0.483835015548713226831774175116,
+        ),
+        (
+            0.494109427875583673525222371358,
+            -0.444829629960011178146614061616,
+            0.746982244497218890527388004556,
+        ),
+        (
+            -0.867666149019004701181616534570,
+            -0.198076373431201528180486091412,
+            0.455983776175066922272100478348,
+        ),
+    )
+
+
+def icrs2g(dr: f64, dd: f64) -> tuple[f64, f64]:
+    """The Galactic longitude, from 0 to 2π, and latitude of the ICRS right ascension `dr` and
+    declination `dd`, all in radians, as ERFA's `eraIcrs2g` gives them.
+
+    ```python
+    from erfa import icrs2g
+
+
+    def main():
+        dl, db = icrs2g(0.0, 1.5707963267948966)
+        print(f"{dl:.6f} {db:.6f}")  # 2.145567 0.473477, the celestial pole: l 122.9°, b 27.1°
+    ```
+    """
+    dl, db = c2s(rxp(_galactic(), s2c(dr, dd)))
+    return anp(dl), anpm(db)
+
+
+def g2icrs(dl: f64, db: f64) -> tuple[f64, f64]:
+    """The ICRS right ascension, from 0 to 2π, and declination of the Galactic longitude `dl`
+    and latitude `db`, all in radians, as ERFA's `eraG2icrs` gives them. It undoes `icrs2g`.
+
+    ```python
+    from erfa import g2icrs
+
+
+    def main():
+        dr, dd = g2icrs(0.0, 0.0)
+        print(f"{dr:.6f} {dd:.6f}")  # 4.649644 -0.505032: RA 266.4°, Dec −28.9°, towards the Galactic centre
+    ```
+    """
+    dr, dd = c2s(trxp(_galactic(), s2c(dl, db)))
+    return anp(dr), anpm(dd)
+
+
+def _e_terms() -> PV:
+    """The E-terms of aberration and their rate, Seidelmann's vectors A and Ȧ (3.591-2):
+    A in radians and Ȧ in arcseconds per tropical century."""
+    return PV((-1.62557e-6, -0.31919e-6, -0.13843e-6), (1.245e-3, -1.580e-3, -0.659e-3))
+
+
+def _fk4_to_fk5() -> _Table:
+    """Seidelmann's matrix M (3.591-4), from FK4 pv-vectors with the E-terms removed to FK5."""
+    return _Table(
+        (0.9999256782, -0.0111820611, -0.0048579477, 0.00000242395018, -0.00000002710663,
+         -0.00000001177656),
+        (0.0111820610, 0.9999374784, -0.0000271765, 0.00000002710663, 0.00000242397878,
+         -0.00000000006587),
+        (0.0048579479, -0.0000271474, 0.9999881997, 0.00000001177656, -0.00000000006582,
+         0.00000242410173),
+        (-0.000551, -0.238565, 0.435739, 0.99994704, -0.01118251, -0.00485767),
+        (0.238514, -0.002667, -0.008541, 0.01118251, 0.99995883, -0.00002718),
+        (-0.435623, 0.012254, 0.002117, 0.00485767, -0.00002714, 1.00000956),
+    )
+
+
+def _fk5_to_fk4() -> _Table:
+    """Seidelmann's matrix M⁻¹ (3.592-1), from FK5 pv-vectors to FK4 without the E-terms."""
+    return _Table(
+        (0.9999256795, 0.0111814828, 0.0048590039, -0.00000242389840, -0.00000002710544,
+         -0.00000001177742),
+        (-0.0111814828, 0.9999374849, -0.0000271771, 0.00000002710544, -0.00000242392702,
+         0.00000000006585),
+        (-0.0048590040, -0.0000271557, 0.9999881946, 0.00000001177742, 0.00000000006585,
+         -0.00000242404995),
+        (-0.000551, 0.238509, -0.435614, 0.99990432, 0.01118145, 0.00485852),
+        (-0.238560, -0.002667, 0.012254, -0.01118145, 0.99991613, -0.00002717),
+        (0.435730, -0.008541, 0.002117, -0.00485852, -0.00002716, 0.99996684),
+    )
+
+
+def _times(table: _Table, pv: PV) -> PV:
+    """`table` times the six components of `pv`, each sum taken in ERFA's order: over the
+    position's components first, then the velocity's."""
+    result = PV.zeros()
+    for i in range(2):
+        for j in range(3):
+            w = 0.0
+            for k in range(2):
+                for l in range(3):
+                    w += table[i * 3 + j, k * 3 + l] * pv[k, l]
+            result[i, j] = w
+    return result
+
+
+def fk425(
+    r1950: f64, d1950: f64, dr1950: f64, dd1950: f64, p1950: f64, v1950: f64
+) -> tuple[f64, f64, f64, f64, f64, f64]:
+    """A star's FK4 position at equinox and epoch B1950.0, its proper motion, parallax and
+    radial velocity, converted to FK5 at J2000.0, as ERFA's `eraFk425` does: `(r2000, d2000,
+    dr2000, dd2000, p2000, v2000)`. Proper motions are in radians per tropical year in and
+    per Julian year out, parallaxes in arcseconds and velocities in km/s. A parallax of 0 means
+    the distance is unknown, and the radial velocity is then passed through unchanged.
+
+    ```python
+    from erfa import fk425
+
+
+    def main():
+        r, d, dr, dd, p, v = fk425(0.07626899753879587532, -1.137405378399605780,
+                                   0.1973749217849087460e-4, 0.5659714427126061407e-5,
+                                   0.134, 8.7)
+        print(f"{r:.6f} {d:.6f}")  # 0.087580 -1.132279
+    ```
+    """
+    pmf = 100.0 * DR2AS
+    px = p1950
+    rv = v1950
+    pxvf = px * _VF
+    w = rv * pxvf
+    r0 = s2pv(r1950, d1950, 1.0, dr1950 * pmf, dd1950 * pmf, w)
+    a = _e_terms()
+    pv1 = pvmpv(r0, a)
+    position = pv_position(r0)
+    pv2 = pv_from(
+        sxp(pdp(position, pv_position(a)), position),
+        sxp(pdp(position, pv_velocity(a)), position),
+    )
+    pv1 = pvppv(pv1, pv2)
+    r, d, w, ur, ud, rd = pv2s(_times(_fk4_to_fk5(), pv1))
+    if px > _TINY:
+        rv = rd / pxvf
+        px = px / w
+    return anp(r), d, ur / pmf, ud / pmf, px, rv
+
+
+def fk524(
+    r2000: f64, d2000: f64, dr2000: f64, dd2000: f64, p2000: f64, v2000: f64
+) -> tuple[f64, f64, f64, f64, f64, f64]:
+    """A star's FK5 position at equinox and epoch J2000.0, its proper motion, parallax and
+    radial velocity, converted to FK4 at B1950.0, as ERFA's `eraFk524` does: `(r1950, d1950,
+    dr1950, dd1950, p1950, v1950)`. It undoes `fk425` to within the E-terms' one iteration.
+    Units are those of `fk425`, the other way round.
+
+    ```python
+    from erfa import fk524
+
+
+    def main():
+        r, d, dr, dd, p, v = fk524(0.8723503576487275595, -0.7517076365138887672,
+                                   0.2019447755430472323e-4, 0.3541563940505160433e-5,
+                                   0.1559, 86.87)
+        print(f"{r:.6f} {d:.6f}")  # 0.863636 -0.755028
+    ```
+    """
+    pmf = 100.0 * DR2AS
+    px = p2000
+    rv = v2000
+    pxvf = px * _VF
+    w = rv * pxvf
+    r0 = s2pv(r2000, d2000, 1.0, dr2000 * pmf, dd2000 * pmf, w)
+    r1 = _times(_fk5_to_fk4(), r0)
+    a = _e_terms()
+    a_position = pv_position(a)
+    r1_position = pv_position(r1)
+    w = pm(r1_position)
+    p1 = sxp(pdp(r1_position, a_position), r1_position)
+    p2 = sxp(w, a_position)
+    p1 = ppp(r1_position, pmp(p2, p1))
+    w = pm(p1)
+    p1 = sxp(pdp(r1_position, a_position), r1_position)
+    p2 = sxp(w, a_position)
+    position = ppp(r1_position, pmp(p2, p1))
+    p1 = sxp(pdp(r1_position, pv_velocity(a)), position)
+    p2 = sxp(w, pv_velocity(a))
+    velocity = ppp(pv_velocity(r1), pmp(p2, p1))
+    r, d, w, ur, ud, rd = pv2s(pv_from(position, velocity))
+    if px > _TINY:
+        rv = rd / pxvf
+        px = px / w
+    return anp(r), d, ur / pmf, ud / pmf, px, rv
+
+
+def fk45z(r1950: f64, d1950: f64, bepoch: f64) -> tuple[f64, f64]:
+    """A star's FK4 position at equinox B1950.0 and Besselian epoch `bepoch`, converted to FK5
+    at J2000.0 on the assumption that it has no proper motion in FK5, as ERFA's `eraFk45z`
+    does: `(r2000, d2000)` in radians. The FK4 position then carries the fictitious proper
+    motion that the two frames' spin gives it.
+
+    ```python
+    from erfa import fk45z
+
+
+    def main():
+        r, d = fk45z(0.01602284975382960982, -0.1164347929099906024, 1954.677617625256806)
+        print(f"{r:.6f} {d:.6f}")  # 0.027193 -0.111577
+    ```
+    """
+    pmf = 100.0 * DR2AS
+    r0 = s2c(r1950, d1950)
+    a = _e_terms()
+    w = (bepoch - 1950.0) / pmf
+    p = ppsp(pv_position(a), w, pv_velocity(a))
+    p = ppsp(p, -pdp(r0, p), r0)
+    p = pmp(r0, p)
+    m = _fk4_to_fk5()
+    pv = PV.zeros()
+    for i in range(2):
+        for j in range(3):
+            w = 0.0
+            for k in range(3):
+                w += m[i * 3 + j, k] * p[k]
+            pv[i, j] = w
+    djm0, djm = epb2jd(bepoch)
+    w = (epj(djm0, djm) - 2000.0) / pmf
+    r, d = c2s(pv_position(pvu(w, pv)))
+    return anp(r), d
+
+
+def fk54z(r2000: f64, d2000: f64, bepoch: f64) -> tuple[f64, f64, f64, f64]:
+    """A star's FK5 position at J2000.0, with no proper motion in FK5, converted to FK4 at
+    equinox B1950.0 and Besselian epoch `bepoch`, as ERFA's `eraFk54z` does: `(r1950, d1950,
+    dr1950, dd1950)`, the last two the fictitious proper motion in FK4, in radians per tropical
+    year.
+
+    ```python
+    from erfa import fk54z
+
+
+    def main():
+        r, d, dr, dd = fk54z(0.02719026625066316119, -0.1115815170738754813, 1954.677308160316374)
+        print(f"{r:.6f} {d:.6f}")  # 0.016020 -0.116440
+    ```
+    """
+    r, d, pr, pd, px, rv = fk524(r2000, d2000, 0.0, 0.0, 0.0, 0.0)
+    p = s2c(r, d)
+    v = Vec3(-pr * p[1] - pd * cos(r) * sin(d), pr * p[0] - pd * sin(r) * sin(d), pd * cos(d))
+    w = bepoch - 1950.0
+    moved = Vec3(p[0] + w * v[0], p[1] + w * v[1], p[2] + w * v[2])
+    r1950, d1950 = c2s(moved)
+    return anp(r1950), d1950, pr, pd
+
+
+def fk5hip() -> tuple[Mat3, Vec3]:
+    """The FK5 to Hipparcos rotation and the spin of Hipparcos against FK5, as ERFA's
+    `eraFk5hip` gives them: a rotation matrix, and a spin vector in radians per year. The
+    orientation is (−19.9, −9.1, 22.9) milliarcseconds and the spin (−0.30, 0.60, 0.70)
+    milliarcseconds a year (Mignard and Froeschlé 2000).
+
+    ```python
+    from erfa import fk5hip
+
+
+    def main():
+        rotation, spin = fk5hip()
+        print(f"{rotation[0, 0]:.15f}")  # 0.999999999999993
+    ```
+    """
+    orientation = Vec3(-19.9e-3 * DAS2R, -9.1e-3 * DAS2R, 22.9e-3 * DAS2R)
+    spin = Vec3(-0.30e-3 * DAS2R, 0.60e-3 * DAS2R, 0.70e-3 * DAS2R)
+    return rv2m(orientation), spin
+
+
+def fk5hz(r5: f64, d5: f64, date1: f64, date2: f64) -> tuple[f64, f64]:
+    """The Hipparcos position of a star whose FK5 J2000.0 position (`r5`, `d5`) is taken to have
+    no proper motion in Hipparcos, at the TDB date `date1 + date2`, as ERFA's `eraFk5hz` gives
+    it: `(rh, dh)` in radians, the right ascension from 0 to 2π.
+
+    ```python
+    from erfa import fk5hz
+
+
+    def main():
+        rh, dh = fk5hz(1.76779433, -0.2917517103, 2400000.5, 54479.0)
+        print(f"{rh:.6f} {dh:.6f}")  # 1.767794 -0.291752
+    ```
+    """
+    t = -((date1 - DJ00) + date2) / DJY
+    p5e = s2c(r5, d5)
+    r5h, s5h = fk5hip()
+    rst = rv2m(sxp(t, s5h))
+    p5 = trxp(rst, p5e)
+    rh, dh = c2s(rxp(r5h, p5))
+    return anp(rh), dh
+
+
+def hfk5z(rh: f64, dh: f64, date1: f64, date2: f64) -> tuple[f64, f64, f64, f64]:
+    """The FK5 J2000.0 position and proper motion of a star whose Hipparcos position (`rh`,
+    `dh`) at the TDB date `date1 + date2` is taken to have no proper motion in Hipparcos, as
+    ERFA's `eraHfk5z` gives them: `(r5, d5, dr5, dd5)`, the motion the fictitious one the
+    frames' spin gives, in radians per Julian year, dα/dt and not cos δ dα/dt.
+
+    ```python
+    from erfa import hfk5z
+
+
+    def main():
+        r5, d5, dr5, dd5 = hfk5z(1.767794352, -0.2917512594, 2400000.5, 54479.0)
+        print(f"{r5:.6f} {d5:.6f}")  # 1.767794 -0.291751
+    ```
+    """
+    t = ((date1 - DJ00) + date2) / DJY
+    ph = s2c(rh, dh)
+    r5h, s5h = fk5hip()
+    sh = rxp(r5h, s5h)
+    rst = rv2m(sxp(t, s5h))
+    r5ht = rxr(r5h, rst)
+    pv5e = pv_from(trxp(r5ht, ph), trxp(r5ht, pxp(sh, ph)))
+    w, d5, r, dr5, dd5, v = pv2s(pv5e)
+    return anp(w), d5, dr5, dd5
