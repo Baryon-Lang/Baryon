@@ -9,6 +9,12 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `hyperu(a, b, x)` with a and b from 1 lost digits from x = 1e-12, gave ∞ from 1e-16
+  where the value is finite, and panicked at a subnormal x
+  ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap 1.9.260).
+- Fixed: `hyp2f1` with c non-whole below about −700 and x above ½ returned about 1 where the
+  value is 1e50 to ±∞, and NaN at some c near −10⁶ where it is finite
+  ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap 1.9.259).
 - Fixed: `ber`, `bei`, `berp` and `beip` overflowed to an infinity of the wrong sign at some x
   from about 7e15, such as `ber(1e18)`, which was +∞ where it is −∞
   ([Kelvin functions](docs/reference/special-bessel-functions.md#kelvin-functions), roadmap
