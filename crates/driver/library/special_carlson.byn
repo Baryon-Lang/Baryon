@@ -9,7 +9,7 @@ computation of real or complex elliptic integrals", Numerical Algorithms 10, 199
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, floor, inf, isinf, isnan, log, nan, pi, sqrt
+from math import exp, floor, inf, isinf, isnan, log, nan, pi, pow, sqrt
 
 
 # Carlson's stopping rule: duplicate until 4⁻ⁿ Q < |Aₙ|, where Q is the spread of the
@@ -190,9 +190,12 @@ def carlson_rg(x: f64, y: f64, z: f64) -> f64:
         # R_G(x, z, y) = (√y/2)(1 + O((z/y) log(y/z))) with x ≤ z: R_D of so small a middle
         # value overflowed, which gave ∞ (roadmap 1.9.242).
         return 0.5 * sqrt(y)
-    if y > 1.0e300:
-        # (x − z)(y − z) overflows; R_G is homogeneous of degree ½ (roadmap 1.9.242).
-        return sqrt(y) * carlson_rg(x / y, 1.0, z / y)
+    if y > 1.0e150 or y < 1.0e-150:
+        # (x − z)(y − z) and xy/z over- or underflow; R_G is homogeneous of degree ½, so the
+        # arguments are scaled by 2^(−100k), which brings the largest near 1 exactly, and the
+        # value by 2^(50k) (roadmap 1.9.242, 1.9.268).
+        half = pow(2.0, -50.0 * floor(log(y) / log(2.0) / 100.0 + 0.5))
+        return carlson_rg(x * half * half, y * half * half, z * half * half) / half
     first = z * carlson_rf(x, y, z) - (x - z) * (y - z) * carlson_rd(x, y, z) / 3.0
     return 0.5 * (first + sqrt(x * y / z))
 

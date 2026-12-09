@@ -199,8 +199,11 @@ How each is computed:
   2√p (p + λ)/d. The usual form subtracts two nearly equal numbers when `p` is far below the
   other arguments. That is where SciPy's `elliprj` loses 116 ULP; this one stays within 6.
   `elliprg` is ½[z R_F − (x − z)(y − z) R_D/3 + √(xy/z)] with z the middle argument, so the
-  three terms never cancel. For `y` below 0, `elliprc` is Cauchy's principal value. For `p`
-  below 0, so is `elliprj` (Carlson 1995, equation 4.3). Where an argument is past 1e100 or
+  three terms never cancel. Where the largest argument is past 1e150 or below 1e-150, those
+  products would leave the range, so all three are first scaled by a power of 4 that brings
+  the largest near 1, and R_G by its square root. For `y` below 0, `elliprc` is Cauchy's
+  principal value. For `p` below 0, so is `elliprj` (Carlson 1995, equation 4.3). Where an
+  argument is past 1e100 or
   below 1e-100, `elliprj` first scales all four by a power of 2 that centres the largest and
   smallest on 1, which R_J follows exactly as λ^(−3/2). Arguments more than e^690 apart fit
   no single scale: for a positive `p` one duplication step, taken in their own units, pulls

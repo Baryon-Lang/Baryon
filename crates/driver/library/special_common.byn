@@ -12,9 +12,9 @@ HALF_LOG_TWO_PI: Final = 0.9189385332046728  # log(2π) / 2
 _TWO_52: Final = 4503599627370496.0  # 2^52: every f64 at least this large is a whole number
 LARGEST_GAMMA: Final = 171.62437695630272  # `gamma` overflows above this argument
 EULER: Final = 0.5772156649015329  # Euler's constant γ
-_UP_600: Final = 4.149515568880993e180  # 2^600
-_DOWN_600: Final = 2.409919865102884e-181  # 2^(−600)
 MOST_STEPS: Final = 16777216.0  # 2^24: a longer recurrence gives NaN, as it would take too long
+TWO_TO_600: Final = 4.149515568880993e180  # 2^600, a step that scales a sum exactly
+TWO_TO_MINUS_600: Final = 2.409919865102884e-181  # 2^-600, its inverse, also exact
 
 
 def is_integer(x: f64) -> bool:
@@ -109,7 +109,7 @@ def _scaled(value: f64, shift: int) -> f64:
     `value` within 2^±1000. Three steps of 2^±600 take any such value past the `f64` range, so
     no more are taken: a term carried far below it costs no more than one near it."""
     for _ in range(min(abs(shift), 3)):
-        value *= _UP_600 if shift > 0 else _DOWN_600
+        value *= TWO_TO_600 if shift > 0 else TWO_TO_MINUS_600
     return value
 
 
@@ -172,12 +172,12 @@ def series_tail(
         settled = bottom + n > 0.0 and (count < 1 or p + n > 0.0)
         settled = settled and (count < 2 or q + n > 0.0)
         if abs(value) > 1.0e150:
-            value *= _DOWN_600
-            error *= _DOWN_600
+            value *= TWO_TO_MINUS_600
+            error *= TWO_TO_MINUS_600
             shift += 1
         elif abs(value) < 1.0e-150:
-            value *= _UP_600
-            error *= _UP_600
+            value *= TWO_TO_600
+            error *= TWO_TO_600
             shift -= 1
         if shift > level:
             total = _scaled(total, level - shift)
@@ -187,8 +187,8 @@ def series_tail(
         total += added
         spread += abs(added)
         if spread > 1.0e150:
-            total *= _DOWN_600
-            spread *= _DOWN_600
+            total *= TWO_TO_MINUS_600
+            spread *= TWO_TO_MINUS_600
             level += 1
         if settled and abs(ratio) < 1.0 and abs(_scaled(value, shift)) < floor_size:
             break
@@ -228,3 +228,20 @@ def cot_derivative(n: int, x: f64) -> f64:
         total = total * c + coefficients[j]
     return pow(pi, float(n + 1)) * total
 
+
+
+def times_power_of_two(value: f64, power: int) -> f64:
+    """`value` 2^`power`, exact while the result is a normal number, in steps of 2^±600 so that
+    no factor over- or underflows on the way (roadmap 1.9.266). A finite `value` is within 2^±1,075
+    of 1, so a `power` past ±2,200 gives the same result as ±2,200."""
+    if power > 2200:
+        power = 2200
+    if power < -2200:
+        power = -2200
+    while power >= 600:
+        value *= TWO_TO_600
+        power -= 600
+    while power <= -600:
+        value *= TWO_TO_MINUS_600
+        power += 600
+    return value * pow(2.0, float(power))
