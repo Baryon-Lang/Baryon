@@ -1,0 +1,43 @@
+"""60 stars with proper motion, parallax and radial velocity at J2000.0 moved 50 years back and
+16 and 25.5 years forward, checked to the bit against `space_motion.txt`, which AstroPy 8.0.2
+wrote with `SkyCoord.apply_space_motion`. Prints `done`, or each value that differs."""
+
+from astrobaryon_frames import RAD_TO_DEG, space_motion
+from astrobaryon_time_arithmetic import day_frac
+from erfa import ErfaError, epj2jd
+
+
+def differs(name: str, got: f64, want: f64) -> int:
+    """1 and a line naming the value when `got` is not `want`; 0 when it is."""
+    if got == want:
+        return 0
+    print(f"{name}: {got}, want {want}")
+    return 1
+
+
+def main() -> Raises[None, OSError | ValueError | ErfaError]:
+    epoch1, epoch2 = epj2jd(2000.0)
+    start1, start2 = day_frac(epoch1, epoch2)
+    wrong = 0
+    rows = 0
+    with open("space_motion.txt") as cases:
+        for line in cases:
+            if line.startswith("#"):
+                continue
+            v: list[f64] = []
+            for field in line.strip().split(" "):
+                v.append(float(field))
+            distance = 1000.0 / v[4]
+            epoch1, epoch2 = epj2jd(2000.0 + v[6])
+            end1, end2 = day_frac(epoch1, epoch2)
+            lon, lat, parallax = space_motion(
+                v[0], v[1], v[2], v[3], 1.0 / distance, v[5], start1, start2, end1, end2,
+            )
+            wrong += differs("ra", lon * RAD_TO_DEG, v[7])
+            wrong += differs("dec", lat * RAD_TO_DEG, v[8])
+            wrong += differs("distance", 1.0 / parallax, v[9])
+            rows += 1
+    if rows == 180 and wrong == 0:
+        print("done")
+    else:
+        print(f"{rows} rows, {wrong} wrong")

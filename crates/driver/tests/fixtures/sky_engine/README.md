@@ -1,0 +1,29 @@
+# Sky coordinate engine checks
+
+The programs here check the engine of AstroBaryon's sky coordinates (roadmap 4.2.4.2), the
+internal library files `astrobaryon_frames.byn`, `astrobaryon_frames_dated.byn` and
+`astrobaryon_frames_bodies.byn`, against values AstroPy 8.0.2 recorded. The values are in
+[`../astropy/`](../astropy/README.md), written by its `record.py`; the test
+`crates/driver/tests/build/sky_engine.rs` copies the file a program reads beside it, and each
+program prints `done` or every value that differs.
+
+| Program | Checks | Against |
+| --- | --- | --- |
+| `fixed_frames.byn` | ICRS to FK5 J2000 and J2025.5, Galactic and the barycentric mean ecliptic | `frames_fixed.txt` |
+| `dated_frames.byn` | ICRS to GCRS and CIRS at the geocentre and to the true ecliptic of date | `frames_dated.txt` |
+| `altaz.byn` | Places from longitude, latitude and height; ICRS to `AltAz` with and without refraction; airmass | `frames_altaz.txt` |
+| `itrs.byn` | ICRS to ITRS through CIRS | `frames_itrs.txt` |
+| `separations.byn` | Separations and position angles | `separations.txt` |
+| `space_motion.byn` | Proper motion, parallax and radial velocity applied over 16 to 50 years | `space_motion.txt` |
+| `sun_moon.byn` | The Sun and the Moon from the built-in ephemeris, in GCRS and `AltAz` | `sun_moon.txt` |
+
+Every value agrees to the bit except 19 of the 312 separations and position angles, which agree
+to two units in the last place. AstroPy computes those two with NumPy's `arctan2`, which on an
+x86_64 processor with AVX-512, where the values were recorded, comes from Intel's SVML and
+differs in the last bit from the C library's `atan2` that Baryon and ERFA call.
+
+Three more of NumPy's choices on that machine are followed exactly, and may differ on another:
+a 3×3 matrix product forms each element with two fused multiply-adds, `numpy.einsum` adds a
+3-vector's squares as `(x² + z²) + y²`, and the other elementwise operations round each step.
+The values that need UT1 or polar motion were recorded with the release's Earth orientation
+table, so a program reads it with `IERS_A.open()`.

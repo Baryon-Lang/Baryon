@@ -1,6 +1,9 @@
-"""The engine of AstroBaryon's sky coordinates (roadmap 4.2.4.2): the frames whose orientation
-is fixed or set by an equinox, ICRS, FK5, Galactic and the barycentric mean ecliptic, and the
-rotations between them, each in AstroPy 8's order of operations so a result has AstroPy's bits.
+"""The engine of AstroBaryon's sky coordinates (roadmap 4.2.4.2), part one: the frames whose
+orientation is fixed or set by an equinox, ICRS, FK5, Galactic and the barycentric mean
+ecliptic, and the rotations between them; separations and position angles; and a star's space
+motion. Each follows AstroPy 8's order of operations, so a result has AstroPy's bits. The frames
+that depend on a time of observation are in `astrobaryon_frames_dated`, and the Sun and the Moon
+in `astrobaryon_frames_bodies`.
 
 A direction is a longitude and a latitude in radians. A transform turns it into a unit vector
 with `s2c`, multiplies it by the transform's rotation matrix with `rxp`, turns it back with
@@ -14,15 +17,19 @@ multiply-adds per element. NumPy elsewhere may round differently in the last bit
 
 Equinoxes are two-part Julian dates in TT. The public `SkyCoord` and frame classes will wrap
 this file; until then no program can import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from math import atan2, copysign, cos, fma, fmod, hypot, sin
 
-from erfa import Mat3, bp06, c2s, ecm06, rxp, s2c, tr
+from erfa import ErfaError, Mat3, bp06, c2s, ecm06, pmsafe, rxp, s2c, tr
 
 DEG_TO_RAD: Final = 0.017453292519943295  # AstroPy's degree to radian factor, π / 180
 RAD_TO_DEG: Final = 57.29577951308232  # AstroPy's radian to degree factor, 180 / π
 FULL_TURN: Final = 6.283185307179586  # 360 degrees in radians, as AstroPy converts it
+MAS_PER_YEAR_TO_RAD: Final = 4.84813681109536e-09  # AstroPy's mas/yr to rad/yr factor
 J2000_TT1: Final = 2451545.0  # J2000.0 in TT, AstroPy's `EQUINOX_J2000`, first part
 J2000_TT2: Final = 0.0  # J2000.0 in TT, second part
 
@@ -197,3 +204,26 @@ def position_angle(lon1: f64, lat1: f64, lon2: f64, lat2: f64) -> f64:
     x = x - cos_lat2 * sin(lat1 * DEG_TO_RAD) * cos(difference)
     y = sin(difference) * cos_lat2
     return wrap_longitude(atan2(y, x)) * RAD_TO_DEG
+
+
+def space_motion(
+    lon: f64, lat: f64, pm_lon_coslat: f64, pm_lat: f64, parallax: f64, radial_velocity: f64,
+    start1: f64, start2: f64, end1: f64, end2: f64,
+) -> Raises[tuple[f64, f64, f64], ErfaError]:
+    """An ICRS position at `lon`, `lat` (degrees) with proper motion `pm_lon_coslat`, `pm_lat`
+    (mas a year), `parallax` (arcseconds, the reciprocal of the distance in parsecs, or 0.0
+    for none) and `radial_velocity` (km/s) at the TDB date `start1 + start2`, moved to `end1 +
+    end2`, as AstroPy's `SkyCoord.apply_space_motion`: `(lon, lat, parallax)`, the angles in
+    radians and the longitude in 0 to 2π. ERFA's `pmsafe` raises a parallax too small for the
+    motion, as AstroPy relies on.
+
+    # Errors
+
+    `ErfaError` from `pmsafe`, which ERFA documents as unable to happen.
+    """
+    pm_lon = pm_lon_coslat / cos(lat * DEG_TO_RAD)
+    moved = pmsafe(
+        lon * DEG_TO_RAD, lat * DEG_TO_RAD, pm_lon * MAS_PER_YEAR_TO_RAD,
+        pm_lat * MAS_PER_YEAR_TO_RAD, parallax, radial_velocity, start1, start2, end1, end2,
+    )
+    return (wrap_longitude(moved[0]), moved[1], moved[4])

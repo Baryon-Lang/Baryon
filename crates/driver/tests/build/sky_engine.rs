@@ -86,7 +86,7 @@ fn dated_frames_match_astropy_to_the_bit() {
     passes("sky-engine-dated-frames", program, &["frames_dated.txt"]).unwrap();
 }
 
-/// Four places, built from longitude, latitude and height, and ICRS to AltAz there at 48
+/// Four places, built from longitude, latitude and height, and ICRS to `AltAz` there at 48
 /// times, with and without refraction, and the airmass.
 #[test]
 fn altaz_matches_astropy_to_the_bit() {
@@ -110,9 +110,17 @@ fn separations_match_astropy_to_the_bit() {
 }
 
 /// The Sun and the Moon from the built-in ephemeris, seen from Mauna Kea at 48 times: GCRS
-/// place and distance, and AltAz.
+/// place and distance, and `AltAz`.
 #[test]
 fn sun_and_moon_match_astropy_to_the_bit() {
     let program = include_str!("../fixtures/sky_engine/sun_moon.byn");
     passes("sky-engine-sun-moon", program, &["sun_moon.txt"]).unwrap();
+}
+
+/// 60 stars with proper motion, parallax and radial velocity, moved 50 years back and 16 and
+/// 25.5 years forward from J2000.0.
+#[test]
+fn space_motion_matches_astropy_to_the_bit() {
+    let program = include_str!("../fixtures/sky_engine/space_motion.byn");
+    passes("sky-engine-space-motion", program, &["space_motion.txt"]).unwrap();
 }

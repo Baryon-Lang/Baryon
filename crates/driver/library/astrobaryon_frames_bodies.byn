@@ -15,6 +15,9 @@ NumPy's order on x86_64, where the reference values were recorded: a vector's sq
 
 The public `get_body`, `get_sun` and `SkyCoord` will wrap this file; until then no program can
 import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from math import sqrt
