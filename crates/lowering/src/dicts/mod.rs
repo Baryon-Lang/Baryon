@@ -64,6 +64,31 @@ impl<'db> Builder<'db> {
         self.set_entry(&place, key, value, target);
     }
 
+    /// Stores the part at `source`, of type `from`, under the key of the target `d[k]`, for an
+    /// unpacking assignment or a `for` loop's target: the key first, then the part moves into
+    /// a new or an existing entry, as `d[k] = v` stores it (issue #933). Reading the entry as
+    /// a place instead panicked on a new key.
+    pub(crate) fn dict_part_store(&mut self, target: NodeId, source: Place, from: Type<'db>) {
+        let (Some(dict), Some(key)) = (
+            self.tree.child(target, Role::Value),
+            self.tree.child(target, Role::Index),
+        ) else {
+            return;
+        };
+        let Some(place) = self.changed_place(dict) else {
+            return;
+        };
+        let ty = self.ty(dict);
+        let Some((_, held)) = self.dict_types(ty, target) else {
+            return;
+        };
+        let key = self.stored_key(ty, key);
+        let value = self.temporary(held, target);
+        let part = self.coerce(self.take(source, from), from, held);
+        self.assign(Place::from(value), part, target);
+        self.set_entry(&place, key, Operand::Move(Place::from(value)), target);
+    }
+
     /// Sets the entry of the dict comprehension `node` in the `dict` at `place`: its key, then
     /// its value, stored as `d[k] = v` stores them, so a key read from a variable is copied and
     /// `{name: len(name) for name in names}` keeps `name` usable for the value.
