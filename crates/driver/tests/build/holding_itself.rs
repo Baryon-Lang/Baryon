@@ -18,11 +18,24 @@ fn structs_that_hold_themselves_build_and_free_what_they_hold() {
     let directory = package("holding-itself", &[("main.byn", PROGRAM)]).unwrap();
     let (output, executable) = baryon_build(&directory).unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
+    let ran = checked(&executable).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), EXPECTED);
+}
+
+/// Runs `executable` under Valgrind, where there is one, with any memory error or definite leak
+/// an exit status of 99; or on its own where there is none.
+///
+/// # Errors
+///
+/// Fails when the program cannot be run.
+fn checked(executable: &std::path::Path) -> std::io::Result<std::process::Output> {
     let there = Command::new("valgrind")
         .arg("--version")
         .output()
         .is_ok_and(|output| output.status.success());
-    let ran = if there {
+    if there {
         Command::new("valgrind")
             .args([
                 "--quiet",
@@ -31,16 +44,124 @@ fn structs_that_hold_themselves_build_and_free_what_they_hold() {
                 "--errors-for-leak-kinds=definite",
                 "--show-leak-kinds=definite",
             ])
-            .arg(&executable)
+            .arg(executable)
             .output()
-            .unwrap()
     } else {
-        Command::new(&executable).output().unwrap()
-    };
+        Command::new(executable).output()
+    }
+}
+
+/// Two structs that hold each other drop in a loop too, each value's `__del__` before what it
+/// holds, as Python runs them: `A0`, `B0`, `A1`, `B1` (roadmap 1.9.221). So do chains through a
+/// struct held by value and through a tuple, each freed once, under Valgrind.
+#[test]
+fn structs_that_hold_each_other_drop_in_order() {
+    let directory = package("holding-each-other", &[("main.byn", EACH_OTHER)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = checked(&executable).unwrap();
     assert_eq!(stderr(&ran), "");
     assert_eq!(ran.status.code(), Some(0));
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), EXPECTED);
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "built\ndel A0\ndel B0\ndel A1\ndel B1\n"
+    );
 }
+
+/// The program of [`structs_that_hold_each_other_drop_in_order`].
+const EACH_OTHER: &str = "\
+class A(Struct):
+    n: int
+    b: B | None
+
+    def __del__(self: InOut[Self]):
+        print(f\"del A{self.n}\")
+
+
+class B(Struct):
+    n: int
+    a: A | None
+
+    def __del__(self: InOut[Self]):
+        print(f\"del B{self.n}\")
+
+
+class Inner(Struct):
+    label: str
+    next: Outer | None
+
+
+class Outer(Struct):
+    inner: Inner
+    value: int
+
+
+class Tup(Struct):
+    rest: tuple[str, Tup | None]
+
+
+def main():
+    head = A(0, B(0, A(1, B(1, None))))
+    outer = Outer(Inner(\"i1\", Outer(Inner(\"i0\", None), 0)), 1)
+    tup = Tup((\"t1\", Tup((\"t0\", None))))
+    print(\"built\")
+";
+
+/// A chain of a million links through two structs that hold each other, through a struct held
+/// by value and through a tuple drops in a loop, without a stack frame per link, as one
+/// through a struct's own field does (roadmap 1.9.221). Before, each overflowed the stack from
+/// 100,000 to 200,000 links in a debug build. Not under Valgrind, as for the test below.
+#[test]
+fn a_million_links_through_other_types_are_dropped_in_a_loop() {
+    let directory = package("holding-itself-through", &[("main.byn", THROUGH)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output().unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "a\n999999\n999999\n");
+}
+
+/// The program of [`a_million_links_through_other_types_are_dropped_in_a_loop`].
+const THROUGH: &str = "\
+class A(Struct):
+    name: str
+    b: B | None
+
+
+class B(Struct):
+    tag: str
+    a: A | None
+
+
+class Inner(Struct):
+    label: str
+    next: Outer | None
+
+
+class Outer(Struct):
+    inner: Inner
+    value: int
+
+
+class Tup(Struct):
+    rest: tuple[int, Tup | None]
+
+
+def main():
+    head = A(\"a\", None)
+    for i in range(1000000):
+        head = A(\"a\", B(\"b\", head))
+    print(head.name)
+    outer = Outer(Inner(\"start\", None), 0)
+    for i in range(1, 1000000):
+        outer = Outer(Inner(\"i\", outer), i)
+    print(outer.value)
+    tup = Tup((0, None))
+    for i in range(1, 1000000):
+        tup = Tup((i, tup))
+    print(tup.rest[0])
+";
 
 /// A linked list of a million links, and one whose links have `__del__`, are freed at the end
 /// of `main` without one stack frame per link: the drop walks the chain in a loop. Before, the
