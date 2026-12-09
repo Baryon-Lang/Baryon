@@ -45,7 +45,8 @@ and validation against data recorded from AstroPy, as the
 
 1. **Units and constants.** Write `5.0 * u.km / u.s`, convert with `.to(u.pc / u.Myr)`, and get a
    compile error for `distance + velocity`. Use the physical and astronomical constants AstroPy
-   uses by default (CODATA 2018 and IAU 2015), such as `const.c`, `const.G` and `const.M_sun`.
+   8.0.2 uses by default (CODATA 2022 and IAU 2015), such as `const.c`, `const.G` and
+   `const.M_sun`.
 2. **Time.** Make a `Time` from an ISO string, a Julian date or a modified Julian date, one value
    or an array; convert between UTC, TAI, TT, TDB, TCG, TCB and UT1; print it as ISO, JD or MJD;
    add a `TimeDelta`. Leap seconds and UT1 come from the bundled tables, offline.
@@ -219,7 +220,12 @@ file. A setting lets the user accept reduced accuracy instead, as AstroPy's
 **Decided (the chief designer, 2026-12-08): in code and in a configuration file.** The file is
 INI text with AstroPy's section and key names, such as `[utils.iers.iers] iers_file`, plus one
 section per catalog with its column map. It is read from Baryon's configuration folder, or from
-a path given in an environment variable.
+a path given in an environment variable. As built (row 4.2.13.1), and confirmed by the chief
+designer on card 142 (2026-12-09, "Baryon's own settings folder"): `astrobaryon.cfg` in
+`~/.config/baryon/` or `$XDG_CONFIG_HOME/baryon/`, or the file `BARYON_ASTROBARYON_CONFIG` names;
+one `[coordinates.catalogs.<label>]` section per catalog, searched in file order, and
+`[coordinates] openngc` for the OpenNGC extract, searched last
+([settings file](../reference/astrobaryon-settings.md)).
 
 ### Q6. Frames as a closed set until dynamic dispatch
 
