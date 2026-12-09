@@ -17,8 +17,9 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import exp, f64x2, fabs, floor, inf, isinf, isnan, log, nan, pow
 from special_beta import poch
-from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, is_integer, is_odd
-from special_common import series_tail, times_power_of_two
+from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus, is_integer
+from special_common import is_odd, series_scaled, series_tail, series_tail_wide
+from special_common import times_power_of_two
 from special_gamma import gamma, gammaln, gammasgn, rgamma
 
 _EPSILON: Final = 1.0e-17  # where an `f64` series stops
@@ -27,6 +28,8 @@ _CLEAN: Final = 2.0  # an `f64` series whose terms sum to at most this over its 
 _WIDE: Final = 1.0e14  # a double-double series whose terms sum to less than this is kept
 _DROPPED: Final = -40.0  # the expansion is used where the log of the term it drops is below
 _TERMS: Final = 5000  # the most terms a series takes
+_LARGE: Final = 1.0e150  # a term past this goes to the scaled sum, before one overflows
+_TINY: Final = 1.0e-30  # a b nearer 0 than this leaves only its pole's term
 
 
 def _settled(a: f64, b: f64, x: f64, k: int) -> bool:
@@ -39,39 +42,39 @@ def _settled(a: f64, b: f64, x: f64, k: int) -> bool:
     return fabs((a + k + 1.0) * x) < fabs((b + k + 1.0) * (k + 2.0))
 
 
-def _series(a: f64, b: f64, x: f64, first: f64 = 1.0) -> tuple[f64, f64]:
-    """`first` times M(a, b, x) by its series, and the sum of its terms' sizes, which over the
+def _series(a: f64, b: f64, x: f64) -> tuple[f64, f64]:
+    """M(a, b, x) by its series, and the sum of its terms' sizes, which over the
     value is the factor its rounding errors are magnified by. NaN, with an infinite size, where
-    the series has not converged after `_TERMS` terms. The series stops at once when a is 0 or
-    a negative whole number, where it is a polynomial. A `first` below 1 scales every term down,
-    so a sum past the largest `f64` can still be summed."""
-    term = first
-    total = first
-    size = fabs(first)
-    asked = False
+    the series has not converged after `_TERMS` terms or its late terms cancel past the `f64`
+    range. The series stops at once when a is 0 or a negative whole number, where it is a
+    polynomial. An infinite sum comes from `series_tail` alone, whose terms then cancel by less
+    than 10³, so its sign is the value's (roadmap 1.9.289): a term past `_LARGE` goes there
+    before any can overflow here, where ∞ − ∞ or the wrong infinity would follow."""
+    term = 1.0
+    total = 1.0
+    size = 1.0
     for k in range(_TERMS):
         if a + k == 0.0:
             return total, size
         term *= (a + k) * x / ((b + k) * (k + 1.0))
         total += term
         size += fabs(term)
-        if fabs(term) <= _EPSILON * fabs(total):
-            if _settled(a, b, x, k):
-                return total, size
-            if not asked:
-                # As in `hyp0f1`'s series (roadmap 1.9.231).
-                asked = True
-                limit = _EPSILON * fabs(total)
-                tail, spread = series_tail((a, 0.0, 1), b, x, k + 1.0, term, limit)
-                if not isnan(tail):
-                    return total + tail, size + spread
+        tiny = fabs(term) <= _EPSILON * fabs(total)
+        if tiny and _settled(a, b, x, k):
+            return total, size
+        if tiny or fabs(term) > _LARGE:
+            # As in `hyp0f1`'s series (roadmap 1.9.231).
+            limit = _EPSILON * fabs(total)
+            tail, spread = series_tail((a, 0.0, 1), b, x, k + 1.0, term, limit)
+            return total + tail, size + spread
     return nan, inf
 
 
 def _series_wide(a: f64, b: f64, x: f64) -> f64:
     """M(a, b, x) by its series in double-double arithmetic, rounded to `f64`: each term is
     carried to about 32 digits, so a sum whose terms cancel by a factor below 10¹⁴ still keeps
-    every digit of an `f64`. About 100 operations a term."""
+    every digit of an `f64`. About 100 operations a term. Its late terms come from
+    `series_tail_wide`, as `_series` takes its own from `series_tail`."""
     first = f64x2.of(a)
     second = f64x2.of(b)
     point = f64x2.of(x)
@@ -85,7 +88,13 @@ def _series_wide(a: f64, b: f64, x: f64) -> f64:
         lower = second.add(count).mul(f64x2.of(k + 1.0))
         term = term.mul(upper).div(lower)
         total = total.add(term)
-        if fabs(term.hi) <= _WIDE_EPSILON * fabs(total.hi) and _settled(a, b, x, k):
+        tiny = fabs(term.hi) <= _WIDE_EPSILON * fabs(total.hi)
+        if tiny and _settled(a, b, x, k):
+            return total.hi
+        if tiny or fabs(term.hi) > _LARGE:
+            limit = _WIDE_EPSILON * fabs(total.hi)
+            late = series_tail_wide((a, 0.0, 1), b, x, k + 1.0, (term.hi, term.lo), limit)
+            total = total.add(f64x2.of(late[0])).add(f64x2.of(late[1]))
             return total.hi
     return nan
 
@@ -243,15 +252,15 @@ def _first(b: f64, x: f64) -> tuple[f64, int]:
     return value, shift
 
 
-def _up_a(a: f64, b: f64, x: f64) -> f64:
-    """M(a, b, x) for a above 0, b below 0 and not whole, and x past −b, where the series'
-    terms change sign until b + k passes 0 and cancel past every `f64`, by the recurrence in a
-    (DLMF 13.3.1) going up, a M(a + 1) = (b − a) M(a − 1) + (2a − b + x) M(a), which is stable
-    that way for x above 0, as M grows with a. It starts from M(0) = 1 and `_first` for a whole
-    a, and otherwise from `_down_b` at a₀ − 1 and a₀, a₀ = a − ⌊a⌋ − 1 in [−1, 0)
-    (roadmap 1.9.273)."""
+def _up_a(a: f64, b: f64, x: f64) -> tuple[f64, int]:
+    """M(a, b, x) for a above 0, b below 0 and not whole, and x past −b, as an `f64` and the
+    power of 2 it is carried under, where the series' terms change sign until b + k passes 0
+    and cancel past every `f64`, by the recurrence in a (DLMF 13.3.1) going up,
+    a M(a + 1) = (b − a) M(a − 1) + (2a − b + x) M(a), which is stable that way for x above 0,
+    as M grows with a. It starts from M(0) = 1 and `_first` for a whole a, and otherwise from
+    `_down_b` at a₀ − 1 and a₀, a₀ = a − ⌊a⌋ − 1 in [−1, 0) (roadmap 1.9.273)."""
     if a > MOST_STEPS or x - b > MOST_STEPS:
-        return nan
+        return nan, 0
     if is_integer(a):
         level = 1.0
         here, shift = _first(b, x)
@@ -267,27 +276,42 @@ def _up_a(a: f64, b: f64, x: f64) -> f64:
         step = level + k
         above = ((b - step) * below + (2.0 * step - b + x) * here) / step
         below, here, shift = _rescaled(here, above, shift)
-    return times_power_of_two(here, shift)
+    return here, shift
+
+
+def _positive_parts(a: f64, b: f64, x: f64) -> tuple[f64, int]:
+    """M(a, b, x) for x above 0, by the first method that keeps its digits, as an `f64` and the
+    power of 2 it is carried under: M can be past the `f64` range where eˣ M, which `_kummer`
+    wants, is not (roadmap 1.9.297)."""
+    total, size = _series(a, b, x)
+    if isinf(total):
+        return series_scaled((a, 0.0, 1), b, x)
+    cancelled = _cancellation(total, size)
+    if cancelled <= _CLEAN:
+        return total, 0
+    if cancelled < _WIDE:
+        return _series_wide(a, b, x), 0
+    far = _above(a, b, x)
+    if not isnan(far) and not isinf(far):
+        return far, 0
+    if isinf(far) and x - b > MOST_STEPS:
+        # Past 2²⁴ the reference gives NaN, as the recurrences below would.
+        return nan, 0
+    if a < 0.0 and (b >= -x or b >= a):
+        # Below both −x and a the recurrence in b is not stable: an error at the hump grows
+        # past the value, 10¹³⁷ times at a = −0.5, b = −1,390.5 and x = 620 (roadmap 1.9.289).
+        return _down_b(a, b, x)
+    if a > 0.0 and b < 0.0 and x > -b:
+        return _up_a(a, b, x)
+    if a < 0.0:
+        return far, 0
+    return (far if isinf(far) else total), 0
 
 
 def _positive(a: f64, b: f64, x: f64) -> f64:
-    """M(a, b, x) for x above 0, by the first method that keeps its digits."""
-    total, size = _series(a, b, x)
-    cancelled = _cancellation(total, size)
-    if cancelled <= _CLEAN:
-        return total
-    if cancelled < _WIDE:
-        return _series_wide(a, b, x)
-    far = _above(a, b, x)
-    if not isnan(far) and (not isinf(far) or x - b <= MOST_STEPS):
-        # Past 2²⁴ the reference gives NaN, as the recurrence below would.
-        return far
-    if a < 0.0:
-        down, shift = _down_b(a, b, x)
-        return times_power_of_two(down, shift)
-    if b < 0.0 and x > -b:
-        return _up_a(a, b, x)
-    return total
+    """M(a, b, x) for x above 0."""
+    value, power = _positive_parts(a, b, x)
+    return times_power_of_two(value, power)
 
 
 def _infinite(a: f64, b: f64, x: f64) -> f64:
@@ -332,6 +356,10 @@ def hyp1f1(a: f64, b: f64, x: f64) -> f64:
         return 1.0
     if isinf(x):
         return _infinite(a, b, x)
+    if fabs(b) < _TINY:
+        # Every term but the first has 1/b: M = 1 + (a x/b) M(a + 1, 2, x) to within b of
+        # itself. The series' first ratio, a x/b, overflowed here (roadmap 1.9.289).
+        return 1.0 + a * x * hyp1f1(a + 1.0, 2.0, x) / b
     if x > 0.0:
         return _positive(a, b, x)
     if b > 0.0 and b >= a:
@@ -358,11 +386,9 @@ def hyp1f1(a: f64, b: f64, x: f64) -> f64:
 
 
 def _kummer(a: f64, b: f64, x: f64) -> f64:
-    """M(a, b, x) for x below 0 by Kummer's transformation, eˣ M(b − a, b, −x)."""
-    value = _positive(b - a, b, -x)
-    if isinf(value):
-        # M(b − a, b, −x) is past the largest `f64` though eˣ times it is not: its series is
-        # summed from e^(x/2), and the other half multiplied in after.
-        half = exp(x / 2.0)
-        return _series(b - a, b, -x, half)[0] * half
-    return exp(x) * value
+    """M(a, b, x) for x below 0 by Kummer's transformation, eˣ M(b − a, b, −x), with each factor
+    under its own power of 2: from x = −745 eˣ is 0, and M can be past the largest `f64`, where
+    the product is neither (roadmap 1.9.297)."""
+    value, power = _positive_parts(b - a, b, -x)
+    fraction, down = exp_minus(-x)
+    return times_power_of_two(value * fraction, power + down)

@@ -401,7 +401,11 @@ impl<'db> Builder<'db> {
             (SyntaxKind::None, _) => right,
             _ => return self.unsupported(node, "`is` with neither side `None`"),
         };
-        if self.optional_value(self.ty(value)).is_none() {
+        let ty = self.ty(value);
+        if self.union_is_none(&place, operator == Operator::IsNot, value, node) {
+            return;
+        }
+        if self.optional_value(ty).is_none() {
             let present = operator == Operator::IsNot;
             let value = matches!(self.ty(value).kind(self.db), TypeKind::None) != present;
             return self.assign(

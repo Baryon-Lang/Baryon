@@ -6,7 +6,8 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import exp, fabs, inf, isinf, isnan, log, nan, pi, cosh, sinh, sqrt
 from special_bessel_far import far_order_ik
-from special_common import EULER, MOST_STEPS, log_half
+from special_common import EULER, MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus
+from special_common import log_half, times_power_of_two
 
 
 def _bessel_i_scaled_series(order: int, x: f64) -> f64:
@@ -300,13 +301,18 @@ def kn(n: int, x: f64) -> f64:
         return nan
     if x == 0.0:
         return inf
+    # Kₖ eˣ is carried as an `f64` times 2^`power`, and e⁻ˣ applied as one too: the scaled
+    # value can pass the `f64` range where Kₙ itself does not (roadmap 1.9.292).
     scaled_before = k0e(x)
     scaled = k1e(x)
+    power = 0
     for k in range(1, n):
         after = scaled_before + 2.0 * k / x * scaled
         scaled_before = scaled
         scaled = after
-        if isinf(scaled):
-            return inf
-    half = exp(-0.5 * x)
-    return scaled * half * half
+        if fabs(scaled) > TWO_TO_600:
+            scaled_before *= TWO_TO_MINUS_600
+            scaled *= TWO_TO_MINUS_600
+            power += 600
+    fraction, down = exp_minus(x)
+    return times_power_of_two(scaled * fraction, power + down)

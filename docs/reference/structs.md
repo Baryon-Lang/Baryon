@@ -26,6 +26,8 @@ class Particle(Struct):
 - `Particle(p, v, 1.0)` builds one, with arguments in field order, by position or by name.
 - Methods are `def` inside the class, with `self` first. How `self` is passed is in
   [Values and references](values-and-references.md#methods).
+- A field and a method, or two methods, never share a name: a second `def f` in the class is an
+  error, as a second `def f` in a module is. Methods are not overloaded.
 - A method called through its class, as Python calls a function found on a class, takes no receiver:
   each argument goes to the parameter at its position. A `def` without `self` is a function of the
   class, such as a second constructor, and `Particle.kinetic_energy(p)` is `p.kinetic_energy()`. A
@@ -198,12 +200,23 @@ and `print` writes the whole structure, as a dataclass's `repr` does. A chain of
 `T | None` fields, such as a linked list, is freed in a loop, so a list of a million links drops
 as safely as one of three. The chain may go through any of the struct's own fields, in turn or
 not, through structs that hold each other, `A.b: B | None` and `B.a: A | None`, through any
-number of types, or through a struct held by value or a tuple on the way, such as `rest:
-tuple[int, Tup | None]`. A tree of `T | None` fields, such as a node with `left` and `right`, is
-freed in a loop too, whatever its shape. Nesting through a `list` or a `dict` takes one stack
-frame per level to drop, and `print` takes one per level of any structure, a chain of links too:
-a few hundred thousand levels can overflow the stack, where a few thousand are fine. Python's
-`repr` stops at about a thousand levels with `RecursionError`.
+number of types, or through a struct, a tuple, a union member or a `T | None` held by value on
+the way, such as `rest: tuple[int, Tup | None]` or an expression tree's `Neg | Num`. A tree of
+`T | None` fields, such as a node with `left` and `right`, is freed in a loop too, whatever its
+shape. Nesting through a `list` or a `dict` takes one stack frame per level to drop, and `print`
+takes one per level of any structure, a chain of links too: a few hundred thousand levels can
+overflow the stack, where a few thousand are fine. Python's `repr` stops at about a thousand
+levels with `RecursionError`.
+
+The loop drops in Python's order: a value's `__del__` runs first, on the whole value, then its
+fields are dropped in the order they are declared, and a link's whole chain is dropped where
+the link is declared, before the fields after it. To come back to those fields, the loop keeps
+16 bytes for each value whose link is declared before a field that runs a `__del__`, such as
+`next` before a `log` field with `__del__`: a million such links take 16 MB more to drop. With
+the link declared last, or no `__del__` in the fields after it, a chain takes none. A `__del__`
+that sets its own link to `None` drops the rest of the chain from inside itself, one stack
+frame per link, as Python's does, so on an 8 MB stack about 40,000 links drop in a debug build
+and 250,000 in a release one; leave the links alone, since the drop frees them in a loop.
 
 A struct cannot hold itself by value, as a field, a tuple's item, a `Fixed` array's element or
 a union's member: it would contain a whole copy of itself, which contains another, without end.
@@ -406,7 +419,10 @@ error: this `match` does not handle `Robin()`
 
 On a union with an enum member, `case Side.LEFT:` matches that member of the enum, and on one with
 `None`, `case None:` matches `None`. Class patterns work on a plain struct too, such as
-`match wall: case Dirichlet(value=v): ...`.
+`match wall: case Dirichlet(value=v): ...`. A union with `None` also takes `x is None`,
+`x is not None`, `x == None` and `x != None`, as Python does, and the check narrows `x` to the
+union of its other members as it narrows a [`T | None`](collection-types.md#optional-values):
+inside `if hit is not None:`, a `Hit | None` is a `Hit`.
 
 A union has no methods of its own, but it reaches its members' methods in two ways, each a
 branch on the member the union holds, never a table of functions:

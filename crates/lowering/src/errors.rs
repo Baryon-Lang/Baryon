@@ -200,8 +200,6 @@ impl<'db> Builder<'db> {
     pub(crate) fn try_statement(&mut self, statement: NodeId) {
         let nodes: Vec<NodeId> = self.tree.children_with(statement, Role::Handler).collect();
         let mut clauses = Vec::with_capacity(nodes.len());
-        // Whether each clause keeps its errors in temporaries, which its body then owns.
-        let mut hidden = Vec::with_capacity(nodes.len());
         for node in nodes {
             let Some(errors) = self.except_types(node) else {
                 return self.unsupported(node, "this `except`");
@@ -215,7 +213,6 @@ impl<'db> Builder<'db> {
                 _ => errors.iter().map(|&ty| self.temporary(ty, node)).collect(),
             };
             let which = (errors.len() > 1).then(|| self.temporary(self.int_type(), node));
-            hidden.push(bound.is_none() || which.is_some());
             clauses.push(Clause {
                 node,
                 errors,
@@ -233,13 +230,14 @@ impl<'db> Builder<'db> {
         self.handlers.pop();
         let mut end = None;
         self.jump(&mut end, statement);
-        for (clause, hidden) in clauses.into_iter().zip(hidden) {
+        for clause in clauses {
             self.start(clause.block);
             self.enter();
-            if hidden {
-                for &local in &clause.locals {
-                    self.drop_later(local);
-                }
+            // The clause's body owns the error it caught, and drops it when it ends, as Python
+            // deletes the name `e` of `except E as e:` there (roadmap 1.9.307, card 151); a
+            // move out of `e` inside the body leaves nothing to drop.
+            for &local in &clause.locals {
+                self.drop_later(local);
             }
             self.caught.push(clause.clone());
             self.block(clause.node, Role::Body);
