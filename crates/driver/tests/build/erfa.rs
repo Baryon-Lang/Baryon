@@ -1,8 +1,9 @@
 //! The `erfa` module (roadmap 3.31.1), built and run against ERFA's own test program,
 //! `t_erfa_c.c` of ERFA 2.0.1: each fixture program in `tests/fixtures/erfa` holds the tests of
 //! one family of routines, translated from C with their inputs, expected values and tolerances,
-//! and prints a line for each check that fails, then `done`. The fixtures' `README.md` holds
-//! the script that translated them.
+//! and prints a line for each check that fails, then `done`. Two more programs check the main
+//! chains against `pyerfa` on random inputs, to the last bit. The fixtures' `README.md` holds
+//! the scripts that wrote them.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -89,4 +90,45 @@ fn astrometry_routines_pass_erfa_tests() {
 #[test]
 fn star_ephemeris_and_geodetic_routines_pass_erfa_tests() {
     passes("erfa-stars", include_str!("../fixtures/erfa/stars.byn")).unwrap();
+}
+
+/// The worked example of the reference's Fundamental astronomy chapter, read from the chapter
+/// itself, prints what the chapter says it prints, which is what `pyerfa.atco13` gives.
+#[test]
+fn the_reference_example_runs() {
+    let chapter = include_str!("../../../../docs/reference/erfa.md");
+    let section = &chapter[chapter.find("## A worked example").unwrap()..];
+    let program = section
+        .split("```python\n")
+        .nth(1)
+        .and_then(|block| block.split("```").next())
+        .unwrap();
+    let printed = section
+        .split("```text\n")
+        .nth(1)
+        .and_then(|block| block.split("```").next())
+        .unwrap();
+    prints("erfa-reference", program, printed).unwrap();
+}
+
+/// Time scales, precession-nutation, Earth rotation, the ephemerides and `jd2cal` on random
+/// inputs, each result `pyerfa`'s to the last bit.
+#[test]
+fn times_match_pyerfa_on_random_inputs() {
+    passes(
+        "erfa-pyerfa-times",
+        include_str!("../fixtures/erfa/pyerfa_times.byn"),
+    )
+    .unwrap();
+}
+
+/// ICRS to observed and back, star motion and the geodetic conversions on random inputs, each
+/// result `pyerfa`'s to the last bit.
+#[test]
+fn places_match_pyerfa_on_random_inputs() {
+    passes(
+        "erfa-pyerfa-places",
+        include_str!("../fixtures/erfa/pyerfa_places.byn"),
+    )
+    .unwrap();
 }

@@ -184,6 +184,12 @@ today, before it can be built.
 | --- | --- |
 | [`linalg.solve`](linear-algebra.md#linalgsolve) of an `f64`, `f32` or `complex128` matrix and a vector or a matrix of several right-hand sides, [`lu_factor` and `lu_solve`](linear-algebra.md#linalglu_factor-and-linalglu_solve), [`det` and `inv`](linear-algebra.md#linalgdet-and-linalginv), [`cholesky`](linear-algebra.md#linalgcholesky), [`qr`](linear-algebra.md#linalgqr), [`eigh` and `eigvalsh`](linear-algebra.md#linalgeigh-and-linalgeigvalsh), [`svd` and `svdvals`](linear-algebra.md#linalgsvd-and-linalgsvdvals), [`eig` and `eigvals`](linear-algebra.md#linalgeig-and-linalgeigvals), every function at `f64` or `f32`, `lu_factor`, `lu_solve`, `det`, `inv`, `cholesky`, `qr`, `eigh` and `eigvalsh` at `complex128` too, and [`linalg.LinAlgError`](linear-algebra.md#errors), raised for a singular matrix; [`fft`](linear-algebra.md#fft): `fft`, `ifft`, `rfft`, `irfft`, `fftfreq` and `rfftfreq` of any length, and [`fft2`, `ifft2`, `rfft2` and `irfft2`](linear-algebra.md#fftfft2-and-the-other-two-dimensional-transforms), and [`fftn` and `ifftn`](linear-algebra.md#fftfftn-and-fftifftn) of ranks 1 to 4 | `svd` and `eig` of complex matrices, `complex64` matrices, and `fftn` of five or more dimensions |
 
+## Fundamental astronomy
+
+| Builds today | Not built yet |
+| --- | --- |
+| [`erfa`](erfa.md): the 123 routines of ERFA 2.0.1 that AstroPy's time and coordinate code needs, [listed by family](erfa.md#the-routines), on `f64`s, `Vec3`, `Mat3`, `PV` and `Astrom`, with [`ErfaError`](erfa.md#errors-and-warnings) for a negative status | the rest of ERFA (roadmap 3.31.2), the routines on arrays, warnings for a positive status, and `eraSetLeapSeconds` |
+
 ## Files and processes
 
 | Builds today | Not built yet |

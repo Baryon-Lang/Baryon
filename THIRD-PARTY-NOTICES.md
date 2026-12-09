@@ -76,6 +76,94 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/interpolate_curfit.byn`](crates/driver/library/interpolate_curfit.byn) | `curfit` and `fpcurf` |
 | [`crates/driver/library/interpolate_splrep.byn`](crates/driver/library/interpolate_splrep.byn) | `splev`, `splder` and the checks of SciPy's `splrep` and `splev` |
 
+## ERFA
+
+The routines of ERFA 2.0.1, the Essential Routines for Fundamental Astronomy, derived from the
+International Astronomical Union's SOFA library, ported to Baryon step for step for the `erfa`
+module (roadmap 3.31.1), with their coefficient tables and the tests of `t_erfa_c.c`. ERFA is
+under a BSD 3-clause license, whose text, from ERFA 2.0.1's `LICENSE`, is:
+
+```text
+Copyright (C) 2013-2021, NumFOCUS Foundation.
+All rights reserved.
+
+This library is derived, with permission, from the International
+Astronomical Union's "Standards of Fundamental Astronomy" library,
+available from http://www.iausofa.org.
+
+The ERFA version is intended to retain identical
+functionality to the SOFA library, but made distinct through
+different function and file names, as set out in the SOFA license
+conditions. The SOFA original has a role as a reference standard
+for the IAU and IERS, and consequently redistribution is permitted only
+in its unaltered state. The ERFA version is not subject to this
+restriction and therefore can be included in distributions which do not
+support the concept of "read only" software.
+
+Although the intent is to replicate the SOFA API (other than replacement of
+prefix names) and results (with the exception of bugs; any that are
+discovered will be fixed), SOFA is not responsible for any errors found
+in this version of the library.
+
+If you wish to acknowledge the SOFA heritage, please acknowledge that
+you are using a library derived from SOFA, rather than SOFA itself.
+
+
+TERMS AND CONDITIONS
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1 Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2 Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+3 Neither the name of the Standards Of Fundamental Astronomy Board, the
+   International Astronomical Union nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/erfa.byn`](crates/driver/library/erfa.byn) | The public module, which re-exports the rest |
+| [`crates/driver/library/erfa_arguments.byn`](crates/driver/library/erfa_arguments.byn) | The fundamental arguments `fa*03` |
+| [`crates/driver/library/erfa_astrometry.byn`](crates/driver/library/erfa_astrometry.byn) | `eraASTROM`, `ab`, `ld`, `ldsun`, `refco`, `pvtob`, `ae2hd`, the `apc*` and `apio` context builders, `atciqz` and `aticq` |
+| [`crates/driver/library/erfa_calendar.byn`](crates/driver/library/erfa_calendar.byn) | `cal2jd`, `jd2cal`, the epochs, `dat` with its leap-second table, `d2dtf` and `dtf2d` |
+| [`crates/driver/library/erfa_common.byn`](crates/driver/library/erfa_common.byn) | ERFA's constants and its `dint`, `dnint` and `dsign` macros |
+| [`crates/driver/library/erfa_ephemeris.byn`](crates/driver/library/erfa_ephemeris.byn) | `epv00` and `moon98` with the Moon's series |
+| [`crates/driver/library/erfa_epv_earth_x.byn`](crates/driver/library/erfa_epv_earth_x.byn) | `epv00`'s Earth series for x |
+| [`crates/driver/library/erfa_epv_earth_y.byn`](crates/driver/library/erfa_epv_earth_y.byn) | `epv00`'s Earth series for y |
+| [`crates/driver/library/erfa_epv_earth_z.byn`](crates/driver/library/erfa_epv_earth_z.byn) | `epv00`'s Earth series for z |
+| [`crates/driver/library/erfa_epv_sun.byn`](crates/driver/library/erfa_epv_sun.byn) | `epv00`'s Sun series |
+| [`crates/driver/library/erfa_fairhead.byn`](crates/driver/library/erfa_fairhead.byn) | `dtdb`'s 787 terms |
+| [`crates/driver/library/erfa_geodetic.byn`](crates/driver/library/erfa_geodetic.byn) | `eform`, `gc2gd`, `gc2gde`, `gd2gc` and `gd2gce` |
+| [`crates/driver/library/erfa_lunisolar.byn`](crates/driver/library/erfa_lunisolar.byn) | `nut00a`'s luni-solar terms |
+| [`crates/driver/library/erfa_nutation.byn`](crates/driver/library/erfa_nutation.byn) | `nut00a` and `nut06a` |
+| [`crates/driver/library/erfa_observed.byn`](crates/driver/library/erfa_observed.byn) | `atioq` and `atoiq` |
+| [`crates/driver/library/erfa_planetary.byn`](crates/driver/library/erfa_planetary.byn) | `nut00a`'s planetary terms |
+| [`crates/driver/library/erfa_precession.byn`](crates/driver/library/erfa_precession.byn) | `obl06`, `obl80`, `pfw06`, `fw2m`, `pmat06`, `bp06`, `pnm06a` and `ecm06` |
+| [`crates/driver/library/erfa_rotation.byn`](crates/driver/library/erfa_rotation.byn) | `era00`, the sidereal times, `bpn2xy`, `eors`, `s06` with its series, `c2ixys`, `c2i06a`, `sp00`, `pom00` and `c2tcio` |
+| [`crates/driver/library/erfa_stars.byn`](crates/driver/library/erfa_stars.byn) | `starpv`, `pvstar`, `starpm`, `pmsafe` and `pmpx` |
+| [`crates/driver/library/erfa_time.byn`](crates/driver/library/erfa_time.byn) | The time-scale routines and `dtdb` |
+| [`crates/driver/library/erfa_vector.byn`](crates/driver/library/erfa_vector.byn) | The vector and matrix routines |
+| [`crates/driver/tests/fixtures/erfa/`](crates/driver/tests/fixtures/erfa/) | The tests of `t_erfa_c.c`, translated |
+
 ## Apache parquet-testing
 
 Ten Parquet files of the Apache Parquet project's
@@ -211,7 +299,8 @@ from Tavmjong Bah. For further information, contact: tavmjong @ free
 Which characters Python's `str.isprintable` calls not printable, as ranges of code points
 derived from the Unicode Character Database, version 15.1.0, through Python 3.13's
 `unicodedata`. The runtime escapes them when it writes a text as `repr` does (roadmap
-1.9.176), so `print(["a b"])` prints what Python prints. The script that wrote the table
+1.9.176), so `print(["a
+b"])` prints what Python prints. The script that wrote the table
 is in the file's documentation.
 
 | File | Holds |

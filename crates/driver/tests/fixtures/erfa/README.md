@@ -14,9 +14,15 @@ tests. `crates/driver/tests/build/erfa.rs` builds and runs each one.
 | `stars.byn` | The tests of star motion, the ephemerides and the geodetic routines. |
 | `errors.byn` | Failure statuses and `pyerfa`'s message for each. Written by hand. |
 | `translate.py` | The script that writes the five test programs from `t_erfa_c.c`. |
+| `pyerfa_times.byn` | Time scales, precession-nutation, Earth rotation and the ephemerides on random inputs, against `pyerfa`. |
+| `pyerfa_places.byn` | ICRS to observed and back, star motion and geodetic conversions on random inputs, against `pyerfa`. |
+| `compare.py` | The script that writes the two `pyerfa_` programs. |
 
-A program passes when it prints only `done`. Values are checked with the tolerances
-`t_erfa_c.c` uses; most results match ERFA's C code bit for bit.
+A program passes when it prints only `done`. The `t_erfa_c.c` programs check with the
+tolerances `t_erfa_c.c` uses. The `pyerfa_` programs ask for `pyerfa`'s result to the last bit,
+on ten random inputs per routine drawn from a fixed seed; `pyerfa` computes them in one call on
+the array of inputs. To regenerate them, run `python3 compare.py .` here with `pyerfa` 2.0.1.5
+installed.
 
 ## Regenerating a fixture
 
