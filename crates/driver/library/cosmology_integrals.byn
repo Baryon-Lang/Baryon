@@ -1,0 +1,223 @@
+"""The `cosmology_integrals` library file: distances, times and volumes of an FLRW model
+(roadmap 4.2.8.1), each an integral of `1 / E(z)` as AstroPy 8.0.3 computes it, in plain
+`f64`s with the unit AstroPy gives written beside each function.
+
+Each integral is `quad` of `integrate`, QUADPACK's QAGS with SciPy's defaults, over the
+integrand AstroPy compiles for the model's class, `inv_efunc_scalar`, so a result matches
+AstroPy's to the last bit or two. Where SciPy's `quad` warns that it missed its tolerance,
+these functions raise its `IntegrationError` (decision 0065).
+
+For a `LambdaCDM` model without radiation, `Tcmb0 = 0`, AstroPy uses closed forms instead,
+and so does this file, through `cosmology_closed`.
+
+It is internal to the standard library, under the public `cosmology` module still to come; see
+`cosmology_flrw`.
+
+```python
+from cosmology_flrw import DarkEnergy, flrw
+from cosmology_integrals import comoving_distance
+
+model = flrw(DarkEnergy.LAMBDA, True, 70.0, 0.3, 0.0, 0.0, 3.04, [0.0], 0.0)
+print(comoving_distance(model, 0.0, 1.0))  # 3303.8..., in Mpc
+```
+"""
+
+from math import asin, asinh, exp, inf, log10, pi, sin, sinh, sqrt
+from integrate import IntegrationError, quad
+from cosmology_closed import closed_age, closed_comoving_distance, closed_lookback_time
+from cosmology_flrw import FLRW, DarkEnergy, HUBBLE_TIME_GYR, Shape, efunc
+
+# One gigayear times one metre per second, in Mpc: AstroPy's factor for `lookback_distance`.
+GYR_M_PER_S_IN_MPC: Final = 1.022712165045695e-06
+# One radian in arcminutes and in arcseconds, as AstroPy rounds them.
+RAD_IN_ARCMIN: Final = 3437.7467707849396
+RAD_IN_ARCSEC: Final = 206264.80624709636
+
+
+def _nufunc(opz: f64, shape: Shape, nu_y: list[f64]) -> f64:
+    """The neutrinos' density over the photons' at `1 + z = opz`, in the order of AstroPy's
+    compiled `nufunc`, which starts the sum from the massless species."""
+    k = 0.3173 / opz
+    total = shape.n_massless_nu
+    for y in nu_y:
+        total += (1.0 + (k * y) ** 1.83) ** 0.54644808743
+    return 0.22710731766 * shape.neff_per_nu * total
+
+
+def _dark_energy_scale(z: f64, opz: f64, shape: Shape) -> f64:
+    """The dark energy density at `z` over today's, as AstroPy's compiled integrands write it:
+    `Odescl`, or the power of `1 + z` for a constant `w`."""
+    match shape.dark_energy:
+        case DarkEnergy.LAMBDA:
+            return 1.0
+        case DarkEnergy.CONSTANT:
+            return opz ** (3.0 * (1.0 + shape.w0))
+        case DarkEnergy.W0WA:
+            return opz ** (3.0 * (1.0 + shape.w0 + shape.wa)) * exp(-3.0 * shape.wa * z / opz)
+        case DarkEnergy.WPWA:
+            power = 3.0 * (1.0 + shape.wp + shape.apiv * shape.wa)
+            return opz**power * exp(-3.0 * shape.wa * z / opz)
+        case DarkEnergy.W0WZ:
+            return opz ** (3.0 * (1.0 + shape.w0 - shape.wz)) * exp(3.0 * shape.wz * z)
+
+
+def inv_efunc_scalar(z: f64, shape: Shape, nu_y: list[f64]) -> f64:
+    """`1 / E(z)` as AstroPy's compiled integrand for the model's class computes it, the
+    function every integral here passes to `quad`. `nu_y` is the model's, read only when a
+    neutrino species has a mass."""
+    opz = 1.0 + z
+    Ode = shape.Ode0 * _dark_energy_scale(z, opz, shape)
+    if not shape.relativistic:
+        if shape.flat:
+            return (opz**3.0 * shape.Om0 + Ode) ** -0.5
+        return (opz * opz * (opz * shape.Om0 + shape.Ok0) + Ode) ** -0.5
+    Or0 = shape.Or0
+    if shape.massive:
+        Or0 = shape.Ogamma0 * (1.0 + _nufunc(opz, shape, nu_y))
+    if shape.flat:
+        return (opz**3.0 * (opz * Or0 + shape.Om0) + Ode) ** -0.5
+    return ((((opz * Or0 + shape.Om0) * opz) + shape.Ok0) * (opz * opz) + Ode) ** -0.5
+
+
+def _lookback_integrand(z: f64, shape: Shape, nu_y: list[f64]) -> f64:
+    """`1 / ((1 + z) E(z))`, the integrand of lookback times and ages."""
+    return inv_efunc_scalar(z, shape, nu_y) / (z + 1.0)
+
+
+def _absorption_integrand(z: f64, shape: Shape, nu_y: list[f64]) -> f64:
+    """`(1 + z)² / E(z)`, the integrand of the absorption distance."""
+    return (z + 1.0) * (z + 1.0) * inv_efunc_scalar(z, shape, nu_y)
+
+
+def hubble_time(model: FLRW) -> f64:
+    """`1 / H0`, in Gyr: the age a universe expanding always at today's rate would have."""
+    return 1.0 / model.H0 * HUBBLE_TIME_GYR
+
+
+def hubble_distance(model: FLRW) -> f64:
+    """`c / H0`, in Mpc: the distance light travels in one Hubble time."""
+    return 299792458.0 / model.H0 * 0.001
+
+
+def comoving_distance(model: FLRW, z1: f64, z2: f64) -> Raises[f64, IntegrationError]:
+    """The line-of-sight comoving distance from redshift `z1` to `z2`, in Mpc: the distance
+    between two objects at those redshifts on one line of sight, measured today. AstroPy's
+    `comoving_distance(z)` is `z1 = 0`. Calls `inv_efunc_scalar` at most 2079 times."""
+    dh = hubble_distance(model)
+    closed = closed_comoving_distance(model, dh, z1, z2)
+    if closed is not None:
+        return closed
+    integral, _ = quad(inv_efunc_scalar, z1, z2, (model.shape, model.nu_y.copy()))
+    return dh * integral
+
+
+def comoving_transverse_distance(model: FLRW, z1: f64, z2: f64) -> Raises[f64, IntegrationError]:
+    """The transverse comoving distance from `z1` to `z2`, in Mpc: the comoving size of one
+    radian seen across that path. It is the comoving distance in a flat model, and bends with
+    `sinh` or `sin` by the curvature `Ok0` otherwise."""
+    Ok0 = model.shape.Ok0
+    dc = comoving_distance(model, z1, z2)
+    if Ok0 == 0.0:
+        return dc
+    sqrt_ok0 = sqrt(abs(Ok0))
+    dh = hubble_distance(model)
+    if Ok0 > 0.0:
+        return dh / sqrt_ok0 * sinh(sqrt_ok0 * dc / dh)
+    return dh / sqrt_ok0 * sin(sqrt_ok0 * dc / dh)
+
+
+def angular_diameter_distance(model: FLRW, z1: f64, z2: f64) -> Raises[f64, IntegrationError]:
+    """The angular diameter distance from `z1` to `z2`, in Mpc: an object's proper size over
+    the angle it covers, as seen from `z1`. AstroPy's `angular_diameter_distance(z)` is
+    `z1 = 0`."""
+    return comoving_transverse_distance(model, z1, z2) / (z2 + 1.0)
+
+
+def luminosity_distance(model: FLRW, z: f64) -> Raises[f64, IntegrationError]:
+    """The luminosity distance to redshift `z`, in Mpc: the distance that relates a source's
+    bolometric flux to its luminosity by the inverse square law."""
+    return (z + 1.0) * comoving_transverse_distance(model, 0.0, z)
+
+
+def distmod(model: FLRW, z: f64) -> Raises[f64, IntegrationError]:
+    """The distance modulus to redshift `z`, in magnitudes: apparent minus absolute magnitude,
+    `5 log10(d_L / 10 pc)`."""
+    return 5.0 * log10(abs(luminosity_distance(model, z))) + 25.0
+
+
+def lookback_time(model: FLRW, z: f64) -> Raises[f64, IntegrationError]:
+    """The lookback time to redshift `z`, in Gyr: how long ago light now arriving left a
+    source at `z`."""
+    ht = hubble_time(model)
+    closed = closed_lookback_time(model, ht, z)
+    if closed is not None:
+        return closed
+    integral, _ = quad(_lookback_integrand, 0.0, z, (model.shape, model.nu_y.copy()))
+    return ht * integral
+
+
+def lookback_distance(model: FLRW, z: f64) -> Raises[f64, IntegrationError]:
+    """The lookback distance to redshift `z`, in Mpc: the lookback time times `c`."""
+    return lookback_time(model, z) * 299792458.0 * GYR_M_PER_S_IN_MPC
+
+
+def age(model: FLRW, z: f64) -> Raises[f64, IntegrationError]:
+    """The age of the universe at redshift `z`, in Gyr: the integral from `z` to infinity,
+    which `quad` maps onto (0, 1]."""
+    ht = hubble_time(model)
+    closed = closed_age(model, ht, z)
+    if closed is not None:
+        return closed
+    integral, _ = quad(_lookback_integrand, z, inf, (model.shape, model.nu_y.copy()))
+    return ht * integral
+
+
+def absorption_distance(model: FLRW, z: f64) -> Raises[f64, IntegrationError]:
+    """The absorption distance to redshift `z`, a pure number: the path length that counts
+    absorbers of fixed comoving density along a line of sight (Bahcall and Peebles 1969)."""
+    integral, _ = quad(_absorption_integrand, 0.0, z, (model.shape, model.nu_y.copy()))
+    return integral
+
+
+def comoving_volume(model: FLRW, z: f64) -> Raises[f64, IntegrationError]:
+    """The comoving volume of the whole sky out to redshift `z`, in Mpc³: a sphere of radius
+    the comoving distance in a flat model, with AstroPy's closed form for curvature."""
+    Ok0 = model.shape.Ok0
+    if Ok0 == 0.0:
+        dc = comoving_distance(model, 0.0, z)
+        return 4.0 / 3.0 * pi * dc**3.0
+    dh = hubble_distance(model)
+    dm = comoving_transverse_distance(model, 0.0, z)
+    term1 = 4.0 * pi * dh**3.0 / (2.0 * Ok0)
+    term2 = dm / dh * sqrt(1.0 + Ok0 * (dm / dh) ** 2.0)
+    term3 = sqrt(abs(Ok0)) * dm / dh
+    if Ok0 > 0.0:
+        return term1 * (term2 - 1.0 / sqrt(abs(Ok0)) * asinh(term3))
+    return term1 * (term2 - 1.0 / sqrt(abs(Ok0)) * asin(term3))
+
+
+def differential_comoving_volume(model: FLRW, z: f64) -> Raises[f64, IntegrationError]:
+    """The comoving volume per unit redshift per steradian at redshift `z`, in Mpc³/sr:
+    `d_H d_M² / E(z)`."""
+    dm = comoving_transverse_distance(model, 0.0, z)
+    return hubble_distance(model) * (dm * dm) / efunc(model, z)
+
+
+def kpc_comoving_per_arcmin(model: FLRW, z: f64) -> Raises[f64, IntegrationError]:
+    """The comoving size, in kpc, that one arcminute covers at redshift `z`."""
+    return comoving_transverse_distance(model, 0.0, z) * 1000.0 / RAD_IN_ARCMIN
+
+
+def kpc_proper_per_arcmin(model: FLRW, z: f64) -> Raises[f64, IntegrationError]:
+    """The proper size, in kpc, that one arcminute covers at redshift `z`."""
+    return angular_diameter_distance(model, 0.0, z) * 1000.0 / RAD_IN_ARCMIN
+
+
+def arcsec_per_kpc_comoving(model: FLRW, z: f64) -> Raises[f64, IntegrationError]:
+    """The angle, in arcseconds, that one comoving kpc covers at redshift `z`."""
+    return RAD_IN_ARCSEC / (comoving_transverse_distance(model, 0.0, z) * 1000.0)
+
+
+def arcsec_per_kpc_proper(model: FLRW, z: f64) -> Raises[f64, IntegrationError]:
+    """The angle, in arcseconds, that one proper kpc covers at redshift `z`."""
+    return RAD_IN_ARCSEC / (angular_diameter_distance(model, 0.0, z) * 1000.0)

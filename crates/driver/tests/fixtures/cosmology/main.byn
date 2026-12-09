@@ -1,0 +1,157 @@
+"""Prints, for every model `record.py` records, each quantity the cosmology core computes, one
+line per value in `values.txt`'s order and form: the model's name, the quantity's name, the
+redshift or `-`, and the value."""
+
+from cosmology_flrw import FLRW, DarkEnergy, de_density_scale, efunc, flrw, inv_efunc
+from cosmology_flrw import nu_relative_density, w
+from cosmology_densities import H, Ob, Odm, Odm0, Ode, Ogamma, Ok, Om, Onu, Otot, Otot0, Tcmb
+from cosmology_densities import Tnu, Tnu0, critical_density, is_flat
+from cosmology_integrals import absorption_distance, age, angular_diameter_distance
+from cosmology_integrals import arcsec_per_kpc_comoving, arcsec_per_kpc_proper
+from cosmology_integrals import comoving_distance, comoving_transverse_distance
+from cosmology_integrals import comoving_volume, differential_comoving_volume, distmod
+from cosmology_integrals import hubble_distance, hubble_time, kpc_comoving_per_arcmin
+from cosmology_integrals import kpc_proper_per_arcmin, lookback_distance, lookback_time
+from cosmology_integrals import luminosity_distance
+from cosmology_realizations import Planck13, Planck15, Planck18, WMAP1, WMAP3, WMAP5, WMAP7
+from cosmology_realizations import WMAP9
+from integrate import IntegrationError
+
+T: Final = 2.725
+
+
+def line(model: str, quantity: str, z: str, value: f64) -> None:
+    """Prints one line as `values.txt` holds it."""
+    print(model, quantity, z, value)
+
+
+def of_z(name: str, model: FLRW, z: f64) -> Raises[None, IntegrationError]:
+    """Prints every quantity at redshift `z`, in `record.py`'s order."""
+    at = f"{z}"
+    line(name, "efunc", at, efunc(model, z))
+    line(name, "inv_efunc", at, inv_efunc(model, z))
+    line(name, "Om", at, Om(model, z))
+    line(name, "Ob", at, Ob(model, z))
+    line(name, "Odm", at, Odm(model, z))
+    line(name, "Ok", at, Ok(model, z))
+    line(name, "Ode", at, Ode(model, z))
+    line(name, "Ogamma", at, Ogamma(model, z))
+    line(name, "Onu", at, Onu(model, z))
+    line(name, "Otot", at, Otot(model, z))
+    line(name, "nu_relative_density", at, nu_relative_density(model, z))
+    line(name, "de_density_scale", at, de_density_scale(model, z))
+    line(name, "w", at, w(model, z))
+    line(name, "H", at, H(model, z))
+    line(name, "critical_density", at, critical_density(model, z))
+    line(name, "Tcmb", at, Tcmb(model, z))
+    line(name, "Tnu", at, Tnu(model, z))
+    line(name, "comoving_distance", at, comoving_distance(model, 0.0, z))
+    line(name, "comoving_transverse_distance", at, comoving_transverse_distance(model, 0.0, z))
+    line(name, "angular_diameter_distance", at, angular_diameter_distance(model, 0.0, z))
+    line(name, "luminosity_distance", at, luminosity_distance(model, z))
+    line(name, "lookback_time", at, lookback_time(model, z))
+    line(name, "lookback_distance", at, lookback_distance(model, z))
+    line(name, "age", at, age(model, z))
+    line(name, "absorption_distance", at, absorption_distance(model, z))
+    line(name, "comoving_volume", at, comoving_volume(model, z))
+    line(name, "differential_comoving_volume", at, differential_comoving_volume(model, z))
+    if z > 0.0:
+        line(name, "distmod", at, distmod(model, z))
+        line(name, "kpc_comoving_per_arcmin", at, kpc_comoving_per_arcmin(model, z))
+        line(name, "kpc_proper_per_arcmin", at, kpc_proper_per_arcmin(model, z))
+        line(name, "arcsec_per_kpc_comoving", at, arcsec_per_kpc_comoving(model, z))
+        line(name, "arcsec_per_kpc_proper", at, arcsec_per_kpc_proper(model, z))
+
+
+def report(name: str, model: FLRW) -> Raises[None, IntegrationError]:
+    """Prints every line of one model."""
+    line(name, "Ogamma0", "-", model.shape.Ogamma0)
+    line(name, "Onu0", "-", model.Onu0)
+    line(name, "Ode0", "-", model.shape.Ode0)
+    line(name, "Ok0", "-", model.shape.Ok0)
+    line(name, "Odm0", "-", Odm0(model))
+    line(name, "Otot0", "-", Otot0(model))
+    line(name, "critical_density0", "-", model.critical_density0)
+    line(name, "hubble_time", "-", hubble_time(model))
+    line(name, "hubble_distance", "-", hubble_distance(model))
+    line(name, "Tnu0", "-", Tnu0(model))
+    line(name, "is_flat", "-", 1.0 if is_flat(model) else 0.0)
+    for z in [0.0, 0.1, 0.5, 1.0, 3.0, 10.0, 1100.0]:
+        of_z(name, model, z)
+    for z1, z2 in [(0.5, 2.0), (1.0, 1.0), (3.0, 1.0)]:
+        at = f"{z1}:{z2}"
+        line(name, "comoving_distance", at, comoving_distance(model, z1, z2))
+        line(name, "angular_diameter_distance", at, angular_diameter_distance(model, z1, z2))
+
+
+def models() -> Raises[list[tuple[str, FLRW]], ValueError]:
+    """The models of `record.py`, in its order, with its names."""
+    lam = DarkEnergy.LAMBDA
+    return [
+        ("WMAP1", WMAP1()),
+        ("WMAP3", WMAP3()),
+        ("WMAP5", WMAP5()),
+        ("WMAP7", WMAP7()),
+        ("WMAP9", WMAP9()),
+        ("Planck13", Planck13()),
+        ("Planck15", Planck15()),
+        ("Planck18", Planck18()),
+        ("lcdm_curved", flrw(lam, False, 70.0, 0.3, 0.6, T, 3.04, [0.0], 0.05)),
+        ("lcdm_open", flrw(lam, False, 70.0, 0.3, 0.5, T, 3.04, [0.0, 0.0, 0.2], 0.0)),
+        ("lcdm_closed_cold", flrw(lam, False, 70.0, 0.3, 0.8, 0.0, 3.04, [0.0], 0.0)),
+        ("flat_lcdm_cold", flrw(lam, True, 70.0, 0.3, 0.0, 0.0, 3.04, [0.0], 0.0)),
+        ("lcdm_no_neutrinos", flrw(lam, False, 70.0, 0.3, 0.7, T, 0.0, [0.0], 0.0)),
+        (
+            "wcdm",
+            flrw(
+                DarkEnergy.CONSTANT,
+                False,
+                70.0,
+                0.3,
+                0.7,
+                T,
+                3.04,
+                [0.0, 0.05, 0.1],
+                0.0,
+                (-0.9, 0.0, -1.0, 0.0),
+            ),
+        ),
+        (
+            "flat_wcdm",
+            flrw(DarkEnergy.CONSTANT, True, 68.0, 0.31, 0.0, T, 3.04, [0.0], 0.0, (-1.1, 0.0, -1.0, 0.0)),
+        ),
+        (
+            "w0wacdm",
+            flrw(DarkEnergy.W0WA, False, 70.0, 0.3, 0.6, T, 3.04, [0.1], 0.0, (-0.9, 0.2, -1.0, 0.0)),
+        ),
+        (
+            "flat_w0wacdm_cold",
+            flrw(DarkEnergy.W0WA, True, 70.0, 0.3, 0.0, 0.0, 3.04, [0.0], 0.0, (-0.95, -0.3, -1.0, 0.0)),
+        ),
+        (
+            "wpwacdm",
+            flrw(DarkEnergy.WPWA, False, 70.0, 0.3, 0.7, T, 3.04, [0.0], 0.0, (-1.0, 0.3, -0.9, 0.0), 0.5),
+        ),
+        (
+            "flat_wpwacdm",
+            flrw(DarkEnergy.WPWA, True, 70.0, 0.3, 0.0, T, 3.04, [0.06], 0.0, (-1.0, 0.1, -1.05, 0.0), 0.4),
+        ),
+        (
+            "w0wzcdm",
+            flrw(DarkEnergy.W0WZ, False, 70.0, 0.3, 0.7, T, 3.04, [0.0], 0.0, (-0.95, 0.0, -1.0, -0.02)),
+        ),
+        (
+            "flat_w0wzcdm_cold",
+            flrw(DarkEnergy.W0WZ, True, 70.0, 0.3, 0.0, 0.0, 3.04, [0.0], 0.0, (-1.0, 0.0, -1.0, -0.05)),
+        ),
+    ]
+
+
+def main() -> None:
+    try:
+        for name, model in models():
+            report(name, model)
+    except ValueError as error:
+        print(error.message)
+    except IntegrationError as error:
+        print(error.message)

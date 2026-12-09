@@ -1,0 +1,304 @@
+"""The `cosmology_flrw` library file: the numerical core of AstroBaryon's cosmology (roadmap
+4.2.8.1), the Friedmann-Lemaître-Robertson-Walker (FLRW) models of `astropy.cosmology` 8.0.3
+in plain `f64`s.
+
+An FLRW model is a universe that is the same everywhere and in every direction, expanding as
+the Friedmann equations say. Its expansion rate at redshift `z` is `H(z) = H0 E(z)`, where
+`H0` is the Hubble constant today and `E(z)`, `efunc`, grows from 1 at `z = 0` as matter,
+radiation, curvature and dark energy each scale with `1 + z` in their own way. Every distance
+and every age is an integral of `1 / E(z)`, which `cosmology_integrals` computes.
+
+It is internal to the standard library: no program imports it. The public `cosmology` module,
+with AstroPy's class names and its results as quantities with units (decisions 0039, 0059 and
+0078), is a thin layer over it that waits for the units syntax. Until then each number here
+is in the unit AstroPy gives it, written beside it: `H0` in km/s/Mpc, temperatures in K,
+neutrino masses in eV, densities in g/cm³, distances in Mpc and times in Gyr.
+
+The constants are AstroPy 8.0.3's defaults, CODATA 2022 and IAU 2015, and each formula is
+AstroPy's, in its order of operations, so a result matches AstroPy's to the last bit or two.
+The densities `Ogamma0` and `Onu0` follow AstroPy: photons from the CMB temperature, and
+neutrinos from `Neff` and their masses through the fitting formula of Komatsu et al. 2011
+(ApJS 192, 18, eq. 26), summed over each massive species.
+
+```python
+from cosmology_flrw import DarkEnergy, efunc, flrw
+
+model = flrw(DarkEnergy.LAMBDA, True, 70.0, 0.3, 0.0, 2.725, 3.04, [0.0], 0.0)
+print(efunc(model, 1.0))  # 1.7610...: H(z = 1) is 1.76 times H0
+```
+"""
+
+from math import exp, floor, pi, sqrt
+
+# 4 σ / c³, the radiation constant over c², in g cm⁻³ K⁻⁴: AstroPy's `a_B_c2`, from CODATA
+# 2022's Stefan-Boltzmann constant and speed of light, as AstroPy rounds it.
+A_B_C2: Final = 8.418013525010778e-36
+# Boltzmann's constant in eV/K, CODATA 2022's k_B over the elementary charge.
+K_B_EV_PER_K: Final = 8.617333262145179e-05
+# The neutrino temperature over the CMB's, (4 / 11)^(1/3), as AstroPy writes it.
+TEMP_NEUTRINO: Final = 0.7137658555036082
+# 7/8 (4/11)^(4/3): the energy density of one neutrino species over that of the photons.
+NEUTRINO_FERMI_DIRAC_CORRECTION: Final = 0.22710731766
+# The fitting constants p, 1/p and k of Komatsu et al. 2011, eq. 26, as AstroPy writes them.
+KOMATSU_P: Final = 1.83
+KOMATSU_INVP: Final = 0.54644808743
+KOMATSU_K: Final = 0.3173
+# 1 / (1 km/s/Mpc) in Gyr: one megaparsec (IAU 2015) in km over one Julian gigayear in seconds.
+HUBBLE_TIME_GYR: Final = 977.7922216807891
+# Newton's constant G in m³ kg⁻¹ s⁻², CODATA 2022.
+G: Final = 6.6743e-11
+# One (km/s/Mpc)² kg m⁻³ s² in g/cm³, the factor AstroPy's `.cgs` applies to 3 H0² / (8 π G).
+CRITICAL_DENSITY_CGS: Final = 1.0502650402891521e-42
+
+
+class DarkEnergy(Enum):
+    """How a model's dark energy density changes with redshift: its equation of state `w`, the
+    ratio of its pressure to its density, and the AstroPy classes that use it."""
+
+    LAMBDA = 0  # w = -1, a cosmological constant: `LambdaCDM` and `FlatLambdaCDM`
+    CONSTANT = 1  # w = w0 at every z: `wCDM` and `FlatwCDM`
+    W0WA = 2  # w = w0 + wa z / (1 + z), Linder 2003: `w0waCDM` and `Flatw0waCDM`
+    WPWA = 3  # w = wp + wa (a_p - a), pivoting at z = zp: `wpwaCDM` and `FlatwpwaCDM`
+    W0WZ = 4  # w = w0 + wz z: `w0wzCDM` and `Flatw0wzCDM`
+
+
+class Shape(Struct, Copy):
+    """The numbers `inv_efunc_scalar` reads, apart from the massive neutrinos' `nu_y`: copied
+    into each integral's arguments, so they are a `Copy` struct of plain numbers."""
+
+    dark_energy: DarkEnergy  # the equation of state
+    flat: bool  # whether Ok0 is 0 by construction, which picks AstroPy's flat formulas
+    Om0: f64  # matter density today over the critical density
+    Ode0: f64  # dark energy density today over the critical density
+    Ok0: f64  # curvature density today over the critical density
+    Ogamma0: f64  # photon density today over the critical density
+    Or0: f64  # photons plus massless neutrinos today, read when no neutrino has a mass
+    relativistic: bool  # whether Tcmb0 > 0, so photons and neutrinos are counted at all
+    massive: bool  # whether any neutrino species has a mass
+    neff_per_nu: f64  # Neff over the number of species, floor(Neff)
+    n_massless_nu: f64  # how many species are massless, as a float to add
+    w0: f64  # w today, for CONSTANT, W0WA and W0WZ
+    wa: f64  # w's change with the scale factor, for W0WA and WPWA
+    wp: f64  # w at the pivot, for WPWA
+    apiv: f64  # the scale factor at the pivot, 1 / (1 + zp), for WPWA
+    wz: f64  # w's change with redshift, for W0WZ
+
+
+class FLRW(Struct):
+    """One FLRW model: the parameters AstroPy's classes take, and what AstroPy derives from
+    them when the model is made. Made by `flrw`, never field by field, so the derived numbers
+    always agree with the parameters."""
+
+    shape: Shape  # the numbers the integrands read, including Om0, Ode0 and Ok0
+    H0: f64  # the Hubble constant today, in km/s/Mpc
+    Tcmb0: f64  # the CMB temperature today, in K
+    Neff: f64  # the effective number of neutrino species
+    m_nu: list[f64]  # each species' mass, in eV; empty when there are no neutrinos
+    Ob0: f64  # baryon density today over the critical density
+    zp: f64  # the pivot redshift, for WPWA; 0 otherwise
+    nu_y: list[f64]  # each massive species' mass over k_B Tnu0, the neutrinos' temperature
+    Onu0: f64  # neutrino density today over the critical density
+    critical_density0: f64  # 3 H0² / (8 π G), in g/cm³
+
+
+def flrw(
+    dark_energy: DarkEnergy,
+    flat: bool,
+    H0: f64,
+    Om0: f64,
+    Ode0: f64,
+    Tcmb0: f64,
+    Neff: f64,
+    m_nu: list[f64],
+    Ob0: f64,
+    w: tuple[f64, f64, f64, f64] = (-1.0, 0.0, -1.0, 0.0),
+    zp: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """The model with these parameters, as AstroPy's constructors make it. `w` is
+    `(w0, wa, wp, wz)`, of which `dark_energy` reads the ones it uses. A flat model ignores
+    `Ode0` and takes `1 - Om0 - Ogamma0 - Onu0`, with `Ok0` exactly 0.
+
+    `m_nu` holds one mass per species, `floor(Neff)` of them, or one mass that every species
+    has, as AstroPy's scalar `m_nu` gives. With `Tcmb0 = 0` or `Neff < 1` there are no
+    neutrino species and `m_nu` is not read; with `Tcmb0 = 0` there is no radiation at all.
+
+    Raises `ValueError` with AstroPy's message for a negative `Om0`, `Neff`, `Ob0` or mass, for
+    `Ob0 > Om0`, and for a number of masses other than 1 or `floor(Neff)`. A negative `H0`,
+    `Ode0` or `Tcmb0` is taken, as AstroPy takes it.
+    """
+    if Om0 < 0.0:
+        raise ValueError("Om0 cannot be negative.")
+    if Neff < 0.0:
+        raise ValueError("Neff cannot be negative.")
+    n_nu = int(floor(Neff))
+    masses: list[f64] = []
+    if n_nu != 0 and Tcmb0 != 0.0:
+        if len(m_nu) == 1:
+            for _ in range(n_nu):
+                masses.append(m_nu[0])
+        elif len(m_nu) == n_nu:
+            for mass in m_nu:
+                masses.append(mass)
+        else:
+            raise ValueError(
+                f"unexpected number of neutrino masses — expected {n_nu}, got {len(m_nu)}."
+            )
+        for mass in masses:
+            if mass < 0.0:
+                raise ValueError("invalid (negative) neutrino mass encountered.")
+    if Ob0 < 0.0:
+        raise ValueError("Ob0 cannot be negative.")
+    if Ob0 > Om0:
+        raise ValueError("baryonic density can not be larger than total matter density.")
+    return checked(dark_energy, flat, H0, Om0, Ode0, Tcmb0, Neff, masses, Ob0, w, zp)
+
+
+def checked(
+    dark_energy: DarkEnergy,
+    flat: bool,
+    H0: f64,
+    Om0: f64,
+    Ode0: f64,
+    Tcmb0: f64,
+    Neff: f64,
+    masses: Owned[list[f64]],
+    Ob0: f64,
+    w: tuple[f64, f64, f64, f64] = (-1.0, 0.0, -1.0, 0.0),
+    zp: f64 = 0.0,
+) -> FLRW:
+    """The model with parameters `flrw` has checked, or that are known to be valid, such as
+    the built-in parameter sets: `masses` holds one mass for each of the `floor(Neff)`
+    neutrino species, or none when `Tcmb0 = 0` or `Neff < 1`. Derives the photon and neutrino
+    densities, and `Ode0` or `Ok0`, as AstroPy does when it makes a model.
+    """
+    n_nu = int(floor(Neff))
+    critical_density0 = 3.0 * (H0 * H0) / (8.0 * pi * G) * CRITICAL_DENSITY_CGS
+    Ogamma0 = A_B_C2 * Tcmb0**4.0 / critical_density0
+    nu_y: list[f64] = []
+    n_massless = 0
+    for mass in masses:
+        if mass > 0.0:
+            nu_y.append(mass / (K_B_EV_PER_K * (TEMP_NEUTRINO * Tcmb0)))
+        else:
+            n_massless += 1
+    massive = len(nu_y) > 0
+    neff_per_nu = Neff / f64(n_nu) if n_nu > 0 else 0.0
+    w0, wa, wp, wz = w
+    shape = Shape(
+        dark_energy,
+        flat,
+        Om0,
+        0.0 if flat else Ode0,
+        0.0,
+        Ogamma0,
+        0.0,
+        Tcmb0 != 0.0,
+        massive,
+        neff_per_nu,
+        f64(n_massless),
+        w0,
+        wa,
+        wp,
+        1.0 / (1.0 + zp),
+        wz,
+    )
+    if massive:
+        Onu0 = Ogamma0 * _massive_relative_density(shape, nu_y, 0.0)
+    else:
+        Onu0 = NEUTRINO_FERMI_DIRAC_CORRECTION * Neff * Ogamma0
+    if flat:
+        shape.Ode0 = 1.0 - (Om0 + Ogamma0 + Onu0 + 0.0)
+    else:
+        shape.Ok0 = 1.0 - Om0 - Ode0 - Ogamma0 - Onu0
+    shape.Or0 = Ogamma0 + Onu0
+    return FLRW(shape, H0, Tcmb0, Neff, masses, Ob0, zp, nu_y, Onu0, critical_density0)
+
+
+def _massive_relative_density(shape: Shape, nu_y: list[f64], z: f64) -> f64:
+    """`nu_relative_density` with at least one massive species, as AstroPy's array form
+    computes it: each species' `(1 + (k y / (1 + z))^p)^(1/p)`, summed, plus the massless
+    species, times 0.2271 `neff_per_nu`."""
+    total = 0.0
+    for y in nu_y:
+        total += (1.0 + (KOMATSU_K * (y / (1.0 + z))) ** KOMATSU_P) ** KOMATSU_INVP
+    return NEUTRINO_FERMI_DIRAC_CORRECTION * shape.neff_per_nu * (total + shape.n_massless_nu)
+
+
+def nu_relative_density(model: FLRW, z: f64) -> f64:
+    """The neutrino energy density over the photons' at redshift `z`, AstroPy's
+    `nu_relative_density`: 0.2271 `Neff` when every species is massless, and less than that
+    times the number of species as masses make them matter-like at low `z`."""
+    if not model.shape.massive:
+        return NEUTRINO_FERMI_DIRAC_CORRECTION * model.Neff
+    return _massive_relative_density(model.shape, model.nu_y, z)
+
+
+def de_density_scale(model: FLRW, z: f64) -> f64:
+    """How the dark energy density at `z` compares with today's, AstroPy's
+    `de_density_scale`: 1 for a cosmological constant, `(1 + z)^(3 (1 + w0))` for a constant
+    `w`, and each other equation of state's closed form."""
+    shape = model.shape
+    zp1 = z + 1.0
+    match shape.dark_energy:
+        case DarkEnergy.LAMBDA:
+            return 1.0
+        case DarkEnergy.CONSTANT:
+            return zp1 ** (3.0 * (1.0 + shape.w0))
+        case DarkEnergy.W0WA:
+            return zp1 ** (3.0 * (1.0 + shape.w0 + shape.wa)) * exp(-3.0 * shape.wa * z / zp1)
+        case DarkEnergy.WPWA:
+            power = 3.0 * (1.0 + shape.wp + shape.apiv * shape.wa)
+            return zp1**power * exp(-3.0 * shape.wa * z / zp1)
+        case DarkEnergy.W0WZ:
+            return zp1 ** (3.0 * (1.0 + shape.w0 - shape.wz)) * exp(3.0 * shape.wz * z)
+
+
+def w(model: FLRW, z: f64) -> f64:
+    """The dark energy equation of state at redshift `z`, AstroPy's `w`: its pressure over its
+    density."""
+    shape = model.shape
+    match shape.dark_energy:
+        case DarkEnergy.LAMBDA:
+            return -1.0
+        case DarkEnergy.CONSTANT:
+            return shape.w0
+        case DarkEnergy.W0WA:
+            return shape.w0 + shape.wa * z / (z + 1.0)
+        case DarkEnergy.WPWA:
+            return shape.wp + shape.wa * (shape.apiv - 1.0 / (z + 1.0))
+        case DarkEnergy.W0WZ:
+            return shape.w0 + shape.wz * z
+
+
+def _e_squared(model: FLRW, z: f64) -> f64:
+    """`E(z)²`, in the order of AstroPy's `efunc` for the model's class, before the root."""
+    shape = model.shape
+    if shape.massive:
+        Or = shape.Ogamma0 + shape.Ogamma0 * _massive_relative_density(shape, model.nu_y, z)
+    else:
+        Or = shape.Ogamma0 + model.Onu0
+    zp1 = z + 1.0
+    match shape.dark_energy:
+        case DarkEnergy.LAMBDA:
+            if shape.flat:
+                return zp1**3.0 * (Or * zp1 + shape.Om0) + shape.Ode0
+            return zp1 * zp1 * ((Or * zp1 + shape.Om0) * zp1 + shape.Ok0) + shape.Ode0
+        case DarkEnergy.CONSTANT:
+            scale = zp1 ** (3.0 * (1.0 + shape.w0))
+            if shape.flat:
+                return zp1**3.0 * (Or * zp1 + shape.Om0) + shape.Ode0 * scale
+            return zp1 * zp1 * ((Or * zp1 + shape.Om0) * zp1 + shape.Ok0) + shape.Ode0 * scale
+        case _:
+            matter = zp1 * zp1 * ((Or * zp1 + shape.Om0) * zp1 + shape.Ok0)
+            return matter + shape.Ode0 * de_density_scale(model, z)
+
+
+def efunc(model: FLRW, z: f64) -> f64:
+    """`E(z) = H(z) / H0`, AstroPy's `efunc`: how many times faster than today the universe
+    expands at redshift `z`."""
+    return sqrt(_e_squared(model, z))
+
+
+def inv_efunc(model: FLRW, z: f64) -> f64:
+    """`1 / E(z)`, AstroPy's `inv_efunc`, as its array form computes it."""
+    return _e_squared(model, z) ** -0.5

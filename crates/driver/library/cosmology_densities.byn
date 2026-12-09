@@ -1,0 +1,125 @@
+"""The `cosmology_densities` library file: how an FLRW model's densities, expansion rate and
+temperatures change with redshift (roadmap 4.2.8.1), as AstroPy 8.0.3 computes them, in plain
+`f64`s.
+
+Each density parameter `O…(z)` is that component's density at redshift `z` over the critical
+density at `z`, the density that makes the universe flat then. Matter scales as `(1 + z)³`,
+radiation as `(1 + z)⁴` and curvature as `(1 + z)²`, each divided by `E(z)²`. The functions
+follow AstroPy's formulas in its order of operations, so their results have AstroPy's bits.
+
+It is internal to the standard library, under the public `cosmology` module still to come; see
+`cosmology_flrw`.
+
+```python
+from cosmology_flrw import DarkEnergy, flrw
+from cosmology_densities import Om
+
+model = flrw(DarkEnergy.LAMBDA, True, 70.0, 0.3, 0.0, 0.0, 3.04, [0.0], 0.0)
+print(Om(model, 1.0))  # 0.7741...: matter dominates by z = 1
+```
+"""
+
+from cosmology_flrw import FLRW, TEMP_NEUTRINO, de_density_scale, efunc, inv_efunc
+from cosmology_flrw import nu_relative_density
+
+
+def _per_critical(model: FLRW, z: f64) -> f64:
+    """`1 / E(z)²`, which turns a density over today's critical density into one over the
+    critical density at `z`."""
+    inverse = inv_efunc(model, z)
+    return inverse * inverse
+
+
+def Om(model: FLRW, z: f64) -> f64:
+    """The matter density parameter at redshift `z`: dark matter and baryons."""
+    return model.shape.Om0 * (z + 1.0) ** 3.0 * _per_critical(model, z)
+
+
+def Ob(model: FLRW, z: f64) -> f64:
+    """The baryon density parameter at redshift `z`."""
+    return model.Ob0 * (z + 1.0) ** 3.0 * _per_critical(model, z)
+
+
+def Odm0(model: FLRW) -> f64:
+    """The dark matter density parameter today, `Om0 - Ob0`."""
+    return model.shape.Om0 - model.Ob0
+
+
+def Odm(model: FLRW, z: f64) -> f64:
+    """The dark matter density parameter at redshift `z`."""
+    return Odm0(model) * (z + 1.0) ** 3.0 * _per_critical(model, z)
+
+
+def Ok(model: FLRW, z: f64) -> f64:
+    """The curvature density parameter at redshift `z`: 0 in a flat model, positive in an open
+    one and negative in a closed one."""
+    if model.shape.Ok0 == 0.0:
+        return 0.0
+    return model.shape.Ok0 * (z + 1.0) ** 2.0 * _per_critical(model, z)
+
+
+def Ode(model: FLRW, z: f64) -> f64:
+    """The dark energy density parameter at redshift `z`."""
+    if model.shape.Ode0 == 0.0:
+        return 0.0
+    return model.shape.Ode0 * de_density_scale(model, z) * _per_critical(model, z)
+
+
+def Ogamma(model: FLRW, z: f64) -> f64:
+    """The photon density parameter at redshift `z`, from the CMB temperature."""
+    return model.shape.Ogamma0 * (z + 1.0) ** 4.0 * _per_critical(model, z)
+
+
+def Onu(model: FLRW, z: f64) -> f64:
+    """The neutrino density parameter at redshift `z`: the photons' times
+    `nu_relative_density`."""
+    if model.Onu0 == 0.0:
+        return 0.0
+    return Ogamma(model, z) * nu_relative_density(model, z)
+
+
+def Otot0(model: FLRW) -> f64:
+    """The total density parameter today: 1 in a flat model."""
+    shape = model.shape
+    return shape.Om0 + shape.Ogamma0 + model.Onu0 + shape.Ode0 + shape.Ok0
+
+
+def Otot(model: FLRW, z: f64) -> f64:
+    """The total density parameter at redshift `z`, the sum of every component's."""
+    return Om(model, z) + Ogamma(model, z) + Onu(model, z) + Ode(model, z) + Ok(model, z)
+
+
+def is_flat(model: FLRW) -> bool:
+    """Whether the model is flat: no curvature, and a total density of exactly 1."""
+    return model.shape.Ok0 == 0.0 and Otot0(model) == 1.0
+
+
+def H(model: FLRW, z: f64) -> f64:
+    """The Hubble parameter at redshift `z`, in km/s/Mpc: `H0 E(z)`."""
+    return model.H0 * efunc(model, z)
+
+
+def critical_density(model: FLRW, z: f64) -> f64:
+    """The critical density at redshift `z`, in g/cm³: today's times `E(z)²`."""
+    e = efunc(model, z)
+    return model.critical_density0 * (e * e)
+
+
+def scale_factor(z: f64) -> f64:
+    """The scale factor at redshift `z`, `1 / (1 + z)`: sizes then over sizes today."""
+    return 1.0 / (z + 1.0)
+
+
+def Tcmb(model: FLRW, z: f64) -> f64:
+    """The CMB temperature at redshift `z`, in K."""
+    return model.Tcmb0 * (z + 1.0)
+
+
+def Tnu0(model: FLRW) -> f64:
+    """The neutrino temperature today, in K: `(4 / 11)^(1/3)` of the CMB's."""
+    return TEMP_NEUTRINO * model.Tcmb0
+
+
+def Tnu(model: FLRW, z: f64) -> f64:
+    """The neutrino temperature at redshift `z`, in K."""
+    return Tnu0(model) * (z + 1.0)

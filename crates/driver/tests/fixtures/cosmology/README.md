@@ -1,0 +1,26 @@
+# Cosmology reference values from AstroPy
+
+`values.txt` holds the values the build test in [`../../build/cosmology.rs`](../../build/cosmology.rs)
+checks the cosmology core against (roadmap 4.2.8.1): the files `<std>/cosmology_*.byn`, which
+[`main.byn`](main.byn) imports as modules of its own package. Each line is a model's name, a
+quantity's name, the redshift it was asked at (`-` for a value of the model alone, `z1:z2` for a
+distance between two redshifts) and AstroPy's value, written as Python's `repr` writes a float:
+
+```text
+Planck18 comoving_distance 1.0 3395.6344711515662
+```
+
+[`record.py`](record.py) wrote them with AstroPy 8.0.3 and SciPy 1.18.1 on Python 3.13, Linux
+x86-64, which use CODATA 2022 and IAU 2015 constants by default:
+
+```sh
+python3 -m venv venv && venv/bin/pip install astropy==8.0.3 scipy==1.18.1
+venv/bin/python -W ignore record.py > values.txt
+```
+
+The models are the eight built-in parameter sets, `WMAP1` to `Planck18`, and one or two of each
+other FLRW class, chosen so that each of AstroPy's integrands runs: no radiation (`Tcmb0 = 0`),
+radiation with massless neutrinos, radiation with massive ones, no neutrinos at all (`Neff = 0`),
+and open, closed and flat geometry. A `w0wzCDM` model's `wz` is negative, since a positive one
+makes `E(z)²` negative before `z = 1100`, where AstroPy raises an error. Neither AstroPy nor
+SciPy is needed to run the tests.

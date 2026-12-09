@@ -36,6 +36,7 @@ mod chosen_stores;
 mod clang;
 mod comparisons;
 mod complex;
+mod cosmology;
 mod curve_fit;
 mod defaults;
 mod destructors;

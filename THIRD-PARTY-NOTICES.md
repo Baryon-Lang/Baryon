@@ -76,6 +76,52 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/interpolate_curfit.byn`](crates/driver/library/interpolate_curfit.byn) | `curfit` and `fpcurf` |
 | [`crates/driver/library/interpolate_splrep.byn`](crates/driver/library/interpolate_splrep.byn) | `splev`, `splder` and the checks of SciPy's `splrep` and `splev` |
 
+## AstroPy's cosmology
+
+The cosmology core of AstroBaryon (roadmap 4.2.8.1) follows `astropy.cosmology` 8.0.3 formula
+for formula: the FLRW models of `astropy/cosmology/_src/flrw/`, their compiled integrands in
+`scalar_inv_efuncs.pyx`, the closed forms of `lambdacdm.py`, and the constants they hold. Its
+eight built-in parameter sets are the published values of the WMAP and Planck papers each cites,
+as AstroPy records them in `astropy/cosmology/data/*.ecsv`. AstroPy is under its BSD 3-clause
+license, whose text, from AstroPy 8.0.3's `LICENSE.rst`, is:
+
+```text
+Copyright (c) 2011-2026, Astropy Developers
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+* Neither the name of the Astropy Team nor the names of its contributors may be
+  used to endorse or promote products derived from this software without
+  specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/cosmology_flrw.byn`](crates/driver/library/cosmology_flrw.byn) | The model's parameters and checks, the photon and neutrino densities, `efunc` and `inv_efunc` |
+| [`crates/driver/library/cosmology_densities.byn`](crates/driver/library/cosmology_densities.byn) | The densities, Hubble parameter and temperatures at a redshift |
+| [`crates/driver/library/cosmology_integrals.byn`](crates/driver/library/cosmology_integrals.byn) | The compiled integrands, and the distances, times and volumes |
+| [`crates/driver/library/cosmology_closed.byn`](crates/driver/library/cosmology_closed.byn) | The closed forms for `LambdaCDM` without radiation |
+| [`crates/driver/library/cosmology_realizations.byn`](crates/driver/library/cosmology_realizations.byn) | The parameter sets `WMAP1` to `Planck18` |
+
 ## Apache parquet-testing
 
 Ten Parquet files of the Apache Parquet project's
