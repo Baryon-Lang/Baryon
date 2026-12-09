@@ -66,15 +66,11 @@ class Shape(Struct, Copy):
     """The numbers `inv_efunc_scalar` reads, apart from the massive neutrinos' `nu_y`: copied
     into each integral's arguments, so they are a `Copy` struct of plain numbers."""
 
-    dark_energy: DarkEnergy  # the equation of state
-    flat: bool  # whether Ok0 is 0 by construction, which picks AstroPy's flat formulas
     Om0: f64  # matter density today over the critical density
     Ode0: f64  # dark energy density today over the critical density
     Ok0: f64  # curvature density today over the critical density
     Ogamma0: f64  # photon density today over the critical density
     Or0: f64  # photons plus massless neutrinos today, read when no neutrino has a mass
-    relativistic: bool  # whether Tcmb0 > 0, so photons and neutrinos are counted at all
-    massive: bool  # whether any neutrino species has a mass
     neff_per_nu: f64  # Neff over the number of species, floor(Neff)
     n_massless_nu: f64  # how many species are massless, as a float to add
     w0: f64  # w today, for CONSTANT, W0WA and W0WZ
@@ -82,6 +78,10 @@ class Shape(Struct, Copy):
     wp: f64  # w at the pivot, for WPWA
     apiv: f64  # the scale factor at the pivot, 1 / (1 + zp), for WPWA
     wz: f64  # w's change with redshift, for W0WZ
+    dark_energy: DarkEnergy  # the equation of state
+    flat: bool  # whether Ok0 is 0 by construction, which picks AstroPy's flat formulas
+    relativistic: bool  # whether Tcmb0 > 0, so photons and neutrinos are counted at all
+    massive: bool  # whether any neutrino species has a mass
 
 
 class FLRW(Struct):
@@ -185,22 +185,22 @@ def checked(
     neff_per_nu = Neff / f64(n_nu) if n_nu > 0 else 0.0
     w0, wa, wp, wz = w
     shape = Shape(
-        dark_energy,
-        flat,
-        Om0,
-        0.0 if flat else Ode0,
-        0.0,
-        Ogamma0,
-        0.0,
-        Tcmb0 != 0.0,
-        massive,
-        neff_per_nu,
-        f64(n_massless),
-        w0,
-        wa,
-        wp,
-        1.0 / (1.0 + zp),
-        wz,
+        Om0=Om0,
+        Ode0=0.0 if flat else Ode0,
+        Ok0=0.0,
+        Ogamma0=Ogamma0,
+        Or0=0.0,
+        neff_per_nu=neff_per_nu,
+        n_massless_nu=f64(n_massless),
+        w0=w0,
+        wa=wa,
+        wp=wp,
+        apiv=1.0 / (1.0 + zp),
+        wz=wz,
+        dark_energy=dark_energy,
+        flat=flat,
+        relativistic=Tcmb0 != 0.0,
+        massive=massive,
     )
     if massive:
         Onu0 = Ogamma0 * _massive_relative_density(shape, nu_y, 0.0)
