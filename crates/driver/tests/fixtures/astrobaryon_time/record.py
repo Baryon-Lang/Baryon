@@ -8,7 +8,8 @@ The inputs come from a fixed seed. Each expected value is what AstroPy gives for
 written as the shortest decimal that reads back as the same `f64`, so the programs ask for
 AstroPy's result to the last bit. It writes `parsing.byn` (ISO and ISOT text, JD and MJD
 numbers, the two-part sums), `printing.byn` (ISO, ISOT, JD and MJD of dates in every scale) and
-`scales.byn` (every pair of scales, with UT1 − UTC and the observer's place given).
+`scales.byn` (every pair of scales, with UT1 − UTC and the observer's place given) and
+`deltas.byn` (differences in days and seconds, added, subtracted and rescaled).
 """
 
 import sys
@@ -83,9 +84,10 @@ def split(arguments):
     return [part for part in parts if part]
 
 
-def wrap(line, indent="    "):
-    """Lays out the call `line` at `indent` within 100 columns, packing its arguments."""
-    if len(indent) + len(line) <= 100 or not line.endswith(")"):
+def wrap(line, indent="    ", tail=0):
+    """Lays out the call `line` at `indent` within 100 columns, packing its arguments, with room
+    for `tail` characters after it."""
+    if len(indent) + len(line) + tail <= 100 or not line.endswith(")"):
         return indent + line
     head, arguments = line[:-1].split("(", 1)
     inner = indent + "    "
@@ -93,7 +95,7 @@ def wrap(line, indent="    "):
     for part in split(arguments):
         if len(inner) + len(part) + 1 > 100:
             rows += [inner + row] if row else []
-            rows.append(wrap(part, inner) + ",")
+            rows.append(wrap(part, inner, 1) + ",")
             row = ""
         elif len(inner) + len(row) + len(part) + 2 > 100:
             rows.append(inner + row)
@@ -227,6 +229,69 @@ def scales(random):
     return lines
 
 
+def deltas(random):
+    """Lines that build, add, subtract and rescale time differences."""
+    lines = []
+    seconds = numpy.concatenate([random.uniform(-1e9, 1e9, 8), [1.0, 86400.0, 0.001]])
+    extra = random.uniform(-1.0, 1.0, len(seconds))
+    for a, b in zip(seconds, extra):
+        d = TimeDelta(a, b, format="sec")
+        lines.append(f'pair(from_sec({numbers(a, b)}), {numbers(d.jd1, d.jd2)}, "from_sec")')
+        lines.append(f'same(to_sec({numbers(d.jd1, d.jd2)}), {number(d.sec)}, "to_sec")')
+        e = TimeDelta(a / 86400.0, b, format="jd")
+        lines.append(f'pair(from_delta_jd({numbers(a / 86400.0, b)}), {numbers(e.jd1, e.jd2)}, '
+                     f'"from_delta_jd")')
+        lines.append(f'same(to_delta_jd({numbers(e.jd1, e.jd2)}), {number(e.jd)}, "jd")')
+    starts = Time(["2015-06-30T23:59:59.5", "2016-12-31T23:59:59.75", "1999-01-01T00:00:00"]
+                  + list(Time(random.uniform(41500.0, 62000.0, 9), format="mjd").isot),
+                  scale="utc")
+    days = [0.5 / 86400.0, 1.0, -1.0, 365.25, 1e-9, -0.25]
+    for i, utc in enumerate(starts):
+        scale = SCALES[i % len(SCALES)] if i >= 3 else "utc"
+        if scale == "ut1":
+            scale = "utc"
+        t = getattr(utc, scale)
+        t = Time(t.jd1, t.jd2, format="jd", scale=scale)
+        day = days[i % len(days)]
+        d = TimeDelta(day, format="jd")
+        for sign, moved in ((1.0, t + d), (-1.0, t - d)):
+            moved = getattr(moved, scale)
+            lines.append(f"pair(shift({numbers(t.jd1, t.jd2)}, {quoted(scale)}, "
+                         f"{numbers(d.jd1, d.jd2, sign)}, 0.0, 0.0, 0.0, 0.0), "
+                         f'{numbers(moved.jd1, moved.jd2)}, "shift {scale}")')
+        other_scale = SCALES[(i * 3) % len(SCALES)]
+        if other_scale == "ut1":
+            other_scale = "tai"
+        later = Time(t.jd1 + 10.0 * random.random(), t.jd2, format="jd", scale="utc")
+        other = getattr(later, other_scale)
+        other = Time(other.jd1, other.jd2, format="jd", scale=other_scale)
+        gap = t - other
+        lines.append(f"pair(difference({numbers(t.jd1, t.jd2)}, {quoted(scale)}, "
+                     f"{numbers(other.jd1, other.jd2)}, {quoted(other_scale)}, 0.0, 0.0, 0.0, "
+                     f'0.0), {numbers(gap.jd1, gap.jd2)}, "{scale} - {other_scale}")')
+    for source, target in [("tt", "tcg"), ("tcg", "tt"), ("tai", "tcg"), ("tcg", "tai"),
+                           ("tdb", "tcb"), ("tcb", "tdb"), ("tt", "tai")]:
+        d = TimeDelta(random.uniform(-1e4, 1e4), random.uniform(-0.5, 0.5), format="jd",
+                      scale=source)
+        r = getattr(d, target)
+        lines.append(f"rescaled({numbers(d.jd1, d.jd2)}, {quoted(source)}, {quoted(target)}, "
+                     f'{numbers(r.jd1, r.jd2)}, "{source} to {target}")')
+    lines.append('rescaled(1.0, 0.0, "tt", "tdb", 0.0, 0.0, "tt to tdb refused")')
+    return lines
+
+
+RESCALED = '''
+
+def rescaled(d1: f64, d2: f64, source: str, target: str, want1: f64, want2: f64, what: str):
+    """Checks `rescale`, or that it refuses the pair when the wanted parts are both 0.0."""
+    try:
+        pair(rescale(d1, d2, source, target), want1, want2, what)
+    except ValueError as error:
+        if want1 != 0.0 or want2 != 0.0:
+            print(f"{what}: {error.message}")
+'''
+
+
 REFUSED = '''
 
 def refused(value: str, scale: str, isot: bool, message: str):
@@ -256,6 +321,14 @@ def main():
     imports = "from astrobaryon_time_formats import to_iso, to_jd, to_mjd"
     with open(f"{out}/printing.byn", "w") as file:
         file.write(program("writing dates", imports, printing(random), False))
+    imports = ("from erfa import ErfaError\nfrom astrobaryon_time_deltas import difference, "
+               "from_delta_jd, from_sec, rescale, shift\n"
+               "from astrobaryon_time_deltas import to_delta_jd, to_sec")
+    with open(f"{out}/deltas.byn", "w") as file:
+        text = program("time differences", imports, deltas(random), False)
+        signature = "def main() -> Raises[None, ErfaError]:"
+        head, tail = text.split("\n\ndef main():")
+        file.write(head + RESCALED + "\n\n" + signature + tail)
     imports = "from erfa import ErfaError\nfrom astrobaryon_time_scales import convert"
     with open(f"{out}/scales.byn", "w") as file:
         text = program("changing scales", imports, scales(random), False)

@@ -2,7 +2,7 @@
 //! two-part arithmetic, reading and writing ISO, ISOT, JD and MJD, and changing between every
 //! pair of time scales, each value `AstroPy`'s to the last bit.
 //!
-//! The engine is three files of the standard library, `<std>/astrobaryon_time_*.byn`, which no
+//! The engine is four files of the standard library, `<std>/astrobaryon_time_*.byn`, which no
 //! program can import until the public `Time` wraps them (decision 0084). So each test puts
 //! those same files into its package, where the program imports them as its own modules, as the
 //! cosmology core's tests do. `tests/fixtures/astrobaryon_time/record.py` wrote the programs;
@@ -11,10 +11,14 @@
 use super::erfa::passes_with;
 
 /// The engine's files, each the name a program imports it by and the text the library holds.
-const ENGINE: [(&str, &str); 3] = [
+const ENGINE: [(&str, &str); 4] = [
     (
         "astrobaryon_time_arithmetic.byn",
         include_str!("../../library/astrobaryon_time_arithmetic.byn"),
+    ),
+    (
+        "astrobaryon_time_deltas.byn",
+        include_str!("../../library/astrobaryon_time_deltas.byn"),
     ),
     (
         "astrobaryon_time_formats.byn",
@@ -48,4 +52,12 @@ fn writing_dates_matches_astropy() {
 fn changing_scales_matches_astropy() {
     let program = include_str!("../fixtures/astrobaryon_time/scales.byn");
     passes_with("astrobaryon-time-scales", program, &ENGINE).unwrap();
+}
+
+/// Differences in days and seconds, `Time + TimeDelta` and `Time - TimeDelta` in every scale but
+/// UT1, across leap seconds, `Time - Time` between scales, and a difference's change of scale.
+#[test]
+fn time_differences_match_astropy() {
+    let program = include_str!("../fixtures/astrobaryon_time/deltas.byn");
+    passes_with("astrobaryon-time-deltas", program, &ENGINE).unwrap();
 }
