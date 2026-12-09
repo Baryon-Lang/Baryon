@@ -34,7 +34,8 @@ def main() -> Raises[None, ErfaError]:
     tai1, tai2 = utctai(utc1, utc2)
     tt1, tt2 = taitt(tai1, tai2)
     year, month, day, hmsf = d2dtf("TT", 3, tt1, tt2)
-    print(f"TT {year}-{month:02d}-{day:02d} {hmsf[0]:02d}:{hmsf[1]:02d}:{hmsf[2]:02d}.{hmsf[3]:03d}")
+    clock = f"{hmsf[0]:02d}:{hmsf[1]:02d}:{hmsf[2]:02d}.{hmsf[3]:03d}"
+    print(f"TT {year}-{month:02d}-{day:02d} {clock}")
 
     # Betelgeuse, ICRS right ascension and declination in radians.
     rc = 88.79293899 * DD2R
