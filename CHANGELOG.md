@@ -12,6 +12,46 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a `for` loop whose own target stores into the collection it goes over, as
   `for key, counts[key + 1] in counts.items()`, is refused as the same store in the body is; it
   built and saw its own additions, so the loop never ended (roadmap 1.9.274).
+- Fixed: `iv` and `ive` at a large order with x well below it gave 0 or lost most of their
+  digits, such as `iv(636.2, 190.0)`, 0 where it is 1.46e-245
+  ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.272).
+- Fixed: `chdtri` of an infinite shape gives ∞ at 0 and 0 at 1, as SciPy does, where it gave
+  NaN ([Distribution functions](docs/reference/special-gamma-functions.md), roadmap 1.9.271).
+- Fixed: NaN where the value is 0, 1 or an infinity: `struve` at a subnormal or the largest x,
+  `struve` and `modstruve` at a tiny x and a negative order, `modstruve` from x = 1e16, `stdtr`
+  past |t| = 1e154, `eval_hermite` and `eval_chebyt` where they overflow, the derivative of
+  `spherical_yn` where yₙ overflows, and `hyp1f1` where its value overflows; `struve(0.5, x)` at
+  the largest x was half its value
+  ([Struve functions](docs/reference/special-bessel-functions.md#struve-functions), roadmap
+  1.9.270).
+- Fixed: `elliprg` with two or three arguments past 1e154, or all below 1e-154, gave ∞, NaN or
+  a wrong value ([Special integrals](docs/reference/special-integrals-and-polynomials.md),
+  roadmap 1.9.268).
+- Fixed: `jvp`, `yvp`, `ivp` and `kvp` gave 0 or NaN from derivative order 1,029, and ±∞ or NaN
+  from about 180 where the binomial weights overflowed before the 2⁻ⁿ scale
+  ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.266).
+- Fixed: `lpmv`, `yn`, `sph_harm_y`, the `eval_*` polynomials, the spherical Bessel derivatives,
+  `jvp` and its siblings, and `polygamma` panicked or hung at an order at the least or largest
+  `int` (roadmap 1.9.265).
+- Fixed: `polygamma` from order 160 gave NaN, ±∞ or 0 where its value is finite, ran out of
+  memory at order 2³¹ below 0, and never returned at order 2⁶²
+  ([Gamma functions](docs/reference/special-gamma-functions.md), roadmap 1.9.264).
+- Fixed: `jv`, `jve`, `iv`, `ive`, `spherical_jn` and `spherical_in` gave NaN or 0 at a small x
+  where Y and K overflow, such as `jv(50.0, 1e-30)` and `spherical_jn(1, 3.25e-289)`
+  ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.263).
+- Fixed: `binom(n, k)` at a non-whole k was NaN where n − k is a negative whole number (true
+  0), lost digits from k = 1e4 with |n| below 100, was 4.5 times off at k = 2³¹ + ½, and NaN
+  for a negative n at k past 1e14
+  ([Helpers](docs/reference/special-integrals-and-polynomials.md), roadmap 1.9.262).
+- Fixed: `betainc`, `betaincc`, `fdtr`, `bdtr`, `nbdtr` and their complements with one shape
+  past 1e6 and the other from 10 to 2e-3 times it were off by up to 0.2 at 1e16
+  ([Gamma and beta functions](docs/reference/special-gamma-functions.md), roadmap 1.9.261).
+- Fixed: `hyperu(a, b, x)` with a and b from 1 lost digits from x = 1e-12, gave ∞ from 1e-16
+  where the value is finite, and panicked at a subnormal x
+  ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap 1.9.260).
+- Fixed: `hyp2f1` with c non-whole below about −700 and x above ½ returned about 1 where the
+  value is 1e50 to ±∞, and NaN at some c near −10⁶ where it is finite
+  ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap 1.9.259).
 - Fixed: `ber`, `bei`, `berp` and `beip` overflowed to an infinity of the wrong sign at some x
   from about 7e15, such as `ber(1e18)`, which was +∞ where it is −∞
   ([Kelvin functions](docs/reference/special-bessel-functions.md#kelvin-functions), roadmap
