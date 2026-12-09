@@ -59,7 +59,9 @@ def hurwitz_zeta(s: f64, q: f64) -> f64:
             # The rest of the sum is below a·a⁻ˢ/(s − 1), too small to change it.
             return total
     term = pow(a, -s)
-    total += a * term / (s - 1.0) + 0.5 * term
+    # The integral a¹⁻ˢ/(s − 1) is its own power: a·a⁻ˢ lost digits once a⁻ˢ went subnormal,
+    # and was 0 once it underflowed, at a huge `q` (roadmap 1.9.240).
+    total += pow(a, 1.0 - s) / (s - 1.0) + 0.5 * term
     factor = s
     power = term / a
     for j in range(12):

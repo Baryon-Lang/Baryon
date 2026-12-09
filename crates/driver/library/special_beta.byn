@@ -90,6 +90,15 @@ def beta(a: f64, b: f64) -> f64:
         if small + large <= LARGEST_GAMMA:
             return gamma(small) * (gamma(large) * _rgamma_of_sum(small, large))
         return exp(betaln(small, large))
+    small = min(a, b)
+    large = max(a, b)
+    if large >= 10.0 and small + large >= 10.0:
+        # One negative argument and one large: Γ(large)/Γ(large + small) from Stirling's
+        # series, since the gamma functions overflow and their logarithms cancel (roadmap
+        # 1.9.228).
+        value = gamma(small) * exp(log_gamma_ratio(small, large))
+        if value != 0.0 and not isinf(value) and not isnan(value):
+            return value
     value = gamma(a) * gamma(b) * _rgamma_of_sum(a, b)
     if value != 0.0 and not isinf(value) and not isnan(value):
         return value
@@ -128,6 +137,12 @@ def betaln(a: f64, b: f64) -> f64:
         if large >= 10.0:
             return gammaln(small) + log_gamma_ratio(small, large)
         return gammaln(small) + gammaln(large) - _gammaln_of_sum(small, large)
+    small = min(a, b)
+    large = max(a, b)
+    if large >= 10.0 and small + large >= 10.0:
+        # As in `beta`: subtracting the two large log-gammas lost a digit for every factor of
+        # 1,000 in the large argument (roadmap 1.9.228).
+        return gammaln(small) + log_gamma_ratio(small, large)
     return gammaln(a) + gammaln(b) - _gammaln_of_sum(a, b)
 
 
@@ -179,6 +194,10 @@ def poch(z: f64, m: f64) -> f64:
         rest = (z + m - 0.5) * growth - m + stirling(z + m) - stirling(z)
         return pow(z, m) * exp(rest)
     total = z + m
+    if total <= 0.0 and is_integer(total) and not (z <= 0.0 and is_integer(z)):
+        # z + m at a pole of Γ and z not: ∞, as SciPy gives, where the logarithms' signs
+        # below were NaN (roadmap 1.9.242).
+        return inf
     lost = rounding(z, m, total)
     value = gamma(total) * rgamma(z)
     if (value == 0.0 or isinf(value) or isnan(value)) and not (z <= 0.0 and is_integer(z)):

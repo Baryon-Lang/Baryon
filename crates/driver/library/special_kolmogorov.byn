@@ -210,7 +210,9 @@ def owens_t(h: f64, a: f64) -> f64:
     if a < 0.0:
         return -owens_t(h, -a)
     h = abs(h)
-    if a == 0.0 or isinf(h):
+    if a == 0.0 or h > 40.0:
+        # T(h, a) is below exp(−h²/2)/4, which has underflowed by h = 38.6; past 1.34e154 h²
+        # overflows and gave 0 · ∞ (roadmap 1.9.235).
         return 0.0
     if a <= 1.0:
         return _owen_small(h, a)
@@ -247,7 +249,8 @@ def smirnov(n: f64, d: f64) -> f64:
     term keeps its relative precision, and the sum, all of whose terms are positive, is
     compensated, so it does too. The cost is one term per j, about n(1 − d) exponentials, so
     `n` above 10¹⁰, which would take minutes, gives NaN; SciPy switches to an asymptotic series
-    there.
+    there. Where 2nd² passes 745 the value is below exp(−2nd²), which has underflowed, and 0
+    comes back at once.
 
     ```python
     from special import smirnov
@@ -263,6 +266,11 @@ def smirnov(n: f64, d: f64) -> f64:
     if d == 0.0:
         return 1.0
     if d == 1.0:
+        return 0.0
+    if 2.0 * n * d * d > 745.2:
+        # The probability is at most exp(−2nd²) (Massart's bound for the one-sided statistic),
+        # which has underflowed; summing the n(1 − d) terms to find 0 took minutes (roadmap
+        # 1.9.237).
         return 0.0
     shift = n * d
     last = floor_count(n * (1.0 - d))

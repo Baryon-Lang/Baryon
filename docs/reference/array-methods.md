@@ -417,9 +417,12 @@ give the same bits as NumPy, because they round in the same places NumPy does:
 - `a.std()` is the square root of `a.var()`, with the same `ddof`.
 
 `var` and `std` take arrays of floats; `mean` takes integers too. The mean of an integer array
-sums the integers exactly, in `i64` for elements narrower than 64 bits, so a mean of `u8`
-elements never overflows the way their `a.sum()` can, and converts the total to `f64` once,
-which has NumPy's bits while the total stays below 2⁵³. Complex arrays are not built.
+narrower than 64 bits sums the integers exactly, in `i64`, so a mean of `u8` elements never
+overflows the way their `a.sum()` can, and converts the total to `f64` once, which has NumPy's
+bits while the total stays below 2⁵³. The mean of `i64` or `u64` elements converts each one to
+`f64` and adds them in order, so it never wraps either: nanosecond timestamps average to the
+right size. Each addition rounds once, so for totals past 2⁵³ the last bits can differ from
+NumPy's, which adds the same floats pairwise. Complex arrays are not built.
 
 An empty array has no mean: `a.mean()` is NaN, 0 / 0, as NumPy's is, without NumPy's warning.
 When `n - ddof` is 0 or less, the variance divides by 0 and is infinity or NaN, again as NumPy's

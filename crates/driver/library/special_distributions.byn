@@ -243,7 +243,9 @@ def chdtri(v: f64, y: f64) -> f64:
     print(chdtri(3.0, 0.05))    # 7.814727903251179
     ```
     """
-    if isnan(v) or isnan(y) or v <= 0.0 or y < 0.0 or y > 1.0:
+    if isnan(v) or isnan(y) or v <= 0.0 or y < 0.0 or y > 1.0 or isinf(v):
+        # An infinite shape is NaN, as the reference says the inverse distribution functions
+        # give (roadmap 1.9.242).
         return nan
     return 2.0 * gammainccinv(0.5 * v, y)
 

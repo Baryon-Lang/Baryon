@@ -51,8 +51,9 @@ def _erfcx_far(x: f64) -> f64:
     carried as two `f64`s. Within 1 ULP. Laplace's continued fraction, which it replaces,
     needed forty divisions at 3, each waiting on the last."""
     if x > 1.0e300:
-        # x√π's low part would be NaN at ∞; z S(z) is far below one ULP of 1 here.
-        return 1.0 / (x * _SQRT_PI)
+        # x√π's low part would be NaN at ∞; z S(z) is far below one ULP of 1 here. Dividing
+        # twice keeps x√π from overflowing above 1e308 (roadmap 1.9.242).
+        return 1.0 / x / _SQRT_PI
     z = 1.0 / (x * x)
     top = -22.92408295222807
     top = top * z - 739.6718091884331
@@ -216,7 +217,9 @@ def erf(x: f64) -> f64:
 def _erfc_positive(x: f64) -> f64:
     """erfc(x) for `x` from 0.5 up: exp(−x²) erfcx(x), with x² split by `square` so its
     rounding does not reach the exponential."""
-    if x == inf:
+    if x > 27.3:
+        # erfc has underflowed by 27.23, and from 1.34e154 x² overflows, which gave 0 · ∞
+        # (roadmap 1.9.235).
         return 0.0
     high, low = square(x)
     return exp(-high) * (1.0 - low) * _erfcx_positive(x)
@@ -421,6 +424,9 @@ def log_ndtr(x: f64) -> f64:
     if x == -inf:
         return -inf
     high, low = _over_root_two(-x)
+    if high > 1.3407807929942596e154:
+        # u² overflows: log Φ(x) is below the most negative f64 (roadmap 1.9.235).
+        return -inf
     square_high, square_low = square(high)
     scaled = _erfcx_positive(high)
     slope = 2.0 * high - _TWO_OVER_SQRT_PI / scaled

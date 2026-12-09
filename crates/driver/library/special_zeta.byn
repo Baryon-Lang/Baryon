@@ -6,7 +6,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import exp, fma, inf, isinf, isnan, log, log1p, nan, pi
 from special_common import EULER, HALF_LOG_TWO_PI, sinpi
-from special_gamma import gamma
+from special_gamma import gamma, gammaln
 from special_hurwitz import hurwitz_zeta
 from special_beta import rounding
 from special_helpers import shift
@@ -57,6 +57,14 @@ def _riemann_zeta(x: f64) -> f64:
     else:
         reflected = hurwitz_zeta(mirror, 1.0)
     product = x * _LOG_TWO_PI
+    if x < -250.0:
+        # |ζ(x)| passes the largest f64 from about x = −260 (less where the sine is small);
+        # below −405.3 (2π)ˣ underflows and the product would be 0 (roadmap 1.9.232).
+        size = product + log(abs(sine)) + gammaln(mirror) + log(reflected) - log(pi)
+        if size > 709.79:
+            if sine * reflected < 0.0:
+                return -inf
+            return inf
     remainder = fma(x, _LOG_TWO_PI, -product) + x * _LOG_TWO_PI_LOW
     power = exp(product) * (1.0 + remainder) / pi
     steps = 0
