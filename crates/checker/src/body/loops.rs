@@ -68,21 +68,7 @@ impl<'db> Body<'db> {
         self.repeated(statement, iterator.unwrap_or(statement), |body| {
             let target = body.tree.child(statement, Role::Target);
             if let Some(target) = target {
-                // A target that stores into a place, `for k, d[k + 1] in d.items()`, is checked
-                // against this loop's own collections too, as the same store in the body is: it
-                // would change what the loop goes over (issue #972).
-                let stores = body.stores_into_place(target);
-                if stores {
-                    body.loops.push(Loop {
-                        collections: collections.clone(),
-                        iterator: iterator.unwrap_or(statement),
-                        elements: Vec::new(),
-                    });
-                }
-                body.bind(target, element, None);
-                if stores {
-                    body.loops.pop();
-                }
+                body.bind_loop_target(target, element, &collections, iterator.unwrap_or(statement));
             }
             // A line read from a file is a new `str` the loop variable owns, and a character of
             // a string literal lives as long as the program (decision 0022), so neither
@@ -164,7 +150,7 @@ impl<'db> Body<'db> {
         self.repeated(clause, iterator.unwrap_or(clause), |body| {
             let target = body.tree.child(clause, Role::Target);
             if let Some(target) = target {
-                body.bind(target, element, None);
+                body.bind_loop_target(target, element, &collections, iterator.unwrap_or(clause));
             }
             let borrowed = if owned {
                 Vec::new()
@@ -340,6 +326,31 @@ impl<'db> Body<'db> {
         };
         self.lowerer.diagnostics.push(diagnostic);
         true
+    }
+
+    /// Binds a `for` statement's or a comprehension clause's `target` to `element`. A target
+    /// that stores into a place, `for k, d[k + 1] in d.items()` or `[k for k, d[k + 1] in
+    /// d.items()]`, is checked against the loop's own `collections` too, as the same store in
+    /// the body is: it would change what the loop goes over (issues #972 and #1011).
+    fn bind_loop_target(
+        &mut self,
+        target: NodeId,
+        element: Type<'db>,
+        collections: &[NodeId],
+        iterator: NodeId,
+    ) {
+        let stores = self.stores_into_place(target);
+        if stores {
+            self.loops.push(Loop {
+                collections: collections.to_vec(),
+                iterator,
+                elements: Vec::new(),
+            });
+        }
+        self.bind(target, element, None);
+        if stores {
+            self.loops.pop();
+        }
     }
 
     /// Whether the loop target `target` stores into a place, as `d[k]` or `p.x` does, rather

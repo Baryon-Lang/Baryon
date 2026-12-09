@@ -9,9 +9,35 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
+  group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
+  ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).
+- Fixed: `T | None` where a call fixes `T` to a union with `None` among its members, as
+  `some(hit)` with `hit: Wall | Side | None`, is reported as not built yet, as an optional of
+  an optional is; a `None` inside failed `is None` and `== None` (roadmap 1.9.302).
+- Fixed: an `Array[T, 1]` made in a function bounded `[T: Copy]` when a call fixes `T` to a
+  tuple or an optional, as `filled((1, 2.5), 3)`, is reported as not built yet. Written, an
+  array of either is refused, and the optional one was not the array with missing values, so
+  passing or printing it failed with messages naming the same type twice (roadmap 1.9.277).
+- Security: serde, serde_core and serde_derive move off the yanked 1.0.229 to 1.0.230. Baryon
+  uses serde in its language server and build tools, not in compiled programs (roadmap 1.9.303).
+- Fixed: two fields, methods or enum members of one name in a class are an error naming the
+  name twice, as two top-level definitions of one name are; two methods of one name stopped in
+  clang with a message calling it a bug in baryon (roadmap 1.9.300).
+- Fixed: a comprehension whose target stores into the dict its clause goes over, as
+  `[key for key, counts[key + 1] in counts.items()]`, is refused as the same `for` statement is;
+  it built and grew the dict on every pass, so it never ended (roadmap 1.9.301).
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).
+- Fixed: a struct that holds itself drops in Python's order again: its `__del__` on the whole
+  value, then its fields in declared order, a link's whole chain where the link is declared. The
+  looped drop had dropped every other field first, and a struct held by value inside it ran its
+  `__del__` with its links already `None` ([Structs](docs/reference/structs.md), roadmap 1.9.281
+  and 1.9.283).
+- Fixed: a chain whose link sits in a union member or a `T | None` held by value, such as an
+  expression tree, is freed in a loop; it overflowed the stack from 20,000 links
+  ([Structs](docs/reference/structs.md), roadmap 1.9.282).
 - Fixed: a tree of `T | None` links of any shape is freed in a loop; one whose long branch was
   not its last link field, such as a left spine with a leaf on every right, overflowed the stack
   from 200,000 nodes ([Structs](docs/reference/structs.md), roadmap 1.9.279).

@@ -208,6 +208,11 @@ class Generator:
                         f"{inner[1]}.{method}(axis={axis})",
                         shape,
                     )
+                if floats and method in ("min", "max"):
+                    # Over a tie of 0.0 and -0.0 Baryon keeps the zero met first and NumPy
+                    # another one, as the reference documents (roadmap 1.9.186): adding 0.0
+                    # makes both 0.0, so the comparison does not report it (seed 9000).
+                    result = (f"({result[0]} + 0.0)", f"({result[1]} + 0.0)", result[2])
             else:
                 inner = self.expression(depth + 1)
                 function = r.choice(["-", "abs"])

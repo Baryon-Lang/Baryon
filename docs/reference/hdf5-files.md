@@ -114,6 +114,12 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
   block. A program that ends without closing the file loses nothing.
 - **The file reads as it is written.** `f.keys()`, `f[path]`, `name in f` and `attrs` see every
   change at once.
+- **A path is read as HDF5 reads it.** An empty part and a `.` part name the group they are
+  in, so `create_dataset("./temp")` and `create_group("run/./x")` make `temp` and `run/x`, which
+  h5py and every HDF5 reader reach. A path whose last part is `.` names a group that is there
+  already and raises `ValueError`, as h5py does; so does a dataset whose group the same call
+  makes, followed by `.`, as `a/./b` in a file without `a`, where h5py leaves the group `a`
+  behind and Baryon makes nothing.
 - **Errors are h5py's** where it has them: a name already taken raises `ValueError`, `Unable
   to synchronously create group (name already exists)`, or `create dataset` for a dataset; so
   does a group or a dataset made in a file opened to read, `(no write intent on file)`. A write

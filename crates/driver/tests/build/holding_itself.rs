@@ -30,7 +30,7 @@ fn structs_that_hold_themselves_build_and_free_what_they_hold() {
 /// # Errors
 ///
 /// Fails when the program cannot be run.
-fn checked(executable: &std::path::Path) -> std::io::Result<std::process::Output> {
+pub(super) fn checked(executable: &std::path::Path) -> std::io::Result<std::process::Output> {
     let there = Command::new("valgrind")
         .arg("--version")
         .output()
