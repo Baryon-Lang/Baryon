@@ -348,12 +348,32 @@ impl<'db> Builder<'db> {
             self.unsupported(node, &format!("`{}` on `Path` values", operator.symbol()));
             return None;
         }
+        // Numbers, `bool`s and enums are compared so far. A tuple or a `Copy` struct is a copy
+        // type too, but the backend does not compare one, and a list, a dict or another struct
+        // is not compared yet either: say which comparison is not built, rather than stop in
+        // the backend at the function (roadmap 1.9.224).
+        let compared = |builder: &Self, ty: Type<'db>| {
+            builder.is_copy(ty)
+                && !matches!(
+                    ty.kind(builder.db),
+                    TypeKind::Tuple(_) | TypeKind::Struct(_)
+                )
+        };
+        let symbol = operator.symbol();
         let Some(operator) = comparison(operator) else {
-            self.unsupported(node, &format!("`{}`", operator.symbol()));
+            self.unsupported(node, &format!("`{symbol}`"));
             return None;
         };
-        if !self.is_copy(left_type) || !self.is_copy(right_type) {
-            self.unsupported(node, "comparisons of values that are not copied");
+        if !compared(self, left_type) || !compared(self, right_type) {
+            let shown = if compared(self, left_type) {
+                right_type
+            } else {
+                left_type
+            };
+            self.unsupported(
+                node,
+                &format!("`{symbol}` on values of type `{}`", shown.display(self.db)),
+            );
             return None;
         }
         let common = self.common(left_type, right_type);

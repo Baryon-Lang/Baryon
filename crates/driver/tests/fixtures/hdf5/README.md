@@ -103,6 +103,29 @@ with h5py.File("links.h5", "w") as f:
     f["outside"] = h5py.ExternalLink("other.h5", "/x")
 ```
 
+`chains.h5` holds soft links that lead to other soft links, written with h5py 3.16 (HDF5 2.0)
+and NumPy 2.5.5:
+
+```python
+import h5py
+
+with h5py.File("chains.h5", "w") as f:
+    g = f.create_group("g")
+    g["x"] = [1.5, 2.5]
+    h = g.create_group("h")
+    h["y"] = [7, 8, 9]
+    f["soft"] = h5py.SoftLink("/g/x")
+    f["chain1"] = h5py.SoftLink("/chain2")
+    f["chain2"] = h5py.SoftLink("/soft")
+    f["softg"] = h5py.SoftLink("/g/h")
+    f["deep"] = h5py.SoftLink("/softg/y")
+    f["dotted"] = h5py.SoftLink("/g/./h//y")
+    f["c1"] = h5py.SoftLink("/c2")
+    f["c2"] = h5py.SoftLink("/c1")
+```
+
+h5py opens `chain1`, `deep` and `dotted`, and raises `RuntimeError` ("too many links") for `c1`.
+
 ## Writing
 
 `writes.txt` holds the scenarios of the HDF5 writer's tests (`files::hdf5::writing` in the
