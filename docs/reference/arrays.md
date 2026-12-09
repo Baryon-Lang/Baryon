@@ -108,6 +108,10 @@ def twice[T: Number](values: Array[T, 1]) -> Array[T, 1]:
 
 `twice(Array([1, 2, 3]))` gives `[2 4 6]`, an array of `int`, and `twice(Array([1.5, 2.0]))`
 gives `[3. 4.]`. A parameter with no bound has no zero, so `Array.zeros(n, T)` is an error there.
+Under `Copy` the parameter may also stand for a tuple or an optional, which an array cannot
+hold: a call that makes such an array, as `filled((1, 2.5), 3)` for
+`def filled[T: Copy](x: T, n: i64) -> Array[T, 1]`, is reported as not built yet (issue #975).
+For an array with missing values write `Array[f64 | None, 1]` itself.
 
 A [union](structs.md#unions-of-structs) has no zero or one either, so `Array.zeros` and
 `Array.ones` of a union are errors: no member is picked to stand for the union. Name the members
