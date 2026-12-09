@@ -9,6 +9,10 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `elliprj` at arguments of mixed scale, such as `elliprj(1.0, 2.0, 3.0, -1e300)` or
+  arguments 1e-291 and 8e255 in one call, gave NaN or ∞, and some calls with one argument near
+  1e300 never returned ([Special integrals](docs/reference/special-integrals-and-polynomials.md),
+  roadmap 1.9.267).
 - Fixed: an unpacking assignment whose target's index or key raises, as
   `first, names[slot()] = a, b`, frees the values not yet stored; they leaked (roadmap 1.9.248).
 - Fixed: a value of `tuple[*Ts]`, such as the `args` of a generic callback runner, moves as

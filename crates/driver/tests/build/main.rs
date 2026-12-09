@@ -179,6 +179,7 @@ mod special_parabolic;
 mod special_polynomials;
 mod special_rescan;
 mod special_rescan_ends;
+mod special_rescan_pass2;
 mod special_sweep;
 mod special_waves;
 mod spectral;
