@@ -4,7 +4,9 @@ in Baryon (roadmap 4.2.5.1, decision 0079).
 The compiler calls one function for each column of `fits.getdata(path, ext)` read into a
 `DataFrame`, by the type of the column's field: `fits_table_f64` for a field of `f64`, and
 `fits_table_optional_f64` for one of `f64 | None`, which gives the values and the validity
-bitmap as the frame stores them. A program cannot import this file. Every function takes the
+bitmap as the frame stores them. The functions for floats are here, with what all of them share;
+those for whole numbers, `bool` and `str` are in `<std>/frame_fits_whole.byn`. A program cannot
+import this file. Every function takes the
 plan `fits_table_plan` of `<std>/frame_fits.byn` gave, the position of the column among the
 planned ones, the file's path and the column's name for its errors, and raises `OSError` when
 the file cannot be read and `ValueError` when the column does not hold what the field reads.

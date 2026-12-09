@@ -9,6 +9,10 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Added: `fits.getdata(path, ext)` reads a FITS binary table into a `DataFrame` whose type the
+  context names, with every fixed-size column type, `TSCAL` and `TZERO` scaling, and missing
+  values from `TNULL`, NaN, empty text and logical 0 as AstroPy's `Table.read` masks them
+  ([FITS binary tables](docs/reference/fits-tables.md), decision 0079, roadmap 4.2.5.1).
 - Fixed: a tree of `T | None` links of any shape is freed in a loop; one whose long branch was
   not its last link field, such as a left spine with a leaf on every right, overflowed the stack
   from 200,000 nodes ([Structs](docs/reference/structs.md), roadmap 1.9.279).

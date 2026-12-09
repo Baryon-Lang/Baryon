@@ -14,7 +14,10 @@ use std::process::{Command, Output};
 
 /// The directory of tables `AstroPy` wrote.
 fn fixtures() -> &'static Path {
-    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/fits_tables"))
+    Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/fits_tables"
+    ))
 }
 
 /// Builds `program` as the package `name` with `AstroPy`'s tables beside it, and a file

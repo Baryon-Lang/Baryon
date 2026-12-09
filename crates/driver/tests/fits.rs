@@ -110,3 +110,49 @@ error: reading a header value can fail with `KeyError`, which is not handled her
    = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError]`"#
     );
 }
+
+/// A binary table read into a frame checks (decision 0079); a column of a type the reader has
+/// not got is an error at the call, and a caller that lets only `OSError` pass on is told
+/// that the read can fail with `ValueError` too.
+#[test]
+fn tables_read_into_frames_are_checked() {
+    let program = r#"
+import fits
+
+class Star(Struct):
+    NAME: str | None
+    RA: f64
+    HIP: i32 | None
+
+class Pair(Struct):
+    Z: complex
+
+def main() -> Raises[None, OSError | ValueError]:
+    stars: DataFrame[Star] = fits.getdata("hip.fits", ext=1)
+    print(stars)
+
+def pairs() -> Raises[None, OSError | ValueError]:
+    table: DataFrame[Pair] = fits.getdata("pairs.fits")
+    print(table)
+
+def careless() -> Raises[None, OSError]:
+    stars: DataFrame[Star] = fits.getdata("hip.fits")
+    print(stars)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `fits.getdata` cannot read the column `Z` of type `complex128` from a table
+  --> main.byn:16:30
+   |
+16 |     table: DataFrame[Pair] = fits.getdata("pairs.fits")
+   |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+   = note: a column of floats, of whole numbers, of `bool` or of `str` is read, and one of those that may be `None`
+
+error: `fits.getdata` can fail with `ValueError`, which is not handled here
+  --> main.byn:20:30
+   |
+20 |     stars: DataFrame[Star] = fits.getdata("hip.fits")
+   |                              ^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"#
+    );
+}
