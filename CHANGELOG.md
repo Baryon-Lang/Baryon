@@ -9,6 +9,11 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Added: `Array.frombuffer` takes `stride=`, the bytes from one element's start to the next,
+  and `byteorder=`, `"<"`, `">"` or `"="`, so one field of fixed-size records, big-endian
+  included, is read in one copy, as NumPy reads a strided view under a big-endian `dtype`; the
+  FITS table reader uses it for its float columns
+  ([Bytes as numbers](docs/reference/array-functions.md#bytes-as-numbers), roadmap 1.14.26).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).

@@ -24,14 +24,16 @@ fn check_one(text: &str) -> String {
 /// element type comes from `dtype`, from the context, or is `f64`.
 #[test]
 fn bytes_and_numbers_check() {
-    let program = r"
+    let program = r#"
 def main() -> None:
     raw = Array([1.5, 2.5]).tobytes()
     values = Array.frombuffer(raw)
     small: Array[i16, 1] = Array.frombuffer(raw, offset=8)
     first = Array.frombuffer(raw, dtype=f32, count=1)
-    print(values[0] + f64(small[0]) + f64(first[0]), len(raw))
-";
+    field = Array.frombuffer(raw, i32, 1, 4, 8, "big")
+    native = Array.frombuffer(raw, u8, stride=2, byteorder="=")
+    print(values[0] + f64(small[0]) + f64(first[0]), len(raw), field, native)
+"#;
     assert_eq!(check_one(program), "");
 }
 
@@ -95,37 +97,37 @@ error: the method `tobytes` is not built for an array of `str` yet
 /// Wrong arguments name what each call takes.
 #[test]
 fn wrong_arguments_are_explained() {
-    let program = r"
+    let program = r#"
 def main() -> None:
     raw = Array.zeros(8, dtype=u8)
     a = Array.frombuffer()
-    b = Array.frombuffer(raw, f64, 1, 0, 2)
+    b = Array.frombuffer(raw, f64, 1, 0, 2, ">", 3)
     c = Array.frombuffer(raw, f64, like=3)
     d = Array.frombuffer(raw, f64, count=1.5)
     e = raw.tobytes(1)
-";
+"#;
     assert_eq!(
         check_one(program),
-        r"error: `Array.frombuffer` takes bytes and an optional `dtype`, `count` and `offset`
+        r#"error: `Array.frombuffer` takes bytes and an optional `dtype`, `count`, `offset`, `stride` and `byteorder`
  --> main.byn:3:9
   |
 3 |     a = Array.frombuffer()
   |         ^^^^^^^^^^^^^^^^^^ wrong arguments
-  = note: for example `Array.frombuffer(data, f64)` or `Array.frombuffer(data, f32, count=1024, offset=8192)`
+  = note: for example `Array.frombuffer(data, f64)` or `Array.frombuffer(data, f64, offset=8, stride=20, byteorder=">")`
 
-error: `Array.frombuffer` takes bytes and an optional `dtype`, `count` and `offset`
+error: `Array.frombuffer` takes bytes and an optional `dtype`, `count`, `offset`, `stride` and `byteorder`
  --> main.byn:4:9
   |
-4 |     b = Array.frombuffer(raw, f64, 1, 0, 2)
-  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
-  = note: for example `Array.frombuffer(data, f64)` or `Array.frombuffer(data, f32, count=1024, offset=8192)`
+4 |     b = Array.frombuffer(raw, f64, 1, 0, 2, ">", 3)
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+  = note: for example `Array.frombuffer(data, f64)` or `Array.frombuffer(data, f64, offset=8, stride=20, byteorder=">")`
 
-error: `Array.frombuffer` takes bytes and an optional `dtype`, `count` and `offset`
+error: `Array.frombuffer` takes bytes and an optional `dtype`, `count`, `offset`, `stride` and `byteorder`
  --> main.byn:5:9
   |
 5 |     c = Array.frombuffer(raw, f64, like=3)
   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
-  = note: for example `Array.frombuffer(data, f64)` or `Array.frombuffer(data, f32, count=1024, offset=8192)`
+  = note: for example `Array.frombuffer(data, f64)` or `Array.frombuffer(data, f64, offset=8, stride=20, byteorder=">")`
 
 error: expected `i64`, found `f64`
  --> main.byn:6:42
@@ -138,6 +140,51 @@ error: `tobytes` takes no arguments
   |
 7 |     e = raw.tobytes(1)
   |         ^^^^^^^^^^^^^^ wrong arguments
-  = note: it gives the array's elements as bytes, `raw = a.tobytes()`"
+  = note: it gives the array's elements as bytes, `raw = a.tobytes()`"#
+    );
+}
+
+/// A byte order is a string literal that names one, only numbers are turned around, and a
+/// stride is a whole number.
+#[test]
+fn byte_orders_are_explained() {
+    let program = r#"
+def main() -> None:
+    raw = Array.zeros(8, dtype=u8)
+    order = ">"
+    a = Array.frombuffer(raw, f64, byteorder=order)
+    b = Array.frombuffer(raw, f64, byteorder="middle")
+    c = Array.frombuffer(raw, bool, byteorder=">")
+    d = Array.frombuffer(raw, bool, byteorder="<")
+    e = Array.frombuffer(raw, f64, stride=2.0)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `byteorder` is written as a string literal: `"<"`, `">"` or `"="`
+ --> main.byn:4:46
+  |
+4 |     a = Array.frombuffer(raw, f64, byteorder=order)
+  |                                              ^^^^^ not a byte order
+  = note: `"<"` or `"little"` for little-endian bytes, `">"` or `"big"` for big-endian, `"="` or `"native"` for the machine's own
+
+error: `byteorder` is written as a string literal: `"<"`, `">"` or `"="`
+ --> main.byn:5:46
+  |
+5 |     b = Array.frombuffer(raw, f64, byteorder="middle")
+  |                                              ^^^^^^^^ not a byte order
+  = note: `"<"` or `"little"` for little-endian bytes, `">"` or `"big"` for big-endian, `"="` or `"native"` for the machine's own
+
+error: `byteorder=">"` cannot turn around elements of type `bool`
+ --> main.byn:6:47
+  |
+6 |     c = Array.frombuffer(raw, bool, byteorder=">")
+  |                                               ^^^ not a whole number or a float
+  = note: big-endian bytes are read into a whole number or a float type; read a struct's fields one at a time, each with its own `offset` and `stride`
+
+error: expected `i64`, found `f64`
+ --> main.byn:8:43
+  |
+8 |     e = Array.frombuffer(raw, f64, stride=2.0)
+  |                                           ^^^ a stride is `i64`"#
     );
 }
