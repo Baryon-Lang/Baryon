@@ -12,6 +12,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).
+- Fixed: a tree of `T | None` links of any shape is freed in a loop; one whose long branch was
+  not its last link field, such as a left spine with a leaf on every right, overflowed the stack
+  from 200,000 nodes ([Structs](docs/reference/structs.md), roadmap 1.9.279).
 - Fixed: `T | None` where a call fixes `T` to an optional, as `some(n)` with `n: i64 | None`
   for `def some[T](x: Owned[T]) -> T | None`, is reported as not built yet. It held two levels
   of `None`, so a `None` inside failed `is None`, `== None` and `case None` while printing as
@@ -26,6 +29,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: `match` on a `str` is an error that names `match` on `str` and points at the case;
   the build stopped with a backend message that named neither
   ([What builds today](docs/reference/status.md)).
+- Fixed: `hyp1f1(a, b, x)` with b below 0 and not whole and x past −b gave NaN where its value
+  is past the `f64` range, such as `hyp1f1(2.95, -700.3, 1126.0)`, −∞ as −3.1e945 overflows
+  ([Hypergeometric functions](docs/reference/special-wave-functions.md), roadmap 1.9.273).
 - Fixed: `iv` and `ive` at a large order with x well below it gave 0 or lost most of their
   digits, such as `iv(636.2, 190.0)`, 0 where it is 1.46e-245
   ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.272).
