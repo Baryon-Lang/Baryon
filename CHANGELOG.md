@@ -9,6 +9,10 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a long chain of structs that hold each other, `A.b: B | None` and `B.a: A | None`, or
+  that goes through a struct held by value or a tuple, such as `rest: tuple[int, Tup | None]`,
+  is freed in a loop as a chain through a struct's own field is; it overflowed the stack when
+  dropped, from 100,000 links in a debug build (roadmap 1.9.221).
 - Fixed: `h5by` follows a soft link that leads to another soft link, or through one, as h5py
   does, up to 16 links; it raised `KeyError`. A path with an empty or a `.` part, such as
   `"g//x"`, `"g/./x"` or `"g/"`, opens what h5py opens, and the empty path `""` is not in a
