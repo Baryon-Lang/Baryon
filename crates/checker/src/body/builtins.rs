@@ -33,6 +33,9 @@ impl<'db> Body<'db> {
         if let Some(unbuilt) = self.array_builtin_unbuilt(name, &all, &types) {
             return unbuilt;
         }
+        if let Some(ty) = self.unit_builtin(name, &all, &types) {
+            return ty;
+        }
         let primitive = |db, kind| Type::new(db, TypeKind::Primitive(kind));
         if let Some(target) = Primitive::from_name(name) {
             if let Some(ty) = self.complex_conversion(node, name, target, &all, &types) {
@@ -433,7 +436,10 @@ impl<'db> Body<'db> {
                     Some(Definition::Item(..)) => "Fixed",
                     _ => {
                         receiver = Some(value);
-                        match self.typed.expression(value).map(|ty| ty.kind(self.db)) {
+                        // A method of a quantity's array is the array's (decision 0078).
+                        let held = self.typed.expression(value);
+                        let held = held.map(|ty| self.unit_view(ty).0);
+                        match held.map(|ty| ty.kind(self.db)) {
                             Some(TypeKind::List(_)) => "list",
                             Some(TypeKind::Dict { .. }) => "dict",
                             Some(

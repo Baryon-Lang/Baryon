@@ -284,6 +284,22 @@ impl<'db> Body<'db> {
             return ty;
         }
         let base = self.child_type(node, Role::Value);
+        // An element or a slice of a quantity's array is a quantity in its unit (0078).
+        let (base, unit) = self.unit_view(base);
+        if unit.is_some() {
+            let item = self.array_item(node, expected, base);
+            return self.with_unit(item, unit);
+        }
+        self.array_item(node, expected, base)
+    }
+
+    /// [`subscript`](Self::subscript) once the type of the indexed value, `base`, is known.
+    fn array_item(
+        &mut self,
+        node: NodeId,
+        expected: Option<Type<'db>>,
+        base: Type<'db>,
+    ) -> Type<'db> {
         if let Some(value) = self.tree.child(node, Role::Value)
             && self.maybe_none(value, base)
         {

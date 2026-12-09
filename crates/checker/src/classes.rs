@@ -23,7 +23,9 @@
 //!   with its field), nor contain itself by value (the `holding` module, decision 0076);
 //! - no name is provided by two embedded structs at the same depth, unless a shallower name
 //!   hides it: the error is at the class, never a silent pick where the name is used;
-//! - it defines the methods of every trait it names (the `conformance` module).
+//! - it defines the methods of every trait it names (the `conformance` module);
+//! - no method is defined twice with the same parameter types (the `method_overloads` module,
+//!   decision 0086; record 0081 for operator methods).
 
 use crate::embed;
 use crate::outline::{Base, Entry, Kind, outline};
@@ -58,6 +60,7 @@ pub(crate) fn check(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagno
             Base::Struct | Base::Error => checker.struct_class(entry, &mut diagnostics),
             Base::Enum => {}
         }
+        checker.properties(entry, class.base, &mut diagnostics);
     }
     diagnostics
 }
@@ -252,6 +255,7 @@ impl<'db> Classes<'db> {
         self.contains_itself(entry, &nominal, diagnostics);
         self.ambiguous_names(entry, &nominal, diagnostics);
         self.conformance(entry, &nominal, diagnostics);
+        self.method_overloads(entry, diagnostics);
     }
 
     /// Reports a struct that embeds itself through other structs, and returns whether it does,

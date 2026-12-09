@@ -56,6 +56,21 @@ impl<'db> Body<'db> {
     /// argument as changed and each `Owned` one as moved. Moves come last, as they happen
     /// when the call starts, after every argument is read.
     pub(super) fn pass(&mut self, passed: &[Passed<'db>]) {
+        self.overlapping(passed);
+        for argument in passed {
+            match argument.mode {
+                Mode::InOut => self.change(argument.node),
+                Mode::Owned => self.consume(argument.node, argument.ty),
+                Mode::Borrow => {}
+            }
+        }
+    }
+
+    /// Reports any of the arguments `passed` that overlaps one the call changes or moves,
+    /// without marking anything changed or moved: the first half of [`pass`](Self::pass), on
+    /// its own for `a += b` on a struct, whose target the statement has already marked
+    /// changed (the `struct_operators` module).
+    pub(super) fn overlapping(&mut self, passed: &[Passed<'db>]) {
         for (index, first) in passed.iter().enumerate() {
             for second in &passed[index + 1..] {
                 let (claimed, other) = if self.claims(first) {
@@ -79,13 +94,6 @@ impl<'db> Body<'db> {
                         }
                     }
                 }
-            }
-        }
-        for argument in passed {
-            match argument.mode {
-                Mode::InOut => self.change(argument.node),
-                Mode::Owned => self.consume(argument.node, argument.ty),
-                Mode::Borrow => {}
             }
         }
     }

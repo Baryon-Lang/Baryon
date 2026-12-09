@@ -1,0 +1,209 @@
+# Ownership sweep sites (roadmap 1.18.2): Operators on a struct (roadmap 3.34, decision 0081), whose operands are borrowed by the method the operator calls.
+# Each `# site:` block is one function the test calls; `once` marks a site that does not use
+# `ITEM` and runs only in the first kind's program. See crates/driver/tests/build/ownership.rs.
+
+
+# site: operator_binary
+# `a + b` on named structs, on new ones that only the expression holds, and nested.
+class Sum(Struct):
+    inner: ITEM
+
+    def __add__(self, other: Sum) -> Sum:
+        return Sum(make(size(self.inner) + size(other.inner)))
+
+
+def sum_show(v: Sum):
+    show(v.inner)
+
+
+def operator_binary():
+    a = Sum(NEW1)
+    b = Sum(make(2))
+    c = a + b
+    show(c.inner)
+    sum_show(Sum(make(3)) + a)
+    sum_show(a + Sum(make(4)) + (b + Sum(NEW2)))
+    show(a.inner)
+
+
+# site: operator_reflected
+# `2 * a` calls `a.__rmul__(2)`, and `-a` calls `a.__neg__()`, on named and new structs.
+class Scaled(Struct):
+    inner: ITEM
+
+    def __mul__(self, other: int) -> Scaled:
+        return Scaled(make(size(self.inner) * other))
+
+    def __rmul__(self, other: int) -> Scaled:
+        return self * other
+
+    def __neg__(self) -> Scaled:
+        return Scaled(make(size(self.inner) + 1))
+
+
+def scaled_show(v: Scaled):
+    show(v.inner)
+
+
+def operator_reflected():
+    a = Scaled(NEW1)
+    scaled_show(2 * a)
+    scaled_show(2 * Scaled(make(2)))
+    scaled_show(-a)
+    scaled_show(-(Scaled(make(3)) * 2))
+    show(a.inner)
+
+
+# site: operator_in_place
+# `a += b` through `__iadd__`, which replaces a field of `a` where it is: on a variable, a
+# field and a list element, with a named and a new right side.
+class Grown(Struct):
+    inner: ITEM
+
+    def __iadd__(self: InOut[Self], other: Grown):
+        self.inner = make(size(self.inner) + size(other.inner))
+
+
+class GrownHolder(Struct):
+    grown: Grown
+    note: str
+
+
+def operator_in_place():
+    a = Grown(NEW1)
+    b = Grown(make(2))
+    a += b
+    a += Grown(make(3))
+    show(a.inner)
+    holder = GrownHolder(Grown(make(4)), f"n{size(b.inner)}")
+    holder.grown += a
+    show(holder.grown.inner)
+    items = [Grown(make(5)), Grown(NEW2)]
+    items[1] += a
+    items[0] += Grown(make(6))
+    show(items[0].inner)
+    show(items[1].inner)
+
+
+# site: operator_in_place_fallback
+# `a += b` without `__iadd__` is `a = a + b`: the old value of the target is dropped once.
+class Joined(Struct):
+    inner: ITEM
+
+    def __add__(self, other: Joined) -> Joined:
+        return Joined(make(size(self.inner) + size(other.inner)))
+
+
+class JoinedHolder(Struct):
+    joined: Joined
+    note: str
+
+
+def operator_in_place_fallback():
+    a = Joined(NEW1)
+    b = Joined(make(2))
+    a += b
+    a += Joined(make(3))
+    show(a.inner)
+    holder = JoinedHolder(Joined(make(4)), f"n{size(b.inner)}")
+    holder.joined += a
+    show(holder.joined.inner)
+    items = [Joined(make(5)), Joined(NEW2)]
+    items[1] += a
+    items[0] += Joined(make(6))
+    show(items[0].inner)
+    show(items[1].inner)
+
+
+# site: operator_comparison
+# `==`, `!=` through `__eq__`, and `<` and its mirror `>` through `__lt__`, on named and new
+# structs, in a condition and as a value.
+class Sized(Struct):
+    inner: ITEM
+
+    def __eq__(self, other: Sized) -> bool:
+        return size(self.inner) == size(other.inner)
+
+    def __lt__(self, other: Sized) -> bool:
+        return size(self.inner) < size(other.inner)
+
+
+def operator_comparison():
+    a = Sized(NEW1)
+    b = Sized(make(2))
+    print(a == b, a != b, a < b, a > b)
+    print(Sized(make(3)) == a, a != Sized(make(4)), Sized(make(5)) < Sized(NEW2))
+    if a == Sized(make(6)) or Sized(make(7)) != b:
+        show(a.inner)
+    show(b.inner)
+
+
+# site: operator_raises
+# An operator method that raises: the operands and the temporaries are dropped on the error's
+# way out, and an in-place target keeps its value.
+class Checked(Struct):
+    inner: ITEM
+    level: int
+
+    def __add__(self, other: Checked) -> Raises[Checked, Oops]:
+        if self.level + other.level > 3:
+            raise Oops(f"too high {self.level + other.level}")
+        return Checked(make(size(self.inner) + size(other.inner)), self.level + other.level)
+
+
+def checked_show(v: Checked):
+    show(v.inner)
+
+
+def operator_raises_sum(k: int) -> Raises[Checked, Oops]:
+    a = Checked(NEW1, 0)
+    b = Checked(make(k), k) + a
+    b += Checked(make(k), k) + a
+    return a + b + Checked(make(k), k)
+
+
+def operator_raises():
+    for k in [1, 2]:
+        try:
+            checked_show(operator_raises_sum(k))
+        except Oops as e:
+            print(e.what)
+    a = Checked(NEW2, 2)
+    try:
+        a += Checked(make(1), 1)
+        show(a.inner)
+        a = a + Checked(make(2), 2) + a
+        show(a.inner)
+    except Oops as e:
+        print(e.what)
+    show(a.inner)
+
+
+# site: property_read
+# A property (decision 0083) that gives a new value on each read: read into a variable, passed
+# to a call, read off a new struct and off a list element, and read twice.
+class Boxed(Struct):
+    inner: ITEM
+    note: str
+
+    @property
+    def fresh(self) -> ITEM:
+        return make(size(self.inner))
+
+    @property
+    def label(self) -> str:
+        return self.note + f"/{size(self.inner)}"
+
+
+def property_read():
+    a = Boxed(NEW1, f"n{1}")
+    first = a.fresh
+    show(first)
+    show(a.fresh)
+    print(a.label, len(a.label))
+    show(Boxed(make(2), f"n{2}").fresh)
+    items = [Boxed(make(3), f"n{3}"), Boxed(NEW2, f"n{4}")]
+    second = items[1].fresh
+    show(second)
+    print(items[0].label, a.label == a.label)
+    show(a.inner)

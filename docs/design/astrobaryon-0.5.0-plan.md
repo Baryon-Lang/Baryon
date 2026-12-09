@@ -45,7 +45,7 @@ and validation against data recorded from AstroPy, as the
 
 1. **Units and constants.** Write `5.0 * u.km / u.s`, convert with `.to(u.pc / u.Myr)`, and get a
    compile error for `distance + velocity`. Use the physical and astronomical constants AstroPy
-   uses by default (CODATA 2018 and IAU 2015), such as `const.c`, `const.G` and `const.M_sun`.
+   8 uses by default (CODATA 2022 and IAU 2015), such as `const.c`, `const.G` and `const.M_sun`.
 2. **Time.** Make a `Time` from an ISO string, a Julian date or a modified Julian date, one value
    or an array; convert between UTC, TAI, TT, TDB, TCG, TCB and UT1; print it as ISO, JD or MJD;
    add a `TimeDelta`. Leap seconds and UT1 come from the bundled tables, offline.
@@ -196,7 +196,9 @@ prototype list above is done, and 0.4.x releases go out every two weeks in betwe
 **Decided (the chief designer, 2026-12-08): units first.** Operators on user types (3.34) and
 compile-time units (3.35) are built before the time and coordinate rows, so every prototype API
 takes and returns quantities with units from the start. ERFA, the reference data and the
-documentation skeleton are built alongside. The units syntax is its own decision, D.36.
+documentation skeleton are built alongside. The units syntax is its own decision, D.36,
+answered on 2026-12-09: AstroPy's spelling, with units of one kind converting on their own
+([decision 0078](../decisions/0078-units-syntax.md)).
 
 ### Q3. Which small catalog, and under which licence
 

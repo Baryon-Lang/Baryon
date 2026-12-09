@@ -5,7 +5,10 @@
 //! function of the class: its signature leaves out `self` and returns the struct, so a call of
 //! the class is checked and lowered as a call of that function. Its body is checked in the
 //! `body` module, which tracks the fields it sets; lowering keeps each field in a local while
-//! the body runs and builds the struct where it ends or returns.
+//! the body runs and builds the struct where it ends or returns. An `__init__` that declares
+//! `-> Raises[None, E]` gives the call of the class the type `Raises[Self, E]` (the 0068
+//! amendment of 2026-12-09); a raise part way leaves the fields set so far to be dropped as any
+//! function's variables are, so the struct is never built.
 //!
 //! This module finds which methods are `__init__` and checks the shape of one where it is
 //! declared:
@@ -19,7 +22,7 @@ use crate::lower::Lowerer;
 use crate::outline::{Base, Entry, Kind, outline};
 use database::{Db, File, Package};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Item, Nominal, Parameter, Signature, TypeDb, TypeKind};
+use types::{Item, Nominal, Parameter, Signature, Type, TypeDb, TypeKind};
 
 /// Whether `entry`, a definition of `file`, is the `__init__` of a struct. An `__init__` in an
 /// error type or a trait is an ordinary method.
@@ -65,19 +68,24 @@ impl<'db> Lowerer<'db> {
         mut signature: Signature<'db>,
     ) -> Signature<'db> {
         let built = self.self_type();
+        // `-> Raises[None, E]` lets the call of the class raise `E` (the 0068 amendment).
+        let (written, errors) = match signature.returns.kind(self.db) {
+            TypeKind::Fallible { value, errors } => (*value, Some(errors.clone())),
+            _ => (signature.returns, None),
+        };
+        let mut errors = errors;
         if let Some(returns) = self.tree.child(function, Role::Returns)
-            && !matches!(
-                signature.returns.kind(self.db),
-                TypeKind::None | TypeKind::Unknown
-            )
+            && !matches!(written.kind(self.db), TypeKind::None | TypeKind::Unknown)
         {
+            // Reported once here, not again at every call of the class.
+            errors = None;
             self.error(
                 returns,
                 "`__init__` returns nothing",
                 "a return type",
                 Some(
                     "calling the class gives the struct `__init__` builds; remove the return \
-                     type, and let a bad argument panic (decision 0068)",
+                     type, or write `-> Raises[None, E]` to raise `E` (decision 0068)",
                 ),
             );
         }
@@ -98,9 +106,19 @@ impl<'db> Lowerer<'db> {
             );
         }
         let parameters: Vec<Parameter<'db>> = signature.parameters.drain(..).skip(1).collect();
+        let returns = match errors {
+            Some(errors) => Type::new(
+                self.db,
+                TypeKind::Fallible {
+                    value: built,
+                    errors,
+                },
+            ),
+            None => built,
+        };
         Signature {
             parameters,
-            returns: built,
+            returns,
             ..signature
         }
     }

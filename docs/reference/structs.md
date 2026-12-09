@@ -49,6 +49,8 @@ class Particle(Struct):
   start = Point.origin()
   end = Point.on_axis(2.5)
   ```
+- A struct answers `+`, `==`, `+=` and the other operators by defining `__add__`, `__eq__`,
+  `__iadd__` and the rest: see [Operators on structs](operators.md).
 - A struct that defines `__call__` can be called like a function, as a Python object can:
   `p(3.0)` is `p.__call__(3.0)`, with `p` passed as `self`
   ([decision 0058](../decisions/0058-operators-are-dunder-methods.md)). It costs what the
@@ -77,6 +79,47 @@ class Particle(Struct):
 
 Python programmers will recognize this as a `@dataclass`. It is written as a class with a base
 rather than a decorator so that the base, not a convention, is what changes the semantics.
+
+### Properties
+
+A method decorated `@property` is read as an attribute, without parentheses, as in Python
+([decision 0083](../decisions/0083-read-only-properties.md)). It takes `self` and nothing else,
+and declares the type it gives:
+
+```python
+class Time(Struct, Copy):
+    jd1: f64
+    jd2: f64
+
+    @property
+    def jd(self) -> f64:
+        return self.jd1 + self.jd2
+
+    @property
+    def mjd(self) -> f64:
+        return self.jd - 2400000.5
+
+
+def main():
+    t = Time(2460000.0, 0.5)
+    print(t.jd, t.mjd)      # 2460000.5 60000.0
+```
+
+- **Computed on every read.** `t.jd` calls the method each time and stores nothing, so it is
+  never out of date, and it costs what the call `t.jd()` would cost as a plain method.
+- **A new value each time.** A property that gives a `str`, a list or a struct gives a new one
+  on each read. Keeping it, `name = person.full_name`, moves nothing out of the struct, and
+  changing the kept value does not change the struct.
+- **Read-only.** `t.jd = 2.0` and `t.jd += 1.0` are errors: assign the fields the property is
+  computed from. Python's setters, `@jd.setter`, are an error too.
+- **Not a call.** `t.jd()` is an error that says to drop the parentheses.
+- **Any struct.** A plain struct, a `Copy` struct, a generic struct and an error type may all
+  define properties, and one property may read another.
+
+Not built yet, each reported where the property is defined: a property whose `self` is `InOut`
+or `Owned`, one that raises, and one with type parameters of its own. A property of an
+[embedded struct](generics.md#embedded-structs) is read through the embedded field by name,
+`outer.inner.double`, not through the outer struct.
 
 ### `__init__`
 
@@ -121,8 +164,11 @@ print(line.slope, line.offset, line.side)   # 2.0 1.0 right
   `return self` are errors, because the struct is not whole until `__init__` ends. Compute what
   a method would give from the arguments first. Moving a field back out, `kept = self.points`,
   is an error too; keep a copy with `.copy()`.
-- It returns nothing. `return` takes no value, and a return type other than `None` is an
-  error. A bad argument panics, as an `assert` does.
+- It returns nothing: `return` takes no value. A bad argument panics, as an `assert` does, or
+  raises: `def __init__(self, d: f64) -> Raises[None, OutOfRange]` makes calling the class
+  raise `OutOfRange`, handled as any raising call is
+  ([decision 0068](../decisions/0068-struct-init.md#amendment-2026-12-09-a-constructor-may-raise)).
+  A raise part way builds nothing: the fields set are dropped once and `__del__` does not run.
 - Its parameters are passed as any function's are: a `str`, list or array argument is
   borrowed, so keeping it in a field needs `name.copy()` or the parameter written
   `Owned[str]`.

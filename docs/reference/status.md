@@ -31,7 +31,7 @@ each pull request added is in this file's history.
 
 ## The example programs
 
-All nine [example programs](../examples/README.md) build and run:
+All ten [example programs](../examples/README.md) build and run:
 [`heat_equation.byn`](../examples/heat_equation.byn),
 [`lennard_jones.byn`](../examples/lennard_jones.byn),
 [`lorenz_rk4.byn`](../examples/lorenz_rk4.byn),
@@ -39,8 +39,9 @@ All nine [example programs](../examples/README.md) build and run:
 [`monte_carlo_pi.byn`](../examples/monte_carlo_pi.byn),
 [`rod_boundaries.byn`](../examples/rod_boundaries.byn),
 [`energy_audit.byn`](../examples/energy_audit.byn),
-[`flight_log.byn`](../examples/flight_log.byn) and
-[`spring_fit.byn`](../examples/spring_fit.byn). Each is built and run by a test that
+[`flight_log.byn`](../examples/flight_log.byn),
+[`spring_fit.byn`](../examples/spring_fit.byn) and
+[`kepler_orbit.byn`](../examples/kepler_orbit.byn). Each is built and run by a test that
 checks what it prints.
 
 | Example | Still needs |
@@ -54,6 +55,7 @@ checks what it prints.
 | [`energy_audit.byn`](../examples/energy_audit.byn) | Nothing: it builds and runs |
 | [`flight_log.byn`](../examples/flight_log.byn) | Nothing: it builds and runs |
 | [`spring_fit.byn`](../examples/spring_fit.byn) | Nothing: it builds and runs |
+| [`kepler_orbit.byn`](../examples/kepler_orbit.byn) | Nothing: it builds and runs |
 
 ## Syntax
 
@@ -70,7 +72,11 @@ checks what it prints.
 | `match` on numbers, `bool`, enums, `T \| None` and tuples of these, with `\|` patterns and guards | `match` on `str`; `\|` patterns that capture names |
 | `with unsafe:`; [context managers](syntax.md#with-and-context-managers), a class with `__enter__` and `__exit__`, whose `__exit__` runs on every way out of the block; several in one `with` | A file and a context manager in one `with` |
 | [`__del__`](values-and-references.md#code-that-runs-when-a-value-is-dropped-__del__), run once when a value of the class is dropped, before its fields; an error from it panics | `__del__` on a generic class |
-| [`__init__`](structs.md#__init__) on a struct, run when the class is called, setting every field through `self` on every path, a `Copy` struct, a struct with `__del__` and a generic struct included, its type arguments found from the arguments or written on the class (decision 0068) | Setting a field of `self` inside a `prange` loop |
+| [`__init__`](structs.md#__init__) on a struct, run when the class is called, setting every field through `self` on every path, a `Copy` struct, a struct with `__del__` and a generic struct included, its type arguments found from the arguments or written on the class, and an `__init__` that raises with `-> Raises[None, E]` (decision 0068 and its amendment) | Setting a field of `self` inside a `prange` loop |
+| [Methods and `__init__` defined more than once](overloads.md#methods-and-__init__-defined-more-than-once), picked by argument type, through an instance, the class or a trait (decision 0086) | A method read as a value |
+| [Operators on a struct](operators.md) through its own methods, `__add__`, `__neg__`, `__eq__`, `__lt__` and the rest, with the reflected forms such as `__rmul__`, the in-place forms such as `__iadd__`, `!=` from `__eq__`, a method that raises, a generic struct, and one operator method defined once for each operand type (decision 0081); [`f64x2`](array-functions.md#double-double-floats) has `+ - * /` and the comparisons | An operator on a type parameter through a trait; a chain of comparisons with a struct in it; a comparison method that returns anything but `bool`; `abs(x)` through `__abs__`; an `Owned` or `InOut` operand; `a += b` without an in-place method on a target at a computed index (roadmap 3.34.1) |
+| [Properties](structs.md#properties): a struct's method decorated `@property`, read without parentheses and computed on every read, on a plain, `Copy` or generic struct, giving a number, text, a list or a struct (decision 0083) | A property that takes `self` as `InOut` or `Owned`, one that raises, one with type parameters of its own; a property of an embedded struct read through the outer struct; setters |
+| [Units of measure](units.md): a quantity, `5.0 * u.km`, and its type, `Quantity[u.km / u.s]`, for an `f64`, an `f32` or an array of either; `*`, `/` and `**` on units; `+`, `-`, comparisons, `+=` and an element store that convert the right side; conversion at a parameter, a return type, a field and an annotation; `to`, `to_value`, `value` and `unit`; indexing, `len`, loops and the reductions of an array with a unit; printing with the unit; units defined with `def_unit` (decision 0078) | A quantity as a module-level constant; a unit of a new kind; `%` and `//`; `min`, `max`, `sum`, `round`, `str` and number conversions of a quantity; `var`, `prod`, `dot` and the `math` functions; `decompose`, `si` and `cgs`; a variable that changes unit; the units library's table of units (roadmap 4.2.3.1) |
 | Number, string, `True`, `False` and `None` literals, with Python's backslash escapes such as `\n`, `\t` and `\u00e9`, and raw strings `r"..."`; f-strings with format specifications, and any value `print` writes, such as a list, a struct or `None`, written as `print` writes it when it has no specification; complex literals such as `2j` | A format specification on a value other than a number, `bool` or `str`, such as `{xs:>10}` for a list; `\N{name}` escapes; bytes `b"..."`; a literal written in parts, `"a" "b"` |
 | `+ - * / // % **`, unary `-` and `+`, bitwise operators, chained comparisons, `and`, `or`, `not`, `is None`, conditional expressions; comparisons, `in` and `not in` between two `str`s; [`x in a`](array-arithmetic.md#comparisons) on an `Array` of numbers or `bool`s | `in` and `not in` on `Fixed` arrays and tuples; `==`, `<` and the other comparisons of tuples, lists, dicts and structs, a `Copy` struct included, and `==` of an optional that holds one, such as `(1, 2) == (1, 3)`, which are errors naming the comparison and the type (roadmap 1.9.224) |
 | `min`, `max`, `len` of arrays, lists and `str`; `sum`, `min` and `max` of a list or rank-1 array of numbers, a list's float `sum` as CPython 3.12 adds it; `int`, `float` and the number conversions such as `f64(n)`; the [`math`](array-functions.md#math-functions) functions for real numbers, from `sqrt` and `atan2` to `erf`, `fma`, `floor` and `isnan`, each but `fma` also [on arrays](array-functions.md#on-arrays), element by element with broadcasting, and the constants `pi`, `e`, `tau`, `inf` and `nan`; [`math.fsum`](array-functions.md#exact-sums) of a list or rank-1 array of `f64`s; [`math.f64x2`](array-functions.md#double-double-floats) double-double floats and their methods; [`random.Philox`](array-functions.md#random-numbers) and `uniform()`; `round(x)` and `round(x, digits)` as Python rounds; `sorted` of a list of numbers or `str`s, with `reverse=`; `abs` of integers, floats and complex numbers, and of arrays of floats and whole numbers | `fma` of arrays, and `abs` of arrays of complex numbers; `floor`, `ceil` and `trunc` of arrays of integers other than `int`; `float(text)` and the other conversions of a `str` to a number; `sorted` with `key=` or of other elements, such as tuples; `min` and `max` of a list of `str`s; `sum` of a list of complex numbers and of an array with a start; the integer functions of `math`, such as `gcd`, and `math.prod`; `fsum` of other element types and iterables; the rest of `random` |

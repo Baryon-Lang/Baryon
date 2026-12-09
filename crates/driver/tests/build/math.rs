@@ -207,6 +207,54 @@ def main():
     .unwrap();
 }
 
+/// `f64x2`'s operators (roadmap 3.34, decision 0081): `+ - * /` and the comparisons between two
+/// `f64x2`s and with an `f64` on either side give what the named methods give, bit for bit, an
+/// integer literal is taken as an `f64`, and `+= -= *= /=` assign the result. The total is
+/// `(10/3 - 3) * 3 / sqrt(2)`, which is `1 / sqrt(2)`, right to 31 digits.
+#[test]
+fn f64x2_operators_give_what_its_methods_give() {
+    let program = "\
+from math import f64x2
+
+
+def same(a: f64x2, b: f64x2) -> bool:
+    return a.hi == b.hi and a.lo == b.lo
+
+
+def main():
+    a = f64x2.of(1.0) / 3
+    b = f64x2.of(2.0).sqrt()
+    x = f64x2.of(0.1)
+    print(same(a + b, a.add(b)), same(a - b, a.sub(b)), same(a * b, a.mul(b)))
+    print(same(a / b, a.div(b)), same(-a, a.neg()))
+    print(same(a + 0.1, a.add(x)), same(0.1 + a, x.add(a)), same(a - 0.1, a.sub(x)))
+    print(same(0.1 - a, x.sub(a)), same(a * 0.1, a.mul(x)), same(0.1 * a, x.mul(a)))
+    print(same(a / 0.1, a.div(x)), same(0.1 / a, x.div(a)), same(2 * a, a + a))
+    print(a == a, a != a, a == b, a != b, a < b, a <= b, a > b, a >= b)
+    print(x == 0.1, x != 0.1, a == 0.1, a < 0.5, a <= 0.5, a > 0.5, a >= 0.5)
+    print(0.1 == x, 0.5 > a, 0.5 >= a, 0.5 < a, 0.5 <= a)
+    total = f64x2.of(0.0)
+    for i in range(10):
+        total += a
+    total -= 3.0
+    total *= 3
+    total /= b
+    print(total.to_str())
+    print((a * 3 - 1.0).to_str(), (b * b - 2).to_str())
+";
+    prints(
+        "math-f64x2-operators",
+        program,
+        "True True True\nTrue True\nTrue True True\nTrue True True\nTrue True True\n\
+         True False False True True True False False\n\
+         True False False True True False False\n\
+         True True True False False\n\
+         7.071067811865475244008443621048e-01\n\
+         0.000000000000000000000000000000e+00 -9.860761315262647567646607066035e-32\n",
+    )
+    .unwrap();
+}
+
 /// `math.trunc` is the checked float-to-integer conversion alone, with no separate rounding
 /// call (roadmap 1.14.4), so it must round toward zero and fit-check exactly as before: halves
 /// and negatives go toward zero as CPython's do, the largest `f64` below 2^63 and -2^63 itself

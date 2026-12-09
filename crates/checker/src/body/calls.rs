@@ -232,8 +232,8 @@ impl<'db> Body<'db> {
         else {
             return self.untyped(arguments);
         };
-        if let Some(initializer) = self.initializer(&kind, file, name) {
-            return self.initialized(node, callee, (file, name), initializer, arguments);
+        if let Some(first) = self.initializer(&kind, file, name) {
+            return self.overloaded_initialized(node, callee, (file, name), first, arguments);
         }
         let item = Item::new(self.db, self.lowerer.package, file, name);
         let declaration = self.db.declaration(item).declaration.clone();
@@ -473,7 +473,9 @@ impl<'db> Body<'db> {
     fn argument(&mut self, argument: NodeId, parameter: &Parameter<'db>, each: bool) -> Type<'db> {
         let found = self.expression(argument, Some(parameter.ty));
         let element = if each { self.element_of(found) } else { found };
-        if !relations::compatible(self.db, parameter.ty, element)
+        let converted = !each && self.unit_expected(argument, parameter.ty, found);
+        if !converted
+            && !relations::compatible(self.db, parameter.ty, element)
             && !self.unchecked(argument, parameter.ty, found)
         {
             let message = format!(

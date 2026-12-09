@@ -12,6 +12,12 @@ impl<'db> Builder<'db> {
     /// Writes the value of the expression `node` into `place`, which has type `to`, converting
     /// it where the types differ: a `T` into a `T | None`, or one number type into another.
     pub(crate) fn write(&mut self, place: Place, to: Type<'db>, node: NodeId) {
+        if let Some(step) = self.unit_step(node) {
+            return self.unit_write(place, to, node, step);
+        }
+        if let Some(one) = self.unit_constant(node) {
+            return self.assign(place, Rvalue::Use(one), node);
+        }
         let ty = self.ty(node);
         let kind = self.tree.kind(node);
         if kind == SyntaxKind::Conditional {
@@ -23,6 +29,7 @@ impl<'db> Builder<'db> {
             return self.assign(place, rvalue, node);
         }
         match kind {
+            _ if self.is_struct_operator(node) => self.struct_operator(place, node),
             _ if self.is_library_access(node) => self.call(place, node),
             _ if self.is_literal(node) => {
                 let operand = self.operand(node);
@@ -88,25 +95,7 @@ impl<'db> Builder<'db> {
                 self.elementwise(place, node);
             }
             SyntaxKind::Call => self.call(place, node),
-            SyntaxKind::Tuple => {
-                let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-                // An item the checker widened, such as a `None` in a `tuple[f64, f64 | None]`,
-                // is converted to its place's type, as a list's items are. A tuple that splices
-                // a `*args` has no place per item and builds its items as they are.
-                let places = match ty.kind(self.db) {
-                    TypeKind::Tuple(places) if places.len() == items.len() => places.clone(),
-                    _ => Vec::new(),
-                };
-                let operands = items
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, item)| match places.get(index) {
-                        Some(&to) => self.operand_as(item, to),
-                        None => self.operand(item),
-                    })
-                    .collect();
-                self.assign(place, Rvalue::Aggregate(ty, operands), node);
-            }
+            SyntaxKind::Tuple => self.tuple_display(place, ty, node),
             SyntaxKind::List => self.list_display(place, node),
             SyntaxKind::Dictionary => self.dict_display(&place, node),
             SyntaxKind::DictionaryComprehension => self.dict_comprehension(&place, node),
@@ -116,17 +105,43 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// The tuple display `node`, of type `ty`, into `place`, each item converted to its place's
+    /// type.
+    fn tuple_display(&mut self, place: Place, ty: Type<'db>, node: NodeId) {
+        let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
+        // An item the checker widened, such as a `None` in a `tuple[f64, f64 | None]`,
+        // is converted to its place's type, as a list's items are. A tuple that splices
+        // a `*args` has no place per item and builds its items as they are.
+        let places = match ty.kind(self.db) {
+            TypeKind::Tuple(places) if places.len() == items.len() => places.clone(),
+            _ => Vec::new(),
+        };
+        let operands = items
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| match places.get(index) {
+                Some(&to) => self.operand_as(item, to),
+                None => self.operand(item),
+            })
+            .collect();
+        self.assign(place, Rvalue::Aggregate(ty, operands), node);
+    }
+
     /// The value of `node` as an operand: a constant, a copy or move of the place it names, or
     /// a temporary it is computed into. A value that does not copy moves.
     pub(crate) fn operand(&mut self, node: NodeId) -> Operand<'db> {
         if self.is_literal(node) {
             return Operand::Constant(self.literal(node));
         }
+        if let Some(one) = self.unit_constant(node) {
+            return one;
+        }
         if let Some(constant) = self.named_constant(node) {
             return Operand::Constant(constant);
         }
         let ty = self.ty(node);
-        if !self.is_array_attribute(node)
+        if self.unit_step(node).is_none()
+            && !self.is_array_attribute(node)
             && !self.is_list_slice(node)
             && !self.is_selection(node)
             && !self.is_text_subscript(node)
@@ -152,6 +167,7 @@ impl<'db> Builder<'db> {
             && !self.is_selection(node)
             && !self.is_computed(node)
             && !self.is_text_subscript(node)
+            && self.unit_step(node).is_none()
         {
             // A name of something lowering does not handle, already reported by `place`.
             return Operand::Constant(Constant {
@@ -294,8 +310,11 @@ impl<'db> Builder<'db> {
                 let fields = self.field(value, node)?;
                 // A part of any complex value, such as `(z * w).real`, reads the value's
                 // temporary, as does a field of a library call's result, such as
-                // `ds.dimensions["time"].size`, and a field of a frame's row, `df[0].price`.
-                let computed = self.is_library_access(value) || self.is_frame_row(value);
+                // `ds.dimensions["time"].size`, a field of a frame's row, `df[0].price`, and
+                // a field of what a struct's operator gives, `(a - b).x` (roadmap 3.34).
+                let computed = self.is_library_access(value)
+                    || self.is_frame_row(value)
+                    || self.is_operator_call(value);
                 let base = if self.is_complex(self.ty(value)) || computed {
                     self.borrow(value)
                 } else if matches!(

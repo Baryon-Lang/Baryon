@@ -7,6 +7,7 @@ use super::exclusive::Passed;
 use super::members::Member;
 use super::{Body, relations};
 use crate::outline::{Base, Kind, outline};
+use crate::properties::is_property;
 use crate::traits::{self, Trait, UserTrait};
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
@@ -75,6 +76,33 @@ impl<'db> Body<'db> {
         if self.maybe_none(value, base) {
             self.untyped(arguments);
             return self.lowerer.unknown();
+        }
+        if self.quantity_parts(base).is_some() && matches!(callee.as_str(), "to" | "to_value") {
+            let target = if let (&[unit], true) = (
+                arguments.positional.as_slice(),
+                arguments.keywords.is_empty(),
+            ) {
+                Some((unit, self.expression(unit, None)))
+            } else {
+                self.untyped(arguments);
+                None
+            };
+            if let Some(result) = self.quantity_conversion(node, (value, base), &callee, target) {
+                return result;
+            }
+        }
+        // A method of a quantity's array, such as `sum`, is the array's, in its unit (0078).
+        let written = base;
+        let Some((base, unit)) = self.unit_method_view(node, base, &callee) else {
+            self.untyped(arguments);
+            return self.lowerer.unknown();
+        };
+        if base != written {
+            let result = match self.container_method(node, base, &callee, arguments) {
+                Some(result) => result,
+                None => self.untyped(arguments),
+            };
+            return self.with_unit(result, unit);
         }
         if let Some(result) =
             self.library_class_method(node, (value, base), &callee, arguments, expected)
@@ -151,13 +179,29 @@ impl<'db> Body<'db> {
                 else {
                     return self.untyped(arguments);
                 };
-                let signature = relations::substitute_signature(
-                    self.db,
-                    signature,
-                    nominal.file,
-                    &parameters,
-                    &type_arguments,
-                );
+                if is_property(self.db, item) {
+                    return self.property_called(node, &callee, arguments);
+                }
+                // A method defined more than once is picked by its arguments (decision 0086).
+                let overloads = self.operator_methods(base, &callee);
+                let (item, signature) = if overloads.len() > 1 {
+                    match self.choose_method(node, &callee, &overloads, 1, arguments) {
+                        Ok(chosen) => chosen,
+                        Err(error) => {
+                            self.untyped(arguments);
+                            return error;
+                        }
+                    }
+                } else {
+                    let signature = relations::substitute_signature(
+                        self.db,
+                        signature,
+                        nominal.file,
+                        &parameters,
+                        &type_arguments,
+                    );
+                    (item, signature)
+                };
                 let receiver = signature.parameters.first().map(|parameter| Passed {
                     mode: parameter.mode,
                     ..receiver
@@ -296,13 +340,26 @@ impl<'db> Body<'db> {
         let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
             return self.untyped(arguments);
         };
-        let signature = relations::substitute_signature(
-            self.db,
-            signature,
-            nominal.file,
-            &parameters,
-            &type_arguments,
-        );
+        // Through the class, each argument is matched from `self` on (decision 0086, point 6).
+        let overloads = self.operator_methods(ty, &callee);
+        let (item, signature) = if overloads.len() > 1 {
+            match self.choose_method(node, &callee, &overloads, 0, arguments) {
+                Ok(chosen) => chosen,
+                Err(error) => {
+                    self.untyped(arguments);
+                    return error;
+                }
+            }
+        } else {
+            let signature = relations::substitute_signature(
+                self.db,
+                signature,
+                nominal.file,
+                &parameters,
+                &type_arguments,
+            );
+            (item, signature)
+        };
         self.check_call(
             node,
             &callee,

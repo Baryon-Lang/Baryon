@@ -1,0 +1,378 @@
+//! Quantities in the body of a function (decision 0078, roadmap 3.35): a number or an array
+//! with a unit in its type, `Quantity[f64, u.km]`, and the arithmetic of units.
+//!
+//! Units are checked here and leave nothing in the compiled program (point 5). A quantity is
+//! stored as its number, and a unit read as a value is the number one, so `5.0 * u.km` is
+//! compiled as `5.0 * 1.0` and `a + b` of two quantities as the plain sum. The one thing the
+//! rules add to the program is the factor that changes a value's unit, a multiply by a
+//! constant, recorded for lowering as a [`UnitStep`]:
+//!
+//! - `+`, `-` and the comparisons need one kind on both sides and convert the right operand
+//!   to the left one's unit (point 3);
+//! - `q.to(unit)` and `q.to_value(unit)` convert as written, and `q.value` is the number in
+//!   its own unit (point 4);
+//! - a quantity given where a type names another unit of its kind, in an annotation, a
+//!   parameter, a return type or a struct's field, converts to it (point 4).
+//!
+//! `*` and `/` multiply and divide units, and `**` takes a power the compiler computes. A
+//! plain number and a quantity combine only by `*` and `/`.
+//!
+//! Not built yet, each reported where it is written: a plain number added to a quantity whose
+//! unit reduces to a number, `%` and `//` on quantities, and a unit divided by a number or a
+//! quantity.
+
+use super::operator_methods::Operand;
+use super::{Body, numbers};
+use crate::units::holds_floats;
+use syntax::{NodeId, Operator};
+use types::{Exponent, Float, Key, Primitive, Type, TypeKind, Unit, UnitStep, Value};
+
+/// What an operand is to the unit rules.
+pub(super) enum Side<'db> {
+    /// A unit read as a value, such as `u.km`.
+    Unit(Unit),
+    /// A quantity: its value type and its unit.
+    Quantity(Type<'db>, Unit),
+    /// A plain number or an array of numbers.
+    Number,
+    /// Anything else, which the unit rules do not combine.
+    Other,
+}
+
+impl<'db> Body<'db> {
+    /// The value type and the unit of `ty` when it is a quantity.
+    pub(super) fn quantity_parts(&self, ty: Type<'db>) -> Option<(Type<'db>, Unit)> {
+        match ty.kind(self.db) {
+            TypeKind::Quantity { value, unit } => Some((*value, unit.clone())),
+            _ => None,
+        }
+    }
+
+    /// A quantity type.
+    pub(super) fn quantity(&self, value: Type<'db>, unit: Unit) -> Type<'db> {
+        Type::new(self.db, TypeKind::Quantity { value, unit })
+    }
+
+    /// What `ty` is to the unit rules.
+    pub(super) fn side(&self, ty: Type<'db>) -> Side<'db> {
+        match ty.kind(self.db) {
+            TypeKind::Unit(unit) => Side::Unit(unit.clone()),
+            TypeKind::Quantity { value, unit } => Side::Quantity(*value, unit.clone()),
+            TypeKind::Primitive(primitive) if numbers::is_number(*primitive) => Side::Number,
+            TypeKind::Array { element, .. } | TypeKind::Fixed { element, .. } => {
+                match element.kind(self.db) {
+                    TypeKind::Primitive(primitive) if numbers::is_number(*primitive) => {
+                        Side::Number
+                    }
+                    _ => Side::Other,
+                }
+            }
+            _ => Side::Other,
+        }
+    }
+
+    /// `f64`, the type a unit has as a value in the compiled program.
+    fn unit_number(&self) -> Type<'db> {
+        Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)))
+    }
+
+    /// The type of `left op right` at `node` when either operand is a unit or a quantity;
+    /// `None` when neither is, so the other operators apply.
+    pub(super) fn unit_binary(
+        &mut self,
+        node: NodeId,
+        operator: Operator,
+        left: Operand<'db>,
+        right: Operand<'db>,
+    ) -> Option<Type<'db>> {
+        let sides = (self.side(left.1), self.side(right.1));
+        if !matches!(sides.0, Side::Unit(_) | Side::Quantity(..))
+            && !matches!(sides.1, Side::Unit(_) | Side::Quantity(..))
+        {
+            return None;
+        }
+        let scaling = matches!(operator, Operator::Multiply | Operator::Divide);
+        let adding = matches!(operator, Operator::Add | Operator::Subtract);
+        let number = self.unit_number();
+        Some(match sides {
+            (Side::Unit(left_unit), Side::Unit(right_unit)) if scaling => {
+                let unit = combine_units(operator, &left_unit, &right_unit);
+                self.unit_type(node, unit)
+            }
+            (Side::Unit(unit), Side::Number) if operator == Operator::Power => {
+                let unit = self.raised(right.0, &unit);
+                self.unit_type(node, unit)
+            }
+            // `5.0 * u.km`, `u.km * 5.0` and `5.0 / u.s`: a number gets a unit.
+            (Side::Number, Side::Unit(unit)) if scaling => {
+                let value = self.combine(node, operator, left.1, number);
+                let unit = combine_units(operator, &Unit::number(), &unit);
+                self.quantity_type(node, value, unit)
+            }
+            (Side::Unit(unit), Side::Number) if operator == Operator::Multiply => {
+                let value = self.combine(node, operator, number, right.1);
+                self.quantity_type(node, value, Some(unit))
+            }
+            (Side::Quantity(value, left_unit), Side::Unit(right_unit)) if scaling => {
+                let unit = combine_units(operator, &left_unit, &right_unit);
+                self.quantity_type(node, value, unit)
+            }
+            (Side::Unit(left_unit), Side::Quantity(value, right_unit))
+                if operator == Operator::Multiply =>
+            {
+                let unit = left_unit.multiply(&right_unit);
+                self.quantity_type(node, value, unit)
+            }
+            (Side::Quantity(left_value, left_unit), Side::Quantity(right_value, right_unit))
+                if scaling =>
+            {
+                let value = self.combine(node, operator, left_value, right_value);
+                let unit = combine_units(operator, &left_unit, &right_unit);
+                self.quantity_type(node, value, unit)
+            }
+            (Side::Quantity(left_value, left_unit), Side::Quantity(right_value, right_unit))
+                if adding =>
+            {
+                if !self.converts(node, right, &right_unit, &left_unit) {
+                    return Some(self.lowerer.unknown());
+                }
+                let value = self.combine(node, operator, left_value, right_value);
+                self.quantity_type(node, value, Some(left_unit))
+            }
+            (Side::Quantity(value, unit), Side::Number) if scaling => {
+                let value = self.combine(node, operator, value, right.1);
+                self.quantity_type(node, value, Some(unit))
+            }
+            (Side::Number, Side::Quantity(value, unit)) if scaling => {
+                let value = self.combine(node, operator, left.1, value);
+                let unit = combine_units(operator, &Unit::number(), &unit);
+                self.quantity_type(node, value, unit)
+            }
+            (Side::Quantity(value, unit), Side::Number) if operator == Operator::Power => {
+                let value = self.combine(node, operator, value, right.1);
+                let unit = self.raised(right.0, &unit);
+                self.quantity_type(node, value, unit)
+            }
+            (Side::Quantity(_, unit), Side::Number) | (Side::Number, Side::Quantity(_, unit))
+                if adding =>
+            {
+                self.plain_number_added(node, operator, &unit)
+            }
+            _ => {
+                let message = format!(
+                    "`{}` does not combine `{}` and `{}`",
+                    operator.symbol(),
+                    self.show(left.1),
+                    self.show(right.1)
+                );
+                self.lowerer.error(
+                    node,
+                    &message,
+                    "not an operation on units",
+                    Some(
+                        "units multiply and divide, and take a power the compiler knows; \
+                         quantities of one kind add, subtract and compare",
+                    ),
+                )
+            }
+        })
+    }
+
+    /// The type of the unit `unit` read as a value, or an unknown type after reporting that
+    /// it could not be computed.
+    fn unit_type(&mut self, node: NodeId, unit: Option<Unit>) -> Type<'db> {
+        match unit {
+            Some(unit) => Type::new(self.db, TypeKind::Unit(unit)),
+            None => self.unit_out_of_range(node),
+        }
+    }
+
+    /// The quantity type of `value` in `unit`. A value that is not a float or an array of
+    /// floats, and a unit that could not be computed, are reported.
+    fn quantity_type(&mut self, node: NodeId, value: Type<'db>, unit: Option<Unit>) -> Type<'db> {
+        let Some(unit) = unit else {
+            return self.unit_out_of_range(node);
+        };
+        if matches!(value.kind(self.db), TypeKind::Unknown) {
+            return value;
+        }
+        if !holds_floats(self.db, value) {
+            let message = format!(
+                "a quantity's values are floats, found `{}`",
+                self.show(value)
+            );
+            return self.lowerer.error(
+                node,
+                &message,
+                "not a float type",
+                Some("convert the numbers first, such as `f64(n) * u.km`"),
+            );
+        }
+        self.quantity(value, unit)
+    }
+
+    /// Reports a unit at `node` whose power or scale left the range units are kept in.
+    fn unit_out_of_range(&mut self, node: NodeId) -> Type<'db> {
+        self.lowerer.error(
+            node,
+            "this unit cannot be computed",
+            "out of range",
+            Some("a unit's scale is a positive number, and its powers stay below 128"),
+        )
+    }
+
+    /// `unit` raised to the power the expression `power` writes, which the compiler must be
+    /// able to compute: a literal or a `Final`, whole or a simple fraction. `None` after
+    /// reporting a power that is neither.
+    fn raised(&mut self, power: NodeId, unit: &Unit) -> Option<Unit> {
+        let exponent = match self.lowerer.evaluate_quietly(power) {
+            Some(Value::Integer(number)) => i32::try_from(number).ok().and_then(Exponent::whole),
+            Some(Value::Float(bits)) => crate::units::fraction(f64::from_bits(bits)),
+            None => None,
+        };
+        let Some(exponent) = exponent else {
+            self.lowerer.error(
+                power,
+                "a unit's power is a number the compiler knows",
+                "not such a power",
+                Some("a literal or a `Final`, whole or a simple fraction: `2`, `-1`, `0.5`"),
+            );
+            return Some(unit.clone());
+        };
+        unit.power(exponent)
+    }
+
+    /// Reports a plain number added to or subtracted from a quantity in `unit`.
+    fn plain_number_added(&mut self, node: NodeId, operator: Operator, unit: &Unit) -> Type<'db> {
+        let symbol = operator.symbol();
+        if unit.is_dimensionless() {
+            let message =
+                format!("`{symbol}` between a plain number and a quantity is not built yet");
+            return self.lowerer.error(
+                node,
+                &message,
+                "not built yet",
+                Some("take the quantity's number first, with `.to_value(...)` or `.value`"),
+            );
+        }
+        let message =
+            format!("`{symbol}` cannot combine a plain number and a quantity in `{unit}`");
+        self.lowerer.error(
+            node,
+            &message,
+            "one side has no unit",
+            Some(
+                "multiply the number by a unit first, or take the quantity's number with `.value`",
+            ),
+        )
+    }
+
+    /// Makes the operand `from`, a quantity in `unit`, a quantity in `target`, by recording
+    /// the factor lowering multiplies it by, and returns whether it could: `false` after
+    /// reporting, at `node`, two units of different kinds.
+    fn converts(&mut self, node: NodeId, from: Operand<'db>, unit: &Unit, target: &Unit) -> bool {
+        if unit == target {
+            return true;
+        }
+        let Ok(factor) = unit.conversion_factor(target) else {
+            self.different_kinds(node, unit, target);
+            return false;
+        };
+        if factor.to_bits() != 1.0_f64.to_bits() {
+            self.typed.units.insert(
+                Key(from.0),
+                UnitStep {
+                    inner: None,
+                    factor: Some(factor.to_bits()),
+                },
+            );
+        }
+        if let Some((value, _)) = self.quantity_parts(from.1) {
+            let converted = self.quantity(value, target.clone());
+            self.typed.expressions.insert(Key(from.0), converted);
+        }
+        true
+    }
+
+    /// Reports two units of different kinds at `node`, naming both kinds.
+    pub(super) fn different_kinds(&mut self, node: NodeId, unit: &Unit, target: &Unit) {
+        let message = format!("`{unit}` and `{target}` are different kinds of unit");
+        let hint = format!(
+            "`{unit}` reduces to `{}` and `{target}` to `{}`",
+            unit.decomposed(),
+            target.decomposed()
+        );
+        self.lowerer
+            .error(node, &message, "cannot be converted", Some(&hint));
+    }
+
+    /// Checks the units of the comparison link `link` when either side is a quantity or a
+    /// unit, and returns the types the link then compares, the two numbers, and the type its
+    /// right side has for the next link of a chain: the right quantity in the left one's
+    /// unit. `None` when neither side is one. After an error all three are unknown.
+    pub(super) fn unit_comparison(
+        &mut self,
+        link: NodeId,
+        operator: Operator,
+        left: Operand<'db>,
+        right: Operand<'db>,
+    ) -> Option<(Type<'db>, Type<'db>, Type<'db>)> {
+        let sides = (self.side(left.1), self.side(right.1));
+        let unknown = self.lowerer.unknown();
+        match sides {
+            (Side::Quantity(left_value, left_unit), Side::Quantity(right_value, right_unit)) => {
+                if !self.converts(link, right, &right_unit, &left_unit) {
+                    return Some((unknown, unknown, unknown));
+                }
+                let chained = self.quantity(right_value, left_unit);
+                Some((left_value, right_value, chained))
+            }
+            (Side::Quantity(..) | Side::Unit(_), _) | (_, Side::Quantity(..) | Side::Unit(_)) => {
+                let message = format!(
+                    "`{}` cannot compare `{}` and `{}`",
+                    operator.symbol(),
+                    self.show(left.1),
+                    self.show(right.1)
+                );
+                self.lowerer.error(
+                    link,
+                    &message,
+                    "not two quantities",
+                    Some("two quantities of one kind compare; a unit's own value does not"),
+                );
+                Some((unknown, unknown, unknown))
+            }
+            _ => None,
+        }
+    }
+
+    /// Converts the quantity `found` at `node` to `expected`, a quantity type that names
+    /// another unit of the same kind, and returns whether the pair was one for the unit rules:
+    /// `true` after recording the conversion or reporting two different kinds.
+    pub(super) fn unit_expected(
+        &mut self,
+        node: NodeId,
+        expected: Type<'db>,
+        found: Type<'db>,
+    ) -> bool {
+        let (Some((expected_value, target)), Some((found_value, unit))) =
+            (self.quantity_parts(expected), self.quantity_parts(found))
+        else {
+            return false;
+        };
+        if expected_value != found_value {
+            return false;
+        }
+        self.converts(node, (node, found), &unit, &target);
+        true
+    }
+}
+
+/// The product or the quotient of two units, for `*` and `/`.
+fn combine_units(operator: Operator, left: &Unit, right: &Unit) -> Option<Unit> {
+    if operator == Operator::Multiply {
+        left.multiply(right)
+    } else {
+        left.divide(right)
+    }
+}

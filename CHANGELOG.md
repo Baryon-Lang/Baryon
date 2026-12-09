@@ -9,6 +9,33 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Added: a struct's methods and `__init__` may be defined more than once, with different
+  parameter types, in a program's own code too. A call picks the definition its arguments fit,
+  by the rules overloaded library functions use, so `Time("J2000")` and `Time(2451545.0)` can
+  both be AstroPy's spelling; a trait takes the definition with its signature
+  ([Overloaded functions and methods](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
+  decision 0086, roadmap 1.7.27).
+- Added: a struct's `__init__` may raise. `def __init__(self, ...) -> Raises[None, E]` makes
+  calling the class raise `E`, caught or passed on as any raising call is, so `Latitude(91.0)`
+  can be refused without a panic. A raise part way builds nothing: the fields already set are
+  dropped and `__del__` does not run ([`__init__`](docs/reference/structs.md#__init__),
+  decision 0068, amendment of 2026-12-09, roadmap 1.7.28).
+- Added: units of measure checked when the program is compiled. `5.0 * u.km` is a quantity
+  and `Quantity[u.km / u.s]` its type, as AstroPy writes them; units multiply and divide,
+  quantities of one kind add and compare, a different kind is a compile error, and a quantity
+  given where a type names another unit of its kind is converted. The compiled program holds
+  plain numbers and one multiply for each conversion, and prints what AstroPy prints.
+  `Quantity` and `def_unit` are provisional names until the units library exports them
+  ([Units of measure](docs/reference/units.md), decision 0078, roadmap 3.35).
+- Added: `@property` on a struct's method makes it a read-only computed attribute, read without
+  parentheses and computed on every read, as `t.jd` on a `Time`
+  ([Properties](docs/reference/structs.md#properties), decision 0083, roadmap 3.34.2).
+- Added: operators on structs. A struct answers `+`, `-`, `*`, `/`, `==`, `<`, `+=` and the rest
+  by defining Python's methods, `__add__`, `__eq__`, `__iadd__` and so on, with reflected forms
+  such as `__rmul__` for `2.0 * v`, `!=` from `__eq__`, and one definition of an operator method
+  for each operand type. The method is picked when the program is compiled, so an operator
+  costs what the call costs; `math.f64x2` has `+ - * /` and the comparisons
+  ([Operators on structs](docs/reference/operators.md), decision 0081, roadmap 3.34).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).

@@ -56,9 +56,20 @@ impl<'db> Body<'db> {
         };
         let type_arguments = nominal.arguments.clone();
         let callee = self.tree.text(function, self.text).to_owned();
-        if let Some(initializer) =
+        if let Some(first) =
             crate::initializers::initializer(self.db, self.lowerer.package, nominal)
         {
+            let chosen = self.chosen_initializer(
+                node,
+                (callee.as_str(), Some(built)),
+                (file, name),
+                first,
+                arguments,
+            );
+            let initializer = match chosen {
+                Ok(initializer) => initializer,
+                Err(error) => return Some(error),
+            };
             let class = (callee.as_str(), built);
             return Some(self.written_initialized(
                 node,

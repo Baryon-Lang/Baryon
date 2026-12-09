@@ -1,7 +1,8 @@
 //! `__init__` on structs built and run (decision 0068, roadmap 1.7.17): a call of the class
 //! runs `__init__`, which sets each field through `self`, on every path, and the struct comes
 //! back whole. The ownership sweep's `initialized` site runs the same build under Valgrind for
-//! every kind of value.
+//! every kind of value, and its `build_raising_init` sites do the same for a constructor that
+//! raises.
 
 use super::examples::prints;
 
@@ -218,4 +219,118 @@ fn spring_fit_builds_and_runs() {
          force at 15 cm: 3.670 N\n",
     )
     .unwrap();
+}
+
+/// Constructors that raise (the 0068 amendment of 2026-12-09): before any field is set, after
+/// one or more, after all of them, through a call, and through an embedded struct's own
+/// constructor; a `Copy` struct and a generic one. A field already built when the constructor
+/// raises is dropped, so a `Logged` field's `__del__` runs; the struct itself never existed.
+const RAISING: &str = "\
+class Bad(Exception):
+    pass
+
+
+class Logged(Struct):
+    tag: str
+
+    def __del__(self: InOut[Self]):
+        print(\"del\", self.tag)
+
+
+class Holder(Struct):
+    label: str
+    items: list[str]
+    log: Logged
+
+    def __init__(self, step: i64) -> Raises[None, Bad]:
+        if step == 0:
+            raise Bad()
+        self.label = f\"label-{step}\"
+        if step == 1:
+            raise Bad()
+        self.items = [f\"a{step}\", \"b\"]
+        if step == 2:
+            raise Bad()
+        self.log = Logged(f\"log-{step}\")
+        if step == 3:
+            raise Bad()
+        if step == 4:
+            return
+        check(step)
+
+
+def check(step: i64) -> Raises[None, Bad]:
+    if step == 5:
+        raise Bad()
+
+
+class Pair(Struct, Copy):
+    a: f64
+    b: f64
+
+    def __init__(self, a: f64, b: f64) -> Raises[None, Bad]:
+        if a > b:
+            raise Bad()
+        self.a = a
+        self.b = b
+
+
+class Box[T](Struct):
+    value: T
+
+    def __init__(self, value: Owned[T], ok: bool) -> Raises[None, Bad]:
+        if not ok:
+            raise Bad()
+        self.value = value
+
+
+class Outer(Struct):
+    holder: Holder
+    name: str
+
+    def __init__(self, step: i64) -> Raises[None, Bad]:
+        self.name = f\"outer{step}\"
+        self.holder = Holder(step)
+
+
+def main():
+    for step in range(7):
+        try:
+            h = Holder(step)
+            print(\"built\", h.label, len(h.items), h.log.tag)
+        except Bad:
+            print(\"raised at\", step)
+    for step in range(7):
+        try:
+            o = Outer(step)
+            print(\"outer built\", o.name)
+        except Bad:
+            print(\"outer raised at\", step)
+    try:
+        p = Pair(1.0, 2.0)
+        print(p.a, p.b)
+        q = Pair(3.0, 2.0)
+        print(q.a)
+    except Bad:
+        print(\"pair raised\")
+    try:
+        b = Box(\"x\" + \"y\", True)
+        print(b.value)
+        c = Box([\"z\"], False)
+        print(len(c.value))
+    except Bad:
+        print(\"box raised\")
+";
+
+/// [`RAISING`] catches each raise and builds the rest; the ownership sweep's
+/// `build_raising_init` sites run the same under Valgrind for every kind.
+#[test]
+fn init_that_raises_builds_nothing() {
+    let expected = "raised at 0\nraised at 1\nraised at 2\ndel log-3\nraised at 3\n\
+                    built label-4 2 log-4\ndel log-5\nraised at 5\ndel log-4\n\
+                    built label-6 2 log-6\nouter raised at 0\nouter raised at 1\n\
+                    outer raised at 2\ndel log-3\nouter raised at 3\nouter built outer4\n\
+                    del log-5\nouter raised at 5\ndel log-4\nouter built outer6\n1.0 2.0\n\
+                    pair raised\nxy\nbox raised\ndel log-6\ndel log-6\n";
+    prints("init-raising", RAISING, expected).unwrap();
 }

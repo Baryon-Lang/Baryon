@@ -1,6 +1,6 @@
 # 0078. Units are written as AstroPy writes them, and the unit is part of the type
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-09
 Roadmap: D.36
 
@@ -66,10 +66,12 @@ values in km, 4.7 in AU, 11.3 in pc, 13.1 in Mpc, 5.9 in degrees, 10.0 in arcsec
 validation data recorded from AstroPy would differ in the last digit, and `print` would show
 `4.999999999999999 km` for some values written as `5.0 * u.km`.
 
-Compile-time cost is an estimate until row 3.35 is built: each arithmetic operation on a
-quantity merges two short sorted lists of named units with rational exponents, about as costly
-as checking a call's argument types. Estimated well under one percent of checking time, and the
-same for every option below.
+Compile-time cost, measured on the arithmetic every option shares (`types::unit`, a release
+build on the same machine): reducing a product or quotient of two units to base units, or
+finding a conversion factor, takes 72 ns, so a program with 20,000 operations on quantities
+spends about 1.4 ms on it. Options 1, 2 and 4 also keep the named units of a type, which row
+3.35 adds; that part is an estimate until it is built, of the same order, since a type names
+two or three units.
 
 ## Options
 
@@ -146,8 +148,9 @@ read from files, both run-time forms for row 4.2.3.
 
 ## Decision
 
-Proposed, waiting for the chief designer: **option 1.** Until the chief designer answers, this
-record settles nothing. The full rule, if accepted:
+**Option 1.** The chief designer chose it on 2026-12-09 at 15:07 UTC (card 133, "AstroPy
+spelling, auto-convert same kind"). The card stated the whole rule below, so the answer
+approves it:
 
 1. **Values.** A quantity is a number times a unit, `5.0 * u.km`, or an array times a unit. Its
    type is `Quantity[T, unit]`, written `Quantity[unit]` when `T` is `f64`, as AstroPy's
@@ -189,4 +192,4 @@ record settles nothing. The full rule, if accepted:
   more work in row 3.35 than option 3 would be.
 - The parts of row 4.2.3.1 that no option changes can be built before the answer: the table of
   AstroPy's units and SI prefixes with their scales and kinds, kind algebra with rational
-  exponents, conversion factors, and the CODATA 2018 and IAU 2015 constants with their tests.
+  exponents, conversion factors, and the CODATA 2022 and IAU 2015 constants with their tests.
