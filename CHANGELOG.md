@@ -21,6 +21,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: two fields, methods or enum members of one name in a class are an error naming the
   name twice, as two top-level definitions of one name are; two methods of one name stopped in
   clang with a message calling it a bug in baryon (roadmap 1.9.300).
+- Fixed: a comprehension whose target stores into the dict its clause goes over, as
+  `[key for key, counts[key + 1] in counts.items()]`, is refused as the same `for` statement is;
+  it built and grew the dict on every pass, so it never ended (roadmap 1.9.301).
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).
