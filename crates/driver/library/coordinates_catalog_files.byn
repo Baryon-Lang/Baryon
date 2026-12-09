@@ -1,0 +1,266 @@
+"""Catalog files: the columns a catalog's column map names, read from a table file in any of
+the prototype's formats, in Baryon (roadmap 4.2.4.3, decision 0080).
+
+`<std>/coordinates.byn` calls `catalog_columns` the first time a catalog is searched. The
+column names come from the program or the configuration file when it runs, not from a struct,
+so this file calls the readers `DataFrame.read_csv`, `DataFrame.read_parquet` and
+`fits.getdata` use, with the names as strings: any column name a file holds, such as `B-V`,
+can be read. A program cannot import this file.
+
+Every column comes back as a `CatalogColumn`: its cells as text, for names and sexagesimal
+angles, or as numbers, or both when a column of whole numbers is read, since a name such as a
+Gaia `source_id` needs every digit and a float holds only 15 or 16.
+
+The formats, by AstroPy's `Table.read` names:
+
+- `ascii.csv`, `ascii.tab` and `ascii.ecsv`: text with a header row, its fields separated by
+  commas, tabs, or for ECSV the `delimiter` its `#` header names, a space by default; ECSV's
+  `#` lines before the header are passed over.
+- `ascii.fixed_width_no_header`: lines of text with no header, each column the characters from
+  its `col_starts` entry to its `col_ends` entry, both 0-based and included, as AstroPy counts
+  them, with the spaces around the value dropped; blank lines and lines starting with `#` are
+  passed over. A CDS `ReadMe`'s byte ranges, 1-based, are each one more.
+- `parquet`: text, whole number and float columns.
+- `fits`: a binary table in the HDU the catalog names, read as `fits.getdata` reads one.
+
+Cost: a text file is held in memory while its columns are built; Parquet and FITS read only
+the mapped columns.
+"""
+
+from frame_csv import csv_cells
+from frame_fits import fits_codes, fits_table_plan
+from frame_fits_columns import fits_table_optional_f64
+from frame_fits_whole import fits_table_optional_i64, fits_table_optional_str
+from frame_parquet import parquet_plan
+from frame_parquet_text import parquet_optional_str
+from frame_parquet_types import parquet_optional_f64
+from frame_parquet_whole import parquet_optional_i64
+from math import nan
+
+
+class CatalogColumn(Struct):
+    """One column of a catalog file, as the lookup reads it."""
+
+    text: list[str]  # each row's cell as text, "" when missing; empty when `numeric` alone
+    numbers: Array[f64, 1]  # each row's value, NaN when missing; empty unless `numeric`
+    numeric: bool  # whether `numbers` holds the column; `text` may then hold it too
+
+
+def _there(valid: Array[u8, 1], row: int) -> bool:
+    """Whether the validity bitmap `valid` marks the value of `row` as there."""
+    return ((valid[row >> 3] >> u8(row & 7)) & u8(1)) == u8(1)
+
+
+def _texts(
+    held: Array[u8, 1], offsets: Array[i64, 1], valid: Array[u8, 1]
+) -> Raises[list[str], ValueError]:
+    """The texts of a text array's two buffers, "" where `valid` marks one missing."""
+    texts: list[str] = []
+    for row in range(len(offsets) - 1):
+        if _there(valid, row) and offsets[row + 1] > offsets[row]:
+            texts.append(held[offsets[row] : offsets[row + 1]].decode())
+        else:
+            texts.append("")
+    return texts
+
+
+def _wholes(values: Array[i64, 1], valid: Array[u8, 1]) -> CatalogColumn:
+    """A column of whole numbers, as text with every digit and as floats."""
+    texts: list[str] = []
+    numbers = Array.zeros(len(values))
+    for row in range(len(values)):
+        if _there(valid, row):
+            texts.append(f"{values[row]}")
+            numbers[row] = float(values[row])
+        else:
+            texts.append("")
+            numbers[row] = nan
+    return CatalogColumn(texts, numbers, True)
+
+
+def _floats(values: Array[f64, 1], valid: Array[u8, 1]) -> CatalogColumn:
+    """A column of floats, NaN where `valid` marks one missing."""
+    numbers = values.copy()
+    for row in range(len(values)):
+        if not _there(valid, row):
+            numbers[row] = nan
+    return CatalogColumn([], numbers, True)
+
+
+def _text(texts: list[str]) -> CatalogColumn:
+    """A column of text."""
+    return CatalogColumn(texts.copy(), Array.zeros(0), False)
+
+
+def _delimited(
+    path: str, names: list[str], sep: str, skip: int
+) -> Raises[list[CatalogColumn], OSError | ValueError]:
+    """The columns `names` of the text file `path`, its fields separated by `sep`, after
+    `skip` lines."""
+    found = csv_cells(path, names, sep, [], skip, 9223372036854775807)
+    data = found[0].copy()
+    bounds = found[1].copy()
+    count = len(names)
+    rows = len(bounds) // (2 * count) if count > 0 else 0
+    columns: list[CatalogColumn] = []
+    for column in range(count):
+        texts: list[str] = []
+        for row in range(rows):
+            at = 2 * (row * count + column)
+            start = bounds[at]
+            end = bounds[at + 1]
+            texts.append(data[start:end].decode().strip() if end > start else "")
+        columns.append(_text(texts))
+    return columns
+
+
+def _ecsv(path: str) -> Raises[tuple[str, int], OSError | ValueError]:
+    """The delimiter of the ECSV file `path`, from its `# delimiter:` line or a space, and
+    how many `#` lines come before its header."""
+    text = Array.fromfile(path, u8).decode()
+    sep = " "
+    lines = 0
+    for line in text.split("\n"):
+        if not line.startswith("#"):
+            break
+        lines += 1
+        body = line[1:].strip()
+        if body.startswith("delimiter:"):
+            given = body[10:].strip().strip("'").strip('"')
+            sep = "," if given == "," else " "
+    return (sep, lines)
+
+
+def _fixed(
+    path: str, names: list[str], fields: list[str], starts: list[int], ends: list[int]
+) -> Raises[list[CatalogColumn], OSError | ValueError]:
+    """The columns `names` of the fixed-width text file `path`, whose columns `fields` take
+    the characters from `starts` to `ends`, both 0-based and included."""
+    if len(starts) != len(fields) or len(ends) != len(fields):
+        raise ValueError(f"{path}: col_names, col_starts and col_ends differ in length")
+    places: list[int] = []
+    for name in names:
+        place = -1
+        at = 0
+        for field in fields:
+            if field == name and place < 0:
+                place = at
+            at += 1
+        if place < 0:
+            raise ValueError(f"{path}: col_names has no column '{name}'")
+        places.append(place)
+    columns: list[list[str]] = []
+    for _ in names:
+        empty: list[str] = []
+        columns.append(empty)
+    for line in Array.fromfile(path, u8).decode().split("\n"):
+        if line.strip() == "" or line.startswith("#"):
+            continue
+        width = len(line)
+        for column in range(len(names)):
+            start = starts[places[column]]
+            end = ends[places[column]] + 1
+            if end > width:
+                end = width
+            cell = line[start:end].strip() if start < end else ""
+            columns[column].append(cell)
+    return [_text(texts) for texts in columns]
+
+
+def _parquet(path: str, names: list[str]) -> Raises[list[CatalogColumn], OSError | ValueError]:
+    """The columns `names` of the Parquet file `path`: text, whole numbers or floats."""
+    plan = parquet_plan(path, names)
+    columns: list[CatalogColumn] = []
+    for column in range(len(names)):
+        physical = plan[3 + 4 * column]
+        name = names[column].copy()
+        if physical == 6:
+            got = parquet_optional_str(plan, column, path, name)
+            columns.append(_text(_texts(got[0][0], got[0][1], got[1])))
+        elif physical == 1 or physical == 2:
+            whole = parquet_optional_i64(plan, column, path, name)
+            columns.append(_wholes(whole[0], whole[1]))
+        elif physical == 4 or physical == 5:
+            real = parquet_optional_f64(plan, column, path, name)
+            columns.append(_floats(real[0], real[1]))
+        else:
+            raise ValueError(f"{path}: the column '{name}' holds no text and no numbers")
+    return columns
+
+
+def _fits(
+    path: str, hdu: int, names: list[str]
+) -> Raises[list[CatalogColumn], OSError | ValueError]:
+    """The columns `names` of the binary table in the HDU `hdu` of the FITS file `path`."""
+    plan = fits_table_plan(path, hdu, names)
+    columns: list[CatalogColumn] = []
+    for column in range(len(names)):
+        code = fits_codes()[plan[4 + 10 * column]].copy()
+        scaled = plan[10 + 10 * column]
+        name = names[column].copy()
+        if code == "A":
+            got = fits_table_optional_str(plan, column, path, name)
+            columns.append(_text(_texts(got[0][0], got[0][1], got[1])))
+        elif "BIJK".find(code) >= 0 and scaled <= 1:
+            whole = fits_table_optional_i64(plan, column, path, name)
+            columns.append(_wholes(whole[0], whole[1]))
+        else:
+            real = fits_table_optional_f64(plan, column, path, name)
+            columns.append(_floats(real[0], real[1]))
+    return columns
+
+
+def catalog_format(path: str, format: str, fixed: bool) -> Raises[str, ValueError]:
+    """The format of the catalog file `path`: `format` when it is given, else found from the
+    file's extension, or fixed-width text when column bounds are given."""
+    known = [
+        "ascii.csv",
+        "ascii.tab",
+        "ascii.ecsv",
+        "ascii.fixed_width_no_header",
+        "parquet",
+        "fits",
+    ]
+    if format != "":
+        if format not in known:
+            listed = ", ".join(known)
+            raise ValueError(f"{path}: the format '{format}' is not one of {listed}")
+        return format.copy()
+    if fixed:
+        return "ascii.fixed_width_no_header"
+    lower = path.lower()
+    if lower.endswith(".csv"):
+        return "ascii.csv"
+    if lower.endswith(".tsv") or lower.endswith(".tab"):
+        return "ascii.tab"
+    if lower.endswith(".ecsv"):
+        return "ascii.ecsv"
+    if lower.endswith(".parquet") or lower.endswith(".pq"):
+        return "parquet"
+    if lower.endswith(".fits") or lower.endswith(".fit") or lower.endswith(".fts"):
+        return "fits"
+    raise ValueError(f"{path}: the format cannot be told from the file's name; give format=")
+
+
+def catalog_columns(
+    path: str,
+    format: str,
+    hdu: int,
+    names: list[str],
+    fixed: tuple[list[str], list[int], list[int]],
+) -> Raises[list[CatalogColumn], OSError | ValueError]:
+    """The columns `names` of the catalog file `path` in the format `format`, as
+    `catalog_format` names it; `hdu` is the FITS HDU, and `fixed` the column names, starts
+    and ends of fixed-width text."""
+    if format == "ascii.csv":
+        return _delimited(path, names, ",", 0)
+    if format == "ascii.tab":
+        return _delimited(path, names, "\t", 0)
+    if format == "ascii.ecsv":
+        header = _ecsv(path)
+        return _delimited(path, names, header[0], header[1])
+    if format == "parquet":
+        return _parquet(path, names)
+    if format == "fits":
+        return _fits(path, hdu, names)
+    return _fixed(path, names, fixed[0], fixed[1], fixed[2])

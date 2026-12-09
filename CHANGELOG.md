@@ -12,6 +12,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).
+- Added: offline name lookup in star catalogs: the `coordinates` module's `Catalog` maps a
+  catalog file's columns, in CSV, TSV, ECSV, fixed-width text, Parquet or a FITS binary table,
+  and `Catalogs.lookup(name)` finds a name ignoring case, spaces and leading zeros, read once
+  per file ([Star catalogs](docs/reference/catalogs.md), decision 0080, roadmap 4.2.4.3).
 - Added: `fits.getdata(path, ext)` reads a FITS binary table into a `DataFrame` whose type the
   context names, with every fixed-size column type, `TSCAL` and `TZERO` scaling, and missing
   values from `TNULL`, NaN, empty text and logical 0 as AstroPy's `Table.read` masks them

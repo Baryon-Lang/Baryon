@@ -1,0 +1,19 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: HIP, datatype: int32}
+# - {name: Name, datatype: string}
+# - {name: Bayer, datatype: string}
+# - {name: RAdeg, datatype: float64}
+# - {name: DEdeg, datatype: float64}
+# - {name: pmRA, datatype: float64}
+# - {name: pmDE, datatype: float64}
+# - {name: Plx, datatype: float64}
+# - {name: B-V, datatype: float64}
+# schema: astropy-2.0
+HIP Name Bayer RAdeg DEdeg pmRA pmDE Plx B-V
+32349 Sirius "alf CMa" 101.28715416666665 -16.716116666666665 -546.01 -1223.07 379.21 0.009
+30438 Canopus "alf Car" 95.98795833333334 -52.69566111111111 19.93 23.24 10.55 0.164
+69673 Arcturus "alf Boo" 213.91529999999997 19.182408333333335 -1093.39 -2000.06 88.83 1.239
+91262 Vega "alf Lyr" 279.23473333333334 38.78368888888889 200.94 286.23 130.23 -0.001
+24608 Capella "alf Aur" 79.17232916666666 45.99799166666667 75.52 -427.11 76.2 0.795
