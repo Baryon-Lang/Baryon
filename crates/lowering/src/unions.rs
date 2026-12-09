@@ -17,7 +17,7 @@ use crate::patterns::Capture;
 use database::Definition;
 use mir::{
     Argument, BinaryOperator, BlockId, Constant, ConstantValue, Operand, Place, Projection, Rvalue,
-    TerminatorKind,
+    TerminatorKind, UnaryOperator,
 };
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Item, Type, TypeKind};
@@ -86,6 +86,33 @@ impl<'db> Builder<'db> {
             return None;
         }
         Some(types::union(self.db, others.iter().copied()))
+    }
+
+    /// `value is None`, or `value is not None` when `present`, into `place`, when `value` is a
+    /// union with a `None` member: its tag says which member it holds (roadmap 1.9.305).
+    /// Returns whether it wrote the test.
+    pub(crate) fn union_is_none(
+        &mut self,
+        place: &Place,
+        present: bool,
+        value: NodeId,
+        node: NodeId,
+    ) -> bool {
+        let ty = self.ty(value);
+        if self.union_members(ty).is_none() {
+            return false;
+        }
+        let union = self.borrow(value);
+        let Some(holds) = self.union_present(&union, ty, node) else {
+            return false;
+        };
+        let rvalue = if present {
+            Rvalue::Use(holds)
+        } else {
+            Rvalue::Unary(UnaryOperator::Not, holds)
+        };
+        self.assign(place.clone(), rvalue, node);
+        true
     }
 
     /// Whether the union at `place`, of type `ty`, holds a member other than `None`, as a
