@@ -18,6 +18,13 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   for each operand type. The method is picked when the program is compiled, so an operator
   costs what the call costs; `math.f64x2` has `+ - * /` and the comparisons
   ([Operators on structs](docs/reference/operators.md), decision 0081, roadmap 3.34).
+- Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
+  group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
+  ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).
+- Fixed: an `Array[T, 1]` made in a function bounded `[T: Copy]` when a call fixes `T` to a
+  tuple or an optional, as `filled((1, 2.5), 3)`, is reported as not built yet. Written, an
+  array of either is refused, and the optional one was not the array with missing values, so
+  passing or printing it failed with messages naming the same type twice (roadmap 1.9.277).
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).

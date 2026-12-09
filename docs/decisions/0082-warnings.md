@@ -1,8 +1,10 @@
 # 0082. Warnings follow Python's `warnings` module, with compile-time deprecations
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-09
 Roadmap: 1.7.21
+
+Accepted by the chief designer 2026-12-09 15:43Z (card 138), every rule below.
 
 ## Context
 
