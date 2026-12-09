@@ -100,6 +100,16 @@ fn star_places_pass_erfa_tests() {
     passes("erfa-places", include_str!("../fixtures/erfa/places.byn")).unwrap();
 }
 
+/// Light deflection by several bodies, and the quick transformations that use it.
+#[test]
+fn deflection_by_several_bodies_passes_erfa_tests() {
+    passes(
+        "erfa-deflection",
+        include_str!("../fixtures/erfa/deflection.byn"),
+    )
+    .unwrap();
+}
+
 /// Julian dates as calendar dates with the fraction of the day rounded.
 #[test]
 fn rounded_calendar_dates_pass_erfa_tests() {

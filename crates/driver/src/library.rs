@@ -52,6 +52,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "erfa_cio",
     "erfa_common",
     "erfa_dates",
+    "erfa_deflection",
     "erfa_ecliptic",
     "erfa_ephemeris",
     "erfa_epv_earth_x",

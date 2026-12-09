@@ -277,6 +277,36 @@ def main() -> Raises[None, ErfaError]:
     print(f"{aob:.9f} {zob:.9f}")  # 0.092517745 1.407661405
 ```
 
+## Light deflection by several bodies
+
+`atciq` and its relatives deflect light by the Sun alone, which bends it by up to 1.75″ at the
+limb. Jupiter bends it by up to 16 milliarcseconds and Saturn by 6, which work at the
+microarcsecond level must include. These routines take a list of bodies, each an `LdBody`
+(ERFA's `eraLDBODY`, with `pyerfa`'s field names): its mass `bm` in solar masses, a deflection
+limiter `dl` that keeps the result finite for a star seen near the body (ERFA suggests 6e-6 for
+the Sun, 3e-9 for Jupiter, 3e-10 for Saturn), and its barycentric `pv` in au and au a day.
+
+| Routine | Result | ERFA |
+| --- | --- | --- |
+| `ldn(b, ob, sc)` | The direction `sc` from the observer at barycentric `ob` with each body's deflection applied; list the Sun last | `eraLdn` |
+| `atciqn(rc, dc, pr, pd, px, rv, astrom, b)` | `(ri, di)`: `atciq` with the bodies `b` in place of the Sun | `eraAtciqn` |
+| `aticqn(ri, di, astrom, b)` | `(rc, dc)`: `aticq` with the bodies `b` | `eraAticqn` |
+
+`pyerfa` takes the bodies as a NumPy array of its `dt_eraLDBODY`; here they are a
+`list[LdBody]`.
+
+```python
+from erfa import PV, LdBody, Vec3, ldn
+
+
+def main():
+    sun = LdBody(1.0, 6e-6, PV((-0.000712174377, -0.00230478303, -0.00105865966),
+                               (6.29235213e-6, -3.30888387e-7, -2.96486623e-7)))
+    sn = ldn([sun], Vec3(-0.974170437, -0.2115201, -0.0917583114),
+             Vec3(-0.763276255, -0.608633767, -0.216735543))
+    print(f"{sn[0]:.12f}")  # -0.763276258073
+```
+
 ## Earth rotation of IAU 2000 and 2006
 
 The routines that take the GCRS to the Earth-fixed ITRS, beyond the IAU 2006/2000A chain of
