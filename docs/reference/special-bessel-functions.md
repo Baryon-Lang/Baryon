@@ -59,7 +59,9 @@ too. Close to 0, J₀, J₁ and their series are relative.
 
 `y0`, `y1`, `yn`, `k0`, `k1` and `kn` are −∞ or ∞ at 0 and NaN below 0, as SciPy gives. At
 infinity each function gives its limit, 0 for J and Y and ∞ for I, where SciPy 1.18 gives NaN
-for `j0`, `j1`, `jn`, `y0`, `i0` and `i1`.
+for `j0`, `j1`, `jn`, `y0`, `i0` and `i1`. At a subnormal x, `k0` and `k0e` are
+−log(x/2) − γ, the whole value there, where SciPy 1.18 is less accurate: ∞ at 5e-324, where
+the value is 744.556, and 725.43023581524 at 1e-315 against the true 725.43023581030.
 
 ## Bessel functions of real order
 
