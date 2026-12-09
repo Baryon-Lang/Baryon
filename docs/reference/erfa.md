@@ -1,0 +1,160 @@
+# Fundamental astronomy: `erfa`
+
+[What builds today](status.md#fundamental-astronomy) says which parts of this chapter the
+compiler builds into programs yet.
+
+The standard module `erfa` is ERFA, the Essential Routines for Fundamental Astronomy, written in
+Baryon. ERFA is the BSD-licensed fork of the International Astronomical Union's SOFA library,
+the reference code for time scales, calendars, Earth rotation, precession and nutation, and the
+change from catalog coordinates to where a telescope points. AstroPy calls it through `pyerfa`
+for its time and coordinate work, and AstroBaryon builds on this module the same way (roadmap
+3.31).
+
+`erfa` keeps `pyerfa`'s names, argument order and result order
+([decision 0039](../decisions/0039-astrobaryon-keeps-astropy-names.md)), so a `pyerfa` call ports
+by writing `from erfa import ...` and leaving the call alone. The port follows ERFA 2.0.1 step for
+step, in ERFA's order of operations. Every routine passes the test of the same name in ERFA's
+own `t_erfa_c.c`, and the tests also run the main chains, from UTC to TT, precession-nutation,
+sidereal time, the ephemerides, and catalog place to observed place and back, on random inputs:
+on Linux every result is `pyerfa`'s to the last bit (see [Accuracy](#accuracy) for macOS).
+
+## A worked example
+
+This program turns a UTC time into TT, then finds where Betelgeuse stands in the sky of an
+observatory 3,000 m up on Hawaii, refraction included. `apco13`, `atciqz` and `atioq` are the
+three steps of ERFA's `atco13`.
+
+```python
+from erfa import DD2R, ErfaError, apco13, atciqz, atioq, d2dtf, dtf2d, taitt, utctai
+
+
+def main() -> Raises[None, ErfaError]:
+    # 2025-01-15 08:00 UTC, at an observatory 3,000 m up at 19.8° N, 155.5° W.
+    utc1, utc2 = dtf2d("UTC", 2025, 1, 15, 8, 0, 0.0)
+    tai1, tai2 = utctai(utc1, utc2)
+    tt1, tt2 = taitt(tai1, tai2)
+    year, month, day, hmsf = d2dtf("TT", 3, tt1, tt2)
+    clock = f"{hmsf[0]:02d}:{hmsf[1]:02d}:{hmsf[2]:02d}.{hmsf[3]:03d}"
+    print(f"TT {year}-{month:02d}-{day:02d} {clock}")
+
+    # Betelgeuse, ICRS right ascension and declination in radians.
+    rc = 88.79293899 * DD2R
+    dc = 7.407064 * DD2R
+    astrom, eo = apco13(
+        utc1, utc2, 0.0, -155.5 * DD2R, 19.8 * DD2R, 3000.0,
+        0.0, 0.0, 700.0, 0.0, 0.5, 0.55,
+    )
+    ri, di = atciqz(rc, dc, astrom)
+    aob, zob, hob, dob, rob = atioq(ri, di, astrom)
+    print(f"azimuth {aob / DD2R:.6f} deg, zenith distance {zob / DD2R:.6f} deg")
+```
+
+It prints what `pyerfa.atco13` gives for the same inputs:
+
+```text
+TT 2025-01-15 08:01:09.184
+azimuth 141.727773 deg, zenith distance 15.498717 deg
+```
+
+The arguments of `apco13` after the date are UT1 − UTC in seconds, the longitude and latitude
+in radians, the height in metres, the polar motion `xp` and `yp`, the pressure in hPa, the
+temperature in °C, the relative humidity and the wavelength in micrometres, as in `pyerfa`.
+A pressure of 0 turns refraction off.
+
+## Values and conventions
+
+| ERFA type | In `erfa` |
+| --- | --- |
+| `double` | `f64`; angles in radians, dates as two-part Julian dates `d1 + d2` |
+| `int` result | `int` |
+| p-vector, `double[3]` | `Vec3`, which is `Fixed[f64, (3,)]` |
+| r-matrix, `double[3][3]` | `Mat3`, which is `Fixed[f64, (3, 3)]`, row by row |
+| pv-vector, `double[2][3]` | `PV`, which is `Fixed[f64, (2, 3)]`: the position in row 0, the velocity in row 1 |
+| `eraASTROM` | `Astrom`, a `Copy` struct with `pyerfa`'s field names |
+| the outputs | one value, or a tuple in `pyerfa`'s order |
+
+`Fixed` arrays are values: a routine never changes its arguments, and a routine that ERFA gives
+an in-out argument, such as `rx(phi, r)`, returns the new matrix. `d2tf` and `d2dtf` return
+their hours, minutes, seconds and fraction as a tuple of four `int`s where `pyerfa` returns a
+NumPy record. The constants `DPI`, `DAS2R`, `DJ00`, `DAU`, `WGS84` and the rest have `pyerfa`'s
+names and values.
+
+## Errors and warnings
+
+Where ERFA returns a negative status, the routine raises `ErfaError` with `pyerfa`'s message,
+word for word:
+
+```text
+ERFA function "dtf2d" yielded 1 of "bad hour"
+```
+
+Where ERFA returns a positive status, a warning, the routine returns its result and reports
+nothing; `pyerfa` returns the same result and issues an `ErfaWarning`. The chief designer chose
+this behavior. These are the warnings, by routine:
+
+| Routine | Warning `pyerfa` gives |
+| --- | --- |
+| `cal2jd` | `bad day (JD computed)` |
+| `dat`, `d2dtf`, `utctai`, `taiutc`, `utcut1`, `ut1utc`, `apco13` | `dubious year`: the date is before 1960 or past the leap-second table's end, so the UTC offset is a guess |
+| `dtf2d` | `dubious year`, or `time is after end of day`: a 60th second on a day with no leap second |
+| `starpm`, `starpv`, `pmsafe` | `distance overridden`, `excessive velocity` or `solution didn't converge`, or more than one |
+
+## The routines
+
+The routines below are tranche 1 (roadmap 3.31.1): the ones AstroPy's time and coordinate code
+calls for the AstroBaryon prototype, and every routine they call. Roadmap 3.31.2 ports the rest.
+
+| Family | Routines |
+| --- | --- |
+| Vectors and matrices | `anp`, `anpm`, `c2s`, `cp`, `cr`, `d2tf`, `ir`, `pdp`, `pm`, `pmp`, `pn`, `ppp`, `ppsp`, `pv2s`, `pvmpv`, `pvppv`, `pvu`, `pxp`, `rx`, `rxp`, `rxpv`, `rxr`, `ry`, `rz`, `s2c`, `s2pv`, `sepp`, `seps`, `sxp`, `tr`, `trxp`, `trxpv`, `zp` |
+| Calendars | `cal2jd`, `jd2cal`, `epb`, `epb2jd`, `epj`, `epj2jd`, `dat`, `d2dtf`, `dtf2d` |
+| Time scales | `fairhead` and `dtdb_with` (Baryon's own: `dtdb` with its table read once), `taitt`, `tttai`, `taiut1`, `ut1tai`, `ttut1`, `ut1tt`, `tttdb`, `tdbtt`, `tttcg`, `tcgtt`, `tdbtcb`, `tcbtdb`, `utctai`, `taiutc`, `utcut1`, `ut1utc`, `dtdb` |
+| Fundamental arguments | `fad03`, `fae03`, `faf03`, `faju03`, `fal03`, `falp03`, `fama03`, `fame03`, `faom03`, `fapa03`, `fasa03`, `faur03`, `fave03` |
+| Precession and nutation | `nut00a`, `nut06a`, `obl06`, `obl80`, `pfw06`, `fw2m`, `pmat06`, `bp06`, `pnm06a`, `ecm06` |
+| Earth rotation | `era00`, `gmst06`, `gst06`, `gst06a`, `bpn2xy`, `eors`, `s06`, `c2ixys`, `c2i06a`, `sp00`, `pom00`, `c2tcio` |
+| Astrometry | `ab`, `ld`, `ldsun`, `refco`, `pvtob`, `ae2hd`, `apcs`, `apcg`, `apci`, `apci13`, `apco`, `apco13`, `apio`, `atciqz`, `aticq`, `atioq`, `atoiq` |
+| Star motion | `starpv`, `pvstar`, `starpm`, `pmsafe`, `pmpx` |
+| Ephemerides | `epv00`, `moon98` |
+| Geodetic | `eform`, `gc2gd`, `gc2gde`, `gd2gc`, `gd2gce` |
+
+## Accuracy
+
+On Linux, every result is `pyerfa`'s to the last bit: the tests compare them on random inputs
+with values `pyerfa` 2.0.1.5 computed on Linux x86_64. Both call the same system maths library,
+glibc, for `sin`, `cos`, `atan2` and the rest, and Baryon never fuses a multiply and an add
+unless the code calls `fma`.
+
+On macOS the maths library is Apple's, which rounds some results of `sin`, `cos` and `atan2` the
+other way in the last bit. A routine's result can then differ from the Linux one by a unit or
+two in its last place: the largest seen, over the random-input tests, is 2 units, or 4.3 × 10⁻¹⁶
+of the result's size (of 1, for a result smaller than 1, such as an element of a rotation
+matrix). The tests allow 10⁻¹⁴ of that size on macOS, and none on Linux; ERFA's own
+`t_erfa_c.c` allows 10⁻¹² in most of its checks. `pyerfa` on macOS calls Apple's library
+too, so it can differ from Linux `pyerfa` the same way; that has not been measured.
+
+## Limits
+
+- **Scalars only.** Each routine takes one set of `f64`s. `pyerfa` broadcasts over NumPy arrays;
+  in Baryon, call the routine in a loop, or a `prange` loop for a large array.
+- **A fixed leap-second table.** `dat`, and every UTC routine through it, uses ERFA 2.0.1's
+  table, whose last leap second is 2017-01-01. ERFA's `eraSetLeapSeconds` and `pyerfa`'s
+  `leap_seconds` are not ported, since they change a table every caller shares; the Earth
+  orientation data of roadmap 4.2.2.1 brings a newer table.
+- **No warnings.** A positive status is not reported, as the section above says.
+- **The routines with large tables are slower than `pyerfa`.** `nut00a` (and the routines
+  that call it, such as `pnm06a`, `apco13` and `apci13`), `epv00`, `moon98`, `s06` and `dtdb`
+  read their coefficient tables from text on every call, about 175 µs for `nut00a`, 195 µs for
+  `epv00` and 45 µs for `dtdb` against `pyerfa`'s 31, 22 and 5 µs on one array element.
+  Written as array literals, those tables took the compiler over a minute to build. The
+  results are the same bits. For many calls to `dtdb`, read its table once with `fairhead()`
+  and call `dtdb_with(table, ...)`, which costs what `pyerfa` does. A compiler change that
+  keeps constant arrays as read-only data will remove the gap.
+
+## For AstroPy users
+
+`import erfa` and the call stay as they are; drop `np.` arrays for `f64`s, and catch
+`erfa.ErfaError` where `pyerfa` raised it. A program that reads `pyerfa`'s record fields, such as
+`ihmsf['h']`, reads the tuple instead: `ihmsf[0]`.
+
+ERFA is copyright (C) 2013-2021, NumFOCUS Foundation, derived with permission from the SOFA
+library; its license is in [`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md#erfa).

@@ -9,6 +9,10 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Added: the `erfa` module, ERFA 2.0.1's routines for time scales, calendars, Earth rotation,
+  precession, nutation, astrometry, star motion, the Earth and Moon ephemerides and geodetic
+  conversions, with `pyerfa`'s names; the 123 routines AstroPy's time and coordinate code needs
+  pass ERFA's own tests ([Fundamental astronomy](docs/reference/erfa.md), roadmap 3.31.1).
 - Fixed: `x is None`, `x is not None`, `x == None` and `x != None` on a union with a `None`
   member, as `p: Cat | Dog | None`, test the member it holds; they were always `False` or always
   `True`. The test narrows `p` to `Cat | Dog`, as it narrows a `T | None`

@@ -1,0 +1,183 @@
+"""What every part of `erfa` shares (roadmap 3.31.1): the error type, the vector and matrix types,
+ERFA's constants from `erfam.h`, and its rounding helpers.
+
+ERFA (Essential Routines for Fundamental Astronomy) is the BSD-3-Clause fork of the IAU's SOFA
+library; `erfa` is its port to Baryon, from ERFA 2.0.1. The names follow `pyerfa`, the Python
+binding AstroPy uses (decision 0039): `erfa.DAS2R` is ERFA's `ERFA_DAS2R`.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+
+Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+The full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, f64x2, fabs, floor, isnan
+
+Vec3 = Fixed[f64, (3,)]  # a p-vector: a position, or any 3-vector
+Mat3 = Fixed[f64, (3, 3)]  # an r-matrix: a rotation, row by row
+PV = Fixed[f64, (2, 3)]  # a pv-vector: a position in row 0 and a velocity in row 1
+
+
+class ErfaError(Exception):
+    """An ERFA routine's error: what ERFA reports as a negative status, as `pyerfa`'s
+    `ErfaError`, with `pyerfa`'s message, such as `"bad year"` from `cal2jd`."""
+
+    message: str
+
+
+DPI: Final = 3.141592653589793238462643  # π
+D2PI: Final = 6.283185307179586476925287  # 2π
+DR2D: Final = 57.29577951308232087679815  # radians to degrees
+DD2R: Final = 1.745329251994329576923691e-2  # degrees to radians
+DR2AS: Final = 206264.8062470963551564734  # radians to arcseconds
+DAS2R: Final = 4.848136811095359935899141e-6  # arcseconds to radians
+DS2R: Final = 7.272205216643039903848712e-5  # seconds of time to radians
+TURNAS: Final = 1296000.0  # arcseconds in a full circle
+DMAS2R: Final = 4.848136811095359935899141e-6 / 1e3  # milliarcseconds to radians
+DTY: Final = 365.242198781  # days in a tropical year
+DAYSEC: Final = 86400.0  # seconds in a day
+DJY: Final = 365.25  # days in a Julian year
+DJC: Final = 36525.0  # days in a Julian century
+DJM: Final = 365250.0  # days in a Julian millennium
+DJ00: Final = 2451545.0  # the reference epoch J2000.0, as a Julian date
+DJM0: Final = 2400000.5  # Julian date of modified Julian date zero
+DJM00: Final = 51544.5  # the reference epoch J2000.0, as a modified Julian date
+DJM77: Final = 43144.0  # 1977 January 1.0, as a modified Julian date
+TTMTAI: Final = 32.184  # TT minus TAI, in seconds
+DAU: Final = 149597870.7e3  # the astronomical unit, in metres (IAU 2012)
+CMPS: Final = 299792458.0  # the speed of light, in metres per second
+AULT: Final = 149597870.7e3 / 299792458.0  # light time for one astronomical unit, in seconds
+DC: Final = 86400.0 / (149597870.7e3 / 299792458.0)  # the speed of light, in au per day
+ELG: Final = 6.969290134e-10  # L_G = 1 − d(TT)/d(TCG)
+ELB: Final = 1.550519768e-8  # L_B = 1 − d(TDB)/d(TCB)
+TDB0: Final = -6.55e-5  # TDB minus TT at the TCB epoch, in seconds
+SRS: Final = 1.97412574336e-8  # the Schwarzschild radius of the Sun, in au
+WGS84: Final = 1  # the reference ellipsoid of `eform`, `gc2gd` and `gd2gc`
+GRS80: Final = 2  # as `WGS84`
+WGS72: Final = 3  # as `WGS84`
+
+
+_TWO_52: Final = 4503599627370496.0  # 2^52: from here up every `f64` is a whole number
+
+
+def dint(a: f64) -> f64:
+    """`a` truncated toward zero, as ERFA's `ERFA_DINT`. From 2⁵² up `a` is already whole,
+    and `floor`'s `int` could not hold it, so `a` itself is returned, as for an infinity or
+    NaN."""
+    if isnan(a) or fabs(a) >= _TWO_52:
+        return a
+    return float(ceil(a)) if a < 0.0 else float(floor(a))
+
+
+def dnint(a: f64) -> f64:
+    """`a` rounded to the nearest whole number, halves away from zero, as ERFA's `ERFA_DNINT`."""
+    if fabs(a) < 0.5:
+        return 0.0
+    if isnan(a) or fabs(a) >= _TWO_52:
+        return a
+    return float(ceil(a - 0.5)) if a < 0.0 else float(floor(a + 0.5))
+
+
+def dsign(a: f64, b: f64) -> f64:
+    """`|a|` with the sign of `b`, where a `b` of −0.0 counts as positive, as `ERFA_DSIGN`."""
+    return -fabs(a) if b < 0.0 else fabs(a)
+
+
+def quotient(a: int, b: int) -> int:
+    """`a / b` truncated toward zero, as C's integer division, which ERFA's calendar arithmetic
+    relies on; Baryon's `//` rounds toward −∞ instead, as Python's does."""
+    q = a // b
+    if q < 0 and q * b != a:
+        q += 1
+    return q
+
+
+def failure(name: str, text: str) -> ErfaError:
+    """The `ErfaError` that `pyerfa` raises when ERFA's routine `name` returns the negative status
+    that `pyerfa` describes as `text`, with `pyerfa`'s message for one value."""
+    return ErfaError('ERFA function "' + name + '" yielded 1 of "' + text + '"')
+
+
+def _power_of_ten(k: int) -> f64:
+    """10^k, for k from 0 to 22, where every power is exact in an `f64`."""
+    result = 1.0
+    for _ in range(k):
+        result *= 10.0
+    return result
+
+
+def _power_of_ten_x2(k: int) -> f64x2:
+    """10^k as a double-double, exact for k up to 44, where 5^k still fits in 106 bits."""
+    result = f64x2.of(1.0)
+    ten = f64x2.of(10.0)
+    for _ in range(k):
+        result = result.mul(ten)
+    return result
+
+
+def numbers(text: str, count: int) -> Array[f64, 1]:
+    """The `count` decimal numbers written in `text`, separated by spaces or line breaks, such
+    as `"-172064161 1656.674564e-6"`: the way `erfa` holds its large tables of coefficients.
+
+    Each number is read as a whole-number mantissa and a power of ten and becomes one division
+    or multiplication of two exact `f64`s, which IEEE 754 rounds correctly, so it is the `f64`
+    nearest the written value, the same `f64` C's compiler makes of the same literal. That needs
+    a mantissa of at most 15 digits and a power of ten of at most 22 either way. A smaller power,
+    down to 10^(−44), which `epv00`'s coefficients such as `0.9015823460025e-10` need, divides
+    in double-double arithmetic, `f64x2`, whose 106 bits round to the nearest `f64` except within
+    10^(−32) of a halfway point; every table of `erfa` was checked to decode to its C literals'
+    exact bits. Cost: one pass over the text; for the nutation series' 19 000
+    numbers, about 80 000 bytes.
+
+    A table is held as text rather than as a `Fixed` array literal because the machine code of
+    a literal grows with each element: the nutation series as literals took over a minute of
+    `clang` time to compile, as text it takes milliseconds.
+    """
+    data = text.encode()
+    values = Array.zeros(count)
+    size = len(data)
+    n = 0
+    i = 0
+    while i < size:
+        letter = int(data[i])
+        if letter == 32 or letter == 10:
+            i += 1
+            continue
+        negative = letter == 45
+        if negative:
+            i += 1
+        mantissa = 0
+        decimals = 0
+        after_point = False
+        exponent = 0
+        exponent_sign = 1
+        in_exponent = False
+        while i < size:
+            letter = int(data[i])
+            if letter >= 48 and letter <= 57:
+                if in_exponent:
+                    exponent = 10 * exponent + (letter - 48)
+                else:
+                    mantissa = 10 * mantissa + (letter - 48)
+                    if after_point:
+                        decimals += 1
+            elif letter == 46:
+                after_point = True
+            elif letter == 101:
+                in_exponent = True
+            elif letter == 45 and in_exponent:
+                exponent_sign = -1
+            else:
+                break
+            i += 1
+        power = exponent_sign * exponent - decimals
+        value = float(mantissa)
+        if power < -22:
+            value = f64x2.of(value).div(_power_of_ten_x2(-power)).to_f64()
+        elif power < 0:
+            value = value / _power_of_ten(-power)
+        elif power > 0:
+            value = value * _power_of_ten(power)
+        values[n] = -value if negative else value
+        n += 1
+    return values

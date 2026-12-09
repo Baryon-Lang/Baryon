@@ -1,0 +1,44 @@
+"""The checks of ERFA's test program `t_erfa_c.c`, for the `erfa` fixture programs: each prints
+a line when its check fails, in `t_erfa_c.c`'s words, and nothing when it passes."""
+
+from math import fabs
+
+SAME_LIBM: Final = 1
+"""1 where the system's maths library is glibc's, as where `compare.py` recorded `pyerfa`'s
+values on Linux x86_64; the test sets it to 0 on other systems."""
+
+SLACK: Final = 1e-14
+"""How far a result may sit from `pyerfa`'s under another maths library, whose `sin`, `cos` and
+`atan2` may round the last bit differently: this share of the result's size, or of 1 when the
+result is smaller. The largest difference seen on macOS arm64 is 2 units in the last place
+(`docs/reference/erfa.md`, Accuracy)."""
+
+
+def vvd(value: f64, expected: f64, tolerance: f64, routine: str, test: str):
+    """Checks that `value` is within `tolerance` of `expected`; a tolerance of 0.0 asks for the
+    same `f64`, as `t_erfa_c.c`'s `vvd`."""
+    difference = value - expected
+    if difference != 0.0 and fabs(difference) > fabs(tolerance):
+        print(f"{routine} failed: {test} want {expected} got {value}")
+
+
+def viv(value: int, expected: int, routine: str, test: str):
+    """Checks that the whole number `value` is `expected`, as `t_erfa_c.c`'s `viv`."""
+    if value != expected:
+        print(f"{routine} failed: {test} want {expected} got {value}")
+
+
+def vvs(value: str, expected: str, routine: str, test: str):
+    """Checks that the text `value` is `expected`, for the sign `d2tf` returns."""
+    if value != expected:
+        print(f"{routine} failed: {test} want {expected} got {value}")
+
+
+def vvp(value: f64, expected: f64, routine: str, test: str):
+    """Checks that `value` is `pyerfa`'s `expected` to the last bit, or within `SLACK` of it
+    under another maths library."""
+    if value == expected:
+        return
+    if SAME_LIBM == 0 and fabs(value - expected) <= SLACK * max(fabs(expected), 1.0):
+        return
+    print(f"{routine} failed: {test} want {expected} got {value}")

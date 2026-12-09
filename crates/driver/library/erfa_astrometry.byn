@@ -1,0 +1,365 @@
+"""ERFA's astrometry routines (roadmap 3.31.1): the star-independent parameters of an
+observation, `Astrom`, and the transformations between catalog (ICRS), intermediate (CIRS) and
+observed (azimuth and altitude) places that use them, as AstroPy's coordinate frames call them.
+
+The parameters are computed once for a time and place (`apco`, `apcs`, `apci`, `apio` and the
+`13` forms, which take UTC and compute everything else) and reused for any number of stars, so
+a million positions cost one `apco` and a million `atciqz` calls. The steps for a star are light
+deflection by the Sun (`ldsun`), aberration (`ab`), then the bias-precession-nutation matrix to
+CIRS, and for observed places Earth rotation, polar motion, diurnal aberration and refraction
+(`atioq`), with `refco`'s two-coefficient refraction model.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+
+Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+The full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, cos, pow, sin, sqrt
+
+from erfa_common import AULT, CMPS, D2PI, DAU, DAYSEC, DJ00, DJY, ErfaError, Mat3, PV, SRS
+from erfa_common import Vec3, WGS84, failure
+from erfa_ephemeris import epv00
+from erfa_geodetic import eform_status, gd2gce_status
+from erfa_precession import pnm06a
+from erfa_rotation import bpn2xy, c2ixys, eors, era00, pom00, s06, sp00
+from erfa_time import taitt, utctai_status, utcut1_status
+from erfa_vector import anp, anpm, c2s, cr, ir, pdp, pn, pv_position, rx, rxp, ry, rz, s2c
+from erfa_vector import trxp, trxpv, pv_from, pxp, zp
+
+
+class Astrom(Struct, Copy):
+    """The star-independent parameters of an observation, ERFA's `eraASTROM`, with its field
+    names, which `pyerfa` keeps in its `dt_eraASTROM`."""
+
+    pmt: f64  # Julian years from J2000.0 (TDB), for proper motion
+    eb: Vec3  # the observer's barycentric position, au
+    eh: Vec3  # the unit vector from the Sun to the observer
+    em: f64  # the distance from the Sun to the observer, au
+    v: Vec3  # the observer's barycentric velocity, in units of the speed of light
+    bm1: f64  # √(1 − |v|²), the reciprocal of the Lorentz factor
+    bpn: Mat3  # the bias-precession-nutation matrix
+    along: f64  # the adjusted longitude, radians
+    phi: f64  # the geodetic latitude, radians
+    xpl: f64  # the polar motion x-coordinate, radians
+    ypl: f64  # the polar motion y-coordinate, radians
+    sphi: f64  # sine of the geodetic latitude
+    cphi: f64  # cosine of the geodetic latitude
+    diurab: f64  # the magnitude of diurnal aberration
+    eral: f64  # the local Earth rotation angle, radians
+    refa: f64  # the refraction constant A, radians
+    refb: f64  # the refraction constant B, radians
+
+
+def _astrom() -> Astrom:
+    """An `Astrom` of zeros, which each routine fills in, as `pyerfa`'s output starts."""
+    return Astrom(0.0, zp(), zp(), 0.0, zp(), 0.0, Mat3.zeros(), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                  0.0, 0.0, 0.0, 0.0)
+
+
+def ab(pnat: Vec3, v: Vec3, s: f64, bm1: f64) -> Vec3:
+    """The direction of a star with stellar aberration applied, as `eraAb`: from its natural
+    direction `pnat` (a unit vector), the observer's barycentric velocity `v` in units of the
+    speed of light, the distance `s` from the Sun in au, and `bm1` = √(1 − |v|²). Includes the
+    Sun's gravitational term, which matters only within a few degrees of it."""
+    pdv = pdp(pnat, v)
+    w1 = 1.0 + pdv / (1.0 + bm1)
+    w2 = SRS / s
+    p = Vec3.zeros()
+    r2 = 0.0
+    for i in range(3):
+        w = pnat[i] * bm1 + w1 * v[i] + w2 * (v[i] - pdv * pnat[i])
+        p[i] = w
+        r2 = r2 + w * w
+    r = sqrt(r2)
+    return Vec3(p[0] / r, p[1] / r, p[2] / r)
+
+
+def ld(bm: f64, p: Vec3, q: Vec3, e: Vec3, em: f64, dlim: f64) -> Vec3:
+    """The direction `p` of a source with light deflection by one body applied, as `eraLd`: a
+    body of mass `bm` solar masses, `q` the unit vector from the body to the source, `e` the
+    unit vector from the body to the observer at distance `em` au, and `dlim` the limit that
+    keeps the deflection finite near the body."""
+    qpe = Vec3(q[0] + e[0], q[1] + e[1], q[2] + e[2])
+    qdqpe = pdp(q, qpe)
+    w = bm * SRS / em / (qdqpe if qdqpe > dlim else dlim)
+    peq = pxp(p, pxp(e, q))
+    return Vec3(p[0] + w * peq[0], p[1] + w * peq[1], p[2] + w * peq[2])
+
+
+def ldsun(p: Vec3, e: Vec3, em: f64) -> Vec3:
+    """The direction `p` with light deflection by the Sun applied, as `eraLdsun`, for an
+    observer at unit vector `e` from the Sun and `em` au from it."""
+    em2 = em * em
+    if em2 < 1.0:
+        em2 = 1.0
+    dlim = 1e-6 / (em2 if em2 > 1.0 else 1.0)
+    return ld(1.0, p, p, e, em, dlim)
+
+
+def refco(phpa: f64, tc: f64, rh: f64, wl: f64) -> tuple[f64, f64]:
+    """The refraction constants A and B, in radians, of the model ΔZ = A tan Z + B tan³ Z, as
+    `eraRefco`: pressure `phpa` in hPa, temperature `tc` in °C, relative humidity `rh` from 0
+    to 1, and wavelength `wl` in micrometres, where 100 µm and above counts as radio. A pressure
+    of 0 gives no refraction."""
+    optic = wl <= 100.0
+    t = tc if tc > -150.0 else -150.0
+    t = t if t < 200.0 else 200.0
+    p = phpa if phpa > 0.0 else 0.0
+    p = p if p < 10000.0 else 10000.0
+    r = rh if rh > 0.0 else 0.0
+    r = r if r < 1.0 else 1.0
+    w = wl if wl > 0.1 else 0.1
+    w = w if w < 1e6 else 1e6
+    pw = 0.0
+    if p > 0.0:
+        ps = pow(10.0, (0.7859 + 0.03477 * t) / (1.0 + 0.00412 * t)) * (
+            1.0 + p * (4.5e-6 + 6e-10 * t * t)
+        )
+        pw = r * ps / (1.0 - (1.0 - r) * ps / p)
+    tk = t + 273.15
+    gamma = 0.0
+    if optic:
+        wlsq = w * w
+        gamma = ((77.53484e-6 + (4.39108e-7 + 3.666e-9 / wlsq) / wlsq) * p - 11.2684e-6 * pw) / tk
+    else:
+        gamma = (77.6890e-6 * p - (6.3938e-6 - 0.375463 / tk) * pw) / tk
+    beta = 4.4474e-6 * tk
+    if not optic:
+        beta -= 0.0074 * pw * beta
+    return (gamma * (1.0 - beta), -gamma * (beta - gamma / 2.0))
+
+
+def pvtob(elong: f64, phi: f64, hm: f64, xp: f64, yp: f64, sp: f64, theta: f64) -> PV:
+    """The position and velocity, in metres and metres a second, of an observer at geodetic
+    longitude `elong`, latitude `phi` and height `hm` on the WGS84 ellipsoid, in the CIRS, as
+    `eraPvtob`, given the polar motion `xp`, `yp`, the TIO locator `sp` and the Earth rotation
+    angle `theta`."""
+    om = 1.00273781191135448 * D2PI / DAYSEC
+    _, a, f = eform_status(WGS84)
+    _, xyzm = gd2gce_status(a, f, elong, phi, hm)
+    xyz = trxp(pom00(xp, yp, sp), xyzm)
+    x, y, z = xyz
+    s = sin(theta)
+    c = cos(theta)
+    return PV((c * x - s * y, s * x + c * y, z), (om * (-s * x - c * y), om * (c * x - s * y), 0.0))
+
+
+def ae2hd(az: f64, el: f64, phi: f64) -> tuple[f64, f64]:
+    """Hour angle and declination `(ha, dec)` from azimuth `az` (north through east) and
+    altitude `el`, at latitude `phi`, as `eraAe2hd`. Angles are in radians."""
+    sa = sin(az)
+    ca = cos(az)
+    se = sin(el)
+    ce = cos(el)
+    sp = sin(phi)
+    cp = cos(phi)
+    x = -ca * ce * sp + se * cp
+    y = -sa * ce
+    z = ca * ce * cp + se * sp
+    r = sqrt(x * x + y * y)
+    return (atan2(y, x) if r != 0.0 else 0.0, atan2(z, r))
+
+
+def _apcs(date1: f64, date2: f64, pv: PV, ebpv: PV, ehp: Vec3, astrom: Astrom) -> Astrom:
+    """`astrom` with the parameters `eraApcs` sets: the proper-motion time, the observer's
+    barycentric and heliocentric positions, its velocity, and an identity `bpn`."""
+    audms = DAU / DAYSEC
+    light = AULT / DAYSEC
+    result = astrom
+    result.pmt = ((date1 - DJ00) + date2) / DJY
+    pb = Vec3.zeros()
+    vb = Vec3.zeros()
+    ph = Vec3.zeros()
+    for i in range(3):
+        dp = pv[0, i] / DAU
+        dv = pv[1, i] / audms
+        pb[i] = ebpv[0, i] + dp
+        vb[i] = ebpv[1, i] + dv
+        ph[i] = ehp[i] + dp
+    result.eb = pb
+    result.em, result.eh = pn(ph)
+    v2 = 0.0
+    velocity = Vec3.zeros()
+    for i in range(3):
+        w = vb[i] * light
+        velocity[i] = w
+        v2 += w * w
+    result.v = velocity
+    result.bm1 = sqrt(1.0 - v2)
+    result.bpn = ir()
+    return result
+
+
+def apcs(date1: f64, date2: f64, pv: PV, ebpv: PV, ehp: Vec3) -> Astrom:
+    """The star-independent parameters for an observer with geocentric position and velocity
+    `pv` (metres, metres a second), given the Earth's barycentric pv-vector `ebpv` and
+    heliocentric position `ehp` (au, au a day), at the TDB date `date1 + date2`, as `eraApcs`:
+    for space-based observers; the `bpn` is the identity."""
+    return _apcs(date1, date2, pv, ebpv, ehp, _astrom())
+
+
+def apcg(date1: f64, date2: f64, ebpv: PV, ehp: Vec3) -> Astrom:
+    """The star-independent parameters for a geocentric observer, as `eraApcg`: `apcs` with
+    the observer at the geocentre."""
+    return apcs(date1, date2, PV.zeros(), ebpv, ehp)
+
+
+def apci(date1: f64, date2: f64, ebpv: PV, ehp: Vec3, x: f64, y: f64, s: f64) -> Astrom:
+    """The star-independent parameters for ICRS to CIRS, geocentric, as `eraApci`, given the
+    CIP's X, Y and the CIO locator s."""
+    astrom = apcg(date1, date2, ebpv, ehp)
+    astrom.bpn = c2ixys(x, y, s)
+    return astrom
+
+
+def apci13(date1: f64, date2: f64) -> tuple[Astrom, f64]:
+    """The star-independent parameters for ICRS to CIRS, geocentric, at the TDB date `date1 +
+    date2`, with the Earth's position from `epv00` and IAU 2006/2000A precession-nutation, as
+    `eraApci13`: `(astrom, eo)`, with the equation of the origins `eo`."""
+    ehpv, ebpv = epv00(date1, date2)
+    r = pnm06a(date1, date2)
+    x, y = bpn2xy(r)
+    s = s06(date1, date2, x, y)
+    astrom = apci(date1, date2, ebpv, pv_position(ehpv), x, y, s)
+    return (astrom, eors(r, s))
+
+
+def _rotation_angles(
+    theta: f64, sp: f64, xp: f64, yp: f64, elong: f64, phi: f64, astrom: Astrom
+) -> Astrom:
+    """`astrom` with the Earth rotation and polar motion parameters `eraApco` and `eraApio`
+    both set: `eral`, `xpl`, `ypl`, `along`, `sphi` and `cphi`."""
+    r = rz(elong, rx(-yp, ry(-xp, rz(theta + sp, ir()))))
+    result = astrom
+    a = r[0, 0]
+    b = r[0, 1]
+    eral = atan2(b, a) if a != 0.0 or b != 0.0 else 0.0
+    result.eral = eral
+    a = r[0, 0]
+    c = r[0, 2]
+    result.xpl = atan2(c, sqrt(a * a + b * b))
+    a = r[1, 2]
+    b = r[2, 2]
+    result.ypl = -atan2(a, b) if a != 0.0 or b != 0.0 else 0.0
+    result.along = anpm(eral - theta)
+    result.sphi = sin(phi)
+    result.cphi = cos(phi)
+    return result
+
+
+def apco(
+    date1: f64, date2: f64, ebpv: PV, ehp: Vec3, x: f64, y: f64, s: f64, theta: f64,
+    elong: f64, phi: f64, hm: f64, xp: f64, yp: f64, sp: f64, refa: f64, refb: f64,
+) -> Astrom:
+    """The star-independent parameters for ICRS to observed places, for a terrestrial observer,
+    as `eraApco`, from the Earth's barycentric pv-vector and heliocentric position, the CIP's
+    X, Y, the CIO locator s, the Earth rotation angle `theta`, the observer's geodetic
+    longitude, latitude and height, polar motion, the TIO locator and refraction constants."""
+    astrom = _rotation_angles(theta, sp, xp, yp, elong, phi, _astrom())
+    astrom.refa = refa
+    astrom.refb = refb
+    astrom.diurab = 0.0
+    r = c2ixys(x, y, s)
+    pvc = pvtob(elong, phi, hm, xp, yp, sp, theta)
+    pv = trxpv(r, pvc)
+    astrom = _apcs(date1, date2, pv, ebpv, ehp, astrom)
+    astrom.bpn = cr(r)
+    return astrom
+
+
+def apco13(
+    utc1: f64, utc2: f64, dut1: f64, elong: f64, phi: f64, hm: f64, xp: f64, yp: f64,
+    phpa: f64, tc: f64, rh: f64, wl: f64,
+) -> Raises[tuple[Astrom, f64], ErfaError]:
+    """The star-independent parameters for ICRS to observed places, from UTC and the observer's
+    site and weather, as `eraApco13`: `(astrom, eo)`, with the Earth's position from `epv00`,
+    IAU 2006/2000A precession-nutation and `refco`'s refraction constants. `dut1` is UT1 − UTC
+    in seconds; pressure, temperature, humidity and wavelength are as `refco` takes them.
+
+    # Errors
+
+    `ErfaError` for a UTC date that `utctai` cannot take.
+    """
+    j, tai1, tai2 = utctai_status(utc1, utc2)
+    if j < 0:
+        raise failure("apco13", "unacceptable date")
+    tt1, tt2 = taitt(tai1, tai2)
+    j, ut11, ut12 = utcut1_status(utc1, utc2, dut1)
+    if j < 0:
+        raise failure("apco13", "unacceptable date")
+    ehpv, ebpv = epv00(tt1, tt2)
+    r = pnm06a(tt1, tt2)
+    x, y = bpn2xy(r)
+    s = s06(tt1, tt2, x, y)
+    theta = era00(ut11, ut12)
+    sp = sp00(tt1, tt2)
+    refa, refb = refco(phpa, tc, rh, wl)
+    astrom = apco(
+        tt1, tt2, ebpv, pv_position(ehpv), x, y, s, theta, elong, phi, hm, xp, yp, sp, refa,
+        refb,
+    )
+    return (astrom, eors(r, s))
+
+
+def apio(
+    sp: f64, theta: f64, elong: f64, phi: f64, hm: f64, xp: f64, yp: f64, refa: f64,
+    refb: f64,
+) -> Astrom:
+    """The star-independent parameters for CIRS to observed places, as `eraApio`: Earth
+    rotation, polar motion, diurnal aberration and refraction only. The other fields are 0."""
+    astrom = _rotation_angles(theta, sp, xp, yp, elong, phi, _astrom())
+    pv = pvtob(elong, phi, hm, xp, yp, sp, theta)
+    astrom.diurab = sqrt(pv[1, 0] * pv[1, 0] + pv[1, 1] * pv[1, 1]) / CMPS
+    astrom.refa = refa
+    astrom.refb = refb
+    return astrom
+
+
+def atciqz(rc: f64, dc: f64, astrom: Astrom) -> tuple[f64, f64]:
+    """CIRS right ascension and declination `(ri, di)` of the ICRS position `rc`, `dc`, as
+    `eraAtciqz`: light deflection by the Sun, aberration and precession-nutation, for a star
+    with no proper motion or parallax."""
+    pco = s2c(rc, dc)
+    pnat = ldsun(pco, astrom.eh, astrom.em)
+    ppr = ab(pnat, astrom.v, astrom.em, astrom.bm1)
+    pi = rxp(astrom.bpn, ppr)
+    w, di = c2s(pi)
+    return (anp(w), di)
+
+
+def _unit_difference(target: Vec3, d: Vec3) -> Vec3:
+    """`target − d`, normalized, with ERFA's order of operations."""
+    result = Vec3.zeros()
+    r2 = 0.0
+    for i in range(3):
+        w = target[i] - d[i]
+        result[i] = w
+        r2 += w * w
+    r = sqrt(r2)
+    for i in range(3):
+        result[i] /= r
+    return result
+
+
+def aticq(ri: f64, di: f64, astrom: Astrom) -> tuple[f64, f64]:
+    """ICRS right ascension and declination `(rc, dc)` of the CIRS position `ri`, `di`, as
+    `eraAticq`: the inverse of `atciqz`, by iterating aberration twice and light deflection
+    five times."""
+    ppr = trxp(astrom.bpn, s2c(ri, di))
+    d = zp()
+    pnat = zp()
+    for _ in range(2):
+        before = _unit_difference(ppr, d)
+        after = ab(before, astrom.v, astrom.em, astrom.bm1)
+        d = Vec3(after[0] - before[0], after[1] - before[1], after[2] - before[2])
+        pnat = _unit_difference(ppr, d)
+    d = zp()
+    pco = zp()
+    for _ in range(5):
+        before = _unit_difference(pnat, d)
+        after = ldsun(before, astrom.eh, astrom.em)
+        d = Vec3(after[0] - before[0], after[1] - before[1], after[2] - before[2])
+        pco = _unit_difference(pnat, d)
+    w, dc = c2s(pco)
+    return (anp(w), dc)
