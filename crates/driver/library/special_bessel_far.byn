@@ -3,12 +3,16 @@ for `special`: `hankel_ik`, I and K far beyond the order by their large-argument
 `far_order_jy` and `far_order_ik`, J, Y, I and K at an order past `MOST_STEPS` (2²⁴, roadmap
 1.9.181). At such an order every recurrence would step through the orders up to ν, but the
 function has under- or overflowed long before, and Debye's exponents say which way. Where they
-cannot tell, the value is NaN, as `SciPy` gives for most such orders.
+cannot tell, the value is NaN, as `SciPy` gives for most such orders. And `first_term` and
+`series_factor`, the series of J and I at an `x` so small beside the order that Y and K
+overflow (`second_overflows`), which the recurrences find alongside them.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import fabs, inf, log, nan, pi, sqrt
+from math import exp, fabs, inf, isinf, log, nan, pi, sqrt
+from special_common import half_power
+from special_gamma import gammaln, rgamma, stirling
 
 
 def far_order_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
@@ -74,3 +78,39 @@ def hankel_ik(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
         root = sqrt(2.0 * pi) * sqrt(x)
         half = sqrt(0.5 * pi) / sqrt(x)
     return alternating / root, half * plain, alternating_slope / root, -half * plain_slope
+
+
+def first_term(v: f64, x: f64) -> f64:
+    """(x/2)ᵛ/Γ(v + 1), the first term of the series of Jᵥ(x) and Iᵥ(x), for an order from 0
+    up (roadmap 1.9.239). Where (x/2)ᵛ overflows, or 1/Γ(v + 1) is subnormal, it is Stirling's form
+    (x/(2y))ᵛ eʸ e^(−S(y))/√(2πy) with y = v + 1, whose exponent keeps its digits where
+    v log(x/2) − log Γ(y) would subtract two logarithms of 1,000 or more (roadmap 1.9.263)."""
+    power = half_power(x, v)
+    scale = rgamma(v + 1.0)
+    if isinf(power) or scale < 2.2250738585072014e-308:
+        y = v + 1.0
+        return exp(v * log(x / (2.0 * y)) + y - stirling(y)) / sqrt(2.0 * pi * y)
+    return power * scale
+
+
+def second_overflows(v: f64, x: f64, room: f64) -> bool:
+    """Whether Yᵥ(x) and Kᵥ(x), about Γ(v)(2/x)ᵛ, pass e^`room`, for `v` and `x` above 0, with x²
+    below v + 1. There the first kind, which `bessel_jy` and `bessel_ik` find alongside the
+    second, came out as 0 · ∞, and the series of the first kind falls by at least 4 a term, so
+    it is summed instead (roadmap 1.9.263). Further out Steed's method keeps the first kind."""
+    return v > 0.0 and x * x < v + 1.0 and v * log(2.0 / x) + gammaln(v) > room
+
+
+def series_factor(v: f64, x: f64, sign: f64) -> f64:
+    """Σₖ (`sign` x²/4)ᵏ/(k! (v + 1)ₖ), the series of Jᵥ(x) (`sign` −1) or Iᵥ(x) (`sign` 1)
+    over its first term, for `v` from 0 up. Below 1e-100, or where `second_overflows` holds,
+    x²/4 is far below v + 1, so the terms fall from the first; at most 1,000 are summed."""
+    quarter = sign * 0.25 * x * x
+    term = 1.0
+    total = 1.0
+    k = 1.0
+    while k < 1000.0 and abs(term) > 1.0e-17 * abs(total):
+        term = term * quarter / (k * (v + k))
+        total = total + term
+        k = k + 1.0
+    return total

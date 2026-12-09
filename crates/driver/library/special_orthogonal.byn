@@ -27,7 +27,7 @@ def eval_legendre(n: int, x: f64) -> f64:
     infinities.
     """
     if n < 0:
-        n = -n - 1
+        n = -(n + 1)
     if n == 0:
         return 1.0
     if isinf(x):
@@ -56,6 +56,12 @@ def eval_chebyt(n: int, x: f64) -> f64:
     ```
     """
     if n < 0:
+        if n == -9223372036854775807 - 1:
+            # −n = 2⁶³ does not fit an `int`; T₂ₖ = 2Tₖ² − 1, 63 times from T₁ (1.9.265).
+            value = x
+            for _ in range(63):
+                value = 2.0 * value * value - 1.0
+            return value
         n = -n
     if n == 0:
         return 1.0
@@ -63,6 +69,10 @@ def eval_chebyt(n: int, x: f64) -> f64:
     current = x
     for _ in range(1, n):
         following = 2.0 * x * current - previous
+        if isinf(following) and abs(x) > 1.0 and not isinf(x):
+            # Past its zeros Tₙ has the sign of its leading term 2ⁿ⁻¹xⁿ; the next step would
+            # subtract two infinities (roadmap 1.9.270). An infinite x still gives NaN, as SciPy.
+            return _leading_sign(n, x) * inf
         previous = current
         current = following
     return current
@@ -82,7 +92,7 @@ def eval_chebyu(n: int, x: f64) -> f64:
     if n == -1:
         return 0.0
     if n < -1:
-        return -eval_chebyu(-n - 2, x)
+        return -eval_chebyu(-(n + 2), x)
     previous = 1.0
     current = 2.0 * x
     if n == 0:
@@ -112,9 +122,19 @@ def eval_hermite(n: int, x: f64) -> f64:
     current = 2.0 * x
     for k in range(1, n):
         following = 2.0 * x * current - 2.0 * k * previous
+        if isinf(following) and x * x > 2.0 * n + 2.0:
+            # Past its zeros, all below √(2n + 1), as in `eval_chebyt` (roadmap 1.9.270).
+            return _leading_sign(n, x) * inf
         previous = current
         current = following
     return current
+
+
+def _leading_sign(n: int, x: f64) -> f64:
+    """The sign of xⁿ for x not 0."""
+    if x < 0.0 and n % 2 == 1:
+        return -1.0
+    return 1.0
 
 
 def eval_hermitenorm(n: int, x: f64) -> f64:
@@ -279,9 +299,10 @@ def _gegenbauer_near_end(n: int, alpha: f64, x: f64) -> f64:
         term *= (k - n) * (n + 2.0 * alpha + k) / ((alpha + 0.5 + k) * (k + 1)) * z
         total += term
     scale = 1.0
-    for i in range(1, n + 1):
-        # (i − 1) + 2α keeps the first factor 2α exact for a tiny α (roadmap 1.9.202).
-        scale *= ((i - 1.0) + 2.0 * alpha) / i
+    for i in range(n):
+        # i + 2α keeps the first factor 2α exact for a tiny α (roadmap 1.9.202); counting
+        # from 0 keeps n + 1 out of the bound, which overflows at the largest `int`.
+        scale *= (i + 2.0 * alpha) / (i + 1.0)
     return sign * scale * total
 
 
@@ -307,13 +328,14 @@ def lpmv(m: int, v: f64, x: f64) -> f64:
     degree = int(v)
     if degree < 0:
         degree = -degree - 1
+    # Compared before negating, since −m overflows at the least `int` (roadmap 1.9.265).
+    if m < -degree:
+        return nan
+    if m > degree:
+        return 0.0
     order = m
     if order < 0:
         order = -order
-    if order > degree:
-        if m < 0:
-            return nan
-        return 0.0
     value = _associated_legendre(order, degree, x)
     if m < 0:
         ratio = 1.0
@@ -358,11 +380,11 @@ def sph_harm_y(n: int, m: int, theta: f64, phi: f64) -> complex128:
     print(sph_harm_y(1, 0, 0.0, 0.0))  # (0.48860251190291987+0j), which is √(3/(4π))
     ```
     """
+    if n < 0 or m > n or m < -n:
+        return complex(0.0, 0.0)
     order = m
     if order < 0:
         order = -order
-    if n < 0 or order > n:
-        return complex(0.0, 0.0)
     value = _normalized_legendre(order, n, theta)
     angle = order * phi
     real = value * cos(angle)
@@ -381,15 +403,19 @@ def _normalized_legendre(m: int, degree: int, theta: f64) -> f64:
     sine = sin(theta)
     cosine = cos(theta)
     current = sqrt(0.25 / pi)
-    for k in range(1, m + 1):
+    # The loops count from below their first k, so that neither bound is l + 1 or m + 1, which
+    # overflow at the largest `int`; so do k + m and k − m in `int` (roadmap 1.9.265).
+    for j in range(m):
+        k = j + 1.0
         current *= -sqrt((2.0 * k + 1.0) / (2.0 * k)) * sine
     if degree == m:
         return current
     previous = current
     factor = sqrt(2.0 * m + 3.0)
     current = factor * cosine * previous
-    for k in range(m + 2, degree + 1):
-        following_factor = sqrt((4.0 * k * k - 1.0) / ((k - m) * (k + m)))
+    for j in range(m + 1, degree):
+        k = j + 1.0
+        following_factor = sqrt((4.0 * k * k - 1.0) / ((k - float(m)) * (k + float(m))))
         following = following_factor * (cosine * current - previous / factor)
         previous = current
         current = following

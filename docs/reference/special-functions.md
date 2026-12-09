@@ -116,13 +116,20 @@ relative error; a logarithm of −316 costs about 200 ULP.
 
 Huge arguments return at once. A function whose method steps a recurrence once per unit of an
 argument gives NaN where that would take more than 2²⁴ steps: `hyp0f1`, `hyp1f1`, `hyp2f1` and
-`hyperu` with a parameter, or `hyp1f1` with x − b, past about 1.7e7, and the Mathieu functions
-with |q| past 2⁴⁶. SciPy gives NaN there too from about 1e12, and between the two it gives a
-value where Baryon gives NaN. `jv`, `yv`, `iv`, `kv` and their scaled forms at an order past 2²⁴
-give the limit where the function has under- or overflowed, 0 or ±∞ as Debye's expansion
-says, where SciPy gives NaN, and NaN nearer the turning point. An infinite or zero shape makes
-the inverse distribution functions NaN, as in SciPy. `mathieu_even_coef` raises `ValueError`
-where SciPy's count of coefficients would pass 2²⁴; SciPy tries to allocate them.
+`hyperu` with a parameter, or `hyp1f1` with x − b, past about 1.7e7, and the Mathieu functions with
+|q| past 2⁴⁶. SciPy gives NaN there too from about 1e12, and between the two it gives a value where
+Baryon gives NaN. `jv`, `yv`, `iv`, `kv` and their scaled forms at an order past 2²⁴ give the limit
+where the function has under- or overflowed, 0 or ±∞ as Debye's expansion says, where SciPy gives
+NaN, and NaN nearer the turning point. An infinite or zero shape makes the inverse distribution
+functions NaN, as in SciPy, except `chdtri` at the ends 0 and 1. `mathieu_even_coef` raises
+`ValueError` where SciPy's count of coefficients would pass 2²⁴; SciPy tries to allocate them.
+
+`jvp`, `yvp`, `ivp` and `kvp` give ±∞ or NaN where the derivative is within 2ⁿ of the largest
+`f64` though it fits, since a term of their sum overflows first: from n = 180 at v = 1.5 and
+x = 2.5, where the derivative is about 1e258, and from n = 140 at x = 0.5. SciPy gives the same.
+An order or parameter whose fraction an `f64` cannot hold, past 2⁵² or so, is the nearest `f64`,
+and the result is that number's: `poch(0.5, -1e19)` is ∞, `struve(-1e19, -1.5)` −0.0 and
+`lpmv(4611686018427387904, -3.0, 1.0)` 0.0.
 
 ## The functions, by page
 
@@ -151,7 +158,7 @@ for those working on the library. A panic inside a function names the file it is
 | `special_ndtri` | `ndtri` and the three rational functions it is made of |
 | `special_bessel_jy` | `j0`, `j1`, `jn`, `y0`, `y1` and `yn` |
 | `special_bessel_ik` | `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` and `kn` |
-| `special_bessel_far` | `hankel_ik`, I and K far beyond the order, and `far_order_jy` and `far_order_ik`, J, Y, I and K at an order past 2²⁴ from Debye's exponents |
+| `special_bessel_far` | `hankel_ik`, I and K far beyond the order, and `far_order_jy` and `far_order_ik`, J, Y, I and K at an order past 2²⁴ from Debye's exponents, and `first_term`, `series_factor` and `second_overflows`, the series of J and I where Y and K overflow |
 | `special_bessel_steed` | `bessel_jy` and `bessel_ik`, the methods behind the functions of real order: Temme and Steed's, the power series and Hankel's expansions |
 | `special_bessel_real` | `jv`, `yv`, `iv`, `kv`, `jve`, `yve`, `ive`, `kve`, `jvp`, `yvp`, `ivp` and `kvp`, and the overloads of a complex argument |
 | `special_bessel_complex` | I e^−w and K eʷ of a complex w in the right half plane, the method behind the complex Bessel functions |
