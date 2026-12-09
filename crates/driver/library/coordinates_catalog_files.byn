@@ -87,9 +87,9 @@ def _floats(values: Array[f64, 1], valid: Array[u8, 1]) -> CatalogColumn:
     return CatalogColumn([], numbers, True)
 
 
-def _text(texts: list[str]) -> CatalogColumn:
-    """A column of text."""
-    return CatalogColumn(texts.copy(), Array.zeros(0), False)
+def _text(texts: Owned[list[str]]) -> CatalogColumn:
+    """A column of text, which keeps `texts` rather than a copy."""
+    return CatalogColumn(texts, Array.zeros(0), False)
 
 
 def _delimited(
@@ -164,7 +164,7 @@ def _fixed(
                 end = width
             cell = line[start:end].strip() if start < end else ""
             columns[column].append(cell)
-    return [_text(texts) for texts in columns]
+    return [_text(texts.copy()) for texts in columns]
 
 
 def _parquet(path: str, names: list[str]) -> Raises[list[CatalogColumn], OSError | ValueError]:

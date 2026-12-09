@@ -129,7 +129,8 @@ class _Read(Struct):
 
     ready: bool  # whether the file has been read
     index: dict[str, int]  # each name's key, from `catalog_key`, to its row
-    columns: list[CatalogColumn]  # the mapped columns, in the order `_wanted` lists them
+    columns: list[CatalogColumn]  # the columns read, each once, then an empty one
+    places: list[int]  # for each column `_wanted` lists, where `columns` holds it
 
 
 def _wanted(catalog: Catalog) -> list[str]:
@@ -175,51 +176,54 @@ def _read(catalog: Catalog) -> Raises[_Read, OSError | ValueError]:
     fixed = len(catalog.col_starts) > 0
     format = catalog_format(catalog.path, catalog.format, fixed)
     bounds = (catalog.col_names.copy(), catalog.col_starts.copy(), catalog.col_ends.copy())
-    read = catalog_columns(catalog.path, format, catalog.hdu, named, bounds)
-    columns: list[CatalogColumn] = []
+    columns = catalog_columns(catalog.path, format, catalog.hdu, named, bounds)
+    # Each wanted column is found where `columns` holds it, a column the map leaves "" at the
+    # empty column added last, so no column of the file is copied.
+    places: list[int] = []
     for column in wanted:
-        at = -1
+        at = len(named)
         for spot in range(len(named)):
-            if column != "" and named[spot] == column and at < 0:
+            if column != "" and named[spot] == column and at == len(named):
                 at = spot
-        if at >= 0:
-            text = read[at].text.copy()
-            columns.append(CatalogColumn(text, read[at].numbers.copy(), read[at].numeric))
-        else:
-            columns.append(CatalogColumn([], Array.zeros(0), True))
+        places.append(at)
+    columns.append(CatalogColumn([], Array.zeros(0), True))
     index: dict[str, int] = {}
     for position in range(len(catalog.names)):
-        cells = _texts(columns[position])
-        for row in range(len(cells)):
-            for part in _split(cells[row], catalog.separator):
-                name = part.copy()
-                if position == 0 and catalog.prefix != "":
-                    name = catalog.prefix + " " + part
-                key = catalog_key(name)
-                if key != "" and key not in index:
-                    index[key] = row
-    return _Read(True, index, columns)
+        place = places[position]
+        for row in range(_rows(columns[place])):
+            cell = _cell(columns[place], row)
+            if catalog.separator == "":
+                _index(index, catalog, position, cell.strip(), row)
+            else:
+                for part in cell.split(catalog.separator):
+                    _index(index, catalog, position, part.strip(), row)
+    return _Read(True, index, columns, places)
 
 
-def _texts(column: CatalogColumn) -> list[str]:
-    """The cells of a name column as text: a column of floats is written as Python writes
-    each, a whole number without `.0`."""
+def _index(
+    index: InOut[dict[str, int]], catalog: Catalog, position: int, name: str, row: int
+):
+    """Puts `name`, from `row` of the name column `position` of `catalog`, in `index`, with
+    the catalog's prefix when it is the first name column, unless a row before has it."""
+    if position == 0 and catalog.prefix != "":
+        key = catalog_key(catalog.prefix + " " + name)
+    else:
+        key = catalog_key(name)
+    if key != "" and key not in index:
+        index[key] = row
+
+
+def _rows(column: CatalogColumn) -> int:
+    """How many rows `column` holds."""
     if len(column.text) > 0 or not column.numeric:
-        return column.text.copy()
-    texts: list[str] = []
-    for value in column.numbers:
-        if isnan(value):
-            texts.append("")
-        elif value == float(int(value)):
-            texts.append(f"{int(value)}")
-        else:
-            texts.append(f"{value}")
-    return texts
+        return len(column.text)
+    return len(column.numbers)
 
 
 def _cell(column: CatalogColumn, row: int) -> str:
-    """The cell in `row` of a name column as text, as `_texts` writes each cell; one cell is
-    read, so a lookup costs the same however long the catalog is."""
+    """The cell in `row` of a name column as text: a float written as Python writes it, a
+    whole number without `.0`. One cell is read, so a lookup costs the same however long the
+    catalog is."""
     if len(column.text) > 0 or not column.numeric:
         return column.text[row].copy()
     value = column.numbers[row]
@@ -228,13 +232,6 @@ def _cell(column: CatalogColumn, row: int) -> str:
     if value == float(int(value)):
         return f"{int(value)}"
     return f"{value}"
-
-
-def _split(cell: str, separator: str) -> list[str]:
-    """The names a name cell holds: the cell, or its parts between `separator`s."""
-    if separator == "":
-        return [cell.strip()]
-    return [part.strip() for part in cell.split(separator)]
 
 
 def _value(column: CatalogColumn, row: int, what: str) -> Raises[f64 | None, ValueError]:
@@ -265,20 +262,20 @@ def _entry(catalog: Catalog, read: _Read, row: int) -> Raises[CatalogEntry, Valu
     """The entry for `row` of `catalog`, whose file `read` holds."""
     first = len(catalog.names)
     where = f"{catalog.path}, row {row + 1}"
-    name = _cell(read.columns[0], row)
+    name = _cell(read.columns[read.places[0]], row)
     if catalog.prefix != "":
         name = catalog.prefix + " " + name
     ra = 0.0
     dec = 0.0
     try:
-        ra = _angle(read.columns[first], row, catalog.ra_unit, "right ascension")
-        dec = _angle(read.columns[first + 1], row, catalog.dec_unit, "declination")
+        ra = _angle(read.columns[read.places[first]], row, catalog.ra_unit, "right ascension")
+        dec = _angle(read.columns[read.places[first + 1]], row, catalog.dec_unit, "declination")
     except ValueError as error:
         raise ValueError(f"{where}: {error.message}")
     if isnan(ra) or isnan(dec):
         raise ValueError(f"{where}: '{name}' has no position")
     try:
-        epoch = _value(read.columns[first + 7], row, "epoch")
+        epoch = _value(read.columns[read.places[first + 7]], row, "epoch")
         if epoch is None:
             epoch = catalog.epoch
         return CatalogEntry(
@@ -286,11 +283,11 @@ def _entry(catalog: Catalog, read: _Read, row: int) -> Raises[CatalogEntry, Valu
             name,
             ra,
             dec,
-            _value(read.columns[first + 2], row, "proper motion"),
-            _value(read.columns[first + 3], row, "proper motion"),
-            _value(read.columns[first + 4], row, "parallax"),
-            _value(read.columns[first + 5], row, "distance"),
-            _value(read.columns[first + 6], row, "radial velocity"),
+            _value(read.columns[read.places[first + 2]], row, "proper motion"),
+            _value(read.columns[read.places[first + 3]], row, "proper motion"),
+            _value(read.columns[read.places[first + 4]], row, "parallax"),
+            _value(read.columns[read.places[first + 5]], row, "distance"),
+            _value(read.columns[read.places[first + 6]], row, "radial velocity"),
             epoch,
         )
     except ValueError as error:
@@ -314,7 +311,7 @@ class Catalogs(Struct):
     def add(self: InOut[Self], catalog: Owned[Catalog]):
         """Adds `catalog`, searched after those added before it. Its file is not read yet."""
         self._catalogs.append(catalog)
-        self._read.append(_Read(False, {}, []))
+        self._read.append(_Read(False, {}, [], []))
 
     def add_openngc(self: InOut[Self], path: str):
         """Adds the OpenNGC extract at `path`, the `openngc.tsv` of the repository's
@@ -328,7 +325,7 @@ class Catalogs(Struct):
         )
         if self._last >= 0:
             self._catalogs[self._last] = catalog
-            self._read[self._last] = _Read(False, {}, [])
+            self._read[self._last] = _Read(False, {}, [], [])
             return
         self._last = len(self._catalogs)
         self.add(catalog)

@@ -17,23 +17,34 @@ def catalog_key(name: str) -> str:
     dropped, and the leading zeros of its last run of digits dropped, one digit always kept,
     so `"NGC 0224"` and `"ngc224"` give `"NGC224"`. The same rule is applied to the names a
     catalog holds and to the name asked for, so two names match when they read the same to a
-    person."""
-    plain = ""
-    for c in name.upper():
-        if c != " " and c != "\t":
-            plain = plain + c
-    end = len(plain)
-    while end > 0 and not (plain[end - 1] >= "0" and plain[end - 1] <= "9"):
+    person.
+
+    The digits are found in the name's UTF-8 bytes, where a digit is one byte and no byte of
+    another character looks like one, so the key costs a few passes over the bytes and one
+    new text, which matters when a catalog of millions of names is indexed."""
+    plain = name.upper()
+    if " " in plain:
+        plain = plain.replace(" ", "")
+    if "\t" in plain:
+        plain = plain.replace("\t", "")
+    data = plain.encode()
+    end = len(data)
+    while end > 0 and not (data[end - 1] >= u8(48) and data[end - 1] <= u8(57)):
         end -= 1
     start = end
-    while start > 0 and plain[start - 1] >= "0" and plain[start - 1] <= "9":
+    while start > 0 and data[start - 1] >= u8(48) and data[start - 1] <= u8(57):
         start -= 1
     first = start
-    while first < end - 1 and plain[first] == "0":
+    while first < end - 1 and data[first] == u8(48):
         first += 1
     if first == start:
         return plain
-    return plain[:start] + plain[first:]
+    kept = Array.concatenate([data[:start], data[first:]])
+    try:
+        return kept.decode()
+    except ValueError:
+        # Only ASCII zeros were taken out of valid UTF-8, so the bytes still decode.
+        return plain
 
 
 def _number(text: str, what: str) -> Raises[float, ValueError]:
