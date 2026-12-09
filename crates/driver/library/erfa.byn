@@ -61,3 +61,13 @@ from erfa_precession import obl80 as obl80, pfw06 as pfw06, pmat06 as pmat06, pn
 from erfa_rotation import bpn2xy as bpn2xy, c2i06a as c2i06a, c2ixys as c2ixys, c2tcio as c2tcio
 from erfa_rotation import eors as eors, era00 as era00, gmst06 as gmst06, gst06 as gst06
 from erfa_rotation import gst06a as gst06a, pom00 as pom00, s06 as s06, sp00 as sp00
+from erfa_astrometry import Astrom as Astrom, ab as ab, ae2hd as ae2hd, apcg as apcg
+from erfa_astrometry import apci as apci, apci13 as apci13, apco as apco, apco13 as apco13
+from erfa_astrometry import apcs as apcs, apio as apio, atciqz as atciqz, aticq as aticq
+from erfa_astrometry import ld as ld, ldsun as ldsun, pvtob as pvtob, refco as refco
+from erfa_observed import atioq as atioq, atoiq as atoiq
+from erfa_stars import pmpx as pmpx, pmsafe as pmsafe, pvstar as pvstar, starpm as starpm
+from erfa_stars import starpv as starpv
+from erfa_ephemeris import epv00 as epv00, moon98 as moon98
+from erfa_geodetic import eform as eform, gc2gd as gc2gd, gc2gde as gc2gde, gd2gc as gd2gc
+from erfa_geodetic import gd2gce as gd2gce

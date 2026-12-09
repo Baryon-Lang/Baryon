@@ -73,3 +73,20 @@ fn rotation_routines_pass_erfa_tests() {
     )
     .unwrap();
 }
+
+/// Astrometry: aberration, light deflection, refraction, the `Astrom` context builders and the
+/// ICRS to observed and back transformations.
+#[test]
+fn astrometry_routines_pass_erfa_tests() {
+    passes(
+        "erfa-astrometry",
+        include_str!("../fixtures/erfa/astrometry.byn"),
+    )
+    .unwrap();
+}
+
+/// Star catalog motion, the Earth and Moon ephemerides and the geodetic conversions.
+#[test]
+fn star_ephemeris_and_geodetic_routines_pass_erfa_tests() {
+    passes("erfa-stars", include_str!("../fixtures/erfa/stars.byn")).unwrap();
+}

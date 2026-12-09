@@ -1,0 +1,184 @@
+"""ERFA's geodetic routines (roadmap 3.31.1): reference ellipsoids, and conversions between
+geocentric Cartesian coordinates and geodetic longitude, latitude and height.
+
+Lengths are in metres, angles in radians, longitudes east positive. `gc2gde` uses Fukushima's
+(2006) method, accurate to well under a millimetre anywhere on Earth.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+
+Copyright (C) 2013-2023, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+The full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan, atan2, cos, fabs, sin, sqrt
+
+from erfa_common import DPI, ErfaError, GRS80, Vec3, WGS72, WGS84, failure
+from erfa_vector import zp
+
+
+def eform_status(n: int) -> tuple[int, f64, f64]:
+    """`eraEform` with its status: `(status, a, f)`; the status is −1 for an unknown `n`."""
+    if n == WGS84:
+        return (0, 6378137.0, 1.0 / 298.257223563)
+    if n == GRS80:
+        return (0, 6378137.0, 1.0 / 298.257222101)
+    if n == WGS72:
+        return (0, 6378135.0, 1.0 / 298.26)
+    return (-1, 0.0, 0.0)
+
+
+def eform(n: int) -> Raises[tuple[f64, f64], ErfaError]:
+    """The equatorial radius in metres and the flattening of reference ellipsoid `n`, as
+    `eraEform`: `(a, f)`. `n` is `WGS84` (1), `GRS80` (2) or `WGS72` (3).
+
+    # Errors
+
+    `ErfaError` for any other `n`.
+
+    ```python
+    from erfa import WGS84, eform
+
+    a, f = eform(WGS84)
+    print(a, 1.0 / f)  # 6378137.0 298.257223563
+    ```
+    """
+    status, a, f = eform_status(n)
+    if status != 0:
+        raise failure("eform", "illegal identifier (Note 3)")
+    return (a, f)
+
+
+def gc2gde_status(a: f64, f: f64, xyz: Vec3) -> tuple[int, f64, f64, f64]:
+    """`eraGc2gde` with its status: `(status, elong, phi, height)`; the status is −1 for a
+    flattening outside 0 to 1 and −2 for a radius that is not positive."""
+    if f < 0.0 or f >= 1.0:
+        return (-1, 0.0, 0.0, 0.0)
+    if a <= 0.0:
+        return (-2, 0.0, 0.0, 0.0)
+    aeps2 = a * a * 1e-32
+    e2 = (2.0 - f) * f
+    e4t = e2 * e2 * 1.5
+    ec2 = 1.0 - e2
+    if ec2 <= 0.0:
+        return (-1, 0.0, 0.0, 0.0)
+    ec = sqrt(ec2)
+    b = a * ec
+    x, y, z = xyz
+    p2 = x * x + y * y
+    elong = atan2(y, x) if p2 > 0.0 else 0.0
+    absz = fabs(z)
+    phi = DPI / 2.0
+    height = absz - b
+    if p2 > aeps2:
+        p = sqrt(p2)
+        s0 = absz / a
+        pn = p / a
+        zc = ec * s0
+        c0 = ec * pn
+        c02 = c0 * c0
+        c03 = c02 * c0
+        s02 = s0 * s0
+        s03 = s02 * s0
+        a02 = c02 + s02
+        a0 = sqrt(a02)
+        a03 = a02 * a0
+        d0 = zc * a03 + e2 * s03
+        f0 = pn * a03 - e2 * c03
+        b0 = e4t * s02 * c02 * pn * (a0 - ec)
+        s1 = d0 * f0 - b0 * s0
+        cc = ec * (f0 * f0 - b0 * c0)
+        phi = atan(s1 / cc)
+        s12 = s1 * s1
+        cc2 = cc * cc
+        height = (p * cc + absz * s1 - a * sqrt(ec2 * s12 + cc2)) / sqrt(s12 + cc2)
+    if z < 0.0:
+        phi = -phi
+    return (0, elong, phi, height)
+
+
+def gc2gde(a: f64, f: f64, xyz: Vec3) -> Raises[tuple[f64, f64, f64], ErfaError]:
+    """Geodetic coordinates `(elong, phi, height)` of the geocentric position `xyz` on the
+    ellipsoid of equatorial radius `a` and flattening `f`, as `eraGc2gde`.
+
+    # Errors
+
+    `ErfaError` for a flattening outside 0 to 1 or a radius that is not positive.
+    """
+    status, elong, phi, height = gc2gde_status(a, f, xyz)
+    if status == -1:
+        raise failure("gc2gde", "illegal f")
+    if status == -2:
+        raise failure("gc2gde", "illegal a")
+    return (elong, phi, height)
+
+
+def gc2gd(n: int, xyz: Vec3) -> Raises[tuple[f64, f64, f64], ErfaError]:
+    """Geodetic coordinates `(elong, phi, height)` of the geocentric position `xyz`, in metres,
+    on reference ellipsoid `n`, as `eraGc2gd`.
+
+    # Errors
+
+    `ErfaError` for an unknown ellipsoid.
+
+    ```python
+    from erfa import WGS84, Vec3, gc2gd
+
+    elong, phi, height = gc2gd(WGS84, Vec3(2e6, 3e6, 5.244e6))
+    print(height)  # 331.4172461426059
+    ```
+    """
+    status, a, f = eform_status(n)
+    if status != 0:
+        raise failure("gc2gd", "illegal identifier (Note 3)")
+    result, elong, phi, height = gc2gde_status(a, f, xyz)
+    if result < 0:
+        raise failure("gc2gd", "internal error (Note 3)")
+    return (elong, phi, height)
+
+
+def gd2gce_status(a: f64, f: f64, elong: f64, phi: f64, height: f64) -> tuple[int, Vec3]:
+    """`eraGd2gce` with its status: `(status, xyz)`; the status is −1 for an ellipsoid and
+    latitude that give no position."""
+    sp = sin(phi)
+    cp = cos(phi)
+    w = 1.0 - f
+    w = w * w
+    d = cp * cp + w * sp * sp
+    if d <= 0.0:
+        return (-1, zp())
+    ac = a / sqrt(d)
+    polar = w * ac
+    r = (ac + height) * cp
+    return (0, Vec3(r * cos(elong), r * sin(elong), (polar + height) * sp))
+
+
+def gd2gce(a: f64, f: f64, elong: f64, phi: f64, height: f64) -> Raises[Vec3, ErfaError]:
+    """The geocentric position, in the unit of `a`, of geodetic longitude `elong`, latitude
+    `phi` and height `height` on the ellipsoid of equatorial radius `a` and flattening `f`, as
+    `eraGd2gce`.
+
+    # Errors
+
+    `ErfaError` for an ellipsoid and latitude that give no position.
+    """
+    status, xyz = gd2gce_status(a, f, elong, phi, height)
+    if status != 0:
+        raise failure("gd2gce", "illegal case (Note 4)Notes:")
+    return xyz
+
+
+def gd2gc(n: int, elong: f64, phi: f64, height: f64) -> Raises[Vec3, ErfaError]:
+    """The geocentric position, in metres, of geodetic longitude `elong`, latitude `phi` and
+    height `height` on reference ellipsoid `n`, as `eraGd2gc`.
+
+    # Errors
+
+    `ErfaError` for an unknown ellipsoid, or an ellipsoid and latitude that give no position.
+    """
+    status, a, f = eform_status(n)
+    if status != 0:
+        raise failure("gd2gc", "illegal identifier (Note 3)")
+    result, xyz = gd2gce_status(a, f, elong, phi, height)
+    if result != 0:
+        raise failure("gd2gc", "illegal case (Note 3)")
+    return xyz

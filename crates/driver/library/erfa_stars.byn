@@ -1,0 +1,236 @@
+"""ERFA's star catalog routines (roadmap 3.31.1): a star's position and space motion as a
+pv-vector and back, its motion from one epoch to another, and the proper-motion and parallax
+correction of astrometry.
+
+A star is given by its right ascension and declination (radians), proper motions in RA and
+Dec (radians a Julian year; the RA rate is dRA/dt, not cos Dec dRA/dt), parallax (arcseconds)
+and radial velocity (km/s, positive receding). Its pv-vector is in au and au a day. The
+conversions take the light time into account, so a star's catalog and space motions differ by
+the relativistic Doppler factor, as Klioner (2003) gives it.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+
+Copyright (C) 2013-2023, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+The full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, fabs, sin, sqrt
+
+from erfa_common import AULT, DAS2R, DAU, DAYSEC, DC, DJM, DJY, DR2AS, ErfaError, PV, Vec3
+from erfa_common import failure
+from erfa_vector import anp, pdp, pm, pmp, pn, ppp, pv2s, pv_from, pv_position, pv_velocity
+from erfa_vector import pvu, s2pv, seps, sxp, zp
+
+
+def starpv_status(ra: f64, dec: f64, pmr: f64, pmd: f64, px: f64, rv: f64) -> tuple[int, PV]:
+    """`eraStarpv` with its status: `(status, pv)`. The status adds 1 when the parallax was
+    too small and 10⁻⁷ arcsecond was used, 2 when the speed was over half that of light and
+    the velocity was set to zero, and 4 when the iteration did not converge."""
+    if px >= 1e-7:
+        w = px
+        iwarn = 0
+    else:
+        w = 1e-7
+        iwarn = 1
+    r = DR2AS / w
+    rd = DAYSEC * rv * 1e3 / DAU
+    rad = pmr / DJY
+    decd = pmd / DJY
+    pv = s2pv(ra, dec, r, rad, decd, rd)
+    position = pv_position(pv)
+    velocity = pv_velocity(pv)
+    if pm(velocity) / DC > 0.5:
+        velocity = zp()
+        iwarn += 2
+    _, pu = pn(position)
+    vsr = pdp(pu, velocity)
+    usr = sxp(vsr, pu)
+    ust = pmp(velocity, usr)
+    vst = pm(ust)
+    betsr = vsr / DC
+    betst = vst / DC
+    bett = betst
+    betr = betsr
+    d = 0.0
+    delta = 0.0
+    odd = 0.0
+    oddel = 0.0
+    od = 0.0
+    odel = 0.0
+    i = 0
+    while i < 100:
+        d = 1.0 + betr
+        w = betr * betr + bett * bett
+        delta = -w / (sqrt(1.0 - w) + 1.0)
+        betr = d * betsr + delta
+        bett = d * betst
+        if i > 0:
+            dd = fabs(d - od)
+            ddel = fabs(delta - odel)
+            if i > 1 and dd >= odd and ddel >= oddel:
+                break
+            odd = dd
+            oddel = ddel
+        od = d
+        odel = delta
+        i += 1
+    if i >= 100:
+        iwarn += 4
+    ut = sxp(d, ust)
+    ur = sxp(DC * (d * betsr + delta), pu)
+    return (iwarn, pv_from(position, ppp(ur, ut)))
+
+
+def starpv(ra: f64, dec: f64, pmr: f64, pmd: f64, px: f64, rv: f64) -> PV:
+    """A star's position and velocity as a pv-vector, in au and au a day, from its catalog
+    coordinates, as `eraStarpv`. A parallax under 10⁻⁷ arcsecond is taken as 10⁻⁷, and a speed
+    over half that of light as zero, where `pyerfa` warns.
+
+    ```python
+    from erfa import starpv
+
+    pv = starpv(0.01686756, -1.093989828, -1.78323516e-5, 2.336024047e-6, 0.74723, -21.6)
+    print(pv[0, 0])  # 126668.59127..., au
+    ```
+    """
+    _, pv = starpv_status(ra, dec, pmr, pmd, px, rv)
+    return pv
+
+
+def pvstar_status(pv: PV) -> tuple[int, f64, f64, f64, f64, f64, f64]:
+    """`eraPvstar` with its status: `(status, ra, dec, pmr, pmd, px, rv)`. The status is −1
+    for a speed at or above that of light and −2 for a position at the origin."""
+    r, pu = pn(pv_position(pv))
+    velocity = pv_velocity(pv)
+    vr = pdp(pu, velocity)
+    ur = sxp(vr, pu)
+    ut = pmp(velocity, ur)
+    vt = pm(ut)
+    bett = vt / DC
+    betr = vr / DC
+    d = 1.0 + betr
+    w = betr * betr + bett * bett
+    if d == 0.0 or w > 1.0:
+        return (-1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    delta = -w / (sqrt(1.0 - w) + 1.0)
+    ust = sxp(1.0 / d, ut)
+    usr = sxp(DC * (betr - delta) / d, pu)
+    a, dec, r, rad, decd, rd = pv2s(pv_from(pv_position(pv), ppp(usr, ust)))
+    if r == 0.0:
+        return (-2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    return (0, anp(a), dec, rad * DJY, decd * DJY, DR2AS / r, 1e-3 * rd * DAU / DAYSEC)
+
+
+def pvstar(pv: PV) -> Raises[tuple[f64, f64, f64, f64, f64, f64], ErfaError]:
+    """A star's catalog coordinates `(ra, dec, pmr, pmd, px, rv)` from its pv-vector, as
+    `eraPvstar`: the inverse of `starpv`.
+
+    # Errors
+
+    `ErfaError` for a speed at or above that of light, or a position at the origin.
+    """
+    status, ra, dec, pmr, pmd, px, rv = pvstar_status(pv)
+    if status == -1:
+        raise failure("pvstar", "superluminal speed (Note 5)")
+    if status == -2:
+        raise failure("pvstar", "null position vector")
+    return (ra, dec, pmr, pmd, px, rv)
+
+
+def _starpm(
+    ra1: f64, dec1: f64, pmr1: f64, pmd1: f64, px1: f64, rv1: f64,
+    ep1a: f64, ep1b: f64, ep2a: f64, ep2b: f64,
+) -> tuple[int, f64, f64, f64, f64, f64, f64]:
+    """`eraStarpm` with its status: `(status, ra2, dec2, pmr2, pmd2, px2, rv2)`. The status is
+    `starpv_status`'s warnings, or −1 when the motion cannot be applied."""
+    j1, pv1 = starpv_status(ra1, dec1, pmr1, pmd1, px1, rv1)
+    tl1 = pm(pv_position(pv1)) / DC
+    dt = (ep2a - ep1a) + (ep2b - ep1b)
+    pv = pvu(dt + tl1, pv1)
+    position = pv_position(pv)
+    velocity = pv_velocity(pv)
+    r2 = pdp(position, position)
+    rdv = pdp(position, velocity)
+    v2 = pdp(velocity, velocity)
+    c2mv2 = DC * DC - v2
+    if c2mv2 <= 0.0:
+        return (-1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    tl2 = (-rdv + sqrt(rdv * rdv + c2mv2 * r2)) / c2mv2
+    pv2 = pvu(dt + (tl1 - tl2), pv1)
+    j2, ra2, dec2, pmr2, pmd2, px2, rv2 = pvstar_status(pv2)
+    return (j1 if j2 == 0 else -1, ra2, dec2, pmr2, pmd2, px2, rv2)
+
+
+def starpm(
+    ra1: f64, dec1: f64, pmr1: f64, pmd1: f64, px1: f64, rv1: f64,
+    ep1a: f64, ep1b: f64, ep2a: f64, ep2b: f64,
+) -> Raises[tuple[f64, f64, f64, f64, f64, f64], ErfaError]:
+    """A star's catalog coordinates moved from the TDB epoch `ep1a + ep1b` to `ep2a + ep2b`,
+    two-part Julian dates, as `eraStarpm`: `(ra2, dec2, pmr2, pmd2, px2, rv2)`, in straight-line
+    motion with the light time taken into account. The warnings of `starpv` are not reported.
+
+    # Errors
+
+    `ErfaError` when the motion cannot be applied, which ERFA calls a system error.
+    """
+    status, ra2, dec2, pmr2, pmd2, px2, rv2 = _starpm(
+        ra1, dec1, pmr1, pmd1, px1, rv1, ep1a, ep1b, ep2a, ep2b
+    )
+    if status < 0:
+        raise failure("starpm", "system error (should not occur)")
+    return (ra2, dec2, pmr2, pmd2, px2, rv2)
+
+
+def pmsafe(
+    ra1: f64, dec1: f64, pmr1: f64, pmd1: f64, px1: f64, rv1: f64,
+    ep1a: f64, ep1b: f64, ep2a: f64, ep2b: f64,
+) -> Raises[tuple[f64, f64, f64, f64, f64, f64], ErfaError]:
+    """`starpm` made safe for stars with a small or missing parallax, as `eraPmsafe`: the
+    parallax is raised to at least 326 times the proper motion in one year, and to at least
+    5 × 10⁻⁷ arcsecond, so the space motion stays below 1% of the speed of light. AstroPy's
+    `SkyCoord.apply_space_motion` calls this.
+
+    # Errors
+
+    `ErfaError` when the motion cannot be applied, which ERFA calls a system error.
+    """
+    proper = seps(ra1, dec1, ra1 + pmr1, dec1 + pmd1) * 326.0
+    px1a = px1
+    if px1a < proper:
+        px1a = proper
+    if px1a < 5e-7:
+        px1a = 5e-7
+    status, ra2, dec2, pmr2, pmd2, px2, rv2 = _starpm(
+        ra1, dec1, pmr1, pmd1, px1a, rv1, ep1a, ep1b, ep2a, ep2b
+    )
+    if status < 0:
+        raise failure("pmsafe", "system error (should not occur)")
+    return (ra2, dec2, pmr2, pmd2, px2, rv2)
+
+
+def pmpx(
+    rc: f64, dc: f64, pr: f64, pd: f64, px: f64, rv: f64, pmt: f64, pob: Vec3
+) -> Vec3:
+    """The direction to a star, as a unit vector in the BCRS, with proper motion and parallax
+    applied, as `eraPmpx`: catalog coordinates `rc`, `dc`, proper motions `pr`, `pd` (radians a
+    year), parallax `px` (arcseconds) and radial velocity `rv` (km/s), `pmt` Julian years after
+    the catalog epoch, seen from `pob`, the observer's barycentric position in au."""
+    vf = DAYSEC * DJM / DAU
+    aulty = AULT / DAYSEC / DJY
+    sr = sin(rc)
+    cr = cos(rc)
+    sd = sin(dc)
+    cd = cos(dc)
+    x = cr * cd
+    y = sr * cd
+    z = sd
+    p = Vec3(x, y, z)
+    dt = pmt + pdp(p, pob) * aulty
+    pxr = px * DAS2R
+    w = vf * rv * pxr
+    pdz = pd * z
+    motion = Vec3(-pr * y - pdz * cr + w * x, pr * x - pdz * sr + w * y, pd * cd + w * z)
+    for i in range(3):
+        p[i] += dt * motion[i] - pxr * pob[i]
+    _, pco = pn(p)
+    return pco
