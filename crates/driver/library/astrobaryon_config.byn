@@ -1,0 +1,292 @@
+"""AstroBaryon's settings file, read for the modules that take their defaults from it (roadmap
+4.2.13.1).
+
+It is internal to the standard library: `iers` and `coordinates` read it, and a program cannot
+import it. A program that never asks for configured defaults never reads the file, and nothing
+read is kept between calls: each call that wants the file's settings reads it again, as
+decision 0080 has `from_name` do, so no state is global (CONTRIBUTING rule 1).
+
+The file is INI text, the form AstroPy's own `astropy.cfg` takes, with AstroPy's section and key
+names where AstroPy has the setting (the chief designer, 2026-12-08):
+
+    [utils.iers.iers]
+    iers_file = /data/iers/finals2000A.all
+    iers_degraded_accuracy = error
+
+    [coordinates]
+    openngc = /data/catalogs/openngc.csv
+
+    [coordinates.catalogs.hipparcos]
+    path = /data/catalogs/hip_main.fits
+    names = HIP
+    prefix = HIP
+    ra = RAICRS
+    dec = DEICRS
+    epoch = 1991.25
+
+It is the file the environment variable `BARYON_ASTROBARYON_CONFIG` names, or else
+`astrobaryon.cfg` in `$XDG_CONFIG_HOME/baryon/`, or else in `~/.config/baryon/`. When there is no
+file, every setting has its default.
+"""
+
+import os
+from pathlib import Path
+
+# The names below are functions, not `Final` constants, since constants of text are not lowered
+# yet.
+
+
+def config_variable() -> str:
+    """The environment variable that names the settings file, in place of the usual folder."""
+    return "BARYON_ASTROBARYON_CONFIG"
+
+
+def iers_section() -> str:
+    """The section of the Earth orientation settings, AstroPy's name for it."""
+    return "utils.iers.iers"
+
+
+def catalog_section() -> str:
+    """What a catalog section's title starts with; the rest is the catalog's label."""
+    return "coordinates.catalogs."
+
+
+def coordinates_section() -> str:
+    """The section of the settings for every catalog, such as where the OpenNGC extract is."""
+    return "coordinates"
+
+
+class ConfigSection(Struct):
+    """One section of the settings file: its title and its settings, in the order written."""
+
+    path: str  # the file it was read from, for messages
+    name: str  # the title between the brackets, such as `utils.iers.iers`
+    line: int  # the line of its title, counted from 1
+    keys: list[str]  # each setting's key
+    values: list[str]  # each setting's value, without spaces around it or quotes
+    lines: list[int]  # the line of each setting, counted from 1
+
+
+def config_path() -> str | None:
+    """The settings file's path, if a file is there: the one `BARYON_ASTROBARYON_CONFIG` names
+    (which must exist), else `astrobaryon.cfg` in `$XDG_CONFIG_HOME/baryon/` or
+    `~/.config/baryon/`, or `None` when neither folder has one."""
+    named = os.getenv(config_variable())
+    if named is not None and named != "":
+        return named
+    folder = os.getenv("XDG_CONFIG_HOME")
+    if folder is None or folder == "":
+        home = os.getenv("HOME")
+        if home is None or home == "":
+            return None
+        folder = home + "/.config"
+    candidate = Path(folder) / "baryon" / "astrobaryon.cfg"
+    if candidate.is_file():
+        return str(candidate)
+    return None
+
+
+def read_config() -> Raises[list[ConfigSection], OSError | ValueError]:
+    """Every section of the settings file, in the order written, or none when there is no
+    file. Raises `OSError` when the file cannot be read, such as one
+    `BARYON_ASTROBARYON_CONFIG` names that is not there, and `ValueError`, naming the file and
+    line, for a line that is not a section, a setting or a comment, a section or key Baryon
+    does not read, or one written twice."""
+    found = config_path()
+    if found is None:
+        return []
+    return parse_config(found, Path(found).read_text())
+
+
+def parse_config(path: str, text: str) -> Raises[list[ConfigSection], ValueError]:
+    """The sections of the settings `text`, read from the file `path`, which only names it in
+    messages; `read_config` says what is checked."""
+    sections: list[ConfigSection] = []
+    number = 0
+    for raw in text.split("\n"):
+        number += 1
+        line = raw.strip()
+        if line == "" or line.startswith("#") or line.startswith(";"):
+            continue
+        if line.startswith("["):
+            if not line.endswith("]") or line.startswith("[["):
+                raise ValueError(f"{path}, line {number}: a section is written `[name]`")
+            name = line[1 : len(line) - 1].strip()
+            _check_section(path, number, name, sections)
+            sections.append(ConfigSection(path.copy(), name, number, [], [], []))
+            continue
+        equals = line.find("=")
+        if equals < 1:
+            raise ValueError(f"{path}, line {number}: expected `key = value`, found `{line}`")
+        key = line[:equals].strip()
+        if len(sections) == 0:
+            raise ValueError(f"{path}, line {number}: `{key}` comes before any section")
+        last = len(sections) - 1
+        _check_key(sections[last], number, key)
+        sections[last].keys.append(key)
+        sections[last].values.append(_value(line[equals + 1 :].strip()))
+        sections[last].lines.append(number)
+    return sections
+
+
+def _value(text: str) -> str:
+    """A setting's value as written after `=`: without the quotes around it, if it has them,
+    and without a comment after it, which starts with ` #` outside quotes."""
+    if len(text) >= 2 and (text.startswith('"') or text.startswith("'")):
+        quote = text[:1]
+        end = text[1:].find(quote)
+        if end >= 0:
+            return text[1 : end + 1]
+    comment = text.find(" #")
+    if comment >= 0:
+        return text[:comment].rstrip()
+    return text.copy()
+
+
+def _iers_keys() -> list[str]:
+    """The keys of `[utils.iers.iers]` that Baryon reads."""
+    return ["iers_file", "iers_degraded_accuracy"]
+
+
+def _catalog_keys() -> list[str]:
+    """The keys of a catalog section: the keywords of `coordinates.Catalog` (decision 0080)."""
+    return [
+        "path", "format", "names", "prefix", "separator", "ra", "dec", "ra_unit", "dec_unit",
+        "pm_ra_cosdec", "pm_dec", "parallax", "distance", "radial_velocity", "epoch",
+        "epoch_column", "hdu", "col_names", "col_starts", "col_ends",
+    ]
+
+
+def _check_section(
+    path: str, number: int, name: str, sections: list[ConfigSection]
+) -> Raises[None, ValueError]:
+    """Raise unless `name` is a section Baryon reads that `sections` does not hold yet."""
+    catalog = name.startswith(catalog_section()) and len(name) > len(catalog_section())
+    if name != iers_section() and name != coordinates_section() and not catalog:
+        raise ValueError(
+            f"{path}, line {number}: Baryon does not read the section [{name}]; it reads"
+            + f" [{iers_section()}], [{coordinates_section()}] and one [{catalog_section()}<label>]"
+            + " for each catalog"
+        )
+    for section in sections:
+        if section.name == name:
+            raise ValueError(
+                f"{path}, line {number}: [{name}] is written twice, first on line {section.line}"
+            )
+    return None
+
+
+def _check_key(section: ConfigSection, number: int, key: str) -> Raises[None, ValueError]:
+    """Raise unless `key` is a setting of `section` it does not hold yet."""
+    known = _catalog_keys()
+    if section.name == iers_section():
+        known = _iers_keys()
+    elif section.name == coordinates_section():
+        known = ["openngc"]
+    if key not in known:
+        raise ValueError(
+            f"{section.path}, line {number}: [{section.name}] has no setting `{key}`; its"
+            + f" settings are {', '.join(known)}"
+        )
+    for i in range(len(section.keys)):
+        if section.keys[i] == key:
+            raise ValueError(
+                f"{section.path}, line {number}: `{key}` is set twice in [{section.name}], first"
+                + f" on line {section.lines[i]}"
+            )
+    return None
+
+
+def config_section(sections: list[ConfigSection], name: str) -> int:
+    """The position in `sections` of the section titled `name`, or -1."""
+    for i in range(len(sections)):
+        if sections[i].name == name:
+            return i
+    return -1
+
+
+def config_catalogs(sections: list[ConfigSection]) -> list[int]:
+    """The positions in `sections` of the catalog sections, in the order written, which is the
+    order they are searched."""
+    found: list[int] = []
+    for i in range(len(sections)):
+        if sections[i].name.startswith(catalog_section()):
+            found.append(i)
+    return found
+
+
+def config_label(section: ConfigSection) -> str:
+    """A catalog section's label: its title after `coordinates.catalogs.`."""
+    return section.name[len(catalog_section()) :]
+
+
+def config_has(section: ConfigSection, key: str) -> bool:
+    """Whether `section` sets `key`."""
+    return key in section.keys
+
+
+def config_text(section: ConfigSection, key: str, default: str) -> str:
+    """The value of `key` in `section`, or `default` when it is not set or set to nothing."""
+    for i in range(len(section.keys)):
+        if section.keys[i] == key and section.values[i] != "":
+            return section.values[i].copy()
+    return default.copy()
+
+
+def config_list(section: ConfigSection, key: str) -> list[str]:
+    """The value of `key` in `section` as a list: its parts between commas, without the spaces
+    around them; empty when it is not set."""
+    items: list[str] = []
+    text = config_text(section, key, "")
+    if text == "":
+        return items
+    for part in text.split(","):
+        items.append(part.strip())
+    return items
+
+
+def config_float(section: ConfigSection, key: str) -> Raises[f64 | None, ValueError]:
+    """The value of `key` in `section` as a number, or `None` when it is not set or set to
+    nothing. Raises `ValueError` naming the file, line and key when it is not a number."""
+    for i in range(len(section.keys)):
+        if section.keys[i] == key and section.values[i] != "":
+            try:
+                return float(section.values[i])
+            except ValueError:
+                raise _not_a(section, i, "a number")
+    return None
+
+
+def config_int(section: ConfigSection, key: str, default: int) -> Raises[int, ValueError]:
+    """The value of `key` in `section` as a whole number, or `default` when it is not set or
+    set to nothing. Raises `ValueError` naming the file, line and key when it is not one."""
+    for i in range(len(section.keys)):
+        if section.keys[i] == key and section.values[i] != "":
+            try:
+                return int(section.values[i])
+            except ValueError:
+                raise _not_a(section, i, "a whole number")
+    return default
+
+
+def config_ints(section: ConfigSection, key: str) -> Raises[list[int], ValueError]:
+    """The value of `key` in `section` as a list of whole numbers between commas; empty when
+    it is not set or set to nothing. Raises `ValueError` naming the file, line and key for a
+    part that is not one."""
+    numbers: list[int] = []
+    for i in range(len(section.keys)):
+        if section.keys[i] == key and section.values[i] != "":
+            for part in section.values[i].split(","):
+                try:
+                    numbers.append(int(part.strip()))
+                except ValueError:
+                    raise _not_a(section, i, "a list of whole numbers")
+    return numbers
+
+
+def _not_a(section: ConfigSection, i: int, what: str) -> ValueError:
+    """The error for the setting at `i` of `section`, whose value is not `what`."""
+    return ValueError(
+        f"{section.path}, line {section.lines[i]}: `{section.keys[i]}` in [{section.name}] is"
+        + f" `{section.values[i]}`, which is not {what}"
+    )

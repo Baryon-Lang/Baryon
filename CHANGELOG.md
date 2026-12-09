@@ -14,6 +14,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   the last bit, and an error for a time past the table's end that the setting
   `iers_degraded_accuracy = "ignore"` turns off
   ([Earth orientation data](docs/reference/earth-orientation.md), roadmap 4.2.2.1).
+- Added: AstroBaryon's settings file, `astrobaryon.cfg` in `~/.config/baryon/` or the file
+  `BARYON_ASTROBARYON_CONFIG` names, in AstroPy's INI form: `iers_file` and
+  `iers_degraded_accuracy` for `iers.earth_orientation_table()`, and one section per star catalog
+  ([AstroBaryon's settings file](docs/reference/astrobaryon-settings.md), roadmap 4.2.13.1).
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).

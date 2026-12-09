@@ -149,8 +149,9 @@ def main() -> Raises[None, OSError | ValueError]:
     let outside = |mjd: &str| {
         format!(
             "the time MJD {mjd} is outside the Earth orientation table, which covers 2026-11-16 \
-             to 2026-12-26 (finals2000A-slice.all). Read a newer finals2000A file with \
-             IERS_A.read(path), from https://maia.usno.navy.mil/ser7/finals2000A.all, or set \
+             to 2026-12-26 (finals2000A-slice.all). Read a newer finals2000A file, from \
+             https://maia.usno.navy.mil/ser7/finals2000A.all, with IERS_A.read(path) or as \
+             iers_file in [utils.iers.iers] of the settings file, or set \
              iers_degraded_accuracy = \"ignore\" to use the table's end values with reduced \
              accuracy."
         )
