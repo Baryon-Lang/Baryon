@@ -1,5 +1,5 @@
-"""ERFA's tests of `s00`, `s00a`, `s00b`, `s06a`, `xys00a`, `xys00b`, `xys06a`, `c2i00a`, `c2i00b`,
-`c2ibpn`, `c2ixy`, `eo06a`, `fane03` (roadmap 3.31.2), for `erfa`.
+"""ERFA's tests of `s00`, `s00a`, `s00b`, `s06a`, `xys00a`, `xys00b`, `xy06`, `xys06a`, `c2i00a`,
+`c2i00b`, `c2ibpn`, `c2ixy`, `eo06a`, `fane03` (roadmap 3.31.2), for `erfa`.
 
 Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
 expected values and tolerances, translated by `generate_tranche_two.py`. A check that fails
@@ -7,7 +7,7 @@ prints a line, as `t_erfa_c.c` does; `main` prints `done` at the end.
 """
 
 from erfa import ErfaError, c2i00a, c2i00b, c2ibpn, c2ixy, eo06a, fane03, ir, s00, s00a, s00b, s06a
-from erfa import xys00a, xys00b, xys06a
+from erfa import xy06, xys00a, xys00b, xys06a
 
 from check import viv, vvd
 
@@ -46,6 +46,12 @@ def t_xys00b() -> Raises[None, ErfaError]:
     vvd(x, 0.5791301929950208873e-3, 1e-14, "eraXys00b", "x")
     vvd(y, 0.4020553681373720832e-4, 1e-15, "eraXys00b", "y")
     vvd(s, -0.1220027377285083189e-7, 1e-18, "eraXys00b", "s")
+
+
+def t_xy06() -> Raises[None, ErfaError]:
+    x, y = xy06(2400000.5, 53736.0)
+    vvd(x, 0.5791308486706010975e-3, 1e-15, "eraXy06", "x")
+    vvd(y, 0.4020579816732958141e-4, 1e-16, "eraXy06", "y")
 
 
 def t_xys06a() -> Raises[None, ErfaError]:
@@ -135,6 +141,7 @@ def main() -> Raises[None, ErfaError]:
     t_s06a()
     t_xys00a()
     t_xys00b()
+    t_xy06()
     t_xys06a()
     t_c2i00a()
     t_c2i00b()

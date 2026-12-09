@@ -68,7 +68,8 @@ fn iau_2006_models_pass_erfa_tests() {
     .unwrap();
 }
 
-/// The CIO locator, the CIP coordinates with s, and the celestial-to-intermediate matrices.
+/// The CIO locator, the CIP coordinates with s and from the series (`xy06`), and the
+/// celestial-to-intermediate matrices.
 #[test]
 fn cio_based_routines_pass_erfa_tests() {
     passes("erfa-cio", include_str!("../fixtures/erfa/cio.byn")).unwrap();

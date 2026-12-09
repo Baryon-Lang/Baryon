@@ -179,6 +179,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_terrestrial.byn`](crates/driver/library/erfa_terrestrial.byn) | The celestial-to-terrestrial matrices `c2t00a`, `c2t00b`, `c2t06a`, `c2txy`, `c2teqx` and `c2tpe` (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_time.byn`](crates/driver/library/erfa_time.byn) | The time-scale routines and `dtdb` |
 | [`crates/driver/library/erfa_vector.byn`](crates/driver/library/erfa_vector.byn) | The vector and matrix routines |
+| [`crates/driver/library/erfa_xy06.byn`](crates/driver/library/erfa_xy06.byn) | `xy06` with its polynomials and frequency pointers (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_xy06_amplitudes.byn`](crates/driver/library/erfa_xy06_amplitudes.byn) | `xy06`'s 4755 amplitudes (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_xy06_frequencies.byn`](crates/driver/library/erfa_xy06_frequencies.byn) | `xy06`'s 1309 luni-solar and planetary frequencies (roadmap 3.31.2) |
 | [`crates/driver/tests/fixtures/erfa/`](crates/driver/tests/fixtures/erfa/) | The tests of `t_erfa_c.c`, translated |
 
 ## Apache parquet-testing

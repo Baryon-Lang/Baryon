@@ -322,6 +322,7 @@ the two origins. UT1 dates give the Earth's rotation and TT dates the precession
 | `s00(date1, date2, x, y)` | The CIO locator s of IAU 2000 for CIP coordinates `x`, `y` | `eraS00` |
 | `s00a`, `s00b`, `s06a` `(date1, date2)` | s with X and Y from IAU 2000A, 2000B or 2006/2000A | `eraS00a`, `eraS00b`, `eraS06a` |
 | `xys00a`, `xys00b`, `xys06a` `(date1, date2)` | `(x, y, s)`: the CIP coordinates and s together | `eraXys00a`, `eraXys00b`, `eraXys06a` |
+| `xy06(date1, date2)` | `(x, y)`: the IAU 2006/2000A CIP coordinates summed from the series of 1309 frequencies, without the angles; within about 1 microarcsecond of `xys06a`'s, but do not mix the two in one program | `eraXy06` |
 | `c2ixy(date1, date2, x, y)` | The celestial-to-intermediate matrix (GCRS to CIRS) of given CIP coordinates, s from `s00` | `eraC2ixy` |
 | `c2ibpn(date1, date2, rbpn)` | The same from a bias-precession-nutation matrix | `eraC2ibpn` |
 | `c2i00a`, `c2i00b` `(date1, date2)` | The same with IAU 2000A or 2000B | `eraC2i00a`, `eraC2i00b` |
