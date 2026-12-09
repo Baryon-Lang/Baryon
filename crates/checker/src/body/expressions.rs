@@ -238,10 +238,15 @@ impl<'db> Body<'db> {
             (Some(Kind::Function), Declaration::Function(signature))
                 if signature.type_parameters.is_empty() =>
             {
-                let parameters = signature.parameters.iter().map(|p| p.ty).collect();
+                // The modes are part of the type (decision 0077), so `eat(s: Owned[str])` is a
+                // `Callable[[Owned[str]], i64]` and matches no `Callable[[str], i64]`.
                 let callable = Type::new(
                     self.db,
-                    types::borrowing_callable(parameters, signature.returns),
+                    TypeKind::Callable {
+                        parameters: signature.parameters.iter().map(|p| p.ty).collect(),
+                        modes: signature.parameters.iter().map(|p| p.mode).collect(),
+                        returns: signature.returns,
+                    },
                 );
                 Type::new(self.db, TypeKind::Function { item, callable })
             }

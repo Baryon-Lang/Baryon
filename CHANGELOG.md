@@ -48,6 +48,14 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: `case A(...) as a:` on a union binds `a` as an `A`, and reading a field from a union no
   `match` narrowed is a compile error. Found by Neon's bug scan
   ([Unions](docs/reference/structs.md#unions-of-structs), roadmap 1.9.195).
+- Changed: a `Callable` writes its parameters' modes as a `def` does,
+  `Callable[[InOut[list[i64]], i64], i64]` or `Callable[[Owned[str]], i64]`, and a function fits
+  only a `Callable` whose modes match. A call through it moves an `Owned` argument and checks an
+  `InOut` one as a direct call does. Before, a function with an `InOut` or `Owned` parameter
+  passed as a `Callable` was called as if every argument were borrowed, which could free memory
+  twice or change a value through a read-only borrow; such a program is now a compile error that
+  shows the mode to write ([decision 0077](docs/decisions/0077-callable-modes.md), roadmap
+  1.9.158).
 - Fixed: a struct that holds itself through a `list`, a `dict` or a `T | None`, such as a tree
   or a linked list, now builds, prints and is freed; `baryon build` overflowed the compiler's
   stack on one. A struct that holds itself by value is now an error at the class
