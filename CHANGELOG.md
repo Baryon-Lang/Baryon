@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a dict argument fixes the type parameters in its parameter's type, so
+  `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
+  what `V` is from its arguments" (roadmap 1.9.278).
 - Fixed: `T | None` where a call fixes `T` to an optional, as `some(n)` with `n: i64 | None`
   for `def some[T](x: Owned[T]) -> T | None`, is reported as not built yet. It held two levels
   of `None`, so a `None` inside failed `is None`, `== None` and `case None` while printing as

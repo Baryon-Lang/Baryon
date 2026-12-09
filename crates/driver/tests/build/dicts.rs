@@ -200,6 +200,40 @@ def main():
     assert_eq!(status, Some(0));
 }
 
+/// A dict argument fixes the type parameters in its parameter's key and value types, as a
+/// list argument fixes its element's (issue #976): `size(counts)` for
+/// `def size[V](d: dict[str, V])` could not be called.
+#[test]
+fn a_dict_argument_fixes_a_type_parameter() {
+    let program = r#"
+def size[V](d: dict[str, V]) -> i64:
+    return len(d)
+
+
+def values_of[V: Copy](d: dict[i64, V]) -> list[V]:
+    out: list[V] = []
+    for v in d.values():
+        out.append(v)
+    return out
+
+
+def lookup[V: Copy](d: dict[str, V], key: str, default: V) -> V:
+    return d.get(key, default)
+
+
+def main():
+    counts = {"a": 1, "b": 2}
+    names = {"x": "ex", "y": "why"}
+    print(size(counts), size(names))
+    print(values_of({1: 1.5, 2: 2.5}), values_of({3: True}))
+    print(lookup(counts, "b", 0), lookup(counts, "z", -1))
+"#;
+    let (printed, status, report) = run("dict-type-argument", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!(printed, "2 2\n[1.5, 2.5] [True]\n2 -1\n");
+    assert_eq!(status, Some(0));
+}
+
 /// The 0.3.0 operations (roadmap 1.13.14): `setdefault`, `update`, `clear` and `del d[k]`,
 /// dict comprehensions with one and two clauses and a condition, a comprehension whose key is
 /// read again by its value, and loops and list comprehensions that borrow `list` values.
