@@ -4,7 +4,7 @@
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, floor, inf, log, log1p, pow
+from math import exp, floor, inf, isinf, log, log1p, pow
 from special_common import is_integer
 
 
@@ -129,3 +129,16 @@ def far_reflection(n: int, x: f64, mirrored: f64) -> f64:
     if d > 0.0:
         return -inf
     return inf
+
+
+def left_of_zero(n: int, x: f64) -> f64:
+    """ψ⁽ⁿ⁾(x) for an order `n` from 1 and an `x` between −1e-100 and 0: next to the pole at 0
+    only its own term counts, n!/|x|ⁿ⁺¹, above 0 from the left for every n; the rest is below
+    1e-200 of it. The cotangent of the reflection is infinite at a subnormal x, and its
+    polynomial then 0 · ∞ (roadmap 1.9.296)."""
+    value = -1.0 / x
+    for k in range(1, n + 1):
+        value *= -float(k) / x
+        if isinf(value):
+            break
+    return value
