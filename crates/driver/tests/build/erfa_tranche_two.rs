@@ -41,7 +41,11 @@ fn long_term_precession_passes_erfa_tests() {
 /// The catalogue frames: Galactic coordinates, FK4 and FK5, and FK5 against Hipparcos.
 #[test]
 fn catalogue_frames_pass_erfa_tests() {
-    passes("erfa-catalogues", include_str!("../fixtures/erfa/catalogs.byn")).unwrap();
+    passes(
+        "erfa-catalogues",
+        include_str!("../fixtures/erfa/catalogs.byn"),
+    )
+    .unwrap();
 }
 
 /// The pv-vector, spherical, position-angle and rotation-vector helpers that tranche 1 leaves
