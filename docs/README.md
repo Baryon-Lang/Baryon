@@ -13,26 +13,33 @@ says where a newcomer, a Python programmer, and a NumPy, pandas or SciPy user sh
 [Install Baryon](guide/install.md) comes first: numbered steps for macOS and Linux, from a
 download or from source, a first program to prove the install, and troubleshooting.
 
-How to code in Baryon is taught by eight guide pages, read in order. CI runs every step of each
+How to code in Baryon is taught by eleven guide pages, read in order. CI runs every step of each
 as written, so every program in them builds and prints what the page shows.
 
 1. The [beginner's guide](guide/README.md) runs a first program, lets the compiler catch a
    mistake, simulates a mass on a spring and tests it.
 2. [A tour of the language](guide/language-tour.md) covers values, strings and collections,
    structs, enums and unions, generics and traits, who owns a value, errors and modules.
-3. [Arrays and numbers](guide/arrays-and-numbers.md) covers `Array`, parallel and vector loops,
+3. [How strict the compiler is](guide/compiler-checks.md) shows the errors a Python habit meets
+   first, each message as the compiler prints it with the fix: types, `None`, every path, errors,
+   classes and modules, and features not built yet.
+4. [Ownership errors and how to fix them](guide/ownership-rules.md) does the same for moves,
+   read-only parameters, one change at a time, functions as arguments and parallel loops.
+5. [What is checked when a program runs](guide/runtime-checks.md) lists the checks that wait for
+   values, index bounds and integer overflow among them, and what a panic prints.
+6. [Arrays and numbers](guide/arrays-and-numbers.md) covers `Array`, parallel and vector loops,
    `math`, exact sums, random numbers, `linalg`, `fft` and `stats`.
-4. [Coming from NumPy](guide/numpy.md) puts NumPy code beside the Baryon that does the same,
+7. [Coming from NumPy](guide/numpy.md) puts NumPy code beside the Baryon that does the same,
    and lists what NumPy does that Baryon does not do yet, with what to write instead.
-5. [Data, files and plots](guide/data-files-and-plots.md) covers `DataFrame`, files and paths,
+8. [Data, files and plots](guide/data-files-and-plots.md) covers `DataFrame`, files and paths,
    text tables and `.npy`, NetCDF, HDF5 and FITS, compression, and plots with `byplot`.
-6. [A worked analysis with DataFrame](guide/dataframes.md) writes one pandas analysis again in
+9. [A worked analysis with DataFrame](guide/dataframes.md) writes one pandas analysis again in
    Baryon, CSV files and missing values included, and times `DataFrame` against pandas and
    Polars.
-7. [Special functions](guide/special-functions.md) covers `scipy.special`'s functions in
-   Baryon, what changes when a program moves from SciPy, and how fast they run.
-8. [Integration](guide/integration.md) covers `scipy.integrate` in Baryon: `quad`, the fixed
-   rules and `solve_ivp`, what changes when a program moves from SciPy, and how fast it runs.
+10. [Special functions](guide/special-functions.md) covers `scipy.special`'s functions in
+    Baryon, what changes when a program moves from SciPy, and how fast they run.
+11. [Integration](guide/integration.md) covers `scipy.integrate` in Baryon: `quad`, the fixed
+    rules and `solve_ivp`, what changes when a program moves from SciPy, and how fast it runs.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.
@@ -74,6 +81,9 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`design/language-design-plan.md`](design/language-design-plan.md) | Goals, language design, compiler architecture, roadmap and open questions |
 | [`design/astrobaryon-roadmap.md`](design/astrobaryon-roadmap.md) | AstroBaryon, the astronomy library: scope, build order, prerequisite libraries, and the documentation each piece ships with, including the transition guide from AstroPy |
 | [`design/astrobaryon-0.5.0-plan.md`](design/astrobaryon-0.5.0-plan.md) | AstroBaryon's 0.5.0 prototype: what a user can do with it, its rows in build order, the data it carries, offline name lookup with any catalog, and the questions open for the chief designer |
+| [`design/photutils-roadmap.md`](design/photutils-roadmap.md) | Photutils remade in Baryon: what it covers, the base-library slices it needs first, its rows in build order, validation against Photutils 3.1.1, and a Photutils program side by side with its Baryon version |
+| [`design/image-editing-roadmap.md`](design/image-editing-roadmap.md) | GIMP remade in Baryon (row 4.8): the image library and the editor, the clean-recreation licence rule, rows in build order, validation against GIMP's output, and how the library reads in code |
+| [`design/pixinsight-roadmap.md`](design/pixinsight-roadmap.md) | PixInsight remade in Baryon: the published method behind each process, the clean-room rules, what it needs from the Photutils, GIMP, graphics and GPU rows, its library and application rows in build order, validation, and a stacking session as a Baryon program |
 
 ## Integrating a crate
 

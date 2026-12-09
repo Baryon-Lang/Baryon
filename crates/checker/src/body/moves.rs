@@ -34,6 +34,8 @@ impl<'db> Body<'db> {
     /// Whether a value of `ty` moves when it is used as a value, rather than being copied.
     pub(super) fn moves(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
+            // `*Ts` may stand for a `str` or a list, and a generic body is checked once, with the
+            // pack unbound, so its values move, as an unbounded `T`'s do (issue #926).
             TypeKind::Str
             | TypeKind::TextArray
             | TypeKind::OptionalArray(_)
@@ -41,19 +43,29 @@ impl<'db> Body<'db> {
             | TypeKind::Dict { .. }
             | TypeKind::Array { .. }
             | TypeKind::DataFrame { .. }
-            | TypeKind::Standard(_) => true,
+            | TypeKind::Standard(_)
+            | TypeKind::Unpacked(_) => true,
+            TypeKind::Primitive(_)
+            | TypeKind::None
+            | TypeKind::Enum(_)
+            | TypeKind::Fixed { .. }
+            | TypeKind::Callable { .. }
+            | TypeKind::Function { .. }
+            | TypeKind::Unknown => false,
             // A union of `Copy` members is `Copy`; otherwise it moves (decision 0032).
             TypeKind::Tuple(items) | TypeKind::Union(items) => {
                 items.iter().any(|&item| self.moves(item))
             }
             TypeKind::Optional(value) => self.moves(*value),
+            TypeKind::Fallible { value, errors } => {
+                self.moves(*value) || errors.iter().any(|&error| self.moves(error))
+            }
             TypeKind::Struct(_) => !crate::forms::is_copy(self.db, ty),
             // A bound that is not a trait has had its error; its values count as copies.
             TypeKind::Parameter { file, name } => !matches!(
                 crate::traits::written_bound(self.db, self.lowerer.package, *file, *name),
                 Some(Bound::Other | Bound::Trait(Trait::Copy | Trait::Number | Trait::Float))
             ),
-            _ => false,
         }
     }
 
@@ -234,6 +246,13 @@ impl<'db> Body<'db> {
                 let ty = self.typed.expressions.get(&Key(node)).copied();
                 let name =
                     ty.map_or_else(String::new, |ty| format!(" of `{}`", ty.display(self.db)));
+                if ty.is_some_and(|ty| self.holds_pack(ty)) {
+                    // `*Ts` names types known only per call, so no copy can be written.
+                    return format!(
+                        "a copy{name} is not built, as its types are known only at each call; \
+                         restructure so the value has one owner"
+                    );
+                }
                 format!(
                     "a copy{name} is not built yet, as `.copy()` on a struct is not; restructure \
                      so the value has one owner"
@@ -297,7 +316,17 @@ impl<'db> Body<'db> {
                 Some(crate::embed::Own::Method { .. })
             ),
             TypeKind::Union(_) => !self.moves(ty),
+            TypeKind::Unpacked(_) => false,
             _ => true,
+        }
+    }
+
+    /// Whether `ty` is or holds `*Ts`, as `tuple[f64, *Ts]` does.
+    fn holds_pack(&self, ty: Type<'db>) -> bool {
+        match ty.kind(self.db) {
+            TypeKind::Unpacked(_) => true,
+            TypeKind::Tuple(items) => items.iter().any(|&item| self.holds_pack(item)),
+            _ => false,
         }
     }
 

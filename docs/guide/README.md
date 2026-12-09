@@ -10,13 +10,16 @@ bug: please open an issue. The compiler is a prototype and does not build the wh
 [What builds today](../reference/status.md) lists what it does.
 
 Before you start, [Install Baryon](install.md) puts `baryon` on your machine in about five
-minutes. This guide is then the first of eight pages that together teach how to code in Baryon.
+minutes. This guide is then the first of eleven pages that together teach how to code in Baryon.
 Read them in order:
 
 | Page | What it teaches |
 | --- | --- |
 | Beginner's guide, this page | A first program, compiler errors, a physics program in modules, and tests |
 | [A tour of the language](language-tour.md) | Values, strings and collections; structs, enums and unions; generics and traits; who owns a value; errors; modules |
+| [How strict the compiler is](compiler-checks.md) | Every error a Python habit meets first, with its message and the fix: types, `None`, every path, errors, classes and modules, features not built yet |
+| [Ownership errors and how to fix them](ownership-rules.md) | Moves, read-only parameters, one change at a time, loop variables, functions as arguments and parallel loops, each error with its message and the fix |
+| [What is checked when a program runs](runtime-checks.md) | Index bounds, integer overflow and the other checks that wait for values, and what a panic prints |
 | [Arrays and numbers](arrays-and-numbers.md) | `Array`, parallel and vector loops, `math`, exact sums, random numbers, `linalg`, `fft` and `stats` |
 | [Coming from NumPy](numpy.md) | NumPy code beside the Baryon that does the same: making arrays, slicing, broadcasting, reductions, and what is not built yet |
 | [Data, files and plots](data-files-and-plots.md) | `DataFrame`, files and paths, text tables and `.npy`, NetCDF, HDF5 and FITS, compression, and plots with `byplot` |
@@ -419,6 +422,8 @@ It keeps watching until you stop it with `Ctrl-C`.
   language, a section at a time.
 - [Coding Baryon in VS Code](vscode.md) sets up the editor, with errors underlined as you type and
   tasks that run and test a package.
+- [How strict the compiler is](compiler-checks.md) shows the errors a Python habit meets first,
+  with each message and its fix.
 - [Differences from Python](../reference/differences-from-python.md) lists every place a Python
   programmer will be surprised, with the reason.
 - [Values and references](../reference/values-and-references.md) explains borrowing, `InOut`

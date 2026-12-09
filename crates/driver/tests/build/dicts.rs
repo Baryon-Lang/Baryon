@@ -150,6 +150,56 @@ def main():
     assert_eq!(status, Some(0));
 }
 
+/// An unpacking assignment and a `for` loop's target store into a dict entry as `d[k] = v`
+/// does: a new key is added and an existing one replaced, and a key that raises stops the
+/// statement (issue #933). The entry was read as a place, which panicked on a new key.
+#[test]
+fn unpacking_into_a_dict_entry_adds_the_key() {
+    let program = r#"
+class E(Exception):
+    what: str
+
+
+def name(k: i64) -> str:
+    return f"name{k}"
+
+
+def key(k: i64) -> Raises[str, E]:
+    if k > 2:
+        raise E(f"no key {k}")
+    return f"k{k}"
+
+
+def stores(k: i64) -> Raises[str, E]:
+    table = {"a": name(0)}
+    first = name(1)
+    first, table["b"] = name(2), name(3)
+    table["a"], first = name(4), name(5)
+    first, table[key(k)] = name(6), name(7)
+    counts = {"x": 1}
+    n = 0
+    n, counts["y"] = 2, 3
+    for n, counts["z"] in [(4, 5), (6, 7)]:
+        pass
+    return f"{first} {table} {n} {counts}"
+
+
+def main():
+    for k in [1, 5]:
+        try:
+            print(stores(k))
+        except E as error:
+            print(error.what)
+"#;
+    let (printed, status, report) = run("dict-unpacked-key", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!(
+        printed,
+        "name6 {'a': 'name4', 'b': 'name3', 'k1': 'name7'} 6 {'x': 1, 'y': 3, 'z': 7}\nno key 5\n"
+    );
+    assert_eq!(status, Some(0));
+}
+
 /// The 0.3.0 operations (roadmap 1.13.14): `setdefault`, `update`, `clear` and `del d[k]`,
 /// dict comprehensions with one and two clauses and a condition, a comprehension whose key is
 /// read again by its value, and loops and list comprehensions that borrow `list` values.

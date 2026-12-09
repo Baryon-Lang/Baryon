@@ -20,21 +20,30 @@ The lines, each a tag and fields separated by tabs, are these (the runtime write
 - `G`, a group's path, such as `/run1`, the root group `/` first;
 - `D`, a dataset's path, its type as NumPy names it (`<f4`) and its shape, the lengths
   separated by commas, empty for a scalar;
+- `S`, a soft link's path and the path it names, from the root, followed when a path through
+  it is looked up (`resolved` in `<std>/h5by_lines.byn`);
+- `L`, an external link's path and h5py's reason it cannot be opened;
 - `A`, the path of the object an attribute belongs to, its kind (`str`, `int`, `float`, or
   `other` for a type not read), its shape as a dataset's, its name, and its values, each after
   a tab.
 
-The objects come in h5py's order: each group's members by name, after the group.
+The objects come in h5py's order: each group's members by name, after the group. A `Group`
+or a `Dataset` keeps the path the program gave, as h5py names it, and its group's members and
+attributes are found at the path that one resolves to.
 """
 
 import zlib
 from h5by_lines import field as _field
+from h5by_lines import joined as _joined
+from h5by_lines import listed as _listed
 from h5by_lines import normal as _normal
 from h5by_lines import last_slash as _last_slash
 from h5by_lines import missing as _missing
 from h5by_lines import object_line as _line
 from h5by_lines import parent as _parent
+from h5by_lines import parts as _parts
 from h5by_lines import quoted as _quoted
+from h5by_lines import resolved as _resolved
 from h5by_lines import whole as _whole
 
 
@@ -101,6 +110,7 @@ def _open(lines: list[str], path: str, file: str) -> Raises[Dataset, KeyError]:
     line = _line(lines, path)
     if line.startswith("G\t"):
         raise _quoted(f"{path} is a group, not a dataset; give it the type h5by.Group")
+    found = _field(line, 1)
     spans = _field(line, 3)
     shape: list[int] = []
     size = 1
@@ -110,7 +120,7 @@ def _open(lines: list[str], path: str, file: str) -> Raises[Dataset, KeyError]:
             size *= _whole(span)
     ndim = len(shape)
     dtype = _field(line, 2)
-    return Dataset(path.copy(), shape, ndim, size, dtype, file.copy(), _attributes(lines, path))
+    return Dataset(path.copy(), shape, ndim, size, dtype, file.copy(), _attributes(lines, found))
 
 
 def _enter(lines: list[str], path: str) -> Raises[Group, KeyError]:
@@ -146,15 +156,25 @@ def _group_group(group: Group, name: str) -> Raises[Group, KeyError]:
     return _enter(group._lines, _normal(group.name, name))
 
 
+def _where(lines: list[str], path: str) -> str:
+    """The path the group at `path` resolves to through soft links, as `_resolved` finds it:
+    a `Group` is made only once its path resolves, so this finds it again."""
+    try:
+        return _resolved(lines, path)
+    except KeyError:
+        return path.copy()
+
+
 def _members(lines: list[str], path: str) -> list[str]:
     """The names of the members of the group at `path`, in name order, as h5py lists them,
-    dangling links (`L` lines) too: a file being written holds them in the order they were
-    made."""
+    soft and external links (`S` and `L` lines) too: a file being written holds them in the
+    order they were made."""
+    group = _where(lines, path)
     names: list[str] = []
     for line in lines:
-        if line.startswith("G\t") or line.startswith("D\t") or line.startswith("L\t"):
+        if line != "" and "GDSL".find(line[:1]) >= 0:
             member = _field(line, 1)
-            if member != "/" and _parent(member) == path:
+            if member != "/" and _parent(member) == group:
                 names.append(member[_last_slash(member) + 1 :].copy())
     return sorted(names)
 
@@ -170,13 +190,22 @@ def _group_keys(group: Group) -> list[str]:
 
 
 def _has(lines: list[str], path: str) -> bool:
-    """Whether the file that `lines` describe has an object or a link at `path`: h5py finds a
-    dangling link too."""
-    for line in lines:
-        if line.startswith("G\t") or line.startswith("D\t") or line.startswith("L\t"):
-            if _field(line, 1) == path:
-                return True
-    return False
+    """Whether the file that `lines` describe has an object or a link at `path`, through the
+    soft links on the way to its group: h5py finds a link that cannot be opened too. Costs one
+    lookup for each group on the way."""
+    if path == "":
+        return False
+    if path == "/":
+        return True
+    # Each group on the way is looked up on its own, with its own 16 soft links, as HDF5's
+    # `H5Lexists` looks them up, so a long path through many links may be `in` but not open.
+    group = "/"
+    for part in _parts(_parent(path)):
+        try:
+            group = _resolved(lines, _joined(group, part))
+        except KeyError:
+            return False
+    return _listed(lines, _joined(group, path[_last_slash(path) + 1 :].copy()), "GDSL")
 
 
 def _contains(file: File, name: str) -> bool:
@@ -252,6 +281,14 @@ def _attribute(lines: list[str], owner: str, name: str) -> Raises[str, KeyError]
         if line.startswith("A\t") and _field(line, 1) == owner and _field(line, 4) == name:
             return line.copy()
     raise _quoted(f"Unable to synchronously open attribute (can't locate attribute: '{name}')")
+
+
+def _owner(dataset: Dataset) -> str:
+    """The path that `dataset`'s attributes name as their owner: the path its name resolves to
+    through soft links, which `_open` kept them by."""
+    if len(dataset._attributes) > 0:
+        return _field(dataset._attributes[0], 1)
+    return dataset.name.copy()
 
 
 def _wrong(line: str, wanted: str) -> KeyError:
@@ -337,42 +374,42 @@ def _get_array(file: File, name: str) -> Raises[Array[f64, 1], KeyError]:
 
 def _group_get_str(group: Group, name: str) -> Raises[str, KeyError]:
     """`group.attrs[name]` where the context needs a `str`."""
-    return _text(_attribute(group._lines, group.name, name))
+    return _text(_attribute(group._lines, _where(group._lines, group.name), name))
 
 
 def _group_get_int(group: Group, name: str) -> Raises[int, KeyError]:
     """`group.attrs[name]` where the context needs an `int`."""
-    return _integer(_attribute(group._lines, group.name, name))
+    return _integer(_attribute(group._lines, _where(group._lines, group.name), name))
 
 
 def _group_get_float(group: Group, name: str) -> Raises[float, KeyError]:
     """`group.attrs[name]` where the context needs a `float`."""
-    return _real(_attribute(group._lines, group.name, name))
+    return _real(_attribute(group._lines, _where(group._lines, group.name), name))
 
 
 def _group_get_array(group: Group, name: str) -> Raises[Array[f64, 1], KeyError]:
     """`group.attrs[name]` where the context needs an `Array[f64, 1]`."""
-    return _reals(_attribute(group._lines, group.name, name))
+    return _reals(_attribute(group._lines, _where(group._lines, group.name), name))
 
 
 def _dataset_get_str(dataset: Dataset, name: str) -> Raises[str, KeyError]:
     """`dset.attrs[name]` where the context needs a `str`."""
-    return _text(_attribute(dataset._attributes, dataset.name, name))
+    return _text(_attribute(dataset._attributes, _owner(dataset), name))
 
 
 def _dataset_get_int(dataset: Dataset, name: str) -> Raises[int, KeyError]:
     """`dset.attrs[name]` where the context needs an `int`."""
-    return _integer(_attribute(dataset._attributes, dataset.name, name))
+    return _integer(_attribute(dataset._attributes, _owner(dataset), name))
 
 
 def _dataset_get_float(dataset: Dataset, name: str) -> Raises[float, KeyError]:
     """`dset.attrs[name]` where the context needs a `float`."""
-    return _real(_attribute(dataset._attributes, dataset.name, name))
+    return _real(_attribute(dataset._attributes, _owner(dataset), name))
 
 
 def _dataset_get_array(dataset: Dataset, name: str) -> Raises[Array[f64, 1], KeyError]:
     """`dset.attrs[name]` where the context needs an `Array[f64, 1]`."""
-    return _reals(_attribute(dataset._attributes, dataset.name, name))
+    return _reals(_attribute(dataset._attributes, _owner(dataset), name))
 
 
 def _names(lines: list[str], owner: str) -> list[str]:
@@ -392,12 +429,12 @@ def _attrs_keys(file: File) -> list[str]:
 
 def _group_attrs_keys(group: Group) -> list[str]:
     """`group.attrs.keys()`: the names of the group's attributes."""
-    return _names(group._lines, group.name)
+    return _names(group._lines, _where(group._lines, group.name))
 
 
 def _dataset_attrs_keys(dataset: Dataset) -> list[str]:
     """`dset.attrs.keys()`: the names of the dataset's attributes."""
-    return _names(dataset._attributes, dataset.name)
+    return _names(dataset._attributes, _owner(dataset))
 
 
 def _attrs_contains(file: File, name: str) -> bool:
@@ -412,7 +449,7 @@ def _attrs_lacks(file: File, name: str) -> bool:
 
 def _group_attrs_contains(group: Group, name: str) -> bool:
     """`name in group.attrs`: whether the group has the attribute `name`."""
-    return name in _names(group._lines, group.name)
+    return name in _names(group._lines, _where(group._lines, group.name))
 
 
 def _group_attrs_lacks(group: Group, name: str) -> bool:
@@ -422,7 +459,7 @@ def _group_attrs_lacks(group: Group, name: str) -> bool:
 
 def _dataset_attrs_contains(dataset: Dataset, name: str) -> bool:
     """`name in dset.attrs`: whether the dataset has the attribute `name`."""
-    return name in _names(dataset._attributes, dataset.name)
+    return name in _names(dataset._attributes, _owner(dataset))
 
 
 def _dataset_attrs_lacks(dataset: Dataset, name: str) -> bool:

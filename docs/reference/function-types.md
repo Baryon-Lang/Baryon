@@ -171,6 +171,8 @@ nothing at run time. The rules in version 0:
 - `*Ts` comes last, in the type parameter list, in `tuple[...]` and in a `Callable`'s parameters;
 - `Ts` alone, without `*`, is an error: it is a list of types, not one type;
 - a `tuple[*Ts]` parameter defaults only to `()`;
+- a `tuple[*Ts]` value moves, since `*Ts` may stand for a `str` or a list: a generic body that
+  keeps it twice is refused, as for an unbounded `T`, and no copy of it can be written;
 - `*` in a call unpacks a tuple, as the last argument, with no keyword arguments, into a call of
   a `Callable` parameter or local. A tuple of known length spreads the same way,
   `f(1.0, *t)` with `t: tuple[f64, f64]`. A list does not, since its length is not known when

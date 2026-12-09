@@ -387,3 +387,27 @@ def callable_changes():
     b = NEW2
     k(b)
     show(b)
+
+
+# site: variadic_args
+# A value in a `tuple[*Ts]` handed through a generic function to a callback and back out
+# through an `Owned` pack (issue #926): the pack moves, so each value is freed once.
+def variadic_args_show(x: ITEM):
+    show(x)
+
+
+def variadic_args_call[*Ts](f: Callable[[*Ts], None], args: tuple[*Ts]):
+    f(*args)
+
+
+def variadic_args_keep[*Ts](args: Owned[tuple[*Ts]]) -> tuple[*Ts]:
+    kept = args
+    return kept
+
+
+def variadic_args():
+    t = (NEW1,)
+    variadic_args_call(variadic_args_show, t)
+    u = variadic_args_keep(t)
+    show(u[0])
+    variadic_args_call(variadic_args_show, (NEW2,))

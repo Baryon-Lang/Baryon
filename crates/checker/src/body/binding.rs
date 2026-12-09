@@ -301,20 +301,11 @@ impl<'db> Body<'db> {
         else {
             return None;
         };
-        let named = |item: &types::Item<'db>| {
-            let file = item.file(self.db);
-            let text = file.source(self.db).text();
-            self.db
-                .parse(file)
-                .tree()
-                .text(item.name(self.db), text)
-                .to_owned()
-        };
         let name = self.tree.text(target, self.text);
         Some(format!(
             "`{name}` holds the function `{}`, so it cannot hold the function `{}`",
-            named(first),
-            named(second)
+            self.function_name(*first),
+            self.function_name(*second)
         ))
     }
 

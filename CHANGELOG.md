@@ -16,6 +16,29 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: `match` on a `str` is an error that names `match` on `str` and points at the case;
   the build stopped with a backend message that named neither
   ([What builds today](docs/reference/status.md)).
+- Fixed: an HDF5 dataset of more than 1,024 chunks written with `libver="latest"` reads; its
+  paged chunk index was refused as not read yet ([HDF5 files](docs/reference/hdf5-files.md),
+  roadmap 1.9.256).
+- Fixed: an HDF5 soft link is followed when a path through it is looked up, as HDF5 follows
+  it, not copied when the file opens. A soft link to a group now reaches the soft links inside
+  it whatever the names sort as, a path may pass through one soft link many times, a lookup
+  follows at most 16 soft links as HDF5 does, and a file of many soft links opens at once
+  where one of 38 was refused ([HDF5 files](docs/reference/hdf5-files.md#differences-from-h5py),
+  roadmap 1.9.253 and 1.9.255).
+- Fixed: a list, a conditional expression or an argument that would hold two different
+  functions of one signature names them in a note, as `sq` and `cube`; the message showed the
+  same `Callable` type twice (roadmap 1.9.250).
+- Fixed: an unpacking assignment or a `for` loop that stores into a dict entry, as
+  `first, table["b"] = a, b`, adds a new key as `table["b"] = b` does; it panicked with "key
+  'b' is not in the dict" (roadmap 1.9.252).
+- Fixed: an unpacking assignment whose target's index or key raises, as
+  `first, names[slot()] = a, b`, frees the values not yet stored; they leaked (roadmap 1.9.248).
+- Fixed: a `Copy` bound takes a tuple of copy types and an optional of one, such as
+  `dup((1, 2.5))` or `dup(maybe)` with `maybe: i64 | None`, as the reference lists them; it
+  refused both (roadmap 1.9.251).
+- Fixed: a value of `tuple[*Ts]`, such as the `args` of a generic callback runner, moves as
+  an unbounded `T` does. It counted as a copy, so a function that returned, kept or passed on
+  its `args` twice built and freed the same string twice (roadmap 1.9.247).
 - Fixed: `a.mean()` of an `i64` or `u64` array adds the elements as `f64`s, as NumPy does;
   it added them in 64 bits, which wrapped in a release build and panicked in a debug one for
   nanosecond timestamps ([Array methods](docs/reference/array-methods.md#means-and-variances),
