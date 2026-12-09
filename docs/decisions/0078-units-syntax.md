@@ -66,10 +66,12 @@ values in km, 4.7 in AU, 11.3 in pc, 13.1 in Mpc, 5.9 in degrees, 10.0 in arcsec
 validation data recorded from AstroPy would differ in the last digit, and `print` would show
 `4.999999999999999 km` for some values written as `5.0 * u.km`.
 
-Compile-time cost is an estimate until row 3.35 is built: each arithmetic operation on a
-quantity merges two short sorted lists of named units with rational exponents, about as costly
-as checking a call's argument types. Estimated well under one percent of checking time, and the
-same for every option below.
+Compile-time cost, measured on the arithmetic every option shares (`types::unit`, a release
+build on the same machine): reducing a product or quotient of two units to base units, or
+finding a conversion factor, takes 72 ns, so a program with 20,000 operations on quantities
+spends about 1.4 ms on it. Options 1, 2 and 4 also keep the named units of a type, which row
+3.35 adds; that part is an estimate until it is built, of the same order, since a type names
+two or three units.
 
 ## Options
 

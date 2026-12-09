@@ -23,6 +23,10 @@
 //!   read-only borrows (decision 0077).
 //! - [`Column`]: one column of a `DataFrame` type, with how a frame
 //!   [is stored](Type::frame_storage) (decision 0045).
+//! - [`Decomposed`], [`Dimension`], [`BaseUnit`] and [`Exponent`]: a physical unit reduced to
+//!   a scale times base units with rational powers, the arithmetic every spelling of units
+//!   needs to tell one kind of quantity from another and to convert between units of one kind
+//!   (decision 0059; the spelling is decision 0078, roadmap D.36).
 //! - [`Item`], [`Declaration`] and the [`TypeDb`] trait: what each definition declares in
 //!   types, which the type checker computes and later stages read.
 //!
@@ -70,6 +74,7 @@ mod recursion;
 mod shape;
 mod text_array;
 mod union;
+mod unit;
 
 pub use body::{Call, Callee, Key, TypedBody};
 pub use callable::{borrowing_callable, spliced_callable};
@@ -83,6 +88,7 @@ pub use primitive::{Complex, Float, Integer, Primitive};
 pub use recursion::holds_itself;
 pub use shape::Shape;
 pub use union::union;
+pub use unit::{BaseUnit, Decomposed, Dimension, Exponent, IncompatibleUnits};
 
 use database::File;
 use syntax::NodeId;
