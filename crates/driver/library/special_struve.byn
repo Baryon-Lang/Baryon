@@ -71,6 +71,12 @@ def _series(nu: f64, x: f64, sign: f64) -> tuple[f64, f64]:
     square = half * half
     first = 0
     if is_integer(nu + 1.5) and nu + 1.5 <= 0.0:
+        if nu + 1.5 < -9.0e18:
+            # The first term that is not 0 is past k = 2⁶³, which `int` cannot count (roadmap
+            # 1.9.237): (x/2)ᵏ/Γ(k + 3/2) there has underflowed for any x below 1e18.
+            if half < 1.0e18:
+                return 0.0, 0.0
+            return nan, nan
         first = int(-(nu + 1.5)) + 1
     k = float(first)
     term = _power(half, nu, 2.0 * k + 1.0, k + 1.5, k + 1.5)

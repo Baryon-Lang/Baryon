@@ -238,3 +238,25 @@ def main():
     )
     .unwrap();
 }
+
+/// The mean of `i64` and `u64` elements adds them as `f64`s, as `NumPy` does (roadmap
+/// 1.9.229). The sum was added in 64 bits, so six nanosecond timestamps of 2025 gave
+/// −1.3092573456182587e+18 in a release build and panicked on overflow in a debug build.
+#[test]
+fn the_mean_of_64_bit_integers_does_not_wrap() {
+    super::examples::prints(
+        "wide-mean",
+        "\
+def main():
+    stamps = Array([1765200000000000000, 1765200000000000000, 1765200000000000000])
+    print(stamps.mean())
+    big: Array[u64, 1] = Array.zeros(3, dtype=u64)
+    for i in range(3):
+        big[i] = u64(9000000000000000000)
+    print(big.mean())
+    print(stamps.reshape(1, 3).copy().mean())
+",
+        "1.7652e+18\n9e+18\n1.7652e+18\n",
+    )
+    .unwrap();
+}

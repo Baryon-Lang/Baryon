@@ -19,13 +19,23 @@ from special_bessel_hankel import (
     bessel_y_complex,
 )
 from special_bessel_steed import bessel_ik, bessel_jy
-from special_common import cospi, is_integer, is_odd, sinpi
-from special_gamma import gammasgn
+from special_common import cospi, half_power, is_integer, is_odd, sinpi
+from special_gamma import gamma, gammasgn, rgamma
 
 
 def _jy(v: f64, x: f64, derivative: bool) -> tuple[f64, f64]:
     """Jᵥ(x) and Yᵥ(x), or their derivatives when `derivative`, for a finite order `v` of
-    either sign and `x` above 0. The reflection formulas hold for the derivatives too."""
+    either sign and `x` above 0. The reflection formulas hold for the derivatives too. An
+    order below 1e-300 in size is taken as 0, which it equals to far below a ULP: Temme's
+    small-order terms divide by the order, which loses its bits once it is subnormal (roadmap
+    1.9.241)."""
+    if abs(v) < 1.0e-300:
+        v = 0.0
+    if x < 1.0e-300 and v > 0.05 and not derivative:
+        # The leading terms, whose next is (x/2)^{2v} of them, below 1e-26 here: at the least
+        # subnormal x, x/2 rounds to 0 inside Temme's series, which gave NaN (roadmap 1.9.242).
+        power = half_power(x, v)
+        return _first_term(v, x), -gamma(v) / pi / power
     j, y, j_slope, y_slope = bessel_jy(abs(v), x)
     if derivative:
         j = j_slope
@@ -50,6 +60,14 @@ def _at_zero(v: f64) -> f64:
     if v > 0.0 or is_integer(v):
         return 0.0
     return gammasgn(v + 1.0) * inf
+
+
+def _first_term(v: f64, x: f64) -> f64:
+    """Jᵥ(x) and Iᵥ(x) for an order from 0 up and x below 1e-100: (x/2)ᵛ/Γ(v + 1), the first
+    term of the series, whose next is x²/(4(v + 1)) of it, below 1e-200. Down here the second
+    kind, which `bessel_jy` and `bessel_ik` find alongside the first, overflows, and the first
+    came out as 0 · ∞ (roadmap 1.9.239)."""
+    return half_power(x, v) * rgamma(v + 1.0)
 
 
 def jv(v: f64, x: f64) -> f64:
@@ -79,6 +97,8 @@ def jv(v: f64, x: f64) -> f64:
         return _at_zero(v)
     if isinf(x):
         return 0.0
+    if v >= 0.0 and x < 1.0e-100:
+        return _first_term(v, x)
     j, y = _jy(v, x, False)
     return j
 
@@ -142,7 +162,13 @@ def yve(v: f64, x: f64) -> f64:
 
 def _ik(v: f64, x: f64, scaled: bool, derivative: bool) -> tuple[f64, f64]:
     """Iᵥ(x) and Kᵥ(x), or Iᵥ(x) e⁻ˣ and Kᵥ(x) eˣ when `scaled`, or their derivatives when
-    `derivative`, for a finite order `v` of either sign and `x` above 0."""
+    `derivative`, for a finite order `v` of either sign and `x` above 0. An order below 1e-300
+    in size is taken as 0, as in `_jy` (roadmap 1.9.241)."""
+    if abs(v) < 1.0e-300:
+        v = 0.0
+    if x < 1.0e-300 and v > 0.05 and not derivative:
+        # As in `_jy`; e^{∓x} is 1 here, so the scaled forms are the same.
+        return _first_term(v, x), 0.5 * gamma(v) / half_power(x, v)
     i, k, i_slope, k_slope = bessel_ik(abs(v), x, scaled)
     if derivative:
         i = i_slope
@@ -176,6 +202,9 @@ def _modified(v: f64, x: f64, scaled: bool) -> f64:
         if scaled:
             return 0.0
         return inf
+    if v >= 0.0 and x < 1.0e-100:
+        # As in `jv`; e⁻ˣ is 1 here, so the scaled form is the same.
+        return _first_term(v, x)
     i, k = _ik(v, x, scaled, False)
     return i
 

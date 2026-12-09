@@ -206,7 +206,9 @@ def ellipeinc(phi: f64, m: f64) -> f64:
         return inf
     if isinf(phi):
         return phi
-    if m == 0.0:
+    if m == 0.0 or abs(phi) < 1.0e-150:
+        # E(φ, m) = φ − m φ³/6 + ⋯: the correction is far below a ULP, and the Carlson forms'
+        # sin³φ underflowed to 0 at a subnormal φ (roadmap 1.9.242).
         return phi
     n, reduced = _reduce(phi)
     value = _incomplete_second(reduced, m)
