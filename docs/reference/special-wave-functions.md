@@ -52,9 +52,10 @@ the first of several that keeps its digits:
   most 0 (DLMF 13.2.7); for a at least 1, its integral 1/Γ(a) ∫₀^∞ t^{a−1} (1 + t)^{b−a−1}
   e^{−xt} dt (DLMF 13.4.4) by double-exponential quadrature centred on the integrand's peak, or,
   below x = 1e-8 with b from 1, where that peak is too far out for its nodes, by the trapezoidal
-  rule in log t, exact there since the integrand falls fast at both ends; for a whole b, the series with a logarithm (DLMF 13.2.9); otherwise two of Kummer's M
-  (DLMF 13.2.42); and last the same integral through x^{1−b} U(a − b + 1, 2 − b, x), or the
-  recurrence in a run down from two values by quadrature.
+  rule in log t, exact there since the integrand falls fast at both ends; for a whole b, the
+  series with a logarithm (DLMF 13.2.9); otherwise two of Kummer's M (DLMF 13.2.42); and last
+  the same integral through x^{1−b} U(a − b + 1, 2 − b, x), or the recurrence in a run down from
+  two values by quadrature.
 - F is the series of whichever of four equal forms cancels least: F itself, Euler's (1 − x)^{c−a−b}
   F(c − a, c − b; c; x), and Pfaff's two in x/(x − 1) (DLMF 15.8.1), in `f64` or double-double. The
   first that barely cancels is taken; below 0 Pfaff's are tried first. Near x = 1, and far below 0
