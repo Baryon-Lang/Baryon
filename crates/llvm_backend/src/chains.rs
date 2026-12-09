@@ -27,16 +27,16 @@
 //!         link = the first box that is not empty, else pop one, else stop
 //! ```
 //!
-//! An entry of the worklist is the pointer and a tag for its type, one of the types the boxes
-//! of the first value's type reach, so one loop drops every type of a chain. The worklist's
-//! first 32 entries are on the stack; past them it moves to the heap, grows by doubling, and is
-//! freed at the end, so a chain or a small tree allocates nothing for it. So any structure of boxes drops in constant stack: a
-//! chain whatever fields and types its links go through, and a tree whatever its shape (roadmap
-//! 1.9.221, 1.9.254 and 1.9.279). Each value's `__del__` runs before what it holds, children
-//! in field order, as the recursive drop orders them: the first child and all below it are
-//! dropped next, and the others wait on the worklist, the second on top. The worklist holds at
-//! most one entry for each child still waiting, 16 bytes each: none for a chain, the height of
-//! a balanced tree, and at most one per value for a tree whose every node waits on a sibling. A
+//! An entry of the worklist is the pointer and a tag for its type, one of the types the boxes of
+//! the first value's type reach, so one loop drops every type of a chain. The worklist's first 32
+//! entries are on the stack; past them it moves to the heap, grows by doubling, and is freed at the
+//! end, so a chain or a small tree allocates nothing for it. So any structure of boxes drops in
+//! constant stack: a chain whatever fields and types its links go through, and a tree whatever its
+//! shape (roadmap 1.9.221, 1.9.254 and 1.9.279). Each value's `__del__` runs before what it holds,
+//! children in field order, as the recursive drop orders them: the first child and all below it are
+//! dropped next, and the others wait on the worklist, the second on top. The worklist holds at most
+//! one entry for each child still waiting, 16 bytes each: none for a chain, the height of a
+//! balanced tree, and at most one per value for a tree whose every node waits on a sibling. A
 //! `__del__` of a struct held by value on the way, the `Inner` of `Outer.inner`, runs after its
 //! boxes are taken off, so it sees `None` there.
 //!

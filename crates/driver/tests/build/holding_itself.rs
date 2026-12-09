@@ -177,8 +177,8 @@ fn trees_and_alternating_chains_drop_in_order() {
     assert_eq!(ran.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "built\ndel 0\ndel 1\ndel 3\ndel 4\ndel 2\ndel 5\ndel 300\ndel 200\ndel 100\ndel 0\ndel -100\n\
-         del -200\ndel -300\nspine\ndel 6\n"
+        "built\ndel 0\ndel 1\ndel 3\ndel 4\ndel 2\ndel 5\n\
+         del 300\ndel 200\ndel 100\ndel 0\ndel -100\ndel -200\ndel -300\nspine\ndel 6\n"
     );
 }
 
