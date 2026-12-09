@@ -1,6 +1,6 @@
 # 0085. A top-level `data/` folder holds downloadable data that is not in the release
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-09
 Roadmap: 4.2.4.4
 
