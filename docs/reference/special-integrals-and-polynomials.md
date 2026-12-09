@@ -43,7 +43,9 @@ numerator is exact there. `binom` multiplies its factors for a whole `k` below 1
 results are exact up to 2⁵³, and otherwise corrects each argument of Γ for the rounding of its
 sum. For `n` below 100 in size and a non-whole `k` of 1,000 or more in size, it uses the
 reflection formula with a ratio of Γ functions, so the result keeps its digits where n − k is
-far from 0; where n − k + 1 is 0 or a negative whole number, the result is 0.
+far from 0. Where k + 1 or n − k + 1 is 0 or a negative whole number, the result is 0, as in
+`binom(5.0, 7.0)`. A power that leaves the `f64` range on the way, such as k^(−n−1) at
+`binom(99.5, 5000.0)`, is taken as the square of its root.
 
 `exact=True` in `comb`, `perm` and `factorial` counts in integer arithmetic and returns the
 count as an `f64`, where SciPy returns a Python `int` of any size: exact up to 2⁵³, and a count
@@ -305,6 +307,8 @@ As SciPy gives:
   recurrence would cancel, it sums the hypergeometric series in (1 − |x|)/2 while n (1 − |x|)/2
   is at most 1. Past that, at a large degree, digits are lost to cancellation, as SciPy's are.
 - `eval_legendre` at x = ±∞ is ±∞ to the power n.
+- Where a Chebyshev or Hermite polynomial passes the `f64` range outside its zeros, it is the
+  infinity with its leading term's sign, where SciPy gives NaN: `eval_chebyu(28, 1.0e80)` is ∞.
 - `lpmv` is NaN for |x| above 1. For |m| above v, it is 0 when m is positive and NaN when m is
   negative.
 - `sph_harm_y` is 0 for |m| above n.

@@ -45,7 +45,12 @@ How each is computed:
   largest `f64`, so the value is its infinity, or at a half number and an even n the mirrored
   value alone. Where n!, ζ or their product leaves the range of `f64`, which SciPy does not
   handle, the value is formed from log n! and the logarithm of ζ(n + 1, x) xⁿ⁺¹, to about
-  1e-13: `polygamma(171, 2.5)` is 4.4473019163477e240, where SciPy gives ∞.
+  1e-13: `polygamma(171, 2.5)` is 4.4473019163477e240, where SciPy gives ∞. At a negative x
+  within 1e-100 of 0 the value is the pole's own term, n!/|x|ⁿ⁺¹, since cot πx overflows
+  there.
+- **`poch` at a whole z of 0 or less** has Γ at a pole below and, for a whole m that leaves
+  z + m at 0 or less, above too. Their ratio is (−1)ᵐ Γ(1 − z)/Γ(1 − z − m), so
+  `poch(-96.0, 85.0)` is −96!/11!. For any other m the result is 0.
 - **A function of a sum**, such as Γ(a + b) in `beta` or Γ(z + m) in `poch`, adds the error of
   rounding `a + b`, found exactly by Knuth's two-sum, times the derivative. Without it the
   rounding of the sum would cost up to ψ(a + b) (a + b) ULP.
@@ -184,11 +189,11 @@ How each is computed:
   xᵃ (1 − x)ᵇ / (a B(a, b)), below the mean (a + 1)/(a + b + 2); above it, the same fraction of
   the mirrored shapes gives the complement. For a shape below 1 with `x` close to its own end,
   where the value is near 1, a power series in `x` gives both the value and its complement.
-  With one shape from 1e6 and the other below 2e-3 times it, the value is near Q(b, u) with
-  u = −(a + (b − 1)/2) log x, for `a` the large shape: past u = b, DiDonato and Morris's
-  BGRAT series in the incomplete gamma function gives Iₓ, and below, a series in `1 − x` whose
-  terms are all positive gives the complement. The fractions cancel there: `betainc(1.0, 1e16,
-  2e-16)` was 1.6e-2 off before.
+  With one shape from 1e6 and the other below 2e-3 times it, its square at most 100 times it,
+  the value is near Q(b, u) with u = −(a + (b − 1)/2) log x, for `a` the large shape: past
+  u = b, DiDonato and Morris's BGRAT series in the incomplete gamma function gives Iₓ, and
+  below, a series in `1 − x` whose terms are all positive gives the complement. The fractions
+  cancel there: `betainc(1.0, 1e16, 2e-16)` was 1.6e-2 off before.
 - For shapes from 10 up, the prefixes are formed from log r − (r − 1) with r the ratio of `x`
   to the peak, so no two large logarithms cancel near the peak; r − 1 itself comes from one
   difference, x b − a (1 − x), formed with `fma`, since r rounded near 1 and multiplied by a
