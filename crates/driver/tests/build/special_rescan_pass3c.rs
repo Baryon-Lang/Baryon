@@ -40,7 +40,7 @@ def main():
             (0.500_042_051_578_039_6, 1e-13),
             (0.500_001_329_790_668_5, 1e-13),
             (0.421_448_217_929_952_7, 1e-14),
-            (0.415_010_045_511_099_47, 1e-14),
+            (0.415_010_045_511_099_5, 1e-14),
             (0.274_256_316_647_886_66, 1e-14),
         ],
     )
@@ -48,7 +48,7 @@ def main():
 
 /// The derivative of `pbdv` at an order next to 0 and a negative x (roadmap 1.9.294, issue
 /// #1003). D_{v+1} was taken at the rounded v + 1, and its terms in proportion to v lost the
-/// digits the rounding dropped: 2.6e-6 off at v = 1e-12. Where D_v overflows far below 0, the
+/// digits the rounding dropped: 2.6e-6 off at v = 1e-12. Where `D_v` overflows far below 0, the
 /// derivative is the infinity of the other sign, not NaN.
 #[test]
 fn pbdv_derivative_at_an_order_next_to_zero() -> io::Result<()> {
