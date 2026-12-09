@@ -289,6 +289,11 @@ impl<'db> Body<'db> {
                 self.unify(*a, *b, names, bindings);
             }
             (TypeKind::Optional(a), _) => self.unify(*a, found, names, bindings),
+            // A dict fixes its key and value types, as a list fixes its element (issue #976).
+            (TypeKind::Dict { key: a, value: v }, TypeKind::Dict { key: b, value: w }) => {
+                self.unify(*a, *b, names, bindings);
+                self.unify(*v, *w, names, bindings);
+            }
             (TypeKind::Tuple(a), TypeKind::Tuple(b)) => self.unify_lists(a, b, names, bindings),
             (TypeKind::Struct(a), TypeKind::Struct(b)) | (TypeKind::Enum(a), TypeKind::Enum(b))
                 if a.file == b.file && a.name == b.name =>

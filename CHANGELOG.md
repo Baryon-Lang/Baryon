@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a dict argument fixes the type parameters in its parameter's type, so
+  `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
+  what `V` is from its arguments" (roadmap 1.9.278).
 - Added: `fits.getdata(path, ext)` reads a FITS binary table into a `DataFrame` whose type the
   context names, with every fixed-size column type, `TSCAL` and `TZERO` scaling, and missing
   values from `TNULL`, NaN, empty text and logical 0 as AstroPy's `Table.read` masks them
