@@ -176,3 +176,31 @@ def raise_in_arguments():
             print(raise_in_arguments_risky(k))
         except Oops as e:
             print(e.what)
+
+
+# site: unpack_raising_target
+# An unpacking assignment whose element target's index raises, before and after another target
+# takes its part, from a tuple display and from a local tuple: the parts not yet stored are
+# dropped on the way out (issue #927).
+def unpack_raising_target_slot(k: int) -> Raises[int, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return k
+
+
+def unpack_raising_target_risky(k: int) -> Raises[int, Oops]:
+    xs = [make(1), make(2), make(3)]
+    a = make(4)
+    a, xs[unpack_raising_target_slot(k)] = make(5), make(6)
+    xs[unpack_raising_target_slot(k)], a = make(7), make(8)
+    pair = (make(9), make(10))
+    a, (xs[0], xs[unpack_raising_target_slot(k)]) = make(11), pair
+    return size(a) + len(xs)
+
+
+def unpack_raising_target():
+    for k in range(3):
+        try:
+            print(unpack_raising_target_risky(k))
+        except Oops as e:
+            print(e.what)
