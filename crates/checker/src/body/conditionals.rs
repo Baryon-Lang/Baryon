@@ -126,7 +126,7 @@ impl<'db> Body<'db> {
         let other = self
             .tree
             .child(node, Role::Else)
-            .map(|other| self.expression(other, value));
+            .map(|other| self.expression(other, expected.or(value)));
         self.state.narrowed = entry;
         let Some(value) = value else {
             return self.lowerer.unknown();

@@ -105,14 +105,25 @@ impl<'db> Body<'db> {
     /// collection: the collection and a borrowed element stay borrowed for the clauses and the
     /// value inside it, and the passes repeat. The value is moved into the new list, so an
     /// element that is borrowed, `[w for w in words]` over a `list[str]`, is an error with the
-    /// same fix as the loop's, `w.copy()`; otherwise two lists would own one string.
-    pub(super) fn list_comprehension(&mut self, node: NodeId) -> Type<'db> {
+    /// same fix as the loop's, `w.copy()`; otherwise two lists would own one string. Where a
+    /// list is expected, its element type guides the value, as it guides a literal, so
+    /// `[None if j == k else 2.5 for j in range(2)]` builds a `list[f64 | None]` (roadmap
+    /// 1.9.309); a value of another type is not converted to it.
+    pub(super) fn list_comprehension(
+        &mut self,
+        node: NodeId,
+        expected: Option<Type<'db>>,
+    ) -> Type<'db> {
+        let hint = match expected.map(|ty| ty.kind(self.db)) {
+            Some(&TypeKind::List(element)) => Some(element),
+            _ => None,
+        };
         let clauses: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
         self.comprehension_clauses(&clauses, &mut |body| {
             let Some(value) = body.tree.child(node, Role::Value) else {
                 return body.lowerer.unknown();
             };
-            let ty = body.expression(value, None);
+            let ty = body.expression(value, hint);
             body.consume(value, ty);
             ty
         })
@@ -164,8 +175,13 @@ impl<'db> Body<'db> {
             });
             let conditions: Vec<NodeId> =
                 body.tree.children_with(clause, Role::Condition).collect();
+            // A filter narrows what follows it, as an `if` around the value would, so
+            // `[v + 1.0 for v in xs if v is not None]` reads each `v` as an `f64` (roadmap
+            // 1.9.312).
             for condition in conditions {
                 body.condition(Some(condition));
+                let (yes, _) = body.facts(condition);
+                body.assume(&yes);
             }
             item = body.comprehension_clauses(rest, inner);
             body.loops.pop();

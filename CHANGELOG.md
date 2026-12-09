@@ -23,6 +23,17 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   deletes `e`, so its `__del__` runs there; it was dropped at the end of the function. A list's
   and a tuple's items are dropped first to last, which the reference now says
   ([Values and references](docs/reference/values-and-references.md), roadmap 1.9.307).
+- Fixed: `None if c else 3`, `None` first, builds where an `f64 | None` is expected, as the
+  reverse order did, and so does `None` in a list comprehension's value where a list of
+  optionals is expected ([Collection types](docs/reference/collection-types.md#optional-values),
+  roadmap 1.9.309).
+- Fixed: on a union with a `None` member, assigning a member narrows the variable, and after
+  `case None:` a capture and the subject itself hold no `None`; a class pattern matches the `T`
+  of a `T | None` before `case None:` too
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.310 and 1.9.311).
+- Fixed: `x == None` and `x != None` narrow `x` as `is None` and `is not None` do, with `None` on
+  either side, and a list comprehension's filter narrows its value
+  ([Collection types](docs/reference/collection-types.md#optional-values), roadmap 1.9.312).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).

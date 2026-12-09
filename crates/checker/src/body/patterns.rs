@@ -31,7 +31,7 @@ impl<'db> Body<'db> {
         };
         let subject = self.expression(value, None);
         let outer = self.subject;
-        let entry = self.state.clone();
+        let mut entry = self.state.clone();
         let mut ends = Vec::new();
         let mut rows = Vec::new();
         // After an unguarded `case None:`, the later cases see a `T | None` subject as a `T`.
@@ -62,10 +62,18 @@ impl<'db> Body<'db> {
                     }
                 }
             } else {
-                if let (Pattern::None, TypeKind::Optional(value)) =
-                    (&pattern, remaining.kind(self.db))
+                if written.is_some_and(|written| self.is_none_pattern(written))
+                    && let Some(held) = self.without_none(remaining)
                 {
-                    remaining = *value;
+                    remaining = held;
+                    // The subject variable itself holds no `None` in the later cases either,
+                    // as in `case _: use(subject)` (roadmap 1.9.311).
+                    if self.tree.kind(value) == SyntaxKind::Name
+                        && let Some(&database::Definition::Local(binding)) =
+                            self.lowerer.definition(value)
+                    {
+                        entry.narrowed.insert(binding, held);
+                    }
                 }
                 rows.push(pattern);
             }
@@ -98,6 +106,12 @@ impl<'db> Body<'db> {
             });
         }
         self.merge(entry, &ends)
+    }
+
+    /// Whether the pattern `node` is `None`, alone.
+    fn is_none_pattern(&self, node: NodeId) -> bool {
+        self.tree.kind(node) == SyntaxKind::PatternSingleton
+            && self.tree.text(node, self.text) == "None"
     }
 
     /// Reports a `match` on `subject`, at `value`, whose cases miss `example`.
@@ -149,6 +163,12 @@ impl<'db> Body<'db> {
                 let bound = match (ty.kind(self.db), inner) {
                     (TypeKind::Union(members), Some(inner)) => {
                         self.named_member(inner, members).unwrap_or(ty)
+                    }
+                    // `case Cat() as c:` on a `Cat | None` binds `c` to the `Cat`.
+                    (TypeKind::Optional(value), Some(inner))
+                        if self.tree.kind(inner) == SyntaxKind::PatternClass =>
+                    {
+                        *value
                     }
                     _ => ty,
                 };
