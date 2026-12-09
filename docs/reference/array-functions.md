@@ -283,16 +283,16 @@ from math import f64x2
 
 def residual(a: f64, x: f64, b: f64) -> f64:
     """`b - a * x` with the product kept exact, then rounded once."""
-    product = f64x2.of(a).mul(f64x2.of(x))
-    return f64x2.of(b).sub(product).to_f64()
+    product = f64x2.of(a) * x
+    return (b - product).to_f64()
 ```
 
 `f64x2.of(x)` makes one from an `f64`, exactly, as the constructor `f64x2(x, 0.0)` does. It
 holds that `f64` and nothing more: `f64x2.of(0.1)` is the `f64` nearest 0.1, and
-`f64x2.of(1.0).div(f64x2.of(10.0))` is 0.1 to 32 digits. Until a struct can define operators
-([decision 0058](../decisions/0058-operators-are-dunder-methods.md), roadmap 3.34), the
-operations are methods, each taking and returning an `f64x2`, so `a * b + c` is written
-`a.mul(b).add(c)`:
+`f64x2.of(1.0) / 10` is 0.1 to 32 digits. The operators `+`, `-`, `*`, `/`, unary `-`, the
+comparisons and `+=` and its kin work between two `f64x2`s and with an `f64` on either side,
+which is taken exactly ([operators on structs](operators.md)): `a * b + 0.5` is an `f64x2`. Each
+operator is also a method, which gives the same bits:
 
 | Method | Gives |
 | --- | --- |

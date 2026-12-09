@@ -1,6 +1,6 @@
 # 0081. How a struct's operators are found: reflected, in-place and comparison forms, and several operand types
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-09
 Roadmap: 3.34
 
@@ -67,8 +67,8 @@ class f64x2(Struct, Copy):
 
 ## Decision
 
-Proposed, waiting for the chief designer: the rules below, with **option 1** for several operand
-types. Until the chief designer answers, this record settles nothing.
+The chief designer chose **option 1** for several operand types on 2026-12-09 (card 137, "One
+method per operand type"). The card stated the rules below in full, so the answer accepts them.
 
 1. **The operators.** A struct defines any of these, with Python's names:
 

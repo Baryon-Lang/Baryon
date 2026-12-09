@@ -9,6 +9,12 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Added: operators on structs. A struct answers `+`, `-`, `*`, `/`, `==`, `<`, `+=` and the rest
+  by defining Python's methods, `__add__`, `__eq__`, `__iadd__` and so on, with reflected forms
+  such as `__rmul__` for `2.0 * v`, `!=` from `__eq__`, and one definition of an operator method
+  for each operand type. The method is picked when the program is compiled, so an operator
+  costs what the call costs; `math.f64x2` has `+ - * /` and the comparisons
+  ([Operators on structs](docs/reference/operators.md), decision 0081, roadmap 3.34).
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).
