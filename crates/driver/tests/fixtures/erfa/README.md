@@ -19,8 +19,11 @@ tests. `crates/driver/tests/build/erfa.rs` builds and runs each one.
 | `compare.py` | The script that writes the two `pyerfa_` programs. |
 
 A program passes when it prints only `done`. The `t_erfa_c.c` programs check with the
-tolerances `t_erfa_c.c` uses. The `pyerfa_` programs ask for `pyerfa`'s result to the last bit,
-on ten random inputs per routine drawn from a fixed seed; `pyerfa` computes them in one call on
+tolerances `t_erfa_c.c` uses. The `pyerfa_` programs ask for `pyerfa`'s result to the last bit
+through `check.byn`'s `vvp`, on ten random inputs per routine drawn from a fixed seed. The values
+come from `pyerfa` on Linux x86_64, so the last bit holds where the maths library is glibc's;
+elsewhere the test sets `SAME_LIBM` to 0 and `vvp` allows `SLACK`
+([Accuracy](../../../../../docs/reference/erfa.md#accuracy)); `pyerfa` computes them in one call on
 the array of inputs. To regenerate them, run `python3 compare.py .` here with `pyerfa` 2.0.1.5
 installed.
 

@@ -1,6 +1,7 @@
 //! The engine of `AstroBaryon`'s `Time` (roadmap 4.2.2.2), built and run against `AstroPy` 8.0.2:
 //! two-part arithmetic, reading and writing ISO, ISOT, JD and MJD, and changing between every
-//! pair of time scales, each value `AstroPy`'s to the last bit.
+//! pair of time scales, each value `AstroPy`'s to the last bit where the maths library is glibc's,
+//! as where the values were recorded ([`super::erfa::passes_with`]).
 //!
 //! The engine is four files of the standard library, `<std>/astrobaryon_time_*.byn`, which no
 //! program can import until the public `Time` wraps them (decision 0084). So each test puts

@@ -27,17 +27,33 @@ SCALES = ["tai", "tcb", "tcg", "tdb", "tt", "ut1", "utc"]
 HEADER = '''"""AstroBaryon's time engine against AstroPy 8.0.2 (roadmap 4.2.2.2): {subject}.
 
 Written by `record.py`, which draws the inputs from a fixed seed and takes each expected value
-from AstroPy. Every value must be AstroPy's to the last bit: a check that fails prints a line;
-`main` prints `done` at the end.
+from AstroPy on Linux x86_64. Every value must be AstroPy's to the last bit where the system's
+maths library is glibc's, as there; elsewhere `sin`, `cos` and `atan2` may round the last bit
+differently, so a value may sit `SLACK` away. A check that fails prints a line; `main` prints
+`done` at the end.
 """
 
+from math import fabs
 {imports}
+
+SAME_LIBM: Final = 1
+"""1 where the system's maths library is glibc's, as where the values were recorded; the test
+sets it to 0 on other systems."""
+
+SLACK: Final = 1e-14
+"""How far a value may sit from AstroPy's under another maths library: this share of the value's
+size, or of 1 when the value is smaller. The largest difference seen is 2 units in the last place
+(`docs/reference/erfa.md`, Accuracy)."""
 
 
 def same(got: f64, want: f64, what: str):
-    """Checks that `got` is `want` to the last bit, NaN matching NaN."""
-    if got != want and not (got != got and want != want):
-        print(f"{{what}}: want {{want}} got {{got}}")
+    """Checks that `got` is `want` to the last bit, NaN matching NaN, or within `SLACK` of it
+    under another maths library."""
+    if got == want or (got != got and want != want):
+        return
+    if SAME_LIBM == 0 and fabs(got - want) <= SLACK * max(fabs(want), 1.0):
+        return
+    print(f"{{what}}: want {{want}} got {{got}}")
 
 
 def pair(got: tuple[f64, f64], want1: f64, want2: f64, what: str):

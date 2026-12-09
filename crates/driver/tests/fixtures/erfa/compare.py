@@ -23,14 +23,14 @@ HELPERS = {
     'two': '''def two(routine: str, got: tuple[f64, f64], first: f64, second: f64):
     """Checks a routine's two results."""
     a, b = got
-    vvd(a, first, 0.0, routine, "1")
-    vvd(b, second, 0.0, routine, "2")
+    vvp(a, first, routine, "1")
+    vvp(b, second, routine, "2")
 ''',
     'three': '''def three(routine: str, got: Vec3, x: f64, y: f64, z: f64):
     """Checks a p-vector's three parts."""
-    vvd(got[0], x, 0.0, routine, "x")
-    vvd(got[1], y, 0.0, routine, "y")
-    vvd(got[2], z, 0.0, routine, "z")
+    vvp(got[0], x, routine, "x")
+    vvp(got[1], y, routine, "y")
+    vvp(got[2], z, routine, "z")
 ''',
     'triple': '''def triple(routine: str, got: tuple[f64, f64, f64], x: f64, y: f64, z: f64):
     """Checks a routine's three results."""
@@ -55,11 +55,11 @@ HELPERS = {
     ri, di = atciqz(rc, dc, astrom)
     aob, zob, hob, dob, rob = atioq(ri, di, astrom)
     a, z, h, d, r = want
-    vvd(aob, a, 0.0, "atco13", "aob")
-    vvd(zob, z, 0.0, "atco13", "zob")
-    vvd(hob, h, 0.0, "atco13", "hob")
-    vvd(dob, d, 0.0, "atco13", "dob")
-    vvd(rob, r, 0.0, "atco13", "rob")
+    vvp(aob, a, "atco13", "aob")
+    vvp(zob, z, "atco13", "zob")
+    vvp(hob, h, "atco13", "hob")
+    vvp(dob, d, "atco13", "dob")
+    vvp(rob, r, "atco13", "rob")
 ''',
     'back': '''def back(
     ob1: f64, ob2: f64, utc1: f64, utc2: f64, elong: f64, phi: f64, rc: f64, dc: f64,
@@ -77,12 +77,12 @@ HELPERS = {
     got = starpm(ra, dec, pmr, pmd, px, rv, 2451545.0, 0.0, 2451545.0, ep)
     a, b, c, d, e, f = got
     p, q, r, s, t, u = want
-    vvd(a, p, 0.0, "starpm", "ra")
-    vvd(b, q, 0.0, "starpm", "dec")
-    vvd(c, r, 0.0, "starpm", "pmr")
-    vvd(d, s, 0.0, "starpm", "pmd")
-    vvd(e, t, 0.0, "starpm", "px")
-    vvd(f, u, 0.0, "starpm", "rv")
+    vvp(a, p, "starpm", "ra")
+    vvp(b, q, "starpm", "dec")
+    vvp(c, r, "starpm", "pmr")
+    vvp(d, s, "starpm", "pmd")
+    vvp(e, t, "starpm", "px")
+    vvp(f, u, "starpm", "rv")
 ''',
     'calendar': '''def calendar(dj1: f64, dj2: f64, year: int, month: int, day: int, fraction: f64):
     """Checks `jd2cal`."""
@@ -91,7 +91,7 @@ HELPERS = {
         viv(iy, year, "jd2cal", "year")
         viv(im, month, "jd2cal", "month")
         viv(iday, day, "jd2cal", "day")
-        vvd(fd, fraction, 0.0, "jd2cal", "fraction")
+        vvp(fd, fraction, "jd2cal", "fraction")
     except ErfaError:
         print("jd2cal raised")
 ''',
@@ -125,7 +125,7 @@ def program(stem, lines):
         " the last bit: a\ncheck that fails prints a line; `main` prints `done` at the end.\n"
         '"""\n\n'
     )
-    checks = "from check import viv, vvd\n" if "calendar" in names else "from check import vvd\n"
+    checks = "from check import viv, vvp\n" if "calendar" in names else "from check import vvp\n"
     body = "\n".join(wrap(line.strip(), "    ") for line in lines)
     return (
         docstring + imports + "\n\n" + checks + "\n\n"
@@ -208,20 +208,20 @@ def main():
     u = random.uniform(0.0, 6400.0, n)
     v = random.uniform(-6400.0, 6400.0, n)
     for a, b, c, d, e, f, t in zip(d1, d2, ut, elong, u, v, erfa.dtdb(d1, d2, ut, elong, u, v)):
-        lines.append(f'    vvd(dtdb({numbers(a, b, c, d, e, f)}), {number(t)}, 0.0, "dtdb", "")')
+        lines.append(f'    vvp(dtdb({numbers(a, b, c, d, e, f)}), {number(t)}, "dtdb", "")')
     lines += [f'    two("nut06a", nut06a({numbers(a, b)}), {numbers(*t)})'
               for a, b, *t in zip(d1, d2, *erfa.nut06a(d1, d2))]
     xy = erfa.bpn2xy(erfa.pnm06a(d1, d2))
     lines += [f'    two("pnm06a", bpn2xy(pnm06a({numbers(a, b)})), {numbers(*t)})'
               for a, b, *t in zip(d1, d2, *xy)]
     for a, b, x, y, t in zip(d1, d2, *xy, erfa.s06(d1, d2, *xy)):
-        lines.append(f'    vvd(s06({numbers(a, b, x, y)}), {number(t)}, 0.0, "s06", "")')
+        lines.append(f'    vvp(s06({numbers(a, b, x, y)}), {number(t)}, "s06", "")')
     for a, b, t in zip(d1, d2, erfa.obl06(d1, d2)):
-        lines.append(f'    vvd(obl06({numbers(a, b)}), {number(t)}, 0.0, "obl06", "")')
+        lines.append(f'    vvp(obl06({numbers(a, b)}), {number(t)}, "obl06", "")')
     for a, b, t in zip(d1, d2, erfa.era00(d1, d2)):
-        lines.append(f'    vvd(era00({numbers(a, b)}), {number(t)}, 0.0, "era00", "")')
+        lines.append(f'    vvp(era00({numbers(a, b)}), {number(t)}, "era00", "")')
     for a, b, t in zip(d1, d2, erfa.gst06a(d1, d2, d1, d2)):
-        lines.append(f'    vvd(gst06a({numbers(a, b, a, b)}), {number(t)}, 0.0, "gst06a", "")')
+        lines.append(f'    vvp(gst06a({numbers(a, b, a, b)}), {number(t)}, "gst06a", "")')
 
     pvh, _ = erfa.epv00(d1, d2)
     lines += [f"    earth({numbers(a, b, *p[0])})" for a, b, p in zip(d1, d2, pvh)]

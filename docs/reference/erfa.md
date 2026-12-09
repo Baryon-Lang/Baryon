@@ -16,7 +16,7 @@ by writing `from erfa import ...` and leaving the call alone. The port follows E
 step, in ERFA's order of operations. Every routine passes the test of the same name in ERFA's
 own `t_erfa_c.c`, and the tests also run the main chains, from UTC to TT, precession-nutation,
 sidereal time, the ephemerides, and catalog place to observed place and back, on random inputs:
-every result is `pyerfa`'s to the last bit.
+on Linux every result is `pyerfa`'s to the last bit (see [Accuracy](#accuracy) for macOS).
 
 ## A worked example
 
@@ -116,6 +116,21 @@ calls for the AstroBaryon prototype, and every routine they call. Roadmap 3.31.2
 | Star motion | `starpv`, `pvstar`, `starpm`, `pmsafe`, `pmpx` |
 | Ephemerides | `epv00`, `moon98` |
 | Geodetic | `eform`, `gc2gd`, `gc2gde`, `gd2gc`, `gd2gce` |
+
+## Accuracy
+
+On Linux, every result is `pyerfa`'s to the last bit: the tests compare them on random inputs
+with values `pyerfa` 2.0.1.5 computed on Linux x86_64. Both call the same system maths library,
+glibc, for `sin`, `cos`, `atan2` and the rest, and Baryon never fuses a multiply and an add
+unless the code calls `fma`.
+
+On macOS the maths library is Apple's, which rounds some results of `sin`, `cos` and `atan2` the
+other way in the last bit. A routine's result can then differ from the Linux one by a unit or
+two in its last place: the largest seen, over the random-input tests, is 2 units, or 4.3 × 10⁻¹⁶
+of the result's size (of 1, for a result smaller than 1, such as an element of a rotation
+matrix). The tests allow 10⁻¹⁴ of that size on macOS, and none on Linux; ERFA's own
+`t_erfa_c.c` allows 10⁻¹² in most of its checks. `pyerfa` on macOS calls Apple's library
+too, so it can differ from Linux `pyerfa` the same way; that has not been measured.
 
 ## Limits
 
