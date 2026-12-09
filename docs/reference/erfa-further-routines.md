@@ -47,9 +47,10 @@ def main():
 
 **Stars 90° or more from the tangent point.** ERFA's `eraTpxes` and `eraTpxev` return a status
 for a star too far from the tangent point to project soundly. `pyerfa` turns it into a warning and
-returns ξ and η alone. So do these, without the warning: a status that `pyerfa` turns into a
-warning gives its result silently in `erfa`, and the reference says when it happens (the chief
-designer, 2026-12-09). ξ and η are still ERFA's numbers: computed with the distance to the plane clamped
+returns ξ and η alone. So do these, without the warning for now: a status that `pyerfa` turns
+into a warning gives its result silently in `erfa`, and the reference says when it happens. Once
+Python's `warnings` module is built, `erfa` will warn as `pyerfa` does, with the same results
+(the chief designer, 2026-12-09). ξ and η are still ERFA's numbers: computed with the distance to the plane clamped
 to ±1e-6 near 90°, and at the mirrored point for a star on the far side.
 
 **Solutions that are not useful are NaN.** Finding the tangent point has two solutions, one or
