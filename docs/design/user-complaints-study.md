@@ -243,7 +243,8 @@ The editor plan says "a GIMP user finds what they know: the same menus in the sa
 same tools with the same single-key shortcuts" ([plan](image-editing-roadmap.md)). That is right
 for GIMP's users, and it also copies the complaint. Redesigning the menus would cost GIMP's users
 what they know and would make the editor a different program from the one the plan validates.
-A second shortcut set costs little: shortcuts are a table that row 4.8.27 already builds. That is [question 2](#question-2-a-second-shortcut-set-in-the-editor).
+A second shortcut set costs little: shortcuts are a table that row 4.8.27 already builds.
+That is [question 2](#question-2-a-second-shortcut-set-in-the-editor).
 
 **Save writes only XCF; other formats need Export. Not worth doing.** The change in GIMP 2.8
 drew mailing list threads titled "HATE the new save vs. export behavior" (2012-05) and "Save
