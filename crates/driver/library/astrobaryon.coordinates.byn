@@ -330,10 +330,12 @@ class Catalogs(Struct):
         self._last = len(self._catalogs)
         self.add(catalog)
 
-    def lookup(self: InOut[Self], name: str) -> Raises[CatalogEntry, NameResolveError | OSError | ValueError]:
+    def lookup(
+        self: InOut[Self], name: str
+    ) -> Raises[CatalogEntry, NameResolveError | OSError | ValueError]:
         """The entry of the object called `name` in the first catalog that holds it, the
-        catalogs searched in the order they were added and the OpenNGC extract last. Case, spaces and the leading zeros of
-        the name's last number do not matter (decision 0080).
+        catalogs searched in the order they were added and the OpenNGC extract last. Case,
+        spaces and the leading zeros of the name's last number do not matter (decision 0080).
 
         Reads a catalog's file the first time a lookup reaches it, the mapped columns only,
         and keeps its name index, so later lookups cost one dictionary search per catalog.
