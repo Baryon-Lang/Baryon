@@ -254,7 +254,10 @@ def exp_minus(x: f64) -> tuple[f64, int]:
     which holds where e⁻ˣ itself underflows, from x = 745 (roadmap 1.9.285). log 2 is split in
     two, its leading 32 bits times a power below 2²⁰ exact, so the split costs about an ULP.
     Past x = 1e6, ∞ included, it is ½ · 2^−1,442,696: below any `f64` times any power of 2 a
-    caller carries, and an int, where e⁻ˣ's own power would not fit in one or would be ∞."""
+    caller carries, and an int, where e⁻ˣ's own power would not fit in one or would be ∞. A NaN
+    x gives a NaN fraction, so no int is formed from it."""
+    if isnan(x):
+        return nan, 0
     if x > 1e6:
         return 0.5, -1442696
     power = -int(x / (_LOG_TWO_HIGH + _LOG_TWO_LOW))
