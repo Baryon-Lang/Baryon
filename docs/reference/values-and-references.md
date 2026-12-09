@@ -89,8 +89,9 @@ class Buffered(Struct):
 Some types copy instead of moving. Using a value of a copy type leaves the original untouched.
 
 The copy types are: every number type, `bool`, `None`, enums without data, `Fixed` arrays,
-tuples whose elements are all copy types, and structs declared with the `Copy` base whose fields
-are all copy types. A `Copy` class with a field of another type is a compile error at the field.
+tuples whose elements are all copy types, an optional of a copy type such as `i64 | None`, and
+structs declared with the `Copy` base whose fields are all copy types. Each of them meets a
+`Copy` bound, so `dup((1, 2.5))` calls `def dup[T: Copy](x: T)`. A `Copy` class with a field of another type is a compile error at the field.
 A type parameter is a copy type only when its bound is `Copy`, `Number` or `Float`: write
 `def first[T: Copy](xs: Array[T, 1]) -> T`, since an unbounded `T` may stand for a `str`
 ([decision 0006](../decisions/0006-parameter-passing.md), card 100).
