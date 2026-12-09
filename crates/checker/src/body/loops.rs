@@ -68,7 +68,21 @@ impl<'db> Body<'db> {
         self.repeated(statement, iterator.unwrap_or(statement), |body| {
             let target = body.tree.child(statement, Role::Target);
             if let Some(target) = target {
+                // A target that stores into a place, `for k, d[k + 1] in d.items()`, is checked
+                // against this loop's own collections too, as the same store in the body is: it
+                // would change what the loop goes over (issue #972).
+                let stores = body.stores_into_place(target);
+                if stores {
+                    body.loops.push(Loop {
+                        collections: collections.clone(),
+                        iterator: iterator.unwrap_or(statement),
+                        elements: Vec::new(),
+                    });
+                }
                 body.bind(target, element, None);
+                if stores {
+                    body.loops.pop();
+                }
             }
             // A line read from a file is a new `str` the loop variable owns, and a character of
             // a string literal lives as long as the program (decision 0022), so neither
@@ -326,6 +340,19 @@ impl<'db> Body<'db> {
         };
         self.lowerer.diagnostics.push(diagnostic);
         true
+    }
+
+    /// Whether the loop target `target` stores into a place, as `d[k]` or `p.x` does, rather
+    /// than only binding names, `k` or `(k, v)`.
+    fn stores_into_place(&self, target: NodeId) -> bool {
+        match self.tree.kind(target) {
+            SyntaxKind::Name => false,
+            SyntaxKind::Tuple => self
+                .tree
+                .children_with(target, Role::Item)
+                .any(|item| self.stores_into_place(item)),
+            _ => true,
+        }
     }
 
     /// Whether `node` is a string literal, `"aeiou"`, whose characters are never freed
