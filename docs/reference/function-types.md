@@ -73,6 +73,35 @@ and the call costs nothing ([decision 0026](../decisions/0026-functions-as-argum
 - **In a `prange` loop**, a `Callable` parameter or such a local may be called; each iteration
   calls the function directly.
 
+### Modes in a `Callable`
+
+A `Callable` writes how each parameter takes its argument the way a `def` does: `InOut[T]` for
+one the function may change, `Owned[T]` for one it takes over, and a bare `T` for a read-only
+borrow ([decision 0077](../decisions/0077-callable-modes.md)). The modes are part of the type, so a
+function fits a `Callable` only when every parameter's mode matches, and a call through the
+`Callable` is checked and passed exactly as a direct call is: an `Owned` argument moves, and an
+`InOut` argument follows the [exclusivity check](values-and-references.md#the-exclusivity-check)
+and its statement rule.
+
+```python
+def grow(xs: InOut[list[i64]]) -> i64:
+    xs.append(7)
+    return len(xs)
+
+
+def apply(f: Callable[[InOut[list[i64]]], i64], xs: InOut[list[i64]]) -> i64:
+    return f(xs)
+
+
+ys = [1, 2]
+print(apply(grow, ys))              # 3
+print(ys)                           # [1, 2, 7]
+```
+
+Passing `grow` where a `Callable[[list[i64]], i64]` is expected is an error that shows both
+types, `Callable[[list[i64]], i64]` and `Callable[[InOut[list[i64]]], i64]`. A tuple spread with
+`*` into an `InOut` or `Owned` parameter is not built yet; pass that argument by position.
+
 These forms need a function value at run time, which version 0 leaves out. Each is a checker
 error that names decision 0026, at the expression or annotation:
 

@@ -145,22 +145,8 @@ impl<'db> Lowerer<'db> {
 
     /// The type of a parameter and how it is passed: `InOut[T]` and `Owned[T]` set the mode.
     pub(crate) fn parameter(&mut self, annotation: NodeId) -> (Type<'db>, Mode) {
-        if self.tree.kind(annotation) == SyntaxKind::Subscript
-            && let Some(value) = self.tree.child(annotation, Role::Value)
-            && let Some(Definition::Builtin(name @ ("InOut" | "Owned"))) = self.definition(value)
-        {
-            let mode = if *name == "InOut" {
-                Mode::InOut
-            } else {
-                Mode::Owned
-            };
-            let arguments = self.arguments(annotation);
-            if let [inner] = arguments.as_slice() {
-                return (self.lower(*inner), mode);
-            }
-            return (self.arity(annotation, name, 1, arguments.len()), mode);
-        }
-        (self.lower(annotation), Mode::Borrow)
+        let (inner, mode) = self.mode_of(annotation);
+        (self.lower(inner), mode)
     }
 
     /// The type an annotation means. Reports what is wrong with it and lowers to
