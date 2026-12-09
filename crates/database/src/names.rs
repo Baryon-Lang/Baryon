@@ -18,8 +18,9 @@ use syntax::NodeId;
 /// reserved for trait objects (roadmap 3.5). `open`, `File`, the type it returns, and `input` are
 /// decision 0036's, and `DataFrame` and `concat`, which stacks frames, are decision 0045's.
 /// `elementwise` is the decorator decision 0073 gives the standard library, and `property` the
-/// one decision 0083 gives a struct's computed attributes.
-pub const BUILTINS: [&str; 63] = [
+/// one decision 0083 gives a struct's computed attributes. `Quantity`, a number with a unit of
+/// measure, and `def_unit`, which names a unit, are decision 0078's.
+pub const BUILTINS: [&str; 65] = [
     "f64",
     "f32",
     "i64",
@@ -83,6 +84,8 @@ pub const BUILTINS: [&str; 63] = [
     "Dyn",
     "DataFrame",
     "concat",
+    "Quantity",
+    "def_unit",
 ];
 
 /// The standard library's modules. Until the standard library is written (roadmap 1.13),
