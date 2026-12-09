@@ -18,6 +18,8 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   follows at most 16 soft links as HDF5 does, and a file of many soft links opens at once
   where one of 38 was refused ([HDF5 files](docs/reference/hdf5-files.md#differences-from-h5py),
   roadmap 1.9.253 and 1.9.255).
+- Fixed: an unpacking assignment whose target's index or key raises, as
+  `first, names[slot()] = a, b`, frees the values not yet stored; they leaked (roadmap 1.9.248).
 - Fixed: a value of `tuple[*Ts]`, such as the `args` of a generic callback runner, moves as
   an unbounded `T` does. It counted as a copy, so a function that returned, kept or passed on
   its `args` twice built and freed the same string twice (roadmap 1.9.247).
