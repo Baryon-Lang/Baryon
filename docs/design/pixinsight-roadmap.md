@@ -157,7 +157,8 @@ Zstandard (3.27), and byplot's files (3.15).
 | GPU arrays | 4.5.2, 4.5.3 | 4.5 study | |
 | Struct field reflection, for generated process windows and saved settings | I.508 | Idea | Deferred by the chief designer until JSON (3.29) is planned; without it each process window is written by hand |
 
-The split with GIMP, agreed with the GIMP study: 4.8 owns general image operations (colour
+The split with GIMP, agreed with the GIMP study and set out in the
+[image editing plan](image-editing-roadmap.md): 4.8 owns general image operations (colour
 spaces, curves, convolution, morphology, the à trous transform, resampling, layers, masks,
 demosaicing, the canvas); 4.9 owns what is particular to astronomy (calibration, registration on
 stars, integration, drizzle, background models, colour calibration, the multiscale tools and
