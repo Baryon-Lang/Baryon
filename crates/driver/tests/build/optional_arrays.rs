@@ -254,3 +254,50 @@ def main():
     );
     Ok(())
 }
+
+/// A generic `Array[T, 1]` whose call fixes `T` to a tuple or an optional is not built: written,
+/// the checker refuses an array of either, and the optional one is not the array with missing
+/// values of the same printed name (issue #975). The build reports it at each function that
+/// holds such an array.
+#[test]
+fn an_array_of_tuples_or_optionals_through_a_bound_is_not_built() -> io::Result<()> {
+    let program = "\
+def filled[T: Copy](x: T, n: i64) -> Array[T, 1]:
+    return Array([x for i in range(n)])
+
+
+def main():
+    pairs = filled((1, 2.5), 3)
+    print(pairs[1])
+    gap: f64 | None = None
+    gaps = filled(gap, 2)
+    print(gaps[0] is None)
+";
+    let directory = package("generic-array-elements", &[("main.byn", program)])?;
+    let (built, _) = baryon_build(&directory)?;
+    assert!(!built.status.success());
+    assert_eq!(stderr(&built), NOT_COPY_ELEMENTS);
+    Ok(())
+}
+
+/// What [`an_array_of_tuples_or_optionals_through_a_bound_is_not_built`] reports.
+const NOT_COPY_ELEMENTS: &str = "\
+error: the LLVM backend does not compile an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
+ --> main.byn:5:5
+  |
+5 | def main():
+  |     ^^^^ the LLVM backend does not compile an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
+
+error: the LLVM backend does not compile an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
+ --> main.byn:1:5
+  |
+1 | def filled[T: Copy](x: T, n: i64) -> Array[T, 1]:
+  |     ^^^^^^ the LLVM backend does not compile an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
+
+error: the LLVM backend does not compile an array of `f64 | None`, made from `Array[T, ...]` when a call fixes `T` to it, yet
+ --> main.byn:1:5
+  |
+1 | def filled[T: Copy](x: T, n: i64) -> Array[T, 1]:
+  |     ^^^^^^ the LLVM backend does not compile an array of `f64 | None`, made from `Array[T, ...]` when a call fixes `T` to it, yet
+
+";
