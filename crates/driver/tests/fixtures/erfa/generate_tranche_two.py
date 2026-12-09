@@ -241,6 +241,44 @@ GROUPS = {
             },
         },
     },
+    "ecliptic": {
+        "imports": ["eceq06", "eqec06"],
+        "tests": {
+            "eceq06": {
+                "calls": {
+                    "eraEceq06(date1, date2, dl, db, &dr, &dd)": (
+                        "dr, dd = eceq06(date1, date2, dl, db)"
+                    )
+                }
+            },
+            "eqec06": {
+                "calls": {
+                    "eraEqec06(date1, date2, dr, dd, &dl, &db)": (
+                        "dl, db = eqec06(date1, date2, dr, dd)"
+                    )
+                }
+            },
+        },
+    },
+    "sexagesimal": {
+        "imports": ["a2af", "a2tf", "af2a", "tf2a", "tf2d"],
+        "tests": {
+            "a2af": {"calls": {"eraA2af(4, 2.345, &s, idmsf)": "s, idmsf = a2af(4, 2.345)"}},
+            "a2tf": {"calls": {"eraA2tf(4, -3.01234, &s, ihmsf)": "s, ihmsf = a2tf(4, -3.01234)"}},
+            "af2a": {
+                "unreturned": ["j"],
+                "calls": {"j = eraAf2a('-', 45, 13, 27.2, &a)": 'a = af2a("-", 45, 13, 27.2)'},
+            },
+            "tf2a": {
+                "unreturned": ["j"],
+                "calls": {"j = eraTf2a('+', 4, 58, 20.2, &a)": 'a = tf2a("+", 4, 58, 20.2)'},
+            },
+            "tf2d": {
+                "unreturned": ["j"],
+                "calls": {"j = eraTf2d(' ', 23, 55, 10.9, &d)": 'd = tf2d(" ", 23, 55, 10.9)'},
+            },
+        },
+    },
     "pv_helpers": {
         "imports": [
             "cpv",
@@ -342,6 +380,13 @@ def convert(source, name, spec):
             arguments = [a.strip() for a in statement[4:-1].split(",")]
             if arguments[0] in spec.get("unreturned", []):
                 continue
+            if re.fullmatch(r"'.'", arguments[1]):
+                # A sign character, which `pyerfa` returns as text.
+                sign = arguments[0].removeprefix("(int)")
+                function = arguments[-3]
+                lines.append(f'    vvs({sign}, "{arguments[1][1]}", {function}, {arguments[-2]})')
+                count += 1
+                continue
             function = arguments[-3].strip('"')
             result = arguments[-2].strip('"')
             values = ", ".join(baryon_index(a) for a in arguments[:-3])
@@ -382,6 +427,8 @@ def main():
         imports = textwrap.wrap(", ".join(used + spec["imports"]), 85, break_on_hyphens=False)
         imports = "\n".join("from erfa import " + line.rstrip(",") for line in imports)
         text = HEADER.format(title=title, imports=imports)
+        if "vvs(" in "\n".join(functions):
+            text = text.replace("from check import viv, vvd", "from check import viv, vvd, vvs")
         if "helpers" in spec:
             text = text.replace("from erfa import", "from math import isnan\nfrom erfa import")
             text += spec["helpers"]

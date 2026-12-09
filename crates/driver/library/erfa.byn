@@ -85,3 +85,5 @@ from erfa_catalogs import icrs2g as icrs2g
 from erfa_iau1980 import eqeq94 as eqeq94, gmst82 as gmst82, gst94 as gst94, numat as numat
 from erfa_iau1980 import nut80 as nut80, nutm80 as nutm80, pmat76 as pmat76, pnm80 as pnm80
 from erfa_iau1980 import prec76 as prec76
+from erfa_ecliptic import eceq06 as eceq06, eqec06 as eqec06
+from erfa_sexagesimal import a2af as a2af, a2tf as a2tf, af2a as af2a, tf2a as tf2a, tf2d as tf2d

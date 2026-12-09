@@ -1,4 +1,4 @@
-# ERFA: projections, catalogue frames, older models and vector helpers
+# More of ERFA
 
 Routines of the `erfa` module that the AstroBaryon prototype does not call: the second tranche
 of ERFA (roadmap 3.31.2). They are ported from ERFA 2.0.1, the Essential Routines for
@@ -184,6 +184,60 @@ def main():
     print(f"{gst94(2400000.5, 53736.0):.6f}")  # 1.754166
     zeta, z, theta = prec76(2451545.0, 0.0, 2400000.5, 53736.0)
     print(f"{zeta:.9f} {z:.9f} {theta:.9f}")  # 0.000670857 0.000670871 0.000583023
+```
+
+## Ecliptic coordinates
+
+Ecliptic longitude and latitude are measured along and from the plane of the Earth's orbit, the
+natural frame for planets, asteroids and comets. These two routines use the mean ecliptic and
+equinox of a TT date in the IAU 2006 precession model, through tranche 1's `ecm06`. They rotate
+a direction only: no aberration, light deflection or parallax.
+
+| Routine | Result | ERFA |
+| --- | --- | --- |
+| `eqec06(date1, date2, dr, dd)` | `(dl, db)`: the ecliptic longitude, from 0 to 2π, and latitude of ICRS (`dr`, `dd`) | `eraEqec06` |
+| `eceq06(date1, date2, dl, db)` | `(dr, dd)`: the ICRS right ascension, from 0 to 2π, and declination; undoes `eqec06` | `eraEceq06` |
+
+```python
+from erfa import eceq06, eqec06
+
+
+def main():
+    dl, db = eqec06(2451545.0, 0.0, 1.234, 0.987)
+    dr, dd = eceq06(2451545.0, 0.0, dl, db)
+    print(f"{dr:.12f} {dd:.12f}")  # 1.234000000000 0.987000000000
+```
+
+## Sexagesimal angles
+
+Astronomers write an angle as degrees, arcminutes and arcseconds (45° 13′ 27.2″) and a right
+ascension or hour angle as hours, minutes and seconds of time (4h 58m 20.2s), 24 hours to a
+full turn. These routines turn radians into those parts and back. The sign travels apart from
+the parts, as text, so −0° 30′ keeps it; tranche 1's `d2tf` does the same for days.
+
+| Routine | Result | ERFA |
+| --- | --- | --- |
+| `a2af(ndp, angle)` | `(sign, (d, m, s, f))`: degrees, arcminutes, arcseconds and the fraction in units of 10^−`ndp` arcseconds | `eraA2af` |
+| `a2tf(ndp, angle)` | `(sign, (h, m, s, f))`: hours, minutes, seconds and fraction of time | `eraA2tf` |
+| `af2a(s, ideg, iamin, asec)` | The angle in radians | `eraAf2a` |
+| `tf2a(s, ihour, imin, sec)` | The angle in radians, 24 hours to 2π | `eraTf2a` |
+| `tf2d(s, ihour, imin, sec)` | The interval in days | `eraTf2d` |
+
+`ndp` is the number of decimal places of the second; a negative `ndp` rounds to 10 s, a
+minute, 10 minutes, an hour or 10 hours (−1 to −5). Degrees and hours are not reduced: 2π gives
+360° or 24 hours. Going the other way, the sign `s` is negative only when it is `"-"`, and the
+signs of the parts are ignored. **Parts out of range,** such as 70 arcminutes, give the angle
+they add up to without complaint: ERFA returns a status that `pyerfa` turns into a warning, and
+`erfa` will warn the same way once Baryon has a `warnings` module.
+
+```python
+from erfa import a2tf, af2a
+
+
+def main():
+    sign, (h, m, s, f) = a2tf(1, 1.2)
+    print(f"{sign}{h}h {m}m {s}.{f}s")  # +4h 35m 1.2s
+    print(f"{af2a('-', 0, 30, 0.0):.9f}")  # -0.008726646
 ```
 
 ## Vector helpers

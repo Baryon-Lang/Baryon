@@ -147,6 +147,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_calendar.byn`](crates/driver/library/erfa_calendar.byn) | `cal2jd`, `jd2cal`, the epochs, `dat` with its leap-second table, `d2dtf` and `dtf2d` |
 | [`crates/driver/library/erfa_catalogs.byn`](crates/driver/library/erfa_catalogs.byn) | The Galactic, FK4, FK5 and Hipparcos conversions, with Seidelmann's FK4 matrices (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_common.byn`](crates/driver/library/erfa_common.byn) | ERFA's constants and its `dint`, `dnint` and `dsign` macros |
+| [`crates/driver/library/erfa_ecliptic.byn`](crates/driver/library/erfa_ecliptic.byn) | `eqec06` and `eceq06` (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_ephemeris.byn`](crates/driver/library/erfa_ephemeris.byn) | `epv00` and `moon98` with the Moon's series |
 | [`crates/driver/library/erfa_epv_earth_x.byn`](crates/driver/library/erfa_epv_earth_x.byn) | `epv00`'s Earth series for x |
 | [`crates/driver/library/erfa_epv_earth_y.byn`](crates/driver/library/erfa_epv_earth_y.byn) | `epv00`'s Earth series for y |
@@ -165,6 +166,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_projections.byn`](crates/driver/library/erfa_projections.byn) | The gnomonic projections `tpxes`, `tpxev`, `tpsts`, `tpstv`, `tpors` and `tporv` (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_pv.byn`](crates/driver/library/erfa_pv.byn) | The vector, pv-vector and rotation-vector helpers of roadmap 3.31.2 |
 | [`crates/driver/library/erfa_rotation.byn`](crates/driver/library/erfa_rotation.byn) | `era00`, the sidereal times, `bpn2xy`, `eors`, `s06` with its series, `c2ixys`, `c2i06a`, `sp00`, `pom00` and `c2tcio` |
+| [`crates/driver/library/erfa_sexagesimal.byn`](crates/driver/library/erfa_sexagesimal.byn) | `a2af`, `a2tf`, `af2a`, `tf2a` and `tf2d` (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_stars.byn`](crates/driver/library/erfa_stars.byn) | `starpv`, `pvstar`, `starpm`, `pmsafe` and `pmpx` |
 | [`crates/driver/library/erfa_time.byn`](crates/driver/library/erfa_time.byn) | The time-scale routines and `dtdb` |
 | [`crates/driver/library/erfa_vector.byn`](crates/driver/library/erfa_vector.byn) | The vector and matrix routines |

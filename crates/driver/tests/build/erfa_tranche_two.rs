@@ -48,6 +48,26 @@ fn catalogue_frames_pass_erfa_tests() {
     .unwrap();
 }
 
+/// The IAU 2006 ecliptic coordinates of a date, from and to the ICRS.
+#[test]
+fn ecliptic_coordinates_pass_erfa_tests() {
+    passes(
+        "erfa-ecliptic",
+        include_str!("../fixtures/erfa/ecliptic.byn"),
+    )
+    .unwrap();
+}
+
+/// Angles as degrees, arcminutes and arcseconds or hours, minutes and seconds, and back.
+#[test]
+fn sexagesimal_angles_pass_erfa_tests() {
+    passes(
+        "erfa-sexagesimal",
+        include_str!("../fixtures/erfa/sexagesimal.byn"),
+    )
+    .unwrap();
+}
+
 /// The IAU 1976 precession, the IAU 1980 nutation and the sidereal time of 1982 and 1994.
 #[test]
 fn iau_1980_models_pass_erfa_tests() {
@@ -93,6 +113,30 @@ def main():
         "erfa-tangent-points-not-useful",
         program,
         "False False True True\nTrue True True True\nFalse True True True\nTrue True True\n",
+    )
+    .unwrap();
+}
+
+/// Sexagesimal parts take their sign from the sign alone, give the angle they add up to when
+/// out of range (ERFA's warning statuses, cards 135 and 138), and round as `pyerfa` does.
+#[test]
+fn sexagesimal_signs_ranges_and_rounding_match_pyerfa() {
+    let program = "\
+from erfa import a2af, a2tf, af2a, tf2d
+
+
+def main():
+    print(f\"{af2a('-', -45, -13, -27.2):.12f}\")
+    print(f\"{af2a('+', 400, 70, 61.0):.12f}\")
+    print(f\"{tf2d('x', 25, 0, 0.0):.12f}\")
+    print(a2af(-2, 0.1))
+    print(a2tf(0, 6.283185307179586))
+";
+    prints(
+        "erfa-sexagesimal-edges",
+        program,
+        "-0.789311579431\n7.001974918929\n1.041666666667\n\
+('+', (5, 44, 0, 0))\n('+', (24, 0, 0, 0))\n",
     )
     .unwrap();
 }
