@@ -1,8 +1,8 @@
 # Cosmology reference values from AstroPy
 
-`values.txt` holds the values the build test in [`../../build/cosmology.rs`](../../build/cosmology.rs)
-checks the cosmology core against (roadmap 4.2.8.1): the files `<std>/cosmology_*.byn`, which
-[`main.byn`](main.byn) imports as modules of its own package. Each line is a model's name, a
+`values.txt` holds the values the build test in
+[`../../build/cosmology.rs`](../../build/cosmology.rs) checks the cosmology core against
+(roadmap 4.2.8.1): the files `<std>/cosmology_*.byn`, which [`main.byn`](main.byn) imports as modules of its own package. Each line is a model's name, a
 quantity's name, the redshift it was asked at (`-` for a value of the model alone, `z1:z2` for a
 distance between two redshifts) and AstroPy's value, written as Python's `repr` writes a float:
 

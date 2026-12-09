@@ -87,6 +87,10 @@ def report(name: str, model: FLRW) -> Raises[None, IntegrationError]:
 def models() -> Raises[list[tuple[str, FLRW]], ValueError]:
     """The models of `record.py`, in its order, with its names."""
     lam = DarkEnergy.LAMBDA
+    wc = DarkEnergy.CONSTANT
+    wa = DarkEnergy.W0WA
+    wp = DarkEnergy.WPWA
+    wz = DarkEnergy.W0WZ
     return [
         ("WMAP1", WMAP1()),
         ("WMAP3", WMAP3()),
@@ -103,46 +107,35 @@ def models() -> Raises[list[tuple[str, FLRW]], ValueError]:
         ("lcdm_no_neutrinos", flrw(lam, False, 70.0, 0.3, 0.7, T, 0.0, [0.0], 0.0)),
         (
             "wcdm",
-            flrw(
-                DarkEnergy.CONSTANT,
-                False,
-                70.0,
-                0.3,
-                0.7,
-                T,
-                3.04,
-                [0.0, 0.05, 0.1],
-                0.0,
-                (-0.9, 0.0, -1.0, 0.0),
-            ),
+            flrw(wc, False, 70.0, 0.3, 0.7, T, 3.04, [0.0, 0.05, 0.1], 0.0,
+                 (-0.9, 0.0, -1.0, 0.0)),
         ),
-        (
-            "flat_wcdm",
-            flrw(DarkEnergy.CONSTANT, True, 68.0, 0.31, 0.0, T, 3.04, [0.0], 0.0, (-1.1, 0.0, -1.0, 0.0)),
-        ),
-        (
-            "w0wacdm",
-            flrw(DarkEnergy.W0WA, False, 70.0, 0.3, 0.6, T, 3.04, [0.1], 0.0, (-0.9, 0.2, -1.0, 0.0)),
-        ),
+        ("flat_wcdm", flrw(wc, True, 68.0, 0.31, 0.0, T, 3.04, [0.0], 0.0, (-1.1, 0.0, -1.0, 0.0))),
+        ("w0wacdm", flrw(wa, False, 70.0, 0.3, 0.6, T, 3.04, [0.1], 0.0, (-0.9, 0.2, -1.0, 0.0))),
         (
             "flat_w0wacdm_cold",
-            flrw(DarkEnergy.W0WA, True, 70.0, 0.3, 0.0, 0.0, 3.04, [0.0], 0.0, (-0.95, -0.3, -1.0, 0.0)),
+            flrw(wa, True, 70.0, 0.3, 0.0, 0.0, 3.04, [0.0], 0.0,
+                 (-0.95, -0.3, -1.0, 0.0)),
         ),
         (
             "wpwacdm",
-            flrw(DarkEnergy.WPWA, False, 70.0, 0.3, 0.7, T, 3.04, [0.0], 0.0, (-1.0, 0.3, -0.9, 0.0), 0.5),
+            flrw(wp, False, 70.0, 0.3, 0.7, T, 3.04, [0.0], 0.0,
+                 (-1.0, 0.3, -0.9, 0.0), 0.5),
         ),
         (
             "flat_wpwacdm",
-            flrw(DarkEnergy.WPWA, True, 70.0, 0.3, 0.0, T, 3.04, [0.06], 0.0, (-1.0, 0.1, -1.05, 0.0), 0.4),
+            flrw(wp, True, 70.0, 0.3, 0.0, T, 3.04, [0.06], 0.0,
+                 (-1.0, 0.1, -1.05, 0.0), 0.4),
         ),
         (
             "w0wzcdm",
-            flrw(DarkEnergy.W0WZ, False, 70.0, 0.3, 0.7, T, 3.04, [0.0], 0.0, (-0.95, 0.0, -1.0, -0.02)),
+            flrw(wz, False, 70.0, 0.3, 0.7, T, 3.04, [0.0], 0.0,
+                 (-0.95, 0.0, -1.0, -0.02)),
         ),
         (
             "flat_w0wzcdm_cold",
-            flrw(DarkEnergy.W0WZ, True, 70.0, 0.3, 0.0, 0.0, 3.04, [0.0], 0.0, (-1.0, 0.0, -1.0, -0.05)),
+            flrw(wz, True, 70.0, 0.3, 0.0, 0.0, 3.04, [0.0], 0.0,
+                 (-1.0, 0.0, -1.0, -0.05)),
         ),
     ]
 

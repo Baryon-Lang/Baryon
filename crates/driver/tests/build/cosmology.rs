@@ -54,10 +54,7 @@ const VOLUME_TOLERANCE: f64 = 5e-12;
 /// come in `values.txt`'s order, so none is missing or extra.
 #[test]
 fn every_model_matches_astropy() {
-    let mut files = vec![(
-        "main.byn",
-        include_str!("../fixtures/cosmology/main.byn"),
-    )];
+    let mut files = vec![("main.byn", include_str!("../fixtures/cosmology/main.byn"))];
     files.extend(CORE);
     let directory = package("cosmology-values", &files).unwrap();
     let (output, executable) = baryon_build(&directory).unwrap();
@@ -88,7 +85,10 @@ fn every_model_matches_astropy() {
     }
     assert_eq!(lines, expected.lines().count());
     assert_eq!(printed.lines().count(), lines);
-    assert!(exact * 10 >= lines * 9, "only {exact} of {lines} lines match to the bit");
+    assert!(
+        exact * 10 >= lines * 9,
+        "only {exact} of {lines} lines match to the bit"
+    );
 }
 
 /// A line of `values.txt`, split into its key, the model, quantity and redshift, and its
