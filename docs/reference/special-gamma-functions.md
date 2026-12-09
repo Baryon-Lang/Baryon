@@ -37,7 +37,11 @@ How each is computed:
   relative precision there, and uses the recurrence ψ(x + 1) = ψ(x) + 1/x to reach that range
   from below 10, and its asymptotic series above.
 - **`polygamma`** is (−1)ⁿ⁺¹ n! ζ(n + 1, x), with the Hurwitz zeta function summed by the
-  Euler–Maclaurin formula.
+  Euler–Maclaurin formula. At a negative x it is the reflection
+  (−1)ⁿ ψ⁽ⁿ⁾(1 − x) − π dⁿ/dxⁿ cot(πx), with the cotangent's derivative a polynomial in
+  cot πx that is exactly 0 at a half number for an even n. The Hurwitz sum there adds terms of
+  both signs to a value up to 10⁴⁰ times smaller, so SciPy, which sums it, is 0.7% off at
+  `polygamma(4, -1000.5)`.
 - **A function of a sum**, such as Γ(a + b) in `beta` or Γ(z + m) in `poch`, adds the error of
   rounding `a + b`, found exactly by Knuth's two-sum, times the derivative. Without it the
   rounding of the sum would cost up to ψ(a + b) (a + b) ULP.
@@ -258,10 +262,12 @@ are ∞; `stdtr(inf, t)` is the normal distribution's `ndtr(t)`. Two differ from
 `kolmogorov` sums whichever of its two theta series falls fast: √(2π)/y Σ exp(−(2k − 1)²π²/(8y²))
 for the distribution below 1, and 2 Σ (−1)ᵏ⁻¹ exp(−2k²y²) for the complement from 1 up. `smirnov` is
 exact for every `n`, never an asymptotic formula: each of its n(1 − d) terms is a binomial
-probability formed by Loader's saddle-point method, so `smirnov(1000000, 0.001)` costs about a
-million exponentials. Where 2nd² passes 745, the probability is below exp(−2nd²), which has
-underflowed, so `smirnov` returns 0 at once. Above n = 10¹⁰, where the sum would take minutes,
-`smirnov` and `smirnovi` give NaN; SciPy switches to an asymptotic series there. `owens_t`
+probability formed by Loader's saddle-point method. Up to 10⁵ terms each is added; past that the
+256 at each end are, and the smooth middle is their integral with Gregory's end corrections,
+within 2e-15 of the term-by-term sum and about 25,000 terms' work at any `n`. Where 2nd² passes
+745, the probability is below exp(−2nd²), which has underflowed, so `smirnov` returns 0 at once.
+Above n = 10¹⁵ `smirnov` and `smirnovi` give NaN, since n − j no longer holds its digits; SciPy
+switches to an asymptotic series from n = 10⁶ and is off by 1.6e-8 there. `owens_t`
 integrates over at most 12/h, where the integrand has fallen below exp(−72) of its peak, with 20
 Gauss-Legendre points; above `a` = 1 it uses T(h, a) = ½(Q(h) + Q(ah)) − Q(h) Q(ah) − T(ah, 1/a),
 with Q the normal tail.
