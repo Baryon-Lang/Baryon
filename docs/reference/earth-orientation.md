@@ -13,11 +13,12 @@ into one seen from a place on the ground, needs them:
   crust, a few tenths of an arcsecond from its mean place.
 
 Both are measured, not computed, so they come from a table. The International Earth Rotation and
-Reference Systems Service (IERS) publishes them in its Rapid Service file `finals2000A`: one line
-a day since 1973, with the final values of IERS Bulletin B, the rapid values of Bulletin A, and
+Reference Systems Service (IERS) publishes them in its Rapid Service file `finals2000A`: one line a
+day since 1973, with the final values of IERS Bulletin B, the rapid values of Bulletin A, and
 Bulletin A's predictions for about a year ahead. The `iers` module reads it, with the names of
-AstroPy's `astropy.utils.iers` ([decision 0039](../decisions/0039-astrobaryon-keeps-astropy-names.md);
-roadmap 4.2.2.1). It is the first part of AstroBaryon, the astronomy library
+AstroPy's `astropy.utils.iers`
+([decision 0039](../decisions/0039-astrobaryon-keeps-astropy-names.md); roadmap 4.2.2.1). It is
+the first part of AstroBaryon, the astronomy library
 ([decision 0061](../decisions/0061-astrobaryon-ships-with-baryon.md)); time scales (4.2.2.2) and
 the frames fixed to the Earth (4.2.4.2) read it. Converting ICRS to Galactic, or any other
 transform that does not involve the Earth's rotation, never needs it.

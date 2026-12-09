@@ -97,22 +97,51 @@ def record_iers(table):
         jd1, jd2 = t.jd1, t.jd2
         dut = table.ut1_utc(jd1, jd2).to_value(u.s)
         x, y = table.pm_xy(jd1, jd2)
-        lines.append(" ".join(r(v) for v in (jd1, jd2, dut, x.to_value(u.arcsec), y.to_value(u.arcsec))))
+        lines.append(
+            " ".join(r(v) for v in (jd1, jd2, dut, x.to_value(u.arcsec), y.to_value(u.arcsec)))
+        )
     write(
         "iers.txt",
-        [versions(), "IERS_A.open(finals2000A.all): ut1_utc(jd1, jd2) in s, pm_xy(jd1, jd2) in arcsec",
-         "utc_jd1 utc_jd2 ut1_utc pm_x pm_y"],
+        [
+            versions(),
+            "IERS_A.open(finals2000A.all): ut1_utc(jd1, jd2) in s, pm_xy(jd1, jd2) in arcsec",
+            "utc_jd1 utc_jd2 ut1_utc pm_x pm_y",
+        ],
         lines,
     )
 
 
 UNIT_CASES = [
-    ("km/s", "pc/Myr"), ("km/s", "AU/yr"), ("pc", "lyr"), ("pc", "m"), ("AU", "km"),
-    ("Mpc", "cm"), ("deg", "rad"), ("arcsec", "mas"), ("hourangle", "deg"), ("arcmin", "deg"),
-    ("Msun", "kg"), ("Lsun", "erg/s"), ("Rsun", "km"), ("Jy", "W/(m2 Hz)"), ("eV", "J"),
-    ("erg", "J"), ("yr", "s"), ("d", "h"), ("Gyr", "s"), ("km/s/Mpc", "1/s"),
-    ("g/cm3", "kg/m3"), ("mas/yr", "deg/s"), ("W/m2", "erg/(s cm2)"), ("Angstrom", "nm"),
-    ("micron", "m"), ("K", "K"), ("bar", "Pa"), ("Gauss", "T"), ("cm2", "barn"), ("earthMass", "Msun"),
+    ("km/s", "pc/Myr"),
+    ("km/s", "AU/yr"),
+    ("pc", "lyr"),
+    ("pc", "m"),
+    ("AU", "km"),
+    ("Mpc", "cm"),
+    ("deg", "rad"),
+    ("arcsec", "mas"),
+    ("hourangle", "deg"),
+    ("arcmin", "deg"),
+    ("Msun", "kg"),
+    ("Lsun", "erg/s"),
+    ("Rsun", "km"),
+    ("Jy", "W/(m2 Hz)"),
+    ("eV", "J"),
+    ("erg", "J"),
+    ("yr", "s"),
+    ("d", "h"),
+    ("Gyr", "s"),
+    ("km/s/Mpc", "1/s"),
+    ("g/cm3", "kg/m3"),
+    ("mas/yr", "deg/s"),
+    ("W/m2", "erg/(s cm2)"),
+    ("Angstrom", "nm"),
+    ("micron", "m"),
+    ("K", "K"),
+    ("bar", "Pa"),
+    ("Gauss", "T"),
+    ("cm2", "barn"),
+    ("earthMass", "Msun"),
 ]
 
 
@@ -122,11 +151,16 @@ def record_units():
     for source, target in UNIT_CASES:
         for value in (1.0, 5.0, *RANDOM.uniform(-1e3, 1e3, 3)):
             converted = (value * u.Unit(source)).to_value(u.Unit(target))
-            lines.append(f"{r(value)} {source.replace(' ', '.')} {target.replace(' ', '.')} {r(converted)}")
+            lines.append(
+                f"{r(value)} {source.replace(' ', '.')} {target.replace(' ', '.')} {r(converted)}"
+            )
     write(
         "units.txt",
-        [versions(), "(value * u.Unit(unit)).to_value(u.Unit(target)); a `.` in a unit is a space",
-         "value unit target converted"],
+        [
+            versions(),
+            "(value * u.Unit(unit)).to_value(u.Unit(target)); a `.` in a unit is a space",
+            "value unit target converted",
+        ],
         lines,
     )
     equivalencies = []
@@ -135,21 +169,64 @@ def record_units():
         equivalencies.append(f"spectral {r(wavelength)} nm Hz {r(q.to_value(u.Hz, u.spectral()))}")
         equivalencies.append(f"spectral {r(wavelength)} nm eV {r(q.to_value(u.eV, u.spectral()))}")
     for kelvin in (0.0, 273.15, 5772.0):
-        equivalencies.append(f"temperature {r(kelvin)} K deg_C {r((kelvin * u.K).to_value(u.deg_C, u.temperature()))}")
+        equivalencies.append(
+            f"temperature {r(kelvin)} K deg_C"
+            f" {r((kelvin * u.K).to_value(u.deg_C, u.temperature()))}"
+        )
     for parallax in (1.0, 10.0, 768.0):
-        equivalencies.append(f"parallax {r(parallax)} mas pc {r((parallax * u.mas).to_value(u.pc, u.parallax()))}")
+        equivalencies.append(
+            f"parallax {r(parallax)} mas pc {r((parallax * u.mas).to_value(u.pc, u.parallax()))}"
+        )
     write(
         "unit_equivalencies.txt",
-        [versions(), "(value * unit).to_value(target, u.<equivalency>())",
-         "equivalency value unit target converted"],
+        [
+            versions(),
+            "(value * unit).to_value(target, u.<equivalency>())",
+            "equivalency value unit target converted",
+        ],
         equivalencies,
     )
 
 
-CONSTANTS = ["G", "N_A", "R", "Ryd", "a0", "alpha", "atm", "b_wien", "c", "e", "eps0", "g0",
-             "h", "hbar", "k_B", "m_e", "m_n", "m_p", "mu0", "muB", "sigma_T", "sigma_sb", "u",
-             "GM_earth", "GM_jup", "GM_sun", "L_bol0", "L_sun", "M_earth", "M_jup", "M_sun",
-             "R_earth", "R_jup", "R_sun", "au", "kpc", "pc"]
+CONSTANTS = [
+    "G",
+    "N_A",
+    "R",
+    "Ryd",
+    "a0",
+    "alpha",
+    "atm",
+    "b_wien",
+    "c",
+    "e",
+    "eps0",
+    "g0",
+    "h",
+    "hbar",
+    "k_B",
+    "m_e",
+    "m_n",
+    "m_p",
+    "mu0",
+    "muB",
+    "sigma_T",
+    "sigma_sb",
+    "u",
+    "GM_earth",
+    "GM_jup",
+    "GM_sun",
+    "L_bol0",
+    "L_sun",
+    "M_earth",
+    "M_jup",
+    "M_sun",
+    "R_earth",
+    "R_jup",
+    "R_sun",
+    "au",
+    "kpc",
+    "pc",
+]
 
 
 def record_constants():
@@ -158,11 +235,17 @@ def record_constants():
     for name in CONSTANTS:
         c = getattr(const, name)
         unit = c.unit.to_string().replace(" ", ".") or "1"
-        lines.append(f"{name} {r(c.value)} {r(c.uncertainty)} {unit} {c.system or '-'} {c.reference.replace(' ', '_')}")
+        lines.append(
+            f"{name} {r(c.value)} {r(c.uncertainty)} {unit} {c.system or '-'}"
+            f" {c.reference.replace(' ', '_')}"
+        )
     write(
         "constants.txt",
-        [versions(), "astropy.constants.<name>, SI; a `.` in a unit is a space, `_` in a reference",
-         "name value uncertainty unit system reference"],
+        [
+            versions(),
+            "astropy.constants.<name>, SI; a `.` in a unit is a space, `_` in a reference",
+            "name value uncertainty unit system reference",
+        ],
         lines,
     )
 
@@ -182,8 +265,11 @@ def record_time():
         lines.append(" ".join(fields))
     write(
         "time_scales.txt",
-        [versions(), "Time(utc).<scale>.jd1, .jd2 for each scale; UT1 from the release's table",
-         " ".join(f"{s}_jd1 {s}_jd2" for s in SCALES)],
+        [
+            versions(),
+            "Time(utc).<scale>.jd1, .jd2 for each scale; UT1 from the release's table",
+            " ".join(f"{s}_jd1 {s}_jd2" for s in SCALES),
+        ],
         lines,
     )
     lines = []
@@ -191,13 +277,22 @@ def record_time():
         lines.append(f"{r(t.jd1)} {r(t.jd2)} {t.isot} {r(t.mjd)} {r(t.jd)} {t.tt.isot}")
     write(
         "time_formats.txt",
-        [versions(), "Time(utc): its isot text, mjd and jd, and the same instant as TT text",
-         "utc_jd1 utc_jd2 isot mjd jd tt_isot"],
+        [
+            versions(),
+            "Time(utc): its isot text, mjd and jd, and the same instant as TT text",
+            "utc_jd1 utc_jd2 isot mjd jd tt_isot",
+        ],
         lines,
     )
     lines = []
-    for text in ["2000-01-01T12:00:00", "1999-12-31T23:59:60.5", "2024-02-29T06:30:15.123456789",
-                 "1980-01-06", "2016-12-31T23:59:60", "2030-06-01T00:00:00.5"]:
+    for text in [
+        "2000-01-01T12:00:00",
+        "1999-12-31T23:59:60.5",
+        "2024-02-29T06:30:15.123456789",
+        "1980-01-06",
+        "2016-12-31T23:59:60",
+        "2030-06-01T00:00:00.5",
+    ]:
         t = Time(text, scale="utc")
         lines.append(f"{text} {r(t.jd1)} {r(t.jd2)}")
     for value in (2451545.0, 2460000.25, 2400000.5):
@@ -208,19 +303,27 @@ def record_time():
         lines.append(f"mjd:{r(value)} {r(t.jd1)} {r(t.jd2)}")
     write(
         "time_parsing.txt",
-        [versions(), "Time(text, scale='utc') for ISO text, or Time(value, format=jd|mjd): its jd1 and jd2",
-         "input utc_jd1 utc_jd2"],
+        [
+            versions(),
+            "Time(text, scale='utc') for ISO text, or Time(value, format=jd|mjd): its jd1 and jd2",
+            "input utc_jd1 utc_jd2",
+        ],
         lines,
     )
     lines = []
     for t in times[:60]:
         for days in (1.0, -0.5, 365.25):
             later = t + TimeDelta(days, format="jd")
-            lines.append(f"{r(t.jd1)} {r(t.jd2)} {r(days)} {r(later.jd1)} {r(later.jd2)} {later.isot}")
+            lines.append(
+                f"{r(t.jd1)} {r(t.jd2)} {r(days)} {r(later.jd1)} {r(later.jd2)} {later.isot}"
+            )
     write(
         "time_deltas.txt",
-        [versions(), "Time(utc) + TimeDelta(days, format='jd'): jd1, jd2 and isot of the sum, in UTC",
-         "utc_jd1 utc_jd2 days sum_jd1 sum_jd2 sum_isot"],
+        [
+            versions(),
+            "Time(utc) + TimeDelta(days, format='jd'): jd1, jd2 and isot of the sum, in UTC",
+            "utc_jd1 utc_jd2 days sum_jd1 sum_jd2 sum_isot",
+        ],
         lines,
     )
 
@@ -254,13 +357,30 @@ def record_frames():
     gal = icrs.galactic
     bme = icrs.transform_to(BarycentricMeanEcliptic())
     for i in range(len(ra)):
-        lines.append(" ".join(r(v) for v in (
-            ra[i], dec[i], fk5.ra.deg[i], fk5.dec.deg[i], fk5_2025.ra.deg[i], fk5_2025.dec.deg[i],
-            gal.l.deg[i], gal.b.deg[i], bme.lon.deg[i], bme.lat.deg[i])))
+        lines.append(
+            " ".join(
+                r(v)
+                for v in (
+                    ra[i],
+                    dec[i],
+                    fk5.ra.deg[i],
+                    fk5.dec.deg[i],
+                    fk5_2025.ra.deg[i],
+                    fk5_2025.dec.deg[i],
+                    gal.l.deg[i],
+                    gal.b.deg[i],
+                    bme.lon.deg[i],
+                    bme.lat.deg[i],
+                )
+            )
+        )
     write(
         "frames_fixed.txt",
-        [versions(), "ICRS (deg) to FK5 J2000, FK5 J2025.5, Galactic and BarycentricMeanEcliptic, in deg",
-         "ra dec fk5_ra fk5_dec fk5_2025_ra fk5_2025_dec l b ecl_lon ecl_lat"],
+        [
+            versions(),
+            "ICRS (deg) to FK5 J2000, FK5 J2025.5, Galactic and BarycentricMeanEcliptic, in deg",
+            "ra dec fk5_ra fk5_dec fk5_2025_ra fk5_2025_dec l b ecl_lon ecl_lat",
+        ],
         lines,
     )
     times = utc_times(40, first="1990-01-01")
@@ -271,14 +391,32 @@ def record_frames():
         gcrs = c.transform_to(GCRS(obstime=t))
         cirs = c.transform_to(CIRS(obstime=t))
         gte = c.transform_to(GeocentricTrueEcliptic(equinox=t))
-        lines.append(" ".join(r(v) for v in (
-            ra[i], dec[i], t.jd1, t.jd2, gcrs.ra.deg, gcrs.dec.deg, cirs.ra.deg, cirs.dec.deg,
-            gte.lon.deg, gte.lat.deg)))
+        lines.append(
+            " ".join(
+                r(v)
+                for v in (
+                    ra[i],
+                    dec[i],
+                    t.jd1,
+                    t.jd2,
+                    gcrs.ra.deg,
+                    gcrs.dec.deg,
+                    cirs.ra.deg,
+                    cirs.dec.deg,
+                    gte.lon.deg,
+                    gte.lat.deg,
+                )
+            )
+        )
     write(
         "frames_dated.txt",
-        [versions(), "ICRS (deg), with no distance, to GCRS and CIRS at obstime and GeocentricTrueEcliptic of"
-         " that equinox, in deg; the time is UTC",
-         "ra dec utc_jd1 utc_jd2 gcrs_ra gcrs_dec cirs_ra cirs_dec gte_lon gte_lat"],
+        [
+            versions(),
+            "ICRS (deg), with no distance, to GCRS and CIRS at obstime and GeocentricTrueEcliptic"
+            " of"
+            " that equinox, in deg; the time is UTC",
+            "ra dec utc_jd1 utc_jd2 gcrs_ra gcrs_dec cirs_ra cirs_dec gte_lon gte_lat",
+        ],
         lines,
     )
     lines = []
@@ -288,30 +426,68 @@ def record_frames():
             location = EarthLocation.from_geodetic(lon * u.deg, lat * u.deg, height * u.m)
             c = icrs[i]
             plain = c.transform_to(AltAz(obstime=t, location=location))
-            refracted = c.transform_to(AltAz(
-                obstime=t, location=location, pressure=1013.25 * u.hPa, temperature=10 * u.deg_C,
-                relative_humidity=0.5, obswl=0.55 * u.micron))
+            refracted = c.transform_to(
+                AltAz(
+                    obstime=t,
+                    location=location,
+                    pressure=1013.25 * u.hPa,
+                    temperature=10 * u.deg_C,
+                    relative_humidity=0.5,
+                    obswl=0.55 * u.micron,
+                )
+            )
             x, y, z = location.to_value(u.m)
-            lines.append(" ".join([name] + [r(v) for v in (
-                lon, lat, height, x, y, z, ra[i], dec[i], t.jd1, t.jd2, plain.az.deg, plain.alt.deg,
-                refracted.az.deg, refracted.alt.deg, plain.secz)]))
+            lines.append(
+                " ".join(
+                    [name]
+                    + [
+                        r(v)
+                        for v in (
+                            lon,
+                            lat,
+                            height,
+                            x,
+                            y,
+                            z,
+                            ra[i],
+                            dec[i],
+                            t.jd1,
+                            t.jd2,
+                            plain.az.deg,
+                            plain.alt.deg,
+                            refracted.az.deg,
+                            refracted.alt.deg,
+                            plain.secz,
+                        )
+                    ]
+                )
+            )
     write(
         "frames_altaz.txt",
-        [versions(), "EarthLocation.from_geodetic(lon, lat, height): its geocentric x, y, z in m; ICRS (deg)"
-         " to AltAz at that place and UTC time, without refraction and with 1013.25 hPa, 10 C,"
-         " 50% humidity at 0.55 micron, and secz without refraction",
-         "site lon lat height x y z ra dec utc_jd1 utc_jd2 az alt az_refracted alt_refracted secz"],
+        [
+            versions(),
+            "EarthLocation.from_geodetic(lon, lat, height): its geocentric x, y, z in m; ICRS (deg)"
+            " to AltAz at that place and UTC time, without refraction and with 1013.25 hPa, 10 C,"
+            " 50% humidity at 0.55 micron, and secz without refraction",
+            "site lon lat height x y z ra dec utc_jd1 utc_jd2 az alt az_refracted alt_refracted"
+            " secz",
+        ],
         lines,
     )
     lines = []
     for k, t in enumerate(times[:20]):
         c = icrs[k]
         itrs = c.transform_to(ITRS(obstime=t))
-        lines.append(" ".join(r(v) for v in (ra[k], dec[k], t.jd1, t.jd2, *itrs.cartesian.xyz.value)))
+        lines.append(
+            " ".join(r(v) for v in (ra[k], dec[k], t.jd1, t.jd2, *itrs.cartesian.xyz.value))
+        )
     write(
         "frames_itrs.txt",
-        [versions(), "ICRS (deg), unit distance, to ITRS at a UTC time: the unit vector x, y, z",
-         "ra dec utc_jd1 utc_jd2 x y z"],
+        [
+            versions(),
+            "ICRS (deg), unit distance, to ITRS at a UTC time: the unit vector x, y, z",
+            "ra dec utc_jd1 utc_jd2 x y z",
+        ],
         lines,
     )
 
@@ -319,17 +495,32 @@ def record_frames():
 def record_angles():
     """`angles.txt`, `separations.txt` and `space_motion.txt`."""
     lines = []
-    for text, unit in [("10h21m0.5s", "hourangle"), ("-41d23m4.21s", "deg"), ("12 30 45.6", "hourangle"),
-                       ("-0 30 0", "deg"), ("+89:59:59.999", "deg"), ("1.5d", "deg"), ("3h", "hourangle"),
-                       ("359d59m59.9999s", "deg"), ("-12h", "hourangle"), ("0.25", "deg")]:
+    for text, unit in [
+        ("10h21m0.5s", "hourangle"),
+        ("-41d23m4.21s", "deg"),
+        ("12 30 45.6", "hourangle"),
+        ("-0 30 0", "deg"),
+        ("+89:59:59.999", "deg"),
+        ("1.5d", "deg"),
+        ("3h", "hourangle"),
+        ("359d59m59.9999s", "deg"),
+        ("-12h", "hourangle"),
+        ("0.25", "deg"),
+    ]:
         a = Angle(text, unit=unit)
-        lines.append(f"{text.replace(' ', '_')} {unit} {r(a.deg)} {a.to_string(unit=u.hourangle, sep=':', precision=4)}"
-                     f" {a.to_string(unit=u.deg, sep=':', precision=3, alwayssign=True)}")
+        lines.append(
+            f"{text.replace(' ', '_')} {unit} {r(a.deg)}"
+            f" {a.to_string(unit=u.hourangle, sep=':', precision=4)}"
+            f" {a.to_string(unit=u.deg, sep=':', precision=3, alwayssign=True)}"
+        )
     write(
         "angles.txt",
-        [versions(), "Angle(text, unit): degrees, and to_string in hours (sep ':', precision 4) and degrees"
-         " (sep ':', precision 3, signed); `_` in the text is a space",
-         "text unit degrees hours_text degrees_text"],
+        [
+            versions(),
+            "Angle(text, unit): degrees, and to_string in hours (sep ':', precision 4) and degrees"
+            " (sep ':', precision 3, signed); `_` in the text is a space",
+            "text unit degrees hours_text degrees_text",
+        ],
         lines,
     )
     ra, dec = random_positions(150)
@@ -337,17 +528,42 @@ def record_angles():
     for i in range(0, len(ra) - 1):
         a = SkyCoord(ra[i] * u.deg, dec[i] * u.deg)
         b = SkyCoord(ra[i + 1] * u.deg, dec[i + 1] * u.deg)
-        lines.append(" ".join(r(v) for v in (ra[i], dec[i], ra[i + 1], dec[i + 1], a.separation(b).deg,
-                                             a.position_angle(b).deg)))
+        lines.append(
+            " ".join(
+                r(v)
+                for v in (
+                    ra[i],
+                    dec[i],
+                    ra[i + 1],
+                    dec[i + 1],
+                    a.separation(b).deg,
+                    a.position_angle(b).deg,
+                )
+            )
+        )
     near = SkyCoord(10.0 * u.deg, 20.0 * u.deg)
     for step in (1e-9, 1e-6, 1e-3):
         b = SkyCoord((10.0 + step) * u.deg, (20.0 + step) * u.deg)
-        lines.append(" ".join(r(v) for v in (10.0, 20.0, 10.0 + step, 20.0 + step, near.separation(b).deg,
-                                             near.position_angle(b).deg)))
+        lines.append(
+            " ".join(
+                r(v)
+                for v in (
+                    10.0,
+                    20.0,
+                    10.0 + step,
+                    20.0 + step,
+                    near.separation(b).deg,
+                    near.position_angle(b).deg,
+                )
+            )
+        )
     write(
         "separations.txt",
-        [versions(), "ICRS a and b (deg): a.separation(b) and a.position_angle(b), in deg",
-         "ra_a dec_a ra_b dec_b separation position_angle"],
+        [
+            versions(),
+            "ICRS a and b (deg): a.separation(b) and a.position_angle(b), in deg",
+            "ra_a dec_a ra_b dec_b separation position_angle",
+        ],
         lines,
     )
     lines = []
@@ -356,18 +572,45 @@ def record_angles():
         parallax = RANDOM.uniform(1.0, 800.0)
         rv = RANDOM.uniform(-100.0, 100.0)
         start = Time(2000.0, format="jyear", scale="tdb")
-        c = SkyCoord(ra=ra[i] * u.deg, dec=dec[i] * u.deg, pm_ra_cosdec=pm_ra_cosdec * u.mas / u.yr,
-                     pm_dec=pm_dec * u.mas / u.yr, distance=(1000.0 / parallax) * u.pc,
-                     radial_velocity=rv * u.km / u.s, obstime=start)
+        c = SkyCoord(
+            ra=ra[i] * u.deg,
+            dec=dec[i] * u.deg,
+            pm_ra_cosdec=pm_ra_cosdec * u.mas / u.yr,
+            pm_dec=pm_dec * u.mas / u.yr,
+            distance=(1000.0 / parallax) * u.pc,
+            radial_velocity=rv * u.km / u.s,
+            obstime=start,
+        )
         for years in (-50.0, 16.0, 25.5):
-            moved = c.apply_space_motion(new_obstime=Time(2000.0 + years, format="jyear", scale="tdb"))
-            lines.append(" ".join(r(v) for v in (ra[i], dec[i], pm_ra_cosdec, pm_dec, parallax, rv, years,
-                                                 moved.ra.deg, moved.dec.deg, moved.distance.to_value(u.pc))))
+            moved = c.apply_space_motion(
+                new_obstime=Time(2000.0 + years, format="jyear", scale="tdb")
+            )
+            lines.append(
+                " ".join(
+                    r(v)
+                    for v in (
+                        ra[i],
+                        dec[i],
+                        pm_ra_cosdec,
+                        pm_dec,
+                        parallax,
+                        rv,
+                        years,
+                        moved.ra.deg,
+                        moved.dec.deg,
+                        moved.distance.to_value(u.pc),
+                    )
+                )
+            )
     write(
         "space_motion.txt",
-        [versions(), "SkyCoord at J2000.0 (TDB) with pm (mas/yr), parallax (mas, distance 1000/parallax pc)"
-         " and radial velocity (km/s), apply_space_motion to J2000.0 + years: ra, dec (deg), distance (pc)",
-         "ra dec pm_ra_cosdec pm_dec parallax rv years new_ra new_dec new_distance"],
+        [
+            versions(),
+            "SkyCoord at J2000.0 (TDB) with pm (mas/yr), parallax (mas, distance 1000/parallax pc)"
+            " and radial velocity (km/s), apply_space_motion to J2000.0 + years: ra, dec (deg),"
+            " distance (pc)",
+            "ra dec pm_ra_cosdec pm_dec parallax rv years new_ra new_dec new_distance",
+        ],
         lines,
     )
 
@@ -382,13 +625,32 @@ def record_sun_moon():
         for body in ("sun", "moon"):
             b = get_body(body, t, location, ephemeris="builtin")
             altaz = b.transform_to(AltAz(obstime=t, location=location))
-            lines.append(" ".join([body] + [r(v) for v in (t.jd1, t.jd2, b.ra.deg, b.dec.deg,
-                                                           b.distance.to_value(u.km), altaz.az.deg, altaz.alt.deg)]))
+            lines.append(
+                " ".join(
+                    [body]
+                    + [
+                        r(v)
+                        for v in (
+                            t.jd1,
+                            t.jd2,
+                            b.ra.deg,
+                            b.dec.deg,
+                            b.distance.to_value(u.km),
+                            altaz.az.deg,
+                            altaz.alt.deg,
+                        )
+                    ]
+                )
+            )
     write(
         "sun_moon.txt",
-        [versions(), f"get_body(body, utc time, location, ephemeris='builtin') seen from {SITES[1][0]}"
-         f" (lon {lon}, lat {lat} deg, {height} m): GCRS ra, dec (deg), distance (km), and AltAz az, alt (deg)",
-         "body utc_jd1 utc_jd2 ra dec distance az alt"],
+        [
+            versions(),
+            f"get_body(body, utc time, location, ephemeris='builtin') seen from {SITES[1][0]}"
+            f" (lon {lon}, lat {lat} deg, {height} m): GCRS ra, dec (deg), distance (km), and AltAz"
+            " az, alt (deg)",
+            "body utc_jd1 utc_jd2 ra dec distance az alt",
+        ],
         lines,
     )
 
@@ -408,19 +670,36 @@ def record_catalog():
         name = f"TEST {i + 1}"
         rows.append(f"{name},{hms},{dms},{r(pm_ra)},{r(pm_dec)},{r(parallax)}")
         parsed = SkyCoord(hms, dms, unit=(u.hourangle, u.deg))
-        moving = SkyCoord(ra=parsed.ra, dec=parsed.dec, pm_ra_cosdec=pm_ra * u.mas / u.yr, pm_dec=pm_dec * u.mas / u.yr,
-                          distance=(1000.0 / parallax) * u.pc, radial_velocity=0.0 * u.km / u.s,
-                          obstime=Time(2000.0, format="jyear", scale="tdb"))
+        moving = SkyCoord(
+            ra=parsed.ra,
+            dec=parsed.dec,
+            pm_ra_cosdec=pm_ra * u.mas / u.yr,
+            pm_dec=pm_dec * u.mas / u.yr,
+            distance=(1000.0 / parallax) * u.pc,
+            radial_velocity=0.0 * u.km / u.s,
+            obstime=Time(2000.0, format="jyear", scale="tdb"),
+        )
         moved = moving.apply_space_motion(new_obstime=Time(2025.0, format="jyear", scale="tdb"))
-        lines.append(" ".join([name.replace(" ", "_")] + [r(v) for v in (parsed.ra.deg, parsed.dec.deg, moved.ra.deg,
-                                                                         moved.dec.deg)]))
-    (HERE / "catalog.csv").write_text("name,ra_hms,dec_dms,pm_ra_cosdec,pm_dec,parallax\n" + "\n".join(rows) + "\n")
+        lines.append(
+            " ".join(
+                [name.replace(" ", "_")]
+                + [r(v) for v in (parsed.ra.deg, parsed.dec.deg, moved.ra.deg, moved.dec.deg)]
+            )
+        )
+    (HERE / "catalog.csv").write_text(
+        "name,ra_hms,dec_dms,pm_ra_cosdec,pm_dec,parallax\n" + "\n".join(rows) + "\n"
+    )
     write(
         "catalog_lookup.txt",
-        [versions(), "each row of catalog.csv: SkyCoord(ra_hms, dec_dms, unit=(hourangle, deg)) in deg, and that"
-         " position at J2000.0 (TDB) moved with its pm (mas/yr), parallax (mas) and zero radial velocity"
-         " to J2025.0; `_` in the name is a space",
-         "name ra dec ra_2025 dec_2025"],
+        [
+            versions(),
+            "each row of catalog.csv: SkyCoord(ra_hms, dec_dms, unit=(hourangle, deg)) in deg, and"
+            " that"
+            " position at J2000.0 (TDB) moved with its pm (mas/yr), parallax (mas) and zero radial"
+            " velocity"
+            " to J2025.0; `_` in the name is a space",
+            "name ra dec ra_2025 dec_2025",
+        ],
         lines,
     )
 
@@ -428,22 +707,33 @@ def record_catalog():
 def record_cosmology():
     """`z_at_value.txt`; the cosmology row (4.2.8.1) records the models' functions itself, in
     `tests/fixtures/cosmology`."""
-    models = {"Planck18": Planck18, "WMAP9": WMAP9, "FlatLambdaCDM(70,0.3)": FlatLambdaCDM(H0=70, Om0=0.3)}
+    models = {
+        "Planck18": Planck18,
+        "WMAP9": WMAP9,
+        "FlatLambdaCDM(70,0.3)": FlatLambdaCDM(H0=70, Om0=0.3),
+    }
     lines = []
     for name in ("Planck18", "WMAP9", "FlatLambdaCDM(70,0.3)"):
         m = models[name]
         for gyr in (1.0, 5.0, 12.0):
             lines.append(f"{name} age {r(gyr)} Gyr {r(z_at_value(m.age, gyr * u.Gyr).value)}")
         for mpc in (100.0, 1000.0, 1500.0):
-            lines.append(f"{name} angular_diameter_distance {r(mpc)} Mpc"
-                         f" {r(z_at_value(m.angular_diameter_distance, mpc * u.Mpc, zmax=1.5).value)}")
+            lines.append(
+                f"{name} angular_diameter_distance {r(mpc)} Mpc"
+                f" {r(z_at_value(m.angular_diameter_distance, mpc * u.Mpc, zmax=1.5).value)}"
+            )
         for mag in (35.0, 40.0, 45.0):
-            lines.append(f"{name} distmod {r(mag)} mag {r(z_at_value(m.distmod, mag * u.mag).value)}")
+            lines.append(
+                f"{name} distmod {r(mag)} mag {r(z_at_value(m.distmod, mag * u.mag).value)}"
+            )
     write(
         "z_at_value.txt",
-        [versions(), "z_at_value(model.function, value) with AstroPy's defaults (zmax 1.5 for the angular"
-         " diameter distance, which turns over)",
-         "model function value unit z"],
+        [
+            versions(),
+            "z_at_value(model.function, value) with AstroPy's defaults (zmax 1.5 for the angular"
+            " diameter distance, which turns over)",
+            "model function value unit z",
+        ],
         lines,
     )
 

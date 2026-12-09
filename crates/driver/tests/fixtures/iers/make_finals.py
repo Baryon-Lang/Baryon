@@ -1,6 +1,6 @@
 """Write `crates/driver/library/iers_finals.byn`, the Earth orientation table the release carries.
 
-Usage: python3 -I make_finals.py <finals2000A.all> <date the file was downloaded, YYYY-MM-DD> [<origin>]
+Usage: python3 -I make_finals.py <finals2000A.all> <date obtained, YYYY-MM-DD> [<origin>]
 
 The origin says how the file was obtained, and is "downloaded from USNO" when left out.
 
@@ -16,7 +16,7 @@ import pathlib
 import sys
 import textwrap
 
-HEADER = '''"""The Earth orientation table the release carries, for the `iers` module (roadmap 4.2.2.1).
+HEADER = '''"""The Earth orientation table the release carries, for `iers` (roadmap 4.2.2.1).
 
 It is internal to the standard library: `iers` reads it, and a program cannot import it.
 

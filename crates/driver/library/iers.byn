@@ -17,9 +17,10 @@ gives the table's last date and how to read a newer file (the chief designer, 20
 program that accepts reduced accuracy instead sets `table.iers_degraded_accuracy = "ignore"`,
 AstroPy's setting of the same name; the table then gives its first or last day's values.
 
-The module is AstroBaryon's ([decision 0061](../../../docs/decisions/0061-astrobaryon-ships-with-baryon.md)).
-Its name is a placeholder until the package skeleton (roadmap 4.2.13) names AstroBaryon's
-modules after AstroPy's and re-exports it as `astropy.utils.iers`'s counterpart.
+The module is AstroBaryon's
+([decision 0061](../../../docs/decisions/0061-astrobaryon-ships-with-baryon.md)). Its name is a
+placeholder until the package skeleton (roadmap 4.2.13) names AstroBaryon's modules after
+AstroPy's and re-exports it as `astropy.utils.iers`'s counterpart.
 """
 
 from math import floor
@@ -54,7 +55,7 @@ class IERS_A(Struct):
     ut1_flags: str  # one letter a day, where UT1-UTC came from: `B`, `I` or `P`
     pm_flags: str  # one letter a day, where polar motion came from: `B`, `I` or `P`
     data_path: str  # the file the table was read from, or `"bundled"` for the release's
-    iers_degraded_accuracy: str  # `"error"` (the default) raises past the table; `"ignore"` does not
+    iers_degraded_accuracy: str  # `"error"` (default) raises past the table; `"ignore"` does not
 
     def open() -> IERS_A:
         """The table the release carries. Costs a few milliseconds to read its 20,000 days."""
@@ -148,7 +149,8 @@ def _read_line(table: InOut[IERS_A], line: str) -> Raises[None, ValueError]:
         return None
     mjd = float(_column(line, 8, 15))
     if len(table.mjd) > 0 and mjd != table.mjd[len(table.mjd) - 1] + 1.0:
-        raise ValueError(f"{table.data_path}: the day after MJD {table.mjd[len(table.mjd) - 1]} is MJD {mjd}")
+        last = table.mjd[len(table.mjd) - 1]
+        raise ValueError(f"{table.data_path}: the day after MJD {last} is MJD {mjd}")
     ut1_flag = _column(line, 58, 58)
     ut1 = float(ut1_a)
     ut1_b = _column(line, 155, 165)
@@ -160,7 +162,9 @@ def _read_line(table: InOut[IERS_A], line: str) -> Raises[None, ValueError]:
     if x_b != "" and y_b != "":
         _add(table, mjd, ut1_flag, ut1, "B", float(x_b), float(y_b))
     else:
-        _add(table, mjd, ut1_flag, ut1, pm_flag, float(_column(line, 19, 27)), float(_column(line, 38, 46)))
+        x = float(_column(line, 19, 27))
+        y = float(_column(line, 38, 46))
+        _add(table, mjd, ut1_flag, ut1, pm_flag, x, y)
     return None
 
 
@@ -235,7 +239,8 @@ def _iso_date(mjd: f64) -> str:
     days = int(mjd) + 678881
     era = days // 146097
     day_of_era = days - era * 146097
-    year_of_era = (day_of_era - day_of_era // 1460 + day_of_era // 36524 - day_of_era // 146096) // 365
+    leaps = day_of_era // 1460 - day_of_era // 36524 + day_of_era // 146096
+    year_of_era = (day_of_era - leaps) // 365
     day_of_year = day_of_era - (365 * year_of_era + year_of_era // 4 - year_of_era // 100)
     shifted_month = (5 * day_of_year + 2) // 153
     day = day_of_year - (153 * shifted_month + 2) // 5 + 1

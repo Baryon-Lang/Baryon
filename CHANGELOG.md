@@ -9,11 +9,11 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
-- Added: the `iers` module, the first part of AstroBaryon: UT1-UTC and polar motion from the
-  IERS `finals2000A` table the release carries, or from a newer file, as AstroPy's `IERS_A`
-  gives them to the last bit, and an error for a time past the table's end that the setting
-  `iers_degraded_accuracy = "ignore"` turns off ([Earth orientation data](docs/reference/earth-orientation.md),
-  roadmap 4.2.2.1).
+- Added: the `iers` module, the first part of AstroBaryon: UT1-UTC and polar motion from the IERS
+  `finals2000A` table the release carries, or from a newer file, as AstroPy's `IERS_A` gives them to
+  the last bit, and an error for a time past the table's end that the setting
+  `iers_degraded_accuracy = "ignore"` turns off
+  ([Earth orientation data](docs/reference/earth-orientation.md), roadmap 4.2.2.1).
 - Fixed: a dict argument fixes the type parameters in its parameter's type, so
   `size(counts)` for `def size[V](d: dict[str, V]) -> i64` builds; it was "`size` does not say
   what `V` is from its arguments" (roadmap 1.9.278).
