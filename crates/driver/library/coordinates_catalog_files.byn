@@ -1,9 +1,9 @@
 """Catalog files: the columns a catalog's column map names, read from a table file in any of
 the prototype's formats, in Baryon (roadmap 4.2.4.3, decision 0080).
 
-`<std>/coordinates.byn` calls `catalog_columns` the first time a catalog is searched. The
-column names come from the program or the configuration file when it runs, not from a struct,
-so this file calls the readers `DataFrame.read_csv`, `DataFrame.read_parquet` and
+`<std>/astrobaryon.coordinates.byn` calls `catalog_columns` the first time a catalog is
+searched. The column names come from the program or the configuration file when it runs, not
+from a struct, so this file calls the readers `DataFrame.read_csv`, `DataFrame.read_parquet` and
 `fits.getdata` use, with the names as strings: any column name a file holds, such as `B-V`,
 can be read. A program cannot import this file.
 

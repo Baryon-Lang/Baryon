@@ -8,7 +8,7 @@ the position and, when the file has them, the motion, parallax, distance, radial
 epoch. A `Catalogs` value holds them in the order they are searched, and the OpenNGC extract of
 the repository's `data/openngc` folder last when `add_openngc` names it (decision 0085):
 
-    from coordinates import Catalog, Catalogs
+    from astrobaryon.coordinates import Catalog, Catalogs
 
     catalogs = Catalogs()
     catalogs.add(Catalog("hip.fits", names=["HIP"], prefix="HIP", ra="RAICRS",

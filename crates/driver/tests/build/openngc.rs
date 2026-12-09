@@ -14,7 +14,7 @@ use std::process::Command;
 
 /// The program of [`openngc_is_searched_last`].
 const PROGRAM: &str = r#"
-from coordinates import Catalog, Catalogs, NameResolveError
+from astrobaryon.coordinates import Catalog, Catalogs, NameResolveError
 
 
 def main() -> Raises[None, OSError | ValueError]:

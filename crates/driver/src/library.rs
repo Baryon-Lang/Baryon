@@ -25,6 +25,7 @@ macro_rules! library {
 pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "arrays",
     "artist",
+    "astrobaryon.coordinates",
     "axis",
     "backend_agg",
     "backend_bases",
@@ -43,7 +44,6 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "colors",
     "compression.zstd",
     "contour",
-    "coordinates",
     "coordinates_catalog_files",
     "coordinates_catalog_names",
     "dejavu_sans",

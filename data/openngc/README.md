@@ -42,7 +42,7 @@ Download this folder, or the one file `openngc.tsv`, and tell a `Catalogs` value
 it is then searched after every other catalog ([Star catalogs](../../docs/reference/catalogs.md)):
 
 ```python
-from coordinates import Catalogs
+from astrobaryon.coordinates import Catalogs
 
 catalogs = Catalogs()
 catalogs.add_openngc("data/openngc/openngc.tsv")

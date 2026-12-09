@@ -47,7 +47,7 @@ fn run(name: &str, program: &str) -> io::Result<(Output, Scratch)> {
 
 /// The program of [`names_are_found_in_every_format`].
 const PROGRAM: &str = r#"
-from coordinates import Catalog, Catalogs, CatalogEntry, NameResolveError
+from astrobaryon.coordinates import Catalog, Catalogs, CatalogEntry, NameResolveError
 
 
 def show(entry: CatalogEntry):

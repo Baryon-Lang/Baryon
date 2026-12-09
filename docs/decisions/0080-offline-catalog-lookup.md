@@ -38,7 +38,7 @@ The chief designer accepted this record on 2026-12-09 (card 136).
    reference says that one lookup in a loop should pass a `Catalogs` instead.
 
    ```python
-   from coordinates import Catalog, Catalogs
+   from astrobaryon.coordinates import Catalog, Catalogs
 
    catalogs = Catalogs()
    catalogs.add(Catalog("hip_main.fits", names=["HIP"], prefix="HIP",
@@ -82,3 +82,10 @@ The chief designer accepted this record on 2026-12-09 (card 136).
   catalog in the how-to page has such a pair.
 - The configuration file's catalog sections (row 4.2.13.1) use the same keywords as
   `Catalog`, one section per catalog.
+
+## Amendment, 2026-12-09: the module's name
+
+The chief designer answered card 144 with AstroBaryon's dotted modules: the lookup lives in
+`astrobaryon.coordinates`, imported as `from astrobaryon.coordinates import Catalog, Catalogs`,
+not in a top-level `coordinates`. Nothing else in this record changes; the configuration
+file's sections keep the title `[coordinates.catalogs.<label>]`.

@@ -1,7 +1,7 @@
 """Catalog names and angles as people write them, in Baryon (roadmap 4.2.4.3, decision 0080).
 
-`<std>/coordinates.byn` reads a catalog's names and positions with these functions; a program
-cannot import this file.
+`<std>/astrobaryon.coordinates.byn` reads a catalog's names and positions with these
+functions; a program cannot import this file.
 
 - `catalog_key` turns a name into the key the name index holds, so `M31`, `m 31` and `M031`
   are one name.

@@ -5,9 +5,9 @@ into programs yet.
 
 AstroPy's `SkyCoord.from_name("Vega")` asks an online service where Vega is. AstroBaryon
 answers offline, from star catalogs the program points it at: a Hipparcos file, a Gaia
-extract, a survey's source list, or a table of one's own. The `coordinates` module, AstroPy's
-`astropy.coordinates`, describes each catalog with a `Catalog`, a column map, and keeps them in
-a `Catalogs` value that looks names up
+extract, a survey's source list, or a table of one's own. The `astrobaryon.coordinates`
+module, AstroPy's `astropy.coordinates`, describes each catalog with a `Catalog`, a column map,
+and keeps them in a `Catalogs` value that looks names up
 ([decision 0080](../decisions/0080-offline-catalog-lookup.md), roadmap 4.2.4.3). No catalog
 needs code of its own: a map of column names is enough.
 
@@ -17,7 +17,7 @@ With `hip_main.fits`, the Hipparcos catalogue as VizieR serves it (I/239), this 
 Vega by its Hipparcos number and by name in a second, smaller file:
 
 ```python
-from coordinates import Catalog, Catalogs, NameResolveError
+from astrobaryon.coordinates import Catalog, Catalogs, NameResolveError
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -152,7 +152,7 @@ archive ([decision 0085](../decisions/0085-data-folder-outside-the-release.md)):
 then name its path.
 
 ```python
-from coordinates import Catalog, Catalogs
+from astrobaryon.coordinates import Catalog, Catalogs
 
 catalogs = Catalogs()
 catalogs.add_openngc("data/openngc/openngc.tsv")
