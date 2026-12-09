@@ -261,6 +261,46 @@ def first(names: Owned[tuple[str, i64]]) -> i64:
     );
 }
 
+/// `match` on a `str`, or on a tuple holding one, is an error that names `match` and points
+/// at the case; the backend stopped on the `str` with a message that named neither (roadmap
+/// 1.9.258).
+#[test]
+fn match_on_text_is_an_error_that_names_it() {
+    let program = r#"
+def code(s: str) -> i64:
+    match s:
+        case "a":
+            return 10
+        case _:
+            return 0
+
+def pair(p: tuple[i64, str]) -> i64:
+    match p:
+        case (1, "a"):
+            return 1
+        case _:
+            return 0
+"#;
+    assert_eq!(
+        lower(program, &["code"]),
+        r#"error: lowering does not handle `match` on `str` yet
+ --> main.byn:3:14
+  |
+3 |         case "a":
+  |              ^^^ not lowered yet
+  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"#
+    );
+    assert_eq!(
+        lower(program, &["pair"]),
+        r#"error: lowering does not handle `match` on `str` yet
+  --> main.byn:10:18
+   |
+10 |         case (1, "a"):
+   |                  ^^^ not lowered yet
+   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"#
+    );
+}
+
 /// A case on a union reads the member it holds, switches to the next case unless it is the one
 /// the class pattern names, then tests and captures fields of that member; a member becomes the
 /// union through an aggregate of the union type.
