@@ -1,0 +1,371 @@
+"""ERFA's time-scale routines (roadmap 3.31.1): conversions between UTC, TAI, TT, TDB, TCG, TCB
+and UT1, and `dtdb`, the series for TDB − TT.
+
+Every date is a two-part Julian date, `d1 + d2`. Each conversion adds its offset to whichever
+part is smaller in size, so the larger part, usually the whole days, passes through unchanged
+and the sum keeps its precision. The scales and how they relate:
+
+- **TAI**, atomic time; **TT** = TAI + 32.184 s exactly (`taitt`, `tttai`).
+- **UTC** = TAI − the leap seconds of `dat` (`utctai`, `taiutc`). ERFA's convention for a day
+  with a leap second: the day is 86401 SI seconds long, and its Julian date runs 0 to 1 across
+  them, so the leap second reads 23:59:60 in `d2dtf`.
+- **UT1**, the Earth's rotation, is given by UT1 − UTC (`dut1`), UT1 − TAI (`dta`) or
+  TT − UT1 (`dt`), in seconds, from Earth orientation data (`utcut1`, `ut1utc`, `taiut1`,
+  `ut1tai`, `ttut1`, `ut1tt`). Roadmap 4.2.2.1 supplies them.
+- **TDB** = TT + `dtr`, a periodic term of under 2 ms that `dtdb` computes (`tttdb`, `tdbtt`).
+- **TCG** and **TCB**, the coordinate times, run faster than TT and TDB by the rates `ELG` and
+  `ELB` (`tttcg`, `tcgtt`, `tdbtcb`, `tcbtdb`).
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+
+Copyright (C) 2013-2023, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+The full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, fabs, fmod, sin
+
+from erfa_calendar import cal2jd_status, dat_status, jd2cal_status
+from erfa_common import D2PI, DAYSEC, DD2R, DJ00, DJM, DJM0, DJM77, ELB, ELG, TDB0, TTMTAI
+from erfa_common import ErfaError, failure
+from erfa_fairhead import fairhead
+
+_TT_MINUS_TAI: Final = 32.184 / 86400.0  # TT − TAI, in days
+_T77_DAYS: Final = 2400000.5 + 43144.0  # 1977 January 1, as a Julian date's whole part
+_T77_MJD: Final = 43144.0 + 32.184 / 86400.0  # 1977 January 1 00:00:32.184 TT, as an MJD
+_TDB0_DAYS: Final = -6.55e-5 / 86400.0  # TDB − TT at TAI 1977 January 1.0, in days
+
+
+def _shifted(a: f64, b: f64, days: f64) -> tuple[f64, f64]:
+    """`(a, b)` with `days` added to whichever part is smaller in size: `b` when |a| > |b|,
+    otherwise `a`, the precision-keeping rule each of ERFA's offset conversions follows."""
+    if fabs(a) > fabs(b):
+        return (a, b + days)
+    return (a + days, b)
+
+
+def taitt(tai1: f64, tai2: f64) -> tuple[f64, f64]:
+    """TT from TAI, as `eraTaitt`: TT = TAI + 32.184 s.
+
+    ```python
+    from erfa import taitt
+
+    print(taitt(2453750.5, 0.892482639))  # (2453750.5, 0.892855139)
+    ```
+    """
+    return _shifted(tai1, tai2, _TT_MINUS_TAI)
+
+
+def tttai(tt1: f64, tt2: f64) -> tuple[f64, f64]:
+    """TAI from TT, as `eraTttai`: TAI = TT − 32.184 s."""
+    return _shifted(tt1, tt2, -_TT_MINUS_TAI)
+
+
+def taiut1(tai1: f64, tai2: f64, dta: f64) -> tuple[f64, f64]:
+    """UT1 from TAI, as `eraTaiut1`, given `dta` = UT1 − TAI in seconds."""
+    return _shifted(tai1, tai2, dta / DAYSEC)
+
+
+def ut1tai(ut11: f64, ut12: f64, dta: f64) -> tuple[f64, f64]:
+    """TAI from UT1, as `eraUt1tai`, given `dta` = UT1 − TAI in seconds."""
+    return _shifted(ut11, ut12, -(dta / DAYSEC))
+
+
+def ttut1(tt1: f64, tt2: f64, dt: f64) -> tuple[f64, f64]:
+    """UT1 from TT, as `eraTtut1`, given `dt` = TT − UT1 in seconds."""
+    return _shifted(tt1, tt2, -(dt / DAYSEC))
+
+
+def ut1tt(ut11: f64, ut12: f64, dt: f64) -> tuple[f64, f64]:
+    """TT from UT1, as `eraUt1tt`, given `dt` = TT − UT1 in seconds."""
+    return _shifted(ut11, ut12, dt / DAYSEC)
+
+
+def tttdb(tt1: f64, tt2: f64, dtr: f64) -> tuple[f64, f64]:
+    """TDB from TT, as `eraTttdb`, given `dtr` = TDB − TT in seconds, which `dtdb` computes."""
+    return _shifted(tt1, tt2, dtr / DAYSEC)
+
+
+def tdbtt(tdb1: f64, tdb2: f64, dtr: f64) -> tuple[f64, f64]:
+    """TT from TDB, as `eraTdbtt`, given `dtr` = TDB − TT in seconds."""
+    return _shifted(tdb1, tdb2, -(dtr / DAYSEC))
+
+
+def tttcg(tt1: f64, tt2: f64) -> tuple[f64, f64]:
+    """TCG from TT, as `eraTttcg`: TCG gains on TT at the rate L_G/(1 − L_G) from 1977
+    January 1 00:00:32.184 TT."""
+    elgg = ELG / (1.0 - ELG)
+    if fabs(tt1) > fabs(tt2):
+        return (tt1, tt2 + ((tt1 - DJM0) + (tt2 - _T77_MJD)) * elgg)
+    return (tt1 + ((tt2 - DJM0) + (tt1 - _T77_MJD)) * elgg, tt2)
+
+
+def tcgtt(tcg1: f64, tcg2: f64) -> tuple[f64, f64]:
+    """TT from TCG, as `eraTcgtt`, the inverse of `tttcg`."""
+    if fabs(tcg1) > fabs(tcg2):
+        return (tcg1, tcg2 - ((tcg1 - DJM0) + (tcg2 - _T77_MJD)) * ELG)
+    return (tcg1 - ((tcg2 - DJM0) + (tcg1 - _T77_MJD)) * ELG, tcg2)
+
+
+def tdbtcb(tdb1: f64, tdb2: f64) -> tuple[f64, f64]:
+    """TCB from TDB, as `eraTdbtcb`: TCB gains on TDB at the rate L_B/(1 − L_B), with TDB's
+    offset `TDB0` at 1977 January 1.0 TAI (IAU 2006 Resolution B3)."""
+    elbb = ELB / (1.0 - ELB)
+    if fabs(tdb1) > fabs(tdb2):
+        d = _T77_DAYS - tdb1
+        f = tdb2 - _TDB0_DAYS
+        return (tdb1, f - (d - (f - _TT_MINUS_TAI)) * elbb)
+    d = _T77_DAYS - tdb2
+    f = tdb1 - _TDB0_DAYS
+    return (f - (d - (f - _TT_MINUS_TAI)) * elbb, tdb2)
+
+
+def tcbtdb(tcb1: f64, tcb2: f64) -> tuple[f64, f64]:
+    """TDB from TCB, as `eraTcbtdb`, the inverse of `tdbtcb`."""
+    if fabs(tcb1) > fabs(tcb2):
+        d = tcb1 - _T77_DAYS
+        return (tcb1, tcb2 + _TDB0_DAYS - (d + (tcb2 - _TT_MINUS_TAI)) * ELB)
+    d = tcb2 - _T77_DAYS
+    return (tcb1 + _TDB0_DAYS - (d + (tcb1 - _TT_MINUS_TAI)) * ELB, tcb2)
+
+
+def utctai_status(utc1: f64, utc2: f64) -> tuple[int, f64, f64]:
+    """`eraUtctai` with its status: `(status, tai1, tai2)`. The status is 0, 1 for a "dubious"
+    year, as `dat_status`, or negative for an unacceptable date."""
+    big1 = fabs(utc1) >= fabs(utc2)
+    u1 = utc1 if big1 else utc2
+    u2 = utc2 if big1 else utc1
+    j, iy, im, id, fd = jd2cal_status(u1, u2)
+    if j != 0:
+        return (j, 0.0, 0.0)
+    j, dat0 = dat_status(iy, im, id, 0.0)
+    if j < 0:
+        return (j, 0.0, 0.0)
+    j, dat12 = dat_status(iy, im, id, 0.5)
+    if j < 0:
+        return (j, 0.0, 0.0)
+    j, iyt, imt, idt, _ = jd2cal_status(u1 + 1.5, u2 - fd)
+    if j != 0:
+        return (j, 0.0, 0.0)
+    j, dat24 = dat_status(iyt, imt, idt, 0.0)
+    if j < 0:
+        return (j, 0.0, 0.0)
+    dlod = 2.0 * (dat12 - dat0)
+    dleap = dat24 - (dat0 + dlod)
+    fd *= (DAYSEC + dleap) / DAYSEC
+    fd *= (DAYSEC + dlod) / DAYSEC
+    status, z1, z2 = cal2jd_status(iy, im, id)
+    if status != 0:
+        return (-1, 0.0, 0.0)
+    a2 = z1 - u1
+    a2 += z2
+    a2 += fd + dat0 / DAYSEC
+    if big1:
+        return (j, u1, a2)
+    return (j, a2, u1)
+
+
+def utctai(utc1: f64, utc2: f64) -> Raises[tuple[f64, f64], ErfaError]:
+    """TAI from UTC, as `eraUtctai`, with ERFA's convention for a leap-second day (see the
+    module's documentation). Before 1960, where UTC did not exist, TAI − UTC is taken as 0,
+    and `pyerfa` warns "dubious year"; so it does after 2028.
+
+    # Errors
+
+    `ErfaError` for a date that `jd2cal` cannot take.
+
+    ```python
+    from erfa import utctai
+
+    print(utctai(2453750.5, 0.892100694))  # (2453750.5, 0.8924826384444444)
+    ```
+    """
+    status, tai1, tai2 = utctai_status(utc1, utc2)
+    if status < 0:
+        raise failure("utctai", "unacceptable date")
+    return (tai1, tai2)
+
+
+def taiutc_status(tai1: f64, tai2: f64) -> tuple[int, f64, f64]:
+    """`eraTaiutc` with its status: `(status, utc1, utc2)`, as `utctai_status`'s."""
+    big1 = fabs(tai1) >= fabs(tai2)
+    a1 = tai1 if big1 else tai2
+    a2 = tai2 if big1 else tai1
+    u1 = a1
+    u2 = a2
+    j = 0
+    for _ in range(3):
+        j, g1, g2 = utctai_status(u1, u2)
+        if j < 0:
+            return (j, 0.0, 0.0)
+        u2 += a1 - g1
+        u2 += a2 - g2
+    if big1:
+        return (j, u1, u2)
+    return (j, u2, u1)
+
+
+def taiutc(tai1: f64, tai2: f64) -> Raises[tuple[f64, f64], ErfaError]:
+    """UTC from TAI, as `eraTaiutc`: the inverse of `utctai`, found by three rounds of
+    correcting a guess with `utctai`.
+
+    # Errors
+
+    `ErfaError` for a date that `jd2cal` cannot take.
+    """
+    status, utc1, utc2 = taiutc_status(tai1, tai2)
+    if status < 0:
+        raise failure("taiutc", "unacceptable date")
+    return (utc1, utc2)
+
+
+def utcut1_status(utc1: f64, utc2: f64, dut1: f64) -> tuple[int, f64, f64]:
+    """`eraUtcut1` with its status: `(status, ut11, ut12)`, as `utctai_status`'s."""
+    j, iy, im, id, _ = jd2cal_status(utc1, utc2)
+    if j != 0:
+        return (-1, 0.0, 0.0)
+    js, deltat = dat_status(iy, im, id, 0.0)
+    if js < 0:
+        return (-1, 0.0, 0.0)
+    dta = dut1 - deltat
+    jw, tai1, tai2 = utctai_status(utc1, utc2)
+    if jw < 0:
+        return (-1, 0.0, 0.0)
+    if jw > 0:
+        js = jw
+    ut11, ut12 = taiut1(tai1, tai2, dta)
+    return (js, ut11, ut12)
+
+
+def utcut1(utc1: f64, utc2: f64, dut1: f64) -> Raises[tuple[f64, f64], ErfaError]:
+    """UT1 from UTC, as `eraUtcut1`, given `dut1` = UT1 − UTC in seconds, which the IERS
+    publishes and roadmap 4.2.2.1 reads.
+
+    # Errors
+
+    `ErfaError` for a date that `jd2cal` cannot take.
+    """
+    status, ut11, ut12 = utcut1_status(utc1, utc2, dut1)
+    if status < 0:
+        raise failure("utcut1", "unacceptable date")
+    return (ut11, ut12)
+
+
+def ut1utc_status(ut11: f64, ut12: f64, dut1: f64) -> tuple[int, f64, f64]:
+    """`eraUt1utc` with its status: `(status, utc1, utc2)`, as `utctai_status`'s."""
+    duts = dut1
+    big1 = fabs(ut11) >= fabs(ut12)
+    u1 = ut11 if big1 else ut12
+    u2 = ut12 if big1 else ut11
+    d1 = u1
+    dats1 = 0.0
+    js = 0
+    for i in range(-1, 4):
+        d2 = u2 + float(i)
+        j, iy, im, id, _ = jd2cal_status(d1, d2)
+        if j != 0:
+            return (-1, 0.0, 0.0)
+        js, dats2 = dat_status(iy, im, id, 0.0)
+        if js < 0:
+            return (-1, 0.0, 0.0)
+        if i == -1:
+            dats1 = dats2
+        ddats = dats2 - dats1
+        if fabs(ddats) >= 0.5:
+            if ddats * duts >= 0.0:
+                duts -= ddats
+            status, d1, d2 = cal2jd_status(iy, im, id)
+            if status != 0:
+                return (-1, 0.0, 0.0)
+            us1 = d1
+            us2 = d2 - 1.0 + duts / DAYSEC
+            du = u1 - us1
+            du += u2 - us2
+            if du > 0.0:
+                fd = du * DAYSEC / (DAYSEC + ddats)
+                duts += ddats * (fd if fd <= 1.0 else 1.0)
+            break
+        dats1 = dats2
+    u2 -= duts / DAYSEC
+    if big1:
+        return (js, u1, u2)
+    return (js, u2, u1)
+
+
+def ut1utc(ut11: f64, ut12: f64, dut1: f64) -> Raises[tuple[f64, f64], ErfaError]:
+    """UTC from UT1, as `eraUt1utc`, given `dut1` = UT1 − UTC in seconds: the inverse of
+    `utcut1`, with UT1 − UTC ramped across a leap-second day to match ERFA's convention for
+    the Julian date of such a day.
+
+    # Errors
+
+    `ErfaError` for a date that `jd2cal` cannot take.
+    """
+    status, utc1, utc2 = ut1utc_status(ut11, ut12, dut1)
+    if status < 0:
+        raise failure("ut1utc", "unacceptable date")
+    return (utc1, utc2)
+
+
+def dtdb(date1: f64, date2: f64, ut: f64, elong: f64, u: f64, v: f64) -> f64:
+    """TDB − TT, in seconds, at the TDB date `date1 + date2` (TT serves just as well), as
+    `eraDtdb`: Fairhead and Bretagnon's (1990) series of 787 terms for the geocentre, with
+    JPL's planetary masses, plus the topocentric terms of Moyer (1981) for an observer at
+    longitude `elong` (radians, east positive), `u` km from the Earth's spin axis and `v` km
+    north of the equator, at the fraction `ut` of a day of UT1. Pass zeros for the last four to
+    get the geocentric value, as AstroPy does by default.
+
+    Accurate to a few nanoseconds from 1600 to 2200, against a numerical integration of the
+    solar system. Cost: 797 sines and cosines.
+
+    ```python
+    from erfa import dtdb
+
+    print(dtdb(2448939.5, 0.123, 0.76543, 5.0123, 5525.242, 3190.0))  # −0.001280368…
+    ```
+    """
+    t = ((date1 - DJ00) + date2) / DJM
+    tsol = fmod(ut, 1.0) * D2PI + elong
+    w = t / 3600.0
+    elsun = fmod(280.46645683 + 1296027711.03429 * w, 360.0) * DD2R
+    emsun = fmod(357.52910918 + 1295965810.481 * w, 360.0) * DD2R
+    d = fmod(297.85019547 + 16029616012.090 * w, 360.0) * DD2R
+    elj = fmod(34.35151874 + 109306899.89453 * w, 360.0) * DD2R
+    els = fmod(50.07744430 + 44046398.47038 * w, 360.0) * DD2R
+    wt = (
+        0.00029e-10 * u * sin(tsol + elsun - els)
+        + 0.00100e-10 * u * sin(tsol - 2.0 * emsun)
+        + 0.00133e-10 * u * sin(tsol - d)
+        + 0.00133e-10 * u * sin(tsol + elsun - elj)
+        - 0.00229e-10 * u * sin(tsol + 2.0 * elsun + emsun)
+        - 0.02200e-10 * v * cos(elsun + emsun)
+        + 0.05312e-10 * u * sin(tsol - emsun)
+        - 0.13677e-10 * u * sin(tsol + 2.0 * elsun)
+        - 1.31840e-10 * v * cos(elsun)
+        + 3.17679e-10 * u * sin(tsol)
+    )
+    table = fairhead()
+    w0 = _series(table, t, 473, 0)
+    w1 = _series(table, t, 678, 474)
+    w2 = _series(table, t, 763, 679)
+    w3 = _series(table, t, 783, 764)
+    w4 = _series(table, t, 786, 784)
+    wf = t * (t * (t * (t * w4 + w3) + w2) + w1) + w0
+    wj = (
+        0.00065e-6 * sin(6069.776754 * t + 4.021194)
+        + 0.00033e-6 * sin(213.299095 * t + 5.543132)
+        + (-0.00196e-6 * sin(6208.294251 * t + 5.696701))
+        + (-0.00173e-6 * sin(74.781599 * t + 2.435900))
+        + 0.03638e-6 * t * t
+    )
+    return wt + wf + wj
+
+
+def _series(table: Fixed[f64, (787, 3)], t: f64, first: int, last: int) -> f64:
+    """The sum of the table's terms `first` down to `last`, each amplitude × sin(frequency × t
+    + phase), from the smallest term up, in ERFA's order."""
+    total = 0.0
+    j = first
+    while j >= last:
+        total += table[j, 0] * sin(table[j, 1] * t + table[j, 2])
+        j -= 1
+    return total

@@ -40,6 +40,7 @@ mod curve_fit;
 mod defaults;
 mod destructors;
 mod dicts;
+mod erfa;
 mod errors;
 mod evaluation_order;
 mod examples;

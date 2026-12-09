@@ -1,0 +1,98 @@
+"""What every part of `erfa` shares (roadmap 3.31.1): the error type, the vector and matrix types,
+ERFA's constants from `erfam.h`, and its rounding helpers.
+
+ERFA (Essential Routines for Fundamental Astronomy) is the BSD-3-Clause fork of the IAU's SOFA
+library; `erfa` is its port to Baryon, from ERFA 2.0.1. The names follow `pyerfa`, the Python
+binding AstroPy uses (decision 0039): `erfa.DAS2R` is ERFA's `ERFA_DAS2R`.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+
+Copyright (C) 2013-2023, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+The full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, fabs, floor, isnan
+
+Vec3 = Fixed[f64, (3,)]  # a p-vector: a position, or any 3-vector
+Mat3 = Fixed[f64, (3, 3)]  # an r-matrix: a rotation, row by row
+PV = Fixed[f64, (2, 3)]  # a pv-vector: a position in row 0 and a velocity in row 1
+
+
+class ErfaError(Exception):
+    """An ERFA routine's error: what ERFA reports as a negative status, as `pyerfa`'s
+    `ErfaError`, with `pyerfa`'s message, such as `"bad year"` from `cal2jd`."""
+
+    message: str
+
+
+DPI: Final = 3.141592653589793238462643  # π
+D2PI: Final = 6.283185307179586476925287  # 2π
+DR2D: Final = 57.29577951308232087679815  # radians to degrees
+DD2R: Final = 1.745329251994329576923691e-2  # degrees to radians
+DR2AS: Final = 206264.8062470963551564734  # radians to arcseconds
+DAS2R: Final = 4.848136811095359935899141e-6  # arcseconds to radians
+DS2R: Final = 7.272205216643039903848712e-5  # seconds of time to radians
+TURNAS: Final = 1296000.0  # arcseconds in a full circle
+DMAS2R: Final = 4.848136811095359935899141e-6 / 1e3  # milliarcseconds to radians
+DTY: Final = 365.242198781  # days in a tropical year
+DAYSEC: Final = 86400.0  # seconds in a day
+DJY: Final = 365.25  # days in a Julian year
+DJC: Final = 36525.0  # days in a Julian century
+DJM: Final = 365250.0  # days in a Julian millennium
+DJ00: Final = 2451545.0  # the reference epoch J2000.0, as a Julian date
+DJM0: Final = 2400000.5  # Julian date of modified Julian date zero
+DJM00: Final = 51544.5  # the reference epoch J2000.0, as a modified Julian date
+DJM77: Final = 43144.0  # 1977 January 1.0, as a modified Julian date
+TTMTAI: Final = 32.184  # TT minus TAI, in seconds
+DAU: Final = 149597870.7e3  # the astronomical unit, in metres (IAU 2012)
+CMPS: Final = 299792458.0  # the speed of light, in metres per second
+AULT: Final = 149597870.7e3 / 299792458.0  # light time for one astronomical unit, in seconds
+DC: Final = 86400.0 / (149597870.7e3 / 299792458.0)  # the speed of light, in au per day
+ELG: Final = 6.969290134e-10  # L_G = 1 − d(TT)/d(TCG)
+ELB: Final = 1.550519768e-8  # L_B = 1 − d(TDB)/d(TCB)
+TDB0: Final = -6.55e-5  # TDB minus TT at the TCB epoch, in seconds
+SRS: Final = 1.97412574336e-8  # the Schwarzschild radius of the Sun, in au
+WGS84: Final = 1  # the reference ellipsoid of `eform`, `gc2gd` and `gd2gc`
+GRS80: Final = 2  # as `WGS84`
+WGS72: Final = 3  # as `WGS84`
+
+
+_TWO_52: Final = 4503599627370496.0  # 2^52: from here up every `f64` is a whole number
+
+
+def dint(a: f64) -> f64:
+    """`a` truncated toward zero, as ERFA's `ERFA_DINT`. From 2⁵² up `a` is already whole,
+    and `floor`'s `int` could not hold it, so `a` itself is returned, as for an infinity or
+    NaN."""
+    if isnan(a) or fabs(a) >= _TWO_52:
+        return a
+    return float(ceil(a)) if a < 0.0 else float(floor(a))
+
+
+def dnint(a: f64) -> f64:
+    """`a` rounded to the nearest whole number, halves away from zero, as ERFA's `ERFA_DNINT`."""
+    if fabs(a) < 0.5:
+        return 0.0
+    if isnan(a) or fabs(a) >= _TWO_52:
+        return a
+    return float(ceil(a - 0.5)) if a < 0.0 else float(floor(a + 0.5))
+
+
+def dsign(a: f64, b: f64) -> f64:
+    """`|a|` with the sign of `b`, where a `b` of −0.0 counts as positive, as `ERFA_DSIGN`."""
+    return -fabs(a) if b < 0.0 else fabs(a)
+
+
+def quotient(a: int, b: int) -> int:
+    """`a / b` truncated toward zero, as C's integer division, which ERFA's calendar arithmetic
+    relies on; Baryon's `//` rounds toward −∞ instead, as Python's does."""
+    q = a // b
+    if q < 0 and q * b != a:
+        q += 1
+    return q
+
+
+def failure(name: str, text: str) -> ErfaError:
+    """The `ErfaError` that `pyerfa` raises when ERFA's routine `name` returns the negative status
+    that `pyerfa` describes as `text`, with `pyerfa`'s message for one value."""
+    return ErfaError('ERFA function "' + name + '" yielded 1 of "' + text + '"')

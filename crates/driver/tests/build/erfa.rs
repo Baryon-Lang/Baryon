@@ -1,0 +1,63 @@
+//! The `erfa` module (roadmap 3.31.1), built and run against ERFA's own test program,
+//! `t_erfa_c.c` of ERFA 2.0.1: each fixture program in `tests/fixtures/erfa` holds the tests of
+//! one family of routines, translated from C with their inputs, expected values and tolerances,
+//! and prints a line for each check that fails, then `done`. The fixtures' `README.md` holds
+//! the script that translated them.
+
+use super::examples::prints;
+use super::{baryon_build, package, stderr};
+use std::io;
+use std::process::Command;
+
+/// The checks `t_erfa_c.c` makes, `vvd`, `viv` and a `vvs` for text, which every fixture
+/// program imports.
+const CHECK: &str = include_str!("../fixtures/erfa/check.byn");
+
+/// Builds and runs the fixture program `program` with the checks beside it, and asserts that
+/// every check passes: the program prints `done` and nothing else.
+fn passes(name: &str, program: &str) -> io::Result<()> {
+    let directory = package(name, &[("main.byn", program), ("check.byn", CHECK)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    assert_eq!(ran.status.code(), Some(0));
+    Ok(())
+}
+
+/// The vector and matrix routines: angles into range, spherical and Cartesian coordinates,
+/// p-vectors, r-matrices and pv-vectors.
+#[test]
+fn vector_routines_pass_erfa_tests() {
+    passes("erfa-vectors", include_str!("../fixtures/erfa/vectors.byn")).unwrap();
+}
+
+/// The calendar routines, the leap-second table and the conversions between time scales,
+/// with `dtdb`'s 787-term series.
+#[test]
+fn calendar_and_time_routines_pass_erfa_tests() {
+    passes("erfa-times", include_str!("../fixtures/erfa/times.byn")).unwrap();
+}
+
+/// A negative status raises `ErfaError` with `pyerfa`'s message, and a positive one, which
+/// `pyerfa` turns into a warning, returns ERFA's result: each line is what `pyerfa` 2.0.1.5
+/// prints for the same call.
+#[test]
+fn statuses_match_pyerfa() {
+    prints(
+        "erfa-errors",
+        include_str!("../fixtures/erfa/errors.byn"),
+        "ERFA function \"cal2jd\" yielded 1 of \"bad month  (JD not computed)\"\n\
+         ERFA function \"cal2jd\" yielded 1 of \"bad year   (Note 3: JD not computed)\"\n\
+         (2400000.5, 52699.0)\n\
+         ERFA function \"jd2cal\" yielded 1 of \"unacceptable date (Note 1)\"\n\
+         ERFA function \"dat\" yielded 1 of \"bad fraction (Note 4)\"\n\
+         ERFA function \"dtf2d\" yielded 1 of \"bad hour\"\n\
+         ERFA function \"utctai\" yielded 1 of \"unacceptable date\"\n\
+         0.0\n\
+         37.0\n\
+         (2457755.5, 1.0000057870370371)\n",
+    )
+    .unwrap();
+}

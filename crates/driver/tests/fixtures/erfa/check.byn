@@ -1,0 +1,24 @@
+"""The checks of ERFA's test program `t_erfa_c.c`, for the `erfa` fixture programs: each prints
+a line when its check fails, in `t_erfa_c.c`'s words, and nothing when it passes."""
+
+from math import fabs
+
+
+def vvd(value: f64, expected: f64, tolerance: f64, routine: str, test: str):
+    """Checks that `value` is within `tolerance` of `expected`; a tolerance of 0.0 asks for the
+    same `f64`, as `t_erfa_c.c`'s `vvd`."""
+    difference = value - expected
+    if difference != 0.0 and fabs(difference) > fabs(tolerance):
+        print(f"{routine} failed: {test} want {expected} got {value}")
+
+
+def viv(value: int, expected: int, routine: str, test: str):
+    """Checks that the whole number `value` is `expected`, as `t_erfa_c.c`'s `viv`."""
+    if value != expected:
+        print(f"{routine} failed: {test} want {expected} got {value}")
+
+
+def vvs(value: str, expected: str, routine: str, test: str):
+    """Checks that the text `value` is `expected`, for the sign `d2tf` returns."""
+    if value != expected:
+        print(f"{routine} failed: {test} want {expected} got {value}")
