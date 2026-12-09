@@ -115,8 +115,13 @@ def comoving_transverse_distance(model: FLRW, z1: f64, z2: f64) -> Raises[f64, I
     """The transverse comoving distance from `z1` to `z2`, in Mpc: the comoving size of one
     radian seen across that path. It is the comoving distance in a flat model, and bends with
     `sinh` or `sin` by the curvature `Ok0` otherwise."""
+    return transverse_from_comoving(model, comoving_distance(model, z1, z2))
+
+
+def transverse_from_comoving(model: FLRW, dc: f64) -> f64:
+    """The transverse comoving distance, in Mpc, for the comoving distance `dc` in Mpc, as
+    AstroPy derives one from the other: `dc` itself when `Ok0` is 0."""
     Ok0 = model.shape.Ok0
-    dc = comoving_distance(model, z1, z2)
     if Ok0 == 0.0:
         return dc
     sqrt_ok0 = sqrt(abs(Ok0))

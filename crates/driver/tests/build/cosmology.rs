@@ -1,8 +1,9 @@
 //! The numerical core of `AstroBaryon`'s cosmology (roadmap 4.2.8.1), built and run against the
 //! values `AstroPy` 8.0.3 gives: every FLRW class, the eight built-in parameter sets, and models
-//! with massless, massive and no neutrinos, and without radiation.
+//! with massless, massive and no neutrinos, and without radiation; and its array forms and
+//! `distances` (roadmap 4.2.8.2) against its scalar functions.
 //!
-//! The core is five files of the standard library, `<std>/cosmology_*.byn`, which no program
+//! The core is six files of the standard library, `<std>/cosmology_*.byn`, which no program
 //! can import until the public `cosmology` module wraps them with units (decision 0078). So
 //! each test puts those same files into its package, where the program imports them as its own
 //! modules, as the Snappy codec's tests do.
@@ -15,7 +16,11 @@ use std::io;
 use std::process::Command;
 
 /// The core's files, each the name a program imports it by and the text the library holds.
-const CORE: [(&str, &str); 5] = [
+const CORE: [(&str, &str); 6] = [
+    (
+        "cosmology_arrays.byn",
+        include_str!("../../library/cosmology_arrays.byn"),
+    ),
     (
         "cosmology_flrw.byn",
         include_str!("../../library/cosmology_flrw.byn"),
@@ -145,6 +150,63 @@ def main() -> None:
          baryonic density can not be larger than total matter density.\n\
          Ob0 cannot be negative.\n\
          -70.0 -2.7 -0.7\n"
+    );
+    Ok(())
+}
+
+/// Every array function, under `prange`, and `distances`, from one integral, give the bits of
+/// the scalar functions at each of 2,001 redshifts, for `Planck18`, an open model with a massive
+/// neutrino, a closed model without radiation, which takes `ellipkinc`'s closed form, and a
+/// `w0waCDM` model. The elements are independent, so the bits do not depend on the number of
+/// threads.
+#[test]
+fn arrays_and_distances_give_the_scalar_functions_bits() -> io::Result<()> {
+    let mut files = vec![("main.byn", include_str!("../fixtures/cosmology/arrays.byn"))];
+    files.extend(CORE);
+    let directory = package("cosmology-arrays", &files)?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
+
+/// An array function raises the `IntegrationError` of its lowest failing element, as the
+/// scalar function raises it there: a model whose `E(z)²` turns negative between 0.5 and 5,
+/// where `quad` reports roundoff, as `SciPy` warns for `AstroPy`.
+#[test]
+fn an_array_raises_its_first_failing_element_s_error() -> io::Result<()> {
+    let program = "\
+from cosmology_flrw import DarkEnergy, flrw
+from cosmology_arrays import comoving_distance_array
+from integrate import IntegrationError
+
+
+def main() -> Raises[None, ValueError]:
+    model = flrw(DarkEnergy.LAMBDA, False, 70.0, 0.3, 1.8, 2.725, 3.04, [0.0], 0.0)
+    z = Array.zeros(4)
+    z[0] = 0.5
+    z[1] = 5.0
+    z[2] = 0.1
+    z[3] = 5.0
+    try:
+        print(comoving_distance_array(model, z))
+    except IntegrationError as error:
+        print(error.message)
+";
+    let mut files = vec![("main.byn", program)];
+    files.extend(CORE);
+    let directory = package("cosmology-array-error", &files)?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "The occurrence of roundoff error is detected, which prevents \n  \
+         the requested tolerance from being achieved.  The error may be \n  \
+         underestimated.\n"
     );
     Ok(())
 }

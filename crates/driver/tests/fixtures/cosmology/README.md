@@ -2,9 +2,10 @@
 
 `values.txt` holds the values the build test in
 [`../../build/cosmology.rs`](../../build/cosmology.rs) checks the cosmology core against
-(roadmap 4.2.8.1): the files `<std>/cosmology_*.byn`, which [`main.byn`](main.byn) imports as modules of its own package. Each line is a model's name, a
-quantity's name, the redshift it was asked at (`-` for a value of the model alone, `z1:z2` for a
-distance between two redshifts) and AstroPy's value, written as Python's `repr` writes a float:
+(roadmap 4.2.8.1): the files `<std>/cosmology_*.byn`, which [`main.byn`](main.byn) imports
+as modules of its own package. Each line is a model's name, a quantity's name, the redshift it
+was asked at (`-` for a value of the model alone, `z1:z2` for a distance between two redshifts)
+and AstroPy's value, written as Python's `repr` writes a float:
 
 ```text
 Planck18 comoving_distance 1.0 3395.6344711515662
@@ -24,3 +25,8 @@ radiation with massless neutrinos, radiation with massive ones, no neutrinos at 
 and open, closed and flat geometry. A `w0wzCDM` model's `wz` is negative, since a positive one
 makes `E(z)²` negative before `z = 1100`, where AstroPy raises an error. Neither AstroPy nor
 SciPy is needed to run the tests.
+
+[`arrays.byn`](arrays.byn) checks the array forms of `<std>/cosmology_arrays.byn` (roadmap
+4.2.8.2), which run under `prange`, and `distances`, which derives every distance from one
+integral, against the scalar functions: each element must have the same bits. It needs no
+recorded values.

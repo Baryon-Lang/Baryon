@@ -1,0 +1,74 @@
+"""Checks that the cosmology core's array functions and `distances` give the bits of the scalar
+functions, element by element, for models of each kind, and prints `done` when every one does;
+each mismatch prints a line first."""
+
+from cosmology_flrw import FLRW, DarkEnergy, flrw
+from cosmology_arrays import age_array, angular_diameter_distance_array
+from cosmology_arrays import comoving_distance_array, comoving_transverse_distance_array
+from cosmology_arrays import distances, distances_array, distmod_array, lookback_time_array
+from cosmology_arrays import luminosity_distance_array
+from cosmology_integrals import age, angular_diameter_distance, comoving_distance
+from cosmology_integrals import comoving_transverse_distance, distmod, lookback_time
+from cosmology_integrals import luminosity_distance
+from cosmology_realizations import Planck18
+from integrate import IntegrationError
+
+
+def same(name: str, what: str, i: i64, got: f64, want: f64) -> i64:
+    """1, after printing the mismatch, when `got` and `want` differ; else 0."""
+    if got == want:
+        return 0
+    print(name, what, i, got, want)
+    return 1
+
+
+def check(name: str, model: FLRW, z: Array[f64, 1]) -> Raises[i64, IntegrationError]:
+    """The number of elements of every array function, and of `distances`, that differ from
+    the scalar function."""
+    comoving = comoving_distance_array(model, z)
+    transverse = comoving_transverse_distance_array(model, z)
+    angular = angular_diameter_distance_array(model, z)
+    luminosity = luminosity_distance_array(model, z)
+    modulus = distmod_array(model, z)
+    lookback = lookback_time_array(model, z)
+    ages = age_array(model, z)
+    all_of = distances_array(model, z)
+    wrong = 0
+    for i in range(len(z)):
+        dc = comoving_distance(model, 0.0, z[i])
+        dm = comoving_transverse_distance(model, 0.0, z[i])
+        da = angular_diameter_distance(model, 0.0, z[i])
+        dl = luminosity_distance(model, z[i])
+        mu = distmod(model, z[i])
+        one = distances(model, z[i])
+        wrong += same(name, "comoving", i, comoving[i], dc)
+        wrong += same(name, "transverse", i, transverse[i], dm)
+        wrong += same(name, "angular", i, angular[i], da)
+        wrong += same(name, "luminosity", i, luminosity[i], dl)
+        wrong += same(name, "distmod", i, modulus[i], mu)
+        wrong += same(name, "lookback", i, lookback[i], lookback_time(model, z[i]))
+        wrong += same(name, "age", i, ages[i], age(model, z[i]))
+        wrong += same(name, "one.comoving", i, one.comoving, dc)
+        wrong += same(name, "one.transverse", i, one.transverse, dm)
+        wrong += same(name, "one.angular", i, one.angular_diameter, da)
+        wrong += same(name, "one.luminosity", i, one.luminosity, dl)
+        wrong += same(name, "one.distmod", i, one.distmod, mu)
+        wrong += same(name, "all.comoving", i, all_of.comoving[i], dc)
+        wrong += same(name, "all.transverse", i, all_of.transverse[i], dm)
+        wrong += same(name, "all.angular", i, all_of.angular_diameter[i], da)
+        wrong += same(name, "all.luminosity", i, all_of.luminosity[i], dl)
+        wrong += same(name, "all.distmod", i, all_of.distmod[i], mu)
+    return wrong
+
+
+def main() -> Raises[None, ValueError | IntegrationError]:
+    z = Array.linspace(0.0, 12.0, 2001)
+    lam = DarkEnergy.LAMBDA
+    wrong = check("Planck18", Planck18(), z)
+    wrong += check("open", flrw(lam, False, 70.0, 0.3, 0.5, 2.725, 3.04, [0.0, 0.0, 0.2], 0.0), z)
+    wrong += check("closed_cold", flrw(lam, False, 70.0, 0.3, 0.8, 0.0, 3.04, [0.0], 0.0), z)
+    w = (-0.9, 0.2, -1.0, 0.0)
+    w0wa = flrw(DarkEnergy.W0WA, False, 70.0, 0.3, 0.6, 2.725, 3.04, [0.1], 0.0, w)
+    wrong += check("w0wa", w0wa, z)
+    if wrong == 0:
+        print("done")

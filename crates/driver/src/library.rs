@@ -43,6 +43,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "colors",
     "compression.zstd",
     "contour",
+    "cosmology_arrays",
     "cosmology_closed",
     "cosmology_densities",
     "cosmology_flrw",
