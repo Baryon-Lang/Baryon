@@ -163,6 +163,122 @@ def main():
     print(tup.rest[0])
 ";
 
+/// A tree drops each node's `__del__` before its children's, left before right, as Python
+/// runs them, and every node is freed once under Valgrind: only a node with two children takes
+/// a stack frame, for the child that is not its last (roadmap 1.9.254).
+#[test]
+fn trees_and_alternating_chains_drop_in_order() {
+    let directory = package("holding-itself-tree", &[("main.byn", TREE)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = checked(&executable).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "built\ndel 0\ndel 1\ndel 3\ndel 4\ndel 2\ndel 5\n"
+    );
+}
+
+/// The program of [`trees_and_alternating_chains_drop_in_order`].
+const TREE: &str = "\
+class Node(Struct):
+    key: int
+    left: Node | None
+    right: Node | None
+
+    def __del__(self: InOut[Self]):
+        print(f\"del {self.key}\")
+
+
+def main():
+    tree = Node(0, Node(1, Node(3, None, None), Node(4, None, None)), Node(2, None, Node(5, None, None)))
+    print(\"built\")
+";
+
+/// Chains that switch link field or cycle at every link, and a cycle through five types, drop
+/// in a loop at a million links: a tree filled low, high, low, high, which takes its `left`
+/// and its `right` in turn, two cycles back to one struct taken in turn, and a cycle through
+/// five struct types. Before, each overflowed the stack from 100,000 to 300,000 links in a
+/// debug build (roadmap 1.9.254). Not under Valgrind, as for the test below.
+#[test]
+fn a_million_links_that_switch_path_are_dropped_in_a_loop() {
+    let directory = package("holding-itself-switching", &[("main.byn", SWITCHING)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output().unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "999999\n999999\n999999\n"
+    );
+}
+
+/// The program of [`a_million_links_that_switch_path_are_dropped_in_a_loop`].
+const SWITCHING: &str = "\
+class Node(Struct):
+    key: int
+    left: Node | None
+    right: Node | None
+
+
+class A(Struct):
+    key: int
+    b: B | None
+    c: C | None
+
+
+class B(Struct):
+    a: A | None
+
+
+class C(Struct):
+    a: A | None
+
+
+class T0(Struct):
+    key: int
+    n: T1 | None
+
+
+class T1(Struct):
+    n: T2 | None
+
+
+class T2(Struct):
+    n: T3 | None
+
+
+class T3(Struct):
+    n: T4 | None
+
+
+class T4(Struct):
+    n: T0 | None
+
+
+def main():
+    root = Node(0, None, None)
+    for i in range(1, 1000000):
+        if i % 2 == 0:
+            root = Node(i, root, None)
+        else:
+            root = Node(i, None, root)
+    print(root.key)
+    a = A(0, None, None)
+    for i in range(1, 1000000):
+        if i % 2 == 0:
+            a = A(i, B(a), None)
+        else:
+            a = A(i, None, C(a))
+    print(a.key)
+    t = T0(0, None)
+    for i in range(1, 1000000):
+        t = T0(i, T1(T2(T3(T4(t)))))
+    print(t.key)
+";
+
 /// A linked list of a million links, and one whose links have `__del__`, are freed at the end
 /// of `main` without one stack frame per link: the drop walks the chain in a loop. Before, the
 /// drop recursed once per link and overflowed the 8 MB stack from about 200,000 links. Each

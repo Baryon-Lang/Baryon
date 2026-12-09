@@ -132,6 +132,9 @@ impl<'db> Builder<'db> {
                     return true;
                 };
                 let (place, ty) = self.present(place, ty, fail, pattern);
+                if self.compares_text(pattern, ty) {
+                    return false;
+                }
                 if let Some(member) = self.typed.pattern(pattern) {
                     self.then(pattern, |then| TerminatorKind::Switch {
                         value: Operand::Copy(place),
@@ -178,6 +181,17 @@ impl<'db> Builder<'db> {
                 false
             }
         }
+    }
+
+    /// Whether the value pattern `pattern` compares a value of type `ty` that is a `str`, which
+    /// is not lowered yet: reports it, naming `match`, as the backend's message about the `str`
+    /// did not (roadmap 1.9.258).
+    fn compares_text(&mut self, pattern: NodeId, ty: Type<'db>) -> bool {
+        let text = matches!(ty.kind(self.db), TypeKind::Str);
+        if text {
+            self.unsupported(pattern, "`match` on `str`");
+        }
+        text
     }
 
     /// `a | b`: each alternative is tried in turn, and the first that matches continues. None

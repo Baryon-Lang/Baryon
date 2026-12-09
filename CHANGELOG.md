@@ -12,6 +12,13 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a `for` loop whose own target stores into the collection it goes over, as
   `for key, counts[key + 1] in counts.items()`, is refused as the same store in the body is; it
   built and saw its own additions, so the loop never ended (roadmap 1.9.274).
+- Fixed: a chain of `T | None` links that switches field or cycle at every link, such as a
+  binary search tree filled low, high, low, high, or that cycles through five or more struct
+  types, is freed in a loop; it overflowed the stack from 100,000 to 300,000 links
+  ([Structs](docs/reference/structs.md)).
+- Fixed: `match` on a `str` is an error that names `match` on `str` and points at the case;
+  the build stopped with a backend message that named neither
+  ([What builds today](docs/reference/status.md)).
 - Fixed: `iv` and `ive` at a large order with x well below it gave 0 or lost most of their
   digits, such as `iv(636.2, 190.0)`, 0 where it is 1.46e-245
   ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.272).
