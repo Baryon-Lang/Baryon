@@ -401,7 +401,20 @@ impl<'db> Builder<'db> {
             (SyntaxKind::None, _) => right,
             _ => return self.unsupported(node, "`is` with neither side `None`"),
         };
-        if self.optional_value(self.ty(value)).is_none() {
+        let ty = self.ty(value);
+        if self.union_members(ty).is_some() {
+            let union = self.borrow(value);
+            // A union with a `None` member holds `None` when its tag says so (roadmap 1.9.305).
+            if let Some(present) = self.union_present(&union, ty, node) {
+                let rvalue = if operator == Operator::IsNot {
+                    Rvalue::Use(present)
+                } else {
+                    Rvalue::Unary(UnaryOperator::Not, present)
+                };
+                return self.assign(place, rvalue, node);
+            }
+        }
+        if self.optional_value(ty).is_none() {
             let present = operator == Operator::IsNot;
             let value = matches!(self.ty(value).kind(self.db), TypeKind::None) != present;
             return self.assign(

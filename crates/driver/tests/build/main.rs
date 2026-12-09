@@ -121,6 +121,7 @@ mod nested_arrays;
 mod netcdf;
 mod netcdf_writing;
 mod newton;
+mod none_checks;
 mod npy;
 mod numpy_methods;
 mod one_pass;

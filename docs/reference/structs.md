@@ -418,7 +418,10 @@ error: this `match` does not handle `Robin()`
 
 On a union with an enum member, `case Side.LEFT:` matches that member of the enum, and on one with
 `None`, `case None:` matches `None`. Class patterns work on a plain struct too, such as
-`match wall: case Dirichlet(value=v): ...`.
+`match wall: case Dirichlet(value=v): ...`. A union with `None` also takes `x is None`,
+`x is not None`, `x == None` and `x != None`, as Python does, and the check narrows `x` to the
+union of its other members as it narrows a [`T | None`](collection-types.md#optional-values):
+inside `if hit is not None:`, a `Hit | None` is a `Hit`.
 
 A union has no methods of its own, but it reaches its members' methods in two ways, each a
 branch on the member the union holds, never a table of functions:
