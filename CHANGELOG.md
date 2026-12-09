@@ -16,6 +16,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a list, dict or tuple written where a `T | None` is expected is typed as a `T`, so
   `t: tuple[i64, f64] | None = (1, 2)` and `tags: list[str] | None = []` build
   ([Collection types](docs/reference/collection-types.md#optional-values), roadmap 1.9.306).
+- Fixed: a debug build drops 160,000 levels of nesting through a `list` and 250,000 through a
+  `dict` again; since the new drop loop it overflowed the stack at about 13,000 (roadmap
+  1.9.308).
 - Fixed: an error caught by `except E as e:` is dropped at the end of its block, where Python
   deletes `e`, so its `__del__` runs there; it was dropped at the end of the function. A list's
   and a tuple's items are dropped first to last, which the reference now says

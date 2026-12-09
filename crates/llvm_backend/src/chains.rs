@@ -35,14 +35,18 @@
 //! with an empty worklist. When only links follow a link, the links after it that hold a child
 //! are pushed, the last first, the value is freed, and the loop follows the first: so a binary
 //! tree waits with one entry per right child, as many as its height when it is balanced. The
-//! worklist's first 32 entries are on the stack; past them it moves to the heap, grows by
-//! doubling, and is freed at the end, so a chain or a small tree allocates nothing for it. So
+//! worklist's first 4 entries are on the stack; past them it moves to the heap, grows by
+//! doubling, and is freed at the end, so a chain or a tree of up to 16 values allocates nothing
+//! for it, and a debug build, which keeps every slot, spends little stack on each `release`
+//! that a `__del__` enters again (roadmap 1.9.308). So
 //! any structure of links drops in constant stack, whatever fields, types and shape it has
 //! (roadmap 1.9.221, 1.9.254, 1.9.279 and 1.9.282), with each `__del__` where Python runs it
 //! (roadmap 1.9.281 and 1.9.283).
 //!
 //! A structure that nests through a `list` or a `dict`, a tree, still recurses once per level
-//! of nesting, which a tree's depth rarely makes deep.
+//! of nesting, which a tree's depth rarely makes deep. A struct that holds itself only that way
+//! has no link for a loop to follow, so its own `drop` runs its `__del__` and drops its fields,
+//! with no worklist on the stack of each level (roadmap 1.9.308).
 
 use crate::Unsupported;
 use crate::chain_steps::{Guard, Hop, Step};
@@ -91,12 +95,44 @@ impl<'db> Function<'_, '_, 'db> {
         address: &str,
         ty: Type<'db>,
     ) -> Result<(), Unsupported> {
+        if !self
+            .reached(ty)
+            .iter()
+            .any(|&kind| has_link(&self.chain_steps(kind)))
+        {
+            return self.drop_without_links(address, ty);
+        }
         let release = self.outlined("release", ty, "ptr %value, i64 %state", &mut |function| {
             function.sweep(ty)
         })?;
         self.line(&format!(
             "call void {release}(ptr {address}, i64 {IN_PLACE})"
         ));
+        Ok(())
+    }
+
+    /// Drops the struct of type `ty` at `address`, which holds itself only through a `list` or
+    /// a `dict` and so holds no link: calls its outlined `drop`, which runs its `__del__`, then
+    /// drops its fields in declared order. Without a link there is no chain for a loop to
+    /// follow, and a `release` loop's worklist would cost each level of nesting its stack room
+    /// in a debug build, a tenth of the depth it reached before (roadmap 1.9.308).
+    fn drop_without_links(&mut self, address: &str, ty: Type<'db>) -> Result<(), Unsupported> {
+        let drop = self.outlined("drop", ty, "ptr %value", &mut |function| {
+            function.destroy("%value", ty)?;
+            let container = function.types.value(ty)?;
+            let mut position = 0;
+            while let Ok(field) = function.field(ty, position) {
+                if function.owns_memory(field) {
+                    let at = function.emit(&format!(
+                        "getelementptr inbounds {container}, ptr %value, i32 0, i32 {position}"
+                    ));
+                    function.drop_value(&at, field)?;
+                }
+                position += 1;
+            }
+            Ok(())
+        })?;
+        self.line(&format!("call void {drop}(ptr {address})"));
         Ok(())
     }
 
@@ -342,4 +378,13 @@ impl<'db> Function<'_, '_, 'db> {
         }
         kinds
     }
+}
+
+/// Whether `steps` follow a link anywhere, inside a guard included.
+fn has_link(steps: &[Step<'_>]) -> bool {
+    steps.iter().any(|step| match step {
+        Step::Link(..) => true,
+        Step::Guarded(_, inside) => has_link(inside),
+        _ => false,
+    })
 }

@@ -257,3 +257,39 @@ def main():
     kept()
     items()
 ";
+
+/// 50,000 levels of nesting through a `list` and through a `dict` drop in a debug build
+/// (roadmap 1.9.308, issue #1032). Since the drop loop of #1021, each level called a `release`
+/// that kept 32 worklist entries on its stack, though a struct with no link never uses one, and
+/// a debug build overflowed the stack at about 13,000 levels; it reaches about 160,000 now.
+#[test]
+fn deep_nesting_through_lists_and_dicts_drops_in_a_debug_build() {
+    let directory = package("nesting-depth", &[("main.byn", NESTING)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output().unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "built\n");
+}
+
+/// The program of [`deep_nesting_through_lists_and_dicts_drops_in_a_debug_build`].
+const NESTING: &str = "\
+class Listed(Struct):
+    id: int
+    kids: list[Listed]
+
+
+class Mapped(Struct):
+    id: int
+    kids: dict[int, Mapped]
+
+
+def main():
+    listed = Listed(0, [])
+    mapped = Mapped(0, {})
+    for i in range(50000):
+        listed = Listed(i, [listed])
+        mapped = Mapped(i, {i: mapped})
+    print(\"built\")
+";
