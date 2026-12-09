@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a value of `tuple[*Ts]`, such as the `args` of a generic callback runner, moves as
+  an unbounded `T` does. It counted as a copy, so a function that returned, kept or passed on
+  its `args` twice built and freed the same string twice (roadmap 1.9.247).
 - Fixed: `h5by` follows a soft link that leads to another soft link, or through one, as h5py
   does, up to 16 links; it raised `KeyError`. A path with an empty or a `.` part, such as
   `"g//x"`, `"g/./x"` or `"g/"`, opens what h5py opens, and the empty path `""` is not in a
