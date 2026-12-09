@@ -291,11 +291,11 @@ not provided or not yet built.
 | `use_dblquad=True` in PSF normalisation | Needs a 2-D adaptive quadrature; the default path is ported |
 | Deprecated names | A new library starts without them |
 
-## Open question for the chief designer
+## Names and place
 
-**Names and place.** The plan assumes the library is the `photutils` modules,
+The chief designer chose on 2026-12-09 (card 126) that the library is the `photutils` modules,
 `photutils.aperture` and the rest, with Photutils' class, function and argument names, shipped
 with Baryon's standard distribution beside AstroBaryon, as decisions
 [0039](../decisions/0039-astrobaryon-keeps-astropy-names.md) and
 [0061](../decisions/0061-astrobaryon-ships-with-baryon.md) settle for AstroPy. "photutils" has
-no "py" in it. Until the chief designer answers, row 4.7.2 waits.
+no "py" in it. Row 4.7.2 records the choice in the transition guide's frame.
