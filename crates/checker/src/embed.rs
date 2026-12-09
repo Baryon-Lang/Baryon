@@ -130,6 +130,33 @@ pub(crate) fn own<'db>(
         })
 }
 
+/// Every method named `wanted` that the struct `nominal` defines itself, in source order, as
+/// [`Own::Method`]s. More than one only for an operator method defined once per operand type
+/// (record 0081); [`own`] gives the first.
+pub(crate) fn own_methods<'db>(
+    db: &'db dyn TypeDb,
+    package: Package,
+    nominal: &Nominal<'db>,
+    wanted: &str,
+) -> Vec<Own<'db>> {
+    let item = Item::new(db, package, nominal.file, nominal.name);
+    let Declaration::Struct { methods, .. } = &db.declaration(item).declaration else {
+        return Vec::new();
+    };
+    let parameters = class_parameters(db, nominal);
+    let tree = db.parse(nominal.file).tree();
+    let text = nominal.file.source(db).text();
+    methods
+        .iter()
+        .filter(|method| tree.text(method.name(db), text) == wanted)
+        .map(|&method| Own::Method {
+            item: method,
+            parameters: parameters.clone(),
+            arguments: nominal.arguments.clone(),
+        })
+        .collect()
+}
+
 /// The fields the struct `nominal` declares itself, in declaration order, each with the
 /// struct's type arguments substituted into its type: what a class pattern such as
 /// `Dirichlet(value=v)` takes apart (decision 0032). An embedded field is one field here.

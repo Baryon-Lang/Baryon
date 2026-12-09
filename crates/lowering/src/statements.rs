@@ -326,6 +326,9 @@ impl<'db> Builder<'db> {
         if self.is_optional_augmented(statement) {
             return self.optional_augmented(statement);
         }
+        if self.is_operator_call(statement) {
+            return self.struct_augmented(statement, target);
+        }
         let ty = self.ty(target);
         let array = self.is_array(ty);
         let float_parameter = self.is_float_parameter(ty);

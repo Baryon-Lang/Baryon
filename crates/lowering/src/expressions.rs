@@ -58,6 +58,14 @@ impl<'db> Builder<'db> {
                 let operand = self.operand(node);
                 self.assign(place, Rvalue::Use(operand), node);
             }
+            // An operator on a struct is a call of its method (decision 0081), whatever it
+            // gives, so it comes before the forms chosen by the result's type.
+            SyntaxKind::BinaryOperation | SyntaxKind::UnaryOperation
+                if self.is_operator_call(node) =>
+            {
+                self.call(place, node);
+            }
+            SyntaxKind::Compare if self.is_struct_comparison(node) => self.compare(&place, node),
             SyntaxKind::BinaryOperation | SyntaxKind::UnaryOperation
                 if self.is_optional_mask_operation(node) =>
             {

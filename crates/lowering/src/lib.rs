@@ -376,6 +376,7 @@ mod statements;
 mod states;
 mod statistics;
 mod streams;
+mod struct_operators;
 mod subprocess;
 #[cfg(test)]
 mod tests;

@@ -20,7 +20,9 @@
 //!   with its field), nor contain itself by value (the `holding` module, decision 0076);
 //! - no name is provided by two embedded structs at the same depth, unless a shallower name
 //!   hides it: the error is at the class, never a silent pick where the name is used;
-//! - it defines the methods of every trait it names (the `conformance` module).
+//! - it defines the methods of every trait it names (the `conformance` module);
+//! - no method is defined twice, except operator methods for different operand types (the
+//!   `method_overloads` module, record 0081).
 
 use crate::embed;
 use crate::outline::{Base, Entry, Kind, outline};
@@ -208,6 +210,7 @@ impl<'db> Classes<'db> {
         self.contains_itself(entry, &nominal, diagnostics);
         self.ambiguous_names(entry, &nominal, diagnostics);
         self.conformance(entry, &nominal, diagnostics);
+        self.method_overloads(entry, diagnostics);
     }
 
     /// Reports a struct that embeds itself through other structs, and returns whether it does,

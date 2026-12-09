@@ -259,6 +259,9 @@ impl<'db> Body<'db> {
         if self.maybe_none(value, operand) {
             return;
         }
+        if self.struct_augmented(statement, operator, (target, current), (value, operand)) {
+            return;
+        }
         let gaps = self.is_optional_array(current) || self.is_optional_array(operand);
         let replaceable = self.tree.kind(target) == SyntaxKind::Name || self.is_column_read(target);
         if gaps && !replaceable {
