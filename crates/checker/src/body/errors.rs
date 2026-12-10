@@ -209,6 +209,7 @@ impl<'db> Body<'db> {
         let mut ends = Vec::new();
         self.handled.push(caught.concat());
         self.raised.push(BTreeMap::new());
+        self.try_loops.push((self.loops.len(), self.held.len()));
         if self.block(statement, Role::Body) {
             let first = self.tree.children_with(statement, Role::Body).next();
             let label = "not assigned when the `try` body succeeds";
@@ -222,6 +223,7 @@ impl<'db> Body<'db> {
         }
         self.handled.pop();
         let raised = self.raised.pop().unwrap_or_default();
+        self.try_loops.pop();
         for (handler, errors) in handlers.into_iter().zip(caught) {
             self.state.clone_from(&entry);
             // The body stopped at a call or `raise` that failed, after the moves before it
@@ -354,14 +356,41 @@ impl<'db> Body<'db> {
     /// Records what is moved here with each enclosing `try`, from the `start`th, that handles
     /// one of `errors`, which a call or `raise` here can fail with: its handler runs with
     /// those moved.
+    ///
+    /// A loop inside that `try` stops at the failure too, so each variable that borrows its
+    /// element holds none in the handler: it gets the mark the loop's end gives it, and a read
+    /// there is reported as a read after its loop ended, whatever the variable held before the
+    /// loop, moved or not. A `with` block inside it ends too, closing its file or passing its
+    /// value to `__exit__` as `Owned`, so that name gets the block's end mark (roadmap
+    /// 1.9.368).
     fn raise_moves(&mut self, start: usize, errors: &[Type<'db>]) {
-        for (frame, handled) in self.raised.iter_mut().zip(&self.handled).skip(start) {
+        let frames = self
+            .raised
+            .iter_mut()
+            .zip(&self.handled)
+            .zip(&self.try_loops)
+            .skip(start);
+        for ((frame, handled), &(loops, held)) in frames {
             let catches = errors.iter().any(|error| {
                 matches!(error.kind(self.db), TypeKind::Unknown) || handled.contains(error)
             });
             if catches {
                 for (&binding, &site) in &self.state.moved {
                     frame.entry(binding).or_insert(site);
+                }
+                for &(binding, name) in self
+                    .loops
+                    .iter()
+                    .skip(loops)
+                    .flat_map(|found| &found.elements)
+                {
+                    frame.insert(binding, name);
+                    self.loop_ends.insert(name);
+                }
+                let ended = self.held.iter().skip(held);
+                for (binding, target) in ended.filter_map(super::managers::Held::consumed) {
+                    frame.insert(binding, target);
+                    self.with_ends.insert(target);
                 }
             }
         }

@@ -33,8 +33,9 @@ pub(super) struct Loop {
     /// it ends.
     iterator: NodeId,
     /// The loop variables that borrow an element, or a part of one, that is not a copy type:
-    /// `v` in `for v in names:`, `name` in `for name, mass in species:`.
-    elements: Vec<NodeId>,
+    /// `v` in `for v in names:`, `name` in `for name, mass in species:`, each with its `Name`
+    /// node in the target, where its borrow ends.
+    pub(super) elements: Vec<(NodeId, NodeId)>,
 }
 
 impl<'db> Body<'db> {
@@ -81,7 +82,7 @@ impl<'db> Body<'db> {
             body.loops.push(Loop {
                 collections: collections.clone(),
                 iterator: iterator.unwrap_or(statement),
-                elements: borrowed.iter().map(|&(binding, _)| binding).collect(),
+                elements: borrowed.clone(),
             });
             let falls = body.block(statement, Role::Body);
             body.loops.pop();
@@ -171,7 +172,7 @@ impl<'db> Body<'db> {
             body.loops.push(Loop {
                 collections: collections.clone(),
                 iterator: iterator.unwrap_or(clause),
-                elements: borrowed.into_iter().map(|(binding, _)| binding).collect(),
+                elements: borrowed,
             });
             let conditions: Vec<NodeId> =
                 body.tree.children_with(clause, Role::Condition).collect();
@@ -276,9 +277,12 @@ impl<'db> Body<'db> {
 
     /// Whether an enclosing loop's variable `binding` borrows its element, or a part of one.
     pub(super) fn loop_borrows_element(&self, binding: NodeId) -> bool {
-        self.loops
-            .iter()
-            .any(|found| found.elements.contains(&binding))
+        self.loops.iter().any(|found| {
+            found
+                .elements
+                .iter()
+                .any(|&(element, _)| element == binding)
+        })
     }
 
     /// Reports the place `node` being changed or moved, as `verb` says, when an enclosing
@@ -292,7 +296,12 @@ impl<'db> Body<'db> {
             _ => None,
         };
         let found = self.loops.iter().rev().find_map(|found| {
-            if binding.is_some_and(|binding| found.elements.contains(&binding)) {
+            if binding.is_some_and(|binding| {
+                found
+                    .elements
+                    .iter()
+                    .any(|&(element, _)| element == binding)
+            }) {
                 return Some((found.iterator, true));
             }
             found

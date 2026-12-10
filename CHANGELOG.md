@@ -161,6 +161,20 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a list, dict or conditional of two functions of one signature names them, "found the
   functions `sq` and `cube`", instead of printing one `Callable` type twice
   ([Function types](docs/reference/function-types.md), roadmap 1.9.360).
+- Fixed: a loop variable or `match` capture bound to a variable of a wider union type,
+  `who: Cat | Dog` then `for who in cats:`, reads its value as that type; it was read with no
+  conversion and crashed. A copy struct captured into a mixed union is stored, and the
+  `T | None` forms build
+  ([Values and references](docs/reference/values-and-references.md#loops-over-collections),
+  roadmap 1.9.367 and 1.9.384).
+- Fixed: a loop variable that borrows its element, or a `with` target whose `__exit__` takes
+  it, cannot be read in a handler after an error left its block, or after a `break` or
+  `continue` left a `with` block; it read a stale value or freed memory
+  ([Values and references](docs/reference/values-and-references.md#loops-over-collections),
+  roadmap 1.9.368).
+- Fixed: a `with` file is closed when its block is left by `break`, `continue`, `return` or
+  a caught error, so it reads back whole; it stayed open until the function ended
+  ([Files and processes](docs/reference/files-and-processes.md), roadmap 1.9.369).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).

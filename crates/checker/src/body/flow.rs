@@ -404,7 +404,10 @@ impl<'db> Body<'db> {
     ) {
         self.forget_assigned(statement);
         let entry = self.state.clone();
-        self.jumps.push(super::loop_moves::Jumps::default());
+        self.jumps.push(super::loop_moves::Jumps {
+            held: self.held.len(),
+            ..super::loop_moves::Jumps::default()
+        });
         let falls = check(self);
         let jumps = self.jumps.pop().unwrap_or_default();
         let mut inside = std::mem::replace(&mut self.state, entry);
