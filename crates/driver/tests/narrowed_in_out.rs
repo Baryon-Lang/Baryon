@@ -334,3 +334,41 @@ def kept(cat: InOut[Cat | None]):
         ]
     );
 }
+
+/// A variable of type `None` has no storage to change, so it is refused as an `InOut`
+/// argument, to a plain and to a generic parameter (roadmap 1.9.351): both calls stopped in
+/// clang with an undefined value.
+#[test]
+fn a_none_variable_is_not_an_in_out_argument() {
+    let program = r"
+def clear(target: InOut[None]) -> None:
+    target = None
+
+
+def make[T](target: InOut[T | None]) -> None:
+    target = None
+
+
+def main() -> None:
+    x: None = None
+    clear(x)
+    make(x)
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: an `InOut` argument of type `None` is not built yet
+  --> main.byn:11:11
+   |
+11 |     clear(x)
+   |           ^ type `None`
+   = note: declare the variable optional, `x: T | None = None`, to change it
+
+error: an `InOut` argument of type `None` is not built yet
+  --> main.byn:12:10
+   |
+12 |     make(x)
+   |          ^ type `None`
+   = note: declare the variable optional, `x: T | None = None`, to change it"
+    );
+}

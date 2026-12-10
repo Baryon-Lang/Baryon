@@ -280,7 +280,11 @@ impl<'db> Body<'db> {
         for node in nodes {
             let ty = self.lowerer.lower(node);
             if self.is_error(ty) {
-                errors.push(ty);
+                // A type named twice, `except (Big, Big) as e:`, is caught once, so `e` has
+                // that one type (roadmap 1.9.351).
+                if !errors.contains(&ty) {
+                    errors.push(ty);
+                }
             } else if !relations::is_unknown(self.db, ty) {
                 let message = format!("`{}` is not an error type", self.show(ty));
                 self.lowerer.error(

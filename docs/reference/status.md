@@ -114,7 +114,7 @@ out of a function, including through a `raise`.
 | Builds today | Not built yet |
 | --- | --- |
 | Moves, copies, `.copy()` on `str`, `Array` and lists of copy types or `str`s | `.copy()` on structs and on lists of other types |
-| `InOut` and `Owned` parameters, including `InOut` arrays and whole-array arithmetic on them | |
+| `InOut` and `Owned` parameters, including `InOut` arrays and whole-array arithmetic on them | An `InOut` argument whose variable has type `None`, which has no storage to change: the checker reports it as not built yet; declare the variable optional |
 | The [exclusivity check](values-and-references.md#the-exclusivity-check) of each call, and [one statement, one change](values-and-references.md#one-statement-one-change): a use of a variable next to a call in the same statement that changes or moves it is a compile error; two calls that each change it run left to right (decision 0075) | |
 | [Slices](values-and-references.md#slices) passed to a read-only parameter, which borrows them in place, or to an `InOut` one, which works on a copy written back after the call; assigned into with `=` and `+=` | Binding a slice to a name, which the reference leaves to Phase 3 |
 

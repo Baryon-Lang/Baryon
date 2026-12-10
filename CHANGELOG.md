@@ -106,6 +106,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a member passed where a generic function or method takes `T | None`, with `T` a union,
   goes into the union first; the callee read a wrong tag or freed memory
   ([Generics](docs/reference/generics.md), roadmap 1.9.341).
+- Fixed: `except (Big, Big) as e:` catches `Big` once, so `e` can be read; an `InOut`
+  argument whose variable has type `None` is refused as not built yet, where the build
+  stopped in clang ([Errors](docs/reference/errors.md), roadmap 1.9.351).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).
