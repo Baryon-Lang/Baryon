@@ -205,3 +205,35 @@ def main():
         ],
     )
 }
+
+/// `pbdv` and `pbvv` outside the orders −170 to 160 (roadmap 1.9.319 and 3.18.21): NaN at a
+/// finite x, the documented limit, where they gave ∞, NaN or a wrong number; the ends at x = ±∞
+/// keep their values, and the orders inside the range their digits.
+#[test]
+fn parabolic_cylinder_outside_the_order_range() -> io::Result<()> {
+    let program = "\
+from math import inf
+from special import pbdv, pbvv
+
+
+def main():
+    print(pbdv(170.0, -30.5)[0])
+    print(pbdv(-179.0, -3.25)[0])
+    print(pbvv(216.5, 37.5)[0])
+    print(pbdv(200.0, inf)[0])
+    print(pbdv(150.0, 10.0)[0])
+    print(pbdv(-170.0, -20.0)[0])
+";
+    matches(
+        "special-rescan4-parabolic-cylinder-outside-the-order-range",
+        program,
+        &[
+            (f64::NAN, 0.0),
+            (f64::NAN, 0.0),
+            (f64::NAN, 0.0),
+            (0.0, 0.0),
+            (-6.266_441_407_631_485e130, 1e-13),
+            (3.218_988_582_015_375_4e-30, 1e-13),
+        ],
+    )
+}

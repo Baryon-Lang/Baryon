@@ -17,6 +17,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `pbvv` was NaN where V has overflowed, now ±∞
   ([Parabolic cylinder functions](docs/reference/special-wave-functions.md), roadmap 1.9.319
   and 1.9.324).
+- Documented: `pbdv` and `pbvv` give NaN at an order below −170 or above 160, where they gave
+  ∞, NaN or wrong numbers; SciPy gives numbers there, about a third of them wrong. Uniform
+  expansions for large orders are planned after 0.4.0
+  ([Parabolic cylinder functions](docs/reference/special-wave-functions.md), roadmap 1.9.319
+  and 3.18.21).
 - Fixed: `struve` at an order above 1 and a huge x was ∞, as `struve(1.5, 1e300)`, ∞ for
   4.0e149 ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.320).
 - Fixed: `poch(z, m)` with a whole m below −64 and z + m next to a pole was ∞ or lost digits,

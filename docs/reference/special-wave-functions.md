@@ -182,10 +182,15 @@ polynomials. That costs about 8 µs a call, three times SciPy's.
 **Accuracy.** As for the hypergeometric functions, each case is measured against the largest of
 |f|, |v ∂f/∂v| and |x ∂f/∂x|, the error that rounding v and x alone would make. The tests reach
 orders and arguments from −60 to 60. The worst is 10 ULP. SciPy misses 289 of the 1,750 cases
-by more than 64 ULP, some by 10²⁷⁰ times the value or by giving NaN. `pbwa` rounds as mpmath
-does at all 600 of its cases, a from −5 to 5 and x from −10 to 10. SciPy gives NaN past |x| = 5,
-and within it misses 58 of 390 cases by more than 64 ULP, by 20,104 ULP at worst, where it
-keeps 11 digits of the value.
+by more than 64 ULP, some by 10²⁷⁰ times the value or by giving NaN. Sweeps against 300-digit
+values reach orders from −170 to 160 with |x| up to 45 by the same measure. Outside that range
+of orders `pbdv` and `pbvv` give NaN at any finite x, a documented limit: there `hyperu` and the
+₁F₁ lose their digits, and the uniform expansions in the order (DLMF 12.10) that would hold are
+planned after 0.4.0 (roadmap 3.18.21). SciPy gives numbers there: in a sample of 600 values with
+|x| up to 45, 224 are more than 1e-8 off or not finite, and the rest are right. `pbwa` rounds
+as mpmath does at all 600 of its cases, a from −5 to 5 and x from −10 to 10. SciPy gives NaN
+past |x| = 5, and within it misses 58 of 390 cases by more than 64 ULP, by 20,104 ULP at worst,
+where it keeps 11 digits of the value.
 
 ### At the ends
 
@@ -193,7 +198,8 @@ keeps 11 digits of the value.
   with the sign of 1/Γ(−v), or 0 at a whole v from 0 up, and V_v is ∞ with the sign of
   −cos(πv), or 0 where v is a half-odd number; each derivative has the opposite sign. SciPy
   gives NaN at both ends.
-- A NaN or an infinite v gives NaN in both places, as SciPy gives.
+- A NaN or an infinite v gives NaN in both places, as SciPy gives, and so does an order below
+  −170 or above 160 at a finite x (see Accuracy).
 - `pbwa` gives NaN for |a| above 5 or |x| above 10, its domain, where SciPy gives NaN past 5
   for both. Past |x| = 10 its power series would need more than 30 digits; the asymptotic
   expansions that would take over are not built.

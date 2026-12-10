@@ -31,6 +31,10 @@ from special_hyperu import hyperu
 
 _SQRT_TWO: Final = 1.4142135623730951  # √2
 _SQRT_TWO_OVER_PI: Final = 0.7978845608028654  # √(2/π)
+# Orders outside these give NaN: past them `hyperu` and the ₁F₁ lose their digits, and the
+# uniform expansions that would hold there are not built (roadmap 1.9.319 and 3.18.21).
+_LOWEST_ORDER: Final = -170.0
+_HIGHEST_ORDER: Final = 160.0
 _NEAR_ZERO: Final = 0.01  # orders nearer 0 than this take the other derivative recurrence
 
 
@@ -168,6 +172,8 @@ def pbdv(v: f64, x: f64) -> tuple[f64, f64]:
     """
     if isnan(v) or isnan(x) or isinf(v):
         return (nan, nan)
+    if not isinf(x) and (v < _LOWEST_ORDER or v > _HIGHEST_ORDER):
+        return (nan, nan)
     if x == inf or (x == -inf and is_integer(v)):
         return (0.0, 0.0)
     if x == -inf:
@@ -201,6 +207,8 @@ def pbvv(v: f64, x: f64) -> tuple[f64, f64]:
     ```
     """
     if isnan(v) or isnan(x) or isinf(v):
+        return (nan, nan)
+    if not isinf(x) and (v < _LOWEST_ORDER or v > _HIGHEST_ORDER):
         return (nan, nan)
     if x == inf:
         return (inf, inf)
