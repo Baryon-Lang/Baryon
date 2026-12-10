@@ -443,3 +443,53 @@ def wrong(q: Pair[str]) -> str:
    |              ^^^^^^^ does not match the subject"
     );
 }
+
+/// A capture name read in another `case`, where it was never bound, is reported once, as
+/// read before it is assigned; and the advice for a struct capture does not suggest
+/// `.copy()`, which is not built for a struct (roadmap 1.9.366).
+#[test]
+fn a_capture_read_in_another_case_is_reported_once_and_advised_rightly() {
+    let program = r"
+class Cat(Struct):
+    name: str
+
+
+class Dog(Struct):
+    name: str
+
+
+def take(c: Owned[Cat]) -> None:
+    pass
+
+
+def show(v: Cat | Dog) -> str:
+    match v:
+        case Cat(name=n):
+            return n.copy()
+        case Dog():
+            return n.copy()
+
+
+def keep(v: Cat | Dog) -> None:
+    match v:
+        case Cat() as c:
+            take(c)
+        case Dog():
+            pass
+";
+    assert_eq!(
+        check_one(program),
+        "error: `n` is read before it is assigned
+  --> main.byn:18:20
+   |
+18 |             return n.copy()
+   |                    ^ read here
+
+error: `c` borrows part of `v`, so it cannot be moved
+  --> main.byn:24:18
+   |
+24 |             take(c)
+   |                  ^ moved here
+   = note: a capture borrows from a borrowed subject (decision 0032); read the parts you need inside the case, as `c.copy()` is not built yet for a struct"
+    );
+}

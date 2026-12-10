@@ -99,20 +99,53 @@ impl<'db> Body<'db> {
                 })
                 .or_insert(node);
         }
-        for node in first.into_values() {
+        for (binding, node) in first {
+            // A use already reported there, as read before it is assigned, needs no second
+            // error.
+            let span = self.tree.span(node);
+            let reported = self.lowerer.diagnostics.iter().any(|diagnostic| {
+                diagnostic
+                    .primary()
+                    .is_some_and(|label| label.span() == span)
+            });
+            if reported {
+                continue;
+            }
             let name = self.tree.text(node, self.text);
+            let keep = self.keep_advice(
+                binding,
+                name,
+                format!("keep a copy to use after the `match`: `kept = {name}.copy()`"),
+            );
             let diagnostic = Diagnostic::error(format!(
                 "`{name}` is a capture that borrows part of its `match` subject; using it \
                  outside its `case` is not built yet"
             ))
-            .with_primary(self.tree.span(node), "used outside the case")
+            .with_primary(span, "used outside the case")
             .with_note(format!(
                 "a capture of a part that is not a copy type names that part in place for its \
                  case (decision 0032) and is not stored in the variable yet; give the capture a \
-                 name of its own, and keep a copy to use after the `match`: \
-                 `kept = {name}.copy()`"
+                 name of its own, and {keep}"
             ));
             self.lowerer.diagnostics.push(diagnostic);
+        }
+    }
+
+    /// How to keep what the capture `binding`, written `name`, holds: `copy`, advice that
+    /// names `.copy()`, or for a struct, whose `.copy()` is not built yet, the parts needed,
+    /// read inside the case (roadmap 1.9.366).
+    fn keep_advice(&self, binding: NodeId, name: &str, copy: String) -> String {
+        let structure = self
+            .locals
+            .get(&binding)
+            .is_some_and(|ty| matches!(ty.kind(self.db), types::TypeKind::Struct(_)));
+        if structure {
+            format!(
+                "read the parts you need inside the case, as `{name}.copy()` is not built yet \
+                 for a struct"
+            )
+        } else {
+            copy
         }
     }
 
@@ -192,8 +225,8 @@ impl<'db> Body<'db> {
         ))
         .with_primary(self.tree.span(node), format!("{verb} here"))
         .with_note(format!(
-            "a capture borrows from a borrowed subject (decision 0032); work on a copy: \
-             `{name}.copy()`"
+            "a capture borrows from a borrowed subject (decision 0032); {}",
+            self.keep_advice(binding, name, format!("work on a copy: `{name}.copy()`"))
         ));
         self.lowerer.diagnostics.push(diagnostic);
         true
