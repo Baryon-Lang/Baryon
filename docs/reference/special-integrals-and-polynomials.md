@@ -290,8 +290,11 @@ allowing 8 ULP for each degree.
 `sph_harm_y` carries the normalized functions √((2n + 1)/(4π) (n − m)!/(n + m)!) Pₙᵐ(cos θ)
 through their own recurrence, starting from sinᵐθ. No factorial is ever formed, so degrees in
 the thousands neither overflow nor underflow before the value does. `lpmv` runs the
-recurrence of Pᵥᵐ itself, as SciPy does. Its value overflows to ±∞ between orders 140 and
-160, where SciPy gives NaN.
+recurrence of Pᵥᵐ itself, as SciPy does, carried under a power of 2 so that a value past the
+`f64` range is ±∞ with its sign, where SciPy gives NaN; that happens from orders of about 140.
+At a negative order the factors of (v − m)!/(v + m)! go into the recurrence's start, so a
+value such as `lpmv(-100, 100.0, 0.0)`, 8.5e-189, keeps its digits where the ratio alone
+underflows.
 
 All eleven are held to their tolerances at the 1,487 cases of `orthogonal_polynomials.txt`.
 
@@ -308,8 +311,9 @@ As SciPy gives:
   recurrence would cancel, it sums the hypergeometric series in (1 − |x|)/2 while n (1 − |x|)/2
   is at most 1. Past that, at a large degree, digits are lost to cancellation, as SciPy's are.
 - `eval_legendre` at x = ±∞ is ±∞ to the power n.
-- Where a Chebyshev or Hermite polynomial passes the `f64` range outside its zeros, it is the
-  infinity with its leading term's sign, where SciPy gives NaN: `eval_chebyu(28, 1.0e80)` is ∞.
+- Where a polynomial passes the `f64` range, outside its zeros or inside them, it is the
+  infinity with its value's sign, where SciPy gives NaN: `eval_chebyu(28, 1.0e80)` and
+  `eval_hermite(300, 0.0)` are ∞.
 - `lpmv` is NaN for |x| above 1. For |m| above v, it is 0 when m is positive and NaN when m is
   negative.
 - `sph_harm_y` is 0 for |m| above n.

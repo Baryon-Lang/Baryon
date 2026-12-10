@@ -9,9 +9,9 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import copysign, exp, floor, inf, isinf, isnan, log, log1p, nan, pi
-from special_common import cospi, is_integer, is_odd, sinpi
+from special_common import is_integer, is_odd, sinpi
 from special_gamma import gamma, gammaln, gammasgn, rgamma, psi
-from special_beta import log_gamma_ratio, rounding, beta, betaln, poch
+from special_beta import log_gamma_ratio, rounding, sinpi_of_sum, beta, betaln, poch
 from special_incomplete_gamma import log1pmx
 
 
@@ -275,12 +275,10 @@ def binom(n: f64, k: f64) -> f64:
         turn = 0.0
         size = 0.0
         if k > 0.0:
-            # sin π(n − k + 1) Γ(k − n)/Γ(k + 1). The sine is of k − n itself where that is
-            # exact, so it keeps its digits next to a whole number; the sum of products of
-            # the two fractions' sines is good to 1e-16 of 1 only.
-            turn = cospi(n) * sinpi(k) - sinpi(n) * cospi(k)
-            if rounding(k, -n, k - n) == 0.0:
-                turn = sinpi(k - n)
+            # sin π(n − k + 1) Γ(k − n)/Γ(k + 1). The sine is of the exact k − n, so it keeps
+            # its digits next to a whole number; a sum of products of the two fractions' sines
+            # was good to 1e-16 of 1 only, 3e-4 of `binom(84.676..., 1028.676...)` (1.9.353).
+            turn = sinpi_of_sum(k, -n)
             size = -log_gamma_ratio(-n - 1.0, k + 1.0)
         else:
             # sin π(k + 1) Γ(−k)/Γ(n − k + 1).
