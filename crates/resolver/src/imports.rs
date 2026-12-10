@@ -327,10 +327,10 @@ impl<'a> Importer<'a> {
 
     /// What the top-level definition `node` of `file` stands for, after passing through
     /// `depth` imports or aliases already: the definition itself, or, for an alias of a class,
-    /// `P = Point` or `P = shapes.Point`, the class (roadmap 1.9.356). Every stage after the resolver then sees the
-    /// class wherever the alias is written, as a constructor, an enum's member, a class
-    /// pattern or an `except`, as it sees an annotation. An alias of anything else, or a chain
-    /// longer than [`MAXIMUM_CHAIN`], stays the alias.
+    /// `P = Point` or `P = shapes.Point`, the class (roadmap 1.9.356). Every stage after the
+    /// resolver then sees the class wherever the alias is written, as a constructor, an enum's
+    /// member, a class pattern or an `except`, as it sees an annotation. An alias of anything
+    /// else, or a chain longer than [`MAXIMUM_CHAIN`], stays the alias.
     fn defined(&self, file: File, node: NodeId, depth: usize) -> Definition {
         let items = module_items(self.db, file);
         let alias = Definition::Item(file, node);

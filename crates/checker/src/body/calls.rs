@@ -314,16 +314,7 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         match ty.kind(self.db) {
-            // An alias of a generic struct with its type arguments, `B = Box[f64]`, builds as
-            // `Box[f64](...)` does (roadmap 1.9.356). An alias of a plain class is the class
-            // already, from the resolver.
-            TypeKind::Struct(nominal) => {
-                let class = (nominal.file, nominal.name);
-                self.tree
-                    .child(node, Role::Function)
-                    .and_then(|function| self.written_constructor(node, function, class, arguments))
-                    .unwrap_or_else(|| self.untyped(arguments))
-            }
+            TypeKind::Struct(nominal) => self.aliased_constructor(node, nominal, arguments),
             TypeKind::Fixed { element, shape } => {
                 let (element, shape) = (*element, shape.clone());
                 for &(_, value) in &arguments.keywords {
