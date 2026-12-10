@@ -1,6 +1,8 @@
 //! Unions where `None` meets them, from the 0.4.0 pre-tag re-scan's pass 5: a union where its
 //! union with `None` is expected (roadmap 1.9.316), a member stored in a generic's `T | None`
-//! with `T` fixed to a union (1.9.314), and `except (A, B) as e:` (1.9.315).
+//! with `T` fixed to a union (1.9.314), `except (A, B) as e:` (1.9.315), `is None` on a value
+//! whose type is a type parameter (1.9.326), a union of 256 members and `None` (1.9.327) and a
+//! capture name bound again in a later `case` of a `match` on a union (1.9.328).
 
 use super::none_checks::run;
 
@@ -133,4 +135,125 @@ def main():
         err.contains("`v` has type `Cat | Dog | None`, found `(Cat | Dog) | None`"),
         "{err}"
     );
+}
+
+/// `is None` and `is not None` on a value whose type is a type parameter are decided by the
+/// type each instance fixes (roadmap 1.9.326): an optional, a union with `None`, `None` itself,
+/// and a type that is never `None`, on a parameter, a loop variable, a list item, a tuple item,
+/// a generic struct's field and in a comprehension. Each was a constant before, `False` for
+/// `is None`, whatever the instance.
+#[test]
+fn is_none_on_a_type_parameter_is_decided_per_instance() {
+    let program = "\
+class Cat(Struct):
+    name: str
+
+
+class Dog(Struct):
+    name: str
+
+
+class Box[T](Struct):
+    value: T
+
+    def empty(self) -> bool:
+        return self.value is None
+
+
+def missing[T](value: T) -> bool:
+    return value is None
+
+
+def count_missing[T](values: list[T]) -> i64:
+    count = 0
+    for value in values:
+        if value is None:
+            count += 1
+    return count
+
+
+def present[T](values: list[T]) -> list[bool]:
+    return [value is not None for value in values]
+
+
+def first[T](pair: tuple[T, i64]) -> bool:
+    return pair[0] is None
+
+
+def main():
+    nothing: i64 | None = None
+    three: i64 | None = 3
+    pet: Cat | Dog | None = None
+    dog: Cat | Dog | None = Dog(\"rex\")
+    print(missing(nothing), missing(three), missing(None), missing(4))
+    print(missing(pet), missing(dog))
+    readings: list[f64 | None] = [1.0, None, None]
+    print(count_missing(readings), count_missing([1, 2]), present(readings))
+    pair: tuple[i64 | None, i64] = (None, 1)
+    print(first(pair), Box(nothing).empty(), Box(three).empty(), Box(2).empty())
+";
+    let (out, err) = run("is-none-on-type-parameter", program).unwrap();
+    assert_eq!(err, "");
+    assert_eq!(
+        out,
+        "True False True False\nTrue False\n2 0 [True, False, False]\nTrue True False False\n"
+    );
+}
+
+/// A union of 256 members and `None` is not narrowed by a `None` check (roadmap 1.9.327): its
+/// tag is two bytes and the union of the 256 members alone has a one-byte tag, so the narrowed
+/// type would read a one-byte field one byte off. Reading it as a member is refused, where it
+/// printed `0` for `201`; 255 members and `None` narrow as before.
+#[test]
+fn a_union_of_256_members_and_none_is_not_narrowed() {
+    let program = |members: usize| {
+        let names: Vec<String> = (0..members).map(|index| format!("C{index:03}")).collect();
+        let classes: Vec<String> = names
+            .iter()
+            .map(|name| format!("class {name}(Struct):\n    v: u8\n"))
+            .collect();
+        let classes = classes.join("\n\n");
+        let union = names.join(" | ");
+        let last = &names[members - 1];
+        format!(
+            "{classes}\n\ndef value(x: {union}) -> u8:\n    match x:\n        \
+             case {last}(v=a):\n            return a\n        case _:\n            \
+             return 0\n\n\ndef main():\n    x: {union} | None = {last}(201)\n    \
+             if x is not None:\n        print(value(x))\n"
+        )
+    };
+    let (out, err) = run("union-255-members", &program(255)).unwrap();
+    assert_eq!((out.as_str(), err.as_str()), ("201\n", ""));
+    let (out, err) = run("union-256-members", &program(256)).unwrap();
+    assert_eq!(out, "");
+    assert!(err.contains("error: `x` has type `C000 | C001"), "{err}");
+    assert!(err.contains("C255`, found `C000 | C001"), "{err}");
+}
+
+/// A capture name bound in two cases of a `match` on a union reads the field of the case that
+/// matched (roadmap 1.9.328); the borrowed `str` is neither freed nor copied by the rebinding.
+#[test]
+fn a_capture_name_bound_again_reads_its_own_case() {
+    let program = "\
+class Cat(Struct):
+    name: str
+
+
+class Dog(Struct):
+    name: str
+
+
+def pet(v: Cat | Dog) -> str:
+    match v:
+        case Cat(name=n):
+            return \"cat \" + n
+        case Dog(name=n):
+            return \"dog \" + n
+
+
+def main():
+    print(pet(Dog(\"d\")), pet(Cat(\"c\")))
+";
+    let (out, err) = run("capture-bound-again", program).unwrap();
+    assert_eq!((out.as_str(), err.as_str()), ("dog d cat c\n", ""));
 }

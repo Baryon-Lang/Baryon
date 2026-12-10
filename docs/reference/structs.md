@@ -391,7 +391,9 @@ fields by position, in declaration order, or by keyword; fields it does not name
 A capture binds the field's value. A field of a copy type is copied; any other field is borrowed
 when the subject is borrowed, such as a read-only parameter or `self`, so the capture can be read
 in its case but not moved or changed, and `name.copy()` keeps it (decision 0032). A capture from
-any other subject, such as a local variable, that is not a copy type is not built yet. With `as`,
+any other subject, such as a local variable, that is not a copy type is not built yet. A later
+`case` may bind the same name again, `case Cat(name=n):` then `case Dog(name=n):`, as Python
+allows: each binds afresh, and the name keeps one type, so both fields must have it. With `as`,
 `case Dirichlet(v) as d:` binds `d` to the matched member, a `Dirichlet`, so `d.value` reads its
 field. A field cannot be read from a union that no `match` has narrowed: `boundary.value` is a
 compile error, since a `Periodic` has none.
@@ -425,7 +427,9 @@ On a union with an enum member, `case Side.LEFT:` matches that member of the enu
 union of its other members as it narrows a [`T | None`](collection-types.md#optional-values):
 inside `if hit is not None:`, a `Hit | None` is a `Hit`. Every rule listed there holds for such a
 union: assigning a member, `x = Wall()`, narrows `x` too, and after `case None:` the later cases,
-a capture `case h:` and the subject itself are a `Hit`.
+a capture `case h:` and the subject itself are a `Hit`. A union of 256 or more members besides
+`None` is not narrowed, since its tag is wider than that of their union alone; take it apart with
+class patterns, which name each member.
 
 A union has no methods of its own, but it reaches its members' methods in two ways, each a
 branch on the member the union holds, never a table of functions:

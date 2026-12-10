@@ -50,6 +50,15 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   1.9.314).
 - Fixed: `except (A, B) as e:` builds, with a bare `raise` in the block; it failed at build
   ([Errors](docs/reference/errors.md), roadmap 1.9.315).
+- Fixed: `x is None` on a value whose type is a type parameter is decided by the type each call
+  fixes; it was always `False`, so `missing(None)` said `False`
+  ([Generics](docs/reference/generics.md), roadmap 1.9.326).
+- Fixed: a union of 256 or more members and `None` is not narrowed by a `None` check, since the
+  narrowed union has a narrower tag; one-byte fields read wrong after the check
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.327).
+- Fixed: a later `case` may bind a capture name again, `case Cat(name=n):` then
+  `case Dog(name=n):`, for a field that is not a copy type; it was refused
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.328).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).

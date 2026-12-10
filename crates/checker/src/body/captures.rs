@@ -33,6 +33,19 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// Ends the borrow an earlier capture `name` of this `match`'s subject held, before a later
+    /// `case` binds the name again, as `case Cat(name=n):` then `case Dog(name=n):` does: the
+    /// new capture borrows afresh, so binding it changes nothing the old borrow protects
+    /// (roadmap 1.9.328).
+    pub(super) fn forget_capture(&mut self, name: NodeId) {
+        let Some(&Definition::Local(binding)) = self.lowerer.definition(name) else {
+            return;
+        };
+        if self.subject.is_some() && self.captures.get(&binding) == self.subject.as_ref() {
+            self.captures.remove(&binding);
+        }
+    }
+
     /// Whether the place `node`, such as `self.mask`, is a read-only parameter or a part of
     /// one.
     pub(super) fn borrows_parameter(&self, node: NodeId) -> bool {

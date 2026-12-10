@@ -173,6 +173,7 @@ impl<'db> Body<'db> {
                     _ => ty,
                 };
                 if let Some(name) = self.tree.child(node, Role::Name) {
+                    self.forget_capture(name);
                     self.bind(name, bound, None);
                     self.borrowing_capture(name, bound);
                 }

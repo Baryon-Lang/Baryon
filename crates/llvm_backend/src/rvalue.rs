@@ -402,12 +402,27 @@ impl<'db> Function<'_, '_, 'db> {
         Ok(address)
     }
 
-    /// Whether the `T | None` at `place` holds a value: its flag.
+    /// Whether the `T | None` at `place` holds a value: its flag. Lowering also writes the test
+    /// on a value whose type was a type parameter, `x is None` in a generic body, since only
+    /// the instance knows the type (roadmap 1.9.326): a union holds a value unless its tag is
+    /// its `None` member's, and a value of any other type always holds one.
     fn is_present(&mut self, place: &Place) -> Result<String, Unsupported> {
         let (address, ty) = self.place(place)?;
-        // A `T | None` whose `T` is the type `None` is `None` itself (roadmap 1.9.51).
-        if matches!(ty.kind(self.types.db), TypeKind::None) {
-            return Ok("false".to_owned());
+        match ty.kind(self.types.db) {
+            // A `T | None` whose `T` is the type `None` is `None` itself (roadmap 1.9.51).
+            TypeKind::None => return Ok("false".to_owned()),
+            TypeKind::Optional(_) => {}
+            TypeKind::Union(members) => {
+                let Some(none) = members
+                    .iter()
+                    .position(|member| matches!(member.kind(self.types.db), TypeKind::None))
+                else {
+                    return Ok("true".to_owned());
+                };
+                let tag = self.member_index(place)?;
+                return Ok(self.emit(&format!("icmp ne i64 {tag}, {none}")));
+            }
+            _ => return Ok("true".to_owned()),
         }
         // A boxed `T | None` is present when its pointer is not null (decision 0076).
         if self.types.boxed(ty) {

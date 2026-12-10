@@ -141,14 +141,18 @@ impl<'db> Body<'db> {
     }
 
     /// What a value of type `held` holds when it is not `None`: the `T` of a `T | None`, or a
-    /// union's other members when one of them is `None`. `None` for any other type.
+    /// union's other members when one of them is `None`. `None` for any other type, and for a
+    /// union of 256 or more other members: its tag is wider than theirs alone, so the narrowed
+    /// union would not read the same memory, and it is not narrowed, as lowering does not
+    /// narrow it (roadmap 1.9.327).
     pub(super) fn without_none(&self, held: Type<'db>) -> Option<Type<'db>> {
         match held.kind(self.db) {
             TypeKind::Optional(value) => Some(*value),
             TypeKind::Union(members)
-                if members
-                    .iter()
-                    .any(|member| matches!(member.kind(self.db), TypeKind::None)) =>
+                if members.len() <= 0x100
+                    && members
+                        .iter()
+                        .any(|member| matches!(member.kind(self.db), TypeKind::None)) =>
             {
                 let others = members
                     .iter()

@@ -110,6 +110,10 @@ operations its bound allows apply to it.
   yet and is a compile error; convert the other value to `T` instead, as in `x * T(k)`.
 - **Methods.** A type parameter has no methods but its trait's, with one exception: under any
   bound, `x.copy()` on a `T` makes a new value that owns memory of its own (the 0066 amendment).
+- **`is None` on a `T`.** `x is None` and `x is not None` on a value of type `T` are decided by
+  the type each call fixes: `x is None` is true for `None`, tests the value for an optional or a
+  union with `None`, and is false for any other type. `x == None` and `case None:` on a `T` are
+  compile errors.
 - **What `copy` does.** Each copy for a type argument copies as that type does: a copy type is
   the value itself, a `str`, a list of copy types or `str`s and an array of copy types are new
   ones, and a struct that defines its own `copy` method calls it.

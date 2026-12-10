@@ -193,3 +193,37 @@ error: `kept` borrows part of `names`, so it cannot be changed
 `kept.copy()`"
     );
 }
+
+/// A capture name bound again in a later `case` of the same `match` binds afresh, as Python's
+/// does (roadmap 1.9.328): the earlier capture's borrow of the subject ends there. A `str`
+/// field captured as `n` in two cases was refused, "`n` borrows part of `v`, so it cannot be
+/// changed".
+#[test]
+fn a_capture_name_can_be_bound_again_in_a_later_case() {
+    let program = r#"
+class Cat(Struct):
+    name: str
+    lives: i64
+
+
+class Dog(Struct):
+    name: str
+
+
+def one(v: Cat) -> str:
+    match v:
+        case Cat(name=n, lives=1):
+            return "one life " + n
+        case Cat(name=n):
+            return "many " + n
+
+
+def pet(v: Cat | Dog) -> str:
+    match v:
+        case Cat(name=n):
+            return "cat " + n
+        case Dog(name=n):
+            return "dog " + n
+"#;
+    assert_eq!(check_one(program), "");
+}
