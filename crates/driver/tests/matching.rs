@@ -279,3 +279,94 @@ error: `label` is a capture that borrows part of its `match` subject; using it o
    = note: a capture of a part that is not a copy type names that part in place for its case (decision 0032) and is not stored in the variable yet; give the capture a name of its own, and keep a copy to use after the `match`: `kept = label.copy()`"
     );
 }
+
+/// A capture name bound in one `match` may be bound again by a later `match`, on another
+/// subject or the same one, as Python allows (roadmap 1.9.338, issue #1077): the earlier
+/// capture's borrow ended only for a later case of its own `match`. A `match` nested in a case
+/// cannot yet capture the name that case captured, since after the inner `match` the outer case
+/// would read its own part where Python reads the inner one.
+#[test]
+fn a_capture_name_can_be_bound_again_by_a_later_match() {
+    let program = r#"
+class Cat(Struct):
+    name: str
+
+
+class Dog(Struct):
+    name: str
+
+
+def two(v: Cat | Dog, w: Cat | Dog) -> str:
+    out = ""
+    match v:
+        case Cat(name=n):
+            out += n
+        case Dog(name=n):
+            out += n
+    match w:
+        case Cat(name=n):
+            out += n
+        case Dog():
+            out += "dog"
+    match v:
+        case Cat(name=n):
+            out += n
+        case Dog():
+            out += "dog"
+    return out
+
+
+def nested(v: Cat | Dog, w: Cat | Dog) -> str:
+    match v:
+        case Cat(name=n):
+            match w:
+                case Dog(name=n):
+                    pass
+                case Cat():
+                    pass
+            return "then " + n
+        case Dog():
+            return "dog"
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `n` is already a capture of the enclosing `case`; capturing it again in a nested `match` is not built yet
+  --> main.byn:33:31
+   |
+33 |                 case Dog(name=n):
+   |                               ^ captured again here
+   = note: give the inner capture a name of its own"
+    );
+}
+
+/// A capture whose name already has another type gets that one error, not a second one about
+/// the name being used outside the case of the capture that failed (roadmap 1.9.339).
+#[test]
+fn a_capture_of_another_type_is_reported_once() {
+    let program = r"
+class Cat(Struct):
+    lives: i64
+
+
+class Dog(Struct):
+    name: str
+
+
+def count(v: Cat | Dog) -> i64:
+    match v:
+        case Cat(lives=n):
+            return n
+        case Dog(name=n):
+            return len(n)
+";
+    let errors = check_one(program);
+    let reported: Vec<&str> = errors
+        .lines()
+        .filter(|line| line.starts_with("error:"))
+        .collect();
+    assert_eq!(
+        reported,
+        ["error: `n` has type `i64`, so it cannot hold `str`"]
+    );
+}

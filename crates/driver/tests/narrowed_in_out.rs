@@ -3,7 +3,8 @@
 //! `None` in it, so the caller could not go on taking it for what the check showed: after
 //! `if pet is not None: clear(pet)`, reading `pet` as a `Cat | Dog` read a member that was not
 //! there. A union with `None` is refused as an `InOut` argument where it is narrowed, as a
-//! plain `T | None` always was, and any `InOut` call forgets what was known about its argument.
+//! plain `T | None` always was. Where the call is allowed, the parameter has the narrowed type
+//! and cannot store `None`, so the variable stays narrowed (roadmap 1.9.337).
 
 use driver::Session;
 
@@ -23,8 +24,8 @@ fn check_one(text: &str) -> String {
 }
 
 /// The union and the plain optional, narrowed by `is not None`, are both refused, with a note
-/// that says why; the variable is unchecked after the call, so the read after it is reported
-/// too. Passed where it is not narrowed, and checked after, the union is clean.
+/// that says why. The refused call does not change what the check showed, so `show(pet)` after
+/// it is clean. Passed where it is not narrowed, and checked after, the union is clean.
 #[test]
 fn a_narrowed_variable_is_not_an_in_out_argument() {
     let program = r#"
@@ -70,12 +71,6 @@ error: `pet` is changed by the call, so it must have type `Cat | Dog | None`, fo
 24 |         clear(pet)
    |               ^^^ type `Cat | Dog`
    = note: a check narrowed `pet` to `Cat | Dog`, and the function may give it any `Cat | Dog | None`; pass it where it is not narrowed, and check it after the call
-
-error: `pet` has type `Cat | Dog`, found `Cat | Dog | None`
-  --> main.byn:25:14
-   |
-25 |         show(pet)
-   |              ^^^ type `Cat | Dog | None`
 
 error: `x` is changed by the call, so it must have type `f64 | None`, found `f64`
   --> main.byn:28:22
@@ -262,6 +257,80 @@ def main():
             changed("Cat", "Cat | Dog"),
             changed("f64", "f64 | None"),
             changed("Cat", "Cat | Dog"),
+        ]
+    );
+}
+
+/// A variable narrowed before a loop or a `try` stays narrowed through an `InOut` call that
+/// takes the narrowed type, so a second call that could store `None` is refused there too
+/// (roadmap 1.9.337, issue #1075, memory-unsafe before): the call used to forget the narrowing
+/// in the loop body's copy of what was known, which the loop then dropped, so the second call
+/// was allowed and the next pass read `None` as a member. A method on an `InOut` receiver keeps
+/// the narrowing as well, as Python's `c.bump()` would.
+#[test]
+fn an_in_out_call_keeps_the_narrowing_in_loops_and_handlers() {
+    let program = r#"
+class Cat(Struct):
+    name: str
+    n: i64
+
+    def bump(self: InOut[Self]):
+        self.n += 1
+
+
+class Failed(Exception):
+    text: str
+
+
+def grow(cat: InOut[Cat]):
+    cat.n += 1
+
+
+def clear(cat: InOut[Cat | None]):
+    cat = None
+
+
+def fail() -> Raises[None, Failed]:
+    raise Failed("no")
+
+
+def looped(cat: InOut[Cat | None]):
+    if cat is not None:
+        for step in range(2):
+            grow(cat)
+            clear(cat)
+
+
+def handled(cat: InOut[Cat | None]):
+    if cat is not None:
+        try:
+            cat.bump()
+            clear(cat)
+            fail()
+        except Failed:
+            print(cat.n)
+
+
+def kept(cat: InOut[Cat | None]):
+    if cat is not None:
+        cat.bump()
+        grow(cat)
+        print(cat.n)
+"#;
+    let errors = check_one(program);
+    let refused: Vec<&str> = errors
+        .lines()
+        .filter(|line| line.starts_with("error:") || line.starts_with("  -->"))
+        .collect();
+    let changed = "error: `cat` is changed by the call, so it must have type `Cat | None`, \
+                   found `Cat`";
+    assert_eq!(
+        refused,
+        [
+            changed,
+            "  --> main.byn:29:19",
+            changed,
+            "  --> main.byn:36:19"
         ]
     );
 }

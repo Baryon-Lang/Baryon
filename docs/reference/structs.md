@@ -395,7 +395,9 @@ not stored in the variable yet, so using that name anywhere outside the cases th
 before or after the `match`, is a compile error (roadmap 1.9.329). A capture from
 any other subject, such as a local variable, that is not a copy type is not built yet. A later
 `case` may bind the same name again, `case Cat(name=n):` then `case Dog(name=n):`, as Python
-allows: each binds afresh, and the name keeps one type, so both fields must have it. A copy
+allows: each binds afresh, and the name keeps one type, so both fields must have it. So may a
+later `match`. A `match` nested in a case cannot yet capture the name that case captured; give
+the inner capture its own name (roadmap 1.9.338). A copy
 capture of a narrower type goes into a variable of a wider one wrapped, as an assignment does:
 `case x:` on an `f64` with `x: f64 | None`. With `as`,
 `case Dirichlet(v) as d:` binds `d` to the matched member, a `Dirichlet`, so `d.value` reads its
@@ -433,7 +435,8 @@ inside `if hit is not None:`, a `Hit | None` is a `Hit`. Every rule listed there
 union: assigning a member, `x = Wall()`, narrows `x` too, and after `case None:` the later cases,
 a capture `case h:` and the subject itself are a `Hit`. A union of 256 or more members besides
 `None` is not narrowed, since its tag is wider than that of their union alone; take it apart with
-class patterns, which name each member.
+class patterns, which name each member. For the same reason such a union does not go where its
+union with `None` is expected; wrap each member instead, through a `match`.
 
 A union has no methods of its own, but it reaches its members' methods in two ways, each a
 branch on the member the union holds, never a table of functions:

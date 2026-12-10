@@ -84,12 +84,11 @@ impl<'db> Body<'db> {
         for argument in passed {
             match argument.mode {
                 Mode::InOut => {
+                    // A narrowed variable stays narrowed: the exact-type rule
+                    // (`changed_exactly`) lets it through only where the parameter has the
+                    // narrowed type, which cannot hold `None`, so the call cannot store one
+                    // (roadmap 1.9.337).
                     self.change(argument.node);
-                    // A narrowed variable passed whole may come back holding any value of its
-                    // declared type, so it is unchecked again (roadmap 1.9.313).
-                    if let Some((binding, _)) = self.narrowed_local(argument.node) {
-                        self.state.narrowed.remove(&binding);
-                    }
                 }
                 Mode::Owned => self.consume(argument.node, argument.ty),
                 Mode::Borrow => {}
