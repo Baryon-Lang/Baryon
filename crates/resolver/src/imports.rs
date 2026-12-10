@@ -327,7 +327,7 @@ impl<'a> Importer<'a> {
 
     /// What the top-level definition `node` of `file` stands for, after passing through
     /// `depth` imports or aliases already: the definition itself, or, for an alias of a class,
-    /// `P = Point`, the class (roadmap 1.9.356). Every stage after the resolver then sees the
+    /// `P = Point` or `P = shapes.Point`, the class (roadmap 1.9.356). Every stage after the resolver then sees the
     /// class wherever the alias is written, as a constructor, an enum's member, a class
     /// pattern or an `except`, as it sees an annotation. An alias of anything else, or a chain
     /// longer than [`MAXIMUM_CHAIN`], stays the alias.
@@ -337,10 +337,29 @@ impl<'a> Importer<'a> {
         let Some(name) = items.alias_of(node).filter(|_| depth < MAXIMUM_CHAIN) else {
             return alias;
         };
-        let found = match items.get(name) {
-            Some(Binding::Defined(defined)) => Some(self.defined(file, *defined, depth + 1)),
-            Some(Binding::Imported(import)) => self.resolve_target(&import.target, depth + 1).ok(),
-            None => None,
+        let (first, rest) = name
+            .split_once('.')
+            .map_or((name, None), |(a, b)| (a, Some(b)));
+        let found = match (items.get(first), rest) {
+            (Some(Binding::Defined(defined)), None) => {
+                Some(self.defined(file, *defined, depth + 1))
+            }
+            (Some(Binding::Imported(import)), None) => {
+                self.resolve_target(&import.target, depth + 1).ok()
+            }
+            (Some(Binding::Imported(import)), Some(rest)) => match &import.target {
+                ImportTarget::Module { path, .. } => {
+                    let (middle, member) = rest.rsplit_once('.').map_or(("", rest), |pair| pair);
+                    let module = if middle.is_empty() {
+                        path.clone()
+                    } else {
+                        format!("{path}.{middle}")
+                    };
+                    self.member(&module, member, depth + 1).ok()
+                }
+                _ => None,
+            },
+            _ => None,
         };
         match found {
             Some(Definition::Item(class_file, class))

@@ -19,9 +19,9 @@ pub(crate) struct ModuleItems {
     diagnostics: Vec<Diagnostic>,
     /// The `Name` node of each class the module defines.
     classes: BTreeSet<NodeId>,
-    /// Each top-level alias written `Alias = Name`, by its target's `Name` node, with the name
-    /// on the right. When that name is a class, the alias stands for the class itself
-    /// (roadmap 1.9.356).
+    /// Each top-level alias written `Alias = Name` or `Alias = module.Name`, by its target's
+    /// `Name` node, with the dotted name on the right. When that name is a class, the alias
+    /// stands for the class itself (roadmap 1.9.356).
     aliases: BTreeMap<NodeId, String>,
 }
 
@@ -53,7 +53,8 @@ impl ModuleItems {
         self.classes.contains(&node)
     }
 
-    /// The name on the right of the alias `Alias = Name` whose target is `node`, if it is one.
+    /// The dotted name on the right of the alias `Alias = Name` or `Alias = module.Name` whose
+    /// target is `node`, if it is one.
     pub(crate) fn alias_of(&self, node: NodeId) -> Option<&str> {
         self.aliases.get(&node).map(String::as_str)
     }
@@ -175,14 +176,26 @@ fn record_class_or_alias(
             if let ([target], Some(value)) =
                 (targets.as_slice(), tree.child(statement, Role::Value))
                 && tree.kind(*target) == SyntaxKind::Name
-                && tree.kind(value) == SyntaxKind::Name
+                && let Some(name) = dotted(tree, text, value)
             {
-                items
-                    .aliases
-                    .insert(*target, tree.text(value, text).to_owned());
+                items.aliases.insert(*target, name);
             }
         }
         _ => {}
+    }
+}
+
+/// The dotted name `node` spells, such as `Point` or `shapes.Point`, if it is a name or a chain
+/// of attributes ending in a name; `None` for any other expression.
+fn dotted(tree: &SyntaxTree, text: &str, node: NodeId) -> Option<String> {
+    match tree.kind(node) {
+        SyntaxKind::Name => Some(tree.text(node, text).to_owned()),
+        SyntaxKind::Attribute => {
+            let base = dotted(tree, text, tree.child(node, Role::Value)?)?;
+            let attribute = tree.child(node, Role::Attribute)?;
+            Some(format!("{base}.{}", tree.text(attribute, text)))
+        }
+        _ => None,
     }
 }
 

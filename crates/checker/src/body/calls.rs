@@ -284,23 +284,7 @@ impl<'db> Body<'db> {
                 self.unfixed_type_argument((node, before), callee, &constructor)
                     .unwrap_or(returns)
             }
-            (Kind::Alias, Declaration::Alias(ty)) => {
-                // An alias of a generic struct with its type arguments, `B = Box[f64]`, builds
-                // as `Box[f64](...)` does (roadmap 1.9.356). An alias of a plain class is the
-                // class already, from the resolver.
-                if let TypeKind::Struct(nominal) = ty.kind(self.db)
-                    && let Some(function) = self.tree.child(node, Role::Function)
-                    && let Some(built) = self.written_constructor(
-                        node,
-                        function,
-                        (nominal.file, nominal.name),
-                        arguments,
-                    )
-                {
-                    return built;
-                }
-                self.construct(node, callee, ty, arguments)
-            }
+            (Kind::Alias, Declaration::Alias(ty)) => self.construct(node, callee, ty, arguments),
             (Kind::Class(_), Declaration::Trait { .. }) => {
                 self.untyped(arguments);
                 let message = format!("`{callee}` is a trait, which cannot be built");
@@ -330,6 +314,16 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         match ty.kind(self.db) {
+            // An alias of a generic struct with its type arguments, `B = Box[f64]`, builds as
+            // `Box[f64](...)` does (roadmap 1.9.356). An alias of a plain class is the class
+            // already, from the resolver.
+            TypeKind::Struct(nominal) => {
+                let class = (nominal.file, nominal.name);
+                self.tree
+                    .child(node, Role::Function)
+                    .and_then(|function| self.written_constructor(node, function, class, arguments))
+                    .unwrap_or_else(|| self.untyped(arguments))
+            }
             TypeKind::Fixed { element, shape } => {
                 let (element, shape) = (*element, shape.clone());
                 for &(_, value) in &arguments.keywords {

@@ -5,7 +5,8 @@
 //! now gives every use of such an alias the class itself, also through an import and through
 //! an alias of an alias. An alias of a generic struct with its type arguments,
 //! `B = Box[f32]`, builds as `Box[f32](...)` does, and an `except` may name an error through
-//! its module, `except errs.Oops:`.
+//! its module, `except errs.Oops:`. An alias may name its class through a module,
+//! `D = shapes.Point`.
 
 use super::{BARYON, build_runtime, package, stderr};
 use std::process::Command;
@@ -40,9 +41,10 @@ class Oops(Exception):
 
 /// Every route an alias of a class takes: constructor, alias of an alias, class pattern,
 /// enum member, `Raises`, `raise`, a tuple `except` naming the class and its alias, and an
-/// `except` through a module.
+/// `except` through a module, and aliases written through a module, `D = shapes.Point`.
 const MAIN: &str = r#"
 import errs
+import shapes
 from shapes import P, Q, Same, Shade, Big, Point
 
 
@@ -51,6 +53,9 @@ class Box[T](Struct):
 
 
 B = Box[f32]
+D = shapes.Point
+DS = shapes.Same
+DC = shapes.Color
 
 
 def fail(k: i64) -> Raises[None, Same]:
@@ -84,6 +89,11 @@ def main() -> None:
         oops()
     except errs.Oops as o:
         print(o.text)
+    d = D(3.5, f"d{4}")
+    try:
+        raise DS(f"s{5}")
+    except DS as s:
+        print(d.name, DC.RED, s.text)
 "#;
 
 /// Valgrind set to fail on an error or a lost block, when it can run here.
@@ -135,7 +145,7 @@ fn an_alias_of_a_class_is_the_class_everywhere() {
         assert!(ran.status.success(), "{name}");
         assert_eq!(
             String::from_utf8_lossy(&ran.stdout),
-            "1.5 a1 b2 point b2 big t3\nFalse Color.BLUE\n2.5\nbig 1\noops 1\n",
+            "1.5 a1 b2 point b2 big t3\nFalse Color.BLUE\n2.5\nbig 1\noops 1\nd4 Color.RED s5\n",
             "{name}"
         );
     }
