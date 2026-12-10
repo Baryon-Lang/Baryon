@@ -169,7 +169,6 @@ def kl_div(x: f64, y: f64) -> f64:
     return inf
 
 
-@elementwise
 def _next_to_a_pole(n: f64, k: f64, apart: f64) -> f64:
     """`binom(n, k)` where n − k has rounded to `apart`, a whole number below 0, or NaN where
     the caller should go on to its other branches. Exactly there it is 0. Where the rounding
@@ -195,6 +194,7 @@ def _next_to_a_pole(n: f64, k: f64, apart: f64) -> f64:
     return value
 
 
+@elementwise
 def binom(n: f64, k: f64) -> f64:
     """The binomial coefficient Γ(n + 1) / (Γ(k + 1) Γ(n − k + 1)) for real `n` and `k`, as
     `scipy.special.binom`, which gives NaN for a negative whole `n`.
