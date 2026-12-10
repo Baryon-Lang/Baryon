@@ -53,7 +53,8 @@ How each is computed:
   `poch(-96.0, 85.0)` is −96!/11!. For any other m the result is 0.
 - **`poch` with a whole m below −64** is (−1)ᵐ/(1 − z)₋ₘ, a ratio with no pole near, so
   `poch(1e-15, -136.0)` is 1/136! though Γ(z + m) and Γ(z) are both next to poles. From −64 to
-  −1 it is the product of the factors, +∞ where one of them is 0, as SciPy gives.
+  −1 it is the product of the factors. Either way, where z + m is at a pole and z is not, it is
+  +∞, as SciPy gives.
 - **A function of a sum**, such as Γ(a + b) in `beta` or Γ(z + m) in `poch`, adds the error of
   rounding `a + b`, found exactly by Knuth's two-sum, times the derivative. Without it the
   rounding of the sum would cost up to ψ(a + b) (a + b) ULP.

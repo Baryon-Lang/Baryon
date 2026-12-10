@@ -217,8 +217,16 @@ def poch(z: f64, m: f64) -> f64:
         # z^m alone is subnormal, 0 or ∞ where the product is not, as `poch(170.0, -150.0)`,
         # 2.8e-288, was 0: z^(m/2) on each side of e^rest (roadmap 1.9.322).
         half = pow(z, 0.5 * m)
+        if half == 0.0 or isinf(half):
+            # Even z^(m/2) has left the `f64` range: the product by logarithms, which gives 0 or
+            # ∞ where it has too. It was 0 · ∞, NaN, as `poch(1000.0, -985.5)` (roadmap 1.9.336).
+            return exp(m * log(z) + rest)
         return half * exp(rest) * half
     if is_integer(m) and m < 0.0:
+        if is_integer(z) and z > 0.0 and z + m <= 0.0:
+            # z + m exactly at a pole of Γ and z not: +∞, as SciPy gives. The product below
+            # gave −∞ at an odd m and 0 past z = 2^53, where 1 − z rounds (roadmap 1.9.335).
+            return inf
         # (z)ₘ = (−1)ᵐ / (1 − z)₋ₘ for a whole m below −64, a product with no pole in reach.
         # Γ(z + m) next to a pole lost the digits of the rounded sum to ψ, ∞ where it rounded
         # onto the pole: `poch(1e-15, -136.0)` is 1/136! (roadmap 1.9.321).
