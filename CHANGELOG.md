@@ -175,6 +175,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a `with` file is closed when its block is left by `break`, `continue`, `return` or
   a caught error, so it reads back whole; it stayed open until the function ended
   ([Files and processes](docs/reference/files-and-processes.md), roadmap 1.9.369).
+- Fixed: a class pattern may name a generic struct through an alias that writes its type
+  arguments, `case PI(a=x):` after `PI = Pair[i64]`, and picks the union member with those
+  arguments; it was refused as not a struct
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.366).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).

@@ -396,3 +396,50 @@ def with_fields(v: Hen | Dog) -> i64:
         ]
     );
 }
+
+/// A class pattern may name a generic struct through an alias that writes its type arguments,
+/// `PI = Pair[i64]` (roadmap 1.9.366, issue #1112): it picks the union member with those
+/// arguments, and a subject with other arguments is reported. It was refused as not a struct.
+#[test]
+fn a_class_pattern_through_an_alias_of_a_generic_struct_checks() {
+    let program = r#"
+class Pair[T](Struct):
+    a: T
+    b: T
+
+
+class Cat(Struct):
+    name: str
+
+
+PI = Pair[i64]
+PS = Pair[str]
+C = Cat
+
+
+def union(q: Pair[str] | Pair[i64] | Cat) -> i64:
+    match q:
+        case PI(a=x):
+            return x
+        case PS(a=s):
+            return 2
+        case C(name=n):
+            return 3
+
+
+def wrong(q: Pair[str]) -> str:
+    match q:
+        case PI(a=x):
+            return "i"
+        case _:
+            return "no"
+"#;
+    assert_eq!(
+        check_one(program),
+        "error: a `PI` pattern cannot match a value of type `Pair[str]`
+  --> main.byn:27:14
+   |
+27 |         case PI(a=x):
+   |              ^^^^^^^ does not match the subject"
+    );
+}
