@@ -9,6 +9,17 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: nine wrong results of `special` at large orders, degrees and parameters, where 1/Γ, a
+  factorial ratio or a power left the `f64` range before the value did: `rgamma` ±∞ next to
+  −172, `struve` 0 from order 178, `hyperu(1.0, 150.0, 120.0)` ∞, `hyp1f1` NaN next to
+  b = −753, `elliprg` 2e-7 off near 1e-149, `poch(-0.5, 1e16)` +∞ for −∞, `lpmv` 0.0 at a
+  negative order from 178, and `lpmv` and the Hermite and Laguerre polynomials NaN where the
+  value is ±∞ ([Special functions](docs/reference/special-functions.md), roadmap 1.9.342 to
+  1.9.350).
+- Fixed: `poch` and `binom` lost up to 1e-2 of the value within a few ULP of a pole of Γ, as
+  `poch(-1.0979325258947497, -32.90206747410524)`, 1% off; both now take the sine of the
+  exact sum there ([Gamma functions](docs/reference/special-gamma-functions.md), roadmap
+  1.9.353).
 - Fixed: `hyp0f1`, `hyp1f1` and `hyp2f1` took up to 5 seconds a call to give NaN at a subnormal
   or huge argument, as `hyp1f1(0.5, -1.5, 1e20)`, and the orthogonal polynomials and
   `sph_harm_y` never returned at the largest degrees, as `eval_legendre(2**63 - 1, 0.5)`; they

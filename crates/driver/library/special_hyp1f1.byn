@@ -284,8 +284,14 @@ def _positive_parts(a: f64, b: f64, x: f64) -> tuple[f64, int]:
     power of 2 it is carried under: M can be past the `f64` range where eˣ M, which `_kummer`
     wants, is not (roadmap 1.9.297)."""
     total, size = _series(a, b, x)
-    if isinf(total):
-        return series_scaled((a, 0.0, 1), b, x)
+    if isinf(total) or isnan(total) or isinf(size):
+        # Next to a negative whole b one term can be 1/(b − round(b)) times the sum, so a partial
+        # sum or the sum of sizes passes the `f64` range while the value does not; the scaled
+        # sum carries both (roadmap 1.9.345). Where that is NaN too, the late terms cancel past
+        # every `f64`, and the recurrences below hold, as at `hyp1f1(-586.2, -295.1, 497.0)`.
+        value, power = series_scaled((a, 0.0, 1), b, x)
+        if not isnan(value):
+            return value, power
     cancelled = _cancellation(total, size)
     if cancelled <= _CLEAN:
         return total, 0
