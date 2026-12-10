@@ -195,7 +195,8 @@ The compiler follows the program's branches to know where a variable has been ch
 
 - Inside `if x is not None:`, and after `if x is None:` whose body ends in `return`, `raise`,
   `break` or `continue`, `x` is a `T`. `x != None` and `x == None` narrow as `is not` and `is`
-  do, and `None` may stand on either side: `if None is not x:`.
+  do, and `None` may stand on either side: `if None is not x:`. Once `x` is a `T`, `x is None`
+  still works, but `x == None` is a compile error, as on any value that cannot hold `None`.
 - A list comprehension's filter checks the value it guards:
   `[x + 1.0 for x in xs if x is not None]`.
 - After an `if`, `x` is a `T` when every branch that carries on leaves it one, so

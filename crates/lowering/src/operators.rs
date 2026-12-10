@@ -387,7 +387,11 @@ impl<'db> Builder<'db> {
         Some(right_operand)
     }
 
-    /// `x is None` and `x is not None`, into `place`.
+    /// `x is None` and `x is not None`, into `place`. A value of a type that is neither an
+    /// optional, a union with `None` nor `None` is never `None`, so the test is a constant;
+    /// a value whose type is a type parameter gets [`Rvalue::IsPresent`] instead, which the
+    /// backend decides once the instance has fixed the type (roadmap 1.9.326): the generic
+    /// body is lowered once, before `T` is known.
     fn is_none(
         &mut self,
         place: Place,
@@ -405,7 +409,8 @@ impl<'db> Builder<'db> {
         if self.union_is_none(&place, operator == Operator::IsNot, value, node) {
             return;
         }
-        if self.optional_value(ty).is_none() {
+        let parameter = matches!(ty.kind(self.db), TypeKind::Parameter { .. });
+        if self.optional_value(ty).is_none() && !parameter {
             let present = operator == Operator::IsNot;
             let value = matches!(self.ty(value).kind(self.db), TypeKind::None) != present;
             return self.assign(

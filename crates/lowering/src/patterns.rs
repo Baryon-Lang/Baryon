@@ -264,10 +264,10 @@ impl<'db> Builder<'db> {
             return true;
         };
         let wanted = self.local_type(variable);
-        let place = if wanted != ty && self.optional_value(ty) == Some(wanted) {
-            place.project(Projection::Value)
+        let (place, held) = if wanted != ty && self.optional_value(ty) == Some(wanted) {
+            (place.project(Projection::Value), wanted)
         } else {
-            place
+            (place, ty)
         };
         if !self.is_copy(wanted) {
             // A part of a read-only parameter is borrowed in place, as a loop variable borrows
@@ -288,11 +288,10 @@ impl<'db> Builder<'db> {
             }
             return true;
         }
-        self.assign(
-            Place::from(variable),
-            Rvalue::Use(Operand::Copy(place)),
-            name,
-        );
+        // A copy value goes into a variable of a wider type wrapped, as an assignment's does:
+        // `case x:` on an `f64` with `x: f64 | None` (roadmap 1.9.330).
+        let value = self.convert(Operand::Copy(place), held, wanted, name);
+        self.assign(Place::from(variable), Rvalue::Use(value), name);
         true
     }
 }
