@@ -68,7 +68,7 @@ Roadmap 3.18.24, with 3.18.18 for large parameters.
 
 | Function | Accurate where | Outside |
 | --- | --- | --- |
-| `hyp0f1` | b from −20,000 to 1,000, x from −2.4e4 to 3e4 | ∞ for b below about −300 where x is large; NaN past a parameter of 1.7e7 |
+| `hyp0f1` | b from −20,000 to 1,000, x from −2.4e4 to 3e4 | NaN past a parameter of 1.7e7 |
 | `hyp1f1` | \|a\| and \|b\| to 150, x from −1,000 to 1,000; a negative b that is not whole down to −3,000 with x on both sides of −b; b next to 0 | Where \|a\| is above 100 and x below −380 it can lose all its digits. NaN past x − b of 1.7e7, and for a below 0, x above 0 and b below both a and −x where its series cancels by 10¹⁴ or more |
 | `hyperu` | a from −35 to 150, b from −150 to 150, x from 1e-300 to 3e4; b − a − 1 a whole number to 400 | Below a = −35 it can lose all its digits (18% off at `hyperu(-89.0, 1.5, 456.7)`), or give NaN or ∞ of the wrong sign; so can a negative a that is not whole with b above a + 1 and within 0.001 of a whole number. With b past 150 a value within a factor of 100 of the largest `f64` can be ∞, as `hyperu(7.28, 373.28, 21.28)`, 1.3e306 |
 | `hyp2f1` | \|a\|, \|b\| and \|c\| to 20, x from −1e4 to 1; a c that is not whole down to −30,000 with x from −0.9 to 0.9 | Past parameters of 20 it can lose all its digits or give NaN where every form cancels, usually with c − a − b or b − a near a whole number: 10 of 1,200 trial cases with parameters to 50 did |

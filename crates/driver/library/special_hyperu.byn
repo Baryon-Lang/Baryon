@@ -208,14 +208,15 @@ def _asymptotic(a: f64, b: f64, x: f64) -> f64:
     return nan
 
 
-def _polynomial(m: int, b: f64, x: f64, scale: f64) -> tuple[f64, f64]:
+def _polynomial(m: int, b: f64, x: f64, scale: f64, given: bool) -> tuple[f64, f64]:
     """`scale` times U(−m, b, x) = (−1)ᵐ Σₛ C(m, s) (b + s)ₘ₋ₛ (−x)ˢ (DLMF 13.2.7) for x above 0,
     and how much its terms cancel. The terms are built from s = m down: t_m = (−x)ᵐ and
-    t_{s−1} = t_s s (b + s − 1) / ((m − s + 1)(−x)). A `scale` of 1 forms xᵐ by m products; any
-    other starts from |t_m| = `scale`, which the caller has formed as xᵐ times its factor in one
-    power, so that neither leaves the `f64` range before the product does."""
+    t_{s−1} = t_s s (b + s − 1) / ((m − s + 1)(−x)). Unless `given`, xᵐ is formed by m products
+    and `scale` is 1; if `given`, the terms start from |t_m| = `scale`, which the caller has
+    formed as xᵐ times its factor under its own power of 2, so that nothing leaves the `f64`
+    range before the sum."""
     term = 1.0
-    if scale != 1.0:
+    if given:
         term = scale
         if m % 2 == 1:
             term = -scale
@@ -356,7 +357,7 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
         if gammaln(b - 1.0) - gammaln(a) + (1.0 - b) * log(x) > _LOG_LARGEST:
             return inf
     if a <= 0.0 and is_integer(a) and -a < _POLYNOMIAL:
-        value, ratio = _polynomial(int(-a), b, x, 1.0)
+        value, ratio = _polynomial(int(-a), b, x, 1.0, False)
         if ratio <= 4.0 or (b <= 0.0 and is_integer(b)):
             return value
         value = poch(b, -a) * hyp1f1(a, b, x)
@@ -368,10 +369,13 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
         # Kummer's U(a, b, x) = x¹⁻ᵇ U(a − b + 1, 2 − b, x): a polynomial too (roadmap 1.9.198).
         # Its leading term times x¹⁻ᵇ is x⁻ᵃ, formed as one power: from degree 135 or so xᵐ
         # overflowed while x¹⁻ᵇ underflowed, and their product was ∞, NaN or 0 (roadmap
-        # 1.9.344).
-        value, ratio = _polynomial(int(-mirror), 2.0 - b, x, pow(x, -a))
+        # 1.9.344). That power is a fraction and a power of 2: as one `f64` it was 0 or subnormal
+        # from a ln x of about 708, which made the sum 0/0, NaN, or rounded its digits away, as
+        # `hyperu(150.0, 551.0, 200.0)`, 1.07e-199 (roadmap 1.9.383).
+        fraction, count = _times_power(1.0, 0, x, -a)
+        value, ratio = _polynomial(int(-mirror), 2.0 - b, x, fraction, True)
         if ratio <= 4.0:
-            return value
+            return _unscale(value, count)
         value = poch(2.0 - b, -mirror) * hyp1f1(mirror, 2.0 - b, x)
         if is_odd(mirror):
             value = -value

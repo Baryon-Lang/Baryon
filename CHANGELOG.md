@@ -12,6 +12,10 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Added: [Where the special functions are accurate](docs/reference/special-ranges.md), each
   `special` function's stated range of orders and arguments and what it gives outside, the
   0.4.0 gate for the module (roadmap 3.18.30).
+- Fixed: three `special` results inside their stated ranges: `ive` ∞, NaN or far off at a
+  negative order that is not whole from −300; `hyp0f1` ∞ or up to 76% off at b below about −500
+  with x above 0; `hyperu` NaN or digits lost with b − a − 1 whole where x⁻ᵃ underflows (roadmap
+  1.9.372, 1.9.378 and 1.9.383).
 - Fixed: two regressions from the stated-ranges fixes: `hyp0f1` stopped the program for b above
   0 at an x below −9.2e18, and `polygamma(1, x)` gave 0 where the value is subnormal (roadmap
   1.9.379 and 1.9.380).
