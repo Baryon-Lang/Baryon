@@ -313,6 +313,9 @@ As SciPy gives:
 - `lpmv` is NaN for |x| above 1. For |m| above v, it is 0 when m is positive and NaN when m is
   negative.
 - `sph_harm_y` is 0 for |m| above n.
+- The `eval_` functions and `sph_harm_y` are NaN for a degree past 1e9, as `lpmv` is. **This
+  differs from SciPy**, which runs its recurrence a step per degree, about a second for each
+  billion, and does not return at the largest `int`.
 
 ## Gauss quadrature
 

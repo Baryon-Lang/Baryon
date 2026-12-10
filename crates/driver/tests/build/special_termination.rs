@@ -1,0 +1,247 @@
+//! Every scalar function of `special` returns at extreme and non-finite arguments (roadmap
+//! 1.9.352). A hang is worse than a wrong value: a wrong value shows in the output, a hang stops
+//! the whole program. The fifth pre-tag re-scan found one (`pbdv` at a huge x, roadmap
+//! 1.9.332), and a run of this test over the whole module found two more kinds: series that ran
+//! all `MOST_STEPS` steps on a NaN or ∞ term or on a factor that never reaches 0, and the
+//! orthogonal polynomials, whose recurrences take a step per degree up to the largest `int`.
+//!
+//! The functions and their parameters are read from the library source, so a function added to
+//! `special` is covered without editing this file. Each function whose required parameters
+//! are all `f64` or `int`, and whose result is neither an array nor complex, is called with each
+//! parameter in turn set to every extreme value below, and the others set to ordinary values.
+
+use super::{baryon_build, package, stderr};
+use std::fmt::Write as _;
+use std::io::{self, BufRead, BufReader};
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+
+/// The extreme `f64` arguments: ±∞, NaN, ±1e300, ±1.4e154 (where x² overflows), ±1e20, the
+/// smallest subnormals, the largest `f64`, and 2⁵³, past which every `f64` is a whole number.
+const FLOATS: &str = "[inf, -inf, nan, 1e300, -1e300, 1.4e154, -1.4e154, 1e20, -1e20, 5e-324, \
+                      -5e-324, 1.7976931348623157e308, -1.7976931348623157e308, \
+                      9007199254740992.0]";
+
+/// The extreme `int` arguments: the largest and least `int`, 2³¹ and −1. A degree of 1e9, the
+/// largest the polynomials run their recurrence to, is left out: it takes about a second.
+const INTS: &str = "[9223372036854775807, -9223372036854775807 - 1, 2147483648, -1]";
+
+/// The two sets of ordinary values for the parameters not set to an extreme, `f64` then `int`.
+const ORDINARY: [(&str, &str); 2] = [("0.5", "2"), ("-1.5", "0")];
+
+/// How long one call may take before the test calls it a hang. The slowest call takes under
+/// half a second, and the whole test, building included, about 8 seconds; the limit leaves room
+/// for a loaded machine.
+const LIMIT: Duration = Duration::from_secs(20);
+
+/// The scalar functions of `special` and the kinds of their required parameters, `f64` or
+/// `int`, read from `special.byn`'s re-exports and the signatures in the files they name.
+fn scalar_functions(library: &Path) -> io::Result<Vec<(String, Vec<String>)>> {
+    let module = std::fs::read_to_string(library.join("special.byn"))?;
+    let mut functions = Vec::new();
+    for line in module.lines() {
+        let Some((file, names)) = line
+            .strip_prefix("from ")
+            .and_then(|rest| rest.split_once(" import "))
+        else {
+            continue;
+        };
+        let source = std::fs::read_to_string(library.join(format!("{file}.byn")))?;
+        for name in names.split(',') {
+            let name = name.split(" as ").next().unwrap_or_default().trim();
+            if let Some(kinds) = scalar_parameters(&source, name) {
+                functions.push((name.to_owned(), kinds));
+            }
+        }
+    }
+    Ok(functions)
+}
+
+/// The kinds of the required parameters of `name` in `source`, or `None` where one is neither
+/// `f64` nor `int` or the result holds an array or a complex number.
+fn scalar_parameters(source: &str, name: &str) -> Option<Vec<String>> {
+    let start = source.find(&format!("\ndef {name}("))? + name.len() + 6;
+    let mut depth = 0;
+    let mut end = start;
+    for (offset, character) in source[start..].char_indices() {
+        match character {
+            '(' | '[' => depth += 1,
+            ')' if depth == 0 => {
+                end = start + offset;
+                break;
+            }
+            ')' | ']' => depth -= 1,
+            _ => {}
+        }
+    }
+    let result = source[end..].split(":\n").next()?;
+    if result.contains("Array") || result.contains("complex") {
+        return None;
+    }
+    let mut kinds = Vec::new();
+    for parameter in split_top_level(&source[start..end]) {
+        let (_, kind) = parameter.split_once(':')?;
+        if kind.contains('=') {
+            break;
+        }
+        let kind = kind.trim();
+        if kind != "f64" && kind != "int" {
+            return None;
+        }
+        kinds.push(kind.to_owned());
+    }
+    Some(kinds)
+}
+
+/// `text` split at the commas outside brackets, each part trimmed, empty parts dropped.
+fn split_top_level(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0;
+    let mut from = 0;
+    for (offset, character) in text.char_indices() {
+        match character {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(text[from..offset].trim());
+                from = offset + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(text[from..].trim());
+    parts.retain(|part| !part.is_empty());
+    parts
+}
+
+/// The program, and the calls it makes in order as text. Before each call it prints the call's
+/// index, and after it the result, so a release build cannot drop the call and the test can
+/// name the call that never returned. Each loop is a function of its own: one `main` holding
+/// all of them took the compiler 40 times as long to build.
+fn program(functions: &[(String, Vec<String>)]) -> (String, Vec<String>) {
+    let floats: Vec<&str> = FLOATS[1..FLOATS.len() - 1].split(", ").collect();
+    let floats: Vec<String> = floats.iter().map(|value| value.trim().to_owned()).collect();
+    let ints: Vec<String> = INTS[1..INTS.len() - 1]
+        .split(", ")
+        .map(str::to_owned)
+        .collect();
+    let names: Vec<&str> = functions.iter().map(|(name, _)| name.as_str()).collect();
+    let mut text = format!(
+        "from math import inf, nan\nfrom special import {}\n",
+        names.join(", ")
+    );
+    let mut main = String::from("\n\ndef main():\n    count = 0\n");
+    let mut loops = 0;
+    let mut calls = Vec::new();
+    for (name, kinds) in functions {
+        for (position, kind) in kinds.iter().enumerate() {
+            // Each kind of value gets its own loop variable: a variable keeps one type.
+            let (list, variable, extremes) = if kind == "int" {
+                ("ints", "whole", &ints)
+            } else {
+                ("floats", "real", &floats)
+            };
+            for other in 0..ORDINARY.len() {
+                let arguments: Vec<String> = kinds
+                    .iter()
+                    .enumerate()
+                    .map(|(index, each)| {
+                        let (float, int) = ORDINARY[(other + index) % 2];
+                        match (index == position, each.as_str()) {
+                            (true, _) => variable.to_owned(),
+                            (false, "int") => int.to_owned(),
+                            _ => float.to_owned(),
+                        }
+                    })
+                    .collect();
+                let _ = write!(
+                    text,
+                    "\n\ndef check_{loops}(start: int) -> int:\n    {list} = {}\n    \
+                     count = start\n    for {variable} in {list}:\n        \
+                     print(count, flush=True)\n        print({name}({}))\n        \
+                     count += 1\n    return count\n",
+                    if kind == "int" { INTS } else { FLOATS },
+                    arguments.join(", ")
+                );
+                let _ = writeln!(main, "    count = check_{loops}(count)");
+                loops += 1;
+                for extreme in extremes {
+                    let shown: Vec<&str> = arguments
+                        .iter()
+                        .map(|each| {
+                            if each == variable {
+                                extreme.as_str()
+                            } else {
+                                each
+                            }
+                        })
+                        .collect();
+                    calls.push(format!("{name}({})", shown.join(", ")));
+                }
+            }
+        }
+    }
+    text.push_str(&main);
+    text.push_str("    print(count)\n");
+    (text, calls)
+}
+
+/// Every scalar function of `special` returns at every extreme argument within `LIMIT`.
+#[test]
+fn every_scalar_special_function_returns_at_extreme_arguments() -> io::Result<()> {
+    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("library");
+    let functions = scalar_functions(&library)?;
+    assert!(
+        functions.len() > 150,
+        "found only {} functions",
+        functions.len()
+    );
+    let (text, calls) = program(&functions);
+    let directory = package("special-termination", &[("main.byn", &text)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let mut child = Command::new(&executable)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| io::Error::other("no stdout"))?;
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        for line in BufReader::new(stdout).lines() {
+            if sender.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let mut current: Option<usize> = None;
+    let mut last = String::new();
+    loop {
+        match receiver.recv_timeout(LIMIT) {
+            Ok(line) => {
+                let line = line?;
+                if let Ok(index) = line.parse::<usize>() {
+                    current = Some(index);
+                }
+                last = line;
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                child.kill()?;
+                child.wait()?;
+                let call = current.and_then(|index| calls.get(index));
+                panic!("{call:?} did not return within {LIMIT:?}");
+            }
+        }
+    }
+    let ran = child.wait_with_output()?;
+    let call = current.and_then(|index| calls.get(index));
+    assert!(ran.status.success(), "{call:?} failed: {}", stderr(&ran));
+    assert_eq!(last, calls.len().to_string());
+    Ok(())
+}
