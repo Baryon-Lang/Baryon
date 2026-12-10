@@ -45,6 +45,10 @@ from the arguments:
   `pick(None, 3)` with `def pick[T: Number](a: T | None, b: T | None)` takes `T` from the `3`.
   When only `None` fixes it, `T` is the type `None`, and `T | None` is then `None`, since a
   union's repeats do not matter: `show(None)` for `def show[T](x: T | None)` builds.
+- **An `InOut[T]` argument has exactly the type `T` is fixed to**, as any `InOut` argument has
+  its parameter's type ([Values and references](values-and-references.md)): for
+  `def reset[T](value: Owned[T], target: InOut[T])`, `reset(pet, cat)` with `pet: Cat | Dog`
+  fixes `T` to `Cat | Dog`, and a `Cat` variable cannot hold every value the call may store.
 - **`T | None` with `T` an optional is not built yet.** A call such as `some(n)` with
   `n: i64 | None`, for `def some[T](x: Owned[T]) -> T | None`, would hold two levels of
   `None`, so the build reports it at each function that holds one (issues #973 and #1012;

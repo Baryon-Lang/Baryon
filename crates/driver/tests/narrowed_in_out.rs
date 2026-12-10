@@ -147,3 +147,121 @@ def main():
                   `Cat | Dog | None`, found `Cat | Dog`";
     assert_eq!(refused, [changed, changed, changed, called, changed]);
 }
+
+/// The exact-type rule holds for a generic function too (roadmap 1.9.317, issue #1049, S25):
+/// with `T` fixed to `Cat | Dog` by `value`, a `Cat` passed as `target` would take a `Dog`'s
+/// layout into its smaller place. A variable of `T`'s own type passes, and so does one that
+/// fixes `T` itself, as `other` does.
+#[test]
+fn a_generic_in_out_argument_has_the_instance_type() {
+    let program = r#"
+class Cat(Struct):
+    name: str
+
+
+class Dog(Struct):
+    name: str
+    age: i64
+
+
+def reset[T](value: Owned[T], target: InOut[T]):
+    target = value
+
+
+def main():
+    cat = Cat("a")
+    pet: Cat | Dog = Dog("b", 3)
+    reset(pet, cat)
+    x = 1.5
+    y: f64 | None = None
+    reset(y, x)
+    other = Cat("c")
+    reset(Cat("d"), other)
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `target` is changed by the call, so it must have type `Cat | Dog`, found `Cat`
+  --> main.byn:17:16
+   |
+17 |     reset(pet, cat)
+   |                ^^^ type `Cat`
+   = note: the function may give it any `Cat | Dog`; declare the variable with that type: `cat: Cat | Dog`
+
+error: `target` is changed by the call, so it must have type `f64 | None`, found `f64`
+  --> main.byn:20:14
+   |
+20 |     reset(y, x)
+   |              ^ type `f64`
+   = note: the function may give it any `f64 | None`; declare the variable with that type: `x: f64 | None`"
+    );
+}
+
+/// The rule holds on every other generic path the re-scan tried (issue #1049): a type
+/// parameter met only inside `InOut[T | None]`, a generic method, and a method of a generic
+/// struct called on the value or through its class. Each call would have stored a `Cat | Dog`
+/// or a `None` in a variable that holds a `Cat` or an `f64`.
+#[test]
+fn every_generic_call_path_applies_the_instance_type() {
+    let program = r#"
+class Cat(Struct):
+    name: str
+
+
+class Dog(Struct):
+    name: str
+    age: i64
+
+
+def clear[T](target: InOut[T | None]):
+    target = None
+
+
+class Kit(Struct):
+    k: i64
+
+    def reset[T](self, value: Owned[T], target: InOut[T]):
+        target = value
+
+
+class Slot[T](Struct):
+    v: T
+
+    def store(self, target: InOut[T], value: Owned[T]):
+        target = value
+
+
+def main():
+    cat = Cat("a")
+    clear(cat)
+    pet: Cat | Dog = Dog("b", 3)
+    Kit(1).reset(pet, cat)
+    x = 1.5
+    y: f64 | None = None
+    slot = Slot(y)
+    slot.store(x, None)
+    other: Cat | Dog = Dog("c", 4)
+    slots = Slot(other)
+    Slot.store(slots, cat, Cat("d"))
+"#;
+    let errors = check_one(program);
+    let refused: Vec<&str> = errors
+        .lines()
+        .filter(|line| line.starts_with("error:"))
+        .collect();
+    let changed = |found: &str, expected: &str| {
+        format!(
+            "error: `target` is changed by the call, so it must have type `{expected}`, \
+             found `{found}`"
+        )
+    };
+    assert_eq!(
+        refused,
+        [
+            changed("Cat", "Cat | None"),
+            changed("Cat", "Cat | Dog"),
+            changed("f64", "f64 | None"),
+            changed("Cat", "Cat | Dog"),
+        ]
+    );
+}
