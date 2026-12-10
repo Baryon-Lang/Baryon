@@ -11,9 +11,11 @@ neither overflows nor rounds its exponent.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import cos, exp, fabs, floor, fma, inf, isinf, isnan, nan, pow, sin, sqrt
+from math import cos, exp, fabs, floor, fma, inf, isinf, isnan, nan, pi, pow, sin, sqrt
 from special_bessel_real import ive, jv, jvp
-from special_common import MOST_STEPS, is_integer, series_tail
+from special_bessel_steed import bessel_ik_parts
+from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus, is_integer
+from special_common import series_tail, sinpi, times_power_of_two
 from special_gamma import gamma, gammasgn
 
 _EPSILON: Final = 1.0e-17  # where the series stops
@@ -117,6 +119,81 @@ def _downward(b: f64, x: f64) -> f64:
     return here
 
 
+def _k_part(mu: f64, half: f64) -> tuple[f64, int]:
+    """R_μ = (z/2)^μ/Γ(μ) Kμ(z), z = 2 `half`, μ from 2, as a fraction and a power of 2. With
+    K_{v+1} = K_{v−1} + (2v/z) K_v it is R_{v+1} = R_v + (z/2)²/(v(v − 1)) R_{v−1}: every term
+    positive, run from v₀ = μ less a whole number, in [1, 2), with R and each factor in two
+    `f64`s. Forming (z/2)^μ/Γ(μ) and Kμ apart took about μ rounded products each, up to 200 ULP
+    at μ = 20,000, and a rounded factor alone 40 (roadmap 1.9.378)."""
+    steps = int(floor(mu)) - 1
+    v = mu - float(steps)
+    square = half * half
+    square_low = fma(half, half, -square)
+    i, k, i_slope, k_slope, power = bessel_ik_parts(v, 2.0 * half, True)
+    shrink, shrink_power = exp_minus(2.0 * half)
+    lead = pow(half, v) / gamma(v) * shrink
+    power += shrink_power
+    old = lead * k
+    old_low = 0.0
+    new = lead * half / v * (v / (2.0 * half) * k - k_slope)
+    new_low = 0.0
+    if steps == 0:
+        return old, power
+    for n in range(steps - 1):
+        level = v + float(n + 1)
+        below = level * (level - 1.0)
+        below_low = fma(level, level - 1.0, -below)
+        t = square / below
+        t_low = (fma(-t, below, square) + square_low - t * below_low) / below
+        p = t * old
+        p_low = fma(t, old, -p) + t * old_low + t_low * old
+        top = new + p
+        back = top - new
+        low = new_low + p_low + ((new - (top - back)) + (p - back))
+        old = new
+        old_low = new_low
+        new = top + low
+        new_low = low - (new - top)
+        if new > TWO_TO_600:
+            old *= TWO_TO_MINUS_600
+            old_low *= TWO_TO_MINUS_600
+            new *= TWO_TO_MINUS_600
+            new_low *= TWO_TO_MINUS_600
+            power += 600
+    return new + new_low, power
+
+
+def _negative_b(b: f64, x: f64) -> f64:
+    """₀F₁(; b; x) for b below 0 and not whole and x above 0, with μ = 1 − b and z = 2√x:
+    reflecting Γ(b) and I_{−μ} (DLMF 5.5.3, 10.27.2) gives 2 (z/2)^μ/Γ(μ) Kμ(z) + π/sin(πμ)
+    (z/2)^μ/Γ(μ) Iμ(z), every factor positive or a sine of b itself. Γ(b) (z/2)^μ I_{−μ}(z) e⁻ᶻ,
+    the Bessel form, has a factor past the `f64` range from b of about −500: it gave ∞ for
+    `hyp0f1(-500.5, 1800.0)`, 0.028, and a value 4 times too small at b = −1136 (roadmap
+    1.9.378). The first part comes from `_k_part`; in the second, (z/2)^μ/Γ(μ) is the product of
+    (z/2)/(μ − j) and e⁻ᶻ a fraction and a power of 2, so nothing leaves the range before the
+    sum. The second part is below the first's last digit unless μ is below about z."""
+    if b < -MOST_STEPS:
+        return nan
+    mu = 1.0 - b
+    half = sqrt(x)
+    first, first_power = _k_part(mu, half)
+    steps = int(floor(mu)) - 1
+    fraction = pow(half, mu - float(steps)) / gamma(mu - float(steps))
+    power = 0
+    for j in range(steps):
+        fraction *= half / (mu - float(steps - j))
+        if fabs(fraction) > TWO_TO_600:
+            fraction *= TWO_TO_MINUS_600
+            power += 600
+        elif fabs(fraction) < TWO_TO_MINUS_600:
+            fraction *= TWO_TO_600
+            power -= 600
+    i, k, i_slope, k_slope, k_power = bessel_ik_parts(mu, 2.0 * half, True)
+    shrink, shrink_power = exp_minus(2.0 * half)
+    second = times_power_of_two(pi / sinpi(b) * i / shrink * fraction, power - shrink_power)
+    return times_power_of_two(2.0 * first, first_power) + second
+
+
 def hyp0f1(b: f64, x: f64) -> f64:
     """The confluent hypergeometric limit function ₀F₁(; b; x), as `scipy.special.hyp0f1` for
     real arguments: the solution of x w″ + b w′ − w = 0 that is 1 at x = 0.
@@ -154,7 +231,7 @@ def hyp0f1(b: f64, x: f64) -> f64:
         # b exactly and loses only what the cancellation itself costs.
         step = x / (b * (b + 1.0))
         return hyp0f1(b + 1.0, x) + step * hyp0f1(b + 2.0, x)
-    value = _bessel(b, x)
+    value = _negative_b(b, x) if x > 0.0 and b < 0.0 else _bessel(b, x)
     if x < 0.0 and b > 0.0 and fabs(value) < _SMALLEST_NORMAL and -x - b <= MOST_STEPS:
         value = _downward(b, x)
     if isnan(value) and not isnan(total):

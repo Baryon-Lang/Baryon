@@ -19,7 +19,7 @@ from special_bessel_hankel import (
     bessel_y_complex,
 )
 from special_bessel_far import first_term, second_overflows, series_factor
-from special_bessel_steed import bessel_ik, bessel_jy, reflected_first_kind
+from special_bessel_steed import bessel_ik, bessel_jy, reflected_first_kind, scaled_reflected_i
 from special_common import TWO_TO_600, TWO_TO_MINUS_600, cospi, half_power, is_integer, is_odd
 from special_common import sinpi, times_power_of_two
 from special_gamma import gamma, gammasgn
@@ -202,6 +202,8 @@ def _modified(v: f64, x: f64, scaled: bool) -> f64:
         if scaled:
             return value * exp(-x)
         return value
+    if scaled and v < 0.0 and not is_integer(v):
+        return scaled_reflected_i(-v, x)
     i, k = _ik(v, x, scaled, False)
     return i
 

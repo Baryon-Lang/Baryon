@@ -126,7 +126,7 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
         y_next = mu * inverse * y_mu - y_slope
     scale = j_mu / value
     for level in range(1, whole + 1):
-        following = (mu + level) * twice * y_next - y_mu
+        following = 2.0 * (mu + level) / x * y_next - y_mu
         if isinf(following) and level < whole:
             return _ends(top_value, scale, drops, 0), -inf, _ends(top_slope, scale, drops, 0), inf
         y_mu = y_next
@@ -297,9 +297,17 @@ def _steed_jy(mu: f64, x: f64) -> tuple[f64, f64]:
 
 def bessel_ik(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
     """I_ν(x), K_ν(x), I′_ν(x) and K′_ν(x) for `nu` of 0 or more and `x` above 0, each times
-    e⁻ˣ for I and eˣ for K when `scaled`, by Temme and Steed's method for the modified
-    functions (Numerical Recipes `bessik`). The scale is applied to I_μ and K_μ, before the
-    recurrences carry them to ν, so that I_ν far above x, which is far below e⁻ˣ, does not
+    e⁻ˣ for I and eˣ for K when `scaled`: `bessel_ik_parts` with K and K′ brought out of their
+    power of 2."""
+    i, k, i_slope, k_slope, power = bessel_ik_parts(nu, x, scaled)
+    return i, times_power_of_two(k, power), i_slope, times_power_of_two(k_slope, power)
+
+
+def bessel_ik_parts(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64, int]:
+    """I_ν(x), K_ν(x) and K′_ν(x) as fractions times 2^`power`, I′_ν(x), and `power`, for `nu`
+    of 0 or more and `x` above 0, each times e⁻ˣ for I and eˣ for K when `scaled`, by Temme
+    and Steed's method (Numerical Recipes `bessik`). The scale is applied to I_μ and K_μ before
+    the recurrences carry them to ν, so that I_ν far above x, which is far below e⁻ˣ, does not
     underflow on the way when unscaled, nor K_ν overflow: CF1 for I′_ν/I_ν, the downward
     recurrence to μ, K_μ and K_{μ+1} from Temme's series below x = 2 and from Steed's CF2 above,
     the Wronskian I K′ − I′ K = −1/x for the scale, and the upward recurrence for K. Far beyond
@@ -308,11 +316,12 @@ def bessel_ik(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
     if x >= 30.0 and x > nu * nu:
         i, k, i_slope, k_slope = hankel_ik(nu, x)
         if scaled:
-            return i, k, i_slope, k_slope
+            return i, k, i_slope, k_slope, 0
         up = exp(x / 2.0)
-        return i * up * up, k / up / up, i_slope * up * up, k_slope / up / up
+        return i * up * up, k / up / up, i_slope * up * up, k_slope / up / up, 0
     if nu > MOST_STEPS:
-        return far_order_ik(nu, x, scaled)
+        i, k, i_slope, k_slope = far_order_ik(nu, x, scaled)
+        return i, k, i_slope, k_slope, 0
     whole = int(nu + 0.5)
     mu = nu - whole
     inverse = 1.0 / x
@@ -366,7 +375,8 @@ def bessel_ik(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
     i_mu = inverse / (low_ratio * k_mu - k_slope)
     i_power = -power
     for level in range(1, whole + 1):
-        following = (mu + level) * twice * k_next + k_mu
+        # One quotient: a rounded 2/x in each step erred ν times alike (roadmap 1.9.378).
+        following = 2.0 * (mu + level) / x * k_next + k_mu
         k_mu = k_next
         k_next = following
         if fabs(k_next) > TWO_TO_600:
@@ -381,7 +391,7 @@ def bessel_ik(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
             i *= exp(-x)
             i_slope *= exp(-x)
     k_slope = nu * inverse * k_mu - k_next
-    return i, times_power_of_two(k_mu, power), i_slope, times_power_of_two(k_slope, power)
+    return i, k_mu, i_slope, k_slope, power
 
 
 def _temme_k(mu: f64, x: f64) -> tuple[f64, f64]:
@@ -475,3 +485,15 @@ def reflected_first_kind(ordinary: bool, v: f64, m: int, x: f64) -> f64:
     if sine == 0.0:
         return i
     return i + 2.0 / pi * sine * k
+
+
+def scaled_reflected_i(mu: f64, x: f64) -> f64:
+    """I₋μ(x) e⁻ˣ for `mu` above 0 and not whole and `x` above 0: Iμ e⁻ˣ + (2/π) sin(μπ) Kμ eˣ
+    e⁻²ˣ, with Kμ eˣ carried as a fraction times a power of 2 and e⁻²ˣ as the square of
+    `exp_minus`. Below about two thirds of μ the K term carries the value, and taken as
+    Kμ eˣ times e⁻²ˣ it was ∞ where Kμ eˣ overflowed, NaN where e⁻²ˣ was 0 as well, and 0 from
+    x = 354, as `ive(-800.5, 400.0)`, 1.4e-62 (roadmap 1.9.372)."""
+    i, k, i_slope, k_slope, power = bessel_ik_parts(mu, x, True)
+    fraction, half = exp_minus(x)
+    term = 2.0 / pi * sinpi(mu) * k * fraction * fraction
+    return i + times_power_of_two(term, power + 2 * half)
