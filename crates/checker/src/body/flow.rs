@@ -160,6 +160,20 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// The variable `node` names, when it is a local narrowed here, with its narrowed type.
+    pub(super) fn narrowed_local(&self, node: NodeId) -> Option<(NodeId, Type<'db>)> {
+        if self.tree.kind(node) != SyntaxKind::Name {
+            return None;
+        }
+        let Some(&database::Definition::Local(binding)) = self.lowerer.definition(node) else {
+            return None;
+        };
+        self.state
+            .narrowed
+            .get(&binding)
+            .map(|&narrowed| (binding, narrowed))
+    }
+
     /// Records `facts` as known from here on.
     pub(super) fn assume(&mut self, facts: &Facts<'db>) {
         self.state.narrowed.extend(facts.iter().copied());

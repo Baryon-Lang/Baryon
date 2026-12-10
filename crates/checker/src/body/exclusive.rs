@@ -83,7 +83,16 @@ impl<'db> Body<'db> {
         }
         for argument in passed {
             match argument.mode {
-                Mode::InOut => self.change(argument.node),
+                Mode::InOut => {
+                    self.change(argument.node);
+                    // A narrowed variable passed whole may come back holding any value of its
+                    // declared type, so it is unchecked again (roadmap 1.9.313).
+                    if let Some((binding, _)) = self.narrowed_local(argument.node)
+                        && self.locals.get(&binding) == Some(&argument.ty)
+                    {
+                        self.state.narrowed.remove(&binding);
+                    }
+                }
                 Mode::Owned => self.consume(argument.node, argument.ty),
                 Mode::Borrow => {}
             }
@@ -349,14 +358,25 @@ impl<'db> Body<'db> {
             self.show(found)
         );
         let label = format!("type `{}`", self.show(found));
-        let hint = (self.tree.kind(argument) == SyntaxKind::Name).then(|| {
-            format!(
-                "the function may give it any `{}`; declare the variable with that type: `{}: {}`",
-                self.show(parameter.ty),
-                self.tree.text(argument, self.text),
+        let name = self.tree.text(argument, self.text);
+        let hint = if self.narrowed_local(argument).is_some() {
+            // The variable has the parameter's type, but a check narrowed it here.
+            Some(format!(
+                "a check narrowed `{name}` to `{}`, and the function may give it any `{}`; \
+                 pass it where it is not narrowed, and check it after the call",
+                self.show(found),
                 self.show(parameter.ty)
-            )
-        });
+            ))
+        } else {
+            (self.tree.kind(argument) == SyntaxKind::Name).then(|| {
+                format!(
+                    "the function may give it any `{}`; declare the variable with that type: \
+                     `{name}: {}`",
+                    self.show(parameter.ty),
+                    self.show(parameter.ty)
+                )
+            })
+        };
         self.lowerer
             .error(argument, &message, &label, hint.as_deref());
     }

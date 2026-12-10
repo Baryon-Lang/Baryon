@@ -486,7 +486,11 @@ impl<'db> Body<'db> {
             let note = self.callable_struct_note(parameter.ty, found);
             self.lowerer.error(argument, &message, &label, note);
         } else if parameter.mode == Mode::InOut {
-            self.changed_exactly(argument, parameter, found);
+            // A narrowed variable is changed as the type it was narrowed to, though it may be
+            // read whole: the call may store `None` in a `Cat | Dog | None` that the caller
+            // still takes for a `Cat | Dog` (roadmap 1.9.313).
+            let changed = self.narrowed_local(argument).map_or(found, |(_, ty)| ty);
+            self.changed_exactly(argument, parameter, changed);
         }
         found
     }

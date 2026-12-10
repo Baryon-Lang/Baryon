@@ -50,7 +50,10 @@ from the arguments:
   `None`, so the build reports it at each function that holds one (issues #973 and #1012;
   roadmap 1.7.20 flattens it). A union with `None` among its members, `Wall | Side | None`,
   counts as an optional here. A parameter written `x: T | None` takes the type inside as `T`, so
-  `is_missing(n)` for `def is_missing[T](x: T | None) -> bool` builds.
+  `is_missing(n)` for `def is_missing[T](x: T | None) -> bool` builds. A union with `None`
+  passed for `x: T | None` is not accepted yet: `unwrap_or(pet, Cat("a"))` with
+  `pet: Cat | Dog | None`, for `def unwrap_or[T](x: Owned[T | None], d: Owned[T]) -> T`, is an
+  error at the argument, since the instance would hold the union differently from the caller.
 
 A generic function's body is compiled once for all its type arguments, so for now it cannot
 show four kinds of value whose text the library writes: a frame, an array with missing values,

@@ -327,6 +327,12 @@ impl<'db> Body<'db> {
                 match self.locals.get(&binding) {
                     Some(&held) => {
                         if relations::compatible(self.db, held, ty) {
+                            // A narrowed union read whole, `x = y`, still holds what `y` was
+                            // narrowed to (roadmap 1.9.313).
+                            let ty = value
+                                .and_then(|value| self.narrowed_local(value))
+                                .filter(|_| ty == held)
+                                .map_or(ty, |(_, narrowed)| narrowed);
                             self.assigned(binding, held, ty);
                         } else if let Some(message) = self.two_functions(target, held, ty) {
                             self.lowerer.error(
