@@ -101,9 +101,11 @@ def _downward(b: f64, x: f64) -> f64:
     its terms barely cancel, then Gauss's contiguous relation going down,
     ₀F₁(; c − 1; x) = ₀F₁(; c; x) + x/(c(c − 1)) ₀F₁(; c + 1; x): ₀F₁ is the minimal solution as c
     grows, so the recurrence is stable that way, as Miller's is for J."""
-    steps = max(int(floor(-x - b)) + 2, 1)
-    if steps > MOST_STEPS:
+    if -x - b > MOST_STEPS:
+        # As many steps as |x|: the value has underflowed long before, and `int` of a float
+        # past 9.2e18 stops the program (roadmap 1.9.380). The caller keeps the Bessel form's 0.
         return nan
+    steps = max(int(floor(-x - b)) + 2, 1)
     above = _series(b + (steps + 1), x)[0]
     here = _series(b + steps, x)[0]
     for k in range(steps):
@@ -153,7 +155,7 @@ def hyp0f1(b: f64, x: f64) -> f64:
         step = x / (b * (b + 1.0))
         return hyp0f1(b + 1.0, x) + step * hyp0f1(b + 2.0, x)
     value = _bessel(b, x)
-    if x < 0.0 and b > 0.0 and fabs(value) < _SMALLEST_NORMAL:
+    if x < 0.0 and b > 0.0 and fabs(value) < _SMALLEST_NORMAL and -x - b <= MOST_STEPS:
         value = _downward(b, x)
     if isnan(value) and not isnan(total):
         return total
