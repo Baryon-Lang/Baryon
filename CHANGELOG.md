@@ -131,6 +131,14 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   refused outside its case; a read after the `match` read `None` as a `Cat`, and a capture
   name with two types is reported once
   ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.358 and 1.9.354).
+- Fixed: an alias of a class is the class wherever it is written, as a constructor, an enum
+  member, a class pattern, a `raise` and an `except`, also through an import; an alias of a
+  generic struct with its type arguments builds that type; an `except` may name an error
+  through its module. Each passed the checker and stopped the build
+  ([Types](docs/reference/types.md#type-aliases), roadmap 1.9.355 and 1.9.356).
+- Fixed: `None` given to a wider `InOut` parameter is reported once, as the type mismatch
+  ([Values and references](docs/reference/values-and-references.md#parameters), roadmap
+  1.9.359).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).

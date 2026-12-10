@@ -248,8 +248,9 @@ impl<'db> Builder<'db> {
         self.join(end);
     }
 
-    /// The error types an `except` names, one class or a parenthesized tuple of them, each once.
-    /// `None` when one is written some other way, such as through a module.
+    /// The error types an `except` names, one class or a parenthesized tuple of them, each once,
+    /// each written as its name or through its module, `errs.Oops`. `None` when one is written
+    /// some other way.
     fn except_types(&self, handler: NodeId) -> Option<Vec<Type<'db>>> {
         let written = self.tree.child(handler, Role::Type)?;
         let nodes: Vec<NodeId> = if self.tree.kind(written) == SyntaxKind::Tuple {
@@ -259,7 +260,12 @@ impl<'db> Builder<'db> {
         };
         let mut errors: Vec<Type<'db>> = Vec::with_capacity(nodes.len());
         for node in nodes {
-            let ty = match self.definition(node)? {
+            // `module.Error` names the error through its module (roadmap 1.9.355).
+            let named = match self.tree.kind(node) {
+                SyntaxKind::Attribute => self.tree.child(node, Role::Attribute)?,
+                _ => node,
+            };
+            let ty = match self.definition(named)? {
                 &Definition::Item(file, name) => Type::new(
                     self.db,
                     TypeKind::Struct(Nominal {

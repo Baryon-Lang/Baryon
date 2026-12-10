@@ -372,3 +372,36 @@ error: an `InOut` argument of type `None` is not built yet
    = note: declare the variable optional, `x: T | None = None`, to change it"
     );
 }
+
+/// A variable of type `None`, or `None` itself, given to a parameter that takes more,
+/// `InOut[Cat | None]`, is the one type mismatch, not that and the error above at the same
+/// place (roadmap 1.9.359, found by the pre-tag re-scan as R29).
+#[test]
+fn none_given_to_a_wider_in_out_parameter_is_reported_once() {
+    let program = r"
+class Cat(Struct):
+    name: str
+
+
+def fill(v: InOut[Cat | None]) -> None:
+    v = None
+
+
+def main() -> None:
+    x = None
+    fill(x)
+    fill(None)
+";
+    let errors = check_one(program);
+    let reported: Vec<&str> = errors
+        .lines()
+        .filter(|line| line.starts_with("error:"))
+        .collect();
+    assert_eq!(
+        reported,
+        [
+            "error: `v` is changed by the call, so it must have type `Cat | None`, found `None`",
+            "error: `v` is changed by the call, so it must have type `Cat | None`, found `None`",
+        ]
+    );
+}
