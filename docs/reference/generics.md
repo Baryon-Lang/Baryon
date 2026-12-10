@@ -45,12 +45,19 @@ from the arguments:
   `pick(None, 3)` with `def pick[T: Number](a: T | None, b: T | None)` takes `T` from the `3`.
   When only `None` fixes it, `T` is the type `None`, and `T | None` is then `None`, since a
   union's repeats do not matter: `show(None)` for `def show[T](x: T | None)` builds.
+- **An `InOut[T]` argument has exactly the type `T` is fixed to**, as any `InOut` argument has
+  its parameter's type ([Values and references](values-and-references.md)): for
+  `def reset[T](value: Owned[T], target: InOut[T])`, `reset(pet, cat)` with `pet: Cat | Dog`
+  fixes `T` to `Cat | Dog`, and a `Cat` variable cannot hold every value the call may store.
 - **`T | None` with `T` an optional is not built yet.** A call such as `some(n)` with
   `n: i64 | None`, for `def some[T](x: Owned[T]) -> T | None`, would hold two levels of
   `None`, so the build reports it at each function that holds one (issues #973 and #1012;
   roadmap 1.7.20 flattens it). A union with `None` among its members, `Wall | Side | None`,
   counts as an optional here. A parameter written `x: T | None` takes the type inside as `T`, so
-  `is_missing(n)` for `def is_missing[T](x: T | None) -> bool` builds.
+  `is_missing(n)` for `def is_missing[T](x: T | None) -> bool` builds. A union with `None`
+  passed for `x: T | None` is not accepted yet: `unwrap_or(pet, Cat("a"))` with
+  `pet: Cat | Dog | None`, for `def unwrap_or[T](x: Owned[T | None], d: Owned[T]) -> T`, is an
+  error at the argument, since the instance would hold the union differently from the caller.
 
 A generic function's body is compiled once for all its type arguments, so for now it cannot
 show four kinds of value whose text the library writes: a frame, an array with missing values,
