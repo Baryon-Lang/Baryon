@@ -8,7 +8,8 @@
 //! The functions and their parameters are read from the library source, so a function added to
 //! `special` is covered without editing this file. Each function whose required parameters
 //! are all `f64` or `int`, and whose result is neither an array nor complex, is called with each
-//! parameter in turn set to every extreme value below, and the others set to ordinary values.
+//! parameter in turn set to every extreme value below, and the others set to ordinary values;
+//! its `f64` and `int` parameters with a default count too, up to the first of another kind.
 
 use super::special_sweep::matches;
 use super::{baryon_build, package, stderr};
@@ -29,6 +30,10 @@ const FLOATS: &str = "[inf, -inf, nan, 1e300, -1e300, 1.4e154, -1.4e154, 1e20, -
 /// The extreme `int` arguments: the largest and least `int`, 2³¹ and −1. A degree of 1e9, the
 /// largest the polynomials run their recurrence to, is left out: it takes about a second.
 const INTS: &str = "[9223372036854775807, -9223372036854775807 - 1, 2147483648, -1]";
+
+/// The extreme counts, for an `int` parameter with a default, such as the order of a
+/// derivative: the largest `int`, 2³¹, 10⁶ and 0. A negative count panics, as SciPy raises.
+const COUNTS: &str = "[9223372036854775807, 2147483648, 1000000, 0]";
 
 /// The two sets of ordinary values for the parameters not set to an extreme, `f64` then `int`.
 const ORDINARY: [(&str, &str); 2] = [("0.5", "2"), ("-1.5", "0")];
@@ -61,8 +66,11 @@ fn scalar_functions(library: &Path) -> io::Result<Vec<(String, Vec<String>)>> {
     Ok(functions)
 }
 
-/// The kinds of the required parameters of `name` in `source`, or `None` where one is neither
-/// `f64` nor `int` or the result holds an array or a complex number.
+/// The kinds of the parameters of `name` in `source` up to the first with a default that is
+/// neither `f64` nor `int`, or `None` where a required one is neither or the result holds an
+/// array or a complex number. Defaulted counts and sizes are included: the Bessel derivatives'
+/// order `n` has a default, and the test skipped it until the sixth re-scan found them taking
+/// an hour at n = 1e6 (roadmap 1.9.382).
 fn scalar_parameters(source: &str, name: &str) -> Option<Vec<String>> {
     let start = source.find(&format!("\ndef {name}("))? + name.len() + 6;
     let mut depth = 0;
@@ -85,14 +93,25 @@ fn scalar_parameters(source: &str, name: &str) -> Option<Vec<String>> {
     let mut kinds = Vec::new();
     for parameter in split_top_level(&source[start..end]) {
         let (_, kind) = parameter.split_once(':')?;
-        if kind.contains('=') {
-            break;
-        }
+        let (kind, defaulted) = match kind.split_once('=') {
+            Some((kind, _)) => (kind, true),
+            None => (kind, false),
+        };
         let kind = kind.trim();
         if kind != "f64" && kind != "int" {
+            if defaulted {
+                break;
+            }
             return None;
         }
-        kinds.push(kind.to_owned());
+        kinds.push(
+            if defaulted && kind == "int" {
+                "count"
+            } else {
+                kind
+            }
+            .to_owned(),
+        );
     }
     Some(kinds)
 }
@@ -129,6 +148,10 @@ fn program(functions: &[(String, Vec<String>)]) -> (String, Vec<String>) {
         .split(", ")
         .map(str::to_owned)
         .collect();
+    let counts: Vec<String> = COUNTS[1..COUNTS.len() - 1]
+        .split(", ")
+        .map(str::to_owned)
+        .collect();
     let names: Vec<&str> = functions.iter().map(|(name, _)| name.as_str()).collect();
     let mut text = format!(
         "from math import inf, nan\nfrom special import {}\n",
@@ -140,10 +163,10 @@ fn program(functions: &[(String, Vec<String>)]) -> (String, Vec<String>) {
     for (name, kinds) in functions {
         for (position, kind) in kinds.iter().enumerate() {
             // Each kind of value gets its own loop variable: a variable keeps one type.
-            let (list, variable, extremes) = if kind == "int" {
-                ("ints", "whole", &ints)
-            } else {
-                ("floats", "real", &floats)
+            let (list, variable, extremes, values) = match kind.as_str() {
+                "int" => ("ints", "whole", &ints, INTS),
+                "count" => ("ints", "whole", &counts, COUNTS),
+                _ => ("floats", "real", &floats, FLOATS),
             };
             for other in 0..ORDINARY.len() {
                 let arguments: Vec<String> = kinds
@@ -153,7 +176,7 @@ fn program(functions: &[(String, Vec<String>)]) -> (String, Vec<String>) {
                         let (float, int) = ORDINARY[(other + index) % 2];
                         match (index == position, each.as_str()) {
                             (true, _) => variable.to_owned(),
-                            (false, "int") => int.to_owned(),
+                            (false, "int" | "count") => int.to_owned(),
                             _ => float.to_owned(),
                         }
                     })
@@ -164,7 +187,7 @@ fn program(functions: &[(String, Vec<String>)]) -> (String, Vec<String>) {
                      count = start\n    for {variable} in {list}:\n        \
                      print(count, flush=True)\n        print({name}({}))\n        \
                      count += 1\n    return count\n",
-                    if kind == "int" { INTS } else { FLOATS },
+                    values,
                     arguments.join(", ")
                 );
                 let _ = writeln!(main, "    count = check_{loops}(count)");

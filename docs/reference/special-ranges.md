@@ -27,7 +27,7 @@ Roadmap 3.18.22.
 | --- | --- | --- |
 | `gamma`, `rgamma`, `gammasgn`, `gammaln`, `loggamma`, `psi`, `digamma` | Any x, and any complex z for `loggamma` | |
 | `polygamma` | Order 0 to 3,000, any x | Not tested past order 3,000 |
-| `beta`, `betaln` | Any a and b | |
+| `beta`, `betaln` | Any a and b; a negative argument that is not whole and below about −178 (`beta`) or −80 (`betaln`) to about 7,000 ULP (`beta`, 1.5e-12) and 1,100 ULP (`betaln`) instead of the accuracy table's figure, as in SciPy | |
 | `poch` | z and z + m from −170 to 170; z to 1e6 with z + m from 10 and \|m\| to 1e5; any whole m with whole z | Formed by logarithms, about 2,400 ULP (5e-13) off, as `poch(-292.01499637133645, -48.85050096168075)` |
 | `binom`, `comb` | n to ±2,000, whole or not; k to ±1e15, next to a pole or not | Not tested further |
 | `factorial`, `perm` | n to 993 | |
@@ -54,7 +54,7 @@ Roadmap 3.18.23.
 | `jv`, `yv`, `iv`, `ive`, `jve`, `yve` | Orders to ±3,500, x from 1e-300 to 1e10; orders past 2²⁴ give the limit 0 or ±∞ | NaN near the turning point at an order past 2²⁴ |
 | `kv`, `kve`, `kn`, `kvp`, `spherical_kn` | Orders to 1.2e7, x to 1e7 and past 3e15 | About 5e-10 off at orders from 1.2e7 to 1.5e7 past x = 1e6. `spherical_kn` gives ∞ within a factor of 2.7 of the largest `f64` |
 | `spherical_jn`, `spherical_yn`, `spherical_in` | Orders to 2,000, x to 2,500 | |
-| `jvp`, `yvp`, `ivp`, `kvp` | Derivative order to 120 | ±∞ or NaN where the derivative is within 2ⁿ of the largest `f64`, from n of about 140 |
+| `jvp`, `yvp`, `ivp`, `kvp` | Derivative order to 120 | ±∞ or NaN where the derivative is within 2ⁿ of the largest `f64`, from n of about 140; NaN past n = 10,000 |
 | `j0`, `j1`, `y0`, `y1`, `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` | Any x | |
 | `jn`, `yn` | Order to 30, \|x\| to 60 | Not tested further |
 | The Bessel functions of a `complex128` | Orders −18 to 100, \|z\| to 300 | Not tested further |
@@ -71,7 +71,7 @@ Roadmap 3.18.24, with 3.18.18 for large parameters.
 | `hyp0f1` | b from −20,000 to 1,000, x from −2.4e4 to 3e4 | NaN past a parameter of 1.7e7 |
 | `hyp1f1` | \|a\| and \|b\| to 150, x from −1,000 to 1,000; a negative b that is not whole down to −3,000 with x on both sides of −b; b next to 0 | Where \|a\| is above 100 and x below −380 it can lose all its digits. NaN past x − b of 1.7e7, and for a below 0, x above 0 and b below both a and −x where its series cancels by 10¹⁴ or more |
 | `hyperu` | a from −35 to 150, b from −150 to 150, x from 1e-300 to 3e4; b − a − 1 a whole number to 400 | Below a = −35 it can lose all its digits (18% off at `hyperu(-89.0, 1.5, 456.7)`), or give NaN or ∞ of the wrong sign; so can a negative a that is not whole with b above a + 1 and within 0.001 of a whole number. With b past 150 a value within a factor of 100 of the largest `f64` can be ∞, as `hyperu(7.28, 373.28, 21.28)`, 1.3e306 |
-| `hyp2f1` | \|a\|, \|b\| and \|c\| to 20, x from −1e4 to 1; a c that is not whole down to −30,000 with x from −0.9 to 0.9 | Past parameters of 20 it can lose all its digits or give NaN where every form cancels, usually with c − a − b or b − a near a whole number: 10 of 1,200 trial cases with parameters to 50 did |
+| `hyp2f1` | \|a\|, \|b\| and \|c\| to 20, x from −1e4 to 1, to 5,000 ULP (7e-13) with x from 0.9 to 1; a c that is not whole down to −30,000 with x from −0.9 to 0.9, to 200 ULP | Past parameters of 20 it can lose all its digits or give NaN where every form cancels, usually with c − a − b or b − a near a whole number: 10 of 1,200 trial cases with parameters to 50 did |
 
 ## Parabolic cylinder, Mathieu and spheroidal wave functions
 
@@ -106,8 +106,8 @@ Roadmap 3.18.27.
 | --- | --- | --- |
 | `gammainc`, `gammaincc`, `gammaincinv`, `gammainccinv` | a to 1e16 near x = a, a to 1e4 elsewhere | |
 | `pdtr`, `pdtrc`, `pdtri`, `chdtr`, `chdtrc`, `chdtri`, `gdtr`, `gdtrc` | As `gammainc` | |
-| `betainc`, `betaincc`, `betaincinv`, `betainccinv` | Shapes from 0.01 to 1e15 with the other shape from 2, or both large | 1e-12 to 8e-12 off where one shape is far larger than the other |
-| `bdtr`, `bdtrc`, `bdtri`, `nbdtr`, `nbdtrc`, `nbdtri`, `fdtr`, `fdtrc`, `fdtri`, `stdtr`, `stdtrit` | As `betainc` | As `betainc` |
+| `betainc`, `betaincc`, `betaincinv`, `betainccinv` | Shapes from 0.01 to 1e15 with the other shape from 2, or both large; with both shapes from 2 to 1,000, to 250 ULP (6e-14) instead of the accuracy table's 32 | 1e-12 to 8e-12 off where one shape is far larger than the other |
+| `bdtr`, `bdtrc`, `bdtri`, `nbdtr`, `nbdtrc`, `nbdtri`, `fdtr`, `fdtrc`, `fdtri`, `stdtr`, `stdtrit` | As `betainc`; `stdtr` to 3e-11 from 1e4 to 2e6 degrees of freedom | As `betainc` |
 | `kolmogorov`, `kolmogi`, `smirnov`, `smirnovi` | Any argument; n from 1 to 1.6e7 for `smirnov` | |
 
 ## Elliptic integrals and functions

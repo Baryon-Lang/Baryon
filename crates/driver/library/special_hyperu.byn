@@ -21,7 +21,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 from math import exp, fabs, floor, inf, isinf, isnan, log, log1p, nan, pi, pow, sqrt
 from special_beta import poch
 from special_common import MOST_STEPS, is_integer, is_odd
-from special_gamma import factorial, gamma, gammaln, psi, rgamma
+from special_gamma import factorial, gamma, gammaln, gammasgn, psi, rgamma
 from special_hyp1f1 import hyp1f1
 
 _EPSILON: Final = 1.0e-17  # where a series or the expansion stops
@@ -350,12 +350,14 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
         # An infinite sum at a subnormal x, or at a b past 2²⁴, is the expansion's terms
         # overflowing, not U (roadmap 1.9.242).
         return far
-    if a > 0.0 and b > 1.0 and x < 1.0 and b <= MOST_STEPS:
-        # U = Γ(b − 1)/Γ(a) x^(1−b) (1 + o(1)) as x → 0 (DLMF 13.2.16 to 13.2.19), positive
-        # for a above 0: ∞ where that leading term is, instead of NaN or a panic from the
-        # forms below (roadmap 1.9.260).
+    above = a > 0.0 or (b > 2.0 and not is_integer(a))
+    if above and b > 1.0 and x < 1.0 and b <= MOST_STEPS:
+        # U = Γ(b − 1)/Γ(a) x^(1−b) M(a − b + 1, 2 − b, x) as x → 0 (DLMF 13.2.16 to 13.2.19),
+        # with the sign of Γ(a): ±∞ where that leading term is, instead of NaN or a panic from
+        # the forms below (roadmap 1.9.260, 1.9.376). For a below 0 and b above 2 the series M
+        # starts with terms of one sign, so it is at least about 1.
         if gammaln(b - 1.0) - gammaln(a) + (1.0 - b) * log(x) > _LOG_LARGEST:
-            return inf
+            return gammasgn(a) * inf
     if a <= 0.0 and is_integer(a) and -a < _POLYNOMIAL:
         value, ratio = _polynomial(int(-a), b, x, 1.0, False)
         if ratio <= 4.0 or (b <= 0.0 and is_integer(b)):
