@@ -17,9 +17,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   `hyperu` NaN where the value overflows at a negative a, and the Laguerre polynomials' digits
   near x = 0 at high degree (roadmap 1.9.370, 1.9.371, 1.9.374, 1.9.376 and 1.9.377); past
   their ranges, `eval_chebyt` at the least `int` and the Bessel derivatives past order 10,000
-  give NaN at once (roadmap 1.9.381 and 1.9.382). The ranges
+  give NaN at once (roadmap 1.9.381 and 1.9.382); `zeta` keeps its digits near 0 (roadmap
+  1.9.385). The ranges
   page states what `beta`, `betaln`, `stdtr`, `betainc` and `hyp2f1` keep where the re-scan
-  found rows past the table (roadmap 1.9.373 and 1.9.375).
+  found rows past the table, and that `binom` at a whole n below 0 is NaN, as SciPy (roadmap
+  1.9.373, 1.9.375 and 1.9.386).
 - Fixed: three `special` results inside their stated ranges: `ive` ∞, NaN or far off at a
   negative order that is not whole from −300; `hyp0f1` ∞ or up to 76% off at b below about −500
   with x above 0; `hyperu` NaN or digits lost with b − a − 1 whole where x⁻ᵃ underflows (roadmap

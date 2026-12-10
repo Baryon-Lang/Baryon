@@ -1,7 +1,7 @@
 //! `special` at the sixth pre-tag re-scan's findings of severity 3, five inside the stated
 //! ranges (roadmap 1.9.370, 1.9.371, 1.9.374, 1.9.376 and 1.9.377) and two past them (1.9.381
-//! and 1.9.382). Each true value is mpmath's at 40 digits or more; each test fails without its
-//! fix.
+//! and 1.9.382), and `zeta` near 0 (1.9.385). Each true value is mpmath's at 40 digits or more;
+//! each test fails without its fix.
 
 use super::special_sweep::matches;
 use std::io;
@@ -201,6 +201,34 @@ def main():
             (f64::NAN, 0.0),
             (f64::NAN, 0.0),
             (-0.330_834_068_290_547_5, 1e-14),
+        ],
+    )
+}
+
+/// `zeta` within 0.01 of 0 (roadmap 1.9.385, issue #1131): the Euler–Maclaurin sum lost up to
+/// 35 ULP above 0. ζ is now its Taylor series at 0 there.
+#[test]
+fn zeta_near_zero() -> io::Result<()> {
+    let program = "\
+from special import zeta
+
+
+def main():
+    print(zeta(7.8e-9))
+    print(zeta(1e-12))
+    print(zeta(0.0099))
+    print(zeta(-0.009))
+    print(zeta(1e-300))
+";
+    matches(
+        "special-rescan6-zeta-near-zero",
+        program,
+        &[
+            (-0.500_000_007_167_720_6, 4.5e-16),
+            (-0.500_000_000_000_918_9, 4.5e-16),
+            (-0.509_196_793_738_572_2, 4.5e-16),
+            (-0.491_810_087_566_901_14, 4.5e-16),
+            (-0.5, 0.0),
         ],
     )
 }

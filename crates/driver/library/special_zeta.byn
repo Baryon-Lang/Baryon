@@ -4,7 +4,7 @@ and `spence`.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, fma, inf, isinf, isnan, log, log1p, nan, pi
+from math import exp, fabs, fma, inf, isinf, isnan, log, log1p, nan, pi
 from special_common import EULER, HALF_LOG_TWO_PI, sinpi
 from special_gamma import gamma, gammaln
 from special_hurwitz import hurwitz_zeta
@@ -31,12 +31,21 @@ def _riemann_zeta(x: f64) -> f64:
     171, where Γ overflows, the last factors of Γ are multiplied in after the small power, so
     nothing overflows before the result does.
     """
+    if fabs(x) < 0.01:
+        # ζ's Taylor series at 0, −½ − x log(2π)/2 − …, to x⁸; the first term left out is below
+        # 1e-18. Near 1 − x = 1 the reflection meets the pole, and the Euler–Maclaurin sum lost
+        # up to 35 ULP above 0, as `zeta(7.8e-9)` (roadmap 1.9.385).
+        value = -1.000000005764676
+        value = value * x - 0.9999998313841736
+        value = value * x - 1.000001301146014
+        value = value * x - 1.0000019408963206
+        value = value * x - 0.9998792995005712
+        value = value * x - 1.0007851944770425
+        value = value * x - 1.0031782279542925
+        value = value * x - HALF_LOG_TWO_PI
+        return value * x - 0.5
     if x >= 0.0:
         return hurwitz_zeta(x, 1.0)
-    if x > -1.0e-17:
-        # ζ(x) = −½ − x log(2π)/2 + O(x²): here 1 − x rounds to the pole at 1, and x/2 can
-        # underflow, so the reflection would give −∞ or 0.
-        return -0.5 - HALF_LOG_TWO_PI * x
     sine = sinpi(0.5 * x)
     if sine == 0.0:
         return 0.0
