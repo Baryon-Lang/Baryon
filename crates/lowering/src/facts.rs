@@ -175,8 +175,14 @@ impl<'db> Builder<'db> {
             return false;
         }
         if let Some(value) = self.optional_value(to)
-            && (value == from || matches!(from.kind(self.db), TypeKind::None))
+            && (value == from
+                || matches!(from.kind(self.db), TypeKind::None)
+                || self
+                    .union_members(value)
+                    .is_some_and(|members| members.contains(&from)))
         {
+            // A member going to a generic's `T | None` with `T` fixed to its union goes into
+            // the union first (roadmap 1.9.341).
             return true;
         }
         if self

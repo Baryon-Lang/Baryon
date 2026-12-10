@@ -420,7 +420,7 @@ impl<'db> Builder<'db> {
     /// caller's value is freed once, by its owner, as a loop variable that borrows a tuple's
     /// item is (the `collections` module). Cost: a copy of the value's header, never of its
     /// elements.
-    fn borrow_as(&mut self, argument: NodeId, ty: Type<'db>) -> Place {
+    pub(crate) fn borrow_as(&mut self, argument: NodeId, ty: Type<'db>) -> Place {
         let from = self.ty(argument);
         if !self.converts(from, ty) {
             return self.borrow(argument);
@@ -429,8 +429,23 @@ impl<'db> Builder<'db> {
         if self.is_copy(from) {
             self.write(Place::from(temporary), ty, argument);
         } else {
-            let held = self.borrow(argument);
-            let wrapped = self.coerce(Operand::Copy(held), from, ty);
+            let held = Operand::Copy(self.borrow(argument));
+            // A member going to a generic's `T | None` with `T` fixed to its union is put in
+            // the union first, a wrapper that is never dropped either (roadmap 1.9.341).
+            let (held, from) = match self.optional_value(ty) {
+                Some(union)
+                    if self
+                        .union_members(union)
+                        .is_some_and(|members| members.contains(&from)) =>
+                {
+                    let inner = self.temporary(union, argument);
+                    let member = self.coerce(held, from, union);
+                    self.assign(Place::from(inner), member, argument);
+                    (Operand::Copy(Place::from(inner)), union)
+                }
+                _ => (held, from),
+            };
+            let wrapped = self.coerce(held, from, ty);
             self.assign(Place::from(temporary), wrapped, argument);
         }
         Place::from(temporary)
