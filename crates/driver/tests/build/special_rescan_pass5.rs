@@ -111,7 +111,8 @@ def main():
 
 /// `poch` at the two ends of its range (roadmap 1.9.335 and 1.9.336, issues #1073 and #1074): at
 /// a pole with an odd whole m below −64 the sign of (−1)ᵐ made +∞, `SciPy`'s value, −∞, and
-/// past z = 2^53, where 1 − z rounds, it was 0; and where even z^(m/2) left the `f64` range the Stirling branch gave 0 · ∞, NaN, for 0.
+/// past z = 2^53, where 1 − z rounds, it was 0; and where even z^(m/2) left the `f64` range the
+/// Stirling branch gave 0 · ∞, NaN, for 0.
 #[test]
 fn poch_at_a_pole_and_past_the_range() -> io::Result<()> {
     let program = "\
