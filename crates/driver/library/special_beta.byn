@@ -5,8 +5,8 @@ overflow nor lose digits to cancellation.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, floor, inf, isinf, isnan, log, log1p, nan, pow
-from special_common import HALF_LOG_TWO_PI, LARGEST_GAMMA, is_integer, is_odd
+from math import exp, floor, fmod, inf, isinf, isnan, log, log1p, nan, pi, pow
+from special_common import HALF_LOG_TWO_PI, LARGEST_GAMMA, is_integer, is_odd, sinpi
 from special_gamma import stirling, gamma, gammasgn, rgamma, gammaln, psi
 
 _SMALLEST_NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
@@ -18,6 +18,28 @@ def rounding(a: f64, b: f64, total: f64) -> f64:
     f′(total) times it, so that the sum's rounding does not cost them ψ(total) · total ULP."""
     rounded_b = total - a
     return (a - (total - rounded_b)) + (b - rounded_b)
+
+
+def sinpi_of_sum(a: f64, b: f64) -> f64:
+    """sin(π(a + b)) of the exact sum, which keeps its digits next to a whole number, where the
+    sine of the rounded sum loses all of them. The rounded sum is reduced modulo 2 and then to
+    within ½ of a whole number c, both exact, before what rounding lost is added back, so the
+    sine is (−1)ᶜ sin(πr) of an r that has only its own last digit to lose."""
+    total = a + b
+    turn = fmod(total, 2.0)
+    whole = 0.0
+    if turn > 1.5:
+        whole = 2.0
+    elif turn > 0.5:
+        whole = 1.0
+    elif turn < -1.5:
+        whole = -2.0
+    elif turn < -0.5:
+        whole = -1.0
+    value = sinpi((turn - whole) + rounding(a, b, total))
+    if whole == 1.0 or whole == -1.0:
+        return -value
+    return value
 
 
 def _rgamma_of_sum(a: f64, b: f64) -> f64:
@@ -241,11 +263,26 @@ def poch(z: f64, m: f64) -> f64:
         return inf
     lost = rounding(z, m, total)
     value = gamma(total) * rgamma(z)
+    if lost != 0.0 and total < 0.0 and total > -LARGEST_GAMMA + 1.0:
+        # Next to a pole of Γ(z + m) the first-order correction below lost up to 1e-2 of the
+        # value two ULP from it, as `poch(-1.0979325258947497, -32.90206747410524)`. By
+        # reflection, Γ(z + m) = π / (sin π(z + m) Γ(1 − z − m)): the sine of the exact sum
+        # holds the pole, and Γ is then of an argument above 1 (roadmap 1.9.353).
+        rest = 1.0 - total
+        moved = rounding(1.0, -total, rest) - lost
+        value = pi / (sinpi_of_sum(z, m) * gamma(rest) * (1.0 + psi(rest) * moved)) * rgamma(z)
+        lost = 0.0
     if (value == 0.0 or isinf(value) or isnan(value)) and not (z <= 0.0 and is_integer(z)):
         # Γ(z + m) and 1/Γ(z) past the range of `f64` in opposite directions, as for a large
         # negative `z`: the ratio from the logarithms, with the gammas' signs (roadmap 1.9.179).
         sign = gammasgn(total) * gammasgn(z)
         value = sign * exp(gammaln(total) - gammaln(z))
-    if lost == 0.0:
+    if lost == 0.0 or value == 0.0 or isinf(value):
+        # An ∞ or a 0 keeps its sign, Γ's: the factor below was negative where z + m rounded
+        # to m past 2^53, as `poch(-0.5, 1e16)`, which flipped it (roadmap 1.9.347).
         return value
-    return value * (1.0 + psi(total) * lost)
+    correction = psi(total) * lost
+    if abs(correction) > 0.5:
+        # 1 + c holds for a small c only; Γ(c + δ) = Γ(c) e^(ψ(c) δ) to first order in log Γ.
+        return value * exp(correction)
+    return value * (1.0 + correction)

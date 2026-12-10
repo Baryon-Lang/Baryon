@@ -21,6 +21,7 @@ _STEP: Final = 0.0625  # the step of the double-exponential quadrature
 _CANCEL: Final = 8.0  # the most a series may lose to cancellation: its terms' sum over its own
 _FAR: Final = 40.0  # from here the series of H is not tried, and L takes its asymptotic series
 _ROOT_PI: Final = 1.7724538509055159  # √π
+_NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
 
 
 def _rgamma_sum(nu: f64, shift: f64) -> f64:
@@ -36,6 +37,11 @@ def _rgamma_sum(nu: f64, shift: f64) -> f64:
     return value * (1.0 - error * psi(a))
 
 
+def _pole(y: f64) -> bool:
+    """Whether 1/Γ(y) is 0 because y is 0 or a negative whole number, not because it underflowed."""
+    return y <= 0.0 and is_integer(y)
+
+
 def _power(base: f64, nu: f64, extra: f64, a: f64, shift: f64) -> f64:
     """base^{ν+extra}/(Γ(a) Γ(ν + shift)) for `base` above 0, `extra` a small whole or half-whole
     number: the power as baseᵛ base^extra, so ν + extra is never rounded, and 1/Γ(ν + shift) by
@@ -44,10 +50,16 @@ def _power(base: f64, nu: f64, extra: f64, a: f64, shift: f64) -> f64:
     logarithms, which lose about |log| ULP."""
     first = rgamma(a)
     second = _rgamma_sum(nu, shift)
-    if first == 0.0 or second == 0.0:
+    if (first == 0.0 and _pole(a)) or (second == 0.0 and _pole(nu + shift)):
         return 0.0
+    # 1/Γ is subnormal from an argument of about 171.6 and 0 from 178, while the power beside
+    # it can bring the product back: then only the logarithms below keep the value (roadmap
+    # 1.9.343). A subnormal factor has lost digits, so it goes there too.
+    lost = abs(first) < _NORMAL or abs(second) < _NORMAL
     small = pow(base, extra)
     whole = pow(base, nu)
+    if lost:
+        whole = 0.0
     if whole != 0.0 and not isinf(whole) and not isinf(first) and not isinf(second):
         direct = whole * small * first * second
         if direct != 0.0 and not isinf(direct):
@@ -55,7 +67,7 @@ def _power(base: f64, nu: f64, extra: f64, a: f64, shift: f64) -> f64:
     half = pow(base, nu / 2.0)
     left = half * small * first
     right = half * second
-    if left != 0.0 and right != 0.0 and not isinf(left) and not isinf(right):
+    if not lost and left != 0.0 and right != 0.0 and not isinf(left) and not isinf(right):
         split = left * right
         if split != 0.0 and not isinf(split):
             return split
@@ -161,7 +173,9 @@ def _laplace(nu: f64, x: f64) -> f64:
     double-exponential rule for a falling integrand (Ooura and Mori 1991),
     u = exp(s − e^{−s}), with steps of 1/16 in s until the terms are below 1e-17 of the sum, which
     takes 100 to 250 of them. 0 where ν + ½ is 0 or a negative whole number, where H = Y."""
-    if rgamma(nu + 0.5) == 0.0:
+    if _pole(nu + 0.5):
+        # 1/Γ(ν + ½) is 0 here, not only too small: it underflows from ν of about 178, where
+        # this gave 0 for a K past 1e29 (roadmap 1.9.343).
         return 0.0
     power = nu - 0.5
     total = 0.0

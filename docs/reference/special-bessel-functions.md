@@ -355,7 +355,9 @@ cost about v ψ(v) ULP.
 **Accuracy.** Past the turning point x = |v|, H is tested against the larger of itself and the
 modulus √(Jᵥ² + Yᵥ²), since there it is Y plus a smooth part and crosses zero; before it, and L
 everywhere, against itself. The tests reach orders from −10 to 100 and arguments up to 1e9. The
-worst is 57 ULP, near zeros of H at negative orders; SciPy loses up to 13,138 ULP.
+worst is 57 ULP, near zeros of H at negative orders; SciPy loses up to 13,138 ULP. Past order
+171, where 1/Γ(v + 3/2) leaves the `f64` range, the power-law part is formed by logarithms,
+which keep about 1e-12 of the value: 400 cases from orders 150 to 400 were within that.
 
 ### At the ends
 
