@@ -229,6 +229,8 @@ mod vector;
 mod view_safety;
 mod views;
 mod watching;
+mod wider_borrows;
+mod with_file_exits;
 mod zlib;
 mod zlib_fast;
 mod zstd;

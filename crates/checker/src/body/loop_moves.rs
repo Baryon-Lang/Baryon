@@ -22,6 +22,9 @@ pub(super) struct Jumps {
     pub(super) continues: BTreeMap<NodeId, NodeId>,
     /// The variables moved on some path that reaches a `break`, with where each moved.
     pub(super) breaks: BTreeMap<NodeId, NodeId>,
+    /// How many `with` blocks were open when the loop began: a jump leaves those past that
+    /// many.
+    pub(super) held: usize,
 }
 
 /// What a stretch of code does with one variable first, on its paths.
@@ -61,12 +64,19 @@ fn either(paths: &[Use]) -> Use {
 }
 
 impl<'db> Body<'db> {
-    /// Records what is moved at a `continue` or a `break` of the innermost loop.
+    /// Records what is moved at a `continue` or a `break` of the innermost loop. The jump
+    /// leaves each `with` block inside the loop, so a name such a block's end consumes gets
+    /// that end's mark (roadmap 1.9.368).
     pub(super) fn jump(&mut self, statement: NodeId) {
-        let moved = self.state.moved.clone();
+        let mut moved = self.state.moved.clone();
         let Some(jumps) = self.jumps.last_mut() else {
             return;
         };
+        let ended = self.held.iter().skip(jumps.held);
+        for (binding, target) in ended.filter_map(super::managers::Held::consumed) {
+            moved.insert(binding, target);
+            self.with_ends.insert(target);
+        }
         let into = if self.tree.kind(statement) == SyntaxKind::Break {
             &mut jumps.breaks
         } else {

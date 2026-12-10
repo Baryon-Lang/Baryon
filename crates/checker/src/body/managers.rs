@@ -42,6 +42,16 @@ pub(super) struct Held {
     /// Whether it is a file `open` gave, which the block's end closes, rather than a value
     /// whose `__exit__` runs then.
     file: bool,
+    /// Whether the block's end consumes it: a file, or a value whose `__exit__` takes
+    /// `Owned[Self]`. An error out of the block ends it too (the `errors` module).
+    pub(super) ends: bool,
+}
+
+impl Held {
+    /// The variable and its target, when the block's end consumes it.
+    pub(super) fn consumed(&self) -> Option<(NodeId, NodeId)> {
+        self.ends.then_some((self.binding, self.target))
+    }
 }
 
 /// The two methods of a context manager's class, with the class's type arguments in their
@@ -96,6 +106,7 @@ impl<'db> Body<'db> {
                                 binding,
                                 target,
                                 file: true,
+                                ends: true,
                             });
                             consumed.push((binding, target));
                         }
@@ -241,16 +252,17 @@ impl<'db> Body<'db> {
         let Some(&Definition::Local(binding)) = self.lowerer.definition(target) else {
             return None;
         };
-        self.held.push(Held {
-            binding,
-            target,
-            file: false,
-        });
         let owned = manager
             .exit
             .parameters
             .first()
             .is_some_and(|parameter| parameter.mode == Mode::Owned && self.moves(ty));
+        self.held.push(Held {
+            binding,
+            target,
+            file: false,
+            ends: owned,
+        });
         owned.then_some((binding, target))
     }
 

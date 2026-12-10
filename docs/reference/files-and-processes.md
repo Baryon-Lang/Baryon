@@ -204,9 +204,11 @@ With `e.txt` holding the lines `# step energy`, `0 1.5` and `1 -0.25`, `total("e
   cannot be used after.
 - **`with` closes the file.** `with open(path, mode) as f:` gives the body the file and closes it
   where the body ends. A failure to write it out then is an `OSError` raised by the `with`
-  statement. A body left by `return`, `break` or an error drops the file instead. A file in `with`
-  takes one `as` name. The block holds the file: the body cannot close it, move it or assign
-  the name, and the name cannot be used after the block, since the file is closed there. Python
+  statement. A body left by `return`, `break`, `continue` or an error closes it before leaving,
+  as a context manager's `__exit__` runs, so the file reads back whole after a `break` or a
+  caught error (roadmap 1.9.369). A file in `with` takes one `as` name. The block holds the
+  file: the body cannot close it, move it or assign the name, and the name cannot be used after
+  the block, since the file is closed there. Python
   allows `f.close()` inside the block and reading `f` after it, such as `f.closed`; Baryon
   refuses both at compile time. A class of the program's own can work in `with` too: see
   [context managers](syntax.md#with-and-context-managers).

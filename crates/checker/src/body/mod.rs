@@ -164,6 +164,7 @@ pub(crate) fn check<'db>(
         state: flow::State::default(),
         handled: Vec::new(),
         raised: Vec::new(),
+        try_loops: Vec::new(),
         jumps: Vec::new(),
         caught: Vec::new(),
         mixed_errors: BTreeSet::new(),
@@ -249,6 +250,10 @@ struct Body<'db> {
     /// reaches a call or `raise` failing with an error it handles, with where each moved: its
     /// handlers start with those moved (the `errors` module, roadmap 1.9.110).
     raised: Vec<BTreeMap<NodeId, NodeId>>,
+    /// For each enclosing `try`, beside `raised`, how many enclosing loops and `with` blocks
+    /// were open when it began: those past that many run inside its body (the `errors`
+    /// module).
+    try_loops: Vec<(usize, usize)>,
     /// What is moved at the `continue`s and `break`s of each enclosing loop, innermost last
     /// (the `loop_moves` module).
     jumps: Vec<loop_moves::Jumps>,

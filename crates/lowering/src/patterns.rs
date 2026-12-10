@@ -16,7 +16,6 @@
 //! yet; and an `a | b` pattern may not capture.
 
 use crate::builder::Builder;
-use database::Definition;
 use diagnostics::Diagnostic;
 use mir::{BinaryOperator, BlockId, LocalKind, Operand, Place, Projection, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
@@ -270,7 +269,7 @@ impl<'db> Builder<'db> {
         } else {
             (place, ty)
         };
-        if !self.is_copy(wanted) {
+        if !self.is_copy(held) {
             // The checker decides which captures borrow their part in place (decision 0032,
             // roadmap 1.9.357) and refuses moving or changing them; the subject's owner frees
             // the part. A part of a read-only parameter the checker did not record would be
@@ -295,15 +294,19 @@ impl<'db> Builder<'db> {
                 }
                 return false;
             }
-            if let Some(&Definition::Local(binding)) = self.definition(name) {
-                self.aliases.insert(binding, (place, wanted));
-            }
+            self.alias(name, place, held, wanted);
             return true;
         }
         // A copy value goes into a variable of a wider type wrapped, as an assignment's does:
         // `case x:` on an `f64` with `x: f64 | None` (roadmap 1.9.330).
+        // A variable whose wider type owns memory, `w: V | Cat`, drops what it held first
+        // (roadmap 1.9.384).
         let value = self.convert(Operand::Copy(place), held, wanted, name);
-        self.assign(Place::from(variable), Rvalue::Use(value), name);
+        if self.needs_drop(wanted) {
+            self.replace(Place::from(variable), value, name);
+        } else {
+            self.assign(Place::from(variable), Rvalue::Use(value), name);
+        }
         true
     }
 }
