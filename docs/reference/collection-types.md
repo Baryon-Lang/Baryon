@@ -196,7 +196,8 @@ The compiler follows the program's branches to know where a variable has been ch
 - Inside `if x is not None:`, and after `if x is None:` whose body ends in `return`, `raise`,
   `break` or `continue`, `x` is a `T`. `x != None` and `x == None` narrow as `is not` and `is`
   do, and `None` may stand on either side: `if None is not x:`. Once `x` is a `T`, `x is None`
-  still works, but `x == None` is a compile error, as on any value that cannot hold `None`.
+  still works, but `x == None` is a compile error, as on any value that cannot hold `None`, and
+  so is `case None:` in a `match` on it.
 - A list comprehension's filter checks the value it guards:
   `[x + 1.0 for x in xs if x is not None]`.
 - After an `if`, `x` is a `T` when every branch that carries on leaves it one, so
@@ -207,8 +208,9 @@ The compiler follows the program's branches to know where a variable has been ch
 - Assigning a `T` makes `x` a `T` until it is assigned `None` or another `T | None`. Assigning
   a variable that a check has narrowed, `x = y`, narrows `x` the same way.
 - A narrowed `x` cannot be an `InOut` argument whose parameter takes `T | None`: the function
-  may store `None` in it. Pass it where it is not narrowed, and check it after the call; any
-  `InOut` call leaves its argument unchecked again.
+  may store `None` in it. Pass it where it is not narrowed, and check it after the call. Passed
+  where the parameter takes the narrowed `T`, it stays a `T`, since the function can store only
+  a `T`: `if c is not None: c.bump()` keeps `c` a `T`.
 - In a `match`, the cases after `case None:` see a `T`, and so does the subject variable: a
   capture `case w:` is a `T`, and `case _:` may use `x` as one. A class pattern matches the `T`
   of a `Cat | None` before `case None:` too, as `case Cat() as c:`.

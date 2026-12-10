@@ -31,7 +31,11 @@ impl<'db> Body<'db> {
         }
         if let Some(&Definition::Local(binding)) = self.lowerer.definition(name) {
             self.captures.insert(binding, subject);
-            if let Some(case) = self.case {
+            // A name whose type is another, an error already reported, keeps no case of its
+            // own, so its other uses are not reported a second time.
+            if let Some(case) = self.case
+                && self.locals.get(&binding).is_none_or(|&held| held == ty)
+            {
                 self.capture_cases.push((binding, case));
             }
         }
@@ -97,17 +101,44 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Ends the borrow an earlier capture `name` of this `match`'s subject held, before a later
-    /// `case` binds the name again, as `case Cat(name=n):` then `case Dog(name=n):` does: the
-    /// new capture borrows afresh, so binding it changes nothing the old borrow protects
-    /// (roadmap 1.9.328).
+    /// Ends the borrow an earlier capture `name` held, before a capture binds the name again:
+    /// a later `case` of the same `match` (roadmap 1.9.328), a later `match` or a nested one
+    /// (1.9.338). The new capture borrows afresh and never writes through the old borrow, so
+    /// binding it changes nothing the old borrow protects; a use of the name outside every case
+    /// that captures it is refused on its own (1.9.329).
     pub(super) fn forget_capture(&mut self, name: NodeId) {
         let Some(&Definition::Local(binding)) = self.lowerer.definition(name) else {
             return;
         };
-        if self.subject.is_some() && self.captures.get(&binding) == self.subject.as_ref() {
-            self.captures.remove(&binding);
+        if self.captures.remove(&binding).is_some() {
+            self.nested_capture(name, binding);
         }
+    }
+
+    /// Reports a capture that binds again a name an enclosing `case` still holds as a borrowing
+    /// capture, as an inner `match` in that case would. Each capture names its part only inside
+    /// its own case, so after the inner `match` the outer case would read its own part, where
+    /// Python reads the inner one; giving the name the inner value there is not built yet.
+    fn nested_capture(&mut self, name: NodeId, binding: NodeId) {
+        let span = self.tree.span(name);
+        let enclosing = self.capture_cases.iter().any(|&(captured, case)| {
+            let case = self.tree.span(case);
+            captured == binding
+                && Some(case) != self.case.map(|own| self.tree.span(own))
+                && case.start() <= span.start()
+                && span.end() <= case.end()
+        });
+        if !enclosing {
+            return;
+        }
+        let text = self.tree.text(name, self.text);
+        let diagnostic = Diagnostic::error(format!(
+            "`{text}` is already a capture of the enclosing `case`; capturing it again in a \
+             nested `match` is not built yet"
+        ))
+        .with_primary(span, "captured again here")
+        .with_note("give the inner capture a name of its own");
+        self.lowerer.diagnostics.push(diagnostic);
     }
 
     /// Whether the place `node`, such as `self.mask`, is a read-only parameter or a part of

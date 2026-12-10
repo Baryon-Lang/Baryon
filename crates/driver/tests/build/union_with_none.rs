@@ -1,9 +1,10 @@
 //! Unions where `None` meets them, from the 0.4.0 pre-tag re-scan's pass 5: a union where its
 //! union with `None` is expected (roadmap 1.9.316), a member stored in a generic's `T | None`
 //! with `T` fixed to a union (1.9.314), `except (A, B) as e:` (1.9.315), `is None` on a value
-//! whose type is a type parameter (1.9.326), a union of 256 members and `None` (1.9.327) and a
-//! capture name bound again in a later `case` of a `match` on a union (1.9.328), and a copy
-//! capture stored in a variable of a wider type (1.9.330).
+//! whose type is a type parameter (1.9.326), a union of 256 members and `None` (1.9.327), a
+//! capture name bound again in a later `case` of a `match` on a union (1.9.328), a copy capture
+//! stored in a variable of a wider type (1.9.330) and a capture name bound again by a later
+//! `match` (1.9.338).
 
 use super::none_checks::run;
 
@@ -281,4 +282,39 @@ def main():
         (out.as_str(), err.as_str()),
         ("in 2.5\nafter 2.5 False\n", "")
     );
+}
+
+/// A capture name bound in one `match` and again in a later one reads each `match`'s own part
+/// (roadmap 1.9.338).
+#[test]
+fn a_capture_name_bound_by_two_matches_reads_each_part() {
+    let program = "\
+class Cat(Struct):
+    name: str
+
+
+class Dog(Struct):
+    name: str
+
+
+def two(v: Cat | Dog, w: Cat | Dog) -> str:
+    out = \"\"
+    match v:
+        case Cat(name=n):
+            out += \"cat \" + n
+        case Dog(name=n):
+            out += \"dog \" + n
+    match w:
+        case Cat(name=n):
+            out += \" cat \" + n
+        case Dog(name=n):
+            out += \" dog \" + n
+    return out
+
+
+def main():
+    print(two(Cat(\"tom\"), Dog(\"rex\")))
+";
+    let (out, err) = run("capture-two-matches", program).unwrap();
+    assert_eq!((out.as_str(), err.as_str()), ("cat tom dog rex\n", ""));
 }
