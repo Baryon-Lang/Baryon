@@ -9,6 +9,12 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `hyp0f1`, `hyp1f1` and `hyp2f1` took up to 5 seconds a call to give NaN at a subnormal
+  or huge argument, as `hyp1f1(0.5, -1.5, 1e20)`, and the orthogonal polynomials and
+  `sph_harm_y` never returned at the largest degrees, as `eval_legendre(2**63 - 1, 0.5)`; they
+  are NaN past degree 1e9, as `lpmv` is. A test now calls every scalar function of `special` at
+  extreme arguments under a time limit
+  ([Special functions](docs/reference/special-functions.md), roadmap 1.9.352).
 - Fixed: `pbdv` and `pbvv` never returned at a huge x, as `pbdv(0.0, 1.4e154)`; `pbdv` was NaN
   where it is 0, as `pbdv(160.0, 120.0)`; and `pbvv(3.0, 1e20)` was −∞ for +∞
   ([Parabolic cylinder functions](docs/reference/special-wave-functions.md), roadmap 1.9.332 to

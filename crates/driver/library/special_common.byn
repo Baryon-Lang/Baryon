@@ -147,6 +147,18 @@ def series_tail_parts(
     floor_size = limit * 1.0e-3
     n = start
     steps = 0.0
+    # The sum cannot settle until every factor has passed 0, and a factor of exactly 0 ends a
+    # polynomial. Where neither comes within `MOST_STEPS` steps, or the term is ∞ or NaN, which
+    # no later step brings back, the steps would all run and end in NaN: 1 to 5 seconds of them
+    # at a subnormal or huge parameter, as `hyp1f1(-1.5, 0.5, 5e-324)`, where x times a factor
+    # rounds to 0 and the drift below is 0/0. NaN at once instead (roadmap 1.9.352).
+    reach = start + MOST_STEPS
+    ends = _ends_before(p, count >= 1, start, reach) or _ends_before(q, count >= 2, start, reach)
+    late = bottom + reach <= 0.0 or (count >= 1 and p + reach <= 0.0)
+    late = late or (count >= 2 and q + reach <= 0.0)
+    late = late or (count < 2 and _never_below_one(p, count, bottom, x, start, reach))
+    if not ends and (late or isinf(value) or isnan(value)):
+        return nan, 0.0, inf, 0
     while steps < MOST_STEPS:
         first, first_error = _plus(p, n)
         second, second_error = _plus(q, n)
@@ -173,6 +185,8 @@ def series_tail_parts(
         slip = fma(value, ratio, -product) + error * ratio + product * drift
         value = product + slip
         error = slip - (value - product)
+        if not ends and (isinf(value) or isnan(value)):
+            return nan, 0.0, inf, 0
         settled = bottom + n > 0.0 and (count < 1 or p + n > 0.0)
         settled = settled and (count < 2 or q + n > 0.0)
         if abs(value) > 1.0e150:
@@ -205,6 +219,37 @@ def series_tail_parts(
     if steps >= MOST_STEPS:
         return nan, 0.0, inf, 0
     return total, low, spread, level
+
+
+def _never_below_one(p: f64, count: int, bottom: f64, x: f64, start: f64, reach: f64) -> bool:
+    """Whether the ratio of a ₀F₁ or ₁F₁ series, |x (p + n)| / ((`bottom` + n)(n + 1)), stays at
+    2 or more for every n from where its factors are past 0 to `reach`, so that the series
+    cannot settle within `MOST_STEPS` steps, as at x = 1e20. Once its factors are past 0 the
+    ratio rises at most once and then falls, as (p + n)/((b + n)(n + 1)) does, so its least
+    value over those n is at one end or the other."""
+    first = max(start, -bottom)
+    if count >= 1:
+        first = max(first, -p)
+    return _ratio_size(p, count, bottom, x, first) >= 2.0 and _ratio_size(
+        p, count, bottom, x, reach
+    ) >= 2.0
+
+
+def _ratio_size(p: f64, count: int, bottom: f64, x: f64, n: f64) -> f64:
+    """|x (p + n)| / ((`bottom` + n)(n + 1)) for a ₁F₁ series, |x| / ((`bottom` + n)(n + 1))
+    for a ₀F₁, ∞ where `bottom` + n is 0."""
+    top = abs(x)
+    if count >= 1:
+        top *= abs(p + n)
+    return top / abs((bottom + n) * (n + 1.0))
+
+
+def _ends_before(parameter: f64, used: bool, start: f64, reach: f64) -> bool:
+    """Whether `parameter` + n reaches exactly 0 for an n from `start` below `reach`, which ends
+    a series as a polynomial; `used` says whether the series has this parameter at all."""
+    if not used or parameter > -start or not is_integer(parameter):
+        return False
+    return -parameter < reach
 
 
 def series_tail(

@@ -118,11 +118,13 @@ Huge arguments return at once. A function whose method steps a recurrence once p
 argument gives NaN where that would take more than 2²⁴ steps: `hyp0f1`, `hyp1f1`, `hyp2f1` and
 `hyperu` with a parameter, or `hyp1f1` with x − b, past about 1.7e7, and the Mathieu functions with
 |q| past 2⁴⁶. SciPy gives NaN there too from about 1e12, and between the two it gives a value where
-Baryon gives NaN. `jv`, `yv`, `iv`, `kv` and their scaled forms at an order past 2²⁴ give the limit
-where the function has under- or overflowed, 0 or ±∞ as Debye's expansion says, where SciPy gives
-NaN, and NaN nearer the turning point. An infinite or zero shape makes the inverse distribution
-functions NaN, as in SciPy, except `chdtri` at the ends 0 and 1. `mathieu_even_coef` raises
-`ValueError` where SciPy's count of coefficients would pass 2²⁴; SciPy tries to allocate them.
+Baryon gives NaN. A series whose terms cannot start to fall within those steps, as `hyp1f1` at x =
+1e20, gives NaN at once. `jv`, `yv`, `iv`, `kv` and their scaled forms at an order past 2²⁴ give the
+limit where the function has under- or overflowed, 0 or ±∞ as Debye's expansion says, where SciPy
+gives NaN, and NaN nearer the turning point. An infinite or zero shape makes the inverse
+distribution functions NaN, as in SciPy, except `chdtri` at the ends 0 and 1. `mathieu_even_coef`
+raises `ValueError` where SciPy's count of coefficients would pass 2²⁴; SciPy tries to allocate
+them.
 
 `jvp`, `yvp`, `ivp` and `kvp` give ±∞ or NaN where the derivative is within 2ⁿ of the largest
 `f64` though it fits, since a term of their sum overflows first: from n = 180 at v = 1.5 and

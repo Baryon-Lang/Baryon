@@ -7,10 +7,17 @@ Each is its three-term recurrence in the degree, run upwards from degrees 0 and 
 classical polynomials on their intervals of orthogonality that recurrence is stable: its
 rounding errors stay a few ULP of the largest value it passes through.
 
+A degree past `MOST_DEGREE`, 1e9, gives NaN, as `lpmv` does: the recurrence takes a step per
+degree, about a second for each billion, and at the largest `int` it would run for centuries
+(roadmap 1.9.352).
+
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
 from math import cos, fmod, inf, isfinite, isinf, isnan, nan, pi, sin, sqrt
+
+
+MOST_DEGREE: Final = 1000000000  # 1e9: past this degree the recurrences give NaN
 
 
 def eval_legendre(n: int, x: f64) -> f64:
@@ -32,6 +39,8 @@ def eval_legendre(n: int, x: f64) -> f64:
         return 1.0
     if isinf(x):
         return _infinite(n, x)
+    if n > MOST_DEGREE:
+        return nan
     previous = 1.0
     current = x
     for k in range(1, n):
@@ -65,6 +74,8 @@ def eval_chebyt(n: int, x: f64) -> f64:
         n = -n
     if n == 0:
         return 1.0
+    if n > MOST_DEGREE:
+        return nan
     previous = 1.0
     current = x
     for _ in range(1, n):
@@ -97,6 +108,8 @@ def eval_chebyu(n: int, x: f64) -> f64:
     current = 2.0 * x
     if n == 0:
         return previous
+    if n > MOST_DEGREE:
+        return nan
     for _ in range(1, n):
         following = 2.0 * x * current - previous
         if isinf(following) and abs(x) > 1.0 and not isinf(x):
@@ -118,7 +131,7 @@ def eval_hermite(n: int, x: f64) -> f64:
     print(eval_hermite(3, 0.5))  # -5.0, which is 8x³ − 12x
     ```
     """
-    if n < 0:
+    if n < 0 or n > MOST_DEGREE:
         return nan
     if n == 0:
         return 1.0
@@ -151,7 +164,7 @@ def eval_hermitenorm(n: int, x: f64) -> f64:
     print(eval_hermitenorm(3, 0.5))  # -1.375, which is x³ − 3x
     ```
     """
-    if n < 0:
+    if n < 0 or n > MOST_DEGREE:
         return nan
     if n == 0:
         return 1.0
@@ -183,7 +196,7 @@ def eval_genlaguerre(n: int, alpha: f64, x: f64) -> f64:
         return nan
     if n < 0:
         return 0.0
-    if isnan(x):
+    if isnan(x) or n > MOST_DEGREE:
         return nan
     if n == 0:
         return 1.0
@@ -229,6 +242,8 @@ def eval_jacobi(n: int, alpha: f64, beta: f64, x: f64) -> f64:
         return 0.0
     if n == 0:
         return 1.0
+    if n > MOST_DEGREE:
+        return nan
     previous = 1.0
     current = (alpha + 1.0) + (alpha + beta + 2.0) * (x - 1.0) / 2.0
     ab = alpha + beta
@@ -269,6 +284,8 @@ def eval_gegenbauer(n: int, alpha: f64, x: f64) -> f64:
         return 0.0
     if n == 0:
         return 1.0
+    if n > MOST_DEGREE:
+        return nan
     half = alpha + 0.5
     near = n * (1.0 - abs(x)) * 0.5 <= 1.0
     if alpha < 0.0 and near and not (half <= 0.0 and fmod(half, 1.0) == 0.0):
@@ -389,6 +406,8 @@ def sph_harm_y(n: int, m: int, theta: f64, phi: f64) -> complex128:
     """
     if n < 0 or m > n or m < -n:
         return complex(0.0, 0.0)
+    if n > MOST_DEGREE:
+        return complex(nan, nan)
     order = m
     if order < 0:
         order = -order
