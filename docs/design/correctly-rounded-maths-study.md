@@ -168,6 +168,11 @@ Galactic, was small in every pipeline.
 
 ## Questions for the chief designer
 
+The chief designer answered all three on 2026-12-10, each with the recommended option (cards
+160 to 162): correctly rounded by default on every platform (row 1.13.25); validation bit for
+bit against references re-recorded with correctly rounded maths (row 3.31.3); vectorised
+functions when a benchmark shows the need (row 1.13.26). The questions stay below as asked.
+
 1. **Should Baryon's mathematics functions be correctly rounded by default?**
    - **Yes, by default, on every platform** (recommended). Why I recommend: the same bits on
      every processor and operating system, measured at about the same speed for ERFA and 1.35
