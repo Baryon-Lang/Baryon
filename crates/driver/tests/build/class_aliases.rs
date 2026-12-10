@@ -12,7 +12,7 @@ use super::{BARYON, build_runtime, package, stderr};
 use std::process::Command;
 
 /// The classes, and their aliases, in a module of their own.
-const SHAPES: &str = r#"
+const SHAPES: &str = r"
 class Point(Struct):
     x: f64
     name: str
@@ -31,13 +31,13 @@ P = Point
 Same = Big
 Shade = Color
 Q = P
-"#;
+";
 
 /// An error type to catch through its module.
-const ERRS: &str = r#"
+const ERRS: &str = r"
 class Oops(Exception):
     text: str
-"#;
+";
 
 /// Every route an alias of a class takes: constructor, alias of an alias, class pattern,
 /// enum member, `Raises`, `raise`, a tuple `except` naming the class and its alias, and an
