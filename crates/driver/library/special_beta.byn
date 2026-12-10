@@ -5,8 +5,9 @@ overflow nor lose digits to cancellation.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, floor, fmod, inf, isinf, isnan, log, log1p, nan, pi, pow
-from special_common import HALF_LOG_TWO_PI, LARGEST_GAMMA, is_integer, is_odd, sinpi
+from math import exp, f64x2, fabs, floor, fmod, inf, isinf, isnan, log, log1p, nan, pi, pow
+from special_common import HALF_LOG_TWO_PI, LARGEST_GAMMA, TWO_TO_600, TWO_TO_MINUS_600, is_integer
+from special_common import is_odd, sinpi, times_power_of_two
 from special_gamma import stirling, gamma, gammasgn, rgamma, gammaln, psi
 
 _SMALLEST_NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
@@ -18,6 +19,14 @@ def rounding(a: f64, b: f64, total: f64) -> f64:
     f′(total) times it, so that the sum's rounding does not cost them ψ(total) · total ULP."""
     rounded_b = total - a
     return (a - (total - rounded_b)) + (b - rounded_b)
+
+
+def shift(x: f64, lost: f64) -> f64:
+    """ψ(x) δ, the first-order change in log Γ when its argument `x` gains the rounding error
+    δ = `lost`, and 0 when nothing was lost, so a pole of ψ does not turn 0 into NaN."""
+    if lost == 0.0:
+        return 0.0
+    return psi(x) * lost
 
 
 def sinpi_of_sum(a: f64, b: f64) -> f64:
@@ -180,6 +189,33 @@ def _gammaln_of_sum(a: f64, b: f64) -> f64:
     return gammaln(total) + psi(total) * lost
 
 
+def _whole_steps(z: f64, m: f64) -> f64:
+    """(z)ₘ for z and z + m from 10 up and |m| from 1 to 1,000: (z)_f, f the fraction of m,
+    times the |w| factors z + f + k, w its whole part, multiplied (or divided, for m below 0)
+    in double-double under a power of 2. Stirling's series alone costs ULP in proportion to
+    |m log(1 + m/z)|, 101 ULP at `poch(12.0, 85.0)` (roadmap 1.9.365)."""
+    whole = m - fmod(m, 1.0)
+    part = m - whole
+    start = f64x2.of(z).add(f64x2.of(part))
+    product = f64x2.of(1.0)
+    power = 0
+    for k in range(int(fabs(whole))):
+        if whole > 0.0:
+            product = product.mul(start.add(f64x2.of(float(k))))
+        else:
+            product = product.div(start.sub(f64x2.of(float(k + 1))))
+        if fabs(product.hi) > TWO_TO_600:
+            product = product.mul(f64x2.of(TWO_TO_MINUS_600))
+            power += 600
+        elif fabs(product.hi) < TWO_TO_MINUS_600:
+            product = product.mul(f64x2.of(TWO_TO_600))
+            power -= 600
+    first = 1.0
+    if part != 0.0:
+        first = poch(z, part)
+    return times_power_of_two(product.hi * first, power)
+
+
 def poch(z: f64, m: f64) -> f64:
     """The Pochhammer symbol, the rising factorial (z)ₘ = Γ(z + m) / Γ(z), as
     `scipy.special.poch`: z (z + 1) ⋯ (z + m − 1) for a whole number `m`.
@@ -199,7 +235,7 @@ def poch(z: f64, m: f64) -> f64:
         return nan
     if m == 0.0:
         return 1.0
-    if is_integer(m) and abs(m) <= 64.0:
+    if is_integer(m) and abs(m) <= 64.0 and not (z >= 10.0 and z + m >= 10.0):
         count = floor(abs(m))
         product = 1.0
         if m > 0.0:
@@ -230,6 +266,8 @@ def poch(z: f64, m: f64) -> f64:
         if is_odd(m):
             return -value
         return value
+    if z >= 10.0 and z + m >= 10.0 and fabs(m) >= 1.0 and fabs(m) <= 1000.0:
+        return _whole_steps(z, m)
     if z >= 10.0 and z + m >= 10.0:
         growth = log1p(m / z)
         rest = (z + m - 0.5) * growth - m + stirling(z + m) - stirling(z)

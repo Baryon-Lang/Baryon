@@ -19,6 +19,7 @@ from special_gamma import gamma, gammasgn
 _EPSILON: Final = 1.0e-17  # where the series stops
 _CANCEL: Final = 4.0  # the series is kept where its terms sum to at most this over its value
 _TERMS: Final = 3000  # the most terms the series takes
+_SMALLEST_NORMAL: Final = 2.2250738585072014e-308  # below this J has lost digits or underflowed
 
 
 def _settled(b: f64, x: f64, k: int) -> bool:
@@ -93,6 +94,27 @@ def _bessel(b: f64, x: f64) -> f64:
     return product
 
 
+def _downward(b: f64, x: f64) -> f64:
+    """₀F₁(; b; x) for b above 0 and x below 0 where J_{b−1}(2√|x|) is past the smallest `f64`
+    though the product with Γ(b) (√|x|)^{1−b} is not, as `hyp0f1(1000.0, -2.4e4)`, 2.8e-11, which
+    the Bessel form gave as 0 (roadmap 1.9.361). The series at b′ = b + n just past |x|, where
+    its terms barely cancel, then Gauss's contiguous relation going down,
+    ₀F₁(; c − 1; x) = ₀F₁(; c; x) + x/(c(c − 1)) ₀F₁(; c + 1; x): ₀F₁ is the minimal solution as c
+    grows, so the recurrence is stable that way, as Miller's is for J."""
+    steps = max(int(floor(-x - b)) + 2, 1)
+    if steps > MOST_STEPS:
+        return nan
+    above = _series(b + (steps + 1), x)[0]
+    here = _series(b + steps, x)[0]
+    for k in range(steps):
+        # Each level is b plus a whole number, so the last one is b itself, not a rounded sum.
+        level = b + (steps - k)
+        below = here + x / (level * (level - 1.0)) * above
+        above = here
+        here = below
+    return here
+
+
 def hyp0f1(b: f64, x: f64) -> f64:
     """The confluent hypergeometric limit function ₀F₁(; b; x), as `scipy.special.hyp0f1` for
     real arguments: the solution of x w″ + b w′ − w = 0 that is 1 at x = 0.
@@ -131,6 +153,8 @@ def hyp0f1(b: f64, x: f64) -> f64:
         step = x / (b * (b + 1.0))
         return hyp0f1(b + 1.0, x) + step * hyp0f1(b + 2.0, x)
     value = _bessel(b, x)
+    if x < 0.0 and b > 0.0 and fabs(value) < _SMALLEST_NORMAL:
+        value = _downward(b, x)
     if isnan(value) and not isnan(total):
         return total
     return value

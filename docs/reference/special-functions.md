@@ -33,7 +33,10 @@ Each function is tested against values computed with mpmath to 50 digits, at a f
 arguments spread over its range, about 32,500 in all
 ([the fixtures](../../crates/driver/tests/fixtures/special/README.md)).
 The error is counted in units in the last place (ULP): the gap between adjacent `f64` values at
-the true result. One ULP is a relative error of about 1.1e-16 to 2.2e-16.
+the true result. One ULP is a relative error of about 1.1e-16 to 2.2e-16. The tolerances hold
+inside each function's stated range of orders and arguments, which
+[Where the special functions are accurate](special-ranges.md) lists with what each gives
+outside it.
 
 | Function | Tested to | Worst seen | SciPy 1.18's worst at the same arguments |
 | --- | --- | --- | --- |
@@ -77,7 +80,7 @@ the true result. One ULP is a relative error of about 1.1e-16 to 2.2e-16.
 | `owens_t` | The same | 34 ULP at a result of 5e-24 | 1 ULP |
 | `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr` | 8 ULP | 2 ULP | 1 ULP |
 | `kl_div` | 8 ULP | 3 ULP | 8.8 billion ULP at `kl_div(0.6515198, 0.6515264)`, where x − y cancels |
-| `binom`, `comb` | 8 ULP plus 2 for each unit of the result's logarithm | 18 ULP at a result of 5e160 | 8,523 ULP |
+| `binom`, `comb` | 8 ULP plus 3 for each unit of the result's logarithm | 1,025 ULP at a result of 2e-211 | No correct digit next to a pole of Γ(n − k + 1) past n − k = −170, 33% off at `binom(-151.5685010340399, 112.43149896596013)`; NaN at many arguments |
 | `perm`, `factorial` | 8 ULP | 4 ULP | 7 ULP |
 | `ellipk`, `ellipkm1`, `ellipe` | 8 ULP | 2 ULP | 2 ULP |
 | `ellipkinc`, `ellipeinc` | 8 ULP | 4 ULP | 4 ULP |
@@ -140,6 +143,7 @@ and the result is that number's: `poch(0.5, -1e19)` is ∞, `struve(-1e19, -1.5)
 | [Gamma, error and distribution functions](special-gamma-functions.md) | The gamma family, the error functions, incomplete gamma and beta functions, distribution functions |
 | [Bessel, Airy, Kelvin and Struve functions](special-bessel-functions.md) | Bessel functions of whole and real order and of complex argument, Airy, Kelvin and Struve functions |
 | [Hypergeometric and wave functions](special-wave-functions.md) | Hypergeometric, parabolic cylinder, Mathieu and spheroidal wave functions |
+| [Where the special functions are accurate](special-ranges.md) | Each function's stated range of orders, degrees and arguments, and what it gives outside |
 | [Helpers, integrals, elliptic functions and polynomials](special-integrals-and-polynomials.md) | Everyday helpers, exponential integrals, zeta, the dilogarithm, Lambert W, elliptic integrals and functions, orthogonal polynomials, Gauss quadrature |
 
 ## Files under `special`
@@ -180,7 +184,8 @@ for those working on the library. A panic inside a function names the file it is
 | `special_distributions` | `bdtr`, `bdtrc`, `bdtri`, `nbdtr`, `nbdtrc`, `nbdtri`, `pdtr`, `pdtrc`, `pdtri`, `chdtr`, `chdtrc`, `chdtri`, `fdtr`, `fdtrc`, `fdtri`, `gdtr`, `gdtrc`, `stdtr` and `stdtrit` |
 | `special_kolmogorov` | `kolmogorov`, `kolmogi`, `smirnov`, `smirnovi` and `owens_t` |
 | `special_loggamma` | `loggamma`, of a real and of a complex argument |
-| `special_helpers` | `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div`, `binom`, `comb`, `perm`, `logsumexp` and `softmax` |
+| `special_helpers` | `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div`, `comb`, `perm`, `logsumexp` and `softmax` |
+| `special_binom` | `binom` |
 | `special_integrals` | `exp1`, `expi`, `expn`, `sici`, `shichi` and `fresnel` |
 | `special_zeta` | `zeta`, `zetac` and `spence` |
 | `special_lambertw` | `lambertw` |
