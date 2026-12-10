@@ -187,6 +187,7 @@ mod special_rescan_pass2b;
 mod special_rescan_pass3;
 mod special_rescan_pass3b;
 mod special_rescan_pass3c;
+mod special_rescan_pass4;
 mod special_sweep;
 mod special_waves;
 mod spectral;

@@ -15,8 +15,7 @@ EULER: Final = 0.5772156649015329  # Euler's constant γ
 MOST_STEPS: Final = 16777216.0  # 2^24: a longer recurrence gives NaN, as it would take too long
 TWO_TO_600: Final = 4.149515568880993e180  # 2^600, a step that scales a sum exactly
 TWO_TO_MINUS_600: Final = 2.409919865102884e-181  # 2^-600, its inverse, also exact
-_LOG_TWO_HIGH: Final = 0.6931471803691238  # log 2's leading 32 bits
-_LOG_TWO_LOW: Final = 1.9082149292705877e-10  # the rest of log 2
+_LOG_TWO_REST: Final = 2.3190468138462996e-17  # log 2 minus `_LOG_TWO`
 _SCALED_CLEAN: Final = 1.0e10  # how much a series carried under a power of 2 may cancel
 
 
@@ -295,14 +294,18 @@ def times_power_of_two(value: f64, power: int) -> f64:
 
 def exp_minus(x: f64) -> tuple[f64, int]:
     """e⁻ˣ for x of 0 or more as a fraction in (½, 1] and a power of 2, e⁻ˣ = fraction · 2^power,
-    which holds where e⁻ˣ itself underflows, from x = 745 (roadmap 1.9.285). log 2 is split in
-    two, its leading 32 bits times a power below 2²⁰ exact, so the split costs about an ULP.
-    Past x = 1e6, ∞ included, it is ½ · 2^−1,442,696: below any `f64` times any power of 2 a
-    caller carries, and an int, where e⁻ˣ's own power would not fit in one or would be ∞. A NaN
-    x gives a NaN fraction, so no int is formed from it."""
+    which holds where e⁻ˣ itself underflows, from x = 745 (roadmap 1.9.285). The power is
+    −x/log 2 rounded toward 0; its product with log 2, carried as an `f64` and the rest, is
+    formed exactly with `fma`, and x minus it is exact as the two are within a factor of 2, so
+    the fraction keeps its digits at any power an `f64` holds exactly, to x of 3e15 (roadmap
+    1.9.318). Past that, ∞ included, the fraction is ½ and the power −2⁶¹, below any `f64` times
+    any power of 2 a caller carries. A NaN x gives a NaN fraction, so no int is formed from it."""
     if isnan(x):
         return nan, 0
-    if x > 1e6:
-        return 0.5, -1442696
-    power = -int(x / (_LOG_TWO_HIGH + _LOG_TWO_LOW))
-    return exp((-x - power * _LOG_TWO_HIGH) - power * _LOG_TWO_LOW), power
+    if x > 3e15:
+        return 0.5, -2305843009213693952
+    power = -int(x / _LOG_TWO)
+    times = float(power)
+    head = times * _LOG_TWO
+    error = fma(times, _LOG_TWO, -head)
+    return exp(((-x - head) - error) - times * _LOG_TWO_REST), power

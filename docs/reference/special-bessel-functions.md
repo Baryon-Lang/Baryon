@@ -137,6 +137,8 @@ formed afresh rather than carried down by steps of 1/x, and 1/Γ(v + 1) is taken
 
 The orders recorded in the tests reach 250, and the arguments 1e8. A larger order works, at a
 cost of about v + x steps; above about 170 the power series gives way to the recurrence.
+Past x = 1e6 at an order near 1.5e6, `kv` and the functions built on it keep about ten digits,
+5e-11 off at worst, a current limit.
 
 ### At the ends
 
