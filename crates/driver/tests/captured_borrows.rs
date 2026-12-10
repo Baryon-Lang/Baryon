@@ -1,0 +1,107 @@
+//! Captures that borrow their part of a `match` subject in place (decision 0032), where the
+//! subject is itself a borrow other than a read-only parameter: a loop variable that borrows
+//! its element, or another capture (roadmap 1.9.357, issue #1097, found by the pre-tag
+//! re-scan as S31). Lowering named such a capture in place but the checker did not know it
+//! borrowed, so moving it freed the caller's memory twice. The checker now decides, and
+//! lowering reads its decision. A capture bound to a variable of a wider type is refused when
+//! read after its `match` too (1.9.358, S30).
+
+use driver::Session;
+
+/// Checks `main.byn` and returns every diagnostic, rendered and joined by blank lines. An empty
+/// string means the program is clean. The program's first newline is dropped.
+fn check_one(text: &str) -> String {
+    let mut session = Session::new();
+    if let Err(error) = session.add_file("main.byn", text.strip_prefix('\n').unwrap_or(text)) {
+        return error.to_string();
+    }
+    session
+        .check()
+        .iter()
+        .map(|diagnostic| diagnostics::render(diagnostic, &session).to_string())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// A capture of a loop variable's part and a capture of a capture's part borrow, so moving
+/// either is refused.
+#[test]
+fn a_capture_of_a_loop_variable_or_a_capture_cannot_be_moved() {
+    let program = r"
+class Cat(Struct):
+    name: str
+
+
+class Box(Struct):
+    pet: Cat
+
+
+def keep(text: Owned[str]) -> i64:
+    return len(text)
+
+
+def names(cats: list[Cat]) -> list[str]:
+    found: list[str] = []
+    for cat in cats:
+        match cat:
+            case Cat(name=n):
+                found.append(n)
+    return found
+
+
+def tell(box: Box) -> i64:
+    match box:
+        case Box(pet=pet):
+            match pet:
+                case Cat(name=n):
+                    return keep(n)
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `n` borrows part of `cat`, so it cannot be moved
+  --> main.byn:18:30
+   |
+18 |                 found.append(n)
+   |                              ^ moved here
+   = note: a capture borrows from a borrowed subject (decision 0032); work on a copy: `n.copy()`
+
+error: `n` borrows part of `pet`, so it cannot be moved
+  --> main.byn:27:33
+   |
+27 |                     return keep(n)
+   |                                 ^ moved here
+   = note: a capture borrows from a borrowed subject (decision 0032); work on a copy: `n.copy()`"
+    );
+}
+
+/// A borrowing capture bound to a variable of a wider type is not stored in it, so the
+/// variable is refused outside the capture's case, as it is for a variable of the capture's
+/// own type; before, the read after the `match` read `None` as a `Cat`.
+#[test]
+fn a_capture_into_a_wider_variable_is_used_only_in_its_case() {
+    let program = r"
+class Cat(Struct):
+    name: str
+
+
+def latest(seen: Cat) -> None:
+    last: Cat | None = None
+    match seen:
+        case last:
+            print(last.name)
+    print(last)
+";
+    let errors = check_one(program);
+    let reported: Vec<&str> = errors
+        .lines()
+        .filter(|line| line.starts_with("error:"))
+        .collect();
+    assert_eq!(
+        reported,
+        [
+            "error: `last` is a capture that borrows part of its `match` subject; using it \
+             outside its `case` is not built yet"
+        ]
+    );
+}

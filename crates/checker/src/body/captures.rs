@@ -8,35 +8,47 @@
 //! error: `m` borrows part of `self.mask`, so it cannot be moved
 //! ```
 //!
-//! Version 0 builds such a capture when the subject is a read-only parameter or a part of one,
-//! such as `self.mask`. A capture of a part that is not a copy type from any other subject is
-//! reported by lowering as not built yet (roadmap 1.9.50).
+//! Version 0 builds such a capture when the subject is itself borrowed: a read-only parameter
+//! or a part of one, such as `self.mask`, a loop variable that borrows its element, or another
+//! borrowing capture (roadmap 1.9.357). The checker records each one in the typed body and
+//! lowering reads that record. A capture of a part that is not a copy type from any other
+//! subject is reported by lowering as not built yet (roadmap 1.9.50).
 
-use super::Body;
+use super::{Body, relations};
 use database::Definition;
 use diagnostics::Diagnostic;
 use std::collections::BTreeMap;
 use syntax::{NodeId, SyntaxKind};
-use types::{Mode, Type};
+use types::{Key, Mode, Type};
 
 impl<'db> Body<'db> {
     /// Records the capture `name`, of type `ty`, as a borrow of the `match` subject when `ty`
-    /// is not a copy type and the subject is part of a read-only parameter.
+    /// is not a copy type and the subject is itself borrowed (`borrowed_subject`). The decision
+    /// goes into the typed body, where lowering reads it to name the part in place, so the
+    /// checker and lowering cannot disagree about which captures borrow (roadmap 1.9.357).
     pub(super) fn borrowing_capture(&mut self, name: NodeId, ty: Type<'db>) {
         let Some(subject) = self.subject else {
             return;
         };
-        if !self.moves(ty) || !self.borrows_parameter(subject) {
+        if !self.moves(ty) || !self.borrowed_subject(subject) {
             return;
         }
         if let Some(&Definition::Local(binding)) = self.lowerer.definition(name) {
+            self.typed.borrowing_captures.insert(Key(name));
             self.captures.insert(binding, subject);
-            // A name whose type is another, an error already reported, keeps no case of its
-            // own, so its other uses are not reported a second time.
-            if let Some(case) = self.case
-                && self.locals.get(&binding).is_none_or(|&held| held == ty)
-            {
+            // The case is kept whatever the variable's type, so a read after the `match` of a
+            // capture into a wider variable, `last: Cat | None`, is refused (roadmap 1.9.358).
+            // A name that holds another type is an error already reported where it is bound,
+            // so its uses are not reported again (1.9.354).
+            if let Some(case) = self.case {
                 self.capture_cases.push((binding, case));
+            }
+            if self
+                .locals
+                .get(&binding)
+                .is_some_and(|&held| !relations::compatible(self.db, held, ty))
+            {
+                self.mistyped_captures.insert(binding);
             }
         }
     }
@@ -66,6 +78,9 @@ impl<'db> Body<'db> {
             let Some(&Definition::Local(binding)) = self.lowerer.definition(node) else {
                 continue;
             };
+            if self.mistyped_captures.contains(&binding) {
+                continue;
+            }
             let mut cases = self
                 .capture_cases
                 .iter()
@@ -141,15 +156,21 @@ impl<'db> Body<'db> {
         self.lowerer.diagnostics.push(diagnostic);
     }
 
-    /// Whether the place `node`, such as `self.mask`, is a read-only parameter or a part of
-    /// one.
-    pub(super) fn borrows_parameter(&self, node: NodeId) -> bool {
+    /// Whether the place `node` is itself borrowed, so that a capture of a part of it that is
+    /// not a copy type borrows that part: a read-only parameter or a part of one, such as
+    /// `self.mask`, a loop variable that borrows its element, or a capture that borrows, or a
+    /// part of either (roadmap 1.9.357). Lowering names each of these in place.
+    pub(super) fn borrowed_subject(&self, node: NodeId) -> bool {
         let root = self.place_root(node);
-        let binding = root.and_then(|root| match self.lowerer.definition(root) {
+        let Some(binding) = root.and_then(|root| match self.lowerer.definition(root) {
             Some(&Definition::Local(binding)) => Some(binding),
             _ => None,
-        });
-        binding.is_some_and(|binding| self.modes.get(&binding) == Some(&Mode::Borrow))
+        }) else {
+            return false;
+        };
+        self.modes.get(&binding) == Some(&Mode::Borrow)
+            || self.loop_borrows_element(binding)
+            || self.captures.contains_key(&binding)
     }
 
     /// Reports the place `node` being changed or moved, as `verb` says, when it is a capture

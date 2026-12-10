@@ -17,6 +17,7 @@
 
 use crate::builder::Builder;
 use database::Definition;
+use diagnostics::Diagnostic;
 use mir::{BinaryOperator, BlockId, LocalKind, Operand, Place, Projection, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::Mode;
@@ -270,17 +271,28 @@ impl<'db> Builder<'db> {
             (place, ty)
         };
         if !self.is_copy(wanted) {
-            // A part of a read-only parameter is borrowed in place, as a loop variable borrows
-            // its element (decision 0032, roadmap 1.9.50): the parameter's owner frees it.
-            let borrowed = matches!(
+            // The checker decides which captures borrow their part in place (decision 0032,
+            // roadmap 1.9.357) and refuses moving or changing them; the subject's owner frees
+            // the part. A part of a read-only parameter the checker did not record would be
+            // moved out of memory the caller frees, so the build stops instead.
+            let parameter = matches!(
                 self.body.locals[place.local.index()].kind,
                 LocalKind::Parameter {
                     mode: Mode::Borrow,
                     ..
                 }
             );
-            if !borrowed {
-                self.unsupported(name, "moving a captured value out of its subject");
+            if !self.typed.borrows_in_place(name) {
+                if parameter {
+                    let diagnostic = Diagnostic::error(
+                        "the checker did not record this capture as a borrow of a read-only \
+                         parameter, which is a bug in baryon",
+                    )
+                    .with_primary(self.tree.span(name), "borrowed in place here");
+                    self.report(vec![diagnostic]);
+                } else {
+                    self.unsupported(name, "moving a captured value out of its subject");
+                }
                 return false;
             }
             if let Some(&Definition::Local(binding)) = self.definition(name) {

@@ -123,6 +123,14 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: `except (Big, Big) as e:` catches `Big` once, so `e` can be read; an `InOut`
   argument whose variable has type `None` is refused as not built yet, where the build
   stopped in clang ([Errors](docs/reference/errors.md), roadmap 1.9.351).
+- Fixed: a `match` capture whose subject is a loop variable that borrows its element, or
+  another capture, borrows its part, so moving or changing it is refused; it was moved, which
+  freed the caller's memory twice. The checker now decides which captures borrow and lowering
+  reads that decision ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.357).
+- Fixed: a borrowing capture bound to a variable of a wider type, `last: Cat | None`, is
+  refused outside its case; a read after the `match` read `None` as a `Cat`, and a capture
+  name with two types is reported once
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.358 and 1.9.354).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).
