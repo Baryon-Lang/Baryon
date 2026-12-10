@@ -13,8 +13,10 @@
 //! one-character `str` that borrows the string's own bytes, so the loop is linear in the length.
 
 use crate::builder::Builder;
+use crate::frames::erase;
 use crate::loops::Pass;
 use database::Definition;
+use diagnostics::Diagnostic;
 use mir::{
     Argument, BinaryOperator, BlockId, Builtin, Constant, Local, Operand, Place, Projection,
     Rvalue, TerminatorKind,
@@ -286,9 +288,10 @@ impl<'db> Builder<'db> {
         }
         match (self.tree.kind(target), ty.kind(self.db)) {
             (SyntaxKind::Name, _) => {
-                if let Some(&Definition::Local(binding)) = self.definition(target) {
-                    self.aliases.insert(binding, (place, ty));
-                }
+                let wanted = self
+                    .target_variable(target)
+                    .map_or(ty, |variable| self.local_type(variable));
+                self.alias(target, place, ty, wanted);
             }
             (SyntaxKind::Tuple, TypeKind::Tuple(items)) => {
                 let parts: Vec<NodeId> = self.tree.children_with(target, Role::Item).collect();
@@ -299,5 +302,39 @@ impl<'db> Builder<'db> {
             }
             _ => self.unsupported(target, "this loop target"),
         }
+    }
+
+    /// Makes the name `name` borrow the value at `place`, of type `held`, in place: each read of
+    /// it reads that place. A name whose variable has a wider type `wanted`, such as `who:
+    /// Cat | Dog` given a `Cat` element or capture, borrows a wrapper instead: a temporary of
+    /// the wider type that holds the value, as a read-only argument does (roadmap 1.9.367). The
+    /// wrapper is never dropped, since the value's owner frees it. Only a value that converts
+    /// to `wanted` is wrapped; a name aliased as a type its place does not have would read the
+    /// wrong layout, so lowering reports it as a bug instead.
+    pub(crate) fn alias(&mut self, name: NodeId, place: Place, held: Type<'db>, wanted: Type<'db>) {
+        let Some(&Definition::Local(binding)) = self.definition(name) else {
+            return;
+        };
+        let (place, ty) = if erase(self.db, held) == erase(self.db, wanted) {
+            (place, held)
+        } else if self.without_none(wanted) == Some(held) {
+            // A union read as the same union with `None` is the same value (roadmap 1.9.305):
+            // `None` is the last member, so the others keep their tags and sizes.
+            (place, wanted)
+        } else if self.converts(held, wanted) {
+            let wrapper = self.temporary(wanted, name);
+            let value = self.coerce(Operand::Copy(place), held, wanted);
+            self.assign(Place::from(wrapper), value, name);
+            (Place::from(wrapper), wanted)
+        } else {
+            let diagnostic = Diagnostic::error(format!(
+                "a borrowed value of type `{}` would be read as `{}`, which is a bug in baryon",
+                held.display(self.db),
+                wanted.display(self.db)
+            ))
+            .with_primary(self.tree.span(name), "borrowed in place here");
+            return self.report(vec![diagnostic]);
+        };
+        self.aliases.insert(binding, (place, ty));
     }
 }

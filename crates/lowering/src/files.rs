@@ -16,6 +16,7 @@
 
 use crate::builder::Builder;
 use crate::loops::Pass;
+use crate::managers::Exit;
 use mir::{
     Argument, BinaryOperator, Builtin, Callee, Constant, ConstantValue, FileMethod, Operand, Place,
     Rvalue, StatementKind, TerminatorKind,
@@ -83,8 +84,10 @@ impl<'db> Builder<'db> {
         self.file_call(method, passed, place, node);
     }
 
-    /// `with value as name:` and its body, the file closed where the body falls through; a
-    /// `NetCDF` `Dataset` is bound and left as it is, since its file is closed after each call.
+    /// `with value as name:` and its body, the file closed on every way out of the body: where
+    /// it falls through, and before `return`, `break`, `continue` or an error leaves it, as a
+    /// context manager's `__exit__` is called (roadmap 1.9.369). A `NetCDF` `Dataset` is bound
+    /// and left as it is, since its file is closed after each call.
     pub(crate) fn with_file(&mut self, statement: NodeId, item: NodeId) {
         let (Some(value), Some(target)) = (
             self.tree.child(item, Role::Value),
@@ -103,14 +106,17 @@ impl<'db> Builder<'db> {
         self.enter();
         self.store(target, value);
         self.leave(statement);
-        self.block(statement, Role::Body);
-        if self.is_dead() || !is_file {
-            return;
+        if !is_file {
+            return self.block(statement, Role::Body);
         }
-        let none = Type::new(self.db, TypeKind::None);
-        let closed = self.temporary(none, statement);
-        let arguments = vec![Argument::Owned(Operand::Move(Place::from(file)))];
-        self.file_call(FileMethod::Close, arguments, Place::from(closed), statement);
+        let exit = Exit::close(file, self.loops.len(), self.handlers.len(), statement);
+        self.exits.push(exit);
+        self.block(statement, Role::Body);
+        if let Some(exit) = self.exits.pop()
+            && !self.is_dead()
+        {
+            self.exit_call(&exit);
+        }
     }
 
     /// `for target in file: body`, or a comprehension's clause over a file. Each pass reads

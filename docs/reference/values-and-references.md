@@ -447,9 +447,9 @@ same, because the loop frees the temporary when it ends: in `for word in words(3
 
 The borrow ends with the loop. In Python, `name` still holds the last element after
 `for name in names:`; here a variable that borrowed a non-copy element holds nothing after its
-loop, so reading it before assigning it again is an error. Assigning it a new value is fine, and
-so is a loop variable of a copy type, such as `f64`, which keeps the last value as in Python. To
-keep an element, copy it inside the loop:
+loop, or in a handler an error out of it reached, so reading it there before assigning it is
+an error. Assigning it a new value is fine, and so is a loop variable of a copy type, such as
+`f64`, which keeps the last value as in Python. To keep an element, copy it inside the loop:
 
 ```text
 error: `name` is read after its loop ended
