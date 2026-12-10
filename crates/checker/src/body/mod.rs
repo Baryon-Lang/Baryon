@@ -173,6 +173,7 @@ pub(crate) fn check<'db>(
         captures: BTreeMap::new(),
         case: None,
         capture_cases: Vec::new(),
+        mistyped_captures: BTreeSet::new(),
         loops: Vec::new(),
         loop_ends: BTreeSet::new(),
         held: Vec::new(),
@@ -274,6 +275,9 @@ struct Body<'db> {
     /// Each borrowing capture's `Name` binding with a `case` it is bound in; the name is used
     /// only inside those cases (the `captures` module).
     capture_cases: Vec<(NodeId, NodeId)>,
+    /// The borrowing captures whose name already holds a value of another type, an error
+    /// reported where it is bound; their uses are not reported again (the `captures` module).
+    mistyped_captures: BTreeSet<NodeId>,
     /// The enclosing `for` loops over collections, innermost last (the `loops` module).
     loops: Vec<loops::Loop>,
     /// The loop targets that ended a borrow: a loop variable that borrows an element is

@@ -341,10 +341,11 @@ error: `n` is already a capture of the enclosing `case`; capturing it again in a
 }
 
 /// A capture whose name already has another type gets that one error, not a second one about
-/// the name being used outside the case of the capture that failed (roadmap 1.9.339).
+/// the name being used outside the case of the capture that failed (roadmap 1.9.339): a copy
+/// field first, and, for `as` names and fields that are not copy types, also (1.9.354).
 #[test]
 fn a_capture_of_another_type_is_reported_once() {
-    let program = r"
+    let program = r#"
 class Cat(Struct):
     lives: i64
 
@@ -359,7 +360,28 @@ def count(v: Cat | Dog) -> i64:
             return n
         case Dog(name=n):
             return len(n)
-";
+
+
+def with_as(v: Cat | Dog) -> str:
+    match v:
+        case Cat() as d:
+            return "cat"
+        case Dog() as d:
+            return "dog"
+
+
+class Hen(Struct):
+    name: str
+    eggs: list[i64]
+
+
+def with_fields(v: Hen | Dog) -> i64:
+    match v:
+        case Hen(eggs=e):
+            return len(e)
+        case Dog(name=e):
+            return len(e)
+"#;
     let errors = check_one(program);
     let reported: Vec<&str> = errors
         .lines()
@@ -367,6 +389,10 @@ def count(v: Cat | Dog) -> i64:
         .collect();
     assert_eq!(
         reported,
-        ["error: `n` has type `i64`, so it cannot hold `str`"]
+        [
+            "error: `n` has type `i64`, so it cannot hold `str`",
+            "error: `d` has type `Cat`, so it cannot hold `Dog`",
+            "error: `e` has type `list[i64]`, so it cannot hold `str`",
+        ]
     );
 }
