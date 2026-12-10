@@ -10,6 +10,7 @@
 //! are all `f64` or `int`, and whose result is neither an array nor complex, is called with each
 //! parameter in turn set to every extreme value below, and the others set to ordinary values.
 
+use super::special_sweep::matches;
 use super::{baryon_build, package, stderr};
 use std::fmt::Write as _;
 use std::io::{self, BufRead, BufReader};
@@ -244,4 +245,69 @@ fn every_scalar_special_function_returns_at_extreme_arguments() -> io::Result<()
     assert!(ran.status.success(), "{call:?} failed: {}", stderr(&ran));
     assert_eq!(last, calls.len().to_string());
     Ok(())
+}
+
+/// What the early exits return, not only that they return: past degree 1e9 every `eval_`
+/// polynomial and `sph_harm_y` is NaN, as the integrals-and-polynomials reference says, while
+/// degree 1e9 itself still runs its recurrence (T at 1 is 1 exactly, step by step).
+#[test]
+fn polynomials_are_nan_past_degree_one_billion() -> io::Result<()> {
+    let program = "\
+from special import eval_chebyt, eval_chebyu, eval_gegenbauer, eval_genlaguerre, eval_hermite
+from special import eval_hermitenorm, eval_jacobi, eval_laguerre, eval_legendre, sph_harm_y
+
+
+def main():
+    print(eval_legendre(1000000001, 0.5))
+    print(eval_chebyt(1000000001, 0.5))
+    print(eval_chebyu(1000000001, 0.5))
+    print(eval_hermite(1000000001, 0.5))
+    print(eval_hermitenorm(1000000001, 0.5))
+    print(eval_laguerre(1000000001, 0.5))
+    print(eval_genlaguerre(1000000001, 0.5, 0.5))
+    print(eval_jacobi(1000000001, 0.5, 0.5, 0.5))
+    print(eval_gegenbauer(1000000001, 0.5, 0.5))
+    print(eval_legendre(-1000000002, 0.5))
+    print(sph_harm_y(1000000001, 0, 0.5, 0.5).real)
+    print(sph_harm_y(1000000001, 0, 0.5, 0.5).imag)
+    print(eval_chebyt(1000000000, 1.0))
+";
+    let mut expected = vec![(f64::NAN, 0.0); 12];
+    expected.push((1.0, 0.0));
+    matches("special-termination-degree", program, &expected)
+}
+
+/// The series' early exit gives NaN where the documentation says so, as `hyp1f1` at x = 1e20,
+/// keeps the infinities the subnormal parameters always gave, and does not fire on ordinary
+/// calls next to them: the last three are mpmath's values.
+#[test]
+fn series_exit_early_only_where_they_cannot_settle() -> io::Result<()> {
+    let program = "\
+from special import hyp0f1, hyp1f1, hyp2f1
+
+
+def main():
+    print(hyp1f1(0.5, -1.5, 1e20))
+    print(hyp1f1(0.5, 5e-324, 1e20))
+    print(hyp1f1(1e20, 0.5, 0.5))
+    print(hyp0f1(-5e-324, 1.0))
+    print(hyp2f1(0.5, 0.5, -5e-324, 0.5))
+    print(hyp1f1(0.5, -1.5, 600.0))
+    print(hyp1f1(-1.5, 0.5, 0.001))
+    print(hyp1f1(-1.5, 0.5, 5e-324))
+";
+    matches(
+        "special-termination-series",
+        program,
+        &[
+            (f64::NAN, 0.0),
+            (f64::NAN, 0.0),
+            (f64::NAN, 0.0),
+            (f64::NEG_INFINITY, 0.0),
+            (f64::NEG_INFINITY, 0.0),
+            (1.808_035_101_225_928_2e266, 1e-14),
+            (0.997_000_500_033_337, 1e-15),
+            (1.0, 0.0),
+        ],
+    )
 }
