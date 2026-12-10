@@ -231,9 +231,12 @@ impl<'db> Body<'db> {
             }
             let name = self.tree.child(handler, Role::Name);
             if let Some(name) = name {
+                // A tuple `except` binds the union of its errors, which no read may use yet
+                // (`mixed_errors`), but which every stage can lay out (roadmap 1.9.315).
                 let ty = match errors.as_slice() {
                     [only] => *only,
-                    _ => self.lowerer.unknown(),
+                    [] => self.lowerer.unknown(),
+                    _ => types::union(self.db, errors.iter().copied()),
                 };
                 self.bind(name, ty, None);
                 if errors.len() > 1 {

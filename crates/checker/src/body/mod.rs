@@ -393,7 +393,15 @@ impl<'db> Body<'db> {
     /// Reports a `T | None` given where a `T` is expected, and returns whether it was one.
     fn unchecked(&mut self, node: NodeId, expected: Type<'db>, found: Type<'db>) -> bool {
         match found.kind(self.db) {
-            TypeKind::Optional(value) if relations::compatible(self.db, expected, *value) => {
+            // An expected type that holds `None` itself is a mismatch, not a missing check.
+            TypeKind::Optional(value)
+                if relations::compatible(self.db, expected, *value)
+                    && !relations::compatible(
+                        self.db,
+                        expected,
+                        Type::new(self.db, TypeKind::None),
+                    ) =>
+            {
                 self.maybe_none(node, found)
             }
             _ => false,

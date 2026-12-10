@@ -58,6 +58,11 @@ from the arguments:
   passed for `x: T | None` is not accepted yet: `unwrap_or(pet, Cat("a"))` with
   `pet: Cat | Dog | None`, for `def unwrap_or[T](x: Owned[T | None], d: Owned[T]) -> T`, is an
   error at the argument, since the instance would hold the union differently from the caller.
+- **`T | None` with `T` a union is held apart from the union with `None`.** The field
+  `v: T | None` of a `Box[Cat | Dog]`, or the result of `def opt[T](v: Owned[T]) -> T | None`
+  called with a `Cat | Dog`, takes `None`, a `Cat | Dog` or a member such as a `Cat`, and a
+  `None` check narrows it, but it is not accepted where a `Cat | Dog | None` is expected yet,
+  nor the reverse; roadmap 1.7.29 makes them one type. Messages show it as `(Cat | Dog) | None`.
 
 A generic function's body is compiled once for all its type arguments, so for now it cannot
 show four kinds of value whose text the library writes: a frame, an array with missing values,

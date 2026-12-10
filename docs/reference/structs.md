@@ -383,7 +383,8 @@ temperature = solve(Dirichlet(300.0), Neumann(0.0))
 
 The reverse needs a check: a `Boundary` is never used as a `Dirichlet` until a `match` has shown
 it is one. A union is not accepted where a wider union is expected yet, such as a
-`Periodic | Dirichlet` passed as a `Boundary`.
+`Periodic | Dirichlet` passed as a `Boundary`, except where the wider union is the same one with
+`None`: a `Wall | Side` goes where a `Wall | Side | None` is expected.
 
 `match` takes a union apart with class patterns. A class pattern names a struct and matches its
 fields by position, in declaration order, or by keyword; fields it does not name match anything.
