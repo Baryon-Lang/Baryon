@@ -192,7 +192,11 @@ values reach orders from −170 to 160 with |x| up to 100 by the same measure. O
 of orders `pbdv` and `pbvv` give NaN at any finite x, a documented limit: there `hyperu` and the
 ₁F₁ lose their digits, and the uniform expansions in the order (DLMF 12.10) that would hold are
 planned after 0.4.0 (roadmap 3.18.21). SciPy gives numbers there: in a sample of 600 values with
-|x| up to 45, 224 are more than 1e-8 off or not finite, and the rest are right. `pbwa` rounds
+|x| up to 45, 224 are more than 1e-8 off or not finite, and the rest are right. Inside the
+range two derivatives are current limits. The one from `pbdv` within about 1e-9 of a whole
+order can be about 1e-8 off, since D_{v+1} cancels against x/2 D_v there: `pbdv(3.9999999967,
+-8.19)` is 3.8e-8 off. The one from `pbvv` within a factor of about 1.6 of the largest `f64`
+can be ∞ where it still fits, as `pbvv(53.0, -60.9)`, −∞ for −1.03e308. `pbwa` rounds
 as mpmath does at all 600 of its cases, a from −5 to 5 and x from −10 to 10. SciPy gives NaN
 past |x| = 5, and within it misses 58 of 390 cases by more than 64 ULP, by 20,104 ULP at worst,
 where it keeps 11 digits of the value.
