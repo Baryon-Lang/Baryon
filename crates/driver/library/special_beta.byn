@@ -9,6 +9,8 @@ from math import exp, floor, inf, isinf, isnan, log, log1p, nan, pow
 from special_common import HALF_LOG_TWO_PI, LARGEST_GAMMA, is_integer, is_odd
 from special_gamma import stirling, gamma, gammasgn, rgamma, gammaln, psi
 
+_SMALLEST_NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
+
 
 def rounding(a: f64, b: f64, total: f64) -> f64:
     """What rounding lost when `total` was formed as `a + b`: a + b − total, exactly (Knuth's
@@ -184,6 +186,10 @@ def poch(z: f64, m: f64) -> f64:
             return product
         for k in range(1, count + 1):
             product *= z - k
+        if product == 0.0:
+            # A factor is 0, so z + m is at a pole: +∞, as SciPy gives, where the sign of the
+            # factors after the zero one made it −∞ (roadmap 1.9.325).
+            return inf
         return 1.0 / product
     if isinf(m):
         if m > 0.0:
@@ -205,7 +211,21 @@ def poch(z: f64, m: f64) -> f64:
     if z >= 10.0 and z + m >= 10.0:
         growth = log1p(m / z)
         rest = (z + m - 0.5) * growth - m + stirling(z + m) - stirling(z)
-        return pow(z, m) * exp(rest)
+        power = pow(z, m)
+        if power >= _SMALLEST_NORMAL and not isinf(power):
+            return power * exp(rest)
+        # z^m alone is subnormal, 0 or ∞ where the product is not, as `poch(170.0, -150.0)`,
+        # 2.8e-288, was 0: z^(m/2) on each side of e^rest (roadmap 1.9.322).
+        half = pow(z, 0.5 * m)
+        return half * exp(rest) * half
+    if is_integer(m) and m < 0.0:
+        # (z)ₘ = (−1)ᵐ / (1 − z)₋ₘ for a whole m below −64, a product with no pole in reach.
+        # Γ(z + m) next to a pole lost the digits of the rounded sum to ψ, ∞ where it rounded
+        # onto the pole: `poch(1e-15, -136.0)` is 1/136! (roadmap 1.9.321).
+        value = 1.0 / poch(1.0 - z, -m)
+        if is_odd(m):
+            return -value
+        return value
     total = z + m
     if total <= 0.0 and is_integer(total) and not (z <= 0.0 and is_integer(z)):
         # z + m at a pole of Γ and z not: ∞, as SciPy gives, where the logarithms' signs

@@ -117,6 +117,10 @@ fn types_display_as_programs_spell_them() {
     );
     assert_eq!(shown(TypeKind::Tuple(vec![int, f64])), "tuple[i64, f64]");
     assert_eq!(shown(TypeKind::Optional(f64)), "f64 | None");
+    // An optional of a union, a generic's `T | None` with `T` fixed to one (roadmap 1.9.314),
+    // keeps the union in parentheses, since it is not the union with `None` added.
+    let union = Type::new(&database, TypeKind::Union(vec![int, f64]));
+    assert_eq!(shown(TypeKind::Optional(union)), "(i64 | f64) | None");
     assert_eq!(
         shown(crate::borrowing_callable(vec![f64, int], f64)),
         "Callable[[f64, i64], f64]"
