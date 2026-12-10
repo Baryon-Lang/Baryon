@@ -35,6 +35,7 @@ mod changed_parameters;
 mod chosen_rows;
 mod chosen_stores;
 mod clang;
+mod class_aliases;
 mod comparisons;
 mod complex;
 mod converted_arguments;

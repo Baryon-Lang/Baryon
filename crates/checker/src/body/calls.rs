@@ -314,6 +314,7 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         match ty.kind(self.db) {
+            TypeKind::Struct(nominal) => self.aliased_constructor(node, nominal, arguments),
             TypeKind::Fixed { element, shape } => {
                 let (element, shape) = (*element, shape.clone());
                 for &(_, value) in &arguments.keywords {

@@ -362,3 +362,23 @@ fn every_example_program_resolves() {
         .collect();
     assert!(rendered.is_empty(), "{}", rendered.join("\n\n"));
 }
+
+/// An alias of a class stands for the class (roadmap 1.9.356), followed through aliases and
+/// imports; aliases in a circle are not followed for ever, and each is reported once as
+/// defined in terms of itself.
+#[test]
+fn aliases_in_a_circle_are_reported_once_each() {
+    let program = "A = B\nB = A\n\n\ndef main() -> None:\n    x: A = 1\n    print(x)\n";
+    let errors = check_one(program);
+    let reported: Vec<&str> = errors
+        .lines()
+        .filter(|line| line.starts_with("error:"))
+        .collect();
+    assert_eq!(
+        reported,
+        [
+            "error: `A` is defined in terms of itself",
+            "error: `B` is defined in terms of itself",
+        ]
+    );
+}
