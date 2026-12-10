@@ -35,9 +35,11 @@ impl<'db> Body<'db> {
                     self.assume_captured(node);
                     return Pattern::Wild;
                 };
+                let written = self.written_arguments(node);
                 let position = members.iter().position(|&member| {
                     matches!(member.kind(self.db), TypeKind::Struct(nominal)
-                        if (nominal.file, nominal.name) == class)
+                        if (nominal.file, nominal.name) == class
+                            && written.as_ref().is_none_or(|written| written == nominal))
                 });
                 let Some(position) = position else {
                     self.not_a_member(node, union);
@@ -82,8 +84,14 @@ impl<'db> Body<'db> {
             self.assume_captured(node);
             return Pattern::Wild;
         };
+        let written = self.written_arguments(node);
         let nominal = match ty.kind(self.db) {
-            TypeKind::Struct(nominal) if (nominal.file, nominal.name) == class => nominal.clone(),
+            TypeKind::Struct(nominal)
+                if (nominal.file, nominal.name) == class
+                    && written.as_ref().is_none_or(|written| written == nominal) =>
+            {
+                nominal.clone()
+            }
             // On a `T | None`, a class pattern matches a `T`, as in Python, before or after
             // `case None:` (roadmap 1.9.311).
             TypeKind::Optional(value) => return self.class_pattern(node, *value),
@@ -170,9 +178,7 @@ impl<'db> Body<'db> {
             return None;
         }
         let class = self.tree.child(node, Role::Class)?;
-        let &Definition::Item(file, name) = self.lowerer.definition(class)? else {
-            return None;
-        };
+        let (file, name) = self.named_struct(class)?.0;
         members.iter().copied().find(|member| {
             matches!(member.kind(self.db), TypeKind::Struct(nominal)
                 if (nominal.file, nominal.name) == (file, name))
@@ -184,8 +190,8 @@ impl<'db> Body<'db> {
     fn pattern_class(&mut self, node: NodeId) -> Option<(database::File, NodeId)> {
         let class = self.tree.child(node, Role::Class)?;
         match self.lowerer.definition(class) {
-            Some(&Definition::Item(file, name)) if self.is_struct(file, name) => Some((file, name)),
             None => None,
+            Some(_) if let Some((class, _)) = self.named_struct(class) => Some(class),
             Some(_) => {
                 let written = self.tree.text(class, self.text);
                 let message = format!("`{written}` is not a struct");
@@ -200,18 +206,36 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Whether the definition at `name` in `file` is a struct or an error type.
-    fn is_struct(&self, file: database::File, name: NodeId) -> bool {
-        let nominal = Nominal {
-            file,
-            name,
-            arguments: Vec::new(),
+    /// The struct with its type arguments that the class pattern `node` names through an
+    /// alias that writes them, `case PL(a=x):` after `PL = Pair[Log]`; `None` for a class named
+    /// without arguments, which matches the struct with any.
+    fn written_arguments(&self, node: NodeId) -> Option<Nominal<'db>> {
+        let class = self.tree.child(node, Role::Class)?;
+        self.named_struct(class)?.1
+    }
+
+    /// The struct or error type the name `class` in a class pattern stands for, as the file and
+    /// `Name` node that declare it, with the struct and its type arguments when `class` is an
+    /// alias that writes them, `PL = Pair[Log]` (roadmap 1.9.366). `None` when it names no
+    /// struct. An alias of a plain class is the class already, from the resolver.
+    fn named_struct(
+        &self,
+        class: NodeId,
+    ) -> Option<((database::File, NodeId), Option<Nominal<'db>>)> {
+        let &Definition::Item(file, name) = self.lowerer.definition(class)? else {
+            return None;
         };
-        let item = types::Item::new(self.db, self.lowerer.package, nominal.file, nominal.name);
-        matches!(
-            self.db.declaration(item).declaration,
-            types::Declaration::Struct { .. }
-        )
+        let item = types::Item::new(self.db, self.lowerer.package, file, name);
+        match &self.db.declaration(item).declaration {
+            types::Declaration::Struct { .. } => Some(((file, name), None)),
+            types::Declaration::Alias(ty) => match ty.kind(self.db) {
+                TypeKind::Struct(nominal) => {
+                    Some(((nominal.file, nominal.name), Some(nominal.clone())))
+                }
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     /// The class name a class pattern writes, such as `Dirichlet`.

@@ -396,3 +396,100 @@ def with_fields(v: Hen | Dog) -> i64:
         ]
     );
 }
+
+/// A class pattern may name a generic struct through an alias that writes its type arguments,
+/// `PI = Pair[i64]` (roadmap 1.9.366, issue #1112): it picks the union member with those
+/// arguments, and a subject with other arguments is reported. It was refused as not a struct.
+#[test]
+fn a_class_pattern_through_an_alias_of_a_generic_struct_checks() {
+    let program = r#"
+class Pair[T](Struct):
+    a: T
+    b: T
+
+
+class Cat(Struct):
+    name: str
+
+
+PI = Pair[i64]
+PS = Pair[str]
+C = Cat
+
+
+def union(q: Pair[str] | Pair[i64] | Cat) -> i64:
+    match q:
+        case PI(a=x):
+            return x
+        case PS(a=s):
+            return 2
+        case C(name=n):
+            return 3
+
+
+def wrong(q: Pair[str]) -> str:
+    match q:
+        case PI(a=x):
+            return "i"
+        case _:
+            return "no"
+"#;
+    assert_eq!(
+        check_one(program),
+        "error: a `PI` pattern cannot match a value of type `Pair[str]`
+  --> main.byn:27:14
+   |
+27 |         case PI(a=x):
+   |              ^^^^^^^ does not match the subject"
+    );
+}
+
+/// A capture name read in another `case`, where it was never bound, is reported once, as
+/// read before it is assigned; and the advice for a struct capture does not suggest
+/// `.copy()`, which is not built for a struct (roadmap 1.9.366).
+#[test]
+fn a_capture_read_in_another_case_is_reported_once_and_advised_rightly() {
+    let program = r"
+class Cat(Struct):
+    name: str
+
+
+class Dog(Struct):
+    name: str
+
+
+def take(c: Owned[Cat]) -> None:
+    pass
+
+
+def show(v: Cat | Dog) -> str:
+    match v:
+        case Cat(name=n):
+            return n.copy()
+        case Dog():
+            return n.copy()
+
+
+def keep(v: Cat | Dog) -> None:
+    match v:
+        case Cat() as c:
+            take(c)
+        case Dog():
+            pass
+";
+    assert_eq!(
+        check_one(program),
+        "error: `n` is read before it is assigned
+  --> main.byn:18:20
+   |
+18 |             return n.copy()
+   |                    ^ read here
+
+error: `c` borrows part of `v`, so it cannot be moved
+  --> main.byn:24:18
+   |
+24 |             take(c)
+   |                  ^ moved here
+   = note: a capture borrows from a borrowed subject (decision 0032); read the parts you need inside the case, as `c.copy()` is not built yet for a struct"
+    );
+}
