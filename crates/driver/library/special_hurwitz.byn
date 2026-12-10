@@ -7,6 +7,9 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 from math import exp, f64x2, fabs, floor, inf, isinf, log, log1p, pow
 from special_common import TWO_TO_600, TWO_TO_MINUS_600, is_integer, times_power_of_two
 
+_TWO_TO_300: Final = 2.037035976334486e90  # 2³⁰⁰
+_TWO_TO_MINUS_300: Final = 4.909093465297727e-91  # 2⁻³⁰⁰
+
 
 def _bernoulli_weight(j: int) -> f64:
     """B₂ⱼ₊₂ / (2j + 2)!, the weight of the Euler–Maclaurin correction term j, for j from 0 to
@@ -113,15 +116,25 @@ def far_polygamma(n: int, x: f64, log_factorial: f64) -> f64:
     5e-12 at `polygamma(3000, 1000.0)` (roadmap 1.9.364)."""
     s = float(n) + 1.0
     if n <= 100000 and x > 0.0:
-        inverse = f64x2.of(1.0).div(f64x2.of(x))
+        # Past 2⁶⁰⁰, 1/x is formed from x 2⁻⁶⁰⁰, each factor carrying 2⁻⁶⁰⁰ in `power`: 1/x
+        # itself is subnormal from 4.5e307, and 1/x² was 0, as `polygamma(1, 1e308)`, whose
+        # value is 1e-308 (roadmap 1.9.379). The product is kept within 2^±300, so a factor from
+        # 2e-128 up neither underflows it nor, at a finite result, overflows it.
+        shift = 0
+        scaled = x
+        if x > TWO_TO_600:
+            shift = -600
+            scaled = x * TWO_TO_MINUS_600
+        inverse = f64x2.of(1.0).div(f64x2.of(scaled))
         product = inverse
-        power = 0
+        power = shift
         for k in range(1, n + 1):
             product = product.mul(inverse.mul(f64x2.of(float(k))))
-            if fabs(product.hi) > TWO_TO_600:
+            power += shift
+            if fabs(product.hi) > _TWO_TO_300:
                 product = product.mul(f64x2.of(TWO_TO_MINUS_600))
                 power += 600
-            elif fabs(product.hi) < TWO_TO_MINUS_600:
+            elif fabs(product.hi) < _TWO_TO_MINUS_300:
                 product = product.mul(f64x2.of(TWO_TO_600))
                 power -= 600
         value = times_power_of_two(product.hi * scaled_hurwitz_zeta(s, x), power)
