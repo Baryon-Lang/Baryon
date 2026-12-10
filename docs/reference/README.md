@@ -69,6 +69,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Linear algebra and FFT](linear-algebra.md) | `linalg` and `fft`: solving systems, factoring matrices and Fourier transforms, with NumPy's names, and `LinAlgError` |
 | [Statistics](statistics.md) | The `stats` module: `median`, `quantile`, `percentile`, `average`, `histogram`, `cov` and `corrcoef`, with NumPy's bits |
 | [Special functions](special-functions.md) | The `special` module: SciPy's special functions written in Baryon, how to call them, how accurate they are against mpmath, and a table of the pages below |
+| [Where the special functions are accurate](special-ranges.md) | Each special function's stated range of orders and arguments, and what it gives outside |
 | [Gamma, error and distribution functions](special-gamma-functions.md) | The gamma family, the error functions, incomplete gamma and beta functions, distribution functions |
 | [Bessel, Airy, Kelvin and Struve functions](special-bessel-functions.md) | Bessel functions of whole and real order and of complex argument, Airy, Kelvin and Struve functions |
 | [Hypergeometric and wave functions](special-wave-functions.md) | Hypergeometric, parabolic cylinder, Mathieu and spheroidal wave functions |

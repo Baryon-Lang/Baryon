@@ -1,0 +1,125 @@
+# Where the special functions are accurate
+
+Each function of the `special` module has a stated range of orders, degrees, parameters and
+arguments. Inside it, the function meets the tolerance in the
+[accuracy table](special-functions.md#accuracy): a value outside that tolerance there is a bug.
+Outside it, the function still returns, never hangs or crashes, and gives one of three things:
+the value to the looser precision the last column states, the limit the column names (0 where the
+value has underflowed, ±∞ where it has overflowed or at a pole), or NaN.
+
+A range is where the tests and the pre-release sweeps against mpmath found every value right, not
+a proof. The sweeps drew arguments at random over each range, a few hundred to a few thousand a
+function, and also tried the ends: ±∞, NaN, ±1e300, the subnormal numbers and the largest `int`.
+A build test, `crates/driver/tests/build/special_ranges.rs`, checks both ends of every range at
+the promised tolerance on every change, so a change that narrows one fails CI.
+Work to widen a range is planned on the roadmap, one row for each family below.
+
+The ranges hold for every argument whose value fits an `f64`. Where the true value is past the
+largest `f64`, about 1.8e308, the result is ±∞ with the value's sign, and where it is below the
+smallest, about 5e-324, it is 0, unless the last column says otherwise. Where a range gives
+"any", every finite argument is inside it.
+
+## Gamma, beta and their relatives
+
+Roadmap 3.18.22.
+
+| Function | Accurate where | Outside |
+| --- | --- | --- |
+| `gamma`, `rgamma`, `gammasgn`, `gammaln`, `loggamma`, `psi`, `digamma` | Any x, and any complex z for `loggamma` | |
+| `polygamma` | Order 0 to 3,000, any x | Not tested past order 3,000 |
+| `beta`, `betaln` | Any a and b | |
+| `poch` | z and z + m from −170 to 170; z to 1e6 with z + m from 10 and \|m\| to 1e5; any whole m with whole z | Formed by logarithms, about 2,400 ULP (5e-13) off, as `poch(-292.01499637133645, -48.85050096168075)` |
+| `binom`, `comb` | n to ±2,000, whole or not; k to ±1e15, next to a pole or not | Not tested further |
+| `factorial`, `perm` | n to 993 | |
+
+## Error functions and everyday helpers
+
+Roadmap 3.18.29.
+
+| Function | Accurate where | Outside |
+| --- | --- | --- |
+| `erf`, `erfc`, `erfcx`, `erfinv`, `erfcinv`, `ndtr`, `ndtri`, `log_ndtr`, `dawsn`, `owens_t` | Any argument | |
+| `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div` | Any argument | |
+| `zeta`, `zetac` | Any x | |
+| Hurwitz `zeta(x, q)` | x above 1 to 60, q to 900 | NaN for x below 1, as SciPy gives; not tested past x = 60 |
+| `exp1`, `expi`, `expn`, `shichi`, `sici`, `spence`, `fresnel` | The tests' ranges: `expn` to order 59 and x 150, `sici` to 6e9, `fresnel` to 8e7, `spence` to 9e9, the others to where the value overflows | Not tested further |
+| `lambertw` | Branches −3 to 40, \|z\| to 9e289 | Not tested further |
+
+## Bessel, Struve, Kelvin and Airy functions
+
+Roadmap 3.18.23.
+
+| Function | Accurate where | Outside |
+| --- | --- | --- |
+| `jv`, `yv`, `iv`, `ive`, `jve`, `yve` | Orders to ±3,500, x from 1e-300 to 1e10; orders past 2²⁴ give the limit 0 or ±∞ | NaN near the turning point at an order past 2²⁴ |
+| `kv`, `kve`, `kn`, `kvp`, `spherical_kn` | Orders to 1.2e7, x to 1e7 and past 3e15 | About 5e-10 off at orders from 1.2e7 to 1.5e7 past x = 1e6. `spherical_kn` gives ∞ within a factor of 2.7 of the largest `f64` |
+| `spherical_jn`, `spherical_yn`, `spherical_in` | Orders to 2,000, x to 2,500 | |
+| `jvp`, `yvp`, `ivp`, `kvp` | Derivative order to 120 | ±∞ or NaN where the derivative is within 2ⁿ of the largest `f64`, from n of about 140 |
+| `j0`, `j1`, `y0`, `y1`, `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` | Any x | |
+| `jn`, `yn` | Order to 30, \|x\| to 60 | Not tested further |
+| The Bessel functions of a `complex128` | Orders −18 to 100, \|z\| to 300 | Not tested further |
+| `struve`, `modstruve` | Orders −60 to 170.5, any x | From order 170.5 to 400 the power series is formed by logarithms, about 2,100 ULP (5e-13) off; not tested past 400 |
+| `ber`, `bei`, `berp`, `beip`, `ker`, `kei`, `kerp`, `keip`, `kelvin` | Any x | |
+| `airy`, `airye` | \|x\| to 1e210 | |
+
+## Hypergeometric functions
+
+Roadmap 3.18.24, with 3.18.18 for large parameters.
+
+| Function | Accurate where | Outside |
+| --- | --- | --- |
+| `hyp0f1` | b from −20,000 to 1,000, x from −2.4e4 to 3e4 | ∞ for b below about −300 where x is large; NaN past a parameter of 1.7e7 |
+| `hyp1f1` | \|a\| and \|b\| to 150, x from −1,000 to 1,000; a negative b that is not whole down to −3,000 with x on both sides of −b; b next to 0 | Where \|a\| is above 100 and x below −380 it can lose all its digits. NaN past x − b of 1.7e7, and for a below 0, x above 0 and b below both a and −x where its series cancels by 10¹⁴ or more |
+| `hyperu` | a from −35 to 150, b from −150 to 150, x from 1e-300 to 3e4; b − a − 1 a whole number to 400 | Below a = −35 it can lose all its digits (18% off at `hyperu(-89.0, 1.5, 456.7)`), or give NaN or ∞ of the wrong sign; so can a negative a that is not whole with b above a + 1 and within 0.001 of a whole number. With b past 150 a value within a factor of 100 of the largest `f64` can be ∞, as `hyperu(7.28, 373.28, 21.28)`, 1.3e306 |
+| `hyp2f1` | \|a\|, \|b\| and \|c\| to 20, x from −1e4 to 1; a c that is not whole down to −30,000 with x from −0.9 to 0.9 | Past parameters of 20 it can lose all its digits or give NaN where every form cancels, usually with c − a − b or b − a near a whole number: 10 of 1,200 trial cases with parameters to 50 did |
+
+## Parabolic cylinder, Mathieu and spheroidal wave functions
+
+Roadmap 3.18.25, with 3.18.21 for `pbdv` and `pbvv` at large orders.
+
+| Function | Accurate where | Outside |
+| --- | --- | --- |
+| `pbdv`, `pbvv` | Orders −170 to 160, \|x\| to 100; 0 or ±∞ at any larger \|x\| | NaN at a finite x outside those orders. The derivative within 1e-9 of a whole order is up to 1e-6 off |
+| `pbwa` | a from −6 to 5.5, \|x\| to 5 | NaN past \|x\| = 5 |
+| `mathieu_a`, `mathieu_b`, `mathieu_cem`, `mathieu_sem` | Order to 39, q from −810 to 195 | Not tested further; NaN past \|q\| = 2⁴⁶ |
+| `mathieu_modcem1`, `mathieu_modcem2`, `mathieu_modsem1`, `mathieu_modsem2` | Order to 12, q to 188 | Not tested further |
+| The spheroidal functions (`pro_` and `obl_`) | c to 195 for the prolate and to 250 for the oblate functions, the tests' orders | Not tested past c = 250 |
+
+## Orthogonal polynomials and Legendre functions
+
+Roadmap 3.18.26.
+
+| Function | Accurate where | Outside |
+| --- | --- | --- |
+| `eval_legendre`, `eval_chebyt`, `eval_chebyu`, `eval_gegenbauer`, `eval_jacobi`, `eval_genlaguerre` | Degree to 2,000, x to ±1e300 | NaN past degree 1e9 |
+| `eval_hermite`, `eval_hermitenorm` | Degree to 400, any x | NaN past degree 1e9 |
+| `eval_laguerre` | Degree to 1,000, any x | NaN past degree 1e9 |
+| `lpmv` | Orders 0 to 200 at a degree up to 120 above the order; negative orders to −150 at a degree up to 80 above; x from −0.95 to 0.95, and the tests' cases up to ±1 | NaN past degree 1e9, for \|x\| above 1 and for a degree that is not whole |
+| `sph_harm_y` | Degree to 500 | NaN past degree 1e9 |
+| `roots_` functions | 150 nodes, 400 for `roots_hermite`, `roots_hermitenorm` and `roots_laguerre`; Gegenbauer and Jacobi weights at α to 171 | Not tested further |
+
+## Incomplete functions and distributions
+
+Roadmap 3.18.27.
+
+| Function | Accurate where | Outside |
+| --- | --- | --- |
+| `gammainc`, `gammaincc`, `gammaincinv`, `gammainccinv` | a to 1e16 near x = a, a to 1e4 elsewhere | |
+| `pdtr`, `pdtrc`, `pdtri`, `chdtr`, `chdtrc`, `chdtri`, `gdtr`, `gdtrc` | As `gammainc` | |
+| `betainc`, `betaincc`, `betaincinv`, `betainccinv` | Shapes from 0.01 to 1e15 with the other shape from 2, or both large | 1e-12 to 8e-12 off where one shape is far larger than the other |
+| `bdtr`, `bdtrc`, `bdtri`, `nbdtr`, `nbdtrc`, `nbdtri`, `fdtr`, `fdtrc`, `fdtri`, `stdtr`, `stdtrit` | As `betainc` | As `betainc` |
+| `kolmogorov`, `kolmogi`, `smirnov`, `smirnovi` | Any argument; n from 1 to 1.6e7 for `smirnov` | |
+
+## Elliptic integrals and functions
+
+Roadmap 3.18.28.
+
+| Function | Accurate where | Outside |
+| --- | --- | --- |
+| `ellipk`, `ellipe` | m below 1 | NaN above 1, as SciPy gives |
+| `ellipkm1` | Any p from 0 | |
+| `ellipkinc`, `ellipeinc` | \|φ\| to 20, m from −0.5 to 1 | Not tested further |
+| `ellipj` | \|u\| to 20, m from 0 to 1 | NaN for m below 0, as SciPy gives; not tested past \|u\| = 20 |
+| `elliprc`, `elliprd`, `elliprf` | Arguments to 1e20 and their ratios to 1e40 | Not tested further |
+| `elliprg` | Arguments from 1e-320 to 1e308 | |
+| `elliprj` | Arguments from 1e-300 to 1e300 | |

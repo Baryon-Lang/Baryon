@@ -1,0 +1,226 @@
+"""The binomial coefficient `binom` of real arguments for `special` (roadmap 3.18.1), written
+through the gamma and beta functions so that it keeps its digits next to the poles of
+Γ(n − k + 1) and where the gamma functions themselves overflow.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import exp, isinf, isnan, log, nan, pi
+from special_common import is_integer, is_odd, sinpi
+from special_gamma import gamma, gammaln, gammasgn, rgamma
+from special_beta import log_gamma_ratio, rounding, shift, sinpi_of_sum, beta, betaln, poch
+
+_SMALLEST_NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
+
+
+def _next_to_a_pole(n: f64, k: f64, apart: f64) -> f64:
+    """`binom(n, k)` where n − k has rounded to `apart`, a whole number below 0. Exactly there
+    it is 0; next to it, `_reflected`, whose sine of the exact n − k has no pole. Through the
+    pole's Γ it was NaN, as `binom(0.1, 5.1)`, where the value is 5.8e-17 (roadmap 1.9.323),
+    and by the logarithms of each Γ it kept 1e-10 of the digits, 2e-11 off at k = 1e5
+    (1.9.363)."""
+    if rounding(n, -k, apart) == 0.0:
+        return 0.0
+    return _reflected(n, k)
+
+
+@elementwise
+def binom(n: f64, k: f64) -> f64:
+    """The binomial coefficient Γ(n + 1) / (Γ(k + 1) Γ(n − k + 1)) for real `n` and `k`, as
+    `scipy.special.binom`, which gives NaN for a negative whole `n`.
+
+    For a whole `k` below 1,000, after `k` is replaced by n − k when that is smaller, it is
+    the product of k ratios, rescaled before it overflows, so whole-number results are exact
+    up to 2⁵³. Otherwise, while every Γ is finite, it is Γ(n + 1) / (Γ(k + 1) Γ(n − k + 1)),
+    each argument corrected for the rounding of its sum, which near a pole of Γ costs ψ times
+    the rounding, and 0 where n − k + 1 is a pole; for |n| below 100 and |k| from 1,000, the
+    Γ whose argument is below 0 reflected and the other two taken as one ratio. Next to a pole
+    of Γ(n − k + 1), and beyond those ranges where n < k or k < 0, each Γ whose argument is
+    below 0 is reflected, leaving sines of exact sums and a beta function of positive
+    arguments; elsewhere it is 1 / ((n + 1) B(n − k + 1, k + 1)).
+
+    ```python
+    from special import binom
+
+    print(binom(10.0, 3.0))     # 120.0
+    ```
+    """
+    if isnan(n) or isnan(k):
+        return nan
+    if n < 0.0 and is_integer(n):
+        return nan
+    if not isinf(k) and not isinf(n):
+        # 1/Γ(k + 1) or 1/Γ(n − k + 1) at a pole is 0, and Γ(n + 1) is finite: a whole k below
+        # 0, or n − k a whole number below 0, as `binom(5.0, 7.0)`. Left to the branches below,
+        # the first gave NaN and the second, at a k from 1,000, a rounded sine times a huge
+        # ratio (roadmap 1.9.290 and 1.9.291).
+        apart = n - k
+        if k < 0.0 and is_integer(k):
+            return 0.0
+        if apart < 0.0 and is_integer(apart):
+            return _next_to_a_pole(n, k, apart)
+    if not isinf(k) and is_integer(k):
+        if is_integer(n) and k > 0.5 * n and n > 0.0:
+            k = n - k
+        if k >= 0.0 and k < 1000.0:
+            numerator = 1.0
+            denominator = 1.0
+            i = 1.0
+            # n − (k − i) rather than n − k + i, since k − i is exact and the factor at i = k is
+            # then n itself; both products are scaled down before either overflows (1.9.200).
+            # For n below k the factors run down from n instead: the other way the product
+            # first climbs to C(k − n, (k − n)/2), past the `f64` range from k − n = 1,026
+            # though the result is not (roadmap 1.9.304).
+            falling = n < k
+            while i <= k:
+                factor = n - (i - 1.0) if falling else n - (k - i)
+                if abs(numerator) > 1.0e250:
+                    # The quotient itself is this large: another factor kept apart could
+                    # overflow where the quotient does not.
+                    numerator *= factor / i
+                else:
+                    numerator *= factor
+                    denominator *= i
+                    if abs(numerator) > 1.0e250 or denominator > 1.0e250:
+                        numerator /= denominator
+                        denominator = 1.0
+                i += 1.0
+            return numerator / denominator
+        if k >= 1000.0 and abs(n) < 100.0:
+            # (−1)ᵏ Γ(k − n) / (Γ(k + 1) Γ(−n)), the ratio from Stirling's series: through
+            # B(n − k + 1, k + 1) both arguments are huge and of opposite signs, which lost
+            # every digit by k = 1e15 (roadmap 1.9.228).
+            # The ratio is about k^(−n − 1), past the `f64` range from |n| log k = 708 where
+            # the product is not, so it is multiplied in as two halves (roadmap 1.9.299).
+            half = exp(-0.5 * log_gamma_ratio(-n - 1.0, k + 1.0))
+            value = rgamma(-n) * half * half
+            if is_odd(k):
+                return -value
+            return value
+    if not isinf(k) and abs(n) < 100.0 and abs(k) >= 1000.0:
+        # Through B(n − k + 1, k + 1) both arguments are huge and of opposite signs, which lost
+        # digits from k = 1e4 and every one by 1e12 (roadmap 1.9.262). Γ of the argument below
+        # 0 is reflected, Γ(z) Γ(1 − z) = π/sin πz, leaving Γ(n + 1)/π times a sine of the
+        # exact fractions of n and k and a ratio of two large Γ from Stirling's series.
+        turn = 0.0
+        size = 0.0
+        if k > 0.0:
+            # sin π(n − k + 1) Γ(k − n)/Γ(k + 1). The sine is of the exact k − n, so it keeps
+            # its digits next to a whole number; a sum of products of the two fractions' sines
+            # was good to 1e-16 of 1 only, 3e-4 of `binom(84.676..., 1028.676...)` (1.9.353).
+            turn = sinpi_of_sum(k, -n)
+            size = -log_gamma_ratio(-n - 1.0, k + 1.0)
+        else:
+            # sin π(k + 1) Γ(−k)/Γ(n − k + 1).
+            turn = -sinpi(k)
+            size = log_gamma_ratio(n + 1.0, -k)
+        # The ratio can be past the `f64` range where the product is not, Γ(n + 1) or the sine
+        # going the other way, so it is multiplied in as two halves.
+        if turn == 0.0:
+            return 0.0
+        half = exp(0.5 * size)
+        return gamma(n + 1.0) / pi * turn * half * half
+    if k > 0.0 and n >= 1.0e10 * k:
+        return exp(-betaln(1.0 + n - k, 1.0 + k) - log(n + 1.0))
+    if abs(n) < 170.0 and abs(k) < 170.0 and abs(n - k) < 170.0:
+        top = n + 1.0
+        top_lost = rounding(n, 1.0, top)
+        chosen = k + 1.0
+        chosen_lost = rounding(k, 1.0, chosen)
+        difference = n - k
+        rest = difference + 1.0
+        rest_lost = rounding(n, -k, difference) + rounding(difference, 1.0, rest)
+        if rest <= 0.0 and rest_lost == 0.0 and is_integer(rest):
+            # 1/Γ(n − k + 1) is 0 at its pole: the gammasgn below would be NaN there
+            # (roadmap 1.9.262).
+            return 0.0
+        reciprocal = rgamma(rest)
+        if rest < 0.5 and rest_lost != 0.0:
+            # Next to a pole of Γ(n − k + 1) its first-order correction is not enough, 8e-14
+            # off at `binom(-150.3, 10.700000000000003)`: by reflection, 1/Γ(r) = sin(πr) Γ(1 − r)/π
+            # with the sine of the exact n − k, as in `poch` (roadmap 1.9.363).
+            mirror = 1.0 - rest
+            moved = rounding(1.0, -rest, mirror) - rest_lost
+            reciprocal = -sinpi_of_sum(n, -k) / pi * gamma(mirror) * (1.0 + shift(mirror, moved))
+            rest_lost = 0.0
+        value = gamma(top) * rgamma(chosen) * reciprocal
+        if value == 0.0 or isinf(value) or isnan(value):
+            # One Γ past the range of `f64` and another past it the other way, as at large
+            # negative non-whole `n` or `n - k`: the ratio from the logarithms (roadmap 1.9.179).
+            sign = gammasgn(top) * gammasgn(chosen) * gammasgn(rest)
+            value = sign * exp(gammaln(top) - gammaln(chosen) - gammaln(rest))
+        correction = 1.0 + shift(top, top_lost) - shift(chosen, chosen_lost)
+        return value * (correction - shift(rest, rest_lost))
+    if n < k:
+        return _reflected(n, k)
+    if k < 0.0:
+        return _reflected_chosen(n, k)
+    return 1.0 / (n + 1.0) / beta(1.0 + n - k, 1.0 + k)
+
+
+def _reflected(n: f64, k: f64) -> f64:
+    """`binom(n, k)` for n < k, neither a negative whole number, with each Γ whose argument is
+    below 0 reflected, Γ(z) Γ(1 − z) = π / sin πz, so every Γ left has a positive argument and
+    the sine of n − k is of the exact difference. 1/Γ(n − k + 1) becomes sin π(k − n) Γ(k − n)/π.
+    For n above −1 the rest is B(n + 1, k − n)/π; for k below 0, −sin πk sin π(n − k) /
+    (π sin πn) B(−k, k − n); otherwise sin π(n − k) / sin πn over (k − n) B(k + 1, −n).
+    Through B(n − k + 1, k + 1), with the sine of the rounded n − k, it was 33% off at
+    `binom(-151.5685010340399, 112.43149896596013)`, next to a pole of Γ(n − k + 1) (roadmap
+    1.9.363). It is corrected to first order for the rounding of the arguments; `beta` and
+    `betaln` correct for that of their sum."""
+    apart = k - n
+    apart_lost = rounding(k, -n, apart)
+    if k < 0.0:
+        correction = 1.0 + shift(apart, apart_lost) - shift(-n, apart_lost)
+        turn = -sinpi(k) * sinpi_of_sum(n, -k) / (pi * sinpi(n))
+        return _times_beta(turn * correction, -k, apart, 1.0)
+    if n > -1.0:
+        top = n + 1.0
+        top_lost = rounding(n, 1.0, top)
+        correction = 1.0 + shift(top, top_lost) + shift(apart, apart_lost)
+        correction -= shift(top + apart, top_lost + apart_lost)
+        return _times_beta(sinpi_of_sum(k, -n) / pi * correction, top, apart, 1.0)
+    chosen = k + 1.0
+    chosen_lost = rounding(k, 1.0, chosen)
+    correction = 1.0 - apart_lost / apart - shift(chosen, chosen_lost)
+    correction += shift(chosen - n, chosen_lost)
+    turn = sinpi_of_sum(n, -k) / sinpi(n) * correction / apart
+    return _times_beta(turn, chosen, -n, -1.0)
+
+
+def _reflected_chosen(n: f64, k: f64) -> f64:
+    """`binom(n, k)` for k < 0 and k < n, neither a negative whole number, with Γ(k + 1)
+    reflected, and Γ(n + 1) too for n below −1, so every Γ left has a positive argument and
+    each sine is of an exact argument: −sin πk / π B(n + 1, −k) for n above −1, else sin πk /
+    sin πn over (n − k) B(−n, n − k). Through B(n − k + 1, k + 1) both arguments were large
+    and of opposite signs, 3,800 ULP off at `binom(-0.7321840590550688, -624.7321840593131)`
+    (roadmap 1.9.363). Corrected as in `_reflected`."""
+    if n > -1.0:
+        top = n + 1.0
+        top_lost = rounding(n, 1.0, top)
+        correction = 1.0 + shift(top, top_lost) - shift(top - k, top_lost)
+        return _times_beta(-sinpi(k) / pi * correction, top, -k, 1.0)
+    apart = n - k
+    apart_lost = rounding(n, -k, apart)
+    correction = 1.0 - apart_lost / apart - shift(apart, apart_lost)
+    correction += shift(apart - n, apart_lost)
+    return _times_beta(sinpi(k) / sinpi(n) * correction / apart, -n, apart, -1.0)
+
+
+def _times_beta(turn: f64, a: f64, b: f64, power: f64) -> f64:
+    """`turn` times B(a, b) to the `power` 1 or −1, for positive `a` and `b`. B is Γ(s)/(l)ₛ,
+    with s the smaller argument and l the larger, while that is a normal `f64`: both are good
+    to a few ULP, where exp(`betaln`) costs about an ULP for each unit of the logarithm, 40 ULP
+    at `binom(-14.033157262794697, 51.9668427372053)`, whose result is 9.6. Otherwise the
+    logarithm, applied in two halves, since B can be past the `f64` range where the result
+    is not."""
+    small = min(a, b)
+    large = max(a, b)
+    nearby = small <= 170.0 and large >= 10.0
+    value = gamma(small) / poch(large, small) if nearby else beta(a, b)
+    if value >= _SMALLEST_NORMAL and not isinf(value):
+        product = turn * value if power > 0.0 else turn / value
+        if abs(product) >= _SMALLEST_NORMAL and not isinf(product):
+            return product
+    half = exp(0.5 * power * betaln(a, b))
+    return turn * half * half
