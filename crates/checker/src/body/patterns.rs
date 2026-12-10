@@ -30,7 +30,7 @@ impl<'db> Body<'db> {
             return true;
         };
         let subject = self.expression(value, None);
-        let outer = self.subject;
+        let outer = (self.subject, self.case);
         let mut entry = self.state.clone();
         let mut ends = Vec::new();
         let mut rows = Vec::new();
@@ -49,6 +49,7 @@ impl<'db> Body<'db> {
             let written = self.tree.child(case, Role::Pattern);
             // A case body's own `match` changes the subject, so each pattern sets it again.
             self.subject = Some(value);
+            self.case = Some(case);
             let pattern = match written {
                 Some(pattern) => self.pattern(pattern, remaining),
                 None => Pattern::Wild,
@@ -88,7 +89,7 @@ impl<'db> Body<'db> {
                 });
             }
         }
-        self.subject = outer;
+        (self.subject, self.case) = outer;
         // A subject of unknown type has had its error; its cases count as covering it.
         let missing = (!relations::is_open(self.db, subject))
             .then(|| exhaustive::missing(&rows, &self.space(subject)))

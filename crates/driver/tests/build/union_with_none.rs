@@ -2,7 +2,8 @@
 //! union with `None` is expected (roadmap 1.9.316), a member stored in a generic's `T | None`
 //! with `T` fixed to a union (1.9.314), `except (A, B) as e:` (1.9.315), `is None` on a value
 //! whose type is a type parameter (1.9.326), a union of 256 members and `None` (1.9.327) and a
-//! capture name bound again in a later `case` of a `match` on a union (1.9.328).
+//! capture name bound again in a later `case` of a `match` on a union (1.9.328), and a copy
+//! capture stored in a variable of a wider type (1.9.330).
 
 use super::none_checks::run;
 
@@ -256,4 +257,28 @@ def main():
 ";
     let (out, err) = run("capture-bound-again", program).unwrap();
     assert_eq!((out.as_str(), err.as_str()), ("dog d cat c\n", ""));
+}
+
+/// A copy capture goes into an existing variable of a wider type wrapped, as an assignment's
+/// value does (roadmap 1.9.330); the build stopped in clang, which was given an `f64` to store
+/// as an `f64 | None`.
+#[test]
+fn a_copy_capture_widens_into_its_variable() {
+    let program = "\
+def show(v: f64):
+    x: f64 | None = None
+    match v:
+        case x:
+            print(\"in\", x)
+    print(\"after\", x, x is None)
+
+
+def main():
+    show(2.5)
+";
+    let (out, err) = run("capture-widens", program).unwrap();
+    assert_eq!(
+        (out.as_str(), err.as_str()),
+        ("in 2.5\nafter 2.5 False\n", "")
+    );
 }

@@ -227,3 +227,55 @@ def pet(v: Cat | Dog) -> str:
 "#;
     assert_eq!(check_one(program), "");
 }
+
+/// A capture of a part of a borrowed subject that is not a copy type is not stored in its
+/// variable (roadmap 1.9.329, memory-unsafe before): read after the `match`, `n` was a variable
+/// nothing had assigned, and a value assigned before the `match` was still there after it. Any
+/// use of the name outside the cases that capture it is refused, at the first such use.
+#[test]
+fn a_borrowing_capture_is_used_only_in_its_case() {
+    let program = r#"
+class Cat(Struct):
+    name: str
+
+
+def after(c: Cat):
+    match c:
+        case Cat(name=n):
+            pass
+    print("after", n)
+
+
+def before(text: str):
+    label = "old"
+    match text:
+        case label:
+            print(label)
+    print(label)
+
+
+def number(value: f64) -> f64:
+    kept = 1.5
+    match value:
+        case kept:
+            pass
+    return kept
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `n` is a capture that borrows part of its `match` subject; using it outside its `case` is not built yet
+ --> main.byn:9:20
+  |
+9 |     print(\"after\", n)
+  |                    ^ used outside the case
+  = note: a capture of a part that is not a copy type names that part in place for its case (decision 0032) and is not stored in the variable yet; give the capture a name of its own, and keep a copy to use after the `match`: `kept = n.copy()`
+
+error: `label` is a capture that borrows part of its `match` subject; using it outside its `case` is not built yet
+  --> main.byn:13:5
+   |
+13 |     label = \"old\"
+   |     ^^^^^ used outside the case
+   = note: a capture of a part that is not a copy type names that part in place for its case (decision 0032) and is not stored in the variable yet; give the capture a name of its own, and keep a copy to use after the `match`: `kept = label.copy()`"
+    );
+}

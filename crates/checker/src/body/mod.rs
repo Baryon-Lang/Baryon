@@ -171,6 +171,8 @@ pub(crate) fn check<'db>(
         modes: BTreeMap::new(),
         subject: None,
         captures: BTreeMap::new(),
+        case: None,
+        capture_cases: Vec::new(),
         loops: Vec::new(),
         loop_ends: BTreeSet::new(),
         held: Vec::new(),
@@ -202,6 +204,7 @@ pub(crate) fn check<'db>(
         }
     }
     body.lent_conditionals();
+    body.captures_outside_cases();
     if entry.class.is_none() {
         body.overlapping_overloads(entry.name);
     }
@@ -266,6 +269,11 @@ struct Body<'db> {
     /// The captures that borrow part of their `match` subject, each `Name` binding with the
     /// subject it borrows from (the `captures` module).
     captures: BTreeMap<NodeId, NodeId>,
+    /// The `case` whose pattern is being checked, where a borrowing capture belongs.
+    case: Option<NodeId>,
+    /// Each borrowing capture's `Name` binding with a `case` it is bound in; the name is used
+    /// only inside those cases (the `captures` module).
+    capture_cases: Vec<(NodeId, NodeId)>,
     /// The enclosing `for` loops over collections, innermost last (the `loops` module).
     loops: Vec<loops::Loop>,
     /// The loop targets that ended a borrow: a loop variable that borrows an element is

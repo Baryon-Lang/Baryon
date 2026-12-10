@@ -59,6 +59,13 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a later `case` may bind a capture name again, `case Cat(name=n):` then
   `case Dog(name=n):`, for a field that is not a copy type; it was refused
   ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.328).
+- Fixed: a capture of a part that is not a copy type, from a borrowed subject, is refused
+  wherever its name is used outside its `case`, as not built yet; read after the `match` it
+  read a variable nothing had assigned, which crashed
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.329).
+- Fixed: a copy capture stored in an existing variable of a wider type, `case x:` on an `f64`
+  with `x: f64 | None`, is wrapped; the build failed in clang
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.330).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).

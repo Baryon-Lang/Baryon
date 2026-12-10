@@ -390,10 +390,14 @@ it is one. A union is not accepted where a wider union is expected yet, such as 
 fields by position, in declaration order, or by keyword; fields it does not name match anything.
 A capture binds the field's value. A field of a copy type is copied; any other field is borrowed
 when the subject is borrowed, such as a read-only parameter or `self`, so the capture can be read
-in its case but not moved or changed, and `name.copy()` keeps it (decision 0032). A capture from
+in its case but not moved or changed, and `name.copy()` keeps it (decision 0032). Its name is
+not stored in the variable yet, so using that name anywhere outside the cases that capture it,
+before or after the `match`, is a compile error (roadmap 1.9.329). A capture from
 any other subject, such as a local variable, that is not a copy type is not built yet. A later
 `case` may bind the same name again, `case Cat(name=n):` then `case Dog(name=n):`, as Python
-allows: each binds afresh, and the name keeps one type, so both fields must have it. With `as`,
+allows: each binds afresh, and the name keeps one type, so both fields must have it. A copy
+capture of a narrower type goes into a variable of a wider one wrapped, as an assignment does:
+`case x:` on an `f64` with `x: f64 | None`. With `as`,
 `case Dirichlet(v) as d:` binds `d` to the matched member, a `Dirichlet`, so `d.value` reads its
 field. A field cannot be read from a union that no `match` has narrowed: `boundary.value` is a
 compile error, since a `Periodic` has none.
