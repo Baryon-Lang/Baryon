@@ -95,6 +95,12 @@ chapter, which features `baryon build` compiles into a working program and which
 | [`lzma`](lzma.md) | xz and `.lzma` files: `lzma.decompress`, `lzma.compress` and `lzma.open` |
 | [Base64](base64.md) | The `base64` module: `b64encode` and `b64decode` with `altchars` and `validate`, the URL-safe and standard pairs, base32, base32hex, base16, Ascii85, base85 and Z85, on byte arrays, with Python's bytes and messages |
 
+### Astronomy
+
+| Chapter | What it defines |
+| --- | --- |
+| [JPL ephemeris files](jpl-ephemeris.md) | AstroBaryon's reader of JPL's SPK files: the Sun, the Moon and the planets from a file you name, with AstroPy's bits, its limits, and where to get a file |
+
 ### Python, the tool and the compiler
 
 | Chapter | What it defines |
