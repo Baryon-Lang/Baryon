@@ -311,7 +311,10 @@ impl<'db> Body<'db> {
         // Inside a `prange` body only a `try` inside the body counts: an error cannot leave a
         // parallel loop (the `parallel` module).
         let parallel = self.parallel.last().map(|parallel| parallel.handled);
-        self.raise_moves(parallel.unwrap_or(0), errors);
+        self.raise_moves(parallel.unwrap_or(0)..usize::MAX, errors);
+        if let Some(raising) = &mut self.raising {
+            raising.extend(errors.iter().copied());
+        }
         for &error in errors {
             let frames = self
                 .handled
@@ -353,9 +356,9 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Records what is moved here with each enclosing `try`, from the `start`th, that handles
-    /// one of `errors`, which a call or `raise` here can fail with: its handler runs with
-    /// those moved.
+    /// Records what is moved here with each enclosing `try` among `tries`, counted from the
+    /// outermost, that handles one of `errors`, which a call or `raise` here can fail with: its
+    /// handler runs with those moved.
     ///
     /// A loop inside that `try` stops at the failure too, so each variable that borrows its
     /// element holds none in the handler: it gets the mark the loop's end gives it, and a read
@@ -363,13 +366,14 @@ impl<'db> Body<'db> {
     /// loop, moved or not. A `with` block inside it ends too, closing its file or passing its
     /// value to `__exit__` as `Owned`, so that name gets the block's end mark (roadmap
     /// 1.9.368).
-    fn raise_moves(&mut self, start: usize, errors: &[Type<'db>]) {
+    pub(super) fn raise_moves(&mut self, tries: std::ops::Range<usize>, errors: &[Type<'db>]) {
         let frames = self
             .raised
             .iter_mut()
             .zip(&self.handled)
             .zip(&self.try_loops)
-            .skip(start);
+            .take(tries.end)
+            .skip(tries.start);
         for ((frame, handled), &(loops, held)) in frames {
             let catches = errors.iter().any(|error| {
                 matches!(error.kind(self.db), TypeKind::Unknown) || handled.contains(error)

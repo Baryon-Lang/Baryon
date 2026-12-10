@@ -91,6 +91,7 @@ impl Body<'_> {
                     Some("calling the class gives the struct; write `return` alone"),
                 );
             }
+            self.block_end_raises(0);
             return self.initializer_end(statement);
         }
         let expected = match self.signature.returns.kind(self.db) {
@@ -123,6 +124,8 @@ impl Body<'_> {
                 self.lowerer.error(statement, &message, "no value", None);
             }
         }
+        // The value is computed, then each `with` block left runs its end.
+        self.block_end_raises(0);
     }
 
     /// Checks that a condition is a `bool`. A missing condition, after a syntax error, is

@@ -85,6 +85,9 @@ impl<'db> Body<'db> {
                 elements: borrowed.clone(),
             });
             let falls = body.block(statement, Role::Body);
+            if falls {
+                body.fetch_raises();
+            }
             body.loops.pop();
             // The borrow ends with the loop (decision card, 2026-11-10): the variable holds
             // no element after it, so a read before a new assignment is an error, the `else`
@@ -185,6 +188,7 @@ impl<'db> Body<'db> {
                 body.assume(&yes);
             }
             item = body.comprehension_clauses(rest, inner);
+            body.fetch_raises();
             body.loops.pop();
             true
         });

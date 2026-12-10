@@ -178,9 +178,12 @@ pub(crate) fn check<'db>(
         loops: Vec::new(),
         loop_ends: BTreeSet::new(),
         held: Vec::new(),
+        block_ends: Vec::new(),
         with_ends: BTreeSet::new(),
         iterating: None,
         user_loops: BTreeSet::new(),
+        fetch_errors: BTreeMap::new(),
+        raising: None,
         parallel: Vec::new(),
         accumulate: Vec::new(),
         claimed: Vec::new(),
@@ -256,7 +259,7 @@ struct Body<'db> {
     try_loops: Vec<(usize, usize)>,
     /// What is moved at the `continue`s and `break`s of each enclosing loop, innermost last
     /// (the `loop_moves` module).
-    jumps: Vec<loop_moves::Jumps>,
+    jumps: Vec<loop_moves::Jumps<'db>>,
     /// The error types each enclosing `except` block caught, innermost last, which a bare
     /// `raise` raises again, with the name after `as` that holds the error and the clause it
     /// belongs to, if any.
@@ -292,6 +295,9 @@ struct Body<'db> {
     /// The variables enclosing `with` blocks hold for `__exit__`, innermost last (the
     /// `managers` module).
     held: Vec<managers::Held>,
+    /// The enclosing `with` blocks whose end can fail, innermost last: where `__exit__` or
+    /// the close runs and can raise (the `managers` module).
+    block_ends: Vec<managers::BlockEnd<'db>>,
     /// The names after `as` of `with` blocks whose `__exit__` takes `self` as `Owned`: the
     /// variable is recorded as moved there when the block ends, and a later read is reported
     /// as a read after the block (the `managers` module).
@@ -303,6 +309,14 @@ struct Body<'db> {
     /// The `for` statements over a class with `__next__` or `__iter__`, whose loop variable
     /// owns each value (the `user_iterators` module).
     user_loops: BTreeSet<NodeId>,
+    /// The errors fetching the next value can fail with, by loop or comprehension clause: a
+    /// class's `__next__` or a file's next line. The fetch runs before every pass, so its
+    /// error edge leaves from the loop's start, the end of its body and each `continue`
+    /// (the `loop_moves` module).
+    fetch_errors: BTreeMap<NodeId, Vec<Type<'db>>>,
+    /// While a `while` loop's condition is checked, the errors it can fail with: the
+    /// condition runs again after each pass (the `flow` module).
+    raising: Option<Vec<Type<'db>>>,
     /// The enclosing `prange` and `simd` loops, innermost last: at most one of each, the
     /// `simd` loop inside the `prange` one (the `parallel` module).
     parallel: Vec<parallel::Parallel>,

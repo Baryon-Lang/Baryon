@@ -14,10 +14,11 @@ use super::flow::State;
 use database::Definition;
 use std::collections::BTreeMap;
 use syntax::{NodeId, Role, SyntaxKind};
+use types::Type;
 
 /// What was moved where a loop's body jumps: at each `continue`, and at each `break`.
 #[derive(Default)]
-pub(super) struct Jumps {
+pub(super) struct Jumps<'db> {
     /// The variables moved on some path that reaches a `continue`, with where each moved.
     pub(super) continues: BTreeMap<NodeId, NodeId>,
     /// The variables moved on some path that reaches a `break`, with where each moved.
@@ -25,6 +26,13 @@ pub(super) struct Jumps {
     /// How many `with` blocks were open when the loop began: a jump leaves those past that
     /// many.
     pub(super) held: usize,
+    /// How many `with` blocks whose end can fail were open when the loop began: a jump runs
+    /// the ends of those past that many.
+    pub(super) ends: usize,
+    /// How many `try` statements enclose the loop: the next value's error reaches those.
+    pub(super) tries: usize,
+    /// The errors fetching the loop's next value can fail with (`fetch_errors`).
+    pub(super) fetch: Vec<Type<'db>>,
 }
 
 /// What a stretch of code does with one variable first, on its paths.
@@ -68,6 +76,13 @@ impl<'db> Body<'db> {
     /// leaves each `with` block inside the loop, so a name such a block's end consumes gets
     /// that end's mark (roadmap 1.9.368).
     pub(super) fn jump(&mut self, statement: NodeId) {
+        let Some(ends) = self.jumps.last().map(|jumps| jumps.ends) else {
+            return;
+        };
+        self.block_end_raises(ends);
+        if self.tree.kind(statement) != SyntaxKind::Break {
+            self.fetch_raises();
+        }
         let mut moved = self.state.moved.clone();
         let Some(jumps) = self.jumps.last_mut() else {
             return;
@@ -85,6 +100,78 @@ impl<'db> Body<'db> {
         for (binding, site) in moved {
             into.entry(binding).or_insert(site);
         }
+    }
+
+    /// Records the error edge of fetching the innermost loop's next value, from here: the end
+    /// of its body or a `continue`, where the next pass fetches it. What is moved here goes
+    /// with each `try` around the loop that handles the error (roadmap 1.9.392). Before, only
+    /// the fetch before the first pass was recorded, so a handler could read a loop variable
+    /// or value the body had moved.
+    pub(super) fn fetch_raises(&mut self) {
+        let Some(jumps) = self.jumps.last() else {
+            return;
+        };
+        if jumps.fetch.is_empty() {
+            return;
+        }
+        let (tries, errors) = (jumps.tries, jumps.fetch.clone());
+        let start = self.parallel.last().map_or(0, |parallel| parallel.handled);
+        self.raise_moves(start..tries.max(start), &errors);
+    }
+
+    /// What a loop at `statement` starts tracking for its `break`s and `continue`s.
+    pub(super) fn loop_jumps(&self, statement: NodeId) -> Jumps<'db> {
+        Jumps {
+            held: self.held.len(),
+            ends: self.block_ends.len(),
+            tries: self.raised.len(),
+            fetch: self
+                .fetch_errors
+                .get(&statement)
+                .cloned()
+                .unwrap_or_default(),
+            ..Jumps::default()
+        }
+    }
+
+    /// Checks the loop's body again, with `check`, as a later pass sees it: from the state
+    /// before the loop, `self.state`, plus what one pass leaves moved or ended at the end of
+    /// its body, `inside`, and at its `continue`s. Each point in the body that can raise then
+    /// hands the `try` around it what a later pass has moved by then, as well as what the
+    /// first pass has (roadmap 1.9.392): `cat = Cat(...)` then `keep(cat)` after a call that
+    /// fails on the second pass leaves `cat` moved for the handler. Before, the body was
+    /// checked once, from the first pass's state, and the handler could read freed memory.
+    ///
+    /// This check changes nothing else: its errors are dropped, since the first check
+    /// reported each one, and a move that a later pass reads is reported by `moved_in_loop`.
+    /// What one pass leaves is the same for every later pass, so a second check reaches the
+    /// fixed point. It runs only when a pass leaves something moved, so a loop nested `d`
+    /// deep is checked at most `2^d` times.
+    pub(super) fn later_passes(
+        &mut self,
+        statement: NodeId,
+        inside: &State<'db>,
+        continues: &BTreeMap<NodeId, NodeId>,
+        check: &mut impl FnMut(&mut Self) -> bool,
+    ) {
+        let mut later = self.state.clone();
+        let mut changed = false;
+        for (&binding, &site) in inside.moved.iter().chain(continues) {
+            if let std::collections::btree_map::Entry::Vacant(entry) = later.moved.entry(binding) {
+                entry.insert(site);
+                changed = true;
+            }
+        }
+        if !changed {
+            return;
+        }
+        let first = std::mem::replace(&mut self.state, later);
+        let reported = self.lowerer.diagnostics.len();
+        self.jumps.push(self.loop_jumps(statement));
+        check(self);
+        self.jumps.pop();
+        self.lowerer.diagnostics.truncate(reported);
+        self.state = first;
     }
 
     /// Reports each variable the loop `statement` moved that a later pass may read before
