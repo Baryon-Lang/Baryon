@@ -21,7 +21,7 @@ use super::relations;
 use crate::traits::{self, Trait, bound};
 use database::File;
 use syntax::{NodeId, Operator};
-use types::{Float, Parameter, Primitive, Signature, Type, TypeKind, Value};
+use types::{Float, Mode, Parameter, Primitive, Signature, Type, TypeKind, Value};
 
 impl<'db> Body<'db> {
     /// Whether `ty` is a tuple that unpacks a pack of type parameters, as `tuple[*Ts]`: the
@@ -111,21 +111,8 @@ impl<'db> Body<'db> {
             let unfixed = self
                 .instantiate(parameter.ty, &names, &bindings, false)
                 .is_none();
-            if let Some(ty) = found[slot]
-                && (!relations::compatible(self.db, expected, ty)
-                    || (unfixed && !self.fits(parameter.ty, ty)))
-            {
-                let shown = if unfixed { parameter.ty } else { expected };
-                let message = format!(
-                    "`{}` has type `{}` here, found `{}`",
-                    parameter.name,
-                    self.show(shown),
-                    self.show(ty)
-                );
-                let label = format!("type `{}`", self.show(ty));
-                let reason = self.function_note(shown, ty);
-                self.lowerer
-                    .error(argument, &message, &label, reason.as_deref());
+            if let Some(ty) = found[slot] {
+                self.generic_argument(argument, parameter, expected, unfixed, ty);
             }
         }
         for (&(file, name), binding) in names.iter().zip(&bindings) {
@@ -166,6 +153,46 @@ impl<'db> Body<'db> {
             .map(|ty| ty.unwrap_or_else(|| self.lowerer.unknown()))
             .collect();
         (returns, found, type_arguments)
+    }
+
+    /// Checks the argument `argument`, of type `ty`, against `parameter`, whose type is
+    /// `expected` once the call's type arguments are substituted; `unfixed` when a type
+    /// parameter in it is still unknown, so the argument must at least have its shape.
+    fn generic_argument(
+        &mut self,
+        argument: NodeId,
+        parameter: &Parameter<'db>,
+        expected: Type<'db>,
+        unfixed: bool,
+        ty: Type<'db>,
+    ) {
+        if !relations::compatible(self.db, expected, ty)
+            || (unfixed && !self.fits(parameter.ty, ty))
+        {
+            let shown = if unfixed { parameter.ty } else { expected };
+            let message = format!(
+                "`{}` has type `{}` here, found `{}`",
+                parameter.name,
+                self.show(shown),
+                self.show(ty)
+            );
+            let label = format!("type `{}`", self.show(ty));
+            let reason = self.function_note(shown, ty);
+            self.lowerer
+                .error(argument, &message, &label, reason.as_deref());
+        } else if parameter.mode == Mode::InOut {
+            // An `InOut` argument has exactly its parameter's type here too, as `T` fixed by
+            // another argument: the function writes a value of that type into the argument's
+            // place (roadmap 1.9.317).
+            let changed = self
+                .narrowed_local(argument)
+                .map_or(ty, |(_, narrowed)| narrowed);
+            let exact = Parameter {
+                ty: expected,
+                ..parameter.clone()
+            };
+            self.changed_exactly(argument, &exact, changed);
+        }
     }
 
     /// `ty` with the type arguments found so far substituted. With `fill`, a type parameter

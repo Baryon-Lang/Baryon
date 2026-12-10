@@ -203,7 +203,11 @@ The compiler follows the program's branches to know where a variable has been ch
 - `and` and `or` check their right side with what the left side tells:
   `x is not None and x > 0.0`. So does a conditional expression: `x if x is not None else 0.0`.
 - `assert x is not None` checks `x` for the rest of the block.
-- Assigning a `T` makes `x` a `T` until it is assigned `None` or another `T | None`.
+- Assigning a `T` makes `x` a `T` until it is assigned `None` or another `T | None`. Assigning
+  a variable that a check has narrowed, `x = y`, narrows `x` the same way.
+- A narrowed `x` cannot be an `InOut` argument whose parameter takes `T | None`: the function
+  may store `None` in it. Pass it where it is not narrowed, and check it after the call; any
+  `InOut` call leaves its argument unchecked again.
 - In a `match`, the cases after `case None:` see a `T`, and so does the subject variable: a
   capture `case w:` is a `T`, and `case _:` may use `x` as one. A class pattern matches the `T`
   of a `Cat | None` before `case None:` too, as `case Cat() as c:`.

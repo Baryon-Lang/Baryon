@@ -34,6 +34,14 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: `x == None` and `x != None` narrow `x` as `is None` and `is not None` do, with `None` on
   either side, and a list comprehension's filter narrows its value
   ([Collection types](docs/reference/collection-types.md#optional-values), roadmap 1.9.312).
+- Fixed: a union with `None` that a check has narrowed is refused as an `InOut` argument, as a
+  narrowed `T | None` is, since the function may store `None` in it; it was accepted, and the
+  next read of the variable crashed
+  ([Collection types](docs/reference/collection-types.md#optional-values), roadmap 1.9.313).
+- Fixed: an `InOut[T]` argument of a generic function has exactly the type `T` is fixed to, as
+  any `InOut` argument has its parameter's type; a `Cat` passed where another argument fixed `T`
+  to `Cat | Dog` was accepted, and the call wrote a `Dog` into it
+  ([Generics](docs/reference/generics.md), roadmap 1.9.317).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).
