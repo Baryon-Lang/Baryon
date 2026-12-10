@@ -33,7 +33,10 @@ Each function is tested against values computed with mpmath to 50 digits, at a f
 arguments spread over its range, about 32,500 in all
 ([the fixtures](../../crates/driver/tests/fixtures/special/README.md)).
 The error is counted in units in the last place (ULP): the gap between adjacent `f64` values at
-the true result. One ULP is a relative error of about 1.1e-16 to 2.2e-16.
+the true result. One ULP is a relative error of about 1.1e-16 to 2.2e-16. The tolerances hold
+inside each function's stated range of orders and arguments, which
+[Where the special functions are accurate](special-ranges.md) lists with what each gives
+outside it.
 
 | Function | Tested to | Worst seen | SciPy 1.18's worst at the same arguments |
 | --- | --- | --- | --- |
@@ -140,6 +143,7 @@ and the result is that number's: `poch(0.5, -1e19)` is ∞, `struve(-1e19, -1.5)
 | [Gamma, error and distribution functions](special-gamma-functions.md) | The gamma family, the error functions, incomplete gamma and beta functions, distribution functions |
 | [Bessel, Airy, Kelvin and Struve functions](special-bessel-functions.md) | Bessel functions of whole and real order and of complex argument, Airy, Kelvin and Struve functions |
 | [Hypergeometric and wave functions](special-wave-functions.md) | Hypergeometric, parabolic cylinder, Mathieu and spheroidal wave functions |
+| [Where the special functions are accurate](special-ranges.md) | Each function's stated range of orders, degrees and arguments, and what it gives outside |
 | [Helpers, integrals, elliptic functions and polynomials](special-integrals-and-polynomials.md) | Everyday helpers, exponential integrals, zeta, the dilogarithm, Lambert W, elliptic integrals and functions, orthogonal polynomials, Gauss quadrature |
 
 ## Files under `special`

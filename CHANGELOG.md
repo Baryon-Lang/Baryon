@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Added: [Where the special functions are accurate](docs/reference/special-ranges.md), each
+  `special` function's stated range of orders and arguments and what it gives outside, the
+  0.4.0 gate for the module (roadmap 3.18.30).
 - Fixed: nine wrong results of `special` at large orders, degrees and parameters, where 1/Γ, a
   factorial ratio or a power left the `f64` range before the value did: `rgamma` ±∞ next to
   −172, `struve` 0 from order 178, `hyperu(1.0, 150.0, 120.0)` ∞, `hyp1f1` NaN next to
