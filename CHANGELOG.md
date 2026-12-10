@@ -14,7 +14,7 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   ([Parabolic cylinder functions](docs/reference/special-wave-functions.md), roadmap 1.9.332 to
   1.9.334).
 - Fixed: `poch` at a pole with an odd whole m below −64 was −∞, where SciPy gives +∞, as
-  `poch(22.0, -81.0)`; and `poch(1000.0, -985.5)` was NaN for 0
+  `poch(22.0, -81.0)`, or 0 past z = 2^53; and `poch(1000.0, -985.5)` was NaN for 0
   ([Gamma and beta functions](docs/reference/special-gamma-functions.md), roadmap 1.9.335 and
   1.9.336).
 - Fixed: `kv`, `kn`, `kvp` and `spherical_kn` past x = 1e6 at an order from about 1.5 times x

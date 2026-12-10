@@ -223,15 +223,14 @@ def poch(z: f64, m: f64) -> f64:
             return exp(m * log(z) + rest)
         return half * exp(rest) * half
     if is_integer(m) and m < 0.0:
+        if is_integer(z) and z > 0.0 and z + m <= 0.0:
+            # z + m exactly at a pole of Γ and z not: +∞, as SciPy gives. The product below
+            # gave −∞ at an odd m and 0 past z = 2^53, where 1 − z rounds (roadmap 1.9.335).
+            return inf
         # (z)ₘ = (−1)ᵐ / (1 − z)₋ₘ for a whole m below −64, a product with no pole in reach.
         # Γ(z + m) next to a pole lost the digits of the rounded sum to ψ, ∞ where it rounded
         # onto the pole: `poch(1e-15, -136.0)` is 1/136! (roadmap 1.9.321).
-        inner = poch(1.0 - z, -m)
-        if inner == 0.0:
-            # z + m is at a pole and z is not: +∞, as SciPy gives, where the sign of
-            # (−1)ᵐ made it −∞ at an odd m, as `poch(22.0, -81.0)` (roadmap 1.9.335).
-            return inf
-        value = 1.0 / inner
+        value = 1.0 / poch(1.0 - z, -m)
         if is_odd(m):
             return -value
         return value
