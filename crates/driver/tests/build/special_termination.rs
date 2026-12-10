@@ -32,7 +32,7 @@ const FLOATS: &str = "[inf, -inf, nan, 1e300, -1e300, 1.4e154, -1.4e154, 1e20, -
 const INTS: &str = "[9223372036854775807, -9223372036854775807 - 1, 2147483648, -1]";
 
 /// The extreme counts, for an `int` parameter with a default, such as the order of a
-/// derivative: the largest `int`, 2³¹, 10⁶ and 0. A negative count panics, as SciPy raises.
+/// derivative: the largest `int`, 2³¹, 10⁶ and 0. A negative count panics, as `SciPy` raises.
 const COUNTS: &str = "[9223372036854775807, 2147483648, 1000000, 0]";
 
 /// The two sets of ordinary values for the parameters not set to an extreme, `f64` then `int`.

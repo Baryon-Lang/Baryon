@@ -85,7 +85,7 @@ def main():
 
 /// The Laguerre polynomials near x = 0 at high degree (roadmap 1.9.374, issue #1120): the
 /// recurrence on the values cancelled where neighbours are nearly equal, and its error grew as
-/// n², to 3e-10 at degree 1,877. It now runs on their differences, as SciPy does.
+/// n², to 3e-10 at degree 1,877. It now runs on their differences, as `SciPy` does.
 #[test]
 fn laguerre_polynomials_near_zero() -> io::Result<()> {
     let program = "\
@@ -105,11 +105,11 @@ def main():
         program,
         &[
             (0.993_875_121_468_752_8, 1e-12),
-            (3.837_576_630_066_492_4, 1e-12),
+            (3.837_576_630_066_492, 1e-12),
             (101.623_372_670_187_67, 1e-12),
             (-0.366_488_767_398_335_6, 1e-12),
             (0.999_998_982_672_978_9, 1e-12),
-            (0.039_141_641_909_672_735, 1e-12),
+            (0.039_141_641_909_672_74, 1e-12),
         ],
     )
 }
