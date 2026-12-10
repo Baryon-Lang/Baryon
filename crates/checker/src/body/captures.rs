@@ -15,7 +15,8 @@
 use super::Body;
 use database::Definition;
 use diagnostics::Diagnostic;
-use syntax::NodeId;
+use std::collections::BTreeMap;
+use syntax::{NodeId, SyntaxKind};
 use types::{Mode, Type};
 
 impl<'db> Body<'db> {
@@ -30,6 +31,82 @@ impl<'db> Body<'db> {
         }
         if let Some(&Definition::Local(binding)) = self.lowerer.definition(name) {
             self.captures.insert(binding, subject);
+            if let Some(case) = self.case {
+                self.capture_cases.push((binding, case));
+            }
+        }
+    }
+
+    /// Reports each use of a borrowing capture's name outside the cases that bind it (roadmap
+    /// 1.9.329). The capture names the subject's part in place for its case and is never
+    /// stored in the variable, so a read after the `match` read a variable that was never
+    /// assigned, and a value assigned before it was still there after, where Python's capture
+    /// assigns the variable. Storing it as Python does is not built yet. Run once, after the
+    /// body is checked.
+    pub(super) fn captures_outside_cases(&mut self) {
+        if self.capture_cases.is_empty() {
+            return;
+        }
+        let inside = |tree: &syntax::SyntaxTree, node: NodeId, case: NodeId| {
+            let (span, case) = (tree.span(node), tree.span(case));
+            case.start() <= span.start() && span.end() <= case.end()
+        };
+        // The first use outside, by position, of each capture used outside its cases.
+        let mut first: BTreeMap<NodeId, NodeId> = BTreeMap::new();
+        let mut open = vec![self.function];
+        while let Some(node) = open.pop() {
+            open.extend(self.tree.children(node));
+            if self.tree.kind(node) != SyntaxKind::Name {
+                continue;
+            }
+            let Some(&Definition::Local(binding)) = self.lowerer.definition(node) else {
+                continue;
+            };
+            let mut cases = self
+                .capture_cases
+                .iter()
+                .filter(|&&(captured, _)| captured == binding)
+                .peekable();
+            if cases.peek().is_none() || cases.any(|&(_, case)| inside(self.tree, node, case)) {
+                continue;
+            }
+            let start = self.tree.span(node).start();
+            first
+                .entry(binding)
+                .and_modify(|earliest| {
+                    if start < self.tree.span(*earliest).start() {
+                        *earliest = node;
+                    }
+                })
+                .or_insert(node);
+        }
+        for node in first.into_values() {
+            let name = self.tree.text(node, self.text);
+            let diagnostic = Diagnostic::error(format!(
+                "`{name}` is a capture that borrows part of its `match` subject; using it \
+                 outside its `case` is not built yet"
+            ))
+            .with_primary(self.tree.span(node), "used outside the case")
+            .with_note(format!(
+                "a capture of a part that is not a copy type names that part in place for its \
+                 case (decision 0032) and is not stored in the variable yet; give the capture a \
+                 name of its own, and keep a copy to use after the `match`: \
+                 `kept = {name}.copy()`"
+            ));
+            self.lowerer.diagnostics.push(diagnostic);
+        }
+    }
+
+    /// Ends the borrow an earlier capture `name` of this `match`'s subject held, before a later
+    /// `case` binds the name again, as `case Cat(name=n):` then `case Dog(name=n):` does: the
+    /// new capture borrows afresh, so binding it changes nothing the old borrow protects
+    /// (roadmap 1.9.328).
+    pub(super) fn forget_capture(&mut self, name: NodeId) {
+        let Some(&Definition::Local(binding)) = self.lowerer.definition(name) else {
+            return;
+        };
+        if self.subject.is_some() && self.captures.get(&binding) == self.subject.as_ref() {
+            self.captures.remove(&binding);
         }
     }
 

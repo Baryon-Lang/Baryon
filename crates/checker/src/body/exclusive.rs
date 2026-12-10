@@ -87,9 +87,7 @@ impl<'db> Body<'db> {
                     self.change(argument.node);
                     // A narrowed variable passed whole may come back holding any value of its
                     // declared type, so it is unchecked again (roadmap 1.9.313).
-                    if let Some((binding, _)) = self.narrowed_local(argument.node)
-                        && self.locals.get(&binding) == Some(&argument.ty)
-                    {
+                    if let Some((binding, _)) = self.narrowed_local(argument.node) {
                         self.state.narrowed.remove(&binding);
                     }
                 }

@@ -19,6 +19,7 @@ impl<'db> Builder<'db> {
         }
         if ty != to {
             let operand = self.operand(node);
+            let (operand, ty) = self.through_union(operand, ty, to, node);
             let rvalue = self.coerce(operand, ty, to);
             return self.assign(place, rvalue, node);
         }
@@ -182,11 +183,35 @@ impl<'db> Builder<'db> {
         if from == to {
             return operand;
         }
+        let (operand, from) = self.through_union(operand, from, to, node);
         let rvalue = self.coerce(operand, from, to);
         let temporary = self.temporary(to, node);
         self.assign(Place::from(temporary), rvalue, node);
         self.drop_later(temporary);
         self.take(Place::from(temporary), to)
+    }
+
+    /// `operand`, of type `from`, made a value of the union `U` first when `to` is a generic's
+    /// `T | None` with `T` fixed to `U` and `from` is one of its members, as a `Cat` stored in
+    /// a `Box[Cat | Dog]`'s `T | None` field (roadmap 1.9.314): the member goes into the union,
+    /// and [`coerce`](Self::coerce) puts the union into the optional. Unchanged otherwise.
+    fn through_union(
+        &mut self,
+        operand: Operand<'db>,
+        from: Type<'db>,
+        to: Type<'db>,
+        node: NodeId,
+    ) -> (Operand<'db>, Type<'db>) {
+        match self.optional_value(to) {
+            Some(union)
+                if self
+                    .union_members(union)
+                    .is_some_and(|members| members.contains(&from)) =>
+            {
+                (self.convert(operand, from, union, node), union)
+            }
+            _ => (operand, from),
+        }
     }
 
     /// The rvalue that turns `operand`, of type `from`, into a value of type `to`: `None` or a
@@ -217,6 +242,12 @@ impl<'db> Builder<'db> {
             .is_some_and(|members| members.contains(&from))
         {
             return Rvalue::Aggregate(to, vec![operand]);
+        }
+        // A union is the same value in its union with `None`: `None` is the last member, so
+        // the others keep their tags, and the tag and payload keep their sizes (roadmap
+        // 1.9.316).
+        if self.without_none(to) == Some(from) {
+            return Rvalue::Use(operand);
         }
         match (from.kind(self.db), to.kind(self.db)) {
             (TypeKind::Primitive(_), TypeKind::Primitive(_)) => Rvalue::Convert(operand, to),

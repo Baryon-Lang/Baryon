@@ -210,6 +210,7 @@ mod text_rows;
 mod text_tables;
 mod timings;
 mod traits;
+mod union_with_none;
 mod unions;
 mod univariate_splines;
 mod user_iterators;
