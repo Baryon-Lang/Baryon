@@ -1,0 +1,41 @@
+"""What reading a broken or unusual SPK file gives: each line names a file the test wrote beside
+the program, by changing a few bytes of `earth_sun_2025.bsp`, and prints the error that reading
+it, or asking it for a body, raises. The test checks the whole printed text."""
+
+from astrobaryon_ephemeris import OutOfRangeError, body_posvel, read_kernel
+
+
+def read(path: str) -> str:
+    """The error reading the file at `path` raises, or `read` when it reads."""
+    try:
+        read_kernel(path)
+    except OSError as error:
+        return f"OSError: {error.strerror}"
+    except ValueError as error:
+        return f"ValueError: {error.message}"
+    return "read"
+
+
+def ask(path: str, body: str) -> Raises[str, OSError | ValueError]:
+    """The error asking the file at `path` for `body` at a time it covers raises, or `posvel`
+    when it gives a value."""
+    kernel = read_kernel(path)
+    try:
+        body_posvel(kernel, body, 2460800.5, 0.0)
+    except KeyError as error:
+        return f"KeyError: {error.message}"
+    except OutOfRangeError as error:
+        return f"OutOfRangeError: {error.message}"
+    except ValueError as error:
+        return f"ValueError: {error.message}"
+    return "posvel"
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for path in ["missing.bsp", "short.bsp", "text.bsp", "damaged.bsp", "big.bsp",
+                 "format.bsp", "trailer.bsp", "type3.bsp"]:
+        print(f"{path}: {read(path)}")
+    print(f"type3.bsp sun: {ask('type3.bsp', 'sun')}")
+    print(f"type3.bsp earth: {ask('type3.bsp', 'earth')}")
+    print(f"earth_sun_2025.bsp mars: {ask('earth_sun_2025.bsp', 'mars')}")
+    print(f"earth_sun_2025.bsp vulcan: {ask('earth_sun_2025.bsp', 'Vulcan')}")

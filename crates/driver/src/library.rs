@@ -25,6 +25,8 @@ macro_rules! library {
 pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "arrays",
     "artist",
+    "astrobaryon_ephemeris",
+    "astrobaryon_ephemeris_many",
     "axis",
     "backend_agg",
     "backend_bases",

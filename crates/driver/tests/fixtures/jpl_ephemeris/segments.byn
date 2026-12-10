@@ -1,0 +1,52 @@
+"""Every segment of `earth_sun_2025.bsp` at 175 TDB times split in different ways, checked to
+the bit against `segments.txt`, which `jplephem` 2.24's `compute_and_differentiate` wrote, and
+the `OutOfRangeError` message for times outside a segment. Prints `done`, or each value that
+differs."""
+
+from astrobaryon_ephemeris import OutOfRangeError, find_segment, read_kernel, segment_posvel
+
+
+def differs(name: str, got: f64, want: f64) -> int:
+    """1 and a line naming the value when `got` is not `want`; 0 when it is."""
+    if got == want:
+        return 0
+    print(f"{name}: {got}, want {want}")
+    return 1
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError | OutOfRangeError]:
+    kernel = read_kernel("earth_sun_2025.bsp")
+    wrong = 0
+    rows = 0
+    with open("segments.txt") as cases:
+        for line in cases:
+            if line.startswith("#"):
+                continue
+            parts = line.rstrip("\n").split(" ")
+            if parts[0] == "range":
+                index = find_segment(kernel, int(parts[1]), int(parts[2]))
+                want = " ".join(parts[5:])
+                try:
+                    segment_posvel(kernel.segments[index], float(parts[3]), float(parts[4]))
+                    print(f"{line.rstrip()}: no error")
+                    wrong += 1
+                except OutOfRangeError as error:
+                    if error.message != want:
+                        print(f"{error.message}, want {want}")
+                        wrong += 1
+                rows += 1
+                continue
+            index = find_segment(kernel, int(parts[0]), int(parts[1]))
+            time1 = float(parts[2])
+            time2 = float(parts[3])
+            position, velocity = segment_posvel(kernel.segments[index], time1, time2)
+            name = f"{parts[0]}-{parts[1]} at {parts[2]} + {parts[3]}"
+            for axis in range(3):
+                wrong += differs(f"{name} position {axis}", position[axis], float(parts[4 + axis]))
+                wrong += differs(f"{name} velocity {axis}", velocity[axis], float(parts[7 + axis]))
+            rows += 1
+    if rows != 708:
+        print(f"{rows} rows, want 708")
+        wrong += 1
+    if wrong == 0:
+        print("done")
