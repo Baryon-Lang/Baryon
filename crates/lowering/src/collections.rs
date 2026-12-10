@@ -317,9 +317,11 @@ impl<'db> Builder<'db> {
         };
         let (place, ty) = if erase(self.db, held) == erase(self.db, wanted) {
             (place, held)
-        } else if self.without_none(wanted) == Some(held) {
-            // A union read as the same union with `None` is the same value (roadmap 1.9.305):
-            // `None` is the last member, so the others keep their tags and sizes.
+        } else if self.without_none(wanted) == Some(held) || self.without_none(held) == Some(wanted)
+        {
+            // A union read as the same union with `None`, or, narrowed past `None` after
+            // `case None:`, without it, is the same value (roadmap 1.9.305): `None` is the last
+            // member, so the others keep their tags and sizes.
             (place, wanted)
         } else if self.converts(held, wanted) {
             let wrapper = self.temporary(wanted, name);
