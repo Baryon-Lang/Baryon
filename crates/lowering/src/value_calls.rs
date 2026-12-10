@@ -46,6 +46,12 @@ impl<'db> Builder<'db> {
                 (Some(Mode::Owned), Some(&ty)) if !starred => {
                     passed.push(Argument::Owned(self.operand_as(argument, ty)));
                 }
+                // A read-only argument is converted to the parameter's type first, as a direct
+                // call's is: a member where a union is expected, or a value or `None` where an
+                // optional is (roadmap 1.9.340). The callee reads it as that type.
+                (Some(Mode::Borrow), Some(&ty)) if !starred => {
+                    passed.push(Argument::Borrow(self.borrow_as(argument, ty)));
+                }
                 _ => self.pass_to_value(argument, &mut passed),
             }
         }

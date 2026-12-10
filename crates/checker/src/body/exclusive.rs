@@ -83,6 +83,16 @@ impl<'db> Body<'db> {
         }
         for argument in passed {
             match argument.mode {
+                Mode::InOut if matches!(argument.ty.kind(self.db), TypeKind::None) => {
+                    // A variable of type `None` has no storage to change, and the backend
+                    // stopped on the call (roadmap 1.9.351).
+                    self.lowerer.error(
+                        argument.node,
+                        "an `InOut` argument of type `None` is not built yet",
+                        "type `None`",
+                        Some("declare the variable optional, `x: T | None = None`, to change it"),
+                    );
+                }
                 Mode::InOut => {
                     // A narrowed variable stays narrowed: the exact-type rule
                     // (`changed_exactly`) lets it through only where the parameter has the

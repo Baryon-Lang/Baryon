@@ -99,6 +99,16 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a later `match` may bind a capture name again; it was refused. A nested `match` that
   captures its case's name is not built yet
   ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.338).
+- Fixed: a call through a `Callable` local or parameter converts each read-only argument to
+  the parameter's type, a member to its union and a value or `None` to an optional, as a
+  direct call does; it passed the argument as written, which crashed or read a value as `None`
+  ([Function types](docs/reference/function-types.md#functions-as-arguments), roadmap 1.9.340).
+- Fixed: a member passed where a generic function or method takes `T | None`, with `T` a union,
+  goes into the union first; the callee read a wrong tag or freed memory
+  ([Generics](docs/reference/generics.md), roadmap 1.9.341).
+- Fixed: `except (Big, Big) as e:` catches `Big` once, so `e` can be read; an `InOut`
+  argument whose variable has type `None` is refused as not built yet, where the build
+  stopped in clang ([Errors](docs/reference/errors.md), roadmap 1.9.351).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).
