@@ -147,9 +147,8 @@ impl<'db> Body<'db> {
             return expected;
         }
         let message = format!(
-            "both branches must have one type, found `{}` and `{}`",
-            self.show(value),
-            self.show(other)
+            "both branches must have one type, found {}",
+            self.found_pair(value, other)
         );
         let reason = self.function_note(value, other);
         self.lowerer

@@ -139,6 +139,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: `None` given to a wider `InOut` parameter is reported once, as the type mismatch
   ([Values and references](docs/reference/values-and-references.md#parameters), roadmap
   1.9.359).
+- Fixed: a list, dict or conditional of two functions of one signature names them, "found the
+  functions `sq` and `cube`", instead of printing one `Callable` type twice
+  ([Function types](docs/reference/function-types.md), roadmap 1.9.360).
 - Fixed: a `.` part in a path that `h5by` writes, as in `create_dataset("./temp")`, names the
   group it is in, as HDF5 reads it; it made a group named `.`, so h5py could not reach the data
   ([HDF5 files](docs/reference/hdf5-files.md), roadmap 1.9.280).

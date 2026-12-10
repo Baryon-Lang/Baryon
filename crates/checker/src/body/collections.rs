@@ -43,9 +43,8 @@ impl<'db> Body<'db> {
                 None => item_type = Some(found),
                 Some(first) if !relations::compatible(self.db, first, found) => {
                     let message = format!(
-                        "list items must share one type, found `{}` and `{}`",
-                        self.show(first),
-                        self.show(found)
+                        "list items must share one type, found {}",
+                        self.found_pair(first, found)
                     );
                     let reason = self.function_note(first, found);
                     self.lowerer
