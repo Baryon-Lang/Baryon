@@ -35,6 +35,8 @@ _SQRT_TWO_OVER_PI: Final = 0.7978845608028654  # √(2/π)
 # uniform expansions that would hold there are not built (roadmap 1.9.319 and 3.18.21).
 _LOWEST_ORDER: Final = -170.0
 _HIGHEST_ORDER: Final = 160.0
+_SMALLEST_NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
+_E_MINUS_600: Final = 2.6503965530043108e-261  # e^(−600)
 _NEAR_ZERO: Final = 0.01  # orders nearer 0 than this take the other derivative recurrence
 
 
@@ -45,9 +47,41 @@ def _gauss(x: f64) -> f64:
     return exp(-0.25 * square) * (1.0 - 0.25 * low)
 
 
-def _decaying(v: f64, x: f64) -> f64:
-    """D_v(x) for x at least 0: 2^(v/2) e^(−x²/4) U(−v/2, ½, x²/2)."""
-    return pow(2.0, 0.5 * v) * _gauss(x) * hyperu(-0.5 * v, 0.5, 0.5 * x * x)
+def _times_gauss(value: f64, x: f64) -> f64:
+    """`value` e^(−x²/4). Past x of about 54 e^(−x²/4) alone underflows, while a large `value`
+    times it need not, as D₁₀₀(60.8) = 1.01e-224 was 0 (roadmap 1.9.319); there the
+    exponential is taken in steps of e^(−600), each subtracted exactly from x²/4."""
+    square = x * x
+    low = fma(x, x, -square)
+    rest = 0.25 * square
+    result = value * (1.0 - 0.25 * low)
+    while rest > 700.0 and result != 0.0:
+        result *= _E_MINUS_600
+        rest -= 600.0
+    return result * exp(-rest)
+
+
+def _decaying(v: f64, x: f64, scale: f64 = 1.0) -> f64:
+    """`scale` D_v(x) for x at least 0: 2^(v/2) e^(−x²/4) U(−v/2, ½, x²/2), or for a whole v
+    from 0 up and x to 75, e^(−x²/4) Heₙ(x). There `hyperu` lost up to all its digits past the
+    turning point from v of about 130, as D₁₅₈(28.6) 10% off, while Heₙ by its recurrence
+    Heₖ₊₁ = x Heₖ − k Heₖ₋₁ stays within the `f64` range (roadmap 1.9.319). `scale` meets
+    2^(v/2) first, and that meets U or e^(−x²/4), whichever keeps the product a normal number,
+    so that a 1/Γ a caller multiplies by does not make it underflow where D_v times it fits."""
+    if is_integer(v) and v >= 0.0 and x <= 75.0:
+        before = 0.0
+        hermite = 1.0
+        for k in range(int(v)):
+            following = x * hermite - k * before
+            before = hermite
+            hermite = following
+        return _times_gauss(scale * hermite, x)
+    factor = scale * pow(2.0, 0.5 * v)
+    tricomi = hyperu(-0.5 * v, 0.5, 0.5 * x * x)
+    partial = factor * tricomi
+    if abs(partial) >= _SMALLEST_NORMAL and not isinf(partial):
+        return _times_gauss(partial, x)
+    return _times_gauss(factor, x) * tricomi
 
 
 def _growing_far(v: f64, x: f64, shift: f64 = 0.0) -> f64:
@@ -139,7 +173,7 @@ def _v(v: f64, x: f64) -> f64:
     if x >= 0.0:
         return _growing(v, x)
     y = -x
-    first = -sinpi(v) * rgamma(1.0 + v) * _decaying(v, y)
+    first = -sinpi(v) * _decaying(v, y, rgamma(1.0 + v))
     turn = cospi(v)
     if turn == 0.0:
         # A half-odd v: V_v(y) can be ∞, and 0 · ∞ was NaN (roadmap 1.9.319).

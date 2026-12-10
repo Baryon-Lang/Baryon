@@ -158,7 +158,10 @@ def main():
 ```
 
 **How they work.** From x of 0 up, D_v(x) is 2^(v/2) e^(−x²/4) U(−v/2, ½, x²/2), Tricomi's
-function of `hyperu` (DLMF 12.7.14), and V_v(x) is V(a, 0) u₁ + V′(a, 0) u₂ (DLMF 12.4.2), with
+function of `hyperu` (DLMF 12.7.14). For a whole v = n from 0 up and x to 75 it is
+e^(−x²/4) Heₙ(x) instead, with the Hermite polynomial from its recurrence
+Heₖ₊₁ = x Heₖ − k Heₖ₋₁, since past the turning point `hyperu` loses digits there from n of
+about 130. V_v(x) is V(a, 0) u₁ + V′(a, 0) u₂ (DLMF 12.4.2), with
 u₁ and u₂ the even and odd solutions in `hyp1f1` (DLMF 12.7.12 and 12.7.13). Past x = 37, where
 e^(x²/2) in u₁ and u₂ overflows, V_v is its asymptotic expansion (DLMF 12.9.2), and so it is
 nearer 0 where the ₁F₁ in u₁ and u₂ pass the largest `f64` beside a tiny Gaussian, as for v
@@ -169,7 +172,9 @@ V_v(−x) = −sin(πv)/Γ(1 + v) D_v(x) − cos(πv) V_v(x). The derivatives co
 recurrences D_v′ = x/2 D_v − D_{v+1} and V_v′ = V_{v−1} − x/2 V_v (DLMF 12.8.3 and 12.8.9).
 For v within 0.01 of 0, v + 1 rounds v away and D_{v+1} holds terms in proportion to v, so
 D_v′ is v D_{v−1} − x/2 D_v there (DLMF 12.8.2), which has v as a factor.
-e^(−x²/4) is taken with x² carried as two `f64`s, so that it is rounded once.
+e^(−x²/4) is taken with x² carried as two `f64`s, so that it is rounded once. Past x of about
+54, where it underflows alone, it is applied in steps of e^(−600), so D_v keeps a value as small
+as 10⁻³⁰⁰.
 
 W(a, ±x) is 2^(−3/4) (√(G₁/G₃) y₁(x) ∓ √(2G₃/G₁) y₂(x)) (DLMF 12.14.4 to 12.14.9), with y₁
 and y₂ the even and odd solutions of its power series and G₁ = |Γ(¼ + ia/2)|,
@@ -183,7 +188,7 @@ polynomials. That costs about 8 µs a call, three times SciPy's.
 |f|, |v ∂f/∂v| and |x ∂f/∂x|, the error that rounding v and x alone would make. The tests reach
 orders and arguments from −60 to 60. The worst is 10 ULP. SciPy misses 289 of the 1,750 cases
 by more than 64 ULP, some by 10²⁷⁰ times the value or by giving NaN. Sweeps against 300-digit
-values reach orders from −170 to 160 with |x| up to 45 by the same measure. Outside that range
+values reach orders from −170 to 160 with |x| up to 100 by the same measure. Outside that range
 of orders `pbdv` and `pbvv` give NaN at any finite x, a documented limit: there `hyperu` and the
 ₁F₁ lose their digits, and the uniform expansions in the order (DLMF 12.10) that would hold are
 planned after 0.4.0 (roadmap 3.18.21). SciPy gives numbers there: in a sample of 600 values with

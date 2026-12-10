@@ -14,7 +14,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.318).
 - Fixed: `pbdv` and `pbvv` at an order below about −19 with x from 33 to 37 in size gave ∞ or
   NaN where the value fits, as `pbdv(-22.5, -36.75)`, ∞ for 2.4e160; the derivative from
-  `pbvv` was NaN where V has overflowed, now ±∞
+  `pbvv` was NaN where V has overflowed, now ±∞. D at a whole order from about 130 past the
+  turning point was up to 10% off, as `pbdv(158.0, -28.6)`, and past x of 54 it was 0 where it
+  is a normal number, as `pbdv(100.0, 60.8)`
   ([Parabolic cylinder functions](docs/reference/special-wave-functions.md), roadmap 1.9.319
   and 1.9.324).
 - Documented: `pbdv` and `pbvv` give NaN at an order below −170 or above 160, where they gave

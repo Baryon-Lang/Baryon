@@ -121,7 +121,7 @@ def main():
 }
 
 /// `binom(n, k)` where n − k rounds to a negative whole number without being one (roadmap
-/// 1.9.323, issue #1055): it was NaN; 1/Γ(n − k + 1) is now taken to first order in the rounding.
+/// 1.9.323, issue #1055): it was NaN; Γ beside the pole now comes from its reflection formula.
 #[test]
 fn binom_where_n_minus_k_rounds_to_a_pole() -> io::Result<()> {
     let program = "\
@@ -147,7 +147,7 @@ def main():
 }
 
 /// `poch(z, m)` at a pole with a whole m from −64 to −1 (roadmap 1.9.325, issue #1057): +∞ as
-/// SciPy gives, where the signs of the factors after the zero one made it −∞.
+/// `SciPy` gives, where the signs of the factors after the zero one made it −∞.
 #[test]
 fn poch_at_a_pole_is_positive_infinity() -> io::Result<()> {
     let program = "\
@@ -202,6 +202,35 @@ def main():
             (-2.625_463_033_518_266e134, 1e-13),
             (f64::INFINITY, 0.0),
             (f64::NEG_INFINITY, 0.0),
+        ],
+    )
+}
+
+/// `pbdv` and `pbvv` where `hyperu` or the Gaussian lost digits (roadmap 1.9.319, issue #1051):
+/// D at a whole order from about 130 past the turning point was up to 10% off, D past x of 54
+/// was 0 where it is a normal number, and V at −72.5 underflowed to 0.
+#[test]
+fn parabolic_cylinder_where_the_digits_were_lost() -> io::Result<()> {
+    let program = "\
+from special import pbdv, pbvv
+
+
+def main():
+    print(pbdv(158.0, -28.609185900389793)[0])
+    print(pbdv(159.0, 28.018507759950538)[0])
+    print(pbdv(100.0, 60.83451110142054)[0])
+    print(pbdv(100.0, -54.47062291225133)[0])
+    print(pbvv(-72.5, -43.90580709200266)[0])
+";
+    matches(
+        "special-rescan4-parabolic-cylinder-digits",
+        program,
+        &[
+            (5.115_273_346_489_024e132, 1e-13),
+            (4.972_846_714_921_218e135, 1e-13),
+            (1.010_605_681_405_322_6e-224, 1e-13),
+            (5.284_276_240_872_802e-150, 1e-13),
+            (2.508_825_187_495_242e-227, 1e-13),
         ],
     )
 }
