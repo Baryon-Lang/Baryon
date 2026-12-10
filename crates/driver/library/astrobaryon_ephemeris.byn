@@ -1,0 +1,445 @@
+"""JPL ephemeris files for AstroBaryon (roadmap 4.2.4.7): the positions and velocities of the
+Sun, the Moon and the planets read from a SPICE SPK file, such as JPL's DE440, as AstroPy reads
+them through `jplephem` once a program calls `solar_system_ephemeris.set(path)`.
+
+An ephemeris is a table of where the bodies of the solar system are. ERFA's built-in series,
+`epv00`, which AstroPy uses by default and AstroBaryon too, places the Earth to within 4.6 km
+between 1900 and 2100. JPL's development ephemerides (DE) are fitted to radar, laser and
+spacecraft ranging and place it to within metres. They are published as SPK files: a NASA SPICE
+format in which each segment gives one body's position relative to another, the Earth relative
+to the Earth-Moon barycentre for example, as a Chebyshev polynomial in time for each interval of
+a few days. Evaluating one costs a few dozen multiplications where `epv00` sums thousands of
+terms.
+
+An SPK file is a DAF, a Double precision Array File: 1024-byte records, the first describing the
+file, then records of segment summaries, each followed by a record of segment names, and the
+segments' numbers in between, every number an 8-byte float. NAIF's "DAF Required Reading" and
+"SPK Required Reading" define the format (https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/).
+
+`read_kernel(path)` reads a file's summaries and the coefficients of every segment of type 2,
+Chebyshev positions, which is the type of every DE file. `body_posvel(kernel, "earth", tdb1,
+tdb2)` then gives the Earth's barycentric position in km and velocity in km a day at a TDB time,
+and `earth_pv` the two values ERFA's astrometry routines take in place of `epv00`'s. Every
+result has the bits `jplephem` 2.24 gives, and AstroPy 8.0.3 set to the same file, on the same
+machine: the same Chebyshev recurrence, operation for operation, and the same split of the time
+into an interval and an offset, through NumPy's `divmod`.
+
+Limits of this first slice, each raised as an error rather than read wrongly: big-endian files
+(NAIF's own generic kernels are all little-endian), and segments of any type but 2. AstroPy reads
+type 3 segments too, but takes their velocities, which SPK gives in km a second, as km a day.
+
+The public `solar_system_ephemeris` and `get_body_barycentric` will wrap this file; until then
+no program can import it. AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD
+3-clause license, and `jplephem` copyright 2012-2018 Brandon Rhodes, under the MIT license; the
+full notices are in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import copysign, floor, fmod
+
+Vec3 = Fixed[f64, (3,)]  # a position or a velocity, x, y and z, as ERFA's `Vec3`
+PV = Fixed[f64, (2, 3)]  # a position in row 0 and a velocity in row 1, as ERFA's `PV`
+
+J2000_JD: Final = 2451545.0  # the epoch of SPK times, the TDB Julian date of J2000.0
+DAY_SECONDS: Final = 86400.0  # seconds in a day
+RECORD_BYTES: Final = 1024  # the length of a DAF record
+# AstroPy's factor from km to au, and from km a day to au a day: 1000 / 149597870700, rounded.
+KM_TO_AU: Final = 6.684587122268446e-09
+
+
+
+class OutOfRangeError(Exception):
+    """A time outside the span a segment covers, `jplephem`'s `OutOfRangeError`, with its
+    message: `segment only covers dates 2024-12-31 through 2026-01-01`."""
+
+    message: str
+
+
+class Segment(Struct):
+    """One segment of an SPK file: where one body, the target, is relative to another, the
+    center, over a span of time, as `jplephem`'s `Segment` holds it.
+
+    The coefficients of a type 2 segment are `n` records of `rsize` numbers, each record one
+    interval of `intlen` seconds: its midpoint and half-length in seconds, then the Chebyshev
+    coefficients of x, of y and of z, lowest degree first. Memory: the segment's share of the
+    file, 8 bytes a number; DE440's planets take 114 MB in all.
+    """
+
+    source: str  # the segment's name, such as `DE-0440LE-0440`
+    start_second: f64  # the first time covered, TDB seconds from J2000.0
+    end_second: f64  # the last time covered, TDB seconds from J2000.0
+    target: int  # the NAIF number of the body placed, such as 399 for the Earth
+    center: int  # the NAIF number of the body it is placed from, such as 3
+    frame: int  # the NAIF number of the frame, 1 for ICRF (J2000)
+    data_type: int  # the SPK data type; only 2 is evaluated
+    start_i: int  # the address of the segment's first number, from 1
+    end_i: int  # the address of its last number
+    init: f64  # the start of the first interval, TDB seconds from J2000.0
+    intlen: f64  # the length of each interval, seconds
+    rsize: int  # the numbers in a record
+    n: int  # the records
+    coefficients: Array[f64, 1]  # the records, one after another, as in the file
+
+
+class Kernel(Struct):
+    """An SPK file read into memory: its segments in the file's order, as `jplephem`'s `SPK`.
+    `read_kernel(path)` gives one."""
+
+    path: str  # the file it was read from
+    segments: list[Segment]  # every segment, in the file's order
+
+
+def _text(raw: Array[u8, 1], start: int, length: int) -> str:
+    """The `length` bytes of `raw` from `start` as text, with the spaces and NUL bytes at
+    either end taken off. A byte outside ASCII, which no SPK name should hold, reads as `?`."""
+    ascii = raw[start:start + length].copy()
+    for i in range(length):
+        if ascii[i] > u8(127):
+            ascii[i] = u8(63)
+    text = ""
+    try:
+        text = ascii.decode()
+    except ValueError:
+        assert False, "ASCII bytes are always UTF-8"
+    return text.strip(" \x00")
+
+
+def _ftp_test() -> list[int]:
+    """The 28 bytes of the DAF test string, `FTPSTR:` and `:ENDFTP` around line ends, a NUL
+    and bytes above 127, which every file written since 1999 carries at byte 699 so that a file
+    damaged by a transfer in text mode is noticed."""
+    return [
+        70, 84, 80, 83, 84, 82, 58, 13, 58, 10, 58, 13, 10, 58, 13, 0, 58, 129, 58, 16, 206, 58,
+        69, 78, 68, 70, 84, 80,
+    ]
+
+
+def _ftp_test_intact(raw: Array[u8, 1]) -> bool:
+    """Whether bytes 500 to 999 of the file record `raw` are the DAF test string with only NUL
+    bytes around it, as `jplephem` checks."""
+    first = 500
+    while first < 1000 and raw[first] == u8(0):
+        first += 1
+    last = 999
+    while last >= first and raw[last] == u8(0):
+        last -= 1
+    expected = _ftp_test()
+    if last - first + 1 != len(expected):
+        return False
+    for i in range(len(expected)):
+        if int(raw[first + i]) != expected[i]:
+            return False
+    return True
+
+
+def _integer(raw: Array[u8, 1], offset: int) -> int:
+    """The little-endian 4-byte integer at byte `offset` of `raw`."""
+    return int(Array.frombuffer(raw, i32, count=1, offset=offset)[0])
+
+
+def _number(raw: Array[u8, 1], offset: int) -> f64:
+    """The little-endian 8-byte float at byte `offset` of `raw`."""
+    return Array.frombuffer(raw, f64, count=1, offset=offset)[0]
+
+
+def _record(path: str, number: int) -> Raises[Array[u8, 1], OSError]:
+    """Record `number` of the DAF at `path`, counted from 1, as its 1024 bytes."""
+    return Array.fromfile(path, u8, count=RECORD_BYTES, offset=(number - 1) * RECORD_BYTES)
+
+
+def _check_file_record(path: str, raw: Array[u8, 1]) -> Raises[None, ValueError]:
+    """Raise `ValueError`, with `jplephem`'s message where it has one, unless the file record
+    `raw` is that of a little-endian SPK file: a DAF with 2 floats and 6 integers a summary."""
+    identity = _text(raw, 0, 8).upper()
+    if identity == "NAIF/DAF":
+        if _integer(raw, 8) != 2:
+            raise ValueError(f"{path} is a big-endian SPK file, which AstroBaryon cannot read yet")
+    elif identity.startswith("DAF/"):
+        if not _ftp_test_intact(raw):
+            raise ValueError("this SPK file has been damaged")
+        format = _text(raw, 88, 8)
+        if format == "BIG-IEEE":
+            raise ValueError(f"{path} is a big-endian SPK file, which AstroBaryon cannot read yet")
+        if format != "LTL-IEEE":
+            raise ValueError(f"unknown format '{format}'")
+    else:
+        raise ValueError(f"file starts with '{identity}', not \"NAIF/DAF\" or \"DAF/\"")
+    if _integer(raw, 8) != 2 or _integer(raw, 12) != 6:
+        raise ValueError(f"{path} is a DAF file whose summaries are not an SPK file's")
+
+
+def _segment_data(path: str, segment: InOut[Segment]) -> Raises[None, OSError | ValueError]:
+    """Read the trailer and the coefficients of the type 2 `segment` of the file at `path`:
+    the last four numbers are the first interval's start, the interval length, the record size
+    and the record count, as `jplephem` reads them."""
+    words = segment.end_i - segment.start_i + 1
+    if words < 4:
+        raise ValueError(f"{path}: segment {segment.source} is shorter than its own trailer")
+    trailer = Array.fromfile(path, f64, count=4, offset=(segment.end_i - 4) * 8)
+    segment.init = trailer[0]
+    segment.intlen = trailer[1]
+    segment.rsize = int(trailer[2])
+    segment.n = int(trailer[3])
+    count = (segment.rsize - 2) // 3
+    if not (segment.intlen > 0.0) or count < 1 or segment.n < 1:
+        raise ValueError(f"{path}: segment {segment.source} has a broken trailer")
+    if segment.n * segment.rsize != words - 4:
+        raise ValueError(f"{path}: segment {segment.source} has a broken trailer")
+    segment.coefficients = Array.fromfile(
+        path, f64, count=segment.n * segment.rsize, offset=(segment.start_i - 1) * 8,
+    )
+
+
+def read_kernel(path: str) -> Raises[Kernel, OSError | ValueError]:
+    """The SPK file at `path`, its summaries and every type 2 segment's coefficients read into
+    memory, as `jplephem`'s `SPK.open`. A segment of another type is listed but cannot be
+    evaluated.
+
+    Costs one read of each segment: 8 to 16 ms for DE421's 17 MB. Raises `OSError` when the
+    file cannot be read or is cut short, and `ValueError` when it is not a little-endian SPK
+    file or a segment's trailer does not fit its length."""
+    first = _record(path, 1)
+    _check_file_record(path, first)
+    kernel = Kernel(path.copy(), [])
+    number = _integer(first, 76)
+    while number != 0:
+        summaries = _record(path, number)
+        names = _record(path, number + 1)
+        count = int(_number(summaries, 16))
+        if count < 0 or count > 25:
+            raise ValueError(f"{path}: summary record {number} lists {count} segments")
+        for i in range(count):
+            at = 24 + 40 * i
+            segment = Segment(
+                _text(names, 40 * i, 40), _number(summaries, at), _number(summaries, at + 8),
+                _integer(summaries, at + 16), _integer(summaries, at + 20),
+                _integer(summaries, at + 24), _integer(summaries, at + 28),
+                _integer(summaries, at + 32), _integer(summaries, at + 36),
+                0.0, 0.0, 0, 0, Array.zeros(0),
+            )
+            if segment.data_type == 2:
+                _segment_data(path, segment)
+            kernel.segments.append(segment)
+        following = int(_number(summaries, 0))
+        if following != 0 and following <= number:
+            raise ValueError(f"{path}: summary record {number} points back to {following}")
+        number = following
+    return kernel
+
+
+def find_segment(kernel: Kernel, center: int, target: int) -> Raises[int, KeyError]:
+    """The index in `kernel.segments` of the last segment from `center` to `target`, the one
+    `jplephem`'s `kernel[center, target]` gives. Raises `KeyError`, as `jplephem` does, when
+    the file has none."""
+    found = -1
+    for i in range(len(kernel.segments)):
+        if kernel.segments[i].center == center and kernel.segments[i].target == target:
+            found = i
+    if found < 0:
+        raise KeyError(f"({center}, {target})")
+    return found
+
+
+def _divmod(a: f64, b: f64) -> tuple[f64, f64]:
+    """Python's and NumPy's `divmod(a, b)` for a positive `b`: the floor of `a / b` and the
+    remainder with the sign of `b`, computed as NumPy's `npy_divmod` computes them, so a time
+    falls in the same interval at the same offset to the last bit."""
+    mod = fmod(a, b)
+    div = (a - mod) / b
+    if mod != 0.0:
+        if (b < 0.0) != (mod < 0.0):
+            mod += b
+            div -= 1.0
+    else:
+        mod = copysign(0.0, b)
+    floordiv = copysign(0.0, a / b)
+    if div != 0.0:
+        floordiv = float(floor(div))
+        if div - floordiv > 0.5:
+            floordiv += 1.0
+    return (floordiv, mod)
+
+
+def _calendar_date(jd: f64) -> str:
+    """The proleptic Gregorian date of the Julian day number `jd` as `2025-01-01`, by the
+    Explanatory Supplement's algorithm (15.11), as `jplephem`'s `compute_calendar_date`."""
+    f = jd + 1401.0
+    f += (4.0 * jd + 274277.0) // 146097.0 * 3.0 // 4.0 - 38.0
+    e = 4.0 * f + 3.0
+    g = e % 1461.0 // 4.0
+    h = 5.0 * g + 2.0
+    day = int(h % 153.0 // 5.0 + 1.0)
+    month = int((h // 153.0 + 2.0) % 12.0 + 1.0)
+    year = int(e // 1461.0 - 4716.0 + (12.0 + 2.0 - float(month)) // 12.0)
+    return f"{year}-{month:02d}-{day:02d}"
+
+
+def _out_of_range(segment: Segment) -> OutOfRangeError:
+    """`jplephem`'s error for a time outside `segment`, naming its first and last days."""
+    first = _calendar_date(J2000_JD + segment.start_second / DAY_SECONDS + 0.5)
+    last = _calendar_date(J2000_JD + segment.end_second / DAY_SECONDS + 0.5)
+    return OutOfRangeError(f"segment only covers dates {first} through {last}")
+
+
+def _locate(segment: Segment, tdb1: f64, tdb2: f64) -> Raises[tuple[int, f64], OutOfRangeError]:
+    """The interval of `segment` that holds the TDB time `tdb1 + tdb2` and the time's offset
+    into it in seconds, as `jplephem` finds them: the whole days and the fraction kept apart
+    until the last step, and the end of the last interval counted in it."""
+    index1, offset1 = _divmod((tdb1 - J2000_JD) * DAY_SECONDS - segment.init, segment.intlen)
+    index2, offset2 = _divmod(tdb2 * DAY_SECONDS, segment.intlen)
+    index3, offset = _divmod(offset1 + offset2, segment.intlen)
+    whole = index1 + index2 + index3
+    if whole < 0.0 or whole > float(segment.n):
+        raise _out_of_range(segment)
+    index = int(whole)
+    if index == segment.n:
+        index -= 1
+        offset += segment.intlen
+    return (index, offset)
+
+
+def _chebyshev(
+    coefficients: Array[f64, 1], first: int, count: int, s: f64,
+) -> tuple[f64, f64]:
+    """The Chebyshev series of the `count` coefficients from `first` at `s` in −1 to 1, and its
+    derivative with respect to `s`, by Clenshaw's recurrence in `jplephem`'s order: highest
+    degree first, the derivative's recurrence fed each step's `w1`."""
+    s2 = 2.0 * s
+    w0 = 0.0
+    w1 = 0.0
+    dw0 = 0.0
+    dw1 = 0.0
+    for k in range(count - 1, 0, -1):
+        w2 = w1
+        w1 = w0
+        w0 = coefficients[first + k] + (s2 * w1 - w2)
+        dw2 = dw1
+        dw1 = dw0
+        dw0 = 2.0 * w1 + dw1 * s2 - dw2
+    value = coefficients[first] + (s * w0 - w1)
+    rate = w0 + s * dw0 - dw1
+    return (value, rate)
+
+
+def segment_posvel(
+    segment: Segment, tdb1: f64, tdb2: f64,
+) -> Raises[tuple[Vec3, Vec3], OutOfRangeError | ValueError]:
+    """The position, km, and velocity, km a day, of `segment`'s target relative to its center
+    at the TDB time `tdb1 + tdb2`, as `jplephem`'s `compute_and_differentiate`. Raises
+    `OutOfRangeError` outside the segment's span and `ValueError` for a segment not of type 2."""
+    if segment.data_type != 2:
+        raise ValueError(
+            "AstroBaryon has not yet learned how to compute positions and velocities from an"
+            + f" ephemeris segment with data type {segment.data_type}"
+        )
+    index, offset = _locate(segment, tdb1, tdb2)
+    s = 2.0 * offset / segment.intlen - 1.0
+    count = (segment.rsize - 2) // 3
+    position = Vec3.zeros()
+    velocity = Vec3.zeros()
+    for axis in range(3):
+        first = index * segment.rsize + 2 + axis * count
+        value, rate = _chebyshev(segment.coefficients, first, count, s)
+        position[axis] = value
+        velocity[axis] = rate / segment.intlen * 2.0 * DAY_SECONDS
+    return (position, velocity)
+
+
+def _chain(body: str) -> Raises[list[tuple[int, int]], KeyError]:
+    """The segments, as `(center, target)` pairs, whose sum places `body` from the solar system
+    barycentre in a DE file, AstroPy's `BODY_NAME_TO_KERNEL_SPEC`. Raises `KeyError` for a name
+    not in it."""
+    name = body.lower()
+    if name == "sun":
+        return [(0, 10)]
+    if name == "mercury":
+        return [(0, 1), (1, 199)]
+    if name == "venus":
+        return [(0, 2), (2, 299)]
+    if name == "earth-moon-barycenter":
+        return [(0, 3)]
+    if name == "earth":
+        return [(0, 3), (3, 399)]
+    if name == "moon":
+        return [(0, 3), (3, 301)]
+    planets = ["mars", "jupiter", "saturn", "uranus", "neptune", "pluto"]
+    for i in range(len(planets)):
+        if name == planets[i]:
+            return [(0, i + 4)]
+    raise KeyError(f"{body}'s position cannot be calculated with a JPL ephemeris.")
+
+
+def chain_segments(kernel: Kernel, body: str) -> Raises[list[int], KeyError]:
+    """The indices in `kernel.segments` of the segments whose sum places `body` from the solar
+    system barycentre, in AstroPy's order. Raises `KeyError` for a name AstroPy does not know
+    or a segment the file lacks. A loop over many times finds them once with this."""
+    indices: list[int] = []
+    for pair in _chain(body):
+        center, target = pair
+        indices.append(find_segment(kernel, center, target))
+    return indices
+
+
+def chain_posvel(
+    kernel: Kernel, indices: list[int], tdb1: f64, tdb2: f64,
+) -> Raises[PV, OutOfRangeError | ValueError]:
+    """The sum, from zero, of the positions, km, and velocities, km a day, of the segments
+    `indices` of `kernel` at the TDB time `tdb1 + tdb2`, added in order as AstroPy adds them."""
+    total = PV.zeros()
+    for index in indices:
+        position, velocity = segment_posvel(kernel.segments[index], tdb1, tdb2)
+        for axis in range(3):
+            total[0, axis] = total[0, axis] + position[axis]
+            total[1, axis] = total[1, axis] + velocity[axis]
+    return total
+
+
+def body_posvel(
+    kernel: Kernel, body: str, tdb1: f64, tdb2: f64,
+) -> Raises[PV, KeyError | OutOfRangeError | ValueError]:
+    """The barycentric (ICRS) position, km, and velocity, km a day, of `body` at the TDB time
+    `tdb1 + tdb2`, as AstroPy's `get_body_barycentric_posvel` with the ephemeris set to
+    `kernel`'s file: the sum, from zero, of each segment in the body's chain. `body` is one of
+    AstroPy's names: `"sun"`, `"earth"`, `"moon"`, `"earth-moon-barycenter"`, a planet or
+    `"pluto"`. Raises `KeyError` for another name or a segment the file lacks,
+    `OutOfRangeError` for a time outside a segment, and `ValueError` for a segment of a type
+    other than 2."""
+    return chain_posvel(kernel, chain_segments(kernel, body), tdb1, tdb2)
+
+
+def body_position(
+    kernel: Kernel, body: str, tdb1: f64, tdb2: f64,
+) -> Raises[Vec3, KeyError | OutOfRangeError | ValueError]:
+    """The barycentric (ICRS) position, km, of `body` at the TDB time `tdb1 + tdb2`, as
+    AstroPy's `get_body_barycentric` with the ephemeris set to `kernel`'s file; the position
+    row of `body_posvel`, with the same bits."""
+    pv = body_posvel(kernel, body, tdb1, tdb2)
+    return Vec3(pv[0, 0], pv[0, 1], pv[0, 2])
+
+
+def earth_pv_found(
+    kernel: Kernel, earth: list[int], sun: list[int], tdb1: f64, tdb2: f64,
+) -> Raises[tuple[PV, Vec3], OutOfRangeError | ValueError]:
+    """`earth_pv` with the Earth's and the Sun's segments found already, by `chain_segments`."""
+    earth_km = chain_posvel(kernel, earth, tdb1, tdb2)
+    sun_km = chain_posvel(kernel, sun, tdb1, tdb2)
+    barycentric = PV.zeros()
+    heliocentric = Vec3.zeros()
+    for axis in range(3):
+        barycentric[0, axis] = earth_km[0, axis] * KM_TO_AU
+        barycentric[1, axis] = earth_km[1, axis] * KM_TO_AU
+        heliocentric[axis] = (earth_km[0, axis] - sun_km[0, axis]) * KM_TO_AU
+    return (barycentric, heliocentric)
+
+
+def earth_pv(
+    kernel: Kernel, tdb1: f64, tdb2: f64,
+) -> Raises[tuple[PV, Vec3], KeyError | OutOfRangeError | ValueError]:
+    """The Earth's barycentric position and velocity, in au and au a day, and its heliocentric
+    position in au, at the TDB time `tdb1 + tdb2`: the two values ERFA's `apcs` and `apco`
+    take, as AstroPy's `prepare_earth_position_vel` gives them with the ephemeris set to
+    `kernel`'s file. With the built-in ephemeris they are `epv00`'s barycentric pv-vector and
+    the position row of its heliocentric one."""
+    earth = chain_segments(kernel, "earth")
+    sun = chain_segments(kernel, "sun")
+    return earth_pv_found(kernel, earth, sun, tdb1, tdb2)
+
