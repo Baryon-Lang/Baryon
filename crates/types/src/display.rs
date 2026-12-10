@@ -45,11 +45,6 @@ impl fmt::Display for Displayed<'_> {
             TypeKind::Dict { key, value } => {
                 write!(formatter, "dict[{}, {}]", show(*key), show(*value))
             }
-            // A generic's `T | None` with `T` fixed to a union is held apart from the union with
-            // `None` (roadmap 1.9.314), so it is shown with the union in parentheses.
-            TypeKind::Optional(value) if matches!(value.kind(db), TypeKind::Union(_)) => {
-                write!(formatter, "({}) | None", show(*value))
-            }
             TypeKind::Optional(value) => write!(formatter, "{} | None", show(*value)),
             TypeKind::Union(members) => formatter.write_str(&list(members).join(" | ")),
             TypeKind::Array { element, rank } => {
