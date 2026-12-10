@@ -182,8 +182,9 @@ def _laplace(nu: f64, x: f64) -> f64:
                 s += _STEP
             else:
                 s -= _STEP
-    # √π x overflowed at the largest x, which made K 0 (roadmap 1.9.270).
-    return total * _STEP * 2.0 * _power(x / 2.0, nu, 0.0, 1.0, 0.5) / _ROOT_PI / x
+    # √π x overflowed at the largest x, which made K 0 (roadmap 1.9.270), and (x/2)ᵛ before the
+    # division by x, which made H ∞ (roadmap 1.9.320): 2(x/2)ᵛ/x is (x/2)^(ν−1).
+    return total * _STEP * _power(x / 2.0, nu, -1.0, 1.0, 0.5) / _ROOT_PI
 
 
 def _asymptotic(nu: f64, x: f64) -> f64:

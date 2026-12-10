@@ -8,7 +8,7 @@ and applies itself to every element, with no array built for the call.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, floor, inf, isinf, isnan, log, log1p, nan, pi
+from math import copysign, exp, floor, inf, isinf, isnan, log, log1p, nan, pi
 from special_common import cospi, is_integer, is_odd, sinpi
 from special_gamma import gamma, gammaln, gammasgn, rgamma, psi
 from special_beta import log_gamma_ratio, rounding, beta, betaln, poch
@@ -170,6 +170,31 @@ def kl_div(x: f64, y: f64) -> f64:
 
 
 @elementwise
+def _next_to_a_pole(n: f64, k: f64, apart: f64) -> f64:
+    """`binom(n, k)` where n − k has rounded to `apart`, a whole number below 0, or NaN where
+    the caller should go on to its other branches. Exactly there it is 0. Where the rounding
+    lost δ, n − k + 1 is −j + δ with j = −`apart` − 1, and by the reflection formula
+    1/Γ(−j + δ) = (−1)ʲ sin(πδ) Γ(j + 1 − δ)/π, which has no pole; the result is that times
+    Γ(n + 1)/Γ(k + 1). It was NaN, as `binom(0.1, 5.1)`, where the value is 5.8e-17 (roadmap
+    1.9.323). The Γ are multiplied while they fit an `f64`, then taken by logarithms while those
+    are below about 1e6, so that they keep 1e-10 of their digits; beyond, NaN."""
+    lost = rounding(n, -k, apart)
+    if lost == 0.0:
+        return 0.0
+    j = -apart - 1.0
+    turn = sinpi(lost) / pi
+    value = gamma(n + 1.0) * rgamma(k + 1.0) * gamma(j + 1.0 - lost) * turn
+    if value == 0.0 or isinf(value) or isnan(value):
+        if abs(k) > 1e5 or abs(n) > 1e5:
+            return nan
+        sign = gammasgn(n + 1.0) * gammasgn(k + 1.0) * copysign(1.0, turn)
+        size = gammaln(n + 1.0) - gammaln(k + 1.0) + gammaln(j + 1.0 - lost) + log(abs(turn))
+        value = sign * exp(size)
+    if is_odd(j):
+        return -value
+    return value
+
+
 def binom(n: f64, k: f64) -> f64:
     """The binomial coefficient Γ(n + 1) / (Γ(k + 1) Γ(n − k + 1)) for real `n` and `k`, as
     `scipy.special.binom`, which gives NaN for a negative whole `n`.
@@ -200,8 +225,10 @@ def binom(n: f64, k: f64) -> f64:
         apart = n - k
         if k < 0.0 and is_integer(k):
             return 0.0
-        if apart < 0.0 and is_integer(apart) and rounding(n, -k, apart) == 0.0:
-            return 0.0
+        if apart < 0.0 and is_integer(apart):
+            near = _next_to_a_pole(n, k, apart)
+            if not isnan(near):
+                return near
     if not isinf(k) and is_integer(k):
         if is_integer(n) and k > 0.5 * n and n > 0.0:
             k = n - k

@@ -9,6 +9,25 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `kv`, `kn`, `kvp` and `spherical_kn` past x = 1e6 at an order from about 1.5 times x
+  were e^(x − 1e6) times too large, or ∞ where the value is 0, as `kv(1700000.0, 1300000.0)`
+  ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.318).
+- Fixed: `pbdv` and `pbvv` at an order below about −19 with x from 33 to 37 in size gave ∞ or
+  NaN where the value fits, as `pbdv(-22.5, -36.75)`, ∞ for 2.4e160; the derivative from
+  `pbvv` was NaN where V has overflowed, now ±∞
+  ([Parabolic cylinder functions](docs/reference/special-wave-functions.md), roadmap 1.9.319
+  and 1.9.324).
+- Fixed: `struve` at an order above 1 and a huge x was ∞, as `struve(1.5, 1e300)`, ∞ for
+  4.0e149 ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.320).
+- Fixed: `poch(z, m)` with a whole m below −64 and z + m next to a pole was ∞ or lost digits,
+  as `poch(1e-15, -136.0)`, ∞ for 1/136!; where z^m alone underflows it was 0, as
+  `poch(170.0, -150.0)`, 0 for 2.8e-288; at a pole with a whole m from −64 to −1 it is +∞ as in
+  SciPy, where it was −∞ for some
+  ([Gamma and beta functions](docs/reference/special-gamma-functions.md), roadmap 1.9.321,
+  1.9.322 and 1.9.325).
+- Fixed: `binom(n, k)` was NaN where n − k rounds to a negative whole number without being one,
+  as `binom(0.1, 5.1)`, 5.8e-17
+  ([Helpers](docs/reference/special-integrals-and-polynomials.md), roadmap 1.9.323).
 - Fixed: `x is None`, `x is not None`, `x == None` and `x != None` on a union with a `None`
   member, as `p: Cat | Dog | None`, test the member it holds; they were always `False` or always
   `True`. The test narrows `p` to `Cat | Dog`, as it narrows a `T | None`

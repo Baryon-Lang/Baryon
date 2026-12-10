@@ -160,7 +160,9 @@ def main():
 **How they work.** From x of 0 up, D_v(x) is 2^(v/2) e^(−x²/4) U(−v/2, ½, x²/2), Tricomi's
 function of `hyperu` (DLMF 12.7.14), and V_v(x) is V(a, 0) u₁ + V′(a, 0) u₂ (DLMF 12.4.2), with
 u₁ and u₂ the even and odd solutions in `hyp1f1` (DLMF 12.7.12 and 12.7.13). Past x = 37, where
-e^(x²/2) in u₁ and u₂ overflows, V_v is its asymptotic expansion (DLMF 12.9.2). Below 0 both
+e^(x²/2) in u₁ and u₂ overflows, V_v is its asymptotic expansion (DLMF 12.9.2), and so it is
+nearer 0 where the ₁F₁ in u₁ and u₂ pass the largest `f64` beside a tiny Gaussian, as for v
+below about −19 with x from 33. Below 0 both
 come from the same two at |x| (DLMF 12.2.15 and 12.2.18), with Γ's reflection formula folded
 in so that no pole is reached at a whole v: D_v(−x) = cos(πv) D_v(x) + π/Γ(−v) V_v(x) and
 V_v(−x) = −sin(πv)/Γ(1 + v) D_v(x) − cos(πv) V_v(x). The derivatives come from the
