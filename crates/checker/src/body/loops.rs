@@ -274,6 +274,13 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// Whether an enclosing loop's variable `binding` borrows its element, or a part of one.
+    pub(super) fn loop_borrows_element(&self, binding: NodeId) -> bool {
+        self.loops
+            .iter()
+            .any(|found| found.elements.contains(&binding))
+    }
+
     /// Reports the place `node` being changed or moved, as `verb` says, when an enclosing
     /// loop borrows it, and returns whether it did.
     pub(super) fn borrowed_by_loop(&mut self, node: NodeId, verb: &str) -> bool {

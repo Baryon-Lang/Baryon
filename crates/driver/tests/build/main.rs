@@ -24,6 +24,7 @@ mod axes;
 mod base64;
 mod boolean_targets;
 mod borrowed_fillers;
+mod borrowing_captures;
 mod broadcast;
 mod bsplines;
 mod builtins;
