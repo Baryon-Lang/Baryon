@@ -84,6 +84,9 @@ impl<'db> Body<'db> {
         };
         let nominal = match ty.kind(self.db) {
             TypeKind::Struct(nominal) if (nominal.file, nominal.name) == class => nominal.clone(),
+            // On a `T | None`, a class pattern matches a `T`, as in Python, before or after
+            // `case None:` (roadmap 1.9.311).
+            TypeKind::Optional(value) => return self.class_pattern(node, *value),
             TypeKind::Unknown => {
                 self.assume_captured(node);
                 return Pattern::Wild;

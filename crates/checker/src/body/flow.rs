@@ -96,9 +96,9 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The facts of `x is None` or `x is not None`, where `x` is a `T | None` variable or a
-    /// variable of a union with a `None` member, which narrows to the union of its other
-    /// members (roadmap 1.9.305).
+    /// The facts of `x is None`, `x is not None`, `x == None` and `x != None`, with `None` on
+    /// either side, where `x` is a `T | None` variable or a variable of a union with a `None`
+    /// member, which narrows to the union of its other members (roadmap 1.9.305, 1.9.312).
     fn none_check(&self, compare: NodeId) -> (Facts<'db>, Facts<'db>) {
         let nothing = (Vec::new(), Vec::new());
         let comparators: Vec<NodeId> = self.tree.children_with(compare, Role::Item).collect();
@@ -108,19 +108,44 @@ impl<'db> Body<'db> {
             return nothing;
         };
         let operator = self.tree.node(*comparator).operator();
-        let right = self.tree.child(*comparator, Role::Right);
-        if !matches!(operator, Operator::Is | Operator::IsNot)
-            || right.is_none_or(|right| self.tree.kind(right) != SyntaxKind::None)
-            || self.tree.kind(left) != SyntaxKind::Name
-        {
-            return nothing;
-        }
-        let Some(&database::Definition::Local(binding)) = self.lowerer.definition(left) else {
+        let Some(right) = self.tree.child(*comparator, Role::Right) else {
             return nothing;
         };
-        let value = match self.locals.get(&binding).map(|ty| ty.kind(self.db)) {
-            Some(TypeKind::Optional(value)) => *value,
-            Some(TypeKind::Union(members))
+        let name = match (self.tree.kind(left), self.tree.kind(right)) {
+            (SyntaxKind::Name, SyntaxKind::None) => left,
+            (SyntaxKind::None, SyntaxKind::Name) => right,
+            _ => return nothing,
+        };
+        if !matches!(
+            operator,
+            Operator::Is | Operator::IsNot | Operator::Equal | Operator::NotEqual
+        ) {
+            return nothing;
+        }
+        let Some(&database::Definition::Local(binding)) = self.lowerer.definition(name) else {
+            return nothing;
+        };
+        let Some(value) = self
+            .locals
+            .get(&binding)
+            .and_then(|&held| self.without_none(held))
+        else {
+            return nothing;
+        };
+        let fact = vec![(binding, value)];
+        if matches!(operator, Operator::IsNot | Operator::NotEqual) {
+            (fact, Vec::new())
+        } else {
+            (Vec::new(), fact)
+        }
+    }
+
+    /// What a value of type `held` holds when it is not `None`: the `T` of a `T | None`, or a
+    /// union's other members when one of them is `None`. `None` for any other type.
+    pub(super) fn without_none(&self, held: Type<'db>) -> Option<Type<'db>> {
+        match held.kind(self.db) {
+            TypeKind::Optional(value) => Some(*value),
+            TypeKind::Union(members)
                 if members
                     .iter()
                     .any(|member| matches!(member.kind(self.db), TypeKind::None)) =>
@@ -129,15 +154,9 @@ impl<'db> Body<'db> {
                     .iter()
                     .copied()
                     .filter(|member| !matches!(member.kind(self.db), TypeKind::None));
-                types::union(self.db, others)
+                Some(types::union(self.db, others))
             }
-            _ => return nothing,
-        };
-        let fact = vec![(binding, value)];
-        if operator == Operator::IsNot {
-            (fact, Vec::new())
-        } else {
-            (Vec::new(), fact)
+            _ => None,
         }
     }
 
@@ -189,10 +208,22 @@ impl<'db> Body<'db> {
     /// it is assigned a value of type `ty`.
     pub(super) fn assigned(&mut self, binding: NodeId, held: Type<'db>, ty: Type<'db>) {
         self.state.narrowed.remove(&binding);
-        if let TypeKind::Optional(value) = held.kind(self.db)
-            && ty == *value
-        {
-            self.state.narrowed.insert(binding, *value);
+        let Some(value) = self.without_none(held) else {
+            return;
+        };
+        // A union with a `None` member narrows to its other members when assigned any value
+        // that holds no `None`, as `x = Cat("a")` does for a `Cat | Dog | None` (roadmap
+        // 1.9.310): lowering reads the narrowed union from the same place.
+        let narrows = match held.kind(self.db) {
+            TypeKind::Optional(_) => ty == value,
+            _ => {
+                ty != held
+                    && self.without_none(ty).is_none()
+                    && !matches!(ty.kind(self.db), TypeKind::None)
+            }
+        };
+        if narrows {
+            self.state.narrowed.insert(binding, value);
         }
     }
 

@@ -65,7 +65,7 @@ impl<'db> Body<'db> {
             SyntaxKind::List => self.list(node, self.inside_optional(expected)),
             SyntaxKind::Dictionary => self.dictionary(node, self.inside_optional(expected)),
             SyntaxKind::ListComprehension => {
-                let item = self.list_comprehension(node);
+                let item = self.list_comprehension(node, self.inside_optional(expected));
                 Type::new(self.db, TypeKind::List(item))
             }
             SyntaxKind::DictionaryComprehension => {
@@ -201,11 +201,20 @@ impl<'db> Body<'db> {
                     self.read(node, binding);
                 }
                 self.read_moved(node, binding);
+                let held = self.locals.get(&binding).copied();
+                // A narrowed union with `None` read where its whole type is expected is read
+                // whole, since a union is not accepted where a wider one is: `show(x)` for
+                // `show(v: Cat | Dog | None)` after `x = Cat("a")` (roadmap 1.9.310).
+                if held.is_some_and(|held| {
+                    expected == Some(held) && matches!(held.kind(self.db), TypeKind::Union(_))
+                }) {
+                    return held.unwrap_or_else(|| self.lowerer.unknown());
+                }
                 self.state
                     .narrowed
                     .get(&binding)
-                    .or_else(|| self.locals.get(&binding))
                     .copied()
+                    .or(held)
                     .unwrap_or_else(|| self.lowerer.unknown())
             }
             Some(&Definition::Item(file, name)) => {

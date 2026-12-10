@@ -422,7 +422,9 @@ On a union with an enum member, `case Side.LEFT:` matches that member of the enu
 `match wall: case Dirichlet(value=v): ...`. A union with `None` also takes `x is None`,
 `x is not None`, `x == None` and `x != None`, as Python does, and the check narrows `x` to the
 union of its other members as it narrows a [`T | None`](collection-types.md#optional-values):
-inside `if hit is not None:`, a `Hit | None` is a `Hit`.
+inside `if hit is not None:`, a `Hit | None` is a `Hit`. Every rule listed there holds for such a
+union: assigning a member, `x = Wall()`, narrows `x` too, and after `case None:` the later cases,
+a capture `case h:` and the subject itself are a `Hit`.
 
 A union has no methods of its own, but it reaches its members' methods in two ways, each a
 branch on the member the union holds, never a table of functions:
