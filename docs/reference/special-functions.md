@@ -80,7 +80,7 @@ outside it.
 | `owens_t` | The same | 34 ULP at a result of 5e-24 | 1 ULP |
 | `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr` | 8 ULP | 2 ULP | 1 ULP |
 | `kl_div` | 8 ULP | 3 ULP | 8.8 billion ULP at `kl_div(0.6515198, 0.6515264)`, where x − y cancels |
-| `binom`, `comb` | 8 ULP plus 2 for each unit of the result's logarithm | 18 ULP at a result of 5e160 | 8,523 ULP |
+| `binom`, `comb` | 8 ULP plus 3 for each unit of the result's logarithm | 1,025 ULP at a result of 2e-211 | No correct digit next to a pole of Γ(n − k + 1) past n − k = −170, 33% off at `binom(-151.5685010340399, 112.43149896596013)`; NaN at many arguments |
 | `perm`, `factorial` | 8 ULP | 4 ULP | 7 ULP |
 | `ellipk`, `ellipkm1`, `ellipe` | 8 ULP | 2 ULP | 2 ULP |
 | `ellipkinc`, `ellipeinc` | 8 ULP | 4 ULP | 4 ULP |
@@ -184,7 +184,8 @@ for those working on the library. A panic inside a function names the file it is
 | `special_distributions` | `bdtr`, `bdtrc`, `bdtri`, `nbdtr`, `nbdtrc`, `nbdtri`, `pdtr`, `pdtrc`, `pdtri`, `chdtr`, `chdtrc`, `chdtri`, `fdtr`, `fdtrc`, `fdtri`, `gdtr`, `gdtrc`, `stdtr` and `stdtrit` |
 | `special_kolmogorov` | `kolmogorov`, `kolmogi`, `smirnov`, `smirnovi` and `owens_t` |
 | `special_loggamma` | `loggamma`, of a real and of a complex argument |
-| `special_helpers` | `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div`, `binom`, `comb`, `perm`, `logsumexp` and `softmax` |
+| `special_helpers` | `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div`, `comb`, `perm`, `logsumexp` and `softmax` |
+| `special_binom` | `binom` |
 | `special_integrals` | `exp1`, `expi`, `expn`, `sici`, `shichi` and `fresnel` |
 | `special_zeta` | `zeta`, `zetac` and `spence` |
 | `special_lambertw` | `lambertw` |

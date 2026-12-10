@@ -7,10 +7,9 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 from math import exp, inf, isinf, isnan, log, log1p, nan, pi, sqrt
 from special_common import SQRT_TWO_PI, HALF_LOG_TWO_PI, floor_count
 from special_gamma import stirling, gammaln
-from special_beta import rounding
+from special_beta import rounding, shift
 from special_error import square, ndtr
 from special_incomplete_gamma import log1pmx
-from special_helpers import shift
 
 _SUMMED: Final = 100000.0  # up to this many terms `smirnov` adds each one
 _ENDS: Final = 256.0  # terms added one by one at each end above that

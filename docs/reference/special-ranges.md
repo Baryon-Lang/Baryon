@@ -10,6 +10,8 @@ value has underflowed, ±∞ where it has overflowed or at a pole), or NaN.
 A range is where the tests and the pre-release sweeps against mpmath found every value right, not
 a proof. The sweeps drew arguments at random over each range, a few hundred to a few thousand a
 function, and also tried the ends: ±∞, NaN, ±1e300, the subnormal numbers and the largest `int`.
+A build test, `crates/driver/tests/build/special_ranges.rs`, checks both ends of every range at
+the promised tolerance on every change, so a change that narrows one fails CI.
 Work to widen a range is planned on the roadmap, one row for each family below.
 
 The ranges hold for every argument whose value fits an `f64`. Where the true value is past the
@@ -26,8 +28,8 @@ Roadmap 3.18.22.
 | `gamma`, `rgamma`, `gammasgn`, `gammaln`, `loggamma`, `psi`, `digamma` | Any x, and any complex z for `loggamma` | |
 | `polygamma` | Order 0 to 3,000, any x | Not tested past order 3,000 |
 | `beta`, `betaln` | Any a and b | |
-| `poch` | z and m from −300 to 300; whole m to ±160; z to 1e6 with z + m from 10; any whole m with whole z | |
-| `binom`, `comb` | n to ±2,000, whole or not; k to 1e15; next to a pole for \|k\| to 1e5 | Next to a pole for \|k\| past 1e5, 5e-9 to 2e-6 off |
+| `poch` | z and z + m from −170 to 170; z to 1e6 with z + m from 10 and \|m\| to 1e5; any whole m with whole z | Formed by logarithms, about 2,400 ULP (5e-13) off, as `poch(-292.01499637133645, -48.85050096168075)` |
+| `binom`, `comb` | n to ±2,000, whole or not; k to ±1e15, next to a pole or not | Not tested further |
 | `factorial`, `perm` | n to 993 | |
 
 ## Error functions and everyday helpers
@@ -39,8 +41,8 @@ Roadmap 3.18.29.
 | `erf`, `erfc`, `erfcx`, `erfinv`, `erfcinv`, `ndtr`, `ndtri`, `log_ndtr`, `dawsn`, `owens_t` | Any argument | |
 | `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div` | Any argument | |
 | `zeta`, `zetac` | Any x | |
-| Hurwitz `zeta(x, q)` | x from 0.5 to 60, q to 900 | Not tested further |
-| `exp1`, `expi`, `expn`, `shi`, `chi`, `si`, `ci`, `spence`, `fresnel` | The tests' ranges: `expn` to order 59 and x 150, `si` and `ci` to 6e9, `fresnel` to 8e7, `spence` to 9e9, the others to where the value overflows | Not tested further |
+| Hurwitz `zeta(x, q)` | x above 1 to 60, q to 900 | NaN for x below 1, as SciPy gives; not tested past x = 60 |
+| `exp1`, `expi`, `expn`, `shichi`, `sici`, `spence`, `fresnel` | The tests' ranges: `expn` to order 59 and x 150, `sici` to 6e9, `fresnel` to 8e7, `spence` to 9e9, the others to where the value overflows | Not tested further |
 | `lambertw` | Branches −3 to 40, \|z\| to 9e289 | Not tested further |
 
 ## Bessel, Struve, Kelvin and Airy functions
@@ -56,7 +58,7 @@ Roadmap 3.18.23.
 | `j0`, `j1`, `y0`, `y1`, `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` | Any x | |
 | `jn`, `yn` | Order to 30, \|x\| to 60 | Not tested further |
 | The Bessel functions of a `complex128` | Orders −18 to 100, \|z\| to 300 | Not tested further |
-| `struve`, `modstruve` | Orders −60 to 400, any x | Past order 171 the power law is formed by logarithms, which keep about 1e-12 of the value |
+| `struve`, `modstruve` | Orders −60 to 170.5, any x | From order 170.5 to 400 the power series is formed by logarithms, about 2,100 ULP (5e-13) off; not tested past 400 |
 | `ber`, `bei`, `berp`, `beip`, `ker`, `kei`, `kerp`, `keip`, `kelvin` | Any x | |
 | `airy`, `airye` | \|x\| to 1e210 | |
 
@@ -116,7 +118,8 @@ Roadmap 3.18.28.
 | --- | --- | --- |
 | `ellipk`, `ellipe` | m below 1 | NaN above 1, as SciPy gives |
 | `ellipkm1` | Any p from 0 | |
-| `ellipkinc`, `ellipeinc`, `ellipj` | \|φ\| and \|u\| to 20, m from −0.5 to 1 | Not tested further |
+| `ellipkinc`, `ellipeinc` | \|φ\| to 20, m from −0.5 to 1 | Not tested further |
+| `ellipj` | \|u\| to 20, m from 0 to 1 | NaN for m below 0, as SciPy gives; not tested past \|u\| = 20 |
 | `elliprc`, `elliprd`, `elliprf` | Arguments to 1e20 and their ratios to 1e40 | Not tested further |
 | `elliprg` | Arguments from 1e-320 to 1e308 | |
 | `elliprj` | Arguments from 1e-300 to 1e300 | |

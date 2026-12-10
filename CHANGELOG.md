@@ -12,6 +12,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Added: [Where the special functions are accurate](docs/reference/special-ranges.md), each
   `special` function's stated range of orders and arguments and what it gives outside, the
   0.4.0 gate for the module (roadmap 3.18.30).
+- Fixed: five `special` results the corner check of the stated ranges found off: `binom` next
+  to a pole of Γ(n − k + 1) past n − k = −170, 33% off as in SciPy, and for k below 0;
+  `hyp0f1` 0 for a large b at x below 0; `hyperu` NaN for b at or below 0 at a tiny x;
+  `polygamma` past order 100 and `poch` for z and z + m from 10, which lost up to 28,000 and
+  101 ULP (roadmap 1.9.361 to 1.9.365).
 - Fixed: nine wrong results of `special` at large orders, degrees and parameters, where 1/Γ, a
   factorial ratio or a power left the `f64` range before the value did: `rgamma` ±∞ next to
   −172, `struve` 0 from order 178, `hyperu(1.0, 150.0, 120.0)` ∞, `hyp1f1` NaN next to
