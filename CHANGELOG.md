@@ -9,6 +9,14 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `pbdv` and `pbvv` never returned at a huge x, as `pbdv(0.0, 1.4e154)`; `pbdv` was NaN
+  where it is 0, as `pbdv(160.0, 120.0)`; and `pbvv(3.0, 1e20)` was −∞ for +∞
+  ([Parabolic cylinder functions](docs/reference/special-wave-functions.md), roadmap 1.9.332 to
+  1.9.334).
+- Fixed: `poch` at a pole with an odd whole m below −64 was −∞, where SciPy gives +∞, as
+  `poch(22.0, -81.0)`; and `poch(1000.0, -985.5)` was NaN for 0
+  ([Gamma and beta functions](docs/reference/special-gamma-functions.md), roadmap 1.9.335 and
+  1.9.336).
 - Fixed: `kv`, `kn`, `kvp` and `spherical_kn` past x = 1e6 at an order from about 1.5 times x
   were e^(x − 1e6) times too large, or ∞ where the value is 0, as `kv(1700000.0, 1300000.0)`
   ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.318).

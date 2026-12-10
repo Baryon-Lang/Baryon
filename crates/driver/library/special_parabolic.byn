@@ -40,21 +40,36 @@ _E_MINUS_600: Final = 2.6503965530043108e-261  # e^(−600)
 _NEAR_ZERO: Final = 0.01  # orders nearer 0 than this take the other derivative recurrence
 
 
-def _gauss(x: f64) -> f64:
-    """e^(−x²/4), with x² formed as an exact sum of two `f64`s."""
+def _rounding(x: f64) -> f64:
+    """x² − fl(x²), what rounding the square lost, as `fma` gives it, or 0 past x of about 1e8,
+    where it reaches 1 and more and e^(±x²/4) has long left the `f64` range: there the first
+    order factor 1 ∓ low/4 that corrects the exponential would be far from 1 or negative, and
+    gave ∞ the wrong sign, as `pbvv(3.0, 1e20)` −∞ (roadmap 1.9.334)."""
     square = x * x
     low = fma(x, x, -square)
-    return exp(-0.25 * square) * (1.0 - 0.25 * low)
+    if abs(low) < 1.0:
+        return low
+    return 0.0
+
+
+def _gauss(x: f64) -> f64:
+    """e^(−x²/4), with x² formed as an exact sum of two `f64`s."""
+    return exp(-0.25 * (x * x)) * (1.0 - 0.25 * _rounding(x))
 
 
 def _times_gauss(value: f64, x: f64) -> f64:
     """`value` e^(−x²/4). Past x of about 54 e^(−x²/4) alone underflows, while a large `value`
     times it need not, as D₁₀₀(60.8) = 1.01e-224 was 0 (roadmap 1.9.319); there the
-    exponential is taken in steps of e^(−600), each subtracted exactly from x²/4."""
-    square = x * x
-    low = fma(x, x, -square)
-    rest = 0.25 * square
-    result = value * (1.0 - 0.25 * low)
+    exponential is taken in steps of e^(−600), each subtracted exactly from x²/4. Past x²/4 of
+    1e6, x of 2,000, the product is 0 for any `value` an order up to 160 makes, and the steps
+    would never end where subtracting 600 no longer changes x²/4: `pbdv(0.0, 1.4e154)` never
+    returned (roadmap 1.9.332)."""
+    rest = 0.25 * (x * x)
+    if isnan(value):
+        return nan
+    if rest > 1.0e6:
+        return copysign(0.0, value)
+    result = value * (1.0 - 0.25 * _rounding(x))
     while rest > 700.0 and result != 0.0:
         result *= _E_MINUS_600
         rest -= 600.0
@@ -81,6 +96,11 @@ def _decaying(v: f64, x: f64, scale: f64 = 1.0) -> f64:
     partial = factor * tricomi
     if abs(partial) >= _SMALLEST_NORMAL and not isinf(partial):
         return _times_gauss(partial, x)
+    if isinf(tricomi):
+        # U past the largest `f64` means x²/2 past about 7,000 for an order up to 160, where
+        # 2^(v/2) U e^(−x²/4) is far below the smallest `f64`: 0. It was 0 · ∞, NaN, as
+        # `pbdv(160.0, 120.0)` (roadmap 1.9.333).
+        return copysign(0.0, factor)
     return _times_gauss(factor, x) * tricomi
 
 
@@ -98,12 +118,11 @@ def _growing_far(v: f64, x: f64, shift: f64 = 0.0) -> f64:
         total += term
         if abs(term) <= 1.0e-17 * abs(total):
             square = x * x
-            low = fma(x, x, -square)
             if square < 2800.0 and shift == 0.0:
                 lead = exp(0.25 * square) * pow(x, -v - 1.0)
             else:
                 lead = exp(0.25 * square - (v + 1.0) * log(x) + shift)
-            return _SQRT_TWO_OVER_PI * lead * (1.0 + 0.25 * low) * total
+            return _SQRT_TWO_OVER_PI * lead * (1.0 + 0.25 * _rounding(x)) * total
         if s > 2 and abs(term) > abs(total):
             return nan
     return nan
