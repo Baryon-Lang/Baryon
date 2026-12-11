@@ -91,7 +91,9 @@ edge is exactly the largest element. An element's bin is computed by NumPy's ari
 checked against the edges, as NumPy checks it, so the counts and the edges equal NumPy's
 exactly. When every element is equal, the range is widened by 0.5 on each side; an empty `a`
 gets the range 0 to 1 and zero counts. A NaN or infinite element, or `bins` less than 1, panics,
-where NumPy raises `ValueError`. It makes two passes over `a`.
+where NumPy raises `ValueError`. So do bins narrower than the spacing of `f64` at the data, such
+as 10 bins over `1e16` to `1e16 + 4`, where two edges would be equal: the panic says "Too many bins
+for data range", NumPy's words. It makes two passes over `a`.
 
 ```python
 from stats import histogram

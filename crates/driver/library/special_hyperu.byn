@@ -208,14 +208,18 @@ def _asymptotic(a: f64, b: f64, x: f64) -> f64:
     return nan
 
 
-def _polynomial(m: int, b: f64, x: f64, scale: f64, given: bool) -> tuple[f64, f64]:
+def _polynomial(m: int, b: f64, x: f64, scale: f64, given: bool) -> tuple[f64, f64, int]:
     """`scale` times U(−m, b, x) = (−1)ᵐ Σₛ C(m, s) (b + s)ₘ₋ₛ (−x)ˢ (DLMF 13.2.7) for x above 0,
-    and how much its terms cancel. The terms are built from s = m down: t_m = (−x)ᵐ and
-    t_{s−1} = t_s s (b + s − 1) / ((m − s + 1)(−x)). Unless `given`, xᵐ is formed by m products
-    and `scale` is 1; if `given`, the terms start from |t_m| = `scale`, which the caller has
-    formed as xᵐ times its factor under its own power of 2, so that nothing leaves the `f64`
-    range before the sum."""
+    how much its terms cancel, and a count of powers of 2⁴⁰⁰ the sum is under. The terms are
+    built from s = m down: t_m = (−x)ᵐ and t_{s−1} = t_s s (b + s − 1) / ((m − s + 1)(−x)).
+    Unless `given`, xᵐ is formed by m products, `scale` is 1 and the count is 0; if `given`, the
+    terms start from |t_m| = `scale`, which the caller has formed as xᵐ times its factor under
+    its own power of 2, and the running term and sum are scaled down by 2⁴⁰⁰ whenever either
+    passes 2²⁰⁰: the sum can be past the largest `f64` times xᵐ, and summed as plain `f64`s it
+    was ∞ or NaN where U is an ordinary number, as `hyperu(150.0, 551.0, 50.0)`, 9.4e87
+    (roadmap 1.9.398)."""
     term = 1.0
+    count = 0
     if given:
         term = scale
         if m % 2 == 1:
@@ -230,9 +234,14 @@ def _polynomial(m: int, b: f64, x: f64, scale: f64, given: bool) -> tuple[f64, f
         term = term * s * (b + s - 1.0) / ((m - s + 1.0) * (-x))
         total += term
         size += fabs(term)
+        if given and (fabs(term) > _HIGH or fabs(total) > _HIGH):
+            term *= _SMALL
+            total *= _SMALL
+            size *= _SMALL
+            count += 1
     if m % 2 == 1:
         total = -total
-    return total, size / fabs(total)
+    return total, size / fabs(total), count
 
 
 def _whole_b(a: f64, n: int, x: f64) -> tuple[f64, f64]:
@@ -359,7 +368,7 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
         if gammaln(b - 1.0) - gammaln(a) + (1.0 - b) * log(x) > _LOG_LARGEST:
             return gammasgn(a) * inf
     if a <= 0.0 and is_integer(a) and -a < _POLYNOMIAL:
-        value, ratio = _polynomial(int(-a), b, x, 1.0, False)
+        value, ratio, _ = _polynomial(int(-a), b, x, 1.0, False)
         if ratio <= 4.0 or (b <= 0.0 and is_integer(b)):
             return value
         value = poch(b, -a) * hyp1f1(a, b, x)
@@ -375,9 +384,9 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
         # from a ln x of about 708, which made the sum 0/0, NaN, or rounded its digits away, as
         # `hyperu(150.0, 551.0, 200.0)`, 1.07e-199 (roadmap 1.9.383).
         fraction, count = _times_power(1.0, 0, x, -a)
-        value, ratio = _polynomial(int(-mirror), 2.0 - b, x, fraction, True)
+        value, ratio, lift = _polynomial(int(-mirror), 2.0 - b, x, fraction, True)
         if ratio <= 4.0:
-            return _unscale(value, count)
+            return _unscale(value, count + lift)
         value = poch(2.0 - b, -mirror) * hyp1f1(mirror, 2.0 - b, x)
         if is_odd(mirror):
             value = -value

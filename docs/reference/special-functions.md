@@ -156,7 +156,7 @@ for those working on the library. A panic inside a function names the file it is
 
 | File | Holds |
 | --- | --- |
-| `special_common` | The whole-number tests `is_integer` and `is_odd`, `floor_count`, which rounds a count down, `sinpi` and `cospi`, and the constants more than one family uses |
+| `special_common` | The whole-number tests `is_integer` and `is_odd`, `floor_count`, which rounds a count down, `sinpi` and `cospi`, an odd Hermite polynomial's first term at a tiny x, and the constants more than one family uses |
 | `special_gamma` | `gamma`, `rgamma`, `gammasgn`, `gammaln`, `psi`, `digamma`, `polygamma` and `factorial`, which `polygamma` uses |
 | `special_hurwitz` | The Hurwitz zeta function, which `polygamma` and `zeta` sum |
 | `special_beta` | `beta`, `betaln` and `poch` |

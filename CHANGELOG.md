@@ -12,6 +12,14 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: `len` of a number, `bool`, `None`, struct, enum member or function is a `check` error,
   "has no length", where `build` said it was not handled yet; `case PS() as w:` with
   `PS = Pair[str]` gives `w` the type `Pair[str]` (roadmap 1.9.393 and 1.9.394).
+- Fixed: `special` results the seventh pre-tag re-scan found inside their stated ranges:
+  `hyperu` NaN or ∞ with b − a − 1 whole where the sum passes the `f64` range, `hyp1f1` up to
+  1e94 times off at a negative whole a and 27.4 for 6e-18 at a large negative x, the odd
+  Hermite polynomials 0 or 10 times off at a tiny x, and `berp` and `keip` 0 at a tiny x
+  (roadmap 1.9.396 to 1.9.400). `histogram` panics with NumPy's "Too many bins for data range"
+  where two edges would be equal (roadmap 1.9.395). The ranges page states the figures the
+  re-scan measured past its own for `struve`, `modstruve`, `beta`, `betaln`, `hyp1f1`,
+  `elliprj`, `spherical_in`, `lpmv` and `eval_gegenbauer` (roadmap 1.9.399).
 - Fixed: two memory-unsafe reads in an error handler: an error from the end of a `with` block,
   an `__exit__` that raises or a file's close, was checked as if it left before the block ran,
   and an error inside a loop, or from its next value, as if only the first pass had run, so the

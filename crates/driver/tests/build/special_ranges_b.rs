@@ -248,3 +248,64 @@ fn classes_the_sixth_rescan_found() -> io::Result<()> {
         ],
     )
 }
+
+/// One corner for each class of finding the seventh pre-tag re-scan made inside a stated range
+/// (roadmap 1.9.396 to 1.9.400), at the end of the range where the class lives: `hyperu` with
+/// b − a − 1 whole at a = 150 and a degree of 400, `hyp1f1` at a = −150 past the polynomial's
+/// last zero, an odd Hermite polynomial at the top degree and the least x, and `hyp1f1` at a
+/// large negative x with a and b near 100. Then the looser figures the ranges page states
+/// (1.9.399), each at its own figure: `struve` at order 400 and −600 (4,000 and 8,500 ULP),
+/// `modstruve` at 400, `betaln` below −200 and `beta` near −178 (2,500 ULP), and `spherical_in`
+/// at ∞ within a factor of 30 of the largest `f64`.
+#[test]
+fn classes_the_seventh_rescan_found() -> io::Result<()> {
+    corners_hold(
+        "special-ranges-rescan7",
+        &[
+            (
+                "hyperu(150.0, 551.0, 50.0)",
+                9.378_407_755_782_657e87,
+                1.1e-13,
+            ),
+            (
+                "hyperu(139.5, 321.5, 5.0)",
+                2.332_338_584_030_447e202,
+                1.1e-13,
+            ),
+            (
+                "hyp1f1(-150.0, 150.0, 1000.0)",
+                2.633_654_927_107_913e71,
+                1.4e-14,
+            ),
+            (
+                "hyp1f1(-150.0, 0.5, 1000.0)",
+                7.012_347_102_449_957e176,
+                1.4e-14,
+            ),
+            (
+                "eval_hermite(399, 5e-324)",
+                -4.011_531_387_122_979_7e170,
+                7.2e-13,
+            ),
+            (
+                "hyp1f1(102.0, 105.0, -41.113897528707035)",
+                6.055_715_343_224_396e-18,
+                1.4e-14,
+            ),
+            ("struve(399.5, 500.0)", 1.341_410_825_715_863_8e89, 8.9e-13),
+            (
+                "modstruve(399.5, 500.0)",
+                1.457_141_965_429_484_9e149,
+                8.9e-13,
+            ),
+            (
+                "struve(-599.7, 500.0)",
+                -2.916_461_297_390_913_2e16,
+                1.9e-12,
+            ),
+            ("betaln(-357.2, 0.39)", -1.514_918_914_908_223, 5.6e-13),
+            ("beta(-177.5, 300.5)", 1.203_209_851_339_161_3e87, 5.6e-13),
+            ("spherical_in(2, 715.18)", f64::INFINITY, 0.0),
+        ],
+    )
+}

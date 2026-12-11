@@ -17,6 +17,7 @@ TWO_TO_600: Final = 4.149515568880993e180  # 2^600, a step that scales a sum exa
 TWO_TO_MINUS_600: Final = 2.409919865102884e-181  # 2^-600, its inverse, also exact
 _LOG_TWO_REST: Final = 2.3190468138462996e-17  # log 2 minus `_LOG_TWO`
 _SCALED_CLEAN: Final = 1.0e10  # how much a series carried under a power of 2 may cancel
+HERMITE_FIRST_TERM: Final = 1.0e-150  # below this an odd Hermite polynomial is its first term
 
 
 def is_integer(x: f64) -> bool:
@@ -354,3 +355,21 @@ def exp_minus(x: f64) -> tuple[f64, int]:
     head = times * _LOG_TWO
     error = fma(times, _LOG_TWO, -head)
     return exp(((-x - head) - error) - times * _LOG_TWO_REST), power
+
+
+def odd_hermite_near_zero(n: int, x: f64, c: f64) -> f64:
+    """An odd Hermite polynomial at an x below `HERMITE_FIRST_TERM` in size, for
+    `special_orthogonal`: Hₙ(x) = 2n x Hₙ₋₁(0) for `c` 2 and Heₙ(x) = n x Heₙ₋₁(0) for `c` 1, to
+    within n² x² of itself, past every `f64` digit. The value at 0 follows
+    Hₖ₊₁(0) = −c k Hₖ₋₁(0) under a power of 2. The recurrence at x itself scaled its even
+    members down by 2⁻⁶⁰⁰ as they grew, and its odd members, x times as large, went subnormal or
+    to 0: `eval_hermite(151, 1e-300)` was −0.0 for −7e-145 (roadmap 1.9.397)."""
+    even = 1.0
+    shift = 0
+    for k in range(1, n - 1, 2):
+        even *= -c * k
+        if abs(even) > 1.0e150:
+            even *= TWO_TO_MINUS_600
+            shift += 1
+    lifted = times_power_of_two(x, 600)
+    return times_power_of_two(c * n * even * lifted, 600 * (shift - 1))

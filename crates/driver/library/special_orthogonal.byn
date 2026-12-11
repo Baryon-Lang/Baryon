@@ -14,8 +14,9 @@ degree, about a second for each billion, and at the largest `int` it would run f
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import cos, fmod, inf, isfinite, isinf, isnan, nan, pi, sin, sqrt
-from special_common import TWO_TO_600, TWO_TO_MINUS_600, times_power_of_two
+from math import cos, fabs, fmod, inf, isfinite, isinf, isnan, nan, pi, sin, sqrt
+from special_common import HERMITE_FIRST_TERM, TWO_TO_600, TWO_TO_MINUS_600
+from special_common import odd_hermite_near_zero, times_power_of_two
 
 
 MOST_DEGREE: Final = 1000000000  # 1e9: past this degree the recurrences give NaN
@@ -143,6 +144,8 @@ def eval_hermite(n: int, x: f64) -> f64:
         return nan
     if n == 0:
         return 1.0
+    if n % 2 == 1 and 0.0 < fabs(x) < HERMITE_FIRST_TERM:
+        return odd_hermite_near_zero(n, x, 2.0)
     previous = 1.0
     current = 2.0 * x
     shift = 0
@@ -177,6 +180,8 @@ def eval_hermitenorm(n: int, x: f64) -> f64:
         return nan
     if n == 0:
         return 1.0
+    if n % 2 == 1 and 0.0 < fabs(x) < HERMITE_FIRST_TERM:
+        return odd_hermite_near_zero(n, x, 1.0)
     previous = 1.0
     current = x
     shift = 0
