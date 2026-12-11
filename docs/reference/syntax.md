@@ -142,12 +142,12 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   allow or a `try` around the `with` must handle. If the block was leaving with another error,
   the one from `__exit__` replaces it, as in Python. The handler sees what the block did before
   it ended: a value the block moved, or the name an `Owned` `__exit__` took, cannot be read
-  there (roadmap 1.9.391). That holds on every way out of the block: falling through,
-  `break`, `continue`, `return`, an error raised inside it, a later item of the same `with`
-  that fails to enter, and the failing end of a block inside it (1.9.401). The same holds for the close of a `with open(...)` file, for a
-  loop's next value, a class's `__next__`, a file's next line or a `while` condition, which runs
-  after each pass, and for any error raised inside a loop on a later pass, which sees what the
-  earlier passes moved (1.9.392).
+  there (roadmap 1.9.391). That holds on every way out of the block: falling through, `break`,
+  `continue`, `return`, an error raised inside it, a later item of the same `with` that fails to
+  enter, and the failing end of a block inside it (1.9.401). The same holds for the close of a `with
+  open(...)` file, for a loop's next value, a class's `__next__`, a file's next line or a `while`
+  condition, which runs after each pass, and for any error raised inside a loop on a later pass,
+  which sees what the earlier passes moved (1.9.392).
 - **The name after `as` is a new value of the manager's type.** A variable declared before with
   a wider type, `g: Gate | None = None` then `with Gate() as g:`, is a compile error for now,
   since `__exit__` or the close reads the value as its own type: a current limit (roadmap

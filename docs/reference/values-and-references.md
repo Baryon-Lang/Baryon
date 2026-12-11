@@ -341,14 +341,7 @@ For every call, including method calls and operators that change their left side
       |               `atoms` is passed as `InOut`
    ```
 
-3. For every `Owned` argument, marks its place as moved after the call. The arguments are computed
-   first, left to right, and an `Owned` argument moves only when the call starts, also when it is
-   converted to a wider parameter type, `Cat` into `Cat | None`, or chosen by a conditional of
-   names, fields or literals. So when a later argument fails, a handler can still read the
-   variable, and a later argument that changes it changes what the call receives, as in Python
-   (roadmap 1.9.403). A conditional with a branch that calls something,
-   `Cat(name) if fresh else cat`, is built where it stands, since that call runs in its place:
-   its variables move there, and a later argument that uses one is a compile error for now.
+3. For every `Owned` argument, marks its place as moved when the call starts ([Errors](errors.md)).
 4. Checks the arguments' types against the parameters.
 
 Reading the same place twice is always allowed: `dot(residual, residual)`.
@@ -358,11 +351,9 @@ a borrow made in one line blocks a use on another. Within one statement, one mor
 
 ### One statement, one change
 
-When a call in a statement changes a place, passing it `InOut` or as the receiver of a method
-that changes it, or moves it, no other part of the statement outside that call may use an
-overlapping place ([decision 0075](../decisions/0075-statement-level-exclusivity.md)). The call
-may sit anywhere in the statement, also in an index on the way to a field or to another index,
-`hs[shrink(hs)].count` or `rows[cut(rows)][1]` (roadmap 1.9.404):
+When a call anywhere in a statement, even inside an index, changes a place (passes it `InOut`, as
+a changing method's receiver, or moves it), no part of the statement outside that call may use an
+overlapping place ([decision 0075](../decisions/0075-statement-level-exclusivity.md)):
 
 ```text
 error: `a` is changed by a call in this statement and is also used in it
