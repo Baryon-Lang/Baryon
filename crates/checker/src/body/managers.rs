@@ -25,9 +25,9 @@
 //!   = note: keep a copy instead: `log.copy()`
 //! ```
 
-use super::Body;
 use super::calls::Arguments;
 use super::exclusive::Passed;
+use super::{Body, relations};
 use database::Definition;
 use diagnostics::Diagnostic;
 use syntax::{NodeId, Role, SyntaxKind};
@@ -109,6 +109,7 @@ impl<'db> Body<'db> {
             match target {
                 Some(target) => {
                     if let Some(ty) = self.with_file(statement, value, ty) {
+                        self.wider_with_target(target, ty);
                         self.bind(target, ty, Some(value));
                         // The block's end closes the file, which consumes it, as `__exit__`
                         // taking `Owned[Self]` does: the block holds it, and after the block
@@ -278,6 +279,7 @@ impl<'db> Body<'db> {
         }
         // A target that is not one name was reported by the syntax check.
         let target = target.filter(|&target| self.tree.kind(target) == SyntaxKind::Name)?;
+        self.wider_with_target(target, ty);
         self.bind(target, ty, Some(value));
         let Some(&Definition::Local(binding)) = self.lowerer.definition(target) else {
             return None;
@@ -344,6 +346,36 @@ impl<'db> Body<'db> {
         .with_note(advice);
         self.lowerer.diagnostics.push(diagnostic);
         true
+    }
+
+    /// Reports a `with` target whose variable already has a wider type than the value it is
+    /// bound to, as `g: Gate | None` then `with Gate() as g:`. The variable holds the manager
+    /// or file for the block and `__exit__` or the close is called on it, which reads it as
+    /// its own type; holding it inside a union is not built yet (roadmap 1.9.390). Before, the
+    /// program passed `check` and stopped at `build`.
+    fn wider_with_target(&mut self, target: NodeId, ty: Type<'db>) {
+        let Some(&Definition::Local(binding)) = self.lowerer.definition(target) else {
+            return;
+        };
+        let Some(&held) = self.locals.get(&binding) else {
+            return;
+        };
+        // Another type entirely is the assignment's own error, reported by `bind`.
+        if held == ty || !relations::compatible(self.db, held, ty) {
+            return;
+        }
+        let name = self.tree.text(target, self.text);
+        let message = format!(
+            "`{name}` has type `{}`; binding a `with` value of type `{}` to it is not built yet",
+            self.show(held),
+            self.show(ty)
+        );
+        self.lowerer.error(
+            target,
+            &message,
+            "a wider variable",
+            Some("give the `with` target a name of its own"),
+        );
     }
 
     /// Records the error edge of the end of each `with` block from the `depth`th innermost

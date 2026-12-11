@@ -137,7 +137,7 @@ impl<'db> Builder<'db> {
         if self.tree.kind(target) != SyntaxKind::Name {
             return self.unsupported(target, "this loop target over a file");
         }
-        let Some((variable, _)) = self.target(target) else {
+        let Some((variable, wanted)) = self.target(target) else {
             return;
         };
         let file = self.borrow(iterator);
@@ -168,6 +168,16 @@ impl<'db> Builder<'db> {
         self.push(StatementKind::Drop(Place::from(line)), iterator);
         self.terminate(TerminatorKind::Goto(end), statement);
         self.start(body);
+        // A variable of a wider type, `line: str | None`, holds the line converted to it
+        // (roadmap 1.9.390).
+        let line = if wanted == str {
+            line
+        } else {
+            let converted = self.temporary(wanted, target);
+            let value = self.coerce(Operand::Move(Place::from(line)), str, wanted);
+            self.assign(Place::from(converted), value, target);
+            converted
+        };
         self.replace(variable, Operand::Move(Place::from(line)), target);
         pass(self, header, end);
         self.start(end);

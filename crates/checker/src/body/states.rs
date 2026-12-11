@@ -61,14 +61,33 @@ impl<'db> Body<'db> {
     }
 
     /// The type of `len(argument)`, where `argument` has type `ty`: an `i64`, after an error
-    /// when `ty` is a type parameter whose bound is not `VectorSpace`.
+    /// when `ty` has no length: a type parameter whose bound is not `VectorSpace`, or a type
+    /// that is never a sequence.
     pub(super) fn length_of(
         &mut self,
         argument: NodeId,
         ty: Type<'db>,
         int: Type<'db>,
     ) -> Type<'db> {
-        if matches!(ty.kind(self.db), TypeKind::Parameter { .. })
+        // A number, a `bool`, `None`, a struct, an enum member or a function has no length,
+        // as in Python, where `len` of one raises `TypeError` (roadmap 1.9.393).
+        let none = matches!(
+            ty.kind(self.db),
+            TypeKind::Primitive(_)
+                | TypeKind::None
+                | TypeKind::Struct(_)
+                | TypeKind::Enum(_)
+                | TypeKind::Callable { .. }
+        );
+        if none {
+            let message = format!("a value of type `{}` has no length", self.show(ty));
+            self.lowerer.error(
+                argument,
+                &message,
+                "not a sequence",
+                Some("`len` takes a `str`, a `list`, a `dict`, an array or a frame"),
+            );
+        } else if matches!(ty.kind(self.db), TypeKind::Parameter { .. })
             && self.trait_of(ty) != Some(Trait::VectorSpace)
         {
             let message = format!("a value of type `{}` has no length", self.show(ty));

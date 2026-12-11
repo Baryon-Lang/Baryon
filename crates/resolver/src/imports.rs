@@ -330,19 +330,34 @@ impl<'a> Importer<'a> {
     /// `P = Point` or `P = shapes.Point`, the class (roadmap 1.9.356). Every stage after the
     /// resolver then sees the class wherever the alias is written, as a constructor, an enum's
     /// member, a class pattern or an `except`, as it sees an annotation. An alias of anything
-    /// else, or a chain longer than [`MAXIMUM_CHAIN`], stays the alias.
+    /// else stays the alias.
+    ///
+    /// An alias of another alias in the same file is followed however long the chain, as
+    /// Python does; such a chain can be no longer than the file has aliases, so one that is
+    /// longer is a circle, which stays the alias and is reported by the checker. Before, every
+    /// alias counted toward [`MAXIMUM_CHAIN`] and a chain of 17 silently stayed the alias, so a
+    /// constructor through it was "not a struct" (roadmap 1.9.384). A chain whose imports run
+    /// past that limit still stays the alias.
     fn defined(&self, file: File, node: NodeId, depth: usize) -> Definition {
+        self.defined_after(file, node, depth, 0)
+    }
+
+    /// [`defined`](Self::defined), after following `hops` aliases in `file` already.
+    fn defined_after(&self, file: File, node: NodeId, depth: usize, hops: usize) -> Definition {
         let items = module_items(self.db, file);
         let alias = Definition::Item(file, node);
-        let Some(name) = items.alias_of(node).filter(|_| depth < MAXIMUM_CHAIN) else {
+        let Some(name) = items.alias_of(node) else {
             return alias;
         };
+        if hops > items.alias_count() || depth >= MAXIMUM_CHAIN {
+            return alias;
+        }
         let (first, rest) = name
             .split_once('.')
             .map_or((name, None), |(a, b)| (a, Some(b)));
         let found = match (items.get(first), rest) {
             (Some(Binding::Defined(defined)), None) => {
-                Some(self.defined(file, *defined, depth + 1))
+                Some(self.defined_after(file, *defined, depth, hops + 1))
             }
             (Some(Binding::Imported(import)), None) => {
                 self.resolve_target(&import.target, depth + 1).ok()

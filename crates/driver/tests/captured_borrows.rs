@@ -4,7 +4,8 @@
 //! re-scan as S31). Lowering named such a capture in place but the checker did not know it
 //! borrowed, so moving it freed the caller's memory twice. The checker now decides, and
 //! lowering reads its decision. A capture bound to a variable of a wider type is refused when
-//! read after its `match` too (1.9.358, S30).
+//! read after its `match` too (1.9.358, S30). A capture that stores its value, such as a
+//! copy type, can take a name another `match` binds as a borrowing capture (1.9.388, R32).
 
 use driver::Session;
 
@@ -104,4 +105,42 @@ def latest(seen: Cat) -> None:
              outside its `case` is not built yet"
         ]
     );
+}
+
+/// A capture of a copy type stores its value, so it may take the name an earlier `match` bound
+/// as a borrowing capture of a wider type, and is read in its own case; before, it was refused
+/// as that borrowing capture used outside its case.
+#[test]
+fn a_copy_capture_may_reuse_a_borrowing_capture_name() {
+    let program = r#"
+class Cat(Struct):
+    name: str
+
+
+class V(Struct, Copy):
+    x: i64
+
+
+class Holder(Struct):
+    first: Cat
+    v: V
+
+
+def show(item: V | Cat) -> str:
+    match item:
+        case V(x=x):
+            return f"v {x}"
+        case Cat(name=n):
+            return "cat " + n
+
+
+def both(h: Holder, m: V | Cat) -> None:
+    match m:
+        case mixed:
+            print(show(mixed))
+    match h:
+        case Holder(v=mixed):
+            print(show(mixed))
+"#;
+    assert_eq!(check_one(program), "");
 }
