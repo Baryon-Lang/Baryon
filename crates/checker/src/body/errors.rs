@@ -312,6 +312,7 @@ impl<'db> Body<'db> {
         // parallel loop (the `parallel` module).
         let parallel = self.parallel.last().map(|parallel| parallel.handled);
         self.raise_moves(parallel.unwrap_or(0)..usize::MAX, errors);
+        self.leave_blocks(self.raised.len(), self.block_ends.len(), errors);
         if let Some(raising) = &mut self.raising {
             raising.extend(errors.iter().copied());
         }

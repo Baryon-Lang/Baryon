@@ -9,6 +9,10 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a memory-unsafe read in an error handler: an error raised inside a `with` block runs
+  the block's end on its way out, and an error from that end reached the handler as if the
+  block had moved nothing; also for a later `with` item that fails to enter and for the blocks
+  around an end that fails (roadmap 1.9.401).
 - Fixed: `len` of a number, `bool`, `None`, struct, enum member or function is a `check` error,
   "has no length", where `build` said it was not handled yet; `case PS() as w:` with
   `PS = Pair[str]` gives `w` the type `Pair[str]` (roadmap 1.9.393 and 1.9.394).

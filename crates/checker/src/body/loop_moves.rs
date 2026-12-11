@@ -114,9 +114,11 @@ impl<'db> Body<'db> {
         if jumps.fetch.is_empty() {
             return;
         }
-        let (tries, errors) = (jumps.tries, jumps.fetch.clone());
+        let (tries, ends, errors) = (jumps.tries, jumps.ends, jumps.fetch.clone());
         let start = self.parallel.last().map_or(0, |parallel| parallel.handled);
         self.raise_moves(start..tries.max(start), &errors);
+        // The error leaves the `with` blocks around the loop, running their ends.
+        self.leave_blocks(tries, ends, &errors);
     }
 
     /// What a loop at `statement` starts tracking for its `break`s and `continue`s.
