@@ -110,6 +110,13 @@ def main():
   block assigns `e` a new value, a bare `raise` is an error too, since Python would raise the
   error caught, which the block no longer holds: write `raise e`, or give the new value another
   name.
+- A call computes its arguments left to right, and an `Owned` argument moves only when the call
+  starts, also when it is converted to a wider parameter type, `Cat` into `Cat | None`, or chosen
+  by a conditional of names, fields or literals. So when a later argument fails, a handler can
+  still read the variable, and a later argument that changes it changes what the call receives,
+  as in Python (roadmap 1.9.403). A conditional with a branch that calls something,
+  `Cat(name) if fresh else cat`, is built where it stands, since that call runs in its place: its
+  variables move there, and a later argument that uses one is a compile error for now.
 - Errors do not chain: `raise ... from` is an error. An error that needs the one that led to it
   keeps it in a field, `raise LoadError(path, cause=error)`, where a handler can read it
   ([decision 0034](../decisions/0034-no-error-chaining.md)).

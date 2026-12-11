@@ -109,18 +109,11 @@ impl Body<'_> {
             return;
         }
         match kind {
-            SyntaxKind::Name | SyntaxKind::Attribute if self.place(node).is_some() => {
+            SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
+                if self.place(node).is_some() =>
+            {
                 uses.push(node);
-                return;
-            }
-            SyntaxKind::Subscript if self.place(node).is_some() => {
-                uses.push(node);
-                let value = self.tree.child(node, Role::Value);
-                for child in self.tree.children(node) {
-                    if Some(child) != value {
-                        self.statement_parts(child, false, calls, uses);
-                    }
-                }
+                self.index_parts(node, calls, uses);
                 return;
             }
             SyntaxKind::Call => {
@@ -141,6 +134,33 @@ impl Body<'_> {
         }
         for child in self.tree.children(node) {
             self.statement_parts(child, false, calls, uses);
+        }
+    }
+
+    /// Collects the parts of each index in the place `node`'s chain of fields and indices,
+    /// `hs[rename(cat)].count`: the call in the index runs in the statement as any other does
+    /// (roadmap 1.9.404). Before, only a place that ended in an index had its indices walked,
+    /// so a call under a field access could change a value the statement also reads.
+    fn index_parts(&self, node: NodeId, calls: &mut Vec<NodeId>, uses: &mut Vec<NodeId>) {
+        let mut step = node;
+        loop {
+            let Some(value) = self.tree.child(step, Role::Value) else {
+                return;
+            };
+            if self.tree.kind(step) == SyntaxKind::Subscript {
+                for child in self.tree.children(step) {
+                    if child != value {
+                        self.statement_parts(child, false, calls, uses);
+                    }
+                }
+            }
+            if !matches!(
+                self.tree.kind(value),
+                SyntaxKind::Attribute | SyntaxKind::Subscript
+            ) {
+                return;
+            }
+            step = value;
         }
     }
 

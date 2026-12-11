@@ -7,7 +7,7 @@
 //! call of the function the instance received, whose signature has the same modes.
 
 use crate::builder::Builder;
-use mir::{Argument, Callee, Place, TerminatorKind};
+use mir::{Argument, Callee, Operand, Place, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Mode, Type, TypeKind};
 
@@ -33,6 +33,7 @@ impl<'db> Builder<'db> {
         let callee = self.operand(function);
         let mut passed = Vec::with_capacity(arguments.len());
         let mut changed = Vec::new();
+        let mut owned = Vec::new();
         for (position, &argument) in arguments.iter().enumerate() {
             let starred = self.tree.kind(argument) == SyntaxKind::Starred;
             match (modes.get(position), parameters.get(position)) {
@@ -44,7 +45,8 @@ impl<'db> Builder<'db> {
                     passed.push(Argument::InOut(changed_place));
                 }
                 (Some(Mode::Owned), Some(&ty)) if !starred => {
-                    passed.push(Argument::Owned(self.operand_as(argument, ty)));
+                    let deferred = self.owned_argument(passed.len(), argument, ty, &mut owned);
+                    passed.push(deferred);
                 }
                 // A read-only argument is converted to the parameter's type first, as a direct
                 // call's is: a member where a union is expected, or a value or `None` where an
@@ -55,6 +57,7 @@ impl<'db> Builder<'db> {
                 _ => self.pass_to_value(argument, &mut passed),
             }
         }
+        self.convert_owned(&mut passed, &owned);
         let views = self.copy_views(&mut passed, changed);
         let errors = self.typed.errors(node).to_vec();
         let edge = self.error_edge(&errors, node);
@@ -83,4 +86,104 @@ impl<'db> Builder<'db> {
         self.start(next);
         self.copy_back(&views, node);
     }
+
+    /// The `Owned` argument `argument` for the parameter type `to`, at `index` among the
+    /// arguments passed, computed where it stands but not yet moved into a temporary: its
+    /// conversion to `to`, or the branch a conditional chooses, is built by
+    /// [`convert_owned`](Self::convert_owned) once every argument is computed. A conditional
+    /// whose branches are names, fields or literals has its condition computed here, so a
+    /// later argument cannot change which branch it takes; any other conditional is built
+    /// here.
+    pub(crate) fn owned_argument(
+        &mut self,
+        index: usize,
+        argument: NodeId,
+        to: Type<'db>,
+        owned: &mut Vec<Owned<'db>>,
+    ) -> Argument<'db> {
+        if let (SyntaxKind::Conditional, Some(condition), Some(value), Some(other)) = (
+            self.tree.kind(argument),
+            self.tree.child(argument, Role::Condition),
+            self.tree.child(argument, Role::Value),
+            self.tree.child(argument, Role::Else),
+        ) && self.plain_branch(value)
+            && self.plain_branch(other)
+        {
+            let computed = self.operand(condition);
+            let decided = self.temporary(self.boolean_type(), condition);
+            self.assign(Place::from(decided), Rvalue::Use(computed), condition);
+            owned.push(Owned {
+                index,
+                argument,
+                to,
+                decided: Some(Operand::Copy(Place::from(decided))),
+            });
+            return Argument::Owned(Operand::Copy(Place::from(decided)));
+        }
+        owned.push(Owned {
+            index,
+            argument,
+            to,
+            decided: None,
+        });
+        Argument::Owned(self.operand(argument))
+    }
+
+    /// Whether `node` reads a value and runs nothing: a name, a field of one, or a literal.
+    fn plain_branch(&self, node: NodeId) -> bool {
+        match self.tree.kind(node) {
+            SyntaxKind::Name => true,
+            SyntaxKind::Attribute => self
+                .tree
+                .child(node, Role::Value)
+                .is_some_and(|value| self.plain_branch(value)),
+            _ => self.is_literal(node),
+        }
+    }
+
+    /// Converts each `Owned` argument in `owned`, by its index in `passed`, its node and its
+    /// parameter's type, once every argument is computed. A conversion moves the value into a
+    /// temporary that a failing later argument would drop, freeing the caller's variable,
+    /// while an owned argument moves only when the call starts (the checker's `pass`). So a
+    /// later argument that fails leaves the variable whole, as in Python (roadmap 1.9.403).
+    pub(crate) fn convert_owned(&mut self, passed: &mut [Argument<'db>], owned: &[Owned<'db>]) {
+        for deferred in owned {
+            let Some(Argument::Owned(operand)) = passed.get(deferred.index) else {
+                continue;
+            };
+            let (argument, to) = (deferred.argument, deferred.to);
+            let branches = (
+                self.tree.child(argument, Role::Value),
+                self.tree.child(argument, Role::Else),
+            );
+            let built = if let (Some(decided), (Some(value), Some(other))) =
+                (&deferred.decided, branches)
+            {
+                let temporary = self.temporary(to, argument);
+                let place = Place::from(temporary);
+                self.decided(place.clone(), to, decided.clone(), (value, other), argument);
+                self.drop_later(temporary);
+                self.take(place, to)
+            } else {
+                let from = self.ty(argument);
+                self.convert(operand.clone(), from, to, argument)
+            };
+            if let Some(slot) = passed.get_mut(deferred.index) {
+                *slot = Argument::Owned(built);
+            }
+        }
+    }
+}
+
+/// An `Owned` argument whose temporary [`Builder::convert_owned`] builds once every argument is
+/// computed.
+pub(crate) struct Owned<'db> {
+    /// Its index among the arguments passed.
+    index: usize,
+    /// Its node.
+    argument: NodeId,
+    /// Its parameter's type.
+    to: Type<'db>,
+    /// For a conditional of plain branches, its condition, computed where it stands.
+    decided: Option<Operand<'db>>,
 }

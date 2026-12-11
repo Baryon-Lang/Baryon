@@ -19,6 +19,29 @@ impl<'db> Body<'db> {
                 SyntaxKind::Attribute | SyntaxKind::Subscript
             )
         {
+            self.place_assignment(target, value);
+            // The value runs before the place it is stored in, as in Python, but the place is
+            // checked first, since its type is the value's context. So a call in the place that
+            // can fail, `xs[risky(k)] = keep(cat)`, fails after the value's moves, and its
+            // handler must see them (roadmap 1.9.402).
+            self.raise_again(target);
+            return;
+        }
+        let expected = match targets.as_slice() {
+            [target] => self.declared(*target),
+            _ => None,
+        };
+        let ty = self.expression(value, expected);
+        self.consume(value, ty);
+        for target in targets {
+            self.bind(target, ty, Some(value));
+        }
+    }
+
+    /// `target = value` for one attribute or subscript `target`: checks the place, then the
+    /// value in its context.
+    fn place_assignment(&mut self, target: NodeId, value: NodeId) {
+        {
             // The place's type is the value's context, so `p.mass = 2` on an `f32` field
             // makes `2` an `f32`, as `x: f32 = 2` does.
             // `path.name = "x"` is reported before `change`, which would add that a borrowed
@@ -94,16 +117,6 @@ impl<'db> Body<'db> {
                 }
                 None => self.expect(value, held, ty, "the target holds"),
             }
-            return;
-        }
-        let expected = match targets.as_slice() {
-            [target] => self.declared(*target),
-            _ => None,
-        };
-        let ty = self.expression(value, expected);
-        self.consume(value, ty);
-        for target in targets {
-            self.bind(target, ty, Some(value));
         }
     }
 

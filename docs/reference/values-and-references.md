@@ -341,7 +341,7 @@ For every call, including method calls and operators that change their left side
       |               `atoms` is passed as `InOut`
    ```
 
-3. For every `Owned` argument, marks its place as moved after the call.
+3. For every `Owned` argument, marks its place as moved when the call starts ([Errors](errors.md)).
 4. Checks the arguments' types against the parameters.
 
 Reading the same place twice is always allowed: `dot(residual, residual)`.
@@ -351,8 +351,8 @@ a borrow made in one line blocks a use on another. Within one statement, one mor
 
 ### One statement, one change
 
-When a call in a statement changes a place, passing it `InOut` or as the receiver of a method
-that changes it, or moves it, no other part of the statement outside that call may use an
+When a call anywhere in a statement, even inside an index, changes a place (passes it `InOut`, as
+a changing method's receiver, or moves it), no part of the statement outside that call may use an
 overlapping place ([decision 0075](../decisions/0075-statement-level-exclusivity.md)):
 
 ```text

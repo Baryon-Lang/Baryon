@@ -401,3 +401,38 @@ def main():
     }
     assert_eq!(report.matches("error:").count(), 4, "{report}");
 }
+
+/// A call in an index under a field access, `hs[rename(cat)].count`, or under another index,
+/// `grid[rename(cat)][0]`, runs in the statement like any other call, so a use of what it
+/// changes beside it is reported (roadmap 1.9.404, issue #1157, re-scan S40). Before, only a
+/// place that ended in an index had its indices walked: the first read printed the new name,
+/// where Python prints the old one, and storing `cat` read freed memory.
+#[test]
+fn a_call_in_an_index_under_a_field_is_part_of_the_statement() {
+    let program = |statement: &str| {
+        format!(
+            "\nclass Cat(Struct):\n    name: str\n\n\nclass Hut(Struct):\n    count: i64\n    \
+             pet: Cat\n\n\ndef rename(c: InOut[Cat]) -> i64:\n    c.name = f\"New{{2}}\"\n    \
+             return 0\n\n\ndef main() -> None:\n    cat = Cat(f\"Tom{{1}}\")\n    \
+             hs = [Hut(5, Cat(f\"Rex{{1}}\"))]\n    grid = [[5]]\n    {statement}\n"
+        )
+    };
+    for (statement, used) in [
+        ("print(cat.name, hs[rename(cat)].count)", "cat.name"),
+        ("print(cat.name, grid[rename(cat)][0])", "cat.name"),
+        ("hs[rename(cat)].pet = cat", "cat"),
+    ] {
+        let report = check_one(&program(statement));
+        assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
+        assert!(
+            report.starts_with(
+                "error: `cat` is changed by a call in this statement and is also used in it"
+            ),
+            "{statement}: {report}"
+        );
+        assert!(
+            report.contains(&format!("`{used}` is used here")),
+            "{statement}: {report}"
+        );
+    }
+}

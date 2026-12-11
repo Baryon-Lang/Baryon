@@ -9,14 +9,29 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a memory-unsafe read in an error handler: an error raised inside a `with` block runs
+  the block's end on its way out, and an error from that end reached the handler as if the
+  block had moved nothing; also for a later `with` item that fails to enter and for the blocks
+  around an end that fails (roadmap 1.9.401).
+- Fixed: a memory-unsafe read in an error handler: in `xs[risky(k)] = keep(cat)` the value runs
+  first, as in Python, so when the index or key fails `cat` is already moved; the checker took
+  the place first and let the handler read `cat` (roadmap 1.9.402).
+- Fixed: an `Owned` argument converted to a wider type, `Cat` into `Cat | None`, or chosen by a
+  conditional moved where it stood among the arguments: a later argument that failed freed the
+  caller's variable, and one that changed it changed a value the call no longer held. It now
+  moves when the call starts, as in Python; constructors compute keyword fields in written
+  order (roadmap 1.9.403).
+- Fixed: a call in an index on the way to a field or another index, `hs[shrink(hs)].count`, was
+  missed by the one-statement rule, so a use of the same list beside it could read freed memory
+  (roadmap 1.9.404).
 - Fixed: `special` results the eighth pre-tag re-scan found: `eval_gegenbauer` near ±1 at an
   α from −0.5 to 0, up to 1e17 times off at degree 2,000; `hyperu` NaN or 1e-4 off at a tiny x
   with b just above 1, and up to 100% off at a tiny a with a whole b; `hyp2f1` 0 or digits lost
   at a tiny c, and +∞ for −∞ at x = 1; `betainc` and `betaincc` 2e-16 over a shape below 1e-8
-  off, negative at 1e-15;
-  `hyp1f1` up to 1e88 times off at a whole a with b below 0, and 1.3e-9 off below x = −40 where
-  its large-x lead is subnormal (roadmap 1.9.405 to 1.9.410 and 1.9.412). The ranges page
-  states the figures the re-scan measured past its own (roadmap 1.9.411).
+  off, negative at 1e-15; `hyp1f1` up to 1e88 times off at a whole a with b below 0, and
+  1.3e-9 off below x = −40 where its large-x lead is subnormal (roadmap 1.9.405 to 1.9.410 and
+  1.9.412). The ranges page states the figures the re-scan measured past its own (roadmap
+  1.9.411).
 - Fixed: `len` of a number, `bool`, `None`, struct, enum member or function is a `check` error,
   "has no length", where `build` said it was not handled yet; `case PS() as w:` with
   `PS = Pair[str]` gives `w` the type `Pair[str]` (roadmap 1.9.393 and 1.9.394).
