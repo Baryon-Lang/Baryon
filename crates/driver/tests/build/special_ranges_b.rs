@@ -201,3 +201,50 @@ fn elliptic() -> io::Result<()> {
         ],
     )
 }
+
+/// One corner for each class of finding the sixth pre-tag re-scan made inside a stated range
+/// (roadmap 1.9.370 to 1.9.383), at the end of the range where the class lives: a negative
+/// order that is not whole for `ive`, a b far below 0 with x above 0 for `hyp0f1`, x⁻ᵃ past the
+/// `f64` range for `hyperu`, the Laguerre polynomials next to x = 0 at the top degree, a ratio
+/// past the range for `kl_div`, a tiny x for `jn`, and the limits at a negative order and the
+/// least x. The allowances are the accuracy table's, as in `special_ranges`.
+#[test]
+fn classes_the_sixth_rescan_found() -> io::Result<()> {
+    corners_hold(
+        "special-ranges-rescan6",
+        &[
+            ("ive(-1500.5, 800.0)", 8.740_029_799_549_398e-185, 5.7e-14),
+            ("ive(-3500.5, 3500.0)", 0.0, 0.0),
+            ("hyp0f1(-20000.5, 1000.0)", 0.951_230_672_958_743_4, 3.6e-15),
+            (
+                "hyp0f1(-20000.25, 30000.0)",
+                0.223_146_894_387_488_15,
+                3.6e-15,
+            ),
+            ("hyperu(150.0, 551.0, 3e4)", 0.0, 0.0),
+            (
+                "hyperu(150.0, 551.0, 200.0)",
+                1.074_625_738_393_762e-199,
+                1.1e-13,
+            ),
+            (
+                "eval_genlaguerre(2000, 0.5, 1e-3)",
+                5.490_126_125_769_624,
+                3.6e-12,
+            ),
+            (
+                "eval_laguerre(2000, 1e-6)",
+                0.998_000_999_278_138_7,
+                3.6e-12,
+            ),
+            (
+                "kl_div(1e300, 1e-300)",
+                1.380_551_055_796_427_5e303,
+                1.8e-15,
+            ),
+            ("jn(2, 1e-9)", 1.25e-19, 3.6e-15),
+            ("iv(-3500.5, 1e-300)", f64::INFINITY, 0.0),
+            ("jv(-3500.3, 1e-300)", f64::INFINITY, 0.0),
+        ],
+    )
+}
