@@ -149,3 +149,102 @@ def kept() -> None:
         "{found}"
     );
 }
+
+/// The end of a `with` block that fails, an `__exit__` that raises or a file's close, runs
+/// with what the block moved by then, on every way out: falling through, `break` and `return`.
+/// A handler around the block reads neither a value the block moved nor a target an `Owned`
+/// `__exit__` took, and reads a value the block left alone (roadmap 1.9.391, issue #1141,
+/// found by the pre-tag re-scan as S35). Before, the end's error was recorded before the body
+/// ran, and the handler read freed memory.
+#[test]
+fn a_failing_block_end_hands_its_handler_what_the_block_moved() {
+    let program = format!(
+        "{PRELUDE}{}",
+        r#"
+
+class Shaky(Struct):
+    label: str
+
+    def __enter__(self: Owned[Self]) -> Self:
+        return self
+
+    def __exit__(self) -> Raises[None, Bad]:
+        raise Bad(f"exit {self.label}")
+
+
+class Taking(Struct):
+    label: str
+
+    def __enter__(self: Owned[Self]) -> Self:
+        return self
+
+    def __exit__(self: Owned[Self]) -> Raises[None, Bad]:
+        raise Bad(f"exit {self.label}")
+
+
+def falls() -> None:
+    cat = Cat(f"Tom{1}")
+    try:
+        with Shaky(f"s{1}"):
+            adopt(cat)
+    except Bad as error:
+        print(cat.name)
+
+
+def breaks() -> None:
+    cat = Cat(f"Tom{1}")
+    try:
+        for k in range(2):
+            with Shaky(f"s{k}"):
+                adopt(cat)
+                break
+    except Bad as error:
+        print(cat.name)
+
+
+def returns() -> i64:
+    cat = Cat(f"Tom{1}")
+    try:
+        with Shaky(f"s{1}"):
+            adopt(cat)
+            return 1
+    except Bad as error:
+        print(cat.name)
+    return 0
+
+
+def taken() -> None:
+    probe = Taking(f"first{0}")
+    try:
+        with Taking(f"second{1}") as probe:
+            print(probe.label)
+    except Bad as error:
+        print(probe.label)
+
+
+def closed(path: str) -> None:
+    cat = Cat(f"Tom{1}")
+    try:
+        with open(path, "w") as f:
+            adopt(cat)
+    except OSError as error:
+        print(cat.name)
+
+
+def untouched() -> None:
+    cat = Cat(f"Tom{1}")
+    try:
+        with Shaky(f"s{1}"):
+            print("body")
+    except Bad as error:
+        print(error.what, cat.name)
+"#
+    );
+    let found = check_one(&program);
+    assert_eq!(found.matches("` was moved").count(), 4, "{found}");
+    assert!(
+        found.contains("`probe` is read after its `with` block ended"),
+        "{found}"
+    );
+    assert_eq!(found.matches("error:").count(), 5, "{found}");
+}

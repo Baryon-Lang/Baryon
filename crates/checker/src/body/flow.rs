@@ -357,13 +357,27 @@ impl<'db> Body<'db> {
         let condition = self.tree.child(statement, Role::Condition);
         let header = condition.unwrap_or(statement);
         self.repeated(statement, header, |body| {
+            // The condition runs again after each pass and at each `continue`, so what it can
+            // fail with leaves from there too, as a `for` loop's next value does (roadmap
+            // 1.9.392).
+            let outer = body.raising.replace(Vec::new());
             body.condition(condition);
+            let raised = std::mem::replace(&mut body.raising, outer).unwrap_or_default();
+            if let Some(outer) = &mut body.raising {
+                outer.extend(raised.iter().copied());
+            }
+            if let Some(jumps) = body.jumps.last_mut() {
+                jumps.fetch.extend(raised);
+            }
             let (yes, _) = condition
                 .map(|condition| body.facts(condition))
                 .unwrap_or_default();
             let entry = body.state.clone();
             body.assume(&yes);
             let falls = body.block(statement, Role::Body);
+            if falls {
+                body.fetch_raises();
+            }
             // `else` starts where the condition is checked, but what the body moved stays
             // moved: the next pass and the code after the loop see it (roadmap 1.9.120).
             let end = std::mem::replace(&mut body.state, entry);
@@ -400,14 +414,11 @@ impl<'db> Body<'db> {
         &mut self,
         statement: NodeId,
         header: NodeId,
-        check: impl FnOnce(&mut Self) -> bool,
+        mut check: impl FnMut(&mut Self) -> bool,
     ) {
         self.forget_assigned(statement);
         let entry = self.state.clone();
-        self.jumps.push(super::loop_moves::Jumps {
-            held: self.held.len(),
-            ..super::loop_moves::Jumps::default()
-        });
+        self.jumps.push(self.loop_jumps(statement));
         let falls = check(self);
         let jumps = self.jumps.pop().unwrap_or_default();
         let mut inside = std::mem::replace(&mut self.state, entry);
@@ -418,6 +429,7 @@ impl<'db> Body<'db> {
             inside.moved.retain(|_, site| ends.contains(site));
         }
         self.moved_in_loop(statement, &self.state.clone(), &inside, &jumps.continues);
+        self.later_passes(statement, &inside, &jumps.continues, &mut check);
         // After the loop, a move on any path out of it counts: the end of the body, a
         // `continue` before the loop ends, or a `break`.
         for (&binding, &site) in inside

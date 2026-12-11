@@ -54,6 +54,19 @@ impl Held {
     }
 }
 
+/// A `with` block whose end can fail: an `__exit__` that returns `Raises[None, E]`, or the
+/// close of a file. The end runs where the block falls through and at each `break`,
+/// `continue` or `return` that leaves it, and its error reaches only the `try` statements
+/// around the `with`, with what the block moved by then (roadmap 1.9.391). Before, the error
+/// was recorded at the `with` item, before the body, so a handler could read a value the body
+/// had moved or that `__exit__` had consumed.
+pub(super) struct BlockEnd<'db> {
+    /// How many `try` statements enclose the `with` statement.
+    tries: usize,
+    /// The errors its items' ends can fail with.
+    errors: Vec<Type<'db>>,
+}
+
 /// The two methods of a context manager's class, with the class's type arguments in their
 /// signatures.
 struct Manager<'db> {
@@ -71,6 +84,7 @@ impl<'db> Body<'db> {
         let items: Vec<NodeId> = self.tree.children_with(statement, Role::Item).collect();
         let held = self.held.len();
         let mut consumed = Vec::new();
+        let mut ends = Vec::new();
         for item in items {
             let (Some(value), target) = (
                 self.tree.child(item, Role::Value),
@@ -81,6 +95,9 @@ impl<'db> Body<'db> {
             let ty = self.expression(value, None);
             match self.manager(value, ty) {
                 Some(Ok(manager)) => {
+                    if let TypeKind::Fallible { errors, .. } = manager.exit.returns.kind(self.db) {
+                        ends.extend(errors.iter().copied());
+                    }
                     consumed.extend(self.enter(item, (value, ty), target, &manager));
                     continue;
                 }
@@ -125,7 +142,20 @@ impl<'db> Body<'db> {
                 }
             }
         }
+        // A file's close, recorded at the statement by `with_file`.
+        if let Some(errors) = self.typed.errors.get(&Key(statement)) {
+            ends.extend(errors.iter().copied());
+        }
+        let tries = self.raised.len();
+        self.block_ends.push(BlockEnd {
+            tries,
+            errors: ends,
+        });
         let reachable = self.block(statement, Role::Body);
+        if reachable {
+            self.block_end_raises(self.block_ends.len() - 1);
+        }
+        self.block_ends.pop();
         self.held.truncate(held);
         for (binding, target) in consumed {
             self.state.moved.insert(binding, target);
@@ -314,5 +344,23 @@ impl<'db> Body<'db> {
         .with_note(advice);
         self.lowerer.diagnostics.push(diagnostic);
         true
+    }
+
+    /// Records the error edge of the end of each `with` block from the `depth`th innermost
+    /// outward, as falling through, `break`, `continue` or `return` leaves it: what is moved
+    /// here goes with each `try` around that block that handles its end's errors, and the
+    /// names held by the blocks left get their end marks (`raise_moves`).
+    pub(super) fn block_end_raises(&mut self, depth: usize) {
+        let start = self.parallel.last().map_or(0, |parallel| parallel.handled);
+        let ends: Vec<(usize, Vec<Type<'db>>)> = self
+            .block_ends
+            .iter()
+            .skip(depth)
+            .filter(|end| !end.errors.is_empty())
+            .map(|end| (end.tries, end.errors.clone()))
+            .collect();
+        for (tries, errors) in ends {
+            self.raise_moves(start..tries.max(start), &errors);
+        }
     }
 }
