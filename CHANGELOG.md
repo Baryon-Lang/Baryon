@@ -37,6 +37,18 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   by the one-statement rule, so `acc.items[2] = acc(7)` wrote freed memory; the rule now takes
   every place the checker records as changed or moved, and `n.kids = [n]` is refused (roadmap
   1.9.415).
+- Fixed: a value moved into a list passed read-only, `len_of([xs])`, could be changed by the
+  call around it, `xs.append(len_of([xs]))`, and freed twice; any change to it in the same
+  statement is now refused (roadmap 1.9.417).
+- Fixed: a built-in method that changes its receiver, `xs.append([xs][0][1])`, could take a
+  value moved out of a display of that receiver and free it twice, and `n.kids.append(n)` leaked;
+  both are now refused, like `n.kids = [n]` (roadmap 1.9.418).
+- Fixed: a call inside a view's arguments in an indexed place, `m.reshape(eat_text(s), 2)[0, 0]`,
+  was missed by the one-statement rule, so `join(s, ...)` beside it read freed text (roadmap
+  1.9.419).
+- Fixed: a display given to a built-in that only reads it, `print(len(xs), len([xs, ys]))`,
+  was refused beside a read of its variable, where a user function's read-only parameter was not;
+  the two now follow one rule (roadmap 1.9.420).
 - Fixed: `special` results the eighth pre-tag re-scan found: `eval_gegenbauer` near ±1 at an
   α from −0.5 to 0, up to 1e17 times off at degree 2,000; `hyperu` NaN or 1e-4 off at a tiny x
   with b just above 1, and up to 100% off at a tiny a with a whole b; `hyp2f1` 0 or digits lost
