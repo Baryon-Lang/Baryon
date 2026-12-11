@@ -342,7 +342,8 @@ error: `n` is already a capture of the enclosing `case`; capturing it again in a
 
 /// A capture whose name already has another type gets that one error, not a second one about
 /// the name being used outside the case of the capture that failed (roadmap 1.9.339): a copy
-/// field first, and, for `as` names and fields that are not copy types, also (1.9.354).
+/// field first, and, for `as` names and fields that are not copy types, also (1.9.354). `n`
+/// keeps `i64`, so `len(n)` is its own error: a number has no length (1.9.393).
 #[test]
 fn a_capture_of_another_type_is_reported_once() {
     let program = r#"
@@ -391,6 +392,7 @@ def with_fields(v: Hen | Dog) -> i64:
         reported,
         [
             "error: `n` has type `i64`, so it cannot hold `str`",
+            "error: a value of type `i64` has no length",
             "error: `d` has type `Cat`, so it cannot hold `Dog`",
             "error: `e` has type `list[i64]`, so it cannot hold `str`",
         ]
