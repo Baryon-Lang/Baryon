@@ -360,10 +360,10 @@ def exp_minus(x: f64) -> tuple[f64, int]:
 def odd_hermite_near_zero(n: int, x: f64, c: f64) -> f64:
     """An odd Hermite polynomial at an x below `HERMITE_FIRST_TERM` in size, for
     `special_orthogonal`: Hₙ(x) = 2n x Hₙ₋₁(0) for `c` 2 and Heₙ(x) = n x Heₙ₋₁(0) for `c` 1, to
-    within n² x² of itself, past every `f64` digit. The value at 0 follows Hₖ₊₁(0) = −c k Hₖ₋₁(0) under a power of 2. The recurrence at x itself
-    scaled its even members down by 2⁻⁶⁰⁰ as they grew, and its odd members, x times as large,
-    went subnormal or to 0: `eval_hermite(151, 1e-300)` was −0.0 for −7e-145 (roadmap
-    1.9.397)."""
+    within n² x² of itself, past every `f64` digit. The value at 0 follows
+    Hₖ₊₁(0) = −c k Hₖ₋₁(0) under a power of 2. The recurrence at x itself scaled its even
+    members down by 2⁻⁶⁰⁰ as they grew, and its odd members, x times as large, went subnormal or
+    to 0: `eval_hermite(151, 1e-300)` was −0.0 for −7e-145 (roadmap 1.9.397)."""
     even = 1.0
     shift = 0
     for k in range(1, n - 1, 2):

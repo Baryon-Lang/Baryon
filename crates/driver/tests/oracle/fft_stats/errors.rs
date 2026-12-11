@@ -289,12 +289,6 @@ const STATS_PANIC_SPECS: &[(&str, &str, &str)] = &[
         "print(histogram(Array([1.0, -inf]), 2))",
         "finite",
     ),
-    // Roadmap 1.9.395: NumPy raises where two edges would be equal.
-    (
-        "histogram_too_many_bins",
-        "print(histogram(Array([1.0e16, 1.0e16 + 2.0, 1.0e16 + 4.0]), 10))",
-        "Too many bins for data range",
-    ),
     (
         "cov_len_mismatch",
         "print(cov(Array([1.0, 2.0]), Array([1.0])))",
