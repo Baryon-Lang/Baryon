@@ -163,7 +163,12 @@ def kl_div(x: f64, y: f64) -> f64:
         t = (x - y) / y
         if abs(t) < 0.5:
             return y * ((1.0 + t) * log1pmx(t) + t * t)
-        return x * log(x / y) - x + y
+        ratio = x / y
+        if ratio > 1.0e-290 and ratio < 1.0e290:
+            return x * log(ratio) - x + y
+        # x / y over- or underflows, and its logarithm was ±∞ where the value is finite, as
+        # `kl_div(1e200, 1e-200)`, 9.2e202 (roadmap 1.9.371).
+        return x * (log(x) - log(y)) - x + y
     if x == 0.0 and y >= 0.0:
         return y
     return inf

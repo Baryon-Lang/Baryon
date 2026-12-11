@@ -68,7 +68,11 @@ def eval_chebyt(n: int, x: f64) -> f64:
     """
     if n < 0:
         if n == -9223372036854775807 - 1:
-            # −n = 2⁶³ does not fit an `int`; T₂ₖ = 2Tₖ² − 1, 63 times from T₁ (1.9.265).
+            # −n = 2⁶³ does not fit an `int`; T₂ₖ = 2Tₖ² − 1, 63 times from T₁ (1.9.265), is
+            # exact only from |x| = 1, 1 or ∞. Inside, each doubling doubled the rounding and
+            # left no digit: NaN, as every degree past 1e9 (roadmap 1.9.381).
+            if not abs(x) >= 1.0:
+                return nan
             value = x
             for _ in range(63):
                 value = 2.0 * value * value - 1.0
@@ -206,16 +210,21 @@ def eval_genlaguerre(n: int, alpha: f64, x: f64) -> f64:
         return nan
     if n == 0:
         return 1.0
-    previous = 1.0
-    current = 1.0 + alpha - x
+    # The recurrence on the steps dₖ = Lₖ₊₁ − Lₖ, (k + 1) dₖ = (k + α) dₖ₋₁ − x Lₖ, as SciPy
+    # runs it: on the values themselves, (2k + 1 + α − x) Lₖ − (k + α) Lₖ₋₁ cancelled where
+    # neighbours are nearly equal, near x = 0, and its error grew as n², 3e-10 at degree 1,877
+    # (roadmap 1.9.374).
+    step = alpha - x
+    current = 1.0 + step
     shift = 0
     for k in range(1, n):
-        following = ((2 * k + 1 + alpha - x) * current - (k + alpha) * previous) / (k + 1)
+        step = ((k + alpha) * step - x * current) / (k + 1)
+        following = current + step
         if not isfinite(following) and (x < 0.0 or x > 4.0 * n + 2.0 * abs(alpha) + 10.0):
             # Outside its zeros, all in (0, 4n + 2α + 2), the value has overflowed with the
             # sign of (−x)ⁿ, the leading term's (roadmap 1.9.242).
             return _infinite(n, -x)
-        previous, current, up = _scaled_pair(current, following)
+        step, current, up = _scaled_pair(step, following)
         shift += up
     return times_power_of_two(current, 600 * shift)
 
