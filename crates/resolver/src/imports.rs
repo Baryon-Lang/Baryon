@@ -189,7 +189,7 @@ impl<'a> Importer<'a> {
             .get(member)
             .ok_or_else(missing)?
         {
-            Binding::Defined(node) => Ok(Definition::Item(file, *node)),
+            Binding::Defined(node) => Ok(self.defined(file, *node, depth)),
             Binding::Imported(_) if depth >= MAXIMUM_CHAIN => Err(Failure::new(
                 format!("`{member}` is imported in a circle, ending at module `{module}`"),
                 "imported in a circle",
@@ -299,7 +299,7 @@ impl<'a> Importer<'a> {
         }
         let file = self.modules.library(module)?;
         match module_items(self.db, file).get(name)? {
-            Binding::Defined(node) => Some(Definition::Item(file, *node)),
+            Binding::Defined(node) => Some(self.defined(file, *node, depth)),
             Binding::Imported(import) if depth < MAXIMUM_CHAIN && is_reexport(import) => {
                 let ImportTarget::Member { module, member, .. } = &import.target else {
                     return None;
@@ -320,8 +320,69 @@ impl<'a> Importer<'a> {
         binding: &Binding,
     ) -> Result<Definition, Diagnostic> {
         match binding {
-            Binding::Defined(node) => Ok(Definition::Item(file, *node)),
+            Binding::Defined(node) => Ok(self.defined(file, *node, 0)),
             Binding::Imported(import) => self.resolve(tree, import),
+        }
+    }
+
+    /// What the top-level definition `node` of `file` stands for, after passing through
+    /// `depth` imports or aliases already: the definition itself, or, for an alias of a class,
+    /// `P = Point` or `P = shapes.Point`, the class (roadmap 1.9.356). Every stage after the
+    /// resolver then sees the class wherever the alias is written, as a constructor, an enum's
+    /// member, a class pattern or an `except`, as it sees an annotation. An alias of anything
+    /// else stays the alias.
+    ///
+    /// An alias of another alias in the same file is followed however long the chain, as
+    /// Python does; such a chain can be no longer than the file has aliases, so one that is
+    /// longer is a circle, which stays the alias and is reported by the checker. Before, every
+    /// alias counted toward [`MAXIMUM_CHAIN`] and a chain of 17 silently stayed the alias, so a
+    /// constructor through it was "not a struct" (roadmap 1.9.384). A chain whose imports run
+    /// past that limit still stays the alias.
+    fn defined(&self, file: File, node: NodeId, depth: usize) -> Definition {
+        self.defined_after(file, node, depth, 0)
+    }
+
+    /// [`defined`](Self::defined), after following `hops` aliases in `file` already.
+    fn defined_after(&self, file: File, node: NodeId, depth: usize, hops: usize) -> Definition {
+        let items = module_items(self.db, file);
+        let alias = Definition::Item(file, node);
+        let Some(name) = items.alias_of(node) else {
+            return alias;
+        };
+        if hops > items.alias_count() || depth >= MAXIMUM_CHAIN {
+            return alias;
+        }
+        let (first, rest) = name
+            .split_once('.')
+            .map_or((name, None), |(a, b)| (a, Some(b)));
+        let found = match (items.get(first), rest) {
+            (Some(Binding::Defined(defined)), None) => {
+                Some(self.defined_after(file, *defined, depth, hops + 1))
+            }
+            (Some(Binding::Imported(import)), None) => {
+                self.resolve_target(&import.target, depth + 1).ok()
+            }
+            (Some(Binding::Imported(import)), Some(rest)) => match &import.target {
+                ImportTarget::Module { path, .. } => {
+                    let (middle, member) = rest.rsplit_once('.').map_or(("", rest), |pair| pair);
+                    let module = if middle.is_empty() {
+                        path.clone()
+                    } else {
+                        format!("{path}.{middle}")
+                    };
+                    self.member(&module, member, depth + 1).ok()
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        match found {
+            Some(Definition::Item(class_file, class))
+                if module_items(self.db, class_file).is_class(class) =>
+            {
+                Definition::Item(class_file, class)
+            }
+            _ => alias,
         }
     }
 }

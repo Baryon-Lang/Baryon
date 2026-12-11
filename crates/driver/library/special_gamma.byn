@@ -203,7 +203,10 @@ def rgamma(x: f64) -> f64:
     if abs(x) < 0.5:
         return x * (1.0 + _rgamma_minus_one(x))
     if x < 0.0:
-        return -x * sinpi(x) * gamma(-x) / pi
+        # −x sin(πx)/π first; Γ(−x) is ∞ past 171.62 where 1/Γ(x) is not (roadmap 1.9.342).
+        if -x < LARGEST_GAMMA:
+            return -x * sinpi(x) / pi * gamma(-x)
+        return -x * sinpi(x) / pi * gamma(-x - 8.0) * _rising(-x - 8.0, 8)
     if x < 2.5:
         return 1.0 + _rgamma_minus_one(x)
     if x < 10.0:

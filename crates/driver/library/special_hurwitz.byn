@@ -4,8 +4,11 @@
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, floor, inf, isinf, log, log1p, pow
-from special_common import is_integer
+from math import exp, f64x2, fabs, floor, inf, isinf, log, log1p, pow
+from special_common import TWO_TO_600, TWO_TO_MINUS_600, is_integer, times_power_of_two
+
+_TWO_TO_300: Final = 2.037035976334486e90  # 2³⁰⁰
+_TWO_TO_MINUS_300: Final = 4.909093465297727e-91  # 2⁻³⁰⁰
 
 
 def _bernoulli_weight(j: int) -> f64:
@@ -106,9 +109,37 @@ def scaled_hurwitz_zeta(s: f64, q: f64) -> f64:
 def far_polygamma(n: int, x: f64, log_factorial: f64) -> f64:
     """(−1)ⁿ⁺¹ n! ζ(n + 1, x) for `x` above 0, given log n!, where n! or ζ is out of range or
     their product is: from the logarithm of each scale, which costs about 1e-13 of the value
-    near the ends of the range. n! is never formed, so a huge `n` returns at once."""
+    near the ends of the range. n! is never formed, so a huge `n` returns at once.
+
+    Up to n = 1e5, n!/xⁿ⁺¹ is instead the product of the n ratios k/x and a last 1/x in
+    double-double, carried under a power of 2: the logarithms cost |log n!| ULP of the value,
+    5e-12 at `polygamma(3000, 1000.0)` (roadmap 1.9.364)."""
     s = float(n) + 1.0
-    value = exp(log_factorial - s * log(x) + log(scaled_hurwitz_zeta(s, x)))
+    if n <= 100000 and x > 0.0:
+        # Past 2⁶⁰⁰, 1/x is formed from x 2⁻⁶⁰⁰, each factor carrying 2⁻⁶⁰⁰ in `power`: 1/x
+        # itself is subnormal from 4.5e307, and 1/x² was 0, as `polygamma(1, 1e308)`, whose
+        # value is 1e-308 (roadmap 1.9.379). The product is kept within 2^±300, so a factor from
+        # 2e-128 up neither underflows it nor, at a finite result, overflows it.
+        shift = 0
+        scaled = x
+        if x > TWO_TO_600:
+            shift = -600
+            scaled = x * TWO_TO_MINUS_600
+        inverse = f64x2.of(1.0).div(f64x2.of(scaled))
+        product = inverse
+        power = shift
+        for k in range(1, n + 1):
+            product = product.mul(inverse.mul(f64x2.of(float(k))))
+            power += shift
+            if fabs(product.hi) > _TWO_TO_300:
+                product = product.mul(f64x2.of(TWO_TO_MINUS_600))
+                power += 600
+            elif fabs(product.hi) < _TWO_TO_MINUS_300:
+                product = product.mul(f64x2.of(TWO_TO_600))
+                power -= 600
+        value = times_power_of_two(product.hi * scaled_hurwitz_zeta(s, x), power)
+    else:
+        value = exp(log_factorial - s * log(x) + log(scaled_hurwitz_zeta(s, x)))
     if n % 2 == 0:
         return -value
     return value

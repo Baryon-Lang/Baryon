@@ -44,6 +44,7 @@ mod collections;
 mod complex;
 mod conditionals;
 mod dicts;
+mod early_moves;
 mod elementwise;
 mod errors;
 mod exact_sums;
@@ -83,6 +84,7 @@ mod initializer_calls;
 mod initializers;
 mod integrate;
 mod keyword_overloads;
+mod lent;
 mod library;
 mod literal_overloads;
 mod loop_moves;
@@ -164,6 +166,7 @@ pub(crate) fn check<'db>(
         state: flow::State::default(),
         handled: Vec::new(),
         raised: Vec::new(),
+        try_loops: Vec::new(),
         jumps: Vec::new(),
         caught: Vec::new(),
         mixed_errors: BTreeSet::new(),
@@ -171,15 +174,24 @@ pub(crate) fn check<'db>(
         modes: BTreeMap::new(),
         subject: None,
         captures: BTreeMap::new(),
+        case: None,
+        capture_cases: Vec::new(),
+        stored_capture_cases: Vec::new(),
+        mistyped_captures: BTreeSet::new(),
         loops: Vec::new(),
         loop_ends: BTreeSet::new(),
         held: Vec::new(),
+        block_ends: Vec::new(),
         with_ends: BTreeSet::new(),
         iterating: None,
         user_loops: BTreeSet::new(),
+        fetch_errors: BTreeMap::new(),
+        raising: None,
         parallel: Vec::new(),
         accumulate: Vec::new(),
         claimed: Vec::new(),
+        read_held: Vec::new(),
+        passed_arguments: Vec::new(),
         conditionals: BTreeSet::new(),
         kept: BTreeSet::new(),
         typed: TypedBody::default(),
@@ -202,6 +214,7 @@ pub(crate) fn check<'db>(
         }
     }
     body.lent_conditionals();
+    body.captures_outside_cases();
     if entry.class.is_none() {
         body.overlapping_overloads(entry.name);
     }
@@ -245,9 +258,13 @@ struct Body<'db> {
     /// reaches a call or `raise` failing with an error it handles, with where each moved: its
     /// handlers start with those moved (the `errors` module, roadmap 1.9.110).
     raised: Vec<BTreeMap<NodeId, NodeId>>,
+    /// For each enclosing `try`, beside `raised`, how many enclosing loops and `with` blocks
+    /// were open when it began: those past that many run inside its body (the `errors`
+    /// module).
+    try_loops: Vec<(usize, usize)>,
     /// What is moved at the `continue`s and `break`s of each enclosing loop, innermost last
     /// (the `loop_moves` module).
-    jumps: Vec<loop_moves::Jumps>,
+    jumps: Vec<loop_moves::Jumps<'db>>,
     /// The error types each enclosing `except` block caught, innermost last, which a bare
     /// `raise` raises again, with the name after `as` that holds the error and the clause it
     /// belongs to, if any.
@@ -266,6 +283,19 @@ struct Body<'db> {
     /// The captures that borrow part of their `match` subject, each `Name` binding with the
     /// subject it borrows from (the `captures` module).
     captures: BTreeMap<NodeId, NodeId>,
+    /// The `case` whose pattern is being checked, where a borrowing capture belongs.
+    case: Option<NodeId>,
+    /// Each borrowing capture's `Name` binding with a `case` it is bound in; the name is used
+    /// only inside those cases (the `captures` module).
+    capture_cases: Vec<(NodeId, NodeId)>,
+    /// Each capture that stores its value in the variable, a copy type or a part of a subject
+    /// that is not borrowed, by its `Name` binding with its `case`: inside that case the
+    /// variable holds the value even when another `match` binds the name as a borrowing
+    /// capture (the `captures` module).
+    stored_capture_cases: Vec<(NodeId, NodeId)>,
+    /// The borrowing captures whose name already holds a value of another type, an error
+    /// reported where it is bound; their uses are not reported again (the `captures` module).
+    mistyped_captures: BTreeSet<NodeId>,
     /// The enclosing `for` loops over collections, innermost last (the `loops` module).
     loops: Vec<loops::Loop>,
     /// The loop targets that ended a borrow: a loop variable that borrows an element is
@@ -275,6 +305,9 @@ struct Body<'db> {
     /// The variables enclosing `with` blocks hold for `__exit__`, innermost last (the
     /// `managers` module).
     held: Vec<managers::Held>,
+    /// The enclosing `with` blocks whose end can fail, innermost last: where `__exit__` or
+    /// the close runs and can raise (the `managers` module).
+    block_ends: Vec<managers::BlockEnd<'db>>,
     /// The names after `as` of `with` blocks whose `__exit__` takes `self` as `Owned`: the
     /// variable is recorded as moved there when the block ends, and a later read is reported
     /// as a read after the block (the `managers` module).
@@ -286,6 +319,14 @@ struct Body<'db> {
     /// The `for` statements over a class with `__next__` or `__iter__`, whose loop variable
     /// owns each value (the `user_iterators` module).
     user_loops: BTreeSet<NodeId>,
+    /// The errors fetching the next value can fail with, by loop or comprehension clause: a
+    /// class's `__next__` or a file's next line. The fetch runs before every pass, so its
+    /// error edge leaves from the loop's start, the end of its body and each `continue`
+    /// (the `loop_moves` module).
+    fetch_errors: BTreeMap<NodeId, Vec<Type<'db>>>,
+    /// While a `while` loop's condition is checked, the errors it can fail with: the
+    /// condition runs again after each pass (the `flow` module).
+    raising: Option<Vec<Type<'db>>>,
     /// The enclosing `prange` and `simd` loops, innermost last: at most one of each, the
     /// `simd` loop inside the `prange` one (the `parallel` module).
     parallel: Vec<parallel::Parallel>,
@@ -296,6 +337,15 @@ struct Body<'db> {
     /// `statement_exclusive` module checks against the rest of the statement when it ends
     /// (decision 0075).
     claimed: Vec<(NodeId, bool)>,
+    /// The places moved since the current statement began into a temporary that a call reads,
+    /// a display passed read-only, `len_of([xs])`: the temporary holds the value to the end of
+    /// the statement, so the `statement_exclusive` module refuses any change to it there
+    /// (roadmap 1.9.417).
+    read_held: Vec<NodeId>,
+    /// The arguments and receivers the one-call check (`pass`) saw since the current statement
+    /// began. A change of any other place, by a built-in method such as `append` that skips
+    /// that check, gets it from the `statement_exclusive` module instead (roadmap 1.9.418).
+    passed_arguments: Vec<NodeId>,
     /// The conditional expressions of a type that moves, which the `conditionals` module
     /// checks once the body is done.
     conditionals: BTreeSet<NodeId>,
@@ -393,7 +443,15 @@ impl<'db> Body<'db> {
     /// Reports a `T | None` given where a `T` is expected, and returns whether it was one.
     fn unchecked(&mut self, node: NodeId, expected: Type<'db>, found: Type<'db>) -> bool {
         match found.kind(self.db) {
-            TypeKind::Optional(value) if relations::compatible(self.db, expected, *value) => {
+            // An expected type that holds `None` itself is a mismatch, not a missing check.
+            TypeKind::Optional(value)
+                if relations::compatible(self.db, expected, *value)
+                    && !relations::compatible(
+                        self.db,
+                        expected,
+                        Type::new(self.db, TypeKind::None),
+                    ) =>
+            {
                 self.maybe_none(node, found)
             }
             _ => false,

@@ -120,8 +120,11 @@ method's own derivative for n = 1 and the sum 2⁻ⁿ Σ (−1)ᵏ C(n, k) Jᵥ�
 as SciPy does, with each weight carrying its 2⁻ⁿ (rescaled by powers of 2 past n = 1,000), so
 C(n, k) does not overflow. Where a term of the sum overflows, which happens where the derivative
 is within 2ⁿ of the largest `f64` (from n = 180 at v = 1.5, x = 2.5, where the derivative is
-about 1e258), the result is ±∞ or NaN, as in SciPy. The spherical functions are √(π/(2x))
-times J, Y, I or K of order n + ½.
+about 1e258), the result is ±∞ or NaN, as in SciPy. A term of `jvp` or `ivp` whose order
+v − n + 2k is below 0 is reflected with the sine and cosine of vπ itself, since the
+subtraction rounds away a v next to a whole number and Y and K are up to 1e30 times J and I
+there; SciPy gives NaN for a v within 1e-9 of 0 at n = 20. The spherical functions are
+√(π/(2x)) times J, Y, I or K of order n + ½.
 
 **Accuracy.** J and Y oscillate past the turning point x = |v|, so there they are tested
 against the modulus √(J² + Y²), the envelope they oscillate under, and elsewhere against
@@ -134,6 +137,8 @@ formed afresh rather than carried down by steps of 1/x, and 1/Γ(v + 1) is taken
 
 The orders recorded in the tests reach 250, and the arguments 1e8. A larger order works, at a
 cost of about v + x steps; above about 170 the power series gives way to the recurrence.
+Past x = 1e6 at an order near 1.5e6, `kv` and the functions built on it keep about ten digits,
+5e-11 off at worst, a current limit.
 
 ### At the ends
 
@@ -350,7 +355,9 @@ cost about v ψ(v) ULP.
 **Accuracy.** Past the turning point x = |v|, H is tested against the larger of itself and the
 modulus √(Jᵥ² + Yᵥ²), since there it is Y plus a smooth part and crosses zero; before it, and L
 everywhere, against itself. The tests reach orders from −10 to 100 and arguments up to 1e9. The
-worst is 57 ULP, near zeros of H at negative orders; SciPy loses up to 13,138 ULP.
+worst is 57 ULP, near zeros of H at negative orders; SciPy loses up to 13,138 ULP. Past order
+171, where 1/Γ(v + 3/2) leaves the `f64` range, the power-law part is formed by logarithms,
+which keep about 1e-12 of the value: 400 cases from orders 150 to 400 were within that.
 
 ### At the ends
 

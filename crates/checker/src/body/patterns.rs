@@ -30,8 +30,8 @@ impl<'db> Body<'db> {
             return true;
         };
         let subject = self.expression(value, None);
-        let outer = self.subject;
-        let entry = self.state.clone();
+        let outer = (self.subject, self.case);
+        let mut entry = self.state.clone();
         let mut ends = Vec::new();
         let mut rows = Vec::new();
         // After an unguarded `case None:`, the later cases see a `T | None` subject as a `T`.
@@ -41,7 +41,7 @@ impl<'db> Body<'db> {
         // so when it is false the later cases, and the path where none matches, start with
         // its moves (roadmap 1.9.115).
         let mut guarded = BTreeMap::new();
-        for case in cases {
+        for &case in &cases {
             self.state.clone_from(&entry);
             for (&binding, &site) in &guarded {
                 self.state.moved.entry(binding).or_insert(site);
@@ -49,6 +49,7 @@ impl<'db> Body<'db> {
             let written = self.tree.child(case, Role::Pattern);
             // A case body's own `match` changes the subject, so each pattern sets it again.
             self.subject = Some(value);
+            self.case = Some(case);
             let pattern = match written {
                 Some(pattern) => self.pattern(pattern, remaining),
                 None => Pattern::Wild,
@@ -62,10 +63,18 @@ impl<'db> Body<'db> {
                     }
                 }
             } else {
-                if let (Pattern::None, TypeKind::Optional(value)) =
-                    (&pattern, remaining.kind(self.db))
+                if written.is_some_and(|written| self.is_none_pattern(written))
+                    && let Some(held) = self.without_none(remaining)
                 {
-                    remaining = *value;
+                    remaining = held;
+                    // The subject variable itself holds no `None` in the later cases either,
+                    // as in `case _: use(subject)` (roadmap 1.9.311).
+                    if self.tree.kind(value) == SyntaxKind::Name
+                        && let Some(&database::Definition::Local(binding)) =
+                            self.lowerer.definition(value)
+                    {
+                        entry.narrowed.insert(binding, held);
+                    }
                 }
                 rows.push(pattern);
             }
@@ -80,7 +89,8 @@ impl<'db> Body<'db> {
                 });
             }
         }
-        self.subject = outer;
+        (self.subject, self.case) = outer;
+        self.end_captures(&cases);
         // A subject of unknown type has had its error; its cases count as covering it.
         let missing = (!relations::is_open(self.db, subject))
             .then(|| exhaustive::missing(&rows, &self.space(subject)))
@@ -100,6 +110,12 @@ impl<'db> Body<'db> {
         self.merge(entry, &ends)
     }
 
+    /// Whether the pattern `node` is `None`, alone.
+    fn is_none_pattern(&self, node: NodeId) -> bool {
+        self.tree.kind(node) == SyntaxKind::PatternSingleton
+            && self.tree.text(node, self.text) == "None"
+    }
+
     /// Reports a `match` on `subject`, at `value`, whose cases miss `example`.
     fn not_exhaustive(&mut self, value: NodeId, subject: Type<'db>, example: &str) {
         let guards = "a `case` with an `if` guard may not match, so it does not count";
@@ -110,6 +126,13 @@ impl<'db> Body<'db> {
                     self.show(subject)
                 ),
                 format!("add `case _:` at the end; {guards}"),
+            )
+        } else if example.contains('[') {
+            // A generic struct's instantiation, `Pair[str]()`, cannot be written as a pattern,
+            // and a pattern through its alias is not lowered on a union yet (roadmap 1.9.387).
+            (
+                format!("this `match` does not handle `{example}`"),
+                format!("add `case _:` for every value not matched yet; {guards}"),
             )
         } else {
             (
@@ -150,9 +173,16 @@ impl<'db> Body<'db> {
                     (TypeKind::Union(members), Some(inner)) => {
                         self.named_member(inner, members).unwrap_or(ty)
                     }
+                    // `case Cat() as c:` on a `Cat | None` binds `c` to the `Cat`.
+                    (TypeKind::Optional(value), Some(inner))
+                        if self.tree.kind(inner) == SyntaxKind::PatternClass =>
+                    {
+                        *value
+                    }
                     _ => ty,
                 };
                 if let Some(name) = self.tree.child(node, Role::Name) {
+                    self.forget_capture(name);
                     self.bind(name, bound, None);
                     self.borrowing_capture(name, bound);
                 }

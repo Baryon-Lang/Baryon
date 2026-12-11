@@ -140,7 +140,18 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   calls `__exit__`. A panic runs nothing.
 - **An error from `__exit__` is an error of the `with` statement**, which the function must
   allow or a `try` around the `with` must handle. If the block was leaving with another error,
-  the one from `__exit__` replaces it, as in Python.
+  the one from `__exit__` replaces it, as in Python. The handler sees what the block did before
+  it ended: a value the block moved, or the name an `Owned` `__exit__` took, cannot be read
+  there (roadmap 1.9.391). That holds on every way out of the block: falling through, `break`,
+  `continue`, `return`, an error raised inside it, a later item of the same `with` that fails to
+  enter, and the failing end of a block inside it (1.9.401). The same holds for the close of a `with
+  open(...)` file, for a loop's next value, a class's `__next__`, a file's next line or a `while`
+  condition, which runs after each pass, and for any error raised inside a loop on a later pass,
+  which sees what the earlier passes moved (1.9.392).
+- **The name after `as` is a new value of the manager's type.** A variable declared before with
+  a wider type, `g: Gate | None = None` then `with Gate() as g:`, is a compile error for now,
+  since `__exit__` or the close reads the value as its own type: a current limit (roadmap
+  1.7.31). Give the target a name of its own.
 - **`__exit__` takes nothing but `self`.** Python passes the error and lets `__exit__` swallow it
   by returning true; Baryon errors are handled by `try`, where the reader sees them. Python's
   `__exit__(self, exc_type, exc, tb)` is an error that says so.

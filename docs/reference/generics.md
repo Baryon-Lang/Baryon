@@ -45,12 +45,24 @@ from the arguments:
   `pick(None, 3)` with `def pick[T: Number](a: T | None, b: T | None)` takes `T` from the `3`.
   When only `None` fixes it, `T` is the type `None`, and `T | None` is then `None`, since a
   union's repeats do not matter: `show(None)` for `def show[T](x: T | None)` builds.
+- **An `InOut[T]` argument has exactly the type `T` is fixed to**, as any `InOut` argument has
+  its parameter's type ([Values and references](values-and-references.md)): for
+  `def reset[T](value: Owned[T], target: InOut[T])`, `reset(pet, cat)` with `pet: Cat | Dog`
+  fixes `T` to `Cat | Dog`, and a `Cat` variable cannot hold every value the call may store.
 - **`T | None` with `T` an optional is not built yet.** A call such as `some(n)` with
   `n: i64 | None`, for `def some[T](x: Owned[T]) -> T | None`, would hold two levels of
   `None`, so the build reports it at each function that holds one (issues #973 and #1012;
   roadmap 1.7.20 flattens it). A union with `None` among its members, `Wall | Side | None`,
   counts as an optional here. A parameter written `x: T | None` takes the type inside as `T`, so
-  `is_missing(n)` for `def is_missing[T](x: T | None) -> bool` builds.
+  `is_missing(n)` for `def is_missing[T](x: T | None) -> bool` builds. A union with `None`
+  passed for `x: T | None` is not accepted yet: `unwrap_or(pet, Cat("a"))` with
+  `pet: Cat | Dog | None`, for `def unwrap_or[T](x: Owned[T | None], d: Owned[T]) -> T`, is an
+  error at the argument, since the instance would hold the union differently from the caller.
+- **`T | None` with `T` a union is held apart from the union with `None`.** The field
+  `v: T | None` of a `Box[Cat | Dog]`, or the result of `def opt[T](v: Owned[T]) -> T | None`
+  called with a `Cat | Dog`, takes `None`, a `Cat | Dog` or a member such as a `Cat`, and a
+  `None` check narrows it, but it is not accepted where a `Cat | Dog | None` is expected yet,
+  nor the reverse; roadmap 1.7.29 makes them one type. Messages show it as `(Cat | Dog) | None`.
 
 A generic function's body is compiled once for all its type arguments, so for now it cannot
 show four kinds of value whose text the library writes: a frame, an array with missing values,
@@ -98,6 +110,10 @@ operations its bound allows apply to it.
   yet and is a compile error; convert the other value to `T` instead, as in `x * T(k)`.
 - **Methods.** A type parameter has no methods but its trait's, with one exception: under any
   bound, `x.copy()` on a `T` makes a new value that owns memory of its own (the 0066 amendment).
+- **`is None` on a `T`.** `x is None` and `x is not None` on a value of type `T` are decided by
+  the type each call fixes: `x is None` is true for `None`, tests the value for an optional or a
+  union with `None`, and is false for any other type. `x == None` and `case None:` on a `T` are
+  compile errors.
 - **What `copy` does.** Each copy for a type argument copies as that type does: a copy type is
   the value itself, a `str`, a list of copy types or `str`s and an array of copy types are new
   ones, and a struct that defines its own `copy` method calls it.

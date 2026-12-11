@@ -11,6 +11,22 @@ use syntax::NodeId;
 use types::{Type, TypeKind};
 
 impl<'db> Body<'db> {
+    /// The two types a mismatch found, as its message words them: "`A` and `B`", or, when
+    /// both are functions, "the functions `sq` and `cube`", since their types print alike
+    /// (roadmap 1.9.360).
+    pub(super) fn found_pair(&self, first: Type<'db>, second: Type<'db>) -> String {
+        match (first.kind(self.db), second.kind(self.db)) {
+            (TypeKind::Function { item: one, .. }, TypeKind::Function { item: other, .. }) => {
+                format!(
+                    "the functions `{}` and `{}`",
+                    self.function_name(*one),
+                    self.function_name(*other)
+                )
+            }
+            _ => format!("`{}` and `{}`", self.show(first), self.show(second)),
+        }
+    }
+
     /// The note for a mismatch between `expected` and `found` when both print as the same
     /// type, naming the first function that makes them differ. `None` when they print
     /// differently, or when no function is the cause.

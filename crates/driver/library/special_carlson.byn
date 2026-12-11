@@ -190,10 +190,12 @@ def carlson_rg(x: f64, y: f64, z: f64) -> f64:
         # R_G(x, z, y) = (√y/2)(1 + O((z/y) log(y/z))) with x ≤ z: R_D of so small a middle
         # value overflowed, which gave ∞ (roadmap 1.9.242).
         return 0.5 * sqrt(y)
-    if y > 1.0e150 or y < 1.0e-150:
+    if y > 1.0e150 or y < 1.0e-100:
         # (x − z)(y − z) and xy/z over- or underflow; R_G is homogeneous of degree ½, so the
         # arguments are scaled by 2^(−100k), which brings the largest near 1 exactly, and the
-        # value by 2^(50k) (roadmap 1.9.242, 1.9.268).
+        # value by 2^(50k) (roadmap 1.9.242, 1.9.268). With z down to 1e-20 of y the product is
+        # as small as 1e-20 y², which keeps its digits only while y is above about 1e-140, so the
+        # lower bound is 1e-100, not 1e-150 (roadmap 1.9.346).
         half = pow(2.0, -50.0 * floor(log(y) / log(2.0) / 100.0 + 0.5))
         return carlson_rg(x * half * half, y * half * half, z * half * half) / half
     first = z * carlson_rf(x, y, z) - (x - z) * (y - z) * carlson_rd(x, y, z) / 3.0

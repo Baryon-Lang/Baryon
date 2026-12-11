@@ -304,6 +304,14 @@ for `Fixed[f64, (3,)]`, usable everywhere the full type is, including as a const
 Vec3 = Fixed[f64, (3,)]
 ```
 
+An alias of a class is the class wherever it is written, also from another module: `P = Point`
+makes `P(2.5, "a")` a `Point`, `Shade = Color` makes `Shade.RED` a member of `Color`, and
+`Same = Big` can be raised, listed in `Raises` and caught with `except Same:`, as can a class
+pattern `case P(x=x):`. An alias of a generic struct with its type arguments builds that type,
+so `B = Box[f32]` then `B(2.5)` is a `Box[f32]`. The class may be named through its module,
+`P = shapes.Point` after `import shapes` (roadmap 1.9.356). An alias of an alias is followed
+however long the chain in one file, `A2 = A1` after `A1 = Point` (1.9.384).
+
 ## Type inference
 
 - Every parameter has a type annotation. The return type is annotated too, except that a function

@@ -9,7 +9,7 @@ use std::process::Command;
 
 /// Builds `program` as a package's `main.byn`, runs it, and returns what it printed and wrote
 /// to standard error; a failed build's errors come back as what it wrote.
-fn run(name: &str, program: &str) -> io::Result<(String, String)> {
+pub(super) fn run(name: &str, program: &str) -> io::Result<(String, String)> {
     let directory = package(name, &[("main.byn", program)])?;
     let (output, program) = baryon_build(&directory)?;
     if !output.status.success() {

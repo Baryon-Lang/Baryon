@@ -65,7 +65,7 @@ impl<'db> Body<'db> {
             SyntaxKind::List => self.list(node, self.inside_optional(expected)),
             SyntaxKind::Dictionary => self.dictionary(node, self.inside_optional(expected)),
             SyntaxKind::ListComprehension => {
-                let item = self.list_comprehension(node);
+                let item = self.list_comprehension(node, self.inside_optional(expected));
                 Type::new(self.db, TypeKind::List(item))
             }
             SyntaxKind::DictionaryComprehension => {
@@ -188,13 +188,12 @@ impl<'db> Body<'db> {
                 if let Some(error) = self.mixed_error_read(node, binding) {
                     return error;
                 }
-                // A read after a borrowing loop is reported once, as that, even when the loop
-                // may also have run zero times.
-                let ended = self
-                    .state
-                    .moved
-                    .get(&binding)
-                    .is_some_and(|site| self.loop_ends.contains(site));
+                // A read after a borrowing loop, or a `with` block that took the value, is
+                // reported once, as that, even when the loop may also have run zero times or
+                // the block's value may not have been bound (roadmap 1.9.368).
+                let ended = self.state.moved.get(&binding).is_some_and(|site| {
+                    self.loop_ends.contains(site) || self.with_ends.contains(site)
+                });
                 if ended {
                     self.state.assigned.insert(binding);
                 } else {

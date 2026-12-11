@@ -37,6 +37,84 @@ A program that passes `baryon check` must not read memory it does not own, free 
 leak. These fixes close every way to break that promise the 0.4.0 hunts found. Most turn a program
 that built and went wrong into a compile error that names the problem.
 
+- Fixed: a memory-unsafe read in an error handler: an error raised inside a `with` block runs
+  the block's end on its way out, and an error from that end reached the handler as if the
+  block had moved nothing; also for a later `with` item that fails to enter and for the blocks
+  around an end that fails (roadmap 1.9.401).
+- Fixed: a memory-unsafe read in an error handler: in `xs[risky(k)] = keep(cat)` the value runs
+  first, as in Python, so when the index or key fails `cat` is already moved; the checker took
+  the place first and let the handler read `cat` (roadmap 1.9.402).
+- Fixed: an `Owned` argument converted to a wider type, `Cat` into `Cat | None`, or chosen by a
+  conditional moved where it stood among the arguments: a later argument that failed freed the
+  caller's variable, and one that changed it changed a value the call no longer held. It now
+  moves when the call starts, as in Python; constructors compute keyword fields in written
+  order (roadmap 1.9.403).
+- Fixed: a call in an index on the way to a field or another index, `hs[shrink(hs)].count`, was
+  missed by the one-statement rule, so a use of the same list beside it could read freed memory
+  (roadmap 1.9.404).
+- Fixed: a variable moved into a list, tuple or dict display, `eat([xs])`, was missed by both
+  exclusivity rules, so a use of it beside the call, `xs[0] = eat([xs])`, read freed memory; a
+  field passed `Owned` beside a call that changes its owner is now refused, where it gave the
+  changed value (roadmap 1.9.413 and 1.9.414).
+- Fixed: a struct called through a `__call__` that changes or consumes it, `acc(7)`, was missed
+  by the one-statement rule, so `acc.items[2] = acc(7)` wrote freed memory; the rule now takes
+  every place the checker records as changed or moved, and `n.kids = [n]` is refused (roadmap
+  1.9.415).
+- Fixed: a value moved into a list passed read-only, `len_of([xs])`, could be changed by the
+  call around it, `xs.append(len_of([xs]))`, and freed twice; any change to it in the same
+  statement is now refused (roadmap 1.9.417).
+- Fixed: a built-in method that changes its receiver, `xs.append([xs][0][1])`, could take a
+  value moved out of a display of that receiver and free it twice, and `n.kids.append(n)` leaked;
+  both are now refused, like `n.kids = [n]` (roadmap 1.9.418).
+- Fixed: a call inside a view's arguments in an indexed place, `m.reshape(eat_text(s), 2)[0, 0]`,
+  was missed by the one-statement rule, so `join(s, ...)` beside it read freed text (roadmap
+  1.9.419).
+- Fixed: two memory-unsafe reads in an error handler: an error from the end of a `with` block,
+  an `__exit__` that raises or a file's close, was checked as if it left before the block ran,
+  and an error inside a loop, or from its next value, as if only the first pass had run, so the
+  handler could read a value the body had moved or freed (roadmap 1.9.391 and 1.9.392).
+- Fixed: a union with `None` that a check has narrowed is refused as an `InOut` argument, as a
+  narrowed `T | None` is, since the function may store `None` in it; it was accepted, and the
+  next read of the variable crashed
+  ([Collection types](docs/reference/collection-types.md#optional-values), roadmap 1.9.313).
+- Fixed: an `InOut[T]` argument of a generic function has exactly the type `T` is fixed to, as
+  any `InOut` argument has its parameter's type; a `Cat` passed where another argument fixed `T`
+  to `Cat | Dog` was accepted, and the call wrote a `Dog` into it
+  ([Generics](docs/reference/generics.md), roadmap 1.9.317).
+- Fixed: a capture of a part that is not a copy type, from a borrowed subject, is refused
+  wherever its name is used outside its `case`, as not built yet; read after the `match` it
+  read a variable nothing had assigned, which crashed
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.329).
+- Fixed: a variable narrowed past `None` stays narrowed after an `InOut` call that takes the
+  narrowed type, so a later call that could store `None` is refused inside loops and `try`
+  blocks too; there it was allowed, and the next pass read `None` as a value, which crashed
+  ([Collection types](docs/reference/collection-types.md#optional-values), roadmap 1.9.337).
+- Fixed: a call through a `Callable` local or parameter converts each read-only argument to
+  the parameter's type, a member to its union and a value or `None` to an optional, as a
+  direct call does; it passed the argument as written, which crashed or read a value as `None`
+  ([Function types](docs/reference/function-types.md#functions-as-arguments), roadmap 1.9.340).
+- Fixed: a member passed where a generic function or method takes `T | None`, with `T` a union,
+  goes into the union first; the callee read a wrong tag or freed memory
+  ([Generics](docs/reference/generics.md), roadmap 1.9.341).
+- Fixed: a `match` capture whose subject is a loop variable that borrows its element, or
+  another capture, borrows its part, so moving or changing it is refused; it was moved, which
+  freed the caller's memory twice. The checker now decides which captures borrow and lowering
+  reads that decision ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.357).
+- Fixed: a borrowing capture bound to a variable of a wider type, `last: Cat | None`, is
+  refused outside its case; a read after the `match` read `None` as a `Cat`, and a capture
+  name with two types is reported once
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.358 and 1.9.354).
+- Fixed: a loop variable or `match` capture bound to a variable of a wider union type,
+  `who: Cat | Dog` then `for who in cats:`, reads its value as that type; it was read with no
+  conversion and crashed. A copy struct captured into a mixed union is stored, and the
+  `T | None` forms build
+  ([Values and references](docs/reference/values-and-references.md#loops-over-collections),
+  roadmap 1.9.367 and 1.9.384).
+- Fixed: a loop variable that borrows its element, or a `with` target whose `__exit__` takes
+  it, cannot be read in a handler after an error left its block, or after a `break` or
+  `continue` left a `with` block; it read a stale value or freed memory
+  ([Values and references](docs/reference/values-and-references.md#loops-over-collections),
+  roadmap 1.9.368).
 - Changed: a `Callable` writes its parameters' modes as a `def` does,
   `Callable[[InOut[list[i64]], i64], i64]` or `Callable[[Owned[str]], i64]`, and a function fits
   only a `Callable` whose modes match. A call through it moves an `Owned` argument and checks an
@@ -307,6 +385,9 @@ that built and went wrong into a compile error that names the problem.
 
 ### Numerical libraries
 
+- Added: [Where the special functions are accurate](docs/reference/special-ranges.md), each
+  `special` function's stated range of orders and arguments and what it gives outside, the
+  0.4.0 gate for the module (roadmap 3.18.30).
 - A new `optimize` module starts SciPy's `scipy.optimize`: the root finders `brentq`, `brenth`,
   `ridder` and `bisect`, with SciPy's calls, `full_output=True` and `RootResults`, giving
   SciPy's root to the last bit after the same number of steps. A bracket whose ends have the
@@ -549,6 +630,193 @@ that built and went wrong into a compile error that names the problem.
 Wrong results, crashes, misleading messages and gaps against Python and its libraries, most found
 by the 0.4.0 bug hunts and Neon's oracle suites.
 
+- Fixed: what the check after the eighth re-scan's fixes found worse than before them:
+  `eval_gegenbauer` up to 1e-8 off near ±1 at an α from −0.5 to 0, where it now keeps 1e-14
+  again; `hyp1f1` ∞ for 0 far past x − b of 2²⁴ at a b below 0, NaN again
+  there as the ranges page says; `hyp2f1`
+  at x = ±∞ past degree 300 with the sign of its ∞ turned over; `betainc` −1e-323 at a
+  subnormal shape (roadmap 1.9.421).
+- Fixed: a display given to a built-in that only reads it, `print(len(xs), len([xs, ys]))`,
+  was refused beside a read of its variable, where a user function's read-only parameter was not;
+  the two now follow one rule (roadmap 1.9.420).
+- Fixed: `special` results the eighth pre-tag re-scan found: `eval_gegenbauer` near ±1 at an
+  α from −0.5 to 0, up to 1e17 times off at degree 2,000; `hyperu` NaN or 1e-4 off at a tiny x
+  with b just above 1, and up to 100% off at a tiny a with a whole b; `hyp2f1` 0 or digits lost
+  at a tiny c, and +∞ for −∞ at x = 1; `betainc` and `betaincc` 2e-16 over a shape below 1e-8
+  off, negative at 1e-15; `hyp1f1` up to 1e88 times off at a whole a with b below 0, and
+  1.3e-9 off below x = −40 where its large-x lead is subnormal; `hyperu` 1 for 3.5e54 at a tiny
+  a with a large whole b (roadmap 1.9.405 to 1.9.410, 1.9.412 and 1.9.416). The ranges page
+  states the figures the re-scan measured past its own (roadmap 1.9.411).
+- Fixed: `len` of a number, `bool`, `None`, struct, enum member or function is a `check` error,
+  "has no length", where `build` said it was not handled yet; `case PS() as w:` with
+  `PS = Pair[str]` gives `w` the type `Pair[str]` (roadmap 1.9.393 and 1.9.394).
+- Fixed: `special` results the seventh pre-tag re-scan found inside their stated ranges:
+  `hyperu` NaN or ∞ with b − a − 1 whole where the sum passes the `f64` range, `hyp1f1` up to
+  1e94 times off at a negative whole a and 27.4 for 6e-18 at a large negative x, the odd
+  Hermite polynomials 0 or 10 times off at a tiny x, and `berp` and `keip` 0 at a tiny x
+  (roadmap 1.9.396 to 1.9.400). `histogram` panics with NumPy's "Too many bins for data range"
+  where two edges would be equal (roadmap 1.9.395). The ranges page states the figures the
+  re-scan measured past its own for `struve`, `modstruve`, `beta`, `betaln`, `hyp1f1`,
+  `elliprj`, `spherical_in`, `lpmv` and `eval_gegenbauer` (roadmap 1.9.399).
+- Fixed: a `range` count or a file's line bound to a loop variable declared wider, such as
+  `i64 | None`, passed `check` and stopped at `build`; a `with` target declared wider is now a
+  clear "not built yet" error (roadmap 1.9.390).
+- Fixed: a chain of aliases in one file, `A1 = A0` and so on, is followed however long it is;
+  from 17 aliases a constructor, an `except` or a class pattern through it was refused as not a
+  class (roadmap 1.9.384).
+- Fixed: a capture that stores its value, such as a copy type, may take a name an earlier
+  `match` bound as a borrowing capture, where it was refused (roadmap 1.9.388).
+- Fixed: four `match` errors that named a borrow already over or advised code that does not
+  build: a capture's name reused after its `match` now names the limit, a capture used outside
+  its `case`; a missed instantiation of a generic struct advises `case _:`, not
+  `case Pair[str]():`; a capture of a union or an optional is not advised to `.copy()` (roadmap
+  1.9.384, 1.9.387 and 1.9.389).
+- Fixed: `special` at tiny arguments and near overflow: `jv`, `yv`, `iv` and `ive` NaN at a
+  negative order with a tiny x, `jn` NaN at a tiny x, `kl_div` ±∞ where x / y leaves the range,
+  `hyperu` NaN where the value overflows at a negative a, and the Laguerre polynomials' digits
+  near x = 0 at high degree (roadmap 1.9.370, 1.9.371, 1.9.374, 1.9.376 and 1.9.377); past
+  their ranges, `eval_chebyt` at the least `int` and the Bessel derivatives past order 10,000
+  give NaN at once (roadmap 1.9.381 and 1.9.382); `zeta` keeps its digits near 0 (roadmap
+  1.9.385). The ranges page states what `beta`, `betaln`, `stdtr`, `betainc` and `hyp2f1`
+  keep where the re-scan found rows past the table, and that `binom` at a whole n below 0 is
+  NaN, as SciPy (roadmap 1.9.373, 1.9.375 and 1.9.386).
+- Fixed: three `special` results inside their stated ranges: `ive` ∞, NaN or far off at a
+  negative order that is not whole from −300; `hyp0f1` ∞ or up to 76% off at b below about −500
+  with x above 0; `hyperu` NaN or digits lost with b − a − 1 whole where x⁻ᵃ underflows (roadmap
+  1.9.372, 1.9.378 and 1.9.383).
+- Fixed: two regressions from the stated-ranges fixes: `hyp0f1` stopped the program for b above
+  0 at an x below −9.2e18, and `polygamma(1, x)` gave 0 where the value is subnormal (roadmap
+  1.9.379 and 1.9.380).
+- Fixed: five `special` results the corner check of the stated ranges found off: `binom` next
+  to a pole of Γ(n − k + 1) past n − k = −170, 33% off as in SciPy, and for k below 0;
+  `hyp0f1` 0 for a large b at x below 0; `hyperu` NaN for b at or below 0 at a tiny x;
+  `polygamma` past order 100 and `poch` for z and z + m from 10, which lost up to 28,000 and
+  101 ULP (roadmap 1.9.361 to 1.9.365).
+- Fixed: nine wrong results of `special` at large orders, degrees and parameters, where 1/Γ, a
+  factorial ratio or a power left the `f64` range before the value did: `rgamma` ±∞ next to
+  −172, `struve` 0 from order 178, `hyperu(1.0, 150.0, 120.0)` ∞, `hyp1f1` NaN next to
+  b = −753, `elliprg` 2e-7 off near 1e-149, `poch(-0.5, 1e16)` +∞ for −∞, `lpmv` 0.0 at a
+  negative order from 178, and `lpmv` and the Hermite and Laguerre polynomials NaN where the
+  value is ±∞ ([Special functions](docs/reference/special-functions.md), roadmap 1.9.342 to
+  1.9.350).
+- Fixed: `poch` and `binom` lost up to 1e-2 of the value within a few ULP of a pole of Γ, as
+  `poch(-1.0979325258947497, -32.90206747410524)`, 1% off; both now take the sine of the
+  exact sum there ([Gamma functions](docs/reference/special-gamma-functions.md), roadmap
+  1.9.353).
+- Fixed: `hyp0f1`, `hyp1f1` and `hyp2f1` took up to 5 seconds a call to give NaN at a subnormal
+  or huge argument, as `hyp1f1(0.5, -1.5, 1e20)`, and the orthogonal polynomials and
+  `sph_harm_y` never returned at the largest degrees, as `eval_legendre(2**63 - 1, 0.5)`; they
+  are NaN past degree 1e9, as `lpmv` is. A test now calls every scalar function of `special` at
+  extreme arguments under a time limit
+  ([Special functions](docs/reference/special-functions.md), roadmap 1.9.352).
+- Fixed: `pbdv` and `pbvv` never returned at a huge x, as `pbdv(0.0, 1.4e154)`; `pbdv` was NaN
+  where it is 0, as `pbdv(160.0, 120.0)`; and `pbvv(3.0, 1e20)` was −∞ for +∞
+  ([Parabolic cylinder functions](docs/reference/special-wave-functions.md), roadmap 1.9.332 to
+  1.9.334).
+- Fixed: `poch` at a pole with an odd whole m below −64 was −∞, where SciPy gives +∞, as
+  `poch(22.0, -81.0)`, or 0 past z = 2^53; and `poch(1000.0, -985.5)` was NaN for 0
+  ([Gamma and beta functions](docs/reference/special-gamma-functions.md), roadmap 1.9.335 and
+  1.9.336).
+- Fixed: `kv`, `kn`, `kvp` and `spherical_kn` past x = 1e6 at an order from about 1.5 times x
+  were e^(x − 1e6) times too large, or ∞ where the value is 0, as `kv(1700000.0, 1300000.0)`
+  ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.318).
+- Fixed: `pbdv` and `pbvv` at an order below about −19 with x from 33 to 37 in size gave ∞ or
+  NaN where the value fits, as `pbdv(-22.5, -36.75)`, ∞ for 2.4e160; the derivative from
+  `pbvv` was NaN where V has overflowed, now ±∞. D at a whole order from about 130 past the
+  turning point was up to 10% off, as `pbdv(158.0, -28.6)`, and past x of 54 it was 0 where it
+  is a normal number, as `pbdv(100.0, 60.8)`
+  ([Parabolic cylinder functions](docs/reference/special-wave-functions.md), roadmap 1.9.319
+  and 1.9.324).
+- Documented: `pbdv` and `pbvv` give NaN at an order below −170 or above 160, where they gave
+  ∞, NaN or wrong numbers; SciPy gives numbers there, about a third of them wrong. Uniform
+  expansions for large orders are planned after 0.4.0
+  ([Parabolic cylinder functions](docs/reference/special-wave-functions.md), roadmap 1.9.319
+  and 3.18.21).
+- Fixed: `struve` at an order above 1 and a huge x was ∞, as `struve(1.5, 1e300)`, ∞ for
+  4.0e149 ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.320).
+- Fixed: `poch(z, m)` with a whole m below −64 and z + m next to a pole was ∞ or lost digits,
+  as `poch(1e-15, -136.0)`, ∞ for 1/136!; where z^m alone underflows it was 0, as
+  `poch(170.0, -150.0)`, 0 for 2.8e-288; at a pole with a whole m from −64 to −1 it is +∞ as in
+  SciPy, where it was −∞ for some
+  ([Gamma and beta functions](docs/reference/special-gamma-functions.md), roadmap 1.9.321,
+  1.9.322 and 1.9.325).
+- Fixed: `binom(n, k)` was NaN where n − k rounds to a negative whole number without being one,
+  as `binom(0.1, 5.1)`, 5.8e-17
+  ([Helpers](docs/reference/special-integrals-and-polynomials.md), roadmap 1.9.323).
+- Fixed: `None if c else 3`, `None` first, builds where an `f64 | None` is expected, as the
+  reverse order did, and so does `None` in a list comprehension's value where a list of
+  optionals is expected ([Collection types](docs/reference/collection-types.md#optional-values),
+  roadmap 1.9.309).
+- Fixed: on a union with a `None` member, assigning a member narrows the variable, and after
+  `case None:` a capture and the subject itself hold no `None`; a class pattern matches the `T`
+  of a `T | None` before `case None:` too
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.310 and 1.9.311).
+- Fixed: `x == None` and `x != None` narrow `x` as `is None` and `is not None` do, with `None` on
+  either side, and a list comprehension's filter narrows its value
+  ([Collection types](docs/reference/collection-types.md#optional-values), roadmap 1.9.312).
+- Fixed: a `Cat | Dog` goes where a `Cat | Dog | None` is expected, in every position, as the
+  reference said ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.316).
+- Fixed: a member stored in a generic's `T | None` with `T` a union, as `b.v = Cat("x")` for a
+  `Box[Cat | Dog]`, builds; it failed in clang. That type is shown as `(Cat | Dog) | None` and
+  does not yet convert to `Cat | Dog | None` ([Generics](docs/reference/generics.md), roadmap
+  1.9.314).
+- Fixed: `except (A, B) as e:` builds, with a bare `raise` in the block; it failed at build
+  ([Errors](docs/reference/errors.md), roadmap 1.9.315).
+- Fixed: `x is None` on a value whose type is a type parameter is decided by the type each call
+  fixes; it was always `False`, so `missing(None)` said `False`
+  ([Generics](docs/reference/generics.md), roadmap 1.9.326).
+- Fixed: a union of 256 or more members and `None` is not narrowed by a `None` check, since the
+  narrowed union has a narrower tag; one-byte fields read wrong after the check
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.327).
+- Fixed: a later `case` may bind a capture name again, `case Cat(name=n):` then
+  `case Dog(name=n):`, for a field that is not a copy type; it was refused
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.328).
+- Fixed: a copy capture stored in an existing variable of a wider type, `case x:` on an `f64`
+  with `x: f64 | None`, is wrapped; the build failed in clang
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.330).
+- Fixed: a later `match` may bind a capture name again; it was refused. A nested `match` that
+  captures its case's name is not built yet
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.338).
+- Fixed: `except (Big, Big) as e:` catches `Big` once, so `e` can be read; an `InOut`
+  argument whose variable has type `None` is refused as not built yet, where the build
+  stopped in clang ([Errors](docs/reference/errors.md), roadmap 1.9.351).
+- Fixed: an alias of a class is the class wherever it is written, as a constructor, an enum
+  member, a class pattern, a `raise` and an `except`, also through an import; an alias of a
+  generic struct with its type arguments builds that type; an `except` may name an error
+  through its module. Each passed the checker and stopped the build
+  ([Types](docs/reference/types.md#type-aliases), roadmap 1.9.355 and 1.9.356).
+- Fixed: `None` given to a wider `InOut` parameter is reported once, as the type mismatch
+  ([Values and references](docs/reference/values-and-references.md#parameters), roadmap
+  1.9.359).
+- Fixed: a list, dict or conditional of two functions of one signature names them, "found the
+  functions `sq` and `cube`", instead of printing one `Callable` type twice
+  ([Function types](docs/reference/function-types.md), roadmap 1.9.360).
+- Fixed: a `with` file is closed when its block is left by `break`, `continue`, `return` or
+  a caught error, so it reads back whole; it stayed open until the function ended
+  ([Files and processes](docs/reference/files-and-processes.md), roadmap 1.9.369).
+- Fixed: a class pattern may name a generic struct through an alias that writes its type
+  arguments, `case PI(a=x):` after `PI = Pair[i64]`, and picks the union member with those
+  arguments; it was refused as not a struct
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.366).
+- Fixed: a capture name read in another `case` is reported once, and the advice for a struct
+  capture no longer suggests `.copy()`, which is not built for a struct
+  ([Structs](docs/reference/structs.md#unions-of-structs), roadmap 1.9.366).
+- Fixed: `binom(n, k)` at a whole k below 1,000 with n far below k gave ±∞ where the value
+  fits, such as `binom(-112.5, 914.0)`, ∞ for 5.5e151
+  ([Helpers](docs/reference/special-integrals-and-polynomials.md), roadmap 1.9.304).
+- Fixed: `betainc`, `betaincc` and the functions built on them lost digits near the mean
+  with both shapes large, 3.7e-8 at shapes of 2.1e12 and 1e15; they keep every digit there
+  from shapes of 100 up
+  ([Gamma and beta functions](docs/reference/special-gamma-functions.md), roadmap 1.9.287).
+- Fixed: the derivative from `pbdv` at an order next to 0 and a negative x was up to 0.6% off,
+  and `jvp` and `ivp` at an order next to a whole number lost digits from a derivative order
+  of about 15, all of them at `jvp(1e-15, 2.85, 31)`
+  ([Parabolic cylinder functions](docs/reference/special-wave-functions.md),
+  [Bessel functions](docs/reference/special-bessel-functions.md), roadmap 1.9.294 and
+  1.9.298).
+- Documented: `quantile` and `percentile` of data that hold both `0.0` and `-0.0` can return
+  a zero of the other sign from NumPy's, as `min` and `max` can
+  ([Statistics](docs/reference/statistics.md), roadmap 1.9.186).
 - A value that may be `None` given to `len`, `min`, `abs`, a number conversion, a `for`
   loop, the container of `in` or a format specification is the checker's "may be `None`" error,
   not a lowering message. On the left of `in` it follows Python (card 111): `code in [0, 1]` is

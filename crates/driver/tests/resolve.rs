@@ -362,3 +362,37 @@ fn every_example_program_resolves() {
         .collect();
     assert!(rendered.is_empty(), "{}", rendered.join("\n\n"));
 }
+
+/// An alias of a class stands for the class (roadmap 1.9.356), followed through aliases and
+/// imports; aliases in a circle are not followed for ever, and each is reported once as
+/// defined in terms of itself.
+#[test]
+fn aliases_in_a_circle_are_reported_once_each() {
+    let program = "A = B\nB = A\n\n\ndef main() -> None:\n    x: A = 1\n    print(x)\n";
+    let errors = check_one(program);
+    let reported: Vec<&str> = errors
+        .lines()
+        .filter(|line| line.starts_with("error:"))
+        .collect();
+    assert_eq!(
+        reported,
+        [
+            "error: `A` is defined in terms of itself",
+            "error: `B` is defined in terms of itself",
+        ]
+    );
+}
+
+/// A chain of aliases in one file is followed however long it is, as Python does; before, a
+/// chain of 17 stayed an alias, so a constructor or an `except` through it was refused as not
+/// a class (roadmap 1.9.384).
+#[test]
+fn a_long_chain_of_aliases_stands_for_its_class() {
+    let mut program = String::from("class Point(Struct):\n    x: f64\n\n\nA0 = Point\n");
+    for link in 1..=20 {
+        let line = format!("A{link} = A{}\n", link - 1);
+        program.push_str(&line);
+    }
+    program.push_str("\n\ndef main() -> None:\n    p = A20(1.5)\n    print(p.x)\n");
+    assert_eq!(check_one(&program), "");
+}

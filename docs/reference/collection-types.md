@@ -178,24 +178,41 @@ both are `None`, so `if code == 0:` needs no check and is `False` for a missing 
 is in none of them, so `code in [0, 1]` is `False` when `code` is `None`. In text, where Python
 raises, `x` still needs the check.
 
-A `T` or `None` goes wherever a `T | None` is expected. A list, dict or tuple written there is
+A `T` or `None` goes wherever a `T | None` is expected. For a union, `T` is the whole union
+without `None`: a `Cat | Dog` goes where a `Cat | Dog | None` is expected, but not where a
+`Cat | Dog | Bird | None` is, since a union is not accepted where a [wider
+union](structs.md#unions-of-structs) is expected yet. A list, dict or tuple written there is
 typed as a `T`, so `t: tuple[i64, f64] | None = (1, 2)` holds `(1, 2.0)` and
 `tags: list[str] | None = []` needs no other annotation. So does a conditional expression whose
 branches are one of each: `best: f64 | None = None if empty else total / count`, or the same as a
 return value or an argument. Without an expected type, the branches of a conditional must have one
-type, so `None if empty else total` on its own is an error; annotate the variable. A conditional of
+type, so `None if empty else total` on its own is an error; annotate the variable. Either branch
+may come first, and so may `None` in a list comprehension's value, as in
+`ys: list[f64 | None] = [None if j == k else 2.5 for j in range(2)]`. A conditional of
 two members of a [union](structs.md#unions-of-structs) works the same way.
 
 The compiler follows the program's branches to know where a variable has been checked:
 
 - Inside `if x is not None:`, and after `if x is None:` whose body ends in `return`, `raise`,
-  `break` or `continue`, `x` is a `T`.
+  `break` or `continue`, `x` is a `T`. `x != None` and `x == None` narrow as `is not` and `is`
+  do, and `None` may stand on either side: `if None is not x:`. Once `x` is a `T`, `x is None`
+  still works, but `x == None` is a compile error, as on any value that cannot hold `None`, and
+  so is `case None:` in a `match` on it.
+- A list comprehension's filter checks the value it guards:
+  `[x + 1.0 for x in xs if x is not None]`.
 - After an `if`, `x` is a `T` when every branch that carries on leaves it one, so
   `if x is None: x = 0.0` checks it too.
 - `and` and `or` check their right side with what the left side tells:
   `x is not None and x > 0.0`. So does a conditional expression: `x if x is not None else 0.0`.
 - `assert x is not None` checks `x` for the rest of the block.
-- Assigning a `T` makes `x` a `T` until it is assigned `None` or another `T | None`.
-- In a `match`, the cases after `case None:` see a `T`.
+- Assigning a `T` makes `x` a `T` until it is assigned `None` or another `T | None`. Assigning
+  a variable that a check has narrowed, `x = y`, narrows `x` the same way.
+- A narrowed `x` cannot be an `InOut` argument whose parameter takes `T | None`: the function
+  may store `None` in it. Pass it where it is not narrowed, and check it after the call. Passed
+  where the parameter takes the narrowed `T`, it stays a `T`, since the function can store only
+  a `T`: `if c is not None: c.bump()` keeps `c` a `T`.
+- In a `match`, the cases after `case None:` see a `T`, and so does the subject variable: a
+  capture `case w:` is a `T`, and `case _:` may use `x` as one. A class pattern matches the `T`
+  of a `Cat | None` before `case None:` too, as `case Cat() as c:`.
 - A loop body may run many times, so a variable assigned anywhere in a loop is unchecked again
   at the start of the loop and after it.

@@ -31,25 +31,52 @@ impl Body<'_> {
     /// Another call that changes or moves the variable or field is not a use: the calls run
     /// left to right, each on the whole of it. A plain variable assigned the statement's value is
     /// bound after every call has run, so it is not a use either.
-    pub(super) fn exclusive_statement(&mut self, statement: NodeId, claimed: &[(NodeId, bool)]) {
+    ///
+    /// `held` are the places moved into a temporary a call only reads, a display passed
+    /// read-only: they are no claim, but no change in the statement may touch them.
+    pub(super) fn exclusive_statement(
+        &mut self,
+        statement: NodeId,
+        claimed: &[(NodeId, bool)],
+        (held, passed): (&[NodeId], &[NodeId]),
+    ) {
         if claimed.is_empty() {
             return;
         }
         let mut calls = Vec::new();
         let mut uses = Vec::new();
         self.statement_parts(statement, true, &mut calls, &mut uses);
+        if self.changed_while_held(statement, claimed, held, &calls) {
+            return;
+        }
+        if self.changed_and_moved_unpassed(claimed, passed, &calls) {
+            return;
+        }
+        // Every place the statement's calls changed or moved claims, whatever syntax put it in
+        // `claimed`: a call's argument or receiver, a struct called through `__call__`,
+        // `acc(7)` or `h.acc(7)` (roadmap 1.9.415), or a variable moved into a list, tuple or
+        // dict display an argument carries, `eat([xs])` (roadmap 1.9.413). Each belongs to the
+        // innermost call around it. A place outside every call, an assignment's target, is
+        // bound after the calls run and claims nothing here.
         let mut claims = Vec::new();
-        for call in calls {
-            for argument in self.own_arguments(call) {
-                let changed = claimed.iter().find(|&&(node, _)| node == argument);
-                if let Some(&(_, changed)) = changed {
-                    for branch in self.branches(argument) {
-                        if self.place(branch).is_some() {
-                            claims.push((branch, call, changed));
-                        }
-                    }
+        for &(node, changed) in claimed {
+            // A value moved outside every call, `n.kids = [n]`, is moved by the statement
+            // itself, before its target is reached (roadmap 1.9.413).
+            let Some(call) = self
+                .innermost_call(node, &calls)
+                .or((!changed).then_some(statement))
+            else {
+                continue;
+            };
+            for branch in self.branches(node) {
+                if self.place(branch).is_some() {
+                    claims.push((branch, call, changed));
                 }
             }
+        }
+        let mut targets = Vec::new();
+        for target in self.tree.children_with(statement, Role::Target) {
+            self.target_places(target, &mut targets);
         }
         // One report for each variable is enough to point at the statement to split.
         let mut reported = Vec::new();
@@ -62,12 +89,35 @@ impl Body<'_> {
             let whole = self
                 .place(used)
                 .is_some_and(|(_, steps)| !steps.contains(&Step::Index));
-            let shared = whole && claims.iter().any(|&(argument, _, _)| argument == used);
+            // A part moved by one call, `take_text(cat.name, rename(cat))`, is not shared with
+            // a call that changes the whole: Python passes the part as it was before the change
+            // replaced it, and here the move happens when the call starts, after the change
+            // (roadmap 1.9.414). The whole, `take(cat, rename(cat))`, is the same value in both.
+            let moved_part = |argument: NodeId| {
+                let length = |node| self.place(node).map_or(0, |(_, steps)| steps.len());
+                claims
+                    .iter()
+                    .any(|&(other, _, changed)| other == used && !changed)
+                    && length(used) > length(argument)
+            };
+            // The statement's own move of its value is no call, so it shares nothing:
+            // `cats[rename(cat)] = cat` stores a `cat` the index changed.
+            let shared = whole
+                && claims
+                    .iter()
+                    .any(|&(argument, call, _)| argument == used && call != statement);
             let used_span = self.tree.span(used);
             let claim = claims.iter().find(|&&(argument, call, changed)| {
                 let span = self.tree.span(call);
-                let inside = span.start() <= used_span.start() && used_span.end() <= span.end();
-                let side_by_side = shared && changed;
+                // A move by the statement itself matters only to the place its target stores
+                // into, `n.kids = [n]`, which would hold the value it is part of; a key or index
+                // of the target, `d[cat.name] = cat`, is read before the value is stored.
+                let inside = if call == statement {
+                    !targets.contains(&used)
+                } else {
+                    span.start() <= used_span.start() && used_span.end() <= span.end()
+                };
+                let side_by_side = shared && changed && !moved_part(argument);
                 !inside && !side_by_side && self.overlaps(argument, used)
             });
             if let Some(&(argument, call, changed)) = claim {
@@ -76,9 +126,146 @@ impl Body<'_> {
                     continue;
                 }
                 reported.push(root);
-                self.shared_in_statement(argument, call, changed, used);
+                if call == statement {
+                    self.stored_into_itself(argument, used);
+                } else {
+                    self.shared_in_statement(argument, call, changed, used);
+                }
             }
         }
+    }
+
+    /// Reports a place in `claimed` as changed, by a call's `InOut` argument or receiver or
+    /// by an assignment, that overlaps one of `held`, moved into a temporary that a call reads
+    /// and that holds the value to the end of the statement, and returns whether it did.
+    /// `xs.append(len_of([xs]))` would grow the list the display still holds, which then frees
+    /// it again (roadmap 1.9.417). The change may be the call around the temporary: unlike a
+    /// use, it is not the call's own business.
+    fn changed_while_held(
+        &mut self,
+        statement: NodeId,
+        claimed: &[(NodeId, bool)],
+        held: &[NodeId],
+        calls: &[NodeId],
+    ) -> bool {
+        for &kept in held {
+            for &(node, changed) in claimed {
+                let overlap = changed
+                    && !self.copy_element_store(statement, node)
+                    && self
+                        .branches(node)
+                        .into_iter()
+                        .any(|branch| self.overlaps(branch, kept));
+                if !overlap {
+                    continue;
+                }
+                let name = self.tree.text(node, self.text);
+                let kept_name = self.tree.text(kept, self.text);
+                let reader = self.innermost_call(kept, calls).map_or_else(
+                    || kept_name.to_owned(),
+                    |call| self.tree.text(call, self.text).to_owned(),
+                );
+                let diagnostic = Diagnostic::error(format!(
+                    "`{name}` is changed in this statement while a value made from it is held"
+                ))
+                .with_primary(self.tree.span(node), format!("`{name}` is changed here"))
+                .with_secondary(
+                    self.tree.span(kept),
+                    format!("`{kept_name}` is moved into a value held to the end of the statement"),
+                )
+                .with_note(format!(
+                    "the change would replace what that value still holds; compute it in a \
+                     statement of its own: `value = {reader}`"
+                ));
+                self.lowerer.diagnostics.push(diagnostic);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Whether `node` is an element that `statement` stores a copy value into, `xs[0] = n` or
+    /// `cat.lives[0] += n`: the store writes inside the buffer the held display shares, frees
+    /// nothing and moves no buffer, so the display still holds what it held (roadmap 1.9.417).
+    fn copy_element_store(&self, statement: NodeId, node: NodeId) -> bool {
+        if self.tree.kind(node) != SyntaxKind::Subscript
+            || !self
+                .tree
+                .children_with(statement, Role::Target)
+                .any(|target| target == node)
+        {
+            return false;
+        }
+        let ty = (self.typed.expressions.get(&types::Key(node)).copied()).or_else(|| {
+            let value = self.tree.child(statement, Role::Value)?;
+            self.typed.expressions.get(&types::Key(value)).copied()
+        });
+        ty.is_some_and(|ty| !self.moves(ty))
+    }
+
+    /// Reports a place in `claimed` as changed by a call that skipped the one-call check, a
+    /// built-in method such as `append` (its receiver is not in `passed`), when the same call
+    /// also moves an overlapping place, as its argument or into a display inside it, and
+    /// returns whether it did: `xs.append([xs][0][1])` grew the list it moved, and
+    /// `n.kids.append(n)` stored `n` inside itself (roadmap 1.9.418). A user call's own
+    /// arguments are `pass`'s; every call that skips it is checked here, so no built-in needs
+    /// a rule of its own. Only the receiver counts as the changed place: a comprehension's
+    /// loop variable, `[c for c in text]`, is bound afresh on each pass, not changed.
+    fn changed_and_moved_unpassed(
+        &mut self,
+        claimed: &[(NodeId, bool)],
+        passed: &[NodeId],
+        calls: &[NodeId],
+    ) -> bool {
+        for &(changed_node, changed) in claimed {
+            if !changed || passed.contains(&changed_node) {
+                continue;
+            }
+            let Some(call) = self.innermost_call(changed_node, calls) else {
+                continue;
+            };
+            let receiver = self
+                .tree
+                .child(call, Role::Function)
+                .filter(|&function| self.tree.kind(function) == SyntaxKind::Attribute)
+                .and_then(|function| self.tree.child(function, Role::Value));
+            if receiver != Some(changed_node) {
+                continue;
+            }
+            for &(moved, is_change) in claimed {
+                let same_call = !is_change
+                    && moved != changed_node
+                    && self.innermost_call(moved, calls) == Some(call);
+                let overlap = same_call
+                    && self
+                        .branches(moved)
+                        .into_iter()
+                        .any(|branch| self.overlaps(branch, changed_node));
+                if !overlap {
+                    continue;
+                }
+                let name = self.tree.text(changed_node, self.text);
+                let moved_name = self.tree.text(moved, self.text);
+                let diagnostic = Diagnostic::error(format!(
+                    "`{name}` is changed by this call and also passed to it"
+                ))
+                .with_primary(
+                    self.tree.span(moved),
+                    format!("`{moved_name}` is moved here"),
+                )
+                .with_secondary(
+                    self.tree.span(changed_node),
+                    format!("`{name}` is changed here"),
+                )
+                .with_note(format!(
+                    "the call would change a value it also takes; pass a copy: \
+                             `{moved_name}.copy()`"
+                ));
+                self.lowerer.diagnostics.push(diagnostic);
+                return true;
+            }
+        }
+        false
     }
 
     /// Collects the calls and the places used in `node`, part of one statement: `top` is the
@@ -109,18 +296,11 @@ impl Body<'_> {
             return;
         }
         match kind {
-            SyntaxKind::Name | SyntaxKind::Attribute if self.place(node).is_some() => {
+            SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
+                if self.place(node).is_some() =>
+            {
                 uses.push(node);
-                return;
-            }
-            SyntaxKind::Subscript if self.place(node).is_some() => {
-                uses.push(node);
-                let value = self.tree.child(node, Role::Value);
-                for child in self.tree.children(node) {
-                    if Some(child) != value {
-                        self.statement_parts(child, false, calls, uses);
-                    }
-                }
+                self.index_parts(node, calls, uses);
                 return;
             }
             SyntaxKind::Call => {
@@ -144,6 +324,62 @@ impl Body<'_> {
         }
     }
 
+    /// Collects the parts of every link in the place `node`'s chain of fields, indices and
+    /// array views but the link it is taken of: each index, `hs[rename(cat)].count` (roadmap
+    /// 1.9.404), and each argument of a view, `m.reshape(rename(cat), 2)[0, 0]` (roadmap
+    /// 1.9.419). A call there runs in the statement as any other does.
+    fn index_parts(&self, node: NodeId, calls: &mut Vec<NodeId>, uses: &mut Vec<NodeId>) {
+        let mut step = node;
+        loop {
+            // The next link of the chain: what a field or an index is taken of, or the array a
+            // view, `m.reshape(n, 2)` or `m.T`, is made from (roadmap 1.9.419).
+            let (next, skip) = match self.tree.kind(step) {
+                SyntaxKind::Subscript | SyntaxKind::Attribute => {
+                    (self.tree.child(step, Role::Value), None)
+                }
+                SyntaxKind::Call if self.is_array_view(step) => {
+                    let function = self.tree.child(step, Role::Function);
+                    (
+                        function.and_then(|f| self.tree.child(f, Role::Value)),
+                        function,
+                    )
+                }
+                _ => (None, None),
+            };
+            let Some(next) = next else {
+                return;
+            };
+            // Every other part of the link, an index or a view's argument, runs in the
+            // statement as any other part does; a field's name is no part.
+            if self.tree.kind(step) != SyntaxKind::Attribute {
+                for child in self.tree.children(step) {
+                    if child != next && Some(child) != skip {
+                        self.statement_parts(child, false, calls, uses);
+                    }
+                }
+            }
+            step = next;
+        }
+    }
+
+    /// Collects the places the assignment target `node` stores into, through tuples and lists
+    /// of targets.
+    fn target_places(&self, node: NodeId, places: &mut Vec<NodeId>) {
+        match self.tree.kind(node) {
+            SyntaxKind::Tuple | SyntaxKind::List => {
+                for item in self.tree.children(node) {
+                    self.target_places(item, places);
+                }
+            }
+            SyntaxKind::Starred => {
+                if let Some(value) = self.tree.child(node, Role::Value) {
+                    self.target_places(value, places);
+                }
+            }
+            _ => places.push(node),
+        }
+    }
+
     /// Collects the parts of an assignment target `node`: a plain variable, alone or in a
     /// tuple or list of targets, is bound after the value is computed, so it is not a use.
     fn target_parts(&self, node: NodeId, calls: &mut Vec<NodeId>, uses: &mut Vec<NodeId>) {
@@ -163,24 +399,42 @@ impl Body<'_> {
         }
     }
 
-    /// The expressions a call passes: its receiver, when it calls a method, and each
-    /// argument, a keyword argument's value included.
-    fn own_arguments(&self, call: NodeId) -> Vec<NodeId> {
-        let receiver = self
-            .tree
-            .child(call, Role::Function)
-            .filter(|&function| self.tree.kind(function) == SyntaxKind::Attribute)
-            .and_then(|function| self.tree.child(function, Role::Value));
-        let arguments = self
-            .tree
-            .child(call, Role::Arguments)
-            .into_iter()
-            .flat_map(|arguments| self.tree.children(arguments))
-            .filter_map(|argument| match self.tree.kind(argument) {
-                SyntaxKind::Keyword => self.tree.child(argument, Role::Value),
-                _ => Some(argument),
-            });
-        receiver.into_iter().chain(arguments).collect()
+    /// The innermost of `calls` that holds `node`, a place one of them changed or moved: as
+    /// an argument, as the receiver or callee, or inside an argument, such as an item of a
+    /// display.
+    fn innermost_call(&self, node: NodeId, calls: &[NodeId]) -> Option<NodeId> {
+        let span = self.tree.span(node);
+        calls
+            .iter()
+            .copied()
+            .filter(|&call| {
+                // A view, `m.reshape(2, 2)`, is a call and the place itself, not a call around it.
+                let outer = self.tree.span(call);
+                call != node && outer.start() <= span.start() && span.end() <= outer.end()
+            })
+            .min_by_key(|&call| {
+                let span = self.tree.span(call);
+                span.end() - span.start()
+            })
+    }
+
+    /// Reports `target`, the place an assignment stores into, when it is part of `moved`, a
+    /// variable the assigned value moved: `n.kids = [n]` would store `n` inside itself.
+    fn stored_into_itself(&mut self, moved: NodeId, target: NodeId) {
+        let name = self.tree.text(moved, self.text);
+        let target_name = self.tree.text(target, self.text);
+        let diagnostic = Diagnostic::error(format!(
+            "`{name}` is moved into the value and is also where it is stored"
+        ))
+        .with_primary(
+            self.tree.span(target),
+            format!("`{target_name}` is stored into here"),
+        )
+        .with_secondary(self.tree.span(moved), format!("`{name}` is moved here"))
+        .with_note(format!(
+            "a value cannot hold itself; store a copy: `{name}.copy()`"
+        ));
+        self.lowerer.diagnostics.push(diagnostic);
     }
 
     /// Reports `used`, a place outside `call` that overlaps `argument`, which the call

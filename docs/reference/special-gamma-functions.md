@@ -51,9 +51,17 @@ How each is computed:
 - **`poch` at a whole z of 0 or less** has Γ at a pole below and, for a whole m that leaves
   z + m at 0 or less, above too. Their ratio is (−1)ᵐ Γ(1 − z)/Γ(1 − z − m), so
   `poch(-96.0, 85.0)` is −96!/11!. For any other m the result is 0.
+- **`poch` with a whole m below −64** is (−1)ᵐ/(1 − z)₋ₘ, a ratio with no pole near, so
+  `poch(1e-15, -136.0)` is 1/136! though Γ(z + m) and Γ(z) are both next to poles. From −64 to
+  −1 it is the product of the factors. Either way, where z + m is at a pole and z is not, it is
+  +∞, as SciPy gives.
 - **A function of a sum**, such as Γ(a + b) in `beta` or Γ(z + m) in `poch`, adds the error of
   rounding `a + b`, found exactly by Knuth's two-sum, times the derivative. Without it the
-  rounding of the sum would cost up to ψ(a + b) (a + b) ULP.
+  rounding of the sum would cost up to ψ(a + b) (a + b) ULP. Next to a pole of Γ(z + m) that
+  first-order correction is not enough, so there `poch` takes Γ(z + m) as
+  π / (sin π(z + m) Γ(1 − z − m)) with the sine of the exact sum, and `binom` takes its sine
+  the same way: a few ULP from the pole both keep their digits, where SciPy can lose a third
+  of them, as `binom(84.67611995877738, 1028.6761199587775)`.
 - **The complex `loggamma`** is the principal branch: the continuation of the real log Γ from
   the positive axis, cut along the negative axis, so its imaginary part grows past π instead of
   wrapping. It follows SciPy's method: Stirling's series past Re z = 7 or |Im z| = 7; Taylor
@@ -93,6 +101,8 @@ Two differ from SciPy, because SciPy's answer is not the function's value:
 
 - `rgamma(-1e-320)` is `-1e-320`, where SciPy gives `-0.0`.
 - `rgamma(x)` from 171.62 to about 178 is the true value, above 1e-308, where SciPy gives 0.
+- `rgamma(x)` from −170.65 to about −179.6, next to each negative whole number, is the true
+  value, which fits an `f64` there, where SciPy gives ±∞: `rgamma(-172.0001)` is −2.1e307.
 
 ## The error functions
 
@@ -194,6 +204,12 @@ How each is computed:
   u = b, DiDonato and Morris's BGRAT series in the incomplete gamma function gives Iₓ, and
   below, a series in `1 − x` whose terms are all positive gives the complement. The fractions
   cancel there: `betainc(1.0, 1e16, 2e-16)` was 1.6e-2 off before.
+- With both shapes from 100 up and `x` within 0.03 of the smaller shape from the mean,
+  measured as a − (a + b) x, the smaller of Iₓ and its complement is DiDonato and Morris's
+  asymptotic expansion (Algorithm 708, BASYM): a series in 1/√(smaller shape) whose leading
+  term is ½ erfc of the root of the exponent the prefix would have. The distance from the
+  mean is found exactly, with `fma`, where the prefix's logarithms each lose about 1e-16
+  times a shape: `betainc(2.1e12, 1e15, x)` 0.7 deviations above the mean was 3.7e-8 off.
 - For shapes from 10 up, the prefixes are formed from log r − (r − 1) with r the ratio of `x`
   to the peak, so no two large logarithms cancel near the peak; r − 1 itself comes from one
   difference, x b − a (1 − x), formed with `fma`, since r rounded near 1 and multiplied by a

@@ -1,0 +1,91 @@
+"""The incomplete beta function where both shapes are large, for `special`: `beta_both_large`,
+DiDonato and Morris's asymptotic expansion (Algorithm 708, BASYM; roadmap 1.9.287). Near the
+mean of a beta variable with shapes from 100 up, the continued fraction's prefix
+xᵃ yᵇ/B(a, b) is formed from logarithms that each lose about 1e-16 times a shape, which left
+`betainc(2.1e12, 1e15, x)` 3.7e-8 off. The expansion works from how far x is below the mean
+instead, a difference found exactly, and is good to a few ULP from shapes of 100.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import exp, pi, sqrt
+from special_error import erfcx
+from special_gamma import stirling
+from special_incomplete_gamma import log1pmx
+
+_TERMS: Final = 20  # the most terms of the expansion, an even number
+_ROOT_EIGHTH: Final = 0.35355339059327373  # 2^(−3/2)
+_EPSILON: Final = 1.0e-17  # where the expansion stops
+
+
+def beta_both_large(a: f64, b: f64, margin: f64) -> f64:
+    """Iₓ(a, b) for `a` and `b` from 100 up and an x below its mean by
+    `margin` = a − (a + b) x, from 0 to 0.03 of the smaller shape, where each term of the
+    expansion is below 0.01 of the last.
+
+    With f = −a log1pmx(−margin/a) − b log1pmx(margin/b), the exponent the prefix would have,
+    the value is (2/√π) e⁻ᶠ e^(−Δ) Σ dₙ wⁿ Jₙ: Δ is the Stirling remainders of the three Γ in
+    B(a, b), w = 1/√(min (1 + h)) with h the smaller shape over the larger, J₀ is
+    (√π/4) erfcx(√f) with the later Jₙ by recurrence, and the dₙ are polynomials in h built up
+    two a pass, as in the published routine. 0 where e⁻ᶠ underflows.
+    """
+    if a < b:
+        h = a / b
+        r1 = (b - a) / b
+        w0 = 1.0 / sqrt(a * (1.0 + h))
+    else:
+        h = b / a
+        r1 = (b - a) / a
+        w0 = 1.0 / sqrt(b * (1.0 + h))
+    r0 = 1.0 / (1.0 + h)
+    f = -a * log1pmx(-margin / a) - b * log1pmx(margin / b)
+    scale = exp(-f)
+    if scale == 0.0:
+        return 0.0
+    z2 = f + f
+    first = Array.zeros(_TERMS + 2, f64)
+    work = Array.zeros(_TERMS + 2, f64)
+    c = Array.zeros(_TERMS + 2, f64)
+    d = Array.zeros(_TERMS + 2, f64)
+    first[0] = 2.0 / 3.0 * r1
+    c[0] = -0.5 * first[0]
+    d[0] = -c[0]
+    j0 = 0.25 * sqrt(pi) * erfcx(sqrt(f))
+    j1 = _ROOT_EIGHTH
+    total = j0 + d[0] * w0 * j1
+    s = 1.0
+    hn = 1.0
+    w = w0
+    znm1 = 0.5 * (sqrt(f) / _ROOT_EIGHTH)
+    zn = z2
+    for n in range(2, _TERMS + 1, 2):
+        hn *= h * h
+        first[n - 1] = 2.0 * r0 * (1.0 + h * hn) / (n + 2.0)
+        s += hn
+        first[n] = 2.0 * r1 * s / (n + 3.0)
+        for i in range(n, n + 2):
+            r = -0.5 * (i + 1.0)
+            work[0] = r * first[0]
+            for m in range(2, i + 1):
+                partial = 0.0
+                for j in range(1, m):
+                    partial += (float(j) * r - float(m - j)) * first[j - 1] * work[m - j - 1]
+                work[m - 1] = r * first[m - 1] + partial / float(m)
+            c[i - 1] = work[i - 1] / (i + 1.0)
+            partial = 0.0
+            for j in range(1, i):
+                partial += d[i - j - 1] * c[j - 1]
+            d[i - 1] = -(partial + c[i - 1])
+        j0 = _ROOT_EIGHTH * znm1 + (n - 1.0) * j0
+        j1 = _ROOT_EIGHTH * zn + float(n) * j1
+        znm1 *= z2
+        zn *= z2
+        w *= w0
+        even = d[n - 1] * w * j0
+        w *= w0
+        odd = d[n] * w * j1
+        total += even + odd
+        if abs(even) + abs(odd) <= _EPSILON * total:
+            break
+    remainder = stirling(a) + stirling(b) - stirling(a + b)
+    return 2.0 / sqrt(pi) * scale * exp(-remainder) * total

@@ -19,10 +19,11 @@ cost 10,000 ULP.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, expm1, f64x2, fabs, floor, inf, isinf, isnan, log, log1p, nan, pi, pow, sin
+from math import copysign, exp, expm1, f64x2, fabs, floor, inf, isinf, isnan, log, log1p, nan
+from math import pi, pow, sin
 from special_beta import poch
 from special_common import MOST_STEPS, is_integer, is_odd, series_tail, series_tail_wide
-from special_gamma import factorial, gamma, log_gamma_step, psi, rgamma
+from special_gamma import factorial, gamma, gammasgn, log_gamma_step, psi, rgamma
 
 _EPSILON: Final = 1.0e-17  # where an `f64` series stops
 _WIDE_EPSILON: Final = 1.0e-33  # where a double-double series stops
@@ -350,7 +351,9 @@ def _polynomial(n: f64, b: f64, c: f64, x: f64) -> f64:
             choice = 3
     value = nan
     if choice == 1:
-        lead = poch(c - b, -n) / poch(c, -n)
+        lead = 1.0
+        for k in range(int(-n)):  # c − b exact: a factor near 0 kept c's digits (1.9.408)
+            lead *= _step(right, k + 0.0) / _step(base, k + 0.0)
         value = lead * _finish(whole, other, near, 1.0 - x, kept, best)
     elif choice == 2:
         value = pow(1.0 - x, c - n - b) * _finish(euler, right, base, x, kept, best)
@@ -438,8 +441,8 @@ def _stops(a: f64, c: f64) -> bool:
 
 
 def _infinite(a: f64, b: f64, c: f64, x: f64) -> f64:
-    """F at x = ±∞: for a polynomial, ∞ with the sign of its last term (a)ₙ(b)ₙxⁿ/((c)ₙ n!),
-    n = −a; else 0 at −∞ for a and b above 0, where F falls as |x|^(−min(a, b)), and NaN."""
+    """F at x = ±∞: for a polynomial, ∞ with the sign of (a)ₙ(b)ₙxⁿ/((c)ₙ n!), n = −a, from Γ's
+    signs (roadmap 1.9.421); else 0 at −∞ for a and b above 0, and NaN."""
     n = 0.0
     other = b
     if _stops(a, c) and (not _stops(b, c) or a >= b):
@@ -451,12 +454,10 @@ def _infinite(a: f64, b: f64, c: f64, x: f64) -> f64:
         if x < 0.0 and a > 0.0 and b > 0.0:
             return 0.0
         return nan
-    sign = poch(other, n) / poch(c, n)
+    sign = gammasgn(other + n) * gammasgn(other) * gammasgn(c + n) * gammasgn(c)
     if is_odd(n) and x > 0.0:
         sign = -sign
-    if sign < 0.0:
-        return -inf
-    return inf
+    return copysign(inf, sign)
 
 
 def hyp2f1(a: f64, b: f64, c: f64, x: f64) -> f64:
@@ -466,11 +467,11 @@ def hyp2f1(a: f64, b: f64, c: f64, x: f64) -> f64:
 
     Past x = 1 the function is complex unless a or b is a whole number at most 0, where it is a
     polynomial: there this gives its value, and elsewhere NaN, where `SciPy` gives ∞. At x = 1
-    it is Γ(c)Γ(c − a − b)/(Γ(c − a)Γ(c − b)) where c − a − b is above 0 and ∞ otherwise, as
-    `SciPy` gives. A c of 0 or a negative whole number is a pole, ∞, unless a or b ends the
-    series first. An infinite c gives 1 and an infinite a or b NaN. At x = ±∞ a polynomial
-    gives ∞ with its sign, and the function 0 at −∞ for a and b above 0, where `SciPy` gives
-    NaN; otherwise NaN.
+    it is Γ(c)Γ(c − a − b)/(Γ(c − a)Γ(c − b)) where c − a − b is above 0, and otherwise ∞ with
+    the sign of Γ(c)Γ(a + b − c)/(Γ(a)Γ(b)), as `SciPy` gives (roadmap 1.9.408). A c of 0 or
+    a negative whole number is a pole, ∞, unless a or b ends the series first. An infinite c
+    gives 1 and an infinite a or b NaN. At x = ±∞ a polynomial gives ∞ with its sign, and the
+    function 0 at −∞ for a and b above 0, where `SciPy` gives NaN; otherwise NaN.
 
     ```python
     from special import hyp2f1
@@ -495,5 +496,5 @@ def hyp2f1(a: f64, b: f64, c: f64, x: f64) -> f64:
     if x == 1.0:
         if c - a - b > 0.0:
             return gamma(c) * gamma(c - a - b) * rgamma(c - a) * rgamma(c - b)
-        return inf
+        return copysign(inf, gammasgn(c) * gammasgn(a + b - c) * gammasgn(a) * gammasgn(b))
     return _general(a, b, c, x)

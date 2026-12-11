@@ -248,8 +248,9 @@ impl<'db> Builder<'db> {
         self.join(end);
     }
 
-    /// The error types an `except` names: one class, or a parenthesized tuple of them. `None`
-    /// when one is written some other way, such as through a module.
+    /// The error types an `except` names, one class or a parenthesized tuple of them, each once,
+    /// each written as its name or through its module, `errs.Oops`. `None` when one is written
+    /// some other way.
     fn except_types(&self, handler: NodeId) -> Option<Vec<Type<'db>>> {
         let written = self.tree.child(handler, Role::Type)?;
         let nodes: Vec<NodeId> = if self.tree.kind(written) == SyntaxKind::Tuple {
@@ -257,20 +258,30 @@ impl<'db> Builder<'db> {
         } else {
             vec![written]
         };
-        nodes
-            .into_iter()
-            .map(|node| match self.definition(node)? {
-                &Definition::Item(file, name) => Some(Type::new(
+        let mut errors: Vec<Type<'db>> = Vec::with_capacity(nodes.len());
+        for node in nodes {
+            // `module.Error` names the error through its module (roadmap 1.9.355).
+            let named = match self.tree.kind(node) {
+                SyntaxKind::Attribute => self.tree.child(node, Role::Attribute)?,
+                _ => node,
+            };
+            let ty = match self.definition(named)? {
+                &Definition::Item(file, name) => Type::new(
                     self.db,
                     TypeKind::Struct(Nominal {
                         file,
                         name,
                         arguments: Vec::new(),
                     }),
-                )),
-                _ => None,
-            })
-            .collect()
+                ),
+                _ => return None,
+            };
+            // A type named twice is caught once, as the checker reads it (roadmap 1.9.351).
+            if !errors.contains(&ty) {
+                errors.push(ty);
+            }
+        }
+        Some(errors)
     }
 }
 

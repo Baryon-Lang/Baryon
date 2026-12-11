@@ -17,6 +17,12 @@ pub(crate) struct ModuleItems {
     repeated: Vec<Import>,
     /// One error per name bound twice, in source order.
     diagnostics: Vec<Diagnostic>,
+    /// The `Name` node of each class the module defines.
+    classes: BTreeSet<NodeId>,
+    /// Each top-level alias written `Alias = Name` or `Alias = module.Name`, by its target's
+    /// `Name` node, with the dotted name on the right. When that name is a class, the alias
+    /// stands for the class itself (roadmap 1.9.356).
+    aliases: BTreeMap<NodeId, String>,
 }
 
 impl ModuleItems {
@@ -40,6 +46,23 @@ impl ModuleItems {
     /// One error per name bound twice, in source order.
     pub(crate) fn diagnostics(&self) -> &[Diagnostic] {
         &self.diagnostics
+    }
+
+    /// Whether `node` is the `Name` node of a class this module defines.
+    pub(crate) fn is_class(&self, node: NodeId) -> bool {
+        self.classes.contains(&node)
+    }
+
+    /// The dotted name on the right of the alias `Alias = Name` or `Alias = module.Name` whose
+    /// target is `node`, if it is one.
+    pub(crate) fn alias_of(&self, node: NodeId) -> Option<&str> {
+        self.aliases.get(&node).map(String::as_str)
+    }
+
+    /// How many top-level aliases the module has: no chain of aliases within it that is not a
+    /// circle can be longer.
+    pub(crate) fn alias_count(&self) -> usize {
+        self.aliases.len()
     }
 }
 
@@ -98,12 +121,15 @@ pub(crate) fn module_items(db: &dyn Db, file: File) -> ModuleItems {
         names: BTreeMap::new(),
         repeated: Vec::new(),
         diagnostics: Vec::new(),
+        classes: BTreeSet::new(),
+        aliases: BTreeMap::new(),
     };
     let library = library_module(file.source(db).name()).is_some();
     // The names whose first binding defines a function, which a library module may define again.
     let mut functions = BTreeSet::new();
     for statement in tree.children(tree.root()) {
         let function = tree.kind(statement) == SyntaxKind::FunctionDefinition;
+        record_class_or_alias(tree, text, statement, &mut items);
         for (name, binding) in top_level_bindings(tree, text, statement) {
             let node = binding_node(&binding);
             if let Some(first) = items.names.get(&name) {
@@ -135,6 +161,48 @@ pub(crate) fn module_items(db: &dyn Db, file: File) -> ModuleItems {
         }
     }
     items
+}
+
+/// Records `statement` in `items` when it defines a class, or is an alias `Alias = Name` with
+/// one target, which may stand for a class.
+fn record_class_or_alias(
+    tree: &SyntaxTree,
+    text: &str,
+    statement: NodeId,
+    items: &mut ModuleItems,
+) {
+    match tree.kind(statement) {
+        SyntaxKind::ClassDefinition => {
+            if let Some(name) = tree.child(statement, Role::Name) {
+                items.classes.insert(name);
+            }
+        }
+        SyntaxKind::Assign => {
+            let targets: Vec<NodeId> = tree.children_with(statement, Role::Target).collect();
+            if let ([target], Some(value)) =
+                (targets.as_slice(), tree.child(statement, Role::Value))
+                && tree.kind(*target) == SyntaxKind::Name
+                && let Some(name) = dotted(tree, text, value)
+            {
+                items.aliases.insert(*target, name);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The dotted name `node` spells, such as `Point` or `shapes.Point`, if it is a name or a chain
+/// of attributes ending in a name; `None` for any other expression.
+fn dotted(tree: &SyntaxTree, text: &str, node: NodeId) -> Option<String> {
+    match tree.kind(node) {
+        SyntaxKind::Name => Some(tree.text(node, text).to_owned()),
+        SyntaxKind::Attribute => {
+            let base = dotted(tree, text, tree.child(node, Role::Value)?)?;
+            let attribute = tree.child(node, Role::Attribute)?;
+            Some(format!("{base}.{}", tree.text(attribute, text)))
+        }
+        _ => None,
+    }
 }
 
 /// Whether two imports bind their name to the same module: `import a.b` and `import a.c` both

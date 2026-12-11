@@ -24,9 +24,13 @@ impl Body<'_> {
     /// can.
     pub(super) fn statement(&mut self, statement: NodeId) -> bool {
         let outer = std::mem::take(&mut self.claimed);
+        let outer_held = std::mem::take(&mut self.read_held);
+        let outer_passed = std::mem::take(&mut self.passed_arguments);
         let falls = self.statement_kind(statement);
         let claimed = std::mem::replace(&mut self.claimed, outer);
-        self.exclusive_statement(statement, &claimed);
+        let held = std::mem::replace(&mut self.read_held, outer_held);
+        let passed = std::mem::replace(&mut self.passed_arguments, outer_passed);
+        self.exclusive_statement(statement, &claimed, (&held, &passed));
         falls
     }
 
@@ -91,6 +95,7 @@ impl Body<'_> {
                     Some("calling the class gives the struct; write `return` alone"),
                 );
             }
+            self.block_end_raises(0);
             return self.initializer_end(statement);
         }
         let expected = match self.signature.returns.kind(self.db) {
@@ -123,6 +128,8 @@ impl Body<'_> {
                 self.lowerer.error(statement, &message, "no value", None);
             }
         }
+        // The value is computed, then each `with` block left runs its end.
+        self.block_end_raises(0);
     }
 
     /// Checks that a condition is a `bool`. A missing condition, after a syntax error, is

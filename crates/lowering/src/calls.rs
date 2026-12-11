@@ -65,12 +65,28 @@ impl<'db> Builder<'db> {
             types::Callee::Function(_) | types::Callee::Method(_) => {}
             types::Callee::Constructor(item) => {
                 let fields = self.field_types(*item, ty);
-                let operands = arguments
+                // Each field's value is computed in source order, as Python computes keyword
+                // arguments, and converted to its field's type only once all are computed, so
+                // a later value that fails leaves an earlier one unmoved (roadmap 1.9.403).
+                let mut order: Vec<(usize, NodeId)> =
+                    arguments.iter().copied().enumerate().collect();
+                order.sort_by_key(|&(_, argument)| self.tree.span(argument).start());
+                let mut computed: Vec<Argument<'db>> =
+                    vec![Argument::Borrow(place.clone()); arguments.len()];
+                let mut owned = Vec::new();
+                for (position, argument) in order {
+                    let to = match fields.get(position) {
+                        Some(&field) if !self.is_generic(field) => field,
+                        _ => self.ty(argument),
+                    };
+                    computed[position] = self.owned_argument(position, argument, to, &mut owned);
+                }
+                self.convert_owned(&mut computed, &owned);
+                let operands = computed
                     .into_iter()
-                    .enumerate()
-                    .map(|(position, argument)| match fields.get(position) {
-                        Some(&field) if !self.is_generic(field) => self.operand_as(argument, field),
-                        _ => self.operand(argument),
+                    .filter_map(|argument| match argument {
+                        Argument::Owned(operand) => Some(operand),
+                        _ => None,
                     })
                     .collect();
                 self.assign(place, Rvalue::Aggregate(ty, operands), node);
@@ -297,6 +313,7 @@ impl<'db> Builder<'db> {
         // in parameter order (roadmap 1.9.169).
         let mut passed: Vec<Option<Argument<'db>>> = vec![None; arguments.len()];
         let mut changed = Vec::new();
+        let mut owned = Vec::new();
         let mut order: Vec<(usize, NodeId)> = arguments
             .iter()
             .enumerate()
@@ -322,7 +339,8 @@ impl<'db> Builder<'db> {
                     }
                     None => return,
                 },
-                Mode::Owned => Argument::Owned(self.operand_as(argument, ty)),
+                // Converted after the last argument, below.
+                Mode::Owned => self.owned_argument(position, argument, ty, &mut owned),
             });
         }
         changed.sort_by_key(|&(position, ..)| position);
@@ -336,6 +354,7 @@ impl<'db> Builder<'db> {
                 },
             });
         }
+        self.convert_owned(&mut complete, &owned);
         let views = self.copy_views(&mut complete, changed);
         let passed = complete;
         let errors = self.typed.errors(node);
@@ -420,7 +439,7 @@ impl<'db> Builder<'db> {
     /// caller's value is freed once, by its owner, as a loop variable that borrows a tuple's
     /// item is (the `collections` module). Cost: a copy of the value's header, never of its
     /// elements.
-    fn borrow_as(&mut self, argument: NodeId, ty: Type<'db>) -> Place {
+    pub(crate) fn borrow_as(&mut self, argument: NodeId, ty: Type<'db>) -> Place {
         let from = self.ty(argument);
         if !self.converts(from, ty) {
             return self.borrow(argument);
@@ -429,8 +448,23 @@ impl<'db> Builder<'db> {
         if self.is_copy(from) {
             self.write(Place::from(temporary), ty, argument);
         } else {
-            let held = self.borrow(argument);
-            let wrapped = self.coerce(Operand::Copy(held), from, ty);
+            let held = Operand::Copy(self.borrow(argument));
+            // A member going to a generic's `T | None` with `T` fixed to its union is put in
+            // the union first, a wrapper that is never dropped either (roadmap 1.9.341).
+            let (held, from) = match self.optional_value(ty) {
+                Some(union)
+                    if self
+                        .union_members(union)
+                        .is_some_and(|members| members.contains(&from)) =>
+                {
+                    let inner = self.temporary(union, argument);
+                    let member = self.coerce(held, from, union);
+                    self.assign(Place::from(inner), member, argument);
+                    (Operand::Copy(Place::from(inner)), union)
+                }
+                _ => (held, from),
+            };
+            let wrapped = self.coerce(held, from, ty);
             self.assign(Place::from(temporary), wrapped, argument);
         }
         Place::from(temporary)

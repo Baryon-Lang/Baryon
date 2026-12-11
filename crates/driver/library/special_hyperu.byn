@@ -5,7 +5,7 @@ than a power of x as x → ∞, for real a and b and x at least 0.
 Each value takes the first of these that keeps its digits: the asymptotic expansion for large x
 (DLMF 13.7.3); the polynomial for a whole a at most 0 (DLMF 13.2.7); for a at least 1, the
 integral U = 1/Γ(a) ∫₀^∞ t^(a−1) (1 + t)^(b−a−1) e^(−xt) dt (DLMF 13.4.4) by double-exponential
-quadrature centred on the integrand's peak, or below x = 1e-8 with b from 1, where that peak is
+quadrature centred on the integrand's peak, or below x = 1e-5 with b from 1, where that peak is
 too far out, by the trapezoidal rule in log t; for a whole b, the series with a logarithm
 (DLMF 13.2.9); for any other b, U as two of Kummer's M (DLMF 13.2.42); the integral again
 through U(a, b, x) = x^(1−b) U(a − b + 1, 2 − b, x) (DLMF 13.2.40); and last the recurrence in
@@ -21,7 +21,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 from math import exp, fabs, floor, inf, isinf, isnan, log, log1p, nan, pi, pow, sqrt
 from special_beta import poch
 from special_common import MOST_STEPS, is_integer, is_odd
-from special_gamma import factorial, gamma, gammaln, psi, rgamma
+from special_gamma import factorial, gamma, gammaln, gammasgn, psi, rgamma
 from special_hyp1f1 import hyp1f1
 
 _EPSILON: Final = 1.0e-17  # where a series or the expansion stops
@@ -33,7 +33,7 @@ _SMALL: Final = 3.872591914849318e-121  # 2⁻⁴⁰⁰
 _HIGH: Final = 1.6069380442589903e60  # 2²⁰⁰: a scaled fraction is kept below this
 _LOW: Final = 6.223015277861142e-61  # 2⁻²⁰⁰: and above this
 _POLYNOMIAL: Final = 500.0  # the highest degree the polynomial is summed to
-_SMALL_X: Final = 1.0e-8  # below this a at least 1 takes the series about 0, not quadrature
+_SMALL_X: Final = 1.0e-5  # below this, b from 1, `_small_x` replaces quadrature (1.9.406)
 _LOG_LARGEST: Final = 709.782712893384  # log of the largest `f64`
 
 
@@ -208,13 +208,25 @@ def _asymptotic(a: f64, b: f64, x: f64) -> f64:
     return nan
 
 
-def _polynomial(m: int, b: f64, x: f64) -> tuple[f64, f64]:
-    """U(−m, b, x) = (−1)ᵐ Σₛ C(m, s) (b + s)ₘ₋ₛ (−x)ˢ (DLMF 13.2.7) for x above 0, and how
-    much its terms cancel. The terms are built from s = m down: t_m = (−x)ᵐ and
-    t_{s−1} = t_s s (b + s − 1) / ((m − s + 1)(−x))."""
+def _polynomial(m: int, b: f64, x: f64, scale: f64, given: bool) -> tuple[f64, f64, int]:
+    """`scale` times U(−m, b, x) = (−1)ᵐ Σₛ C(m, s) (b + s)ₘ₋ₛ (−x)ˢ (DLMF 13.2.7) for x above 0,
+    how much its terms cancel, and a count of powers of 2⁴⁰⁰ the sum is under. The terms are
+    built from s = m down: t_m = (−x)ᵐ and t_{s−1} = t_s s (b + s − 1) / ((m − s + 1)(−x)).
+    Unless `given`, xᵐ is formed by m products, `scale` is 1 and the count is 0; if `given`, the
+    terms start from |t_m| = `scale`, which the caller has formed as xᵐ times its factor under
+    its own power of 2, and the running term and sum are scaled down by 2⁴⁰⁰ whenever either
+    passes 2²⁰⁰: the sum can be past the largest `f64` times xᵐ, and summed as plain `f64`s it
+    was ∞ or NaN where U is an ordinary number, as `hyperu(150.0, 551.0, 50.0)`, 9.4e87
+    (roadmap 1.9.398)."""
     term = 1.0
-    for s in range(m):
-        term *= -x
+    count = 0
+    if given:
+        term = scale
+        if m % 2 == 1:
+            term = -scale
+    else:
+        for s in range(m):
+            term *= -x
     total = term
     size = fabs(term)
     for k in range(m):
@@ -222,9 +234,14 @@ def _polynomial(m: int, b: f64, x: f64) -> tuple[f64, f64]:
         term = term * s * (b + s - 1.0) / ((m - s + 1.0) * (-x))
         total += term
         size += fabs(term)
+        if given and (fabs(term) > _HIGH or fabs(total) > _HIGH):
+            term *= _SMALL
+            total *= _SMALL
+            size *= _SMALL
+            count += 1
     if m % 2 == 1:
         total = -total
-    return total, size / fabs(total)
+    return total, size / fabs(total), count
 
 
 def _whole_b(a: f64, n: int, x: f64) -> tuple[f64, f64]:
@@ -233,7 +250,14 @@ def _whole_b(a: f64, n: int, x: f64) -> tuple[f64, f64]:
     sign = 1.0
     if n % 2 == 0:
         sign = -1.0
-    lead = sign * rgamma(a - n) / factorial(n + 0.0)
+    reciprocal = rgamma(a - n)
+    if fabs(a) < 0.5:
+        # 1/Γ(a − n) = (a − 1)(a − 2)…(a − n)/Γ(a): a − n rounds a tiny a's digits away next
+        # to the pole at −n, 100% off at `hyperu(1e-15, 4.0, 1.0)` (roadmap 1.9.407).
+        reciprocal = rgamma(a)
+        for j in range(1, n + 1):
+            reciprocal *= a - j
+    lead = sign * reciprocal / factorial(n + 0.0)
     total = 0.0
     size = 0.0
     if lead != 0.0:
@@ -277,14 +301,20 @@ def _kummer(a: f64, b: f64, x: f64) -> f64:
 
 
 def _down(a: f64, b: f64, x: f64) -> f64:
-    """U for a below 1 from U at a₀ = a − ⌊a⌋ + 1 in [1, 2) and a₀ + 1 by quadrature, down the
-    recurrence U(a − 1) = (2a − b + x) U(a) − a(a − b + 1) U(a + 1) (DLMF 13.3.7). NaN past
-    `MOST_STEPS` steps (roadmap 1.9.181)."""
+    """U for a below 1 from U at a₀ = a − ⌊a⌋ + 1 in [1, 2) and a₀ + 1 by quadrature, or by
+    `_small_x` below `_SMALL_X` from b = 1 up, as `hyperu` takes for a from 1 (the quadrature
+    there lost digits from x = 1e-10 and gave NaN from 1e-20, as at `hyperu(0.7, 1.01, 1e-20)`,
+    44.9, roadmap 1.9.406), down the recurrence U(a − 1) = (2a − b + x) U(a) − a(a − b + 1)
+    U(a + 1) (DLMF 13.3.7). NaN past `MOST_STEPS` steps (roadmap 1.9.181)."""
     if -a > MOST_STEPS:
         return nan
     start = a - floor(a) + 1.0
-    here = _quadrature(start, b, x, 0.0)
-    above = _quadrature(start + 1.0, b, x, 0.0)
+    if x < _SMALL_X and b >= 1.0:
+        here = _small_x(start, b, x)
+        above = _small_x(start + 1.0, b, x)
+    else:
+        here = _quadrature(start, b, x, 0.0)
+        above = _quadrature(start + 1.0, b, x, 0.0)
     level = start
     while level > a + 0.5:
         below = (2.0 * level - b + x) * here - level * (level - b + 1.0) * above
@@ -332,34 +362,55 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
         return 1.0
     if x == 0.0 or isinf(x):
         return _edge(a, b, x)
+    mirror = a - b + 1.0
+    # Whole only if exact: a − b + 1 rounded a tiny a away, and the polynomial of a = 0 gave 1
+    # where `hyperu(1.85e-15, 137.0, 17.42)` is 3.5e54 (roadmap 1.9.416).
+    whole_mirror = mirror <= 0.0 and is_integer(mirror) and mirror + b - 1.0 == a
+    if b <= 0.0 and x * (1.0 + fabs(a)) * (1.0 + fabs(b)) < 1.0e-20 and fabs(b) <= MOST_STEPS:
+        # For b ≤ 0, U = Γ(1 − b)/Γ(a − b + 1) (1 + O(ax)) + O(x^(1−b) log x), its value at 0
+        # to the last digit this near 0: the forms below are x^(1−b) times a U past the `f64`
+        # range, 0 · ∞, NaN, as `hyperu(-10.7, -150.0, 1e-300)`, 1.35e23 (roadmap 1.9.362).
+        # Where a − b + 1 is a whole number at most 0 that value is 0, and the polynomial
+        # below has U: `hyperu(-2.5, -0.5, 1e-40)` was 0 for −2.5e-60 (roadmap 1.9.406).
+        if not whole_mirror:
+            return 1.0 / poch(1.0 - b, a)
     far = _asymptotic(a, b, x)
     if not isnan(far) and (not isinf(far) or (x > 1.0 and fabs(b) <= MOST_STEPS)):
         # An infinite sum at a subnormal x, or at a b past 2²⁴, is the expansion's terms
         # overflowing, not U (roadmap 1.9.242).
         return far
-    if a > 0.0 and b > 1.0 and x < 1.0 and b <= MOST_STEPS:
-        # U = Γ(b − 1)/Γ(a) x^(1−b) (1 + o(1)) as x → 0 (DLMF 13.2.16 to 13.2.19), positive
-        # for a above 0: ∞ where that leading term is, instead of NaN or a panic from the
-        # forms below (roadmap 1.9.260).
+    above = a > 0.0 or (b > 2.0 and not is_integer(a))
+    if above and b > 1.0 and x < 1.0 and b <= MOST_STEPS:
+        # U = Γ(b − 1)/Γ(a) x^(1−b) M(a − b + 1, 2 − b, x) as x → 0 (DLMF 13.2.16 to 13.2.19),
+        # with the sign of Γ(a): ±∞ where that leading term is, instead of NaN or a panic from
+        # the forms below (roadmap 1.9.260, 1.9.376). For a below 0 and b above 2 the series M
+        # starts with terms of one sign, so it is at least about 1.
         if gammaln(b - 1.0) - gammaln(a) + (1.0 - b) * log(x) > _LOG_LARGEST:
-            return inf
+            return gammasgn(a) * inf
     if a <= 0.0 and is_integer(a) and -a < _POLYNOMIAL:
-        value, ratio = _polynomial(int(-a), b, x)
+        value, ratio, _ = _polynomial(int(-a), b, x, 1.0, False)
         if ratio <= 4.0 or (b <= 0.0 and is_integer(b)):
             return value
         value = poch(b, -a) * hyp1f1(a, b, x)
         if is_odd(a):
             return -value
         return value
-    mirror = a - b + 1.0
-    if mirror <= 0.0 and is_integer(mirror) and -mirror < _POLYNOMIAL:
+    if whole_mirror and -mirror < _POLYNOMIAL:
         # Kummer's U(a, b, x) = x¹⁻ᵇ U(a − b + 1, 2 − b, x): a polynomial too (roadmap 1.9.198).
-        value, ratio = _polynomial(int(-mirror), 2.0 - b, x)
-        if ratio > 4.0:
-            value = poch(2.0 - b, -mirror) * hyp1f1(mirror, 2.0 - b, x)
-            if is_odd(mirror):
-                value = -value
-        return pow(x, 1.0 - b) * value
+        # Its leading term times x¹⁻ᵇ is x⁻ᵃ, formed as one power: from degree 135 or so xᵐ
+        # overflowed while x¹⁻ᵇ underflowed, and their product was ∞, NaN or 0 (roadmap
+        # 1.9.344). That power is a fraction and a power of 2: as one `f64` it was 0 or subnormal
+        # from a ln x of about 708, which made the sum 0/0, NaN, or rounded its digits away, as
+        # `hyperu(150.0, 551.0, 200.0)`, 1.07e-199 (roadmap 1.9.383).
+        fraction, count = _times_power(1.0, 0, x, -a)
+        value, ratio, lift = _polynomial(int(-mirror), 2.0 - b, x, fraction, True)
+        if ratio <= 4.0:
+            return _unscale(value, count + lift)
+        value = poch(2.0 - b, -mirror) * hyp1f1(mirror, 2.0 - b, x)
+        if is_odd(mirror):
+            value = -value
+        half = pow(x, 0.5 * (1.0 - b))
+        return value * half * half
     if fabs(a) > MOST_STEPS or fabs(b) > MOST_STEPS:
         # The series below sum about |b| terms (roadmap 1.9.181), and the quadrature's nodes
         # miss a peak this sharp, which gave a value 9 times too big at b = −1e19, or let its
@@ -369,7 +420,8 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
     if a >= 1.0:
         if x < _SMALL_X and b >= 1.0:
             # The quadrature's peak, near (b − 1)/x or √(a/x), is too far out for its nodes
-            # there, which lost digits from x = 1e-12 and gave ∞ from 1e-16 (roadmap 1.9.260).
+            # there, which lost digits from x = 1e-12 and gave ∞ from 1e-16 (roadmap 1.9.260),
+            # and up to 8e-8 off with b near 1 from 1e-6 (roadmap 1.9.406).
             return _small_x(a, b, x)
         return _quadrature(a, b, x, 0.0)
     if is_integer(b):

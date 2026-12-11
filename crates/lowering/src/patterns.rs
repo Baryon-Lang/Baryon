@@ -16,7 +16,7 @@
 //! yet; and an `a | b` pattern may not capture.
 
 use crate::builder::Builder;
-use database::Definition;
+use diagnostics::Diagnostic;
 use mir::{BinaryOperator, BlockId, LocalKind, Operand, Place, Projection, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::Mode;
@@ -264,35 +264,49 @@ impl<'db> Builder<'db> {
             return true;
         };
         let wanted = self.local_type(variable);
-        let place = if wanted != ty && self.optional_value(ty) == Some(wanted) {
-            place.project(Projection::Value)
+        let (place, held) = if wanted != ty && self.optional_value(ty) == Some(wanted) {
+            (place.project(Projection::Value), wanted)
         } else {
-            place
+            (place, ty)
         };
-        if !self.is_copy(wanted) {
-            // A part of a read-only parameter is borrowed in place, as a loop variable borrows
-            // its element (decision 0032, roadmap 1.9.50): the parameter's owner frees it.
-            let borrowed = matches!(
+        if !self.is_copy(held) {
+            // The checker decides which captures borrow their part in place (decision 0032,
+            // roadmap 1.9.357) and refuses moving or changing them; the subject's owner frees
+            // the part. A part of a read-only parameter the checker did not record would be
+            // moved out of memory the caller frees, so the build stops instead.
+            let parameter = matches!(
                 self.body.locals[place.local.index()].kind,
                 LocalKind::Parameter {
                     mode: Mode::Borrow,
                     ..
                 }
             );
-            if !borrowed {
-                self.unsupported(name, "moving a captured value out of its subject");
+            if !self.typed.borrows_in_place(name) {
+                if parameter {
+                    let diagnostic = Diagnostic::error(
+                        "the checker did not record this capture as a borrow of a read-only \
+                         parameter, which is a bug in baryon",
+                    )
+                    .with_primary(self.tree.span(name), "borrowed in place here");
+                    self.report(vec![diagnostic]);
+                } else {
+                    self.unsupported(name, "moving a captured value out of its subject");
+                }
                 return false;
             }
-            if let Some(&Definition::Local(binding)) = self.definition(name) {
-                self.aliases.insert(binding, (place, wanted));
-            }
+            self.alias(name, place, held, wanted);
             return true;
         }
-        self.assign(
-            Place::from(variable),
-            Rvalue::Use(Operand::Copy(place)),
-            name,
-        );
+        // A copy value goes into a variable of a wider type wrapped, as an assignment's does:
+        // `case x:` on an `f64` with `x: f64 | None` (roadmap 1.9.330).
+        // A variable whose wider type owns memory, `w: V | Cat`, drops what it held first
+        // (roadmap 1.9.384).
+        let value = self.convert(Operand::Copy(place), held, wanted, name);
+        if self.needs_drop(wanted) {
+            self.replace(Place::from(variable), value, name);
+        } else {
+            self.assign(Place::from(variable), Rvalue::Use(value), name);
+        }
         true
     }
 }
