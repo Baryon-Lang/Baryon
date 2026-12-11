@@ -312,3 +312,102 @@ def main() -> None:
         );
     }
 }
+
+/// A display passed read-only holds what it moved to the end of the statement, so a change to
+/// that value anywhere in the statement is reported, also by the call around the display
+/// (roadmap 1.9.417, issue #1172, re-scan S44): `xs.append(len_of([xs]))` grew the list the
+/// display still held, which then freed it again. Reads beside the display stay clean. A
+/// built-in that only reads, such as `len`, lends its display the same way (roadmap 1.9.420).
+#[test]
+fn a_change_to_what_a_read_only_display_holds_is_reported() {
+    let shared = r#"
+class Cat(Struct):
+    name: str
+
+
+def len_of(v: list[list[i64]]) -> i64:
+    return len(v)
+
+
+def name_len(v: list[Cat]) -> i64:
+    return len(v)
+
+
+def text_len(v: list[str]) -> i64:
+    return len(v)
+
+
+def grow(xs: InOut[list[i64]], k: i64) -> i64:
+    xs.append(k)
+    return k
+
+
+def rename_to(c: InOut[Cat], k: i64) -> i64:
+    c.name = f"New{k}"
+    return k
+
+
+def add_text(s: InOut[str], k: i64) -> i64:
+    s += f"{k}"
+    return k
+
+
+def join(s: str, k: i64) -> str:
+    return f"{s}{k}"
+
+
+def add(a: i64, b: i64) -> i64:
+    return a + b
+
+
+def main() -> None:
+    xs = [1, 2, 3]
+    ys = [4]
+    s = f"s{1}"
+    cat = Cat(f"Tom{1}")
+    c = len(s) > 0
+"#;
+    assert_eq!(
+        check_one(&format!("{shared}    xs.append(len_of([xs]))\n")),
+        "error: `xs` is changed in this statement while a value made from it is held
+  --> main.byn:46:5
+   |
+46 |     xs.append(len_of([xs]))
+   |     ^^ `xs` is changed here
+  ::: main.byn:46:23
+   |
+46 |     xs.append(len_of([xs]))
+   |                       -- `xs` is moved into a value held to the end of the statement
+   = note: the change would replace what that value still holds; compute it in a statement of \
+         its own: `value = len_of([xs])`"
+    );
+    for (statement, variable) in [
+        ("print(grow(xs, len_of([xs])))", "xs"),
+        ("print(rename_to(cat, name_len([cat])))", "cat"),
+        ("print(add_text(s, text_len([s])))", "s"),
+        ("print(grow(xs, len_of([xs if c else ys])))", "xs"),
+        ("cat.name = f\"N{name_len([cat])}\"", "cat.name"),
+        ("xs.append(len([xs]))", "xs"),
+    ] {
+        let report = check_one(&format!("{shared}    {statement}\n"));
+        let header = format!(
+            "error: `{variable}` is changed in this statement while a value made from it is held"
+        );
+        assert!(report.starts_with(&header), "{statement}: {report}");
+        assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
+    }
+    for statement in [
+        "print(join(s, text_len([s])))",
+        "print(len(xs), len([xs, ys]))",
+        "print(xs[2] + len([xs]))",
+        "xs[0] = len_of([xs])",
+        "print(add(xs[2], len_of([xs])))",
+        "print(grow(xs, len_of([xs.copy()])))",
+    ] {
+        assert_eq!(
+            check_one(&format!("{shared}    {statement}\n")),
+            "",
+            "{statement}"
+        );
+    }
+}
