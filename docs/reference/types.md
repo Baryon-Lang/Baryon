@@ -309,7 +309,8 @@ makes `P(2.5, "a")` a `Point`, `Shade = Color` makes `Shade.RED` a member of `Co
 `Same = Big` can be raised, listed in `Raises` and caught with `except Same:`, as can a class
 pattern `case P(x=x):`. An alias of a generic struct with its type arguments builds that type,
 so `B = Box[f32]` then `B(2.5)` is a `Box[f32]`. The class may be named through its module,
-`P = shapes.Point` after `import shapes` (roadmap 1.9.356).
+`P = shapes.Point` after `import shapes` (roadmap 1.9.356). An alias of an alias is followed
+however long the chain in one file, `A2 = A1` after `A1 = Point` (1.9.384).
 
 ## Type inference
 

@@ -178,10 +178,13 @@ impl<'db> Body<'db> {
             return None;
         }
         let class = self.tree.child(node, Role::Class)?;
-        let (file, name) = self.named_struct(class)?.0;
+        let ((file, name), written) = self.named_struct(class)?;
+        // An alias that writes the type arguments, `PS = Pair[str]`, names that member alone
+        // (roadmap 1.9.394), as `member_pattern` reads it.
         members.iter().copied().find(|member| {
             matches!(member.kind(self.db), TypeKind::Struct(nominal)
-                if (nominal.file, nominal.name) == (file, name))
+                if (nominal.file, nominal.name) == (file, name)
+                    && written.as_ref().is_none_or(|written| written == nominal))
         })
     }
 

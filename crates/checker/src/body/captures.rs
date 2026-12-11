@@ -31,6 +31,13 @@ impl<'db> Body<'db> {
             return;
         };
         if !self.moves(ty) || !self.borrowed_subject(subject) {
+            // Stored, so its case reads the variable, wherever else the name borrows (roadmap
+            // 1.9.388).
+            if let (Some(&Definition::Local(binding)), Some(case)) =
+                (self.lowerer.definition(name), self.case)
+            {
+                self.stored_capture_cases.push((binding, case));
+            }
             return;
         }
         if let Some(&Definition::Local(binding)) = self.lowerer.definition(name) {
@@ -89,6 +96,13 @@ impl<'db> Body<'db> {
             if cases.peek().is_none() || cases.any(|&(_, case)| inside(self.tree, node, case)) {
                 continue;
             }
+            let stored = self
+                .stored_capture_cases
+                .iter()
+                .any(|&(captured, case)| captured == binding && inside(self.tree, node, case));
+            if stored {
+                continue;
+            }
             let start = self.tree.span(node).start();
             first
                 .entry(binding)
@@ -115,7 +129,7 @@ impl<'db> Body<'db> {
             let keep = self.keep_advice(
                 binding,
                 name,
-                format!("keep a copy to use after the `match`: `kept = {name}.copy()`"),
+                "keep a copy to use after the `match`: `kept = ",
             );
             let diagnostic = Diagnostic::error(format!(
                 "`{name}` is a capture that borrows part of its `match` subject; using it \
@@ -131,21 +145,43 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// How to keep what the capture `binding`, written `name`, holds: `copy`, advice that
-    /// names `.copy()`, or for a struct, whose `.copy()` is not built yet, the parts needed,
-    /// read inside the case (roadmap 1.9.366).
-    fn keep_advice(&self, binding: NodeId, name: &str, copy: String) -> String {
-        let structure = self
-            .locals
-            .get(&binding)
-            .is_some_and(|ty| matches!(ty.kind(self.db), types::TypeKind::Struct(_)));
-        if structure {
-            format!(
+    /// How to keep what the capture `binding`, written `name`, holds: `lead` and then the
+    /// expression that copies it, closed with a backtick, such as `x.copy()` or, for an
+    /// optional, `x.copy() if x is not None else None`. Where no copy builds, as for a struct
+    /// (roadmap 1.9.366) or a union of types that are not copy types (1.9.389), the advice is
+    /// to read the parts needed inside the case.
+    fn keep_advice(&self, binding: NodeId, name: &str, lead: &str) -> String {
+        let Some(&ty) = self.locals.get(&binding) else {
+            return format!("{lead}{name}.copy()`");
+        };
+        if matches!(ty.kind(self.db), types::TypeKind::Struct(_)) {
+            return format!(
                 "read the parts you need inside the case, as `{name}.copy()` is not built yet \
                  for a struct"
-            )
-        } else {
-            copy
+            );
+        }
+        // `Cat | None` is checked for `None` before `.copy()`, and a union of types that are
+        // not copy types has no `.copy()` (roadmap 1.9.389).
+        match self.copy_expression(name, ty, true) {
+            Some(copy) => format!("{lead}{copy}`"),
+            None => format!(
+                "read the parts you need inside the case, as `{name}.copy()` is not built for \
+                 `{}`",
+                self.show(ty)
+            ),
+        }
+    }
+
+    /// Ends the borrows of the captures bound in `cases` when their `match` ends. A use of
+    /// such a name after the `match` is then reported once, by `captures_outside_cases`, as
+    /// using a capture outside its `case`, which is what refuses it; before, a loop or an
+    /// assignment there was refused as changing a borrow the `match` had already ended
+    /// (roadmap 1.9.384).
+    pub(super) fn end_captures(&mut self, cases: &[NodeId]) {
+        for &(binding, case) in &self.capture_cases {
+            if cases.contains(&case) {
+                self.captures.remove(&binding);
+            }
         }
     }
 
@@ -226,7 +262,7 @@ impl<'db> Body<'db> {
         .with_primary(self.tree.span(node), format!("{verb} here"))
         .with_note(format!(
             "a capture borrows from a borrowed subject (decision 0032); {}",
-            self.keep_advice(binding, name, format!("work on a copy: `{name}.copy()`"))
+            self.keep_advice(binding, name, "work on a copy: `")
         ));
         self.lowerer.diagnostics.push(diagnostic);
         true

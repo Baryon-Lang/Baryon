@@ -58,6 +58,12 @@ impl ModuleItems {
     pub(crate) fn alias_of(&self, node: NodeId) -> Option<&str> {
         self.aliases.get(&node).map(String::as_str)
     }
+
+    /// How many top-level aliases the module has: no chain of aliases within it that is not a
+    /// circle can be longer.
+    pub(crate) fn alias_count(&self) -> usize {
+        self.aliases.len()
+    }
 }
 
 /// What binds one top-level name.

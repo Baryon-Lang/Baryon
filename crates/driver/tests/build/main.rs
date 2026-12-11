@@ -232,6 +232,7 @@ mod view_safety;
 mod views;
 mod watching;
 mod wider_borrows;
+mod wider_counters;
 mod with_file_exits;
 mod zlib;
 mod zlib_fast;
