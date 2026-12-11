@@ -155,7 +155,7 @@ def count(n: i64, x: f64, cat: Cat) -> i64:
 /// named only "this pattern on a union".
 #[test]
 fn an_alias_pattern_on_a_union_of_instantiations_names_the_limit() {
-    let program = r#"
+    let program = r"
 class Pair[T](Struct):
     a: T
     b: T
@@ -170,7 +170,7 @@ def f(q: Pair[i64] | Pair[str]) -> i64:
             return 1
         case _:
             return 0
-"#;
+";
     let mut session = Session::new();
     session
         .add_file("main.byn", program.strip_prefix('\n').unwrap_or(program))
@@ -196,7 +196,7 @@ def f(q: Pair[i64] | Pair[str]) -> i64:
 /// number is, where `check` accepted it before.
 #[test]
 fn an_alias_pattern_binds_the_member_it_names() {
-    let program = r#"
+    let program = r"
 class Pair[T](Struct):
     a: T
     b: T
@@ -211,7 +211,7 @@ def f(q: Pair[i64] | Pair[str]) -> i64:
             return w.a + 1
         case _:
             return 0
-"#;
+";
     let rendered = check_one(program);
     assert!(rendered.contains("main.byn:12:20"), "{rendered}");
     assert_eq!(errors(&rendered).len(), 1, "{rendered}");

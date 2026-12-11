@@ -389,10 +389,10 @@ fn aliases_in_a_circle_are_reported_once_each() {
 #[test]
 fn a_long_chain_of_aliases_stands_for_its_class() {
     let mut program = String::from("class Point(Struct):\n    x: f64\n\n\nA0 = Point\n");
-    let links: String = (1..=20)
-        .map(|link| format!("A{link} = A{}\n", link - 1))
-        .collect();
-    program.push_str(&links);
+    for link in 1..=20 {
+        let line = format!("A{link} = A{}\n", link - 1);
+        program.push_str(&line);
+    }
     program.push_str("\n\ndef main() -> None:\n    p = A20(1.5)\n    print(p.x)\n");
     assert_eq!(check_one(&program), "");
 }
