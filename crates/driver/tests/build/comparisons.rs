@@ -296,3 +296,36 @@ False True
 "
     );
 }
+
+/// `x in xs` on a list compares each element with `x` in the type both convert to, as `==`
+/// does: a float is not truncated to a list of integers' element type, and a whole number too
+/// large for a `u8` list is simply not found (roadmap 1.9.423, re-scan R37). Before, `2.5 in
+/// [1, 2, 3]` answered `True` and `300 in small` stopped the program. Every line is what
+/// Python prints.
+#[test]
+fn membership_in_lists_compares_in_the_common_type() {
+    let program = "\
+def main() -> None:
+    xs = [1, 2, 3]
+    x = 2.5
+    print(x in xs, 2.5 in xs, x not in xs, -0.5 in [0], 2.0 in xs)
+    print([v for v in [0.5, 1.0, 2.5, 3.9] if v in xs])
+    small: list[u8] = [44, 1]
+    n = 300
+    print(44 in small, n in small, n not in small)
+    flags = [True, False]
+    print(1 in flags, 2 in flags, complex(1.0, 0.0) in [1.0, 2.0])
+";
+    let (status, printed, report) = run("list-membership-common-type", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+False False True False True
+[1.0]
+True False True
+True False True
+"
+    );
+}

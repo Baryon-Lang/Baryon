@@ -120,6 +120,7 @@ impl<'db> Body<'db> {
             {
                 left
             }
+            _ if self.uncombinable(node, operator, left, right) => unknown,
             _ if let Some(result) = self.array_arithmetic(node, operator, left, right) => result,
             _ if self.is_scalar(left) && self.is_scalar(right) => {
                 let message = format!(
@@ -256,7 +257,9 @@ impl<'db> Body<'db> {
                 numbers::is_number(*primitive)
             }
             (Operator::Not, _) => false,
-            _ => !self.is_scalar(operand),
+            _ => {
+                !self.is_scalar(operand) && !self.no_arithmetic(operand) && !self.sequence(operand)
+            }
         };
         if !valid {
             let message = format!(
@@ -401,6 +404,9 @@ impl<'db> Body<'db> {
             {
                 self.dict_contains(left_node, sought, right_type);
                 self.array_contains(comparator, sought, right_type);
+                if !unchecked {
+                    self.never_found(comparator, sought, right_type);
+                }
             }
             left = Some(right_type);
             left_node = right_node;
@@ -445,6 +451,10 @@ impl<'db> Body<'db> {
             return;
         }
         if relations::is_open(self.db, left) || relations::is_open(self.db, right) {
+            return;
+        }
+        let containment = matches!(operator, Operator::In | Operator::NotIn);
+        if !containment && self.unrelated(node, operator, left, right) {
             return;
         }
         match (left.kind(self.db), right.kind(self.db)) {

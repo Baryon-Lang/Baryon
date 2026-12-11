@@ -4,7 +4,6 @@
 
 use super::calls::Arguments;
 use super::{Body, numbers, relations};
-use crate::traits::Trait;
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Float, Integer, Key, Primitive, Type, TypeKind};
@@ -33,6 +32,9 @@ impl<'db> Body<'db> {
         }
         if let Some(unbuilt) = self.array_builtin_unbuilt(name, &all, &types) {
             return unbuilt;
+        }
+        if let Some(wrong) = self.wrong_builtin_kind(name, &all, &types) {
+            return wrong;
         }
         let primitive = |db, kind| Type::new(db, TypeKind::Primitive(kind));
         if let Some(target) = Primitive::from_name(name) {
@@ -94,22 +96,10 @@ impl<'db> Body<'db> {
                 *value
             }
             ("min" | "max", [first, rest @ ..]) if !rest.is_empty() => {
-                let mut result = *first;
-                for (&ty, &argument) in rest.iter().zip(&all[1..]) {
-                    result = match (result.kind(self.db), ty.kind(self.db)) {
-                        (TypeKind::Primitive(a), TypeKind::Primitive(b)) => {
-                            match numbers::common(*a, *b) {
-                                Some(common) => primitive(self.db, common),
-                                None => self.mixing_error(argument, name, *a, *b),
-                            }
-                        }
-                        // Two values of one `Float` type parameter, `max(x, y)` in
-                        // `def f[T: Float]`, compare as `f32` or `f64` do.
-                        _ if result == ty && self.trait_of(ty) == Some(Trait::Float) => ty,
-                        _ => self.lowerer.unknown(),
-                    };
-                }
-                result
+                self.several(name, &all, *first, rest)
+            }
+            ("range" | "prange" | "enumerate" | "zip" | "reversed" | "simd", _) => {
+                self.iterator_value(node, name)
             }
             _ => self.lowerer.unknown(),
         }
@@ -123,7 +113,7 @@ impl<'db> Body<'db> {
         let needs = Primitive::from_name(name).is_some()
             || matches!(
                 name,
-                "len" | "abs" | "round" | "min" | "max" | "sum" | "sorted"
+                "len" | "abs" | "round" | "min" | "max" | "sum" | "sorted" | "list"
             );
         let mut reported = false;
         if needs {

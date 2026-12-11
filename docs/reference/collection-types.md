@@ -38,6 +38,11 @@ to an `Array` with `Array(values)` for numeric work.
 - **A slice**, `values[1:n]`, is a new list too, as in Python, unlike an array slice, which is a
   view. Its bounds follow the rules of [array slicing](arrays.md#slicing), so a bound past the
   end panics.
+- **`x in values`** compares `x` with each element in the type both convert to, as `==` does:
+  `2.5 in [1, 2, 3]` is `False`, and `300 in` a `list[u8]` is `False`. A value that can never
+  equal an element, such as a `str` in a `list[int]`, is a compile error.
+- **`pop`** takes the last element out and gives it; `pop` with an index, `values.pop(0)`, is
+  not built yet.
 - **Assigning to a slice**, `values[i:j] = more`, replaces the elements in the range with copies
   of those of the list `more`, which may be longer or shorter, so the list grows or shrinks as
   in Python. `values[i:i] = more` inserts at `i`, and `more` stays as it was. It rebuilds the

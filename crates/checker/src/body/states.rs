@@ -71,6 +71,7 @@ impl<'db> Body<'db> {
     ) -> Type<'db> {
         // A number, a `bool`, `None`, a struct, an enum member or a function has no length,
         // as in Python, where `len` of one raises `TypeError` (roadmap 1.9.393).
+        // A union of such has none either (roadmap 1.9.425).
         let none = matches!(
             ty.kind(self.db),
             TypeKind::Primitive(_)
@@ -78,7 +79,7 @@ impl<'db> Body<'db> {
                 | TypeKind::Struct(_)
                 | TypeKind::Enum(_)
                 | TypeKind::Callable { .. }
-        );
+        ) || (matches!(ty.kind(self.db), TypeKind::Union(_)) && self.no_arithmetic(ty));
         if none {
             let message = format!("a value of type `{}` has no length", self.show(ty));
             self.lowerer.error(

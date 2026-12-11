@@ -67,8 +67,8 @@ impl<'db> Builder<'db> {
     }
 
     /// The type `value` and an element of type `element` are compared in, by the rules
-    /// `array_contains` gives.
-    fn compared_as(&self, value: Type<'db>, element: Type<'db>) -> Type<'db> {
+    /// `array_contains` gives; `list_contains` compares by them too.
+    pub(crate) fn compared_as(&self, value: Type<'db>, element: Type<'db>) -> Type<'db> {
         if value == element {
             return element;
         }

@@ -82,7 +82,28 @@ impl<'db> Body<'db> {
             TypeKind::Primitive(Primitive::Float(_)) => FormatClass::Float,
             TypeKind::Primitive(Primitive::Bool) => FormatClass::Bool,
             TypeKind::Primitive(Primitive::Complex(_)) => FormatClass::Complex,
-            TypeKind::Str => FormatClass::Text,
+            // An enum member formats as its name, as Python's `Enum` does.
+            TypeKind::Str | TypeKind::Enum(_) => FormatClass::Text,
+            // Python's lists, tuples, dicts, structs, `None` and arrays take no specification
+            // (roadmap 1.9.425).
+            TypeKind::List(_)
+            | TypeKind::Tuple(_)
+            | TypeKind::Dict { .. }
+            | TypeKind::Struct(_)
+            | TypeKind::None
+            | TypeKind::Union(_)
+            | TypeKind::Array { .. }
+            | TypeKind::Fixed { .. }
+                if !text.is_empty() =>
+            {
+                let message = format!(
+                    "a value of type `{}` takes no format specification",
+                    ty.display(self.db)
+                );
+                self.lowerer
+                    .error(format, &message, "a format specification", None);
+                return;
+            }
             _ => return,
         };
         let checked = FormatSpec::parse(&text).and_then(|spec| spec.check(class));

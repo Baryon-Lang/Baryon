@@ -121,7 +121,9 @@ impl<'db> Body<'db> {
             }
             // Each pass reads the next element of an array with missing values, or `None`.
             TypeKind::OptionalArray(element) => Type::new(self.db, TypeKind::Optional(*element)),
-            TypeKind::Primitive(_) | TypeKind::None => {
+            // A struct, an enum member or a union of such is no sequence either (roadmap
+            // 1.9.425); a struct with `__iter__` or `__next__` was taken above.
+            _ if matches!(ty.kind(self.db), TypeKind::Primitive(_)) || self.no_arithmetic(ty) => {
                 let message = format!("a value of type `{}` cannot be looped over", self.show(ty));
                 self.lowerer
                     .error(iterator, &message, "not a sequence", None)
