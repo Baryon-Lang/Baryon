@@ -24,6 +24,14 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a call in an index on the way to a field or another index, `hs[shrink(hs)].count`, was
   missed by the one-statement rule, so a use of the same list beside it could read freed memory
   (roadmap 1.9.404).
+- Fixed: a variable moved into a list, tuple or dict display, `eat([xs])`, was missed by both
+  exclusivity rules, so a use of it beside the call, `xs[0] = eat([xs])`, read freed memory; a
+  field passed `Owned` beside a call that changes its owner is now refused, where it gave the
+  changed value (roadmap 1.9.413 and 1.9.414).
+- Fixed: a struct called through a `__call__` that changes or consumes it, `acc(7)`, was missed
+  by the one-statement rule, so `acc.items[2] = acc(7)` wrote freed memory; the rule now takes
+  every place the checker records as changed or moved, and `n.kids = [n]` is refused (roadmap
+  1.9.415).
 - Fixed: `special` results the eighth pre-tag re-scan found: `eval_gegenbauer` near ±1 at an
   α from −0.5 to 0, up to 1e17 times off at degree 2,000; `hyperu` NaN or 1e-4 off at a tiny x
   with b just above 1, and up to 100% off at a tiny a with a whole b; `hyp2f1` 0 or digits lost

@@ -310,12 +310,11 @@ A frame's column named by a string literal, `df["price"]`, is the step `.price`,
 same place as `df.price`: a call that changes `df.price` cannot also be passed `df["price"]`, and
 a loop over `df["price"]` keeps `df.price` from being replaced in its body.
 
-So `atoms.positions` and `atoms.forces` do not overlap, `atoms` and `atoms.forces` do,
-`a[0:5]` and `a[5:10]` do, because the check does not compare index values, and `m.T` overlaps
-`m`, `m[:, :]` and `m.reshape(4)`. A call that changes `m` cannot also be passed `m.T`, and a loop
-over `a.reshape(4)` keeps `a` from being replaced in its body: either would read memory freed
-under the view. Comparing indices
-would make the check depend on arithmetic it cannot always do; version 0 keeps it simple and
+So `atoms.positions` and `atoms.forces` do not overlap, `atoms` and `atoms.forces` do, `a[0:5]` and
+`a[5:10]` do, because the check does not compare index values, and `m.T` overlaps `m`, `m[:, :]` and
+`m.reshape(4)`. A call that changes `m` cannot also be passed `m.T`, and a loop over `a.reshape(4)`
+keeps `a` from being replaced in its body: either would read memory freed under the view. Comparing
+indices would make the check depend on arithmetic it cannot always do; version 0 keeps it simple and
 predictable. Disjoint parts of one array go through separate parameters by splitting with a library
 function, planned with the array views work (roadmap 1.14).
 
@@ -325,9 +324,10 @@ For every call, including method calls and operators that change their left side
 
 1. Lists the call's arguments that are places, each with its mode. A conditional argument, `a if c
    else b`, may be either branch, so each branch counts as a place of its own. An argument that is
-   not a place, such as `x + 1`, is a temporary and cannot conflict. A temporary passed as `InOut`,
-   or the receiver of a method that changes it, is changed and then dropped, as in Python:
-   `numbers(3).pop()` returns the last element of a list nothing else holds.
+   not a place, such as `x + 1`, is a temporary and cannot conflict; a variable moved into a list,
+   tuple or dict display, `eat([xs])`, is a place passed in the display's mode (roadmap 1.9.413). A
+   temporary passed as `InOut`, or the receiver of a method that changes it, is changed and then
+   dropped, as in Python: `numbers(3).pop()` returns the last element of a list nothing else holds.
 2. For every `InOut` or `Owned` argument, checks that its place overlaps no other argument's place.
    If one does, it reports both arguments:
 
@@ -352,8 +352,8 @@ a borrow made in one line blocks a use on another. Within one statement, one mor
 ### One statement, one change
 
 When a call anywhere in a statement, even inside an index, changes a place (passes it `InOut`, as
-a changing method's receiver, or moves it), no part of the statement outside that call may use an
-overlapping place ([decision 0075](../decisions/0075-statement-level-exclusivity.md)):
+a receiver or called struct, `acc(7)`, that it changes, or moves it), no part outside that call
+may use an overlapping place ([decision 0075](../decisions/0075-statement-level-exclusivity.md)):
 
 ```text
 error: `a` is changed by a call in this statement and is also used in it
