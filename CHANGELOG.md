@@ -9,6 +9,10 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: two memory-unsafe reads in an error handler: an error from the end of a `with` block,
+  an `__exit__` that raises or a file's close, was checked as if it left before the block ran,
+  and an error inside a loop, or from its next value, as if only the first pass had run, so the
+  handler could read a value the body had moved or freed (roadmap 1.9.391 and 1.9.392).
 - Added: [Where the special functions are accurate](docs/reference/special-ranges.md), each
   `special` function's stated range of orders and arguments and what it gives outside, the
   0.4.0 gate for the module (roadmap 3.18.30).

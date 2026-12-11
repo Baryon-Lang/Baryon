@@ -140,7 +140,12 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   calls `__exit__`. A panic runs nothing.
 - **An error from `__exit__` is an error of the `with` statement**, which the function must
   allow or a `try` around the `with` must handle. If the block was leaving with another error,
-  the one from `__exit__` replaces it, as in Python.
+  the one from `__exit__` replaces it, as in Python. The handler sees what the block did before
+  it ended: a value the block moved, or the name an `Owned` `__exit__` took, cannot be read
+  there (roadmap 1.9.391). The same holds for the close of a `with open(...)` file, for a
+  loop's next value, a class's `__next__`, a file's next line or a `while` condition, which runs
+  after each pass, and for any error raised inside a loop on a later pass, which sees what the
+  earlier passes moved (1.9.392).
 - **`__exit__` takes nothing but `self`.** Python passes the error and lets `__exit__` swallow it
   by returning true; Baryon errors are handled by `try`, where the reader sees them. Python's
   `__exit__(self, exc_type, exc, tb)` is an error that says so.

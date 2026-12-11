@@ -179,6 +179,10 @@ impl<'db> Body<'db> {
             .filter(|&error| Some(error) != stop)
             .collect();
         self.propagate(statement, "`__next__` can fail with", &others);
+        self.fetch_errors
+            .entry(statement)
+            .or_default()
+            .extend(others.iter().copied());
         element
     }
 }
