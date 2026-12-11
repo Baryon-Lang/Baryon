@@ -197,6 +197,7 @@ mod special_rescan_pass5;
 mod special_rescan_pass5b;
 mod special_rescan_pass6;
 mod special_rescan_pass6b;
+mod special_rescan_pass7;
 mod special_sweep;
 mod special_termination;
 mod special_waves;
