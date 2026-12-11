@@ -84,6 +84,7 @@ mod initializer_calls;
 mod initializers;
 mod integrate;
 mod keyword_overloads;
+mod lent;
 mod library;
 mod literal_overloads;
 mod loop_moves;
@@ -189,6 +190,8 @@ pub(crate) fn check<'db>(
         parallel: Vec::new(),
         accumulate: Vec::new(),
         claimed: Vec::new(),
+        read_held: Vec::new(),
+        passed_arguments: Vec::new(),
         conditionals: BTreeSet::new(),
         kept: BTreeSet::new(),
         typed: TypedBody::default(),
@@ -334,6 +337,15 @@ struct Body<'db> {
     /// `statement_exclusive` module checks against the rest of the statement when it ends
     /// (decision 0075).
     claimed: Vec<(NodeId, bool)>,
+    /// The places moved since the current statement began into a temporary that a call reads,
+    /// a display passed read-only, `len_of([xs])`: the temporary holds the value to the end of
+    /// the statement, so the `statement_exclusive` module refuses any change to it there
+    /// (roadmap 1.9.417).
+    read_held: Vec<NodeId>,
+    /// The arguments and receivers the one-call check (`pass`) saw since the current statement
+    /// began. A change of any other place, by a built-in method such as `append` that skips
+    /// that check, gets it from the `statement_exclusive` module instead (roadmap 1.9.418).
+    passed_arguments: Vec<NodeId>,
     /// The conditional expressions of a type that moves, which the `conditionals` module
     /// checks once the body is done.
     conditionals: BTreeSet<NodeId>,

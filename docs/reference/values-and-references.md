@@ -351,8 +351,8 @@ a borrow made in one line blocks a use on another. Within one statement, one mor
 
 ### One statement, one change
 
-When a call anywhere in a statement, even inside an index, changes a place (passes it `InOut`, as
-a receiver or called struct, `acc(7)`, that it changes, or moves it), no part outside that call
+When a call in a statement, even in an index or a view's shape, changes a place (passes it `InOut`,
+as a receiver or called struct, `acc(7)`, that it changes, or moves it), no part outside that call
 may use an overlapping place ([decision 0075](../decisions/0075-statement-level-exclusivity.md)):
 
 ```text

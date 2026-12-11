@@ -56,6 +56,11 @@ impl<'db> Body<'db> {
     /// argument as changed and each `Owned` one as moved. Moves come last, as they happen
     /// when the call starts, after every argument is read.
     pub(super) fn pass(&mut self, passed: &[Passed<'db>]) {
+        let nodes: Vec<NodeId> = passed
+            .iter()
+            .flat_map(|argument| self.branches(argument.node))
+            .collect();
+        self.passed_arguments.extend(nodes);
         for (index, first) in passed.iter().enumerate() {
             for second in &passed[index + 1..] {
                 let (claimed, other) = if self.claims(first) {
@@ -106,20 +111,14 @@ impl<'db> Body<'db> {
     /// refers to it (roadmap 1.9.413).
     ///
     /// A display passed as a read-only argument lives to the end of the statement, so what
-    /// it holds outlives every use there: its places are no claim, of this call or of the
-    /// statement, and are taken off `claimed`.
+    /// it holds outlives every read there: its places are no claim, of this call or of the
+    /// statement, and are taken off `claimed`. They are `read_held` instead, since a change in the
+    /// same statement would replace a value the display still holds (roadmap 1.9.417).
     fn inner_moves_overlap(&mut self, passed: &[Passed<'db>]) {
         for (index, argument) in passed.iter().enumerate() {
             if argument.mode == Mode::Borrow {
-                let moved = self.inner_moves(argument.node);
-                // A conditional's branches are recorded as moved with it.
-                let read: Vec<NodeId> =
-                    moved.iter().flat_map(|&node| self.branches(node)).collect();
-                self.claimed.retain(|&(node, changed)| {
-                    changed || !(moved.contains(&node) || read.contains(&node))
-                });
                 // What the display holds is still read through it during the call.
-                for node in read {
+                for node in self.lend(argument.node) {
                     let read = Passed { node, ..*argument };
                     self.overlaps_a_claim(passed, index, &read);
                 }
@@ -165,32 +164,6 @@ impl<'db> Body<'db> {
                 }
             }
         }
-    }
-
-    /// The places moved inside the argument `node` while it was checked, an item of a display
-    /// nested at any depth or a conditional whose branches are places, not counting `node`
-    /// itself or what a call inside it receives, which that call's own check covers.
-    fn inner_moves(&self, node: NodeId) -> Vec<NodeId> {
-        let mut moved = Vec::new();
-        if self.tree.kind(node) == SyntaxKind::Call {
-            return moved;
-        }
-        let mut stack: Vec<NodeId> = self.tree.children(node).collect();
-        while let Some(node) = stack.pop() {
-            if self.tree.kind(node) == SyntaxKind::Call {
-                continue;
-            }
-            let place = self
-                .branches(node)
-                .into_iter()
-                .any(|branch| self.place(branch).is_some());
-            if place && self.claimed.contains(&(node, false)) {
-                moved.push(node);
-                continue;
-            }
-            stack.extend(self.tree.children(node));
-        }
-        moved
     }
 
     /// Whether the call changes or moves `argument`, so that no other argument may refer to
