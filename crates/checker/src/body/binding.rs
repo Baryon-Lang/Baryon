@@ -394,7 +394,7 @@ impl<'db> Body<'db> {
                     {
                         vec![*element; targets.len()]
                     }
-                    TypeKind::List(item) => vec![*item; targets.len()],
+                    TypeKind::List(_) => self.list_unpacked(target, targets.len()),
                     TypeKind::Unknown => vec![ty; targets.len()],
                     _ if relations::is_open(self.db, ty) => {
                         vec![self.lowerer.unknown(); targets.len()]

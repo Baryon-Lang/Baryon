@@ -311,7 +311,9 @@ class Boundary(Enum):
 ```
 
 A class with the base `Enum` is an enumeration of named constants, as in Python. Enums are `Copy`
-and can be compared with `==` and `!=`, but not ordered with `<`. A value that is one of several
+and can be compared with `==` and `!=`, but not ordered with `<`. A member compares only with a
+member of its own enum: `Boundary.PERIODIC == 1` is a compile error, where Python answers `False`
+(roadmap 1.9.424). A value that is one of several
 kinds, each with its own data, is a [union of structs](#unions-of-structs) instead.
 
 A `match` must handle every value of its subject. Over an enum, that means a `case` for each

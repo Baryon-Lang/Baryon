@@ -49,6 +49,31 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a display given to a built-in that only reads it, `print(len(xs), len([xs, ys]))`,
   was refused beside a read of its variable, where a user function's read-only parameter was not;
   the two now follow one rule (roadmap 1.9.420).
+- Fixed: binding a plain name again from a value made from a display of it,
+  `best = longest([best, name])`, `xs = merge([xs, ys])` or `a, b = swap([a, b])`, was refused
+  after 1.9.417 though it is right; `best += ...`, a field or an element target stay refused
+  (roadmap 1.9.422).
+- Fixed: `x in xs` on a list now compares in the type both sides convert to, as `==` does, so
+  `2.5 in [1, 2, 3]` is `False` where it was `True`, and `300 in` a `list[u8]` is `False` where
+  it panicked; a value that can never equal an element, `"1" in [1, 2]`, is a compile error
+  (roadmap 1.9.423).
+- Changed: an enum member compared with a value of another type, `red == 0`, `red != None` or
+  `red < Color.GREEN`, is a compile error; Python answers `False` for `==`, which hides the
+  mistake (roadmap 1.9.424).
+- Fixed: wrong-type uses of built-ins and operators, such as `abs("text")`, `round([1])`,
+  `len(red)`, `int(p)` of a struct, `p + 1`, a loop over a number or a format specification on
+  a list, are compile errors with plain words; before, they passed the checker and stopped the
+  build with a message about the compiler (roadmap 1.9.425).
+- Fixed: an enum member, a struct, a tuple or a dict as an index or slice bound is a compile
+  error; before, it stopped the build later (roadmap 1.9.426).
+- Fixed: `xs.pop(0)` on a list says that `pop` with an index is not built yet, where it stopped
+  the build with a message about the compiler (roadmap 1.9.427).
+- Fixed: forms not built yet stop at the check with an error that names them, where they
+  stopped the build with a message about the compiler: a `range` or `zip` used as a value,
+  unpacking a list into names, `in` on a tuple, `min` or `max` of a tuple, `<` on lists or
+  tuples and `%` formatting of text; `copy` of a struct that is not `Copy` names itself when
+  built. `<` on lists of different element kinds and `bool` of an array of numbers are errors,
+  as in Python and NumPy (roadmap 1.9.425 and 1.9.428).
 - Fixed: `special` results the eighth pre-tag re-scan found: `eval_gegenbauer` near ±1 at an
   α from −0.5 to 0, up to 1e17 times off at degree 2,000; `hyperu` NaN or 1e-4 off at a tiny x
   with b just above 1, and up to 100% off at a tiny a with a whole b; `hyp2f1` 0 or digits lost
