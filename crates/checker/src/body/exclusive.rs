@@ -217,7 +217,8 @@ impl<'db> Body<'db> {
     }
 
     /// Reports `other` when its place overlaps that of `claimed`, which the call changes or
-    /// moves, and returns whether it did. `secondary` labels the claimed place when it is not an argument itself.
+    /// moves, and returns whether it did. `secondary` labels the claimed place when it is not an
+    /// argument itself.
     fn overlap(
         &mut self,
         claimed: &Passed<'db>,
