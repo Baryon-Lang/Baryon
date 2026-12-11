@@ -292,7 +292,7 @@ def eval_gegenbauer(n: int, alpha: f64, x: f64) -> f64:
     (k + 1) Cₖ₊₁ = 2(k + α) x Cₖ − (k + 2α − 1) Cₖ₋₁. At α = 0 every degree is 0, even
     degree 0, and a negative degree is 0, as SciPy gives. For a negative α near ±1, while
     n (1 − |x|)/2 is at most 1, where the recurrence cancels, it sums the hypergeometric
-    series while n² (1 − |x|)/2 is at most 4 and takes (2α)ₙ/(α + ½)ₙ Pₙ^(α−½, α−½)(x)
+    series while n² (1 − |x|)/2 is at most 16 and takes (2α)ₙ/(α + ½)ₙ Pₙ^(α−½, α−½)(x)
     beyond.
 
     ```python
@@ -334,11 +334,12 @@ def _gegenbauer_near_end(n: int, alpha: f64, x: f64) -> f64:
     """Cₙ^(α)(x) for a negative α near x = ±1, where the recurrence in `eval_gegenbauer`
     cancels away up to all its digits (roadmap 1.9.182): the terminating series
     Cₙ^(α)(x) = binom(n + 2α − 1, n) ₂F₁(−n, n + 2α; α + ½; z) in z = (1 − |x|)/2, with
-    Cₙ^(α)(−x) = (−1)ⁿ Cₙ^(α)(x), while n²z is at most 4, where its terms, which grow like
-    e^(2n√z), stay within e⁴ of the value; beyond, for α above −½, (2α)ₙ/(α + ½)ₙ
+    Cₙ^(α)(−x) = (−1)ⁿ Cₙ^(α)(x), while n²z is at most 16, where its terms, which grow like
+    e^(2n√z), stay within e⁸ of the value; beyond, for α above −½, (2α)ₙ/(α + ½)ₙ
     Pₙ^(α−½, α−½)(x), whose recurrence does not cancel there. The series up to n z = 1 was 1e17
-    times off at degree 2,000 (roadmap 1.9.405). α + ½ is not 0 or a negative whole number."""
-    if alpha > -0.5 and n * n * (1.0 - abs(x)) * 0.5 > 4.0:
+    times off at degree 2,000 (roadmap 1.9.405); the Jacobi form from n²z = 4 lost up to 1e-8
+    where the series keeps 1e-14 (roadmap 1.9.421). α + ½ is not 0 or a negative whole number."""
+    if alpha > -0.5 and n * n * (1.0 - abs(x)) * 0.5 > 16.0:
         ratio = 1.0
         for i in range(n):
             ratio *= (i + 2.0 * alpha) / (i + alpha + 0.5)

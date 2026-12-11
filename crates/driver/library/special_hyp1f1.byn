@@ -174,12 +174,13 @@ def _below(a: f64, b: f64, y: f64) -> f64:
         return nan
     total = _expansion(b - a, b, y)
     lead = _ratio(b - a, a, b)
-    if isnan(total) or isnan(lead):
+    if isnan(total) or isnan(lead) or isinf(lead) or lead == 0.0:
+        # No `f64` lead: past x − b of 1.7e7 the reference gives NaN (roadmap 1.9.421).
         return nan
-    if fabs(lead) < 1.0e-290 or isinf(lead):
-        # Γ(b)/Γ(b − a) can leave the `f64` range, or keep few digits as a subnormal number,
-        # where its product with y⁻ᵃ does not: 1.3e-9 off at `hyp1f1(-136.0, 142.76, -80.0)`,
-        # whose lead is 1.5e-315 (roadmap 1.9.412). Each half of a is taken with its own lead.
+    if fabs(lead) < 1.0e-290:
+        # Γ(b)/Γ(b − a) can keep few digits as a subnormal number, where its product with y⁻ᵃ
+        # does not: 1.3e-9 off at `hyp1f1(-136.0, 142.76, -80.0)`, whose lead is 1.5e-315
+        # (roadmap 1.9.412). Each half of a is taken with its own lead.
         half = 0.5 * a
         first = _ratio(b - a, half, b - half) * pow(y, -half)
         return first * _ratio(b - half, half, b) * pow(y, -half) * total
@@ -337,10 +338,11 @@ def _positive_parts(a: f64, b: f64, x: f64) -> tuple[f64, int]:
     if isinf(far) and x - b > MOST_STEPS:
         # Past 2²⁴ the reference gives NaN, as the recurrences below would.
         return nan, 0
-    if a < 0.0 and is_integer(a) and (b > 0.0 or (x > -b and not is_integer(b))):
+    if a < 0.0 and is_integer(a) and (b > 0.0 or (-b < x <= MOST_STEPS + b and not is_integer(b))):
         # For a negative b too, past x = −b: `_down_b` was up to 1e88 times off at
         # `hyp1f1(-150.0, -30.5, 1000.0)`; nearer 0 a step's divisor k + b near 0 lost this
-        # recurrence the digits that `_down_b` keeps (roadmap 1.9.410).
+        # recurrence the digits that `_down_b` keeps (roadmap 1.9.410). Past x − b of 2²⁴ the
+        # reference gives NaN, which `_down_b` keeps; this gave ∞ for 0 (roadmap 1.9.421).
         return _degree(a, b, x)
     if a < 0.0 and (b >= -x or b >= a):
         # Below both −x and a the recurrence in b is not stable: an error at the hump grows

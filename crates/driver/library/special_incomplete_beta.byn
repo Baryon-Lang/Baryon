@@ -156,7 +156,8 @@ def _beta_small_parts(a: f64, b: f64, x: f64) -> tuple[f64, f64]:
     if value <= 0.5:
         return (value, 1.0 - value)
     grown = expm1(exponent)
-    return (value, -(grown + tail + grown * tail))
+    # Never below 0: at a subnormal shape its rounding gave −1e-323 (roadmap 1.9.421).
+    return (value, max(-(grown + tail + grown * tail), 0.0))
 
 
 def _bgrat(a: f64, b: f64, x: f64, logarithm: f64) -> f64:
