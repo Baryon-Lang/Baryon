@@ -9,6 +9,11 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: what the check after the eighth re-scan's fixes found worse than before them:
+  `eval_gegenbauer` up to 1e-8 off near ±1 at an α from −0.5 to 0, where it now keeps 1e-14
+  again; `hyp1f1` ∞ for 0 far past x − b of 2²⁴, NaN again as the ranges page says; `hyp2f1`
+  at x = ±∞ past degree 300 with the sign of its ∞ turned over; `betainc` −1e-323 at a
+  subnormal shape (roadmap 1.9.421).
 - Fixed: a memory-unsafe read in an error handler: an error raised inside a `with` block runs
   the block's end on its way out, and an error from that end reached the handler as if the
   block had moved nothing; also for a later `with` item that fails to enter and for the blocks
