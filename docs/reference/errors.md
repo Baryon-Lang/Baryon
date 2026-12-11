@@ -114,7 +114,9 @@ def main():
   starts, also when it is converted to a wider parameter type, `Cat` into `Cat | None`, or chosen
   by a conditional of names, fields or literals. So when a later argument fails, a handler can
   still read the variable, and a later argument that changes it changes what the call receives,
-  as in Python (roadmap 1.9.403). A conditional with a branch that calls something,
+  as in Python (roadmap 1.9.403); a field passed `Owned` beside a later argument that changes
+  its owner, `take_text(cat.name, rename(cat))`, is a compile error, since Python passes the field
+  as it was before the change (roadmap 1.9.414). A conditional with a branch that calls something,
   `Cat(name) if fresh else cat`, is built where it stands, since that call runs in its place: its
   variables move there, and a later argument that uses one is a compile error for now.
 - Errors do not chain: `raise ... from` is an error. An error that needs the one that led to it

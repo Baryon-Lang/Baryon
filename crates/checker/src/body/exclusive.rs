@@ -74,13 +74,14 @@ impl<'db> Body<'db> {
                             node: other_node,
                             ..*other
                         };
-                        if self.overlap(&claimed, &other) {
+                        if self.overlap(&claimed, &other, None) {
                             break 'pairs;
                         }
                     }
                 }
             }
         }
+        self.inner_moves_overlap(passed);
         // A conditional built where it stands moves there (`early_moves`).
         let early = self.early_moves(passed);
         for (index, argument) in passed.iter().enumerate() {
@@ -97,6 +98,99 @@ impl<'db> Body<'db> {
                 Mode::Borrow => {}
             }
         }
+    }
+
+    /// Reports any argument in `passed` that overlaps a place moved inside another one, into
+    /// a list, tuple or dict display, `both(s, [s])`: the display goes where its argument goes,
+    /// and a call that receives it may free what it holds while the other argument still
+    /// refers to it (roadmap 1.9.413).
+    ///
+    /// A display passed as a read-only argument lives to the end of the statement, so what
+    /// it holds outlives every use there: its places are no claim, of this call or of the
+    /// statement, and are taken off `claimed`.
+    fn inner_moves_overlap(&mut self, passed: &[Passed<'db>]) {
+        for (index, argument) in passed.iter().enumerate() {
+            if argument.mode == Mode::Borrow {
+                let moved = self.inner_moves(argument.node);
+                // A conditional's branches are recorded as moved with it.
+                let read: Vec<NodeId> =
+                    moved.iter().flat_map(|&node| self.branches(node)).collect();
+                self.claimed.retain(|&(node, changed)| {
+                    changed || !(moved.contains(&node) || read.contains(&node))
+                });
+                // What the display holds is still read through it during the call.
+                for node in read {
+                    let read = Passed { node, ..*argument };
+                    self.overlaps_a_claim(passed, index, &read);
+                }
+                continue;
+            }
+            let moved: Vec<NodeId> = (self.inner_moves(argument.node).into_iter())
+                .flat_map(|node| self.branches(node))
+                .collect();
+            for moved in moved {
+                let claimed = Passed {
+                    node: moved,
+                    mode: Mode::Owned,
+                    ty: argument.ty,
+                };
+                let label = format!(
+                    "`{}` is moved into this argument",
+                    self.tree.text(moved, self.text)
+                );
+                'pairs: for (other_index, other) in passed.iter().enumerate() {
+                    if other_index == index {
+                        continue;
+                    }
+                    for node in self.branches(other.node) {
+                        if self.overlap(&claimed, &Passed { node, ..*other }, Some(&label)) {
+                            break 'pairs;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Reports `read`, a place inside the argument at `index` of `passed`, when it overlaps
+    /// another argument that the call changes or moves.
+    fn overlaps_a_claim(&mut self, passed: &[Passed<'db>], index: usize, read: &Passed<'db>) {
+        for (other_index, other) in passed.iter().enumerate() {
+            if other_index == index || !self.claims(other) {
+                continue;
+            }
+            for node in self.branches(other.node) {
+                if self.overlap(&Passed { node, ..*other }, read, None) {
+                    return;
+                }
+            }
+        }
+    }
+
+    /// The places moved inside the argument `node` while it was checked, an item of a display
+    /// nested at any depth or a conditional whose branches are places, not counting `node`
+    /// itself or what a call inside it receives, which that call's own check covers.
+    fn inner_moves(&self, node: NodeId) -> Vec<NodeId> {
+        let mut moved = Vec::new();
+        if self.tree.kind(node) == SyntaxKind::Call {
+            return moved;
+        }
+        let mut stack: Vec<NodeId> = self.tree.children(node).collect();
+        while let Some(node) = stack.pop() {
+            if self.tree.kind(node) == SyntaxKind::Call {
+                continue;
+            }
+            let place = self
+                .branches(node)
+                .into_iter()
+                .any(|branch| self.place(branch).is_some());
+            if place && self.claimed.contains(&(node, false)) {
+                moved.push(node);
+                continue;
+            }
+            stack.extend(self.tree.children(node));
+        }
+        moved
     }
 
     /// Whether the call changes or moves `argument`, so that no other argument may refer to
@@ -123,8 +217,13 @@ impl<'db> Body<'db> {
     }
 
     /// Reports `other` when its place overlaps that of `claimed`, which the call changes or
-    /// moves, and returns whether it did.
-    fn overlap(&mut self, claimed: &Passed<'db>, other: &Passed<'db>) -> bool {
+    /// moves, and returns whether it did. `secondary` labels the claimed place when it is not an argument itself.
+    fn overlap(
+        &mut self,
+        claimed: &Passed<'db>,
+        other: &Passed<'db>,
+        secondary: Option<&str>,
+    ) -> bool {
         let (Some((_, steps)), Some((_, other_steps))) =
             (self.place(claimed.node), self.place(other.node))
         else {
@@ -163,7 +262,7 @@ impl<'db> Body<'db> {
                 .with_primary(self.tree.span(other.node), label)
                 .with_secondary(
                     self.tree.span(claimed.node),
-                    format!("`{name}` is passed as `{mode}`"),
+                    secondary.map_or_else(|| format!("`{name}` is passed as `{mode}`"), str::to_owned),
                 )
                 .with_note(if self.moves(other.ty) {
                     format!(
