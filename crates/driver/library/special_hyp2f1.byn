@@ -441,8 +441,8 @@ def _stops(a: f64, c: f64) -> bool:
 
 
 def _infinite(a: f64, b: f64, c: f64, x: f64) -> f64:
-    """F at x = ±∞: for a polynomial, ∞ with the sign of its last term (a)ₙ(b)ₙxⁿ/((c)ₙ n!),
-    n = −a; else 0 at −∞ for a and b above 0, where F falls as |x|^(−min(a, b)), and NaN."""
+    """F at x = ±∞: for a polynomial, ∞ with the sign of (a)ₙ(b)ₙxⁿ/((c)ₙ n!), n = −a, from Γ's
+    signs (roadmap 1.9.421); else 0 at −∞ for a and b above 0, and NaN."""
     n = 0.0
     other = b
     if _stops(a, c) and (not _stops(b, c) or a >= b):
@@ -454,7 +454,7 @@ def _infinite(a: f64, b: f64, c: f64, x: f64) -> f64:
         if x < 0.0 and a > 0.0 and b > 0.0:
             return 0.0
         return nan
-    sign = poch(other, n) / poch(c, n)
+    sign = gammasgn(other + n) * gammasgn(other) * gammasgn(c + n) * gammasgn(c)
     if is_odd(n) and x > 0.0:
         sign = -sign
     return copysign(inf, sign)
