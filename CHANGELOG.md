@@ -13,6 +13,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   the block's end on its way out, and an error from that end reached the handler as if the
   block had moved nothing; also for a later `with` item that fails to enter and for the blocks
   around an end that fails (roadmap 1.9.401).
+- Fixed: a memory-unsafe read in an error handler: in `xs[risky(k)] = keep(cat)` the value runs
+  first, as in Python, so when the index or key fails `cat` is already moved; the checker took
+  the place first and let the handler read `cat` (roadmap 1.9.402).
 - Fixed: `len` of a number, `bool`, `None`, struct, enum member or function is a `check` error,
   "has no length", where `build` said it was not handled yet; `case PS() as w:` with
   `PS = Pair[str]` gives `w` the type `Pair[str]` (roadmap 1.9.393 and 1.9.394).

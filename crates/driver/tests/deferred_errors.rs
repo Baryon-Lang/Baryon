@@ -290,3 +290,37 @@ fn a_failing_end_runs_the_ends_around_it() {
     ));
     assert!(nested.contains("error: `cat` was moved"), "{nested}");
 }
+
+/// The place an assignment stores into runs after its value, as in Python, though it is
+/// checked first: a call in the place that fails sees what the value moved, so its handler
+/// cannot read it (roadmap 1.9.402, issue #1155, S38). A value that moves nothing leaves the
+/// handler free to read.
+#[test]
+fn a_failing_place_sees_what_the_value_moved() {
+    let program = |statement: &str| {
+        format!(
+            "{PRELUDE}class Cat(Struct):\n    name: str\n\n\nclass Pt(Struct):\n    a: i64\n\n\n\
+             def keep(cat: Owned[Cat]) -> i64:\n    return len(cat.name)\n\n\n\
+             def box(k: i64) -> Pt:\n    return Pt(k)\n\n\n\
+             def risky(k: i64) -> Raises[i64, Bad]:\n    if k > 0:\n        \
+             raise Bad(f\"bad {{k}}\")\n    return k\n\n\n\
+             def walk() -> None:\n    cat = Cat(f\"first{{0}}\")\n    xs = [1, 2]\n    \
+             grid = [[1], [2]]\n    d: dict[i64, i64] = {{0: 0}}\n    try:\n        \
+             {statement}\n    except Bad as e:\n        print(cat.name)\n"
+        )
+    };
+    let mut wrong = Vec::new();
+    for statement in [
+        "xs[risky(1)] = keep(cat)",
+        "d[risky(1)] = keep(cat)",
+        "grid[risky(1)][0] = keep(cat)",
+        "box(risky(1)).a = keep(cat)",
+    ] {
+        let rendered = check_one(&program(statement));
+        if !rendered.contains("error: `cat` was moved") {
+            wrong.push(format!("{statement}:\n{rendered}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+    assert_eq!(check_one(&program("xs[risky(1)] = len(cat.name)")), "");
+}
