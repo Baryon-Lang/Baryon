@@ -143,6 +143,7 @@ mod optional_sorts;
 mod optional_stores;
 mod optional_text_comparisons;
 mod overflow;
+mod owned_arguments;
 mod ownership;
 mod parallel;
 mod parameter_copies;

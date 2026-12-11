@@ -1,0 +1,131 @@
+//! `Owned` arguments that move where they stand among a call's arguments, not when the call
+//! starts.
+//!
+//! Lowering computes every argument in source order and builds the temporary of an `Owned`
+//! argument, a conversion to a wider type or the branch a conditional takes, only once all of
+//! them are computed, so the argument moves when the call starts, as `pass` records (roadmap
+//! 1.9.403). One form is built where it stands: a conditional with a branch that runs
+//! something, `Cat(name) if fresh else cat`, since that branch must run in its place among
+//! the arguments, as Python runs it. Its variables move there: a later argument that fails
+//! hands its handler the moved value, and a later argument that uses one is refused.
+
+use super::Body;
+use super::exclusive::Passed;
+use database::Definition;
+use syntax::{NodeId, Role, SyntaxKind};
+use types::Mode;
+
+impl<'db> Body<'db> {
+    /// Records the moves of each argument in `passed` that moves where it stands, before the
+    /// arguments after it in the source: each later argument's calls that can fail are
+    /// recorded again with it moved, and a later use of one of its variables is reported.
+    /// Returns the positions of those arguments in `passed`, which `pass` does not move again.
+    pub(super) fn early_moves(&mut self, passed: &[Passed<'db>]) -> Vec<usize> {
+        let early: Vec<usize> = passed
+            .iter()
+            .enumerate()
+            .filter(|(_, argument)| {
+                argument.mode == Mode::Owned
+                    && self.moves(argument.ty)
+                    && self.built_where_it_stands(argument.node)
+            })
+            .map(|(index, _)| index)
+            .collect();
+        for &index in &early {
+            let first = &passed[index];
+            self.consume(first.node, first.ty);
+            let roots = self.branch_roots(first.node);
+            let start = self.tree.span(first.node).start();
+            for later in passed {
+                if self.tree.span(later.node).start() <= start {
+                    continue;
+                }
+                self.raise_again(later.node);
+                self.report_uses(later.node, &roots);
+            }
+        }
+        early
+    }
+
+    /// Whether lowering builds the `Owned` argument `node` where it stands: a conditional with
+    /// a branch that is not plain. Lowering's `owned_argument` defers a conditional whose
+    /// branches are both plain; every branch plain here is plain there too.
+    fn built_where_it_stands(&self, node: NodeId) -> bool {
+        if self.tree.kind(node) != SyntaxKind::Conditional {
+            return false;
+        }
+        ![Role::Value, Role::Else].into_iter().all(|role| {
+            self.tree
+                .child(node, role)
+                .is_some_and(|branch| self.plain_branch(branch))
+        })
+    }
+
+    /// Whether `node` reads a value and runs nothing: a name, a field of one, or a literal.
+    fn plain_branch(&self, node: NodeId) -> bool {
+        match self.tree.kind(node) {
+            SyntaxKind::Name => true,
+            SyntaxKind::Attribute => self
+                .tree
+                .child(node, Role::Value)
+                .is_some_and(|value| self.plain_branch(value)),
+            kind => matches!(
+                kind,
+                SyntaxKind::Integer
+                    | SyntaxKind::Float
+                    | SyntaxKind::Imaginary
+                    | SyntaxKind::True
+                    | SyntaxKind::False
+                    | SyntaxKind::None
+                    | SyntaxKind::StringLiteral
+            ),
+        }
+    }
+
+    /// The variables the branches of the conditional `node` name, through any field.
+    fn branch_roots(&self, node: NodeId) -> Vec<NodeId> {
+        let mut roots = Vec::new();
+        for mut branch in self.branches(node) {
+            while self.tree.kind(branch) == SyntaxKind::Attribute {
+                let Some(value) = self.tree.child(branch, Role::Value) else {
+                    break;
+                };
+                branch = value;
+            }
+            if self.tree.kind(branch) == SyntaxKind::Name
+                && let Some(&Definition::Local(binding)) = self.lowerer.definition(branch)
+            {
+                roots.push(binding);
+            }
+        }
+        roots
+    }
+
+    /// Reports each use inside `node` of a variable among `roots`, which an earlier argument
+    /// of the same call moved.
+    fn report_uses(&mut self, node: NodeId, roots: &[NodeId]) {
+        let mut stack = vec![node];
+        while let Some(node) = stack.pop() {
+            if self.tree.kind(node) == SyntaxKind::Name
+                && let Some(&Definition::Local(binding)) = self.lowerer.definition(node)
+                && roots.contains(&binding)
+            {
+                let name = self.tree.text(node, self.text).to_owned();
+                let message = format!(
+                    "`{name}` is moved by an earlier argument of this call, so this one cannot \
+                     use it"
+                );
+                self.lowerer.error(
+                    node,
+                    &message,
+                    "used after the earlier argument",
+                    Some(
+                        "a conditional with a branch that calls something moves its value where \
+                         it stands; compute this argument before the call",
+                    ),
+                );
+            }
+            stack.extend(self.tree.children(node));
+        }
+    }
+}

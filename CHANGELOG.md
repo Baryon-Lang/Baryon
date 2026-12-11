@@ -16,6 +16,14 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a memory-unsafe read in an error handler: in `xs[risky(k)] = keep(cat)` the value runs
   first, as in Python, so when the index or key fails `cat` is already moved; the checker took
   the place first and let the handler read `cat` (roadmap 1.9.402).
+- Fixed: an `Owned` argument converted to a wider type, `Cat` into `Cat | None`, or chosen by a
+  conditional moved where it stood among the arguments: a later argument that failed freed the
+  caller's variable, and one that changed it changed a value the call no longer held. It now
+  moves when the call starts, as in Python; constructors compute keyword fields in written
+  order (roadmap 1.9.403).
+- Fixed: a call in an index on the way to a field or another index, `hs[shrink(hs)].count`, was
+  missed by the one-statement rule, so a use of the same list beside it could read freed memory
+  (roadmap 1.9.404).
 - Fixed: `len` of a number, `bool`, `None`, struct, enum member or function is a `check` error,
   "has no length", where `build` said it was not handled yet; `case PS() as w:` with
   `PS = Pair[str]` gives `w` the type `Pair[str]` (roadmap 1.9.393 and 1.9.394).
