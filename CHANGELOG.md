@@ -32,6 +32,14 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   by the one-statement rule, so `acc.items[2] = acc(7)` wrote freed memory; the rule now takes
   every place the checker records as changed or moved, and `n.kids = [n]` is refused (roadmap
   1.9.415).
+- Fixed: `special` results the eighth pre-tag re-scan found: `eval_gegenbauer` near ±1 at an
+  α from −0.5 to 0, up to 1e17 times off at degree 2,000; `hyperu` NaN or 1e-4 off at a tiny x
+  with b just above 1, and up to 100% off at a tiny a with a whole b; `hyp2f1` 0 or digits lost
+  at a tiny c, and +∞ for −∞ at x = 1; `betainc` and `betaincc` 2e-16 over a shape below 1e-8
+  off, negative at 1e-15; `hyp1f1` up to 1e88 times off at a whole a with b below 0, and
+  1.3e-9 off below x = −40 where its large-x lead is subnormal; `hyperu` 1 for 3.5e54 at a tiny
+  a with a large whole b (roadmap 1.9.405 to 1.9.410, 1.9.412 and 1.9.416). The ranges page
+  states the figures the re-scan measured past its own (roadmap 1.9.411).
 - Fixed: `len` of a number, `bool`, `None`, struct, enum member or function is a `check` error,
   "has no length", where `build` said it was not handled yet; `case PS() as w:` with
   `PS = Pair[str]` gives `w` the type `Pair[str]` (roadmap 1.9.393 and 1.9.394).

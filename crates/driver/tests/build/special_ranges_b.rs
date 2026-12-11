@@ -309,3 +309,59 @@ fn classes_the_seventh_rescan_found() -> io::Result<()> {
         ],
     )
 }
+
+/// One corner for each class of finding the eighth pre-tag re-scan made (roadmap 1.9.405 to
+/// 1.9.410), at the end of the range where the class lives: `eval_gegenbauer` at the top
+/// degree, an α below 0 and x near 1, `hyp1f1` at a = −150 with b below 0 and x = 1,000,
+/// `hyperu` at the least x with b just above 1 and at a = 150, and `betainc` at a shape of
+/// 1e-300 with the other far larger. Then the figures the ranges page states for it (1.9.411):
+/// `betaln` from −18 to −80 at 200 ULP, `hyp1f1` at a whole a of −2,000 and a small x, and
+/// `spherical_yn` at −∞ within a factor of 30 of the largest `f64`.
+#[test]
+fn classes_the_eighth_rescan_found() -> io::Result<()> {
+    corners_hold(
+        "special-ranges-rescan8",
+        &[
+            (
+                "eval_gegenbauer(2000, -0.25, 0.9992)",
+                -4.474_469_553_830_208e-6,
+                3.6e-12,
+            ),
+            (
+                "hyp1f1(-150.0, -150.5, 1000.0)",
+                1.611_482_855_132_088_6e186,
+                1.4e-14,
+            ),
+            (
+                "hyperu(0.05, 1.000001, 1e-300)",
+                36.484_544_069_425_984,
+                1.1e-13,
+            ),
+            (
+                "hyperu(150.0, 1.5, 1e-300)",
+                4.653_425_704_671_473e-111,
+                1.1e-13,
+            ),
+            (
+                "betainc(500.0, 1e-300, 0.99)",
+                1.121_470_139_831_429_7e-303,
+                1e-12,
+            ),
+            (
+                "betaln(-55.37489179235297, 0.09218970346140842)",
+                1.792_151_202_224_694_3,
+                2.5e-14,
+            ),
+            (
+                "hyp1f1(-2000.0, 0.5, 0.01)",
+                -0.891_465_005_385_191_1,
+                1e-11,
+            ),
+            (
+                "spherical_yn(1617, 817.7642548053956)",
+                f64::NEG_INFINITY,
+                0.0,
+            ),
+        ],
+    )
+}

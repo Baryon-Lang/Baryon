@@ -174,8 +174,15 @@ def _below(a: f64, b: f64, y: f64) -> f64:
         return nan
     total = _expansion(b - a, b, y)
     lead = _ratio(b - a, a, b)
-    if isnan(total) or isnan(lead) or isinf(lead) or lead == 0.0:
+    if isnan(total) or isnan(lead):
         return nan
+    if fabs(lead) < 1.0e-290 or isinf(lead):
+        # Γ(b)/Γ(b − a) can leave the `f64` range, or keep few digits as a subnormal number,
+        # where its product with y⁻ᵃ does not: 1.3e-9 off at `hyp1f1(-136.0, 142.76, -80.0)`,
+        # whose lead is 1.5e-315 (roadmap 1.9.412). Each half of a is taken with its own lead.
+        half = 0.5 * a
+        first = _ratio(b - a, half, b - half) * pow(y, -half)
+        return first * _ratio(b - half, half, b) * pow(y, -half) * total
     return lead * pow(y, -a) * total
 
 
@@ -247,12 +254,12 @@ def _down_b(a: f64, b: f64, x: f64) -> tuple[f64, int]:
 
 
 def _degree(a: f64, b: f64, x: f64) -> tuple[f64, int]:
-    """M(a, b, x) for a whole a below 0, b above 0 and x above 0, as an `f64` and the power of 2
-    it is carried under: a polynomial of degree −a, n!/(b)ₙ times the Laguerre polynomial
-    Lₙ^(b−1)(x), by the recurrence in a going down from M(0) = 1 and M(−1) = 1 − x/b, which is
-    Laguerre's recurrence in the degree. `_down_b` lost the value past the polynomial's last
-    zero, where M stops oscillating in b: 1e94 times off at `hyp1f1(-96.0, 5.5, 524.65)`
-    (roadmap 1.9.396)."""
+    """M(a, b, x) for a whole a below 0, b above 0 or not whole with x past −b, as an `f64`
+    and the power of 2 it is carried under: a polynomial of degree −a, n!/(b)ₙ times the
+    Laguerre polynomial Lₙ^(b−1)(x), by the recurrence in a going down from M(0) = 1 and
+    M(−1) = 1 − x/b, which is Laguerre's recurrence in the degree. `_down_b` lost the value
+    past the polynomial's last zero, where M stops oscillating in b: 1e94 times off at
+    `hyp1f1(-96.0, 5.5, 524.65)` (roadmap 1.9.396)."""
     if -a > MOST_STEPS:
         return nan, 0
     high = 1.0
@@ -330,7 +337,10 @@ def _positive_parts(a: f64, b: f64, x: f64) -> tuple[f64, int]:
     if isinf(far) and x - b > MOST_STEPS:
         # Past 2²⁴ the reference gives NaN, as the recurrences below would.
         return nan, 0
-    if a < 0.0 and b > 0.0 and is_integer(a):
+    if a < 0.0 and is_integer(a) and (b > 0.0 or (x > -b and not is_integer(b))):
+        # For a negative b too, past x = −b: `_down_b` was up to 1e88 times off at
+        # `hyp1f1(-150.0, -30.5, 1000.0)`; nearer 0 a step's divisor k + b near 0 lost this
+        # recurrence the digits that `_down_b` keeps (roadmap 1.9.410).
         return _degree(a, b, x)
     if a < 0.0 and (b >= -x or b >= a):
         # Below both −x and a the recurrence in b is not stable: an error at the hump grows
