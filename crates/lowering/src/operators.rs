@@ -1,5 +1,6 @@
-//! Operators: arithmetic, comparisons, chained comparisons, `is None` and the conditional
-//! expression, each computed into a place; `and` and `or` are in the `boolean_chains` module.
+//! Operators: arithmetic, comparisons, chained comparisons and `is None`, each computed into a
+//! place; `and` and `or` are in the `boolean_chains` module, the conditional expression in
+//! `conditionals`.
 
 use crate::builder::Builder;
 use mir::{
@@ -433,35 +434,6 @@ impl<'db> Builder<'db> {
             Rvalue::Unary(UnaryOperator::Not, Operand::Copy(Place::from(present))),
             node,
         );
-    }
-
-    /// `value if condition else other`, into `place` of type `to`.
-    pub(crate) fn conditional(&mut self, place: Place, to: Type<'db>, node: NodeId) {
-        let (Some(value), Some(condition), Some(other)) = (
-            self.tree.child(node, Role::Value),
-            self.tree.child(node, Role::Condition),
-            self.tree.child(node, Role::Else),
-        ) else {
-            return;
-        };
-        let condition = self.operand(condition);
-        let (then, otherwise) = (self.new_block(), self.new_block());
-        self.terminate(
-            TerminatorKind::Branch {
-                condition,
-                then,
-                otherwise,
-            },
-            node,
-        );
-        let mut join = None;
-        self.start(then);
-        self.write(place.clone(), to, value);
-        self.jump(&mut join, node);
-        self.start(otherwise);
-        self.write(place, to, other);
-        self.jump(&mut join, node);
-        self.join(join);
     }
 }
 

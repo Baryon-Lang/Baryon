@@ -81,7 +81,9 @@ impl<'db> Body<'db> {
                 }
             }
         }
-        for argument in passed {
+        // A conditional built where it stands moves there (`early_moves`).
+        let early = self.early_moves(passed);
+        for (index, argument) in passed.iter().enumerate() {
             match argument.mode {
                 Mode::InOut => {
                     // A narrowed variable stays narrowed: the exact-type rule
@@ -90,6 +92,7 @@ impl<'db> Body<'db> {
                     // (roadmap 1.9.337).
                     self.change(argument.node);
                 }
+                Mode::Owned if early.contains(&index) => {}
                 Mode::Owned => self.consume(argument.node, argument.ty),
                 Mode::Borrow => {}
             }

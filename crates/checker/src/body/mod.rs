@@ -44,6 +44,7 @@ mod collections;
 mod complex;
 mod conditionals;
 mod dicts;
+mod early_moves;
 mod elementwise;
 mod errors;
 mod exact_sums;

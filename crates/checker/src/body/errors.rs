@@ -311,7 +311,7 @@ impl<'db> Body<'db> {
         // Inside a `prange` body only a `try` inside the body counts: an error cannot leave a
         // parallel loop (the `parallel` module).
         let parallel = self.parallel.last().map(|parallel| parallel.handled);
-        self.raise_moves(parallel.unwrap_or(0)..usize::MAX, errors);
+        self.raise_here(errors);
         if let Some(raising) = &mut self.raising {
             raising.extend(errors.iter().copied());
         }
@@ -353,6 +353,33 @@ impl<'db> Body<'db> {
             );
             let label = format!("can fail with `{shown}`");
             self.lowerer.error(node, &message, &label, Some(&hint));
+        }
+    }
+
+    /// Records the error edge of a call or `raise` here that can fail with `errors`: what is
+    /// moved here goes with each enclosing `try` that handles one of them, and the ends of
+    /// the `with` blocks the error leaves run (`leave_blocks`). Inside a `prange` body only a
+    /// `try` inside the body counts.
+    fn raise_here(&mut self, errors: &[Type<'db>]) {
+        let start = self.parallel.last().map_or(0, |parallel| parallel.handled);
+        self.raise_moves(start..usize::MAX, errors);
+        self.leave_blocks(self.raised.len(), self.block_ends.len(), errors);
+    }
+
+    /// Records again, from here, the error edge of each call inside `node` that can fail,
+    /// which runs later than where it was checked: the place of an assignment, checked
+    /// before the value but run after it (roadmap 1.9.402).
+    pub(super) fn raise_again(&mut self, node: NodeId) {
+        let mut stack = vec![node];
+        let mut errors = Vec::new();
+        while let Some(node) = stack.pop() {
+            if let Some(found) = self.typed.errors.get(&Key(node)) {
+                errors.extend(found.iter().copied());
+            }
+            stack.extend(self.tree.children(node));
+        }
+        if !errors.is_empty() {
+            self.raise_here(&errors);
         }
     }
 

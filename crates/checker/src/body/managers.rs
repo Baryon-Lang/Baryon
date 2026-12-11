@@ -55,11 +55,25 @@ impl Held {
 }
 
 /// A `with` block whose end can fail: an `__exit__` that returns `Raises[None, E]`, or the
-/// close of a file. The end runs where the block falls through and at each `break`,
-/// `continue` or `return` that leaves it, and its error reaches only the `try` statements
-/// around the `with`, with what the block moved by then (roadmap 1.9.391). Before, the error
-/// was recorded at the `with` item, before the body, so a handler could read a value the body
-/// had moved or that `__exit__` had consumed.
+/// close of a file. Its error reaches only the `try` statements around the `with`, with what
+/// the block moved by then (roadmap 1.9.391). Before, the error was recorded at the `with`
+/// item, before the body, so a handler could read a value the body had moved or that
+/// `__exit__` had consumed.
+///
+/// The end runs on every way out of the block, and each records it:
+///
+/// - falling through, in `with_statement`;
+/// - `break` and `continue`, in `jump`, for the blocks inside the loop;
+/// - `return`, for every block;
+/// - an error raised inside the block that no `try` inside it handles, from a `raise`, a call,
+///   an inner block's failing end or an inner loop's next value, in `leave_blocks`, called by
+///   `propagate`, `fetch_raises` and `block_end_raises` (1.9.401);
+/// - a later item of the same `with` that fails to enter, through `propagate`, since each
+///   item's end joins the block as it enters (1.9.401).
+///
+/// A loop's next value is the other end that runs after its body, recorded by
+/// `fetch_raises`; `try` has no `finally` and `match` no end, so no other block runs code on
+/// the way out.
 pub(super) struct BlockEnd<'db> {
     /// How many `try` statements enclose the `with` statement.
     tries: usize,
@@ -85,7 +99,14 @@ impl<'db> Body<'db> {
         let held = self.held.len();
         let mut consumed = Vec::new();
         let mut ends = Vec::new();
+        // The block's end is known item by item: when an item fails, the items before it have
+        // entered, and their ends run on the way out (roadmap 1.9.401).
+        self.block_ends.push(BlockEnd {
+            tries: self.raised.len(),
+            errors: Vec::new(),
+        });
         for item in items {
+            self.block_end_so_far(statement, &ends);
             let (Some(value), target) = (
                 self.tree.child(item, Role::Value),
                 self.tree.child(item, Role::Target),
@@ -143,15 +164,7 @@ impl<'db> Body<'db> {
                 }
             }
         }
-        // A file's close, recorded at the statement by `with_file`.
-        if let Some(errors) = self.typed.errors.get(&Key(statement)) {
-            ends.extend(errors.iter().copied());
-        }
-        let tries = self.raised.len();
-        self.block_ends.push(BlockEnd {
-            tries,
-            errors: ends,
-        });
+        self.block_end_so_far(statement, &ends);
         let reachable = self.block(statement, Role::Body);
         if reachable {
             self.block_end_raises(self.block_ends.len() - 1);
@@ -378,21 +391,77 @@ impl<'db> Body<'db> {
         );
     }
 
+    /// Sets the errors the end of the innermost `with` block, `statement`, can fail with:
+    /// `exits`, those of the `__exit__` methods of its items so far, and the close of each
+    /// file among them, which `with_file` records at the statement.
+    fn block_end_so_far(&mut self, statement: NodeId, exits: &[Type<'db>]) {
+        let mut errors = exits.to_vec();
+        if let Some(closes) = self.typed.errors.get(&Key(statement)) {
+            errors.extend(closes.iter().copied());
+        }
+        if let Some(end) = self.block_ends.last_mut() {
+            end.errors = errors;
+        }
+    }
+
     /// Records the error edge of the end of each `with` block from the `depth`th innermost
     /// outward, as falling through, `break`, `continue` or `return` leaves it: what is moved
     /// here goes with each `try` around that block that handles its end's errors, and the
     /// names held by the blocks left get their end marks (`raise_moves`).
     pub(super) fn block_end_raises(&mut self, depth: usize) {
         let start = self.parallel.last().map_or(0, |parallel| parallel.handled);
-        let ends: Vec<(usize, Vec<Type<'db>>)> = self
+        let ends: Vec<(usize, usize, Vec<Type<'db>>)> = self
             .block_ends
             .iter()
+            .enumerate()
             .skip(depth)
-            .filter(|end| !end.errors.is_empty())
-            .map(|end| (end.tries, end.errors.clone()))
+            .filter(|(_, end)| !end.errors.is_empty())
+            .map(|(index, end)| (index, end.tries, end.errors.clone()))
             .collect();
-        for (tries, errors) in ends {
+        for (index, tries, errors) in ends {
             self.raise_moves(start..tries.max(start), &errors);
+            // A failing end leaves the blocks around this one too, running their ends.
+            self.leave_blocks(tries, index, &errors);
+        }
+    }
+
+    /// Records the ends of the `with` blocks an error leaves: `errors`, raised inside the
+    /// first `blocks` blocks of `block_ends` with `from` `try` statements around it, leaves
+    /// each such block that no `try` between it and the error handles, and that block's end
+    /// runs on the way out. When the end can fail, its error replaces the first, so it goes
+    /// with each `try` around the block that handles it with what is moved here, and it
+    /// leaves the blocks further out in turn (roadmap 1.9.401). Before, only falling through,
+    /// `break`, `continue` and `return` ran a block's end, so a handler for the end's error
+    /// could read a value moved before the first error.
+    pub(super) fn leave_blocks(&mut self, from: usize, blocks: usize, errors: &[Type<'db>]) {
+        let start = self.parallel.last().map_or(0, |parallel| parallel.handled);
+        let mut flying: Vec<(Type<'db>, usize)> =
+            errors.iter().map(|&error| (error, from)).collect();
+        for index in (0..blocks.min(self.block_ends.len())).rev() {
+            let (tries, ends) = {
+                let end = &self.block_ends[index];
+                (end.tries, end.errors.clone())
+            };
+            // An error cannot leave a parallel loop's body, so a block around it is never
+            // left by one (reported in `propagate`).
+            if tries < start {
+                break;
+            }
+            if ends.is_empty() {
+                continue;
+            }
+            let leaves = flying.iter().any(|&(error, origin)| {
+                !self
+                    .handled
+                    .get(tries..origin)
+                    .unwrap_or_default()
+                    .iter()
+                    .any(|frame| frame.contains(&error))
+            });
+            if leaves {
+                self.raise_moves(start..tries, &ends);
+                flying.extend(ends.into_iter().map(|error| (error, tries)));
+            }
         }
     }
 }
