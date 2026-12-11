@@ -469,9 +469,9 @@ def hyp2f1(a: f64, b: f64, c: f64, x: f64) -> f64:
     polynomial: there this gives its value, and elsewhere NaN, where `SciPy` gives ∞. At x = 1
     it is Γ(c)Γ(c − a − b)/(Γ(c − a)Γ(c − b)) where c − a − b is above 0, and otherwise ∞ with
     the sign of Γ(c)Γ(a + b − c)/(Γ(a)Γ(b)), as `SciPy` gives (roadmap 1.9.408). A c of 0 or
-    a negative whole number is a pole, ∞, unless a or b ends the series first. An infinite c gives 1 and an infinite a or b NaN. At x = ±∞ a polynomial
-    gives ∞ with its sign, and the function 0 at −∞ for a and b above 0, where `SciPy` gives
-    NaN; otherwise NaN.
+    a negative whole number is a pole, ∞, unless a or b ends the series first. An infinite c
+    gives 1 and an infinite a or b NaN. At x = ±∞ a polynomial gives ∞ with its sign, and the
+    function 0 at −∞ for a and b above 0, where `SciPy` gives NaN; otherwise NaN.
 
     ```python
     from special import hyp2f1

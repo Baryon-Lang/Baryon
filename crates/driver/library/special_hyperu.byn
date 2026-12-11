@@ -363,7 +363,9 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
     if x == 0.0 or isinf(x):
         return _edge(a, b, x)
     mirror = a - b + 1.0
-    whole_mirror = mirror <= 0.0 and is_integer(mirror)
+    # Whole only if exact: a − b + 1 rounded a tiny a away, and the polynomial of a = 0 gave 1
+    # where `hyperu(1.85e-15, 137.0, 17.42)` is 3.5e54 (roadmap 1.9.416).
+    whole_mirror = mirror <= 0.0 and is_integer(mirror) and mirror + b - 1.0 == a
     if b <= 0.0 and x * (1.0 + fabs(a)) * (1.0 + fabs(b)) < 1.0e-20 and fabs(b) <= MOST_STEPS:
         # For b ≤ 0, U = Γ(1 − b)/Γ(a − b + 1) (1 + O(ax)) + O(x^(1−b) log x), its value at 0
         # to the last digit this near 0: the forms below are x^(1−b) times a U past the `f64`

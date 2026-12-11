@@ -1,9 +1,9 @@
 //! `special` at the eighth pre-tag re-scan's findings (roadmap 1.9.405 to 1.9.410, and 1.9.412
-//! from its sweep of their neighbours): `eval_gegenbauer` near ±1 at an α just below 0,
-//! `hyperu` at a tiny x and at a tiny a with b whole, `hyp2f1` at a tiny c and at x = 1,
-//! `betainc` at a tiny shape, and `hyp1f1` at a whole a below 0 with b below 0 or with a
-//! subnormal large-x lead. Each true value is mpmath's at 60 digits or more; each test fails
-//! without its fix.
+//! and 1.9.416 from its sweep of their neighbours): `eval_gegenbauer` near ±1 at an α just
+//! below 0, `hyperu` at a tiny x, at a tiny a with b whole and at a tiny a with a large whole b,
+//! `hyp2f1` at a tiny c and at x = 1, `betainc` at a tiny shape, and `hyp1f1` at a whole a
+//! below 0 with b below 0 or with a subnormal large-x lead. Each true value is mpmath's at 60
+//! digits or more; each test fails without its fix.
 
 use super::special_sweep::matches;
 use std::io;
@@ -196,6 +196,30 @@ def main():
         &[
             (3.334_388_778_047_518_6e23, 1.4e-14),
             (5.952_811_031_398_637e13, 1.4e-14),
+        ],
+    )
+}
+
+/// `hyperu` at a tiny a with a large whole b (roadmap 1.9.416, issue #1171, found by the
+/// sweep of this pass's fixes): a − b + 1 rounded the tiny a away and looked like a whole
+/// number, so the polynomial of a = 0 gave 1 where the value is 3.5e54. The polynomial now
+/// needs a − b + 1 to be whole exactly.
+#[test]
+fn hyperu_where_a_minus_b_plus_one_only_rounds_to_whole() -> io::Result<()> {
+    let program = "\
+from special import hyperu
+
+
+def main():
+    print(hyperu(1.8485669806866976e-15, 137.0, 17.41716666963463))
+    print(hyperu(1e-10, 50.0, 3.0))
+";
+    matches(
+        "special-rescan8-hyperu-mirror",
+        program,
+        &[
+            (3.531_534_176_373_363e54, 1.1e-13),
+            (1.111_528_992_017_156e29, 1.1e-13),
         ],
     )
 }
