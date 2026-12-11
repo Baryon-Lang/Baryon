@@ -373,3 +373,13 @@ def odd_hermite_near_zero(n: int, x: f64, c: f64) -> f64:
             shift += 1
     lifted = times_power_of_two(x, 600)
     return times_power_of_two(c * n * even * lifted, 600 * (shift - 1))
+
+
+def scaled_pair(previous: f64, current: f64) -> tuple[f64, f64, int]:
+    """The last two values of a three-term recurrence of `special_orthogonal`, both times
+    2⁻⁶⁰⁰ and 1 to count it where either is past 1e150, so that the recurrence never reaches
+    ∞ − ∞ where its value only leaves the `f64` range (roadmap 1.9.349, 1.9.350); else as
+    they are and 0."""
+    if abs(current) > 1.0e150 or abs(previous) > 1.0e150:
+        return previous * TWO_TO_MINUS_600, current * TWO_TO_MINUS_600, 1
+    return previous, current, 0

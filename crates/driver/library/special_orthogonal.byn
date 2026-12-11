@@ -16,7 +16,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import cos, fabs, fmod, inf, isfinite, isinf, isnan, nan, pi, sin, sqrt
 from special_common import HERMITE_FIRST_TERM, TWO_TO_600, TWO_TO_MINUS_600
-from special_common import odd_hermite_near_zero, times_power_of_two
+from special_common import odd_hermite_near_zero, scaled_pair, times_power_of_two
 
 
 MOST_DEGREE: Final = 1000000000  # 1e9: past this degree the recurrences give NaN
@@ -52,7 +52,7 @@ def eval_legendre(n: int, x: f64) -> f64:
             # Past ±1, beyond every zero, the value has overflowed with the sign of xⁿ; the
             # recurrence would go on to ∞ − ∞ (roadmap 1.9.242).
             return _infinite(n, x)
-        previous, current, up = _scaled_pair(current, following)
+        previous, current, up = scaled_pair(current, following)
         shift += up
     return times_power_of_two(current, 600 * shift)
 
@@ -92,7 +92,7 @@ def eval_chebyt(n: int, x: f64) -> f64:
             # Past its zeros Tₙ has the sign of its leading term 2ⁿ⁻¹xⁿ; the next step would
             # subtract two infinities (roadmap 1.9.270). An infinite x still gives NaN, as SciPy.
             return _leading_sign(n, x) * inf
-        previous, current, up = _scaled_pair(current, following)
+        previous, current, up = scaled_pair(current, following)
         shift += up
     return times_power_of_two(current, 600 * shift)
 
@@ -125,7 +125,7 @@ def eval_chebyu(n: int, x: f64) -> f64:
             # As in `eval_chebyt`: past its zeros Uₙ has the sign of 2ⁿxⁿ and only grows with
             # the degree, and the next step would subtract two infinities (roadmap 1.9.293).
             return _leading_sign(n, x) * inf
-        previous, current, up = _scaled_pair(current, following)
+        previous, current, up = scaled_pair(current, following)
         shift += up
     return times_power_of_two(current, 600 * shift)
 
@@ -154,7 +154,7 @@ def eval_hermite(n: int, x: f64) -> f64:
         if isinf(following) and x * x > 2.0 * n + 2.0:
             # Past its zeros, all below √(2n + 1), as in `eval_chebyt` (roadmap 1.9.270).
             return _leading_sign(n, x) * inf
-        previous, current, up = _scaled_pair(current, following)
+        previous, current, up = scaled_pair(current, following)
         shift += up
     return times_power_of_two(current, 600 * shift)
 
@@ -190,7 +190,7 @@ def eval_hermitenorm(n: int, x: f64) -> f64:
         if isinf(following) and x * x > 4.0 * n + 2.0:
             # Past its zeros, all below √(4n + 2), as in `eval_hermite` (roadmap 1.9.293).
             return _leading_sign(n, x) * inf
-        previous, current, up = _scaled_pair(current, following)
+        previous, current, up = scaled_pair(current, following)
         shift += up
     return times_power_of_two(current, 600 * shift)
 
@@ -229,7 +229,7 @@ def eval_genlaguerre(n: int, alpha: f64, x: f64) -> f64:
             # Outside its zeros, all in (0, 4n + 2α + 2), the value has overflowed with the
             # sign of (−x)ⁿ, the leading term's (roadmap 1.9.242).
             return _infinite(n, -x)
-        step, current, up = _scaled_pair(step, following)
+        step, current, up = scaled_pair(step, following)
         shift += up
     return times_power_of_two(current, 600 * shift)
 
@@ -281,7 +281,7 @@ def eval_jacobi(n: int, alpha: f64, beta: f64, x: f64) -> f64:
             following = slope / scale * current - back / scale * previous
             if not isfinite(following) and abs(x) > 1.0 and ab + 1.0 > 0.0:
                 return _infinite(n, x)
-        previous, current, up = _scaled_pair(current, following)
+        previous, current, up = scaled_pair(current, following)
         shift += up
     return times_power_of_two(current, 600 * shift)
 
@@ -291,8 +291,9 @@ def eval_gegenbauer(n: int, alpha: f64, x: f64) -> f64:
     [−1, 1], as `scipy.special.eval_gegenbauer` for a whole degree, by
     (k + 1) Cₖ₊₁ = 2(k + α) x Cₖ − (k + 2α − 1) Cₖ₋₁. At α = 0 every degree is 0, even
     degree 0, and a negative degree is 0, as SciPy gives. For a negative α near ±1, while
-    n (1 − |x|)/2 is at most 1, it sums the hypergeometric series instead, where the
-    recurrence cancels.
+    n (1 − |x|)/2 is at most 1, where the recurrence cancels, it sums the hypergeometric
+    series while n² (1 − |x|)/2 is at most 4 and takes (2α)ₙ/(α + ½)ₙ Pₙ^(α−½, α−½)(x)
+    beyond.
 
     ```python
     from special import eval_gegenbauer
@@ -324,7 +325,7 @@ def eval_gegenbauer(n: int, alpha: f64, x: f64) -> f64:
             # Past ±1, beyond every zero, the value has overflowed with the sign of xⁿ
             # (roadmap 1.9.242).
             return _infinite(n, x)
-        previous, current, up = _scaled_pair(current, following)
+        previous, current, up = scaled_pair(current, following)
         shift += up
     return times_power_of_two(current, 600 * shift)
 
@@ -333,9 +334,15 @@ def _gegenbauer_near_end(n: int, alpha: f64, x: f64) -> f64:
     """Cₙ^(α)(x) for a negative α near x = ±1, where the recurrence in `eval_gegenbauer`
     cancels away up to all its digits (roadmap 1.9.182): the terminating series
     Cₙ^(α)(x) = binom(n + 2α − 1, n) ₂F₁(−n, n + 2α; α + ½; z) in z = (1 − |x|)/2, with
-    Cₙ^(α)(−x) = (−1)ⁿ Cₙ^(α)(x). The caller uses it while n z is at most 1, where its
-    terms shrink fast enough to keep 1e-8 of the value or better; α + ½ is not 0 or a
-    negative whole number."""
+    Cₙ^(α)(−x) = (−1)ⁿ Cₙ^(α)(x), while n²z is at most 4, where its terms, which grow like
+    e^(2n√z), stay within e⁴ of the value; beyond, for α above −½, (2α)ₙ/(α + ½)ₙ
+    Pₙ^(α−½, α−½)(x), whose recurrence does not cancel there. The series up to n z = 1 was 1e17
+    times off at degree 2,000 (roadmap 1.9.405). α + ½ is not 0 or a negative whole number."""
+    if alpha > -0.5 and n * n * (1.0 - abs(x)) * 0.5 > 4.0:
+        ratio = 1.0
+        for i in range(n):
+            ratio *= (i + 2.0 * alpha) / (i + alpha + 0.5)
+        return ratio * eval_jacobi(n, alpha - 0.5, alpha - 0.5, x)
     sign = 1.0
     if x < 0.0 and n % 2 == 1:
         sign = -1.0
@@ -417,18 +424,9 @@ def _associated_legendre(m: int, degree: int, x: f64, ratio: bool) -> tuple[f64,
     current = (2.0 * m + 1.0) * x * previous
     for k in range(m + 1, degree):
         following = ((2.0 * k + 1.0) * x * current - (k + m) * previous) / (k - m + 1)
-        previous, current, up = _scaled_pair(current, following)
+        previous, current, up = scaled_pair(current, following)
         shift += up
     return current, 600 * shift
-
-
-def _scaled_pair(previous: f64, current: f64) -> tuple[f64, f64, int]:
-    """The last two values of a three-term recurrence, both times 2⁻⁶⁰⁰ and 1 to count it where
-    either is past 1e150, so that the recurrence never reaches ∞ − ∞ where its value only
-    leaves the `f64` range (roadmap 1.9.349, 1.9.350); else as they are and 0."""
-    if abs(current) > 1.0e150 or abs(previous) > 1.0e150:
-        return previous * TWO_TO_MINUS_600, current * TWO_TO_MINUS_600, 1
-    return previous, current, 0
 
 
 def sph_harm_y(n: int, m: int, theta: f64, phi: f64) -> complex128:
