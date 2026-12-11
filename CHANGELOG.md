@@ -9,10 +9,26 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `len` of a number, `bool`, `None`, struct, enum member or function is a `check` error,
+  "has no length", where `build` said it was not handled yet; `case PS() as w:` with
+  `PS = Pair[str]` gives `w` the type `Pair[str]` (roadmap 1.9.393 and 1.9.394).
 - Fixed: two memory-unsafe reads in an error handler: an error from the end of a `with` block,
   an `__exit__` that raises or a file's close, was checked as if it left before the block ran,
   and an error inside a loop, or from its next value, as if only the first pass had run, so the
   handler could read a value the body had moved or freed (roadmap 1.9.391 and 1.9.392).
+- Fixed: a `range` count or a file's line bound to a loop variable declared wider, such as
+  `i64 | None`, passed `check` and stopped at `build`; a `with` target declared wider is now a
+  clear "not built yet" error (roadmap 1.9.390).
+- Fixed: a chain of aliases in one file, `A1 = A0` and so on, is followed however long it is;
+  from 17 aliases a constructor, an `except` or a class pattern through it was refused as not a
+  class (roadmap 1.9.384).
+- Fixed: a capture that stores its value, such as a copy type, may take a name an earlier
+  `match` bound as a borrowing capture, where it was refused (roadmap 1.9.388).
+- Fixed: four `match` errors that named a borrow already over or advised code that does not
+  build: a capture's name reused after its `match` now names the limit, a capture used outside
+  its `case`; a missed instantiation of a generic struct advises `case _:`, not
+  `case Pair[str]():`; a capture of a union or an optional is not advised to `.copy()` (roadmap
+  1.9.384, 1.9.387 and 1.9.389).
 - Added: [Where the special functions are accurate](docs/reference/special-ranges.md), each
   `special` function's stated range of orders and arguments and what it gives outside, the
   0.4.0 gate for the module (roadmap 3.18.30).

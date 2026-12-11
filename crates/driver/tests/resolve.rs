@@ -382,3 +382,17 @@ fn aliases_in_a_circle_are_reported_once_each() {
         ]
     );
 }
+
+/// A chain of aliases in one file is followed however long it is, as Python does; before, a
+/// chain of 17 stayed an alias, so a constructor or an `except` through it was refused as not
+/// a class (roadmap 1.9.384).
+#[test]
+fn a_long_chain_of_aliases_stands_for_its_class() {
+    let mut program = String::from("class Point(Struct):\n    x: f64\n\n\nA0 = Point\n");
+    let links: String = (1..=20)
+        .map(|link| format!("A{link} = A{}\n", link - 1))
+        .collect();
+    program.push_str(&links);
+    program.push_str("\n\ndef main() -> None:\n    p = A20(1.5)\n    print(p.x)\n");
+    assert_eq!(check_one(&program), "");
+}

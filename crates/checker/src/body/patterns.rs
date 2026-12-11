@@ -41,7 +41,7 @@ impl<'db> Body<'db> {
         // so when it is false the later cases, and the path where none matches, start with
         // its moves (roadmap 1.9.115).
         let mut guarded = BTreeMap::new();
-        for case in cases {
+        for &case in &cases {
             self.state.clone_from(&entry);
             for (&binding, &site) in &guarded {
                 self.state.moved.entry(binding).or_insert(site);
@@ -90,6 +90,7 @@ impl<'db> Body<'db> {
             }
         }
         (self.subject, self.case) = outer;
+        self.end_captures(&cases);
         // A subject of unknown type has had its error; its cases count as covering it.
         let missing = (!relations::is_open(self.db, subject))
             .then(|| exhaustive::missing(&rows, &self.space(subject)))
@@ -125,6 +126,13 @@ impl<'db> Body<'db> {
                     self.show(subject)
                 ),
                 format!("add `case _:` at the end; {guards}"),
+            )
+        } else if example.contains('[') {
+            // A generic struct's instantiation, `Pair[str]()`, cannot be written as a pattern,
+            // and a pattern through its alias is not lowered on a union yet (roadmap 1.9.387).
+            (
+                format!("this `match` does not handle `{example}`"),
+                format!("add `case _:` for every value not matched yet; {guards}"),
             )
         } else {
             (
