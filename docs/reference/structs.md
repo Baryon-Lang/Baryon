@@ -321,7 +321,10 @@ member or a final `case _:`; the compiler names a member that is missing, so add
 enum points at every `match` that needs a new case. The same holds for `bool` (`True` and `False`),
 `T | None` (`None` and the values of `T`), [unions](#unions-of-structs) (each member), structs
 taken apart by class patterns, and tuples of these, taken apart item by item. A number
-or a string has too many values to list, so a `match` on one needs `case _:` or a capture. A `case`
+or a string has too many values to list, so a `match` on one needs `case _:` or a capture. So
+does a value of a [type parameter](generics.md), `T`, which may stand for any of them, wherever it
+sits in the subject: `match self.top:` on a `T | None` field needs `case None:` and a capture or
+`case _:` (roadmap 1.9.437). A `case`
 with an `if` guard may not match, so it does not count towards handling every value.
 
 ```python
