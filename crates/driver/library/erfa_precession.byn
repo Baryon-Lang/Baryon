@@ -1,0 +1,109 @@
+"""ERFA's IAU 2006 precession routines (roadmap 3.31.1): the Fukushima-Williams angles, the
+matrices they make, the mean obliquity, and the bias-precession-nutation matrix.
+
+The Fukushima-Williams angles `gamb`, `phib`, `psib` and `epsa` of `pfw06` give the frame bias
+and precession in one rotation, `fw2m`; adding the nutation in longitude to `psib` and in
+obliquity to `epsa` gives bias, precession and nutation together (`pnm06a`). Dates are TT,
+two-part Julian dates; angles are in radians.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+
+Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+The full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from erfa_common import DAS2R, DJ00, DJC, DJM0, DJM00, Mat3
+from erfa_nutation import nut06a
+from erfa_vector import cr, ir, rx, rxr, rz, tr
+
+
+def _centuries(date1: f64, date2: f64) -> f64:
+    """Julian centuries from J2000.0 to the two-part date, ERFA's `t`."""
+    return ((date1 - DJ00) + date2) / DJC
+
+
+def _polynomial(c0: f64, c1: f64, c2: f64, c3: f64, c4: f64, c5: f64, t: f64) -> f64:
+    """c0 + c1 t + ... + c5 t⁵, nested as ERFA nests its precession polynomials, so the result
+    has ERFA's bits."""
+    return c0 + (c1 + (c2 + (c3 + (c4 + c5 * t) * t) * t) * t) * t
+
+
+def obl06(date1: f64, date2: f64) -> f64:
+    """The mean obliquity of the ecliptic, IAU 2006 precession model, as `eraObl06`: the angle
+    between the ecliptic and the mean equator of date, in radians.
+
+    ```python
+    from erfa import obl06
+
+    print(obl06(2400000.5, 54388.0))  # 0.4090749229387258
+    ```
+    """
+    t = _centuries(date1, date2)
+    return (
+        _polynomial(84381.406, -46.836769, -0.0001831, 0.00200340, -0.000000576, -0.0000000434, t)
+        * DAS2R
+    )
+
+
+def obl80(date1: f64, date2: f64) -> f64:
+    """The mean obliquity of the ecliptic, IAU 1980 model, as `eraObl80`, in radians."""
+    t = _centuries(date1, date2)
+    return DAS2R * (84381.448 + (-46.8150 + (-0.00059 + (0.001813) * t) * t) * t)
+
+
+def pfw06(date1: f64, date2: f64) -> tuple[f64, f64, f64, f64]:
+    """The Fukushima-Williams precession angles, IAU 2006, as `eraPfw06`: `(gamb, phib, psib,
+    epsa)`, F-W angles γ̄, φ̄ and ψ̄ with frame bias, and the mean obliquity ε_A, in radians."""
+    t = _centuries(date1, date2)
+    gamb = (
+        _polynomial(-0.052928, 10.556378, 0.4932044, -0.00031238, -0.000002788, 0.0000000260, t)
+        * DAS2R
+    )
+    phib = (
+        _polynomial(84381.412819, -46.811016, 0.0511268, 0.00053289, -0.000000440, -0.0000000176, t)
+        * DAS2R
+    )
+    psib = (
+        _polynomial(-0.041775, 5038.481484, 1.5584175, -0.00018522, -0.000026452, -0.0000000148, t)
+        * DAS2R
+    )
+    return (gamb, phib, psib, obl06(date1, date2))
+
+
+def fw2m(gamb: f64, phib: f64, psi: f64, eps: f64) -> Mat3:
+    """The rotation matrix of four Fukushima-Williams angles, as `eraFw2m`: R_1(−ε) R_3(−ψ)
+    R_1(φ) R_3(γ)."""
+    return rx(-eps, rz(-psi, rx(phib, rz(gamb, ir()))))
+
+
+def pmat06(date1: f64, date2: f64) -> Mat3:
+    """The precession matrix with frame bias, GCRS to mean of date, IAU 2006, as `eraPmat06`."""
+    gamb, phib, psib, epsa = pfw06(date1, date2)
+    return fw2m(gamb, phib, psib, epsa)
+
+
+def bp06(date1: f64, date2: f64) -> tuple[Mat3, Mat3, Mat3]:
+    """The frame bias and precession matrices, IAU 2006, as `eraBp06`: `(rb, rp, rbp)`, the
+    frame bias (GCRS to mean J2000.0), the precession (mean J2000.0 to mean of date) and their
+    product (GCRS to mean of date)."""
+    gamb, phib, psib, epsa = pfw06(DJM0, DJM00)
+    rb = fw2m(gamb, phib, psib, epsa)
+    rbpw = pmat06(date1, date2)
+    rp = rxr(rbpw, tr(rb))
+    return (rb, rp, cr(rbpw))
+
+
+def pnm06a(date1: f64, date2: f64) -> Mat3:
+    """The bias-precession-nutation matrix, IAU 2006/2000A, as `eraPnm06a`: GCRS to the true
+    equator and equinox of date."""
+    gamb, phib, psib, epsa = pfw06(date1, date2)
+    dp, de = nut06a(date1, date2)
+    return fw2m(gamb, phib, psib + dp, epsa + de)
+
+
+def ecm06(date1: f64, date2: f64) -> Mat3:
+    """The ICRS to mean ecliptic of date rotation, IAU 2006, as `eraEcm06`: the precession
+    matrix followed by a rotation by the mean obliquity."""
+    ob = obl06(date1, date2)
+    bp = pmat06(date1, date2)
+    return rxr(rx(ob, ir()), bp)

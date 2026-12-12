@@ -1,0 +1,102 @@
+//! The engine of `AstroBaryon`'s `Time` (roadmap 4.2.2.2), built and run against `AstroPy` 8.0.2:
+//! two-part arithmetic, reading and writing ISO, ISOT, JD and MJD, and changing between every
+//! pair of time scales, each value `AstroPy`'s to the last bit where the maths library is glibc's,
+//! as where the values were recorded ([`super::erfa::passes_with`]).
+//!
+//! The engine is four files of the standard library, `<std>/astrobaryon_time_*.byn`, which no
+//! program can import until the public `Time` wraps them (decision 0084). So each test puts
+//! those same files into its package, where the program imports them as its own modules, as the
+//! cosmology core's tests do. `tests/fixtures/astrobaryon_time/record.py` wrote the programs;
+//! the `README.md` beside it says how.
+
+use super::erfa::passes_with;
+
+/// The engine's files, each the name a program imports it by and the text the library holds.
+const ENGINE: [(&str, &str); 4] = [
+    (
+        "astrobaryon_time_arithmetic.byn",
+        include_str!("../../library/astrobaryon_time_arithmetic.byn"),
+    ),
+    (
+        "astrobaryon_time_deltas.byn",
+        include_str!("../../library/astrobaryon_time_deltas.byn"),
+    ),
+    (
+        "astrobaryon_time_formats.byn",
+        include_str!("../../library/astrobaryon_time_formats.byn"),
+    ),
+    (
+        "astrobaryon_time_scales.byn",
+        include_str!("../../library/astrobaryon_time_scales.byn"),
+    ),
+];
+
+/// ISO and ISOT text, in the fast parser's fixed widths and the slow parser's looser ones, JD
+/// and MJD numbers, and `day_frac` with a factor, a divisor and ties, as `AstroPy` reads them;
+/// and text `AstroPy` refuses, with its messages.
+#[test]
+fn reading_dates_matches_astropy() {
+    let program = include_str!("../fixtures/astrobaryon_time/parsing.byn");
+    passes_with("astrobaryon-time-parsing", program, &ENGINE).unwrap();
+}
+
+/// ISO and ISOT text at every precision from 0 to 9, leap seconds included, and JD and MJD.
+#[test]
+fn writing_dates_matches_astropy() {
+    let program = include_str!("../fixtures/astrobaryon_time/printing.byn");
+    passes_with("astrobaryon-time-printing", program, &ENGINE).unwrap();
+}
+
+/// Every one of the 42 ordered pairs of the seven scales, at a random date and place, with a
+/// random UT1 − UTC.
+#[test]
+fn changing_scales_matches_astropy() {
+    let program = include_str!("../fixtures/astrobaryon_time/scales.byn");
+    passes_with("astrobaryon-time-scales", program, &ENGINE).unwrap();
+}
+
+/// Differences in days and seconds, `Time + TimeDelta` and `Time - TimeDelta` in every scale but
+/// UT1, across leap seconds, `Time - Time` between scales, and a difference's change of scale.
+#[test]
+fn time_differences_match_astropy() {
+    let program = include_str!("../fixtures/astrobaryon_time/deltas.byn");
+    passes_with("astrobaryon-time-deltas", program, &ENGINE).unwrap();
+}
+
+/// `convert_many`, which converts its dates in parallel, gives each date the bits `convert`
+/// gives it alone; and it refuses an array holding a date `erfa` refuses with the `ErfaError`
+/// `AstroPy` 8.0.2 raises for the same array, `Time(np.array([2451545.0, -1e9, -2e9]),
+/// format="jd", scale="utc").tai`.
+#[test]
+fn converting_many_dates_matches_one_at_a_time() {
+    let program = r#"from erfa import ErfaError, fairhead
+from astrobaryon_time_scales import convert, convert_many
+
+
+def main() -> Raises[None, ErfaError]:
+    n = 1000
+    jd1: Array[f64, 1] = Array.zeros(n)
+    jd2: Array[f64, 1] = Array.zeros(n)
+    dut1: Array[f64, 1] = Array.zeros(n)
+    for i in range(n):
+        jd1[i] = 2400000.5
+        jd2[i] = 40000.0 + 30.0 * i
+    tdb1, tdb2 = convert_many(jd1, jd2, "utc", "tdb", dut1, 1.0, 5000.0, 1000.0)
+    table = fairhead()
+    for i in range(n):
+        a, b = convert(table, jd1[i], jd2[i], "utc", "tdb", 0.0, 1.0, 5000.0, 1000.0)
+        if a != tdb1[i] or b != tdb2[i]:
+            print(f"date {i}: want {a} {b} got {tdb1[i]} {tdb2[i]}")
+    jd2[1] = -1e9
+    jd2[2] = -2e9
+    want = 'ERFA function "utctai" yielded 1 of "unacceptable date"'
+    try:
+        convert_many(jd1, jd2, "utc", "tai", dut1, 0.0, 0.0, 0.0)
+        print("no error")
+    except ErfaError as error:
+        if error.message != want:
+            print(f"want {want} got {error.message}")
+    print("done")
+"#;
+    passes_with("astrobaryon-time-many", program, &ENGINE).unwrap();
+}

@@ -1,0 +1,101 @@
+"""Time differences, for AstroBaryon's `TimeDelta` (roadmap 4.2.2.2): AstroPy 8's
+`TimeDeltaJD` and `TimeDeltaSec` formats, `Time + TimeDelta`, `Time - TimeDelta`, `Time - Time`
+and a difference's change of scale, step for step.
+
+A difference is two `f64`s of days, `d1 + d2`, as `day_frac` splits them. UTC has days of
+86,401 seconds, so AstroPy adds a difference to a UTC time in TAI and changes back, and takes
+the difference of two UTC times in TAI; this file does the same. A difference in TT, TAI or TCG
+counts the same seconds; one in TCG or TCB changes length to TT or TDB by the factors `ELG` and
+`ELB`.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from erfa import DAYSEC, ELB, ELG, ErfaError
+from astrobaryon_time_arithmetic import day_frac, day_frac_over, day_frac_times
+from astrobaryon_time_scales import convert
+
+
+def from_delta_jd(val1: f64, val2: f64) -> tuple[f64, f64]:
+    """The difference of `val1 + val2` days, as AstroPy's `TimeDelta(val1, val2, format="jd")`."""
+    return day_frac_over(val1, val2, 1.0)
+
+
+def from_sec(val1: f64, val2: f64) -> tuple[f64, f64]:
+    """The difference of `val1 + val2` seconds, as AstroPy's `TimeDelta(val1, val2,
+    format="sec")`: divided by 86,400 exactly."""
+    return day_frac_over(val1, val2, DAYSEC)
+
+
+def to_delta_jd(d1: f64, d2: f64) -> f64:
+    """A difference in days, as AstroPy's `TimeDelta.jd`."""
+    return d1 + d2
+
+
+def to_sec(d1: f64, d2: f64) -> f64:
+    """A difference in seconds, as AstroPy's `TimeDelta.sec`."""
+    return d1 * DAYSEC + d2 * DAYSEC
+
+
+def is_delta_scale(scale: str) -> bool:
+    """Whether a difference may be in `scale`: every scale but UTC, whose days differ in
+    length."""
+    return scale != "utc"
+
+
+def rescale(d1: f64, d2: f64, source: str, target: str) -> Raises[tuple[f64, f64], ValueError]:
+    """A difference in `source` as the same interval in `target`, as AstroPy's
+    `TimeDelta._set_scale`: TAI, TT and TCG to one another, and TDB and TCB to each other.
+    Raises `ValueError` for any other pair, such as TT and TDB, whose difference is not a
+    fixed rate."""
+    if source == target:
+        return (d1, d2)
+    pair = source + "-" + target
+    if pair == "tt-tai" or pair == "tai-tt":
+        return (d1, d2)
+    offset = 0.0
+    if pair == "tcg-tt" or pair == "tcg-tai":
+        offset = -ELG
+    elif pair == "tt-tcg" or pair == "tai-tcg":
+        offset = ELG / (1.0 - ELG)
+    elif pair == "tcb-tdb":
+        offset = -ELB
+    elif pair == "tdb-tcb":
+        offset = ELB / (1.0 - ELB)
+    else:
+        raise ValueError(f"Cannot convert a TimeDelta from {source} to {target}")
+    offset1, offset2 = day_frac_times(d1, d2, offset)
+    return (d1 + offset1, d2 + offset2)
+
+
+def shift(
+    table: Array[f64, 1], jd1: f64, jd2: f64, scale: str, d1: f64, d2: f64, sign: f64,
+    dut1: f64, elong: f64, u: f64, v: f64,
+) -> Raises[tuple[f64, f64], ErfaError]:
+    """The time `jd1 + jd2` in `scale` moved by the difference `d1 + d2` days, forward for a
+    `sign` of 1.0 and back for −1.0, as AstroPy's `Time + TimeDelta` and `Time - TimeDelta` with
+    a difference of no scale: a UTC time moves in TAI. `table` and the other arguments are
+    `convert`'s."""
+    a = jd1
+    b = jd2
+    if scale == "utc":
+        a, b = convert(table, jd1, jd2, "utc", "tai", dut1, elong, u, v)
+    a, b = day_frac(a + sign * d1, b + sign * d2)
+    if scale == "utc":
+        return convert(table, a, b, "tai", "utc", dut1, elong, u, v)
+    return (a, b)
+
+
+def difference(
+    table: Array[f64, 1], jd1: f64, jd2: f64, scale: str, other1: f64, other2: f64,
+    other_scale: str, dut1: f64, elong: f64, u: f64, v: f64,
+) -> Raises[tuple[f64, f64], ErfaError]:
+    """`Time - Time`, as AstroPy computes it: the difference in days between `jd1 + jd2` in
+    `scale` and `other1 + other2` in `other_scale`, taken in `scale`, or in TAI if `scale` is
+    UTC. `dut1` is UT1 − UTC for the other time, and `table` and the rest are `convert`'s."""
+    target = scale.copy() if is_delta_scale(scale) else "tai"
+    a, b = convert(table, jd1, jd2, scale, target, dut1, elong, u, v)
+    a, b = day_frac_over(a, b, 1.0)
+    c, d = convert(table, other1, other2, other_scale, target, dut1, elong, u, v)
+    return day_frac(a - c, b - d)
