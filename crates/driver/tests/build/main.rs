@@ -96,6 +96,7 @@ mod integer_edges;
 mod integrate;
 mod integrate_validation;
 mod interpolation;
+mod jpl_ephemeris;
 mod kernels;
 mod least_squares;
 mod linalg;

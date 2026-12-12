@@ -1,0 +1,67 @@
+"""JPL ephemeris files for AstroBaryon (roadmap 4.2.4.7), part two: array forms of
+`astrobaryon_ephemeris`'s functions, for a time series or an event list with a different time
+on every row. Each runs its times in a `prange` loop, on as many threads as the runtime's pool
+has, and gives each time exactly the bits the scalar function gives it, at any thread count:
+the times are independent, so nothing is reduced across them. The segments are found once
+before the loop, and every thread reads the kernel's coefficients, read-only.
+
+A function that can fail keeps the first failing index with a `min` reduction, then runs that
+time again after the loop, so it raises the same error a serial loop raises first, as the sky
+engine's array forms do.
+"""
+
+from astrobaryon_ephemeris import Kernel, OutOfRangeError, chain_posvel
+from astrobaryon_ephemeris import chain_segments, earth_pv_found
+
+NO_FAILURE: Final = 9223372036854775807  # the `min` reduction's start: no time failed
+
+
+def body_posvel_many(
+    kernel: Kernel, body: str, tdb1: Array[f64, 1], tdb2: Array[f64, 1],
+) -> Raises[Array[f64, 2], KeyError | OutOfRangeError | ValueError]:
+    """`body_posvel` at each TDB time `tdb1[i] + tdb2[i]`, in a `prange` loop: row `i` holds x,
+    y and z in km, then the velocity in km a day, with the bits the scalar function gives at
+    any thread count. A time that fails raises the error a serial loop raises first. Costs one
+    pass and one new array of 6 numbers a time."""
+    indices = chain_segments(kernel, body)
+    n = tdb1.shape[0]
+    out = Array.zeros((n, 6))
+    first = NO_FAILURE
+    for i in prange(n):
+        try:
+            pv = chain_posvel(kernel, indices, tdb1[i], tdb2[i])
+            for axis in range(3):
+                out[i, axis] = pv[0, axis]
+                out[i, axis + 3] = pv[1, axis]
+        except (OutOfRangeError, ValueError):
+            first = min(first, i)
+    if first != NO_FAILURE:
+        chain_posvel(kernel, indices, tdb1[first], tdb2[first])
+    return out
+
+
+def earth_pv_many(
+    kernel: Kernel, tdb1: Array[f64, 1], tdb2: Array[f64, 1],
+) -> Raises[tuple[Array[f64, 2], Array[f64, 2]], KeyError | OutOfRangeError | ValueError]:
+    """`earth_pv` at each TDB time `tdb1[i] + tdb2[i]`, in a `prange` loop: row `i` of the
+    first array is the barycentric position, au, then velocity, au a day, and of the second
+    the heliocentric position, au. Errors as `body_posvel_many`. Costs one pass and 9 numbers
+    a time."""
+    earth = chain_segments(kernel, "earth")
+    sun = chain_segments(kernel, "sun")
+    n = tdb1.shape[0]
+    barycentric = Array.zeros((n, 6))
+    heliocentric = Array.zeros((n, 3))
+    first = NO_FAILURE
+    for i in prange(n):
+        try:
+            pv, position = earth_pv_found(kernel, earth, sun, tdb1[i], tdb2[i])
+            for axis in range(3):
+                barycentric[i, axis] = pv[0, axis]
+                barycentric[i, axis + 3] = pv[1, axis]
+                heliocentric[i, axis] = position[axis]
+        except (OutOfRangeError, ValueError):
+            first = min(first, i)
+    if first != NO_FAILURE:
+        earth_pv_found(kernel, earth, sun, tdb1[first], tdb2[first])
+    return (barycentric, heliocentric)

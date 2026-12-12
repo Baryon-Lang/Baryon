@@ -210,6 +210,10 @@ can only come from three places.
   DE file is accurate to metres and is evaluated as a few Chebyshev polynomials, in place of
   `epv00`'s 40 µs series. AstroPy reads the same files through `jplephem`, so AstroBaryon can be
   validated bit for bit against AstroPy set to the same file.
+  Measured once the reader was built (row 4.2.4.7, release build, the 4-core container): the
+  Earth's values for ERFA from DE421 cost 1.2 µs a time on one core and 0.3 to 0.5 µs on 4,
+  where pyerfa's `epv00` costs 31 µs and AstroPy set to the same file 2.0 µs, and every value
+  has `jplephem`'s and AstroPy's bits.
 
 **By changing the rule**:
 
