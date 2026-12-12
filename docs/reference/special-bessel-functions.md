@@ -107,6 +107,11 @@ Three other methods take over where they are more accurate:
   power or 1/Γ leaves the range. Found beside an infinite Y, J came out as 0 · ∞. The spherical
   forms take their own first term xⁿ/(2n + 1)!! there, since √(π/(2x)) times a J that has
   underflowed is 0 where their value is not.
+- Where a recurrence passes the `f64` range on the way to a value inside it, the value is
+  carried under a power of 2. K at a large order is finite far past x = 745, where e⁻ˣ is 0:
+  `kv(2200.0, 1450.5618125954138)` is 18775.796840586, so e⁻ˣ is applied last, as a fraction
+  and a power of 2. I and J at a large order far above x fall below the smallest `f64` and
+  are 0.
 
 A negative order uses the reflection formulas J₋ᵥ = cos(vπ) Jᵥ − sin(vπ) Yᵥ,
 Y₋ᵥ = sin(vπ) Jᵥ + cos(vπ) Yᵥ, I₋ᵥ = Iᵥ + (2/π) sin(vπ) Kᵥ and K₋ᵥ = Kᵥ, with a cosine and sine

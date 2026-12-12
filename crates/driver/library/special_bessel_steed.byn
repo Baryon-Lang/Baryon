@@ -18,14 +18,16 @@ would take about x steps, `bessel_jy` uses Hankel's asymptotic expansion instead
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import cos, cosh, exp, fabs, inf, isinf, log, pi, pow, sin, sinh, sqrt
-from special_bessel_far import far_order_ik, far_order_jy, hankel_ik
-from special_common import EULER, MOST_STEPS, cospi, half_power, sinpi
+from math import cosh, exp, fabs, inf, isinf, log, pi, pow, sin, sinh, sqrt
+from special_bessel_far import far_order_ik, far_order_jy, hankel_ik, hankel_jy_slopes, hankel_up
+from special_common import EULER, MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, half_power
+from special_common import exp_minus, times_power_of_two
 from special_gamma import rgamma, rgamma_near_one
 
 _EPSILON: Final = 1.0e-16  # the relative size at which a continued fraction or series stops
 _TINY: Final = 1.0e-300  # stands in for 0 in a modified Lentz continued fraction
 _HUGE: Final = 1.0e250  # past it, the downward recurrence of J or I is scaled down
+_NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
 _STEPS: Final = 1000000  # a bound on the steps of CF1, which needs about x of them
 
 
@@ -50,11 +52,11 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
     CF1 takes about x + ν steps. J far above x underflows to 0 and Y overflows to −∞ as the true
     values do; once Y_ν is −∞, Y′_ν is ∞."""
     if x >= 30.0 and x > nu * nu / 4.0:
-        return _hankel(nu, x)
+        return hankel_jy_slopes(nu, x)
     if nu > MOST_STEPS:
         return far_order_jy(nu, x)
     if x >= 30.0 and x > nu:
-        return _hankel_up(nu, x)
+        return hankel_up(nu, x)
     whole = 0
     if x < 2.0:
         whole = int(nu + 0.5)
@@ -126,32 +128,45 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
     for level in range(1, whole + 1):
         following = (mu + level) * twice * y_next - y_mu
         if isinf(following) and level < whole:
-            return _ends(top_value, scale, drops), -inf, _ends(top_slope, scale, drops), inf
+            return _ends(top_value, scale, drops, 0), -inf, _ends(top_slope, scale, drops, 0), inf
         y_mu = y_next
         y_next = following
-    j = _ends(top_value, scale, drops)
-    j_slope = _ends(top_slope, scale, drops)
+    j = _ends(top_value, scale, drops, 0)
+    j_slope = _ends(top_slope, scale, drops, 0)
     if _series_fits(nu, x, False):
         j, j_slope = _series(nu, x, -1.0)
     return j, y_mu, j_slope, nu * inverse * y_mu - y_next
 
 
-def _ends(top: f64, scale: f64, drops: int) -> f64:
-    """`top` · `scale` / `_HUGE`^`drops`; dividing `top` per drop made it 0 (roadmap 1.9.272)."""
-    if drops == 0:
+def _ends(top: f64, scale: f64, drops: int, power: int) -> f64:
+    """`top` · `scale` · 2^`power` / `_HUGE`^`drops`. `top` is near 1e-300, so
+    `top` · `_HUGE` · `scale` fits; the divisions and the power of 2 then take turns, a division
+    while the value is above 1 and a step of the power while it is below, so nothing under- or
+    overflows before the result does. Dividing `top` per drop made it 0 (roadmap 1.9.272), and
+    dividing once per drop too few times made it 1e500 too large (1.9.285)."""
+    if drops == 0 and power == 0:
         return top * scale
     result = top * _HUGE * scale
-    for _ in range(drops - 1):
-        result /= _HUGE
+    divisions = drops + 1
+    while divisions > 0 or power != 0:
+        if divisions > 0 and (power <= 0 or fabs(result) > 1.0):
+            result /= _HUGE
+            divisions -= 1
+        else:
+            step = max(min(power, 600), -600)
+            result = times_power_of_two(result, step)
+            power -= step
     return result
 
 
-def _ends_i(top: f64, value: f64, i_mu: f64, drops: int) -> f64:
+def _ends_i(top: f64, value: f64, i_mu: f64, drops: int, power: int) -> f64:
     """`_ends` for I, from `top` / `value` while normal: I₆₃₆(190) was 0 for 1.5e-245."""
     ratio = top / value
-    if drops == 0 and fabs(ratio) >= 2.2250738585072014e-308:
-        return ratio * i_mu
-    return _ends(top, i_mu / value, drops)
+    if drops == 0 and fabs(ratio) >= _NORMAL:
+        product = ratio * i_mu
+        if power == 0 or fabs(product) >= _NORMAL:
+            return times_power_of_two(product, power)
+    return _ends(top, i_mu / value, drops, power)
 
 
 def _series_fits(nu: f64, x: f64, modified: bool) -> bool:
@@ -280,72 +295,6 @@ def _steed_jy(mu: f64, x: f64) -> tuple[f64, f64]:
     return p, q
 
 
-def _hankel(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
-    """J_ν, Y_ν, J′_ν and Y′_ν for x from 30 and above ν²/4, from `_hankel_jy` at ν and ν − 1
-    with J′_ν = J_{ν−1} − (ν/x) J_ν and the same for Y. Hankel's own expansions of the
-    derivatives (DLMF 10.17.9) have larger terms, and lose up to 1,000 ULP where these lose
-    100."""
-    j, y = _hankel_jy(nu, x)
-    j_below, y_below = _hankel_jy(nu - 1.0, x)
-    return j, y, j_below - nu / x * j, y_below - nu / x * y
-
-
-def _hankel_up(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
-    """J_ν, Y_ν, J′_ν and Y′_ν for x from 30 and above ν, below ν²/4: Hankel's expansion at
-    the order μ = ν − round(ν) and μ + 1, where it converges at once, then the recurrence
-    C_{k+1} = (2k/x) C_k − C_{k−1} up to ν, which is stable for both J and Y while the order
-    stays below x. CF1 would take about x steps here and lose up to 100,000 ULP at ν = 90."""
-    whole = int(nu + 0.5)
-    mu = nu - whole
-    j, y = _hankel_jy(mu, x)
-    j_next, y_next = _hankel_jy(mu + 1.0, x)
-    for level in range(whole):
-        factor = 2.0 * (mu + level + 1.0) / x
-        j_following = factor * j_next - j
-        y_following = factor * y_next - y
-        j = j_next
-        y = y_next
-        j_next = j_following
-        y_next = y_following
-    return j, y, nu / x * j - j_next, nu / x * y - y_next
-
-
-def _hankel_jy(nu: f64, x: f64) -> tuple[f64, f64]:
-    """J_ν and Y_ν by Hankel's expansion (DLMF 10.17.3), for x from 30 and above ν²/4, where
-    the terms of P and Q grow by at most a factor of 2 before they fall:
-    J = √(2/(πx)) (P cos χ − Q sin χ) and Y = √(2/(πx)) (P sin χ + Q cos χ), with
-    χ = x − (ν/2 + ¼)π. cos χ and sin χ are formed from cos x and sin x and from `cospi` and
-    `sinpi` of ν/2 + ¼, so χ is never rounded."""
-    mu = 4.0 * nu * nu
-    z = 8.0 * x
-    p = 1.0
-    q = 0.0
-    term = 1.0
-    for k in range(1, 80):
-        odd = 2.0 * k - 1.0
-        term *= (mu - odd * odd) / (k * z)
-        if k % 4 == 1:
-            q += term
-        elif k % 4 == 2:
-            p -= term
-        elif k % 4 == 3:
-            q -= term
-        else:
-            p += term
-        if fabs(term) <= 1.0e-18:
-            break
-    phase = nu / 2.0 + 0.25
-    cos_phase = cospi(phase)
-    sin_phase = sinpi(phase)
-    cosine = cos(x) * cos_phase + sin(x) * sin_phase
-    sine = sin(x) * cos_phase - cos(x) * sin_phase
-    scale = sqrt(2.0 / (pi * x))
-    if x > 1.0e300:
-        # πx overflows from about 5.7e307 (roadmap 1.9.242).
-        scale = sqrt(2.0 / pi) / sqrt(x)
-    return scale * (p * cosine - q * sine), scale * (p * sine + q * cosine)
-
-
 def bessel_ik(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
     """I_ν(x), K_ν(x), I′_ν(x) and K′_ν(x) for `nu` of 0 or more and `x` above 0, each times
     e⁻ˣ for I and eˣ for K when `scaled`, by Temme and Steed's method for the modified
@@ -396,6 +345,10 @@ def bessel_ik(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
             slope /= _HUGE
             drops += 1
     low_ratio = slope / value
+    # K is carried as an `f64` times 2^`power`: unscaled, e⁻ˣ alone underflows from x = 745,
+    # and the K recurrence can then pass the `f64` range on the way to a value inside it, so K
+    # and I were 0 or ∞ where they are ordinary numbers (roadmap 1.9.285, 1.9.292).
+    power = 0
     k_mu = 0.0
     k_next = 0.0
     if x < 2.0:
@@ -406,26 +359,29 @@ def bessel_ik(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
     else:
         k_mu, k_next = _steed_k(mu, x)
         if not scaled:
-            down = exp(-x / 2.0)
-            k_mu = k_mu * down * down
-            k_next = k_next * down * down
+            fraction, power = exp_minus(x)
+            k_mu *= fraction
+            k_next *= fraction
     k_slope = mu * inverse * k_mu - k_next
     i_mu = inverse / (low_ratio * k_mu - k_slope)
+    i_power = -power
     for level in range(1, whole + 1):
         following = (mu + level) * twice * k_next + k_mu
-        if isinf(following) and level < whole:
-            i = _ends_i(top_value, value, i_mu, drops)
-            return i, inf, _ends_i(top_slope, value, i_mu, drops), -inf
         k_mu = k_next
         k_next = following
-    i = _ends_i(top_value, value, i_mu, drops)
-    i_slope = _ends_i(top_slope, value, i_mu, drops)
+        if fabs(k_next) > TWO_TO_600:
+            k_mu *= TWO_TO_MINUS_600
+            k_next *= TWO_TO_MINUS_600
+            power += 600
+    i = _ends_i(top_value, value, i_mu, drops, i_power)
+    i_slope = _ends_i(top_slope, value, i_mu, drops, i_power)
     if _series_fits(nu, x, True):
         i, i_slope = _series(nu, x, 1.0)
         if scaled:
             i *= exp(-x)
             i_slope *= exp(-x)
-    return i, k_mu, i_slope, nu * inverse * k_mu - k_next
+    k_slope = nu * inverse * k_mu - k_next
+    return i, times_power_of_two(k_mu, power), i_slope, times_power_of_two(k_slope, power)
 
 
 def _temme_k(mu: f64, x: f64) -> tuple[f64, f64]:

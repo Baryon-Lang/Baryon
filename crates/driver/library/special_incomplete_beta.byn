@@ -12,6 +12,7 @@ from special_incomplete_gamma import gamma_parts, log1pmx, log_minus_linear
 
 
 _LOPSIDED: Final = 2.0e-3  # how far below the large shape `_large_shape` takes the small one
+_BGRAT_REACH: Final = 100.0  # the most the small shape squared over the large one may be there
 
 
 def _beta_prefix(a: f64, b: f64, x: f64, y: f64) -> f64:
@@ -157,7 +158,8 @@ def _bgrat(a: f64, b: f64, x: f64, logarithm: f64) -> f64:
     BGRAT (TOMS 708, equations 9 to 9.6), a series in the incomplete gamma function of
     u = −t log x, t = a + (b − 1)/2, Σ pₙ Jₙ times Γ(a + b)/(Γ(a) tᵇ), with
     J₀ = Q(b, u) / (uᵇ e⁻ᵘ / Γ(b)). Each Jₙ is carried times that factor, so a prefix that
-    underflows takes the terms with it. Its terms fall as t⁻²ⁿ."""
+    underflows takes the terms with it. Its terms fall as t⁻²ⁿ. NaN where they have not
+    fallen below 1e-17 of the sum after 29."""
     t = a + 0.5 * (b - 1.0)
     u = -t * logarithm
     # Γ(a + b)/(Γ(a) tᵇ) by Stirling's series, (a − ½) log1p(b/a) − b + b log1p((b + 1)/(2t))
@@ -189,8 +191,9 @@ def _bgrat(a: f64, b: f64, x: f64, logarithm: f64) -> f64:
         change = scale * p * carried
         total += change
         if abs(change) <= 1.0e-17 * abs(total):
-            break
-    return total
+            return total
+    # Not converged: the series is asymptotic in t/b², and gives no digits once b² passes t.
+    return nan
 
 
 def _positive_series(a: f64, b: f64, x: f64, y: f64) -> f64:
@@ -207,9 +210,10 @@ def _positive_series(a: f64, b: f64, x: f64, y: f64) -> f64:
 
 
 def _large_shape(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
-    """Iₓ(a, b) and its complement for `a` from 1e6 and `b` below 2e-3 a (roadmap 1.9.226 and
-    1.9.261; up to b = 10 at first, and from there to 1e4 the continued fraction of the mirrored
-    shapes cancelled in 1 − (a + b) y/(a + 1), 2e-11 to 0.2 off):
+    """Iₓ(a, b) and its complement for `a` from 1e6 and `b` below 2e-3 a, b² at most 100 a
+    (roadmap 1.9.226, 1.9.261 and 1.9.286; up to b = 10 at first, and from there to 1e4 the
+    continued fraction of the mirrored shapes cancelled in 1 − (a + b) y/(a + 1), 2e-11 to 0.2
+    off):
     with u = −(a + (b − 1)/2) log x, the value is near Q(b, u). Where u is past b, Iₓ is the
     smaller and comes from `_bgrat`; below, the complement I_y(b, a) is, and comes from the
     positive series in `y`. The continued fractions cancelled here: Iₓ(1, 1e16) at x near its
@@ -227,8 +231,10 @@ def _large_shape(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
 
 
 def _lopsided(large: f64, small: f64) -> bool:
-    """Whether `large` is past 1e6 and `small` so far below it that `_large_shape` holds."""
-    return large >= 1.0e6 and small < _LOPSIDED * large
+    """Whether `large` is past 1e6 and `small` so far below it that `_large_shape` holds: below
+    2e-3 of it, and with its square at most 100 times it, past which BGRAT's 29 terms lose
+    digits, 1e-9 at b²/a = 100 and all of them from 1e6 (roadmap 1.9.286)."""
+    return large >= 1.0e6 and small < _LOPSIDED * large and small * small <= _BGRAT_REACH * large
 
 
 def beta_parts(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
@@ -243,10 +249,13 @@ def beta_parts(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
     1 − Iₓ(a, b); the other value is 1 minus the one computed.
     """
     if _lopsided(a, b):
-        return _large_shape(a, b, x, y)
-    if _lopsided(b, a):
+        lower, upper = _large_shape(a, b, x, y)
+        if not isnan(lower):
+            return (lower, upper)
+    elif _lopsided(b, a):
         upper, lower = _large_shape(b, a, y, x)
-        return (lower, upper)
+        if not isnan(lower):
+            return (lower, upper)
     if a < 1.0 and x * max(b, 1.0) <= 0.7:
         return _beta_small_parts(a, b, x)
     if b < 1.0 and y * max(a, 1.0) <= 0.7:

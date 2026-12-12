@@ -189,14 +189,26 @@ def convert_many(
     elong: f64, u: f64, v: f64,
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ErfaError]:
     """`convert` for every date of `jd1` and `jd2`, with `dut1[i]` for date `i`, finding the
-    path and reading `dtdb`'s table once for them all; the arrays have one length."""
+    path and reading `dtdb`'s table once for them all; the arrays have one length.
+
+    The dates are converted under `prange`, on every core: each date is its own computation,
+    so the results have the same bits as a serial loop and as AstroPy, whatever the number of
+    threads. A date `erfa` refuses is found by a reduction to the lowest such index, then
+    converted again outside the loop, so the `ErfaError` raised is the one a serial loop would
+    raise first."""
     table = fairhead()
     codes = steps(source, target)
     n = len(jd1)
     out1: Array[f64, 1] = Array.zeros(n)
     out2: Array[f64, 1] = Array.zeros(n)
-    for i in range(n):
-        a, b = along(table, codes, jd1[i], jd2[i], dut1[i], elong, u, v)
-        out1[i] = a
-        out2[i] = b
+    first = n
+    for i in prange(n):
+        try:
+            a, b = along(table, codes, jd1[i], jd2[i], dut1[i], elong, u, v)
+            out1[i] = a
+            out2[i] = b
+        except ErfaError:
+            first = min(first, i)
+    if first < n:
+        along(table, codes, jd1[first], jd2[first], dut1[first], elong, u, v)
     return (out1, out2)

@@ -178,7 +178,9 @@ both are `None`, so `if code == 0:` needs no check and is `False` for a missing 
 is in none of them, so `code in [0, 1]` is `False` when `code` is `None`. In text, where Python
 raises, `x` still needs the check.
 
-A `T` or `None` goes wherever a `T | None` is expected, and so does a conditional expression whose
+A `T` or `None` goes wherever a `T | None` is expected. A list, dict or tuple written there is
+typed as a `T`, so `t: tuple[i64, f64] | None = (1, 2)` holds `(1, 2.0)` and
+`tags: list[str] | None = []` needs no other annotation. So does a conditional expression whose
 branches are one of each: `best: f64 | None = None if empty else total / count`, or the same as a
 return value or an argument. Without an expected type, the branches of a conditional must have one
 type, so `None if empty else total` on its own is an error; annotate the variable. A conditional of

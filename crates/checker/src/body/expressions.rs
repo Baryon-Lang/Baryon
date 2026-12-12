@@ -43,6 +43,7 @@ impl<'db> Body<'db> {
             SyntaxKind::Compare => self.compare(node),
             SyntaxKind::Conditional => self.conditional(node, expected),
             SyntaxKind::Tuple => {
+                let expected = self.inside_optional(expected);
                 let expected_items = match expected.map(|ty| ty.kind(self.db)) {
                     Some(TypeKind::Tuple(items)) => items.clone(),
                     _ => Vec::new(),
@@ -61,13 +62,15 @@ impl<'db> Body<'db> {
                     .collect();
                 Type::new(self.db, TypeKind::Tuple(items))
             }
-            SyntaxKind::List => self.list(node, expected),
-            SyntaxKind::Dictionary => self.dictionary(node, expected),
+            SyntaxKind::List => self.list(node, self.inside_optional(expected)),
+            SyntaxKind::Dictionary => self.dictionary(node, self.inside_optional(expected)),
             SyntaxKind::ListComprehension => {
                 let item = self.list_comprehension(node);
                 Type::new(self.db, TypeKind::List(item))
             }
-            SyntaxKind::DictionaryComprehension => self.dict_comprehension(node, expected),
+            SyntaxKind::DictionaryComprehension => {
+                self.dict_comprehension(node, self.inside_optional(expected))
+            }
             _ => {
                 // Constructs a later slice types, or the syntax check rejects: their parts are
                 // still checked.
@@ -87,6 +90,17 @@ impl<'db> Body<'db> {
                 }
                 self.lowerer.unknown()
             }
+        }
+    }
+
+    /// What a collection literal is expected to be when the context expects `expected`: the
+    /// `T` of a `T | None`, since a literal is never `None` and is wrapped into the optional
+    /// after, so `a: tuple[i64, f64] | None = (1, 2)` types its `2` as an `f64` (roadmap
+    /// 1.9.306); any other expected type as it is.
+    fn inside_optional(&self, expected: Option<Type<'db>>) -> Option<Type<'db>> {
+        match expected.map(|ty| ty.kind(self.db)) {
+            Some(TypeKind::Optional(value)) => Some(*value),
+            _ => expected,
         }
     }
 

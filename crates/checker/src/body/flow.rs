@@ -96,7 +96,9 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The facts of `x is None` or `x is not None`, where `x` is a `T | None` variable.
+    /// The facts of `x is None` or `x is not None`, where `x` is a `T | None` variable or a
+    /// variable of a union with a `None` member, which narrows to the union of its other
+    /// members (roadmap 1.9.305).
     fn none_check(&self, compare: NodeId) -> (Facts<'db>, Facts<'db>) {
         let nothing = (Vec::new(), Vec::new());
         let comparators: Vec<NodeId> = self.tree.children_with(compare, Role::Item).collect();
@@ -116,11 +118,22 @@ impl<'db> Body<'db> {
         let Some(&database::Definition::Local(binding)) = self.lowerer.definition(left) else {
             return nothing;
         };
-        let Some(TypeKind::Optional(value)) = self.locals.get(&binding).map(|ty| ty.kind(self.db))
-        else {
-            return nothing;
+        let value = match self.locals.get(&binding).map(|ty| ty.kind(self.db)) {
+            Some(TypeKind::Optional(value)) => *value,
+            Some(TypeKind::Union(members))
+                if members
+                    .iter()
+                    .any(|member| matches!(member.kind(self.db), TypeKind::None)) =>
+            {
+                let others = members
+                    .iter()
+                    .copied()
+                    .filter(|member| !matches!(member.kind(self.db), TypeKind::None));
+                types::union(self.db, others)
+            }
+            _ => return nothing,
         };
-        let fact = vec![(binding, *value)];
+        let fact = vec![(binding, value)];
         if operator == Operator::IsNot {
             (fact, Vec::new())
         } else {

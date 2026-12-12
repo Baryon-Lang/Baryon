@@ -272,6 +272,10 @@ impl<'db> Builder<'db> {
                     Some(read) if read != held && self.optional_value(held) == Some(read) => {
                         place.project(Projection::Value)
                     }
+                    // A union narrowed past its `None` member is the same value (roadmap
+                    // 1.9.305): `None` is the last member, so the others keep their tags, and
+                    // the tag and payload keep their sizes.
+                    Some(read) if read != held && self.without_none(held) == Some(read) => place,
                     _ => place,
                 })
             }

@@ -30,7 +30,7 @@ impl<'db> Types<'_, 'db> {
 
     /// The width in bits of the tag of the union `ty`: the smallest unsigned integer that
     /// counts its members, as `types::layout` sizes it.
-    fn tag_bits(&self, ty: Type<'db>) -> Result<u32, Unsupported> {
+    pub(crate) fn tag_bits(&self, ty: Type<'db>) -> Result<u32, Unsupported> {
         let TypeKind::Union(members) = ty.kind(self.db) else {
             return Err(self.unsupported(ty));
         };

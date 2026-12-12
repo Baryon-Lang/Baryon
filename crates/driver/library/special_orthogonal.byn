@@ -99,6 +99,10 @@ def eval_chebyu(n: int, x: f64) -> f64:
         return previous
     for _ in range(1, n):
         following = 2.0 * x * current - previous
+        if isinf(following) and abs(x) > 1.0 and not isinf(x):
+            # As in `eval_chebyt`: past its zeros Uₙ has the sign of 2ⁿxⁿ and only grows with
+            # the degree, and the next step would subtract two infinities (roadmap 1.9.293).
+            return _leading_sign(n, x) * inf
         previous = current
         current = following
     return current
@@ -155,6 +159,9 @@ def eval_hermitenorm(n: int, x: f64) -> f64:
     current = x
     for k in range(1, n):
         following = x * current - k * previous
+        if isinf(following) and x * x > 4.0 * n + 2.0:
+            # Past its zeros, all below √(4n + 2), as in `eval_hermite` (roadmap 1.9.293).
+            return _leading_sign(n, x) * inf
         previous = current
         current = following
     return current

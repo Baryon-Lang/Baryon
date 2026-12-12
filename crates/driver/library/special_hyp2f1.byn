@@ -21,7 +21,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import exp, expm1, f64x2, fabs, floor, inf, isinf, isnan, log, log1p, nan, pi, pow, sin
 from special_beta import poch
-from special_common import MOST_STEPS, is_integer, is_odd, series_tail
+from special_common import MOST_STEPS, is_integer, is_odd, series_tail, series_tail_wide
 from special_gamma import factorial, gamma, log_gamma_step, psi, rgamma
 
 _EPSILON: Final = 1.0e-17  # where an `f64` series stops
@@ -107,8 +107,8 @@ def _series(a: f64x2, b: f64x2, c: f64x2, x: f64) -> tuple[f64, f64]:
 
 
 def _series_wide(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:
-    """F(a, b; c; x) by its series in double-double arithmetic, rounded to `f64`, or NaN where
-    it has not converged. About 150 operations a term."""
+    """F(a, b; c; x) by its series in double-double arithmetic, rounded to `f64`, NaN where it
+    has not converged; a c below 0's late terms come from `series_tail_wide` (1.9.288)."""
     point = f64x2.of(x)
     term = f64x2.of(1.0)
     total = f64x2.of(1.0)
@@ -121,7 +121,12 @@ def _series_wide(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:
         lower = c.add(count).mul(f64x2.of(k + 1.0))
         term = term.mul(first.mul(second).mul(point)).div(lower)
         total = total.add(term)
-        if fabs(term.hi) <= _WIDE_EPSILON * fabs(total.hi) and _settled(a, b, c, x, k):
+        if fabs(term.hi) <= _WIDE_EPSILON * fabs(total.hi):
+            if _settled(a, b, c, x, k):
+                return total.hi
+            limit = _WIDE_EPSILON * fabs(total.hi)
+            late = series_tail_wide((a.hi, b.hi, 2), c.hi, x, k + 1.0, (term.hi, term.lo), limit)
+            total = total.add(f64x2.of(late[0])).add(f64x2.of(late[1]))
             return total.hi
     return nan
 

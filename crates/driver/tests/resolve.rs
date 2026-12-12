@@ -314,6 +314,17 @@ fn a_top_level_name_defined_twice_is_reported() {
     );
 }
 
+/// A class's fields, methods and enum members share one set of names, and methods are not
+/// overloaded: a second `def area` stopped in clang with a redefinition (issue #1009).
+#[test]
+fn a_name_defined_twice_in_a_class_is_reported() {
+    let program = "class Box(Struct):\n    width: f64\n    width: f64\n\n    def area(self) -> f64:\n        return self.width\n\n    def area(self, scale: f64) -> f64:\n        return self.width * scale\n\n\nclass Color(Enum):\n    RED = 1\n    RED = 2\n";
+    assert_eq!(
+        check_one(program),
+        "error: `width` is defined twice in `Box`\n --> main.byn:3:5\n  |\n3 |     width: f64\n  |     ^^^^^ defined again here\n ::: main.byn:2:5\n  |\n2 |     width: f64\n  |     ----- first defined here\n  = note: one name means one thing in a class, and methods are not overloaded; rename one of them\n\nerror: `area` is defined twice in `Box`\n --> main.byn:8:9\n  |\n8 |     def area(self, scale: f64) -> f64:\n  |         ^^^^ defined again here\n ::: main.byn:5:9\n  |\n5 |     def area(self) -> f64:\n  |         ---- first defined here\n  = note: one name means one thing in a class, and methods are not overloaded; rename one of them\n\nerror: `RED` is defined twice in `Color`\n  --> main.byn:14:5\n   |\n14 |     RED = 2\n   |     ^^^ defined again here\n  ::: main.byn:13:5\n   |\n13 |     RED = 1\n   |     --- first defined here\n   = note: one name means one thing in a class, and methods are not overloaded; rename one of them"
+    );
+}
+
 #[test]
 fn type_parameters_are_visible_in_the_signature_and_body() {
     let program =

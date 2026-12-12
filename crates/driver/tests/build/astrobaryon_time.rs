@@ -62,3 +62,41 @@ fn time_differences_match_astropy() {
     let program = include_str!("../fixtures/astrobaryon_time/deltas.byn");
     passes_with("astrobaryon-time-deltas", program, &ENGINE).unwrap();
 }
+
+/// `convert_many`, which converts its dates in parallel, gives each date the bits `convert`
+/// gives it alone; and it refuses an array holding a date `erfa` refuses with the `ErfaError`
+/// `AstroPy` 8.0.2 raises for the same array, `Time(np.array([2451545.0, -1e9, -2e9]),
+/// format="jd", scale="utc").tai`.
+#[test]
+fn converting_many_dates_matches_one_at_a_time() {
+    let program = r#"from erfa import ErfaError, fairhead
+from astrobaryon_time_scales import convert, convert_many
+
+
+def main() -> Raises[None, ErfaError]:
+    n = 1000
+    jd1: Array[f64, 1] = Array.zeros(n)
+    jd2: Array[f64, 1] = Array.zeros(n)
+    dut1: Array[f64, 1] = Array.zeros(n)
+    for i in range(n):
+        jd1[i] = 2400000.5
+        jd2[i] = 40000.0 + 30.0 * i
+    tdb1, tdb2 = convert_many(jd1, jd2, "utc", "tdb", dut1, 1.0, 5000.0, 1000.0)
+    table = fairhead()
+    for i in range(n):
+        a, b = convert(table, jd1[i], jd2[i], "utc", "tdb", 0.0, 1.0, 5000.0, 1000.0)
+        if a != tdb1[i] or b != tdb2[i]:
+            print(f"date {i}: want {a} {b} got {tdb1[i]} {tdb2[i]}")
+    jd2[1] = -1e9
+    jd2[2] = -2e9
+    want = 'ERFA function "utctai" yielded 1 of "unacceptable date"'
+    try:
+        convert_many(jd1, jd2, "utc", "tai", dut1, 0.0, 0.0, 0.0)
+        print("no error")
+    except ErfaError as error:
+        if error.message != want:
+            print(f"want {want} got {error.message}")
+    print("done")
+"#;
+    passes_with("astrobaryon-time-many", program, &ENGINE).unwrap();
+}

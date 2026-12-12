@@ -417,10 +417,10 @@ reads, such as `a[0]` in `a /= a[0]`, is read once before any element changes, s
 copy. For a `list` of a non-copy type, `v` is a read-only borrow of the element for one iteration.
 
 The collection is borrowed for the whole loop, so neither the body nor the loop's own target,
-`for d[k] in d:`, can change it: no `append`, no assignment to its elements. To change elements,
-loop over the indices: `for i in range(len(values)):`. A loop over `enumerate`, `zip` or
-`reversed` borrows each collection it wraps the same way, however the calls nest:
-`for i, (x, s) in enumerate(zip(xs, reversed(ss))):` borrows `xs` and `ss`.
+`for d[k] in d:` or `[0 for d[k] in d]`, can change it: no `append`, no assignment to its
+elements. To change elements, loop over the indices: `for i in range(len(values)):`. A loop over
+`enumerate`, `zip` or `reversed` borrows each collection it wraps the same way, however the calls
+nest: `for i, (x, s) in enumerate(zip(xs, reversed(ss))):` borrows `xs` and `ss`.
 
 ```text
 error: `values` cannot be changed while a loop goes over it

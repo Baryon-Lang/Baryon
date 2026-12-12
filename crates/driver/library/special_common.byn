@@ -4,7 +4,7 @@ the sine and cosine of πx exact at whole and half numbers.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import cos, floor, fma, fmod, inf, isinf, isnan, log, nan, pi, pow, sin
+from math import cos, exp, floor, fma, fmod, inf, isinf, isnan, log, nan, pi, pow, sin
 
 
 SQRT_TWO_PI: Final = 2.5066282746310007  # the square root of 2π
@@ -15,6 +15,9 @@ EULER: Final = 0.5772156649015329  # Euler's constant γ
 MOST_STEPS: Final = 16777216.0  # 2^24: a longer recurrence gives NaN, as it would take too long
 TWO_TO_600: Final = 4.149515568880993e180  # 2^600, a step that scales a sum exactly
 TWO_TO_MINUS_600: Final = 2.409919865102884e-181  # 2^-600, its inverse, also exact
+_LOG_TWO_HIGH: Final = 0.6931471803691238  # log 2's leading 32 bits
+_LOG_TWO_LOW: Final = 1.9082149292705877e-10  # the rest of log 2
+_SCALED_CLEAN: Final = 1.0e10  # how much a series carried under a power of 2 may cancel
 
 
 def is_integer(x: f64) -> bool:
@@ -113,15 +116,16 @@ def _scaled(value: f64, shift: int) -> f64:
     return value
 
 
-def series_tail(
-    top: tuple[f64, f64, int], bottom: f64, x: f64, start: f64, term: f64, limit: f64
-) -> tuple[f64, f64]:
-    """The sum of every term after the current one, `term`, of a hypergeometric series whose
-    next term is the last times rₙ = (p + n)(q + n) x / ((`bottom` + n)(n + 1)) for n from
-    `start`, with `top` = (p, q, count) naming how many of p and q the series has: 0 for ₀F₁,
-    1 for ₁F₁, 2 for ₂F₁; and the sum of those terms' sizes, so the caller can tell how much
-    they cancel. ±∞ where the sum is past the largest `f64` and its terms cancel by less than
-    10³; NaN where they cancel by more, or after `MOST_STEPS` steps.
+def series_tail_parts(
+    top: tuple[f64, f64, int], bottom: f64, x: f64, start: f64, term: tuple[f64, f64], limit: f64
+) -> tuple[f64, f64, f64, int]:
+    """The sum of every term after the current one, `term` as a value and its rounding error,
+    of a hypergeometric series whose next term is the last times
+    rₙ = (p + n)(q + n) x / ((`bottom` + n)(n + 1)) for n from `start`, with `top` =
+    (p, q, count) naming how many of p and q the series has: 0 for ₀F₁, 1 for ₁F₁, 2 for ₂F₁.
+    The result is (total, low, spread, level): the sum is (total + low) 2^(600 level) and the
+    sum of its terms' sizes spread · 2^(600 level), so the caller can tell how much they
+    cancel. The total is NaN after `MOST_STEPS` steps.
 
     A series whose lower parameter is below 0 shrinks and can grow again as n passes it, so its
     sum is not final while that parameter plus n is below 0, and summing to there took |b|
@@ -130,14 +134,15 @@ def series_tail(
     largest `f64`: then those late terms are most of the value (roadmap 1.9.259). So each term,
     the sum and the sum of sizes are carried as an `f64` times 2^(600 k), the term to about 32
     digits, each factor's roundings found by `fma` and put back, so that a million factors leave
-    no drift,
-    until every factor is past 0, the ratio below 1 and the term below 1e-3 of `limit`, after
-    which the terms only fall. A factor of exactly 0 ends a polynomial."""
+    no drift, and the sum with its roundings kept in `low` (roadmap 1.9.288),
+    until every factor is past 0, the ratio below 1 and the term below 1e-3 of `limit` or
+    1e-36 of the sum, after which the terms only fall. A factor of exactly 0 ends a
+    polynomial."""
     p, q, count = top
-    value = term
-    error = 0.0
+    value, error = term
     shift = 0
     total = 0.0
+    low = 0.0
     spread = 0.0
     level = 0
     floor_size = limit * 1.0e-3
@@ -166,9 +171,9 @@ def series_tail(
         drift += fma(-ratio, lower, upper) / upper
         # The term as `value` + `error`, carried to about 32 digits.
         product = value * ratio
-        low = fma(value, ratio, -product) + error * ratio + product * drift
-        value = product + low
-        error = low - (value - product)
+        slip = fma(value, ratio, -product) + error * ratio + product * drift
+        value = product + slip
+        error = slip - (value - product)
         settled = bottom + n > 0.0 and (count < 1 or p + n > 0.0)
         settled = settled and (count < 2 or q + n > 0.0)
         if abs(value) > 1.0e150:
@@ -181,25 +186,66 @@ def series_tail(
             shift -= 1
         if shift > level:
             total = _scaled(total, level - shift)
+            low = _scaled(low, level - shift)
             spread = _scaled(spread, level - shift)
             level = shift
         added = _scaled(value, shift - level)
-        total += added
+        total, lost = _plus(total, added)
+        low += lost + _scaled(error, shift - level)
         spread += abs(added)
         if spread > 1.0e150:
             total *= TWO_TO_MINUS_600
+            low *= TWO_TO_MINUS_600
             spread *= TWO_TO_MINUS_600
             level += 1
-        if settled and abs(ratio) < 1.0 and abs(_scaled(value, shift)) < floor_size:
+        small = abs(_scaled(value, shift)) < floor_size or abs(added) < 1.0e-36 * abs(total)
+        if settled and abs(ratio) < 1.0 and small:
             break
         n += 1.0
         steps += 1.0
     if steps >= MOST_STEPS:
+        return nan, 0.0, inf, 0
+    return total, low, spread, level
+
+
+def series_tail(
+    top: tuple[f64, f64, int], bottom: f64, x: f64, start: f64, term: f64, limit: f64
+) -> tuple[f64, f64]:
+    """`series_tail_parts` for an `f64` series: the sum of the terms after `term` and the sum of
+    their sizes. ±∞ where the sum is past the largest `f64` and its terms cancel by less than
+    10³; NaN where they cancel by more, or after `MOST_STEPS` steps."""
+    total, low, spread, level = series_tail_parts(top, bottom, x, start, (term, 0.0), limit)
+    if isnan(total):
         return nan, inf
-    sum = _scaled(total, level)
-    if isinf(sum) and spread > 1.0e3 * abs(total):
+    sum = _scaled(total + low, level)
+    if isinf(sum) and spread > 1.0e3 * abs(total + low):
         return nan, inf
     return sum, _scaled(spread, level)
+
+
+def series_tail_wide(
+    top: tuple[f64, f64, int], bottom: f64, x: f64, start: f64, term: tuple[f64, f64], limit: f64
+) -> tuple[f64, f64]:
+    """`series_tail_parts` for a double-double series: the sum of the terms after `term` as a
+    leading part and the rest, NaN after `MOST_STEPS` steps. A double-double series that stops
+    at its first small term misses the late ones as an `f64` series does (roadmap 1.9.288)."""
+    total, low, _, level = series_tail_parts(top, bottom, x, start, term, limit)
+    return _scaled(total, level), _scaled(low, level)
+
+
+def series_scaled(top: tuple[f64, f64, int], bottom: f64, x: f64) -> tuple[f64, int]:
+    """The whole series of `series_tail_parts`, first term 1, as a value and the power of 2 it
+    is carried under, for a sum past the `f64` range that a later factor brings back (roadmap
+    1.9.297) or whose sign is wanted (roadmap 1.9.289). NaN where its terms cancel by more than
+    10¹⁰, which would leave the 32 digits of a term fewer than an `f64` needs."""
+    total, low, spread, level = series_tail_parts(top, bottom, x, 0.0, (1.0, 0.0), 0.0)
+    if isnan(total):
+        return nan, 0
+    one = _scaled(1.0, -level)
+    value = total + (low + one)
+    if spread + one > _SCALED_CLEAN * abs(value):
+        return nan, 0
+    return value, 600 * level
 
 
 def cot_derivative(n: int, x: f64) -> f64:
@@ -245,3 +291,18 @@ def times_power_of_two(value: f64, power: int) -> f64:
         value *= TWO_TO_MINUS_600
         power += 600
     return value * pow(2.0, float(power))
+
+
+def exp_minus(x: f64) -> tuple[f64, int]:
+    """e⁻ˣ for x of 0 or more as a fraction in (½, 1] and a power of 2, e⁻ˣ = fraction · 2^power,
+    which holds where e⁻ˣ itself underflows, from x = 745 (roadmap 1.9.285). log 2 is split in
+    two, its leading 32 bits times a power below 2²⁰ exact, so the split costs about an ULP.
+    Past x = 1e6, ∞ included, it is ½ · 2^−1,442,696: below any `f64` times any power of 2 a
+    caller carries, and an int, where e⁻ˣ's own power would not fit in one or would be ∞. A NaN
+    x gives a NaN fraction, so no int is formed from it."""
+    if isnan(x):
+        return nan, 0
+    if x > 1e6:
+        return 0.5, -1442696
+    power = -int(x / (_LOG_TWO_HIGH + _LOG_TWO_LOW))
+    return exp((-x - power * _LOG_TWO_HIGH) - power * _LOG_TWO_LOW), power

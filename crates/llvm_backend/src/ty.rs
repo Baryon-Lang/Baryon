@@ -121,7 +121,8 @@ impl<'db> Types<'_, 'db> {
             }
             // `T | None` with a call fixing `T` to an optional: the two levels would let a `None`
             // inside fail `is None` while it prints as `None` (issue #973), so it is not built.
-            TypeKind::Optional(value) if matches!(value.kind(self.db), TypeKind::Optional(_)) => {
+            // A union that holds `None`, `Wall | Side | None`, admits `None` too (issue #1012).
+            TypeKind::Optional(value) if self.admits_none(*value) => {
                 Err(Unsupported::new(format!(
                     "an optional of an optional, made from `T | None` when a call fixes `T` to `{}`,",
                     value.display(self.db)
@@ -137,6 +138,18 @@ impl<'db> Types<'_, 'db> {
                 Ok(format!("i{}", layout.size() * 8))
             }
             _ => Err(self.unsupported(ty)),
+        }
+    }
+
+    /// Whether a value of `ty` may already be `None`: an optional, or a union with `None`
+    /// among its members. `T | None` with a call fixing `T` to such a type keeps two levels.
+    fn admits_none(&self, ty: Type<'db>) -> bool {
+        match ty.kind(self.db) {
+            TypeKind::Optional(_) => true,
+            TypeKind::Union(members) => members
+                .iter()
+                .any(|member| matches!(member.kind(self.db), TypeKind::None)),
+            _ => false,
         }
     }
 

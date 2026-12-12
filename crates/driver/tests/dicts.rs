@@ -336,3 +336,57 @@ error: `h.table` cannot be changed while a loop goes over it
 13 |     for k, h.table[k] in h.table.items():
    |                          ------- the loop goes over `h.table` here
    = note: loop over a copy instead: `for k in h.table.copy():`";
+
+/// A comprehension's target is checked against its own clause as a `for` statement's is: a
+/// target that stores into the dict the clause goes over would grow it on every pass, so
+/// `[key for key, counts[key + 1] in counts.items()]` never ended (issue #1011). A target that
+/// stores into another dict builds.
+#[test]
+fn a_comprehension_target_cannot_change_the_dict_it_goes_over() {
+    let program = r"
+def main():
+    seen = {1: 10, 2: 20, 3: 30}
+    zeros = [0 for seen[0] in seen]
+    counts = {1: 1}
+    keys = {key: 1 for key, counts[key + 1] in counts.items()}
+    pairs = [k for k in range(2) for k, counts[k] in counts.items()]
+    other = {1: 1}
+    copied = [k for k, other[k] in counts.items()]
+    print(zeros, keys, pairs, copied, other)
+";
+    assert_eq!(check_one(program), COMPREHENSION_TARGETS);
+}
+
+/// What [`a_comprehension_target_cannot_change_the_dict_it_goes_over`] reports.
+const COMPREHENSION_TARGETS: &str = r"error: `seen` cannot be changed while a loop goes over it
+ --> main.byn:3:20
+  |
+3 |     zeros = [0 for seen[0] in seen]
+  |                    ^^^^^^^ changed here
+ ::: main.byn:3:31
+  |
+3 |     zeros = [0 for seen[0] in seen]
+  |                               ---- the loop goes over `seen` here
+  = note: loop over a copy instead: `for k in seen.copy():`
+
+error: `counts` cannot be changed while a loop goes over it
+ --> main.byn:5:29
+  |
+5 |     keys = {key: 1 for key, counts[key + 1] in counts.items()}
+  |                             ^^^^^^^^^^^^^^^ changed here
+ ::: main.byn:5:48
+  |
+5 |     keys = {key: 1 for key, counts[key + 1] in counts.items()}
+  |                                                ------ the loop goes over `counts` here
+  = note: loop over a copy instead: `for k in counts.copy():`
+
+error: `counts` cannot be changed while a loop goes over it
+ --> main.byn:6:41
+  |
+6 |     pairs = [k for k in range(2) for k, counts[k] in counts.items()]
+  |                                         ^^^^^^^^^ changed here
+ ::: main.byn:6:54
+  |
+6 |     pairs = [k for k in range(2) for k, counts[k] in counts.items()]
+  |                                                      ------ the loop goes over `counts` here
+  = note: loop over a copy instead: `for k in counts.copy():`";

@@ -3,15 +3,17 @@ for `special`: `hankel_ik`, I and K far beyond the order by their large-argument
 `far_order_jy` and `far_order_ik`, J, Y, I and K at an order past `MOST_STEPS` (2²⁴, roadmap
 1.9.181). At such an order every recurrence would step through the orders up to ν, but the
 function has under- or overflowed long before, and Debye's exponents say which way. Where they
-cannot tell, the value is NaN, as `SciPy` gives for most such orders. And `first_term` and
+cannot tell, the value is NaN, as `SciPy` gives for most such orders. `hankel_jy_slopes` and
+`hankel_up`, J and Y with their slopes from Hankel's expansion far beyond the order, are here
+too, beside `hankel_ik`. And `first_term` and
 `series_factor`, the series of J and I at an `x` so small beside the order that Y and K
 overflow (`second_overflows`), which the recurrences find alongside them.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, fabs, inf, isinf, log, nan, pi, sqrt
-from special_common import half_power
+from math import cos, exp, fabs, inf, isinf, log, nan, pi, sin, sqrt
+from special_common import cospi, half_power, sinpi
 from special_gamma import gammaln, rgamma, stirling
 
 
@@ -114,3 +116,69 @@ def series_factor(v: f64, x: f64, sign: f64) -> f64:
         total = total + term
         k = k + 1.0
     return total
+
+
+def hankel_jy_slopes(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
+    """J_ν, Y_ν, J′_ν and Y′_ν for x from 30 and above ν²/4, from `hankel_jy` at ν and ν − 1
+    with J′_ν = J_{ν−1} − (ν/x) J_ν and the same for Y. Hankel's own expansions of the
+    derivatives (DLMF 10.17.9) have larger terms, and lose up to 1,000 ULP where these lose
+    100."""
+    j, y = hankel_jy(nu, x)
+    j_below, y_below = hankel_jy(nu - 1.0, x)
+    return j, y, j_below - nu / x * j, y_below - nu / x * y
+
+
+def hankel_up(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
+    """J_ν, Y_ν, J′_ν and Y′_ν for x from 30 and above ν, below ν²/4: Hankel's expansion at
+    the order μ = ν − round(ν) and μ + 1, where it converges at once, then the recurrence
+    C_{k+1} = (2k/x) C_k − C_{k−1} up to ν, which is stable for both J and Y while the order
+    stays below x. CF1 would take about x steps here and lose up to 100,000 ULP at ν = 90."""
+    whole = int(nu + 0.5)
+    mu = nu - whole
+    j, y = hankel_jy(mu, x)
+    j_next, y_next = hankel_jy(mu + 1.0, x)
+    for level in range(whole):
+        factor = 2.0 * (mu + level + 1.0) / x
+        j_following = factor * j_next - j
+        y_following = factor * y_next - y
+        j = j_next
+        y = y_next
+        j_next = j_following
+        y_next = y_following
+    return j, y, nu / x * j - j_next, nu / x * y - y_next
+
+
+def hankel_jy(nu: f64, x: f64) -> tuple[f64, f64]:
+    """J_ν and Y_ν by Hankel's expansion (DLMF 10.17.3), for x from 30 and above ν²/4, where
+    the terms of P and Q grow by at most a factor of 2 before they fall:
+    J = √(2/(πx)) (P cos χ − Q sin χ) and Y = √(2/(πx)) (P sin χ + Q cos χ), with
+    χ = x − (ν/2 + ¼)π. cos χ and sin χ are formed from cos x and sin x and from `cospi` and
+    `sinpi` of ν/2 + ¼, so χ is never rounded."""
+    mu = 4.0 * nu * nu
+    z = 8.0 * x
+    p = 1.0
+    q = 0.0
+    term = 1.0
+    for k in range(1, 80):
+        odd = 2.0 * k - 1.0
+        term *= (mu - odd * odd) / (k * z)
+        if k % 4 == 1:
+            q += term
+        elif k % 4 == 2:
+            p -= term
+        elif k % 4 == 3:
+            q -= term
+        else:
+            p += term
+        if fabs(term) <= 1.0e-18:
+            break
+    phase = nu / 2.0 + 0.25
+    cos_phase = cospi(phase)
+    sin_phase = sinpi(phase)
+    cosine = cos(x) * cos_phase + sin(x) * sin_phase
+    sine = sin(x) * cos_phase - cos(x) * sin_phase
+    scale = sqrt(2.0 / (pi * x))
+    if x > 1.0e300:
+        # πx overflows from about 5.7e307 (roadmap 1.9.242).
+        scale = sqrt(2.0 / pi) / sqrt(x)
+    return scale * (p * cosine - q * sine), scale * (p * sine + q * cosine)

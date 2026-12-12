@@ -4,6 +4,7 @@
 
 use super::Value;
 use super::encode::Element;
+use crate::files::hdf5::walk::parts;
 use crate::files::netcdf::python_float;
 
 impl Element {
@@ -20,16 +21,16 @@ impl Element {
 }
 
 /// The path from the root of the object at `path`, as the reader writes it: `/` and the names
-/// separated by `/`, with no `/` at the end; `/` alone for the root group.
+/// separated by `/`, with no `/` at the end and no `.` part; `/` alone for the root group.
 pub(super) fn rooted(path: &str) -> String {
-    let names: Vec<&str> = path.split('/').filter(|name| !name.is_empty()).collect();
+    let names: Vec<&str> = parts(path).collect();
     format!("/{}", names.join("/"))
 }
 
 /// The `G` lines of the last `count` groups on the way to `path` and of `path` itself, which a
 /// change made, in the order it made them, parents first.
 pub(super) fn groups(path: &str, count: usize) -> Vec<String> {
-    let names: Vec<&str> = path.split('/').filter(|name| !name.is_empty()).collect();
+    let names: Vec<&str> = parts(path).collect();
     let first = names.len().saturating_sub(count);
     (first..names.len())
         .map(|last| format!("G\t/{}", names[..=last].join("/")))
