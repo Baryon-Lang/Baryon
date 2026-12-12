@@ -161,6 +161,13 @@ impl<'db> Body<'db> {
                 fitting.remove(0);
                 continue;
             }
+            // A quantity in another unit of the parameter's kind is converted where it is
+            // given, as an argument is (roadmap 1.9.452).
+            if let [_, parameter] = methods[chosen].1.parameters.as_slice()
+                && self.converts_to(parameter.ty, operand.1)
+            {
+                self.unit_expected(operand.0, parameter.ty, operand.1);
+            }
             return Some(methods[chosen].clone());
         }
         None

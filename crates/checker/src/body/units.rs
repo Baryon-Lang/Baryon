@@ -278,14 +278,21 @@ impl<'db> Body<'db> {
             self.different_kinds(node, unit, target);
             return false;
         };
-        if factor.to_bits() != 1.0_f64.to_bits() {
-            self.typed.units.insert(
-                Key(from.0),
-                UnitStep {
-                    inner: None,
-                    factor: Some(factor.to_bits()),
-                },
-            );
+        // A value that already has a step, such as `a.to(u.km)` given where metres are named,
+        // keeps what it reads and multiplies the two factors, so it is still read once
+        // (roadmap 1.9.452).
+        let before = self.typed.units.get(&Key(from.0)).copied();
+        let factor = before
+            .and_then(|step| step.factor)
+            .map_or(factor, |earlier| f64::from_bits(earlier) * factor);
+        let factor = (factor.to_bits() != 1.0_f64.to_bits()).then_some(factor.to_bits());
+        let inner = before.and_then(|step| step.inner);
+        if factor.is_some() || inner.is_some() {
+            self.typed
+                .units
+                .insert(Key(from.0), UnitStep { inner, factor });
+        } else {
+            self.typed.units.remove(&Key(from.0));
         }
         if let Some((value, _)) = self.quantity_parts(from.1) {
             let converted = self.quantity(value, target.clone());

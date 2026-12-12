@@ -88,10 +88,12 @@ impl<'db> Body<'db> {
             }
             // An array is read element by element into an array slice, as `NumPy` copies it,
             // and a list slice takes copies of the elements of its list, `xs[i:j] = ys`, as
-            // Python's does: nothing moves.
-            let list_slice =
-                self.is_view(target) && matches!(held.kind(self.db), TypeKind::List(_));
-            if !list_slice && filled.is_none() {
+            // Python's does: nothing moves. A slice of an array quantity is an array slice
+            // (roadmap 1.9.452).
+            let read_into = self.is_view(target)
+                && (matches!(held.kind(self.db), TypeKind::List(_))
+                    || self.unit_view(held).1.is_some());
+            if !read_into && filled.is_none() {
                 self.consume(value, ty);
             }
             match filled {

@@ -69,6 +69,13 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   where it was refused as ambiguous
   ([Several operand types](docs/reference/operators.md#several-operand-types), issue #1213,
   roadmap 1.9.451).
+- Fixed: units and overloads met in a few places they did not before. A quantity in another
+  unit of the kind fits an overloaded method's, `__init__`'s or operator method's parameter and
+  is converted, so `trip += 500.0 * u.m` runs an `__iadd__` that takes kilometres; `a +=
+  a.to(u.km)` and the other `.to(...)` forms given where another unit is named build, where
+  lowering stopped; `b[:] = b[::-1]` builds for an array quantity; a scalar quantity is a copy
+  type; and `c.put(300)` with overloads for `u8` and `f64` takes the `f64` one
+  ([Units of measure](docs/reference/units.md), issue #1214, roadmap 1.9.452).
 
 ## 0.4.0: memory safety, `optimize`, `interpolate`, Parquet and writing HDF5
 
