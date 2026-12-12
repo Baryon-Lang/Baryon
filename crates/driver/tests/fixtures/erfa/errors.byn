@@ -1,0 +1,42 @@
+"""How `erfa` reports ERFA's statuses (roadmap 3.31.1): a negative status raises `ErfaError` with
+`pyerfa`'s message, and a positive one, a warning in `pyerfa`, returns ERFA's result. Each line
+printed is what `pyerfa` 2.0.1.5 gives for the same call: its message, or its result."""
+
+from erfa import ErfaError, cal2jd, dat, dtf2d, jd2cal, utctai
+
+
+def main():
+    try:
+        print(cal2jd(2003, 13, 1))
+    except ErfaError as error:
+        print(error.message)
+    try:
+        print(cal2jd(-4800, 1, 1))
+    except ErfaError as error:
+        print(error.message)
+    try:
+        print(cal2jd(2003, 2, 29))
+    except ErfaError as error:
+        print(error.message)
+    try:
+        print(jd2cal(-1e10, 0.0))
+    except ErfaError as error:
+        print(error.message)
+    try:
+        print(dat(2003, 6, 1, 1.5))
+    except ErfaError as error:
+        print(error.message)
+    try:
+        print(dtf2d("UTC", 1994, 6, 30, 24, 0, 0.0))
+    except ErfaError as error:
+        print(error.message)
+    try:
+        print(utctai(-1e10, 0.0))
+    except ErfaError as error:
+        print(error.message)
+    try:
+        print(dat(1950, 1, 1, 0.0))
+        print(dat(2040, 1, 1, 0.0))
+        print(dtf2d("UTC", 2017, 1, 2, 23, 59, 60.5))
+    except ErfaError as error:
+        print(error.message)

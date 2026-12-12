@@ -10,6 +10,11 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: the `erfa` module, ERFA 2.0.1's routines for time scales, calendars, Earth rotation,
+  precession, nutation, astrometry, star motion, the Earth and Moon ephemerides and geodetic
+  conversions, with `pyerfa`'s names; the 123 routines AstroPy's time and coordinate code needs
+  pass ERFA's own tests ([Fundamental astronomy](docs/reference/erfa.md), roadmap 3.31.1).
+
 ## 0.4.0: memory safety, `optimize`, `interpolate`, Parquet and writing HDF5
 
 Everything merged since 0.3.0, about 210 changes. The largest piece of work is not a feature: bug

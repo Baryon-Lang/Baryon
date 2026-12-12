@@ -1,0 +1,236 @@
+"""ERFA's tests of its star, ephemeris and geodetic routines (roadmap 3.31.1), for `erfa`.
+
+Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
+expected values and tolerances, translated by `README.md`'s script. A check that fails prints a
+line, as `t_erfa_c.c` does; `main` prints `done` at the end.
+"""
+
+from erfa import ErfaError, Mat3, PV, Vec3, GRS80, WGS72, WGS84, eform, epv00, gc2gd, gc2gde, gd2gc
+from erfa import gd2gce, moon98, pmpx, pmsafe, pvstar, starpm, starpv
+
+from check import viv, vvd, vvs
+
+
+def t_pmpx() -> Raises[None, ErfaError]:
+    rc = 1.234
+    dc = 0.789
+    pr = 1e-5
+    pd = -2e-5
+    px = 1e-2
+    rv = 10.0
+    pmt = 8.75
+    pob = Vec3(0.9, 0.4, 0.1)
+    pco = pmpx(rc, dc, pr, pd, px, rv, pmt, pob)
+    vvd(pco[0], 0.2328137623960308438, 1e-12, "eraPmpx", "1")
+    vvd(pco[1], 0.6651097085397855328, 1e-12, "eraPmpx", "2")
+    vvd(pco[2], 0.7095257765896359837, 1e-12, "eraPmpx", "3")
+
+
+def t_pmsafe() -> Raises[None, ErfaError]:
+    ra1 = 1.234
+    dec1 = 0.789
+    pmr1 = 1e-5
+    pmd1 = -2e-5
+    px1 = 1e-2
+    rv1 = 10.0
+    ep1a = 2400000.5
+    ep1b = 48348.5625
+    ep2a = 2400000.5
+    ep2b = 51544.5
+    ra2, dec2, pmr2, pmd2, px2, rv2 = pmsafe(
+        ra1, dec1, pmr1, pmd1, px1, rv1, ep1a, ep1b, ep2a, ep2b
+    )
+    vvd(ra2, 1.234087484501017061, 1e-12, "eraPmsafe", "ra2")
+    vvd(dec2, 0.7888249982450468567, 1e-12, "eraPmsafe", "dec2")
+    vvd(pmr2, 0.9996457663586073988e-5, 1e-12, "eraPmsafe", "pmr2")
+    vvd(pmd2, -0.2000040085106754565e-4, 1e-16, "eraPmsafe", "pmd2")
+    vvd(px2, 0.9999997295356830666e-2, 1e-12, "eraPmsafe", "px2")
+    vvd(rv2, 10.38468380293920069, 1e-10, "eraPmsafe", "rv2")
+
+
+def t_starpm() -> Raises[None, ErfaError]:
+    ra1 = 0.01686756
+    dec1 = -1.093989828
+    pmr1 = -1.78323516e-5
+    pmd1 = 2.336024047e-6
+    px1 = 0.74723
+    rv1 = -21.6
+    ra2, dec2, pmr2, pmd2, px2, rv2 = starpm(
+        ra1, dec1, pmr1, pmd1, px1, rv1, 2400000.5, 50083.0, 2400000.5, 53736.0
+    )
+    vvd(ra2, 0.01668919069414256149, 1e-13, "eraStarpm", "ra")
+    vvd(dec2, -1.093966454217127897, 1e-13, "eraStarpm", "dec")
+    vvd(pmr2, -0.1783662682153176524e-4, 1e-17, "eraStarpm", "pmr")
+    vvd(pmd2, 0.2338092915983989595e-5, 1e-17, "eraStarpm", "pmd")
+    vvd(px2, 0.7473533835317719243, 1e-13, "eraStarpm", "px")
+    vvd(rv2, -21.59905170476417175, 1e-11, "eraStarpm", "rv")
+
+
+def t_starpv() -> Raises[None, ErfaError]:
+    ra = 0.01686756
+    dec = -1.093989828
+    pmr = -1.78323516e-5
+    pmd = 2.336024047e-6
+    px = 0.74723
+    rv = -21.6
+    pv = starpv(ra, dec, pmr, pmd, px, rv)
+    vvd(pv[0, 0], 126668.5912743160601, 1e-10, "eraStarpv", "11")
+    vvd(pv[0, 1], 2136.792716839935195, 1e-12, "eraStarpv", "12")
+    vvd(pv[0, 2], -245251.2339876830091, 1e-10, "eraStarpv", "13")
+    vvd(pv[1, 0], -0.4051854008955659551e-2, 1e-13, "eraStarpv", "21")
+    vvd(pv[1, 1], -0.6253919754414777970e-2, 1e-15, "eraStarpv", "22")
+    vvd(pv[1, 2], 0.1189353714588109341e-1, 1e-13, "eraStarpv", "23")
+
+
+def t_pvstar() -> Raises[None, ErfaError]:
+    pv = PV(
+        (126668.5912743160601, 2136.792716839935195, -245251.2339876830091),
+        (-0.4051854035740712739e-2, -0.6253919754866173866e-2, 0.1189353719774107189e-1),
+    )
+    ra, dec, pmr, pmd, px, rv = pvstar(pv)
+    vvd(ra, 0.1686756e-1, 1e-12, "eraPvstar", "ra")
+    vvd(dec, -1.093989828, 1e-12, "eraPvstar", "dec")
+    vvd(pmr, -0.1783235160000472788e-4, 1e-16, "eraPvstar", "pmr")
+    vvd(pmd, 0.2336024047000619347e-5, 1e-16, "eraPvstar", "pmd")
+    vvd(px, 0.74723, 1e-12, "eraPvstar", "px")
+    vvd(rv, -21.60000010107306010, 1e-11, "eraPvstar", "rv")
+
+
+def t_epv00() -> Raises[None, ErfaError]:
+    pvh, pvb = epv00(2400000.5, 53411.52501161)
+    vvd(pvh[0, 0], -0.7757238809297706813, 1e-14, "eraEpv00", "ph(x)")
+    vvd(pvh[0, 1], 0.5598052241363340596, 1e-14, "eraEpv00", "ph(y)")
+    vvd(pvh[0, 2], 0.2426998466481686993, 1e-14, "eraEpv00", "ph(z)")
+    vvd(pvh[1, 0], -0.1091891824147313846e-1, 1e-15, "eraEpv00", "vh(x)")
+    vvd(pvh[1, 1], -0.1247187268440845008e-1, 1e-15, "eraEpv00", "vh(y)")
+    vvd(pvh[1, 2], -0.5407569418065039061e-2, 1e-15, "eraEpv00", "vh(z)")
+    vvd(pvb[0, 0], -0.7714104440491111971, 1e-14, "eraEpv00", "pb(x)")
+    vvd(pvb[0, 1], 0.5598412061824171323, 1e-14, "eraEpv00", "pb(y)")
+    vvd(pvb[0, 2], 0.2425996277722452400, 1e-14, "eraEpv00", "pb(z)")
+    vvd(pvb[1, 0], -0.1091874268116823295e-1, 1e-15, "eraEpv00", "vb(x)")
+    vvd(pvb[1, 1], -0.1246525461732861538e-1, 1e-15, "eraEpv00", "vb(y)")
+    vvd(pvb[1, 2], -0.5404773180966231279e-2, 1e-15, "eraEpv00", "vb(z)")
+
+
+def t_moon98() -> Raises[None, ErfaError]:
+    pv = moon98(2400000.5, 43999.9)
+    vvd(pv[0, 0], -0.2601295959971044180e-2, 1e-11, "eraMoon98", "x 4")
+    vvd(pv[0, 1], 0.6139750944302742189e-3, 1e-11, "eraMoon98", "y 4")
+    vvd(pv[0, 2], 0.2640794528229828909e-3, 1e-11, "eraMoon98", "z 4")
+    vvd(pv[1, 0], -0.1244321506649895021e-3, 1e-11, "eraMoon98", "xd 4")
+    vvd(pv[1, 1], -0.5219076942678119398e-3, 1e-11, "eraMoon98", "yd 4")
+    vvd(pv[1, 2], -0.1716132214378462047e-3, 1e-11, "eraMoon98", "zd 4")
+
+
+def t_eform() -> Raises[None, ErfaError]:
+    try:
+        a, f = eform(0)
+        print("eraEform failed: j0 raised nothing")
+    except ErfaError:
+        pass
+    a, f = eform(WGS84)
+    vvd(a, 6378137.0, 1e-10, "eraEform", "a1")
+    vvd(f, 0.3352810664747480720e-2, 1e-18, "eraEform", "f1")
+    a, f = eform(GRS80)
+    vvd(a, 6378137.0, 1e-10, "eraEform", "a2")
+    vvd(f, 0.3352810681182318935e-2, 1e-18, "eraEform", "f2")
+    a, f = eform(WGS72)
+    vvd(a, 6378135.0, 1e-10, "eraEform", "a3")
+    vvd(f, 0.3352779454167504862e-2, 1e-18, "eraEform", "f3")
+    try:
+        a, f = eform(4)
+        print("eraEform failed: j3 raised nothing")
+    except ErfaError:
+        pass
+
+
+def t_gc2gd() -> Raises[None, ErfaError]:
+    xyz = Vec3(2e6, 3e6, 5.244e6)
+    try:
+        e, p, h = gc2gd(0, xyz)
+        print("eraGc2gd failed: j0 raised nothing")
+    except ErfaError:
+        pass
+    e, p, h = gc2gd(WGS84, xyz)
+    vvd(e, 0.9827937232473290680, 1e-14, "eraGc2gd", "e1")
+    vvd(p, 0.97160184819075459, 1e-14, "eraGc2gd", "p1")
+    vvd(h, 331.4172461426059892, 1e-8, "eraGc2gd", "h1")
+    e, p, h = gc2gd(GRS80, xyz)
+    vvd(e, 0.9827937232473290680, 1e-14, "eraGc2gd", "e2")
+    vvd(p, 0.97160184820607853, 1e-14, "eraGc2gd", "p2")
+    vvd(h, 331.41731754844348, 1e-8, "eraGc2gd", "h2")
+    e, p, h = gc2gd(WGS72, xyz)
+    vvd(e, 0.9827937232473290680, 1e-14, "eraGc2gd", "e3")
+    vvd(p, 0.9716018181101511937, 1e-14, "eraGc2gd", "p3")
+    vvd(h, 333.2770726130318123, 1e-8, "eraGc2gd", "h3")
+    try:
+        e, p, h = gc2gd(4, xyz)
+        print("eraGc2gd failed: j4 raised nothing")
+    except ErfaError:
+        pass
+
+
+def t_gc2gde() -> Raises[None, ErfaError]:
+    a = 6378136.0
+    f = 0.0033528
+    xyz = Vec3(2e6, 3e6, 5.244e6)
+    e, p, h = gc2gde(a, f, xyz)
+    vvd(e, 0.9827937232473290680, 1e-14, "eraGc2gde", "e")
+    vvd(p, 0.9716018377570411532, 1e-14, "eraGc2gde", "p")
+    vvd(h, 332.36862495764397, 1e-8, "eraGc2gde", "h")
+
+
+def t_gd2gc() -> Raises[None, ErfaError]:
+    e = 3.1
+    p = -0.5
+    h = 2500.0
+    try:
+        xyz = gd2gc(0, e, p, h)
+        print("eraGd2gc failed: j0 raised nothing")
+    except ErfaError:
+        pass
+    xyz = gd2gc(WGS84, e, p, h)
+    vvd(xyz[0], -5599000.5577049947, 1e-7, "eraGd2gc", "1/1")
+    vvd(xyz[1], 233011.67223479203, 1e-7, "eraGd2gc", "2/1")
+    vvd(xyz[2], -3040909.4706983363, 1e-7, "eraGd2gc", "3/1")
+    xyz = gd2gc(GRS80, e, p, h)
+    vvd(xyz[0], -5599000.5577260984, 1e-7, "eraGd2gc", "1/2")
+    vvd(xyz[1], 233011.6722356702949, 1e-7, "eraGd2gc", "2/2")
+    vvd(xyz[2], -3040909.4706095476, 1e-7, "eraGd2gc", "3/2")
+    xyz = gd2gc(WGS72, e, p, h)
+    vvd(xyz[0], -5598998.7626301490, 1e-7, "eraGd2gc", "1/3")
+    vvd(xyz[1], 233011.5975297822211, 1e-7, "eraGd2gc", "2/3")
+    vvd(xyz[2], -3040908.6861467111, 1e-7, "eraGd2gc", "3/3")
+    try:
+        xyz = gd2gc(4, e, p, h)
+        print("eraGd2gc failed: j4 raised nothing")
+    except ErfaError:
+        pass
+
+
+def t_gd2gce() -> Raises[None, ErfaError]:
+    a = 6378136.0
+    f = 0.0033528
+    e = 3.1
+    p = -0.5
+    h = 2500.0
+    xyz = gd2gce(a, f, e, p, h)
+    vvd(xyz[0], -5598999.6665116328, 1e-7, "eraGd2gce", "1")
+    vvd(xyz[1], 233011.6351463057189, 1e-7, "eraGd2gce", "2")
+    vvd(xyz[2], -3040909.0517314132, 1e-7, "eraGd2gce", "3")
+
+
+def main() -> Raises[None, ErfaError]:
+    t_pmpx()
+    t_pmsafe()
+    t_starpm()
+    t_starpv()
+    t_pvstar()
+    t_epv00()
+    t_moon98()
+    t_eform()
+    t_gc2gd()
+    t_gc2gde()
+    t_gd2gc()
+    t_gd2gce()
+    print("done")

@@ -1,0 +1,78 @@
+"""The `erfa` module: ERFA, the Essential Routines for Fundamental Astronomy, in Baryon
+(roadmap 3.31), with `pyerfa`'s names, the names AstroPy calls them by (decision 0039).
+
+ERFA is the BSD-3-Clause fork of the IAU's SOFA library: time scales and calendars, Earth
+rotation, precession and nutation, astrometry, and conversions between reference frames. This
+port follows ERFA 2.0.1 step for step, in ERFA's order of operations, and is checked against
+the values of ERFA's own test program, `t_erfa_c.c`.
+
+A routine takes and returns `f64`s, and several results as a tuple in `pyerfa`'s order. A
+p-vector is a `Vec3`, `Fixed[f64, (3,)]`; an r-matrix is a `Mat3`, `Fixed[f64, (3, 3)]`, row by
+row; and a pv-vector is a `PV`, `Fixed[f64, (2, 3)]`, the position in row 0 and the velocity in
+row 1. Where ERFA returns a negative status, the routine raises `ErfaError` with `pyerfa`'s
+message; a positive status, which `pyerfa` turns into a warning, is not reported. Angles are in
+radians and dates are two-part Julian dates, `d1 + d2`.
+
+The routines live in internal files of the standard library, one for each family, and this file
+re-exports each public name (decision 0062), so a program imports `erfa` alone. The routines
+the AstroBaryon prototype needs come first (roadmap 3.31.1); the rest follow in 3.31.2.
+
+Two names are Baryon's own, with no `pyerfa` twin: `fairhead()` reads `dtdb`'s 787-term table
+once, and `dtdb_with(table, ...)` is `dtdb` on a table already read. `pyerfa` speeds a million
+dates up by taking arrays; a Baryon loop does it by reading the table once, outside the loop.
+
+```python
+from erfa import cal2jd, dat, utctai
+
+djm0, djm = cal2jd(2017, 1, 1)
+print(dat(2017, 1, 1, 0.0))  # 37.0, the leap seconds then
+tai1, tai2 = utctai(djm0, djm)
+```
+
+Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+The full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from erfa_common import ErfaError as ErfaError, Mat3 as Mat3, PV as PV, Vec3 as Vec3
+from erfa_common import AULT as AULT, CMPS as CMPS, D2PI as D2PI, DAS2R as DAS2R, DAU as DAU
+from erfa_common import DAYSEC as DAYSEC, DC as DC, DD2R as DD2R, DJ00 as DJ00, DJC as DJC
+from erfa_common import DJM as DJM, DJM0 as DJM0, DJM00 as DJM00, DJM77 as DJM77, DJY as DJY
+from erfa_common import DMAS2R as DMAS2R, DPI as DPI, DR2AS as DR2AS, DR2D as DR2D, DS2R as DS2R
+from erfa_common import DTY as DTY, ELB as ELB, ELG as ELG, GRS80 as GRS80, SRS as SRS
+from erfa_common import TDB0 as TDB0, TTMTAI as TTMTAI, TURNAS as TURNAS, WGS72 as WGS72
+from erfa_common import WGS84 as WGS84
+from erfa_vector import anp as anp, anpm as anpm, c2s as c2s, cp as cp, cr as cr, d2tf as d2tf
+from erfa_vector import ir as ir, pdp as pdp, pm as pm, pmp as pmp, pn as pn, ppp as ppp
+from erfa_vector import ppsp as ppsp, pv2s as pv2s, pvmpv as pvmpv, pvppv as pvppv, pvu as pvu
+from erfa_vector import pxp as pxp, rx as rx, rxp as rxp, rxpv as rxpv, rxr as rxr, ry as ry
+from erfa_vector import rz as rz, s2c as s2c, s2pv as s2pv, sepp as sepp, seps as seps
+from erfa_vector import sxp as sxp, tr as tr, trxp as trxp, trxpv as trxpv, zp as zp
+from erfa_calendar import cal2jd as cal2jd, d2dtf as d2dtf, dat as dat, dtf2d as dtf2d
+from erfa_calendar import epb as epb, epb2jd as epb2jd, epj as epj, epj2jd as epj2jd
+from erfa_calendar import jd2cal as jd2cal
+from erfa_time import dtdb as dtdb, taitt as taitt, taiut1 as taiut1, taiutc as taiutc
+from erfa_time import tcbtdb as tcbtdb, tcgtt as tcgtt, tdbtcb as tdbtcb, tdbtt as tdbtt
+from erfa_time import tttai as tttai, tttcg as tttcg, tttdb as tttdb, ttut1 as ttut1
+from erfa_time import ut1tai as ut1tai, ut1tt as ut1tt, ut1utc as ut1utc, utctai as utctai
+from erfa_time import dtdb_with as dtdb_with, utcut1 as utcut1
+from erfa_fairhead import fairhead as fairhead
+from erfa_arguments import fad03 as fad03, fae03 as fae03, faf03 as faf03, faju03 as faju03
+from erfa_arguments import fal03 as fal03, falp03 as falp03, fama03 as fama03, fame03 as fame03
+from erfa_arguments import faom03 as faom03, fapa03 as fapa03, fasa03 as fasa03
+from erfa_arguments import faur03 as faur03, fave03 as fave03
+from erfa_nutation import nut00a as nut00a, nut06a as nut06a
+from erfa_precession import bp06 as bp06, ecm06 as ecm06, fw2m as fw2m, obl06 as obl06
+from erfa_precession import obl80 as obl80, pfw06 as pfw06, pmat06 as pmat06, pnm06a as pnm06a
+from erfa_rotation import bpn2xy as bpn2xy, c2i06a as c2i06a, c2ixys as c2ixys, c2tcio as c2tcio
+from erfa_rotation import eors as eors, era00 as era00, gmst06 as gmst06, gst06 as gst06
+from erfa_rotation import gst06a as gst06a, pom00 as pom00, s06 as s06, sp00 as sp00
+from erfa_astrometry import Astrom as Astrom, ab as ab, ae2hd as ae2hd, apcg as apcg
+from erfa_astrometry import apci as apci, apci13 as apci13, apco as apco, apco13 as apco13
+from erfa_astrometry import apcs as apcs, apio as apio, atciqz as atciqz, aticq as aticq
+from erfa_astrometry import ld as ld, ldsun as ldsun, pvtob as pvtob, refco as refco
+from erfa_observed import atioq as atioq, atoiq as atoiq
+from erfa_stars import pmpx as pmpx, pmsafe as pmsafe, pvstar as pvstar, starpm as starpm
+from erfa_stars import starpv as starpv
+from erfa_ephemeris import epv00 as epv00, moon98 as moon98
+from erfa_geodetic import eform as eform, gc2gd as gc2gd, gc2gde as gc2gde, gd2gc as gd2gc
+from erfa_geodetic import gd2gce as gd2gce
