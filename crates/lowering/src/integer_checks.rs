@@ -1,9 +1,10 @@
 //! Overflow checks integer operators need beyond `+`, `-` and `*`: `x // -1` of a signed type's
 //! minimum, whose true quotient is one past the type's maximum (roadmap 1.9.429), and `x << n`
-//! that shifts bits out of a signed type (1.9.440). A shift's count must not be negative, which
-//! Python reports as `ValueError: negative shift count`; that check panics in every build. Like the other overflow checks each is a
+//! that shifts bits out of a signed type (1.9.440). Like the other overflow checks each is a
 //! [`NoOverflow`](Check::NoOverflow) assert, so a debug build panics there and a release build
-//! leaves it out and keeps the wrapped result (decision 0030).
+//! leaves it out and keeps the wrapped result (decision 0030). A shift's count must not be
+//! negative either, which Python reports as `ValueError: negative shift count`; that check is a
+//! [`NonNegativeShift`](Check::NonNegativeShift) assert, which panics in every build.
 
 use crate::builder::Builder;
 use mir::{BinaryOperator, Check, Constant, ConstantValue, Operand, Place, Rvalue, TerminatorKind};
