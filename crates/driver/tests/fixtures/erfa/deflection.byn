@@ -1,0 +1,137 @@
+"""ERFA's tests of `ldn`, `atciqn`, `aticqn` (roadmap 3.31.2), for `erfa`.
+
+Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
+expected values and tolerances, translated by `generate_tranche_two.py`. A check that fails
+prints a line, as `t_erfa_c.c` does; `main` prints `done` at the end.
+"""
+
+from erfa import ErfaError, PV, Vec3, LdBody, apci13, aticqn, atciqn, ldn
+
+from check import viv, vvd
+
+
+def t_ldn() -> Raises[None, ErfaError]:
+    ob = Vec3.zeros()
+    sc = Vec3.zeros()
+    n = 3
+    ob[0] = -0.974170437
+    ob[1] = -0.2115201
+    ob[2] = -0.0917583114
+    sc[0] = -0.763276255
+    sc[1] = -0.608633767
+    sc[2] = -0.216735543
+    b = [
+        LdBody(
+            0.00028574,
+            3e-10,
+            PV(
+                (-7.81014427, -5.60956681, -1.98079819),
+                (0.0030723249, -0.00406995477, -0.00181335842),
+            ),
+        ),
+        LdBody(
+            0.00095435,
+            3e-9,
+            PV(
+                (0.738098796, 4.63658692, 1.9693136),
+                (-0.00755816922, 0.00126913722, 0.000727999001),
+            ),
+        ),
+        LdBody(
+            1.0,
+            6e-6,
+            PV(
+                (-0.000712174377, -0.00230478303, -0.00105865966),
+                (6.29235213e-6, -3.30888387e-7, -2.96486623e-7),
+            ),
+        ),
+    ]
+    sn = ldn(b, ob, sc)
+    vvd(sn[0], -0.7632762579693333866, 1e-12, "eraLdn", "1")
+    vvd(sn[1], -0.6086337636093002660, 1e-12, "eraLdn", "2")
+    vvd(sn[2], -0.2167355420646328159, 1e-12, "eraLdn", "3")
+
+
+def t_atciqn() -> Raises[None, ErfaError]:
+    date1 = 2456165.5
+    date2 = 0.401182685
+    astrom, eo = apci13(date1, date2)
+    rc = 2.71
+    dc = 0.174
+    pr = 1e-5
+    pd = 5e-6
+    px = 0.1
+    rv = 55.0
+    b = [
+        LdBody(
+            0.00028574,
+            3e-10,
+            PV(
+                (-7.81014427, -5.60956681, -1.98079819),
+                (0.0030723249, -0.00406995477, -0.00181335842),
+            ),
+        ),
+        LdBody(
+            0.00095435,
+            3e-9,
+            PV(
+                (0.738098796, 4.63658692, 1.9693136),
+                (-0.00755816922, 0.00126913722, 0.000727999001),
+            ),
+        ),
+        LdBody(
+            1.0,
+            6e-6,
+            PV(
+                (-0.000712174377, -0.00230478303, -0.00105865966),
+                (6.29235213e-6, -3.30888387e-7, -2.96486623e-7),
+            ),
+        ),
+    ]
+    ri, di = atciqn(rc, dc, pr, pd, px, rv, astrom, b)
+    vvd(ri, 2.710122008104983335, 1e-12, "eraAtciqn", "ri")
+    vvd(di, 0.1729371916492767821, 1e-12, "eraAtciqn", "di")
+
+
+def t_aticqn() -> Raises[None, ErfaError]:
+    date1 = 2456165.5
+    date2 = 0.401182685
+    astrom, eo = apci13(date1, date2)
+    ri = 2.709994899247599271
+    di = 0.1728740720983623469
+    b = [
+        LdBody(
+            0.00028574,
+            3e-10,
+            PV(
+                (-7.81014427, -5.60956681, -1.98079819),
+                (0.0030723249, -0.00406995477, -0.00181335842),
+            ),
+        ),
+        LdBody(
+            0.00095435,
+            3e-9,
+            PV(
+                (0.738098796, 4.63658692, 1.9693136),
+                (-0.00755816922, 0.00126913722, 0.000727999001),
+            ),
+        ),
+        LdBody(
+            1.0,
+            6e-6,
+            PV(
+                (-0.000712174377, -0.00230478303, -0.00105865966),
+                (6.29235213e-6, -3.30888387e-7, -2.96486623e-7),
+            ),
+        ),
+    ]
+    rc, dc = aticqn(ri, di, astrom, b)
+    vvd(rc, 2.709999575033027333, 1e-12, "eraAtciqn", "rc")
+    vvd(dc, 0.1739999656316469990, 1e-12, "eraAtciqn", "dc")
+
+
+def main() -> Raises[None, ErfaError]:
+    t_ldn()
+    t_atciqn()
+    t_aticqn()
+    print("done")

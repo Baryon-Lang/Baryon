@@ -76,3 +76,40 @@ from erfa_stars import starpv as starpv
 from erfa_ephemeris import epv00 as epv00, moon98 as moon98
 from erfa_geodetic import eform as eform, gc2gd as gc2gd, gc2gde as gc2gde, gd2gc as gd2gc
 from erfa_geodetic import gd2gce as gd2gce
+from erfa_horizon import hd2ae as hd2ae, hd2pa as hd2pa
+from erfa_longterm import ltecm as ltecm, lteceq as lteceq, lteqec as lteqec, ltp as ltp
+from erfa_longterm import ltpb as ltpb, ltpecl as ltpecl, ltpequ as ltpequ
+from erfa_projections import tpors as tpors, tporv as tporv, tpsts as tpsts, tpstv as tpstv
+from erfa_projections import tpxes as tpxes, tpxev as tpxev
+from erfa_pv import cpv as cpv, p2pv as p2pv, p2s as p2s, pap as pap, pas as pas, pv2p as pv2p
+from erfa_pv import pvdpv as pvdpv, pvm as pvm, pvup as pvup, pvxpv as pvxpv, rm2v as rm2v
+from erfa_pv import rv2m as rv2m, s2p as s2p, s2xpv as s2xpv, sxpv as sxpv, zpv as zpv, zr as zr
+from erfa_catalogs import fk425 as fk425, fk45z as fk45z, fk524 as fk524, fk54z as fk54z
+from erfa_catalogs import fk5hip as fk5hip, fk5hz as fk5hz, g2icrs as g2icrs, hfk5z as hfk5z
+from erfa_catalogs import fk52h as fk52h, h2fk5 as h2fk5, icrs2g as icrs2g
+from erfa_iau1980 import eqeq94 as eqeq94, gmst82 as gmst82, gst94 as gst94, numat as numat
+from erfa_iau1980 import nut80 as nut80, nutm80 as nutm80, pmat76 as pmat76, pnm80 as pnm80
+from erfa_iau1980 import prec76 as prec76
+from erfa_ecliptic import eceq06 as eceq06, eqec06 as eqec06
+from erfa_sexagesimal import a2af as a2af, a2tf as a2tf, af2a as af2a, tf2a as tf2a, tf2d as tf2d
+from erfa_dates import jdcalf as jdcalf
+from erfa_iau2000 import bi00 as bi00, bp00 as bp00, num00a as num00a, num00b as num00b
+from erfa_iau2000 import nut00b as nut00b, pmat00 as pmat00, pn00 as pn00, pn00a as pn00a
+from erfa_iau2000 import pn00b as pn00b, pnm00a as pnm00a, pnm00b as pnm00b, pr00 as pr00
+from erfa_iau2006 import fw2xy as fw2xy, num06a as num06a, pb06 as pb06, pn06 as pn06
+from erfa_iau2006 import p06e as p06e, pn06a as pn06a
+from erfa_cio import c2i00a as c2i00a, c2i00b as c2i00b, c2ibpn as c2ibpn, c2ixy as c2ixy
+from erfa_cio import eo06a as eo06a, fane03 as fane03, s00 as s00, s00a as s00a, s00b as s00b
+from erfa_cio import s06a as s06a
+from erfa_cio import xys00a as xys00a, xys00b as xys00b, xys06a as xys06a
+from erfa_sidereal import ee00 as ee00, ee00a as ee00a, ee00b as ee00b, ee06a as ee06a
+from erfa_sidereal import eect00 as eect00, gmst00 as gmst00, gst00a as gst00a, gst00b as gst00b
+from erfa_terrestrial import c2t00a as c2t00a, c2t00b as c2t00b, c2t06a as c2t06a
+from erfa_terrestrial import c2teqx as c2teqx, c2tpe as c2tpe, c2txy as c2txy
+from erfa_places import apcg13 as apcg13, apcs13 as apcs13, aper as aper, aper13 as aper13
+from erfa_places import apio13 as apio13, atcc13 as atcc13, atccq as atccq, atci13 as atci13
+from erfa_places import atciq as atciq, atco13 as atco13, atic13 as atic13, atio13 as atio13
+from erfa_places import atoc13 as atoc13, atoi13 as atoi13
+from erfa_deflection import LdBody as LdBody, aticqn as aticqn, atciqn as atciqn, ldn as ldn
+from erfa_plan94 import plan94 as plan94
+from erfa_xy06 import xy06 as xy06

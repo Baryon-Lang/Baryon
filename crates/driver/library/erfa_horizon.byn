@@ -1,0 +1,82 @@
+"""Horizon coordinates for `erfa` (roadmap 3.31.2): `hd2ae` and `hd2pa`, ported from
+ERFA 2.0.1 (`eraHd2ae`, `eraHd2pa`). Their partner `ae2hd` is in tranche 1 (row 3.31.1).
+
+An observer at latitude φ sees a star either by azimuth and elevation (altitude), measured from
+north through east and up from the horizon, or by hour angle and declination, measured west from
+the meridian and up from the celestial equator. These functions turn one into the other with a
+rotation about the east-west axis by 90° − φ, and give the parallactic angle: the angle at the
+star between the direction to the pole and the direction to the zenith, which sets how a
+slit or a field rotates on an alt-azimuth telescope.
+
+They are geometry only. Refraction, diurnal aberration and the tilt of the local vertical are
+left out, as ERFA leaves them out; the full chain from ICRS to observed coordinates is in
+tranche 1 (row 3.31.1). The arithmetic is ERFA's, line for line, and ERFA's own test values
+check it (`crates/driver/tests/build/erfa_tranche_two.rs`). Every angle is an `f64` in radians.
+
+ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
+IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
+`THIRD-PARTY-NOTICES.md`.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+"""
+
+from math import atan2, cos, sin, sqrt
+from erfa_common import D2PI
+
+
+
+def hd2ae(ha: f64, dec: f64, phi: f64) -> tuple[f64, f64]:
+    """The azimuth and elevation of the point at hour angle `ha` and declination `dec` seen from
+    latitude `phi`, all in radians, as ERFA's `eraHd2ae` does. It undoes `ae2hd`. The azimuth
+    returned is from 0 to 2π, north through east; at the zenith or nadir, where it is
+    undefined, it is 0.
+
+    ```python
+    from erfa import hd2ae
+
+
+    def main():
+        az, el = hd2ae(1.1, 1.2, 0.3)
+        print(f"{az:.13f} {el:.14f}")  # 5.9168892437301 0.44721863049905
+    ```
+    """
+    sh = sin(ha)
+    ch = cos(ha)
+    sd = sin(dec)
+    cd = cos(dec)
+    sp = sin(phi)
+    cp = cos(phi)
+    x = -ch * cd * sp + sd * cp
+    y = -sh * cd
+    z = ch * cd * cp + sd * sp
+    r = sqrt(x * x + y * y)
+    a = 0.0
+    if r != 0.0:
+        a = atan2(y, x)
+    if a < 0.0:
+        a += D2PI
+    el = atan2(z, r)
+    return a, el
+
+
+def hd2pa(ha: f64, dec: f64, phi: f64) -> f64:
+    """The parallactic angle of the point at hour angle `ha` and declination `dec` seen from
+    latitude `phi`, all in radians, as ERFA's `eraHd2pa` does: the angle at the point from the
+    direction of the north celestial pole to the direction of the zenith, from −π to π, positive
+    when the zenith is east of the pole's direction. At the pole or the zenith, where it is
+    undefined, it is 0.
+
+    ```python
+    from erfa import hd2pa
+
+
+    def main():
+        print(f"{hd2pa(1.1, 1.2, 0.3):.13f}")  # 1.9062274280020
+    ```
+    """
+    cp = cos(phi)
+    sqsz = cp * sin(ha)
+    cqsz = sin(phi) * cos(dec) - cp * sin(dec) * cos(ha)
+    if sqsz != 0.0 or cqsz != 0.0:
+        return atan2(sqsz, cqsz)
+    return 0.0

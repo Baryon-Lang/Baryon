@@ -1,0 +1,25 @@
+"""ERFA's tests of `jdcalf` (roadmap 3.31.2), for `erfa`.
+
+Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
+expected values and tolerances, translated by `generate_tranche_two.py`. A check that fails
+prints a line, as `t_erfa_c.c` does; `main` prints `done` at the end.
+"""
+
+from erfa import ErfaError, jdcalf
+
+from check import viv, vvd
+
+
+def t_jdcalf() -> Raises[None, ErfaError]:
+    dj1 = 2400000.5
+    dj2 = 50123.9999
+    iydmf = jdcalf(4, dj1, dj2)
+    viv(iydmf[0], 1996, "eraJdcalf", "y")
+    viv(iydmf[1], 2, "eraJdcalf", "m")
+    viv(iydmf[2], 10, "eraJdcalf", "d")
+    viv(iydmf[3], 9999, "eraJdcalf", "f")
+
+
+def main() -> Raises[None, ErfaError]:
+    t_jdcalf()
+    print("done")

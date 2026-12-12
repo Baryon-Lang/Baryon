@@ -80,8 +80,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 The routines of ERFA 2.0.1, the Essential Routines for Fundamental Astronomy, derived from the
 International Astronomical Union's SOFA library, ported to Baryon step for step for the `erfa`
-module (roadmap 3.31.1), with their coefficient tables and the tests of `t_erfa_c.c`. ERFA is
-under a BSD 3-clause license, whose text, from ERFA 2.0.1's `LICENSE`, is:
+module (roadmaps 3.31.1 and 3.31.2), with their coefficient tables and the tests of
+`t_erfa_c.c`. ERFA is under a BSD 3-clause license, whose text, from ERFA 2.0.1's `LICENSE`, is:
 
 ```text
 Copyright (C) 2013-2021, NumFOCUS Foundation.
@@ -145,7 +145,12 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_arguments.byn`](crates/driver/library/erfa_arguments.byn) | The fundamental arguments `fa*03` |
 | [`crates/driver/library/erfa_astrometry.byn`](crates/driver/library/erfa_astrometry.byn) | `eraASTROM`, `ab`, `ld`, `ldsun`, `refco`, `pvtob`, `ae2hd`, the `apc*` and `apio` context builders, `atciqz` and `aticq` |
 | [`crates/driver/library/erfa_calendar.byn`](crates/driver/library/erfa_calendar.byn) | `cal2jd`, `jd2cal`, the epochs, `dat` with its leap-second table, `d2dtf` and `dtf2d` |
+| [`crates/driver/library/erfa_catalogs.byn`](crates/driver/library/erfa_catalogs.byn) | The Galactic, FK4, FK5 and Hipparcos conversions, with Seidelmann's FK4 matrices (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_cio.byn`](crates/driver/library/erfa_cio.byn) | The CIO locators `s00` with its series, `s00a`, `s00b`, `s06a`, the `xys*` routines, the `c2i*` matrices of IAU 2000 and `eo06a` (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_common.byn`](crates/driver/library/erfa_common.byn) | ERFA's constants and its `dint`, `dnint` and `dsign` macros |
+| [`crates/driver/library/erfa_dates.byn`](crates/driver/library/erfa_dates.byn) | `jdcalf` (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_deflection.byn`](crates/driver/library/erfa_deflection.byn) | `LdBody`, `ldn`, `atciqn` and `aticqn` (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_ecliptic.byn`](crates/driver/library/erfa_ecliptic.byn) | `eqec06` and `eceq06` (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_ephemeris.byn`](crates/driver/library/erfa_ephemeris.byn) | `epv00` and `moon98` with the Moon's series |
 | [`crates/driver/library/erfa_epv_earth_x.byn`](crates/driver/library/erfa_epv_earth_x.byn) | `epv00`'s Earth series for x |
 | [`crates/driver/library/erfa_epv_earth_y.byn`](crates/driver/library/erfa_epv_earth_y.byn) | `epv00`'s Earth series for y |
@@ -153,15 +158,30 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_epv_sun.byn`](crates/driver/library/erfa_epv_sun.byn) | `epv00`'s Sun series |
 | [`crates/driver/library/erfa_fairhead.byn`](crates/driver/library/erfa_fairhead.byn) | `dtdb`'s 787 terms |
 | [`crates/driver/library/erfa_geodetic.byn`](crates/driver/library/erfa_geodetic.byn) | `eform`, `gc2gd`, `gc2gde`, `gd2gc` and `gd2gce` |
+| [`crates/driver/library/erfa_iau1980.byn`](crates/driver/library/erfa_iau1980.byn) | The IAU 1976 precession, the IAU 1980 nutation with its 106 terms, and the 1982 and 1994 sidereal times (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_horizon.byn`](crates/driver/library/erfa_horizon.byn) | `hd2ae` and `hd2pa` (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_iau2000.byn`](crates/driver/library/erfa_iau2000.byn) | The IAU 2000 bias, precession and nutation matrices and `nut00b` with its 77 terms (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_iau2006.byn`](crates/driver/library/erfa_iau2006.byn) | `pn06`, `pn06a`, `num06a`, `fw2xy` and `pb06` (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_longterm.byn`](crates/driver/library/erfa_longterm.byn) | The long-term precession routines `lt*` with their coefficients (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_lunisolar.byn`](crates/driver/library/erfa_lunisolar.byn) | `nut00a`'s luni-solar terms |
 | [`crates/driver/library/erfa_nutation.byn`](crates/driver/library/erfa_nutation.byn) | `nut00a` and `nut06a` |
 | [`crates/driver/library/erfa_observed.byn`](crates/driver/library/erfa_observed.byn) | `atioq` and `atoiq` |
+| [`crates/driver/library/erfa_places.byn`](crates/driver/library/erfa_places.byn) | The `*13` context builders and transformations, `aper`, `atciq` and `atccq` (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_plan94.byn`](crates/driver/library/erfa_plan94.byn) | `plan94` with the planetary elements and periodic terms of Simon et al. (1994) (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_planetary.byn`](crates/driver/library/erfa_planetary.byn) | `nut00a`'s planetary terms |
 | [`crates/driver/library/erfa_precession.byn`](crates/driver/library/erfa_precession.byn) | `obl06`, `obl80`, `pfw06`, `fw2m`, `pmat06`, `bp06`, `pnm06a` and `ecm06` |
+| [`crates/driver/library/erfa_projections.byn`](crates/driver/library/erfa_projections.byn) | The gnomonic projections `tpxes`, `tpxev`, `tpsts`, `tpstv`, `tpors` and `tporv` (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_pv.byn`](crates/driver/library/erfa_pv.byn) | The vector, pv-vector and rotation-vector helpers of roadmap 3.31.2 |
 | [`crates/driver/library/erfa_rotation.byn`](crates/driver/library/erfa_rotation.byn) | `era00`, the sidereal times, `bpn2xy`, `eors`, `s06` with its series, `c2ixys`, `c2i06a`, `sp00`, `pom00` and `c2tcio` |
+| [`crates/driver/library/erfa_sexagesimal.byn`](crates/driver/library/erfa_sexagesimal.byn) | `a2af`, `a2tf`, `af2a`, `tf2a` and `tf2d` (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_sidereal.byn`](crates/driver/library/erfa_sidereal.byn) | `eect00` with its series, the `ee*` equations of the equinoxes, `gmst00`, `gst00a` and `gst00b` (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_stars.byn`](crates/driver/library/erfa_stars.byn) | `starpv`, `pvstar`, `starpm`, `pmsafe` and `pmpx` |
+| [`crates/driver/library/erfa_terrestrial.byn`](crates/driver/library/erfa_terrestrial.byn) | The celestial-to-terrestrial matrices `c2t00a`, `c2t00b`, `c2t06a`, `c2txy`, `c2teqx` and `c2tpe` (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_time.byn`](crates/driver/library/erfa_time.byn) | The time-scale routines and `dtdb` |
 | [`crates/driver/library/erfa_vector.byn`](crates/driver/library/erfa_vector.byn) | The vector and matrix routines |
+| [`crates/driver/library/erfa_xy06.byn`](crates/driver/library/erfa_xy06.byn) | `xy06` with its polynomials and frequency pointers (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_xy06_amplitudes.byn`](crates/driver/library/erfa_xy06_amplitudes.byn) | `xy06`'s 4755 amplitudes (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_xy06_frequencies.byn`](crates/driver/library/erfa_xy06_frequencies.byn) | `xy06`'s 1309 luni-solar and planetary frequencies (roadmap 3.31.2) |
 | [`crates/driver/tests/fixtures/erfa/`](crates/driver/tests/fixtures/erfa/) | The tests of `t_erfa_c.c`, translated |
 
 ## AstroPy's time

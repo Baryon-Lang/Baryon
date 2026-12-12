@@ -1,0 +1,117 @@
+"""Light deflection by several bodies for `erfa` (roadmap 3.31.2), ported from ERFA 2.0.1: the
+body record `LdBody` (ERFA's `eraLDBODY`), `ldn`, and the quick transformations that use it,
+`atciqn` and `aticqn`. Tranche 1 (row 3.31.1) holds `ld` for one body, `ldsun` for the Sun
+alone, and `atciqz` and `aticq`, which deflect by the Sun only.
+
+The Sun bends starlight by up to 1.75 arcseconds at its limb; Jupiter by up to 16
+milliarcseconds and Saturn by 6 at theirs. Work at the microarcsecond level, as for Gaia,
+includes the planets: each body is given by its mass, its barycentric position and velocity,
+and a limit that keeps the deflection finite for a star seen near or behind it. Each body is
+backtracked to where it was when the light passed it.
+
+The arithmetic is ERFA's, line for line, and ERFA's own test values check it
+(`crates/driver/tests/build/erfa_tranche_two.rs`).
+
+ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
+IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
+`THIRD-PARTY-NOTICES.md`.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+"""
+
+from math import sqrt
+from erfa_astrometry import Astrom, ab, ld
+from erfa_common import AULT, DAYSEC, PV, Vec3
+from erfa_stars import pmpx
+from erfa_vector import anp, c2s, pdp, pmp, pn, ppsp, pv_position, pv_velocity, rxp, s2c, trxp
+
+
+class LdBody(Struct, Copy):
+    """One body that deflects light, ERFA's `eraLDBODY`, with its field names, which `pyerfa`
+    keeps in its `dt_eraLDBODY`."""
+
+    bm: f64  # the mass, in solar masses
+    dl: f64  # the deflection limiter, in radians²/2: 6e-6 for the Sun, 3e-9 for Jupiter
+    pv: PV  # the barycentric position and velocity, au and au a day
+
+
+def ldn(b: list[LdBody], ob: Vec3, sc: Vec3) -> Vec3:
+    """The direction `sc` of a star, a unit vector from the observer at barycentric position
+    `ob` (au), with light deflection by each body of `b` applied in turn, as ERFA's `eraLdn`.
+    List the Sun last, as ERFA advises, since its deflection is the largest. A star nearer the
+    observer than a body is not deflected by it.
+
+    ```python
+    from erfa import PV, LdBody, Vec3, ldn
+
+
+    def main():
+        sun = LdBody(1.0, 6e-6, PV((-0.000712174377, -0.00230478303, -0.00105865966),
+                                   (6.29235213e-6, -3.30888387e-7, -2.96486623e-7)))
+        sn = ldn([sun], Vec3(-0.974170437, -0.2115201, -0.0917583114),
+                 Vec3(-0.763276255, -0.608633767, -0.216735543))
+        print(f"{sn[0]:.12f}")  # -0.763276258073
+    ```
+    """
+    cr = AULT / DAYSEC
+    sn = sc
+    for body in b:
+        # The vector from the body to the observer now, and minus the time since the light
+        # passed the body, in days; 0 for a star behind the observer.
+        v = pmp(ob, pv_position(body.pv))
+        dt = pdp(sn, v) * cr
+        if dt > 0.0:
+            dt = 0.0
+        # The body backtracked to when the light passed it.
+        em, e = pn(ppsp(v, -dt, pv_velocity(body.pv)))
+        sn = ld(body.bm, sn, sn, e, em, body.dl)
+    return sn
+
+
+def atciqn(
+    rc: f64, dc: f64, pr: f64, pd: f64, px: f64, rv: f64, astrom: Astrom, b: list[LdBody]
+) -> tuple[f64, f64]:
+    """The CIRS place `(ri, di)` of a star with ICRS place and motion as `atciq` takes them,
+    with light deflection by the bodies `b` instead of the Sun alone, as ERFA's `eraAtciqn`."""
+    pco = pmpx(rc, dc, pr, pd, px, rv, astrom.pmt, astrom.eb)
+    pnat = ldn(b, astrom.eb, pco)
+    ppr = ab(pnat, astrom.v, astrom.em, astrom.bm1)
+    w, di = c2s(rxp(astrom.bpn, ppr))
+    return (anp(w), di)
+
+
+def _towards(target: Vec3, d: Vec3) -> Vec3:
+    """`target − d`, normalized, in ERFA's order of operations."""
+    result = Vec3.zeros()
+    r2 = 0.0
+    for i in range(3):
+        w = target[i] - d[i]
+        result[i] = w
+        r2 += w * w
+    r = sqrt(r2)
+    for i in range(3):
+        result[i] /= r
+    return result
+
+
+def aticqn(ri: f64, di: f64, astrom: Astrom, b: list[LdBody]) -> tuple[f64, f64]:
+    """The ICRS place `(rc, dc)` of the CIRS place `ri`, `di`, undoing light deflection by the
+    bodies `b`, as ERFA's `eraAticqn`: it inverts aberration by two iterations and the
+    deflection by five, for a star with no proper motion or parallax."""
+    ppr = trxp(astrom.bpn, s2c(ri, di))
+    d = Vec3.zeros()
+    pnat = Vec3.zeros()
+    for _ in range(2):
+        before = _towards(ppr, d)
+        after = ab(before, astrom.v, astrom.em, astrom.bm1)
+        d = Vec3(after[0] - before[0], after[1] - before[1], after[2] - before[2])
+        pnat = _towards(ppr, d)
+    d = Vec3.zeros()
+    pco = Vec3.zeros()
+    for _ in range(5):
+        before = _towards(pnat, d)
+        after = ldn(b, astrom.eb, before)
+        d = Vec3(after[0] - before[0], after[1] - before[1], after[2] - before[2])
+        pco = _towards(pnat, d)
+    w, dc = c2s(pco)
+    return (anp(w), dc)
