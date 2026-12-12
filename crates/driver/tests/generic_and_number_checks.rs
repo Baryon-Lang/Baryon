@@ -1,9 +1,9 @@
 //! Checks the pre-tag re-scans asked for in compiler pass 14 and data pass 10, end to end
 //! through the type checker: a type parameter's value where an integer, a `str` or a `bool` is
-//! needed (roadmap 1.9.432), wrong-kind uses of a number type parameter (1.9.430), number pairs
-//! `in` refuses as `==` does (1.9.435), an index that may be `None` (1.9.438), and the forms of
-//! 1.9.431, 1.9.436, 1.9.439, 1.9.441 and 1.9.442. Before, each passed the checker and gave a
-//! wrong answer, invalid IR or a message about the compiler.
+//! needed (roadmap 1.9.432), wrong-kind uses of a number type parameter (1.9.430), an index
+//! that may be `None` (1.9.438), and the forms of 1.9.431, 1.9.436, 1.9.439, 1.9.441 and
+//! 1.9.442. Before, each passed the checker and gave a wrong answer, invalid IR or a message
+//! about the compiler.
 
 use driver::Session;
 
@@ -113,27 +113,6 @@ error: `in` cannot look for a `T` in a `list[i64]`
 2 |     return x in xs
   |             ^^^^^^ different types
   = note: a type parameter's value compares only with values of its own type"
-    );
-}
-
-/// The full message for one form (roadmap 1.9.435, re-scan R46).
-#[test]
-fn in_refuses_the_number_pairs_equality_refuses() {
-    let program = r"
-def main() -> None:
-    small: list[u8] = [44, 1]
-    n = 300
-    print(n in small)
-";
-    assert_eq!(
-        check_one(program),
-        "\
-error: `in` cannot mix `i64` and `u8`
- --> main.byn:4:12
-  |
-4 |     print(n in small)
-  |            ^^^^^^^^^ different number types
-  = note: convert one side so both are the same type, such as `i64(x)`"
     );
 }
 
@@ -272,7 +251,7 @@ error: a format specification on an enum member is not built yet
 
 /// Each other position a type parameter's value or a mismatched number reaches, and the first
 /// line of the one error it gives.
-const OTHER_POSITIONS: [(&str, &str); 12] = [
+const OTHER_POSITIONS: [(&str, &str); 11] = [
     (
         r"
 def main() -> None:
@@ -342,14 +321,6 @@ def main() -> None:
     (
         r"
 def main() -> None:
-    whole = Array([[1, 2], [3, 4]])
-    print(True in whole)
-",
-        "error: `in` cannot mix `bool` and `i64`",
-    ),
-    (
-        r"
-def main() -> None:
     small: list[u8] = [44, 1]
     print(300 in small)
 ",
@@ -403,7 +374,7 @@ def main() -> None:
 ];
 
 /// Each other position a type parameter's value or a mismatched number reaches is one error,
-/// named by its first line (roadmap 1.9.432, 1.9.435, 1.9.438, 1.9.430 and 1.9.441).
+/// named by its first line (roadmap 1.9.432, 1.9.438, 1.9.430 and 1.9.441).
 #[test]
 fn each_other_position_is_one_error() {
     for (program, first) in OTHER_POSITIONS {

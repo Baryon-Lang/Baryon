@@ -12,9 +12,9 @@ use types::TypeKind;
 impl Builder<'_> {
     /// `value in xs` or `value not in xs` on a list, into the `bool` at `place`: compares
     /// `value` with each element in order with `==` and stops at the first that is equal, as
-    /// Python does. Elements may be numbers, `bool`s, enums or `str`s. Numbers compare in the type
-    /// both convert to, by the rules of `array_contains`, so `2 in weights` finds `2.0` and
-    /// `2.5 in [1, 2, 3]` finds nothing (roadmap 1.9.423).
+    /// Python does. Elements may be numbers, `bool`s, enums or `str`s. Numbers compare by value,
+    /// by the rules of `sought`, so `2 in weights` finds `2.0`, `2.5 in [1, 2, 3]` finds nothing
+    /// (roadmap 1.9.423) and `-1` is in no `list[u64]` (1.9.435).
     ///
     /// Cost: up to one pass over the elements.
     pub(crate) fn list_contains(
@@ -42,18 +42,11 @@ impl Builder<'_> {
             TypeKind::Optional(inner) => inner,
             _ => self.ty(value),
         };
-        let common = if is_text {
-            element
+        let (common, wanted, possible) = if is_text {
+            (element, Operand::Copy(self.borrow(value)), None)
         } else {
-            self.compared_as(sought, element)
-        };
-        let wanted = if is_text {
-            Operand::Copy(self.borrow(value))
-        } else {
-            let wanted = self.temporary(common, value);
-            let operand = self.operand_as(value, common);
-            self.assign(Place::from(wanted), Rvalue::Use(operand), value);
-            Operand::Copy(Place::from(wanted))
+            let (common, wanted, possible) = self.sought(value, sought, element, node);
+            (common, Operand::Copy(Place::from(wanted)), possible)
         };
         let source = self.borrow(list);
         let int = self.int_type();
@@ -117,6 +110,7 @@ impl Builder<'_> {
         self.assign(Place::from(index), next, node);
         self.terminate(TerminatorKind::Goto(test), node);
         self.start(done);
+        self.only_if_possible(found, possible, node);
         let found = Operand::Copy(Place::from(found));
         let rvalue = if operator == Operator::NotIn {
             Rvalue::Unary(UnaryOperator::Not, found)

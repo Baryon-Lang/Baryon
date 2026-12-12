@@ -331,10 +331,11 @@ impl<'db> Body<'db> {
         (self.expression(left, context), container)
     }
 
-    /// Reports `sought in container` when a list's or an array's elements are numbers that do
-    /// not mix with `sought`, as `==` reports them, or when one side is a type parameter's
-    /// value and the other is not of that type, and returns whether it did (roadmap 1.9.435
-    /// and 1.9.432).
+    /// Reports `sought in container` on a list or an array when one side is a type parameter's
+    /// value and the other is not of that type, and returns whether it did (roadmap 1.9.432).
+    /// Numbers of different types are not reported: `in` compares them by value, so a value
+    /// no element's type can hold is simply not found (1.9.435), unlike `==`, which refuses
+    /// such a pair.
     pub(super) fn mixed_membership(
         &mut self,
         node: NodeId,
@@ -348,12 +349,6 @@ impl<'db> Body<'db> {
             return false;
         };
         match (sought.kind(self.db), element.kind(self.db)) {
-            (TypeKind::Primitive(a), TypeKind::Primitive(b))
-                if a != b && numbers::common(*a, *b).is_none() =>
-            {
-                self.mixing_error(node, "in", *a, *b);
-                true
-            }
             (TypeKind::Parameter { .. }, _) | (_, TypeKind::Parameter { .. })
                 if sought != element
                     && !relations::is_unknown(self.db, sought)

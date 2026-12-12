@@ -47,6 +47,14 @@ These rules apply to `+ - * / // % **` and to comparisons.
 4. Any other mix is a compile error: two floats of different widths, two integers of different
    widths, or a signed integer with an unsigned one. The message suggests a conversion.
 
+`x in xs` and `x not in xs` on a list or an array are the exception: they compare by value, as
+Python and NumPy do, so numbers of any two types may meet there. A number literal on the left
+takes the elements' type, as with `==`, so `0.1 in ys` finds `f32(0.1)` in a `list[f32]`. Any
+other value compares in a type that holds both: two floats in the wider one, an integer and a
+float as a float, a `bool` as 0 or 1. A value that no element's type can hold is simply not
+found: `-1` is in no `list[u64]` or `u8` array, and 2**64 - 1 in no `list[i64]`, with no
+overflow and no panic (roadmap 1.9.435).
+
 `//` rounds toward negative infinity and `%` takes the sign of the divisor, as in Python, so
 `-7 // 2` is `-4` and `-7 % 2` is `1`. This costs one or two instructions over C's truncating
 division, and keeps every Python formula correct when copied over. Integer `**` needs a

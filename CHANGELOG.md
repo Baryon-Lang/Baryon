@@ -77,8 +77,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a number literal on the left of `in` on a list takes the elements' type, as with `==`:
   `0.1 in ys` for a `list[f32]` is `True`, and `3 in us` for a `list[u64]` no longer panics
   past the `i64` range (roadmap 1.9.434).
-- Changed: `in` on a list or an array refuses the number pairs `==` refuses, such as an `i64`
-  variable in a `list[u8]` or `True` in an array of integers (roadmap 1.9.435).
+- Fixed: `in` on a list or an array compares numbers of any two types by value, as Python and
+  NumPy do: a value no element's type can hold is not found, so `-1 in us` for a `list[u64]`
+  is `False` and an `i64` sought in a `u64` array no longer panics (roadmap 1.9.435).
 - Fixed: an index or slice bound that may be `None` is reported as a dict key is; before, it
   gave invalid IR (roadmap 1.9.438).
 - Fixed: a type parameter's value used as an index, slice bound, `range` or `enumerate` count,
