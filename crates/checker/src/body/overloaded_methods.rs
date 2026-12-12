@@ -135,10 +135,10 @@ impl<'db> Body<'db> {
     /// A parameter whose written type names a type parameter, the struct's or the method's
     /// own, fits an argument its bound takes at [`GENERIC`], after every concrete fit, so a
     /// concrete definition is chosen first, as decision 0067 point 6 chooses a generic library
-    /// overload only when no concrete one fits. An argument the parameter only holds, as `A`
-    /// in `A | B` or `f64` in `f64 | None`, ranks after one of exactly its type. That holds when the class's type argument has
-    /// already replaced the struct's parameter, so `put(x: i64)` wins over `put(x: T)` on a
-    /// `Box[i64]` (roadmap 1.9.451).
+    /// overload only when no concrete one fits, even once the class's type argument has
+    /// replaced the struct's parameter, so `put(x: i64)` wins over `put(x: T)` on a `Box[i64]`
+    /// (roadmap 1.9.451). An argument the parameter only holds, as `A` in `A | B` or `f64` in
+    /// `f64 | None`, ranks after one of exactly its type.
     pub(super) fn parameter_rank(
         &self,
         item: Item<'db>,
