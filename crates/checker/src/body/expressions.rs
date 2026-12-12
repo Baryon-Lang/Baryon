@@ -447,12 +447,13 @@ impl<'db> Body<'db> {
         let whole = self.tree.kind(index) != SyntaxKind::Slice;
         for part in parts {
             let ty = self.expression(part, Some(int));
+            // An index that may be `None` is reported as a dict key is (roadmap 1.9.438).
+            if self.maybe_none(part, ty) {
+                continue;
+            }
             if !self.indexes(ty, whole) {
                 let message = format!("an index must be an integer, found `{}`", self.show(ty));
-                let chosen = whole && !matches!(ty.kind(self.db), TypeKind::Enum(_));
-                let hint = chosen.then_some(
-                    "only an `Array` takes a choice of elements, `a[mask]` or `a[positions]`",
-                );
+                let hint = self.index_hint(ty, whole);
                 self.lowerer.error(part, &message, "not an integer", hint);
             }
         }
@@ -462,8 +463,14 @@ impl<'db> Body<'db> {
     /// not a constant in range.
     fn item_at(&mut self, items: &[Type<'db>], index: NodeId) -> Option<Type<'db>> {
         match self.lowerer.evaluate_quietly(index) {
+            // A negative position counts from the end, as in Python (roadmap 1.9.442).
             Some(Value::Integer(position)) => usize::try_from(position)
                 .ok()
+                .or_else(|| {
+                    items
+                        .len()
+                        .checked_sub(usize::try_from(position.checked_neg()?).ok()?)
+                })
                 .and_then(|position| items.get(position).copied()),
             _ => None,
         }
@@ -471,14 +478,14 @@ impl<'db> Body<'db> {
 
     /// Whether a value of type `ty` may index: an integer, or, as a whole index and not a
     /// slice bound, a list or array, which an `Array` takes as a choice of elements (the choice
-    /// check reports a wrong element type), or an optional, which the `None` check reports.
-    /// An enum member, a struct, a tuple or a dict is no index, as in Python (roadmap 1.9.426).
+    /// check reports a wrong element type). An enum member, a struct, a tuple or a dict is no
+    /// index, as in Python (roadmap 1.9.426), and neither is a type parameter's value, which
+    /// may be a float (1.9.432).
     fn indexes(&self, ty: Type<'db>, whole: bool) -> bool {
         match ty.kind(self.db) {
             TypeKind::Primitive(Primitive::Integer(_)) => true,
-            _ if relations::is_open(self.db, ty) => true,
+            _ if relations::is_unknown(self.db, ty) => true,
             TypeKind::List(_) | TypeKind::Array { .. } | TypeKind::OptionalArray(_) => whole,
-            TypeKind::Optional(_) => true,
             _ => false,
         }
     }

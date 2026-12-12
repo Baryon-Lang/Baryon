@@ -13,7 +13,8 @@
 //! members' positions, and a value of another kind looked for in a list was converted to the
 //! element type first, so both gave a wrong answer.
 
-use super::Body;
+use super::{Body, numbers, relations};
+use crate::traits::Trait;
 use syntax::{NodeId, Operator};
 use types::{Primitive, Type, TypeKind};
 
@@ -191,10 +192,32 @@ impl<'db> Body<'db> {
         refused
     }
 
-    /// Whether `ty` holds no elements to go over or look for: a struct, an enum member, `None`
-    /// or a union of such. A dict holds its keys.
+    /// Whether `ty` holds no elements to go over or look for: a struct, an enum member, `None`,
+    /// a union of such or a number type parameter's value. A dict holds its keys.
     pub(super) fn no_sequence_of(&self, ty: Type<'db>) -> bool {
-        self.no_arithmetic(ty) && !matches!(ty.kind(self.db), TypeKind::Dict { .. })
+        (self.no_arithmetic(ty) && !matches!(ty.kind(self.db), TypeKind::Dict { .. }))
+            || self.scalar_parameter(ty)
+    }
+
+    /// Whether `ty` holds a type parameter inside a list, tuple, dict or struct, whose outer
+    /// kind decides what an operator does with it whatever the parameter stands for (roadmap
+    /// 1.9.430).
+    pub(super) fn outer_kind(&self, ty: Type<'db>) -> bool {
+        !matches!(ty.kind(self.db), TypeKind::Parameter { .. })
+            && !relations::is_unknown(self.db, ty)
+            && self.kind_of(ty).is_some()
+    }
+
+    /// Whether `ty` is a class with `__iter__` or `__next__`, which a `for` loop walks; Python
+    /// also runs `list(it)` and `x in it` on one, which are not built yet (roadmap 1.9.442).
+    pub(super) fn iterator_class(&self, ty: Type<'db>) -> bool {
+        self.dunder_method(ty, "__next__").is_some() || self.dunder_method(ty, "__iter__").is_some()
+    }
+
+    /// Whether `ty` is a type parameter bound by `Number` or `Float`, whose values are numbers
+    /// whatever the instance, so never a sequence (roadmap 1.9.430).
+    pub(super) fn scalar_parameter(&self, ty: Type<'db>) -> bool {
+        matches!(self.trait_of(ty), Some(Trait::Number | Trait::Float))
     }
 
     /// Whether `ty` is a list, tuple or text, which no unary operator applies to.
@@ -267,6 +290,15 @@ impl<'db> Body<'db> {
                     self.lowerer.error(node, &message, "not text", None);
                 }
             }
+            _ if self.iterator_class(container) => {
+                let hint = "loop over it and compare each value (roadmap 1.9.442)";
+                self.lowerer.error(
+                    node,
+                    "`in` on an iterator class is not built yet",
+                    "not built yet",
+                    Some(hint),
+                );
+            }
             _ if matches!(container.kind(self.db), TypeKind::Primitive(_))
                 || self.no_sequence_of(container) =>
             {
@@ -278,5 +310,114 @@ impl<'db> Body<'db> {
             }
             _ => {}
         }
+    }
+
+    /// The types of `left in right`: a number literal on the left takes the type of a list's
+    /// elements, as it takes an array's, a dict's keys or the other side of `==`, so
+    /// `0.1 in ys` looks for an `f32` in a `list[f32]` (roadmap 1.9.434).
+    pub(super) fn membership_operands(
+        &mut self,
+        left: NodeId,
+        right: NodeId,
+    ) -> (Type<'db>, Type<'db>) {
+        if !self.is_number_literal(left) {
+            return self.operands(left, right);
+        }
+        let container = self.expression(right, None);
+        let context = match container.kind(self.db) {
+            &TypeKind::List(element) => self.number_context(element),
+            _ => self.number_context(container),
+        };
+        (self.expression(left, context), container)
+    }
+
+    /// Reports `sought in container` when a list's or an array's elements are numbers that do
+    /// not mix with `sought`, as `==` reports them, or when one side is a type parameter's
+    /// value and the other is not of that type, and returns whether it did (roadmap 1.9.435
+    /// and 1.9.432).
+    pub(super) fn mixed_membership(
+        &mut self,
+        node: NodeId,
+        sought: Type<'db>,
+        container: Type<'db>,
+    ) -> bool {
+        let (&TypeKind::List(element)
+        | &TypeKind::Array { element, .. }
+        | &TypeKind::Fixed { element, .. }) = container.kind(self.db)
+        else {
+            return false;
+        };
+        match (sought.kind(self.db), element.kind(self.db)) {
+            (TypeKind::Primitive(a), TypeKind::Primitive(b))
+                if a != b && numbers::common(*a, *b).is_none() =>
+            {
+                self.mixing_error(node, "in", *a, *b);
+                true
+            }
+            (TypeKind::Parameter { .. }, _) | (_, TypeKind::Parameter { .. })
+                if sought != element
+                    && !relations::is_unknown(self.db, sought)
+                    && !relations::is_unknown(self.db, element) =>
+            {
+                let message = format!(
+                    "`in` cannot look for a `{}` in a `{}`",
+                    self.show(sought),
+                    self.show(container)
+                );
+                let hint = "a type parameter's value compares only with values of its own type";
+                self.lowerer
+                    .error(node, &message, "different types", Some(hint));
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The hint for a value of type `ty` that is no index: a type parameter's value may stand
+    /// for a float or a `u64` past the `i64` range, and no conversion of one is built, so the
+    /// index needs the type `i64` (roadmap 1.9.432); any other whole index but an enum member
+    /// may be an array's choice.
+    pub(super) fn index_hint(&self, ty: Type<'db>, whole: bool) -> Option<&'static str> {
+        match ty.kind(self.db) {
+            TypeKind::Parameter { .. } => {
+                Some("a type parameter may stand for a float; give the index the type `i64`")
+            }
+            TypeKind::Enum(_) => None,
+            _ => whole.then_some(
+                "only an `Array` takes a choice of elements, `a[mask]` or `a[positions]`",
+            ),
+        }
+    }
+
+    /// The hint for a type parameter's value where a value of the type `wanted` is needed, such
+    /// as an integer count or a `str` separator: a type parameter may stand for any type its
+    /// bound allows, and no conversion of one is built, so the value needs that type (roadmap
+    /// 1.9.432).
+    pub(super) fn parameter_hint(&self, ty: Type<'db>, wanted: &str) -> Option<String> {
+        matches!(ty.kind(self.db), TypeKind::Parameter { .. }).then(|| {
+            format!(
+                "a type parameter may stand for another type; give this value the type `{wanted}`"
+            )
+        })
+    }
+
+    /// Reports two numbers an operator or a built-in function, `symbol`, cannot mix, suggesting a conversion.
+    pub(super) fn mixing_error(
+        &mut self,
+        node: NodeId,
+        symbol: &str,
+        a: Primitive,
+        b: Primitive,
+    ) -> Type<'db> {
+        let message = format!("`{symbol}` cannot mix `{a}` and `{b}`");
+        let hint = numbers::suggestion(a, b).map(|target| {
+            format!("convert one side so both are the same type, such as `{target}(x)`")
+        });
+        let label = if a == Primitive::Bool || b == Primitive::Bool {
+            "`bool` is not a number"
+        } else {
+            "different number types"
+        };
+        self.lowerer.error(node, &message, label, hint.as_deref())
     }
 }

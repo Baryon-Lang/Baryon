@@ -60,6 +60,13 @@ impl<'db> Body<'db> {
         }
         let unknown = self.lowerer.unknown();
         if relations::is_open(self.db, left) || relations::is_open(self.db, right) {
+            let judged = self.outer_kind(left) || self.outer_kind(right);
+            if judged
+                && !relations::is_unknown(self.db, left)
+                && !relations::is_unknown(self.db, right)
+            {
+                self.uncombinable(node, operator, left, right);
+            }
             return unknown;
         }
         let symbol = operator.symbol();
@@ -155,26 +162,6 @@ impl<'db> Body<'db> {
             .error(node, &message, "not a whole number", None)
     }
 
-    /// Reports two numbers an operator or a built-in function, `symbol`, cannot mix, suggesting a conversion.
-    pub(super) fn mixing_error(
-        &mut self,
-        node: NodeId,
-        symbol: &str,
-        a: Primitive,
-        b: Primitive,
-    ) -> Type<'db> {
-        let message = format!("`{symbol}` cannot mix `{a}` and `{b}`");
-        let hint = numbers::suggestion(a, b).map(|target| {
-            format!("convert one side so both are the same type, such as `{target}(x)`")
-        });
-        let label = if a == Primitive::Bool || b == Primitive::Bool {
-            "`bool` is not a number"
-        } else {
-            "different number types"
-        };
-        self.lowerer.error(node, &message, label, hint.as_deref())
-    }
-
     /// `-x`, `+x`, `~x` and `not x`.
     pub(super) fn unary(&mut self, node: NodeId) -> Type<'db> {
         let operator = self.tree.node(node).operator();
@@ -213,7 +200,7 @@ impl<'db> Body<'db> {
                 None,
             );
         }
-        if relations::is_open(self.db, operand) {
+        if relations::is_open(self.db, operand) && !self.outer_kind(operand) {
             return self.lowerer.unknown();
         }
         if matches!(
@@ -356,6 +343,9 @@ impl<'db> Body<'db> {
                     let right = self.expression(right_node, self.number_context(left_type));
                     (left_type, right)
                 }
+                None if matches!(operator, Operator::In | Operator::NotIn) => {
+                    self.membership_operands(left_node, right_node)
+                }
                 None => self.operands(left_node, right_node),
             };
             if self.is_optional_array(left_type) || self.is_optional_array(right_type) {
@@ -404,7 +394,7 @@ impl<'db> Body<'db> {
             {
                 self.dict_contains(left_node, sought, right_type);
                 self.array_contains(comparator, sought, right_type);
-                if !unchecked {
+                if !unchecked && !self.mixed_membership(comparator, sought, right_type) {
                     self.never_found(comparator, sought, right_type);
                 }
             }
@@ -451,6 +441,11 @@ impl<'db> Body<'db> {
             return;
         }
         if relations::is_open(self.db, left) || relations::is_open(self.db, right) {
+            if (self.outer_kind(left) || self.outer_kind(right))
+                && !matches!(operator, Operator::In | Operator::NotIn)
+            {
+                self.unrelated(node, operator, left, right);
+            }
             return;
         }
         let containment = matches!(operator, Operator::In | Operator::NotIn);

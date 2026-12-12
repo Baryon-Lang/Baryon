@@ -283,6 +283,24 @@ impl<'db> Body<'db> {
             self.optional_array_unbuilt(statement, &what);
             return;
         }
+        // `n *= xs` repeats the list into the number's place (roadmap 1.9.439).
+        if matches!(current.kind(self.db), TypeKind::Primitive(_)) && self.sequence(operand) {
+            let message = format!(
+                "`{}=` would turn the `{}` target into a `{}`",
+                operator.symbol(),
+                self.show(current),
+                self.show(operand)
+            );
+            let hint =
+                "a variable keeps one type for its whole scope; write `xs * n` into a new name";
+            self.lowerer.error(
+                statement,
+                &message,
+                "would change the target's type",
+                Some(hint),
+            );
+            return;
+        }
         // `bids += 1.0` is `bids = bids + 1.0` for an array with missing values.
         let result = if gaps {
             self.optional_array_arithmetic(statement, operator, current, operand)
@@ -396,7 +414,8 @@ impl<'db> Body<'db> {
                     }
                     TypeKind::List(_) => self.list_unpacked(target, targets.len()),
                     TypeKind::Unknown => vec![ty; targets.len()],
-                    _ if relations::is_open(self.db, ty) => {
+                    // A number type parameter's value holds no parts (roadmap 1.9.430).
+                    _ if relations::is_open(self.db, ty) && !self.scalar_parameter(ty) => {
                         vec![self.lowerer.unknown(); targets.len()]
                     }
                     _ => {

@@ -339,6 +339,7 @@ mod h5by_writing;
 mod held_lists;
 mod in_place;
 mod initializers;
+mod integer_checks;
 mod iterators;
 mod kept_axes;
 mod lanes;

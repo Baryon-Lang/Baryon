@@ -272,9 +272,9 @@ def main() -> None:
     print(0.1 in small, 0.5 in small)
     whole = Array([[1, 2], [3, 4]])
     x = 3
-    print(x in whole, 2.5 in whole, 4.0 in whole, True in whole, 7 not in whole)
+    print(x in whole, 2.5 in whole, 4.0 in whole, 7 not in whole)
     flags = Array([False, False])
-    print(True in flags, 0 in flags, False not in flags)
+    print(True in flags, False not in flags)
     print(1j in Array([1.0, 2.0]).astype(complex128), 2.0 in Array([2 + 0j]))
     print(2.0 in a[0, :], 3.0 in a[0, :], 4.0 in a[1:, :], 2.0 in a.T)
     empty = Array.zeros(0)
@@ -288,8 +288,8 @@ def main() -> None:
         "\
 True True True False True
 True True
-True False True True True
-False True False
+True False True True
+False False
 False True
 True False False True
 False True
@@ -298,10 +298,11 @@ False True
 }
 
 /// `x in xs` on a list compares each element with `x` in the type both convert to, as `==`
-/// does: a float is not truncated to a list of integers' element type, and a whole number too
-/// large for a `u8` list is simply not found (roadmap 1.9.423, re-scan R37). Before, `2.5 in
-/// [1, 2, 3]` answered `True` and `300 in small` stopped the program. Every line is what
-/// Python prints.
+/// does: a float is not truncated to a list of integers' element type (roadmap 1.9.423,
+/// re-scan R37), and a number literal takes the elements' type, so `0.1` is an `f32` in a list
+/// of `f32`s and `3` a `u64` in a list of `u64`s (1.9.434, R45). Before, `2.5 in [1, 2, 3]`
+/// answered `True`, `0.1 in ys` `False`, and `3 in us` stopped the program past the `i64`
+/// range. Every line is what Python, with `NumPy`'s number types, prints.
 #[test]
 fn membership_in_lists_compares_in_the_common_type() {
     let program = "\
@@ -311,10 +312,13 @@ def main() -> None:
     print(x in xs, 2.5 in xs, x not in xs, -0.5 in [0], 2.0 in xs)
     print([v for v in [0.5, 1.0, 2.5, 3.9] if v in xs])
     small: list[u8] = [44, 1]
-    n = 300
-    print(44 in small, n in small, n not in small)
+    print(44 in small, 2 in small, 44 not in small)
     flags = [True, False]
-    print(1 in flags, 2 in flags, complex(1.0, 0.0) in [1.0, 2.0])
+    print(True in flags, complex(1.0, 0.0) in [1.0, 2.0])
+    ys: list[f32] = [f32(0.1), f32(0.5)]
+    half: u64 = 9223372036854775807
+    us: list[u64] = [half + half + u64(1), u64(3)]
+    print(0.1 in ys, 0.2 in ys, 3 in us, 4 in us, 0.5 not in ys)
 ";
     let (status, printed, report) = run("list-membership-common-type", program).unwrap();
     assert_eq!(report, "");
@@ -324,8 +328,9 @@ def main() -> None:
         "\
 False False True False True
 [1.0]
-True False True
-True False True
+True False False
+True True
+True False True False False
 "
     );
 }

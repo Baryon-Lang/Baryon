@@ -58,13 +58,17 @@ impl<'db> Builder<'db> {
         let base_type = self.ty(array);
         match base_type.kind(self.db) {
             TypeKind::Dict { .. } => self.dict_value(node),
-            TypeKind::Tuple(_) => {
+            TypeKind::Tuple(items) => {
                 let Some(position) = self.constant_integer(index) else {
                     self.unsupported(node, "tuple indices that are not constants");
                     return None;
                 };
-                let base = self.borrow(value);
-                Some(base.project(Projection::Field(u32::try_from(position).ok()?)))
+                let from_end = i128::try_from(items.len()).ok()? * i128::from(position < 0);
+                let position = position + from_end; // `t[-1]` is the last (roadmap 1.9.442).
+                Some(
+                    self.borrow(value)
+                        .project(Projection::Field(u32::try_from(position).ok()?)),
+                )
             }
             TypeKind::Array { .. } | TypeKind::Fixed { .. } | TypeKind::List(_) => {
                 let base = self.borrow(array);
