@@ -12,6 +12,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a shift by a negative count, `x << n` or `x >> n` with `n` below zero, gave `0`; it now
   panics with `negative shift count` in every build, as Python raises `ValueError`
   (roadmap 1.9.440).
+- Changed: a form not built yet for a type parameter's value, such as `abs(v)` with
+  `v: T`, says in its error that it waits for checking per instance (roadmap 1.7.32), where it
+  pointed at the general lowering row before.
 - Fixed: unary `+` on an array, `+a`, overflowed the compiler's stack; it is `a` itself, as in
   NumPy (roadmap 1.9.447).
 - Fixed: what the check after the eighth re-scan's fixes found worse than before them:

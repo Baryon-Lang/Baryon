@@ -247,3 +247,23 @@ fn() -> f64 {
 "
     );
 }
+
+/// A form not built for a type parameter's value names row 1.7.32 in its note, since the same
+/// form builds with a concrete type; any other form names 1.9.3 (roadmap 1.7.32).
+#[test]
+fn a_form_a_type_parameter_reaches_names_checking_per_instance() {
+    let program = "\
+        def magnitude[T: Number](v: T) -> T:\n\
+        \x20   return abs(v)\n";
+    assert_eq!(
+        lower(program, "magnitude"),
+        "\
+error: lowering does not handle `abs` of this type yet
+ --> main.byn:2:12
+  |
+2 |     return abs(v)
+  |            ^^^^^^ not lowered yet
+  = note: a type parameter's value reaches this form, which waits for checking per instance \
+(roadmap item 1.7.32); give the value a concrete type for now"
+    );
+}
