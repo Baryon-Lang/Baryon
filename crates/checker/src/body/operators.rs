@@ -250,6 +250,12 @@ impl<'db> Body<'db> {
             );
             return self.lowerer.error(node, &message, label, None);
         }
+        self.plain_unary(node, operator, operand)
+    }
+
+    /// `-x`, `+x`, `~x` and `not x` on an operand that is not a struct, a quantity, an array
+    /// or a type parameter: a `bool` for `not`, an integer for `~`, a number for `-` and `+`.
+    fn plain_unary(&mut self, node: NodeId, operator: Operator, operand: Type<'db>) -> Type<'db> {
         let valid = match (operator, operand.kind(self.db)) {
             (Operator::Not, TypeKind::Primitive(Primitive::Bool))
             | (Operator::Invert, TypeKind::Primitive(Primitive::Integer(_))) => true,

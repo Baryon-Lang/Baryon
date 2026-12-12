@@ -93,22 +93,7 @@ impl<'db> Body<'db> {
                 self.round_one(all[0], *value, int)
             }
             ("abs", [value]) => *value,
-            ("round", [value, digits]) => {
-                let integer = matches!(
-                    digits.kind(self.db),
-                    TypeKind::Primitive(Primitive::Integer(_))
-                );
-                if !integer && !relations::is_unknown(self.db, *digits) {
-                    let message = format!(
-                        "`round` takes a whole number of digits, found `{}`",
-                        self.show(*digits)
-                    );
-                    let hint = self.parameter_hint(*digits, "i64");
-                    self.lowerer
-                        .error(all[1], &message, "not an integer", hint.as_deref());
-                }
-                *value
-            }
+            ("round", [value, digits]) => self.round_to_digits(all[1], *value, *digits),
             ("min" | "max", [first, rest @ ..]) if !rest.is_empty() => {
                 self.several(name, &all, *first, rest)
             }
