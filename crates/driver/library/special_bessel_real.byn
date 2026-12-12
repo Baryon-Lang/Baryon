@@ -18,11 +18,12 @@ from special_bessel_hankel import (
     bessel_k_complex,
     bessel_y_complex,
 )
-from special_bessel_far import first_term, second_overflows, series_factor
-from special_bessel_steed import bessel_ik, bessel_jy
+from special_bessel_far import at_zero, first_term, leading_terms, second_overflows
+from special_bessel_far import series_factor
+from special_bessel_steed import bessel_ik, bessel_jy, reflected_first_kind, scaled_reflected_i
 from special_common import TWO_TO_600, TWO_TO_MINUS_600, cospi, half_power, is_integer, is_odd
 from special_common import sinpi, times_power_of_two
-from special_gamma import gamma, gammasgn
+from special_gamma import gamma
 
 
 def _jy(v: f64, x: f64, derivative: bool) -> tuple[f64, f64]:
@@ -33,15 +34,21 @@ def _jy(v: f64, x: f64, derivative: bool) -> tuple[f64, f64]:
     1.9.241)."""
     if abs(v) < 1.0e-300:
         v = 0.0
-    if x < 1.0e-300 and v > 0.05 and not derivative:
-        # The leading terms, whose next is (x/2)^{2v} of them, below 1e-26 here: at the least
-        # subnormal x, x/2 rounds to 0 inside Temme's series, which gave NaN (roadmap 1.9.242).
-        power = half_power(x, v)
-        return first_term(v, x), -gamma(v) / pi / power
-    j, y, j_slope, y_slope = bessel_jy(abs(v), x)
-    if derivative:
-        j = j_slope
-        y = y_slope
+    mu = abs(v)
+    if leading_terms(mu, x) and not derivative:
+        # The leading terms, whose next is (x/2)^{2μ} of them: at the least subnormal x, x/2
+        # rounds to 0 inside Temme's series, which gave NaN (roadmap 1.9.242), and at a
+        # negative order the reflection met a NaN from 1e-50 (roadmap 1.9.370).
+        j = first_term(mu, x) * series_factor(mu, x, -1.0)
+        y = -gamma(mu) / pi / half_power(x, mu)
+    else:
+        j, y, j_slope, y_slope = bessel_jy(mu, x)
+        if derivative:
+            j = j_slope
+            y = y_slope
+        elif second_overflows(mu, x, 690.0):
+            # As in `jv`: Steed's Jᵥ is 0 · ∞ where Yᵥ passes e⁶⁹⁰.
+            j = first_term(mu, x) * series_factor(mu, x, -1.0)
     if v >= 0.0:
         return j, y
     c = cospi(-v)
@@ -51,17 +58,6 @@ def _jy(v: f64, x: f64, derivative: bool) -> tuple[f64, f64]:
     if c == 0.0:
         return -s * y, s * j
     return c * j - s * y, s * j + c * y
-
-
-def _at_zero(v: f64) -> f64:
-    """Jᵥ(0), which is also Iᵥ(0): 1 at order 0, 0 above it and at negative whole orders, and
-    an infinity with the sign of 1/Γ(v + 1) at other negative orders, as xᵛ/(2ᵛ Γ(v + 1))
-    gives."""
-    if v == 0.0:
-        return 1.0
-    if v > 0.0 or is_integer(v):
-        return 0.0
-    return gammasgn(v + 1.0) * inf
 
 
 def jv(v: f64, x: f64) -> f64:
@@ -88,7 +84,7 @@ def jv(v: f64, x: f64) -> f64:
             return -jv(v, -x)
         return jv(v, -x)
     if x == 0.0:
-        return _at_zero(v)
+        return at_zero(v)
     if isinf(x):
         return 0.0
     if v >= 0.0 and (x < 1.0e-100 or second_overflows(v, x, 690.0)):
@@ -160,13 +156,18 @@ def _ik(v: f64, x: f64, scaled: bool, derivative: bool) -> tuple[f64, f64]:
     in size is taken as 0, as in `_jy` (roadmap 1.9.241)."""
     if abs(v) < 1.0e-300:
         v = 0.0
-    if x < 1.0e-300 and v > 0.05 and not derivative:
+    mu = abs(v)
+    if leading_terms(mu, x) and not derivative:
         # As in `_jy`; e^{∓x} is 1 here, so the scaled forms are the same.
-        return first_term(v, x), 0.5 * gamma(v) / half_power(x, v)
-    i, k, i_slope, k_slope = bessel_ik(abs(v), x, scaled)
-    if derivative:
-        i = i_slope
-        k = k_slope
+        i = first_term(mu, x) * series_factor(mu, x, 1.0)
+        k = 0.5 * gamma(mu) / half_power(x, mu)
+    else:
+        i, k, i_slope, k_slope = bessel_ik(mu, x, scaled)
+        if derivative:
+            i = i_slope
+            k = k_slope
+        elif second_overflows(mu, x, 690.0):
+            i = first_term(mu, x) * series_factor(mu, x, 1.0) * (exp(-x) if scaled else 1.0)
     s = sinpi(-v)
     if v >= 0.0 or s == 0.0:
         return i, k
@@ -191,7 +192,7 @@ def _modified(v: f64, x: f64, scaled: bool) -> f64:
             return -_modified(v, -x, scaled)
         return _modified(v, -x, scaled)
     if x == 0.0:
-        return _at_zero(v)
+        return at_zero(v)
     if isinf(x):
         if scaled:
             return 0.0
@@ -202,6 +203,8 @@ def _modified(v: f64, x: f64, scaled: bool) -> f64:
         if scaled:
             return value * exp(-x)
         return value
+    if scaled and v < 0.0 and not is_integer(v) and x >= 1.0:
+        return scaled_reflected_i(-v, x)
     i, k = _ik(v, x, scaled, False)
     return i
 
@@ -303,16 +306,21 @@ def _derivative(kind: int, v: f64, x: f64, n: int) -> f64:
     I (2) and K (3, then times (−1)ⁿ). C(n, k) overflows from n = 1,030 and, times a large
     term, from about 180, so the weight starts at 2⁻ⁿ, or 2⁻¹⁰⁰⁰ past n = 1,000, with the rest of
     2⁻ⁿ applied last, and the weight and the sum are scaled down by 2⁻⁶⁰⁰ whenever the weight
-    passes 2⁶⁰⁰. The loop takes the last term apart, since n + 1 overflows at the largest `int`
-    (roadmap 1.9.265, 1.9.266)."""
-    first = n
-    if first > 1000:
-        first = 1000
+    passes 2⁶⁰⁰ (roadmap 1.9.265, 1.9.266). NaN past n = 10,000, where the sum's time, which
+    grows as n², would pass a second; at 1e6 it took an hour (roadmap 1.9.382)."""
+    if n > 10000:
+        return nan
+    first = min(n, 1000)
     total = 0.0
     weight = times_power_of_two(1.0, -first)
     shift = first
+    turned = kind % 2 == 0 and x >= 1.0e-300 and not isinf(x) and not isinf(v) and not isnan(v)
     for k in range(n):
-        total += weight * _term(kind, v - n + 2.0 * k, x)
+        if turned and v - n + 2.0 * k < 0.0:
+            # The order v − m is below 0: its reflection takes the sine of v itself.
+            total += weight * reflected_first_kind(kind == 0, v, n - 2 * k, x)
+        else:
+            total += weight * _term(kind, v - n + 2.0 * k, x)
         weight *= (n - k) / (k + 1.0)
         if kind < 2:
             weight = -weight

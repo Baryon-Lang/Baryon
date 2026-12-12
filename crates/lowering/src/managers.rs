@@ -20,18 +20,19 @@
 
 use crate::builder::Builder;
 use crate::frames::erase;
-use mir::{Argument, Local, Operand, Place, StatementKind, TerminatorKind};
+use mir::{Argument, FileMethod, Local, Operand, Place, StatementKind, TerminatorKind};
 use syntax::{NodeId, Role};
 use types::{Declaration, Item, Mode, Signature, Type, TypeKind};
 
-/// One `with` block of a context manager being lowered: the `__exit__` call each way out of it
-/// places.
+/// One `with` block of a context manager or a file being lowered: the `__exit__` call, or the
+/// file's close, that each way out of it places.
 #[derive(Clone)]
 pub(crate) struct Exit<'db> {
     /// The variable after `as`, or the hidden temporary, that holds the value.
     holder: Local,
-    /// `__exit__`.
-    method: Item<'db>,
+    /// `__exit__`, or `None` for a file `open` gave, which each way out of its block closes
+    /// (roadmap 1.9.369).
+    method: Option<Item<'db>>,
     /// The type arguments of the value's class, for a generic class.
     type_arguments: Vec<Type<'db>>,
     /// How `__exit__` takes `self`.
@@ -105,7 +106,7 @@ impl<'db> Builder<'db> {
         };
         let exit = Exit {
             holder,
-            method,
+            method: Some(method),
             type_arguments,
             mode,
             errors,
@@ -165,12 +166,20 @@ impl<'db> Builder<'db> {
     /// Calls `__exit__` for `exit`, whose block is no longer on [`exits`](Self::exits): the
     /// blocks and `try` statements inside it are set aside, so its error goes where an error
     /// of its `with` statement goes.
-    fn exit_call(&mut self, exit: &Exit<'db>) {
+    pub(crate) fn exit_call(&mut self, exit: &Exit<'db>) {
         let handlers = self
             .handlers
             .split_off(exit.handlers.min(self.handlers.len()));
         let node = exit.node;
         let holder = Place::from(exit.holder);
+        let Some(method) = exit.method else {
+            let nothing = Type::new(self.db, TypeKind::None);
+            let closed = self.temporary(nothing, node);
+            let arguments = vec![Argument::Owned(Operand::Move(holder))];
+            self.file_call(FileMethod::Close, arguments, Place::from(closed), node);
+            self.handlers.extend(handlers);
+            return;
+        };
         let argument = match exit.mode {
             Mode::Borrow => Argument::Borrow(holder.clone()),
             Mode::InOut => Argument::InOut(holder.clone()),
@@ -200,7 +209,7 @@ impl<'db> Builder<'db> {
         self.terminate(
             TerminatorKind::Call {
                 callee: mir::Callee::Function {
-                    item: exit.method,
+                    item: method,
                     type_arguments: exit.type_arguments.clone(),
                 },
                 arguments: vec![argument],
@@ -244,7 +253,11 @@ impl<'db> Builder<'db> {
         let returns = self.returns;
         let held = self.temporary(returns, value);
         self.enter();
+        // The value's own temporaries, such as the `str` that `f.read().strip()` strips, are
+        // dropped once it is built, as a statement drops them.
+        self.enter();
         self.write(Place::from(held), returns, value);
+        self.leave(value);
         self.drop_later(held);
         self.exit_from(0);
         self.forget();
@@ -254,6 +267,23 @@ impl<'db> Builder<'db> {
 }
 
 impl Exit<'_> {
+    /// The block of `with open(...) as file:`, the statement `node`, whose every way out
+    /// closes `file`: the end of the body, `return`, `break`, `continue` and an error, as
+    /// `__exit__` is called for a context manager (roadmap 1.9.369).
+    pub(crate) fn close(file: Local, loops: usize, handlers: usize, node: NodeId) -> Self {
+        Exit {
+            holder: file,
+            method: None,
+            type_arguments: Vec::new(),
+            mode: Mode::Owned,
+            errors: Vec::new(),
+            drop_after: false,
+            loops,
+            handlers,
+            node,
+        }
+    }
+
     /// How many loops enclosed the `with` statement.
     pub(crate) fn loops(&self) -> usize {
         self.loops

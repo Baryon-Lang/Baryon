@@ -296,3 +296,49 @@ False True
 "
     );
 }
+
+/// `x in xs` on a list compares each element with `x` in the type both convert to, as `==`
+/// does: a float is not truncated to a list of integers' element type (roadmap 1.9.423,
+/// re-scan R37), and a number literal takes the elements' type, so `0.1` is an `f32` in a list
+/// of `f32`s and `3` a `u64` in a list of `u64`s (1.9.434, R45). A value no element's type
+/// can hold is not found, so `-1` is in no `list[u64]` and 2**64 - 1 in no `list[i64]`, and
+/// a `bool` compares as 0 or 1 (1.9.435, R46). Before, `2.5 in [1, 2, 3]` answered `True`,
+/// `0.1 in ys` `False`, and `3 in us` stopped the program past the `i64` range. Every line is
+/// what Python, with `NumPy`'s number types, prints.
+#[test]
+fn membership_in_lists_compares_in_the_common_type() {
+    let program = "\
+def main() -> None:
+    xs = [1, 2, 3]
+    x = 2.5
+    print(x in xs, 2.5 in xs, x not in xs, -0.5 in [0], 2.0 in xs)
+    print([v for v in [0.5, 1.0, 2.5, 3.9] if v in xs])
+    small: list[u8] = [44, 1]
+    n = 300
+    print(44 in small, n in small, n not in small)
+    flags = [True, False]
+    print(1 in flags, 2 in flags, complex(1.0, 0.0) in [1.0, 2.0])
+    ys: list[f32] = [f32(0.1), f32(0.5)]
+    half: u64 = 9223372036854775807
+    us: list[u64] = [half + half + u64(1), u64(3)]
+    print(0.1 in ys, 0.2 in ys, 3 in us, 4 in us, 0.5 not in ys)
+    minus = -1
+    print(minus in us, us[0] in [-1, 3], us[0] in us, us[0] in flags, us[1] in [3])
+    print(300 in small, -1 in us, -1 not in small, 1000 in Array([1, 2]).astype(u8))
+";
+    let (status, printed, report) = run("list-membership-common-type", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+False False True False True
+[1.0]
+True False True
+True False True
+True False True False False
+False False True False True
+False False True False
+"
+    );
+}

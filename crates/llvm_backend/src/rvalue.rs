@@ -5,7 +5,7 @@
 use crate::Unsupported;
 use crate::function::Function;
 use crate::ty::Number;
-use mir::{BinaryOperator, Operand, Place, Rvalue, UnaryOperator};
+use mir::{BinaryOperator, Operand, Rvalue, UnaryOperator};
 use std::fmt::Write as _;
 use types::{Type, TypeKind};
 
@@ -400,25 +400,6 @@ impl<'db> Function<'_, '_, 'db> {
         };
         self.line(&format!("store {llvm} {value}, ptr {address}"));
         Ok(address)
-    }
-
-    /// Whether the `T | None` at `place` holds a value: its flag.
-    fn is_present(&mut self, place: &Place) -> Result<String, Unsupported> {
-        let (address, ty) = self.place(place)?;
-        // A `T | None` whose `T` is the type `None` is `None` itself (roadmap 1.9.51).
-        if matches!(ty.kind(self.types.db), TypeKind::None) {
-            return Ok("false".to_owned());
-        }
-        // A boxed `T | None` is present when its pointer is not null (decision 0076).
-        if self.types.boxed(ty) {
-            let boxed = self.emit(&format!("load ptr, ptr {address}"));
-            return Ok(self.emit(&format!("icmp ne ptr {boxed}, null")));
-        }
-        let llvm = self.types.value(ty)?;
-        let flag = self.emit(&format!(
-            "getelementptr inbounds {llvm}, ptr {address}, i32 0, i32 1"
-        ));
-        Ok(self.emit(&format!("load i1, ptr {flag}")))
     }
 }
 

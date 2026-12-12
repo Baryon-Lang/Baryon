@@ -249,6 +249,39 @@ def main():
     assert_eq!(ran.status.code(), Some(0));
 }
 
+/// An `except` that names one type twice catches it once, so the name has that type and the
+/// error is freed once (roadmap 1.9.351): the checker read `e` as one of several types, and
+/// once it did not, lowering still laid `e` out as a union of two, which read a wild length.
+#[test]
+fn an_except_naming_a_type_twice_catches_it_once() {
+    let program = "\
+class Big(Exception):
+    text: str
+
+
+def main():
+    try:
+        raise Big(f\"big {1}\")
+    except (Big, Big) as e:
+        print(e.text)
+    try:
+        raise Big(f\"again {2}\")
+    except (Big, Big):
+        print(\"plain\")
+";
+    let directory = package("except_twice", &[("main.byn", program)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let mut command = valgrind().unwrap_or_else(|| Command::new(&program));
+    if command.get_program() == "valgrind" {
+        command.arg(&program);
+    }
+    let ran = command.output().unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "big 1\nplain\n");
+    assert_eq!(ran.status.code(), Some(0));
+}
+
 /// An unpacking assignment whose target's index or key raises, at each of nine forms: a list
 /// element after or before a name, among three targets, from a returned tuple, from a local
 /// tuple, nested, after another element, a dict entry and a struct's list. The parts not yet

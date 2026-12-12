@@ -271,6 +271,34 @@ fn histograms_and_covariances_print_what_numpy_prints() -> io::Result<()> {
     Ok(())
 }
 
+/// Bins narrower than the spacing of `f64` at the data panic with `NumPy`'s words, where ten
+/// bins over `1e16` to `1e16 + 4` gave edges that took three values (roadmap 1.9.395, issue
+/// #1147); two bins there still give `NumPy`'s `[1 2]`.
+#[test]
+fn histogram_with_too_many_bins_panics() -> io::Result<()> {
+    let program = "\
+from stats import histogram
+
+
+def main():
+    counts, edges = histogram(Array([1.0e16, 1.0e16 + 2.0, 1.0e16 + 4.0]), 2)
+    print(counts)
+    print(histogram(Array([1.0e16, 1.0e16 + 2.0, 1.0e16 + 4.0]), 10))
+";
+    let directory = package("stats-histogram-bins", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).output()?;
+    assert!(!run.status.success());
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "[1 2]\n");
+    assert!(
+        stderr(&run).contains("Too many bins for data range"),
+        "{}",
+        stderr(&run)
+    );
+    Ok(())
+}
+
 /// A library function is compiled only into a program that calls it: a program that never
 /// calls `median` has no `median` in its module, so the library costs it nothing.
 #[test]

@@ -45,6 +45,10 @@ pub enum Check<'db> {
         /// panic message.
         slice: bool,
     },
+    /// The count of an integer shift, `x << n` or `x >> n`, is zero or more, as Python requires:
+    /// a negative count raises `ValueError: negative shift count` there (roadmap 1.9.440). It
+    /// panics in every build, as a zero divisor does, since no result would be right.
+    NonNegativeShift,
     /// The exponent of an integer `**` is zero or more: a negative exponent would need a
     /// fraction, which an integer cannot hold (language reference, "Errors and panics").
     NonNegativeExponent {
@@ -113,6 +117,7 @@ impl<'db> Check<'db> {
             Self::NoOverflow(_)
             | Self::NoPowerOverflow
             | Self::NonZeroDivisor
+            | Self::NonNegativeShift
             | Self::NonZeroStep { .. }
             | Self::Assertion
             | Self::NotEmpty { .. } => Vec::new(),
@@ -156,6 +161,7 @@ impl<'db> Check<'db> {
             Self::NoOverflow(_)
             | Self::NoPowerOverflow
             | Self::NonZeroDivisor
+            | Self::NonNegativeShift
             | Self::NonZeroStep { .. }
             | Self::Assertion
             | Self::NotEmpty { .. } => Vec::new(),

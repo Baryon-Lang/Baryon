@@ -75,7 +75,7 @@ def weight(boundary: Boundary) -> f64:
     }
 
     bb3: {
-        unreachable;
+        assert(False, assertion) -> bb8;
     }
 
     bb4: {
@@ -93,6 +93,10 @@ def weight(boundary: Boundary) -> f64:
 
     bb7: {
         goto -> bb4;
+    }
+
+    bb8: {
+        unreachable;
     }
 }
 "
@@ -149,6 +153,10 @@ def classify(n: i64) -> i64:
     }
 
     bb5: {
+        assert(False, assertion) -> bb6;
+    }
+
+    bb6: {
         unreachable;
     }
 }
@@ -201,6 +209,10 @@ def pair(p: tuple[i64, bool]) -> i64:
     }
 
     bb3: {
+        assert(False, assertion) -> bb4;
+    }
+
+    bb4: {
         unreachable;
     }
 }
@@ -232,6 +244,10 @@ fn(_1: tuple[i64, bool]) -> i64 {
     }
 
     bb4: {
+        assert(False, assertion) -> bb5;
+    }
+
+    bb5: {
         unreachable;
     }
 }
@@ -355,12 +371,16 @@ def main() -> None:
     }
 
     bb3: {
-        unreachable;
+        assert(False, assertion) -> bb5;
     }
 
     bb4: {
         _0 = copy _2;
         return;
+    }
+
+    bb5: {
+        unreachable;
     }
 }
 
