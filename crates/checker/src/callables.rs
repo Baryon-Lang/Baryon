@@ -98,6 +98,8 @@ fn holds_callable<'db>(db: &'db dyn Db, ty: Type<'db>, parameter: bool) -> bool 
         | TypeKind::DataFrame { .. }
         | TypeKind::Standard(_)
         | TypeKind::Parameter { .. }
+        | TypeKind::Unit(_)
+        | TypeKind::Quantity { .. }
         | TypeKind::Unknown => false,
     }
 }

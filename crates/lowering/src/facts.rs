@@ -20,6 +20,7 @@ impl<'db> Builder<'db> {
             | TypeKind::Fixed { .. }
             | TypeKind::Callable { .. }
             | TypeKind::Function { .. }
+            | TypeKind::Unit(_)
             | TypeKind::Unknown => true,
             TypeKind::Str
             | TypeKind::TextArray
@@ -33,7 +34,7 @@ impl<'db> Builder<'db> {
             TypeKind::Tuple(items) | TypeKind::Union(items) => {
                 items.iter().all(|&item| self.is_copy(item))
             }
-            TypeKind::Optional(value) => self.is_copy(*value),
+            TypeKind::Optional(value) | TypeKind::Quantity { value, .. } => self.is_copy(*value),
             TypeKind::Fallible { value, errors } => {
                 self.is_copy(*value) && errors.iter().all(|&error| self.is_copy(error))
             }

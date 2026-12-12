@@ -89,6 +89,15 @@ fn sorted_and_reversed_are_built_in_names() {
     assert_eq!(check_one(program), "");
 }
 
+/// `property` is a built-in name (decision 0083), and a program that defines its own
+/// `property`, as a function, a local variable or a field, reads its own definition as before:
+/// scopes are searched before the built-in names, and a field is read through its value.
+#[test]
+fn a_program_may_still_name_its_own_property() {
+    let program = "def property(x: f64) -> f64:\n    return 2.0 * x\n\n\ndef count() -> i64:\n    total = 0\n    for property in range(3):\n        total += property\n    return total\n\n\nclass Sample(Struct):\n    property: f64\n\n\ndef main():\n    sample = Sample(0.5)\n    print(property(1.5), count(), sample.property)\n";
+    assert_eq!(check_one(program), "");
+}
+
 #[test]
 fn a_method_does_not_see_its_class_body() {
     let program = "class Box(Struct):\n    size: f64\n\n    def volume(self) -> f64:\n        return size**3\n";

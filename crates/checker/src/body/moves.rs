@@ -51,12 +51,14 @@ impl<'db> Body<'db> {
             | TypeKind::Fixed { .. }
             | TypeKind::Callable { .. }
             | TypeKind::Function { .. }
+            | TypeKind::Unit(_)
             | TypeKind::Unknown => false,
             // A union of `Copy` members is `Copy`; otherwise it moves (decision 0032).
             TypeKind::Tuple(items) | TypeKind::Union(items) => {
                 items.iter().any(|&item| self.moves(item))
             }
-            TypeKind::Optional(value) => self.moves(*value),
+            // A quantity is its number or its array (decision 0078).
+            TypeKind::Optional(value) | TypeKind::Quantity { value, .. } => self.moves(*value),
             TypeKind::Fallible { value, errors } => {
                 self.moves(*value) || errors.iter().any(|&error| self.moves(error))
             }

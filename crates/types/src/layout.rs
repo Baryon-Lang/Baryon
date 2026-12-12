@@ -236,6 +236,10 @@ impl<'db> Layouter<'_, 'db> {
             TypeKind::None | TypeKind::Callable { .. } | TypeKind::Function { .. } => {
                 Ok(Layout::EMPTY)
             }
+            // A quantity is stored as its number, and a unit read as a value as the number
+            // one (decision 0078).
+            TypeKind::Quantity { value, .. } => self.layout(*value),
+            TypeKind::Unit(_) => Ok(primitive_layout(Primitive::Float(crate::Float::F64))),
             TypeKind::Tuple(items) => {
                 let fields = self.all(items)?;
                 Ok(Layout::record(fields).ok_or(too_large)?.layout())
