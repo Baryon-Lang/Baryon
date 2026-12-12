@@ -31,18 +31,77 @@ from special_hyperu import hyperu
 
 _SQRT_TWO: Final = 1.4142135623730951  # √2
 _SQRT_TWO_OVER_PI: Final = 0.7978845608028654  # √(2/π)
+# Orders outside these give NaN: past them `hyperu` and the ₁F₁ lose their digits, and the
+# uniform expansions that would hold there are not built (roadmap 1.9.319 and 3.18.21).
+_LOWEST_ORDER: Final = -170.0
+_HIGHEST_ORDER: Final = 160.0
+_SMALLEST_NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
+_E_MINUS_600: Final = 2.6503965530043108e-261  # e^(−600)
+_NEAR_ZERO: Final = 0.01  # orders nearer 0 than this take the other derivative recurrence
+
+
+def _rounding(x: f64) -> f64:
+    """x² − fl(x²), what rounding the square lost, as `fma` gives it, or 0 past x of about 1e8,
+    where it reaches 1 and more and e^(±x²/4) has long left the `f64` range: there the first
+    order factor 1 ∓ low/4 that corrects the exponential would be far from 1 or negative, and
+    gave ∞ the wrong sign, as `pbvv(3.0, 1e20)` −∞ (roadmap 1.9.334)."""
+    square = x * x
+    low = fma(x, x, -square)
+    if abs(low) < 1.0:
+        return low
+    return 0.0
 
 
 def _gauss(x: f64) -> f64:
     """e^(−x²/4), with x² formed as an exact sum of two `f64`s."""
-    square = x * x
-    low = fma(x, x, -square)
-    return exp(-0.25 * square) * (1.0 - 0.25 * low)
+    return exp(-0.25 * (x * x)) * (1.0 - 0.25 * _rounding(x))
 
 
-def _decaying(v: f64, x: f64) -> f64:
-    """D_v(x) for x at least 0: 2^(v/2) e^(−x²/4) U(−v/2, ½, x²/2)."""
-    return pow(2.0, 0.5 * v) * _gauss(x) * hyperu(-0.5 * v, 0.5, 0.5 * x * x)
+def _times_gauss(value: f64, x: f64) -> f64:
+    """`value` e^(−x²/4). Past x of about 54 e^(−x²/4) alone underflows, while a large `value`
+    times it need not, as D₁₀₀(60.8) = 1.01e-224 was 0 (roadmap 1.9.319); there the
+    exponential is taken in steps of e^(−600), each subtracted exactly from x²/4. Past x²/4 of
+    1e6, x of 2,000, the product is 0 for any `value` an order up to 160 makes, and the steps
+    would never end where subtracting 600 no longer changes x²/4: `pbdv(0.0, 1.4e154)` never
+    returned (roadmap 1.9.332)."""
+    rest = 0.25 * (x * x)
+    if isnan(value):
+        return nan
+    if rest > 1.0e6:
+        return copysign(0.0, value)
+    result = value * (1.0 - 0.25 * _rounding(x))
+    while rest > 700.0 and result != 0.0:
+        result *= _E_MINUS_600
+        rest -= 600.0
+    return result * exp(-rest)
+
+
+def _decaying(v: f64, x: f64, scale: f64 = 1.0) -> f64:
+    """`scale` D_v(x) for x at least 0: 2^(v/2) e^(−x²/4) U(−v/2, ½, x²/2), or for a whole v
+    from 0 up and x to 75, e^(−x²/4) Heₙ(x). There `hyperu` lost up to all its digits past the
+    turning point from v of about 130, as D₁₅₈(28.6) 10% off, while Heₙ by its recurrence
+    Heₖ₊₁ = x Heₖ − k Heₖ₋₁ stays within the `f64` range (roadmap 1.9.319). `scale` meets
+    2^(v/2) first, and that meets U or e^(−x²/4), whichever keeps the product a normal number,
+    so that a 1/Γ a caller multiplies by does not make it underflow where D_v times it fits."""
+    if is_integer(v) and v >= 0.0 and x <= 75.0:
+        before = 0.0
+        hermite = 1.0
+        for k in range(int(v)):
+            following = x * hermite - k * before
+            before = hermite
+            hermite = following
+        return _times_gauss(scale * hermite, x)
+    factor = scale * pow(2.0, 0.5 * v)
+    tricomi = hyperu(-0.5 * v, 0.5, 0.5 * x * x)
+    partial = factor * tricomi
+    if abs(partial) >= _SMALLEST_NORMAL and not isinf(partial):
+        return _times_gauss(partial, x)
+    if isinf(tricomi):
+        # U past the largest `f64` means x²/2 past about 7,000 for an order up to 160, where
+        # 2^(v/2) U e^(−x²/4) is far below the smallest `f64`: 0. It was 0 · ∞, NaN, as
+        # `pbdv(160.0, 120.0)` (roadmap 1.9.333).
+        return copysign(0.0, factor)
+    return _times_gauss(factor, x) * tricomi
 
 
 def _growing_far(v: f64, x: f64, shift: f64 = 0.0) -> f64:
@@ -59,12 +118,11 @@ def _growing_far(v: f64, x: f64, shift: f64 = 0.0) -> f64:
         total += term
         if abs(term) <= 1.0e-17 * abs(total):
             square = x * x
-            low = fma(x, x, -square)
             if square < 2800.0 and shift == 0.0:
                 lead = exp(0.25 * square) * pow(x, -v - 1.0)
             else:
                 lead = exp(0.25 * square - (v + 1.0) * log(x) + shift)
-            return _SQRT_TWO_OVER_PI * lead * (1.0 + 0.25 * low) * total
+            return _SQRT_TWO_OVER_PI * lead * (1.0 + 0.25 * _rounding(x)) * total
         if s > 2 and abs(term) > abs(total):
             return nan
     return nan
@@ -81,25 +139,52 @@ def _growing(v: f64, x: f64) -> f64:
     z = 0.5 * x * x
     even = -sinpi(0.5 * v) * rgamma(1.0 + 0.5 * v) * hyp1f1(-0.5 * v, 0.5, z)
     odd = _SQRT_TWO * cospi(0.5 * v) * rgamma(0.5 + 0.5 * v) * x * hyp1f1(0.5 - 0.5 * v, 1.5, z)
-    return scale * (even + odd)
+    value = scale * (even + odd)
+    if isinf(value) or isnan(value):
+        # For v below about −19 the ₁F₁ pass the largest `f64` from x of about 33 while the
+        # Gaussian is tiny, so their product was ∞ or NaN where V fits; the expansion has no
+        # such factors (roadmap 1.9.319).
+        far = _growing_far(v, x)
+        if not isnan(far):
+            return far
+    return value
 
 
-def _d(v: f64, x: f64) -> f64:
-    """D_v(x) for any finite x."""
+def _d(v: f64, x: f64, scale: f64 = 1.0) -> f64:
+    """`scale` D_v(x) for any finite x. A `scale` other than 1 is folded into the exponential
+    far below 0, where D_v alone can pass the largest `f64` and the product does not."""
+    if scale == 0.0:
+        return 0.0
     if x >= 0.0:
-        return _decaying(v, x)
+        return scale * _decaying(v, x)
     y = -x
     reciprocal = rgamma(-v)
     if reciprocal == 0.0:
         # A whole v from 0 up: D_n(−x) = (−1)ⁿ D_n(x).
-        return cospi(v) * _decaying(v, y)
+        return scale * cospi(v) * _decaying(v, y)
     if y > 37.0:
-        # π/Γ(−v) V_v(y) with 1/Γ(−v) folded into the exponential: V_v alone can pass the
-        # largest `f64` where the product does not.
-        far = _growing_far(v, y, -gammaln(-v))
+        far = _folded(v, y, scale)
         if not isnan(far):
-            return cospi(v) * _decaying(v, y) + pi * gammasgn(-v) * far
-    return cospi(v) * _decaying(v, y) + pi * reciprocal * _growing(v, y)
+            return far
+    value = scale * (cospi(v) * _decaying(v, y) + pi * reciprocal * _growing(v, y))
+    if isinf(value) or isnan(value):
+        # Nearer 0 too V_v can pass the largest `f64` where the product does not, as at
+        # v = −22.5, x = −36.75 (roadmap 1.9.319).
+        far = _folded(v, y, scale)
+        if not isnan(far):
+            return far
+    return value
+
+
+def _folded(v: f64, y: f64, scale: f64) -> f64:
+    """`scale` D_v(−y) as cos(πv) D_v(y) + π/Γ(−v) V_v(y) with 1/Γ(−v) and `scale` folded into
+    V's exponential, since V_v alone can pass the largest `f64` where the product does not; NaN
+    where V's expansion does not converge."""
+    far = _growing_far(v, y, log(abs(scale)) - gammaln(-v))
+    if isnan(far):
+        return nan
+    sign = copysign(1.0, scale) * gammasgn(-v)
+    return scale * cospi(v) * _decaying(v, y) + pi * sign * far
 
 
 def _v(v: f64, x: f64) -> f64:
@@ -107,14 +192,27 @@ def _v(v: f64, x: f64) -> f64:
     if x >= 0.0:
         return _growing(v, x)
     y = -x
-    return -sinpi(v) * rgamma(1.0 + v) * _decaying(v, y) - cospi(v) * _growing(v, y)
+    first = -sinpi(v) * _decaying(v, y, rgamma(1.0 + v))
+    turn = cospi(v)
+    if turn == 0.0:
+        # A half-odd v: V_v(y) can be ∞, and 0 · ∞ was NaN (roadmap 1.9.319).
+        return first
+    value = first - turn * _growing(v, y)
+    if isinf(value) or isnan(value):
+        # V_v(y) alone past the largest `f64` where cos(πv) V_v(y) is not: the cosine folded
+        # into the expansion's exponential (roadmap 1.9.319).
+        far = _growing_far(v, y, log(abs(turn)))
+        if not isnan(far):
+            return first - copysign(1.0, turn) * far
+    return value
 
 
 def pbdv(v: f64, x: f64) -> tuple[f64, f64]:
     """The parabolic cylinder function D_v(x) and its derivative D_v′(x), as
     `scipy.special.pbdv`.
 
-    D_v′ is x/2 D_v(x) − D_{v+1}(x) (DLMF 12.8.3). For a whole v = n, D_n(x) is
+    D_v′ is x/2 D_v(x) − D_{v+1}(x) (DLMF 12.8.3), or v D_{v−1}(x) − x/2 D_v(x) for v within
+    0.01 of 0, where v + 1 would round v away. For a whole v = n, D_n(x) is
     e^(−x²/4) Heₙ(x), a Hermite polynomial times a Gaussian.
 
     ```python
@@ -127,6 +225,8 @@ def pbdv(v: f64, x: f64) -> tuple[f64, f64]:
     """
     if isnan(v) or isnan(x) or isinf(v):
         return (nan, nan)
+    if not isinf(x) and (v < _LOWEST_ORDER or v > _HIGHEST_ORDER):
+        return (nan, nan)
     if x == inf or (x == -inf and is_integer(v)):
         return (0.0, 0.0)
     if x == -inf:
@@ -134,6 +234,14 @@ def pbdv(v: f64, x: f64) -> tuple[f64, f64]:
         sign = copysign(1.0, rgamma(-v))
         return (sign * inf, -sign * inf)
     value = _d(v, x)
+    if isinf(value):
+        # Far below 0 the derivative has passed the largest `f64` too, with the other sign.
+        return (value, -value)
+    if abs(v) < _NEAR_ZERO:
+        # v + 1 rounds a small v away, and D_{v+1} holds terms in proportion to v: 1/Γ(−1 − v)
+        # below 0, 1/Γ(−v/2) at 0. The other recurrence, D_v′ = v D_{v−1} − x/2 D_v
+        # (DLMF 12.8.2), has v as a factor instead (roadmap 1.9.294).
+        return (value, _d(v - 1.0, x, v) - 0.5 * x * value)
     return (value, 0.5 * x * value - _d(v + 1.0, x))
 
 
@@ -153,6 +261,8 @@ def pbvv(v: f64, x: f64) -> tuple[f64, f64]:
     """
     if isnan(v) or isnan(x) or isinf(v):
         return (nan, nan)
+    if not isinf(x) and (v < _LOWEST_ORDER or v > _HIGHEST_ORDER):
+        return (nan, nan)
     if x == inf:
         return (inf, inf)
     if x == -inf:
@@ -163,7 +273,18 @@ def pbvv(v: f64, x: f64) -> tuple[f64, f64]:
         sign = -copysign(1.0, turn)
         return (sign * inf, -sign * inf)
     value = _v(v, x)
-    return (value, _v(v - 1.0, x) - 0.5 * x * value)
+    if isinf(value):
+        # Past the largest `f64` the derivative is too, growing away from 0 with x: the sign of
+        # the value above 0 and the other below. It was ∞ − ∞, NaN (roadmap 1.9.324).
+        if x > 0.0:
+            return (value, value)
+        return (value, -value)
+    slope = _v(v - 1.0, x) - 0.5 * x * value
+    if isnan(slope) and value != 0.0:
+        # V_{v−1} and x/2 V both past the largest `f64` where V is not: the derivative is too,
+        # with the sign of x/2 V, which leads it there.
+        return (value, copysign(inf, x * value))
+    return (value, slope)
 
 
 def _complex_step(total: tuple[f64x2, f64x2], step: tuple[f64x2, f64x2],

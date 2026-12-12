@@ -253,6 +253,15 @@ impl<'db> Substitution<'_, 'db> {
             | TypeKind::Function { .. }
             | TypeKind::Standard(_)
             | TypeKind::Unknown => return ty,
+            // Units are checked and gone after lowering (decision 0078): a field that is a
+            // quantity is stored as its number, and a unit as the number one.
+            TypeKind::Quantity { value, .. } => return self.apply(db, *value),
+            TypeKind::Unit(_) => {
+                return Type::new(
+                    db,
+                    TypeKind::Primitive(types::Primitive::Float(types::Float::F64)),
+                );
+            }
         };
         Type::new(db, kind)
     }

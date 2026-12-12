@@ -200,8 +200,6 @@ impl<'db> Builder<'db> {
     pub(crate) fn try_statement(&mut self, statement: NodeId) {
         let nodes: Vec<NodeId> = self.tree.children_with(statement, Role::Handler).collect();
         let mut clauses = Vec::with_capacity(nodes.len());
-        // Whether each clause keeps its errors in temporaries, which its body then owns.
-        let mut hidden = Vec::with_capacity(nodes.len());
         for node in nodes {
             let Some(errors) = self.except_types(node) else {
                 return self.unsupported(node, "this `except`");
@@ -215,7 +213,6 @@ impl<'db> Builder<'db> {
                 _ => errors.iter().map(|&ty| self.temporary(ty, node)).collect(),
             };
             let which = (errors.len() > 1).then(|| self.temporary(self.int_type(), node));
-            hidden.push(bound.is_none() || which.is_some());
             clauses.push(Clause {
                 node,
                 errors,
@@ -233,13 +230,14 @@ impl<'db> Builder<'db> {
         self.handlers.pop();
         let mut end = None;
         self.jump(&mut end, statement);
-        for (clause, hidden) in clauses.into_iter().zip(hidden) {
+        for clause in clauses {
             self.start(clause.block);
             self.enter();
-            if hidden {
-                for &local in &clause.locals {
-                    self.drop_later(local);
-                }
+            // The clause's body owns the error it caught, and drops it when it ends, as Python
+            // deletes the name `e` of `except E as e:` there (roadmap 1.9.307, card 151); a
+            // move out of `e` inside the body leaves nothing to drop.
+            for &local in &clause.locals {
+                self.drop_later(local);
             }
             self.caught.push(clause.clone());
             self.block(clause.node, Role::Body);
@@ -250,8 +248,9 @@ impl<'db> Builder<'db> {
         self.join(end);
     }
 
-    /// The error types an `except` names: one class, or a parenthesized tuple of them. `None`
-    /// when one is written some other way, such as through a module.
+    /// The error types an `except` names, one class or a parenthesized tuple of them, each once,
+    /// each written as its name or through its module, `errs.Oops`. `None` when one is written
+    /// some other way.
     fn except_types(&self, handler: NodeId) -> Option<Vec<Type<'db>>> {
         let written = self.tree.child(handler, Role::Type)?;
         let nodes: Vec<NodeId> = if self.tree.kind(written) == SyntaxKind::Tuple {
@@ -259,20 +258,30 @@ impl<'db> Builder<'db> {
         } else {
             vec![written]
         };
-        nodes
-            .into_iter()
-            .map(|node| match self.definition(node)? {
-                &Definition::Item(file, name) => Some(Type::new(
+        let mut errors: Vec<Type<'db>> = Vec::with_capacity(nodes.len());
+        for node in nodes {
+            // `module.Error` names the error through its module (roadmap 1.9.355).
+            let named = match self.tree.kind(node) {
+                SyntaxKind::Attribute => self.tree.child(node, Role::Attribute)?,
+                _ => node,
+            };
+            let ty = match self.definition(named)? {
+                &Definition::Item(file, name) => Type::new(
                     self.db,
                     TypeKind::Struct(Nominal {
                         file,
                         name,
                         arguments: Vec::new(),
                     }),
-                )),
-                _ => None,
-            })
-            .collect()
+                ),
+                _ => return None,
+            };
+            // A type named twice is caught once, as the checker reads it (roadmap 1.9.351).
+            if !errors.contains(&ty) {
+                errors.push(ty);
+            }
+        }
+        Some(errors)
     }
 }
 

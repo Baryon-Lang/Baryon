@@ -115,6 +115,7 @@ impl<'db> Function<'_, '_, 'db> {
                 Failure::Message(format!("integer overflow in `{}`", symbol(*operator)))
             }
             Check::NonZeroDivisor => Failure::Message("integer division by zero".to_owned()),
+            Check::NonNegativeShift => Failure::Message("negative shift count".to_owned()),
             Check::NonZeroStep { slice: true } => {
                 Failure::Message("slice step cannot be zero".to_owned())
             }

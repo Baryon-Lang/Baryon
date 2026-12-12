@@ -47,7 +47,9 @@ position `p = (n - 1) * q` of `a` sorted, and interpolates between the elements 
 `floor(p) + 1`. With `t` the fraction of `p` past `floor(p)`, and `x` and `y` those two elements,
 the result is `x + (y - x) * t` when `t < 0.5` and `y - (y - x) * (1 - t)` otherwise, the two
 formulas NumPy uses so that the result never strays outside `[x, y]`. `quantile(a, 0.0)` is the
-smallest element and `quantile(a, 1.0)` the largest.
+smallest element and `quantile(a, 1.0)` the largest. Where the data hold both `0.0` and
+`-0.0`, a zero result can have the other sign from NumPy's, as for
+[`min` and `max`](array-methods.md).
 
 `percentile(a, q)` is `quantile(a, q / 100.0)`, with `q / 100.0` rounded first as NumPy rounds
 it, so `percentile(a, 95.0)` has NumPy's bits.
@@ -89,7 +91,9 @@ edge is exactly the largest element. An element's bin is computed by NumPy's ari
 checked against the edges, as NumPy checks it, so the counts and the edges equal NumPy's
 exactly. When every element is equal, the range is widened by 0.5 on each side; an empty `a`
 gets the range 0 to 1 and zero counts. A NaN or infinite element, or `bins` less than 1, panics,
-where NumPy raises `ValueError`. It makes two passes over `a`.
+where NumPy raises `ValueError`. So do bins narrower than the spacing of `f64` at the data, such
+as 10 bins over `1e16` to `1e16 + 4`, where two edges would be equal: the panic says "Too many bins
+for data range", NumPy's words. It makes two passes over `a`.
 
 ```python
 from stats import histogram

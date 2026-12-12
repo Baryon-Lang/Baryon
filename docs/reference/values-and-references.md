@@ -54,15 +54,15 @@ class Buffered(Struct):
 - **The method is `def __del__(self: InOut[Self])`**, returning `None`, or `Raises[None, E]`
   when it can fail. `self` is the whole value, still owning every field. Any other signature is
   an error that shows this one.
-- **It runs exactly once for each value, where the value is dropped:** at the end of the
-  function that owns it, on every path out, `return` and `raise` included; when the variable,
-  field or element holding it is given a new value; at the end of the statement that made a
-  temporary; and when what holds it, a list, dict, tuple, optional, union or struct, is dropped.
-  A value that is moved runs it once, where its last owner drops it. A value being built when
-  a call inside it raises is dropped too: in `d = {"a": make(1), "b": risky(2)}`, the dict and
-  the first value are dropped, each once, and `d` keeps what it held.
-- **It runs first, then the fields are dropped**, in the order they are declared, each running
-  its own `__del__` if its class has one. An outer value is finished before what it holds.
+- **It runs exactly once for each value, where the value is dropped:** at the end of the function
+  that owns it, last declared first, on every path out, `return` and `raise` included; at the end of
+  the `except E as e:` block that caught it, where Python deletes `e`; when the variable, field or
+  element holding it gets a new value; at the end of the statement that made a temporary; and when
+  what holds it, a list, dict, tuple, optional, union or struct, is dropped. A moved value runs it
+  once, where its last owner drops it. A value being built when a call in it raises is dropped too:
+  in `d = {"a": make(1), "b": risky(2)}`, the dict and the first value are dropped, each once, and
+  `d` keeps what it held.
+- **It runs first, then the fields are dropped**, in declared order, as are list and tuple items.
 - **An error that escapes it panics.** A drop cannot raise, since it may come at the end of a
   function that raises nothing, so the program prints the error as an uncaught error is
   printed, then stops:
@@ -310,12 +310,11 @@ A frame's column named by a string literal, `df["price"]`, is the step `.price`,
 same place as `df.price`: a call that changes `df.price` cannot also be passed `df["price"]`, and
 a loop over `df["price"]` keeps `df.price` from being replaced in its body.
 
-So `atoms.positions` and `atoms.forces` do not overlap, `atoms` and `atoms.forces` do,
-`a[0:5]` and `a[5:10]` do, because the check does not compare index values, and `m.T` overlaps
-`m`, `m[:, :]` and `m.reshape(4)`. A call that changes `m` cannot also be passed `m.T`, and a loop
-over `a.reshape(4)` keeps `a` from being replaced in its body: either would read memory freed
-under the view. Comparing indices
-would make the check depend on arithmetic it cannot always do; version 0 keeps it simple and
+So `atoms.positions` and `atoms.forces` do not overlap, `atoms` and `atoms.forces` do, `a[0:5]` and
+`a[5:10]` do, because the check does not compare index values, and `m.T` overlaps `m`, `m[:, :]` and
+`m.reshape(4)`. A call that changes `m` cannot also be passed `m.T`, and a loop over `a.reshape(4)`
+keeps `a` from being replaced in its body: either would read memory freed under the view. Comparing
+indices would make the check depend on arithmetic it cannot always do; version 0 keeps it simple and
 predictable. Disjoint parts of one array go through separate parameters by splitting with a library
 function, planned with the array views work (roadmap 1.14).
 
@@ -325,9 +324,10 @@ For every call, including method calls and operators that change their left side
 
 1. Lists the call's arguments that are places, each with its mode. A conditional argument, `a if c
    else b`, may be either branch, so each branch counts as a place of its own. An argument that is
-   not a place, such as `x + 1`, is a temporary and cannot conflict. A temporary passed as `InOut`,
-   or the receiver of a method that changes it, is changed and then dropped, as in Python:
-   `numbers(3).pop()` returns the last element of a list nothing else holds.
+   not a place, such as `x + 1`, is a temporary and cannot conflict; a variable moved into a list,
+   tuple or dict display, `eat([xs])`, is a place passed in the display's mode (roadmap 1.9.413). A
+   temporary passed as `InOut`, or the receiver of a method that changes it, is changed and then
+   dropped, as in Python: `numbers(3).pop()` returns the last element of a list nothing else holds.
 2. For every `InOut` or `Owned` argument, checks that its place overlaps no other argument's place.
    If one does, it reports both arguments:
 
@@ -341,7 +341,7 @@ For every call, including method calls and operators that change their left side
       |               `atoms` is passed as `InOut`
    ```
 
-3. For every `Owned` argument, marks its place as moved after the call.
+3. For every `Owned` argument, marks its place as moved when the call starts ([Errors](errors.md)).
 4. Checks the arguments' types against the parameters.
 
 Reading the same place twice is always allowed: `dot(residual, residual)`.
@@ -351,9 +351,9 @@ a borrow made in one line blocks a use on another. Within one statement, one mor
 
 ### One statement, one change
 
-When a call in a statement changes a place, passing it `InOut` or as the receiver of a method
-that changes it, or moves it, no other part of the statement outside that call may use an
-overlapping place ([decision 0075](../decisions/0075-statement-level-exclusivity.md)):
+When a call in a statement, even in an index or a view's shape, changes a place (passes it `InOut`,
+as a receiver or called struct, `acc(7)`, that it changes, or moves it), no part outside that call
+may use an overlapping place ([decision 0075](../decisions/0075-statement-level-exclusivity.md)):
 
 ```text
 error: `a` is changed by a call in this statement and is also used in it
@@ -417,10 +417,10 @@ reads, such as `a[0]` in `a /= a[0]`, is read once before any element changes, s
 copy. For a `list` of a non-copy type, `v` is a read-only borrow of the element for one iteration.
 
 The collection is borrowed for the whole loop, so neither the body nor the loop's own target,
-`for d[k] in d:`, can change it: no `append`, no assignment to its elements. To change elements,
-loop over the indices: `for i in range(len(values)):`. A loop over `enumerate`, `zip` or
-`reversed` borrows each collection it wraps the same way, however the calls nest:
-`for i, (x, s) in enumerate(zip(xs, reversed(ss))):` borrows `xs` and `ss`.
+`for d[k] in d:` or `[0 for d[k] in d]`, can change it: no `append`, no assignment to its
+elements. To change elements, loop over the indices: `for i in range(len(values)):`. A loop over
+`enumerate`, `zip` or `reversed` borrows each collection it wraps the same way, however the calls
+nest: `for i, (x, s) in enumerate(zip(xs, reversed(ss))):` borrows `xs` and `ss`.
 
 ```text
 error: `values` cannot be changed while a loop goes over it
@@ -447,9 +447,9 @@ same, because the loop frees the temporary when it ends: in `for word in words(3
 
 The borrow ends with the loop. In Python, `name` still holds the last element after
 `for name in names:`; here a variable that borrowed a non-copy element holds nothing after its
-loop, so reading it before assigning it again is an error. Assigning it a new value is fine, and
-so is a loop variable of a copy type, such as `f64`, which keeps the last value as in Python. To
-keep an element, copy it inside the loop:
+loop, or in a handler an error out of it reached, so reading it there before assigning it is
+an error. Assigning it a new value is fine, and so is a loop variable of a copy type, such as
+`f64`, which keeps the last value as in Python. To keep an element, copy it inside the loop:
 
 ```text
 error: `name` is read after its loop ended

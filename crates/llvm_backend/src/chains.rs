@@ -1,87 +1,91 @@
 //! The drop of a struct that holds itself (decision 0076), written so a long chain of links does
 //! not use one stack frame per link.
 //!
-//! A struct that holds itself holds a *box*, a boxed `T | None` that points to the next value
+//! A struct that holds itself holds a *link*, a boxed `T | None` that points to the next value
 //! on the heap or is null: in a field of its own, as the `next` of a linked list or the `left`
-//! and `right` of a tree, or inside a struct or tuple it holds by value, as in `Outer.inner:
-//! Inner` with `Inner.next: Outer | None`. The box may hold another type, so two structs may
-//! hold each other, `A.b: B | None` and `B.a: A | None`. Dropping what a box holds by calling
-//! the drop again would take one stack frame per link and overflow the stack on a chain of a
-//! few hundred thousand links. So each type has three [outlined](Function::outlined)
-//! functions:
+//! and `right` of a tree, or inside what it holds by value, a struct, a tuple, a union or a
+//! `T | None`, as in `Outer.inner: Inner` with `Inner.next: Outer | None`. The link may hold
+//! another type, so two structs may hold each other, `A.b: B | None` and `B.a: A | None`.
+//! Dropping what a link holds by calling the drop again would take one stack frame per link and
+//! overflow the stack on a chain of a few hundred thousand links. So each type has one
+//! [outlined](Function::outlined) function, `release`, that drops a value and everything its
+//! links reach in one loop, with a stack of its own on the heap, a *worklist*.
 //!
-//! - `drop` drops a value in place: its `__del__`, then every box taken off it, then its
-//!   fields, then what each box held, through `release`;
-//! - `fields` drops each field that owns memory, in order, its boxes empty by then;
-//! - `release` drops a value on the heap and everything its boxes reach, in one loop with a
-//!   stack of its own on the heap, a *worklist*, of the boxes still to drop.
+//! The loop runs the [steps](crate::chain_steps) of each value in Python's order: its `__del__`,
+//! then its fields in declared order, each link's whole chain where the link is declared, a
+//! struct held by value with its own `__del__` before its fields. Where the loop is in a value
+//! is a *state*: the start of a value of one of the types the links reach, in place or on the
+//! heap, or the step after a link. A link with steps after it pushes the value and the state
+//! after the link onto the worklist before the loop follows it, and the loop comes back to that
+//! state when the chain below the link is dropped:
 //!
 //! ```text
-//! release(first):
-//!     link = first
+//! release(value, state):
 //!     loop:
-//!         link.__del__()              # sees its own boxes, as Python's would
-//!         boxes = take every box off link
-//!         fields(link); free(link)
-//!         push every box but the first that is not empty, the last first
-//!         link = the first box that is not empty, else pop one, else stop
+//!         run the steps of value from state:
+//!             at a link that holds a child:
+//!                 if steps follow it: push (value, the state after the link)
+//!                 value, state = child, the start of the child's type; continue loop
+//!         free value, unless it is the one dropped in place
+//!         value, state = pop one, else stop
 //! ```
 //!
-//! An entry of the worklist is the pointer and a tag for its type, one of the types the boxes of
-//! the first value's type reach, so one loop drops every type of a chain. The worklist's first 32
-//! entries are on the stack; past them it moves to the heap, grows by doubling, and is freed at the
-//! end, so a chain or a small tree allocates nothing for it. So any structure of boxes drops in
-//! constant stack: a chain whatever fields and types its links go through, and a tree whatever its
-//! shape (roadmap 1.9.221, 1.9.254 and 1.9.279). Each value's `__del__` runs before what it holds,
-//! children in field order, as the recursive drop orders them: the first child and all below it are
-//! dropped next, and the others wait on the worklist, the second on top. The worklist holds at most
-//! one entry for each child still waiting, 16 bytes each: none for a chain, the height of a
-//! balanced tree, and at most one per value for a tree whose every node waits on a sibling. A
-//! `__del__` of a struct held by value on the way, the `Inner` of `Outer.inner`, runs after its
-//! boxes are taken off, so it sees `None` there.
+//! Two cases need no entry for the value. A link that is its value's last step frees the value
+//! and follows the link, as a quiet field after a link is dropped before it: so a chain drops
+//! with an empty worklist. When only links follow a link, the links after it that hold a child
+//! are pushed, the last first, the value is freed, and the loop follows the first: so a binary
+//! tree waits with one entry per right child, as many as its height when it is balanced. The
+//! worklist's first 4 entries are on the stack; past them it moves to the heap, grows by
+//! doubling, and is freed at the end, so a chain or a tree of up to 16 values allocates nothing
+//! for it, and a debug build, which keeps every slot, spends little stack on each `release`
+//! that a `__del__` enters again (roadmap 1.9.308). So
+//! any structure of links drops in constant stack, whatever fields, types and shape it has
+//! (roadmap 1.9.221, 1.9.254, 1.9.279 and 1.9.282), with each `__del__` where Python runs it
+//! (roadmap 1.9.281 and 1.9.283).
 //!
 //! A structure that nests through a `list` or a `dict`, a tree, still recurses once per level
-//! of nesting, which a tree's depth rarely makes deep.
+//! of nesting, which a tree's depth rarely makes deep. A struct that holds itself only that way
+//! has no link for a loop to follow, so its own `drop` runs its `__del__` and drops its fields,
+//! with no worklist on the stack of each level (roadmap 1.9.308).
 
 use crate::Unsupported;
+use crate::chain_steps::{Guard, Hop, Step};
+use crate::chain_worklist::{ENTRY, INLINE, Worklist};
 use crate::function::Function;
 use std::fmt::Write as _;
-use types::{Type, TypeKind};
+use types::Type;
 
-/// A box taken off a value: the pointer it held, null for `None`, and the type it points to.
-type Taken<'db> = (String, Type<'db>);
+/// The state of a `release` loop at the start of its first value, dropped in place: its memory
+/// is not freed.
+const IN_PLACE: u32 = 1;
 
-/// The LLVM type of a worklist entry: a box's pointer and its type's tag.
-const ENTRY: &str = "{ ptr, i64 }";
+/// What a `release` loop knows while it writes the steps of its types.
+struct Sweep<'db> {
+    /// The slots of the loop.
+    list: Worklist,
+    /// The types the links of the first value reach, that type first.
+    kinds: Vec<Type<'db>>,
+    /// The block at the top of the loop, which goes to the state in hand.
+    top: String,
+    /// The states after a link, each with its block.
+    resumes: Vec<(u32, String)>,
+}
 
-/// How many worklist entries a `release` loop holds on the stack before it moves them onto the
-/// heap: enough for a balanced tree of 2**32 values, so only a lopsided tree allocates.
-const INLINE: u32 = 32;
-
-/// The declaration of the intrinsic that copies the entries of a worklist that grows.
-const MEMCPY: &str = "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)";
-
-/// The stack slots of a `release` loop: the value in hand and its tag, and the worklist, its
-/// entries, how many it holds and how many it has room for.
-struct Worklist {
-    /// The slot of the pointer to the value to drop next, null when none.
-    link: String,
-    /// The slot of that value's tag, its type's position among the types reached.
-    tag: String,
-    /// The slot of the pointer to the entries: the [`INLINE`] ones on the stack until a push
-    /// finds them full, then a buffer on the heap.
-    entries: String,
-    /// The slot of the [`INLINE`] entries on the stack.
-    inline: String,
-    /// The slot of the number of entries waiting.
-    length: String,
-    /// The slot of the number of entries there is room for.
-    capacity: String,
+impl Sweep<'_> {
+    /// The state at the start of a value on the heap of the type at `index` of the kinds: 0 for
+    /// the first, then past [`IN_PLACE`].
+    fn start(index: usize) -> u32 {
+        if index == 0 {
+            0
+        } else {
+            u32::try_from(index).map_or(u32::MAX, |index| index + IN_PLACE)
+        }
+    }
 }
 
 impl<'db> Function<'_, '_, 'db> {
     /// Drops the struct of type `ty`, which holds itself, at `address`, in place: calls the
-    /// outlined `drop` function of `ty`, writing it, `fields` and `release` on first use.
+    /// outlined `release` function of `ty`, writing it on first use.
     ///
     /// # Errors
     ///
@@ -91,31 +95,30 @@ impl<'db> Function<'_, '_, 'db> {
         address: &str,
         ty: Type<'db>,
     ) -> Result<(), Unsupported> {
-        let drop = self.outlined("drop", ty, "ptr %value", &mut |function| {
-            function.destroy("%value", ty)?;
-            let taken = function.take_boxes("%value", ty)?;
-            let fields = function.chain_fields(ty)?;
-            function.line(&format!("call void {fields}(ptr %value)"));
-            for (pointer, to) in &taken {
-                let present = function.emit(&format!("icmp ne ptr {pointer}, null"));
-                let [call, done] = [(); 2].map(|()| function.fresh_block());
-                function.line(&format!("br i1 {present}, label %{call}, label %{done}"));
-                function.line_label(&call);
-                let release = function.release(*to)?;
-                function.line(&format!("call void {release}(ptr {pointer})"));
-                function.line(&format!("br label %{done}"));
-                function.line_label(&done);
-            }
-            Ok(())
+        if !self
+            .reached(ty)
+            .iter()
+            .any(|&kind| has_link(&self.chain_steps(kind)))
+        {
+            return self.drop_without_links(address, ty);
+        }
+        let release = self.outlined("release", ty, "ptr %value, i64 %state", &mut |function| {
+            function.sweep(ty)
         })?;
-        self.line(&format!("call void {drop}(ptr {address})"));
+        self.line(&format!(
+            "call void {release}(ptr {address}, i64 {IN_PLACE})"
+        ));
         Ok(())
     }
 
-    /// The symbol of the outlined `fields` function of `ty`, which drops each field of a `ty`
-    /// that owns memory, in order.
-    fn chain_fields(&mut self, ty: Type<'db>) -> Result<String, Unsupported> {
-        self.outlined("fields", ty, "ptr %value", &mut |function| {
+    /// Drops the struct of type `ty` at `address`, which holds itself only through a `list` or
+    /// a `dict` and so holds no link: calls its outlined `drop`, which runs its `__del__`, then
+    /// drops its fields in declared order. Without a link there is no chain for a loop to
+    /// follow, and a `release` loop's worklist would cost each level of nesting its stack room
+    /// in a debug build, a tenth of the depth it reached before (roadmap 1.9.308).
+    fn drop_without_links(&mut self, address: &str, ty: Type<'db>) -> Result<(), Unsupported> {
+        let drop = self.outlined("drop", ty, "ptr %value", &mut |function| {
+            function.destroy("%value", ty)?;
             let container = function.types.value(ty)?;
             let mut position = 0;
             while let Ok(field) = function.field(ty, position) {
@@ -128,275 +131,260 @@ impl<'db> Function<'_, '_, 'db> {
                 position += 1;
             }
             Ok(())
-        })
+        })?;
+        self.line(&format!("call void {drop}(ptr {address})"));
+        Ok(())
     }
 
-    /// The symbol of the outlined `release` function of `ty`, which drops the `ty` on the heap
-    /// at its parameter and everything its boxes reach, in one loop with a worklist, as the
-    /// module explains.
-    fn release(&mut self, ty: Type<'db>) -> Result<String, Unsupported> {
-        self.outlined("release", ty, "ptr %value", &mut |function| {
-            function.sweep(ty)
-        })
-    }
-
-    /// The body of `release` for `root`: the loop over the values the boxes reach, a block for
-    /// each of their types, chosen by the tag of the value in hand.
+    /// The body of `release` for `root`: the steps of each type the links reach, then the top
+    /// of the loop, which goes to the state in hand, and the block that pops the next entry.
     fn sweep(&mut self, root: Type<'db>) -> Result<(), Unsupported> {
-        let kinds = self.reached(root);
-        let worklist = Worklist {
+        let list = Worklist {
             link: self.slot("ptr"),
-            tag: self.slot("i64"),
+            state: self.slot("i64"),
             entries: self.slot("ptr"),
             inline: self.slot(&format!("[{INLINE} x {ENTRY}]")),
             length: self.slot("i64"),
             capacity: self.slot("i64"),
         };
-        self.line(&format!("store ptr %value, ptr {}", worklist.link));
-        self.line(&format!("store i64 0, ptr {}", worklist.tag));
-        self.line(&format!(
-            "store ptr {}, ptr {}",
-            worklist.inline, worklist.entries
-        ));
-        self.line(&format!("store i64 0, ptr {}", worklist.length));
-        self.line(&format!("store i64 {INLINE}, ptr {}", worklist.capacity));
+        self.line(&format!("store ptr %value, ptr {}", list.link));
+        self.line(&format!("store i64 %state, ptr {}", list.state));
+        self.line(&format!("store ptr {}, ptr {}", list.inline, list.entries));
+        self.line(&format!("store i64 0, ptr {}", list.length));
+        self.line(&format!("store i64 {INLINE}, ptr {}", list.capacity));
         let [top, next, done] = [(); 3].map(|()| self.fresh_block());
-        let bodies: Vec<String> = kinds.iter().map(|_| self.fresh_block()).collect();
         self.line(&format!("br label %{top}"));
-        self.line_label(&top);
-        let link = self.emit(&format!("load ptr, ptr {}", worklist.link));
-        let tag = self.emit(&format!("load i64, ptr {}", worklist.tag));
-        let mut cases = String::new();
-        for (index, body) in bodies.iter().enumerate().skip(1) {
-            let _ = write!(cases, " i64 {index}, label %{body}");
-        }
-        self.line(&format!(
-            "switch i64 {tag}, label %{} [{cases} ]",
-            bodies[0]
-        ));
-        for (ty, body) in kinds.iter().zip(&bodies) {
-            self.line_label(body);
-            self.release_one(&link, *ty, &kinds, &worklist)?;
+        let kinds = self.reached(root);
+        let mut sweep = Sweep {
+            list,
+            kinds: kinds.clone(),
+            top: top.clone(),
+            resumes: Vec::new(),
+        };
+        // The first type twice, on the heap and in place, then the others on the heap.
+        let mut starts = Vec::new();
+        let variants = [(0, true), (0, false)]
+            .into_iter()
+            .chain((1..kinds.len()).map(|i| (i, true)));
+        for (index, heap) in variants {
+            let block = self.fresh_block();
+            self.line_label(&block);
+            let state = if heap { Sweep::start(index) } else { IN_PLACE };
+            starts.push((state, block));
+            let steps = self.chain_steps(kinds[index]);
+            self.run_steps(&steps, &mut sweep, true, heap.then_some(kinds[index]))?;
+            if heap {
+                self.free_link(&sweep.list, kinds[index])?;
+            }
             self.line(&format!("br label %{next}"));
         }
-        // The value to drop next: the first box of the last value, else one off the worklist.
+        self.line_label(&top);
+        let state = self.emit(&format!("load i64, ptr {}", sweep.list.state));
+        let mut cases = String::new();
+        for (state, block) in starts.iter().skip(1).chain(&sweep.resumes) {
+            let _ = write!(cases, " i64 {state}, label %{block}");
+        }
+        self.line(&format!(
+            "switch i64 {state}, label %{} [{cases} ]",
+            starts[0].1
+        ));
+        // The next value: one off the worklist, else the end.
         self.line_label(&next);
-        let following = self.emit(&format!("load ptr, ptr {}", worklist.link));
-        let more = self.emit(&format!("icmp ne ptr {following}, null"));
-        let pop = self.fresh_block();
-        self.line(&format!("br i1 {more}, label %{top}, label %{pop}"));
-        self.line_label(&pop);
-        let length = self.emit(&format!("load i64, ptr {}", worklist.length));
+        let list = &sweep.list;
+        let length = self.emit(&format!("load i64, ptr {}", list.length));
         let waiting = self.emit(&format!("icmp ne i64 {length}, 0"));
         let take = self.fresh_block();
         self.line(&format!("br i1 {waiting}, label %{take}, label %{done}"));
         self.line_label(&take);
-        let last = self.emit(&format!("sub i64 {length}, 1"));
-        self.line(&format!("store i64 {last}, ptr {}", worklist.length));
-        let entries = self.emit(&format!("load ptr, ptr {}", worklist.entries));
+        let remaining = self.emit(&format!("sub i64 {length}, 1"));
+        self.line(&format!("store i64 {remaining}, ptr {}", list.length));
+        let entries = self.emit(&format!("load ptr, ptr {}", list.entries));
         let entry = self.emit(&format!(
-            "getelementptr inbounds {ENTRY}, ptr {entries}, i64 {last}"
+            "getelementptr inbounds {ENTRY}, ptr {entries}, i64 {remaining}"
         ));
         let pointer = self.emit(&format!("load ptr, ptr {entry}"));
-        let tag_at = self.emit(&format!(
+        let state_at = self.emit(&format!(
             "getelementptr inbounds {ENTRY}, ptr {entry}, i32 0, i32 1"
         ));
-        let popped = self.emit(&format!("load i64, ptr {tag_at}"));
-        self.line(&format!("store ptr {pointer}, ptr {}", worklist.link));
-        self.line(&format!("store i64 {popped}, ptr {}", worklist.tag));
+        let popped = self.emit(&format!("load i64, ptr {state_at}"));
+        self.line(&format!("store ptr {pointer}, ptr {}", list.link));
+        self.line(&format!("store i64 {popped}, ptr {}", list.state));
         self.line(&format!("br label %{top}"));
         self.line_label(&done);
-        self.free_worklist(&worklist);
+        self.free_worklist(&sweep.list);
         Ok(())
     }
 
-    /// Drops the `ty` at `link` in the loop of [`sweep`](Self::sweep): its `__del__`, its boxes
-    /// taken off, its fields and its memory; then sets the link to its first box that is not
-    /// empty and pushes the others onto the worklist, the last first, each tagged by its type's
-    /// position in `kinds`.
-    fn release_one(
+    /// Writes `steps` of the value in hand. `closing` says no step follows them in the value;
+    /// `heap` is the value's type when it is on the heap, to be freed, and `None` in place.
+    fn run_steps(
         &mut self,
-        link: &str,
-        ty: Type<'db>,
-        kinds: &[Type<'db>],
-        list: &Worklist,
+        steps: &[Step<'db>],
+        sweep: &mut Sweep<'db>,
+        closing: bool,
+        heap: Option<Type<'db>>,
     ) -> Result<(), Unsupported> {
+        for (index, step) in steps.iter().enumerate() {
+            let rest = &steps[index + 1..];
+            let last = closing && rest.is_empty();
+            match step {
+                Step::Destroy(path, ty) => {
+                    let at = self.part(&sweep.list, path)?;
+                    self.destroy(&at, *ty)?;
+                }
+                Step::Drop(path, ty) => {
+                    let at = self.part(&sweep.list, path)?;
+                    self.drop_value(&at, *ty)?;
+                }
+                Step::Guarded(guard, inside) => {
+                    let holds = self.guard(&sweep.list, guard)?;
+                    let [run, after] = [(); 2].map(|()| self.fresh_block());
+                    self.line(&format!("br i1 {holds}, label %{run}, label %{after}"));
+                    self.line_label(&run);
+                    self.run_steps(inside, sweep, last, heap)?;
+                    self.line(&format!("br label %{after}"));
+                    self.line_label(&after);
+                }
+                Step::Link(path, to) => {
+                    let at = self.part(&sweep.list, path)?;
+                    let child = self.emit(&format!("load ptr, ptr {at}"));
+                    let present = self.emit(&format!("icmp ne ptr {child}, null"));
+                    let [follow, after] = [(); 2].map(|()| self.fresh_block());
+                    self.line(&format!("br i1 {present}, label %{follow}, label %{after}"));
+                    self.line_label(&follow);
+                    let links_only = rest.iter().all(|step| matches!(step, Step::Link(..)));
+                    if last || (closing && links_only) {
+                        // Nothing but links follows: push those that hold a child, free the
+                        // value and follow this one.
+                        for later in rest.iter().rev() {
+                            let Step::Link(path, to) = later else {
+                                continue;
+                            };
+                            self.push_child(sweep, path, *to)?;
+                        }
+                        if let Some(ty) = heap {
+                            self.free_link(&sweep.list, ty)?;
+                        }
+                    } else {
+                        let state = Sweep::start(sweep.kinds.len())
+                            + u32::try_from(sweep.resumes.len()).unwrap_or(u32::MAX);
+                        let value = self.emit(&format!("load ptr, ptr {}", sweep.list.link));
+                        self.push_box(&sweep.list, &value, &state.to_string());
+                        sweep.resumes.push((state, after.clone()));
+                    }
+                    let start = Sweep::start(
+                        sweep
+                            .kinds
+                            .iter()
+                            .position(|&kind| kind == *to)
+                            .unwrap_or(0),
+                    );
+                    self.line(&format!("store ptr {child}, ptr {}", sweep.list.link));
+                    self.line(&format!("store i64 {start}, ptr {}", sweep.list.state));
+                    self.line(&format!("br label %{}", sweep.top));
+                    self.line_label(&after);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Pushes the child of the link at `path` of the value in hand, a `to`, if it holds one.
+    fn push_child(
+        &mut self,
+        sweep: &Sweep<'db>,
+        path: &[Hop<'db>],
+        to: Type<'db>,
+    ) -> Result<(), Unsupported> {
+        let at = self.part(&sweep.list, path)?;
+        let child = self.emit(&format!("load ptr, ptr {at}"));
+        let present = self.emit(&format!("icmp ne ptr {child}, null"));
+        let [push, skip] = [(); 2].map(|()| self.fresh_block());
+        self.line(&format!("br i1 {present}, label %{push}, label %{skip}"));
+        self.line_label(&push);
+        let start = Sweep::start(sweep.kinds.iter().position(|&kind| kind == to).unwrap_or(0));
+        self.push_box(&sweep.list, &child, &start.to_string());
+        self.line(&format!("br label %{skip}"));
+        self.line_label(&skip);
+        Ok(())
+    }
+
+    /// The address of the part of the value in hand at `path`.
+    fn part(&mut self, list: &Worklist, path: &[Hop<'db>]) -> Result<String, Unsupported> {
+        let mut at = self.emit(&format!("load ptr, ptr {}", list.link));
+        for hop in path {
+            let (container, index) = match *hop {
+                Hop::Field(ty, position) => (self.types.value(ty)?, position),
+                Hop::Payload(ty) => (self.types.union(ty)?, 1),
+                Hop::Inside(ty) => (self.types.value(ty)?, 0),
+            };
+            at = self.emit(&format!(
+                "getelementptr inbounds {container}, ptr {at}, i32 0, i32 {index}"
+            ));
+        }
+        Ok(at)
+    }
+
+    /// Whether `guard` holds for the value in hand.
+    fn guard(&mut self, list: &Worklist, guard: &Guard<'db>) -> Result<String, Unsupported> {
+        Ok(match guard {
+            Guard::Member(path, ty, position) => {
+                let at = self.part(list, path)?;
+                let (union, bits) = (self.types.union(*ty)?, self.types.tag_bits(*ty)?);
+                let tag = self.emit(&format!(
+                    "getelementptr inbounds {union}, ptr {at}, i32 0, i32 0"
+                ));
+                let tag = self.emit(&format!("load i{bits}, ptr {tag}"));
+                self.emit(&format!("icmp eq i{bits} {tag}, {position}"))
+            }
+            Guard::Present(path, ty) => {
+                let at = self.part(list, path)?;
+                let container = self.types.value(*ty)?;
+                let flag = self.emit(&format!(
+                    "getelementptr inbounds {container}, ptr {at}, i32 0, i32 1"
+                ));
+                self.emit(&format!("load i1, ptr {flag}"))
+            }
+        })
+    }
+
+    /// Frees the memory of the value in hand, a `ty` on the heap.
+    fn free_link(&mut self, list: &Worklist, ty: Type<'db>) -> Result<(), Unsupported> {
         let layout = types::layout(self.types.db, ty, self.types.declared)
             .map_err(|_| self.types.unsupported(ty))?;
-        self.destroy(link, ty)?;
-        let taken = self.take_boxes(link, ty)?;
-        let fields = self.chain_fields(ty)?;
-        self.line(&format!("call void {fields}(ptr {link})"));
-        self.deallocate(link, &layout.size().to_string(), layout);
-        let present: Vec<String> = taken
-            .iter()
-            .map(|(pointer, _)| self.emit(&format!("icmp ne ptr {pointer}, null")))
-            .collect();
-        let tag = |to: Type<'db>| kinds.iter().position(|&kind| kind == to).unwrap_or(0);
-        // The others wait, the last pushed first, so the second comes off first.
-        for index in (1..taken.len()).rev() {
-            let earlier = present[..index]
-                .iter()
-                .cloned()
-                .reduce(|left, right| self.emit(&format!("or i1 {left}, {right}")))
-                .unwrap_or_else(|| "false".to_owned());
-            let both = self.emit(&format!("and i1 {}, {earlier}", present[index]));
-            let [push, skip] = [(); 2].map(|()| self.fresh_block());
-            self.line(&format!("br i1 {both}, label %{push}, label %{skip}"));
-            self.line_label(&push);
-            let (pointer, to) = &taken[index];
-            self.push_box(list, pointer, tag(*to));
-            self.line(&format!("br label %{skip}"));
-            self.line_label(&skip);
-        }
-        let (mut following, mut following_tag) = ("null".to_owned(), "0".to_owned());
-        for ((pointer, to), present) in taken.iter().zip(&present).rev() {
-            following = self.emit(&format!(
-                "select i1 {present}, ptr {pointer}, ptr {following}"
-            ));
-            following_tag = self.emit(&format!(
-                "select i1 {present}, i64 {}, i64 {following_tag}",
-                tag(*to)
-            ));
-        }
-        self.line(&format!("store ptr {following}, ptr {}", list.link));
-        self.line(&format!("store i64 {following_tag}, ptr {}", list.tag));
+        let value = self.emit(&format!("load ptr, ptr {}", list.link));
+        self.deallocate(&value, &layout.size().to_string(), layout);
         Ok(())
     }
 
-    /// Pushes `pointer`, tagged `tag`, onto the worklist, growing it first when it is full: onto
-    /// the heap at twice its size, its entries copied over, the old ones freed unless they were
-    /// the [`INLINE`] entries on the stack.
-    fn push_box(&mut self, list: &Worklist, pointer: &str, tag: usize) {
-        let length = self.emit(&format!("load i64, ptr {}", list.length));
-        let capacity = self.emit(&format!("load i64, ptr {}", list.capacity));
-        let full = self.emit(&format!("icmp eq i64 {length}, {capacity}"));
-        let [grow, store] = [(); 2].map(|()| self.fresh_block());
-        self.line(&format!("br i1 {full}, label %{grow}, label %{store}"));
-        self.line_label(&grow);
-        let grown = self.emit(&format!("shl i64 {capacity}, 1"));
-        let location = self.constants.location(self.span);
-        self.declare(
-            "baryon_rt_allocate_array",
-            "declare noalias nonnull ptr @baryon_rt_allocate_array(i64, i64, i64, ptr) nounwind",
-        );
-        let buffer = self.emit(&format!(
-            "call ptr @baryon_rt_allocate_array(i64 {grown}, i64 16, i64 8, ptr {location})"
-        ));
-        let old = self.emit(&format!("load ptr, ptr {}", list.entries));
-        let bytes = self.emit(&format!("shl i64 {length}, 4"));
-        self.declare("llvm.memcpy.p0.p0.i64", MEMCPY);
-        self.line(&format!(
-            "call void @llvm.memcpy.p0.p0.i64(ptr {buffer}, ptr {old}, i64 {bytes}, i1 false)"
-        ));
-        self.free_heap_entries(list, &old, &capacity);
-        self.line(&format!("store ptr {buffer}, ptr {}", list.entries));
-        self.line(&format!("store i64 {grown}, ptr {}", list.capacity));
-        self.line(&format!("br label %{store}"));
-        self.line_label(&store);
-        let entries = self.emit(&format!("load ptr, ptr {}", list.entries));
-        let entry = self.emit(&format!(
-            "getelementptr inbounds {ENTRY}, ptr {entries}, i64 {length}"
-        ));
-        self.line(&format!("store ptr {pointer}, ptr {entry}"));
-        let tag_at = self.emit(&format!(
-            "getelementptr inbounds {ENTRY}, ptr {entry}, i32 0, i32 1"
-        ));
-        self.line(&format!("store i64 {tag}, ptr {tag_at}"));
-        let longer = self.emit(&format!("add i64 {length}, 1"));
-        self.line(&format!("store i64 {longer}, ptr {}", list.length));
-    }
-
-    /// Frees the worklist's entries, if a push moved them onto the heap.
-    fn free_worklist(&mut self, list: &Worklist) {
-        let entries = self.emit(&format!("load ptr, ptr {}", list.entries));
-        let capacity = self.emit(&format!("load i64, ptr {}", list.capacity));
-        self.free_heap_entries(list, &entries, &capacity);
-    }
-
-    /// Frees the `capacity` worklist entries at `entries`, aligned to 8 bytes as [`ENTRY`] is,
-    /// unless they are the [`INLINE`] entries on the stack.
-    fn free_heap_entries(&mut self, list: &Worklist, entries: &str, capacity: &str) {
-        let heap = self.emit(&format!("icmp ne ptr {entries}, {}", list.inline));
-        let [free, done] = [(); 2].map(|()| self.fresh_block());
-        self.line(&format!("br i1 {heap}, label %{free}, label %{done}"));
-        self.line_label(&free);
-        let bytes = self.emit(&format!("shl i64 {capacity}, 4"));
-        self.declare(
-            "baryon_rt_deallocate",
-            "declare void @baryon_rt_deallocate(ptr, i64, i64) nounwind",
-        );
-        self.line(&format!(
-            "call void @baryon_rt_deallocate(ptr {entries}, i64 {bytes}, i64 8)"
-        ));
-        self.line(&format!("br label %{done}"));
-        self.line_label(&done);
-    }
-
-    /// The types of the values the boxes of a `root` reach, through boxes of each of them in
-    /// turn: `root` first, so its tag is 0, then each in the order first met.
+    /// The types of the values the links of a `root` reach, through links of each of them in
+    /// turn: `root` first, then each in the order first met.
     fn reached(&self, root: Type<'db>) -> Vec<Type<'db>> {
+        /// Adds the types the links among `steps` hold to `kinds`.
+        fn linked<'db>(steps: &[Step<'db>], kinds: &mut Vec<Type<'db>>) {
+            for step in steps {
+                match step {
+                    Step::Link(_, to) if !kinds.contains(to) => kinds.push(*to),
+                    Step::Guarded(_, inside) => linked(inside, kinds),
+                    _ => {}
+                }
+            }
+        }
         let mut kinds = vec![root];
         let mut at = 0;
         while let Some(&ty) = kinds.get(at) {
-            for (_, to) in self.boxes(ty) {
-                if !kinds.contains(&to) {
-                    kinds.push(to);
-                }
-            }
+            linked(&self.chain_steps(ty), &mut kinds);
             at += 1;
         }
         kinds
     }
+}
 
-    /// Takes every box off the value of `ty` at `address`, in field order: returns each one's
-    /// pointer and type, and leaves null, `None`, in its place.
-    fn take_boxes(&mut self, address: &str, ty: Type<'db>) -> Result<Vec<Taken<'db>>, Unsupported> {
-        let container = self.types.value(ty)?;
-        let mut taken = Vec::new();
-        for (path, to) in self.boxes(ty) {
-            let mut indices = String::new();
-            for position in &path {
-                let _ = write!(indices, ", i32 {position}");
-            }
-            let at = self.emit(&format!(
-                "getelementptr inbounds {container}, ptr {address}, i32 0{indices}"
-            ));
-            let pointer = self.emit(&format!("load ptr, ptr {at}"));
-            self.line(&format!("store ptr null, ptr {at}"));
-            taken.push((pointer, to));
-        }
-        Ok(taken)
-    }
-
-    /// Every box in a value of `ty`, reached through its fields and tuple items without passing
-    /// another box: each one's path of field positions and the type in it.
-    fn boxes(&self, ty: Type<'db>) -> Vec<(Vec<u32>, Type<'db>)> {
-        let mut found = Vec::new();
-        self.boxes_within(ty, &mut Vec::new(), &mut found);
-        found
-    }
-
-    /// The boxes of [`boxes`](Self::boxes) inside the value of `ty` at `path`, added to `found`.
-    /// A struct holds no struct by value that holds it by value, so this ends.
-    fn boxes_within(
-        &self,
-        ty: Type<'db>,
-        path: &mut Vec<u32>,
-        found: &mut Vec<(Vec<u32>, Type<'db>)>,
-    ) {
-        let mut position = 0;
-        while let Ok(field) = self.field(ty, position) {
-            path.push(position);
-            match field.kind(self.types.db) {
-                TypeKind::Optional(value) if self.types.boxed(field) => {
-                    found.push((path.clone(), *value));
-                }
-                TypeKind::Tuple(_) | TypeKind::Struct(_) => self.boxes_within(field, path, found),
-                _ => {}
-            }
-            path.pop();
-            position += 1;
-        }
-    }
+/// Whether `steps` follow a link anywhere, inside a guard included.
+fn has_link(steps: &[Step<'_>]) -> bool {
+    steps.iter().any(|step| match step {
+        Step::Link(..) => true,
+        Step::Guarded(_, inside) => has_link(inside),
+        _ => false,
+    })
 }

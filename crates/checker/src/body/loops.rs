@@ -33,8 +33,9 @@ pub(super) struct Loop {
     /// it ends.
     iterator: NodeId,
     /// The loop variables that borrow an element, or a part of one, that is not a copy type:
-    /// `v` in `for v in names:`, `name` in `for name, mass in species:`.
-    elements: Vec<NodeId>,
+    /// `v` in `for v in names:`, `name` in `for name, mass in species:`, each with its `Name`
+    /// node in the target, where its borrow ends.
+    pub(super) elements: Vec<(NodeId, NodeId)>,
 }
 
 impl<'db> Body<'db> {
@@ -68,21 +69,7 @@ impl<'db> Body<'db> {
         self.repeated(statement, iterator.unwrap_or(statement), |body| {
             let target = body.tree.child(statement, Role::Target);
             if let Some(target) = target {
-                // A target that stores into a place, `for k, d[k + 1] in d.items()`, is checked
-                // against this loop's own collections too, as the same store in the body is: it
-                // would change what the loop goes over (issue #972).
-                let stores = body.stores_into_place(target);
-                if stores {
-                    body.loops.push(Loop {
-                        collections: collections.clone(),
-                        iterator: iterator.unwrap_or(statement),
-                        elements: Vec::new(),
-                    });
-                }
-                body.bind(target, element, None);
-                if stores {
-                    body.loops.pop();
-                }
+                body.bind_loop_target(target, element, &collections, iterator.unwrap_or(statement));
             }
             // A line read from a file is a new `str` the loop variable owns, and a character of
             // a string literal lives as long as the program (decision 0022), so neither
@@ -95,9 +82,12 @@ impl<'db> Body<'db> {
             body.loops.push(Loop {
                 collections: collections.clone(),
                 iterator: iterator.unwrap_or(statement),
-                elements: borrowed.iter().map(|&(binding, _)| binding).collect(),
+                elements: borrowed.clone(),
             });
             let falls = body.block(statement, Role::Body);
+            if falls {
+                body.fetch_raises();
+            }
             body.loops.pop();
             // The borrow ends with the loop (decision card, 2026-11-10): the variable holds
             // no element after it, so a read before a new assignment is an error, the `else`
@@ -119,14 +109,25 @@ impl<'db> Body<'db> {
     /// collection: the collection and a borrowed element stay borrowed for the clauses and the
     /// value inside it, and the passes repeat. The value is moved into the new list, so an
     /// element that is borrowed, `[w for w in words]` over a `list[str]`, is an error with the
-    /// same fix as the loop's, `w.copy()`; otherwise two lists would own one string.
-    pub(super) fn list_comprehension(&mut self, node: NodeId) -> Type<'db> {
+    /// same fix as the loop's, `w.copy()`; otherwise two lists would own one string. Where a
+    /// list is expected, its element type guides the value, as it guides a literal, so
+    /// `[None if j == k else 2.5 for j in range(2)]` builds a `list[f64 | None]` (roadmap
+    /// 1.9.309); a value of another type is not converted to it.
+    pub(super) fn list_comprehension(
+        &mut self,
+        node: NodeId,
+        expected: Option<Type<'db>>,
+    ) -> Type<'db> {
+        let hint = match expected.map(|ty| ty.kind(self.db)) {
+            Some(&TypeKind::List(element)) => Some(element),
+            _ => None,
+        };
         let clauses: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
         self.comprehension_clauses(&clauses, &mut |body| {
             let Some(value) = body.tree.child(node, Role::Value) else {
                 return body.lowerer.unknown();
             };
-            let ty = body.expression(value, None);
+            let ty = body.expression(value, hint);
             body.consume(value, ty);
             ty
         })
@@ -164,7 +165,7 @@ impl<'db> Body<'db> {
         self.repeated(clause, iterator.unwrap_or(clause), |body| {
             let target = body.tree.child(clause, Role::Target);
             if let Some(target) = target {
-                body.bind(target, element, None);
+                body.bind_loop_target(target, element, &collections, iterator.unwrap_or(clause));
             }
             let borrowed = if owned {
                 Vec::new()
@@ -174,14 +175,20 @@ impl<'db> Body<'db> {
             body.loops.push(Loop {
                 collections: collections.clone(),
                 iterator: iterator.unwrap_or(clause),
-                elements: borrowed.into_iter().map(|(binding, _)| binding).collect(),
+                elements: borrowed,
             });
             let conditions: Vec<NodeId> =
                 body.tree.children_with(clause, Role::Condition).collect();
+            // A filter narrows what follows it, as an `if` around the value would, so
+            // `[v + 1.0 for v in xs if v is not None]` reads each `v` as an `f64` (roadmap
+            // 1.9.312).
             for condition in conditions {
                 body.condition(Some(condition));
+                let (yes, _) = body.facts(condition);
+                body.assume(&yes);
             }
             item = body.comprehension_clauses(rest, inner);
+            body.fetch_raises();
             body.loops.pop();
             true
         });
@@ -272,6 +279,16 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// Whether an enclosing loop's variable `binding` borrows its element, or a part of one.
+    pub(super) fn loop_borrows_element(&self, binding: NodeId) -> bool {
+        self.loops.iter().any(|found| {
+            found
+                .elements
+                .iter()
+                .any(|&(element, _)| element == binding)
+        })
+    }
+
     /// Reports the place `node` being changed or moved, as `verb` says, when an enclosing
     /// loop borrows it, and returns whether it did.
     pub(super) fn borrowed_by_loop(&mut self, node: NodeId, verb: &str) -> bool {
@@ -283,7 +300,12 @@ impl<'db> Body<'db> {
             _ => None,
         };
         let found = self.loops.iter().rev().find_map(|found| {
-            if binding.is_some_and(|binding| found.elements.contains(&binding)) {
+            if binding.is_some_and(|binding| {
+                found
+                    .elements
+                    .iter()
+                    .any(|&(element, _)| element == binding)
+            }) {
                 return Some((found.iterator, true));
             }
             found
@@ -340,6 +362,31 @@ impl<'db> Body<'db> {
         };
         self.lowerer.diagnostics.push(diagnostic);
         true
+    }
+
+    /// Binds a `for` statement's or a comprehension clause's `target` to `element`. A target
+    /// that stores into a place, `for k, d[k + 1] in d.items()` or `[k for k, d[k + 1] in
+    /// d.items()]`, is checked against the loop's own `collections` too, as the same store in
+    /// the body is: it would change what the loop goes over (issues #972 and #1011).
+    fn bind_loop_target(
+        &mut self,
+        target: NodeId,
+        element: Type<'db>,
+        collections: &[NodeId],
+        iterator: NodeId,
+    ) {
+        let stores = self.stores_into_place(target);
+        if stores {
+            self.loops.push(Loop {
+                collections: collections.to_vec(),
+                iterator,
+                elements: Vec::new(),
+            });
+        }
+        self.bind(target, element, None);
+        if stores {
+            self.loops.pop();
+        }
     }
 
     /// Whether the loop target `target` stores into a place, as `d[k]` or `p.x` does, rather

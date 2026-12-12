@@ -44,6 +44,15 @@ impl<'db> Body<'db> {
             return;
         }
         if relations::is_open(self.db, left) || relations::is_open(self.db, right) {
+            if (self.outer_kind(left) || self.outer_kind(right))
+                && !matches!(operator, Operator::In | Operator::NotIn)
+            {
+                self.unrelated(node, operator, left, right);
+            }
+            return;
+        }
+        let containment = matches!(operator, Operator::In | Operator::NotIn);
+        if !containment && self.unrelated(node, operator, left, right) {
             return;
         }
         match (left.kind(self.db), right.kind(self.db)) {

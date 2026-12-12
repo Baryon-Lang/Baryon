@@ -23,6 +23,14 @@
 //!   read-only borrows (decision 0077).
 //! - [`Column`]: one column of a `DataFrame` type, with how a frame
 //!   [is stored](Type::frame_storage) (decision 0045).
+//! - [`Decomposed`], [`Dimension`], [`BaseUnit`] and [`Exponent`]: a physical unit reduced to
+//!   a scale times base units with rational powers, the arithmetic every spelling of units
+//!   needs to tell one kind of quantity from another and to convert between units of one kind
+//!   (decision 0059; the spelling is decision 0078, roadmap D.36).
+//! - [`Unit`]: a unit as a program writes it, which keeps its named factors for printing, and
+//!   the two kinds built on it, [`TypeKind::Unit`] and [`TypeKind::Quantity`]. A [`UnitStep`]
+//!   in a [`TypedBody`] records where the checker found a conversion, so lowering multiplies
+//!   once and erases the unit (decision 0078, roadmap 3.35).
 //! - [`Item`], [`Declaration`] and the [`TypeDb`] trait: what each definition declares in
 //!   types, which the type checker computes and later stages read.
 //!
@@ -70,8 +78,9 @@ mod recursion;
 mod shape;
 mod text_array;
 mod union;
+mod unit;
 
-pub use body::{Call, Callee, Key, TypedBody};
+pub use body::{Call, Callee, Key, TypedBody, UnitStep};
 pub use callable::{borrowing_callable, spliced_callable};
 pub use declaration::{Checked, Declaration, Field, Mode, Parameter, Signature, TypeDb, Value};
 pub use display::Displayed;
@@ -83,6 +92,7 @@ pub use primitive::{Complex, Float, Integer, Primitive};
 pub use recursion::holds_itself;
 pub use shape::Shape;
 pub use union::union;
+pub use unit::{BaseUnit, Decomposed, Dimension, Exponent, IncompatibleUnits, Unit};
 
 use database::File;
 use syntax::NodeId;
@@ -274,6 +284,19 @@ pub enum TypeKind<'db> {
     /// An instance binds `Ts` to a `Tuple` of those types, and substituting splices them in where
     /// `*Ts` stands, so no `Unpacked` is left in a concrete type.
     Unpacked(Type<'db>),
+    /// A unit of measure read as a value, such as `u.km` or `u.km / u.s` (decision 0078). The
+    /// unit is the type, so the value takes part in no computation: it is compiled as the
+    /// number one.
+    Unit(Unit),
+    /// `Quantity[f64, u.km]`: a number or an array of numbers with a unit of measure (decision
+    /// 0078). The unit is checked at compile time and erased: the value is stored exactly as
+    /// its number type is.
+    Quantity {
+        /// The number type or array type that is stored.
+        value: Type<'db>,
+        /// The unit the stored number is in.
+        unit: Unit,
+    },
     /// A type that could not be worked out because of an error already reported. Stages accept
     /// it anywhere without a further error, so one mistake gives one message.
     Unknown,

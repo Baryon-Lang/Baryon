@@ -310,37 +310,38 @@ fn(_1: i64) -> None {
     );
 }
 
-/// `==` and `<` on a tuple or a list, or `==` on an optional of one, are not built yet, and
-/// the error names the comparison and the type at the comparison. Before, a tuple of numbers
-/// passed lowering and stopped in the backend at the function (roadmap 1.9.224). A struct is
-/// compared by its `__eq__` (decision 0081), and one without it is the checker's error.
+/// `==` on a tuple or a list, or on an optional of one, is not built yet, and the error names
+/// the comparison and the type at the comparison; `<` on a tuple is an error at the check
+/// (roadmap 1.9.428). Before, a tuple of numbers passed lowering and stopped in the backend at
+/// the function (roadmap 1.9.224). A struct is compared by its `__eq__` (decision 0081), and
+/// one without it is the checker's error.
 #[test]
 fn comparisons_of_containers_are_errors_that_name_the_type() {
     let program = "\
         def compare(a: tuple[int, int], b: list[int], o: tuple[int, int] | None):\n\
-        \x20   print(a < a, b == b, o == a)\n";
+        \x20   print(a == a, b == b, o == a)\n";
     assert_eq!(
         lower(program, "compare"),
         "\
-error: lowering does not handle `<` on values of type `tuple[i64, i64]` yet
+error: lowering does not handle `==` on values of type `tuple[i64, i64]` yet
  --> main.byn:2:12
   |
-2 |     print(a < a, b == b, o == a)
-  |            ^^^^ not lowered yet
+2 |     print(a == a, b == b, o == a)
+  |            ^^^^^ not lowered yet
   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues
 
 error: lowering does not handle `==` on values of type `list[i64]` yet
- --> main.byn:2:19
+ --> main.byn:2:20
   |
-2 |     print(a < a, b == b, o == a)
-  |                   ^^^^^ not lowered yet
+2 |     print(a == a, b == b, o == a)
+  |                    ^^^^^ not lowered yet
   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues
 
 error: lowering does not handle `==` on values of type `tuple[i64, i64] | None` yet
- --> main.byn:2:27
+ --> main.byn:2:28
   |
-2 |     print(a < a, b == b, o == a)
-  |                           ^^^^^ not lowered yet
+2 |     print(a == a, b == b, o == a)
+  |                            ^^^^^ not lowered yet
   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
     );
 }

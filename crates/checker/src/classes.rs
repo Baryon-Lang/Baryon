@@ -14,6 +14,9 @@
 //! - it does not require itself, directly or through another trait;
 //! - no two of the traits it is made of list a method of the same name.
 //!
+//! For every class, no two of its fields, methods or enum members share a name (issue #1009):
+//! a second `def f` built two functions of one name, which clang refused.
+//!
 //! For a struct or error type:
 //!
 //! - it does not embed itself through another struct (embedding itself directly is reported
@@ -51,6 +54,7 @@ pub(crate) fn check(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagno
         let Kind::Class(class) = &entry.kind else {
             continue;
         };
+        checker.names_defined_twice(entry, &mut diagnostics);
         match class.base {
             Base::Protocol => checker.trait_class(entry, &mut diagnostics),
             Base::Struct | Base::Error => checker.struct_class(entry, &mut diagnostics),
@@ -79,6 +83,51 @@ impl<'db> Classes<'db> {
     /// The text of `node`.
     pub(crate) fn text(&self, node: NodeId) -> &'db str {
         self.tree.text(node, self.text)
+    }
+
+    /// Reports each name the class `entry` defines again: a field, a method or an enum member
+    /// whose name an earlier one in the same class has. A struct's methods may share a name
+    /// with different parameter types (decision 0086), so two methods of a struct are left to
+    /// the `method_overloads` check, which reports only those with the same parameter types;
+    /// in any other class, and for a field, a second definition is an error.
+    fn names_defined_twice(&self, entry: &Entry, diagnostics: &mut Vec<Diagnostic>) {
+        let overloads = matches!(&entry.kind, Kind::Class(class) if class.base == Base::Struct);
+        let mut first: BTreeMap<&str, (NodeId, bool)> = BTreeMap::new();
+        for statement in self.tree.children_with(entry.statement, Role::Body) {
+            let names: Vec<NodeId> = match self.tree.kind(statement) {
+                SyntaxKind::FunctionDefinition => {
+                    self.tree.child(statement, Role::Name).into_iter().collect()
+                }
+                SyntaxKind::AnnotatedAssign | SyntaxKind::Assign => self
+                    .tree
+                    .children_with(statement, Role::Target)
+                    .filter(|&target| self.tree.kind(target) == SyntaxKind::Name)
+                    .collect(),
+                _ => Vec::new(),
+            };
+            let method = self.tree.kind(statement) == SyntaxKind::FunctionDefinition;
+            for name in names {
+                let written = self.text(name);
+                match first.get(written) {
+                    Some(&(_, earlier_method)) if overloads && method && earlier_method => {}
+                    Some(&(earlier, _)) => diagnostics.push(
+                        Diagnostic::error(format!(
+                            "`{written}` is defined twice in `{}`",
+                            self.text(entry.name)
+                        ))
+                        .with_primary(self.tree.span(name), "defined again here")
+                        .with_secondary(self.tree.span(earlier), "first defined here")
+                        .with_note(
+                            "one name means one thing in a class; only a struct's methods may \
+                             share a name, with different parameter types (decision 0086)",
+                        ),
+                    ),
+                    None => {
+                        first.insert(written, (name, method));
+                    }
+                }
+            }
+        }
     }
 
     /// Checks the trait `entry`: its methods' bodies, what it requires, and its method names.

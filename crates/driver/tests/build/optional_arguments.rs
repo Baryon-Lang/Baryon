@@ -182,3 +182,49 @@ error: the LLVM backend does not compile an optional of an optional, made from `
   |     ^^^^^ the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `i64 | None`, yet
 
 ";
+
+/// `T | None` with a call fixing `T` to a union that holds `None` is two levels too: the
+/// instance's type is an optional of `Wall | Side | None`, so a `None` inside failed `is None`
+/// (issue #1012). It is reported as not built yet, as an optional of an optional is.
+#[test]
+fn an_optional_of_a_union_with_none_is_not_built() {
+    let program = "\
+class Wall(Struct):
+    width: i64
+
+
+class Side(Struct):
+    name: str
+
+
+def some[T](x: Owned[T], keep: bool) -> T | None:
+    if keep:
+        return x
+    return None
+
+
+def main():
+    hit: Wall | Side | None = None
+    print(some(hit, True) is None)
+";
+    let directory = package("optional-of-union", &[("main.byn", program)]).unwrap();
+    let (built, _) = baryon_build(&directory).unwrap();
+    assert!(!built.status.success());
+    assert_eq!(stderr(&built), UNION_LEVELS);
+}
+
+/// What [`an_optional_of_a_union_with_none_is_not_built`] reports.
+const UNION_LEVELS: &str = "\
+error: the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `Side | Wall | None`, yet
+  --> main.byn:15:5
+   |
+15 | def main():
+   |     ^^^^ the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `Side | Wall | None`, yet
+
+error: the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `Side | Wall | None`, yet
+ --> main.byn:9:5
+  |
+9 | def some[T](x: Owned[T], keep: bool) -> T | None:
+  |     ^^^^ the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `Side | Wall | None`, yet
+
+";

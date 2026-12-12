@@ -369,7 +369,10 @@ impl<'db> Builder<'db> {
                 let targets: Vec<NodeId> = self.tree.children_with(node, Role::Target).collect();
                 for target in targets {
                     let number = self.variable(target).is_some_and(|local| {
-                        matches!(self.local_type(local).kind(self.db), TypeKind::Primitive(_))
+                        matches!(
+                            self.local_type(local).kind(self.db),
+                            TypeKind::Primitive(_) | TypeKind::Parameter { .. }
+                        )
                     });
                     if self.tree.kind(target) == SyntaxKind::Name
                         && number
@@ -461,7 +464,10 @@ impl<'db> Builder<'db> {
 
     /// Whether the expression `node` is a number.
     fn is_number(&self, node: NodeId) -> bool {
-        matches!(self.ty(node).kind(self.db), TypeKind::Primitive(_))
+        matches!(
+            self.ty(node).kind(self.db),
+            TypeKind::Primitive(_) | TypeKind::Parameter { .. }
+        )
     }
 
     /// The binding of the variable a place such as `atoms.forces[i]` starts from.

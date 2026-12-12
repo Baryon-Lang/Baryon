@@ -13,13 +13,14 @@ use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Argument, Builtin, Callee, TerminatorKind};
 use mir::{Constant, ConstantValue, Local, Operand, Piece, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Column, FormatSpec, Nominal, Type, TypeDb, TypeKind};
+use types::{Column, Float, FormatSpec, Nominal, Primitive, Type, TypeDb, TypeKind};
 
 /// `ty` with every `DataFrame` type in it replaced by the tuple of arrays that stores it
 /// ([`Type::frame_storage`]), every text array, `Array[str, 1]`, by the tuple of its two
 /// buffers ([`Type::text_storage`]), and every array with missing values, `Array[T | None, 1]`,
-/// by the tuple of its values and validity bitmap ([`Type::optional_storage`]). A type with
-/// none of them in it comes back unchanged.
+/// by the tuple of its values and validity bitmap ([`Type::optional_storage`]), every quantity
+/// by its number type and every unit by `f64` (decision 0078). A type with none of them in it
+/// comes back unchanged.
 ///
 /// A union is not looked into: its members cannot be frames (the checker rejects them), and
 /// rebuilding its list could break the order `types::union` keeps.
@@ -34,6 +35,12 @@ pub(crate) fn erase<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> Type<'db> {
         TypeKind::DataFrame { .. } => return ty.frame_storage(db).unwrap_or(ty),
         TypeKind::TextArray => return ty.text_storage(db).unwrap_or(ty),
         TypeKind::OptionalArray(_) => return ty.optional_storage(db).unwrap_or(ty),
+        // Units are checked and gone (decision 0078): a quantity is its number, and a unit
+        // read as a value is the number one.
+        TypeKind::Quantity { value, .. } => return map(*value),
+        TypeKind::Unit(_) => {
+            return Type::new(db, TypeKind::Primitive(Primitive::Float(Float::F64)));
+        }
         TypeKind::Primitive(_)
         | TypeKind::Str
         | TypeKind::None

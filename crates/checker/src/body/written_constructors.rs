@@ -26,10 +26,26 @@ use super::calls::Arguments;
 use super::relations;
 use crate::outline::{Base, Kind, outline};
 use database::File;
-use syntax::NodeId;
-use types::{Callee, Declaration, Item, Mode, Parameter, Signature, Type, TypeKind};
+use syntax::{NodeId, Role};
+use types::{Callee, Declaration, Item, Mode, Nominal, Parameter, Signature, Type, TypeKind};
 
 impl<'db> Body<'db> {
+    /// The type of a call at `node` to an alias of a generic struct with its type arguments,
+    /// `B = Box[f64]` then `B(2.5)`, whose alias type is `nominal`: built as `Box[f64](2.5)` is
+    /// (roadmap 1.9.356). An alias of a plain class is the class already, from the resolver.
+    pub(super) fn aliased_constructor(
+        &mut self,
+        node: NodeId,
+        nominal: &Nominal<'db>,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let class = (nominal.file, nominal.name);
+        self.tree
+            .child(node, Role::Function)
+            .and_then(|function| self.written_constructor(node, function, class, arguments))
+            .unwrap_or_else(|| self.untyped(arguments))
+    }
+
     /// The type of `function(arguments)` at `node`, where `function` is a subscript that names
     /// the struct `name` of `file` with its type arguments written: the struct with those
     /// arguments, after the arguments are checked against its fields. `None` when the class is

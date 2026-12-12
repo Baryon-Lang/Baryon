@@ -62,6 +62,8 @@ impl<'db> Substitution<'_, 'db> {
             | TypeKind::None
             | TypeKind::Function { .. }
             | TypeKind::Standard(_)
+            | TypeKind::Unit(_)
+            | TypeKind::Quantity { .. }
             | TypeKind::Unknown => {
                 return ty;
             }

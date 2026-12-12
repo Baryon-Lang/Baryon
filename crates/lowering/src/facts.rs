@@ -20,6 +20,7 @@ impl<'db> Builder<'db> {
             | TypeKind::Fixed { .. }
             | TypeKind::Callable { .. }
             | TypeKind::Function { .. }
+            | TypeKind::Unit(_)
             | TypeKind::Unknown => true,
             TypeKind::Str
             | TypeKind::TextArray
@@ -33,7 +34,7 @@ impl<'db> Builder<'db> {
             TypeKind::Tuple(items) | TypeKind::Union(items) => {
                 items.iter().all(|&item| self.is_copy(item))
             }
-            TypeKind::Optional(value) => self.is_copy(*value),
+            TypeKind::Optional(value) | TypeKind::Quantity { value, .. } => self.is_copy(*value),
             TypeKind::Fallible { value, errors } => {
                 self.is_copy(*value) && errors.iter().all(|&error| self.is_copy(error))
             }
@@ -175,8 +176,14 @@ impl<'db> Builder<'db> {
             return false;
         }
         if let Some(value) = self.optional_value(to)
-            && (value == from || matches!(from.kind(self.db), TypeKind::None))
+            && (value == from
+                || matches!(from.kind(self.db), TypeKind::None)
+                || self
+                    .union_members(value)
+                    .is_some_and(|members| members.contains(&from)))
         {
+            // A member going to a generic's `T | None` with `T` fixed to its union goes into
+            // the union first (roadmap 1.9.341).
             return true;
         }
         if self

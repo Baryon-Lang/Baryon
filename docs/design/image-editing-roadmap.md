@@ -95,7 +95,9 @@ of 4.6. Its rows are what it needs beyond them:
 **Usability** means a GIMP user finds what they know: the same menus in the same places, the same
 tools with the same single-key shortcuts, tool options beside the toolbox, dockable dialogs,
 single-window mode, live previews and a searchable command list. Menus and shortcuts are
-interface conventions, not code, and are recreated.
+interface conventions, not code, and are recreated. A second shortcut set, matching the
+single-key shortcuts other editors use, can be chosen in Preferences; GIMP's set stays the
+default (the chief designer, 2026-12-09, card 147; row 4.8.27).
 
 ## Build order
 
@@ -117,7 +119,7 @@ Sizes are the study's estimates, in expert weeks.
 
 4.8.35, the manual and transition guide, grows with every editor row and is finished in step 6.
 
-The total is about 270 weeks: about 206 for the library and about 65 for the editor. The
+The total is about 270 weeks: about 206 for the library and about 66 for the editor. The
 prerequisites below are not counted, since 4.6 builds them for the black hole programs anyway.
 
 ## Prerequisites in other rows

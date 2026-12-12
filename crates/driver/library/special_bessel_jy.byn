@@ -368,8 +368,10 @@ def jn(n: int, x: f64) -> f64:
             before = current
             current = after
         value = current
-    elif size < 1.0e-200:
-        # (x/2)ⁿ / n! itself, the series' first term: Miller's 2k/x would overflow down here.
+    elif size < 1.0e-8:
+        # The series, whose second term is below the first's last digit here: Miller's 2k/x,
+        # 1e57 or more in one step from |x| = 1e-56, overflowed before its rescaling test, and
+        # ∞ − ∞ gave NaN (roadmap 1.9.377).
         value = _bessel_j_series(n, size)
     else:
         value = _bessel_j_high(n, size)

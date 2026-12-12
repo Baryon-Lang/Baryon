@@ -5,8 +5,9 @@
 //! checker gives the call the type `T` and records it as a conversion to `T`; lowering writes
 //! the conversion it writes for `f64(n)`, and monomorphization makes it the concrete
 //! conversion for each type argument, so `T(n)` with `T` an `i8` panics where `i8(n)` would.
-//! The value converted is a real number, an integer or a float of any width, or a `T`: no
-//! conversion goes from a complex number, a `bool` or text to a real one.
+//! The value converted is a real number, an integer or a float of any width, a `T`, or the value
+//! of a type parameter bounded by `Number` or `Float`: no conversion goes from a complex number,
+//! a `bool`, text or an unbounded type parameter's value, which may be text, to a real one.
 //!
 //! ```text
 //! error: `T(...)` converts a real number, found `complex128`
@@ -58,8 +59,11 @@ impl<'db> Body<'db> {
             );
         };
         let ty = self.expression(*argument, None);
+        // Another type parameter's value is real only under a numeric bound: an unbounded `U`
+        // may be text or a list, which no instance converts (roadmap 1.9.448).
         let real = ty == parameter
-            || relations::is_open(self.db, ty)
+            || relations::is_unknown(self.db, ty)
+            || matches!(self.trait_of(ty), Some(Trait::Number | Trait::Float))
             || matches!(
                 ty.kind(self.db),
                 TypeKind::Primitive(Primitive::Integer(_) | Primitive::Float(_))
@@ -69,12 +73,15 @@ impl<'db> Body<'db> {
                 "`{name}(...)` converts a real number, found `{}`",
                 self.show(ty)
             );
-            return Some(self.lowerer.error(
-                *argument,
-                &message,
-                "not a real number",
-                Some("an integer or a float of any width converts to a type parameter"),
-            ));
+            let hint = if matches!(ty.kind(self.db), TypeKind::Parameter { .. }) {
+                "a type parameter may stand for text or a list; bound it by `Number` or `Float`"
+            } else {
+                "an integer or a float of any width converts to a type parameter"
+            };
+            return Some(
+                self.lowerer
+                    .error(*argument, &message, "not a real number", Some(hint)),
+            );
         }
         let call = Call {
             callee: Callee::Conversion(parameter),

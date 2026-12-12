@@ -55,6 +55,48 @@ def main():
     }
 }
 
+/// A `prange` that sums or multiplies into a variable of a type parameter reduces as one of a
+/// number type does, a copy per thread combined at the end (roadmap 1.9.443, issue #1201):
+/// before, every thread added into the one variable at once, so the sum of 100,000 ones was
+/// about 40,000 on four threads. The race shows on any machine with two cores or more, as
+/// every CI runner has; five runs make a lucky pass unlikely.
+#[test]
+fn prange_reduces_into_a_type_parameter() {
+    let program = "\
+def total_of[T: Number](a: Array[T, 1], zero: T) -> T:
+    total = zero
+    for i in prange(len(a)):
+        total += a[i]
+    return total
+
+
+def product_of[T: Number](a: Array[T, 1], one: T) -> T:
+    p = one
+    for i in prange(len(a)):
+        p *= a[i]
+    return p
+
+
+def main():
+    a = Array.zeros(100000)
+    for i in range(100000):
+        a[i] = 0.5
+    b = Array.zeros(100000).astype(i64)
+    for i in range(100000):
+        b[i] = 1
+    b[5] = 2
+    print(total_of(a, 0.0), total_of(b, 0), product_of(b, 1))
+";
+    let directory = package("prange-type-parameter", &[("main.byn", program)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    for _ in 0..5 {
+        let ran = Command::new(&program).output().unwrap();
+        assert_eq!(stderr(&ran), "");
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), "50000.0 100001 2\n");
+    }
+}
+
 /// Arrays listed in `accumulate=` (decisions 0013 and 0024): a histogram whose iterations add
 /// into any bin, and a pair loop that applies each pair's force to both atoms, `Fixed`
 /// elements and single lanes included. The results match the serial loops and give the same

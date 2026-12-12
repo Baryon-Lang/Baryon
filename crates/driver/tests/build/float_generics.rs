@@ -1,5 +1,6 @@
 //! Functions generic over a float type, `[T: Float]`, built at `f32` and `f64` (roadmap
-//! 3.10.1), conversions to a type parameter, `T(x)` (roadmap 1.9.59), and `**` on one (1.9.70).
+//! 3.10.1), conversions to a type parameter, `T(x)` (roadmap 1.9.59), `**` on one (1.9.70), and
+//! padding an unbounded type parameter's value in an f-string (1.9.449).
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::process::Command;
@@ -191,5 +192,29 @@ def main():
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
         "(False, False, True) (False, True, False) (False, False, True)\n"
+    );
+}
+
+/// Fill, alignment and width on an unbounded type parameter's value pad each instance as
+/// Python pads that type (roadmap 1.9.449): numbers go right and text left by default.
+#[test]
+fn padding_an_unbounded_type_parameter_value_builds_for_each_instance() {
+    let program = r#"
+def padded[T](x: T) -> str:
+    return f"[{x:6}][{x:>6}][{x:*^9}]"
+
+
+def main():
+    print(padded(7), padded(2.5), padded(f"ab{1}"), padded(True), padded(u8(3)))
+"#;
+    let directory = package("generic-padding", &[("main.byn", program)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&program).output().unwrap();
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "[     7][     7][****7****] [   2.5][   2.5][***2.5***] [ab1   ][   ab1][***ab1***] \
+         [     1][     1][****1****] [     3][     3][****3****]\n"
     );
 }
