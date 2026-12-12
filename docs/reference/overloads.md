@@ -101,9 +101,14 @@ A call picks as for library functions: the definitions its arguments fit, defaul
 included, the nearest for a number literal, and an error that lists them all when none fits or
 two fit equally well. Beyond that:
 
+- An argument of exactly a parameter's type picks that definition before one whose parameter
+  only holds it, as `A | B` or `A | None` holds an `A`.
 - A parameter whose type names a type parameter, the struct's or the method's own, takes what
   its bound takes, but only when no concrete definition fits, so `times(self, x: f64)` wins over
-  `times[T: Number](self, x: T)` for an `f64` and the generic one takes an `i32`.
+  `times[T: Number](self, x: T)` for an `f64` and the generic one takes an `i32`. On a
+  `Box[i64]`, `put(self, x: i64)` likewise wins over `put(self, x: T)`.
+- [Operators on structs](operators.md#several-operand-types) pick among their definitions by
+  the same rules.
 - Two definitions with the same parameter types are an error at the class:
 
   ```text

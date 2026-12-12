@@ -13,9 +13,7 @@
 use super::{Body, exclusive::Passed, relations};
 use crate::embed::{self, Own};
 use syntax::{NodeId, Operator};
-use types::{
-    Call, Callee, Declaration, Float, Item, Key, Mode, Primitive, Signature, Type, TypeKind,
-};
+use types::{Call, Callee, Declaration, Item, Key, Mode, Primitive, Signature, Type, TypeKind};
 
 /// One operand of an operator: its expression and its type, already checked.
 pub(super) type Operand<'db> = (NodeId, Type<'db>);
@@ -70,19 +68,6 @@ pub(super) fn unary_dunder(operator: Operator) -> Option<&'static str> {
     }
 }
 
-/// How near a number type is to a number literal, for choosing among operator methods
-/// (decision 0067, point 4): an integer type first, then `f64`, then another float, then a
-/// complex type; anything else last.
-fn literal_rank(kind: &TypeKind<'_>) -> u8 {
-    match kind {
-        TypeKind::Primitive(Primitive::Integer(_)) => 0,
-        TypeKind::Primitive(Primitive::Float(Float::F64)) => 1,
-        TypeKind::Primitive(Primitive::Float(_)) => 2,
-        TypeKind::Primitive(Primitive::Complex(_)) => 3,
-        _ => u8::MAX,
-    }
-}
-
 impl<'db> Body<'db> {
     /// Whether `ty` is a struct, the kind of type that defines operators. `pathlib.Path` is
     /// left out: the compiler builds its `/`, `==` and `<` in (the `paths` module), so they
@@ -128,37 +113,86 @@ impl<'db> Body<'db> {
     /// The method `name` of the class of `ty` that takes `operand` as its other operand, or
     /// `None` when the class defines none that does.
     ///
-    /// A method whose parameter takes the operand's type as it is wins. Otherwise a number
-    /// literal goes to the nearest number type a method takes: an integer type, then `f64`,
-    /// then another float, then a complex type (decision 0067, point 4), so `a + 1` with an
-    /// `__add__` for `f64` and one for `complex128` adds an `f64`. A class has no two methods
-    /// for one operand type (the `method_overloads` check), so the first that fits is the
-    /// only one.
+    /// The methods are ranked as a call of an overloaded method ranks them (decision 0086
+    /// point 2, roadmap 1.9.451): an operand of the parameter's type fits first; a number
+    /// literal goes to the nearest number type, an integer type, then `f64`, then another
+    /// float, then a complex type (decision 0067 point 4), so `a + 1` with an `__add__` for
+    /// `f64` and one for `complex128` adds an `f64`; a parameter written with a type parameter
+    /// fits last. Two methods that fit equally well, such as one taking `A | B` and one taking
+    /// `A`, are reported as an ambiguous operator, and the first of them is returned so the
+    /// operator gets no second error.
     pub(super) fn operator_method(
         &mut self,
         ty: Type<'db>,
         name: &str,
         operand: Operand<'db>,
     ) -> Option<Method<'db>> {
-        let mut methods = self.operator_methods(ty, name);
-        let exact = methods.iter().position(|(_, signature)| {
-            matches!(signature.parameters.as_slice(), [_, parameter]
-                if relations::compatible(self.db, parameter.ty, operand.1))
-        });
-        if let Some(position) = exact {
-            return Some(methods.swap_remove(position));
-        }
-        if !self.is_number_literal(operand.0) {
-            return None;
-        }
-        methods.sort_by_key(|(_, signature)| match signature.parameters.as_slice() {
-            [_, parameter] => literal_rank(parameter.ty.kind(self.db)),
-            _ => u8::MAX,
-        });
-        let position = methods
+        let methods = self.operator_methods(ty, name);
+        let given = self.given_as(operand.0, operand.1);
+        let mut fitting: Vec<(u8, usize)> = methods
             .iter()
-            .position(|(_, signature)| self.takes_literal(signature, operand))?;
-        Some(methods.swap_remove(position))
+            .enumerate()
+            .filter_map(
+                |(index, (item, signature))| match signature.parameters.as_slice() {
+                    [_, parameter] => self
+                        .parameter_rank(*item, 1, parameter.ty, &given)
+                        .map(|rank| (rank, index)),
+                    _ => None,
+                },
+            )
+            .collect();
+        fitting.sort_unstable();
+        while let Some(&(best, chosen)) = fitting.first() {
+            let tied: Vec<usize> = fitting
+                .iter()
+                .take_while(|&&(rank, _)| rank == best)
+                .map(|&(_, index)| index)
+                .collect();
+            if tied.len() > 1 {
+                self.ambiguous_operator(operand.0, name, ty, &methods, &tied);
+                return Some(methods[chosen].clone());
+            }
+            // A literal whose value does not fit the parameter's number type, such as `300`
+            // for a `u8`, leaves that method to the next.
+            if self.is_number_literal(operand.0)
+                && self.number_parameter(&methods[chosen].1)
+                && !self.takes_literal(&methods[chosen].1, operand)
+            {
+                fitting.remove(0);
+                continue;
+            }
+            return Some(methods[chosen].clone());
+        }
+        None
+    }
+
+    /// Whether the operator method with `signature` takes a number type as its other operand.
+    fn number_parameter(&self, signature: &Signature<'db>) -> bool {
+        matches!(signature.parameters.as_slice(), [_, parameter]
+            if matches!(parameter.ty.kind(self.db), TypeKind::Primitive(_)))
+    }
+
+    /// Reports `operand` as fitting the methods `tied`, of `methods` named `name` on `ty`,
+    /// equally well, listing their headers.
+    fn ambiguous_operator(
+        &mut self,
+        operand: NodeId,
+        name: &str,
+        ty: Type<'db>,
+        methods: &[Method<'db>],
+        tied: &[usize],
+    ) {
+        let message = format!(
+            "this operand fits more than one `{name}` of `{}`",
+            self.show(ty)
+        );
+        let shown: Vec<String> = tied
+            .iter()
+            .map(|&index| format!("`{}`", self.method_header(methods[index].0)))
+            .collect();
+        let hint = format!("the overloads are {}", shown.join(", "));
+        self.lowerer
+            .error(operand, &message, "ambiguous operator", Some(&hint));
     }
 
     /// Whether the operator method with `signature` takes the number literal `operand`: its

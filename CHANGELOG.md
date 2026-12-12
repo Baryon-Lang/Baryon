@@ -61,6 +61,14 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   `p2pv`, `pv2p`, `p2s`, `s2p`, `pap`, `pas`, `pvdpv`, `pvxpv`, `pvm`, `pvup`, `sxpv`, `s2xpv`,
   `rv2m` and `rm2v`. A solution of `tpors` or `tporv` that ERFA marks as not useful is NaN ([More of
   ERFA](docs/reference/erfa-further-routines.md), roadmap 3.31.2).
+- Fixed: an operator on a struct with two definitions that both take the operand ran the one
+  written first: `A | B` beside `A`, `f64 | None` beside `f64`, or `T` beside `f64` on a generic
+  struct. The operator now picks as an overloaded method call does, the exact type first and a
+  type parameter last, and two that fit equally well are a compile error. A plain method of a
+  generic struct, `put(x: i64)` beside `put(x: T)` on a `Box[i64]`, now picks the concrete one
+  where it was refused as ambiguous
+  ([Several operand types](docs/reference/operators.md#several-operand-types), issue #1213,
+  roadmap 1.9.451).
 
 ## 0.4.0: memory safety, `optimize`, `interpolate`, Parquet and writing HDF5
 
