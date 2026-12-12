@@ -17,7 +17,10 @@
 
 use crate::builder::Builder;
 use diagnostics::Diagnostic;
-use mir::{BinaryOperator, BlockId, LocalKind, Operand, Place, Projection, Rvalue, TerminatorKind};
+use mir::{
+    BinaryOperator, BlockId, Check, Constant, ConstantValue, LocalKind, Operand, Place, Projection,
+    Rvalue, TerminatorKind,
+};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::Mode;
 use types::{Type, TypeKind};
@@ -64,7 +67,18 @@ impl<'db> Builder<'db> {
             self.jump(&mut end, case);
             self.start(next);
         }
-        // Past the last case: no case matched, which the checker proved cannot happen.
+        // Past the last case: no case matched, which the checker proved cannot happen. A
+        // panic rather than `unreachable`, so a hole in that proof stops the program instead of
+        // running on into whatever code follows (roadmap 1.9.437).
+        let never = Operand::Constant(Constant {
+            ty: self.boolean_type(),
+            value: ConstantValue::Bool(false),
+        });
+        self.then(statement, |target| TerminatorKind::Assert {
+            condition: never,
+            check: Check::Assertion,
+            target,
+        });
         self.terminate(TerminatorKind::Unreachable, statement);
         self.join(end);
     }

@@ -102,6 +102,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a `prange` sum or product into a variable of a type parameter gave a wrong total, since
   every thread added into the one variable at once; it now reduces as a number variable does
   (roadmap 1.9.443).
+- Fixed: a memory-unsafe `match` on a value whose type holds a type parameter, such as
+  `match x:` with `x: T` or `match self.top:` on a `T | None` field, was not checked to handle
+  every value, and a value no case matched ran past the last case; it now needs `case _:` or a
+  capture for the type parameter's part, as a number does, and a `match` that no case matches
+  panics instead of running on (roadmap 1.9.437).
 - Fixed: `special` results the eighth pre-tag re-scan found: `eval_gegenbauer` near ±1 at an
   α from −0.5 to 0, up to 1e17 times off at degree 2,000; `hyperu` NaN or 1e-4 off at a tiny x
   with b just above 1, and up to 100% off at a tiny a with a whole b; `hyp2f1` 0 or digits lost
