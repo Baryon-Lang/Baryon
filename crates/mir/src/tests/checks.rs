@@ -1,5 +1,5 @@
-//! Tests of the messages failed checks report: the lengths of a whole-array length check and
-//! the exponent of integer `**`.
+//! Tests of the messages failed checks report: the lengths of a whole-array length check,
+//! the exponent of integer `**`, and the count of a shift.
 
 use super::{Database, end, primitive, span};
 use crate::{BlockId, Body, Check, LocalKind, Operand, TerminatorKind};
@@ -62,10 +62,18 @@ fn exponent_check_reports_the_exponent() {
         check: Check::NonZeroStep { slice: false },
         target: BlockId::new(2),
     }));
+    body.push_block(end(TerminatorKind::Assert {
+        condition: Operand::Copy(fits.into()),
+        check: Check::NonNegativeShift,
+        target: BlockId::new(3),
+    }));
     body.push_block(end(TerminatorKind::Return));
 
     assert_eq!(body.validate(&database), Vec::new());
+    assert!(Check::NonNegativeShift.operands().is_empty());
+    assert!(!Check::NonNegativeShift.is_overflow());
     let text = body.display(&database).to_string();
     assert!(text.contains("assert(copy _2, non-negative exponent: copy _1) -> bb1;"));
     assert!(text.contains("assert(copy _2, non-zero step) -> bb2;"));
+    assert!(text.contains("assert(copy _2, non-negative shift count) -> bb3;"));
 }
