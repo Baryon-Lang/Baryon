@@ -1,0 +1,291 @@
+//! Units of measure in the compiler (roadmap 3.35, decision 0078): what the checker says
+//! where units combine and where they do not, and that a quantity's `value` and `unit` are
+//! read-only. The rendered diagnostics are compared in full. The forms of a unit and of a
+//! `Quantity` type are in `tests/unit_forms.rs`, and programs that build and run in
+//! `tests/build/units.rs`.
+//!
+//! These tests live in the driver because they need several implementations, and only an
+//! application crate may depend on more than one (decision 0001).
+
+use driver::Session;
+
+/// The units the programs import as `u`, defined as the units library will define its table.
+const UNITS: &str = include_str!("fixtures/quantities/units.byn");
+
+/// Checks `text` as the `main.byn` of a package that also holds [`UNITS`] as `units.byn`, and
+/// returns every diagnostic, rendered and joined by blank lines. An empty string means the
+/// package is clean.
+fn check(text: &str) -> String {
+    let mut session = Session::new();
+    for (name, source) in [("units.byn", UNITS), ("main.byn", text)] {
+        if let Err(error) = session.add_file(name, source) {
+            return error.to_string();
+        }
+    }
+    session
+        .check()
+        .iter()
+        .map(|diagnostic| diagnostics::render(diagnostic, &session).to_string())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// Units multiply, divide and take powers; quantities of one kind add, compare and convert
+/// where a type names a unit, in a parameter, a return type, a field and an annotation.
+#[test]
+fn units_combine_and_convert() {
+    let program = r"
+import units as u
+
+
+class Star(Struct):
+    distance: Quantity[u.pc]
+
+
+def travel_time(distance: Quantity[u.pc], speed: Quantity[u.km / u.s]) -> Quantity[u.Myr]:
+    return distance / speed
+
+
+def main():
+    star = Star(8.2 * u.kpc)
+    span: Quantity[u.m] = 3 * u.km
+    span += 5.0 * u.cm
+    t = travel_time(star.distance, 220.0 * u.km / u.s)
+    late = t > 1.0 * u.yr and span < 1.0 * u.kpc
+    xs = Array([1.0, 2.0]) * u.km
+    first: Quantity[u.m] = xs[0]
+    print(t, late, first, xs.sum().to(u.m), len(xs), (2.0 * u.m) ** 2, span.to_value(u.cm))
+";
+    assert_eq!(check(program.strip_prefix('\n').unwrap_or(program)), "");
+}
+
+/// A length and a time do not add, compare or convert, and the message names what each unit
+/// reduces to.
+#[test]
+fn different_kinds_do_not_mix() {
+    let program = r"
+import units as u
+
+
+def wait(time: Quantity[u.s]) -> Quantity[u.m]:
+    return time
+
+
+def main():
+    d = 8.2 * u.kpc
+    t = 3.0 * u.yr
+    print(d + t)
+    print(d < t)
+    print(d.to(u.s))
+    print(wait(d))
+    slow: Quantity[u.km / u.s] = d
+    d = t
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: `s` and `m` are different kinds of unit
+ --> main.byn:5:12
+  |
+5 |     return time
+  |            ^^^^ cannot be converted
+  = note: `s` reduces to `s` and `m` to `m`
+
+error: `yr` and `kpc` are different kinds of unit
+  --> main.byn:11:11
+   |
+11 |     print(d + t)
+   |           ^^^^^ cannot be converted
+   = note: `yr` reduces to `31557600 s` and `kpc` to `30856775814913670000 m`
+
+error: `yr` and `kpc` are different kinds of unit
+  --> main.byn:12:12
+   |
+12 |     print(d < t)
+   |            ^^^^ cannot be converted
+   = note: `yr` reduces to `31557600 s` and `kpc` to `30856775814913670000 m`
+
+error: `kpc` and `s` are different kinds of unit
+  --> main.byn:13:11
+   |
+13 |     print(d.to(u.s))
+   |           ^^^^^^^^^ cannot be converted
+   = note: `kpc` reduces to `30856775814913670000 m` and `s` to `s`
+
+error: `kpc` and `s` are different kinds of unit
+  --> main.byn:14:16
+   |
+14 |     print(wait(d))
+   |                ^ cannot be converted
+   = note: `kpc` reduces to `30856775814913670000 m` and `s` to `s`
+
+error: `kpc` and `km / s` are different kinds of unit
+  --> main.byn:15:34
+   |
+15 |     slow: Quantity[u.km / u.s] = d
+   |                                  ^ cannot be converted
+   = note: `kpc` reduces to `30856775814913670000 m` and `km / s` to `1000 m / s`
+
+error: `yr` and `kpc` are different kinds of unit
+  --> main.byn:16:9
+   |
+16 |     d = t
+   |         ^ cannot be converted
+   = note: `yr` reduces to `31557600 s` and `kpc` to `30856775814913670000 m`"
+    );
+}
+
+/// A plain number does not add to or compare with a quantity, and a quantity is not passed
+/// where a plain number is expected.
+#[test]
+fn a_plain_number_needs_a_unit() {
+    let program = r"
+import units as u
+
+
+def plain(x: f64) -> f64:
+    return x
+
+
+def main():
+    d = 2.0 * u.km
+    print(d + 1.0, 1.0 - d)
+    print(d == 2.0)
+    print(plain(d))
+    print((d / d) + 1.0)
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: `+` cannot combine a plain number and a quantity in `km`
+  --> main.byn:10:11
+   |
+10 |     print(d + 1.0, 1.0 - d)
+   |           ^^^^^^^ one side has no unit
+   = note: multiply the number by a unit first, or take the quantity's number with `.value`
+
+error: `-` cannot combine a plain number and a quantity in `km`
+  --> main.byn:10:20
+   |
+10 |     print(d + 1.0, 1.0 - d)
+   |                    ^^^^^^^ one side has no unit
+   = note: multiply the number by a unit first, or take the quantity's number with `.value`
+
+error: `==` cannot compare `Quantity[f64, km]` and `f64`
+  --> main.byn:11:12
+   |
+11 |     print(d == 2.0)
+   |            ^^^^^^^ not two quantities
+   = note: two quantities of one kind compare; a unit's own value does not
+
+error: `x` has type `f64`, found `Quantity[f64, km]`
+  --> main.byn:12:17
+   |
+12 |     print(plain(d))
+   |                 ^ type `Quantity[f64, km]`
+
+error: `+` between a plain number and a quantity is not built yet
+  --> main.byn:13:11
+   |
+13 |     print((d / d) + 1.0)
+   |           ^^^^^^^^^^^^^ not built yet
+   = note: take the quantity's number first, with `.to_value(...)` or `.value`"
+    );
+}
+
+/// A variable that first held kilometres is not given metres without a conversion.
+#[test]
+fn a_variable_keeps_its_unit() {
+    let program = r"
+import units as u
+
+
+def main():
+    d = 2.0 * u.km
+    d = 500.0 * u.m
+    d = (500.0 * u.m).to(u.km)
+    print(d)
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: this variable is in `km`, so it cannot hold a value in `m`
+ --> main.byn:6:9
+  |
+6 |     d = 500.0 * u.m
+  |         ^^^^^^^^^^^ in `m`
+  = note: a variable keeps the unit it first held; convert the value with `.to(...)`, or declare the variable with its unit, as in `span: Quantity[u.m] = ...`"
+    );
+}
+
+/// A quantity has `value`, `unit`, `to` and `to_value`; `value` and `unit` are not assigned, and
+/// any other name is reported.
+#[test]
+fn value_and_unit_are_read_only() {
+    let program = r"
+import units as u
+
+
+def main():
+    d = 2.0 * u.km
+    d.value = 3.0
+    d.unit = u.m
+    print(d.shape, d.decompose(), u.km.name)
+    print(d.to(), d.to_value(u.m, 2.0), d.to(3.0))
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: a quantity's `value` and `unit` cannot be assigned
+ --> main.byn:6:5
+  |
+6 |     d.value = 3.0
+  |     ^^^^^^^ read from the quantity
+  = note: build a new quantity, such as `3.0 * u.km`, and assign that
+
+error: a quantity's `value` and `unit` cannot be assigned
+ --> main.byn:7:5
+  |
+7 |     d.unit = u.m
+  |     ^^^^^^ read from the quantity
+  = note: build a new quantity, such as `3.0 * u.km`, and assign that
+
+error: `Quantity[f64, km]` has no attribute `shape`
+ --> main.byn:8:11
+  |
+8 |     print(d.shape, d.decompose(), u.km.name)
+  |           ^^^^^^^ not defined on this type
+  = note: a quantity has `value`, `unit`, `to(...)` and `to_value(...)`; an array's other members are reached through `.value`
+
+error: `Quantity[f64, km]` has no method `decompose`
+ --> main.byn:8:20
+  |
+8 |     print(d.shape, d.decompose(), u.km.name)
+  |                    ^^^^^^^^^^^ not defined on this type
+  = note: a quantity has `value`, `unit`, `to(...)` and `to_value(...)`; an array's other members are reached through `.value`
+
+error: `Unit[km]` has no attribute `name`
+ --> main.byn:8:35
+  |
+8 |     print(d.shape, d.decompose(), u.km.name)
+  |                                   ^^^^^^^^^ not defined on this type
+  = note: a unit multiplies, divides and takes a power; it has no members
+
+error: `to` takes the unit to convert to
+ --> main.byn:9:11
+  |
+9 |     print(d.to(), d.to_value(u.m, 2.0), d.to(3.0))
+  |           ^^^^^^ not one unit
+  = note: for example `distance.to(u.m)`
+
+error: `to_value` takes the unit to convert to
+ --> main.byn:9:19
+  |
+9 |     print(d.to(), d.to_value(u.m, 2.0), d.to(3.0))
+  |                   ^^^^^^^^^^^^^^^^^^^^ not one unit
+  = note: for example `distance.to_value(u.m)`
+
+error: `to` takes the unit to convert to
+ --> main.byn:9:41
+  |
+9 |     print(d.to(), d.to_value(u.m, 2.0), d.to(3.0))
+  |                                         ^^^^^^^^^ not one unit
+  = note: for example `distance.to(u.m)`"
+    );
+}

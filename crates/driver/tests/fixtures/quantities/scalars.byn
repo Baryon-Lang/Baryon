@@ -1,0 +1,45 @@
+"""Quantities that are single numbers: every line prints what AstroPy prints (`record.py`)."""
+
+import units as u
+
+
+class Star(Struct):
+    distance: Quantity[u.pc]
+    speed: Quantity[u.km / u.s]
+
+    def crossing(self) -> Quantity[u.Myr]:
+        return self.distance / self.speed
+
+
+def travel_time(distance: Quantity[u.pc], speed: Quantity[u.km / u.s]) -> Quantity[u.Myr]:
+    return distance / speed
+
+
+def kinetic(mass: Quantity[u.kg], speed: Quantity[u.m / u.s]) -> Quantity[u.J]:
+    return 0.5 * mass * speed ** 2
+
+
+def main():
+    d = 8.2 * u.kpc
+    v = 220.0 * u.km / u.s
+    print(travel_time(d, v))
+    print(d.value, d.to(u.pc), d.to_value(u.km))
+    total = 1.0 * u.km + 1.0 * u.m
+    print(total, total - 500.0 * u.cm, total > 1000.5 * u.m, total == 1001.0 * u.m)
+    print((2.0 * u.m) ** 2, (4.0 * u.m ** 2) ** 0.5, 1.0 / (2.0 * u.s))
+    print(u.km / u.s, d.unit, f"{v:.1f} and {d} in {d.unit}")
+    star = Star(8.2 * u.kpc, 220.0 * u.km / u.s)
+    print(star.distance, star.crossing())
+    span: Quantity[u.m] = 3.0 * u.km
+    span += 5.0 * u.cm
+    span -= 1.0 * u.m
+    print(span)
+    ratio = (1.0 * u.km) / (1.0 * u.m)
+    print(ratio, ratio.to_value(u.m / u.m))
+    n = 5 * u.km
+    print(n, -n, n * 2, 2 * n, n / 4.0, (n * n).to(u.m ** 2), abs(-n))
+    print(kinetic(1200.0 * u.kg, 90.0 * u.km / u.h))
+    print((90.0 * u.deg).to(u.rad), 1.0 * u.m < 2.0 * u.km < 1.0e9 * u.cm)
+    for step in range(3):
+        span = span + 1.0 * u.km
+    print(span)

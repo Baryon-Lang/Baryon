@@ -48,10 +48,17 @@ impl<'db> Builder<'db> {
                     let Some(spec) = self.format_spec(item) else {
                         return;
                     };
+                    // A unit is its name, and a quantity is followed by its unit (0078).
+                    let unit = self.unit_text(value);
+                    if let Some((name, true)) = unit {
+                        pieces.push(Piece::Text(name));
+                        continue;
+                    }
                     // A `Path` is formatted as its text, as Python's `str(path)`.
                     let ty = self.ty(value);
                     let place = self.borrow(value);
                     pieces.push(Piece::Value(self.shown_place(value, place, ty), spec));
+                    pieces.extend(unit.map(|(suffix, _)| Piece::Text(suffix)));
                 }
                 _ => return self.unsupported(item, "this part of an f-string"),
             }

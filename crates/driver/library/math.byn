@@ -274,6 +274,90 @@ class f64x2(Struct, Copy):
         """`self >= other`. False when either is NaN."""
         return other.le(self)
 
+    def __add__(self: Self, other: f64x2) -> f64x2:
+        """`self + other` as an operator (decision 0081): `add`."""
+        return self.add(other)
+
+    def __add__(self: Self, other: f64) -> f64x2:
+        """`self + x` for an `f64`, taken exactly."""
+        return self.add(f64x2(other, 0.0))
+
+    def __radd__(self: Self, other: f64) -> f64x2:
+        """`x + self` for an `f64`, taken exactly."""
+        return f64x2(other, 0.0).add(self)
+
+    def __sub__(self: Self, other: f64x2) -> f64x2:
+        """`self - other` as an operator (decision 0081): `sub`."""
+        return self.sub(other)
+
+    def __sub__(self: Self, other: f64) -> f64x2:
+        """`self - x` for an `f64`, taken exactly."""
+        return self.sub(f64x2(other, 0.0))
+
+    def __rsub__(self: Self, other: f64) -> f64x2:
+        """`x - self` for an `f64`, taken exactly."""
+        return f64x2(other, 0.0).sub(self)
+
+    def __mul__(self: Self, other: f64x2) -> f64x2:
+        """`self * other` as an operator (decision 0081): `mul`."""
+        return self.mul(other)
+
+    def __mul__(self: Self, other: f64) -> f64x2:
+        """`self * x` for an `f64`, taken exactly."""
+        return self.mul(f64x2(other, 0.0))
+
+    def __rmul__(self: Self, other: f64) -> f64x2:
+        """`x * self` for an `f64`, taken exactly."""
+        return f64x2(other, 0.0).mul(self)
+
+    def __truediv__(self: Self, other: f64x2) -> f64x2:
+        """`self / other` as an operator (decision 0081): `div`."""
+        return self.div(other)
+
+    def __truediv__(self: Self, other: f64) -> f64x2:
+        """`self / x` for an `f64`, taken exactly."""
+        return self.div(f64x2(other, 0.0))
+
+    def __rtruediv__(self: Self, other: f64) -> f64x2:
+        """`x / self` for an `f64`, taken exactly."""
+        return f64x2(other, 0.0).div(self)
+
+    def __neg__(self: Self) -> f64x2:
+        """`-self`, exactly."""
+        return self.neg()
+
+    def __eq__(self: Self, other: f64x2) -> bool:
+        """`self == other`, and `!=` as its opposite: `eq`."""
+        return self.eq(other)
+
+    def __eq__(self: Self, other: f64) -> bool:
+        """`self == x` for an `f64`: equal only when `lo` is zero."""
+        return self.hi == other and self.lo == 0.0
+
+    def __lt__(self: Self, other: f64x2) -> bool:
+        """`self < other`, and `other > self`: `lt`."""
+        return self.lt(other)
+
+    def __le__(self: Self, other: f64x2) -> bool:
+        """`self <= other`, and `other >= self`: `le`."""
+        return self.le(other)
+
+    def __lt__(self: Self, other: f64) -> bool:
+        """`self < x`, and `x > self`, for an `f64`."""
+        return self.lt(f64x2(other, 0.0))
+
+    def __le__(self: Self, other: f64) -> bool:
+        """`self <= x`, and `x >= self`, for an `f64`."""
+        return self.le(f64x2(other, 0.0))
+
+    def __gt__(self: Self, other: f64) -> bool:
+        """`self > x`, and `x < self`, for an `f64`."""
+        return f64x2(other, 0.0).lt(self)
+
+    def __ge__(self: Self, other: f64) -> bool:
+        """`self >= x`, and `x <= self`, for an `f64`."""
+        return f64x2(other, 0.0).le(self)
+
     def to_f64(self: Self) -> f64:
         """The value rounded to the nearest `f64`, which is `hi`."""
         return self.hi

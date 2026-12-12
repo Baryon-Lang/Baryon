@@ -216,7 +216,7 @@ def main():
   |
 4 |     def __init__(self, x: f64) -> f64:
   |                                   ^^^ a return type
-  = note: calling the class gives the struct `__init__` builds; remove the return type, and let a bad argument panic (decision 0068)
+  = note: calling the class gives the struct `__init__` builds; remove the return type, or write `-> Raises[None, E]` to raise `E` (decision 0068)
 
 error: `__init__` returns nothing
   --> main.byn:13:16
@@ -273,5 +273,81 @@ error: `Box` needs `T` to be a `Number`, found `str`
    |
 18 |     text = Box[str]('a')
    |            ^^^^^^^^ bound not satisfied"
+    );
+}
+
+/// A constructor may raise when it declares `Raises[None, E]` (the 0068 amendment of
+/// 2026-12-09): calling the class then raises `E` as any call does, so a caller handles it or
+/// raises it too. A raise in a constructor that declares none, and a `Raises` with a value,
+/// are errors.
+#[test]
+fn a_constructor_raises_only_what_it_declares() {
+    let program = r"
+class Bad(Exception):
+    pass
+
+
+class Latitude(Struct):
+    degrees: f64
+
+    def __init__(self, degrees: f64) -> Raises[None, Bad]:
+        if degrees > 90.0:
+            raise Bad()
+        self.degrees = degrees
+
+
+class Silent(Struct):
+    x: f64
+
+    def __init__(self, x: f64):
+        if x < 0.0:
+            raise Bad()
+        self.x = x
+
+
+class Valued(Struct):
+    x: f64
+
+    def __init__(self, x: f64) -> Raises[f64, Bad]:
+        self.x = x
+
+
+def handled() -> f64:
+    try:
+        return Latitude(45.0).degrees
+    except Bad:
+        return 0.0
+
+
+def passed_on() -> Raises[f64, Bad]:
+    return Latitude(91.0).degrees
+
+
+def main():
+    print(handled(), Silent(1.0).x, Valued(1.0).x)
+    north = Latitude(10.0)
+";
+    assert_eq!(
+        check_one(program),
+        r"error: this `raise` fails with `Bad`, which is not handled here
+  --> main.byn:19:19
+   |
+19 |             raise Bad()
+   |                   ^^^^^ can fail with `Bad`
+   = note: catch it with `try:` and `except Bad:`, or let it pass on by declaring `-> Raises[None, Bad]`
+
+error: `__init__` returns nothing
+  --> main.byn:26:35
+   |
+26 |     def __init__(self, x: f64) -> Raises[f64, Bad]:
+   |                                   ^^^^^^^^^^^^^^^^ a return type
+   = note: calling the class gives the struct `__init__` builds; remove the return type, or write `-> Raises[None, E]` to raise `E` (decision 0068)
+
+error: `Latitude` can fail with `Bad`, which is not handled here
+  --> main.byn:43:13
+   |
+43 |     north = Latitude(10.0)
+   |             ^^^^^^^^^^^^^^ can fail with `Bad`
+   = note: catch it with `try:` and `except Bad:`, or let it pass on by declaring `-> Raises[None, Bad]`"
     );
 }

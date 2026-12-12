@@ -1,0 +1,67 @@
+class Poly(Struct):
+    coefficients: list[f64]
+
+    def __add__(self, other: Poly) -> Poly:
+        out: list[f64] = []
+        for i in range(max(len(self.coefficients), len(other.coefficients))):
+            a = self.coefficients[i] if i < len(self.coefficients) else 0.0
+            b = other.coefficients[i] if i < len(other.coefficients) else 0.0
+            out.append(a + b)
+        return Poly(out)
+
+    def __mul__(self, other: f64) -> Poly:
+        out: list[f64] = []
+        for c in self.coefficients:
+            out.append(c * other)
+        return Poly(out)
+
+    def __rmul__(self, other: f64) -> Poly:
+        return self * other
+
+    def __neg__(self) -> Poly:
+        return self * -1.0
+
+    def __iadd__(self: InOut[Self], other: Poly):
+        for i in range(len(other.coefficients)):
+            if i < len(self.coefficients):
+                self.coefficients[i] += other.coefficients[i]
+            else:
+                self.coefficients.append(other.coefficients[i])
+
+    def __eq__(self, other: Poly) -> bool:
+        if len(self.coefficients) != len(other.coefficients):
+            return False
+        for i in range(len(self.coefficients)):
+            if self.coefficients[i] != other.coefficients[i]:
+                return False
+        return True
+
+    def __matmul__(self, other: Poly) -> Array[f64, 1]:
+        return Array([self.coefficients[0], other.coefficients[0]])
+
+
+def noisy(tag: str, p: Poly) -> Poly:
+    print(tag)
+    return p * 1.0
+
+
+def main():
+    p = Poly([1.0, 2.0])
+    q = Poly([10.0, 20.0, 30.0])
+    r = p + q * 2 + -p + 0.5 * q
+    print(r.coefficients)
+    r += p
+    r += p + q
+    print(r.coefficients)
+    print(p == q, p != q, r != r)
+    t = noisy("left", q) + noisy("right", q)
+    u = 2.0 * noisy("only", q)
+    print(t.coefficients, u.coefficients)
+    w = (p @ q) * 2.0 + (q @ p)
+    print(w)
+    polys = [Poly([1.0]), Poly([2.0])]
+    polys[0] += polys[1] + p
+    polys[1] = polys[0] + polys[1]
+    print(polys[0].coefficients, polys[1].coefficients)
+    if p + q == q + p:
+        print("commutes")

@@ -41,25 +41,57 @@ impl Checker<'_> {
             let span = self.keyword("async", from, name_span.start(), name_span);
             self.report_async("async", span);
         }
-        self.decorators(id);
+        self.decorators(id, scope);
     }
 
-    /// Checks a function's decorators: only `@test`, `@bench` and `@elementwise` exist.
-    fn decorators(&mut self, id: NodeId) {
+    /// Checks a function's decorators: only `@test`, `@bench` and `@elementwise` exist, and
+    /// `@property` on a method (decision 0083). A setter, `@jd.setter`, gets an error of its
+    /// own: a property is read-only.
+    fn decorators(&mut self, id: NodeId, scope: Scope) {
         let decorators: Vec<NodeId> = self.tree.children_with(id, Role::Decorator).collect();
         for decorator in decorators {
             let value = self.tree.child(decorator, Role::Value);
-            let known = value.is_some_and(|value| {
-                self.tree.kind(value) == SyntaxKind::Name && DECORATORS.contains(&self.text(value))
+            let named = |name: &str| {
+                value.is_some_and(|value| {
+                    self.tree.kind(value) == SyntaxKind::Name && self.text(value) == name
+                })
+            };
+            let known = DECORATORS.iter().any(|name| named(name))
+                || (scope == Scope::Class && named("property"));
+            let setter = value.is_some_and(|value| {
+                self.tree.kind(value) == SyntaxKind::Attribute
+                    && self
+                        .tree
+                        .child(value, Role::Attribute)
+                        .is_some_and(|attribute| {
+                            matches!(self.text(attribute), "setter" | "deleter" | "getter")
+                        })
             });
-            if !known {
+            if setter {
+                self.error(
+                    "a property is read-only",
+                    self.tree.span(decorator),
+                    "no setters in this version",
+                    &[
+                        "a property is computed from the struct's fields; assign those instead \
+                       (decision 0083)",
+                    ],
+                );
+            } else if named("property") && !known {
+                self.error(
+                    "`@property` is for a method of a struct",
+                    self.tree.span(decorator),
+                    "not in a class",
+                    &["a function outside a class is called with parentheses"],
+                );
+            } else if !known {
                 self.error(
                     "this decorator is not supported",
                     self.tree.span(decorator),
                     "",
                     &[
                         "the only function decorators are `@test` and `@bench`, which mark test \
-                         and benchmark functions",
+                         and benchmark functions, and `@property` on a struct's method",
                     ],
                 );
             }

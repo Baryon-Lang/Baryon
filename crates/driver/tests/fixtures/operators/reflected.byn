@@ -1,0 +1,95 @@
+class Money(Struct, Copy):
+    cents: int
+
+    def __add__(self, other: Money) -> Money:
+        return Money(self.cents + other.cents)
+
+    def __sub__(self, other: Money) -> Money:
+        return Money(self.cents - other.cents)
+
+    def __rsub__(self, other: int) -> Money:
+        return Money(other - self.cents)
+
+    def __lt__(self, other: int) -> bool:
+        return self.cents < other
+
+    def __gt__(self, other: int) -> bool:
+        return self.cents > other
+
+    def __le__(self, other: Money) -> bool:
+        return self.cents <= other.cents
+
+    def __eq__(self, other: Money) -> bool:
+        return self.cents == other.cents
+
+    def __eq__(self, other: int) -> bool:
+        return self.cents == other
+
+    def __abs__(self) -> Money:
+        return Money(abs(self.cents))
+
+    def __pos__(self) -> Money:
+        return Money(self.cents + 1000)
+
+    def __invert__(self) -> Money:
+        return Money(-self.cents)
+
+
+class Tag(Struct):
+    name: str
+
+    def __add__(self, other: str) -> Tag:
+        return Tag(self.name + other)
+
+    def __radd__(self, other: str) -> Tag:
+        return Tag(other + self.name)
+
+    def __ne__(self, other: Tag) -> bool:
+        print("asked __ne__")
+        return self.name != other.name
+
+    def __eq__(self, other: Tag) -> bool:
+        print("asked __eq__")
+        return self.name == other.name
+
+
+def text(s: str) -> str:
+    print("text", s)
+    return s + "!"
+
+
+def tag(s: str) -> Tag:
+    print("tag", s)
+    return Tag(s.copy())
+
+
+def cents(k: int) -> int:
+    print("cents", k)
+    return k
+
+
+def money(k: int) -> Money:
+    print("money", k)
+    return Money(k)
+
+
+def main():
+    a = Money(250)
+    b = Money(100)
+    print((a + b).cents, (a - b).cents, (1000 - a).cents)
+    print((cents(7) - money(5)).cents)
+    print(a < 300, a > 300, 300 > a, 300 < a, 250 == a, a == 250, a != 250, 1 != a)
+    print(a <= b, b <= a, a >= b, b >= a, a == b, a != b)
+    print((+a).cents, (~a).cents)
+    wallet = [Money(1), Money(2)]
+    wallet[0] += a
+    wallet[1] -= b
+    print(wallet[0].cents, wallet[1].cents)
+    t = text("x") + tag("y")
+    u = tag("p") + text("q")
+    print(t.name, u.name)
+    print(t == u, t != u)
+    moved = (t + "z").name
+    print(moved, len((u + "w").name), (t + "k").name)
+    names = [(t + "a").name, ("b" + u).name]
+    print(names)

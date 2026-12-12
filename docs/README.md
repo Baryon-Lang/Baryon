@@ -56,8 +56,8 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 - The [language reference](reference/README.md) defines what a program may say and what it means.
   Python programmers should start with its
   [differences from Python](reference/differences-from-python.md).
-- [`examples/`](examples/README.md) has nine physics, mathematics and data programs written in
-  the language, each explaining the features it uses. All nine build and run.
+- [`examples/`](examples/README.md) has ten physics, mathematics and data programs written in
+  the language, each explaining the features it uses. All ten build and run.
 - The [decision records](decisions/README.md) explain each settled or proposed design choice.
 - The [design plan](design/language-design-plan.md) gives the reasoning behind the whole design.
   Where it and a decision record differ, the decision record wins.

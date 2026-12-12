@@ -12,7 +12,7 @@ use crate::body::relations;
 use crate::outline::{Kind, outline};
 use database::{File, Package};
 use syntax::NodeId;
-use types::{Declaration, Item, Nominal, Type, TypeDb, TypeKind};
+use types::{Declaration, Item, Nominal, Signature, Type, TypeDb, TypeKind};
 
 /// A field or method of one struct, found by name.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -130,6 +130,33 @@ pub(crate) fn own<'db>(
         })
 }
 
+/// Every method named `wanted` that the struct `nominal` defines itself, in source order, as
+/// [`Own::Method`]s. More than one only for an operator method defined once per operand type
+/// (record 0081); [`own`] gives the first.
+pub(crate) fn own_methods<'db>(
+    db: &'db dyn TypeDb,
+    package: Package,
+    nominal: &Nominal<'db>,
+    wanted: &str,
+) -> Vec<Own<'db>> {
+    let item = Item::new(db, package, nominal.file, nominal.name);
+    let Declaration::Struct { methods, .. } = &db.declaration(item).declaration else {
+        return Vec::new();
+    };
+    let parameters = class_parameters(db, nominal);
+    let tree = db.parse(nominal.file).tree();
+    let text = nominal.file.source(db).text();
+    methods
+        .iter()
+        .filter(|method| tree.text(method.name(db), text) == wanted)
+        .map(|&method| Own::Method {
+            item: method,
+            parameters: parameters.clone(),
+            arguments: nominal.arguments.clone(),
+        })
+        .collect()
+}
+
 /// The fields the struct `nominal` declares itself, in declaration order, each with the
 /// struct's type arguments substituted into its type: what a class pattern such as
 /// `Dirichlet(value=v)` takes apart (decision 0032). An embedded field is one field here.
@@ -238,4 +265,43 @@ fn class_parameters(db: &dyn TypeDb, nominal: &Nominal<'_>) -> Vec<NodeId> {
         Some(Kind::Class(class)) => class.type_parameters.clone(),
         _ => Vec::new(),
     }
+}
+
+/// Of the methods `owner` defines with the name of `first`, the one whose signature, with the
+/// class's type arguments in place, matches `required`, a trait method's (decision 0086, point
+/// 5), with that signature; `first` and `None` when the class defines the name once, or none
+/// of its definitions matches, so the caller reports `first`.
+pub(crate) fn matching_overload<'db>(
+    db: &'db dyn TypeDb,
+    package: Package,
+    owner: &Nominal<'db>,
+    first: Item<'db>,
+    required: &Signature<'db>,
+) -> (Item<'db>, Option<Signature<'db>>) {
+    let tree = db.parse(owner.file).tree();
+    let name = tree.text(first.name(db), owner.file.source(db).text());
+    let overloads = own_methods(db, package, owner, name);
+    if overloads.len() < 2 {
+        return (first, None);
+    }
+    overloads
+        .into_iter()
+        .find_map(|own| {
+            let Own::Method {
+                item,
+                parameters,
+                arguments,
+            } = own
+            else {
+                return None;
+            };
+            let Declaration::Function(defined) = &db.declaration(item).declaration else {
+                return None;
+            };
+            let defined =
+                relations::substitute_signature(db, defined, owner.file, &parameters, &arguments);
+            crate::conformance::signature_matches(db, required, &defined)
+                .then_some((item, Some(defined)))
+        })
+        .unwrap_or((first, None))
 }

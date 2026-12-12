@@ -162,9 +162,17 @@ impl<'db> Builder<'db> {
             .filter(|&item| self.tree.kind(item) == SyntaxKind::Keyword)
             .collect();
         let values = &arguments[..arguments.len().saturating_sub(keywords.len())];
-        let values: Vec<Argument<'db>> = values
+        // A quantity is followed by its unit, and a unit is its name (decision 0078).
+        let values: Vec<(Option<Argument<'db>>, Option<Argument<'db>>)> = values
             .iter()
-            .map(|&argument| self.print_argument(argument))
+            .map(|&argument| match self.unit_text(argument) {
+                Some((name, true)) => (None, Some(self.text(&name))),
+                Some((suffix, false)) => {
+                    let value = self.print_argument(argument);
+                    (Some(value), Some(self.text(&suffix)))
+                }
+                None => (Some(self.print_argument(argument)), None),
+            })
             .collect();
         let (mut separator, mut end) = (self.text(" "), self.text("\n"));
         let (mut target, mut flush) = (PrintTarget::Output, None);
@@ -202,11 +210,12 @@ impl<'db> Builder<'db> {
             }
         }
         let mut passed = Vec::with_capacity(2 * values.len() + 1);
-        for (position, value) in values.into_iter().enumerate() {
+        for (position, (value, unit)) in values.into_iter().enumerate() {
             if position > 0 {
                 passed.push(separator.clone());
             }
-            passed.push(value);
+            passed.extend(value);
+            passed.extend(unit);
         }
         passed.push(end);
         self.print_to(&target, flush, passed, place, node);

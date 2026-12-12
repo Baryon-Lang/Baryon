@@ -124,7 +124,11 @@ impl<'db> Builder<'db> {
                 else {
                     return None;
                 };
-                let types: Vec<Type<'db>> = fields.iter().map(|field| field.ty).collect();
+                // A field that is a quantity is filled as its number (decision 0078).
+                let types: Vec<Type<'db>> = fields
+                    .iter()
+                    .map(|field| self.instantiate(field.ty, &[], &[]))
+                    .collect();
                 let mut values = Vec::new();
                 for field in types {
                     values.push(self.filled(field, number, node)?);

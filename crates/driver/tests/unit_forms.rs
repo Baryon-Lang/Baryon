@@ -1,0 +1,328 @@
+//! Units of measure in the compiler (roadmap 3.35, decision 0078): what the checker says
+//! where a unit would be dropped without a word, and where a power, a `Quantity` type or a
+//! unit's definition is written in a form the record does not allow. The rendered diagnostics
+//! are compared in full. What it says where units do not combine is in `tests/units.rs`.
+//!
+//! These tests live in the driver because they need several implementations, and only an
+//! application crate may depend on more than one (decision 0001).
+
+use driver::Session;
+
+/// The units the programs import as `u`, defined as the units library will define its table.
+const UNITS: &str = include_str!("fixtures/quantities/units.byn");
+
+/// Checks `text` as the `main.byn` of a package that also holds [`UNITS`] as `units.byn`, and
+/// returns every diagnostic, rendered and joined by blank lines. An empty string means the
+/// package is clean.
+fn check(text: &str) -> String {
+    let mut session = Session::new();
+    for (name, source) in [("units.byn", UNITS), ("main.byn", text)] {
+        if let Err(error) = session.add_file(name, source) {
+            return error.to_string();
+        }
+    }
+    session
+        .check()
+        .iter()
+        .map(|diagnostic| diagnostics::render(diagnostic, &session).to_string())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// A built-in or an array method whose result's unit is not built yet is an error, not a number
+/// without a unit.
+#[test]
+fn what_would_drop_the_unit_is_reported() {
+    let program = r"
+import units as u
+
+
+def main():
+    d = 2.0 * u.km
+    xs = Array([1.0, 2.0]) * u.m
+    print(f64(d), round(d), min(d, 3.0 * u.m), str(d))
+    print(xs.var(), xs.prod(), xs.dot(xs))
+    print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: `f64` does not take `Quantity[f64, km]` yet
+ --> main.byn:7:15
+  |
+7 |     print(f64(d), round(d), min(d, 3.0 * u.m), str(d))
+  |               ^ a value with a unit
+  = note: pass its number, `.value` or `.to_value(...)`, and give the result its unit
+
+error: `round` does not take `Quantity[f64, km]` yet
+ --> main.byn:7:25
+  |
+7 |     print(f64(d), round(d), min(d, 3.0 * u.m), str(d))
+  |                         ^ a value with a unit
+  = note: pass its number, `.value` or `.to_value(...)`, and give the result its unit
+
+error: `min` does not take `Quantity[f64, km]` yet
+ --> main.byn:7:33
+  |
+7 |     print(f64(d), round(d), min(d, 3.0 * u.m), str(d))
+  |                                 ^ a value with a unit
+  = note: pass its number, `.value` or `.to_value(...)`, and give the result its unit
+
+error: `str` does not take `Quantity[f64, km]` yet
+ --> main.byn:7:52
+  |
+7 |     print(f64(d), round(d), min(d, 3.0 * u.m), str(d))
+  |                                                    ^ a value with a unit
+  = note: pass its number, `.value` or `.to_value(...)`, and give the result its unit
+
+error: `var` on a quantity is not built yet
+ --> main.byn:8:11
+  |
+8 |     print(xs.var(), xs.prod(), xs.dot(xs))
+  |           ^^^^^^^^ not built yet
+  = note: call it on the numbers, `.value.var(...)`, and give the result its unit
+
+error: `prod` on a quantity is not built yet
+ --> main.byn:8:21
+  |
+8 |     print(xs.var(), xs.prod(), xs.dot(xs))
+  |                     ^^^^^^^^^ not built yet
+  = note: call it on the numbers, `.value.prod(...)`, and give the result its unit
+
+error: `dot` on a quantity is not built yet
+ --> main.byn:8:32
+  |
+8 |     print(xs.var(), xs.prod(), xs.dot(xs))
+  |                                ^^^^^^^^^^ not built yet
+  = note: call it on the numbers, `.value.dot(...)`, and give the result its unit
+
+error: `%` does not combine `Quantity[f64, km]` and `Quantity[f64, km]`
+ --> main.byn:9:11
+  |
+9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+  |           ^^^^^ not an operation on units
+  = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
+
+error: `//` does not combine `Quantity[f64, km]` and `Quantity[f64, km]`
+ --> main.byn:9:18
+  |
+9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+  |                  ^^^^^^ not an operation on units
+  = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
+
+error: `not` does not apply to `Quantity[f64, km]`
+ --> main.byn:9:26
+  |
+9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+  |                          ^^^^^ not an operation on units
+  = note: a quantity takes `-` and `+`; a unit's own value takes neither
+
+error: `~` does not apply to `Quantity[f64, km]`
+ --> main.byn:9:33
+  |
+9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+  |                                 ^^ not an operation on units
+  = note: a quantity takes `-` and `+`; a unit's own value takes neither
+
+error: `+` does not combine `Unit[km]` and `Unit[m]`
+ --> main.byn:9:37
+  |
+9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+  |                                     ^^^^^^^^^^ not an operation on units
+  = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
+
+error: `-` does not apply to `Unit[km]`
+ --> main.byn:9:49
+  |
+9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+  |                                                 ^^^^^ not an operation on units
+  = note: a quantity takes `-` and `+`; a unit's own value takes neither
+
+error: `<` cannot compare `Unit[km]` and `Unit[m]`
+ --> main.byn:9:60
+  |
+9 |     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
+  |                                                            ^^^^^^ not two quantities
+  = note: two quantities of one kind compare; a unit's own value does not"
+    );
+}
+
+/// An integer times a unit is a quantity of floats, as in `AstroPy`; a quantity type that names an
+/// integer type is an error.
+#[test]
+fn quantity_values_are_floats() {
+    let program = r"
+import units as u
+
+
+def main():
+    count = 3
+    print(count * u.km)
+    print(Array([1, 2]) * u.km)
+    wide: Quantity[i64, u.km] = 2.0 * u.km
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: a quantity's values are floats, found `i64`
+ --> main.byn:8:11
+  |
+8 |     wide: Quantity[i64, u.km] = 2.0 * u.km
+  |           ^^^^^^^^^^^^^^^^^^^ not a float type
+  = note: `f64`, `f32`, or an `Array` or `Fixed` of either"
+    );
+}
+
+/// A unit's power is a whole number or a simple fraction the compiler can compute.
+#[test]
+fn a_power_is_known_when_compiling() {
+    let program = r"
+import units as u
+
+
+def main():
+    n = 2
+    side = 3.0 * u.m
+    print(side ** n, side ** 0.37, u.m ** n)
+    print(side ** 2, side ** 0.5, (side ** 3) ** (1 / 3))
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: a unit's power is a number the compiler knows
+ --> main.byn:7:19
+  |
+7 |     print(side ** n, side ** 0.37, u.m ** n)
+  |                   ^ not such a power
+  = note: a literal or a `Final`, whole or a simple fraction: `2`, `-1`, `0.5`
+
+error: a unit's power is a number the compiler knows
+ --> main.byn:7:30
+  |
+7 |     print(side ** n, side ** 0.37, u.m ** n)
+  |                              ^^^^ not such a power
+  = note: a literal or a `Final`, whole or a simple fraction: `2`, `-1`, `0.5`
+
+error: a unit's power is a number the compiler knows
+ --> main.byn:7:43
+  |
+7 |     print(side ** n, side ** 0.37, u.m ** n)
+  |                                           ^ not such a power
+  = note: a literal or a `Final`, whole or a simple fraction: `2`, `-1`, `0.5`"
+    );
+}
+
+/// `Quantity[...]` takes a unit, or a number type and a unit, and the unit is a constant
+/// expression.
+#[test]
+fn the_quantity_type_takes_a_unit() {
+    let program = r"
+import units as u
+
+
+def main():
+    a: Quantity = 1.0 * u.m
+    b: Quantity[u.m, u.s, u.kg] = 1.0 * u.m
+    c: Quantity[f64] = 1.0 * u.m
+    d: Quantity[1000.0 * u.m] = 1.0 * u.km
+    e: Quantity[f32, u.m ** 0.37] = 1.0 * u.m
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r#"error: `Quantity` takes a unit, or a number type and a unit
+ --> main.byn:5:8
+  |
+5 |     a: Quantity = 1.0 * u.m
+  |        ^^^^^^^^ wrong type arguments
+  = note: for example `Quantity[u.km / u.s]` or `Quantity[f32, u.km]`
+
+error: `Quantity` takes a unit, or a number type and a unit
+ --> main.byn:6:8
+  |
+6 |     b: Quantity[u.m, u.s, u.kg] = 1.0 * u.m
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^ wrong type arguments
+  = note: for example `Quantity[u.km / u.s]` or `Quantity[f32, u.km]`
+
+error: expected a unit
+ --> main.byn:7:17
+  |
+7 |     c: Quantity[f64] = 1.0 * u.m
+  |                 ^^^ not a unit
+  = note: a unit is a constant such as `u.km`, or a product such as `u.km / u.s`
+
+error: a number times a unit is a quantity, not a unit
+ --> main.byn:8:17
+  |
+8 |     d: Quantity[1000.0 * u.m] = 1.0 * u.km
+  |                 ^^^^^^^^^^^^ not a unit
+  = note: name a scaled unit with `def_unit("furlong", 201.168 * u.m)`; a quantity as a module-level constant is not built yet
+
+error: a unit's power is a whole number or a simple fraction
+ --> main.byn:9:29
+  |
+9 |     e: Quantity[f32, u.m ** 0.37] = 1.0 * u.m
+  |                             ^^^^ not such a power
+  = note: for example `u.m ** 2` or `u.Hz ** 0.5`"#
+    );
+}
+
+/// `def_unit` names a unit: a base unit by its name alone, any other by what it stands for. A
+/// number times a unit outside `def_unit` is a quantity, which is not a module-level constant
+/// yet.
+#[test]
+fn units_are_defined_at_module_level() {
+    let program = r#"
+m: Final = def_unit("m")
+furlong: Final = def_unit("furlong", 201.168 * m)
+smoot: Final = def_unit("smoot")
+nameless: Final = def_unit(m)
+empty: Final = def_unit("empty", 3.0)
+extra: Final = def_unit("extra", m, m)
+height: Final = 1.7 * m
+huge: Final = def_unit("huge", 1.0e200 * m) ** 2
+
+
+def main():
+    print(5.0 * furlong, (1.0 * furlong).to(m))
+"#;
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r#"error: a unit of a new kind is not built yet
+ --> main.byn:3:16
+  |
+3 | smoot: Final = def_unit("smoot")
+  |                ^^^^^^^^^^^^^^^^^ not built yet
+  = note: say what it stands for: `def_unit("furlong", 201.168 * u.m)`
+
+error: `def_unit` takes the unit's name first, as a string
+ --> main.byn:4:19
+  |
+4 | nameless: Final = def_unit(m)
+  |                   ^^^^^^^^^^^ no name
+  = note: for example `def_unit("furlong", 201.168 * u.m)`
+
+error: `def_unit` takes the unit the name stands for
+ --> main.byn:5:34
+  |
+5 | empty: Final = def_unit("empty", 3.0)
+  |                                  ^^^ not a unit
+  = note: for example `def_unit("furlong", 201.168 * u.m)`
+
+error: `def_unit` takes a name and the unit it stands for
+ --> main.byn:6:16
+  |
+6 | extra: Final = def_unit("extra", m, m)
+  |                ^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+
+error: a number times a unit is a quantity, not a unit
+ --> main.byn:7:17
+  |
+7 | height: Final = 1.7 * m
+  |                 ^^^^^^^ not a unit
+  = note: name a scaled unit with `def_unit("furlong", 201.168 * u.m)`; a quantity as a module-level constant is not built yet
+
+error: this unit cannot be computed
+ --> main.byn:8:15
+  |
+8 | huge: Final = def_unit("huge", 1.0e200 * m) ** 2
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ out of range
+  = note: a unit's scale is a positive number, and its powers stay below 128"#
+    );
+}

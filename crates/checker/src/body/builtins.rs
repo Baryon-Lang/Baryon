@@ -34,6 +34,9 @@ impl<'db> Body<'db> {
         if let Some(unbuilt) = self.array_builtin_unbuilt(name, &all, &types) {
             return unbuilt;
         }
+        if let Some(ty) = self.unit_builtin(name, &all, &types) {
+            return ty;
+        }
         if let Some(wrong) = self.wrong_builtin_kind(name, &all, &types) {
             return wrong;
         }
@@ -90,22 +93,7 @@ impl<'db> Body<'db> {
                 self.round_one(all[0], *value, int)
             }
             ("abs", [value]) => *value,
-            ("round", [value, digits]) => {
-                let integer = matches!(
-                    digits.kind(self.db),
-                    TypeKind::Primitive(Primitive::Integer(_))
-                );
-                if !integer && !relations::is_unknown(self.db, *digits) {
-                    let message = format!(
-                        "`round` takes a whole number of digits, found `{}`",
-                        self.show(*digits)
-                    );
-                    let hint = self.parameter_hint(*digits, "i64");
-                    self.lowerer
-                        .error(all[1], &message, "not an integer", hint.as_deref());
-                }
-                *value
-            }
+            ("round", [value, digits]) => self.round_to_digits(all[1], *value, *digits),
             ("min" | "max", [first, rest @ ..]) if !rest.is_empty() => {
                 self.several(name, &all, *first, rest)
             }
@@ -440,7 +428,10 @@ impl<'db> Body<'db> {
                     Some(Definition::Item(..)) => "Fixed",
                     _ => {
                         receiver = Some(value);
-                        match self.typed.expression(value).map(|ty| ty.kind(self.db)) {
+                        // A method of a quantity's array is the array's (decision 0078).
+                        let held = self.typed.expression(value);
+                        let held = held.map(|ty| self.unit_view(ty).0);
+                        match held.map(|ty| ty.kind(self.db)) {
                             Some(TypeKind::List(_)) => "list",
                             Some(TypeKind::Dict { .. }) => "dict",
                             Some(
