@@ -121,7 +121,21 @@ impl<'db> Body<'db> {
             }
             // Each pass reads the next element of an array with missing values, or `None`.
             TypeKind::OptionalArray(element) => Type::new(self.db, TypeKind::Optional(*element)),
-            TypeKind::Primitive(_) | TypeKind::None => {
+            // A struct, an enum member or a union of such is no sequence either (roadmap
+            // 1.9.425); a struct with `__iter__` or `__next__` was taken above.
+            // A tuple of mixed types would give each pass another type (roadmap 1.9.431), and so
+            // would a type parameter beside another type, which may differ in every instance
+            // (1.9.448).
+            TypeKind::Tuple(_) if !relations::is_unknown(self.db, ty) => {
+                let message = format!(
+                    "a loop over a tuple needs items of one type, found `{}`",
+                    self.show(ty)
+                );
+                let hint = "take the items by index, or put values of one type in a list";
+                self.lowerer
+                    .error(iterator, &message, "mixed types", Some(hint))
+            }
+            _ if matches!(ty.kind(self.db), TypeKind::Primitive(_)) || self.no_sequence_of(ty) => {
                 let message = format!("a value of type `{}` cannot be looped over", self.show(ty));
                 self.lowerer
                     .error(iterator, &message, "not a sequence", None)

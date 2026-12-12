@@ -2,10 +2,12 @@
 loops with `break` and `continue`, `while`, `try`, `match`, early returns and `raise`.
 
 Two functions, one plain and one that raises, are run over a grid of arguments, and every
-variable is printed. Integers stay small (each assignment takes the value modulo 100003) and
-floats stay below 10**6, so Python's unbounded integers and Baryon's `i64` agree. An `InOut`
-argument, `bump(x, d)`, becomes `x += d` in the twin, which has no `InOut`. This generator found
-S4, `b = x or b` returning `x` (roadmap 1.9.167, issue #836).
+variable is printed. Integers stay small: each assignment takes the value modulo 100003, and
+`*` multiplies only two leaves, a variable or a constant, so a product stays below about 10**10
+and a whole expression, at most four products summed, below 10**11 (issue #1184). Floats stay
+below 10**6, so Python's unbounded integers and Baryon's `i64` agree. An `InOut` argument,
+`bump(x, d)`, becomes `x += d` in the twin, which has no `InOut`. This generator found S4,
+`b = x or b` returning `x` (roadmap 1.9.167, issue #836).
 """
 
 import random
@@ -68,7 +70,8 @@ class Generator:
         if depth > 2 or k < 0.3:
             return r.choice(INTEGERS) if r.random() < 0.75 else str(r.randrange(-5, 20))
         if k < 0.7:
-            operator = r.choice(["+", "-", "*", "+", "-"])
+            # Only depth 2's operands are leaves, so only there may `*` multiply them.
+            operator = r.choice(["+", "-", "*", "+", "-"] if depth >= 2 else ["+", "-"])
             return f"({self.integer(depth + 1)} {operator} {self.integer(depth + 1)})"
         if k < 0.8:
             return f"({self.integer(depth + 1)} // {r.randrange(1, 9)})"

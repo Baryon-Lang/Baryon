@@ -249,7 +249,7 @@ impl<'db> Builder<'db> {
             (Some((owner, member)), _) if STANDARD_OWNERS.contains(&owner) => {
                 self.standard_call(place, (owner, member), arguments, node);
             }
-            _ => self.unsupported(node, &format!("the built-in `{name}`")),
+            _ => self.unsupported(node, &unbuilt(name)),
         }
     }
 
@@ -487,5 +487,14 @@ impl<'db> Builder<'db> {
         let ty = self.ty(node);
         let temporary = self.temporary(ty, node);
         self.build_temporary(temporary, ty, node);
+    }
+}
+
+/// The words naming the built-in `name` that lowering does not build (roadmap 1.9.428).
+fn unbuilt(name: &str) -> String {
+    if name == "struct.copy" {
+        "`copy` of a struct that is not `Copy`".to_owned()
+    } else {
+        format!("the built-in `{name}`")
     }
 }

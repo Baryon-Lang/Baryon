@@ -9,6 +9,11 @@ programs yet.
 
 `(a, b, c)` is a tuple: a fixed number of values, each with its own type, written `tuple[int, f64]`.
 Tuples unpack in assignments and `for` loops: `x, y, z = position`.
+An index is a constant, counting from the end when it is negative, as in Python:
+`position[-1]` is `z`. An index past either end, such as `position[3]`, is a compile error,
+`tuple index out of range`, where Python raises `IndexError` when it runs. A `for` loop over a
+tuple needs items of one type; inside a generic function, `for v in (x, 1)` with `x: T` is an
+error too, since `T` may be another type in each instance.
 
 Where the tuple's type is written, in an annotation, a return type or a parameter, an item may
 be `None` or a plain value where that type has a `T | None`, and a member where it has a union,
@@ -38,6 +43,11 @@ to an `Array` with `Array(values)` for numeric work.
 - **A slice**, `values[1:n]`, is a new list too, as in Python, unlike an array slice, which is a
   view. Its bounds follow the rules of [array slicing](arrays.md#slicing), so a bound past the
   end panics.
+- **`x in values`** compares `x` with each element in the type both convert to, as `==` does:
+  `2.5 in [1, 2, 3]` is `False`, and `300 in` a `list[u8]` is `False`. A value that can never
+  equal an element, such as a `str` in a `list[int]`, is a compile error.
+- **`pop`** takes the last element out and gives it; `pop` with an index, `values.pop(0)`, is
+  not built yet.
 - **Assigning to a slice**, `values[i:j] = more`, replaces the elements in the range with copies
   of those of the list `more`, which may be longer or shorter, so the list grows or shrinks as
   in Python. `values[i:i] = more` inserts at `i`, and `more` stays as it was. It rebuilds the

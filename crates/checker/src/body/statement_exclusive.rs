@@ -152,6 +152,7 @@ impl Body<'_> {
             for &(node, changed) in claimed {
                 let overlap = changed
                     && !self.copy_element_store(statement, node)
+                    && !self.rebound_name(statement, node)
                     && self
                         .branches(node)
                         .into_iter()
@@ -201,6 +202,31 @@ impl Body<'_> {
             self.typed.expressions.get(&types::Key(value)).copied()
         });
         ty.is_some_and(|ty| !self.moves(ty))
+    }
+
+    /// Whether `node` is a plain variable that `statement` binds to its value, alone or in a
+    /// tuple of targets, `best = longest([best, name])` or `for x in look([x]):`: the variable
+    /// is bound after the value is made and changes nothing the display holds, which owns the
+    /// old value (roadmap 1.9.422). An augmented assignment, `s += ...`, changes the value in
+    /// place and is not a binding. A `with` item's `as` name is bound the same way, `with
+    /// gate([name, g.label]) as g:` (roadmap 1.9.433).
+    fn rebound_name(&self, statement: NodeId, node: NodeId) -> bool {
+        if self.tree.kind(node) != SyntaxKind::Name {
+            return false;
+        }
+        let holders: Vec<NodeId> = match self.tree.kind(statement) {
+            SyntaxKind::Assign | SyntaxKind::AnnotatedAssign | SyntaxKind::For => vec![statement],
+            SyntaxKind::With => self.tree.children_with(statement, Role::Item).collect(),
+            _ => return false,
+        };
+        let mut targets = Vec::new();
+        for target in holders
+            .into_iter()
+            .flat_map(|holder| self.tree.children_with(holder, Role::Target))
+        {
+            self.target_places(target, &mut targets);
+        }
+        targets.contains(&node)
     }
 
     /// Reports a place in `claimed` as changed by a call that skipped the one-call check, a

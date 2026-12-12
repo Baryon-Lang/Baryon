@@ -223,3 +223,22 @@ const NUMPY: &str = "\
 [ 1.68294197 -1.81859485  0.28224002] [ 1 -2  3]
 [ 0.          0.47942554 -0.94898462  0.90929743]
 ";
+
+/// Unary `+`, `-` and `~` on arrays, alone and inside larger expressions. `+a` is `a` itself, as
+/// in `NumPy`; before, lowering recursed on it until the compiler's stack overflowed (roadmap
+/// 1.9.447, re-scan R50). Every line is what `NumPy` 2.5 prints.
+#[test]
+fn unary_operators_on_arrays_print_what_numpy_prints() {
+    let program = "\
+def main() -> None:
+    a = Array([1.5, 2.5])
+    m = Array([True, False])
+    print(+Array([1.5, 2.5]), +a * 2.0, -(+a), ~m, ~Array([1, 2]), +(-a))
+";
+    let (code, printed, report) = run("unary-operators-on-arrays", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(
+        printed,
+        "[1.5 2.5] [3. 5.] [-1.5 -2.5] [False  True] [-2 -3] [-1.5 -2.5]\n"
+    );
+}

@@ -168,7 +168,7 @@ impl<'db> Body<'db> {
                 found.kind(self.db),
                 TypeKind::Primitive(Primitive::Integer(_))
             );
-            if !is_integer && !relations::is_open(self.db, found) {
+            if !is_integer && !relations::is_unknown(self.db, found) {
                 let message = format!(
                     "a shape's lengths are integers, found `{}`",
                     self.show(found)
@@ -265,6 +265,49 @@ impl<'db> Body<'db> {
         }
         matched
     }
+    /// Types the call of the list method `name` on `base`, a `list` of `item`s, with
+    /// `arguments`: `append`, `pop` and `copy`. `pop` with an index is not built yet (roadmap
+    /// 1.9.427).
+    fn list_method(
+        &mut self,
+        node: NodeId,
+        base: Type<'db>,
+        item: Type<'db>,
+        name: &str,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let nothing = Type::new(self.db, TypeKind::None);
+        match (name, arguments.positional.as_slice()) {
+            ("append", [value]) => {
+                let found = self.expression(*value, Some(item));
+                self.consume(*value, found);
+                self.expect(*value, item, found, "the list holds");
+                nothing
+            }
+            ("pop", []) => item,
+            ("pop", [_]) => {
+                self.untyped(arguments);
+                self.lowerer.error(
+                    node,
+                    "`pop` with an index is not built yet",
+                    "not built yet",
+                    Some("`xs.pop()` takes the last element (roadmap 1.9.427)"),
+                );
+                item
+            }
+            ("copy", []) => base,
+            _ => {
+                self.untyped(arguments);
+                let message = format!("`{}` has no method `{name}`", self.show(base));
+                self.lowerer.error(
+                    node,
+                    &message,
+                    "not defined",
+                    Some("a list has `append`, `pop` and `copy`, and works with `len`, indexing, slicing, `in` and loops"),
+                )
+            }
+        }
+    }
 
     /// A method call on an array or a list, `a.dot(b)` or `values.append(x)`, or `None` when
     /// `base` is neither.
@@ -289,27 +332,7 @@ impl<'db> Body<'db> {
                 return Some(self.optional_array_method(node, base, name, arguments));
             }
             TypeKind::List(item) => {
-                let item = *item;
-                return Some(match (name, arguments.positional.as_slice()) {
-                    ("append", [value]) => {
-                        let found = self.expression(*value, Some(item));
-                        self.consume(*value, found);
-                        self.expect(*value, item, found, "the list holds");
-                        nothing
-                    }
-                    ("pop", []) => item,
-                    ("copy", []) => base,
-                    _ => {
-                        self.untyped(arguments);
-                        let message = format!("`{}` has no method `{name}`", self.show(base));
-                        self.lowerer.error(
-                            node,
-                            &message,
-                            "not defined",
-                            Some("a list has `append`, `pop` and `copy`, and works with `len`, indexing, slicing, `in` and loops"),
-                        )
-                    }
-                });
+                return Some(self.list_method(node, base, *item, name, arguments));
             }
             _ => return None,
         };

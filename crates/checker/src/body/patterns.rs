@@ -92,7 +92,7 @@ impl<'db> Body<'db> {
         (self.subject, self.case) = outer;
         self.end_captures(&cases);
         // A subject of unknown type has had its error; its cases count as covering it.
-        let missing = (!relations::is_open(self.db, subject))
+        let missing = (!relations::is_unknown(self.db, subject))
             .then(|| exhaustive::missing(&rows, &self.space(subject)))
             .flatten();
         if let Some(example) = missing {

@@ -367,20 +367,19 @@ impl<'db> Body<'db> {
             (TypeKind::OptionalArray(element), _) => {
                 self.optional_array_index(node, *element, sliced, &indices)
             }
-            (TypeKind::Tuple(items), [index]) => match self.lowerer.evaluate_quietly(*index) {
-                Some(Value::Integer(position)) => usize::try_from(position)
-                    .ok()
-                    .and_then(|position| items.get(position).copied())
-                    .unwrap_or(unknown),
-                _ => unknown,
-            },
+            (TypeKind::Tuple(items), [index]) => self.item_at(items, *index),
             (TypeKind::Array { element, rank }, indices) => {
                 self.array_index(node, base, *element, *rank as usize, indices)
             }
             (TypeKind::Fixed { element, shape }, indices) => {
                 self.array_index(node, base, *element, shape.rank(), indices)
             }
-            (TypeKind::Primitive(_) | TypeKind::None, _) => {
+            // A struct, an enum member or a union of such holds no elements either (roadmap
+            // 1.9.425).
+            (kind, _)
+                if matches!(kind, TypeKind::Primitive(_) | TypeKind::None)
+                    || self.no_arithmetic(base) =>
+            {
                 let message = format!("a value of type `{}` cannot be indexed", self.show(base));
                 self.lowerer.error(node, &message, "not a sequence", None)
             }
@@ -445,16 +444,32 @@ impl<'db> Body<'db> {
             self.db,
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),
         );
+        let whole = self.tree.kind(index) != SyntaxKind::Slice;
         for part in parts {
             let ty = self.expression(part, Some(int));
-            let is_index = match ty.kind(self.db) {
-                TypeKind::Primitive(Primitive::Integer(_)) => true,
-                _ => relations::is_open(self.db, ty) || !self.is_scalar(ty),
-            };
-            if !is_index {
-                let message = format!("an index must be an integer, found `{}`", self.show(ty));
-                self.lowerer.error(part, &message, "not an integer", None);
+            // An index that may be `None` is reported as a dict key is (roadmap 1.9.438).
+            if self.maybe_none(part, ty) {
+                continue;
             }
+            if !self.indexes(ty, whole) {
+                let message = format!("an index must be an integer, found `{}`", self.show(ty));
+                let hint = self.index_hint(ty, whole);
+                self.lowerer.error(part, &message, "not an integer", hint);
+            }
+        }
+    }
+
+    /// Whether a value of type `ty` may index: an integer, or, as a whole index and not a
+    /// slice bound, a list or array, which an `Array` takes as a choice of elements (the choice
+    /// check reports a wrong element type). An enum member, a struct, a tuple or a dict is no
+    /// index, as in Python (roadmap 1.9.426), and neither is a type parameter's value, which
+    /// may be a float (1.9.432).
+    fn indexes(&self, ty: Type<'db>, whole: bool) -> bool {
+        match ty.kind(self.db) {
+            TypeKind::Primitive(Primitive::Integer(_)) => true,
+            _ if relations::is_unknown(self.db, ty) => true,
+            TypeKind::List(_) | TypeKind::Array { .. } | TypeKind::OptionalArray(_) => whole,
+            _ => false,
         }
     }
 

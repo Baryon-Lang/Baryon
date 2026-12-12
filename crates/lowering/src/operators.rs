@@ -139,6 +139,18 @@ impl<'db> Builder<'db> {
                 target,
             });
         }
+        if operator == BinaryOperator::FloorDivide {
+            self.floor_division_overflow((&left, &right), ty, node);
+        }
+        if matches!(
+            operator,
+            BinaryOperator::ShiftLeft | BinaryOperator::ShiftRight
+        ) {
+            self.shift_count(&right, ty, node);
+        }
+        if operator == BinaryOperator::ShiftLeft {
+            self.shift_overflow((&left, &right), ty, node);
+        }
         let overflows = matches!(
             operator,
             BinaryOperator::Add | BinaryOperator::Subtract | BinaryOperator::Multiply
@@ -216,10 +228,10 @@ impl<'db> Builder<'db> {
         let ty = self.ty(node);
         let operator = self.tree.node(node).operator();
         if operator == Operator::Negate
-            && let TypeKind::Primitive(Primitive::Integer(integer)) = ty.kind(self.db)
-            && integer.is_signed()
+            && let TypeKind::Primitive(Primitive::Integer(_)) = ty.kind(self.db)
         {
-            // `-x` is `0 - x`, which overflows only for the type's minimum, as `-i64::MIN`.
+            // `-x` is `0 - x`, which overflows for a signed type's minimum, as `-i64::MIN`, and
+            // for every unsigned value but zero (roadmap 1.9.429).
             let zero = Operand::Constant(Constant::integer(ty, 0));
             let operand = self.operand(value);
             return self.checked(place, BinaryOperator::Subtract, (zero, operand), ty, node);

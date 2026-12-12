@@ -134,18 +134,24 @@ impl<'db> Body<'db> {
         let numbers = matches!(element.kind(self.db), TypeKind::Primitive(_));
         if self.is_scalar(ty) || ty == element {
             self.expect(value, element, ty, "each chosen element holds");
-        } else if numbers && !self.broadcasts_into(ty, held) && !relations::is_open(self.db, ty) {
+        } else if numbers && !self.broadcasts_into(ty, held) && !relations::is_unknown(self.db, ty)
+        {
             let message = format!(
                 "the chosen elements take one `{}` or an `{}`, found `{}`",
                 self.show(element),
                 self.show(held),
                 self.show(ty)
             );
-            let note = "one value sets every chosen element, `a[a < 0.0] = 0.0`; an \
-                        array of the same element type gives each its own";
+            // A type parameter's value may stand for any type (roadmap 1.9.444).
+            let note = match self.parameter_hint(ty, &self.show(element)) {
+                Some(hint) => hint,
+                None => "one value sets every chosen element, `a[a < 0.0] = 0.0`; an array of \
+                         the same element type gives each its own"
+                    .to_owned(),
+            };
             self.lowerer
-                .error(value, &message, "neither of them", Some(note));
-        } else if !numbers && !relations::is_open(self.db, ty) {
+                .error(value, &message, "neither of them", Some(&note));
+        } else if !numbers && !relations::is_unknown(self.db, ty) {
             let message = format!(
                 "the chosen elements take one `{}`, found `{}`",
                 self.show(element),
@@ -283,6 +289,24 @@ impl<'db> Body<'db> {
             self.optional_array_unbuilt(statement, &what);
             return;
         }
+        // `n *= xs` repeats the list into the number's place (roadmap 1.9.439).
+        if matches!(current.kind(self.db), TypeKind::Primitive(_)) && self.sequence(operand) {
+            let message = format!(
+                "`{}=` would turn the `{}` target into a `{}`",
+                operator.symbol(),
+                self.show(current),
+                self.show(operand)
+            );
+            let hint =
+                "a variable keeps one type for its whole scope; write `xs * n` into a new name";
+            self.lowerer.error(
+                statement,
+                &message,
+                "would change the target's type",
+                Some(hint),
+            );
+            return;
+        }
         // `bids += 1.0` is `bids = bids + 1.0` for an array with missing values.
         let result = if gaps {
             self.optional_array_arithmetic(statement, operator, current, operand)
@@ -394,9 +418,10 @@ impl<'db> Body<'db> {
                     {
                         vec![*element; targets.len()]
                     }
-                    TypeKind::List(item) => vec![*item; targets.len()],
+                    TypeKind::List(_) => self.list_unpacked(target, targets.len()),
                     TypeKind::Unknown => vec![ty; targets.len()],
-                    _ if relations::is_open(self.db, ty) => {
+                    // A number type parameter's value holds no parts (roadmap 1.9.430).
+                    _ if relations::is_open(self.db, ty) && !self.scalar_parameter(ty) => {
                         vec![self.lowerer.unknown(); targets.len()]
                     }
                     _ => {

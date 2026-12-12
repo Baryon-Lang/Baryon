@@ -34,6 +34,9 @@ impl<'db> Body<'db> {
         if let Some(unbuilt) = self.array_builtin_unbuilt(name, &all, &types) {
             return unbuilt;
         }
+        if let Some(wrong) = self.wrong_builtin_kind(name, &all, &types) {
+            return wrong;
+        }
         let primitive = |db, kind| Type::new(db, TypeKind::Primitive(kind));
         if let Some(target) = Primitive::from_name(name) {
             if let Some(ty) = self.complex_conversion(node, name, target, &all, &types) {
@@ -77,39 +80,37 @@ impl<'db> Body<'db> {
             }
             ("input", _) => self.input(node, arguments, &types),
             ("len", [value]) => self.length_of(all[0], *value, int),
-            ("round", [value]) if self.is_number(*value) => int,
+            ("round", [value])
+                if self.is_number(*value)
+                    || matches!(
+                        value.kind(self.db),
+                        TypeKind::Primitive(Primitive::Bool) | TypeKind::Parameter { .. }
+                    ) =>
+            {
+                self.round_one(all[0], *value, int)
+            }
             ("abs", [value]) => *value,
             ("round", [value, digits]) => {
                 let integer = matches!(
                     digits.kind(self.db),
                     TypeKind::Primitive(Primitive::Integer(_))
                 );
-                if !integer && !relations::is_open(self.db, *digits) {
+                if !integer && !relations::is_unknown(self.db, *digits) {
                     let message = format!(
                         "`round` takes a whole number of digits, found `{}`",
                         self.show(*digits)
                     );
-                    self.lowerer.error(all[1], &message, "not an integer", None);
+                    let hint = self.parameter_hint(*digits, "i64");
+                    self.lowerer
+                        .error(all[1], &message, "not an integer", hint.as_deref());
                 }
                 *value
             }
             ("min" | "max", [first, rest @ ..]) if !rest.is_empty() => {
-                let mut result = *first;
-                for (&ty, &argument) in rest.iter().zip(&all[1..]) {
-                    result = match (result.kind(self.db), ty.kind(self.db)) {
-                        (TypeKind::Primitive(a), TypeKind::Primitive(b)) => {
-                            match numbers::common(*a, *b) {
-                                Some(common) => primitive(self.db, common),
-                                None => self.mixing_error(argument, name, *a, *b),
-                            }
-                        }
-                        // Two values of one `Float` type parameter, `max(x, y)` in
-                        // `def f[T: Float]`, compare as `f32` or `f64` do.
-                        _ if result == ty && self.trait_of(ty) == Some(Trait::Float) => ty,
-                        _ => self.lowerer.unknown(),
-                    };
-                }
-                result
+                self.several(name, &all, *first, rest)
+            }
+            ("range" | "prange" | "enumerate" | "zip" | "reversed" | "simd", _) => {
+                self.iterator_value(node, name)
             }
             _ => self.lowerer.unknown(),
         }
@@ -123,7 +124,7 @@ impl<'db> Body<'db> {
         let needs = Primitive::from_name(name).is_some()
             || matches!(
                 name,
-                "len" | "abs" | "round" | "min" | "max" | "sum" | "sorted"
+                "len" | "abs" | "round" | "min" | "max" | "sum" | "sorted" | "list"
             );
         let mut reported = false;
         if needs {
@@ -177,12 +178,14 @@ impl<'db> Body<'db> {
                 continue;
             }
             let text = matches!(ty.kind(self.db), TypeKind::Str | TypeKind::None);
-            if !text && !relations::is_open(self.db, ty) {
+            if !text && !relations::is_unknown(self.db, ty) {
                 let message = format!(
                     "`{written}=` takes a `str` or `None`, found `{}`",
                     self.show(ty)
                 );
-                self.lowerer.error(value, &message, "not a `str`", None);
+                let hint = self.parameter_hint(ty, "str");
+                self.lowerer
+                    .error(value, &message, "not a `str`", hint.as_deref());
             }
         }
     }
@@ -219,11 +222,12 @@ impl<'db> Body<'db> {
                         found.kind(self.db),
                         TypeKind::Primitive(Primitive::Integer(_))
                     );
-                    if !is_integer && !relations::is_open(self.db, found) {
+                    if !is_integer && !relations::is_unknown(self.db, found) {
                         let message =
                             format!("`{name}` counts in integers, found `{}`", self.show(found));
+                        let hint = self.parameter_hint(found, "i64");
                         self.lowerer
-                            .error(argument, &message, "not an integer", None);
+                            .error(argument, &message, "not an integer", hint.as_deref());
                     } else if is_integer && element.is_none() {
                         element = Some(found);
                     }
@@ -318,12 +322,14 @@ impl<'db> Body<'db> {
                 found.kind(self.db),
                 TypeKind::Primitive(Primitive::Integer(_))
             );
-            if !is_integer && !relations::is_open(self.db, found) {
+            if !is_integer && !relations::is_unknown(self.db, found) {
                 let message = format!(
                     "`enumerate` counts in integers, found `{}`",
                     self.show(found)
                 );
-                self.lowerer.error(start, &message, "not an integer", None);
+                let hint = self.parameter_hint(found, "i64");
+                self.lowerer
+                    .error(start, &message, "not an integer", hint.as_deref());
             }
         }
         if arguments.positional.is_empty() || starts.len() > 1 {
@@ -465,5 +471,21 @@ impl<'db> Body<'db> {
             arguments: written,
         };
         self.typed.calls.insert(Key(node), call);
+    }
+
+    /// The type of `round(value)` with one argument, `argument`, of type `value`: an integer.
+    /// `round(True)` is `1`, and a `Float` type parameter's value rounds as its instance's float
+    /// does (roadmap 1.9.431); any other type parameter may stand for a list or a struct, which
+    /// Python cannot round, so it is reported.
+    fn round_one(&mut self, argument: NodeId, value: Type<'db>, int: Type<'db>) -> Type<'db> {
+        if !matches!(value.kind(self.db), TypeKind::Parameter { .. })
+            || self.trait_of(value) == Some(Trait::Float)
+        {
+            return int;
+        }
+        let message = format!("`round` of a `{}` is not built yet", self.show(value));
+        let hint = "bound the type parameter by `Float`: `[T: Float]` (roadmap 1.9.431)";
+        self.lowerer
+            .error(argument, &message, "not built yet", Some(hint))
     }
 }

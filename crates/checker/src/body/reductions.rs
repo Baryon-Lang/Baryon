@@ -39,7 +39,10 @@ impl<'db> Body<'db> {
                 ));
             }
             _ if name == "sum" => {
-                if relations::is_open(self.db, ty) {
+                if relations::is_open(self.db, ty)
+                    && !self.scalar_parameter(ty)
+                    && !self.outer_kind(ty)
+                {
                     return Some(self.lowerer.unknown());
                 }
                 let message = format!(
@@ -159,10 +162,12 @@ impl<'db> Body<'db> {
                         found.kind(self.db),
                         TypeKind::Primitive(types::Primitive::Bool)
                     );
-                    if !boolean && !relations::is_open(self.db, found) {
+                    if !boolean && !relations::is_unknown(self.db, found) {
                         let message =
                             format!("`reverse=` takes a `bool`, found `{}`", self.show(found));
-                        self.lowerer.error(value, &message, "not a `bool`", None);
+                        let hint = self.parameter_hint(found, "bool");
+                        self.lowerer
+                            .error(value, &message, "not a `bool`", hint.as_deref());
                     }
                 }
                 written => {
@@ -188,7 +193,12 @@ impl<'db> Body<'db> {
                 }
                 ty
             }
-            _ if relations::is_open(self.db, ty) => self.lowerer.unknown(),
+            _ if relations::is_open(self.db, ty)
+                && !self.scalar_parameter(ty)
+                && !self.outer_kind(ty) =>
+            {
+                self.lowerer.unknown()
+            }
             _ => {
                 let message = format!("`sorted` sorts a list, found `{}`", self.show(ty));
                 self.lowerer.error(*sequence, &message, "not a list", None)

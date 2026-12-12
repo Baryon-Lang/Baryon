@@ -411,3 +411,50 @@ def main() -> None:
         );
     }
 }
+
+/// Binding a plain name again from a value made from a display of it checks clean, in an
+/// assignment, a tuple target and a `for` target: the display reads the old value before the
+/// name is bound to the new one (roadmap 1.9.422, issue #1178, re-scan R1). An augmented
+/// assignment changes the old value in place, so it stays refused.
+#[test]
+fn binding_a_name_again_from_a_display_of_it_checks_clean() {
+    let shared = r#"
+def longest(v: list[str]) -> str:
+    return v[len(v) - 1].copy()
+
+
+def merge(v: list[list[i64]]) -> list[i64]:
+    return v[0].copy()
+
+
+def swap(v: list[str]) -> tuple[str, str]:
+    return (v[1].copy(), v[0].copy())
+
+
+def main() -> None:
+    best = f"Tom{1}"
+    name = f"Jerry{2}"
+    xs = [1, 2]
+    ys = [3]
+"#;
+    for statement in [
+        "best = longest([best, name])",
+        "best = \", \".join([best, name])",
+        "xs = merge([xs, ys])",
+        "best, name = swap([best, name])",
+        "for best in [longest([best, name])]:\n        print(best)",
+    ] {
+        assert_eq!(
+            check_one(&format!("{shared}    {statement}\n")),
+            "",
+            "{statement}"
+        );
+    }
+    let report = check_one(&format!("{shared}    best += longest([best, name])\n"));
+    assert!(
+        report.starts_with(
+            "error: `best` is changed in this statement while a value made from it is held"
+        ),
+        "{report}"
+    );
+}
