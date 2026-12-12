@@ -186,8 +186,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## AstroPy's time
 
-The engine of AstroBaryon's `Time` (roadmap 4.2.2.2) follows `astropy.time` 8.0.2 step for step:
-its two-part arithmetic, its JD, MJD, ISO and ISOT formats, and its path between time scales.
+AstroBaryon's `Time` and `TimeDelta` and their engine (roadmap 4.2.2.2) follow `astropy.time`
+8.0.2 step for step: its two-part arithmetic, its JD, MJD, ISO and ISOT formats, its path between
+time scales, and the classes' arithmetic, comparisons and error messages.
 AstroPy is under its BSD 3-clause license, whose text, from AstroPy 8.0.2's `LICENSE.rst`, is:
 
 ```text
@@ -221,11 +222,13 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 | File | Holds |
 | --- | --- |
+| [`crates/driver/library/astrobaryon.time.byn`](crates/driver/library/astrobaryon.time.byn) | The `Time` and `TimeDelta` classes of `astropy/time/core.py`: their constructors, scale attributes, arithmetic and comparisons |
+| [`crates/driver/library/astrobaryon_time_rules.byn`](crates/driver/library/astrobaryon_time_rules.byn) | The scale and format names of `astropy/time/core.py` and `formats.py`, with AstroPy's error messages |
 | [`crates/driver/library/astrobaryon_time_arithmetic.byn`](crates/driver/library/astrobaryon_time_arithmetic.byn) | `two_sum`, `two_product` and `day_frac` of `astropy/time/utils.py` |
 | [`crates/driver/library/astrobaryon_time_deltas.byn`](crates/driver/library/astrobaryon_time_deltas.byn) | The `TimeDelta` formats, the scale offsets and `Time.__add__` and `__sub__` of `astropy/time/core.py` and `formats.py` |
 | [`crates/driver/library/astrobaryon_time_formats.byn`](crates/driver/library/astrobaryon_time_formats.byn) | The JD, MJD, ISO and ISOT formats of `astropy/time/formats.py`, with the fast parser of `astropy/time/src/parse_times.c` |
 | [`crates/driver/library/astrobaryon_time_scales.byn`](crates/driver/library/astrobaryon_time_scales.byn) | The scale changes of `Time._set_scale` and `_get_delta_tdb_tt` in `astropy/time/core.py` |
-| [`crates/driver/tests/fixtures/astrobaryon_time/`](crates/driver/tests/fixtures/astrobaryon_time/) | The programs that check the engine against AstroPy, with its values |
+| [`crates/driver/tests/fixtures/astrobaryon_time/`](crates/driver/tests/fixtures/astrobaryon_time/) | The programs that check `Time`, `TimeDelta` and the engine against AstroPy, with its values |
 
 ## Apache parquet-testing
 

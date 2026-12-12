@@ -10,6 +10,13 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: `astrobaryon.time`, AstroPy's `Time` and `TimeDelta` for one time. A `Time` is read
+  from ISO or ISOT text or a JD or MJD number, in UTC, TAI, TT, TDB, TCG or TCB, gives
+  `jd`, `mjd`, `iso`, `isot` and the same instant in every other scale, and adds, subtracts and
+  compares across leap seconds; a `TimeDelta` holds days or seconds with or without a scale.
+  Every result and error message is AstroPy's, checked to the last bit. Arrays of times, UT1
+  and a location for TDB are not built yet
+  ([Times and intervals](docs/reference/astrobaryon-time.md), roadmap 4.2.2.2).
 - Added: a struct's methods and `__init__` may be defined more than once, with different
   parameter types, in a program's own code too. A call picks the definition its arguments fit,
   by the rules overloaded library functions use, so `Time("J2000")` and `Time(2451545.0)` can

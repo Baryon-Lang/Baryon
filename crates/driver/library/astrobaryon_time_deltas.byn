@@ -64,7 +64,7 @@ def rescale(d1: f64, d2: f64, source: str, target: str) -> Raises[tuple[f64, f64
     elif pair == "tdb-tcb":
         offset = ELB / (1.0 - ELB)
     else:
-        raise ValueError(f"Cannot convert a TimeDelta from {source} to {target}")
+        raise ValueError(f"Cannot convert TimeDelta with scale '{source}' to scale '{target}'")
     offset1, offset2 = day_frac_times(d1, d2, offset)
     return (d1 + offset1, d2 + offset2)
 

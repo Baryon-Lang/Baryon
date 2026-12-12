@@ -400,3 +400,26 @@ longest: 421.8815258876717 Myr at 16.0 kpc
     )
     .unwrap();
 }
+
+/// The time example prints what the same program prints in `AstroPy` 8.0.2: four exposures
+/// across the leap second at the end of 2016, the midpoint in TT and TDB, and a comparison and
+/// a difference between scales (roadmap 4.2.2.2).
+#[test]
+fn leap_second_night_builds_and_runs() {
+    prints(
+        "example-leap-second-night",
+        include_str!("../../../../docs/examples/leap_second_night.byn"),
+        "\
+start: 2016-12-31 23:59:00.000
+end:   2017-01-01 00:00:59.000
+elapsed: 120.00000000001876 s
+midpoint: 2016-12-31 23:59:60.000
+midpoint in TT:  2017-01-01 00:01:08.184
+midpoint in TDB: 2017-01-01T00:01:08.184
+midpoint MJD (UTC): 57753.99998842606
+after the TT reference: True
+reference to midpoint: -68.18399999998626 s
+",
+    )
+    .unwrap();
+}

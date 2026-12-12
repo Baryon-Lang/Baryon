@@ -100,3 +100,13 @@ def main() -> Raises[None, ErfaError]:
 "#;
     passes_with("astrobaryon-time-many", program, &ENGINE).unwrap();
 }
+
+/// `astrobaryon.time`'s `Time` and `TimeDelta`, as a program imports them: times from ISO, ISOT,
+/// JD and MJD read back in every format, every scale to every other, times moved by intervals
+/// of every scale and format, taken from one another and compared, intervals added, scaled
+/// and changed in scale, and the errors `AstroPy` 8.0.2 raises, with its messages.
+#[test]
+fn time_and_time_delta_match_astropy() {
+    let program = include_str!("../fixtures/astrobaryon_time/public.byn");
+    passes_with("astrobaryon-time-public", program, &[]).unwrap();
+}
