@@ -111,7 +111,7 @@ two fit equally well. Beyond that:
   ```
 
 - Each `__init__` sets every field on its own paths and declares its own `Raises`.
-- A [property](structs.md#properties) is read without parentheses, so its name has one
+- A [property](properties.md) is read without parentheses, so its name has one
   definition.
 - A trait lists one signature for a name. A struct satisfies it with the definition that has
   that signature, wherever it stands among the others, and a call through a type parameter

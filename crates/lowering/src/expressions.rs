@@ -106,28 +106,6 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// The tuple display `node`, of type `ty`, into `place`, each item converted to its place's
-    /// type.
-    fn tuple_display(&mut self, place: Place, ty: Type<'db>, node: NodeId) {
-        let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-        // An item the checker widened, such as a `None` in a `tuple[f64, f64 | None]`,
-        // is converted to its place's type, as a list's items are. A tuple that splices
-        // a `*args` has no place per item and builds its items as they are.
-        let places = match ty.kind(self.db) {
-            TypeKind::Tuple(places) if places.len() == items.len() => places.clone(),
-            _ => Vec::new(),
-        };
-        let operands = items
-            .into_iter()
-            .enumerate()
-            .map(|(index, item)| match places.get(index) {
-                Some(&to) => self.operand_as(item, to),
-                None => self.operand(item),
-            })
-            .collect();
-        self.assign(place, Rvalue::Aggregate(ty, operands), node);
-    }
-
     /// The value of `node` as an operand: a constant, a copy or move of the place it names, or
     /// a temporary it is computed into. A value that does not copy moves.
     pub(crate) fn operand(&mut self, node: NodeId) -> Operand<'db> {

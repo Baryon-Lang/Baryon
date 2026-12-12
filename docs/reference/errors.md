@@ -76,6 +76,15 @@ def solve(
   return.
 - `raise` is allowed only in a function whose `Raises` lists that error type.
 
+### A constructor that raises
+
+A struct's `__init__` may raise as a function does: `def __init__(self, d: f64) ->
+Raises[None, OutOfRange]` makes calling the class raise `OutOfRange`, handled as any raising
+call is
+([decision 0068](../decisions/0068-struct-init.md#amendment-2026-12-09-a-constructor-may-raise)).
+A raise part way builds nothing: the fields already set are dropped once, and `__del__` does
+not run.
+
 ## Calling a function that can fail
 
 Inside a function that can fail, calling another fallible function passes its errors on
