@@ -6,7 +6,7 @@ use crate::builder::Builder;
 use crate::operators::{arithmetic, comparison};
 use mir::{
     BinaryOperator, Check, Constant, ConstantValue, Elementwise, Local, Operand, Place, Projection,
-    Rvalue, TerminatorKind, UnaryOperator,
+    Rvalue, TerminatorKind,
 };
 use syntax::{Flags, NodeId, Operator, Role, SyntaxKind};
 use types::{Integer, Primitive, Shape, Type, TypeKind};
@@ -290,23 +290,8 @@ impl<'db> Builder<'db> {
                     Box::new(right),
                 ))
             }
-            SyntaxKind::UnaryOperation
-                if self.is_array(ty) && self.tree.node(node).operator() == Operator::Negate =>
-            {
-                let value = self.tree_of(child(Role::Value)?, element)?;
-                Some(Elementwise::Unary(UnaryOperator::Negate, Box::new(value)))
-            }
-            SyntaxKind::UnaryOperation
-                if self.is_array(ty) && self.tree.node(node).operator() == Operator::Invert =>
-            {
-                // `~mask` is `not` of each `bool`; of integers it flips every bit.
-                let operator = if element == self.boolean_type() {
-                    UnaryOperator::Not
-                } else {
-                    UnaryOperator::BitNot
-                };
-                let value = self.tree_of(child(Role::Value)?, element)?;
-                Some(Elementwise::Unary(operator, Box::new(value)))
+            SyntaxKind::UnaryOperation if self.is_array(ty) && self.is_array_unary(node) => {
+                self.unary_tree(node, element)
             }
             SyntaxKind::Compare if self.is_array(ty) && !self.is_text_comparison(node) => {
                 self.comparison_tree(node)

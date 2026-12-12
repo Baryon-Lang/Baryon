@@ -9,6 +9,11 @@ programs yet.
 
 `(a, b, c)` is a tuple: a fixed number of values, each with its own type, written `tuple[int, f64]`.
 Tuples unpack in assignments and `for` loops: `x, y, z = position`.
+An index is a constant, counting from the end when it is negative, as in Python:
+`position[-1]` is `z`. An index past either end, such as `position[3]`, is a compile error,
+`tuple index out of range`, where Python raises `IndexError` when it runs. A `for` loop over a
+tuple needs items of one type; inside a generic function, `for v in (x, 1)` with `x: T` is an
+error too, since `T` may be another type in each instance.
 
 Where the tuple's type is written, in an annotation, a return type or a parameter, an item may
 be `None` or a plain value where that type has a `T | None`, and a member where it has a union,

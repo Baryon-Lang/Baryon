@@ -132,3 +132,38 @@ def main() -> None:
         "2 4 -2 1 0\n3.5 two 2\n"
     );
 }
+
+/// A negative shift count panics in both builds, as Python raises `ValueError: negative shift
+/// count`; before, the shift gave 0 (roadmap 1.9.440, re-scan R49). Counts of zero or more,
+/// and an unsigned count, shift as before.
+#[test]
+fn a_negative_shift_count_panics_in_every_build() {
+    let program = "\
+def main() -> None:
+    n = -1 + len(f\"\")
+    x = 8
+    u: u8 = 8
+    print(x << 2, x >> 1, u << u8(1), x >> 70, 1 << 0)
+    print(x >> n)
+";
+    for release in [false, true] {
+        let name = format!("negative-shift-count-{release}");
+        let directory = package(&name, &[("main.byn", program)]).unwrap();
+        let mut arguments = vec!["run"];
+        if release {
+            arguments.push("--release");
+        }
+        let ran = Command::new(BARYON)
+            .args(arguments)
+            .arg(directory.join("package"))
+            .output()
+            .unwrap();
+        assert_eq!(ran.status.code(), Some(101), "{release}: {}", stderr(&ran));
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), "32 4 16 0 1\n");
+        assert_eq!(
+            panic_report(&ran),
+            "panic: negative shift count\n  --> main.byn:6:11\n",
+            "{release}"
+        );
+    }
+}

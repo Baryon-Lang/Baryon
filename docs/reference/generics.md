@@ -105,7 +105,13 @@ operations its bound allows apply to it.
   a float of any width, as the number type it stands for would: `T(len(xs))` is `f32(len(xs))`
   in the `f32` copy, and `T(n)` panics in the `i8` copy where `i8(n)` would
   ([decision 0066](../decisions/0066-converting-to-and-naming-type-parameters.md)). Under any
-  other bound `T(0)` is an error.
+  other bound `T(0)` is an error. The value converted may also be another type parameter's
+  value when that one is bound by `Number` or `Float`; an unbounded `U` may be text or a list,
+  so `T(y)` with `y: U` is an error.
+- **Format specifications.** `f"{x:,}"` and kin on a `T` are checked against every number its
+  bound allows. Under any other bound, or none, only fill, alignment and width apply, such as
+  `f"{x:>6}"` or `f"{x:*^9}"`, which pad text and numbers alike. An instance that makes `T` a
+  list, a tuple, a struct or `None` stops the build, where Python raises `TypeError`.
 - **Converting from `T`.** A number conversion of a `T`'s value, such as `f64(x)`, is not built
   yet and is a compile error; convert the other value to `T` instead, as in `x * T(k)`.
 - **Methods.** A type parameter has no methods but its trait's, with one exception: under any

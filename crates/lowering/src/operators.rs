@@ -142,6 +142,12 @@ impl<'db> Builder<'db> {
         if operator == BinaryOperator::FloorDivide {
             self.floor_division_overflow((&left, &right), ty, node);
         }
+        if matches!(
+            operator,
+            BinaryOperator::ShiftLeft | BinaryOperator::ShiftRight
+        ) {
+            self.shift_count(&right, ty, node);
+        }
         if operator == BinaryOperator::ShiftLeft {
             self.shift_overflow((&left, &right), ty, node);
         }

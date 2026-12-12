@@ -117,9 +117,10 @@ the `x * 2 ** n` it equals would: `3 << 62` of an `i64`, or a count of the type'
 anything but zero. `x << n` of an unsigned integer drops the bits shifted out, in both builds, as
 in C, Rust, NumPy and Fortran: `u8(200) << 1` is 144, and the xorshift generator's
 `s ^ (s << 13)` on a `u64` works as written. `x >> n` never overflows; a count of the width or
-more gives `0`, or `-1` for a negative `x`, as in Python (roadmap 1.9.429 and 1.9.440). A result
-that differs between the two builds is an overflow the debug build would have reported, so test in
-a debug build and time in a release build.
+more gives `0`, or `-1` for a negative `x`, as in Python. A negative count is an error in Python,
+and here a panic in both builds, ``negative shift count``, as a zero divisor is (roadmap 1.9.429
+and 1.9.440). A result that differs between the two builds is an overflow the debug build would
+have reported, so test in a debug build and time in a release build.
 
 ### Complex numbers
 
