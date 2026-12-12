@@ -12,7 +12,7 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 
 ## 0.4.0: memory safety, `optimize`, `interpolate`, Parquet and writing HDF5
 
-Everything merged since 0.3.0, about 170 changes. The largest piece of work is not a feature: bug
+Everything merged since 0.3.0, about 210 changes. The largest piece of work is not a feature: bug
 hunts by Claude threads and by Neon, a Gemini agent working beside them, and differential oracle
 suites against NumPy, SciPy, pandas, h5py and netCDF4 found more than a hundred bugs. Every one
 known when the release was cut is fixed in it, every way to reach memory a program does not own
@@ -1356,8 +1356,9 @@ Decisions [0063](docs/decisions/0063-drop-hooks.md),
 [0073](docs/decisions/0073-elementwise-functions.md),
 [0074](docs/decisions/0074-transpose-and-reshape-views.md),
 [0075](docs/decisions/0075-statement-level-exclusivity.md),
-[0076](docs/decisions/0076-structs-that-hold-themselves.md) and
-[0077](docs/decisions/0077-callable-modes.md) were accepted since 0.3.0; the
+[0076](docs/decisions/0076-structs-that-hold-themselves.md),
+[0077](docs/decisions/0077-callable-modes.md) and
+[0082](docs/decisions/0082-warnings.md) were accepted since 0.3.0; the
 [decision index](docs/decisions/README.md) lists each with its status.
 
 - Decision 0072 accepts `@builtin` declarations in standard-library files (idea I.501, card
@@ -1374,6 +1375,18 @@ Decisions [0063](docs/decisions/0063-drop-hooks.md),
   past about 1.7e7, Bessel functions of order past 2²⁴ give Debye's limit where SciPy gives NaN,
   Mathieu functions raise `ValueError` for `q` above 2⁴⁶, and `fdtri` with an infinite or
   non-positive shape gives NaN or ∞. Formulas for large parameters are planned (roadmap 3.18.18).
+  `hyp1f1` with b above 0 and a − b of 2 or 3 gives ±∞ where the value is 0 at x below about
+  −1e250, where SciPy gives NaN (roadmap 3.18.36).
+- [Where the special functions are accurate](docs/reference/special-ranges.md) states, for every
+  function of `special`, the range where it meets its tolerance and what it gives outside it;
+  widening those ranges is planned after 0.4.0 (roadmap 3.18.21 to 3.18.36).
+- Built-ins and operators on a value of a type parameter that is unbounded or bound by a
+  protocol, such as `abs(v)` or `for x in v`, and `abs`, `str`, `//`, `divmod` and `**` on a
+  `Number` or `Float` one, stop the build with an error that names the form and roadmap 1.7.32,
+  which plans checking them for each type a call fixes.
+- `xs.pop(i)` with an index (roadmap 1.9.427), `in` on a tuple, `min` and `max` of one,
+  ordering tuples with `<`, and `.copy()` on a struct that is not `Copy` (roadmap 1.9.428) are
+  compile errors that name them as not built yet.
 - `groupby`, `merge` and `read_csv` are slower than pandas on large tables, and every DataFrame
   operation runs on one core.
 - No packages outside the standard library, no interop with Python or C++, and no REPL yet.
