@@ -8,8 +8,11 @@ use crate::function::Function;
 pub(crate) const ENTRY: &str = "{ ptr, i64 }";
 
 /// How many worklist entries a `release` loop holds on the stack before it moves them onto the
-/// heap: enough for a balanced tree of 2**32 values, so only a lopsided tree allocates.
-pub(crate) const INLINE: u32 = 32;
+/// heap: enough for a balanced tree of 16 values. A larger tree allocates once or a few times,
+/// which costs nothing measurable beside freeing its values; 32 entries, 512 bytes, cost a
+/// debug build two thirds of the depth a `__del__` that clears its own link reaches (roadmap
+/// 1.9.308).
+pub(crate) const INLINE: u32 = 4;
 
 /// The declaration of the intrinsic that copies the entries of a worklist that grows.
 const MEMCPY: &str = "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)";

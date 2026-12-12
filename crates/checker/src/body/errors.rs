@@ -209,6 +209,7 @@ impl<'db> Body<'db> {
         let mut ends = Vec::new();
         self.handled.push(caught.concat());
         self.raised.push(BTreeMap::new());
+        self.try_loops.push((self.loops.len(), self.held.len()));
         if self.block(statement, Role::Body) {
             let first = self.tree.children_with(statement, Role::Body).next();
             let label = "not assigned when the `try` body succeeds";
@@ -222,6 +223,7 @@ impl<'db> Body<'db> {
         }
         self.handled.pop();
         let raised = self.raised.pop().unwrap_or_default();
+        self.try_loops.pop();
         for (handler, errors) in handlers.into_iter().zip(caught) {
             self.state.clone_from(&entry);
             // The body stopped at a call or `raise` that failed, after the moves before it
@@ -231,9 +233,12 @@ impl<'db> Body<'db> {
             }
             let name = self.tree.child(handler, Role::Name);
             if let Some(name) = name {
+                // A tuple `except` binds the union of its errors, which no read may use yet
+                // (`mixed_errors`), but which every stage can lay out (roadmap 1.9.315).
                 let ty = match errors.as_slice() {
                     [only] => *only,
-                    _ => self.lowerer.unknown(),
+                    [] => self.lowerer.unknown(),
+                    _ => types::union(self.db, errors.iter().copied()),
                 };
                 self.bind(name, ty, None);
                 if errors.len() > 1 {
@@ -277,7 +282,11 @@ impl<'db> Body<'db> {
         for node in nodes {
             let ty = self.lowerer.lower(node);
             if self.is_error(ty) {
-                errors.push(ty);
+                // A type named twice, `except (Big, Big) as e:`, is caught once, so `e` has
+                // that one type (roadmap 1.9.351).
+                if !errors.contains(&ty) {
+                    errors.push(ty);
+                }
             } else if !relations::is_unknown(self.db, ty) {
                 let message = format!("`{}` is not an error type", self.show(ty));
                 self.lowerer.error(
@@ -302,7 +311,10 @@ impl<'db> Body<'db> {
         // Inside a `prange` body only a `try` inside the body counts: an error cannot leave a
         // parallel loop (the `parallel` module).
         let parallel = self.parallel.last().map(|parallel| parallel.handled);
-        self.raise_moves(parallel.unwrap_or(0), errors);
+        self.raise_here(errors);
+        if let Some(raising) = &mut self.raising {
+            raising.extend(errors.iter().copied());
+        }
         for &error in errors {
             let frames = self
                 .handled
@@ -344,17 +356,72 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Records what is moved here with each enclosing `try`, from the `start`th, that handles
-    /// one of `errors`, which a call or `raise` here can fail with: its handler runs with
-    /// those moved.
-    fn raise_moves(&mut self, start: usize, errors: &[Type<'db>]) {
-        for (frame, handled) in self.raised.iter_mut().zip(&self.handled).skip(start) {
+    /// Records the error edge of a call or `raise` here that can fail with `errors`: what is
+    /// moved here goes with each enclosing `try` that handles one of them, and the ends of
+    /// the `with` blocks the error leaves run (`leave_blocks`). Inside a `prange` body only a
+    /// `try` inside the body counts.
+    fn raise_here(&mut self, errors: &[Type<'db>]) {
+        let start = self.parallel.last().map_or(0, |parallel| parallel.handled);
+        self.raise_moves(start..usize::MAX, errors);
+        self.leave_blocks(self.raised.len(), self.block_ends.len(), errors);
+    }
+
+    /// Records again, from here, the error edge of each call inside `node` that can fail,
+    /// which runs later than where it was checked: the place of an assignment, checked
+    /// before the value but run after it (roadmap 1.9.402).
+    pub(super) fn raise_again(&mut self, node: NodeId) {
+        let mut stack = vec![node];
+        let mut errors = Vec::new();
+        while let Some(node) = stack.pop() {
+            if let Some(found) = self.typed.errors.get(&Key(node)) {
+                errors.extend(found.iter().copied());
+            }
+            stack.extend(self.tree.children(node));
+        }
+        if !errors.is_empty() {
+            self.raise_here(&errors);
+        }
+    }
+
+    /// Records what is moved here with each enclosing `try` among `tries`, counted from the
+    /// outermost, that handles one of `errors`, which a call or `raise` here can fail with: its
+    /// handler runs with those moved.
+    ///
+    /// A loop inside that `try` stops at the failure too, so each variable that borrows its
+    /// element holds none in the handler: it gets the mark the loop's end gives it, and a read
+    /// there is reported as a read after its loop ended, whatever the variable held before the
+    /// loop, moved or not. A `with` block inside it ends too, closing its file or passing its
+    /// value to `__exit__` as `Owned`, so that name gets the block's end mark (roadmap
+    /// 1.9.368).
+    pub(super) fn raise_moves(&mut self, tries: std::ops::Range<usize>, errors: &[Type<'db>]) {
+        let frames = self
+            .raised
+            .iter_mut()
+            .zip(&self.handled)
+            .zip(&self.try_loops)
+            .take(tries.end)
+            .skip(tries.start);
+        for ((frame, handled), &(loops, held)) in frames {
             let catches = errors.iter().any(|error| {
                 matches!(error.kind(self.db), TypeKind::Unknown) || handled.contains(error)
             });
             if catches {
                 for (&binding, &site) in &self.state.moved {
                     frame.entry(binding).or_insert(site);
+                }
+                for &(binding, name) in self
+                    .loops
+                    .iter()
+                    .skip(loops)
+                    .flat_map(|found| &found.elements)
+                {
+                    frame.insert(binding, name);
+                    self.loop_ends.insert(name);
+                }
+                let ended = self.held.iter().skip(held);
+                for (binding, target) in ended.filter_map(super::managers::Held::consumed) {
+                    frame.insert(binding, target);
+                    self.with_ends.insert(target);
                 }
             }
         }

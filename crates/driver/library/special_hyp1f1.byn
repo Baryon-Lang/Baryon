@@ -161,13 +161,29 @@ def _above(a: f64, b: f64, x: f64) -> f64:
 def _below(a: f64, b: f64, y: f64) -> f64:
     """M(a, b, −y) for large y above 0, by Kummer's transformation and `_above`:
     Γ(b)/Γ(b − a) y⁻ᵃ Σ (1 − b + a)ₛ (a)ₛ / (s! yˢ), with eˣ e⁻ˣ cancelled by hand so neither
-    overflows, or NaN where it does not hold to an `f64`."""
-    if -y + (2.0 * a - b) * log(y) + gammaln(b - a) - gammaln(a) > _DROPPED:
+    overflows, or NaN where it does not hold to an `f64`. The term it drops,
+    Γ(b)/Γ(a) e⁻ʸ y^(a−b) Σ (1 − a)ₛ (b − a)ₛ / (s! yˢ), is weighed with its own sum: where that
+    sum does not settle, as at a and b of 100 with y = 41, the dropped term is no longer small,
+    and a sum that stops, as for a whole b − a, gave 27.4 for `hyp1f1(102.0, 105.0, -41.11)`,
+    whose value is 6e-18 (roadmap 1.9.400)."""
+    other = _expansion(a, b, y)
+    if isnan(other):
+        return nan
+    dropped = -y + (2.0 * a - b) * log(y) + gammaln(b - a) - gammaln(a) + log(fabs(other))
+    if dropped > _DROPPED:
         return nan
     total = _expansion(b - a, b, y)
     lead = _ratio(b - a, a, b)
     if isnan(total) or isnan(lead) or isinf(lead) or lead == 0.0:
+        # No `f64` lead: past x − b of 1.7e7 the reference gives NaN (roadmap 1.9.421).
         return nan
+    if fabs(lead) < 1.0e-290:
+        # Γ(b)/Γ(b − a) can keep few digits as a subnormal number, where its product with y⁻ᵃ
+        # does not: 1.3e-9 off at `hyp1f1(-136.0, 142.76, -80.0)`, whose lead is 1.5e-315
+        # (roadmap 1.9.412). Each half of a is taken with its own lead.
+        half = 0.5 * a
+        first = _ratio(b - a, half, b - half) * pow(y, -half)
+        return first * _ratio(b - half, half, b) * pow(y, -half) * total
     return lead * pow(y, -a) * total
 
 
@@ -238,6 +254,25 @@ def _down_b(a: f64, b: f64, x: f64) -> tuple[f64, int]:
     return here, shift
 
 
+def _degree(a: f64, b: f64, x: f64) -> tuple[f64, int]:
+    """M(a, b, x) for a whole a below 0, b above 0 or not whole with x past −b, as an `f64`
+    and the power of 2 it is carried under: a polynomial of degree −a, n!/(b)ₙ times the
+    Laguerre polynomial Lₙ^(b−1)(x), by the recurrence in a going down from M(0) = 1 and
+    M(−1) = 1 − x/b, which is Laguerre's recurrence in the degree. `_down_b` lost the value
+    past the polynomial's last zero, where M stops oscillating in b: 1e94 times off at
+    `hyp1f1(-96.0, 5.5, 524.65)` (roadmap 1.9.396)."""
+    if -a > MOST_STEPS:
+        return nan, 0
+    high = 1.0
+    low = 1.0 - x / b
+    shift = 0
+    for k in range(int(-a) - 1):
+        level = -1.0 - k
+        previous = ((2.0 * level - b + x) * low - level * high) / (level - b)
+        high, low, shift = _rescaled(low, previous, shift)
+    return low, shift
+
+
 def _first(b: f64, x: f64) -> tuple[f64, int]:
     """M(1, b, x) for b below 0 and x above 0, as an `f64` and the power of 2 it is carried
     under: the series at b′ = b + n above x, then down M(1, b) = 1 + x/b M(1, b + 1), which
@@ -284,8 +319,14 @@ def _positive_parts(a: f64, b: f64, x: f64) -> tuple[f64, int]:
     power of 2 it is carried under: M can be past the `f64` range where eˣ M, which `_kummer`
     wants, is not (roadmap 1.9.297)."""
     total, size = _series(a, b, x)
-    if isinf(total):
-        return series_scaled((a, 0.0, 1), b, x)
+    if isinf(total) or isnan(total) or isinf(size):
+        # Next to a negative whole b one term can be 1/(b − round(b)) times the sum, so a partial
+        # sum or the sum of sizes passes the `f64` range while the value does not; the scaled
+        # sum carries both (roadmap 1.9.345). Where that is NaN too, the late terms cancel past
+        # every `f64`, and the recurrences below hold, as at `hyp1f1(-586.2, -295.1, 497.0)`.
+        value, power = series_scaled((a, 0.0, 1), b, x)
+        if not isnan(value):
+            return value, power
     cancelled = _cancellation(total, size)
     if cancelled <= _CLEAN:
         return total, 0
@@ -297,6 +338,12 @@ def _positive_parts(a: f64, b: f64, x: f64) -> tuple[f64, int]:
     if isinf(far) and x - b > MOST_STEPS:
         # Past 2²⁴ the reference gives NaN, as the recurrences below would.
         return nan, 0
+    if a < 0.0 and is_integer(a) and (b > 0.0 or (-b < x <= MOST_STEPS + b and not is_integer(b))):
+        # For a negative b too, past x = −b: `_down_b` was up to 1e88 times off at
+        # `hyp1f1(-150.0, -30.5, 1000.0)`; nearer 0 a step's divisor k + b near 0 lost this
+        # recurrence the digits that `_down_b` keeps (roadmap 1.9.410). Past x − b of 2²⁴ the
+        # reference gives NaN, which `_down_b` keeps; this gave ∞ for 0 (roadmap 1.9.421).
+        return _degree(a, b, x)
     if a < 0.0 and (b >= -x or b >= a):
         # Below both −x and a the recurrence in b is not stable: an error at the hump grows
         # past the value, 10¹³⁷ times at a = −0.5, b = −1,390.5 and x = 620 (roadmap 1.9.289).

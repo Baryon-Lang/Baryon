@@ -331,10 +331,29 @@ impl<'db> Builder<'db> {
 
     /// Reports that `node`, a `what`, is outside the first slice.
     pub(crate) fn unsupported(&mut self, node: NodeId, what: &str) {
+        // A form that a type parameter's value reaches builds once checking per instance lands
+        // (roadmap 1.7.32); the note says so, since the same form may build with a concrete type.
+        let explanation = if self.holds_type_parameter(node) {
+            "a type parameter's value reaches this form, which waits for checking per instance \
+             (roadmap item 1.7.32); give the value a concrete type for now"
+        } else {
+            "the compiler lowers more of the language as roadmap item 1.9.3 continues"
+        };
         let diagnostic = Diagnostic::error(format!("lowering does not handle {what} yet"))
             .with_primary(self.tree.span(node), "not lowered yet")
-            .with_note("the compiler lowers more of the language as roadmap item 1.9.3 continues");
+            .with_note(explanation);
         self.diagnostics.push(diagnostic);
+    }
+
+    /// Whether `node`, its operands or their operands have a type that holds a type parameter:
+    /// two levels down reach a call's arguments and a loop's iterable.
+    fn holds_type_parameter(&self, node: NodeId) -> bool {
+        let generic = |node: NodeId| self.is_generic(self.ty(node));
+        generic(node)
+            || self
+                .tree
+                .children(node)
+                .any(|child| generic(child) || self.tree.children(child).any(generic))
     }
 
     /// What the name `node` refers to.

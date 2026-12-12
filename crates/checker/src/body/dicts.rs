@@ -77,9 +77,8 @@ impl<'db> Body<'db> {
                     None => *slot = Some(found),
                     Some(first) if !relations::compatible(self.db, first, found) => {
                         let message = format!(
-                            "dict {what} must share one type, found `{}` and `{}`",
-                            self.show(first),
-                            self.show(found)
+                            "dict {what} must share one type, found {}",
+                            self.found_pair(first, found)
                         );
                         self.lowerer.error(part, &message, "a different type", None);
                     }

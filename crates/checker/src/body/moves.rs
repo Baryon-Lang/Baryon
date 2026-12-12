@@ -279,7 +279,7 @@ impl<'db> Body<'db> {
 
     /// An expression that copies the value `text`, of type `ty`, as [`Body::copy_of`] says.
     /// `name` says whether `text` is a variable's name, which an `is not None` test narrows.
-    fn copy_expression(&self, text: &str, ty: Type<'db>, name: bool) -> Option<String> {
+    pub(super) fn copy_expression(&self, text: &str, ty: Type<'db>, name: bool) -> Option<String> {
         match ty.kind(self.db) {
             TypeKind::Tuple(items) => {
                 let parts = items

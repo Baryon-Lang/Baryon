@@ -40,11 +40,12 @@ for it ([On arrays](array-functions.md#on-arrays)).
 `kl_div` keeps its digits when `x` and `y` are close, where the result is about
 (x − y)²/(2y) and the three terms of its formula cancel: it is formed from t = (x − y)/y, whose
 numerator is exact there. `binom` multiplies its factors for a whole `k` below 1,000, so whole
-results are exact up to 2⁵³, and otherwise corrects each argument of Γ for the rounding of its
-sum. For `n` below 100 in size and a non-whole `k` of 1,000 or more in size, it uses the
-reflection formula with a ratio of Γ functions, so the result keeps its digits where n − k is
-far from 0. Where k + 1 or n − k + 1 is 0 or a negative whole number, the result is 0, as in
-`binom(5.0, 7.0)`. A power that leaves the `f64` range on the way, such as k^(−n−1) at
+results are exact up to 2⁵³ (for `n` below `k` the factors run down from `n`, so the product
+never passes the result on the way), and otherwise corrects each argument of Γ for the
+rounding of its sum. For `n` below 100 in size and a non-whole `k` of 1,000 or more in size,
+it uses the reflection formula with a ratio of Γ functions, so the result keeps its digits where
+n − k is far from 0. Where k + 1 or n − k + 1 is 0 or a negative whole number, the result is 0,
+as in `binom(5.0, 7.0)`. A power that leaves the `f64` range on the way, such as k^(−n−1) at
 `binom(99.5, 5000.0)`, is taken as the square of its root.
 
 `exact=True` in `comb`, `perm` and `factorial` counts in integer arithmetic and returns the
@@ -289,8 +290,11 @@ allowing 8 ULP for each degree.
 `sph_harm_y` carries the normalized functions √((2n + 1)/(4π) (n − m)!/(n + m)!) Pₙᵐ(cos θ)
 through their own recurrence, starting from sinᵐθ. No factorial is ever formed, so degrees in
 the thousands neither overflow nor underflow before the value does. `lpmv` runs the
-recurrence of Pᵥᵐ itself, as SciPy does. Its value overflows to ±∞ between orders 140 and
-160, where SciPy gives NaN.
+recurrence of Pᵥᵐ itself, as SciPy does, carried under a power of 2 so that a value past the
+`f64` range is ±∞ with its sign, where SciPy gives NaN; that happens from orders of about 140.
+At a negative order the factors of (v − m)!/(v + m)! go into the recurrence's start, so a
+value such as `lpmv(-100, 100.0, 0.0)`, 8.5e-189, keeps its digits where the ratio alone
+underflows.
 
 All eleven are held to their tolerances at the 1,487 cases of `orthogonal_polynomials.txt`.
 
@@ -307,11 +311,15 @@ As SciPy gives:
   recurrence would cancel, it sums the hypergeometric series in (1 − |x|)/2 while n (1 − |x|)/2
   is at most 1. Past that, at a large degree, digits are lost to cancellation, as SciPy's are.
 - `eval_legendre` at x = ±∞ is ±∞ to the power n.
-- Where a Chebyshev or Hermite polynomial passes the `f64` range outside its zeros, it is the
-  infinity with its leading term's sign, where SciPy gives NaN: `eval_chebyu(28, 1.0e80)` is ∞.
+- Where a polynomial passes the `f64` range, outside its zeros or inside them, it is the
+  infinity with its value's sign, where SciPy gives NaN: `eval_chebyu(28, 1.0e80)` and
+  `eval_hermite(300, 0.0)` are ∞.
 - `lpmv` is NaN for |x| above 1. For |m| above v, it is 0 when m is positive and NaN when m is
   negative.
 - `sph_harm_y` is 0 for |m| above n.
+- The `eval_` functions and `sph_harm_y` are NaN for a degree past 1e9, as `lpmv` is. **This
+  differs from SciPy**, which runs its recurrence a step per degree, about a second for each
+  billion, and does not return at the largest `int`.
 
 ## Gauss quadrature
 
