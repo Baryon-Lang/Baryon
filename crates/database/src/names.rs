@@ -17,8 +17,10 @@ use syntax::NodeId;
 /// `Protocol`, the base of a user trait, `Embed`, which embeds a struct in another, and `Dyn`,
 /// reserved for trait objects (roadmap 3.5). `open`, `File`, the type it returns, and `input` are
 /// decision 0036's, and `DataFrame` and `concat`, which stacks frames, are decision 0045's.
-/// `elementwise` is the decorator decision 0073 gives the standard library.
-pub const BUILTINS: [&str; 62] = [
+/// `elementwise` is the decorator decision 0073 gives the standard library, and `property` the
+/// one decision 0083 gives a struct's computed attributes. `Quantity`, a number with a unit of
+/// measure, and `def_unit`, which names a unit, are decision 0078's.
+pub const BUILTINS: [&str; 65] = [
     "f64",
     "f32",
     "i64",
@@ -47,6 +49,7 @@ pub const BUILTINS: [&str; 62] = [
     "bench",
     "layout",
     "elementwise",
+    "property",
     "Callable",
     "print",
     "len",
@@ -81,6 +84,8 @@ pub const BUILTINS: [&str; 62] = [
     "Dyn",
     "DataFrame",
     "concat",
+    "Quantity",
+    "def_unit",
 ];
 
 /// The standard library's modules. Until the standard library is written (roadmap 1.13),
@@ -108,14 +113,15 @@ pub const BUILTINS: [&str; 62] = [
 /// as `scipy.interpolate` is (decision 0069). `time` is roadmap 1.13.19's clocks, named as
 /// Python's `time` is. `optimize` is roadmap 3.20's root finding and optimization, named as
 /// `scipy.optimize` is (decision 0071). `base64` is roadmap 3.29.1's base64 text, named as
-/// Python's `base64` is. `astrobaryon.utils.iers` is roadmap 4.2.2.1's Earth orientation
+/// Python's `base64` is. `erfa` is roadmap 3.31's ERFA astronomy routines, named as `pyerfa`'s
+/// `erfa` is (decision 0039). `astrobaryon.utils.iers` is roadmap 4.2.2.1's Earth orientation
 /// data and `astrobaryon.coordinates` roadmap 4.2.4's celestial coordinates, its offline catalog
 /// lookup first (decision 0080). `AstroBaryon`'s modules keep `AstroPy`'s paths under the
 /// `astrobaryon` package (decision 0039; the chief designer, 2026-12-09), so `astropy.utils.iers`
 /// becomes `astrobaryon.utils.iers`. Their files are `<std>/astrobaryon.utils.iers.byn` and
 /// `<std>/astrobaryon.coordinates.byn`, as `compression.zstd`'s is; the table the first reads,
 /// `iers_finals`, is not a standard module.
-pub const STANDARD_MODULES: [&str; 27] = [
+pub const STANDARD_MODULES: [&str; 28] = [
     "math",
     "random",
     "sys",
@@ -141,6 +147,7 @@ pub const STANDARD_MODULES: [&str; 27] = [
     "lzma",
     "time",
     "base64",
+    "erfa",
     "astrobaryon.utils.iers",
     "astrobaryon.coordinates",
 ];

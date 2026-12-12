@@ -42,7 +42,7 @@ The extension is not on the Visual Studio Marketplace. Each release carries it a
 `baryon-<version>.vsix`.
 
 1. Open the [releases page](https://github.com/Baryon-Lang/Baryon/releases) and download
-   `baryon-0.3.0.vsix` from the release's **Assets** list.
+   `baryon-0.4.0.vsix` from the release's **Assets** list.
 2. In VS Code, open the Extensions view: the icon of four squares in the bar on the left.
 3. Click the `...` at the top right of that view and choose **Install from VSIX...**.
 4. Pick the file you downloaded. A notification says the extension is installed.

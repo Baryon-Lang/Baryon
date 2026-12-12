@@ -274,14 +274,14 @@ def main():
 }
 
 /// What [`mismatched_functions_are_named`] reports.
-const FUNCTION_NOTES: &str = "error: list items must share one type, found `Callable[[f64], f64]` and `Callable[[f64], f64]`
+const FUNCTION_NOTES: &str = "error: list items must share one type, found the functions `sq` and `cube`
   --> main.byn:18:15
    |
 18 |     fs = [sq, cube]
    |               ^^^^ a different type
    = note: `sq` and `cube` are different functions, and which function a value holds must be known when compiling (decision 0026)
 
-error: both branches must have one type, found `Callable[[f64], f64]` and `Callable[[f64], f64]`
+error: both branches must have one type, found the functions `sq` and `cube`
   --> main.byn:19:9
    |
 19 |     g = sq if c else cube

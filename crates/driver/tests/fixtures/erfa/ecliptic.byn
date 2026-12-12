@@ -1,0 +1,36 @@
+"""ERFA's tests of `eceq06`, `eqec06` (roadmap 3.31.2), for `erfa`.
+
+Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
+expected values and tolerances, translated by `generate_tranche_two.py`. A check that fails
+prints a line, as `t_erfa_c.c` does; `main` prints `done` at the end.
+"""
+
+from erfa import ErfaError, eceq06, eqec06
+
+from check import viv, vvd
+
+
+def t_eceq06() -> Raises[None, ErfaError]:
+    date1 = 2456165.5
+    date2 = 0.401182685
+    dl = 5.1
+    db = -0.9
+    dr, dd = eceq06(date1, date2, dl, db)
+    vvd(dr, 5.533459733613627767, 1e-14, "eraEceq06", "dr")
+    vvd(dd, -1.246542932554480576, 1e-14, "eraEceq06", "dd")
+
+
+def t_eqec06() -> Raises[None, ErfaError]:
+    date1 = 1234.5
+    date2 = 2440000.5
+    dr = 1.234
+    dd = 0.987
+    dl, db = eqec06(date1, date2, dr, dd)
+    vvd(dl, 1.342509918994654619, 1e-14, "eraEqec06", "dl")
+    vvd(db, 0.5926215259704608132, 1e-14, "eraEqec06", "db")
+
+
+def main() -> Raises[None, ErfaError]:
+    t_eceq06()
+    t_eqec06()
+    print("done")

@@ -215,6 +215,12 @@ impl<'db> Body<'db> {
             let none = Type::new(self.db, TypeKind::None);
             let read = self.raises_os_error(statement, none);
             self.fallible_at(statement, read, "reading a line of the file can fail with");
+            if let TypeKind::Fallible { errors, .. } = read.kind(self.db) {
+                self.fetch_errors
+                    .entry(statement)
+                    .or_default()
+                    .extend(errors.iter().copied());
+            }
         }
         is_file
     }

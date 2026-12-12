@@ -10,7 +10,7 @@
 
 use crate::{Item, Type};
 use diagnostics::Diagnostic;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use syntax::NodeId;
 
 /// One function body, checked.
@@ -32,6 +32,7 @@ use syntax::NodeId;
 /// body.patterns.insert(Key(node), 1);
 /// assert_eq!(body.pattern(node), Some(1));
 /// assert!(body.promotion(node).is_empty());
+/// assert!(!body.borrows_in_place(node));
 /// assert_eq!(body.expression(node), None);
 /// assert!(body.errors(node).is_empty());
 /// # Ok::<(), source::SourceError>(())
@@ -70,6 +71,16 @@ pub struct TypedBody<'db> {
     /// and the method receives the innermost embedded struct as `self`. A name found on the
     /// struct itself has no entry.
     pub promotions: BTreeMap<Key, Vec<u32>>,
+    /// For each expression where a unit of measure changes what is computed (decision 0078),
+    /// the [`UnitStep`] lowering applies. Everything else about units is erased.
+    pub units: BTreeMap<Key, UnitStep>,
+    /// Each `match` capture, by the `Name` node that binds it, that borrows a part of its
+    /// subject in place rather than holding a value of its own (decision 0032): a part that is
+    /// not a copy type, of a subject that is itself borrowed, such as a read-only parameter, a
+    /// loop variable that borrows its element, or another such capture. The checker decides it
+    /// and refuses moving or changing the capture; lowering reads the decision and names the
+    /// subject's part in place, so the two stages cannot disagree about it.
+    pub borrowing_captures: BTreeSet<Key>,
     /// The errors and warnings found in the body, in source order.
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -85,6 +96,12 @@ impl<'db> TypedBody<'db> {
     #[must_use]
     pub fn local(&self, binding: NodeId) -> Option<Type<'db>> {
         self.locals.get(&Key(binding)).copied()
+    }
+
+    /// The unit step at the expression `node`, if it has one.
+    #[must_use]
+    pub fn unit_step(&self, node: NodeId) -> Option<UnitStep> {
+        self.units.get(&Key(node)).copied()
     }
 
     /// What the `Call` node `node` calls, if the checker could tell.
@@ -111,6 +128,13 @@ impl<'db> TypedBody<'db> {
     #[must_use]
     pub fn promotion(&self, node: NodeId) -> &[u32] {
         self.promotions.get(&Key(node)).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether the capture the `Name` node `node` binds borrows its part of the subject in
+    /// place (see [`borrowing_captures`](Self::borrowing_captures)).
+    #[must_use]
+    pub fn borrows_in_place(&self, node: NodeId) -> bool {
+        self.borrowing_captures.contains(&Key(node))
     }
 }
 
@@ -160,4 +184,19 @@ pub enum Callee<'db> {
     Builtin(String),
     /// A call of a local variable or parameter holding a `Callable`.
     Value,
+}
+
+/// What a unit of measure adds to the compiled program at one expression (decision 0078,
+/// point 5): which expression's value to read, and the factor to multiply it by.
+///
+/// - `q.value` and `q.to(u.km)` with `q` already in kilometres: `inner` is `q`, no factor.
+/// - `q.to(u.m)` with `q` in kilometres: `inner` is `q`, the factor is `1000.0`.
+/// - The `b` of `a + b` with `a` in metres and `b` in kilometres: no `inner`, so the
+///   expression itself is read, and the factor is `1000.0`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, salsa::SalsaValue)]
+pub struct UnitStep {
+    /// The expression whose value is read in place of this one's own; `None` reads this one.
+    pub inner: Option<Key>,
+    /// The bits of the `f64` the value is multiplied by; `None` leaves it as it is.
+    pub factor: Option<u64>,
 }

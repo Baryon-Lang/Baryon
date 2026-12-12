@@ -69,6 +69,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Linear algebra and FFT](linear-algebra.md) | `linalg` and `fft`: solving systems, factoring matrices and Fourier transforms, with NumPy's names, and `LinAlgError` |
 | [Statistics](statistics.md) | The `stats` module: `median`, `quantile`, `percentile`, `average`, `histogram`, `cov` and `corrcoef`, with NumPy's bits |
 | [Special functions](special-functions.md) | The `special` module: SciPy's special functions written in Baryon, how to call them, how accurate they are against mpmath, and a table of the pages below |
+| [Where the special functions are accurate](special-ranges.md) | Each special function's stated range of orders and arguments, and what it gives outside |
 | [Gamma, error and distribution functions](special-gamma-functions.md) | The gamma family, the error functions, incomplete gamma and beta functions, distribution functions |
 | [Bessel, Airy, Kelvin and Struve functions](special-bessel-functions.md) | Bessel functions of whole and real order and of complex argument, Airy, Kelvin and Struve functions |
 | [Hypergeometric and wave functions](special-wave-functions.md) | Hypergeometric, parabolic cylinder, Mathieu and spheroidal wave functions |
@@ -78,6 +79,8 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Interpolation](interpolation.md) | The `interpolate` module: SciPy's `CubicSpline` with its four `bc_type` names, `PchipInterpolator`, `Akima1DInterpolator` and `PPoly`, with their derivatives, antiderivatives and integrals, with SciPy's bits |
 | [FITPACK splines](fitpack-splines.md) | `splrep`, `splev`, `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline`: FITPACK's smoothing splines with SciPy's bits, their methods, the errors and the differences from SciPy |
 | [Grid interpolation](grid-interpolation.md) | `RegularGridInterpolator` and `interpn`: data on a 2-D grid interpolated linearly or by the nearest point, with SciPy's bits, the errors and the differences from SciPy |
+| [Fundamental astronomy](erfa.md) | `erfa`: ERFA's time scales, calendars, Earth rotation, precession, nutation and astrometry, with `pyerfa`'s names and bits, `ErfaError`, and its limits |
+| [More of ERFA](erfa-further-routines.md) | The `erfa` routines the AstroBaryon prototype does not call: gnomonic projections, horizon coordinates and the parallactic angle, Galactic, FK4, FK5 and Hipparcos frames, long-term precession over ±200,000 years, the IAU 1976 and 1980 precession, nutation and sidereal time, the IAU 2000 and 2006 matrices and the abridged nutation 2000B, the CIO locator, sidereal time and celestial-to-terrestrial matrices of IAU 2000 and 2006, star places in one call, light deflection by several bodies, ecliptic coordinates, sexagesimal angles, rounded calendar dates, approximate planet positions, and the remaining vector and pv-vector helpers, with ERFA's names |
 | [Root finding and curve fitting](optimize.md) | The `optimize` module: SciPy's root finders, `root_scalar`, `minimize_scalar`, `minimize` by Nelder-Mead, `curve_fit` and `least_squares`, with SciPy's bits, the errors and the differences from SciPy |
 
 ### Files, data and plots

@@ -108,9 +108,12 @@ impl<'db> Builder<'db> {
         returned
     }
 
-    /// Whether `side` holds a value, as a `bool` operand: read from a `T | None`, `False` for
-    /// `None` and `True` for any other type.
+    /// Whether `side` holds a value, as a `bool` operand: read from a `T | None` or from a union
+    /// with a `None` member, `False` for `None` and `True` for any other type.
     fn presence(&mut self, side: &Side<'db>, node: NodeId) -> Operand<'db> {
+        if let Some(present) = self.union_present(&side.place, side.ty, node) {
+            return present;
+        }
         if self.optional_value(side.ty).is_some() {
             let present = self.temporary(self.boolean_type(), node);
             self.assign(

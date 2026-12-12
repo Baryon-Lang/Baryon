@@ -56,6 +56,11 @@ impl<'db> Body<'db> {
     /// argument as changed and each `Owned` one as moved. Moves come last, as they happen
     /// when the call starts, after every argument is read.
     pub(super) fn pass(&mut self, passed: &[Passed<'db>]) {
+        let nodes: Vec<NodeId> = passed
+            .iter()
+            .flat_map(|argument| self.branches(argument.node))
+            .collect();
+        self.passed_arguments.extend(nodes);
         for (index, first) in passed.iter().enumerate() {
             for second in &passed[index + 1..] {
                 let (claimed, other) = if self.claims(first) {
@@ -74,18 +79,89 @@ impl<'db> Body<'db> {
                             node: other_node,
                             ..*other
                         };
-                        if self.overlap(&claimed, &other) {
+                        if self.overlap(&claimed, &other, None) {
                             break 'pairs;
                         }
                     }
                 }
             }
         }
-        for argument in passed {
+        self.inner_moves_overlap(passed);
+        // A conditional built where it stands moves there (`early_moves`).
+        let early = self.early_moves(passed);
+        for (index, argument) in passed.iter().enumerate() {
             match argument.mode {
-                Mode::InOut => self.change(argument.node),
+                Mode::InOut => {
+                    // A narrowed variable stays narrowed: the exact-type rule
+                    // (`changed_exactly`) lets it through only where the parameter has the
+                    // narrowed type, which cannot hold `None`, so the call cannot store one
+                    // (roadmap 1.9.337).
+                    self.change(argument.node);
+                }
+                Mode::Owned if early.contains(&index) => {}
                 Mode::Owned => self.consume(argument.node, argument.ty),
                 Mode::Borrow => {}
+            }
+        }
+    }
+
+    /// Reports any argument in `passed` that overlaps a place moved inside another one, into
+    /// a list, tuple or dict display, `both(s, [s])`: the display goes where its argument goes,
+    /// and a call that receives it may free what it holds while the other argument still
+    /// refers to it (roadmap 1.9.413).
+    ///
+    /// A display passed as a read-only argument lives to the end of the statement, so what
+    /// it holds outlives every read there: its places are no claim, of this call or of the
+    /// statement, and are taken off `claimed`. They are `read_held` instead, since a change in the
+    /// same statement would replace a value the display still holds (roadmap 1.9.417).
+    fn inner_moves_overlap(&mut self, passed: &[Passed<'db>]) {
+        for (index, argument) in passed.iter().enumerate() {
+            if argument.mode == Mode::Borrow {
+                // What the display holds is still read through it during the call.
+                for node in self.lend(argument.node) {
+                    let read = Passed { node, ..*argument };
+                    self.overlaps_a_claim(passed, index, &read);
+                }
+                continue;
+            }
+            let moved: Vec<NodeId> = (self.inner_moves(argument.node).into_iter())
+                .flat_map(|node| self.branches(node))
+                .collect();
+            for moved in moved {
+                let claimed = Passed {
+                    node: moved,
+                    mode: Mode::Owned,
+                    ty: argument.ty,
+                };
+                let label = format!(
+                    "`{}` is moved into this argument",
+                    self.tree.text(moved, self.text)
+                );
+                'pairs: for (other_index, other) in passed.iter().enumerate() {
+                    if other_index == index {
+                        continue;
+                    }
+                    for node in self.branches(other.node) {
+                        if self.overlap(&claimed, &Passed { node, ..*other }, Some(&label)) {
+                            break 'pairs;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Reports `read`, a place inside the argument at `index` of `passed`, when it overlaps
+    /// another argument that the call changes or moves.
+    fn overlaps_a_claim(&mut self, passed: &[Passed<'db>], index: usize, read: &Passed<'db>) {
+        for (other_index, other) in passed.iter().enumerate() {
+            if other_index == index || !self.claims(other) {
+                continue;
+            }
+            for node in self.branches(other.node) {
+                if self.overlap(&Passed { node, ..*other }, read, None) {
+                    return;
+                }
             }
         }
     }
@@ -114,8 +190,14 @@ impl<'db> Body<'db> {
     }
 
     /// Reports `other` when its place overlaps that of `claimed`, which the call changes or
-    /// moves, and returns whether it did.
-    fn overlap(&mut self, claimed: &Passed<'db>, other: &Passed<'db>) -> bool {
+    /// moves, and returns whether it did. `secondary` labels the claimed place when it is not an
+    /// argument itself.
+    fn overlap(
+        &mut self,
+        claimed: &Passed<'db>,
+        other: &Passed<'db>,
+        secondary: Option<&str>,
+    ) -> bool {
         let (Some((_, steps)), Some((_, other_steps))) =
             (self.place(claimed.node), self.place(other.node))
         else {
@@ -154,7 +236,7 @@ impl<'db> Body<'db> {
                 .with_primary(self.tree.span(other.node), label)
                 .with_secondary(
                     self.tree.span(claimed.node),
-                    format!("`{name}` is passed as `{mode}`"),
+                    secondary.map_or_else(|| format!("`{name}` is passed as `{mode}`"), str::to_owned),
                 )
                 .with_note(if self.moves(other.ty) {
                     format!(
@@ -336,6 +418,19 @@ impl<'db> Body<'db> {
         parameter: &Parameter<'db>,
         found: Type<'db>,
     ) {
+        if found == parameter.ty && matches!(found.kind(self.db), TypeKind::None) {
+            // A variable of type `None` has no storage to change, and the backend stopped on
+            // the call (roadmap 1.9.351). Only where the types match: a `None` given to a
+            // wider parameter, `InOut[Cat | None]`, is the mismatch below, reported once
+            // (1.9.359).
+            self.lowerer.error(
+                argument,
+                "an `InOut` argument of type `None` is not built yet",
+                "type `None`",
+                Some("declare the variable optional, `x: T | None = None`, to change it"),
+            );
+            return;
+        }
         if found == parameter.ty
             || relations::is_unknown(self.db, found)
             || relations::holds_frame(self.db, found)
@@ -349,14 +444,25 @@ impl<'db> Body<'db> {
             self.show(found)
         );
         let label = format!("type `{}`", self.show(found));
-        let hint = (self.tree.kind(argument) == SyntaxKind::Name).then(|| {
-            format!(
-                "the function may give it any `{}`; declare the variable with that type: `{}: {}`",
-                self.show(parameter.ty),
-                self.tree.text(argument, self.text),
+        let name = self.tree.text(argument, self.text);
+        let hint = if self.narrowed_local(argument).is_some() {
+            // The variable has the parameter's type, but a check narrowed it here.
+            Some(format!(
+                "a check narrowed `{name}` to `{}`, and the function may give it any `{}`; \
+                 pass it where it is not narrowed, and check it after the call",
+                self.show(found),
                 self.show(parameter.ty)
-            )
-        });
+            ))
+        } else {
+            (self.tree.kind(argument) == SyntaxKind::Name).then(|| {
+                format!(
+                    "the function may give it any `{}`; declare the variable with that type: \
+                     `{name}: {}`",
+                    self.show(parameter.ty),
+                    self.show(parameter.ty)
+                )
+            })
+        };
         self.lowerer
             .error(argument, &message, &label, hint.as_deref());
     }

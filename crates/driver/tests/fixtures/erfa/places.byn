@@ -1,0 +1,318 @@
+"""ERFA's tests of `apcg13`, `apcs13`, `aper`, `aper13`, `apio13`, `atciq`, `atccq`, `atci13`,
+`atic13`, `atcc13`, `atco13`, `atio13`, `atoc13`, `atoi13` (roadmap 3.31.2), for `erfa`.
+
+Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
+expected values and tolerances, translated by `generate_tranche_two.py`. A check that fails
+prints a line, as `t_erfa_c.c` does; `main` prints `done` at the end.
+"""
+
+from erfa import ErfaError, PV, apcg13, apci13, apcs13, aper, aper13, apio13, atcc13, atccq, atci13
+from erfa import atciq, atco13, atic13, atio13, atoc13, atoi13
+
+from check import viv, vvd
+
+
+def t_apcg13() -> Raises[None, ErfaError]:
+    date1 = 2456165.5
+    date2 = 0.401182685
+    astrom = apcg13(date1, date2)
+    vvd(astrom.pmt, 12.65133794027378508, 1e-11, "eraApcg13", "pmt")
+    vvd(astrom.eb[0], 0.9013108747340644755, 1e-12, "eraApcg13", "eb(1)")
+    vvd(astrom.eb[1], -0.4174026640406119957, 1e-12, "eraApcg13", "eb(2)")
+    vvd(astrom.eb[2], -0.1809822877867817771, 1e-12, "eraApcg13", "eb(3)")
+    vvd(astrom.eh[0], 0.8940025429255499549, 1e-12, "eraApcg13", "eh(1)")
+    vvd(astrom.eh[1], -0.4110930268331896318, 1e-12, "eraApcg13", "eh(2)")
+    vvd(astrom.eh[2], -0.1782189006019749850, 1e-12, "eraApcg13", "eh(3)")
+    vvd(astrom.em, 1.010465295964664178, 1e-12, "eraApcg13", "em")
+    vvd(astrom.v[0], 0.4289638912941341125e-4, 1e-16, "eraApcg13", "v(1)")
+    vvd(astrom.v[1], 0.8115034032405042132e-4, 1e-16, "eraApcg13", "v(2)")
+    vvd(astrom.v[2], 0.3517555135536470279e-4, 1e-16, "eraApcg13", "v(3)")
+    vvd(astrom.bm1, 0.9999999951686013142, 1e-12, "eraApcg13", "bm1")
+    vvd(astrom.bpn[0, 0], 1.0, 0.0, "eraApcg13", "bpn(1,1)")
+    vvd(astrom.bpn[1, 0], 0.0, 0.0, "eraApcg13", "bpn(2,1)")
+    vvd(astrom.bpn[2, 0], 0.0, 0.0, "eraApcg13", "bpn(3,1)")
+    vvd(astrom.bpn[0, 1], 0.0, 0.0, "eraApcg13", "bpn(1,2)")
+    vvd(astrom.bpn[1, 1], 1.0, 0.0, "eraApcg13", "bpn(2,2)")
+    vvd(astrom.bpn[2, 1], 0.0, 0.0, "eraApcg13", "bpn(3,2)")
+    vvd(astrom.bpn[0, 2], 0.0, 0.0, "eraApcg13", "bpn(1,3)")
+    vvd(astrom.bpn[1, 2], 0.0, 0.0, "eraApcg13", "bpn(2,3)")
+    vvd(astrom.bpn[2, 2], 1.0, 0.0, "eraApcg13", "bpn(3,3)")
+
+
+def t_apcs13() -> Raises[None, ErfaError]:
+    pv = PV.zeros()
+    date1 = 2456165.5
+    date2 = 0.401182685
+    pv[0, 0] = -6241497.16
+    pv[0, 1] = 401346.896
+    pv[0, 2] = -1251136.04
+    pv[1, 0] = -29.264597
+    pv[1, 1] = -455.021831
+    pv[1, 2] = 0.0266151194
+    astrom = apcs13(date1, date2, pv)
+    vvd(astrom.pmt, 12.65133794027378508, 1e-11, "eraApcs13", "pmt")
+    vvd(astrom.eb[0], 0.9012691529025250644, 1e-12, "eraApcs13", "eb(1)")
+    vvd(astrom.eb[1], -0.4173999812023194317, 1e-12, "eraApcs13", "eb(2)")
+    vvd(astrom.eb[2], -0.1809906511146429670, 1e-12, "eraApcs13", "eb(3)")
+    vvd(astrom.eh[0], 0.8939939101760130792, 1e-12, "eraApcs13", "eh(1)")
+    vvd(astrom.eh[1], -0.4111053891734021478, 1e-12, "eraApcs13", "eh(2)")
+    vvd(astrom.eh[2], -0.1782336880636997374, 1e-12, "eraApcs13", "eh(3)")
+    vvd(astrom.em, 1.010428384373491095, 1e-12, "eraApcs13", "em")
+    vvd(astrom.v[0], 0.4279877294121697570e-4, 1e-16, "eraApcs13", "v(1)")
+    vvd(astrom.v[1], 0.7963255087052120678e-4, 1e-16, "eraApcs13", "v(2)")
+    vvd(astrom.v[2], 0.3517564013384691531e-4, 1e-16, "eraApcs13", "v(3)")
+    vvd(astrom.bm1, 0.9999999952947980978, 1e-12, "eraApcs13", "bm1")
+    vvd(astrom.bpn[0, 0], 1, 0, "eraApcs13", "bpn(1,1)")
+    vvd(astrom.bpn[1, 0], 0, 0, "eraApcs13", "bpn(2,1)")
+    vvd(astrom.bpn[2, 0], 0, 0, "eraApcs13", "bpn(3,1)")
+    vvd(astrom.bpn[0, 1], 0, 0, "eraApcs13", "bpn(1,2)")
+    vvd(astrom.bpn[1, 1], 1, 0, "eraApcs13", "bpn(2,2)")
+    vvd(astrom.bpn[2, 1], 0, 0, "eraApcs13", "bpn(3,2)")
+    vvd(astrom.bpn[0, 2], 0, 0, "eraApcs13", "bpn(1,3)")
+    vvd(astrom.bpn[1, 2], 0, 0, "eraApcs13", "bpn(2,3)")
+    vvd(astrom.bpn[2, 2], 1, 0, "eraApcs13", "bpn(3,3)")
+
+
+def t_aper() -> Raises[None, ErfaError]:
+    astrom = apcg13(2456165.5, 0.401182685)
+    astrom.along = 1.234
+    theta = 5.678
+    astrom = aper(theta, astrom)
+    vvd(astrom.eral, 6.912000000000000000, 1e-12, "eraAper", "pmt")
+
+
+def t_aper13() -> Raises[None, ErfaError]:
+    astrom = apcg13(2456165.5, 0.401182685)
+    astrom.along = 1.234
+    ut11 = 2456165.5
+    ut12 = 0.401182685
+    astrom = aper13(ut11, ut12, astrom)
+    vvd(astrom.eral, 3.316236661789694933, 1e-12, "eraAper13", "pmt")
+
+
+def t_apio13() -> Raises[None, ErfaError]:
+    utc1 = 2456384.5
+    utc2 = 0.969254051
+    dut1 = 0.1550675
+    elong = -0.527800806
+    phi = -1.2345856
+    hm = 2738.0
+    xp = 2.47230737e-7
+    yp = 1.82640464e-6
+    phpa = 731.0
+    tc = 12.8
+    rh = 0.59
+    wl = 0.55
+    astrom = apio13(utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl)
+    vvd(astrom.along, -0.5278008060295995733, 1e-12, "eraApio13", "along")
+    vvd(astrom.xpl, 0.1133427418130752958e-5, 1e-17, "eraApio13", "xpl")
+    vvd(astrom.ypl, 0.1453347595780646207e-5, 1e-17, "eraApio13", "ypl")
+    vvd(astrom.sphi, -0.9440115679003211329, 1e-12, "eraApio13", "sphi")
+    vvd(astrom.cphi, 0.3299123514971474711, 1e-12, "eraApio13", "cphi")
+    vvd(astrom.diurab, 0.5135843661699913529e-6, 1e-12, "eraApio13", "diurab")
+    vvd(astrom.eral, 2.617608909189664000, 1e-12, "eraApio13", "eral")
+    vvd(astrom.refa, 0.2014187785940396921e-3, 1e-15, "eraApio13", "refa")
+    vvd(astrom.refb, -0.2361408314943696227e-6, 1e-18, "eraApio13", "refb")
+
+
+def t_atciq() -> Raises[None, ErfaError]:
+    date1 = 2456165.5
+    date2 = 0.401182685
+    astrom, eo = apci13(date1, date2)
+    rc = 2.71
+    dc = 0.174
+    pr = 1e-5
+    pd = 5e-6
+    px = 0.1
+    rv = 55.0
+    ri, di = atciq(rc, dc, pr, pd, px, rv, astrom)
+    vvd(ri, 2.710121572968696744, 1e-12, "eraAtciq", "ri")
+    vvd(di, 0.1729371367219539137, 1e-12, "eraAtciq", "di")
+
+
+def t_atccq() -> Raises[None, ErfaError]:
+    date1 = 2456165.5
+    date2 = 0.401182685
+    astrom, eo = apci13(date1, date2)
+    rc = 2.71
+    dc = 0.174
+    pr = 1e-5
+    pd = 5e-6
+    px = 0.1
+    rv = 55.0
+    ra, da = atccq(rc, dc, pr, pd, px, rv, astrom)
+    vvd(ra, 2.710126504531372384, 1e-12, "eraAtccq", "ra")
+    vvd(da, 0.1740632537628350152, 1e-12, "eraAtccq", "da")
+
+
+def t_atci13() -> Raises[None, ErfaError]:
+    rc = 2.71
+    dc = 0.174
+    pr = 1e-5
+    pd = 5e-6
+    px = 0.1
+    rv = 55.0
+    date1 = 2456165.5
+    date2 = 0.401182685
+    ri, di, eo = atci13(rc, dc, pr, pd, px, rv, date1, date2)
+    vvd(ri, 2.710121572968696744, 1e-12, "eraAtci13", "ri")
+    vvd(di, 0.1729371367219539137, 1e-12, "eraAtci13", "di")
+    vvd(eo, -0.002900618712657375647, 1e-14, "eraAtci13", "eo")
+
+
+def t_atic13() -> Raises[None, ErfaError]:
+    ri = 2.710121572969038991
+    di = 0.1729371367218230438
+    date1 = 2456165.5
+    date2 = 0.401182685
+    rc, dc, eo = atic13(ri, di, date1, date2)
+    vvd(rc, 2.710126504531716819, 1e-12, "eraAtic13", "rc")
+    vvd(dc, 0.1740632537627034482, 1e-12, "eraAtic13", "dc")
+    vvd(eo, -0.002900618712657375647, 1e-14, "eraAtic13", "eo")
+
+
+def t_atcc13() -> Raises[None, ErfaError]:
+    rc = 2.71
+    dc = 0.174
+    pr = 1e-5
+    pd = 5e-6
+    px = 0.1
+    rv = 55.0
+    date1 = 2456165.5
+    date2 = 0.401182685
+    ra, da = atcc13(rc, dc, pr, pd, px, rv, date1, date2)
+    vvd(ra, 2.710126504531372384, 1e-12, "eraAtcc13", "ra")
+    vvd(da, 0.1740632537628350152, 1e-12, "eraAtcc13", "da")
+
+
+def t_atco13() -> Raises[None, ErfaError]:
+    rc = 2.71
+    dc = 0.174
+    pr = 1e-5
+    pd = 5e-6
+    px = 0.1
+    rv = 55.0
+    utc1 = 2456384.5
+    utc2 = 0.969254051
+    dut1 = 0.1550675
+    elong = -0.527800806
+    phi = -1.2345856
+    hm = 2738.0
+    xp = 2.47230737e-7
+    yp = 1.82640464e-6
+    phpa = 731.0
+    tc = 12.8
+    rh = 0.59
+    wl = 0.55
+    aob, zob, hob, dob, rob, eo = atco13(
+        rc, dc, pr, pd, px, rv, utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl
+    )
+    vvd(aob, 0.9251774485485515207e-1, 1e-12, "eraAtco13", "aob")
+    vvd(zob, 1.407661405256499357, 1e-12, "eraAtco13", "zob")
+    vvd(hob, -0.9265154431529724692e-1, 1e-12, "eraAtco13", "hob")
+    vvd(dob, 0.1716626560072526200, 1e-12, "eraAtco13", "dob")
+    vvd(rob, 2.710260453504961012, 1e-12, "eraAtco13", "rob")
+    vvd(eo, -0.003020548354802412839, 1e-14, "eraAtco13", "eo")
+
+
+def t_atio13() -> Raises[None, ErfaError]:
+    ri = 2.710121572969038991
+    di = 0.1729371367218230438
+    utc1 = 2456384.5
+    utc2 = 0.969254051
+    dut1 = 0.1550675
+    elong = -0.527800806
+    phi = -1.2345856
+    hm = 2738.0
+    xp = 2.47230737e-7
+    yp = 1.82640464e-6
+    phpa = 731.0
+    tc = 12.8
+    rh = 0.59
+    wl = 0.55
+    aob, zob, hob, dob, rob = atio13(
+        ri, di, utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl
+    )
+    vvd(aob, 0.9233952224895122499e-1, 1e-12, "eraAtio13", "aob")
+    vvd(zob, 1.407758704513549991, 1e-12, "eraAtio13", "zob")
+    vvd(hob, -0.9247619879881698140e-1, 1e-12, "eraAtio13", "hob")
+    vvd(dob, 0.1717653435756234676, 1e-12, "eraAtio13", "dob")
+    vvd(rob, 2.710085107988480746, 1e-12, "eraAtio13", "rob")
+
+
+def t_atoc13() -> Raises[None, ErfaError]:
+    utc1 = 2456384.5
+    utc2 = 0.969254051
+    dut1 = 0.1550675
+    elong = -0.527800806
+    phi = -1.2345856
+    hm = 2738.0
+    xp = 2.47230737e-7
+    yp = 1.82640464e-6
+    phpa = 731.0
+    tc = 12.8
+    rh = 0.59
+    wl = 0.55
+    ob1 = 2.710085107986886201
+    ob2 = 0.1717653435758265198
+    rc, dc = atoc13("R", ob1, ob2, utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl)
+    vvd(rc, 2.709956744659136129, 1e-12, "eraAtoc13", "R/rc")
+    vvd(dc, 0.1741696500898471362, 1e-12, "eraAtoc13", "R/dc")
+    ob1 = -0.09247619879782006106
+    ob2 = 0.1717653435758265198
+    rc, dc = atoc13("H", ob1, ob2, utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl)
+    vvd(rc, 2.709956744659734086, 1e-12, "eraAtoc13", "H/rc")
+    vvd(dc, 0.1741696500898471362, 1e-12, "eraAtoc13", "H/dc")
+    ob1 = 0.09233952224794989993
+    ob2 = 1.407758704513722461
+    rc, dc = atoc13("A", ob1, ob2, utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl)
+    vvd(rc, 2.709956744659734086, 1e-12, "eraAtoc13", "A/rc")
+    vvd(dc, 0.1741696500898471366, 1e-12, "eraAtoc13", "A/dc")
+
+
+def t_atoi13() -> Raises[None, ErfaError]:
+    utc1 = 2456384.5
+    utc2 = 0.969254051
+    dut1 = 0.1550675
+    elong = -0.527800806
+    phi = -1.2345856
+    hm = 2738.0
+    xp = 2.47230737e-7
+    yp = 1.82640464e-6
+    phpa = 731.0
+    tc = 12.8
+    rh = 0.59
+    wl = 0.55
+    ob1 = 2.710085107986886201
+    ob2 = 0.1717653435758265198
+    ri, di = atoi13("R", ob1, ob2, utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl)
+    vvd(ri, 2.710121574447540810, 1e-12, "eraAtoi13", "R/ri")
+    vvd(di, 0.1729371839116608778, 1e-12, "eraAtoi13", "R/di")
+    ob1 = -0.09247619879782006106
+    ob2 = 0.1717653435758265198
+    ri, di = atoi13("H", ob1, ob2, utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl)
+    vvd(ri, 2.710121574448138676, 1e-12, "eraAtoi13", "H/ri")
+    vvd(di, 0.1729371839116608778, 1e-12, "eraAtoi13", "H/di")
+    ob1 = 0.09233952224794989993
+    ob2 = 1.407758704513722461
+    ri, di = atoi13("A", ob1, ob2, utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl)
+    vvd(ri, 2.710121574448138676, 1e-12, "eraAtoi13", "A/ri")
+    vvd(di, 0.1729371839116608781, 1e-12, "eraAtoi13", "A/di")
+
+
+def main() -> Raises[None, ErfaError]:
+    t_apcg13()
+    t_apcs13()
+    t_aper()
+    t_aper13()
+    t_apio13()
+    t_atciq()
+    t_atccq()
+    t_atci13()
+    t_atic13()
+    t_atcc13()
+    t_atco13()
+    t_atio13()
+    t_atoc13()
+    t_atoi13()
+    print("done")

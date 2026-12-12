@@ -1,0 +1,188 @@
+"""ERFA's Earth rotation routines, IAU 2006/2000A (roadmap 3.31.1): the Earth rotation angle,
+sidereal times, the CIO locator `s`, the celestial-to-intermediate matrix and the polar motion
+matrix, which together take the GCRS to the ITRS.
+
+The CIO-based chain is: `c2i06a` (GCRS to CIRS, from the CIP coordinates X, Y and the CIO
+locator s), then a rotation by the Earth rotation angle `era00` (CIRS to TIRS), then the polar
+motion matrix `pom00` (TIRS to ITRS); `c2tcio` combines them. Sidereal time, `gst06a`, is the
+same rotation measured from the equinox: the ERA minus the equation of the origins, `eors`.
+UT1 dates give the rotation and TT dates the precession and nutation. Angles are in radians.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+
+Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+The full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan, atan2, cos, fmod, sin, sqrt
+
+from erfa_arguments import fad03, fae03, faf03, fal03, falp03, faom03, fapa03, fave03
+from erfa_common import D2PI, DAS2R, DJ00, DJC, Mat3, numbers
+from erfa_precession import pnm06a
+from erfa_vector import anp, ir, rx, rxr, ry, rz
+
+_Arguments = Fixed[f64, (8,)]  # l, l', F, D, Ω, the longitudes of Venus and Earth, p_A
+
+
+def era00(dj1: f64, dj2: f64) -> f64:
+    """The Earth rotation angle, IAU 2000, as `eraEra00`: θ = 2π (0.7790572732640 +
+    1.00273781191135448 T_u) at the UT1 date `dj1 + dj2`, from 0 to 2π. The whole days of the
+    two parts are dropped before the fractions are added, so a date keeps its precision.
+
+    ```python
+    from erfa import era00
+
+    print(era00(2400000.5, 54388.0))  # 0.4022837240028158
+    ```
+    """
+    d1 = dj1 if dj1 < dj2 else dj2
+    d2 = dj2 if dj1 < dj2 else dj1
+    t = d1 + (d2 - DJ00)
+    f = fmod(d1, 1.0) + fmod(d2, 1.0)
+    return anp(D2PI * (f + 0.7790572732640 + 0.00273781191135448 * t))
+
+
+def gmst06(uta: f64, utb: f64, tta: f64, ttb: f64) -> f64:
+    """Greenwich mean sidereal time, consistent with IAU 2006 precession, as `eraGmst06`, from
+    the UT1 date `uta + utb` and the TT date `tta + ttb`, from 0 to 2π."""
+    t = ((tta - DJ00) + ttb) / DJC
+    polynomial = 0.014506 + (
+        4612.156534
+        + (1.3915817 + (-0.00000044 + (-0.000029956 + (-0.0000000368) * t) * t) * t) * t
+    ) * t
+    return anp(era00(uta, utb) + polynomial * DAS2R)
+
+
+def bpn2xy(rbpn: Mat3) -> tuple[f64, f64]:
+    """The CIP's X and Y coordinates in the GCRS, from a bias-precession-nutation matrix, as
+    `eraBpn2xy`: its bottom row's first two elements."""
+    return (rbpn[2, 0], rbpn[2, 1])
+
+
+def eors(rnpb: Mat3, s: f64) -> f64:
+    """The equation of the origins, from a bias-precession-nutation matrix and the CIO locator
+    `s`, as `eraEors`: ERA − GST, the angle from the equinox to the CIO."""
+    x = rnpb[2, 0]
+    ax = x / (1.0 + rnpb[2, 2])
+    xs = 1.0 - ax * x
+    ys = -ax * rnpb[2, 1]
+    zs = -x
+    p = rnpb[0, 0] * xs + rnpb[0, 1] * ys + rnpb[0, 2] * zs
+    q = rnpb[1, 0] * xs + rnpb[1, 1] * ys + rnpb[1, 2] * zs
+    return s - atan2(q, p) if p != 0.0 or q != 0.0 else s
+
+
+def gst06(uta: f64, utb: f64, tta: f64, ttb: f64, rnpb: Mat3) -> f64:
+    """Greenwich apparent sidereal time, IAU 2006, from a given bias-precession-nutation matrix,
+    as `eraGst06`: the Earth rotation angle minus the equation of the origins, 0 to 2π."""
+    x, y = bpn2xy(rnpb)
+    s = s06(tta, ttb, x, y)
+    return anp(era00(uta, utb) - eors(rnpb, s))
+
+
+def gst06a(uta: f64, utb: f64, tta: f64, ttb: f64) -> f64:
+    """Greenwich apparent sidereal time, IAU 2006/2000A, as `eraGst06a`, from the UT1 date
+    `uta + utb` and the TT date `tta + ttb`, from 0 to 2π."""
+    return gst06(uta, utb, tta, ttb, pnm06a(tta, ttb))
+
+
+def s06(date1: f64, date2: f64, x: f64, y: f64) -> f64:
+    """The CIO locator s, IAU 2006/2000A, as `eraS06`, given the CIP's X and Y at the TT date
+    `date1 + date2`: the series for s + XY/2 of the IERS Conventions 2003, minus XY/2."""
+    t = ((date1 - DJ00) + date2) / DJC
+    arguments = _Arguments(
+        fal03(t), falp03(t), faf03(t), fad03(t), faom03(t), fave03(t), fae03(t), fapa03(t)
+    )
+    table = _series()
+    w0 = _sum(table, arguments, 32, 0, 94.00e-6)
+    w1 = _sum(table, arguments, 35, 33, 3808.65e-6)
+    w2 = _sum(table, arguments, 60, 36, -122.68e-6)
+    w3 = _sum(table, arguments, 64, 61, -72574.11e-6)
+    w4 = _sum(table, arguments, 65, 65, 27.98e-6)
+    w5 = 15.62e-6
+    return (w0 + (w1 + (w2 + (w3 + (w4 + w5 * t) * t) * t) * t) * t) * DAS2R - x * y / 2.0
+
+
+def _sum(table: Array[f64, 1], arguments: _Arguments, first: int, last: int, start: f64) -> f64:
+    """`start` plus the terms of `table` from row `first` down to row `last`, each the sine and
+    cosine coefficients times the sine and cosine of the arguments' combination."""
+    total = start
+    i = first
+    while i >= last:
+        a = 0.0
+        for j in range(8):
+            a += table[10 * i + j] * arguments[j]
+        total += table[10 * i + 8] * sin(a) + table[10 * i + 9] * cos(a)
+        i -= 1
+    return total
+
+
+def c2ixys(x: f64, y: f64, s: f64) -> Mat3:
+    """The celestial-to-intermediate matrix, GCRS to CIRS, from the CIP's X and Y and the CIO
+    locator s, as `eraC2ixys`."""
+    r2 = x * x + y * y
+    e = atan2(y, x) if r2 > 0.0 else 0.0
+    d = atan(sqrt(r2 / (1.0 - r2)))
+    return rz(-(e + s), ry(d, rz(e, ir())))
+
+
+def c2i06a(date1: f64, date2: f64) -> Mat3:
+    """The celestial-to-intermediate matrix, GCRS to CIRS, IAU 2006/2000A, at the TT date
+    `date1 + date2`, as `eraC2i06a`."""
+    rbpn = pnm06a(date1, date2)
+    x, y = bpn2xy(rbpn)
+    return c2ixys(x, y, s06(date1, date2, x, y))
+
+
+def sp00(date1: f64, date2: f64) -> f64:
+    """The TIO locator s', as `eraSp00`: −47 microarcseconds a century since J2000.0."""
+    t = ((date1 - DJ00) + date2) / DJC
+    return -47e-6 * t * DAS2R
+
+
+def pom00(xp: f64, yp: f64, sp: f64) -> Mat3:
+    """The polar motion matrix, TIRS to ITRS, from the pole coordinates `xp` and `yp` and the
+    TIO locator `sp`, as `eraPom00`."""
+    return rx(-yp, ry(-xp, rz(sp, ir())))
+
+
+def c2tcio(rc2i: Mat3, era: f64, rpom: Mat3) -> Mat3:
+    """The celestial-to-terrestrial matrix, GCRS to ITRS, from the celestial-to-intermediate
+    matrix, the Earth rotation angle and the polar motion matrix, as `eraC2tcio`."""
+    return rxr(rpom, rz(era, rc2i))
+
+
+def _series() -> Array[f64, 1]:
+    """The 66 terms of `s06`'s series for s + XY/2, in ERFA's order, ten numbers a term: rows 0
+    to 32 multiply t⁰, 33 to 35 t¹, 36 to 60 t², 61 to 64 t³ and 65 t⁴. Each row holds the
+    multiples of l, l', F, D, Ω, the longitudes of Venus and Earth and p_A, then the sine and
+    cosine coefficients in arcseconds."""
+    return numbers(
+        """\
+0 0 0 0 1 0 0 0 -2640.73e-6 0.39e-6 0 0 0 0 2 0 0 0 -63.53e-6 0.02e-6 0 0 2 -2 3 0 0 0 -11.75e-6
+-0.01e-6 0 0 2 -2 1 0 0 0 -11.21e-6 -0.01e-6 0 0 2 -2 2 0 0 0 4.57e-6 0.00e-6 0 0 2 0 3 0 0 0
+-2.02e-6 0.00e-6 0 0 2 0 1 0 0 0 -1.98e-6 0.00e-6 0 0 0 0 3 0 0 0 1.72e-6 0.00e-6 0 1 0 0 1 0 0
+0 1.41e-6 0.01e-6 0 1 0 0 -1 0 0 0 1.26e-6 0.01e-6 1 0 0 0 -1 0 0 0 0.63e-6 0.00e-6 1 0 0 0 1 0
+0 0 0.63e-6 0.00e-6 0 1 2 -2 3 0 0 0 -0.46e-6 0.00e-6 0 1 2 -2 1 0 0 0 -0.45e-6 0.00e-6 0 0 4 -4
+4 0 0 0 -0.36e-6 0.00e-6 0 0 1 -1 1 -8 12 0 0.24e-6 0.12e-6 0 0 2 0 0 0 0 0 -0.32e-6 0.00e-6 0 0
+2 0 2 0 0 0 -0.28e-6 0.00e-6 1 0 2 0 3 0 0 0 -0.27e-6 0.00e-6 1 0 2 0 1 0 0 0 -0.26e-6 0.00e-6 0
+0 2 -2 0 0 0 0 0.21e-6 0.00e-6 0 1 -2 2 -3 0 0 0 -0.19e-6 0.00e-6 0 1 -2 2 -1 0 0 0 -0.18e-6
+0.00e-6 0 0 0 0 0 8 -13 -1 0.10e-6 -0.05e-6 0 0 0 2 0 0 0 0 -0.15e-6 0.00e-6 2 0 -2 0 -1 0 0 0
+0.14e-6 0.00e-6 0 1 2 -2 2 0 0 0 0.14e-6 0.00e-6 1 0 0 -2 1 0 0 0 -0.14e-6 0.00e-6 1 0 0 -2 -1 0
+0 0 -0.14e-6 0.00e-6 0 0 4 -2 4 0 0 0 -0.13e-6 0.00e-6 0 0 2 -2 4 0 0 0 0.11e-6 0.00e-6 1 0 -2 0
+-3 0 0 0 -0.11e-6 0.00e-6 1 0 -2 0 -1 0 0 0 -0.11e-6 0.00e-6 0 0 0 0 2 0 0 0 -0.07e-6 3.57e-6 0
+0 0 0 1 0 0 0 1.73e-6 -0.03e-6 0 0 2 -2 3 0 0 0 0.00e-6 0.48e-6 0 0 0 0 1 0 0 0 743.52e-6
+-0.17e-6 0 0 2 -2 2 0 0 0 56.91e-6 0.06e-6 0 0 2 0 2 0 0 0 9.84e-6 -0.01e-6 0 0 0 0 2 0 0 0
+-8.85e-6 0.01e-6 0 1 0 0 0 0 0 0 -6.38e-6 -0.05e-6 1 0 0 0 0 0 0 0 -3.07e-6 0.00e-6 0 1 2 -2 2 0
+0 0 2.23e-6 0.00e-6 0 0 2 0 1 0 0 0 1.67e-6 0.00e-6 1 0 2 0 2 0 0 0 1.30e-6 0.00e-6 0 1 -2 2 -2
+0 0 0 0.93e-6 0.00e-6 1 0 0 -2 0 0 0 0 0.68e-6 0.00e-6 0 0 2 -2 1 0 0 0 -0.55e-6 0.00e-6 1 0 -2
+0 -2 0 0 0 0.53e-6 0.00e-6 0 0 0 2 0 0 0 0 -0.27e-6 0.00e-6 1 0 0 0 1 0 0 0 -0.27e-6 0.00e-6 1 0
+-2 -2 -2 0 0 0 -0.26e-6 0.00e-6 1 0 0 0 -1 0 0 0 -0.25e-6 0.00e-6 1 0 2 0 1 0 0 0 0.22e-6
+0.00e-6 2 0 0 -2 0 0 0 0 -0.21e-6 0.00e-6 2 0 -2 0 -1 0 0 0 0.20e-6 0.00e-6 0 0 2 2 2 0 0 0
+0.17e-6 0.00e-6 2 0 2 0 2 0 0 0 0.13e-6 0.00e-6 2 0 0 0 0 0 0 0 -0.13e-6 0.00e-6 1 0 2 -2 2 0 0
+0 -0.12e-6 0.00e-6 0 0 2 0 0 0 0 0 -0.11e-6 0.00e-6 0 0 0 0 1 0 0 0 0.30e-6 -23.42e-6 0 0 2 -2 2
+0 0 0 -0.03e-6 -1.46e-6 0 0 2 0 2 0 0 0 -0.01e-6 -0.25e-6 0 0 0 0 2 0 0 0 0.00e-6 0.23e-6 0 0 0
+0 1 0 0 0 -0.26e-6 -0.01e-6
+""",
+        660,
+    )

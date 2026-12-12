@@ -1,0 +1,245 @@
+"""Reading and writing a two-part date as JD, MJD, ISO and ISOT, for AstroBaryon's `Time`
+(roadmap 4.2.2.2): AstroPy 8's `TimeJD`, `TimeMJD`, `TimeISO` and `TimeISOT`, step for step.
+
+A date in a time scale is two `f64`s, `jd1 + jd2`, as `day_frac` splits them. JD and MJD read one
+or two numbers and give their sum; ISO text, such as `2024-02-29 06:30:15.123`, goes through
+`erfa`'s calendar routines, so a UTC leap second, `23:59:60`, reads and prints as AstroPy's does.
+
+ISO text is read as AstroPy reads it: first by its fast parser, which wants every field at its
+fixed width, then, if that fails, by its slower one, which takes `2001-9-2` and a trailing `Z`.
+The two add the fraction of a second differently, the fast one digit by digit and the slow one
+through `float`, and so does this file.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from erfa import DJM0, ErfaError, d2dtf, dtf2d
+from astrobaryon_time_arithmetic import day_frac
+
+
+def from_jd(val1: f64, val2: f64) -> tuple[f64, f64]:
+    """The two-part date of the Julian date `val1 + val2`, as AstroPy's `TimeJD`."""
+    return day_frac(val1, val2)
+
+
+def from_mjd(val1: f64, val2: f64) -> tuple[f64, f64]:
+    """The two-part date of the modified Julian date `val1 + val2`, as AstroPy's `TimeMJD`."""
+    jd1, jd2 = day_frac(val1, val2)
+    jd1 += DJM0
+    return day_frac(jd1, jd2)
+
+
+def to_jd(jd1: f64, jd2: f64) -> f64:
+    """The Julian date of a two-part date, as AstroPy's `Time.jd`."""
+    return jd1 + jd2
+
+
+def to_mjd(jd1: f64, jd2: f64) -> f64:
+    """The modified Julian date of a two-part date, as AstroPy's `Time.mjd`."""
+    return (jd1 - DJM0) + jd2
+
+
+def _digits(data: Array[u8, 1], first: int, last: int) -> int:
+    """The whole number written in `data[first]` to `data[last]`, or −1 if a byte there is not
+    a digit."""
+    value = 0
+    index = first
+    while index <= last:
+        byte = int(data[index])
+        if byte < 48 or byte > 57:
+            return -1
+        value = value * 10 + (byte - 48)
+        index += 1
+    return value
+
+
+class Fields(Struct, Copy):
+    """A date and time of day as ISO text gives them, before `erfa` turns them into a date."""
+
+    # The year, month and day of the month.
+    year: int
+    month: int
+    day: int
+    # The hour, the minute and the second, with its fraction.
+    hour: int
+    minute: int
+    second: f64
+    # Whether the text was read; the rest is meaningless when it is false.
+    ok: bool
+
+
+def _failed() -> Fields:
+    """The `Fields` of text that could not be read."""
+    return Fields(0, 0, 0, 0, 0, 0.0, False)
+
+
+def _fast(text: str, separator: int) -> Fields:
+    """AstroPy's fast ISO parser: `YYYY-MM-DD`, then optionally `<separator>hh:mm`, `:ss` and
+    `.fff...`, every field at its fixed place. The fraction is added digit by digit, 0.1, 0.01
+    and so on, as AstroPy's C code adds it."""
+    data = text.encode()
+    size = len(data)
+    if size != 10 and size != 16 and size < 19:
+        return _failed()
+    if int(data[4]) != 45 or int(data[7]) != 45:
+        return _failed()
+    year = _digits(data, 0, 3)
+    month = _digits(data, 5, 6)
+    day = _digits(data, 8, 9)
+    if year < 0 or month < 0 or day < 0:
+        return _failed()
+    if size == 10:
+        return Fields(year, month, day, 0, 0, 0.0, True)
+    if int(data[10]) != separator or int(data[13]) != 58:
+        return _failed()
+    hour = _digits(data, 11, 12)
+    minute = _digits(data, 14, 15)
+    if hour < 0 or minute < 0:
+        return _failed()
+    if size == 16:
+        return Fields(year, month, day, hour, minute, 0.0, True)
+    if int(data[16]) != 58:
+        return _failed()
+    whole = _digits(data, 17, 18)
+    if whole < 0:
+        return _failed()
+    fraction = 0.0
+    if size > 19:
+        if int(data[19]) != 46:
+            return _failed()
+        weight = 0.1
+        index = 20
+        while index < size:
+            digit = int(data[index]) - 48
+            if digit < 0 or digit > 9:
+                return _failed()
+            fraction += float(digit) * weight
+            weight /= 10.0
+            index += 1
+    return Fields(year, month, day, hour, minute, float(whole) + fraction, True)
+
+
+def _number(text: str, widest: int) -> int:
+    """A field of AstroPy's pattern: one to `widest` digits, four for a year, else −1."""
+    size = len(text)
+    if size < 1 or size > widest or (widest == 4 and size != 4):
+        return -1
+    return _digits(text.encode(), 0, size - 1)
+
+
+def _slow(text: str, separator: str, fraction: f64, has_fraction: bool) -> Fields:
+    """AstroPy's Python ISO parser, for text the fast one refuses, with any fraction of a second
+    already cut off: `text` must match `YYYY-M-D<separator>h:m:s`, `YYYY-M-D<separator>h:m` or
+    `YYYY-M-D`, where every field after the year has one or two digits; a fraction needs the
+    seconds. Ranges are left to `erfa`, as in AstroPy."""
+    parts = text.split(separator)
+    if len(parts) > 2:
+        return _failed()
+    date = parts[0].split("-")
+    if len(date) != 3:
+        return _failed()
+    year = _number(date[0], 4)
+    month = _number(date[1], 2)
+    day = _number(date[2], 2)
+    if year < 0 or month < 0 or day < 0:
+        return _failed()
+    if len(parts) == 1:
+        if has_fraction:
+            return _failed()
+        return Fields(year, month, day, 0, 0, 0.0, True)
+    clock = parts[1].split(":")
+    if len(clock) < 2 or len(clock) > 3:
+        return _failed()
+    hour = _number(clock[0], 2)
+    minute = _number(clock[1], 2)
+    if hour < 0 or minute < 0:
+        return _failed()
+    if len(clock) == 2:
+        if has_fraction:
+            return _failed()
+        return Fields(year, month, day, hour, minute, 0.0, True)
+    second = _number(clock[2], 2)
+    if second < 0:
+        return _failed()
+    return Fields(year, month, day, hour, minute, float(second) + fraction, True)
+
+
+def _date(fields: Fields, scale: str) -> Raises[tuple[f64, f64], ErfaError]:
+    """`erfa`'s date of `fields` in `scale`, split by `day_frac`; raises `ErfaError` for fields
+    `erfa` refuses, such as a 13th month."""
+    d1, d2 = dtf2d(
+        scale.upper(), fields.year, fields.month, fields.day, fields.hour, fields.minute,
+        fields.second,
+    )
+    return day_frac(d1, d2)
+
+
+def _last_dot(text: str) -> int:
+    """Where the last `.` of `text` is, or −1."""
+    data = text.encode()
+    index = len(data) - 1
+    while index >= 0 and int(data[index]) != 46:
+        index -= 1
+    return index
+
+
+def _refused(name: str, kind: str, message: str) -> ValueError:
+    """AstroPy's error for text a string format cannot read, with the inner error's kind."""
+    return ValueError(f"Input values did not match the format class {name}:\n{kind}: {message}")
+
+
+def from_iso(text: str, scale: str, isot: bool) -> Raises[tuple[f64, f64], ValueError]:
+    """The two-part date of ISO text in `scale`, with a space between the date and the time,
+    or with a `T` if `isot`, as AstroPy's `TimeISO` and `TimeISOT` read it. A trailing `Z`
+    needs the UTC scale. Raises `ValueError` with AstroPy's message for text in neither form,
+    or for a date `erfa` refuses."""
+    name = "isot" if isot else "iso"
+    fast = _fast(text, 84 if isot else 32)
+    if fast.ok:
+        try:
+            return _date(fast, scale)
+        except ErfaError:
+            pass
+    plain = text.copy()
+    if plain.endswith("Z"):
+        if scale != "utc":
+            message = "Time input terminating in 'Z' must have scale='UTC'"
+            raise _refused(name, "ValueError", message)
+        plain = plain[: len(plain) - 1]
+    fraction = 0.0
+    has_fraction = False
+    last = _last_dot(plain)
+    if last >= 0:
+        try:
+            fraction = float(plain[last:])
+        except ValueError as error:
+            raise _refused(name, "ValueError", error.message)
+        plain = plain[:last]
+        has_fraction = True
+    slow = _slow(plain, "T" if isot else " ", fraction, has_fraction)
+    if not slow.ok:
+        raise _refused(name, "ValueError", f"Time {plain} does not match {name} format")
+    try:
+        return _date(slow, scale)
+    except ErfaError as error:
+        raise _refused(name, "ErfaError", error.message)
+
+
+def to_iso(jd1: f64, jd2: f64, scale: str, precision: int, isot: bool) -> str:
+    """ISO text of a two-part date in `scale`, as AstroPy's `Time.iso` and `Time.isot`, with
+    `precision` digits of the second, 0 to 9. A date `erfa` cannot write, before −4799 or
+    after a year past `f64`'s whole days, gives `"?"`; AstroPy raises there."""
+    try:
+        iy, im, iday, hmsf = d2dtf(scale.upper(), precision, jd1, jd2)
+    except ErfaError:
+        return "?"
+    hour, minute, second, fraction = hmsf
+    middle = "T" if isot else " "
+    text = f"{iy:d}-{im:02d}-{iday:02d}{middle}{hour:02d}:{minute:02d}:{second:02d}"
+    if precision > 0:
+        digits = f"{fraction:d}"
+        while len(digits) < precision:
+            digits = "0" + digits
+        text = text + "." + digits
+    return text

@@ -28,10 +28,38 @@ use mir::{
     BinaryOperator, Builtin, Callee, Constant, ElementCall, Elementwise, MathFunction, Operand,
     UnaryOperator,
 };
-use syntax::{NodeId, SyntaxKind};
+use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Declaration, Integer, Item, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
+    /// Whether the unary operation `node` on an array works element by element: `-a`, `~a` and
+    /// `+a`.
+    pub(crate) fn is_array_unary(&self, node: NodeId) -> bool {
+        matches!(
+            self.tree.node(node).operator(),
+            Operator::Negate | Operator::Invert | Operator::Plus
+        )
+    }
+
+    /// The element-by-element tree of the unary operation `node` on an array of `element`s.
+    /// `-a` negates each element; `~mask` is `not` of each `bool`, and of integers it flips every
+    /// bit; `+a` is `a` itself, as in `NumPy`. Before, `+a` had no tree of its own and lowering
+    /// recursed on it until the compiler's stack overflowed (roadmap 1.9.447).
+    pub(crate) fn unary_tree(
+        &mut self,
+        node: NodeId,
+        element: Type<'db>,
+    ) -> Option<Elementwise<'db>> {
+        let value = self.tree_of(self.tree.child(node, Role::Value)?, element)?;
+        let operator = match self.tree.node(node).operator() {
+            Operator::Plus => return Some(value),
+            Operator::Invert if element == self.boolean_type() => UnaryOperator::Not,
+            Operator::Invert => UnaryOperator::BitNot,
+            _ => UnaryOperator::Negate,
+        };
+        Some(Elementwise::Unary(operator, Box::new(value)))
+    }
+
     /// Whether `node` is a call applied to arrays element by element: a `math` function, `abs`
     /// or an `@elementwise` library function.
     pub(crate) fn is_element_call(&self, node: NodeId) -> bool {

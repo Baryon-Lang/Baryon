@@ -1,0 +1,194 @@
+"""Sidereal time and the equation of the equinoxes of IAU 2000 and 2006 for `erfa` (roadmap
+3.31.2), ported from ERFA 2.0.1: the complementary terms `eect00`, the equation of the
+equinoxes `ee00`, `ee00a`, `ee00b` and `ee06a`, and the Greenwich mean and apparent sidereal
+times `gmst00`, `gst00a` and `gst00b`. The IAU 2006 sidereal times `gmst06`, `gst06` and
+`gst06a` are in tranche 1 (row 3.31.1).
+
+Sidereal time is the Earth's rotation measured from the equinox: the Earth rotation angle plus
+the precession accumulated since J2000.0 (mean sidereal time), plus the equation of the
+equinoxes, the nutation's shift of the equinox (apparent sidereal time). Since 2003 the IAU
+defines it from the Earth rotation angle, so these routines take a UT1 date for the rotation
+and a TT date for the precession and nutation.
+
+Angles are in radians. The arithmetic is ERFA's, line for line, and ERFA's own test values
+check it (`crates/driver/tests/build/erfa_tranche_two.rs`).
+
+ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
+IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
+`THIRD-PARTY-NOTICES.md`.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+"""
+
+from math import cos
+from erfa_cio import fundamental_arguments, fundamental_series
+from erfa_common import DAS2R, DJ00, DJC, numbers
+from erfa_iau2000 import nut00b, pr00
+from erfa_nutation import nut00a
+from erfa_precession import obl80
+from erfa_rotation import era00, gmst06, gst06a
+from erfa_vector import anp, anpm
+
+
+def _complementary() -> Array[f64, 1]:
+    """The 34 terms of `eect00`'s series in ERFA's order, ten numbers a term: rows 0 to 32
+    multiply t⁰ and row 33 t¹. Each row holds the multiples of l, l′, F, D, Ω, the longitudes
+    of Venus and Earth and p_A, then the sine and cosine coefficients in arcseconds."""
+    return numbers(
+        """\
+0 0 0 0 1 0 0 0 2640.96e-6 -0.39e-6 0 0 0 0 2 0 0 0 63.52e-6 -0.02e-6 0 0 2 -2 3 0 0 0 11.75e-6
+0.01e-6 0 0 2 -2 1 0 0 0 11.21e-6 0.01e-6 0 0 2 -2 2 0 0 0 -4.55e-6 0.00e-6 0 0 2 0 3 0 0 0 2.02e-6
+0.00e-6 0 0 2 0 1 0 0 0 1.98e-6 0.00e-6 0 0 0 0 3 0 0 0 -1.72e-6 0.00e-6 0 1 0 0 1 0 0 0 -1.41e-6
+-0.01e-6 0 1 0 0 -1 0 0 0 -1.26e-6 -0.01e-6 1 0 0 0 -1 0 0 0 -0.63e-6 0.00e-6 1 0 0 0 1 0 0 0
+-0.63e-6 0.00e-6 0 1 2 -2 3 0 0 0 0.46e-6 0.00e-6 0 1 2 -2 1 0 0 0 0.45e-6 0.00e-6 0 0 4 -4 4 0 0 0
+0.36e-6 0.00e-6 0 0 1 -1 1 -8 12 0 -0.24e-6 -0.12e-6 0 0 2 0 0 0 0 0 0.32e-6 0.00e-6 0 0 2 0 2 0 0
+0 0.28e-6 0.00e-6 1 0 2 0 3 0 0 0 0.27e-6 0.00e-6 1 0 2 0 1 0 0 0 0.26e-6 0.00e-6 0 0 2 -2 0 0 0 0
+-0.21e-6 0.00e-6 0 1 -2 2 -3 0 0 0 0.19e-6 0.00e-6 0 1 -2 2 -1 0 0 0 0.18e-6 0.00e-6 0 0 0 0 0 8
+-13 -1 -0.10e-6 0.05e-6 0 0 0 2 0 0 0 0 0.15e-6 0.00e-6 2 0 -2 0 -1 0 0 0 -0.14e-6 0.00e-6 1 0 0 -2
+1 0 0 0 0.14e-6 0.00e-6 0 1 2 -2 2 0 0 0 -0.14e-6 0.00e-6 1 0 0 -2 -1 0 0 0 0.14e-6 0.00e-6 0 0 4
+-2 4 0 0 0 0.13e-6 0.00e-6 0 0 2 -2 4 0 0 0 -0.11e-6 0.00e-6 1 0 -2 0 -3 0 0 0 0.11e-6 0.00e-6 1 0
+-2 0 -1 0 0 0 0.11e-6 0.00e-6 0 0 0 0 1 0 0 0 -0.87e-6 0.00e-6
+""",
+        340,
+    )
+
+
+def eect00(date1: f64, date2: f64) -> f64:
+    """The complementary terms of the equation of the equinoxes, IAU 2000, at the TT date
+    `date1 + date2`, as ERFA's `eraEect00`, in radians: the part beyond Δψ cos ε_A, from the
+    IERS Conventions 2003. They are a few milliarcseconds.
+
+    ```python
+    from erfa import eect00
+
+
+    def main():
+        print(f"{eect00(2400000.5, 53736.0):.12e}")  # 2.046085004885e-09
+    ```
+    """
+    t = ((date1 - DJ00) + date2) / DJC
+    arguments = fundamental_arguments(t)
+    table = _complementary()
+    s0 = fundamental_series(table, arguments, 32, 0, 0.0)
+    s1 = fundamental_series(table, arguments, 33, 33, 0.0)
+    return (s0 + s1 * t) * DAS2R
+
+
+def ee00(date1: f64, date2: f64, epsa: f64, dpsi: f64) -> f64:
+    """The equation of the equinoxes of IAU 2000 at the TT date `date1 + date2`, from the mean
+    obliquity `epsa` and the nutation in longitude `dpsi`, as ERFA's `eraEe00`:
+    Δψ cos ε_A plus `eect00`, in radians.
+
+    ```python
+    from erfa import ee00
+
+
+    def main():
+        ee = ee00(2400000.5, 53736.0, 0.4090789763356509900, -0.9632552291149335877e-5)
+        print(f"{ee:.12e}")  # -8.835700836282e-06
+    ```
+    """
+    return dpsi * cos(epsa) + eect00(date1, date2)
+
+
+def ee00a(date1: f64, date2: f64) -> f64:
+    """The equation of the equinoxes of IAU 2000A at the TT date `date1 + date2`, as ERFA's
+    `eraEe00a`, in radians.
+
+    ```python
+    from erfa import ee00a
+
+
+    def main():
+        print(f"{ee00a(2400000.5, 53736.0):.12e}")  # -8.834192459223e-06
+    ```
+    """
+    dpsipr, depspr = pr00(date1, date2)
+    epsa = obl80(date1, date2) + depspr
+    dpsi, deps = nut00a(date1, date2)
+    return ee00(date1, date2, epsa, dpsi)
+
+
+def ee00b(date1: f64, date2: f64) -> f64:
+    """The equation of the equinoxes of IAU 2000B at the TT date `date1 + date2`, as ERFA's
+    `eraEe00b`, in radians.
+
+    ```python
+    from erfa import ee00b
+
+
+    def main():
+        print(f"{ee00b(2400000.5, 53736.0):.12e}")  # -8.835700060003e-06
+    ```
+    """
+    dpsipr, depspr = pr00(date1, date2)
+    epsa = obl80(date1, date2) + depspr
+    dpsi, deps = nut00b(date1, date2)
+    return ee00(date1, date2, epsa, dpsi)
+
+
+def ee06a(date1: f64, date2: f64) -> f64:
+    """The equation of the equinoxes of IAU 2006/2000A at the TT date `date1 + date2`, as
+    ERFA's `eraEe06a`: apparent minus mean sidereal time, from −π to π, in radians.
+
+    ```python
+    from erfa import ee06a
+
+
+    def main():
+        print(f"{ee06a(2400000.5, 53736.0):.12e}")  # -8.834195072360e-06
+    ```
+    """
+    return anpm(gst06a(0.0, 0.0, date1, date2) - gmst06(0.0, 0.0, date1, date2))
+
+
+def gmst00(uta: f64, utb: f64, tta: f64, ttb: f64) -> f64:
+    """The Greenwich mean sidereal time of IAU 2000 at the UT1 date `uta + utb` and the TT date
+    `tta + ttb`, as ERFA's `eraGmst00`, from 0 to 2π: the Earth rotation angle plus the
+    accumulated precession in right ascension.
+
+    ```python
+    from erfa import gmst00
+
+
+    def main():
+        print(f"{gmst00(2400000.5, 53736.0, 2400000.5, 53736.0):.12f}")  # 1.754174972211
+    ```
+    """
+    t = ((tta - DJ00) + ttb) / DJC
+    return anp(
+        era00(uta, utb)
+        + (0.014506 + (4612.15739966 + (1.39667721 + (-0.00009344 + (0.00001882) * t) * t) * t) * t)
+        * DAS2R
+    )
+
+
+def gst00a(uta: f64, utb: f64, tta: f64, ttb: f64) -> f64:
+    """The Greenwich apparent sidereal time of IAU 2000A at the UT1 date `uta + utb` and the TT
+    date `tta + ttb`, as ERFA's `eraGst00a`, from 0 to 2π: `gmst00` plus `ee00a`.
+
+    ```python
+    from erfa import gst00a
+
+
+    def main():
+        print(f"{gst00a(2400000.5, 53736.0, 2400000.5, 53736.0):.12f}")  # 1.754166138018
+    ```
+    """
+    return anp(gmst00(uta, utb, tta, ttb) + ee00a(tta, ttb))
+
+
+def gst00b(uta: f64, utb: f64) -> f64:
+    """The Greenwich apparent sidereal time of IAU 2000B at the UT1 date `uta + utb`, as ERFA's
+    `eraGst00b`, from 0 to 2π. It uses the UT1 date for TT too, as ERFA does: the minute or so
+    between them moves the result by far less than 2000B's own error of about a milliarcsecond.
+
+    ```python
+    from erfa import gst00b
+
+
+    def main():
+        print(f"{gst00b(2400000.5, 53736.0):.12f}")  # 1.754166136511
+    ```
+    """
+    return anp(gmst00(uta, utb, uta, utb) + ee00b(uta, utb))

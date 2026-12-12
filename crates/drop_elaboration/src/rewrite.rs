@@ -382,6 +382,7 @@ impl<'db> Decider<'_, 'db> {
             | TypeKind::Enum(_)
             | TypeKind::Fixed { .. }
             | TypeKind::Callable { .. }
+            | TypeKind::Unit(_)
             | TypeKind::Function { .. } => false,
             // A `File` holds an open file a drop closes; a `Philox` is only numbers.
             TypeKind::Standard(standard) => standard.owns_resources(),
@@ -399,7 +400,10 @@ impl<'db> Decider<'_, 'db> {
             TypeKind::Optional(value) if types::holds_itself(self.db, *value, self.declared) => {
                 true
             }
-            TypeKind::Optional(value) => self.owns_memory(*value, open),
+            // Lowering erases a quantity to its number; one that is left owns what that owns.
+            TypeKind::Optional(value) | TypeKind::Quantity { value, .. } => {
+                self.owns_memory(*value, open)
+            }
             TypeKind::Tuple(items) | TypeKind::Union(items) => {
                 items.iter().any(|&item| self.owns_memory(item, open))
             }
