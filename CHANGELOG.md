@@ -74,6 +74,11 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   tuples and `%` formatting of text; `copy` of a struct that is not `Copy` names itself when
   built. `<` on lists of different element kinds and `bool` of an array of numbers are errors,
   as in Python and NumPy (roadmap 1.9.425 and 1.9.428).
+- Fixed: a memory-unsafe `match` on a value whose type holds a type parameter, such as
+  `match x:` with `x: T` or `match self.top:` on a `T | None` field, was not checked to handle
+  every value, and a value no case matched ran past the last case; it now needs `case _:` or a
+  capture for the type parameter's part, as a number does, and a `match` that no case matches
+  panics instead of running on (roadmap 1.9.437).
 - Fixed: `special` results the eighth pre-tag re-scan found: `eval_gegenbauer` near ±1 at an
   α from −0.5 to 0, up to 1e17 times off at degree 2,000; `hyperu` NaN or 1e-4 off at a tiny x
   with b just above 1, and up to 100% off at a tiny a with a whole b; `hyp2f1` 0 or digits lost
