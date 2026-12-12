@@ -1,7 +1,8 @@
 //! Integer operations at the edges of their type that the pre-tag re-scans found unchecked
 //! (re-scan R42 and R49): `-x` of an unsigned integer, `x // -1` of a signed type's minimum, and
-//! `<<` that shifts bits out (roadmap 1.9.429 and 1.9.440). Each overflows as `+` does
-//! (decision 0030): a debug build panics naming the operator, `--release` wraps.
+//! `<<` that shifts bits out of a signed type (roadmap 1.9.429 and 1.9.440). Each overflows as
+//! `+` does (decision 0030): a debug build panics naming the operator, `--release` wraps. An
+//! unsigned `<<` drops the bits shifted out in both builds, as xorshift generators need.
 
 use super::{BARYON, baryon_build, build_runtime, package, panic_report, stderr};
 use std::process::Command;
@@ -20,7 +21,7 @@ def main() -> None:
     k = 62
     a = 3
     one: u8 = 1
-    print(-zero, low // 2, small // 1, 1 << k, a << 1, b >> one, a >> 64)
+    print(-zero, low // 2, small // 1, 1 << k, a << 1, b >> one, a >> 64, b << one)
 ";
 
 /// Each line overflows in its own way, on line 14 of the program it ends.
@@ -29,7 +30,7 @@ const EDGES: [&str; 6] = [
     "    print(low // -1)\n",
     "    print(small // -1)\n",
     "    print(a << k)\n",
-    "    print(b << one)\n",
+    "    print(small << 1)\n",
     "    print(negate(b))\n",
 ];
 
@@ -66,7 +67,7 @@ fn debug_builds_panic_at_integer_edges() {
     assert_eq!(fits.status.code(), Some(0), "{}", stderr(&fits));
     assert_eq!(
         String::from_utf8_lossy(&fits.stdout),
-        "0 -4611686018427387904 -128 4611686018427387904 6 100 0\n"
+        "0 -4611686018427387904 -128 4611686018427387904 6 100 0 144\n"
     );
     let cases = [
         ("`-`", "main.byn:14:11"),
@@ -87,11 +88,7 @@ fn debug_builds_panic_at_integer_edges() {
     }
 }
 
-/// `--release`.
-///
-/// # Errors
-///
-/// When the package cannot be written or `baryon` cannot be started.wraps each edge around in two's complement, as C and Rust's release builds do.
+/// `--release` wraps each edge around in two's complement, as C and Rust's release builds do.
 #[test]
 fn release_builds_wrap_at_integer_edges() {
     let wrapped = [
@@ -99,7 +96,7 @@ fn release_builds_wrap_at_integer_edges() {
         "-9223372036854775808",
         "-128",
         "-4611686018427387904",
-        "144",
+        "0",
         "56",
     ];
     for (keep, expected) in wrapped.iter().enumerate() {

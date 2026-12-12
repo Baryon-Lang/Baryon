@@ -1,6 +1,6 @@
 //! Overflow checks integer operators need beyond `+`, `-` and `*`: `x // -1` of a signed type's
 //! minimum, whose true quotient is one past the type's maximum (roadmap 1.9.429), and `x << n`
-//! that shifts bits out of the type (1.9.440). Like the other overflow checks each is a
+//! that shifts bits out of a signed type (1.9.440). Like the other overflow checks each is a
 //! [`NoOverflow`](Check::NoOverflow) assert, so a debug build panics there and a release build
 //! leaves it out and keeps the wrapped result (decision 0030).
 
@@ -61,9 +61,11 @@ impl<'db> Builder<'db> {
         });
     }
 
-    /// Asserts, before `left << right` on integers of type `ty`, that no bit is shifted out:
-    /// shifting the result back gives `left` again. A count of the type's width or more gives
-    /// zero, so it holds only for a zero `left`, as `x * 2 ** n` would.
+    /// Asserts, before `left << right` on integers of a signed type `ty`, that no bit is shifted
+    /// out: shifting the result back gives `left` again. A count of the type's width or more
+    /// gives zero, so it holds only for a zero `left`, as `x * 2 ** n` would. Nothing is written
+    /// for an unsigned type, whose `<<` drops the bits shifted out, as in C, Rust, `NumPy` and
+    /// Fortran's `ishft`: hashes and generators such as xorshift rely on it.
     ///
     /// Cost: a shift back and a compare per `<<`, which a release build drops.
     pub(crate) fn shift_overflow(
@@ -72,6 +74,12 @@ impl<'db> Builder<'db> {
         ty: Type<'db>,
         node: NodeId,
     ) {
+        if !matches!(
+            ty.kind(self.db),
+            TypeKind::Primitive(Primitive::Integer(integer)) if integer.is_signed()
+        ) {
+            return;
+        }
         let shifted = self.temporary(ty, node);
         let rvalue = Rvalue::Binary(BinaryOperator::ShiftLeft, left.clone(), right.clone());
         self.assign(Place::from(shifted), rvalue, node);

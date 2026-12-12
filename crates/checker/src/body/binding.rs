@@ -134,18 +134,24 @@ impl<'db> Body<'db> {
         let numbers = matches!(element.kind(self.db), TypeKind::Primitive(_));
         if self.is_scalar(ty) || ty == element {
             self.expect(value, element, ty, "each chosen element holds");
-        } else if numbers && !self.broadcasts_into(ty, held) && !relations::is_open(self.db, ty) {
+        } else if numbers && !self.broadcasts_into(ty, held) && !relations::is_unknown(self.db, ty)
+        {
             let message = format!(
                 "the chosen elements take one `{}` or an `{}`, found `{}`",
                 self.show(element),
                 self.show(held),
                 self.show(ty)
             );
-            let note = "one value sets every chosen element, `a[a < 0.0] = 0.0`; an \
-                        array of the same element type gives each its own";
+            // A type parameter's value may stand for any type (roadmap 1.9.444).
+            let note = match self.parameter_hint(ty, &self.show(element)) {
+                Some(hint) => hint,
+                None => "one value sets every chosen element, `a[a < 0.0] = 0.0`; an array of \
+                         the same element type gives each its own"
+                    .to_owned(),
+            };
             self.lowerer
-                .error(value, &message, "neither of them", Some(note));
-        } else if !numbers && !relations::is_open(self.db, ty) {
+                .error(value, &message, "neither of them", Some(&note));
+        } else if !numbers && !relations::is_unknown(self.db, ty) {
             let message = format!(
                 "the chosen elements take one `{}`, found `{}`",
                 self.show(element),

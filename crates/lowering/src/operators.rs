@@ -142,7 +142,7 @@ impl<'db> Builder<'db> {
         if operator == BinaryOperator::FloorDivide {
             self.floor_division_overflow((&left, &right), ty, node);
         }
-        if operator == BinaryOperator::ShiftLeft && self.is_integer(ty) {
+        if operator == BinaryOperator::ShiftLeft {
             self.shift_overflow((&left, &right), ty, node);
         }
         let overflows = matches!(

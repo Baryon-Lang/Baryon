@@ -86,8 +86,9 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   a compile error with the hint to give it the needed type; before, a `u64` past the `i64` range gave a
   wrong answer (roadmap 1.9.432).
 - Fixed: `-x` of an unsigned integer, `x // -1` of a signed type's minimum and `<<` that
-  shifts set bits out panic in a debug build and wrap in a release build, as `+` does; before,
-  they wrapped in both (roadmap 1.9.429 and 1.9.440).
+  shifts set bits out of a signed integer panic in a debug build and wrap in a release build,
+  as `+` does; before, they wrapped in both. An unsigned `<<` still drops the bits shifted out,
+  as in C, Rust and `NumPy` (roadmap 1.9.429 and 1.9.440).
 - Fixed: wrong-type uses of a `Number` or `Float` type parameter's value, or of a list or tuple
   of type parameters, are compile errors as for concrete types; `round(True)` and `round(x)` of
   a `Float` type parameter build; a loop over a tuple of mixed types and `min` or `max` of a
@@ -102,6 +103,12 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 - Fixed: a `prange` sum or product into a variable of a type parameter gave a wrong total, since
   every thread added into the one variable at once; it now reduces as a number variable does
   (roadmap 1.9.443).
+- Fixed: a type parameter's value as a `clip` bound, as the value of `a[mask] = v`, as a data
+  frame's index `df[i]`, as an item of `Array.concatenate`, or as `head(n)`, `tail(n)` or
+  `sort_values(ascending=)`, is a compile error with the hint to give it the needed type;
+  before, a `u64` past the `i64` range clipped wrongly, other instances failed in clang or
+  stopped the compiler, and the frame methods named a backend limit (roadmap 1.9.444 to
+  1.9.446).
 - Fixed: a memory-unsafe `match` on a value whose type holds a type parameter, such as
   `match x:` with `x: T` or `match self.top:` on a `T | None` field, was not checked to handle
   every value, and a value no case matched ran past the last case; it now needs `case _:` or a
