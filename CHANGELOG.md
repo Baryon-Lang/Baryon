@@ -9,6 +9,9 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: a shift by a negative count, `x << n` or `x >> n` with `n` below zero, gave `0`; it now
+  panics with `negative shift count` in every build, as Python raises `ValueError`
+  (roadmap 1.9.440).
 - Fixed: what the check after the eighth re-scan's fixes found worse than before them:
   `eval_gegenbauer` up to 1e-8 off near ±1 at an α from −0.5 to 0, where it now keeps 1e-14
   again; `hyp1f1` ∞ for 0 far past x − b of 2²⁴, NaN again as the ranges page says; `hyp2f1`
