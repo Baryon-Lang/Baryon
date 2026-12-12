@@ -168,7 +168,7 @@ impl<'db> Body<'db> {
                 found.kind(self.db),
                 TypeKind::Primitive(Primitive::Integer(_))
             );
-            if !is_integer && !relations::is_open(self.db, found) {
+            if !is_integer && !relations::is_unknown(self.db, found) {
                 let message = format!(
                     "a shape's lengths are integers, found `{}`",
                     self.show(found)

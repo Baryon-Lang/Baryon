@@ -92,6 +92,7 @@ mod hoisting;
 mod holding_itself;
 mod inflate;
 mod initializers;
+mod integer_edges;
 mod integrate;
 mod integrate_validation;
 mod interpolation;

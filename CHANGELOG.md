@@ -74,6 +74,43 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   tuples and `%` formatting of text; `copy` of a struct that is not `Copy` names itself when
   built. `<` on lists of different element kinds and `bool` of an array of numbers are errors,
   as in Python and NumPy (roadmap 1.9.425 and 1.9.428).
+- Fixed: a number literal on the left of `in` on a list takes the elements' type, as with `==`:
+  `0.1 in ys` for a `list[f32]` is `True`, and `3 in us` for a `list[u64]` no longer panics
+  past the `i64` range (roadmap 1.9.434).
+- Fixed: `in` on a list or an array compares numbers of any two types by value, as Python and
+  NumPy do: a value no element's type can hold is not found, so `-1 in us` for a `list[u64]`
+  and `300 in xs` for a `list[u8]` are `False`, and an `i64` sought in a `u64` array no longer
+  panics (roadmap 1.9.435).
+- Fixed: an index or slice bound that may be `None` is reported as a dict key is; before, it
+  gave invalid IR (roadmap 1.9.438).
+- Fixed: a type parameter's value used as an index, slice bound, `range` or `enumerate` count,
+  shape length, `round` digits, `sep=`, `reverse=`, or looked for in a list of another type, is
+  a compile error with the hint to give it the needed type; before, a `u64` past the `i64`
+  range gave a wrong answer (roadmap 1.9.432).
+- Fixed: `-x` of an unsigned integer, `x // -1` of a signed type's minimum and `<<` that
+  shifts set bits out of a signed integer panic in a debug build and wrap in a release build,
+  as `+` does; before, they wrapped in both. An unsigned `<<` still drops the bits shifted out,
+  as in C, Rust and `NumPy` (roadmap 1.9.429 and 1.9.440).
+- Fixed: wrong-type uses of a `Number` or `Float` type parameter's value, or of a list or tuple
+  of type parameters, are compile errors as for concrete types; `round(True)` and `round(x)` of
+  a `Float` type parameter build; a loop over a tuple of mixed types and `min` or `max` of a
+  `str` are compile errors that say so (roadmap 1.9.430, 1.9.431 and 1.9.436).
+- Fixed: `n *= xs` with a number `n` and a list `xs` is a compile error that suggests `xs * n`;
+  before, it gave invalid IR (roadmap 1.9.439). `with gate([name, g.label]) as g:` checks clean,
+  as an assignment does (roadmap 1.9.433).
+- Fixed: a format specification on a type parameter's value is checked against the numbers its
+  bound allows (roadmap 1.9.441); `t[-1]` on a tuple is its last item; a format specification
+  on an enum member, and `list` of or `in` on an iterator class, say "not built yet" at the
+  check (roadmap 1.9.442).
+- Fixed: a `prange` sum or product into a variable of a type parameter gave a wrong total, since
+  every thread added into the one variable at once; it now reduces as a number variable does
+  (roadmap 1.9.443).
+- Fixed: a type parameter's value as a `clip` bound, as the value of `a[mask] = v`, as a data
+  frame's index `df[i]`, as an item of `Array.concatenate`, or as `head(n)`, `tail(n)` or
+  `sort_values(ascending=)`, is a compile error with the hint to give it the needed type;
+  before, a `u64` past the `i64` range clipped wrongly, other instances failed in clang or
+  stopped the compiler, and the frame methods named a backend limit (roadmap 1.9.444 to
+  1.9.446).
 - Fixed: a memory-unsafe `match` on a value whose type holds a type parameter, such as
   `match x:` with `x: T` or `match self.top:` on a `T | None` field, was not checked to handle
   every value, and a value no case matched ran past the last case; it now needs `case _:` or a

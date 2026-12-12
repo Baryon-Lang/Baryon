@@ -228,7 +228,7 @@ impl<'db> Body<'db> {
             return base;
         }
         let found = self.expression(index, None);
-        if relations::is_open(self.db, found) {
+        if relations::is_unknown(self.db, found) {
             return found;
         }
         if self.chooses_rows(index, Some(found)) {
@@ -243,15 +243,21 @@ impl<'db> Body<'db> {
                  found `{}`",
                 self.show(found)
             );
+            // A type parameter's value may stand for any type, and the frame's rows or columns
+            // are chosen at the check (roadmap 1.9.444).
+            let hint = if matches!(found.kind(self.db), TypeKind::Parameter { .. }) {
+                "a type parameter may stand for another type; give the index the type `i64` or \
+                 `Array[bool, 1]`, or write the column's name as a string literal"
+            } else {
+                "write a column's name as a string literal, `df[\"price\"]`, a row's number, \
+                 `df[0]`, a mask, an `Array[bool, 1]` such as `df[df.price > 100.0]`, or a \
+                 slice, `df[1:3]`"
+            };
             return self.lowerer.error(
                 index,
                 &message,
                 "does not choose a column or rows",
-                Some(
-                    "write a column's name as a string literal, `df[\"price\"]`, a row's number, \
-                     `df[0]`, a mask, an `Array[bool, 1]` such as `df[df.price > 100.0]`, or a \
-                     slice, `df[1:3]`",
-                ),
+                Some(hint),
             );
         }
         row.unwrap_or_else(|| {

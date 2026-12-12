@@ -183,8 +183,9 @@ fn(_1: i32, _2: i64) -> bool {
     );
 }
 
-/// Integer `//` checks its divisor first, `assert` panics unless its condition holds, and `/`
-/// on integers converts both sides to `f64` (decision 0014).
+/// Integer `//` checks its divisor first, then that it is not the minimum divided by `-1`
+/// (roadmap 1.9.429); `assert` panics unless its condition holds, and `/` on integers converts
+/// both sides to `f64` (decision 0014).
 #[test]
 fn division_and_assert_are_checked() {
     let program = "\
@@ -202,8 +203,11 @@ fn(_1: i64, _2: i64) -> f64 {
     let _3: i64; // r
     let _4: bool;
     let _5: bool;
-    let _6: f64;
-    let _7: f64;
+    let _6: bool;
+    let _7: bool;
+    let _8: bool;
+    let _9: f64;
+    let _10: f64;
 
     bb0: {
         _4 = NotEqual(copy _2, 0_i64);
@@ -211,15 +215,22 @@ fn(_1: i64, _2: i64) -> f64 {
     }
 
     bb1: {
-        _3 = FloorDivide(copy _1, copy _2);
-        _5 = Greater(copy _3, 0_i64);
-        assert(copy _5, assertion) -> bb2;
+        _5 = NotEqual(copy _1, -9223372036854775808_i64);
+        _6 = NotEqual(copy _2, -1_i64);
+        _7 = BitOr(copy _5, copy _6);
+        assert(copy _7, no overflow: FloorDivide) -> bb2;
     }
 
     bb2: {
-        _6 = f64(copy _1);
-        _7 = f64(copy _2);
-        _0 = Divide(copy _6, copy _7);
+        _3 = FloorDivide(copy _1, copy _2);
+        _8 = Greater(copy _3, 0_i64);
+        assert(copy _8, assertion) -> bb3;
+    }
+
+    bb3: {
+        _9 = f64(copy _1);
+        _10 = f64(copy _2);
+        _0 = Divide(copy _9, copy _10);
         return;
     }
 }

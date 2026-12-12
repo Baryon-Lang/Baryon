@@ -3,6 +3,7 @@
 //! run time is an error at compile time.
 
 use super::Body;
+use crate::traits::Trait;
 use syntax::{Flags, NodeId, Role, SyntaxKind};
 use types::{FormatClass, FormatSpec, Primitive, Type, TypeKind};
 
@@ -77,12 +78,26 @@ impl<'db> Body<'db> {
             }
             text.push_str(self.tree.text(part, self.text));
         }
+        if matches!(ty.kind(self.db), TypeKind::Parameter { .. }) && !text.is_empty() {
+            return self.parameter_format_spec(format, ty, &text);
+        }
         let class = match ty.kind(self.db) {
             TypeKind::Primitive(Primitive::Integer(_)) => FormatClass::Integer,
             TypeKind::Primitive(Primitive::Float(_)) => FormatClass::Float,
             TypeKind::Primitive(Primitive::Bool) => FormatClass::Bool,
             TypeKind::Primitive(Primitive::Complex(_)) => FormatClass::Complex,
-            // An enum member formats as its name, as Python's `Enum` does.
+            // An enum member formats as its name, as Python's `Enum` does, though not yet with
+            // a specification (roadmap 1.9.442).
+            TypeKind::Enum(_) if !text.is_empty() => {
+                let hint = "format the member without one: `f\"{member}\"`";
+                self.lowerer.error(
+                    format,
+                    "a format specification on an enum member is not built yet",
+                    "not built yet",
+                    Some(hint),
+                );
+                return;
+            }
             TypeKind::Str | TypeKind::Enum(_) => FormatClass::Text,
             // Python's lists, tuples, dicts, structs, `None` and arrays take no specification
             // (roadmap 1.9.425).
@@ -106,7 +121,45 @@ impl<'db> Body<'db> {
             }
             _ => return,
         };
-        let checked = FormatSpec::parse(&text).and_then(|spec| spec.check(class));
+        self.check_format_spec(format, ty, &text, class);
+    }
+
+    /// Checks the specification `text` at `format` on a value of the type parameter `ty`
+    /// against every kind of number its bound allows: an integer and a float under `Number`, a
+    /// float under `Float`. A value of any other type parameter may be a list or a struct, which
+    /// takes none (roadmap 1.9.441).
+    fn parameter_format_spec(&mut self, format: NodeId, ty: Type<'db>, text: &str) {
+        let classes: &[FormatClass] = match self.trait_of(ty) {
+            Some(Trait::Number) => &[FormatClass::Integer, FormatClass::Float],
+            Some(Trait::Float) => &[FormatClass::Float],
+            _ => {
+                let message = format!(
+                    "a value of type `{}` takes no format specification",
+                    ty.display(self.db)
+                );
+                let hint = "a type parameter may stand for a list or a struct, which take none";
+                self.lowerer
+                    .error(format, &message, "a format specification", Some(hint));
+                return;
+            }
+        };
+        for &class in classes {
+            if !self.check_format_spec(format, ty, text, class) {
+                return;
+            }
+        }
+    }
+
+    /// Checks `text`, a specification at `format` on a value of type `ty`, against the kind of
+    /// value `class`, reports it when it does not fit, and returns whether it fits.
+    fn check_format_spec(
+        &mut self,
+        format: NodeId,
+        ty: Type<'db>,
+        text: &str,
+        class: FormatClass,
+    ) -> bool {
+        let checked = FormatSpec::parse(text).and_then(|spec| spec.check(class));
         if let Err(error) = checked {
             let message = format!("{error}");
             let label = format!("formats a value of type `{}`", ty.display(self.db));
@@ -116,6 +169,8 @@ impl<'db> Body<'db> {
                 &label,
                 Some("an f-string's format specification follows Python's format mini-language"),
             );
+            return false;
         }
+        true
     }
 }

@@ -26,15 +26,17 @@ impl<'db> Body<'db> {
         let (&[argument], &[ty]) = (arguments, types) else {
             return None;
         };
-        if relations::is_open(self.db, ty)
-            || matches!(
-                ty.kind(self.db),
-                TypeKind::Parameter { .. } | TypeKind::Optional(_)
-            )
+        // A value of a `Number` or `Float` type parameter is judged as a number is; one of any
+        // other bound may stand for a sequence, and a list or tuple of parameters is judged by
+        // its outer kind (roadmap 1.9.430).
+        let scalar = self.scalar_parameter(ty);
+        if relations::is_unknown(self.db, ty)
+            || matches!(ty.kind(self.db), TypeKind::Optional(_))
+            || (matches!(ty.kind(self.db), TypeKind::Parameter { .. }) && !scalar)
         {
             return None;
         }
-        let number = matches!(ty.kind(self.db), TypeKind::Primitive(_));
+        let number = scalar || matches!(ty.kind(self.db), TypeKind::Primitive(_));
         let array = matches!(
             ty.kind(self.db),
             TypeKind::Array { .. } | TypeKind::Fixed { .. }
@@ -46,20 +48,30 @@ impl<'db> Body<'db> {
                 "not a number",
             ),
             "round"
-                if !matches!(
-                    ty.kind(self.db),
-                    TypeKind::Primitive(
-                        Primitive::Integer(_)
-                            | Primitive::Float(_)
-                            | Primitive::Bool
-                            | Primitive::Complex(_)
-                    )
-                ) =>
+                if !scalar
+                    && !matches!(
+                        ty.kind(self.db),
+                        TypeKind::Primitive(
+                            Primitive::Integer(_)
+                                | Primitive::Float(_)
+                                | Primitive::Bool
+                                | Primitive::Complex(_)
+                        )
+                    ) =>
             {
                 (
                     format!("`round` takes a number, found `{shown}`"),
                     "not a number",
                 )
+            }
+            "list" if self.iterator_class(ty) => {
+                let hint = "loop over it and append each value (roadmap 1.9.442)";
+                return Some(self.lowerer.error(
+                    argument,
+                    "`list` of an iterator class is not built yet",
+                    "not built yet",
+                    Some(hint),
+                ));
             }
             "list"
                 if number
@@ -70,6 +82,14 @@ impl<'db> Body<'db> {
                     format!("`list` needs a sequence, found `{shown}`"),
                     "not a sequence",
                 )
+            }
+            "min" | "max" if matches!(ty.kind(self.db), TypeKind::Str) => {
+                let message = format!("`{name}` of the characters of a `str` is not built yet");
+                let hint = "loop over the text and compare its characters (roadmap 1.9.436)";
+                return Some(
+                    self.lowerer
+                        .error(argument, &message, "not built yet", Some(hint)),
+                );
             }
             "min" | "max" if matches!(ty.kind(self.db), TypeKind::Tuple(_)) => {
                 let message = format!("`{name}` of a tuple is not built yet");

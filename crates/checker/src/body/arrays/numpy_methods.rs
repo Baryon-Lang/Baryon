@@ -85,13 +85,17 @@ impl<'db> Body<'db> {
             match found.kind(self.db) {
                 TypeKind::Primitive(Primitive::Integer(_)) => {}
                 TypeKind::Primitive(Primitive::Float(_)) => float_bound = true,
-                _ if relations::is_open(self.db, found) => {}
+                _ if relations::is_unknown(self.db, found) => {}
                 _ => {
+                    // A type parameter's value may stand for any type, and its instance is not
+                    // converted to the array's element type (roadmap 1.9.444).
                     let message = format!(
                         "a bound of `clip` is a whole number or a float, found `{}`",
                         self.show(found)
                     );
-                    self.lowerer.error(bound, &message, "not a number", None);
+                    let hint = self.parameter_hint(found, &self.show(element));
+                    self.lowerer
+                        .error(bound, &message, "not a number", hint.as_deref());
                 }
             }
         }

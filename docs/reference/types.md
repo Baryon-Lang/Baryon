@@ -47,6 +47,15 @@ These rules apply to `+ - * / // % **` and to comparisons.
 4. Any other mix is a compile error: two floats of different widths, two integers of different
    widths, or a signed integer with an unsigned one. The message suggests a conversion.
 
+`x in xs` and `x not in xs` on a list or an array are the exception: they compare by value, as
+Python and NumPy do, so numbers of any two types may meet there. A number literal on the left
+takes the elements' type when it fits, as with `==`, so `0.1 in ys` finds `f32(0.1)` in a
+`list[f32]`; a whole number that does not fit, `300 in xs` for a `list[u8]`, is not found. Any
+other value compares in a type that holds both: two floats in the wider one, an integer and a
+float as a float, a `bool` as 0 or 1. A value that no element's type can hold is simply not
+found: `-1` is in no `list[u64]` or `u8` array, and 2**64 - 1 in no `list[i64]`, with no
+overflow and no panic (roadmap 1.9.435).
+
 `//` rounds toward negative infinity and `%` takes the sign of the divisor, as in Python, so
 `-7 // 2` is `-4` and `-7 % 2` is `1`. This costs one or two instructions over C's truncating
 division, and keeps every Python formula correct when copied over. Integer `**` needs a
@@ -96,12 +105,21 @@ def double(n: i64) -> i64:
 ```
 
 `double(9223372036854775807)` panics with ``integer overflow in `+` `` in a debug build and returns
-`-2` in a release build. `+`, `-`, `*`, `**`, their in-place forms `+=`, `-=`, `*=`, `**=`, and `-x`
-on a signed integer are checked, wherever they appear: in a generic function called with an integer type,
-element by element in whole-array arithmetic such as `a + b` on integer arrays, and inside
-integer `a.sum()` and `v.dot(w)`. `abs` of the type's minimum, `abs(-9223372036854775808)`, does
-not fit either and panics with ``integer overflow in `-` ``. A result that differs between the two builds is an overflow the debug build
-would have reported, so test in a debug build and time in a release build.
+`-2` in a release build. `+`, `-`, `*`, `**`, their in-place forms `+=`, `-=`, `*=`, `**=`, `-x`,
+`x // -1`, and `<<` and `<<=` on a signed integer are checked, wherever they appear: in a generic
+function called with an integer type, element by element in whole-array arithmetic such as `a + b`
+on integer arrays, and inside integer `a.sum()` and `v.dot(w)`. `abs` of the type's minimum,
+`abs(-9223372036854775808)`, does not fit either and panics with ``integer overflow in `-` ``, as
+`x // -1` of that minimum does with ``integer overflow in `//` ``. `-x` of an unsigned integer
+overflows for every value but zero: `-b` of a `u8` holding 200 panics in a debug build and is 56 in
+a release build. `x << n` of a signed integer overflows when it shifts set bits out of the type, as
+the `x * 2 ** n` it equals would: `3 << 62` of an `i64`, or a count of the type's width or more on
+anything but zero. `x << n` of an unsigned integer drops the bits shifted out, in both builds, as
+in C, Rust, NumPy and Fortran: `u8(200) << 1` is 144, and the xorshift generator's
+`s ^ (s << 13)` on a `u64` works as written. `x >> n` never overflows; a count of the width or
+more gives `0`, or `-1` for a negative `x`, as in Python (roadmap 1.9.429 and 1.9.440). A result
+that differs between the two builds is an overflow the debug build would have reported, so test in
+a debug build and time in a release build.
 
 ### Complex numbers
 
