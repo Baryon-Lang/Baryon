@@ -63,12 +63,9 @@ impl<'db> Builder<'db> {
                     self.unsupported(node, "tuple indices that are not constants");
                     return None;
                 };
-                let from_end = i128::try_from(items.len()).ok()? * i128::from(position < 0);
-                let position = position + from_end; // `t[-1]` is the last (roadmap 1.9.442).
-                Some(
-                    self.borrow(value)
-                        .project(Projection::Field(u32::try_from(position).ok()?)),
-                )
+                let length = i128::try_from(items.len()).ok()?; // `t[-1]` is the last (1.9.442).
+                let field = u32::try_from(position + length * i128::from(position < 0)).ok()?;
+                Some(self.borrow(value).project(Projection::Field(field)))
             }
             TypeKind::Array { .. } | TypeKind::Fixed { .. } | TypeKind::List(_) => {
                 let base = self.borrow(array);

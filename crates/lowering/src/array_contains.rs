@@ -71,10 +71,10 @@ impl<'db> Builder<'db> {
     /// The value `value`, of type `sought`, made ready to compare with elements of type
     /// `element`: the type they compare in, a temporary holding the value in it, and, for a
     /// pair whose values `i64` cannot all hold, a `bool` that is false when the value cannot
-    /// equal any element. A pair with a `u64` compares in the element's type, or in `u64` for
-    /// a `u64` or `bool` element, and a value outside that type is not found: `-1` is in no `u64` array
-    /// and 2**64 - 1 in no `i64` list (roadmap 1.9.435). Every other pair compares in the type
-    /// `compared_as` gives. The conversion happens only when the value fits, so it cannot
+    /// equal any element. A pair with a `u64` compares in the element's type, or in `u64` for a
+    /// `u64` or `bool` element, and a value outside that type is not found: `-1` is in no `u64`
+    /// array and 2**64 - 1 in no `i64` list (roadmap 1.9.435). Every other pair compares in the
+    /// type `compared_as` gives. The conversion happens only when the value fits, so it cannot
     /// panic.
     pub(crate) fn sought(
         &mut self,

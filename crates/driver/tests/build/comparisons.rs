@@ -324,6 +324,7 @@ def main() -> None:
     print(0.1 in ys, 0.2 in ys, 3 in us, 4 in us, 0.5 not in ys)
     minus = -1
     print(minus in us, us[0] in [-1, 3], us[0] in us, us[0] in flags, us[1] in [3])
+    print(300 in small, -1 in us, -1 not in small, 1000 in Array([1, 2]).astype(u8))
 ";
     let (status, printed, report) = run("list-membership-common-type", program).unwrap();
     assert_eq!(report, "");
@@ -337,6 +338,7 @@ True False True
 True False True
 True False True False False
 False False True False True
+False False True False
 "
     );
 }

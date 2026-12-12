@@ -251,7 +251,7 @@ error: a format specification on an enum member is not built yet
 
 /// Each other position a type parameter's value or a mismatched number reaches, and the first
 /// line of the one error it gives.
-const OTHER_POSITIONS: [(&str, &str); 11] = [
+const OTHER_POSITIONS: [(&str, &str); 10] = [
     (
         r"
 def main() -> None:
@@ -317,14 +317,6 @@ def main() -> None:
     e(1)
 ",
         "error: `enumerate` counts in integers, found `T`",
-    ),
-    (
-        r"
-def main() -> None:
-    small: list[u8] = [44, 1]
-    print(300 in small)
-",
-        "error: `300` does not fit in `u8`",
     ),
     (
         r"

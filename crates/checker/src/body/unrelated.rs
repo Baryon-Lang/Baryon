@@ -14,9 +14,10 @@
 //! element type first, so both gave a wrong answer.
 
 use super::{Body, numbers, relations};
+use crate::declare::fits;
 use crate::traits::Trait;
 use syntax::{NodeId, Operator};
-use types::{Primitive, Type, TypeKind};
+use types::{Primitive, Type, TypeKind, Value};
 
 /// The kind of a value for comparison: two values of different kinds are never equal.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -314,7 +315,9 @@ impl<'db> Body<'db> {
 
     /// The types of `left in right`: a number literal on the left takes the type of a list's
     /// elements, as it takes an array's, a dict's keys or the other side of `==`, so
-    /// `0.1 in ys` looks for an `f32` in a `list[f32]` (roadmap 1.9.434).
+    /// `0.1 in ys` looks for an `f32` in a `list[f32]` (roadmap 1.9.434). A whole number the
+    /// elements' integer type cannot hold keeps its default type and is simply not found, so
+    /// `300 in xs` is `False` for a `list[u8]` (1.9.435).
     pub(super) fn membership_operands(
         &mut self,
         left: NodeId,
@@ -328,6 +331,15 @@ impl<'db> Body<'db> {
             &TypeKind::List(element) => self.number_context(element),
             _ => self.number_context(container),
         };
+        let context = context.filter(|&ty| {
+            let TypeKind::Primitive(Primitive::Integer(integer)) = *ty.kind(self.db) else {
+                return true;
+            };
+            !matches!(
+                self.lowerer.evaluate_quietly(left),
+                Some(Value::Integer(number)) if !fits(integer, number)
+            )
+        });
         (self.expression(left, context), container)
     }
 
@@ -396,7 +408,8 @@ impl<'db> Body<'db> {
         })
     }
 
-    /// Reports two numbers an operator or a built-in function, `symbol`, cannot mix, suggesting a conversion.
+    /// Reports two numbers an operator or a built-in function, `symbol`, cannot mix, suggesting
+    /// a conversion.
     pub(super) fn mixing_error(
         &mut self,
         node: NodeId,

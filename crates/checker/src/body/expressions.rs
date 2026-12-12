@@ -459,21 +459,16 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The item of a tuple of `items` that the constant `index` names, or `None` when `index` is
-    /// not a constant in range.
+    /// The item of a tuple of `items` that the constant `index` names, counting from the end
+    /// when it is negative, as in Python (roadmap 1.9.442), or `None` when `index` is not a
+    /// constant in range.
     fn item_at(&mut self, items: &[Type<'db>], index: NodeId) -> Option<Type<'db>> {
-        match self.lowerer.evaluate_quietly(index) {
-            // A negative position counts from the end, as in Python (roadmap 1.9.442).
-            Some(Value::Integer(position)) => usize::try_from(position)
-                .ok()
-                .or_else(|| {
-                    items
-                        .len()
-                        .checked_sub(usize::try_from(position.checked_neg()?).ok()?)
-                })
-                .and_then(|position| items.get(position).copied()),
-            _ => None,
-        }
+        let Some(Value::Integer(position)) = self.lowerer.evaluate_quietly(index) else {
+            return None;
+        };
+        let from_end = i64::try_from(items.len()).ok()? + position;
+        let at = if position < 0 { from_end } else { position };
+        items.get(usize::try_from(at).ok()?).copied()
     }
 
     /// Whether a value of type `ty` may index: an integer, or, as a whole index and not a

@@ -79,13 +79,14 @@ Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
   past the `i64` range (roadmap 1.9.434).
 - Fixed: `in` on a list or an array compares numbers of any two types by value, as Python and
   NumPy do: a value no element's type can hold is not found, so `-1 in us` for a `list[u64]`
-  is `False` and an `i64` sought in a `u64` array no longer panics (roadmap 1.9.435).
+  and `300 in xs` for a `list[u8]` are `False`, and an `i64` sought in a `u64` array no longer
+  panics (roadmap 1.9.435).
 - Fixed: an index or slice bound that may be `None` is reported as a dict key is; before, it
   gave invalid IR (roadmap 1.9.438).
 - Fixed: a type parameter's value used as an index, slice bound, `range` or `enumerate` count,
   shape length, `round` digits, `sep=`, `reverse=`, or looked for in a list of another type, is
-  a compile error with the hint to give it the needed type; before, a `u64` past the `i64` range gave a
-  wrong answer (roadmap 1.9.432).
+  a compile error with the hint to give it the needed type; before, a `u64` past the `i64`
+  range gave a wrong answer (roadmap 1.9.432).
 - Fixed: `-x` of an unsigned integer, `x // -1` of a signed type's minimum and `<<` that
   shifts set bits out of a signed integer panic in a debug build and wrap in a release build,
   as `+` does; before, they wrapped in both. An unsigned `<<` still drops the bits shifted out,
