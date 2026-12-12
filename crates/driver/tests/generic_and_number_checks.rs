@@ -202,12 +202,13 @@ error: `*=` would turn the `i64` target into a `list[i64]`
     );
 }
 
-/// The full message for one form (roadmap 1.9.441).
+/// The full message for one form (roadmap 1.9.441): a precision on an unbounded type
+/// parameter's value is refused, while fill, alignment and width pad any value (1.9.449).
 #[test]
 fn a_specification_on_an_unbounded_type_parameter_is_refused() {
     let program = r#"
 def f[T](a: T) -> str:
-    return f"{a:5}"
+    return f"{a:.2}"
 
 
 def main() -> None:
@@ -219,9 +220,39 @@ def main() -> None:
 error: a value of type `T` takes no format specification
  --> main.byn:2:17
   |
-2 |     return f\"{a:5}\"
-  |                 ^ a format specification
-  = note: a type parameter may stand for a list or a struct, which take none"
+2 |     return f\"{a:.2}\"
+  |                 ^^ a format specification
+  = note: only fill, alignment and width apply to any type parameter; bound it by `Number` or `Float` for more"
+    );
+    for padding in ["5", ">6", "*^9", "<4"] {
+        assert_eq!(check_one(&program.replace(".2", padding)), "", "{padding}");
+    }
+    assert_ne!(check_one(&program.replace(".2", "=6")), "");
+}
+
+/// The full messages for a constant tuple index past either end (roadmap 1.9.442, compiler
+/// pass 15 low): `t[3]` and `t[-4]` on a tuple of three gave backend messages.
+#[test]
+fn a_tuple_index_past_either_end_is_reported() {
+    let program = r#"
+def main() -> None:
+    t = (1, "b", 3.5)
+    print(t[3], t[-4])
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: tuple index out of range
+ --> main.byn:3:13
+  |
+3 |     print(t[3], t[-4])
+  |             ^ a tuple of 3 holds items 0 to 2
+
+error: tuple index out of range
+ --> main.byn:3:19
+  |
+3 |     print(t[3], t[-4])
+  |                   ^^ a tuple of 3 holds items 0 to 2"
     );
 }
 

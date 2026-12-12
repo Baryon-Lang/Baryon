@@ -367,7 +367,7 @@ impl<'db> Body<'db> {
             (TypeKind::OptionalArray(element), _) => {
                 self.optional_array_index(node, *element, sliced, &indices)
             }
-            (TypeKind::Tuple(items), [index]) => self.item_at(items, *index).unwrap_or(unknown),
+            (TypeKind::Tuple(items), [index]) => self.item_at(items, *index),
             (TypeKind::Array { element, rank }, indices) => {
                 self.array_index(node, base, *element, *rank as usize, indices)
             }
@@ -457,18 +457,6 @@ impl<'db> Body<'db> {
                 self.lowerer.error(part, &message, "not an integer", hint);
             }
         }
-    }
-
-    /// The item of a tuple of `items` that the constant `index` names, counting from the end
-    /// when it is negative, as in Python (roadmap 1.9.442), or `None` when `index` is not a
-    /// constant in range.
-    fn item_at(&mut self, items: &[Type<'db>], index: NodeId) -> Option<Type<'db>> {
-        let Some(Value::Integer(position)) = self.lowerer.evaluate_quietly(index) else {
-            return None;
-        };
-        let from_end = i64::try_from(items.len()).ok()? + position;
-        let at = if position < 0 { from_end } else { position };
-        items.get(usize::try_from(at).ok()?).copied()
     }
 
     /// Whether a value of type `ty` may index: an integer, or, as a whole index and not a

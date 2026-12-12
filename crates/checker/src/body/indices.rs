@@ -7,10 +7,17 @@
 //! ```text
 //! error: an index must be an integer, found `list[i64]`
 //! ```
+//!
+//! A constant index of a tuple names one of its items, so one past either end is reported
+//! here too, as Python raises `IndexError` when it runs (roadmap 1.9.442):
+//!
+//! ```text
+//! error: tuple index out of range
+//! ```
 
 use super::Body;
 use syntax::NodeId;
-use types::{Type, TypeKind};
+use types::{Type, TypeKind, Value};
 
 impl<'db> Body<'db> {
     /// The error for the first of `indices` that is a choice of elements, such as a list in
@@ -34,5 +41,30 @@ impl<'db> Body<'db> {
             "not an integer",
             Some("only an `Array` takes a choice of elements, `a[mask]` or `a[positions]`"),
         ))
+    }
+
+    /// The item of a tuple of `items` that the constant `index` names, counting from the end
+    /// when it is negative, as in Python (roadmap 1.9.442); an error when the constant is past
+    /// either end, and the unknown type when `index` is no constant, which lowering reports.
+    pub(super) fn item_at(&mut self, items: &[Type<'db>], index: NodeId) -> Type<'db> {
+        let Some(Value::Integer(position)) = self.lowerer.evaluate_quietly(index) else {
+            return self.lowerer.unknown();
+        };
+        let count = i64::try_from(items.len()).unwrap_or(i64::MAX);
+        let at = if position < 0 {
+            count + position
+        } else {
+            position
+        };
+        let item = usize::try_from(at).ok().and_then(|at| items.get(at));
+        if let Some(item) = item {
+            return *item;
+        }
+        let label = match count {
+            0 => "an empty tuple holds no items".to_owned(),
+            _ => format!("a tuple of {count} holds items 0 to {}", count - 1),
+        };
+        self.lowerer
+            .error(index, "tuple index out of range", &label, None)
     }
 }

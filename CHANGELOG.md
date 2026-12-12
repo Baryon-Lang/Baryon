@@ -9,6 +9,15 @@ published to a package registry yet. Releases are time-based: one every two week
 
 Changes merged since 0.3.0. They become the notes of 0.4.0, due 2026-12-09.
 
+- Fixed: `T(y)` with `y` of an unbounded type parameter passed the check and stopped in the
+  backend; it is now an error unless `y`'s parameter is bound by `Number` or `Float`. A loop
+  over a tuple holding a type parameter's value beside another type, `for v in (x, 1)`, said
+  "bug in baryon"; it is now the mixed-types error (roadmap 1.9.448).
+- Fixed: a constant tuple index past either end, `t[3]` on a tuple of three, gave backend
+  messages; it is now the check error `tuple index out of range` (roadmap 1.9.442).
+- Changed: fill, alignment and width, such as `f"{x:>6}"`, apply to a value of any type
+  parameter, as they pad text and numbers alike; other specifications still need a numeric
+  bound (roadmap 1.9.449).
 - Fixed: a shift by a negative count, `x << n` or `x >> n` with `n` below zero, gave `0`; it now
   panics with `negative shift count` in every build, as Python raises `ValueError`
   (roadmap 1.9.440).

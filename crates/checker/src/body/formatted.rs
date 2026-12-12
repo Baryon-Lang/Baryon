@@ -5,7 +5,7 @@
 use super::Body;
 use crate::traits::Trait;
 use syntax::{Flags, NodeId, Role, SyntaxKind};
-use types::{FormatClass, FormatSpec, Primitive, Type, TypeKind};
+use types::{Align, FormatClass, FormatSpec, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// Types the values interpolated into an f-string.
@@ -126,18 +126,24 @@ impl<'db> Body<'db> {
 
     /// Checks the specification `text` at `format` on a value of the type parameter `ty`
     /// against every kind of number its bound allows: an integer and a float under `Number`, a
-    /// float under `Float`. A value of any other type parameter may be a list or a struct, which
-    /// takes none (roadmap 1.9.441).
+    /// float under `Float`. A value of any other type parameter may be text, a number or a list,
+    /// so it takes only fill, alignment and width, which mean the same for text and numbers
+    /// (roadmap 1.9.441, 1.9.449).
     fn parameter_format_spec(&mut self, format: NodeId, ty: Type<'db>, text: &str) {
         let classes: &[FormatClass] = match self.trait_of(ty) {
             Some(Trait::Number) => &[FormatClass::Integer, FormatClass::Float],
             Some(Trait::Float) => &[FormatClass::Float],
+            // Fill, alignment and width pad a number or text alike, and an instance whose value
+            // takes no specification, such as a list, stops in the backend, where Python raises
+            // `TypeError` (roadmap 1.9.449).
+            _ if FormatSpec::parse(text).is_ok_and(|spec| pads_only(&spec)) => return,
             _ => {
                 let message = format!(
                     "a value of type `{}` takes no format specification",
                     ty.display(self.db)
                 );
-                let hint = "a type parameter may stand for a list or a struct, which take none";
+                let hint = "only fill, alignment and width apply to any type parameter; \
+                            bound it by `Number` or `Float` for more";
                 self.lowerer
                     .error(format, &message, "a format specification", Some(hint));
                 return;
@@ -173,4 +179,16 @@ impl<'db> Body<'db> {
         }
         true
     }
+}
+
+/// Whether `spec` holds nothing but fill, alignment other than `=` and width, such as `>6` or
+/// `*^9`: a specification that pads text and numbers alike, as Python does.
+fn pads_only(spec: &FormatSpec) -> bool {
+    let padded = FormatSpec {
+        fill: spec.fill,
+        align: spec.align,
+        width: spec.width,
+        ..FormatSpec::default()
+    };
+    *spec == padded && spec.align != Some(Align::AfterSign)
 }

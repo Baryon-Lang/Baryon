@@ -4,7 +4,9 @@
 //! index (roadmap 1.9.444, S49) gave wrong answers or failed in clang; an item of
 //! `Array.concatenate` stopped the compiler (1.9.445, S50); `head(n)`, `tail(n)` and
 //! `sort_values(ascending=)` gave messages about the backend (1.9.446). Each is now one error
-//! with a hint to give the value the type needed.
+//! with a hint to give the value the type needed. So are two forms the pass's low items named
+//! (1.9.448): `T(y)` with `y` of an unbounded type parameter, which stopped in the backend, and a
+//! loop over a tuple holding a `T` beside another type, which said "bug in baryon".
 
 use driver::Session;
 
@@ -180,4 +182,56 @@ def main() -> None:
     print(df.sort_values("price", ascending=False))
 "#;
     assert_eq!(check_one(&format!("{FRAME}{}", program.trim_start())), "");
+}
+
+/// The full message for `T(y)` with `y` of an unbounded type parameter (roadmap 1.9.448): an
+/// instance that made `U` text, a list or a struct stopped in the backend.
+#[test]
+fn an_unbounded_type_parameter_value_is_not_converted() {
+    let program = r"
+def conv[T: Float, U](x: T, y: U) -> T:
+    return T(y)
+
+
+def main() -> None:
+    print(conv(1.5, 2))
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `T(...)` converts a real number, found `U`
+ --> main.byn:2:14
+  |
+2 |     return T(y)
+  |              ^ not a real number
+  = note: a type parameter may stand for text or a list; bound it by `Number` or `Float`"
+    );
+    let bounded = program.replace("U](", "U: Number](");
+    assert_eq!(check_one(&bounded), "");
+}
+
+/// The full message for a loop over a tuple holding a `T` beside an `i64` (roadmap 1.9.448):
+/// lowering said "a borrowed value of type `T` would be read as `unknown`, which is a bug in
+/// baryon".
+#[test]
+fn a_loop_over_a_tuple_holding_a_type_parameter_value_is_mixed() {
+    let program = r"
+def each[T](x: Owned[T]) -> None:
+    for v in (x, 1):
+        print(v)
+
+
+def main() -> None:
+    each(7)
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: a loop over a tuple needs items of one type, found `tuple[T, i64]`
+ --> main.byn:2:14
+  |
+2 |     for v in (x, 1):
+  |              ^^^^^^ mixed types
+  = note: take the items by index, or put values of one type in a list"
+    );
 }

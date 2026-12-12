@@ -123,8 +123,10 @@ impl<'db> Body<'db> {
             TypeKind::OptionalArray(element) => Type::new(self.db, TypeKind::Optional(*element)),
             // A struct, an enum member or a union of such is no sequence either (roadmap
             // 1.9.425); a struct with `__iter__` or `__next__` was taken above.
-            // A tuple of mixed types would give each pass another type (roadmap 1.9.431).
-            TypeKind::Tuple(_) if !relations::is_open(self.db, ty) => {
+            // A tuple of mixed types would give each pass another type (roadmap 1.9.431), and so
+            // would a type parameter beside another type, which may differ in every instance
+            // (1.9.448).
+            TypeKind::Tuple(_) if !relations::is_unknown(self.db, ty) => {
                 let message = format!(
                     "a loop over a tuple needs items of one type, found `{}`",
                     self.show(ty)
