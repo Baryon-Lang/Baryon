@@ -5,9 +5,12 @@ overflow nor lose digits to cancellation.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, floor, inf, isinf, isnan, log, log1p, nan, pow
-from special_common import HALF_LOG_TWO_PI, LARGEST_GAMMA, is_integer, is_odd
+from math import exp, f64x2, fabs, floor, fmod, inf, isinf, isnan, log, log1p, nan, pi, pow
+from special_common import HALF_LOG_TWO_PI, LARGEST_GAMMA, TWO_TO_600, TWO_TO_MINUS_600, is_integer
+from special_common import is_odd, sinpi, times_power_of_two
 from special_gamma import stirling, gamma, gammasgn, rgamma, gammaln, psi
+
+_SMALLEST_NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
 
 
 def rounding(a: f64, b: f64, total: f64) -> f64:
@@ -16,6 +19,36 @@ def rounding(a: f64, b: f64, total: f64) -> f64:
     f′(total) times it, so that the sum's rounding does not cost them ψ(total) · total ULP."""
     rounded_b = total - a
     return (a - (total - rounded_b)) + (b - rounded_b)
+
+
+def shift(x: f64, lost: f64) -> f64:
+    """ψ(x) δ, the first-order change in log Γ when its argument `x` gains the rounding error
+    δ = `lost`, and 0 when nothing was lost, so a pole of ψ does not turn 0 into NaN."""
+    if lost == 0.0:
+        return 0.0
+    return psi(x) * lost
+
+
+def sinpi_of_sum(a: f64, b: f64) -> f64:
+    """sin(π(a + b)) of the exact sum, which keeps its digits next to a whole number, where the
+    sine of the rounded sum loses all of them. The rounded sum is reduced modulo 2 and then to
+    within ½ of a whole number c, both exact, before what rounding lost is added back, so the
+    sine is (−1)ᶜ sin(πr) of an r that has only its own last digit to lose."""
+    total = a + b
+    turn = fmod(total, 2.0)
+    whole = 0.0
+    if turn > 1.5:
+        whole = 2.0
+    elif turn > 0.5:
+        whole = 1.0
+    elif turn < -1.5:
+        whole = -2.0
+    elif turn < -0.5:
+        whole = -1.0
+    value = sinpi((turn - whole) + rounding(a, b, total))
+    if whole == 1.0 or whole == -1.0:
+        return -value
+    return value
 
 
 def _rgamma_of_sum(a: f64, b: f64) -> f64:
@@ -156,6 +189,33 @@ def _gammaln_of_sum(a: f64, b: f64) -> f64:
     return gammaln(total) + psi(total) * lost
 
 
+def _whole_steps(z: f64, m: f64) -> f64:
+    """(z)ₘ for z and z + m from 10 up and |m| from 1 to 1,000: (z)_f, f the fraction of m,
+    times the |w| factors z + f + k, w its whole part, multiplied (or divided, for m below 0)
+    in double-double under a power of 2. Stirling's series alone costs ULP in proportion to
+    |m log(1 + m/z)|, 101 ULP at `poch(12.0, 85.0)` (roadmap 1.9.365)."""
+    whole = m - fmod(m, 1.0)
+    part = m - whole
+    start = f64x2.of(z).add(f64x2.of(part))
+    product = f64x2.of(1.0)
+    power = 0
+    for k in range(int(fabs(whole))):
+        if whole > 0.0:
+            product = product.mul(start.add(f64x2.of(float(k))))
+        else:
+            product = product.div(start.sub(f64x2.of(float(k + 1))))
+        if fabs(product.hi) > TWO_TO_600:
+            product = product.mul(f64x2.of(TWO_TO_MINUS_600))
+            power += 600
+        elif fabs(product.hi) < TWO_TO_MINUS_600:
+            product = product.mul(f64x2.of(TWO_TO_600))
+            power -= 600
+    first = 1.0
+    if part != 0.0:
+        first = poch(z, part)
+    return times_power_of_two(product.hi * first, power)
+
+
 def poch(z: f64, m: f64) -> f64:
     """The Pochhammer symbol, the rising factorial (z)ₘ = Γ(z + m) / Γ(z), as
     `scipy.special.poch`: z (z + 1) ⋯ (z + m − 1) for a whole number `m`.
@@ -175,7 +235,7 @@ def poch(z: f64, m: f64) -> f64:
         return nan
     if m == 0.0:
         return 1.0
-    if is_integer(m) and abs(m) <= 64.0:
+    if is_integer(m) and abs(m) <= 64.0 and not (z >= 10.0 and z + m >= 10.0):
         count = floor(abs(m))
         product = 1.0
         if m > 0.0:
@@ -184,6 +244,10 @@ def poch(z: f64, m: f64) -> f64:
             return product
         for k in range(1, count + 1):
             product *= z - k
+        if product == 0.0:
+            # A factor is 0, so z + m is at a pole: +∞, as SciPy gives, where the sign of the
+            # factors after the zero one made it −∞ (roadmap 1.9.325).
+            return inf
         return 1.0 / product
     if isinf(m):
         if m > 0.0:
@@ -202,10 +266,34 @@ def poch(z: f64, m: f64) -> f64:
         if is_odd(m):
             return -value
         return value
+    if z >= 10.0 and z + m >= 10.0 and fabs(m) >= 1.0 and fabs(m) <= 1000.0:
+        return _whole_steps(z, m)
     if z >= 10.0 and z + m >= 10.0:
         growth = log1p(m / z)
         rest = (z + m - 0.5) * growth - m + stirling(z + m) - stirling(z)
-        return pow(z, m) * exp(rest)
+        power = pow(z, m)
+        if power >= _SMALLEST_NORMAL and not isinf(power):
+            return power * exp(rest)
+        # z^m alone is subnormal, 0 or ∞ where the product is not, as `poch(170.0, -150.0)`,
+        # 2.8e-288, was 0: z^(m/2) on each side of e^rest (roadmap 1.9.322).
+        half = pow(z, 0.5 * m)
+        if half == 0.0 or isinf(half):
+            # Even z^(m/2) has left the `f64` range: the product by logarithms, which gives 0 or
+            # ∞ where it has too. It was 0 · ∞, NaN, as `poch(1000.0, -985.5)` (roadmap 1.9.336).
+            return exp(m * log(z) + rest)
+        return half * exp(rest) * half
+    if is_integer(m) and m < 0.0:
+        if is_integer(z) and z > 0.0 and z + m <= 0.0:
+            # z + m exactly at a pole of Γ and z not: +∞, as SciPy gives. The product below
+            # gave −∞ at an odd m and 0 past z = 2^53, where 1 − z rounds (roadmap 1.9.335).
+            return inf
+        # (z)ₘ = (−1)ᵐ / (1 − z)₋ₘ for a whole m below −64, a product with no pole in reach.
+        # Γ(z + m) next to a pole lost the digits of the rounded sum to ψ, ∞ where it rounded
+        # onto the pole: `poch(1e-15, -136.0)` is 1/136! (roadmap 1.9.321).
+        value = 1.0 / poch(1.0 - z, -m)
+        if is_odd(m):
+            return -value
+        return value
     total = z + m
     if total <= 0.0 and is_integer(total) and not (z <= 0.0 and is_integer(z)):
         # z + m at a pole of Γ and z not: ∞, as SciPy gives, where the logarithms' signs
@@ -213,11 +301,26 @@ def poch(z: f64, m: f64) -> f64:
         return inf
     lost = rounding(z, m, total)
     value = gamma(total) * rgamma(z)
+    if lost != 0.0 and total < 0.0 and total > -LARGEST_GAMMA + 1.0:
+        # Next to a pole of Γ(z + m) the first-order correction below lost up to 1e-2 of the
+        # value two ULP from it, as `poch(-1.0979325258947497, -32.90206747410524)`. By
+        # reflection, Γ(z + m) = π / (sin π(z + m) Γ(1 − z − m)): the sine of the exact sum
+        # holds the pole, and Γ is then of an argument above 1 (roadmap 1.9.353).
+        rest = 1.0 - total
+        moved = rounding(1.0, -total, rest) - lost
+        value = pi / (sinpi_of_sum(z, m) * gamma(rest) * (1.0 + psi(rest) * moved)) * rgamma(z)
+        lost = 0.0
     if (value == 0.0 or isinf(value) or isnan(value)) and not (z <= 0.0 and is_integer(z)):
         # Γ(z + m) and 1/Γ(z) past the range of `f64` in opposite directions, as for a large
         # negative `z`: the ratio from the logarithms, with the gammas' signs (roadmap 1.9.179).
         sign = gammasgn(total) * gammasgn(z)
         value = sign * exp(gammaln(total) - gammaln(z))
-    if lost == 0.0:
+    if lost == 0.0 or value == 0.0 or isinf(value):
+        # An ∞ or a 0 keeps its sign, Γ's: the factor below was negative where z + m rounded
+        # to m past 2^53, as `poch(-0.5, 1e16)`, which flipped it (roadmap 1.9.347).
         return value
-    return value * (1.0 + psi(total) * lost)
+    correction = psi(total) * lost
+    if abs(correction) > 0.5:
+        # 1 + c holds for a small c only; Γ(c + δ) = Γ(c) e^(ψ(c) δ) to first order in log Γ.
+        return value * exp(correction)
+    return value * (1.0 + correction)

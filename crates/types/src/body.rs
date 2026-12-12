@@ -10,7 +10,7 @@
 
 use crate::{Item, Type};
 use diagnostics::Diagnostic;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use syntax::NodeId;
 
 /// One function body, checked.
@@ -32,6 +32,7 @@ use syntax::NodeId;
 /// body.patterns.insert(Key(node), 1);
 /// assert_eq!(body.pattern(node), Some(1));
 /// assert!(body.promotion(node).is_empty());
+/// assert!(!body.borrows_in_place(node));
 /// assert_eq!(body.expression(node), None);
 /// assert!(body.errors(node).is_empty());
 /// # Ok::<(), source::SourceError>(())
@@ -70,6 +71,13 @@ pub struct TypedBody<'db> {
     /// and the method receives the innermost embedded struct as `self`. A name found on the
     /// struct itself has no entry.
     pub promotions: BTreeMap<Key, Vec<u32>>,
+    /// Each `match` capture, by the `Name` node that binds it, that borrows a part of its
+    /// subject in place rather than holding a value of its own (decision 0032): a part that is
+    /// not a copy type, of a subject that is itself borrowed, such as a read-only parameter, a
+    /// loop variable that borrows its element, or another such capture. The checker decides it
+    /// and refuses moving or changing the capture; lowering reads the decision and names the
+    /// subject's part in place, so the two stages cannot disagree about it.
+    pub borrowing_captures: BTreeSet<Key>,
     /// The errors and warnings found in the body, in source order.
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -111,6 +119,13 @@ impl<'db> TypedBody<'db> {
     #[must_use]
     pub fn promotion(&self, node: NodeId) -> &[u32] {
         self.promotions.get(&Key(node)).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether the capture the `Name` node `node` binds borrows its part of the subject in
+    /// place (see [`borrowing_captures`](Self::borrowing_captures)).
+    #[must_use]
+    pub fn borrows_in_place(&self, node: NodeId) -> bool {
+        self.borrowing_captures.contains(&Key(node))
     }
 }
 

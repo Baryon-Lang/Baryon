@@ -16,7 +16,9 @@ back as a tuple. These routines take single values; arrays wait, as tranche 1's 
 
 Each routine does ERFA's arithmetic line for line, in the same order, and passes ERFA's own tests
 from `t_erfa_c.c`, with its tolerances
-([the test programs](../../crates/driver/tests/fixtures/erfa/generate_tranche_two.py)).
+([the test programs](../../crates/driver/tests/fixtures/erfa/generate_tranche_two.py)). On macOS
+a result can differ from Linux's in its last bit or two, as tranche 1's do
+([Accuracy](erfa.md#accuracy)).
 
 ## Gnomonic projections
 

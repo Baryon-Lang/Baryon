@@ -99,14 +99,19 @@ impl<'db> Body<'db> {
         ) {
             return Some(base);
         }
-        if relations::is_open(self.db, found) {
+        if relations::is_unknown(self.db, found) {
             return Some(found);
         }
+        // A type parameter's value may stand for any type (roadmap 1.9.446).
         let message = format!(
             "`{callee}` takes a number of rows, found `{}`",
             self.show(found)
         );
-        Some(self.lowerer.error(count, &message, "not an integer", None))
+        let hint = self.parameter_hint(found, "i64");
+        Some(
+            self.lowerer
+                .error(count, &message, "not an integer", hint.as_deref()),
+        )
     }
 
     /// The frame `df` when `iterator` is `df.itertuples()` with no arguments and `df` has

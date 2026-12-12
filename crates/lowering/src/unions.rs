@@ -159,7 +159,19 @@ impl<'db> Builder<'db> {
         captures: &mut Vec<Capture<'db>>,
     ) -> bool {
         let Some(position) = self.member_of(pattern, members) else {
-            self.unsupported(pattern, "this pattern on a union");
+            // A class pattern naming one instantiation of a generic struct, through an alias
+            // such as `PS = Pair[str]`, meets the documented limit (roadmap 1.9.393).
+            let generic = self.tree.kind(pattern) == SyntaxKind::PatternClass
+                && members.iter().any(|member| {
+                    matches!(member.kind(self.db), TypeKind::Struct(nominal)
+                        if !nominal.arguments.is_empty())
+                });
+            let what = if generic {
+                "class patterns on generic structs"
+            } else {
+                "this pattern on a union"
+            };
+            self.unsupported(pattern, what);
             return false;
         };
         let tag = self.temporary(self.int_type(), pattern);

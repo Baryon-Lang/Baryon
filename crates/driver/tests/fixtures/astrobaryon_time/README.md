@@ -2,8 +2,8 @@
 
 These programs check the engine of AstroBaryon's `Time` (roadmap 4.2.2.2), the internal library
 files `astrobaryon_time_arithmetic`, `astrobaryon_time_formats`, `astrobaryon_time_scales` and
-`astrobaryon_time_deltas`, against AstroPy 8.0.2. `crates/driver/tests/build/astrobaryon_time.rs` builds each one with the
-engine's files beside it and expects it to print only `done`.
+`astrobaryon_time_deltas`, against AstroPy 8.0.2. `crates/driver/tests/build/astrobaryon_time.rs`
+builds each one with the engine's files beside it and expects it to print only `done`.
 
 | File | What it checks |
 | --- | --- |

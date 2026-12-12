@@ -46,7 +46,7 @@ The compiler is a working prototype: it compiles a package through LLVM into a n
 | Editors | `baryon lsp` is a language server for any editor, and the [VS Code extension](editors/vscode/README.md) runs it for you |
 | Examples | All nine [example programs](docs/examples/README.md) build and run |
 
-Release 0.3.0 is the latest, with prebuilt downloads for Linux and macOS. Releases are
+Release 0.4.0 is the latest, with prebuilt downloads for Linux and macOS. Releases are
 time-based: a new one every two weeks, cut from `main`. [`CHANGELOG.md`](CHANGELOG.md) says what
 each holds, and the [roadmap](ROADMAP.md#releases) says how releases are made.
 

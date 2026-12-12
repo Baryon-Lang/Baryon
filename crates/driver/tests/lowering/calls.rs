@@ -116,12 +116,13 @@ def halve[T: Number](x: T) -> T:
     );
     assert_eq!(
         lower(program, "halve"),
-        r"error: lowering does not handle `//` on a type parameter yet
+        "error: lowering does not handle `//` on a type parameter yet
   --> main.byn:10:12
    |
 10 |     return x // 2
    |            ^^^^^^ not lowered yet
-   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
+   = note: a type parameter's value reaches this form, which waits for checking per instance \
+(roadmap item 1.7.32); give the value a concrete type for now"
     );
 }
 

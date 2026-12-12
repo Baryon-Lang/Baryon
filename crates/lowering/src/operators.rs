@@ -1,5 +1,6 @@
-//! Operators: arithmetic, comparisons, chained comparisons, `is None` and the conditional
-//! expression, each computed into a place; `and` and `or` are in the `boolean_chains` module.
+//! Operators: arithmetic, comparisons, chained comparisons and `is None`, each computed into a
+//! place; `and` and `or` are in the `boolean_chains` module, the conditional expression in
+//! `conditionals`.
 
 use crate::builder::Builder;
 use mir::{
@@ -138,6 +139,18 @@ impl<'db> Builder<'db> {
                 target,
             });
         }
+        if operator == BinaryOperator::FloorDivide {
+            self.floor_division_overflow((&left, &right), ty, node);
+        }
+        if matches!(
+            operator,
+            BinaryOperator::ShiftLeft | BinaryOperator::ShiftRight
+        ) {
+            self.shift_count(&right, ty, node);
+        }
+        if operator == BinaryOperator::ShiftLeft {
+            self.shift_overflow((&left, &right), ty, node);
+        }
         let overflows = matches!(
             operator,
             BinaryOperator::Add | BinaryOperator::Subtract | BinaryOperator::Multiply
@@ -215,10 +228,10 @@ impl<'db> Builder<'db> {
         let ty = self.ty(node);
         let operator = self.tree.node(node).operator();
         if operator == Operator::Negate
-            && let TypeKind::Primitive(Primitive::Integer(integer)) = ty.kind(self.db)
-            && integer.is_signed()
+            && let TypeKind::Primitive(Primitive::Integer(_)) = ty.kind(self.db)
         {
-            // `-x` is `0 - x`, which overflows only for the type's minimum, as `-i64::MIN`.
+            // `-x` is `0 - x`, which overflows for a signed type's minimum, as `-i64::MIN`, and
+            // for every unsigned value but zero (roadmap 1.9.429).
             let zero = Operand::Constant(Constant::integer(ty, 0));
             let operand = self.operand(value);
             return self.checked(place, BinaryOperator::Subtract, (zero, operand), ty, node);
@@ -387,7 +400,11 @@ impl<'db> Builder<'db> {
         Some(right_operand)
     }
 
-    /// `x is None` and `x is not None`, into `place`.
+    /// `x is None` and `x is not None`, into `place`. A value of a type that is neither an
+    /// optional, a union with `None` nor `None` is never `None`, so the test is a constant;
+    /// a value whose type is a type parameter gets [`Rvalue::IsPresent`] instead, which the
+    /// backend decides once the instance has fixed the type (roadmap 1.9.326): the generic
+    /// body is lowered once, before `T` is known.
     fn is_none(
         &mut self,
         place: Place,
@@ -405,7 +422,8 @@ impl<'db> Builder<'db> {
         if self.union_is_none(&place, operator == Operator::IsNot, value, node) {
             return;
         }
-        if self.optional_value(ty).is_none() {
+        let parameter = matches!(ty.kind(self.db), TypeKind::Parameter { .. });
+        if self.optional_value(ty).is_none() && !parameter {
             let present = operator == Operator::IsNot;
             let value = matches!(self.ty(value).kind(self.db), TypeKind::None) != present;
             return self.assign(
@@ -428,35 +446,6 @@ impl<'db> Builder<'db> {
             Rvalue::Unary(UnaryOperator::Not, Operand::Copy(Place::from(present))),
             node,
         );
-    }
-
-    /// `value if condition else other`, into `place` of type `to`.
-    pub(crate) fn conditional(&mut self, place: Place, to: Type<'db>, node: NodeId) {
-        let (Some(value), Some(condition), Some(other)) = (
-            self.tree.child(node, Role::Value),
-            self.tree.child(node, Role::Condition),
-            self.tree.child(node, Role::Else),
-        ) else {
-            return;
-        };
-        let condition = self.operand(condition);
-        let (then, otherwise) = (self.new_block(), self.new_block());
-        self.terminate(
-            TerminatorKind::Branch {
-                condition,
-                then,
-                otherwise,
-            },
-            node,
-        );
-        let mut join = None;
-        self.start(then);
-        self.write(place.clone(), to, value);
-        self.jump(&mut join, node);
-        self.start(otherwise);
-        self.write(place, to, other);
-        self.jump(&mut join, node);
-        self.join(join);
     }
 }
 

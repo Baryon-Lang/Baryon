@@ -149,14 +149,17 @@ impl<'db> Body<'db> {
         let mut right = true;
         for &item in &items {
             let found = self.expression(item, Some(boolean));
-            if relations::is_open(self.db, found) {
+            if relations::is_unknown(self.db, found) {
                 right = false;
             } else if !matches!(found.kind(self.db), TypeKind::Primitive(Primitive::Bool)) {
+                // A type parameter's value may stand for any type (roadmap 1.9.446).
                 let message = format!(
                     "`ascending` is `True` or `False`, found `{}`",
                     self.show(found)
                 );
-                self.lowerer.error(item, &message, "not a `bool`", None);
+                let hint = self.parameter_hint(found, "bool");
+                self.lowerer
+                    .error(item, &message, "not a `bool`", hint.as_deref());
                 right = false;
             }
         }

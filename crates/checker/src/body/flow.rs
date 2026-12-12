@@ -96,9 +96,9 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The facts of `x is None` or `x is not None`, where `x` is a `T | None` variable or a
-    /// variable of a union with a `None` member, which narrows to the union of its other
-    /// members (roadmap 1.9.305).
+    /// The facts of `x is None`, `x is not None`, `x == None` and `x != None`, with `None` on
+    /// either side, where `x` is a `T | None` variable or a variable of a union with a `None`
+    /// member, which narrows to the union of its other members (roadmap 1.9.305, 1.9.312).
     fn none_check(&self, compare: NodeId) -> (Facts<'db>, Facts<'db>) {
         let nothing = (Vec::new(), Vec::new());
         let comparators: Vec<NodeId> = self.tree.children_with(compare, Role::Item).collect();
@@ -108,37 +108,74 @@ impl<'db> Body<'db> {
             return nothing;
         };
         let operator = self.tree.node(*comparator).operator();
-        let right = self.tree.child(*comparator, Role::Right);
-        if !matches!(operator, Operator::Is | Operator::IsNot)
-            || right.is_none_or(|right| self.tree.kind(right) != SyntaxKind::None)
-            || self.tree.kind(left) != SyntaxKind::Name
-        {
-            return nothing;
-        }
-        let Some(&database::Definition::Local(binding)) = self.lowerer.definition(left) else {
+        let Some(right) = self.tree.child(*comparator, Role::Right) else {
             return nothing;
         };
-        let value = match self.locals.get(&binding).map(|ty| ty.kind(self.db)) {
-            Some(TypeKind::Optional(value)) => *value,
-            Some(TypeKind::Union(members))
-                if members
-                    .iter()
-                    .any(|member| matches!(member.kind(self.db), TypeKind::None)) =>
+        let name = match (self.tree.kind(left), self.tree.kind(right)) {
+            (SyntaxKind::Name, SyntaxKind::None) => left,
+            (SyntaxKind::None, SyntaxKind::Name) => right,
+            _ => return nothing,
+        };
+        if !matches!(
+            operator,
+            Operator::Is | Operator::IsNot | Operator::Equal | Operator::NotEqual
+        ) {
+            return nothing;
+        }
+        let Some(&database::Definition::Local(binding)) = self.lowerer.definition(name) else {
+            return nothing;
+        };
+        let Some(value) = self
+            .locals
+            .get(&binding)
+            .and_then(|&held| self.without_none(held))
+        else {
+            return nothing;
+        };
+        let fact = vec![(binding, value)];
+        if matches!(operator, Operator::IsNot | Operator::NotEqual) {
+            (fact, Vec::new())
+        } else {
+            (Vec::new(), fact)
+        }
+    }
+
+    /// What a value of type `held` holds when it is not `None`: the `T` of a `T | None`, or a
+    /// union's other members when one of them is `None`. `None` for any other type, and for a
+    /// union of 256 or more other members: its tag is wider than theirs alone, so the narrowed
+    /// union would not read the same memory, and it is not narrowed, as lowering does not
+    /// narrow it (roadmap 1.9.327).
+    pub(super) fn without_none(&self, held: Type<'db>) -> Option<Type<'db>> {
+        match held.kind(self.db) {
+            TypeKind::Optional(value) => Some(*value),
+            TypeKind::Union(members)
+                if members.len() <= 0x100
+                    && members
+                        .iter()
+                        .any(|member| matches!(member.kind(self.db), TypeKind::None)) =>
             {
                 let others = members
                     .iter()
                     .copied()
                     .filter(|member| !matches!(member.kind(self.db), TypeKind::None));
-                types::union(self.db, others)
+                Some(types::union(self.db, others))
             }
-            _ => return nothing,
-        };
-        let fact = vec![(binding, value)];
-        if operator == Operator::IsNot {
-            (fact, Vec::new())
-        } else {
-            (Vec::new(), fact)
+            _ => None,
         }
+    }
+
+    /// The variable `node` names, when it is a local narrowed here, with its narrowed type.
+    pub(super) fn narrowed_local(&self, node: NodeId) -> Option<(NodeId, Type<'db>)> {
+        if self.tree.kind(node) != SyntaxKind::Name {
+            return None;
+        }
+        let Some(&database::Definition::Local(binding)) = self.lowerer.definition(node) else {
+            return None;
+        };
+        self.state
+            .narrowed
+            .get(&binding)
+            .map(|&narrowed| (binding, narrowed))
     }
 
     /// Records `facts` as known from here on.
@@ -189,10 +226,22 @@ impl<'db> Body<'db> {
     /// it is assigned a value of type `ty`.
     pub(super) fn assigned(&mut self, binding: NodeId, held: Type<'db>, ty: Type<'db>) {
         self.state.narrowed.remove(&binding);
-        if let TypeKind::Optional(value) = held.kind(self.db)
-            && ty == *value
-        {
-            self.state.narrowed.insert(binding, *value);
+        let Some(value) = self.without_none(held) else {
+            return;
+        };
+        // A union with a `None` member narrows to its other members when assigned any value
+        // that holds no `None`, as `x = Cat("a")` does for a `Cat | Dog | None` (roadmap
+        // 1.9.310): lowering reads the narrowed union from the same place.
+        let narrows = match held.kind(self.db) {
+            TypeKind::Optional(_) => ty == value,
+            _ => {
+                ty != held
+                    && self.without_none(ty).is_none()
+                    && !matches!(ty.kind(self.db), TypeKind::None)
+            }
+        };
+        if narrows {
+            self.state.narrowed.insert(binding, value);
         }
     }
 
@@ -308,13 +357,27 @@ impl<'db> Body<'db> {
         let condition = self.tree.child(statement, Role::Condition);
         let header = condition.unwrap_or(statement);
         self.repeated(statement, header, |body| {
+            // The condition runs again after each pass and at each `continue`, so what it can
+            // fail with leaves from there too, as a `for` loop's next value does (roadmap
+            // 1.9.392).
+            let outer = body.raising.replace(Vec::new());
             body.condition(condition);
+            let raised = std::mem::replace(&mut body.raising, outer).unwrap_or_default();
+            if let Some(outer) = &mut body.raising {
+                outer.extend(raised.iter().copied());
+            }
+            if let Some(jumps) = body.jumps.last_mut() {
+                jumps.fetch.extend(raised);
+            }
             let (yes, _) = condition
                 .map(|condition| body.facts(condition))
                 .unwrap_or_default();
             let entry = body.state.clone();
             body.assume(&yes);
             let falls = body.block(statement, Role::Body);
+            if falls {
+                body.fetch_raises();
+            }
             // `else` starts where the condition is checked, but what the body moved stays
             // moved: the next pass and the code after the loop see it (roadmap 1.9.120).
             let end = std::mem::replace(&mut body.state, entry);
@@ -351,11 +414,11 @@ impl<'db> Body<'db> {
         &mut self,
         statement: NodeId,
         header: NodeId,
-        check: impl FnOnce(&mut Self) -> bool,
+        mut check: impl FnMut(&mut Self) -> bool,
     ) {
         self.forget_assigned(statement);
         let entry = self.state.clone();
-        self.jumps.push(super::loop_moves::Jumps::default());
+        self.jumps.push(self.loop_jumps(statement));
         let falls = check(self);
         let jumps = self.jumps.pop().unwrap_or_default();
         let mut inside = std::mem::replace(&mut self.state, entry);
@@ -366,6 +429,7 @@ impl<'db> Body<'db> {
             inside.moved.retain(|_, site| ends.contains(site));
         }
         self.moved_in_loop(statement, &self.state.clone(), &inside, &jumps.continues);
+        self.later_passes(statement, &inside, &jumps.continues, &mut check);
         // After the loop, a move on any path out of it counts: the end of the body, a
         // `continue` before the loop ends, or a `break`.
         for (&binding, &site) in inside

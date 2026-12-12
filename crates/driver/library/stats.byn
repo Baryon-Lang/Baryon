@@ -162,8 +162,9 @@ def histogram(a: Array[f64, 1], bins: int) -> tuple[Array[int, 1], Array[f64, 1]
     with the last edge exactly the largest element, and each element is placed by NumPy's
     arithmetic and corrected against the edges as NumPy's is, so counts and edges match NumPy's
     exactly. When every element is equal the range is widened by 0.5 on each side; an empty `a`
-    takes the range 0 to 1. Panics when `bins` is less than 1, or when an element is NaN or
-    infinite, where NumPy raises `ValueError`. Two passes over `a`.
+    takes the range 0 to 1. Panics when `bins` is less than 1, when an element is NaN or
+    infinite, or when the bins are too narrow for two edges to differ in `f64`, where NumPy
+    raises `ValueError`. Two passes over `a`.
     """
     assert bins >= 1, "histogram needs at least one bin"
     first = 0.0
@@ -184,6 +185,10 @@ def histogram(a: Array[f64, 1], bins: int) -> tuple[Array[int, 1], Array[f64, 1]
         else:
             edges[k] = k * step + first
     edges[bins] = last
+    for k in range(bins):
+        # Bins narrower than the spacing of `f64` at the data repeat an edge, as NumPy checks
+        # (roadmap 1.9.395).
+        assert edges[k] < edges[k + 1], "Too many bins for data range: two edges are equal"
     counts = Array.zeros(bins, dtype=int)
     for i in range(len(a)):
         x = a[i]
