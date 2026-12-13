@@ -9,7 +9,7 @@ numbers and costs what plain numbers cost
 and a quantity prints as AstroPy prints it.
 
 ```python
-import units as u           # the package's own units.byn; see "Defining units" below
+from astrobaryon import units as u   # AstroPy's units: astrobaryon-units.md
 
 
 def travel_time(distance: Quantity[u.pc], speed: Quantity[u.km / u.s]) -> Quantity[u.Myr]:
@@ -118,18 +118,40 @@ The base units are the ones AstroPy treats as irreducible: the SI base units `m`
 `A`, `K`, `mol` and `cd`, the radian `rad`, and its counting and detector units. A number may
 scale a unit only inside `def_unit`; anywhere else a number times a unit is a quantity.
 
-`Quantity` and `def_unit` are provisional names the compiler provides while the units library
-is being written (roadmap 4.2.3.1). The library will define AstroPy's table of units and
-export both names, so the supported spelling will be AstroPy's: `from astrobaryon import
-units as u`, then `u.km`, `u.Quantity[u.km]` and `u.def_unit(...)`. Until then a program
-defines the units it uses, as above, in its own file.
+## Constants with units
+
+A quantity may be a module-level constant, as `astropy.constants` gives `G` and `c`:
+
+```python
+G: Final = 6.6743e-11 * u.m ** 3 / (u.kg * u.s ** 2)
+c: Final = 299792.458 * u.km / u.s
+GM_sun: Final = G * 1.988409870698051e30 * u.kg
+c_si: Final[Quantity[u.m / u.s]] = 299792.458 * u.km / u.s   # stored as 299792458.0
+```
+
+The compiler computes it as it computes a number constant, left to right as Python does, so it
+keeps the unit it was written in, `299792.458 km / s`, and prints what AstroPy prints. It is
+built from numbers, units and other quantity constants with `*`, `/`, `**` by a number and `-`,
+and an annotation that names another unit of the same kind converts it. A body reads it as a
+quantity of its type: `c.to(u.m / u.s)`, `c.value`, and a parameter that names another unit
+converts it. In another constant expression it is never a plain number, so `G + 1.0` is a
+compile error.
+
+AstroPy's own table of units, `km`, `Mpc`, `solMass`, `Jy` and the 4,290 others, is the
+module `astrobaryon.units` ([AstroPy's units](astrobaryon-units.md)): `from astrobaryon import
+units as u`. A program defines its own units only for what the table does not hold. AstroPy's
+constants, `G`, `c`, `M_sun` and the 34 others, are the module `astrobaryon.constants`
+([AstroPy's constants](astrobaryon-constants.md)): `from astrobaryon import constants as const`.
+
+`Quantity` and `def_unit` are provisional names the compiler provides. AstroPy spells them
+`u.Quantity` and `u.def_unit`; the library will export both names once a library module can
+re-export a name the compiler provides.
 
 ## Not built yet
 
 Each of these is a compile error that says so, never a number without its unit
 (roadmap 3.35.1):
 
-- a quantity as a module-level constant, `G: Final = 6.6743e-11 * ...`;
 - a unit of a new kind, `def_unit("smoot")` with no definition;
 - a plain number added to a quantity whose unit reduces to a plain number, such as `km / km`;
 - `%` and `//` on quantities, and the built-ins `min`, `max`, `sum`, `round`, `str` and the

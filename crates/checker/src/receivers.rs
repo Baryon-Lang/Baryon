@@ -1,0 +1,193 @@
+//! Methods for one receiver type (decision 0087, roadmap 1.7.33).
+//!
+//! A generic struct's `__init__`, method or property may write its receiver with type
+//! arguments, `self: Time[f64]`. It then exists only for that type: `t.iso` on a
+//! `Time[f64]` finds the definition written for `Time[f64]` and never one written for
+//! `Time[Array[f64, 1]]`, and an `__init__` written that way decides the type arguments of the
+//! struct it builds, so `Time("2024-01-01")` is a `Time[f64]` because the `__init__` that takes
+//! a `str` says so. One name may have one such definition per receiver type, beside any number
+//! of definitions for every type that differ in their parameter types (decision 0086).
+//!
+//! Generic code over `Time[V]` cannot use such a name, because no definition can be chosen
+//! until `V` is known; the name is missing there, with a note that says why:
+//!
+//! ```text
+//! error: `Box[V]` has no attribute `iso`
+//!   = note: `iso` is defined only for `Box[f64]` and `Box[list[f64]]`
+//! ```
+//!
+//! Not built yet, each a compile error at the receiver: a receiver whose type arguments are
+//! not all written in full, `self: Pair[f64, W]`.
+
+use crate::body::relations;
+use crate::lower::Lowerer;
+use database::Package;
+use syntax::NodeId;
+use types::{Declaration, Item, Nominal, Type, TypeDb, TypeKind};
+
+/// The type arguments the method `method` writes on its receiver, `[f64]` for
+/// `self: Time[f64]`, or `None` when it takes any receiver of its struct. An `__init__`'s
+/// receiver is the struct its signature returns.
+pub(crate) fn receiver_arguments<'db>(
+    db: &'db dyn TypeDb,
+    method: Item<'db>,
+) -> Option<&'db [Type<'db>]> {
+    let Declaration::Function(signature) = &db.declaration(method).declaration else {
+        return None;
+    };
+    let receiver = if is_initializer_name(db, method) {
+        match signature.returns.kind(db) {
+            TypeKind::Fallible { value, .. } => *value,
+            _ => signature.returns,
+        }
+    } else {
+        signature.parameters.first()?.ty
+    };
+    let TypeKind::Struct(nominal) = receiver.kind(db) else {
+        return None;
+    };
+    let written = !nominal.arguments.is_empty()
+        && !nominal
+            .arguments
+            .iter()
+            .any(|&argument| relations::is_open(db, argument));
+    written.then_some(nominal.arguments.as_slice())
+}
+
+/// Whether the method `method`, a method of the struct `nominal`, exists for it: one that takes
+/// any receiver does, and one written for one receiver type does when `nominal` is that type.
+/// A struct whose type arguments are not known yet, with none written, as a call of the class
+/// looks for its `__init__`, has every one.
+pub(crate) fn applies<'db>(db: &'db dyn TypeDb, method: Item<'db>, nominal: &Nominal<'db>) -> bool {
+    match receiver_arguments(db, method) {
+        None => true,
+        Some(written) => nominal.arguments.is_empty() || nominal.arguments == written,
+    }
+}
+
+/// The types of the parameters the method `method` takes after its receiver, or `None` when
+/// it is not a function.
+pub(crate) fn parameter_types<'db>(
+    db: &'db dyn TypeDb,
+    method: Item<'db>,
+) -> Option<Vec<Type<'db>>> {
+    let Declaration::Function(signature) = &db.declaration(method).declaration else {
+        return None;
+    };
+    // An `__init__`'s signature has no `self` already (the `initializers` module).
+    let skip = usize::from(!is_initializer_name(db, method));
+    let parameters = signature.parameters.get(skip..).unwrap_or_default();
+    Some(parameters.iter().map(|parameter| parameter.ty).collect())
+}
+
+/// Why the struct `nominal` has no method `wanted` when it defines one for other receiver
+/// types: a note that names them, or `None` when it defines none.
+pub(crate) fn missing_note(
+    db: &dyn TypeDb,
+    package: Package,
+    nominal: &Nominal<'_>,
+    wanted: &str,
+) -> Option<String> {
+    let item = Item::new(db, package, nominal.file, nominal.name);
+    let Declaration::Struct { methods, .. } = &db.declaration(item).declaration else {
+        return None;
+    };
+    let tree = db.parse(nominal.file).tree();
+    let text = nominal.file.source(db).text();
+    let receivers: Vec<String> = methods
+        .iter()
+        .filter(|method| tree.text(method.name(db), text) == wanted)
+        .filter_map(|&method| receiver_arguments(db, method))
+        .map(|arguments| {
+            let shown = Nominal {
+                arguments: arguments.to_vec(),
+                ..nominal.clone()
+            };
+            format!("`{}`", Type::new(db, TypeKind::Struct(shown)).display(db))
+        })
+        .collect();
+    let (last, rest) = receivers.split_last()?;
+    let listed = if rest.is_empty() {
+        last.clone()
+    } else {
+        format!("{} and {last}", rest.join(", "))
+    };
+    let unknown = nominal
+        .arguments
+        .iter()
+        .any(|&argument| relations::is_open(db, argument));
+    let why = if unknown {
+        ", which cannot be chosen until the type arguments are known"
+    } else {
+        ""
+    };
+    Some(format!(
+        "`{wanted}` is defined only for {listed}{why} (decision 0087)"
+    ))
+}
+
+/// Whether the method `method` is named `__init__`.
+fn is_initializer_name(db: &dyn TypeDb, method: Item<'_>) -> bool {
+    let file = method.file(db);
+    db.parse(file)
+        .tree()
+        .text(method.name(db), file.source(db).text())
+        == "__init__"
+}
+
+impl<'db> Lowerer<'db> {
+    /// The type of a method's first parameter, written `annotation` and meaning `ty`, when
+    /// `first` says it is one: a receiver written as its own struct with type arguments,
+    /// `self: Time[f64]`, must write every one in full. Any other type is returned unchanged.
+    pub(crate) fn written_receiver(
+        &mut self,
+        annotation: NodeId,
+        ty: Type<'db>,
+        first: bool,
+    ) -> Type<'db> {
+        let (TypeKind::Struct(written), Some(own)) = (ty.kind(self.db), self.own_struct()) else {
+            return ty;
+        };
+        if !first || (written.file, written.name) != (own.file, own.name) || ty == self.self_type()
+        {
+            return ty;
+        }
+        if written
+            .arguments
+            .iter()
+            .any(|&argument| relations::is_open(self.db, argument))
+        {
+            return self.error(
+                annotation,
+                "a receiver's type arguments are written in full",
+                "a type parameter in the receiver",
+                Some(
+                    "write `self` alone for every type, or one type, as `self: Box[f64]` \
+                     (decision 0087)",
+                ),
+            );
+        }
+        ty
+    }
+
+    /// Whether `ty`, a method's first parameter's type, is its own struct with every type
+    /// argument written, `Time[f64]` in `Time[V]`.
+    pub(crate) fn is_written_receiver(&self, ty: Type<'db>) -> bool {
+        match (ty.kind(self.db), self.own_struct()) {
+            (TypeKind::Struct(written), Some(own)) => {
+                (written.file, written.name) == (own.file, own.name)
+                    && ty != self.self_type()
+                    && !relations::is_open(self.db, ty)
+            }
+            _ => false,
+        }
+    }
+
+    /// The struct `Self` means here, inside a class.
+    fn own_struct(&self) -> Option<Nominal<'db>> {
+        match self.self_type().kind(self.db) {
+            TypeKind::Struct(nominal) => Some(nominal.clone()),
+            _ => None,
+        }
+    }
+}

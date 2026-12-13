@@ -2,8 +2,8 @@
 //!
 //! Compiles and runs Baryon programs via `baryon build` against pre-computed reference fixtures
 //! generated from trusted libraries (`NumPy`, `SciPy`, `mpmath`, `pyarrow`, `h5py`, `netCDF4`,
-//! and `astropy.io.fits`). Discrepancies awaiting fixes in Claude's lane are recorded in each
-//! suite's `KNOWN` slice and verified through [`known::assert_oracle_results`].
+//! `astropy.io.fits`, and `pyerfa`). Discrepancies awaiting fixes in Claude's lane are recorded in
+//! each suite's `KNOWN` slice and verified through [`known::assert_oracle_results`].
 
 mod arrays;
 mod erfa;

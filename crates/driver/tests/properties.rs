@@ -130,7 +130,7 @@ error: `jd` is defined twice in `Time`
    |
  6 |     def jd(self) -> f64:
    |         -- first here
-   = note: a property is read without parentheses, so its name has one definition (decisions 0083 and 0086)"
+   = note: a property is read without parentheses, so its name has one definition for each receiver type (decisions 0083, 0086 and 0087)"
     );
 }
 

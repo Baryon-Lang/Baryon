@@ -142,6 +142,7 @@ impl<'db> Lowerer<'db> {
             let (ty, mode) = match self.tree.child(node, Role::Annotation) {
                 Some(annotation) => {
                     let (ty, mode) = self.parameter(annotation);
+                    let ty = self.written_receiver(annotation, ty, position == 0);
                     (self.kept_callable(annotation, ty, Place::Parameter), mode)
                 }
                 None if position == 0 && entry.class.is_some() => (self.self_type(), Mode::Borrow),
@@ -337,6 +338,9 @@ impl<'db> Lowerer<'db> {
                 return self.mismatch(value, declared);
             }
             return Declaration::Constant { ty, value: None };
+        }
+        if let Some(quantity) = self.quantity_declaration(value, declared) {
+            return quantity;
         }
         if let Some(unit) = self.unit_declaration(value) {
             return unit;

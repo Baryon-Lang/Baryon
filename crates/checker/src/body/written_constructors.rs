@@ -95,7 +95,19 @@ impl<'db> Body<'db> {
                 arguments,
             ));
         }
-        let item = Item::new(self.db, self.lowerer.package, file, name);
+        let package = self.lowerer.package;
+        if let Some(note) = crate::receivers::missing_note(self.db, package, nominal, "__init__") {
+            // Every `__init__` is written for another type (decision 0087).
+            self.untyped(arguments);
+            let message = format!("no `__init__` builds a `{}`", self.show(built));
+            return Some(self.lowerer.error(
+                node,
+                &message,
+                "no `__init__` for this type",
+                Some(&note),
+            ));
+        }
+        let item = Item::new(self.db, package, file, name);
         let Declaration::Struct { fields, .. } = self.db.declaration(item).declaration.clone()
         else {
             return Some(self.untyped(arguments));

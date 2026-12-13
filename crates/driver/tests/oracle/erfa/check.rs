@@ -20,9 +20,11 @@ const ASTROM_PHI_INDEX: usize = 22;
 pub(crate) enum AstromMode {
     /// All fields populated except `phi` (index 22), which must be `0.0` (`apco`, `apco13`).
     Full,
-    /// Only space/ICRS-CIRS fields (`0..21`) populated; terrestrial fields (`21..31`) must be `0.0`.
+    /// Only space/ICRS-CIRS fields (`0..21`) populated; terrestrial fields (`21..31`) must be
+    /// `0.0`.
     SpaceOnly,
-    /// Only terrestrial/observed fields (`21` and `23..31`) populated; `0..21` and `22` must be `0.0`.
+    /// Only terrestrial/observed fields (`21` and `23..31`) populated; `0..21` and `22` must be
+    /// `0.0`.
     TerrestrialOnly,
 }
 

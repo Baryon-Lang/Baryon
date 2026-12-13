@@ -3,13 +3,14 @@
 
 use crate::lower;
 
-/// `Array.frombuffer` borrows the bytes and passes the count and the offset, -1 and 0 where
-/// left out; `tobytes` borrows the array.
+/// `Array.frombuffer` borrows the bytes and passes the count, the offset and the stride, -1, 0
+/// and 0 where left out, then whether the bytes are big-endian as a constant; `tobytes` borrows
+/// the array.
 #[test]
 fn bytes_and_numbers_are_calls_that_cannot_fail() {
     let program = "\
         def swap(data: Array[u8, 1]) -> Array[u8, 1]:\n\
-        \x20   field = Array.frombuffer(data, f32, offset=64)\n\
+        \x20   field = Array.frombuffer(data, f32, offset=64, stride=12, byteorder=\">\")\n\
         \x20   return field.tobytes()\n";
     assert_eq!(
         lower(program, "swap"),
@@ -23,7 +24,7 @@ fn(_1: Array[u8, 1]) -> Array[u8, 1] {
     let _5: Array[u8, 1];
 
     bb0: {
-        _4 = call Array.frombuffer(_1, owned -1_i64, owned 64_i64) -> [return: bb1];
+        _4 = call Array.frombuffer(_1, owned -1_i64, owned 64_i64, owned 12_i64, owned True) -> [return: bb1];
     }
 
     bb1: {

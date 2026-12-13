@@ -1,0 +1,45 @@
+"""ICRS to AltAz for a UTC time whose `Time` carries the observatory's location, so TDB is the
+observatory's, through the one-epoch array form, checked to the bit against
+`frames_altaz_located.txt`, which AstroPy 8.0.2 wrote with the release's Earth orientation
+table. Prints `done`, or each value that differs."""
+
+from astrobaryon_frames_dated import instant_at, observer_astrom, site
+from astrobaryon_frames_many import icrs_to_altaz_many
+from erfa import ErfaError
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def differs(name: str, got: f64, want: f64) -> int:
+    """1 and a line naming the value when `got` is not `want`; 0 when it is."""
+    if got == want:
+        return 0
+    print(f"{name}: {got}, want {want}")
+    return 1
+
+
+def main() -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:
+    table = IERS_A.open()
+    place = site(-70.4045, -24.6272, 2635.0)
+    wrong = 0
+    rows = 0
+    with open("frames_altaz_located.txt") as cases:
+        for line in cases:
+            if line.startswith("#"):
+                continue
+            v: list[f64] = []
+            for field in line.strip().split(" "):
+                v.append(float(field))
+            xp, yp = table.pm_xy(v[2], v[3])
+            when = instant_at(v[2], v[3], table.ut1_utc(v[2], v[3]), xp, yp, place)
+            lon = Array.zeros(1)
+            lat = Array.zeros(1)
+            lon[0] = v[0]
+            lat[0] = v[1]
+            az, alt = icrs_to_altaz_many(lon, lat, observer_astrom(when, place, 0.0, 0.0))
+            wrong += differs("az", az[0], v[4])
+            wrong += differs("alt", alt[0], v[5])
+            rows += 1
+    if rows == 48 and wrong == 0:
+        print("done")
+    else:
+        print(f"{rows} rows, {wrong} wrong")

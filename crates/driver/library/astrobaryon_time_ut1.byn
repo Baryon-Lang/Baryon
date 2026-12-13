@@ -1,0 +1,33 @@
+"""UT1 − UTC for a change of time scale, for AstroBaryon's `Time` (roadmap 4.2.2.2): AstroPy 8's
+`Time._get_delta_ut1_utc`, step for step, on an Earth orientation table of
+`astrobaryon.utils.iers`.
+
+A change between UTC and UT1 needs UT1 − UTC at the date. AstroPy reads it from the table at the
+UTC date the change reaches on its way, before that date is split by `day_frac`; from UT1, which
+the table is not indexed by, it reads the table at the UT1 date, turns that into UTC with the
+value found, and reads the table again there.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from erfa import ErfaError, ut1utc
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from astrobaryon_time_scales import passes_ut1, through, steps_to_utc
+
+
+def dut1_for(
+    orientation: IERS_A, table: Array[f64, 1], jd1: f64, jd2: f64, source: str, target: str,
+    elong: f64, u: f64, v: f64,
+) -> Raises[f64, IERSRangeError | ErfaError]:
+    """UT1 − UTC in seconds for changing the date `jd1 + jd2` from `source` to `target`, read
+    from `orientation` as AstroPy reads it, or 0.0 when the change does not pass between UTC and
+    UT1. `table` is `erfa.fairhead()`, and the observer's place is `convert`'s."""
+    if not passes_ut1(source, target):
+        return 0.0
+    if source == "ut1":
+        first = orientation.ut1_utc(jd1, jd2)
+        utc1, utc2 = ut1utc(jd1, jd2, first)
+        return orientation.ut1_utc(utc1, utc2)
+    utc1, utc2 = through(table, steps_to_utc(source), jd1, jd2, 0.0, elong, u, v)
+    return orientation.ut1_utc(utc1, utc2)

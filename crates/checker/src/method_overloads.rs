@@ -15,6 +15,7 @@
 use crate::classes::Classes;
 use crate::outline::Entry;
 use crate::properties::is_property;
+use crate::receivers;
 use diagnostics::Diagnostic;
 use std::collections::BTreeMap;
 use types::{Declaration, Item};
@@ -35,52 +36,60 @@ impl Classes<'_> {
         }
         let class_name = self.text(entry.name);
         for (name, defined) in by_name {
-            // A property is read without parentheses, so its name has one definition (0083).
-            if let [first, rest @ ..] = &defined[..]
-                && !rest.is_empty()
-                && defined.iter().any(|&method| is_property(self.db, method))
-            {
-                for later in rest {
-                    diagnostics.push(
-                        Diagnostic::error(format!("`{name}` is defined twice in `{class_name}`"))
-                            .with_primary(self.tree.span(later.name(self.db)), "defined again")
-                            .with_secondary(self.tree.span(first.name(self.db)), "first here")
-                            .with_note(
-                                "a property is read without parentheses, so its name has one \
-                                 definition (decisions 0083 and 0086)",
-                            ),
-                    );
-                }
-                continue;
-            }
-            let mut seen = Vec::new();
+            let mut seen: Vec<Item<'_>> = Vec::new();
             for &method in &defined {
-                let types: Option<Vec<_>> = match &self.db.declaration(method).declaration {
-                    Declaration::Function(signature) => Some(
-                        signature
-                            .parameters
-                            .iter()
-                            .map(|parameter| parameter.ty)
-                            .collect(),
-                    ),
-                    _ => None,
+                let Some(&earlier) = seen.iter().find(|&&earlier| self.clash(earlier, method))
+                else {
+                    seen.push(method);
+                    continue;
                 };
-                if let Some(&(earlier, _)) = seen.iter().find(|(_, earlier)| *earlier == types) {
-                    diagnostics.push(
-                        Diagnostic::error(format!(
-                            "`{class_name}` defines `{name}` twice with the same parameter types"
-                        ))
-                        .with_primary(self.tree.span(method.name(self.db)), "defined again")
-                        .with_secondary(self.tree.span(Item::name(earlier, self.db)), "first here")
-                        .with_note(
-                            "each definition of a method takes different parameter types, so \
-                             the compiler can pick one by its arguments (decision 0086)",
-                        ),
-                    );
+                let property = is_property(self.db, earlier) || is_property(self.db, method);
+                let (message, note) = if property {
+                    (
+                        format!("`{name}` is defined twice in `{class_name}`"),
+                        "a property is read without parentheses, so its name has one \
+                         definition for each receiver type (decisions 0083, 0086 and 0087)",
+                    )
                 } else {
-                    seen.push((method, types));
-                }
+                    let message = format!(
+                        "`{class_name}` defines `{name}` twice with the same parameter types"
+                    );
+                    let typed = receivers::receiver_arguments(self.db, earlier).is_some()
+                        || receivers::receiver_arguments(self.db, method).is_some();
+                    let note = if typed {
+                        "each definition for a receiver type, and each for every type, takes \
+                         different parameter types, so the compiler can pick one by its \
+                         arguments (decisions 0086 and 0087)"
+                    } else {
+                        "each definition of a method takes different parameter types, so the \
+                         compiler can pick one by its arguments (decision 0086)"
+                    };
+                    (message, note)
+                };
+                diagnostics.push(
+                    Diagnostic::error(message)
+                        .with_primary(self.tree.span(method.name(self.db)), "defined again")
+                        .with_secondary(self.tree.span(earlier.name(self.db)), "first here")
+                        .with_note(note),
+                );
             }
         }
+    }
+
+    /// Whether the methods `earlier` and `later`, of one name in one struct, could never be
+    /// told apart: both exist for some receiver type (decision 0087), and one is a property or
+    /// both take the same parameter types after the receiver.
+    fn clash(&self, earlier: Item<'_>, later: Item<'_>) -> bool {
+        let (first, second) = (
+            receivers::receiver_arguments(self.db, earlier),
+            receivers::receiver_arguments(self.db, later),
+        );
+        if first.is_some() && second.is_some() && first != second {
+            return false;
+        }
+        is_property(self.db, earlier)
+            || is_property(self.db, later)
+            || receivers::parameter_types(self.db, earlier)
+                == receivers::parameter_types(self.db, later)
     }
 }

@@ -5,7 +5,9 @@ value from AstroPy. Every number must be AstroPy's to the last bit: a check that
 line; `main` prints `done` at the end.
 """
 
+from astrobaryon import units as u
 from astrobaryon.time import Time, TimeDelta
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
 
 
 def same(got: f64, want: f64, what: str):
@@ -87,7 +89,20 @@ def sum_refused(a: TimeDelta, b: TimeDelta, message: str):
         text(error.message, message, "sum")
 
 
-def main() -> Raises[None, ValueError]:
+def range_refused(t: Time, table: IERS_A):
+    """Checks that `t.to_scale("ut1", table)` raises `IERSRangeError` for a time past the
+    table's end, with the Earth orientation module's message."""
+    try:
+        t.to_scale("ut1", table)
+        print(f"{t.jd1} {t.jd2}: no error")
+    except IERSRangeError as error:
+        if not error.message.startswith("the time MJD "):
+            print(f"range: {error.message}")
+    except ValueError as error:
+        print(f"range: {error.message}")
+
+
+def main() -> Raises[None, ValueError | IERSRangeError]:
     time(
         Time("1990-10-23 16:27:09.5644391", scale="tai", precision=7), 2448188.0,
         0.18552736619328702, "tai", "iso", "text 0",
@@ -5298,4 +5313,588 @@ def main() -> Raises[None, ValueError]:
         TimeDelta(1.0, format="jd", scale="tt"), TimeDelta(1.0, format="jd", scale="tdb"),
         "Cannot add TimeDelta instances with scales 'tt' and 'tdb'",
     )
+    table = IERS_A.open()
+    time(
+        Time(2448188.0, 0.33489355000859145, format="jd", scale="tai").ut1, 2448188.0,
+        0.3346015391999657, "ut1", "jd", "tai to ut1 0",
+    )
+    time(
+        Time(2448188.0, 0.33489355000859145, format="jd", scale="tai").to_scale("ut1", table),
+        2448188.0, 0.3346015391999657, "ut1", "jd", "tai to ut1 with table 0",
+    )
+    time(
+        Time(2445477.0, 0.42009520035098225, format="jd", scale="tcb").ut1, 2445477.0,
+        0.41944145574485586, "ut1", "jd", "tcb to ut1 1",
+    )
+    time(
+        Time(2445477.0, 0.42009520035098225, format="jd", scale="tcb").to_scale("ut1", table),
+        2445477.0, 0.41944145574485586, "ut1", "jd", "tcb to ut1 with table 1",
+    )
+    time(
+        Time(2457885.0, 0.45380934678904394, format="jd", scale="tcg").ut1, 2457885.0,
+        0.4530030334750098, "ut1", "jd", "tcg to ut1 2",
+    )
+    time(
+        Time(2457885.0, 0.45380934678904394, format="jd", scale="tcg").to_scale("ut1", table),
+        2457885.0, 0.4530030334750098, "ut1", "jd", "tcg to ut1 with table 2",
+    )
+    time(
+        Time(2457968.0, 0.1810560596450242, format="jd", scale="tdb").ut1, 2457968.0,
+        0.18025933654235649, "ut1", "jd", "tdb to ut1 3",
+    )
+    time(
+        Time(2457968.0, 0.1810560596450242, format="jd", scale="tdb").to_scale("ut1", table),
+        2457968.0, 0.18025933654235649, "ut1", "jd", "tdb to ut1 with table 3",
+    )
+    time(
+        Time(2458402.0, -0.073930282644798, format="jd", scale="tt").ut1, 2458402.0,
+        -0.07473057901393361, "ut1", "jd", "tt to ut1 4",
+    )
+    time(
+        Time(2458402.0, -0.073930282644798, format="jd", scale="tt").to_scale("ut1", table),
+        2458402.0, -0.07473057901393361, "ut1", "jd", "tt to ut1 with table 4",
+    )
+    time(
+        Time(2449036.0, 0.01415497549896827, format="jd", scale="utc").ut1, 2449036.0,
+        0.014154270089073714, "ut1", "jd", "utc to ut1 5",
+    )
+    time(
+        Time(2449036.0, 0.01415497549896827, format="jd", scale="utc").to_scale("ut1", table),
+        2449036.0, 0.014154270089073714, "ut1", "jd", "utc to ut1 with table 5",
+    )
+    time(
+        Time(2447692.0, -0.35183671512625914, format="jd", scale="ut1").tai, 2447692.0,
+        -0.3515546625925668, "tai", "jd", "ut1 to tai 6",
+    )
+    time(
+        Time(2447692.0, -0.35183671512625914, format="jd", scale="ut1").to_scale("tai", table),
+        2447692.0, -0.3515546625925668, "tai", "jd", "ut1 to tai with table 6",
+    )
+    time(
+        Time(2447692.0, -0.35183671512625914, format="jd", scale="ut1").tcb, 2447692.0,
+        -0.3511116507629143, "tcb", "jd", "ut1 to tcb 6",
+    )
+    time(
+        Time(2447692.0, -0.35183671512625914, format="jd", scale="ut1").to_scale("tcb", table),
+        2447692.0, -0.3511116507629143, "tcb", "jd", "ut1 to tcb with table 6",
+    )
+    time(
+        Time(2447692.0, -0.35183671512625914, format="jd", scale="ut1").tcg, 2447692.0,
+        -0.3511789935528848, "tcg", "jd", "ut1 to tcg 6",
+    )
+    time(
+        Time(2447692.0, -0.35183671512625914, format="jd", scale="ut1").to_scale("tcg", table),
+        2447692.0, -0.3511789935528848, "tcg", "jd", "ut1 to tcg with table 6",
+    )
+    time(
+        Time(2447692.0, -0.35183671512625914, format="jd", scale="ut1").tdb, 2447692.0,
+        -0.3511821559576347, "tdb", "jd", "ut1 to tdb 6",
+    )
+    time(
+        Time(2447692.0, -0.35183671512625914, format="jd", scale="ut1").to_scale("tdb", table),
+        2447692.0, -0.3511821559576347, "tdb", "jd", "ut1 to tdb with table 6",
+    )
+    time(
+        Time(2447692.0, -0.35183671512625914, format="jd", scale="ut1").tt, 2447692.0,
+        -0.3511821625925668, "tt", "jd", "ut1 to tt 6",
+    )
+    time(
+        Time(2447692.0, -0.35183671512625914, format="jd", scale="ut1").to_scale("tt", table),
+        2447692.0, -0.3511821625925668, "tt", "jd", "ut1 to tt with table 6",
+    )
+    time(
+        Time(2447692.0, -0.35183671512625914, format="jd", scale="ut1").utc, 2447692.0,
+        -0.35183244037034456, "utc", "jd", "ut1 to utc 6",
+    )
+    time(
+        Time(2447692.0, -0.35183671512625914, format="jd", scale="ut1").to_scale("utc", table),
+        2447692.0, -0.35183244037034456, "utc", "jd", "ut1 to utc with table 6",
+    )
+    time(
+        Time(2447692.0, -0.35183671512625914, format="jd", scale="ut1").ut1, 2447692.0,
+        -0.35183671512625914, "ut1", "jd", "ut1 to ut1 6",
+    )
+    time(
+        Time(2447692.0, -0.35183671512625914, format="jd", scale="ut1").to_scale("ut1", table),
+        2447692.0, -0.35183671512625914, "ut1", "jd", "ut1 to ut1 with table 6",
+    )
+    time(
+        Time(2448173.0, 0.47514925986400125, format="jd", scale="tai").ut1, 2448173.0,
+        0.4748575951274338, "ut1", "jd", "tai to ut1 7",
+    )
+    time(
+        Time(2448173.0, 0.47514925986400125, format="jd", scale="tai").to_scale("ut1", table),
+        2448173.0, 0.4748575951274338, "ut1", "jd", "tai to ut1 with table 7",
+    )
+    time(
+        Time(2443131.0, -0.19905653365467085, format="jd", scale="tcb").ut1, 2443131.0,
+        -0.1996058881630015, "ut1", "jd", "tcb to ut1 8",
+    )
+    time(
+        Time(2443131.0, -0.19905653365467085, format="jd", scale="tcb").to_scale("ut1", table),
+        2443131.0, -0.1996058881630015, "ut1", "jd", "tcb to ut1 with table 8",
+    )
+    time(
+        Time(2441706.0, -0.2066497151690818, format="jd", scale="tcg").ut1, 2441706.0,
+        -0.20715153005130135, "ut1", "jd", "tcg to ut1 9",
+    )
+    time(
+        Time(2441706.0, -0.2066497151690818, format="jd", scale="tcg").to_scale("ut1", table),
+        2441706.0, -0.20715153005130135, "ut1", "jd", "tcg to ut1 with table 9",
+    )
+    time(
+        Time(2451631.0, -0.4681398102592543, format="jd", scale="tdb").ut1, 2451631.0,
+        -0.4688794714727626, "ut1", "jd", "tdb to ut1 10",
+    )
+    time(
+        Time(2451631.0, -0.4681398102592543, format="jd", scale="tdb").to_scale("ut1", table),
+        2451631.0, -0.4688794714727626, "ut1", "jd", "tdb to ut1 with table 10",
+    )
+    time(
+        Time(2454303.0, 0.06773995588371473, format="jd", scale="tt").ut1, 2454303.0,
+        0.06698361727623116, "ut1", "jd", "tt to ut1 11",
+    )
+    time(
+        Time(2454303.0, 0.06773995588371473, format="jd", scale="tt").to_scale("ut1", table),
+        2454303.0, 0.06698361727623116, "ut1", "jd", "tt to ut1 with table 11",
+    )
+    time(
+        Time(2444089.0, 0.4047729540980072, format="jd", scale="utc").ut1, 2444089.0,
+        0.404773138004828, "ut1", "jd", "utc to ut1 12",
+    )
+    time(
+        Time(2444089.0, 0.4047729540980072, format="jd", scale="utc").to_scale("ut1", table),
+        2444089.0, 0.404773138004828, "ut1", "jd", "utc to ut1 with table 12",
+    )
+    time(
+        Time(2457493.0, -0.29446743301265377, format="jd", scale="ut1").tai, 2457493.0,
+        -0.29404950381567074, "tai", "jd", "ut1 to tai 13",
+    )
+    time(
+        Time(2457493.0, -0.29446743301265377, format="jd", scale="ut1").to_scale("tai", table),
+        2457493.0, -0.29404950381567074, "tai", "jd", "ut1 to tai with table 13",
+    )
+    time(
+        Time(2457493.0, -0.29446743301265377, format="jd", scale="ut1").tcb, 2457493.0,
+        -0.2934545124981599, "tcb", "jd", "ut1 to tcb 13",
+    )
+    time(
+        Time(2457493.0, -0.29446743301265377, format="jd", scale="ut1").to_scale("tcb", table),
+        2457493.0, -0.2934545124981599, "tcb", "jd", "ut1 to tcb with table 13",
+    )
+    time(
+        Time(2457493.0, -0.29446743301265377, format="jd", scale="ut1").tcg, 2457493.0,
+        -0.29366700413464664, "tcg", "jd", "ut1 to tcg 13",
+    )
+    time(
+        Time(2457493.0, -0.29446743301265377, format="jd", scale="ut1").to_scale("tcg", table),
+        2457493.0, -0.29366700413464664, "tcg", "jd", "ut1 to tcg with table 13",
+    )
+    time(
+        Time(2457493.0, -0.29446743301265377, format="jd", scale="ut1").tdb, 2457493.0,
+        -0.2936769850293273, "tdb", "jd", "ut1 to tdb 13",
+    )
+    time(
+        Time(2457493.0, -0.29446743301265377, format="jd", scale="ut1").to_scale("tdb", table),
+        2457493.0, -0.2936769850293273, "tdb", "jd", "ut1 to tdb with table 13",
+    )
+    time(
+        Time(2457493.0, -0.29446743301265377, format="jd", scale="ut1").tt, 2457493.0,
+        -0.29367700381567075, "tt", "jd", "ut1 to tt 13",
+    )
+    time(
+        Time(2457493.0, -0.29446743301265377, format="jd", scale="ut1").to_scale("tt", table),
+        2457493.0, -0.29367700381567075, "tt", "jd", "ut1 to tt with table 13",
+    )
+    time(
+        Time(2457493.0, -0.29446743301265377, format="jd", scale="ut1").utc, 2457493.0,
+        -0.2944661704823374, "utc", "jd", "ut1 to utc 13",
+    )
+    time(
+        Time(2457493.0, -0.29446743301265377, format="jd", scale="ut1").to_scale("utc", table),
+        2457493.0, -0.2944661704823374, "utc", "jd", "ut1 to utc with table 13",
+    )
+    time(
+        Time(2457493.0, -0.29446743301265377, format="jd", scale="ut1").ut1, 2457493.0,
+        -0.29446743301265377, "ut1", "jd", "ut1 to ut1 13",
+    )
+    time(
+        Time(2457493.0, -0.29446743301265377, format="jd", scale="ut1").to_scale("ut1", table),
+        2457493.0, -0.29446743301265377, "ut1", "jd", "ut1 to ut1 with table 13",
+    )
+    time(
+        Time(
+            2448188.0, 0.3346015391999657, format="jd", scale="ut1") + TimeDelta(111.36989429138708,
+            format="jd", scale=None,
+        ),
+        2448300.0, -0.29550416941295055, "ut1", "jd", "ut1 plus 0",
+    )
+    delta(
+        Time(
+            2448188.0, 0.3346015391999657, format="jd", scale="ut1") - Time(2457968.0,
+            0.18025532813044265, format="jd", scale="utc",
+        ),
+        -9780.0, 0.15434220265760923, "ut1", "jd", "ut1 difference 0",
+    )
+    truth(
+        Time(
+            2448188.0, 0.3346015391999657, format="jd", scale="ut1") < Time(2457968.0,
+            0.18025532813044265, format="jd", scale="utc",
+        ),
+        True, "ut1 compare 0",
+    )
+    time(
+        Time(
+            2445477.0, 0.41944145574485575, format="jd",
+            scale="ut1") + TimeDelta(288.54079546251046, format="jd", scale="ut1",
+        ),
+        2445766.0, -0.03976308174468485, "ut1", "jd", "ut1 plus 1",
+    )
+    delta(
+        Time(
+            2445477.0, 0.41944145574485575, format="jd", scale="ut1") - Time(2458402.0,
+            -0.07473102338553872, format="jd", scale="utc",
+        ),
+        -12925.0, 0.49417203475878935, "ut1", "jd", "ut1 difference 1",
+    )
+    truth(
+        Time(
+            2445477.0, 0.41944145574485575, format="jd", scale="ut1") < Time(2458402.0,
+            -0.07473102338553872, format="jd", scale="utc",
+        ),
+        True, "ut1 compare 1",
+    )
+    time(
+        Time(
+            2457885.0, 0.4530030334750098, format="jd", scale="ut1") + TimeDelta(247.4415023928192,
+            format="jd", scale="tai",
+        ),
+        2458133.0, -0.1054968653994565, "ut1", "jd", "ut1 plus 2",
+    )
+    delta(
+        Time(
+            2457885.0, 0.4530030334750098, format="jd", scale="ut1") - Time(2449036.0,
+            0.01415497549896827, format="jd", scale="utc",
+        ),
+        8849.0, 0.4388487633859361, "ut1", "jd", "ut1 difference 2",
+    )
+    truth(
+        Time(
+            2457885.0, 0.4530030334750098, format="jd", scale="ut1") < Time(2449036.0,
+            0.01415497549896827, format="jd", scale="utc",
+        ),
+        False, "ut1 compare 2",
+    )
+    time(
+        Time(
+            2457968.0, 0.18025933654235649, format="jd",
+            scale="ut1") + TimeDelta(-198.1101126052656, format="jd", scale=None,
+        ),
+        2457770.0, 0.07014673127674376, "ut1", "jd", "ut1 plus 3",
+    )
+    delta(
+        Time(
+            2457968.0, 0.18025933654235649, format="jd", scale="ut1") - Time(2447692.0,
+            -0.35183244037034456, format="jd", scale="utc",
+        ),
+        10277.0, -0.4679039483313844, "ut1", "jd", "ut1 difference 3",
+    )
+    truth(
+        Time(
+            2457968.0, 0.18025933654235649, format="jd", scale="ut1") < Time(2447692.0,
+            -0.35183244037034456, format="jd", scale="utc",
+        ),
+        False, "ut1 compare 3",
+    )
+    time(
+        Time(
+            2458402.0, -0.07473057901393361, format="jd",
+            scale="ut1") + TimeDelta(18.557699255545742, format="jd", scale="ut1",
+        ),
+        2458420.0, 0.48296867653180864, "ut1", "jd", "ut1 plus 4",
+    )
+    delta(
+        Time(
+            2458402.0, -0.07473057901393361, format="jd", scale="ut1") - Time(2448173.0,
+            0.4748599080121494, format="jd", scale="utc",
+        ),
+        10228.0, 0.4504118258586326, "ut1", "jd", "ut1 difference 4",
+    )
+    truth(
+        Time(
+            2458402.0, -0.07473057901393361, format="jd", scale="ut1") < Time(2448173.0,
+            0.4748599080121494, format="jd", scale="utc",
+        ),
+        False, "ut1 compare 4",
+    )
+    time(
+        Time(
+            2449036.0, 0.014154270089073714, format="jd",
+            scale="ut1") + TimeDelta(262.5569999150107, format="jd", scale="tai",
+        ),
+        2449299.0, -0.42885284818013547, "ut1", "jd", "ut1 plus 5",
+    )
+    delta(
+        Time(
+            2449036.0, 0.014154270089073714, format="jd", scale="ut1") - Time(2443131.0,
+            -0.19960242784873117, format="jd", scale="utc",
+        ),
+        5905.0, 0.21376015825207523, "ut1", "jd", "ut1 difference 5",
+    )
+    truth(
+        Time(
+            2449036.0, 0.014154270089073714, format="jd", scale="ut1") < Time(2443131.0,
+            -0.19960242784873117, format="jd", scale="utc",
+        ),
+        False, "ut1 compare 5",
+    )
+    time(
+        Time(
+            2447692.0, -0.35183671512625914, format="jd",
+            scale="ut1") + TimeDelta(-70.48672592805951, format="jd", scale=None,
+        ),
+        2447621.0, 0.16143735681422733, "ut1", "jd", "ut1 plus 6",
+    )
+    delta(
+        Time(
+            2447692.0, -0.35183671512625914, format="jd", scale="ut1") - Time(2441706.0,
+            -0.20716010138130514, format="jd", scale="utc",
+        ),
+        5986.0, -0.14468518507495778, "ut1", "jd", "ut1 difference 6",
+    )
+    truth(
+        Time(
+            2447692.0, -0.35183671512625914, format="jd", scale="ut1") < Time(2441706.0,
+            -0.20716010138130514, format="jd", scale="utc",
+        ),
+        False, "ut1 compare 6",
+    )
+    time(
+        Time(
+            2448173.0, 0.4748575951274338, format="jd",
+            scale="ut1") + TimeDelta(-146.62272211927947, format="jd", scale="ut1",
+        ),
+        2448027.0, -0.1478645241520391, "ut1", "jd", "ut1 plus 7",
+    )
+    delta(
+        Time(
+            2448173.0, 0.4748575951274338, format="jd", scale="ut1") - Time(2451631.0,
+            -0.4688826994388364, format="jd", scale="utc",
+        ),
+        -3457.0, -0.056262933399803594, "ut1", "jd", "ut1 difference 7",
+    )
+    truth(
+        Time(
+            2448173.0, 0.4748575951274338, format="jd", scale="ut1") < Time(2451631.0,
+            -0.4688826994388364, format="jd", scale="utc",
+        ),
+        True, "ut1 compare 7",
+    )
+    time(
+        Time(
+            2443131.0, -0.1996058881630015, format="jd",
+            scale="ut1") + TimeDelta(-137.9020156226967, format="jd", scale="tai",
+        ),
+        2442993.0, -0.10161678337272306, "ut1", "jd", "ut1 plus 8",
+    )
+    delta(
+        Time(
+            2443131.0, -0.1996058881630015, format="jd", scale="ut1") - Time(2454303.0,
+            0.06698551143927034, format="jd", scale="utc",
+        ),
+        -11172.0, -0.26658950543923265, "ut1", "jd", "ut1 difference 8",
+    )
+    truth(
+        Time(
+            2443131.0, -0.1996058881630015, format="jd", scale="ut1") < Time(2454303.0,
+            0.06698551143927034, format="jd", scale="utc",
+        ),
+        True, "ut1 compare 8",
+    )
+    time(
+        Time(
+            2441706.0, -0.20715153005130135, format="jd",
+            scale="ut1") + TimeDelta(252.55749031548612, format="jd", scale=None,
+        ),
+        2441958.0, 0.350338785434819, "ut1", "jd", "ut1 plus 9",
+    )
+    delta(
+        Time(
+            2441706.0, -0.20715153005130135, format="jd", scale="ut1") - Time(2444089.0,
+            0.4047729540980072, format="jd", scale="utc",
+        ),
+        -2384.0, 0.38807533194387067, "ut1", "jd", "ut1 difference 9",
+    )
+    truth(
+        Time(
+            2441706.0, -0.20715153005130135, format="jd", scale="ut1") < Time(2444089.0,
+            0.4047729540980072, format="jd", scale="utc",
+        ),
+        True, "ut1 compare 9",
+    )
+    time(
+        Time(
+            2451631.0, -0.4688794714727626, format="jd",
+            scale="ut1") + TimeDelta(154.16470469462354, format="jd", scale="ut1",
+        ),
+        2451785.0, -0.30417477684922484, "ut1", "jd", "ut1 plus 10",
+    )
+    delta(
+        Time(
+            2451631.0, -0.4688794714727626, format="jd", scale="ut1") - Time(2457493.0,
+            -0.2944661704823375, format="jd", scale="utc",
+        ),
+        -5862.0, -0.17441203846010883, "ut1", "jd", "ut1 difference 10",
+    )
+    truth(
+        Time(
+            2451631.0, -0.4688794714727626, format="jd", scale="ut1") < Time(2457493.0,
+            -0.2944661704823375, format="jd", scale="utc",
+        ),
+        True, "ut1 compare 10",
+    )
+    time(
+        Time(
+            2454303.0, 0.06698361727623116, format="jd",
+            scale="ut1") + TimeDelta(-60.06347788111111, format="jd", scale="tai",
+        ),
+        2454243.0, 0.003506074166418382, "ut1", "jd", "ut1 plus 11",
+    )
+    delta(
+        Time(
+            2454303.0, 0.06698361727623116, format="jd", scale="ut1") - Time(2448188.0,
+            0.3346041981567396, format="jd", scale="utc",
+        ),
+        6115.0, -0.26761792192373457, "ut1", "jd", "ut1 difference 11",
+    )
+    truth(
+        Time(
+            2454303.0, 0.06698361727623116, format="jd", scale="ut1") < Time(2448188.0,
+            0.3346041981567396, format="jd", scale="utc",
+        ),
+        False, "ut1 compare 11",
+    )
+    time(
+        Time(
+            2444089.0, 0.404773138004828, format="jd", scale="ut1") + TimeDelta(-275.31058953603053,
+            format="jd", scale=None,
+        ),
+        2443814.0, 0.09418360197429404, "ut1", "jd", "ut1 plus 12",
+    )
+    delta(
+        Time(
+            2444089.0, 0.404773138004828, format="jd", scale="ut1") - Time(2445477.0,
+            0.41944345882802736, format="jd", scale="utc",
+        ),
+        -1388.0, -0.014668317740027748, "ut1", "jd", "ut1 difference 12",
+    )
+    truth(
+        Time(
+            2444089.0, 0.404773138004828, format="jd", scale="ut1") < Time(2445477.0,
+            0.41944345882802736, format="jd", scale="utc",
+        ),
+        True, "ut1 compare 12",
+    )
+    time(
+        Time(
+            2457493.0, -0.29446743301265377, format="jd",
+            scale="ut1") + TimeDelta(-218.84685621853467, format="jd", scale="ut1",
+        ),
+        2457274.0, -0.14132365154732218, "ut1", "jd", "ut1 plus 13",
+    )
+    delta(
+        Time(
+            2457493.0, -0.29446743301265377, format="jd", scale="ut1") - Time(2457885.0,
+            0.45299833265016787, format="jd", scale="utc",
+        ),
+        -393.0, 0.2525295335123364, "ut1", "jd", "ut1 difference 13",
+    )
+    truth(
+        Time(
+            2457493.0, -0.29446743301265377, format="jd", scale="ut1") < Time(2457885.0,
+            0.45299833265016787, format="jd", scale="utc",
+        ),
+        True, "ut1 compare 13",
+    )
+    delta(
+        TimeDelta(1.5, format="jd", scale="ut1") + TimeDelta(0.25, format="jd", scale="ut1"), 2.0,
+        -0.25, "ut1", "jd", "ut1 sum ut1",
+    )
+    delta(
+        TimeDelta(1.5, format="jd", scale="ut1") + TimeDelta(0.25, format="jd", scale=None), 2.0,
+        -0.25, "ut1", "jd", "ut1 sum None",
+    )
+    sum_refused(
+        TimeDelta(1.5, format="jd", scale="ut1"), TimeDelta(1.0, format="jd", scale="tai"),
+        "Cannot add TimeDelta instances with scales 'ut1' and 'tai'",
+    )
+    range_refused(Time(2470000.5, format="jd", scale="utc"), table)
+    delta(
+        TimeDelta(-387709.7955490501 * u.s), -4.0, -0.4873818929288205, "None", "jd",
+        "from s -387709.7955490501",
+    )
+    same(TimeDelta(-387709.7955490501 * u.s).quantity.to_value(u.s), -387709.7955490501, "to s s")
+    time(
+        Time(2443918.0, -0.375793644481746, format="jd", scale="utc") + -387709.7955490501 * u.s,
+        2443913.0, 0.13682446258943348, "utc", "jd", "plus s",
+    )
+    time(
+        Time(2443918.0, -0.375793644481746, format="jd", scale="utc") - -387709.7955490501 * u.s,
+        2443922.0, 0.11158824844707449, "utc", "jd", "minus s",
+    )
+    delta(
+        TimeDelta(-8.338406682702182 * u.s), -0.0, -9.650933660534933e-05, "None", "jd",
+        "from s -8.338406682702182",
+    )
+    same(TimeDelta(-8.338406682702182 * u.s).quantity.to_value(u.s), -8.338406682702182, "to s s")
+    time(
+        Time(2453872.0, -0.11251120282395277, format="jd", scale="utc") + -8.338406682702182 * u.s,
+        2453872.0, -0.11260771216055815, "utc", "jd", "plus s",
+    )
+    time(
+        Time(2453872.0, -0.11251120282395277, format="jd", scale="utc") - -8.338406682702182 * u.s,
+        2453872.0, -0.1124146934873474, "utc", "jd", "minus s",
+    )
+    delta(TimeDelta(-388.0 * u.min), -0.0, -0.26944444444444443, "None", "jd", "from min -388.0")
+    same(TimeDelta(-388.0 * u.min).quantity.to_value(u.s), -23280.0, "to s min")
+    time(
+        Time(2442961.0, -0.028356716873531695, format="jd", scale="utc") + -388.0 * u.min,
+        2442961.0, -0.29780116131797607, "utc", "jd", "plus min",
+    )
+    time(
+        Time(2442961.0, -0.028356716873531695, format="jd", scale="utc") - -388.0 * u.min,
+        2442961.0, 0.2410877275709128, "utc", "jd", "minus min",
+    )
+    delta(TimeDelta(556.0 * u.h), 23.0, 0.16666666666666666, "None", "jd", "from h 556.0")
+    same(TimeDelta(556.0 * u.h).quantity.to_value(u.s), 2001600.0, "to s h")
+    time(
+        Time(2451730.0, 0.48953477640316123, format="jd", scale="utc") + 556.0 * u.h, 2451754.0,
+        -0.34379855693017214, "utc", "jd", "plus h",
+    )
+    time(
+        Time(2451730.0, 0.48953477640316123, format="jd", scale="utc") - 556.0 * u.h, 2451707.0,
+        0.3228681097364946, "utc", "jd", "minus h",
+    )
+    delta(TimeDelta(2853.0 * u.d), 2853.0, 0.0, "None", "jd", "from d 2853.0")
+    same(TimeDelta(2853.0 * u.d).quantity.to_value(u.s), 246499200.0, "to s d")
+    time(
+        Time(2446938.0, 0.3676872033975087, format="jd", scale="utc") + 2853.0 * u.d, 2449791.0,
+        0.36761775895306426, "utc", "jd", "plus d",
+    )
+    time(
+        Time(2446938.0, 0.3676872033975087, format="jd", scale="utc") - 2853.0 * u.d, 2444085.0,
+        0.367745073767879, "utc", "jd", "minus d",
+    )
+    delta(TimeDelta(1358.0 * u.wk), 9506.0, 0.0, "None", "jd", "from wk 1358.0")
+    same(TimeDelta(1358.0 * u.wk).quantity.to_value(u.s), 821318400.0, "to s wk")
+    time(
+        Time(2455424.0, -0.24058766060625203, format="jd", scale="utc") + 1358.0 * u.wk, 2464930.0,
+        -0.2406223828284742, "utc", "jd", "plus wk",
+    )
+    time(
+        Time(2455424.0, -0.24058766060625203, format="jd", scale="utc") - 1358.0 * u.wk, 2445918.0,
+        -0.24044877171736312, "utc", "jd", "minus wk",
+    )
+    delta(TimeDelta(-946.0 * u.yr), -345526.0, -0.5, "None", "jd", "from yr -946.0")
+    same(TimeDelta(-946.0 * u.yr).quantity.to_value(u.s), -29853489600.0, "to s yr")
     print("done")

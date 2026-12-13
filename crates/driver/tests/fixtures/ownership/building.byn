@@ -272,3 +272,35 @@ def build_overloads():
     empty = Overloaded(0.0)
     empty.put(make(4))
     print(len(held.items), len(empty.items))
+
+
+# site: build_receivers
+# `__init__`, methods and properties for one receiver type (decision 0087): the `__init__` for
+# `Held[list[ITEM]]` moves the value into the list it builds, the one for `Held[f64]` builds
+# without it, and each `put` and `size` exists only for its own type.
+class Held[V](Struct):
+    value: V
+
+    def __init__(self: Held[list[ITEM]], first: Owned[ITEM]):
+        self.value = [first]
+
+    def __init__(self: Held[f64], count: f64):
+        self.value = count
+
+    def put(self: InOut[Held[list[ITEM]]], item: Owned[ITEM]):
+        self.value.append(item)
+
+    @property
+    def size(self: Held[list[ITEM]]) -> int:
+        return len(self.value)
+
+    @property
+    def size(self: Held[f64]) -> int:
+        return 1
+
+
+def build_receivers():
+    many = Held(make(1))
+    many.put(make(2))
+    one = Held(2.0)
+    print(many.size, one.size)

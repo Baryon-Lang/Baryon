@@ -1,0 +1,214 @@
+# Angles and places on Earth
+
+The `astrobaryon.coordinates` module's `Angle`, `Longitude`, `Latitude` and `EarthLocation` are
+AstroPy's, for the AstroBaryon prototype (roadmap 4.2.4.1). An angle is made from a number and
+its unit, a quantity or sexagesimal text, and written back the way AstroPy writes it; a place on
+Earth is converted between geodetic and geocentric coordinates through the ERFA port, and a
+built-in list names ten observatories. Every result matches AstroPy 8 to the last digit: the
+build test compares a program's whole output with what AstroPy prints for the same calls.
+
+## Angles
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, Latitude, Longitude
+
+
+def main() -> Raises[None, ValueError]:
+    ra = Angle("0h42m44.35s")
+    print(ra.degree)                                     # 10.684791666666664
+    print(ra.to_string(unit="deg"))                      # 10d41m05.25s
+    print(ra.to_string(sep=":", precision=1, pad=True))  # 00:42:44.3
+    dec = Angle(41.269056 * u.deg)
+    print(dec.to_string(alwayssign=True, precision=2))   # +41d16m08.60s
+    print(Longitude(-10.0, "deg").degree)                # 350.0
+    print(Latitude("-30:10:10.78", "deg").radian)        # -0.5265599205997797
+    Latitude(91.0, "deg")                                # raises ValueError
+```
+
+- **`Angle(value, unit)`** is the angle `value` in `unit`: `"deg"` (or `"degree"`),
+  `"hourangle"` or `"rad"` (or `"radian"`). It keeps that unit, as AstroPy does, so writing it
+  back loses no digit. Another unit is a `ValueError`.
+- **`Angle(quantity)`** takes a quantity in degrees, hour angle or radians,
+  `Angle(2.5 * u.hourangle)`, and keeps its unit ([Units of measure](units.md)).
+- **`Angle(text, unit="")`** reads the text AstroPy's `Angle(text)` reads: a number, or degrees
+  or hours with their minutes and seconds, written `10d41m05.25s`, `0h42m44.35s`, `10:41:05.25`
+  or `10 41 05.25`, with an optional sign. A `d` or an `h` names the unit; otherwise `unit`
+  does, and text with neither is the `ValueError` "No unit specified". Minutes and seconds past
+  60, and hours past 24, are `ValueError`s with AstroPy's messages.
+- **`degree`, `hour`, `hourangle` and `radian`** are properties: the angle in each unit,
+  computed as AstroPy converts. An hour is 14.999999999999998 degrees in AstroPy's unit system,
+  so `Angle(12.0, "hourangle").degree` is 179.99999999999997, as there.
+- **`to_string(unit="", decimal=False, sep="fromunit", precision=None, alwayssign=False,
+  pad=False, fields=3)`** writes the angle as AstroPy's `to_string` does, keyword for keyword:
+  sexagesimal with `d`, `m` and `s` (or `h`, `m` and `s`) by default; `sep` gives other
+  separators, one character for all fields or one each; `"dms"` and `"hms"` also pick the unit.
+  `precision` rounds the seconds, carrying into the minutes and degrees; with `None` the
+  seconds keep up to 8 digits, trailing zeros cut. `fields` writes 1, 2 or 3 fields, rounding
+  the last. `decimal=True` and radians write a number, radians followed by ` rad`.
+- **`wrap_at(wrap_angle)`** gives the angle moved by whole turns into the 360° that end at
+  `wrap_angle`, its start included: `Angle(370.0, "deg").wrap_at(Angle(180.0, "deg"))` is 10°.
+- **`Longitude`** is an angle kept wrapped at `wrap_angle`, 360° by default, made from the same
+  arguments as an `Angle` and then `wrap_angle`: `Longitude(-10.0 * u.deg)` is 350°,
+  `Longitude("-1h", "", Angle(180.0, "deg"))` is −1 hour.
+- **`Latitude`** is an angle from −90° to 90°, made from a number and its unit, text, or a
+  quantity in degrees. One past either pole is a `ValueError` with AstroPy's message,
+  `Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 91.0 deg`. NaN is allowed,
+  as in AstroPy.
+
+## Places on Earth
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import EarthLocation
+
+
+def main() -> Raises[None, ValueError | KeyError]:
+    mauna_kea = EarthLocation.from_geodetic(-155.4761 * u.deg, 19.8256 * u.deg, 4139.0 * u.m)
+    print(mauna_kea.x)                         # -5464466.107105855 m
+    print(mauna_kea.lat.degree, mauna_kea.height)
+    geodetic = mauna_kea.to_geodetic("GRS80")
+    print(geodetic.lon.degree, geodetic.lat.degree, geodetic.height)
+    pachon = EarthLocation.of_site("Gemini South")
+    print(EarthLocation.get_site_names())
+```
+
+- **`EarthLocation.from_geodetic(lon, lat, height=0.0, ellipsoid="WGS84")`** is the place at
+  east longitude `lon` and latitude `lat`, `height` above the ellipsoid: `"WGS84"`, `"GRS80"` or
+  `"WGS72"`. The angles are quantities, `-70.8 * u.deg` or `-4.7 * u.hourangle`, `Angle`s, or
+  plain numbers in degrees; the height is a length, `2.2414 * u.km`, or a number in metres. It
+  computes as AstroPy does, through ERFA's `gd2gce`, the longitude wrapped at 180° and then at
+  360° on the way, which decides the last bit. A latitude past ±90° and an unknown ellipsoid
+  are `ValueError`s with AstroPy's messages.
+- **`EarthLocation(x, y, z)`** with lengths is the place at those geocentric coordinates;
+  **`EarthLocation(lon, lat, height)`** with plain numbers is a geodetic place on WGS84, as
+  AstroPy reads numbers given with no unit.
+- **`x`, `y` and `z`** are quantities in metres. **`lon`, `lat` and `height`** are properties:
+  the place's geodetic coordinates on its own ellipsoid.
+- **`to_geodetic(ellipsoid="")`** gives a `GeodeticLocation`: `lon`, a `Longitude` wrapped at
+  180°, `lat`, a `Latitude`, and `height`, a quantity in metres, on `ellipsoid` or on the
+  place's own.
+- **`EarthLocation.of_site(name)`** is a built-in observatory, the name matched ignoring case,
+  spaces, `-` and `_`; a name the list does not hold is a `KeyError`.
+  **`EarthLocation.get_site_names()`** lists every name, sorted.
+
+### Many places in one call
+
+A million places convert in one call each way with `earth_geocentric_many` and
+`earth_geodetic_many`, which take and give three arrays of equal length:
+
+```python
+from astrobaryon.coordinates import earth_geocentric_many, earth_geodetic_many
+
+
+def main() -> Raises[None, ValueError]:
+    lon = Array([-155.4761, -70.7367])
+    lat = Array([19.8256, -30.2407])
+    height = Array([4139.0, 2722.0])
+    xyz = earth_geocentric_many(lon, lat, height, "WGS84")  # x, y and z in metres
+    geodetic = earth_geodetic_many(xyz[0], xyz[1], xyz[2], "WGS84")
+    print(geodetic[0], geodetic[1], geodetic[2])  # longitudes, latitudes, heights
+```
+
+Each value is the one AstroPy gives for the same arrays, to the last bit. A million places
+convert there and back in 0.11 seconds, built with `--release`, against 0.14 in AstroPy. AstroPy
+spells this `EarthLocation.from_geodetic(lon, lat, height)` with arrays; an `EarthLocation` that
+holds arrays is not built, so these two functions are the array path until it is. Arrays of
+different lengths are a `ValueError`, where AstroPy broadcasts them, and a latitude past ±90°
+names the first such value, where AstroPy prints every one.
+
+## The observatory list
+
+Each site is where the observatory itself publishes it, read on 2026-12-09 from the page given,
+at that page's precision. AstroPy's own list is not copied, since no licence for it was found.
+
+| Site | Other names | Position | Source |
+| --- | --- | --- | --- |
+| Apache Point | Apache Point Observatory, apo | −105°49′13″, 32°46′49″, 2788 m | [Apache Point Observatory](https://newapo.apo.nmsu.edu/mainpage/siteuserguide/) |
+| Cerro Tololo | Cerro Tololo Interamerican Observatory, ctio, Blanco | −70°48′23.49″, −30°10′10.78″, 2241.4 m (Blanco 4-m) | [CTIO](https://www.ctio.noirlab.edu/noao/content/Coordinates-Observatories-Cerro-Tololo-and-Cerro-Pachon) |
+| Gemini North | gemini_north, gemini-n | −155°28′08.616″, 19°49′25.7016″, 4213 m | [Gemini](https://www2.gemini.edu/observing/telescopes-and-sites/sites) |
+| Gemini South | gemini_south, gemini-s | −70°44′12.096″, −30°14′26.700″, 2722 m | [Gemini](https://www2.gemini.edu/observing/telescopes-and-sites/sites) |
+| Kitt Peak | Kitt Peak National Observatory, kpno, Mayall | −111°35′59.6″, 31°57′50.50″, 2123.2 m (Mayall 4-m) | [NOIRLab](https://noirlab.edu/science/programs/kpno/telescopes/nicholas-mayall-4m-telescope) |
+| Paranal | Paranal Observatory, vlt, Very Large Telescope | −70°24′18.27″, −24°37′39.44″, 2635.43 m (VLT UT1) | [ESO](https://eso.org/sci/facilities/paranal/astroclimate/site.html) |
+| Roque de los Muchachos | lapalma, La Palma, orm, gtc | −17°53′33″, 28°45′25″, 2396 m (GTC) | [IAC](https://ocan.iac.es/?p=6) |
+| Rubin Observatory | Vera C. Rubin Observatory, rubin, lsst | −70°44′57.90″, −30°14′40.68″, 2647 m | [CTIO](https://www.ctio.noirlab.edu/noao/content/Coordinates-Observatories-Cerro-Tololo-and-Cerro-Pachon) |
+| SOAR | Southern Astrophysical Research Telescope | −70°44′01.11″, −30°14′16.41″, 2748 m | [CTIO](https://www.ctio.noirlab.edu/noao/content/Coordinates-Observatories-Cerro-Tololo-and-Cerro-Pachon) |
+| Subaru Telescope | subaru | −155°28′34″, 19°49′32″, 4139 m | [Subaru Telescope](https://subarutelescope.org/Telescope/Parameters/) |
+
+The heights from CTIO's page are above the WGS84 ellipsoid, as `from_geodetic` takes them. The
+others are the elevation above sea level each page gives, which sits 20 to 40 m from the
+ellipsoid height at these sites; AstroPy's list takes such heights the same way.
+
+## For AstroPy users
+
+| AstroPy | AstroBaryon | Differences |
+| --- | --- | --- |
+| `from astropy.coordinates import Angle, Latitude, Longitude, EarthLocation` | `from astrobaryon.coordinates import Angle, Latitude, Longitude, EarthLocation` | None |
+| `Angle("10d41m05.25s")`, `Angle("10:41:05", unit=u.deg)` | `Angle("10d41m05.25s")`, `Angle("10:41:05", "deg")` | The unit is a name or a quantity's unit |
+| `Angle(10.5, u.deg)`, `Angle(10.5 * u.deg)` | `Angle(10.5, "deg")`, `Angle(10.5 * u.deg)` | Degrees, hour angle and radians; convert other units first |
+| `a.degree`, `a.hour`, `a.radian`, `a.to_string(...)`, `a.wrap_at(...)` | The same | None, to the last digit |
+| `Longitude(-10 * u.deg)`, `Latitude(91 * u.deg)` | The same | `Latitude` takes degrees as a quantity |
+| `Angle(1.0, unit="m")` | `ValueError` | AstroPy raises `UnitTypeError` or `UnitsError` |
+| `EarthLocation.from_geodetic(lon, lat, height)` | The same, one place | Arrays go through `earth_geocentric_many` |
+| `EarthLocation(x, y, z)`, `loc.x`, `loc.lon`, `loc.lat`, `loc.height` | The same | `x`, `y`, `z` are kept in metres, where AstroPy keeps the unit given; `loc.lat` is an `Angle` |
+| `loc.to_geodetic("GRS80")` | The same | None |
+| `EarthLocation.of_site("subaru")`, `get_site_names()` | The same, ten sites | Each site from its own observatory's page; AstroPy downloads a longer list |
+| `Angle([...])`, `EarthLocation.of_address(...)` | Not built | |
+
+## Side by side with AstroPy
+
+The worked example is [`observing_sites.byn`](../examples/observing_sites.byn): a target read
+from text, three observatories with their places, how high the target climbs at each, and how
+far apart two of them are. The same program in AstroPy 8.0.2:
+
+```python
+from astropy import units as u
+from astropy.coordinates import Angle, EarthLocation, Latitude
+
+ra = Angle("05h35m17.3s")
+dec = Latitude("-05d23m28s")
+print("target:", ra.to_string(sep=":"), dec.to_string(sep=":"))
+for name in ["Cerro Tololo", "gemini_south", "subaru"]:
+    site = EarthLocation.of_site(name)       # downloads AstroPy's list of sites
+    place = f"{site.lon.to_string(sep=':', precision=0)} {site.lat.to_string(precision=1)}"
+    print(name, place, site.height)
+    print("  altitude at transit:", 90.0 - abs(site.lat.degree - dec.degree))
+tololo = EarthLocation.of_site("Cerro Tololo")
+pachon = EarthLocation.of_site("Gemini South")
+dx, dy, dz = tololo.x - pachon.x, tololo.y - pachon.y, tololo.z - pachon.z
+print("Tololo to Pachón:", ((dx * dx + dy * dy + dz * dz) ** 0.5).to(u.km))
+```
+
+The AstroBaryon program reads the same, with `astrobaryon` for `astropy` and `main()` around
+it. AstroPy's `of_site` downloads a list kept by the AstroPy project, whose coordinates for a
+site can differ by a few metres from the observatory's own page that Baryon's list follows.
+Built from the same published coordinates with `EarthLocation.from_geodetic`, AstroPy prints
+every line the example prints, digit for digit.
+
+## Validation
+
+`tests/build/angles.rs` runs a program that `tests/fixtures/angles/generate.py` writes with
+AstroPy 8.0.2, with a fixed seed, and compares its whole output with what AstroPy prints for
+the same calls, digit for digit: text read in every form and written in every `to_string`
+style, quantities, `Latitude` in range and past each pole, `Longitude` wrapping, 12 wraps at
+random angles, 9 random places on each ellipsoid there and back with their `lon`, `lat` and
+`height`, 30 places through the array functions, places from quantities, angles and plain
+numbers, and the ten observatories from their published coordinates.
+
+That digit-for-digit check holds on Linux, where Baryon and AstroPy call the same maths library,
+glibc. On macOS, Apple's `sin`, `cos` and `atan2` can round a last bit differently, so there each
+number may differ from AstroPy's by up to 1e-14 of itself or of 1, whichever is larger, as with
+[ERFA](erfa.md#accuracy). A height is the exception: it comes out of geocentric coordinates near
+6,000 km and carries their last-bit error, so its bound is 1e-14 of the Earth's equatorial
+radius, 64 nanometres.
+
+## Not built yet
+
+- Arrays of angles, and an `EarthLocation` that holds arrays: `earth_geocentric_many` and
+  `earth_geodetic_many` are the array path.
+- An angle from a quantity in another angle unit, such as `30.0 * u.arcmin`: convert it to
+  degrees first, `(30.0 * u.arcmin).to(u.deg)`.
+- `EarthLocation.lat` as a `Latitude`: a property cannot raise yet, and making a `Latitude`
+  can, so it gives an `Angle`; `to_geodetic().lat` is a `Latitude`.
+- `format="latex"` and `"unicode"` in `to_string`, other angle units such as arcminutes, and
+  `of_address`.
