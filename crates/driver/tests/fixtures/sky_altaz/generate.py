@@ -33,10 +33,11 @@ program = [
     "from astrobaryon import units as u",
     "from astrobaryon.coordinates import AltAz, EarthLocation, FK5, SkyCoord",
     "from astrobaryon.time import Time",
-    "from astrobaryon.utils.iers import IERSRangeError",
+    "from astrobaryon.utils.iers import IERS_A, IERSRangeError",
     "",
     "",
     "def main() -> Raises[None, OSError | ValueError | IERSRangeError]:",
+    "    table = IERS_A.open()",
 ]
 expected = []
 
@@ -58,10 +59,11 @@ def lon_lat(coordinate):
     return f"{shortest(spherical.lon.degree)} {shortest(spherical.lat.degree)}"
 
 
-def frame(name, lon, lat, height, when, refracted):
+def frame(name, lon, lat, height, when, refracted, read=False):
     """Adds an `AltAz` frame called `name` to the program and returns AstroPy's: at the
     geodetic place `lon`, `lat` (degrees), `height` (m), at the UTC text `when`, with
-    refraction for typical air when `refracted`."""
+    refraction for typical air when `refracted`, and given the table read at the start when
+    `read`."""
     place = EarthLocation.from_geodetic(lon * u.deg, lat * u.deg, height * u.m)
     text = (
         f"place = EarthLocation.from_geodetic({lon!r} * u.deg, {lat!r} * u.deg, "
@@ -81,6 +83,8 @@ def frame(name, lon, lat, height, when, refracted):
             ", pressure=1013.25 * u.hPa, temperature=10.0 * u.deg_C, relative_humidity=0.5,"
             + " obswl=0.55 * u.micron"
         )
+    if read:
+        air_text = ", table=table" + air_text
     program.append(f'    {name} = AltAz(obstime=Time("{when}"), location=place{air_text})')
     return AltAz(obstime=Time(when), location=place, **air)
 
@@ -169,7 +173,7 @@ for index in range(6):
 # Separations and position angles in AltAz, and from ICRS to AltAz.
 for index in range(6):
     lon, lat, height = PLACES[index % len(PLACES)]
-    seen = frame("there", lon, lat, height, utc_text(), index % 2 == 0)
+    seen = frame("there", lon, lat, height, utc_text(), index % 2 == 0, index % 3 == 0)
     first = (random.uniform(0.0, 360.0), random.uniform(-90.0, 90.0))
     second = (random.uniform(0.0, 360.0), random.uniform(-90.0, 90.0))
     one = SkyCoord(ra=first[0] * u.deg, dec=first[1] * u.deg)

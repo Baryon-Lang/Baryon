@@ -24,7 +24,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 
 from astrobaryon import units as u
 from astrobaryon.time import Time
-from astrobaryon.utils.iers import IERSRangeError, earth_orientation_table
+from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
 from astrobaryon_frames import wrap_longitude
 from astrobaryon_frames_bodies import aticq_near, atciqz_near
 from astrobaryon_frames_dated import HALF_PI, Instant, Site, aticq, atciqz, instant
@@ -59,13 +59,12 @@ class _Observed(Struct, Copy):
 
 
 def _observed(
-    obstime: Time, location: EarthLocation, pressure: f64, temperature: f64, humidity: f64,
-    wavelength: f64,
-) -> Raises[_Observed, OSError | ValueError | IERSRangeError]:
+    obstime: Time, location: EarthLocation, table: IERS_A, pressure: f64, temperature: f64,
+    humidity: f64, wavelength: f64,
+) -> Raises[_Observed, ValueError | IERSRangeError]:
     """The parts of an `AltAz` frame at `obstime` and `location` with the air's `pressure` in
-    hPa, `temperature` in °C, relative `humidity` and the `wavelength` in micrometres, from the
-    default Earth orientation table, as AstroPy's `erfa_astrom.apco` gathers them."""
-    table = earth_orientation_table()
+    hPa, `temperature` in °C, relative `humidity` and the `wavelength` in micrometres, with
+    UT1 − UTC and polar motion from `table`, as AstroPy's `erfa_astrom.apco` gathers them."""
     utc = obstime.utc
     dut1 = table.ut1_utc(utc.jd1, utc.jd2)
     xp, yp = table.pm_xy(utc.jd1, utc.jd2)
@@ -105,11 +104,40 @@ class AltAz(Struct, Copy):
         `AltAz(obstime=Time("2025-03-01 03:00:00"), location=site)`. A pressure in any unit of
         pressure is converted to hPa and a wavelength to micrometres.
 
+        Reads the default Earth orientation table, `earth_orientation_table()`, each time,
+        which takes most of a frame's cost; the form with a `table` reads none.
+
         Raises `IERSRangeError` for a time outside the Earth orientation table, `OSError` and
         `ValueError` when the table named in the settings file cannot be read, and
         `ValueError` for a place ERFA cannot read back.
         """
-        parts = _observed(obstime, location, pressure.value, temperature.value,
+        table = earth_orientation_table()
+        parts = _observed(obstime, location, table, pressure.value, temperature.value,
+                          relative_humidity, obswl.value)
+        self.obstime = obstime
+        self.location = parts.place
+        self.pressure_hpa = pressure.value
+        self.temperature_c = temperature.value
+        self.relative_humidity = relative_humidity
+        self.obswl_um = obswl.value
+        self.astrom = parts.astrom
+
+    def __init__(
+        self,
+        obstime: Time,
+        location: EarthLocation,
+        table: IERS_A,
+        pressure: Quantity[u.hPa] = 0.0 * u.hPa,
+        temperature: Quantity[u.deg_C] = 0.0 * u.deg_C,
+        relative_humidity: f64 = 0.0,
+        obswl: Quantity[u.micron] = 1.0 * u.micron,
+    ) -> Raises[None, ValueError | IERSRangeError]:
+        """The frame with UT1 − UTC and polar motion from `table`, an Earth orientation table
+        the program read once, `IERS_A.open()` or `IERS_A.read(path)`, for many frames:
+        `AltAz(obstime=t, location=site, table=table)`, as `Time.to_scale` takes one (card
+        168). Raises `IERSRangeError` for a time outside `table` and `ValueError` for a place
+        ERFA cannot read back."""
+        parts = _observed(obstime, location, table, pressure.value, temperature.value,
                           relative_humidity, obswl.value)
         self.obstime = obstime
         self.location = parts.place

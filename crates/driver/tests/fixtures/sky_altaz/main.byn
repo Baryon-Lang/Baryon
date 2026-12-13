@@ -3,10 +3,11 @@
 from astrobaryon import units as u
 from astrobaryon.coordinates import AltAz, EarthLocation, FK5, SkyCoord
 from astrobaryon.time import Time
-from astrobaryon.utils.iers import IERSRangeError
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
 
 
 def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    table = IERS_A.open()
     place = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
     there = AltAz(obstime=Time("2025-07-06 20:27:03.864"), location=place)
     here = SkyCoord(ra=154.62161480810568 * u.deg, dec=-85.00634937813913 * u.deg, distance=539.0350192726814 * u.pc)
@@ -170,7 +171,7 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     print(here.transform_to(there).az.degree, here.transform_to(there).alt.degree)
     print(up.transform_to(FK5(equinox="J2025.5")).ra.degree)
     place = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
-    there = AltAz(obstime=Time("2022-05-10 21:25:50.239"), location=place, pressure=1013.25 * u.hPa, temperature=10.0 * u.deg_C, relative_humidity=0.5, obswl=0.55 * u.micron)
+    there = AltAz(obstime=Time("2022-05-10 21:25:50.239"), location=place, table=table, pressure=1013.25 * u.hPa, temperature=10.0 * u.deg_C, relative_humidity=0.5, obswl=0.55 * u.micron)
     one = SkyCoord(ra=166.98237953222358 * u.deg, dec=82.84446411710536 * u.deg)
     two = SkyCoord(ra=241.6367471392588 * u.deg, dec=80.36087572266467 * u.deg).transform_to(there)
     print(two.separation(one).degree, two.position_angle(one).degree)
@@ -188,7 +189,7 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     print(two.separation(one).degree, two.position_angle(one).degree)
     print(one.separation(two).degree, one.position_angle(two).degree)
     place = EarthLocation.from_geodetic(-111.6 * u.deg, 31.96 * u.deg, 2096.0 * u.m)
-    there = AltAz(obstime=Time("2023-07-05 21:14:20.530"), location=place)
+    there = AltAz(obstime=Time("2023-07-05 21:14:20.530"), location=place, table=table)
     one = SkyCoord(ra=243.63169922913863 * u.deg, dec=72.85224245424408 * u.deg)
     two = SkyCoord(ra=234.53298129616982 * u.deg, dec=51.75393767673725 * u.deg).transform_to(there)
     print(two.separation(one).degree, two.position_angle(one).degree)

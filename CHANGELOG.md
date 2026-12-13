@@ -16,6 +16,12 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   frames at any equinox, `separation`, `position_angle` and `apply_space_motion`, each matching
   AstroPy 8.0.2 to the last bit ([Positions on the sky](docs/reference/sky-coordinates.md),
   roadmap 4.2.4.2).
+- Added: the `AltAz` frame in `astrobaryon.coordinates`. `AltAz(obstime=t, location=site)`,
+  with refraction when `pressure=` is given and an Earth orientation `table=` for many frames,
+  takes any `SkyCoord` into azimuth and altitude, its parallax included, and back, with `az`,
+  `alt` and `secz`, each matching AstroPy 8.0.2 to the last bit
+  ([Seeing a position from the ground](docs/reference/sky-coordinates.md#seeing-a-position-from-the-ground),
+  roadmap 4.2.4.2).
 - Fixed: a quantity given where an optional quantity is named, `distance: Quantity[u.pc] |
   None = None` called with `770.0 * u.kpc`, was refused as a parameter, an annotation or a
   struct field. It is now converted to the unit inside, as it is where the quantity is not
