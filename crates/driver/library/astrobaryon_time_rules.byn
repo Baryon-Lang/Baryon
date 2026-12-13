@@ -9,6 +9,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 
 from erfa import ErfaError, fairhead
 from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
+from astrobaryon_time_arithmetic import day_frac
 from astrobaryon_time_deltas import rescale
 from astrobaryon_time_scales import along, passes_ut1, steps, steps_to_utc
 from astrobaryon_time_ut1 import dut1_for
@@ -159,3 +160,43 @@ def rescaled(d1: f64, d2: f64, source: int, target: int) -> tuple[f64, f64]:
     except ValueError as error:
         assert False, error.message
     return moved
+
+
+def joined(
+    jd1: f64, jd2: f64, scale: int, format: int, o1: f64, o2: f64, oscale: int, oformat: int,
+    sign: f64,
+) -> Raises[tuple[f64, f64, int, int], ValueError]:
+    """The interval `jd1 + jd2` plus, for a `sign` of 1.0, or less, for −1.0, the interval
+    `o1 + o2`, as AstroPy's `TimeDelta._add_sub`: in the first interval's scale, or in the
+    second's when the first has none. Gives the parts, scale and format of the result. Raises
+    `ValueError` with AstroPy's message for two scales that cannot meet, such as TT and TDB."""
+    if scale != NO_SCALE and oscale != NO_SCALE and oscale not in delta_scales(scale):
+        raise ValueError(
+            f"Cannot add TimeDelta instances with scales '{scale_name(scale)}' and "
+            + f"'{scale_name(oscale)}'"
+        )
+    d1 = o1
+    d2 = o2
+    if scale != NO_SCALE and oscale != NO_SCALE:
+        d1, d2 = rescaled(o1, o2, oscale, scale)
+    elif scale == NO_SCALE and oscale != NO_SCALE:
+        scale = oscale
+        format = oformat
+    a, b = day_frac(jd1 + sign * d1, jd2 + sign * d2)
+    return (a, b, scale, format)
+
+
+def longer(jd1: f64, jd2: f64, scale: int, o1: f64, o2: f64, oscale: int) -> f64:
+    """How much longer the interval `jd1 + jd2` is than `o1 + o2`, in days, with the second in
+    the first's scale when both have one: the number whose sign decides a comparison. Two
+    scales that cannot meet panic with AstroPy's message, since a comparison cannot raise
+    yet."""
+    d1 = o1
+    d2 = o2
+    if scale != NO_SCALE and oscale != NO_SCALE:
+        assert oscale in delta_scales(scale), (
+            f"Cannot compare TimeDelta instances with scales '{scale_name(scale)}' and "
+            + f"'{scale_name(oscale)}'"
+        )
+        d1, d2 = rescaled(o1, o2, oscale, scale)
+    return (jd1 - d1) + (jd2 - d2)

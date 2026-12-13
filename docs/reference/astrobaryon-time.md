@@ -100,10 +100,12 @@ def main() -> Raises[None, ValueError | IERSRangeError]:
 | `TimeDelta(1.5)`, `format="jd"` | An interval of 1.5 days |
 | `TimeDelta(30.0, format="sec")` | An interval of 30 seconds |
 | `TimeDelta(1.0, 0.25)` | Two numbers whose sum is the interval |
+| `TimeDelta(5.0 * u.min)` | An interval from a quantity in any unit of time, from [`astrobaryon.units`](astrobaryon-units.md), in days; it takes `scale=` too |
 | `scale=` | `"tai"`, `"tt"`, `"tdb"`, `"tcg"`, `"tcb"` or `"ut1"`, or `None` (the default) for an interval of no scale |
 
-`d.jd`, `d.sec`, `d.value` (in the interval's own format), `d.scale` (a `str` or `None`) and
-`d.format` read it. `d.tai`, `d.tt`, `d.tdb`, `d.tcg` and `d.tcb` give the same interval in
+`d.jd`, `d.sec`, `d.value` (in the interval's own format), `d.scale` (a `str` or `None`),
+`d.format` and `d.quantity`, the interval as a quantity of days, read it: `d.quantity.to(u.s)`
+is AstroPy's `d.to(u.s)`. `d.tai`, `d.tt`, `d.tdb`, `d.tcg` and `d.tcb` give the same interval in
 another scale: TAI, TT and TCG change to one another, and TDB and TCB to each other, as in
 AstroPy; an interval in UT1 stays in UT1. An interval cannot be in UTC, whose days differ in
 length; `scale="utc"` raises `ValueError` with AstroPy's message.
@@ -113,6 +115,7 @@ length; `scale="utc"` raises `ValueError` with AstroPy's message.
 | Expression | Result |
 | --- | --- |
 | `t + d`, `d + t`, `t - d` | A `Time` in `t`'s scale and format |
+| `t + 90.0 * u.s`, `t - 2.0 * u.h` | The same, with the quantity as an interval of no scale, as AstroPy takes it |
 | `t1 - t2` | A `TimeDelta` in days, in `t1`'s scale, or TAI when `t1` is in UTC |
 | `d1 + d2`, `d1 - d2` | A `TimeDelta`; raises `ValueError` when the scales cannot meet |
 | `-d`, `d * 2.0`, `2.0 * d`, `d / 2.0` | A `TimeDelta` |
@@ -145,7 +148,8 @@ times in parallel, one `prange` across the cores.
 | `t.ut1`, `Time(..., scale="ut1")` | The same, from the default table at each use ([UT1](#ut1)) |
 | `iers.earth_orientation_table.set(table)` | `t.to_scale("ut1", table)`, or `iers_file` in the settings file |
 | `Time(..., location=...)` | Not yet: TDB is taken at the geocentre until `EarthLocation` exists (roadmap 4.2.4.1) |
-| `TimeDelta(5 * u.min)`, `d.to(u.s)` | Not yet: use `format="sec"` and `d.sec` until the units library lands (roadmap 4.2.3.1) |
+| `TimeDelta(5 * u.min)`, `t + 90 * u.s` | The same, with `5.0` and `90.0` |
+| `d.to(u.s)`, `d.to_value(u.s)` | `d.quantity.to(u.s)` and `d.quantity.to_value(u.s)`: a method cannot take a unit yet |
 | `print(t)` | Prints the struct's fields; print `t.iso` instead |
 
 These also differ from AstroPy, each on purpose:
@@ -175,3 +179,12 @@ member, scale pair, operator and error message on random inputs, each to the las
 through `sin` and `cos`, so on macOS, whose maths library rounds a few results differently from
 glibc's, TDB and TCB may differ from AstroPy on Linux in the last bit or two ([ERFA's
 Accuracy](erfa.md#accuracy)).
+
+A quantity reaches `TimeDelta` and `t + q` as seconds: the compiler converts it with one
+multiply, then the seconds are divided by 86,400 exactly. That gives AstroPy's bits for any
+number of seconds and for whole numbers of minutes, hours, days, weeks and years. AstroPy
+splits a value in its own unit, keeping more digits, so for a fraction of a longer unit, such as
+`3.7 * u.h`, or for a smaller unit, such as `u.ns`, the last bits of `jd2` may differ, by
+picoseconds. For a unit whose day AstroPy divides by an inexact number, such as `u.ks`, Baryon's
+result is the closer one. Giving AstroPy's bits for every unit needs a function generic over a
+unit, a later language record ([decision 0078](../decisions/0078-units-syntax.md)).
