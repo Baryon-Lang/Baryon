@@ -34,7 +34,8 @@ the roadmap's expert weeks, about 45 to a person-year.
 - **A usable prototype first.** Background maps, star finding and aperture photometry with a
   local background, the pipeline most users run first, need 34 weeks of Photutils rows and 12
   of prerequisites, and no WCS, units or model fitting. It is part of release 1.0.0 (the chief
-  designer, 2026-12-13); the rest of the library follows it.
+  designer, 2026-12-13), and its first slice, the skeleton (4.7.2) and aperture photometry
+  (4.7.4), ships in 0.5.0; the rest of the library follows 1.0.0.
 - **No language change is needed.** Every Photutils class maps onto structs, traits, generics or
   a closed union of structs; nothing needs inheritance or `Dyn` (3.5).
 

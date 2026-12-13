@@ -30,6 +30,9 @@ area.
 - **The documentation for pointing at a catalog is very thorough, yet clear and concise.**
 - **0.5.0 waits for the prototype**, with 0.4.x releases every two weeks until then.
 - **The scope is the list below**, and the parts it leaves for later wait until after 0.5.0.
+- **Photutils-Baryon's first slice ships in 0.5.0 too** (2026-12-13): the `photutils` package
+  skeleton and reference data (4.7.2) and aperture photometry (4.7.4), about 20 weeks, as the
+  [Photutils-Baryon plan](photutils-roadmap.md) describes them. Neither needs an AstroBaryon row.
 
 **Decided by the chief designer's answers on 2026-12-08:** every question under
 [Open questions](#open-questions), each marked there. The row order is this plan's proposal.
