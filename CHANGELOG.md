@@ -115,6 +115,10 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: a quantity passed to a generic function printed without its unit: `print(x)` with
   `x: T` wrote `2.0` for `2.0 * u.km`. It now writes `2.0 km`, in `print` and in f-strings
   ([Units of measure](docs/reference/units.md#not-built-yet), issue #1216, roadmap 1.9.453).
+- Fixed: a unit written from named units, such as `u.AU / (u.km / u.s)`, could convert one
+  unit in the last place away from `AstroPy`: `(100.0 * u.AU / (30.0 * u.km / u.s)).to(u.s)`
+  gave `498659569.0` where `AstroPy` gives `498659569.00000006`. The scale is now computed in
+  `AstroPy`'s order (issue #1218, roadmap 1.9.454).
 
 ## 0.4.0: memory safety, `optimize`, `interpolate`, Parquet and writing HDF5
 
