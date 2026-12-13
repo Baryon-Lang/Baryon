@@ -338,6 +338,9 @@ impl<'db> Lowerer<'db> {
             }
             return Declaration::Constant { ty, value: None };
         }
+        if let Some(quantity) = self.quantity_declaration(value, declared) {
+            return quantity;
+        }
         if let Some(unit) = self.unit_declaration(value) {
             return unit;
         }

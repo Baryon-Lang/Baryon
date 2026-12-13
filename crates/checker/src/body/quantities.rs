@@ -23,13 +23,15 @@ const KEEPS_UNIT: [&str; 8] = [
 const NO_UNIT: [&str; 2] = ["argmin", "argmax"];
 
 impl<'db> Body<'db> {
-    /// Whether the item `name` of `file` is a constant that is a unit, such as `km`, whose
-    /// attributes are a unit's and not a class's.
+    /// Whether the item `name` of `file` is a constant that is a unit, such as `km`, or a
+    /// quantity, such as `c` (roadmap 3.35.2), whose attributes are a unit's or a quantity's
+    /// and not a class's.
     pub(super) fn is_unit_constant(&self, file: database::File, name: NodeId) -> bool {
         let item = Item::new(self.db, self.lowerer.package, file, name);
         matches!(
             &self.db.declaration(item).declaration,
-            Declaration::Constant { ty, .. } if matches!(ty.kind(self.db), TypeKind::Unit(_))
+            Declaration::Constant { ty, .. }
+                if matches!(ty.kind(self.db), TypeKind::Unit(_) | TypeKind::Quantity { .. })
         )
     }
 

@@ -1,7 +1,8 @@
-"""Records what AstroPy prints for `scalars.byn` and `arrays.byn`.
+"""Records what AstroPy prints for `scalars.byn`, `arrays.byn` and `constants.byn`.
 
-Run with AstroPy 8.0.3: `python record.py scalars > scalars.expected` and
-`python record.py arrays > arrays.expected`. Baryon converts a quantity to the unit an
+Run with AstroPy 8.0.3: `python record.py scalars > scalars.expected`,
+`python record.py arrays > arrays.expected` and `python record.py constants >
+constants.expected`. Baryon converts a quantity to the unit an
 annotation names (decision 0078, point 4); AstroPy does not, so each such place is written
 out here with `.to(...)`.
 """
@@ -66,5 +67,26 @@ def arrays():
     print(xs, -xs)
 
 
+G = 6.6743e-11 * u.m ** 3 / (u.kg * u.s ** 2)
+c = 299792.458 * u.km / u.s
+M_sun = 1.988409870698051e30 * u.kg
+GM_sun = G * M_sun
+c_si = (299792.458 * u.km / u.s).to(u.m / u.s)
+area = -(2.0 * u.km) ** 2
+crossing = 1.0 * u.kpc / c
+
+
+def light_time(d):
+    return (d.to(u.pc) / c).to(u.Myr)
+
+
+def constants():
+    print(G, c, M_sun)
+    print(GM_sun, c_si, area)
+    print(crossing, crossing.to(u.Myr), light_time(8.2 * u.kpc))
+    print(c.to(u.m / u.s), c.value, c.unit, f"{c:.1f}")
+    print(3.0 * c, G * M_sun / (1.0 * u.m) ** 2, c > 1.0 * u.km / u.s)
+
+
 if __name__ == "__main__":
-    {"scalars": scalars, "arrays": arrays}[sys.argv[1]]()
+    {"scalars": scalars, "arrays": arrays, "constants": constants}[sys.argv[1]]()
