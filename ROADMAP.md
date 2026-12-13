@@ -1206,7 +1206,24 @@ Two later calls of the chief designer change that rule. 0.4.0 waits until every 
 a full re-scan finds nothing (2026-12-07), so its date is not fixed. And 0.5.0 is the AstroBaryon
 prototype and ships when that prototype is usable (card 115, 2026-12-08): until then each two-week
 release is a 0.4.x, 0.4.1 first, cut from what `main` holds that day, and it may carry new features
-as well as fixes.
+as well as fixes. 0.5.0 also carries the first slice of Photutils-Baryon (4.7): its package
+skeleton and reference data (4.7.2) and aperture photometry (4.7.4), about 20 weeks with no
+prerequisites outside 4.7 (the chief designer, 2026-12-13).
+
+Release 1.0.0 holds, besides 75% of AstroBaryon's capability (4.2) and the Baryon Basics book
+(0.8.24), the usable prototypes of two more tracks (the chief designer, 2026-12-13):
+
+- **Photutils-Baryon's first milestone (4.7):** aperture photometry of point sources, that is
+  4.7.2, 4.7.3, 4.7.4 and 4.7.8 with their prerequisites 3.22.1, 3.22.2 and 4.2.9.1, about 46
+  weeks ([Photutils-Baryon plan](docs/design/photutils-roadmap.md#milestones)), of which 4.7.2
+  and 4.7.4 come first, in 0.5.0.
+- **The image editing prototype (4.8):** the library core, selection and painting, and the
+  editor prototype, steps 1 to 3 of the
+  [image editing plan](docs/design/image-editing-roadmap.md#build-order), about 87 weeks, on the
+  4.6 rows they need (4.6.1, 4.6.3, 4.6.6, 4.6.7, 4.6.8, 4.6.10) and the GPU rows 4.6.7 builds on
+  (4.5.1, 4.5.2), about 50 weeks more.
+
+The rest of both tracks follows 1.0.0.
 
 The efforts R.2, R.3 and R.4 are checkpoints, not release gates, and are known by their names
 rather than by version numbers, so they never clash with release numbers. Each names a body of work and sets the order in which it is built; when one is finished,
