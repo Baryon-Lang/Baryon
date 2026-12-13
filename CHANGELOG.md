@@ -10,6 +10,11 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: the AstroBaryon benchmark against AstroPy 8, `bench/astrobaryon/run.py`: twelve cases,
+  from angle text and FITS tables to a million positions from ICRS to Galactic and to `AltAz`
+  and a million times from UTC to TDB, each timed on one core on both sides with their
+  checksums compared ([AstroBaryon against AstroPy](bench/astrobaryon/README.md), roadmap
+  4.2.14.1).
 - Added: `Angle`, `Longitude`, `Latitude` and `EarthLocation` in `astrobaryon.coordinates`:
   angles from sexagesimal text, a number and its unit or a quantity, written with `to_string` in
   every style AstroPy's takes, `wrap_at`, latitudes refused past the poles, places from
