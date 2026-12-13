@@ -32,6 +32,9 @@
 //! A number literal in a generic body, `2` in `x * 2` for `T: Number`, keeps the value written
 //! until substitution gives `T` a number type, then is written at that type: `2.0` for `f64`.
 //!
+//! A quantity given for a type parameter is its number in the instance, but each value of that
+//! parameter the body prints is followed by its unit (the `units` module, roadmap 1.9.453).
+//!
 //! # Example
 //!
 //! ```
@@ -91,6 +94,7 @@ mod spread;
 mod states;
 mod substitution;
 mod unions;
+mod units;
 
 pub use callables::forward_callables;
 pub use copies::{CopyMethod, own_copies};
@@ -148,10 +152,17 @@ pub fn instantiate<'db>(
         })
         .map(|(&parameter, &argument)| (parameter, argument))
         .unzip();
+    // A quantity type argument is kept whole for the calls this body makes, so their
+    // instances can print its unit too; every other type holds its number (the `units` module).
+    let erased: Vec<Type<'db>> = replacing
+        .iter()
+        .map(|&argument| units::erased(db, argument))
+        .collect();
     let substitution = Substitution {
         db,
         parameters: &listed,
-        arguments: &replacing,
+        arguments: &erased,
+        kept: &replacing,
     };
     let mut body = generic.clone();
     let integers: Vec<(Type<'db>, Integer)> = parameters
@@ -163,6 +174,7 @@ pub fn instantiate<'db>(
         })
         .collect();
     checked_arithmetic(db, &mut body, &integers);
+    units::unit_texts(db, &mut body, &listed, &replacing);
     substitution.body(&mut body);
     spread::expand(db, &mut body);
     states::read(db, &mut body);

@@ -112,4 +112,17 @@ impl<'db> Builder<'db> {
         self.converting = outer;
         value
     }
+
+    /// The type arguments of a call as its callee receives them: each erased as lowering
+    /// erases a type, except a quantity, which is kept whole so that the callee's instance can
+    /// print its unit (`monomorphize`, roadmap 1.9.453).
+    pub(crate) fn kept_type_arguments(&self, arguments: &[Type<'db>]) -> Vec<Type<'db>> {
+        arguments
+            .iter()
+            .map(|&argument| match argument.kind(self.db) {
+                TypeKind::Quantity { .. } => argument,
+                _ => crate::frames::erase(self.db, argument),
+            })
+            .collect()
+    }
 }

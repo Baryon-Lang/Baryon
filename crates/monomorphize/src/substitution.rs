@@ -37,6 +37,10 @@ pub(crate) struct Substitution<'a, 'db> {
     pub(crate) parameters: &'a [Type<'db>],
     /// The type that replaces the parameter at the same position.
     pub(crate) arguments: &'a [Type<'db>],
+    /// The type the instance received for the parameter at the same position: the same as
+    /// in `arguments`, except a quantity, which is kept whole for the type arguments of the
+    /// calls the body makes (the `units` module).
+    pub(crate) kept: &'a [Type<'db>],
 }
 
 impl<'db> Substitution<'_, 'db> {
@@ -188,7 +192,14 @@ impl<'db> Substitution<'_, 'db> {
         match callee {
             Callee::Function { type_arguments, .. } => {
                 for ty in type_arguments {
-                    *ty = self.ty(*ty);
+                    *ty = match self
+                        .parameters
+                        .iter()
+                        .position(|&parameter| parameter == *ty)
+                    {
+                        Some(position) => self.kept[position],
+                        None => self.ty(*ty),
+                    };
                 }
             }
             Callee::Value(operand) => self.operand(operand),

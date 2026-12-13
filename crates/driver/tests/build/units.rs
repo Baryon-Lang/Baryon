@@ -108,3 +108,54 @@ fn quantities_convert_at_chosen_definitions_and_twice() {
         )
     );
 }
+
+/// A quantity given for a type parameter prints with its unit, as `AstroPy` prints it:
+/// `print(x)` and `f"{x}"` with `x: T`, through a second generic call, for a scalar, a
+/// compound unit and an array, while a plain number at the same function prints as it is
+/// (roadmap 1.9.453).
+#[test]
+fn a_quantity_through_a_type_parameter_prints_its_unit() {
+    let program = "\
+import units as u
+
+
+def show[T](x: T):
+    print(x)
+    print(f\"[{x}]\", x, \"end\")
+
+
+def again[T: Copy](x: T) -> T:
+    show(x)
+    return x
+
+
+def label[T](x: T) -> str:
+    return f\"{x}\"
+
+
+def main():
+    q = 2.0 * u.km
+    show(q)
+    show(3.0)
+    show(5.0 * u.km / u.s)
+    print(again(q), label(1.5 * u.m), label(7))
+    show(Array([1.0, 2.0]) * u.m)
+";
+    let printed = run("quantities-generic-print", program).unwrap();
+    assert_eq!(
+        printed,
+        concat!(
+            "2.0 km\n",
+            "[2.0 km] 2.0 km end\n",
+            "3.0\n",
+            "[3.0] 3.0 end\n",
+            "5.0 km / s\n",
+            "[5.0 km / s] 5.0 km / s end\n",
+            "2.0 km\n",
+            "[2.0 km] 2.0 km end\n",
+            "2.0 km 1.5 m 7\n",
+            "[1. 2.] m\n",
+            "[[1. 2.] m] [1. 2.] m end\n",
+        )
+    );
+}

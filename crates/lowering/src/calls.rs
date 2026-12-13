@@ -273,6 +273,9 @@ impl<'db> Builder<'db> {
             .iter()
             .map(|parameter| (parameter.mode, erase(self.db, parameter.ty)))
             .collect();
+        // Every use of the type arguments here sees a quantity's number; the callee gets them
+        // `kept`.
+        let kept = self.kept_type_arguments(&type_arguments);
         let type_arguments: Vec<_> = type_arguments
             .into_iter()
             .map(|argument| erase(self.db, argument))
@@ -283,6 +286,7 @@ impl<'db> Builder<'db> {
             Some(class) => class.into_iter().chain(type_arguments).collect::<Vec<_>>(),
             None => return self.unsupported(node, "a method call on this receiver"),
         };
+        let own = type_arguments.len() - kept.len();
         // Each argument is moved, converted or borrowed at the parameter's type with this
         // call's type arguments in place; in a generic caller they may be its own type
         // parameters (the `generics` module).
@@ -361,6 +365,7 @@ impl<'db> Builder<'db> {
         let edge = self.error_edge(errors, node);
         let next = self.new_block();
         let call = (passed, place, next, edge.clone());
+        type_arguments.splice(own..own + kept.len(), kept);
         if !self.call_terminator(item, type_arguments, arguments, call, node) {
             return;
         }
