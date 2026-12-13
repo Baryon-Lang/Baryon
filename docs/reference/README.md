@@ -31,9 +31,12 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Types](types.md) | Numbers, number mixing, `bool`, strings, type aliases, type inference, scope, constants |
 | [Tuples, lists, dictionaries and optional values](collection-types.md) | `tuple`, `list`, `dict` and `T \| None`, a value that may be missing |
 | [Structs, enums and unions](structs.md) | Structs, `__init__`, field layout, enums, unions of structs and `match` |
+| [Properties](properties.md) | A struct's read-only computed attributes, `@property`, read without parentheses |
+| [Operators on structs](operators.md) | `+`, `==`, `+=` and the rest on a struct through `__add__`, `__eq__`, `__iadd__`: how an operator finds its method, reflected and in-place forms, several operand types |
+| [Units of measure](units.md) | Quantities, `5.0 * u.km` and `Quantity[u.km / u.s]`: what units allow, where a unit is converted for you, `to`, `value` and `unit`, defining units |
 | [Functions as values](function-types.md) | Default parameter values, functions as arguments, extra arguments for a callback |
 | [Generics and traits](generics.md) | Generic functions and structs, traits, embedded structs |
-| [Overloaded library functions](overloads.md) | Library functions that share a name, picked by argument type or by a literal option |
+| [Overloaded functions and methods](overloads.md) | Library functions, and any struct's methods and `__init__`, that share a name, picked by argument type or by a literal option |
 | [Values and references](values-and-references.md) | Moves, copies, borrows, and the exclusivity check, written as a decision procedure |
 | [Errors and panics](errors.md) | `Raises`, `raise`, `try`/`except`, and failures that stop the program |
 | [Parallel and vector loops](parallel-loops.md) | `prange`, reductions, the disjoint-write rule, adding into shared arrays with `accumulate=`, and `simd` |
@@ -71,6 +74,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Linear algebra and FFT](linear-algebra.md) | `linalg` and `fft`: solving systems, factoring matrices and Fourier transforms, with NumPy's names, and `LinAlgError` |
 | [Statistics](statistics.md) | The `stats` module: `median`, `quantile`, `percentile`, `average`, `histogram`, `cov` and `corrcoef`, with NumPy's bits |
 | [Special functions](special-functions.md) | The `special` module: SciPy's special functions written in Baryon, how to call them, how accurate they are against mpmath, and a table of the pages below |
+| [Where the special functions are accurate](special-ranges.md) | Each special function's stated range of orders and arguments, and what it gives outside |
 | [Gamma, error and distribution functions](special-gamma-functions.md) | The gamma family, the error functions, incomplete gamma and beta functions, distribution functions |
 | [Bessel, Airy, Kelvin and Struve functions](special-bessel-functions.md) | Bessel functions of whole and real order and of complex argument, Airy, Kelvin and Struve functions |
 | [Hypergeometric and wave functions](special-wave-functions.md) | Hypergeometric, parabolic cylinder, Mathieu and spheroidal wave functions |
@@ -80,6 +84,9 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Interpolation](interpolation.md) | The `interpolate` module: SciPy's `CubicSpline` with its four `bc_type` names, `PchipInterpolator`, `Akima1DInterpolator` and `PPoly`, with their derivatives, antiderivatives and integrals, with SciPy's bits |
 | [FITPACK splines](fitpack-splines.md) | `splrep`, `splev`, `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline`: FITPACK's smoothing splines with SciPy's bits, their methods, the errors and the differences from SciPy |
 | [Grid interpolation](grid-interpolation.md) | `RegularGridInterpolator` and `interpn`: data on a 2-D grid interpolated linearly or by the nearest point, with SciPy's bits, the errors and the differences from SciPy |
+| [Times and intervals](astrobaryon-time.md) | AstroBaryon's `Time` and `TimeDelta`: ISO, ISOT, JD and MJD in, UTC, TAI, TT, TDB, TCG and TCB out, arithmetic and comparisons across leap seconds, AstroPy's bits, and what differs from AstroPy |
+| [Fundamental astronomy](erfa.md) | `erfa`: ERFA's time scales, calendars, Earth rotation, precession, nutation and astrometry, with `pyerfa`'s names and bits, `ErfaError`, and its limits |
+| [More of ERFA](erfa-further-routines.md) | The `erfa` routines the AstroBaryon prototype does not call: gnomonic projections, horizon coordinates and the parallactic angle, Galactic, FK4, FK5 and Hipparcos frames, long-term precession over ±200,000 years, the IAU 1976 and 1980 precession, nutation and sidereal time, the IAU 2000 and 2006 matrices and the abridged nutation 2000B, the CIO locator, sidereal time and celestial-to-terrestrial matrices of IAU 2000 and 2006, star places in one call, light deflection by several bodies, ecliptic coordinates, sexagesimal angles, rounded calendar dates, approximate planet positions, and the remaining vector and pv-vector helpers, with ERFA's names |
 | [Root finding and curve fitting](optimize.md) | The `optimize` module: SciPy's root finders, `root_scalar`, `minimize_scalar`, `minimize` by Nelder-Mead, `curve_fit` and `least_squares`, with SciPy's bits, the errors and the differences from SciPy |
 
 ### Files, data and plots
@@ -96,6 +103,13 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Compression](compression.md) | `zlib`, `gzip`, `compression.zstd`, `bz2` and `lzma`, with Python's names, on byte arrays |
 | [`lzma`](lzma.md) | xz and `.lzma` files: `lzma.decompress`, `lzma.compress` and `lzma.open` |
 | [Base64](base64.md) | The `base64` module: `b64encode` and `b64decode` with `altchars` and `validate`, the URL-safe and standard pairs, base32, base32hex, base16, Ascii85, base85 and Z85, on byte arrays, with Python's bytes and messages |
+
+### Astronomy
+
+| Chapter | What it defines |
+| --- | --- |
+| [Earth orientation data: `astrobaryon.utils.iers`](earth-orientation.md) | UT1-UTC and polar motion from the IERS `finals2000A` table the release carries or a newer file, as AstroPy's `IERS_A` gives them, and the error for a time past the table's end |
+| [AstroBaryon's settings file](astrobaryon-settings.md) | Where the settings file is, its sections and keys for the Earth orientation table and the star catalogs, and how settings in code take precedence |
 
 ### Python, the tool and the compiler
 

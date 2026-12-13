@@ -41,14 +41,14 @@ to optimize and link the programs it builds.
 
    ```sh
    cd ~
-   version=0.3.0
+   version=0.4.0
    name=baryon-$version-aarch64-apple-darwin
    curl -LO https://github.com/Baryon-Lang/Baryon/releases/download/v$version/$name.tar.gz
    curl -LO https://github.com/Baryon-Lang/Baryon/releases/download/v$version/$name.tar.gz.sha256
    shasum -a 256 -c $name.tar.gz.sha256
    ```
 
-   The last command prints `baryon-0.3.0-aarch64-apple-darwin.tar.gz: OK`. If it prints
+   The last command prints `baryon-0.4.0-aarch64-apple-darwin.tar.gz: OK`. If it prints
    `FAILED`, the download is damaged: run the two `curl` lines again.
 
 4. Unpack it and move it to `~/.local/baryon`:
@@ -72,7 +72,7 @@ to optimize and link the programs it builds.
    baryon --version
    ```
 
-   It prints `baryon 0.3.0`. Go on to [Run a first program](#run-a-first-program).
+   It prints `baryon 0.4.0`. Go on to [Run a first program](#run-a-first-program).
 
 ## Linux
 
@@ -100,14 +100,14 @@ to optimize and link the programs it builds.
 
    ```sh
    cd ~
-   version=0.3.0
+   version=0.4.0
    name=baryon-$version-x86_64-unknown-linux-gnu
    curl -LO https://github.com/Baryon-Lang/Baryon/releases/download/v$version/$name.tar.gz
    curl -LO https://github.com/Baryon-Lang/Baryon/releases/download/v$version/$name.tar.gz.sha256
    sha256sum -c $name.tar.gz.sha256
    ```
 
-   The last command prints `baryon-0.3.0-x86_64-unknown-linux-gnu.tar.gz: OK`. If it prints
+   The last command prints `baryon-0.4.0-x86_64-unknown-linux-gnu.tar.gz: OK`. If it prints
    `FAILED`, the download is damaged: run the two `curl` lines again.
 
 4. Unpack it and move it to `~/.local/baryon`:
@@ -134,7 +134,7 @@ to optimize and link the programs it builds.
    baryon --version
    ```
 
-   It prints `baryon 0.3.0`. Go on to [Run a first program](#run-a-first-program).
+   It prints `baryon 0.4.0`. Go on to [Run a first program](#run-a-first-program).
 
 ## Build from source
 
@@ -169,7 +169,7 @@ Use this on a machine with no prebuilt download, or to get what the `main` branc
    baryon --version
    ```
 
-   It prints `baryon` and the version, such as `baryon 0.3.0`.
+   It prints `baryon` and the version, such as `baryon 0.4.0`.
 
 To update later, run `git pull` in `~/Baryon` and then the `cargo build` line again.
 

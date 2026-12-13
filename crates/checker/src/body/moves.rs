@@ -51,12 +51,14 @@ impl<'db> Body<'db> {
             | TypeKind::Fixed { .. }
             | TypeKind::Callable { .. }
             | TypeKind::Function { .. }
+            | TypeKind::Unit(_)
             | TypeKind::Unknown => false,
             // A union of `Copy` members is `Copy`; otherwise it moves (decision 0032).
             TypeKind::Tuple(items) | TypeKind::Union(items) => {
                 items.iter().any(|&item| self.moves(item))
             }
-            TypeKind::Optional(value) => self.moves(*value),
+            // A quantity is its number or its array (decision 0078).
+            TypeKind::Optional(value) | TypeKind::Quantity { value, .. } => self.moves(*value),
             TypeKind::Fallible { value, errors } => {
                 self.moves(*value) || errors.iter().any(|&error| self.moves(error))
             }
@@ -94,6 +96,10 @@ impl<'db> Body<'db> {
             // `path.name` and the other parts of a `Path` are new values each time, so reading
             // one moves nothing, even from a path a loop borrows (roadmap 1.9.31).
             SyntaxKind::Attribute if self.is_path_part(node) => {}
+            // A property is computed on every read, so it is a new value too (decision 0083).
+            SyntaxKind::Attribute if self.is_property_read(node) => {}
+            // So is a quantity's `value`, a copy of its number (decision 0078).
+            SyntaxKind::Attribute if self.typed.units.contains_key(&Key(node)) => {}
             SyntaxKind::Name | SyntaxKind::Attribute
                 if self.borrowed_by_loop(node, "moved")
                     || self.borrowed_by_capture(node, "moved") => {}
@@ -279,7 +285,7 @@ impl<'db> Body<'db> {
 
     /// An expression that copies the value `text`, of type `ty`, as [`Body::copy_of`] says.
     /// `name` says whether `text` is a variable's name, which an `is not None` test narrows.
-    fn copy_expression(&self, text: &str, ty: Type<'db>, name: bool) -> Option<String> {
+    pub(super) fn copy_expression(&self, text: &str, ty: Type<'db>, name: bool) -> Option<String> {
         match ty.kind(self.db) {
             TypeKind::Tuple(items) => {
                 let parts = items

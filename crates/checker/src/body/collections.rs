@@ -43,9 +43,8 @@ impl<'db> Body<'db> {
                 None => item_type = Some(found),
                 Some(first) if !relations::compatible(self.db, first, found) => {
                     let message = format!(
-                        "list items must share one type, found `{}` and `{}`",
-                        self.show(first),
-                        self.show(found)
+                        "list items must share one type, found {}",
+                        self.found_pair(first, found)
                     );
                     let reason = self.function_note(first, found);
                     self.lowerer
@@ -107,6 +106,12 @@ impl<'db> Body<'db> {
             return element;
         }
         let unknown = self.lowerer.unknown();
+        // A loop over a quantity's array gives each element in the array's unit (0078).
+        if let (value, Some(unit)) = self.unit_view(ty)
+            && let TypeKind::Array { element, rank: 1 } = value.kind(self.db)
+        {
+            return self.with_unit(*element, Some(unit));
+        }
         match ty.kind(self.db) {
             TypeKind::List(item) | TypeKind::Dict { key: item, .. } => *item,
             TypeKind::Str => ty,
@@ -122,7 +127,21 @@ impl<'db> Body<'db> {
             }
             // Each pass reads the next element of an array with missing values, or `None`.
             TypeKind::OptionalArray(element) => Type::new(self.db, TypeKind::Optional(*element)),
-            TypeKind::Primitive(_) | TypeKind::None => {
+            // A struct, an enum member or a union of such is no sequence either (roadmap
+            // 1.9.425); a struct with `__iter__` or `__next__` was taken above.
+            // A tuple of mixed types would give each pass another type (roadmap 1.9.431), and so
+            // would a type parameter beside another type, which may differ in every instance
+            // (1.9.448).
+            TypeKind::Tuple(_) if !relations::is_unknown(self.db, ty) => {
+                let message = format!(
+                    "a loop over a tuple needs items of one type, found `{}`",
+                    self.show(ty)
+                );
+                let hint = "take the items by index, or put values of one type in a list";
+                self.lowerer
+                    .error(iterator, &message, "mixed types", Some(hint))
+            }
+            _ if matches!(ty.kind(self.db), TypeKind::Primitive(_)) || self.no_sequence_of(ty) => {
                 let message = format!("a value of type `{}` cannot be looped over", self.show(ty));
                 self.lowerer
                     .error(iterator, &message, "not a sequence", None)

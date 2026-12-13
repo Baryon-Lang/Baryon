@@ -25,9 +25,9 @@ use types::{Declaration, Item, Primitive, Signature, Type, TypeKind};
 /// What a call's argument is, for choosing an overload: its type, and whether it is a number
 /// literal, which fits wider number types.
 #[derive(Clone)]
-struct Given<'db> {
+pub(super) struct Given<'db> {
     /// The argument's type, checked without an expected type.
-    ty: Type<'db>,
+    pub(super) ty: Type<'db>,
     /// Whether it is an int literal, a float literal or neither, signs included.
     literal: Literal,
     /// The literal it is written as, for a `Literal[...]` parameter: a string, an integer or a
@@ -307,7 +307,7 @@ impl<'db> Body<'db> {
 
     /// Whether the generic parameter type `generic` takes a value of the concrete type
     /// `concrete`: each type parameter in it stands for a type that satisfies its bound.
-    fn unifies(&self, generic: Type<'db>, concrete: Type<'db>) -> bool {
+    pub(super) fn unifies(&self, generic: Type<'db>, concrete: Type<'db>) -> bool {
         match (generic.kind(self.db), concrete.kind(self.db)) {
             (TypeKind::Parameter { file, name }, _) => {
                 crate::traits::bound(self.db, self.lowerer.package, *file, *name).is_none_or(
@@ -349,37 +349,36 @@ impl<'db> Body<'db> {
     /// The flag says whether the check of an argument reported an error; an argument whose
     /// error was reported before the body's check, such as an undefined name, has the type
     /// `Unknown` instead.
-    fn given(&mut self, arguments: &Arguments) -> (Vec<(Option<String>, Given<'db>)>, bool) {
+    pub(super) fn given(
+        &mut self,
+        arguments: &Arguments,
+    ) -> (Vec<(Option<String>, Given<'db>)>, bool) {
         let before = self.lowerer.diagnostics.len();
         let state = self.state.clone();
         let mut given = Vec::new();
         for &argument in &arguments.positional {
             let ty = self.expression(argument, None);
-            given.push((
-                None,
-                Given {
-                    ty,
-                    literal: self.literal_kind(argument),
-                    value: crate::literals::written(self.tree, self.text, argument),
-                },
-            ));
+            given.push((None, self.given_as(argument, ty)));
         }
         for &(name, value) in &arguments.keywords {
             let ty = self.expression(value, None);
             let name = self.tree.text(name, self.text).to_owned();
-            given.push((
-                Some(name),
-                Given {
-                    ty,
-                    literal: self.literal_kind(value),
-                    value: crate::literals::written(self.tree, self.text, value),
-                },
-            ));
+            given.push((Some(name), self.given_as(value, ty)));
         }
         let failed = self.lowerer.diagnostics.len() > before;
         self.lowerer.diagnostics.truncate(before);
         self.state = state;
         (given, failed)
+    }
+
+    /// The argument `node`, already checked to have type `ty`, as a call's overloads are
+    /// chosen by: its type, and the literal it is written as, if any.
+    pub(super) fn given_as(&self, node: NodeId, ty: Type<'db>) -> Given<'db> {
+        Given {
+            ty,
+            literal: self.literal_kind(node),
+            value: crate::literals::written(self.tree, self.text, node),
+        }
     }
 
     /// The kind of number literal `node` is, looking through a sign.
@@ -450,7 +449,7 @@ impl<'db> Body<'db> {
     /// at 0; any other parameter takes a literal argument at an odd rank, so the `Literal`
     /// overload is nearer (the amendment of 2026-12-05 to decision 0067, point 3), and the
     /// number ladder keeps its order.
-    fn rank(
+    pub(super) fn rank(
         &self,
         parameter: Type<'db>,
         listed: Option<&[Value]>,
@@ -481,6 +480,14 @@ impl<'db> Body<'db> {
             Some(Primitive::Complex(_)) => Some(2),
             _ => None,
         };
+        // An integer literal too large for an integer parameter, `300` for a `u8`, does not
+        // fit it, so a wider overload is chosen (roadmap 1.9.452).
+        if let (Some(Primitive::Integer(integer)), Some(Value::Integer(number))) =
+            (primitive, &argument.value)
+            && !i64::try_from(*number).is_ok_and(|number| crate::declare::fits(integer, number))
+        {
+            return None;
+        }
         let rank = match (from, to) {
             (Some(from), Some(to)) if to >= from => Some(to - from),
             _ => compatible(self.db, parameter, argument.ty).then_some(0),

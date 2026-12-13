@@ -1,0 +1,5301 @@
+"""`astrobaryon.time`'s `Time` and `TimeDelta` against AstroPy 8.0.2 (roadmap 4.2.2.2).
+
+Written by `record_public.py`, which draws the inputs from a fixed seed and takes each expected
+value from AstroPy. Every number must be AstroPy's to the last bit: a check that fails prints a
+line; `main` prints `done` at the end.
+"""
+
+from astrobaryon.time import Time, TimeDelta
+
+
+def same(got: f64, want: f64, what: str):
+    """Checks that `got` is `want` to the last bit."""
+    if got != want:
+        print(f"{what}: want {want} got {got}")
+
+
+def text(got: str, want: str, what: str):
+    """Checks a piece of text."""
+    if got != want:
+        print(f"{what}: want {want} got {got}")
+
+
+def truth(got: bool, want: bool, what: str):
+    """Checks a comparison's answer."""
+    if got != want:
+        print(f"{what}: want {want} got {got}")
+
+
+def time(t: Time, jd1: f64, jd2: f64, scale: str, format: str, what: str):
+    """Checks a time's two parts, scale and format."""
+    same(t.jd1, jd1, what + " jd1")
+    same(t.jd2, jd2, what + " jd2")
+    text(t.scale, scale, what + " scale")
+    text(t.format, format, what + " format")
+
+
+def delta(d: TimeDelta, jd1: f64, jd2: f64, scale: str, format: str, what: str):
+    """Checks an interval's two parts, scale (`"None"` for none) and format."""
+    same(d.jd1, jd1, what + " jd1")
+    same(d.jd2, jd2, what + " jd2")
+    shown = "None"
+    scale_name = d.scale
+    if scale_name is not None:
+        shown = scale_name
+    text(shown, scale, what + " scale")
+    text(d.format, format, what + " format")
+
+
+def joined(got: TimeDelta, jd1: f64, jd2: f64, scale: str, format: str, what: str):
+    """Checks `delta` on a sum or difference of intervals that AstroPy accepts."""
+    delta(got, jd1, jd2, scale, format, what)
+
+
+def text_refused(val: str, format: str | None, scale: str, precision: int, message: str):
+    """Checks that `Time(val, ...)` raises `ValueError` with `message`."""
+    try:
+        Time(val, format=format, scale=scale, precision=precision)
+        print(f"{val}: no error")
+    except ValueError as error:
+        text(error.message, message, val)
+
+
+def number_refused(val: f64, format: str | None, scale: str, message: str):
+    """Checks that `Time(val, ...)` raises `ValueError` with `message`."""
+    try:
+        Time(val, format=format, scale=scale)
+        print(f"{val}: no error")
+    except ValueError as error:
+        text(error.message, message, f"{val}")
+
+
+def delta_refused(val: f64, format: str | None, scale: str | None, message: str):
+    """Checks that `TimeDelta(val, ...)` raises `ValueError` with `message`."""
+    try:
+        TimeDelta(val, format=format, scale=scale)
+        print(f"{val}: no error")
+    except ValueError as error:
+        text(error.message, message, f"{val}")
+
+
+def sum_refused(a: TimeDelta, b: TimeDelta, message: str):
+    """Checks that `a + b` raises `ValueError` with `message`."""
+    try:
+        kept = a + b
+        print(f"sum: no error, {kept.jd}")
+    except ValueError as error:
+        text(error.message, message, "sum")
+
+
+def main() -> Raises[None, ValueError]:
+    time(
+        Time("1990-10-23 16:27:09.5644391", scale="tai", precision=7), 2448188.0,
+        0.18552736619328702, "tai", "iso", "text 0",
+    )
+    text(
+        Time("1990-10-23 16:27:09.5644391", scale="tai", precision=7).iso,
+        "1990-10-23 16:27:09.5644391", "iso 0",
+    )
+    text(
+        Time("1990-10-23 16:27:09.5644391", scale="tai", precision=7).isot,
+        "1990-10-23T16:27:09.5644391", "isot 0",
+    )
+    same(
+        Time("1990-10-23 16:27:09.5644391", scale="tai", precision=7).jd, 2448188.185527366, "jd 0",
+    )
+    same(
+        Time("1990-10-23 16:27:09.5644391", scale="tai", precision=7).mjd, 48187.68552736619,
+        "mjd 0",
+    )
+    time(
+        Time("1997-03-04T11:35:06.305680", scale="tcb", precision=6), 2450512.0,
+        -0.01728812870370372, "tcb", "isot", "text 1",
+    )
+    text(
+        Time("1997-03-04T11:35:06.305680", scale="tcb", precision=6).iso,
+        "1997-03-04 11:35:06.305680", "iso 1",
+    )
+    text(
+        Time("1997-03-04T11:35:06.305680", scale="tcb", precision=6).isot,
+        "1997-03-04T11:35:06.305680", "isot 1",
+    )
+    same(Time("1997-03-04T11:35:06.305680", scale="tcb", precision=6).jd, 2450511.982711871, "jd 1")
+    same(
+        Time("1997-03-04T11:35:06.305680", scale="tcb", precision=6).mjd, 50511.48271187129,
+        "mjd 1",
+    )
+    time(
+        Time("2016-02-05 22:16:29.909", scale="tcg", precision=3), 2457424.0, 0.42812394675925924,
+        "tcg", "iso", "text 2",
+    )
+    text(
+        Time("2016-02-05 22:16:29.909", scale="tcg", precision=3).iso, "2016-02-05 22:16:29.909",
+        "iso 2",
+    )
+    text(
+        Time("2016-02-05 22:16:29.909", scale="tcg", precision=3).isot, "2016-02-05T22:16:29.909",
+        "isot 2",
+    )
+    same(Time("2016-02-05 22:16:29.909", scale="tcg", precision=3).jd, 2457424.428123947, "jd 2")
+    same(Time("2016-02-05 22:16:29.909", scale="tcg", precision=3).mjd, 57423.92812394676, "mjd 2")
+    time(
+        Time("2026-07-06T15:47:39.4195085", scale="tdb", precision=7), 2461228.0,
+        0.1580951332002315, "tdb", "isot", "text 3",
+    )
+    text(
+        Time("2026-07-06T15:47:39.4195085", scale="tdb", precision=7).iso,
+        "2026-07-06 15:47:39.4195085", "iso 3",
+    )
+    text(
+        Time("2026-07-06T15:47:39.4195085", scale="tdb", precision=7).isot,
+        "2026-07-06T15:47:39.4195085", "isot 3",
+    )
+    same(
+        Time("2026-07-06T15:47:39.4195085", scale="tdb", precision=7).jd, 2461228.158095133, "jd 3",
+    )
+    same(
+        Time("2026-07-06T15:47:39.4195085", scale="tdb", precision=7).mjd, 61227.6580951332,
+        "mjd 3",
+    )
+    time(
+        Time("1972-12-21 01:43:39.504618", scale="tt", precision=6), 2441673.0, -0.4280149928472222,
+        "tt", "iso", "text 4",
+    )
+    text(
+        Time("1972-12-21 01:43:39.504618", scale="tt", precision=6).iso,
+        "1972-12-21 01:43:39.504618", "iso 4",
+    )
+    text(
+        Time("1972-12-21 01:43:39.504618", scale="tt", precision=6).isot,
+        "1972-12-21T01:43:39.504618", "isot 4",
+    )
+    same(Time("1972-12-21 01:43:39.504618", scale="tt", precision=6).jd, 2441672.5719850073, "jd 4")
+    same(
+        Time("1972-12-21 01:43:39.504618", scale="tt", precision=6).mjd, 41672.071985007155,
+        "mjd 4",
+    )
+    time(
+        Time("2017-12-11T03:30:11.5325", scale="utc", precision=4), 2458099.0, -0.3540331886574074,
+        "utc", "isot", "text 5",
+    )
+    text(
+        Time("2017-12-11T03:30:11.5325", scale="utc", precision=4).iso, "2017-12-11 03:30:11.5325",
+        "iso 5",
+    )
+    text(
+        Time("2017-12-11T03:30:11.5325", scale="utc", precision=4).isot, "2017-12-11T03:30:11.5325",
+        "isot 5",
+    )
+    same(Time("2017-12-11T03:30:11.5325", scale="utc", precision=4).jd, 2458098.6459668116, "jd 5")
+    same(
+        Time("2017-12-11T03:30:11.5325", scale="utc", precision=4).mjd, 58098.145966811346, "mjd 5",
+    )
+    time(
+        Time("2007-07-26 18:35:23.4385", scale="tai", precision=4), 2454308.0, 0.2745768344907408,
+        "tai", "iso", "text 6",
+    )
+    text(
+        Time("2007-07-26 18:35:23.4385", scale="tai", precision=4).iso, "2007-07-26 18:35:23.4385",
+        "iso 6",
+    )
+    text(
+        Time("2007-07-26 18:35:23.4385", scale="tai", precision=4).isot, "2007-07-26T18:35:23.4385",
+        "isot 6",
+    )
+    same(Time("2007-07-26 18:35:23.4385", scale="tai", precision=4).jd, 2454308.2745768344, "jd 6")
+    same(Time("2007-07-26 18:35:23.4385", scale="tai", precision=4).mjd, 54307.77457683449, "mjd 6")
+    time(
+        Time("1974-06-02T01:15:37.9299179", scale="tcb", precision=7), 2442201.0,
+        -0.44747766298726854, "tcb", "isot", "text 7",
+    )
+    text(
+        Time("1974-06-02T01:15:37.9299179", scale="tcb", precision=7).iso,
+        "1974-06-02 01:15:37.9299179", "iso 7",
+    )
+    text(
+        Time("1974-06-02T01:15:37.9299179", scale="tcb", precision=7).isot,
+        "1974-06-02T01:15:37.9299179", "isot 7",
+    )
+    same(
+        Time("1974-06-02T01:15:37.9299179", scale="tcb", precision=7).jd, 2442200.552522337, "jd 7",
+    )
+    same(
+        Time("1974-06-02T01:15:37.9299179", scale="tcb", precision=7).mjd, 42200.05252233701,
+        "mjd 7",
+    )
+    time(
+        Time("1990-08-06 11:40:16", scale="tcg", precision=0), 2448110.0, -0.013703703703703718,
+        "tcg", "iso", "text 8",
+    )
+    text(Time("1990-08-06 11:40:16", scale="tcg", precision=0).iso, "1990-08-06 11:40:16", "iso 8")
+    text(
+        Time("1990-08-06 11:40:16", scale="tcg", precision=0).isot, "1990-08-06T11:40:16", "isot 8",
+    )
+    same(Time("1990-08-06 11:40:16", scale="tcg", precision=0).jd, 2448109.986296296, "jd 8")
+    same(Time("1990-08-06 11:40:16", scale="tcg", precision=0).mjd, 48109.486296296294, "mjd 8")
+    time(
+        Time("2015-10-11T23:45:27.5753", scale="tdb", precision=4), 2457307.0, 0.48990249189814816,
+        "tdb", "isot", "text 9",
+    )
+    text(
+        Time("2015-10-11T23:45:27.5753", scale="tdb", precision=4).iso, "2015-10-11 23:45:27.5753",
+        "iso 9",
+    )
+    text(
+        Time("2015-10-11T23:45:27.5753", scale="tdb", precision=4).isot, "2015-10-11T23:45:27.5753",
+        "isot 9",
+    )
+    same(Time("2015-10-11T23:45:27.5753", scale="tdb", precision=4).jd, 2457307.4899024917, "jd 9")
+    same(Time("2015-10-11T23:45:27.5753", scale="tdb", precision=4).mjd, 57306.9899024919, "mjd 9")
+    time(
+        Time("1984-06-20 13:34:00.575892851", scale="tt", precision=9), 2445872.0,
+        0.06528444320429394, "tt", "iso", "text 10",
+    )
+    text(
+        Time("1984-06-20 13:34:00.575892851", scale="tt", precision=9).iso,
+        "1984-06-20 13:34:00.575892851", "iso 10",
+    )
+    text(
+        Time("1984-06-20 13:34:00.575892851", scale="tt", precision=9).isot,
+        "1984-06-20T13:34:00.575892851", "isot 10",
+    )
+    same(
+        Time("1984-06-20 13:34:00.575892851", scale="tt", precision=9).jd, 2445872.065284443,
+        "jd 10",
+    )
+    same(
+        Time("1984-06-20 13:34:00.575892851", scale="tt", precision=9).mjd, 45871.565284443204,
+        "mjd 10",
+    )
+    time(
+        Time("2000-05-26T04:34:46", scale="utc", precision=0), 2451691.0, -0.3091898148148148,
+        "utc", "isot", "text 11",
+    )
+    text(Time("2000-05-26T04:34:46", scale="utc", precision=0).iso, "2000-05-26 04:34:46", "iso 11")
+    text(
+        Time("2000-05-26T04:34:46", scale="utc", precision=0).isot, "2000-05-26T04:34:46",
+        "isot 11",
+    )
+    same(Time("2000-05-26T04:34:46", scale="utc", precision=0).jd, 2451690.6908101854, "jd 11")
+    same(Time("2000-05-26T04:34:46", scale="utc", precision=0).mjd, 51690.19081018519, "mjd 11")
+    time(
+        Time("2025-02-13 23:20:38.022942748", scale="tai", precision=9), 2460720.0,
+        0.4726623025781018, "tai", "iso", "text 12",
+    )
+    text(
+        Time("2025-02-13 23:20:38.022942748", scale="tai", precision=9).iso,
+        "2025-02-13 23:20:38.022942748", "iso 12",
+    )
+    text(
+        Time("2025-02-13 23:20:38.022942748", scale="tai", precision=9).isot,
+        "2025-02-13T23:20:38.022942748", "isot 12",
+    )
+    same(
+        Time("2025-02-13 23:20:38.022942748", scale="tai", precision=9).jd, 2460720.4726623027,
+        "jd 12",
+    )
+    same(
+        Time("2025-02-13 23:20:38.022942748", scale="tai", precision=9).mjd, 60719.97266230258,
+        "mjd 12",
+    )
+    time(
+        Time("2019-10-31T22:18:51.130254", scale="tcb", precision=6), 2458788.0,
+        0.42975845201388896, "tcb", "isot", "text 13",
+    )
+    text(
+        Time("2019-10-31T22:18:51.130254", scale="tcb", precision=6).iso,
+        "2019-10-31 22:18:51.130254", "iso 13",
+    )
+    text(
+        Time("2019-10-31T22:18:51.130254", scale="tcb", precision=6).isot,
+        "2019-10-31T22:18:51.130254", "isot 13",
+    )
+    same(
+        Time("2019-10-31T22:18:51.130254", scale="tcb", precision=6).jd, 2458788.429758452, "jd 13",
+    )
+    same(
+        Time("2019-10-31T22:18:51.130254", scale="tcb", precision=6).mjd, 58787.92975845202,
+        "mjd 13",
+    )
+    time(
+        Time("1994-11-11 17:53:49.45", scale="tcg", precision=2), 2449668.0, 0.24571122685185187,
+        "tcg", "iso", "text 14",
+    )
+    text(
+        Time("1994-11-11 17:53:49.45", scale="tcg", precision=2).iso, "1994-11-11 17:53:49.45",
+        "iso 14",
+    )
+    text(
+        Time("1994-11-11 17:53:49.45", scale="tcg", precision=2).isot, "1994-11-11T17:53:49.45",
+        "isot 14",
+    )
+    same(Time("1994-11-11 17:53:49.45", scale="tcg", precision=2).jd, 2449668.245711227, "jd 14")
+    same(Time("1994-11-11 17:53:49.45", scale="tcg", precision=2).mjd, 49667.74571122685, "mjd 14")
+    time(
+        Time("1988-05-08T15:25:46.127447", scale="tdb", precision=6), 2447290.0,
+        0.14289499359953706, "tdb", "isot", "text 15",
+    )
+    text(
+        Time("1988-05-08T15:25:46.127447", scale="tdb", precision=6).iso,
+        "1988-05-08 15:25:46.127447", "iso 15",
+    )
+    text(
+        Time("1988-05-08T15:25:46.127447", scale="tdb", precision=6).isot,
+        "1988-05-08T15:25:46.127447", "isot 15",
+    )
+    same(
+        Time("1988-05-08T15:25:46.127447", scale="tdb", precision=6).jd, 2447290.1428949935,
+        "jd 15",
+    )
+    same(
+        Time("1988-05-08T15:25:46.127447", scale="tdb", precision=6).mjd, 47289.6428949936,
+        "mjd 15",
+    )
+    time(
+        Time("1975-06-25 06:54:26.574464", scale="tt", precision=6), 2442589.0,
+        -0.21219242518518516, "tt", "iso", "text 16",
+    )
+    text(
+        Time("1975-06-25 06:54:26.574464", scale="tt", precision=6).iso,
+        "1975-06-25 06:54:26.574464", "iso 16",
+    )
+    text(
+        Time("1975-06-25 06:54:26.574464", scale="tt", precision=6).isot,
+        "1975-06-25T06:54:26.574464", "isot 16",
+    )
+    same(Time("1975-06-25 06:54:26.574464", scale="tt", precision=6).jd, 2442588.787807575, "jd 16")
+    same(
+        Time("1975-06-25 06:54:26.574464", scale="tt", precision=6).mjd, 42588.287807574816,
+        "mjd 16",
+    )
+    time(
+        Time("1975-01-24T18:57:42.0517319", scale="utc", precision=7), 2442437.0,
+        0.2900700431932871, "utc", "isot", "text 17",
+    )
+    text(
+        Time("1975-01-24T18:57:42.0517319", scale="utc", precision=7).iso,
+        "1975-01-24 18:57:42.0517319", "iso 17",
+    )
+    text(
+        Time("1975-01-24T18:57:42.0517319", scale="utc", precision=7).isot,
+        "1975-01-24T18:57:42.0517319", "isot 17",
+    )
+    same(
+        Time("1975-01-24T18:57:42.0517319", scale="utc", precision=7).jd, 2442437.2900700434,
+        "jd 17",
+    )
+    same(
+        Time("1975-01-24T18:57:42.0517319", scale="utc", precision=7).mjd, 42436.79007004319,
+        "mjd 17",
+    )
+    time(
+        Time("1988-01-27 15:44:55.14043", scale="tai", precision=5), 2447188.0, 0.15619375497685184,
+        "tai", "iso", "text 18",
+    )
+    text(
+        Time("1988-01-27 15:44:55.14043", scale="tai", precision=5).iso,
+        "1988-01-27 15:44:55.14043", "iso 18",
+    )
+    text(
+        Time("1988-01-27 15:44:55.14043", scale="tai", precision=5).isot,
+        "1988-01-27T15:44:55.14043", "isot 18",
+    )
+    same(Time("1988-01-27 15:44:55.14043", scale="tai", precision=5).jd, 2447188.156193755, "jd 18")
+    same(
+        Time("1988-01-27 15:44:55.14043", scale="tai", precision=5).mjd, 47187.65619375498,
+        "mjd 18",
+    )
+    time(
+        Time("1988-06-23T15:34:33.222440", scale="tcb", precision=6), 2447336.0,
+        0.14899563009259253, "tcb", "isot", "text 19",
+    )
+    text(
+        Time("1988-06-23T15:34:33.222440", scale="tcb", precision=6).iso,
+        "1988-06-23 15:34:33.222440", "iso 19",
+    )
+    text(
+        Time("1988-06-23T15:34:33.222440", scale="tcb", precision=6).isot,
+        "1988-06-23T15:34:33.222440", "isot 19",
+    )
+    same(Time("1988-06-23T15:34:33.222440", scale="tcb", precision=6).jd, 2447336.14899563, "jd 19")
+    same(
+        Time("1988-06-23T15:34:33.222440", scale="tcb", precision=6).mjd, 47335.648995630094,
+        "mjd 19",
+    )
+    time(
+        Time("2003-01-21 02:04:45.34050", scale="tcg", precision=5), 2452661.0,
+        -0.41336411458333333, "tcg", "iso", "text 20",
+    )
+    text(
+        Time("2003-01-21 02:04:45.34050", scale="tcg", precision=5).iso,
+        "2003-01-21 02:04:45.34050", "iso 20",
+    )
+    text(
+        Time("2003-01-21 02:04:45.34050", scale="tcg", precision=5).isot,
+        "2003-01-21T02:04:45.34050", "isot 20",
+    )
+    same(
+        Time("2003-01-21 02:04:45.34050", scale="tcg", precision=5).jd, 2452660.5866358853, "jd 20",
+    )
+    same(
+        Time("2003-01-21 02:04:45.34050", scale="tcg", precision=5).mjd, 52660.08663588542,
+        "mjd 20",
+    )
+    time(
+        Time("2014-11-24T05:31:35.979880518", scale="tdb", precision=9), 2456986.0,
+        -0.2697224550865972, "tdb", "isot", "text 21",
+    )
+    text(
+        Time("2014-11-24T05:31:35.979880518", scale="tdb", precision=9).iso,
+        "2014-11-24 05:31:35.979880518", "iso 21",
+    )
+    text(
+        Time("2014-11-24T05:31:35.979880518", scale="tdb", precision=9).isot,
+        "2014-11-24T05:31:35.979880518", "isot 21",
+    )
+    same(
+        Time("2014-11-24T05:31:35.979880518", scale="tdb", precision=9).jd, 2456985.730277545,
+        "jd 21",
+    )
+    same(
+        Time("2014-11-24T05:31:35.979880518", scale="tdb", precision=9).mjd, 56985.23027754491,
+        "mjd 21",
+    )
+    time(
+        Time("1994-10-10 17:18:45.25", scale="tt", precision=2), 2449636.0, 0.2213570601851852,
+        "tt", "iso", "text 22",
+    )
+    text(
+        Time("1994-10-10 17:18:45.25", scale="tt", precision=2).iso, "1994-10-10 17:18:45.25",
+        "iso 22",
+    )
+    text(
+        Time("1994-10-10 17:18:45.25", scale="tt", precision=2).isot, "1994-10-10T17:18:45.25",
+        "isot 22",
+    )
+    same(Time("1994-10-10 17:18:45.25", scale="tt", precision=2).jd, 2449636.22135706, "jd 22")
+    same(Time("1994-10-10 17:18:45.25", scale="tt", precision=2).mjd, 49635.72135706018, "mjd 22")
+    time(
+        Time("1983-01-17T16:39:46.7726", scale="utc", precision=4), 2445352.0, 0.19429134953703697,
+        "utc", "isot", "text 23",
+    )
+    text(
+        Time("1983-01-17T16:39:46.7726", scale="utc", precision=4).iso, "1983-01-17 16:39:46.7726",
+        "iso 23",
+    )
+    text(
+        Time("1983-01-17T16:39:46.7726", scale="utc", precision=4).isot, "1983-01-17T16:39:46.7726",
+        "isot 23",
+    )
+    same(Time("1983-01-17T16:39:46.7726", scale="utc", precision=4).jd, 2445352.1942913495, "jd 23")
+    same(
+        Time("1983-01-17T16:39:46.7726", scale="utc", precision=4).mjd, 45351.69429134954, "mjd 23",
+    )
+    time(
+        Time(2445002.993790601, -0.3375954035294155, format="jd", scale="tai"), 2445003.0,
+        -0.3438048026149074, "tai", "jd", "number 0",
+    )
+    text(
+        Time(2445002.993790601, -0.3375954035294155, format="jd", scale="tai").isot,
+        "1982-02-02T03:44:55.265", "number isot 0",
+    )
+    time(
+        Time(41302.14891971275, -0.8269355981717872, format="mjd", scale="tcb"), 2441302.0,
+        -0.17801588541968338, "tcb", "mjd", "number 1",
+    )
+    text(
+        Time(41302.14891971275, -0.8269355981717872, format="mjd", scale="tcb").isot,
+        "1971-12-16T07:43:39.427", "number isot 1",
+    )
+    time(
+        Time(2449828.0284650386, 0.09620477997295773, format="jd", scale="tcg"), 2449828.0,
+        0.12466981860406912, "tcg", "jd", "number 2",
+    )
+    text(
+        Time(2449828.0284650386, 0.09620477997295773, format="jd", scale="tcg").isot,
+        "1995-04-20T14:59:31.472", "number isot 2",
+    )
+    time(
+        Time(66988.94462892879, 0.4304161191456115, format="mjd", scale="tdb"), 2466990.0,
+        -0.12495495206638219, "tdb", "mjd", "number 3",
+    )
+    text(
+        Time(66988.94462892879, 0.4304161191456115, format="mjd", scale="tdb").isot,
+        "2042-04-15T09:00:03.892", "number isot 3",
+    )
+    time(
+        Time(2455499.489579232, -0.2345093182282425, format="jd", scale="tt"), 2455499.0,
+        0.25506991371569265, "tt", "jd", "number 4",
+    )
+    text(
+        Time(2455499.489579232, -0.2345093182282425, format="jd", scale="tt").isot,
+        "2010-10-29T18:07:18.041", "number isot 4",
+    )
+    time(
+        Time(69052.33983547613, 0.7984169429260621, format="mjd", scale="utc"), 2469054.0,
+        -0.36174758094369075, "utc", "mjd", "number 5",
+    )
+    text(
+        Time(69052.33983547613, 0.7984169429260621, format="mjd", scale="utc").isot,
+        "2047-12-09T03:19:05.009", "number isot 5",
+    )
+    time(
+        Time(2458201.175118504, 0.02458880851714107, format="jd", scale="tai"), 2458201.0,
+        0.19970731260923835, "tai", "jd", "number 6",
+    )
+    text(
+        Time(2458201.175118504, 0.02458880851714107, format="jd", scale="tai").isot,
+        "2018-03-23T16:47:34.712", "number isot 6",
+    )
+    time(
+        Time(61295.30776375672, -0.8272053559448733, format="mjd", scale="tcb"), 2461295.0,
+        -0.019441599226386774, "tcb", "mjd", "number 7",
+    )
+    text(
+        Time(61295.30776375672, -0.8272053559448733, format="mjd", scale="tcb").isot,
+        "2026-09-11T11:32:00.246", "number isot 7",
+    )
+    time(
+        Time(2462178.3803681755, 0.13813390003745885, format="jd", scale="tcg"), 2462179.0,
+        -0.4814979245118287, "tcg", "jd", "number 8",
+    )
+    text(
+        Time(2462178.3803681755, 0.13813390003745885, format="jd", scale="tcg").isot,
+        "2029-02-11T00:26:38.579", "number isot 8",
+    )
+    time(
+        Time(56382.74844667874, -0.8831354299931407, format="mjd", scale="tdb"), 2456382.0,
+        0.3653112487496257, "tdb", "mjd", "number 9",
+    )
+    text(
+        Time(56382.74844667874, -0.8831354299931407, format="mjd", scale="tdb").isot,
+        "2013-03-30T20:46:02.892", "number isot 9",
+    )
+    time(
+        Time(2464156.1602270682, -0.9334520311367835, format="jd", scale="tt"), 2464155.0,
+        0.2267750370974515, "tt", "jd", "number 10",
+    )
+    text(
+        Time(2464156.1602270682, -0.9334520311367835, format="jd", scale="tt").isot,
+        "2034-07-11T17:26:33.363", "number isot 10",
+    )
+    time(
+        Time(43704.63136581285, 0.31193974475874264, format="mjd", scale="utc"), 2443705.0,
+        0.44330555760799606, "utc", "mjd", "number 11",
+    )
+    text(
+        Time(43704.63136581285, 0.31193974475874264, format="mjd", scale="utc").isot,
+        "1978-07-15T22:38:21.600", "number isot 11",
+    )
+    time(
+        Time(2448595.0, 0.41577635339004226, format="jd", scale="tai").tai, 2448595.0,
+        0.41577635339004226, "tai", "jd", "tai to tai 0",
+    )
+    time(
+        Time(2448595.0, 0.41577635339004226, format="jd", scale="tai").tcb, 2448595.0,
+        0.4162333622648945, "tcb", "jd", "tai to tcb 0",
+    )
+    time(
+        Time(2448595.0, 0.41577635339004226, format="jd", scale="tai").tcg, 2448595.0,
+        0.41615265229139903, "tcg", "jd", "tai to tcg 0",
+    )
+    time(
+        Time(2448595.0, 0.41577635339004226, format="jd", scale="tai").tdb, 2448595.0,
+        0.4161488439788329, "tdb", "jd", "tai to tdb 0",
+    )
+    time(
+        Time(2448595.0, 0.41577635339004226, format="jd", scale="tai").tt, 2448595.0,
+        0.41614885339004226, "tt", "jd", "tai to tt 0",
+    )
+    time(
+        Time(2448595.0, 0.41577635339004226, format="jd", scale="tai").utc, 2448595.0,
+        0.41547542746411636, "utc", "jd", "tai to utc 0",
+    )
+    time(
+        Time(2453776.0, -0.2440779093493203, format="jd", scale="tcb").tai, 2453776.0,
+        -0.24461526148858764, "tai", "jd", "tcb to tai 1",
+    )
+    time(
+        Time(2453776.0, -0.2440779093493203, format="jd", scale="tcb").tcb, 2453776.0,
+        -0.2440779093493203, "tcb", "jd", "tcb to tcb 1",
+    )
+    time(
+        Time(2453776.0, -0.2440779093493203, format="jd", scale="tcb").tcg, 2453776.0,
+        -0.244235352258256, "tcg", "jd", "tcb to tcg 1",
+    )
+    time(
+        Time(2453776.0, -0.2440779093493203, format="jd", scale="tcb").tdb, 2453776.0,
+        -0.24424274982630517, "tdb", "jd", "tcb to tdb 1",
+    )
+    time(
+        Time(2453776.0, -0.2440779093493203, format="jd", scale="tcb").tt, 2453776.0,
+        -0.24424276148858765, "tt", "jd", "tcb to tt 1",
+    )
+    time(
+        Time(2453776.0, -0.2440779093493203, format="jd", scale="tcb").utc, 2453776.0,
+        -0.2449972059330321, "utc", "jd", "tcb to utc 1",
+    )
+    time(
+        Time(2450330.0, -0.48023103576640047, format="jd", scale="tcg").tai, 2450330.0,
+        -0.4806085432148797, "tai", "jd", "tcg to tai 2",
+    )
+    time(
+        Time(2450330.0, -0.48023103576640047, format="jd", scale="tcg").tcb, 2450330.0,
+        -0.48012465401012633, "tcb", "jd", "tcg to tcb 2",
+    )
+    time(
+        Time(2450330.0, -0.48023103576640047, format="jd", scale="tcg").tcg, 2450330.0,
+        -0.48023103576640047, "tcg", "jd", "tcg to tcg 2",
+    )
+    time(
+        Time(2450330.0, -0.48023103576640047, format="jd", scale="tcg").tdb, 2450330.0,
+        -0.48023605991595447, "tdb", "jd", "tcg to tdb 2",
+    )
+    time(
+        Time(2450330.0, -0.48023103576640047, format="jd", scale="tcg").tt, 2450330.0,
+        -0.4802360432148797, "tt", "jd", "tcg to tt 2",
+    )
+    time(
+        Time(2450330.0, -0.48023103576640047, format="jd", scale="tcg").utc, 2450330.0,
+        -0.48095576543710195, "utc", "jd", "tcg to utc 2",
+    )
+    time(
+        Time(2450241.0, -0.047241899808245794, format="jd", scale="tdb").tai, 2450241.0,
+        -0.047614408658086575, "tai", "jd", "tdb to tai 3",
+    )
+    time(
+        Time(2450241.0, -0.047241899808245794, format="jd", scale="tdb").tcb, 2450241.0,
+        -0.04713186715137242, "tcb", "jd", "tdb to tcb 3",
+    )
+    time(
+        Time(2450241.0, -0.047241899808245794, format="jd", scale="tdb").tcg, 2450241.0,
+        -0.047236962934523404, "tcg", "jd", "tdb to tcg 3",
+    )
+    time(
+        Time(2450241.0, -0.047241899808245794, format="jd", scale="tdb").tdb, 2450241.0,
+        -0.047241899808245794, "tdb", "jd", "tdb to tdb 3",
+    )
+    time(
+        Time(2450241.0, -0.047241899808245794, format="jd", scale="tdb").tt, 2450241.0,
+        -0.04724190865808658, "tt", "jd", "tdb to tt 3",
+    )
+    time(
+        Time(2450241.0, -0.047241899808245794, format="jd", scale="tdb").utc, 2450241.0,
+        -0.047961630880308775, "utc", "jd", "tdb to utc 3",
+    )
+    time(
+        Time(2443336.0, -0.06266690367033378, format="jd", scale="tt").tai, 2443336.0,
+        -0.06303940367033378, "tai", "jd", "tt to tai 4",
+    )
+    time(
+        Time(2443336.0, -0.06266690367033378, format="jd", scale="tt").tcb, 2443336.0,
+        -0.06266393668203217, "tcb", "jd", "tt to tcb 4",
+    )
+    time(
+        Time(2443336.0, -0.06266690367033378, format="jd", scale="tt").tcg, 2443336.0,
+        -0.06266677025236161, "tcg", "jd", "tt to tcg 4",
+    )
+    time(
+        Time(2443336.0, -0.06266690367033378, format="jd", scale="tt").tdb, 2443336.0,
+        -0.06266690570809733, "tdb", "jd", "tt to tdb 4",
+    )
+    time(
+        Time(2443336.0, -0.06266690367033378, format="jd", scale="tt").tt, 2443336.0,
+        -0.06266690367033378, "tt", "jd", "tt to tt 4",
+    )
+    time(
+        Time(2443336.0, -0.06266690367033378, format="jd", scale="tt").utc, 2443336.0,
+        -0.06322458885551896, "utc", "jd", "tt to utc 4",
+    )
+    time(
+        Time(2444863.0, 0.34592312132008374, format="jd", scale="utc").tai, 2444863.0,
+        0.3461546028015652, "tai", "jd", "utc to tai 5",
+    )
+    time(
+        Time(2444863.0, 0.34592312132008374, format="jd", scale="utc").tcb, 2444863.0,
+        0.34655373629455877, "tcb", "jd", "utc to tcb 5",
+    )
+    time(
+        Time(2444863.0, 0.34592312132008374, format="jd", scale="utc").tcg, 2444863.0,
+        0.3465283007153207, "tcg", "jd", "utc to tcg 5",
+    )
+    time(
+        Time(2444863.0, 0.34592312132008374, format="jd", scale="utc").tdb, 2444863.0,
+        0.34652708448663533, "tdb", "jd", "utc to tdb 5",
+    )
+    time(
+        Time(2444863.0, 0.34592312132008374, format="jd", scale="utc").tt, 2444863.0,
+        0.3465271028015652, "tt", "jd", "utc to tt 5",
+    )
+    time(
+        Time(2444863.0, 0.34592312132008374, format="jd", scale="utc").utc, 2444863.0,
+        0.34592312132008374, "utc", "jd", "utc to utc 5",
+    )
+    time(
+        Time(2456614.0, -0.34216965375537123, format="jd", scale="tai").tai, 2456614.0,
+        -0.34216965375537123, "tai", "jd", "tai to tai 6",
+    )
+    time(
+        Time(2456614.0, -0.34216965375537123, format="jd", scale="tai").tcb, 2456614.0,
+        -0.3415883249542844, "tcb", "jd", "tai to tcb 6",
+    )
+    time(
+        Time(2456614.0, -0.34216965375537123, format="jd", scale="tai").tcg, 2456614.0,
+        -0.34178776670848665, "tcg", "jd", "tai to tcg 6",
+    )
+    time(
+        Time(2456614.0, -0.34216965375537123, format="jd", scale="tai").tdb, 2456614.0,
+        -0.3417971676703668, "tdb", "jd", "tai to tdb 6",
+    )
+    time(
+        Time(2456614.0, -0.34216965375537123, format="jd", scale="tai").tt, 2456614.0,
+        -0.34179715375537123, "tt", "jd", "tai to tt 6",
+    )
+    time(
+        Time(2456614.0, -0.34216965375537123, format="jd", scale="tai").utc, 2456614.0,
+        -0.3425747463479638, "utc", "jd", "tai to utc 6",
+    )
+    time(
+        Time(2448228.0, 0.08065105179201257, format="jd", scale="tcb").tai, 2448228.0,
+        0.08019973915873346, "tai", "jd", "tcb to tai 7",
+    )
+    time(
+        Time(2448228.0, 0.08065105179201257, format="jd", scale="tcb").tcb, 2448228.0,
+        0.08065105179201257, "tcb", "jd", "tcb to tcb 7",
+    )
+    time(
+        Time(2448228.0, 0.08065105179201257, format="jd", scale="tcb").tcg, 2448228.0,
+        0.08057578205326907, "tcg", "jd", "tcb to tcg 7",
+    )
+    time(
+        Time(2448228.0, 0.08065105179201257, format="jd", scale="tcb").tdb, 2448228.0,
+        0.08057222911676963, "tdb", "jd", "tcb to tdb 7",
+    )
+    time(
+        Time(2448228.0, 0.08065105179201257, format="jd", scale="tcb").tt, 2448228.0,
+        0.08057223915873346, "tt", "jd", "tcb to tt 7",
+    )
+    time(
+        Time(2448228.0, 0.08065105179201257, format="jd", scale="tcb").utc, 2448228.0,
+        0.0799103873068816, "utc", "jd", "tcb to utc 7",
+    )
+    time(
+        Time(2453913.0, -0.27262116835035927, format="jd", scale="tcg").tai, 2453913.0,
+        -0.27300117304018284, "tai", "jd", "tcg to tai 8",
+    )
+    time(
+        Time(2453913.0, -0.27262116835035927, format="jd", scale="tcg").tcb, 2453913.0,
+        -0.2724617060960812, "tcb", "jd", "tcg to tcb 8",
+    )
+    time(
+        Time(2453913.0, -0.27262116835035927, format="jd", scale="tcg").tcg, 2453913.0,
+        -0.27262116835035927, "tcg", "jd", "tcg to tcg 8",
+    )
+    time(
+        Time(2453913.0, -0.27262116835035927, format="jd", scale="tcg").tdb, 2453913.0,
+        -0.27262867034505184, "tdb", "jd", "tcg to tdb 8",
+    )
+    time(
+        Time(2453913.0, -0.27262116835035927, format="jd", scale="tcg").tt, 2453913.0,
+        -0.27262867304018285, "tt", "jd", "tcg to tt 8",
+    )
+    time(
+        Time(2453913.0, -0.27262116835035927, format="jd", scale="tcg").utc, 2453913.0,
+        -0.2733831174846273, "utc", "jd", "tcg to utc 8",
+    )
+    time(
+        Time(2451595.0, 0.40207793047626694, format="jd", scale="tdb").tai, 2451595.0,
+        0.4017054165531644, "tai", "jd", "tdb to tai 9",
+    )
+    time(
+        Time(2451595.0, 0.40207793047626694, format="jd", scale="tdb").tcb, 2451595.0,
+        0.40220896413791746, "tcb", "jd", "tdb to tcb 9",
+    )
+    time(
+        Time(2451595.0, 0.40207793047626694, format="jd", scale="tdb").tcg, 2451595.0,
+        0.4020838062317564, "tcg", "jd", "tdb to tcg 9",
+    )
+    time(
+        Time(2451595.0, 0.40207793047626694, format="jd", scale="tdb").tdb, 2451595.0,
+        0.40207793047626694, "tdb", "jd", "tdb to tdb 9",
+    )
+    time(
+        Time(2451595.0, 0.40207793047626694, format="jd", scale="tdb").tt, 2451595.0,
+        0.4020779165531644, "tt", "jd", "tdb to tt 9",
+    )
+    time(
+        Time(2451595.0, 0.40207793047626694, format="jd", scale="tdb").utc, 2451595.0,
+        0.40133504618279403, "utc", "jd", "tdb to utc 9",
+    )
+    time(
+        Time(2445632.0, 0.428689172120267, format="jd", scale="tt").tai, 2445632.0,
+        0.42831667212026703, "tai", "jd", "tt to tai 10",
+    )
+    time(
+        Time(2445632.0, 0.428689172120267, format="jd", scale="tt").tcb, 2445632.0,
+        0.42872773031057476, "tcb", "jd", "tt to tcb 10",
+    )
+    time(
+        Time(2445632.0, 0.428689172120267, format="jd", scale="tt").tcg, 2445632.0,
+        0.4286909060296954, "tcg", "jd", "tt to tcg 10",
+    )
+    time(
+        Time(2445632.0, 0.428689172120267, format="jd", scale="tt").tdb, 2445632.0,
+        0.4286891537315114, "tdb", "jd", "tt to tdb 10",
+    )
+    time(
+        Time(2445632.0, 0.428689172120267, format="jd", scale="tt").tt, 2445632.0,
+        0.428689172120267, "tt", "jd", "tt to tt 10",
+    )
+    time(
+        Time(2445632.0, 0.428689172120267, format="jd", scale="tt").utc, 2445632.0,
+        0.4280620424906374, "utc", "jd", "tt to utc 10",
+    )
+    time(
+        Time(2450531.0, -0.2449488794154604, format="jd", scale="utc").tai, 2450531.0,
+        -0.24460165719323818, "tai", "jd", "utc to tai 11",
+    )
+    time(
+        Time(2450531.0, -0.2449488794154604, format="jd", scale="utc").tcb, 2450531.0,
+        -0.2441146121378847, "tcb", "jd", "utc to tcb 11",
+    )
+    time(
+        Time(2450531.0, -0.2449488794154604, format="jd", scale="utc").tcg, 2450531.0,
+        -0.2442240094975471, "tcg", "jd", "utc to tcg 11",
+    )
+    time(
+        Time(2450531.0, -0.2449488794154604, format="jd", scale="utc").tdb, 2450531.0,
+        -0.24422913824782888, "tdb", "jd", "utc to tdb 11",
+    )
+    time(
+        Time(2450531.0, -0.2449488794154604, format="jd", scale="utc").tt, 2450531.0,
+        -0.24422915719323818, "tt", "jd", "utc to tt 11",
+    )
+    time(
+        Time(2450531.0, -0.2449488794154604, format="jd", scale="utc").utc, 2450531.0,
+        -0.2449488794154604, "utc", "jd", "utc to utc 11",
+    )
+    time(
+        Time(
+            2457189.0, 0.3477701315713434, format="jd", scale="tai") + TimeDelta(18837673.903326176,
+            format="sec", scale=None,
+        ),
+        2457407.0, 0.3764032719206039, "tai", "jd", "plus 0",
+    )
+    time(
+        Time(
+            2457189.0, 0.3477701315713434, format="jd", scale="tai") - TimeDelta(18837673.903326176,
+            format="sec", scale=None,
+        ),
+        2456971.0, 0.3191369912220829, "tai", "jd", "minus 0",
+    )
+    time(
+        TimeDelta(
+            18837673.903326176, format="sec", scale=None) + Time(2457189.0, 0.3477701315713434,
+            format="jd", scale="tai",
+        ),
+        2457407.0, 0.3764032719206039, "tai", "jd", "delta plus 0",
+    )
+    delta(
+        Time(
+            2457189.0, 0.3477701315713434, format="jd", scale="tai") - Time(2453349.0,
+            0.1879901118837345, format="jd", scale="tcb",
+        ),
+        3840.0, 0.16031073840629284, "tai", "jd", "difference 0",
+    )
+    truth(
+        Time(
+            2457189.0, 0.3477701315713434, format="jd", scale="tai") < Time(2453349.0,
+            0.1879901118837345, format="jd", scale="tcb",
+        ),
+        False, "compare < 0",
+    )
+    truth(
+        Time(
+            2457189.0, 0.3477701315713434, format="jd", scale="tai") <= Time(2453349.0,
+            0.1879901118837345, format="jd", scale="tcb",
+        ),
+        False, "compare <= 0",
+    )
+    truth(
+        Time(
+            2457189.0, 0.3477701315713434, format="jd", scale="tai") > Time(2453349.0,
+            0.1879901118837345, format="jd", scale="tcb",
+        ),
+        True, "compare > 0",
+    )
+    truth(
+        Time(
+            2457189.0, 0.3477701315713434, format="jd", scale="tai") >= Time(2453349.0,
+            0.1879901118837345, format="jd", scale="tcb",
+        ),
+        True, "compare >= 0",
+    )
+    truth(
+        Time(
+            2457189.0, 0.3477701315713434, format="jd", scale="tai") == Time(2453349.0,
+            0.1879901118837345, format="jd", scale="tcb",
+        ),
+        False, "compare == 0",
+    )
+    truth(
+        Time(
+            2457189.0, 0.3477701315713434, format="jd", scale="tai") != Time(2453349.0,
+            0.1879901118837345, format="jd", scale="tcb",
+        ),
+        True, "compare != 0",
+    )
+    time(
+        Time(
+            2451731.0, -0.4443969517353987, format="jd",
+            scale="tcb") + TimeDelta(-145.65039395766624, format="jd", scale=None,
+        ),
+        2451585.0, -0.0947909094016377, "tcb", "jd", "plus 1",
+    )
+    time(
+        Time(
+            2451731.0, -0.4443969517353987, format="jd",
+            scale="tcb") - TimeDelta(-145.65039395766624, format="jd", scale=None,
+        ),
+        2451876.0, 0.20599700593084025, "tcb", "jd", "minus 1",
+    )
+    time(
+        TimeDelta(
+            -145.65039395766624, format="jd", scale=None) + Time(2451731.0, -0.4443969517353987,
+            format="jd", scale="tcb",
+        ),
+        2451585.0, -0.0947909094016377, "tcb", "jd", "delta plus 1",
+    )
+    delta(
+        Time(
+            2451731.0, -0.4443969517353987, format="jd", scale="tcb") - Time(2458314.0,
+            -0.29775125028942795, format="jd", scale="tai",
+        ),
+        -6583.0, -0.1472534005441959, "tcb", "jd", "difference 1",
+    )
+    truth(
+        Time(
+            2451731.0, -0.4443969517353987, format="jd", scale="tcb") < Time(2458314.0,
+            -0.29775125028942795, format="jd", scale="tai",
+        ),
+        True, "compare < 1",
+    )
+    truth(
+        Time(
+            2451731.0, -0.4443969517353987, format="jd", scale="tcb") <= Time(2458314.0,
+            -0.29775125028942795, format="jd", scale="tai",
+        ),
+        True, "compare <= 1",
+    )
+    truth(
+        Time(
+            2451731.0, -0.4443969517353987, format="jd", scale="tcb") > Time(2458314.0,
+            -0.29775125028942795, format="jd", scale="tai",
+        ),
+        False, "compare > 1",
+    )
+    truth(
+        Time(
+            2451731.0, -0.4443969517353987, format="jd", scale="tcb") >= Time(2458314.0,
+            -0.29775125028942795, format="jd", scale="tai",
+        ),
+        False, "compare >= 1",
+    )
+    truth(
+        Time(
+            2451731.0, -0.4443969517353987, format="jd", scale="tcb") == Time(2458314.0,
+            -0.29775125028942795, format="jd", scale="tai",
+        ),
+        False, "compare == 1",
+    )
+    truth(
+        Time(
+            2451731.0, -0.4443969517353987, format="jd", scale="tcb") != Time(2458314.0,
+            -0.29775125028942795, format="jd", scale="tai",
+        ),
+        True, "compare != 1",
+    )
+    time(
+        Time(
+            2450708.0, 0.47016150431559384, format="jd",
+            scale="tcg") + TimeDelta(-118.6591587163756, format="jd", scale=None,
+        ),
+        2450590.0, -0.18899721206000653, "tcg", "jd", "plus 2",
+    )
+    time(
+        Time(
+            2450708.0, 0.47016150431559384, format="jd",
+            scale="tcg") - TimeDelta(-118.6591587163756, format="jd", scale=None,
+        ),
+        2450827.0, 0.12932022069119414, "tcg", "jd", "minus 2",
+    )
+    time(
+        TimeDelta(
+            -118.6591587163756, format="jd", scale=None) + Time(2450708.0, 0.47016150431559384,
+            format="jd", scale="tcg",
+        ),
+        2450590.0, -0.18899721206000653, "tcg", "jd", "delta plus 2",
+    )
+    delta(
+        Time(
+            2450708.0, 0.47016150431559384, format="jd", scale="tcg") - Time(2448924.0,
+            -0.25528593966009794, format="jd", scale="utc",
+        ),
+        1785.0, -0.2752415837478456, "tcg", "jd", "difference 2",
+    )
+    truth(
+        Time(
+            2450708.0, 0.47016150431559384, format="jd", scale="tcg") < Time(2448924.0,
+            -0.25528593966009794, format="jd", scale="utc",
+        ),
+        False, "compare < 2",
+    )
+    truth(
+        Time(
+            2450708.0, 0.47016150431559384, format="jd", scale="tcg") <= Time(2448924.0,
+            -0.25528593966009794, format="jd", scale="utc",
+        ),
+        False, "compare <= 2",
+    )
+    truth(
+        Time(
+            2450708.0, 0.47016150431559384, format="jd", scale="tcg") > Time(2448924.0,
+            -0.25528593966009794, format="jd", scale="utc",
+        ),
+        True, "compare > 2",
+    )
+    truth(
+        Time(
+            2450708.0, 0.47016150431559384, format="jd", scale="tcg") >= Time(2448924.0,
+            -0.25528593966009794, format="jd", scale="utc",
+        ),
+        True, "compare >= 2",
+    )
+    truth(
+        Time(
+            2450708.0, 0.47016150431559384, format="jd", scale="tcg") == Time(2448924.0,
+            -0.25528593966009794, format="jd", scale="utc",
+        ),
+        False, "compare == 2",
+    )
+    truth(
+        Time(
+            2450708.0, 0.47016150431559384, format="jd", scale="tcg") != Time(2448924.0,
+            -0.25528593966009794, format="jd", scale="utc",
+        ),
+        True, "compare != 2",
+    )
+    time(
+        Time(
+            2443738.0, -0.3199889377132492, format="jd",
+            scale="tdb") + TimeDelta(-25077945.380326882, format="sec", scale=None,
+        ),
+        2443447.0, 0.4260136047996905, "tdb", "jd", "plus 3",
+    )
+    time(
+        Time(
+            2443738.0, -0.3199889377132492, format="jd",
+            scale="tdb") - TimeDelta(-25077945.380326882, format="sec", scale=None,
+        ),
+        2444028.0, -0.06599148022618895, "tdb", "jd", "minus 3",
+    )
+    time(
+        TimeDelta(
+            -25077945.380326882, format="sec", scale=None) + Time(2443738.0, -0.3199889377132492,
+            format="jd", scale="tdb",
+        ),
+        2443447.0, 0.4260136047996905, "tdb", "jd", "delta plus 3",
+    )
+    delta(
+        Time(
+            2443738.0, -0.3199889377132492, format="jd", scale="tdb") - Time(2454650.0,
+            -0.3548040054018405, format="jd", scale="tt",
+        ),
+        -10912.0, 0.03481506691890385, "tdb", "jd", "difference 3",
+    )
+    truth(
+        Time(
+            2443738.0, -0.3199889377132492, format="jd", scale="tdb") < Time(2454650.0,
+            -0.3548040054018405, format="jd", scale="tt",
+        ),
+        True, "compare < 3",
+    )
+    truth(
+        Time(
+            2443738.0, -0.3199889377132492, format="jd", scale="tdb") <= Time(2454650.0,
+            -0.3548040054018405, format="jd", scale="tt",
+        ),
+        True, "compare <= 3",
+    )
+    truth(
+        Time(
+            2443738.0, -0.3199889377132492, format="jd", scale="tdb") > Time(2454650.0,
+            -0.3548040054018405, format="jd", scale="tt",
+        ),
+        False, "compare > 3",
+    )
+    truth(
+        Time(
+            2443738.0, -0.3199889377132492, format="jd", scale="tdb") >= Time(2454650.0,
+            -0.3548040054018405, format="jd", scale="tt",
+        ),
+        False, "compare >= 3",
+    )
+    truth(
+        Time(
+            2443738.0, -0.3199889377132492, format="jd", scale="tdb") == Time(2454650.0,
+            -0.3548040054018405, format="jd", scale="tt",
+        ),
+        False, "compare == 3",
+    )
+    truth(
+        Time(
+            2443738.0, -0.3199889377132492, format="jd", scale="tdb") != Time(2454650.0,
+            -0.3548040054018405, format="jd", scale="tt",
+        ),
+        True, "compare != 3",
+    )
+    time(
+        Time(
+            2455226.0, -0.014803855770694206, format="jd",
+            scale="tt") + TimeDelta(108.82571787162851, format="jd", scale=None,
+        ),
+        2455335.0, -0.1890859841421817, "tt", "jd", "plus 4",
+    )
+    time(
+        Time(
+            2455226.0, -0.014803855770694206, format="jd",
+            scale="tt") - TimeDelta(108.82571787162851, format="jd", scale=None,
+        ),
+        2455117.0, 0.15947827260079328, "tt", "jd", "minus 4",
+    )
+    time(
+        TimeDelta(
+            108.82571787162851, format="jd", scale=None) + Time(2455226.0, -0.014803855770694206,
+            format="jd", scale="tt",
+        ),
+        2455335.0, -0.1890859841421817, "tt", "jd", "delta plus 4",
+    )
+    delta(
+        Time(
+            2455226.0, -0.014803855770694206, format="jd", scale="tt") - Time(2459896.0,
+            -0.2558222272840665, format="jd", scale="tdb",
+        ),
+        -4670.0, 0.2410183559704132, "tt", "jd", "difference 4",
+    )
+    truth(
+        Time(
+            2455226.0, -0.014803855770694206, format="jd", scale="tt") < Time(2459896.0,
+            -0.2558222272840665, format="jd", scale="tdb",
+        ),
+        True, "compare < 4",
+    )
+    truth(
+        Time(
+            2455226.0, -0.014803855770694206, format="jd", scale="tt") <= Time(2459896.0,
+            -0.2558222272840665, format="jd", scale="tdb",
+        ),
+        True, "compare <= 4",
+    )
+    truth(
+        Time(
+            2455226.0, -0.014803855770694206, format="jd", scale="tt") > Time(2459896.0,
+            -0.2558222272840665, format="jd", scale="tdb",
+        ),
+        False, "compare > 4",
+    )
+    truth(
+        Time(
+            2455226.0, -0.014803855770694206, format="jd", scale="tt") >= Time(2459896.0,
+            -0.2558222272840665, format="jd", scale="tdb",
+        ),
+        False, "compare >= 4",
+    )
+    truth(
+        Time(
+            2455226.0, -0.014803855770694206, format="jd", scale="tt") == Time(2459896.0,
+            -0.2558222272840665, format="jd", scale="tdb",
+        ),
+        False, "compare == 4",
+    )
+    truth(
+        Time(
+            2455226.0, -0.014803855770694206, format="jd", scale="tt") != Time(2459896.0,
+            -0.2558222272840665, format="jd", scale="tdb",
+        ),
+        True, "compare != 4",
+    )
+    time(
+        Time(
+            2454909.0, 0.36295683005300816, format="jd", scale="utc") + TimeDelta(36.70453458337482,
+            format="jd", scale=None,
+        ),
+        2454946.0, 0.06749141342783105, "utc", "jd", "plus 5",
+    )
+    time(
+        Time(
+            2454909.0, 0.36295683005300816, format="jd", scale="utc") - TimeDelta(36.70453458337482,
+            format="jd", scale=None,
+        ),
+        2454873.0, -0.3415777533218147, "utc", "jd", "minus 5",
+    )
+    time(
+        TimeDelta(
+            36.70453458337482, format="jd", scale=None) + Time(2454909.0, 0.36295683005300816,
+            format="jd", scale="utc",
+        ),
+        2454946.0, 0.06749141342783105, "utc", "jd", "delta plus 5",
+    )
+    delta(
+        Time(
+            2454909.0, 0.36295683005300816, format="jd", scale="utc") - Time(2447285.0,
+            -0.348742840590417, format="jd", scale="tcg",
+        ),
+        7625.0, -0.2875314254467849, "tai", "jd", "difference 5",
+    )
+    truth(
+        Time(
+            2454909.0, 0.36295683005300816, format="jd", scale="utc") < Time(2447285.0,
+            -0.348742840590417, format="jd", scale="tcg",
+        ),
+        False, "compare < 5",
+    )
+    truth(
+        Time(
+            2454909.0, 0.36295683005300816, format="jd", scale="utc") <= Time(2447285.0,
+            -0.348742840590417, format="jd", scale="tcg",
+        ),
+        False, "compare <= 5",
+    )
+    truth(
+        Time(
+            2454909.0, 0.36295683005300816, format="jd", scale="utc") > Time(2447285.0,
+            -0.348742840590417, format="jd", scale="tcg",
+        ),
+        True, "compare > 5",
+    )
+    truth(
+        Time(
+            2454909.0, 0.36295683005300816, format="jd", scale="utc") >= Time(2447285.0,
+            -0.348742840590417, format="jd", scale="tcg",
+        ),
+        True, "compare >= 5",
+    )
+    truth(
+        Time(
+            2454909.0, 0.36295683005300816, format="jd", scale="utc") == Time(2447285.0,
+            -0.348742840590417, format="jd", scale="tcg",
+        ),
+        False, "compare == 5",
+    )
+    truth(
+        Time(
+            2454909.0, 0.36295683005300816, format="jd", scale="utc") != Time(2447285.0,
+            -0.348742840590417, format="jd", scale="tcg",
+        ),
+        True, "compare != 5",
+    )
+    time(
+        Time(
+            2441729.0, -0.41315808000553966, format="jd",
+            scale="tai") + TimeDelta(2364227.812858679, format="sec", scale="tai",
+        ),
+        2441756.0, -0.04941024599305277, "tai", "jd", "plus 6",
+    )
+    time(
+        Time(
+            2441729.0, -0.41315808000553966, format="jd",
+            scale="tai") - TimeDelta(2364227.812858679, format="sec", scale="tai",
+        ),
+        2441701.0, 0.22309408598197344, "tai", "jd", "minus 6",
+    )
+    time(
+        TimeDelta(
+            2364227.812858679, format="sec", scale="tai") + Time(2441729.0, -0.41315808000553966,
+            format="jd", scale="tai",
+        ),
+        2441756.0, -0.04941024599305277, "tai", "jd", "delta plus 6",
+    )
+    delta(
+        Time(
+            2441729.0, -0.41315808000553966, format="jd", scale="tai") - Time(2443597.0,
+            0.425413306569551, format="jd", scale="tcb",
+        ),
+        -1869.0, 0.16180815573068152, "tai", "jd", "difference 6",
+    )
+    truth(
+        Time(
+            2441729.0, -0.41315808000553966, format="jd", scale="tai") < Time(2443597.0,
+            0.425413306569551, format="jd", scale="tcb",
+        ),
+        True, "compare < 6",
+    )
+    truth(
+        Time(
+            2441729.0, -0.41315808000553966, format="jd", scale="tai") <= Time(2443597.0,
+            0.425413306569551, format="jd", scale="tcb",
+        ),
+        True, "compare <= 6",
+    )
+    truth(
+        Time(
+            2441729.0, -0.41315808000553966, format="jd", scale="tai") > Time(2443597.0,
+            0.425413306569551, format="jd", scale="tcb",
+        ),
+        False, "compare > 6",
+    )
+    truth(
+        Time(
+            2441729.0, -0.41315808000553966, format="jd", scale="tai") >= Time(2443597.0,
+            0.425413306569551, format="jd", scale="tcb",
+        ),
+        False, "compare >= 6",
+    )
+    truth(
+        Time(
+            2441729.0, -0.41315808000553966, format="jd", scale="tai") == Time(2443597.0,
+            0.425413306569551, format="jd", scale="tcb",
+        ),
+        False, "compare == 6",
+    )
+    truth(
+        Time(
+            2441729.0, -0.41315808000553966, format="jd", scale="tai") != Time(2443597.0,
+            0.425413306569551, format="jd", scale="tcb",
+        ),
+        True, "compare != 6",
+    )
+    time(
+        Time(
+            2453349.0, 0.1879901118837345, format="jd", scale="tcb") + TimeDelta(309.27129289727304,
+            format="jd", scale="tai",
+        ),
+        2453658.0, 0.45928779330953146, "tcb", "jd", "plus 7",
+    )
+    time(
+        Time(
+            2453349.0, 0.1879901118837345, format="jd", scale="tcb") - TimeDelta(309.27129289727304,
+            format="jd", scale="tai",
+        ),
+        2453040.0, -0.08330756288958678, "tcb", "jd", "minus 7",
+    )
+    time(
+        TimeDelta(
+            309.27129289727304, format="jd", scale="tai") + Time(2453349.0, 0.1879901118837345,
+            format="jd", scale="tcb",
+        ),
+        2453658.0, 0.45928779330953146, "tcb", "jd", "delta plus 7",
+    )
+    delta(
+        Time(
+            2453349.0, 0.1879901118837345, format="jd", scale="tcb") - Time(2451079.0,
+            0.3002171399528204, format="jd", scale="tai",
+        ),
+        2270.0, -0.11272254070808241, "tcb", "jd", "difference 7",
+    )
+    truth(
+        Time(
+            2453349.0, 0.1879901118837345, format="jd", scale="tcb") < Time(2451079.0,
+            0.3002171399528204, format="jd", scale="tai",
+        ),
+        False, "compare < 7",
+    )
+    truth(
+        Time(
+            2453349.0, 0.1879901118837345, format="jd", scale="tcb") <= Time(2451079.0,
+            0.3002171399528204, format="jd", scale="tai",
+        ),
+        False, "compare <= 7",
+    )
+    truth(
+        Time(
+            2453349.0, 0.1879901118837345, format="jd", scale="tcb") > Time(2451079.0,
+            0.3002171399528204, format="jd", scale="tai",
+        ),
+        True, "compare > 7",
+    )
+    truth(
+        Time(
+            2453349.0, 0.1879901118837345, format="jd", scale="tcb") >= Time(2451079.0,
+            0.3002171399528204, format="jd", scale="tai",
+        ),
+        True, "compare >= 7",
+    )
+    truth(
+        Time(
+            2453349.0, 0.1879901118837345, format="jd", scale="tcb") == Time(2451079.0,
+            0.3002171399528204, format="jd", scale="tai",
+        ),
+        False, "compare == 7",
+    )
+    truth(
+        Time(
+            2453349.0, 0.1879901118837345, format="jd", scale="tcb") != Time(2451079.0,
+            0.3002171399528204, format="jd", scale="tai",
+        ),
+        True, "compare != 7",
+    )
+    time(
+        Time(
+            2458314.0, -0.2973681784322633, format="jd",
+            scale="tcg") + TimeDelta(-284.9190685675402, format="jd", scale="tai",
+        ),
+        2458029.0, -0.21643694454082255, "tcg", "jd", "plus 8",
+    )
+    time(
+        Time(
+            2458314.0, -0.2973681784322633, format="jd",
+            scale="tcg") - TimeDelta(-284.9190685675402, format="jd", scale="tai",
+        ),
+        2458599.0, -0.3782994123237041, "tcg", "jd", "minus 8",
+    )
+    time(
+        TimeDelta(
+            -284.9190685675402, format="jd", scale="tai") + Time(2458314.0, -0.2973681784322633,
+            format="jd", scale="tcg",
+        ),
+        2458029.0, -0.21643694454082255, "tcg", "jd", "delta plus 8",
+    )
+    delta(
+        Time(
+            2458314.0, -0.2973681784322633, format="jd", scale="tcg") - Time(2445487.0,
+            -0.3477450066638994, format="jd", scale="utc",
+        ),
+        12827.0, 0.04975964036204966, "tcg", "jd", "difference 8",
+    )
+    truth(
+        Time(
+            2458314.0, -0.2973681784322633, format="jd", scale="tcg") < Time(2445487.0,
+            -0.3477450066638994, format="jd", scale="utc",
+        ),
+        False, "compare < 8",
+    )
+    truth(
+        Time(
+            2458314.0, -0.2973681784322633, format="jd", scale="tcg") <= Time(2445487.0,
+            -0.3477450066638994, format="jd", scale="utc",
+        ),
+        False, "compare <= 8",
+    )
+    truth(
+        Time(
+            2458314.0, -0.2973681784322633, format="jd", scale="tcg") > Time(2445487.0,
+            -0.3477450066638994, format="jd", scale="utc",
+        ),
+        True, "compare > 8",
+    )
+    truth(
+        Time(
+            2458314.0, -0.2973681784322633, format="jd", scale="tcg") >= Time(2445487.0,
+            -0.3477450066638994, format="jd", scale="utc",
+        ),
+        True, "compare >= 8",
+    )
+    truth(
+        Time(
+            2458314.0, -0.2973681784322633, format="jd", scale="tcg") == Time(2445487.0,
+            -0.3477450066638994, format="jd", scale="utc",
+        ),
+        False, "compare == 8",
+    )
+    truth(
+        Time(
+            2458314.0, -0.2973681784322633, format="jd", scale="tcg") != Time(2445487.0,
+            -0.3477450066638994, format="jd", scale="utc",
+        ),
+        True, "compare != 8",
+    )
+    time(
+        Time(
+            2448924.0, -0.25460095721503073, format="jd",
+            scale="tdb") + TimeDelta(34221647.43703141, format="sec", scale="tai",
+        ),
+        2449320.0, -0.17071857785140493, "tdb", "jd", "plus 9",
+    )
+    time(
+        Time(
+            2448924.0, -0.25460095721503073, format="jd",
+            scale="tdb") - TimeDelta(34221647.43703141, format="sec", scale="tai",
+        ),
+        2448528.0, -0.33848333161450395, "tdb", "jd", "minus 9",
+    )
+    time(
+        TimeDelta(
+            34221647.43703141, format="sec", scale="tai") + Time(2448924.0, -0.25460095721503073,
+            format="jd", scale="tdb",
+        ),
+        2449320.0, -0.17071857785140493, "tdb", "jd", "delta plus 9",
+    )
+    delta(
+        Time(
+            2448924.0, -0.25460095721503073, format="jd", scale="tdb") - Time(2449845.0,
+            0.42515030393685893, format="jd", scale="tt",
+        ),
+        -922.0, 0.3202487226982209, "tdb", "jd", "difference 9",
+    )
+    truth(
+        Time(
+            2448924.0, -0.25460095721503073, format="jd", scale="tdb") < Time(2449845.0,
+            0.42515030393685893, format="jd", scale="tt",
+        ),
+        True, "compare < 9",
+    )
+    truth(
+        Time(
+            2448924.0, -0.25460095721503073, format="jd", scale="tdb") <= Time(2449845.0,
+            0.42515030393685893, format="jd", scale="tt",
+        ),
+        True, "compare <= 9",
+    )
+    truth(
+        Time(
+            2448924.0, -0.25460095721503073, format="jd", scale="tdb") > Time(2449845.0,
+            0.42515030393685893, format="jd", scale="tt",
+        ),
+        False, "compare > 9",
+    )
+    truth(
+        Time(
+            2448924.0, -0.25460095721503073, format="jd", scale="tdb") >= Time(2449845.0,
+            0.42515030393685893, format="jd", scale="tt",
+        ),
+        False, "compare >= 9",
+    )
+    truth(
+        Time(
+            2448924.0, -0.25460095721503073, format="jd", scale="tdb") == Time(2449845.0,
+            0.42515030393685893, format="jd", scale="tt",
+        ),
+        False, "compare == 9",
+    )
+    truth(
+        Time(
+            2448924.0, -0.25460095721503073, format="jd", scale="tdb") != Time(2449845.0,
+            0.42515030393685893, format="jd", scale="tt",
+        ),
+        True, "compare != 9",
+    )
+    time(
+        Time(
+            2454650.0, -0.3548040054018405, format="jd",
+            scale="tt") + TimeDelta(-339.35495309691385, format="jd", scale="tai",
+        ),
+        2454310.0, 0.29024289768431366, "tt", "jd", "plus 10",
+    )
+    time(
+        Time(
+            2454650.0, -0.3548040054018405, format="jd",
+            scale="tt") - TimeDelta(-339.35495309691385, format="jd", scale="tai",
+        ),
+        2454989.0, 0.00014909151200542814, "tt", "jd", "minus 10",
+    )
+    time(
+        TimeDelta(
+            -339.35495309691385, format="jd", scale="tai") + Time(2454650.0, -0.3548040054018405,
+            format="jd", scale="tt",
+        ),
+        2454310.0, 0.29024289768431366, "tt", "jd", "delta plus 10",
+    )
+    delta(
+        Time(
+            2454650.0, -0.3548040054018405, format="jd", scale="tt") - Time(2445010.0,
+            -0.14622809521573885, format="jd", scale="tdb",
+        ),
+        9640.0, -0.20857589836548196, "tt", "jd", "difference 10",
+    )
+    truth(
+        Time(
+            2454650.0, -0.3548040054018405, format="jd", scale="tt") < Time(2445010.0,
+            -0.14622809521573885, format="jd", scale="tdb",
+        ),
+        False, "compare < 10",
+    )
+    truth(
+        Time(
+            2454650.0, -0.3548040054018405, format="jd", scale="tt") <= Time(2445010.0,
+            -0.14622809521573885, format="jd", scale="tdb",
+        ),
+        False, "compare <= 10",
+    )
+    truth(
+        Time(
+            2454650.0, -0.3548040054018405, format="jd", scale="tt") > Time(2445010.0,
+            -0.14622809521573885, format="jd", scale="tdb",
+        ),
+        True, "compare > 10",
+    )
+    truth(
+        Time(
+            2454650.0, -0.3548040054018405, format="jd", scale="tt") >= Time(2445010.0,
+            -0.14622809521573885, format="jd", scale="tdb",
+        ),
+        True, "compare >= 10",
+    )
+    truth(
+        Time(
+            2454650.0, -0.3548040054018405, format="jd", scale="tt") == Time(2445010.0,
+            -0.14622809521573885, format="jd", scale="tdb",
+        ),
+        False, "compare == 10",
+    )
+    truth(
+        Time(
+            2454650.0, -0.3548040054018405, format="jd", scale="tt") != Time(2445010.0,
+            -0.14622809521573885, format="jd", scale="tdb",
+        ),
+        True, "compare != 10",
+    )
+    time(
+        Time(
+            2459896.0, -0.2566229524818482, format="jd", scale="utc") + TimeDelta(306.7602904607121,
+            format="jd", scale="tai",
+        ),
+        2460203.0, -0.4963324917697491, "utc", "jd", "plus 11",
+    )
+    time(
+        Time(
+            2459896.0, -0.2566229524818482, format="jd", scale="utc") - TimeDelta(306.7602904607121,
+            format="jd", scale="tai",
+        ),
+        2459589.0, -0.01691341319394718, "utc", "jd", "minus 11",
+    )
+    time(
+        TimeDelta(
+            306.7602904607121, format="jd", scale="tai") + Time(2459896.0, -0.2566229524818482,
+            format="jd", scale="utc",
+        ),
+        2460203.0, -0.4963324917697491, "utc", "jd", "delta plus 11",
+    )
+    delta(
+        Time(
+            2459896.0, -0.2566229524818482, format="jd", scale="utc") - Time(2461946.0,
+            0.13401747718701248, format="jd", scale="tcg",
+        ),
+        -2050.0, -0.3898265855241334, "tai", "jd", "difference 11",
+    )
+    truth(
+        Time(
+            2459896.0, -0.2566229524818482, format="jd", scale="utc") < Time(2461946.0,
+            0.13401747718701248, format="jd", scale="tcg",
+        ),
+        True, "compare < 11",
+    )
+    truth(
+        Time(
+            2459896.0, -0.2566229524818482, format="jd", scale="utc") <= Time(2461946.0,
+            0.13401747718701248, format="jd", scale="tcg",
+        ),
+        True, "compare <= 11",
+    )
+    truth(
+        Time(
+            2459896.0, -0.2566229524818482, format="jd", scale="utc") > Time(2461946.0,
+            0.13401747718701248, format="jd", scale="tcg",
+        ),
+        False, "compare > 11",
+    )
+    truth(
+        Time(
+            2459896.0, -0.2566229524818482, format="jd", scale="utc") >= Time(2461946.0,
+            0.13401747718701248, format="jd", scale="tcg",
+        ),
+        False, "compare >= 11",
+    )
+    truth(
+        Time(
+            2459896.0, -0.2566229524818482, format="jd", scale="utc") == Time(2461946.0,
+            0.13401747718701248, format="jd", scale="tcg",
+        ),
+        False, "compare == 11",
+    )
+    truth(
+        Time(
+            2459896.0, -0.2566229524818482, format="jd", scale="utc") != Time(2461946.0,
+            0.13401747718701248, format="jd", scale="tcg",
+        ),
+        True, "compare != 11",
+    )
+    time(
+        Time(
+            2447285.0, -0.34911822598168835, format="jd",
+            scale="tai") + TimeDelta(28784749.037083037, format="sec", scale="tcb",
+        ),
+        2447618.0, -0.1923058350234245, "tai", "jd", "plus 12",
+    )
+    time(
+        Time(
+            2447285.0, -0.34911822598168835, format="jd",
+            scale="tai") - TimeDelta(28784749.037083037, format="sec", scale="tcb",
+        ),
+        2446951.0, 0.49406938793816524, "tai", "jd", "minus 12",
+    )
+    time(
+        TimeDelta(
+            28784749.037083037, format="sec", scale="tcb") + Time(2447285.0, -0.34911822598168835,
+            format="jd", scale="tai",
+        ),
+        2447618.0, -0.1923058350234245, "tai", "jd", "delta plus 12",
+    )
+    delta(
+        Time(
+            2447285.0, -0.34911822598168835, format="jd", scale="tai") - Time(2459782.0,
+            0.15631290511191004, format="jd", scale="tcb",
+        ),
+        -12498.0, 0.4951993348064867, "tai", "jd", "difference 12",
+    )
+    truth(
+        Time(
+            2447285.0, -0.34911822598168835, format="jd", scale="tai") < Time(2459782.0,
+            0.15631290511191004, format="jd", scale="tcb",
+        ),
+        True, "compare < 12",
+    )
+    truth(
+        Time(
+            2447285.0, -0.34911822598168835, format="jd", scale="tai") <= Time(2459782.0,
+            0.15631290511191004, format="jd", scale="tcb",
+        ),
+        True, "compare <= 12",
+    )
+    truth(
+        Time(
+            2447285.0, -0.34911822598168835, format="jd", scale="tai") > Time(2459782.0,
+            0.15631290511191004, format="jd", scale="tcb",
+        ),
+        False, "compare > 12",
+    )
+    truth(
+        Time(
+            2447285.0, -0.34911822598168835, format="jd", scale="tai") >= Time(2459782.0,
+            0.15631290511191004, format="jd", scale="tcb",
+        ),
+        False, "compare >= 12",
+    )
+    truth(
+        Time(
+            2447285.0, -0.34911822598168835, format="jd", scale="tai") == Time(2459782.0,
+            0.15631290511191004, format="jd", scale="tcb",
+        ),
+        False, "compare == 12",
+    )
+    truth(
+        Time(
+            2447285.0, -0.34911822598168835, format="jd", scale="tai") != Time(2459782.0,
+            0.15631290511191004, format="jd", scale="tcb",
+        ),
+        True, "compare != 12",
+    )
+    time(
+        Time(
+            2443597.0, 0.425413306569551, format="jd", scale="tcb") + TimeDelta(72.53920789642245,
+            format="jd", scale="tcb",
+        ),
+        2443670.0, -0.03537879700799518, "tcb", "jd", "plus 13",
+    )
+    time(
+        Time(
+            2443597.0, 0.425413306569551, format="jd", scale="tcb") - TimeDelta(72.53920789642245,
+            format="jd", scale="tcb",
+        ),
+        2443525.0, -0.1137945898529028, "tcb", "jd", "minus 13",
+    )
+    time(
+        TimeDelta(
+            72.53920789642245, format="jd", scale="tcb") + Time(2443597.0, 0.425413306569551,
+            format="jd", scale="tcb",
+        ),
+        2443670.0, -0.03537879700799518, "tcb", "jd", "delta plus 13",
+    )
+    delta(
+        Time(
+            2443597.0, 0.425413306569551, format="jd", scale="tcb") - Time(2459243.0,
+            0.07260915458931039, format="jd", scale="tai",
+        ),
+        -15646.0, 0.3521820316197007, "tcb", "jd", "difference 13",
+    )
+    truth(
+        Time(
+            2443597.0, 0.425413306569551, format="jd", scale="tcb") < Time(2459243.0,
+            0.07260915458931039, format="jd", scale="tai",
+        ),
+        True, "compare < 13",
+    )
+    truth(
+        Time(
+            2443597.0, 0.425413306569551, format="jd", scale="tcb") <= Time(2459243.0,
+            0.07260915458931039, format="jd", scale="tai",
+        ),
+        True, "compare <= 13",
+    )
+    truth(
+        Time(
+            2443597.0, 0.425413306569551, format="jd", scale="tcb") > Time(2459243.0,
+            0.07260915458931039, format="jd", scale="tai",
+        ),
+        False, "compare > 13",
+    )
+    truth(
+        Time(
+            2443597.0, 0.425413306569551, format="jd", scale="tcb") >= Time(2459243.0,
+            0.07260915458931039, format="jd", scale="tai",
+        ),
+        False, "compare >= 13",
+    )
+    truth(
+        Time(
+            2443597.0, 0.425413306569551, format="jd", scale="tcb") == Time(2459243.0,
+            0.07260915458931039, format="jd", scale="tai",
+        ),
+        False, "compare == 13",
+    )
+    truth(
+        Time(
+            2443597.0, 0.425413306569551, format="jd", scale="tcb") != Time(2459243.0,
+            0.07260915458931039, format="jd", scale="tai",
+        ),
+        True, "compare != 13",
+    )
+    time(
+        Time(
+            2451079.0, 0.3005951699453111, format="jd", scale="tcg") + TimeDelta(102.98354322200112,
+            format="jd", scale="tcb",
+        ),
+        2451182.0, 0.28413684856573335, "tcg", "jd", "plus 14",
+    )
+    time(
+        Time(
+            2451079.0, 0.3005951699453111, format="jd", scale="tcg") - TimeDelta(102.98354322200112,
+            format="jd", scale="tcb",
+        ),
+        2450976.0, 0.3170534465544568, "tcg", "jd", "minus 14",
+    )
+    time(
+        TimeDelta(
+            102.98354322200112, format="jd", scale="tcb") + Time(2451079.0, 0.3005951699453111,
+            format="jd", scale="tcg",
+        ),
+        2451182.0, 0.28413684856573335, "tcg", "jd", "delta plus 14",
+    )
+    delta(
+        Time(
+            2451079.0, 0.3005951699453111, format="jd", scale="tcg") - Time(2461338.0,
+            -0.4657078246527817, format="jd", scale="utc",
+        ),
+        -10258.0, -0.23451042539639522, "tcg", "jd", "difference 14",
+    )
+    truth(
+        Time(
+            2451079.0, 0.3005951699453111, format="jd", scale="tcg") < Time(2461338.0,
+            -0.4657078246527817, format="jd", scale="utc",
+        ),
+        True, "compare < 14",
+    )
+    truth(
+        Time(
+            2451079.0, 0.3005951699453111, format="jd", scale="tcg") <= Time(2461338.0,
+            -0.4657078246527817, format="jd", scale="utc",
+        ),
+        True, "compare <= 14",
+    )
+    truth(
+        Time(
+            2451079.0, 0.3005951699453111, format="jd", scale="tcg") > Time(2461338.0,
+            -0.4657078246527817, format="jd", scale="utc",
+        ),
+        False, "compare > 14",
+    )
+    truth(
+        Time(
+            2451079.0, 0.3005951699453111, format="jd", scale="tcg") >= Time(2461338.0,
+            -0.4657078246527817, format="jd", scale="utc",
+        ),
+        False, "compare >= 14",
+    )
+    truth(
+        Time(
+            2451079.0, 0.3005951699453111, format="jd", scale="tcg") == Time(2461338.0,
+            -0.4657078246527817, format="jd", scale="utc",
+        ),
+        False, "compare == 14",
+    )
+    truth(
+        Time(
+            2451079.0, 0.3005951699453111, format="jd", scale="tcg") != Time(2461338.0,
+            -0.4657078246527817, format="jd", scale="utc",
+        ),
+        True, "compare != 14",
+    )
+    time(
+        Time(
+            2445487.0, -0.347129440731275, format="jd", scale="tdb") + TimeDelta(4129687.7306608907,
+            format="sec", scale="tcb",
+        ),
+        2445534.0, 0.4501815156259712, "tdb", "jd", "plus 15",
+    )
+    time(
+        Time(
+            2445487.0, -0.347129440731275, format="jd", scale="tdb") - TimeDelta(4129687.7306608907,
+            format="sec", scale="tcb",
+        ),
+        2445439.0, -0.14444039708852122, "tdb", "jd", "minus 15",
+    )
+    time(
+        TimeDelta(
+            4129687.7306608907, format="sec", scale="tcb") + Time(2445487.0, -0.347129440731275,
+            format="jd", scale="tdb",
+        ),
+        2445534.0, 0.4501815156259712, "tdb", "jd", "delta plus 15",
+    )
+    delta(
+        Time(
+            2445487.0, -0.347129440731275, format="jd", scale="tdb") - Time(2449451.0,
+            0.24219475177783512, format="jd", scale="tt",
+        ),
+        -3965.0, 0.4106757883551089, "tdb", "jd", "difference 15",
+    )
+    truth(
+        Time(
+            2445487.0, -0.347129440731275, format="jd", scale="tdb") < Time(2449451.0,
+            0.24219475177783512, format="jd", scale="tt",
+        ),
+        True, "compare < 15",
+    )
+    truth(
+        Time(
+            2445487.0, -0.347129440731275, format="jd", scale="tdb") <= Time(2449451.0,
+            0.24219475177783512, format="jd", scale="tt",
+        ),
+        True, "compare <= 15",
+    )
+    truth(
+        Time(
+            2445487.0, -0.347129440731275, format="jd", scale="tdb") > Time(2449451.0,
+            0.24219475177783512, format="jd", scale="tt",
+        ),
+        False, "compare > 15",
+    )
+    truth(
+        Time(
+            2445487.0, -0.347129440731275, format="jd", scale="tdb") >= Time(2449451.0,
+            0.24219475177783512, format="jd", scale="tt",
+        ),
+        False, "compare >= 15",
+    )
+    truth(
+        Time(
+            2445487.0, -0.347129440731275, format="jd", scale="tdb") == Time(2449451.0,
+            0.24219475177783512, format="jd", scale="tt",
+        ),
+        False, "compare == 15",
+    )
+    truth(
+        Time(
+            2445487.0, -0.347129440731275, format="jd", scale="tdb") != Time(2449451.0,
+            0.24219475177783512, format="jd", scale="tt",
+        ),
+        True, "compare != 15",
+    )
+    time(
+        Time(
+            2449845.0, 0.42515030393685893, format="jd",
+            scale="tt") + TimeDelta(-240.10396775525163, format="jd", scale="tcb",
+        ),
+        2449605.0, 0.32118630535019604, "tt", "jd", "plus 16",
+    )
+    time(
+        Time(
+            2449845.0, 0.42515030393685893, format="jd",
+            scale="tt") - TimeDelta(-240.10396775525163, format="jd", scale="tcb",
+        ),
+        2450086.0, -0.4708856471147126, "tt", "jd", "minus 16",
+    )
+    time(
+        TimeDelta(
+            -240.10396775525163, format="jd", scale="tcb") + Time(2449845.0, 0.42515030393685893,
+            format="jd", scale="tt",
+        ),
+        2449605.0, 0.32118630535019604, "tt", "jd", "delta plus 16",
+    )
+    delta(
+        Time(
+            2449845.0, 0.42515030393685893, format="jd", scale="tt") - Time(2442399.0,
+            -0.22801479441372957, format="jd", scale="tdb",
+        ),
+        7447.0, -0.3468349076279965, "tt", "jd", "difference 16",
+    )
+    truth(
+        Time(
+            2449845.0, 0.42515030393685893, format="jd", scale="tt") < Time(2442399.0,
+            -0.22801479441372957, format="jd", scale="tdb",
+        ),
+        False, "compare < 16",
+    )
+    truth(
+        Time(
+            2449845.0, 0.42515030393685893, format="jd", scale="tt") <= Time(2442399.0,
+            -0.22801479441372957, format="jd", scale="tdb",
+        ),
+        False, "compare <= 16",
+    )
+    truth(
+        Time(
+            2449845.0, 0.42515030393685893, format="jd", scale="tt") > Time(2442399.0,
+            -0.22801479441372957, format="jd", scale="tdb",
+        ),
+        True, "compare > 16",
+    )
+    truth(
+        Time(
+            2449845.0, 0.42515030393685893, format="jd", scale="tt") >= Time(2442399.0,
+            -0.22801479441372957, format="jd", scale="tdb",
+        ),
+        True, "compare >= 16",
+    )
+    truth(
+        Time(
+            2449845.0, 0.42515030393685893, format="jd", scale="tt") == Time(2442399.0,
+            -0.22801479441372957, format="jd", scale="tdb",
+        ),
+        False, "compare == 16",
+    )
+    truth(
+        Time(
+            2449845.0, 0.42515030393685893, format="jd", scale="tt") != Time(2442399.0,
+            -0.22801479441372957, format="jd", scale="tdb",
+        ),
+        True, "compare != 16",
+    )
+    time(
+        Time(
+            2445010.0, -0.14683208851784002, format="jd",
+            scale="utc") + TimeDelta(-113.1072277054501, format="jd", scale="tcb",
+        ),
+        2444897.0, -0.25405800979951276, "utc", "jd", "plus 17",
+    )
+    time(
+        Time(
+            2445010.0, -0.14683208851784002, format="jd",
+            scale="utc") - TimeDelta(-113.1072277054501, format="jd", scale="tcb",
+        ),
+        2445123.0, -0.039606134864363485, "utc", "jd", "minus 17",
+    )
+    time(
+        TimeDelta(
+            -113.1072277054501, format="jd", scale="tcb") + Time(2445010.0, -0.14683208851784002,
+            format="jd", scale="utc",
+        ),
+        2444897.0, -0.25405800979951276, "utc", "jd", "delta plus 17",
+    )
+    delta(
+        Time(
+            2445010.0, -0.14683208851784002, format="jd", scale="utc") - Time(2454823.0,
+            0.09067996977638047, format="jd", scale="tcg",
+        ),
+        -9813.0, -0.2368999376643181, "tai", "jd", "difference 17",
+    )
+    truth(
+        Time(
+            2445010.0, -0.14683208851784002, format="jd", scale="utc") < Time(2454823.0,
+            0.09067996977638047, format="jd", scale="tcg",
+        ),
+        True, "compare < 17",
+    )
+    truth(
+        Time(
+            2445010.0, -0.14683208851784002, format="jd", scale="utc") <= Time(2454823.0,
+            0.09067996977638047, format="jd", scale="tcg",
+        ),
+        True, "compare <= 17",
+    )
+    truth(
+        Time(
+            2445010.0, -0.14683208851784002, format="jd", scale="utc") > Time(2454823.0,
+            0.09067996977638047, format="jd", scale="tcg",
+        ),
+        False, "compare > 17",
+    )
+    truth(
+        Time(
+            2445010.0, -0.14683208851784002, format="jd", scale="utc") >= Time(2454823.0,
+            0.09067996977638047, format="jd", scale="tcg",
+        ),
+        False, "compare >= 17",
+    )
+    truth(
+        Time(
+            2445010.0, -0.14683208851784002, format="jd", scale="utc") == Time(2454823.0,
+            0.09067996977638047, format="jd", scale="tcg",
+        ),
+        False, "compare == 17",
+    )
+    truth(
+        Time(
+            2445010.0, -0.14683208851784002, format="jd", scale="utc") != Time(2454823.0,
+            0.09067996977638047, format="jd", scale="tcg",
+        ),
+        True, "compare != 17",
+    )
+    time(
+        Time(
+            2461946.0, 0.133631873783026, format="jd", scale="tai") + TimeDelta(15257146.838302895,
+            format="sec", scale="tcg",
+        ),
+        2462123.0, -0.2790205837430489, "tai", "jd", "plus 18",
+    )
+    time(
+        Time(
+            2461946.0, 0.133631873783026, format="jd", scale="tai") - TimeDelta(15257146.838302895,
+            format="sec", scale="tcg",
+        ),
+        2461770.0, -0.4537156686908992, "tai", "jd", "minus 18",
+    )
+    time(
+        TimeDelta(
+            15257146.838302895, format="sec", scale="tcg") + Time(2461946.0, 0.133631873783026,
+            format="jd", scale="tai",
+        ),
+        2462123.0, -0.2790205837430489, "tai", "jd", "delta plus 18",
+    )
+    delta(
+        Time(
+            2461946.0, 0.133631873783026, format="jd", scale="tai") - Time(2446438.0,
+            -0.40703248517499996, format="jd", scale="tcb",
+        ),
+        15509.0, -0.4589120791803428, "tai", "jd", "difference 18",
+    )
+    truth(
+        Time(
+            2461946.0, 0.133631873783026, format="jd", scale="tai") < Time(2446438.0,
+            -0.40703248517499996, format="jd", scale="tcb",
+        ),
+        False, "compare < 18",
+    )
+    truth(
+        Time(
+            2461946.0, 0.133631873783026, format="jd", scale="tai") <= Time(2446438.0,
+            -0.40703248517499996, format="jd", scale="tcb",
+        ),
+        False, "compare <= 18",
+    )
+    truth(
+        Time(
+            2461946.0, 0.133631873783026, format="jd", scale="tai") > Time(2446438.0,
+            -0.40703248517499996, format="jd", scale="tcb",
+        ),
+        True, "compare > 18",
+    )
+    truth(
+        Time(
+            2461946.0, 0.133631873783026, format="jd", scale="tai") >= Time(2446438.0,
+            -0.40703248517499996, format="jd", scale="tcb",
+        ),
+        True, "compare >= 18",
+    )
+    truth(
+        Time(
+            2461946.0, 0.133631873783026, format="jd", scale="tai") == Time(2446438.0,
+            -0.40703248517499996, format="jd", scale="tcb",
+        ),
+        False, "compare == 18",
+    )
+    truth(
+        Time(
+            2461946.0, 0.133631873783026, format="jd", scale="tai") != Time(2446438.0,
+            -0.40703248517499996, format="jd", scale="tcb",
+        ),
+        True, "compare != 18",
+    )
+    time(
+        Time(
+            2459782.0, 0.15631290511191004, format="jd", scale="tcb") + TimeDelta(22.44496222851177,
+            format="jd", scale="tcg",
+        ),
+        2459805.0, -0.3987245405461266, "tcb", "jd", "plus 19",
+    )
+    time(
+        Time(
+            2459782.0, 0.15631290511191004, format="jd", scale="tcb") - TimeDelta(22.44496222851177,
+            format="jd", scale="tcg",
+        ),
+        2459760.0, -0.2886496484959395, "tcb", "jd", "minus 19",
+    )
+    time(
+        TimeDelta(
+            22.44496222851177, format="jd", scale="tcg") + Time(2459782.0, 0.15631290511191004,
+            format="jd", scale="tcb",
+        ),
+        2459805.0, -0.3987245405461266, "tcb", "jd", "delta plus 19",
+    )
+    delta(
+        Time(
+            2459782.0, 0.15631290511191004, format="jd", scale="tcb") - Time(2459283.0,
+            0.07163303069131133, format="jd", scale="tai",
+        ),
+        499.0, 0.0840571244541374, "tcb", "jd", "difference 19",
+    )
+    truth(
+        Time(
+            2459782.0, 0.15631290511191004, format="jd", scale="tcb") < Time(2459283.0,
+            0.07163303069131133, format="jd", scale="tai",
+        ),
+        False, "compare < 19",
+    )
+    truth(
+        Time(
+            2459782.0, 0.15631290511191004, format="jd", scale="tcb") <= Time(2459283.0,
+            0.07163303069131133, format="jd", scale="tai",
+        ),
+        False, "compare <= 19",
+    )
+    truth(
+        Time(
+            2459782.0, 0.15631290511191004, format="jd", scale="tcb") > Time(2459283.0,
+            0.07163303069131133, format="jd", scale="tai",
+        ),
+        True, "compare > 19",
+    )
+    truth(
+        Time(
+            2459782.0, 0.15631290511191004, format="jd", scale="tcb") >= Time(2459283.0,
+            0.07163303069131133, format="jd", scale="tai",
+        ),
+        True, "compare >= 19",
+    )
+    truth(
+        Time(
+            2459782.0, 0.15631290511191004, format="jd", scale="tcb") == Time(2459283.0,
+            0.07163303069131133, format="jd", scale="tai",
+        ),
+        False, "compare == 19",
+    )
+    truth(
+        Time(
+            2459782.0, 0.15631290511191004, format="jd", scale="tcb") != Time(2459283.0,
+            0.07163303069131133, format="jd", scale="tai",
+        ),
+        True, "compare != 19",
+    )
+    time(
+        Time(
+            2459243.0, 0.07299287415164385, format="jd",
+            scale="tcg") + TimeDelta(-289.23703138651115, format="jd", scale="tcg",
+        ),
+        2458954.0, -0.16403851235950456, "tcg", "jd", "plus 20",
+    )
+    time(
+        Time(
+            2459243.0, 0.07299287415164385, format="jd",
+            scale="tcg") - TimeDelta(-289.23703138651115, format="jd", scale="tcg",
+        ),
+        2459532.0, 0.31002426066279226, "tcg", "jd", "minus 20",
+    )
+    time(
+        TimeDelta(
+            -289.23703138651115, format="jd", scale="tcg") + Time(2459243.0, 0.07299287415164385,
+            format="jd", scale="tcg",
+        ),
+        2458954.0, -0.16403851235950456, "tcg", "jd", "delta plus 20",
+    )
+    delta(
+        Time(
+            2459243.0, 0.07299287415164385, format="jd", scale="tcg") - Time(2460543.0,
+            -0.32517290985560976, format="jd", scale="utc",
+        ),
+        -1300.0, 0.39735291797338873, "tcg", "jd", "difference 20",
+    )
+    truth(
+        Time(
+            2459243.0, 0.07299287415164385, format="jd", scale="tcg") < Time(2460543.0,
+            -0.32517290985560976, format="jd", scale="utc",
+        ),
+        True, "compare < 20",
+    )
+    truth(
+        Time(
+            2459243.0, 0.07299287415164385, format="jd", scale="tcg") <= Time(2460543.0,
+            -0.32517290985560976, format="jd", scale="utc",
+        ),
+        True, "compare <= 20",
+    )
+    truth(
+        Time(
+            2459243.0, 0.07299287415164385, format="jd", scale="tcg") > Time(2460543.0,
+            -0.32517290985560976, format="jd", scale="utc",
+        ),
+        False, "compare > 20",
+    )
+    truth(
+        Time(
+            2459243.0, 0.07299287415164385, format="jd", scale="tcg") >= Time(2460543.0,
+            -0.32517290985560976, format="jd", scale="utc",
+        ),
+        False, "compare >= 20",
+    )
+    truth(
+        Time(
+            2459243.0, 0.07299287415164385, format="jd", scale="tcg") == Time(2460543.0,
+            -0.32517290985560976, format="jd", scale="utc",
+        ),
+        False, "compare == 20",
+    )
+    truth(
+        Time(
+            2459243.0, 0.07299287415164385, format="jd", scale="tcg") != Time(2460543.0,
+            -0.32517290985560976, format="jd", scale="utc",
+        ),
+        True, "compare != 20",
+    )
+    time(
+        Time(
+            2461338.0, -0.46490710186616796, format="jd",
+            scale="tdb") + TimeDelta(-25211275.50675478, format="sec", scale="tcg",
+        ),
+        2461046.0, -0.262077097183268, "tdb", "jd", "plus 21",
+    )
+    time(
+        Time(
+            2461338.0, -0.46490710186616796, format="jd",
+            scale="tdb") - TimeDelta(-25211275.50675478, format="sec", scale="tcg",
+        ),
+        2461629.0, 0.3322629185008656, "tdb", "jd", "minus 21",
+    )
+    time(
+        TimeDelta(
+            -25211275.50675478, format="sec", scale="tcg") + Time(2461338.0, -0.46490710186616796,
+            format="jd", scale="tdb",
+        ),
+        2461046.0, -0.262077097183268, "tdb", "jd", "delta plus 21",
+    )
+    delta(
+        Time(
+            2461338.0, -0.46490710186616796, format="jd", scale="tdb") - Time(2454489.0,
+            -0.34485000879869615, format="jd", scale="tt",
+        ),
+        6849.0, -0.12005709944417092, "tdb", "jd", "difference 21",
+    )
+    truth(
+        Time(
+            2461338.0, -0.46490710186616796, format="jd", scale="tdb") < Time(2454489.0,
+            -0.34485000879869615, format="jd", scale="tt",
+        ),
+        False, "compare < 21",
+    )
+    truth(
+        Time(
+            2461338.0, -0.46490710186616796, format="jd", scale="tdb") <= Time(2454489.0,
+            -0.34485000879869615, format="jd", scale="tt",
+        ),
+        False, "compare <= 21",
+    )
+    truth(
+        Time(
+            2461338.0, -0.46490710186616796, format="jd", scale="tdb") > Time(2454489.0,
+            -0.34485000879869615, format="jd", scale="tt",
+        ),
+        True, "compare > 21",
+    )
+    truth(
+        Time(
+            2461338.0, -0.46490710186616796, format="jd", scale="tdb") >= Time(2454489.0,
+            -0.34485000879869615, format="jd", scale="tt",
+        ),
+        True, "compare >= 21",
+    )
+    truth(
+        Time(
+            2461338.0, -0.46490710186616796, format="jd", scale="tdb") == Time(2454489.0,
+            -0.34485000879869615, format="jd", scale="tt",
+        ),
+        False, "compare == 21",
+    )
+    truth(
+        Time(
+            2461338.0, -0.46490710186616796, format="jd", scale="tdb") != Time(2454489.0,
+            -0.34485000879869615, format="jd", scale="tt",
+        ),
+        True, "compare != 21",
+    )
+    time(
+        Time(
+            2449451.0, 0.24219475177783512, format="jd",
+            scale="tt") + TimeDelta(-393.83892181269556, format="jd", scale="tcg",
+        ),
+        2449057.0, 0.40327321356004653, "tt", "jd", "plus 22",
+    )
+    time(
+        Time(
+            2449451.0, 0.24219475177783512, format="jd",
+            scale="tt") - TimeDelta(-393.83892181269556, format="jd", scale="tcg",
+        ),
+        2449845.0, 0.08111628999562367, "tt", "jd", "minus 22",
+    )
+    time(
+        TimeDelta(
+            -393.83892181269556, format="jd", scale="tcg") + Time(2449451.0, 0.24219475177783512,
+            format="jd", scale="tt",
+        ),
+        2449057.0, 0.40327321356004653, "tt", "jd", "delta plus 22",
+    )
+    delta(
+        Time(
+            2449451.0, 0.24219475177783512, format="jd", scale="tt") - Time(2442159.0,
+            -0.14582233887818602, format="jd", scale="tdb",
+        ),
+        7292.0, 0.3880171090962702, "tt", "jd", "difference 22",
+    )
+    truth(
+        Time(
+            2449451.0, 0.24219475177783512, format="jd", scale="tt") < Time(2442159.0,
+            -0.14582233887818602, format="jd", scale="tdb",
+        ),
+        False, "compare < 22",
+    )
+    truth(
+        Time(
+            2449451.0, 0.24219475177783512, format="jd", scale="tt") <= Time(2442159.0,
+            -0.14582233887818602, format="jd", scale="tdb",
+        ),
+        False, "compare <= 22",
+    )
+    truth(
+        Time(
+            2449451.0, 0.24219475177783512, format="jd", scale="tt") > Time(2442159.0,
+            -0.14582233887818602, format="jd", scale="tdb",
+        ),
+        True, "compare > 22",
+    )
+    truth(
+        Time(
+            2449451.0, 0.24219475177783512, format="jd", scale="tt") >= Time(2442159.0,
+            -0.14582233887818602, format="jd", scale="tdb",
+        ),
+        True, "compare >= 22",
+    )
+    truth(
+        Time(
+            2449451.0, 0.24219475177783512, format="jd", scale="tt") == Time(2442159.0,
+            -0.14582233887818602, format="jd", scale="tdb",
+        ),
+        False, "compare == 22",
+    )
+    truth(
+        Time(
+            2449451.0, 0.24219475177783512, format="jd", scale="tt") != Time(2442159.0,
+            -0.14582233887818602, format="jd", scale="tdb",
+        ),
+        True, "compare != 22",
+    )
+    time(
+        Time(
+            2442399.0, -0.2285377513981075, format="jd", scale="utc") + TimeDelta(98.95181096608025,
+            format="jd", scale="tcg",
+        ),
+        2442498.0, -0.2767384283543244, "utc", "jd", "plus 23",
+    )
+    time(
+        Time(
+            2442399.0, -0.2285377513981075, format="jd", scale="utc") - TimeDelta(98.95181096608025,
+            format="jd", scale="tcg",
+        ),
+        2442300.0, -0.18034864851596472, "utc", "jd", "minus 23",
+    )
+    time(
+        TimeDelta(
+            98.95181096608025, format="jd", scale="tcg") + Time(2442399.0, -0.2285377513981075,
+            format="jd", scale="utc",
+        ),
+        2442498.0, -0.2767384283543244, "utc", "jd", "delta plus 23",
+    )
+    delta(
+        Time(
+            2442399.0, -0.2285377513981075, format="jd", scale="utc") - Time(2460175.0,
+            -0.28363363421553495, format="jd", scale="tcg",
+        ),
+        -17776.0, 0.05563071463202096, "tai", "jd", "difference 23",
+    )
+    truth(
+        Time(
+            2442399.0, -0.2285377513981075, format="jd", scale="utc") < Time(2460175.0,
+            -0.28363363421553495, format="jd", scale="tcg",
+        ),
+        True, "compare < 23",
+    )
+    truth(
+        Time(
+            2442399.0, -0.2285377513981075, format="jd", scale="utc") <= Time(2460175.0,
+            -0.28363363421553495, format="jd", scale="tcg",
+        ),
+        True, "compare <= 23",
+    )
+    truth(
+        Time(
+            2442399.0, -0.2285377513981075, format="jd", scale="utc") > Time(2460175.0,
+            -0.28363363421553495, format="jd", scale="tcg",
+        ),
+        False, "compare > 23",
+    )
+    truth(
+        Time(
+            2442399.0, -0.2285377513981075, format="jd", scale="utc") >= Time(2460175.0,
+            -0.28363363421553495, format="jd", scale="tcg",
+        ),
+        False, "compare >= 23",
+    )
+    truth(
+        Time(
+            2442399.0, -0.2285377513981075, format="jd", scale="utc") == Time(2460175.0,
+            -0.28363363421553495, format="jd", scale="tcg",
+        ),
+        False, "compare == 23",
+    )
+    truth(
+        Time(
+            2442399.0, -0.2285377513981075, format="jd", scale="utc") != Time(2460175.0,
+            -0.28363363421553495, format="jd", scale="tcg",
+        ),
+        True, "compare != 23",
+    )
+    time(
+        Time(
+            2454823.0, 0.09029933062795958, format="jd",
+            scale="tai") + TimeDelta(-32343125.023233436, format="sec", scale="tdb",
+        ),
+        2454449.0, -0.2514254725334008, "tai", "jd", "plus 24",
+    )
+    time(
+        Time(
+            2454823.0, 0.09029933062795958, format="jd",
+            scale="tai") - TimeDelta(-32343125.023233436, format="sec", scale="tdb",
+        ),
+        2455197.0, 0.4320241335903214, "tai", "jd", "minus 24",
+    )
+    time(
+        TimeDelta(
+            -32343125.023233436, format="sec", scale="tdb") + Time(2454823.0, 0.09029933062795958,
+            format="jd", scale="tai",
+        ),
+        2454449.0, -0.2514254725334008, "tai", "jd", "delta plus 24",
+    )
+    delta(
+        Time(
+            2454823.0, 0.09029933062795958, format="jd", scale="tai") - Time(2442440.0,
+            -0.1767340556587507, format="jd", scale="tcb",
+        ),
+        12383.0, 0.2673949683662417, "tai", "jd", "difference 24",
+    )
+    truth(
+        Time(
+            2454823.0, 0.09029933062795958, format="jd", scale="tai") < Time(2442440.0,
+            -0.1767340556587507, format="jd", scale="tcb",
+        ),
+        False, "compare < 24",
+    )
+    truth(
+        Time(
+            2454823.0, 0.09029933062795958, format="jd", scale="tai") <= Time(2442440.0,
+            -0.1767340556587507, format="jd", scale="tcb",
+        ),
+        False, "compare <= 24",
+    )
+    truth(
+        Time(
+            2454823.0, 0.09029933062795958, format="jd", scale="tai") > Time(2442440.0,
+            -0.1767340556587507, format="jd", scale="tcb",
+        ),
+        True, "compare > 24",
+    )
+    truth(
+        Time(
+            2454823.0, 0.09029933062795958, format="jd", scale="tai") >= Time(2442440.0,
+            -0.1767340556587507, format="jd", scale="tcb",
+        ),
+        True, "compare >= 24",
+    )
+    truth(
+        Time(
+            2454823.0, 0.09029933062795958, format="jd", scale="tai") == Time(2442440.0,
+            -0.1767340556587507, format="jd", scale="tcb",
+        ),
+        False, "compare == 24",
+    )
+    truth(
+        Time(
+            2454823.0, 0.09029933062795958, format="jd", scale="tai") != Time(2442440.0,
+            -0.1767340556587507, format="jd", scale="tcb",
+        ),
+        True, "compare != 24",
+    )
+    time(
+        Time(
+            2446438.0, -0.40703248517499996, format="jd",
+            scale="tcb") + TimeDelta(59.75827316116914, format="jd", scale="tdb",
+        ),
+        2446497.0, 0.35124160255799564, "tcb", "jd", "plus 25",
+    )
+    time(
+        Time(
+            2446438.0, -0.40703248517499996, format="jd",
+            scale="tcb") - TimeDelta(59.75827316116914, format="jd", scale="tdb",
+        ),
+        2446378.0, -0.1653065729079956, "tcb", "jd", "minus 25",
+    )
+    time(
+        TimeDelta(
+            59.75827316116914, format="jd", scale="tdb") + Time(2446438.0, -0.40703248517499996,
+            format="jd", scale="tcb",
+        ),
+        2446497.0, 0.35124160255799564, "tcb", "jd", "delta plus 25",
+    )
+    delta(
+        Time(
+            2446438.0, -0.40703248517499996, format="jd", scale="tcb") - Time(2454473.0,
+            -0.47397567404020163, format="jd", scale="tai",
+        ),
+        -8035.0, 0.06639504379772065, "tcb", "jd", "difference 25",
+    )
+    truth(
+        Time(
+            2446438.0, -0.40703248517499996, format="jd", scale="tcb") < Time(2454473.0,
+            -0.47397567404020163, format="jd", scale="tai",
+        ),
+        True, "compare < 25",
+    )
+    truth(
+        Time(
+            2446438.0, -0.40703248517499996, format="jd", scale="tcb") <= Time(2454473.0,
+            -0.47397567404020163, format="jd", scale="tai",
+        ),
+        True, "compare <= 25",
+    )
+    truth(
+        Time(
+            2446438.0, -0.40703248517499996, format="jd", scale="tcb") > Time(2454473.0,
+            -0.47397567404020163, format="jd", scale="tai",
+        ),
+        False, "compare > 25",
+    )
+    truth(
+        Time(
+            2446438.0, -0.40703248517499996, format="jd", scale="tcb") >= Time(2454473.0,
+            -0.47397567404020163, format="jd", scale="tai",
+        ),
+        False, "compare >= 25",
+    )
+    truth(
+        Time(
+            2446438.0, -0.40703248517499996, format="jd", scale="tcb") == Time(2454473.0,
+            -0.47397567404020163, format="jd", scale="tai",
+        ),
+        False, "compare == 25",
+    )
+    truth(
+        Time(
+            2446438.0, -0.40703248517499996, format="jd", scale="tcb") != Time(2454473.0,
+            -0.47397567404020163, format="jd", scale="tai",
+        ),
+        True, "compare != 25",
+    )
+    time(
+        Time(
+            2459283.0, 0.07201677813012505, format="jd", scale="tcg") + TimeDelta(269.7609713234706,
+            format="jd", scale="tdb",
+        ),
+        2459553.0, -0.16701168282041678, "tcg", "jd", "plus 26",
+    )
+    time(
+        Time(
+            2459283.0, 0.07201677813012505, format="jd", scale="tcg") - TimeDelta(269.7609713234706,
+            format="jd", scale="tdb",
+        ),
+        2459013.0, 0.3110452770758814, "tcg", "jd", "minus 26",
+    )
+    time(
+        TimeDelta(
+            269.7609713234706, format="jd", scale="tdb") + Time(2459283.0, 0.07201677813012505,
+            format="jd", scale="tcg",
+        ),
+        2459553.0, -0.16701168282041678, "tcg", "jd", "delta plus 26",
+    )
+    delta(
+        Time(
+            2459283.0, 0.07201677813012505, format="jd", scale="tcg") - Time(2442936.0,
+            0.4852776350817294, format="jd", scale="utc",
+        ),
+        16347.0, -0.4138068230913411, "tcg", "jd", "difference 26",
+    )
+    truth(
+        Time(
+            2459283.0, 0.07201677813012505, format="jd", scale="tcg") < Time(2442936.0,
+            0.4852776350817294, format="jd", scale="utc",
+        ),
+        False, "compare < 26",
+    )
+    truth(
+        Time(
+            2459283.0, 0.07201677813012505, format="jd", scale="tcg") <= Time(2442936.0,
+            0.4852776350817294, format="jd", scale="utc",
+        ),
+        False, "compare <= 26",
+    )
+    truth(
+        Time(
+            2459283.0, 0.07201677813012505, format="jd", scale="tcg") > Time(2442936.0,
+            0.4852776350817294, format="jd", scale="utc",
+        ),
+        True, "compare > 26",
+    )
+    truth(
+        Time(
+            2459283.0, 0.07201677813012505, format="jd", scale="tcg") >= Time(2442936.0,
+            0.4852776350817294, format="jd", scale="utc",
+        ),
+        True, "compare >= 26",
+    )
+    truth(
+        Time(
+            2459283.0, 0.07201677813012505, format="jd", scale="tcg") == Time(2442936.0,
+            0.4852776350817294, format="jd", scale="utc",
+        ),
+        False, "compare == 26",
+    )
+    truth(
+        Time(
+            2459283.0, 0.07201677813012505, format="jd", scale="tcg") != Time(2442936.0,
+            0.4852776350817294, format="jd", scale="utc",
+        ),
+        True, "compare != 26",
+    )
+    time(
+        Time(
+            2460543.0, -0.32437218239055043, format="jd",
+            scale="tdb") + TimeDelta(-18654497.908679243, format="sec", scale="tdb",
+        ),
+        2460327.0, -0.23291279210401314, "tdb", "jd", "plus 27",
+    )
+    time(
+        Time(
+            2460543.0, -0.32437218239055043, format="jd",
+            scale="tdb") - TimeDelta(-18654497.908679243, format="sec", scale="tdb",
+        ),
+        2460759.0, -0.4158315726770877, "tdb", "jd", "minus 27",
+    )
+    time(
+        TimeDelta(
+            -18654497.908679243, format="sec", scale="tdb") + Time(2460543.0, -0.32437218239055043,
+            format="jd", scale="tdb",
+        ),
+        2460327.0, -0.23291279210401314, "tdb", "jd", "delta plus 27",
+    )
+    delta(
+        Time(
+            2460543.0, -0.32437218239055043, format="jd", scale="tdb") - Time(2444468.0,
+            -0.3128991746190649, format="jd", scale="tt",
+        ),
+        16075.0, -0.011472994954896787, "tdb", "jd", "difference 27",
+    )
+    truth(
+        Time(
+            2460543.0, -0.32437218239055043, format="jd", scale="tdb") < Time(2444468.0,
+            -0.3128991746190649, format="jd", scale="tt",
+        ),
+        False, "compare < 27",
+    )
+    truth(
+        Time(
+            2460543.0, -0.32437218239055043, format="jd", scale="tdb") <= Time(2444468.0,
+            -0.3128991746190649, format="jd", scale="tt",
+        ),
+        False, "compare <= 27",
+    )
+    truth(
+        Time(
+            2460543.0, -0.32437218239055043, format="jd", scale="tdb") > Time(2444468.0,
+            -0.3128991746190649, format="jd", scale="tt",
+        ),
+        True, "compare > 27",
+    )
+    truth(
+        Time(
+            2460543.0, -0.32437218239055043, format="jd", scale="tdb") >= Time(2444468.0,
+            -0.3128991746190649, format="jd", scale="tt",
+        ),
+        True, "compare >= 27",
+    )
+    truth(
+        Time(
+            2460543.0, -0.32437218239055043, format="jd", scale="tdb") == Time(2444468.0,
+            -0.3128991746190649, format="jd", scale="tt",
+        ),
+        False, "compare == 27",
+    )
+    truth(
+        Time(
+            2460543.0, -0.32437218239055043, format="jd", scale="tdb") != Time(2444468.0,
+            -0.3128991746190649, format="jd", scale="tt",
+        ),
+        True, "compare != 27",
+    )
+    time(
+        Time(
+            2454489.0, -0.34485000879869615, format="jd",
+            scale="tt") + TimeDelta(-294.63736403587245, format="jd", scale="tdb",
+        ),
+        2454194.0, 0.017785942420681208, "tt", "jd", "plus 28",
+    )
+    time(
+        Time(
+            2454489.0, -0.34485000879869615, format="jd",
+            scale="tt") - TimeDelta(-294.63736403587245, format="jd", scale="tdb",
+        ),
+        2454783.0, 0.29251404873898945, "tt", "jd", "minus 28",
+    )
+    time(
+        TimeDelta(
+            -294.63736403587245, format="jd", scale="tdb") + Time(2454489.0, -0.34485000879869615,
+            format="jd", scale="tt",
+        ),
+        2454194.0, 0.017785942420681208, "tt", "jd", "delta plus 28",
+    )
+    delta(
+        Time(
+            2454489.0, -0.34485000879869615, format="jd", scale="tt") - Time(2445288.0,
+            -0.08462623213785167, format="jd", scale="tdb",
+        ),
+        9201.0, -0.260223791406768, "tt", "jd", "difference 28",
+    )
+    truth(
+        Time(
+            2454489.0, -0.34485000879869615, format="jd", scale="tt") < Time(2445288.0,
+            -0.08462623213785167, format="jd", scale="tdb",
+        ),
+        False, "compare < 28",
+    )
+    truth(
+        Time(
+            2454489.0, -0.34485000879869615, format="jd", scale="tt") <= Time(2445288.0,
+            -0.08462623213785167, format="jd", scale="tdb",
+        ),
+        False, "compare <= 28",
+    )
+    truth(
+        Time(
+            2454489.0, -0.34485000879869615, format="jd", scale="tt") > Time(2445288.0,
+            -0.08462623213785167, format="jd", scale="tdb",
+        ),
+        True, "compare > 28",
+    )
+    truth(
+        Time(
+            2454489.0, -0.34485000879869615, format="jd", scale="tt") >= Time(2445288.0,
+            -0.08462623213785167, format="jd", scale="tdb",
+        ),
+        True, "compare >= 28",
+    )
+    truth(
+        Time(
+            2454489.0, -0.34485000879869615, format="jd", scale="tt") == Time(2445288.0,
+            -0.08462623213785167, format="jd", scale="tdb",
+        ),
+        False, "compare == 28",
+    )
+    truth(
+        Time(
+            2454489.0, -0.34485000879869615, format="jd", scale="tt") != Time(2445288.0,
+            -0.08462623213785167, format="jd", scale="tdb",
+        ),
+        True, "compare != 28",
+    )
+    time(
+        Time(
+            2442159.0, -0.14634532028139802, format="jd",
+            scale="utc") + TimeDelta(-356.04884130238645, format="jd", scale="tdb",
+        ),
+        2441803.0, -0.19517504746984793, "utc", "jd", "plus 29",
+    )
+    time(
+        Time(
+            2442159.0, -0.14634532028139802, format="jd",
+            scale="utc") - TimeDelta(-356.04884130238645, format="jd", scale="tdb",
+        ),
+        2442515.0, -0.09751559252565806, "utc", "jd", "minus 29",
+    )
+    time(
+        TimeDelta(
+            -356.04884130238645, format="jd", scale="tdb") + Time(2442159.0, -0.14634532028139802,
+            format="jd", scale="utc",
+        ),
+        2441803.0, -0.19517504746984793, "utc", "jd", "delta plus 29",
+    )
+    delta(
+        Time(
+            2442159.0, -0.14634532028139802, format="jd", scale="utc") - Time(2457189.0,
+            0.34815241983325, format="jd", scale="tcg",
+        ),
+        -15030.0, -0.49396498888977847, "tai", "jd", "difference 29",
+    )
+    truth(
+        Time(
+            2442159.0, -0.14634532028139802, format="jd", scale="utc") < Time(2457189.0,
+            0.34815241983325, format="jd", scale="tcg",
+        ),
+        True, "compare < 29",
+    )
+    truth(
+        Time(
+            2442159.0, -0.14634532028139802, format="jd", scale="utc") <= Time(2457189.0,
+            0.34815241983325, format="jd", scale="tcg",
+        ),
+        True, "compare <= 29",
+    )
+    truth(
+        Time(
+            2442159.0, -0.14634532028139802, format="jd", scale="utc") > Time(2457189.0,
+            0.34815241983325, format="jd", scale="tcg",
+        ),
+        False, "compare > 29",
+    )
+    truth(
+        Time(
+            2442159.0, -0.14634532028139802, format="jd", scale="utc") >= Time(2457189.0,
+            0.34815241983325, format="jd", scale="tcg",
+        ),
+        False, "compare >= 29",
+    )
+    truth(
+        Time(
+            2442159.0, -0.14634532028139802, format="jd", scale="utc") == Time(2457189.0,
+            0.34815241983325, format="jd", scale="tcg",
+        ),
+        False, "compare == 29",
+    )
+    truth(
+        Time(
+            2442159.0, -0.14634532028139802, format="jd", scale="utc") != Time(2457189.0,
+            0.34815241983325, format="jd", scale="tcg",
+        ),
+        True, "compare != 29",
+    )
+    time(
+        Time(
+            2460175.0, -0.2840180030671655, format="jd", scale="tai") + TimeDelta(25162556.55587021,
+            format="sec", scale="tt",
+        ),
+        2460466.0, -0.05072453234715521, "tai", "jd", "plus 30",
+    )
+    time(
+        Time(
+            2460175.0, -0.2840180030671655, format="jd", scale="tai") - TimeDelta(25162556.55587021,
+            format="sec", scale="tt",
+        ),
+        2459883.0, 0.4826885262128242, "tai", "jd", "minus 30",
+    )
+    time(
+        TimeDelta(
+            25162556.55587021, format="sec", scale="tt") + Time(2460175.0, -0.2840180030671655,
+            format="jd", scale="tai",
+        ),
+        2460466.0, -0.05072453234715521, "tai", "jd", "delta plus 30",
+    )
+    delta(
+        Time(
+            2460175.0, -0.2840180030671655, format="jd", scale="tai") - Time(2451731.0,
+            -0.4443969517353987, format="jd", scale="tcb",
+        ),
+        8444.0, 0.16088457803664458, "tai", "jd", "difference 30",
+    )
+    truth(
+        Time(
+            2460175.0, -0.2840180030671655, format="jd", scale="tai") < Time(2451731.0,
+            -0.4443969517353987, format="jd", scale="tcb",
+        ),
+        False, "compare < 30",
+    )
+    truth(
+        Time(
+            2460175.0, -0.2840180030671655, format="jd", scale="tai") <= Time(2451731.0,
+            -0.4443969517353987, format="jd", scale="tcb",
+        ),
+        False, "compare <= 30",
+    )
+    truth(
+        Time(
+            2460175.0, -0.2840180030671655, format="jd", scale="tai") > Time(2451731.0,
+            -0.4443969517353987, format="jd", scale="tcb",
+        ),
+        True, "compare > 30",
+    )
+    truth(
+        Time(
+            2460175.0, -0.2840180030671655, format="jd", scale="tai") >= Time(2451731.0,
+            -0.4443969517353987, format="jd", scale="tcb",
+        ),
+        True, "compare >= 30",
+    )
+    truth(
+        Time(
+            2460175.0, -0.2840180030671655, format="jd", scale="tai") == Time(2451731.0,
+            -0.4443969517353987, format="jd", scale="tcb",
+        ),
+        False, "compare == 30",
+    )
+    truth(
+        Time(
+            2460175.0, -0.2840180030671655, format="jd", scale="tai") != Time(2451731.0,
+            -0.4443969517353987, format="jd", scale="tcb",
+        ),
+        True, "compare != 30",
+    )
+    time(
+        Time(
+            2442440.0, -0.1767340556587507, format="jd",
+            scale="tcb") + TimeDelta(-248.98152104440118, format="jd", scale="tt",
+        ),
+        2442191.0, -0.15825895517090657, "tcb", "jd", "plus 31",
+    )
+    time(
+        Time(
+            2442440.0, -0.1767340556587507, format="jd",
+            scale="tcb") - TimeDelta(-248.98152104440118, format="jd", scale="tt",
+        ),
+        2442689.0, -0.19520917730988985, "tcb", "jd", "minus 31",
+    )
+    time(
+        TimeDelta(
+            -248.98152104440118, format="jd", scale="tt") + Time(2442440.0, -0.1767340556587507,
+            format="jd", scale="tcb",
+        ),
+        2442191.0, -0.15825895517090657, "tcb", "jd", "delta plus 31",
+    )
+    delta(
+        Time(
+            2442440.0, -0.1767340556587507, format="jd", scale="tcb") - Time(2450708.0,
+            0.4697837327655914, format="jd", scale="tai",
+        ),
+        -8269.0, 0.3529924484465061, "tcb", "jd", "difference 31",
+    )
+    truth(
+        Time(
+            2442440.0, -0.1767340556587507, format="jd", scale="tcb") < Time(2450708.0,
+            0.4697837327655914, format="jd", scale="tai",
+        ),
+        True, "compare < 31",
+    )
+    truth(
+        Time(
+            2442440.0, -0.1767340556587507, format="jd", scale="tcb") <= Time(2450708.0,
+            0.4697837327655914, format="jd", scale="tai",
+        ),
+        True, "compare <= 31",
+    )
+    truth(
+        Time(
+            2442440.0, -0.1767340556587507, format="jd", scale="tcb") > Time(2450708.0,
+            0.4697837327655914, format="jd", scale="tai",
+        ),
+        False, "compare > 31",
+    )
+    truth(
+        Time(
+            2442440.0, -0.1767340556587507, format="jd", scale="tcb") >= Time(2450708.0,
+            0.4697837327655914, format="jd", scale="tai",
+        ),
+        False, "compare >= 31",
+    )
+    truth(
+        Time(
+            2442440.0, -0.1767340556587507, format="jd", scale="tcb") == Time(2450708.0,
+            0.4697837327655914, format="jd", scale="tai",
+        ),
+        False, "compare == 31",
+    )
+    truth(
+        Time(
+            2442440.0, -0.1767340556587507, format="jd", scale="tcb") != Time(2450708.0,
+            0.4697837327655914, format="jd", scale="tai",
+        ),
+        True, "compare != 31",
+    )
+    time(
+        Time(
+            2454473.0, -0.47359527921019523, format="jd",
+            scale="tcg") + TimeDelta(135.2250069569966, format="jd", scale="tt",
+        ),
+        2454608.0, -0.24858822797137003, "tcg", "jd", "plus 32",
+    )
+    time(
+        Time(
+            2454473.0, -0.47359527921019523, format="jd",
+            scale="tcg") - TimeDelta(135.2250069569966, format="jd", scale="tt",
+        ),
+        2454337.0, 0.3013976695509796, "tcg", "jd", "minus 32",
+    )
+    time(
+        TimeDelta(
+            135.2250069569966, format="jd", scale="tt") + Time(2454473.0, -0.47359527921019523,
+            format="jd", scale="tcg",
+        ),
+        2454608.0, -0.24858822797137003, "tcg", "jd", "delta plus 32",
+    )
+    delta(
+        Time(
+            2454473.0, -0.47359527921019523, format="jd", scale="tcg") - Time(2443738.0,
+            -0.32055818435765104, format="jd", scale="utc",
+        ),
+        10735.0, -0.15360676751590402, "tcg", "jd", "difference 32",
+    )
+    truth(
+        Time(
+            2454473.0, -0.47359527921019523, format="jd", scale="tcg") < Time(2443738.0,
+            -0.32055818435765104, format="jd", scale="utc",
+        ),
+        False, "compare < 32",
+    )
+    truth(
+        Time(
+            2454473.0, -0.47359527921019523, format="jd", scale="tcg") <= Time(2443738.0,
+            -0.32055818435765104, format="jd", scale="utc",
+        ),
+        False, "compare <= 32",
+    )
+    truth(
+        Time(
+            2454473.0, -0.47359527921019523, format="jd", scale="tcg") > Time(2443738.0,
+            -0.32055818435765104, format="jd", scale="utc",
+        ),
+        True, "compare > 32",
+    )
+    truth(
+        Time(
+            2454473.0, -0.47359527921019523, format="jd", scale="tcg") >= Time(2443738.0,
+            -0.32055818435765104, format="jd", scale="utc",
+        ),
+        True, "compare >= 32",
+    )
+    truth(
+        Time(
+            2454473.0, -0.47359527921019523, format="jd", scale="tcg") == Time(2443738.0,
+            -0.32055818435765104, format="jd", scale="utc",
+        ),
+        False, "compare == 32",
+    )
+    truth(
+        Time(
+            2454473.0, -0.47359527921019523, format="jd", scale="tcg") != Time(2443738.0,
+            -0.32055818435765104, format="jd", scale="utc",
+        ),
+        True, "compare != 32",
+    )
+    time(
+        Time(
+            2442936.0, 0.4858237549482025, format="jd", scale="tdb") + TimeDelta(31570646.722032953,
+            format="sec", scale="tt",
+        ),
+        2443302.0, -0.11317251803874279, "tdb", "jd", "plus 33",
+    )
+    time(
+        Time(
+            2442936.0, 0.4858237549482025, format="jd", scale="tdb") - TimeDelta(31570646.722032953,
+            format="sec", scale="tt",
+        ),
+        2442571.0, 0.08482002781640534, "tdb", "jd", "minus 33",
+    )
+    time(
+        TimeDelta(
+            31570646.722032953, format="sec", scale="tt") + Time(2442936.0, 0.4858237549482025,
+            format="jd", scale="tdb",
+        ),
+        2443302.0, -0.11317251803874279, "tdb", "jd", "delta plus 33",
+    )
+    delta(
+        Time(
+            2442936.0, 0.4858237549482025, format="jd", scale="tdb") - Time(2455226.0,
+            -0.014803855770694206, format="jd", scale="tt",
+        ),
+        -12289.0, -0.49937239751881657, "tdb", "jd", "difference 33",
+    )
+    truth(
+        Time(
+            2442936.0, 0.4858237549482025, format="jd", scale="tdb") < Time(2455226.0,
+            -0.014803855770694206, format="jd", scale="tt",
+        ),
+        True, "compare < 33",
+    )
+    truth(
+        Time(
+            2442936.0, 0.4858237549482025, format="jd", scale="tdb") <= Time(2455226.0,
+            -0.014803855770694206, format="jd", scale="tt",
+        ),
+        True, "compare <= 33",
+    )
+    truth(
+        Time(
+            2442936.0, 0.4858237549482025, format="jd", scale="tdb") > Time(2455226.0,
+            -0.014803855770694206, format="jd", scale="tt",
+        ),
+        False, "compare > 33",
+    )
+    truth(
+        Time(
+            2442936.0, 0.4858237549482025, format="jd", scale="tdb") >= Time(2455226.0,
+            -0.014803855770694206, format="jd", scale="tt",
+        ),
+        False, "compare >= 33",
+    )
+    truth(
+        Time(
+            2442936.0, 0.4858237549482025, format="jd", scale="tdb") == Time(2455226.0,
+            -0.014803855770694206, format="jd", scale="tt",
+        ),
+        False, "compare == 33",
+    )
+    truth(
+        Time(
+            2442936.0, 0.4858237549482025, format="jd", scale="tdb") != Time(2455226.0,
+            -0.014803855770694206, format="jd", scale="tt",
+        ),
+        True, "compare != 33",
+    )
+    time(
+        Time(
+            2444468.0, -0.3128991746190649, format="jd", scale="tt") + TimeDelta(354.2680720242612,
+            format="jd", scale="tt",
+        ),
+        2444822.0, -0.04482715035787799, "tt", "jd", "plus 34",
+    )
+    time(
+        Time(
+            2444468.0, -0.3128991746190649, format="jd", scale="tt") - TimeDelta(354.2680720242612,
+            format="jd", scale="tt",
+        ),
+        2444113.0, 0.41902880111974816, "tt", "jd", "minus 34",
+    )
+    time(
+        TimeDelta(
+            354.2680720242612, format="jd", scale="tt") + Time(2444468.0, -0.3128991746190649,
+            format="jd", scale="tt",
+        ),
+        2444822.0, -0.04482715035787799, "tt", "jd", "delta plus 34",
+    )
+    delta(
+        Time(
+            2444468.0, -0.3128991746190649, format="jd", scale="tt") - Time(2454909.0,
+            0.3637228671517646, format="jd", scale="tdb",
+        ),
+        -10442.0, 0.3233779768094084, "tt", "jd", "difference 34",
+    )
+    truth(
+        Time(
+            2444468.0, -0.3128991746190649, format="jd", scale="tt") < Time(2454909.0,
+            0.3637228671517646, format="jd", scale="tdb",
+        ),
+        True, "compare < 34",
+    )
+    truth(
+        Time(
+            2444468.0, -0.3128991746190649, format="jd", scale="tt") <= Time(2454909.0,
+            0.3637228671517646, format="jd", scale="tdb",
+        ),
+        True, "compare <= 34",
+    )
+    truth(
+        Time(
+            2444468.0, -0.3128991746190649, format="jd", scale="tt") > Time(2454909.0,
+            0.3637228671517646, format="jd", scale="tdb",
+        ),
+        False, "compare > 34",
+    )
+    truth(
+        Time(
+            2444468.0, -0.3128991746190649, format="jd", scale="tt") >= Time(2454909.0,
+            0.3637228671517646, format="jd", scale="tdb",
+        ),
+        False, "compare >= 34",
+    )
+    truth(
+        Time(
+            2444468.0, -0.3128991746190649, format="jd", scale="tt") == Time(2454909.0,
+            0.3637228671517646, format="jd", scale="tdb",
+        ),
+        False, "compare == 34",
+    )
+    truth(
+        Time(
+            2444468.0, -0.3128991746190649, format="jd", scale="tt") != Time(2454909.0,
+            0.3637228671517646, format="jd", scale="tdb",
+        ),
+        True, "compare != 34",
+    )
+    time(
+        Time(
+            2445288.0, -0.0852417729474837, format="jd",
+            scale="utc") + TimeDelta(-173.80511550233874, format="jd", scale="tt",
+        ),
+        2445114.0, 0.10965429878785382, "utc", "jd", "plus 35",
+    )
+    time(
+        Time(
+            2445288.0, -0.0852417729474837, format="jd",
+            scale="utc") - TimeDelta(-173.80511550233874, format="jd", scale="tt",
+        ),
+        2445462.0, -0.28012627060874706, "utc", "jd", "minus 35",
+    )
+    time(
+        TimeDelta(
+            -173.80511550233874, format="jd", scale="tt") + Time(2445288.0, -0.0852417729474837,
+            format="jd", scale="utc",
+        ),
+        2445114.0, 0.10965429878785382, "utc", "jd", "delta plus 35",
+    )
+    delta(
+        Time(
+            2445288.0, -0.0852417729474837, format="jd", scale="utc") - Time(2441729.0,
+            -0.41278656679650066, format="jd", scale="tcg",
+        ),
+        3559.0, 0.3281593626136115, "tai", "jd", "difference 35",
+    )
+    truth(
+        Time(
+            2445288.0, -0.0852417729474837, format="jd", scale="utc") < Time(2441729.0,
+            -0.41278656679650066, format="jd", scale="tcg",
+        ),
+        False, "compare < 35",
+    )
+    truth(
+        Time(
+            2445288.0, -0.0852417729474837, format="jd", scale="utc") <= Time(2441729.0,
+            -0.41278656679650066, format="jd", scale="tcg",
+        ),
+        False, "compare <= 35",
+    )
+    truth(
+        Time(
+            2445288.0, -0.0852417729474837, format="jd", scale="utc") > Time(2441729.0,
+            -0.41278656679650066, format="jd", scale="tcg",
+        ),
+        True, "compare > 35",
+    )
+    truth(
+        Time(
+            2445288.0, -0.0852417729474837, format="jd", scale="utc") >= Time(2441729.0,
+            -0.41278656679650066, format="jd", scale="tcg",
+        ),
+        True, "compare >= 35",
+    )
+    truth(
+        Time(
+            2445288.0, -0.0852417729474837, format="jd", scale="utc") == Time(2441729.0,
+            -0.41278656679650066, format="jd", scale="tcg",
+        ),
+        False, "compare == 35",
+    )
+    truth(
+        Time(
+            2445288.0, -0.0852417729474837, format="jd", scale="utc") != Time(2441729.0,
+            -0.41278656679650066, format="jd", scale="tcg",
+        ),
+        True, "compare != 35",
+    )
+    joined(
+        TimeDelta(
+            -2415469.2081342917, format="sec", scale=None) + TimeDelta(40.77654363139986,
+            format="jd", scale=None,
+        ),
+        13.0, -0.18027590719147846, "None", "sec", "sum 0",
+    )
+    joined(
+        TimeDelta(
+            -2415469.2081342917, format="sec", scale=None) - TimeDelta(40.77654363139986,
+            format="jd", scale=None,
+        ),
+        -69.0, 0.26663683000880034, "None", "sec", "less 0",
+    )
+    delta(
+        -TimeDelta(-2415469.2081342917, format="sec", scale=None), 28.0, -0.043180461408660956,
+        "None", "sec", "negated 0",
+    )
+    delta(
+        TimeDelta(-2415469.2081342917, format="sec", scale=None) * 7.453551243559321, -208.0,
+        -0.3775870378310033, "None", "sec", "times 0",
+    )
+    delta(
+        7.453551243559321 * TimeDelta(-2415469.2081342917, format="sec", scale=None), -208.0,
+        -0.3775870378310033, "None", "sec", "times left 0",
+    )
+    delta(
+        TimeDelta(-2415469.2081342917, format="sec", scale=None) / 7.453551243559321, -4.0,
+        0.24919469591772495, "None", "sec", "over 0",
+    )
+    same(
+        TimeDelta(-2415469.2081342917, format="sec", scale=None).value, -2415469.2081342917,
+        "value 0",
+    )
+    same(TimeDelta(-2415469.2081342917, format="sec", scale=None).sec, -2415469.2081342917, "sec 0")
+    same(TimeDelta(-2415469.2081342917, format="sec", scale=None).jd, -27.95681953859134, "jd 0")
+    truth(
+        TimeDelta(
+            -2415469.2081342917, format="sec", scale=None) < TimeDelta(40.77654363139986,
+            format="jd", scale=None,
+        ),
+        True, "delta compare < 0",
+    )
+    truth(
+        TimeDelta(
+            -2415469.2081342917, format="sec", scale=None) == TimeDelta(40.77654363139986,
+            format="jd", scale=None,
+        ),
+        False, "delta compare == 0",
+    )
+    truth(
+        TimeDelta(
+            -2415469.2081342917, format="sec", scale=None) >= TimeDelta(40.77654363139986,
+            format="jd", scale=None,
+        ),
+        False, "delta compare >= 0",
+    )
+    joined(
+        TimeDelta(
+            43.31950185485269, format="jd", scale="tai") + TimeDelta(42.704678112102, format="jd",
+            scale=None,
+        ),
+        86.0, 0.024179966954690713, "tai", "jd", "sum 1",
+    )
+    joined(
+        TimeDelta(
+            43.31950185485269, format="jd", scale="tai") - TimeDelta(42.704678112102, format="jd",
+            scale=None,
+        ),
+        1.0, -0.3851762572493129, "tai", "jd", "less 1",
+    )
+    delta(
+        -TimeDelta(43.31950185485269, format="jd", scale="tai"), -43.0, -0.3195018548526889, "tai",
+        "jd", "negated 1",
+    )
+    delta(
+        TimeDelta(43.31950185485269, format="jd", scale="tai") * -2.8895744578287115, -125.0,
+        -0.17492608564581955, "tai", "jd", "times 1",
+    )
+    delta(
+        -2.8895744578287115 * TimeDelta(43.31950185485269, format="jd", scale="tai"), -125.0,
+        -0.17492608564581955, "tai", "jd", "times left 1",
+    )
+    delta(
+        TimeDelta(43.31950185485269, format="jd", scale="tai") / -2.8895744578287115, -15.0,
+        0.008345523858244424, "tai", "jd", "over 1",
+    )
+    same(TimeDelta(43.31950185485269, format="jd", scale="tai").value, 43.31950185485269, "value 1")
+    same(TimeDelta(43.31950185485269, format="jd", scale="tai").sec, 3742804.9602592723, "sec 1")
+    same(TimeDelta(43.31950185485269, format="jd", scale="tai").jd, 43.31950185485269, "jd 1")
+    delta(
+        TimeDelta(43.31950185485269, format="jd", scale="tai").tt, 43.0, 0.3195018548526889, "tt",
+        "jd", "tai to tt 1",
+    )
+    delta(
+        TimeDelta(43.31950185485269, format="jd", scale="tai").tcg, 43.0, 0.3195018850433066, "tcg",
+        "jd", "tai to tcg 1",
+    )
+    truth(
+        TimeDelta(
+            43.31950185485269, format="jd", scale="tai") < TimeDelta(42.704678112102, format="jd",
+            scale=None,
+        ),
+        False, "delta compare < 1",
+    )
+    truth(
+        TimeDelta(
+            43.31950185485269, format="jd", scale="tai") == TimeDelta(42.704678112102, format="jd",
+            scale=None,
+        ),
+        False, "delta compare == 1",
+    )
+    truth(
+        TimeDelta(
+            43.31950185485269, format="jd", scale="tai") >= TimeDelta(42.704678112102, format="jd",
+            scale=None,
+        ),
+        True, "delta compare >= 1",
+    )
+    joined(
+        TimeDelta(
+            2928897.1165568456, format="sec", scale="tcb") + TimeDelta(-14.734226380687844,
+            format="jd", scale=None,
+        ),
+        19.0, 0.1650458016830547, "tcb", "sec", "sum 2",
+    )
+    joined(
+        TimeDelta(
+            2928897.1165568456, format="sec", scale="tcb") - TimeDelta(-14.734226380687844,
+            format="jd", scale=None,
+        ),
+        49.0, -0.36650143694125825, "tcb", "sec", "less 2",
+    )
+    delta(
+        -TimeDelta(2928897.1165568456, format="sec", scale="tcb"), -34.0, 0.1007278176291018, "tcb",
+        "sec", "negated 2",
+    )
+    delta(
+        TimeDelta(2928897.1165568456, format="sec", scale="tcb") * -4.1795342582886, -142.0,
+        0.31683058273108744, "tcb", "sec", "times 2",
+    )
+    delta(
+        -4.1795342582886 * TimeDelta(2928897.1165568456, format="sec", scale="tcb"), -142.0,
+        0.31683058273108744, "tcb", "sec", "times left 2",
+    )
+    delta(
+        TimeDelta(2928897.1165568456, format="sec", scale="tcb") / -4.1795342582886, -8.0,
+        -0.11077744252099637, "tcb", "sec", "over 2",
+    )
+    same(
+        TimeDelta(2928897.1165568456, format="sec", scale="tcb").value, 2928897.1165568456,
+        "value 2",
+    )
+    same(TimeDelta(2928897.1165568456, format="sec", scale="tcb").sec, 2928897.1165568456, "sec 2")
+    same(TimeDelta(2928897.1165568456, format="sec", scale="tcb").jd, 33.8992721823709, "jd 2")
+    delta(
+        TimeDelta(2928897.1165568456, format="sec", scale="tcb").tdb, 34.0, -0.10072834324401819,
+        "tdb", "sec", "tcb to tdb 2",
+    )
+    truth(
+        TimeDelta(
+            2928897.1165568456, format="sec", scale="tcb") < TimeDelta(-14.734226380687844,
+            format="jd", scale=None,
+        ),
+        False, "delta compare < 2",
+    )
+    truth(
+        TimeDelta(
+            2928897.1165568456, format="sec", scale="tcb") == TimeDelta(-14.734226380687844,
+            format="jd", scale=None,
+        ),
+        False, "delta compare == 2",
+    )
+    truth(
+        TimeDelta(
+            2928897.1165568456, format="sec", scale="tcb") >= TimeDelta(-14.734226380687844,
+            format="jd", scale=None,
+        ),
+        True, "delta compare >= 2",
+    )
+    joined(
+        TimeDelta(
+            -1.0311133749023256, format="jd", scale="tcg") + TimeDelta(37.29652673974397,
+            format="jd", scale=None,
+        ),
+        36.0, 0.2654133648416419, "tcg", "jd", "sum 3",
+    )
+    joined(
+        TimeDelta(
+            -1.0311133749023256, format="jd", scale="tcg") - TimeDelta(37.29652673974397,
+            format="jd", scale=None,
+        ),
+        -38.0, -0.32764011464629306, "tcg", "jd", "less 3",
+    )
+    delta(
+        -TimeDelta(-1.0311133749023256, format="jd", scale="tcg"), 1.0, 0.031113374902325575, "tcg",
+        "jd", "negated 3",
+    )
+    delta(
+        TimeDelta(-1.0311133749023256, format="jd", scale="tcg") * 2.827534580801599, -3.0,
+        0.08449127573663107, "tcg", "jd", "times 3",
+    )
+    delta(
+        2.827534580801599 * TimeDelta(-1.0311133749023256, format="jd", scale="tcg"), -3.0,
+        0.08449127573663107, "tcg", "jd", "times left 3",
+    )
+    delta(
+        TimeDelta(-1.0311133749023256, format="jd", scale="tcg") / 2.827534580801599, -0.0,
+        -0.36466870534612794, "tcg", "jd", "over 3",
+    )
+    same(
+        TimeDelta(-1.0311133749023256, format="jd", scale="tcg").value, -1.0311133749023256,
+        "value 3",
+    )
+    same(TimeDelta(-1.0311133749023256, format="jd", scale="tcg").sec, -89088.19559156093, "sec 3")
+    same(TimeDelta(-1.0311133749023256, format="jd", scale="tcg").jd, -1.0311133749023256, "jd 3")
+    delta(
+        TimeDelta(-1.0311133749023256, format="jd", scale="tcg").tai, -1.0, -0.03111337418371275,
+        "tai", "jd", "tcg to tai 3",
+    )
+    delta(
+        TimeDelta(-1.0311133749023256, format="jd", scale="tcg").tt, -1.0, -0.03111337418371275,
+        "tt", "jd", "tcg to tt 3",
+    )
+    truth(
+        TimeDelta(
+            -1.0311133749023256, format="jd", scale="tcg") < TimeDelta(37.29652673974397,
+            format="jd", scale=None,
+        ),
+        True, "delta compare < 3",
+    )
+    truth(
+        TimeDelta(
+            -1.0311133749023256, format="jd", scale="tcg") == TimeDelta(37.29652673974397,
+            format="jd", scale=None,
+        ),
+        False, "delta compare == 3",
+    )
+    truth(
+        TimeDelta(
+            -1.0311133749023256, format="jd", scale="tcg") >= TimeDelta(37.29652673974397,
+            format="jd", scale=None,
+        ),
+        False, "delta compare >= 3",
+    )
+    joined(
+        TimeDelta(
+            -2167144.3926711315, format="sec", scale="tdb") + TimeDelta(17.83782611387386,
+            format="jd", scale=None,
+        ),
+        -7.0, -0.24486361611608884, "tdb", "sec", "sum 4",
+    )
+    joined(
+        TimeDelta(
+            -2167144.3926711315, format="sec", scale="tdb") - TimeDelta(17.83782611387386,
+            format="jd", scale=None,
+        ),
+        -43.0, 0.07948415613619234, "tdb", "sec", "less 4",
+    )
+    delta(
+        -TimeDelta(-2167144.3926711315, format="sec", scale="tdb"), 25.0, 0.08268972998994825,
+        "tdb", "sec", "negated 4",
+    )
+    delta(
+        TimeDelta(-2167144.3926711315, format="sec", scale="tdb") * -3.006453703976968, 75.0,
+        0.4099454444333321, "tdb", "sec", "times 4",
+    )
+    delta(
+        -3.006453703976968 * TimeDelta(-2167144.3926711315, format="sec", scale="tdb"), 75.0,
+        0.4099454444333321, "tdb", "sec", "times left 4",
+    )
+    delta(
+        TimeDelta(-2167144.3926711315, format="sec", scale="tdb") / -3.006453703976968, 8.0,
+        0.3429489357545431, "tdb", "sec", "over 4",
+    )
+    same(
+        TimeDelta(-2167144.3926711315, format="sec", scale="tdb").value, -2167144.3926711315,
+        "value 4",
+    )
+    same(
+        TimeDelta(-2167144.3926711315, format="sec", scale="tdb").sec, -2167144.3926711315, "sec 4",
+    )
+    same(TimeDelta(-2167144.3926711315, format="sec", scale="tdb").jd, -25.082689729989948, "jd 4")
+    delta(
+        TimeDelta(-2167144.3926711315, format="sec", scale="tdb").tcb, -25.0, -0.08269011890201688,
+        "tcb", "sec", "tdb to tcb 4",
+    )
+    truth(
+        TimeDelta(
+            -2167144.3926711315, format="sec", scale="tdb") < TimeDelta(17.83782611387386,
+            format="jd", scale=None,
+        ),
+        True, "delta compare < 4",
+    )
+    truth(
+        TimeDelta(
+            -2167144.3926711315, format="sec", scale="tdb") == TimeDelta(17.83782611387386,
+            format="jd", scale=None,
+        ),
+        False, "delta compare == 4",
+    )
+    truth(
+        TimeDelta(
+            -2167144.3926711315, format="sec", scale="tdb") >= TimeDelta(17.83782611387386,
+            format="jd", scale=None,
+        ),
+        False, "delta compare >= 4",
+    )
+    joined(
+        TimeDelta(
+            37.842040552908884, format="jd", scale="tt") + TimeDelta(-22.644674342293246,
+            format="jd", scale=None,
+        ),
+        15.0, 0.19736621061563753, "tt", "jd", "sum 5",
+    )
+    joined(
+        TimeDelta(
+            37.842040552908884, format="jd", scale="tt") - TimeDelta(-22.644674342293246,
+            format="jd", scale=None,
+        ),
+        60.0, 0.4867148952021303, "tt", "jd", "less 5",
+    )
+    delta(
+        -TimeDelta(37.842040552908884, format="jd", scale="tt"), -38.0, 0.1579594470911161, "tt",
+        "jd", "negated 5",
+    )
+    delta(
+        TimeDelta(37.842040552908884, format="jd", scale="tt") * 8.993073172016494, 340.0,
+        0.3162396707251067, "tt", "jd", "times 5",
+    )
+    delta(
+        8.993073172016494 * TimeDelta(37.842040552908884, format="jd", scale="tt"), 340.0,
+        0.3162396707251067, "tt", "jd", "times left 5",
+    )
+    delta(
+        TimeDelta(37.842040552908884, format="jd", scale="tt") / 8.993073172016494, 4.0,
+        0.20790978001390575, "tt", "jd", "over 5",
+    )
+    same(
+        TimeDelta(37.842040552908884, format="jd", scale="tt").value, 37.842040552908884, "value 5",
+    )
+    same(TimeDelta(37.842040552908884, format="jd", scale="tt").sec, 3269552.3037713277, "sec 5")
+    same(TimeDelta(37.842040552908884, format="jd", scale="tt").jd, 37.842040552908884, "jd 5")
+    delta(
+        TimeDelta(37.842040552908884, format="jd", scale="tt").tai, 38.0, -0.1579594470911161,
+        "tai", "jd", "tt to tai 5",
+    )
+    delta(
+        TimeDelta(37.842040552908884, format="jd", scale="tt").tcg, 38.0, -0.1579594207179001,
+        "tcg", "jd", "tt to tcg 5",
+    )
+    truth(
+        TimeDelta(
+            37.842040552908884, format="jd", scale="tt") < TimeDelta(-22.644674342293246,
+            format="jd", scale=None,
+        ),
+        False, "delta compare < 5",
+    )
+    truth(
+        TimeDelta(
+            37.842040552908884, format="jd", scale="tt") == TimeDelta(-22.644674342293246,
+            format="jd", scale=None,
+        ),
+        False, "delta compare == 5",
+    )
+    truth(
+        TimeDelta(
+            37.842040552908884, format="jd", scale="tt") >= TimeDelta(-22.644674342293246,
+            format="jd", scale=None,
+        ),
+        True, "delta compare >= 5",
+    )
+    joined(
+        TimeDelta(
+            2087267.120074422, format="sec", scale=None) + TimeDelta(-23.73760409601703,
+            format="jd", scale="tai",
+        ),
+        0.0, 0.4205801641035961, "tai", "jd", "sum 6",
+    )
+    joined(
+        TimeDelta(
+            2087267.120074422, format="sec", scale=None) - TimeDelta(-23.73760409601703,
+            format="jd", scale="tai",
+        ),
+        48.0, -0.10421164386234383, "tai", "jd", "less 6",
+    )
+    delta(
+        -TimeDelta(2087267.120074422, format="sec", scale=None), -24.0, -0.15818426012062614,
+        "None", "sec", "negated 6",
+    )
+    delta(
+        TimeDelta(2087267.120074422, format="sec", scale=None) * -4.8309706463902575, -117.0,
+        0.2925209692701134, "None", "sec", "times 6",
+    )
+    delta(
+        -4.8309706463902575 * TimeDelta(2087267.120074422, format="sec", scale=None), -117.0,
+        0.2925209692701134, "None", "sec", "times left 6",
+    )
+    delta(
+        TimeDelta(2087267.120074422, format="sec", scale=None) / -4.8309706463902575, -5.0,
+        -0.0006895152989239283, "None", "sec", "over 6",
+    )
+    same(TimeDelta(2087267.120074422, format="sec", scale=None).value, 2087267.120074422, "value 6")
+    same(TimeDelta(2087267.120074422, format="sec", scale=None).sec, 2087267.120074422, "sec 6")
+    same(TimeDelta(2087267.120074422, format="sec", scale=None).jd, 24.158184260120628, "jd 6")
+    truth(
+        TimeDelta(
+            2087267.120074422, format="sec", scale=None) < TimeDelta(-23.73760409601703,
+            format="jd", scale="tai",
+        ),
+        False, "delta compare < 6",
+    )
+    truth(
+        TimeDelta(
+            2087267.120074422, format="sec", scale=None) == TimeDelta(-23.73760409601703,
+            format="jd", scale="tai",
+        ),
+        False, "delta compare == 6",
+    )
+    truth(
+        TimeDelta(
+            2087267.120074422, format="sec", scale=None) >= TimeDelta(-23.73760409601703,
+            format="jd", scale="tai",
+        ),
+        True, "delta compare >= 6",
+    )
+    joined(
+        TimeDelta(
+            32.28523718293836, format="jd", scale="tai") + TimeDelta(-32.83862069751653,
+            format="jd", scale="tai",
+        ),
+        -1.0, 0.44661648542182775, "tai", "jd", "sum 7",
+    )
+    joined(
+        TimeDelta(
+            32.28523718293836, format="jd", scale="tai") - TimeDelta(-32.83862069751653,
+            format="jd", scale="tai",
+        ),
+        65.0, 0.12385788045489221, "tai", "jd", "less 7",
+    )
+    delta(
+        -TimeDelta(32.28523718293836, format="jd", scale="tai"), -32.0, -0.28523718293836, "tai",
+        "jd", "negated 7",
+    )
+    delta(
+        TimeDelta(32.28523718293836, format="jd", scale="tai") * 6.554185595616843, 212.0,
+        -0.39656350451208805, "tai", "jd", "times 7",
+    )
+    delta(
+        6.554185595616843 * TimeDelta(32.28523718293836, format="jd", scale="tai"), 212.0,
+        -0.39656350451208805, "tai", "jd", "times left 7",
+    )
+    delta(
+        TimeDelta(32.28523718293836, format="jd", scale="tai") / 6.554185595616843, 5.0,
+        -0.07410391238701963, "tai", "jd", "over 7",
+    )
+    same(TimeDelta(32.28523718293836, format="jd", scale="tai").value, 32.28523718293836, "value 7")
+    same(TimeDelta(32.28523718293836, format="jd", scale="tai").sec, 2789444.4926058743, "sec 7")
+    same(TimeDelta(32.28523718293836, format="jd", scale="tai").jd, 32.28523718293836, "jd 7")
+    delta(
+        TimeDelta(32.28523718293836, format="jd", scale="tai").tt, 32.0, 0.28523718293836, "tt",
+        "jd", "tai to tt 7",
+    )
+    delta(
+        TimeDelta(32.28523718293836, format="jd", scale="tai").tcg, 32.0, 0.2852372054388785, "tcg",
+        "jd", "tai to tcg 7",
+    )
+    truth(
+        TimeDelta(
+            32.28523718293836, format="jd", scale="tai") < TimeDelta(-32.83862069751653,
+            format="jd", scale="tai",
+        ),
+        False, "delta compare < 7",
+    )
+    truth(
+        TimeDelta(
+            32.28523718293836, format="jd", scale="tai") == TimeDelta(-32.83862069751653,
+            format="jd", scale="tai",
+        ),
+        False, "delta compare == 7",
+    )
+    truth(
+        TimeDelta(
+            32.28523718293836, format="jd", scale="tai") >= TimeDelta(-32.83862069751653,
+            format="jd", scale="tai",
+        ),
+        True, "delta compare >= 7",
+    )
+    joined(
+        TimeDelta(
+            -3763596.080605497, format="sec", scale="tcb") + TimeDelta(-22.934246425931736,
+            format="jd", scale="tdb",
+        ),
+        -66.0, -0.49438660335464935, "tcb", "sec", "sum 8",
+    )
+    joined(
+        TimeDelta(
+            -3763596.080605497, format="sec", scale="tcb") - TimeDelta(-22.934246425931736,
+            format="jd", scale="tdb",
+        ),
+        -21.0, 0.3741069597088827, "tcb", "sec", "less 8",
+    )
+    delta(
+        -TimeDelta(-3763596.080605497, format="sec", scale="tcb"), 44.0, -0.4398601781771167, "tcb",
+        "sec", "negated 8",
+    )
+    delta(
+        TimeDelta(-3763596.080605497, format="sec", scale="tcb") * -4.701628273465774, 205.0,
+        -0.19641501759517135, "tcb", "sec", "times 8",
+    )
+    delta(
+        -4.701628273465774 * TimeDelta(-3763596.080605497, format="sec", scale="tcb"), 205.0,
+        -0.19641501759517135, "tcb", "sec", "times left 8",
+    )
+    delta(
+        TimeDelta(-3763596.080605497, format="sec", scale="tcb") / -4.701628273465774, 9.0,
+        0.2649051112058284, "tcb", "sec", "over 8",
+    )
+    same(
+        TimeDelta(-3763596.080605497, format="sec", scale="tcb").value, -3763596.080605497,
+        "value 8",
+    )
+    same(TimeDelta(-3763596.080605497, format="sec", scale="tcb").sec, -3763596.080605497, "sec 8")
+    same(TimeDelta(-3763596.080605497, format="sec", scale="tcb").jd, -43.56013982182289, "jd 8")
+    delta(
+        TimeDelta(-3763596.080605497, format="sec", scale="tcb").tdb, -44.0, 0.4398608535856956,
+        "tdb", "sec", "tcb to tdb 8",
+    )
+    truth(
+        TimeDelta(
+            -3763596.080605497, format="sec", scale="tcb") < TimeDelta(-22.934246425931736,
+            format="jd", scale="tdb",
+        ),
+        True, "delta compare < 8",
+    )
+    truth(
+        TimeDelta(
+            -3763596.080605497, format="sec", scale="tcb") == TimeDelta(-22.934246425931736,
+            format="jd", scale="tdb",
+        ),
+        False, "delta compare == 8",
+    )
+    truth(
+        TimeDelta(
+            -3763596.080605497, format="sec", scale="tcb") >= TimeDelta(-22.934246425931736,
+            format="jd", scale="tdb",
+        ),
+        False, "delta compare >= 8",
+    )
+    joined(
+        TimeDelta(
+            -40.36131567819538, format="jd", scale="tcg") + TimeDelta(32.20430276836606,
+            format="jd", scale="tai",
+        ),
+        -8.0, -0.15701288738520638, "tcg", "jd", "sum 9",
+    )
+    joined(
+        TimeDelta(
+            -40.36131567819538, format="jd", scale="tcg") - TimeDelta(32.20430276836606,
+            format="jd", scale="tai",
+        ),
+        -73.0, 0.43438153099444254, "tcg", "jd", "less 9",
+    )
+    delta(
+        -TimeDelta(-40.36131567819538, format="jd", scale="tcg"), 40.0, 0.3613156781953819, "tcg",
+        "jd", "negated 9",
+    )
+    delta(
+        TimeDelta(-40.36131567819538, format="jd", scale="tcg") * -0.18113139391133082, 7.0,
+        0.31070136888678007, "tcg", "jd", "times 9",
+    )
+    delta(
+        -0.18113139391133082 * TimeDelta(-40.36131567819538, format="jd", scale="tcg"), 7.0,
+        0.31070136888678007, "tcg", "jd", "times left 9",
+    )
+    delta(
+        TimeDelta(-40.36131567819538, format="jd", scale="tcg") / -0.18113139391133082, 223.0,
+        -0.1710645701018492, "tcg", "jd", "over 9",
+    )
+    same(
+        TimeDelta(-40.36131567819538, format="jd", scale="tcg").value, -40.36131567819538,
+        "value 9",
+    )
+    same(TimeDelta(-40.36131567819538, format="jd", scale="tcg").sec, -3487217.674596081, "sec 9")
+    same(TimeDelta(-40.36131567819538, format="jd", scale="tcg").jd, -40.36131567819538, "jd 9")
+    delta(
+        TimeDelta(-40.36131567819538, format="jd", scale="tcg").tai, -40.0, -0.36131565006641,
+        "tai", "jd", "tcg to tai 9",
+    )
+    delta(
+        TimeDelta(-40.36131567819538, format="jd", scale="tcg").tt, -40.0, -0.36131565006641, "tt",
+        "jd", "tcg to tt 9",
+    )
+    truth(
+        TimeDelta(
+            -40.36131567819538, format="jd", scale="tcg") < TimeDelta(32.20430276836606,
+            format="jd", scale="tai",
+        ),
+        True, "delta compare < 9",
+    )
+    truth(
+        TimeDelta(
+            -40.36131567819538, format="jd", scale="tcg") == TimeDelta(32.20430276836606,
+            format="jd", scale="tai",
+        ),
+        False, "delta compare == 9",
+    )
+    truth(
+        TimeDelta(
+            -40.36131567819538, format="jd", scale="tcg") >= TimeDelta(32.20430276836606,
+            format="jd", scale="tai",
+        ),
+        False, "delta compare >= 9",
+    )
+    joined(
+        TimeDelta(
+            -2611807.301632006, format="sec", scale="tdb") + TimeDelta(34.83349777727602,
+            format="jd", scale="tdb",
+        ),
+        5.0, -0.39575339902034534, "tdb", "sec", "sum 10",
+    )
+    joined(
+        TimeDelta(
+            -2611807.301632006, format="sec", scale="tdb") - TimeDelta(34.83349777727602,
+            format="jd", scale="tdb",
+        ),
+        -65.0, -0.06274895357239049, "tdb", "sec", "less 10",
+    )
+    delta(
+        -TimeDelta(-2611807.301632006, format="sec", scale="tdb"), 30.0, 0.2292511762963679, "tdb",
+        "sec", "negated 10",
+    )
+    delta(
+        TimeDelta(-2611807.301632006, format="sec", scale="tdb") * 3.8944382876992663, -118.0,
+        0.27404681055334273, "tdb", "sec", "times 10",
+    )
+    delta(
+        3.8944382876992663 * TimeDelta(-2611807.301632006, format="sec", scale="tdb"), -118.0,
+        0.27404681055334273, "tdb", "sec", "times left 10",
+    )
+    delta(
+        TimeDelta(-2611807.301632006, format="sec", scale="tdb") / 3.8944382876992663, -8.0,
+        0.23784049376860708, "tdb", "sec", "over 10",
+    )
+    same(
+        TimeDelta(-2611807.301632006, format="sec", scale="tdb").value, -2611807.301632006,
+        "value 10",
+    )
+    same(TimeDelta(-2611807.301632006, format="sec", scale="tdb").sec, -2611807.301632006, "sec 10")
+    same(TimeDelta(-2611807.301632006, format="sec", scale="tdb").jd, -30.22925117629637, "jd 10")
+    delta(
+        TimeDelta(-2611807.301632006, format="sec", scale="tdb").tcb, -30.0, -0.22925164500689038,
+        "tcb", "sec", "tdb to tcb 10",
+    )
+    truth(
+        TimeDelta(
+            -2611807.301632006, format="sec", scale="tdb") < TimeDelta(34.83349777727602,
+            format="jd", scale="tdb",
+        ),
+        True, "delta compare < 10",
+    )
+    truth(
+        TimeDelta(
+            -2611807.301632006, format="sec", scale="tdb") == TimeDelta(34.83349777727602,
+            format="jd", scale="tdb",
+        ),
+        False, "delta compare == 10",
+    )
+    truth(
+        TimeDelta(
+            -2611807.301632006, format="sec", scale="tdb") >= TimeDelta(34.83349777727602,
+            format="jd", scale="tdb",
+        ),
+        False, "delta compare >= 10",
+    )
+    joined(
+        TimeDelta(
+            -24.432222361954604, format="jd", scale="tt") + TimeDelta(11.960344104944966,
+            format="jd", scale="tai",
+        ),
+        -12.0, -0.4718782570096387, "tt", "jd", "sum 11",
+    )
+    joined(
+        TimeDelta(
+            -24.432222361954604, format="jd", scale="tt") - TimeDelta(11.960344104944966,
+            format="jd", scale="tai",
+        ),
+        -36.0, -0.3925664668995701, "tt", "jd", "less 11",
+    )
+    delta(
+        -TimeDelta(-24.432222361954604, format="jd", scale="tt"), 24.0, 0.4322223619546044, "tt",
+        "jd", "negated 11",
+    )
+    delta(
+        TimeDelta(-24.432222361954604, format="jd", scale="tt") * 5.70916677095579, -139.0,
+        -0.4876320494742041, "tt", "jd", "times 11",
+    )
+    delta(
+        5.70916677095579 * TimeDelta(-24.432222361954604, format="jd", scale="tt"), -139.0,
+        -0.4876320494742041, "tt", "jd", "times left 11",
+    )
+    delta(
+        TimeDelta(-24.432222361954604, format="jd", scale="tt") / 5.70916677095579, -4.0,
+        -0.27947252938003225, "tt", "jd", "over 11",
+    )
+    same(
+        TimeDelta(-24.432222361954604, format="jd", scale="tt").value, -24.432222361954604,
+        "value 11",
+    )
+    same(TimeDelta(-24.432222361954604, format="jd", scale="tt").sec, -2110944.012072878, "sec 11")
+    same(TimeDelta(-24.432222361954604, format="jd", scale="tt").jd, -24.432222361954604, "jd 11")
+    delta(
+        TimeDelta(-24.432222361954604, format="jd", scale="tt").tai, -24.0, -0.4322223619546044,
+        "tai", "jd", "tt to tai 11",
+    )
+    delta(
+        TimeDelta(-24.432222361954604, format="jd", scale="tt").tcg, -24.0, -0.432222378982129,
+        "tcg", "jd", "tt to tcg 11",
+    )
+    truth(
+        TimeDelta(
+            -24.432222361954604, format="jd", scale="tt") < TimeDelta(11.960344104944966,
+            format="jd", scale="tai",
+        ),
+        True, "delta compare < 11",
+    )
+    truth(
+        TimeDelta(
+            -24.432222361954604, format="jd", scale="tt") == TimeDelta(11.960344104944966,
+            format="jd", scale="tai",
+        ),
+        False, "delta compare == 11",
+    )
+    truth(
+        TimeDelta(
+            -24.432222361954604, format="jd", scale="tt") >= TimeDelta(11.960344104944966,
+            format="jd", scale="tai",
+        ),
+        False, "delta compare >= 11",
+    )
+    joined(
+        TimeDelta(
+            1186972.3950425219, format="sec", scale=None) + TimeDelta(18.222574729111102,
+            format="jd", scale="tcb",
+        ),
+        32.0, -0.03931884678563552, "tcb", "jd", "sum 12",
+    )
+    joined(
+        TimeDelta(
+            1186972.3950425219, format="sec", scale=None) - TimeDelta(18.222574729111102,
+            format="jd", scale="tcb",
+        ),
+        -4.0, -0.4844683050078395, "tcb", "jd", "less 12",
+    )
+    delta(
+        -TimeDelta(1186972.3950425219, format="sec", scale=None), -14.0, 0.2618935758967375, "None",
+        "sec", "negated 12",
+    )
+    delta(
+        TimeDelta(1186972.3950425219, format="sec", scale=None) * -5.523797931029328, -76.0,
+        0.11347615827767388, "None", "sec", "times 12",
+    )
+    delta(
+        -5.523797931029328 * TimeDelta(1186972.3950425219, format="sec", scale=None), -76.0,
+        0.11347615827767388, "None", "sec", "times left 12",
+    )
+    delta(
+        TimeDelta(1186972.3950425219, format="sec", scale=None) / -5.523797931029328, -2.0,
+        -0.48707621017976743, "None", "sec", "over 12",
+    )
+    same(
+        TimeDelta(1186972.3950425219, format="sec", scale=None).value, 1186972.3950425219,
+        "value 12",
+    )
+    same(TimeDelta(1186972.3950425219, format="sec", scale=None).sec, 1186972.3950425219, "sec 12")
+    same(TimeDelta(1186972.3950425219, format="sec", scale=None).jd, 13.738106424103263, "jd 12")
+    truth(
+        TimeDelta(
+            1186972.3950425219, format="sec", scale=None) < TimeDelta(18.222574729111102,
+            format="jd", scale="tcb",
+        ),
+        True, "delta compare < 12",
+    )
+    truth(
+        TimeDelta(
+            1186972.3950425219, format="sec", scale=None) == TimeDelta(18.222574729111102,
+            format="jd", scale="tcb",
+        ),
+        False, "delta compare == 12",
+    )
+    truth(
+        TimeDelta(
+            1186972.3950425219, format="sec", scale=None) >= TimeDelta(18.222574729111102,
+            format="jd", scale="tcb",
+        ),
+        False, "delta compare >= 12",
+    )
+    joined(
+        TimeDelta(
+            -12.535639167378157, format="jd", scale="tai") + TimeDelta(40.232818091562876,
+            format="jd", scale="tt",
+        ),
+        28.0, -0.30282107581528095, "tai", "jd", "sum 13",
+    )
+    joined(
+        TimeDelta(
+            -12.535639167378157, format="jd", scale="tai") - TimeDelta(40.232818091562876,
+            format="jd", scale="tt",
+        ),
+        -53.0, 0.23154274105896633, "tai", "jd", "less 13",
+    )
+    delta(
+        -TimeDelta(-12.535639167378157, format="jd", scale="tai"), 13.0, -0.4643608326218427, "tai",
+        "jd", "negated 13",
+    )
+    delta(
+        TimeDelta(-12.535639167378157, format="jd", scale="tai") * -3.293791179308945, 41.0,
+        0.28977771650990414, "tai", "jd", "times 13",
+    )
+    delta(
+        -3.293791179308945 * TimeDelta(-12.535639167378157, format="jd", scale="tai"), 41.0,
+        0.28977771650990414, "tai", "jd", "times left 13",
+    )
+    delta(
+        TimeDelta(-12.535639167378157, format="jd", scale="tai") / -3.293791179308945, 4.0,
+        -0.1941609273456732, "tai", "jd", "over 13",
+    )
+    same(
+        TimeDelta(-12.535639167378157, format="jd", scale="tai").value, -12.535639167378157,
+        "value 13",
+    )
+    same(
+        TimeDelta(-12.535639167378157, format="jd", scale="tai").sec, -1083079.2240614728, "sec 13",
+    )
+    same(TimeDelta(-12.535639167378157, format="jd", scale="tai").jd, -12.535639167378157, "jd 13")
+    delta(
+        TimeDelta(-12.535639167378157, format="jd", scale="tai").tt, -13.0, 0.4643608326218427,
+        "tt", "jd", "tai to tt 13",
+    )
+    delta(
+        TimeDelta(-12.535639167378157, format="jd", scale="tai").tcg, -13.0, 0.46436082388539207,
+        "tcg", "jd", "tai to tcg 13",
+    )
+    truth(
+        TimeDelta(
+            -12.535639167378157, format="jd", scale="tai") < TimeDelta(40.232818091562876,
+            format="jd", scale="tt",
+        ),
+        True, "delta compare < 13",
+    )
+    truth(
+        TimeDelta(
+            -12.535639167378157, format="jd", scale="tai") == TimeDelta(40.232818091562876,
+            format="jd", scale="tt",
+        ),
+        False, "delta compare == 13",
+    )
+    truth(
+        TimeDelta(
+            -12.535639167378157, format="jd", scale="tai") >= TimeDelta(40.232818091562876,
+            format="jd", scale="tt",
+        ),
+        False, "delta compare >= 13",
+    )
+    joined(
+        TimeDelta(
+            1698793.9210294792, format="sec", scale="tcb") + TimeDelta(10.774927997004944,
+            format="jd", scale="tcb",
+        ),
+        30.0, 0.43689467558688, "tcb", "sec", "sum 14",
+    )
+    joined(
+        TimeDelta(
+            1698793.9210294792, format="sec", scale="tcb") - TimeDelta(10.774927997004944,
+            format="jd", scale="tcb",
+        ),
+        9.0, -0.1129613184230086, "tcb", "sec", "less 14",
+    )
+    delta(
+        -TimeDelta(1698793.9210294792, format="sec", scale="tcb"), -20.0, 0.3380333214180643, "tcb",
+        "sec", "negated 14",
+    )
+    delta(
+        TimeDelta(1698793.9210294792, format="sec", scale="tcb") * 7.303894435090555, 144.0,
+        -0.3910709933694719, "tcb", "sec", "times 14",
+    )
+    delta(
+        7.303894435090555 * TimeDelta(1698793.9210294792, format="sec", scale="tcb"), 144.0,
+        -0.3910709933694719, "tcb", "sec", "times left 14",
+    )
+    delta(
+        TimeDelta(1698793.9210294792, format="sec", scale="tcb") / 7.303894435090555, 3.0,
+        -0.3080160381126644, "tcb", "sec", "over 14",
+    )
+    same(
+        TimeDelta(1698793.9210294792, format="sec", scale="tcb").value, 1698793.9210294792,
+        "value 14",
+    )
+    same(TimeDelta(1698793.9210294792, format="sec", scale="tcb").sec, 1698793.9210294792, "sec 14")
+    same(TimeDelta(1698793.9210294792, format="sec", scale="tcb").jd, 19.661966678581937, "jd 14")
+    delta(
+        TimeDelta(1698793.9210294792, format="sec", scale="tcb").tdb, 20.0, -0.33803362628074446,
+        "tdb", "sec", "tcb to tdb 14",
+    )
+    truth(
+        TimeDelta(
+            1698793.9210294792, format="sec", scale="tcb") < TimeDelta(10.774927997004944,
+            format="jd", scale="tcb",
+        ),
+        False, "delta compare < 14",
+    )
+    truth(
+        TimeDelta(
+            1698793.9210294792, format="sec", scale="tcb") == TimeDelta(10.774927997004944,
+            format="jd", scale="tcb",
+        ),
+        False, "delta compare == 14",
+    )
+    truth(
+        TimeDelta(
+            1698793.9210294792, format="sec", scale="tcb") >= TimeDelta(10.774927997004944,
+            format="jd", scale="tcb",
+        ),
+        True, "delta compare >= 14",
+    )
+    joined(
+        TimeDelta(
+            32.954321277682595, format="jd", scale="tcg") + TimeDelta(46.800208252165376,
+            format="jd", scale="tt",
+        ),
+        80.0, -0.24547043753560552, "tcg", "jd", "sum 15",
+    )
+    joined(
+        TimeDelta(
+            32.954321277682595, format="jd", scale="tcg") - TimeDelta(46.800208252165376,
+            format="jd", scale="tt",
+        ),
+        -14.0, 0.1541129929007962, "tcg", "jd", "less 15",
+    )
+    delta(
+        -TimeDelta(32.954321277682595, format="jd", scale="tcg"), -33.0, 0.04567872231740466, "tcg",
+        "jd", "negated 15",
+    )
+    delta(
+        TimeDelta(32.954321277682595, format="jd", scale="tcg") * 4.636720745992919, 153.0,
+        -0.20001486165322008, "tcg", "jd", "times 15",
+    )
+    delta(
+        4.636720745992919 * TimeDelta(32.954321277682595, format="jd", scale="tcg"), 153.0,
+        -0.20001486165322008, "tcg", "jd", "times left 15",
+    )
+    delta(
+        TimeDelta(32.954321277682595, format="jd", scale="tcg") / 4.636720745992919, 7.0,
+        0.10724735928121365, "tcg", "jd", "over 15",
+    )
+    same(
+        TimeDelta(32.954321277682595, format="jd", scale="tcg").value, 32.954321277682595,
+        "value 15",
+    )
+    same(TimeDelta(32.954321277682595, format="jd", scale="tcg").sec, 2847253.358391776, "sec 15")
+    same(TimeDelta(32.954321277682595, format="jd", scale="tcg").jd, 32.954321277682595, "jd 15")
+    delta(
+        TimeDelta(32.954321277682595, format="jd", scale="tcg").tai, 33.0, -0.04567874528422728,
+        "tai", "jd", "tcg to tai 15",
+    )
+    delta(
+        TimeDelta(32.954321277682595, format="jd", scale="tcg").tt, 33.0, -0.04567874528422728,
+        "tt", "jd", "tcg to tt 15",
+    )
+    truth(
+        TimeDelta(
+            32.954321277682595, format="jd", scale="tcg") < TimeDelta(46.800208252165376,
+            format="jd", scale="tt",
+        ),
+        True, "delta compare < 15",
+    )
+    truth(
+        TimeDelta(
+            32.954321277682595, format="jd", scale="tcg") == TimeDelta(46.800208252165376,
+            format="jd", scale="tt",
+        ),
+        False, "delta compare == 15",
+    )
+    truth(
+        TimeDelta(
+            32.954321277682595, format="jd", scale="tcg") >= TimeDelta(46.800208252165376,
+            format="jd", scale="tt",
+        ),
+        False, "delta compare >= 15",
+    )
+    joined(
+        TimeDelta(
+            -479700.56109094294, format="sec", scale="tdb") + TimeDelta(3.52192965932948,
+            format="jd", scale="tcb",
+        ),
+        -2.0, -0.030160222720204743, "tdb", "sec", "sum 16",
+    )
+    joined(
+        TimeDelta(
+            -479700.56109094294, format="sec", scale="tdb") - TimeDelta(3.52192965932948,
+            format="jd", scale="tcb",
+        ),
+        -9.0, -0.07401943216273366, "tdb", "sec", "less 16",
+    )
+    delta(
+        -TimeDelta(-479700.56109094294, format="sec", scale="tdb"), 6.0, -0.44791017255853083,
+        "tdb", "sec", "negated 16",
+    )
+    delta(
+        TimeDelta(-479700.56109094294, format="sec", scale="tdb") * -5.975730425039297, 33.0,
+        0.17779210439316567, "tdb", "sec", "times 16",
+    )
+    delta(
+        -5.975730425039297 * TimeDelta(-479700.56109094294, format="sec", scale="tdb"), 33.0,
+        0.17779210439316567, "tdb", "sec", "times left 16",
+    )
+    delta(
+        TimeDelta(-479700.56109094294, format="sec", scale="tdb") / -5.975730425039297, 1.0,
+        -0.07089352555508587, "tdb", "sec", "over 16",
+    )
+    same(
+        TimeDelta(-479700.56109094294, format="sec", scale="tdb").value, -479700.56109094294,
+        "value 16",
+    )
+    same(
+        TimeDelta(-479700.56109094294, format="sec", scale="tdb").sec, -479700.56109094294,
+        "sec 16",
+    )
+    same(TimeDelta(-479700.56109094294, format="sec", scale="tdb").jd, -5.552089827441469, "jd 16")
+    delta(
+        TimeDelta(-479700.56109094294, format="sec", scale="tdb").tcb, -6.0, 0.4479100864722792,
+        "tcb", "sec", "tdb to tcb 16",
+    )
+    truth(
+        TimeDelta(
+            -479700.56109094294, format="sec", scale="tdb") < TimeDelta(3.52192965932948,
+            format="jd", scale="tcb",
+        ),
+        True, "delta compare < 16",
+    )
+    truth(
+        TimeDelta(
+            -479700.56109094294, format="sec", scale="tdb") == TimeDelta(3.52192965932948,
+            format="jd", scale="tcb",
+        ),
+        False, "delta compare == 16",
+    )
+    truth(
+        TimeDelta(
+            -479700.56109094294, format="sec", scale="tdb") >= TimeDelta(3.52192965932948,
+            format="jd", scale="tcb",
+        ),
+        False, "delta compare >= 16",
+    )
+    joined(
+        TimeDelta(
+            36.28787368770577, format="jd", scale="tt") + TimeDelta(-11.064408897211706,
+            format="jd", scale="tt",
+        ),
+        25.0, 0.22346479049406298, "tt", "jd", "sum 17",
+    )
+    joined(
+        TimeDelta(
+            36.28787368770577, format="jd", scale="tt") - TimeDelta(-11.064408897211706,
+            format="jd", scale="tt",
+        ),
+        47.0, 0.3522825849174751, "tt", "jd", "less 17",
+    )
+    delta(
+        -TimeDelta(36.28787368770577, format="jd", scale="tt"), -36.0, -0.28787368770576904, "tt",
+        "jd", "negated 17",
+    )
+    delta(
+        TimeDelta(36.28787368770577, format="jd", scale="tt") * 5.120699401182147, 186.0,
+        -0.18070693719167388, "tt", "jd", "times 17",
+    )
+    delta(
+        5.120699401182147 * TimeDelta(36.28787368770577, format="jd", scale="tt"), 186.0,
+        -0.18070693719167388, "tt", "jd", "times left 17",
+    )
+    delta(
+        TimeDelta(36.28787368770577, format="jd", scale="tt") / 5.120699401182147, 7.0,
+        0.08650730002399173, "tt", "jd", "over 17",
+    )
+    same(TimeDelta(36.28787368770577, format="jd", scale="tt").value, 36.28787368770577, "value 17")
+    same(TimeDelta(36.28787368770577, format="jd", scale="tt").sec, 3135272.2866177782, "sec 17")
+    same(TimeDelta(36.28787368770577, format="jd", scale="tt").jd, 36.28787368770577, "jd 17")
+    delta(
+        TimeDelta(36.28787368770577, format="jd", scale="tt").tai, 36.0, 0.28787368770576904, "tai",
+        "jd", "tt to tai 17",
+    )
+    delta(
+        TimeDelta(36.28787368770577, format="jd", scale="tt").tcg, 36.0, 0.2878737129958411, "tcg",
+        "jd", "tt to tcg 17",
+    )
+    truth(
+        TimeDelta(
+            36.28787368770577, format="jd", scale="tt") < TimeDelta(-11.064408897211706,
+            format="jd", scale="tt",
+        ),
+        False, "delta compare < 17",
+    )
+    truth(
+        TimeDelta(
+            36.28787368770577, format="jd", scale="tt") == TimeDelta(-11.064408897211706,
+            format="jd", scale="tt",
+        ),
+        False, "delta compare == 17",
+    )
+    truth(
+        TimeDelta(
+            36.28787368770577, format="jd", scale="tt") >= TimeDelta(-11.064408897211706,
+            format="jd", scale="tt",
+        ),
+        True, "delta compare >= 17",
+    )
+    joined(
+        TimeDelta(
+            2293397.2140663415, format="sec", scale=None) + TimeDelta(-45.441272536667654,
+            format="jd", scale="tcg",
+        ),
+        -19.0, 0.10267670021129871, "tcg", "jd", "sum 18",
+    )
+    joined(
+        TimeDelta(
+            2293397.2140663415, format="sec", scale=None) - TimeDelta(-45.441272536667654,
+            format="jd", scale="tcg",
+        ),
+        72.0, -0.014778226453393273, "tcg", "jd", "less 18",
+    )
+    delta(
+        -TimeDelta(2293397.2140663415, format="sec", scale=None), -27.0, 0.45605076312104725,
+        "None", "sec", "negated 18",
+    )
+    delta(
+        TimeDelta(2293397.2140663415, format="sec", scale=None) * -0.49129382071257766, -13.0,
+        -0.040878237386970696, "None", "sec", "times 18",
+    )
+    delta(
+        -0.49129382071257766 * TimeDelta(2293397.2140663415, format="sec", scale=None), -13.0,
+        -0.040878237386970696, "None", "sec", "times left 18",
+    )
+    delta(
+        TimeDelta(2293397.2140663415, format="sec", scale=None) / -0.49129382071257766, -54.0,
+        -0.028664961385700568, "None", "sec", "over 18",
+    )
+    same(
+        TimeDelta(2293397.2140663415, format="sec", scale=None).value, 2293397.2140663415,
+        "value 18",
+    )
+    same(TimeDelta(2293397.2140663415, format="sec", scale=None).sec, 2293397.2140663415, "sec 18")
+    same(TimeDelta(2293397.2140663415, format="sec", scale=None).jd, 26.54394923687895, "jd 18")
+    truth(
+        TimeDelta(
+            2293397.2140663415, format="sec", scale=None) < TimeDelta(-45.441272536667654,
+            format="jd", scale="tcg",
+        ),
+        False, "delta compare < 18",
+    )
+    truth(
+        TimeDelta(
+            2293397.2140663415, format="sec", scale=None) == TimeDelta(-45.441272536667654,
+            format="jd", scale="tcg",
+        ),
+        False, "delta compare == 18",
+    )
+    truth(
+        TimeDelta(
+            2293397.2140663415, format="sec", scale=None) >= TimeDelta(-45.441272536667654,
+            format="jd", scale="tcg",
+        ),
+        True, "delta compare >= 18",
+    )
+    joined(
+        TimeDelta(
+            7.3391881418723415, format="jd", scale="tai") + TimeDelta(-16.68005753747019,
+            format="jd", scale="tcg",
+        ),
+        -9.0, -0.34086938397303324, "tai", "jd", "sum 19",
+    )
+    joined(
+        TimeDelta(
+            7.3391881418723415, format="jd", scale="tai") - TimeDelta(-16.68005753747019,
+            format="jd", scale="tcg",
+        ),
+        24.0, 0.01924566771771613, "tai", "jd", "less 19",
+    )
+    delta(
+        -TimeDelta(7.3391881418723415, format="jd", scale="tai"), -7.0, -0.3391881418723415, "tai",
+        "jd", "negated 19",
+    )
+    delta(
+        TimeDelta(7.3391881418723415, format="jd", scale="tai") * -2.937428686846191, -22.0,
+        0.4416582139027901, "tai", "jd", "times 19",
+    )
+    delta(
+        -2.937428686846191 * TimeDelta(7.3391881418723415, format="jd", scale="tai"), -22.0,
+        0.4416582139027901, "tai", "jd", "times left 19",
+    )
+    delta(
+        TimeDelta(7.3391881418723415, format="jd", scale="tai") / -2.937428686846191, -2.0,
+        -0.49850768283745367, "tai", "jd", "over 19",
+    )
+    same(
+        TimeDelta(7.3391881418723415, format="jd", scale="tai").value, 7.3391881418723415,
+        "value 19",
+    )
+    same(TimeDelta(7.3391881418723415, format="jd", scale="tai").sec, 634105.8554577703, "sec 19")
+    same(TimeDelta(7.3391881418723415, format="jd", scale="tai").jd, 7.3391881418723415, "jd 19")
+    delta(
+        TimeDelta(7.3391881418723415, format="jd", scale="tai").tt, 7.0, 0.3391881418723415, "tt",
+        "jd", "tai to tt 19",
+    )
+    delta(
+        TimeDelta(7.3391881418723415, format="jd", scale="tai").tcg, 7.0, 0.33918814698723465,
+        "tcg", "jd", "tai to tcg 19",
+    )
+    truth(
+        TimeDelta(
+            7.3391881418723415, format="jd", scale="tai") < TimeDelta(-16.68005753747019,
+            format="jd", scale="tcg",
+        ),
+        False, "delta compare < 19",
+    )
+    truth(
+        TimeDelta(
+            7.3391881418723415, format="jd", scale="tai") == TimeDelta(-16.68005753747019,
+            format="jd", scale="tcg",
+        ),
+        False, "delta compare == 19",
+    )
+    truth(
+        TimeDelta(
+            7.3391881418723415, format="jd", scale="tai") >= TimeDelta(-16.68005753747019,
+            format="jd", scale="tcg",
+        ),
+        True, "delta compare >= 19",
+    )
+    joined(
+        TimeDelta(
+            -3461708.2066139854, format="sec", scale="tcb") + TimeDelta(28.428980769725968,
+            format="jd", scale=None,
+        ),
+        -12.0, 0.36291356354558146, "tcb", "sec", "sum 20",
+    )
+    joined(
+        TimeDelta(
+            -3461708.2066139854, format="sec", scale="tcb") - TimeDelta(28.428980769725968,
+            format="jd", scale=None,
+        ),
+        -68.0, -0.49504797590635363, "tcb", "sec", "less 20",
+    )
+    delta(
+        -TimeDelta(-3461708.2066139854, format="sec", scale="tcb"), 40.0, 0.06606720618038607,
+        "tcb", "sec", "negated 20",
+    )
+    delta(
+        TimeDelta(-3461708.2066139854, format="sec", scale="tcb") * 3.565954887475467, -143.0,
+        0.12621182420052446, "tcb", "sec", "times 20",
+    )
+    delta(
+        3.565954887475467 * TimeDelta(-3461708.2066139854, format="sec", scale="tcb"), -143.0,
+        0.12621182420052446, "tcb", "sec", "times left 20",
+    )
+    delta(
+        TimeDelta(-3461708.2066139854, format="sec", scale="tcb") / 3.565954887475467, -11.0,
+        -0.2357190347254589, "tcb", "sec", "over 20",
+    )
+    same(
+        TimeDelta(-3461708.2066139854, format="sec", scale="tcb").value, -3461708.2066139854,
+        "value 20",
+    )
+    same(
+        TimeDelta(-3461708.2066139854, format="sec", scale="tcb").sec, -3461708.2066139854,
+        "sec 20",
+    )
+    same(TimeDelta(-3461708.2066139854, format="sec", scale="tcb").jd, -40.066067206180385, "jd 20")
+    delta(
+        TimeDelta(-3461708.2066139854, format="sec", scale="tcb").tdb, -40.0, -0.06606658494809378,
+        "tdb", "sec", "tcb to tdb 20",
+    )
+    truth(
+        TimeDelta(
+            -3461708.2066139854, format="sec", scale="tcb") < TimeDelta(28.428980769725968,
+            format="jd", scale=None,
+        ),
+        True, "delta compare < 20",
+    )
+    truth(
+        TimeDelta(
+            -3461708.2066139854, format="sec", scale="tcb") == TimeDelta(28.428980769725968,
+            format="jd", scale=None,
+        ),
+        False, "delta compare == 20",
+    )
+    truth(
+        TimeDelta(
+            -3461708.2066139854, format="sec", scale="tcb") >= TimeDelta(28.428980769725968,
+            format="jd", scale=None,
+        ),
+        False, "delta compare >= 20",
+    )
+    joined(
+        TimeDelta(
+            -19.877695236754445, format="jd", scale="tcg") + TimeDelta(-8.553068788064422,
+            format="jd", scale="tcg",
+        ),
+        -28.0, -0.4307640248188669, "tcg", "jd", "sum 21",
+    )
+    joined(
+        TimeDelta(
+            -19.877695236754445, format="jd", scale="tcg") - TimeDelta(-8.553068788064422,
+            format="jd", scale="tcg",
+        ),
+        -11.0, -0.32462644869002233, "tcg", "jd", "less 21",
+    )
+    delta(
+        -TimeDelta(-19.877695236754445, format="jd", scale="tcg"), 20.0, -0.12230476324555539,
+        "tcg", "jd", "negated 21",
+    )
+    delta(
+        TimeDelta(-19.877695236754445, format="jd", scale="tcg") * -5.400687409168681, 107.0,
+        0.35321838843198716, "tcg", "jd", "times 21",
+    )
+    delta(
+        -5.400687409168681 * TimeDelta(-19.877695236754445, format="jd", scale="tcg"), 107.0,
+        0.35321838843198716, "tcg", "jd", "times left 21",
+    )
+    delta(
+        TimeDelta(-19.877695236754445, format="jd", scale="tcg") / -5.400687409168681, 4.0,
+        -0.31941385776034265, "tcg", "jd", "over 21",
+    )
+    same(
+        TimeDelta(-19.877695236754445, format="jd", scale="tcg").value, -19.877695236754445,
+        "value 21",
+    )
+    same(TimeDelta(-19.877695236754445, format="jd", scale="tcg").sec, -1717432.868455584, "sec 21")
+    same(TimeDelta(-19.877695236754445, format="jd", scale="tcg").jd, -19.877695236754445, "jd 21")
+    delta(
+        TimeDelta(-19.877695236754445, format="jd", scale="tcg").tai, -20.0, 0.12230477709889792,
+        "tai", "jd", "tcg to tai 21",
+    )
+    delta(
+        TimeDelta(-19.877695236754445, format="jd", scale="tcg").tt, -20.0, 0.12230477709889792,
+        "tt", "jd", "tcg to tt 21",
+    )
+    truth(
+        TimeDelta(
+            -19.877695236754445, format="jd", scale="tcg") < TimeDelta(-8.553068788064422,
+            format="jd", scale="tcg",
+        ),
+        True, "delta compare < 21",
+    )
+    truth(
+        TimeDelta(
+            -19.877695236754445, format="jd", scale="tcg") == TimeDelta(-8.553068788064422,
+            format="jd", scale="tcg",
+        ),
+        False, "delta compare == 21",
+    )
+    truth(
+        TimeDelta(
+            -19.877695236754445, format="jd", scale="tcg") >= TimeDelta(-8.553068788064422,
+            format="jd", scale="tcg",
+        ),
+        False, "delta compare >= 21",
+    )
+    joined(
+        TimeDelta(
+            2524680.9680736195, format="sec", scale="tdb") + TimeDelta(-4.0812686616569565,
+            format="jd", scale=None,
+        ),
+        25.0, 0.13957587623215847, "tdb", "sec", "sum 22",
+    )
+    joined(
+        TimeDelta(
+            2524680.9680736195, format="sec", scale="tdb") - TimeDelta(-4.0812686616569565,
+            format="jd", scale=None,
+        ),
+        33.0, 0.3021131995460714, "tdb", "sec", "less 22",
+    )
+    delta(
+        -TimeDelta(2524680.9680736195, format="sec", scale="tdb"), -29.0, -0.22084453788911493,
+        "tdb", "sec", "negated 22",
+    )
+    delta(
+        TimeDelta(2524680.9680736195, format="sec", scale="tdb") * 5.584207672711923, 163.0,
+        0.17526427160267438, "tdb", "sec", "times 22",
+    )
+    delta(
+        5.584207672711923 * TimeDelta(2524680.9680736195, format="sec", scale="tdb"), 163.0,
+        0.17526427160267438, "tdb", "sec", "times left 22",
+    )
+    delta(
+        TimeDelta(2524680.9680736195, format="sec", scale="tdb") / 5.584207672711923, 5.0,
+        0.23276465534783047, "tdb", "sec", "over 22",
+    )
+    same(
+        TimeDelta(2524680.9680736195, format="sec", scale="tdb").value, 2524680.9680736195,
+        "value 22",
+    )
+    same(TimeDelta(2524680.9680736195, format="sec", scale="tdb").sec, 2524680.9680736195, "sec 22")
+    same(TimeDelta(2524680.9680736195, format="sec", scale="tdb").jd, 29.220844537889114, "jd 22")
+    delta(
+        TimeDelta(2524680.9680736195, format="sec", scale="tdb").tcb, 29.0, 0.22084499096409288,
+        "tcb", "sec", "tdb to tcb 22",
+    )
+    truth(
+        TimeDelta(
+            2524680.9680736195, format="sec", scale="tdb") < TimeDelta(-4.0812686616569565,
+            format="jd", scale=None,
+        ),
+        False, "delta compare < 22",
+    )
+    truth(
+        TimeDelta(
+            2524680.9680736195, format="sec", scale="tdb") == TimeDelta(-4.0812686616569565,
+            format="jd", scale=None,
+        ),
+        False, "delta compare == 22",
+    )
+    truth(
+        TimeDelta(
+            2524680.9680736195, format="sec", scale="tdb") >= TimeDelta(-4.0812686616569565,
+            format="jd", scale=None,
+        ),
+        True, "delta compare >= 22",
+    )
+    joined(
+        TimeDelta(
+            -2.408159780342835, format="jd", scale="tt") + TimeDelta(2.3020955005914914,
+            format="jd", scale="tcg",
+        ),
+        -0.0, -0.10606428135574097, "tt", "jd", "sum 23",
+    )
+    joined(
+        TimeDelta(
+            -2.408159780342835, format="jd", scale="tt") - TimeDelta(2.3020955005914914,
+            format="jd", scale="tcg",
+        ),
+        -5.0, 0.2897447206700706, "tt", "jd", "less 23",
+    )
+    delta(
+        -TimeDelta(-2.408159780342835, format="jd", scale="tt"), 2.0, 0.4081597803428352, "tt",
+        "jd", "negated 23",
+    )
+    delta(
+        TimeDelta(-2.408159780342835, format="jd", scale="tt") * 5.062110208620643, -12.0,
+        -0.19037020806311142, "tt", "jd", "times 23",
+    )
+    delta(
+        5.062110208620643 * TimeDelta(-2.408159780342835, format="jd", scale="tt"), -12.0,
+        -0.19037020806311142, "tt", "jd", "times left 23",
+    )
+    delta(
+        TimeDelta(-2.408159780342835, format="jd", scale="tt") / 5.062110208620643, -0.0,
+        -0.47572251118551334, "tt", "jd", "over 23",
+    )
+    same(
+        TimeDelta(-2.408159780342835, format="jd", scale="tt").value, -2.408159780342835,
+        "value 23",
+    )
+    same(TimeDelta(-2.408159780342835, format="jd", scale="tt").sec, -208065.00502162095, "sec 23")
+    same(TimeDelta(-2.408159780342835, format="jd", scale="tt").jd, -2.408159780342835, "jd 23")
+    delta(
+        TimeDelta(-2.408159780342835, format="jd", scale="tt").tai, -2.0, -0.4081597803428352,
+        "tai", "jd", "tt to tai 23",
+    )
+    delta(
+        TimeDelta(-2.408159780342835, format="jd", scale="tt").tcg, -2.0, -0.4081597820211516,
+        "tcg", "jd", "tt to tcg 23",
+    )
+    truth(
+        TimeDelta(
+            -2.408159780342835, format="jd", scale="tt") < TimeDelta(2.3020955005914914,
+            format="jd", scale="tcg",
+        ),
+        True, "delta compare < 23",
+    )
+    truth(
+        TimeDelta(
+            -2.408159780342835, format="jd", scale="tt") == TimeDelta(2.3020955005914914,
+            format="jd", scale="tcg",
+        ),
+        False, "delta compare == 23",
+    )
+    truth(
+        TimeDelta(
+            -2.408159780342835, format="jd", scale="tt") >= TimeDelta(2.3020955005914914,
+            format="jd", scale="tcg",
+        ),
+        False, "delta compare >= 23",
+    )
+    joined(
+        TimeDelta(
+            998876.2096004495, format="sec", scale=None) + TimeDelta(-16.08894863356619,
+            format="jd", scale="tdb",
+        ),
+        -5.0, 0.47211860717975385, "tdb", "jd", "sum 24",
+    )
+    joined(
+        TimeDelta(
+            998876.2096004495, format="sec", scale=None) - TimeDelta(-16.08894863356619,
+            format="jd", scale="tdb",
+        ),
+        28.0, -0.34998412568786624, "tdb", "jd", "less 24",
+    )
+    delta(
+        -TimeDelta(998876.2096004495, format="sec", scale=None), -12.0, 0.4389327592540562, "None",
+        "sec", "negated 24",
+    )
+    delta(
+        TimeDelta(998876.2096004495, format="sec", scale=None) * 6.120480512090154, 71.0,
+        -0.24071325405056257, "None", "sec", "times 24",
+    )
+    delta(
+        6.120480512090154 * TimeDelta(998876.2096004495, format="sec", scale=None), 71.0,
+        -0.24071325405056257, "None", "sec", "times left 24",
+    )
+    delta(
+        TimeDelta(998876.2096004495, format="sec", scale=None) / 6.120480512090154, 2.0,
+        -0.11108503361645038, "None", "sec", "over 24",
+    )
+    same(
+        TimeDelta(998876.2096004495, format="sec", scale=None).value, 998876.2096004495, "value 24",
+    )
+    same(TimeDelta(998876.2096004495, format="sec", scale=None).sec, 998876.2096004495, "sec 24")
+    same(TimeDelta(998876.2096004495, format="sec", scale=None).jd, 11.561067240745944, "jd 24")
+    truth(
+        TimeDelta(
+            998876.2096004495, format="sec", scale=None) < TimeDelta(-16.08894863356619,
+            format="jd", scale="tdb",
+        ),
+        False, "delta compare < 24",
+    )
+    truth(
+        TimeDelta(
+            998876.2096004495, format="sec", scale=None) == TimeDelta(-16.08894863356619,
+            format="jd", scale="tdb",
+        ),
+        False, "delta compare == 24",
+    )
+    truth(
+        TimeDelta(
+            998876.2096004495, format="sec", scale=None) >= TimeDelta(-16.08894863356619,
+            format="jd", scale="tdb",
+        ),
+        True, "delta compare >= 24",
+    )
+    joined(
+        TimeDelta(
+            26.99196627494578, format="jd", scale="tai") + TimeDelta(-11.303206525750433,
+            format="jd", scale=None,
+        ),
+        16.0, -0.31124025080465145, "tai", "jd", "sum 25",
+    )
+    joined(
+        TimeDelta(
+            26.99196627494578, format="jd", scale="tai") - TimeDelta(-11.303206525750433,
+            format="jd", scale=None,
+        ),
+        38.0, 0.2951728006962142, "tai", "jd", "less 25",
+    )
+    delta(
+        -TimeDelta(26.99196627494578, format="jd", scale="tai"), -27.0, 0.008033725054218621, "tai",
+        "jd", "negated 25",
+    )
+    delta(
+        TimeDelta(26.99196627494578, format="jd", scale="tai") * 1.4532177785042002, 39.0,
+        0.2252052675370002, "tai", "jd", "times 25",
+    )
+    delta(
+        1.4532177785042002 * TimeDelta(26.99196627494578, format="jd", scale="tai"), 39.0,
+        0.2252052675370002, "tai", "jd", "times left 25",
+    )
+    delta(
+        TimeDelta(26.99196627494578, format="jd", scale="tai") / 1.4532177785042002, 19.0,
+        -0.4260693240839214, "tai", "jd", "over 25",
+    )
+    same(
+        TimeDelta(26.99196627494578, format="jd", scale="tai").value, 26.99196627494578, "value 25",
+    )
+    same(TimeDelta(26.99196627494578, format="jd", scale="tai").sec, 2332105.8861553157, "sec 25")
+    same(TimeDelta(26.99196627494578, format="jd", scale="tai").jd, 26.99196627494578, "jd 25")
+    delta(
+        TimeDelta(26.99196627494578, format="jd", scale="tai").tt, 27.0, -0.008033725054218621,
+        "tt", "jd", "tai to tt 25",
+    )
+    delta(
+        TimeDelta(26.99196627494578, format="jd", scale="tai").tcg, 27.0, -0.008033706242734182,
+        "tcg", "jd", "tai to tcg 25",
+    )
+    truth(
+        TimeDelta(
+            26.99196627494578, format="jd", scale="tai") < TimeDelta(-11.303206525750433,
+            format="jd", scale=None,
+        ),
+        False, "delta compare < 25",
+    )
+    truth(
+        TimeDelta(
+            26.99196627494578, format="jd", scale="tai") == TimeDelta(-11.303206525750433,
+            format="jd", scale=None,
+        ),
+        False, "delta compare == 25",
+    )
+    truth(
+        TimeDelta(
+            26.99196627494578, format="jd", scale="tai") >= TimeDelta(-11.303206525750433,
+            format="jd", scale=None,
+        ),
+        True, "delta compare >= 25",
+    )
+    joined(
+        TimeDelta(
+            -402865.95080182794, format="sec", scale="tcb") + TimeDelta(-17.458101812192197,
+            format="jd", scale="tdb",
+        ),
+        -22.0, -0.1209024393861593, "tcb", "sec", "sum 26",
+    )
+    joined(
+        TimeDelta(
+            -402865.95080182794, format="sec", scale="tcb") - TimeDelta(-17.458101812192197,
+            format="jd", scale="tdb",
+        ),
+        13.0, -0.2046982736191172, "tcb", "sec", "less 26",
+    )
+    delta(
+        -TimeDelta(-402865.95080182794, format="sec", scale="tcb"), 5.0, -0.33719964349736176,
+        "tcb", "sec", "negated 26",
+    )
+    delta(
+        TimeDelta(-402865.95080182794, format="sec", scale="tcb") * -2.344230945446048, 11.0,
+        -0.06931911184964996, "tcb", "sec", "times 26",
+    )
+    delta(
+        -2.344230945446048 * TimeDelta(-402865.95080182794, format="sec", scale="tcb"), 11.0,
+        -0.06931911184964996, "tcb", "sec", "times left 26",
+    )
+    delta(
+        TimeDelta(-402865.95080182794, format="sec", scale="tcb") / -2.344230945446048, 2.0,
+        -0.010946675044670276, "tcb", "sec", "over 26",
+    )
+    same(
+        TimeDelta(-402865.95080182794, format="sec", scale="tcb").value, -402865.95080182794,
+        "value 26",
+    )
+    same(
+        TimeDelta(-402865.95080182794, format="sec", scale="tcb").sec, -402865.95080182794,
+        "sec 26",
+    )
+    same(TimeDelta(-402865.95080182794, format="sec", scale="tcb").jd, -4.662800356502638, "jd 26")
+    delta(
+        TimeDelta(-402865.95080182794, format="sec", scale="tcb").tdb, -5.0, 0.337199715795003,
+        "tdb", "sec", "tcb to tdb 26",
+    )
+    truth(
+        TimeDelta(
+            -402865.95080182794, format="sec", scale="tcb") < TimeDelta(-17.458101812192197,
+            format="jd", scale="tdb",
+        ),
+        False, "delta compare < 26",
+    )
+    truth(
+        TimeDelta(
+            -402865.95080182794, format="sec", scale="tcb") == TimeDelta(-17.458101812192197,
+            format="jd", scale="tdb",
+        ),
+        False, "delta compare == 26",
+    )
+    truth(
+        TimeDelta(
+            -402865.95080182794, format="sec", scale="tcb") >= TimeDelta(-17.458101812192197,
+            format="jd", scale="tdb",
+        ),
+        True, "delta compare >= 26",
+    )
+    joined(
+        TimeDelta(
+            49.37811929108143, format="jd", scale="tcg") + TimeDelta(-12.828954387317062,
+            format="jd", scale=None,
+        ),
+        37.0, -0.4508350962356289, "tcg", "jd", "sum 27",
+    )
+    joined(
+        TimeDelta(
+            49.37811929108143, format="jd", scale="tcg") - TimeDelta(-12.828954387317062,
+            format="jd", scale=None,
+        ),
+        62.0, 0.2070736783984941, "tcg", "jd", "less 27",
+    )
+    delta(
+        -TimeDelta(49.37811929108143, format="jd", scale="tcg"), -49.0, -0.3781192910814326, "tcg",
+        "jd", "negated 27",
+    )
+    delta(
+        TimeDelta(49.37811929108143, format="jd", scale="tcg") * 9.567866691103916, 472.0,
+        0.4432628344937419, "tcg", "jd", "times 27",
+    )
+    delta(
+        9.567866691103916 * TimeDelta(49.37811929108143, format="jd", scale="tcg"), 472.0,
+        0.4432628344937419, "tcg", "jd", "times left 27",
+    )
+    delta(
+        TimeDelta(49.37811929108143, format="jd", scale="tcg") / 9.567866691103916, 5.0,
+        0.16082851958970096, "tcg", "jd", "over 27",
+    )
+    same(
+        TimeDelta(49.37811929108143, format="jd", scale="tcg").value, 49.37811929108143, "value 27",
+    )
+    same(TimeDelta(49.37811929108143, format="jd", scale="tcg").sec, 4266269.506749435, "sec 27")
+    same(TimeDelta(49.37811929108143, format="jd", scale="tcg").jd, 49.37811929108143, "jd 27")
+    delta(
+        TimeDelta(49.37811929108143, format="jd", scale="tcg").tai, 49.0, 0.37811925666838864,
+        "tai", "jd", "tcg to tai 27",
+    )
+    delta(
+        TimeDelta(49.37811929108143, format="jd", scale="tcg").tt, 49.0, 0.37811925666838864, "tt",
+        "jd", "tcg to tt 27",
+    )
+    truth(
+        TimeDelta(
+            49.37811929108143, format="jd", scale="tcg") < TimeDelta(-12.828954387317062,
+            format="jd", scale=None,
+        ),
+        False, "delta compare < 27",
+    )
+    truth(
+        TimeDelta(
+            49.37811929108143, format="jd", scale="tcg") == TimeDelta(-12.828954387317062,
+            format="jd", scale=None,
+        ),
+        False, "delta compare == 27",
+    )
+    truth(
+        TimeDelta(
+            49.37811929108143, format="jd", scale="tcg") >= TimeDelta(-12.828954387317062,
+            format="jd", scale=None,
+        ),
+        True, "delta compare >= 27",
+    )
+    joined(
+        TimeDelta(
+            -1387935.155384814, format="sec", scale="tdb") + TimeDelta(16.098620252624414,
+            format="jd", scale="tdb",
+        ),
+        0.0, 0.034555954189068136, "tdb", "sec", "sum 28",
+    )
+    joined(
+        TimeDelta(
+            -1387935.155384814, format="sec", scale="tdb") - TimeDelta(16.098620252624414,
+            format="jd", scale="tdb",
+        ),
+        -32.0, -0.16268455105976026, "tdb", "sec", "less 28",
+    )
+    delta(
+        -TimeDelta(-1387935.155384814, format="sec", scale="tdb"), 16.0, 0.06406429843534607, "tdb",
+        "sec", "negated 28",
+    )
+    delta(
+        TimeDelta(-1387935.155384814, format="sec", scale="tdb") * 0.9261004550150371, -15.0,
+        0.12306274382821283, "tdb", "sec", "times 28",
+    )
+    delta(
+        0.9261004550150371 * TimeDelta(-1387935.155384814, format="sec", scale="tdb"), -15.0,
+        0.12306274382821283, "tdb", "sec", "times left 28",
+    )
+    delta(
+        TimeDelta(-1387935.155384814, format="sec", scale="tdb") / 0.9261004550150371, -17.0,
+        -0.34591988530500534, "tdb", "sec", "over 28",
+    )
+    same(
+        TimeDelta(-1387935.155384814, format="sec", scale="tdb").value, -1387935.155384814,
+        "value 28",
+    )
+    same(TimeDelta(-1387935.155384814, format="sec", scale="tdb").sec, -1387935.155384814, "sec 28")
+    same(TimeDelta(-1387935.155384814, format="sec", scale="tdb").jd, -16.064064298435348, "jd 28")
+    delta(
+        TimeDelta(-1387935.155384814, format="sec", scale="tdb").tcb, -16.0, -0.06406454751184243,
+        "tcb", "sec", "tdb to tcb 28",
+    )
+    truth(
+        TimeDelta(
+            -1387935.155384814, format="sec", scale="tdb") < TimeDelta(16.098620252624414,
+            format="jd", scale="tdb",
+        ),
+        True, "delta compare < 28",
+    )
+    truth(
+        TimeDelta(
+            -1387935.155384814, format="sec", scale="tdb") == TimeDelta(16.098620252624414,
+            format="jd", scale="tdb",
+        ),
+        False, "delta compare == 28",
+    )
+    truth(
+        TimeDelta(
+            -1387935.155384814, format="sec", scale="tdb") >= TimeDelta(16.098620252624414,
+            format="jd", scale="tdb",
+        ),
+        False, "delta compare >= 28",
+    )
+    joined(
+        TimeDelta(
+            13.333729438123939, format="jd", scale="tt") + TimeDelta(27.790638952465457,
+            format="jd", scale=None,
+        ),
+        41.0, 0.12436839058939597, "tt", "jd", "sum 29",
+    )
+    joined(
+        TimeDelta(
+            13.333729438123939, format="jd", scale="tt") - TimeDelta(27.790638952465457,
+            format="jd", scale=None,
+        ),
+        -14.0, -0.4569095143415183, "tt", "jd", "less 29",
+    )
+    delta(
+        -TimeDelta(13.333729438123939, format="jd", scale="tt"), -13.0, -0.33372943812393885, "tt",
+        "jd", "negated 29",
+    )
+    delta(
+        TimeDelta(13.333729438123939, format="jd", scale="tt") * -2.5289895858839166, -34.0,
+        0.2791371099907513, "tt", "jd", "times 29",
+    )
+    delta(
+        -2.5289895858839166 * TimeDelta(13.333729438123939, format="jd", scale="tt"), -34.0,
+        0.2791371099907513, "tt", "jd", "times left 29",
+    )
+    delta(
+        TimeDelta(13.333729438123939, format="jd", scale="tt") / -2.5289895858839166, -5.0,
+        -0.272354426664678, "tt", "jd", "over 29",
+    )
+    same(
+        TimeDelta(13.333729438123939, format="jd", scale="tt").value, 13.333729438123939,
+        "value 29",
+    )
+    same(TimeDelta(13.333729438123939, format="jd", scale="tt").sec, 1152034.2234539082, "sec 29")
+    same(TimeDelta(13.333729438123939, format="jd", scale="tt").jd, 13.333729438123939, "jd 29")
+    delta(
+        TimeDelta(13.333729438123939, format="jd", scale="tt").tai, 13.0, 0.33372943812393885,
+        "tai", "jd", "tt to tai 29",
+    )
+    delta(
+        TimeDelta(13.333729438123939, format="jd", scale="tt").tcg, 13.0, 0.33372944741660177,
+        "tcg", "jd", "tt to tcg 29",
+    )
+    truth(
+        TimeDelta(
+            13.333729438123939, format="jd", scale="tt") < TimeDelta(27.790638952465457,
+            format="jd", scale=None,
+        ),
+        True, "delta compare < 29",
+    )
+    truth(
+        TimeDelta(
+            13.333729438123939, format="jd", scale="tt") == TimeDelta(27.790638952465457,
+            format="jd", scale=None,
+        ),
+        False, "delta compare == 29",
+    )
+    truth(
+        TimeDelta(
+            13.333729438123939, format="jd", scale="tt") >= TimeDelta(27.790638952465457,
+            format="jd", scale=None,
+        ),
+        False, "delta compare >= 29",
+    )
+    text_refused(
+        "2020-01-01", None, "xyz", 3,
+        "Scale 'xyz' is not in the allowed scales ['local', 'tai', 'tcb', 'tcg', 'tdb', 'tt', 'ut1', 'utc']",
+    )
+    text_refused(
+        "2020-01-01", "abc", "utc", 3,
+        "Format 'abc' is not one of the allowed formats ['iso', 'isot', 'jd', 'mjd']",
+    )
+    text_refused(
+        "2020-01-01", None, "utc", 12, "precision attribute must be an int between 0 and 9",
+    )
+    text_refused(
+        "2020-01-01T00:00", "iso", "utc", 3,
+        "Input values did not match the format class iso:\nValueError: Time 2020-01-01T00:00 does not match iso format",
+    )
+    text_refused(
+        "2020-13-01", "iso", "utc", 3,
+        "Input values did not match the format class iso:\nErfaError: ERFA function \"dtf2d\" yielded 1 of \"bad month\"",
+    )
+    text_refused(
+        "2020-01-01 25:00:00", "iso", "utc", 3,
+        "Input values did not match the format class iso:\nErfaError: ERFA function \"dtf2d\" yielded 1 of \"bad hour\"",
+    )
+    number_refused(
+        1.0, "iso", "utc",
+        "Input values did not match the format class iso:\nTypeError: Input values for iso class must be strings",
+    )
+    delta_refused(1.0, "mjd", None, "Format 'mjd' is not one of the allowed formats ['jd', 'sec']")
+    delta_refused(
+        1.0, "jd", "utc",
+        "Scale 'utc' is not in the allowed scales ['local', 'tai', 'tcb', 'tcg', 'tdb', 'tt', 'ut1']",
+    )
+    sum_refused(
+        TimeDelta(1.0, format="jd", scale="tt"), TimeDelta(1.0, format="jd", scale="tdb"),
+        "Cannot add TimeDelta instances with scales 'tt' and 'tdb'",
+    )
+    print("done")

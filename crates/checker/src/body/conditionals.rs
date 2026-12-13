@@ -91,7 +91,7 @@ impl<'db> Body<'db> {
         }
         match self.tree.kind(node) {
             SyntaxKind::Name => true,
-            SyntaxKind::Attribute => !self.is_path_part(node),
+            SyntaxKind::Attribute => !self.is_path_part(node) && !self.is_property_read(node),
             SyntaxKind::Subscript => {
                 let new_slice = self.is_view(node)
                     && self.typed.expressions.get(&Key(node)).is_some_and(|ty| {
@@ -126,7 +126,7 @@ impl<'db> Body<'db> {
         let other = self
             .tree
             .child(node, Role::Else)
-            .map(|other| self.expression(other, value));
+            .map(|other| self.expression(other, expected.or(value)));
         self.state.narrowed = entry;
         let Some(value) = value else {
             return self.lowerer.unknown();
@@ -147,9 +147,8 @@ impl<'db> Body<'db> {
             return expected;
         }
         let message = format!(
-            "both branches must have one type, found `{}` and `{}`",
-            self.show(value),
-            self.show(other)
+            "both branches must have one type, found {}",
+            self.found_pair(value, other)
         );
         let reason = self.function_note(value, other);
         self.lowerer

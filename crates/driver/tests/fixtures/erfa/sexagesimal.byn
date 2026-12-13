@@ -1,0 +1,52 @@
+"""ERFA's tests of `a2af`, `a2tf`, `af2a`, `tf2a`, `tf2d` (roadmap 3.31.2), for `erfa`.
+
+Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
+expected values and tolerances, translated by `generate_tranche_two.py`. A check that fails
+prints a line, as `t_erfa_c.c` does; `main` prints `done` at the end.
+"""
+
+from erfa import ErfaError, a2af, a2tf, af2a, tf2a, tf2d
+
+from check import viv, vvd, vvs
+
+
+def t_a2af() -> Raises[None, ErfaError]:
+    s, idmsf = a2af(4, 2.345)
+    vvs(s, "+", "eraA2af", "s")
+    viv(idmsf[0], 134, "eraA2af", "0")
+    viv(idmsf[1], 21, "eraA2af", "1")
+    viv(idmsf[2], 30, "eraA2af", "2")
+    viv(idmsf[3], 9706, "eraA2af", "3")
+
+
+def t_a2tf() -> Raises[None, ErfaError]:
+    s, ihmsf = a2tf(4, -3.01234)
+    vvs(s, "-", "eraA2tf", "s")
+    viv(ihmsf[0], 11, "eraA2tf", "0")
+    viv(ihmsf[1], 30, "eraA2tf", "1")
+    viv(ihmsf[2], 22, "eraA2tf", "2")
+    viv(ihmsf[3], 6484, "eraA2tf", "3")
+
+
+def t_af2a() -> Raises[None, ErfaError]:
+    a = af2a("-", 45, 13, 27.2)
+    vvd(a, -0.7893115794313644842, 1e-12, "eraAf2a", "a")
+
+
+def t_tf2a() -> Raises[None, ErfaError]:
+    a = tf2a("+", 4, 58, 20.2)
+    vvd(a, 1.301739278189537429, 1e-12, "eraTf2a", "a")
+
+
+def t_tf2d() -> Raises[None, ErfaError]:
+    d = tf2d(" ", 23, 55, 10.9)
+    vvd(d, 0.9966539351851851852, 1e-12, "eraTf2d", "d")
+
+
+def main() -> Raises[None, ErfaError]:
+    t_a2af()
+    t_a2tf()
+    t_af2a()
+    t_tf2a()
+    t_tf2d()
+    print("done")

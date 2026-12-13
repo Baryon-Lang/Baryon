@@ -18,10 +18,11 @@
 use super::Body;
 use super::calls::Arguments;
 use super::relations;
+use crate::embed::{self, Own};
 use crate::outline::{Kind, outline};
 use database::File;
 use syntax::NodeId;
-use types::{Callee, Declaration, Item, Key, Parameter, Signature, Type, TypeKind};
+use types::{Callee, Declaration, Item, Key, Nominal, Parameter, Signature, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// The call `node` of the struct `name` of `file`, written `callee`, which calls its
@@ -137,6 +138,81 @@ impl<'db> Body<'db> {
         match outline(self.db, file).get(name).map(|entry| &entry.kind) {
             Some(Kind::Class(class)) => class.type_parameters.clone(),
             _ => Vec::new(),
+        }
+    }
+
+    /// [`initialized`](Self::initialized) for the `__init__` of `name` of `file` that the
+    /// call `node` picks, `first` when the class defines one (decision 0086).
+    pub(super) fn overloaded_initialized(
+        &mut self,
+        node: NodeId,
+        callee: &str,
+        class: (File, NodeId),
+        first: Item<'db>,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        match self.chosen_initializer(node, (callee, None), class, first, arguments) {
+            Ok(initializer) => self.initialized(node, callee, class, initializer, arguments),
+            Err(error) => error,
+        }
+    }
+
+    /// The `__init__` the call `node` of the class `name` of `file`, written `callee`, runs:
+    /// `first` when the class defines one, and otherwise the overload its arguments pick
+    /// (decision 0086). `built` is the struct with its type arguments when they are written,
+    /// `Grid[f64](...)`, and `None` when the call finds them. `Err` holds the type to give the
+    /// call after an error.
+    pub(super) fn chosen_initializer(
+        &mut self,
+        node: NodeId,
+        (callee, built): (&str, Option<Type<'db>>),
+        (file, name): (File, NodeId),
+        first: Item<'db>,
+        arguments: &Arguments,
+    ) -> Result<Item<'db>, Type<'db>> {
+        let nominal = match built.map(|built| built.kind(self.db)) {
+            Some(TypeKind::Struct(nominal)) => nominal.clone(),
+            _ => Nominal {
+                file,
+                name,
+                arguments: Vec::new(),
+            },
+        };
+        let overloads = embed::own_methods(self.db, self.lowerer.package, &nominal, "__init__");
+        if overloads.len() < 2 {
+            return Ok(first);
+        }
+        let parameters = self.class_type_parameters(file, name);
+        let candidates: Vec<(Item<'db>, Signature<'db>)> = overloads
+            .into_iter()
+            .filter_map(|own| {
+                let Own::Method { item, .. } = own else {
+                    return None;
+                };
+                let Declaration::Function(signature) = &self.db.declaration(item).declaration
+                else {
+                    return None;
+                };
+                let signature = if nominal.arguments.is_empty() {
+                    signature.clone()
+                } else {
+                    relations::substitute_signature(
+                        self.db,
+                        signature,
+                        file,
+                        &parameters,
+                        &nominal.arguments,
+                    )
+                };
+                Some((item, signature))
+            })
+            .collect();
+        match self.choose_method(node, callee, &candidates, 0, arguments) {
+            Ok((item, _)) => Ok(item),
+            Err(error) => {
+                self.untyped(arguments);
+                Err(error)
+            }
         }
     }
 }

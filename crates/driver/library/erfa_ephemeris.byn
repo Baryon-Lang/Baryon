@@ -1,0 +1,279 @@
+"""ERFA's built-in Sun, Earth and Moon ephemerides (roadmap 3.31.1): `epv00`, the Earth's
+position and velocity, heliocentric and barycentric, and `moon98`, the Moon's geocentric
+position and velocity, the ephemerides AstroPy's `"builtin"` setting uses.
+
+`epv00` sums the harmonic series in `erfa_epv_earth_x`, `_y`, `_z` and `erfa_epv_sun`, fitted
+to JPL's DE405: its errors against DE405 are under 4.6 km in position and 1.4 mm/s in velocity
+from 1900 to 2100, and about 7 km and 1.6 mm/s over 1000 to 3000 years. Past ±100 years of
+J2000.0 `pyerfa` warns that the date is outside 1900 to 2100; the result is returned as usual.
+`moon98` is Meeus's (1998) series from Chapront's ELP-2000/82, good to about 10 arcseconds in
+longitude and 4 in latitude, and 15 km in distance. Positions are in au and velocities in au a
+day, in the BCRS or GCRS.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+
+Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+The full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, fmod, sin
+
+from erfa_common import DAU, DD2R, DJ00, DJC, DJY, PV, Vec3, numbers
+from erfa_epv_earth_x import e0x, e1x, e2x
+from erfa_epv_earth_y import e0y, e1y, e2y
+from erfa_epv_earth_z import e0z, e1z, e2z
+from erfa_epv_sun import s0x, s0y, s0z, s1x, s1y, s1z, s2x, s2y, s2z
+from erfa_precession import pfw06
+from erfa_vector import ir, rx, rxpv, rz, s2pv
+
+
+def _series(
+    coefficients: Array[f64, 1], t: f64, power: int, sums: tuple[f64, f64]
+) -> tuple[f64, f64]:
+    """`sums`, a coordinate and its rate in `t` so far, with one array of `epv00`'s terms added,
+    first to last, as ERFA adds them: a triple (a, b, c) is a cos(b + c t) times t to `power`."""
+    xyz, xyzd = sums
+    t2 = t * t
+    j = 0
+    while j < len(coefficients):
+        a = coefficients[j]
+        b = coefficients[j + 1]
+        c = coefficients[j + 2]
+        if power == 0:
+            p = b + c * t
+            xyz += a * cos(p)
+            xyzd -= a * c * sin(p)
+        else:
+            ct = c * t
+            p = b + ct
+            cp = cos(p)
+            if power == 1:
+                xyz += a * t * cp
+                xyzd += a * (cp - ct * sin(p))
+            else:
+                xyz += a * t2 * cp
+                xyzd += a * t * (2.0 * cp - ct * sin(p))
+        j += 3
+    return (xyz, xyzd)
+
+
+def _three(
+    t: f64, first: Array[f64, 1], second: Array[f64, 1], third: Array[f64, 1],
+    sums: tuple[f64, f64],
+) -> tuple[f64, f64]:
+    """`sums` with the T⁰, T¹ and T² arrays of one coordinate added in turn."""
+    return _series(third, t, 2, _series(second, t, 1, _series(first, t, 0, sums)))
+
+
+def _rotated(x: f64, y: f64, z: f64) -> Vec3:
+    """The ecliptic vector (x, y, z) in the BCRS: ERFA's rotation by the obliquity and a small
+    offset in right ascension, fitted to DE405."""
+    am12 = 0.000000211284
+    am13 = -0.000000091603
+    am21 = -0.000000230286
+    am22 = 0.917482137087
+    am23 = -0.397776982902
+    am32 = 0.397776982902
+    am33 = 0.917482137087
+    return Vec3(x + am12 * y + am13 * z, am21 * x + am22 * y + am23 * z, am32 * y + am33 * z)
+
+
+def epv00(date1: f64, date2: f64) -> tuple[PV, PV]:
+    """The Earth's heliocentric and barycentric position and velocity, as `eraEpv00`: `(pvh,
+    pvb)`, in au and au a day, in the BCRS, at the TDB date `date1 + date2` (TT serves as
+    well).
+
+    ```python
+    from erfa import epv00
+
+    pvh, pvb = epv00(2400000.5, 53411.52501161)
+    print(pvh[0, 0])  # −0.7757238809297706813, au
+    ```
+    """
+    t = ((date1 - DJ00) + date2) / DJY
+    x = _three(t, e0x(), e1x(), e2x(), (0.0, 0.0))
+    y = _three(t, e0y(), e1y(), e2y(), (0.0, 0.0))
+    z = _three(t, e0z(), e1z(), e2z(), (0.0, 0.0))
+    ph = _rotated(x[0], y[0], z[0])
+    vh = _rotated(x[1] / DJY, y[1] / DJY, z[1] / DJY)
+    bx = _three(t, s0x(), s1x(), s2x(), x)
+    by = _three(t, s0y(), s1y(), s2y(), y)
+    bz = _three(t, s0z(), s1z(), s2z(), z)
+    pb = _rotated(bx[0], by[0], bz[0])
+    vb = _rotated(bx[1] / DJY, by[1] / DJY, bz[1] / DJY)
+    return (
+        PV((ph[0], ph[1], ph[2]), (vh[0], vh[1], vh[2])),
+        PV((pb[0], pb[1], pb[2]), (vb[0], vb[1], vb[2])),
+    )
+
+
+def _longitude_terms() -> Array[f64, 1]:
+    """`eraMoon98`'s 60 terms for longitude and distance, six numbers a term: the multiples of
+    D, M, M' and F, the coefficient of the longitude's sine in degrees and of the distance's
+    cosine in metres."""
+    return numbers(
+        """\
+0 0 1 0 6.288774 -20905355.0 2 0 -1 0 1.274027 -3699111.0 2 0 0 0 0.658314 -2955968.0 0 0 2
+0 0.213618 -569925.0 0 1 0 0 -0.185116 48888.0 0 0 0 2 -0.114332 -3149.0 2 0 -2 0 0.058793
+246158.0 2 -1 -1 0 0.057066 -152138.0 2 0 1 0 0.053322 -170733.0 2 -1 0 0 0.045758 -204586.0
+0 1 -1 0 -0.040923 -129620.0 1 0 0 0 -0.034720 108743.0 0 1 1 0 -0.030383 104755.0 2 0 0 -2
+0.015327 10321.0 0 0 1 2 -0.012528 0.0 0 0 1 -2 0.010980 79661.0 4 0 -1 0 0.010675 -34782.0
+0 0 3 0 0.010034 -23210.0 4 0 -2 0 0.008548 -21636.0 2 1 -1 0 -0.007888 24208.0 2 1 0 0
+-0.006766 30824.0 1 0 -1 0 -0.005163 -8379.0 1 1 0 0 0.004987 -16675.0 2 -1 1 0 0.004036
+-12831.0 2 0 2 0 0.003994 -10445.0 4 0 0 0 0.003861 -11650.0 2 0 -3 0 0.003665 14403.0 0 1
+-2 0 -0.002689 -7003.0 2 0 -1 2 -0.002602 0.0 2 -1 -2 0 0.002390 10056.0 1 0 1 0 -0.002348
+6322.0 2 -2 0 0 0.002236 -9884.0 0 1 2 0 -0.002120 5751.0 0 2 0 0 -0.002069 0.0 2 -2 -1 0
+0.002048 -4950.0 2 0 1 -2 -0.001773 4130.0 2 0 0 2 -0.001595 0.0 4 -1 -1 0 0.001215 -3958.0
+0 0 2 2 -0.001110 0.0 3 0 -1 0 -0.000892 3258.0 2 1 1 0 -0.000810 2616.0 4 -1 -2 0 0.000759
+-1897.0 0 2 -1 0 -0.000713 -2117.0 2 2 -1 0 -0.000700 2354.0 2 1 -2 0 0.000691 0.0 2 -1 0 -2
+0.000596 0.0 4 0 1 0 0.000549 -1423.0 0 0 4 0 0.000537 -1117.0 4 -1 0 0 0.000520 -1571.0 1 0
+-2 0 -0.000487 -1739.0 2 1 0 -2 -0.000399 0.0 0 0 2 -2 -0.000381 -4421.0 1 1 1 0 0.000351
+0.0 3 0 -2 0 -0.000340 0.0 4 0 -3 0 0.000330 0.0 2 -1 2 0 0.000327 0.0 0 2 1 0 -0.000323
+1165.0 1 1 -1 0 0.000299 0.0 2 0 3 0 0.000294 0.0 2 0 -1 -2 0.000000 8752.0
+""",
+        360,
+    )
+
+
+def _latitude_terms() -> Array[f64, 1]:
+    """`eraMoon98`'s 60 terms for latitude, five numbers a term: the multiples of D, M, M' and
+    F, and the coefficient of the latitude's sine in degrees."""
+    return numbers(
+        """\
+0 0 0 1 5.128122 0 0 1 1 0.280602 0 0 1 -1 0.277693 2 0 0 -1 0.173237 2 0 -1 1 0.055413 2 0
+-1 -1 0.046271 2 0 0 1 0.032573 0 0 2 1 0.017198 2 0 1 -1 0.009266 0 0 2 -1 0.008822 2 -1 0
+-1 0.008216 2 0 -2 -1 0.004324 2 0 1 1 0.004200 2 1 0 -1 -0.003359 2 -1 -1 1 0.002463 2 -1 0
+1 0.002211 2 -1 -1 -1 0.002065 0 1 -1 -1 -0.001870 4 0 -1 -1 0.001828 0 1 0 1 -0.001794 0 0
+0 3 -0.001749 0 1 -1 1 -0.001565 1 0 0 1 -0.001491 0 1 1 1 -0.001475 0 1 1 -1 -0.001410 0 1
+0 -1 -0.001344 1 0 0 -1 -0.001335 0 0 3 1 0.001107 4 0 0 -1 0.001021 4 0 -1 1 0.000833 0 0 1
+-3 0.000777 4 0 -2 1 0.000671 2 0 0 -3 0.000607 2 0 2 -1 0.000596 2 -1 1 -1 0.000491 2 0 -2
+1 -0.000451 0 0 3 -1 0.000439 2 0 2 1 0.000422 2 0 -3 -1 0.000421 2 1 -1 1 -0.000366 2 1 0 1
+-0.000351 4 0 0 1 0.000331 2 -1 1 1 0.000315 2 -2 0 -1 0.000302 0 0 1 3 -0.000283 2 1 1 -1
+-0.000229 1 1 0 -1 0.000223 1 1 0 1 0.000223 0 1 -2 -1 -0.000220 2 1 -1 -1 -0.000220 1 0 1 1
+-0.000185 2 -1 -2 -1 0.000181 0 1 2 1 -0.000177 4 0 -2 -1 0.000176 4 -1 -1 -1 0.000166 1 0 1
+-1 -0.000164 4 0 1 -1 0.000132 1 0 -1 -1 -0.000119 4 -1 0 -1 0.000115 2 -2 0 1 0.000107
+""",
+        300,
+    )
+
+
+def _argument(
+    c0: f64, c1: f64, c2: f64, c3: f64, c4: f64, t: f64
+) -> tuple[f64, f64]:
+    """A fundamental argument of `moon98` and its rate, in radians and radians a Julian century,
+    from its polynomial in degrees, nested as ERFA nests it."""
+    value = DD2R * fmod(c0 + (c1 + (c2 + (c3 + c4 * t) * t) * t) * t, 360.0)
+    rate = DD2R * (c1 + (c2 * 2.0 + (c3 * 3.0 + c4 * 4.0 * t) * t) * t)
+    return (value, rate)
+
+
+def _eccentricity_factor(multiple: f64, e: f64, de: f64, esq: f64, desq: f64) -> tuple[f64, f64]:
+    """The factor E^|M| a term carries for the Earth's eccentricity, and its rate."""
+    size = multiple if multiple >= 0.0 else -multiple
+    if size == 1.0:
+        return (e, de)
+    if size == 2.0:
+        return (esq, desq)
+    return (1.0, 0.0)
+
+
+def moon98(date1: f64, date2: f64) -> PV:
+    """The Moon's geocentric position and velocity, as `eraMoon98`, in au and au a day, in the
+    GCRS, at the TT date `date1 + date2`, from Meeus's series for its mean ecliptic and equinox
+    of date, rotated by IAU 2006 precession.
+
+    ```python
+    from erfa import moon98
+
+    pv = moon98(2400000.5, 43999.9)
+    print(pv[0, 0])  # −0.2601295959971044180e−2, au
+    ```
+    """
+    t = ((date1 - DJ00) + date2) / DJC
+    elp, delp = _argument(218.31665436, 481267.88123421, -0.0015786, 1.0 / 538841.0,
+                          -1.0 / 65194000.0, t)
+    d, dd = _argument(297.8501921, 445267.1114034, -0.0018819, 1.0 / 545868.0,
+                      1.0 / 113065000.0, t)
+    em, dem = _argument(357.5291092, 35999.0502909, -0.0001536, 1.0 / 24490000.0, 0.0, t)
+    emp, demp = _argument(134.9633964, 477198.8675055, 0.0087414, 1.0 / 69699.0,
+                          -1.0 / 14712000.0, t)
+    f, df = _argument(93.2720950, 483202.0175233, -0.0036539, 1.0 / 3526000.0,
+                      1.0 / 863310000.0, t)
+    al1 = 0.003958
+    al2 = 0.001962
+    al3 = 0.000318
+    a1 = DD2R * (119.75 + 131.849 * t)
+    da1 = DD2R * al1
+    a2 = DD2R * (53.09 + 479264.290 * t)
+    da2 = DD2R * 479264.290
+    a3 = DD2R * (313.45 + 481266.484 * t)
+    da3 = DD2R * 481266.484
+    e = 1.0 + (-0.002516 + -0.0000074 * t) * t
+    de = -0.002516 + 2.0 * -0.0000074 * t
+    esq = e * e
+    desq = 2.0 * e * de
+    elpmf = elp - f
+    delpmf = delp - df
+    vel = al1 * sin(a1) + al2 * sin(elpmf) + al3 * sin(a2)
+    vdel = al1 * cos(a1) * da1 + al2 * cos(elpmf) * delpmf + al3 * cos(a2) * da2
+    vr = 0.0
+    vdr = 0.0
+    a1mf = a1 - f
+    da1mf = da1 - df
+    a1pf = a1 + f
+    da1pf = da1 + df
+    dlpmp = elp - emp
+    slpmp = elp + emp
+    vb = (
+        -0.002235 * sin(elp) + 0.000382 * sin(a3) + 0.000175 * sin(a1mf) + 0.000175 * sin(a1pf)
+        + 0.000127 * sin(dlpmp) + -0.000115 * sin(slpmp)
+    )
+    vdb = (
+        -0.002235 * cos(elp) * delp + 0.000382 * cos(a3) * da3 + 0.000175 * cos(a1mf) * da1mf
+        + 0.000175 * cos(a1pf) * da1pf + 0.000127 * cos(dlpmp) * (delp - demp)
+        + -0.000115 * cos(slpmp) * (delp + demp)
+    )
+    terms = _longitude_terms()
+    n = 59
+    while n >= 0:
+        k = 6 * n
+        en, den = _eccentricity_factor(terms[k + 1], e, de, esq, desq)
+        arg = terms[k] * d + terms[k + 1] * em + terms[k + 2] * emp + terms[k + 3] * f
+        darg = terms[k] * dd + terms[k + 1] * dem + terms[k + 2] * demp + terms[k + 3] * df
+        farg = sin(arg)
+        v = farg * en
+        dv = cos(arg) * darg * en + farg * den
+        vel += terms[k + 4] * v
+        vdel += terms[k + 4] * dv
+        farg = cos(arg)
+        v = farg * en
+        dv = -sin(arg) * darg * en + farg * den
+        vr += terms[k + 5] * v
+        vdr += terms[k + 5] * dv
+        n -= 1
+    el = elp + DD2R * vel
+    dl = (delp + DD2R * vdel) / DJC
+    r = (vr + 385000560.0) / DAU
+    dr = vdr / DAU / DJC
+    latitude = _latitude_terms()
+    n = 59
+    while n >= 0:
+        k = 5 * n
+        en, den = _eccentricity_factor(latitude[k + 1], e, de, esq, desq)
+        arg = latitude[k] * d + latitude[k + 1] * em + latitude[k + 2] * emp + latitude[k + 3] * f
+        darg = (
+            latitude[k] * dd + latitude[k + 1] * dem + latitude[k + 2] * demp
+            + latitude[k + 3] * df
+        )
+        farg = sin(arg)
+        v = farg * en
+        dv = cos(arg) * darg * en + farg * den
+        vb += latitude[k + 4] * v
+        vdb += latitude[k + 4] * dv
+        n -= 1
+    b = vb * DD2R
+    db = vdb * DD2R / DJC
+    pv = s2pv(el, b, r, dl, db, dr)
+    gamb, phib, psib, _epsa = pfw06(date1, date2)
+    rm = rz(-gamb, rx(-phib, rz(psib, ir())))
+    return rxpv(rm, pv)

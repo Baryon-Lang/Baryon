@@ -232,8 +232,8 @@ impl<'db> Body<'db> {
         else {
             return self.untyped(arguments);
         };
-        if let Some(initializer) = self.initializer(&kind, file, name) {
-            return self.initialized(node, callee, (file, name), initializer, arguments);
+        if let Some(first) = self.initializer(&kind, file, name) {
+            return self.overloaded_initialized(node, callee, (file, name), first, arguments);
         }
         let item = Item::new(self.db, self.lowerer.package, file, name);
         let declaration = self.db.declaration(item).declaration.clone();
@@ -314,6 +314,7 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         match ty.kind(self.db) {
+            TypeKind::Struct(nominal) => self.aliased_constructor(node, nominal, arguments),
             TypeKind::Fixed { element, shape } => {
                 let (element, shape) = (*element, shape.clone());
                 for &(_, value) in &arguments.keywords {
@@ -473,7 +474,9 @@ impl<'db> Body<'db> {
     fn argument(&mut self, argument: NodeId, parameter: &Parameter<'db>, each: bool) -> Type<'db> {
         let found = self.expression(argument, Some(parameter.ty));
         let element = if each { self.element_of(found) } else { found };
-        if !relations::compatible(self.db, parameter.ty, element)
+        let converted = !each && self.unit_expected(argument, parameter.ty, found);
+        if !converted
+            && !relations::compatible(self.db, parameter.ty, element)
             && !self.unchecked(argument, parameter.ty, found)
         {
             let message = format!(
@@ -486,7 +489,11 @@ impl<'db> Body<'db> {
             let note = self.callable_struct_note(parameter.ty, found);
             self.lowerer.error(argument, &message, &label, note);
         } else if parameter.mode == Mode::InOut {
-            self.changed_exactly(argument, parameter, found);
+            // A narrowed variable is changed as the type it was narrowed to, though it may be
+            // read whole: the call may store `None` in a `Cat | Dog | None` that the caller
+            // still takes for a `Cat | Dog` (roadmap 1.9.313).
+            let changed = self.narrowed_local(argument).map_or(found, |(_, ty)| ty);
+            self.changed_exactly(argument, parameter, changed);
         }
         found
     }

@@ -19,11 +19,34 @@ impl<'db> Body<'db> {
                 SyntaxKind::Attribute | SyntaxKind::Subscript
             )
         {
+            self.place_assignment(target, value);
+            // The value runs before the place it is stored in, as in Python, but the place is
+            // checked first, since its type is the value's context. So a call in the place that
+            // can fail, `xs[risky(k)] = keep(cat)`, fails after the value's moves, and its
+            // handler must see them (roadmap 1.9.402).
+            self.raise_again(target);
+            return;
+        }
+        let expected = match targets.as_slice() {
+            [target] => self.declared(*target),
+            _ => None,
+        };
+        let ty = self.expression(value, expected);
+        self.consume(value, ty);
+        for target in targets {
+            self.bind(target, ty, Some(value));
+        }
+    }
+
+    /// `target = value` for one attribute or subscript `target`: checks the place, then the
+    /// value in its context.
+    fn place_assignment(&mut self, target: NodeId, value: NodeId) {
+        {
             // The place's type is the value's context, so `p.mass = 2` on an `f32` field
             // makes `2` an `f32`, as `x: f32 = 2` does.
             // `path.name = "x"` is reported before `change`, which would add that a borrowed
             // `path` cannot change; a part reached through a field is reported once typed.
-            if self.path_part_changed(target) {
+            if self.path_part_changed(target) || self.property_changed(target) {
                 self.expression(value, None);
                 return;
             }
@@ -42,7 +65,10 @@ impl<'db> Body<'db> {
                 self.expression(value, None);
                 return;
             }
-            if self.path_part_changed(target) {
+            if self.path_part_changed(target)
+                || self.property_changed(target)
+                || self.unit_part_changed(target, held)
+            {
                 self.expression(value, None);
                 return;
             }
@@ -62,10 +88,12 @@ impl<'db> Body<'db> {
             }
             // An array is read element by element into an array slice, as `NumPy` copies it,
             // and a list slice takes copies of the elements of its list, `xs[i:j] = ys`, as
-            // Python's does: nothing moves.
-            let list_slice =
-                self.is_view(target) && matches!(held.kind(self.db), TypeKind::List(_));
-            if !list_slice && filled.is_none() {
+            // Python's does: nothing moves. A slice of an array quantity is an array slice
+            // (roadmap 1.9.452).
+            let read_into = self.is_view(target)
+                && (matches!(held.kind(self.db), TypeKind::List(_))
+                    || self.unit_view(held).1.is_some());
+            if !read_into && filled.is_none() {
                 self.consume(value, ty);
             }
             match filled {
@@ -94,16 +122,6 @@ impl<'db> Body<'db> {
                 }
                 None => self.expect(value, held, ty, "the target holds"),
             }
-            return;
-        }
-        let expected = match targets.as_slice() {
-            [target] => self.declared(*target),
-            _ => None,
-        };
-        let ty = self.expression(value, expected);
-        self.consume(value, ty);
-        for target in targets {
-            self.bind(target, ty, Some(value));
         }
     }
 
@@ -121,18 +139,24 @@ impl<'db> Body<'db> {
         let numbers = matches!(element.kind(self.db), TypeKind::Primitive(_));
         if self.is_scalar(ty) || ty == element {
             self.expect(value, element, ty, "each chosen element holds");
-        } else if numbers && !self.broadcasts_into(ty, held) && !relations::is_open(self.db, ty) {
+        } else if numbers && !self.broadcasts_into(ty, held) && !relations::is_unknown(self.db, ty)
+        {
             let message = format!(
                 "the chosen elements take one `{}` or an `{}`, found `{}`",
                 self.show(element),
                 self.show(held),
                 self.show(ty)
             );
-            let note = "one value sets every chosen element, `a[a < 0.0] = 0.0`; an \
-                        array of the same element type gives each its own";
+            // A type parameter's value may stand for any type (roadmap 1.9.444).
+            let note = match self.parameter_hint(ty, &self.show(element)) {
+                Some(hint) => hint,
+                None => "one value sets every chosen element, `a[a < 0.0] = 0.0`; an array of \
+                         the same element type gives each its own"
+                    .to_owned(),
+            };
             self.lowerer
-                .error(value, &message, "neither of them", Some(note));
-        } else if !numbers && !relations::is_open(self.db, ty) {
+                .error(value, &message, "neither of them", Some(&note));
+        } else if !numbers && !relations::is_unknown(self.db, ty) {
             let message = format!(
                 "the chosen elements take one `{}`, found `{}`",
                 self.show(element),
@@ -239,13 +263,13 @@ impl<'db> Body<'db> {
             return;
         };
         let operator = self.tree.node(statement).operator();
-        if self.path_part_changed(target) {
+        if self.path_part_changed(target) || self.property_changed(target) {
             self.expression(value, None);
             return;
         }
         let current = self.expression(target, None);
         self.change(target);
-        if self.path_part_changed(target) {
+        if self.path_part_changed(target) || self.property_changed(target) {
             self.expression(value, None);
             return;
         }
@@ -259,6 +283,9 @@ impl<'db> Body<'db> {
         if self.maybe_none(value, operand) {
             return;
         }
+        if self.struct_augmented(statement, operator, (target, current), (value, operand)) {
+            return;
+        }
         let gaps = self.is_optional_array(current) || self.is_optional_array(operand);
         let replaceable = self.tree.kind(target) == SyntaxKind::Name || self.is_column_read(target);
         if gaps && !replaceable {
@@ -270,9 +297,31 @@ impl<'db> Body<'db> {
             self.optional_array_unbuilt(statement, &what);
             return;
         }
+        // `n *= xs` repeats the list into the number's place (roadmap 1.9.439).
+        if matches!(current.kind(self.db), TypeKind::Primitive(_)) && self.sequence(operand) {
+            let message = format!(
+                "`{}=` would turn the `{}` target into a `{}`",
+                operator.symbol(),
+                self.show(current),
+                self.show(operand)
+            );
+            let hint =
+                "a variable keeps one type for its whole scope; write `xs * n` into a new name";
+            self.lowerer.error(
+                statement,
+                &message,
+                "would change the target's type",
+                Some(hint),
+            );
+            return;
+        }
         // `bids += 1.0` is `bids = bids + 1.0` for an array with missing values.
+        let sides = ((target, current), (value, operand));
         let result = if gaps {
             self.optional_array_arithmetic(statement, operator, current, operand)
+        } else if let Some(result) = self.unit_binary(statement, operator, sides.0, sides.1) {
+            // `span += 5.0 * u.cm` converts the value to the target's unit (decision 0078).
+            result
         } else {
             self.combine(statement, operator, current, operand)
         };
@@ -340,6 +389,7 @@ impl<'db> Body<'db> {
                                      them, or give each its own name",
                                 ),
                             );
+                        } else if self.other_unit(value.unwrap_or(target), held, ty) {
                         } else {
                             let name = self.tree.text(target, self.text);
                             let message = format!(
@@ -381,9 +431,10 @@ impl<'db> Body<'db> {
                     {
                         vec![*element; targets.len()]
                     }
-                    TypeKind::List(item) => vec![*item; targets.len()],
+                    TypeKind::List(_) => self.list_unpacked(target, targets.len()),
                     TypeKind::Unknown => vec![ty; targets.len()],
-                    _ if relations::is_open(self.db, ty) => {
+                    // A number type parameter's value holds no parts (roadmap 1.9.430).
+                    _ if relations::is_open(self.db, ty) && !self.scalar_parameter(ty) => {
                         vec![self.lowerer.unknown(); targets.len()]
                     }
                     _ => {
@@ -405,6 +456,9 @@ impl<'db> Body<'db> {
                 // Typed first, so `change` can tell a frame's column, `df["price"]`, from an
                 // index (roadmap 1.9.109).
                 let held = self.expression(target, None);
+                if self.unit_part_changed(target, held) {
+                    return;
+                }
                 self.change(target);
                 self.assigned_complex_part(target);
                 self.assigned_state_element(target);

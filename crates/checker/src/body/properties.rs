@@ -1,0 +1,132 @@
+//! Reading a struct's `@property` (decision 0083, roadmap 3.34.2): `t.jd` calls the method
+//! `jd` with `t` as its `self`, on every read, and has the method's return type.
+//!
+//! The read is recorded as a method call on the attribute's own node, as an operator on a
+//! struct is (the `operator_methods` module), so lowering builds it as it builds any call. A
+//! property gives a new value each time, so reading one moves nothing out of the struct, and
+//! there is nothing to assign to: `t.jd = 2.0` and `t.jd()` are errors.
+
+use super::Body;
+use super::calls::Arguments;
+use super::exclusive::Passed;
+use super::operator_methods::Operand;
+use super::relations;
+use crate::embed::{self, Lookup, Own};
+use crate::properties::is_property;
+use database::{Definition, File};
+use syntax::{NodeId, Role, SyntaxKind};
+use types::{Call, Callee, Declaration, Item, Key, Mode, Type, TypeKind};
+
+impl<'db> Body<'db> {
+    /// The type of `value.name` at `node`, where the name is the property `item` of the
+    /// struct `value` is, after recording the call of its method. `class` is the class's file,
+    /// its type parameters and the struct's type arguments, which are substituted into the
+    /// method's signature. A property that does not fit was reported where it is defined and
+    /// gives an unknown type here.
+    pub(super) fn property_read(
+        &mut self,
+        node: NodeId,
+        value: Operand<'db>,
+        item: Item<'db>,
+        (file, parameters, arguments): (File, &[NodeId], &[Type<'db>]),
+    ) -> Type<'db> {
+        let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
+            return self.lowerer.unknown();
+        };
+        let signature =
+            relations::substitute_signature(self.db, signature, file, parameters, arguments);
+        let reads_self = matches!(
+            signature.parameters.as_slice(),
+            [receiver] if receiver.mode == Mode::Borrow
+        );
+        let fits = reads_self
+            && signature.type_parameters.is_empty()
+            && !matches!(signature.returns.kind(self.db), TypeKind::Fallible { .. });
+        if !fits {
+            return self.lowerer.unknown();
+        }
+        if !self.typed.promotion(node).is_empty() {
+            return self.lowerer.error(
+                node,
+                "a property of an embedded struct read through the outer struct is not built yet",
+                "not built yet",
+                Some("read it through the embedded field by name, `value.field.property`"),
+            );
+        }
+        self.typed.calls.insert(
+            Key(node),
+            Call {
+                callee: Callee::Method(item),
+                type_arguments: Vec::new(),
+                arguments: vec![Some(Key(value.0))],
+            },
+        );
+        self.overlapping(&[Passed {
+            node: value.0,
+            mode: Mode::Borrow,
+            ty: value.1,
+        }]);
+        signature.returns
+    }
+
+    /// Whether `node` is `value.name` where the name is a property of the struct `value` is.
+    ///
+    /// The value's type is the one the checker recorded, or, before it has typed the value,
+    /// the type of the variable it names, so an assignment can be checked before its target
+    /// is.
+    pub(super) fn is_property_read(&self, node: NodeId) -> bool {
+        if self.tree.kind(node) != SyntaxKind::Attribute {
+            return false;
+        }
+        let (Some(value), Some(attribute)) = (
+            self.tree.child(node, Role::Value),
+            self.tree.child(node, Role::Attribute),
+        ) else {
+            return false;
+        };
+        let recorded = self.typed.expressions.get(&Key(value)).copied();
+        let local = || match self.lowerer.definition(value) {
+            Some(&Definition::Local(binding)) => self.locals.get(&binding).copied(),
+            _ => None,
+        };
+        let Some(TypeKind::Struct(nominal)) = recorded.or_else(local).map(|ty| ty.kind(self.db))
+        else {
+            return false;
+        };
+        let wanted = self.tree.text(attribute, self.text);
+        matches!(
+            embed::lookup(self.db, self.lowerer.package, nominal, wanted),
+            Lookup::Found { member: Own::Method { item, .. }, .. } if is_property(self.db, item)
+        )
+    }
+
+    /// Reports the place `node` when it is a property, as in `t.jd = 2.0`, and returns
+    /// whether it did: a property is computed, so there is nothing to assign to.
+    pub(super) fn property_changed(&mut self, node: NodeId) -> bool {
+        let property = self.is_property_read(node);
+        if property {
+            self.lowerer.error(
+                node,
+                "a property cannot be assigned",
+                "computed on every read",
+                Some("assign the fields it is computed from; a property has no setter"),
+            );
+        }
+        property
+    }
+
+    /// Reports the call at `node` of the property `name` with parentheses, `t.jd()`, after
+    /// checking its arguments.
+    pub(super) fn property_called(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        self.untyped(arguments);
+        let message = format!("`{name}` is a property, read without parentheses");
+        let hint = format!("write `.{name}`, not `.{name}()`");
+        self.lowerer
+            .error(node, &message, "called as a method", Some(&hint))
+    }
+}

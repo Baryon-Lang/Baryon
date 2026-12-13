@@ -1,0 +1,184 @@
+"""The approximate planetary ephemeris for `erfa` (roadmap 3.31.2), ported from ERFA 2.0.1:
+`plan94`, the heliocentric position and velocity of a major planet from Simon et al. (1994,
+A&A 282, 663), mean elements with trigonometric corrections. The Earth's own ephemeris, `epv00`,
+and the Moon's, `moon98`, are in tranche 1 (row 3.31.1).
+
+`plan94` is for when arcseconds to an arcminute will do: finder charts, rise and set times,
+which planet is near a field. Against JPL's DE200 from 1800 to 2100, ERFA's notes give its
+largest error in heliocentric longitude as 7″ for Mercury and Venus, 9″ for the Earth-Moon
+barycentre, 26″ for Mars and up to 87″ for the giant planets; from 1000 to 3000 it is at most
+1.5 times that, and worse beyond. For more, use a JPL ephemeris.
+
+The arithmetic is ERFA's, line for line, and ERFA's own test values check it
+(`crates/driver/tests/build/erfa_tranche_two.rs`).
+
+ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
+IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
+`THIRD-PARTY-NOTICES.md`.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+"""
+
+from math import atan2, cos, fabs, fmod, sin, sqrt
+from erfa_common import D2PI, DAS2R, DJ00, DJM, ErfaError, PV, failure, numbers
+from erfa_vector import anpm
+
+_COLUMNS: Final = 76  # the numbers for one planet; the comment on `_planets` lists them
+_GK: Final = 0.017202098950  # the Gaussian gravitational constant
+_SINEPS: Final = 0.3977771559319137  # sine of the J2000.0 mean obliquity, IAU 1976
+_COSEPS: Final = 0.9174820620691818  # cosine of the same
+_KMAX: Final = 10  # the most iterations for Kepler's equation
+
+
+def _planets() -> Array[f64, 1]:
+    """The elements of the eight planets, Mercury to Neptune with the Earth-Moon barycentre
+    third, in ERFA's tables, one planet of `_COLUMNS` numbers after another. For each: the
+    semi-major axis `a` (au), mean longitude `dlm` (degrees and arcseconds), eccentricity `e`,
+    longitude of perihelion `pi`, inclination `dinc` and longitude of the node `omega` (degrees
+    and arcseconds), each as a constant and its t and t² terms (columns 0 to 17); the inverse
+    mass (18); then the trigonometric terms of the semi-major axis, `kp`, `ca` and `sa`, nine
+    each (19 to 45), and of the mean longitude, `kq`, `cl` and `sl`, ten each (46 to 75)."""
+    return numbers(
+        """\
+0.3870983098 0.0 0.0 252.25090552 5381016286.88982 -1.92789 0.2056317526 0.0002040653 -28349e-10
+77.45611904 5719.11590 -4.83016 7.00498625 -214.25629 0.28977 48.33089304 -4515.21727 -31.79892
+6023600.0 69613 75645 88306 59899 15746 71087 142173 3086 0 4 -13 11 -9 -9 -3 -1 4 0 -29 -1 9 6 -6
+5 4 0 0 3086 15746 69613 59899 75645 88306 12661 2658 0 0 21 -95 -157 41 -5 42 23 30 0 0 -342 136
+-23 62 66 -52 -33 17 0 0
+0.7233298200 0.0 0.0 181.97980085 2106641364.33548 0.59381 0.0067719164 -0.0004776521 98127e-10
+131.56370300 175.48640 -498.48184 3.39466189 -30.84437 -11.67836 76.67992019 -10008.48154 -51.32614
+408523.5 21863 32794 26934 10931 26250 43725 53867 28939 0 -156 59 -42 6 19 -20 -10 -12 0 -48 -125
+-26 -37 18 -13 -20 -2 0 21863 32794 10931 73 4387 26934 1473 2157 0 0 -160 -313 -235 60 -74 -76 -27
+34 0 0 524 -149 -35 117 151 122 -71 -62 0 0
+1.0000010178 0.0 0.0 100.46645683 1295977422.83429 -2.04411 0.0167086342 -0.0004203654
+-0.0000126734 102.93734808 11612.35290 53.27577 0.0 469.97289 -3.35053 174.87317577 -8679.27034
+15.34191 328900.5 16002 21863 32004 10931 14529 16368 15318 32794 0 64 -152 62 -8 32 -41 19 -11 0
+-150 -46 68 54 14 24 -28 22 0 10 16002 21863 10931 1473 32004 4387 73 0 0 -325 -322 -79 232 -52 97
+55 -41 0 0 -105 -137 258 35 -116 -88 -112 -80 0 0
+1.5236793419 3e-10 0.0 355.43299958 689050774.93988 0.94264 0.0934006477 0.0009048438 -80641e-10
+336.06023395 15980.45908 -62.32800 1.84972648 -293.31722 -8.11830 49.55809321 -10620.90088
+-230.57416 3098710.0 6345 7818 15636 7077 8184 14163 1107 4872 0 124 621 -145 208 54 -57 30 15 0
+-621 532 -694 -20 192 -94 71 -73 0 10 6345 7818 1107 15636 7077 8184 532 10 0 2268 -979 802 602
+-668 -33 345 201 -55 0 854 -205 -936 -240 140 -341 -97 -232 536 0
+5.2026032092 19132e-10 -39e-10 34.35151874 109256603.77991 -30.60378 0.0484979255 0.0016322542
+-0.0000471366 14.33120687 7758.75163 259.95938 1.30326698 -71.55890 11.95297 100.46440702
+6362.03561 326.52178 1047.355 1760 1454 1167 880 287 2640 19 2047 1454 -23437 -2634 6601 6259 -1507
+-1821 2620 -2115 -1489 -14614 -19828 -5869 1881 -4372 -2255 782 930 913 19 1760 1454 287 1167 880
+574 2640 19 1454 7610 -4997 -7689 -5841 -2617 1115 -748 -607 6074 354 -56980 8016 1012 1448 -3024
+-3710 318 503 3767 577
+9.5549091915 -0.0000213896 444e-10 50.07744430 43996098.55732 75.61614 0.0555481426 -0.0034664062
+-0.0000643639 93.05723748 20395.49439 190.25952 2.48887878 91.85195 -17.66225 113.66550252
+-9240.19942 -66.23743 3498.5 574 0 880 287 19 1760 1167 306 574 62911 -119919 79336 17814 -24241
+12068 8306 -4893 8902 139737 0 24667 51123 -5102 7429 -4095 -1976 -9566 19 574 287 306 1760 12 31
+38 19 574 -18549 30125 20012 -730 824 23 1289 -352 -14767 -2062 138606 -13478 -4964 1441 -1319
+-1482 427 1236 -9167 -1918
+19.2184460618 -3716e-10 979e-10 314.05500511 15424811.93933 -1.75083 0.0463812221 -0.0002729293
+0.0000078913 173.00529106 3215.56238 -34.09288 0.77319689 -60.72723 1.25759 74.00595701 2669.15033
+145.93964 22869.0 204 0 177 1265 4 385 200 208 204 389061 -262125 -44088 8387 -22976 -2093 -615
+-9720 6633 -138081 0 37205 -49039 -41901 -33872 -27037 -12474 18797 4 204 177 8 31 200 1265 102 4
+204 -135245 -14594 4197 -4030 -5630 -2898 2540 -306 2939 1986 71234 -41116 5334 -4935 -1848 66 434
+-1748 3780 -701
+30.1103868694 -16635e-10 686e-10 304.34866548 7865503.20744 0.21103 0.0094557470 0.0000603263 0.0
+48.12027554 1050.71912 27.39717 1.76995259 8.12333 0.08135 131.78405702 -221.94322 -0.78728 19314.0
+0 102 106 4 98 1367 487 204 0 -412235 -157046 -31430 37817 -9740 -13 -7449 9644 0 0 28492 133236
+69654 52322 -49577 -26430 -3593 0 4 102 106 8 98 1367 487 204 4 102 89948 2103 8963 2695 3682 1648
+866 -154 -1963 -283 -47645 11647 2166 3194 679 0 -244 -419 -2531 48
+""",
+        8 * _COLUMNS,
+    )
+
+
+def _quadratic(table: Array[f64, 1], at: int, t: f64) -> f64:
+    """`table[at] + (table[at + 1] + table[at + 2] t) t`, as ERFA writes the mean elements."""
+    return table[at] + (table[at + 1] + table[at + 2] * t) * t
+
+
+def _angle(table: Array[f64, 1], at: int, t: f64) -> f64:
+    """An angle of degrees with arcsecond t and t² terms, in radians, as ERFA writes them."""
+    return (3600.0 * table[at] + (table[at + 1] + table[at + 2] * t) * t) * DAS2R
+
+
+def plan94(date1: f64, date2: f64, np: int) -> Raises[PV, ErfaError]:
+    """The heliocentric position and velocity of planet `np` at the TDB date `date1 + date2`,
+    as ERFA's `eraPlan94`: a `PV` in au and au a day, in the ICRS-aligned J2000.0 equator and
+    equinox. `np` is 1 for Mercury, 2 Venus, 3 the Earth-Moon barycentre, 4 Mars, 5 Jupiter,
+    6 Saturn, 7 Uranus and 8 Neptune. A date more than a millennium from J2000.0, or Kepler's
+    equation not converging, gives the result anyway, where `pyerfa` warns (cards 135 and
+    138).
+
+    # Errors
+
+    `ErfaError` for an `np` outside 1 to 8.
+
+    ```python
+    from erfa import ErfaError, plan94
+
+
+    def main() -> Raises[None, ErfaError]:
+        pv = plan94(2400000.5, 43999.9, 1)
+        print(f"{pv[0, 0]:.9f} {pv[1, 0]:.9f}")  # 0.294529396 0.014138679
+    ```
+    """
+    if np < 1 or np > 8:
+        raise failure("plan94", "illegal NP (outside 1-8)")
+    table = _planets()
+    row = (np - 1) * _COLUMNS
+    # Julian millennia since J2000.0.
+    t = ((date1 - DJ00) + date2) / DJM
+    # The mean elements.
+    da = _quadratic(table, row, t)
+    dl = _angle(table, row + 3, t)
+    de = _quadratic(table, row + 6, t)
+    dp = anpm(_angle(table, row + 9, t))
+    di = _angle(table, row + 12, t)
+    dom = anpm(_angle(table, row + 15, t))
+    # The trigonometric terms.
+    dmu = 0.35953620 * t
+    for k in range(8):
+        arga = table[row + 19 + k] * dmu
+        argl = table[row + 46 + k] * dmu
+        da += (table[row + 28 + k] * cos(arga) + table[row + 37 + k] * sin(arga)) * 1e-7
+        dl += (table[row + 56 + k] * cos(argl) + table[row + 66 + k] * sin(argl)) * 1e-7
+    arga = table[row + 27] * dmu
+    da += t * (table[row + 36] * cos(arga) + table[row + 45] * sin(arga)) * 1e-7
+    for k in range(8, 10):
+        argl = table[row + 46 + k] * dmu
+        dl += t * (table[row + 56 + k] * cos(argl) + table[row + 66 + k] * sin(argl)) * 1e-7
+    dl = fmod(dl, D2PI)
+    # Kepler's equation, iterated for the eccentric anomaly.
+    am = dl - dp
+    ae = am + de * sin(am)
+    k = 0
+    dae = 1.0
+    while k < _KMAX and fabs(dae) > 1e-12:
+        dae = (am - ae + de * sin(ae)) / (1.0 - de * cos(ae))
+        ae += dae
+        k += 1
+    # The true anomaly, the distance (au) and the speed (radians a day).
+    ae2 = ae / 2.0
+    at = 2.0 * atan2(sqrt((1.0 + de) / (1.0 - de)) * sin(ae2), cos(ae2))
+    r = da * (1.0 - de * cos(ae))
+    v = _GK * sqrt((1.0 + 1.0 / table[row + 18]) / (da * da * da))
+    si2 = sin(di / 2.0)
+    xq = si2 * cos(dom)
+    xp = si2 * sin(dom)
+    tl = at + dp
+    xsw = sin(tl)
+    xcw = cos(tl)
+    xm2 = 2.0 * (xp * xcw - xq * xsw)
+    xf = da / sqrt(1.0 - de * de)
+    ci2 = cos(di / 2.0)
+    xms = (de * sin(dp) + xsw) * xf
+    xmc = (de * cos(dp) + xcw) * xf
+    xpxq2 = 2.0 * xp * xq
+    # The position and velocity on the J2000.0 ecliptic, rotated to the equator.
+    x = r * (xcw - xm2 * xp)
+    y = r * (xsw + xm2 * xq)
+    z = r * (-xm2 * ci2)
+    xd = v * ((-1.0 + 2.0 * xp * xp) * xms + xpxq2 * xmc)
+    yd = v * ((1.0 - 2.0 * xq * xq) * xmc - xpxq2 * xms)
+    zd = v * (2.0 * ci2 * (xp * xms + xq * xmc))
+    return PV(
+        (x, y * _COSEPS - z * _SINEPS, y * _SINEPS + z * _COSEPS),
+        (xd, yd * _COSEPS - zd * _SINEPS, yd * _SINEPS + zd * _COSEPS),
+    )

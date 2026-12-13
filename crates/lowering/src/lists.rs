@@ -1,7 +1,8 @@
 //! Lists (language reference, "Lists"): a display `[a, b]` builds one, `xs.append(value)`
 //! grows one, `len(xs)`, `xs[i]` and `value in xs` read one, `xs.copy()` and `xs[i:j:k]` copy
 //! one or part of one into a new list, `xs[i:j] = ys` replaces part of one, and `Array(xs)`
-//! copies one into a new array.
+//! copies one into a new array. A tuple display `(a, b)` is built here too, as a list display
+//! is.
 //!
 //! The elements can be of any type. A list of `str`s, arrays, structs or other lists owns its
 //! elements: a display or `append` moves each value in, writing `xs[i] = v` drops the element
@@ -11,12 +12,34 @@
 use crate::builder::Builder;
 use mir::{
     Argument, BinaryOperator, Builtin, Callee, Constant, ConstantValue, Local, Operand, Piece,
-    Place, Projection, Rvalue, SliceIndex, TerminatorKind, UnaryOperator,
+    Place, Projection, Rvalue, SliceIndex, TerminatorKind,
 };
-use syntax::{NodeId, Operator, Role, SyntaxKind};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{FormatSpec, Type, TypeKind};
 
 impl<'db> Builder<'db> {
+    /// The tuple display `node`, of type `ty`, into `place`, each item converted to its place's
+    /// type.
+    pub(crate) fn tuple_display(&mut self, place: Place, ty: Type<'db>, node: NodeId) {
+        let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
+        // An item the checker widened, such as a `None` in a `tuple[f64, f64 | None]`,
+        // is converted to its place's type, as a list's items are. A tuple that splices
+        // a `*args` has no place per item and builds its items as they are.
+        let places = match ty.kind(self.db) {
+            TypeKind::Tuple(places) if places.len() == items.len() => places.clone(),
+            _ => Vec::new(),
+        };
+        let operands = items
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| match places.get(index) {
+                Some(&to) => self.operand_as(item, to),
+                None => self.operand(item),
+            })
+            .collect();
+        self.assign(place, Rvalue::Aggregate(ty, operands), node);
+    }
+
     /// The list display `node`, such as `[0]` or `[]`, into `place`: one
     /// [`Aggregate`](Rvalue::Aggregate) of its items, each converted to the element type, so
     /// `[0]` in a `list[f64]` holds `0.0`.
@@ -381,107 +404,4 @@ impl<'db> Builder<'db> {
             error: None,
         });
     }
-
-    /// `value in xs` or `value not in xs` on a list, into the `bool` at `place`: compares
-    /// `value` with each element in order with `==` and stops at the first that is equal, as
-    /// Python does. Elements may be numbers, `bool`s, enums or `str`s; `value` converts to the
-    /// element type first, so `2 in weights` finds `2.0`.
-    ///
-    /// Cost: up to one pass over the elements.
-    pub(crate) fn list_contains(
-        &mut self,
-        place: Place,
-        operator: Operator,
-        (value, list): (NodeId, NodeId),
-        node: NodeId,
-    ) {
-        let ty = self.ty(list);
-        let Some(element) = self.list_element(ty, node) else {
-            return;
-        };
-        let is_text = matches!(element.kind(self.db), TypeKind::Str);
-        let comparable = is_text
-            || matches!(
-                element.kind(self.db),
-                TypeKind::Primitive(_) | TypeKind::Enum(_)
-            );
-        if !comparable {
-            let element = element.display(self.db);
-            return self.unsupported(node, &format!("`in` on a list of `{element}`"));
-        }
-        let wanted = if is_text {
-            Operand::Copy(self.borrow(value))
-        } else {
-            let wanted = self.temporary(element, value);
-            let operand = self.operand_as(value, element);
-            self.assign(Place::from(wanted), Rvalue::Use(operand), value);
-            Operand::Copy(Place::from(wanted))
-        };
-        let source = self.borrow(list);
-        let int = self.int_type();
-        let boolean = self.boolean_type();
-        let length = self.length(&source, ty, 0, node);
-        let (index, found) = (self.temporary(int, node), self.temporary(boolean, node));
-        self.assign(
-            Place::from(index),
-            constant(Constant::integer(int, 0)),
-            node,
-        );
-        self.assign(
-            Place::from(found),
-            constant(Constant {
-                ty: boolean,
-                value: ConstantValue::Bool(false),
-            }),
-            node,
-        );
-        let (test, body, step, done) = (
-            self.new_block(),
-            self.new_block(),
-            self.new_block(),
-            self.new_block(),
-        );
-        self.terminate(TerminatorKind::Goto(test), node);
-        self.start(test);
-        let more = self.temporary(boolean, node);
-        let counter = Operand::Copy(Place::from(index));
-        let below = Rvalue::Binary(BinaryOperator::Less, counter.clone(), length);
-        self.assign(Place::from(more), below, node);
-        self.branch(Operand::Copy(Place::from(more)), (body, done), node);
-        self.start(body);
-        let at = source.project(Projection::Index(vec![index]));
-        let Operand::Copy(wanted) = wanted else {
-            return;
-        };
-        if is_text {
-            let arguments = vec![Argument::Borrow(at), Argument::Borrow(wanted)];
-            self.text_equal(Place::from(found), arguments, node);
-        } else {
-            let equal = Rvalue::Binary(
-                BinaryOperator::Equal,
-                Operand::Copy(at),
-                Operand::Copy(wanted),
-            );
-            self.assign(Place::from(found), equal, node);
-        }
-        self.branch(Operand::Copy(Place::from(found)), (done, step), node);
-        self.start(step);
-        let one = Operand::Constant(Constant::integer(int, 1));
-        let next = Rvalue::Binary(BinaryOperator::Add, counter, one);
-        self.assign(Place::from(index), next, node);
-        self.terminate(TerminatorKind::Goto(test), node);
-        self.start(done);
-        let found = Operand::Copy(Place::from(found));
-        let rvalue = if operator == Operator::NotIn {
-            Rvalue::Unary(UnaryOperator::Not, found)
-        } else {
-            Rvalue::Use(found)
-        };
-        self.assign(place, rvalue, node);
-    }
-}
-
-/// The rvalue that is the constant `constant`.
-fn constant(constant: Constant<'_>) -> Rvalue<'_> {
-    Rvalue::Use(Operand::Constant(constant))
 }

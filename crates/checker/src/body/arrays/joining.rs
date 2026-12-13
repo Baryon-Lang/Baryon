@@ -65,7 +65,9 @@ impl<'db> Body<'db> {
         let mut complete = true;
         for item in items {
             let found = self.expression(item, first);
-            if relations::is_open(self.db, found) {
+            // A type parameter's value may stand for any type, and lowering needs each array's
+            // shape, so it is reported as any other item that is not an array (roadmap 1.9.445).
+            if relations::is_unknown(self.db, found) {
                 complete = false;
                 continue;
             }

@@ -97,13 +97,22 @@ impl<'db> Builder<'db> {
     fn whole(&mut self, place: Place, function: MathFunction, argument: NodeId, node: NodeId) {
         let (from, to) = (self.ty(argument), self.ty(node));
         let value = self.operand(argument);
-        if !self.is_float(from) || function == MathFunction::Truncate {
+        // A `Float` type parameter's instance is a float too, rounded in its own type (roadmap
+        // 1.9.431); an integer or a `bool` only converts.
+        let float = self.is_float(from) || self.is_float_parameter(from);
+        if !float || function == MathFunction::Truncate {
             let rvalue = self.coerce(value, from, to);
             return self.assign(place, rvalue, node);
         }
         let rounded = self.temporary(from, node);
         self.math_call(Place::from(rounded), function, vec![value], node);
-        let rvalue = self.coerce(Operand::Copy(Place::from(rounded)), from, to);
+        let rounded = Operand::Copy(Place::from(rounded));
+        // The instance's float converts as any float does once the parameter is replaced.
+        let rvalue = if self.is_float_parameter(from) {
+            Rvalue::Convert(rounded, to)
+        } else {
+            self.coerce(rounded, from, to)
+        };
         self.assign(place, rvalue, node);
     }
 
@@ -155,6 +164,14 @@ impl<'db> Builder<'db> {
             node,
         );
         Operand::Copy(Place::from(logarithm))
+    }
+
+    /// The `i64` type, of indices and lengths.
+    pub(crate) fn int_type(&self) -> Type<'db> {
+        Type::new(
+            self.db,
+            TypeKind::Primitive(Primitive::Integer(types::Integer::I64)),
+        )
     }
 
     /// `f64`, the type an integer converts to before a `math` function.

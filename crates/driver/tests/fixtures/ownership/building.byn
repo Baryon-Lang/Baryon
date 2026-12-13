@@ -190,3 +190,85 @@ def build_element_assign():
     except Oops as e:
         print("caught", e.what)
     print(len(xs))
+
+
+# site: build_raising_init
+# A constructor that raises before, between and after setting its fields (the 0068 amendment):
+# the fields already set are dropped once, and no value is built.
+class RaisingInit(Struct):
+    first: ITEM
+    second: ITEM
+
+    def __init__(self, k: int) -> Raises[None, Oops]:
+        if k == 0:
+            raise Oops("before")
+        self.first = make(k)
+        if k == 1:
+            raise Oops("between")
+        self.second = make(k + 1)
+        if k == 2:
+            raise Oops("after")
+
+
+def build_raising_init():
+    for k in range(4):
+        try:
+            built = RaisingInit(k)
+            show(built.second)
+        except Oops as e:
+            print("caught", e.what)
+
+
+# site: build_raising_init_destructor once
+# A constructor of a struct with `__del__` that raises after setting a field: the field is
+# dropped, and `__del__` does not run, since no value was built.
+class RaisingCloser(Struct):
+    name: str
+    tags: list[str]
+
+    def __init__(self, fail: bool) -> Raises[None, Oops]:
+        self.name = "closer"
+        if fail:
+            raise Oops("half built")
+        self.tags = ["t"]
+
+    def __del__(self: InOut[Self]):
+        print("del", self.name)
+
+
+def build_raising_init_destructor():
+    try:
+        whole = RaisingCloser(False)
+        print(len(whole.tags))
+        broken = RaisingCloser(True)
+        print(len(broken.tags))
+    except Oops as e:
+        print("caught", e.what)
+
+
+# site: build_overloads
+# Overloaded `__init__` and methods (decision 0086): the overload that takes the value moves it
+# in, and the one that takes a number builds without it.
+class Overloaded(Struct):
+    items: list[ITEM]
+
+    def __init__(self, first: Owned[ITEM]):
+        self.items = [first]
+
+    def __init__(self, count: f64):
+        self.items = []
+
+    def put(self: InOut[Self], item: Owned[ITEM]):
+        self.items.append(item)
+
+    def put(self: InOut[Self], count: f64):
+        self.items.append(make(2))
+
+
+def build_overloads():
+    held = Overloaded(make(1))
+    held.put(make(3))
+    held.put(1.0)
+    empty = Overloaded(0.0)
+    empty.put(make(4))
+    print(len(held.items), len(empty.items))

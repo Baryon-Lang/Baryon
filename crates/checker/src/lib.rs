@@ -168,11 +168,14 @@ mod holding;
 mod initializers;
 mod literals;
 mod lower;
+mod method_overloads;
 mod outline;
 mod packs;
 mod padding;
+mod properties;
 mod standard_types;
 mod traits;
+mod units;
 mod written_bounds;
 
 pub use destructors::destructor;
@@ -299,7 +302,16 @@ pub fn implementation<'db>(
             path,
             owner,
             member: embed::Own::Method { item, .. },
-        } => Some((item, path, owner.arguments)),
+        } => {
+            // Of a method defined more than once, the one with the trait's signature (0086).
+            let Declaration::Function(required) = &db.declaration(method).declaration else {
+                return Some((item, path, owner.arguments));
+            };
+            let required =
+                body::relations::substitute_signature(db, required, file, &[class], &[implementor]);
+            let (item, _) = embed::matching_overload(db, package, &owner, item, &required);
+            Some((item, path, owner.arguments))
+        }
         _ => None,
     }
 }

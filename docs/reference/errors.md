@@ -76,6 +76,15 @@ def solve(
   return.
 - `raise` is allowed only in a function whose `Raises` lists that error type.
 
+### A constructor that raises
+
+A struct's `__init__` may raise as a function does: `def __init__(self, d: f64) ->
+Raises[None, OutOfRange]` makes calling the class raise `OutOfRange`, handled as any raising
+call is
+([decision 0068](../decisions/0068-struct-init.md#amendment-2026-12-09-a-constructor-may-raise)).
+A raise part way builds nothing: the fields already set are dropped once, and `__del__` does
+not run.
+
 ## Calling a function that can fail
 
 Inside a function that can fail, calling another fallible function passes its errors on
@@ -101,7 +110,8 @@ def main():
 - The name `as` binds belongs to its `except` block, as in Python, which deletes it when the block
   ends. Each `except` of a `try` can use the same name, `except ValueError as error:` and
   `except ConvergenceError as error:`, each with its own type, and the name is not defined after
-  the block. Unlike Python, a variable of the same name outside the block keeps its value.
+  the block. Unlike Python, a variable of the same name outside the block keeps its value. The
+  error is dropped when the block ends, so its `__del__` runs there, unless the block moved it.
 - A bare `raise` inside an `except` block raises the caught error again, so the function must
   declare it in its `Raises` or a `try` around the block must handle it. When the block names the
   error, `except E as e:`, a bare `raise` moves `e` as `raise e` does, so after the block moved
@@ -109,6 +119,15 @@ def main():
   block assigns `e` a new value, a bare `raise` is an error too, since Python would raise the
   error caught, which the block no longer holds: write `raise e`, or give the new value another
   name.
+- A call computes its arguments left to right, and an `Owned` argument moves only when the call
+  starts, also when it is converted to a wider parameter type, `Cat` into `Cat | None`, or chosen
+  by a conditional of names, fields or literals. So when a later argument fails, a handler can
+  still read the variable, and a later argument that changes it changes what the call receives,
+  as in Python (roadmap 1.9.403); a field passed `Owned` beside a later argument that changes
+  its owner, `take_text(cat.name, rename(cat))`, is a compile error, since Python passes the field
+  as it was before the change (roadmap 1.9.414). A conditional with a branch that calls something,
+  `Cat(name) if fresh else cat`, is built where it stands, since that call runs in its place: its
+  variables move there, and a later argument that uses one is a compile error for now.
 - Errors do not chain: `raise ... from` is an error. An error that needs the one that led to it
   keeps it in a field, `raise LoadError(path, cause=error)`, where a handler can read it
   ([decision 0034](../decisions/0034-no-error-chaining.md)).

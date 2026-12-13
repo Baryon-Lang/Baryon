@@ -8,10 +8,10 @@ and applies itself to every element, with no array built for the call.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, floor, inf, isinf, isnan, log, log1p, nan, pi
-from special_common import cospi, is_integer, is_odd, sinpi
-from special_gamma import gamma, gammaln, gammasgn, rgamma, psi
-from special_beta import log_gamma_ratio, rounding, beta, betaln, poch
+from math import exp, floor, inf, isinf, isnan, log, log1p, nan
+from special_common import is_integer
+from special_beta import poch
+from special_binom import binom
 from special_incomplete_gamma import log1pmx
 
 
@@ -163,129 +163,15 @@ def kl_div(x: f64, y: f64) -> f64:
         t = (x - y) / y
         if abs(t) < 0.5:
             return y * ((1.0 + t) * log1pmx(t) + t * t)
-        return x * log(x / y) - x + y
+        ratio = x / y
+        if ratio > 1.0e-290 and ratio < 1.0e290:
+            return x * log(ratio) - x + y
+        # x / y over- or underflows, and its logarithm was ±∞ where the value is finite, as
+        # `kl_div(1e200, 1e-200)`, 9.2e202 (roadmap 1.9.371).
+        return x * (log(x) - log(y)) - x + y
     if x == 0.0 and y >= 0.0:
         return y
     return inf
-
-
-@elementwise
-def binom(n: f64, k: f64) -> f64:
-    """The binomial coefficient Γ(n + 1) / (Γ(k + 1) Γ(n − k + 1)) for real `n` and `k`, as
-    `scipy.special.binom`, which gives NaN for a negative whole `n`.
-
-    For a whole `k` below 1,000, after `k` is replaced by n − k when that is smaller, it is
-    the product of k ratios, rescaled before it overflows, so whole-number results are exact
-    up to 2⁵³. Otherwise, while every Γ is finite, it is Γ(n + 1) / (Γ(k + 1) Γ(n − k + 1)),
-    each argument corrected for the rounding of its sum, which near a pole of Γ costs ψ times
-    the rounding, and 0 where n − k + 1 is a pole; for |n| below 100 and |k| from 1,000, the
-    Γ whose argument is below 0 reflected and the other two taken as one ratio; beyond,
-    1 / ((n + 1) B(n − k + 1, k + 1)).
-
-    ```python
-    from special import binom
-
-    print(binom(10.0, 3.0))     # 120.0
-    ```
-    """
-    if isnan(n) or isnan(k):
-        return nan
-    if n < 0.0 and is_integer(n):
-        return nan
-    if not isinf(k) and not isinf(n):
-        # 1/Γ(k + 1) or 1/Γ(n − k + 1) at a pole is 0, and Γ(n + 1) is finite: a whole k below
-        # 0, or n − k a whole number below 0, as `binom(5.0, 7.0)`. Left to the branches below,
-        # the first gave NaN and the second, at a k from 1,000, a rounded sine times a huge
-        # ratio (roadmap 1.9.290 and 1.9.291).
-        apart = n - k
-        if k < 0.0 and is_integer(k):
-            return 0.0
-        if apart < 0.0 and is_integer(apart) and rounding(n, -k, apart) == 0.0:
-            return 0.0
-    if not isinf(k) and is_integer(k):
-        if is_integer(n) and k > 0.5 * n and n > 0.0:
-            k = n - k
-        if k >= 0.0 and k < 1000.0:
-            numerator = 1.0
-            denominator = 1.0
-            i = 1.0
-            # n − (k − i) rather than n − k + i, since k − i is exact and the factor at i = k is
-            # then n itself; both products are scaled down before either overflows (1.9.200).
-            while i <= k:
-                numerator *= n - (k - i)
-                denominator *= i
-                if abs(numerator) > 1.0e250 or denominator > 1.0e250:
-                    numerator /= denominator
-                    denominator = 1.0
-                i += 1.0
-            return numerator / denominator
-        if k >= 1000.0 and abs(n) < 100.0:
-            # (−1)ᵏ Γ(k − n) / (Γ(k + 1) Γ(−n)), the ratio from Stirling's series: through
-            # B(n − k + 1, k + 1) both arguments are huge and of opposite signs, which lost
-            # every digit by k = 1e15 (roadmap 1.9.228).
-            # The ratio is about k^(−n − 1), past the `f64` range from |n| log k = 708 where
-            # the product is not, so it is multiplied in as two halves (roadmap 1.9.299).
-            half = exp(-0.5 * log_gamma_ratio(-n - 1.0, k + 1.0))
-            value = rgamma(-n) * half * half
-            if is_odd(k):
-                return -value
-            return value
-    if not isinf(k) and abs(n) < 100.0 and abs(k) >= 1000.0:
-        # Through B(n − k + 1, k + 1) both arguments are huge and of opposite signs, which lost
-        # digits from k = 1e4 and every one by 1e12 (roadmap 1.9.262). Γ of the argument below
-        # 0 is reflected, Γ(z) Γ(1 − z) = π/sin πz, leaving Γ(n + 1)/π times a sine of the
-        # exact fractions of n and k and a ratio of two large Γ from Stirling's series.
-        turn = 0.0
-        size = 0.0
-        if k > 0.0:
-            # sin π(n − k + 1) Γ(k − n)/Γ(k + 1). The sine is of k − n itself where that is
-            # exact, so it keeps its digits next to a whole number; the sum of products of
-            # the two fractions' sines is good to 1e-16 of 1 only.
-            turn = cospi(n) * sinpi(k) - sinpi(n) * cospi(k)
-            if rounding(k, -n, k - n) == 0.0:
-                turn = sinpi(k - n)
-            size = -log_gamma_ratio(-n - 1.0, k + 1.0)
-        else:
-            # sin π(k + 1) Γ(−k)/Γ(n − k + 1).
-            turn = -sinpi(k)
-            size = log_gamma_ratio(n + 1.0, -k)
-        # The ratio can be past the `f64` range where the product is not, Γ(n + 1) or the sine
-        # going the other way, so it is multiplied in as two halves.
-        if turn == 0.0:
-            return 0.0
-        half = exp(0.5 * size)
-        return gamma(n + 1.0) / pi * turn * half * half
-    if k > 0.0 and n >= 1.0e10 * k:
-        return exp(-betaln(1.0 + n - k, 1.0 + k) - log(n + 1.0))
-    if abs(n) < 170.0 and abs(k) < 170.0 and abs(n - k) < 170.0:
-        top = n + 1.0
-        top_lost = rounding(n, 1.0, top)
-        chosen = k + 1.0
-        chosen_lost = rounding(k, 1.0, chosen)
-        difference = n - k
-        rest = difference + 1.0
-        rest_lost = rounding(n, -k, difference) + rounding(difference, 1.0, rest)
-        if rest <= 0.0 and rest_lost == 0.0 and is_integer(rest):
-            # 1/Γ(n − k + 1) is 0 at its pole: the gammasgn below would be NaN there
-            # (roadmap 1.9.262).
-            return 0.0
-        value = gamma(top) * rgamma(chosen) * rgamma(rest)
-        if value == 0.0 or isinf(value) or isnan(value):
-            # One Γ past the range of `f64` and another past it the other way, as at large
-            # negative non-whole `n` or `n - k`: the ratio from the logarithms (roadmap 1.9.179).
-            sign = gammasgn(top) * gammasgn(chosen) * gammasgn(rest)
-            value = sign * exp(gammaln(top) - gammaln(chosen) - gammaln(rest))
-        correction = 1.0 + shift(top, top_lost) - shift(chosen, chosen_lost)
-        return value * (correction - shift(rest, rest_lost))
-    return 1.0 / (n + 1.0) / beta(1.0 + n - k, 1.0 + k)
-
-
-def shift(x: f64, lost: f64) -> f64:
-    """ψ(x) δ, the first-order change in log Γ when its argument `x` gains the rounding error
-    δ = `lost`, and 0 when nothing was lost, so a pole of ψ does not turn 0 into NaN."""
-    if lost == 0.0:
-        return 0.0
-    return psi(x) * lost
 
 
 def comb(n: f64, k: f64, exact: bool = False, repetition: bool = False) -> f64:

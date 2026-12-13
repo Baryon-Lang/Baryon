@@ -143,12 +143,21 @@ pub(super) fn file_functions(
                 ) {
                     continue;
                 }
+                // An operator method defined again for another type of operand (record
+                // 0081) counts itself into its symbol, as a library overload does.
+                let mut methods: BTreeMap<&str, usize> = BTreeMap::new();
                 for method in tree.children_with(statement, Role::Body) {
                     if tree.kind(method) != SyntaxKind::FunctionDefinition {
                         continue;
                     }
                     if let Some(method_name) = name(method) {
-                        let symbol = format!("{module}.{own}.{}", tree.text(method_name, text));
+                        let written = tree.text(method_name, text);
+                        let earlier = methods.entry(written).or_insert(0);
+                        *earlier += 1;
+                        let symbol = match *earlier {
+                            1 => format!("{module}.{own}.{written}"),
+                            count => format!("{module}.{own}.{written}#{count}"),
+                        };
                         push(method, method_name, symbol, false, true);
                     }
                 }

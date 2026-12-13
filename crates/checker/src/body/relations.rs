@@ -21,8 +21,17 @@ pub(crate) fn compatible<'db>(db: &'db dyn TypeDb, expected: Type<'db>, found: T
     match (expected.kind(db), found.kind(db)) {
         (TypeKind::Optional(_), TypeKind::None) => true,
         (TypeKind::Optional(value), _) => compatible(db, *value, found),
-        // A member of a union stands where the union is expected (decision 0032). A narrower
-        // union does not yet: its tags differ, and lowering does not renumber them.
+        // A member of a union stands where the union is expected (decision 0032), and so does
+        // the union of its other members when the last is `None`: those keep their tags, and
+        // the tag keeps its width (roadmap 1.9.316). Any other narrower union does not yet:
+        // its tags differ, and lowering does not renumber them.
+        (TypeKind::Union(members), TypeKind::Union(others)) => {
+            members.split_last().is_some_and(|(last, rest)| {
+                matches!(last.kind(db), TypeKind::None)
+                    && rest == others.as_slice()
+                    && members.len() <= 256
+            })
+        }
         (TypeKind::Union(members), _) => members.contains(&found),
         (TypeKind::Callable { .. }, TypeKind::Function { callable, .. }) => {
             compatible(db, expected, *callable)
@@ -141,7 +150,9 @@ fn contains<'db>(db: &'db dyn TypeDb, ty: Type<'db>, test: &dyn Fn(Type<'db>) ->
         | TypeKind::OptionalArray(_)
         | TypeKind::None
         | TypeKind::Function { .. }
+        | TypeKind::Unit(_)
         | TypeKind::Standard(_) => false,
+        TypeKind::Quantity { value, .. } => contains(db, *value, test),
         TypeKind::Tuple(items) | TypeKind::Union(items) => all(items),
         TypeKind::List(item) | TypeKind::Optional(item) | TypeKind::Unpacked(item) => {
             contains(db, *item, test)
@@ -199,7 +210,12 @@ pub(crate) fn substitute<'db>(
         | TypeKind::Parameter { .. }
         | TypeKind::Function { .. }
         | TypeKind::Standard(_)
+        | TypeKind::Unit(_)
         | TypeKind::Unknown => return ty,
+        TypeKind::Quantity { value, unit } => TypeKind::Quantity {
+            value: map(*value),
+            unit: unit.clone(),
+        },
         // A bound `*Ts` becomes its types in place (the 0026 amendment).
         TypeKind::Tuple(items) => TypeKind::Tuple(types::spliced(db, all(items))),
         TypeKind::Unpacked(pack) => TypeKind::Unpacked(map(*pack)),

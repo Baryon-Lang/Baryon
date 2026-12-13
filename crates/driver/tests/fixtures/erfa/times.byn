@@ -1,0 +1,208 @@
+"""ERFA's tests of its calendar and time-scale routines (roadmap 3.31.1), for `erfa`.
+
+Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
+expected values and tolerances, translated by `README.md`'s script. A check that fails prints a
+line, as `t_erfa_c.c` does; `main` prints `done` at the end.
+"""
+
+from erfa import ErfaError, Mat3, PV, Vec3, cal2jd, d2dtf, dat, dtdb, dtf2d, epb, epb2jd, epj
+from erfa import epj2jd, jd2cal, taitt, taiut1, taiutc, tcbtdb, tcgtt, tdbtcb, tdbtt, tttai, tttcg
+from erfa import tttdb, ttut1, ut1tai, ut1tt, ut1utc, utctai, utcut1
+
+from check import viv, vvd, vvs
+
+
+def t_cal2jd() -> Raises[None, ErfaError]:
+    djm0, djm = cal2jd(2003, 6, 1)
+    vvd(djm0, 2400000.5, 0.0, "eraCal2jd", "djm0")
+    vvd(djm, 52791.0, 0.0, "eraCal2jd", "djm")
+
+
+def t_jd2cal() -> Raises[None, ErfaError]:
+    dj1 = 2400000.5
+    dj2 = 50123.9999
+    iy, im, id, fd = jd2cal(dj1, dj2)
+    viv(iy, 1996, "eraJd2cal", "y")
+    viv(im, 2, "eraJd2cal", "m")
+    viv(id, 10, "eraJd2cal", "d")
+    vvd(fd, 0.9999, 1e-7, "eraJd2cal", "fd")
+
+
+def t_epb() -> Raises[None, ErfaError]:
+    value = epb(2415019.8135, 30103.18648)
+    vvd(value, 1982.418424159278580, 1e-12, "eraEpb", "")
+
+
+def t_epb2jd() -> Raises[None, ErfaError]:
+    epb = 1957.3
+    djm0, djm = epb2jd(epb)
+    vvd(djm0, 2400000.5, 1e-9, "eraEpb2jd", "djm0")
+    vvd(djm, 35948.1915101513, 1e-9, "eraEpb2jd", "mjd")
+
+
+def t_epj() -> Raises[None, ErfaError]:
+    value = epj(2451545, -7392.5)
+    vvd(value, 1979.760438056125941, 1e-12, "eraEpj", "")
+
+
+def t_epj2jd() -> Raises[None, ErfaError]:
+    epj = 1996.8
+    djm0, djm = epj2jd(epj)
+    vvd(djm0, 2400000.5, 1e-9, "eraEpj2jd", "djm0")
+    vvd(djm, 50375.7, 1e-9, "eraEpj2jd", "mjd")
+
+
+def t_dat() -> Raises[None, ErfaError]:
+    deltat = dat(2003, 6, 1, 0.0)
+    vvd(deltat, 32.0, 0.0, "eraDat", "d1")
+    deltat = dat(2008, 1, 17, 0.0)
+    vvd(deltat, 33.0, 0.0, "eraDat", "d2")
+    deltat = dat(2017, 9, 1, 0.0)
+    vvd(deltat, 37.0, 0.0, "eraDat", "d3")
+
+
+def t_d2dtf() -> Raises[None, ErfaError]:
+    iy, im, id, ihmsf = d2dtf("UTC", 5, 2400000.5, 49533.99999)
+    viv(iy, 1994, "eraD2dtf", "y")
+    viv(im, 6, "eraD2dtf", "mo")
+    viv(id, 30, "eraD2dtf", "d")
+    viv(ihmsf[0], 23, "eraD2dtf", "h")
+    viv(ihmsf[1], 59, "eraD2dtf", "m")
+    viv(ihmsf[2], 60, "eraD2dtf", "s")
+    viv(ihmsf[3], 13599, "eraD2dtf", "f")
+
+
+def t_dtf2d() -> Raises[None, ErfaError]:
+    u1, u2 = dtf2d("UTC", 1994, 6, 30, 23, 59, 60.13599)
+    vvd(u1 + u2, 2449534.49999, 1e-6, "eraDtf2d", "u")
+
+
+def t_taitt() -> Raises[None, ErfaError]:
+    t1, t2 = taitt(2453750.5, 0.892482639)
+    vvd(t1, 2453750.5, 1e-6, "eraTaitt", "t1")
+    vvd(t2, 0.892855139, 1e-12, "eraTaitt", "t2")
+
+
+def t_taiut1() -> Raises[None, ErfaError]:
+    u1, u2 = taiut1(2453750.5, 0.892482639, -32.6659)
+    vvd(u1, 2453750.5, 1e-6, "eraTaiut1", "u1")
+    vvd(u2, 0.8921045614537037037, 1e-12, "eraTaiut1", "u2")
+
+
+def t_taiutc() -> Raises[None, ErfaError]:
+    u1, u2 = taiutc(2453750.5, 0.892482639)
+    vvd(u1, 2453750.5, 1e-6, "eraTaiutc", "u1")
+    vvd(u2, 0.8921006945555555556, 1e-12, "eraTaiutc", "u2")
+
+
+def t_tcbtdb() -> Raises[None, ErfaError]:
+    b1, b2 = tcbtdb(2453750.5, 0.893019599)
+    vvd(b1, 2453750.5, 1e-6, "eraTcbtdb", "b1")
+    vvd(b2, 0.8928551362746343397, 1e-12, "eraTcbtdb", "b2")
+
+
+def t_tcgtt() -> Raises[None, ErfaError]:
+    t1, t2 = tcgtt(2453750.5, 0.892862531)
+    vvd(t1, 2453750.5, 1e-6, "eraTcgtt", "t1")
+    vvd(t2, 0.8928551387488816828, 1e-12, "eraTcgtt", "t2")
+
+
+def t_tdbtcb() -> Raises[None, ErfaError]:
+    b1, b2 = tdbtcb(2453750.5, 0.892855137)
+    vvd(b1, 2453750.5, 1e-6, "eraTdbtcb", "b1")
+    vvd(b2, 0.8930195997253656716, 1e-12, "eraTdbtcb", "b2")
+
+
+def t_tdbtt() -> Raises[None, ErfaError]:
+    t1, t2 = tdbtt(2453750.5, 0.892855137, -0.000201)
+    vvd(t1, 2453750.5, 1e-6, "eraTdbtt", "t1")
+    vvd(t2, 0.8928551393263888889, 1e-12, "eraTdbtt", "t2")
+
+
+def t_tttai() -> Raises[None, ErfaError]:
+    a1, a2 = tttai(2453750.5, 0.892482639)
+    vvd(a1, 2453750.5, 1e-6, "eraTttai", "a1")
+    vvd(a2, 0.892110139, 1e-12, "eraTttai", "a2")
+
+
+def t_tttcg() -> Raises[None, ErfaError]:
+    g1, g2 = tttcg(2453750.5, 0.892482639)
+    vvd(g1, 2453750.5, 1e-6, "eraTttcg", "g1")
+    vvd(g2, 0.8924900312508587113, 1e-12, "eraTttcg", "g2")
+
+
+def t_tttdb() -> Raises[None, ErfaError]:
+    b1, b2 = tttdb(2453750.5, 0.892855139, -0.000201)
+    vvd(b1, 2453750.5, 1e-6, "eraTttdb", "b1")
+    vvd(b2, 0.8928551366736111111, 1e-12, "eraTttdb", "b2")
+
+
+def t_ttut1() -> Raises[None, ErfaError]:
+    u1, u2 = ttut1(2453750.5, 0.892855139, 64.8499)
+    vvd(u1, 2453750.5, 1e-6, "eraTtut1", "u1")
+    vvd(u2, 0.8921045614537037037, 1e-12, "eraTtut1", "u2")
+
+
+def t_ut1tai() -> Raises[None, ErfaError]:
+    a1, a2 = ut1tai(2453750.5, 0.892104561, -32.6659)
+    vvd(a1, 2453750.5, 1e-6, "eraUt1tai", "a1")
+    vvd(a2, 0.8924826385462962963, 1e-12, "eraUt1tai", "a2")
+
+
+def t_ut1tt() -> Raises[None, ErfaError]:
+    t1, t2 = ut1tt(2453750.5, 0.892104561, 64.8499)
+    vvd(t1, 2453750.5, 1e-6, "eraUt1tt", "t1")
+    vvd(t2, 0.8928551385462962963, 1e-12, "eraUt1tt", "t2")
+
+
+def t_ut1utc() -> Raises[None, ErfaError]:
+    u1, u2 = ut1utc(2453750.5, 0.892104561, 0.3341)
+    vvd(u1, 2453750.5, 1e-6, "eraUt1utc", "u1")
+    vvd(u2, 0.8921006941018518519, 1e-12, "eraUt1utc", "u2")
+
+
+def t_utctai() -> Raises[None, ErfaError]:
+    u1, u2 = utctai(2453750.5, 0.892100694)
+    vvd(u1, 2453750.5, 1e-6, "eraUtctai", "u1")
+    vvd(u2, 0.8924826384444444444, 1e-12, "eraUtctai", "u2")
+
+
+def t_utcut1() -> Raises[None, ErfaError]:
+    u1, u2 = utcut1(2453750.5, 0.892100694, 0.3341)
+    vvd(u1, 2453750.5, 1e-6, "eraUtcut1", "u1")
+    vvd(u2, 0.8921045608981481481, 1e-12, "eraUtcut1", "u2")
+
+
+def t_dtdb() -> Raises[None, ErfaError]:
+    value = dtdb(2448939.5, 0.123, 0.76543, 5.0123, 5525.242, 3190.0)
+    vvd(value, -0.1280368005936998991e-2, 1e-15, "eraDtdb", "")
+
+
+def main() -> Raises[None, ErfaError]:
+    t_cal2jd()
+    t_jd2cal()
+    t_epb()
+    t_epb2jd()
+    t_epj()
+    t_epj2jd()
+    t_dat()
+    t_d2dtf()
+    t_dtf2d()
+    t_taitt()
+    t_taiut1()
+    t_taiutc()
+    t_tcbtdb()
+    t_tcgtt()
+    t_tdbtcb()
+    t_tdbtt()
+    t_tttai()
+    t_tttcg()
+    t_tttdb()
+    t_ttut1()
+    t_ut1tai()
+    t_ut1tt()
+    t_ut1utc()
+    t_utctai()
+    t_utcut1()
+    t_dtdb()
+    print("done")

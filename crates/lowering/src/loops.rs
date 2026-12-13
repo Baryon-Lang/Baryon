@@ -111,7 +111,11 @@ impl<'db> Builder<'db> {
         let Some((first, bound, step)) = self.range(iterator) else {
             return;
         };
+        let (ty, wanted) = self.counter_type(variable);
         if self.is_prange(iterator) {
+            if ty != wanted {
+                return self.unsupported(target, "a `prange` variable of a wider type");
+            }
             let Step::Constant(step) = step else {
                 return self.unsupported(iterator, "a `prange` step that is not a constant");
             };
@@ -137,7 +141,6 @@ impl<'db> Builder<'db> {
                 }
             }
         }
-        let ty = self.local_type(variable);
         let counter = self.temporary(ty, iterator);
         match first {
             Some(first) => self.write(Place::from(counter), ty, first),
@@ -182,11 +185,8 @@ impl<'db> Builder<'db> {
             }
         }
         self.start(body);
-        self.assign(
-            Place::from(variable),
-            Rvalue::Use(Operand::Copy(Place::from(counter))),
-            target,
-        );
+        let value = self.coerce(Operand::Copy(Place::from(counter)), ty, wanted);
+        self.assign(Place::from(variable), value, target);
         pass(self, next, end);
         self.start(next);
         let step = match step {
@@ -267,6 +267,25 @@ impl<'db> Builder<'db> {
             },
             node,
         );
+    }
+
+    /// The integer type a `range` loop counts in, and the type of its loop variable
+    /// `variable`: that type, or the integer type inside a wider one, as `n: i64 | None` then
+    /// `for n in range(3):`, where each pass converts the count to the variable's type
+    /// (roadmap 1.9.390). Before, the counter took the wider type and the build failed.
+    fn counter_type(&self, variable: Local) -> (Type<'db>, Type<'db>) {
+        let wanted = self.local_type(variable);
+        if self.is_integer(wanted) {
+            return (wanted, wanted);
+        }
+        let members = self.union_members(wanted).unwrap_or_default();
+        let counter = self
+            .optional_value(wanted)
+            .into_iter()
+            .chain(members.iter().copied())
+            .find(|&member| self.is_integer(member))
+            .unwrap_or(wanted);
+        (counter, wanted)
     }
 
     /// The start, stop and step of `range(start, stop, step)` or `prange(…)` at `iterator`:

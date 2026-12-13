@@ -49,6 +49,10 @@ class Particle(Struct):
   start = Point.origin()
   end = Point.on_axis(2.5)
   ```
+- A struct answers `+`, `==`, `+=` and the other operators by defining `__add__`, `__eq__`,
+  `__iadd__` and the rest: see [Operators on structs](operators.md).
+- A method decorated `@property` is read as an attribute, without parentheses: see
+  [Properties](properties.md).
 - A struct that defines `__call__` can be called like a function, as a Python object can:
   `p(3.0)` is `p.__call__(3.0)`, with `p` passed as `self`
   ([decision 0058](../decisions/0058-operators-are-dunder-methods.md)). It costs what the
@@ -121,8 +125,8 @@ print(line.slope, line.offset, line.side)   # 2.0 1.0 right
   `return self` are errors, because the struct is not whole until `__init__` ends. Compute what
   a method would give from the arguments first. Moving a field back out, `kept = self.points`,
   is an error too; keep a copy with `.copy()`.
-- It returns nothing. `return` takes no value, and a return type other than `None` is an
-  error. A bad argument panics, as an `assert` does.
+- It returns nothing: `return` takes no value. A bad argument panics, as an `assert` does, or
+  raises: see [A constructor that raises](errors.md#a-constructor-that-raises).
 - Its parameters are passed as any function's are: a `str`, list or array argument is
   borrowed, so keeping it in a field needs `name.copy()` or the parameter written
   `Owned[str]`.
@@ -215,7 +219,8 @@ the link is declared, before the fields after it. To come back to those fields, 
 `next` before a `log` field with `__del__`: a million such links take 16 MB more to drop. With
 the link declared last, or no `__del__` in the fields after it, a chain takes none. A `__del__`
 that sets its own link to `None` drops the rest of the chain from inside itself, one stack
-frame per link, as Python's does; leave the links alone, since the drop frees them in a loop.
+frame per link, as Python's does, so on an 8 MB stack about 40,000 links drop in a debug build
+and 250,000 in a release one; leave the links alone, since the drop frees them in a loop.
 
 A struct cannot hold itself by value, as a field, a tuple's item, a `Fixed` array's element or
 a union's member: it would contain a whole copy of itself, which contains another, without end.
@@ -310,7 +315,9 @@ class Boundary(Enum):
 ```
 
 A class with the base `Enum` is an enumeration of named constants, as in Python. Enums are `Copy`
-and can be compared with `==` and `!=`, but not ordered with `<`. A value that is one of several
+and can be compared with `==` and `!=`, but not ordered with `<`. A member compares only with a
+member of its own enum: `Boundary.PERIODIC == 1` is a compile error, where Python answers `False`
+(roadmap 1.9.424). A value that is one of several
 kinds, each with its own data, is a [union of structs](#unions-of-structs) instead.
 
 A `match` must handle every value of its subject. Over an enum, that means a `case` for each
@@ -318,7 +325,10 @@ member or a final `case _:`; the compiler names a member that is missing, so add
 enum points at every `match` that needs a new case. The same holds for `bool` (`True` and `False`),
 `T | None` (`None` and the values of `T`), [unions](#unions-of-structs) (each member), structs
 taken apart by class patterns, and tuples of these, taken apart item by item. A number
-or a string has too many values to list, so a `match` on one needs `case _:` or a capture. A `case`
+or a string has too many values to list, so a `match` on one needs `case _:` or a capture. So
+does a value of a [type parameter](generics.md), `T`, which may stand for any of them, wherever it
+sits in the subject: `match self.top:` on a `T | None` field needs `case None:` and a capture or
+`case _:` (roadmap 1.9.437). A `case`
 with an `if` guard may not match, so it does not count towards handling every value.
 
 ```python
@@ -382,14 +392,28 @@ temperature = solve(Dirichlet(300.0), Neumann(0.0))
 
 The reverse needs a check: a `Boundary` is never used as a `Dirichlet` until a `match` has shown
 it is one. A union is not accepted where a wider union is expected yet, such as a
-`Periodic | Dirichlet` passed as a `Boundary`.
+`Periodic | Dirichlet` passed as a `Boundary`, except where the wider union is the same one with
+`None`: a `Wall | Side` goes where a `Wall | Side | None` is expected.
 
 `match` takes a union apart with class patterns. A class pattern names a struct and matches its
 fields by position, in declaration order, or by keyword; fields it does not name match anything.
+An alias of a generic struct with its type arguments, `PI = Pair[i64]`, names that struct with
+those arguments, so `case PI(a=x):` picks the `Pair[i64]` member of a union (roadmap 1.9.366).
 A capture binds the field's value. A field of a copy type is copied; any other field is borrowed
-when the subject is borrowed, such as a read-only parameter or `self`, so the capture can be read
-in its case but not moved or changed, and `name.copy()` keeps it (decision 0032). A capture from
-any other subject, such as a local variable, that is not a copy type is not built yet. With `as`,
+when the subject is borrowed, such as a read-only parameter or `self`, a loop variable that
+borrows its element (`for cat in cats: match cat:`) or another such capture, so the capture can
+be read in its case but not moved or changed, and `name.copy()` keeps it (decision 0032, roadmap
+1.9.357). Its name is
+not stored in the variable yet, so using that name anywhere outside the cases that capture it,
+before or after the `match`, is a compile error, also for a variable declared with a wider type,
+`last: Cat | None` (roadmap 1.9.329, 1.9.358). A capture from
+any other subject, such as a local variable, that is not a copy type is not built yet. A later
+`case` may bind the same name again, `case Cat(name=n):` then `case Dog(name=n):`, as Python
+allows: each binds afresh, and the name keeps one type, so both fields must have it. So may a
+later `match`. A `match` nested in a case cannot yet capture the name that case captured; give
+the inner capture its own name (roadmap 1.9.338). A copy
+capture of a narrower type goes into a variable of a wider one wrapped, as an assignment does:
+`case x:` on an `f64` with `x: f64 | None`. With `as`,
 `case Dirichlet(v) as d:` binds `d` to the matched member, a `Dirichlet`, so `d.value` reads its
 field. A field cannot be read from a union that no `match` has narrowed: `boundary.value` is a
 compile error, since a `Periodic` has none.
@@ -418,7 +442,15 @@ error: this `match` does not handle `Robin()`
 
 On a union with an enum member, `case Side.LEFT:` matches that member of the enum, and on one with
 `None`, `case None:` matches `None`. Class patterns work on a plain struct too, such as
-`match wall: case Dirichlet(value=v): ...`.
+`match wall: case Dirichlet(value=v): ...`. A union with `None` also takes `x is None`,
+`x is not None`, `x == None` and `x != None`, as Python does, and the check narrows `x` to the
+union of its other members as it narrows a [`T | None`](collection-types.md#optional-values):
+inside `if hit is not None:`, a `Hit | None` is a `Hit`. Every rule listed there holds for such a
+union: assigning a member, `x = Wall()`, narrows `x` too, and after `case None:` the later cases,
+a capture `case h:` and the subject itself are a `Hit`. A union of 256 or more members besides
+`None` is not narrowed, since its tag is wider than that of their union alone; take it apart with
+class patterns, which name each member. For the same reason such a union does not go where its
+union with `None` is expected; wrap each member instead, through a `match`.
 
 A union has no methods of its own, but it reaches its members' methods in two ways, each a
 branch on the member the union holds, never a table of functions:

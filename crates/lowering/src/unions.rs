@@ -15,7 +15,10 @@
 use crate::builder::Builder;
 use crate::patterns::Capture;
 use database::Definition;
-use mir::{Argument, BlockId, Operand, Place, Projection, Rvalue, TerminatorKind};
+use mir::{
+    Argument, BinaryOperator, BlockId, Constant, ConstantValue, Operand, Place, Projection, Rvalue,
+    TerminatorKind, UnaryOperator,
+};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Item, Type, TypeKind};
 
@@ -74,6 +77,76 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// The union `ty` without its `None` member, which a `None` check narrows it to, when that
+    /// union has the same layout: `None` is always the last member, so only the tag's width
+    /// could change, and it does not below 256 members. `None` otherwise.
+    pub(crate) fn without_none(&self, ty: Type<'db>) -> Option<Type<'db>> {
+        let (none, others) = self.union_members(ty)?.split_last()?;
+        if !matches!(none.kind(self.db), TypeKind::None) || others.len() >= 0x100 {
+            return None;
+        }
+        Some(types::union(self.db, others.iter().copied()))
+    }
+
+    /// `value is None`, or `value is not None` when `present`, into `place`, when `value` is a
+    /// union with a `None` member: its tag says which member it holds (roadmap 1.9.305).
+    /// Returns whether it wrote the test.
+    pub(crate) fn union_is_none(
+        &mut self,
+        place: &Place,
+        present: bool,
+        value: NodeId,
+        node: NodeId,
+    ) -> bool {
+        let ty = self.ty(value);
+        if self.union_members(ty).is_none() {
+            return false;
+        }
+        let union = self.borrow(value);
+        let Some(holds) = self.union_present(&union, ty, node) else {
+            return false;
+        };
+        let rvalue = if present {
+            Rvalue::Use(holds)
+        } else {
+            Rvalue::Unary(UnaryOperator::Not, holds)
+        };
+        self.assign(place.clone(), rvalue, node);
+        true
+    }
+
+    /// Whether the union at `place`, of type `ty`, holds a member other than `None`, as a
+    /// `bool` operand: its member index compared with its `None` member's (roadmap 1.9.305).
+    /// `None` when `ty` is not a union with a `None` member.
+    pub(crate) fn union_present(
+        &mut self,
+        place: &Place,
+        ty: Type<'db>,
+        node: NodeId,
+    ) -> Option<Operand<'db>> {
+        let position = self
+            .union_members(ty)?
+            .iter()
+            .position(|member| matches!(member.kind(self.db), TypeKind::None))?;
+        let tag = self.temporary(self.int_type(), node);
+        self.assign(Place::from(tag), Rvalue::MemberIndex(place.clone()), node);
+        let present = self.temporary(self.boolean_type(), node);
+        let missing = Operand::Constant(Constant {
+            ty: self.int_type(),
+            value: ConstantValue::Integer(i128::try_from(position).ok()?),
+        });
+        self.assign(
+            Place::from(present),
+            Rvalue::Binary(
+                BinaryOperator::NotEqual,
+                Operand::Copy(Place::from(tag)),
+                missing,
+            ),
+            node,
+        );
+        Some(Operand::Copy(Place::from(present)))
+    }
+
     /// Tests whether the union at `place`, of type `ty` with the members `members`, holds the
     /// member `pattern` names, going to `fail` when not, then tests the rest of `pattern` on
     /// that member. Returns `false` after reporting what lowering does not handle.
@@ -86,7 +159,19 @@ impl<'db> Builder<'db> {
         captures: &mut Vec<Capture<'db>>,
     ) -> bool {
         let Some(position) = self.member_of(pattern, members) else {
-            self.unsupported(pattern, "this pattern on a union");
+            // A class pattern naming one instantiation of a generic struct, through an alias
+            // such as `PS = Pair[str]`, meets the documented limit (roadmap 1.9.393).
+            let generic = self.tree.kind(pattern) == SyntaxKind::PatternClass
+                && members.iter().any(|member| {
+                    matches!(member.kind(self.db), TypeKind::Struct(nominal)
+                        if !nominal.arguments.is_empty())
+                });
+            let what = if generic {
+                "class patterns on generic structs"
+            } else {
+                "this pattern on a union"
+            };
+            self.unsupported(pattern, what);
             return false;
         };
         let tag = self.temporary(self.int_type(), pattern);

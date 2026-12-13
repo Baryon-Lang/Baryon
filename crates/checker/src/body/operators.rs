@@ -20,6 +20,13 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         }
         let operator = self.tree.node(node).operator();
+        let sides = ((left, left_type), (right, right_type));
+        if let Some(result) = self.struct_binary(node, operator, sides.0, sides.1) {
+            return result;
+        }
+        if let Some(result) = self.unit_binary(node, operator, sides.0, sides.1) {
+            return result;
+        }
         if self.is_text_array(left_type) || self.is_text_array(right_type) {
             return self.text_array_unbuilt(node, &format!("`{}`", operator.symbol()));
         }
@@ -60,6 +67,13 @@ impl<'db> Body<'db> {
         }
         let unknown = self.lowerer.unknown();
         if relations::is_open(self.db, left) || relations::is_open(self.db, right) {
+            let judged = self.outer_kind(left) || self.outer_kind(right);
+            if judged
+                && !relations::is_unknown(self.db, left)
+                && !relations::is_unknown(self.db, right)
+            {
+                self.uncombinable(node, operator, left, right);
+            }
             return unknown;
         }
         let symbol = operator.symbol();
@@ -120,6 +134,7 @@ impl<'db> Body<'db> {
             {
                 left
             }
+            _ if self.uncombinable(node, operator, left, right) => unknown,
             _ if let Some(result) = self.array_arithmetic(node, operator, left, right) => result,
             _ if self.is_scalar(left) && self.is_scalar(right) => {
                 let message = format!(
@@ -154,26 +169,6 @@ impl<'db> Body<'db> {
             .error(node, &message, "not a whole number", None)
     }
 
-    /// Reports two numbers an operator or a built-in function, `symbol`, cannot mix, suggesting a conversion.
-    pub(super) fn mixing_error(
-        &mut self,
-        node: NodeId,
-        symbol: &str,
-        a: Primitive,
-        b: Primitive,
-    ) -> Type<'db> {
-        let message = format!("`{symbol}` cannot mix `{a}` and `{b}`");
-        let hint = numbers::suggestion(a, b).map(|target| {
-            format!("convert one side so both are the same type, such as `{target}(x)`")
-        });
-        let label = if a == Primitive::Bool || b == Primitive::Bool {
-            "`bool` is not a number"
-        } else {
-            "different number types"
-        };
-        self.lowerer.error(node, &message, label, hint.as_deref())
-    }
-
     /// `-x`, `+x`, `~x` and `not x`.
     pub(super) fn unary(&mut self, node: NodeId) -> Type<'db> {
         let operator = self.tree.node(node).operator();
@@ -183,6 +178,12 @@ impl<'db> Body<'db> {
             && self.maybe_none(value, operand)
         {
             return self.lowerer.unknown();
+        }
+        if let Some(result) = self.struct_unary(node, operator, operand) {
+            return result;
+        }
+        if let Some(result) = self.unit_unary(node, operator, operand) {
+            return result;
         }
         if self.is_text_array(operand) {
             return self.text_array_unbuilt(node, &format!("`{}`", operator.symbol()));
@@ -212,7 +213,7 @@ impl<'db> Body<'db> {
                 None,
             );
         }
-        if relations::is_open(self.db, operand) {
+        if relations::is_open(self.db, operand) && !self.outer_kind(operand) {
             return self.lowerer.unknown();
         }
         if matches!(
@@ -249,6 +250,12 @@ impl<'db> Body<'db> {
             );
             return self.lowerer.error(node, &message, label, None);
         }
+        self.plain_unary(node, operator, operand)
+    }
+
+    /// `-x`, `+x`, `~x` and `not x` on an operand that is not a struct, a quantity, an array
+    /// or a type parameter: a `bool` for `not`, an integer for `~`, a number for `-` and `+`.
+    fn plain_unary(&mut self, node: NodeId, operator: Operator, operand: Type<'db>) -> Type<'db> {
         let valid = match (operator, operand.kind(self.db)) {
             (Operator::Not, TypeKind::Primitive(Primitive::Bool))
             | (Operator::Invert, TypeKind::Primitive(Primitive::Integer(_))) => true,
@@ -256,7 +263,9 @@ impl<'db> Body<'db> {
                 numbers::is_number(*primitive)
             }
             (Operator::Not, _) => false,
-            _ => !self.is_scalar(operand),
+            _ => {
+                !self.is_scalar(operand) && !self.no_arithmetic(operand) && !self.sequence(operand)
+            }
         };
         if !valid {
             let message = format!(
@@ -353,8 +362,22 @@ impl<'db> Body<'db> {
                     let right = self.expression(right_node, self.number_context(left_type));
                     (left_type, right)
                 }
+                None if matches!(operator, Operator::In | Operator::NotIn) => {
+                    self.membership_operands(left_node, right_node)
+                }
                 None => self.operands(left_node, right_node),
             };
+            let sides = ((left_node, left_type), (right_node, right_type));
+            if self.struct_comparison((node, comparator), operator, sides.0, sides.1) {
+                (left, left_node) = (Some(right_type), right_node);
+                continue;
+            }
+            // Two quantities compare as their numbers, once the right one is in the left
+            // one's unit; the next link of a chain sees the right one as that quantity.
+            let units = self.unit_comparison(comparator, operator, sides.0, sides.1);
+            let chained = units.map_or(right_type, |(_, _, chained)| chained);
+            let (left_type, right_type) =
+                units.map_or((left_type, right_type), |(left, right, _)| (left, right));
             if self.is_optional_array(left_type) || self.is_optional_array(right_type) {
                 let compared =
                     self.optional_array_comparison(comparator, operator, left_type, right_type);
@@ -401,87 +424,13 @@ impl<'db> Body<'db> {
             {
                 self.dict_contains(left_node, sought, right_type);
                 self.array_contains(comparator, sought, right_type);
+                if !unchecked && !self.mixed_membership(comparator, sought, right_type) {
+                    self.never_found(comparator, sought, right_type);
+                }
             }
-            left = Some(right_type);
+            left = Some(chained);
             left_node = right_node;
         }
         boolean
-    }
-
-    /// Reports two values one comparison cannot compare.
-    pub(super) fn comparable(
-        &mut self,
-        node: NodeId,
-        operator: Operator,
-        left: Type<'db>,
-        right: Type<'db>,
-    ) {
-        let symbol = operator.symbol();
-        if self.compares_no_function(node, symbol, (left, right)) {
-            return;
-        }
-        let ordering = matches!(
-            operator,
-            Operator::Less | Operator::LessEqual | Operator::Greater | Operator::GreaterEqual
-        );
-        let parameter = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Parameter { .. });
-        let unknown = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Unknown);
-        if (parameter(left) || parameter(right)) && !unknown(left) && !unknown(right) {
-            if left != right {
-                let message = format!(
-                    "`{symbol}` cannot compare `{}` and `{}`",
-                    self.show(left),
-                    self.show(right)
-                );
-                self.lowerer.error(node, &message, "different types", None);
-            } else if ordering && !self.is_ordered_parameter(left) {
-                let message = format!("`{symbol}` cannot order `{}` values", self.show(left));
-                let hint = format!(
-                    "bound the type parameter by `Number` or `Float`: `[{}: Number]`",
-                    self.show(left)
-                );
-                self.lowerer.error(node, &message, "no order", Some(&hint));
-            }
-            return;
-        }
-        if relations::is_open(self.db, left) || relations::is_open(self.db, right) {
-            return;
-        }
-        match (left.kind(self.db), right.kind(self.db)) {
-            (TypeKind::Primitive(a), TypeKind::Primitive(b)) => {
-                let complex =
-                    matches!(a, Primitive::Complex(_)) || matches!(b, Primitive::Complex(_));
-                let mixes = if a == b {
-                    true
-                } else {
-                    numbers::common(*a, *b).is_some()
-                };
-                if !mixes {
-                    self.mixing_error(node, symbol, *a, *b);
-                } else if ordering && (complex || *a == Primitive::Bool) {
-                    let message = format!("`{symbol}` cannot order `{}` values", self.show(left));
-                    self.lowerer.error(node, &message, "no order", None);
-                }
-            }
-            (TypeKind::Enum(_), TypeKind::Enum(_)) if ordering && left == right => {
-                let message = format!("`{symbol}` cannot order `{}` values", self.show(left));
-                self.lowerer.error(
-                    node,
-                    &message,
-                    "no order",
-                    Some("enum members are compared with `==` and `!=`"),
-                );
-            }
-            _ if left == right || relations::compatible(self.db, left, right) => {}
-            _ if self.is_scalar(left) && self.is_scalar(right) => {
-                let message = format!(
-                    "`{symbol}` cannot compare `{}` and `{}`",
-                    self.show(left),
-                    self.show(right)
-                );
-                self.lowerer.error(node, &message, "different types", None);
-            }
-            _ => {}
-        }
     }
 }

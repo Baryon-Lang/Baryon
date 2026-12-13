@@ -89,6 +89,15 @@ fn sorted_and_reversed_are_built_in_names() {
     assert_eq!(check_one(program), "");
 }
 
+/// `property` is a built-in name (decision 0083), and a program that defines its own
+/// `property`, as a function, a local variable or a field, reads its own definition as before:
+/// scopes are searched before the built-in names, and a field is read through its value.
+#[test]
+fn a_program_may_still_name_its_own_property() {
+    let program = "def property(x: f64) -> f64:\n    return 2.0 * x\n\n\ndef count() -> i64:\n    total = 0\n    for property in range(3):\n        total += property\n    return total\n\n\nclass Sample(Struct):\n    property: f64\n\n\ndef main():\n    sample = Sample(0.5)\n    print(property(1.5), count(), sample.property)\n";
+    assert_eq!(check_one(program), "");
+}
+
 #[test]
 fn a_method_does_not_see_its_class_body() {
     let program = "class Box(Struct):\n    size: f64\n\n    def volume(self) -> f64:\n        return size**3\n";
@@ -314,14 +323,15 @@ fn a_top_level_name_defined_twice_is_reported() {
     );
 }
 
-/// A class's fields, methods and enum members share one set of names, and methods are not
-/// overloaded: a second `def area` stopped in clang with a redefinition (issue #1009).
+/// A class's fields, methods and enum members share one set of names: a second field or enum
+/// member stopped in clang with a redefinition (issue #1009). A struct's second `def area`
+/// with other parameter types is an overload (decision 0086), so it is not reported.
 #[test]
 fn a_name_defined_twice_in_a_class_is_reported() {
     let program = "class Box(Struct):\n    width: f64\n    width: f64\n\n    def area(self) -> f64:\n        return self.width\n\n    def area(self, scale: f64) -> f64:\n        return self.width * scale\n\n\nclass Color(Enum):\n    RED = 1\n    RED = 2\n";
     assert_eq!(
         check_one(program),
-        "error: `width` is defined twice in `Box`\n --> main.byn:3:5\n  |\n3 |     width: f64\n  |     ^^^^^ defined again here\n ::: main.byn:2:5\n  |\n2 |     width: f64\n  |     ----- first defined here\n  = note: one name means one thing in a class, and methods are not overloaded; rename one of them\n\nerror: `area` is defined twice in `Box`\n --> main.byn:8:9\n  |\n8 |     def area(self, scale: f64) -> f64:\n  |         ^^^^ defined again here\n ::: main.byn:5:9\n  |\n5 |     def area(self) -> f64:\n  |         ---- first defined here\n  = note: one name means one thing in a class, and methods are not overloaded; rename one of them\n\nerror: `RED` is defined twice in `Color`\n  --> main.byn:14:5\n   |\n14 |     RED = 2\n   |     ^^^ defined again here\n  ::: main.byn:13:5\n   |\n13 |     RED = 1\n   |     --- first defined here\n   = note: one name means one thing in a class, and methods are not overloaded; rename one of them"
+        "error: `width` is defined twice in `Box`\n --> main.byn:3:5\n  |\n3 |     width: f64\n  |     ^^^^^ defined again here\n ::: main.byn:2:5\n  |\n2 |     width: f64\n  |     ----- first defined here\n  = note: one name means one thing in a class; only a struct's methods may share a name, with different parameter types (decision 0086)\n\nerror: `RED` is defined twice in `Color`\n  --> main.byn:14:5\n   |\n14 |     RED = 2\n   |     ^^^ defined again here\n  ::: main.byn:13:5\n   |\n13 |     RED = 1\n   |     --- first defined here\n   = note: one name means one thing in a class; only a struct's methods may share a name, with different parameter types (decision 0086)"
     );
 }
 
@@ -361,4 +371,38 @@ fn every_example_program_resolves() {
         .map(|diagnostic| diagnostics::render(diagnostic, &session).to_string())
         .collect();
     assert!(rendered.is_empty(), "{}", rendered.join("\n\n"));
+}
+
+/// An alias of a class stands for the class (roadmap 1.9.356), followed through aliases and
+/// imports; aliases in a circle are not followed for ever, and each is reported once as
+/// defined in terms of itself.
+#[test]
+fn aliases_in_a_circle_are_reported_once_each() {
+    let program = "A = B\nB = A\n\n\ndef main() -> None:\n    x: A = 1\n    print(x)\n";
+    let errors = check_one(program);
+    let reported: Vec<&str> = errors
+        .lines()
+        .filter(|line| line.starts_with("error:"))
+        .collect();
+    assert_eq!(
+        reported,
+        [
+            "error: `A` is defined in terms of itself",
+            "error: `B` is defined in terms of itself",
+        ]
+    );
+}
+
+/// A chain of aliases in one file is followed however long it is, as Python does; before, a
+/// chain of 17 stayed an alias, so a constructor or an `except` through it was refused as not
+/// a class (roadmap 1.9.384).
+#[test]
+fn a_long_chain_of_aliases_stands_for_its_class() {
+    let mut program = String::from("class Point(Struct):\n    x: f64\n\n\nA0 = Point\n");
+    for link in 1..=20 {
+        let line = format!("A{link} = A{}\n", link - 1);
+        program.push_str(&line);
+    }
+    program.push_str("\n\ndef main() -> None:\n    p = A20(1.5)\n    print(p.x)\n");
+    assert_eq!(check_one(&program), "");
 }

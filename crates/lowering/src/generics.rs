@@ -10,6 +10,7 @@
 //! then has type `U`, which the caller's own instances replace.
 
 use crate::builder::Builder;
+use crate::frames::erase;
 use syntax::{Role, SyntaxKind};
 use types::{Declaration, Item, Signature, Type, TypeKind};
 
@@ -99,6 +100,9 @@ impl<'db> Builder<'db> {
             | TypeKind::Function { .. }
             | TypeKind::Standard(_)
             | TypeKind::Unknown => return ty,
+            // A declared type, such as a field's, still names its unit; lowering stores the
+            // number (decision 0078).
+            TypeKind::Unit(_) | TypeKind::Quantity { .. } => return erase(self.db, ty),
             // A bound `*Ts` becomes its types in place (the 0026 amendment).
             TypeKind::Tuple(items) => TypeKind::Tuple(types::spliced(self.db, list(items))),
             TypeKind::Unpacked(pack) => TypeKind::Unpacked(map(*pack)),

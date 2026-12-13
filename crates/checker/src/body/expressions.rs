@@ -43,6 +43,7 @@ impl<'db> Body<'db> {
             SyntaxKind::Compare => self.compare(node),
             SyntaxKind::Conditional => self.conditional(node, expected),
             SyntaxKind::Tuple => {
+                let expected = self.inside_optional(expected);
                 let expected_items = match expected.map(|ty| ty.kind(self.db)) {
                     Some(TypeKind::Tuple(items)) => items.clone(),
                     _ => Vec::new(),
@@ -61,13 +62,15 @@ impl<'db> Body<'db> {
                     .collect();
                 Type::new(self.db, TypeKind::Tuple(items))
             }
-            SyntaxKind::List => self.list(node, expected),
-            SyntaxKind::Dictionary => self.dictionary(node, expected),
+            SyntaxKind::List => self.list(node, self.inside_optional(expected)),
+            SyntaxKind::Dictionary => self.dictionary(node, self.inside_optional(expected)),
             SyntaxKind::ListComprehension => {
-                let item = self.list_comprehension(node);
+                let item = self.list_comprehension(node, self.inside_optional(expected));
                 Type::new(self.db, TypeKind::List(item))
             }
-            SyntaxKind::DictionaryComprehension => self.dict_comprehension(node, expected),
+            SyntaxKind::DictionaryComprehension => {
+                self.dict_comprehension(node, self.inside_optional(expected))
+            }
             _ => {
                 // Constructs a later slice types, or the syntax check rejects: their parts are
                 // still checked.
@@ -87,6 +90,17 @@ impl<'db> Body<'db> {
                 }
                 self.lowerer.unknown()
             }
+        }
+    }
+
+    /// What a collection literal is expected to be when the context expects `expected`: the
+    /// `T` of a `T | None`, since a literal is never `None` and is wrapped into the optional
+    /// after, so `a: tuple[i64, f64] | None = (1, 2)` types its `2` as an `f64` (roadmap
+    /// 1.9.306); any other expected type as it is.
+    fn inside_optional(&self, expected: Option<Type<'db>>) -> Option<Type<'db>> {
+        match expected.map(|ty| ty.kind(self.db)) {
+            Some(TypeKind::Optional(value)) => Some(*value),
+            _ => expected,
         }
     }
 
@@ -174,13 +188,12 @@ impl<'db> Body<'db> {
                 if let Some(error) = self.mixed_error_read(node, binding) {
                     return error;
                 }
-                // A read after a borrowing loop is reported once, as that, even when the loop
-                // may also have run zero times.
-                let ended = self
-                    .state
-                    .moved
-                    .get(&binding)
-                    .is_some_and(|site| self.loop_ends.contains(site));
+                // A read after a borrowing loop, or a `with` block that took the value, is
+                // reported once, as that, even when the loop may also have run zero times or
+                // the block's value may not have been bound (roadmap 1.9.368).
+                let ended = self.state.moved.get(&binding).is_some_and(|site| {
+                    self.loop_ends.contains(site) || self.with_ends.contains(site)
+                });
                 if ended {
                     self.state.assigned.insert(binding);
                 } else {
@@ -284,6 +297,19 @@ impl<'db> Body<'db> {
             return ty;
         }
         let base = self.child_type(node, Role::Value);
+        // An element or a slice of a quantity's array is a quantity in its unit (0078).
+        let (base, unit) = self.unit_view(base);
+        let item = self.array_item(node, expected, base);
+        self.with_unit(item, unit)
+    }
+
+    /// [`subscript`](Self::subscript) once the type of the indexed value, `base`, is known.
+    fn array_item(
+        &mut self,
+        node: NodeId,
+        expected: Option<Type<'db>>,
+        base: Type<'db>,
+    ) -> Type<'db> {
         if let Some(value) = self.tree.child(node, Role::Value)
             && self.maybe_none(value, base)
         {
@@ -354,20 +380,19 @@ impl<'db> Body<'db> {
             (TypeKind::OptionalArray(element), _) => {
                 self.optional_array_index(node, *element, sliced, &indices)
             }
-            (TypeKind::Tuple(items), [index]) => match self.lowerer.evaluate_quietly(*index) {
-                Some(Value::Integer(position)) => usize::try_from(position)
-                    .ok()
-                    .and_then(|position| items.get(position).copied())
-                    .unwrap_or(unknown),
-                _ => unknown,
-            },
+            (TypeKind::Tuple(items), [index]) => self.item_at(items, *index),
             (TypeKind::Array { element, rank }, indices) => {
                 self.array_index(node, base, *element, *rank as usize, indices)
             }
             (TypeKind::Fixed { element, shape }, indices) => {
                 self.array_index(node, base, *element, shape.rank(), indices)
             }
-            (TypeKind::Primitive(_) | TypeKind::None, _) => {
+            // A struct, an enum member or a union of such holds no elements either (roadmap
+            // 1.9.425).
+            (kind, _)
+                if matches!(kind, TypeKind::Primitive(_) | TypeKind::None)
+                    || self.no_arithmetic(base) =>
+            {
                 let message = format!("a value of type `{}` cannot be indexed", self.show(base));
                 self.lowerer.error(node, &message, "not a sequence", None)
             }
@@ -432,16 +457,32 @@ impl<'db> Body<'db> {
             self.db,
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),
         );
+        let whole = self.tree.kind(index) != SyntaxKind::Slice;
         for part in parts {
             let ty = self.expression(part, Some(int));
-            let is_index = match ty.kind(self.db) {
-                TypeKind::Primitive(Primitive::Integer(_)) => true,
-                _ => relations::is_open(self.db, ty) || !self.is_scalar(ty),
-            };
-            if !is_index {
-                let message = format!("an index must be an integer, found `{}`", self.show(ty));
-                self.lowerer.error(part, &message, "not an integer", None);
+            // An index that may be `None` is reported as a dict key is (roadmap 1.9.438).
+            if self.maybe_none(part, ty) {
+                continue;
             }
+            if !self.indexes(ty, whole) {
+                let message = format!("an index must be an integer, found `{}`", self.show(ty));
+                let hint = self.index_hint(ty, whole);
+                self.lowerer.error(part, &message, "not an integer", hint);
+            }
+        }
+    }
+
+    /// Whether a value of type `ty` may index: an integer, or, as a whole index and not a
+    /// slice bound, a list or array, which an `Array` takes as a choice of elements (the choice
+    /// check reports a wrong element type). An enum member, a struct, a tuple or a dict is no
+    /// index, as in Python (roadmap 1.9.426), and neither is a type parameter's value, which
+    /// may be a float (1.9.432).
+    fn indexes(&self, ty: Type<'db>, whole: bool) -> bool {
+        match ty.kind(self.db) {
+            TypeKind::Primitive(Primitive::Integer(_)) => true,
+            _ if relations::is_unknown(self.db, ty) => true,
+            TypeKind::List(_) | TypeKind::Array { .. } | TypeKind::OptionalArray(_) => whole,
+            _ => false,
         }
     }
 

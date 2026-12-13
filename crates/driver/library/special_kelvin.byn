@@ -41,11 +41,13 @@ def _sqrt(z: complex128) -> complex128:
 
 
 def _series(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
-    """I₀(z), I₁(z), K₀(z) and K₁(z) at z = x e^{iπ/4}, x up to 2, from their power series
-    (DLMF 10.25.2 and 10.31.1) in q = z²/4 = i x²/4: I₀ = Σ qᵐ/(m!)², I₁ = (z/2) Σ qᵐ/(m!(m + 1)!),
-    K₀ = −(ln(z/2) + γ) I₀ + Σ Hₘ qᵐ/(m!)², and K₁ = 1/z + ln(z/2) I₁
-    − (z/4) Σ (ψ(m + 1) + ψ(m + 2)) qᵐ/(m!(m + 1)!), with Hₘ the harmonic numbers."""
-    z = complex(x * _HALF_ROOT, x * _HALF_ROOT)
+    """I₀(z), K₀(z), e^{iπ/4} I₁(z) and −e^{iπ/4} K₁(z) at z = x e^{iπ/4}, x up to 2, from their
+    power series (DLMF 10.25.2 and 10.31.1) in q = z²/4 = i x²/4: I₀ = Σ qᵐ/(m!)²,
+    I₁ = (z/2) Σ qᵐ/(m!(m + 1)!), K₀ = −(ln(z/2) + γ) I₀ + Σ Hₘ qᵐ/(m!)², and K₁ = 1/z + ln(z/2) I₁
+    − (z/4) Σ (ψ(m + 1) + ψ(m + 2)) qᵐ/(m!(m + 1)!), with Hₘ the harmonic numbers. The turn
+    e^{iπ/4} is taken exactly, e^{iπ/4} z/2 = i x/2 and e^{iπ/4}/z = 1/x: as rounded complex
+    products their parts that cancel left x 1e-17 and 1e-17/x, past the true `berp` of −x³/16
+    and `keip` of about x ln x below x = 1e-5, which gave 0 from x = 1e-8 (roadmap 1.9.399)."""
     q = complex(0.0, x * x / 4.0)
     logarithm = complex(log(x / 2.0), pi / 4.0)
     first = complex(1.0, 0.0)
@@ -67,12 +69,11 @@ def _series(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
         second_extra = second_extra + second_term * digamma_sum
         if hypot(first_term.real, first_term.imag) <= _EPSILON:
             break
-    half = z / 2.0
     i_zero = first
-    i_one = half * second
+    i_one = complex(0.0, x / 2.0) * second
     k_zero = first_extra - (logarithm + EULER) * i_zero
-    k_one = 1.0 / z + logarithm * i_one - half / 2.0 * second_extra
-    return i_zero, i_one, k_zero, k_one
+    k_one = complex(0.0, x / 4.0) * second_extra - logarithm * i_one - 1.0 / x
+    return i_zero, k_zero, i_one, k_one
 
 
 def _steed(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
@@ -148,8 +149,7 @@ def _kelvin(x: f64) -> tuple[complex128, complex128, complex128, complex128]:
     I₀(z), K₀(z), e^{iπ/4} I₁(z) and −e^{iπ/4} K₁(z)."""
     turn = complex(_HALF_ROOT, _HALF_ROOT)
     if x <= _SERIES:
-        i_zero, i_one, k_zero, k_one = _series(x)
-        return i_zero, k_zero, turn * i_one, -turn * k_one
+        return _series(x)
     if x > 1100.0:
         return _overflowed(x)
     i_zero, i_one, k_zero, k_one = _steed(x)

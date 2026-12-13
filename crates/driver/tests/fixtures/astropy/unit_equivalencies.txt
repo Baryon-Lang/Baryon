@@ -1,0 +1,15 @@
+# recorded with AstroPy 8.0.2, pyerfa 2.0.1.5, NumPy 2.5.3, SciPy 1.18.1
+# (value * unit).to_value(target, u.<equivalency>())
+# equivalency value unit target converted
+spectral 500.0 nm Hz 599584915999999.9
+spectral 500.0 nm eV 2.479683968664005
+spectral 656.28 nm Hz 456805720119461.2
+spectral 656.28 nm eV 1.8891966604680968
+spectral 2200.0 nm Hz 136269299090909.08
+spectral 2200.0 nm eV 0.5635645383327285
+temperature 0.0 K deg_C -273.15
+temperature 273.15 K deg_C 0.0
+temperature 5772.0 K deg_C 5498.85
+parallax 1.0 mas pc 1000.0
+parallax 10.0 mas pc 99.99999999999999
+parallax 768.0 mas pc 1.302083333333333

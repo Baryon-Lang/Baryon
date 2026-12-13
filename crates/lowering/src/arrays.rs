@@ -6,10 +6,10 @@ use crate::builder::Builder;
 use crate::operators::{arithmetic, comparison};
 use mir::{
     BinaryOperator, Check, Constant, ConstantValue, Elementwise, Local, Operand, Place, Projection,
-    Rvalue, TerminatorKind, UnaryOperator,
+    Rvalue, TerminatorKind,
 };
 use syntax::{Flags, NodeId, Operator, Role, SyntaxKind};
-use types::{Integer, Primitive, Shape, Type, TypeKind};
+use types::{Shape, Type, TypeKind};
 
 /// How the lengths of an array's dimensions are known.
 enum Lengths<'a> {
@@ -58,13 +58,14 @@ impl<'db> Builder<'db> {
         let base_type = self.ty(array);
         match base_type.kind(self.db) {
             TypeKind::Dict { .. } => self.dict_value(node),
-            TypeKind::Tuple(_) => {
+            TypeKind::Tuple(items) => {
                 let Some(position) = self.constant_integer(index) else {
                     self.unsupported(node, "tuple indices that are not constants");
                     return None;
                 };
-                let base = self.borrow(value);
-                Some(base.project(Projection::Field(u32::try_from(position).ok()?)))
+                let length = i128::try_from(items.len()).ok()?; // `t[-1]` is the last (1.9.442).
+                let field = u32::try_from(position + length * i128::from(position < 0)).ok()?;
+                Some(self.borrow(value).project(Projection::Field(field)))
             }
             TypeKind::Array { .. } | TypeKind::Fixed { .. } | TypeKind::List(_) => {
                 let base = self.borrow(array);
@@ -269,9 +270,17 @@ impl<'db> Builder<'db> {
     /// arrays and scalars leaves. A scalar converts to the arrays' element type, `element`. A
     /// comparison is a node whose sides have their own element type, not `bool`.
     pub(crate) fn tree_of(&mut self, node: NodeId, element: Type<'db>) -> Option<Elementwise<'db>> {
+        if let Some(step) = self.unit_step(node) {
+            return self.unit_tree(node, element, step);
+        }
         let ty = self.ty(node);
         let child = |role| self.tree.child(node, role);
-        match self.tree.kind(node) {
+        // An operator on a struct is a call of its method (decision 0081): a leaf.
+        let kind = match self.tree.kind(node) {
+            _ if self.is_operator_call(node) => SyntaxKind::Call,
+            kind => kind,
+        };
+        match kind {
             SyntaxKind::BinaryOperation if self.is_array(ty) && !self.is_matrix_product(node) => {
                 let syntax = self.tree.node(node).operator();
                 // `**` is one operation on each pair of elements (roadmap 1.9.58).
@@ -289,23 +298,8 @@ impl<'db> Builder<'db> {
                     Box::new(right),
                 ))
             }
-            SyntaxKind::UnaryOperation
-                if self.is_array(ty) && self.tree.node(node).operator() == Operator::Negate =>
-            {
-                let value = self.tree_of(child(Role::Value)?, element)?;
-                Some(Elementwise::Unary(UnaryOperator::Negate, Box::new(value)))
-            }
-            SyntaxKind::UnaryOperation
-                if self.is_array(ty) && self.tree.node(node).operator() == Operator::Invert =>
-            {
-                // `~mask` is `not` of each `bool`; of integers it flips every bit.
-                let operator = if element == self.boolean_type() {
-                    UnaryOperator::Not
-                } else {
-                    UnaryOperator::BitNot
-                };
-                let value = self.tree_of(child(Role::Value)?, element)?;
-                Some(Elementwise::Unary(operator, Box::new(value)))
+            SyntaxKind::UnaryOperation if self.is_array(ty) && self.is_array_unary(node) => {
+                self.unary_tree(node, element)
             }
             SyntaxKind::Compare if self.is_array(ty) && !self.is_text_comparison(node) => {
                 self.comparison_tree(node)
@@ -364,12 +358,6 @@ impl<'db> Builder<'db> {
             Box::new(left),
             Box::new(right),
         ))
-    }
-
-    /// Whether `node` is the binary operation `a @ b`.
-    fn is_matrix_product(&self, node: NodeId) -> bool {
-        self.tree.kind(node) == SyntaxKind::BinaryOperation
-            && self.tree.node(node).operator() == Operator::MatrixMultiply
     }
 
     /// Whether `node` reads `a.shape`, one of its entries `a.shape[k]`, or `a.size` of an
@@ -487,13 +475,5 @@ impl<'db> Builder<'db> {
         let array = self.borrow(argument);
         let length = self.length(&array, ty, 0, node);
         self.assign(place, Rvalue::Use(length), node);
-    }
-
-    /// The `i64` type, of indices and lengths.
-    pub(crate) fn int_type(&self) -> Type<'db> {
-        Type::new(
-            self.db,
-            TypeKind::Primitive(Primitive::Integer(Integer::I64)),
-        )
     }
 }

@@ -151,6 +151,7 @@ def handled(text: str) -> f64:
     bb1: {
         _5 = f64(copy _3.0);
         _2 = copy _5;
+        drop(_3);
         goto -> bb4;
     }
 
@@ -365,7 +366,9 @@ def again(x: f64) -> Raises[f64, ParseError | RangeError]:
 }
 
 /// `raise error` moves the error out of its variable before the variable is dropped, and a
-/// `raise` inside a `try` that catches it jumps straight to the `except`.
+/// `raise` inside a `try` that catches it jumps straight to the `except`. The raise drops the
+/// `except` block's error and then the function's variables, so `_2` is dropped twice there;
+/// drop elaboration removes both drops, since the error was moved out.
 #[test]
 fn raised_errors_move_out_before_drops() {
     let program = r#"
@@ -423,6 +426,7 @@ def caught_here() -> f64:
 
     bb1: {
         _4 = move _2;
+        drop(_2);
         drop(_2);
         raise move _4;
     }

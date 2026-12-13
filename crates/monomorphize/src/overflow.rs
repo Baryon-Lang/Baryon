@@ -86,7 +86,8 @@ pub(crate) fn checked_arithmetic<'db>(
 }
 
 /// An integer `+`, `-`, `*` or `-x` of a type parameter in `integers` that `statement` computes
-/// without a check: its destination, operator, operands and type. `-x` is `0 - x`.
+/// without a check: its destination, operator, operands and type. `-x` is `0 - x`, for an
+/// unsigned type too, where it overflows for every value but zero (roadmap 1.9.429).
 fn checked_operation<'db>(
     locals: &[LocalDeclaration<'db>],
     integers: &[(Type<'db>, Integer)],
@@ -104,14 +105,14 @@ fn checked_operation<'db>(
         return None;
     }
     let ty = locals.get(place.local.index())?.ty;
-    let &(_, integer) = integers.iter().find(|(parameter, _)| *parameter == ty)?;
+    integers.iter().find(|(parameter, _)| *parameter == ty)?;
     let (operator, operands) = match rvalue {
         Rvalue::Binary(
             operator @ (BinaryOperator::Add | BinaryOperator::Subtract | BinaryOperator::Multiply),
             left,
             right,
         ) => (*operator, (left.clone(), right.clone())),
-        Rvalue::Unary(UnaryOperator::Negate, operand) if integer.is_signed() => {
+        Rvalue::Unary(UnaryOperator::Negate, operand) => {
             let zero = Operand::Constant(Constant {
                 ty,
                 value: ConstantValue::Integer(0),

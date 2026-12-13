@@ -362,3 +362,64 @@ fn a_negative_philox_seed_panics() {
         "panic: a `Philox` seed and stream must not be negative\n  --> main.byn:6:5\n"
     );
 }
+
+/// A Kepler orbit stepped by leapfrog with a `Vec2` struct of the program's own, whose
+/// operators are its methods (roadmap 3.34, decision 0081): the energy per unit mass of an
+/// orbit with semi-major axis 1 is -1/2, and after one period the planet is back at its start
+/// to the step's accuracy.
+#[test]
+fn kepler_orbit_builds_and_runs() {
+    prints(
+        "example-kepler-orbit",
+        include_str!("../../../../docs/examples/kepler_orbit.byn"),
+        "\
+energy: -0.500000, largest drift 1.3e-07
+angular momentum kept to 1e-12: True
+distance from the start after one period: 5.6e-07
+back at the start exactly: False
+",
+    )
+    .unwrap();
+}
+
+/// The units example prints what the same program prints in `AstroPy` 8.0.3: a period in
+/// millions of years from kiloparsecs and kilometres per second, a ratio whose units cancel,
+/// and an array of periods (roadmap 3.35).
+#[test]
+fn galactic_year_builds_and_runs() {
+    prints(
+        "example-galactic-year",
+        include_str!("../../../../docs/examples/galactic_year.byn"),
+        "\
+one galactic year: 216.2 Myr
+orbits since the Sun formed: 21.1
+distance travelled: 1089 kpc
+[ 52.73519074 105.47038147 216.21428202 421.88152589] Myr
+longest: 421.8815258876717 Myr at 16.0 kpc
+",
+    )
+    .unwrap();
+}
+
+/// The time example prints what the same program prints in `AstroPy` 8.0.2: four exposures
+/// across the leap second at the end of 2016, the midpoint in TT and TDB, and a comparison and
+/// a difference between scales (roadmap 4.2.2.2).
+#[test]
+fn leap_second_night_builds_and_runs() {
+    prints(
+        "example-leap-second-night",
+        include_str!("../../../../docs/examples/leap_second_night.byn"),
+        "\
+start: 2016-12-31 23:59:00.000
+end:   2017-01-01 00:00:59.000
+elapsed: 120.00000000001876 s
+midpoint: 2016-12-31 23:59:60.000
+midpoint in TT:  2017-01-01 00:01:08.184
+midpoint in TDB: 2017-01-01T00:01:08.184
+midpoint MJD (UTC): 57753.99998842606
+after the TT reference: True
+reference to midpoint: -68.18399999998626 s
+",
+    )
+    .unwrap();
+}

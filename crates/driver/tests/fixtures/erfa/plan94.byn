@@ -1,0 +1,46 @@
+"""ERFA's tests of `plan94` (roadmap 3.31.2), for `erfa`.
+
+Each `t_` function is the test of the same name in ERFA 2.0.1's `t_erfa_c.c`, with its inputs,
+expected values and tolerances, translated by `generate_tranche_two.py`. A check that fails
+prints a line, as `t_erfa_c.c` does; `main` prints `done` at the end.
+"""
+
+from erfa import ErfaError, PV, plan94
+
+from check import viv, vvd
+
+
+def t_plan94() -> Raises[None, ErfaError]:
+    try:
+        pv = plan94(2400000.5, 1e6, 0)
+    except ErfaError:
+        pv = PV.zeros()
+    vvd(pv[0, 0], 0.0, 0.0, "eraPlan94", "x 1")
+    vvd(pv[0, 1], 0.0, 0.0, "eraPlan94", "y 1")
+    vvd(pv[0, 2], 0.0, 0.0, "eraPlan94", "z 1")
+    vvd(pv[1, 0], 0.0, 0.0, "eraPlan94", "xd 1")
+    vvd(pv[1, 1], 0.0, 0.0, "eraPlan94", "yd 1")
+    vvd(pv[1, 2], 0.0, 0.0, "eraPlan94", "zd 1")
+    try:
+        pv = plan94(2400000.5, 1e6, 10)
+    except ErfaError:
+        pv = PV.zeros()
+    pv = plan94(2400000.5, -320000.0, 3)
+    vvd(pv[0, 0], 0.9308038666832975759, 1e-11, "eraPlan94", "x 3")
+    vvd(pv[0, 1], 0.3258319040261346000, 1e-11, "eraPlan94", "y 3")
+    vvd(pv[0, 2], 0.1422794544481140560, 1e-11, "eraPlan94", "z 3")
+    vvd(pv[1, 0], -0.6429458958255170006e-2, 1e-11, "eraPlan94", "xd 3")
+    vvd(pv[1, 1], 0.1468570657704237764e-1, 1e-11, "eraPlan94", "yd 3")
+    vvd(pv[1, 2], 0.6406996426270981189e-2, 1e-11, "eraPlan94", "zd 3")
+    pv = plan94(2400000.5, 43999.9, 1)
+    vvd(pv[0, 0], 0.2945293959257430832, 1e-11, "eraPlan94", "x 4")
+    vvd(pv[0, 1], -0.2452204176601049596, 1e-11, "eraPlan94", "y 4")
+    vvd(pv[0, 2], -0.1615427700571978153, 1e-11, "eraPlan94", "z 4")
+    vvd(pv[1, 0], 0.1413867871404614441e-1, 1e-11, "eraPlan94", "xd 4")
+    vvd(pv[1, 1], 0.1946548301104706582e-1, 1e-11, "eraPlan94", "yd 4")
+    vvd(pv[1, 2], 0.8929809783898904786e-2, 1e-11, "eraPlan94", "zd 4")
+
+
+def main() -> Raises[None, ErfaError]:
+    t_plan94()
+    print("done")

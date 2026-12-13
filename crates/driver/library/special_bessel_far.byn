@@ -13,8 +13,8 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import cos, exp, fabs, inf, isinf, log, nan, pi, sin, sqrt
-from special_common import cospi, half_power, sinpi
-from special_gamma import gammaln, rgamma, stirling
+from special_common import cospi, half_power, is_integer, sinpi
+from special_gamma import gammasgn, gammaln, rgamma, stirling
 
 
 def far_order_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
@@ -93,6 +93,24 @@ def first_term(v: f64, x: f64) -> f64:
         y = v + 1.0
         return exp(v * log(x / (2.0 * y)) + y - stirling(y)) / sqrt(2.0 * pi * y)
     return power * scale
+
+
+def at_zero(v: f64) -> f64:
+    """Jᵥ(0), which is also Iᵥ(0): 1 at order 0, 0 above it and at negative whole orders, and
+    an infinity with the sign of 1/Γ(v + 1) at other negative orders, as xᵛ/(2ᵛ Γ(v + 1))
+    gives."""
+    if v == 0.0:
+        return 1.0
+    if v > 0.0 or is_integer(v):
+        return 0.0
+    return gammasgn(v + 1.0) * inf
+
+
+def leading_terms(mu: f64, x: f64) -> bool:
+    """Whether Jμ, Yμ, Iμ and Kμ are their series' leading terms for an order μ above 0 at an
+    x above 0: x below 1e-100 and (x/2)^{2μ}, the size of the next term of Y and K that their
+    reflection brings, below e⁻⁶⁰, about 1e-26."""
+    return x < 1.0e-100 and mu * log(2.0 / x) > 30.0
 
 
 def second_overflows(v: f64, x: f64, room: f64) -> bool:

@@ -1,0 +1,284 @@
+"""The IAU 1976 precession, the IAU 1980 nutation, and the sidereal time and equation of the
+equinoxes of 1982 and 1994, for `erfa` (roadmap 3.31.2), ported from ERFA 2.0.1: `prec76`,
+`pmat76`, `nut80`, `nutm80`, `numat`, `pnm80`, `eqeq94`, `gmst82` and `gst94`.
+
+These are the models of the FK5 era, which IAU 2000 and 2006 (tranche 1) replaced. They are kept
+for work that must reproduce older reductions: a catalogue made with them, or software of the
+1980s and 1990s. The 1976 precession is Lieske's Euler angles ζ, z and θ (Lieske et al. 1977);
+the 1980 nutation the IAU's 106-term series from Wahr's theory (Seidelmann 1982); the 1982
+sidereal time the polynomial in UT1 of Aoki et al. (1982); and the 1994 equation of the equinoxes
+adds the two terms the IAU adopted that year to the 1980 nutation.
+
+Dates are two-part Julian dates, `date1 + date2`, in TT, except the sidereal times, whose dates
+are UT1. The coefficients and the arithmetic are ERFA's, in the same order, and ERFA's own test
+values check them (`crates/driver/tests/fixtures/erfa/iau1980.byn`).
+
+ERFA is the Essential Routines for Fundamental Astronomy, a BSD-3-Clause derivative of the
+IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is in
+`THIRD-PARTY-NOTICES.md`.
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+"""
+
+from math import cos, fmod, sin
+from erfa_common import D2PI, DAS2R, DAYSEC, DJ00, DJC, DS2R, Mat3, numbers
+from erfa_precession import obl80
+from erfa_vector import anp, anpm, ir, rx, rxr, ry, rz
+
+_TERMS: Final = 106  # the terms of the IAU 1980 nutation
+_COLUMNS: Final = 9  # the multiples of l, l′, F, D and Ω, then sp, spt, ce and cet
+
+
+def _nutation80() -> Array[f64, 1]:
+    """The 106 terms of the IAU 1980 nutation in ERFA's order, row after row: the multiples of
+    the fundamental arguments l, l′, F, D and Ω, the longitude's sine coefficient and its rate,
+    and the obliquity's cosine coefficient and its rate, in 0.1 milliarcseconds and the same per
+    Julian century. Row `i`, column `j` is element `_COLUMNS * i + j`."""
+    return numbers(
+        """\
+0 0 0 0 1 -171996.0 -174.2 92025.0 8.9 0 0 0 0 2 2062.0 0.2 -895.0 0.5 -2 0 2 0 1 46.0 0.0 -24.0
+0.0 2 0 -2 0 0 11.0 0.0 0.0 0.0 -2 0 2 0 2 -3.0 0.0 1.0 0.0 1 -1 0 -1 0 -3.0 0.0 0.0 0.0 0 -2 2
+-2 1 -2.0 0.0 1.0 0.0 2 0 -2 0 1 1.0 0.0 0.0 0.0 0 0 2 -2 2 -13187.0 -1.6 5736.0 -3.1 0 1 0 0 0
+1426.0 -3.4 54.0 -0.1 0 1 2 -2 2 -517.0 1.2 224.0 -0.6 0 -1 2 -2 2 217.0 -0.5 -95.0 0.3 0 0 2 -2
+1 129.0 0.1 -70.0 0.0 2 0 0 -2 0 48.0 0.0 1.0 0.0 0 0 2 -2 0 -22.0 0.0 0.0 0.0 0 2 0 0 0 17.0
+-0.1 0.0 0.0 0 1 0 0 1 -15.0 0.0 9.0 0.0 0 2 2 -2 2 -16.0 0.1 7.0 0.0 0 -1 0 0 1 -12.0 0.0 6.0
+0.0 -2 0 0 2 1 -6.0 0.0 3.0 0.0 0 -1 2 -2 1 -5.0 0.0 3.0 0.0 2 0 0 -2 1 4.0 0.0 -2.0 0.0 0 1 2
+-2 1 4.0 0.0 -2.0 0.0 1 0 0 -1 0 -4.0 0.0 0.0 0.0 2 1 0 -2 0 1.0 0.0 0.0 0.0 0 0 -2 2 1 1.0 0.0
+0.0 0.0 0 1 -2 2 0 -1.0 0.0 0.0 0.0 0 1 0 0 2 1.0 0.0 0.0 0.0 -1 0 0 1 1 1.0 0.0 0.0 0.0 0 1 2
+-2 0 -1.0 0.0 0.0 0.0 0 0 2 0 2 -2274.0 -0.2 977.0 -0.5 1 0 0 0 0 712.0 0.1 -7.0 0.0 0 0 2 0 1
+-386.0 -0.4 200.0 0.0 1 0 2 0 2 -301.0 0.0 129.0 -0.1 1 0 0 -2 0 -158.0 0.0 -1.0 0.0 -1 0 2 0 2
+123.0 0.0 -53.0 0.0 0 0 0 2 0 63.0 0.0 -2.0 0.0 1 0 0 0 1 63.0 0.1 -33.0 0.0 -1 0 0 0 1 -58.0
+-0.1 32.0 0.0 -1 0 2 2 2 -59.0 0.0 26.0 0.0 1 0 2 0 1 -51.0 0.0 27.0 0.0 0 0 2 2 2 -38.0 0.0
+16.0 0.0 2 0 0 0 0 29.0 0.0 -1.0 0.0 1 0 2 -2 2 29.0 0.0 -12.0 0.0 2 0 2 0 2 -31.0 0.0 13.0 0.0
+0 0 2 0 0 26.0 0.0 -1.0 0.0 -1 0 2 0 1 21.0 0.0 -10.0 0.0 -1 0 0 2 1 16.0 0.0 -8.0 0.0 1 0 0 -2
+1 -13.0 0.0 7.0 0.0 -1 0 2 2 1 -10.0 0.0 5.0 0.0 1 1 0 -2 0 -7.0 0.0 0.0 0.0 0 1 2 0 2 7.0 0.0
+-3.0 0.0 0 -1 2 0 2 -7.0 0.0 3.0 0.0 1 0 2 2 2 -8.0 0.0 3.0 0.0 1 0 0 2 0 6.0 0.0 0.0 0.0 2 0 2
+-2 2 6.0 0.0 -3.0 0.0 0 0 0 2 1 -6.0 0.0 3.0 0.0 0 0 2 2 1 -7.0 0.0 3.0 0.0 1 0 2 -2 1 6.0 0.0
+-3.0 0.0 0 0 0 -2 1 -5.0 0.0 3.0 0.0 1 -1 0 0 0 5.0 0.0 0.0 0.0 2 0 2 0 1 -5.0 0.0 3.0 0.0 0 1 0
+-2 0 -4.0 0.0 0.0 0.0 1 0 -2 0 0 4.0 0.0 0.0 0.0 0 0 0 1 0 -4.0 0.0 0.0 0.0 1 1 0 0 0 -3.0 0.0
+0.0 0.0 1 0 2 0 0 3.0 0.0 0.0 0.0 1 -1 2 0 2 -3.0 0.0 1.0 0.0 -1 -1 2 2 2 -3.0 0.0 1.0 0.0 -2 0
+0 0 1 -2.0 0.0 1.0 0.0 3 0 2 0 2 -3.0 0.0 1.0 0.0 0 -1 2 2 2 -3.0 0.0 1.0 0.0 1 1 2 0 2 2.0 0.0
+-1.0 0.0 -1 0 2 -2 1 -2.0 0.0 1.0 0.0 2 0 0 0 1 2.0 0.0 -1.0 0.0 1 0 0 0 2 -2.0 0.0 1.0 0.0 3 0
+0 0 0 2.0 0.0 0.0 0.0 0 0 2 1 2 2.0 0.0 -1.0 0.0 -1 0 0 0 2 1.0 0.0 -1.0 0.0 1 0 0 -4 0 -1.0 0.0
+0.0 0.0 -2 0 2 2 2 1.0 0.0 -1.0 0.0 -1 0 2 4 2 -2.0 0.0 1.0 0.0 2 0 0 -4 0 -1.0 0.0 0.0 0.0 1 1
+2 -2 2 1.0 0.0 -1.0 0.0 1 0 2 2 1 -1.0 0.0 1.0 0.0 -2 0 2 4 2 -1.0 0.0 1.0 0.0 -1 0 4 0 2 1.0
+0.0 0.0 0.0 1 -1 0 -2 0 1.0 0.0 0.0 0.0 2 0 2 -2 1 1.0 0.0 -1.0 0.0 2 0 2 2 2 -1.0 0.0 0.0 0.0 1
+0 0 2 1 -1.0 0.0 0.0 0.0 0 0 4 -2 2 1.0 0.0 0.0 0.0 3 0 2 -2 2 1.0 0.0 0.0 0.0 1 0 2 -2 0 -1.0
+0.0 0.0 0.0 0 1 2 0 1 1.0 0.0 0.0 0.0 -1 -1 0 2 1 1.0 0.0 0.0 0.0 0 0 -2 0 1 -1.0 0.0 0.0 0.0 0
+0 2 -1 2 -1.0 0.0 0.0 0.0 0 1 0 2 0 -1.0 0.0 0.0 0.0 1 0 -2 -2 0 -1.0 0.0 0.0 0.0 0 -1 2 0 1
+-1.0 0.0 0.0 0.0 1 1 0 -2 1 -1.0 0.0 0.0 0.0 1 0 -2 2 0 -1.0 0.0 0.0 0.0 2 0 0 2 0 1.0 0.0 0.0
+0.0 0 0 2 4 2 -1.0 0.0 0.0 0.0 0 1 0 1 0 1.0 0.0 0.0 0.0
+""",
+        _TERMS * _COLUMNS,
+    )
+
+
+def _argument(constant: f64, linear: f64, square: f64, cube: f64, turns: f64, t: f64) -> f64:
+    """A fundamental argument of the 1980 nutation at `t` Julian centuries from J2000.0, as
+    ERFA writes each: a cubic in arcseconds plus `turns` whole turns a century, the turns'
+    fractional part taken first so the sum keeps its precision, brought into −π to π."""
+    return anpm(
+        (constant + (linear + (square + cube * t) * t) * t) * DAS2R + fmod(turns * t, 1.0) * D2PI
+    )
+
+
+def nut80(date1: f64, date2: f64) -> tuple[f64, f64]:
+    """The IAU 1980 nutation at the TT date `date1 + date2`: `(dpsi, deps)`, the nutation in
+    longitude and in obliquity, in radians, as ERFA's `eraNut80` gives them.
+
+    ```python
+    from erfa import nut80
+
+
+    def main():
+        dpsi, deps = nut80(2400000.5, 53736.0)
+        print(f"{dpsi:.6e} {deps:.6e}")  # -9.643658e-06 4.060051e-05
+    ```
+    """
+    t = ((date1 - DJ00) + date2) / DJC
+    el = _argument(485866.733, 715922.633, 31.310, 0.064, 1325.0, t)
+    elp = _argument(1287099.804, 1292581.224, -0.577, -0.012, 99.0, t)
+    f = _argument(335778.877, 295263.137, -13.257, 0.011, 1342.0, t)
+    d = _argument(1072261.307, 1105601.328, -6.891, 0.019, 1236.0, t)
+    om = _argument(450160.280, -482890.539, 7.455, 0.008, -5.0, t)
+    table = _nutation80()
+    dp = 0.0
+    de = 0.0
+    # The terms from the smallest to the largest, as ERFA sums them.
+    for row in range(_TERMS - 1, -1, -1):
+        at = row * _COLUMNS
+        argument = (
+            table[at] * el
+            + table[at + 1] * elp
+            + table[at + 2] * f
+            + table[at + 3] * d
+            + table[at + 4] * om
+        )
+        s = table[at + 5] + table[at + 6] * t
+        c = table[at + 7] + table[at + 8] * t
+        if s != 0.0:
+            dp += s * sin(argument)
+        if c != 0.0:
+            de += c * cos(argument)
+    unit = DAS2R / 1e4
+    return dp * unit, de * unit
+
+
+def numat(epsa: f64, dpsi: f64, deps: f64) -> Mat3:
+    """The nutation matrix from the mean obliquity `epsa` and the nutation in longitude `dpsi`
+    and in obliquity `deps`, all in radians, as ERFA's `eraNumat` forms it: R₁(−(ε + Δε))
+    R₃(−Δψ) R₁(ε). It turns mean coordinates of date into true ones.
+
+    ```python
+    from erfa import numat
+
+
+    def main():
+        rotation = numat(0.4090789763356509900, -0.9630909107115582393e-5, 0.4060051006879713322e-4)
+        print(f"{rotation[1, 2]:.9e}")  # -4.060052698e-05
+    ```
+    """
+    rotation = rx(epsa, ir())
+    rotation = rz(-dpsi, rotation)
+    return rx(-(epsa + deps), rotation)
+
+
+def nutm80(date1: f64, date2: f64) -> Mat3:
+    """The IAU 1980 nutation matrix at the TT date `date1 + date2`, from mean to true equator
+    and equinox of date, as ERFA's `eraNutm80` forms it.
+
+    ```python
+    from erfa import nutm80
+
+
+    def main():
+        print(f"{nutm80(2400000.5, 53736.0)[0, 1]:.9e}")  # 8.847935790e-06
+    ```
+    """
+    dpsi, deps = nut80(date1, date2)
+    return numat(obl80(date1, date2), dpsi, deps)
+
+
+def prec76(date01: f64, date02: f64, date11: f64, date12: f64) -> tuple[f64, f64, f64]:
+    """The IAU 1976 precession from the TT date `date01 + date02` to `date11 + date12`: Lieske's
+    Euler angles `(zeta, z, theta)` in radians, as ERFA's `eraPrec76` gives them. The matrix is
+    R₃(−z) R₂(θ) R₃(−ζ); `pmat76` forms it from J2000.0.
+
+    ```python
+    from erfa import prec76
+
+
+    def main():
+        zeta, z, theta = prec76(2400000.5, 33282.0, 2400000.5, 51544.0)
+        print(f"{zeta:.9f}")  # 0.005588962, ζ from 1950 to 2000
+    ```
+    """
+    t0 = ((date01 - DJ00) + date02) / DJC
+    t = ((date11 - date01) + (date12 - date02)) / DJC
+    tas2r = t * DAS2R
+    w = 2306.2181 + (1.39656 - 0.000139 * t0) * t0
+    zeta = (w + ((0.30188 - 0.000344 * t0) + 0.017998 * t) * t) * tas2r
+    z = (w + ((1.09468 + 0.000066 * t0) + 0.018203 * t) * t) * tas2r
+    theta = (
+        (2004.3109 + (-0.85330 - 0.000217 * t0) * t0)
+        + ((-0.42665 - 0.000217 * t0) - 0.041833 * t) * t
+    ) * tas2r
+    return zeta, z, theta
+
+
+def pmat76(date1: f64, date2: f64) -> Mat3:
+    """The IAU 1976 precession matrix from J2000.0 to the TT date `date1 + date2`, as ERFA's
+    `eraPmat76` forms it: mean coordinates of J2000.0 into mean coordinates of date.
+
+    ```python
+    from erfa import pmat76
+
+
+    def main():
+        print(f"{pmat76(2400000.5, 50123.9999)[0, 0]:.12f}")  # 0.999999550433
+    ```
+    """
+    zeta, z, theta = prec76(DJ00, 0.0, date1, date2)
+    rotation = rz(-zeta, ir())
+    rotation = ry(theta, rotation)
+    return rz(-z, rotation)
+
+
+def pnm80(date1: f64, date2: f64) -> Mat3:
+    """The IAU 1976 precession and IAU 1980 nutation matrix at the TT date `date1 + date2`,
+    N × P, from mean J2000.0 to true coordinates of date, as ERFA's `eraPnm80` forms it.
+
+    ```python
+    from erfa import pnm80
+
+
+    def main():
+        print(f"{pnm80(2400000.5, 50123.9999)[0, 0]:.12f}")  # 0.999999583193
+    ```
+    """
+    return rxr(nutm80(date1, date2), pmat76(date1, date2))
+
+
+def eqeq94(date1: f64, date2: f64) -> f64:
+    """The equation of the equinoxes of 1994 at the TT date `date1 + date2`, in radians, as
+    ERFA's `eraEqeq94` gives it: the IAU 1980 nutation in longitude times the cosine of the
+    1980 obliquity, plus the two terms the IAU adopted in 1994. It is the difference between
+    apparent and mean sidereal time.
+
+    ```python
+    from erfa import eqeq94
+
+
+    def main():
+        print(f"{eqeq94(2400000.5, 41234.0):.12e}")  # 5.357758254609e-05
+    ```
+    """
+    t = ((date1 - DJ00) + date2) / DJC
+    om = _argument(450160.280, -482890.539, 7.455, 0.008, -5.0, t)
+    dpsi, deps = nut80(date1, date2)
+    eps0 = obl80(date1, date2)
+    return dpsi * cos(eps0) + DAS2R * (0.00264 * sin(om) + 0.000063 * sin(om + om))
+
+
+def gmst82(dj1: f64, dj2: f64) -> f64:
+    """The Greenwich mean sidereal time of 1982 at the UT1 date `dj1 + dj2`, in radians from 0
+    to 2π, as ERFA's `eraGmst82` gives it (Aoki et al. 1982). Either part of the date may hold
+    the larger number; the smaller is taken first, as ERFA takes it.
+
+    ```python
+    from erfa import gmst82
+
+
+    def main():
+        print(f"{gmst82(2400000.5, 53736.0):.12f}")  # 1.754174981861
+    ```
+    """
+    a = 24110.54841 - DAYSEC / 2.0
+    b = 8640184.812866
+    c = 0.093104
+    e = -6.2e-6
+    d1 = dj2
+    d2 = dj1
+    if dj1 < dj2:
+        d1 = dj1
+        d2 = dj2
+    t = (d1 + (d2 - DJ00)) / DJC
+    f = DAYSEC * (fmod(d1, 1.0) + fmod(d2, 1.0))
+    return anp(DS2R * ((a + (b + (c + e * t) * t) * t) + f))
+
+
+def gst94(uta: f64, utb: f64) -> f64:
+    """The Greenwich apparent sidereal time of 1994 at the UT1 date `uta + utb`, in radians from
+    0 to 2π: `gmst82` plus `eqeq94`, as ERFA's `eraGst94` gives it. The equation of the
+    equinoxes is evaluated at the UT1 date, standing in for TT, as ERFA does; the error is
+    negligible.
+
+    ```python
+    from erfa import gst94
+
+
+    def main():
+        print(f"{gst94(2400000.5, 53736.0):.12f}")  # 1.754166136021
+    ```
+    """
+    return anp(gmst82(uta, utb) + eqeq94(uta, utb))

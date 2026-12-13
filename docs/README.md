@@ -56,8 +56,8 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 - The [language reference](reference/README.md) defines what a program may say and what it means.
   Python programmers should start with its
   [differences from Python](reference/differences-from-python.md).
-- [`examples/`](examples/README.md) has nine physics, mathematics and data programs written in
-  the language, each explaining the features it uses. All nine build and run.
+- [`examples/`](examples/README.md) has ten physics, mathematics and data programs written in
+  the language, each explaining the features it uses. All ten build and run.
 - The [decision records](decisions/README.md) explain each settled or proposed design choice.
 - The [design plan](design/language-design-plan.md) gives the reasoning behind the whole design.
   Where it and a decision record differ, the decision record wins.
@@ -86,6 +86,7 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`design/pixinsight-roadmap.md`](design/pixinsight-roadmap.md) | PixInsight remade in Baryon: the published method behind each process, the clean-room rules, what it needs from the Photutils, GIMP, graphics and GPU rows, its library and application rows in build order, validation, and a stacking session as a Baryon program |
 | [`design/warnings-study.md`](design/warnings-study.md) | Warnings for every library port: how Python's `warnings` module is used by AstroPy, Photutils, pyerfa and SciPy, what other compiled languages do, measured loop costs, and four designs compared |
 | [`design/astrobaryon-performance-target.md`](design/astrobaryon-performance-target.md) | How much faster than AstroPy AstroBaryon can be on large telescope data, on one core and on several: three end-to-end pipelines measured stage by stage, the verdict on 5 and 3 times with the arithmetic, the rows that close the gap, and five questions for the chief designer |
+| [`design/correctly-rounded-maths-study.md`](design/correctly-rounded-maths-study.md) | Whether Baryon's `sin`, `cos`, `exp` and the rest should return the correctly rounded result: how often glibc, NumPy and Apple differ, what it costs, which libraries could supply it under which licence, and three questions for the chief designer |
 | [`design/user-complaints-study.md`](design/user-complaints-study.md) | What users complain about in AstroPy, Photutils and GIMP, with sources and measurements, and whether AstroBaryon, Photutils-Baryon and the image editor should do anything about each |
 
 ## Integrating a crate
