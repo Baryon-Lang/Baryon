@@ -7,15 +7,17 @@ the engine in `astrobaryon_frames`.
     from astrobaryon.coordinates import SkyCoord
 
     m31 = SkyCoord(ra=10.684708 * u.deg, dec=41.26875 * u.deg)
-    print(m31.galactic.l.degree, m31.galactic.b.degree)   # 121.17432... -21.57268...
+    print(m31.galactic.l.degree, m31.galactic.b.degree)   # 121.17432... -21.57330...
     vega = SkyCoord("18h36m56.33635s", "+38d47m01.2802s")
     print(m31.separation(vega).degree)
 
 A coordinate holds its longitude and latitude in degrees when it is made, as AstroPy's
 `SkyCoord` does, and a transform's result in radians, as AstroPy's does, so a chain of
-transforms rounds where AstroPy's rounds. A distance is held in parsecs. One coordinate at a time; arrays of positions wait for
-the rule `Time` follows (decision 0084), and the engine's `_many` functions transform them in
-parallel meanwhile.
+transforms rounds where AstroPy's rounds. A distance is held in parsecs, where AstroPy keeps
+the unit it was given, so a position with a distance in another unit can differ from AstroPy's
+in its last bits. One coordinate at a time; arrays of positions wait for the rule `Time`
+follows (decision 0084), and the engine's `_many` functions transform them in parallel
+meanwhile.
 """
 
 from astrobaryon import units as u
@@ -164,8 +166,8 @@ class SkyCoord(Struct, Copy):
         obstime: Time | None = None,
     ) -> Raises[None, ValueError]:
         """The position at the `Angle`s `lon` and `lat` in `frame`, held in degrees as AstroPy
-        holds them, as `SkyCoord(Angle("0h42m44.3s"), Angle("41d16m09s"))`. Raises `ValueError` as the
-        keyword form does."""
+        holds them, as `SkyCoord(Angle("0h42m44.3s"), Angle("41d16m09s"))`. Raises `ValueError`
+        as the keyword form does."""
         where = _place(frame, equinox, lon.degree, lat.degree)
         self.frame_code = where.frame_code
         self.equinox1 = where.equinox1
@@ -414,11 +416,7 @@ class SkyCoord(Struct, Copy):
 
     # Comparing two positions.
 
-    def _beside(self, other: SkyCoord) -> SkyCoord:
-        """`other` in this coordinate's frame, as AstroPy brings it before comparing."""
-        return other._to(self.frame_code, self.equinox1, self.equinox2)
-
-    def _sides(self, other: SkyCoord) -> tuple[f64, f64, f64, f64]:
+    def _sides(self, other: SkyCoord) -> tuple[f64, f64, f64]:
         """The difference of longitude, `other`'s less this one's, and the two latitudes, in
         radians, `other` first brought into this coordinate's frame, as AstroPy's
         `angular_separation` and `position_angle` take them: the longitudes subtracted in the
@@ -429,12 +427,12 @@ class SkyCoord(Struct, Copy):
         apart = angle_to(there.lon_value - mine, unit, "rad")
         lat1 = angle_to(self.lat_value, _unit_name(self.unit_code), "rad")
         lat2 = angle_to(there.lat_value, _unit_name(there.unit_code), "rad")
-        return (apart, lat1, lat2, 0.0)
+        return (apart, lat1, lat2)
 
     def separation(self, other: SkyCoord) -> Angle:
         """The angle between this position and `other`, AstroPy's `separation`, by Vincenty's
         formula, in degrees, `other` first brought into this coordinate's frame."""
-        apart, lat1, lat2, _ = self._sides(other)
+        apart, lat1, lat2 = self._sides(other)
         across = cos(lat2) * sin(apart)
         along = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(apart)
         toward = sin(lat1) * sin(lat2) + cos(lat1) * cos(lat2) * cos(apart)
@@ -444,7 +442,7 @@ class SkyCoord(Struct, Copy):
     def position_angle(self, other: SkyCoord) -> Angle:
         """The direction to `other`, east of north, from 0 to 360°, in radians, AstroPy's
         `position_angle`, `other` first brought into this coordinate's frame."""
-        apart, lat1, lat2, _ = self._sides(other)
+        apart, lat1, lat2 = self._sides(other)
         x = sin(lat2) * cos(lat1) - cos(lat2) * sin(lat1) * cos(apart)
         y = sin(apart) * cos(lat2)
         return Angle(wrap_longitude(atan2(y, x)) * u.rad)

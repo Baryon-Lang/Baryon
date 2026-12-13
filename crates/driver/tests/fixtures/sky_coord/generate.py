@@ -217,9 +217,16 @@ for _ in range(8):
 
 # Errors.
 for line, call in [
-    ('SkyCoord(ra=10.0 * u.deg, dec=91.0 * u.deg)', lambda: SkyCoord(ra=10 * u.deg, dec=91 * u.deg)),
+    (
+        "SkyCoord(ra=10.0 * u.deg, dec=91.0 * u.deg)",
+        lambda: SkyCoord(ra=10 * u.deg, dec=91 * u.deg),
+    ),
     ('SkyCoord(ra=10.0 * u.deg, dec=1.0 * u.deg, frame="fk4x")', None),
-    ("SkyCoord(ra=10.0 * u.deg, dec=1.0 * u.deg).apply_space_motion(Time(2451545.0, format=\"jd\"))", None),
+    (
+        "SkyCoord(ra=10.0 * u.deg, dec=1.0 * u.deg)"
+        + '.apply_space_motion(Time(2451545.0, format="jd"))',
+        None,
+    ),
 ]:
     program.append("    try:")
     program.append(f"        {line}")
