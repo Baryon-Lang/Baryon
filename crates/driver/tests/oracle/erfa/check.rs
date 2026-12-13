@@ -173,6 +173,68 @@ pub(crate) fn check_f64_slice(label: &str, got_hex: &str, want_hex: &str) -> Res
     Ok(())
 }
 
+/// The `atoc13` cases whose result is the north celestial pole, declination `+π/2`.
+const AT_POLE_CASES: [&str; 6] = [
+    "atoc13/edge/j2000/R",
+    "atoc13/edge/j2000/H",
+    "atoc13/edge/j2000/A",
+    "atoc13/edge/j2000/r",
+    "atoc13/edge/j2000/h",
+    "atoc13/edge/j2000/a",
+];
+
+/// How far apart, in radians, two directions at the pole may be off Linux: one microarcsecond,
+/// the bound the chief designer set for angles on macOS (2026-12-13, card 169).
+#[cfg(not(target_os = "linux"))]
+const AT_POLE_SEPARATION: f64 = std::f64::consts::PI / 180.0 / 3_600_000_000.0;
+
+/// Compares an `[ra, dec]` result at the north celestial pole.
+///
+/// Right ascension is undefined at the pole: a sub-ULP difference in the platform's `sin` or
+/// `cos` is divided by `cos(dec)`, about 5e-15 there, so Apple `libm` moves `ra` by 1e-6 rad
+/// while the direction moves by 1e-20 rad, and `pyerfa` itself moves `ra` by 1e-2 rad when its
+/// input changes by one ULP. Linux still requires every bit, as [`check_f64_slice`] does;
+/// elsewhere the two directions must lie within [`AT_POLE_SEPARATION`] of each other.
+///
+/// # Errors
+///
+/// Returns a diagnostic string if the result is not two numbers or the directions differ
+/// beyond the platform's bound.
+fn check_direction_at_pole(label: &str, got_hex: &str, want_hex: &str) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        check_f64_slice(label, got_hex, want_hex)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let got = decode_f64_vec(got_hex)?;
+        let want = decode_f64_vec(want_hex)?;
+        let ([got_ra, got_dec], [want_ra, want_dec]) = (got.as_slice(), want.as_slice()) else {
+            return Err(format!(
+                "{label}: expected `[ra, dec]`, got {got:?}, want {want:?}"
+            ));
+        };
+        let unit = |ra: f64, dec: f64| [dec.cos() * ra.cos(), dec.cos() * ra.sin(), dec.sin()];
+        let (a, b) = (unit(*got_ra, *got_dec), unit(*want_ra, *want_dec));
+        let cross = [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ];
+        let sine = cross.iter().map(|part| part * part).sum::<f64>().sqrt();
+        let cosine = a.iter().zip(&b).map(|(x, y)| x * y).sum::<f64>();
+        let separation = sine.atan2(cosine);
+        if separation <= AT_POLE_SEPARATION {
+            Ok(())
+        } else {
+            Err(format!(
+                "{label}: got {got:?}, want {want:?} (separation {separation:.3e} rad > tol \
+                 {AT_POLE_SEPARATION:.3e})"
+            ))
+        }
+    }
+}
+
 /// Verifies a serialized `Astrom` (optionally followed by scalar `eo`) against `want_hex`.
 ///
 /// Unused ERFA fields are verified to be exact `+0.0` (`to_bits() == 0`) in Baryon.
@@ -276,7 +338,11 @@ pub(crate) fn verify_case_payload(case_node: &Value, payload: &str) -> Result<()
             let want_hex = case_node["hex"]
                 .as_str()
                 .ok_or_else(|| format!("{id}: missing `hex`"))?;
-            check_f64_slice(id, ok_rest, want_hex)
+            if AT_POLE_CASES.contains(&id) {
+                check_direction_at_pole(id, ok_rest, want_hex)
+            } else {
+                check_f64_slice(id, ok_rest, want_hex)
+            }
         }
         "astrom" | "astrom_f64" => {
             let mode = AstromMode::parse(
