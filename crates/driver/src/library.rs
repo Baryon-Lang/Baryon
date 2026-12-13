@@ -34,6 +34,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "astrobaryon_time_formats",
     "astrobaryon_time_rules",
     "astrobaryon_time_scales",
+    "astrobaryon_time_ut1",
     "axis",
     "backend_agg",
     "backend_bases",

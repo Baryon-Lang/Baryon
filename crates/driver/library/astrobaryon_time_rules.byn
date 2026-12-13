@@ -8,8 +8,10 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from erfa import ErfaError, fairhead
+from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
 from astrobaryon_time_deltas import rescale
-from astrobaryon_time_scales import along, steps
+from astrobaryon_time_scales import along, passes_ut1, steps, steps_to_utc
+from astrobaryon_time_ut1 import dut1_for
 
 JD: Final = 0  # the `jd` format
 MJD: Final = 1  # the `mjd` format
@@ -40,12 +42,10 @@ def scale_name(code: int) -> str:
 
 def scale_code(name: str) -> Raises[int, ValueError]:
     """The number of the scale `name`. Raises `ValueError` with AstroPy's message for a scale
-    it does not know, and for UT1, which needs the Earth orientation data of row 4.2.2.1."""
+    it does not know."""
     for code in range(7):
-        if scale_name(code) == name and name != "ut1":
+        if scale_name(code) == name:
             return code
-    if name == "ut1":
-        raise ValueError("Scale 'ut1' needs Earth orientation data, which is not built yet")
     raise ValueError(
         f"Scale '{name}' is not in the allowed scales ['local', 'tai', 'tcb', 'tcg', 'tdb', "
         + "'tt', 'ut1', 'utc']"
@@ -59,25 +59,57 @@ def delta_scales(scale: int) -> list[int]:
         return [0, 2, 4]
     if scale == 1 or scale == 3:
         return [1, 3]
-    return [0, 1, 2, 3, 4]
+    if scale == 5:
+        return [5]
+    return [0, 1, 2, 3, 4, 5]
 
 
 def at_geocentre(jd1: f64, jd2: f64, source: int, target: int) -> tuple[f64, f64]:
     """The date `jd1 + jd2` in scale `source` as the same instant in `target`, at the
-    geocentre, as AstroPy's `Time._set_scale` gives it. `dtdb`'s table is read only when the
-    path passes between TT and TDB. A date ERFA refuses panics with ERFA's message, since an
-    attribute cannot raise yet (decision 0083)."""
+    geocentre, as AstroPy's `Time._set_scale` gives it. A change to or from UT1 reads the
+    default Earth orientation table, `earth_orientation_table()`, each time (card 168). A date
+    ERFA refuses, a table that cannot be read and a date past the table's end panic with their
+    messages, since an attribute cannot raise yet (decision 0083)."""
+    moved = (jd1, jd2)
+    try:
+        orientation: IERS_A | None = None
+        if passes_ut1(scale_name(source), scale_name(target)):
+            orientation = earth_orientation_table()
+        moved = with_table(jd1, jd2, source, target, orientation)
+    except OSError as error:
+        assert False, f"{error.filename}: {error.strerror}"
+    except ValueError as error:
+        assert False, error.message
+    except IERSRangeError as error:
+        assert False, error.message
+    return moved
+
+
+def with_table(
+    jd1: f64, jd2: f64, source: int, target: int, orientation: IERS_A | None,
+) -> Raises[tuple[f64, f64], IERSRangeError]:
+    """`at_geocentre` with UT1 − UTC read from `orientation`, which a change to or from UT1
+    needs, as AstroPy reads it. Raises `IERSRangeError` for a date past the table's end. The
+    table of `dtdb` is read only when the path passes between TT and TDB."""
     if source == target:
         return (jd1, jd2)
     codes = steps(scale_name(source), scale_name(target))
     table: Array[f64, 1] = Array.zeros(0)
-    if TDB_TT in codes or TT_TDB in codes:
+    to_utc = steps_to_utc(scale_name(source))
+    if TDB_TT in codes or TT_TDB in codes or TDB_TT in to_utc or TT_TDB in to_utc:
         table = fairhead()
+    moved = (jd1, jd2)
     try:
-        return along(table, codes, jd1, jd2, 0.0, 0.0, 0.0, 0.0)
+        dut1 = 0.0
+        if orientation is not None:
+            dut1 = dut1_for(
+                orientation, table, jd1, jd2, scale_name(source), scale_name(target), 0.0,
+                0.0, 0.0,
+            )
+        moved = along(table, codes, jd1, jd2, dut1, 0.0, 0.0, 0.0)
     except ErfaError as error:
         assert False, error.message
-    return (jd1, jd2)
+    return moved
 
 
 def format_name(code: int) -> str:
