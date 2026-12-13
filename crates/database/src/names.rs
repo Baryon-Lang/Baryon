@@ -117,13 +117,14 @@ pub const BUILTINS: [&str; 65] = [
 /// `erfa` is (decision 0039). `astrobaryon.utils.iers` is roadmap 4.2.2.1's Earth orientation
 /// data and `astrobaryon.coordinates` roadmap 4.2.4's celestial coordinates, its offline catalog
 /// lookup first (decision 0080). `astrobaryon.time` is roadmap 4.2.2.2's `Time` and `TimeDelta`,
-/// named as `AstroPy`'s `astropy.time` is, and `astrobaryon.units` roadmap 4.2.3.1's table of
-/// units, named as `astropy.units` is. `AstroBaryon`'s modules keep `AstroPy`'s paths under
-/// the `astrobaryon` package (decision 0039; the chief designer, 2026-12-09), so
+/// named as `AstroPy`'s `astropy.time` is, and `astrobaryon.units` and `astrobaryon.constants`
+/// roadmap 4.2.3.1's table of units and its physical and astronomical constants, named as
+/// `astropy.units` and `astropy.constants` are. `AstroBaryon`'s modules keep `AstroPy`'s paths
+/// under the `astrobaryon` package (decision 0039; the chief designer, 2026-12-09), so
 /// `astropy.utils.iers` becomes `astrobaryon.utils.iers`. Their files are
 /// `<std>/astrobaryon.utils.iers.byn` and `<std>/astrobaryon.coordinates.byn`, as
 /// `compression.zstd`'s is; the table the first reads, `iers_finals`, is not a standard module.
-pub const STANDARD_MODULES: [&str; 30] = [
+pub const STANDARD_MODULES: [&str; 31] = [
     "math",
     "random",
     "sys",
@@ -154,6 +155,7 @@ pub const STANDARD_MODULES: [&str; 30] = [
     "astrobaryon.coordinates",
     "astrobaryon.time",
     "astrobaryon.units",
+    "astrobaryon.constants",
 ];
 
 /// What a name refers to.
