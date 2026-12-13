@@ -86,10 +86,11 @@ fn passes(name: &str, program: &str, recorded: &[&str]) -> io::Result<()> {
     Ok(())
 }
 
-/// How far a value may stray off Linux, relative to the value or 1, whichever is larger: about 45
-/// units in the last place, 13 nanoarcseconds of an angle of 360 degrees. That is far below
-/// anything a measurement resolves, and above the few units macOS's rounding moves a value.
-const ELSEWHERE: f64 = 1e-14;
+/// How far a value may stray off Linux, relative to the value or 1, whichever is larger: about
+/// 450 units in the last place, 36 nanoarcseconds of an angle of 360 degrees. That is far below
+/// anything a measurement resolves, and ten times the largest difference macOS has shown, 1.1e-14
+/// (the chief designer, 2026-12-13).
+const ELSEWHERE: f64 = 1e-13;
 
 /// Checks a program's report off Linux: every line but the last names a value as `label: got,
 /// want expected`, with one or more numbers on each side, and each number is within

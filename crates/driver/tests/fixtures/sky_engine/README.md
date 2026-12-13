@@ -30,7 +30,7 @@ differs in the last bit from the C library's `atan2` that Baryon and ERFA call.
 That holds on Linux, where AstroPy recorded the values. Baryon's sines, cosines and arctangents
 come from the platform's C library, as NumPy's do, and macOS's rounds some of them differently
 in the last bit, so AstroPy itself gives other last bits there. On macOS the test accepts a value
-within 1e-14 of the recorded one, relative to the value or 1, whichever is larger, as
+within 1e-13 of the recorded one, relative to the value or 1, whichever is larger, as
 `quad_weight.rs` does for SciPy's values (the chief designer, 2026-12-13).
 
 Three more of NumPy's choices on that machine are followed exactly, and may differ on another:
