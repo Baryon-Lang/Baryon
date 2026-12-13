@@ -194,3 +194,54 @@ fn a_dimension_power_that_overflows_is_refused() {
     assert!(huge.power(Exponent::whole(2).unwrap()).is_none());
     assert_eq!(huge.divide(&huge), Some(Dimension::DIMENSIONLESS));
 }
+
+/// A written unit's scale in base units is the one `AstroPy` 8.0.3 computes, to the last bit:
+/// each named unit's scale raised to its power, the highest power first, so `AU / km` is
+/// `1.495978707e11 * 1000.0 ** -1`, one step above `1.495978707e11 / 1000.0` (roadmap
+/// 1.9.454). The expected values were printed by `repr(unit.decompose().scale)`.
+#[test]
+fn written_units_decompose_to_astropys_scale_exactly() {
+    use super::Unit;
+    let length = Dimension::base(BaseUnit::Metre);
+    let time = Dimension::base(BaseUnit::Second);
+    let named = |symbol: &str, scale: f64, dimension| {
+        Unit::named(symbol, Decomposed::new(scale, dimension).unwrap())
+    };
+    let s = Unit::base(BaseUnit::Second);
+    let km = named("km", 1000.0, length);
+    let cm = named("cm", 0.01, length);
+    let au = named("AU", 1.495_978_707e11, length);
+    let pc = named("pc", 3.085_677_581_491_367e16, length);
+    let kpc = Unit::named("kpc", pc.scaled(1000.0).unwrap().decomposed());
+    let yr = named("yr", 31_557_600.0, time);
+    let myr = Unit::named("Myr", yr.scaled(1.0e6).unwrap().decomposed());
+    let square = Exponent::whole(2).unwrap();
+    let cases = [
+        (au.divide(&km), 149_597_870.700_000_02),
+        (
+            au.multiply(&s).and_then(|unit| unit.divide(&km)),
+            149_597_870.700_000_02,
+        ),
+        (
+            km.divide(&s).and_then(|speed| au.divide(&speed)),
+            149_597_870.700_000_02,
+        ),
+        (km.divide(&au), 6.684_587_122_268_445e-9),
+        (pc.divide(&km), 30_856_775_814_913.67),
+        (kpc.divide(&myr), 977_792.221_680_789_1),
+        (
+            km.power(square).and_then(|area| area.divide(&au)),
+            6.684_587_122_268_445e-6,
+        ),
+        (Unit::number().divide(&au), 6.684_587_122_268_445e-12),
+        (cm.divide(&km), 1e-5),
+    ];
+    for (index, (unit, expected)) in cases.into_iter().enumerate() {
+        let scale = unit.unwrap().decomposed().scale();
+        assert_eq!(
+            scale.to_bits(),
+            f64::to_bits(expected),
+            "case {index}: {scale}"
+        );
+    }
+}
