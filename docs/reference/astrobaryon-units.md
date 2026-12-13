@@ -62,7 +62,7 @@ These are left out because a compile-time unit cannot hold them yet:
 - the dimensionless units `dimensionless_unscaled`, `one`, `percent` and `pct`: a quantity
   whose unit reduces to a plain number is roadmap 3.35.1;
 - the logarithmic units `mag` and its prefixed forms, `dex` as AstroPy's function unit, and
-  `dB`: they are not scales of other units.
+  `dB`: they are not scales of other units (roadmap 4.2.3.2).
 
 ## For AstroPy users
 
