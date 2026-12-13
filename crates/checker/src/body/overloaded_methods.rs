@@ -176,7 +176,12 @@ impl<'db> Body<'db> {
 
     /// Whether `found` is a quantity that a place of the quantity type `parameter` takes by
     /// converting it: the same number type, in another unit of the same kind.
+    /// `Quantity[u.pc] | None` takes what `Quantity[u.pc]` takes.
     pub(super) fn converts_to(&self, parameter: Type<'db>, found: Type<'db>) -> bool {
+        let parameter = match parameter.kind(self.db) {
+            TypeKind::Optional(inner) => *inner,
+            _ => parameter,
+        };
         match (self.quantity_parts(parameter), self.quantity_parts(found)) {
             (Some((value, target)), Some((found_value, unit))) => {
                 value == found_value && unit != target && unit.conversion_factor(&target).is_ok()
