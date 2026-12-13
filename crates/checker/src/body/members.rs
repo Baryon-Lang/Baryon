@@ -385,12 +385,8 @@ impl<'db> Body<'db> {
                 let message = format!("`{}` has no field or method `{wanted}`", self.show(base));
                 let package = self.lowerer.package;
                 let why = crate::receivers::missing_note(self.db, package, nominal, wanted);
-                self.lowerer.error(
-                    node,
-                    &message,
-                    "not defined on this struct",
-                    why.as_deref(),
-                );
+                self.lowerer
+                    .error(node, &message, "not defined on this struct", why.as_deref());
                 None
             }
         }
