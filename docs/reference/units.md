@@ -139,7 +139,9 @@ compile error.
 
 AstroPy's own table of units, `km`, `Mpc`, `solMass`, `Jy` and the 4,290 others, is the
 module `astrobaryon.units` ([AstroPy's units](astrobaryon-units.md)): `from astrobaryon import
-units as u`. A program defines its own units only for what the table does not hold.
+units as u`. A program defines its own units only for what the table does not hold. AstroPy's
+constants, `G`, `c`, `M_sun` and the 34 others, are the module `astrobaryon.constants`
+([AstroPy's constants](astrobaryon-constants.md)): `from astrobaryon import constants as const`.
 
 `Quantity` and `def_unit` are provisional names the compiler provides. AstroPy spells them
 `u.Quantity` and `u.def_unit`; the library will export both names once a library module can

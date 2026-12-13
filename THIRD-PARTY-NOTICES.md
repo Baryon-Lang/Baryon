@@ -190,7 +190,8 @@ AstroBaryon's `Time` and `TimeDelta` and their engine (roadmap 4.2.2.2) follow `
 8.0.2 step for step: its two-part arithmetic, its JD, MJD, ISO and ISOT formats, its path between
 time scales, and the classes' arithmetic, comparisons and error messages. AstroBaryon's table of
 units (roadmap 4.2.3.1) is `astropy.units` 8.0.2's: each unit's names and its decomposition into
-AstroPy's irreducible units.
+AstroPy's irreducible units. Its constants (roadmap 4.2.3.1) are `astropy.constants` 8.0.2's
+default set: its names, units and the values it works out.
 AstroPy is under its BSD 3-clause license, whose text, from AstroPy 8.0.2's `LICENSE.rst`, is:
 
 ```text
@@ -234,6 +235,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/tests/fixtures/astrobaryon_time/`](crates/driver/tests/fixtures/astrobaryon_time/) | The programs that check `Time`, `TimeDelta` and the engine against AstroPy, with its values |
 | [`crates/driver/library/astrobaryon.units.byn`](crates/driver/library/astrobaryon.units.byn) | Every unit `astropy.units` names, with AstroPy's names, aliases and decomposed scales, generated from AstroPy |
 | [`crates/driver/tests/fixtures/astrobaryon_units/`](crates/driver/tests/fixtures/astrobaryon_units/) | The script that generates the table, and the program that checks it against AstroPy, with its output |
+| [`crates/driver/library/astrobaryon.constants.byn`](crates/driver/library/astrobaryon.constants.byn) | Every constant `astropy.constants` gives by default, with AstroPy's names, values, units and sources, generated from AstroPy |
+| [`crates/driver/tests/fixtures/astrobaryon_constants/`](crates/driver/tests/fixtures/astrobaryon_constants/) | The script that generates the constants, and the program that checks them against AstroPy, with its output |
 
 ## Apache parquet-testing
 

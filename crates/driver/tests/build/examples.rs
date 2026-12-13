@@ -401,6 +401,29 @@ longest: 421.8815258876717 Myr at 16.0 kpc
     .unwrap();
 }
 
+/// The constants example prints what the same program prints in `AstroPy` 8.0.2: the Sun's
+/// surface gravity, escape speed, Schwarzschild radius, solar constant and temperature from
+/// `astrobaryon.constants`, with a constant converted where a function names a unit
+/// (roadmap 4.2.3.1).
+#[test]
+fn sun_by_numbers_builds_and_runs() {
+    prints(
+        "example-sun-by-numbers",
+        include_str!("../../../../docs/examples/sun_by_numbers.byn"),
+        "\
+surface gravity: 274.2 m / s2
+escape speed: 617.7 km / s
+Schwarzschild radius: 2.953 km
+solar constant: 1361.2 W / m2
+sunlight takes 8.32 min to reach the Earth
+surface temperature: 5772 K
+brightest wavelength: 502 nm
+Sun to Earth mass: 332946.07832806994
+",
+    )
+    .unwrap();
+}
+
 /// The time example prints what the same program prints in `AstroPy` 8.0.2: four exposures
 /// across the leap second at the end of 2016, the midpoint in TT and TDB, and a comparison and
 /// a difference between scales (roadmap 4.2.2.2).

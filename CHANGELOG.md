@@ -10,6 +10,12 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: `astrobaryon.constants`, AstroPy's physical and astronomical constants.
+  `from astrobaryon import constants as const` gives `const.G`, `const.c`, `const.M_sun` and the
+  34 others, CODATA 2022 and IAU 2015 as AstroPy 8.0.2 has them, each a quantity with AstroPy's
+  value and unit to the last bit ([AstroPy's constants](docs/reference/astrobaryon-constants.md),
+  roadmap 4.2.3.1).
+
 - Added: units on `astrobaryon.time`'s intervals. `TimeDelta(5.0 * u.min)` takes a quantity in
   any unit of time, `dt.quantity` gives the interval as a quantity of days, so
   `dt.quantity.to(u.s)` is AstroPy's `dt.to(u.s)`, and `t + 90.0 * u.s` moves a time by a
