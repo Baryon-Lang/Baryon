@@ -27,6 +27,12 @@ to two units in the last place. AstroPy computes those two with NumPy's `arctan2
 x86_64 processor with AVX-512, where the values were recorded, comes from Intel's SVML and
 differs in the last bit from the C library's `atan2` that Baryon and ERFA call.
 
+That holds on Linux, where AstroPy recorded the values. Baryon's sines, cosines and arctangents
+come from the platform's C library, as NumPy's do, and macOS's rounds some of them differently
+in the last bit, so AstroPy itself gives other last bits there. On macOS the test accepts a value
+within 1e-14 of the recorded one, relative to the value or 1, whichever is larger, as
+`quad_weight.rs` does for SciPy's values (the chief designer, 2026-12-13).
+
 Three more of NumPy's choices on that machine are followed exactly, and may differ on another:
 a 3×3 matrix product forms each element with two fused multiply-adds, `numpy.einsum` adds a
 3-vector's squares as `(x² + z²) + y²`, and the other elementwise operations round each step.
