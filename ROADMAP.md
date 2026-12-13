@@ -94,6 +94,7 @@ procedure on paper.
 | 0.100 | Read-only audit of library-specific checker hooks in `crates/checker/src/body/`: classify all 96 files (41 dedicated hook files, 8,898 lines) by which general language features they stand in for, post findings to issue #640, and record proposals as Ideas I.500 to I.508 | 0.25 | 0.11 | Done | Neon | [#644](https://github.com/Baryon-Lang/Baryon/pull/644), [issue #640](https://github.com/Baryon-Lang/Baryon/issues/640#issuecomment-7431980332) |
 | 0.101 | Plan the oracle test layout in `crates/driver/tests/oracle/` and add Phase 3 roadmap rows 3.100 to 3.100.3 for the first three differential oracle suites (`scipy.special`, Parquet against `pyarrow`, HDF5 against `h5py`) | 0.25 | 0.11 | Done | Neon | [#645](https://github.com/Baryon-Lang/Baryon/pull/645) |
 | 0.102 | Update `docs/agent-lanes.md` with the chief designer's 2026-12-05 Neon thread cap: at most two Neon subagents and two Opus 5.5 subagents plus one coordinator for all work | 0.05 | 0.11 | Done | Neon | [#688](https://github.com/Baryon-Lang/Baryon/pull/688) |
+| 0.103 | Read-only checker hook audit refresh in `crates/checker/src/body/` for files added or changed since the 2026-12-05 audit (units, quantities, overloaded methods and new library hooks): file findings as issues and record new consolidation proposals in Ideas I.509 and up | 0.25 | 0.100 | In progress | Neon | [#1226](https://github.com/Baryon-Lang/Baryon/pull/1226) |
 
 ## Phase 1: MVP compiler
 
