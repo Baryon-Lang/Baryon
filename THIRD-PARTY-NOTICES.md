@@ -469,3 +469,18 @@ not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
+
+## AstroPy's coordinates
+
+The engine of AstroBaryon's sky coordinates (roadmap 4.2.4.2) follows `astropy.coordinates`
+8.0.2 step for step: its frame transforms, its own versions of ERFA's `atciqz` and `aticq`,
+separations and position angles, space motion, and `get_body` with the built-in ephemeris.
+AstroPy is under the BSD 3-clause license quoted in [AstroPy's time](#astropys-time).
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/astrobaryon_frames.byn`](crates/driver/library/astrobaryon_frames.byn) | `rotation_matrix`, `Angle.wrap_at`, the ICRS, FK5, Galactic and mean ecliptic transforms, `angular_separation`, `position_angle` and `SkyCoord.apply_space_motion` |
+| [`crates/driver/library/astrobaryon_frames_dated.byn`](crates/driver/library/astrobaryon_frames_dated.byn) | `EarthLocation`'s geodetic conversions, `ErfaAstrom.apcs` and `apco`, `atciqz`, and the GCRS, CIRS, ITRS, true ecliptic and `AltAz` transforms |
+| [`crates/driver/library/astrobaryon_frames_bodies.byn`](crates/driver/library/astrobaryon_frames_bodies.byn) | `get_body` with the built-in ephemeris, `EarthLocation.get_gcrs_posvel`, `atciqz` and `aticq` with a distance, and GCRS to `AltAz` through ICRS |
+| [`crates/driver/library/astrobaryon_frames_many.byn`](crates/driver/library/astrobaryon_frames_many.byn) | The array forms of the above, in the order of operations `SkyCoord` uses for a catalog |
+| [`crates/driver/tests/fixtures/sky_engine/`](crates/driver/tests/fixtures/sky_engine/) | The programs that check the engine against AstroPy's values in `tests/fixtures/astropy/` |

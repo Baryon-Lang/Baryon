@@ -151,6 +151,15 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   Final = 299792.458 * u.km / u.s` is computed by the compiler in the unit written, an
   annotation in another unit of its kind converts it, and a body reads it as a quantity
   ([Constants with units](docs/reference/units.md#constants-with-units), roadmap 3.35.2).
+- Added: a generic struct's `__init__`, method or property may be written for one receiver
+  type, `def iso(self: Time[f64]) -> str`, and exists only for it; an `__init__` written that
+  way decides the struct's type arguments, so `Time("2024-01-01")` is a `Time[f64]` and
+  `Time(["2024-01-01"])` a `Time[list[f64]]`, and `t.iso` reads the definition for `t`'s type
+  ([Definitions for one receiver type](docs/reference/overloads.md#definitions-for-one-receiver-type),
+  decision 0087, roadmap 1.7.33).
+- Fixed: a generic struct called with its type arguments written, `Box[f64](1.0)`, dropped the
+  errors its `__init__` declares with `-> Raises[None, E]`, so nothing had to handle them (issue
+  #1231, roadmap 1.9.455).
 
 ## 0.4.0: memory safety, `optimize`, `interpolate`, Parquet and writing HDF5
 

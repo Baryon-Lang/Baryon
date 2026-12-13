@@ -1,6 +1,6 @@
 # 0086. A struct's methods and `__init__` may share a name, chosen by argument type
 
-Status: Accepted
+Status: Accepted, amended by [decision 0087](0087-methods-for-one-receiver-type.md)
 Date: 2026-12-09
 Roadmap: 1.7.27
 
@@ -47,7 +47,10 @@ this record's decision. Idea I.505 asked for the same thing for methods and `__i
    and keyword arguments.
 4. **Generic structs.** Each overload's own parameters fix the struct's type arguments, as one
    `__init__` does today ([decision 0068](0068-struct-init.md) point 6). A call two overloads
-   fit equally well is a compile error.
+   fit equally well is a compile error. *Amended by
+   [decision 0087](0087-methods-for-one-receiver-type.md): an overload may write its receiver,
+   `self: Time[f64]`; it then exists only for that type, and an `__init__` written that way
+   decides the struct's type arguments.*
 5. **Traits list one signature per name** in this version. A struct whose overloads include one
    that matches the trait's signature exactly satisfies it.
 6. **Through the class or an instance alike.** A constructor call, `Time("2000-01-01")`, and a

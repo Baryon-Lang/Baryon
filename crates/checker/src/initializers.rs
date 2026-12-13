@@ -67,7 +67,12 @@ impl<'db> Lowerer<'db> {
         function: NodeId,
         mut signature: Signature<'db>,
     ) -> Signature<'db> {
-        let built = self.self_type();
+        // `self: Time[f64]` builds a `Time[f64]` (decision 0087).
+        let receiver = signature.parameters.first().map(|parameter| parameter.ty);
+        let typed = receiver.filter(|&ty| self.is_written_receiver(ty));
+        // A receiver written with a type parameter is reported already (`receivers` module).
+        let reported = receiver.is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::Unknown));
+        let built = typed.unwrap_or_else(|| self.self_type());
         // `-> Raises[None, E]` lets the call of the class raise `E` (the 0068 amendment).
         let (written, errors) = match signature.returns.kind(self.db) {
             TypeKind::Fallible { value, errors } => (*value, Some(errors.clone())),
@@ -95,12 +100,16 @@ impl<'db> Lowerer<'db> {
             .into_iter()
             .flat_map(|parameters| self.tree.children(parameters))
             .find(|&parameter| self.tree.kind(parameter) == SyntaxKind::Parameter)
-            .is_some_and(|parameter| self.tree.child(parameter, Role::Annotation).is_none());
+            .is_some_and(|parameter| {
+                self.tree.child(parameter, Role::Annotation).is_none()
+                    || typed.is_some()
+                    || reported
+            });
         if !has_self {
             let name = self.tree.child(function, Role::Name).unwrap_or(function);
             self.error(
                 name,
-                "`__init__` takes `self` first, with no type",
+                "`__init__` takes `self` first",
                 "no `self`",
                 Some("write `def __init__(self, x: f64):`"),
             );

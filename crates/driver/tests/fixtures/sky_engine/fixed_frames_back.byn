@@ -1,0 +1,56 @@
+"""FK5 J2000, FK5 J2025.5, Galactic and the barycentric mean ecliptic of J2000 back to ICRS, and
+Galactic to FK5 J2025.5, checked to the bit against `frames_fixed_back.txt`, which AstroPy 8.0.2
+wrote. Prints `done`, or each value that differs."""
+
+from astrobaryon_frames import DEG_TO_RAD, J2000_TT1, J2000_TT2, RAD_TO_DEG, fk5_to_icrs
+from astrobaryon_frames import galactic_to_fk5, mean_ecliptic_to_icrs, rotate
+from astrobaryon_time_arithmetic import day_frac
+from erfa import epj2jd
+
+
+def check(name: str, lon: f64, lat: f64, want_lon: f64, want_lat: f64) -> int:
+    """1 and a line naming the frame when `(lon, lat)`, in radians, is not the recorded pair in
+    degrees; 0 when it is."""
+    got_lon = lon * RAD_TO_DEG
+    got_lat = lat * RAD_TO_DEG
+    if got_lon == want_lon and got_lat == want_lat:
+        return 0
+    print(f"{name}: {got_lon} {got_lat}, want {want_lon} {want_lat}")
+    return 1
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    epoch1, epoch2 = epj2jd(2025.5)
+    equinox1, equinox2 = day_frac(epoch1, epoch2)
+    fk5 = fk5_to_icrs(J2000_TT1, J2000_TT2)
+    fk5_2025 = fk5_to_icrs(equinox1, equinox2)
+    galactic = galactic_to_fk5(J2000_TT1, J2000_TT2)
+    galactic_2025 = galactic_to_fk5(equinox1, equinox2)
+    ecliptic = mean_ecliptic_to_icrs(J2000_TT1, J2000_TT2)
+    wrong = 0
+    rows = 0
+    with open("frames_fixed_back.txt") as cases:
+        for line in cases:
+            if line.startswith("#"):
+                continue
+            v: list[f64] = []
+            for field in line.strip().split(" "):
+                v.append(float(field))
+            lon = v[0] * DEG_TO_RAD
+            lat = v[1] * DEG_TO_RAD
+            ra, dec = rotate(fk5, lon, lat)
+            wrong += check("FK5 J2000", ra, dec, v[2], v[3])
+            ra, dec = rotate(fk5_2025, lon, lat)
+            wrong += check("FK5 J2025.5", ra, dec, v[4], v[5])
+            ra, dec = rotate(galactic, lon, lat)
+            ra, dec = rotate(fk5, ra, dec)
+            wrong += check("Galactic", ra, dec, v[6], v[7])
+            ra, dec = rotate(ecliptic, lon, lat)
+            wrong += check("ecliptic", ra, dec, v[8], v[9])
+            ra, dec = rotate(galactic_2025, lon, lat)
+            wrong += check("Galactic to FK5 J2025.5", ra, dec, v[10], v[11])
+            rows += 1
+    if rows == 104 and wrong == 0:
+        print("done")
+    else:
+        print(f"{rows} rows, {wrong} wrong")

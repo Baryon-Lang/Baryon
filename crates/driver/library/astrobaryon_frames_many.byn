@@ -1,0 +1,210 @@
+"""The engine of AstroBaryon's sky coordinates (roadmap 4.2.4.2), part four: array forms of the
+transforms in `astrobaryon_frames` and `astrobaryon_frames_dated`, for whole catalogs (roadmap
+4.2.16). Each runs its elements in a `prange` loop, on as many threads as the runtime's pool has,
+and gives each element exactly the bits the scalar function gives it, at any thread count: the
+elements are independent, so nothing is reduced across them.
+
+A transform path runs whole for one element before the next element starts, the fused pass the
+performance plan describes: ICRS to Galactic is two rotations per element with no array between
+them. The matrices and the `Astrom` of a dated frame depend only on the epoch, so the caller
+computes them once and every element shares them, read-only.
+
+A function that can fail keeps the first failing index with a `min` reduction, then runs that
+element again after the loop, so it raises the same error a serial loop raises first.
+
+The thread count is the runtime's: its pool is sized from the CPUs the process may use, so
+`taskset -c 0` runs one thread. No function here takes a thread count.
+"""
+
+from astrobaryon_frames import (
+    DEG_TO_RAD, RAD_TO_DEG, rotate, rotate_with_distance, separation, space_motion, wrap_angle,
+)
+from astrobaryon_frames_dated import Instant, Site, icrs_to_altaz, observer_astrom
+from erfa import Astrom, ErfaError, Mat3, s2c
+
+NO_FAILURE: Final = 9223372036854775807  # the `min` reduction's start: no element failed
+
+
+def _longitude(degrees: f64) -> f64:
+    """A longitude in degrees brought into 0 to 360, as AstroPy's `Longitude` does when a
+    `SkyCoord` is made, so a catalog value just past 360 after a jitter or a proper motion
+    gives AstroPy's bits."""
+    return wrap_angle(degrees, 360.0, 360.0)
+
+
+def rotate_many(
+    path: list[Mat3], lon: Array[f64, 1], lat: Array[f64, 1]
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """Every direction `lon[i]`, `lat[i]` (radians) turned through each rotation of `path` in
+    order, as `rotate` applied once per matrix: `(lon, lat)` in radians, the longitude in 0 to
+    2π. ICRS to Galactic is `[icrs_to_fk5(J2000), fk5_to_galactic(J2000)]`. Costs one pass over
+    the arrays and two new arrays of the same length."""
+    n = lon.shape[0]
+    out_lon = Array.zeros(n)
+    out_lat = Array.zeros(n)
+    for i in prange(n):
+        x = lon[i]
+        y = lat[i]
+        for matrix in path:
+            x, y = rotate(matrix, x, y)
+        out_lon[i] = x
+        out_lat[i] = y
+    return (out_lon, out_lat)
+
+
+def rotate_degrees_many(
+    path: list[Mat3], lon: Array[f64, 1], lat: Array[f64, 1]
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`rotate_many` for degrees in and out, converted with AstroPy's factors on the way in and
+    out, the form a catalog's columns take."""
+    n = lon.shape[0]
+    out_lon = Array.zeros(n)
+    out_lat = Array.zeros(n)
+    for i in prange(n):
+        x = _longitude(lon[i]) * DEG_TO_RAD
+        y = lat[i] * DEG_TO_RAD
+        for matrix in path:
+            x, y = rotate(matrix, x, y)
+        out_lon[i] = x * RAD_TO_DEG
+        out_lat[i] = y * RAD_TO_DEG
+    return (out_lon, out_lat)
+
+
+def rotate_with_distance_many(
+    path: list[Mat3], lon: Array[f64, 1], lat: Array[f64, 1], distance: Array[f64, 1],
+    has_motion: bool,
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+    """`rotate_with_distance` of each point `i`, degrees in and out, as a catalog with distances
+    goes through a frame transform: `(lon, lat, distance)`."""
+    n = lon.shape[0]
+    out_lon = Array.zeros(n)
+    out_lat = Array.zeros(n)
+    out_distance = Array.zeros(n)
+    for i in prange(n):
+        x, y, r = rotate_with_distance(
+            path, _longitude(lon[i]) * DEG_TO_RAD, lat[i] * DEG_TO_RAD, distance[i], has_motion
+        )
+        out_lon[i] = x * RAD_TO_DEG
+        out_lat[i] = y * RAD_TO_DEG
+        out_distance[i] = r
+    return (out_lon, out_lat, out_distance)
+
+
+def separation_many(
+    lon1: Array[f64, 1], lat1: Array[f64, 1], lon2: Array[f64, 1], lat2: Array[f64, 1]
+) -> Array[f64, 1]:
+    """`separation` of each pair `i`, all in degrees."""
+    n = lon1.shape[0]
+    out = Array.zeros(n)
+    for i in prange(n):
+        out[i] = separation(_longitude(lon1[i]), lat1[i], _longitude(lon2[i]), lat2[i])
+    return out
+
+
+def matched_separation_many(
+    catalog_lon: Array[f64, 1], catalog_lat: Array[f64, 1], index: Array[i64, 1],
+    lon: Array[f64, 1], lat: Array[f64, 1],
+) -> Array[f64, 1]:
+    """The separation, in degrees, between each direction `i` and its match `index[i]` in the
+    catalog, all in degrees, as AstroPy's `match_to_catalog_sky` gives `sep2d`: the catalog's
+    direction first, as `catalog[index].separation(coordinates)` puts it."""
+    n = lon.shape[0]
+    out = Array.zeros(n)
+    for i in prange(n):
+        k = index[i]
+        out[i] = separation(_longitude(catalog_lon[k]), catalog_lat[k], _longitude(lon[i]), lat[i])
+    return out
+
+
+def unit_vectors_many(lon: Array[f64, 1], lat: Array[f64, 1]) -> Array[f64, 2]:
+    """The unit vector of each direction `i` (degrees), as AstroPy's `cartesian.xyz` of a
+    `SkyCoord` without distances gives it (`s2c`), one row of `(x, y, z)` per direction: the
+    points a catalog match searches. Costs 24 bytes a direction."""
+    n = lon.shape[0]
+    out = Array.zeros((n, 3))
+    for i in prange(n):
+        vector = s2c(_longitude(lon[i]) * DEG_TO_RAD, lat[i] * DEG_TO_RAD)
+        out[i, 0] = vector[0]
+        out[i, 1] = vector[1]
+        out[i, 2] = vector[2]
+    return out
+
+
+def space_motion_many(
+    lon: Array[f64, 1], lat: Array[f64, 1], pm_lon_coslat: Array[f64, 1],
+    pm_lat: Array[f64, 1], distance: Array[f64, 1], radial_velocity: Array[f64, 1],
+    has_radial_velocity: bool, start1: f64, start2: f64, end1: f64, end2: f64,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]], ErfaError]:
+    """`space_motion` of each star `i`, every star moved between the same two TDB dates: `(lon,
+    lat, distance)`, the angles in radians, the longitude in 0 to 2π, the distance in parsecs.
+    `radial_velocity` is read only when `has_radial_velocity`.
+
+    # Errors
+
+    `ErfaError` of the first star whose `pmsafe` fails, which ERFA documents as unable to
+    happen.
+    """
+    n = lon.shape[0]
+    out_lon = Array.zeros(n)
+    out_lat = Array.zeros(n)
+    out_distance = Array.zeros(n)
+    first = NO_FAILURE
+    for i in prange(n):
+        try:
+            moved = space_motion(
+                _longitude(lon[i]), lat[i], pm_lon_coslat[i], pm_lat[i], distance[i],
+                radial_velocity[i], has_radial_velocity, start1, start2, end1, end2,
+            )
+            out_lon[i] = moved[0]
+            out_lat[i] = moved[1]
+            out_distance[i] = moved[2]
+        except ErfaError:
+            first = min(first, i)
+    if first != NO_FAILURE:
+        space_motion(
+            _longitude(lon[first]), lat[first], pm_lon_coslat[first], pm_lat[first],
+            distance[first], radial_velocity[first], has_radial_velocity, start1, start2, end1,
+            end2,
+        )
+    return (out_lon, out_lat, out_distance)
+
+
+def icrs_to_altaz_many(
+    lon: Array[f64, 1], lat: Array[f64, 1], astrom: Astrom
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`icrs_to_altaz` of each ICRS direction `i` (degrees) at the one place and time of
+    `astrom`, which `observer_astrom` makes once for the whole array: `(azimuth, altitude)` in
+    degrees."""
+    n = lon.shape[0]
+    out_azimuth = Array.zeros(n)
+    out_altitude = Array.zeros(n)
+    for i in prange(n):
+        azimuth, altitude = icrs_to_altaz(
+            _longitude(lon[i]) * DEG_TO_RAD, lat[i] * DEG_TO_RAD, astrom
+        )
+        out_azimuth[i] = azimuth * RAD_TO_DEG
+        out_altitude[i] = altitude * RAD_TO_DEG
+    return (out_azimuth, out_altitude)
+
+
+def icrs_to_altaz_grid(
+    lon: Array[f64, 1], lat: Array[f64, 1], times: list[Instant], place: Site, refa: f64,
+    refb: f64,
+) -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """Every ICRS direction `k` (degrees) seen from `place` at every time `j`, the shape of a
+    run of exposures of one field: `(azimuth, altitude)` in degrees, each of shape `(times,
+    directions)`. The exposures run in parallel; each makes its `Astrom` once, with refraction
+    constants `refa` and `refb` (0.0 for none), and shares it across its directions."""
+    exposures = len(times)
+    n = lon.shape[0]
+    out_azimuth = Array.zeros((exposures, n))
+    out_altitude = Array.zeros((exposures, n))
+    for j in prange(exposures):
+        astrom = observer_astrom(times[j], place, refa, refb)
+        for k in range(n):
+            azimuth, altitude = icrs_to_altaz(
+                _longitude(lon[k]) * DEG_TO_RAD, lat[k] * DEG_TO_RAD, astrom
+            )
+            out_azimuth[j, k] = azimuth * RAD_TO_DEG
+            out_altitude[j, k] = altitude * RAD_TO_DEG
+    return (out_azimuth, out_altitude)
