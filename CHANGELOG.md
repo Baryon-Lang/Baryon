@@ -10,6 +10,11 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: UT1 for `astrobaryon.time`. `t.ut1`, `scale="ut1"` and intervals in UT1 read UT1 − UTC
+  from the default Earth orientation table, as AstroPy does, to the last bit; past the table's
+  end they panic with its message. `t.to_scale("ut1", table)` takes a table read once and
+  raises `IERSRangeError` instead ([UT1](docs/reference/astrobaryon-time.md#ut1), card 168,
+  roadmap 4.2.2.2).
 - Added: `Array.frombuffer` takes `stride=`, the bytes from one element's start to the next,
   and `byteorder=`, `"<"`, `">"` or `"="`, so one field of fixed-size records, big-endian
   included, is read in one copy, as NumPy reads a strided view under a big-endian `dtype`; the

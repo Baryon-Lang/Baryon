@@ -2,47 +2,35 @@
 names, scales and results to the last bit (roadmap 4.2.2.2).
 
 A `Time` is one instant, held as AstroPy holds it: two `f64`s of Julian days, `jd1 + jd2`, in
-one of the scales UTC, TAI, TT, TDB, TCG and TCB, and remembering the format it was given in
-and the precision it prints with. `t.tt`, `t.tdb` and the other scales give the same instant
-in another scale, through the same chain of ERFA routines as AstroPy, so the two parts have
-AstroPy's bits. A `TimeDelta` is an interval, two `f64`s of days, with a scale or none.
-
-The work is done by the engine of decision 0084, the internal files `astrobaryon_time_*`,
-which also convert arrays of times in parallel. This file wraps it for one time; holding many
-times in one `Time` waits for the chief designer's answer on card 166.
+one of the scales UTC, UT1, TAI, TT, TDB, TCG and TCB, with the format it was given in and the
+precision it prints with. `t.tt`, `t.ut1` and the other scales run AstroPy's chain of ERFA
+routines, so the two parts have AstroPy's bits. A `TimeDelta` is an interval, two `f64`s of
+days, with a scale or none. The engine, the internal files `astrobaryon_time_*`, also converts
+arrays of times in parallel; holding many times in one `Time` waits for card 166.
 
 AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from astrobaryon_time_arithmetic import day_frac as _day_frac
-from astrobaryon_time_arithmetic import day_frac_over as _day_frac_over
-from astrobaryon_time_arithmetic import day_frac_times as _day_frac_times
-from astrobaryon_time_deltas import from_delta_jd as _from_delta_jd
-from astrobaryon_time_deltas import from_sec as _from_sec
-from astrobaryon_time_deltas import to_delta_jd as _to_delta_jd
-from astrobaryon_time_deltas import to_sec as _to_sec
-from astrobaryon_time_formats import from_iso as _from_iso
-from astrobaryon_time_formats import from_jd as _from_jd
-from astrobaryon_time_formats import from_mjd as _from_mjd
-from astrobaryon_time_formats import to_iso as _to_iso
-from astrobaryon_time_formats import to_jd as _to_jd
-from astrobaryon_time_formats import to_mjd as _to_mjd
-from astrobaryon_time_rules import JD as _JD
-from astrobaryon_time_rules import MJD as _MJD
-from astrobaryon_time_rules import ISO as _ISO
-from astrobaryon_time_rules import ISOT as _ISOT
-from astrobaryon_time_rules import SEC as _SEC
-from astrobaryon_time_rules import NO_SCALE as _NO_SCALE
-from astrobaryon_time_rules import scale_name as _scale_name
-from astrobaryon_time_rules import scale_code as _scale_code
-from astrobaryon_time_rules import delta_scales as _delta_scales
-from astrobaryon_time_rules import at_geocentre as _convert
-from astrobaryon_time_rules import format_name as _format_name
-from astrobaryon_time_rules import bad_format as _bad_format
-from astrobaryon_time_rules import checked_precision as _checked_precision
-from astrobaryon_time_rules import delta_scale_code as _delta_scale_code
-from astrobaryon_time_rules import rescaled as _rescaled
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from astrobaryon_time_arithmetic import (
+    day_frac as _day_frac, day_frac_over as _day_frac_over, day_frac_times as _day_frac_times,
+)
+from astrobaryon_time_deltas import (
+    from_delta_jd as _from_delta_jd, from_sec as _from_sec, to_delta_jd as _to_delta_jd,
+    to_sec as _to_sec,
+)
+from astrobaryon_time_formats import (
+    from_iso as _from_iso, from_jd as _from_jd, from_mjd as _from_mjd, to_iso as _to_iso,
+    to_jd as _to_jd, to_mjd as _to_mjd,
+)
+from astrobaryon_time_rules import (
+    JD as _JD, MJD as _MJD, ISO as _ISO, ISOT as _ISOT, SEC as _SEC, NO_SCALE as _NO_SCALE,
+    scale_name as _scale_name, scale_code as _scale_code, delta_scales as _delta_scales,
+    at_geocentre as _convert, with_table as _with_table, format_name as _format_name,
+    bad_format as _bad_format, checked_precision as _checked_precision,
+    delta_scale_code as _delta_scale_code, rescaled as _rescaled,
+)
 
 
 class _TimeParts(Struct, Copy):
@@ -206,9 +194,24 @@ class Time(Struct, Copy):
         return self._in(4)
 
     @property
+    def ut1(self) -> Time:
+        """The same instant in Universal Time, UT1, from the default Earth orientation table,
+        read at each use (card 168). Past the table's end it panics with AstroPy's message;
+        `to_scale` raises instead."""
+        return self._in(5)
+
+    @property
     def utc(self) -> Time:
         """The same instant in Coordinated Universal Time."""
         return self._in(6)
+
+    def to_scale(self, scale: str, table: IERS_A) -> Raises[Time, IERSRangeError | ValueError]:
+        """The same instant in `scale`, reading UT1 − UTC from `table`, an Earth orientation
+        table the program read once (card 168). Raises `IERSRangeError` for a date past the
+        table's end and `ValueError` for an unknown scale."""
+        code = _scale_code(scale)
+        jd1, jd2 = _with_table(self.jd1, self.jd2, self.scale_code, code, table)
+        return _made(jd1, jd2, code, self.format_code, self.precision)
 
     def _shifted(self, other: TimeDelta, sign: f64) -> Time:
         """This time moved by `other`, forward for a `sign` of 1.0 and back for −1.0, as
