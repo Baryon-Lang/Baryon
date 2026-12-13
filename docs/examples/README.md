@@ -24,8 +24,9 @@ Baryon source files end in `.byn` ([decision 0023](../decisions/0023-language-na
 | [`spring_fit.byn`](spring_fit.byn) | Hooke's law: a spring constant from a least-squares line through measured extensions | a struct built by its `__init__`, which computes every field from the data ([decision 0068](../decisions/0068-struct-init.md)) |
 | [`kepler_orbit.byn`](kepler_orbit.byn) | A planet on a Kepler orbit of eccentricity 0.5, leapfrog steps | operators on a struct: a `Vec2` with `__add__`, `__sub__`, `__mul__`, `__rmul__`, `__neg__`, `__iadd__` and `__eq__` ([decision 0081](../decisions/0081-operator-rules.md)) |
 | [`galactic_year.byn`](galactic_year.byn) | How long the Sun takes to go round the Galaxy | units of measure: quantities such as `8.2 * kpc`, `Quantity[km / s]` parameters that convert what they are given, `to`, an array with a unit, units defined with `def_unit` |
+| [`leap_second_night.byn`](leap_second_night.byn) | Four exposures across the leap second at the end of 2016, in UTC, TT and TDB | AstroBaryon's [`Time` and `TimeDelta`](../reference/astrobaryon-time.md): text and numbers in, scales out, arithmetic across a leap second, AstroPy's bits |
 
-The design plan calls for 20 programs before the Phase 0 gate; these are the first eleven.
+The design plan calls for 20 programs before the Phase 0 gate; these are the first twelve.
 
 ## Where the design got in the way
 

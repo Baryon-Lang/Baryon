@@ -1,0 +1,31 @@
+"""A run of exposures across the leap second at the end of 2016, with AstroPy's `Time`.
+
+The run starts a minute before midnight UTC on 31 December 2016. That night had a leap second,
+23:59:60, so four 30-second exposures end at 00:00:59 the next morning, not at 00:01:00.
+`Time` and `TimeDelta` hold Julian days as two `f64`s, as AstroPy does, so the elapsed time
+comes back as 120 seconds give or take a few picoseconds, and every number printed here is
+AstroPy's to the last bit.
+"""
+
+from astrobaryon.time import Time, TimeDelta
+
+
+def main() -> Raises[None, ValueError]:
+    start = Time("2016-12-31 23:59:00", scale="utc")
+    exposure = TimeDelta(30.0, format="sec")    # 30 SI seconds, with no scale of its own
+    end = start
+    for i in range(4):
+        end = end + exposure
+    print("start:", start.iso)
+    print("end:  ", end.iso)
+    print("elapsed:", (end - start).sec, "s")
+
+    midpoint = start + 2.0 * exposure
+    print("midpoint:", midpoint.iso)
+    print("midpoint in TT: ", midpoint.tt.iso)
+    print("midpoint in TDB:", midpoint.tdb.isot)
+    print("midpoint MJD (UTC):", midpoint.mjd)
+
+    reference = Time(57754.0, format="mjd", scale="tt")
+    print("after the TT reference:", midpoint > reference)
+    print("reference to midpoint:", (reference - midpoint).sec, "s")

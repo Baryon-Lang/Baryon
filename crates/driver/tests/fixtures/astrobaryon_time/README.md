@@ -1,6 +1,7 @@
 # AstroBaryon time engine fixtures
 
-These programs check the engine of AstroBaryon's `Time` (roadmap 4.2.2.2), the internal library
+These programs check AstroBaryon's `Time` (roadmap 4.2.2.2): the public module
+`astrobaryon.time`, and its engine, the internal library
 files `astrobaryon_time_arithmetic`, `astrobaryon_time_formats`, `astrobaryon_time_scales` and
 `astrobaryon_time_deltas`, against AstroPy 8.0.2. `crates/driver/tests/build/astrobaryon_time.rs`
 builds each one with the engine's files beside it and expects it to print only `done`.
@@ -11,7 +12,9 @@ builds each one with the engine's files beside it and expects it to print only `
 | `printing.byn` | ISO and ISOT text at precisions 0 to 9, leap seconds included, and JD and MJD |
 | `scales.byn` | All 42 ordered pairs of the seven scales, each at a random date and place with a random UT1 − UTC, and `convert_many` on arrays |
 | `deltas.byn` | Differences in days and seconds, `Time + TimeDelta` and `Time - TimeDelta` across leap seconds, `Time - Time` between scales, and a difference's change of scale |
-| `record.py` | The script that writes the four programs |
+| `public.byn` | The public module `astrobaryon.time`: `Time` built from text and numbers, read in every format and scale, moved by `TimeDelta`s, subtracted and compared; `TimeDelta` sums, products, scale changes and comparisons; and AstroPy's error messages |
+| `record.py` | The script that writes the four engine programs |
+| `record_public.py` | The script that writes `public.byn`; it imports its number formatting from `record.py` |
 
 Every expected value is AstroPy's, written as the shortest decimal that reads back as the same
 `f64`, and every check asks for it to the last bit where the maths library is glibc's, as on
@@ -25,6 +28,7 @@ With AstroPy 8.0.2 and pyerfa 2.0.1.5 installed, run this from this directory:
 
 ```sh
 python3 record.py .
+python3 record_public.py .
 ```
 
 The inputs come from a fixed seed, so the programs come out the same each time. Each scale
