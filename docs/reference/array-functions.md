@@ -14,6 +14,8 @@ as bytes: an `Array[u8, 1]`. `Array.frombuffer` reads those bytes as numbers in 
 | --- | --- | --- |
 | `Array.frombuffer(data, dtype)` | `Array[dtype, 1]` | reads every element in `data` |
 | `Array.frombuffer(data, dtype, count=n, offset=k)` | `Array[dtype, 1]` | skips `k` bytes, then reads `n` elements |
+| `Array.frombuffer(data, dtype, count=n, offset=k, stride=s)` | `Array[dtype, 1]` | reads `n` elements whose starts lie `s` bytes apart: one field of fixed-size records |
+| `Array.frombuffer(data, dtype, byteorder=">")` | `Array[dtype, 1]` | reads big-endian numbers, turning each one's bytes around |
 | `a.tobytes()` | `Array[u8, 1]` | gives every element of `a` as bytes |
 
 ```python
@@ -43,6 +45,30 @@ def main() -> None:
   reads every element from the offset to the end of `data`.
 - **A view gives and reads only its own elements.** `grid[:, 0].tobytes()` is one column's
   bytes, in row-major order, and `Array.frombuffer(data[::2], u16)` reads every other byte.
+- **`stride` reads one field of fixed-size records** in one copy. A FITS table, a binary
+  instrument log or a NumPy record array lays its rows end to end; the bytes from one row's
+  start to the next are the stride, and the field's place in a row is the offset. NumPy
+  writes this as `numpy.ndarray((n,), dtype, buffer=data, offset=k, strides=(s,))`. With no
+  `count` the call reads every element that fits. A stride of 0, or none, packs the
+  elements end to end, and a negative stride panics with
+  `` `Array.frombuffer` stride out of range ``.
+- **`byteorder` says how the bytes hold each number**: `"<"` or `"little"`, `">"` or `"big"`,
+  and `"="` or `"native"`, NumPy's marks for the `dtype` `">f8"` and the names its
+  `byteorder` arguments take. It is a string literal, so the compiler knows the order. Every
+  platform Baryon supports is little-endian, so `">"` turns each element's bytes around as it
+  copies it, and the array it gives holds the numbers in the machine's order, as
+  `numpy.frombuffer(data, ">f8").astype("<f8")` does. Big-endian bytes are read into a whole
+  number or a float type that is not complex; anything else is a compile error.
+
+```python
+def main() -> None:
+    # Two records of 12 bytes: a 4-byte tag, then a big-endian f64.
+    records = Array([0, 0, 0, 1, 63, 248, 0, 0, 0, 0, 0, 0,
+                     0, 0, 0, 2, 192, 2, 0, 0, 0, 0, 0, 0]).astype(u8)
+    print(Array.frombuffer(records, f64, offset=4, stride=12, byteorder=">"))  # [ 1.5  -2.25]
+    print(Array.frombuffer(records, u32, stride=12, byteorder=">"))             # [1 2]
+```
+
 - **Out of range is a panic**, as for a slice: an `offset` below 0 or past the end of `data`
   panics with `` `Array.frombuffer` offset out of range ``, and a `count` of more elements
   than the bytes after the offset hold with `` `Array.frombuffer` count out of range ``. For

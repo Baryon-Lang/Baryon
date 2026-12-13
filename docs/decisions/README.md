@@ -111,8 +111,11 @@ What becomes easier, what becomes harder, and what we give up.
 | [0076. A struct may hold itself through a `list`, a `dict` or `T \| None`, never by value](0076-structs-that-hold-themselves.md) | Accepted |
 | [0077. A `Callable` writes its parameters' modes as a `def` does, and they are part of its type](0077-callable-modes.md) | Accepted |
 | [0078. Units are written as AstroPy writes them, and the unit is part of the type](0078-units-syntax.md) | Accepted |
+| [0079. FITS binary tables are read into a `DataFrame` by `fits.getdata`, typed by the context](0079-fits-binary-tables-read-into-frames.md) | Accepted |
+| [0080. A program looks a name up offline in catalogs it describes, kept in a `Catalogs` value](0080-offline-catalog-lookup.md) | Accepted |
 | [0081. How a struct's operators are found: reflected, in-place, comparison, per operand type](0081-operator-rules.md) | Accepted |
 | [0082. Warnings follow Python's `warnings` module, with compile-time deprecations](0082-warnings.md) | Accepted |
 | [0083. A struct's `@property` is a read-only computed attribute](0083-read-only-properties.md) | Accepted |
 | [0084. A `Time` holds one time or many, chosen at compile time from what it is built from](0084-one-time-or-many.md) | Accepted |
+| [0085. A top-level `data/` folder holds downloadable data that is not in the release](0085-data-folder-outside-the-release.md) | Accepted |
 | [0086. A struct's methods and `__init__` may share a name, chosen by argument type](0086-method-overloads.md) | Accepted |

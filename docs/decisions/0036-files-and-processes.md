@@ -336,3 +336,29 @@ size = os.path.getsize("run.parquet")   # an int, in bytes
 - **The rest of `os.path` is not built.** A `Path` already answers what `os.path.exists`,
   `basename`, `dirname` and `join` do, and a call of another `os.path` function is a compile
   error that names it. Adding one is a new decision.
+
+## Amendment, 2026-12-09: a stride and a byte order for `frombuffer`
+
+`Array.frombuffer` read elements lying end to end in the machine's byte order. A FITS binary
+table stores rows end to end and each number big-endian, so reading one column took three
+copies of every value: the column's bytes out of the rows, turned around, then into numbers,
+then into the column. NumPy reads it in one, with a strided view of the buffer under a
+big-endian `dtype`. The chief designer chose on 2026-12-09, with card 149 ("Yes, stride and
+byte order"), to add two keyword arguments to the existing call (roadmap 1.14.26):
+
+```python
+ra = Array.frombuffer(rows, f64, count=n, offset=8, stride=20, byteorder=">")
+```
+
+- `stride` is the number of bytes from one element's start to the next, an `int`; 0, or none,
+  is the element's size, the elements end to end as before. A negative stride panics. With no
+  `count`, the call reads every element that fits after the offset.
+- `byteorder` is a string literal: `"<"` or `"little"`, `">"` or `"big"`, `"="` or
+  `"native"`. Every platform Baryon supports is little-endian, so `">"` turns each element's
+  bytes around as it copies it; the array holds numbers in the machine's order. Big-endian
+  bytes need a whole number or a float type that is not complex, a compile error otherwise.
+- **Still one copy.** The result is a new array, as this record's first amendment requires;
+  the stride and the byte order change which bytes are copied and in what order, not whether
+  they are. No element type holds a byte order: `">f8"` as a type of its own was the option
+  not chosen, since every array operation would then have to know about it.
+- Positional, they follow `count` and `offset`, as `stride` and `byteorder`.

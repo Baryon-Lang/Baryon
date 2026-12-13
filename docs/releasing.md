@@ -23,8 +23,12 @@ Only the chief designer approves a release and creates its tag. Version tags are
    carries (roadmap 4.2.2.1): download <https://maia.usno.navy.mil/ser7/finals2000A.all> and run
    `python3 -I crates/driver/tests/fixtures/iers/make_finals.py finals2000A.all <today's date>`,
    which rewrites `crates/driver/library/iers_finals.byn`, so a release's table predicts about a
-   year past its tag ([Earth orientation data](reference/earth-orientation.md)). It merges green
-   on Linux and macOS; its squash commit is the release commit.
+   year past its tag ([Earth orientation data](reference/earth-orientation.md)). It also
+   refreshes each dataset in `data/`: set the `TAG` in its `generate.py` to the upstream's newest
+   release, run the script, and review the change, as
+   [the OpenNGC extract's README](../data/openngc/README.md#refreshing-it) says
+   ([decision 0085](decisions/0085-data-folder-outside-the-release.md)). It merges green on Linux
+   and macOS; its squash commit is the release commit.
 5. **Dry run.** Start the release workflow by hand (Actions, Release, Run workflow) on the
    release commit. Both builds and both clean-machine tests pass before anyone tags.
 6. **Release branch.** Push a branch named `release-<version>`, such as `release-0.4.0`, that
