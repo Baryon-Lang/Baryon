@@ -113,16 +113,24 @@ impl<'db> Builder<'db> {
         value
     }
 
-    /// The type arguments of a call as its callee receives them: each erased as lowering
-    /// erases a type, except a quantity, which is kept whole so that the callee's instance can
-    /// print its unit (`monomorphize`, roadmap 1.9.453).
-    pub(crate) fn kept_type_arguments(&self, arguments: &[Type<'db>]) -> Vec<Type<'db>> {
-        arguments
+    /// The type arguments of a call, first as every use inside the caller sees them, each
+    /// erased so that a quantity is its number, then as the callee receives them: erased the
+    /// same way except a quantity, which is kept whole so that the callee's instance can print
+    /// its unit (`monomorphize`, roadmap 1.9.453).
+    pub(crate) fn erased_and_kept(
+        &self,
+        arguments: Vec<Type<'db>>,
+    ) -> (Vec<Type<'db>>, Vec<Type<'db>>) {
+        let kept = arguments
             .iter()
             .map(|&argument| match argument.kind(self.db) {
                 TypeKind::Quantity { .. } => argument,
                 _ => crate::frames::erase(self.db, argument),
-            })
-            .collect()
+            });
+        let kept = kept.collect();
+        let erased = arguments
+            .into_iter()
+            .map(|argument| crate::frames::erase(self.db, argument));
+        (erased.collect(), kept)
     }
 }

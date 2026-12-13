@@ -273,13 +273,7 @@ impl<'db> Builder<'db> {
             .iter()
             .map(|parameter| (parameter.mode, erase(self.db, parameter.ty)))
             .collect();
-        // Every use of the type arguments here sees a quantity's number; the callee gets them
-        // `kept`.
-        let kept = self.kept_type_arguments(&type_arguments);
-        let type_arguments: Vec<_> = type_arguments
-            .into_iter()
-            .map(|argument| erase(self.db, argument))
-            .collect();
+        let (type_arguments, kept) = self.erased_and_kept(type_arguments);
         // A method of a generic class is generic in the class's type parameters, which come
         // first: the receiver's type arguments (roadmap 1.9.18).
         let mut type_arguments = match self.class_arguments(item, arguments, node) {
