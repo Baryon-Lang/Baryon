@@ -4,7 +4,7 @@
 //! extract is still searched before it, and a miss lists the catalogs in the order searched.
 //!
 //! Reading the real extract also keeps its column map from drifting away from the file that
-//! `data/openngc/generate.py` writes, and every tenth row's position is AstroPy's to the last
+//! `data/openngc/generate.py` writes, and every tenth row's position is `AstroPy`'s to the last
 //! bit.
 
 use super::{baryon_build, package};
@@ -75,11 +75,11 @@ fn openngc_is_searched_last() -> io::Result<()> {
     Ok(())
 }
 
-/// The positions AstroPy 8.0.2's `Angle` reads from every tenth row of the extract, as
+/// The positions `AstroPy` 8.0.2's `Angle` reads from every tenth row of the extract, as
 /// `name<TAB>ra<TAB>dec`, written by `tests/fixtures/openngc/generate.py`.
 const ASTROPY_POSITIONS: &str = include_str!("../fixtures/openngc/positions.txt");
 
-/// Every name in [`ASTROPY_POSITIONS`] finds its own row, at the position AstroPy reads from
+/// Every name in [`ASTROPY_POSITIONS`] finds its own row, at the position `AstroPy` reads from
 /// the same sexagesimal text, bit for bit.
 #[test]
 fn openngc_positions_are_astropys() -> io::Result<()> {

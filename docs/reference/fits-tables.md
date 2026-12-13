@@ -148,6 +148,31 @@ the process, Python's start left out; `getdata` alone reads nothing until a colu
 difference is copies: Baryon copies each float twice, out of the chunk and into the column,
 where NumPy copies it once.
 
+## For AstroPy users
+
+| AstroPy | Baryon | Differences |
+| --- | --- | --- |
+| `from astropy.io import fits` | `import fits` | None |
+| `fits.getdata("stars.fits", 1)` | `stars: DataFrame[Star] = fits.getdata("stars.fits", 1)` | The program names the columns it wants and their types |
+| `Table.read("stars.fits", hdu=1)` | The same `fits.getdata` call | Missing values are masked as `Table.read` masks them |
+| `data["RA"]`, `data.field("RA")` | `stars.RA`, `stars["RA"]` | A frame's column, not a NumPy array view |
+| `fits.open(path)[1].data` | Not built | Headers are read with `fits.getheader` ([FITS files](data-files.md#fits-files)) |
+| Variable-length array (`P`, `Q`), complex (`C`, `M`) and vector columns | Not built | A schema naming one is refused ([What a frame does not read yet](#what-a-frame-does-not-read-yet)) |
+| `fits.writeto`, `BinTableHDU.from_columns` | Not built | Writing tables is roadmap 4.2.5.2 |
+
+The worked example is [`observing_list.byn`](../examples/observing_list.byn), which reads a
+table AstroPy wrote into a frame and prints the values AstroPy reads, side by side with its
+AstroPy version in [Star catalogs](catalogs.md#side-by-side-with-astropy).
+
+## Validation
+
+`tests/build/fits_tables.rs` reads tables that AstroPy 8.0.2 wrote
+(`tests/fixtures/fits_tables/`): every fixed-size type code with its extreme values, AstroPy's
+unsigned and signed-byte columns, `TSCAL` and `TZERO` scaling, `TNULL`, NaN, empty text and
+logical missing values, tables in later HDUs, an empty table, and a table of 100 rows whose
+reading crosses a chunk's end. It expects every value AstroPy's `Table.read` gives for the same
+file. The columns a frame does not hold yet are checked for the error that names them.
+
 ## Differences from AstroPy
 
 - **The result is a `DataFrame`**, not AstroPy's `FITS_rec`, a NumPy record array, nor a

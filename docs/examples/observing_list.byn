@@ -1,0 +1,51 @@
+"""Tonight's observing list, found offline: five bright stars in a FITS table and the deep-sky
+objects of the OpenNGC extract, looked up by the names people use.
+
+`bright.fits` is a FITS binary table of five bright stars that AstroPy wrote; `openngc.tsv` is
+the repository's `data/openngc` extract of the NGC, IC and Messier objects. The program reads
+the table into a frame, then looks each name up in both, the table first. Every position it
+prints is the one AstroPy reads from the same files, to the last bit. The same program in
+AstroPy is in [Star catalogs](../reference/catalogs.md#side-by-side-with-astropy).
+"""
+
+import fits
+from astrobaryon.coordinates import Catalog, Catalogs, NameResolveError
+from math import acos, cos, degrees, radians, sin
+
+
+class Star(Struct):
+    """The columns of `bright.fits` this program reads."""
+
+    HIP: i32
+    Name: str
+    RAdeg: f64  # right ascension, ICRS, degrees
+    DEdeg: f64  # declination, ICRS, degrees
+
+
+def separation(ra1: f64, dec1: f64, ra2: f64, dec2: f64) -> f64:
+    """The angle between two directions on the sky, in degrees, by the spherical law of
+    cosines; every argument in degrees."""
+    a = radians(dec1)
+    b = radians(dec2)
+    return degrees(acos(sin(a) * sin(b) + cos(a) * cos(b) * cos(radians(ra1 - ra2))))
+
+
+def main() -> Raises[None, NameResolveError | OSError | ValueError]:
+    stars: DataFrame[Star] = fits.getdata("bright.fits")
+    print(stars)
+
+    catalogs = Catalogs()
+    catalogs.add(Catalog("bright.fits", names=["Name", "HIP"], ra="RAdeg", dec="DEdeg"))
+    catalogs.add_openngc("openngc.tsv")
+    for name in ["Vega", "M57", "Ring Nebula", "m 13", "Albireo"]:
+        try:
+            entry = catalogs.lookup(name)
+            where = f"{entry.ra:11.6f} {entry.dec:10.6f}"
+            print(f"{name:12} {entry.name:8} {where}  {entry.catalog}")
+        except NameResolveError as error:
+            print(error.message)
+
+    vega = catalogs.lookup("Vega")
+    ring = catalogs.lookup("Ring Nebula")
+    apart = separation(vega.ra, vega.dec, ring.ra, ring.dec)
+    print(f"the Ring Nebula is {apart:.3f} degrees from Vega")

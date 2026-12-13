@@ -132,6 +132,10 @@ A `CatalogEntry`, until `SkyCoord` (roadmap 4.2.4.2) builds a coordinate from it
 
 A field is `None` when the map names no column for it or the row's cell is empty.
 
+The position is taken to be ICRS, the frame `SkyCoord.from_name` gives, so `ra` and `dec` are
+an ICRS longitude and latitude. A catalog kept in another frame, such as FK4 at B1950, is not
+converted yet.
+
 ## Errors
 
 `catalogs.lookup(name)` raises:
@@ -166,6 +170,64 @@ print(catalogs.lookup("IC 11").name)          # NGC0281, which IC 11 duplicates
 added with `add`, whatever the order of the calls, so a catalog of your own always wins. A
 second call replaces the path. Its positions are OpenNGC's J2000 right ascension and
 declination, with no motion, parallax or epoch.
+
+## Side by side with AstroPy
+
+The worked example is [`observing_list.byn`](../examples/observing_list.byn): five bright
+stars read from a FITS table, then names looked up in that table and in the OpenNGC extract.
+Its AstroPy counterpart reads the same table, and asks an online service for the rest:
+
+```python
+# AstroPy 8.0.2
+from astropy.coordinates import SkyCoord
+from astropy.table import Table
+
+stars = Table.read("bright.fits")
+print(stars["HIP", "Name", "RAdeg", "DEdeg"])
+for name in ["Vega", "M57", "Ring Nebula", "m 13"]:
+    where = SkyCoord.from_name(name)          # asks CDS Sesame over the network
+    print(name, where.ra.degree, where.dec.degree)
+vega = SkyCoord.from_name("Vega")
+print(vega.separation(SkyCoord.from_name("Ring Nebula")).degree)
+```
+
+```python
+# AstroBaryon
+catalogs = Catalogs()
+catalogs.add(Catalog("bright.fits", names=["Name", "HIP"], ra="RAdeg", dec="DEdeg"))
+catalogs.add_openngc("openngc.tsv")
+for name in ["Vega", "M57", "Ring Nebula", "m 13"]:
+    entry = catalogs.lookup(name)             # reads the files, once, on this machine
+    print(name, entry.ra, entry.dec)
+```
+
+The frame and every star position match AstroPy's to the last bit. Sesame's positions for the
+deep-sky objects come from other catalogues, so they differ from OpenNGC's by up to a few
+arcseconds; the OpenNGC positions themselves are AstroPy's, as [Validation](#validation) shows.
+
+## For AstroPy users
+
+| AstroPy | AstroBaryon | Differences |
+| --- | --- | --- |
+| `from astropy.coordinates import SkyCoord, NameResolveError` | `from astrobaryon.coordinates import Catalog, Catalogs, NameResolveError` | None |
+| `SkyCoord.from_name("M31")` | `catalogs.lookup("M31")` | Offline, from catalogs the program adds; gives a `CatalogEntry`, right ascension and declination in degrees read as ICRS, until `SkyCoord` exists (roadmap 4.2.4.2) |
+| `SkyCoord.from_name(name, parse=True)` | Not built | Names that are coordinates, such as `"J1234+5678"`, are not read |
+| Sesame's choice of SIMBAD, NED and VizieR | `catalogs.add(catalog)` in the order to search, `add_openngc(path)` last | The program decides which catalogs answer, and in which order |
+| `NameResolveError` | The same | Its message lists the catalog files searched, not the services |
+| `astropy.utils.data` cache of answers | None needed | Every answer comes from the files; nothing is cached on disk |
+
+## Validation
+
+The build tests check the lookup against AstroPy 8.0.2's own reading of the same files:
+
+- `tests/build/catalogs.rs` looks five stars up in CSV, TSV, ECSV, fixed-width text, Parquet
+  and FITS files that AstroPy wrote (`tests/fixtures/catalogs/`), and expects the positions
+  AstroPy's `Angle` reads from the sexagesimal text, bit for bit.
+- `tests/build/openngc.rs` looks up every tenth row of the OpenNGC extract, 1,338 names, and
+  expects each position AstroPy's `Angle` reads from the row's text, written by
+  `tests/fixtures/openngc/generate.py`, bit for bit. AstroPy's hour angle is
+  14.999999999999998 degrees, not 15, and the lookup multiplies by the same number; with 15,
+  three rows in four were one bit off.
 
 ## Cost
 
