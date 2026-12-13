@@ -142,6 +142,7 @@ impl<'db> Lowerer<'db> {
             let (ty, mode) = match self.tree.child(node, Role::Annotation) {
                 Some(annotation) => {
                     let (ty, mode) = self.parameter(annotation);
+                    let ty = self.written_receiver(annotation, ty, position == 0);
                     (self.kept_callable(annotation, ty, Place::Parameter), mode)
                 }
                 None if position == 0 && entry.class.is_some() => (self.self_type(), Mode::Borrow),

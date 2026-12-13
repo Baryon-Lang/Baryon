@@ -10,6 +10,7 @@
 
 use crate::body::relations;
 use crate::outline::{Kind, outline};
+use crate::receivers;
 use database::{File, Package};
 use syntax::NodeId;
 use types::{Declaration, Item, Nominal, Signature, Type, TypeDb, TypeKind};
@@ -122,6 +123,7 @@ pub(crate) fn own<'db>(
     let text = nominal.file.source(db).text();
     methods
         .iter()
+        .filter(|&&method| receivers::applies(db, method, nominal))
         .find(|method| tree.text(method.name(db), text) == wanted)
         .map(|&method| Own::Method {
             item: method,
@@ -149,6 +151,7 @@ pub(crate) fn own_methods<'db>(
     methods
         .iter()
         .filter(|method| tree.text(method.name(db), text) == wanted)
+        .filter(|&&method| receivers::applies(db, method, nominal))
         .map(|&method| Own::Method {
             item: method,
             parameters: parameters.clone(),

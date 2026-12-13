@@ -119,3 +119,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0084. A `Time` holds one time or many, chosen at compile time from what it is built from](0084-one-time-or-many.md) | Accepted |
 | [0085. A top-level `data/` folder holds downloadable data that is not in the release](0085-data-folder-outside-the-release.md) | Accepted |
 | [0086. A struct's methods and `__init__` may share a name, chosen by argument type](0086-method-overloads.md) | Accepted |
+| [0087. A struct's `__init__`, methods and properties may be written for one receiver type](0087-methods-for-one-receiver-type.md) | Accepted |

@@ -117,8 +117,76 @@ two fit equally well. Beyond that:
 
 - Each `__init__` sets every field on its own paths and declares its own `Raises`.
 - A [property](properties.md) is read without parentheses, so its name has one
-  definition.
+  definition for each [receiver type](#definitions-for-one-receiver-type).
 - A trait lists one signature for a name. A struct satisfies it with the definition that has
   that signature, wherever it stands among the others, and a call through a type parameter
   bounded by the trait runs that one.
 - A method read as a value, without calling it, is not built yet for any method (decision 0026).
+
+## Definitions for one receiver type
+
+A generic struct's `__init__`, method or property may write its receiver with type arguments,
+`self: Moment[f64]`. The definition then exists only for that type
+([decision 0087](../decisions/0087-methods-for-one-receiver-type.md)). That is how one struct
+holds one value or many, as AstroBaryon's `Time` does
+([decision 0084](../decisions/0084-one-time-or-many.md)), and still reads as AstroPy does for
+both:
+
+```python
+class Moment[V](Struct):
+    jd: V
+
+    def __init__(self: Moment[f64], text: str):
+        self.jd = 2451545.0
+
+    def __init__(self: Moment[list[f64]], texts: list[str]):
+        self.jd = [2451545.0 + float(len(text)) for text in texts]
+
+    @property
+    def iso(self: Moment[f64]) -> str:
+        return f"one {self.jd}"
+
+    @property
+    def iso(self: Moment[list[f64]]) -> list[str]:
+        return [f"many {jd}" for jd in self.jd]
+
+    def label(self) -> str:
+        return "moment"
+
+
+def main():
+    one = Moment("J2000")               # a Moment[f64]: its __init__ says so
+    many = Moment(["a", "bb"])          # a Moment[list[f64]]
+    print(one.iso, many.iso)            # one 2451545.0 ['many 2451546.0', 'many 2451547.0']
+    print(one.label(), many.label())    # moment moment
+```
+
+- **An `__init__` written for one type decides the type arguments.** `Moment("J2000")` runs the
+  `__init__` that takes a `str`, which is written for `Moment[f64]`, so the call gives a
+  `Moment[f64]` with nothing found from the arguments. Written at the call,
+  `Moment[f64]("J2000")` runs only the `__init__`s that exist for `Moment[f64]`, and a type no
+  `__init__` exists for is an error:
+
+  ```text
+  error: no `__init__` builds a `Moment[i64]`
+  ```
+
+- **Found only on its own type.** `one.iso` finds the definition written for `Moment[f64]` and
+  never the other. A definition with `self` alone exists for every type, beside them. Among the
+  definitions that exist for a value's type, a call picks by its arguments as above.
+- **One per receiver type.** Two definitions clash when they exist for one type, counting one
+  with `self` alone for every type, and take the same parameter types or are properties.
+- **Generic code waits for the type.** A function over `Moment[V]` cannot read `m.iso`, because
+  no definition can be chosen until `V` is known:
+
+  ```text
+  error: `Moment[V]` has no field or method `iso`
+    = note: `iso` is defined only for `Moment[f64]` and `Moment[list[f64]]`, which cannot be chosen until the type arguments are known (decision 0087)
+  ```
+
+- **Not for traits.** A definition for one receiver type does not meet a trait's method, which
+  every type that names the trait must have.
+- **A mode is kept.** `self: InOut[Moment[list[f64]]]` changes the value in place.
+
+Not built yet, an error at the receiver: a receiver whose type arguments are not all given,
+`self: Pair[f64, B]`.
