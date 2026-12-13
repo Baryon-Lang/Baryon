@@ -27,9 +27,15 @@ Only the chief designer approves a release and creates its tag. Version tags are
    on Linux and macOS; its squash commit is the release commit.
 5. **Dry run.** Start the release workflow by hand (Actions, Release, Run workflow) on the
    release commit. Both builds and both clean-machine tests pass before anyone tags.
-6. **Tag and publish.** The chief designer approves and publishes the release on the release
-   commit: either by pushing the tag `v<version>` and publishing the draft the release workflow
-   fills, or by publishing from the GitHub website, which creates the tag. Either way the
-   workflow attaches both archives, their SHA-256 files and the VS Code extension. Check them and
-   the notes.
-7. **Next release.** Add the next release's rows to the roadmap, with these steps.
+6. **Release branch.** Push a branch named `release-<version>`, such as `release-0.4.0`, that
+   points exactly at the dry-run commit, with no commits of its own (the chief designer,
+   2026-12-13). The GitHub website lists only branches and recent commits as a release's target,
+   and a squash commit from days earlier is easy to miss there, so the branch names the tested
+   commit for the release. Delete the branch once the tag exists; the tag keeps the commit.
+7. **Tag and publish.** The chief designer approves and publishes the release on the release commit:
+   either by pushing the tag `v<version>` and publishing the draft the release workflow fills, or by
+   publishing from the GitHub website with the release branch as the target, which creates the tag.
+   The notes come from the release's section of [`CHANGELOG.md`](../CHANGELOG.md), with lines
+   unwrapped and repository links made absolute. Either way the workflow attaches both archives,
+   their SHA-256 files and the VS Code extension. Check them and the notes.
+8. **Next release.** Add the next release's rows to the roadmap, with these steps.
