@@ -10,6 +10,10 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a memory-unsafe double free: `raise e` moved `e` into the error, but the checker did
+  not count it as moved, so raising a read-only parameter, a list element or a field of a
+  struct with `__del__` freed it twice, and a variable raised in a `try` could be read after
+  the handler freed it. `raise e` is now a move, checked as one (roadmap 1.9.929).
 - Fixed: a memory-unsafe write: a constant index past a `Fixed` array's length, such as
   `v[5] = 999.0` on a `Fixed[f64, (3,)]` or `v[-4]`, was neither refused nor checked, so it
   wrote past the array, over the stack's return address or a heap block, or read uninitialised
