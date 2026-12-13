@@ -358,31 +358,27 @@ impl<'db> Body<'db> {
         let mut given = Vec::new();
         for &argument in &arguments.positional {
             let ty = self.expression(argument, None);
-            given.push((
-                None,
-                Given {
-                    ty,
-                    literal: self.literal_kind(argument),
-                    value: crate::literals::written(self.tree, self.text, argument),
-                },
-            ));
+            given.push((None, self.given_as(argument, ty)));
         }
         for &(name, value) in &arguments.keywords {
             let ty = self.expression(value, None);
             let name = self.tree.text(name, self.text).to_owned();
-            given.push((
-                Some(name),
-                Given {
-                    ty,
-                    literal: self.literal_kind(value),
-                    value: crate::literals::written(self.tree, self.text, value),
-                },
-            ));
+            given.push((Some(name), self.given_as(value, ty)));
         }
         let failed = self.lowerer.diagnostics.len() > before;
         self.lowerer.diagnostics.truncate(before);
         self.state = state;
         (given, failed)
+    }
+
+    /// The argument `node`, already checked to have type `ty`, as a call's overloads are
+    /// chosen by: its type, and the literal it is written as, if any.
+    pub(super) fn given_as(&self, node: NodeId, ty: Type<'db>) -> Given<'db> {
+        Given {
+            ty,
+            literal: self.literal_kind(node),
+            value: crate::literals::written(self.tree, self.text, node),
+        }
     }
 
     /// The kind of number literal `node` is, looking through a sign.
