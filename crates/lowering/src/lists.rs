@@ -1,7 +1,8 @@
 //! Lists (language reference, "Lists"): a display `[a, b]` builds one, `xs.append(value)`
 //! grows one, `len(xs)`, `xs[i]` and `value in xs` read one, `xs.copy()` and `xs[i:j:k]` copy
 //! one or part of one into a new list, `xs[i:j] = ys` replaces part of one, and `Array(xs)`
-//! copies one into a new array.
+//! copies one into a new array. A tuple display `(a, b)` is built here too, as a list display
+//! is.
 //!
 //! The elements can be of any type. A list of `str`s, arrays, structs or other lists owns its
 //! elements: a display or `append` moves each value in, writing `xs[i] = v` drops the element
@@ -17,6 +18,28 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{FormatSpec, Type, TypeKind};
 
 impl<'db> Builder<'db> {
+    /// The tuple display `node`, of type `ty`, into `place`, each item converted to its place's
+    /// type.
+    pub(crate) fn tuple_display(&mut self, place: Place, ty: Type<'db>, node: NodeId) {
+        let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
+        // An item the checker widened, such as a `None` in a `tuple[f64, f64 | None]`,
+        // is converted to its place's type, as a list's items are. A tuple that splices
+        // a `*args` has no place per item and builds its items as they are.
+        let places = match ty.kind(self.db) {
+            TypeKind::Tuple(places) if places.len() == items.len() => places.clone(),
+            _ => Vec::new(),
+        };
+        let operands = items
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| match places.get(index) {
+                Some(&to) => self.operand_as(item, to),
+                None => self.operand(item),
+            })
+            .collect();
+        self.assign(place, Rvalue::Aggregate(ty, operands), node);
+    }
+
     /// The list display `node`, such as `[0]` or `[]`, into `place`: one
     /// [`Aggregate`](Rvalue::Aggregate) of its items, each converted to the element type, so
     /// `[0]` in a `list[f64]` holds `0.0`.

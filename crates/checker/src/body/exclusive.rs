@@ -61,6 +61,30 @@ impl<'db> Body<'db> {
             .flat_map(|argument| self.branches(argument.node))
             .collect();
         self.passed_arguments.extend(nodes);
+        self.overlapping(passed);
+        // A conditional built where it stands moves there (`early_moves`).
+        let early = self.early_moves(passed);
+        for (index, argument) in passed.iter().enumerate() {
+            match argument.mode {
+                Mode::InOut => {
+                    // A narrowed variable stays narrowed: the exact-type rule
+                    // (`changed_exactly`) lets it through only where the parameter has the
+                    // narrowed type, which cannot hold `None`, so the call cannot store one
+                    // (roadmap 1.9.337).
+                    self.change(argument.node);
+                }
+                Mode::Owned if early.contains(&index) => {}
+                Mode::Owned => self.consume(argument.node, argument.ty),
+                Mode::Borrow => {}
+            }
+        }
+    }
+
+    /// Reports any of the arguments `passed` that overlaps one the call changes or moves,
+    /// without marking anything changed or moved: the first half of [`pass`](Self::pass), on
+    /// its own for `a += b` on a struct, whose target the statement has already marked
+    /// changed (the `struct_operators` module).
+    pub(super) fn overlapping(&mut self, passed: &[Passed<'db>]) {
         for (index, first) in passed.iter().enumerate() {
             for second in &passed[index + 1..] {
                 let (claimed, other) = if self.claims(first) {
@@ -87,22 +111,6 @@ impl<'db> Body<'db> {
             }
         }
         self.inner_moves_overlap(passed);
-        // A conditional built where it stands moves there (`early_moves`).
-        let early = self.early_moves(passed);
-        for (index, argument) in passed.iter().enumerate() {
-            match argument.mode {
-                Mode::InOut => {
-                    // A narrowed variable stays narrowed: the exact-type rule
-                    // (`changed_exactly`) lets it through only where the parameter has the
-                    // narrowed type, which cannot hold `None`, so the call cannot store one
-                    // (roadmap 1.9.337).
-                    self.change(argument.node);
-                }
-                Mode::Owned if early.contains(&index) => {}
-                Mode::Owned => self.consume(argument.node, argument.ty),
-                Mode::Borrow => {}
-            }
-        }
     }
 
     /// Reports any argument in `passed` that overlaps a place moved inside another one, into

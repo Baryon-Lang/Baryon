@@ -1,6 +1,6 @@
 # 0068. A struct may define `__init__`, which builds it from other arguments
 
-Status: Accepted
+Status: Accepted, amended 2026-12-09
 Date: 2026-11-26
 Roadmap: 1.7.17
 
@@ -41,7 +41,8 @@ struct. The same rule decides `KDTree(points)` in row 3.22.
    helper's result computes it from the arguments first.
 4. **It returns nothing and raises nothing.** `return` takes no value. A bad argument panics
    with SciPy's message, as row 3.21 does (card 47, point 6). A `Raises[None, E]` on
-   `__init__` is an error in this version.
+   `__init__` is an error in this version. *Amended 2026-12-09: a constructor may raise; see
+   the amendment below.*
 5. **It is called only by the class.** `p.__init__(...)` is an error.
 6. **Generic structs** take their type arguments from `__init__`'s arguments, as a generic
    function's call does, or as written, `Box[f64](...)`.
@@ -74,3 +75,33 @@ see nothing new: a field set twice drops its old value as a variable does.
   those parts, as SciPy's `PPoly(c, x)` does.
 - Cost: not yet checked; estimated 1.5 to 2 weeks for the checker rule, the lowering, tests and
   the reference entry.
+
+## Amendment, 2026-12-09: a constructor may raise
+
+The chief designer accepted this amendment on 2026-12-09 at 20:13 UTC (card 148, "Yes,
+constructors may raise"), with the rule the card stated. It replaces the second half of point 4
+and is built in roadmap row 1.7.28. Idea I.506 asked for it.
+
+Point 4 gave no technical reason for the ban; it was scope. AstroPy's constructors reject bad
+input with an exception the caller can catch: a latitude of 91 degrees, a date string that does
+not parse, a negative `H0`. A panic cannot be caught, so a program could not read user input
+through a constructor.
+
+1. **`__init__` may declare errors.** `def __init__(self, ...) -> Raises[None, E]`. The call
+   `Class(...)` then has type `Raises[Class, E]` and is used as any raising call: inside `try`,
+   or in a function that itself returns `Raises` ([decision 0005](0005-error-handling.md)).
+2. **A raise partway builds nothing.** The fields already set are dropped, each once; `__del__`
+   does not run, because no value was built; and no value exists for the caller to see.
+3. **A constructor that declares no `Raises` is unchanged.** `return` still takes no value, and
+   a bad argument may still panic.
+4. **`Copy` and generic structs** work the same. With overloads
+   ([decision 0086](0086-method-overloads.md)) each overload declares its own `Raises`.
+5. **Embedded structs and field initializers** that call a raising constructor propagate its
+   error as any call does.
+6. **Panics stay available** for programmer errors.
+
+How it is built: lowering already keeps each field in a local of its own while `__init__` runs
+and builds the struct only where the body ends. A raise is one more way out of the body: the
+locals set so far drop on that path as any function's locals do, and the struct is never built,
+so `__del__` cannot run for it. The ownership sweep gets sites for a raise before, between and
+after field assignments, run under Valgrind. Cost: not measured; estimated 3 to 5 days.

@@ -222,4 +222,28 @@ impl<'db> Body<'db> {
         );
         vec![self.lowerer.unknown(); count]
     }
+
+    /// Types `round(value, digits)`: the result has the type `value` has, and `digits`, the
+    /// argument at `node`, must be a whole number, or an error is reported there.
+    pub(super) fn round_to_digits(
+        &mut self,
+        node: NodeId,
+        value: Type<'db>,
+        digits: Type<'db>,
+    ) -> Type<'db> {
+        let integer = matches!(
+            digits.kind(self.db),
+            TypeKind::Primitive(Primitive::Integer(_))
+        );
+        if !integer && !relations::is_unknown(self.db, digits) {
+            let message = format!(
+                "`round` takes a whole number of digits, found `{}`",
+                self.show(digits)
+            );
+            let hint = self.parameter_hint(digits, "i64");
+            self.lowerer
+                .error(node, &message, "not an integer", hint.as_deref());
+        }
+        value
+    }
 }

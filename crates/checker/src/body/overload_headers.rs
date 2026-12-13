@@ -25,7 +25,7 @@ impl Body<'_> {
 /// The header of the definition that `source` starts with, up to the `:` that ends it, on one
 /// line: a signature written over several lines, as `newton`'s are, has its line breaks and
 /// indentation collapsed to single spaces and its trailing comma dropped.
-fn one_line(source: &str) -> String {
+pub(super) fn one_line(source: &str) -> String {
     let mut depth = 0_u32;
     let mut quote = None;
     let mut end = source.len();

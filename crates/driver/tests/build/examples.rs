@@ -362,3 +362,41 @@ fn a_negative_philox_seed_panics() {
         "panic: a `Philox` seed and stream must not be negative\n  --> main.byn:6:5\n"
     );
 }
+
+/// A Kepler orbit stepped by leapfrog with a `Vec2` struct of the program's own, whose
+/// operators are its methods (roadmap 3.34, decision 0081): the energy per unit mass of an
+/// orbit with semi-major axis 1 is -1/2, and after one period the planet is back at its start
+/// to the step's accuracy.
+#[test]
+fn kepler_orbit_builds_and_runs() {
+    prints(
+        "example-kepler-orbit",
+        include_str!("../../../../docs/examples/kepler_orbit.byn"),
+        "\
+energy: -0.500000, largest drift 1.3e-07
+angular momentum kept to 1e-12: True
+distance from the start after one period: 5.6e-07
+back at the start exactly: False
+",
+    )
+    .unwrap();
+}
+
+/// The units example prints what the same program prints in `AstroPy` 8.0.3: a period in
+/// millions of years from kiloparsecs and kilometres per second, a ratio whose units cancel,
+/// and an array of periods (roadmap 3.35).
+#[test]
+fn galactic_year_builds_and_runs() {
+    prints(
+        "example-galactic-year",
+        include_str!("../../../../docs/examples/galactic_year.byn"),
+        "\
+one galactic year: 216.2 Myr
+orbits since the Sun formed: 21.1
+distance travelled: 1089 kpc
+[ 52.73519074 105.47038147 216.21428202 421.88152589] Myr
+longest: 421.8815258876717 Myr at 16.0 kpc
+",
+    )
+    .unwrap();
+}

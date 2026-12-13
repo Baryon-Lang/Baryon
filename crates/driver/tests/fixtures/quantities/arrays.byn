@@ -1,0 +1,23 @@
+"""Quantities that are arrays: every line prints what AstroPy prints (`record.py`)."""
+
+import units as u
+
+
+def in_centimetres(x: Quantity[Array[f64, 1], u.m]) -> Quantity[Array[f64, 1], u.cm]:
+    return x.to(u.cm)
+
+
+def main():
+    xs = Array([1.0, 2.0, 3.0]) * u.km
+    ys = Array([10.0, 20.0, 30.0]) * u.m
+    zs = xs + ys
+    print(zs, zs.to(u.m), xs.value.sum())
+    print(zs > 2.0 * u.km, zs - ys, ys / (2.0 * u.s))
+    print(in_centimetres(ys), in_centimetres(xs))
+    print(xs.sum(), xs[0], len(xs), xs.shape, xs.mean(), xs[0:2], xs.max(), xs.std())
+    print(xs * xs, xs[0] + ys[2], xs.copy(), xs.argmax())
+    for x in ys:
+        print(x + xs[0])
+    xs[0] = 500.0 * u.m
+    xs += ys
+    print(xs, -xs)

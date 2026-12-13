@@ -338,6 +338,9 @@ impl<'db> Lowerer<'db> {
             }
             return Declaration::Constant { ty, value: None };
         }
+        if let Some(unit) = self.unit_declaration(value) {
+            return unit;
+        }
         let computed = self.evaluate(value);
         let (ty, value) = match (declared, computed) {
             (_, None) => (declared.unwrap_or_else(|| self.unknown()), None),

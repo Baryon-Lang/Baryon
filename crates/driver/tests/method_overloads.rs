@@ -1,0 +1,187 @@
+//! Methods and `__init__` defined more than once (roadmap 1.7.27, decision 0086): each call
+//! picks the definition its arguments fit, by decision 0067's rules, and a call that fits none
+//! or two is an error listing them. The rendered diagnostics are compared in full.
+//!
+//! These tests live in the driver because they need several implementations, and only an
+//! application crate may depend on more than one (decision 0001).
+
+use driver::Session;
+
+/// Checks `text` as a one-file package and returns every diagnostic, rendered and joined by blank
+/// lines. An empty string means the package is clean.
+fn check(text: &str) -> String {
+    let mut session = Session::new();
+    if let Err(error) = session.add_file("main.byn", text.strip_prefix('\n').unwrap_or(text)) {
+        return error.to_string();
+    }
+    session
+        .check()
+        .iter()
+        .map(|diagnostic| diagnostics::render(diagnostic, &session).to_string())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// The class `Time` that the tests call: two constructors, one taking text and raising, and
+/// a method for a number of days and one for a label.
+const TIME: &str = r#"
+class BadTime(Exception):
+    pass
+
+
+class Time(Struct):
+    jd: f64
+
+    def __init__(self, text: str) -> Raises[None, BadTime]:
+        if text != "J2000":
+            raise BadTime()
+        self.jd = 2451545.0
+
+    def __init__(self, jd: f64, offset: f64 = 0.0):
+        self.jd = jd + offset
+
+    def later(self, days: f64) -> Time:
+        return Time(self.jd + days)
+
+    def later(self, label: str) -> str:
+        return label.copy()
+"#;
+
+/// Calls that pick each definition: by type, with a default left out, by keyword, with an
+/// integer literal taken as an `f64`, and through the class.
+#[test]
+fn each_call_picks_the_definition_it_fits() {
+    let program = format!(
+        "{TIME}
+def main():
+    a = Time(2451545.5)
+    b = Time(2451545, offset=0.5)
+    c: Time = a.later(1)
+    d: str = a.later(\"tomorrow\")
+    e = Time.later(b, 2.0)
+    try:
+        f = Time(\"J2000\")
+        print(f.jd)
+    except BadTime:
+        print(\"bad\")
+    print(c.jd, d, e.jd)
+"
+    );
+    assert_eq!(check(&program), "");
+}
+
+/// A call no definition takes, and a constructor call through text whose error is not
+/// handled: the error is the chosen constructor's.
+#[test]
+fn a_call_that_fits_none_lists_every_definition() {
+    let program = format!(
+        "{TIME}
+def main():
+    a = Time(1.0)
+    b = a.later(True, 2)
+    c = Time(\"J2000\")
+"
+    );
+    assert_eq!(
+        check(&program),
+        r#"error: no overload of `later` takes these arguments
+  --> main.byn:24:9
+   |
+24 |     b = a.later(True, 2)
+   |         ^^^^^^^^^^^^^^^^ no overload fits
+   = note: the overloads are `def later(self, days: f64) -> Time`, `def later(self, label: str) -> str`
+
+error: `Time` can fail with `BadTime`, which is not handled here
+  --> main.byn:25:9
+   |
+25 |     c = Time("J2000")
+   |         ^^^^^^^^^^^^^ can fail with `BadTime`
+   = note: catch it with `try:` and `except BadTime:`, or let it pass on by declaring `-> Raises[None, BadTime]`"#
+    );
+}
+
+/// A concrete definition is chosen before a generic one, which takes what no concrete one
+/// does; two generic definitions a call fits equally well are an error.
+#[test]
+fn a_call_that_fits_two_equally_is_an_error() {
+    let program = r"
+class Scale(Struct):
+    k: f64
+
+    def times[T: Number](self, x: T) -> f64:
+        return self.k
+
+    def times(self, x: f64) -> f64:
+        return self.k * x
+
+    def times[U: Float](self, x: U, y: U) -> f64:
+        return self.k
+
+    def times[V: Number](self, x: V, y: V) -> f64:
+        return self.k
+
+
+def main():
+    s = Scale(2.0)
+    n: i32 = 3
+    print(s.times(3.0), s.times(3), s.times(n))
+    print(s.times(1.0, 2.0))
+";
+    assert_eq!(
+        check(program),
+        r"error: this call of `times` fits more than one overload
+  --> main.byn:21:11
+   |
+21 |     print(s.times(1.0, 2.0))
+   |           ^^^^^^^^^^^^^^^^^ ambiguous call
+   = note: the overloads are `def times[U: Float](self, x: U, y: U) -> f64`, `def times[V: Number](self, x: V, y: V) -> f64`"
+    );
+}
+
+/// A trait method is implemented by the definition with the trait's signature, wherever it
+/// stands among the others; with none, the error names the first.
+#[test]
+fn a_trait_takes_the_definition_with_its_signature() {
+    let program = r"
+class Scaled(Protocol):
+    def scaled(self, k: f64) -> f64: ...
+
+
+class Square(Struct, Scaled):
+    side: f64
+
+    def scaled(self, k: str) -> f64:
+        return self.side
+
+    def scaled(self, k: f64) -> f64:
+        return self.side * k
+
+
+class Disc(Struct, Scaled):
+    radius: f64
+
+    def scaled(self, k: str) -> f64:
+        return self.radius
+
+    def scaled(self, k: int) -> f64:
+        return self.radius
+
+
+def main():
+    print(Square(1.0).scaled(2.0))
+";
+    assert_eq!(
+        check(program),
+        r"error: `Disc.scaled` does not match `scaled` in the trait `Scaled`
+  --> main.byn:15:20
+   |
+15 | class Disc(Struct, Scaled):
+   |                    ^^^^^^ the trait is named here
+  ::: main.byn:18:9
+   |
+18 |     def scaled(self, k: str) -> f64:
+   |         ------ defined here
+   = note: `Scaled` lists `def scaled(self, k: f64) -> f64`
+   = note: `Disc` defines `def scaled(self, k: str) -> f64`"
+    );
+}

@@ -1,0 +1,42 @@
+"""How long the Sun takes to go round the Galaxy, with units the compiler checks.
+
+Every number here carries its unit in its type. Adding a distance to a time would not
+compile, and where a function names a unit, what it is given is converted: `period` is passed
+kiloparsecs and kilometres per second and returns millions of years. The compiled program
+holds plain `f64` numbers and one multiply for each conversion.
+
+The units are defined here with `def_unit`; the units library will define the full table.
+"""
+
+import math
+
+m: Final = def_unit("m")
+s: Final = def_unit("s")
+km: Final = def_unit("km", 1000.0 * m)
+yr: Final = def_unit("yr", 31557600.0 * s)
+Myr: Final = def_unit("Myr", 1.0e6 * yr)
+pc: Final = def_unit("pc", 3.0856775814913674e16 * m)
+kpc: Final = def_unit("kpc", 1000.0 * pc)
+
+
+def period(radius: Quantity[kpc], speed: Quantity[km / s]) -> Quantity[Myr]:
+    """The time to go once round a circle of `radius` at `speed`."""
+    return 2.0 * math.pi * radius / speed
+
+
+def main():
+    radius = 8.2 * kpc                  # the Sun's distance from the Galactic centre, about
+    speed = 233.0 * km / s              # its speed round it, about
+    galactic_year = period(radius, speed)
+    print(f"one galactic year: {galactic_year:.1f}")
+
+    age = 4.57e9 * yr                   # the Sun's age
+    orbits = age.to(Myr) / galactic_year
+    print(f"orbits since the Sun formed: {orbits:.1f}")
+    print(f"distance travelled: {(speed * age).to(kpc):.0f}")
+
+    # The same for a few radii at once, where the rotation curve is flat.
+    radii = Array([2.0, 4.0, 8.2, 16.0]) * kpc
+    periods = (2.0 * math.pi * radii / speed).to(Myr)
+    print(periods)
+    print("longest:", periods.max(), "at", radii[3])

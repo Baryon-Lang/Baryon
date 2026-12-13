@@ -49,6 +49,10 @@ class Particle(Struct):
   start = Point.origin()
   end = Point.on_axis(2.5)
   ```
+- A struct answers `+`, `==`, `+=` and the other operators by defining `__add__`, `__eq__`,
+  `__iadd__` and the rest: see [Operators on structs](operators.md).
+- A method decorated `@property` is read as an attribute, without parentheses: see
+  [Properties](properties.md).
 - A struct that defines `__call__` can be called like a function, as a Python object can:
   `p(3.0)` is `p.__call__(3.0)`, with `p` passed as `self`
   ([decision 0058](../decisions/0058-operators-are-dunder-methods.md)). It costs what the
@@ -121,8 +125,8 @@ print(line.slope, line.offset, line.side)   # 2.0 1.0 right
   `return self` are errors, because the struct is not whole until `__init__` ends. Compute what
   a method would give from the arguments first. Moving a field back out, `kept = self.points`,
   is an error too; keep a copy with `.copy()`.
-- It returns nothing. `return` takes no value, and a return type other than `None` is an
-  error. A bad argument panics, as an `assert` does.
+- It returns nothing: `return` takes no value. A bad argument panics, as an `assert` does, or
+  raises: see [A constructor that raises](errors.md#a-constructor-that-raises).
 - Its parameters are passed as any function's are: a `str`, list or array argument is
   borrowed, so keeping it in a field needs `name.copy()` or the parameter written
   `Owned[str]`.

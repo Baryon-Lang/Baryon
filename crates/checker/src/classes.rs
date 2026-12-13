@@ -23,7 +23,9 @@
 //!   with its field), nor contain itself by value (the `holding` module, decision 0076);
 //! - no name is provided by two embedded structs at the same depth, unless a shallower name
 //!   hides it: the error is at the class, never a silent pick where the name is used;
-//! - it defines the methods of every trait it names (the `conformance` module).
+//! - it defines the methods of every trait it names (the `conformance` module);
+//! - no method is defined twice with the same parameter types (the `method_overloads` module,
+//!   decision 0086; record 0081 for operator methods).
 
 use crate::embed;
 use crate::outline::{Base, Entry, Kind, outline};
@@ -58,6 +60,7 @@ pub(crate) fn check(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagno
             Base::Struct | Base::Error => checker.struct_class(entry, &mut diagnostics),
             Base::Enum => {}
         }
+        checker.properties(entry, class.base, &mut diagnostics);
     }
     diagnostics
 }
@@ -83,10 +86,13 @@ impl<'db> Classes<'db> {
     }
 
     /// Reports each name the class `entry` defines again: a field, a method or an enum member
-    /// whose name an earlier one in the same class has. Methods are not overloaded, so a second
-    /// `def f(self, y: f64)` beside `def f(self)` is an error, as a second top-level `def f` is.
+    /// whose name an earlier one in the same class has. A struct's methods may share a name
+    /// with different parameter types (decision 0086), so two methods of a struct are left to
+    /// the `method_overloads` check, which reports only those with the same parameter types;
+    /// in any other class, and for a field, a second definition is an error.
     fn names_defined_twice(&self, entry: &Entry, diagnostics: &mut Vec<Diagnostic>) {
-        let mut first: BTreeMap<&str, NodeId> = BTreeMap::new();
+        let overloads = matches!(&entry.kind, Kind::Class(class) if class.base == Base::Struct);
+        let mut first: BTreeMap<&str, (NodeId, bool)> = BTreeMap::new();
         for statement in self.tree.children_with(entry.statement, Role::Body) {
             let names: Vec<NodeId> = match self.tree.kind(statement) {
                 SyntaxKind::FunctionDefinition => {
@@ -99,10 +105,12 @@ impl<'db> Classes<'db> {
                     .collect(),
                 _ => Vec::new(),
             };
+            let method = self.tree.kind(statement) == SyntaxKind::FunctionDefinition;
             for name in names {
                 let written = self.text(name);
                 match first.get(written) {
-                    Some(&earlier) => diagnostics.push(
+                    Some(&(_, earlier_method)) if overloads && method && earlier_method => {}
+                    Some(&(earlier, _)) => diagnostics.push(
                         Diagnostic::error(format!(
                             "`{written}` is defined twice in `{}`",
                             self.text(entry.name)
@@ -110,12 +118,12 @@ impl<'db> Classes<'db> {
                         .with_primary(self.tree.span(name), "defined again here")
                         .with_secondary(self.tree.span(earlier), "first defined here")
                         .with_note(
-                            "one name means one thing in a class, and methods are not \
-                             overloaded; rename one of them",
+                            "one name means one thing in a class; only a struct's methods may \
+                             share a name, with different parameter types (decision 0086)",
                         ),
                     ),
                     None => {
-                        first.insert(written, name);
+                        first.insert(written, (name, method));
                     }
                 }
             }
@@ -252,6 +260,7 @@ impl<'db> Classes<'db> {
         self.contains_itself(entry, &nominal, diagnostics);
         self.ambiguous_names(entry, &nominal, diagnostics);
         self.conformance(entry, &nominal, diagnostics);
+        self.method_overloads(entry, diagnostics);
     }
 
     /// Reports a struct that embeds itself through other structs, and returns whether it does,
