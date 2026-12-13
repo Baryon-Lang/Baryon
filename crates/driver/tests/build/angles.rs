@@ -33,11 +33,11 @@ fn angles_and_places_match_astropy() -> io::Result<()> {
 }
 
 /// Checks that `printed` matches `expected` where the maths library is not glibc's, as on
-/// macOS: Apple's `sin`, `cos` and `atan2` can round a last bit differently, so each number on
-/// a line may differ from `AstroPy`'s by 1e-14 of the largest number on that line (at least 1),
-/// and every other word must match exactly. The scale is the line's because a height comes out
-/// of coordinates near 6,000 km, so its last-bit error is theirs, not its own. The same bound
-/// as the ERFA tests use (Accuracy in `docs/reference/erfa.md`).
+/// macOS: Apple's `sin`, `cos` and `atan2` can round a last bit differently. Each number may
+/// differ from `AstroPy`'s by 1e-14 of itself or of 1, whichever is larger, the bound the ERFA
+/// and sky tests use, and every other word must match exactly. A height is the one exception:
+/// it comes out of geocentric coordinates near 6,000 km, so it carries their last-bit error,
+/// and its bound is 1e-14 of the Earth's equatorial radius, 64 nanometres.
 fn assert_same_within_libm(printed: &str, expected: &str) {
     let printed: Vec<&str> = printed.lines().collect();
     let expected: Vec<&str> = expected.lines().collect();
@@ -45,22 +45,49 @@ fn assert_same_within_libm(printed: &str, expected: &str) {
     for (number, (got, want)) in printed.iter().zip(&expected).enumerate() {
         let got_words: Vec<&str> = got.split(' ').collect();
         let want_words: Vec<&str> = want.split(' ').collect();
-        let scale = want_words
-            .iter()
-            .filter_map(|word| word.parse::<f64>().ok())
-            .fold(1.0_f64, |largest, value| largest.max(value.abs()));
+        let height = height_position(&want_words);
         let same = got_words.len() == want_words.len()
-            && got_words.iter().zip(&want_words).all(|(g, w)| {
-                match (g.parse::<f64>(), w.parse::<f64>()) {
-                    (Ok(g), Ok(w)) => (g - w).abs() <= 1e-14 * scale,
-                    _ => g == w,
-                }
-            });
+            && got_words
+                .iter()
+                .zip(&want_words)
+                .enumerate()
+                .all(
+                    |(position, (g, w))| match (g.parse::<f64>(), w.parse::<f64>()) {
+                        (Ok(g), Ok(w)) => {
+                            let scale = if Some(position) == height {
+                                EQUATORIAL_RADIUS
+                            } else {
+                                w.abs().max(1.0)
+                            };
+                            (g - w).abs() <= 1e-14 * scale
+                        }
+                        _ => g == w,
+                    },
+                );
         assert!(
             same,
             "line {}: printed {got:?}, AstroPy {want:?}",
             number + 1
         );
+    }
+}
+
+/// The WGS84 equatorial radius in metres.
+const EQUATORIAL_RADIUS: f64 = 6_378_137.0;
+
+/// Where a line of the fixture holds a height, the position of that word: the third of a
+/// line of three plain numbers (longitude, latitude, height), the third of a place's
+/// `lon lat height m`, and the last of a line of six (x, y, z, longitude, latitude, height).
+fn height_position(words: &[&str]) -> Option<usize> {
+    let numbers = words
+        .iter()
+        .filter(|word| word.parse::<f64>().is_ok())
+        .count();
+    match (words.len(), numbers) {
+        (3, 3) => Some(2),
+        (4, 3) if words[3] == "m" => Some(2),
+        (6, 6) => Some(5),
+        _ => None,
     }
 }
 

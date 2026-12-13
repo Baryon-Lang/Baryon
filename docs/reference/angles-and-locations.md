@@ -197,9 +197,10 @@ numbers, and the ten observatories from their published coordinates.
 
 That digit-for-digit check holds on Linux, where Baryon and AstroPy call the same maths library,
 glibc. On macOS, Apple's `sin`, `cos` and `atan2` can round a last bit differently, so there each
-number may differ from AstroPy's by up to 1e-14 of the largest number on its line, as with
-[ERFA](erfa.md#accuracy): about a nanometre on a height computed from coordinates near
-6,000 km.
+number may differ from AstroPy's by up to 1e-14 of itself or of 1, whichever is larger, as with
+[ERFA](erfa.md#accuracy). A height is the exception: it comes out of geocentric coordinates near
+6,000 km and carries their last-bit error, so its bound is 1e-14 of the Earth's equatorial
+radius, 64 nanometres.
 
 ## Not built yet
 
