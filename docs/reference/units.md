@@ -142,8 +142,12 @@ Each of these is a compile error that says so, never a number without its unit
 - a quantity of `f32` numbers, `Quantity[f32, u.km]`: `f32(1.5) * u.km` is "`*` cannot mix
   `f32` and `f64`".
 
-A list or a tuple of quantities prints its numbers without their unit, and so does a quantity
-printed through a type parameter, as `print(x)` with `x: T` in a generic function.
+A list or a tuple of quantities prints its numbers without their unit, and so does a field of a
+generic struct whose type is the struct's type parameter.
+
+A quantity given for a type parameter prints with its unit: `print(x)` and `f"{x}"` with `x: T`
+in a generic function write `2.0 km` when the call gives a `Quantity[u.km]`. Each unit makes an
+instance of its own, as each number type does.
 
 Units for values read from files, whose unit is known only when the program runs, are
 roadmap 4.2.3.

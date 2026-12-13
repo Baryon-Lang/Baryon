@@ -93,6 +93,9 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   lowering stopped; `b[:] = b[::-1]` builds for an array quantity; a scalar quantity is a copy
   type; and `c.put(300)` with overloads for `u8` and `f64` takes the `f64` one
   ([Units of measure](docs/reference/units.md), issue #1214, roadmap 1.9.452).
+- Fixed: a quantity passed to a generic function printed without its unit: `print(x)` with
+  `x: T` wrote `2.0` for `2.0 * u.km`. It now writes `2.0 km`, in `print` and in f-strings
+  ([Units of measure](docs/reference/units.md#not-built-yet), issue #1216, roadmap 1.9.453).
 
 ## 0.4.0: memory safety, `optimize`, `interpolate`, Parquet and writing HDF5
 
