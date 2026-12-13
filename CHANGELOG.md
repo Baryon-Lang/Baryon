@@ -27,6 +27,12 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   Every result and error message is AstroPy's, checked to the last bit. Arrays of times, UT1
   and a location for TDB are not built yet
   ([Times and intervals](docs/reference/astrobaryon-time.md), roadmap 4.2.2.2).
+- Added: `astrobaryon.units`, AstroPy's table of units. `from astrobaryon import units as u`
+  gives every unit `astropy.units` names, 4,290 names for 1,735 units with every prefixed form
+  and alias, `u.Mpc`, `u.solMass`, `u.mJy`, `u.keV`, for compile-time quantities. Each unit
+  prints with AstroPy's name and converts with AstroPy's factor, checked to the last bit; the
+  dimensionless and logarithmic units and AstroPy's constants are not in it yet
+  ([AstroPy's units](docs/reference/astrobaryon-units.md), roadmap 4.2.3.1).
 - Added: a struct's methods and `__init__` may be defined more than once, with different
   parameter types, in a program's own code too. A call picks the definition its arguments fit,
   by the rules overloaded library functions use, so `Time("J2000")` and `Time(2451545.0)` can
