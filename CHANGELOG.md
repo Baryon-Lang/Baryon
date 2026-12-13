@@ -15,7 +15,7 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   back with `to_string` in every style AstroPy's takes; `Latitude` refuses angles past ±90°;
   `EarthLocation.from_geodetic`, `x`, `lon`, `to_geodetic` and `of_site` with ten observatories,
   each from its own published coordinates, all matching AstroPy 8.0.2 to the last digit
-  ([Angles and places on Earth](docs/reference/angles-and-locations.md), roadmap 4.2.4.1).
+  ([Angles and places on Earth](docs/reference/angles-and-locations.md), roadmap 4.2.4.1, [#1332](https://github.com/Baryon-Lang/Baryon/pull/1332)).
 - Added: `astrobaryon.constants`, AstroPy's physical and astronomical constants.
   `from astrobaryon import constants as const` gives `const.G`, `const.c`, `const.M_sun` and the
   34 others, CODATA 2022 and IAU 2015 as AstroPy 8.0.2 has them, each a quantity with AstroPy's
