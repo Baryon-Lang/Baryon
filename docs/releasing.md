@@ -32,11 +32,10 @@ Only the chief designer approves a release and creates its tag. Version tags are
    2026-12-13). The GitHub website lists only branches and recent commits as a release's target,
    and a squash commit from days earlier is easy to miss there, so the branch names the tested
    commit for the release. Delete the branch once the tag exists; the tag keeps the commit.
-7. **Tag and publish.** The chief designer approves and publishes the release on the release
-   commit: either by pushing the tag `v<version>` and publishing the draft the release workflow
-   fills, or by publishing from the GitHub website with the release branch as the target, which
-   creates the tag. The notes come from the release's section of
-   [`CHANGELOG.md`](../CHANGELOG.md), with lines unwrapped and repository links made absolute. Either way the
-   workflow attaches both archives, their SHA-256 files and the VS Code extension. Check them and
-   the notes.
+7. **Tag and publish.** The chief designer approves and publishes the release on the release commit:
+   either by pushing the tag `v<version>` and publishing the draft the release workflow fills, or by
+   publishing from the GitHub website with the release branch as the target, which creates the tag.
+   The notes come from the release's section of [`CHANGELOG.md`](../CHANGELOG.md), with lines
+   unwrapped and repository links made absolute. Either way the workflow attaches both archives,
+   their SHA-256 files and the VS Code extension. Check them and the notes.
 8. **Next release.** Add the next release's rows to the roadmap, with these steps.
