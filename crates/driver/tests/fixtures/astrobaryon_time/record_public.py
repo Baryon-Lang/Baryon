@@ -17,6 +17,7 @@ import os
 import sys
 
 import astropy_iers_data
+import astropy.units as u
 import numpy
 from astropy.time import Time, TimeDelta
 from astropy.utils import iers
@@ -36,6 +37,7 @@ value from AstroPy. Every number must be AstroPy's to the last bit: a check that
 line; `main` prints `done` at the end.
 """
 
+from astrobaryon import units as u
 from astrobaryon.time import Time, TimeDelta
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 
@@ -379,6 +381,35 @@ def with_ut1(random):
     return lines
 
 
+def quantities(random):
+    """Intervals built from quantities of time, read back as quantities, and times moved by
+    quantities. A quantity reaches `TimeDelta` as seconds (`Quantity[u.s]`), so the checks
+    take what that converts exactly: any number of seconds, and whole numbers of minutes,
+    hours, days, weeks and years. AstroPy splits other values in their own unit, so there
+    the last bits of `jd2` may differ (see the reference page's Accuracy)."""
+    lines = []
+    cases = [("s", random.uniform(-1e6, 1e6)), ("s", random.uniform(-10.0, 10.0))]
+    for name in ["min", "h", "d", "wk", "yr"]:
+        cases.append((name, float(random.integers(-5000, 5000))))
+    utc = Time(random.uniform(41700.0, 61700.0, len(cases)), format="mjd", scale="utc")
+    for i, (name, value) in enumerate(cases):
+        q = value * getattr(u, name)
+        d = TimeDelta(q)
+        call = f"TimeDelta({number(value)} * u.{name})"
+        lines.append(checked_delta(call, d, f"from {name} {value}"))
+        lines.append(f"same({call}.quantity.to_value(u.s), {number(d.to_value(u.s))}, "
+                     f"\"to s {name}\")")
+        if abs(q.to_value(u.day)) > 20000.0:
+            continue
+        start = Time(utc[i].jd1, utc[i].jd2, format="jd", scale="utc")
+        lines.append(checked(f"{built(start)} + {number(value)} * u.{name}", start + q,
+                             f"plus {name}"))
+        start = Time(utc[i].jd1, utc[i].jd2, format="jd", scale="utc")
+        lines.append(checked(f"{built(start)} - {number(value)} * u.{name}", start - q,
+                             f"minus {name}"))
+    return lines
+
+
 def main():
     """Writes `public.byn` into the directory named on the command line."""
     iers.conf.auto_download = False
@@ -388,7 +419,7 @@ def main():
     iers.earth_orientation_table.set(iers.IERS_A.open(finals))
     random = numpy.random.default_rng(20261212)
     lines = building(random) + converting(random) + moving(random) + intervals(random)
-    lines += refused() + with_ut1(random)
+    lines += refused() + with_ut1(random) + quantities(random)
     body = "\n".join(wrap(line) for line in lines)
     with open(f"{sys.argv[1]}/public.byn", "w") as file:
         main = "\n\ndef main() -> Raises[None, ValueError | IERSRangeError]:\n"

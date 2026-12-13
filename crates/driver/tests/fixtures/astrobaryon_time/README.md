@@ -12,7 +12,7 @@ builds each one with the engine's files beside it and expects it to print only `
 | `printing.byn` | ISO and ISOT text at precisions 0 to 9, leap seconds included, and JD and MJD |
 | `scales.byn` | All 42 ordered pairs of the seven scales, each at a random date and place with a random UT1 − UTC, and `convert_many` on arrays |
 | `deltas.byn` | Differences in days and seconds, `Time + TimeDelta` and `Time - TimeDelta` across leap seconds, `Time - Time` between scales, and a difference's change of scale |
-| `public.byn` | The public module `astrobaryon.time`: `Time` built from text and numbers, read in every format and scale, UT1 included, by the property and by `to_scale` with a table, moved by `TimeDelta`s, subtracted and compared; `TimeDelta` sums, products, scale changes and comparisons; and AstroPy's error messages |
+| `public.byn` | The public module `astrobaryon.time`: `Time` built from text and numbers, read in every format and scale, UT1 included, by the property and by `to_scale` with a table, intervals from quantities of time, moved by `TimeDelta`s, subtracted and compared; `TimeDelta` sums, products, scale changes and comparisons; and AstroPy's error messages |
 | `record.py` | The script that writes the four engine programs |
 | `record_public.py` | The script that writes `public.byn`; it imports its number formatting from `record.py` |
 

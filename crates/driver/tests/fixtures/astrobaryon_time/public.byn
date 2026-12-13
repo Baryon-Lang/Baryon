@@ -5,6 +5,7 @@ value from AstroPy. Every number must be AstroPy's to the last bit: a check that
 line; `main` prints `done` at the end.
 """
 
+from astrobaryon import units as u
 from astrobaryon.time import Time, TimeDelta
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 
@@ -5828,4 +5829,72 @@ def main() -> Raises[None, ValueError | IERSRangeError]:
         "Cannot add TimeDelta instances with scales 'ut1' and 'tai'",
     )
     range_refused(Time(2470000.5, format="jd", scale="utc"), table)
+    delta(
+        TimeDelta(-387709.7955490501 * u.s), -4.0, -0.4873818929288205, "None", "jd",
+        "from s -387709.7955490501",
+    )
+    same(TimeDelta(-387709.7955490501 * u.s).quantity.to_value(u.s), -387709.7955490501, "to s s")
+    time(
+        Time(2443918.0, -0.375793644481746, format="jd", scale="utc") + -387709.7955490501 * u.s,
+        2443913.0, 0.13682446258943348, "utc", "jd", "plus s",
+    )
+    time(
+        Time(2443918.0, -0.375793644481746, format="jd", scale="utc") - -387709.7955490501 * u.s,
+        2443922.0, 0.11158824844707449, "utc", "jd", "minus s",
+    )
+    delta(
+        TimeDelta(-8.338406682702182 * u.s), -0.0, -9.650933660534933e-05, "None", "jd",
+        "from s -8.338406682702182",
+    )
+    same(TimeDelta(-8.338406682702182 * u.s).quantity.to_value(u.s), -8.338406682702182, "to s s")
+    time(
+        Time(2453872.0, -0.11251120282395277, format="jd", scale="utc") + -8.338406682702182 * u.s,
+        2453872.0, -0.11260771216055815, "utc", "jd", "plus s",
+    )
+    time(
+        Time(2453872.0, -0.11251120282395277, format="jd", scale="utc") - -8.338406682702182 * u.s,
+        2453872.0, -0.1124146934873474, "utc", "jd", "minus s",
+    )
+    delta(TimeDelta(-388.0 * u.min), -0.0, -0.26944444444444443, "None", "jd", "from min -388.0")
+    same(TimeDelta(-388.0 * u.min).quantity.to_value(u.s), -23280.0, "to s min")
+    time(
+        Time(2442961.0, -0.028356716873531695, format="jd", scale="utc") + -388.0 * u.min,
+        2442961.0, -0.29780116131797607, "utc", "jd", "plus min",
+    )
+    time(
+        Time(2442961.0, -0.028356716873531695, format="jd", scale="utc") - -388.0 * u.min,
+        2442961.0, 0.2410877275709128, "utc", "jd", "minus min",
+    )
+    delta(TimeDelta(556.0 * u.h), 23.0, 0.16666666666666666, "None", "jd", "from h 556.0")
+    same(TimeDelta(556.0 * u.h).quantity.to_value(u.s), 2001600.0, "to s h")
+    time(
+        Time(2451730.0, 0.48953477640316123, format="jd", scale="utc") + 556.0 * u.h, 2451754.0,
+        -0.34379855693017214, "utc", "jd", "plus h",
+    )
+    time(
+        Time(2451730.0, 0.48953477640316123, format="jd", scale="utc") - 556.0 * u.h, 2451707.0,
+        0.3228681097364946, "utc", "jd", "minus h",
+    )
+    delta(TimeDelta(2853.0 * u.d), 2853.0, 0.0, "None", "jd", "from d 2853.0")
+    same(TimeDelta(2853.0 * u.d).quantity.to_value(u.s), 246499200.0, "to s d")
+    time(
+        Time(2446938.0, 0.3676872033975087, format="jd", scale="utc") + 2853.0 * u.d, 2449791.0,
+        0.36761775895306426, "utc", "jd", "plus d",
+    )
+    time(
+        Time(2446938.0, 0.3676872033975087, format="jd", scale="utc") - 2853.0 * u.d, 2444085.0,
+        0.367745073767879, "utc", "jd", "minus d",
+    )
+    delta(TimeDelta(1358.0 * u.wk), 9506.0, 0.0, "None", "jd", "from wk 1358.0")
+    same(TimeDelta(1358.0 * u.wk).quantity.to_value(u.s), 821318400.0, "to s wk")
+    time(
+        Time(2455424.0, -0.24058766060625203, format="jd", scale="utc") + 1358.0 * u.wk, 2464930.0,
+        -0.2406223828284742, "utc", "jd", "plus wk",
+    )
+    time(
+        Time(2455424.0, -0.24058766060625203, format="jd", scale="utc") - 1358.0 * u.wk, 2445918.0,
+        -0.24044877171736312, "utc", "jd", "minus wk",
+    )
+    delta(TimeDelta(-946.0 * u.yr), -345526.0, -0.5, "None", "jd", "from yr -946.0")
+    same(TimeDelta(-946.0 * u.yr).quantity.to_value(u.s), -29853489600.0, "to s yr")
     print("done")

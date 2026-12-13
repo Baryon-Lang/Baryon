@@ -10,6 +10,10 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: units on `astrobaryon.time`'s intervals. `TimeDelta(5.0 * u.min)` takes a quantity in
+  any unit of time, `dt.quantity` gives the interval as a quantity of days, so
+  `dt.quantity.to(u.s)` is AstroPy's `dt.to(u.s)`, and `t + 90.0 * u.s` moves a time by a
+  quantity ([Intervals](docs/reference/astrobaryon-time.md#intervals), roadmap 4.2.2.2).
 - Added: UT1 for `astrobaryon.time`. `t.ut1`, `scale="ut1"` and intervals in UT1 read UT1 − UTC
   from the default Earth orientation table, as AstroPy does, to the last bit; past the table's
   end they panic with its message. `t.to_scale("ut1", table)` takes a table read once and
