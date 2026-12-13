@@ -1,0 +1,37 @@
+"""ICRS to ITRS through CIRS at 20 UTC times: the unit vector, checked to the bit against
+`frames_itrs.txt`, which AstroPy 8.0.2 wrote with the release's Earth orientation table.
+Prints `done`, or each value that differs."""
+
+from astrobaryon_frames import DEG_TO_RAD
+from astrobaryon_frames_dated import cirs_to_itrs, geocentre, icrs_to_apparent, instant
+from astrobaryon_frames_dated import observer_astrom
+from erfa import ErfaError, rxp, s2c
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def main() -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:
+    table = IERS_A.open()
+    centre = geocentre()
+    wrong = 0
+    rows = 0
+    with open("frames_itrs.txt") as cases:
+        for line in cases:
+            if line.startswith("#"):
+                continue
+            v: list[f64] = []
+            for field in line.strip().split(" "):
+                v.append(float(field))
+            xp, yp = table.pm_xy(v[2], v[3])
+            when = instant(v[2], v[3], table.ut1_utc(v[2], v[3]), xp, yp)
+            astrom = observer_astrom(when, centre, 0.0, 0.0)
+            lon, lat = icrs_to_apparent(v[0] * DEG_TO_RAD, v[1] * DEG_TO_RAD, astrom)
+            p = rxp(cirs_to_itrs(when), s2c(lon, lat))
+            for i in range(3):
+                if p[i] != v[4 + i]:
+                    print(f"row {rows} axis {i}: {p[i]}, want {v[4 + i]}")
+                    wrong += 1
+            rows += 1
+    if rows == 20 and wrong == 0:
+        print("done")
+    else:
+        print(f"{rows} rows, {wrong} wrong")

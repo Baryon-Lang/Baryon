@@ -1,0 +1,53 @@
+"""ICRS to GCRS and CIRS at the Earth's centre and to the true ecliptic of date, at 48 UTC
+times, checked to the bit against `frames_dated.txt`, which AstroPy 8.0.2 wrote with the
+release's Earth orientation table. Prints `done`, or each value that differs."""
+
+from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG, J2000_TT1, J2000_TT2, rotate
+from astrobaryon_frames_dated import gcrs_astrom, gcrs_to_true_ecliptic, geocentre, instant
+from astrobaryon_frames_dated import icrs_to_apparent, observer_astrom, tdb_of_tt
+from erfa import ErfaError
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def check(name: str, lon: f64, lat: f64, want_lon: f64, want_lat: f64) -> int:
+    """1 and a line naming the frame when `(lon, lat)`, in radians, is not the recorded pair in
+    degrees; 0 when it is."""
+    got_lon = lon * RAD_TO_DEG
+    got_lat = lat * RAD_TO_DEG
+    if got_lon == want_lon and got_lat == want_lat:
+        return 0
+    print(f"{name}: {got_lon} {got_lat}, want {want_lon} {want_lat}")
+    return 1
+
+
+def main() -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:
+    table = IERS_A.open()
+    centre = geocentre()
+    tdb1, tdb2 = tdb_of_tt(J2000_TT1, J2000_TT2)
+    at_j2000 = gcrs_astrom(J2000_TT1, J2000_TT2, tdb1, tdb2)
+    wrong = 0
+    rows = 0
+    with open("frames_dated.txt") as cases:
+        for line in cases:
+            if line.startswith("#"):
+                continue
+            v: list[f64] = []
+            for field in line.strip().split(" "):
+                v.append(float(field))
+            ra = v[0] * DEG_TO_RAD
+            dec = v[1] * DEG_TO_RAD
+            xp, yp = table.pm_xy(v[2], v[3])
+            when = instant(v[2], v[3], table.ut1_utc(v[2], v[3]), xp, yp)
+            astrom = gcrs_astrom(when.tt1, when.tt2, when.tdb1, when.tdb2)
+            lon, lat = icrs_to_apparent(ra, dec, astrom)
+            wrong += check("GCRS", lon, lat, v[4], v[5])
+            lon, lat = icrs_to_apparent(ra, dec, observer_astrom(when, centre, 0.0, 0.0))
+            wrong += check("CIRS", lon, lat, v[6], v[7])
+            lon, lat = icrs_to_apparent(ra, dec, at_j2000)
+            lon, lat = rotate(gcrs_to_true_ecliptic(when.tt1, when.tt2), lon, lat)
+            wrong += check("true ecliptic", lon, lat, v[8], v[9])
+            rows += 1
+    if rows == 48 and wrong == 0:
+        print("done")
+    else:
+        print(f"{rows} rows, {wrong} wrong")

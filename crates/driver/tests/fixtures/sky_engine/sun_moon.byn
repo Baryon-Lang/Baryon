@@ -1,0 +1,52 @@
+"""The Sun and the Moon from ERFA's built-in ephemeris, seen from Mauna Kea at 48 UTC times:
+GCRS right ascension, declination and distance, and AltAz, checked to the bit against
+`sun_moon.txt`, which AstroPy 8.0.2 wrote with `get_body(..., ephemeris="builtin")` and the
+release's Earth orientation table. Prints `done`, or each value that differs."""
+
+from astrobaryon_frames import RAD_TO_DEG
+from astrobaryon_frames_bodies import AU_TO_KM, gcrs_astrom_at, gcrs_to_altaz, get_body
+from astrobaryon_frames_bodies import observer_posvel
+from astrobaryon_frames_dated import instant, observer_astrom, site
+from erfa import ErfaError
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def differs(name: str, got: f64, want: f64) -> int:
+    """1 and a line naming the value when `got` is not `want`; 0 when it is."""
+    if got == want:
+        return 0
+    print(f"{name}: {got}, want {want}")
+    return 1
+
+
+def main() -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:
+    table = IERS_A.open()
+    place = site(-155.4681, 19.8207, 4160.0)
+    wrong = 0
+    rows = 0
+    with open("sun_moon.txt") as cases:
+        for line in cases:
+            if line.startswith("#"):
+                continue
+            fields = line.strip().split(" ")
+            v: list[f64] = []
+            for field in fields[1:]:
+                v.append(float(field))
+            body = fields[0].copy()
+            dut1 = table.ut1_utc(v[0], v[1])
+            xp, yp = table.pm_xy(v[0], v[1])
+            when = instant(v[0], v[1], dut1, xp, yp)
+            lon, lat, distance = get_body(body, when, place, v[0], v[1], dut1)
+            wrong += differs(f"{body} ra", lon * RAD_TO_DEG, v[2])
+            wrong += differs(f"{body} dec", lat * RAD_TO_DEG, v[3])
+            wrong += differs(f"{body} distance", distance * AU_TO_KM, v[4])
+            gcrs = gcrs_astrom_at(when, observer_posvel(when, place))
+            observed = observer_astrom(when, place, 0.0, 0.0)
+            az, alt = gcrs_to_altaz(lon, lat, distance, gcrs, observed)
+            wrong += differs(f"{body} az", az * RAD_TO_DEG, v[5])
+            wrong += differs(f"{body} alt", alt * RAD_TO_DEG, v[6])
+            rows += 1
+    if rows == 96 and wrong == 0:
+        print("done")
+    else:
+        print(f"{rows} rows, {wrong} wrong")

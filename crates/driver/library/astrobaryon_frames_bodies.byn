@@ -1,0 +1,175 @@
+"""The engine of AstroBaryon's sky coordinates (roadmap 4.2.4.2), part three: the Sun and the
+Moon from ERFA's built-in ephemeris, as AstroPy 8's `get_body(..., ephemeris="builtin")` gives
+them, and directions with a distance carried between GCRS, ICRS and AltAz, in AstroPy's order of
+operations so a result has AstroPy's bits.
+
+`get_body` returns the place a body is seen at from a place on the Earth: the observer's GCRS
+position and velocity from the Earth's rotation, the body's barycentric position when the
+light left it (found by iterating on the light travel time), then light deflection and
+aberration for the observer. A nearby body has a distance, so a change of frame first moves the
+origin to the observer, unlike a star's.
+
+Positions are in astronomical units, the observer's in metres, as in AstroPy.
+
+The public `get_body`, `get_sun` and `SkyCoord` will wrap this file; until then no program can
+import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_frames import wrap_longitude, matmul
+from astrobaryon_frames_dated import HALF_PI, Instant, Site, minus, plus, scaled
+from astrobaryon_frames_dated import unit_vector
+from astrobaryon_time_deltas import from_delta_jd, shift
+from astrobaryon_time_scales import convert
+from erfa import Astrom, ErfaError, PV, Vec3, ab, anp, apcs, atioq, c2i06a, c2s, c2tcio
+from erfa import epv00, era00, ir, ld, moon98, p2s, pm, pn, pom00, pxp, rxp, s2c, s2p, sp00, tr
+from erfa import fairhead, trxp
+
+OMEGA_EARTH: Final = 7.292115146706979e-05  # the Earth's rotation rate, rad/s, AstroPy's value
+METRE_TO_AU: Final = 6.684587122268445e-12  # AstroPy's metre to au factor
+AU_TO_KM: Final = 149597870.7  # AstroPy's au to km factor
+LIGHT_TIME_TO_DAYS: Final = 1731456.8368055555  # AstroPy's factor from au s/m to days
+AU_S_PER_M_TO_S: Final = 149597870700.0  # AstroPy's factor from au s/m to seconds
+SPEED_OF_LIGHT: Final = 299792458.0  # m/s
+
+
+def _row(pv: PV, row: int) -> Vec3:
+    """Row `row` of a pv-vector: 0 for the position, 1 for the velocity."""
+    return Vec3(pv[row, 0], pv[row, 1], pv[row, 2])
+
+
+def observer_posvel(when: Instant, place: Site) -> PV:
+    """The GCRS position in metres and velocity in metres a second of `place` at `when`, as
+    AstroPy's `EarthLocation.get_gcrs_posvel`: the place rotated from ITRS through CIRS, and
+    the velocity of the Earth's rotation about the CIRS pole."""
+    to_gcrs = tr(c2i06a(when.tt1, when.tt2))
+    polar = pom00(when.xp, when.yp, sp00(when.tt1, when.tt2))
+    to_itrs = c2tcio(ir(), era00(when.ut11, when.ut12), polar)
+    itrs_to_gcrs = matmul(to_gcrs, tr(to_itrs))
+    axis = scaled(OMEGA_EARTH, Vec3(to_gcrs[0, 2], to_gcrs[1, 2], to_gcrs[2, 2]))
+    position = rxp(itrs_to_gcrs, Vec3(place.x, place.y, place.z))
+    velocity = pxp(axis, position)
+    result = PV.zeros()
+    for i in range(3):
+        result[0, i] = position[i]
+        result[1, i] = velocity[i]
+    return result
+
+
+def body_barycentric(body: str, tdb1: f64, tdb2: f64) -> Vec3:
+    """The barycentric position in au of `"sun"`, `"moon"` or `"earth"` at the TDB date `tdb1 +
+    tdb2`, from ERFA's `epv00` and `moon98`, as AstroPy's built-in ephemeris."""
+    heliocentric, barycentric = epv00(tdb1, tdb2)
+    earth = _row(barycentric, 0)
+    if body == "earth":
+        return earth
+    if body == "moon":
+        return plus(_row(moon98(tdb1, tdb2), 0), earth)
+    return minus(earth, _row(heliocentric, 0))
+
+
+def apparent_position(
+    body: str, utc1: f64, utc2: f64, dut1: f64, observer: Vec3,
+) -> Raises[Vec3, ErfaError]:
+    """The barycentric position in au of `body` when the light seen at the UTC time `utc1 +
+    utc2` by an observer at GCRS position `observer` (metres) left it, as AstroPy's
+    `_get_apparent_body_position`: the light travel time is iterated until it changes by no
+    more than 10 nanoseconds."""
+    table = fairhead()
+    tdb1, tdb2 = convert(table, utc1, utc2, "utc", "tdb", dut1, 0.0, 0.0, 0.0)
+    earth = plus(body_barycentric("earth", tdb1, tdb2), scaled(METRE_TO_AU, observer))
+    emitted1 = tdb1
+    emitted2 = tdb2
+    light_time = 0.0
+    change = 20.0
+    while change > 1.0e-8 or change < -1.0e-8:
+        distance = pm(minus(body_barycentric(body, emitted1, emitted2), earth))
+        new_light_time = distance / SPEED_OF_LIGHT
+        change = (light_time - new_light_time) * AU_S_PER_M_TO_S
+        light_time = new_light_time
+        d1, d2 = from_delta_jd(light_time * LIGHT_TIME_TO_DAYS, 0.0)
+        utc_emitted1, utc_emitted2 = shift(
+            table, utc1, utc2, "utc", d1, d2, -1.0, dut1, 0.0, 0.0, 0.0
+        )
+        emitted1, emitted2 = convert(
+            table, utc_emitted1, utc_emitted2, "utc", "tdb", dut1, 0.0, 0.0, 0.0,
+        )
+    return body_barycentric(body, emitted1, emitted2)
+
+
+def gcrs_astrom_at(when: Instant, observer: PV) -> Astrom:
+    """The observation parameters for ICRS to GCRS for an observer at GCRS position and
+    velocity `observer` (metres, metres a second), as AstroPy's `erfa_astrom.apcs`."""
+    heliocentric, barycentric = epv00(when.tdb1, when.tdb2)
+    return apcs(when.tt1, when.tt2, observer, barycentric, _row(heliocentric, 0))
+
+
+def atciqz_near(lon: f64, lat: f64, distance: f64, astrom: Astrom) -> tuple[f64, f64]:
+    """`atciqz` for a source `distance` au away: light deflection uses the direction from the
+    Sun to the source, not to the observer, as AstroPy's own `atciqz`. The longitude is in 0
+    to 2π."""
+    direction = s2c(lon, lat)
+    sun_to_source = plus(scaled(astrom.em, astrom.eh), scaled(distance, direction))
+    sun_distance, q = pn(sun_to_source)
+    if not sun_distance > 1.0e-10:
+        q = direction
+    natural = ld(1.0, direction, q, astrom.eh, astrom.em, 1e-6)
+    proper = ab(natural, astrom.v, astrom.em, astrom.bm1)
+    theta, phi = c2s(rxp(astrom.bpn, proper))
+    return (anp(theta), phi)
+
+
+def aticq_near(lon: f64, lat: f64, distance: f64, astrom: Astrom) -> tuple[f64, f64]:
+    """The inverse of `atciqz_near`, as AstroPy's own `aticq`: aberration undone in two
+    iterations and light deflection in five. The longitude is in 0 to 2π."""
+    proper = trxp(astrom.bpn, s2c(lon, lat))
+    d = Vec3.zeros()
+    for step in range(2):
+        before = unit_vector(minus(proper, d))
+        after = ab(before, astrom.v, astrom.em, astrom.bm1)
+        d = minus(after, before)
+    natural = unit_vector(minus(proper, d))
+    d = Vec3.zeros()
+    for step in range(5):
+        before = unit_vector(minus(natural, d))
+        sun_to_source = plus(scaled(astrom.em, astrom.eh), scaled(distance, before))
+        sun_distance, q = pn(sun_to_source)
+        if not sun_distance > 1.0e-10:
+            q = before
+        after = ld(1.0, before, q, astrom.eh, astrom.em, 1e-6)
+        d = minus(after, before)
+    theta, phi = c2s(unit_vector(minus(natural, d)))
+    return (anp(theta), phi)
+
+
+def get_body(
+    body: str, when: Instant, place: Site, utc1: f64, utc2: f64, dut1: f64,
+) -> Raises[tuple[f64, f64, f64], ErfaError]:
+    """The GCRS longitude and latitude in radians and distance in au of `body`, `"sun"` or
+    `"moon"`, seen from `place` at the UTC time `utc1 + utc2` (the same time as `when`, with
+    UT1 − UTC `dut1`), as AstroPy's `get_body(body, time, location, ephemeris="builtin")`."""
+    observer = observer_posvel(when, place)
+    position = apparent_position(body, utc1, utc2, dut1, _row(observer, 0))
+    astrom = gcrs_astrom_at(when, observer)
+    theta, phi, distance = p2s(minus(position, astrom.eb))
+    lon, lat = atciqz_near(wrap_longitude(theta), phi, distance, astrom)
+    return (wrap_longitude(lon), lat, distance)
+
+
+def gcrs_to_altaz(
+    lon: f64, lat: f64, distance: f64, gcrs: Astrom, observed: Astrom,
+) -> tuple[f64, f64]:
+    """Azimuth and altitude in radians of the GCRS direction `lon`, `lat` (radians) at
+    `distance` au, as AstroPy takes it: back to ICRS with `gcrs`, the parameters the GCRS was
+    built with, then to AltAz with `observed`, from `observer_astrom` for the same place and
+    time."""
+    icrs_lon, icrs_lat = aticq_near(lon, lat, distance, gcrs)
+    barycentric = plus(s2p(wrap_longitude(icrs_lon), icrs_lat, distance), gcrs.eb)
+    theta, phi, length = p2s(barycentric)
+    barycentric = s2p(wrap_longitude(theta), phi, length)
+    theta, phi, length = p2s(minus(barycentric, observed.eb))
+    cirs_lon, cirs_lat = atciqz_near(wrap_longitude(theta), phi, length, observed)
+    result = atioq(cirs_lon, cirs_lat, observed)
+    return (wrap_longitude(result[0]), HALF_PI - result[1])
