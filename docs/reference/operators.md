@@ -156,6 +156,8 @@ Each of these is reported where it is written (roadmap 3.34.1):
 
 - An operator on a type parameter, through a trait that lists the operator's method.
 - A chain of comparisons with a struct in it, `a < b < c`: write `a < b and b < c`.
+- A chain with `in`, `not in`, `is` or `is not` whose operand shared by two links is computed,
+  `0 < f(s) in xs`: compute it into a variable first. A variable, a field or a constant is fine.
 - A comparison method that returns anything but a `bool`.
 - `abs(x)` through `__abs__`.
 - An operator method whose operand is `Owned` or `InOut`, or that has type parameters of its

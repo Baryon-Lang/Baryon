@@ -77,7 +77,7 @@ class Buffered(Struct):
   every path, use [`with`](syntax.md#with-and-context-managers) or call `close()` yourself.
 - **The compiler forbids** calling `__del__` by name, since it would then run twice; moving a
   field out of a value whose class has it, `kept = log.lines`, since it needs the whole value
-  (take a copy with `.copy()`); assigning `self` a new value inside `__del__`, `self = ...`,
+  (take a copy with `.copy()`), at any depth, `kept = log.inner.lines` too; assigning `self` a new value inside `__del__`, `self = ...`,
   since dropping the old value would run `__del__` again without end (change the fields
   instead); `__del__` on a class declared `Copy`, which is copied and never dropped; and, for
   now, `__del__` on a generic class. Passing `self` from `__del__` to a function that assigns
@@ -202,6 +202,9 @@ other fields are destroyed when the function returns. In any other case, such as
 list elements at all, and neither can their fields: `first = people[0].name` is an error, because
 the list still owns that `str` and would free it a second time. Copy it instead,
 `first = people[0].name.copy()`, in a comprehension too. Elements of arrays are copy types anyway.
+A field moved out of a variable narrowed from `T | None`, `ob.a` after `if ob is not None:`, takes
+the whole value out of the variable, so one call cannot move one field and also be passed another:
+`take_two(ob.a, ob.b)` is an error, while `take_two(p.a, p.b)` on a plain struct is not.
 
 ```text
 error: a value cannot be moved out of an element

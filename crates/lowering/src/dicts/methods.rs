@@ -72,14 +72,14 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         let ty = self.ty(dict);
-        let Some((_, held)) = self.dict_types(ty, node) else {
+        let Some((key_type, held)) = self.dict_types(ty, node) else {
             return;
         };
         let base = self.borrow(dict);
-        let Some(position) = self.find(&base, ty, key, node) else {
-            return;
-        };
+        // As in `pop`, the entry is found after the default is computed (roadmap 1.9.935).
+        let key_place = self.borrowed_key(key_type, key);
         let default = default.map(|default| self.dict_default(default, held));
+        let position = self.lookup(&base, &key_place, node);
         let (found, missing, join) = (self.new_block(), self.new_block(), self.new_block());
         let present = self.at_least_zero(position, node);
         self.branch(present, (found, missing), node);
@@ -116,7 +116,7 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         let ty = self.ty(dict);
-        let Some((_, held)) = self.dict_types(ty, node) else {
+        let Some((key_type, held)) = self.dict_types(ty, node) else {
             return;
         };
         let Some(base) = self.changed_place(dict) else {
@@ -128,10 +128,13 @@ impl<'db> Builder<'db> {
             };
             return self.remove(&base, position, place, node);
         };
-        let Some(position) = self.find(&base, ty, key, node) else {
-            return;
-        };
+        // The key and the default are computed first, in that order, as Python computes the
+        // arguments before the call, and the entry is found after: a default that changes the
+        // dict, `d.pop("a", clear_d(d))`, would otherwise leave the position found before it
+        // pointing into a table it emptied or freed (roadmap 1.9.935).
+        let key_place = self.borrowed_key(key_type, key);
         let default = self.dict_default(default, held);
+        let position = self.lookup(&base, &key_place, node);
         let (found, missing, join) = (self.new_block(), self.new_block(), self.new_block());
         let present = self.at_least_zero(position, node);
         self.branch(present, (found, missing), node);
