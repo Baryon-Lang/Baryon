@@ -21,7 +21,7 @@ That goes beyond 0012 in two ways. The libraries are not libm or BLAS, and the c
 them is Baryon standard-library code, not only the Rust runtime that
 [decision 0021](0021-runtime-crate-and-unsafe-code.md) allows `unsafe` in. On 2026-12-13 the
 chief designer answered card 173 with "Standard library, hidden from users", which states the
-three points below, so the answer approves them.
+two points below, so the answer approves them.
 
 ## Decision
 
@@ -32,13 +32,13 @@ three points below, so the answer approves them.
 2. **Decision 0012 stands for users.** A user's program cannot declare or call a foreign
    function, in any form. Users get safe Baryon APIs, such as a window or a device array, and
    never a raw system call. A user-facing interface stays where 0012 puts it, in Phase 4.
-3. **Calls across the boundary are kept safe as decision 0021 keeps the runtime safe:** the
-   unchecked part is contained in the standard library, every use of it is visible and
-   explained, and it is reviewed and tested like the runtime, so the ownership checker's
-   guarantees hold for every program that passes `baryon check`.
 
-**Proposed, for the chief designer's next card.** The concrete rules for point 3, as this
-record proposes them:
+How these calls are kept safe is not decided here. It comes to the chief designer by card.
+
+**Proposed, for the chief designer's next card.** How the calls are kept safe, as decision 0021
+keeps the runtime safe: the unchecked part is contained in the standard library, every use of it
+is visible and explained, and it is reviewed and tested like the runtime, so the ownership
+checker's guarantees hold for every program that passes `baryon check`. Concretely:
 
 - Declarations live only in standard-library files, and each one says what it calls and why.
 - Each declared function is reached only through a Baryon wrapper in the standard library. That
@@ -60,7 +60,6 @@ amended with the answers.
   users may do. 0012's rule for users is unchanged.
 - The standard library takes on part of the runtime's job, so its foreign calls get the same
   review: a reviewer can list every one of them by its declarations.
-- Until the cards above are answered, 4.5.2 cannot start its code. The GPU study (4.5.1) can
-  run, and it can propose the declaration form for that card.
+- Until the cards above are answered, 4.5.2 cannot start its code.
 - `--blas` (3.10.2) and the runtime's libm calls stay as they are, under 0012 and 0021. A later
   record may move them to this mechanism.

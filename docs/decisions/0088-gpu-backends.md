@@ -25,8 +25,10 @@ The black hole study behind rows 4.6 recommended an answer to each. The facts it
   pipeline per backend, selects the backend from the array type and a backend object.
 
 On 2026-12-13 the chief designer put the first GPU rows into release 0.5.0 and answered card 172
-with "Accept the study's plan now", deciding D.28 before the GPU study (4.5.1) runs. The card
-stated the four points below as they are written here, so the answer approves them.
+with "Accept the study's plan now": Metal and CUDA first, then Vulkan, about 18 to 20 weeks for
+the two (estimate), skipping study 4.5.1 as the source of the D.28 proposal. Point 1 below is
+on the card; points 2 to 4 come in through "Accept the study's plan", which the D.28 row states
+as written here. So the answer approves all four.
 
 ## Decision
 
@@ -53,10 +55,11 @@ self-hosted GPU runner is used.
   the GPU reference page says so plainly.
 - The Metal backend generates Metal Shading Language source, or Apple's LLVM-based AIR format,
   which Apple does not document. CUDA uses LLVM's NVPTX target, and Vulkan SPIR-V, an LLVM
-  target since 2025. The GPU study (4.5.1) chooses among these without changing this record.
+  target since 2025. How Metal's shaders are produced is for study 4.5.1 to settle.
 - CI checks no GPU backend until Vulkan lands: Metal is tested by hand, and CUDA has no test path
   yet. Row 4.5.5 says so, and a test path for CUDA is a decision for the chief designer.
-- The study 4.5.1 still runs, for where arrays live, ownership across host and device, and which
-  loops become kernels. Any change it proposes to the four points above comes back by card.
+- Study 4.5.1 still runs, only for what D.28 left open: where arrays live, ownership across host
+  and device, which loops become kernels, and how Metal's shaders are produced. Anything it
+  finds that users can see comes back to the chief designer by card.
 - The runtime's calls into the Metal and CUDA drivers come under
   [decision 0089](0089-system-libraries-hidden-from-users.md).
