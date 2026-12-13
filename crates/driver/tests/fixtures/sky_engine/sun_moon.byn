@@ -8,7 +8,7 @@ from astrobaryon_frames_bodies import AU_TO_KM, gcrs_astrom_at, gcrs_to_altaz, g
 from astrobaryon_frames_bodies import observer_posvel
 from astrobaryon_frames_dated import instant, observer_astrom, site
 from erfa import ErfaError
-from iers import IERS_A, IERSRangeError
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
 
 
 def differs(name: str, got: f64, want: f64) -> int:

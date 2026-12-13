@@ -8,7 +8,7 @@ from astrobaryon_frames_dated import altaz_to_icrs, apparent_to_icrs, gcrs_astro
 from astrobaryon_frames_dated import instant, observer_astrom, refraction, site, tdb_of_tt
 from astrobaryon_frames_dated import true_ecliptic_to_icrs
 from erfa import ErfaError
-from iers import IERS_A, IERSRangeError
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
 
 
 def check(name: str, lon: f64, lat: f64, want_lon: f64, want_lat: f64) -> int:

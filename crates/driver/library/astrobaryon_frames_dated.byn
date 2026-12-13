@@ -4,11 +4,11 @@ AstroPy 8's order of operations so a result has AstroPy's bits.
 
 A frame here is seen from the Earth's centre or from a place on it, at one UTC time. The time's
 TT, UT1 and TDB, with the pole's position, are gathered once in an `Instant`, from UT1 − UTC and
-polar motion that the caller reads from an Earth orientation table, `iers`. ERFA's astrometry
-routines then build the parameters of the observation, an `Astrom`, which carry a direction from
-ICRS to the frame: light deflection by the Sun, annual and diurnal aberration, precession,
-nutation, the Earth's rotation and, for AltAz, refraction. Directions are without distance, as
-stars are.
+polar motion that the caller reads from an Earth orientation table, `astrobaryon.utils.iers`.
+ERFA's astrometry routines then build the parameters of the observation, an `Astrom`, which
+carry a direction from ICRS to the frame: light deflection by the Sun, annual and diurnal
+aberration, precession, nutation, the Earth's rotation and, for AltAz, refraction. Directions
+are without distance, as stars are.
 
 A place on the Earth is a `Site`. AstroPy keeps a place as geocentric x, y and z, and turns it
 back into longitude, latitude and height, through degrees, each time a frame needs them; `site`
@@ -27,7 +27,7 @@ from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG, matmul, rotation_matrix_r
 from astrobaryon_frames import wrap_angle, wrap_longitude
 from astrobaryon_time_scales import convert
 from erfa import Astrom, ErfaError, Mat3, PV, Vec3, ab, anp, apco, apcs, atioq, atoiq, bpn2xy
-from erfa import c2s
+from erfa import c2s, fairhead
 from erfa import c2tcio, epv00, era00, fw2m, gc2gde, gd2gce, ir, ld, nut06a, obl06, pfw06
 from erfa import p2s, pnm06a, pom00, refco, rxp, s06, s2c, sp00, tr, trxp
 
@@ -112,9 +112,10 @@ def _instant(
 ) -> Raises[Instant, ErfaError]:
     """`instant` with the observer at `elong` (radians), `u` and `v` (km), as `convert` takes
     them."""
-    tt1, tt2 = convert(utc1, utc2, "utc", "tt", dut1, elong, u, v)
-    ut11, ut12 = convert(utc1, utc2, "utc", "ut1", dut1, elong, u, v)
-    tdb1, tdb2 = convert(utc1, utc2, "utc", "tdb", dut1, elong, u, v)
+    table = fairhead()
+    tt1, tt2 = convert(table, utc1, utc2, "utc", "tt", dut1, elong, u, v)
+    ut11, ut12 = convert(table, utc1, utc2, "utc", "ut1", dut1, elong, u, v)
+    tdb1, tdb2 = convert(table, utc1, utc2, "utc", "tdb", dut1, elong, u, v)
     return Instant(tt1, tt2, ut11, ut12, tdb1, tdb2, xp * ARCSEC_TO_RAD, yp * ARCSEC_TO_RAD)
 
 
@@ -156,7 +157,7 @@ def gcrs_astrom(tt1: f64, tt2: f64, tdb1: f64, tdb2: f64) -> Astrom:
 def tdb_of_tt(tt1: f64, tt2: f64) -> Raises[tuple[f64, f64], ErfaError]:
     """The TT date `tt1 + tt2` in TDB at the geocentre, as AstroPy's `Time.tdb`, for a frame
     whose time is given in TT, such as a GCRS at J2000.0."""
-    return convert(tt1, tt2, "tt", "tdb", 0.0, 0.0, 0.0, 0.0)
+    return convert(fairhead(), tt1, tt2, "tt", "tdb", 0.0, 0.0, 0.0, 0.0)
 
 
 def observer_astrom(when: Instant, place: Site, refa: f64, refb: f64) -> Astrom:

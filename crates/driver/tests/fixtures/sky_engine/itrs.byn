@@ -6,7 +6,7 @@ from astrobaryon_frames import DEG_TO_RAD
 from astrobaryon_frames_dated import cirs_to_itrs, geocentre, icrs_to_apparent, instant
 from astrobaryon_frames_dated import observer_astrom
 from erfa import ErfaError, rxp, s2c
-from iers import IERS_A, IERSRangeError
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
 
 
 def main() -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:

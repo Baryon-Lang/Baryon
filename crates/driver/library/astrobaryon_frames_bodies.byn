@@ -25,7 +25,7 @@ from astrobaryon_time_deltas import from_delta_jd, shift
 from astrobaryon_time_scales import convert
 from erfa import Astrom, ErfaError, PV, Vec3, ab, anp, apcs, atioq, c2i06a, c2s, c2tcio
 from erfa import epv00, era00, ir, ld, moon98, p2s, pm, pn, pom00, pxp, rxp, s2c, s2p, sp00, tr
-from erfa import trxp
+from erfa import fairhead, trxp
 
 OMEGA_EARTH: Final = 7.292115146706979e-05  # the Earth's rotation rate, rad/s, AstroPy's value
 METRE_TO_AU: Final = 6.684587122268445e-12  # AstroPy's metre to au factor
@@ -77,7 +77,8 @@ def apparent_position(
     utc2` by an observer at GCRS position `observer` (metres) left it, as AstroPy's
     `_get_apparent_body_position`: the light travel time is iterated until it changes by no
     more than 10 nanoseconds."""
-    tdb1, tdb2 = convert(utc1, utc2, "utc", "tdb", dut1, 0.0, 0.0, 0.0)
+    table = fairhead()
+    tdb1, tdb2 = convert(table, utc1, utc2, "utc", "tdb", dut1, 0.0, 0.0, 0.0)
     earth = plus(body_barycentric("earth", tdb1, tdb2), scaled(METRE_TO_AU, observer))
     emitted1 = tdb1
     emitted2 = tdb2
@@ -89,9 +90,11 @@ def apparent_position(
         change = (light_time - new_light_time) * AU_S_PER_M_TO_S
         light_time = new_light_time
         d1, d2 = from_delta_jd(light_time * LIGHT_TIME_TO_DAYS, 0.0)
-        utc_emitted1, utc_emitted2 = shift(utc1, utc2, "utc", d1, d2, -1.0, dut1, 0.0, 0.0, 0.0)
+        utc_emitted1, utc_emitted2 = shift(
+            table, utc1, utc2, "utc", d1, d2, -1.0, dut1, 0.0, 0.0, 0.0
+        )
         emitted1, emitted2 = convert(
-            utc_emitted1, utc_emitted2, "utc", "tdb", dut1, 0.0, 0.0, 0.0,
+            table, utc_emitted1, utc_emitted2, "utc", "tdb", dut1, 0.0, 0.0, 0.0,
         )
     return body_barycentric(body, emitted1, emitted2)
 
