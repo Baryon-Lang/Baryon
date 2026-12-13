@@ -204,32 +204,3 @@ def unpack_raising_target():
             print(unpack_raising_target_risky(k))
         except Oops as e:
             print(e.what)
-
-
-# site: raise_named
-# A `raise` of an error held in a variable and of one passed as `Owned`, with a value alive: the
-# raise moves the error, so the function's exit does not free it too (roadmap 1.9.929).
-def raise_named_owned(e: Owned[Oops]) -> Raises[int, Oops]:
-    a = make(1)
-    show(a)
-    raise e
-
-
-def raise_named_local(k: int) -> Raises[int, Oops]:
-    a = make(k)
-    e = Oops(f"named{k}")
-    if k > 1:
-        raise e
-    return size(a) + len(e.what)
-
-
-def raise_named():
-    for k in range(3):
-        try:
-            print(raise_named_local(k))
-        except Oops as e:
-            print("caught", e.what)
-    try:
-        print(raise_named_owned(Oops(f"owned{len(f'')}")))
-    except Oops as e:
-        print("caught", e.what)

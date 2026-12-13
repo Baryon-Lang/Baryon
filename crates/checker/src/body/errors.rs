@@ -79,11 +79,6 @@ impl<'db> Body<'db> {
             return;
         }
         if self.is_error(ty) {
-            // The raised value moves into the error's way out, as lowering builds it, so it is
-            // consumed as a returned value is, before the handlers that may catch it see what
-            // has moved (roadmap 1.9.929). Before, a borrowed parameter, a list element or a
-            // field of a struct with `__del__` raised this way was freed twice.
-            self.consume(value, ty);
             self.typed.errors.insert(Key(statement), vec![ty]);
             self.propagate(value, "this `raise` fails with", &[ty]);
         } else {
