@@ -33,6 +33,7 @@ from coordinates_earth import earth_geodetic_many as earth_geodetic_many
 from coordinates_earth import GeodeticLocation as GeodeticLocation
 from coordinates_frames import BarycentricMeanEcliptic as BarycentricMeanEcliptic
 from coordinates_frames import FK5 as FK5, Galactic as Galactic, ICRS as ICRS
+from coordinates_observed import AltAz as AltAz
 from coordinates_sky import SkyCoord as SkyCoord
 from math import isnan
 

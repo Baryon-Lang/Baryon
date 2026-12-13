@@ -1,0 +1,131 @@
+"""The parts of `SkyCoord` (roadmap 4.2.4.2) that need no coordinate: the names of the units a
+coordinate holds its angles in, AstroPy's message for a missing attribute, the checked place of
+a new coordinate, its equinox as a `Time`, space motion between two times, and the two
+formulas that compare positions, separation and position angle, written as AstroPy's
+`angular_separation` and `position_angle` compute them so each gives AstroPy's bits.
+
+    apart = 0.1  # the difference of longitude, radians
+    print(vincenty(apart, 0.2, 0.3), bearing(apart, 0.2, 0.3))
+"""
+
+from astrobaryon import units as u
+from astrobaryon.time import Time
+from astrobaryon_frames import J2000_TT1, J2000_TT2, space_motion, wrap_longitude
+from coordinates_angles import angle_wrap, latitude_check
+from coordinates_frames import equinox_parts, frame_code
+from erfa import ErfaError
+from math import atan2, cos, hypot, isnan, nan, sin
+
+
+def unit_name(code: int) -> str:
+    """The engine's name of the angle unit numbered `code`: 0 degrees, 2 radians."""
+    if code == 0:
+        return "deg"
+    return "rad"
+
+
+def no_attribute(name: str) -> str:
+    """AstroPy's message for an attribute the coordinate's frame does not have."""
+    return f"'SkyCoord' object has no attribute '{name}'"
+
+
+def angle_given(
+    first: Quantity[u.deg] | None, second: Quantity[u.deg] | None, third: Quantity[u.deg] | None,
+) -> f64:
+    """The last of three angles given by keyword, `ra`, `l` and `lon` or `dec`, `b` and `lat`,
+    in degrees, NaN when none is given."""
+    value = nan
+    for given in [first, second, third]:
+        if given is not None:
+            value = given.value
+    return value
+
+
+def motion_given(
+    first: Quantity[u.mas / u.yr] | None,
+    second: Quantity[u.mas / u.yr] | None,
+    third: Quantity[u.mas / u.yr] | None,
+) -> f64:
+    """The last of three proper motion components given by keyword in mas/yr, NaN when none
+    is given."""
+    value = nan
+    for given in [first, second, third]:
+        if given is not None:
+            value = given.value
+    return value
+
+
+class NewPlace(Struct, Copy):
+    """Where a new coordinate is: its frame, the frame's equinox, and its position, the
+    longitude wrapped into 0 to 360°, as AstroPy's `SkyCoord` wraps it."""
+
+    frame_code: int  # the frame
+    equinox1: f64  # the equinox, a two-part TT Julian date
+    equinox2: f64
+    lon: f64  # the longitude, wrapped, in degrees
+    lat: f64  # the latitude, in degrees
+
+
+def new_place(
+    frame: str, equinox: str | None, lon: f64, lat: f64,
+) -> Raises[NewPlace, ValueError]:
+    """The place of a new coordinate in the frame AstroPy calls `frame` at `equinox`, J2000
+    when `None`. Raises `ValueError` for an unknown frame or equinox and a latitude past
+    ±90°."""
+    code = frame_code(frame)
+    parts = (J2000_TT1, J2000_TT2)
+    if equinox is not None:
+        parts = equinox_parts(equinox)
+    latitude_check(lat, "deg")
+    return NewPlace(code, parts[0], parts[1], angle_wrap(lon, "deg", 360.0), lat)
+
+
+def vincenty(apart: f64, lat1: f64, lat2: f64) -> f64:
+    """The angle in radians between two positions at latitudes `lat1` and `lat2` whose
+    longitudes differ by `apart`, all in radians, by Vincenty's formula, which keeps its
+    accuracy at every distance, as AstroPy's `angular_separation`."""
+    across = cos(lat2) * sin(apart)
+    along = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(apart)
+    toward = sin(lat1) * sin(lat2) + cos(lat1) * cos(lat2) * cos(apart)
+    return atan2(hypot(across, along), toward)
+
+
+def bearing(apart: f64, lat1: f64, lat2: f64) -> f64:
+    """The direction in radians from the position at latitude `lat1` to the one at `lat2`,
+    `apart` further east in longitude, east of north, from 0 to 2π, as AstroPy's
+    `position_angle`."""
+    x = sin(lat2) * cos(lat1) - cos(lat2) * sin(lat1) * cos(apart)
+    y = sin(apart) * cos(lat2)
+    return wrap_longitude(atan2(y, x))
+
+
+def equinox_time(equinox1: f64, equinox2: f64) -> Time:
+    """The equinox `equinox1 + equinox2`, a two-part TT Julian date, as a `Time` in TT."""
+    time: Time | None = None
+    try:
+        time = Time(equinox1, equinox2, format="jd", scale="tt")
+    except ValueError as error:
+        assert False, error.message
+    assert time is not None
+    return time
+
+
+def moved_place(
+    lon: f64, lat: f64, pm_lon_coslat: f64, pm_lat: f64, distance_pc: f64,
+    radial_velocity_km_s: f64, start: Time, end: Time,
+) -> Raises[tuple[f64, f64, f64], ValueError]:
+    """The ICRS position `lon`, `lat` (degrees) moved from `start` to `end` by its proper
+    motion in mas/yr, and its radial velocity in km/s and distance in parsecs, each NaN for
+    none, as AstroPy's `apply_space_motion` moves it with ERFA's `pmsafe` between the two
+    times in TDB: `(lon, lat)` in radians and the new distance. Raises `ValueError` with
+    ERFA's message when `pmsafe` fails."""
+    distance = 0.0 if isnan(distance_pc) else distance_pc
+    has_velocity = not isnan(radial_velocity_km_s)
+    velocity = radial_velocity_km_s if has_velocity else 0.0
+    first = start.tdb
+    last = end.tdb
+    try:
+        return space_motion(lon, lat, pm_lon_coslat, pm_lat, distance, velocity, has_velocity,
+                            first.jd1, first.jd2, last.jd1, last.jd2)
+    except ErfaError as error:
+        raise ValueError(error.message)

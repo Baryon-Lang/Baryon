@@ -1,0 +1,166 @@
+"""AstroPy's `AltAz` frame for `SkyCoord` (roadmap 4.2.4.2): azimuth and altitude seen from a
+place on the Earth at one time, with refraction when the air's pressure is given, and the
+steps between it and ICRS that AstroPy 8's `icrs_to_observed` and `observed_to_icrs` take, so a
+result has AstroPy's bits.
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import AltAz, EarthLocation, SkyCoord
+    from astrobaryon.time import Time
+
+    paranal = EarthLocation.of_site("paranal")
+    frame = AltAz(obstime=Time("2025-03-01 03:00:00"), location=paranal)
+    sirius = SkyCoord(ra=101.287155 * u.deg, dec=-16.716116 * u.deg).transform_to(frame)
+    print(sirius.az.degree, sirius.alt.degree, sirius.secz)
+
+An `AltAz` frame gathers everything a transform needs when it is made: the time's TT, UT1 and
+TDB, the pole's position, the place's longitude, latitude and height, and ERFA's observation
+parameters, `apco`. A transform to or from it is then a few vector operations, and the frame is
+made once for many positions. UT1 − UTC and polar motion come from the default Earth
+orientation table, `earth_orientation_table()`, read when the frame is made.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError, earth_orientation_table
+from astrobaryon_frames import wrap_longitude
+from astrobaryon_frames_bodies import aticq_near, atciqz_near
+from astrobaryon_frames_dated import HALF_PI, Instant, Site, aticq, atciqz, instant
+from astrobaryon_frames_dated import observer_astrom, refraction, site_at
+from coordinates_earth import EarthLocation
+from erfa import Astrom, ErfaError, Vec3, atioq, atoiq, p2s, s2p
+from math import isnan, nan
+
+AU_TO_PC: Final = 4.84813681109536e-06  # AstroPy's factor from au to pc, `u.au.to(u.pc)`
+PC_TO_AU: Final = 206264.80624709636  # AstroPy's factor from pc to au, `u.pc.to(u.au)`
+
+
+def _spherical(p: Vec3) -> tuple[f64, f64, f64]:
+    """`p` as longitude and latitude in radians and length, the longitude wrapped into 0 to
+    2π, as AstroPy's `SphericalRepresentation` takes a vector."""
+    lon, lat, length = p2s(p)
+    return (wrap_longitude(lon), lat, length)
+
+
+def _observer_pc(astrom: Astrom) -> Vec3:
+    """The observer's barycentric position from `astrom`, converted from au to parsecs as
+    AstroPy converts one vector to the other's unit before adding or subtracting it."""
+    return Vec3(astrom.eb[0] * AU_TO_PC, astrom.eb[1] * AU_TO_PC, astrom.eb[2] * AU_TO_PC)
+
+
+class _Observed(Struct, Copy):
+    """What an `AltAz` frame computes when it is made, for `AltAz.__init__`."""
+
+    when: Instant  # the time in the scales the transforms need
+    place: Site  # the place, as AstroPy reads it back on WGS84
+    astrom: Astrom  # ERFA's observation parameters for the place and time
+
+
+def _observed(
+    obstime: Time, location: EarthLocation, pressure: f64, temperature: f64, humidity: f64,
+    wavelength: f64,
+) -> Raises[_Observed, OSError | ValueError | IERSRangeError]:
+    """The parts of an `AltAz` frame at `obstime` and `location` with the air's `pressure` in
+    hPa, `temperature` in °C, relative `humidity` and the `wavelength` in micrometres, from the
+    default Earth orientation table, as AstroPy's `erfa_astrom.apco` gathers them."""
+    table = earth_orientation_table()
+    utc = obstime.utc
+    dut1 = table.ut1_utc(utc.jd1, utc.jd2)
+    xp, yp = table.pm_xy(utc.jd1, utc.jd2)
+    refa, refb = refraction(pressure, temperature, humidity, wavelength)
+    try:
+        when = instant(utc.jd1, utc.jd2, dut1, xp, yp)
+        place = site_at(location.x.value, location.y.value, location.z.value)
+        return _Observed(when, place, observer_astrom(when, place, refa, refb))
+    except ErfaError as error:
+        raise ValueError(error.message)
+
+
+class AltAz(Struct, Copy):
+    """AstroPy's `AltAz` frame: azimuth, north through east, and altitude above the horizon,
+    seen from `location` at `obstime`. With a `pressure` above zero the altitude includes
+    refraction for the air's `temperature`, `relative_humidity` and the light's wavelength
+    `obswl`, as in AstroPy, where a pressure of zero, the default, leaves it out."""
+
+    obstime: Time  # the time of the observation
+    location: Site  # the observer's place, geocentric and geodetic
+    pressure_hpa: f64  # the air's pressure, hPa
+    temperature_c: f64  # the air's temperature, °C
+    relative_humidity: f64  # from 0 to 1
+    obswl_um: f64  # the wavelength of the light, micrometres
+    astrom: Astrom  # ERFA's observation parameters, made once with the frame
+
+    def __init__(
+        self,
+        obstime: Time,
+        location: EarthLocation,
+        pressure: Quantity[u.hPa] = 0.0 * u.hPa,
+        temperature: Quantity[u.deg_C] = 0.0 * u.deg_C,
+        relative_humidity: f64 = 0.0,
+        obswl: Quantity[u.micron] = 1.0 * u.micron,
+    ) -> Raises[None, OSError | ValueError | IERSRangeError]:
+        """The frame seen from `location` at `obstime`, with AstroPy's defaults for the air:
+        `AltAz(obstime=Time("2025-03-01 03:00:00"), location=site)`. A pressure in any unit of
+        pressure is converted to hPa and a wavelength to micrometres.
+
+        Raises `IERSRangeError` for a time outside the Earth orientation table, `OSError` and
+        `ValueError` when the table named in the settings file cannot be read, and
+        `ValueError` for a place ERFA cannot read back.
+        """
+        parts = _observed(obstime, location, pressure.value, temperature.value,
+                          relative_humidity, obswl.value)
+        self.obstime = obstime
+        self.location = parts.place
+        self.pressure_hpa = pressure.value
+        self.temperature_c = temperature.value
+        self.relative_humidity = relative_humidity
+        self.obswl_um = obswl.value
+        self.astrom = parts.astrom
+
+    @property
+    def name(self) -> str:
+        """AstroPy's name of the frame, `"altaz"`."""
+        return "altaz"
+
+
+def icrs_to_observed(
+    lon: f64, lat: f64, distance_pc: f64, frame: AltAz,
+) -> tuple[f64, f64, f64]:
+    """The ICRS position `lon`, `lat` (radians) at `distance_pc` parsecs, NaN for a direction
+    without distance, as azimuth and altitude in radians and the distance from the observer in
+    parsecs, as AstroPy's `icrs_to_observed`: a position with a distance is first seen from the
+    observer's barycentric place, the parallax, and light deflection takes the Sun to the
+    source; a direction keeps its distance NaN."""
+    astrom = frame.astrom
+    if isnan(distance_pc):
+        theta, phi = atciqz(lon, lat, astrom)
+        result = atioq(theta, phi, astrom)
+        return (wrap_longitude(result[0]), HALF_PI - result[1], nan)
+    position = s2p(lon, lat, distance_pc)
+    observer = _observer_pc(astrom)
+    seen = Vec3(position[0] - observer[0], position[1] - observer[1], position[2] - observer[2])
+    seen_lon, seen_lat, seen_distance = _spherical(seen)
+    theta, phi = atciqz_near(seen_lon, seen_lat, seen_distance * PC_TO_AU, astrom)
+    result = atioq(theta, phi, astrom)
+    return (wrap_longitude(result[0]), HALF_PI - result[1], seen_distance)
+
+
+def observed_to_icrs(
+    az: f64, alt: f64, distance_pc: f64, frame: AltAz,
+) -> tuple[f64, f64, f64]:
+    """The inverse of `icrs_to_observed`, AstroPy's `observed_to_icrs`: azimuth `az` and
+    altitude `alt` in radians at `distance_pc` from the observer, NaN for none, as the ICRS
+    longitude and latitude in radians and the barycentric distance in parsecs."""
+    astrom = frame.astrom
+    cirs_lon, cirs_lat = atoiq("A", az, HALF_PI - alt, astrom)
+    if isnan(distance_pc):
+        lon, lat = aticq(cirs_lon, cirs_lat, astrom)
+        return (wrap_longitude(lon), lat, nan)
+    lon, lat = aticq_near(cirs_lon, cirs_lat, distance_pc * PC_TO_AU, astrom)
+    position = s2p(wrap_longitude(lon), lat, distance_pc)
+    observer = _observer_pc(astrom)
+    barycentric = Vec3(position[0] + observer[0], position[1] + observer[1],
+                       position[2] + observer[2])
+    return _spherical(barycentric)

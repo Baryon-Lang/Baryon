@@ -11,62 +11,25 @@ the engine in `astrobaryon_frames`.
     vega = SkyCoord("18h36m56.33635s", "+38d47m01.2802s")
     print(m31.separation(vega).degree)
 
-A coordinate holds its longitude and latitude in degrees when it is made, as AstroPy's
-`SkyCoord` does, and a transform's result in radians, as AstroPy's does, so a chain of
-transforms rounds where AstroPy's rounds. A distance is held in parsecs, where AstroPy keeps
-the unit it was given, so a position with a distance in another unit can differ from AstroPy's
-in its last bits. One coordinate at a time; arrays of positions wait for the rule `Time`
-follows (decision 0084), and the engine's `_many` functions transform them in parallel
-meanwhile.
+A coordinate holds its angles in degrees when made and in radians after a transform, as
+AstroPy's does, so a chain of transforms rounds where AstroPy's rounds; its distance is held in
+parsecs. One coordinate at a time: arrays wait for decision 0084's rule, and the engine's
+`_many` functions transform many positions meanwhile.
 """
 
 from astrobaryon import units as u
 from astrobaryon.time import Time
-from astrobaryon_frames import (
-    J2000_TT1, J2000_TT2, rotate, rotate_with_distance, space_motion, wrap_longitude,
-)
+from astrobaryon_frames import rotate, rotate_with_distance
 from coordinates_angle import Angle, Latitude, Longitude
-from coordinates_angles import angle_to, angle_wrap, latitude_check
+from coordinates_angles import angle_to
 from coordinates_frames import (
-    BarycentricMeanEcliptic, ECLIPTIC_FRAME, FK5, FK5_FRAME, GALACTIC_FRAME, Galactic, ICRS,
-    ICRS_FRAME, equinox_parts, frame_code, frame_name, frame_path,
+    ALTAZ_FRAME, BarycentricMeanEcliptic, ECLIPTIC_FRAME, FK5, FK5_FRAME, GALACTIC_FRAME,
+    Galactic, ICRS, ICRS_FRAME, frame_code, frame_name, frame_path,
 )
-from erfa import ErfaError
-from math import atan2, cos, hypot, isnan, nan, sin
-
-def _unit_name(code: int) -> str:
-    """The engine's name of the angle unit numbered `code`: 0 degrees, 2 radians."""
-    if code == 0:
-        return "deg"
-    return "rad"
-
-
-def _no_attribute(name: str) -> str:
-    """AstroPy's message for an attribute the coordinate's frame does not have."""
-    return f"'SkyCoord' object has no attribute '{name}'"
-
-
-class _Place(Struct, Copy):
-    """Where a new coordinate is: its frame, the frame's equinox, and its position, the
-    longitude wrapped into 0 to 360°, as AstroPy's `SkyCoord` wraps it."""
-
-    frame_code: int  # the frame
-    equinox1: f64  # the equinox, a two-part TT Julian date
-    equinox2: f64
-    lon: f64  # the longitude, wrapped, in degrees
-    lat: f64  # the latitude, in degrees
-
-
-def _place(frame: str, equinox: str | None, lon: f64, lat: f64) -> Raises[_Place, ValueError]:
-    """The place of a new coordinate in the frame AstroPy calls `frame` at `equinox`, J2000
-    when `None`. Raises `ValueError` for an unknown frame or equinox and a latitude past
-    ±90°."""
-    code = frame_code(frame)
-    parts = (J2000_TT1, J2000_TT2)
-    if equinox is not None:
-        parts = equinox_parts(equinox)
-    latitude_check(lat, "deg")
-    return _Place(code, parts[0], parts[1], angle_wrap(lon, "deg", 360.0), lat)
+from coordinates_observed import AltAz, icrs_to_observed, observed_to_icrs
+from coordinates_sky_parts import angle_given, bearing, equinox_time, motion_given, moved_place
+from coordinates_sky_parts import new_place, no_attribute, unit_name, vincenty
+from math import isnan, nan, sin
 
 
 class SkyCoord(Struct, Copy):
@@ -87,6 +50,7 @@ class SkyCoord(Struct, Copy):
     pm_lat: f64  # mas/yr, NaN for none
     radial_velocity_km_s: f64  # km/s, NaN for none
     obstime: Time | None  # when the position was observed, AstroPy's `obstime`
+    observer: AltAz | None  # the `AltAz` frame's time, place and air, once in that frame
     moved: bool  # whether the coordinate came from a transform, which drops the velocity
 
     def __init__(
@@ -118,31 +82,15 @@ class SkyCoord(Struct, Copy):
         latitude past ±90° and a proper motion given in one coordinate only, with AstroPy's
         messages where it has them.
         """
-        first = ra
-        second = dec
-        if l is not None:
-            first = l
-        if lon is not None:
-            first = lon
-        if b is not None:
-            second = b
-        if lat is not None:
-            second = lat
-        if first is None or second is None:
+        first = angle_given(ra, l, lon)
+        second = angle_given(dec, b, lat)
+        if isnan(first) or isnan(second):
             raise ValueError("SkyCoord needs both a longitude and a latitude")
-        moving = pm_ra_cosdec
-        rising = pm_dec
-        if pm_l_cosb is not None:
-            moving = pm_l_cosb
-        if pm_lon_coslat is not None:
-            moving = pm_lon_coslat
-        if pm_b is not None:
-            rising = pm_b
-        if pm_lat is not None:
-            rising = pm_lat
-        if (moving is None) != (rising is None):
+        moving = motion_given(pm_ra_cosdec, pm_l_cosb, pm_lon_coslat)
+        rising = motion_given(pm_dec, pm_b, pm_lat)
+        if isnan(moving) != isnan(rising):
             raise ValueError("A proper motion needs both of its components")
-        where = _place(frame, equinox, first.value, second.value)
+        where = new_place(frame, equinox, first, second)
         self.frame_code = where.frame_code
         self.equinox1 = where.equinox1
         self.equinox2 = where.equinox2
@@ -151,10 +99,11 @@ class SkyCoord(Struct, Copy):
         self.lat_value = where.lat
         self.moved = False
         self.distance_pc = nan if distance is None else distance.value
-        self.pm_lon_coslat = nan if moving is None else moving.value
-        self.pm_lat = nan if rising is None else rising.value
+        self.pm_lon_coslat = moving
+        self.pm_lat = rising
         self.radial_velocity_km_s = nan if radial_velocity is None else radial_velocity.value
         self.obstime = obstime
+        self.observer = None
 
     def __init__(
         self,
@@ -168,7 +117,7 @@ class SkyCoord(Struct, Copy):
         """The position at the `Angle`s `lon` and `lat` in `frame`, held in degrees as AstroPy
         holds them, as `SkyCoord(Angle("0h42m44.3s"), Angle("41d16m09s"))`. Raises `ValueError`
         as the keyword form does."""
-        where = _place(frame, equinox, lon.degree, lat.degree)
+        where = new_place(frame, equinox, lon.degree, lat.degree)
         self.frame_code = where.frame_code
         self.equinox1 = where.equinox1
         self.equinox2 = where.equinox2
@@ -181,6 +130,7 @@ class SkyCoord(Struct, Copy):
         self.pm_lat = nan
         self.radial_velocity_km_s = nan
         self.obstime = obstime
+        self.observer = None
 
     def __init__(
         self,
@@ -196,7 +146,7 @@ class SkyCoord(Struct, Copy):
         `Angle` refuses, and as the keyword form does."""
         first = Angle(lon)
         second = Angle(lat)
-        where = _place(frame, equinox, first.degree, second.degree)
+        where = new_place(frame, equinox, first.degree, second.degree)
         self.frame_code = where.frame_code
         self.equinox1 = where.equinox1
         self.equinox2 = where.equinox2
@@ -209,6 +159,7 @@ class SkyCoord(Struct, Copy):
         self.pm_lat = nan
         self.radial_velocity_km_s = nan
         self.obstime = obstime
+        self.observer = None
 
     # The frame and its attributes.
 
@@ -221,39 +172,38 @@ class SkyCoord(Struct, Copy):
     @property
     def equinox(self) -> Time:
         """The coordinate's equinox, a `Time` in TT, J2000 unless it was given one."""
-        time: Time | None = None
-        try:
-            time = Time(self.equinox1, self.equinox2, format="jd", scale="tt")
-        except ValueError as error:
-            assert False, error.message
-        assert time is not None
-        return time
+        return equinox_time(self.equinox1, self.equinox2)
 
     # The position, by the names AstroPy gives it in each frame.
 
     def _lon_degrees(self) -> f64:
         """The longitude in degrees."""
-        return angle_to(self.lon_value, _unit_name(self.unit_code), "deg")
+        return angle_to(self.lon_value, unit_name(self.unit_code), "deg")
 
     def _lat_degrees(self) -> f64:
         """The latitude in degrees."""
-        return angle_to(self.lat_value, _unit_name(self.unit_code), "deg")
+        return angle_to(self.lat_value, unit_name(self.unit_code), "deg")
+
+    def _radians(self) -> tuple[f64, f64]:
+        """The longitude and latitude in radians."""
+        unit = unit_name(self.unit_code)
+        return (angle_to(self.lon_value, unit, "rad"), angle_to(self.lat_value, unit, "rad"))
 
     def _longitude(self, name: str, frames: list[int]) -> Longitude:
         """The longitude as a `Longitude`, by `name`, which only `frames` have."""
-        assert self.frame_code in frames, _no_attribute(name)
+        assert self.frame_code in frames, no_attribute(name)
         try:
-            return Longitude(self.lon_value, _unit_name(self.unit_code))
+            return Longitude(self.lon_value, unit_name(self.unit_code))
         except ValueError as error:
             assert False, error.message
         return Longitude(nan * u.deg)
 
     def _latitude(self, name: str, frames: list[int]) -> Latitude:
         """The latitude as a `Latitude`, by `name`, which only `frames` have."""
-        assert self.frame_code in frames, _no_attribute(name)
+        assert self.frame_code in frames, no_attribute(name)
         latitude: Latitude | None = None
         try:
-            latitude = Latitude(self.lat_value, _unit_name(self.unit_code))
+            latitude = Latitude(self.lat_value, unit_name(self.unit_code))
         except ValueError as error:
             assert False, error.message
         assert latitude is not None
@@ -290,6 +240,24 @@ class SkyCoord(Struct, Copy):
         return self._latitude("lat", [ECLIPTIC_FRAME])
 
     @property
+    def az(self) -> Longitude:
+        """The azimuth, north through east, in `AltAz`."""
+        return self._longitude("az", [ALTAZ_FRAME])
+
+    @property
+    def alt(self) -> Latitude:
+        """The altitude above the horizon, in `AltAz`."""
+        return self._latitude("alt", [ALTAZ_FRAME])
+
+    @property
+    def secz(self) -> f64:
+        """The secant of the zenith angle, the airmass of a flat atmosphere, AstroPy's
+        `secz`, in `AltAz`: 1 at the zenith, growing toward the horizon, negative below it.
+        The altitude goes through degrees first, as AstroPy reads it."""
+        assert self.frame_code == ALTAZ_FRAME, no_attribute("secz")
+        return 1.0 / sin(angle_to(self._lat_degrees(), "deg", "rad"))
+
+    @property
     def distance(self) -> Quantity[u.pc]:
         """The distance, NaN parsecs when the coordinate has none."""
         return self.distance_pc * u.pc
@@ -302,7 +270,7 @@ class SkyCoord(Struct, Copy):
     def _motion(self, name: str, frames: list[int], value: f64) -> Quantity[u.mas / u.yr]:
         """A proper motion component by `name`, which only `frames` have, NaN when the
         coordinate has none. A transform's result has none: its velocity is not carried yet."""
-        assert self.frame_code in frames, _no_attribute(name)
+        assert self.frame_code in frames, no_attribute(name)
         assert not self.moved, "proper motions are not transformed between frames yet"
         return value * (u.mas / u.yr)
 
@@ -336,7 +304,10 @@ class SkyCoord(Struct, Copy):
 
     def _to(self, code: int, equinox1: f64, equinox2: f64) -> SkyCoord:
         """The coordinate in the frame numbered `code` at `equinox1 + equinox2`, through the
-        rotations AstroPy takes, with the distance carried as AstroPy carries it."""
+        rotations AstroPy takes, with the distance carried as AstroPy carries it. An `AltAz`
+        coordinate first goes to ICRS."""
+        if self.frame_code == ALTAZ_FRAME:
+            return self._from_observed()._to(code, equinox1, equinox2)
         path = frame_path(self.frame_code, self.equinox1, self.equinox2, code, equinox1,
                           equinox2)
         out = self
@@ -345,8 +316,7 @@ class SkyCoord(Struct, Copy):
         out.equinox2 = equinox2
         if len(path) == 0:
             return out
-        lon = angle_to(self.lon_value, _unit_name(self.unit_code), "rad")
-        lat = angle_to(self.lat_value, _unit_name(self.unit_code), "rad")
+        lon, lat = self._radians()
         has_motion = not isnan(self.pm_lon_coslat)
         if self.has_distance:
             lon, lat, length = rotate_with_distance(path, lon, lat, self.distance_pc, has_motion)
@@ -359,6 +329,52 @@ class SkyCoord(Struct, Copy):
         out.unit_code = 2
         out.moved = has_motion or not isnan(self.radial_velocity_km_s) or self.moved
         return out
+
+    def _from_observed(self) -> SkyCoord:
+        """This `AltAz` coordinate in ICRS, as AstroPy's `observed_to_icrs` gives it."""
+        frame = self.observer
+        assert frame is not None, "an AltAz coordinate keeps its frame"
+        lon, lat = self._radians()
+        lon, lat, distance = observed_to_icrs(lon, lat, self.distance_pc, frame)
+        out = self
+        out.frame_code = ICRS_FRAME
+        out.lon_value = lon
+        out.lat_value = lat
+        out.unit_code = 2
+        out.distance_pc = distance
+        return out
+
+    def _observed(self, frame: AltAz) -> SkyCoord:
+        """The coordinate in the `AltAz` frame `frame`, through ICRS, as AstroPy's
+        `icrs_to_observed` gives it; an `AltAz` coordinate goes through ICRS too, as AstroPy
+        merges the two."""
+        there = self._to(ICRS_FRAME, self.equinox1, self.equinox2)
+        # AstroPy reads a direction in the frame's units, degrees, then in radians, and a
+        # position with a distance as the vector it holds.
+        lon = angle_to(there._lon_degrees(), "deg", "rad")
+        lat = angle_to(there._lat_degrees(), "deg", "rad")
+        if there.has_distance:
+            lon, lat = there._radians()
+        az, alt, distance = icrs_to_observed(lon, lat, there.distance_pc, frame)
+        out = there
+        out.frame_code = ALTAZ_FRAME
+        out.lon_value = az
+        out.lat_value = alt
+        out.unit_code = 2
+        out.distance_pc = distance
+        out.obstime = frame.obstime
+        out.observer = frame
+        out.moved = there.moved or not isnan(self.pm_lon_coslat)
+        out.moved = out.moved or not isnan(self.radial_velocity_km_s)
+        return out
+
+    def _in_frame_of(self, other: SkyCoord) -> SkyCoord:
+        """The coordinate in `other`'s frame with `other`'s attributes, as AstroPy brings one
+        coordinate beside another before comparing them."""
+        frame = other.observer
+        if other.frame_code == ALTAZ_FRAME and frame is not None:
+            return self._observed(frame)
+        return self._to(other.frame_code, other.equinox1, other.equinox2)
 
     def _as(self, code: int) -> SkyCoord:
         """The coordinate in the frame numbered `code` at its own equinox, as AstroPy takes a
@@ -393,6 +409,11 @@ class SkyCoord(Struct, Copy):
             return self._to(ECLIPTIC_FRAME, frame.equinox1, frame.equinox2)
         return self._as(ECLIPTIC_FRAME)
 
+    def transform_to(self, frame: AltAz) -> SkyCoord:
+        """The coordinate as azimuth and altitude in `frame`, its time and place:
+        `transform_to(AltAz(obstime=t, location=site))`."""
+        return self._observed(frame)
+
     @property
     def icrs(self) -> SkyCoord:
         """The coordinate in ICRS, `coordinate.transform_to("icrs")`."""
@@ -421,31 +442,23 @@ class SkyCoord(Struct, Copy):
         radians, `other` first brought into this coordinate's frame, as AstroPy's
         `angular_separation` and `position_angle` take them: the longitudes subtracted in the
         unit of `other`'s, then converted."""
-        there = other._to(self.frame_code, self.equinox1, self.equinox2)
-        unit = _unit_name(there.unit_code)
-        mine = angle_to(self.lon_value, _unit_name(self.unit_code), unit)
+        there = other._in_frame_of(self)
+        unit = unit_name(there.unit_code)
+        mine = angle_to(self.lon_value, unit_name(self.unit_code), unit)
         apart = angle_to(there.lon_value - mine, unit, "rad")
-        lat1 = angle_to(self.lat_value, _unit_name(self.unit_code), "rad")
-        lat2 = angle_to(there.lat_value, _unit_name(there.unit_code), "rad")
-        return (apart, lat1, lat2)
+        return (apart, self._radians()[1], there._radians()[1])
 
     def separation(self, other: SkyCoord) -> Angle:
         """The angle between this position and `other`, AstroPy's `separation`, by Vincenty's
         formula, in degrees, `other` first brought into this coordinate's frame."""
         apart, lat1, lat2 = self._sides(other)
-        across = cos(lat2) * sin(apart)
-        along = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(apart)
-        toward = sin(lat1) * sin(lat2) + cos(lat1) * cos(lat2) * cos(apart)
-        radians = atan2(hypot(across, along), toward)
-        return Angle(angle_to(radians, "rad", "deg") * u.deg)
+        return Angle(angle_to(vincenty(apart, lat1, lat2), "rad", "deg") * u.deg)
 
     def position_angle(self, other: SkyCoord) -> Angle:
         """The direction to `other`, east of north, from 0 to 360°, in radians, AstroPy's
         `position_angle`, `other` first brought into this coordinate's frame."""
         apart, lat1, lat2 = self._sides(other)
-        x = sin(lat2) * cos(lat1) - cos(lat2) * sin(lat1) * cos(apart)
-        y = sin(apart) * cos(lat2)
-        return Angle(wrap_longitude(atan2(y, x)) * u.rad)
+        return Angle(bearing(apart, lat1, lat2) * u.rad)
 
     # Space motion.
 
@@ -467,18 +480,9 @@ class SkyCoord(Struct, Copy):
             raise ValueError("SkyCoord requires velocity data to evolve the position.")
         if self.frame_code != ICRS_FRAME:
             raise ValueError("apply_space_motion is built for ICRS coordinates only")
-        start = when.tdb
-        end = new_obstime.tdb
-        distance = 0.0 if isnan(self.distance_pc) else self.distance_pc
-        has_velocity = not isnan(self.radial_velocity_km_s)
-        velocity = self.radial_velocity_km_s if has_velocity else 0.0
-        moved = (0.0, 0.0, 0.0)
-        try:
-            moved = space_motion(self._lon_degrees(), self._lat_degrees(), self.pm_lon_coslat,
-                                 self.pm_lat, distance, velocity, has_velocity, start.jd1,
-                                 start.jd2, end.jd1, end.jd2)
-        except ErfaError as error:
-            raise ValueError(error.message)
+        moved = moved_place(self._lon_degrees(), self._lat_degrees(), self.pm_lon_coslat,
+                            self.pm_lat, self.distance_pc, self.radial_velocity_km_s, when,
+                            new_obstime)
         out = self
         out.lon_value = moved[0]
         out.lat_value = moved[1]
