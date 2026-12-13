@@ -1,6 +1,6 @@
 # 0068. A struct may define `__init__`, which builds it from other arguments
 
-Status: Accepted, amended 2026-12-09
+Status: Accepted, amended 2026-12-09 and by [decision 0087](0087-methods-for-one-receiver-type.md)
 Date: 2026-11-26
 Roadmap: 1.7.17
 
@@ -45,7 +45,9 @@ struct. The same rule decides `KDTree(points)` in row 3.22.
    the amendment below.*
 5. **It is called only by the class.** `p.__init__(...)` is an error.
 6. **Generic structs** take their type arguments from `__init__`'s arguments, as a generic
-   function's call does, or as written, `Box[f64](...)`.
+   function's call does, or as written, `Box[f64](...)`. *Amended by
+   [decision 0087](0087-methods-for-one-receiver-type.md): an `__init__` may write its receiver,
+   `self: Box[f64]`, which then decides them.*
 7. **`Copy` structs and embedded structs** work the same. An embedded struct
    ([decision 0031](0031-traits-are-protocols.md)) is one field, set as a whole.
 

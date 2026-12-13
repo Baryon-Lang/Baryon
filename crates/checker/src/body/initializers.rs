@@ -17,10 +17,11 @@
 
 use super::Body;
 use super::calls::Arguments;
+use super::relations;
 use crate::outline::{Base, Kind, outline};
 use database::{Definition, File};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Declaration, Item, Nominal, Type};
+use types::{Declaration, Item, Nominal, Type, TypeKind};
 
 /// What checking an `__init__` body needs to know about the struct it builds.
 pub(super) struct Initializer<'db> {
@@ -59,8 +60,12 @@ impl<'db> Body<'db> {
             .into_iter()
             .flat_map(|parameters| self.tree.children(parameters))
             .find(|&parameter| self.tree.kind(parameter) == SyntaxKind::Parameter)
-            // A first parameter with a type is not `self`, which the declaration reports.
-            .filter(|&parameter| self.tree.child(parameter, Role::Annotation).is_none())
+            // A first parameter with a type other than its struct's is not `self`, which the
+            // declaration reports.
+            .filter(|&parameter| {
+                self.tree.child(parameter, Role::Annotation).is_none()
+                    || self.written_receiver().is_some()
+            })
             .and_then(|parameter| self.tree.child(parameter, Role::Name));
         let Some(receiver) = receiver else {
             return;
@@ -83,7 +88,7 @@ impl<'db> Body<'db> {
         let fields: Vec<(String, NodeId, Type<'db>)> = fields
             .iter()
             .zip(declared)
-            .map(|(field, node)| (field.name.clone(), node, field.ty))
+            .map(|(field, node)| (field.name.clone(), node, self.received(class, field.ty)))
             .collect();
         // Each field is a variable of its own while the body runs, which lowering reads.
         for &(_, declared, ty) in &fields {
@@ -97,6 +102,40 @@ impl<'db> Body<'db> {
             fields,
             reported: std::collections::BTreeSet::new(),
         });
+    }
+
+    /// The struct this `__init__` builds when it writes its receiver, `self: Box[f64]`
+    /// (decision 0087), with every type argument written.
+    fn written_receiver(&self) -> Option<Nominal<'db>> {
+        let built = match self.signature.returns.kind(self.db) {
+            TypeKind::Fallible { value, .. } => *value,
+            _ => self.signature.returns,
+        };
+        match built.kind(self.db) {
+            TypeKind::Struct(nominal)
+                if !nominal.arguments.is_empty() && !relations::is_open(self.db, built) =>
+            {
+                Some(nominal.clone())
+            }
+            _ => None,
+        }
+    }
+
+    /// The type `ty` of a field of the class `class` inside this `__init__`: with the type
+    /// arguments its receiver writes in place, `f64` for a field `v: V` of `Box[V]` when
+    /// `self: Box[f64]`.
+    fn received(&self, class: NodeId, ty: Type<'db>) -> Type<'db> {
+        let Some(nominal) = self.written_receiver() else {
+            return ty;
+        };
+        let parameters = match outline(self.db, self.lowerer.file)
+            .get(class)
+            .map(|e| &e.kind)
+        {
+            Some(Kind::Class(class)) => class.type_parameters.clone(),
+            _ => return ty,
+        };
+        relations::substitute(self.db, ty, nominal.file, &parameters, &nominal.arguments)
     }
 
     /// The field of `self` that `node` names inside `__init__`, `self.offset`: its name,

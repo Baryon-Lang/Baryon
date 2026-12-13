@@ -20,6 +20,7 @@ use super::calls::Arguments;
 use super::relations;
 use crate::embed::{self, Own};
 use crate::outline::{Kind, outline};
+use crate::receivers;
 use database::File;
 use syntax::NodeId;
 use types::{Callee, Declaration, Item, Key, Nominal, Parameter, Signature, Type, TypeKind};
@@ -39,6 +40,19 @@ impl<'db> Body<'db> {
         let Declaration::Function(signature) = &self.db.declaration(initializer).declaration else {
             return self.untyped(arguments);
         };
+        // `self: Box[f64]` decides the struct's type arguments (decision 0087).
+        if let Some(written) = receivers::receiver_arguments(self.db, initializer) {
+            let built = Type::new(
+                self.db,
+                TypeKind::Struct(Nominal {
+                    file,
+                    name,
+                    arguments: written.to_vec(),
+                }),
+            );
+            let class = (file, name);
+            return self.written_initialized(node, (callee, built), class, initializer, arguments);
+        }
         let parameters = self.class_type_parameters(file, name);
         let class: Vec<Type<'db>> = parameters
             .iter()
@@ -124,9 +138,20 @@ impl<'db> Body<'db> {
                 ..parameter.clone()
             })
             .collect();
+        // An `__init__` that raises keeps its errors (the 0068 amendment).
+        let returns = match signature.returns.kind(self.db) {
+            TypeKind::Fallible { errors, .. } => Type::new(
+                self.db,
+                TypeKind::Fallible {
+                    value: built,
+                    errors: errors.clone(),
+                },
+            ),
+            _ => built,
+        };
         let signature = Signature {
             parameters,
-            returns: built,
+            returns,
             ..signature.clone()
         };
         let method = Callee::Method(initializer);

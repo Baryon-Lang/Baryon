@@ -149,3 +149,60 @@ def main():
 ";
     prints("overloads-wide-literal", program, "f64 u8 f64\n").unwrap();
 }
+
+/// `__init__`, methods and properties for one receiver type (decision 0087, roadmap 1.7.33):
+/// the `__init__` a call's arguments pick decides the struct's type argument, so text builds a
+/// `Moment[f64]` and a list of text a `Moment[list[f64]]`; each reads its own `iso` and
+/// `shifted`, a method for every receiver runs on both, and a raising `__init__` written for
+/// one type raises through the call.
+#[test]
+fn methods_for_one_receiver_type_run_by_the_value_type() {
+    let program = "\
+class BadMoment(Exception):
+    pass
+
+
+class Moment[V](Struct):
+    jd: V
+
+    def __init__(self: Moment[f64], text: str) -> Raises[None, BadMoment]:
+        if text != \"J2000\":
+            raise BadMoment()
+        self.jd = 2451545.0
+
+    def __init__(self: Moment[list[f64]], texts: list[str]):
+        self.jd = [2451545.0 + float(len(text)) for text in texts]
+
+    @property
+    def iso(self: Moment[f64]) -> str:
+        return f\"one {self.jd}\"
+
+    @property
+    def iso(self: Moment[list[f64]]) -> list[str]:
+        return [f\"many {jd}\" for jd in self.jd]
+
+    def shifted(self: Moment[f64], days: f64) -> f64:
+        return self.jd + days
+
+    def shifted(self: Moment[list[f64]], days: f64) -> list[f64]:
+        return [jd + days for jd in self.jd]
+
+    def label(self) -> str:
+        return \"moment\"
+
+
+def main():
+    try:
+        one = Moment(\"J2000\")
+        many = Moment([\"a\", \"bb\"])
+        print(one.iso, many.iso)
+        print(one.shifted(1.0), many.shifted(0.5))
+        print(one.label(), many.label())
+        Moment(\"later\")
+    except BadMoment:
+        print(\"bad moment\")
+";
+    let expected = "one 2451545.0 ['many 2451546.0', 'many 2451547.0']\n\
+                    2451546.0 [2451546.5, 2451547.5]\nmoment moment\nbad moment\n";
+    prints("overloads-receivers", program, expected).unwrap();
+}
