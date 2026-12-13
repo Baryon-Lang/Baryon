@@ -194,9 +194,9 @@ takes about 150 ms, so a frame made in a loop should be given the table. A trans
 frame already made is about 0.5 µs, where AstroPy 8.0.2 takes about 1.5 ms for one position,
 measured on a 2.1 GHz Xeon in a release build.
 
-A transform between the fixed frames is one to three 3×3 rotations, AstroPy's steps, and one conversion each way between
-angles and a vector; FK5 at an equinox other than J2000, and the ecliptic, first compute the
-precession matrix, which costs more than the rotations. A `SkyCoord` is one position, a copy
+A transform between the fixed frames is one to three 3×3 rotations, AstroPy's steps, and one
+conversion each way between angles and a vector; FK5 at an equinox other than J2000, and the
+ecliptic, first compute the precession matrix, which costs more than the rotations. A `SkyCoord` is one position, a copy
 type that allocates nothing. Many positions go through the engine's `_many` functions in
 `astrobaryon_frames`, in parallel, until `SkyCoord` holds arrays.
 
