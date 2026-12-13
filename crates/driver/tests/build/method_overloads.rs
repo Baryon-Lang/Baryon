@@ -126,3 +126,26 @@ fn overloaded_methods_pick_by_argument_type() {
 fn a_trait_call_runs_the_definition_with_its_signature() {
     prints("overloads-trait", TRAIT, "6.0\n3.0 0.0\n").unwrap();
 }
+
+/// An integer literal too large for one overload's integer type goes to the next that holds
+/// it: `put(300)` beside `put(k: u8)` and `put(k: f64)` runs the `f64` one, and `put(3)` the
+/// `u8` one (roadmap 1.9.452).
+#[test]
+fn a_literal_too_large_for_an_overload_takes_the_next() {
+    let program = "\
+class C(Struct):
+    x: f64
+
+    def put(self, k: u8) -> str:
+        return \"u8\"
+
+    def put(self, k: f64) -> str:
+        return \"f64\"
+
+
+def main():
+    c = C(1.0)
+    print(c.put(300), c.put(3), c.put(-1))
+";
+    prints("overloads-wide-literal", program, "f64 u8 f64\n").unwrap();
+}

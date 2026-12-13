@@ -41,6 +41,10 @@ combined with `*`, `/` and `**`.
 A quantity keeps the unit it was given, as in AstroPy: `8.2 * u.kpc` stores `8.2`, not a number
 of metres, so `.value` and `print` show what the program wrote.
 
+A quantity is copied or moved as its number is: a scalar quantity is a copy type, so it may be
+a field of a `Copy` struct or the type argument of a `[T: Copy]` function, and an array
+quantity moves as its array does.
+
 ## What units allow
 
 | Operation | Rule |
@@ -65,6 +69,13 @@ Where the program names a unit in a type, a quantity of the same kind is convert
 - a return type: `return distance / speed` converts to `Myr`;
 - a struct's field: `Star(8.2 * u.kpc)` with `distance: Quantity[u.pc]` stores `8200.0`;
 - an annotation: `span: Quantity[u.m] = 3.0 * u.km` stores `3000.0`.
+- a parameter of a method, `__init__` or operator method defined more than once: a quantity in
+  another unit of the kind fits a definition, after one in exactly its unit, and is converted
+  once that definition is chosen, so `trip += 500.0 * u.m` runs `__iadd__(self, d:
+  Quantity[u.km])`.
+
+`.to(...)` given where another unit is named converts once from where it started: `a +=
+a.to(u.km)` on an array in metres adds `a` to itself.
 
 Each conversion is one multiply by a constant the compiler computes. For an array it is one
 pass over the array, folded into the loop that uses the result where there is one. AstroPy's
@@ -127,9 +138,12 @@ Each of these is a compile error that says so, never a number without its unit
   functions, such as `math.sqrt` of an area or `math.sin` of an angle;
 - AstroPy's `decompose`, `si` and `cgs`;
 - an array quantity borrowed from the caller, returned where another unit is named: write
-  `return x.to(unit)`.
+  `return x.to(unit)`;
+- a quantity of `f32` numbers, `Quantity[f32, u.km]`: `f32(1.5) * u.km` is "`*` cannot mix
+  `f32` and `f64`".
 
-A list of quantities prints its numbers without their unit.
+A list or a tuple of quantities prints its numbers without their unit, and so does a quantity
+printed through a type parameter, as `print(x)` with `x: T` in a generic function.
 
 Units for values read from files, whose unit is known only when the program runs, are
 roadmap 4.2.3.

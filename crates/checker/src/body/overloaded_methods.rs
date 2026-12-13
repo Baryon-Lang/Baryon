@@ -151,7 +151,13 @@ impl<'db> Body<'db> {
                 .takes_generic(parameter, argument.ty)
                 .then_some(GENERIC);
         }
-        let mut rank = self.rank(parameter, None, argument)?;
+        let mut rank = match self.rank(parameter, None, argument) {
+            Some(rank) => rank,
+            // A quantity in another unit of the parameter's kind fits, converted as a plain
+            // call converts it (decision 0078 point 4, roadmap 1.9.452).
+            None if self.converts_to(parameter, argument.ty) => 2,
+            None => return None,
+        };
         // An argument of exactly the parameter's type comes before one the parameter only
         // holds, as a union or an optional holds it (decision 0086 point 2); number types keep
         // the literal ladder's ranks.
@@ -166,6 +172,17 @@ impl<'db> Body<'db> {
             _ => false,
         };
         Some(if written_open { GENERIC } else { rank })
+    }
+
+    /// Whether `found` is a quantity that a place of the quantity type `parameter` takes by
+    /// converting it: the same number type, in another unit of the same kind.
+    pub(super) fn converts_to(&self, parameter: Type<'db>, found: Type<'db>) -> bool {
+        match (self.quantity_parts(parameter), self.quantity_parts(found)) {
+            (Some((value, target)), Some((found_value, unit))) => {
+                value == found_value && unit != target && unit.conversion_factor(&target).is_ok()
+            }
+            _ => false,
+        }
     }
 
     /// Whether `argument` can be given for the parameter type `parameter`, which names a type

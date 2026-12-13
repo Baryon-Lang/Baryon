@@ -466,7 +466,9 @@ pub(crate) fn finish<'db>(lowerer: Lowerer<'db>, declaration: Declaration<'db>) 
 pub(crate) fn field_copies<'db>(db: &'db dyn types::TypeDb, ty: Type<'db>) -> bool {
     match ty.kind(db) {
         TypeKind::Tuple(items) => items.iter().all(|&item| field_copies(db, item)),
-        &TypeKind::Optional(value) => field_copies(db, value),
+        // A quantity is its number, so a scalar quantity copies as the number does (roadmap
+        // 1.9.452).
+        &TypeKind::Optional(value) | &TypeKind::Quantity { value, .. } => field_copies(db, value),
         TypeKind::None => true,
         _ => crate::forms::is_copy(db, ty),
     }

@@ -1,0 +1,71 @@
+"""Quantities converted where a definition is chosen, or converted twice (roadmap 1.9.452).
+
+The expected text follows NumPy's rule for overlapping slices: the right side is read whole
+before the left is written, as `AstroPy`'s `.to(...)` makes a new array first.
+"""
+
+import units as u
+
+
+class Trip(Struct):
+    done: Quantity[u.km]
+
+    def __iadd__(self: InOut[Self], d: Quantity[u.km]):
+        self.done = self.done + d
+
+    def __add__(self, d: Quantity[u.km]) -> Quantity[u.km]:
+        return self.done + d
+
+
+class Leg(Struct):
+    text: str
+
+    def __init__(self, d: Quantity[u.km]):
+        self.text = f"{d}"
+
+    def __init__(self, t: Quantity[u.h]):
+        self.text = f"{t}"
+
+
+class Pair(Struct, Copy):
+    near: Quantity[u.km]
+    far: f64
+
+
+class Track(Struct):
+    xs: Quantity[Array[f64, 1], u.m]
+    ys: Quantity[Array[f64, 1], u.km]
+
+
+def twice[T: Copy](x: T) -> T:
+    y = x
+    return y
+
+
+def main():
+    trip = Trip(1.0 * u.km)
+    trip += 500.0 * u.m
+    print(trip.done, trip + 250.0 * u.m)
+    print(Leg(500.0 * u.m).text, Leg(30.0 * u.s).text, Leg(2.0 * u.km).text)
+    a = Array([1.0, 2.0, 3.0, 4.0]) * u.m
+    a[1:] += a[:-1].to(u.km)
+    print(a)
+    a += a.to(u.km)
+    print(a)
+    a -= a[::-1].to(u.km)
+    print(a)
+    a[:] = a[::-1].to(u.km) * 2.0
+    print(a)
+    grid = Array([[1.0, 2.0], [3.0, 4.0]]) * u.m
+    grid[:, :] = grid.T.to(u.km)
+    print(grid)
+    track = Track(Array([1.0, 2.0]) * u.m, Array([1.0, 2.0]) * u.km)
+    track.xs += track.ys
+    track.ys[:] = track.xs[::-1]
+    print(track.xs, track.ys)
+    b = Array([1.0, 2.0, 3.0]) * u.m
+    b[:] = b[::-1]
+    print(b)
+    pair = Pair(2.0 * u.km, 1.0)
+    other = pair
+    print(pair.near, other.near, twice(3.0 * u.km).to(u.m))

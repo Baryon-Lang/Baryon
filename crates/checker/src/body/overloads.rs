@@ -480,6 +480,14 @@ impl<'db> Body<'db> {
             Some(Primitive::Complex(_)) => Some(2),
             _ => None,
         };
+        // An integer literal too large for an integer parameter, `300` for a `u8`, does not
+        // fit it, so a wider overload is chosen (roadmap 1.9.452).
+        if let (Some(Primitive::Integer(integer)), Some(Value::Integer(number))) =
+            (primitive, &argument.value)
+            && !i64::try_from(*number).is_ok_and(|number| crate::declare::fits(integer, number))
+        {
+            return None;
+        }
         let rank = match (from, to) {
             (Some(from), Some(to)) if to >= from => Some(to - from),
             _ => compatible(self.db, parameter, argument.ty).then_some(0),
