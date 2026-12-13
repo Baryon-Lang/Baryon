@@ -44,6 +44,10 @@ pub struct Unit {
     scale: u64,
     /// The named units and their powers, sorted by name, none with a zero power.
     factors: Vec<(String, Exponent)>,
+    /// The bits of the scale in base units of each named unit in `factors`, in the same
+    /// order: `1000.0` for `km`. The whole unit's scale in base units is computed from these,
+    /// in `AstroPy`'s order, so that it rounds as `AstroPy`'s does.
+    named_scales: Vec<u64>,
     /// The bits of the scale of the whole unit in base units.
     base_scale: u64,
     /// The base units and their powers.
@@ -57,6 +61,7 @@ impl Unit {
         Self {
             scale: 1.0_f64.to_bits(),
             factors: vec![(symbol.to_owned(), Exponent::ONE)],
+            named_scales: vec![definition.scale().to_bits()],
             base_scale: definition.scale().to_bits(),
             dimension: definition.dimension(),
         }
@@ -68,6 +73,7 @@ impl Unit {
         Self {
             scale: 1.0_f64.to_bits(),
             factors: vec![(base.symbol().to_owned(), Exponent::ONE)],
+            named_scales: vec![1.0_f64.to_bits()],
             base_scale: 1.0_f64.to_bits(),
             dimension: Dimension::base(base),
         }
@@ -79,6 +85,7 @@ impl Unit {
         Self {
             scale: 1.0_f64.to_bits(),
             factors: Vec::new(),
+            named_scales: Vec::new(),
             base_scale: 1.0_f64.to_bits(),
             dimension: Dimension::DIMENSIONLESS,
         }
@@ -124,7 +131,7 @@ impl Unit {
     pub fn scaled(&self, factor: f64) -> Option<Self> {
         Self::rebuilt(
             self.scale() * factor,
-            self.factors.clone(),
+            self.named_factors(),
             Decomposed::new(self.decomposed().scale() * factor, self.dimension)?,
         )
     }
@@ -134,9 +141,9 @@ impl Unit {
     /// `f64`.
     #[must_use]
     pub fn multiply(&self, other: &Self) -> Option<Self> {
-        let mut factors = self.factors.clone();
-        for (symbol, power) in &other.factors {
-            add_power(&mut factors, symbol, *power)?;
+        let mut factors = self.named_factors();
+        for (named, power) in other.named_factors() {
+            add_power(&mut factors, named, power)?;
         }
         Self::rebuilt(
             self.scale() * other.scale(),
@@ -148,9 +155,9 @@ impl Unit {
     /// The unit of a quotient. `None` as for [`multiply`](Self::multiply).
     #[must_use]
     pub fn divide(&self, other: &Self) -> Option<Self> {
-        let mut factors = self.factors.clone();
-        for (symbol, power) in &other.factors {
-            add_power(&mut factors, symbol, power.negated())?;
+        let mut factors = self.named_factors();
+        for (named, power) in other.named_factors() {
+            add_power(&mut factors, named, power.negated())?;
         }
         Self::rebuilt(
             self.scale() / other.scale(),
@@ -163,10 +170,10 @@ impl Unit {
     #[must_use]
     pub fn power(&self, power: Exponent) -> Option<Self> {
         let mut factors = Vec::with_capacity(self.factors.len());
-        for (symbol, own) in &self.factors {
+        for (named, own) in self.named_factors() {
             let raised = own.checked_mul(power)?;
             if raised != Exponent::ZERO {
-                factors.push((symbol.clone(), raised));
+                factors.push((named, raised));
             }
         }
         let scale = if power.denominator() == 1 {
@@ -187,27 +194,59 @@ impl Unit {
         self.decomposed().conversion_factor(&target.decomposed())
     }
 
+    /// The named units with their scales in base units, and their powers, sorted by name.
+    fn named_factors(&self) -> Vec<(Named, Exponent)> {
+        self.factors
+            .iter()
+            .zip(&self.named_scales)
+            .map(|((symbol, power), &scale)| ((symbol.clone(), scale), *power))
+            .collect()
+    }
+
     /// A unit of the given parts, or `None` when `scale` is not finite and positive.
-    fn rebuilt(
-        scale: f64,
-        factors: Vec<(String, Exponent)>,
-        decomposed: Decomposed,
-    ) -> Option<Self> {
+    ///
+    /// The scale in base units is `scale` times each named unit's scale raised to its power,
+    /// multiplied in `AstroPy`'s order: the highest power first, then by name, as its
+    /// `CompositeUnit` sorts its bases before it decomposes them. Dividing by a named unit's
+    /// scale instead can differ by one unit in the last place, as `AU / km` does (roadmap
+    /// 1.9.454). `decomposed` gives the kind.
+    fn rebuilt(scale: f64, named: Vec<(Named, Exponent)>, decomposed: Decomposed) -> Option<Self> {
         // `Decomposed::new` checks a scale and takes one within rounding of one as one.
         let scale = Decomposed::new(scale, Dimension::DIMENSIONLESS)?.scale();
+        let mut ordered: Vec<&(Named, Exponent)> = named.iter().collect();
+        ordered.sort_by(|left, right| {
+            right
+                .1
+                .partial_cmp(&left.1)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| left.0.0.cmp(&right.0.0))
+        });
+        let base_scale = ordered.iter().fold(scale, |product, ((_, bits), power)| {
+            let power = f64::from(power.numerator()) / f64::from(power.denominator());
+            product * f64::from_bits(*bits).powf(power)
+        });
+        let base_scale = Decomposed::new(base_scale, decomposed.dimension())?;
+        let (factors, named_scales) = named
+            .into_iter()
+            .map(|((symbol, bits), power)| ((symbol, power), bits))
+            .unzip();
         Some(Self {
             scale: scale.to_bits(),
             factors,
-            base_scale: decomposed.scale().to_bits(),
+            named_scales,
+            base_scale: base_scale.scale().to_bits(),
             dimension: decomposed.dimension(),
         })
     }
 }
 
-/// Adds `power` to the power of `symbol` in `factors`, keeping them sorted by name and
-/// dropping a name whose power comes to zero. `None` when the power overflows.
-fn add_power(factors: &mut Vec<(String, Exponent)>, symbol: &str, power: Exponent) -> Option<()> {
-    match factors.binary_search_by(|(name, _)| name.as_str().cmp(symbol)) {
+/// A named unit: its symbol and the bits of its scale in base units.
+type Named = (String, u64);
+
+/// Adds `power` to the power of the named unit `named` in `factors`, keeping them sorted by
+/// name and dropping a name whose power comes to zero. `None` when the power overflows.
+fn add_power(factors: &mut Vec<(Named, Exponent)>, named: Named, power: Exponent) -> Option<()> {
+    match factors.binary_search_by(|((name, _), _)| name.as_str().cmp(named.0.as_str())) {
         Ok(position) => {
             let sum = factors[position].1.checked_add(power)?;
             if sum == Exponent::ZERO {
@@ -216,7 +255,7 @@ fn add_power(factors: &mut Vec<(String, Exponent)>, symbol: &str, power: Exponen
                 factors[position].1 = sum;
             }
         }
-        Err(position) => factors.insert(position, (symbol.to_owned(), power)),
+        Err(position) => factors.insert(position, (named, power)),
     }
     Some(())
 }
