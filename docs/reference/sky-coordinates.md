@@ -196,9 +196,9 @@ measured on a 2.1 GHz Xeon in a release build.
 
 A transform between the fixed frames is one to three 3×3 rotations, AstroPy's steps, and one
 conversion each way between angles and a vector; FK5 at an equinox other than J2000, and the
-ecliptic, first compute the precession matrix, which costs more than the rotations. A `SkyCoord` is one position, a copy
-type that allocates nothing. Many positions go through the engine's `_many` functions in
-`astrobaryon_frames`, in parallel, until `SkyCoord` holds arrays.
+ecliptic, first compute the precession matrix, which costs more than the rotations. A `SkyCoord` is
+one position, a copy type that allocates nothing. Many positions go through the engine's `_many`
+functions in `astrobaryon_frames`, in parallel, until `SkyCoord` holds arrays.
 
 ## Not built yet
 
