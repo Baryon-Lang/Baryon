@@ -112,6 +112,11 @@ def main():
   `except ConvergenceError as error:`, each with its own type, and the name is not defined after
   the block. Unlike Python, a variable of the same name outside the block keeps its value. The
   error is dropped when the block ends, so its `__del__` runs there, unless the block moved it.
+- `raise e` moves `e` into the error, as `return e` moves a value out of a function, so the
+  rules of moves apply to it: a parameter taken read-only, a list element or a field of a struct
+  with `__del__` cannot be raised this way, and a variable raised is moved for any code after
+  the `try` that caught it. Raise a new error, `raise MyError(e.msg)`, or take the parameter as
+  `Owned[...]`.
 - A bare `raise` inside an `except` block raises the caught error again, so the function must
   declare it in its `Raises` or a `try` around the block must handle it. When the block names the
   error, `except E as e:`, a bare `raise` moves `e` as `raise e` does, so after the block moved
