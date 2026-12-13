@@ -1,0 +1,69 @@
+"""The built-in observatory list behind `EarthLocation.of_site` (roadmap 4.2.4.1): each site's
+position as the observatory itself publishes it, with the page it was taken from.
+
+AstroPy's own list, `sites.json` in the astropy-data repository, is not copied: no licence for
+it was found (AstroBaryon 0.5.0 plan). Every entry here was read on 2026-12-09 from the page in
+its `source`, with that page's precision. Longitudes are east, latitudes north, both in degrees
+as sexagesimal text. Heights are in metres: above the WGS84 ellipsoid where the page says so
+(the NOIRLab Chile sites), otherwise the elevation above sea level the page gives, which differs
+from the ellipsoid height by the local geoid, about 20 to 40 m at these sites.
+"""
+
+
+def site_rows() -> list[str]:
+    """One row a site: `names|longitude|latitude|height|source|note`, the names separated by
+    `;`, the first the site's own name. A name is matched ignoring case, spaces, `-` and `_`."""
+    return [
+        "Cerro Tololo;ctio;Cerro Tololo Interamerican Observatory;Blanco"
+        + "|-70 48 23.49|-30 10 10.78|2241.4"
+        + "|https://www.ctio.noirlab.edu/noao/content/"
+        + "Coordinates-Observatories-Cerro-Tololo-and-Cerro-Pachon"
+        + "|Blanco 4-m telescope; WGS84, height above the ellipsoid",
+        "Gemini South;gemini_south;gemini-s"
+        + "|-70 44 12.096|-30 14 26.700|2722"
+        + "|https://www2.gemini.edu/observing/telescopes-and-sites/sites"
+        + "|WGS84; altitude as published",
+        "Gemini North;gemini_north;gemini-n"
+        + "|-155 28 08.616|19 49 25.7016|4213"
+        + "|https://www2.gemini.edu/observing/telescopes-and-sites/sites"
+        + "|WGS84; altitude as published",
+        "Subaru Telescope;subaru"
+        + "|-155 28 34|19 49 32|4139"
+        + "|https://subarutelescope.org/Telescope/Parameters/"
+        + "|NAD83; altitude as published",
+        "Kitt Peak;kpno;Kitt Peak National Observatory;Mayall"
+        + "|-111 35 59.6|31 57 50.50|2123.2"
+        + "|https://noirlab.edu/science/programs/kpno/telescopes/nicholas-mayall-4m-telescope"
+        + "|Mayall 4-m telescope; elevation above mean sea level",
+        "Apache Point;apo;Apache Point Observatory"
+        + "|-105 49 13|32 46 49|2788"
+        + "|https://newapo.apo.nmsu.edu/mainpage/siteuserguide/"
+        + "|elevation as published",
+        "Paranal;Paranal Observatory;vlt;Very Large Telescope"
+        + "|-70 24 18.27|-24 37 39.44|2635.43"
+        + "|https://eso.org/sci/facilities/paranal/astroclimate/site.html"
+        + "|VLT Unit Telescope 1; site altitude above sea level",
+        "Roque de los Muchachos;lapalma;La Palma;orm;gtc"
+        + "|-17 53 33|28 45 25|2396"
+        + "|https://ocan.iac.es/?p=6"
+        + "|Gran Telescopio Canarias; altitude as published",
+        "SOAR;Southern Astrophysical Research Telescope"
+        + "|-70 44 01.11|-30 14 16.41|2748"
+        + "|https://www.ctio.noirlab.edu/noao/content/"
+        + "Coordinates-Observatories-Cerro-Tololo-and-Cerro-Pachon"
+        + "|SOAR 4.1-m telescope; WGS84, height above the ellipsoid",
+        "Rubin Observatory;rubin;lsst;Vera C. Rubin Observatory"
+        + "|-70 44 57.90|-30 14 40.68|2647"
+        + "|https://www.ctio.noirlab.edu/noao/content/"
+        + "Coordinates-Observatories-Cerro-Tololo-and-Cerro-Pachon"
+        + "|LSST 8.4-m telescope site; WGS84, height above the ellipsoid",
+    ]
+
+
+def site_key(name: str) -> str:
+    """`name` as sites are matched: lower case, with spaces, `-` and `_` dropped."""
+    key = ""
+    for c in name.lower():
+        if c != " " and c != "-" and c != "_":
+            key = key + c
+    return key

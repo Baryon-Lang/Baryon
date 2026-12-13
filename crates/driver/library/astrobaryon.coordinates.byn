@@ -1,6 +1,8 @@
 """Celestial coordinates, AstroPy's `astropy.coordinates`, for the AstroBaryon prototype
-(roadmap 4.2.4). This first part finds an object's position by name, offline, in star
-catalogs the program describes (roadmap 4.2.4.3, decision 0080).
+(roadmap 4.2.4). It holds AstroPy's `Angle`, `Longitude`, `Latitude` and `EarthLocation`
+(roadmap 4.2.4.1, from the internal files `coordinates_angle` and `coordinates_earth`), and finds
+an object's position by name, offline, in star catalogs the program describes (roadmap 4.2.4.3,
+decision 0080).
 
 AstroPy's `SkyCoord.from_name("M31")` asks an online service. Here a program describes each
 catalog it has as a file, with a `Catalog`, a column map naming which columns hold the names,
@@ -22,6 +24,9 @@ reads each file once. `SkyCoord.from_name` (roadmap 4.2.4.2) will build a `SkyCo
 `CatalogEntry` a lookup gives.
 """
 
+from coordinates_angle import Angle as Angle, Latitude as Latitude, Longitude as Longitude
+from coordinates_earth import EarthLocation as EarthLocation
+from coordinates_earth import GeodeticLocation as GeodeticLocation
 from coordinates_catalog_files import CatalogColumn, catalog_columns, catalog_format
 from coordinates_catalog_names import catalog_angle, catalog_degrees, catalog_key, catalog_number
 from math import isnan
