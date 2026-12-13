@@ -25,9 +25,10 @@ exposures across the leap second at the end of 2016, read in UTC, TT and TDB.
 
 A `Time` holds one instant as AstroPy holds it: two `f64`s of Julian days, `jd1 + jd2`, with
 `jd1` holding the whole days and `jd2` the fraction, so the instant keeps a precision of
-picoseconds where one `f64` of days would keep tens of microseconds. Beside them it keeps its scale, the format it was given in
-and the precision it prints with. A `TimeDelta` holds an interval the same way, as two `f64`s
-of days, with a scale or none. Both are small `Copy` structs: passing one copies 32 bytes.
+picoseconds where one `f64` of days would keep tens of microseconds. Beside them it keeps its
+scale, the format it was given in and the precision it prints with. A `TimeDelta` holds an
+interval the same way, as two `f64`s of days, with a scale or none. Both are small `Copy`
+structs, copied when passed.
 
 The fields `jd1` and `jd2` can be read, as in AstroPy. Change a time by making a new one; the
 other fields are the module's own.
@@ -140,6 +141,7 @@ These also differ from AstroPy, each on purpose:
 
 Every result above is checked against AstroPy 8.0.2 by
 `crates/driver/tests/build/astrobaryon_time.rs`: about 1,400 checks of every constructor,
-member, scale pair, operator and error message on random inputs, each to the last bit. TDB goes through `sin` and `cos`, so on macOS, whose maths
-library rounds a few results differently from glibc's, TDB and TCB may differ from AstroPy on
-Linux in the last bit or two ([ERFA's Accuracy](erfa.md#accuracy)).
+member, scale pair, operator and error message on random inputs, each to the last bit. TDB goes
+through `sin` and `cos`, so on macOS, whose maths library rounds a few results differently from
+glibc's, TDB and TCB may differ from AstroPy on Linux in the last bit or two ([ERFA's
+Accuracy](erfa.md#accuracy)).
