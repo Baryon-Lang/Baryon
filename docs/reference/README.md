@@ -64,6 +64,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Missing values in a DataFrame](missing-values-in-frames.md) | A column whose field is a `T \| None`: how it is built and read, what `sort_values`, `groupby` and `merge` do with its gaps, and `dropna` and `fillna` of a frame |
 | [CSV files](csv-files.md) | `DataFrame.read_csv(path)` and `df.to_csv(path)`: how each type of column reads its cells, empty cells as `None`, the keywords built, the errors, and the differences from pandas |
 | [Star catalogs](catalogs.md) | `Catalog` and `Catalogs` of the `astrobaryon.coordinates` module: describing a catalog file by its columns, looking names up offline in six formats, what a lookup gives, the errors and the cost |
+| [Angles and places on Earth](angles-and-locations.md) | `Angle`, `Longitude`, `Latitude` and `EarthLocation` of the `astrobaryon.coordinates` module: angles from text, numbers and quantities, written as AstroPy writes them, wrapping, geodetic and geocentric places on three ellipsoids, and the built-in observatory list with each site's source |
 | [FITS binary tables](fits-tables.md) | `fits.getdata(path, ext)` into a `DataFrame`: which type codes each field reads, `TSCAL` and `TZERO`, missing values, the errors, the cost, and the differences from AstroPy |
 | [Parquet files](parquet-files.md) | `DataFrame.read_parquet(path)` and `df.to_parquet(path)`: which of the file's types each field reads, the codecs and encodings, the errors, the cost, and the differences from pandas |
 
