@@ -212,7 +212,10 @@ change, or a constant, plus or minus a constant, and the array's shape does not 
 `a[i]`, `u[i - 1]` and `b[row, i + 1]` all qualify. If those checks pass for the first and last
 pass, the loop runs without them; if one fails, the loop runs with every check and panics at the
 same element, with the same message, as it would otherwise. So most loops pay nothing.
-Indices into `Fixed` arrays are checked when compiling wherever the index is a compile-time value.
+Indices into `Fixed` arrays are checked when compiling wherever the index is a compile-time value,
+a literal or a `Final` constant: one past its dimension's length, counting from the end when
+negative, is a compile error, such as `index 5 is out of range for dimension 0 of length 3`
+for `v[5]` on a `Fixed[f64, (3,)]`, and one in range needs no check when the program runs.
 
 ### Unchecked access
 

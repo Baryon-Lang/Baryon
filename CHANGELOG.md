@@ -10,6 +10,11 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a memory-unsafe write: a constant index past a `Fixed` array's length, such as
+  `v[5] = 999.0` on a `Fixed[f64, (3,)]` or `v[-4]`, was neither refused nor checked, so it
+  wrote past the array, over the stack's return address or a heap block, or read uninitialised
+  memory. It is now a compile error, and lowering keeps the bounds check for any constant index
+  it cannot see is in range (roadmap 1.9.878).
 - Added: `Angle`, `Longitude`, `Latitude` and `EarthLocation` in `astrobaryon.coordinates`:
   angles from sexagesimal text, a number and its unit or a quantity, written with `to_string` in
   every style AstroPy's takes, `wrap_at`, latitudes refused past the poles, places from
