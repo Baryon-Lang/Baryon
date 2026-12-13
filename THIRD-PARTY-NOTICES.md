@@ -184,11 +184,13 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_xy06_frequencies.byn`](crates/driver/library/erfa_xy06_frequencies.byn) | `xy06`'s 1309 luni-solar and planetary frequencies (roadmap 3.31.2) |
 | [`crates/driver/tests/fixtures/erfa/`](crates/driver/tests/fixtures/erfa/) | The tests of `t_erfa_c.c`, translated |
 
-## AstroPy's time
+## AstroPy's time and units
 
 AstroBaryon's `Time` and `TimeDelta` and their engine (roadmap 4.2.2.2) follow `astropy.time`
 8.0.2 step for step: its two-part arithmetic, its JD, MJD, ISO and ISOT formats, its path between
-time scales, and the classes' arithmetic, comparisons and error messages.
+time scales, and the classes' arithmetic, comparisons and error messages. AstroBaryon's table of
+units (roadmap 4.2.3.1) is `astropy.units` 8.0.2's: each unit's names and its decomposition into
+AstroPy's irreducible units.
 AstroPy is under its BSD 3-clause license, whose text, from AstroPy 8.0.2's `LICENSE.rst`, is:
 
 ```text
@@ -228,7 +230,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_time_deltas.byn`](crates/driver/library/astrobaryon_time_deltas.byn) | The `TimeDelta` formats, the scale offsets and `Time.__add__` and `__sub__` of `astropy/time/core.py` and `formats.py` |
 | [`crates/driver/library/astrobaryon_time_formats.byn`](crates/driver/library/astrobaryon_time_formats.byn) | The JD, MJD, ISO and ISOT formats of `astropy/time/formats.py`, with the fast parser of `astropy/time/src/parse_times.c` |
 | [`crates/driver/library/astrobaryon_time_scales.byn`](crates/driver/library/astrobaryon_time_scales.byn) | The scale changes of `Time._set_scale` and `_get_delta_tdb_tt` in `astropy/time/core.py` |
+| [`crates/driver/library/astrobaryon_time_ut1.byn`](crates/driver/library/astrobaryon_time_ut1.byn) | `Time._get_delta_ut1_utc` of `astropy/time/core.py`: where UT1 − UTC is read on the way to and from UT1 |
 | [`crates/driver/tests/fixtures/astrobaryon_time/`](crates/driver/tests/fixtures/astrobaryon_time/) | The programs that check `Time`, `TimeDelta` and the engine against AstroPy, with its values |
+| [`crates/driver/library/astrobaryon.units.byn`](crates/driver/library/astrobaryon.units.byn) | Every unit `astropy.units` names, with AstroPy's names, aliases and decomposed scales, generated from AstroPy |
+| [`crates/driver/tests/fixtures/astrobaryon_units/`](crates/driver/tests/fixtures/astrobaryon_units/) | The script that generates the table, and the program that checks it against AstroPy, with its output |
 
 ## Apache parquet-testing
 
@@ -246,6 +251,31 @@ The collection is licensed under the Apache License, Version 2.0, and carries no
 file. The license's text is this repository's own [`LICENSE`](LICENSE) file, word for word.
 These are the only files here under that license alone: Baryon's own files are under it or
 the MIT License, at the user's option.
+
+## OpenNGC
+
+The NGC, IC and Messier objects of [OpenNGC](https://github.com/mattiaverga/OpenNGC), by Mattia
+Verga and its contributors, release `v20260501`, adapted into one table of names and positions
+for `Catalogs.add_openngc` (roadmap 4.2.4.4). OpenNGC and this adaptation are licensed under
+the Creative Commons Attribution-ShareAlike 4.0 International licence (CC-BY-SA-4.0), which
+is not compatible with Apache-2.0 and MIT; under the exception in
+[rule 6](CONTRIBUTING.md#rule-6-few-dependencies)
+([decision 0085](docs/decisions/0085-data-folder-outside-the-release.md)), it lives only in
+`data/openngc/`, is never compiled into Baryon and is not in the release archive. The licence
+text and the list of authors are in that folder, and its README says what was changed.
+
+| File | Holds |
+| --- | --- |
+| [`data/openngc/openngc.tsv`](data/openngc/openngc.tsv) | The extract, written from OpenNGC's `NGC.csv` and `addendum.csv` by [`data/openngc/generate.py`](data/openngc/generate.py) |
+| [`data/openngc/LICENSE`](data/openngc/LICENSE) | The CC-BY-SA-4.0 licence text, as OpenNGC carries it |
+| [`data/openngc/AUTHORS`](data/openngc/AUTHORS) | OpenNGC's authors, as OpenNGC lists them |
+
+Its credit line, as OpenNGC's README gives it:
+
+```text
+Credits: Mattia Verga
+	https://github.com/mattiaverga/OpenNGC
+```
 
 ## DejaVu Sans
 

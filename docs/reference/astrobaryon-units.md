@@ -1,0 +1,81 @@
+# AstroPy's units: `astrobaryon.units`
+
+`astrobaryon.units` is AstroPy's table of units: every unit `astropy.units` names, under every
+name AstroPy gives it, for the compile-time quantities of [Units of measure](units.md)
+(roadmap 4.2.3.1). [What builds today](status.md#fundamental-astronomy) lists what is in and
+what is not.
+
+```python
+from astrobaryon import units as u
+
+
+def main():
+    print((1.0 * u.Mpc).to(u.lyr))                              # 3261563.7771674334 lyr
+    flux = (250.0 * u.mJy).to(u.erg / u.s / u.cm ** 2 / u.Hz)
+    print(flux)                             # 2.5000000000000003e-24 erg / (Hz s cm2)
+    print((1.0 * u.keV).to(u.erg))                              # 1.6021766339999998e-09 erg
+    print((5.0 * u.arcsec).to(u.deg))                           # 0.001388888888888889 deg
+    print(2.0 * u.solMass, (2.0 * u.solMass).to_value(u.kg))    # 2.0 solMass 3.976819741396102e+30
+    print(1.0 * u.meter, 3.0 * u.parsec, 1.0 * u.μm)            # 1.0 m 3.0 pc 1.0 um
+```
+
+Every line prints what AstroPy 8.0.2 prints. The module may also be imported as
+`import astrobaryon.units as u`, or a unit taken by name, `from astrobaryon.units import Mpc`.
+
+## What it holds
+
+- **4,290 names for 1,735 units**, everything `astropy.units` names except the units listed
+  under [Not in the table](#not-in-the-table).
+- **AstroPy's irreducible units**, from which every other unit is made: `m`, `kg`, `s`, `A`,
+  `K`, `mol`, `cd`, `rad`, `bit`, `ct`, `ph`, `electron`, `pix`, `vox`, `chan`, `bin`, `beam`,
+  `adu`, `DN`, `mgy`, `Sun`, `deg_C` and `dex`.
+- **SI units and CGS units**, from `N`, `J`, `W`, `Pa`, `Hz`, `V` and `T` to `erg`, `dyn`, `G`
+  and `Ba`.
+- **Astronomical units**: `AU`, `pc`, `lyr`, `solMass`, `solRad`, `solLum`, `earthMass`,
+  `jupiterRad`, `Jy`, `R` (rayleigh), `yr`, `deg`, `arcmin`, `arcsec`, `hourangle`, `sday`,
+  `ph`, `chan`, `beam` and the rest of AstroPy's astrophysical and photometric units.
+- **Every prefixed form AstroPy makes**: `km`, `Mpc`, `Gyr`, `mJy`, `keV`, `GHz`, `mas`,
+  `uas`, with both spellings of micro, `um` and `μm`, and AstroPy's long names, `kilometer`.
+- **Every alias**: `meter` is `m`, `parsec` is `pc`; an alias prints the unit's own name.
+
+Each unit is defined by AstroPy's own decomposition into its irreducible units, so a
+conversion's factor is AstroPy's and its result has AstroPy's bits. A unit's name, the text a
+quantity prints, is AstroPy's.
+
+The table is one generated file, `crates/driver/library/astrobaryon.units.byn`, written from
+AstroPy by
+[`record.py`](../../crates/driver/tests/fixtures/astrobaryon_units/record.py). The test
+`crates/driver/tests/build/astrobaryon_units.rs` checks every name, printed and converted, and
+1,000 conversions between random pairs of units of one kind, against AstroPy, to the last bit.
+
+## Cost
+
+A unit costs nothing when the program runs: units live in types, and the compiled program
+holds plain numbers and one multiply for each conversion ([Units of
+measure](units.md)). Importing the table adds no time a build can measure: `baryon check` of a
+program that uses it takes 0.22 s, the same as one that does not.
+
+## Not in the table
+
+These are left out because a compile-time unit cannot hold them yet:
+
+- the dimensionless units `dimensionless_unscaled`, `one`, `percent` and `pct`: a quantity
+  whose unit reduces to a plain number is roadmap 3.35.1;
+- the logarithmic units `mag` and its prefixed forms, `dex` as AstroPy's function unit, and
+  `dB`: they are not scales of other units.
+
+## For AstroPy users
+
+| AstroPy | Baryon |
+| --- | --- |
+| `import astropy.units as u` | `from astrobaryon import units as u` |
+| `5.0 * u.km / u.s`, `q.to(u.pc / u.Myr)`, `q.value`, `q.unit` | The same |
+| `u.Quantity[u.km]` in an annotation | `Quantity[u.km]`: the compiler provides `Quantity` while the library cannot re-export it |
+| `u.def_unit("furlong", 201.168 * u.m)` | `def_unit("furlong", 201.168 * u.m)`, at module level, as `Quantity` |
+| `u.Quantity(5.0, u.km)` | `5.0 * u.km` |
+| `u.Unit("km / s")`, units parsed from text | Not yet: units are known when the program is compiled (roadmap 4.2.3) |
+| `q.si`, `q.cgs`, `q.decompose()` | Not yet (roadmap 3.35.1) |
+| `u.spectral()`, `u.parallax()` and other equivalencies | Not yet |
+| `u.mag`, `u.dex`, `u.percent` | Not yet ([Not in the table](#not-in-the-table)) |
+| `u.imperial.inch`, `u.cds.mmHg` | Not yet: AstroPy keeps these out of `astropy.units` too, in modules of their own |
+| `astropy.constants` | Not yet: a constant is a quantity, and a quantity as a module-level constant is roadmap 3.35.1 |

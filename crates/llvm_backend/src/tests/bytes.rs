@@ -4,7 +4,9 @@
 
 use super::{Database, build, end, parameter, primitive, run, span};
 use crate::Module;
-use mir::{Argument, BlockId, Body, Builtin, Callee, Constant, Operand, TerminatorKind};
+use mir::{
+    Argument, BlockId, Body, Builtin, Callee, Constant, ConstantValue, Operand, TerminatorKind,
+};
 use types::{Float, Integer, Mode, Primitive, Type, TypeKind};
 
 /// The module text of `body`, defined as `convert`.
@@ -97,6 +99,8 @@ fn bytes_are_read_as_numbers_from_an_offset() {
             Argument::Borrow(data.into()),
             Argument::Owned(Operand::Copy(count.into())),
             Argument::Owned(Operand::Constant(Constant::integer(int, 8))),
+            Argument::Owned(Operand::Constant(Constant::integer(int, 0))),
+            Argument::Owned(Operand::Constant(boolean(&database, false))),
         ],
         destination: out.into(),
         target: BlockId::new(1),
@@ -131,5 +135,76 @@ fn bytes_are_read_as_numbers_from_an_offset() {
     assert_eq!(
         run(&executable, &[]).unwrap(),
         "2: -2.25 1e+300\n1: -2.25\n"
+    );
+}
+
+/// A `bool` constant, the last argument of `Builtin::FromBuffer`.
+fn boolean(database: &Database, value: bool) -> Constant<'_> {
+    Constant {
+        ty: primitive(database, Primitive::Bool),
+        value: ConstantValue::Bool(value),
+    }
+}
+
+/// `def convert(out: InOut[Array[f64, 1]], data: Array[u8, 1], count: i64): out =
+/// Array.frombuffer(data, f64, count, 4, stride=12, byteorder=">")`: one big-endian field of
+/// records of 12 bytes, from bytes that lie in a row and from a view that takes every other
+/// byte.
+#[test]
+fn a_big_endian_field_of_records_is_read_with_a_stride() {
+    let database = Database::default();
+    let int = primitive(&database, Primitive::Integer(Integer::I64));
+    let bytes = array(&database, Primitive::Integer(Integer::U8), 1);
+    let floats = array(&database, Primitive::Float(Float::F64), 1);
+    let mut body = Body::new(Type::new(&database, TypeKind::None), span());
+    let out = body.push_local(floats, parameter("out", Mode::InOut), span());
+    let data = body.push_local(bytes, parameter("data", Mode::Borrow), span());
+    let count = body.push_local(int, parameter("count", Mode::Borrow), span());
+    body.push_block(end(TerminatorKind::Call {
+        callee: Callee::Builtin(Builtin::FromBuffer),
+        arguments: vec![
+            Argument::Borrow(data.into()),
+            Argument::Owned(Operand::Copy(count.into())),
+            Argument::Owned(Operand::Constant(Constant::integer(int, 4))),
+            Argument::Owned(Operand::Constant(Constant::integer(int, 12))),
+            Argument::Owned(Operand::Constant(boolean(&database, true))),
+        ],
+        destination: out.into(),
+        target: BlockId::new(1),
+        error: None,
+    }));
+    body.push_block(end(TerminatorKind::Return));
+    let main = r#"
+        #include <stdio.h>
+        #include <stdint.h>
+        #include <string.h>
+        typedef struct { double *data; int64_t length, stride; } Floats;
+        typedef struct { const uint8_t *data; int64_t length, stride; } Bytes;
+        void convert(Floats *, const Bytes *, int64_t);
+        int main(void) {
+            double numbers[3] = {1.5, -2.25, 1e300};
+            uint8_t row[36] = {0}, spread[72] = {0};
+            for (int r = 0; r < 3; r++) {
+                uint8_t little[8];
+                memcpy(little, &numbers[r], 8);
+                for (int b = 0; b < 8; b++) row[12 * r + 4 + b] = little[7 - b];
+            }
+            for (int i = 0; i < 36; i++) spread[2 * i] = row[i];
+            Bytes sources[2] = {{row, 36, 1}, {spread, 36, 2}};
+            int64_t counts[2] = {-1, 2};
+            for (int s = 0; s < 2; s++) {
+                Floats read;
+                convert(&read, &sources[s], counts[s]);
+                printf("%lld:", (long long)read.length);
+                for (int i = 0; i < read.length; i++) printf(" %g", read.data[i]);
+                printf("\n");
+            }
+            return 0;
+        }
+    "#;
+    let executable = build("from-buffer-stride", &module_of(&database, &body), main);
+    assert_eq!(
+        run(&executable, &[]).unwrap(),
+        "3: 1.5 -2.25 1e+300\n2: 1.5 -2.25\n"
     );
 }

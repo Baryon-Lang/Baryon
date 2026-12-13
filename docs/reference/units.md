@@ -9,7 +9,7 @@ numbers and costs what plain numbers cost
 and a quantity prints as AstroPy prints it.
 
 ```python
-import units as u           # the package's own units.byn; see "Defining units" below
+from astrobaryon import units as u   # AstroPy's units: astrobaryon-units.md
 
 
 def travel_time(distance: Quantity[u.pc], speed: Quantity[u.km / u.s]) -> Quantity[u.Myr]:
@@ -137,11 +137,13 @@ quantity of its type: `c.to(u.m / u.s)`, `c.value`, and a parameter that names a
 converts it. In another constant expression it is never a plain number, so `G + 1.0` is a
 compile error.
 
-`Quantity` and `def_unit` are provisional names the compiler provides while the units library
-is being written (roadmap 4.2.3.1). The library will define AstroPy's table of units and
-export both names, so the supported spelling will be AstroPy's: `from astrobaryon import
-units as u`, then `u.km`, `u.Quantity[u.km]` and `u.def_unit(...)`. Until then a program
-defines the units it uses, as above, in its own file.
+AstroPy's own table of units, `km`, `Mpc`, `solMass`, `Jy` and the 4,290 others, is the
+module `astrobaryon.units` ([AstroPy's units](astrobaryon-units.md)): `from astrobaryon import
+units as u`. A program defines its own units only for what the table does not hold.
+
+`Quantity` and `def_unit` are provisional names the compiler provides. AstroPy spells them
+`u.Quantity` and `u.def_unit`; the library will export both names once a library module can
+re-export a name the compiler provides.
 
 ## Not built yet
 

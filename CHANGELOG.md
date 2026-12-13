@@ -10,6 +10,30 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: UT1 for `astrobaryon.time`. `t.ut1`, `scale="ut1"` and intervals in UT1 read UT1 − UTC
+  from the default Earth orientation table, as AstroPy does, to the last bit; past the table's
+  end they panic with its message. `t.to_scale("ut1", table)` takes a table read once and
+  raises `IERSRangeError` instead ([UT1](docs/reference/astrobaryon-time.md#ut1), card 168,
+  roadmap 4.2.2.2).
+- Added: `Array.frombuffer` takes `stride=`, the bytes from one element's start to the next,
+  and `byteorder=`, `"<"`, `">"` or `"="`, so one field of fixed-size records, big-endian
+  included, is read in one copy, as NumPy reads a strided view under a big-endian `dtype`; the
+  FITS table reader uses it for its float columns
+  ([Bytes as numbers](docs/reference/array-functions.md#bytes-as-numbers), roadmap 1.14.26).
+- Added: `fits.getdata(path, ext)` reads a FITS binary table into a `DataFrame` whose type the
+  context names, with every fixed-size column type, `TSCAL` and `TZERO` scaling, and missing
+  values from `TNULL`, NaN, empty text and logical 0 as AstroPy's `Table.read` masks them
+  ([FITS binary tables](docs/reference/fits-tables.md), decision 0079, roadmap 4.2.5.1).
+- Added: offline name lookup in star catalogs: the `astrobaryon.coordinates` module's
+  `Catalog` maps a catalog file's columns, in CSV, TSV, ECSV, fixed-width text, Parquet or a
+  FITS binary table, and `Catalogs.lookup(name)` finds a name ignoring case, spaces and leading
+  zeros, read once per file ([Star catalogs](docs/reference/catalogs.md), decision 0080,
+  roadmap 4.2.4.3).
+- Added: the OpenNGC catalog extract, NGC, IC and Messier objects with their other names, in
+  the repository's `data/openngc` folder under OpenNGC's CC-BY-SA-4.0 licence and outside the
+  release archive; `Catalogs.add_openngc(path)` searches it after every other catalog
+  ([Star catalogs](docs/reference/catalogs.md#the-openngc-extract), decision 0085, roadmap
+  4.2.4.4).
 - Added: the `astrobaryon.utils.iers` module, the first part of AstroBaryon: UT1-UTC and polar
   motion from the IERS `finals2000A` table the release carries, or from a newer file, as AstroPy's
   `IERS_A` gives them to the last bit, and an error for a time past the table's end that the setting
@@ -27,6 +51,12 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   Every result and error message is AstroPy's, checked to the last bit. Arrays of times, UT1
   and a location for TDB are not built yet
   ([Times and intervals](docs/reference/astrobaryon-time.md), roadmap 4.2.2.2).
+- Added: `astrobaryon.units`, AstroPy's table of units. `from astrobaryon import units as u`
+  gives every unit `astropy.units` names, 4,290 names for 1,735 units with every prefixed form
+  and alias, `u.Mpc`, `u.solMass`, `u.mJy`, `u.keV`, for compile-time quantities. Each unit
+  prints with AstroPy's name and converts with AstroPy's factor, checked to the last bit; the
+  dimensionless and logarithmic units and AstroPy's constants are not in it yet
+  ([AstroPy's units](docs/reference/astrobaryon-units.md), roadmap 4.2.3.1).
 - Added: a struct's methods and `__init__` may be defined more than once, with different
   parameter types, in a program's own code too. A call picks the definition its arguments fit,
   by the rules overloaded library functions use, so `Time("J2000")` and `Time(2451545.0)` can
