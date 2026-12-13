@@ -1,0 +1,58 @@
+"""The noiseless `make_4gaussians_image` and `make_100gaussians_image` against the row sums,
+column sums and every 97th pixel Photutils 3.1.1 recorded in `gaussians.txt`. Prints `done`, or
+each value that differs by more than 1e-14 of the recorded value or of 1, whichever is larger:
+NumPy's `exp` and the C library's differ in the last bit for some arguments, and the largest
+difference seen is 1.4e-15."""
+
+from photutils.datasets import make_4gaussians_image, make_100gaussians_image
+
+
+def recorded(image: Array[f64, 2], what: str, index: int) -> f64:
+    """The value of `image` a line of `gaussians.txt` names: a row's sum, a column's sum, or the
+    pixel at `index` in row-major order."""
+    if what == "row":
+        return image[index, :].sum()
+    if what == "column":
+        return image[:, index].sum()
+    return image[index // image.shape[1], index % image.shape[1]]
+
+
+def shape_of(image: Array[f64, 2], rows: int, columns: int, name: str) -> int:
+    """0 when `image` is `rows` by `columns`; 1 and a line naming its shape when not."""
+    if image.shape[0] == rows and image.shape[1] == columns:
+        return 0
+    print(f"{name} shape: {image.shape[0]} by {image.shape[1]}")
+    return 1
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    four = make_4gaussians_image(noise=False)
+    hundred = make_100gaussians_image(noise=False)
+    wrong = 0
+    count = 0
+    with open("gaussians.txt") as lines:
+        for line in lines:
+            parts = line.strip().split(" ")
+            is_four = parts[0] == "4gaussians"
+            if parts[1] == "shape":
+                rows = int(parts[2])
+                columns = int(parts[3])
+                if is_four:
+                    wrong += shape_of(four, rows, columns, parts[0])
+                else:
+                    wrong += shape_of(hundred, rows, columns, parts[0])
+                continue
+            got = 0.0
+            if is_four:
+                got = recorded(four, parts[1], int(parts[2]))
+            else:
+                got = recorded(hundred, parts[1], int(parts[2]))
+            want = float(parts[3])
+            count += 1
+            if abs(got - want) > 1e-14 * max(abs(want), 1.0):
+                print(f"{parts[0]} {parts[1]} {parts[2]}: {got}, want {want}")
+                wrong += 1
+    if count == 2854 and wrong == 0:
+        print("done")
+    else:
+        print(f"{count} values, {wrong} wrong")
