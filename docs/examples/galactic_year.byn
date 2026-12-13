@@ -5,7 +5,8 @@ compile, and where a function names a unit, what it is given is converted: `peri
 kiloparsecs and kilometres per second and returns millions of years. The compiled program
 holds plain `f64` numbers and one multiply for each conversion.
 
-The units are defined here with `def_unit`; the units library will define the full table.
+The units are defined here with `def_unit`, to show how; `from astrobaryon import units as u`
+gives AstroPy's whole table of units instead.
 """
 
 import math

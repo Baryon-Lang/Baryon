@@ -26,6 +26,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "arrays",
     "artist",
     "astrobaryon.time",
+    "astrobaryon.units",
     "astrobaryon.utils.iers",
     "astrobaryon_config",
     "astrobaryon_time_arithmetic",

@@ -1,0 +1,28 @@
+# AstroBaryon units fixtures
+
+The table of units in `astrobaryon.units` (roadmap 4.2.3.1) and the program that checks it
+against AstroPy 8.0.2. `crates/driver/tests/build/astrobaryon_units.rs` builds the program and
+expects it to print `table.expected` exactly.
+
+| File | What it is |
+| --- | --- |
+| `record.py` | The script that writes the table, `crates/driver/library/astrobaryon.units.byn`, and the two files below |
+| `table.byn` | `1.5` of every unit by every name AstroPy gives it, printed and converted to AstroPy's irreducible units, then 1,000 conversions between random pairs of units of one kind |
+| `table.expected` | What AstroPy prints for the same lines |
+
+Each unit in the table is defined by AstroPy's own decomposition of it, `unit.decompose()`, so
+the factor of every conversion is the one AstroPy uses, and the numbers match to the last bit.
+No maths library is involved, so they match on every platform.
+
+## Regenerating
+
+With AstroPy 8.0.2 installed, run this from this directory:
+
+```sh
+python3 record.py
+```
+
+The random pairs come from a fixed seed, so the files come out the same each time. A new
+AstroPy release may add, rename or rescale units: regenerate, read the diff of the table, and
+update the reference page, [AstroPy's units](../../../../../docs/reference/astrobaryon-units.md),
+for anything that changed.
