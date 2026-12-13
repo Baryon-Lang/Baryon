@@ -1,8 +1,12 @@
 # 0088. GPU arrays run on Metal and CUDA first, then Vulkan, chosen automatically by default
 
-Status: Accepted
+Status: Rejected (the chief designer, 2026-12-13)
 Date: 2026-12-13
 Roadmap: D.28, 4.5.2, 4.5.5
+
+**Rejected.** Later on 2026-12-13 the chief designer changed his answer to card 172 to "Decide
+after the 4.5.1 study". D.28 is open again: study 4.5.1 ends with a proposal for it, which goes to
+him on a new card. Nothing below is in force; the record stays as the project's history.
 
 ## Context
 

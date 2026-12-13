@@ -14,8 +14,8 @@ internal mechanism that user code cannot name". The opt-in system BLAS of `--bla
 On 2026-12-06 the chief designer decided D.30: Baryon's windowing, GUI, plotting and shader
 libraries are written in Baryon and call the operating system's and GPU vendors' own libraries
 directly (Cocoa, X11 and Wayland, Metal, Vulkan and OpenGL, CUDA). No third-party toolkit such as
-GLFW, Tk or Qt is wrapped, and users see no interop. The GPU backends of
-[decision 0088](0088-gpu-backends.md) need the same: Metal first, in release 0.5.0, then CUDA.
+GLFW, Tk or Qt is wrapped, and users see no interop. The GPU backends of roadmap row 4.5 need the
+same, whichever D.28 picks first; the first one is in release 0.5.0.
 
 That goes beyond 0012 in two ways. The libraries are not libm or BLAS, and the code that calls
 them is Baryon standard-library code, not only the Rust runtime that
@@ -51,12 +51,12 @@ checker's guarantees hold for every program that passes `baryon check`. Concrete
 **Left to later cards as well.** How a declaration is written and how the compiler checks it, which
 types may cross the boundary and how they map onto C's, and how a declared library is found and
 linked are not decided here. They come to the chief designer by card, with the rules proposed above,
-before the first row that needs them (4.5.2, the Metal backend) writes code. This record is
+before the first row that needs them (4.5.2, the first GPU backend) writes code. This record is
 amended with the answers.
 
 ## Consequences
 
-- The Metal backend (4.5.2) and the 4.6 rows can be written in Baryon with no change to what
+- The first GPU backend (4.5.2) and the 4.6 rows can be written in Baryon with no change to what
   users may do. 0012's rule for users is unchanged.
 - The standard library takes on part of the runtime's job, so its foreign calls get the same
   review: a reviewer can list every one of them by its declarations.

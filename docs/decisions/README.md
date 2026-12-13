@@ -120,5 +120,5 @@ What becomes easier, what becomes harder, and what we give up.
 | [0085. A top-level `data/` folder holds downloadable data that is not in the release](0085-data-folder-outside-the-release.md) | Accepted |
 | [0086. A struct's methods and `__init__` may share a name, chosen by argument type](0086-method-overloads.md) | Accepted |
 | [0087. A struct's `__init__`, methods and properties may be written for one receiver type](0087-methods-for-one-receiver-type.md) | Accepted |
-| [0088. GPU arrays run on Metal and CUDA first, then Vulkan, chosen automatically by default](0088-gpu-backends.md) | Accepted |
+| [0088. GPU arrays run on Metal and CUDA first, then Vulkan, chosen automatically by default](0088-gpu-backends.md) | Rejected |
 | [0089. The standard library may call system and GPU vendor libraries, hidden from users](0089-system-libraries-hidden-from-users.md) | Accepted |
