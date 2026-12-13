@@ -74,6 +74,10 @@ Where the program names a unit in a type, a quantity of the same kind is convert
   once that definition is chosen, so `trip += 500.0 * u.m` runs `__iadd__(self, d:
   Quantity[u.km])`.
 
+Each of these places may name an optional quantity, `Quantity[u.pc] | None`, as a keyword
+parameter with a `None` default does: a quantity of the kind is converted to the unit inside,
+so `distance=770.0 * u.kpc` arrives as `770000.0 pc`, and `None` stays `None`.
+
 `.to(...)` given where another unit is named converts once from where it started: `a +=
 a.to(u.km)` on an array in metres adds `a` to itself.
 

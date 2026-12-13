@@ -10,6 +10,23 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: `SkyCoord` in `astrobaryon.coordinates`, with the frames `ICRS`, `FK5`, `Galactic`
+  and `BarycentricMeanEcliptic`: a position from quantities, two `Angle`s or sexagesimal text,
+  with a distance, proper motion, radial velocity and `obstime`, `transform_to` between the
+  frames at any equinox, `separation`, `position_angle` and `apply_space_motion`, each matching
+  AstroPy 8.0.2 to the last bit ([Positions on the sky](docs/reference/sky-coordinates.md),
+  roadmap 4.2.4.2).
+- Added: the `AltAz` frame in `astrobaryon.coordinates`. `AltAz(obstime=t, location=site)`,
+  with refraction when `pressure=` is given and an Earth orientation `table=` for many frames,
+  takes any `SkyCoord` into azimuth and altitude, its parallax included, and back, with `az`,
+  `alt` and `secz`, each matching AstroPy 8.0.2 to the last bit
+  ([Seeing a position from the ground](docs/reference/sky-coordinates.md#seeing-a-position-from-the-ground),
+  roadmap 4.2.4.2).
+- Fixed: a quantity given where an optional quantity is named, `distance: Quantity[u.pc] |
+  None = None` called with `770.0 * u.kpc`, was refused as a parameter, an annotation or a
+  struct field. It is now converted to the unit inside, as it is where the quantity is not
+  optional ([Units of measure](docs/reference/units.md#where-a-unit-is-converted-for-you),
+  roadmap 4.2.4.2).
 - Added: `Angle`, `Longitude`, `Latitude` and `EarthLocation` in `astrobaryon.coordinates`:
   angles from sexagesimal text, a number and its unit or a quantity, written with `to_string` in
   every style AstroPy's takes, `wrap_at`, latitudes refused past the poles, places from

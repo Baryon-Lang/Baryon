@@ -125,6 +125,39 @@ fn quantities_convert_at_chosen_definitions_and_twice() {
     );
 }
 
+/// A quantity given where `Quantity[unit] | None` is named converts as it does where the unit
+/// alone is named: at a parameter, its default left `None`, at a struct's field and at an
+/// annotation, as `SkyCoord(distance=...)` needs.
+#[test]
+fn quantities_convert_into_an_optional_quantity() {
+    let program = "\
+import units as u
+
+
+class Star(Struct):
+    distance: Quantity[u.pc] | None
+
+
+def parsecs(d: Quantity[u.pc] | None = None) -> f64:
+    if d is None:
+        return -1.0
+    return d.value
+
+
+def main():
+    print(parsecs(), parsecs(2.0 * u.kpc), parsecs(3.0 * u.pc))
+    d: Quantity[u.pc] | None = 1.5 * u.kpc
+    if d is not None:
+        print(d)
+    star = Star(4.0 * u.kpc)
+    far = star.distance
+    if far is not None:
+        print(far)
+";
+    let printed = run("quantities-optional", program).unwrap();
+    assert_eq!(printed, "-1.0 2000.0 3.0\n1500.0 pc\n4000.0 pc\n");
+}
+
 /// A quantity given for a type parameter prints with its unit, as `AstroPy` prints it:
 /// `print(x)` and `f"{x}"` with `x: T`, through a second generic call, for a scalar, a
 /// compound unit and an array, while a plain number at the same function prints as it is
