@@ -100,6 +100,10 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   unit in the last place away from `AstroPy`: `(100.0 * u.AU / (30.0 * u.km / u.s)).to(u.s)`
   gave `498659569.0` where `AstroPy` gives `498659569.00000006`. The scale is now computed in
   `AstroPy`'s order (issue #1218, roadmap 1.9.454).
+- Added: a quantity may be a module-level constant, as `astropy.constants` gives them: `c:
+  Final = 299792.458 * u.km / u.s` is computed by the compiler in the unit written, an
+  annotation in another unit of its kind converts it, and a body reads it as a quantity
+  ([Constants with units](docs/reference/units.md#constants-with-units), roadmap 3.35.2).
 
 ## 0.4.0: memory safety, `optimize`, `interpolate`, Parquet and writing HDF5
 

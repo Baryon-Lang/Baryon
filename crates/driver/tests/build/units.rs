@@ -79,6 +79,22 @@ fn array_quantities_print_what_astropy_prints() {
     );
 }
 
+/// Quantities as module-level constants (roadmap 3.35.2): computed left to right from units,
+/// numbers and other quantity constants, converted to an annotated unit, read in a function
+/// that converts them, and used for `to`, `value`, `unit` and in arithmetic.
+#[test]
+fn quantity_constants_print_what_astropy_prints() {
+    let printed = run(
+        "quantities-constants",
+        include_str!("../fixtures/quantities/constants.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/quantities/constants.expected")
+    );
+}
+
 /// Quantities converted where a definition is chosen or converted twice (roadmap 1.9.452):
 /// an operator method's and an overloaded `__init__`'s parameter convert as a plain
 /// parameter does; `.to(...)` given where another unit is named, also into an overlapping
