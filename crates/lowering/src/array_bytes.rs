@@ -3,14 +3,21 @@
 //! [`Builtin::ToBytes`]. Neither has an error edge: a count or an offset out of range panics.
 //! Each call writes a local of its own, which then moves to where the program put the result.
 //!
-//! - `Array.frombuffer(data, dtype, count, offset)` borrows the bytes and passes the count and
-//!   the offset; a count left out is -1, which reads to the end of the bytes, and an offset
-//!   left out is 0. The element type is the destination's, so `dtype` passes nothing.
+//! - `Array.frombuffer(data, dtype, count, offset, stride, byteorder)` borrows the bytes and
+//!   passes the count, the offset, the stride and whether to turn each element's bytes around;
+//!   a count left out is -1, which reads to the end of the bytes, an offset left out is 0, a
+//!   stride left out is 0, the element's size, and a `byteorder` left out is the machine's. The
+//!   checker allows only a string literal as `byteorder`, so whether to turn the bytes is
+//!   known here: only for big-endian bytes, `">"` or `"big"`, since every platform Baryon
+//!   supports is little-endian. The element type is the destination's, so `dtype` passes
+//!   nothing.
 //! - `a.tobytes()` borrows the array, so a view or the value of an expression gives the
 //!   elements it sees.
 
 use crate::builder::Builder;
-use mir::{Argument, Builtin, Callee, Constant, Operand, Place, Rvalue, TerminatorKind};
+use mir::{
+    Argument, Builtin, Callee, Constant, ConstantValue, Operand, Place, Rvalue, TerminatorKind,
+};
 use syntax::NodeId;
 
 impl<'db> Builder<'db> {
@@ -27,21 +34,35 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// `Array.frombuffer(...)` into `place`, a new array; `arguments` are the bytes, the count
-    /// and the offset as the checker recorded them, `None` for one left out.
+    /// `Array.frombuffer(...)` into `place`, a new array; `arguments` are the bytes, the count,
+    /// the offset, the stride and the byte order as the checker recorded them, `None` for one
+    /// left out.
     fn array_frombuffer(&mut self, place: Place, arguments: &[Option<NodeId>], node: NodeId) {
-        let &[Some(data), count, offset] = arguments else {
+        let &[Some(data), count, offset, stride, order] = arguments else {
             return self.unsupported(node, "these arguments of `Array.frombuffer`");
         };
         let int = self.int_type();
         let data = Argument::Borrow(self.borrow(data));
-        let [count, offset] = [(count, -1), (offset, 0)].map(|(given, default)| {
-            Argument::Owned(given.map_or_else(
-                || Operand::Constant(Constant::integer(int, default)),
-                |given| self.operand_as(given, int),
-            ))
+        let [count, offset, stride] =
+            [(count, -1), (offset, 0), (stride, 0)].map(|(given, default)| {
+                Argument::Owned(given.map_or_else(
+                    || Operand::Constant(Constant::integer(int, default)),
+                    |given| self.operand_as(given, int),
+                ))
+            });
+        let big = order.is_some_and(|order| {
+            matches!(
+                self.operand(order),
+                Operand::Constant(Constant { value: ConstantValue::Str(text), .. })
+                    if text == ">" || text == "big"
+            )
         });
-        self.bytes_call(Builtin::FromBuffer, vec![data, count, offset], place, node);
+        let swap = Argument::Owned(Operand::Constant(Constant {
+            ty: self.boolean_type(),
+            value: ConstantValue::Bool(big),
+        }));
+        let arguments = vec![data, count, offset, stride, swap];
+        self.bytes_call(Builtin::FromBuffer, arguments, place, node);
     }
 
     /// `array.tobytes()` into `place`, a new `Array[u8, 1]`.

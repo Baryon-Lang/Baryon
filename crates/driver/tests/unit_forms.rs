@@ -252,7 +252,7 @@ error: a number times a unit is a quantity, not a unit
   |
 8 |     d: Quantity[1000.0 * u.m] = 1.0 * u.km
   |                 ^^^^^^^^^^^^ not a unit
-  = note: name a scaled unit with `def_unit("furlong", 201.168 * u.m)`; a quantity as a module-level constant is not built yet
+  = note: name a scaled unit with `def_unit("furlong", 201.168 * u.m)`
 
 error: a unit's power is a whole number or a simple fraction
  --> main.byn:9:29
@@ -264,8 +264,8 @@ error: a unit's power is a whole number or a simple fraction
 }
 
 /// `def_unit` names a unit: a base unit by its name alone, any other by what it stands for. A
-/// number times a unit outside `def_unit` is a quantity, which is not a module-level constant
-/// yet.
+/// number times a unit outside `def_unit` is a quantity, which a module-level constant may
+/// be (roadmap 3.35.2), so `height` is clean.
 #[test]
 fn units_are_defined_at_module_level() {
     let program = r#"
@@ -311,18 +311,50 @@ error: `def_unit` takes a name and the unit it stands for
 6 | extra: Final = def_unit("extra", m, m)
   |                ^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
 
-error: a number times a unit is a quantity, not a unit
- --> main.byn:7:17
-  |
-7 | height: Final = 1.7 * m
-  |                 ^^^^^^^ not a unit
-  = note: name a scaled unit with `def_unit("furlong", 201.168 * u.m)`; a quantity as a module-level constant is not built yet
-
 error: this unit cannot be computed
  --> main.byn:8:15
   |
 8 | huge: Final = def_unit("huge", 1.0e200 * m) ** 2
   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ out of range
   = note: a unit's scale is a positive number, and its powers stay below 128"#
+    );
+}
+
+/// A quantity constant is not a plain number in another constant expression, converts only
+/// to an annotated unit of its own kind, and is not a number type's value (roadmap 3.35.2).
+#[test]
+fn quantity_constants_keep_their_unit() {
+    let program = r"
+import units as u
+
+D: Final = 2.0 * u.km
+A: Final = D + 1.0
+C: Final[Quantity[u.s]] = 3.0 * u.km
+E: Final[f64] = 3.0 * u.km
+
+
+def main():
+    print(D)
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: `D` has a unit, so it is not a plain number
+ --> main.byn:4:12
+  |
+4 | A: Final = D + 1.0
+  |            ^ used in a constant expression
+  = note: a constant expression with a unit is built with `*`, `/` and `**`
+
+error: `km` and `s` are different kinds of unit
+ --> main.byn:5:27
+  |
+5 | C: Final[Quantity[u.s]] = 3.0 * u.km
+  |                           ^^^^^^^^^^ cannot be converted
+
+error: this quantity is not of type `f64`
+ --> main.byn:6:17
+  |
+6 | E: Final[f64] = 3.0 * u.km
+  |                 ^^^^^^^^^^ wrong type for the constant"
     );
 }

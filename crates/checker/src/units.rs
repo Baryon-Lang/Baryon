@@ -115,10 +115,7 @@ impl<'db> Lowerer<'db> {
                 node,
                 "a number times a unit is a quantity, not a unit",
                 "not a unit",
-                Some(
-                    "name a scaled unit with `def_unit(\"furlong\", 201.168 * u.m)`; a \
-                     quantity as a module-level constant is not built yet",
-                ),
+                Some("name a scaled unit with `def_unit(\"furlong\", 201.168 * u.m)`"),
             );
             return None;
         }

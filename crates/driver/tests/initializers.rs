@@ -225,7 +225,7 @@ error: `__init__` returns nothing
    |                ^^^^ a value
    = note: calling the class gives the struct; write `return` alone
 
-error: `__init__` takes `self` first, with no type
+error: `__init__` takes `self` first
   --> main.byn:19:9
    |
 19 |     def __init__(x: f64):

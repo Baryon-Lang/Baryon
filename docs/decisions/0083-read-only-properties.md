@@ -1,6 +1,6 @@
 # 0083. A struct's `@property` is a read-only computed attribute
 
-Status: Accepted
+Status: Accepted, amended by [decision 0087](0087-methods-for-one-receiver-type.md)
 Date: 2026-12-09
 Roadmap: 3.34.2
 
@@ -27,7 +27,9 @@ accepts it. This record says that rule and nothing more.
 ## Decision
 
 1. **Writing one.** A method of a struct decorated with `@property`, taking only `self` and
-   declaring its return type, is a *property*:
+   declaring its return type, is a *property*. *Amended by
+   [decision 0087](0087-methods-for-one-receiver-type.md): a property's name may have one
+   definition for each receiver type, `self: Time[f64]`.*
 
    ```python
    class Time(Struct, Copy):

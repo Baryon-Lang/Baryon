@@ -10,6 +10,40 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: `astrobaryon.constants`, AstroPy's physical and astronomical constants.
+  `from astrobaryon import constants as const` gives `const.G`, `const.c`, `const.M_sun` and the
+  34 others, CODATA 2022 and IAU 2015 as AstroPy 8.0.2 has them, each a quantity with AstroPy's
+  value and unit to the last bit ([AstroPy's constants](docs/reference/astrobaryon-constants.md),
+  roadmap 4.2.3.1).
+
+- Added: units on `astrobaryon.time`'s intervals. `TimeDelta(5.0 * u.min)` takes a quantity in
+  any unit of time, `dt.quantity` gives the interval as a quantity of days, so
+  `dt.quantity.to(u.s)` is AstroPy's `dt.to(u.s)`, and `t + 90.0 * u.s` moves a time by a
+  quantity ([Intervals](docs/reference/astrobaryon-time.md#intervals), roadmap 4.2.2.2).
+- Added: UT1 for `astrobaryon.time`. `t.ut1`, `scale="ut1"` and intervals in UT1 read UT1 − UTC
+  from the default Earth orientation table, as AstroPy does, to the last bit; past the table's
+  end they panic with its message. `t.to_scale("ut1", table)` takes a table read once and
+  raises `IERSRangeError` instead ([UT1](docs/reference/astrobaryon-time.md#ut1), card 168,
+  roadmap 4.2.2.2).
+- Added: `Array.frombuffer` takes `stride=`, the bytes from one element's start to the next,
+  and `byteorder=`, `"<"`, `">"` or `"="`, so one field of fixed-size records, big-endian
+  included, is read in one copy, as NumPy reads a strided view under a big-endian `dtype`; the
+  FITS table reader uses it for its float columns
+  ([Bytes as numbers](docs/reference/array-functions.md#bytes-as-numbers), roadmap 1.14.26).
+- Added: `fits.getdata(path, ext)` reads a FITS binary table into a `DataFrame` whose type the
+  context names, with every fixed-size column type, `TSCAL` and `TZERO` scaling, and missing
+  values from `TNULL`, NaN, empty text and logical 0 as AstroPy's `Table.read` masks them
+  ([FITS binary tables](docs/reference/fits-tables.md), decision 0079, roadmap 4.2.5.1).
+- Added: offline name lookup in star catalogs: the `astrobaryon.coordinates` module's
+  `Catalog` maps a catalog file's columns, in CSV, TSV, ECSV, fixed-width text, Parquet or a
+  FITS binary table, and `Catalogs.lookup(name)` finds a name ignoring case, spaces and leading
+  zeros, read once per file ([Star catalogs](docs/reference/catalogs.md), decision 0080,
+  roadmap 4.2.4.3).
+- Added: the OpenNGC catalog extract, NGC, IC and Messier objects with their other names, in
+  the repository's `data/openngc` folder under OpenNGC's CC-BY-SA-4.0 licence and outside the
+  release archive; `Catalogs.add_openngc(path)` searches it after every other catalog
+  ([Star catalogs](docs/reference/catalogs.md#the-openngc-extract), decision 0085, roadmap
+  4.2.4.4).
 - Added: the `astrobaryon.utils.iers` module, the first part of AstroBaryon: UT1-UTC and polar
   motion from the IERS `finals2000A` table the release carries, or from a newer file, as AstroPy's
   `IERS_A` gives them to the last bit, and an error for a time past the table's end that the setting
@@ -20,6 +54,19 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   `iers_degraded_accuracy` for `earth_orientation_table()` in `astrobaryon.utils.iers`, and one
   section per star catalog
   ([AstroBaryon's settings file](docs/reference/astrobaryon-settings.md), roadmap 4.2.13.1).
+- Added: `astrobaryon.time`, AstroPy's `Time` and `TimeDelta` for one time. A `Time` is read
+  from ISO or ISOT text or a JD or MJD number, in UTC, TAI, TT, TDB, TCG or TCB, gives
+  `jd`, `mjd`, `iso`, `isot` and the same instant in every other scale, and adds, subtracts and
+  compares across leap seconds; a `TimeDelta` holds days or seconds with or without a scale.
+  Every result and error message is AstroPy's, checked to the last bit. Arrays of times, UT1
+  and a location for TDB are not built yet
+  ([Times and intervals](docs/reference/astrobaryon-time.md), roadmap 4.2.2.2).
+- Added: `astrobaryon.units`, AstroPy's table of units. `from astrobaryon import units as u`
+  gives every unit `astropy.units` names, 4,290 names for 1,735 units with every prefixed form
+  and alias, `u.Mpc`, `u.solMass`, `u.mJy`, `u.keV`, for compile-time quantities. Each unit
+  prints with AstroPy's name and converts with AstroPy's factor, checked to the last bit; the
+  dimensionless and logarithmic units and AstroPy's constants are not in it yet
+  ([AstroPy's units](docs/reference/astrobaryon-units.md), roadmap 4.2.3.1).
 - Added: a struct's methods and `__init__` may be defined more than once, with different
   parameter types, in a program's own code too. A call picks the definition its arguments fit,
   by the rules overloaded library functions use, so `Time("J2000")` and `Time(2451545.0)` can
@@ -79,6 +126,33 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   where it was refused as ambiguous
   ([Several operand types](docs/reference/operators.md#several-operand-types), issue #1213,
   roadmap 1.9.451).
+- Fixed: units and overloads met in a few places they did not before. A quantity in another
+  unit of the kind fits an overloaded method's, `__init__`'s or operator method's parameter and
+  is converted, so `trip += 500.0 * u.m` runs an `__iadd__` that takes kilometres; `a +=
+  a.to(u.km)` and the other `.to(...)` forms given where another unit is named build, where
+  lowering stopped; `b[:] = b[::-1]` builds for an array quantity; a scalar quantity is a copy
+  type; and `c.put(300)` with overloads for `u8` and `f64` takes the `f64` one
+  ([Units of measure](docs/reference/units.md), issue #1214, roadmap 1.9.452).
+- Fixed: a quantity passed to a generic function printed without its unit: `print(x)` with
+  `x: T` wrote `2.0` for `2.0 * u.km`. It now writes `2.0 km`, in `print` and in f-strings
+  ([Units of measure](docs/reference/units.md#not-built-yet), issue #1216, roadmap 1.9.453).
+- Fixed: a unit written from named units, such as `u.AU / (u.km / u.s)`, could convert one
+  unit in the last place away from `AstroPy`: `(100.0 * u.AU / (30.0 * u.km / u.s)).to(u.s)`
+  gave `498659569.0` where `AstroPy` gives `498659569.00000006`. The scale is now computed in
+  `AstroPy`'s order (issue #1218, roadmap 1.9.454).
+- Added: a quantity may be a module-level constant, as `astropy.constants` gives them: `c:
+  Final = 299792.458 * u.km / u.s` is computed by the compiler in the unit written, an
+  annotation in another unit of its kind converts it, and a body reads it as a quantity
+  ([Constants with units](docs/reference/units.md#constants-with-units), roadmap 3.35.2).
+- Added: a generic struct's `__init__`, method or property may be written for one receiver
+  type, `def iso(self: Time[f64]) -> str`, and exists only for it; an `__init__` written that
+  way decides the struct's type arguments, so `Time("2024-01-01")` is a `Time[f64]` and
+  `Time(["2024-01-01"])` a `Time[list[f64]]`, and `t.iso` reads the definition for `t`'s type
+  ([Definitions for one receiver type](docs/reference/overloads.md#definitions-for-one-receiver-type),
+  decision 0087, roadmap 1.7.33).
+- Fixed: a generic struct called with its type arguments written, `Box[f64](1.0)`, dropped the
+  errors its `__init__` declares with `-> Raises[None, E]`, so nothing had to handle them (issue
+  #1231, roadmap 1.9.455).
 
 ## 0.4.0: memory safety, `optimize`, `interpolate`, Parquet and writing HDF5
 

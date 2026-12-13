@@ -78,3 +78,100 @@ fn array_quantities_print_what_astropy_prints() {
         include_str!("../fixtures/quantities/arrays.expected")
     );
 }
+
+/// Quantities as module-level constants (roadmap 3.35.2): computed left to right from units,
+/// numbers and other quantity constants, converted to an annotated unit, read in a function
+/// that converts them, and used for `to`, `value`, `unit` and in arithmetic.
+#[test]
+fn quantity_constants_print_what_astropy_prints() {
+    let printed = run(
+        "quantities-constants",
+        include_str!("../fixtures/quantities/constants.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/quantities/constants.expected")
+    );
+}
+
+/// Quantities converted where a definition is chosen or converted twice (roadmap 1.9.452):
+/// an operator method's and an overloaded `__init__`'s parameter convert as a plain
+/// parameter does; `.to(...)` given where another unit is named, also into an overlapping
+/// slice; a reversed slice of an array quantity stored into a slice; and a scalar quantity
+/// as a `Copy` struct's field and a `Copy` type argument.
+#[test]
+fn quantities_convert_at_chosen_definitions_and_twice() {
+    let printed = run(
+        "quantities-converted-again",
+        include_str!("../fixtures/quantities/converted_again.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        concat!(
+            "1.5 km 1.75 km\n",
+            "0.5 km 0.008333333333333333 h 2.0 km\n",
+            "[1. 3. 5. 7.] m\n",
+            "[ 2.  6. 10. 14.] m\n",
+            "[-12.  -4.   4.  12.] m\n",
+            "[ 24.   8.  -8. -24.] m\n",
+            "[[1. 3.]\n",
+            " [2. 4.]] m\n",
+            "[1001. 2002.] m [2.002 1.001] km\n",
+            "[3. 2. 1.] m\n",
+            "2.0 km 2.0 km 3000.0 m\n",
+        )
+    );
+}
+
+/// A quantity given for a type parameter prints with its unit, as `AstroPy` prints it:
+/// `print(x)` and `f"{x}"` with `x: T`, through a second generic call, for a scalar, a
+/// compound unit and an array, while a plain number at the same function prints as it is
+/// (roadmap 1.9.453).
+#[test]
+fn a_quantity_through_a_type_parameter_prints_its_unit() {
+    let program = "\
+import units as u
+
+
+def show[T](x: T):
+    print(x)
+    print(f\"[{x}]\", x, \"end\")
+
+
+def again[T: Copy](x: T) -> T:
+    show(x)
+    return x
+
+
+def label[T](x: T) -> str:
+    return f\"{x}\"
+
+
+def main():
+    q = 2.0 * u.km
+    show(q)
+    show(3.0)
+    show(5.0 * u.km / u.s)
+    print(again(q), label(1.5 * u.m), label(7))
+    show(Array([1.0, 2.0]) * u.m)
+";
+    let printed = run("quantities-generic-print", program).unwrap();
+    assert_eq!(
+        printed,
+        concat!(
+            "2.0 km\n",
+            "[2.0 km] 2.0 km end\n",
+            "3.0\n",
+            "[3.0] 3.0 end\n",
+            "5.0 km / s\n",
+            "[5.0 km / s] 5.0 km / s end\n",
+            "2.0 km\n",
+            "[2.0 km] 2.0 km end\n",
+            "2.0 km 1.5 m 7\n",
+            "[1. 2.] m\n",
+            "[[1. 2.] m] [1. 2.] m end\n",
+        )
+    );
+}

@@ -142,6 +142,7 @@ impl<'db> Lowerer<'db> {
             let (ty, mode) = match self.tree.child(node, Role::Annotation) {
                 Some(annotation) => {
                     let (ty, mode) = self.parameter(annotation);
+                    let ty = self.written_receiver(annotation, ty, position == 0);
                     (self.kept_callable(annotation, ty, Place::Parameter), mode)
                 }
                 None if position == 0 && entry.class.is_some() => (self.self_type(), Mode::Borrow),
@@ -338,6 +339,9 @@ impl<'db> Lowerer<'db> {
             }
             return Declaration::Constant { ty, value: None };
         }
+        if let Some(quantity) = self.quantity_declaration(value, declared) {
+            return quantity;
+        }
         if let Some(unit) = self.unit_declaration(value) {
             return unit;
         }
@@ -466,7 +470,9 @@ pub(crate) fn finish<'db>(lowerer: Lowerer<'db>, declaration: Declaration<'db>) 
 pub(crate) fn field_copies<'db>(db: &'db dyn types::TypeDb, ty: Type<'db>) -> bool {
     match ty.kind(db) {
         TypeKind::Tuple(items) => items.iter().all(|&item| field_copies(db, item)),
-        &TypeKind::Optional(value) => field_copies(db, value),
+        // A quantity is its number, so a scalar quantity copies as the number does (roadmap
+        // 1.9.452).
+        &TypeKind::Optional(value) | &TypeKind::Quantity { value, .. } => field_copies(db, value),
         TypeKind::None => true,
         _ => crate::forms::is_copy(db, ty),
     }

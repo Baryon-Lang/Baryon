@@ -9,7 +9,7 @@ numbers and costs what plain numbers cost
 and a quantity prints as AstroPy prints it.
 
 ```python
-import units as u           # the package's own units.byn; see "Defining units" below
+from astrobaryon import units as u   # AstroPy's units: astrobaryon-units.md
 
 
 def travel_time(distance: Quantity[u.pc], speed: Quantity[u.km / u.s]) -> Quantity[u.Myr]:
@@ -41,6 +41,10 @@ combined with `*`, `/` and `**`.
 A quantity keeps the unit it was given, as in AstroPy: `8.2 * u.kpc` stores `8.2`, not a number
 of metres, so `.value` and `print` show what the program wrote.
 
+A quantity is copied or moved as its number is: a scalar quantity is a copy type, so it may be
+a field of a `Copy` struct or the type argument of a `[T: Copy]` function, and an array
+quantity moves as its array does.
+
 ## What units allow
 
 | Operation | Rule |
@@ -65,6 +69,13 @@ Where the program names a unit in a type, a quantity of the same kind is convert
 - a return type: `return distance / speed` converts to `Myr`;
 - a struct's field: `Star(8.2 * u.kpc)` with `distance: Quantity[u.pc]` stores `8200.0`;
 - an annotation: `span: Quantity[u.m] = 3.0 * u.km` stores `3000.0`.
+- a parameter of a method, `__init__` or operator method defined more than once: a quantity in
+  another unit of the kind fits a definition, after one in exactly its unit, and is converted
+  once that definition is chosen, so `trip += 500.0 * u.m` runs `__iadd__(self, d:
+  Quantity[u.km])`.
+
+`.to(...)` given where another unit is named converts once from where it started: `a +=
+a.to(u.km)` on an array in metres adds `a` to itself.
 
 Each conversion is one multiply by a constant the compiler computes. For an array it is one
 pass over the array, folded into the loop that uses the result where there is one. AstroPy's
@@ -107,18 +118,40 @@ The base units are the ones AstroPy treats as irreducible: the SI base units `m`
 `A`, `K`, `mol` and `cd`, the radian `rad`, and its counting and detector units. A number may
 scale a unit only inside `def_unit`; anywhere else a number times a unit is a quantity.
 
-`Quantity` and `def_unit` are provisional names the compiler provides while the units library
-is being written (roadmap 4.2.3.1). The library will define AstroPy's table of units and
-export both names, so the supported spelling will be AstroPy's: `from astrobaryon import
-units as u`, then `u.km`, `u.Quantity[u.km]` and `u.def_unit(...)`. Until then a program
-defines the units it uses, as above, in its own file.
+## Constants with units
+
+A quantity may be a module-level constant, as `astropy.constants` gives `G` and `c`:
+
+```python
+G: Final = 6.6743e-11 * u.m ** 3 / (u.kg * u.s ** 2)
+c: Final = 299792.458 * u.km / u.s
+GM_sun: Final = G * 1.988409870698051e30 * u.kg
+c_si: Final[Quantity[u.m / u.s]] = 299792.458 * u.km / u.s   # stored as 299792458.0
+```
+
+The compiler computes it as it computes a number constant, left to right as Python does, so it
+keeps the unit it was written in, `299792.458 km / s`, and prints what AstroPy prints. It is
+built from numbers, units and other quantity constants with `*`, `/`, `**` by a number and `-`,
+and an annotation that names another unit of the same kind converts it. A body reads it as a
+quantity of its type: `c.to(u.m / u.s)`, `c.value`, and a parameter that names another unit
+converts it. In another constant expression it is never a plain number, so `G + 1.0` is a
+compile error.
+
+AstroPy's own table of units, `km`, `Mpc`, `solMass`, `Jy` and the 4,290 others, is the
+module `astrobaryon.units` ([AstroPy's units](astrobaryon-units.md)): `from astrobaryon import
+units as u`. A program defines its own units only for what the table does not hold. AstroPy's
+constants, `G`, `c`, `M_sun` and the 34 others, are the module `astrobaryon.constants`
+([AstroPy's constants](astrobaryon-constants.md)): `from astrobaryon import constants as const`.
+
+`Quantity` and `def_unit` are provisional names the compiler provides. AstroPy spells them
+`u.Quantity` and `u.def_unit`; the library will export both names once a library module can
+re-export a name the compiler provides.
 
 ## Not built yet
 
 Each of these is a compile error that says so, never a number without its unit
 (roadmap 3.35.1):
 
-- a quantity as a module-level constant, `G: Final = 6.6743e-11 * ...`;
 - a unit of a new kind, `def_unit("smoot")` with no definition;
 - a plain number added to a quantity whose unit reduces to a plain number, such as `km / km`;
 - `%` and `//` on quantities, and the built-ins `min`, `max`, `sum`, `round`, `str` and the
@@ -127,9 +160,16 @@ Each of these is a compile error that says so, never a number without its unit
   functions, such as `math.sqrt` of an area or `math.sin` of an angle;
 - AstroPy's `decompose`, `si` and `cgs`;
 - an array quantity borrowed from the caller, returned where another unit is named: write
-  `return x.to(unit)`.
+  `return x.to(unit)`;
+- a quantity of `f32` numbers, `Quantity[f32, u.km]`: `f32(1.5) * u.km` is "`*` cannot mix
+  `f32` and `f64`".
 
-A list of quantities prints its numbers without their unit.
+A list or a tuple of quantities prints its numbers without their unit, and so does a field of a
+generic struct whose type is the struct's type parameter.
+
+A quantity given for a type parameter prints with its unit: `print(x)` and `f"{x}"` with `x: T`
+in a generic function write `2.0 km` when the call gives a `Quantity[u.km]`. Each unit makes an
+instance of its own, as each number type does.
 
 Units for values read from files, whose unit is known only when the program runs, are
 roadmap 4.2.3.

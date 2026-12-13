@@ -1,0 +1,498 @@
+"""The `astrobaryon.time` module: AstroPy's `Time` and `TimeDelta` for one time, with AstroPy's
+names, scales and results to the last bit (roadmap 4.2.2.2).
+
+A `Time` is one instant, held as AstroPy holds it: two `f64`s of Julian days, `jd1 + jd2`, in
+one of the scales UTC, UT1, TAI, TT, TDB, TCG and TCB, with the format it was given in and the
+precision it prints with. `t.tt`, `t.ut1` and the other scales run AstroPy's chain of ERFA
+routines, so the two parts have AstroPy's bits. A `TimeDelta` is an interval, two `f64`s of
+days, with a scale or none. The engine, the internal files `astrobaryon_time_*`, also converts
+arrays of times in parallel; holding many times in one `Time` waits for card 166.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.units import d as _day, s as _second
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from astrobaryon_time_arithmetic import (
+    day_frac as _day_frac, day_frac_over as _day_frac_over, day_frac_times as _day_frac_times,
+)
+from astrobaryon_time_deltas import (
+    from_delta_jd as _from_delta_jd, from_sec as _from_sec, to_delta_jd as _to_delta_jd,
+    to_sec as _to_sec,
+)
+from astrobaryon_time_formats import (
+    from_iso as _from_iso, from_jd as _from_jd, from_mjd as _from_mjd, to_iso as _to_iso,
+    to_jd as _to_jd, to_mjd as _to_mjd,
+)
+from astrobaryon_time_rules import (
+    JD as _JD, MJD as _MJD, ISO as _ISO, ISOT as _ISOT, SEC as _SEC, NO_SCALE as _NO_SCALE,
+    scale_name as _scale_name, scale_code as _scale_code, delta_scales as _delta_scales,
+    at_geocentre as _convert, with_table as _with_table, format_name as _format_name,
+    bad_format as _bad_format, checked_precision as _checked_precision,
+    delta_scale_code as _delta_scale_code, rescaled as _rescaled, joined as _sum_parts,
+    longer as _longer,
+)
+
+
+class _TimeParts(Struct, Copy):
+    """A `Time`'s fields, for building one whose parts are already split, without parsing or
+    checking: what AstroPy's `replicate` and `_set_scale` give."""
+
+    jd1: f64  # the first part of the Julian date
+    jd2: f64  # the second part
+    scale_code: int  # the scale, numbered as `_scale_name` numbers it
+    format_code: int  # the format: `_JD`, `_MJD`, `_ISO` or `_ISOT`
+    precision: int  # the digits of the second, 0 to 9
+
+
+def _made(jd1: f64, jd2: f64, scale: int, format: int, precision: int) -> Time:
+    """A `Time` of the two parts `jd1 + jd2`, already split as `day_frac` splits them, in
+    `scale`, keeping `format` and `precision`."""
+    return Time(_TimeParts(jd1, jd2, scale, format, precision))
+
+
+class Time(Struct, Copy):
+    """One instant, as AstroPy's `astropy.time.Time` holds it: two `f64`s of Julian days in a
+    time scale. Build one from ISO text, `Time("2025-01-15 08:00:00")`, or a number with its
+    format, `Time(2460690.5, format="jd")`; the scale is UTC unless `scale=` names another.
+    Read it as `t.jd`, `t.mjd`, `t.iso` or `t.isot`, and in another scale as `t.tt` and the
+    rest, each AstroPy's result to the last bit."""
+
+    jd1: f64  # the first part of the Julian date, a whole or half day, as AstroPy's `jd1`
+    jd2: f64  # the second part, from −0.5 to 0.5 days, as AstroPy's `jd2`
+    scale_code: int  # the scale, numbered as `_scale_name` numbers it
+    format_code: int  # the format the time was given in: `_JD`, `_MJD`, `_ISO` or `_ISOT`
+    precision: int  # the digits of the second `iso` and `isot` write, 0 to 9
+
+    def __init__(self, parts: _TimeParts):
+        """A time of the fields `parts` holds, for this module's own use."""
+        self.jd1 = parts.jd1
+        self.jd2 = parts.jd2
+        self.scale_code = parts.scale_code
+        self.format_code = parts.format_code
+        self.precision = parts.precision
+
+    def __init__(
+        self, val: str, format: str | None = None, scale: str = "utc", precision: int = 3,
+    ) -> Raises[None, ValueError]:
+        """A time read from ISO text, `"2025-01-15 08:00:00.5"`, or ISOT text,
+        `"2025-01-15T08:00:00.5"`, as AstroPy reads them. Without `format`, text holding a `T`
+        is read as ISOT and other text as ISO. Raises `ValueError` with AstroPy's message for
+        text in neither form, a date that does not exist, an unknown scale or format, and a
+        precision outside 0 to 9."""
+        code = _scale_code(scale)
+        digits = _checked_precision(precision)
+        kind = _ISOT if "T" in val else _ISO
+        if format is not None:
+            if format == "iso":
+                kind = _ISO
+            elif format == "isot":
+                kind = _ISOT
+            else:
+                raise _bad_format(format, "['iso', 'isot', 'jd', 'mjd']")
+        jd1, jd2 = _from_iso(val, scale, kind == _ISOT)
+        self.jd1 = jd1
+        self.jd2 = jd2
+        self.scale_code = code
+        self.format_code = kind
+        self.precision = digits
+
+    def __init__(
+        self, val: f64, val2: f64 = 0.0, format: str | None = None, scale: str = "utc",
+        precision: int = 3,
+    ) -> Raises[None, ValueError]:
+        """A time from a Julian date, `format="jd"`, or a modified Julian date,
+        `format="mjd"`, given as one number or as two whose sum is the date, as AstroPy takes
+        `val` and `val2`. A number needs its format named. Raises `ValueError` for no format,
+        an unknown scale or format, and a precision outside 0 to 9."""
+        code = _scale_code(scale)
+        digits = _checked_precision(precision)
+        if format is None:
+            raise ValueError("A number needs its format named: format=\"jd\" or format=\"mjd\"")
+        kind = _JD
+        if format == "mjd":
+            kind = _MJD
+        elif format == "iso" or format == "isot":
+            raise ValueError(
+                f"Input values did not match the format class {format}:\n"
+                + f"TypeError: Input values for {format} class must be strings"
+            )
+        elif format != "jd":
+            raise _bad_format(format, "['iso', 'isot', 'jd', 'mjd']")
+        jd1 = 0.0
+        jd2 = 0.0
+        if kind == _MJD:
+            jd1, jd2 = _from_mjd(val, val2)
+        else:
+            jd1, jd2 = _from_jd(val, val2)
+        self.jd1 = jd1
+        self.jd2 = jd2
+        self.scale_code = code
+        self.format_code = kind
+        self.precision = digits
+
+    @property
+    def scale(self) -> str:
+        """The time scale: `"utc"`, `"tai"`, `"tt"`, `"tdb"`, `"tcg"` or `"tcb"`."""
+        return _scale_name(self.scale_code)
+
+    @property
+    def format(self) -> str:
+        """The format the time was given in: `"jd"`, `"mjd"`, `"iso"` or `"isot"`."""
+        return _format_name(self.format_code)
+
+    @property
+    def jd(self) -> f64:
+        """The Julian date, `jd1 + jd2`, in the time's scale."""
+        return _to_jd(self.jd1, self.jd2)
+
+    @property
+    def mjd(self) -> f64:
+        """The modified Julian date, the Julian date less 2400000.5, as AstroPy computes it."""
+        return _to_mjd(self.jd1, self.jd2)
+
+    @property
+    def iso(self) -> str:
+        """The date as `"2025-01-15 08:00:00.000"`, with `precision` digits of the second."""
+        return _to_iso(self.jd1, self.jd2, self.scale, self.precision, False)
+
+    @property
+    def isot(self) -> str:
+        """The date as `"2025-01-15T08:00:00.000"`, with `precision` digits of the second."""
+        return _to_iso(self.jd1, self.jd2, self.scale, self.precision, True)
+
+    def _in(self, scale: int) -> Time:
+        """The same instant in the scale numbered `scale`, keeping format and precision."""
+        jd1, jd2 = _convert(self.jd1, self.jd2, self.scale_code, scale)
+        return _made(jd1, jd2, scale, self.format_code, self.precision)
+
+    @property
+    def tai(self) -> Time:
+        """The same instant in International Atomic Time."""
+        return self._in(0)
+
+    @property
+    def tcb(self) -> Time:
+        """The same instant in Barycentric Coordinate Time."""
+        return self._in(1)
+
+    @property
+    def tcg(self) -> Time:
+        """The same instant in Geocentric Coordinate Time."""
+        return self._in(2)
+
+    @property
+    def tdb(self) -> Time:
+        """The same instant in Barycentric Dynamical Time, at the geocentre."""
+        return self._in(3)
+
+    @property
+    def tt(self) -> Time:
+        """The same instant in Terrestrial Time."""
+        return self._in(4)
+
+    @property
+    def ut1(self) -> Time:
+        """The same instant in Universal Time, UT1, from the default Earth orientation table,
+        read at each use (card 168). Past the table's end it panics with AstroPy's message;
+        `to_scale` raises instead."""
+        return self._in(5)
+
+    @property
+    def utc(self) -> Time:
+        """The same instant in Coordinated Universal Time."""
+        return self._in(6)
+
+    def to_scale(self, scale: str, table: IERS_A) -> Raises[Time, IERSRangeError | ValueError]:
+        """The same instant in `scale`, reading UT1 − UTC from `table`, an Earth orientation
+        table the program read once (card 168). Raises `IERSRangeError` for a date past the
+        table's end and `ValueError` for an unknown scale."""
+        code = _scale_code(scale)
+        jd1, jd2 = _with_table(self.jd1, self.jd2, self.scale_code, code, table)
+        return _made(jd1, jd2, code, self.format_code, self.precision)
+
+    def _shifted(self, other: TimeDelta, sign: f64) -> Time:
+        """This time moved by `other`, forward for a `sign` of 1.0 and back for −1.0, as
+        AstroPy's `Time.__add__` and `Time.__sub__` move it: in the time's own scale when the
+        difference can be given in it, otherwise in the difference's scale, or in TAI for a
+        difference of no scale, and back."""
+        work = self.scale_code
+        d1 = other.jd1
+        d2 = other.jd2
+        if self.scale_code in _delta_scales(other.scale_code):
+            if other.scale_code != _NO_SCALE and other.scale_code != self.scale_code:
+                d1, d2 = _rescaled(d1, d2, other.scale_code, self.scale_code)
+        elif other.scale_code == _NO_SCALE:
+            work = 0
+        else:
+            work = other.scale_code
+        a, b = _convert(self.jd1, self.jd2, self.scale_code, work)
+        a, b = _day_frac(a + sign * d1, b + sign * d2)
+        a, b = _convert(a, b, work, self.scale_code)
+        return _made(a, b, self.scale_code, self.format_code, self.precision)
+
+    def __add__(self, other: TimeDelta) -> Time:
+        """`t + dt`: this time moved forward by `dt`, in this time's scale."""
+        return self._shifted(other, 1.0)
+
+    def __sub__(self, other: TimeDelta) -> Time:
+        """`t - dt`: this time moved back by `dt`, in this time's scale."""
+        return self._shifted(other, -1.0)
+
+    def __add__(self, other: Quantity[_second]) -> Time:
+        """`t + 5.0 * u.min`: as `t + TimeDelta(other)`, an interval of no scale."""
+        d1, d2 = _from_sec(other.value, 0.0)
+        return self._shifted(_delta(d1, d2, _NO_SCALE, _JD), 1.0)
+
+    def __sub__(self, other: Quantity[_second]) -> Time:
+        """`t - 5.0 * u.min`: as `t - TimeDelta(other)`."""
+        d1, d2 = _from_sec(other.value, 0.0)
+        return self._shifted(_delta(d1, d2, _NO_SCALE, _JD), -1.0)
+
+    def __sub__(self, other: Time) -> TimeDelta:
+        """`t - other`: the interval from `other` to this time, in days, in this time's scale,
+        or in TAI for a UTC time, as AstroPy gives it."""
+        scale = self.scale_code if self.scale_code != 6 else 0
+        a, b = _convert(self.jd1, self.jd2, self.scale_code, scale)
+        c, d = _convert(other.jd1, other.jd2, other.scale_code, scale)
+        a, b = _day_frac_over(a, b, 1.0)
+        jd1, jd2 = _day_frac(a - c, b - d)
+        return _delta(jd1, jd2, scale, _JD)
+
+    def _after(self, other: Time) -> f64:
+        """How far this time is after `other`, in days, with `other` in this time's scale:
+        AstroPy's `(jd1 - other.jd1) + (jd2 - other.jd2)`, whose sign decides a comparison."""
+        c, d = _convert(other.jd1, other.jd2, other.scale_code, self.scale_code)
+        return (self.jd1 - c) + (self.jd2 - d)
+
+    def __eq__(self, other: Time) -> bool:
+        """Whether the two times are the same instant, compared in this time's scale."""
+        return self._after(other) == 0.0
+
+    def __ne__(self, other: Time) -> bool:
+        """Whether the two times are different instants."""
+        return self._after(other) != 0.0
+
+    def __lt__(self, other: Time) -> bool:
+        """Whether this time is before `other`."""
+        return self._after(other) < 0.0
+
+    def __le__(self, other: Time) -> bool:
+        """Whether this time is before `other` or the same instant."""
+        return self._after(other) <= 0.0
+
+    def __gt__(self, other: Time) -> bool:
+        """Whether this time is after `other`."""
+        return self._after(other) > 0.0
+
+    def __ge__(self, other: Time) -> bool:
+        """Whether this time is after `other` or the same instant."""
+        return self._after(other) >= 0.0
+
+
+class _DeltaParts(Struct, Copy):
+    """A `TimeDelta`'s fields, for building one whose parts are already split."""
+
+    jd1: f64  # the whole days
+    jd2: f64  # the rest
+    scale_code: int  # the scale, or `_NO_SCALE`
+    format_code: int  # the format: `_JD` or `_SEC`
+
+
+def _delta(jd1: f64, jd2: f64, scale: int, format: int) -> TimeDelta:
+    """A `TimeDelta` of the two parts `jd1 + jd2` days, already split, in `scale` or none,
+    printed in `format`."""
+    return TimeDelta(_DeltaParts(jd1, jd2, scale, format))
+
+
+class TimeDelta(Struct, Copy):
+    """An interval of time, as AstroPy's `astropy.time.TimeDelta` holds it: two `f64`s of
+    days, `jd1 + jd2`, in a time scale or in none.
+
+    Build one from days, `TimeDelta(1.5)` or `TimeDelta(1.5, format="jd")`, or from seconds,
+    `TimeDelta(3600.0, format="sec")`. Add it to a `Time` or take one `Time` from another to
+    get one. Read it as `dt.jd`, `dt.sec` or `dt.value`, in the format it was given in."""
+
+    jd1: f64  # the whole days, as AstroPy's `jd1`
+    jd2: f64  # the rest, as AstroPy's `jd2`
+    scale_code: int  # the scale, numbered as `_scale_name` numbers it, or `_NO_SCALE`
+    format_code: int  # the format the interval was given in: `_JD` or `_SEC`
+
+    def __init__(self, parts: _DeltaParts):
+        """An interval of the fields `parts` holds, for this module's own use."""
+        self.jd1 = parts.jd1
+        self.jd2 = parts.jd2
+        self.scale_code = parts.scale_code
+        self.format_code = parts.format_code
+
+    def __init__(
+        self, val: f64, val2: f64 = 0.0, format: str | None = None, scale: str | None = None,
+    ) -> Raises[None, ValueError]:
+        """An interval of `val + val2` days, or seconds for `format="sec"`, in `scale` or in
+        none. Raises `ValueError` with AstroPy's message for an unknown format and for a scale
+        an interval cannot have, such as UTC."""
+        code = _delta_scale_code(scale)
+        kind = _JD
+        jd1 = 0.0
+        jd2 = 0.0
+        if format is None or format == "jd":
+            jd1, jd2 = _from_delta_jd(val, val2)
+        elif format == "sec":
+            kind = _SEC
+            jd1, jd2 = _from_sec(val, val2)
+        else:
+            raise _bad_format(format, "['jd', 'sec']")
+        self.jd1 = jd1
+        self.jd2 = jd2
+        self.scale_code = code
+        self.format_code = kind
+
+    def __init__(
+        self, val: Quantity[_second], scale: str | None = None,
+    ) -> Raises[None, ValueError]:
+        """An interval of `val`, in any unit of time, `TimeDelta(5.0 * u.min)`: its seconds
+        divided by 86,400 exactly. Raises `ValueError` for a scale an interval cannot have."""
+        code = _delta_scale_code(scale)
+        jd1, jd2 = _from_sec(val.value, 0.0)
+        self.jd1 = jd1
+        self.jd2 = jd2
+        self.scale_code = code
+        self.format_code = _JD
+
+    @property
+    def scale(self) -> str | None:
+        """The time scale, or `None` for an interval of no scale."""
+        if self.scale_code == _NO_SCALE:
+            return None
+        return _scale_name(self.scale_code)
+
+    @property
+    def format(self) -> str:
+        """The format the interval was given in: `"jd"` or `"sec"`."""
+        return "sec" if self.format_code == _SEC else "jd"
+
+    @property
+    def jd(self) -> f64:
+        """The interval in days."""
+        return _to_delta_jd(self.jd1, self.jd2)
+
+    @property
+    def sec(self) -> f64:
+        """The interval in seconds, as AstroPy computes it: each part times 86,400, added."""
+        return _to_sec(self.jd1, self.jd2)
+
+    @property
+    def quantity(self) -> Quantity[_day]:
+        """The interval in days: `dt.quantity.to(u.s)` is AstroPy's `dt.to(u.s)`."""
+        return (self.jd1 + self.jd2) * _day
+
+    @property
+    def value(self) -> f64:
+        """The interval in its format: `jd` for days, `sec` for seconds."""
+        return self.sec if self.format_code == _SEC else self.jd
+
+    def _in(self, scale: int) -> TimeDelta:
+        """The same interval in the scale numbered `scale`. An interval of no scale, or one
+        whose scale cannot change to `scale`, such as TT to TDB, panics with AstroPy's message,
+        since an attribute cannot raise yet."""
+        assert self.scale_code != _NO_SCALE, (
+            "Cannot convert TimeDelta with undefined scale to any defined scale."
+        )
+        d1, d2 = _rescaled(self.jd1, self.jd2, self.scale_code, scale)
+        return _delta(d1, d2, scale, self.format_code)
+
+    @property
+    def tai(self) -> TimeDelta:
+        """The same interval in TAI, from TT or TCG."""
+        return self._in(0)
+
+    @property
+    def tcb(self) -> TimeDelta:
+        """The same interval in TCB, from TDB."""
+        return self._in(1)
+
+    @property
+    def tcg(self) -> TimeDelta:
+        """The same interval in TCG, from TAI or TT."""
+        return self._in(2)
+
+    @property
+    def tdb(self) -> TimeDelta:
+        """The same interval in TDB, from TCB."""
+        return self._in(3)
+
+    @property
+    def tt(self) -> TimeDelta:
+        """The same interval in TT, from TAI or TCG."""
+        return self._in(4)
+
+    def _joined(self, other: TimeDelta, sign: f64) -> Raises[TimeDelta, ValueError]:
+        """`self + other` for a `sign` of 1.0 and `self - other` for −1.0, by `_sum_parts`."""
+        o = other
+        jd1, jd2, scale, format = _sum_parts(
+            self.jd1, self.jd2, self.scale_code, self.format_code, o.jd1, o.jd2, o.scale_code,
+            o.format_code, sign,
+        )
+        return _delta(jd1, jd2, scale, format)
+
+    def __add__(self, other: TimeDelta) -> Raises[TimeDelta, ValueError]:
+        """`dt + other`: the two intervals together. Raises `ValueError` with AstroPy's
+        message for two scales that cannot meet, such as TT and TDB."""
+        return self._joined(other, 1.0)
+
+    def __add__(self, other: Time) -> Time:
+        """`dt + t`: the time `t` moved forward by this interval, as `t + dt`."""
+        return other + self
+
+    def __sub__(self, other: TimeDelta) -> Raises[TimeDelta, ValueError]:
+        """`dt - other`: this interval less `other`. Raises `ValueError` as `+` does."""
+        return self._joined(other, -1.0)
+
+    def __neg__(self) -> TimeDelta:
+        """`-dt`: the interval the other way, both parts negated."""
+        return _delta(-self.jd1, -self.jd2, self.scale_code, self.format_code)
+
+    def __mul__(self, other: f64) -> TimeDelta:
+        """`dt * x`: the interval `x` times over, split as AstroPy's `day_frac` with a factor
+        splits it."""
+        jd1, jd2 = _day_frac_times(self.jd1, self.jd2, other)
+        return _delta(jd1, jd2, self.scale_code, self.format_code)
+
+    def __rmul__(self, other: f64) -> TimeDelta:
+        """`x * dt`: the same as `dt * x`."""
+        return self * other
+
+    def __truediv__(self, other: f64) -> TimeDelta:
+        """`dt / x`: the interval divided by `x`, which AstroPy divides exactly rather than
+        multiplying by `1 / x`."""
+        jd1, jd2 = _day_frac_over(self.jd1, self.jd2, other)
+        return _delta(jd1, jd2, self.scale_code, self.format_code)
+
+    def _after(self, other: TimeDelta) -> f64:
+        """How much longer this interval is than `other`, by `_longer`."""
+        return _longer(self.jd1, self.jd2, self.scale_code, other.jd1, other.jd2, other.scale_code)
+
+    def __eq__(self, other: TimeDelta) -> bool:
+        """Whether the two intervals are the same length."""
+        return self._after(other) == 0.0
+
+    def __ne__(self, other: TimeDelta) -> bool:
+        """Whether the two intervals differ in length."""
+        return self._after(other) != 0.0
+
+    def __lt__(self, other: TimeDelta) -> bool:
+        """Whether this interval is shorter than `other`."""
+        return self._after(other) < 0.0
+
+    def __le__(self, other: TimeDelta) -> bool:
+        """Whether this interval is shorter than `other` or as long."""
+        return self._after(other) <= 0.0
+
+    def __gt__(self, other: TimeDelta) -> bool:
+        """Whether this interval is longer than `other`."""
+        return self._after(other) > 0.0
+
+    def __ge__(self, other: TimeDelta) -> bool:
+        """Whether this interval is longer than `other` or as long."""
+        return self._after(other) >= 0.0

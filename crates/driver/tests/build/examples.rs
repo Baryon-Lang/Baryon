@@ -400,3 +400,93 @@ longest: 421.8815258876717 Myr at 16.0 kpc
     )
     .unwrap();
 }
+
+/// The constants example prints what the same program prints in `AstroPy` 8.0.2: the Sun's
+/// surface gravity, escape speed, Schwarzschild radius, solar constant and temperature from
+/// `astrobaryon.constants`, with a constant converted where a function names a unit
+/// (roadmap 4.2.3.1).
+#[test]
+fn sun_by_numbers_builds_and_runs() {
+    prints(
+        "example-sun-by-numbers",
+        include_str!("../../../../docs/examples/sun_by_numbers.byn"),
+        "\
+surface gravity: 274.2 m / s2
+escape speed: 617.7 km / s
+Schwarzschild radius: 2.953 km
+solar constant: 1361.2 W / m2
+sunlight takes 8.32 min to reach the Earth
+surface temperature: 5772 K
+brightest wavelength: 502 nm
+Sun to Earth mass: 332946.07832806994
+",
+    )
+    .unwrap();
+}
+
+/// The time example prints what the same program prints in `AstroPy` 8.0.2: four exposures
+/// across the leap second at the end of 2016, the midpoint in TT and TDB, and a comparison and
+/// a difference between scales (roadmap 4.2.2.2).
+#[test]
+fn leap_second_night_builds_and_runs() {
+    prints(
+        "example-leap-second-night",
+        include_str!("../../../../docs/examples/leap_second_night.byn"),
+        "\
+start: 2016-12-31 23:59:00.000
+end:   2017-01-01 00:00:59.000
+elapsed: 120.00000000001876 s
+midpoint: 2016-12-31 23:59:60.000
+midpoint in TT:  2017-01-01 00:01:08.184
+midpoint in TDB: 2017-01-01T00:01:08.184
+midpoint MJD (UTC): 57753.99998842606
+after the TT reference: True
+reference to midpoint: -68.18399999998626 s
+",
+    )
+    .unwrap();
+}
+
+/// The observing-list example prints what `AstroPy` 8.0.2 reads from the same two files: the
+/// FITS table of five stars as a frame, then names looked up in it and in the `OpenNGC`
+/// extract, a miss, and the angle between two of them (roadmap 4.2.4.4 and 4.2.5.1).
+#[test]
+fn observing_list_builds_and_runs() -> io::Result<()> {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let directory = package(
+        "example-observing-list",
+        &[(
+            "main.byn",
+            include_str!("../../../../docs/examples/observing_list.byn"),
+        )],
+    )?;
+    std::fs::copy(
+        format!("{root}/crates/driver/tests/fixtures/catalogs/bright.fits"),
+        directory.join("bright.fits"),
+    )?;
+    std::fs::copy(
+        format!("{root}/data/openngc/openngc.tsv"),
+        directory.join("openngc.tsv"),
+    )?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "     HIP      Name       RAdeg      DEdeg\n\
+         0  32349    Sirius  101.287154 -16.716117\n\
+         1  30438   Canopus   95.987958 -52.695661\n\
+         2  69673  Arcturus  213.915300  19.182408\n\
+         3  91262      Vega  279.234733  38.783689\n\
+         4  24608   Capella   79.172329  45.997992\n\
+         Vega         Vega      279.234733  38.783689  bright.fits\n\
+         M57          NGC6720   283.395875  33.028583  openngc.tsv\n\
+         Ring Nebula  NGC6720   283.395875  33.028583  openngc.tsv\n\
+         m 13         NGC6205   250.423458  36.461306  openngc.tsv\n\
+         Unable to find coordinates for name 'Albireo' in bright.fits, openngc.tsv\n\
+         the Ring Nebula is 6.667 degrees from Vega\n"
+    );
+    assert_eq!(ran.status.code(), Some(0));
+    Ok(())
+}

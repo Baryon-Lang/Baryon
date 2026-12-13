@@ -1,0 +1,202 @@
+"""The rules `astrobaryon.time` shares between `Time` and `TimeDelta` (roadmap 4.2.2.2):
+scale and format names and their numbers, AstroPy's errors for each, and changing scale at the
+geocentre. The compiler reads this file for `<std>/astrobaryon.time.byn`; a program cannot
+import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from erfa import ErfaError, fairhead
+from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
+from astrobaryon_time_arithmetic import day_frac
+from astrobaryon_time_deltas import rescale
+from astrobaryon_time_scales import along, passes_ut1, steps, steps_to_utc
+from astrobaryon_time_ut1 import dut1_for
+
+JD: Final = 0  # the `jd` format
+MJD: Final = 1  # the `mjd` format
+ISO: Final = 2  # the `iso` format
+ISOT: Final = 3  # the `isot` format
+SEC: Final = 1  # a `TimeDelta`'s `sec` format; its `jd` format is `JD`
+NO_SCALE: Final = -1  # a `TimeDelta` with no scale, AstroPy's `scale=None`
+TDB_TT: Final = 10  # the engine's step from TT to TDB, which reads `dtdb`'s table
+TT_TDB: Final = 12  # the engine's step from TDB to TT, which reads it too
+
+
+def scale_name(code: int) -> str:
+    """The name of the scale numbered `code`, in AstroPy's alphabetical order."""
+    if code == 0:
+        return "tai"
+    if code == 1:
+        return "tcb"
+    if code == 2:
+        return "tcg"
+    if code == 3:
+        return "tdb"
+    if code == 4:
+        return "tt"
+    if code == 5:
+        return "ut1"
+    return "utc"
+
+
+def scale_code(name: str) -> Raises[int, ValueError]:
+    """The number of the scale `name`. Raises `ValueError` with AstroPy's message for a scale
+    it does not know."""
+    for code in range(7):
+        if scale_name(code) == name:
+            return code
+    raise ValueError(
+        f"Scale '{name}' is not in the allowed scales ['local', 'tai', 'tcb', 'tcg', 'tdb', "
+        + "'tt', 'ut1', 'utc']"
+    )
+
+
+def delta_scales(scale: int) -> list[int]:
+    """The scales a `TimeDelta` in `scale` can change to, AstroPy's `TIME_DELTA_TYPES`, or
+    every scale a difference may have for no scale."""
+    if scale == 0 or scale == 2 or scale == 4:
+        return [0, 2, 4]
+    if scale == 1 or scale == 3:
+        return [1, 3]
+    if scale == 5:
+        return [5]
+    return [0, 1, 2, 3, 4, 5]
+
+
+def at_geocentre(jd1: f64, jd2: f64, source: int, target: int) -> tuple[f64, f64]:
+    """The date `jd1 + jd2` in scale `source` as the same instant in `target`, at the
+    geocentre, as AstroPy's `Time._set_scale` gives it. A change to or from UT1 reads the
+    default Earth orientation table, `earth_orientation_table()`, each time (card 168). A date
+    ERFA refuses, a table that cannot be read and a date past the table's end panic with their
+    messages, since an attribute cannot raise yet (decision 0083)."""
+    moved = (jd1, jd2)
+    try:
+        orientation: IERS_A | None = None
+        if passes_ut1(scale_name(source), scale_name(target)):
+            orientation = earth_orientation_table()
+        moved = with_table(jd1, jd2, source, target, orientation)
+    except OSError as error:
+        assert False, f"{error.filename}: {error.strerror}"
+    except ValueError as error:
+        assert False, error.message
+    except IERSRangeError as error:
+        assert False, error.message
+    return moved
+
+
+def with_table(
+    jd1: f64, jd2: f64, source: int, target: int, orientation: IERS_A | None,
+) -> Raises[tuple[f64, f64], IERSRangeError]:
+    """`at_geocentre` with UT1 − UTC read from `orientation`, which a change to or from UT1
+    needs, as AstroPy reads it. Raises `IERSRangeError` for a date past the table's end. The
+    table of `dtdb` is read only when the path passes between TT and TDB."""
+    if source == target:
+        return (jd1, jd2)
+    codes = steps(scale_name(source), scale_name(target))
+    table: Array[f64, 1] = Array.zeros(0)
+    to_utc = steps_to_utc(scale_name(source))
+    if TDB_TT in codes or TT_TDB in codes or TDB_TT in to_utc or TT_TDB in to_utc:
+        table = fairhead()
+    moved = (jd1, jd2)
+    try:
+        dut1 = 0.0
+        if orientation is not None:
+            dut1 = dut1_for(
+                orientation, table, jd1, jd2, scale_name(source), scale_name(target), 0.0,
+                0.0, 0.0,
+            )
+        moved = along(table, codes, jd1, jd2, dut1, 0.0, 0.0, 0.0)
+    except ErfaError as error:
+        assert False, error.message
+    return moved
+
+
+def format_name(code: int) -> str:
+    """The name of the `Time` format numbered `code`."""
+    if code == JD:
+        return "jd"
+    if code == MJD:
+        return "mjd"
+    if code == ISO:
+        return "iso"
+    return "isot"
+
+
+def bad_format(name: str, allowed: str) -> ValueError:
+    """AstroPy's error for a format it does not know, listing the formats this module reads."""
+    return ValueError(f"Format '{name}' is not one of the allowed formats {allowed}")
+
+
+def checked_precision(precision: int) -> Raises[int, ValueError]:
+    """`precision`, which must be 0 to 9, as AstroPy requires."""
+    if precision < 0 or precision > 9:
+        raise ValueError("precision attribute must be an int between 0 and 9")
+    return precision
+
+
+def delta_scale_code(scale: str | None) -> Raises[int, ValueError]:
+    """The number of a `TimeDelta`'s scale, or `NO_SCALE` for none. Raises `ValueError` with
+    AstroPy's message for UTC, whose days differ in length, and for a scale it does not
+    know."""
+    if scale is None:
+        return NO_SCALE
+    if scale == "utc" or scale == "local":
+        raise ValueError(
+            f"Scale '{scale}' is not in the allowed scales ['local', 'tai', 'tcb', 'tcg', "
+            + "'tdb', 'tt', 'ut1']"
+        )
+    return scale_code(scale)
+
+
+def rescaled(d1: f64, d2: f64, source: int, target: int) -> tuple[f64, f64]:
+    """A difference in the scale numbered `source` as the same interval in `target`. A pair
+    whose difference is not a fixed rate, such as TT and TDB, panics with AstroPy's message,
+    for the callers that cannot raise yet: attributes and comparisons."""
+    moved = (d1, d2)
+    try:
+        moved = rescale(d1, d2, scale_name(source), scale_name(target))
+    except ValueError as error:
+        assert False, error.message
+    return moved
+
+
+def joined(
+    jd1: f64, jd2: f64, scale: int, format: int, o1: f64, o2: f64, oscale: int, oformat: int,
+    sign: f64,
+) -> Raises[tuple[f64, f64, int, int], ValueError]:
+    """The interval `jd1 + jd2` plus, for a `sign` of 1.0, or less, for −1.0, the interval
+    `o1 + o2`, as AstroPy's `TimeDelta._add_sub`: in the first interval's scale, or in the
+    second's when the first has none. Gives the parts, scale and format of the result. Raises
+    `ValueError` with AstroPy's message for two scales that cannot meet, such as TT and TDB."""
+    if scale != NO_SCALE and oscale != NO_SCALE and oscale not in delta_scales(scale):
+        raise ValueError(
+            f"Cannot add TimeDelta instances with scales '{scale_name(scale)}' and "
+            + f"'{scale_name(oscale)}'"
+        )
+    d1 = o1
+    d2 = o2
+    if scale != NO_SCALE and oscale != NO_SCALE:
+        d1, d2 = rescaled(o1, o2, oscale, scale)
+    elif scale == NO_SCALE and oscale != NO_SCALE:
+        scale = oscale
+        format = oformat
+    a, b = day_frac(jd1 + sign * d1, jd2 + sign * d2)
+    return (a, b, scale, format)
+
+
+def longer(jd1: f64, jd2: f64, scale: int, o1: f64, o2: f64, oscale: int) -> f64:
+    """How much longer the interval `jd1 + jd2` is than `o1 + o2`, in days, with the second in
+    the first's scale when both have one: the number whose sign decides a comparison. Two
+    scales that cannot meet panic with AstroPy's message, since a comparison cannot raise
+    yet."""
+    d1 = o1
+    d2 = o2
+    if scale != NO_SCALE and oscale != NO_SCALE:
+        assert oscale in delta_scales(scale), (
+            f"Cannot compare TimeDelta instances with scales '{scale_name(scale)}' and "
+            + f"'{scale_name(oscale)}'"
+        )
+        d1, d2 = rescaled(o1, o2, oscale, scale)
+    return (jd1 - d1) + (jd2 - d2)

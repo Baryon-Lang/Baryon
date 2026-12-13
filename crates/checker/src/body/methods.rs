@@ -279,6 +279,8 @@ impl<'db> Body<'db> {
                     Some(Kind::Class(class)) if class.base == Base::Struct => {
                         class.type_parameters.clone()
                     }
+                    // A method of a constant's value, `c.to(u.m / u.s)`, is an ordinary call.
+                    Some(Kind::Constant) => return None,
                     _ if subscript => return None,
                     _ => Vec::new(),
                 };

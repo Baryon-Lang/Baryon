@@ -34,7 +34,7 @@ use types::{Float, Integer, Primitive, Type, TypeDb, TypeKind};
 /// The name the library's Parquet functions use for a column whose elements are `element`s,
 /// `f64` in `parquet_f64`. `None` for a type the reader does not have, which the checker has
 /// refused.
-fn suffix<'db>(db: &'db dyn TypeDb, element: Type<'db>) -> Option<&'static str> {
+pub(crate) fn suffix<'db>(db: &'db dyn TypeDb, element: Type<'db>) -> Option<&'static str> {
     Some(match element.kind(db) {
         TypeKind::Str => "str",
         TypeKind::Primitive(Primitive::Bool) => "bool",

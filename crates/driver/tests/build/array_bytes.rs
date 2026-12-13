@@ -1,6 +1,7 @@
 //! `Array.frombuffer` and `a.tobytes()` (decision 0036 as amended, roadmap 1.14.6), built and
-//! run: numbers go to bytes and back unchanged, a view gives only its own elements, and a
-//! count or an offset out of range panics.
+//! run: numbers go to bytes and back unchanged, a view gives only its own elements, a stride
+//! reads one field of records and a byte order turns each number around, and a count, an offset
+//! or a stride out of range panics.
 
 use super::{baryon_build, package};
 use std::io;
@@ -96,8 +97,48 @@ def main() -> None:
     );
 }
 
-/// An offset outside the bytes, a count past their end and, with no count, bytes that are not
-/// a whole number of elements each panic with a message that names the call.
+/// A stride reads one field of fixed-size records, with or without a count, from an array or a
+/// view with a step; big-endian numbers are turned around, packed or strided; with a stride,
+/// bytes left over after the last element are not an error.
+#[test]
+fn a_field_of_big_endian_records_is_read_with_a_stride() {
+    let program = r#"
+def main() -> None:
+    records = Array([0, 1, 63, 248, 0, 0, 0, 0, 0, 0,
+                     0, 2, 192, 2, 0, 0, 0, 0, 0, 0,
+                     0, 3, 63, 224, 0, 0, 0, 0, 0, 0]).astype(u8)
+    print(Array.frombuffer(records, u16, stride=10, byteorder=">"))
+    print(Array.frombuffer(records, f64, offset=2, stride=10, byteorder="big"))
+    print(Array.frombuffer(records, f64, count=2, offset=12, stride=10, byteorder=">"))
+    print(Array.frombuffer(records[2:10], f64, byteorder=">"))
+    print(Array.frombuffer(records, u8, offset=1, stride=10))
+    print(Array.frombuffer(records, u16, count=2, stride=10, byteorder="<"))
+    spread = Array.zeros(60, dtype=u8)
+    spread[::2] = records
+    print(Array.frombuffer(spread[::2], f64, offset=2, stride=10, byteorder=">"))
+    print(Array.frombuffer(spread[::2], u16, stride=10))
+    print(len(Array.frombuffer(records, f64, offset=1, stride=10)))
+"#;
+    let (status, printed, errors) = run("array-bytes-stride", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "[1 2 3]\n\
+         [ 1.5  -2.25  0.5 ]\n\
+         [-2.25  0.5 ]\n\
+         [1.5]\n\
+         [1 2 3]\n\
+         [256 512]\n\
+         [ 1.5  -2.25  0.5 ]\n\
+         [256 512 768]\n\
+         3\n"
+    );
+}
+
+/// An offset outside the bytes, a count past their end, a negative stride and, with no count
+/// or stride, bytes that are not a whole number of elements each panic with a message that
+/// names the call.
 #[test]
 fn a_count_or_an_offset_out_of_range_panics() {
     for (name, arguments, message) in [
@@ -105,6 +146,12 @@ fn a_count_or_an_offset_out_of_range_panics() {
         ("negative", "offset=-1", "offset out of range"),
         ("many", "count=5", "count out of range"),
         ("late", "count=4, offset=8", "count out of range"),
+        (
+            "strided",
+            "count=3, offset=3, stride=12",
+            "count out of range",
+        ),
+        ("backwards", "stride=-8", "stride out of range"),
         (
             "ragged",
             "offset=1",
@@ -138,12 +185,18 @@ def main() -> None:
     print(Array.frombuffer(raw, f64, count=1, offset=8))
     halves: Array[u32, 1] = Array.frombuffer(raw, count=2)
     print(halves)
+    # Two records of 12 bytes: a 4-byte tag, then a big-endian f64.
+    records = Array([0, 0, 0, 1, 63, 248, 0, 0, 0, 0, 0, 0,
+                     0, 0, 0, 2, 192, 2, 0, 0, 0, 0, 0, 0]).astype(u8)
+    print(Array.frombuffer(records, f64, offset=4, stride=12, byteorder=\">\"))
+    print(Array.frombuffer(records, u32, stride=12, byteorder=\">\"))
 ";
     let (status, printed, errors) = run("array-bytes-reference", program).unwrap();
     assert_eq!(errors, "");
     assert_eq!(status, Some(0));
     assert_eq!(
         printed,
-        "24\n[ 1.50e+000 -2.25e+000  1.00e+300]\n[-2.25]\n[         0 1073217536]\n"
+        "24\n[ 1.50e+000 -2.25e+000  1.00e+300]\n[-2.25]\n[         0 1073217536]\n\
+         [ 1.5  -2.25]\n[1 2]\n"
     );
 }

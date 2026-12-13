@@ -1,0 +1,214 @@
+"""Write AstroBaryon's table of units and the program that checks it against AstroPy
+(roadmap 4.2.3.1).
+
+Usage, with AstroPy 8.0.2 installed, from this directory:
+
+    python3 record.py
+
+It writes three files:
+
+- `crates/driver/library/astrobaryon.units.byn`, the module `astrobaryon.units`: every unit
+  that `astropy.units` names, as a `def_unit` line whose scale is AstroPy's own decomposition
+  into its irreducible units, then every other name AstroPy gives a unit as an alias of it;
+- `table.byn`, a program that prints `1.5` of every unit and the same quantity in AstroPy's
+  irreducible units;
+- `table.expected`, what the same lines print in AstroPy.
+
+Units Baryon's compile-time units cannot hold yet are left out and listed in the module's
+docstring: the dimensionless ones, such as `percent`, and the logarithmic ones, `mag`, `dex` as
+a function unit and `dB`.
+"""
+
+import keyword
+import pathlib
+import random
+import textwrap
+
+import astropy
+import astropy.units as u
+from astropy.units.core import CompositeUnit, IrreducibleUnit, UnitBase
+from astropy.units.function.core import FunctionUnitBase
+
+HERE = pathlib.Path(__file__).resolve().parent
+LIBRARY = HERE.parents[2] / "library" / "astrobaryon.units.byn"
+
+
+def named_units():
+    """(name, unit) for every unit `astropy.units` names, in AstroPy's order."""
+    for name, unit in vars(u).items():
+        if name.startswith("_") or not isinstance(unit, UnitBase):
+            continue
+        if isinstance(unit, FunctionUnitBase):
+            continue
+        yield name, unit
+
+
+def held(unit):
+    """Whether Baryon's compile-time units can hold `unit`: an irreducible unit, or one whose
+    decomposition has a positive scale and at least one irreducible unit, none of them `dex`."""
+    if isinstance(unit, IrreducibleUnit):
+        return True
+    if isinstance(unit, CompositeUnit):
+        return False
+    decomposed = unit.decompose()
+    if decomposed.scale <= 0 or not decomposed.bases:
+        return False
+    return all(base.to_string() != "dex" for base in decomposed.bases)
+
+
+def expression(unit, base_names, prefix=""):
+    """`unit`'s decomposition, as Baryon writes it: `0.001 * kg / s ** 2`. `prefix` goes
+    before each irreducible unit's name, `u.` in a program that imports the module as `u`."""
+    decomposed = unit.decompose()
+    over = []
+    under = []
+    for base, power in zip(decomposed.bases, decomposed.powers):
+        name = prefix + base_names[base.to_string()]
+        size = abs(power)
+        written = name
+        if size != 1:
+            whole = float(size).is_integer()
+            written = f"{name} ** {int(size) if whole else float(size)!r}"
+        (over if power > 0 else under).append(written)
+    return over, under, float(decomposed.scale)
+
+
+def joined(over, under):
+    """The unit expression with `over` multiplied and `under` divided."""
+    text = " * ".join(over) if over else ""
+    for part in under:
+        text = f"{text} / {part}" if text else f"{part} ** -1"
+    return text
+
+
+def main():
+    primary = {}
+    order = []
+    aliases = []
+    left_out = []
+    for name, unit in named_units():
+        if not held(unit) or keyword.iskeyword(name):
+            left_out.append(name)
+        elif id(unit) in primary:
+            aliases.append((name, primary[id(unit)][0]))
+        else:
+            primary[id(unit)] = (name, unit)
+            order.append(id(unit))
+    base_names = {}
+    bases = []
+    defined = []
+    for key in order:
+        name, unit = primary[key]
+        if isinstance(unit, IrreducibleUnit):
+            base_names[unit.to_string()] = name
+            bases.append(f'{name}: Final = def_unit("{unit.to_string()}")')
+    for key in order:
+        name, unit = primary[key]
+        if isinstance(unit, IrreducibleUnit):
+            continue
+        over, under, scale = expression(unit, base_names)
+        body = " * ".join([repr(scale)] + over)
+        for part in under:
+            body += f" / {part}"
+        defined.append(f'{name}: Final = def_unit("{unit.to_string()}", {body})')
+    alias_lines = [f"{alias}: Final = {target}" for alias, target in aliases]
+    write_library(bases, defined, alias_lines, left_out)
+    write_check(primary, order, aliases, base_names)
+
+
+def write_library(bases, defined, alias_lines, left_out):
+    """Writes `astrobaryon.units.byn`."""
+    shown = textwrap.fill(
+        "Left out, since a compile-time unit cannot hold them yet: "
+        + ", ".join(f"`{name}`" for name in left_out) + ".",
+        width=96,
+    )
+    header = f'''"""The `astrobaryon.units` module: AstroPy's units, with AstroPy's names
+(roadmap 4.2.3.1).
+
+`from astrobaryon import units as u` gives `u.km`, `u.Mpc`, `u.solMass`, `u.Jy` and every other
+unit `astropy.units` names, for the compile-time quantities of decision 0078: `5.0 * u.km / u.s`
+and `Quantity[u.Mpc]`. Each unit is defined by AstroPy's own decomposition into its irreducible
+units, so a conversion's factor is AstroPy's, and each prints with AstroPy's name.
+
+GENERATED FILE: do not edit it by hand. `crates/driver/tests/fixtures/astrobaryon_units/record.py`
+writes it from AstroPy {astropy.__version__}; change that script and run it again. The table is
+one file, exempt from the 500-line rule (the chief designer, 2026-12-13): the language has no
+`from m import *` to re-export a table split across files.
+
+{shown}
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+# AstroPy's irreducible units: every other unit is a number times a product of their powers.
+'''
+    text = header + "\n".join(bases)
+    text += "\n\n# Every other unit AstroPy defines, by its decomposition into the units above.\n"
+    text += "\n".join(defined)
+    text += "\n\n# AstroPy's other names for the units above.\n"
+    text += "\n".join(alias_lines) + "\n"
+    LIBRARY.write_text(text)
+
+
+def write_check(primary, order, aliases, base_names):
+    """Writes `table.byn` and `table.expected`: `1.5` of every unit by every name, and the
+    same quantity in AstroPy's irreducible units."""
+    lines = []
+    expected = []
+    names = [primary[key][0] for key in order] + [alias for alias, _ in aliases]
+    for name in names:
+        unit = getattr(u, name)
+        if isinstance(unit, IrreducibleUnit):
+            over, under = [f"u.{base_names[unit.to_string()]}"], []
+        else:
+            over, under, _ = expression(unit, base_names, "u.")
+        target = joined(over, under)
+        lines.append(f"    print(1.5 * u.{name}, (1.5 * u.{name}).to_value({target}))")
+        quantity = 1.5 * unit
+        decomposed = unit.decompose()
+        irreducible = u.Unit(decomposed / decomposed.scale)
+        expected.append(f"{quantity} {float(quantity.to_value(irreducible))}")
+    lines.append("    pairs()")
+    pair_lines, pair_expected = pairs(primary, order)
+    expected.extend(pair_expected)
+    program = '''"""Every unit of `astrobaryon.units` against AstroPy (roadmap 4.2.3.1): `1.5` of
+the unit, as printed, and the same quantity in AstroPy's irreducible units. Written by
+`record.py`; what AstroPy prints is in `table.expected`.
+"""
+
+from astrobaryon import units as u
+
+
+def main():
+'''
+    pair_program = '\n\ndef pairs():\n    """Conversions between two units of one kind."""\n'
+    pair_program += "\n".join(pair_lines) + "\n"
+    (HERE / "table.byn").write_text(program + "\n".join(lines) + "\n" + pair_program)
+    (HERE / "table.expected").write_text("\n".join(expected) + "\n")
+
+
+def pairs(primary, order, count=1000):
+    """Lines that convert `1.5` of a random unit to another of its kind, `count` of them from a
+    fixed seed, and what AstroPy prints for each."""
+    draw = random.Random(4231)
+    kinds = {}
+    for key in order:
+        name, unit = primary[key]
+        decomposed = unit.decompose()
+        kind = tuple(zip([b.to_string() for b in decomposed.bases], decomposed.powers))
+        kinds.setdefault(kind, []).append(name)
+    shared = [names for names in kinds.values() if len(names) > 1]
+    lines = []
+    expected = []
+    for _ in range(count):
+        names = draw.choice(shared)
+        first, second = draw.sample(names, 2)
+        value = draw.choice([1.5, 0.1, 3.0e7, 2.5e-9, 42.0])
+        lines.append(f"    print(({value!r} * u.{first}).to_value(u.{second}))")
+        expected.append(repr(float((value * getattr(u, first)).to_value(getattr(u, second)))))
+    return lines, expected
+
+
+main()

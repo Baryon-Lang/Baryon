@@ -1,0 +1,37 @@
+"""The Sun by numbers, from AstroPy's physical and astronomical constants.
+
+`const.G`, `const.M_sun`, `const.c` and the rest are quantities with AstroPy's values and units
+(CODATA 2022 and IAU 2015), so a formula's result carries its unit and `to` converts it. Where
+a function names a unit, a constant it is given is converted: `escape_speed` takes the Sun's
+radius in metres and returns kilometres per second. Every number printed here is AstroPy's to
+the last bit.
+"""
+
+import math
+
+from astrobaryon import constants as const
+from astrobaryon import units as u
+
+
+def escape_speed(mass: Quantity[u.kg], radius: Quantity[u.km]) -> Quantity[u.km / u.s]:
+    """The speed that leaves the surface of a body of `mass` and `radius` for good."""
+    return (2.0 * const.G * mass / radius) ** 0.5
+
+
+def main():
+    gravity = const.G * const.M_sun / const.R_sun ** 2
+    print(f"surface gravity: {gravity:.1f}")
+    print(f"escape speed: {escape_speed(const.M_sun, const.R_sun):.1f}")
+
+    schwarzschild = (2.0 * const.G * const.M_sun / const.c ** 2).to(u.km)
+    print(f"Schwarzschild radius: {schwarzschild:.3f}")
+
+    flux = const.L_sun / (4.0 * math.pi * const.au ** 2)
+    print(f"solar constant: {flux:.1f}")
+    print(f"sunlight takes {(const.au / const.c).to(u.min):.2f} to reach the Earth")
+
+    temperature = (const.L_sun / (4.0 * math.pi * const.R_sun ** 2 * const.sigma_sb)) ** 0.25
+    print(f"surface temperature: {temperature:.0f}")
+    peak = (const.b_wien / temperature).to(u.nm)
+    print(f"brightest wavelength: {peak:.0f}")
+    print("Sun to Earth mass:", const.M_sun / const.M_earth)

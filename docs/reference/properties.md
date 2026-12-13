@@ -37,6 +37,10 @@ def main():
 - **Not a call.** `t.jd()` is an error that says to drop the parentheses.
 - **Any struct.** A plain struct, a `Copy` struct, a generic struct and an error type may all
   define properties, and one property may read another.
+- **One per receiver type.** A generic struct may define a property once for each receiver
+  type, `def iso(self: Time[f64]) -> str` beside `def iso(self: Time[Array[f64, 1]]) ->
+  Array[str, 1]`, and a read finds the one for the value's type
+  ([Definitions for one receiver type](overloads.md#definitions-for-one-receiver-type)).
 
 Not built yet, each reported where the property is defined: a property whose `self` is `InOut`
 or `Owned`, one that raises, and one with type parameters of its own. A property of an

@@ -12,7 +12,7 @@ use crate::lower::Lowerer;
 use crate::outline::{Kind, outline};
 use database::Definition;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Declaration, Item, Value};
+use types::{Declaration, Item, TypeKind, Value};
 
 /// Why an operation on two constants has no value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -164,6 +164,23 @@ impl Lowerer<'_> {
         }
         let item = Item::new(self.db, self.package, file, name);
         match self.db.declaration(item).declaration {
+            // A unit or a quantity is not a plain number, though its value is stored as one
+            // (roadmap 3.35.2).
+            Declaration::Constant { ty, .. }
+                if matches!(
+                    ty.kind(self.db),
+                    TypeKind::Unit(_) | TypeKind::Quantity { .. }
+                ) =>
+            {
+                let message = format!("`{written}` has a unit, so it is not a plain number");
+                self.error(
+                    node,
+                    &message,
+                    "used in a constant expression",
+                    Some("a constant expression with a unit is built with `*`, `/` and `**`"),
+                );
+                None
+            }
             Declaration::Constant { value, .. } => value,
             _ => None,
         }
