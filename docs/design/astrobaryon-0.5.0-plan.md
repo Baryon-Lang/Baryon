@@ -33,6 +33,9 @@ area.
 - **Photutils-Baryon's first slice ships in 0.5.0 too** (2026-12-13): the `photutils` package
   skeleton and reference data (4.7.2) and aperture photometry (4.7.4), about 20 weeks, as the
   [Photutils-Baryon plan](photutils-roadmap.md) describes them. Neither needs an AstroBaryon row.
+- **The first GPU work ships in 0.5.0 too** (2026-12-13): the GPU study (4.5.1) and the first
+  backend (4.5.2), about 15 weeks, beside AstroBaryon rather than after it. The backend waits for
+  decision D.28, which the study proposes.
 
 **Decided by the chief designer's answers on 2026-12-08:** every question under
 [Open questions](#open-questions), each marked there. The row order is this plan's proposal.
