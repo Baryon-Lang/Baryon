@@ -4,7 +4,7 @@ This directory holds the `oracle` Cargo integration test target (`crates/driver/
 owned by Gemini Neon per [Agent lanes](../../../../docs/agent-lanes.md)). Each suite builds
 and runs Baryon programs via `baryon build` and compares their outputs against pre-computed
 reference fixtures generated from trusted reference libraries (`NumPy`, `SciPy`, `mpmath`,
-`pyarrow`, `h5py`, `netCDF4`, and `astropy.io.fits`).
+`pyarrow`, `h5py`, `netCDF4`, `astropy.io.fits`, and `pyerfa` `2.0.1.5`).
 
 ## Running the oracle tests
 
@@ -20,10 +20,10 @@ They also run automatically as part of `cargo xtask ci`.
 - `harness.rs`: shared scratch-package builder, `libruntime.a` builder, and `run_program` helper.
 - `known.rs`: shared `KNOWN` mismatch table verification (`KnownMismatch` and
   `assert_oracle_results`).
-- `<suite>/`: per-suite test modules (`arrays/`, `fft_stats/`, `fits/`, `hdf5/`, `integrate/`,
-  `interpolate/`, `linalg/`, `netcdf/`, `optimize/`, `parquet/`, `special/`).
+- `<suite>/`: per-suite test modules (`arrays/`, `erfa/`, `fft_stats/`, `fits/`, `hdf5/`,
+  `integrate/`, `interpolate/`, `linalg/`, `netcdf/`, `optimize/`, `parquet/`, `special/`).
 - `fixtures/<suite>/`: committed pre-computed fixtures, version-pinned Python generator scripts
-  (`generate.py`), and a fixture `README.md`.
+  (`generate.py` or `generate_tranche1.py`), and a fixture `README.md`.
 
 ## Fixture and generator policy
 
