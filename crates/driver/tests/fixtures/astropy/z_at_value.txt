@@ -1,0 +1,30 @@
+# recorded with AstroPy 8.0.2, pyerfa 2.0.1.5, NumPy 2.5.3, SciPy 1.18.1
+# z_at_value(model.function, value) with AstroPy's defaults (zmax 1.5 for the angular diameter distance, which turns over)
+# model function value unit z
+Planck18 age 1.0 Gyr 5.665682446408234
+Planck18 age 5.0 Gyr 1.2376471438669385
+Planck18 age 12.0 Gyr 0.13622199674666544
+Planck18 angular_diameter_distance 100.0 Mpc 0.023219377254732994
+Planck18 angular_diameter_distance 1000.0 Mpc 0.3244206714394048
+Planck18 angular_diameter_distance 1500.0 Mpc 0.6804445220331714
+Planck18 distmod 35.0 mag 0.022194377606849378
+Planck18 distmod 40.0 mag 0.19781979170260144
+Planck18 distmod 45.0 mag 1.3687629628559324
+WMAP9 age 1.0 Gyr 5.738990721297369
+WMAP9 age 5.0 Gyr 1.2587656695337313
+WMAP9 age 12.0 Gyr 0.13798655688232622
+WMAP9 angular_diameter_distance 100.0 Mpc 0.023795256337221113
+WMAP9 angular_diameter_distance 1000.0 Mpc 0.33348934229040245
+WMAP9 angular_diameter_distance 1500.0 Mpc 0.7027594755663977
+WMAP9 distmod 35.0 mag 0.022720526375591573
+WMAP9 distmod 40.0 mag 0.20150516308738287
+WMAP9 distmod 45.0 mag 1.3760318999489531
+FlatLambdaCDM(70,0.3) age 1.0 Gyr 5.606047443188419
+FlatLambdaCDM(70,0.3) age 5.0 Gyr 1.2114538180402321
+FlatLambdaCDM(70,0.3) age 12.0 Gyr 0.11381303288221344
+FlatLambdaCDM(70,0.3) angular_diameter_distance 100.0 Mpc 0.024041551874219424
+FlatLambdaCDM(70,0.3) angular_diameter_distance 1000.0 Mpc 0.3401151575099732
+FlatLambdaCDM(70,0.3) angular_diameter_distance 1500.0 Mpc 0.7321677244555923
+FlatLambdaCDM(70,0.3) distmod 35.0 mag 0.022944781790193144
+FlatLambdaCDM(70,0.3) distmod 40.0 mag 0.20363574064889572
+FlatLambdaCDM(70,0.3) distmod 45.0 mag 1.397900801707995
