@@ -132,14 +132,15 @@ fits.HDUList(
     ]
 ).writeto("several.fits", overwrite=True)
 
-# Rows of 4,008 bytes, forty of them, so the reader's 64 KiB chunks end inside the table.
-rows = 40
+# Rows of 4,012 bytes, a hundred of them, so the reader's 256 KiB chunks end inside the table.
+rows = 100
 write(
     "wide.fits",
     table(
         [
             fits.Column(name="PAD", format="4000A", array=[f"row {row}" for row in range(rows)]),
             fits.Column(name="VALUE", format="D", array=[row * 0.5 for row in range(rows)]),
+            fits.Column(name="ID", format="J", array=[row * 1000 - 7 for row in range(rows)]),
         ],
         "WIDE",
     ),

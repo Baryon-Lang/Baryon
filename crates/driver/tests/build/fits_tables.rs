@@ -110,6 +110,7 @@ class Id(Struct):
 class Wide(Struct):
     VALUE: f64
     PAD: str
+    ID: i32
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -131,7 +132,7 @@ def main() -> Raises[None, OSError | ValueError]:
     second: DataFrame[Id] = getdata("several.fits", 3)
     print(first["ID"], second["ID"])
     wide: DataFrame[Wide] = getdata("wide.fits")
-    print(len(wide), wide["VALUE"].sum(), wide["PAD"][0], wide["PAD"][39])
+    print(len(wide), wide["VALUE"].sum(), wide["PAD"][0], wide["PAD"][99], wide["ID"].sum())
     empty: DataFrame[Id] = getdata("empty.fits")
     print(len(empty))
 "#;
@@ -152,7 +153,7 @@ def main() -> Raises[None, OSError | ValueError]:
         [-32768.      0.  32767.] [-2.14748365e+09  7.00000000e+00  2.14748365e+09]\n\
         [-9.22337204e+18 -5.00000000e+00  9.22337204e+18] [0.00000000e+00 1.00000000e+19 \
         1.84467441e+19] [-128.   -1.  127.]\n     TEMP  COUNT  FLUX\n0  100.00      5   1.0\n1  \
-        101.50   <NA>   3.0\n2   99.25     12  11.0\n[1 2 3] [10 20]\n40 390.0 row 0 row 39\n0\n"
+        101.50   <NA>   3.0\n2   99.25     12  11.0\n[1 2 3] [10 20]\n100 2475.0 row 0 row 99 4949300\n0\n"
     );
 }
 

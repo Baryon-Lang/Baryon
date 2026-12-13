@@ -22,8 +22,8 @@ Each file has an empty primary HDU and the table in HDU 1, except `several.fits`
   (`6A` with `TDIM = '(3,2)'`) and `BITS` (`12X`), beside `ID` (`J`).
 - `several.fits`: a primary image, an image extension, and two tables, `ID` 1 to 3 in HDU 2
   and 10 and 20 in HDU 3.
-- `wide.fits`: 40 rows of 4,008 bytes, `PAD` (`4000A`) and `VALUE` (`D`, `row * 0.5`), so the
-  reader's chunks of about 64 KiB end inside the table.
+- `wide.fits`: 100 rows of 4,012 bytes, `PAD` (`4000A`), `VALUE` (`D`, `row * 0.5`) and `ID`
+  (`J`, `row * 1000 - 7`), so the reader's chunks of about 256 KiB end inside the table.
 - `empty.fits`: a table with the column `ID` and no rows.
 
 To record them again, run `python3 generate.py` in this directory.
