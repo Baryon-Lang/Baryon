@@ -9,7 +9,12 @@ functions; a program cannot import this file.
   as degrees.
 """
 
-from math import nan, pi
+from math import nan
+
+# Degrees in an hour angle and in a radian, as AstroPy's units convert them: 360 / 24 and
+# 180 / pi as AstroPy works them out, the first one bit under 15.
+_HOURANGLE_DEGREES: Final[f64] = 14.999999999999998
+_RADIAN_DEGREES: Final[f64] = 57.29577951308232
 
 
 def catalog_key(name: str) -> str:
@@ -109,9 +114,11 @@ def catalog_angle(text: str, unit: str, what: str) -> Raises[float, ValueError]:
 
 
 def catalog_degrees(value: float, unit: str) -> float:
-    """`value`, an angle in `unit`, `"deg"`, `"hourangle"` or `"rad"`, in degrees."""
+    """`value`, an angle in `unit`, `"deg"`, `"hourangle"` or `"rad"`, in degrees, times the
+    factor AstroPy's units give, so the result is AstroPy's to the last bit: AstroPy's hour
+    angle is 14.999999999999998 degrees, not 15, and its radian 180 / pi worked out in `f64`."""
     if unit == "hourangle":
-        return value * 15.0
+        return value * _HOURANGLE_DEGREES
     if unit == "rad":
-        return value * 180.0 / pi
+        return value * _RADIAN_DEGREES
     return value

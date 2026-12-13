@@ -4,7 +4,8 @@
 //! extract is still searched before it, and a miss lists the catalogs in the order searched.
 //!
 //! Reading the real extract also keeps its column map from drifting away from the file that
-//! `data/openngc/generate.py` writes.
+//! `data/openngc/generate.py` writes, and every tenth row's position is AstroPy's to the last
+//! bit.
 
 use super::{baryon_build, package};
 use std::fs;
@@ -71,5 +72,39 @@ fn openngc_is_searched_last() -> io::Result<()> {
     let run = Command::new(&executable).current_dir(&directory).output()?;
     assert!(run.status.success(), "{run:?}");
     assert_eq!(String::from_utf8_lossy(&run.stdout), EXPECTED);
+    Ok(())
+}
+
+/// The positions AstroPy 8.0.2's `Angle` reads from every tenth row of the extract, as
+/// `name<TAB>ra<TAB>dec`, written by `tests/fixtures/openngc/generate.py`.
+const ASTROPY_POSITIONS: &str = include_str!("../fixtures/openngc/positions.txt");
+
+/// Every name in [`ASTROPY_POSITIONS`] finds its own row, at the position AstroPy reads from
+/// the same sexagesimal text, bit for bit.
+#[test]
+fn openngc_positions_are_astropys() -> io::Result<()> {
+    let names: Vec<String> = ASTROPY_POSITIONS
+        .lines()
+        .filter_map(|line| line.split('\t').next())
+        .map(|name| format!("{name:?}"))
+        .collect();
+    let program = format!(
+        "from astrobaryon.coordinates import Catalogs, NameResolveError\n\n\n\
+         def main() -> Raises[None, NameResolveError | OSError | ValueError]:\n    \
+         catalogs = Catalogs()\n    \
+         catalogs.add_openngc(\"openngc.tsv\")\n    \
+         names = [{}]\n    \
+         for name in names:\n        \
+         entry = catalogs.lookup(name)\n        \
+         print(f\"{{entry.name}}\\t{{entry.ra}}\\t{{entry.dec}}\")\n",
+        names.join(", ")
+    );
+    let directory = package("openngc-positions", &[("main.byn", program.as_str())])?;
+    fs::copy(extract(), directory.join("openngc.tsv"))?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(run.status.success(), "{run:?}");
+    assert_eq!(String::from_utf8_lossy(&run.stdout), ASTROPY_POSITIONS);
     Ok(())
 }
