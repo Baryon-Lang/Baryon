@@ -12,3 +12,6 @@
 
 # JavaScript packages installed for the VS Code extension
 node_modules/
+
+# Python bytecode, from running the benchmark scripts without -B
+__pycache__/
