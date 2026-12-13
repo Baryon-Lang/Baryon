@@ -195,6 +195,12 @@ random angles, 9 random places on each ellipsoid there and back with their `lon`
 `height`, 30 places through the array functions, places from quantities, angles and plain
 numbers, and the ten observatories from their published coordinates.
 
+That digit-for-digit check holds on Linux, where Baryon and AstroPy call the same maths library,
+glibc. On macOS, Apple's `sin`, `cos` and `atan2` can round a last bit differently, so there each
+number may differ from AstroPy's by up to 1e-14 of the largest number on its line, as with
+[ERFA](erfa.md#accuracy): about a nanometre on a height computed from coordinates near
+6,000 km.
+
 ## Not built yet
 
 - Arrays of angles, and an `EarthLocation` that holds arrays: `earth_geocentric_many` and

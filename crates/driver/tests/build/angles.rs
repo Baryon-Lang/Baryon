@@ -23,8 +23,45 @@ fn angles_and_places_match_astropy() -> io::Result<()> {
     assert!(output.status.success(), "{output:?}");
     let run = Command::new(&executable).current_dir(&directory).output()?;
     assert!(run.status.success(), "{run:?}");
-    assert_eq!(String::from_utf8_lossy(&run.stdout), EXPECTED);
+    let printed = String::from_utf8_lossy(&run.stdout);
+    if cfg!(target_env = "gnu") {
+        assert_eq!(printed, EXPECTED);
+    } else {
+        assert_same_within_libm(&printed, EXPECTED);
+    }
     Ok(())
+}
+
+/// Checks that `printed` matches `expected` where the maths library is not glibc's, as on
+/// macOS: Apple's `sin`, `cos` and `atan2` can round a last bit differently, so each number on
+/// a line may differ from `AstroPy`'s by 1e-14 of the largest number on that line (at least 1),
+/// and every other word must match exactly. The scale is the line's because a height comes out
+/// of coordinates near 6,000 km, so its last-bit error is theirs, not its own. The same bound
+/// as the ERFA tests use (Accuracy in `docs/reference/erfa.md`).
+fn assert_same_within_libm(printed: &str, expected: &str) {
+    let printed: Vec<&str> = printed.lines().collect();
+    let expected: Vec<&str> = expected.lines().collect();
+    assert_eq!(printed.len(), expected.len(), "line counts differ");
+    for (number, (got, want)) in printed.iter().zip(&expected).enumerate() {
+        let got_words: Vec<&str> = got.split(' ').collect();
+        let want_words: Vec<&str> = want.split(' ').collect();
+        let scale = want_words
+            .iter()
+            .filter_map(|word| word.parse::<f64>().ok())
+            .fold(1.0_f64, |largest, value| largest.max(value.abs()));
+        let same = got_words.len() == want_words.len()
+            && got_words.iter().zip(&want_words).all(|(g, w)| {
+                match (g.parse::<f64>(), w.parse::<f64>()) {
+                    (Ok(g), Ok(w)) => (g - w).abs() <= 1e-14 * scale,
+                    _ => g == w,
+                }
+            });
+        assert!(
+            same,
+            "line {}: printed {got:?}, AstroPy {want:?}",
+            number + 1
+        );
+    }
 }
 
 /// A unit that is not an angle unit is refused when the angle is made. `AstroPy` raises a
