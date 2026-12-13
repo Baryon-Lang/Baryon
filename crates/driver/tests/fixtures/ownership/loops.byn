@@ -256,3 +256,23 @@ def prange_shared_list():
         b = xs[i].copy()
         total += size(b)
     print(total)
+
+
+# site: prange_capture
+# A variable assigned on one path before a parallel loop, then named by a `case` capture in it:
+# each iteration binds its own, and the one from before the loop is dropped once (roadmap
+# 1.9.859).
+def prange_capture_run(flag: bool):
+    if flag:
+        a = make(0)
+    total = 0
+    for i in prange(4):
+        match make(i):
+            case a:
+                total += size(a)
+    print(total)
+
+
+def prange_capture():
+    prange_capture_run(True)
+    prange_capture_run(False)

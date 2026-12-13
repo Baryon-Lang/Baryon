@@ -42,7 +42,9 @@ plain `range`.
 ### What a `prange` body may do
 
 A variable assigned inside the body is **private**: each iteration has its own. A variable assigned
-before the loop and used inside it is **shared**. The rules concern shared variables.
+before the loop and used inside it is **shared**. The rules concern shared variables. A name a
+`case` pattern binds in the body, `case w:` or `case [first, *rest]:`, is private too, unless the
+variable was assigned before the loop on every path.
 
 1. **Reading** a shared variable is always allowed, as long as no rule below makes it a reduction.
 2. **Writing an element of a shared array** is allowed only when every access to that array in the
@@ -66,6 +68,8 @@ before the loop and used inside it is **shared**. The rules concern shared varia
    A view is its array: a write through `a.T[i, :]` or `a.reshape(m, k)[i, 0]` counts as a write
    to the whole of `a`, since the view's index does not name the same element as the array's. A
    dict is never written in the body, not even at `d[i]`: adding a key can move every entry.
+   `del d[k]` writes the dict as an assignment does, and calling a struct whose `__call__` takes
+   `self` as `InOut`, `counter(i)`, writes the struct.
 3. **Writing a shared scalar** is allowed only as a **reduction**: every write in the body has one
    form, `x += e` and `x -= e` (which may be mixed), `x *= e`, `x = min(x, e)` or
    `x = max(x, e)`, and the body reads `x` nowhere else. Each thread then keeps a private `x`,

@@ -221,6 +221,13 @@ impl<'db> Body<'db> {
         let found = self.expression(index, Some(key));
         self.expect(index, key, found, "the dict's keys are");
         self.change(receiver);
+        // The parallel-loop rule reads writes off the places it visits, and it visits `d[k]`,
+        // not the `d` inside it, so the entry removed is the write it sees (roadmap 1.9.875).
+        // Before, `del d[k]` in a `prange` or `simd` loop counted as a read of `d`, and the
+        // workers removed entries of one dict at once.
+        for parallel in &mut self.parallel {
+            parallel.writes.insert(target);
+        }
     }
 
     /// Checks `left in right` or `left not in right` when `right` is a `dict`: `left` must be

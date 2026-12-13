@@ -1,6 +1,7 @@
 //! The variables a `prange` or `simd` loop body assigns afresh although they were first bound
-//! before the loop, such as the second of two loops that both say `for i in prange(n):`, or
-//! `x = 3` in a loop after an earlier loop's `x = 2`.
+//! before the loop, such as the second of two loops that both say `for i in prange(n):`,
+//! `x = 3` in a loop after an earlier loop's `x = 2`, or a `case w:` capture of a `w` an `if`
+//! before the loop assigns.
 //!
 //! Lowering keys a variable by its first binding in the function, so such a variable looks
 //! bound before the loop, as a shared one does. The checker shares only the variables
@@ -28,8 +29,15 @@ impl Builder<'_> {
             match self.tree.kind(node) {
                 SyntaxKind::AugmentedAssign | SyntaxKind::Delete => {}
                 SyntaxKind::Assign if self.reduces_itself(node) => {}
-                SyntaxKind::ExceptHandler => {
+                // A `case` capture, `case w:` or `case [*rest]:`, binds its name as an
+                // assignment does (roadmap 1.9.859); left out, a capture of a name the code
+                // before the loop assigns on some path wrote and freed that one variable from
+                // every worker.
+                SyntaxKind::ExceptHandler | SyntaxKind::PatternAs | SyntaxKind::PatternStar => {
                     names.extend(self.tree.children_with(node, Role::Name));
+                }
+                SyntaxKind::PatternMapping => {
+                    names.extend(self.tree.children_with(node, Role::Rest));
                 }
                 _ => {
                     for target in self.tree.children_with(node, Role::Target) {

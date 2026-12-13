@@ -417,17 +417,11 @@ impl<'db> Builder<'db> {
                 let Some(call) = self.typed.call(node) else {
                     return Some(writes);
                 };
-                let (types::Callee::Function(item) | types::Callee::Method(item)) = call.callee
-                else {
+                let Some(modes) = self.call_modes(&call.callee, node) else {
                     return Some(writes);
                 };
-                let types::Declaration::Function(signature) =
-                    &self.db.declaration(item).declaration
-                else {
-                    return Some(writes);
-                };
-                for (argument, parameter) in call.arguments.iter().zip(&signature.parameters) {
-                    if parameter.mode == Mode::InOut
+                for (argument, mode) in call.arguments.iter().zip::<Vec<Mode>>(modes) {
+                    if mode == Mode::InOut
                         && let Some(argument) = argument
                     {
                         writes.extend(self.root(argument.0).map(|binding| (binding, Use::Write)));
