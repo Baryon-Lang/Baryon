@@ -260,17 +260,22 @@ pub enum Builtin {
     /// knows how to copy and reports the rest. The call cannot fail; running out of memory
     /// panics.
     Copy,
-    /// `Array.frombuffer(data, dtype, count, offset)` (decision 0036 as amended, roadmap
-    /// 1.14.6): three arguments, the bytes, an `Array[u8, 1]` passed `Borrow`, then the count
-    /// and the offset, each an `i64` passed `Owned`. The destination is a new `Array[T, 1]`,
-    /// and its `T` is the element type read: a number, a `bool`, a `Fixed` array or a `Copy`
-    /// struct of them. The call skips `offset` bytes, then copies `count` elements, or every
-    /// element to the end of the bytes when `count` is negative; each element is its bytes as
-    /// they lie in memory. A byte read into a `bool` becomes `True` unless it is 0. It panics
-    /// when the offset is not from 0 to the number of bytes, when the bytes after it are
-    /// fewer than `count` elements, or, with a negative `count`, when they are not a whole
-    /// number of elements. The call cannot fail otherwise: it has no error edge. It costs one
-    /// allocation and one copy of the bytes.
+    /// `Array.frombuffer(data, dtype, count, offset, stride, byteorder)` (decision 0036 as
+    /// amended, roadmap 1.14.6 and 1.14.26): five arguments, the bytes, an `Array[u8, 1]`
+    /// passed `Borrow`, then the count, the offset and the stride, each an `i64` passed
+    /// `Owned`, then whether the bytes are big-endian, a `bool` constant passed `Owned`. The
+    /// destination is a new `Array[T, 1]`, and its `T` is the element type read: a number, a
+    /// `bool`, a `Fixed` array or a `Copy` struct of them, and a whole number or a float that
+    /// is not complex when the bytes are big-endian. The call skips `offset` bytes, then
+    /// copies `count` elements whose starts lie `stride` bytes apart, or every element that
+    /// fits when `count` is negative; a stride of 0 is the element's size, elements end to
+    /// end. Each element is its bytes as they lie in memory, turned around when they are
+    /// big-endian. A byte read into a `bool` becomes `True` unless it is 0. It panics when the
+    /// offset is not from 0 to the number of bytes, when the stride is negative, when the
+    /// bytes after the offset hold fewer than `count` elements, or, with a negative `count`
+    /// and elements end to end, when they are not a whole number of elements. The call cannot
+    /// fail otherwise: it has no error edge. It costs one allocation and one copy of the
+    /// elements it reads.
     FromBuffer,
     /// `a.tobytes()` (decision 0036 as amended, roadmap 1.14.6): one argument, the array, of
     /// any rank and of elements that own no memory, passed `Borrow`. The destination is a new
