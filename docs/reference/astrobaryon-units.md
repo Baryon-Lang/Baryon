@@ -78,4 +78,4 @@ These are left out because a compile-time unit cannot hold them yet:
 | `u.spectral()`, `u.parallax()` and other equivalencies | Not yet |
 | `u.mag`, `u.dex`, `u.percent` | Not yet ([Not in the table](#not-in-the-table)) |
 | `u.imperial.inch`, `u.cds.mmHg` | Not yet: AstroPy keeps these out of `astropy.units` too, in modules of their own |
-| `astropy.constants` | Not yet: a constant is a quantity, and a quantity as a module-level constant is roadmap 3.35.1 |
+| `astropy.constants` | `astrobaryon.constants` ([AstroPy's constants](astrobaryon-constants.md)) |

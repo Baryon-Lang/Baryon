@@ -1,0 +1,130 @@
+"""The `astrobaryon.constants` module: AstroPy's physical and astronomical constants,
+with AstroPy's names (roadmap 4.2.3.1).
+
+`from astrobaryon import constants as const` gives `const.G`, `const.c`, `const.M_sun`
+and every other constant `astropy.constants` gives, as a quantity in the unit AstroPy
+keeps it in: `const.c.to(u.km / u.s)`. The values are AstroPy's to the last bit:
+CODATA2022 for the physical constants and IAU2015 for the
+astronomical ones, AstroPy 8.0.2's defaults. The fine-structure constant `alpha`,
+which has no unit, is a plain number.
+
+GENERATED FILE: do not edit it by hand.
+`crates/driver/tests/fixtures/astrobaryon_constants/record.py` writes it from AstroPy;
+change that script and run it again.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as _u
+
+# Gravitational constant (CODATA 2022)
+G: Final = 6.6743e-11 * _u.m ** 3 / (_u.kg * _u.s ** 2)
+
+# Nominal Earth mass parameter (IAU 2015 Resolution B 3)
+GM_earth: Final = 398600400000000.0 * _u.m ** 3 / _u.s ** 2
+
+# Nominal Jupiter mass parameter (IAU 2015 Resolution B 3)
+GM_jup: Final = 1.2668653e+17 * _u.m ** 3 / _u.s ** 2
+
+# Nominal solar mass parameter (IAU 2015 Resolution B 3)
+GM_sun: Final = 1.3271244e+20 * _u.m ** 3 / _u.s ** 2
+
+# Luminosity for absolute bolometric magnitude 0 (IAU 2015 Resolution B 2)
+L_bol0: Final = 3.0128e+28 * _u.W
+
+# Nominal solar luminosity (IAU 2015 Resolution B 3)
+L_sun: Final = 3.828e+26 * _u.W
+
+# Earth mass (IAU 2015 Resolution B 3 + CODATA 2022)
+M_earth: Final = 5.972167867791379e+24 * _u.kg
+
+# Jupiter mass (IAU 2015 Resolution B 3 + CODATA 2022)
+M_jup: Final = 1.8981245973360505e+27 * _u.kg
+
+# Solar mass (IAU 2015 Resolution B 3 + CODATA 2022)
+M_sun: Final = 1.988409870698051e+30 * _u.kg
+
+# Avogadro's number (CODATA 2022)
+N_A: Final = 6.02214076e+23 / _u.mol
+
+# Gas constant (CODATA 2022)
+R: Final = 8.31446261815324 * _u.J / (_u.K * _u.mol)
+
+# Nominal Earth equatorial radius (IAU 2015 Resolution B 3)
+R_earth: Final = 6378100.0 * _u.m
+
+# Nominal Jupiter equatorial radius (IAU 2015 Resolution B 3)
+R_jup: Final = 71492000.0 * _u.m
+
+# Nominal solar radius (IAU 2015 Resolution B 3)
+R_sun: Final = 695700000.0 * _u.m
+
+# Rydberg constant (CODATA 2022)
+Ryd: Final = 10973731.568157 / _u.m
+
+# Bohr radius (CODATA 2022)
+a0: Final = 5.29177210544e-11 * _u.m
+
+# Fine-structure constant (CODATA 2022)
+alpha: Final = 0.0072973525643
+
+# Standard atmosphere (CODATA 2022)
+atm: Final = 101325.0 * _u.Pa
+
+# Astronomical Unit (IAU 2012 Resolution B2)
+au: Final = 149597870700.0 * _u.m
+
+# Wien wavelength displacement law constant (CODATA 2022)
+b_wien: Final = 0.0028977719551851727 * _u.K * _u.m
+
+# Speed of light in vacuum (CODATA 2022)
+c: Final = 299792458.0 * _u.m / _u.s
+
+# Electron charge (CODATA 2022)
+e: Final = 1.602176634e-19 * _u.C
+
+# Vacuum electric permittivity (CODATA 2022)
+eps0: Final = 8.8541878188e-12 * _u.F / _u.m
+
+# Standard acceleration of gravity (CODATA 2022)
+g0: Final = 9.80665 * _u.m / _u.s ** 2
+
+# Planck constant (CODATA 2022)
+h: Final = 6.62607015e-34 * _u.J * _u.s
+
+# Reduced Planck constant (CODATA 2022)
+hbar: Final = 1.0545718176461565e-34 * _u.J * _u.s
+
+# Boltzmann constant (CODATA 2022)
+k_B: Final = 1.380649e-23 * _u.J / _u.K
+
+# Kiloparsec (Derived from au + IAU 2015 Resolution B 2 note [4])
+kpc: Final = 3.0856775814913675e+19 * _u.m
+
+# Electron mass (CODATA 2022)
+m_e: Final = 9.1093837139e-31 * _u.kg
+
+# Neutron mass (CODATA 2022)
+m_n: Final = 1.67492750056e-27 * _u.kg
+
+# Proton mass (CODATA 2022)
+m_p: Final = 1.67262192595e-27 * _u.kg
+
+# Vacuum magnetic permeability (CODATA 2022)
+mu0: Final = 1.25663706127e-06 * _u.N / _u.A ** 2
+
+# Bohr magneton (CODATA 2022)
+muB: Final = 9.2740100657e-24 * _u.J / _u.T
+
+# Parsec (Derived from au + IAU 2015 Resolution B 2 note [4])
+pc: Final = 3.085677581491367e+16 * _u.m
+
+# Thomson scattering cross-section (CODATA 2022)
+sigma_T: Final = 6.6524587051e-29 * _u.m ** 2
+
+# Stefan-Boltzmann constant (CODATA 2022)
+sigma_sb: Final = 5.6703744191844314e-08 * _u.W / (_u.m ** 2 * _u.K ** 4)
+
+# Atomic mass (CODATA 2022)
+u: Final = 1.66053906892e-27 * _u.kg
