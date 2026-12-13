@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::{Mutex, Once, PoisonError};
 
+mod angles;
 mod array_bytes;
 mod array_choice_stores;
 mod array_files;

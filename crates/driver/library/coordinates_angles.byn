@@ -1,0 +1,337 @@
+"""The engine under AstroBaryon's angles (roadmap 4.2.4.1): AstroPy's angle text read and
+written, angles wrapped into a range, and latitudes checked, each as AstroPy 8 does it, digit
+for digit.
+
+An angle here is a value and its unit, `"deg"`, `"hourangle"` or `"rad"`, as an AstroPy `Angle`
+keeps the unit it was made in: converting only when asked keeps every digit AstroPy prints.
+`Angle`, `Longitude` and `Latitude` will wrap these functions once units (roadmap 4.2.3.1) and
+`@property` (roadmap 3.34) build; until then the `astrobaryon.coordinates` module is their only
+caller.
+
+    angle_parse("10d41m05.25s", "")  # (10.684791666666667, "deg")
+    angle_string(10.684791666666667, "deg", "", False, "fromunit", -1, False, False, 3)
+    # "10d41m05.25s"
+"""
+
+from math import copysign, floor, fmod, isnan, nan
+
+
+def angle_units() -> list[str]:
+    """The angle units the engine knows, AstroPy's names for them."""
+    return ["deg", "hourangle", "rad"]
+
+
+def angle_factor(unit: str, to: str) -> f64:
+    """The number AstroPy multiplies a value in `unit` by to have it in `to`, as AstroPy's
+    unit system computes it, last bit included: an hour angle is 14.999999999999998 degrees
+    there, not 15."""
+    if unit == to:
+        return 1.0
+    if unit == "deg":
+        return 0.06666666666666668 if to == "hourangle" else 0.017453292519943295
+    if unit == "hourangle":
+        return 14.999999999999998 if to == "deg" else 0.2617993877991494
+    return 57.29577951308232 if to == "deg" else 3.8197186342054885
+
+
+def angle_to(value: f64, unit: str, to: str) -> f64:
+    """`value`, an angle in `unit`, in `to`, as AstroPy's `Angle.to_value(to)` gives it."""
+    if unit == to:
+        return value
+    return value * angle_factor(unit, to)
+
+
+def angle_unit(unit: str) -> Raises[str, ValueError]:
+    """`unit` checked against the units the engine knows; `"degree"` is `"deg"`, as AstroPy
+    reads both."""
+    if unit == "degree":
+        return "deg"
+    if unit == "radian":
+        return "rad"
+    if unit not in angle_units():
+        known = ", ".join(angle_units())
+        raise ValueError(f"'{unit}' is not an angle unit; the units are {known}")
+    return unit.copy()
+
+
+def _marked(text: str) -> tuple[str, str]:
+    """`text` with its unit marks replaced by spaces, and the unit its first mark names:
+    `"hourangle"` for `h`, `"deg"` for `d` or `°`, `""` when it has none."""
+    unit = ""
+    spaced = ""
+    for c in text:
+        if c == "h" or c == "ʰ":
+            unit = "hourangle" if unit == "" else unit
+            spaced = spaced + " "
+        elif c == "d" or c == "°":
+            unit = "deg" if unit == "" else unit
+            spaced = spaced + " "
+        elif c == ":" or c == "m" or c == "s" or c == "'" or c == '"' or c == "′" or c == "″":
+            spaced = spaced + " "
+        elif c == "ᵐ" or c == "ˢ":
+            spaced = spaced + " "
+        else:
+            spaced = spaced + c
+    return (spaced, unit)
+
+
+def _part(text: str, whole: str) -> Raises[f64, ValueError]:
+    """The number the part `text` of the angle text `whole` holds."""
+    try:
+        return float(text)
+    except ValueError:
+        raise ValueError(f"Cannot parse '{whole}' as an angle")
+
+
+def angle_parse(text: str, unit: str) -> Raises[tuple[f64, str], ValueError]:
+    """The angle the text `text` writes, as `(value, unit)`, the way AstroPy's `Angle(text,
+    unit=unit)` reads it: a number, `"-10.5"`, or sexagesimal text, `"10 41 05.25"`,
+    `"10:41:05.25"`, `"10d41m05.25s"` or `"0h42m44.35s"`, with an optional sign. A mark in the
+    text, `h` or `d`, names its unit; `unit`, `""` for none, names it otherwise, and when both
+    are given the value is converted to `unit`.
+
+    Raises `ValueError` for text that is not an angle, for no unit at all ("No unit
+    specified"), and, with AstroPy's messages, for minutes or seconds outside [0, 60) or hours
+    outside (-24, 24); 60 minutes or seconds and 24 hours are read as written, where AstroPy
+    also warns.
+    """
+    whole = text.strip()
+    negative = whole.startswith("-")
+    body = whole[1:].copy() if negative or whole.startswith("+") else whole.copy()
+    marked = _marked(body)
+    parts = marked[0].split()
+    if len(parts) < 1 or len(parts) > 3:
+        raise ValueError(f"Cannot parse '{whole}' as an angle")
+    written = marked[1].copy()
+    wanted = angle_unit(unit) if unit != "" else ""
+    if written == "":
+        written = wanted.copy()
+    if written == "":
+        raise ValueError("No unit specified")
+    value = 0.0
+    scale = 1.0
+    at = 0
+    for part in parts:
+        number = _part(part, whole)
+        if at == 0 and len(parts) > 1 and written == "hourangle" and not (-24.0 <= number <= 24.0):
+            raise ValueError(
+                f"An invalid value for 'hours' was found ('{number}'); must be in the range "
+                + "[0,24)."
+            )
+        if at > 0 and not (0.0 <= number <= 60.0):
+            field = "minute" if at == 1 else "second"
+            raise ValueError(
+                f"An invalid value for '{field}' was found ('{part}'); should be in the "
+                + "range [0,60)."
+            )
+        value += number / scale
+        scale *= 60.0
+        at += 1
+    if negative:
+        value = -value
+    if wanted != "" and wanted != written:
+        return (angle_to(value, written, wanted), wanted)
+    return (value, written)
+
+
+def angle_floor_division(a: f64, b: f64) -> f64:
+    """`a // b` for floats, as Python computes it: from the remainder, so that `a` and the
+    result agree with `a % b` to the last bit."""
+    mod = fmod(a, b)
+    division = (a - mod) / b
+    if mod != 0.0 and (b < 0.0) != (mod < 0.0):
+        division -= 1.0
+    if division == 0.0:
+        return copysign(0.0, a / b)
+    whole = float(floor(division))
+    if division - whole > 0.5:
+        whole += 1.0
+    return whole
+
+
+def angle_wrap(value: f64, unit: str, wrap_angle: f64) -> f64:
+    """`value`, an angle in `unit`, wrapped into the range `wrap_angle - 360°` to `wrap_angle`,
+    the first included, as AstroPy's `Angle.wrap_at` wraps it; `wrap_angle` is in `unit`. NaN
+    stays NaN."""
+    full = angle_to(360.0, "deg", unit)
+    low = wrap_angle - full
+    if isnan(value) or (low <= value < wrap_angle):
+        return value
+    wrapped = value - angle_floor_division(value - low, full) * full
+    if wrapped >= wrap_angle:
+        wrapped -= full
+    if wrapped < low:
+        wrapped += full
+    return wrapped
+
+
+def latitude_check(value: f64, unit: str) -> Raises[f64, ValueError]:
+    """`value`, an angle in `unit`, when it lies from -90° to 90°, as AstroPy's `Latitude`
+    requires, else a `ValueError` with AstroPy's message, the angle in degrees."""
+    limit = 90.0
+    if unit == "rad":
+        limit = 0.5 * 3.141592653589793
+    elif unit == "hourangle":
+        limit = angle_to(90.0, "deg", "hourangle")
+    if abs(value) > limit:
+        degrees = angle_to(value, unit, "deg")
+        raise ValueError(
+            f"Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got {degrees} deg"
+        )
+    return value
+
+
+def _fixed(value: f64, digits: int) -> Raises[str, ValueError]:
+    """`value` with `digits` digits after the point, as Python's `f"{value:.{digits}f}"`
+    writes it, for 0 to 12 digits."""
+    match digits:
+        case 0:
+            return f"{value:.0f}"
+        case 1:
+            return f"{value:.1f}"
+        case 2:
+            return f"{value:.2f}"
+        case 3:
+            return f"{value:.3f}"
+        case 4:
+            return f"{value:.4f}"
+        case 5:
+            return f"{value:.5f}"
+        case 6:
+            return f"{value:.6f}"
+        case 7:
+            return f"{value:.7f}"
+        case 8:
+            return f"{value:.8f}"
+        case 9:
+            return f"{value:.9f}"
+        case 10:
+            return f"{value:.10f}"
+        case 11:
+            return f"{value:.11f}"
+        case 12:
+            return f"{value:.12f}"
+        case _:
+            raise ValueError(f"precision must be from 0 to 12, not {digits}")
+
+
+def _separators(sep: str, fields: int) -> Raises[list[str], ValueError]:
+    """The three separators AstroPy puts after the fields of a sexagesimal angle: each
+    character of `sep` in turn when it has two or three, the one character after the first
+    two fields when it has one, and none after a last field that `sep` leaves out."""
+    if fields < 1 or fields > 3:
+        raise ValueError("fields must be 1, 2, or 3")
+    characters = [c.copy() for c in sep]
+    if len(characters) == 0:
+        return ["", "", ""]
+    if len(characters) == 1:
+        if fields == 3:
+            return [characters[0].copy(), characters[0].copy(), ""]
+        if fields == 2:
+            return [characters[0].copy(), "", ""]
+        return ["", "", ""]
+    if len(characters) == 2:
+        return [characters[0].copy(), characters[1].copy(), ""]
+    if len(characters) == 3:
+        return characters
+    raise ValueError("Invalid separator specification for converting angle to string.")
+
+
+def _sexagesimal_string(
+    value: f64, precision: int, pad: bool, sep: str, fields: int
+) -> Raises[str, ValueError]:
+    """`value` as AstroPy's `_decimal_to_sexagesimal_string` writes it: its whole part, its
+    minutes and its seconds, rounded at `precision` digits, or at 8 with trailing zeros cut
+    when `precision` is -1, the carry taken upward, the sign before the first field."""
+    separators = _separators(sep, fields)
+    sign = copysign(1.0, value)
+    magnitude = abs(value)
+    first = float(floor(magnitude))
+    minutes_all = (magnitude - first) * 60.0
+    minutes = float(floor(minutes_all))
+    seconds = (minutes_all - minutes) * 60.0
+    digits = 8 if precision < 0 else precision
+    if fields == 3:
+        if round(seconds, digits) >= 60.0:
+            seconds = 0.0
+            minutes += 1.0
+    elif fields == 2:
+        if seconds >= 30.0:
+            minutes += 1.0
+    elif minutes + seconds / 60.0 >= 30.0:
+        first += 1.0
+    if fields >= 2 and minutes >= 60.0:
+        minutes = 0.0
+        first += 1.0
+    lead = _fixed(first, 0)
+    if sign < 0.0:
+        lead = "-" + lead
+    if pad:
+        width = 3 if sign < 0.0 else 2
+        while len(lead) < width:
+            lead = "-0" + lead[1:] if lead.startswith("-") else "0" + lead
+    text = lead + separators[0]
+    if fields >= 2:
+        whole_minutes = _fixed(minutes, 0)
+        if len(whole_minutes) == 1:
+            whole_minutes = "0" + whole_minutes
+        text = text + whole_minutes + separators[1]
+    if fields == 3:
+        last = _fixed(seconds, digits)
+        if precision < 0:
+            last = last.rstrip("0").rstrip(".")
+        if len(last) == 1 or last[1:2] == ".":
+            last = "0" + last
+        text = text + last + separators[2]
+    return text
+
+
+def angle_string(
+    value: f64,
+    unit: str,
+    to: str,
+    decimal: bool,
+    sep: str,
+    precision: int,
+    alwayssign: bool,
+    pad: bool,
+    fields: int,
+) -> Raises[str, ValueError]:
+    """`value`, an angle in `unit`, as AstroPy's `Angle.to_string` writes it, in the unit
+    `to`, or in `unit` when `to` is `""` or `sep` names one (`"dms"` degrees, `"hms"` hours).
+    Degrees and hours are sexagesimal, `"10d41m05.25s"`, unless `decimal`; `sep` is
+    `"fromunit"` for the unit's own marks, or the characters to put after the fields;
+    `precision` is the seconds' digits, or -1 for up to 8 with trailing zeros cut; `alwayssign`
+    puts `+` before a positive angle; `pad` writes the first field with two digits; `fields`,
+    1 to 3, is how many fields are written. Radians, and decimal angles, are written as
+    Python's `g` format writes them, or with `precision` digits, radians followed by `" rad"`.
+
+    Raises `ValueError` as AstroPy does: for a separator with `decimal`, more than three
+    separators, `fields` outside 1 to 3, or a unit that is not an angle unit; and for a
+    `precision` past 12, which AstroPy allows.
+    """
+    if decimal and sep != "fromunit":
+        raise ValueError(f"With decimal=True, separator cannot be used (got sep='{sep}')")
+    target = unit.copy()
+    if to != "":
+        target = angle_unit(to)
+    elif sep == "dms":
+        target = "deg"
+    elif sep == "hms":
+        target = "hourangle"
+    shown = angle_to(value, unit, target)
+    if isnan(shown):
+        return "nan"
+    text = ""
+    if not decimal and target != "rad":
+        marks = sep.copy()
+        if sep == "fromunit":
+            marks = "dms" if target == "deg" else "hms"
+        text = _sexagesimal_string(shown, precision, pad, marks, fields)
+    else:
+        text = f"{shown:g}" if precision < 0 else _fixed(shown, precision)
+        if not decimal:
+            text = text + " rad"
+    if alwayssign and not text.startswith("-"):
+        text = "+" + text
+    return text

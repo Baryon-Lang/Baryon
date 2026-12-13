@@ -1,0 +1,339 @@
+"""The engine under AstroBaryon's `EarthLocation` (roadmap 4.2.4.1): a place on Earth as
+geodetic longitude, latitude and height on a reference ellipsoid, or as geocentric x, y and z,
+converted the way AstroPy 8 converts them, through ERFA's `gd2gce` and `gc2gde`.
+
+Longitudes and latitudes are in degrees, heights and x, y and z in metres. The ellipsoids are
+AstroPy's: `"WGS84"`, the default, `"GRS80"` and `"WGS72"`. `EarthLocation` wraps these
+functions with AstroPy's spelling: quantities in metres and properties for the geodetic
+coordinates. `earth_geocentric_many` and `earth_geodetic_many` convert arrays of places in one
+call, with the units and the ellipsoid settled once rather than for each place.
+
+    xyz = earth_geocentric(-155.4761, 19.8256, 4139.0, "WGS84")
+    # (-5464466.107105855, -2493054.017068655, 2150948.2365788813)
+"""
+
+from astrobaryon.units import deg as _deg, m as _m
+from coordinates_angle import Angle, Latitude, Longitude
+from coordinates_angles import angle_floor_division, angle_parse
+from coordinates_sites import site_key, site_rows
+from erfa import ErfaError, Vec3, eform, gc2gde, gd2gce
+from math import isnan, nan
+
+# AstroPy's factors from degrees to radians and back, and its whole turn in radians, which is
+# 360 times the first: the numbers its unit system multiplies by, to the last bit.
+_RADIANS: Final[f64] = 0.017453292519943295
+_DEGREES: Final[f64] = 57.29577951308232
+_FULL_TURN: Final[f64] = 6.283185307179586
+
+
+def earth_ellipsoids() -> list[str]:
+    """The reference ellipsoids, AstroPy's names for them, in ERFA's order."""
+    return ["WGS84", "GRS80", "WGS72"]
+
+
+def earth_ellipsoid(name: str) -> Raises[tuple[f64, f64], ValueError]:
+    """The equatorial radius in metres and the flattening of the ellipsoid `name`, from ERFA's
+    `eform`, or a `ValueError` with AstroPy's message for a name it does not know."""
+    ellipsoids = earth_ellipsoids()
+    for at in range(len(ellipsoids)):
+        if ellipsoids[at] == name:
+            try:
+                return eform(at + 1)
+            except ErfaError as error:
+                raise ValueError(error.message)
+    raise ValueError(f"Ellipsoid {name} not among known ones ({ellipsoids})")
+
+
+def earth_geocentric(
+    lon: f64, lat: f64, height: f64, ellipsoid: str
+) -> Raises[tuple[f64, f64, f64], ValueError]:
+    """The geocentric x, y and z, in metres, of the place at geodetic longitude `lon` and
+    latitude `lat`, in degrees, and `height` metres above the ellipsoid named `ellipsoid`, as
+    AstroPy's `EarthLocation.from_geodetic` computes them: the longitude wrapped at 180° and
+    then at 360°, both angles in radians, then ERFA's `gd2gce`.
+
+    Raises `ValueError` for a latitude beyond ±90°, with AstroPy's message, for an unknown
+    ellipsoid, and for what ERFA refuses.
+    """
+    shape = earth_ellipsoid(ellipsoid)
+    return _geocentric(shape, lon, lat, height)
+
+
+def earth_geocentric_many(
+    lon: Array[f64, 1], lat: Array[f64, 1], height: Array[f64, 1], ellipsoid: str
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]], ValueError]:
+    """`earth_geocentric` of every place the three arrays give, the `i`th place at `lon[i]`,
+    `lat[i]` and `height[i]`, in one call: x, y and z as three arrays, each value to the last
+    bit what AstroPy's `EarthLocation.from_geodetic` gives for arrays.
+
+    Raises `ValueError` when the arrays differ in length, and as `earth_geocentric` does, for
+    the first place that fails.
+    """
+    count = len(lon)
+    if len(lat) != count or len(height) != count:
+        raise ValueError(
+            f"the longitudes, latitudes and heights must be as many: {count}, {len(lat)}, "
+            + f"{len(height)}"
+        )
+    shape = earth_ellipsoid(ellipsoid)
+    x = Array.zeros(count, f64)
+    y = Array.zeros(count, f64)
+    z = Array.zeros(count, f64)
+    for at in range(count):
+        xyz = _geocentric(shape, lon[at], lat[at], height[at])
+        x[at] = xyz[0]
+        y[at] = xyz[1]
+        z[at] = xyz[2]
+    return (x, y, z)
+
+
+def _geocentric(
+    shape: tuple[f64, f64], lon: f64, lat: f64, height: f64
+) -> Raises[tuple[f64, f64, f64], ValueError]:
+    """`earth_geocentric` on the ellipsoid of equatorial radius `shape[0]` and flattening
+    `shape[1]`, with no unit named per value: the factors and wraps are AstroPy's numbers for
+    degrees, written out."""
+    # AstroPy wraps the longitude at 180° and its geodetic representation keeps it as a
+    # `Longitude`, wrapped again at 360°; the second wrap changes the radians ERFA is given.
+    wrapped = _wrapped(_wrapped(lon, -180.0, 360.0), 0.0, 360.0)
+    if abs(lat) > 90.0:
+        raise ValueError(
+            f"Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got {lat} deg"
+        )
+    try:
+        xyz = gd2gce(shape[0], shape[1], wrapped * _RADIANS, lat * _RADIANS, height)
+        return (xyz[0], xyz[1], xyz[2])
+    except ErfaError as error:
+        raise ValueError(error.message)
+
+
+def earth_geodetic(
+    x: f64, y: f64, z: f64, ellipsoid: str
+) -> Raises[tuple[f64, f64, f64], ValueError]:
+    """The geodetic longitude and latitude, in degrees, and the height in metres of the
+    geocentric position `x`, `y` and `z`, in metres, on the ellipsoid named `ellipsoid`, as
+    AstroPy's `EarthLocation.to_geodetic` gives them: ERFA's `gc2gde`, the longitude wrapped at
+    360° in radians, the angles in degrees and the longitude wrapped at 180°.
+
+    Raises `ValueError` for an unknown ellipsoid and for what ERFA refuses.
+    """
+    shape = earth_ellipsoid(ellipsoid)
+    return _geodetic(shape, x, y, z)
+
+
+def earth_geodetic_many(
+    x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1], ellipsoid: str
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]], ValueError]:
+    """`earth_geodetic` of every position the three arrays give, in one call: longitudes,
+    latitudes and heights as three arrays, each value to the last bit what AstroPy's
+    `EarthLocation.to_geodetic` gives for arrays.
+
+    Raises `ValueError` when the arrays differ in length, and as `earth_geodetic` does, for the
+    first position that fails.
+    """
+    count = len(x)
+    if len(y) != count or len(z) != count:
+        raise ValueError(f"x, y and z must be as many: {count}, {len(y)}, {len(z)}")
+    shape = earth_ellipsoid(ellipsoid)
+    lon = Array.zeros(count, f64)
+    lat = Array.zeros(count, f64)
+    height = Array.zeros(count, f64)
+    for at in range(count):
+        geodetic = _geodetic(shape, x[at], y[at], z[at])
+        lon[at] = geodetic[0]
+        lat[at] = geodetic[1]
+        height[at] = geodetic[2]
+    return (lon, lat, height)
+
+
+def _geodetic(
+    shape: tuple[f64, f64], x: f64, y: f64, z: f64
+) -> Raises[tuple[f64, f64, f64], ValueError]:
+    """`earth_geodetic` on the ellipsoid of equatorial radius `shape[0]` and flattening
+    `shape[1]`, with no unit named per value."""
+    position: Vec3 = Vec3.zeros()
+    position[0] = x
+    position[1] = y
+    position[2] = z
+    try:
+        geodetic = gc2gde(shape[0], shape[1], position)
+        # AstroPy keeps ERFA's longitude as a `Longitude` in radians, wrapped at 360°, then
+        # gives it in degrees wrapped at 180°.
+        turned = _wrapped(geodetic[0], 0.0, _FULL_TURN)
+        lon = _wrapped(turned * _DEGREES, -180.0, 360.0)
+        return (lon, geodetic[1] * _DEGREES, geodetic[2])
+    except ErfaError as error:
+        raise ValueError(error.message)
+
+
+def _wrapped(value: f64, low: f64, full: f64) -> f64:
+    """`value` wrapped into the range `low` to `low + full`, `low` included, as AstroPy's
+    `Angle.wrap_at(low + full)` wraps an angle whose unit makes a whole turn `full`: the
+    arithmetic of `angle_wrap`, with the turn given as a number. NaN stays NaN."""
+    wrap_angle = low + full
+    if isnan(value) or (low <= value < wrap_angle):
+        return value
+    wrapped = value - angle_floor_division(value - low, full) * full
+    if wrapped >= wrap_angle:
+        wrapped -= full
+    if wrapped < low:
+        wrapped += full
+    return wrapped
+
+
+class GeodeticLocation(Struct):
+    """A place's geodetic coordinates, AstroPy's `GeodeticLocation`: what
+    `EarthLocation.to_geodetic` gives."""
+
+    lon: Longitude  # east longitude, wrapped at 180°
+    lat: Latitude  # latitude, in degrees
+    height: Quantity[_m]  # above the ellipsoid
+
+
+def _location(xyz: tuple[f64, f64, f64], ellipsoid: str) -> EarthLocation:
+    """The place at geocentric `xyz`, in metres, read on `ellipsoid`."""
+    location = EarthLocation(xyz[0] * _m, xyz[1] * _m, xyz[2] * _m)
+    location.ellipsoid = ellipsoid.copy()
+    return location
+
+
+class EarthLocation(Struct):
+    """A place on Earth, AstroPy's `EarthLocation`: its geocentric position, and the ellipsoid
+    its geodetic coordinates are read on. `EarthLocation(x, y, z)` with lengths is geocentric,
+    and `EarthLocation(lon, lat, height)` with numbers is geodetic, as in AstroPy."""
+
+    x: Quantity[_m]  # toward the prime meridian on the equator
+    y: Quantity[_m]  # toward 90° east on the equator
+    z: Quantity[_m]  # toward the north pole
+    ellipsoid: str  # "WGS84", "GRS80" or "WGS72"
+
+    def __init__(self, x: Quantity[_m], y: Quantity[_m], z: Quantity[_m]):
+        """The place at geocentric `x`, `y` and `z`, lengths in any unit, kept in metres, on
+        the WGS84 ellipsoid: `EarthLocation(1814985.3 * u.m, -5213916.8 * u.m, ...)`."""
+        self.x = x
+        self.y = y
+        self.z = z
+        self.ellipsoid = "WGS84"
+
+    def __init__(self, lon: f64, lat: f64, height: f64 = 0.0) -> Raises[None, ValueError]:
+        """The place at east longitude `lon` and latitude `lat`, in degrees, `height` metres
+        above the WGS84 ellipsoid, as AstroPy reads numbers given with no unit. Raises
+        `ValueError` for a latitude past ±90°."""
+        xyz = earth_geocentric(lon, lat, height, "WGS84")
+        self.x = xyz[0] * _m
+        self.y = xyz[1] * _m
+        self.z = xyz[2] * _m
+        self.ellipsoid = "WGS84"
+
+    def from_geodetic(
+        lon: f64, lat: f64, height: f64 = 0.0, ellipsoid: str = "WGS84"
+    ) -> Raises[EarthLocation, ValueError]:
+        """The place at east longitude `lon` and latitude `lat`, in degrees, `height` metres
+        above the ellipsoid `ellipsoid`, as AstroPy's `EarthLocation.from_geodetic` makes it,
+        to the last bit.
+
+        Raises `ValueError` for a latitude past ±90° or an ellipsoid other than `"WGS84"`,
+        `"GRS80"` and `"WGS72"`, with AstroPy's messages.
+        """
+        return _location(earth_geocentric(lon, lat, height, ellipsoid), ellipsoid)
+
+    def from_geodetic(
+        lon: Quantity[_deg],
+        lat: Quantity[_deg],
+        height: Quantity[_m] = 0.0 * _m,
+        ellipsoid: str = "WGS84",
+    ) -> Raises[EarthLocation, ValueError]:
+        """The same place from quantities, as AstroPy users write it:
+        `EarthLocation.from_geodetic(-70.8 * u.deg, -30.2 * u.deg, 2241.4 * u.m)`. Angles in
+        hour angle or radians and heights in any length are converted at the call."""
+        place = earth_geocentric(lon.value, lat.value, height.value, ellipsoid)
+        return _location(place, ellipsoid)
+
+    def from_geodetic(
+        lon: Angle, lat: Angle, height: Quantity[_m] = 0.0 * _m, ellipsoid: str = "WGS84"
+    ) -> Raises[EarthLocation, ValueError]:
+        """The same place from angles, `Angle("-70 48 23.49", "deg")`, and a height."""
+        place = earth_geocentric(lon.degree, lat.degree, height.value, ellipsoid)
+        return _location(place, ellipsoid)
+
+    def of_site(site_name: str) -> Raises[EarthLocation, KeyError]:
+        """The observatory `site_name` from the built-in list, matched ignoring case, spaces,
+        `-` and `_`: `EarthLocation.of_site("Gemini South")` or `"gemini_south"`. Each site is
+        where the observatory itself publishes it; `get_site_names()` lists them.
+
+        Raises `KeyError` for a name the list does not hold, as AstroPy's
+        `UnknownSiteException` is one.
+        """
+        wanted = site_key(site_name)
+        for row in site_rows():
+            cells = row.split("|")
+            for name in cells[0].split(";"):
+                if site_key(name) == wanted:
+                    try:
+                        lon = angle_parse(cells[1], "deg")
+                        lat = angle_parse(cells[2], "deg")
+                        return EarthLocation.from_geodetic(
+                            lon[0], lat[0], float(cells[3])
+                        )
+                    except ValueError as error:
+                        raise KeyError(f"Site '{site_name}' is malformed: {error.message}")
+        raise KeyError(
+            f"Site '{site_name}' not in database. Use EarthLocation.get_site_names to see "
+            + "available sites."
+        )
+
+    def get_site_names() -> list[str]:
+        """Every name `of_site` takes, sorted, as AstroPy's `EarthLocation.get_site_names`."""
+        names: list[str] = []
+        for row in site_rows():
+            for name in row.split("|")[0].split(";"):
+                names.append(name.copy())
+        for done in range(len(names)):
+            least = done
+            for at in range(done + 1, len(names)):
+                if names[at] < names[least]:
+                    least = at
+            if least != done:
+                first = names[done].copy()
+                names[done] = names[least].copy()
+                names[least] = first
+        return names
+
+    def to_geodetic(self, ellipsoid: str = "") -> Raises[GeodeticLocation, ValueError]:
+        """The place's geodetic longitude, latitude and height on `ellipsoid`, or on its own
+        ellipsoid when `ellipsoid` is `""`, as AstroPy's `EarthLocation.to_geodetic` gives
+        them, to the last bit.
+
+        Raises `ValueError` for an ellipsoid other than `"WGS84"`, `"GRS80"` and `"WGS72"`.
+        """
+        name = self.ellipsoid.copy() if ellipsoid == "" else ellipsoid.copy()
+        geodetic = earth_geodetic(self.x.value, self.y.value, self.z.value, name)
+        return GeodeticLocation(
+            Longitude(geodetic[0], "deg", Angle(180.0, "deg")),
+            Latitude(geodetic[1], "deg"),
+            geodetic[2] * _m,
+        )
+
+    def _geodetic(self) -> tuple[f64, f64, f64]:
+        """The place's longitude and latitude in degrees and height in metres on its own
+        ellipsoid, or NaN in each when `ellipsoid` was set to a name `to_geodetic` refuses."""
+        try:
+            return earth_geodetic(self.x.value, self.y.value, self.z.value, self.ellipsoid)
+        except ValueError:
+            return (nan, nan, nan)
+
+    @property
+    def lon(self) -> Longitude:
+        """The east longitude on the place's ellipsoid, wrapped at 180°, AstroPy's `lon`."""
+        return Longitude(self._geodetic()[0] * _deg, Angle(180.0 * _deg))
+
+    @property
+    def lat(self) -> Angle:
+        """The latitude on the place's ellipsoid, AstroPy's `lat`, as an `Angle`: AstroPy gives
+        a `Latitude`, which a property cannot make while its check may raise."""
+        return Angle(self._geodetic()[1] * _deg)
+
+    @property
+    def height(self) -> Quantity[_m]:
+        """The height above the place's ellipsoid, AstroPy's `height`."""
+        return self._geodetic()[2] * _m

@@ -1,0 +1,30 @@
+"""Where Orion's Trapezium stands at three observatories: each site's place, how far apart two
+of them are, and how high the target climbs at each.
+
+The sites come from `EarthLocation.of_site`, the built-in list taken from each observatory's
+own page; the target's position is text, read as AstroPy reads it. Every number printed is
+AstroPy 8.0.2's, to the last digit: the same program in AstroPy is in
+[Angles and places on Earth](../reference/angles-and-locations.md#side-by-side-with-astropy).
+"""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, EarthLocation, Latitude
+
+
+def main() -> Raises[None, ValueError | KeyError]:
+    ra = Angle("05h35m17.3s")
+    dec = Latitude("-05d23m28s")
+    print("target:", ra.to_string(sep=":"), dec.to_string(sep=":"))
+    for name in ["Cerro Tololo", "gemini_south", "subaru"]:
+        site = EarthLocation.of_site(name)
+        place = f"{site.lon.to_string(sep=':', precision=0)} {site.lat.to_string(precision=1)}"
+        print(name, place, site.height)
+        print("  altitude at transit:", 90.0 - abs(site.lat.degree - dec.degree))
+
+    tololo = EarthLocation.of_site("Cerro Tololo")
+    pachon = EarthLocation.of_site("Gemini South")
+    dx = tololo.x - pachon.x
+    dy = tololo.y - pachon.y
+    dz = tololo.z - pachon.z
+    apart = (dx * dx + dy * dy + dz * dz) ** 0.5
+    print("Tololo to Pachón:", apart.to(u.km))

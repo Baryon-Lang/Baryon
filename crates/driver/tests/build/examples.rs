@@ -490,3 +490,23 @@ fn observing_list_builds_and_runs() -> io::Result<()> {
     assert_eq!(ran.status.code(), Some(0));
     Ok(())
 }
+
+/// The observing-sites example prints what `AstroPy` 8.0.2 prints for the same target and the
+/// same published site coordinates: angles from text, places and heights, altitudes at
+/// transit and a distance in kilometres (roadmap 4.2.4.1).
+#[test]
+fn observing_sites_builds_and_runs() {
+    prints(
+        "example-observing-sites",
+        include_str!("../../../../docs/examples/observing_sites.byn"),
+        "target: 5:35:17.3 -5:23:28\n\
+         Cerro Tololo -70:48:23 -30d10m10.8s 2241.399999999809 m\n\
+         \x20 altitude at transit: 65.22144999999999\n\
+         gemini_south -70:44:12 -30d14m26.7s 2722.0000000001255 m\n\
+         \x20 altitude at transit: 65.15036111111111\n\
+         subaru -155:28:34 19d49m32.0s 4139.000000000389 m\n\
+         \x20 altitude at transit: 64.78333333333333\n\
+         Tololo to Pachón: 10.374468244349584 km\n",
+    )
+    .unwrap();
+}
