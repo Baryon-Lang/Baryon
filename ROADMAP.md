@@ -1208,7 +1208,9 @@ prototype and ships when that prototype is usable (card 115, 2026-12-08): until 
 release is a 0.4.x, 0.4.1 first, cut from what `main` holds that day, and it may carry new features
 as well as fixes. 0.5.0 also carries the first slice of Photutils-Baryon (4.7): its package
 skeleton and reference data (4.7.2) and aperture photometry (4.7.4), about 20 weeks with no
-prerequisites outside 4.7 (the chief designer, 2026-12-13).
+prerequisites outside 4.7 (the chief designer, 2026-12-13). It carries the first GPU work as well,
+so the baseline has it: the GPU study (4.5.1), then the first backend (4.5.2) once D.28 picks it,
+about 15 weeks (the chief designer, 2026-12-13).
 
 Release 1.0.0 holds, besides 75% of AstroBaryon's capability (4.2) and the Baryon Basics book
 (0.8.24), the usable prototypes of two more tracks (the chief designer, 2026-12-13):
@@ -1247,7 +1249,9 @@ interpolation, spatial search and image processing, distributions, missing value
 arrays, regular expressions, compression, XML, structured text, networking, ERFA and world
 coordinate systems; ERFA (3.31) can start early, since it needs little beyond what builds today.
 AstroBaryon, the native astronomy library (4.2), builds on them (chief designer, 2026-11-10),
-followed by GPU computing for arrays (4.5) and the native deep learning library on it (4.4). Interop
+followed by GPU computing for arrays (4.5) and the native deep learning library on it (4.4). The
+first GPU rows, 4.5.1 and 4.5.2, now come alongside AstroBaryon in 0.5.0 instead of after it (the
+chief designer, 2026-12-13); the rest of 4.5 still follows. Interop
 with other languages comes last, after AstroBaryon: Python interop (3.17) and C++ interop (4.1) both
 wait for it. Native Baryon is how most work gets done, and interop is only for libraries that will
 never be rewritten (chief designer, 2026-11-10 and 2026-11-12). The standard library's own calls
