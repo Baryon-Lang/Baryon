@@ -157,3 +157,30 @@ fn properties_are_computed_on_every_read() {
         )
     );
 }
+
+/// Overlapping operator definitions (roadmap 1.9.451): an operand of exactly a parameter's
+/// type picks that definition whichever is written first, through `+`, its reflected form,
+/// `*`, `+=`, `<` and its mirror, `==` and the `!=` it gives; a union, an optional or the
+/// struct's type parameter that also holds the operand comes after it, as for a plain
+/// overloaded method of a generic struct.
+#[test]
+fn overlapping_definitions_pick_the_exact_operand_type() {
+    let printed = run(
+        "operators-overlapping",
+        include_str!("../fixtures/operators/overlapping.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        concat!(
+            "A union reflected A reflected union\n",
+            "6.0 600.0\n",
+            "3.0\n",
+            "True True False True\n",
+            "A union\n",
+            "f64 put f64\n",
+            "9.0\n",
+            "T f64 put T put f64\n",
+        )
+    );
+}

@@ -1,0 +1,172 @@
+# Earth orientation data: `astrobaryon.utils.iers`
+
+[What builds today](status.md#astronomy) says which parts of this page the compiler builds into
+programs yet.
+
+The Earth does not spin at a steady rate, and its axis wanders. Two corrections measure how far
+it has strayed, and any calculation that turns a time into the Earth's angle, or a sky position
+into one seen from a place on the ground, needs them:
+
+- **UT1-UTC**, in seconds: how far the time the Earth's rotation keeps, UT1, is from UTC. It
+  stays within 0.9 s, since a leap second is added to UTC before it grows past that.
+- **Polar motion**, x and y in arcseconds: where the Earth's rotation pole stands against the
+  crust, a few tenths of an arcsecond from its mean place.
+
+Both are measured, not computed, so they come from a table. The International Earth Rotation and
+Reference Systems Service (IERS) publishes them in its Rapid Service file `finals2000A`: one line a
+day since 1973, with the final values of IERS Bulletin B, the rapid values of Bulletin A, and
+Bulletin A's predictions for about a year ahead. The `astrobaryon.utils.iers` module reads it,
+with the names of AstroPy's `astropy.utils.iers`
+([decision 0039](../decisions/0039-astrobaryon-keeps-astropy-names.md); roadmap 4.2.2.1). It is
+the first part of AstroBaryon, the astronomy library
+([decision 0061](../decisions/0061-astrobaryon-ships-with-baryon.md)); time scales (4.2.2.2) and
+the frames fixed to the Earth (4.2.4.2) read it. Converting ICRS to Galactic, or any other
+transform that does not involve the Earth's rotation, never needs it.
+
+## The table the release carries
+
+Every release carries a copy of `finals2000A`, refreshed before each tag, so a program works
+offline:
+
+```python
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def main() -> Raises[None, IERSRangeError]:
+    table = IERS_A.open()
+    # 2017-01-01 06:00 UTC as a two-part Julian date, six hours after a leap second.
+    jd1 = 2457755.0
+    jd2 = -0.25
+    print(f"UT1-UTC: {table.ut1_utc(jd1, jd2):.7f} s")
+    x, y = table.pm_xy(jd1, jd2)
+    print(f"pole: x = {x:.6f} arcsec, y = {y:.6f} arcsec")
+```
+
+It prints `UT1-UTC: 0.5910268 s` and `pole: x = 0.080406 arcsec, y = 0.263204 arcsec`. The same
+steps in AstroPy, with the table read from the same file, print the same numbers:
+
+```python
+from astropy.utils import iers
+
+table = iers.IERS_A.open("finals2000A.all")
+print(f"UT1-UTC: {table.ut1_utc(2457755.0, -0.25).value:.7f} s")
+x, y = table.pm_xy(2457755.0, -0.25)
+print(f"pole: x = {x.value:.6f} arcsec, y = {y.value:.6f} arcsec")
+```
+
+`iers.bundled_date()` gives the date the release's copy was taken from USNO's file, and
+`table.last_date()` the last day it covers, about a year later. The release's table holds about
+20,000 days; `IERS_A.open()` reads it in a few milliseconds and keeps about 700 KiB.
+
+## Reading a newer file
+
+Download `finals2000A.all` from the U.S. Naval Observatory,
+<https://maia.usno.navy.mil/ser7/finals2000A.all>, and read it with `IERS_A.read(path)`:
+
+```python
+from astrobaryon.utils.iers import IERS_A
+
+
+def table(path: str) -> Raises[IERS_A, OSError | ValueError]:
+    return IERS_A.read(path)
+```
+
+Any file in the `finals2000A` format works: `finals2000A.all`, `finals2000A.data` and
+`finals2000A.daily`. `read` raises `OSError` when the file cannot be read, and `ValueError` for a
+line that is not in the format, a file with no days, or days that skip one, with a message that
+names the file and the gap.
+
+## The table a program uses by default
+
+`earth_orientation_table()`, as AstroPy's `iers.earth_orientation_table.get()`, gives the
+table AstroBaryon uses when a program names none: the file the
+[settings file](astrobaryon-settings.md) names as `iers_file` in `[utils.iers.iers]`, or the
+release's table, with that section's `iers_degraded_accuracy`. With no settings file it is
+`IERS_A.open()`. It reads the settings file and the table on each call, so a program keeps the
+table it gets rather than calling it for each time it converts:
+
+```python
+from astrobaryon.utils.iers import IERS_A, earth_orientation_table
+
+
+def default_table() -> Raises[IERS_A, OSError | ValueError]:
+    return earth_orientation_table()
+```
+
+It raises `OSError` when either file cannot be read, and `ValueError` for a settings file or a
+table not in its format. A table a program opens or reads itself never looks at the settings
+file.
+
+## How a value is found
+
+The table holds one value a day, at 0h UTC. For a time between two days,
+`table.ut1_utc(jd1, jd2)` and `table.pm_xy(jd1, jd2)` take the straight line between them, as
+AstroPy does:
+
+- **The time is UTC**, as a two-part Julian date `jd1 + jd2`. The two parts keep the precision
+  one `f64` would lose: a Julian date of today in one `f64` is good to about 40 microseconds.
+- **Each day keeps the best value the file has**: Bulletin B's final value where the file has
+  one, else Bulletin A's measured or predicted value, as AstroPy combines them. The fields
+  `ut1_flags` and `pm_flags` hold, one letter a day, which it is: `B`, `I` for Bulletin A's
+  measured values, or `P` for a prediction. `table.predictive_mjd()` gives the first day that is
+  a prediction.
+- **A leap second is taken out of the step.** UT1-UTC jumps by a whole second where UTC gains a
+  leap second, so the step between two days loses its whole seconds before the line is drawn,
+  and a time on the day of a leap second gets a value without the jump.
+- **The values are AstroPy's to the last bit.** The arithmetic runs in AstroPy's order, so for
+  every time the tests check, 408 of them across the table and around the leap seconds of 2015
+  and 2016, the value is AstroPy 8.0.2's exactly.
+
+## A time outside the table
+
+A time after the table's last day, or before its first, raises `IERSRangeError`, whose `message`
+gives the table's dates and how to get a newer file (the chief designer, 2026-12-08):
+
+```text
+the time MJD 61425.0 is outside the Earth orientation table, which covers 2026-11-16 to
+2026-12-26 (finals2000A-slice.all). Read a newer finals2000A file, from
+https://maia.usno.navy.mil/ser7/finals2000A.all, with IERS_A.read(path) or as iers_file in
+[utils.iers.iers] of the settings file, or set iers_degraded_accuracy = "ignore" to use the
+table's end values with reduced accuracy.
+```
+
+A program that accepts reduced accuracy sets the table's `iers_degraded_accuracy` field, as
+AstroPy's setting of the same name:
+
+```python
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def far_future_ut1_utc(jd1: f64, jd2: f64) -> Raises[f64, IERSRangeError]:
+    table = IERS_A.open()
+    table.iers_degraded_accuracy = "ignore"
+    return table.ut1_utc(jd1, jd2)
+```
+
+With `"ignore"`, a time past the end gets the last day's values and a time before the start the
+first day's. UT1-UTC then drifts from the truth, by up to about a second over the years, and an
+`AltAz` position moves 15 arcseconds for each second it is off; polar motion drifts by up to a
+few tenths of an arcsecond. Any other value raises, as `"error"`, the default, does.
+
+## Coming from AstroPy
+
+| AstroPy | Baryon | Note |
+| --- | --- | --- |
+| `from astropy.utils import iers` | `from astrobaryon.utils.iers import IERS_A` | AstroBaryon's modules sit under `astrobaryon`, in AstroPy's places (the chief designer, card 144, 2026-12-09) |
+| `iers.earth_orientation_table.get()` | `earth_orientation_table()` | Reads the settings file on each call; AstroPy keeps one table for the session |
+| `iers.IERS_A.open()` | `IERS_A.open()` | The release's table; AstroPy's default table also substitutes the IERS EOP C04 values for past days |
+| `iers.IERS_A.open(path)` | `IERS_A.read(path)` | `read` as in AstroPy; Baryon reads the file every call, where AstroPy's `open` keeps the first table it read |
+| `table.ut1_utc(jd1, jd2)` | `table.ut1_utc(jd1, jd2)` | An `f64` of seconds, not a `Quantity`, until units are built (roadmap 4.2.3.1); one time a call |
+| `table.pm_xy(jd1, jd2)` | `table.pm_xy(jd1, jd2)` | A tuple of two `f64` of arcseconds |
+| `table.meta["predictive_mjd"]` | `table.predictive_mjd()` | |
+| `iers.conf.iers_degraded_accuracy = "warn"` | `table.iers_degraded_accuracy = "ignore"` | A field of the table, not a global setting, or the same key in the settings file; Baryon has no warnings, so `"warn"` raises as `"error"` does |
+| `IERSRangeError` | `IERSRangeError` | Baryon's message names the table's dates and the file to read |
+
+## What is not built yet
+
+Arrays of times in one call; `return_status=True` and the per-day source of a value;
+`IERS_B` and the EOP C04 file; `IERS_Auto` and downloading, which wait for networking (roadmap
+3.30); the nutation corrections `dX` and `dY`, which AstroPy's transforms do not use either; the
+leap-second table, which comes with ERFA (roadmap 3.31.1); and AstroPy's other settings in
+`[utils.iers.iers]`, such as `auto_download`, which have nothing to set while Baryon does not
+download.

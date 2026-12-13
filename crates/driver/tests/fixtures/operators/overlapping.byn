@@ -1,0 +1,101 @@
+# Overlapping operator definitions (roadmap 1.9.451): an operand of exactly a parameter's
+# type picks that definition, whichever is written first; a union, an optional or a type
+# parameter that also holds the operand comes after it.
+
+
+class A(Struct):
+    name: str
+
+
+class B(Struct):
+    name: str
+
+
+class UnionFirst(Struct):
+    x: f64
+
+    def __add__(self, k: A | B) -> str:
+        return "union"
+
+    def __add__(self, k: A) -> str:
+        return "A"
+
+    def __radd__(self, k: A | B) -> str:
+        return "reflected union"
+
+    def __radd__(self, k: A) -> str:
+        return "reflected A"
+
+    def __mul__(self, k: f64 | None) -> f64:
+        return 600.0
+
+    def __mul__(self, k: f64) -> f64:
+        return self.x * k
+
+    def __iadd__(self: InOut[Self], k: f64 | None):
+        self.x = 100.0
+
+    def __iadd__(self: InOut[Self], k: f64):
+        self.x += k
+
+    def __lt__(self, k: A | B) -> bool:
+        return False
+
+    def __lt__(self, k: A) -> bool:
+        return True
+
+    def __eq__(self, k: A | B) -> bool:
+        return True
+
+    def __eq__(self, k: A) -> bool:
+        return False
+
+
+class ExactFirst(Struct):
+    x: f64
+
+    def __add__(self, k: A) -> str:
+        return "A"
+
+    def __add__(self, k: A | B) -> str:
+        return "union"
+
+
+class V[T: Number](Struct):
+    x: T
+
+    def __add__(self, k: T) -> str:
+        return "T"
+
+    def __add__(self, k: f64) -> str:
+        return "f64"
+
+    def __iadd__(self: InOut[Self], k: T):
+        self.x += k
+
+    def __iadd__(self: InOut[Self], k: f64):
+        self.x -= T(k)
+
+    def put(self, k: T) -> str:
+        return "put T"
+
+    def put(self, k: f64) -> str:
+        return "put f64"
+
+
+def main():
+    s = UnionFirst(2.0)
+    a = A("a")
+    print(s + a, s + B("b"), a + s, B("b") + s)
+    print(s * 3.0, s * None)
+    s += 1.0
+    print(s.x)
+    print(s < a, a > s, s == a, s != a)
+    print(ExactFirst(1.0) + a, ExactFirst(1.0) + B("b"))
+    v = V(10.0)
+    print(v + 2.0, v.put(2.0))
+    v += 1.0
+    print(v.x)
+    w = V(10)
+    n = 2
+    print(w + n, w + 2, w.put(n), w.put(2))

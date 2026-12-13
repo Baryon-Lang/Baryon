@@ -31,7 +31,7 @@ That leaves two changes worth asking about, both cheap, and two internal notes:
 
 | Tool | Proposal | Kind | Cost |
 | --- | --- | --- | --- |
-| AstroBaryon | Never download Earth orientation tables on its own, once downloads exist | The chief designer's choice ([question 1](#question-1-earth-orientation-downloads)) | None: less code than AstroPy's behaviour |
+| AstroBaryon | Never download Earth orientation tables on its own, once downloads exist | Decided by the chief designer, card 146 ([question 1](#question-1-earth-orientation-downloads)) | None: less code than AstroPy's behaviour |
 | Editor | A second shortcut set for users coming from Photoshop or Krita, switched in Preferences, with GIMP's set the default | Decided by the chief designer: yes ([question 2](#question-2-a-second-shortcut-set-in-the-editor)) | About one week inside 4.8.27 (estimate) |
 | AstroBaryon | ERFA's status messages say what went wrong and how to fix it, in plain words, under [decision 0082](../decisions/0082-warnings.md) | Internal: message wording | Nothing beyond writing the messages |
 | Photutils-Baryon | Fit a group of stars as one parameter vector over one model, with buffers reused between groups | Internal: no name or result changes | None beyond the planned row 4.7 work |
@@ -79,7 +79,7 @@ once take 0.37 s, or 0.37 µs each. The 2,500-fold gap is Python's overhead per 
 compiles the transform, so a loop over coordinates costs about what the array call costs, and
 users no longer have to restructure code into arrays to make it fast.
 
-**Earth orientation downloads fail. Solved for 0.5.0; question 1 for later.** Issue #8793
+**Earth orientation downloads fail. Solved for 0.5.0; question 1 decided.** Issue #8793
 ("download_file and flaky server (was: Trouble opening IERS table)", 38 comments), #14756
 ("Consider making iers.Conf.auto_max_age longer and bundling IERS-A with astropy", 36 comments,
 open), mailing list threads "IERS issue again" (2020-11) and "Bad time file being downloaded"
@@ -88,9 +88,10 @@ AstroPy fetches a fresh table during a time conversion when its copy is older th
 computation can fail on a cluster node with no network or a server that is down. AstroPy has
 since bundled a copy in a separate package (`astropy-iers-data`), but still downloads when that
 copy is stale. Baryon's 0.5.0 plan ships the table with the release and lets the user name their
-own file, with no networking at all. Row 4.2.2 still says the table is "kept current through the
-download cache" once that cache (3.30) exists, which would bring the complaint back. Whether to
-keep that is [question 1](#question-1-earth-orientation-downloads).
+own file, with no networking at all. Row 4.2.2 said the table would be "kept current through the
+download cache" once that cache (3.30) exists, which would have brought the complaint back; the
+chief designer decided on [question 1](#question-1-earth-orientation-downloads) that tables
+refresh only when the user asks, and row 4.2.2 now says so.
 
 **ERFA's warnings mean nothing to users. Worth doing, free.** The most up-voted AstroPy issue,
 #9603 (12 thumbs up, 20 comments, open since 2019-11-13): a user who sees
@@ -301,6 +302,10 @@ Each question changes what a user sees, so it is the chief designer's to answer.
 plans stay as they are; no row is added.
 
 ### Question 1: Earth orientation downloads
+
+**Decided (the chief designer, card 146, 2026-12-09): option 1, only when the user asks.**
+Conversions never fetch a table on their own; one call or command refreshes it, and a stale
+table warns under decision 0082.
 
 Once AstroBaryon can download files (row 3.30, after 0.5.0), should time conversions fetch a
 newer Earth orientation table on their own when the copy is old, as AstroPy does?

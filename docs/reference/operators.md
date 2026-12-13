@@ -103,11 +103,25 @@ class Series(Struct):
         ...
 ```
 
-The operator calls the definition whose parameter takes the operand. A number literal takes the
-nearest one, as a call of an [overloaded library function](overloads.md) does: an integer type
-first for an integer literal, then `f64`, then another float, then a complex number. Two
-definitions for the same operand type are an error, and so is any other method defined twice:
-only operator methods may be.
+The operator picks a definition as a call of an [overloaded method](overloads.md) does,
+whichever is written first:
+
+- An operand of exactly a parameter's type picks that definition, before one whose parameter
+  only holds it: `A` picks `other: A` over `other: A | B`, and `3.0` picks `scale: f64` over
+  `scale: f64 | None`.
+- A number literal takes the nearest number type: an integer type first for an integer literal,
+  then `f64`, then another float, then a complex number. A literal too large for a type, such as
+  `300` for a `u8`, goes to the next.
+- A parameter written with the struct's type parameter, `other: T`, comes after every concrete
+  definition, so on a `V[f64]` an `f64` operand picks `other: f64`.
+- Two definitions that fit equally well, as `A` fits both `A | B` and `A | C`, are an error at
+  the operand that lists both:
+
+  ```text
+  error: this operand fits more than one `__add__` of `S`
+  ```
+
+Two definitions for the same operand type are an error at the class.
 
 ## Comparisons
 

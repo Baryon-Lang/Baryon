@@ -10,6 +10,16 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: the `astrobaryon.utils.iers` module, the first part of AstroBaryon: UT1-UTC and polar
+  motion from the IERS `finals2000A` table the release carries, or from a newer file, as AstroPy's
+  `IERS_A` gives them to the last bit, and an error for a time past the table's end that the setting
+  `iers_degraded_accuracy = "ignore"` turns off
+  ([Earth orientation data](docs/reference/earth-orientation.md), roadmap 4.2.2.1).
+- Added: AstroBaryon's settings file, `astrobaryon.cfg` in `~/.config/baryon/` or the file
+  `BARYON_ASTROBARYON_CONFIG` names, in AstroPy's INI form: `iers_file` and
+  `iers_degraded_accuracy` for `earth_orientation_table()` in `astrobaryon.utils.iers`, and one
+  section per star catalog
+  ([AstroBaryon's settings file](docs/reference/astrobaryon-settings.md), roadmap 4.2.13.1).
 - Added: `astrobaryon.time`, AstroPy's `Time` and `TimeDelta` for one time. A `Time` is read
   from ISO or ISOT text or a JD or MJD number, in UTC, TAI, TT, TDB, TCG or TCB, gives
   `jd`, `mjd`, `iso`, `isot` and the same instant in every other scale, and adds, subtracts and
@@ -68,6 +78,14 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   `p2pv`, `pv2p`, `p2s`, `s2p`, `pap`, `pas`, `pvdpv`, `pvxpv`, `pvm`, `pvup`, `sxpv`, `s2xpv`,
   `rv2m` and `rm2v`. A solution of `tpors` or `tporv` that ERFA marks as not useful is NaN ([More of
   ERFA](docs/reference/erfa-further-routines.md), roadmap 3.31.2).
+- Fixed: an operator on a struct with two definitions that both take the operand ran the one
+  written first: `A | B` beside `A`, `f64 | None` beside `f64`, or `T` beside `f64` on a generic
+  struct. The operator now picks as an overloaded method call does, the exact type first and a
+  type parameter last, and two that fit equally well are a compile error. A plain method of a
+  generic struct, `put(x: i64)` beside `put(x: T)` on a `Box[i64]`, now picks the concrete one
+  where it was refused as ambiguous
+  ([Several operand types](docs/reference/operators.md#several-operand-types), issue #1213,
+  roadmap 1.9.451).
 
 ## 0.4.0: memory safety, `optimize`, `interpolate`, Parquet and writing HDF5
 

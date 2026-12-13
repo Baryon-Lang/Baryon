@@ -131,3 +131,45 @@ def main():
    = note: the index would be computed twice; name it first, `i = ...`, or define the in-place method, such as `__iadd__` for `+=`"
     );
 }
+
+/// An operand two definitions hold equally well, `A` in both `A | B` and `A | C`, is an
+/// ambiguous operator, reported once with both definitions (roadmap 1.9.451); `B` fits only
+/// one and is clean.
+#[test]
+fn an_operand_two_definitions_hold_equally_is_ambiguous() {
+    let program = r#"
+class A(Struct):
+    name: str
+
+
+class B(Struct):
+    name: str
+
+
+class C(Struct):
+    name: str
+
+
+class S(Struct):
+    x: f64
+
+    def __add__(self, k: A | B) -> str:
+        return "A or B"
+
+    def __add__(self, k: A | C) -> str:
+        return "A or C"
+
+
+def main():
+    print(S(1.0) + A("a"), S(1.0) + B("b"))
+"#;
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r#"error: this operand fits more than one `__add__` of `S`
+  --> main.byn:24:20
+   |
+24 |     print(S(1.0) + A("a"), S(1.0) + B("b"))
+   |                    ^^^^^^ ambiguous operator
+   = note: the overloads are `def __add__(self, k: A | B) -> str`, `def __add__(self, k: A | C) -> str`"#
+    );
+}
