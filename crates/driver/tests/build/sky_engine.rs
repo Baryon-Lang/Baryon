@@ -9,10 +9,11 @@
 //! the program. Each program prints `done`, or every value that differs.
 //!
 //! The values agree to the bit on Linux, where `AstroPy` recorded them. Elsewhere they agree to
-//! within [`ELSEWHERE`]: the engine's sines, cosines and arctangents come from the platform's
-//! math library, as `NumPy`'s do, and macOS rounds some of them differently in the last bit, so
-//! `AstroPy` itself gives other last bits there. `quad_weight.rs` checks `SciPy`'s values the same
-//! way. Math that rounds alike everywhere is a separate question, not this engine's.
+//! within [`ANGLE_ELSEWHERE`] or [`ELSEWHERE`]: the engine's sines, cosines and arctangents come
+//! from the platform's math library, as `NumPy`'s do, and macOS rounds some of them differently
+//! in the last bit, so `AstroPy` itself gives other last bits there. `quad_weight.rs` checks
+//! `SciPy`'s values the same way. Math that rounds alike everywhere is a separate question, not
+//! this engine's.
 
 use super::{baryon_build, package, stderr};
 use std::fs;
@@ -55,7 +56,8 @@ const ENGINE: [(&str, &str); 7] = [
 
 /// Builds `program` as the package `name` with the engine's files, copies the recorded files
 /// `recorded` from `tests/fixtures/astropy` beside it, runs it there and checks it printed only
-/// `done` on Linux, and only values within [`ELSEWHERE`] of the recorded ones elsewhere.
+/// `done` on Linux, and only values within [`ANGLE_ELSEWHERE`] or [`ELSEWHERE`] of the recorded
+/// ones elsewhere.
 ///
 /// # Errors
 ///
@@ -64,7 +66,7 @@ const ENGINE: [(&str, &str); 7] = [
 /// # Panics
 ///
 /// When the program does not build or does not exit with status 0; on Linux when it prints
-/// anything but `done`; elsewhere when a value it reports differs by more than [`ELSEWHERE`].
+/// anything but `done`; elsewhere when a value it reports differs by more than its bound.
 fn passes(name: &str, program: &str, recorded: &[&str]) -> io::Result<()> {
     let mut files = vec![("main.byn", program)];
     files.extend_from_slice(&ENGINE);
@@ -92,9 +94,26 @@ fn passes(name: &str, program: &str, recorded: &[&str]) -> io::Result<()> {
 /// (the chief designer, 2026-12-13).
 const ELSEWHERE: f64 = 1e-13;
 
+/// How far an angle, in degrees, may stray off Linux: one microarcsecond, absolute (the chief
+/// designer, 2026-12-13, card 169). The Moon's topocentric altitude magnifies a last-bit
+/// difference in the platform's sines to 2.3e-13 relative, about 10 nanoarcseconds, so a relative
+/// bound kept growing; a physical one does not, and stays far below anything a measurement
+/// resolves.
+const ANGLE_ELSEWHERE: f64 = 1.0 / 3_600_000_000.0;
+
+/// Whether the value a report line names is an angle in degrees, which every program reports but
+/// distances (`distance`), positions in metres (`x`, `y`, `z`), airmasses (`secz`) and a unit
+/// vector's parts (`axis`).
+fn is_angle(line: &str) -> bool {
+    let label = line.split_once(':').map_or(line, |(label, _)| label);
+    let last = label.rsplit(' ').next().unwrap_or(label);
+    !matches!(last, "distance" | "x" | "y" | "z" | "secz") && !label.contains(" axis ")
+}
+
 /// Checks a program's report off Linux: every line but the last names a value as `label: got,
 /// want expected`, with one or more numbers on each side, and each number is within
-/// [`ELSEWHERE`] of the one recorded; the last line is `done` or the program's count of rows.
+/// [`ANGLE_ELSEWHERE`] of the one recorded when it is an angle, and within [`ELSEWHERE`] when
+/// not; the last line is `done` or the program's count of rows.
 ///
 /// # Panics
 ///
@@ -110,11 +129,14 @@ fn within_rounding(printed: &str) {
             unreachable!("not a reported value: {line}")
         };
         assert_eq!(got.len(), want.len(), "{line}");
+        let angle = is_angle(line);
         for (got, want) in got.iter().zip(&want) {
-            assert!(
-                (got - want).abs() <= ELSEWHERE * want.abs().max(1.0),
-                "{line}"
-            );
+            let bound = if angle {
+                ANGLE_ELSEWHERE
+            } else {
+                ELSEWHERE * want.abs().max(1.0)
+            };
+            assert!((got - want).abs() <= bound, "{line}");
         }
     }
 }
