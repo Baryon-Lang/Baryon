@@ -21,6 +21,7 @@ formats one at a time, those that need no outside library first.
 | [Parquet files](parquet-files.md), the compressed column format of data warehouses | `DataFrame.read_parquet(path)` | `df.to_parquet(path)` |
 | [`.npy` files](#npy-files), NumPy's own format | `Array.load(file)` | `Array.save(file, arr)` |
 | [FITS images and headers](#fits-files), astronomy's format | `fits.getdata(filename)`, `fits.getheader(filename)` | `fits.writeto(filename, data, header)` |
+| [FITS binary tables](fits-tables.md), astronomy's catalogues | `fits.getdata(filename, ext)` into a `DataFrame` | not yet |
 | [NetCDF files](#netcdf-files), classic and NetCDF-4, the format of climate and weather data | `Dataset(filename).variables[name][:]` | `ds.variables[name][:] = values`, classic formats only |
 | [HDF5 files](hdf5-files.md), the format of simulations, instruments and machine learning | `h5by.File(name)[path][...]` | `f.create_dataset(name, data=values)` |
 | Raw binary arrays | [`Array.fromfile(path, dtype)`](files-and-processes.md#array-files) | [`a.tofile(path)`](files-and-processes.md#array-files) |
@@ -175,6 +176,7 @@ with the header and a new card, as the same lines with `from astropy.io import f
 | Call | Gives | Does |
 | --- | --- | --- |
 | `fits.getdata(filename, ext=0)` | `Array[T, rank]` | reads the image of HDU `ext`, the primary HDU 0, into a new array |
+| `fits.getdata(filename, ext)` | `DataFrame[S]` | reads the binary table of HDU `ext` into a frame, where the context names one: see [FITS binary tables](fits-tables.md) |
 | `fits.getheader(filename, ext=0)` | `fits.Header` | reads the cards of HDU `ext` |
 | `fits.writeto(filename, data, header=None, overwrite=False)` | `None` | writes `data` as the image of a new file, with `header`'s cards after the ones the image needs |
 
@@ -226,13 +228,13 @@ as AstroPy's are; keywords match in any case.
 
 ### Not built yet
 
-`fits.open` and its list of HDUs, binary and ASCII tables, compressed images, memory maps, a
-`(data, header)` pair from `getdata(header=True)`, a new empty header from `fits.Header()`,
-string values longer than one card (the `CONTINUE` convention) and complex values in cards are
-roadmap 4.2.5's or come later. Each is an error that names it, never silently ignored:
-`getdata` of a table raises `OSError` naming the table, not its bytes as pixels, and
-`getheader` of a header with `CONTINUE` cards raises `OSError` rather than give the string cut
-short.
+`fits.open` and its list of HDUs, writing binary tables, ASCII tables, compressed images,
+memory maps, a `(data, header)` pair from `getdata(header=True)`, a new empty header from
+`fits.Header()`, string values longer than one card (the `CONTINUE` convention) and complex
+values in cards are roadmap 4.2.5's or come later. Each is an error that names it, never
+silently ignored: `getdata` of a table into an array raises `OSError` naming the table, not its
+bytes as pixels, and `getheader` of a header with `CONTINUE` cards raises `OSError` rather than
+give the string cut short.
 
 ## NetCDF files
 
