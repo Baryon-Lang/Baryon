@@ -1,0 +1,65 @@
+# 0089. The standard library may call system and GPU vendor libraries, hidden from users
+
+Status: Accepted
+Date: 2026-12-13
+Roadmap: D.30, 4.5.2, 4.6.1
+
+## Context
+
+[Decision 0012](0012-no-ffi-in-mvp.md) gives Baryon no foreign function interface that users
+can reach. Its second point lets the standard library reach libm, BLAS and LAPACK "through an
+internal mechanism that user code cannot name". The opt-in system BLAS of `--blas` (roadmap
+3.10.2) is such a call.
+
+On 2026-12-06 the chief designer decided D.30: Baryon's windowing, GUI, plotting and shader
+libraries are written in Baryon and call the operating system's and GPU vendors' own libraries
+directly (Cocoa, X11 and Wayland, Metal, Vulkan and OpenGL, CUDA). No third-party toolkit such as
+GLFW, Tk or Qt is wrapped, and users see no interop. The GPU backends of
+[decision 0088](0088-gpu-backends.md) need the same: Metal first, in release 0.5.0, then CUDA.
+
+That goes beyond 0012 in two ways. The libraries are not libm or BLAS, and the code that calls
+them is Baryon standard-library code, not only the Rust runtime that
+[decision 0021](0021-runtime-crate-and-unsafe-code.md) allows `unsafe` in. On 2026-12-13 the
+chief designer answered card 173 with "Standard library, hidden from users", which states the
+two points below, so the answer approves them.
+
+## Decision
+
+1. **The standard library may declare system and vendor functions.** Baryon code in the
+   standard library may declare functions of the operating system's libraries and of GPU
+   vendors' drivers and call them, through a mechanism that user code cannot name. The Rust
+   runtime keeps its own way to call them under decision 0021.
+2. **Decision 0012 stands for users.** A user's program cannot declare or call a foreign
+   function, in any form. Users get safe Baryon APIs, such as a window or a device array, and
+   never a raw system call. A user-facing interface stays where 0012 puts it, in Phase 4.
+
+How these calls are kept safe is not decided here. It comes to the chief designer by card.
+
+**Proposed, for the chief designer's next card.** How the calls are kept safe, as decision 0021
+keeps the runtime safe: the unchecked part is contained in the standard library, every use of it
+is visible and explained, and it is reviewed and tested like the runtime, so the ownership
+checker's guarantees hold for every program that passes `baryon check`. Concretely:
+
+- Declarations live only in standard-library files, and each one says what it calls and why.
+- Each declared function is reached only through a Baryon wrapper in the standard library. That
+  wrapper is the only code that passes pointers, lengths or handles across, and it documents
+  what it relies on, as a `// SAFETY:` comment does in the runtime.
+- Users call only the wrappers.
+- Each wrapper is tested like the runtime: unit tests, and a run under Valgrind on Linux where
+  the library exists there.
+
+**Left to later cards as well.** How a declaration is written and how the compiler checks it, which
+types may cross the boundary and how they map onto C's, and how a declared library is found and
+linked are not decided here. They come to the chief designer by card, with the rules proposed above,
+before the first row that needs them (4.5.2, the Metal backend) writes code. This record is
+amended with the answers.
+
+## Consequences
+
+- The Metal backend (4.5.2) and the 4.6 rows can be written in Baryon with no change to what
+  users may do. 0012's rule for users is unchanged.
+- The standard library takes on part of the runtime's job, so its foreign calls get the same
+  review: a reviewer can list every one of them by its declarations.
+- Until the cards above are answered, 4.5.2 cannot start its code.
+- `--blas` (3.10.2) and the runtime's libm calls stay as they are, under 0012 and 0021. A later
+  record may move them to this mechanism.
