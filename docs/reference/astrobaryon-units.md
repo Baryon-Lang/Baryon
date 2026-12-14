@@ -60,7 +60,7 @@ program that uses it takes 0.22 s, the same as one that does not.
 These are left out because a compile-time unit cannot hold them yet:
 
 - the dimensionless units `dimensionless_unscaled`, `one`, `percent` and `pct`: a quantity
-  whose unit reduces to a plain number is roadmap 3.35.1;
+  whose unit reduces to a plain number is roadmap 3.35.1, and these names follow it as 4.2.3.3;
 - the logarithmic units `mag` and its prefixed forms, `dex` as AstroPy's function unit, and
   `dB`: they are not scales of other units (roadmap 4.2.3.2).
 
