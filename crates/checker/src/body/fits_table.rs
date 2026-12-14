@@ -8,6 +8,11 @@
 //! call can fail with `OSError`, when the file cannot be read or is not FITS, and with
 //! `ValueError`, when the HDU is not a binary table, lacks a column, or holds something a
 //! column's type does not read.
+//!
+//! `fits.writeto(filename, frame, overwrite=False)` writes a frame as a binary table (roadmap
+//! 4.2.5.2), every column of the types the reader reads. It can fail with `OSError`, when the
+//! file exists and `overwrite` is false or cannot be written, and with `ValueError`, when a text
+//! is not ASCII, as the FITS standard requires.
 
 use super::Body;
 use syntax::NodeId;
@@ -52,5 +57,55 @@ impl<'db> Body<'db> {
         };
         self.typed.calls.insert(Key(node), call);
         self.raises_library_errors(node, frame, &["OSError", "ValueError"])
+    }
+
+    /// The call `node` of `fits.writeto` whose `data` is the frame of type `frame`, its path,
+    /// the frame and `overwrite` already typed and given in that order: nothing, in a `Raises` of `OSError`
+    /// and `ValueError`, after checking that no header is given and every column is of a type
+    /// the writer has, the same as the reader's.
+    pub(super) fn fits_write_table(
+        &mut self,
+        node: NodeId,
+        given: [Option<NodeId>; 3],
+        header: Option<NodeId>,
+        frame: Type<'db>,
+    ) -> Type<'db> {
+        if let Some(header) = header {
+            return self.lowerer.error(
+                header,
+                "`fits.writeto` of a table does not take a `header` yet",
+                "not built yet",
+                Some("the table's header is made from the frame's columns"),
+            );
+        }
+        let TypeKind::DataFrame { columns, .. } = frame.kind(self.db) else {
+            return self.lowerer.unknown();
+        };
+        for column in columns {
+            if !self.is_csv_element(column.element) {
+                let message = format!(
+                    "`fits.writeto` cannot write the column `{}` of type `{}` to a table",
+                    column.name,
+                    self.show(column.element)
+                );
+                return self.lowerer.error(
+                    node,
+                    &message,
+                    "not built yet",
+                    Some(
+                        "a column of floats, of whole numbers, of `bool` or of `str` is written, \
+                         and one of those that may be `None`",
+                    ),
+                );
+            }
+        }
+        let call = Call {
+            callee: Callee::Builtin("fits.write_table".to_owned()),
+            type_arguments: Vec::new(),
+            arguments: given.iter().map(|argument| argument.map(Key)).collect(),
+        };
+        self.typed.calls.insert(Key(node), call);
+        let nothing = Type::new(self.db, TypeKind::None);
+        self.raises_library_errors(node, nothing, &["OSError", "ValueError"])
     }
 }

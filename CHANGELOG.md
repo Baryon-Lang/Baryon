@@ -10,6 +10,12 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: `fits.writeto(filename, frame, overwrite=False)` writes a frame as a FITS binary
+  table, every column type a frame reads, missing values included, byte for byte the file
+  AstroPy 8.0.3's `Table.write` makes, except for an `i8` column, a missing `bool` and a
+  missing whole number, which AstroPy writes so that they do not read back and Baryon writes as
+  the FITS standard stores them. A million rows of ten columns take 0.16 s, where AstroPy takes
+  0.41 s ([Writing a table](docs/reference/fits-tables.md#writing-a-table), roadmap 4.2.5.2).
 - Fixed: leaving out a default of a generic class's method that names the class's type
   parameter, `x: i64 = Holder[V]().count()`, stopped in the backend on `V`. It is now the
   listed limit for computed defaults of generic functions, reported at the call (roadmap

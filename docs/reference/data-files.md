@@ -179,6 +179,7 @@ with the header and a new card, as the same lines with `from astropy.io import f
 | `fits.getdata(filename, ext)` | `DataFrame[S]` | reads the binary table of HDU `ext` into a frame, where the context names one: see [FITS binary tables](fits-tables.md) |
 | `fits.getheader(filename, ext=0)` | `fits.Header` | reads the cards of HDU `ext` |
 | `fits.writeto(filename, data, header=None, overwrite=False)` | `None` | writes `data` as the image of a new file, with `header`'s cards after the ones the image needs |
+| `fits.writeto(filename, frame, overwrite=False)` | `None` | writes a frame as a binary table: see [Writing a table](fits-tables.md#writing-a-table) |
 
 - **The image's element type and rank come from the context**, as `Array.load`'s do:
   `image: Array[f32, 2] = fits.getdata(path)`. With no context the result is an

@@ -156,3 +156,57 @@ error: `fits.getdata` can fail with `ValueError`, which is not handled here
    = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"#
     );
 }
+
+/// A frame written as a binary table checks (roadmap 4.2.5.2); a column of a type the writer has
+/// not got and a `header` are errors at the call, and a caller that lets only `OSError` pass
+/// on is told that writing can fail with `ValueError` too.
+#[test]
+fn tables_written_from_frames_are_checked() {
+    let program = r#"
+import fits
+
+class Star(Struct):
+    NAME: str | None
+    RA: f64
+
+class Pair(Struct):
+    Z: complex
+
+def main() -> Raises[None, OSError | ValueError]:
+    stars: DataFrame[Star] = fits.getdata("hip.fits", ext=1)
+    fits.writeto("out.fits", stars, overwrite=True)
+
+def pairs(table: DataFrame[Pair]) -> Raises[None, OSError | ValueError]:
+    fits.writeto("pairs.fits", table)
+
+def headed(stars: DataFrame[Star]) -> Raises[None, OSError | ValueError]:
+    header = fits.getheader("hip.fits")
+    fits.writeto("out.fits", stars, header)
+
+def careless(stars: DataFrame[Star]) -> Raises[None, OSError]:
+    fits.writeto("out.fits", stars)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `fits.writeto` cannot write the column `Z` of type `complex128` to a table
+  --> main.byn:15:5
+   |
+15 |     fits.writeto("pairs.fits", table)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+   = note: a column of floats, of whole numbers, of `bool` or of `str` is written, and one of those that may be `None`
+
+error: `fits.writeto` of a table does not take a `header` yet
+  --> main.byn:19:37
+   |
+19 |     fits.writeto("out.fits", stars, header)
+   |                                     ^^^^^^ not built yet
+   = note: the table's header is made from the frame's columns
+
+error: `fits.writeto` can fail with `ValueError`, which is not handled here
+  --> main.byn:22:5
+   |
+22 |     fits.writeto("out.fits", stars)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"#
+    );
+}

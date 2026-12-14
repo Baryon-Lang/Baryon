@@ -21,11 +21,22 @@
 //! raises goes to that edge as it is, so every one of these functions declares the call's own
 //! error type, `OSError | ValueError`. A column that is built stays an owning temporary until
 //! the last call has returned, so an error in a later column frees the earlier ones.
+//!
+//! `fits.writeto(filename, frame, overwrite)` (roadmap 4.2.5.2) runs the other way, recorded
+//! by the checker as `fits.write_table`:
+//!
+//! 1. For each column, in order, the function of `<std>/frame_fits_put.byn` named after the
+//!    type of its field, `fits_put_f64` or `fits_put_optional_str`, borrows the column, its
+//!    values and validity bitmap for one that may be `None`, and gives its bytes as the table
+//!    stores them and its cards' values.
+//! 2. `fits_table_write(path, names, columns, rows, overwrite)` of
+//!    `<std>/frame_fits_write.byn` writes the file.
 
 use crate::builder::Builder;
 use crate::frame_parquet::suffix;
 use crate::frames::erase;
-use mir::{Argument, Constant, ConstantValue, Operand, Place, Rvalue};
+use crate::optional_arrays::{VALIDITY, VALUES};
+use mir::{Argument, Constant, ConstantValue, Operand, Place, Projection, Rvalue};
 use syntax::NodeId;
 use types::{Float, Integer, Primitive, Type, TypeKind};
 
@@ -128,6 +139,112 @@ impl<'db> Builder<'db> {
         }
         self.forget();
         self.assign(place, Rvalue::Aggregate(ty, built), node);
+    }
+
+    /// `fits.writeto(path, frame, overwrite)` of a frame, which gives nothing, into `place`:
+    /// each column as the table stores it, from the library, then the file written by its
+    /// `fits_table_write`; an `overwrite` left out is `False`.
+    ///
+    /// Cost at run time: every column's bytes are held, then the file is built in memory, the
+    /// size of the table, and written in one call.
+    pub(crate) fn frame_write_fits(
+        &mut self,
+        place: Place,
+        path: NodeId,
+        frame: NodeId,
+        overwrite: Option<NodeId>,
+        node: NodeId,
+    ) {
+        let Some(columns) = self.frame_columns(frame) else {
+            return self.unsupported(node, "`fits.writeto` of a value that is not a frame");
+        };
+        let text = Type::new(self.db, TypeKind::Str);
+        let int = self.int_type();
+        let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
+        let list = |item| Type::new(self.db, TypeKind::List(item));
+        let bytes = Type::new(
+            self.db,
+            TypeKind::Array {
+                element: Type::new(
+                    self.db,
+                    TypeKind::Primitive(Primitive::Integer(Integer::U8)),
+                ),
+                rank: 1,
+            },
+        );
+        let column_type = Type::new(self.db, TypeKind::Tuple(vec![bytes, list(text)]));
+        let first = match self.ty(frame).kind(self.db) {
+            TypeKind::Tuple(stored) => stored.first().copied(),
+            _ => None,
+        };
+        let stored = self.borrow(frame);
+        // Each column's bytes are an owning temporary of this scope while a later column may
+        // fail, and the list's once none can.
+        self.enter();
+        let mut built = Vec::with_capacity(columns.len());
+        let mut names = Vec::with_capacity(columns.len());
+        for (position, column) in (0_u32..).zip(columns) {
+            let at = stored.clone().project(Projection::Field(position));
+            let (element, optional) = match column.element.kind(self.db) {
+                TypeKind::Optional(value) => (*value, true),
+                _ => (column.element, false),
+            };
+            let Some(suffix) = suffix(self.db, element) else {
+                self.unsupported(node, "`fits.writeto` of a table column of this type");
+                self.forget();
+                return;
+            };
+            let (function, given) = if optional {
+                let parts =
+                    [VALUES, VALIDITY].map(|part| at.clone().project(Projection::Field(part)));
+                (format!("fits_put_optional_{suffix}"), parts.to_vec())
+            } else {
+                (format!("fits_put_{suffix}"), vec![at])
+            };
+            let given = given.into_iter().map(Argument::Borrow).collect();
+            let put = self.temporary(column_type, node);
+            if !self.csv_call(&function, given, Place::from(put), node) {
+                self.forget();
+                return;
+            }
+            self.drop_later(put);
+            built.push(Operand::Move(Place::from(put)));
+            names.push(Operand::Constant(Constant {
+                ty: text,
+                value: ConstantValue::Str(column.name.clone()),
+            }));
+        }
+        self.forget();
+        let mut lists = Vec::with_capacity(2);
+        for (item, values) in [(text, names), (column_type, built)] {
+            let held = self.temporary(list(item), node);
+            self.assign(
+                Place::from(held),
+                Rvalue::Aggregate(list(item), values),
+                node,
+            );
+            self.drop_later(held);
+            lists.push(Place::from(held));
+        }
+        let rows = stored.project(Projection::Field(0));
+        let rows = self.column_length(rows, first, node);
+        let rows = Place::from(self.held(int, rows, node));
+        let overwrite = overwrite.map_or_else(
+            || {
+                Operand::Constant(Constant {
+                    ty: bool,
+                    value: ConstantValue::Bool(false),
+                })
+            },
+            |overwrite| self.operand(overwrite),
+        );
+        let overwrite = Place::from(self.held(bool, overwrite, node));
+        let mut given = vec![self.borrow(path)];
+        given.extend(lists);
+        given.push(rows);
+        given.push(overwrite);
+        let given = given.into_iter().map(Argument::Borrow).collect();
+        self.csv_call("fits_table_write", given, place, node);
     }
 
     /// The type of what `fits_table_read` gives, `FitsRead` in `<std>/frame_fits_columns.byn`:
