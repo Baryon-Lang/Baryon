@@ -122,4 +122,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0087. A struct's `__init__`, methods and properties may be written for one receiver type](0087-methods-for-one-receiver-type.md) | Accepted |
 | [0088. GPU arrays run on Metal and CUDA first, then Vulkan, chosen automatically by default](0088-gpu-backends.md) | Rejected |
 | [0089. The standard library may call system and GPU vendor libraries, hidden from users](0089-system-libraries-hidden-from-users.md) | Accepted |
-| [0090. A generic `Copy` struct copies for the type arguments that make every field a copy type](0090-generic-copy-structs.md) | Proposed |
+| [0090. A generic `Copy` struct copies for the type arguments that make every field a copy type](0090-generic-copy-structs.md) | Accepted |

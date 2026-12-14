@@ -1,6 +1,6 @@
 # 0090. A generic `Copy` struct copies for the type arguments that make every field a copy type
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-14
 Roadmap: 1.7.34
 
@@ -20,16 +20,17 @@ which loses AstroPy's behavior for single values.
 
 The chief designer chose this rule on 2026-12-14 at 14:13 UTC (card 177, "Copyable when every
 field is"): a generic struct is a copy type for exactly those type arguments that make all its
-fields copy types.
+fields copy types. The chief designer chose on 2026-12-14 at 16:03 UTC (card 180, "Yes, it
+must declare it") that the rule applies only to a generic struct that declares `Copy`.
 
 ## Decision
 
 1. **The rule.** A generic struct declared `Copy` is a copy type for exactly those type
    arguments that make all its fields copy types, and moves for every other. `Slot[f64]`, with
    the field `value: V`, copies; `Slot[str]` and `Slot[Array[f64, 1]]` move. (Card 177.)
-2. **The declaration.** *Proposed, awaiting the chief designer's card:* the rule applies to a
-   generic struct that names `Copy` among its bases, as a non-generic struct copies only when it
-   names `Copy`. A generic struct that does not name `Copy` moves for every type argument.
+2. **The declaration.** The rule applies to a generic struct that names `Copy` among its
+   bases, as a non-generic struct copies only when it names `Copy`. A generic struct that does
+   not name `Copy` moves for every type argument. (Card 180.)
 
 Everything else follows from rules already in place, and this record changes none of them:
 
