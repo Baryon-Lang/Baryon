@@ -124,7 +124,11 @@ pub const BUILTINS: [&str; 65] = [
 /// `astropy.utils.iers` becomes `astrobaryon.utils.iers`. Their files are
 /// `<std>/astrobaryon.utils.iers.byn` and `<std>/astrobaryon.coordinates.byn`, as
 /// `compression.zstd`'s is; the table the first reads, `iers_finals`, is not a standard module.
-pub const STANDARD_MODULES: [&str; 31] = [
+/// `photutils.datasets` is roadmap 4.7.2's image and source-table generators of
+/// Photutils-Baryon, the first of the `photutils` modules, which keep Photutils' names and paths
+/// (the chief designer, 2026-12-09, card 126); `photutils.aperture` is roadmap 4.7.4's apertures
+/// and aperture photometry.
+pub const STANDARD_MODULES: [&str; 33] = [
     "math",
     "random",
     "sys",
@@ -156,6 +160,8 @@ pub const STANDARD_MODULES: [&str; 31] = [
     "astrobaryon.time",
     "astrobaryon.units",
     "astrobaryon.constants",
+    "photutils.datasets",
+    "photutils.aperture",
 ];
 
 /// What a name refers to.
