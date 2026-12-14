@@ -63,6 +63,22 @@ fn scalar_quantities_print_what_astropy_prints() {
     );
 }
 
+/// Quantities whose unit reduces to a plain number, `km / m`, added to, subtracted from and
+/// compared with plain numbers, single and in arrays: each becomes a plain number first, as in
+/// `AstroPy` (roadmap 3.35.1).
+#[test]
+fn dimensionless_quantities_mix_with_plain_numbers_as_astropy_mixes_them() {
+    let printed = run(
+        "quantities-dimensionless",
+        include_str!("../fixtures/quantities/dimensionless.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/quantities/dimensionless.expected")
+    );
+}
+
 /// Arrays with units: element-by-element arithmetic with a conversion folded into the loop,
 /// comparison, indexing, slices, `len`, a loop, the reductions that keep the unit, and an
 /// element store and `+=` that convert what they are given.

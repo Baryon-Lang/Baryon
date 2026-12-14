@@ -55,10 +55,20 @@ quantity moves as its array does.
 | `a += b`, `a -= b`, `xs[i] = b` | The value is converted to the target's unit |
 | `-a`, `+a`, `abs(a)` | Keep the unit |
 | A number and a quantity | `*` and `/` only. `d + 1.0` is a compile error: one side has no unit |
+| A number and a quantity whose unit reduces to a plain number | Also `+`, `-` and the comparisons, the quantity first made a plain number: `5.0 * u.km / u.m + 3` is `5003.0` |
 
 Two units are the same *kind* when they reduce to the same base units: kilometres and parsecs
 are both lengths, and `pc / (km / s)` is a time. A different kind is always a compile error, and
 the message says what each unit reduces to.
+
+A unit can reduce to a plain number: `km / m` is the number 1000, and `km / km` is the number
+one, which prints as nothing, so `(1.0 * u.km) / (1.0 * u.km)` prints `1.0`. Such a quantity
+adds to, subtracts from and compares with a plain number, as AstroPy lets it (decision 0078,
+point 3), and AstroPy's result: the quantity is converted to the plain number first, by one
+multiply, and the result is a quantity whose unit is the plain number one. So `5.0 * u.km / u.m
++ 3` is `5003.0`, `3 - 5.0 * u.km / u.m` is `-4997.0`, and `5.0 * u.km / u.m > 3` is `True`.
+An angle is not a plain number here, as in AstroPy: `u.rad` is a base unit. Where a plain `f64`
+is wanted, take `.value` or `.to_value(...)`.
 
 ## Where a unit is converted for you
 
@@ -157,7 +167,6 @@ Each of these is a compile error that says so, never a number without its unit
 (roadmap 3.35.1):
 
 - a unit of a new kind, `def_unit("smoot")` with no definition;
-- a plain number added to a quantity whose unit reduces to a plain number, such as `km / km`;
 - `%` and `//` on quantities, and the built-ins `min`, `max`, `sum`, `round`, `str` and the
   number conversions, such as `f64(q)`, given a quantity: take `.value` or `.to_value(...)`;
 - the array methods whose result has another unit, `var`, `prod` and `dot`, and the `math`

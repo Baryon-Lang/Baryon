@@ -1,8 +1,8 @@
 """Records what AstroPy prints for `scalars.byn`, `arrays.byn` and `constants.byn`.
 
 Run with AstroPy 8.0.3: `python record.py scalars > scalars.expected`,
-`python record.py arrays > arrays.expected` and `python record.py constants >
-constants.expected`. Baryon converts a quantity to the unit an
+`python record.py arrays > arrays.expected`, `python record.py constants >
+constants.expected` and `python record.py dimensionless > dimensionless.expected`. Baryon converts a quantity to the unit an
 annotation names (decision 0078, point 4); AstroPy does not, so each such place is written
 out here with `.to(...)`.
 """
@@ -67,6 +67,19 @@ def arrays():
     print(xs, -xs)
 
 
+def dimensionless():
+    q = 5.0 * u.km / u.m
+    print(q + 3, 3 + q, q - 3, 3 - q, q > 3, 3 < q)
+    print(q + 3.7, 0.1 + 1.0 * u.cm / u.m, 1.0 * u.cm / u.m + 0.1, (1.0 * u.km) / (1.0 * u.km) + 1)
+    r = (7.0 * u.km) / (3.0 * u.m)
+    print(r > 2333.3, r == 7000.0 / 3.0, r - 1.0 < 2333.0)
+    xs = np.array([1.0, 2.0]) * u.km / u.m
+    print(xs + 1, 1.0 - xs, xs > 1500.0)
+    total = 2.0 + q
+    total = total + 1.0
+    print(total, total.value)
+
+
 G = 6.6743e-11 * u.m ** 3 / (u.kg * u.s ** 2)
 c = 299792.458 * u.km / u.s
 M_sun = 1.988409870698051e30 * u.kg
@@ -89,4 +102,9 @@ def constants():
 
 
 if __name__ == "__main__":
-    {"scalars": scalars, "arrays": arrays, "constants": constants}[sys.argv[1]]()
+    {
+        "scalars": scalars,
+        "arrays": arrays,
+        "constants": constants,
+        "dimensionless": dimensionless,
+    }[sys.argv[1]]()
