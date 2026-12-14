@@ -1,0 +1,179 @@
+"""The morphology of the `ndimage` module (roadmap 3.22.1): SciPy 1.18's `binary_dilation` and
+`grey_dilation` on images.
+
+Dilation grows the True or bright parts of an image by a structuring element: a binary pixel
+turns True when the element, reflected and placed on it, covers a True pixel, and a grey pixel
+takes the maximum under the element. SciPy builds both from erosion and the maximum filter
+with the element reversed and the origin turned around, and so does this, so even-sized
+elements and origins land where SciPy's do.
+
+Internal to the standard library: `ndimage` re-exports the public names. SciPy is copyright (c)
+2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from ndimage_lines import CONSTANT, OUTSIDE, mapping
+from ndimage_measure import generate_binary_structure
+from ndimage_rank import extreme_box, extreme_footprint
+
+
+def _turned(origin: int, size: int) -> int:
+    """The origin SciPy uses with an element of `size` points reversed: negated, and one less
+    for an even size."""
+    if size % 2 == 0:
+        return -origin - 1
+    return -origin
+
+
+def _flipped(element: Array[bool, 2]) -> Array[bool, 2]:
+    """`element` reversed along both axes."""
+    height = element.shape[0]
+    width = element.shape[1]
+    result = element.copy()
+    for a in range(height):
+        for b in range(width):
+            result[a, b] = element[height - 1 - a, width - 1 - b]
+    return result
+
+
+def _center_index(origin: int, size: int) -> Raises[int, IndexError]:
+    """The index of the element's centre along an axis of `size` points, `size // 2 + origin`,
+    a negative one counting from the end as NumPy indexes. Raises `IndexError` with NumPy's
+    message when there is no such point."""
+    at = size // 2 + origin
+    if at >= size or at < -size:
+        raise IndexError(f"index {at} is out of bounds for axis 0 with size {size}")
+    if at < 0:
+        return at + size
+    return at
+
+
+def _dilated_once(
+    input: Array[bool, 2], element: Array[bool, 2], origins: tuple[int, int],
+    mask: Array[bool, 2], border: bool, center: bool,
+) -> tuple[Array[bool, 2], bool]:
+    """One dilation of `input` by the reversed `element`, as `NI_BinaryErosion` inverts
+    erosion: a pixel outside `mask` keeps its value, a True pixel stays True when the centre
+    of the element is True, and any other turns True when a point of the element lands on a
+    True pixel, or outside the image with `border` True. Also whether any pixel changed."""
+    rows = input.shape[0]
+    columns = input.shape[1]
+    row_map = mapping(rows, element.shape[0], origins[0], CONSTANT)
+    column_map = mapping(columns, element.shape[1], origins[1], CONSTANT)
+    result = input.copy()
+    changed = False
+    for i in range(rows):
+        for j in range(columns):
+            if not mask[i, j] or (center and input[i, j]):
+                continue
+            grown = False
+            for a in range(element.shape[0]):
+                for b in range(element.shape[1]):
+                    if element[a, b] and not grown:
+                        row = row_map[i, a]
+                        column = column_map[j, b]
+                        if row == OUTSIDE or column == OUTSIDE:
+                            grown = border
+                        else:
+                            grown = input[row, column]
+            result[i, j] = grown
+            if grown != input[i, j]:
+                changed = True
+    return (result, changed)
+
+
+def binary_dilation(
+    input: Array[bool, 2], structure: Array[bool, 2], iterations: int = 1,
+    mask: Array[bool, 2] | None = None, border_value: int = 0, origin: int = 0,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """`input` grown by `structure` `iterations` times, or until nothing changes when
+    `iterations` is below 1. Pixels outside the image count as `border_value`; only pixels
+    where `mask` is True may change. Raises `RuntimeError` with SciPy's messages for an empty
+    structure or a mask of another shape. Cost: one pass over the image and the structure per
+    iteration."""
+    height = structure.shape[0]
+    width = structure.shape[1]
+    if height * width < 1:
+        raise RuntimeError("structure must not be empty")
+    allowed: Array[bool, 2] = Array.zeros((input.shape[0], input.shape[1])) == 0.0
+    if mask is not None:
+        if mask.shape[0] != input.shape[0] or mask.shape[1] != input.shape[1]:
+            raise RuntimeError("mask and input must have equal sizes")
+        allowed = mask.copy()
+    element = _flipped(structure)
+    origins = (_turned(origin, height), _turned(origin, width))
+    center = element[_center_index(origins[0], height), _center_index(origins[1], width)]
+    border = border_value != 0
+    step = _dilated_once(input, element, origins, allowed, border, center)
+    result = step[0].copy()
+    changed = step[1]
+    done = 1
+    while done < iterations or (iterations < 1 and changed):
+        step = _dilated_once(result, element, origins, allowed, border, center)
+        result = step[0].copy()
+        changed = step[1]
+        done += 1
+    return result
+
+
+def binary_dilation(
+    input: Array[bool, 2], iterations: int = 1, mask: Array[bool, 2] | None = None,
+    border_value: int = 0, origin: int = 0,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """`input` grown by the cross of a pixel's four edge neighbours, SciPy's default
+    structure."""
+    cross: Array[bool, 2] = Array.zeros((3, 3)) != 0.0
+    try:
+        cross = generate_binary_structure(2, 1)
+    except ValueError:
+        pass
+    return binary_dilation(input, cross, iterations, mask, border_value, origin)
+
+
+def grey_dilation(
+    input: Array[f64, 2], size: int, mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The maximum of each `size` by `size` box, placed as SciPy places a dilation's: for an
+    even size the box reaches one point further back than `maximum_filter`'s."""
+    turned = _turned(origin, size)
+    return extreme_box(input, (size, size), mode, cval, (turned, turned), False)
+
+
+def grey_dilation(
+    input: Array[f64, 2], footprint: Array[bool, 2], mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The maximum over the True points of `footprint`, reflected, around each pixel. Raises
+    `ValueError` with SciPy's message for a footprint with no True point."""
+    element = _flipped(footprint)
+    height = element.shape[0]
+    width = element.shape[1]
+    origins = (_turned(origin, height), _turned(origin, width))
+    points = 0
+    for a in range(height):
+        for b in range(width):
+            if element[a, b]:
+                points += 1
+    if points == 0:
+        raise ValueError("All-zero footprint is not supported.")
+    if points == height * width:
+        return extreme_box(input, (height, width), mode, cval, origins, False)
+    unweighted: Array[f64, 2] = Array.zeros((height, width))
+    return extreme_footprint(input, element, unweighted, False, mode, cval, origins, False)
+
+
+def grey_dilation(
+    input: Array[f64, 2], structure: Array[f64, 2], mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The maximum, over the rectangle of `structure` reflected, of each pixel plus the
+    structure's value at that point: grey dilation by a non-flat element."""
+    height = structure.shape[0]
+    width = structure.shape[1]
+    weights: Array[f64, 2] = Array.zeros((height, width))
+    for a in range(height):
+        for b in range(width):
+            weights[a, b] = structure[height - 1 - a, width - 1 - b]
+    full: Array[bool, 2] = Array.zeros((height, width)) == 0.0
+    origins = (_turned(origin, height), _turned(origin, width))
+    return extreme_footprint(input, full, weights, True, mode, cval, origins, False)

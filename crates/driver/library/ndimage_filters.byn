@@ -1,0 +1,364 @@
+"""The linear filters of the `ndimage` module (roadmap 3.22.1): SciPy 1.18's `correlate1d`,
+`convolve1d`, `correlate`, `convolve`, `gaussian_filter1d`, `gaussian_filter`,
+`uniform_filter1d` and `uniform_filter`, with the loops of SciPy's `ni_filters.c`, so every
+value has SciPy's bits.
+
+A one-dimensional filter runs along each line of an axis in its own buffer; a symmetric or
+antisymmetric odd kernel adds each pair of points before weighting them, as SciPy does. A
+two-dimensional correlation drops the weights within `DBL_EPSILON` of 0 and adds the rest in
+the footprint's row-major order. Convolution is correlation with the weights reversed and the
+origin turned around.
+
+Internal to the standard library: `ndimage` re-exports the public names. SciPy is copyright (c)
+2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import exp
+
+from ndimage_lines import OUTSIDE, axis_index, origin_inside, extended
+from ndimage_lines import line_count, line_of, mapping, mode_code, set_line
+
+DBL_EPSILON: Final = 2.220446049250313e-16  # C's DBL_EPSILON: weights this close are "equal"
+SMALLEST_SIGMA: Final = 1e-15  # `gaussian_filter` leaves an axis with a smaller sigma alone
+
+
+def _symmetry(weights: Array[f64, 1]) -> int:
+    """1 when the odd-length `weights` are symmetric about their centre to within
+    `DBL_EPSILON`, -1 when antisymmetric, else 0, as `NI_Correlate1D` tests them."""
+    size = len(weights)
+    if size % 2 == 0:
+        return 0
+    half = size // 2
+    symmetric = True
+    for k in range(1, half + 1):
+        if abs(weights[half + k] - weights[half - k]) > DBL_EPSILON:
+            symmetric = False
+            break
+    if symmetric:
+        return 1
+    for k in range(1, half + 1):
+        if abs(weights[half + k] + weights[half - k]) > DBL_EPSILON:
+            return 0
+    return -1
+
+
+def _correlated_line(
+    line: Array[f64, 1], weights: Array[f64, 1], symmetry: int, origin: int, mode: int,
+    cval: f64,
+) -> Array[f64, 1]:
+    """`line` correlated with `weights` centred at `len(weights) // 2 + origin`, with
+    `NI_Correlate1D`'s three loops. Cost: one multiply-add per value and weight, half that for
+    a symmetric kernel."""
+    size = len(weights)
+    before = size // 2
+    after = size - before - 1
+    buffer = extended(line, before + origin, after - origin, mode, cval)
+    result: Array[f64, 1] = Array.zeros(len(line))
+    for i in range(len(line)):
+        center = i + before
+        if symmetry > 0:
+            value = buffer[center] * weights[before]
+            for k in range(-before, 0):
+                value += (buffer[center + k] + buffer[center - k]) * weights[before + k]
+            result[i] = value
+        elif symmetry < 0:
+            value = buffer[center] * weights[before]
+            for k in range(-before, 0):
+                value += (buffer[center + k] - buffer[center - k]) * weights[before + k]
+            result[i] = value
+        else:
+            value = buffer[center + after] * weights[before + after]
+            for k in range(-before, after):
+                value += buffer[center + k] * weights[before + k]
+            result[i] = value
+    return result
+
+
+def _checked_weights(
+    weights: Array[f64, 1], origin: int,
+) -> Raises[int, RuntimeError | ValueError]:
+    """The symmetry of `weights`, after SciPy's checks: some weights, and an origin inside."""
+    if len(weights) < 1:
+        raise RuntimeError("no filter weights given")
+    if not origin_inside(origin, len(weights)):
+        raise ValueError(
+            f"Invalid origin; origin must satisfy -(len(weights) // 2) <= origin <= "
+            f"(len(weights)-1) // 2"
+        )
+    return _symmetry(weights)
+
+
+def correlate1d(
+    input: Array[f64, 1], weights: Array[f64, 1], axis: int = -1, mode: str = "reflect",
+    cval: f64 = 0.0, origin: int = 0,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
+    """`input` correlated with `weights`: each value the sum of its neighbours times the
+    weights, the window centred at `len(weights) // 2 + origin`. Past the ends the line is
+    extended by `mode`. Raises `ValueError` for a bad axis or origin and `RuntimeError` for no
+    weights or an unknown mode, with SciPy's messages."""
+    axis_index(axis, 1)
+    symmetry = _checked_weights(weights, origin)
+    return _correlated_line(input, weights, symmetry, origin, mode_code(mode), cval)
+
+
+def correlate1d(
+    input: Array[f64, 2], weights: Array[f64, 1], axis: int = -1, mode: str = "reflect",
+    cval: f64 = 0.0, origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """Each line of the image along `axis` correlated with `weights`, as for a line."""
+    along = axis_index(axis, 2)
+    symmetry = _checked_weights(weights, origin)
+    code = mode_code(mode)
+    result = input.copy()
+    for index in range(line_count(input, along)):
+        line = line_of(input, along, index)
+        filtered = _correlated_line(line, weights, symmetry, origin, code, cval)
+        set_line(result, along, index, filtered)
+    return result
+
+
+def _reversed(weights: Array[f64, 1]) -> Array[f64, 1]:
+    """`weights` in reverse order."""
+    size = len(weights)
+    flipped: Array[f64, 1] = Array.zeros(size)
+    for k in range(size):
+        flipped[k] = weights[size - 1 - k]
+    return flipped
+
+
+def _turned(origin: int, size: int) -> int:
+    """The origin a convolution passes to the correlation with the weights reversed: negated,
+    and one less for an even size."""
+    if size % 2 == 0:
+        return -origin - 1
+    return -origin
+
+
+def convolve1d(
+    input: Array[f64, 1], weights: Array[f64, 1], axis: int = -1, mode: str = "reflect",
+    cval: f64 = 0.0, origin: int = 0,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
+    """`input` convolved with `weights`: the correlation with the weights reversed."""
+    return correlate1d(input, _reversed(weights), axis, mode, cval, _turned(origin, len(weights)))
+
+
+def convolve1d(
+    input: Array[f64, 2], weights: Array[f64, 1], axis: int = -1, mode: str = "reflect",
+    cval: f64 = 0.0, origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """Each line of the image along `axis` convolved with `weights`."""
+    return correlate1d(input, _reversed(weights), axis, mode, cval, _turned(origin, len(weights)))
+
+
+def _correlated_image(
+    input: Array[f64, 2], weights: Array[f64, 2], origins: tuple[int, int], mode: str,
+    cval: f64,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`input` correlated with the two-dimensional `weights`, as `NI_Correlate`: the weights
+    within `DBL_EPSILON` of 0 left out, the rest added in row-major order from 0.0, with `cval`
+    for each point outside the image under "constant". Cost: one multiply-add per pixel and
+    weight kept."""
+    height = weights.shape[0]
+    width = weights.shape[1]
+    if height == 0 or width == 0:
+        axes = 0
+        if height > 0 or width > 0:
+            axes = 1
+        raise RuntimeError(f"weights.ndim ({axes}) must match len(axes) (2)")
+    if not origin_inside(origins[0], height) or not origin_inside(origins[1], width):
+        raise ValueError(
+            f"Invalid origin; origin must satisfy -(weights.shape[k] // 2) <= origin[k] <= "
+            f"(weights.shape[k]-1) // 2"
+        )
+    code = mode_code(mode)
+    rows = input.shape[0]
+    columns = input.shape[1]
+    row_map = mapping(rows, height, origins[0], code)
+    column_map = mapping(columns, width, origins[1], code)
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            value = 0.0
+            for a in range(height):
+                row = row_map[i, a]
+                for b in range(width):
+                    weight = weights[a, b]
+                    if abs(weight) > DBL_EPSILON:
+                        column = column_map[j, b]
+                        if row == OUTSIDE or column == OUTSIDE:
+                            value += weight * cval
+                        else:
+                            value += weight * input[row, column]
+            result[i, j] = value
+    return result
+
+
+def correlate(
+    input: Array[f64, 2], weights: Array[f64, 2], mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`input` correlated with `weights`: each pixel the sum of its neighbours times the
+    weights, the window centred at `weights.shape // 2 + origin` on both axes. Past the edges
+    the image is extended by `mode`. Raises `ValueError` for a bad origin and `RuntimeError`
+    for empty weights or an unknown mode, with SciPy's messages."""
+    return _correlated_image(input, weights, (origin, origin), mode, cval)
+
+
+def convolve(
+    input: Array[f64, 2], weights: Array[f64, 2], mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`input` convolved with `weights`: the correlation with the weights reversed on both
+    axes and the origin turned around."""
+    height = weights.shape[0]
+    width = weights.shape[1]
+    flipped: Array[f64, 2] = Array.zeros((height, width))
+    for a in range(height):
+        for b in range(width):
+            flipped[a, b] = weights[height - 1 - a, width - 1 - b]
+    origins = (_turned(origin, height), _turned(origin, width))
+    return _correlated_image(input, flipped, origins, mode, cval)
+
+
+def gaussian_kernel(sigma: f64, radius: int) -> Array[f64, 1]:
+    """The Gaussian of standard deviation `sigma` sampled at -`radius` to `radius` and divided
+    by its sum, as SciPy's `_gaussian_kernel1d` with order 0 builds it."""
+    factor = -0.5 / (sigma * sigma)
+    weights: Array[f64, 1] = Array.zeros(2 * radius + 1)
+    for k in range(2 * radius + 1):
+        x = k - radius
+        weights[k] = exp(factor * f64(x * x))
+    total = weights.sum()
+    for k in range(2 * radius + 1):
+        weights[k] = weights[k] / total
+    return weights
+
+
+def _gaussian_weights(
+    sigma: f64, order: int, truncate: f64, radius: int | None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The weights `gaussian_filter1d` correlates with: the kernel out to `radius`, or to
+    `truncate` standard deviations rounded, reversed. Order 0 only."""
+    if order < 0:
+        raise ValueError("order must be non-negative")
+    if order > 0:
+        raise ValueError("derivative orders of the Gaussian are not provided yet; order must be 0")
+    reach = int(truncate * sigma + 0.5)
+    if radius is not None:
+        reach = radius
+    if reach < 0:
+        raise ValueError("Radius must be a nonnegative integer.")
+    return _reversed(gaussian_kernel(sigma, reach))
+
+
+def gaussian_filter1d(
+    input: Array[f64, 1], sigma: f64, axis: int = -1, order: int = 0, mode: str = "reflect",
+    cval: f64 = 0.0, truncate: f64 = 4.0, radius: int | None = None,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
+    """`input` smoothed by a Gaussian of standard deviation `sigma`, cut off at `truncate`
+    standard deviations or at `radius` points. Raises `ValueError` for a negative radius or a
+    derivative order, which are not provided yet."""
+    weights = _gaussian_weights(sigma, order, truncate, radius)
+    return correlate1d(input, weights, axis, mode, cval, 0)
+
+
+def gaussian_filter1d(
+    input: Array[f64, 2], sigma: f64, axis: int = -1, order: int = 0, mode: str = "reflect",
+    cval: f64 = 0.0, truncate: f64 = 4.0, radius: int | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """Each line of the image along `axis` smoothed by a Gaussian."""
+    weights = _gaussian_weights(sigma, order, truncate, radius)
+    return correlate1d(input, weights, axis, mode, cval, 0)
+
+
+def gaussian_filter(
+    input: Array[f64, 2], sigma: f64, order: int = 0, mode: str = "reflect", cval: f64 = 0.0,
+    truncate: f64 = 4.0, radius: int | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The image smoothed by a Gaussian of standard deviation `sigma` on both axes: the
+    one-dimensional filter along axis 0, then along axis 1. A sigma of 1e-15 or less leaves
+    the image as it is. Cost: one multiply-add per pixel and weight on each axis, about
+    `16 * sigma` per pixel."""
+    return gaussian_filter(input, (sigma, sigma), order, mode, cval, truncate, radius)
+
+
+def gaussian_filter(
+    input: Array[f64, 2], sigma: tuple[f64, f64], order: int = 0, mode: str = "reflect",
+    cval: f64 = 0.0, truncate: f64 = 4.0, radius: int | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The image smoothed by a Gaussian with standard deviation `sigma[0]` along axis 0 and
+    `sigma[1]` along axis 1."""
+    result = input.copy()
+    if sigma[0] > SMALLEST_SIGMA:
+        result = gaussian_filter1d(result, sigma[0], 0, order, mode, cval, truncate, radius)
+    if sigma[1] > SMALLEST_SIGMA:
+        result = gaussian_filter1d(result, sigma[1], 1, order, mode, cval, truncate, radius)
+    return result
+
+
+def _averaged_line(
+    line: Array[f64, 1], size: int, origin: int, mode: int, cval: f64,
+) -> Array[f64, 1]:
+    """The running mean of `size` values along `line`, as `NI_UniformFilter1D` keeps it: the
+    first window added up, then each step adds the value entering minus the value leaving."""
+    before = size // 2
+    after = size - before - 1
+    buffer = extended(line, before + origin, after - origin, mode, cval)
+    result: Array[f64, 1] = Array.zeros(len(line))
+    if len(line) == 0:
+        return result
+    total = 0.0
+    for k in range(size):
+        total += buffer[k]
+    result[0] = total / f64(size)
+    for i in range(1, len(line)):
+        total += buffer[i + size - 1] - buffer[i - 1]
+        result[i] = total / f64(size)
+    return result
+
+
+def _checked_size(size: int, origin: int) -> Raises[None, RuntimeError | ValueError]:
+    """SciPy's checks on a one-dimensional filter's size and origin."""
+    if size < 1:
+        raise RuntimeError("incorrect filter size")
+    if not origin_inside(origin, size):
+        raise ValueError("invalid origin")
+
+
+def uniform_filter1d(
+    input: Array[f64, 1], size: int, axis: int = -1, mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
+    """The mean of each window of `size` values along `input`, centred at `size // 2 + origin`.
+    Cost: two additions per value, whatever the size."""
+    axis_index(axis, 1)
+    _checked_size(size, origin)
+    return _averaged_line(input, size, origin, mode_code(mode), cval)
+
+
+def uniform_filter1d(
+    input: Array[f64, 2], size: int, axis: int = -1, mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The running mean of `size` values along each line of the image along `axis`."""
+    along = axis_index(axis, 2)
+    _checked_size(size, origin)
+    code = mode_code(mode)
+    result = input.copy()
+    for index in range(line_count(input, along)):
+        line = line_of(input, along, index)
+        set_line(result, along, index, _averaged_line(line, size, origin, code, cval))
+    return result
+
+
+def uniform_filter(
+    input: Array[f64, 2], size: int = 3, mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The mean of each `size` by `size` box: the running mean along axis 0, then along axis
+    1. A size of 1 or less leaves the image as it is."""
+    if size <= 1:
+        return input.copy()
+    along_rows = uniform_filter1d(input, size, 0, mode, cval, origin)
+    return uniform_filter1d(along_rows, size, 1, mode, cval, origin)

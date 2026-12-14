@@ -1,0 +1,235 @@
+"""The resampling of the `ndimage` module (roadmap 3.22.1): SciPy 1.18's `zoom` and
+`affine_transform` on images, with the coordinate arithmetic of SciPy's `NI_ZoomShift` and
+`NI_GeometricTransform`, so every value has SciPy's bits.
+
+`zoom` and an `affine_transform` with a diagonal matrix move each axis on its own, so the
+spline's reach along an axis is worked out once per output row or column. A full matrix mixes
+the axes, so each output pixel maps to its own input coordinate.
+
+Internal to the standard library: `ndimage` re-exports the public names. SciPy is copyright (c)
+2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import floor
+
+from ndimage_interpolation import Reach, prepared, reach, value_at
+from ndimage_splines import interpolation_mode
+
+
+def _reaches(
+    size: int, length: int, zoom: f64, shift: f64, scaled: bool, shifted: bool,
+    grid_mode: bool, padding: int, order: int, mode: int,
+) -> list[Reach]:
+    """Where each of `size` output positions on an axis reads an input axis of `length`
+    points, as `NI_ZoomShift` places it: the position, plus `shift` when `shifted`, times
+    `zoom` when `scaled` (about pixel centres in `grid_mode`), plus the padding."""
+    reaches: list[Reach] = []
+    for k in range(size):
+        cc = f64(k)
+        if shifted:
+            cc += shift
+        if scaled:
+            if grid_mode:
+                cc += 0.5
+                cc *= zoom
+                cc -= 0.5
+            else:
+                cc *= zoom
+        cc += f64(padding)
+        reaches.append(reach(cc, length, order, mode))
+    return reaches
+
+
+def _rounded(x: f64) -> int:
+    """`x` rounded to the nearest whole number, halves to even, as Python's `round`."""
+    below = floor(x)
+    rest = x - f64(below)
+    if rest > 0.5 or (rest == 0.5 and below % 2 != 0):
+        return below + 1
+    return below
+
+
+def _ratio(size: int, output: int, grid_mode: bool) -> f64:
+    """The step in the input per output step along an axis: `size / output` in `grid_mode`,
+    else `(size - 1) / (output - 1)`, and 1 when the divisor is 0, as SciPy works it out."""
+    numerator = size
+    divisor = output
+    if not grid_mode:
+        numerator -= 1
+        divisor -= 1
+    if divisor == 0:
+        return 1.0
+    return f64(numerator) / f64(divisor)
+
+
+def _zoomed(
+    input: Array[f64, 2], factors: tuple[f64, f64], order: int, mode: str, cval: f64,
+    prefilter: bool, grid_mode: bool,
+) -> Raises[Array[f64, 2], RuntimeError]:
+    """The image resampled by `factors`, as `zoom` documents it."""
+    if order < 0 or order > 5:
+        raise RuntimeError("spline order not supported")
+    rows = _rounded(f64(input.shape[0]) * factors[0])
+    columns = _rounded(f64(input.shape[1]) * factors[1])
+    if factors[0] == 1.0 and factors[1] == 1.0 and prefilter:
+        return input.copy()
+    code = interpolation_mode(mode)
+    image = prepared(input, order, code, cval, prefilter)
+    row_step = _ratio(input.shape[0], rows, grid_mode)
+    column_step = _ratio(input.shape[1], columns, grid_mode)
+    height = image.coefficients.shape[0]
+    width = image.coefficients.shape[1]
+    row_reaches = _reaches(
+        rows, height, row_step, 0.0, True, False, grid_mode, image.padding, order, code,
+    )
+    column_reaches = _reaches(
+        columns, width, column_step, 0.0, True, False, grid_mode, image.padding, order, code,
+    )
+    return _sampled(image.coefficients, row_reaches, column_reaches, order, cval)
+
+
+def zoom(
+    input: Array[f64, 2], zoom: tuple[f64, f64], order: int = 3, mode: str = "constant",
+    cval: f64 = 0.0, prefilter: bool = True, grid_mode: bool = False,
+) -> Raises[Array[f64, 2], RuntimeError]:
+    """The image resampled to `round(shape * zoom)` pixels by the spline of `order`. The
+    corner pixels' centres stay put, or with `grid_mode` the outer edges of the corner pixels.
+    A zoom of 1 on both axes with `prefilter` gives the image back. Raises `RuntimeError` with
+    SciPy's messages for an order outside 0 to 5 or an unknown mode. Cost: `(order + 1) ** 2`
+    multiply-adds per output pixel, after the spline filter."""
+    return _zoomed(input, zoom, order, mode, cval, prefilter, grid_mode)
+
+
+def zoom(
+    input: Array[f64, 2], zoom: f64, order: int = 3, mode: str = "constant", cval: f64 = 0.0,
+    prefilter: bool = True, grid_mode: bool = False,
+) -> Raises[Array[f64, 2], RuntimeError]:
+    """The image resampled by the same `zoom` on both axes."""
+    return _zoomed(input, (zoom, zoom), order, mode, cval, prefilter, grid_mode)
+
+
+def _sampled(
+    coefficients: Array[f64, 2], rows: list[Reach], columns: list[Reach], order: int,
+    cval: f64,
+) -> Array[f64, 2]:
+    """The spline's value at every pair of a row reach and a column reach."""
+    result: Array[f64, 2] = Array.zeros((len(rows), len(columns)))
+    for i in range(len(rows)):
+        for j in range(len(columns)):
+            result[i, j] = value_at(coefficients, rows[i], columns[j], order, cval)
+    return result
+
+
+def _shape(input: Array[f64, 2], output_shape: tuple[int, int] | None) -> tuple[int, int]:
+    """The output's shape: `output_shape`, or the input's."""
+    if output_shape is not None:
+        return (output_shape[0], output_shape[1])
+    return (input.shape[0], input.shape[1])
+
+
+def affine_transform(
+    input: Array[f64, 2], matrix: Array[f64, 1], offset: tuple[f64, f64],
+    output_shape: tuple[int, int] | None = None, order: int = 3, mode: str = "constant",
+    cval: f64 = 0.0, prefilter: bool = True,
+) -> Raises[Array[f64, 2], RuntimeError]:
+    """The image resampled so output pixel `(i, j)` reads input coordinate
+    `(matrix[0] * i + offset[0], matrix[1] * j + offset[1])`: a diagonal matrix, each axis
+    scaled and shifted on its own, as SciPy works it, `(i + offset / matrix) * matrix`. Raises
+    `RuntimeError` with SciPy's messages for a matrix without two values, an order outside 0
+    to 5 or an unknown mode."""
+    if order < 0 or order > 5:
+        raise RuntimeError("spline order not supported")
+    code = interpolation_mode(mode)
+    image = prepared(input, order, code, cval, prefilter)
+    if len(matrix) < 1:
+        raise RuntimeError("no proper affine matrix provided")
+    if len(matrix) != 2:
+        raise RuntimeError("affine matrix has wrong number of rows")
+    shape = _shape(input, output_shape)
+    height = image.coefficients.shape[0]
+    width = image.coefficients.shape[1]
+    row_reaches = _reaches(
+        shape[0], height, matrix[0], offset[0] / matrix[0], True, True, False, image.padding,
+        order, code,
+    )
+    column_reaches = _reaches(
+        shape[1], width, matrix[1], offset[1] / matrix[1], True, True, False, image.padding,
+        order, code,
+    )
+    return _sampled(image.coefficients, row_reaches, column_reaches, order, cval)
+
+
+def affine_transform(
+    input: Array[f64, 2], matrix: Array[f64, 1], offset: f64 = 0.0,
+    output_shape: tuple[int, int] | None = None, order: int = 3, mode: str = "constant",
+    cval: f64 = 0.0, prefilter: bool = True,
+) -> Raises[Array[f64, 2], RuntimeError]:
+    """The image resampled by a diagonal matrix with the same `offset` on both axes."""
+    return affine_transform(
+        input, matrix, (offset, offset), output_shape, order, mode, cval, prefilter,
+    )
+
+
+def affine_transform(
+    input: Array[f64, 2], matrix: Array[f64, 2], offset: tuple[f64, f64],
+    output_shape: tuple[int, int] | None = None, order: int = 3, mode: str = "constant",
+    cval: f64 = 0.0, prefilter: bool = True,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The image resampled so output pixel `(i, j)` reads input coordinate
+    `matrix @ (i, j) + offset`. A 2 by 3 matrix, or a 3 by 3 one with bottom row (0, 0, 1),
+    carries the offset in its last column instead. Raises `ValueError` with SciPy's message
+    for a 3 by 3 matrix with another bottom row and `RuntimeError` for any other shape, an
+    order outside 0 to 5 or an unknown mode. Cost: `(order + 1) ** 2` multiply-adds per
+    output pixel, after the spline filter."""
+    if order < 0 or order > 5:
+        raise RuntimeError("spline order not supported")
+    code = interpolation_mode(mode)
+    image = prepared(input, order, code, cval, prefilter)
+    rows_in = matrix.shape[0]
+    columns_in = matrix.shape[1]
+    if rows_in < 1:
+        raise RuntimeError("no proper affine matrix provided")
+    shifts = (offset[0], offset[1])
+    if columns_in == 3 and (rows_in == 2 or rows_in == 3):
+        if rows_in == 3 and (matrix[2, 0] != 0.0 or matrix[2, 1] != 0.0 or matrix[2, 2] != 1.0):
+            raise ValueError(
+                f"Expected homogeneous transformation matrix with shape (3, 3) for image "
+                f"shape ({input.shape[0]}, {input.shape[1]}), but bottom row was not equal "
+                f"to [0, 0, 1]"
+            )
+        shifts = (matrix[0, 2], matrix[1, 2])
+        rows_in = 2
+        columns_in = 2
+    if rows_in != 2:
+        raise RuntimeError("affine matrix has wrong number of rows")
+    if columns_in != 2:
+        raise RuntimeError("affine matrix has wrong number of columns")
+    shape = _shape(input, output_shape)
+    height = image.coefficients.shape[0]
+    width = image.coefficients.shape[1]
+    padding = f64(image.padding)
+    result: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            y = shifts[0]
+            y += f64(i) * matrix[0, 0]
+            y += f64(j) * matrix[0, 1]
+            x = shifts[1]
+            x += f64(i) * matrix[1, 0]
+            x += f64(j) * matrix[1, 1]
+            row = reach(y + padding, height, order, code)
+            column = reach(x + padding, width, order, code)
+            result[i, j] = value_at(image.coefficients, row, column, order, cval)
+    return result
+
+
+def affine_transform(
+    input: Array[f64, 2], matrix: Array[f64, 2], offset: f64 = 0.0,
+    output_shape: tuple[int, int] | None = None, order: int = 3, mode: str = "constant",
+    cval: f64 = 0.0, prefilter: bool = True,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The image resampled by `matrix` with the same `offset` on both axes."""
+    return affine_transform(
+        input, matrix, (offset, offset), output_shape, order, mode, cval, prefilter,
+    )

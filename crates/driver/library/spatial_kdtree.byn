@@ -1,0 +1,211 @@
+"""The public k-d tree of the `spatial` module (roadmap 3.22.2): SciPy 1.18's `KDTree` and
+`cKDTree`, with `query`, `query_ball_point` and `query_pairs`, their checks and their messages.
+
+Internal to the standard library: `spatial` re-exports the public names. SciPy is copyright
+(c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf
+
+from spatial_ranges import ball, pairs, tracker_of
+from spatial_search import nearest
+from spatial_tree import Tree, built
+
+
+def _finite(x: Array[f64, 1]) -> bool:
+    """Whether every coordinate of `x` is finite."""
+    for i in range(len(x)):
+        if x[i] != x[i] or x[i] - x[i] != 0.0:
+            return False
+    return True
+
+
+def _sorted(found: list[int]) -> list[int]:
+    """`found` in rising order."""
+    values: Array[int, 1] = Array.zeros(len(found), dtype=int)
+    for i in range(len(found)):
+        values[i] = found[i]
+    order = values.argsort()
+    result: list[int] = []
+    for i in range(len(found)):
+        result.append(values[order[i]])
+    return result
+
+
+def _row(points: Array[f64, 2], index: int) -> Array[f64, 1]:
+    """Row `index` of `points`."""
+    row: Array[f64, 1] = Array.zeros(points.shape[1])
+    for axis in range(points.shape[1]):
+        row[axis] = points[index, axis]
+    return row
+
+
+def _ks(k: int) -> Raises[list[int], ValueError]:
+    """The neighbours 1 to `k`, after NumPy's check that there is one."""
+    if k < 1:
+        raise ValueError("zero-size array to reduction operation maximum which has no identity")
+    ks: list[int] = []
+    for i in range(1, k + 1):
+        ks.append(i)
+    return ks
+
+
+class KDTree(Struct):
+    """A k-d tree of points for finding nearest neighbours fast, as SciPy's `KDTree`: built
+    once in about `n log n` steps, then each query visits about `log n` nodes.
+
+    ```python
+    from spatial import KDTree
+
+    tree = KDTree(Array([[0.0, 0.0], [1.0, 0.0], [0.0, 2.0]]))
+    distances, indices = tree.query(Array([0.9, 0.1]), k=2)
+    print(distances, indices)  # [0.14142136 0.90553851] [1 0]
+    ```
+    """
+
+    data: Array[f64, 2]  # the points, one per row
+    n: int  # how many points
+    m: int  # how many coordinates each has
+    leafsize: int  # the most points a leaf holds
+    maxes: Array[f64, 1]  # the largest coordinate along each axis
+    mins: Array[f64, 1]  # the smallest coordinate along each axis
+    tree: Tree  # the nodes
+
+    def __init__(
+        self, data: Array[f64, 2], leafsize: int = 10, compact_nodes: bool = True,
+        balanced_tree: bool = True,
+    ) -> Raises[None, ValueError]:
+        """The tree of `data`, one point per row. Leaves hold at most `leafsize` points;
+        `balanced_tree` splits at the median rather than the middle, and `compact_nodes`
+        shrinks each node's box to its points. Raises `ValueError` with SciPy's messages for
+        a NaN or infinite coordinate or a `leafsize` below 1."""
+        tree = built(data, leafsize, compact_nodes, balanced_tree)
+        self.data = tree.data.copy()
+        self.n = data.shape[0]
+        self.m = data.shape[1]
+        self.leafsize = leafsize
+        self.maxes = tree.maxes.copy()
+        self.mins = tree.mins.copy()
+        self.tree = tree
+
+    def _checked(self, x: Array[f64, 1], shape: str, p: f64) -> Raises[None, ValueError]:
+        """SciPy's checks on a query point, in its order: `m` coordinates, `p` at least 1
+        (for `query` only; pass 1 otherwise), and every coordinate finite."""
+        if len(x) != self.m:
+            raise ValueError(
+                f"x must consist of vectors of length {self.m} but has shape {shape}"
+            )
+        if p < 1.0:
+            raise ValueError("Only p-norms with 1<=p<=infinity permitted")
+        if not _finite(x):
+            raise ValueError("'x' must be finite, check for nan or inf values")
+
+    def query(
+        self, x: Array[f64, 1], k: list[int], eps: f64 = 0.0, p: f64 = 2.0,
+        distance_upper_bound: f64 = inf,
+    ) -> Raises[tuple[Array[f64, 1], Array[int, 1]], ValueError]:
+        """The distances to and indices of the `k[i]`-th nearest points to `x`, for each `i`,
+        within `distance_upper_bound`, by the Minkowski `p`-norm. With `eps` above 0 each
+        may be up to `1 + eps` times further than the true one. A neighbour not found is
+        infinitely far, with index `n`. Raises `ValueError` with SciPy's messages for a point
+        of the wrong length or not finite, or `p` below 1."""
+        self._checked(x, f"({len(x)},)", p)
+        for wanted in k:
+            if wanted < 1:
+                raise ValueError("k must be at least 1")
+        return nearest(self.tree, x, k, eps, p, distance_upper_bound)
+
+    def query(
+        self, x: Array[f64, 1], k: int = 1, eps: f64 = 0.0, p: f64 = 2.0,
+        distance_upper_bound: f64 = inf,
+    ) -> Raises[tuple[Array[f64, 1], Array[int, 1]], ValueError]:
+        """The distances to and indices of the `k` nearest points to `x`, nearest first."""
+        return self.query(x, _ks(k), eps, p, distance_upper_bound)
+
+    def query(
+        self, x: Array[f64, 2], k: list[int], eps: f64 = 0.0, p: f64 = 2.0,
+        distance_upper_bound: f64 = inf,
+    ) -> Raises[tuple[Array[f64, 2], Array[int, 2]], ValueError]:
+        """For each row of `x`, the distances to and indices of its `k[i]`-th nearest points:
+        row `j` of each result is the query of point `j`."""
+        rows = x.shape[0]
+        distances: Array[f64, 2] = Array.zeros((rows, len(k)))
+        indices: Array[int, 2] = Array.zeros((rows, len(k)), dtype=int)
+        for j in range(rows):
+            point = _row(x, j)
+            self._checked(point, f"({rows}, {x.shape[1]})", p)
+        for wanted in k:
+            if wanted < 1:
+                raise ValueError("k must be at least 1")
+        for j in range(rows):
+            found = nearest(self.tree, _row(x, j), k, eps, p, distance_upper_bound)
+            for i in range(len(k)):
+                distances[j, i] = found[0][i]
+                indices[j, i] = found[1][i]
+        return (distances, indices)
+
+    def query(
+        self, x: Array[f64, 2], k: int = 1, eps: f64 = 0.0, p: f64 = 2.0,
+        distance_upper_bound: f64 = inf,
+    ) -> Raises[tuple[Array[f64, 2], Array[int, 2]], ValueError]:
+        """For each row of `x`, the distances to and indices of its `k` nearest points."""
+        return self.query(x, _ks(k), eps, p, distance_upper_bound)
+
+    def query_ball_point(
+        self, x: Array[f64, 1], r: f64, p: f64 = 2.0, eps: f64 = 0.0,
+    ) -> Raises[list[int], ValueError]:
+        """The indices of the points within distance `r` of `x`, in rising order. With `eps`
+        above 0, points up to `r * (1 + eps)` away may be taken in and points beyond
+        `r / (1 + eps)` left out. Raises `ValueError` with SciPy's messages for a point of
+        the wrong length or not finite."""
+        self._checked(x, f"({len(x)},)", 1.0)
+        return self._ball(x, r, p, eps)
+
+    def query_ball_point(
+        self, x: Array[f64, 2], r: f64, p: f64 = 2.0, eps: f64 = 0.0,
+    ) -> Raises[list[list[int]], ValueError]:
+        """For each row of `x`, the indices of the points within distance `r` of it."""
+        for j in range(x.shape[0]):
+            self._checked(_row(x, j), f"({x.shape[0]}, {x.shape[1]})", 1.0)
+        result: list[list[int]] = []
+        for j in range(x.shape[0]):
+            result.append(self._ball(_row(x, j), r, p, eps))
+        return result
+
+    def _ball(self, x: Array[f64, 1], r: f64, p: f64, eps: f64) -> Raises[list[int], ValueError]:
+        """The points within `r` of the checked point `x`, sorted."""
+        tracker = tracker_of(x, x, self.mins, self.maxes, p, eps, r)
+        found: list[int] = []
+        ball(self.tree, tracker, 0, x, found)
+        return _sorted(found)
+
+    def query_pairs(
+        self, r: f64, p: f64 = 2.0, eps: f64 = 0.0,
+    ) -> Raises[list[tuple[int, int]], ValueError]:
+        """Every pair of points `(i, j)`, `i < j`, at most `r` apart, in rising order. With
+        `eps` above 0, pairs up to `r * (1 + eps)` apart may be taken in. Raises `ValueError`
+        with SciPy's message when `p` is so large that a distance overflows."""
+        tracker = tracker_of(self.mins, self.maxes, self.mins, self.maxes, p, eps, r)
+        found: list[int] = []
+        pairs(self.tree, tracker, 0, 0, found)
+        count = len(found) // 2
+        keys: Array[int, 1] = Array.zeros(count, dtype=int)
+        for k in range(count):
+            keys[k] = found[2 * k] * self.n + found[2 * k + 1]
+        order = keys.argsort()
+        result: list[tuple[int, int]] = []
+        for k in range(count):
+            at = order[k]
+            if k == 0 or keys[at] != keys[order[k - 1]]:
+                result.append((found[2 * at], found[2 * at + 1]))
+        return result
+
+
+def cKDTree(
+    data: Array[f64, 2], leafsize: int = 16, compact_nodes: bool = True,
+    balanced_tree: bool = True,
+) -> Raises[KDTree, ValueError]:
+    """The k-d tree of `data`, as SciPy's `cKDTree`: a `KDTree` whose leaves hold up to 16
+    points unless `leafsize` says otherwise."""
+    return KDTree(data, leafsize, compact_nodes, balanced_tree)

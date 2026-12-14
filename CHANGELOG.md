@@ -69,6 +69,19 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   `Gaussian2DKernel`, `Box1DKernel`, `Box2DKernel`, `Tophat2DKernel` and `CustomKernel`
   kernels, matching AstroPy 8.0.2 to the last bit
   ([Convolution with kernels](docs/reference/astrobaryon-convolution.md), roadmap 4.2.9.1).
+- Added: the `ndimage` module, SciPy's image processing for images of `f64`: `correlate`,
+  `convolve`, `gaussian_filter`, `uniform_filter`, `maximum_filter`, `minimum_filter` and
+  `generic_filter` and their `1d` forms, with every boundary mode; `binary_dilation` and
+  `grey_dilation`; `label`, `find_objects`, `sum_labels` and `generate_binary_structure`; and
+  `spline_filter`, `map_coordinates`, `zoom` and `affine_transform` of order 0 to 5, each
+  matching SciPy 1.18.1 to the last bit
+  ([Image filters and measurements](docs/reference/ndimage.md), roadmap 3.22.1).
+- Added: the `spatial` module, SciPy's k-d tree: `KDTree` and `cKDTree` with `query`,
+  `query_ball_point` and `query_pairs` by any Minkowski norm and with `eps`, matching SciPy
+  1.18.1 to the last bit, except that neighbours at exactly equal distances may come in another
+  order ([Nearest neighbours](docs/reference/spatial.md), roadmap 3.22.2).
+- Added: the worked example `docs/examples/find_stars.byn`, which finds, measures and pairs the
+  stars in an image with `ndimage` and `spatial`.
 - Fixed: calling a struct whose `__call__` is defined more than once took the first
   definition whatever the arguments were; the arguments now pick it, as they do for
   `p.__call__(...)`.

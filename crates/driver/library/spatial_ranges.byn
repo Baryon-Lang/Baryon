@@ -1,0 +1,295 @@
+"""The range searches of the `spatial` module's k-d tree (roadmap 3.22.2): SciPy 1.18's
+`query_ball_point` and `query_pairs`, with the box-to-box distance tracking of SciPy's
+`rectangle.h` and the traversals of `query_ball_point.cxx` and `query_pairs.cxx`, so an
+approximate search with `eps` takes in what SciPy's takes in.
+
+A search walks the tree with two boxes, the query's and a node's, and the least and greatest
+distance between them. A node whose least distance is beyond the radius is skipped; one whose
+greatest distance is inside it is taken whole; a leaf otherwise has each point measured.
+
+Internal to the standard library: `spatial` re-exports the public names. SciPy is copyright
+(c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isinf
+
+from spatial_search import eps_factor, point_distance, power_of
+from spatial_tree import LEAF, Tree
+
+
+class Tracker(Struct):
+    """Two boxes and the `p`-th powers of the least and greatest distances between them,
+    with the stack of changes a search undoes on its way back up, as SciPy's
+    `RectRectDistanceTracker` keeps them."""
+
+    mins: Array[f64, 2]  # each box's lower corner, box 0 then box 1
+    maxes: Array[f64, 2]  # each box's upper corner
+    p: f64  # the Minkowski norm
+    factor: f64  # `1 / (1 + eps) ** p`
+    bound: f64  # the radius to the `p`-th power
+    least: f64  # the least distance between the boxes, to the `p`-th power
+    greatest: f64  # the greatest distance between them, to the `p`-th power
+    limit: f64  # the first greatest distance: below it the running sums are recomputed
+    saved: list[f64]  # per change: box, axis, old low, old high, old least, old greatest
+
+
+def _interval(tracker: Tracker, axis: int) -> tuple[f64, f64]:
+    """The least and greatest distance between the two boxes along `axis`."""
+    low = max(
+        0.0,
+        max(
+            tracker.mins[0, axis] - tracker.maxes[1, axis],
+            tracker.mins[1, axis] - tracker.maxes[0, axis],
+        ),
+    )
+    high = max(
+        tracker.maxes[0, axis] - tracker.mins[1, axis],
+        tracker.maxes[1, axis] - tracker.mins[0, axis],
+    )
+    return (low, high)
+
+
+def _boxes(tracker: Tracker) -> tuple[f64, f64]:
+    """The `p`-th powers of the least and greatest distances between the boxes, summed over
+    the axes in order, or their largest for `p` infinite."""
+    low = 0.0
+    high = 0.0
+    for axis in range(tracker.mins.shape[1]):
+        pair = _interval(tracker, axis)
+        if tracker.p == 2.0:
+            low += pair[0] * pair[0]
+            high += pair[1] * pair[1]
+        elif tracker.p == 1.0:
+            low += pair[0]
+            high += pair[1]
+        elif isinf(tracker.p):
+            low = max(low, pair[0])
+            high = max(high, pair[1])
+        else:
+            low += pair[0] ** tracker.p
+            high += pair[1] ** tracker.p
+    return (low, high)
+
+
+def _interval_p(tracker: Tracker, axis: int) -> tuple[f64, f64]:
+    """The `p`-th powers of the least and greatest distances along `axis`; for `p` infinite,
+    over every axis, as SciPy has it."""
+    if isinf(tracker.p):
+        return _boxes(tracker)
+    pair = _interval(tracker, axis)
+    if tracker.p == 2.0:
+        return (pair[0] * pair[0], pair[1] * pair[1])
+    if tracker.p == 1.0:
+        return pair
+    return (pair[0] ** tracker.p, pair[1] ** tracker.p)
+
+
+def tracker_of(
+    first_mins: Array[f64, 1], first_maxes: Array[f64, 1], second_mins: Array[f64, 1],
+    second_maxes: Array[f64, 1], p: f64, eps: f64, radius: f64,
+) -> Raises[Tracker, ValueError]:
+    """A tracker of the box from `first_mins` to `first_maxes` and the box from
+    `second_mins` to `second_maxes`, for points within `radius`. Raises `ValueError` with
+    SciPy's message when `p` is so large that a distance overflows."""
+    m = len(first_mins)
+    mins: Array[f64, 2] = Array.zeros((2, m))
+    maxes: Array[f64, 2] = Array.zeros((2, m))
+    for axis in range(m):
+        mins[0, axis] = first_mins[axis]
+        maxes[0, axis] = first_maxes[axis]
+        mins[1, axis] = second_mins[axis]
+        maxes[1, axis] = second_maxes[axis]
+    tracker = Tracker(
+        mins=mins, maxes=maxes, p=p, factor=eps_factor(eps, p), bound=power_of(radius, p),
+        least=0.0, greatest=0.0, limit=0.0, saved=[],
+    )
+    both = _boxes(tracker)
+    if isinf(both[1]):
+        raise ValueError(
+            f"Encountering floating point overflow. The value of p too large for this "
+            f"dataset; For such large p, consider using the special case p=np.inf . "
+        )
+    tracker.least = both[0]
+    tracker.greatest = both[1]
+    tracker.limit = both[1]
+    return tracker
+
+
+def enter(tracker: InOut[Tracker], box: int, lower: bool, axis: int, split: f64):
+    """Cuts box `box` at `split` on `axis`, keeping the part below when `lower`, and updates
+    the distances: recomputed when round-off may have spoilt the running values, as SciPy
+    decides, else changed by the difference."""
+    tracker.saved.append(f64(box))
+    tracker.saved.append(f64(axis))
+    tracker.saved.append(tracker.mins[box, axis])
+    tracker.saved.append(tracker.maxes[box, axis])
+    tracker.saved.append(tracker.least)
+    tracker.saved.append(tracker.greatest)
+    before = _interval_p(tracker, axis)
+    if lower:
+        tracker.maxes[box, axis] = split
+    else:
+        tracker.mins[box, axis] = split
+    after = _interval_p(tracker, axis)
+    limit = tracker.limit
+    spoilt = tracker.least < limit or tracker.greatest < limit
+    spoilt = spoilt or (before[0] != 0.0 and before[0] < limit) or before[1] < limit
+    spoilt = spoilt or (after[0] != 0.0 and after[0] < limit) or after[1] < limit
+    if spoilt:
+        both = _boxes(tracker)
+        tracker.least = both[0]
+        tracker.greatest = both[1]
+    else:
+        tracker.least += after[0] - before[0]
+        tracker.greatest += after[1] - before[1]
+
+
+def leave(tracker: InOut[Tracker]):
+    """Undoes the last `enter`."""
+    at = len(tracker.saved) - 6
+    box = int(tracker.saved[at])
+    axis = int(tracker.saved[at + 1])
+    tracker.mins[box, axis] = tracker.saved[at + 2]
+    tracker.maxes[box, axis] = tracker.saved[at + 3]
+    tracker.least = tracker.saved[at + 4]
+    tracker.greatest = tracker.saved[at + 5]
+    for k in range(6):
+        tracker.saved.pop()
+
+
+def _all_of(tree: Tree, node: int, found: InOut[list[int]]):
+    """Adds every point under `node`, leaves from the lower side first."""
+    if tree.axes[node] == LEAF:
+        for j in range(tree.starts[node], tree.ends[node]):
+            found.append(tree.indices[j])
+        return
+    _all_of(tree, tree.lesser[node], found)
+    _all_of(tree, tree.greater[node], found)
+
+
+def ball(
+    tree: Tree, tracker: InOut[Tracker], node: int, x: Array[f64, 1], found: InOut[list[int]],
+):
+    """Adds the points under `node` within the tracker's radius of `x`, as SciPy's
+    `traverse_checking` for `query_ball_point` finds them."""
+    if tracker.least > tracker.bound * tracker.factor:
+        return
+    if tracker.greatest < tracker.bound / tracker.factor:
+        _all_of(tree, node, found)
+        return
+    axis = tree.axes[node]
+    if axis == LEAF:
+        for j in range(tree.starts[node], tree.ends[node]):
+            point = tree.indices[j]
+            if point_distance(tree, point, x, tracker.p, tracker.bound) <= tracker.bound:
+                found.append(point)
+        return
+    enter(tracker, 1, True, axis, tree.splits[node])
+    ball(tree, tracker, tree.lesser[node], x, found)
+    leave(tracker)
+    enter(tracker, 1, False, axis, tree.splits[node])
+    ball(tree, tracker, tree.greater[node], x, found)
+    leave(tracker)
+
+
+def _ordered(found: InOut[list[int]], first: int, second: int):
+    """Adds the pair of points `first` and `second`, the smaller index first."""
+    if first > second:
+        found.append(second)
+        found.append(first)
+    else:
+        found.append(first)
+        found.append(second)
+
+
+def _all_pairs(tree: Tree, one: int, two: int, found: InOut[list[int]]):
+    """Adds every pair of a point under node `one` and a point under node `two`, each pair
+    once when the nodes are the same, as SciPy's `traverse_no_checking` does."""
+    if tree.axes[one] == LEAF:
+        if tree.axes[two] == LEAF:
+            for i in range(tree.starts[one], tree.ends[one]):
+                first = tree.starts[two]
+                if one == two:
+                    first = i + 1
+                for j in range(first, tree.ends[two]):
+                    _ordered(found, tree.indices[i], tree.indices[j])
+        else:
+            _all_pairs(tree, one, tree.lesser[two], found)
+            _all_pairs(tree, one, tree.greater[two], found)
+    elif one == two:
+        _all_pairs(tree, tree.lesser[one], tree.lesser[two], found)
+        _all_pairs(tree, tree.lesser[one], tree.greater[two], found)
+        _all_pairs(tree, tree.greater[one], tree.greater[two], found)
+    else:
+        _all_pairs(tree, tree.lesser[one], two, found)
+        _all_pairs(tree, tree.greater[one], two, found)
+
+
+def _row(tree: Tree, point: int) -> Array[f64, 1]:
+    """The coordinates of data point `point`."""
+    row: Array[f64, 1] = Array.zeros(tree.data.shape[1])
+    for axis in range(tree.data.shape[1]):
+        row[axis] = tree.data[point, axis]
+    return row
+
+
+def _leaf_pairs(tree: Tree, tracker: Tracker, one: int, two: int, found: InOut[list[int]]):
+    """Adds the pairs of points of leaves `one` and `two` within the radius, each measured."""
+    reach = tracker.bound / tracker.factor
+    for i in range(tree.starts[one], tree.ends[one]):
+        first = tree.starts[two]
+        if one == two:
+            first = i + 1
+        for j in range(first, tree.ends[two]):
+            other = _row(tree, tree.indices[j])
+            distance = point_distance(tree, tree.indices[i], other, tracker.p, tracker.bound)
+            if distance <= reach:
+                _ordered(found, tree.indices[i], tree.indices[j])
+
+
+def pairs(tree: Tree, tracker: InOut[Tracker], one: int, two: int, found: InOut[list[int]]):
+    """Adds the pairs of a point under node `one` and a point under node `two` within the
+    tracker's radius, as SciPy's `traverse_checking` for `query_pairs` finds them: box 0
+    follows node `one` and box 1 node `two`."""
+    if tracker.least > tracker.bound * tracker.factor:
+        return
+    if tracker.greatest < tracker.bound / tracker.factor:
+        _all_pairs(tree, one, two, found)
+        return
+    if tree.axes[one] == LEAF:
+        if tree.axes[two] == LEAF:
+            _leaf_pairs(tree, tracker, one, two, found)
+            return
+        enter(tracker, 1, True, tree.axes[two], tree.splits[two])
+        pairs(tree, tracker, one, tree.lesser[two], found)
+        leave(tracker)
+        enter(tracker, 1, False, tree.axes[two], tree.splits[two])
+        pairs(tree, tracker, one, tree.greater[two], found)
+        leave(tracker)
+        return
+    if tree.axes[two] == LEAF:
+        enter(tracker, 0, True, tree.axes[one], tree.splits[one])
+        pairs(tree, tracker, tree.lesser[one], two, found)
+        leave(tracker)
+        enter(tracker, 0, False, tree.axes[one], tree.splits[one])
+        pairs(tree, tracker, tree.greater[one], two, found)
+        leave(tracker)
+        return
+    enter(tracker, 0, True, tree.axes[one], tree.splits[one])
+    enter(tracker, 1, True, tree.axes[two], tree.splits[two])
+    pairs(tree, tracker, tree.lesser[one], tree.lesser[two], found)
+    leave(tracker)
+    enter(tracker, 1, False, tree.axes[two], tree.splits[two])
+    pairs(tree, tracker, tree.lesser[one], tree.greater[two], found)
+    leave(tracker)
+    leave(tracker)
+    enter(tracker, 0, False, tree.axes[one], tree.splits[one])
+    if one != two:
+        enter(tracker, 1, True, tree.axes[two], tree.splits[two])
+        pairs(tree, tracker, tree.greater[one], tree.lesser[two], found)
+        leave(tracker)
+    enter(tracker, 1, False, tree.axes[two], tree.splits[two])
+    pairs(tree, tracker, tree.greater[one], tree.greater[two], found)
+    leave(tracker)
+    leave(tracker)

@@ -76,6 +76,35 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/interpolate_curfit.byn`](crates/driver/library/interpolate_curfit.byn) | `curfit` and `fpcurf` |
 | [`crates/driver/library/interpolate_splrep.byn`](crates/driver/library/interpolate_splrep.byn) | `splev`, `splder` and the checks of SciPy's `splrep` and `splev` |
 
+## SciPy's ndimage and spatial
+
+The image filters, morphology, labelling, measurements and spline interpolation of SciPy
+1.18.1's `scipy/ndimage`, its C code under `src/` and the checks of its Python wrappers, and the
+k-d tree of its `scipy/spatial`, the C++ code under `ckdtree/src/` and the wrappers
+`_ckdtree.pyx` and `_kdtree.py`, ported to Baryon step for step for the `ndimage` and `spatial`
+modules (roadmap 3.22.1 and 3.22.2). The k-d tree is copyright Anne M. Archibald 2008, with
+contributions by Patrick Varilly, Sturla Molden and Jake Vanderplas, released under SciPy's
+license. Both are part of SciPy, under the BSD 3-clause license whose text is given under
+[SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/ndimage.byn`](crates/driver/library/ndimage.byn) | The names the `ndimage` module re-exports |
+| [`crates/driver/library/ndimage_lines.byn`](crates/driver/library/ndimage_lines.byn) | The boundary modes, `NI_ExtendLine` and the index mapping of `NI_InitFilterOffsets`, from `src/ni_support.c` and `src/ni_filters.c` |
+| [`crates/driver/library/ndimage_filters.byn`](crates/driver/library/ndimage_filters.byn) | `NI_Correlate1D`, `NI_Correlate` and `NI_UniformFilter1D` from `src/ni_filters.c`, and the Gaussian weights and checks of `_filters.py` |
+| [`crates/driver/library/ndimage_rank.byn`](crates/driver/library/ndimage_rank.byn) | `NI_MinOrMaxFilter1D`, `NI_MinOrMaxFilter` and `NI_GenericFilter` from `src/ni_filters.c`, and the checks of `_filters.py` |
+| [`crates/driver/library/ndimage_morphology.byn`](crates/driver/library/ndimage_morphology.byn) | `binary_dilation` and `grey_dilation` as `_morphology.py` builds them on `NI_BinaryErosion` of `src/ni_morphology.c` and on the rank filters |
+| [`crates/driver/library/ndimage_measure.byn`](crates/driver/library/ndimage_measure.byn) | `label`, `find_objects`, `sum_labels` and `generate_binary_structure`, numbered, ordered and checked as `_measurements.py`, `_morphology.py` and `src/ni_measure.c` do |
+| [`crates/driver/library/ndimage_splines.byn`](crates/driver/library/ndimage_splines.byn) | The spline weights, poles, gain and boundary starts of `src/ni_splines.c` |
+| [`crates/driver/library/ndimage_interpolation.byn`](crates/driver/library/ndimage_interpolation.byn) | `NI_GeometricTransform` for `map_coordinates`, with `map_coordinate` and the prepadding, from `src/ni_interpolation.c` and `_interpolation.py` |
+| [`crates/driver/library/ndimage_transform.byn`](crates/driver/library/ndimage_transform.byn) | `NI_ZoomShift` and the affine branch of `NI_GeometricTransform`, from `src/ni_interpolation.c`, and the checks of `_interpolation.py` |
+| [`crates/driver/library/spatial.byn`](crates/driver/library/spatial.byn) | The names the `spatial` module re-exports |
+| [`crates/driver/library/spatial_tree.byn`](crates/driver/library/spatial_tree.byn) | The tree construction of `ckdtree/src/build.cxx` |
+| [`crates/driver/library/spatial_search.byn`](crates/driver/library/spatial_search.byn) | The k-nearest query and its heap, from `ckdtree/src/query.cxx`, and the distances of `distance.h` and `distance_base.h` |
+| [`crates/driver/library/spatial_ranges.byn`](crates/driver/library/spatial_ranges.byn) | The rectangle distance tracker of `ckdtree/src/rectangle.h` and the traversals of `query_ball_point.cxx` and `query_pairs.cxx` |
+| [`crates/driver/library/spatial_kdtree.byn`](crates/driver/library/spatial_kdtree.byn) | `KDTree` and `cKDTree` with the argument checks of `_kdtree.py` and `_ckdtree.pyx` |
+| [`crates/driver/tests/fixtures/ndimage/`](crates/driver/tests/fixtures/ndimage/) and [`crates/driver/tests/fixtures/spatial/`](crates/driver/tests/fixtures/spatial/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
+
 ## ERFA
 
 The routines of ERFA 2.0.1, the Essential Routines for Fundamental Astronomy, derived from the

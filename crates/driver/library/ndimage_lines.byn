@@ -1,0 +1,218 @@
+"""The boundary modes and line buffers of the `ndimage` module (roadmap 3.22.1): how SciPy 1.18
+reads past the edge of an image, as `ni_support.c` does it, so every filter built on them sees
+exactly the values SciPy's filters see.
+
+A one-dimensional filter copies each line of the image into a buffer, extends the buffer past
+both ends by the boundary mode, filters the buffer and writes the result back
+(`NI_ExtendLine`). A two-dimensional filter instead maps each point of its footprint that falls
+outside the image back inside, one axis at a time (`NI_InitFilterOffsets`). Each filter uses
+the one SciPy uses.
+
+Internal to the standard library. SciPy is copyright (c) 2001-2002 Enthought, Inc. and
+2003-2026 SciPy Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+NEAREST: Final = 0  # aaaa|abcd|dddd: the end value repeated
+WRAP: Final = 1  # abcd|abcd|abcd: the line repeated
+REFLECT: Final = 2  # dcba|abcd|dcba: mirrored about the edge, the end value repeated once
+MIRROR: Final = 3  # dcb|abcd|cba: mirrored about the end value, which is not repeated
+CONSTANT: Final = 4  # kkkk|abcd|kkkk: the value `cval`
+OUTSIDE: Final = -1  # a mapped index meaning "outside the image": read `cval` there
+
+
+def mode_code(mode: str) -> Raises[int, RuntimeError]:
+    """The boundary mode named `mode`, as SciPy's filters name them: "reflect", "constant",
+    "nearest", "mirror" and "wrap", with "grid-mirror", "grid-constant" and "grid-wrap" the
+    same as "reflect", "constant" and "wrap" for a filter. Raises `RuntimeError` with SciPy's
+    message for any other name."""
+    if mode == "nearest":
+        return NEAREST
+    if mode == "wrap" or mode == "grid-wrap":
+        return WRAP
+    if mode == "reflect" or mode == "grid-mirror":
+        return REFLECT
+    if mode == "mirror":
+        return MIRROR
+    if mode == "constant" or mode == "grid-constant":
+        return CONSTANT
+    raise RuntimeError("boundary mode not supported")
+
+
+def axis_index(axis: int, ndim: int) -> Raises[int, ValueError]:
+    """`axis` counted from 0, a negative axis counting from the last as in NumPy. Raises
+    `ValueError` with NumPy's `AxisError` message when there is no such axis."""
+    if axis < -ndim or axis >= ndim:
+        raise ValueError(f"axis {axis} is out of bounds for array of dimension {ndim}")
+    if axis < 0:
+        return axis + ndim
+    return axis
+
+
+def extended(
+    line: Array[f64, 1], before: int, after: int, mode: int, cval: f64,
+) -> Array[f64, 1]:
+    """`line` with `before` values added in front and `after` behind by the boundary `mode`,
+    as `NI_ExtendLine` adds them. Past one length of the line, "reflect", "mirror" and "wrap"
+    keep copying from the values already added, as SciPy does, which repeats the pattern. A
+    line of one value under "mirror" is extended as under "nearest"."""
+    length = len(line)
+    buffer: Array[f64, 1] = Array.zeros(before + length + after)
+    first = before
+    last = before + length
+    for i in range(length):
+        buffer[first + i] = line[i]
+    kind = mode
+    if length == 1 and kind == MIRROR:
+        kind = NEAREST
+    if kind == NEAREST:
+        for i in range(before):
+            buffer[i] = buffer[first]
+        for i in range(after):
+            buffer[last + i] = buffer[last - 1]
+    elif kind == WRAP:
+        for i in range(before):
+            buffer[first - 1 - i] = buffer[last - 1 - i]
+        for i in range(after):
+            buffer[last + i] = buffer[first + i]
+    elif kind == CONSTANT:
+        for i in range(before):
+            buffer[i] = cval
+        for i in range(after):
+            buffer[last + i] = cval
+    else:
+        skip = 0
+        if kind == MIRROR:
+            skip = 1
+        _reflected(buffer, first, last, before, after, skip)
+    return buffer
+
+
+def _reflected(
+    buffer: InOut[Array[f64, 1]], first: int, last: int, before: int, after: int, skip: int,
+):
+    """Fills the `before` places in front of `first` and the `after` places from `last` by
+    reflection, as `NI_ExtendLine`'s "reflect" (`skip` 0) and "mirror" (`skip` 1) loops do:
+    mirrored once, then copied on from the values already written."""
+    source = first + skip
+    target = first - 1
+    count = before
+    while count > 0 and source < last:
+        buffer[target] = buffer[source]
+        target -= 1
+        source += 1
+        count -= 1
+    source = last - 1 - skip
+    while count > 0:
+        buffer[target] = buffer[source]
+        target -= 1
+        source -= 1
+        count -= 1
+    source = last - 1 - skip
+    target = last
+    count = after
+    while count > 0 and source >= first:
+        buffer[target] = buffer[source]
+        target += 1
+        source -= 1
+        count -= 1
+    source = first + skip
+    while count > 0:
+        buffer[target] = buffer[source]
+        target += 1
+        source += 1
+        count -= 1
+
+
+def mapped(index: int, length: int, mode: int) -> int:
+    """Where position `index` of an axis of `length` points reads the image under `mode`, as
+    `NI_InitFilterOffsets` maps it, or `OUTSIDE` for "constant" past the edge."""
+    if index >= 0 and index < length:
+        return index
+    if mode == CONSTANT:
+        return OUTSIDE
+    if mode == NEAREST:
+        if index < 0:
+            return 0
+        return length - 1
+    if length <= 1:
+        return 0
+    at = index
+    if mode == MIRROR:
+        period = 2 * length - 2
+        if at < 0:
+            at = period * (-at // period) + at
+            if at <= 1 - length:
+                return at + period
+            return -at
+        at -= period * (at // period)
+        if at >= length:
+            return period - at
+        return at
+    if mode == REFLECT:
+        period = 2 * length
+        if at < 0:
+            if at < -period:
+                at = period * (-at // period) + at
+            if at < -length:
+                return at + period
+            return -at - 1
+        at -= period * (at // period)
+        if at >= length:
+            return period - at - 1
+        return at
+    if at < 0:
+        at += length * (-at // length)
+        if at < 0:
+            at += length
+        return at
+    return at - length * (at // length)
+
+
+def mapping(length: int, size: int, origin: int, mode: int) -> Array[int, 2]:
+    """For each position of an axis of `length` points and each of the `size` offsets of a
+    footprint along it, centred at `size // 2 + origin`, the index the offset reads, or
+    `OUTSIDE`. Built once per axis, so a two-dimensional filter maps each point once."""
+    table: Array[int, 2] = Array.zeros((length, size), dtype=int)
+    center = size // 2 + origin
+    for i in range(length):
+        for k in range(size):
+            table[i, k] = mapped(i + k - center, length, mode)
+    return table
+
+
+def line_count(image: Array[f64, 2], axis: int) -> int:
+    """How many lines run along `axis` of `image`: its columns along axis 0, its rows along
+    axis 1."""
+    if axis == 0:
+        return image.shape[1]
+    return image.shape[0]
+
+
+def line_of(image: Array[f64, 2], axis: int, index: int) -> Array[f64, 1]:
+    """Line `index` along `axis` of `image`, copied: column `index` along axis 0, row `index`
+    along axis 1."""
+    if axis == 0:
+        column: Array[f64, 1] = Array.zeros(image.shape[0])
+        for i in range(image.shape[0]):
+            column[i] = image[i, index]
+        return column
+    row: Array[f64, 1] = Array.zeros(image.shape[1])
+    for j in range(image.shape[1]):
+        row[j] = image[index, j]
+    return row
+
+
+def set_line(image: InOut[Array[f64, 2]], axis: int, index: int, line: Array[f64, 1]):
+    """Writes `line` over line `index` along `axis` of `image`."""
+    for k in range(len(line)):
+        if axis == 0:
+            image[k, index] = line[k]
+        else:
+            image[index, k] = line[k]
+
+
+def origin_inside(origin: int, size: int) -> bool:
+    """Whether a footprint of `size` points centred at `size // 2 + origin` keeps its centre
+    inside itself, SciPy's check on `origin`."""
+    return size // 2 + origin >= 0 and size // 2 + origin < size

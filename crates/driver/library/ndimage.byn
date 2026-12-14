@@ -1,0 +1,38 @@
+"""The `ndimage` module: SciPy's image processing, with `scipy.ndimage`'s names (roadmap 3.22.1).
+
+Filters smooth and sharpen images: `correlate` and `convolve` weight each pixel's neighbours,
+`gaussian_filter` and `uniform_filter` average them, `maximum_filter` and `minimum_filter` take
+their extremes and `generic_filter` hands them to any function. Labelling connected regions and
+measuring them: `label` numbers the groups of touching pixels, `find_objects` gives where each
+lies and `sum_labels` adds each one's pixels. Every result has SciPy 1.18's bits. Images are
+two-dimensional arrays; the `1d` filters also take a line.
+
+SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD
+3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from ndimage_filters import convolve as convolve
+from ndimage_filters import convolve1d as convolve1d
+from ndimage_filters import correlate as correlate
+from ndimage_filters import correlate1d as correlate1d
+from ndimage_filters import gaussian_filter as gaussian_filter
+from ndimage_filters import gaussian_filter1d as gaussian_filter1d
+from ndimage_filters import uniform_filter as uniform_filter
+from ndimage_filters import uniform_filter1d as uniform_filter1d
+from ndimage_interpolation import map_coordinates as map_coordinates
+from ndimage_measure import ObjectSlice as ObjectSlice
+from ndimage_measure import find_objects as find_objects
+from ndimage_measure import generate_binary_structure as generate_binary_structure
+from ndimage_measure import label as label
+from ndimage_measure import sum_labels as sum_labels
+from ndimage_morphology import binary_dilation as binary_dilation
+from ndimage_morphology import grey_dilation as grey_dilation
+from ndimage_rank import generic_filter as generic_filter
+from ndimage_rank import maximum_filter as maximum_filter
+from ndimage_rank import maximum_filter1d as maximum_filter1d
+from ndimage_rank import minimum_filter as minimum_filter
+from ndimage_rank import minimum_filter1d as minimum_filter1d
+from ndimage_splines import spline_filter as spline_filter
+from ndimage_splines import spline_filter1d as spline_filter1d
+from ndimage_transform import affine_transform as affine_transform
+from ndimage_transform import zoom as zoom
