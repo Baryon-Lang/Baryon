@@ -10,6 +10,10 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a negative constant index that is not a literal, `a[NEG]` with `NEG: Final = -1`,
+  `a[-POS]` or `a[1 - 3]`, panicked at -1 in a checked index and read and wrote before the
+  array in an unchecked one; it now counts from the end, as a literal does and as the checker
+  already assumed (roadmap 1.9.1014).
 - Fixed: memory-unsafe moves the checker missed, each freeing a value twice or reading one after
   it was freed: a conditional lent to a call whose second branch moves, `f(None if c else xs)`;
   an `Owned` field of a narrowed `T | None` passed before an argument that raises; the error of

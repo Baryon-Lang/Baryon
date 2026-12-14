@@ -225,17 +225,15 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// The `k` of a negative integer literal `-k`, which counts back from the end. `-0` is 0,
-    /// as in Python, the first element: it gives `None`, so callers index from the start
-    /// rather than at the length, one past the end (roadmap 1.9.1012, Neon's issue #1385).
+    /// The `k` of an index that is the constant `-k`, which counts back from the end: a
+    /// literal `-1`, a `Final` constant, or `+`, `-` and `*` over them, as the checker counts
+    /// it (roadmap 1.9.1014, Neon's issue #1387). `-0` is 0, as in Python, the first element:
+    /// it gives `None`, so callers index from the start rather than at the length, one past the
+    /// end (roadmap 1.9.1012, Neon's issue #1385).
     pub(crate) fn negative_literal(&self, node: NodeId) -> Option<i128> {
-        let negated = self.tree.kind(node) == SyntaxKind::UnaryOperation
-            && self.tree.node(node).operator() == Operator::Negate;
-        let value = self.tree.child(node, Role::Value)?;
-        (negated && self.tree.kind(value) == SyntaxKind::Integer)
-            .then(|| self.constant_integer(value))
-            .flatten()
-            .filter(|&from_end| from_end > 0)
+        self.constant_integer(node)
+            .filter(|&value| value < 0)
+            .and_then(i128::checked_neg)
     }
 
     /// The number of dimensions of an array type, or 0 for anything else.
