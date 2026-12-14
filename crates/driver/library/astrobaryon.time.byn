@@ -508,6 +508,12 @@ class Time[V](Struct, Copy):
         i = index if index >= 0 else self.jd1.shape[0] + index
         return _made(self.jd1[i], self.jd2[i], self.scale_code, self.format_code, self.precision)
 
+    def copy(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """A copy of the times, holding arrays of its own, as AstroPy's `t.copy()`."""
+        jd1 = self.jd1.copy()
+        jd2 = self.jd2.copy()
+        return Time(_TimeParts(jd1, jd2, self.scale_code, self.format_code, self.precision))
+
     def _in(self: Time[Array[f64, 1]], scale: int) -> Time[Array[f64, 1]]:
         """The same instants in the scale numbered `scale`, keeping format and precision."""
         jd1, jd2 = _convert_many(self.jd1, self.jd2, self.scale_code, scale)
