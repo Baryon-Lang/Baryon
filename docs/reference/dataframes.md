@@ -168,11 +168,12 @@ def reprice(trades: InOut[DataFrame[Trade]], factor: f64):
     trades["volume"][0] = 7
 ```
 
-**Replacing a column.** `df["name"] = array` and `df.name = array` put a new array in place of
-the column. The array moves in and the old column is freed. Its length must be the frame's number
-of rows, or the assignment panics. Its element type must be the column's: a frame's type never
-changes, so assignment cannot add a column. Adding and removing columns give a new frame
-([`assign` and `drop`](#choosing-and-changing-columns)).
+**Replacing a column.** `df["name"] = array` and `df.name = array` put a new array in place of the
+column. The array moves in and the old column is freed. Its length must be the frame's number of
+rows, or the assignment panics. A column passed as `InOut` is checked the same way when the call
+returns. Its element type must be the column's: a frame's type never changes, so assignment cannot
+add a column. Adding and removing columns give a new frame ([`assign` and
+`drop`](#choosing-and-changing-columns)).
 
 **A column cannot be moved out of its frame.** `kept = trades.price` is an error, since it would
 leave the frame with a column missing. Copy the column to keep it on its own:
@@ -257,7 +258,7 @@ print(trades[::-1].head(2))
 ## Looping over rows
 
 `for row in df.itertuples():` runs once for each row, with `row` the schema's struct, as
-`df[i]` gives it:
+`df[i]` gives it. A loop over the frame itself, `for row in df:`, is not built yet.
 
 ```python
 for row in trades.itertuples():

@@ -119,7 +119,7 @@ fn a_call_in_a_view_inside_an_indexed_place_is_checked() {
     for (statement, verb) in [
         ("print(f\"{s} {m.reshape(eat_text(s), 2)[0, 0]}\")", "moved"),
         (
-            "print(join(s, m.reshape(eat_text(s), 2).unchecked[0, 0]))",
+            "with unsafe:\n        print(join(s, m.reshape(eat_text(s), 2).unchecked[0, 0]))",
             "moved",
         ),
         (

@@ -224,7 +224,8 @@ for `v[5]` on a `Fixed[f64, (3,)]`, and one in range needs no check when the pro
 Inside `with unsafe:`, `a.unchecked[i, j]` reads or writes an element with no bounds check. An index
 out of range there is undefined behavior: the program may crash or silently corrupt memory. Use it
 only where a benchmark shows the check costs time the compiler could not remove, and say in a
-comment why the index is in range.
+comment why the index is in range. Outside `with unsafe:`, `a.unchecked[i]` is a compile error that
+says to move the access inside one or to index `a[i]`.
 
 Only the bounds check is skipped. `a.unchecked[i]` is the element `a[i]` to every other check, so
 `f(a[0], a.unchecked[0])` with an `InOut` parameter is the same error as `f(a[0], a[0])`, and a
