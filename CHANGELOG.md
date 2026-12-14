@@ -15,6 +15,9 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   tables from text on every call: the tables are constant data, the same bits as ERFA's.
   `epv00` is 8 times faster and `nut00a` 4 times, and a `SkyCoord` frame and `get_body` 6 times
   ([ERFA](docs/reference/erfa.md#limits), roadmap 3.31.4).
+- Fixed: calling a struct value whose `__call__` has more than one overload, `p(x)`, took
+  the first overload whatever the arguments were; it now picks by the arguments, as
+  `p.__call__(x)` already did (roadmap 1.9.466).
 - Added: `deg` and `rad` on `Angle`, `Longitude` and `Latitude`, AstroPy's short names for
   `degree` and `radian` ([Angles](docs/reference/angles-and-locations.md#angles), roadmap
   4.2.4.1).
