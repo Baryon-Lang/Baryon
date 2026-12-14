@@ -1,6 +1,6 @@
 # 0091. A generic class names its default type arguments with `@default_types`
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-14
 Roadmap: 1.7.35
 
@@ -30,7 +30,8 @@ a bare name mean the single-value form.
    parameters a default type argument; a bare name of the class then means the class with
    those arguments. Source stays on Python 3.12 syntax. (Card 182.)
 
-*Proposed, awaiting the chief designer's card,* the points card 182 did not settle:
+The chief designer accepted the points card 182 did not settle on 2026-12-14 at 17:54 UTC
+(card 183, "Accept these five details"):
 
 2. **The name.** The decorator is `@default_types(T1, T2, ...)`, one type per type parameter
    in order, a name every module has without an import, as `@layout` and `@property` are.
