@@ -103,6 +103,12 @@ for value, unit in [(-30.16966111111111, "deg"), (1.5, "rad"), (-90.0, "deg")]:
     emit("print(latitude.degree, latitude.to_string())",
          f"{shortest(latitude.degree)} {latitude.to_string()}")
 latitude = Latitude("-30:10:10.78", unit="deg")
+emit(
+    'print(Angle(2.5, "hourangle").deg, Longitude(-10.0, "deg").rad, '
+    + 'Latitude("-30:10:10.78", "deg").rad)',
+    f"{shortest(Angle(2.5, unit='hourangle').deg)} {shortest(Longitude(-10.0, unit='deg').rad)} "
+    + shortest(latitude.rad),
+)
 emit('print(Latitude("-30:10:10.78", "deg").degree, Latitude(19.8 * u.deg).radian)',
      f"{shortest(latitude.degree)} {shortest(Latitude(19.8 * u.deg).radian)}")
 for value, unit in [(91.0, "deg"), (-90.5, "deg"), (7.0, "hourangle"), (1.6, "rad")]:

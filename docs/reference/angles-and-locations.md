@@ -36,7 +36,8 @@ def main() -> Raises[None, ValueError]:
   or `10 41 05.25`, with an optional sign. A `d` or an `h` names the unit; otherwise `unit`
   does, and text with neither is the `ValueError` "No unit specified". Minutes and seconds past
   60, and hours past 24, are `ValueError`s with AstroPy's messages.
-- **`degree`, `hour`, `hourangle` and `radian`** are properties: the angle in each unit,
+- **`degree`, `hour`, `hourangle` and `radian`** are properties, with AstroPy's short names
+  `deg` and `rad` for the first and last: the angle in each unit,
   computed as AstroPy converts. An hour is 14.999999999999998 degrees in AstroPy's unit system,
   so `Angle(12.0, "hourangle").degree` is 179.99999999999997, as there.
 - **`to_string(unit="", decimal=False, sep="fromunit", precision=None, alwayssign=False,

@@ -131,6 +131,7 @@ An invalid value for 'hours' was found ('25.0'); must be in the range [0,24).
 -30.16966111111111 -30d10m10.78s
 85.94366926962348 1.5 rad
 -90.0 -90d00m00s
+37.49999999999999 6.1086523819801535 -0.5265599205997797
 -30.16966111111111 0.3455751918948773
 Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 91.0 deg
 Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got -90.5 deg
