@@ -210,10 +210,12 @@ def held_parsecs(position: Held, value: f64) -> f64:
 
 
 def held_length(position: Held, index: int) -> Quantity[u.pc]:
-    """Component `index` of a held ITRS vector in parsecs, NaN for a direction, as a
-    `SkyCoord`'s `distance` is."""
-    if isnan(position.distance):
-        return nan * u.pc
+    """Component `index` of a held ITRS vector in parsecs. A direction has no length to give, so
+    reading one stops the program and names `unit_vector`, which gives its components (card
+    178): AstroPy gives them as dimensionless quantities, which a property here cannot be at
+    once with the parsecs of a position."""
+    direction = isnan(position.distance)
+    assert not direction, "a direction has no x, y or z in parsecs: read its unit_vector"
     return held_parsecs(position, position.vector[index]) * u.pc
 
 
