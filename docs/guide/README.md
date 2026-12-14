@@ -10,7 +10,7 @@ bug: please open an issue. The compiler is a prototype and does not build the wh
 [What builds today](../reference/status.md) lists what it does.
 
 Before you start, [Install Baryon](install.md) puts `baryon` on your machine in about five
-minutes. This guide is then the first of eleven pages that together teach how to code in Baryon.
+minutes. This guide is then the first of twelve pages that together teach how to code in Baryon.
 Read them in order:
 
 | Page | What it teaches |
@@ -26,6 +26,7 @@ Read them in order:
 | [A worked analysis with DataFrame](dataframes.md) | One pandas analysis written again in Baryon, from a CSV file with missing values to a CSV file, and how fast `DataFrame` runs beside pandas and Polars |
 | [Special functions](special-functions.md) | `scipy.special`'s functions: probability, elliptic integrals, Bessel functions and Gauss quadrature; moving from SciPy; speed against SciPy |
 | [Integration](integration.md) | `scipy.integrate`'s functions: `quad`, integrating samples, differential equations with `solve_ivp` and DOP853; moving from SciPy; speed against SciPy |
+| [Astronomy with AstroBaryon](astronomy.md) | AstroPy's jobs in Baryon: plan a night's observation, write times in every scale, turn a redshift into distances, each beside its AstroPy version |
 
 [Coding Baryon in VS Code](vscode.md) sets up an editor alongside them.
 
