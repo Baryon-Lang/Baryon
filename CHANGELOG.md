@@ -160,6 +160,10 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   Photutils 3.1.1 to the last bit
   ([Photutils' background estimation](docs/reference/photutils-background.md#estimators),
   roadmap 4.7.3).
+- Added: `photutils.detection` with `find_peaks`, the local peaks of an image above a
+  threshold in a box, a footprint or a circle, as a `DataFrame` with Photutils' columns,
+  matching Photutils 3.1.1 peak for peak
+  ([Photutils' peak and star finding](docs/reference/photutils-detection.md), roadmap 4.7.8).
 - Added: the worked example `docs/examples/sky_map.byn`, which maps the sky under a star field
   and counts the pixels 5 sigma above it.
 - Fixed: calling a struct whose `__call__` is defined more than once took the first

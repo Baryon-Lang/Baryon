@@ -1,0 +1,87 @@
+"""Photutils-Baryon's `photutils.detection` (roadmap 4.7.8): the peaks and stars of an image as
+Photutils 3.1.1 finds them. `find_peaks` returns the pixels that are the largest in their box,
+footprint or circle and above a threshold, as a `DataFrame` with Photutils' columns, or `None`
+when there are none.
+
+```
+from photutils.detection import find_peaks
+
+peaks = find_peaks(image, 5.0, box_size=11)
+```
+"""
+
+from photutils_peaks import Peak as Peak
+from photutils_peaks import Search, find
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: f64, *, box_size: int = 3,
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border_width: int | None = None, n_peaks: int | None = None,
+    min_separation: f64 | None = None,
+) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    """The local peaks of `data` above `threshold`, as Photutils' `find_peaks`: each pixel that
+    equals the largest of the `box_size` by `box_size` box about it, or of the True pixels of
+    `footprint` about it, and is above `threshold`. Past the image counts as 0.
+
+    `mask` marks pixels to leave out, True where left out; they and NaN pixels are set to the
+    smallest other pixel first, so they neither are peaks nor hide one. `border_width` leaves
+    out that many rows and columns at each edge. `n_peaks` keeps only that many, the largest.
+    With `min_separation`, the neighbourhood is instead the circle of that radius, and of equal
+    peaks within it only one is kept, so every two peaks are further apart than
+    `min_separation`.
+
+    Returns a frame of `id`, `x_peak`, `y_peak` and `peak_value`, the peaks in row order, or
+    largest first with `n_peaks`; `None` when nothing is found or every pixel is equal. Raises
+    `ValueError` for empty `data`, a mask or threshold of another shape, a negative
+    `border_width` or `min_separation`, or `n_peaks` below 1.
+
+    Cost: one maximum filter of the image, about three comparisons per pixel per axis for a box,
+    one per footprint pixel per pixel for a footprint."""
+    search = Search(
+        box_size=(box_size, box_size), border_width=border_width, n_peaks=n_peaks,
+        min_separation=min_separation,
+    )
+    return find(data, threshold, None, footprint, mask, search)
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: f64, *, box_size: tuple[int, int],
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border_width: int | None = None, n_peaks: int | None = None,
+    min_separation: f64 | None = None,
+) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    """The local peaks with a box of `box_size`, `(rows, columns)`."""
+    search = Search(
+        box_size=box_size, border_width=border_width,
+        n_peaks=n_peaks, min_separation=min_separation,
+    )
+    return find(data, threshold, None, footprint, mask, search)
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: int = 3,
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border_width: int | None = None, n_peaks: int | None = None,
+    min_separation: f64 | None = None,
+) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    """The local peaks above a threshold for each pixel, an image of `data`'s shape."""
+    search = Search(
+        box_size=(box_size, box_size), border_width=border_width, n_peaks=n_peaks,
+        min_separation=min_separation,
+    )
+    return find(data, 0.0, threshold, footprint, mask, search)
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: tuple[int, int],
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border_width: int | None = None, n_peaks: int | None = None,
+    min_separation: f64 | None = None,
+) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    """The local peaks above a threshold image, with a box of `box_size`."""
+    search = Search(
+        box_size=box_size, border_width=border_width,
+        n_peaks=n_peaks, min_separation=min_separation,
+    )
+    return find(data, 0.0, threshold, footprint, mask, search)

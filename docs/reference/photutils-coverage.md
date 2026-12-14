@@ -157,7 +157,7 @@ Baryon and in what order the rows are built.
 | `StarFinder` | Not yet built | 4.7.8 |
 | `StarFinderBase` | Not yet built | 4.7.8 |
 | `StarFinderCatalogBase` | Not yet built | 4.7.8 |
-| `find_peaks` | Not yet built | 4.7.8 |
+| `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); `centroid_func` waits for 4.7.7 and `wcs` for 4.7.6 |
 
 ## `photutils.isophote`
 
