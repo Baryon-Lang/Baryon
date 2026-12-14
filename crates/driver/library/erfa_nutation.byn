@@ -58,14 +58,14 @@ def _planetary(arguments: _Arguments) -> tuple[f64, f64]:
     i = 686
     while i >= 0:
         r = 17 * i
-        combined = table[r] * arguments[0]
+        combined = float(table[r]) * arguments[0]
         for k in range(1, 13):
-            combined += table[r + k] * arguments[k]
+            combined += float(table[r + k]) * arguments[k]
         arg = fmod(combined, D2PI)
         sarg = sin(arg)
         carg = cos(arg)
-        dp += table[r + 13] * sarg + table[r + 14] * carg
-        de += table[r + 15] * sarg + table[r + 16] * carg
+        dp += float(table[r + 13]) * sarg + float(table[r + 14]) * carg
+        de += float(table[r + 15]) * sarg + float(table[r + 16]) * carg
         i -= 1
     return (dp, de)
 

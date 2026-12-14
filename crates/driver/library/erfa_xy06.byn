@@ -158,7 +158,7 @@ def _pointers() -> Array[f64, 1]:
 
 
 def _terms(
-    multiples: Array[f64, 1],
+    multiples: Array[int, 1],
     columns: int,
     count: int,
     offset: int,
@@ -185,8 +185,8 @@ def _terms(
         arg = 0.0
         for i in range(columns):
             m = multiples[columns * ifreq + i]
-            if m != 0.0:
-                arg += m * arguments[i]
+            if m != 0:
+                arg += float(m) * arguments[i]
         s = sin(arg)
         c = cos(arg)
         ia = int(pointers[offset + ifreq])
