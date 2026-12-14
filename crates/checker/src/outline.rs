@@ -75,6 +75,9 @@ pub(crate) struct Class {
     /// For each type parameter, whether a field names it, so that a `Copy` struct copies only
     /// when that parameter's type argument is a copy type (decision 0090).
     pub(crate) copy_parameters: Vec<bool>,
+    /// The argument nodes of its `@default_types(...)` decorator, the type argument each type
+    /// parameter takes where nothing else says (decision 0091), or none.
+    pub(crate) default_types: Vec<NodeId>,
 }
 
 /// The base that says what a class is. Which combinations are allowed is the syntax check's
@@ -170,6 +173,7 @@ fn class(tree: &SyntaxTree, text: &str, statement: NodeId) -> Class {
             &type_parameters,
         ),
         type_parameters,
+        default_types: crate::default_types::written(tree, text, statement),
     }
 }
 

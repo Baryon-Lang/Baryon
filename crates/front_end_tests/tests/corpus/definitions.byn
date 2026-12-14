@@ -60,6 +60,16 @@ class Bare(Struct):
     x: f64
 
 
+@default_types(f64)
+class NotGeneric(Struct):
+    x: f64
+
+
+@default_types
+class BareDefaults[V](Struct):
+    x: V
+
+
 @layout("C")
 class Tagged(Enum):
     A = 1

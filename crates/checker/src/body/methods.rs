@@ -318,7 +318,7 @@ impl<'db> Body<'db> {
     /// the method has one: `Point.norm(p)` is `p.norm()`. The struct's type arguments, written
     /// as in `Pair[f64].both(1.5)`, are substituted into the method's signature. A method
     /// reached through an embedded struct is reported, since its class is not the one named.
-    fn struct_function(
+    pub(super) fn struct_function(
         &mut self,
         node: NodeId,
         (nominal, ty): (&types::Nominal<'db>, Type<'db>),

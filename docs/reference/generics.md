@@ -100,6 +100,47 @@ q = Pair[i64].both(2)       # a Pair[i64]
 print(Pair.total(p))        # 3.0, the same as p.total()
 ```
 
+### Default type arguments
+
+A generic class may name the type argument each of its type parameters takes where nothing
+else says, with the class decorator `@default_types`, one type per parameter in order
+([decision 0091](../decisions/0091-default-type-arguments.md)). Python 3.13 writes the same
+default as `class Slot[V = f64]`; Baryon's source keeps to Python 3.12's syntax, so the
+decorator says it.
+
+```python
+@default_types(f64)
+class Slot[V](Struct, Copy):
+    value: V
+
+    def zero() -> Slot[f64]:
+        return Slot(0.0)
+
+
+def doubled(s: Slot) -> Slot:        # a bare Slot is a Slot[f64]
+    return Slot(s.value * 2.0)
+
+
+def main():
+    one = Slot.zero()                # no argument says what V is: Slot[f64]
+    many = Slot(Array([1.0, 2.0]))   # the argument says: Slot[Array[f64, 1]]
+    twice = doubled(one)
+    print(twice.value, many.value[1])  # 0.0 2.0
+```
+
+- **Where the default applies.** A bare class name in an annotation means the class with its
+  defaults, and a function or constructor called through the class takes the default for each
+  type parameter its arguments leave open. Arguments that fix a parameter decide it, as
+  without a default.
+- **What a default may be.** Any type that names no type parameter: `f64`, `Array[f64, 1]`, a
+  struct. The decorator stands outside the class, so the class's own parameters are undefined
+  names there. A list of the wrong length is an error on the class, and no default applies.
+- **Written arguments.** A class written with arguments, `Slot[i64]`, takes exactly those. A
+  partial list is an error, as for a class without defaults.
+
+AstroBaryon's `SkyCoord`, `Time`, `TimeDelta`, `Angle`, `Longitude` and `Latitude` default to
+one value, so `c: SkyCoord` and `SkyCoord.from_name("M31")` read as in AstroPy.
+
 Inside a generic function, a type parameter is its own type: a `T` matches only `T`, and only the
 operations its bound allows apply to it.
 
