@@ -443,7 +443,7 @@ borrows no collection, so the body may change any variable. Its elements are bor
 same, because the loop frees the temporary when it ends: in `for word in words(3):`, keeping
 `word` takes `kept.append(word.copy())`. A string literal is the exception: it is never freed
 ([decision 0022](../decisions/0022-str-values.md)), so
-`for c in "aeiou":` may keep each `c`.
+`for c in "aeiou":` may keep, change or move each `c`.
 
 The borrow ends with the loop. In Python, `name` still holds the last element after
 `for name in names:`; here a variable that borrowed a non-copy element holds nothing after its

@@ -11,6 +11,9 @@
 //! A loop over a `str` is one of these too: it counts the characters once with
 //! [`Builtin::LengthStr`], then each pass takes the next with [`Builtin::CharacterStr`], a
 //! one-character `str` that borrows the string's own bytes, so the loop is linear in the length.
+//! The loop variable owns that `str`, unlike an element of the other collections: the checker
+//! lets a loop over a string literal change, move or assign it (roadmap 1.9.1062), and dropping
+//! a `str` that borrows its bytes frees nothing (decision 0022).
 
 use crate::builder::Builder;
 use crate::frames::erase;
@@ -200,7 +203,10 @@ impl<'db> Builder<'db> {
                     ],
                     target,
                 );
-                self.bind_element(target, Place::from(character), element);
+                // Each character is a new `str`, so the variable owns it, as the checker
+                // lets it (roadmap 1.9.1062): it may be changed, moved or assigned, and is
+                // dropped when assigned again or when it goes out of scope.
+                self.assign_part(target, Place::from(character), element);
             }
             Elements::Indexed => {
                 let place = collection.clone().project(Projection::Index(vec![counter]));

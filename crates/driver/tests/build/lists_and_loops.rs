@@ -1,7 +1,7 @@
 //! Lists and loops built and run: growing, popping, slicing, copying and membership of lists,
 //! lists of owned values, list comprehensions, and `for` loops over lists, strings and
 //! structs, each compared with what it prints. A pop from an empty list and a slice past the
-//! end are checked by their panic reports.
+//! end are checked by their panic reports, and a loop over a string literal under Valgrind.
 
 use super::examples::prints;
 use super::{baryon_build, package, panic_report, stderr};
@@ -326,4 +326,82 @@ def main():
         "h|é|l|l|o|,| |Å|n|g|s|t|r|ö|m| |🙂|\n5 u\n2 0\na\nb\n16 5\n",
     )
     .unwrap();
+}
+
+/// The variable of a loop over a string literal owns each character (roadmap 1.9.1062, Neon's
+/// issue #1462), as the checker lets it: it may be passed as `InOut` or `Owned`, appended to and
+/// assigned, and the value it holds is dropped when it is assigned again or the function ends.
+/// Lowering made it borrow a temporary instead, while an assignment wrote the variable, so a
+/// read after the assignment saw the old character and a move freed the temporary twice.
+/// Valgrind, where it runs, fails the test on an invalid read, a double free or a lost block.
+#[test]
+fn a_loop_over_a_string_literal_owns_its_variable() {
+    let program = r#"
+def change(s: InOut[str]):
+    s = s + "_more_than_sixteen_bytes"
+
+
+def take(s: Owned[str]):
+    print(s)
+
+
+def first(word: str) -> int:
+    for c in "abc":
+        if c == word:
+            return 1
+        c += "_more_than_sixteen_bytes"
+    return 0
+
+
+def main():
+    for c in "ab":
+        change(c)
+        take(c)
+        c = "reinit"
+        take(c)
+    for c in "ab":
+        c = "rebound_" + "12345"
+        print("assign:", c)
+    for c in "xy":
+        change(c)
+        print("inout:", c)
+        if c == "y_more_than_sixteen_bytes":
+            break
+    print(first("b"), first("z"))
+"#;
+    let directory = package("a-loop-over-a-string-literal", &[("main.byn", program)]).unwrap();
+    let (output, built) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let valgrind = Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let ran = if valgrind {
+        Command::new("valgrind")
+            .args(["--quiet", "--error-exitcode=99", "--leak-check=full"])
+            .args([
+                "--errors-for-leak-kinds=definite",
+                "--show-leak-kinds=definite",
+            ])
+            .arg(&built)
+            .output()
+    } else {
+        Command::new(&built).output()
+    }
+    .unwrap();
+    assert_eq!((ran.status.code(), stderr(&ran).as_str()), (Some(0), ""));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "\
+a_more_than_sixteen_bytes
+reinit
+b_more_than_sixteen_bytes
+reinit
+assign: rebound_12345
+assign: rebound_12345
+inout: x_more_than_sixteen_bytes
+inout: y_more_than_sixteen_bytes
+1 0
+"
+    );
 }

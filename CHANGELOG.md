@@ -16,6 +16,7 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 - Added: `fits.writeto(filename, frame, overwrite=False)` writes a frame as a FITS binary
   table, every column type a frame reads, missing values included, byte for byte the file
   AstroPy 8.0.3's `Table.write` makes, except for an `i8` column, a missing `bool` and a
@@ -33,6 +34,12 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 =======
 =======
 =======
+=======
+- Fixed: the variable of a loop over a string literal, `for c in "ab":`, could be changed,
+  moved and assigned, but reads after an assignment saw the old character, moving it twice
+  freed it twice, and a changed value leaked. The variable now owns each character
+  (roadmap 1.9.1062).
+>>>>>>> af86cc24 (fix(lowering): own the variable of a loop over a string literal)
 - Fixed: a `prange` body that read a `for` loop variable or `case` capture borrowing its value,
   such as `for a in xs: for i in prange(n): out[i] = a[i]`, read the variable's own local
   instead, which could hold an array freed before the loop or nothing at all. It now reads the
