@@ -52,7 +52,7 @@ def _body_name(body: str) -> Raises[str, ValueError]:
 
 def _gcrs_coordinate(
     lon: f64, lat: f64, distance_au: f64, frame: DatedFrame, given: int, observer: PV,
-) -> Raises[SkyCoord, ValueError]:
+) -> Raises[SkyCoord[f64], ValueError]:
     """A `SkyCoord` in the GCRS `frame` at `lon` and `lat` in radians and `distance_au`, with
     the attributes `given` set and the observer `observer`."""
     out = SkyCoord(ra=0.0 * u.deg, dec=0.0 * u.deg)
@@ -63,7 +63,9 @@ def _gcrs_coordinate(
     return out
 
 
-def _seen(body: str, time: Time, when: Instant, place: Site | None) -> Raises[SkyCoord, ValueError]:
+def _seen(
+    body: str, time: Time, when: Instant, place: Site | None,
+) -> Raises[SkyCoord[f64], ValueError]:
     """`body` seen at `time`, from `place` at `when`, `time` with the Earth's orientation, or
     from the Earth's centre for none."""
     name = _body_name(body)
@@ -79,7 +81,7 @@ def _seen(body: str, time: Time, when: Instant, place: Site | None) -> Raises[Sk
         raise ValueError(error.message)
 
 
-def get_body(body: str, time: Time) -> Raises[SkyCoord, ValueError]:
+def get_body(body: str, time: Time) -> Raises[SkyCoord[f64], ValueError]:
     """Where `body` is seen from the Earth's centre at `time`, AstroPy's `get_body(body, time)`
     with the built-in ephemeris: a `SkyCoord` in the GCRS at `time` with the distance in au.
     `body` is `"sun"`, `"moon"`, `"earth"` or a planet by AstroPy's name, in any case.
@@ -92,7 +94,7 @@ def get_body(body: str, time: Time) -> Raises[SkyCoord, ValueError]:
 
 def get_body(
     body: str, time: Time, location: EarthLocation,
-) -> Raises[SkyCoord, OSError | ValueError | IERSRangeError]:
+) -> Raises[SkyCoord[f64], OSError | ValueError | IERSRangeError]:
     """Where `body` is seen from `location` at `time`, AstroPy's `get_body(body, time,
     location)`: the GCRS frame carries the place's GCRS position and velocity, and the Moon
     moves by up to a degree from where the Earth's centre sees it. Reads the default Earth
@@ -107,7 +109,7 @@ def get_body(
 
 def get_body(
     body: str, time: Time, location: EarthLocation, table: IERS_A,
-) -> Raises[SkyCoord, ValueError | IERSRangeError]:
+) -> Raises[SkyCoord[f64], ValueError | IERSRangeError]:
     """`get_body(body, time, location)` with UT1 − UTC and polar motion from `table`."""
     when = instant_of(time, table)
     try:
@@ -117,7 +119,7 @@ def get_body(
         raise ValueError(error.message)
 
 
-def get_sun(time: Time) -> SkyCoord:
+def get_sun(time: Time) -> SkyCoord[f64]:
     """Where the Sun is seen from the Earth's centre at `time`, AstroPy's `get_sun`: the
     Earth's heliocentric position from ERFA's `epv00`, turned around and shifted by the
     aberration of the Earth's barycentric velocity, with no light travel time or deflection.
@@ -135,7 +137,7 @@ def get_sun(time: Time) -> SkyCoord:
     sun = Vec3(-distance * proper[0], -distance * proper[1], -distance * proper[2])
     lon, lat, length = p2s(sun)
     frame = gcrs_frame(time)
-    out: SkyCoord | None = None
+    out: SkyCoord[f64] | None = None
     try:
         out = _gcrs_coordinate(wrap_longitude(lon), lat, length, frame, OBSTIME, PV.zeros())
     except ValueError as error:
