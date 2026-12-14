@@ -23,6 +23,7 @@ class Kind(Enum):
     FILL = 4  # filled polygons through the points, NaN between them, from `fill_between`
     CONTOUR = 5  # the lines of one contour level, NaN between them, from `contour`
     FILLED = 6  # the polygons of one band between two levels, from `contourf`
+    PATCH = 7  # the edge of a patch: closed loops through the points, NaN between them
 
 
 class Artist(Struct):

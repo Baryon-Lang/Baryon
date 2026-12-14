@@ -96,6 +96,7 @@ mod managers;
 mod math;
 mod members;
 mod methods;
+mod moved_fields;
 mod moves;
 mod netcdf;
 mod netcdf_writing;

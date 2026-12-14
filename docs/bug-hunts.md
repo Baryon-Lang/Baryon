@@ -17,6 +17,13 @@ merge with a weekly full hunt (roadmap 0.11.5).
    reproduces it, and it is reported in one open issue, "Nightly fuzzing found failures"
    (roadmap 1.18.3). [Fuzzing](../crates/driver/tests/fuzz/README.md) lists the generators and
    says how to run them.
+
+   A second nightly job looks for data races: two threads touching the same memory, one of them
+   writing, with nothing ordering them. The checker's rules for `prange` are meant to make a
+   race impossible, and this job finds where they fall short (roadmap 1.18.5). It runs the build
+   tests of parallel code with every program under Valgrind's Helgrind, and reports a race in
+   one open issue, "Nightly race check found races". See
+   [The nightly race check](#the-nightly-race-check).
 2. **A full hunt every week.** Every Saturday, the three hunts of rule 3 run against `main`
    as it stands. They aim at the seams the week's merges opened: where new code meets the
    features already there, such as generics, unions and optionals, `__del__`, `InOut` and
@@ -63,3 +70,41 @@ The fix threads take the issues from there. Each fix adds a test that fails with
 
 A generator that found a bug is worth keeping: once the fix merges, it joins the nightly job,
 where it shows the bug stays fixed and keeps looking for its neighbours.
+
+## The nightly race check
+
+`.github/workflows/races.yml` runs every night against `main`. It builds the runtime with its
+`race-check` feature and runs the build tests of parallel code (`prange` loops, accumulators,
+the examples and the AstroBaryon `_many` functions) with `BARYON_RACE_CHECK` set to a
+directory. The test harness then starts each program under Helgrind and writes one report per
+program there; a report with any error fails the job, and so does a run that wrote no report,
+since a check of nothing must not pass.
+
+Two things make Helgrind's reports trustworthy:
+
+- **The runtime's `race-check` feature.** The thread pool hands each loop's work between
+  threads through locks, and an accumulator hands each chunk's copy on through an atomic
+  counter. The standard library's locks on Linux wait on the kernel directly, and Helgrind sees
+  neither them nor the counter, so it would report every hand-off as a race: millions of
+  reports for a correct program. With the feature, the pool and the runtime's other locks, such
+  as the registry of open files, use POSIX thread locks
+  (`crates/runtime/src/parallel/pthread.rs`), each accumulator hand-off takes one, and Helgrind
+  follows them all. Ordinary builds never use it.
+- **Fair scheduling.** Valgrind runs one thread at a time. Left to itself, the thread that
+  starts a loop takes every chunk before a worker wakes, no two threads touch the same memory,
+  and a race goes unseen. `--fair-sched=yes` makes the threads take turns.
+- **A short suppressions file.** `crates/driver/tests/build/helgrind.supp` hides the reports
+  that are not races in the program, each with the reason: today a wake-up glibc passes on from
+  inside `pthread_cond_wait`, and a thread cut off holding a lock when another ends the process.
+  A new entry needs the same: a reason the report is not a race.
+
+To run it on a machine with Valgrind:
+
+```text
+mkdir /tmp/races
+BARYON_RACE_CHECK=/tmp/races cargo test --package driver --test build -- parallel::
+grep -L 'ERROR SUMMARY: 0 errors' /tmp/races/*.log
+```
+
+The last command lists the reports with errors. A report names the two threads' accesses, with
+the line of the `.byn` program each comes from.

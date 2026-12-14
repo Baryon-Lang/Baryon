@@ -4,10 +4,9 @@
 //! The threaded `lennard_jones_half` adds its forces in another order than its Fortran twin, so
 //! it is checked to the kernel's tolerance instead.
 
-use super::{baryon_build, stderr};
+use super::{baryon_build, program_command, stderr};
 use std::io;
 use std::path::Path;
-use std::process::Command;
 
 /// Each kernel, its smoke-size arguments, and the checksum `gfortran -O3` prints for them.
 const KERNELS: [(&str, &[&str], f64); 8] = [
@@ -37,7 +36,7 @@ fn checksum(name: &str, arguments: &[&str]) -> io::Result<f64> {
     std::fs::copy(source.join("main.byn"), package.join("main.byn"))?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{name}: {}", stderr(&output));
-    let run = Command::new(&executable).args(arguments).output()?;
+    let run = program_command(&executable).args(arguments).output()?;
     assert!(run.status.success(), "{name}: {}", stderr(&run));
     let text = String::from_utf8_lossy(&run.stdout).into_owned();
     std::fs::remove_dir_all(&directory)?;
@@ -96,6 +95,6 @@ def main():
     let directory = super::package("ordered-sum", &[("main.byn", program)]).unwrap();
     let (output, executable) = baryon_build(&directory).unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
-    let run = Command::new(&executable).output().unwrap();
+    let run = program_command(&executable).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&run.stdout), "1.0\n");
 }

@@ -3,8 +3,7 @@
 //! fixed order, so the result is the same on every run.
 
 use super::examples::prints;
-use super::{baryon_build, package, panic_report, stderr};
-use std::process::Command;
+use super::{baryon_build, package, panic_report, program_command, stderr};
 
 /// A `prange` over 100,000 iterations writes `ys[i]` and sums into `total`, and one with a
 /// start, a step and `continue` multiplies into `product`. The float sum gives the same bits on
@@ -43,14 +42,14 @@ def main():
     let directory = package("prange", &[("main.byn", program)]).unwrap();
     let (output, program) = baryon_build(&directory).unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
-    let first = Command::new(&program).output().unwrap();
+    let first = program_command(&program).output().unwrap();
     assert_eq!(stderr(&first), "");
     assert_eq!(
         String::from_utf8_lossy(&first.stdout),
         "24.180292259726855 2.0 2e-05\n2079 1\n"
     );
     for _ in 0..5 {
-        let again = Command::new(&program).output().unwrap();
+        let again = program_command(&program).output().unwrap();
         assert_eq!(again.stdout, first.stdout);
     }
 }
@@ -91,7 +90,7 @@ def main():
     let (output, program) = baryon_build(&directory).unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
     for _ in 0..5 {
-        let ran = Command::new(&program).output().unwrap();
+        let ran = program_command(&program).output().unwrap();
         assert_eq!(stderr(&ran), "");
         assert_eq!(String::from_utf8_lossy(&ran.stdout), "50000.0 100001 2\n");
     }
@@ -138,14 +137,14 @@ def main():
     let directory = package("accumulate", &[("main.byn", program)]).unwrap();
     let (output, program) = baryon_build(&directory).unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
-    let first = Command::new(&program).output().unwrap();
+    let first = program_command(&program).output().unwrap();
     assert_eq!(stderr(&first), "");
     assert_eq!(
         String::from_utf8_lossy(&first.stdout),
         "-90000 10000 10000\n-1999.0 7.178368103610292 -0.004088934051805141 999.5\n"
     );
     for _ in 0..5 {
-        let again = Command::new(&program).output().unwrap();
+        let again = program_command(&program).output().unwrap();
         assert_eq!(again.stdout, first.stdout);
     }
 }
@@ -216,14 +215,14 @@ def main():
     let directory = package("accumulate_field", &[("main.byn", program)]).unwrap();
     let (output, program) = baryon_build(&directory).unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
-    let first = Command::new(&program).output().unwrap();
+    let first = program_command(&program).output().unwrap();
     assert_eq!(stderr(&first), "");
     assert_eq!(
         String::from_utf8_lossy(&first.stdout),
         "-1999.0 7.178368103610292 -0.004088934051805141 999.5\n"
     );
     for _ in 0..5 {
-        let again = Command::new(&program).output().unwrap();
+        let again = program_command(&program).output().unwrap();
         assert_eq!(again.stdout, first.stdout);
     }
 }
@@ -289,7 +288,7 @@ def main():
     let (output, executable) = baryon_build(&directory).unwrap();
     assert!(output.status.success(), "{output:?}");
     for _ in 0..3 {
-        let run = Command::new(&executable)
+        let run = program_command(&executable)
             .current_dir(&directory)
             .output()
             .unwrap();
@@ -410,7 +409,7 @@ def main():
     let directory = package("prange_callables", &[("main.byn", program)]).unwrap();
     let (output, program) = baryon_build(&directory).unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&program).output().unwrap();
+    let ran = program_command(&program).output().unwrap();
     assert_eq!(stderr(&ran), "");
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),

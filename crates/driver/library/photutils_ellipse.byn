@@ -1,0 +1,404 @@
+"""The exact overlap of an ellipse with a pixel, Photutils' `photutils.geometry` (roadmap 4.7.4):
+each pixel is mapped into the frame where the ellipse is the unit circle, split into two
+triangles, and each triangle's overlap with the unit circle is found from the points where its
+sides cross the circle.
+
+Internal to the standard library: `photutils.aperture` calls it through the photometry driver.
+
+Ported line for line from Photutils 3.1.1's `geometry/core.pyx` (the unit-circle triangle
+overlap), `ellipse_overlap.pyx` and `ellipse_overlap.pxd`, which are C compiled with no fused
+multiply-add, so every fraction is Photutils' to the last bit. Photutils is copyright (c)
+2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, nan, pi, sqrt
+
+from photutils_geometry import area_triangle
+
+NONE: Final = 2.0  # a coordinate no point on the unit circle has: "no intersection"
+
+
+def area_arc_unit(x1: f64, y1: f64, x2: f64, y2: f64) -> f64:
+    """The area between the chord from (`x1`, `y1`) to (`x2`, `y2`), both on the unit circle,
+    and the shorter arc between them."""
+    chord = abs(x1 * y2 - y1 * x2)
+    return 0.5 * (atan2(chord, x1 * x2 + y1 * y2) - chord)
+
+
+def in_triangle(x: f64, y: f64, x1: f64, y1: f64, x2: f64, y2: f64, x3: f64, y3: f64) -> bool:
+    """Whether (`x`, `y`) is inside the triangle, by counting the sides a ray from it crosses."""
+    crossings = 0
+    if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+        crossings += 1
+    if (y2 > y) != (y3 > y) and x < (x3 - x2) * (y - y2) / (y3 - y2) + x2:
+        crossings += 1
+    if (y3 > y) != (y1 > y) and x < (x1 - x3) * (y - y3) / (y1 - y3) + x3:
+        crossings += 1
+    return crossings % 2 == 1
+
+
+def circle_line(x1: f64, y1: f64, x2: f64, y2: f64) -> tuple[f64, f64, f64, f64]:
+    """Where the line through the two points crosses the unit circle, `(x, y, x, y)`; each
+    coordinate `NONE` when it misses or the points coincide."""
+    tolerance = 1.0e-10
+    dx = x2 - x1
+    dy = y2 - y1
+    if abs(dx) < tolerance and abs(dy) < tolerance:
+        return (NONE, NONE, NONE, NONE)
+    if abs(dx) > abs(dy):
+        a = dy / dx
+        b = y1 - a * x1
+        delta = 1.0 + a * a - b * b
+        if delta > 0.0:
+            delta = sqrt(delta)
+            p1x = (-a * b - delta) / (1.0 + a * a)
+            p2x = (-a * b + delta) / (1.0 + a * a)
+            return (p1x, a * p1x + b, p2x, a * p2x + b)
+        return (NONE, NONE, NONE, NONE)
+    a = dx / dy
+    b = x1 - a * y1
+    delta = 1.0 + a * a - b * b
+    if delta > 0.0:
+        delta = sqrt(delta)
+        p1y = (-a * b - delta) / (1.0 + a * a)
+        p2y = (-a * b + delta) / (1.0 + a * a)
+        return (a * p1y + b, p1y, a * p2y + b, p2y)
+    return (NONE, NONE, NONE, NONE)
+
+
+def circle_segment_single2(x1: f64, y1: f64, x2: f64, y2: f64) -> tuple[f64, f64]:
+    """Of the line's two crossings of the unit circle, the one nearer (`x2`, `y2`)."""
+    p1x, p1y, p2x, p2y = circle_line(x1, y1, x2, y2)
+    dx1 = abs(p1x - x2)
+    dy1 = abs(p1y - y2)
+    dx2 = abs(p2x - x2)
+    dy2 = abs(p2y - y2)
+    if dx1 > dy1:
+        if dx1 > dx2:
+            return (p2x, p2y)
+        return (p1x, p1y)
+    if dy1 > dy2:
+        return (p2x, p2y)
+    return (p1x, p1y)
+
+
+def _off_segment(px: f64, py: f64, x1: f64, y1: f64, x2: f64, y2: f64) -> bool:
+    """Whether the point lies outside the box the segment spans."""
+    return (
+        (px > x1 and px > x2) or (px < x1 and px < x2) or (py > y1 and py > y2)
+        or (py < y1 and py < y2)
+    )
+
+
+def circle_segment(x1: f64, y1: f64, x2: f64, y2: f64) -> tuple[f64, f64, f64, f64]:
+    """Where the segment between the two points crosses the unit circle, `(x, y, x, y)`, a
+    crossing off the segment set to `NONE`, and a lone crossing put second."""
+    p1x, p1y, p2x, p2y = circle_line(x1, y1, x2, y2)
+    if _off_segment(p1x, p1y, x1, y1, x2, y2):
+        p1x = NONE
+        p1y = NONE
+    if _off_segment(p2x, p2y, x1, y1, x2, y2):
+        p2x = NONE
+        p2y = NONE
+    if p1x > 1.0 and p2x < 2.0:
+        return (p1x, p1y, p2x, p2y)
+    return (p2x, p2y, p1x, p1y)
+
+
+def chord_end(x1: f64, y1: f64, x2: f64, y2: f64) -> tuple[f64, f64]:
+    """Where the line from (`x1`, `y1`), on the unit circle, toward (`x2`, `y2`) leaves the
+    circle again: the point itself when the line heads outward."""
+    dx = x2 - x1
+    dy = y2 - y1
+    t = -2.0 * (x1 * dx + y1 * dy)
+    if t > 0.0:
+        t /= dx * dx + dy * dy
+        return (x1 + t * dx, y1 + t * dy)
+    return (x1, y1)
+
+
+def overlap_area_vertex_on_unit_circle(
+    x1: f64, y1: f64, x2: f64, y2: f64, x3: f64, y3: f64,
+) -> f64:
+    """The triangle's overlap with the unit circle when its first corner is on the circle and
+    the other two are outside."""
+    dx2 = x2 - x1
+    dy2 = y2 - y1
+    dx3 = x3 - x1
+    dy3 = y3 - y1
+    n2 = -(x1 * dx2 + y1 * dy2)
+    n3 = -(x1 * dx3 + y1 * dy3)
+    if n2 <= 0.0 and n3 <= 0.0:
+        return 0.0
+    c2 = x1 * dy2 - y1 * dx2
+    c3 = x1 * dy3 - y1 * dx3
+    cross = dx3 * dy2 - dy3 * dx2
+    f2 = pi
+    if n2 > 0.0:
+        f2 = atan2(n2, c2) - n2 * c2 / (dx2 * dx2 + dy2 * dy2)
+    elif cross < 0.0:
+        f2 = 0.0
+    f3 = pi
+    if n3 > 0.0:
+        f3 = atan2(n3, c3) - n3 * c3 / (dx3 * dx3 + dy3 * dy3)
+    elif cross > 0.0:
+        f3 = 0.0
+    area = abs(f2 - f3)
+    p1x, p1y, p2x, p2y = circle_segment(x2, y2, x3, y3)
+    if p1x <= 1.0:
+        cap = area_arc_unit(p1x, p1y, p2x, p2y)
+        side0 = (y3 - y2) * x2 - (x3 - x2) * y2
+        side1 = (x3 - x2) * (y1 - y2) - (y3 - y2) * (x1 - x2)
+        if (side0 > 0.0) != (side1 > 0.0):
+            cap = pi - cap
+        area -= cap
+    return area
+
+
+def overlap_area_triangle_unit_circle(
+    xa: f64, ya: f64, xb: f64, yb: f64, xc: f64, yc: f64,
+) -> f64:
+    """The area of the triangle inside the unit circle. The corners are first sorted by their
+    distance from the centre, then the case is chosen by how many lie inside the circle."""
+    da = xa * xa + ya * ya
+    db = xb * xb + yb * yb
+    dc = xc * xc + yc * yc
+    x1 = xa
+    y1 = ya
+    d1 = da
+    x2 = xb
+    y2 = yb
+    d2 = db
+    x3 = xc
+    y3 = yc
+    d3 = dc
+    if da < db:
+        if db < dc:
+            pass
+        elif da < dc:
+            x2, y2, d2, x3, y3, d3 = xc, yc, dc, xb, yb, db
+        else:
+            x1, y1, d1, x2, y2, d2, x3, y3, d3 = xc, yc, dc, xa, ya, da, xb, yb, db
+    elif da < dc:
+        x1, y1, d1, x2, y2, d2 = xb, yb, db, xa, ya, da
+    elif db < dc:
+        x1, y1, d1, x2, y2, d2, x3, y3, d3 = xb, yb, db, xc, yc, dc, xa, ya, da
+    else:
+        x1, y1, d1, x3, y3, d3 = xc, yc, dc, xa, ya, da
+    if d1 > d2 or d2 > d3 or d1 > d3:
+        return nan
+    in1 = d1 < 1.0
+    in2 = d2 < 1.0
+    in3 = d3 < 1.0
+    on1 = abs(d1 - 1.0) < 1.0e-10
+    on2 = abs(d2 - 1.0) < 1.0e-10
+    on3 = abs(d3 - 1.0) < 1.0e-10
+    if on3 or in3:
+        return area_triangle(x1, y1, x2, y2, x3, y3)
+    if in2 or on2:
+        return _two_inside(x1, y1, x2, y2, x3, y3, on1, on2)
+    if on1:
+        return overlap_area_vertex_on_unit_circle(x1, y1, x2, y2, x3, y3)
+    if in1:
+        return _one_inside(x1, y1, x2, y2, x3, y3)
+    return _none_inside(x1, y1, x2, y2, x3, y3)
+
+
+def _two_inside(
+    x1: f64, y1: f64, x2: f64, y2: f64, x3: f64, y3: f64, on1: bool, on2: bool,
+) -> f64:
+    """The overlap when the two nearer corners are inside or on the circle."""
+    p1x, p1y = _exit(x1, y1, x3, y3, on1)
+    p2x, p2y = _exit(x2, y2, x3, y3, on2)
+    return (
+        area_triangle(x1, y1, x2, y2, p1x, p1y) + area_triangle(x2, y2, p1x, p1y, p2x, p2y)
+        + area_arc_unit(p1x, p1y, p2x, p2y)
+    )
+
+
+def _exit(x1: f64, y1: f64, x2: f64, y2: f64, on: bool) -> tuple[f64, f64]:
+    """Where the side from the inner corner (`x1`, `y1`) toward the outer one leaves the
+    circle: by `chord_end` when the corner is on the circle."""
+    if on:
+        return chord_end(x1, y1, x2, y2)
+    return circle_segment_single2(x1, y1, x2, y2)
+
+
+def _one_inside(x1: f64, y1: f64, x2: f64, y2: f64, x3: f64, y3: f64) -> f64:
+    """The overlap when only the nearest corner is inside the circle."""
+    p1x, p1y, p2x, p2y = circle_segment(x2, y2, x3, y3)
+    p3x, p3y = circle_segment_single2(x1, y1, x2, y2)
+    p4x, p4y = circle_segment_single2(x1, y1, x3, y3)
+    if p1x > 1.0:
+        cond1 = (0.0 - p3y) * (p4x - p3x) > (p4y - p3y) * (0.0 - p3x)
+        cond2 = (y1 - p3y) * (p4x - p3x) > (p4y - p3y) * (x1 - p3x)
+        if cond1 != cond2:
+            return area_triangle(x1, y1, p3x, p3y, p4x, p4y) + (
+                pi - area_arc_unit(p3x, p3y, p4x, p4y)
+            )
+        return area_triangle(x1, y1, p3x, p3y, p4x, p4y) + area_arc_unit(p3x, p3y, p4x, p4y)
+    near2 = (p2x - x2) * (p2x - x2) + (p2y - y2) * (p2y - y2)
+    near1 = (p1x - x2) * (p1x - x2) + (p1y - y2) * (p1y - y2)
+    if near2 < near1:
+        p1x, p1y, p2x, p2y = p2x, p2y, p1x, p1y
+    return (
+        area_triangle(x1, y1, p3x, p3y, p1x, p1y) + area_triangle(x1, y1, p1x, p1y, p2x, p2y)
+        + area_triangle(x1, y1, p2x, p2y, p4x, p4y) + area_arc_unit(p1x, p1y, p3x, p3y)
+        + area_arc_unit(p2x, p2y, p4x, p4y)
+    )
+
+
+def _none_inside(x1: f64, y1: f64, x2: f64, y2: f64, x3: f64, y3: f64) -> f64:
+    """The overlap when every corner is outside the circle: split at a side the circle cuts,
+    or all or nothing."""
+    p1x, p1y, p2x, p2y = circle_segment(x1, y1, x2, y2)
+    p3x, p3y, p4x, p4y = circle_segment(x2, y2, x3, y3)
+    p5x, p5y, p6x, p6y = circle_segment(x3, y3, x1, y1)
+    if p1x <= 1.0:
+        xp = 0.5 * (p1x + p2x)
+        yp = 0.5 * (p1y + p2y)
+        return overlap_area_triangle_unit_circle(
+            x1, y1, x3, y3, xp, yp,
+        ) + overlap_area_triangle_unit_circle(x2, y2, x3, y3, xp, yp)
+    if p3x <= 1.0:
+        xp = 0.5 * (p3x + p4x)
+        yp = 0.5 * (p3y + p4y)
+        return overlap_area_triangle_unit_circle(
+            x3, y3, x1, y1, xp, yp,
+        ) + overlap_area_triangle_unit_circle(x2, y2, x1, y1, xp, yp)
+    if p5x <= 1.0:
+        xp = 0.5 * (p5x + p6x)
+        yp = 0.5 * (p5y + p6y)
+        return overlap_area_triangle_unit_circle(
+            x1, y1, x2, y2, xp, yp,
+        ) + overlap_area_triangle_unit_circle(x3, y3, x2, y2, xp, yp)
+    if in_triangle(0.0, 0.0, x1, y1, x2, y2, x3, y3):
+        return pi
+    return 0.0
+
+
+def ellipse_overlap_exact(
+    xmin: f64, ymin: f64, xmax: f64, ymax: f64, rx: f64, ry: f64, cos_theta: f64,
+    sin_theta: f64,
+) -> f64:
+    """The area of the pixel inside the ellipse of semi-axes `rx` and `ry` turned by the angle
+    whose cosine and sine are given: the pixel's corners taken into the ellipse's unit-circle
+    frame, two triangles' overlaps, scaled back."""
+    cos_m = cos_theta
+    sin_m = -sin_theta
+    scale = rx * ry
+    x1 = (xmin * cos_m - ymin * sin_m) / rx
+    y1 = (xmin * sin_m + ymin * cos_m) / ry
+    x2 = (xmax * cos_m - ymin * sin_m) / rx
+    y2 = (xmax * sin_m + ymin * cos_m) / ry
+    x3 = (xmax * cos_m - ymax * sin_m) / rx
+    y3 = (xmax * sin_m + ymax * cos_m) / ry
+    x4 = (xmin * cos_m - ymax * sin_m) / rx
+    y4 = (xmin * sin_m + ymax * cos_m) / ry
+    return (
+        overlap_area_triangle_unit_circle(x1, y1, x2, y2, x3, y3)
+        + overlap_area_triangle_unit_circle(x1, y1, x4, y4, x3, y3)
+    ) * scale
+
+
+def ellipse_overlap_subpixel(
+    x0: f64, y0: f64, x1: f64, y1: f64, rx: f64, ry: f64, cos_theta: f64, sin_theta: f64,
+    subpixels: int,
+) -> f64:
+    """The share of `subpixels` by `subpixels` points spread over the pixel inside the
+    ellipse."""
+    dx = (x1 - x0) / float(subpixels)
+    dy = (y1 - y0) / float(subpixels)
+    inv_rx_sq = 1.0 / (rx * rx)
+    inv_ry_sq = 1.0 / (ry * ry)
+    count = 0.0
+    x = x0 - 0.5 * dx
+    for _i in range(subpixels):
+        x += dx
+        y = y0 - 0.5 * dy
+        for _j in range(subpixels):
+            y += dy
+            x_tr = y * sin_theta + x * cos_theta
+            y_tr = y * cos_theta - x * sin_theta
+            if x_tr * x_tr * inv_rx_sq + y_tr * y_tr * inv_ry_sq < 1.0:
+                count += 1.0
+    return count / float(subpixels * subpixels)
+
+
+def ellipse_frac(
+    pxmin: f64, pymin: f64, dx: f64, dy: f64, norm: f64, rx: f64, ry: f64, cos_theta: f64,
+    sin_theta: f64, use_exact: bool, subpixels: int,
+) -> f64:
+    """The fraction of the pixel inside the ellipse, as Photutils' `_ellipse_frac_core`: the
+    ellipse's quadratic form at the pixel's centre decides a pixel wholly inside (1) or
+    outside (0) without any geometry; the rest are computed exactly or by sampling. The caller
+    checks the bounding box. `norm` is one over the pixel's area."""
+    pxmax = pxmin + dx
+    pymax = pymin + dy
+    pxcen = pxmin + 0.5 * dx
+    pycen = pymin + 0.5 * dy
+    inv_rx2 = 1.0 / (rx * rx)
+    inv_ry2 = 1.0 / (ry * ry)
+    cxx = cos_theta * cos_theta * inv_rx2 + sin_theta * sin_theta * inv_ry2
+    cyy = sin_theta * sin_theta * inv_rx2 + cos_theta * cos_theta * inv_ry2
+    cxy = 2.0 * cos_theta * sin_theta * (inv_rx2 - inv_ry2)
+    margin = 0.5 * sqrt(dx * dx + dy * dy) / min(rx, ry)
+    f_in = 1.0 - margin
+    if f_in > 0.0:
+        f_in = f_in * f_in
+    else:
+        f_in = -1.0
+    f_out = (1.0 + margin) * (1.0 + margin)
+    rpix2 = cxx * pxcen * pxcen + cyy * pycen * pycen + cxy * pxcen * pycen
+    if rpix2 >= f_out:
+        return 0.0
+    if rpix2 <= f_in:
+        return 1.0
+    if use_exact:
+        return ellipse_overlap_exact(
+            pxmin, pymin, pxmax, pymax, rx, ry, cos_theta, sin_theta,
+        ) * norm
+    return ellipse_overlap_subpixel(
+        pxmin, pymin, pxmax, pymax, rx, ry, cos_theta, sin_theta, subpixels,
+    )
+
+
+def _near(pxmin: f64, pymin: f64, dx: f64, dy: f64, r: f64) -> bool:
+    """Whether the pixel meets the square of half-width `r` plus half a pixel about the
+    origin, the bounding box of every ellipse whose larger semi-axis is `r`."""
+    return (
+        pxmin + dx > -r - 0.5 * dx and pxmin < r + 0.5 * dx and pymin + dy > -r - 0.5 * dy
+        and pymin < r + 0.5 * dy
+    )
+
+
+def ellipse_pixel_frac(
+    pxmin: f64, pymin: f64, dx: f64, dy: f64, norm: f64, rx: f64, ry: f64, cos_theta: f64,
+    sin_theta: f64, use_exact: bool, subpixels: int,
+) -> f64:
+    """The fraction of the pixel inside the ellipse about the origin, as Photutils'
+    `_ellipse_pixel_frac`."""
+    if not _near(pxmin, pymin, dx, dy, max(rx, ry)):
+        return 0.0
+    return ellipse_frac(
+        pxmin, pymin, dx, dy, norm, rx, ry, cos_theta, sin_theta, use_exact, subpixels,
+    )
+
+
+def elliptical_annulus_pixel_frac(
+    pxmin: f64, pymin: f64, dx: f64, dy: f64, norm: f64, rx_in: f64, ry_in: f64, rx_out: f64,
+    ry_out: f64, cos_theta: f64, sin_theta: f64, use_exact: bool, subpixels: int,
+) -> f64:
+    """The fraction of the pixel between the two ellipses, as Photutils'
+    `_elliptical_annulus_pixel_frac`: the outer's fraction less the inner's, never below 0."""
+    if not _near(pxmin, pymin, dx, dy, max(rx_out, ry_out)):
+        return 0.0
+    frac = ellipse_frac(
+        pxmin, pymin, dx, dy, norm, rx_out, ry_out, cos_theta, sin_theta, use_exact, subpixels,
+    ) - ellipse_frac(
+        pxmin, pymin, dx, dy, norm, rx_in, ry_in, cos_theta, sin_theta, use_exact, subpixels,
+    )
+    if frac > 0.0:
+        return frac
+    return 0.0

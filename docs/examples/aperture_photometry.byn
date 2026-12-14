@@ -1,0 +1,49 @@
+"""Aperture photometry of Photutils' four-source test image: the flux inside a circle of
+radius 20 pixels about each source, with its error, beside the source's whole flux,
+2 pi A sigma_x sigma_y. The round sources fit inside the circle; the long ones spill out of it.
+
+Run it with `baryon run`. It prints:
+
+    aperture area 1256.637 pixels
+    source 1 at (160, 70): 10028.785 +- 175.680, whole 12415.574
+    source 2 at (25, 40): 5607.155 +- 175.680, whole 5607.743
+    source 3 at (150, 25): 8482.300 +- 175.680, whole 8482.300
+    source 4 at (90, 60): 49357.192 +- 175.680, whole 50232.182
+"""
+
+from math import pi
+
+from photutils.aperture import CircularAperture, aperture_photometry
+from photutils.datasets import make_4gaussians_image
+
+
+def main() -> Raises[None, ValueError]:
+    image = make_4gaussians_image(noise=False) - 5.0
+    error: Array[f64, 2] = Array.zeros((100, 200)) + 5.0
+    # Each source: amplitude, x, y, sigma_x, sigma_y, as Photutils makes them.
+    rows = [
+        (50.0, 160.0, 70.0, 15.2, 2.6),
+        (70.0, 25.0, 40.0, 5.1, 2.5),
+        (150.0, 150.0, 25.0, 3.0, 3.0),
+        (210.0, 90.0, 60.0, 8.1, 4.7),
+    ]
+    positions: Array[f64, 2] = Array.zeros((4, 2))
+    whole: Array[f64, 1] = Array.zeros(4)
+    for k in range(4):
+        amplitude, x, y, sigma_x, sigma_y = rows[k]
+        whole[k] = 2.0 * pi * amplitude * sigma_x * sigma_y
+        positions[k, 0] = x
+        positions[k, 1] = y
+    aperture = CircularAperture(positions, 20.0)
+    table = aperture_photometry(image, aperture, error=error)
+    print(f"aperture area {aperture.area:.3f} pixels")
+    sums = table.aperture_sum.copy()
+    errors = table.aperture_sum_err
+    if errors is not None:
+        for k in range(4):
+            x = positions[k, 0]
+            y = positions[k, 1]
+            print(
+                f"source {k + 1} at ({x:.0f}, {y:.0f}): {sums[k]:.3f} +- {errors[k]:.3f}, "
+                + f"whole {whole[k]:.3f}"
+            )

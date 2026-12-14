@@ -2,9 +2,8 @@
 //! an example that builds today keeps building. Roadmap item 1.9.12 adds each example here as
 //! lowering learns what it needs; `docs/reference/status.md` lists the ones still missing.
 
-use super::{baryon_build, package, panic_report, stderr};
+use super::{baryon_build, package, panic_report, program_command, stderr};
 use std::io;
-use std::process::Command;
 
 /// Builds the program `text` as the `main.byn` of the package `name`, runs it, and checks that
 /// it prints `expected`, nothing else, and exits with status 0.
@@ -16,7 +15,7 @@ pub(super) fn prints(name: &str, text: &str, expected: &str) -> io::Result<()> {
     let directory = package(name, &[("main.byn", text)])?;
     let (output, program) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&program).output()?;
+    let ran = program_command(&program).output()?;
     assert_eq!(stderr(&ran), "");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
     assert_eq!(ran.status.code(), Some(0));
@@ -355,7 +354,7 @@ fn a_negative_philox_seed_panics() {
     .unwrap();
     let (output, program) = baryon_build(&directory).unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&program).output().unwrap();
+    let ran = program_command(&program).output().unwrap();
     assert_eq!(ran.status.code(), Some(101));
     assert_eq!(
         panic_report(&ran),
@@ -470,7 +469,7 @@ fn observing_list_builds_and_runs() -> io::Result<()> {
     )?;
     let (output, program) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&program).current_dir(&directory).output()?;
+    let ran = program_command(&program).current_dir(&directory).output()?;
     assert_eq!(stderr(&ran), "");
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),

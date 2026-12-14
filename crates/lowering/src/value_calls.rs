@@ -20,16 +20,7 @@ impl<'db> Builder<'db> {
         let Some(function) = self.tree.child(node, Role::Function) else {
             return self.unsupported(node, "this call");
         };
-        let callable = match self.ty(function).kind(self.db) {
-            TypeKind::Function { callable, .. } => *callable,
-            _ => self.ty(function),
-        };
-        let (parameters, modes): (Vec<Type<'db>>, Vec<Mode>) = match callable.kind(self.db) {
-            TypeKind::Callable {
-                parameters, modes, ..
-            } => (parameters.clone(), modes.clone()),
-            _ => (Vec::new(), Vec::new()),
-        };
+        let (parameters, modes) = self.callable_parts(function);
         let callee = self.operand(function);
         let mut passed = Vec::with_capacity(arguments.len());
         let mut changed = Vec::new();
@@ -186,4 +177,56 @@ pub(crate) struct Owned<'db> {
     to: Type<'db>,
     /// For a conditional of plain branches, its condition, computed where it stands.
     decided: Option<Operand<'db>>,
+}
+
+impl<'db> Builder<'db> {
+    /// The parameter types and modes of the `Callable` value `function` holds, or of the one a
+    /// function's type carries; empty for any other value.
+    fn callable_parts(&self, function: NodeId) -> (Vec<Type<'db>>, Vec<Mode>) {
+        let callable = match self.ty(function).kind(self.db) {
+            TypeKind::Function { callable, .. } => *callable,
+            _ => self.ty(function),
+        };
+        match callable.kind(self.db) {
+            TypeKind::Callable {
+                parameters, modes, ..
+            } => (parameters.clone(), modes.clone()),
+            _ => (Vec::new(), Vec::new()),
+        }
+    }
+
+    /// How the call `node`, whose callee the checker recorded as `callee`, takes each argument,
+    /// in order: what a parallel loop reads to find the variables the call changes. A
+    /// `Callable` value's `InOut` parameter changes its argument as a function's does (roadmap
+    /// 1.9.990); before, `f(xs[i])` passed `xs` to the loop's body read-only, and the writes
+    /// were lost. `None` for a callee whose arguments are not modes the loop reads.
+    pub(crate) fn call_modes(
+        &self,
+        callee: &types::Callee<'db>,
+        node: NodeId,
+    ) -> Option<Vec<Mode>> {
+        match *callee {
+            types::Callee::Function(item) | types::Callee::Method(item) => {
+                let types::Declaration::Function(signature) =
+                    &self.db.declaration(item).declaration
+                else {
+                    return None;
+                };
+                Some(
+                    signature
+                        .parameters
+                        .iter()
+                        .map(|parameter| parameter.mode)
+                        .collect(),
+                )
+            }
+            types::Callee::Value => Some(
+                self.tree
+                    .child(node, Role::Function)
+                    .map(|function| self.callable_parts(function).1)
+                    .unwrap_or_default(),
+            ),
+            _ => None,
+        }
+    }
 }

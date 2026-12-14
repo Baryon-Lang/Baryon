@@ -10,9 +10,8 @@
 //! 2026-12-13).
 
 use super::sky_coord::close;
-use super::{baryon_build, package, stderr};
+use super::{baryon_build, package, program_command, stderr};
 use std::io;
-use std::process::Command;
 
 #[test]
 fn altaz_coordinates_match_astropy() -> io::Result<()> {
@@ -20,7 +19,9 @@ fn altaz_coordinates_match_astropy() -> io::Result<()> {
     let directory = package("sky-altaz", &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    let ran = program_command(&executable)
+        .current_dir(&directory)
+        .output()?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout);
     let expected = include_str!("../fixtures/sky_altaz/expected.txt");

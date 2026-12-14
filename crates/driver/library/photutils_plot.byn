@@ -1,0 +1,96 @@
+"""Photutils-Baryon's `aperture.plot` (roadmap 4.7.4): each aperture's outline drawn on a
+`byplot` axes as a patch, as Photutils 3.1.1's `_to_patch` and `plot` draw it with matplotlib.
+A ring or a frame is one patch of two loops, the inner one drawn the other way round, so a
+filled ring has a hole, as Photutils' `PathPatch` has.
+
+Internal to the standard library: the aperture classes of `photutils.aperture` call it.
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from byplot import Axes
+from math import cos, nan, pi, sin
+from patches import SEGMENTS, outline_patch
+from photutils_photometry import (
+    CIRCLE, CIRCULAR_ANNULUS, ELLIPSE, ELLIPTICAL_ANNULUS, POLYGON, RECTANGLE, Shape,
+)
+from photutils_rectangle import BLOCK, CORNER_X, CORNER_Y
+
+
+def plot_shapes(
+    ax: InOut[Axes], positions: Array[f64, 2], shape: Shape, origin: tuple[f64, f64],
+    color: str, lw: f64, fill: bool,
+) -> None:
+    """Draws `shape` about each row `(x, y)` of `positions`, less `origin`, on `ax`: unfilled
+    with a black edge `lw` points wide unless `color` or `fill` say otherwise, as Photutils'
+    `plot` with matplotlib's defaults. Panics on a color that is not a color."""
+    origin_x, origin_y = origin
+    for k in range(positions.shape[0]):
+        cx = positions[k, 0] - origin_x
+        cy = positions[k, 1] - origin_y
+        xs: list[f64] = []
+        ys: list[f64] = []
+        _outline(xs, ys, shape, cx, cy)
+        ax.add_patch(outline_patch(Array(xs), Array(ys), fill, color, "", "", lw, 1.0))
+
+
+def _outline(xs: InOut[list[f64]], ys: InOut[list[f64]], shape: Shape, cx: f64, cy: f64):
+    """Appends the outline of `shape` about (`cx`, `cy`): one closed loop, or for a ring or a
+    frame the outer loop, a NaN point and the inner loop the other way round."""
+    p = shape.params.copy()
+    code = shape.code
+    if code == CIRCLE:
+        _ellipse_loop(xs, ys, cx, cy, p[0], p[0], 1.0, 0.0, False)
+    elif code == CIRCULAR_ANNULUS:
+        _ellipse_loop(xs, ys, cx, cy, p[1], p[1], 1.0, 0.0, False)
+        _ellipse_loop(xs, ys, cx, cy, p[0], p[0], 1.0, 0.0, True)
+    elif code == ELLIPSE:
+        _ellipse_loop(xs, ys, cx, cy, p[0], p[1], p[2], p[3], False)
+    elif code == ELLIPTICAL_ANNULUS:
+        _ellipse_loop(xs, ys, cx, cy, p[2], p[3], p[4], p[5], False)
+        _ellipse_loop(xs, ys, cx, cy, p[0], p[1], p[4], p[5], True)
+    elif code == RECTANGLE:
+        _corner_loop(xs, ys, cx, cy, p, 2 + CORNER_X, 2 + CORNER_Y, 4, False)
+    elif code == POLYGON:
+        count = int(p[0])
+        _corner_loop(xs, ys, cx, cy, p, 1, 1 + count, count, False)
+    else:
+        _corner_loop(xs, ys, cx, cy, p, 2 + CORNER_X, 2 + CORNER_Y, 4, False)
+        at = 2 + BLOCK
+        _corner_loop(xs, ys, cx, cy, p, at + CORNER_X, at + CORNER_Y, 4, True)
+
+
+def _ellipse_loop(
+    xs: InOut[list[f64]], ys: InOut[list[f64]], cx: f64, cy: f64, a: f64, b: f64,
+    cos_theta: f64, sin_theta: f64, backwards: bool,
+):
+    """Appends the closed loop of the ellipse of semi-axes `a` and `b` turned by the angle
+    whose cosine and sine are given, about (`cx`, `cy`), in `SEGMENTS` sides, counterclockwise
+    or `backwards`, then a NaN point."""
+    for k in range(SEGMENTS + 1):
+        step = k % SEGMENTS
+        if backwards:
+            step = (SEGMENTS - k) % SEGMENTS
+        along = 2.0 * pi * float(step) / float(SEGMENTS)
+        across = a * cos(along)
+        up = b * sin(along)
+        xs.append(cx + across * cos_theta - up * sin_theta)
+        ys.append(cy + across * sin_theta + up * cos_theta)
+    xs.append(nan)
+    ys.append(nan)
+
+
+def _corner_loop(
+    xs: InOut[list[f64]], ys: InOut[list[f64]], cx: f64, cy: f64, p: Array[f64, 1], x_at: int,
+    y_at: int, count: int, backwards: bool,
+):
+    """Appends the closed loop through the `count` corners whose offsets from (`cx`, `cy`) are
+    `p[x_at:]` and `p[y_at:]`, in their order or `backwards`, then a NaN point."""
+    for k in range(count + 1):
+        corner = k % count
+        if backwards:
+            corner = (count - k) % count
+        xs.append(cx + p[x_at + corner])
+        ys.append(cy + p[y_at + corner])
+    xs.append(nan)
+    ys.append(nan)

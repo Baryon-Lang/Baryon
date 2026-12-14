@@ -159,6 +159,7 @@ mod overflow;
 mod owned_arguments;
 mod ownership;
 mod parallel;
+mod parallel_writes;
 mod parameter_copies;
 mod parts;
 mod paths;
@@ -168,6 +169,7 @@ mod plotting_contour;
 mod plotting_figures;
 mod plotting_images;
 mod plotting_log;
+mod plotting_patches;
 mod plotting_pdf;
 mod plotting_png;
 mod print;
@@ -265,11 +267,18 @@ const BARYON: &str = env!("CARGO_BIN_EXE_baryon");
 
 /// Builds the runtime archive next to `baryon`, where `baryon build` looks for it, once per run.
 /// `cargo test` builds the runtime only as a Rust library, not as the static library.
+///
+/// When the race check runs ([`RACE_CHECK`]), the archive is built with the runtime's
+/// `race-check` feature, whose thread pool Helgrind can follow.
 fn build_runtime() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
+        let mut arguments = vec!["build", "--quiet", "--package", "runtime"];
+        if std::env::var_os(RACE_CHECK).is_some() {
+            arguments.extend(["--features", "race-check"]);
+        }
         let built = Command::new(env!("CARGO"))
-            .args(["build", "--quiet", "--package", "runtime"])
+            .args(arguments)
             .status()
             .is_ok_and(|status| status.success());
         assert!(built, "building the runtime failed");
@@ -349,6 +358,39 @@ fn baryon_build(directory: &Path) -> io::Result<(Output, PathBuf)> {
         .arg(&program)
         .output()?;
     Ok((output, program))
+}
+
+/// The environment variable that turns on the nightly race check (roadmap 1.18.5,
+/// `docs/bug-hunts.md`): a directory, where each program that
+/// [`program_command`] starts writes Valgrind Helgrind's report. Unset, programs run on their own.
+const RACE_CHECK: &str = "BARYON_RACE_CHECK";
+
+/// A command that runs the built program at `path`: on its own, or under Helgrind when
+/// [`RACE_CHECK`] names a directory. The tests of parallel code start their programs with it.
+///
+/// Helgrind runs with fair scheduling, so every worker thread runs chunks; otherwise the thread
+/// that starts a loop can take every chunk before a worker wakes, and a race goes unseen. It
+/// reads `helgrind.supp`, which hides the reports that are not races and says why each is not.
+/// Its report goes to a file in the directory, not to standard error, so the test's own checks
+/// see the program's output unchanged; the nightly job reads the reports afterwards.
+fn program_command(path: &Path) -> Command {
+    match std::env::var_os(RACE_CHECK) {
+        Some(directory) => {
+            let mut log = std::ffi::OsString::from("--log-file=");
+            log.push(Path::new(&directory).join("helgrind-%p.log"));
+            let mut suppressions = std::ffi::OsString::from("--suppressions=");
+            suppressions
+                .push(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/build/helgrind.supp"));
+            let mut command = Command::new("valgrind");
+            command
+                .args(["--tool=helgrind", "--fair-sched=yes"])
+                .arg(suppressions)
+                .arg(log)
+                .arg(path);
+            command
+        }
+        None => Command::new(path),
+    }
 }
 
 /// The text of standard error.

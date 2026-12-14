@@ -2,9 +2,8 @@
 //! read-only and `InOut` parameters, used in whole-array arithmetic, assigned into, and stopped
 //! by the range check.
 
-use super::{baryon_build, package, panic_report, stderr};
+use super::{baryon_build, package, panic_report, program_command, stderr};
 use std::io;
-use std::process::Command;
 
 /// Builds and runs `main.byn` holding `program` as the package `name`; its standard output and
 /// its standard error before any backtrace, and whether it succeeded.
@@ -16,7 +15,7 @@ fn run(name: &str, program: &str) -> io::Result<(String, String, bool)> {
     let directory = package(name, &[("main.byn", program)])?;
     let (output, program) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let run = Command::new(&program).output()?;
+    let run = program_command(&program).output()?;
     Ok((
         String::from_utf8_lossy(&run.stdout).into_owned(),
         panic_report(&run),

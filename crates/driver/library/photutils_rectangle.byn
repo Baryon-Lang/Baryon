@@ -1,0 +1,157 @@
+"""The exact overlap of a rectangle with a pixel, Photutils' `photutils.geometry` (roadmap
+4.7.4): the rectangle, as a four-cornered polygon, is clipped to the pixel's four sides by
+`photutils_polygon`, and the area of what is left is the overlap.
+
+Internal to the standard library: `photutils.aperture` calls it through the photometry driver.
+
+Ported line for line from Photutils 3.1.1's `rectangle_overlap.pyx`,
+`rectangle_overlap.pxd` and the rectangle helpers of `aperture/_batch_overlap.pxd`, which are C
+compiled with no fused multiply-add, so every fraction is Photutils' to the last bit. Photutils
+is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from photutils_polygon import polygon_pixel_overlap
+
+# A rectangle's parameters, as `rect_block` lays them out from `at` in a shape's parameters:
+# half width, half height, the bounding box's half extents, then the four corners' x and y.
+HALF_WIDTH: Final = 0
+HALF_HEIGHT: Final = 1
+BOX_X: Final = 2
+BOX_Y: Final = 3
+CORNER_X: Final = 4
+CORNER_Y: Final = 8
+BLOCK: Final = 12
+
+
+def rect_block(
+    params: InOut[Array[f64, 1]], at: int, width: f64, height: f64, cos_theta: f64,
+    sin_theta: f64,
+):
+    """Writes the rectangle `width` by `height` turned by the angle whose cosine and sine are
+    given into `params` from `at`, as Photutils' batch driver prepares it: half sizes, the
+    bounding box `(hw |cos| + hh |sin|, hw |sin| + hh |cos|)` and the corners counterclockwise
+    from the lower left (`rect_vertices`)."""
+    half_width = 0.5 * width
+    half_height = 0.5 * height
+    params[at + HALF_WIDTH] = half_width
+    params[at + HALF_HEIGHT] = half_height
+    params[at + BOX_X] = half_width * abs(cos_theta) + half_height * abs(sin_theta)
+    params[at + BOX_Y] = half_width * abs(sin_theta) + half_height * abs(cos_theta)
+    x = at + CORNER_X
+    y = at + CORNER_Y
+    params[x] = -half_width * cos_theta - (-half_height) * sin_theta
+    params[y] = -half_width * sin_theta + (-half_height) * cos_theta
+    params[x + 1] = half_width * cos_theta - (-half_height) * sin_theta
+    params[y + 1] = half_width * sin_theta + (-half_height) * cos_theta
+    params[x + 2] = half_width * cos_theta - half_height * sin_theta
+    params[y + 2] = half_width * sin_theta + half_height * cos_theta
+    params[x + 3] = -half_width * cos_theta - half_height * sin_theta
+    params[y + 3] = -half_width * sin_theta + half_height * cos_theta
+
+
+def rectangle_extents(
+    width: f64, height: f64, cos_theta: f64, sin_theta: f64,
+) -> tuple[f64, f64]:
+    """Half the width and height of the turned rectangle's bounding box, as Photutils'
+    `_calc_rectangle_extents`, which sizes the box of pixels an aperture visits."""
+    half_width = width / 2.0
+    half_height = height / 2.0
+    x_extent1 = abs((half_width * cos_theta) - (half_height * sin_theta))
+    x_extent2 = abs((half_width * cos_theta) + (half_height * sin_theta))
+    y_extent1 = abs((half_width * sin_theta) + (half_height * cos_theta))
+    y_extent2 = abs((half_width * sin_theta) - (half_height * cos_theta))
+    return (max(x_extent1, x_extent2), max(y_extent1, y_extent2))
+
+
+def rectangle_overlap_subpixel(
+    x0: f64, y0: f64, x1: f64, y1: f64, half_width: f64, half_height: f64, cos_theta: f64,
+    sin_theta: f64, subpixels: int,
+) -> f64:
+    """The share of `subpixels` by `subpixels` points spread over the pixel inside the
+    rectangle."""
+    count = 0.0
+    dx = (x1 - x0) / float(subpixels)
+    dy = (y1 - y0) / float(subpixels)
+    x = x0 - 0.5 * dx
+    for _i in range(subpixels):
+        x += dx
+        y = y0 - 0.5 * dy
+        for _j in range(subpixels):
+            y += dy
+            x_tr = y * sin_theta + x * cos_theta
+            y_tr = y * cos_theta - x * sin_theta
+            if abs(x_tr) < half_width and abs(y_tr) < half_height:
+                count += 1.0
+    return count / float(subpixels * subpixels)
+
+
+def _corners(params: Array[f64, 1], first: int) -> list[f64]:
+    """The four corner coordinates stored from `first`."""
+    corners: list[f64] = []
+    for k in range(4):
+        corners.append(params[first + k])
+    return corners
+
+
+def rect_frac(
+    params: Array[f64, 1], at: int, pxmin: f64, pymin: f64, dx: f64, dy: f64, margin: f64,
+    cos_theta: f64, sin_theta: f64, axrot: f64, ayrot: f64, use_exact: bool, subpixels: int,
+) -> f64:
+    """The fraction of the pixel inside the rectangle stored from `at`, as Photutils'
+    `_rect_frac_core`: with `use_exact`, 0 outside the bounding box, 0 or 1 when the pixel's
+    centre, turned into the rectangle's frame as `axrot`, `ayrot`, is more than `margin` from
+    an edge, else the clipped polygon's area; without, by sampling."""
+    pxmax = pxmin + dx
+    pymax = pymin + dy
+    half_width = params[at + HALF_WIDTH]
+    half_height = params[at + HALF_HEIGHT]
+    if not use_exact:
+        return rectangle_overlap_subpixel(
+            pxmin, pymin, pxmax, pymax, half_width, half_height, cos_theta, sin_theta, subpixels,
+        )
+    box_x = params[at + BOX_X]
+    box_y = params[at + BOX_Y]
+    if pxmax <= -box_x or pxmin >= box_x or pymax <= -box_y or pymin >= box_y:
+        return 0.0
+    if axrot >= half_width + margin or ayrot >= half_height + margin:
+        return 0.0
+    if axrot <= half_width - margin and ayrot <= half_height - margin:
+        return 1.0
+    area = polygon_pixel_overlap(
+        pxmin, pymin, pxmax, pymax, _corners(params, at + CORNER_X),
+        _corners(params, at + CORNER_Y),
+    )
+    return area / (dx * dy)
+
+
+def rect_pixel_frac(
+    params: Array[f64, 1], pxmin: f64, pymin: f64, dx: f64, dy: f64, margin: f64,
+    use_exact: bool, subpixels: int,
+) -> f64:
+    """The fraction of the pixel inside the rectangle whose parameters are
+    `[cos, sin, block]`, as Photutils' `_rect_pixel_frac`; with a second block after the
+    first, the fraction between the outer rectangle (first) and the inner one, never below 0,
+    as `_rectangular_annulus_pixel_frac`."""
+    cos_theta = params[0]
+    sin_theta = params[1]
+    axrot = 0.0
+    ayrot = 0.0
+    if use_exact:
+        pxcen = pxmin + 0.5 * dx
+        pycen = pymin + 0.5 * dy
+        axrot = abs(pxcen * cos_theta + pycen * sin_theta)
+        ayrot = abs(-pxcen * sin_theta + pycen * cos_theta)
+    outer = rect_frac(
+        params, 2, pxmin, pymin, dx, dy, margin, cos_theta, sin_theta, axrot, ayrot, use_exact,
+        subpixels,
+    )
+    if params.shape[0] == 2 + BLOCK:
+        return outer
+    frac = outer - rect_frac(
+        params, 2 + BLOCK, pxmin, pymin, dx, dy, margin, cos_theta, sin_theta, axrot, ayrot,
+        use_exact, subpixels,
+    )
+    if frac > 0.0:
+        return frac
+    return 0.0

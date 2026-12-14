@@ -1,0 +1,256 @@
+"""Photutils-Baryon's `AperturePhotometry` and `decode_aperture_flags` (roadmap 4.7.4), as
+Photutils 3.1.1's: the flux, its error, the area that counted and quality flags of each
+aperture, with NaN and infinite data pixels left out and flagged.
+
+Internal to the standard library: `photutils.aperture` re-exports both. Photutils is copyright
+(c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import nan, sqrt
+
+from photutils_photometry import Shape, aperture_sums, named_method
+from photutils_boxes import PolygonAperture, RectangularAnnulus, RectangularAperture
+from photutils_shapes import (
+    CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture,
+)
+
+class Measured(Struct):
+    """What `AperturePhotometry` measured, one entry per position."""
+
+    flux: Array[f64, 1]  # the sum of data times overlap fraction; NaN for no overlap
+    flux_err: Array[f64, 1]  # the sum's 1-sigma error; NaN without an error image
+    area: Array[f64, 1]  # the summed fractions of the pixels that counted, square pixels
+    flags: Array[int, 1]  # Photutils' quality flag bits
+
+
+class AperturePhotometry(Struct):
+    """Aperture photometry of one image with one aperture shape, as Photutils'
+    `AperturePhotometry`: for each position the flux, its error, the area that counted and
+    quality flags, which `decode_flags` names. Measured when made."""
+
+    method: str  # `"exact"`, `"center"` or `"subpixel"`
+    subpixels: int  # samples a side with `"subpixel"`
+    positions: Array[f64, 2]  # the apertures' positions, one row `(x, y)` each
+    measured: Measured  # what was measured; read it through the properties
+
+    def __init__(
+        self, data: Array[f64, 2], apertures: CircularAperture,
+        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+        method: str = "exact", subpixels: int = 5,
+    ) -> Raises[None, ValueError]:
+        """Measures `data` inside each aperture of `apertures`. `error` is each pixel's 1-sigma
+        error and `mask` marks pixels to leave out; NaN and infinite data pixels are left out
+        too, and flagged. `method` and `subpixels` are `aperture_photometry`'s. Raises
+        `ValueError` with Photutils' messages for an `error` or `mask` whose shape is not
+        `data`'s, an unknown method, or `subpixels` below 1 with `"subpixel"`."""
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.positions = apertures.positions.copy()
+        self.measured = _measure(
+            data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
+        )
+
+    def __init__(
+        self, data: Array[f64, 2], apertures: CircularAnnulus,
+        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+        method: str = "exact", subpixels: int = 5,
+    ) -> Raises[None, ValueError]:
+        """Measures `data` inside circular rings, otherwise as for circles."""
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.positions = apertures.positions.copy()
+        self.measured = _measure(
+            data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
+        )
+
+    def __init__(
+        self, data: Array[f64, 2], apertures: EllipticalAperture,
+        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+        method: str = "exact", subpixels: int = 5,
+    ) -> Raises[None, ValueError]:
+        """Measures `data` inside ellipses, otherwise as for circles."""
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.positions = apertures.positions.copy()
+        self.measured = _measure(
+            data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
+        )
+
+    def __init__(
+        self, data: Array[f64, 2], apertures: EllipticalAnnulus,
+        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+        method: str = "exact", subpixels: int = 5,
+    ) -> Raises[None, ValueError]:
+        """Measures `data` inside elliptical rings, otherwise as for circles."""
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.positions = apertures.positions.copy()
+        self.measured = _measure(
+            data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
+        )
+
+    def __init__(
+        self, data: Array[f64, 2], apertures: RectangularAperture,
+        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+        method: str = "exact", subpixels: int = 5,
+    ) -> Raises[None, ValueError]:
+        """Measures `data` inside rectangles, otherwise as for circles."""
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.positions = apertures.positions.copy()
+        self.measured = _measure(
+            data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
+        )
+
+    def __init__(
+        self, data: Array[f64, 2], apertures: RectangularAnnulus,
+        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+        method: str = "exact", subpixels: int = 5,
+    ) -> Raises[None, ValueError]:
+        """Measures `data` inside rectangular frames, otherwise as for circles."""
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.positions = apertures.positions.copy()
+        self.measured = _measure(
+            data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
+        )
+
+    def __init__(
+        self, data: Array[f64, 2], apertures: PolygonAperture,
+        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+        method: str = "exact", subpixels: int = 5,
+    ) -> Raises[None, ValueError]:
+        """Measures `data` inside polygons, otherwise as for circles."""
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.positions = apertures.positions.copy()
+        self.measured = _measure(
+            data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
+        )
+
+    @property
+    def n_positions(self) -> int:
+        """The number of positions."""
+        return self.positions.shape[0]
+
+    @property
+    def id(self) -> Array[int, 1]:
+        """1, 2, 3, ... in the order of the positions."""
+        ids: Array[int, 1] = Array.zeros(self.positions.shape[0])
+        for k in range(self.positions.shape[0]):
+            ids[k] = k + 1
+        return ids
+
+    @property
+    def x_center(self) -> Array[f64, 1]:
+        """Each aperture's x, pixels."""
+        return _column(self.positions, 0)
+
+    @property
+    def y_center(self) -> Array[f64, 1]:
+        """Each aperture's y, pixels."""
+        return _column(self.positions, 1)
+
+    @property
+    def flux(self) -> Array[f64, 1]:
+        """The sum of data times overlap fraction over each aperture's pixels that counted; NaN
+        for an aperture with no overlap."""
+        return self.measured.flux.copy()
+
+    @property
+    def flux_err(self) -> Array[f64, 1]:
+        """The 1-sigma error of each flux, the square root of the summed
+        `(error * fraction)**2`; NaN without an error image."""
+        return self.measured.flux_err.copy()
+
+    @property
+    def area(self) -> Array[f64, 1]:
+        """The summed fractions of each aperture's pixels that counted, in square pixels: masked,
+        NaN and off-image pixels do not; NaN for an aperture with no overlap."""
+        return self.measured.area.copy()
+
+    @property
+    def flags(self) -> Array[int, 1]:
+        """Each aperture's quality flag bits, which `decode_aperture_flags` names."""
+        return self.measured.flags.copy()
+
+    def decode_flags(self) -> dict[int, list[str]]:
+        """The names of each aperture's flags, by its `id`."""
+        decoded: dict[int, list[str]] = {}
+        for k in range(self.measured.flags.shape[0]):
+            decoded[k + 1] = _names(self.measured.flags[k])
+        return decoded
+
+
+def decode_aperture_flags(flags: int) -> Raises[list[str], ValueError]:
+    """The names of the flag bits set in `flags`, lowest bit first, as Photutils'
+    `decode_aperture_flags`; `ValueError` for a negative value."""
+    if flags < 0:
+        raise ValueError("Flag value must be a nonnegative integer")
+    return _names(flags)
+
+
+def decode_aperture_flags(flags: Array[int, 1]) -> Raises[list[list[str]], ValueError]:
+    """The names of the flag bits set in each of `flags`."""
+    decoded: list[list[str]] = []
+    for k in range(flags.shape[0]):
+        decoded.append(decode_aperture_flags(flags[k]))
+    return decoded
+
+
+def _names(flags: int) -> list[str]:
+    """The names of the bits set in `flags`, which is not negative."""
+    every = _flag_names()
+    names: list[str] = []
+    bit = 1
+    for k in range(len(every)):
+        if flags & bit != 0:
+            names.append(every[k].copy())
+        bit *= 2
+    return names
+
+
+def _flag_names() -> list[str]:
+    """Photutils' name for each flag bit, 1, 2, 4, ... 16384 in turn."""
+    return [
+        "no_overlap", "partial_overlap", "no_pixels", "masked_pixels", "non_finite_data",
+        "non_finite_error", "neighbor_pixels", "uncorrected_pixels", "all_masked",
+        "sigma_clipped", "all_clipped", "too_few_pixels", "undefined_shape",
+        "singular_covariance", "centroid_outside_bbox",
+    ]
+
+
+def _column(positions: Array[f64, 2], axis: int) -> Array[f64, 1]:
+    """Column `axis` of `positions`."""
+    values: Array[f64, 1] = Array.zeros(positions.shape[0])
+    for k in range(positions.shape[0]):
+        values[k] = positions[k, axis]
+    return values
+
+
+def _measure(
+    data: Array[f64, 2], positions: Array[f64, 2], shape: Shape, error: Array[f64, 2] | None,
+    mask: Array[bool, 2] | None, method: str, subpixels: int,
+) -> Raises[Measured, ValueError]:
+    """`AperturePhotometry` for any shape: checks the arguments in Photutils' order, then
+    measures with NaN and infinite data pixels left out."""
+    if error is not None:
+        if error.shape[0] != data.shape[0] or error.shape[1] != data.shape[1]:
+            raise ValueError("data and error must have the same shape")
+    if mask is not None:
+        if mask.shape[0] != data.shape[0] or mask.shape[1] != data.shape[1]:
+            raise ValueError("data and mask must have the same shape")
+    how = named_method(method, subpixels, "method")
+    found = aperture_sums(
+        data, error, mask, positions, shape, how.use_exact, how.subpixels, True,
+    )
+    count = positions.shape[0]
+    errors: Array[f64, 1] = Array.zeros(count) + nan
+    if error is not None:
+        for k in range(count):
+            errors[k] = sqrt(found.variances[k])
+    return Measured(
+        flux=found.sums.copy(), flux_err=errors, area=found.areas.copy(),
+        flags=found.flags.copy(),
+    )

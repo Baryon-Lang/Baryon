@@ -15,11 +15,10 @@
 //! `SciPy`'s values the same way. Math that rounds alike everywhere is a separate question, not
 //! this engine's.
 
-use super::{baryon_build, package, stderr};
+use super::{baryon_build, package, program_command, stderr};
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::process::Command;
 
 /// The engine's files, and the time engine file the programs use, each the name a program
 /// imports it by and the text the library holds.
@@ -77,7 +76,9 @@ fn passes(name: &str, program: &str, recorded: &[&str]) -> io::Result<()> {
     }
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    let ran = program_command(&executable)
+        .current_dir(&directory)
+        .output()?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout);
     if cfg!(target_os = "linux") {

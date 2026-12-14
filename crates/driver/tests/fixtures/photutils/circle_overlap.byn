@@ -1,0 +1,41 @@
+"""`circular_overlap_grid` against the fractions Photutils 3.1.1 recorded in
+`circle_overlap.txt`, exact and subpixel, to within the relative bound in `tolerance.txt`: 0,
+the last bit, where the C library is glibc, as Photutils' was. Prints `done`, or each fraction
+that differs."""
+
+from photutils_geometry import circular_overlap_grid
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bound = 0.0
+    with open("tolerance.txt") as bounds:
+        for line in bounds:
+            bound = float(line.strip())
+    wrong = 0
+    cases = 0
+    arguments: list[str] = []
+    with open("circle_overlap.txt") as lines:
+        for line in lines:
+            fields = line.strip().split(" ")
+            if len(arguments) == 0:
+                arguments = fields
+                continue
+            nx = int(arguments[4])
+            ny = int(arguments[5])
+            grid = circular_overlap_grid(
+                float(arguments[0]), float(arguments[1]), float(arguments[2]),
+                float(arguments[3]), nx, ny, float(arguments[6]), arguments[7] == "1",
+                int(arguments[8]),
+            )
+            for k in range(nx * ny):
+                got = grid[k // nx, k % nx]
+                want = float(fields[k])
+                if abs(got - want) > bound * max(abs(want), 1.0):
+                    print(f"case {cases} pixel {k}: {got}, want {want}")
+                    wrong += 1
+            cases += 1
+            arguments = []
+    if cases == 120 and wrong == 0:
+        print("done")
+    else:
+        print(f"{cases} cases, {wrong} wrong")
