@@ -199,7 +199,9 @@ compile-time values.
 an `InOut` parameter.
 
 Indices count from 0. A negative literal counts from the end, as in Python: `a[-1]` is the last
-element, and `a[:-1]` all but the last; `-0` is 0, the first. An index computed at run time must be
+element, and `a[:-1]` all but the last; `-0` is 0, the first. So does any negative constant, a
+`Final` such as `NEG: Final = -1` or an expression of constants such as `1 - 3`, in an index or a
+slice bound, checked or unchecked: `a[NEG]` is `a[-1]`. An index computed at run time must be
 in range, from 0 to the dimension's length minus 1; a negative one panics. This differs from Python
 on purpose: in a stencil, `u[i - 1]` with `i` at 0 is almost always a bug, and Python's rule would
 silently read the far edge of the grid instead of stopping.
@@ -245,7 +247,8 @@ in [Values and references](values-and-references.md#slices).
 
 `start` and `stop` must lie within the dimension, and a slice out of range panics rather than being
 shortened. Python shortens it silently; here, as with indices, a range that does not fit the array
-is treated as the bug it usually is. Negative literals count from the end, as with indices.
+is treated as the bug it usually is. Negative literals and constants count from the end, as with
+indices.
 
 `None` among the indices adds a dimension of length 1 to the view, for
 [broadcasting](array-arithmetic.md#broadcasting): `x[:, None]` is a vector seen as a column.

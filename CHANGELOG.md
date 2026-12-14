@@ -10,6 +10,27 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: leaving out a default of a generic class's method that names the class's type
+  parameter, `x: i64 = Holder[V]().count()`, stopped in the backend on `V`. It is now the
+  listed limit for computed defaults of generic functions, reported at the call (roadmap
+  1.9.894).
+- Fixed: `mk = Box[f64]`, a generic class with type arguments held as a value, stopped with
+  "lowering does not handle indexing strings yet". It is now a checker error that says to call
+  the class or name the type at module level (roadmap 1.9.897).
+- Fixed: an `InOut` argument that names a part no statement may assign compiled: `z.real` or
+  `z.imag` of a complex number, which the call changed in place; an element `y[i]` of a
+  `VectorSpace` state, and an element of an array of text or with missing values, whose change
+  was lost, leaking the text. Each is now the compile error its assignment gets (roadmap
+  1.9.1003, 1.9.1006 and 1.9.1007).
+- Fixed: `words[0] += "!"` on an array of text compiled, left the element unchanged and leaked
+  the new text. It is now the compile error `words[0] = ...` already was (roadmap 1.9.892).
+- Fixed: a method called on a union whose members give a parameter different defaults compiled
+  and used the first member's default for every member. Such members now share no method, as
+  the rule for union methods always said (roadmap 1.9.891).
+- Fixed: a negative constant index that is not a literal, `a[NEG]` with `NEG: Final = -1`,
+  `a[-POS]` or `a[1 - 3]`, panicked at -1 in a checked index and read and wrote before the
+  array in an unchecked one; it now counts from the end, as a literal does and as the checker
+  already assumed (roadmap 1.9.1014).
 - Fixed: memory-unsafe moves the checker missed, each freeing a value twice or reading one after
   it was freed: a conditional lent to a call whose second branch moves, `f(None if c else xs)`;
   an `Owned` field of a narrowed `T | None` passed before an argument that raises; the error of

@@ -1,5 +1,6 @@
 //! Defaults that are not a literal or a constant, built and run: each evaluated at every call
-//! that leaves its argument out, in the callee's module (decision 0027, roadmap 1.9.13).
+//! that leaves its argument out, in the callee's module (decision 0027, roadmap 1.9.13), and
+//! the error for one that names a generic class's type parameter (roadmap 1.9.894).
 
 use super::{baryon_build, package, stderr};
 use std::io;
@@ -193,5 +194,57 @@ def main():
     assert_eq!(
         output("defaults-type-parameter-literals", &[("main.byn", program)]).unwrap(),
         "1.0 2 4.0 1j\n11 3.5 1.5 1.5\n3.0 8\n"
+    );
+}
+
+/// A default of a generic class's method that names the class's type parameter,
+/// `x: i64 = Holder[V]().count()`, is the error for a computed default of a generic function
+/// when a call leaves it out (roadmap 1.9.894, Neon's issue #1352): it was built once, with
+/// `V` unknown, and the backend stopped on `V`. Passing the argument, and a default that names
+/// no type parameter, still build and run.
+#[test]
+fn a_default_naming_the_class_type_parameter_is_not_built() {
+    let program = "\
+class Holder[T](Struct):
+    xs: list[T]
+
+    def __init__(self):
+        self.xs = []
+
+    def count(self) -> i64:
+        return len(self.xs)
+
+
+class Box[V](Struct):
+    v: V
+
+    def get(self, x: i64 = Holder[V]().count()) -> i64:
+        return x
+
+    def plain(self, y: i64 = len([1, 2])) -> i64:
+        return y
+
+
+def main():
+    b = Box[f64](1.0)
+    print(b.plain(), b.get(4))
+";
+    let printed = output("default-class-parameter", &[("main.byn", program)]).unwrap();
+    assert_eq!(printed, "2 4\n");
+    let left_out = program.replace("b.get(4)", "b.get()");
+    let directory = package(
+        "default-class-parameter-left-out",
+        &[("main.byn", &left_out)],
+    )
+    .unwrap();
+    let (built, _) = baryon_build(&directory).unwrap();
+    assert!(!built.status.success());
+    assert!(
+        stderr(&built).starts_with(
+            "error: lowering does not handle leaving out a defaulted argument of a generic \
+             function yet\n  --> main.byn:23:22\n"
+        ),
+        "{}",
+        stderr(&built)
     );
 }

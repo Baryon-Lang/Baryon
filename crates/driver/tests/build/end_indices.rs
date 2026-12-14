@@ -1,7 +1,8 @@
-//! Indices that count from the end, built and run (roadmap 1.9.1012 and 1.9.1013): `-0` is the
-//! first element, as in Python, wherever an index or a bound is written, and a negative `Final`
-//! constant counts from the end in `a.shape[k]`. Each program prints what it would print in
-//! CPython with `NumPy`.
+//! Indices that count from the end, built and run (roadmap 1.9.1012, 1.9.1013 and 1.9.1014):
+//! `-0` is the first element, as in Python, wherever an index or a bound is written, and a
+//! negative constant, a `Final` or an expression of constants, counts from the end in
+//! `a.shape[k]`, in indexes checked or not and in slice bounds. Each program prints what it
+//! would print in CPython with `NumPy`.
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;
@@ -85,5 +86,36 @@ def main():
         "\
 4 1 3
 "
+    );
+}
+
+/// A negative constant index that is not a literal, a `Final`, `-POS`, `1 - 3`, `+-1` or
+/// `2 * NEG`, counts from the end as the checker counts it (roadmap 1.9.1014, Neon's issue
+/// #1387): lowering counted only a literal, so a checked index panicked at -1 and an unchecked
+/// one read and wrote the element before the array.
+#[test]
+fn a_negative_constant_index_counts_from_the_end() {
+    let program = r"Vec3 = Fixed[f64, (3,)]
+NEG: Final = -1
+POS: Final = 1
+
+
+def main():
+    a = Array([10.0, 20.0, 30.0])
+    v = Vec3(10.0, 20.0, 30.0)
+    after = 654321.0
+    print(v[NEG], a[NEG], v[-POS], a[1 - 3], v[+-1], a[2 * NEG])
+    with unsafe:
+        x = v.unchecked[NEG]
+        v.unchecked[NEG] = 999.0
+        y = a.unchecked[-POS]
+        a.unchecked[1 - 2] = 777.0
+    print(x, y, after, v[2], a[2], a[0:NEG][-1], a[NEG:][0])
+";
+    let (printed, code, report) = run("negative-constant-indices", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(
+        printed,
+        "30.0 30.0 30.0 20.0 30.0 20.0\n30.0 30.0 654321.0 999.0 777.0 20.0 777.0\n"
     );
 }

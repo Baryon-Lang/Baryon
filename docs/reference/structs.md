@@ -457,9 +457,9 @@ union with `None` is expected; wrap each member instead, through a `match`.
 A union has no methods of its own, but it reaches its members' methods in two ways, each a
 branch on the member the union holds, never a table of functions:
 
-- **A shared method.** `x.m(...)` on a union compiles when every member defines `m` with the
-  same parameters, modes, defaults and return type, `Raises` included, and it runs the member's
-  `m`. A member without `m`, or with a different one, is an error that names it.
+- **A shared method.** `x.m(...)` on a union compiles when every member defines `m` with the same
+  parameters, modes, defaults written alike and return type, `Raises` included, and it runs the
+  member's `m`. A member without `m`, or with a different one, is an error that names it.
 - **A shared trait.** A union satisfies a bound `[T: Body]` when every member names `Body` as a
   base and no method of `Body` takes `Self` past its receiver or returns it, since that `Self` could
   be another member. The generic function is compiled once for the union, and each `body.energy()`

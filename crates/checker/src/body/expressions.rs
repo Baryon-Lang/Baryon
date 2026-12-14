@@ -290,10 +290,9 @@ impl<'db> Body<'db> {
         {
             return self.environ_item(node);
         }
-        if let Some(ty) = self.netcdf_item(node, expected) {
-            return ty;
-        }
-        if let Some(ty) = self.h5by_item(node, expected) {
+        let library = self.netcdf_item(node, expected);
+        let special = library.or_else(|| self.h5by_item(node, expected));
+        if let Some(ty) = special.or_else(|| self.class_subscripted(node)) {
             return ty;
         }
         let base = self.child_type(node, Role::Value);

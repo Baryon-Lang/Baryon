@@ -42,7 +42,9 @@ def main():
   `def scaled[T: Number](x: T, k: T = T(1)) -> T`. A call that leaves `k` out gets the number at
   the type that call gives `T`: `scaled(2.0)` passes `1.0`, and `scaled(3)` passes `1`. Leaving
   out a default of a generic function in any other form, such as `k: T = T(1) + x`, is a
-  [listed limit](status.md) of building today.
+  [listed limit](status.md) of building today. So is leaving out a default of a generic class's
+  method that names the class's type parameter, `x: i64 = Holder[V]().count()`, whatever its
+  type.
 - Struct fields have no defaults: a struct is built with every field, so its layout and value are
   always written out where it is made.
 

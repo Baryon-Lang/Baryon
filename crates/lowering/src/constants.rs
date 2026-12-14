@@ -4,7 +4,7 @@
 use crate::builder::Builder;
 use database::Definition;
 use mir::{Constant, ConstantValue};
-use syntax::{NodeId, Operator, Role, SyntaxKind};
+use syntax::{NodeId, Operator, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Primitive, Type, TypeKind, Value};
 
 /// What a call writes for an argument it leaves out.
@@ -161,7 +161,11 @@ impl<'db> Builder<'db> {
         if let (Some(constant), Ok(_)) = (constant, callee.finish()) {
             return Some(DefaultArgument::Constant(constant));
         }
-        if generic || self.is_generic(declared) {
+        // A default of a generic class's method that names the class's type parameter,
+        // `x: i64 = Holder[V]().count()`, is generic though its type is not: it would be built
+        // once, with `V` unknown (roadmap 1.9.894, Neon's issue #1352).
+        if generic || self.is_generic(declared) || names_class_parameter(tree, text, class, default)
+        {
             return self.generic_default(node);
         }
         let file = item.file(self.db);
@@ -396,4 +400,30 @@ impl Builder<'_> {
             _ => None,
         }
     }
+}
+
+/// Whether the expression `node` names a type parameter of `class`, the class a method is
+/// declared in: a `Name` anywhere in it with that parameter's name. `false` outside a class or
+/// for a class without type parameters.
+fn names_class_parameter(
+    tree: &SyntaxTree,
+    text: &str,
+    class: Option<NodeId>,
+    node: NodeId,
+) -> bool {
+    let names: Vec<&str> = class
+        .and_then(|class| tree.child(class, Role::TypeParameters))
+        .into_iter()
+        .flat_map(|parameters| tree.children_with(parameters, Role::Item))
+        .filter_map(|parameter| tree.child(parameter, Role::Name))
+        .map(|name| tree.text(name, text))
+        .collect();
+    let mut pending = vec![node];
+    while let Some(next) = pending.pop() {
+        if tree.kind(next) == SyntaxKind::Name && names.contains(&tree.text(next, text)) {
+            return true;
+        }
+        pending.extend(tree.children(next));
+    }
+    false
 }

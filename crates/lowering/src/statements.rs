@@ -456,9 +456,23 @@ impl<'db> Builder<'db> {
         self.join(join);
     }
 
-    /// The value of an integer literal, possibly negative, or of a `Final` integer constant.
+    /// The value of an integer literal, possibly negative, of a `Final` integer constant, or of
+    /// `+`, `-` and `*` over them, as the checker evaluates an index (roadmap 1.9.1014).
     pub(crate) fn constant_integer(&self, node: NodeId) -> Option<i128> {
         match self.tree.kind(node) {
+            SyntaxKind::UnaryOperation if self.tree.node(node).operator() == Operator::Plus => {
+                self.constant_integer(self.tree.child(node, Role::Value)?)
+            }
+            SyntaxKind::BinaryOperation => {
+                let left = self.constant_integer(self.tree.child(node, Role::Left)?)?;
+                let right = self.constant_integer(self.tree.child(node, Role::Right)?)?;
+                match self.tree.node(node).operator() {
+                    Operator::Add => left.checked_add(right),
+                    Operator::Subtract => left.checked_sub(right),
+                    Operator::Multiply => left.checked_mul(right),
+                    _ => None,
+                }
+            }
             SyntaxKind::Integer => {
                 integer(&self.text_of(node).replace('_', "").to_ascii_lowercase())
             }

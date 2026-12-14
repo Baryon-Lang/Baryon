@@ -277,6 +277,12 @@ impl<'db> Body<'db> {
             self.expression(value, None);
             return;
         }
+        // `words[0] += "!"` writes an element as `words[0] = ...` does, which an array of text
+        // cannot hold yet (roadmap 1.9.892, Neon's issue #1350).
+        if self.array_element_unassignable(target) {
+            self.expression(value, None);
+            return;
+        }
         self.assigned_complex_part(target);
         self.assigned_state_element(target);
         if self.maybe_none(target, current) {
