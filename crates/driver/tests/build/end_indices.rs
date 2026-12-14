@@ -1,0 +1,88 @@
+//! Indices that count from the end, built and run (roadmap 1.9.1012 and 1.9.1013): `-0` is the
+//! first element, as in Python, wherever an index or a bound is written, and a negative `Final`
+//! constant counts from the end in `a.shape[k]`. Each program prints what it would print in
+//! CPython with `NumPy`.
+
+use super::{baryon_build, package, panic_report, stderr};
+use std::io;
+use std::process::Command;
+
+/// Builds the one-file package `name` from `text`, runs it, and returns what it printed, its
+/// exit code and its panic report, after checking that the build succeeded.
+///
+/// # Errors
+///
+/// When writing the package or starting `baryon` or the program fails.
+fn run(name: &str, text: &str) -> io::Result<(String, Option<i32>, String)> {
+    let directory = package(name, &[("main.byn", text)])?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&program).output()?;
+    Ok((
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+        ran.status.code(),
+        panic_report(&ran),
+    ))
+}
+
+/// `-0` is 0, the first element, as in Python (roadmap 1.9.1012, Neon's issue #1385): lowering
+/// counted it back from the length, one past the end, in indexes checked or not, slices and `shape`.
+#[test]
+fn minus_zero_indexes_from_the_start() {
+    let program = r#"Vec3 = Fixed[f64, (3,)]
+
+
+def main():
+    a = Array([10.0, 20.0, 30.0, 40.0, 50.0, 60.0])
+    v = Vec3(10.0, 20.0, 30.0)
+    with unsafe:
+        x = a.unchecked[-0]
+        a.unchecked[-0] = 999.0
+        y = v.unchecked[-0]
+        v.unchecked[-0] = 7.0
+    print(x, a[0], a[1], y, v[0], v[1])
+    print(a[-0], v[-0], len(v[-0:].copy()), len(a[-0:]))
+    print(v.shape[-0], a[::2].shape[-0], len(a[::2]))
+    xs = [1, 2, 3]
+    s = "abc"
+    print(xs[-0], s[-0], len(xs[-0:]))
+"#;
+    let (printed, status, report) = run("minus-zero-indexes-from-the-start", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+10.0 999.0 20.0 10.0 7.0 20.0
+999.0 7.0 3 6
+3 3 3
+1 a 3
+"
+    );
+}
+
+/// A negative `Final` constant indexes `shape` from the end (roadmap 1.9.1013, Neon's issue
+/// #1386): lowering read only a literal `-k` that way and left the result unwritten for the rest.
+#[test]
+fn a_negative_final_shape_index_counts_from_the_end() {
+    let program = r"Vec3 = Fixed[f64, (3,)]
+NEG: Final = -1
+FIRST: Final = -2
+
+
+def main():
+    a = Array([[1.0, 2.0, 3.0, 4.0]])
+    v = Vec3(1.0, 2.0, 3.0)
+    print(a.shape[NEG], a.shape[FIRST], v.shape[NEG])
+";
+    let (printed, status, report) =
+        run("a-negative-final-shape-index-counts-from-the-end", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+4 1 3
+"
+    );
+}

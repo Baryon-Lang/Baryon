@@ -225,7 +225,9 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// The `k` of a negative integer literal `-k`.
+    /// The `k` of a negative integer literal `-k`, which counts back from the end. `-0` is 0,
+    /// as in Python, the first element: it gives `None`, so callers index from the start
+    /// rather than at the length, one past the end (roadmap 1.9.1012, Neon's issue #1385).
     pub(crate) fn negative_literal(&self, node: NodeId) -> Option<i128> {
         let negated = self.tree.kind(node) == SyntaxKind::UnaryOperation
             && self.tree.node(node).operator() == Operator::Negate;
@@ -233,6 +235,7 @@ impl<'db> Builder<'db> {
         (negated && self.tree.kind(value) == SyntaxKind::Integer)
             .then(|| self.constant_integer(value))
             .flatten()
+            .filter(|&from_end| from_end > 0)
     }
 
     /// The number of dimensions of an array type, or 0 for anything else.
@@ -430,7 +433,8 @@ impl<'db> Builder<'db> {
     }
 
     /// `a.shape[k]`, the length of dimension `k`, into `place`. The checker requires `k` to be
-    /// a constant in range; a negative one counts from the end.
+    /// a constant in range; a negative one counts from the end, a negative `Final` too (roadmap
+    /// 1.9.1013, Neon's issue #1386, which left `place` unwritten).
     fn shape_entry(&mut self, place: Place, node: NodeId) {
         let (Some(shape), Some(index)) = (
             self.tree.child(node, Role::Value),
@@ -443,15 +447,12 @@ impl<'db> Builder<'db> {
         };
         let ty = self.ty(value);
         let rank = i128::from(self.rank(ty));
-        let dimension = match (self.negative_literal(index), self.constant_integer(index)) {
-            (Some(from_end), _) => rank - from_end,
-            (None, Some(dimension)) => dimension,
-            (None, None) => {
-                return self.unsupported(node, "`shape` indices that are not constants");
-            }
+        let Some(position) = self.constant_integer(index) else {
+            return self.unsupported(node, "`shape` indices that are not constants");
         };
-        let Ok(dimension) = u32::try_from(dimension) else {
-            return;
+        let dimension = position + rank * i128::from(position < 0);
+        let Some(dimension) = u32::try_from(dimension).ok().filter(|_| dimension < rank) else {
+            return self.unsupported(node, "`shape` indices out of range");
         };
         let array = self.borrow(value);
         let length = self.length(&array, ty, dimension, node);

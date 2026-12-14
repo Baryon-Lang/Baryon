@@ -189,6 +189,8 @@ A rank-1 `Fixed` array unpacks like a tuple of its elements: `x, y, z = up`.
 `a.shape` is a tuple of the dimension lengths, `len(a)` is the length of the first dimension, and
 `a.size` is the total number of elements, as in NumPy. For a `Fixed` array, all three are
 compile-time values.
+`a.shape[k]` takes a constant `k`, a literal or a `Final`; a negative one counts from the end, so
+`a.shape[-1]` is the length of the last dimension.
 
 ## Indexing
 
@@ -197,10 +199,10 @@ compile-time values.
 an `InOut` parameter.
 
 Indices count from 0. A negative literal counts from the end, as in Python: `a[-1]` is the last
-element, and `a[:-1]` all but the last. An index computed at run time must be in range, from 0 to
-the dimension's length minus 1; a negative one panics. This differs from Python on purpose: in a
-stencil, `u[i - 1]` with `i` at 0 is almost always a bug, and Python's rule would silently read the
-far edge of the grid instead of stopping.
+element, and `a[:-1]` all but the last; `-0` is 0, the first. An index computed at run time must be
+in range, from 0 to the dimension's length minus 1; a negative one panics. This differs from Python
+on purpose: in a stencil, `u[i - 1]` with `i` at 0 is almost always a bug, and Python's rule would
+silently read the far edge of the grid instead of stopping.
 
 ### Bounds checks
 
