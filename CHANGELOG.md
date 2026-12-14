@@ -54,6 +54,11 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Added: AstroPy's dimensionless units in `astrobaryon.units`: `dimensionless_unscaled`, `one`,
   `percent` and `pct`, so `2.0 * u.percent` prints `2.0 %` and `2.0 * u.percent + 1.0` is
   `1.02` ([AstroPy's units](docs/reference/astrobaryon-units.md), roadmap 4.2.3.3).
+- Added: `SkyCoord.from_name(name, catalogs)`, AstroPy's `from_name` answered offline from the
+  catalogs a program describes, with `frame=`, AstroPy's coordinate to the last bit for the same
+  position; `SkyCoord.from_name(name)` and `Catalogs.from_config()` take the catalogs the
+  settings file names ([Star catalogs](docs/reference/catalogs.md#a-skycoord-from-a-name),
+  roadmap 4.2.4.3).
 - Added: `deg` and `rad` on `Angle`, `Longitude` and `Latitude`, AstroPy's short names for
   `degree` and `radian` ([Angles](docs/reference/angles-and-locations.md#angles), roadmap
   4.2.4.1).

@@ -73,9 +73,9 @@ A setting given in code always wins, and then the file is not read at all:
 - **Earth orientation.** `IERS_A.open()` and `IERS_A.read(path)` give a table that never looks at
   the file; `earth_orientation_table()` gives the one the file describes.
 - **Catalogs.** A `Catalogs` value a program builds holds what it adds; the lookup with no
-  catalogs given reads the file's catalogs, then OpenNGC (decision 0080). The catalog lookup
-  (roadmap 4.2.4.3) is not on `main` yet: until it is, the catalog sections are read and
-  checked, and nothing uses them.
+  catalogs given, `SkyCoord.from_name(name)`, reads the file's catalogs, then OpenNGC
+  (decision 0080), and `Catalogs.from_config()` gives them to a program that keeps them
+  ([Star catalogs](catalogs.md#catalogs-in-the-settings-file)).
 
 Nothing is kept between calls: each call that wants the file's settings reads it again, so
 nothing in a program is global and two runs with different
@@ -106,4 +106,4 @@ iers_file, iers_degraded_accuracy
 | `astropy.utils.iers.conf.iers_degraded_accuracy = "warn"` in code | `table.iers_degraded_accuracy = "ignore"` on the table |
 | Unknown sections and keys are passed over | They are errors that name the line |
 | No setting for a local IERS file | `iers_file` in `[utils.iers.iers]` |
-| No catalogs; `from_name` asks an online service | One `[coordinates.catalogs.<label>]` section per catalog |
+| No catalogs; `SkyCoord.from_name` asks an online service | One `[coordinates.catalogs.<label>]` section per catalog |
