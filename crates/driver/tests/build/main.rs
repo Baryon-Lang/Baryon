@@ -66,6 +66,7 @@ mod files;
 mod fitpack_splines;
 mod fits;
 mod fits_tables;
+mod fits_tables_write;
 mod fitted_splines;
 mod float_generics;
 mod frame_arguments;
