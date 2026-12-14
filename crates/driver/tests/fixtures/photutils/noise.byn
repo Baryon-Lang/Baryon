@@ -1,0 +1,51 @@
+"""The noise of `photutils.datasets`: the same seed gives the same image, the draws have the
+distribution asked for, and bad input raises Photutils' errors. Prints one line per check."""
+
+from photutils.datasets import (
+    apply_poisson_noise, make_100gaussians_image, make_4gaussians_image, make_noise_image,
+)
+
+
+def check(name: str, passed: bool):
+    """Prints `name` and whether the check passed."""
+    print(f"{name}: {'yes' if passed else 'NO'}")
+
+
+def main() -> Raises[None, ValueError]:
+    sky = make_noise_image((400, 500), distribution="gaussian", mean=5.0, stddev=2.0, seed=1)
+    again = make_noise_image((400, 500), distribution="gaussian", mean=5.0, stddev=2.0, seed=1)
+    other = make_noise_image((400, 500), distribution="gaussian", mean=5.0, stddev=2.0, seed=2)
+    check("same seed, same image", (sky == again).all())
+    check("other seed, other image", not (sky == other).all())
+    # 200,000 draws: the mean's standard error is 0.0045, the standard deviation's 0.0032.
+    check("gaussian mean", abs(sky.mean() - 5.0) < 0.025)
+    check("gaussian standard deviation", abs(sky.std() - 2.0) < 0.02)
+    for lam in [0.0, 0.5, 3.0, 9.5, 10.0, 12.5, 400.0]:
+        counts = make_noise_image((400, 500), distribution="poisson", mean=lam, seed=3)
+        tolerance = 5.0 * (lam / 200000.0) ** 0.5 + 1e-12
+        check(f"poisson {lam} mean", abs(counts.mean() - lam) < tolerance)
+        check(f"poisson {lam} whole numbers", (counts == counts.round()).all())
+        check(f"poisson {lam} variance", abs(counts.var() - lam) < 0.03 * lam + 1e-12)
+    image = make_4gaussians_image(noise=False)
+    noisy = apply_poisson_noise(image, seed=4)
+    check("poisson noise keeps the shape", noisy.shape[0] == 100 and noisy.shape[1] == 200)
+    check("poisson noise mean", abs(noisy.mean() - image.mean()) < 0.1)
+    check("noisy image repeats", (make_4gaussians_image() == make_4gaussians_image()).all())
+    residual = make_100gaussians_image() - make_100gaussians_image(noise=False)
+    check("100 gaussians noise", abs(residual.std() - 2.0) < 0.02)
+    try:
+        make_noise_image((2, 2), distribution="gaussian", stddev=1.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        make_noise_image((2, 2), distribution="gaussian", mean=1.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        make_noise_image((2, 2), distribution="uniform", mean=1.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        apply_poisson_noise(image - 10.0)
+    except ValueError as error:
+        print(error.message)

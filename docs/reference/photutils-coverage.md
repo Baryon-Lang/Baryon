@@ -1,0 +1,287 @@
+# Photutils-Baryon coverage
+
+Every public name of Photutils 3.1.1, the release Photutils-Baryon follows (roadmap 4.7), and
+what Baryon has for it. This is the coverage list of the transition guide from Photutils: the
+test `every_photutils_name_is_in_the_coverage_list` in `crates/driver/tests/build/photutils.rs`
+fails when a name of `tests/fixtures/photutils/public_names.txt`, which the recorder writes from
+Photutils' source, is missing here, so a Photutils release that adds a name shows up as an entry
+to write. The names are those in a literal `__all__` of Photutils' source outside its tests,
+197 of them.
+
+Each name is one of:
+
+- **Mapped**: built, with Photutils' name; the link goes to its reference page.
+- **Not yet built**: planned, in the roadmap row named.
+- **Not provided**: left out, with the reason and what to use instead.
+
+Photutils-Baryon keeps Photutils' module, class, function and argument names (the chief
+designer, 2026-12-09); [the plan](../design/photutils-roadmap.md) says how each part maps onto
+Baryon and in what order the rows are built.
+
+
+## `photutils`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `PHOTUTILS_APERTURE_CONVERTERS` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `PHOTUTILS_CONVERTERS` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `PHOTUTILS_MANIFEST_URIS` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `PHOTUTILS_PSF_CONVERTERS` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `get_extensions` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `get_resource_mappings` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+
+## `photutils.aperture`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `APERTURE_FLAGS` | Not yet built | 4.7.4 |
+| `Aperture` | Not yet built | 4.7.4 |
+| `ApertureAttribute` | Not yet built | 4.7.4 |
+| `ApertureMask` | Not yet built | 4.7.4 |
+| `AperturePhotometry` | Not yet built | 4.7.4 |
+| `ApertureStats` | Not yet built | 4.7.5 |
+| `BoundingBox` | Not yet built | 4.7.4 |
+| `CircularAnnulus` | Not yet built | 4.7.4 |
+| `CircularAperture` | Not yet built | 4.7.4 |
+| `CircularMaskMixin` | Not yet built | 4.7.4 |
+| `EllipticalAnnulus` | Not yet built | 4.7.4 |
+| `EllipticalAperture` | Not yet built | 4.7.4 |
+| `EllipticalMaskMixin` | Not yet built | 4.7.4 |
+| `PixelAperture` | Not yet built | 4.7.4 |
+| `PixelPositions` | Not yet built | 4.7.4 |
+| `PolygonAperture` | Not yet built | 4.7.4 |
+| `PositiveScalar` | Not yet built | 4.7.4 |
+| `PositiveScalarAngle` | Not yet built | 4.7.4 |
+| `RectangularAnnulus` | Not yet built | 4.7.4 |
+| `RectangularAperture` | Not yet built | 4.7.4 |
+| `RectangularMaskMixin` | Not yet built | 4.7.4 |
+| `ScalarAngle` | Not yet built | 4.7.4 |
+| `ScalarAngleOrValue` | Not yet built | 4.7.4 |
+| `SkyAperture` | Not yet built | 4.7.6 |
+| `SkyCircularAnnulus` | Not yet built | 4.7.6 |
+| `SkyCircularAperture` | Not yet built | 4.7.6 |
+| `SkyCoordPositions` | Not yet built | 4.7.6 |
+| `SkyEllipticalAnnulus` | Not yet built | 4.7.6 |
+| `SkyEllipticalAperture` | Not yet built | 4.7.6 |
+| `SkyPolygonAperture` | Not yet built | 4.7.6 |
+| `SkyRectangularAnnulus` | Not yet built | 4.7.6 |
+| `SkyRectangularAperture` | Not yet built | 4.7.6 |
+| `aperture_photometry` | Not yet built | 4.7.4 |
+| `aperture_to_region` | Not provided | Hands shapes to the `regions` package, which has no Baryon counterpart |
+| `decode_aperture_flags` | Not yet built | 4.7.4 |
+| `region_to_aperture` | Not provided | Hands shapes to the `regions` package, which has no Baryon counterpart |
+
+## `photutils.background`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `Background2D` | Not yet built | 4.7.3 |
+| `BackgroundBase` | Not yet built | 4.7.3 |
+| `BackgroundRMSBase` | Not yet built | 4.7.3 |
+| `BiweightLocationBackground` | Not yet built | 4.7.3 |
+| `BiweightScaleBackgroundRMS` | Not yet built | 4.7.3 |
+| `BkgIDWInterpolator` | Not yet built | 4.7.3 |
+| `BkgZoomInterpolator` | Not yet built | 4.7.3 |
+| `LocalBackground` | Not yet built | 4.7.3 |
+| `MADStdBackgroundRMS` | Not yet built | 4.7.3 |
+| `MMMBackground` | Not yet built | 4.7.3 |
+| `MeanBackground` | Not yet built | 4.7.3 |
+| `MedianBackground` | Not yet built | 4.7.3 |
+| `ModeEstimatorBackground` | Not yet built | 4.7.3 |
+| `SExtractorBackground` | Not yet built | 4.7.3 |
+| `StdBackgroundRMS` | Not yet built | 4.7.3 |
+
+## `photutils.centroids`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `CentroidQuadratic` | Not yet built | 4.7.7 |
+| `centroid_1dg` | Not yet built | 4.7.7 |
+| `centroid_2dg` | Not yet built | 4.7.7 |
+| `centroid_com` | Not yet built | 4.7.7 |
+| `centroid_quadratic` | Not yet built | 4.7.7 |
+| `centroid_sources` | Not yet built | 4.7.7 |
+| `centroid_symmetry` | Not yet built | 4.7.7 |
+
+## `photutils.converters`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `AiryDiskPRFConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `AiryDiskPSFConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `CircularAnnulusConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `CircularApertureConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `CircularGaussianPRFConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `CircularGaussianPSFConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `CircularGaussianSigmaPRFConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `EllipticalAnnulusConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `EllipticalApertureConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `GaussianPRFConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `GaussianPSFConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `GriddedPSFModelConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `ImagePSFConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `MoffatPRFConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `MoffatPSFConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `PolygonApertureConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `RectangularAnnulusConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `RectangularApertureConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+| `STDPSFGridConverter` | Not provided | ASDF serialization: Baryon has no ASDF reader or writer |
+
+## `photutils.datasets`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `apply_poisson_noise` | Mapped | [`apply_poisson_noise`](photutils-datasets.md) |
+| `get_path` | Not provided | Downloads remote example files, whose licences do not allow copying; use the generated images |
+| `load_irac_psf` | Not provided | Downloads remote example files, whose licences do not allow copying; use the generated images |
+| `load_simulated_hst_star_image` | Not provided | Downloads remote example files, whose licences do not allow copying; use the generated images |
+| `load_spitzer_catalog` | Not provided | Downloads remote example files, whose licences do not allow copying; use the generated images |
+| `load_spitzer_image` | Not provided | Downloads remote example files, whose licences do not allow copying; use the generated images |
+| `load_star_image` | Not provided | Downloads remote example files, whose licences do not allow copying; use the generated images |
+| `make_100gaussians_image` | Mapped | [`make_100gaussians_image`](photutils-datasets.md) |
+| `make_4gaussians_image` | Mapped | [`make_4gaussians_image`](photutils-datasets.md) |
+| `make_gwcs` | Not provided | GWCS is a different standard from FITS WCS |
+| `make_model_image` | Not yet built | 4.7.2, once the 2-D models of 4.2.7.1 exist |
+| `make_model_params` | Not yet built | 4.7.2, once the 2-D models of 4.2.7.1 exist |
+| `make_noise_image` | Mapped | [`make_noise_image`](photutils-datasets.md) |
+| `make_random_models_table` | Not yet built | 4.7.2, once the 2-D models of 4.2.7.1 exist |
+| `make_wcs` | Not yet built | 4.7.2, once celestial WCS (3.32.1) exists |
+| `params_table_to_models` | Not yet built | 4.7.2, once the 2-D models of 4.2.7.1 exist |
+
+## `photutils.detection`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `DAOStarFinder` | Not yet built | 4.7.8 |
+| `IRAFStarFinder` | Not yet built | 4.7.8 |
+| `StarFinder` | Not yet built | 4.7.8 |
+| `StarFinderBase` | Not yet built | 4.7.8 |
+| `StarFinderCatalogBase` | Not yet built | 4.7.8 |
+| `find_peaks` | Not yet built | 4.7.8 |
+
+## `photutils.isophote`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `BILINEAR` | Not yet built | 4.7.13 |
+| `Ellipse` | Not yet built | 4.7.13 |
+| `EllipseFitter` | Not yet built | 4.7.13 |
+| `EllipseGeometry` | Not yet built | 4.7.13 |
+| `EllipseSample` | Not yet built | 4.7.13 |
+| `INTEGRATORS` | Not yet built | 4.7.13 |
+| `Isophote` | Not yet built | 4.7.13 |
+| `IsophoteList` | Not yet built | 4.7.13 |
+| `MEAN` | Not yet built | 4.7.13 |
+| `MEDIAN` | Not yet built | 4.7.13 |
+| `NEAREST_NEIGHBOR` | Not yet built | 4.7.13 |
+| `build_ellipse_model` | Not yet built | 4.7.13 |
+| `first_and_second_harmonic_function` | Not yet built | 4.7.13 |
+| `fit_first_and_second_harmonics` | Not yet built | 4.7.13 |
+| `fit_upper_harmonic` | Not yet built | 4.7.13 |
+
+## `photutils.morphology`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `data_properties` | Not yet built | 4.7.14 |
+| `gini` | Not yet built | 4.7.14 |
+
+## `photutils.profiles`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `CurveOfGrowth` | Not yet built | 4.7.14 |
+| `EllipticalCurveOfGrowth` | Not yet built | 4.7.14 |
+| `EnsquaredCurveOfGrowth` | Not yet built | 4.7.14 |
+| `ProfileBase` | Not yet built | 4.7.14 |
+| `RadialProfile` | Not yet built | 4.7.14 |
+
+## `photutils.psf`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `AiryDiskPRF` | Not yet built | 4.7.11 |
+| `AiryDiskPSF` | Not yet built | 4.7.11 |
+| `CircularGaussianPRF` | Not yet built | 4.7.11 |
+| `CircularGaussianPSF` | Not yet built | 4.7.11 |
+| `CircularGaussianSigmaPRF` | Not yet built | 4.7.11 |
+| `EPSFBuildResults` | Not yet built | 4.7.12 |
+| `EPSFBuilder` | Not yet built | 4.7.12 |
+| `EPSFFitter` | Not yet built | 4.7.12 |
+| `EPSFStar` | Not yet built | 4.7.12 |
+| `EPSFStars` | Not yet built | 4.7.12 |
+| `GaussianPRF` | Not yet built | 4.7.11 |
+| `GaussianPSF` | Not yet built | 4.7.11 |
+| `GriddedPSFModel` | Not yet built | 4.7.11 |
+| `GriddedPSFModelRead` | Not yet built | 4.7.11 |
+| `ImagePSF` | Not yet built | 4.7.11 |
+| `IterativePSFPhotometry` | Not yet built | 4.7.11 |
+| `LinkedEPSFStar` | Not yet built | 4.7.12 |
+| `MoffatPRF` | Not yet built | 4.7.11 |
+| `MoffatPSF` | Not yet built | 4.7.11 |
+| `ONE_PLANE` | Not yet built | 4.7.11 |
+| `PSFDataProcessor` | Not yet built | 4.7.11 |
+| `PSFFitter` | Not yet built | 4.7.11 |
+| `PSFPhotometry` | Not yet built | 4.7.11 |
+| `PSFResultsAssembler` | Not yet built | 4.7.11 |
+| `PSF_FLAGS` | Not yet built | 4.7.11 |
+| `STDPSFGrid` | Not yet built | 4.7.11 |
+| `SourceGrouper` | Not yet built | 4.7.11 |
+| `SourceGroups` | Not yet built | 4.7.11 |
+| `UNIT_WEIGHT` | Not yet built | 4.7.11 |
+| `ZERO_WEIGHT` | Not yet built | 4.7.11 |
+| `decode_psf_flags` | Not yet built | 4.7.11 |
+| `extract_stars` | Not yet built | 4.7.12 |
+| `fit_2dgaussian` | Not yet built | 4.7.11 |
+| `fit_fwhm` | Not yet built | 4.7.11 |
+| `grid_from_epsfs` | Not yet built | 4.7.12 |
+| `make_epsf_from_psf` | Not yet built | 4.7.12 |
+| `make_psf_model` | Not yet built | 4.7.11 |
+| `make_psf_model_image` | Not yet built | 4.7.11 |
+| `stdpsf_reader` | Not yet built | 4.7.11 |
+| `webbpsf_reader` | Not yet built | 4.7.11 |
+
+## `photutils.psf_matching`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `CosineBellWindow` | Not yet built | 4.7.14 |
+| `HanningWindow` | Not yet built | 4.7.14 |
+| `SplitCosineBellWindow` | Not yet built | 4.7.14 |
+| `TopHatWindow` | Not yet built | 4.7.14 |
+| `TukeyWindow` | Not yet built | 4.7.14 |
+| `create_matching_kernel` | Not yet built | 4.7.14 |
+| `make_kernel` | Not yet built | 4.7.14 |
+| `make_wiener_kernel` | Not yet built | 4.7.14 |
+| `resize_psf` | Not yet built | 4.7.14 |
+
+## `photutils.segmentation`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `SEGMENTATION_FLAGS` | Not yet built | 4.7.9 |
+| `Segment` | Not yet built | 4.7.9 |
+| `SegmentationImage` | Not yet built | 4.7.9 |
+| `SourceCatalog` | Not yet built | 4.7.10 |
+| `SourceFinder` | Not yet built | 4.7.9 |
+| `deblend_sources` | Not yet built | 4.7.9 |
+| `decode_segmentation_flags` | Not yet built | 4.7.9 |
+| `detect_sources` | Not yet built | 4.7.9 |
+| `detect_threshold` | Not yet built | 4.7.9 |
+| `make_2dgaussian_kernel` | Not yet built | 4.7.9 |
+
+## `photutils.utils`
+
+| Name | Status | Baryon, or the row, or why not |
+| --- | --- | --- |
+| `CutoutImage` | Not yet built | 4.7.14 |
+| `DeblendWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md)) |
+| `ImageDepth` | Not yet built | 4.7.14 |
+| `NoDetectionsWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md)) |
+| `PhotutilsDeprecationWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md)) |
+| `ShepardIDWInterpolator` | Not yet built | 4.7.14 |
+| `calc_total_error` | Not yet built | 4.7.14 |
+| `circular_footprint` | Not yet built | 4.7.14 |
+| `compute_pixel_area_map` | Not yet built | 4.7.14 |
+| `compute_pixel_areas` | Not yet built | 4.7.14 |
+| `make_random_cmap` | Not yet built | 4.7.14 |

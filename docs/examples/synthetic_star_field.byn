@@ -1,0 +1,22 @@
+"""A synthetic star field for testing a photometry pipeline, as a Photutils user makes one:
+Photutils' 100-Gaussian image without noise, Poisson noise on top for the photon counts, and
+the noise each pixel carries.
+
+The image is Photutils' own to within 1e-14, so a pipeline run on it can be checked against
+Photutils run on `make_100gaussians_image(noise=False)`. The noise is drawn with a seed, so the
+program prints the same numbers on every run.
+"""
+
+from photutils.datasets import apply_poisson_noise, make_100gaussians_image, make_noise_image
+
+
+def main() -> Raises[None, ValueError]:
+    model = make_100gaussians_image(noise=False)
+    print(f"model: {model.shape[0]} by {model.shape[1]}, peak {model.max():.3f}")
+    print(f"total flux above the background: {(model - 5.0).sum():.3f}")
+    counts = apply_poisson_noise(model, seed=42)
+    print(f"with photon noise: mean {counts.mean():.4f}, model mean {model.mean():.4f}")
+    readout = make_noise_image((300, 500), distribution="gaussian", mean=0.0, stddev=3.0, seed=7)
+    observed = counts + readout
+    residual = observed - model
+    print(f"noise per pixel: {residual.std():.3f}")

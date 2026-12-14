@@ -1,0 +1,113 @@
+"""The `photutils.datasets` module of Photutils-Baryon: Photutils' example images and noise
+(roadmap 4.7.2), with Photutils' names.
+
+    from photutils.datasets import make_100gaussians_image, make_noise_image
+
+    image = make_100gaussians_image()
+    sky = make_noise_image((300, 500), distribution="gaussian", mean=5.0, stddev=2.0, seed=1)
+
+`make_4gaussians_image` and `make_100gaussians_image` are the images Photutils' documentation
+and tests use: four or a hundred Gaussian sources on a background of 5, with Gaussian noise.
+Without noise they are Photutils' images, every pixel within a unit in the last place. With
+noise they differ, because Photutils draws its noise from NumPy's PCG64 generator and Baryon
+from its `Philox`: the noise has the same distribution and is the same on every call, but it
+is not Photutils' noise. A test that needs Photutils' exact noisy image reads the one recorded
+from Photutils (`tests/fixtures/photutils/`).
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from photutils_gaussians import four_gaussians, hundred_gaussians
+from photutils_noise import generator, normal_draws, poisson, standard_normal
+from math import isfinite
+
+
+def _with_noise(image: Owned[Array[f64, 2]], stddev: f64) -> Array[f64, 2]:
+    """`image` plus normal noise of mean 0 and standard deviation `stddev`, drawn with seed 0
+    row by row, as Photutils adds it."""
+    draws = normal_draws(0)
+    for row in range(image.shape[0]):
+        for column in range(image.shape[1]):
+            image[row, column] += 0.0 + stddev * standard_normal(draws)
+    return image
+
+
+def make_4gaussians_image(noise: bool = True) -> Array[f64, 2]:
+    """A 100 by 200 image of four Gaussian sources on a constant background of 5, as Photutils'
+    `make_4gaussians_image`. With `noise`, normal noise of standard deviation 5 is added, the
+    same on every call. Costs one pass over the image per source box and, with noise, one over
+    the image."""
+    image = four_gaussians()
+    if noise:
+        return _with_noise(image, 5.0)
+    return image
+
+
+def make_100gaussians_image(noise: bool = True) -> Array[f64, 2]:
+    """A 300 by 500 image of a hundred Gaussian sources on a constant background of 5, as
+    Photutils' `make_100gaussians_image`. With `noise`, normal noise of standard deviation 2 is
+    added, the same on every call."""
+    image = hundred_gaussians()
+    if noise:
+        return _with_noise(image, 2.0)
+    return image
+
+
+def make_noise_image(
+    shape: tuple[int, int], distribution: str = "gaussian", mean: f64 | None = None,
+    stddev: f64 | None = None, seed: int | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """An image of `shape` filled with noise, as Photutils' `make_noise_image`: normal noise of
+    mean `mean` and standard deviation `stddev` for `"gaussian"`, Poisson noise of mean `mean`
+    for `"poisson"`. The same `seed` gives the same image; without one, each call differs.
+
+    Raises `ValueError` with Photutils' message when `mean` is missing, when `stddev` is missing
+    for Gaussian noise, or for any other distribution. Poisson counts come back as `f64`, where
+    Photutils gives an integer array."""
+    rows, columns = shape
+    if mean is None:
+        raise ValueError("'mean' must be input")
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    if distribution == "gaussian":
+        if stddev is None:
+            raise ValueError("'stddev' must be input for Gaussian noise")
+        draws = normal_draws(seed)
+        for row in range(rows):
+            for column in range(columns):
+                image[row, column] = mean + stddev * standard_normal(draws)
+    elif distribution == "poisson":
+        counts = generator(seed)
+        for row in range(rows):
+            for column in range(columns):
+                image[row, column] = float(poisson(counts, mean))
+    else:
+        raise ValueError(
+            f"Invalid distribution: {distribution}. Use either 'gaussian' or 'poisson'."
+        )
+    return image
+
+
+def apply_poisson_noise(
+    data: Array[f64, 2], seed: int | None = None
+) -> Raises[Array[f64, 2], ValueError]:
+    """A copy of `data` with each pixel replaced by a Poisson number whose mean is the pixel,
+    as Photutils' `apply_poisson_noise`. The same `seed` gives the same image.
+
+    Raises `ValueError` with Photutils' message when a pixel is not finite or is negative."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    for row in range(rows):
+        for column in range(columns):
+            if not isfinite(data[row, column]):
+                raise ValueError("data must not contain any nonfinite values")
+    for row in range(rows):
+        for column in range(columns):
+            if data[row, column] < 0.0:
+                raise ValueError("data must not contain any negative values")
+    counts = generator(seed)
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for row in range(rows):
+        for column in range(columns):
+            image[row, column] = float(poisson(counts, data[row, column]))
+    return image

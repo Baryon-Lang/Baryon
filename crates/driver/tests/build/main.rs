@@ -162,6 +162,7 @@ mod parallel;
 mod parameter_copies;
 mod parts;
 mod paths;
+mod photutils;
 mod plotting;
 mod plotting_contour;
 mod plotting_figures;

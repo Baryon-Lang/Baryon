@@ -48,6 +48,11 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   ten observatories, each from its own published coordinates, all matching AstroPy 8.0.2 to
   the last digit ([Angles and places on Earth](docs/reference/angles-and-locations.md),
   roadmap 4.2.4.1).
+- Added: `photutils.datasets`, the first module of Photutils-Baryon: Photutils'
+  `make_4gaussians_image` and `make_100gaussians_image`, the same images as Photutils' without
+  noise to within 1e-14, `make_noise_image` and `apply_poisson_noise`, with a list of all 197 of
+  Photutils' public names and what Baryon has for each
+  ([Photutils' example images and noise](docs/reference/photutils-datasets.md), roadmap 4.7.2).
 - Added: `astrobaryon.constants`, AstroPy's physical and astronomical constants.
   `from astrobaryon import constants as const` gives `const.G`, `const.c`, `const.M_sun` and the
   34 others, CODATA 2022 and IAU 2015 as AstroPy 8.0.2 has them, each a quantity with AstroPy's

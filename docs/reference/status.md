@@ -232,6 +232,7 @@ today, before it can be built.
 | Builds today | Not built yet |
 | --- | --- |
 | [Earth orientation data](earth-orientation.md): the `astrobaryon.utils.iers` module's `IERS_A.open()` of the table the release carries and `IERS_A.read(path)` of a `finals2000A` file, `ut1_utc` and `pm_xy` of a UTC time as AstroPy's `IERS_A` interpolates them, `predictive_mjd`, `last_date`, and `IERSRangeError` outside the table unless `iers_degraded_accuracy` is `"ignore"`; `earth_orientation_table()` from the [settings file](astrobaryon-settings.md), which is read and checked, catalog sections included | Arrays of times in one call, `return_status`, `IERS_B`, `IERS_Auto` and downloading; a use of the settings file's catalog sections, which waits for the catalog lookup (roadmap 4.2.4.3) |
+| [`photutils.datasets`](photutils-datasets.md), roadmap 4.7.2, the first module of Photutils-Baryon: `make_4gaussians_image` and `make_100gaussians_image`, Photutils' images without noise to within 1e-14, with seeded normal noise; `make_noise_image` of normal or Poisson noise and `apply_poisson_noise`; the [coverage list](photutils-coverage.md) of Photutils' 197 public names | Photutils' own noise, number for number; `make_model_image`, `make_model_params`, `make_random_models_table` and `make_wcs`; the rest of Photutils ([coverage](photutils-coverage.md)) |
 
 ## Tests
 
