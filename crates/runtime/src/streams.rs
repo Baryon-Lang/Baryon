@@ -54,6 +54,8 @@ impl Standard {
     /// Fails when the operating system refuses the write, and for standard input, which is
     /// not writable.
     pub(crate) fn write(self, bytes: &[u8]) -> io::Result<()> {
+        #[cfg(feature = "race-check")]
+        let _streams = standard_streams();
         match self {
             Self::Input => Err(io::Error::other("not writable")),
             Self::Output => io::stdout().lock().write_all(bytes),
@@ -68,11 +70,27 @@ impl Standard {
     ///
     /// Fails when the operating system refuses the write.
     pub(crate) fn flush(self) -> io::Result<()> {
+        #[cfg(feature = "race-check")]
+        let _streams = standard_streams();
         match self {
             Self::Input | Self::Error => Ok(()),
             Self::Output => io::stdout().lock().flush(),
         }
     }
+}
+
+/// Locks the standard output and standard error for one write or flush in a race-check build
+/// (roadmap 1.18.5). The standard library's own locks on them wait on the kernel's futex, which
+/// Helgrind cannot see, so a `print` in a `prange` body would read to it as a race inside the
+/// standard library (issue #1407); this lock shows it the order. Ordinary builds rely on the
+/// standard library's locks alone.
+#[cfg(feature = "race-check")]
+pub(crate) fn standard_streams() -> crate::parallel::pthread::MutexGuard<'static, ()> {
+    /// The lock every write to standard output or standard error holds.
+    static STANDARD_STREAMS: Mutex<()> = Mutex::new(());
+    STANDARD_STREAMS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// How many bytes the program has read from standard input, for the offset an `INVALID_DATA`

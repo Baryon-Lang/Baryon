@@ -13,10 +13,16 @@
 //! (`PTHREAD_MUTEX_INITIALIZER`, `PTHREAD_COND_INITIALIZER`) on Linux with glibc, the one system
 //! Helgrind runs on; the feature refuses to build anywhere else. So `new` is a `const fn`, and the
 //! runtime's `static` locks can use these types too. POSIX forbids moving one of these objects
-//! once it has been used; the runtime never does, since every lock lives in a `static` or behind
-//! an `Arc` from before its first use. The calls cannot fail for a default object used as the
-//! runtime uses it, so their results are not checked; `lock` and `wait` return a `Result` only so
-//! that the runtime calls them as it calls the standard types.
+//! once it has been used; the runtime never does, since every lock lives in a `static`, behind an
+//! `Arc` or in a `Box` of its own from before its first use. The calls cannot fail for a default
+//! object used as the runtime uses it, so their results are not checked; `lock` and `wait` return
+//! a `Result` only so that the runtime calls them as it calls the standard types.
+//!
+//! Neither type calls `pthread_mutex_destroy` or `pthread_cond_destroy` when dropped. For a
+//! default object glibc's destroy frees nothing, and a statically initialized object that no
+//! thread ever used, such as the lock of a `prange` loop with no iterations, is not one Valgrind's
+//! DRD has seen made, so destroying it reads to DRD as destroying something that is not a lock
+//! (issue #1406).
 
 #![allow(unsafe_code, reason = "calls the POSIX thread functions")]
 
@@ -26,6 +32,7 @@ compile_error!(
 );
 
 use std::cell::UnsafeCell;
+use std::marker::PhantomData;
 use std::ops::{Deref, DerefMut};
 use std::sync::PoisonError;
 
@@ -39,14 +46,10 @@ unsafe extern "C" {
     fn pthread_mutex_lock(mutex: *mut Opaque) -> i32;
     /// `pthread_mutex_unlock(3)`.
     fn pthread_mutex_unlock(mutex: *mut Opaque) -> i32;
-    /// `pthread_mutex_destroy(3)`.
-    fn pthread_mutex_destroy(mutex: *mut Opaque) -> i32;
     /// `pthread_cond_wait(3)`.
     fn pthread_cond_wait(condition: *mut Opaque, mutex: *mut Opaque) -> i32;
     /// `pthread_cond_broadcast(3)`.
     fn pthread_cond_broadcast(condition: *mut Opaque) -> i32;
-    /// `pthread_cond_destroy(3)`.
-    fn pthread_cond_destroy(condition: *mut Opaque) -> i32;
 }
 
 /// A `pthread` object in its statically initialized state: all zero bytes on Linux with glibc.
@@ -83,14 +86,10 @@ impl<T> Mutex<T> {
     pub(crate) fn lock(&self) -> Result<MutexGuard<'_, T>, PoisonError<MutexGuard<'_, T>>> {
         // SAFETY: the mutex is statically initialized and, once used, never moves.
         unsafe { pthread_mutex_lock(self.raw.get()) };
-        Ok(MutexGuard { mutex: self })
-    }
-}
-
-impl<T> Drop for Mutex<T> {
-    fn drop(&mut self) {
-        // SAFETY: no guard is alive, since a guard borrows the mutex.
-        unsafe { pthread_mutex_destroy(self.raw.get()) };
+        Ok(MutexGuard {
+            mutex: self,
+            on_this_thread: PhantomData,
+        })
     }
 }
 
@@ -98,6 +97,9 @@ impl<T> Drop for Mutex<T> {
 pub(crate) struct MutexGuard<'a, T> {
     /// The locked mutex.
     mutex: &'a Mutex<T>,
+    /// Keeps the guard on the thread that locked the mutex, as POSIX requires of the thread
+    /// that unlocks it: a raw pointer is neither `Send` nor `Sync`, so neither is the guard.
+    on_this_thread: PhantomData<*const ()>,
 }
 
 impl<T> Deref for MutexGuard<'_, T> {
@@ -161,12 +163,5 @@ impl Condvar {
     pub(crate) fn notify_all(&self) {
         // SAFETY: the condition variable is statically initialized and, once used, never moves.
         unsafe { pthread_cond_broadcast(self.raw.get()) };
-    }
-}
-
-impl Drop for Condvar {
-    fn drop(&mut self) {
-        // SAFETY: no thread waits on it, since waiting borrows it.
-        unsafe { pthread_cond_destroy(self.raw.get()) };
     }
 }
