@@ -1,0 +1,73 @@
+"""Checks the public cosmology module beyond `values.txt`: `z_at_value` against AstroPy 8.0.2
+and SciPy 1.18.1 (`record.py` does not record it; the values below are what AstroPy gives), its
+errors, a constructor's error, and the array forms and `distances` against the scalar
+methods."""
+
+from astrobaryon import units as u
+from astrobaryon.cosmology import CosmologyError, FlatLambdaCDM, Planck18
+from integrate import IntegrationError
+
+
+def arrays_agree() -> Raises[bool, IntegrationError]:
+    """Whether every array form and `distances` give each element the scalar method's bits."""
+    p = Planck18()
+    z = Array.linspace(0.05, 6.0, 40)
+    luminosity = p.luminosity_distance(z)
+    comoving = p.comoving_distance(z)
+    transverse = p.comoving_transverse_distance(z)
+    angular = p.angular_diameter_distance(z)
+    modulus = p.distmod(z)
+    lookback = p.lookback_time(z)
+    ages = p.age(z)
+    same = True
+    for i in range(40):
+        d = p.distances(z[i])
+        same = same and luminosity.value[i] == p.luminosity_distance(z[i]).value
+        same = same and comoving.value[i] == p.comoving_distance(z[i]).value
+        same = same and transverse.value[i] == p.comoving_transverse_distance(z[i]).value
+        same = same and angular.value[i] == p.angular_diameter_distance(z[i]).value
+        same = same and modulus[i] == p.distmod(z[i])
+        same = same and lookback.value[i] == p.lookback_time(z[i]).value
+        same = same and ages.value[i] == p.age(z[i]).value
+        same = same and d.luminosity.value == luminosity.value[i] and d.distmod == modulus[i]
+        same = same and d.comoving.value == comoving.value[i]
+        same = same and d.angular_diameter.value == angular.value[i]
+    return same
+
+
+def main() -> None:
+    """Prints each search's redshift or error, a constructor's error, and whether the array
+    forms agree with the scalar methods."""
+    p = Planck18()
+    try:
+        print(p.z_at_value("age", 2.0 * u.Gyr))
+        print(p.z_at_value("lookback_time", 10.0 * u.Gyr))
+        print(p.z_at_value("luminosity_distance", 6000.0 * u.Mpc))
+        print(p.z_at_value("distmod", 44.0))
+        print(p.z_at_value("angular_diameter_distance", 1500.0 * u.Mpc, zmax=1.5))
+        print(p.z_at_value("angular_diameter_distance", 1500.0 * u.Mpc, zmin=2.5))
+        print(p.z_at_value("Om", 0.5))
+    except ValueError as error:
+        print(error.message)
+    except CosmologyError as error:
+        print(error.message)
+    try:
+        print(p.z_at_value("age", 20.0 * u.Gyr))
+    except ValueError as error:
+        print(error.message)
+    except CosmologyError as error:
+        print(error.message)
+    try:
+        print(p.z_at_value("age", 2.0 * u.Mpc))
+    except ValueError as error:
+        print(error.message)
+    except CosmologyError as error:
+        print(error.message)
+    try:
+        print(FlatLambdaCDM(70.0, -0.3).Om0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print("arrays agree" if arrays_agree() else "arrays differ")
+    except IntegrationError as error:
+        print(error.message)

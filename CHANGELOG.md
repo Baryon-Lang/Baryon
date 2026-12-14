@@ -77,6 +77,12 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   and a million times from UTC to TDB, each timed on one core on both sides with their
   checksums compared ([AstroBaryon against AstroPy](bench/astrobaryon/README.md), roadmap
   4.2.14.1).
+- Added: `astrobaryon.cosmology`, AstroPy's FLRW cosmologies: `LambdaCDM`, `FlatLambdaCDM`,
+  the `wCDM` family and the built-in sets `Planck18()` to `WMAP1()`, with distances, ages,
+  look-back times, volumes, densities and temperatures as quantities, arrays of redshifts under
+  `prange`, `distances(z)` for five distances from one integral, and
+  `cosmo.z_at_value("age", 2 * u.Gyr)`, matching AstroPy 8 to the last bit or two
+  ([Cosmology](docs/reference/astrobaryon-cosmology.md), roadmap 4.2.8.1 and 4.2.8.2).
 - Added: `SkyCoord` in `astrobaryon.coordinates`, with the frames `ICRS`, `FK5`, `Galactic`
   and `BarycentricMeanEcliptic`: a position from quantities, two `Angle`s or sexagesimal text,
   with a distance, proper motion, radial velocity and `obstime`, `transform_to` between the

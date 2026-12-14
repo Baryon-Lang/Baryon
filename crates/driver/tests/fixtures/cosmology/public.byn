@@ -1,0 +1,125 @@
+"""Prints, for every model `record.py` records, each quantity the public `astrobaryon.cosmology`
+module gives, made with AstroPy's constructors and read through its methods and units, one line
+per value in `values.txt`'s order and form, without the comoving distances between two
+redshifts, which AstroPy keeps private."""
+
+from astrobaryon import units as u
+from astrobaryon.cosmology import FLRW, FlatLambdaCDM, Flatw0waCDM, Flatw0wzCDM, FlatwCDM
+from astrobaryon.cosmology import FlatwpwaCDM, LambdaCDM, Planck13, Planck15, Planck18, WMAP1
+from astrobaryon.cosmology import WMAP3, WMAP5, WMAP7, WMAP9, w0waCDM, w0wzCDM, wCDM, wpwaCDM
+from integrate import IntegrationError
+
+
+T: Final = 2.725 * u.K
+
+
+def line(model: str, quantity: str, z: str, value: f64) -> None:
+    """Prints one line as `values.txt` holds it."""
+    print(model, quantity, z, value)
+
+
+def of_z(name: str, model: FLRW, z: f64) -> Raises[None, IntegrationError]:
+    """Prints every quantity at redshift `z`, in `record.py`'s order."""
+    at = f"{z}"
+    line(name, "efunc", at, model.efunc(z))
+    line(name, "inv_efunc", at, model.inv_efunc(z))
+    line(name, "Om", at, model.Om(z))
+    line(name, "Ob", at, model.Ob(z))
+    line(name, "Odm", at, model.Odm(z))
+    line(name, "Ok", at, model.Ok(z))
+    line(name, "Ode", at, model.Ode(z))
+    line(name, "Ogamma", at, model.Ogamma(z))
+    line(name, "Onu", at, model.Onu(z))
+    line(name, "Otot", at, model.Otot(z))
+    line(name, "nu_relative_density", at, model.nu_relative_density(z))
+    line(name, "de_density_scale", at, model.de_density_scale(z))
+    line(name, "w", at, model.w(z))
+    line(name, "H", at, model.H(z).value)
+    line(name, "critical_density", at, model.critical_density(z).value)
+    line(name, "Tcmb", at, model.Tcmb(z).value)
+    line(name, "Tnu", at, model.Tnu(z).value)
+    line(name, "comoving_distance", at, model.comoving_distance(z).value)
+    line(name, "comoving_transverse_distance", at, model.comoving_transverse_distance(z).value)
+    line(name, "angular_diameter_distance", at, model.angular_diameter_distance(z).value)
+    line(name, "luminosity_distance", at, model.luminosity_distance(z).value)
+    line(name, "lookback_time", at, model.lookback_time(z).value)
+    line(name, "lookback_distance", at, model.lookback_distance(z).value)
+    line(name, "age", at, model.age(z).value)
+    line(name, "absorption_distance", at, model.absorption_distance(z))
+    line(name, "comoving_volume", at, model.comoving_volume(z).value)
+    line(name, "differential_comoving_volume", at, model.differential_comoving_volume(z).value)
+    if z > 0.0:
+        line(name, "distmod", at, model.distmod(z))
+        line(name, "kpc_comoving_per_arcmin", at, model.kpc_comoving_per_arcmin(z).value)
+        line(name, "kpc_proper_per_arcmin", at, model.kpc_proper_per_arcmin(z).value)
+        line(name, "arcsec_per_kpc_comoving", at, model.arcsec_per_kpc_comoving(z).value)
+        line(name, "arcsec_per_kpc_proper", at, model.arcsec_per_kpc_proper(z).value)
+
+
+def report(name: str, model: FLRW) -> Raises[None, IntegrationError]:
+    """Prints every line of one model."""
+    line(name, "Ogamma0", "-", model.Ogamma0)
+    line(name, "Onu0", "-", model.Onu0)
+    line(name, "Ode0", "-", model.Ode0)
+    line(name, "Ok0", "-", model.Ok0)
+    line(name, "Odm0", "-", model.Odm0)
+    line(name, "Otot0", "-", model.Otot0)
+    line(name, "critical_density0", "-", model.critical_density0.value)
+    line(name, "hubble_time", "-", model.hubble_time.value)
+    line(name, "hubble_distance", "-", model.hubble_distance.value)
+    line(name, "Tnu0", "-", model.Tnu0.value)
+    line(name, "is_flat", "-", 1.0 if model.is_flat else 0.0)
+    for z in [0.0, 0.1, 0.5, 1.0, 3.0, 10.0, 1100.0]:
+        of_z(name, model, z)
+    for z1, z2 in [(0.5, 2.0), (1.0, 1.0), (3.0, 1.0)]:
+        line(name, "angular_diameter_distance", f"{z1}:{z2}",
+             model.angular_diameter_distance_z1z2(z1, z2).value)
+
+
+def models() -> Raises[list[tuple[str, FLRW]], ValueError]:
+    """The models of `record.py`, in its order, with its names, made as `record.py` makes
+    them."""
+    masses = Array.zeros(3)
+    masses[2] = 0.2
+    spread = Array.zeros(3)
+    spread[1] = 0.05
+    spread[2] = 0.1
+    H70 = 70.0 * u.km / u.s / u.Mpc
+    return [
+        ("WMAP1", WMAP1()),
+        ("WMAP3", WMAP3()),
+        ("WMAP5", WMAP5()),
+        ("WMAP7", WMAP7()),
+        ("WMAP9", WMAP9()),
+        ("Planck13", Planck13()),
+        ("Planck15", Planck15()),
+        ("Planck18", Planck18()),
+        ("lcdm_curved", LambdaCDM(H0=70.0, Om0=0.3, Ode0=0.6, Tcmb0=T, Neff=3.04,
+                                  m_nu=0.0 * u.eV, Ob0=0.05)),
+        ("lcdm_open", LambdaCDM(H0=H70, Om0=0.3, Ode0=0.5, Tcmb0=T, Neff=3.04,
+                                m_nu=masses * u.eV)),
+        ("lcdm_closed_cold", LambdaCDM(H0=70.0, Om0=0.3, Ode0=0.8, Tcmb0=0.0 * u.K)),
+        ("flat_lcdm_cold", FlatLambdaCDM(H0=H70, Om0=0.3, Tcmb0=0.0 * u.K)),
+        ("lcdm_no_neutrinos", LambdaCDM(H0=70.0, Om0=0.3, Ode0=0.7, Tcmb0=T, Neff=0.0)),
+        ("wcdm", wCDM(H0=70.0, Om0=0.3, Ode0=0.7, w0=-0.9, Tcmb0=T, m_nu=spread * u.eV)),
+        ("flat_wcdm", FlatwCDM(H0=68.0, Om0=0.31, w0=-1.1, Tcmb0=T)),
+        ("w0wacdm", w0waCDM(H0=H70, Om0=0.3, Ode0=0.6, w0=-0.9, wa=0.2, Tcmb0=T,
+                            m_nu=0.1 * u.eV)),
+        ("flat_w0wacdm_cold", Flatw0waCDM(H0=70.0, Om0=0.3, w0=-0.95, wa=-0.3, Tcmb0=0.0 * u.K)),
+        ("wpwacdm", wpwaCDM(H0=70.0, Om0=0.3, Ode0=0.7, wp=-0.9, wa=0.3, zp=0.5, Tcmb0=T)),
+        ("flat_wpwacdm", FlatwpwaCDM(H0=70.0, Om0=0.3, wp=-1.05, wa=0.1, zp=0.4, Tcmb0=T,
+                                     m_nu=0.06 * u.eV)),
+        ("w0wzcdm", w0wzCDM(H0=70.0, Om0=0.3, Ode0=0.7, w0=-0.95, wz=-0.02, Tcmb0=T)),
+        ("flat_w0wzcdm_cold", Flatw0wzCDM(H0=70.0, Om0=0.3, w0=-1.0, wz=-0.05, Tcmb0=0.0 * u.K)),
+    ]
+
+
+def main() -> None:
+    """Prints every model's lines, or the first error."""
+    try:
+        for name, model in models():
+            report(name, model)
+    except ValueError as error:
+        print(error.message)
+    except IntegrationError as error:
+        print(error.message)

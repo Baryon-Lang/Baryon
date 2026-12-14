@@ -47,6 +47,7 @@ mod class_aliases;
 mod comparisons;
 mod complex;
 mod converted_arguments;
+mod cosmology;
 mod curve_fit;
 mod defaults;
 mod destructors;

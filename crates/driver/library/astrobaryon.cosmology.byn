@@ -1,0 +1,33 @@
+"""The `astrobaryon.cosmology` module: AstroPy 8's `astropy.cosmology` for the FLRW models,
+with AstroPy's names, parameters and units, and its results to the last bit or two (roadmap
+4.2.8.1).
+
+`FlatLambdaCDM`, `LambdaCDM` and the `w` models make an `FLRW`; `Planck18()` and the other
+built-in sets give AstroPy's published ones. An `FLRW` gives distances, times, volumes,
+densities and temperatures at a redshift, and `z_at_value` finds the redshift for a value. The
+distances and times take an array of redshifts too and run in parallel, and `distances` gives
+every distance from one integral.
+
+```python
+from astrobaryon import units as u
+from astrobaryon.cosmology import FlatLambdaCDM, Planck18
+
+cosmo = FlatLambdaCDM(H0=70 * u.km / u.s / u.Mpc, Om0=0.3)
+print(cosmo.luminosity_distance(1.0))  # 6607.657... Mpc
+print(Planck18().age(0.0))  # 13.786... Gyr
+```
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from cosmology_constructors import LambdaCDM as LambdaCDM, Planck13 as Planck13
+from cosmology_constructors import Planck15 as Planck15, Planck18 as Planck18, WMAP1 as WMAP1
+from cosmology_constructors import WMAP3 as WMAP3, WMAP5 as WMAP5, WMAP7 as WMAP7
+from cosmology_constructors import WMAP9 as WMAP9, w0waCDM as w0waCDM, w0wzCDM as w0wzCDM
+from cosmology_constructors import wCDM as wCDM, wpwaCDM as wpwaCDM
+from cosmology_flat import FlatLambdaCDM as FlatLambdaCDM, FlatwCDM as FlatwCDM
+from cosmology_flat import Flatw0waCDM as Flatw0waCDM, Flatw0wzCDM as Flatw0wzCDM
+from cosmology_flat import FlatwpwaCDM as FlatwpwaCDM
+from cosmology_model import Distances as Distances, FLRW as FLRW
+from cosmology_solve import CosmologyError as CosmologyError

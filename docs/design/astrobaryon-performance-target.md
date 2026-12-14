@@ -101,6 +101,12 @@ AstroPy computes the distance integral again for the distance modulus. A Baryon 
 returns both from one integral, with the same bits as calling each, makes the totals 4.83 s on one
 core (3.6 times) and 1.57 s on 4 (11 times); question 5.
 
+Measured for row 4.2.8.2 on the same 4-core machine, a million `Planck18` redshifts from 0.01 to
+3, release build: AstroPy's two calls take 12.99 s together. Baryon's two array functions take
+5.34 s on one core and 1.39 s on 4; its `distances_array`, one integral per redshift for both
+values, takes 2.69 s on one core (4.8 times) and 0.74 s on 4 (17.6 times). Every value has the
+bits of the scalar functions, and the checksums agree with AstroPy's to 10 digits.
+
 ### C, time series, and C-events
 
 AstroPy (measured): the per-row code takes 171 s (TDB 9.1, light travel time 100.4, `AltAz`
