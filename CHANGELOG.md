@@ -48,6 +48,12 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   frames at any equinox, `separation`, `position_angle` and `apply_space_motion`, each matching
   AstroPy 8.0.2 to the last bit ([Positions on the sky](docs/reference/sky-coordinates.md),
   roadmap 4.2.4.2).
+- Added: the `ITRS` frame in `astrobaryon.coordinates`, axes fixed to the turning Earth:
+  `ITRS(obstime=t)` takes any `SkyCoord` in, read as `x`, `y` and `z`, and out, through CIRS,
+  and straight to and from `AltAz` with AstroPy's own refraction, each matching AstroPy 8.0.2
+  to the last bit
+  ([Axes that turn with the Earth](docs/reference/sky-coordinates.md#axes-that-turn-with-the-earth-itrs),
+  roadmap 4.2.4.2).
 - Added: the `GCRS` and `CIRS` frames in `astrobaryon.coordinates`, the sky seen from the
   Earth's centre at a time and the same on the celestial intermediate pole: `GCRS(obstime=t)`
   and `CIRS(obstime=t)`, with `table=` for many frames, take any `SkyCoord` in and out with a

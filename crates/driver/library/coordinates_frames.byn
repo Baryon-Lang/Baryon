@@ -25,6 +25,7 @@ ECLIPTIC_FRAME: Final = 3  # the barycentric mean ecliptic of an equinox
 ALTAZ_FRAME: Final = 4  # azimuth and altitude at a place and time, `coordinates_dated`
 GCRS_FRAME: Final = 5  # the sky seen from the Earth's centre at a time, `coordinates_dated`
 CIRS_FRAME: Final = 6  # GCRS on the intermediate pole and origin, `coordinates_dated`
+ITRS_FRAME: Final = 7  # turning with the Earth, x, y and z, `coordinates_dated`
 
 
 def frame_names() -> list[str]:
@@ -44,8 +45,8 @@ def frame_code(name: str) -> Raises[int, ValueError]:
 
 
 def frame_name(code: int) -> str:
-    """AstroPy's name of the frame numbered `code`. `"altaz"`, `"gcrs"` and `"cirs"` are not
-    among `frame_names`, which a frame given by text is matched against: a dated frame needs
+    """AstroPy's name of the frame numbered `code`. `"altaz"`, `"gcrs"`, `"cirs"` and `"itrs"`
+    are not among `frame_names`, which a frame given by text is matched against: a dated frame needs
     its time, and `AltAz` its place."""
     if code == ALTAZ_FRAME:
         return "altaz"
@@ -53,6 +54,8 @@ def frame_name(code: int) -> str:
         return "gcrs"
     if code == CIRS_FRAME:
         return "cirs"
+    if code == ITRS_FRAME:
+        return "itrs"
     return frame_names()[code].copy()
 
 

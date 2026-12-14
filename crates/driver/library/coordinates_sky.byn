@@ -1,7 +1,6 @@
 """AstroPy's `SkyCoord` for the AstroBaryon prototype (roadmap 4.2.4.2): a position on the sky
-in one of the frames of `coordinates_frames`, with an optional distance, proper motion and
-radial velocity, transformed, separated and moved as AstroPy 8 does it, to the last bit, through
-the engine in `astrobaryon_frames`.
+in a frame of `coordinates_frames` or `coordinates_dated`, with an optional distance, proper
+motion and radial velocity, transformed, separated and moved as AstroPy 8 does, to the bit.
 
     from astrobaryon import units as u
     from astrobaryon.coordinates import SkyCoord
@@ -13,8 +12,7 @@ the engine in `astrobaryon_frames`.
 
 A coordinate holds its angles in degrees when made and in radians after a transform, as
 AstroPy's does, so a chain of transforms rounds where AstroPy's rounds; its distance is held in
-parsecs. One coordinate at a time: arrays wait for decision 0084's rule, and the engine's
-`_many` functions transform many positions meanwhile.
+parsecs. One coordinate at a time: arrays wait for decision 0084's rule.
 """
 
 from astrobaryon import units as u
@@ -22,11 +20,13 @@ from astrobaryon.time import Time
 from astrobaryon_frames import rotate, rotate_with_distance
 from coordinates_angle import Angle, Latitude, Longitude
 from coordinates_angles import angle_to
-from coordinates_dated import CIRS, GCRS, AltAz, Carried, DatedFrame
-from coordinates_dated_paths import Held, between, from_icrs, held_degrees, merged, to_icrs
+from coordinates_dated import CIRS, GCRS, ITRS, AltAz, Carried, DatedFrame
+from coordinates_dated_paths import Attributes, Held, attributes_made, between, frame_attributes
+from coordinates_dated_paths import from_icrs, held_degrees, keeps_vector, merged, to_icrs
 from coordinates_frames import (
     ALTAZ_FRAME, BarycentricMeanEcliptic, CIRS_FRAME, ECLIPTIC_FRAME, FK5, FK5_FRAME,
-    GALACTIC_FRAME, GCRS_FRAME, Galactic, ICRS, ICRS_FRAME, frame_code, frame_name, frame_path,
+    GALACTIC_FRAME, GCRS_FRAME, Galactic, ICRS, ICRS_FRAME, ITRS_FRAME, frame_code, frame_name,
+    frame_path,
 )
 from coordinates_sky_parts import angle_given, bearing, equinox_time, motion_given, moved_place
 from coordinates_sky_parts import new_place, no_attribute, unit_name, vincenty
@@ -48,8 +48,7 @@ class SkyCoord(Struct, Copy):
     pm_lat: f64  # mas/yr, NaN for none
     radial_velocity_km_s: f64  # km/s, NaN for none
     obstime: Time | None  # when the position was observed, AstroPy's `obstime`
-    dated: DatedFrame | None  # a dated frame's time, place and air, once in that frame
-    carried: Carried | None  # the place and air of the last `AltAz` frame it went through
+    attributes: Attributes  # its dated frame, the place and air it carries, what is set
     moved: bool  # whether the coordinate came from a transform, which drops the velocity
 
     def __init__(
@@ -99,8 +98,7 @@ class SkyCoord(Struct, Copy):
         self.pm_lat = rising
         self.radial_velocity_km_s = nan if radial_velocity is None else radial_velocity.value
         self.obstime = obstime
-        self.dated = None
-        self.carried = None
+        self.attributes = attributes_made(obstime is not None, equinox is not None)
 
     def __init__(
         self,
@@ -124,8 +122,7 @@ class SkyCoord(Struct, Copy):
         self.pm_lat = nan
         self.radial_velocity_km_s = nan
         self.obstime = obstime
-        self.dated = None
-        self.carried = None
+        self.attributes = attributes_made(obstime is not None, equinox is not None)
 
     def __init__(
         self,
@@ -151,8 +148,7 @@ class SkyCoord(Struct, Copy):
         self.pm_lat = nan
         self.radial_velocity_km_s = nan
         self.obstime = obstime
-        self.dated = None
-        self.carried = None
+        self.attributes = attributes_made(obstime is not None, equinox is not None)
 
     # The frame and its attributes.
 
@@ -250,6 +246,27 @@ class SkyCoord(Struct, Copy):
         assert self.frame_code == ALTAZ_FRAME, no_attribute("secz")
         return 1.0 / sin(angle_to(self._lat_degrees(), "deg", "rad"))
 
+    def _component(self, index: int) -> f64:
+        """Component `index` of the ITRS vector."""
+        assert self.frame_code == ITRS_FRAME, no_attribute("xyz"[index])
+        return self.position.vector[index]
+
+    @property
+    def x(self) -> f64:
+        """The x component in ITRS, toward longitude 0 on the equator: parsecs for a position
+        with a distance, a unit vector's for a direction, AstroPy's `x` without its unit."""
+        return self._component(0)
+
+    @property
+    def y(self) -> f64:
+        """The y component in ITRS, toward longitude 90° east on the equator."""
+        return self._component(1)
+
+    @property
+    def z(self) -> f64:
+        """The z component in ITRS, toward the north pole."""
+        return self._component(2)
+
     @property
     def distance(self) -> Quantity[u.pc]:
         """The distance, NaN parsecs when the coordinate has none."""
@@ -299,7 +316,7 @@ class SkyCoord(Struct, Copy):
         """The coordinate in the frame numbered `code` at `equinox1 + equinox2`, through the
         rotations AstroPy takes, with the distance carried as AstroPy carries it. A coordinate
         in a dated frame first goes to ICRS."""
-        here = self.dated
+        here = self.attributes.dated
         if here is not None:
             icrs = self._holding(to_icrs(self.position, here), None, ICRS_FRAME)
             return icrs._to(code, equinox1, equinox2)
@@ -309,6 +326,7 @@ class SkyCoord(Struct, Copy):
         out.frame_code = code
         out.equinox1 = equinox1
         out.equinox2 = equinox2
+        out.attributes.given = self.attributes.given | frame_attributes(code)
         if len(path) == 0:
             return out
         lon, lat = self._radians()
@@ -332,7 +350,9 @@ class SkyCoord(Struct, Copy):
         out = self
         out.frame_code = code
         out.position = h
-        out.dated = frame
+        out.position.is_vector = h.is_vector and keeps_vector(self.attributes.given, code)
+        out.attributes.given = self.attributes.given | frame_attributes(code)
+        out.attributes.dated = frame
         moving = not isnan(self.pm_lon_coslat) or not isnan(self.radial_velocity_km_s)
         out.moved = self.moved or moving
         return out
@@ -340,7 +360,7 @@ class SkyCoord(Struct, Copy):
     def _dated_to(self, frame: DatedFrame) -> SkyCoord:
         """The coordinate in the dated `frame`, by AstroPy's direct step from a dated frame
         where it has one, else through ICRS; one already in `frame` stays as it is."""
-        here = self.dated
+        here = self.attributes.dated
         if here is not None:
             out = self._holding(between(self.position, here, frame), frame, frame.code)
         else:
@@ -348,12 +368,12 @@ class SkyCoord(Struct, Copy):
             out = there._holding(from_icrs(there.position, frame), frame, frame.code)
         out.obstime = frame.obstime
         if frame.code == ALTAZ_FRAME:
-            out.carried = Carried(frame.place, frame.air)
+            out.attributes.carried = Carried(frame.place, frame.air)
         return out
 
     def _in_frame_of(self, other: SkyCoord) -> SkyCoord:
         """The coordinate in `other`'s frame, as AstroPy brings it beside `other` to compare."""
-        frame = other.dated
+        frame = other.attributes.dated
         if frame is not None:
             return self._dated_to(frame)
         return self._to(other.frame_code, other.equinox1, other.equinox2)
@@ -398,13 +418,18 @@ class SkyCoord(Struct, Copy):
     def transform_to(self, frame: CIRS) -> SkyCoord:
         """The coordinate in the CIRS at `frame`'s time: `transform_to(CIRS(obstime=t))`, at
         the place of the `AltAz` frame the coordinate came through, as in AstroPy."""
-        return self._dated_to(merged(frame.frame, self.carried))
+        return self._dated_to(merged(frame.frame, self.attributes.carried))
+
+    def transform_to(self, frame: ITRS) -> SkyCoord:
+        """The coordinate in the ITRS at `frame`'s time: `transform_to(ITRS(obstime=t))`, at
+        the place of the `AltAz` frame the coordinate came through, as in AstroPy."""
+        return self._dated_to(merged(frame.frame, self.attributes.carried))
 
     def transform_to(self, frame: AltAz) -> SkyCoord:
         """The coordinate as azimuth and altitude in `frame`, its time and place:
         `transform_to(AltAz(obstime=t, location=site))`, with the air of the `AltAz` frame the
         coordinate came through where `frame` was given none, as in AstroPy."""
-        return self._dated_to(merged(frame.frame, self.carried))
+        return self._dated_to(merged(frame.frame, self.attributes.carried))
 
     @property
     def icrs(self) -> SkyCoord:

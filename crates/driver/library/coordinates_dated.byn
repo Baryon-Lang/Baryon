@@ -1,7 +1,7 @@
 """AstroPy's frames that depend on the time of observation, for `SkyCoord` (roadmap 4.2.4.2):
 `GCRS`, the sky seen from the Earth's centre, `CIRS`, the same on the celestial intermediate
-pole and origin, and `AltAz`, azimuth and altitude seen from a place on the Earth, with
-refraction when the air's pressure is given.
+pole and origin, `ITRS`, axes fixed to the turning Earth, and `AltAz`, azimuth and altitude
+seen from a place on the Earth, with refraction when the air's pressure is given.
 
     from astrobaryon import units as u
     from astrobaryon.coordinates import AltAz, CIRS, EarthLocation, GCRS, SkyCoord
@@ -27,11 +27,12 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon import units as u
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
+from astrobaryon_frames import DEG_TO_RAD, matmul, rotation_matrix_radians
 from astrobaryon_frames_dated import Instant, Site, gcrs_astrom, geocentre, instant
-from astrobaryon_frames_dated import observer_astrom, refraction, site_at
+from astrobaryon_frames_dated import cirs_to_itrs, geodetic_degrees, observer_astrom, refraction
+from astrobaryon_frames_dated import site_at
 from coordinates_earth import EarthLocation
-from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GCRS_FRAME
-from astrobaryon_frames import matmul, rotation_matrix_radians
+from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GCRS_FRAME, ITRS_FRAME
 from erfa import Astrom, ErfaError, Mat3, anpm, apio, c2i06a, era00, ir, sp00
 from math import atan2, cos, sin, sqrt
 
@@ -59,13 +60,14 @@ class DatedFrame(Struct, Copy):
     """What a transform into or out of a dated frame needs, gathered once when the frame is
     made: the frame, its time and place, and ERFA's observation parameters."""
 
-    code: int  # GCRS_FRAME, CIRS_FRAME or ALTAZ_FRAME
+    code: int  # GCRS_FRAME, CIRS_FRAME, ITRS_FRAME or ALTAZ_FRAME
     obstime: Time  # the time of observation
-    when: Instant  # the time in the scales the frames need; UT1 and the pole unset for GCRS
+    when: Instant  # the time in the scales the frames need; for GCRS, UT1 = UTC and no pole
     place: Site  # the observer: the Earth's centre for GCRS and CIRS
     astrom: Astrom  # `apcs` for GCRS, `apco` for CIRS and AltAz, refraction included
     paired: Astrom  # AltAz's `apio`, for CIRS; CIRS's GCRS `apcs` at its time; GCRS's `astrom`
-    c2i: Mat3  # GCRS to CIRS at the frame's time, `c2i06a`; the identity for GCRS
+    c2i: Mat3  # GCRS to CIRS at the frame's time, `c2i06a`, for CIRS and ITRS
+    turn: Mat3  # CIRS to ITRS at the time for ITRS, ITRS to AltAz at the place for AltAz
     air: Air  # the air for AltAz, none given for the others
 
 
@@ -100,7 +102,8 @@ def gcrs_frame(obstime: Time) -> DatedFrame:
     and TDB, which need no Earth orientation table."""
     tt = obstime.tt
     tdb = obstime.tdb
-    when = Instant(tt.jd1, tt.jd2, 0.0, 0.0, tdb.jd1, tdb.jd2, 0.0, 0.0)
+    utc = obstime.utc
+    when = Instant(tt.jd1, tt.jd2, utc.jd1, utc.jd2, tdb.jd1, tdb.jd2, 0.0, 0.0)
     astrom = gcrs_astrom(tt.jd1, tt.jd2, tdb.jd1, tdb.jd2)
     place: Site | None = None
     try:
@@ -108,23 +111,40 @@ def gcrs_frame(obstime: Time) -> DatedFrame:
     except ErfaError as error:
         assert False, error.message
     assert place is not None
-    return DatedFrame(GCRS_FRAME, obstime, when, place, astrom, astrom, ir(),
+    return DatedFrame(GCRS_FRAME, obstime, when, place, astrom, astrom, ir(), ir(),
                       Air(0.0, 0.0, 0.0, 0.0, 0))
 
 
-def cirs_frame(obstime: Time, table: IERS_A) -> Raises[DatedFrame, ValueError | IERSRangeError]:
-    """The CIRS frame at `obstime`, at the Earth's centre, AstroPy's default `location`, with
-    its `apco` and no refraction, the GCRS at its time and the matrix between the two."""
+def cirs_frame(
+    obstime: Time, table: IERS_A, code: int,
+) -> Raises[DatedFrame, ValueError | IERSRangeError]:
+    """The CIRS frame at `obstime`, or with `code` ITRS_FRAME the ITRS frame, at the Earth's
+    centre, AstroPy's default `location`: its `apco` without refraction, the GCRS at its time,
+    the matrix from GCRS to CIRS and, for ITRS, from CIRS to ITRS, AstroPy's
+    `cirs_to_itrs_mat`."""
     when = _instant(obstime, table)
     try:
         place = geocentre()
         astrom = observer_astrom(when, place, 0.0, 0.0)
         gcrs = gcrs_astrom(when.tt1, when.tt2, when.tdb1, when.tdb2)
         c2i = c2i06a(when.tt1, when.tt2)
-        return DatedFrame(CIRS_FRAME, obstime, when, place, astrom, gcrs, c2i,
+        turn = ir()
+        if code == ITRS_FRAME:
+            turn = cirs_to_itrs(when)
+        return DatedFrame(code, obstime, when, place, astrom, gcrs, c2i, turn,
                           Air(0.0, 0.0, 0.0, 0.0, 0))
     except ErfaError as error:
         raise ValueError(error.message)
+
+
+def _itrs_to_altaz(lon: f64, lat: f64) -> Mat3:
+    """The rotation from ITRS to azimuth and altitude at longitude `lon` and latitude `lat` in
+    degrees, as AstroPy's `itrs_to_altaz_mat`: x flipped, after the turns about y by the
+    colatitude and about z by the longitude, as NumPy multiplies them."""
+    minus_x = ir()
+    minus_x[0, 0] = -1.0
+    tilt = rotation_matrix_radians((90.0 - lat) * DEG_TO_RAD, 1)
+    return matmul(matmul(minus_x, tilt), rotation_matrix_radians(lon * DEG_TO_RAD, 2))
 
 
 def _astropy_apio(when: Instant, place: Site, refa: f64, refb: f64) -> Astrom:
@@ -194,9 +214,10 @@ def altaz_frame(
         place = site_at(location.x.value, location.y.value, location.z.value)
         astrom = observer_astrom(when, place, refa, refb)
         terrestrial = _astropy_apio(when, place, refa, refb)
+        lon, lat, height = geodetic_degrees(place.x, place.y, place.z)
         air = Air(hpa, celsius, relative, micron, given)
         return DatedFrame(ALTAZ_FRAME, obstime, when, place, astrom, terrestrial, ir(),
-                          air)
+                          _itrs_to_altaz(lon, lat), air)
     except ErfaError as error:
         raise ValueError(error.message)
 
@@ -231,17 +252,41 @@ class CIRS(Struct, Copy):
         """The frame at `obstime`, reading the default Earth orientation table: `CIRS(obstime=
         Time("2025-03-01 03:00:00"))`. Raises as `AltAz` does."""
         self.obstime = obstime
-        self.frame = cirs_frame(obstime, earth_orientation_table())
+        self.frame = cirs_frame(obstime, earth_orientation_table(), CIRS_FRAME)
 
     def __init__(self, obstime: Time, table: IERS_A) -> Raises[None, ValueError | IERSRangeError]:
         """The frame at `obstime`, with UT1 − UTC and polar motion from `table`."""
         self.obstime = obstime
-        self.frame = cirs_frame(obstime, table)
+        self.frame = cirs_frame(obstime, table, CIRS_FRAME)
 
     @property
     def name(self) -> str:
         """AstroPy's name of the frame, `"cirs"`."""
         return "cirs"
+
+
+class ITRS(Struct, Copy):
+    """AstroPy's `ITRS` frame: the International Terrestrial Reference System, axes fixed to the
+    turning Earth at `obstime`, a position held as its x, y and z."""
+
+    obstime: Time  # the time of observation
+    frame: DatedFrame  # what a transform needs, made once
+
+    def __init__(self, obstime: Time) -> Raises[None, OSError | ValueError | IERSRangeError]:
+        """The frame at `obstime`, reading the default Earth orientation table: `ITRS(obstime=
+        Time("2025-03-01 03:00:00"))`. Raises as `AltAz` does."""
+        self.obstime = obstime
+        self.frame = cirs_frame(obstime, earth_orientation_table(), ITRS_FRAME)
+
+    def __init__(self, obstime: Time, table: IERS_A) -> Raises[None, ValueError | IERSRangeError]:
+        """The frame at `obstime`, with UT1 − UTC and polar motion from `table`."""
+        self.obstime = obstime
+        self.frame = cirs_frame(obstime, table, ITRS_FRAME)
+
+    @property
+    def name(self) -> str:
+        """AstroPy's name of the frame, `"itrs"`."""
+        return "itrs"
 
 
 class AltAz(Struct, Copy):
