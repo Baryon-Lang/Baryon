@@ -58,7 +58,9 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   catalogs a program describes, with `frame=`, AstroPy's coordinate to the last bit for the same
   position; `SkyCoord.from_name(name)` and `Catalogs.from_config()` take the catalogs the
   settings file names ([Star catalogs](docs/reference/catalogs.md#a-skycoord-from-a-name),
-  roadmap 4.2.4.3).
+  roadmap 4.2.4.3). [Column maps for the big catalogs](docs/reference/catalog-maps.md) shows
+  how to map any catalog file, with the maps for Hipparcos, Tycho-2, Gaia DR3, 2MASS, SDSS, the
+  Yale Bright Star Catalogue and OpenNGC.
 - Added: `deg` and `rad` on `Angle`, `Longitude` and `Latitude`, AstroPy's short names for
   `degree` and `radian` ([Angles](docs/reference/angles-and-locations.md#angles), roadmap
   4.2.4.1).

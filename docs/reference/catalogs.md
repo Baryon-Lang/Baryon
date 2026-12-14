@@ -9,7 +9,9 @@ extract, a survey's source list, or a table of one's own. The `astrobaryon.coord
 module, AstroPy's `astropy.coordinates`, describes each catalog with a `Catalog`, a column map,
 and keeps them in a `Catalogs` value that looks names up
 ([decision 0080](../decisions/0080-offline-catalog-lookup.md), roadmap 4.2.4.3). No catalog
-needs code of its own: a map of column names is enough.
+needs code of its own: a map of column names is enough. [Column maps for the big
+catalogs](catalog-maps.md) is the how-to: writing a map for any catalog, and the maps for
+Hipparcos, Tycho-2, Gaia DR3, 2MASS, SDSS, the Yale Bright Star Catalogue and OpenNGC.
 
 ## Looking a name up
 
