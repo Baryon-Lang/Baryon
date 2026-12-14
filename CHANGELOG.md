@@ -48,6 +48,14 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   frames at any equinox, `separation`, `position_angle` and `apply_space_motion`, each matching
   AstroPy 8.0.2 to the last bit ([Positions on the sky](docs/reference/sky-coordinates.md),
   roadmap 4.2.4.2).
+- Added: the `GCRS` and `CIRS` frames in `astrobaryon.coordinates`, the sky seen from the
+  Earth's centre at a time and the same on the celestial intermediate pole: `GCRS(obstime=t)`
+  and `CIRS(obstime=t)`, with `table=` for many frames, take any `SkyCoord` in and out with a
+  distance and its parallax, by AstroPy's own steps between them and to `AltAz`, each matching
+  AstroPy 8.0.2 to the last bit. A frame takes the place and air of the `AltAz` frame a
+  coordinate came through where the program leaves them out, as AstroPy's `transform_to` does
+  ([The sky from the Earth's centre](docs/reference/sky-coordinates.md#the-sky-from-the-earths-centre-gcrs-and-cirs),
+  roadmap 4.2.4.2).
 - Added: the `AltAz` frame in `astrobaryon.coordinates`. `AltAz(obstime=t, location=site)`,
   with refraction when `pressure=` is given and an Earth orientation `table=` for many frames,
   takes any `SkyCoord` into azimuth and altitude, its parallax included, and back, with `az`,

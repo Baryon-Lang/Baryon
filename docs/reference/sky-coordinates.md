@@ -3,8 +3,9 @@
 The `astrobaryon.coordinates` module's `SkyCoord` is AstroPy's, for the AstroBaryon prototype
 (roadmap 4.2.4.2): a position on the sky in ICRS, FK5, Galactic or barycentric mean ecliptic
 coordinates, with an optional distance, proper motion and radial velocity, transformed between
-those frames and into azimuth and altitude at a place and time, compared with another position
-and moved through time. Every result matches
+those frames, into the sky seen from the Earth's centre at a time (GCRS and CIRS) and into
+azimuth and altitude at a place and time, compared with another position and moved through
+time. Every result matches
 AstroPy 8 to the last bit on Linux: the build test compares a program's whole output with what
 AstroPy prints for the same calls.
 
@@ -120,6 +121,44 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
   toward the horizon, negative below it. `icrs`, `galactic` and `transform_to` take it back.
 - `separation` and `position_angle` bring the other position into the same `AltAz` frame.
 
+## The sky from the Earth's centre: GCRS and CIRS
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import CIRS, GCRS, SkyCoord
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    when = Time("2025-03-01 03:00:00")
+    sirius = SkyCoord(ra=101.287155 * u.deg, dec=-16.716116 * u.deg)
+    seen = sirius.transform_to(GCRS(obstime=when))
+    print(seen.ra.degree, seen.dec.degree)       # 101.29021167494668 -16.719451002613017
+    turned = seen.transform_to(CIRS(obstime=when, table=IERS_A.open()))
+    print(turned.ra.degree, turned.dec.degree)   # 101.24872531625292 -16.744609617155145
+```
+
+- **`GCRS(obstime=t)`** is AstroPy's Geocentric Celestial Reference System: the sky seen from
+  the Earth's centre at `t`, light deflection by the Sun and aberration included, on the ICRS
+  axes. It needs no Earth orientation table.
+- **`CIRS(obstime=t)`** is the same sky turned onto the celestial intermediate pole and origin
+  of `t`, AstroPy's Celestial Intermediate Reference System. It reads the default Earth
+  orientation table, or the one passed, `CIRS(obstime=t, table=table)`, as `AltAz` does.
+- **`ra`** and **`dec`** read a position in either, and `transform_to`, `icrs` and the other
+  frames take it on. Each step is the one AstroPy 8 takes: from ICRS through ERFA's `atciqz`
+  with the frame's observation parameters, the parallax first for a position with a distance;
+  from GCRS to CIRS the position at the CIRS time, turned by the matrix `c2i06a`; from CIRS to
+  `AltAz` the position at the `AltAz` frame's place, then ERFA's `atioq`; and through ICRS for
+  every other pair, GCRS to `AltAz` among them. A position moved into the frame it is in stays
+  as it is.
+- **A frame takes what the program leaves out from the coordinate**, as AstroPy's
+  `transform_to` merges them. A position that went through an `AltAz` frame keeps that
+  frame's place and air: a `CIRS` frame it moves into is at that place, as
+  `CIRS(obstime=t, location=site)` is in AstroPy, and an `AltAz` frame given no `pressure=`,
+  `temperature=`, `relative_humidity=` or `obswl=` takes the value the first frame was given.
+  So `up.transform_to(CIRS(obstime=t))` gives the topocentric CIRS, as in AstroPy.
+
 ## Comparing two positions
 
 - **`a.separation(b)`** is the angle between them, an `Angle` in degrees, by Vincenty's
@@ -154,7 +193,9 @@ evolve the position.`
 | `AltAz(obstime=t, location=site, pressure=..., temperature=..., relative_humidity=..., obswl=...)` | The same, and `table=` | The Earth orientation table is read when the frame is made, or passed once; `obstime` and `location` are required |
 | `c.transform_to(frame)`, `c.altaz.az`, `c.alt`, `c.secz` | `c.transform_to(frame)`, `c.az`, `c.alt`, `c.secz` | None, to the last bit |
 | `SkyCoord(az=..., alt=..., frame=frame)` | Not built | Make the position in ICRS and transform it |
-| `SkyCoord([...], [...])`, `GCRS`, `CIRS`, `ITRS`, `get_body`, `SkyCoord.from_name` | Not built | Arrays go through the engine's `_many` functions meanwhile |
+| `GCRS(obstime=t)`, `CIRS(obstime=t)` | The same, and `table=` for `CIRS` | `obstime` is required; `GCRS`'s `obsgeoloc` and `obsgeovel` and `CIRS`'s `location` are not taken, though a `CIRS` frame takes the place of an `AltAz` frame the coordinate came through |
+| `c.transform_to(GCRS(obstime=t)).ra`, `c.transform_to(CIRS(obstime=t)).dec` | The same | None, to the last bit |
+| `SkyCoord([...], [...])`, `ITRS`, `get_body`, `SkyCoord.from_name` | Not built | Arrays go through the engine's `_many` functions meanwhile |
 
 ## Validation
 
@@ -175,6 +216,15 @@ into `AltAz` and from one `AltAz` frame to another at another place and time; an
 and position angles in `AltAz` and across frames, and a position moved into its own frame.
 That is 96 lines, every digit AstroPy's.
 
+`tests/build/sky_dated.rs` does the same for `GCRS` and `CIRS` with
+`tests/fixtures/sky_dated/generate.py`: twelve positions at random times, with and without a
+distance, from ICRS into both and back, between the two at the same time and at others, and on
+to Galactic coordinates; nine positions from CIRS and GCRS into `AltAz` at three observatories,
+with and without refraction, and back into CIRS and GCRS at the same and other times, into a
+second `AltAz` frame that takes the first one's air, and through a CIRS frame at the `AltAz`
+frame's place; Galactic positions into both; and separations and position angles in CIRS. That
+is 285 lines, every digit AstroPy's.
+
 That check holds on Linux, where Baryon and NumPy call the same maths library, glibc, for
 `sin`, `cos` and `atan2`. On a CPU with AVX-512, NumPy 2.5 uses its own `arctan2`, which
 differs from glibc's in the last bit for about one value in thirteen; the fixture is recorded
@@ -190,27 +240,32 @@ differ from AstroPy's in the last bits: in the example above, AstroPy gives `gal
 
 ## Cost
 
-An `AltAz` frame costs about 0.6 ms to make when it is given a table: the time in TT, UT1 and
-TDB, the Earth's position and velocity, and ERFA's `apco`. Reading the default table instead
-takes about 150 ms, so a frame made in a loop should be given the table. A transform into a
-frame already made is about 0.5 µs, where AstroPy 8.0.2 takes about 1.5 ms for one position,
-measured on a 2.1 GHz Xeon in a release build.
+Making a frame costs, measured on a 2.3 GHz Xeon in a release build, about 1.8 ms for `GCRS`,
+2.6 ms for `AltAz` given a table and 4.8 ms for `CIRS` given a table: the time in TT, UT1 and
+TDB, the Earth's position and velocity, and ERFA's `apcs` or `apco`. Most of that is the ERFA
+port reading its series' coefficients each time it is called; AstroPy 8.0.2 makes the frame
+and moves one position into it in 0.6 to 1.3 ms on the same machine. Reading the default
+table instead of passing one adds about 150 ms, so a frame made in a loop should be given the
+table. A transform into a frame already made is about 1.5 to 2 µs.
 
 A transform between the fixed frames is one to three 3×3 rotations, AstroPy's steps, and one
 conversion each way between angles and a vector; FK5 at an equinox other than J2000, and the
 ecliptic, first compute the precession matrix, which costs more than the rotations. A `SkyCoord` is
-one position, a copy type that allocates nothing. Many positions go through the engine's `_many`
-functions in `astrobaryon_frames`, in parallel, until `SkyCoord` holds arrays.
+one position, a copy type that allocates nothing; one in a dated frame carries the frame, about
+600 bytes. Many positions go through the engine's `_many` functions in `astrobaryon_frames`, in
+parallel, until `SkyCoord` holds arrays.
 
 ## Not built yet
 
 - Arrays of positions in one `SkyCoord`, which wait for the rule `Time` follows
   ([decision 0084](../decisions/0084-one-time-or-many.md)).
-- The dated frames `GCRS`, `CIRS` and `ITRS`, a position made directly in `AltAz`, and the
-  Sun and Moon from `get_body`: the engine computes them and the next part of roadmap 4.2.4.2
-  wraps them.
-- An `AltAz` time in a scale other than UTC is converted to UTC first, where AstroPy converts it
-  to TT directly; the two can differ in the last bits.
+- `ITRS`, a position made directly in a dated frame, and the Sun and Moon from `get_body`: the
+  engine computes them and the next part of roadmap 4.2.4.2 wraps them.
+- `GCRS(obsgeoloc=..., obsgeovel=...)`, `CIRS(location=...)`, and a dated frame's `obstime`
+  taken from the coordinate's when the frame is given none.
+- A dated frame's time in a scale other than UTC is converted to UTC first, where AstroPy
+  converts it to TT directly; the two can differ in the last bits. Two frames at one time
+  written in two scales are two frames, where AstroPy finds them the same.
 - Velocities carried through a transform, and `apply_space_motion` outside ICRS or with `dt=`.
 - A distance kept in the unit it was given, and a frame passed as an object to `SkyCoord(...)`.
 - `SkyCoord.from_name` (roadmap 4.2.4.3).

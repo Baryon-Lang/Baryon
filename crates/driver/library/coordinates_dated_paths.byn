@@ -1,0 +1,227 @@
+"""The transforms between ICRS and the dated frames, `GCRS`, `CIRS` and `AltAz`, and among the
+dated frames, for `SkyCoord` (roadmap 4.2.4.2), each the step AstroPy 8 takes, so a result has
+AstroPy's bits:
+
+- ICRS to and from any dated frame: ERFA's `atciqz` and `aticq` with the frame's observation
+  parameters, AstroPy's `icrs_to_gcrs`, `icrs_to_cirs` and `icrs_to_observed`, and their
+  inverses. A position with a distance is first seen from the observer, the parallax.
+- GCRS to CIRS: the GCRS position at the CIRS frame's time, turned by `c2i06a`, AstroPy's
+  `gcrs_to_cirs`; CIRS to GCRS turns it back at the CIRS time, then moves it to the GCRS
+  frame's time.
+- CIRS to AltAz: the CIRS position at the AltAz frame's time and place, then ERFA's `atioq`
+  with `apio`, AstroPy's `cirs_to_observed`; AltAz to CIRS is ERFA's `atoiq`, then the CIRS
+  position moved to the CIRS frame.
+- Any other pair, GCRS to AltAz included, goes through ICRS, as AstroPy's shortest path does,
+  and a position moved into the frame it is in stays as it is.
+
+AstroPy reads a position in different ways on different steps, and each way gives different
+last bits: `icrs_to_gcrs` reads the angles as they are held, `icrs_to_cirs` and
+`icrs_to_observed` read them through the frame's units, degrees, and the steps that turn a
+position read it as a vector. A turned vector is held as its angles, as `SkyCoord` holds it.
+
+A frame attribute a program leaves out takes the coordinate's, as AstroPy's
+`SkyCoord.transform_to` merges them: `merged` gives a `CIRS` frame the place of the `AltAz`
+frame the coordinate came through, and an `AltAz` frame the air that frame was given.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_frames import wrap_longitude
+from astrobaryon_frames_bodies import aticq_near, atciqz_near, gcrs_astrom_at, observer_posvel
+from astrobaryon_frames_dated import HALF_PI, aticq, atciqz, minus, observer_astrom, plus
+from coordinates_angles import angle_to
+from coordinates_dated import Air, Carried, DatedFrame, same_frame, with_air
+from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GCRS_FRAME
+from coordinates_sky_parts import unit_name
+from erfa import Astrom, Vec3, atioq, atoiq, ir, p2s, rxp, s2c, s2p, trxp
+from math import isnan, nan
+
+AU_TO_PC: Final = 4.84813681109536e-06  # AstroPy's factor from au to pc, `u.au.to(u.pc)`
+PC_TO_AU: Final = 206264.80624709636  # AstroPy's factor from pc to au, `u.pc.to(u.au)`
+
+
+class Held(Struct, Copy):
+    """A position as a `SkyCoord` holds it: its angles in their unit and its distance."""
+
+    lon: f64  # the longitude, in `unit_code`'s unit
+    lat: f64  # the latitude, in `unit_code`'s unit
+    unit_code: int  # 0 degrees, as made, 2 radians, as transformed
+    distance_pc: f64  # parsecs, NaN for none
+
+
+def held_angles(lon: f64, lat: f64, distance_pc: f64) -> Held:
+    """A position held as its angles, `lon` and `lat` in radians, at `distance_pc`."""
+    return Held(lon, lat, 2, distance_pc)
+
+
+def _held_vector(p: Vec3, has_distance: bool) -> Held:
+    """The position at the vector `p`, its angles taken from it as AstroPy's
+    `SphericalRepresentation.from_cartesian` takes them, the longitude wrapped into 0 to 2π."""
+    lon, lat, length = _spherical(p)
+    if has_distance:
+        return held_angles(lon, lat, length)
+    return held_angles(lon, lat, nan)
+
+
+def _raw(h: Held) -> tuple[f64, f64]:
+    """The angles in radians, read as they are held, AstroPy's `represent_as`."""
+    unit = unit_name(h.unit_code)
+    return (angle_to(h.lon, unit, "rad"), angle_to(h.lat, unit, "rad"))
+
+
+def _through_degrees(h: Held) -> tuple[f64, f64]:
+    """The angles in radians, read through degrees, the frame's units, as AstroPy's
+    `coordinate.spherical` reads them."""
+    unit = unit_name(h.unit_code)
+    lon = angle_to(angle_to(h.lon, unit, "deg"), "deg", "rad")
+    return (lon, angle_to(angle_to(h.lat, unit, "deg"), "deg", "rad"))
+
+
+def _vector(h: Held) -> Vec3:
+    """The position as a vector, AstroPy's `coordinate.cartesian`: a unit vector without a
+    distance, else parsecs."""
+    lon, lat = _raw(h)
+    if isnan(h.distance_pc):
+        return s2c(lon, lat)
+    return s2p(lon, lat, h.distance_pc)
+
+
+def _observer_pc(astrom: Astrom) -> Vec3:
+    """The observer's barycentric position from `astrom`, converted from au to parsecs as
+    AstroPy converts one vector to the other's unit before adding or subtracting it."""
+    return Vec3(astrom.eb[0] * AU_TO_PC, astrom.eb[1] * AU_TO_PC, astrom.eb[2] * AU_TO_PC)
+
+
+def _spherical(p: Vec3) -> tuple[f64, f64, f64]:
+    """`p` as longitude and latitude in radians and length, the longitude wrapped into 0 to
+    2π, as AstroPy's `SphericalRepresentation` takes a vector."""
+    lon, lat, length = p2s(p)
+    return (wrap_longitude(lon), lat, length)
+
+
+def from_icrs(h: Held, frame: DatedFrame) -> Held:
+    """The ICRS position `h` in the dated `frame`, AstroPy's `icrs_to_gcrs`, `icrs_to_cirs` or
+    `icrs_to_observed`: a direction is read as held for GCRS and through degrees for the
+    others; a position with a distance is seen from the observer's barycentric place and light
+    deflection takes the Sun to the source."""
+    astrom = frame.astrom
+    distance = h.distance_pc
+    theta = 0.0
+    phi = 0.0
+    if isnan(distance):
+        lon, lat = _through_degrees(h)
+        if frame.code == GCRS_FRAME:
+            lon, lat = _raw(h)
+        theta, phi = atciqz(lon, lat, astrom)
+    else:
+        seen_lon, seen_lat, seen = _spherical(minus(_vector(h), _observer_pc(astrom)))
+        theta, phi = atciqz_near(seen_lon, seen_lat, seen * PC_TO_AU, astrom)
+        distance = seen
+    if frame.code == ALTAZ_FRAME:
+        result = atioq(theta, phi, astrom)
+        return held_angles(wrap_longitude(result[0]), HALF_PI - result[1], distance)
+    return held_angles(wrap_longitude(theta), phi, distance)
+
+
+def to_icrs(h: Held, frame: DatedFrame) -> Held:
+    """The position `h` in the dated `frame` in ICRS, AstroPy's `gcrs_to_icrs`, `cirs_to_icrs`
+    or `observed_to_icrs`: azimuth and altitude first become CIRS by ERFA's `atoiq` with
+    `apco`, then `aticq` undoes the frame, and a distance has the observer's barycentric
+    place added back."""
+    astrom = frame.astrom
+    lon, lat = _raw(h)
+    if frame.code == ALTAZ_FRAME:
+        lon, lat = atoiq("A", lon, HALF_PI - lat, astrom)
+    if isnan(h.distance_pc):
+        lon, lat = aticq(lon, lat, astrom)
+        return held_angles(wrap_longitude(lon), lat, nan)
+    lon, lat = aticq_near(lon, lat, h.distance_pc * PC_TO_AU, astrom)
+    position = s2p(wrap_longitude(lon), lat, h.distance_pc)
+    lon, lat, distance = _spherical(plus(position, _observer_pc(astrom)))
+    return held_angles(lon, lat, distance)
+
+
+def _gcrs_of(frame: DatedFrame) -> DatedFrame:
+    """The GCRS frame at a CIRS `frame`'s time and place, which AstroPy's `gcrs_to_cirs` and
+    `cirs_to_gcrs` step through: at the Earth's centre for a CIRS there, else at the place,
+    which sets its `obsgeoloc` and `obsgeovel`."""
+    out = frame
+    out.code = GCRS_FRAME
+    out.astrom = frame.paired
+    out.paired = frame.paired
+    out.c2i = ir()
+    return out
+
+
+def _cirs_at_site(frame: DatedFrame) -> DatedFrame:
+    """The CIRS frame at an `AltAz` `frame`'s time and place, which AstroPy's
+    `cirs_to_observed` and `observed_to_cirs` step through; the air does not set it. These
+    steps go on through ICRS, so its `paired` is left as the `AltAz` frame's."""
+    out = frame
+    out.code = CIRS_FRAME
+    out.paired = frame.paired
+    out.air = Air(0.0, 0.0, 0.0, 0.0, 0)
+    return out
+
+
+def between(h: Held, source: DatedFrame, target: DatedFrame) -> Held:
+    """The position `h` in the dated frame `source` moved into the dated frame `target`, by
+    AstroPy's direct step where it has one and through ICRS where it has none."""
+    if same_frame(source, target):
+        return h
+    has_distance = not isnan(h.distance_pc)
+    if source.code == GCRS_FRAME and target.code == CIRS_FRAME:
+        there = between(h, source, _gcrs_of(target))
+        return _held_vector(rxp(target.c2i, _vector(there)), has_distance)
+    if source.code == CIRS_FRAME and target.code == GCRS_FRAME:
+        turned = _held_vector(trxp(source.c2i, _vector(h)), has_distance)
+        return between(turned, _gcrs_of(source), target)
+    if source.code == CIRS_FRAME and target.code == ALTAZ_FRAME:
+        there = between(h, source, _cirs_at_site(target))
+        lon, lat = _raw(there)
+        result = atioq(lon, lat, target.paired)
+        return held_angles(wrap_longitude(result[0]), HALF_PI - result[1], there.distance_pc)
+    if source.code == ALTAZ_FRAME and target.code == CIRS_FRAME:
+        lon, lat = _raw(h)
+        cirs_lon, cirs_lat = atoiq("A", lon, HALF_PI - lat, source.paired)
+        here = held_angles(wrap_longitude(cirs_lon), cirs_lat, h.distance_pc)
+        return between(here, _cirs_at_site(source), target)
+    return from_icrs(to_icrs(h, source), target)
+
+
+def _air(target: Air, carried: Air, bit: int, mine: f64, theirs: f64) -> f64:
+    """One value of the air for `target`: its own when the program gave it, else `carried`'s
+    when that was given, else its own default."""
+    if target.given & bit == 0 and carried.given & bit != 0:
+        return theirs
+    return mine
+
+
+def merged(target: DatedFrame, carried: Carried | None) -> DatedFrame:
+    """The dated frame `target` with the attributes the program left out taken from the
+    `AltAz` frame a coordinate came through, `carried`, as AstroPy's `SkyCoord.transform_to`
+    merges them: a `CIRS` frame is put at `carried`'s place, its GCRS too, with the place's
+    position and velocity as AstroPy's `get_location_gcrs` gives them, and an `AltAz` frame
+    takes each value of the air the program gave `carried`'s frame and not `target`. A GCRS
+    frame takes neither."""
+    if carried is None:
+        return target
+    if target.code == CIRS_FRAME:
+        out = target
+        out.place = carried.place
+        out.astrom = observer_astrom(target.when, carried.place, 0.0, 0.0)
+        moving = observer_posvel(target.when, carried.place)
+        out.paired = gcrs_astrom_at(target.when, moving)
+        return out
+    mine = target.air
+    theirs = carried.air
+    if target.code != ALTAZ_FRAME or mine.given | theirs.given == mine.given:
+        return target
+    return with_air(target, Air(
+        _air(mine, theirs, 1, mine.pressure, theirs.pressure),
+        _air(mine, theirs, 2, mine.temperature, theirs.temperature),
+        _air(mine, theirs, 4, mine.humidity, theirs.humidity),
+        _air(mine, theirs, 8, mine.wavelength, theirs.wavelength),
+        mine.given | theirs.given,
+    ))

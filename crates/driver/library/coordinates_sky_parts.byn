@@ -12,7 +12,7 @@ from astrobaryon import units as u
 from astrobaryon.time import Time
 from astrobaryon_frames import J2000_TT1, J2000_TT2, space_motion, wrap_longitude
 from coordinates_angles import angle_wrap, latitude_check
-from coordinates_frames import equinox_parts, frame_code
+from coordinates_frames import ICRS_FRAME, equinox_parts, frame_code
 from erfa import ErfaError
 from math import atan2, cos, hypot, isnan, nan, sin
 
@@ -112,13 +112,25 @@ def equinox_time(equinox1: f64, equinox2: f64) -> Time:
 
 def moved_place(
     lon: f64, lat: f64, pm_lon_coslat: f64, pm_lat: f64, distance_pc: f64,
-    radial_velocity_km_s: f64, start: Time, end: Time,
+    radial_velocity_km_s: f64, start: Time | None, end: Time, moved: bool, code: int,
 ) -> Raises[tuple[f64, f64, f64], ValueError]:
-    """The ICRS position `lon`, `lat` (degrees) moved from `start` to `end` by its proper
-    motion in mas/yr, and its radial velocity in km/s and distance in parsecs, each NaN for
-    none, as AstroPy's `apply_space_motion` moves it with ERFA's `pmsafe` between the two
-    times in TDB: `(lon, lat)` in radians and the new distance. Raises `ValueError` with
-    ERFA's message when `pmsafe` fails."""
+    """The position `lon`, `lat` (degrees) in the frame numbered `code` moved from `start` to
+    `end` by its proper motion in mas/yr, and its radial velocity in km/s and distance in
+    parsecs, each NaN for none, as AstroPy's `apply_space_motion` moves it with ERFA's
+    `pmsafe` between the two times in TDB: `(lon, lat)` in radians and the new distance.
+
+    Raises `ValueError` with AstroPy's messages for no `start` and for no proper motion or one
+    a transform `moved`, for a frame other than ICRS, which is not built yet, and with ERFA's
+    message when `pmsafe` fails."""
+    if start is None:
+        raise ValueError(
+            "This object has no associated `obstime`. apply_space_motion() must receive "
+            + "an obstime"
+        )
+    if isnan(pm_lon_coslat) or moved:
+        raise ValueError("SkyCoord requires velocity data to evolve the position.")
+    if code != ICRS_FRAME:
+        raise ValueError("apply_space_motion is built for ICRS coordinates only")
     distance = 0.0 if isnan(distance_pc) else distance_pc
     has_velocity = not isnan(radial_velocity_km_s)
     velocity = radial_velocity_km_s if has_velocity else 0.0

@@ -1,0 +1,328 @@
+"""AstroPy's frames that depend on the time of observation, for `SkyCoord` (roadmap 4.2.4.2):
+`GCRS`, the sky seen from the Earth's centre, `CIRS`, the same on the celestial intermediate
+pole and origin, and `AltAz`, azimuth and altitude seen from a place on the Earth, with
+refraction when the air's pressure is given.
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import AltAz, CIRS, EarthLocation, GCRS, SkyCoord
+    from astrobaryon.time import Time
+
+    when = Time("2025-03-01 03:00:00")
+    sirius = SkyCoord(ra=101.287155 * u.deg, dec=-16.716116 * u.deg)
+    print(sirius.transform_to(GCRS(obstime=when)).ra.degree)
+    site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
+    print(sirius.transform_to(AltAz(obstime=when, location=site)).alt.degree)
+
+Each frame gathers what a transform needs when it is made, in a `DatedFrame`: the time's TT,
+UT1 and TDB, the pole's position, the place, and ERFA's observation parameters, `apcs` for GCRS
+and `apco` for CIRS and AltAz, as AstroPy's `erfa_astrom` makes them. A transform into a frame
+already made is then a few vector operations. UT1 − UTC and polar motion, which CIRS and AltAz
+need, come from the default Earth orientation table, read when the frame is made, or from a
+table the program passes. `coordinates_dated_paths` holds the transforms.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
+from astrobaryon_frames_dated import Instant, Site, gcrs_astrom, geocentre, instant
+from astrobaryon_frames_dated import observer_astrom, refraction, site_at
+from coordinates_earth import EarthLocation
+from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GCRS_FRAME
+from astrobaryon_frames import matmul, rotation_matrix_radians
+from erfa import Astrom, ErfaError, Mat3, anpm, apio, c2i06a, era00, ir, sp00
+from math import atan2, cos, sin, sqrt
+
+
+class Air(Struct, Copy):
+    """The air an `AltAz` frame sees through, which sets its refraction, and which values the
+    program gave, as AstroPy tells a given attribute from a default one."""
+
+    pressure: f64  # hPa, 0.0 for none
+    temperature: f64  # °C
+    humidity: f64  # relative, from 0 to 1
+    wavelength: f64  # the light's wavelength, micrometres
+    given: int  # which of the four the program gave: bits 1, 2, 4 and 8, in that order
+
+
+class Carried(Struct, Copy):
+    """What a coordinate keeps of the last `AltAz` frame it went through, for a frame that
+    leaves them out, as AstroPy's `SkyCoord` keeps frame attributes."""
+
+    place: Site  # the frame's place
+    air: Air  # the frame's air
+
+
+class DatedFrame(Struct, Copy):
+    """What a transform into or out of a dated frame needs, gathered once when the frame is
+    made: the frame, its time and place, and ERFA's observation parameters."""
+
+    code: int  # GCRS_FRAME, CIRS_FRAME or ALTAZ_FRAME
+    obstime: Time  # the time of observation
+    when: Instant  # the time in the scales the frames need; UT1 and the pole unset for GCRS
+    place: Site  # the observer: the Earth's centre for GCRS and CIRS
+    astrom: Astrom  # `apcs` for GCRS, `apco` for CIRS and AltAz, refraction included
+    paired: Astrom  # AltAz's `apio`, for CIRS; CIRS's GCRS `apcs` at its time; GCRS's `astrom`
+    c2i: Mat3  # GCRS to CIRS at the frame's time, `c2i06a`; the identity for GCRS
+    air: Air  # the air for AltAz, none given for the others
+
+
+def same_frame(a: DatedFrame, b: DatedFrame) -> bool:
+    """Whether two dated frames are the same frame, AstroPy's `is_equivalent_frame`: the same
+    kind, time in the same scale, place and air. A position moved into the frame it is
+    in stays as it is, as AstroPy's merged loopback through ICRS leaves an equivalent frame's
+    data."""
+    return (
+        a.code == b.code and a.obstime.jd1 == b.obstime.jd1 and a.obstime.jd2 == b.obstime.jd2
+        and a.obstime.scale_code == b.obstime.scale_code and a.place.x == b.place.x
+        and a.place.y == b.place.y and a.place.z == b.place.z
+        and a.air.pressure == b.air.pressure and a.air.temperature == b.air.temperature
+        and a.air.humidity == b.air.humidity and a.air.wavelength == b.air.wavelength
+    )
+
+
+def _instant(obstime: Time, table: IERS_A) -> Raises[Instant, ValueError | IERSRangeError]:
+    """`obstime` in the scales the frames need, with UT1 − UTC and polar motion from `table`,
+    from its UTC as AstroPy's `erfa_astrom` gathers them."""
+    utc = obstime.utc
+    dut1 = table.ut1_utc(utc.jd1, utc.jd2)
+    xp, yp = table.pm_xy(utc.jd1, utc.jd2)
+    try:
+        return instant(utc.jd1, utc.jd2, dut1, xp, yp)
+    except ErfaError as error:
+        raise ValueError(error.message)
+
+
+def gcrs_frame(obstime: Time) -> DatedFrame:
+    """The GCRS frame at `obstime`, at the Earth's centre: AstroPy's `apcs` from the time's TT
+    and TDB, which need no Earth orientation table."""
+    tt = obstime.tt
+    tdb = obstime.tdb
+    when = Instant(tt.jd1, tt.jd2, 0.0, 0.0, tdb.jd1, tdb.jd2, 0.0, 0.0)
+    astrom = gcrs_astrom(tt.jd1, tt.jd2, tdb.jd1, tdb.jd2)
+    place: Site | None = None
+    try:
+        place = geocentre()
+    except ErfaError as error:
+        assert False, error.message
+    assert place is not None
+    return DatedFrame(GCRS_FRAME, obstime, when, place, astrom, astrom, ir(),
+                      Air(0.0, 0.0, 0.0, 0.0, 0))
+
+
+def cirs_frame(obstime: Time, table: IERS_A) -> Raises[DatedFrame, ValueError | IERSRangeError]:
+    """The CIRS frame at `obstime`, at the Earth's centre, AstroPy's default `location`, with
+    its `apco` and no refraction, the GCRS at its time and the matrix between the two."""
+    when = _instant(obstime, table)
+    try:
+        place = geocentre()
+        astrom = observer_astrom(when, place, 0.0, 0.0)
+        gcrs = gcrs_astrom(when.tt1, when.tt2, when.tdb1, when.tdb2)
+        c2i = c2i06a(when.tt1, when.tt2)
+        return DatedFrame(CIRS_FRAME, obstime, when, place, astrom, gcrs, c2i,
+                          Air(0.0, 0.0, 0.0, 0.0, 0))
+    except ErfaError as error:
+        raise ValueError(error.message)
+
+
+def _astropy_apio(when: Instant, place: Site, refa: f64, refb: f64) -> Astrom:
+    """The parameters for CIRS to `AltAz` as AstroPy's own `erfa_astrom.apio` makes them, which
+    differ from ERFA's `apio`: no diurnal aberration, as AstroPy's CIRS is at the site, and the
+    Earth's rotation and polar motion as one product of rotation matrices."""
+    sp = sp00(when.tt1, when.tt2)
+    theta = era00(when.ut11, when.ut12)
+    r = matmul(rotation_matrix_radians(place.lon, 2), rotation_matrix_radians(-when.yp, 0))
+    r = matmul(r, rotation_matrix_radians(-when.xp, 1))
+    r = matmul(r, rotation_matrix_radians(theta + sp, 2))
+    astrom = apio(sp, theta, place.lon, place.lat, place.height, when.xp, when.yp, refa, refb)
+    a = r[0, 0]
+    b = r[0, 1]
+    astrom.eral = atan2(b, a)
+    astrom.xpl = atan2(r[0, 2], sqrt(a * a + b * b))
+    astrom.ypl = -atan2(r[1, 2], r[2, 2])
+    astrom.along = anpm(astrom.eral - theta)
+    astrom.sphi = sin(place.lat)
+    astrom.cphi = cos(place.lat)
+    astrom.diurab = 0.0
+    return astrom
+
+
+def with_air(frame: DatedFrame, air: Air) -> DatedFrame:
+    """The `AltAz` `frame` seeing through `air`: the refraction constants are all of the
+    parameters the air sets."""
+    out = frame
+    refa, refb = refraction(air.pressure, air.temperature, air.humidity, air.wavelength)
+    out.astrom.refa = refa
+    out.astrom.refb = refb
+    out.paired.refa = refa
+    out.paired.refb = refb
+    out.air = air
+    return out
+
+
+def altaz_frame(
+    obstime: Time, location: EarthLocation, table: IERS_A, pressure: Quantity[u.hPa] | None,
+    temperature: Quantity[u.deg_C] | None, humidity: f64 | None,
+    wavelength: Quantity[u.micron] | None,
+) -> Raises[DatedFrame, ValueError | IERSRangeError]:
+    """The AltAz frame at `obstime` and `location` with the air's `pressure`, `temperature`,
+    relative `humidity` and the light's `wavelength`, AstroPy's defaults, 0 hPa, 0 °C, 0 and
+    1 µm, for any not given: `apco` for ICRS and AstroPy's own `apio` for CIRS, as AstroPy's
+    `erfa_astrom` makes them."""
+    when = _instant(obstime, table)
+    given = 0
+    hpa = 0.0
+    if pressure is not None:
+        hpa = pressure.value
+        given += 1
+    celsius = 0.0
+    if temperature is not None:
+        celsius = temperature.value
+        given += 2
+    relative = 0.0
+    if humidity is not None:
+        relative = humidity
+        given += 4
+    micron = 1.0
+    if wavelength is not None:
+        micron = wavelength.value
+        given += 8
+    refa, refb = refraction(hpa, celsius, relative, micron)
+    try:
+        place = site_at(location.x.value, location.y.value, location.z.value)
+        astrom = observer_astrom(when, place, refa, refb)
+        terrestrial = _astropy_apio(when, place, refa, refb)
+        air = Air(hpa, celsius, relative, micron, given)
+        return DatedFrame(ALTAZ_FRAME, obstime, when, place, astrom, terrestrial, ir(),
+                          air)
+    except ErfaError as error:
+        raise ValueError(error.message)
+
+
+class GCRS(Struct, Copy):
+    """AstroPy's `GCRS` frame: the sky seen from the Earth's centre at `obstime`, light
+    deflection and aberration included, on the ICRS axes."""
+
+    obstime: Time  # the time of observation
+    frame: DatedFrame  # what a transform needs, made once
+
+    def __init__(self, obstime: Time):
+        """The frame at `obstime`: `GCRS(obstime=Time("2025-03-01 03:00:00"))`. It needs no
+        Earth orientation table."""
+        self.obstime = obstime
+        self.frame = gcrs_frame(obstime)
+
+    @property
+    def name(self) -> str:
+        """AstroPy's name of the frame, `"gcrs"`."""
+        return "gcrs"
+
+
+class CIRS(Struct, Copy):
+    """AstroPy's `CIRS` frame: GCRS turned onto the celestial intermediate pole and origin of
+    `obstime`, seen from the Earth's centre."""
+
+    obstime: Time  # the time of observation
+    frame: DatedFrame  # what a transform needs, made once
+
+    def __init__(self, obstime: Time) -> Raises[None, OSError | ValueError | IERSRangeError]:
+        """The frame at `obstime`, reading the default Earth orientation table: `CIRS(obstime=
+        Time("2025-03-01 03:00:00"))`. Raises as `AltAz` does."""
+        self.obstime = obstime
+        self.frame = cirs_frame(obstime, earth_orientation_table())
+
+    def __init__(self, obstime: Time, table: IERS_A) -> Raises[None, ValueError | IERSRangeError]:
+        """The frame at `obstime`, with UT1 − UTC and polar motion from `table`."""
+        self.obstime = obstime
+        self.frame = cirs_frame(obstime, table)
+
+    @property
+    def name(self) -> str:
+        """AstroPy's name of the frame, `"cirs"`."""
+        return "cirs"
+
+
+class AltAz(Struct, Copy):
+    """AstroPy's `AltAz` frame: azimuth, north through east, and altitude above the horizon,
+    seen from `location` at `obstime`. With a `pressure` above zero the altitude includes
+    refraction for the air's `temperature`, `relative_humidity` and the light's wavelength
+    `obswl`, as in AstroPy, where a pressure of zero, the default, leaves it out. The air a
+    program leaves out takes the air of the `AltAz` frame a coordinate came through, as
+    AstroPy's `transform_to` merges a frame's attributes with the coordinate's."""
+
+    obstime: Time  # the time of observation
+    location: Site  # the observer's place, geocentric and geodetic
+    frame: DatedFrame  # what a transform needs, made once, the air included
+
+    def __init__(
+        self,
+        obstime: Time,
+        location: EarthLocation,
+        pressure: Quantity[u.hPa] | None = None,
+        temperature: Quantity[u.deg_C] | None = None,
+        relative_humidity: f64 | None = None,
+        obswl: Quantity[u.micron] | None = None,
+    ) -> Raises[None, OSError | ValueError | IERSRangeError]:
+        """The frame seen from `location` at `obstime`, with AstroPy's defaults for the air,
+        0 hPa, 0 °C, no humidity and 1 µm: `AltAz(obstime=Time("2025-03-01 03:00:00"),
+        location=site)`. A pressure in any unit of pressure is converted to hPa and a
+        wavelength to micrometres.
+
+        Reads the default Earth orientation table, `earth_orientation_table()`, each time,
+        which takes most of a frame's cost; the form with a `table` reads none.
+
+        Raises `IERSRangeError` for a time outside the Earth orientation table, `OSError` and
+        `ValueError` when the table named in the settings file cannot be read, and
+        `ValueError` for a place ERFA cannot read back.
+        """
+        self.frame = altaz_frame(obstime, location, earth_orientation_table(), pressure,
+                                 temperature, relative_humidity, obswl)
+        self.obstime = obstime
+        self.location = self.frame.place
+
+    def __init__(
+        self,
+        obstime: Time,
+        location: EarthLocation,
+        table: IERS_A,
+        pressure: Quantity[u.hPa] | None = None,
+        temperature: Quantity[u.deg_C] | None = None,
+        relative_humidity: f64 | None = None,
+        obswl: Quantity[u.micron] | None = None,
+    ) -> Raises[None, ValueError | IERSRangeError]:
+        """The frame with UT1 − UTC and polar motion from `table`, an Earth orientation table
+        the program read once, `IERS_A.open()` or `IERS_A.read(path)`, for many frames:
+        `AltAz(obstime=t, location=site, table=table)`, as `Time.to_scale` takes one (card
+        168). Raises `IERSRangeError` for a time outside `table` and `ValueError` for a place
+        ERFA cannot read back."""
+        self.frame = altaz_frame(obstime, location, table, pressure, temperature,
+                                 relative_humidity, obswl)
+        self.obstime = obstime
+        self.location = self.frame.place
+
+    @property
+    def pressure(self) -> Quantity[u.hPa]:
+        """The air's pressure, AstroPy's `pressure`."""
+        return self.frame.air.pressure * u.hPa
+
+    @property
+    def temperature(self) -> Quantity[u.deg_C]:
+        """The air's temperature, AstroPy's `temperature`."""
+        return self.frame.air.temperature * u.deg_C
+
+    @property
+    def relative_humidity(self) -> f64:
+        """The air's relative humidity, from 0 to 1."""
+        return self.frame.air.humidity
+
+    @property
+    def obswl(self) -> Quantity[u.micron]:
+        """The wavelength of the light, AstroPy's `obswl`."""
+        return self.frame.air.wavelength * u.micron
+
+    @property
+    def name(self) -> str:
+        """AstroPy's name of the frame, `"altaz"`."""
+        return "altaz"
