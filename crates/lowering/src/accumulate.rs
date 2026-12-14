@@ -47,6 +47,10 @@ pub(crate) struct Listed<'db> {
     pub(crate) fields: Vec<&'db str>,
     /// The array, in the loop's own body.
     pub(crate) place: Place,
+    /// How many of `place`'s projections reach the variable itself, before the fields: the
+    /// steps after them reach the array, an embedded struct's included, so `o.forces` through
+    /// `inner: Embed[Inner]` keeps both of its steps (roadmap 1.9.457, Neon's issue #1366).
+    pub(crate) variable_length: usize,
     /// The array's type.
     pub(crate) ty: Type<'db>,
     /// The entry as written, which names the outlined body's parameter.
@@ -71,10 +75,16 @@ impl<'db> Builder<'db> {
                     return None;
                 };
                 let place = self.place(entry)?;
+                let mut variable = entry;
+                while self.tree.kind(variable) == SyntaxKind::Attribute {
+                    variable = self.tree.child(variable, Role::Value)?;
+                }
+                let variable_length = self.place(variable)?.projections.len();
                 arrays.push(Listed {
                     binding,
                     fields,
                     place,
+                    variable_length,
                     ty: self.ty(entry),
                     name: self.text_of(entry).to_owned(),
                 });
@@ -405,7 +415,7 @@ pub(crate) fn pass_accumulated<'db>(
                 .place
                 .projections
                 .iter()
-                .skip(listed.place.projections.len() - listed.fields.len())
+                .skip(listed.variable_length)
                 .cloned()
                 .collect();
             Place {

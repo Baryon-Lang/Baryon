@@ -13,6 +13,7 @@
 //! structs, whose field types would need the struct's type arguments.
 
 use crate::builder::Builder;
+use crate::frames::erase;
 use crate::patterns::Capture;
 use database::Definition;
 use mir::{
@@ -310,7 +311,7 @@ impl<'db> Builder<'db> {
             },
             node,
         );
-        for ((position, method), block) in (0_u32..).zip(methods).zip(blocks) {
+        for ((position, (method, type_arguments)), block) in (0_u32..).zip(methods).zip(blocks) {
             self.start(block);
             let member = base.clone().project(Projection::Member(position));
             let mut passed = vec![with_place(receiver, member)];
@@ -319,7 +320,7 @@ impl<'db> Builder<'db> {
                 TerminatorKind::Call {
                     callee: mir::Callee::Function {
                         item: method,
-                        type_arguments: Vec::new(),
+                        type_arguments,
                     },
                     arguments: passed,
                     destination: destination.clone(),
@@ -332,22 +333,20 @@ impl<'db> Builder<'db> {
         true
     }
 
-    /// The method `name` the struct `member` declares itself.
-    fn own_method(&self, member: Type<'db>, name: &str) -> Option<Item<'db>> {
+    /// The method `name` the struct `member` declares itself for its receiver, and the type
+    /// arguments to call it at: the member's own, as a direct call passes them (roadmap
+    /// 1.9.853, Neon's issue #1306).
+    fn own_method(&self, member: Type<'db>, name: &str) -> Option<(Item<'db>, Vec<Type<'db>>)> {
         let TypeKind::Struct(nominal) = member.kind(self.db) else {
             return None;
         };
-        let item = Item::new(self.db, self.package, nominal.file, nominal.name);
-        let types::Declaration::Struct { methods, .. } = &self.db.declaration(item).declaration
-        else {
-            return None;
-        };
-        let tree = self.db.parse(nominal.file).tree();
-        let text = nominal.file.source(self.db).text();
-        methods
+        let method = self.declared_method(nominal, name)?;
+        let arguments = nominal
+            .arguments
             .iter()
-            .copied()
-            .find(|method| tree.text(method.name(self.db), text) == name)
+            .map(|&argument| erase(self.db, argument))
+            .collect();
+        Some((method, arguments))
     }
 
     /// Tests the fields a class pattern names on the struct at `place`, of type `ty`, each with

@@ -188,6 +188,12 @@ impl<'db> Body<'db> {
     /// not built, such as a struct with no `copy` of its own, gets no code that would not
     /// build: the advice says so instead (roadmap 1.9.217).
     pub(super) fn copy_advice(&self, node: NodeId, lead: &str) -> String {
+        // A bare `raise` moved the error it raises, and no copy can be written for it.
+        if self.tree.kind(node) == SyntaxKind::Raise {
+            return "a bare `raise` hands the error to the next handler; read what you need \
+                    from it first"
+                .to_owned();
+        }
         match self.copy_of(node) {
             Some(copy) if copy.contains(" if ") => {
                 let annotation = self.typed.expressions.get(&Key(node)).map_or_else(

@@ -1,7 +1,8 @@
 //! Broadcasting (roadmap 3.9), built and run: whole-array arithmetic on arrays of different
 //! ranks and of length 1 prints what `NumPy` prints for the same program, and shapes that do not
 //! broadcast panic with the dimension and both lengths. `**` on whole arrays (roadmap 1.9.58)
-//! gives each element's power as `**` on two numbers does, checked as it is.
+//! gives each element's power as `**` on two numbers does, checked as it is, and a result too
+//! large to count panics (roadmap 1.9.883).
 
 use super::{baryon_build, package, panic_report, program_command, stderr};
 use std::io;
@@ -303,5 +304,27 @@ def main():
     assert_eq!(
         report,
         "panic: negative exponent -1 in integer `**`\n  --> main.byn:3:11\n"
+    );
+}
+
+/// A broadcast whose element count overflows `i64` panics as an array too large for memory
+/// (roadmap 1.9.883, Neon's issue #1340): the product of the lengths wrapped to a small
+/// number, and the result was allocated that small and written past its end.
+#[test]
+fn a_broadcast_too_large_to_count_panics() {
+    let program = "\
+def main() -> None:
+    a: Array[f64, 4] = Array.fill((65536, 1, 1, 1), 1.0)
+    b: Array[f64, 4] = Array.fill((1, 65536, 1, 1), 1.0)
+    c: Array[f64, 4] = Array.fill((1, 1, 65536, 1), 1.0)
+    d: Array[f64, 4] = Array.fill((1, 1, 1, 32768), 1.0)
+    print((a * b * c * d).sum())
+";
+    let (code, _, report) = run("broadcast_overflow", program).unwrap();
+    assert_eq!(code, Some(101));
+    assert_eq!(
+        report,
+        "panic: an array of 9223372036854775807 elements of 8 bytes is too large for memory\n  \
+         --> main.byn:6:12\n"
     );
 }

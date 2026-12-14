@@ -86,7 +86,7 @@ impl<'db> Body<'db> {
                     }
                     (_, Some(_)) | (TypeKind::Unknown, None) => {}
                     (TypeKind::Standard(StandardType::File), None) => {
-                        self.change(value);
+                        self.change_borrowed(value);
                         result = self.raises_library_error(node, nothing, "OSError");
                     }
                     _ => {

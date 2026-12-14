@@ -211,7 +211,7 @@ impl<'db> Body<'db> {
             Some(TypeKind::Standard(StandardType::File))
         );
         if is_file {
-            self.change(iterator);
+            self.change_borrowed(iterator);
             let none = Type::new(self.db, TypeKind::None);
             let read = self.raises_os_error(statement, none);
             self.fallible_at(statement, read, "reading a line of the file can fail with");
@@ -232,7 +232,7 @@ impl<'db> Body<'db> {
         if base.kind(self.db) == &TypeKind::Standard(StandardType::File) && method == "close" {
             self.consume(value, base);
         } else {
-            self.change(value);
+            self.change_borrowed(value);
         }
     }
 
@@ -249,6 +249,10 @@ impl<'db> Body<'db> {
         ty: Type<'db>,
     ) -> Option<Type<'db>> {
         if self.is_netcdf(ty, "Dataset") || self.is_h5by(ty, "File") {
+            // Lowering moves the file into the name after `as`, which the block's end drops,
+            // so the variable named in `with f as g:` is moved too (roadmap 1.9.802, Neon's
+            // issue #1368).
+            self.consume(value, ty);
             return Some(ty);
         }
         let is_file = matches!(ty.kind(self.db), TypeKind::Standard(StandardType::File));

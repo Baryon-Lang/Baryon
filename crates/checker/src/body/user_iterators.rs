@@ -80,6 +80,7 @@ impl<'db> Body<'db> {
                     mode: Mode::InOut,
                     ty,
                 }]);
+                self.borrowed_while_changed(iterator);
                 element
             }
             (None, Some((item, signature))) => {

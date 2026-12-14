@@ -10,6 +10,24 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: memory-unsafe moves the checker missed, each freeing a value twice or reading one after
+  it was freed: a conditional lent to a call whose second branch moves, `f(None if c else xs)`;
+  an `Owned` field of a narrowed `T | None` passed before an argument that raises; the error of
+  `except E as e:` after a bare `raise`; an `h5by` `File` or `NetCDF` `Dataset` used after
+  `with f as g:` moved it; and a conditional that a loop over an iterator or a file, a file's
+  method or `print(file=...)` changes, `for s in (it1 if c else it2):`, now refused as a
+  conditional that lends (roadmap 1.9.456, 1.9.458, 1.9.887, 1.9.802 and 1.9.1000).
+- Fixed: memory-unsafe writes: an array view or a frame's column as a target of unpacking,
+  `xs[0:2], b = ...` or `df["a"], x = ...`, is now refused, as it left the array pointing at a
+  freed array or a column of the wrong length; and the element count of a summed broadcast
+  whose lengths multiply past `i64` now panics as too large for memory instead of wrapping to a
+  small buffer (roadmap 1.9.879, 1.9.880 and 1.9.883).
+- Fixed: memory-unsafe calls of the wrong definition or at the wrong place: `o.acc(8)` on a
+  callable struct found through an embedded field, a method on a union with a generic member,
+  and `__exit__`, `__iter__` or `__next__` written for one receiver type; `accumulate=` through
+  an embedded field, which raced; and the views `q.T` and `q.reshape(...)` of a quantity array,
+  which the checker did not treat as views (roadmap 1.9.890, 1.9.853, 1.9.933, 1.9.457 and
+  1.9.983).
 - Fixed: three more memory-unsafe programs the compiler accepted: `a.unchecked[i]` outside
   `with unsafe:`, now a compile error; a frame's column passed as `InOut` and given an array of
   another length, now a panic when the call returns, as assigning one is; and `for row in df:`,

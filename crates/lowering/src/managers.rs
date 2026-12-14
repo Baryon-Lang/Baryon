@@ -22,7 +22,7 @@ use crate::builder::Builder;
 use crate::frames::erase;
 use mir::{Argument, FileMethod, Local, Operand, Place, StatementKind, TerminatorKind};
 use syntax::{NodeId, Role};
-use types::{Declaration, Item, Mode, Signature, Type, TypeKind};
+use types::{Declaration, Item, Mode, Nominal, Signature, Type, TypeKind};
 
 /// One `with` block of a context manager or a file being lowered: the `__exit__` call, or the
 /// file's close, that each way out of it places.
@@ -136,19 +136,50 @@ impl<'db> Builder<'db> {
         let TypeKind::Struct(nominal) = ty.kind(self.db) else {
             return None;
         };
+        let method = self.declared_method(nominal, name)?;
+        let Declaration::Function(signature) = &self.db.declaration(method).declaration else {
+            return None;
+        };
+        Some((method, signature.clone()))
+    }
+
+    /// The method `name` the struct `nominal` declares itself for its receiver: one written
+    /// for its type arguments, `def get(self: Zeta[i64])`, or one that takes any. A class may
+    /// declare one per receiver type, so the first of the name is not enough: it could read
+    /// the struct as another type (roadmap 1.9.853 and 1.9.933, Neon's issues #1306 and #1289).
+    pub(crate) fn declared_method(&self, nominal: &Nominal<'db>, name: &str) -> Option<Item<'db>> {
         let class = Item::new(self.db, self.package, nominal.file, nominal.name);
         let Declaration::Struct { methods, .. } = &self.db.declaration(class).declaration else {
             return None;
         };
         let tree = self.db.parse(nominal.file).tree();
         let text = nominal.file.source(self.db).text();
-        let method = *methods
-            .iter()
-            .find(|method| tree.text(method.name(self.db), text) == name)?;
+        methods.iter().copied().find(|&method| {
+            tree.text(method.name(self.db), text) == name && self.takes_receiver(method, nominal)
+        })
+    }
+
+    /// Whether the method `method` takes `nominal` as its receiver: it takes any receiver of
+    /// its class, or names `nominal`'s type arguments in its receiver's type.
+    fn takes_receiver(&self, method: Item<'db>, nominal: &Nominal<'db>) -> bool {
         let Declaration::Function(signature) = &self.db.declaration(method).declaration else {
-            return None;
+            return false;
         };
-        Some((method, signature.clone()))
+        let Some(receiver) = signature.parameters.first() else {
+            return true;
+        };
+        match receiver.ty.kind(self.db) {
+            TypeKind::Struct(written)
+                if !written.arguments.is_empty()
+                    && !written
+                        .arguments
+                        .iter()
+                        .any(|&argument| self.is_generic(argument)) =>
+            {
+                nominal.arguments.is_empty() || nominal.arguments == written.arguments
+            }
+            _ => true,
+        }
     }
 
     /// `__exit__` of the class of `ty`, how it takes `self`, and the errors it can fail with.

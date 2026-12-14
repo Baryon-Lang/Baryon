@@ -1,6 +1,7 @@
-//! Writes inside parallel loops, built and run (roadmap 1.9.859 and 1.9.990): a `case` capture
-//! is private to its iteration even when a variable of its name was assigned before the loop on
-//! one path, and an `InOut` parameter of a `Callable` writes the element it is passed. Each
+//! Writes inside parallel loops, built and run (roadmap 1.9.859, 1.9.990 and 1.9.457): a `case`
+//! capture is private to its iteration even when a variable of its name was assigned before the
+//! loop on one path, an `InOut` parameter of a `Callable` writes the element it is passed, and
+//! an accumulated field promoted from an embedded struct gets a private copy per thread. Each
 //! program prints what it would print with the loop run in order.
 
 use crate::{baryon_build, package, panic_report, program_command, stderr};
@@ -110,4 +111,32 @@ def main():
 [15, 16, 17]
 "
     );
+}
+
+/// `accumulate=o.forces`, where `forces` is promoted from an embedded struct, gives each thread
+/// its own copy of the field and sums them after the loop (roadmap 1.9.457, Neon's issue #1366):
+/// lowering dropped the embedded step from the field's place, so the loop body missed the
+/// copy and every thread wrote the shared array at once, losing updates. The nightly Helgrind
+/// run checks it for races.
+#[test]
+fn an_accumulated_promoted_field_is_private_to_each_thread() {
+    let program = "\
+class Inner(Struct):
+    forces: Array[f64, 1]
+
+
+class Outer(Struct):
+    pad: int
+    inner: Embed[Inner]
+
+
+def main():
+    o = Outer(0, Inner(Array.zeros(8)))
+    for i in prange(20000, accumulate=o.forces):
+        o.forces[i % 8] += 1.0
+    print(o.forces.sum(), o.forces[0])
+";
+    let (printed, code, report) = run("accumulated-promoted-field", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(printed, "20000.0 2500.0\n");
 }

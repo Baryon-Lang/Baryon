@@ -169,7 +169,8 @@ impl<'db> Body<'db> {
             .is_none_or(|parameter| parameter.mode == Mode::Owned)
     }
 
-    /// Whether `node` is a view `a.T` or `a.reshape(...)` gives, which cannot be kept.
+    /// Whether `node` is a view `a.T` or `a.reshape(...)` gives, which cannot be kept, of an
+    /// array or of a quantity's array.
     pub(in crate::body) fn is_array_view(&self, node: NodeId) -> bool {
         let (attribute, value) = match self.tree.kind(node) {
             SyntaxKind::Attribute => (Some(node), self.tree.child(node, Role::Value)),
@@ -191,12 +192,49 @@ impl<'db> Body<'db> {
             .tree
             .child(attribute, Role::Attribute)
             .is_some_and(|name| self.tree.text(name, self.text) == wanted);
+        // A quantity's array has the same views, in its unit (roadmap 1.9.983, Neon's #1228).
         named
             && self.typed.expression(value).is_some_and(|ty| {
                 matches!(
-                    ty.kind(self.db),
+                    self.unit_view(ty).0.kind(self.db),
                     TypeKind::Array { .. } | TypeKind::Fixed { .. }
                 )
             })
+    }
+
+    /// Reports `target`, a target of unpacking or of a `for` loop, when it is a view of an
+    /// array, `xs[0:2]` or `a.T`, or a frame's column, `df["a"]`, and returns whether it did.
+    /// Binding a part there would replace the view or the column with a new array, freeing
+    /// the memory under it or leaving the frame's columns of different lengths (roadmap
+    /// 1.9.879 and 1.9.880, Neon's issues #1336 and #1337). An assignment of its own writes
+    /// the elements, or checks the column's length.
+    pub(in crate::body) fn shared_part_target(&mut self, target: NodeId) -> bool {
+        let (label, hint) = if self.is_array_view(target) {
+            let text = self.tree.text(target, self.text);
+            (
+                "a view of an array",
+                format!(
+                    "assign into `{text}` in a statement of its own, through a subscript: \
+                     `{text}[...] = value`"
+                ),
+            )
+        } else if self.is_view(target) || self.is_column_read(target) {
+            let text = self.tree.text(target, self.text);
+            let label = if self.is_view(target) {
+                "a view of an array"
+            } else {
+                "a frame's column"
+            };
+            (
+                label,
+                format!("assign it in a statement of its own: `{text} = value`"),
+            )
+        } else {
+            return false;
+        };
+        let text = self.tree.text(target, self.text);
+        let message = format!("`{text}` cannot be a target of unpacking or of a loop yet");
+        self.lowerer.error(target, &message, label, Some(&hint));
+        true
     }
 }

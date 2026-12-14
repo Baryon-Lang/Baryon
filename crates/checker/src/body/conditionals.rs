@@ -52,16 +52,42 @@ impl<'db> Body<'db> {
             };
             let text = self.tree.text(branch, self.text);
             let message = format!("a conditional expression cannot lend `{text}` yet");
-            let hint = format!(
-                "lend a copy, `{text}.copy()`, or choose with an `if` statement and pass \
-                 `{text}` itself"
-            );
+            // A file has no copy.
+            let file = self.typed.expressions.get(&Key(branch)).is_some_and(|ty| {
+                ty.kind(self.db) == &TypeKind::Standard(types::StandardType::File)
+            });
+            let hint = if file {
+                format!("choose with an `if` statement and pass `{text}` itself")
+            } else {
+                format!(
+                    "lend a copy, `{text}.copy()`, or choose with an `if` statement and pass \
+                     `{text}` itself"
+                )
+            };
             self.lowerer.error(
                 branch,
                 &message,
                 "freed with the conditional's value",
                 Some(&hint),
             );
+        }
+    }
+
+    /// Records that `node` is changed, as [`change`](Self::change) does, by a construct that
+    /// lowering builds through a borrow rather than a changed place: a file's methods and line
+    /// loops, `print(file=...)` and a struct's `__next__`. A conditional there is computed into
+    /// a temporary the statement frees, so it lends, and `lent_conditionals` reports it
+    /// (roadmap 1.9.1000, Neon's issue #1370).
+    pub(super) fn change_borrowed(&mut self, node: NodeId) {
+        self.change(node);
+        self.borrowed_while_changed(node);
+    }
+
+    /// Undoes the exemption [`change`](Self::change) gives a conditional, for the constructs
+    /// [`change_borrowed`](Self::change_borrowed) lists.
+    pub(super) fn borrowed_while_changed(&mut self, node: NodeId) {
+        if self.tree.kind(node) == SyntaxKind::Conditional {
+            self.kept.remove(&node);
         }
     }
 
@@ -131,7 +157,13 @@ impl<'db> Body<'db> {
         let Some(value) = value else {
             return self.lowerer.unknown();
         };
-        if self.moves(value) {
+        // Either branch, or the type the context gives, may move: `None if c else xs` lent as a
+        // `list[i64] | None` moves `xs` into the temporary (roadmap 1.9.456, Neon's #1365).
+        if [Some(value), other, expected]
+            .into_iter()
+            .flatten()
+            .any(|ty| self.moves(ty))
+        {
             self.conditionals.insert(node);
         }
         let Some(other) = other else {
