@@ -221,6 +221,9 @@ The compiler follows the program's branches to know where a variable has been ch
   may store `None` in it. Pass it where it is not narrowed, and check it after the call. Passed
   where the parameter takes the narrowed `T`, it stays a `T`, since the function can store only
   a `T`: `if c is not None: c.bump()` keeps `c` a `T`.
+- Moving a field out of a narrowed `x`, `x.a`, takes the whole value out of `x`, so one call
+  cannot move one field and also be passed another: `take_two(x.a, x.b)` is an error, while
+  `take_two(p.a, p.b)` on a plain struct is not.
 - In a `match`, the cases after `case None:` see a `T`, and so does the subject variable: a
   capture `case w:` is a `T`, and `case _:` may use `x` as one. A class pattern matches the `T`
   of a `Cat | None` before `case None:` too, as `case Cat() as c:`.
