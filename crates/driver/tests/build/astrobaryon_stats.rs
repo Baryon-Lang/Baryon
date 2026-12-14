@@ -56,7 +56,7 @@ fn robust_statistics_match_astropy_to_the_bit() -> io::Result<()> {
     Ok(())
 }
 
-/// Bad settings raise `ValueError` with `AstroPy`'s and NumPy's messages, and the constants are
+/// Bad settings raise `ValueError` with `AstroPy`'s and `NumPy`'s messages, and the constants are
 /// `AstroPy`'s.
 #[test]
 fn bad_settings_raise_astropys_errors() {
@@ -100,6 +100,21 @@ def main():
          axis -2 is out of bounds for array of dimension 1\n\
          Mask and data not compatible: data size is 3, mask size is 2.\n\
          2.3548200450309493 0.42466090014400953\n",
+    )
+    .unwrap();
+}
+
+/// The sky-background example prints what its `AstroPy` twin in the reference prints, digit for
+/// digit: the plain, clipped and robust sky and the stars found after smoothing.
+#[test]
+fn sky_background_example_prints_astropys_numbers() {
+    prints(
+        "example-sky-background",
+        include_str!("../../../../docs/examples/sky_background.byn"),
+        "plain:    mean 108.6697  std 59.4417\n\
+         clipped:  mean 100.1421  median 100.0000  std 3.3887\n\
+         robust:   biweight 100.2123  mad_std 4.4478\n\
+         smoothed: 274 pixels above 10 sigma, peak 603.8266\n",
     )
     .unwrap();
 }

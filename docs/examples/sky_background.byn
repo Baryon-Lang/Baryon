@@ -1,0 +1,50 @@
+"""The sky under a star field, measured robustly, then the stars found in the smoothed image.
+
+An 80 by 60 image holds a sky of 100 counts with a fixed ripple standing in for noise, five
+stars and two dead pixels. The plain mean and standard deviation are pulled up by the stars;
+sigma clipping sets the stars aside and finds the sky. Convolving with a Gaussian kernel the
+size of a star, which interpolates over the dead pixels, then lifts the stars far above the
+smoothed noise. Every number is AstroPy 8.0.2's, to the last digit: the same program in
+AstroPy is in
+[Sigma clipping and robust statistics](../reference/astrobaryon-stats.md#side-by-side-with-astropy).
+
+Run it with `baryon run`. It prints:
+
+    plain:    mean 108.6697  std 59.4417
+    clipped:  mean 100.1421  median 100.0000  std 3.3887
+    robust:   biweight 100.2123  mad_std 4.4478
+    smoothed: 274 pixels above 10 sigma, peak 603.8266
+"""
+
+from astrobaryon.convolution import Gaussian2DKernel, KernelSizeError, convolve
+from astrobaryon.stats import biweight_location, mad_std, sigma_clipped_stats
+from math import exp, isnan, nan
+
+
+def main() -> Raises[None, ValueError | KernelSizeError | IndexError]:
+    image: Array[f64, 2] = Array.zeros((60, 80))
+    # Each star: x, y and its peak above the sky, all 1.5 pixels wide.
+    stars = [
+        (12.0, 15.0, 800.0), (40.0, 22.0, 300.0), (65.0, 48.0, 1200.0), (30.0, 50.0, 150.0),
+        (70.0, 8.0, 500.0),
+    ]
+    for i in range(60):
+        for j in range(80):
+            image[i, j] = 100.0 + 0.5 * float((37 * i + 61 * j) % 23 - 11)
+            for x, y, flux in stars:
+                r2 = (float(j) - x) ** 2 + (float(i) - y) ** 2
+                image[i, j] += flux * exp(-r2 / (2.0 * 1.5 * 1.5))
+    image[20, 33] = nan
+    image[45, 64] = nan
+    finite = image[~isnan(image)]
+    print(f"plain:    mean {finite.mean():.4f}  std {finite.std():.4f}")
+    mean, median, std = sigma_clipped_stats(image, sigma=3.0)
+    print(f"clipped:  mean {mean:.4f}  median {median:.4f}  std {std:.4f}")
+    print(f"robust:   biweight {biweight_location(finite):.4f}  mad_std {mad_std(finite):.4f}")
+    smoothed = convolve(image - median, Gaussian2DKernel(1.5))
+    peaks = 0
+    for i in range(60):
+        for j in range(80):
+            if smoothed[i, j] > 10.0 * std:
+                peaks += 1
+    print(f"smoothed: {peaks} pixels above 10 sigma, peak {smoothed.max():.4f}")
