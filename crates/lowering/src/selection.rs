@@ -102,7 +102,7 @@ impl<'db> Builder<'db> {
         };
         let array_type = self.ty(array);
         let element = self.element(array_type);
-        if self.is_stored_array(value) {
+        if self.is_stored_array(value, element) {
             return self.selection_put(target, (array, index), value);
         }
         let stored = self.temporary(element, value);

@@ -185,7 +185,7 @@ impl<'db> Body<'db> {
             return self.untyped(arguments);
         };
         match name {
-            "tofile" => self.array_tofile(node, arguments),
+            "tofile" => self.array_tofile(node, element, arguments),
             "astype" => self.array_astype(node, (element, rank), arguments),
             _ => self.array_tobytes(node, element, arguments),
         }

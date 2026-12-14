@@ -55,6 +55,15 @@ impl<'db> Body<'db> {
                 None => Pattern::Wild,
             };
             if let Some(guard) = self.tree.child(case, Role::Condition) {
+                // A capture is bound before its guard runs, so when the guard is false the later
+                // cases see the variable holding the captured value: no longer narrowed past
+                // `None` or to one member (roadmap 1.9.857). Before, they read a `T | None`
+                // as a `T` while it held `None`.
+                if let Some(written) = written {
+                    for binding in self.captured_bindings(written) {
+                        entry.narrowed.remove(&binding);
+                    }
+                }
                 let before = self.state.moved.clone();
                 self.condition(Some(guard));
                 for (&binding, &site) in &self.state.moved {
@@ -368,5 +377,28 @@ impl<'db> Body<'db> {
             }
             _ => Space::Open,
         }
+    }
+
+    /// The bindings of the variables the pattern `pattern` captures into, at any depth:
+    /// `case x`, `case None as x`, `case [*rest]` and `case {**rest}`.
+    fn captured_bindings(&self, pattern: NodeId) -> Vec<NodeId> {
+        let mut bindings = Vec::new();
+        let mut pending = vec![pattern];
+        while let Some(node) = pending.pop() {
+            pending.extend(self.tree.children(node));
+            let name = match self.tree.kind(node) {
+                SyntaxKind::PatternAs | SyntaxKind::PatternStar => {
+                    self.tree.child(node, Role::Name)
+                }
+                SyntaxKind::PatternMapping => self.tree.child(node, Role::Rest),
+                _ => None,
+            };
+            if let Some(name) = name
+                && let Some(&database::Definition::Local(binding)) = self.lowerer.definition(name)
+            {
+                bindings.push(binding);
+            }
+        }
+        bindings
     }
 }

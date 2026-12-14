@@ -6,8 +6,9 @@
 //! argument, else the element type the context needs, else `f64`, as `NumPy`'s default is. A
 //! file's bytes become the elements as they are, so `T` must be a type every pattern of bytes
 //! is a value of: a number, a `bool`, a `Fixed` array of them or a `Copy` struct of them. An
-//! enum is not, since a byte could name no member. `tofile` takes any array, since writing
-//! needs no such promise.
+//! enum is not, since a byte could name no member. `tofile`, like `tobytes`, writes every byte
+//! of every element, so its elements must be plain data (roadmap 1.9.861): an enum's or a
+//! union's bytes include a payload no member set.
 
 use super::Body;
 use super::calls::Arguments;
@@ -136,8 +137,14 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// `a.tofile(path)` on an `Array`: one positional argument, the path.
-    pub(super) fn array_tofile(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
+    /// `a.tofile(path)` on an `Array` whose elements have the type `element`: one positional
+    /// argument, the path.
+    pub(super) fn array_tofile(
+        &mut self,
+        node: NodeId,
+        element: Type<'db>,
+        arguments: &Arguments,
+    ) -> Type<'db> {
         let ([path], []) = (
             arguments.positional.as_slice(),
             arguments.keywords.as_slice(),
@@ -156,6 +163,21 @@ impl<'db> Body<'db> {
         let str = Type::new(self.db, TypeKind::Str);
         let found = self.expression(*path, Some(str));
         self.expect(*path, str, found, "a path is");
+        if !self.is_plain_data(element) {
+            let message = format!(
+                "`tofile` cannot write elements of type `{}` yet",
+                self.show(element)
+            );
+            return self.lowerer.error(
+                node,
+                &message,
+                "not plain data",
+                Some(
+                    "the elements are a number, a `bool`, a `Fixed` array of them or a `Copy` \
+                     struct of them",
+                ),
+            );
+        }
         let nothing = Type::new(self.db, TypeKind::None);
         self.raises_library_error(node, nothing, "OSError")
     }

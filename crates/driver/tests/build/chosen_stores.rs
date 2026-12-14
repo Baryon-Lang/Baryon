@@ -350,3 +350,37 @@ def main() -> None:
 "
     );
 }
+
+/// A `Fixed` value stored into an array of `Fixed` elements through a mask or positions is one
+/// element, not an array of them (roadmap 1.9.872, Neon's issue #1325); a scalar into a float array
+/// still fills every chosen place.
+#[test]
+fn a_fixed_value_stored_through_a_mask_or_positions() {
+    let program = r"F22 = Fixed[i64, (2, 2)]
+
+
+def main():
+    af = Array([F22.zeros(), F22.ones(), F22.zeros()])
+    v = F22.fill(1)
+    af[Array([True, False, False])] = v
+    af[Array([2])] = F22.fill(5)
+    print(af[0], af[1], af[2])
+    xs = Array([1.0, 2.0, 3.0])
+    xs[Array([True, False, True])] = 9.0
+    print(xs)
+";
+    let (status, printed, report) =
+        run("a-fixed-value-stored-through-a-mask-or-positions", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+[[1 1]
+ [1 1]] [[1 1]
+ [1 1]] [[5 5]
+ [5 5]]
+[9. 2. 9.]
+"
+    );
+}

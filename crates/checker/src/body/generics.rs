@@ -131,12 +131,9 @@ impl<'db> Body<'db> {
                     "`{callee}` needs `{parameter}` to be a `{bound_name}`, found `{}`",
                     self.show(ty)
                 );
-                let hint = matches!(bound, Trait::User(_)).then(|| {
-                    format!(
-                        "a type has a trait only by naming it among its bases: \
-                         `class Particle(Struct, {bound_name})`"
-                    )
-                });
+                let union = matches!(ty.kind(self.db), TypeKind::Union(_));
+                let hint = matches!(bound, Trait::User(_))
+                    .then(|| traits::unsatisfied_note(&bound_name, union));
                 self.lowerer
                     .error(node, &message, "bound not satisfied", hint.as_deref());
             }

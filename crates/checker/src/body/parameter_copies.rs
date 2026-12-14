@@ -41,6 +41,9 @@ enum Copyable {
     NotYet,
     /// It has none.
     Missing,
+    /// It is a struct whose own `copy` has another shape than `def copy(self) -> Self`, which
+    /// a copy through a type parameter cannot call (roadmap 1.9.864).
+    Misshapen,
 }
 
 impl<'db> Body<'db> {
@@ -105,7 +108,18 @@ impl<'db> Body<'db> {
                 continue;
             }
             let (parameter, argument) = (self.show(parameter), self.show(argument));
-            if matches!(copyable, Copyable::NotYet) {
+            if matches!(copyable, Copyable::Misshapen) {
+                let message = format!(
+                    "`{callee}` calls `.copy()` on `{parameter}`, and `{argument}.copy` has \
+                     another shape"
+                );
+                let hint = format!(
+                    "a copy through a type parameter borrows `self` and returns the struct, \
+                     with no error: `def copy(self) -> {argument}`"
+                );
+                self.lowerer
+                    .error(node, &message, "a copy of another shape", Some(&hint));
+            } else if matches!(copyable, Copyable::NotYet) {
                 let message = format!(
                     "`{callee}` copies its `{parameter}`, `{argument}` here, which cannot be \
                      copied through a type parameter yet"
@@ -152,7 +166,10 @@ fn copyable<'db>(db: &'db dyn TypeDb, package: database::Package, ty: Type<'db>)
         TypeKind::Array { element, .. } if element_copies(*element) => Copyable::Built,
         _ if is_copy(db, ty) => Copyable::Built,
         TypeKind::Struct(nominal) => match embed::own(db, package, nominal, "copy") {
-            Some(embed::Own::Method { .. }) => Copyable::Built,
+            Some(embed::Own::Method { item, .. }) if crate::copy_shaped(db, item, nominal) => {
+                Copyable::Built
+            }
+            Some(embed::Own::Method { .. }) => Copyable::Misshapen,
             _ => Copyable::Missing,
         },
         TypeKind::List(_)

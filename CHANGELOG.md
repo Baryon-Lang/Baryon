@@ -10,6 +10,19 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: memory-unsafe type confusion, each now refused at check time: a method whose `self` is
+  annotated with another type; a struct's own `copy` of another shape than
+  `def copy(self) -> Name`, called through a type parameter; a union passed for a trait whose
+  method takes or returns `Self` past the receiver; and a generic `Copy` struct holding another
+  instance of its class (roadmap 1.9.949, 1.9.864, 1.9.870 and 1.9.854). A guarded `case`
+  capture no longer leaves its variable narrowed when the guard fails, and a `Fixed` value
+  stored through a mask or positions is one element (roadmap 1.9.857 and 1.9.872).
+- Fixed: memory-unsafe reads of uninitialised bytes: `tobytes` and `tofile` wrote struct padding
+  as whatever memory held; a new array of structs with padding now starts as zeros, so its
+  padding is 0, while bytes read in keep theirs, as in `NumPy`; `tofile` of an enum or a
+  union, which wrote payload bytes no member set, is now refused, as `tobytes` refuses it; and
+  `min` and `max` of a `Fixed` array with a dimension of length 0 read past it and now panic,
+  as for an `Array` (roadmap 1.9.856, 1.9.861 and 1.9.871).
 - Fixed: memory-unsafe races in parallel loops: `del d[k]` and a call of a struct whose
   `__call__` changes it were not counted as writes, so iterations deleted from one shared dict
   or changed one struct at once; a `case` capture in a `prange` body shared one variable across

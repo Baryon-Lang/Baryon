@@ -221,7 +221,7 @@ impl<'db> Builder<'db> {
         let lengths: Vec<Operand<'db>> = (0..rank)
             .map(|dimension| self.length(&source, ty, dimension, node))
             .collect();
-        if list || matches!(ty.kind(self.db), TypeKind::Array { .. }) {
+        if list || self.may_be_empty(ty) {
             self.not_empty(&lengths, list, node);
         }
         let first: Vec<Local> = lengths.iter().map(|_| self.zero_index(node)).collect();

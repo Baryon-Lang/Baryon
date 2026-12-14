@@ -96,7 +96,8 @@ impl<'db> Classes<'db> {
             && fields
                 .iter()
                 .all(|field| crate::declare::field_copies(self.db, field.ty))
-            && types::holds_itself(self.db, ty, &declared)
+            && (types::holds_itself(self.db, ty, &declared)
+                || self.reaches_its_class(nominal, fields, &declared))
         {
             let written = self.text(entry.name);
             diagnostics.push(
@@ -111,5 +112,47 @@ impl<'db> Classes<'db> {
                 ),
             );
         }
+    }
+
+    /// Whether any type the fields `fields` hold, followed through fields, elements, keys,
+    /// values, members and optionals, is a struct of the class `nominal`, whatever its type
+    /// arguments. A generic `Copy` struct, `class Node[T](Struct, Copy)`, whose field is
+    /// `Node[i64] | None` holds no `Node[T]`, so [`types::holds_itself`] passes it, yet the
+    /// instance `Node[i64]` holds itself through a box on the heap (roadmap 1.9.854).
+    fn reaches_its_class(
+        &self,
+        nominal: &Nominal<'db>,
+        fields: &[types::Field<'db>],
+        declared: &dyn Fn(&Nominal<'db>) -> types::Declared<'db>,
+    ) -> bool {
+        let mut seen: Vec<Type<'db>> = Vec::new();
+        let mut pending: Vec<Type<'db>> = fields.iter().map(|field| field.ty).collect();
+        while let Some(ty) = pending.pop() {
+            if seen.contains(&ty) {
+                continue;
+            }
+            seen.push(ty);
+            match ty.kind(self.db) {
+                TypeKind::Struct(inner)
+                    if (inner.file, inner.name) == (nominal.file, nominal.name) =>
+                {
+                    return true;
+                }
+                TypeKind::Struct(inner) => {
+                    if let types::Declared::Struct(inner_fields) = declared(inner) {
+                        pending.extend(inner_fields);
+                    }
+                }
+                TypeKind::Tuple(items) | TypeKind::Union(items) => pending.extend(items),
+                TypeKind::List(element)
+                | TypeKind::Optional(element)
+                | TypeKind::OptionalArray(element)
+                | TypeKind::Array { element, .. }
+                | TypeKind::Fixed { element, .. } => pending.push(*element),
+                TypeKind::Dict { key, value } => pending.extend([*key, *value]),
+                _ => {}
+            }
+        }
+        false
     }
 }

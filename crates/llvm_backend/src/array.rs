@@ -22,7 +22,8 @@ impl<'db> Function<'_, '_, 'db> {
     /// elements allocated and the header built. Panics when the shape's element count does not
     /// fit in an `i64`; the runtime panics when a length is negative or memory runs out.
     ///
-    /// Cost: one allocation, of the elements only; they are not initialized.
+    /// Cost: one allocation, of the elements only; they are not initialized, except that an
+    /// element type with struct padding starts as zeros (the `padding` module).
     pub(crate) fn new_array(
         &mut self,
         ty: Type<'db>,
@@ -73,6 +74,7 @@ impl<'db> Function<'_, '_, 'db> {
             layout.size(),
             layout.align()
         ));
+        self.zero_padded_elements(&data, &count, element)?;
         let mut value = self.emit(&format!("insertvalue {header} poison, ptr {data}, 0"));
         for (part, values) in [(1, &lengths), (2, &strides)] {
             for (dimension, item) in values.iter().enumerate() {
