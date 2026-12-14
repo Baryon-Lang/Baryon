@@ -135,10 +135,13 @@ impl<'db> Lowerer<'db> {
             .collect();
         // A special method, `__add__`, or a property is only ever called through a value, so
         // its first parameter is the receiver whatever it is named (roadmap 1.9.1036).
+        // `__init__` has a rule of its own, that it takes `self` first (`initializers`).
         let function_name = self.tree.text(entry.name, self.text);
+        let special = function_name.starts_with("__")
+            && function_name.ends_with("__")
+            && function_name != "__init__";
         let always_receives = entry.class.is_some()
-            && ((function_name.starts_with("__") && function_name.ends_with("__"))
-                || crate::properties::is_marked_property(self.tree, self.text, statement));
+            && (special || crate::properties::is_marked_property(self.tree, self.text, statement));
         let mut parameters = Vec::new();
         for (position, node) in nodes.into_iter().enumerate() {
             let Some(name) = self.tree.child(node, Role::Name) else {
