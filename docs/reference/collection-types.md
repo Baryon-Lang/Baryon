@@ -145,8 +145,8 @@ def main():
 | `d[k] = v` | Sets the value, adding the key last when it is missing |
 | `k in d`, `k not in d` | Whether the key is there |
 | `len(d)` | The number of entries |
-| `d.get(k)`, `d.get(k, default)` | A copy of the value, or `None` or the default when the key is missing. Values must copy or be `str`, or tuples of them; a `list` or an array would be a hidden large copy, so ask with `in` and read `d[k]` |
-| `d.pop(k)`, `d.pop(k, default)` | Takes the entry out and gives its value; a missing key panics, or gives the default |
+| `d.get(k)`, `d.get(k, default)` | A copy of the value, or `None` or the default when the key is missing. Values must copy or be `str`, or tuples of them; a `list` or an array would be a hidden large copy, so ask with `in` and read `d[k]`. The default is computed first, as in Python |
+| `d.pop(k)`, `d.pop(k, default)` | Takes the entry out and gives its value; a missing key panics, or gives the default. The default is computed first, as in Python |
 | `d.setdefault(k, default)` | A copy of the value for `k`, after adding `k` with `default` when it is missing. Values must copy or be `str`, as for `get` |
 | `d.update(other)` | Sets each entry of `other`, a dict of the same type, in `other`'s order |
 | `d.clear()` | Removes every entry |
@@ -221,6 +221,9 @@ The compiler follows the program's branches to know where a variable has been ch
   may store `None` in it. Pass it where it is not narrowed, and check it after the call. Passed
   where the parameter takes the narrowed `T`, it stays a `T`, since the function can store only
   a `T`: `if c is not None: c.bump()` keeps `c` a `T`.
+- Moving a field out of a narrowed `x`, `x.a`, takes the whole value out of `x`, so one call
+  cannot move one field and also be passed another: `take_two(x.a, x.b)` is an error, while
+  `take_two(p.a, p.b)` on a plain struct is not.
 - In a `match`, the cases after `case None:` see a `T`, and so does the subject variable: a
   capture `case w:` is a `T`, and `case _:` may use `x` as one. A class pattern matches the `T`
   of a `Cat | None` before `case None:` too, as `case Cat() as c:`.

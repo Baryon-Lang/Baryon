@@ -178,7 +178,8 @@ nothing at run time. The rules in version 0:
 - `*` in a call unpacks a tuple, as the last argument, with no keyword arguments, into a call of
   a `Callable` parameter or local. A tuple of known length spreads the same way,
   `f(1.0, *t)` with `t: tuple[f64, f64]`. A list does not, since its length is not known when
-  compiling.
+  compiling. The spread elements are arguments like the others, so `f(t, *t)` is an error when
+  `f` moves or changes `t`, and fine when it only reads both.
 
 ## Overloaded library functions
 

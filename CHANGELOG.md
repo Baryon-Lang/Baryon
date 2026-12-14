@@ -13,6 +13,24 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: calling a struct value whose `__call__` has more than one overload, `p(x)`, took
   the first overload whatever the arguments were; it now picks by the arguments, as
   `p.__call__(x)` already did (roadmap 1.9.466).
+- Added: `deg` and `rad` on `Angle`, `Longitude` and `Latitude`, AstroPy's short names for
+  `degree` and `radian` ([Angles](docs/reference/angles-and-locations.md#angles), roadmap
+  4.2.4.1).
+- Fixed: memory-unsafe races in parallel loops: `del d[k]` and a call of a struct whose
+  `__call__` changes it were not counted as writes, so iterations deleted from one shared dict
+  or changed one struct at once; a `case` capture in a `prange` body shared one variable across
+  threads when a variable of its name was assigned before the loop on one path; and a
+  `Callable` with an `InOut` parameter was called as read-only, dropping its writes (roadmap
+  1.9.875, 1.9.989, 1.9.859 and 1.9.990).
+- Fixed: memory-unsafe moves the checker missed, each freeing a value twice or reading one after
+  it was freed: `x: str = x` after `x` moved; a field deep inside a struct with `__del__`,
+  `o.inner.s`; two fields of a narrowed `T | None` passed to one call, `take_two(ob.a, ob.b)`;
+  `cb(t, *t)` where `cb` moves or changes `t`; and a computed operand shared by an `in` or `is`
+  link of a comparison chain, now refused (roadmap 1.9.932, 1.9.924, 1.9.931, 1.9.934 and
+  1.9.873).
+- Fixed: a memory-unsafe lookup: `d.pop(k, default)` and `d.get(k, default)` looked `k` up before
+  computing `default`, so a default that changed the dict left the lookup at a freed slot. The
+  default is now computed first, as in Python (roadmap 1.9.935).
 - Fixed: a memory-unsafe double free: `raise e` moved `e` into the error, but the checker did
   not count it as moved, so raising a read-only parameter, a list element or a field of a
   struct with `__del__` freed it twice, and a variable raised in a `try` could be read after

@@ -113,7 +113,8 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
   AstroPy's `icrs_to_observed`: through ICRS, then light deflection by the Sun, aberration,
   the Earth's orientation and refraction. A position with a distance is first seen from the
   observer's place, its parallax, and the result's `distance` is the distance from there. A
-  position in one `AltAz` frame goes to another through ICRS, as AstroPy merges the two.
+  position in one `AltAz` frame goes to another through ICRS, as AstroPy merges the two,
+  and one moved into the frame it is already in stays as it is.
 - **`az`**, a `Longitude`, and **`alt`**, a `Latitude`, read the result, and **`secz`** is the
   secant of the zenith angle, the airmass of a flat atmosphere: 1 at the zenith, growing
   toward the horizon, negative below it. `icrs`, `galactic` and `transform_to` take it back.
@@ -171,7 +172,8 @@ and the Earth orientation table the release carries: twelve positions at four ob
 random times from 2000 to 2026, with and without refraction and a distance, into `AltAz` and
 back to ICRS and on to Galactic coordinates, with their airmass; Galactic and FK5 positions
 into `AltAz` and from one `AltAz` frame to another at another place and time; and separations
-and position angles in `AltAz` and across frames. That is 84 lines, every digit AstroPy's.
+and position angles in `AltAz` and across frames, and a position moved into its own frame.
+That is 96 lines, every digit AstroPy's.
 
 That check holds on Linux, where Baryon and NumPy call the same maths library, glibc, for
 `sin`, `cos` and `atan2`. On a CPU with AVX-512, NumPy 2.5 uses its own `arctan2`, which

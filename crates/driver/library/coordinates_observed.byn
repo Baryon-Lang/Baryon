@@ -153,6 +153,20 @@ class AltAz(Struct, Copy):
         return "altaz"
 
 
+def same_altaz(a: AltAz, b: AltAz) -> bool:
+    """Whether two `AltAz` frames are the same frame, AstroPy's `is_equivalent_frame`: the same
+    time in the same scale, place and air. A position moved into the frame it is in stays as
+    it is, as AstroPy's merged loopback through ICRS leaves an equivalent frame's data."""
+    return (
+        a.obstime.jd1 == b.obstime.jd1 and a.obstime.jd2 == b.obstime.jd2
+        and a.obstime.scale_code == b.obstime.scale_code
+        and a.location.x == b.location.x and a.location.y == b.location.y
+        and a.location.z == b.location.z and a.pressure_hpa == b.pressure_hpa
+        and a.temperature_c == b.temperature_c and a.relative_humidity == b.relative_humidity
+        and a.obswl_um == b.obswl_um
+    )
+
+
 def icrs_to_observed(
     lon: f64, lat: f64, distance_pc: f64, frame: AltAz,
 ) -> tuple[f64, f64, f64]:

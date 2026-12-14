@@ -221,6 +221,15 @@ impl<'db> Body<'db> {
         {
             return self.annotated_function(target, value, ty);
         }
+        // The value runs before the target is bound, as in an assignment, so `x: str = x`
+        // reads the `x` from before the statement: unassigned, or moved, is an error there
+        // (roadmap 1.9.932). Before, the target was bound first, and the value read an
+        // uninitialised or freed `x` and freed it again.
+        if let Some(value) = value {
+            let found = self.expression(value, Some(ty));
+            self.consume(value, found);
+            self.expect(value, ty, found, "the annotation says");
+        }
         if let Some(target) = self.tree.child(statement, Role::Target) {
             self.bind(target, ty, None);
             if value.is_none()
@@ -229,11 +238,6 @@ impl<'db> Body<'db> {
                 // `x: f64` declares the type, and assigns nothing.
                 self.state.assigned.remove(&binding);
             }
-        }
-        if let Some(value) = value {
-            let found = self.expression(value, Some(ty));
-            self.consume(value, found);
-            self.expect(value, ty, found, "the annotation says");
         }
     }
 

@@ -10,6 +10,7 @@
 
 use super::Body;
 use super::calls::Arguments;
+use super::exclusive::Passed;
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Callee, Key, Mode, Signature, Type, TypeKind};
@@ -141,6 +142,27 @@ impl<'db> Body<'db> {
             keywords: Vec::new(),
         };
         let ty = self.check_call(node, callee, &signature, None, Callee::Value, &before);
+        // The tuple spread is read by the call too, so an argument before the star that the
+        // call changes or moves cannot overlap it (roadmap 1.9.934): `cb(t, *t)` with `t`
+        // passed `Owned` freed the tuple the spread elements still pointed into. Each pair
+        // with the spread is checked; `check_call` checked the pairs before it.
+        let tuple = self.typed.expression(value).unwrap_or(ty);
+        for (&argument, parameter) in before.positional.iter().zip(&signature.parameters) {
+            let Some(found) = self.typed.expression(argument) else {
+                continue;
+            };
+            let passed = Passed {
+                node: argument,
+                mode: parameter.mode,
+                ty: found,
+            };
+            let spread = Passed {
+                node: value,
+                mode: Mode::Borrow,
+                ty: tuple,
+            };
+            self.overlapping(&[passed, spread]);
+        }
         // Lowering passes the arguments the call records, so the star goes last among them.
         if let Some(call) = self.typed.calls.get_mut(&Key(node)) {
             call.arguments.push(Some(Key(starred)));

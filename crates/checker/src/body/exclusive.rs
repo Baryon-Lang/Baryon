@@ -206,12 +206,18 @@ impl<'db> Body<'db> {
         other: &Passed<'db>,
         secondary: Option<&str>,
     ) -> bool {
-        let (Some((_, steps)), Some((_, other_steps))) =
+        let (Some((root, steps)), Some((other_root, other_steps))) =
             (self.place(claimed.node), self.place(other.node))
         else {
             return false;
         };
-        if !self.overlaps(claimed.node, other.node) {
+        // A field moved out of a narrowed variable, `ob.a` after `if ob is not None`, takes
+        // the whole value out of the variable, so it overlaps every other place in it
+        // (roadmap 1.9.931): `take_two(ob.a, ob.b)` moved `ob`'s value twice.
+        let whole = claimed.mode == Mode::Owned
+            && !steps.is_empty()
+            && self.state.narrowed.contains_key(&root);
+        if !(self.overlaps(claimed.node, other.node) || whole && root == other_root) {
             return false;
         }
         let name = self.tree.text(claimed.node, self.text);
@@ -228,6 +234,10 @@ impl<'db> Body<'db> {
         };
         let view = self.is_array_view(claimed.node) || self.is_array_view(other.node);
         let label = match steps.len().cmp(&other_steps.len()) {
+            _ if whole && !self.overlaps(claimed.node, other.node) => format!(
+                "`{other_name}` is in `{}`, which moving `{name}` takes whole",
+                self.tree.text(root, self.text)
+            ),
             _ if view => format!("`{other_name}` shares its elements with `{name}`"),
             std::cmp::Ordering::Less => format!("`{other_name}` is part of `{name}`"),
             std::cmp::Ordering::Greater => format!("`{other_name}` contains `{name}`"),
