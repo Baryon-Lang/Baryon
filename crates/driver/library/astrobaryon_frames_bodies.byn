@@ -1,7 +1,7 @@
 """The engine of AstroBaryon's sky coordinates (roadmap 4.2.4.2), part three: the Sun, the
 Moon and the planets from ERFA's built-in ephemeris, as AstroPy 8's `get_body(...,
-ephemeris="builtin")` gives them, and directions with a distance carried between GCRS, ICRS and AltAz, in AstroPy's order of
-operations so a result has AstroPy's bits.
+ephemeris="builtin")` gives them, and directions with a distance carried between GCRS, ICRS
+and AltAz, in AstroPy's order of operations so a result has AstroPy's bits.
 
 `get_body` returns the place a body is seen at from a place on the Earth: the observer's GCRS
 position and velocity from the Earth's rotation, the body's barycentric position when the
