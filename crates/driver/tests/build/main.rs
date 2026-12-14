@@ -28,6 +28,7 @@ mod astrobaryon_stats;
 mod astrobaryon_time;
 mod astrobaryon_units;
 mod axes;
+mod background;
 mod base64;
 mod boolean_targets;
 mod borrowed_fillers;

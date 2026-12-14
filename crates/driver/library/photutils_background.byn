@@ -1,0 +1,308 @@
+"""`Background2D` (roadmap 4.7.3): Photutils 3.1.1's two-dimensional background and noise of an
+image, from `background/background_2d.py`. The image is cut into boxes; each box is sigma
+clipped and its background and RMS estimated; boxes with too few good pixels are filled from
+their neighbours; the mesh is median filtered and resampled by a cubic spline to the image's
+size.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isnan, nan
+
+from astrobaryon.stats import SigmaClip
+from photutils_estimators import BackgroundEstimator, RMSEstimator, box_spec, default_clip
+from photutils_idw import filled_mesh
+from photutils_mesh import box_mesh, filtered_mesh, finite_mask, resampled
+from stats import median
+
+
+class Settings(Struct):
+    """`Background2D`'s settings, checked."""
+
+    box_size: tuple[int, int]  # the box's rows and columns, cut to the image's
+    fill_value: f64  # the value the maps take under `coverage_mask`
+    exclude_percentile: f64  # the most of a box, in percent, that may be masked or clipped
+    filter_size: tuple[int, int]  # the median filter's rows and columns, in boxes
+    filter_threshold: f64 | None  # filter only boxes above this background, or all for None
+
+
+class State(Struct):
+    """What `Background2D` keeps: its settings, the meshes and what the maps need."""
+
+    settings: Settings  # the checked settings
+    background: Array[f64, 2]  # the filtered background mesh
+    rms: Array[f64, 2]  # the filtered RMS mesh
+    counts: Array[int, 2]  # the pixels each box kept
+    background_map: Array[f64, 2]  # the background at every pixel
+    rms_map: Array[f64, 2]  # the noise at every pixel
+    counts_map: Array[int, 2]  # each pixel's box count
+
+
+def _pair(
+    name: str, value: tuple[int, int], shape: tuple[int, int],
+) -> Raises[tuple[int, int], ValueError]:
+    """`box_size` checked as Photutils' `as_pair` checks it: above 0, cut to `shape`."""
+    if value[0] <= 0 or value[1] <= 0:
+        raise ValueError(f"{name} must be > 0")
+    return (min(value[0], shape[0]), min(value[1], shape[1]))
+
+
+def _odd(value: tuple[int, int]) -> Raises[tuple[int, int], ValueError]:
+    """`filter_size` checked as `as_pair` checks it: odd, then above 0."""
+    if value[0] % 2 != 1 or value[1] % 2 != 1:
+        raise ValueError("filter_size must have an odd value for both axes")
+    if value[0] <= 0 or value[1] <= 0:
+        raise ValueError("filter_size must be > 0")
+    return value
+
+
+def _same_shape(
+    name: str, mask: Array[bool, 2] | None, data: Array[f64, 2],
+) -> Raises[None, ValueError]:
+    """Raises Photutils' error when `mask` is given and not of `data`'s shape."""
+    if mask is not None:
+        if mask.shape[0] != data.shape[0] or mask.shape[1] != data.shape[1]:
+            raise ValueError(f"data and {name} must have the same shape")
+
+
+def _masked(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, coverage: Array[bool, 2] | None,
+) -> Raises[Array[bool, 2], ValueError]:
+    """Every pixel left out: not finite, masked or outside the coverage, as `_combine_all_masks`
+    joins them. Raises `ValueError` when every pixel is left out."""
+    bad = finite_mask(data)
+    left = 0
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            if mask is not None:
+                if mask[i, j]:
+                    bad[i, j] = True
+            if coverage is not None:
+                if coverage[i, j]:
+                    bad[i, j] = True
+            if not bad[i, j]:
+                left += 1
+    if left == 0:
+        raise ValueError("All input pixels are masked. Cannot compute a background.")
+    return bad
+
+
+def estimate(
+    data: Array[f64, 2], box_size: tuple[int, int], mask: Array[bool, 2] | None,
+    coverage_mask: Array[bool, 2] | None, fill_value: f64, exclude_percentile: f64,
+    filter_size: tuple[int, int], filter_threshold: f64 | None, sigma_clip: SigmaClip | None,
+    bkg_estimator: BackgroundEstimator | None, bkg_rms_estimator: RMSEstimator | None,
+) -> Raises[State, ValueError]:
+    """Everything `Background2D.__init__` computes, in its order, with its errors."""
+    finite = 0
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            if data[i, j] - data[i, j] == 0.0:
+                finite += 1
+    if finite == 0:
+        raise ValueError(
+            "Input data contains all nonfinite (NaN or infinity) values. "
+            f"Cannot compute a background."
+        )
+    _same_shape("mask", mask, data)
+    _same_shape("coverage_mask", coverage_mask, data)
+    shape = (data.shape[0], data.shape[1])
+    box = _pair("box_size", box_size, shape)
+    if exclude_percentile < 0.0 or exclude_percentile > 100.0:
+        raise ValueError("exclude_percentile must be between 0 and 100 (inclusive)")
+    size = _odd(filter_size)
+    spec, estimates = box_spec(sigma_clip, bkg_estimator, bkg_rms_estimator)
+    bad = _masked(data, mask, coverage_mask)
+    threshold = (1.0 - (exclude_percentile / 100.0)) * float(box[0] * box[1])
+    mesh = box_mesh(data, bad, box, spec, estimates, threshold)
+    lowest = nan
+    for i in range(mesh.background.shape[0]):
+        for j in range(mesh.background.shape[1]):
+            value = mesh.background[i, j]
+            if not isnan(value) and (isnan(lowest) or value < lowest):
+                lowest = value
+    if isnan(lowest):
+        raise ValueError(
+            f"All boxes contain fewer than {threshold} unmasked or finite pixels or are "
+            f"completely masked (box_size=({box[0]}, {box[1]}), "
+            f"exclude_percentile={exclude_percentile}). Please check your data or increase "
+            f"\"exclude_percentile\" to allow more boxes to be included."
+        )
+    levels = filled_mesh(mesh.background)
+    noises = filled_mesh(mesh.rms)
+    background = filtered_mesh(levels, levels, size, filter_threshold, lowest)
+    rms = filtered_mesh(noises, levels, size, filter_threshold, lowest)
+    settings = Settings(
+        box_size=box, fill_value=fill_value, exclude_percentile=exclude_percentile,
+        filter_size=size, filter_threshold=filter_threshold,
+    )
+    background_map = mapped(background, shape, box, coverage_mask, fill_value)
+    rms_map = mapped(rms, shape, box, coverage_mask, fill_value)
+    pixels = counts_map(mesh.counts, shape, box)
+    return State(
+        settings=settings, background=background, rms=rms, counts=mesh.counts,
+        background_map=background_map, rms_map=rms_map, counts_map=pixels,
+    )
+
+
+def mapped(
+    mesh: Array[f64, 2], shape: tuple[int, int], box: tuple[int, int],
+    coverage: Array[bool, 2] | None, fill_value: f64,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The image-sized map of `mesh`, `fill_value` under the coverage mask, as
+    `_calculate_image` makes it."""
+    result = resampled(mesh, shape, box)
+    if coverage is not None:
+        for i in range(shape[0]):
+            for j in range(shape[1]):
+                if coverage[i, j]:
+                    result[i, j] = fill_value
+    return result
+
+
+def counts_map(
+    counts: Array[int, 2], shape: tuple[int, int], box: tuple[int, int],
+) -> Array[int, 2]:
+    """Each pixel's box count, `n_pixels_map`: the mesh repeated over its boxes, cut to the
+    image."""
+    result: Array[int, 2] = Array.zeros((shape[0], shape[1]), dtype=int)
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            result[i, j] = counts[i // box[0], j // box[1]]
+    return result
+
+
+def mesh_median(mesh: Array[f64, 2]) -> f64:
+    """The median of every box of `mesh`, as `np.median`."""
+    values: Array[f64, 1] = Array.zeros(mesh.shape[0] * mesh.shape[1])
+    k = 0
+    for i in range(mesh.shape[0]):
+        for j in range(mesh.shape[1]):
+            values[k] = mesh[i, j]
+            k += 1
+    return median(values)
+
+
+class Background2D(Struct):
+    """The background and background noise of an image, as Photutils'
+    `Background2D(data, box_size)`: the image cut into `box_size` boxes, each sigma clipped
+    (3 sigma, 10 passes by default) and its background estimated by `bkg_estimator`
+    (SExtractor's by default) and its noise by `bkg_rms_estimator` (the standard deviation),
+    the boxes with more than `exclude_percentile` percent of their pixels masked, not finite or
+    clipped filled from their 10 nearest neighbours, the mesh median filtered over
+    `filter_size` boxes, and `background` and `background_rms` resampled from it by a cubic
+    spline.
+
+    ```python
+    from photutils.background import Background2D
+
+    bkg = Background2D(image, (50, 50))
+    print(bkg.background_median, bkg.background_rms_median)
+    stars = image - bkg.background
+    ```
+    """
+
+    _state: State  # the settings, meshes and image shape
+
+    def __init__(
+        self, data: Array[f64, 2], box_size: tuple[int, int], mask: Array[bool, 2] | None = None,
+        coverage_mask: Array[bool, 2] | None = None, fill_value: f64 = 0.0,
+        exclude_percentile: f64 = 10.0, filter_size: tuple[int, int] = (3, 3),
+        filter_threshold: f64 | None = None, bkg_estimator: BackgroundEstimator | None = None,
+        bkg_rms_estimator: RMSEstimator | None = None,
+    ) -> Raises[None, ValueError]:
+        """The background of `data` with Photutils' default clipper. Raises `ValueError`
+        with Photutils' messages for masks of another shape, a box or filter size below 1,
+        an even filter size, an `exclude_percentile` outside 0 to 100, an image with no
+        finite pixel or every pixel masked, and when every box has too few good pixels."""
+        self._state = estimate(
+            data, box_size, mask, coverage_mask, fill_value, exclude_percentile, filter_size,
+            filter_threshold, default_clip(), bkg_estimator, bkg_rms_estimator,
+        )
+
+    def __init__(
+        self, data: Array[f64, 2], box_size: tuple[int, int], sigma_clip: SigmaClip | None,
+        mask: Array[bool, 2] | None = None, coverage_mask: Array[bool, 2] | None = None,
+        fill_value: f64 = 0.0, exclude_percentile: f64 = 10.0,
+        filter_size: tuple[int, int] = (3, 3), filter_threshold: f64 | None = None,
+        bkg_estimator: BackgroundEstimator | None = None,
+        bkg_rms_estimator: RMSEstimator | None = None,
+    ) -> Raises[None, ValueError]:
+        """The background of `data` clipped by `sigma_clip`, or not clipped for None."""
+        self._state = estimate(
+            data, box_size, mask, coverage_mask, fill_value, exclude_percentile, filter_size,
+            filter_threshold, sigma_clip, bkg_estimator, bkg_rms_estimator,
+        )
+
+    def __init__(
+        self, data: Array[f64, 2], box_size: int, mask: Array[bool, 2] | None = None,
+        coverage_mask: Array[bool, 2] | None = None, fill_value: f64 = 0.0,
+        exclude_percentile: f64 = 10.0, filter_size: tuple[int, int] = (3, 3),
+        filter_threshold: f64 | None = None, bkg_estimator: BackgroundEstimator | None = None,
+        bkg_rms_estimator: RMSEstimator | None = None,
+    ) -> Raises[None, ValueError]:
+        """The background of `data` in square boxes, with Photutils' default clipper."""
+        self._state = estimate(
+            data, (box_size, box_size), mask, coverage_mask, fill_value, exclude_percentile,
+            filter_size, filter_threshold, default_clip(), bkg_estimator, bkg_rms_estimator,
+        )
+
+    def __init__(
+        self, data: Array[f64, 2], box_size: int, sigma_clip: SigmaClip | None,
+        mask: Array[bool, 2] | None = None, coverage_mask: Array[bool, 2] | None = None,
+        fill_value: f64 = 0.0, exclude_percentile: f64 = 10.0,
+        filter_size: tuple[int, int] = (3, 3), filter_threshold: f64 | None = None,
+        bkg_estimator: BackgroundEstimator | None = None,
+        bkg_rms_estimator: RMSEstimator | None = None,
+    ) -> Raises[None, ValueError]:
+        """The background of `data` in square boxes, clipped by `sigma_clip`."""
+        self._state = estimate(
+            data, (box_size, box_size), mask, coverage_mask, fill_value, exclude_percentile,
+            filter_size, filter_threshold, sigma_clip, bkg_estimator, bkg_rms_estimator,
+        )
+
+    @property
+    def box_size(self) -> tuple[int, int]:
+        """The box's rows and columns, cut to the image's."""
+        return self._state.settings.box_size
+
+    @property
+    def background_mesh(self) -> Array[f64, 2]:
+        """Each box's background, filled and filtered."""
+        return self._state.background.copy()
+
+    @property
+    def background_rms_mesh(self) -> Array[f64, 2]:
+        """Each box's RMS, filled and filtered."""
+        return self._state.rms.copy()
+
+    @property
+    def n_pixels_mesh(self) -> Array[int, 2]:
+        """How many pixels each box kept after masking and clipping."""
+        return self._state.counts.copy()
+
+    @property
+    def n_pixels_map(self) -> Array[int, 2]:
+        """Each pixel's box count, the mesh spread over its boxes."""
+        return self._state.counts_map.copy()
+
+    @property
+    def background_median(self) -> f64:
+        """The median of the background mesh."""
+        return mesh_median(self._state.background)
+
+    @property
+    def background_rms_median(self) -> f64:
+        """The median of the RMS mesh."""
+        return mesh_median(self._state.rms)
+
+    @property
+    def background(self) -> Array[f64, 2]:
+        """The background at every pixel, resampled from the mesh by a cubic spline."""
+        return self._state.background_map.copy()
+
+    @property
+    def background_rms(self) -> Array[f64, 2]:
+        """The background noise at every pixel, resampled from the RMS mesh."""
+        return self._state.rms_map.copy()

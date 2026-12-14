@@ -1,0 +1,249 @@
+"""The mesh of `Background2D` (roadmap 4.7.3): Photutils 3.1.1's `background_2d.py` cutting an
+image into boxes, measuring each box's background and noise with the batch statistics of
+`photutils_boxstats`, filling the boxes with too few good pixels, median-filtering the mesh and
+resampling it to the image's size, each step as Photutils takes it.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, isnan, nan
+
+from ndimage_rank import generic_filter
+from ndimage_transform import zoom
+from photutils_boxstats import BoxSpec, box_stats
+from photutils_estimators import (
+    KIND_BIWEIGHT, KIND_MEAN, KIND_MEDIAN, KIND_MODE, RMS_BIWEIGHT, RMS_MAD_STD, Estimates,
+)
+from photutils_idw import filled_mesh
+
+
+class Mesh(Struct):
+    """The background and RMS of each box, and how many good pixels each kept."""
+
+    background: Array[f64, 2]  # each box's background, NaN where it had too few good pixels
+    rms: Array[f64, 2]  # each box's RMS, NaN where it had too few good pixels
+    counts: Array[int, 2]  # how many pixels each box kept after masking and clipping
+
+
+class Region(Struct, Copy):
+    """A rectangle of the image: rows `top` up to `bottom`, columns `left` up to `right`."""
+
+    top: int  # the first row
+    bottom: int  # one past the last row
+    left: int  # the first column
+    right: int  # one past the last column
+
+
+def _sorted_values(
+    data: Array[f64, 2], bad: Array[bool, 2], region: Region,
+) -> Array[f64, 1]:
+    """The pixels of `region`, NaN where `bad`, sorted with NaN last, as Photutils hands a box
+    to the batch."""
+    count = (region.bottom - region.top) * (region.right - region.left)
+    values: Array[f64, 1] = Array.zeros(count)
+    k = 0
+    for i in range(region.top, region.bottom):
+        for j in range(region.left, region.right):
+            values[k] = data[i, j]
+            if bad[i, j]:
+                values[k] = nan
+            k += 1
+    return values[values.argsort()]
+
+
+def _background_of(
+    mean: f64, median: f64, std: f64, location: f64, estimates: Estimates,
+) -> f64:
+    """A box's background from its statistics, as `_fast_box_statistics` picks or mixes them."""
+    if estimates.kind == KIND_MEAN:
+        return mean
+    if estimates.kind == KIND_MEDIAN:
+        return median
+    if estimates.kind == KIND_MODE:
+        return (estimates.median_factor * median) - (estimates.mean_factor * mean)
+    if estimates.kind == KIND_BIWEIGHT:
+        return location
+    if std == 0.0:
+        return mean
+    if abs(mean - median) / std >= 0.3:
+        return median
+    return (2.5 * median) - (1.5 * mean)
+
+
+def box_mesh(
+    data: Array[f64, 2], bad: Array[bool, 2], box: tuple[int, int], spec: BoxSpec,
+    estimates: Estimates, threshold: f64,
+) -> Mesh:
+    """Each box's background, RMS and count, the boxes cut from the top left, with a last row
+    and column of smaller boxes where the image does not divide evenly, as `_calculate_stats`
+    cuts them. A box that kept fewer than `threshold` pixels, or none, is NaN."""
+    rows = data.shape[0] // box[0]
+    columns = data.shape[1] // box[1]
+    height = rows
+    if rows * box[0] < data.shape[0]:
+        height += 1
+    width = columns
+    if columns * box[1] < data.shape[1]:
+        width += 1
+    background: Array[f64, 2] = Array.zeros((height, width))
+    rms: Array[f64, 2] = Array.zeros((height, width))
+    counts: Array[int, 2] = Array.zeros((height, width), dtype=int)
+    for i in range(height):
+        for j in range(width):
+            region = Region(
+                top=i * box[0], bottom=min((i + 1) * box[0], data.shape[0]),
+                left=j * box[1], right=min((j + 1) * box[1], data.shape[1]),
+            )
+            stats = box_stats(_sorted_values(data, bad, region), spec)
+            level = _background_of(stats.mean, stats.median, stats.std, stats.location, estimates)
+            noise = stats.std
+            if estimates.rms == RMS_MAD_STD:
+                noise = stats.mad_std
+            if estimates.rms == RMS_BIWEIGHT:
+                noise = stats.scale
+            if float(stats.count) < threshold or stats.count == 0:
+                level = nan
+                noise = nan
+            background[i, j] = level
+            rms[i, j] = noise
+            counts[i, j] = stats.count
+    return Mesh(background=background, rms=rms, counts=counts)
+
+
+def nanmedian(values: Array[f64, 1]) -> f64:
+    """The median of the values that are not NaN, as `numpy.nanmedian`; NaN when all are."""
+    count = 0
+    for value in values:
+        if not isnan(value):
+            count += 1
+    if count == 0:
+        return nan
+    kept: Array[f64, 1] = Array.zeros(count)
+    k = 0
+    for value in values:
+        if not isnan(value):
+            kept[k] = value
+            k += 1
+    kept = kept[kept.argsort()]
+    if count % 2 == 1:
+        return kept[count // 2]
+    return (kept[count // 2 - 1] + kept[count // 2]) / 2.0
+
+
+def _median_filtered(
+    mesh: Array[f64, 2], footprint: Array[bool, 2],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`nanmedian` over `footprint` about each box, NaN past the edges. The mode is always
+    "constant", so `generic_filter` never raises its `RuntimeError` for an unknown mode here;
+    the `except` passes the message on as a `ValueError` only because the call must handle it.
+    """
+    try:
+        return generic_filter(mesh, nanmedian, footprint, mode="constant", cval=nan)
+    except RuntimeError as error:
+        raise ValueError(error.message)
+
+
+def filtered_mesh(
+    mesh: Array[f64, 2], levels: Array[f64, 2], size: tuple[int, int],
+    threshold: f64 | None, lowest: f64,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`mesh` median-filtered over `size` boxes, NaN past its edges, as `_filter_grid` filters
+    it: everywhere, or with a `threshold` at or above the lowest box background `lowest`, only
+    where the background mesh `levels` is above it."""
+    if size[0] == 1 and size[1] == 1:
+        return mesh.copy()
+    footprint: Array[bool, 2] = Array.zeros((size[0], size[1])) == 0.0
+    limit = 0.0
+    selective = False
+    if threshold is not None:
+        limit = threshold
+        selective = not (limit < lowest)
+    if not selective:
+        return _median_filtered(mesh, footprint)
+    above = False
+    for i in range(levels.shape[0]):
+        for j in range(levels.shape[1]):
+            if levels[i, j] > limit:
+                above = True
+    if not above:
+        return mesh.copy()
+    filtered = _median_filtered(mesh, footprint)
+    result = mesh.copy()
+    for i in range(levels.shape[0]):
+        for j in range(levels.shape[1]):
+            if levels[i, j] > limit:
+                result[i, j] = filtered[i, j]
+    return result
+
+
+def _range_of(mesh: Array[f64, 2]) -> tuple[f64, f64]:
+    """The smallest and largest box of `mesh`, NaN when any box is NaN, as `np.min` and
+    `np.max`."""
+    lowest = mesh[0, 0]
+    highest = mesh[0, 0]
+    for i in range(mesh.shape[0]):
+        for j in range(mesh.shape[1]):
+            value = mesh[i, j]
+            if isnan(value) or isnan(lowest):
+                lowest = nan
+                highest = nan
+            else:
+                lowest = min(lowest, value)
+                highest = max(highest, value)
+    return (lowest, highest)
+
+
+def _zoomed(mesh: Array[f64, 2], box: tuple[int, int]) -> Raises[Array[f64, 2], ValueError]:
+    """`mesh` zoomed by the box size, a cubic spline with the mesh reflected past its edges,
+    each box's centre at the centre of its pixels. The order and mode are fixed, so `zoom`
+    never raises its `RuntimeError` here; the `except` passes the message on as a `ValueError`
+    only because the call must handle it."""
+    try:
+        return zoom(
+            mesh, (float(box[0]), float(box[1])), order=3, mode="reflect", cval=0.0,
+            grid_mode=True,
+        )
+    except RuntimeError as error:
+        raise ValueError(error.message)
+
+
+def resampled(
+    mesh: Array[f64, 2], shape: tuple[int, int], box: tuple[int, int],
+) -> Raises[Array[f64, 2], ValueError]:
+    """The image-sized map of `mesh`, as `_BkgZoomInterpolator` makes it: a cubic spline zoom
+    by the box size with the mesh reflected past its edges, each box's centre at the centre of
+    its pixels, cut to `shape` and kept within the mesh's own range. A flat mesh gives a flat
+    map."""
+    lowest, highest = _range_of(mesh)
+    result: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    if isnan(lowest):
+        for i in range(shape[0]):
+            for j in range(shape[1]):
+                result[i, j] = nan
+        return result
+    if highest - lowest == 0.0:
+        for i in range(shape[0]):
+            for j in range(shape[1]):
+                result[i, j] = lowest
+        return result
+    zoomed = _zoomed(mesh, box)
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            value = zoomed[i, j]
+            if value < lowest:
+                value = lowest
+            if value > highest:
+                value = highest
+            result[i, j] = value
+    return result
+
+
+def finite_mask(data: Array[f64, 2]) -> Array[bool, 2]:
+    """True where `data` is NaN or infinite."""
+    bad: Array[bool, 2] = Array.zeros((data.shape[0], data.shape[1])) != 0.0
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            bad[i, j] = not isfinite(data[i, j])
+    return bad
+

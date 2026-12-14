@@ -1,0 +1,27 @@
+"""Photutils-Baryon's `photutils.background` (roadmap 4.7.3): the background and background
+noise of an image as Photutils 3.1.1 estimates them. `Background2D` cuts the image into boxes,
+sigma clips each and estimates its background and noise with one of the estimators below, fills
+the boxes with too few good pixels from their neighbours, median filters the mesh and resamples
+it to a map of the image's size. Each box's statistics walk its sorted values as Photutils' batch
+code does, so the meshes have Photutils' bits.
+
+```
+from photutils.background import Background2D, MedianBackground
+
+bkg = Background2D(image, (50, 50), bkg_estimator=MedianBackground())
+stars = image - bkg.background
+```
+"""
+
+from photutils_background import Background2D as Background2D
+from photutils_estimators import BackgroundEstimator as BackgroundEstimator
+from photutils_estimators import BiweightLocationBackground as BiweightLocationBackground
+from photutils_estimators import BiweightScaleBackgroundRMS as BiweightScaleBackgroundRMS
+from photutils_estimators import MADStdBackgroundRMS as MADStdBackgroundRMS
+from photutils_estimators import MeanBackground as MeanBackground
+from photutils_estimators import MedianBackground as MedianBackground
+from photutils_estimators import MMMBackground as MMMBackground
+from photutils_estimators import ModeEstimatorBackground as ModeEstimatorBackground
+from photutils_estimators import RMSEstimator as RMSEstimator
+from photutils_estimators import SExtractorBackground as SExtractorBackground
+from photutils_estimators import StdBackgroundRMS as StdBackgroundRMS

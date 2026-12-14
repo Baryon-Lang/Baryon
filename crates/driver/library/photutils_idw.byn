@@ -1,0 +1,152 @@
+"""Inverse-distance-weighted interpolation (roadmap 4.7.3): Photutils 3.1.1's
+`ShepardIDWInterpolator`, from `utils/interpolation.py`, which `Background2D` uses to fill the
+boxes of its mesh that had too few good pixels. Each value is the mean of its nearest known
+values, weighted by one over their distance to the power `power`, the weights summed in
+NumPy's order.
+
+The neighbours come from the `spatial` k-d tree. Boxes on a mesh often lie at exactly equal
+distances, and SciPy breaks such ties by the order its C++ library's partition leaves the
+points in, which Baryon does not copy. Here equal distances are ordered by the known value's
+index instead, so the result never depends on how a tree was built (the chief designer,
+2026-12-14): where no two of a position's nearest distances tie, the values are Photutils' to
+the bit; where they tie inside the nearest `n_neighbors`, only the order the weights are summed
+in can differ; where they tie at the last place, a different but equally near neighbour may be
+taken.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, isfinite, nan, sqrt
+
+from photutils_polygon import numpy_sum
+from spatial_kdtree import KDTree, cKDTree
+from spatial_search import point_distance
+
+CONFUSION_DISTANCE: Final = 1.0e-12  # a neighbour this close takes its value as it is
+
+
+def _powered(distance: f64, power: f64) -> f64:
+    """`distance ** power` as NumPy's `**` with a number computes it: the distance itself for
+    a power of 1 and its square for 2, which NumPy takes without calling `pow`."""
+    if power == 1.0:
+        return distance
+    if power == 2.0:
+        return distance * distance
+    return distance**power
+
+
+def _break_ties(
+    tree: KDTree, positions: Array[f64, 2], row: int, distances: InOut[Array[f64, 2]],
+    indices: InOut[Array[int, 2]],
+) -> Raises[None, ValueError]:
+    """Reorders the neighbours of `positions[row]` so that equal distances stand in rising
+    index order, taking every point at the last neighbour's distance into account: the points
+    within a hair more than that distance are found, measured as the query measures them, and
+    the nearest by distance and then index are kept."""
+    k = distances.shape[1]
+    last = distances[row, k - 1]
+    if not isfinite(last):
+        return
+    point: Array[f64, 1] = Array.zeros(positions.shape[1])
+    for axis in range(positions.shape[1]):
+        point[axis] = positions[row, axis]
+    nearby = tree.query_ball_point(point, last * (1.0 + 1.0e-9) + 1.0e-300)
+    near: list[f64] = []
+    order: list[int] = []
+    for index in nearby:
+        distance = sqrt(point_distance(tree.tree, index, point, 2.0, inf))
+        # `nearby` rises by index, so inserting after every equal distance keeps ties by index.
+        at = len(near)
+        near.append(distance)
+        order.append(index)
+        while at > 0 and near[at - 1] > distance:
+            near[at] = near[at - 1]
+            order[at] = order[at - 1]
+            at -= 1
+        near[at] = distance
+        order[at] = index
+    for slot in range(k):
+        distances[row, slot] = near[slot]
+        indices[row, slot] = order[slot]
+
+
+def idw_values(
+    coordinates: Array[f64, 2], values: Array[f64, 1], positions: Array[f64, 2],
+    n_neighbors: int, power: f64, regularization: f64,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The interpolated value at each row of `positions` from the known `values` at the rows of
+    `coordinates`, as `ShepardIDWInterpolator(coordinates, values)(positions, n_neighbors,
+    power=power, regularization=regularization)` gives it: NaN where no neighbour has weight,
+    and a known value as it is where a position lies within `CONFUSION_DISTANCE` of it."""
+    tree = cKDTree(coordinates, leafsize=10)
+    found = tree.query(positions, k=n_neighbors)
+    count = positions.shape[0]
+    distances: Array[f64, 2] = found[0].copy()
+    indices: Array[int, 2] = found[1].copy()
+    for row in range(count):
+        _break_ties(tree, positions, row, distances, indices)
+    result: Array[f64, 1] = Array.zeros(count)
+    for row in range(count):
+        if n_neighbors == 1:
+            result[row] = values[indices[row, 0]]
+            continue
+        weights: list[f64] = []
+        products: list[f64] = []
+        for k in range(n_neighbors):
+            distance = distances[row, k]
+            weight = 0.0
+            known = values[0]
+            if isfinite(distance):
+                weight = 1.0 / (_powered(distance, power) + regularization)
+                known = values[indices[row, k]]
+            weights.append(weight)
+            products.append(weight * known)
+        total = numpy_sum(weights)
+        result[row] = nan
+        if total > 0.0:
+            result[row] = numpy_sum(products) / total
+        closest = distances[row, 0]
+        if isfinite(closest) and closest <= CONFUSION_DISTANCE:
+            result[row] = values[indices[row, 0]]
+    return result
+
+
+def filled_mesh(mesh: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+    """`mesh` with each NaN box replaced by the inverse-distance mean of its 10 nearest known
+    boxes, power 1, as `Background2D._interpolate_grid` fills it; unchanged when no box is NaN.
+    """
+    rows = mesh.shape[0]
+    columns = mesh.shape[1]
+    known = 0
+    for i in range(rows):
+        for j in range(columns):
+            if mesh[i, j] == mesh[i, j]:
+                known += 1
+    result = mesh.copy()
+    if known == rows * columns:
+        return result
+    coordinates: Array[f64, 2] = Array.zeros((known, 2))
+    values: Array[f64, 1] = Array.zeros(known)
+    positions: Array[f64, 2] = Array.zeros((rows * columns - known, 2))
+    k = 0
+    m = 0
+    for i in range(rows):
+        for j in range(columns):
+            if mesh[i, j] == mesh[i, j]:
+                coordinates[k, 0] = float(i)
+                coordinates[k, 1] = float(j)
+                values[k] = mesh[i, j]
+                k += 1
+            else:
+                positions[m, 0] = float(i)
+                positions[m, 1] = float(j)
+                m += 1
+    filled = idw_values(coordinates, values, positions, 10, 1.0, 0.0)
+    m = 0
+    for i in range(rows):
+        for j in range(columns):
+            if mesh[i, j] != mesh[i, j]:
+                result[i, j] = filled[m]
+                m += 1
+    return result

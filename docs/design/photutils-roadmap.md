@@ -46,7 +46,7 @@ Each Photutils subpackage, the rows that build it, and what changes on the way.
 | Photutils | Rows | Notes |
 | --- | --- | --- |
 | `photutils.datasets` | 4.7.2 | Image and source-table generators, ported first since every test and example uses them; the remote example loaders are left out |
-| `photutils.background` | 4.7.3 | `Background2D`, `LocalBackground`, the six estimators, the three RMS estimators, both mesh interpolators |
+| `photutils.background` | 4.7.3 | `Background2D` with its cubic-spline resampling, `LocalBackground`, the six estimators, the three RMS estimators; not the two interpolator classes, deprecated in Photutils 3.0 |
 | `photutils.aperture` | 4.7.4, 4.7.5, 4.7.6 | Exact pixel overlap, every aperture shape, `aperture_photometry`, `ApertureStats`; sky apertures once WCS exists |
 | `photutils.centroids` | 4.7.7 | All six centroid functions; `centroid_com` and `centroid_quadratic` need no fitting and land first |
 | `photutils.detection` | 4.7.8 | `find_peaks`, `DAOStarFinder`, `IRAFStarFinder`, `StarFinder` |
@@ -92,10 +92,13 @@ has a Baryon form that rules already settle, so the port needs no new language r
   (`BackgroundBase`, `StarFinderBase`, `PixelAperture`) become traits
   ([decision 0031](../decisions/0031-traits-are-protocols.md)) that each concrete struct
   satisfies, and shared code becomes functions over the trait or `Embed[T]` fields.
-- **Plug-ins are generics.** `Background2D(..., bkg_estimator=MedianBackground())` takes any
-  struct that satisfies the estimator trait and is compiled once per estimator, so the call
-  costs nothing at run time. A user's own PSF model is a struct satisfying the model trait of
-  4.2.7.1.
+- **Plug-ins are generics.** A user's own PSF model is a struct satisfying the model trait of
+  4.2.7.1, compiled once per model, so the call costs nothing at run time. The background
+  estimators went the other way when 4.7.3 was built: `Background2D(...,
+  bkg_estimator=MedianBackground())` takes a union of Photutils' six background estimators,
+  and `bkg_rms_estimator` a union of its three RMS estimators, because Photutils' fast path
+  only ever runs those. An estimator trait, for a user's own estimator, can be added later
+  without changing a call.
 - **"Any aperture" is a closed union.** `aperture_photometry` takes a list of apertures of
   mixed shapes; Photutils' shapes are a fixed set, so a union of the aperture structs carries
   them, as unions of structs do today. `Dyn` (3.5) is not needed.

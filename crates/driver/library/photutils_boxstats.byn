@@ -1,0 +1,230 @@
+"""The statistics of one box of a background mesh (roadmap 4.7.3): Photutils 3.1.1's
+`batch_sigma_clip_stats` and the helpers it calls in `aperture/_batch_stats.pyx`, step for step.
+Photutils sorts each box's values first, so clipping keeps a run `lo` to `hi` of the sorted
+values, and every centre, spread and sum walks that run from the smallest value up, as the
+Cython does, so each result has Photutils' bits.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import fabs, isnan, nan, sqrt
+
+MAD_STD_SCALE: Final = 1.482602218505602  # mad_std's factor, as `_MAD_STD_SCALE`
+CENTRE_MEDIAN: Final = 0  # the clipping centre is the median
+CENTRE_MEAN: Final = 1  # the clipping centre is the mean
+SPREAD_STD: Final = 0  # the clipping spread is the standard deviation
+SPREAD_MAD_STD: Final = 1  # the clipping spread is `mad_std`
+
+
+class BoxSpec(Struct, Copy):
+    """How every box is clipped and measured: `_BoxStatsSpec`, with the background and RMS
+    estimators each reduced to what the batch needs."""
+
+    clip: bool  # whether the box is sigma clipped at all
+    sigma_lower: f64  # the lower clipping bound, in spreads
+    sigma_upper: f64  # the upper clipping bound, in spreads
+    maxiters: int  # the most clipping passes, or -1 for passes until nothing changes
+    centre: int  # `CENTRE_MEDIAN` or `CENTRE_MEAN`
+    spread: int  # `SPREAD_STD` or `SPREAD_MAD_STD`
+    biweight_location: bool  # whether the biweight location is measured
+    location_c: f64  # its tuning constant
+    location_m: f64  # its centre, NaN for the median
+    biweight_scale: bool  # whether the biweight scale is measured
+    scale_c: f64  # its tuning constant
+    scale_m: f64  # its centre, NaN for the median
+    mad_std: bool  # whether `mad_std` is measured
+
+
+class BoxStats(Struct, Copy):
+    """One box's statistics of the values clipping kept: NaN, and a count of 0, when it kept
+    none."""
+
+    mean: f64  # the mean
+    median: f64  # the median
+    std: f64  # the standard deviation, divided by the count
+    mad_std: f64  # `mad_std`, when the spec asks for it
+    location: f64  # the biweight location, when the spec asks for it
+    scale: f64  # the biweight scale, when the spec asks for it
+    count: int  # how many values were kept
+
+
+def median_sorted(s: Array[f64, 1], lo: int, n: int) -> f64:
+    """The median of the `n` sorted values from `lo`, `_median_sorted`: the middle one, or half
+    the sum of the middle two."""
+    if n % 2 == 1:
+        return s[lo + n // 2]
+    return 0.5 * (s[lo + n // 2 - 1] + s[lo + n // 2])
+
+
+def mad_sorted(s: Array[f64, 1], lo: int, n: int) -> f64:
+    """The median absolute deviation of the `n` sorted values from `lo` about their median,
+    unscaled, `_mad_sorted`: the deviations below and above the middle are two rising runs, and
+    merging them to the middle gives the median deviation without sorting them."""
+    centre = median_sorted(s, lo, n)
+    half = n // 2
+    low = half - 1
+    high = half
+    count = 0
+    below = 0.0
+    above = 0.0
+    previous = 0.0
+    current = 0.0
+    while count <= half:
+        if low >= 0:
+            below = fabs(s[lo + low] - centre)
+        if high < n:
+            above = fabs(s[lo + high] - centre)
+        previous = current
+        if low < 0 or (high < n and above < below):
+            current = above
+            high += 1
+        else:
+            current = below
+            low -= 1
+        count += 1
+    if n % 2 == 1:
+        return current
+    return 0.5 * (previous + current)
+
+
+def location_range(s: Array[f64, 1], lo: int, hi: int, anchor: f64, c: f64, mad: f64) -> f64:
+    """The biweight location of the sorted values `lo` to `hi` about `anchor`,
+    `_biweight_location_range`."""
+    numerator = 0.0
+    denominator = 0.0
+    for i in range(lo, hi):
+        d = s[i] - anchor
+        u = d / (c * mad)
+        if fabs(u) < 1.0:
+            weight = 1.0 - u * u
+            weight *= weight
+            numerator += d * weight
+            denominator += weight
+    return anchor + numerator / denominator
+
+
+def midvariance_range(
+    s: Array[f64, 1], lo: int, hi: int, anchor: f64, c: f64, mad: f64,
+) -> f64:
+    """The biweight midvariance of the sorted values `lo` to `hi` about `anchor`,
+    `_biweight_midvar_range`."""
+    first = 0.0
+    second = 0.0
+    for i in range(lo, hi):
+        d = s[i] - anchor
+        u2 = d / (c * mad)
+        u2 = u2 * u2
+        if u2 < 1.0:
+            one_minus = 1.0 - u2
+            first += d * d * one_minus * one_minus * one_minus * one_minus
+            second += one_minus * (1.0 - 5.0 * u2)
+    return float(hi - lo) * first / (second * second)
+
+
+def _mean(s: Array[f64, 1], lo: int, hi: int) -> f64:
+    """The mean of the sorted values `lo` to `hi`, summed from the smallest."""
+    total = 0.0
+    for i in range(lo, hi):
+        total += s[i]
+    return total / float(hi - lo)
+
+
+def _std(s: Array[f64, 1], lo: int, hi: int, mean: f64) -> f64:
+    """The standard deviation of the sorted values `lo` to `hi` about `mean`, divided by their
+    count."""
+    squares = 0.0
+    for i in range(lo, hi):
+        squares += (s[i] - mean) * (s[i] - mean)
+    return sqrt(squares / float(hi - lo))
+
+
+def clip_bounds(s: Array[f64, 1], n: int, spec: BoxSpec) -> tuple[f64, f64]:
+    """The last pass's lower and upper bounds of sigma clipping the `n` sorted values,
+    `_sigma_clip_bounds`: each pass keeps the run inside the centre less `sigma_lower` spreads
+    and the centre plus `sigma_upper` spreads, until a pass drops nothing or `maxiters` passes
+    have run. NaN bounds for no values."""
+    lo = 0
+    hi = n
+    passes = 0
+    changed = 1
+    lower = nan
+    upper = nan
+    while changed != 0 and (spec.maxiters < 0 or passes < spec.maxiters):
+        passes += 1
+        count = hi - lo
+        if count == 0:
+            break
+        centre = 0.0
+        if spec.centre == CENTRE_MEDIAN:
+            centre = median_sorted(s, lo, count)
+        else:
+            centre = _mean(s, lo, hi)
+        spread = 0.0
+        if spec.spread == SPREAD_STD:
+            spread = _std(s, lo, hi, _mean(s, lo, hi))
+        else:
+            spread = mad_sorted(s, lo, count) * MAD_STD_SCALE
+        lower = centre - spread * spec.sigma_lower
+        upper = centre + spread * spec.sigma_upper
+        new_lo = lo
+        while new_lo < hi and s[new_lo] < lower:
+            new_lo += 1
+        new_hi = hi
+        while new_hi > new_lo and s[new_hi - 1] > upper:
+            new_hi -= 1
+        changed = (hi - lo) - (new_hi - new_lo)
+        lo = new_lo
+        hi = new_hi
+    return (lower, upper)
+
+
+def box_stats(s: Array[f64, 1], spec: BoxSpec) -> BoxStats:
+    """The statistics of one box, its values `s` sorted with NaN last, as one row of
+    `batch_sigma_clip_stats`: clipped by `spec`, then measured over the values kept."""
+    result = BoxStats(
+        mean=nan, median=nan, std=nan, mad_std=nan, location=nan, scale=nan, count=0,
+    )
+    n = len(s)
+    while n > 0 and isnan(s[n - 1]):
+        n -= 1
+    if n == 0:
+        return result
+    lo = 0
+    hi = n
+    if spec.clip:
+        lower, upper = clip_bounds(s, n, spec)
+        while lo < n and s[lo] < lower:
+            lo += 1
+        while hi > lo and s[hi - 1] > upper:
+            hi -= 1
+    count = hi - lo
+    if count == 0:
+        return result
+    mean = _mean(s, lo, hi)
+    result.mean = mean
+    result.std = _std(s, lo, hi, mean)
+    median = median_sorted(s, lo, count)
+    result.median = median
+    result.count = count
+    if spec.mad_std or spec.biweight_location or spec.biweight_scale:
+        mad = mad_sorted(s, lo, count)
+        if spec.mad_std:
+            result.mad_std = mad * MAD_STD_SCALE
+        if spec.biweight_location:
+            anchor = median
+            if not isnan(spec.location_m):
+                anchor = spec.location_m
+            if mad == 0.0:
+                result.location = anchor
+            else:
+                result.location = location_range(s, lo, hi, anchor, spec.location_c, mad)
+        if spec.biweight_scale:
+            anchor = median
+            if not isnan(spec.scale_m):
+                anchor = spec.scale_m
+            if mad == 0.0:
+                result.scale = 0.0
+            else:
+                result.scale = sqrt(midvariance_range(s, lo, hi, anchor, spec.scale_c, mad))
+    return result

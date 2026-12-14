@@ -1,0 +1,60 @@
+"""The sky under a star field mapped box by box, as Photutils' `Background2D` maps it.
+
+A 60 by 80 image holds a sky rising from 100 counts at the top left to about 143 at the bottom
+right, a fixed ripple standing in for noise, and six stars. `Background2D` cuts the image into
+10 by 10 boxes, takes the sigma-clipped median of each, median-filters the 6 by 8 mesh of boxes
+over 3 by 3 and resamples it to every pixel with a cubic spline. `exclude_percentile=50` keeps
+every box that still holds half its pixels after the stars are clipped away, so no box needs
+filling from its neighbours. Inside the image the map follows the true sky to a fraction of a
+count; at the corners it falls short, since the map is kept within the range of the filtered
+boxes, whose centres lie 5 pixels in. Subtracting the map leaves the stars. Every number is
+Photutils 3.1.1's, to the last digit: the same program in Photutils is in [Photutils' background
+estimation](../reference/photutils-background.md#side-by-side-with-photutils).
+
+Run it with `baryon run`. It prints:
+
+    mesh: 6 by 8 boxes
+    median background 121.9892, rms 3.6229
+    pixel (0, 0): background 106.0250, sky 100.0000
+    pixel (30, 40): background 122.5184, sky 122.0000
+    pixel (59, 79): background 139.1320, sky 143.4000
+    272 pixels 5 sigma above the background
+"""
+
+from math import exp
+from photutils.background import Background2D, MedianBackground
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((60, 80))
+    # Each star: x, y and its peak above the sky, all 1.5 pixels wide.
+    stars = [
+        (12.0, 15.0, 800.0), (40.0, 22.0, 300.0), (65.0, 48.0, 1200.0), (30.0, 50.0, 150.0),
+        (70.0, 8.0, 500.0), (73.0, 42.0, 400.0),
+    ]
+    for i in range(60):
+        for j in range(80):
+            # A sky rising from 100 to about 140 counts across the image, with a fixed ripple
+            # standing in for noise.
+            sky = 100.0 + 0.4 * float(j) + 0.2 * float(i)
+            image[i, j] = sky + 0.5 * float((37 * i + 61 * j) % 23 - 11)
+            for x, y, flux in stars:
+                r2 = (float(j) - x) ** 2 + (float(i) - y) ** 2
+                image[i, j] += flux * exp(-r2 / (2.0 * 1.5 * 1.5))
+    bkg = Background2D(
+        image, (10, 10), filter_size=(3, 3), exclude_percentile=50.0,
+        bkg_estimator=MedianBackground(),
+    )
+    print(f"mesh: {bkg.background_mesh.shape[0]} by {bkg.background_mesh.shape[1]} boxes")
+    print(f"median background {bkg.background_median:.4f}, rms {bkg.background_rms_median:.4f}")
+    background = bkg.background
+    rms = bkg.background_rms
+    for i, j in [(0, 0), (30, 40), (59, 79)]:
+        true_sky = 100.0 + 0.4 * float(j) + 0.2 * float(i)
+        print(f"pixel ({i}, {j}): background {background[i, j]:.4f}, sky {true_sky:.4f}")
+    bright = 0
+    for i in range(60):
+        for j in range(80):
+            if image[i, j] - background[i, j] > 5.0 * rms[i, j]:
+                bright += 1
+    print(f"{bright} pixels 5 sigma above the background")
