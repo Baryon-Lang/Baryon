@@ -65,6 +65,15 @@ impl<'db> Builder<'db> {
             }
             return;
         }
+        // A quantity given where `Quantity[unit] | None` is named is converted as a number,
+        // then made the optional's value.
+        if let TypeKind::Optional(inner) = to.kind(self.db) {
+            let inner = *inner;
+            let number = self.temporary(inner, node);
+            self.unit_write(Place::from(number), inner, node, step);
+            let rvalue = self.coerce(Operand::Copy(Place::from(number)), inner, to);
+            return self.assign(place, rvalue, node);
+        }
         let source = step.inner.map_or(node, |key| key.0);
         let Some(factor) = step.factor else {
             return self.unit_source(source, node, |builder| builder.write(place, to, source));
