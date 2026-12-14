@@ -4,10 +4,15 @@
 //! one-position transform gives, so the arrays agree with `AstroPy` exactly as the scalar
 //! transforms do, which `sky_dated.rs`, `sky_altaz.rs` and `sky_itrs.rs` check.
 //!
+//! Frames interpolated between support times (roadmap 4.2.4.6) are checked instead against
+//! `AstroPy` 8.0.2's `ErfaAstromInterpolator`, to the bit on Linux and, elsewhere, within the
+//! bounds `sky_coord.rs` sets.
+//!
 //! The comparison is between two results on the same machine, so it is exact on every platform.
 //! The files are internal modules of the standard library, which no program can import until
 //! the public `SkyCoord` holds arrays, so the test puts them into its package.
 
+use super::sky_coord::close;
 use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
@@ -21,7 +26,7 @@ macro_rules! library {
 }
 
 /// The array forms, the scalar transforms and everything they import from the library.
-const LIBRARY: [(&str, &str); 16] = library!(
+const LIBRARY: [(&str, &str); 17] = library!(
     "astrobaryon_frames.byn",
     "astrobaryon_frames_bodies.byn",
     "astrobaryon_frames_dated.byn",
@@ -31,6 +36,7 @@ const LIBRARY: [(&str, &str); 16] = library!(
     "coordinates_angle.byn",
     "coordinates_angles.byn",
     "coordinates_dated.byn",
+    "coordinates_dated_interpolated.byn",
     "coordinates_dated_many.byn",
     "coordinates_dated_paths.byn",
     "coordinates_dated_times.byn",
@@ -69,4 +75,33 @@ fn array_transforms_match_the_scalar_ones_to_the_bit() -> io::Result<()> {
 #[test]
 fn transforms_at_a_time_each_match_the_scalar_ones_to_the_bit() -> io::Result<()> {
     passes("sky_times", include_str!("../fixtures/sky_many/times.byn"))
+}
+
+/// Positions with a time each, through frames interpolated at 300 s, print what `AstroPy`
+/// 8.0.2 prints under `ErfaAstromInterpolator(300 * u.s)`; the program and its expected output
+/// are written by `tests/fixtures/sky_interpolated/generate.py`. Off Linux each number is
+/// checked as `sky_coord.rs` checks its own, its angle bound read here in radians.
+#[test]
+fn interpolated_frames_match_astropy_s_interpolator() -> io::Result<()> {
+    let mut files = vec![(
+        "main.byn",
+        include_str!("../fixtures/sky_interpolated/main.byn"),
+    )];
+    files.extend_from_slice(&LIBRARY);
+    let directory = package("sky_interpolated", &files)?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let printed = String::from_utf8_lossy(&ran.stdout);
+    let expected = include_str!("../fixtures/sky_interpolated/expected.txt");
+    if cfg!(target_os = "linux") {
+        assert_eq!(printed, expected);
+    } else {
+        assert_eq!(printed.lines().count(), expected.lines().count());
+        for (got, want) in printed.lines().zip(expected.lines()) {
+            close(got, want);
+        }
+    }
+    Ok(())
 }

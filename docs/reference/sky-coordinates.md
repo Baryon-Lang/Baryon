@@ -425,6 +425,18 @@ row: 40, 60, 73 and 59 s on the same machine, measured on 100,000 rows. Most of 
 ERFA's `nut00a` and `epv00` for each frame, `epv00` copying its tables on every call until the
 compiler can hold them as constants (roadmap 2.10).
 
+When every row has a different time, as an event list's do, no frame is shared. AstroPy offers
+an interpolator for that case, opt-in, `erfa_astrom.set(ErfaAstromInterpolator(300 * u.s))`,
+and `coordinates_dated_interpolated` gives the same frames (roadmap 4.2.4.6): the Earth's
+position and velocity, the polar motion and the CIP are computed at support times on a grid of
+the chosen resolution around the rows' times and interpolated to each row as NumPy's `interp`
+does, while each row's TT, UT1, Earth rotation angle and s' stay exact. Every row matches
+AstroPy's interpolator to the bit. For 200,000 rows at 200,000 times in `AltAz` with
+refraction, at 300 s, it takes 0.26 s on one core and 0.09 s on 4, against 0.16 to 0.27 s for
+AstroPy's interpolator and 18.9 s on one core for exact frames; the largest change in altitude
+against the exact frames is 0.06 microarcseconds. It waits, as the rest of this section does,
+for `SkyCoord` and `Time` to hold arrays, which will choose how a program turns it on.
+
 ## Not built yet
 
 - Arrays of positions in one `SkyCoord`, which wait for the rule `Time` follows
