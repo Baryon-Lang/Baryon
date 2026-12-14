@@ -10,6 +10,9 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: a method called on a union whose members give a parameter different defaults compiled
+  and used the first member's default for every member. Such members now share no method, as
+  the rule for union methods always said (roadmap 1.9.891).
 - Fixed: a negative constant index that is not a literal, `a[NEG]` with `NEG: Final = -1`,
   `a[-POS]` or `a[1 - 3]`, panicked at -1 in a checked index and read and wrote before the
   array in an unchecked one; it now counts from the end, as a literal does and as the checker

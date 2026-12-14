@@ -1,6 +1,6 @@
 //! Unions of structs, end to end through the type checker (decision 0032): `A | B` annotations
-//! and aliases, a member accepted where its union is expected, class patterns in `match`, and
-//! a case for every member.
+//! and aliases, a member accepted where its union is expected, class patterns in `match`, a
+//! case for every member, and a method shared only when every member gives the same defaults.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -380,3 +380,48 @@ const EXPECTED_UNION_FIELD: &str = r"error: `A | B` has no attribute `x`
 10 |     return u.x
    |            ^^^ may be any member of the union
    = note: narrow it to one member first: `match value:` with `case A() as a:`, then read `a.x`";
+
+/// Members whose methods give a parameter different defaults share no method (roadmap 1.9.891,
+/// Neon's issue #1349): the call computes a left-out argument before it knows the member, so
+/// `u.speak()` on a `Dog` got `Cat`'s default. Defaults written alike, spaces aside, still
+/// share it.
+#[test]
+fn members_with_different_defaults_share_no_method() {
+    let program = r"class Cat(Struct):
+    a: int
+
+    def speak(self, tag: list[int] = [1, 2], times: int = 1) -> int:
+        return self.a + len(tag) * times
+
+
+class Dog(Struct):
+    c: int
+
+    def speak(self, tag: list[int] = [3, 4, 5], times: int = 1) -> int:
+        return self.c + len(tag) * times
+
+
+class Hen(Struct):
+    n: int
+
+    def speak(self, tag: list[int] = [1,  2], times: int = 1) -> int:
+        return self.n + len(tag) * times
+
+
+def main():
+    u: Cat | Dog = Dog(5)
+    print(u.speak())
+    w: Cat | Hen = Hen(1)
+    print(w.speak())
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `speak` differs between `Cat` and `Dog`
+  --> main.byn:24:11
+   |
+24 |     print(u.speak())
+   |           ^^^^^^^ not the same method on every member
+   = note: a method called on a union must have the same parameters, modes, defaults and return type in every member (decision 0032)"
+    );
+}

@@ -18,8 +18,9 @@ use super::calls::Arguments;
 use super::exclusive::Passed;
 use super::{Body, relations};
 use crate::embed::{self, Lookup, Own};
-use syntax::{NodeId, Role};
-use types::{Callee, Declaration, Item, Mode, Signature, Type, TypeKind};
+use database::File;
+use syntax::{NodeId, Role, SyntaxKind};
+use types::{Callee, Declaration, Item, Mode, Signature, Type, TypeDb, TypeKind};
 
 impl<'db> Body<'db> {
     /// The call `node`, `value.name(arguments)` with `function` the `value.name` part, where
@@ -60,8 +61,9 @@ impl<'db> Body<'db> {
                     Some("a method called on a union must be defined by every member (decision 0032); match on the union to call it on some members"),
                 );
             };
-            if let Some((first, _, shared)) = found.first()
-                && !same_shape(shared, &signature)
+            if let Some((first, first_item, shared)) = found.first()
+                && (!same_shape(shared, &signature)
+                    || defaults(self.db, *first_item) != defaults(self.db, item))
             {
                 self.untyped(arguments);
                 let message = format!(
@@ -179,4 +181,56 @@ fn same_shape(first: &Signature<'_>, second: &Signature<'_>) -> bool {
         && first.returns == second.returns
         && receiver_mode(first) == receiver_mode(second)
         && first.parameters.get(1..) == second.parameters.get(1..)
+}
+
+/// A default as a union call compares it: its text with spaces dropped, and the file it is
+/// written in, unless it is a literal, which means the same in every file. A name can mean
+/// something else in another module, so `scale` in two files counts as two defaults.
+type DefaultText = (Option<File>, String);
+
+/// The defaults of the parameters after the receiver of the method `item`, one per named
+/// parameter, `None` for a parameter without one. Every member of a union must give the same
+/// defaults: the call computes a left-out argument once, before it knows the member, so two
+/// members with different defaults would both get the first one's (roadmap 1.9.891, Neon's
+/// issue #1349).
+fn defaults(db: &dyn TypeDb, item: Item<'_>) -> Vec<Option<DefaultText>> {
+    let file = item.file(db);
+    let tree = db.parse(file).tree();
+    let text = file.source(db).text();
+    let name = item.name(db);
+    let is_method = |node: NodeId| {
+        tree.kind(node) == SyntaxKind::FunctionDefinition
+            && tree.child(node, Role::Name) == Some(name)
+    };
+    let function = tree
+        .children_with(tree.root(), Role::Body)
+        .find_map(|statement| {
+            if is_method(statement) {
+                return Some(statement);
+            }
+            tree.children_with(statement, Role::Body)
+                .find(|&method| is_method(method))
+        });
+    function
+        .and_then(|function| tree.child(function, Role::Parameters))
+        .into_iter()
+        .flat_map(|parameters| tree.children(parameters))
+        .filter(|&parameter| tree.kind(parameter) == SyntaxKind::Parameter)
+        .filter(|&parameter| tree.child(parameter, Role::Name).is_some())
+        .skip(1)
+        .map(|parameter| {
+            let default = tree.child(parameter, Role::Default)?;
+            let literal = matches!(
+                tree.kind(default),
+                SyntaxKind::Integer
+                    | SyntaxKind::Float
+                    | SyntaxKind::StringLiteral
+                    | SyntaxKind::True
+                    | SyntaxKind::False
+                    | SyntaxKind::None
+            );
+            let written: String = tree.text(default, text).split_whitespace().collect();
+            Some(((!literal).then_some(file), written))
+        })
+        .collect()
 }
