@@ -223,3 +223,36 @@ error: `names` was moved
 fn text_arrays_are_typed_and_report_what_is_not_built() {
     assert_eq!(check_one(PROGRAM), EXPECTED);
 }
+
+/// `+=` on an element writes it as `=` does, so it is the same error (roadmap 1.9.892, Neon's
+/// issue #1350), and for an array of text with missing values too: the checker let it through,
+/// and lowering wrote the joined text into a temporary, leaked it and left the array as it was.
+#[test]
+fn an_element_cannot_be_changed_in_place() {
+    let program = r#"def main():
+    words = Array(["hello", "world"])
+    words[0] += "!"
+    gaps: Array[str | None, 1] = Array(["a", None])
+    gaps[0] += "b"
+    counts = Array([1, 2])
+    counts[0] += 5
+    print(words[0], counts[0])
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: an element of an array of `str` cannot be assigned yet
+ --> main.byn:3:5
+  |
+3 |     words[0] += \"!\"
+  |     ^^^^^^^^ assigned here
+  = note: the elements are stored end to end, so one cannot change length in place; build a new array from a list, `Array(words)`
+
+error: assigning an element of text is not built for an array with missing values yet
+ --> main.byn:5:5
+  |
+5 |     gaps[0] += \"b\"
+  |     ^^^^^^^ an array that may hold `None`
+  = note: an array with missing values has `len`, `print`, `values[i]`, which gives a `T | None` and for numbers and `bool`s can be assigned, `for` loops, slices, masks and arrays of positions, the methods `isna`, `notna`, `dropna`, `fillna`, `copy`, `argsort`, `unique`, `nunique`, `count` and, for numbers, `sum`, `min`, `max`, `mean`, `var` and `std`, for `bool`s `sum`, `any` and `all`, for text `min` and `max`, the comparisons, and for numbers `+`, `-`, `*`, `/`, `//`, `%` and `**`, for whole numbers `&`, `|`, `^` and `~`; the rest comes with roadmap item 3.24"
+    );
+}

@@ -10,6 +10,8 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: `words[0] += "!"` on an array of text compiled, left the element unchanged and leaked
+  the new text. It is now the compile error `words[0] = ...` already was (roadmap 1.9.892).
 - Fixed: a method called on a union whose members give a parameter different defaults compiled
   and used the first member's default for every member. Such members now share no method, as
   the rule for union methods always said (roadmap 1.9.891).

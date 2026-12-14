@@ -302,8 +302,8 @@ IBM
 
 Each of these is a compile error, and roadmap idea I.60 unless it says otherwise:
 
-- **Assigning an element**, `names[0] = "beta"`. The elements lie end to end, so one cannot
-  change length in place. Build a new array from a list.
+- **Assigning an element**, `names[0] = "beta"` or `names[0] += "!"`. The elements lie end to
+  end, so one cannot change length in place. Build a new array from a list.
 - **Arithmetic operators**: `names + other`.
 - **Methods and attributes** other than `copy`, `unique`, `nunique`, `argsort`, `min` and
   `max`: `shape`, `size` and the rest.
