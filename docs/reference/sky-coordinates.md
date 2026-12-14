@@ -287,7 +287,8 @@ evolve the position.`
 | `c.transform_to(GCRS(obstime=t)).ra`, `c.transform_to(CIRS(obstime=t)).dec` | The same | None, to the last bit |
 | `ITRS(obstime=t)`, `c.x`, `c.y`, `c.z` | The same, and `table=` | `obstime` is required and `location` is not taken; `x`, `y` and `z` are parsecs, NaN for a direction, whose components `unit_vector` gives; `earth_location` is not built |
 | `get_body(body, time, location)`, `get_sun(time)` | The same, and `table=` after `location` | The built-in ephemeris only, and `location` is required to be an `EarthLocation` or left out; `time.location` is not read |
-| `SkyCoord([...], [...])`, `SkyCoord.from_name` | Not built | Arrays go through the engine's `_many` functions meanwhile |
+| `SkyCoord.from_name(name)`, `frame=` | `SkyCoord.from_name(name, catalogs)`, `frame=` | Offline, from the program's catalogs or the settings file's ([Star catalogs](catalogs.md#a-skycoord-from-a-name)); AstroPy's to the bit for the same position |
+| `SkyCoord([...], [...])` | Not built | Arrays go through the engine's `_many` functions meanwhile |
 
 ## Side by side with AstroPy
 
@@ -456,4 +457,4 @@ for `SkyCoord` and `Time` to hold arrays, which will choose how a program turns 
 - Velocities carried through a transform, and `apply_space_motion` outside ICRS or with `dt=`.
 - A distance kept in the unit it was given, beyond the au of a body from `get_body` or
   `get_sun`, and a frame passed as an object to `SkyCoord(...)`.
-- `SkyCoord.from_name` (roadmap 4.2.4.3).
+- `SkyCoord.from_name(name, parse=True)`, names that are coordinates.

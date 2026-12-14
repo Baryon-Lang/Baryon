@@ -3,14 +3,14 @@ objects of the OpenNGC extract, looked up by the names people use.
 
 `bright.fits` is a FITS binary table of five bright stars that AstroPy wrote; `openngc.tsv` is
 the repository's `data/openngc` extract of the NGC, IC and Messier objects. The program reads
-the table into a frame, then looks each name up in both, the table first. Every position it
-prints is the one AstroPy reads from the same files, to the last bit. The same program in
+the table into a frame, then looks each name up in both, the table first, and turns two names
+into `SkyCoord`s to measure the angle between them. Every position it prints is the one AstroPy
+reads from the same files, to the last bit. The same program in
 AstroPy is in [Star catalogs](../reference/catalogs.md#side-by-side-with-astropy).
 """
 
 import fits
-from astrobaryon.coordinates import Catalog, Catalogs, NameResolveError
-from math import acos, cos, degrees, radians, sin
+from astrobaryon.coordinates import Catalog, Catalogs, NameResolveError, SkyCoord
 
 
 class Star(Struct):
@@ -20,14 +20,6 @@ class Star(Struct):
     Name: str
     RAdeg: f64  # right ascension, ICRS, degrees
     DEdeg: f64  # declination, ICRS, degrees
-
-
-def separation(ra1: f64, dec1: f64, ra2: f64, dec2: f64) -> f64:
-    """The angle between two directions on the sky, in degrees, by the spherical law of
-    cosines; every argument in degrees."""
-    a = radians(dec1)
-    b = radians(dec2)
-    return degrees(acos(sin(a) * sin(b) + cos(a) * cos(b) * cos(radians(ra1 - ra2))))
 
 
 def main() -> Raises[None, NameResolveError | OSError | ValueError]:
@@ -45,7 +37,7 @@ def main() -> Raises[None, NameResolveError | OSError | ValueError]:
         except NameResolveError as error:
             print(error.message)
 
-    vega = catalogs.lookup("Vega")
-    ring = catalogs.lookup("Ring Nebula")
-    apart = separation(vega.ra, vega.dec, ring.ra, ring.dec)
+    vega = SkyCoord.from_name("Vega", catalogs)
+    ring = SkyCoord.from_name("Ring Nebula", catalogs)
+    apart = vega.separation(ring).degree
     print(f"the Ring Nebula is {apart:.3f} degrees from Vega")

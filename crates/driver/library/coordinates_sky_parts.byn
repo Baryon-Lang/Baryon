@@ -1,8 +1,9 @@
 """The parts of `SkyCoord` (roadmap 4.2.4.2) that need no coordinate: the names of the units a
 coordinate holds its angles in, AstroPy's message for a missing attribute, the checked place of
-a new coordinate, its equinox as a `Time`, space motion between two times, and the two
-formulas that compare positions, separation and position angle, written as AstroPy's
-`angular_separation` and `position_angle` compute them so each gives AstroPy's bits.
+a new coordinate, its equinox as a `Time`, a held position turned between fixed frames, space
+motion between two times, and the two formulas that compare positions, separation and position
+angle, written as AstroPy's `angular_separation` and `position_angle` compute them so each
+gives AstroPy's bits.
 
     apart = 0.1  # the difference of longitude, radians
     print(vincenty(apart, 0.2, 0.3), bearing(apart, 0.2, 0.3))
@@ -10,11 +11,13 @@ formulas that compare positions, separation and position angle, written as Astro
 
 from astrobaryon import units as u
 from astrobaryon.time import Time
-from astrobaryon_frames import J2000_TT1, J2000_TT2, space_motion, wrap_longitude
+from astrobaryon_frames import J2000_TT1, J2000_TT2, rotate, rotate_with_distance
+from astrobaryon_frames import space_motion, wrap_longitude
+from coordinates_angle import Latitude, Longitude
 from coordinates_angles import angle_to, angle_wrap, latitude_check
-from coordinates_dated_paths import AU_TO_PC, Held
+from coordinates_dated_paths import AU_TO_PC, Held, held_radians
 from coordinates_frames import ICRS_FRAME, equinox_parts, frame_code
-from erfa import ErfaError
+from erfa import ErfaError, Mat3
 from math import atan2, cos, hypot, isnan, nan, sin, sqrt
 
 
@@ -23,6 +26,28 @@ def unit_name(code: int) -> str:
     if code == 0:
         return "deg"
     return "rad"
+
+
+def held_longitude(h: Held) -> Longitude:
+    """The held longitude as a `Longitude`, in the unit it is held in. A held longitude is
+    always a number `Longitude` takes, so its `ValueError` cannot happen."""
+    try:
+        return Longitude(h.lon, unit_name(h.unit_code))
+    except ValueError as error:
+        assert False, error.message
+    return Longitude(nan * u.deg)
+
+
+def held_latitude(h: Held) -> Latitude:
+    """The held latitude as a `Latitude`, in the unit it is held in. A held latitude is
+    always within ±90°, so `Latitude`'s `ValueError` cannot happen."""
+    latitude: Latitude | None = None
+    try:
+        latitude = Latitude(h.lat, unit_name(h.unit_code))
+    except ValueError as error:
+        assert False, error.message
+    assert latitude is not None
+    return latitude
 
 
 def no_attribute(name: str) -> str:
@@ -79,6 +104,38 @@ def new_place(
         parts = equinox_parts(equinox)
     latitude_check(lat, "deg")
     return NewPlace(code, parts[0], parts[1], angle_wrap(lon, "deg", 360.0), lat)
+
+
+def turned(h: Held, path: list[Mat3], has_motion: bool) -> Held:
+    """The held position `h` turned through each rotation of `path`, held in radians after,
+    with its distance carried as AstroPy carries it: through the cartesian point, whose length
+    AstroPy recomputes, when the coordinate has a distance; `has_motion` says whether it has a
+    proper motion, which changes the path AstroPy's point takes."""
+    out = h
+    lon, lat = held_radians(h)
+    if not isnan(h.distance):
+        lon, lat, length = rotate_with_distance(path, lon, lat, h.distance, has_motion)
+        out.distance = length
+    else:
+        for matrix in path:
+            lon, lat = rotate(matrix, lon, lat)
+    out.lon = lon
+    out.lat = lat
+    out.unit_code = 2
+    return out
+
+
+def moved_held(h: Held, moved: tuple[f64, f64, f64]) -> Held:
+    """The held position `h` at the place `moved_place` gives, `moved`, in radians, with its
+    distance in parsecs when it has one."""
+    out = h
+    out.lon = moved[0]
+    out.lat = moved[1]
+    out.unit_code = 2
+    if not isnan(h.distance):
+        out.distance = moved[2]
+        out.in_au = False
+    return out
 
 
 def vincenty(apart: f64, lat1: f64, lat2: f64) -> f64:
