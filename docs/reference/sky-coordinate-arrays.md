@@ -30,6 +30,11 @@ def main() -> Raises[None, ValueError]:
 - **Reading them**: `ra`, `dec`, `l`, `b`, `lon`, `lat`, `az` and `alt` are a `Longitude` or
   `Latitude` holding an array ([Angles](angles-and-locations.md#many-angles)), `distance` is a
   `Quantity` of parsecs, NaN where a position has none, and `frame_name` is the frame.
+- **Moving them and their airmass**: `apply_space_motion(new_obstime)` moves every position to
+  one new time, each from its own `obstime` or all from one, as one position moves; the
+  result's `obstime` is `new_obstime` for every element. A start time shared by every element
+  is put on the TDB scale once. `secz` of positions in `AltAz` is an array of airmasses. Both
+  hold AstroPy's bits.
 - **Transforming them**: `transform_to` takes every frame one position takes, and `icrs`,
   `fk5`, `galactic` and `barycentricmeanecliptic` are there too. Every element runs the
   one-position transform, in parallel, so it holds the same bits as one position would, and

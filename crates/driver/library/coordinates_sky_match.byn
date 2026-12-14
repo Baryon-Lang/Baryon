@@ -25,7 +25,7 @@ from erfa import Vec3, pm, pmp, s2c, s2p
 from math import inf, isnan, nan, sin
 from spatial_ranges import ball, tracker_of
 from spatial_search import nearest
-from spatial_tree import Tree, built
+from spatial_tree import LEAF, Tree, built
 
 
 # What matching positions to a catalog finds, one element per position: the index of the
@@ -111,6 +111,182 @@ def _point(points: Array[f64, 2], i: int) -> Array[f64, 1]:
     return x
 
 
+# A node waiting in `nearest_one`'s queue: its least squared distance from the point, its
+# number, and its squared distances to its box along the three axes, five numbers in a row.
+_QUEUED: Final = 5
+
+
+def _box_side(x: f64, low: f64, high: f64) -> f64:
+    """The squared distance from `x` to the interval `low` to `high`, 0 inside, as SciPy's
+    search starts each axis."""
+    side = 0.0
+    above = x - high
+    if above > side:
+        side = above
+    else:
+        below = low - x
+        if below > side:
+            side = below
+    return side * side
+
+
+def _queue_push(
+    queue: InOut[Array[f64, 1]], size: int, least: f64, node: int, s0: f64, s1: f64, s2: f64,
+):
+    """Adds a node as row `size` of `queue`, a binary min-heap of five-number rows ordered by
+    their first, with room for it, moving the new row up past each parent with a larger least
+    distance, as the `spatial` heap's `push` moves its entries."""
+    at = size * _QUEUED
+    queue[at] = least
+    queue[at + 1] = float(node)
+    queue[at + 2] = s0
+    queue[at + 3] = s1
+    queue[at + 4] = s2
+    i = size
+    while i > 0 and queue[i * _QUEUED] < queue[((i - 1) // 2) * _QUEUED]:
+        parent = (i - 1) // 2
+        _swap_rows(queue, i, parent)
+        i = parent
+
+
+def _queue_pop(queue: InOut[Array[f64, 1]], size: int):
+    """Drops row 0 of the `size` rows of `queue`: the last moves to the top and sinks below
+    each smaller child, as the `spatial` heap's `remove` moves its entries."""
+    last = size - 1
+    for k in range(_QUEUED):
+        queue[k] = queue[last * _QUEUED + k]
+    n = last
+    i = 0
+    j = 1
+    k = 2
+    while (j < n and queue[i * _QUEUED] > queue[j * _QUEUED]) or (
+        k < n and queue[i * _QUEUED] > queue[k * _QUEUED]
+    ):
+        child = j
+        if k < n and queue[j * _QUEUED] > queue[k * _QUEUED]:
+            child = k
+        _swap_rows(queue, i, child)
+        i = child
+        j = 2 * i + 1
+        k = 2 * i + 2
+
+
+def _swap_rows(queue: InOut[Array[f64, 1]], a: int, b: int):
+    """Swaps rows `a` and `b` of the queue."""
+    for k in range(_QUEUED):
+        kept = queue[a * _QUEUED + k]
+        queue[a * _QUEUED + k] = queue[b * _QUEUED + k]
+        queue[b * _QUEUED + k] = kept
+
+
+def _queue_room(queue: Owned[Array[f64, 1]], size: int) -> Array[f64, 1]:
+    """`queue` with room for one more row after its `size`: itself, or a copy twice as long."""
+    if (size + 1) * _QUEUED <= queue.shape[0]:
+        return queue
+    grown = Array.zeros(2 * queue.shape[0])
+    for k in range(size * _QUEUED):
+        grown[k] = queue[k]
+    return grown
+
+
+def nearest_one(tree: Tree, x0: f64, x1: f64, x2: f64) -> int:
+    """The index of the point of `tree`, three-dimensional, nearest to `(x0, x1, x2)`: the
+    `spatial` search `nearest` for one neighbour with `p` 2, no `eps` and no bound, the case
+    every match of the first neighbour asks, written for three axes with one queue. It visits
+    the nodes in `nearest`'s order, compares the same numbers and keeps its queue in the same
+    order, so it finds the same point, ties included; it allocates one array where `nearest`
+    allocates a dozen lists, which were most of a match's time."""
+    count = tree.data.shape[0]
+    s0 = _box_side(x0, tree.mins[0], tree.maxes[0])
+    s1 = _box_side(x1, tree.mins[1], tree.maxes[1])
+    s2 = _box_side(x2, tree.mins[2], tree.maxes[2])
+    least = 0.0
+    least += s0 - 0.0
+    least += s1 - 0.0
+    least += s2 - 0.0
+    bound = inf
+    best = count
+    node = 0
+    queue = Array.zeros(64 * _QUEUED)
+    size = 0
+    while True:
+        axis = tree.axes[node]
+        if axis == LEAF:
+            for j in range(tree.starts[node], tree.ends[node]):
+                point = tree.indices[j]
+                d0 = tree.data[point, 0] - x0
+                d1 = tree.data[point, 1] - x1
+                d2 = tree.data[point, 2] - x2
+                total = 0.0
+                total += d0 * d0
+                total += d1 * d1
+                total += d2 * d2
+                if total < bound:
+                    best = point
+                    bound = total
+            if size == 0:
+                break
+            least = queue[0]
+            node = int(queue[1])
+            s0 = queue[2]
+            s1 = queue[3]
+            s2 = queue[4]
+            _queue_pop(queue, size)
+            size -= 1
+            continue
+        if least > bound * 1.0:
+            break
+        split = tree.splits[node]
+        x = x0 if axis == 0 else (x1 if axis == 1 else x2)
+        far_node = tree.lesser[node]
+        side = x - split
+        if x < split:
+            far_node = tree.greater[node]
+            node = tree.lesser[node]
+            side = split - x
+        else:
+            node = tree.greater[node]
+        near_side = s0 if axis == 0 else (s1 if axis == 1 else s2)
+        far_side = side * side
+        far_least = least + (far_side - near_side)
+        far_axis_side = far_side
+        if least > far_least:
+            near_node = far_node
+            far_node = node
+            node = near_node
+            near_least = far_least
+            far_least = least
+            least = near_least
+            if axis == 0:
+                s0 = far_side
+            elif axis == 1:
+                s1 = far_side
+            else:
+                s2 = far_side
+            far_axis_side = near_side
+        if far_least <= bound * 1.0:
+            queue = _queue_room(queue, size)
+            _queue_push(queue, size, far_least, far_node, far_axis_side if axis == 0 else s0,
+                        far_axis_side if axis == 1 else s1, far_axis_side if axis == 2 else s2)
+            size += 1
+    return best
+
+
+def _query_order(points: Array[f64, 2]) -> Array[int, 1]:
+    """An order to search the tree for `points`, unit vectors, in which neighbours come
+    together: by a cell of a 256-cell grid along each axis, cells in row order. Each search is
+    independent, so the order changes no answer, only how often the tree's nodes are still in
+    the cache: queries in a catalog's own random order miss it almost every node."""
+    n = points.shape[0]
+    keys: Array[int, 1] = Array.zeros(n, dtype=int)
+    for i in prange(n):
+        a = int((points[i, 0] + 1.0) * 127.99)
+        b = int((points[i, 1] + 1.0) * 127.99)
+        c = int((points[i, 2] + 1.0) * 127.99)
+        keys[i] = (a * 256 + b) * 256 + c
+    return keys.argsort()
+
+
 def has_distances(h: HeldMany) -> bool:
     """Whether the positions `h` have distances: a `SkyCoord` gets them for all or for none."""
     return h.lon.shape[0] > 0 and not isnan(h.distance[0])
@@ -180,10 +356,18 @@ def matched(
         raise ValueError("zero-size array to reduction operation maximum which has no identity")
     n = points.shape[0]
     indices: Array[int, 1] = Array.zeros(n, dtype=int)
-    for i in prange(n):
-        wanted = [nthneighbor]
-        nearest_found = nearest(tree, _point(points, i), wanted, 0.0, 2.0, inf)
-        indices[i] = nearest_found[1][0]
+    order = _query_order(points)
+    in_order: Array[int, 1] = Array.zeros(n, dtype=int)
+    for r in prange(n):
+        i = order[r]
+        if nthneighbor == 1:
+            in_order[r] = nearest_one(tree, points[i, 0], points[i, 1], points[i, 2])
+        else:
+            wanted = [nthneighbor]
+            nearest_found = nearest(tree, _point(points, i), wanted, 0.0, 2.0, inf)
+            in_order[r] = nearest_found[1][0]
+    for r in range(n):
+        indices[order[r]] = in_order[r]
     missing = 0
     for i in prange(n):
         if indices[i] == size:

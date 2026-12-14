@@ -50,7 +50,7 @@ from coordinates_sky_match import catalog_checked, direction, directions, limits
 from coordinates_sky_match import matched, one_held, pairs_within
 from coordinates_sky_many import held_copy, many_angles, many_latitudes, many_longitudes
 from coordinates_sky_many import many_lengths, many_made, many_parsecs, many_rates, rows_copy
-from coordinates_sky_many import many_times, times_copy
+from coordinates_sky_many import many_times, moved_many, secz_many, times_copy, times_filled
 from coordinates_galactocentric import centre_made
 from coordinates_sky_steps import many_dated_to, many_rows_to, many_to, sky_dated_to
 from coordinates_sky_steps import many_more_to, sky_more_to, sky_space_moved, sky_to
@@ -1278,3 +1278,30 @@ class SkyCoord[V](Struct, Copy):
         ones, twos, degrees, parsecs = pairs_within(first.position, self.position,
                                                     back.position, radii)
         return (ones, twos, Angle(degrees * u.deg), parsecs * u.pc)
+
+    @property
+    def secz(self: SkyCoord[Array[f64, 1]]) -> Array[f64, 1]:
+        """The secant of each zenith angle, the airmass of a flat atmosphere, AstroPy's
+        `secz`, in `AltAz`, each as one position's."""
+        assert self.frame_code == ALTAZ_FRAME, no_attribute("secz")
+        return secz_many(self.position)
+
+    def apply_space_motion(
+        self: SkyCoord[Array[f64, 1]], new_obstime: Time[f64],
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The positions moved by their proper motions, and their radial velocities and
+        distances where they have them, each from its own `obstime` to `new_obstime`, as AstroPy's
+        `apply_space_motion` moves an array; each holds one position's bits. Raises
+        the `ValueError` one position raises, for the first that fails."""
+        out = SkyCoord(self)
+        moved = moved_many(self.position, self.pm_lon_coslat, self.pm_lat,
+                           self.radial_velocity_km_s, self.obstime, new_obstime, self.moved,
+                           self.frame_code)
+        position, across, up, velocity = moved
+        out.position = position
+        out.pm_lon_coslat = across
+        out.pm_lat = up
+        out.radial_velocity_km_s = velocity
+        out.obstime = times_filled(new_obstime, self.position.lon.shape[0])
+        out.rows = None
+        return out

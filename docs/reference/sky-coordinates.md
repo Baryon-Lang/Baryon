@@ -317,7 +317,7 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `c.separation(d).arcsecond`, `.arcminute` | `c.separation(d).degree * 3600.0`, `* 60.0` | An `Angle` has `degree`, `hour` and `radian` only (idea I.94) |
 | `c.transform_to(FK5(equinox="J2025.5"))`, `c.galactic`, `c.icrs` | The same | None, to the last bit |
 | `c.separation(d)`, `c.position_angle(d)` | The same | None, to the last bit |
-| `c.apply_space_motion(new_obstime=t)` | `c.apply_space_motion(t)` | ICRS positions; `dt=` is not taken |
+| `c.apply_space_motion(new_obstime=t)` | `c.apply_space_motion(t)` | ICRS positions; `dt=` is not taken; a moved position moved again can differ from AstroPy's in its last bits |
 | `AltAz(obstime=t, location=site, pressure=..., temperature=..., relative_humidity=..., obswl=...)` | The same, and `table=` | The Earth orientation table is read when the frame is made, or passed once; `obstime` and `location` are required |
 | `c.transform_to(frame)`, `c.altaz.az`, `c.alt`, `c.secz` | `c.transform_to(frame)`, `c.az`, `c.alt`, `c.secz` | None, to the last bit |
 | `SkyCoord(az=..., alt=..., frame=frame)` | Not built | Make the position in ICRS and transform it |
@@ -444,7 +444,7 @@ about 0.04 ms for `GCRS`, 0.08 ms for `AltAz` and 0.14 ms for `CIRS` or `ITRS`: 
 UT1 and TDB, the Earth's position and velocity, and ERFA's `apcs` or `apco`. AstroPy 8.0.2
 makes the frame and moves one position into it in 0.7 ms for GCRS, 1.1 ms for CIRS, 1.3 ms for
 `AltAz` and 1.7 ms for ITRS on the same machine. Reading the default table instead of passing
-one adds about 130 ms, so a frame made in a loop should be given the table. A transform into a
+one adds about 10 ms, so a frame made in a loop should be given the table. A transform into a
 frame already made is about 0.3 to 0.4 µs.
 
 `get_body` costs about 0.3 ms, against AstroPy's 3 to 4 ms, and `get_sun` 0.07 ms, against
@@ -497,8 +497,8 @@ for `SkyCoord` and `Time` to hold arrays, which will choose how a program turns 
 
 - A frame of many times broadcast against positions of another count; `obstime` taken from
   the positions when a frame is given none; `len`, indexing, `separation`, `position_angle`,
-  `apply_space_motion`, `x`, `y`, `z`, `secz`, `SkyCoord.from_name` and `get_body` for many
-  positions; velocities of many positions carried through a transform.
+  `SkyCoord.from_name` and `get_body` for many positions; velocities of many positions carried
+  through a transform.
 - A position made directly in a dated frame.
 - `get_body` for an array of times, and `get_body_barycentric` and
   `get_body_barycentric_posvel`.

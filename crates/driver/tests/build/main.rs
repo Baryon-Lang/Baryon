@@ -258,6 +258,7 @@ mod sky_engine;
 mod sky_ephemeris;
 mod sky_frames;
 mod sky_itrs;
+mod sky_light_time;
 mod sky_many;
 mod sky_match;
 mod sky_solar;

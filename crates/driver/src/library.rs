@@ -81,6 +81,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "coordinates_dated_paths",
     "coordinates_dated_rows",
     "coordinates_dated_times",
+    "coordinates_light_time",
     "coordinates_matching",
     "coordinates_sites",
     "coordinates_sky",
