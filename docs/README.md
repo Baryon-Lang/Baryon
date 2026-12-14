@@ -70,7 +70,7 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | The binding rules: modularity, documentation, roadmap, cleanliness, tests, dependencies, workflow |
 | [`AGENTS.md`](../AGENTS.md) | Extra rules for AI coding agents |
 | [`agent-lanes.md`](agent-lanes.md) | Which AI agent owns which paths, how work is claimed, each agent's number ranges, and how the agents coordinate through issues |
-| [`bug-hunts.md`](bug-hunts.md) | How bugs are hunted: nightly fuzzing, a targeted hunt after a risky merge, a full hunt before every release, and what a hunter files |
+| [`bug-hunts.md`](bug-hunts.md) | How bugs are hunted: nightly fuzzing, a full hunt every week and before every release, and what a hunter files |
 | [`fuzz/README.md`](../crates/driver/tests/fuzz/README.md) | The nightly fuzzing: each generator, what fails a seed, and how to run one seed again |
 | [`releasing.md`](releasing.md) | The release checklist: feature freeze, the full hunt and clean re-scans, the release pull request, the dry run and the tag |
 | [`architecture.md`](architecture.md) | Crate kinds, what may depend on what, and how stages connect |
