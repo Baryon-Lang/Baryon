@@ -50,7 +50,7 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   roadmap 4.2.4.1).
 - Added: `byplot` patches: `Circle`, `Ellipse`, `Rectangle` and `Polygon` with
   matplotlib's default colors, drawn by `Axes.add_patch`
-  ([Patches](docs/reference/plotting.md#patches), roadmap 4.7.4).
+  ([Patches](docs/reference/plot-patches.md), roadmap 4.7.4).
 - Added: `photutils.aperture` of Photutils-Baryon, starting with Photutils' circular,
   elliptical and rectangular apertures and annuli, polygon apertures, `ApertureMask`,
   `BoundingBox`, `aperture_photometry`, and `AperturePhotometry` with areas and quality flags,

@@ -197,7 +197,7 @@ It prints `140 161 15 36` and `8447.650`, the same sum `aperture_photometry` giv
 ## Drawing apertures
 
 `aperture.plot(ax, origin=(0.0, 0.0), color="", lw=1.0, fill=False)` draws each aperture's
-outline on a [`byplot`](plotting.md) axes as a [patch](plotting.md#patches), shifted by
+outline on a [`byplot`](plotting.md) axes as a [patch](plot-patches.md), shifted by
 `-origin`; `bbox.plot(...)`, with the same arguments, draws a `BoundingBox` along its pixels'
 outer edges. As in Photutils, an aperture is drawn unfilled in black, 1 point wide, unless
 `color`, `lw` or `fill` say otherwise; a ring or frame drawn with `fill=True` keeps its hole.

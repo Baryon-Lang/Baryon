@@ -96,9 +96,10 @@ at them before committing.
 matplotlib's, apart from labels whose width is estimated. `contours.svg` and `saddles.svg` were
 compared with matplotlib's drawings of the same grids: the lines and bands fall in the same
 places, the colors are the same bytes, and only where a dash starts differs. `polynomials.svg`
-and `shapes.svg` were written again when dashed lines took matplotlib's `"butt"` dash cap. `patches.svg` was
-compared with matplotlib's drawing of the same patches: the shapes, colors, opacity and axis
-ranges agree; matplotlib draws the circle and the ellipse as Bézier curves, Baryon as 128 sides.
+and `shapes.svg` were written again when dashed lines took matplotlib's `"butt"` dash cap.
+`patches.svg` was compared with matplotlib's drawing of the same patches: the shapes, colors,
+opacity and axis ranges agree; matplotlib draws the circle and the ellipse as Bézier curves,
+Baryon as 128 sides.
 
 `matplotlib_contour_ticks.txt` holds, for each range of `ranges.txt`, the levels matplotlib
 3.11.2's `MaxNLocator(8)` gives with its default steps, as contour levels are chosen before
