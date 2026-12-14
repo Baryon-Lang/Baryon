@@ -131,8 +131,9 @@ pub const BUILTINS: [&str; 65] = [
 /// `photutils.datasets` is roadmap 4.7.2's image and source-table generators of
 /// Photutils-Baryon, the first of the `photutils` modules, which keep Photutils' names and paths
 /// (the chief designer, 2026-12-09, card 126); `photutils.aperture` is roadmap 4.7.4's apertures
-/// and aperture photometry, and `photutils.background` roadmap 4.7.3's background estimation.
-pub const STANDARD_MODULES: [&str; 39] = [
+/// and aperture photometry, `photutils.background` roadmap 4.7.3's background estimation, and
+/// `photutils.detection` roadmap 4.7.8's peak and star finders.
+pub const STANDARD_MODULES: [&str; 40] = [
     "math",
     "random",
     "sys",
@@ -172,6 +173,7 @@ pub const STANDARD_MODULES: [&str; 39] = [
     "photutils.datasets",
     "photutils.aperture",
     "photutils.background",
+    "photutils.detection",
 ];
 
 /// What a name refers to.
