@@ -26,7 +26,7 @@ macro_rules! library {
 }
 
 /// The array forms, the scalar transforms and everything they import from the library.
-const LIBRARY: [(&str, &str); 17] = library!(
+const LIBRARY: [(&str, &str); 18] = library!(
     "astrobaryon_frames.byn",
     "astrobaryon_frames_bodies.byn",
     "astrobaryon_frames_dated.byn",
@@ -43,6 +43,7 @@ const LIBRARY: [(&str, &str); 17] = library!(
     "coordinates_earth.byn",
     "coordinates_frames.byn",
     "coordinates_sites.byn",
+    "coordinates_sky_many.byn",
     "coordinates_sky_parts.byn",
 );
 
@@ -70,6 +71,11 @@ fn passes(name: &str, program: &str) -> io::Result<()> {
 #[test]
 fn array_transforms_match_the_scalar_ones_to_the_bit() -> io::Result<()> {
     passes("sky_many", include_str!("../fixtures/sky_many/many.byn"))
+}
+
+#[test]
+fn fixed_rotations_and_degrees_match_the_scalar_ones_to_the_bit() -> io::Result<()> {
+    passes("sky_fixed", include_str!("../fixtures/sky_many/fixed.byn"))
 }
 
 #[test]

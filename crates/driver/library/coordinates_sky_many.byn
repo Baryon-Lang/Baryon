@@ -1,0 +1,46 @@
+"""Array forms of `SkyCoord`'s steps that are not dated-frame transforms, for `SkyCoord` arrays
+(roadmap 4.2.16): the fixed rotations between ICRS, FK5, the galactic frame and the ecliptic,
+and the angles read in degrees.
+
+Each position runs the scalar step whole in a `prange` loop, so every element holds exactly the
+bits a one-position `SkyCoord` gets, at any thread count.
+
+No program can import this file until the public `SkyCoord` holds arrays; its tests put it in
+their package.
+"""
+
+from coordinates_angles import angle_to
+from coordinates_dated_many import HeldMany, held_at
+from coordinates_dated_paths import Held
+from coordinates_sky_parts import turned, unit_name
+from erfa import Mat3
+
+
+def turned_many(h: HeldMany, path: list[Mat3], has_motion: Array[bool, 1]) -> HeldMany:
+    """Every position of `h` turned through the rotations of `path` by `turned`, in parallel,
+    held in radians after; `has_motion` says, for each, whether it has a proper motion. A turn
+keeps the vector it was given, as the scalar one does."""
+    n = h.lon.shape[0]
+    out_lon = Array.zeros(n)
+    out_lat = Array.zeros(n)
+    out_distance = Array.zeros(n)
+    for i in prange(n):
+        moved = turned(held_at(h, i), path, has_motion[i])
+        out_lon[i] = moved.lon
+        out_lat[i] = moved.lat
+        out_distance[i] = moved.distance
+    return Held(
+        out_lon, out_lat, 2, out_distance, h.in_au, h.is_vector, h.x.copy(), h.y.copy(),
+        h.z.copy(),
+    )
+
+
+def degrees_many(values: Array[f64, 1], unit_code: int) -> Array[f64, 1]:
+    """The angles `values`, held in the unit numbered `unit_code`, in degrees, each as the
+    scalar `SkyCoord` reads one."""
+    unit = unit_name(unit_code)
+    n = values.shape[0]
+    out = Array.zeros(n)
+    for i in prange(n):
+        out[i] = angle_to(values[i], unit, "deg")
+    return out
