@@ -1,7 +1,7 @@
-"""The engine of AstroBaryon's sky coordinates (roadmap 4.2.4.2), part three: the Sun and the
-Moon from ERFA's built-in ephemeris, as AstroPy 8's `get_body(..., ephemeris="builtin")` gives
-them, and directions with a distance carried between GCRS, ICRS and AltAz, in AstroPy's order of
-operations so a result has AstroPy's bits.
+"""The engine of AstroBaryon's sky coordinates (roadmap 4.2.4.2), part three: the Sun, the
+Moon and the planets from ERFA's built-in ephemeris, as AstroPy 8's `get_body(...,
+ephemeris="builtin")` gives them, and directions with a distance carried between GCRS, ICRS
+and AltAz, in AstroPy's order of operations so a result has AstroPy's bits.
 
 `get_body` returns the place a body is seen at from a place on the Earth: the observer's GCRS
 position and velocity from the Earth's rotation, the body's barycentric position when the
@@ -11,8 +11,8 @@ origin to the observer, unlike a star's.
 
 Positions are in astronomical units, the observer's in metres, as in AstroPy.
 
-The public `get_body`, `get_sun` and `SkyCoord` will wrap this file; until then no program can
-import it.
+The public `get_body` and `get_sun`, in `coordinates_bodies`, and `SkyCoord`'s transforms wrap
+this file.
 
 AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
 notice is in `THIRD-PARTY-NOTICES.md`.
@@ -25,7 +25,7 @@ from astrobaryon_time_deltas import from_delta_jd, shift
 from astrobaryon_time_scales import convert
 from erfa import Astrom, ErfaError, PV, Vec3, ab, anp, apcs, atioq, c2i06a, c2s, c2tcio
 from erfa import epv00, era00, ir, ld, moon98, p2s, pm, pn, pom00, pxp, rxp, s2c, s2p, sp00, tr
-from erfa import fairhead, trxp
+from erfa import fairhead, plan94, trxp
 
 OMEGA_EARTH: Final = 7.292115146706979e-05  # the Earth's rotation rate, rad/s, AstroPy's value
 METRE_TO_AU: Final = 6.684587122268445e-12  # AstroPy's metre to au factor
@@ -58,16 +58,31 @@ def observer_posvel(when: Instant, place: Site) -> PV:
     return result
 
 
-def body_barycentric(body: str, tdb1: f64, tdb2: f64) -> Vec3:
-    """The barycentric position in au of `"sun"`, `"moon"` or `"earth"` at the TDB date `tdb1 +
-    tdb2`, from ERFA's `epv00` and `moon98`, as AstroPy's built-in ephemeris."""
+def planet_number(body: str) -> int:
+    """ERFA's `plan94` number of the planet named `body`, as AstroPy names them, from 1 for
+    `"mercury"` to 8 for `"neptune"`, 3 for `"earth-moon-barycenter"`; 0 for any other name."""
+    names = ["mercury", "venus", "earth-moon-barycenter", "mars", "jupiter", "saturn",
+             "uranus", "neptune"]
+    for at in range(len(names)):
+        if names[at] == body:
+            return at + 1
+    return 0
+
+
+def body_barycentric(body: str, tdb1: f64, tdb2: f64) -> Raises[Vec3, ErfaError]:
+    """The barycentric position in au of `"sun"`, `"moon"`, `"earth"` or a planet at
+    the TDB date `tdb1 + tdb2`, from ERFA's `epv00`, `moon98` and `plan94`, as AstroPy's
+    built-in ephemeris: a planet's heliocentric place is added to the Sun's."""
     heliocentric, barycentric = epv00(tdb1, tdb2)
     earth = _row(barycentric, 0)
     if body == "earth":
         return earth
     if body == "moon":
         return plus(_row(moon98(tdb1, tdb2), 0), earth)
-    return minus(earth, _row(heliocentric, 0))
+    sun = minus(earth, _row(heliocentric, 0))
+    if body == "sun":
+        return sun
+    return plus(_row(plan94(tdb1, tdb2, planet_number(body)), 0), sun)
 
 
 def apparent_position(
@@ -151,8 +166,15 @@ def get_body(
     `"moon"`, seen from `place` at the UTC time `utc1 + utc2` (the same time as `when`, with
     UT1 − UTC `dut1`), as AstroPy's `get_body(body, time, location, ephemeris="builtin")`."""
     observer = observer_posvel(when, place)
+    return body_seen(body, utc1, utc2, dut1, observer, gcrs_astrom_at(when, observer))
+
+
+def body_seen(
+    body: str, utc1: f64, utc2: f64, dut1: f64, observer: PV, astrom: Astrom,
+) -> Raises[tuple[f64, f64, f64], ErfaError]:
+    """`get_body` for an observer at GCRS position and velocity `observer` (metres, metres a
+    second) whose GCRS observation parameters `astrom` the caller has already made."""
     position = apparent_position(body, utc1, utc2, dut1, _row(observer, 0))
-    astrom = gcrs_astrom_at(when, observer)
     theta, phi, distance = p2s(minus(position, astrom.eb))
     lon, lat = atciqz_near(wrap_longitude(theta), phi, distance, astrom)
     return (wrap_longitude(lon), lat, distance)

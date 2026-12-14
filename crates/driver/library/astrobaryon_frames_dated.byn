@@ -119,13 +119,19 @@ def _instant(
     return Instant(tt1, tt2, ut11, ut12, tdb1, tdb2, xp * ARCSEC_TO_RAD, yp * ARCSEC_TO_RAD)
 
 
+def geodetic_degrees(x: f64, y: f64, z: f64) -> Raises[tuple[f64, f64, f64], ErfaError]:
+    """The WGS84 longitude and latitude in degrees and height in metres of geocentric `x`, `y`,
+    `z` in metres, as AstroPy's `to_geodetic` gives them: the longitude in −180 to 180°."""
+    lon, lat, height = gc2gde(WGS84_RADIUS, WGS84_FLATTENING, Vec3(x, y, z))
+    return (wrap_angle(wrap_longitude(lon) * RAD_TO_DEG, 180.0, 360.0), lat * RAD_TO_DEG, height)
+
+
 def site_at(x: f64, y: f64, z: f64) -> Raises[Site, ErfaError]:
     """The place at geocentric `x`, `y`, `z` in metres, with the longitude, latitude and height
     AstroPy's `to_geodetic` gives: each angle through degrees and back, the longitude in −π
     to π. The geocentre itself is latitude 90° at the WGS84 polar radius below, as in AstroPy."""
-    lon, lat, height = gc2gde(WGS84_RADIUS, WGS84_FLATTENING, Vec3(x, y, z))
-    lon_degrees = wrap_angle(wrap_longitude(lon) * RAD_TO_DEG, 180.0, 360.0)
-    return Site(x, y, z, lon_degrees * DEG_TO_RAD, (lat * RAD_TO_DEG) * DEG_TO_RAD, height)
+    lon, lat, height = geodetic_degrees(x, y, z)
+    return Site(x, y, z, lon * DEG_TO_RAD, lat * DEG_TO_RAD, height)
 
 
 def site(lon: f64, lat: f64, height: f64) -> Raises[Site, ErfaError]:

@@ -1,0 +1,108 @@
+"""Array forms of the dated-frame transforms in `coordinates_dated_paths`, for `SkyCoord` arrays
+(roadmap 4.2.16): ICRS into and out of `GCRS`, `CIRS`, `ITRS` and `AltAz`, and from one dated
+frame to another, for every position of a catalog at once.
+
+Each position runs the scalar path whole, `from_icrs`, `to_icrs` or `between`, in a `prange`
+loop, so it gets exactly the bits a one-position `SkyCoord` gets, at any thread count: the
+positions are independent and nothing is reduced across them. The frame, made once, is shared
+read-only by every thread, so its cost, mostly ERFA's `epv00` and `pnm06a`, is paid once per
+array and not once per position.
+
+No program can import this file until the public `SkyCoord` holds arrays; its tests put it in
+their package.
+"""
+
+from coordinates_dated import DatedFrame
+from coordinates_dated_paths import Held, between, cirs_of, from_icrs, to_icrs, turn_in
+from coordinates_dated_paths import turn_out
+from coordinates_frames import ITRS_FRAME
+from erfa import Vec3
+
+FROM_ICRS: Final = 0  # a step from ICRS into the target frame
+TO_ICRS: Final = 1  # a step from the source frame into ICRS
+BETWEEN: Final = 2  # a step from the source frame into the target frame
+
+
+class HeldMany(Struct):
+    """Many positions as a `SkyCoord` holds one, `Held`, one array element each."""
+
+    lon: Array[f64, 1]  # the longitudes, in `unit_code`'s unit
+    lat: Array[f64, 1]  # the latitudes, in `unit_code`'s unit
+    unit_code: int  # 0 degrees, as made, 2 radians, as transformed
+    distance: Array[f64, 1]  # parsecs, or au with `in_au`, NaN for none
+    in_au: bool  # whether the distances and vectors are in au
+    is_vector: bool  # whether `vector` holds the positions, as a turn leaves them
+    vector: Array[f64, 2]  # the positions as vectors, one row each, when `is_vector`
+
+
+def held_many(
+    lon: Array[f64, 1], lat: Array[f64, 1], unit_code: int, distance: Array[f64, 1],
+    in_au: bool,
+) -> HeldMany:
+    """Positions at `lon` and `lat`, in degrees for `unit_code` 0 and radians for 2, at
+    `distance`, NaN where a position has none. The arrays are copied."""
+    n = lon.shape[0]
+    return HeldMany(lon.copy(), lat.copy(), unit_code, distance.copy(), in_au, False,
+                    Array.zeros((n, 3)))
+
+
+def held_at(h: HeldMany, i: int) -> Held:
+    """Position `i` of `h` as one `Held`."""
+    vector = Vec3.zeros()
+    if h.is_vector:
+        vector = Vec3(h.vector[i, 0], h.vector[i, 1], h.vector[i, 2])
+    return Held(h.lon[i], h.lat[i], h.unit_code, h.distance[i], h.in_au, h.is_vector, vector)
+
+
+def _step(h: Held, kind: int, source: DatedFrame, target: DatedFrame, cirs: DatedFrame) -> Held:
+    """One position's step of kind `kind`, `FROM_ICRS`, `TO_ICRS` or `BETWEEN`. For an ITRS
+    frame the ICRS steps go through `cirs`, the CIRS at its time and place, made once per
+    array, by the same calls the scalar step makes, so the bits are the same."""
+    if kind == FROM_ICRS:
+        if target.code == ITRS_FRAME:
+            return turn_in(from_icrs(h, cirs), target)
+        return from_icrs(h, target)
+    if kind == TO_ICRS:
+        if source.code == ITRS_FRAME:
+            return to_icrs(turn_out(h, source), cirs)
+        return to_icrs(h, source)
+    return between(h, source, target)
+
+
+def _moved(h: HeldMany, kind: int, source: DatedFrame, target: DatedFrame) -> HeldMany:
+    """Every position of `h` moved by `_step`, in parallel."""
+    n = h.lon.shape[0]
+    out_lon = Array.zeros(n)
+    out_lat = Array.zeros(n)
+    out_distance = Array.zeros(n)
+    out_vector = Array.zeros((n, 3))
+    cirs = cirs_of(target if kind == FROM_ICRS else source)
+    for i in prange(n):
+        moved = _step(held_at(h, i), kind, source, target, cirs)
+        out_lon[i] = moved.lon
+        out_lat[i] = moved.lat
+        out_distance[i] = moved.distance
+        for axis in range(3):
+            out_vector[i, axis] = moved.vector[axis]
+    is_vector = False
+    unit_code = h.unit_code
+    if n > 0:
+        first = _step(held_at(h, 0), kind, source, target, cirs)
+        is_vector = first.is_vector
+        unit_code = first.unit_code
+    return HeldMany(out_lon, out_lat, unit_code, out_distance, h.in_au, is_vector, out_vector)
+
+
+def from_icrs_many(h: HeldMany, frame: DatedFrame) -> HeldMany:
+    """`from_icrs` of every ICRS position of `h` into the dated `frame`."""
+    return _moved(h, FROM_ICRS, frame, frame)
+
+
+def to_icrs_many(h: HeldMany, frame: DatedFrame) -> HeldMany:
+    """`to_icrs` of every position of `h`, in the dated `frame`, into ICRS."""
+    return _moved(h, TO_ICRS, frame, frame)
+
+
+def between_many(h: HeldMany, source: DatedFrame, target: DatedFrame) -> HeldMany:
+    """`between` of every position of `h` from the dated frame `source` into `target`."""
+    return _moved(h, BETWEEN, source, target)
