@@ -1,0 +1,349 @@
+"""The columns of a frame as a FITS binary table stores them (roadmap 4.2.5.2), for
+`fits.writeto(filename, frame, overwrite=False)`. A program cannot import this file.
+
+The compiler calls one function for each column, named after the type of its field:
+`fits_put_f64` for a column of `f64`, `fits_put_optional_i32` for one of `i32 | None`, which
+takes the values and the validity bitmap as the frame stores them. Each gives the column as
+the table stores it, a pair of
+
+- its bytes, `width` for each row, row after row, each number's in memory's order, which
+  `fits_table_write` turns around as it places them, and
+- its cards' values: the `TFORM`, then the `TNULL` and the `TZERO`, each `""` when the column
+  has none, then the bytes one value takes.
+
+Then `fits_table_write` of `<std>/frame_fits_write.byn` writes the file from them.
+
+The types are AstroPy's (`D`, `E`, `K`, `J`, `I`, `B`, `L`, `nA`), the unsigned ones stored
+shifted by `TZERO` as the FITS standard says, with three differences, where AstroPy's own
+file would not read back as the values written:
+
+- an `i8` is `B` with `TZERO = -128`, which AstroPy reads as `int8`; AstroPy writes it as a
+  logical column, so every value but 0 reads back `True`;
+- a missing `bool` is the byte 0, the standard's null; AstroPy writes the value hidden under
+  the mask;
+- a missing whole number is `TNULL = 999999` when the stored type holds it and no value in
+  the column is stored as it, else the smallest stored value the column does not use;
+  AstroPy writes 999999 cut to the type, 16959 in a 16-bit column, whatever the values are.
+
+A number's bytes are read from memory with `a.tobytes()`, in one copy.
+"""
+
+
+def _there(bits: Array[u8, 1], row: int) -> bool:
+    """Whether the value of `row` is there: its bit in the validity bitmap `bits` is 1."""
+    return ((bits[row >> 3] >> u8(row & 7)) & u8(1)) == u8(1)
+
+
+def _native(stored: Array[i64, 1], width: int) -> Array[u8, 1]:
+    """The stored whole numbers `stored` as numbers `width` bytes wide, in memory's order: `B`
+    is unsigned, the others two's complement."""
+    if width == 1:
+        return stored.astype(u8).tobytes()
+    if width == 2:
+        return stored.astype(i16).tobytes()
+    if width == 4:
+        return stored.astype(i32).tobytes()
+    return stored.tobytes()
+
+
+def _null(
+    stored: Array[i64, 1], bits: Array[u8, 1], low: int, high: int
+) -> Raises[int, ValueError]:
+    """The `TNULL` of a column of whole numbers stored as `stored`, in `low` to `high`, whose
+    rows `bits` marks as there: 999999 when that lies in the range and no value there is
+    stored as it, else the smallest stored value no value there uses.
+
+    Raises `ValueError` when the values there use every stored value."""
+    rows = len(stored)
+    candidate = 999999 if low <= 999999 and 999999 <= high else low
+    while True:
+        taken = False
+        for row in range(rows):
+            if _there(bits, row) and stored[row] == candidate:
+                taken = True
+                break
+        if not taken:
+            return candidate
+        candidate = low if candidate == 999999 else candidate + 1
+        if candidate > high:
+            raise ValueError("a FITS column whose values use every stored number has no TNULL left")
+
+
+def _put(stored: Array[i64, 1], width: int, form: str, zero: str) -> tuple[Array[u8, 1], list[str]]:
+    """A column of whole numbers with no `None`, stored as `stored`."""
+    return (_native(stored, width), [form.copy(), "", zero.copy(), f"{width}"])
+
+
+def _put_optional(
+    stored: Owned[Array[i64, 1]], bits: Array[u8, 1], width: int, form: str, zero: str
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of whole numbers that may hold `None`, stored as `stored`, the missing rows
+    stored as the column's `TNULL`."""
+    low = -9223372036854775807 - 1
+    high = 9223372036854775807
+    if width == 1:
+        low = 0
+        high = 255
+    elif width < 8:
+        low = -(1 << (8 * width - 1))
+        high = (1 << (8 * width - 1)) - 1
+    null = _null(stored, bits, low, high)
+    for row in range(len(stored)):
+        if not _there(bits, row):
+            stored[row] = null
+    return (_native(stored, width), [form.copy(), f"{null}", zero.copy(), f"{width}"])
+
+
+def _shifted(values: Array[i64, 1], by: int) -> Array[i64, 1]:
+    """`values` less `by`, as a column stored with `TZERO = by` holds them."""
+    out = Array.zeros(len(values), i64)
+    for row in range(len(values)):
+        out[row] = values[row] - by
+    return out
+
+
+def _u64_stored(values: Array[u64, 1]) -> Array[i64, 1]:
+    """`u64`s as a `K` column with `TZERO = 2**63` stores them: each less 2**63."""
+    out = Array.zeros(len(values), i64)
+    top = u64(1) << u64(63)
+    for row in range(len(values)):
+        value = values[row]
+        if value >= top:
+            out[row] = i64(value - top)
+        else:
+            out[row] = i64(value) - 9223372036854775807 - 1
+    return out
+
+
+def fits_put_f64(
+    values: Array[f64, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `f64`, `D`: every bit of each value, a NaN's payload included."""
+    return (values.tobytes(), ["D", "", "", "8"])
+
+
+def fits_put_optional_f64(
+    values: Array[f64, 1], bits: Array[u8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `f64 | None`, `D`, a missing value written as NaN, as AstroPy writes one."""
+    kept = values.copy()
+    for row in range(len(kept)):
+        if not _there(bits, row):
+            kept[row] = float("nan")
+    return (kept.tobytes(), ["D", "", "", "8"])
+
+
+def fits_put_f32(
+    values: Array[f32, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `f32`, `E`."""
+    return (values.tobytes(), ["E", "", "", "4"])
+
+
+def fits_put_optional_f32(
+    values: Array[f32, 1], bits: Array[u8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `f32 | None`, `E`, a missing value written as NaN."""
+    kept = values.copy()
+    for row in range(len(kept)):
+        if not _there(bits, row):
+            kept[row] = f32(float("nan"))
+    return (kept.tobytes(), ["E", "", "", "4"])
+
+
+def fits_put_i8(
+    values: Array[i8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `i8`, `B`, `TZERO = -128`."""
+    return _put(_shifted(values.astype(i64), -128), 1, "B", "-128")
+
+
+def fits_put_optional_i8(
+    values: Array[i8, 1], bits: Array[u8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `i8 | None`, `B`, `TZERO = -128`, a missing value stored as the `TNULL`."""
+    return _put_optional(_shifted(values.astype(i64), -128), bits, 1, "B", "-128")
+
+def fits_put_u8(
+    values: Array[u8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `u8`, `B`."""
+    return _put(values.astype(i64), 1, "B", "")
+
+
+def fits_put_optional_u8(
+    values: Array[u8, 1], bits: Array[u8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `u8 | None`, `B`, a missing value stored as the `TNULL`."""
+    return _put_optional(values.astype(i64), bits, 1, "B", "")
+
+def fits_put_i16(
+    values: Array[i16, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `i16`, `I`."""
+    return _put(values.astype(i64), 2, "I", "")
+
+
+def fits_put_optional_i16(
+    values: Array[i16, 1], bits: Array[u8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `i16 | None`, `I`, a missing value stored as the `TNULL`."""
+    return _put_optional(values.astype(i64), bits, 2, "I", "")
+
+def fits_put_u16(
+    values: Array[u16, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `u16`, `I`, `TZERO = 32768`."""
+    return _put(_shifted(values.astype(i64), 32768), 2, "I", "32768")
+
+
+def fits_put_optional_u16(
+    values: Array[u16, 1], bits: Array[u8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `u16 | None`, `I`, `TZERO = 32768`, a missing value stored as the `TNULL`."""
+    return _put_optional(_shifted(values.astype(i64), 32768), bits, 2, "I", "32768")
+
+def fits_put_i32(
+    values: Array[i32, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `i32`, `J`."""
+    return _put(values.astype(i64), 4, "J", "")
+
+
+def fits_put_optional_i32(
+    values: Array[i32, 1], bits: Array[u8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `i32 | None`, `J`, a missing value stored as the `TNULL`."""
+    return _put_optional(values.astype(i64), bits, 4, "J", "")
+
+def fits_put_u32(
+    values: Array[u32, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `u32`, `J`, `TZERO = 2147483648`."""
+    return _put(_shifted(values.astype(i64), 2147483648), 4, "J", "2147483648")
+
+
+def fits_put_optional_u32(
+    values: Array[u32, 1], bits: Array[u8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `u32 | None`, `J`, `TZERO = 2147483648`, a missing value stored as the
+    `TNULL`."""
+    return _put_optional(_shifted(values.astype(i64), 2147483648), bits, 4, "J", "2147483648")
+
+def fits_put_i64(
+    values: Array[i64, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `i64`, `K`."""
+    return _put(values.astype(i64), 8, "K", "")
+
+
+def fits_put_optional_i64(
+    values: Array[i64, 1], bits: Array[u8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `i64 | None`, `K`, a missing value stored as the `TNULL`."""
+    return _put_optional(values.astype(i64), bits, 8, "K", "")
+
+def fits_put_u64(
+    values: Array[u64, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `u64`, `K` with `TZERO = 9223372036854775808`."""
+    return _put(_u64_stored(values), 8, "K", "9223372036854775808")
+
+
+def fits_put_optional_u64(
+    values: Array[u64, 1], bits: Array[u8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `u64 | None`, `K` with `TZERO = 9223372036854775808`, a missing value
+    stored as the `TNULL`."""
+    return _put_optional(_u64_stored(values), bits, 8, "K", "9223372036854775808")
+
+
+def _logicals(values: Array[bool, 1], bits: Array[u8, 1], optional: bool) -> Array[u8, 1]:
+    """`T` or `F` for each value, and the byte 0 for a missing one when `optional`."""
+    out = Array.zeros(len(values), u8)
+    for row in range(len(values)):
+        if optional and not _there(bits, row):
+            continue
+        out[row] = u8(84) if values[row] else u8(70)
+    return out
+
+
+def fits_put_bool(
+    values: Array[bool, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `bool`, `L`: `T` or `F` in each row."""
+    return (_logicals(values, Array.zeros(0, u8), False), ["L", "", "", "1"])
+
+
+def fits_put_optional_bool(
+    values: Array[bool, 1], bits: Array[u8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `bool | None`, `L`, a missing value written as the byte 0, the FITS
+    standard's null, which AstroPy's `Table.read` masks."""
+    return (_logicals(values, bits, True), ["L", "", "", "1"])
+
+
+def _not_ascii(text: Array[u8, 1]) -> str:
+    """Python's message for the UTF-8 text `text` that is not ASCII: the first character past
+    127, written as Python writes it, `'\\xe9'`, and its place in the text."""
+    first = 0
+    while text[first] < u8(128):
+        first += 1
+    lead = int(text[first])
+    count = 1 if lead < 224 else (2 if lead < 240 else 3)
+    point = lead & (31 if count == 1 else (15 if count == 2 else 7))
+    for part in range(1, count + 1):
+        point = (point << 6) | (int(text[first + part]) & 63)
+    shown = f"\\U{point:08x}"
+    if point < 256:
+        shown = f"\\x{point:02x}"
+    elif point < 65536:
+        shown = f"\\u{point:04x}"
+    return (
+        f"'ascii' codec can't encode character '{shown}' in position {first}: "
+        + "ordinal not in range(128)"
+    )
+
+
+def _texts(
+    values: Array[str, 1], bits: Array[u8, 1], optional: bool
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of text, `nA` with `n` the longest value's length and at least 1, each value
+    followed by 0 bytes to the width, a missing one all 0 bytes, as AstroPy writes them.
+
+    Raises `ValueError` with Python's message for a value that is not ASCII, which is all the
+    FITS standard allows in a table's text."""
+    rows = len(values)
+    width = 1
+    for row in range(rows):
+        if optional and not _there(bits, row):
+            continue
+        text = values[row].encode()
+        for part in range(len(text)):
+            if text[part] > u8(127):
+                raise ValueError(_not_ascii(text))
+        if len(text) > width:
+            width = len(text)
+    out = Array.zeros(rows * width, u8)
+    for row in range(rows):
+        if optional and not _there(bits, row):
+            continue
+        text = values[row].encode()
+        for part in range(len(text)):
+            out[row * width + part] = text[part]
+    return (out, [f"{width}A", "", "", f"{width}"])
+
+
+def fits_put_str(
+    values: Array[str, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `str`, `nA`."""
+    return _texts(values, Array.zeros(0, u8), False)
+
+
+def fits_put_optional_str(
+    values: Array[str, 1], bits: Array[u8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of `str | None`, `nA`, a missing value written as empty text, all 0 bytes,
+    which AstroPy's `Table.read` masks."""
+    return _texts(values, bits, True)

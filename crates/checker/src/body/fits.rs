@@ -6,8 +6,8 @@
 //! rank come from the context, as `Array.load`'s do, else `Array[f64, 2]`; the runtime checks
 //! the image against them. A FITS image holds integers or floats, so `T` is one of those.
 //! `getheader` gives the library's `Header`, whose values the `fits_header` module reads.
-//! Where the context needs a `DataFrame`, `getdata` reads a binary table instead, which the
-//! `fits_table` module checks (decision 0079).
+//! Where the context needs a `DataFrame`, `getdata` reads a binary table instead, and `writeto`
+//! of a frame writes one, which the `fits_table` module checks (decision 0079, roadmap 4.2.5.2).
 
 use super::Body;
 use super::calls::Arguments;
@@ -120,7 +120,8 @@ impl<'db> Body<'db> {
 
     /// `fits.writeto(filename, data, header=None, overwrite=False)`. The recorded arguments are
     /// the path, the array, `overwrite` and the header, in that order, each `None` when left
-    /// out; a `header=None` written out is left out.
+    /// out; a `header=None` written out is left out. A frame as `data` writes a binary table
+    /// instead, which the `fits_table` module checks (roadmap 4.2.5.2).
     fn fits_writeto(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
         let names = ["filename", "data", "header", "overwrite"];
         let Some(given) = self.fits_arguments(node, arguments, &names, 2, "fits.writeto") else {
@@ -150,6 +151,14 @@ impl<'db> Body<'db> {
         if let Some((data, found)) = found {
             match found.kind(self.db) {
                 TypeKind::Array { element, .. } if self.is_fits_element(*element) => {}
+                TypeKind::DataFrame { .. } => {
+                    return self.fits_write_table(
+                        node,
+                        [path, Some(data), overwrite],
+                        header,
+                        found,
+                    );
+                }
                 TypeKind::Unknown => return self.lowerer.unknown(),
                 _ => {
                     let message = format!(

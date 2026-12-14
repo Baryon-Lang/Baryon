@@ -1,0 +1,174 @@
+//! Writing FITS binary tables (roadmap 4.2.5.2), built and run: `fits.writeto(filename, frame)`
+//! writes a frame as a binary table, byte for byte the file `AstroPy` 8.0.3 writes for the same
+//! columns where `AstroPy` writes them correctly, and as the FITS standard stores the three
+//! kinds it does not, which `AstroPy` reads back with the values written.
+//!
+//! The files in `tests/fixtures/fits_tables_write` were written by `generate.py` there, which
+//! checks what `AstroPy` reads back from each; its `README.md` says what each holds.
+
+use super::{Scratch, baryon_build, package};
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::process::{Command, Output};
+
+/// The directory of the files `AstroPy` wrote.
+fn fixtures() -> &'static Path {
+    Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/fits_tables_write"
+    ))
+}
+
+/// Builds `program` as the package `name`, runs it in its directory, and returns what it
+/// printed and the directory, which is removed when it is dropped.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+fn run(name: &str, program: &str) -> io::Result<(Output, Scratch)> {
+    let program = program.strip_prefix('\n').unwrap_or(program);
+    let directory = package(name, &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable).current_dir(&directory).output()?;
+    Ok((run, directory))
+}
+
+/// The program: frames of every type a column holds, with and without `None`, the three
+/// kinds of column `AstroPy` writes wrongly, and a table of no rows, each written to a file;
+/// then one of them read back, and the two errors writing can raise.
+const PROGRAM: &str = r#"
+import fits
+from math import inf, nan
+
+
+class Types(Struct):
+    F64: f64
+    F32: f32
+    I16: i16
+    I32: i32
+    I64: i64
+    U8: u8
+    U16: u16
+    U32: u32
+    U64: u64
+    FLAG: bool
+    NAME: str
+
+
+class Missing(Struct):
+    F64: f64 | None
+    F32: f32 | None
+    I32: i32 | None
+    I64: i64 | None
+    NAME: str | None
+
+
+class Departures(Struct):
+    I8: i8
+    SEEN: bool | None
+    I16: i16 | None
+    U8: u8 | None
+    TAKEN: i32 | None
+
+
+class Empty(Struct):
+    ID: i32
+
+
+class Named(Struct):
+    NAME: str
+
+
+def errors():
+    """Writing text that is not ASCII, and over a file without `overwrite`."""
+    named: DataFrame[Named] = DataFrame({"NAME": Array(["a", "café"])})
+    try:
+        fits.writeto("named.fits", named)
+    except ValueError as error:
+        print("ValueError:", error.message)
+    except OSError as error:
+        print("OSError:", error.strerror)
+    try:
+        fits.writeto("types.fits", named[named.NAME == "a"])
+    except ValueError as error:
+        print("ValueError:", error.message)
+    except OSError as error:
+        print("OSError:", error.strerror)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    types: DataFrame[Types] = DataFrame({
+        "F64": Array([1.5, -0.0, inf, 1e-308, nan]),
+        "F32": Array([f32(1.5), f32(-0.0), f32(-inf), f32(3.4e38), f32(nan)]),
+        "I16": Array([i16(0), i16(-32768), i16(32767), i16(1), i16(-1)]),
+        "I32": Array([i32(0), i32(-2147483648), i32(2147483647), i32(1), i32(-1)]),
+        "I64": Array([0, -9223372036854775807 - 1, 9223372036854775807, 1, -1]),
+        "U8": Array([u8(0), u8(255), u8(1), u8(2), u8(3)]),
+        "U16": Array([u16(0), u16(65535), u16(1), u16(32768), u16(32767)]),
+        "U32": Array([u32(0), u32(4294967295), u32(1), u32(2147483648), u32(2147483647)]),
+        "U64": Array([u64(0), ~u64(0), u64(1), u64(1) << u64(63), (u64(1) << u64(63)) - u64(1)]),
+        "FLAG": Array([True, False, True, True, False]),
+        "NAME": Array(["Sirius", "", "Vega", "a b", "it's"]),
+    })
+    fits.writeto("types.fits", types)
+    missing: DataFrame[Missing] = DataFrame({
+        "F64": Array([1.5, None, 2.5]),
+        "F32": Array([f32(1.5), None, f32(2.5)]),
+        "I32": Array([i32(7), None, i32(-7)]),
+        "I64": Array([None, 5, 6]),
+        "NAME": Array(["Deneb", None, "Altair"]),
+    })
+    fits.writeto("missing.fits", missing)
+    departures: DataFrame[Departures] = DataFrame({
+        "I8": Array([i8(1), i8(-2), i8(127), i8(-128)]),
+        "SEEN": Array([True, None, False, True]),
+        "I16": Array([i16(5), None, i16(999), i16(0)]),
+        "U8": Array([u8(1), None, u8(255), u8(7)]),
+        "TAKEN": Array([i32(999999), None, i32(3), i32(4)]),
+    })
+    fits.writeto("departures.fits", departures)
+    empty: DataFrame[Empty] = DataFrame({"ID": Array([i32(1)])})
+    fits.writeto("empty.fits", empty[empty.ID > i32(1)])
+    back: DataFrame[Departures] = fits.getdata("departures.fits", 1)
+    print(back)
+    errors()
+"#;
+
+/// Every file is the one `AstroPy` wrote, or, for an `i8`, a missing `bool` and a missing
+/// whole number `AstroPy` would write wrongly, the one the FITS standard describes; the
+/// departures read back as written; text that is not ASCII raises Python's `ValueError`, and
+/// writing over a file without `overwrite` raises `AstroPy`'s `OSError`.
+#[test]
+fn frames_are_written_as_astropy_writes_them() {
+    let (output, directory) = run("fits_tables_write", PROGRAM).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    for file in [
+        "types.fits",
+        "missing.fits",
+        "departures.fits",
+        "empty.fits",
+    ] {
+        let written = fs::read(directory.join(file)).unwrap();
+        let expected = fs::read(fixtures().join(file)).unwrap();
+        assert!(
+            written == expected,
+            "{file} differs from the file AstroPy wrote"
+        );
+    }
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        concat!(
+            "    I8   SEEN   I16    U8   TAKEN\n",
+            "0    1   True     5     1  999999\n",
+            "1   -2   <NA>  <NA>  <NA>    <NA>\n",
+            "2  127  False   999   255       3\n",
+            "3 -128   True     0     7       4\n",
+            "ValueError: 'ascii' codec can't encode character '\\xe9' in position 3: ordinal ",
+            "not in range(128)\n",
+            "OSError: File types.fits already exists. If you mean to replace it then use the ",
+            "argument \"overwrite=True\".\n",
+        )
+    );
+}
