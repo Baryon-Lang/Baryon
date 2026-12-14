@@ -17,6 +17,7 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 - Added: `fits.writeto(filename, frame, overwrite=False)` writes a frame as a FITS binary
   table, every column type a frame reads, missing values included, byte for byte the file
   AstroPy 8.0.3's `Table.write` makes, except for an `i8` column, a missing `bool` and a
@@ -35,6 +36,11 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 =======
 =======
 =======
+=======
+- Fixed: the variable of a loop over `df.itertuples()` could be moved and assigned, but a move
+  freed the row's text twice and a read after an assignment saw the old row. The variable now
+  owns each row (roadmap 1.9.1072).
+>>>>>>> b55111e6 (fix(lowering): own the row variable of a loop over itertuples)
 - Fixed: the variable of a loop over a string literal, `for c in "ab":`, could be changed,
   moved and assigned, but reads after an assignment saw the old character, moving it twice
   freed it twice, and a changed value leaked. The variable now owns each character
