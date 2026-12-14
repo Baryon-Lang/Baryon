@@ -188,6 +188,7 @@ mod sky_coord;
 mod sky_dated;
 mod sky_engine;
 mod sky_itrs;
+mod sky_many;
 mod slices;
 mod snappy;
 mod solve_ivp;

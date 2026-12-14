@@ -33,15 +33,13 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon import units as u
-from astrobaryon_frames import wrap_longitude
+from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG, wrap_longitude
 from astrobaryon_frames_bodies import aticq_near, atciqz_near, gcrs_astrom_at, observer_posvel
 from astrobaryon_frames_dated import HALF_PI, aticq, atciqz, cirs_to_itrs, minus, observer_astrom
 from astrobaryon_frames_dated import plus
-from coordinates_angles import angle_to
 from coordinates_dated import Air, Carried, DatedFrame, same_frame, with_air
 from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, ECLIPTIC_FRAME, FK5_FRAME, GCRS_FRAME
 from coordinates_frames import ITRS_FRAME
-from coordinates_sky_parts import unit_name
 from erfa import Astrom, PV, Vec3, atioq, atoiq, c2i06a, c2s, ir, p2s, pn, rxp, s2c, s2p, sxp
 from erfa import trxp
 from math import isnan, nan, sqrt
@@ -134,17 +132,20 @@ def _held_vector(p: Vec3, like: Held) -> Held:
 
 
 def held_radians(h: Held) -> tuple[f64, f64]:
-    """The angles in radians, read as they are held, AstroPy's `represent_as`."""
-    unit = unit_name(h.unit_code)
-    return (angle_to(h.lon, unit, "rad"), angle_to(h.lat, unit, "rad"))
+    """The angles in radians, read as they are held, AstroPy's `represent_as`. Numeric unit
+    codes (0 degrees, 2 radians) keep string comparisons out of array loops; the factor is
+    AstroPy's own, so the bits match."""
+    if h.unit_code == 0:
+        return (h.lon * DEG_TO_RAD, h.lat * DEG_TO_RAD)
+    return (h.lon, h.lat)
 
 
 def _through_degrees(h: Held) -> tuple[f64, f64]:
     """The angles in radians, read through degrees, the frame's units, as AstroPy's
     `coordinate.spherical` reads them."""
-    unit = unit_name(h.unit_code)
-    lon = angle_to(angle_to(h.lon, unit, "deg"), "deg", "rad")
-    return (lon, angle_to(angle_to(h.lat, unit, "deg"), "deg", "rad"))
+    if h.unit_code == 0:
+        return (h.lon * DEG_TO_RAD, h.lat * DEG_TO_RAD)
+    return ((h.lon * RAD_TO_DEG) * DEG_TO_RAD, (h.lat * RAD_TO_DEG) * DEG_TO_RAD)
 
 
 def _vector(h: Held) -> Vec3:
@@ -188,7 +189,7 @@ def from_icrs(h: Held, frame: DatedFrame) -> Held:
     deflection takes the Sun to the source. ITRS goes through the CIRS at its time and place,
     as AstroPy's path does."""
     if frame.code == ITRS_FRAME:
-        return _turn_in(from_icrs(h, _cirs_of(frame)), frame)
+        return turn_in(from_icrs(h, cirs_of(frame)), frame)
     astrom = frame.astrom
     distance = h.distance
     theta = 0.0
@@ -214,7 +215,7 @@ def to_icrs(h: Held, frame: DatedFrame) -> Held:
     `apco`, then `aticq` undoes the frame, and a distance has the observer's barycentric
     place added back. ITRS goes through the CIRS at its time and place."""
     if frame.code == ITRS_FRAME:
-        return to_icrs(_turn_out(h, frame), _cirs_of(frame))
+        return to_icrs(turn_out(h, frame), cirs_of(frame))
     astrom = frame.astrom
     lon, lat = held_radians(h)
     if frame.code == ALTAZ_FRAME:
@@ -228,7 +229,7 @@ def to_icrs(h: Held, frame: DatedFrame) -> Held:
     return held_angles(lon, lat, distance, h)
 
 
-def _cirs_of(frame: DatedFrame) -> DatedFrame:
+def cirs_of(frame: DatedFrame) -> DatedFrame:
     """The CIRS frame at an ITRS `frame`'s time and place, which AstroPy's `cirs_to_itrs` and
     `itrs_to_cirs` step through."""
     out = frame
@@ -242,7 +243,7 @@ def _cirs_at_time(gcrs: DatedFrame, source: DatedFrame) -> DatedFrame:
     path from ITRS to GCRS steps through: its composite transform takes the time from the
     target and the place from the source. The GCRS frame has no Earth orientation table, so
     the place is seen at UT1 = UTC and no polar motion, exact for the Earth's centre."""
-    out = _cirs_of(source)
+    out = cirs_of(source)
     if same_frame(out, _with_time(out, gcrs)):
         return out
     out = _with_time(out, gcrs)
@@ -272,13 +273,13 @@ def _itrs_at_site(frame: DatedFrame) -> DatedFrame:
     return out
 
 
-def _turn_in(h: Held, frame: DatedFrame) -> Held:
+def turn_in(h: Held, frame: DatedFrame) -> Held:
     """The CIRS position `h` at an ITRS `frame`'s time and place turned into it, AstroPy's
     `cirs_to_itrs`."""
     return _held_vector(rxp(frame.turn, _vector(h)), h)
 
 
-def _turn_out(h: Held, frame: DatedFrame) -> Held:
+def turn_out(h: Held, frame: DatedFrame) -> Held:
     """The ITRS position `h` turned back into the CIRS at `frame`'s time and place, AstroPy's
     `itrs_to_cirs`."""
     return _held_vector(trxp(frame.turn, _vector(h)), h)
@@ -368,12 +369,12 @@ def between(h: Held, source: DatedFrame, target: DatedFrame) -> Held:
         return _observed_to_itrs(h, source, target)
     if source.code == ITRS_FRAME and target.code == GCRS_FRAME:
         cirs = _cirs_at_time(target, source)
-        there = between(_turn_out(h, source), _cirs_of(source), cirs)
+        there = between(turn_out(h, source), cirs_of(source), cirs)
         return between(there, cirs, target)
     if source.code == ITRS_FRAME and target.code != ALTAZ_FRAME:
-        return between(_turn_out(h, source), _cirs_of(source), target)
+        return between(turn_out(h, source), cirs_of(source), target)
     if target.code == ITRS_FRAME and source.code != ALTAZ_FRAME:
-        return _turn_in(between(h, source, _cirs_of(target)), target)
+        return turn_in(between(h, source, cirs_of(target)), target)
     if source.code == GCRS_FRAME and target.code == CIRS_FRAME:
         there = between(h, source, _gcrs_of(target))
         return _held_vector(rxp(target.c2i, _vector(there)), h)

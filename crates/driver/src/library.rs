@@ -67,6 +67,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "coordinates_earth",
     "coordinates_frames",
     "coordinates_dated",
+    "coordinates_dated_many",
     "coordinates_dated_paths",
     "coordinates_sites",
     "coordinates_sky",
