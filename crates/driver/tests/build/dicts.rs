@@ -356,3 +356,54 @@ fn a_missing_key_panics_naming_the_key() {
         assert_eq!(report, expected);
     }
 }
+
+/// `d.pop(k, default)` computes `default` before it looks `k` up, as Python does, so a default
+/// that changes the dict cannot leave the lookup pointing at a freed slot (roadmap 1.9.935,
+/// Neon's issue #1291).
+#[test]
+fn a_dict_default_is_computed_before_the_lookup() {
+    let program = r#"def clear_d(d: InOut[dict[str, str]]) -> str:
+    d.clear()
+    return f"cleared_{1}"
+
+
+def pop_a(d: InOut[dict[str, str]]) -> str:
+    _ = d.pop("a")
+    return f"fallback_{1}"
+
+
+class Box(Struct):
+    d: dict[str, str]
+
+    def __init__(self):
+        self.d = {"a": f"orig_a_{0}"}
+
+
+def replace_box(b: InOut[Box]) -> str:
+    b = Box()
+    b.d.clear()
+    return f"fallback_{2}"
+
+
+def main():
+    d = {"a": f"val_{0}"}
+    print(d.pop("a", clear_d(d)))
+    e = {"a": f"orig_a_{0}", "b": f"orig_b_{0}"}
+    _ = e.pop("a", pop_a(e))
+    print(len(e))
+    b = Box()
+    print(b.d.pop("a", replace_box(b)))
+"#;
+    let (printed, status, report) =
+        run("a-dict-default-is-computed-before-the-lookup", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+cleared_1
+1
+fallback_2
+"
+    );
+}

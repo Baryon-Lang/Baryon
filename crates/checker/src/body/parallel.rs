@@ -308,7 +308,11 @@ impl Body<'_> {
             }
             SyntaxKind::Call => {
                 for child in self.tree.children(node).collect::<Vec<_>>() {
-                    if self.tree.node(child).role() != Role::Function {
+                    // A value whose `__call__` takes `self: InOut[Self]`, `acc(i)`, is changed
+                    // by the call, which recorded it as a write (roadmap 1.9.989).
+                    if self.tree.node(child).role() != Role::Function
+                        || parallel.writes.contains(&child)
+                    {
                         self.collect(child, parallel, out);
                     } else if self.tree.kind(child) == SyntaxKind::Attribute
                         && let Some(receiver) = self.tree.child(child, Role::Value)

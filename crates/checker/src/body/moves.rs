@@ -181,55 +181,6 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Whether the field access `node` reads a field of an element, as `people[0].name` and
-    /// `grid[i].cell.label` do: whether a subscript sits between it and its variable.
-    fn inside_element(&self, node: NodeId) -> bool {
-        let mut place = node;
-        while let Some(value) = self.tree.child(place, Role::Value) {
-            match self.tree.kind(value) {
-                SyntaxKind::Subscript => return true,
-                SyntaxKind::Attribute => place = value,
-                _ => return false,
-            }
-        }
-        false
-    }
-
-    /// Whether the field access `node` reads a field of a value whose class has `__del__`, or
-    /// of an embedded struct with `__del__` that the field was found through, which needs the
-    /// whole value when it runs (decision 0063, part 6).
-    fn field_of_destructor(&self, node: NodeId) -> bool {
-        let Some(value) = self.tree.child(node, Role::Value) else {
-            return false;
-        };
-        let Some(ty) = self.typed.expressions.get(&Key(value)).copied() else {
-            return false;
-        };
-        let TypeKind::Struct(nominal) = ty.kind(self.db) else {
-            return false;
-        };
-        let package = self.lowerer.package;
-        let mut current = nominal.clone();
-        if crate::destructors::own_destructor(self.db, package, &current).is_some() {
-            return true;
-        }
-        // `o.items` found through `inner: Embed[Inner]` is a field of `Inner` too, so moving
-        // it out is moving out of an `Inner` whose `__del__` needs it (roadmap 1.9.148).
-        for &position in self.typed.promotion(node) {
-            let Some((_, inner)) = crate::embed::embedded(self.db, package, &current)
-                .into_iter()
-                .find(|&(index, _)| index == position)
-            else {
-                return false;
-            };
-            if crate::destructors::own_destructor(self.db, package, &inner).is_some() {
-                return true;
-            }
-            current = inner;
-        }
-        false
-    }
-
     /// The advice to keep a copy of the value `node` writes, for a hint that suggests moving
     /// one: `lead`, such as "move a copy instead", and the copy, as [`Body::copy_of`] writes
     /// it. A conditional copy, `o.copy() if o is not None else None`, needs an expected type
