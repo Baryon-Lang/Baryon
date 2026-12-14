@@ -202,8 +202,9 @@ fn write_product(
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Decomposed {
-    /// The number the base units are multiplied by. Finite and positive; exactly `1.0` when it
-    /// is within a few rounding steps of one, as `AstroPy` keeps it.
+    /// The number the base units are multiplied by. Finite and not zero; exactly `1.0` when it
+    /// is within a few rounding steps of one, as `AstroPy` keeps it. A negative scale is
+    /// `AstroPy`'s magnitude, `mag`, which is `-0.4 dex` (card 179).
     scale: f64,
     /// The base units and their powers.
     dimension: Dimension,
@@ -217,12 +218,13 @@ const JUST_BELOW_ONE: f64 = 0.999_999_999_999_999_6;
 const JUST_ABOVE_ONE: f64 = 1.000_000_000_000_000_9;
 
 impl Decomposed {
-    /// A unit of the given scale and dimension. `None` when the scale is not finite and
-    /// positive: zero, a negative scale, an infinity and NaN make no unit. A scale within four
-    /// rounding steps of one becomes exactly one.
+    /// A unit of the given scale and dimension. `None` when the scale is zero or not finite:
+    /// zero, an infinity and NaN make no unit. A negative scale makes one, as `AstroPy`'s
+    /// `mag = -0.4 dex` is (card 179). A scale within four rounding steps of one becomes exactly
+    /// one.
     #[must_use]
     pub fn new(scale: f64, dimension: Dimension) -> Option<Self> {
-        if !(scale.is_finite() && scale > 0.0) {
+        if !(scale.is_finite() && scale != 0.0) {
             return None;
         }
         let scale = if (JUST_BELOW_ONE..=JUST_ABOVE_ONE).contains(&scale) {
@@ -266,7 +268,8 @@ impl Decomposed {
 
     /// The unit raised to a rational power, such as `km²` or `Hz^(1/2)`. A whole power
     /// multiplies the scale by itself; a fraction takes it with `powf`, as `AstroPy` does. `None`
-    /// as for [`multiply`](Self::multiply).
+    /// as for [`multiply`](Self::multiply), and for a fractional power of a negative scale,
+    /// which has no real value.
     #[must_use]
     pub fn power(&self, power: Exponent) -> Option<Self> {
         let scale = if power.denominator() == 1 {

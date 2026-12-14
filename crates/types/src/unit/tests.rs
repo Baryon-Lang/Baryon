@@ -141,9 +141,25 @@ fn a_scale_next_to_one_is_one_and_a_bad_scale_makes_no_unit() {
             .scale()
             > 1.0
     );
-    for scale in [0.0, -1.0, f64::INFINITY, f64::NAN] {
+    for scale in [0.0, -0.0, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
         assert!(Decomposed::new(scale, metre).is_none(), "{scale}");
     }
+}
+
+/// `AstroPy`'s magnitude is `-0.4 dex`, a negative scale (card 179): it converts to and from the
+/// dex by `AstroPy`'s factors, its whole powers are units, and a fractional power of it, which
+/// has no real value, is not.
+#[test]
+fn a_negative_scale_is_a_unit() {
+    let dex = Decomposed::new(1.0, Dimension::base(BaseUnit::Dex)).unwrap();
+    let magnitude = Decomposed::new(-0.4, dex.dimension()).unwrap();
+    assert_eq!(magnitude.scale().to_bits(), (-0.4_f64).to_bits());
+    assert_eq!(magnitude.conversion_factor(&dex), Ok(-0.4));
+    assert_eq!(dex.conversion_factor(&magnitude), Ok(-2.5));
+    let squared = magnitude.power(Exponent::whole(2).unwrap()).unwrap();
+    assert_eq!(squared.scale().to_bits(), (0.4_f64 * 0.4).to_bits());
+    assert!(magnitude.power(Exponent::new(1, 2).unwrap()).is_none());
+    assert_eq!(magnitude.to_string(), "-0.4 dex");
 }
 
 #[test]
