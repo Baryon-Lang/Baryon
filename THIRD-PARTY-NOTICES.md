@@ -490,13 +490,26 @@ AstroPy is under the BSD 3-clause license quoted in [AstroPy's time](#astropys-t
 Photutils-Baryon (roadmap 4.7) ports Photutils 3.1.1, keeping its names. `photutils.datasets`
 follows Photutils' `photutils/datasets` step for step and carries the source parameters of its
 two example images, copied from `datasets/data/4gaussians_params.ecsv` and
-`100gaussians_params.ecsv`. The recorded names and values were written by Photutils itself.
+`100gaussians_params.ecsv`. `photutils.aperture` follows Photutils' `photutils/geometry` overlap
+routines and its batch photometry driver, `aperture/_batch_photometry.pyx`. The recorded names
+and values were written by Photutils itself.
 
 | File | Holds |
 | --- | --- |
+| [`crates/driver/library/photutils.aperture.byn`](crates/driver/library/photutils.aperture.byn) | `aperture_photometry`, and the names the module re-exports |
 | [`crates/driver/library/photutils.datasets.byn`](crates/driver/library/photutils.datasets.byn) | `make_4gaussians_image`, `make_100gaussians_image`, `make_noise_image` and `apply_poisson_noise` |
+| [`crates/driver/library/photutils_boxes.byn`](crates/driver/library/photutils_boxes.byn) | The rectangular apertures and annuli, and polygon apertures |
+| [`crates/driver/library/photutils_ellipse.byn`](crates/driver/library/photutils_ellipse.byn) | The exact and subpixel overlap of an ellipse and a pixel, with the unit-circle triangle overlap of `geometry/core.pyx` |
 | [`crates/driver/library/photutils_gaussians.byn`](crates/driver/library/photutils_gaussians.byn) | The two parameter tables, and `make_model_image`'s drawing of AstroPy's `Gaussian2D` |
+| [`crates/driver/library/photutils_geometry.byn`](crates/driver/library/photutils_geometry.byn) | The exact and subpixel overlap of a circle and a pixel grid, `circular_overlap_grid` |
+| [`crates/driver/library/photutils_masks.byn`](crates/driver/library/photutils_masks.byn) | `BoundingBox` and `ApertureMask`, from `aperture/bounding_box.py` and `aperture/mask.py` |
 | [`crates/driver/library/photutils_noise.byn`](crates/driver/library/photutils_noise.byn) | NumPy's Poisson methods, which Photutils' noise calls |
+| [`crates/driver/library/photutils_photometry.byn`](crates/driver/library/photutils_photometry.byn) | The per-source sums, areas and quality flags of the batch photometry driver and `_counts_to_flag_bits` |
+| [`crates/driver/library/photutils_plot.byn`](crates/driver/library/photutils_plot.byn) | The aperture outlines of each aperture's `_to_patch` and `plot` |
+| [`crates/driver/library/photutils_polygon.byn`](crates/driver/library/photutils_polygon.byn) | The exact and subpixel overlap of a polygon and a pixel, from `geometry/_polygon_overlap.pyx`, and the polygon checks of `aperture/polygon.py` |
+| [`crates/driver/library/photutils_rectangle.byn`](crates/driver/library/photutils_rectangle.byn) | The exact and subpixel overlap of a turned rectangle and a pixel |
+| [`crates/driver/library/photutils_results.byn`](crates/driver/library/photutils_results.byn) | `AperturePhotometry` and `decode_aperture_flags`, from `aperture/photometry.py` and `aperture/flags.py` |
+| [`crates/driver/library/photutils_shapes.byn`](crates/driver/library/photutils_shapes.byn) | The circular and elliptical apertures and annuli |
 | [`crates/driver/tests/fixtures/photutils/`](crates/driver/tests/fixtures/photutils/) | Photutils' public names and values recorded from Photutils, and the programs that check against them |
 
 ```text

@@ -27,6 +27,12 @@ from figure import Figure, save_axes
 from image import make_image
 from legend import location_code
 from math import isfinite
+from patches import Circle as Circle
+from patches import Ellipse as Ellipse
+from patches import Patch as Patch
+from patches import Polygon as Polygon
+from patches import Rectangle as Rectangle
+from patches import add_patch_artists
 from transforms import fixed_limits
 from stats import histogram
 
@@ -260,6 +266,12 @@ class Axes(Struct):
         area = filled(x, y1, base, self._color(color, False), alpha)
         area.label = label.copy()
         self.artists.append(area)
+
+    def add_patch(self: InOut[Self], p: Patch) -> None:
+        """Draws the patch `p`, a `Circle`, `Ellipse`, `Rectangle` or `Polygon`, in data
+        coordinates, as matplotlib's `add_patch`: with the bars and filled areas, under the
+        lines, and inside the data range the axes follow."""
+        add_patch_artists(self.artists, p)
 
     def text(
         self: InOut[Self],

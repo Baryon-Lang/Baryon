@@ -1,0 +1,233 @@
+"""The exact overlap of a circle with the pixels of a grid, Photutils' `photutils.geometry`
+(roadmap 4.7.4): the fraction of each pixel a circular aperture covers, computed exactly from
+the arcs and triangles the circle cuts out of the pixel, or by sampling subpixels.
+
+Internal to the standard library: the `photutils.aperture` module calls it, and a program cannot
+import it.
+
+Ported line for line from Photutils 3.1.1's `geometry/core.pyx`, `core.pxd`,
+`circle_overlap.pyx` and `circle_overlap.pxd`, which are C compiled with no fused multiply-add,
+so every fraction is Photutils' to the last bit. Photutils is copyright (c) 2011-2026,
+Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import asin, atan2, sin, sqrt
+
+
+def floor_sqrt(x: f64) -> f64:
+    """The square root of `x`, or 0 where `x` is not above 0."""
+    if x > 0.0:
+        return sqrt(x)
+    return 0.0
+
+
+def distance(x1: f64, y1: f64, x2: f64, y2: f64) -> f64:
+    """The distance between two points."""
+    return sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1))
+
+
+def area_arc(x1: f64, y1: f64, x2: f64, y2: f64, r: f64) -> f64:
+    """The area between the chord from (`x1`, `y1`) to (`x2`, `y2`) and the arc of the circle
+    of radius `r` they lie on."""
+    a = distance(x1, y1, x2, y2)
+    theta = 2.0 * asin(min(1.0, 0.5 * a / r))
+    return 0.5 * r * r * (theta - sin(theta))
+
+
+def area_triangle(x1: f64, y1: f64, x2: f64, y2: f64, x3: f64, y3: f64) -> f64:
+    """The area of the triangle with the three corners given."""
+    return 0.5 * abs(x1 * (y2 - y3) + x2 * (y3 - y1) + x3 * (y1 - y2))
+
+
+def _circle_core(xmin: f64, ymin: f64, xmax: f64, ymax: f64, r: f64) -> f64:
+    """The area of the rectangle from (`xmin`, `ymin`) to (`xmax`, `ymax`), wholly in the first
+    quadrant, inside the circle of radius `r` about the origin."""
+    r2 = r * r
+    xmin2 = xmin * xmin
+    ymin2 = ymin * ymin
+    xmax2 = xmax * xmax
+    ymax2 = ymax * ymax
+    if xmin2 + ymin2 > r2:
+        return 0.0
+    if xmax2 + ymax2 < r2:
+        return (xmax - xmin) * (ymax - ymin)
+    d1 = xmax2 + ymin2
+    d2 = xmin2 + ymax2
+    if d1 < r2 and d2 < r2:
+        x1 = floor_sqrt(r2 - ymax2)
+        y1 = ymax
+        x2 = xmax
+        y2 = floor_sqrt(r2 - xmax2)
+        return (
+            (xmax - xmin) * (ymax - ymin)
+            - area_triangle(x1, y1, x2, y2, xmax, ymax)
+            + area_arc(x1, y1, x2, y2, r)
+        )
+    if d1 < r2:
+        x1 = xmin
+        y1 = floor_sqrt(r2 - xmin2)
+        x2 = xmax
+        y2 = floor_sqrt(r2 - xmax2)
+        return (
+            area_arc(x1, y1, x2, y2, r)
+            + area_triangle(x1, y1, x1, ymin, xmax, ymin)
+            + area_triangle(x1, y1, x2, ymin, x2, y2)
+        )
+    if d2 < r2:
+        x1 = floor_sqrt(r2 - ymin2)
+        y1 = ymin
+        x2 = floor_sqrt(r2 - ymax2)
+        y2 = ymax
+        return (
+            area_arc(x1, y1, x2, y2, r)
+            + area_triangle(x1, y1, xmin, y1, xmin, ymax)
+            + area_triangle(x1, y1, xmin, y2, x2, y2)
+        )
+    x1 = floor_sqrt(r2 - ymin2)
+    y1 = ymin
+    x2 = xmin
+    y2 = floor_sqrt(r2 - xmin2)
+    return area_arc(x1, y1, x2, y2, r) + area_triangle(x1, y1, x2, y2, xmin, ymin)
+
+
+def circle_overlap_exact(xmin: f64, ymin: f64, xmax: f64, ymax: f64, r: f64) -> f64:
+    """The area of the rectangle from (`xmin`, `ymin`) to (`xmax`, `ymax`) inside the circle of
+    radius `r` about the origin, split at the axes into pieces in the first quadrant."""
+    if 0.0 <= xmin:
+        if 0.0 <= ymin:
+            return _circle_core(xmin, ymin, xmax, ymax, r)
+        if 0.0 >= ymax:
+            return _circle_core(-ymax, xmin, -ymin, xmax, r)
+        return circle_overlap_exact(xmin, ymin, xmax, 0.0, r) + circle_overlap_exact(
+            xmin, 0.0, xmax, ymax, r
+        )
+    if 0.0 >= xmax:
+        if 0.0 <= ymin:
+            return _circle_core(-xmax, ymin, -xmin, ymax, r)
+        if 0.0 >= ymax:
+            return _circle_core(-xmax, -ymax, -xmin, -ymin, r)
+        return circle_overlap_exact(xmin, ymin, xmax, 0.0, r) + circle_overlap_exact(
+            xmin, 0.0, xmax, ymax, r
+        )
+    if 0.0 <= ymin or 0.0 >= ymax:
+        return circle_overlap_exact(xmin, ymin, 0.0, ymax, r) + circle_overlap_exact(
+            0.0, ymin, xmax, ymax, r
+        )
+    return (
+        circle_overlap_exact(xmin, ymin, 0.0, 0.0, r)
+        + circle_overlap_exact(0.0, ymin, xmax, 0.0, r)
+        + circle_overlap_exact(xmin, 0.0, 0.0, ymax, r)
+        + circle_overlap_exact(0.0, 0.0, xmax, ymax, r)
+    )
+
+
+def circle_overlap_subpixel(
+    x0: f64, y0: f64, x1: f64, y1: f64, r: f64, subpixels: int
+) -> f64:
+    """The fraction of the rectangle from (`x0`, `y0`) to (`x1`, `y1`) whose `subpixels` by
+    `subpixels` subpixel centres lie inside the circle of radius `r` about the origin."""
+    dx = (x1 - x0) / float(subpixels)
+    dy = (y1 - y0) / float(subpixels)
+    r_squared = r * r
+    count = 0.0
+    x = x0 - 0.5 * dx
+    for _ in range(subpixels):
+        x += dx
+        y = y0 - 0.5 * dy
+        for _ in range(subpixels):
+            y += dy
+            if x * x + y * y < r_squared:
+                count += 1.0
+    return count / float(subpixels * subpixels)
+
+
+def circle_frac_from_d2(
+    pxmin: f64, pymin: f64, pxmax: f64, pymax: f64, dx: f64, dy: f64, pixel_radius: f64,
+    d2: f64, r: f64, use_exact: bool, subpixels: int,
+) -> f64:
+    """The fraction of the pixel from (`pxmin`, `pymin`) to (`pxmax`, `pymax`), whose centre is
+    `d2` squared from the origin, inside the circle of radius `r`, as Photutils'
+    `circle_frac_from_d2`: 1 for a pixel wholly inside and 0 for one wholly outside without any
+    geometry, else exact or by `subpixels` samples a side. The caller checks the bounding box."""
+    r_inner = r - pixel_radius
+    r_outer = r + pixel_radius
+    if r_inner > 0.0 and d2 < r_inner * r_inner:
+        return 1.0
+    if d2 < r_outer * r_outer:
+        if use_exact:
+            return circle_overlap_exact(pxmin, pymin, pxmax, pymax, r) / (dx * dy)
+        return circle_overlap_subpixel(pxmin, pymin, pxmax, pymax, r, subpixels)
+    return 0.0
+
+
+def circle_pixel_frac(
+    pxmin: f64, pymin: f64, dx: f64, dy: f64, pixel_radius: f64, r: f64, use_exact: bool,
+    subpixels: int,
+) -> f64:
+    """The fraction of the `dx` by `dy` pixel whose lower corner is (`pxmin`, `pymin`) inside
+    the circle of radius `r` about the origin, as Photutils' `_circle_pixel_frac`: the bounding
+    box check, then `circle_frac_from_d2`."""
+    pxmax = pxmin + dx
+    pymax = pymin + dy
+    if not (pxmax > -r - 0.5 * dx and pxmin < r + 0.5 * dx):
+        return 0.0
+    if not (pymax > -r - 0.5 * dy and pymin < r + 0.5 * dy):
+        return 0.0
+    pxcen = pxmin + dx * 0.5
+    pycen = pymin + dy * 0.5
+    d2 = pxcen * pxcen + pycen * pycen
+    return circle_frac_from_d2(
+        pxmin, pymin, pxmax, pymax, dx, dy, pixel_radius, d2, r, use_exact, subpixels,
+    )
+
+
+def circular_annulus_pixel_frac(
+    pxmin: f64, pymin: f64, dx: f64, dy: f64, pixel_radius: f64, r_in: f64, r_out: f64,
+    use_exact: bool, subpixels: int,
+) -> f64:
+    """The fraction of the pixel inside the annulus from `r_in` to `r_out` about the origin, as
+    Photutils' `_circular_annulus_pixel_frac`: the outer circle's fraction less the inner's,
+    never below 0, which rounding could otherwise give."""
+    pxmax = pxmin + dx
+    pymax = pymin + dy
+    if not (pxmax > -r_out - 0.5 * dx and pxmin < r_out + 0.5 * dx):
+        return 0.0
+    if not (pymax > -r_out - 0.5 * dy and pymin < r_out + 0.5 * dy):
+        return 0.0
+    pxcen = pxmin + dx * 0.5
+    pycen = pymin + dy * 0.5
+    d2 = pxcen * pxcen + pycen * pycen
+    outer = circle_frac_from_d2(
+        pxmin, pymin, pxmax, pymax, dx, dy, pixel_radius, d2, r_out, use_exact, subpixels,
+    )
+    inner = circle_frac_from_d2(
+        pxmin, pymin, pxmax, pymax, dx, dy, pixel_radius, d2, r_in, use_exact, subpixels,
+    )
+    frac = outer - inner
+    if frac > 0.0:
+        return frac
+    return 0.0
+
+
+def circular_overlap_grid(
+    xmin: f64, xmax: f64, ymin: f64, ymax: f64, nx: int, ny: int, r: f64, use_exact: bool,
+    subpixels: int,
+) -> Array[f64, 2]:
+    """The fraction of each pixel of the `ny` by `nx` grid spanning `xmin` to `xmax` and `ymin`
+    to `ymax` that lies inside the circle of radius `r` about the origin: exactly with
+    `use_exact`, otherwise by sampling `subpixels` by `subpixels` points per pixel, as
+    Photutils' `circular_overlap_grid`. Pixels wholly inside are 1 and wholly outside 0 without
+    any geometry."""
+    frac: Array[f64, 2] = Array.zeros((ny, nx))
+    dx = (xmax - xmin) / float(nx)
+    dy = (ymax - ymin) / float(ny)
+    pixel_radius = 0.5 * sqrt(dx * dx + dy * dy)
+    for i in range(nx):
+        pxmin = xmin + float(i) * dx
+        for j in range(ny):
+            pymin = ymin + float(j) * dy
+            frac[j, i] = circle_pixel_frac(
+                pxmin, pymin, dx, dy, pixel_radius, r, use_exact, subpixels,
+            )
+    return frac

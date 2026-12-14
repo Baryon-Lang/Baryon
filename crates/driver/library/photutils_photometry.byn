@@ -1,0 +1,398 @@
+"""Photutils-Baryon's photometry driver (roadmap 4.7.4): the weighted sums of an image inside
+apertures, pixel by pixel in Photutils' order, so the sums agree with Photutils' batch driver,
+`aperture/_batch_photometry.pyx`, to the bit. Internal to `photutils.aperture`."""
+
+from math import ceil, cos, floor, isfinite, nan, sin, sqrt
+
+from photutils_ellipse import ellipse_pixel_frac, elliptical_annulus_pixel_frac
+from photutils_geometry import circle_pixel_frac, circular_annulus_pixel_frac
+from photutils_polygon import Edges, Polygon, convex_edge_normals, polygon_pixel_frac
+from photutils_rectangle import BLOCK, rect_block, rect_pixel_frac, rectangle_extents
+
+CIRCLE: Final = 0  # `params` is `[r]`
+CIRCULAR_ANNULUS: Final = 1  # `params` is `[r_in, r_out]`
+ELLIPSE: Final = 2  # `params` is `[a, b, cos(theta), sin(theta)]`
+ELLIPTICAL_ANNULUS: Final = 3  # `params` is `[a_in, b_in, a_out, b_out, cos(theta), sin(theta)]`
+RECTANGLE: Final = 4  # `params` is `[cos(theta), sin(theta)]` then `rect_block`'s
+RECTANGULAR_ANNULUS: Final = 5  # the same, then the inner rectangle's block
+POLYGON: Final = 6  # `params` is `polygon_params`'
+
+
+class Shape(Struct):
+    """An aperture's shape about the origin, as Photutils' shape code and parameters, and its
+    bounding box's half extents."""
+
+    code: int  # `CIRCLE`, `CIRCULAR_ANNULUS`, ...
+    params: Array[f64, 1]  # the shape's sizes, in the order its code names
+    ext_x: f64  # half the bounding box's width, pixels
+    ext_y: f64  # half the bounding box's height, pixels
+    off_x: f64  # how far the bounding box's centre lies right of the position, pixels
+    off_y: f64  # how far the bounding box's centre lies above the position, pixels
+
+
+def circle_shape(r_in: f64, r: f64) -> Shape:
+    """The shape of the circle of radius `r`, less the circle of radius `r_in` when `r_in` is
+    above 0, with Photutils' bounding box, `r` each way."""
+    if r_in > 0.0:
+        radii: Array[f64, 1] = Array.zeros(2)
+        radii[0] = r_in
+        radii[1] = r
+        return Shape(code=CIRCULAR_ANNULUS, params=radii, ext_x=r, ext_y=r, off_x=0.0, off_y=0.0)
+    radius: Array[f64, 1] = Array.zeros(1)
+    radius[0] = r
+    return Shape(code=CIRCLE, params=radius, ext_x=r, ext_y=r, off_x=0.0, off_y=0.0)
+
+
+def ellipse_shape(a_in: f64, b_in: f64, a: f64, b: f64, theta: f64) -> Shape:
+    """The shape of the ellipse with semi-axes `a` and `b` turned `theta` radians
+    counterclockwise, less the inner ellipse `a_in` by `b_in` when `a_in` is above 0, with
+    Photutils' bounding box: half extents `sqrt((a cos)**2 + (b sin)**2)` and
+    `sqrt((a sin)**2 + (b cos)**2)`."""
+    cos_theta = cos(theta)
+    sin_theta = sin(theta)
+    major_x = a * cos_theta
+    major_y = a * sin_theta
+    minor_x = b * -sin_theta
+    minor_y = b * cos_theta
+    ext_x = sqrt(major_x * major_x + minor_x * minor_x)
+    ext_y = sqrt(major_y * major_y + minor_y * minor_y)
+    if a_in > 0.0:
+        ring: Array[f64, 1] = Array.zeros(6)
+        ring[0] = a_in
+        ring[1] = b_in
+        ring[2] = a
+        ring[3] = b
+        ring[4] = cos_theta
+        ring[5] = sin_theta
+        return Shape(
+            code=ELLIPTICAL_ANNULUS, params=ring, ext_x=ext_x, ext_y=ext_y, off_x=0.0, off_y=0.0
+        )
+    params: Array[f64, 1] = Array.zeros(4)
+    params[0] = a
+    params[1] = b
+    params[2] = cos_theta
+    params[3] = sin_theta
+    return Shape(code=ELLIPSE, params=params, ext_x=ext_x, ext_y=ext_y, off_x=0.0, off_y=0.0)
+
+
+def rectangle_shape(w_in: f64, h_in: f64, w: f64, h: f64, theta: f64) -> Shape:
+    """The shape of the `w` by `h` rectangle turned `theta` radians counterclockwise, less the
+    inner `w_in` by `h_in` rectangle when `w_in` is above 0, with Photutils' bounding box."""
+    cos_theta = cos(theta)
+    sin_theta = sin(theta)
+    ext_x, ext_y = rectangle_extents(w, h, cos_theta, sin_theta)
+    code = RECTANGLE
+    size = 2 + BLOCK
+    if w_in > 0.0:
+        code = RECTANGULAR_ANNULUS
+        size = 2 + 2 * BLOCK
+    params: Array[f64, 1] = Array.zeros(size)
+    params[0] = cos_theta
+    params[1] = sin_theta
+    rect_block(params, 2, w, h, cos_theta, sin_theta)
+    if w_in > 0.0:
+        rect_block(params, 2 + BLOCK, w_in, h_in, cos_theta, sin_theta)
+    return Shape(code=code, params=params, ext_x=ext_x, ext_y=ext_y, off_x=0.0, off_y=0.0)
+
+
+def polygon_shape(polygon: Polygon) -> Shape:
+    """The shape of the counterclockwise polygon whose corners, relative to the position, are
+    `polygon`, with Photutils' bounding box: the corners' extent, centred on its middle. Its
+    parameters are `[n, x..., y..., convex, nx..., ny..., c...]`, the corners and the sides'
+    inward normals of `convex_edge_normals`."""
+    count = len(polygon.xs)
+    edges = convex_edge_normals(polygon.xs, polygon.ys)
+    params: Array[f64, 1] = Array.zeros(2 + 5 * count)
+    params[0] = float(count)
+    xmin = polygon.xs[0]
+    xmax = polygon.xs[0]
+    ymin = polygon.ys[0]
+    ymax = polygon.ys[0]
+    for k in range(count):
+        params[1 + k] = polygon.xs[k]
+        params[1 + count + k] = polygon.ys[k]
+        xmin = min(xmin, polygon.xs[k])
+        xmax = max(xmax, polygon.xs[k])
+        ymin = min(ymin, polygon.ys[k])
+        ymax = max(ymax, polygon.ys[k])
+    if edges.convex:
+        params[1 + 2 * count] = 1.0
+        for k in range(count):
+            params[2 + 2 * count + k] = edges.nx[k]
+            params[2 + 3 * count + k] = edges.ny[k]
+            params[2 + 4 * count + k] = edges.c[k]
+    return Shape(
+        code=POLYGON, params=params, ext_x=0.5 * (xmax - xmin), ext_y=0.5 * (ymax - ymin),
+        off_x=0.5 * (xmin + xmax), off_y=0.5 * (ymin + ymax),
+    )
+
+
+def _polygon_frac(
+    p: Array[f64, 1], pxmin: f64, pymin: f64, dx: f64, dy: f64, margin: f64, use_exact: bool,
+    subpixels: int,
+) -> f64:
+    """The fraction of the pixel inside the polygon `polygon_shape` stored in `p`."""
+    count = int(p[0])
+    xs: list[f64] = []
+    ys: list[f64] = []
+    edges = Edges(convex=p[1 + 2 * count] == 1.0, nx=[], ny=[], c=[])
+    for k in range(count):
+        xs.append(p[1 + k])
+        ys.append(p[1 + count + k])
+        if edges.convex:
+            edges.nx.append(p[2 + 2 * count + k])
+            edges.ny.append(p[2 + 3 * count + k])
+            edges.c.append(p[2 + 4 * count + k])
+    return polygon_pixel_frac(pxmin, pymin, dx, dy, margin, xs, ys, edges, use_exact, subpixels)
+
+
+class Method(Struct):
+    """How pixel fractions are found, as Photutils' `_translate_mask_method` gives it."""
+
+    use_exact: bool  # the exact geometry, else sampling
+    subpixels: int  # samples a side; 1 for `"exact"` and `"center"`
+
+
+def mask_method(method: str, subpixels: int) -> Raises[Method, ValueError]:
+    """`"exact"`, `"center"` (one sample at the centre) or `"subpixel"` (`subpixels` samples a
+    side) as a `Method`; `ValueError` with Photutils' message for any other method, or for
+    `subpixels` below 1 with `"subpixel"`."""
+    return named_method(method, subpixels, "mask method")
+
+
+def named_method(method: str, subpixels: int, name: str) -> Raises[Method, ValueError]:
+    """`mask_method`, its message calling the method `name`, as Photutils'
+    `validate_mask_method` does for an argument of another name."""
+    if method == "exact":
+        return Method(use_exact=True, subpixels=1)
+    if method == "center":
+        return Method(use_exact=False, subpixels=1)
+    if method == "subpixel":
+        if subpixels <= 0:
+            raise ValueError("subpixels must be a strictly positive integer")
+        return Method(use_exact=False, subpixels=subpixels)
+    raise ValueError(f"Invalid {name}: '{method}'")
+
+
+class Fractions(Struct):
+    """One aperture's pixel fractions over its whole bounding box, which may run off the
+    image: the box's pixel bounds, last ones excluded, and the fractions, rows by columns."""
+
+    ixmin: int  # the box's first column
+    ixmax: int  # one past its last column
+    iymin: int  # the box's first row
+    iymax: int  # one past its last row
+    data: Array[f64, 2]  # the fraction of each pixel of the box inside the aperture
+
+
+def box_bounds(cx: f64, cy: f64, shape: Shape) -> tuple[int, int, int, int]:
+    """The bounding box of `shape` centred on (`cx`, `cy`) as `(ixmin, ixmax, iymin, iymax)`,
+    Photutils' `BoundingBox.from_float` of its extents."""
+    grid = _grid(cx, cy, shape)
+    return (grid.ixmin, grid.ixmax, grid.iymin, grid.iymax)
+
+
+def fractions(cx: f64, cy: f64, shape: Shape, use_exact: bool, subpixels: int) -> Fractions:
+    """The fractions of every pixel of the bounding box of `shape` centred on (`cx`, `cy`), as
+    Photutils' `to_mask` computes them. Cost: one fraction per pixel of the box."""
+    grid = _grid(cx, cy, shape)
+    rows = grid.iymax - grid.iymin
+    columns = grid.ixmax - grid.ixmin
+    data: Array[f64, 2] = Array.zeros((rows, columns))
+    for j in range(rows):
+        for i in range(columns):
+            data[j, i] = pixel_frac(
+                shape.code, shape.params, grid, grid.ixmin + i, grid.iymin + j, use_exact,
+                subpixels,
+            )
+    return Fractions(
+        ixmin=grid.ixmin, ixmax=grid.ixmax, iymin=grid.iymin, iymax=grid.iymax, data=data,
+    )
+
+
+NO_OVERLAP: Final = 1  # flag: no weighted pixel of the aperture is on the image
+PARTIAL_OVERLAP: Final = 2  # flag: some weighted pixels are on the image, some off it
+NO_PIXELS: Final = 4  # flag: no weighted pixel is on the image
+MASKED_PIXELS: Final = 8  # flag: `mask` marks a weighted pixel
+NON_FINITE_DATA: Final = 16  # flag: a weighted pixel's data is NaN or infinite
+NON_FINITE_ERROR: Final = 32  # flag: a weighted pixel's error is NaN or infinite
+ALL_MASKED: Final = 256  # flag: every weighted pixel on the image is left out
+
+
+class Sums(Struct):
+    """What the photometry driver measured for each aperture: the weighted sum of the data, the
+    variance of that sum, the area that counted and Photutils' quality flags. The sum, variance
+    and area are NaN for an aperture flagged `NO_OVERLAP`."""
+
+    sums: Array[f64, 1]  # the sum of data times overlap fraction
+    variances: Array[f64, 1]  # the sum of error squared times fraction squared
+    areas: Array[f64, 1]  # the sum of the fractions of the pixels that counted, square pixels
+    flags: Array[int, 1]  # the bits `NO_OVERLAP` to `ALL_MASKED` that apply
+
+
+class _Grid(Struct):
+    """One source's pixel grid: the lower edges of its bounding box relative to the centre, the
+    pixel size, and the box's first pixel, as Photutils' `_source_grid_setup` sets them."""
+
+    gxmin: f64  # the box's left edge, relative to the centre
+    gymin: f64  # the box's bottom edge, relative to the centre
+    dx: f64  # the pixel width, 1 to within rounding
+    dy: f64  # the pixel height
+    pixel_radius: f64  # half the pixel's diagonal
+    norm: f64  # one over the pixel's area
+    ixmin: int  # the box's first column, possibly off the image
+    iymin: int  # the box's first row
+    ixmax: int  # one past the box's last column
+    iymax: int  # one past the box's last row
+
+
+def _grid(cx: f64, cy: f64, shape: Shape) -> _Grid:
+    """The bounding box of `shape` about (`cx`, `cy`): from `floor(c + off - ext + 0.5)` to
+    `ceil(c + off + ext + 0.5)` on each axis, Photutils' `BoundingBox.from_float`."""
+    x_low = float(floor(cx + shape.off_x - shape.ext_x + 0.5))
+    x_high = float(ceil(cx + shape.off_x + shape.ext_x + 0.5))
+    y_low = float(floor(cy + shape.off_y - shape.ext_y + 0.5))
+    y_high = float(ceil(cy + shape.off_y + shape.ext_y + 0.5))
+    gxmin = x_low - 0.5 - cx
+    gymin = y_low - 0.5 - cy
+    dx = (x_high - 0.5 - cx - gxmin) / (x_high - x_low)
+    dy = (y_high - 0.5 - cy - gymin) / (y_high - y_low)
+    return _Grid(
+        gxmin=gxmin, gymin=gymin, dx=dx, dy=dy, pixel_radius=0.5 * sqrt(dx * dx + dy * dy),
+        norm=1.0 / (dx * dy),
+        ixmin=int(x_low), iymin=int(y_low), ixmax=int(x_high), iymax=int(y_high),
+    )
+
+
+def pixel_frac(
+    code: int, p: Array[f64, 1], grid: _Grid, ix: int, iy: int, use_exact: bool, subpixels: int,
+) -> f64:
+    """The fraction of pixel (`ix`, `iy`) of `grid` inside the shape of `code` and parameters
+    `p`."""
+    pxmin = grid.gxmin + float(ix - grid.ixmin) * grid.dx
+    pymin = grid.gymin + float(iy - grid.iymin) * grid.dy
+    dx = grid.dx
+    dy = grid.dy
+    if code == CIRCLE:
+        return circle_pixel_frac(
+            pxmin, pymin, dx, dy, grid.pixel_radius, p[0], use_exact, subpixels,
+        )
+    if code == CIRCULAR_ANNULUS:
+        return circular_annulus_pixel_frac(
+            pxmin, pymin, dx, dy, grid.pixel_radius, p[0], p[1], use_exact, subpixels,
+        )
+    if code == RECTANGLE or code == RECTANGULAR_ANNULUS:
+        return rect_pixel_frac(p, pxmin, pymin, dx, dy, grid.pixel_radius, use_exact, subpixels)
+    if code == POLYGON:
+        return _polygon_frac(p, pxmin, pymin, dx, dy, grid.pixel_radius, use_exact, subpixels)
+    if code == ELLIPSE:
+        return ellipse_pixel_frac(
+            pxmin, pymin, dx, dy, grid.norm, p[0], p[1], p[2], p[3], use_exact, subpixels,
+        )
+    return elliptical_annulus_pixel_frac(
+        pxmin, pymin, dx, dy, grid.norm, p[0], p[1], p[2], p[3], p[4], p[5], use_exact,
+        subpixels,
+    )
+
+
+def aperture_sums(
+    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None,
+    positions: Array[f64, 2], shape: Shape, use_exact: bool, subpixels: int,
+    mask_nonfinite: bool,
+) -> Sums:
+    """The sums inside `shape` centred on each row `(x, y)` of `positions`, as Photutils'
+    `batch_aperture_sums` and `_counts_to_flag_bits`: every pixel of the bounding box on the
+    image with a positive overlap fraction that `mask` does not mark adds `data * fraction` to
+    the sum, `error**2 * fraction**2` to the variance and `fraction` to the area, row by row.
+    With `mask_nonfinite`, a NaN or infinite data pixel is left out too; without, it makes the
+    sum NaN or infinite. An aperture with no weighted pixel on the image but one off it, or whose
+    box misses the image, is flagged `NO_OVERLAP` and measures NaN. Cost: the box's pixels per
+    source, and for a box the image's edge cuts, outside `"exact"`, its pixels off the image."""
+    count = positions.shape[0]
+    rows = data.shape[0]
+    columns = data.shape[1]
+    sums: Array[f64, 1] = Array.zeros(count) + nan
+    variances: Array[f64, 1] = Array.zeros(count) + nan
+    areas: Array[f64, 1] = Array.zeros(count) + nan
+    flags: Array[int, 1] = Array.zeros(count)
+    for k in range(count):
+        grid = _grid(positions[k, 0], positions[k, 1], shape)
+        if grid.ixmin >= columns or grid.ixmax <= 0 or grid.iymin >= rows or grid.iymax <= 0:
+            flags[k] = NO_OVERLAP | NO_PIXELS
+            continue
+        total = 0.0
+        variance = 0.0
+        area = 0.0
+        weighted = 0
+        valid = 0
+        bits = 0
+        for iy in range(max(grid.iymin, 0), min(grid.iymax, rows)):
+            for ix in range(max(grid.ixmin, 0), min(grid.ixmax, columns)):
+                frac = pixel_frac(shape.code, shape.params, grid, ix, iy, use_exact, subpixels)
+                if frac <= 0.0:
+                    continue
+                weighted += 1
+                if _masked(mask, iy, ix):
+                    bits |= MASKED_PIXELS
+                    continue
+                if mask_nonfinite and not isfinite(data[iy, ix]):
+                    bits |= NON_FINITE_DATA
+                    continue
+                valid += 1
+                total += data[iy, ix] * frac
+                area += frac
+                variance += _error_squared(error, iy, ix) * frac * frac
+        if not isfinite(total):
+            bits |= NON_FINITE_DATA
+        if error is not None and not isfinite(variance):
+            bits |= NON_FINITE_ERROR
+        clipped = grid.ixmin < 0 or grid.ixmax > columns or grid.iymin < 0 or grid.iymax > rows
+        outside = False
+        if clipped:
+            outside = use_exact or _weighted_outside(
+                shape, grid, rows, columns, use_exact, subpixels,
+            )
+        if weighted == 0:
+            bits |= NO_PIXELS
+            if outside:
+                bits |= NO_OVERLAP
+        elif outside:
+            bits |= PARTIAL_OVERLAP
+        if weighted > 0 and valid == 0:
+            bits |= ALL_MASKED
+        flags[k] = bits
+        if bits & NO_OVERLAP == 0:
+            sums[k] = total
+            variances[k] = variance
+            areas[k] = area
+    return Sums(sums=sums, variances=variances, areas=areas, flags=flags)
+
+
+def _weighted_outside(
+    shape: Shape, grid: _Grid, rows: int, columns: int, use_exact: bool, subpixels: int,
+) -> bool:
+    """Whether a pixel of the bounding box off the image has a positive fraction, Photutils'
+    `_resolve_outside_weights` for a method other than `"exact"`, whose tight box makes every
+    box the edge cuts hold weight off the image."""
+    for iy in range(grid.iymin, grid.iymax):
+        for ix in range(grid.ixmin, grid.ixmax):
+            off = iy < 0 or iy >= rows or ix < 0 or ix >= columns
+            if off:
+                if pixel_frac(shape.code, shape.params, grid, ix, iy, use_exact, subpixels) > 0.0:
+                    return True
+    return False
+
+
+def _masked(mask: Array[bool, 2] | None, row: int, column: int) -> bool:
+    """Whether `mask` marks the pixel; never without a mask."""
+    if mask is None:
+        return False
+    return mask[row, column]
+
+
+def _error_squared(error: Array[f64, 2] | None, row: int, column: int) -> f64:
+    """The square of the pixel's error, 0 without an error array."""
+    if error is None:
+        return 0.0
+    value = error[row, column]
+    return value * value

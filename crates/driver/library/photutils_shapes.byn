@@ -1,0 +1,313 @@
+"""Photutils-Baryon's round aperture shapes (roadmap 4.7.4): circular and elliptical apertures
+and annuli, as Photutils 3.1.1's classes of the same names, with Photutils' checks of their
+sizes and positions, and the checks `photutils_boxes` shares.
+
+Internal to the standard library: `photutils.aperture` re-exports every class. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from byplot import Axes
+from math import isfinite, pi
+
+from photutils_masks import ApertureMask, BoundingBox, aperture_masks, bounding_boxes
+from photutils_photometry import Shape, circle_shape, ellipse_shape
+from photutils_plot import plot_shapes
+
+
+class CircularAperture(Struct):
+    """Circles of one radius, in pixels, about one or more positions. Pixel `(x, y)` is
+    `data[y, x]`, and pixel centres sit on whole numbers, as in Photutils."""
+
+    positions: Array[f64, 2]  # one row `(x, y)` per circle
+    r: f64  # the radius, pixels
+
+    def __init__(self, positions: Array[f64, 2], r: f64) -> Raises[None, ValueError]:
+        """Circles of radius `r` about each row `(x, y)` of `positions`. Raises `ValueError`
+        for a radius that is not positive, a position that is not finite, or `positions` that
+        is not `N` by 2, with Photutils' messages."""
+        self.positions = checked_positions(positions)
+        self.r = positive_size(r, "r")
+
+    def __init__(self, positions: tuple[f64, f64], r: f64) -> Raises[None, ValueError]:
+        """A circle of radius `r` about the one position `(x, y)`."""
+        self.positions = checked_positions(one_position(positions))
+        self.r = positive_size(r, "r")
+
+    @property
+    def area(self) -> f64:
+        """The circle's exact area, `pi * r**2`, in square pixels."""
+        return pi * self.r * self.r
+
+    @property
+    def bbox(self) -> list[BoundingBox]:
+        """The bounding box of each aperture, in the order of the positions."""
+        return bounding_boxes(self.positions, self._shape())
+
+    def to_mask(
+        self, method: str = "exact", subpixels: int = 5,
+    ) -> Raises[list[ApertureMask], ValueError]:
+        """Each aperture's `ApertureMask`, its weight for each pixel of its bounding box, found
+        by `method` as `aperture_photometry` finds them. Raises `ValueError` for an unknown
+        method or `subpixels` below 1 with `"subpixel"`."""
+        return aperture_masks(self.positions, self._shape(), method, subpixels)
+
+    def plot(
+        self, ax: InOut[Axes], origin: tuple[f64, f64] = (0.0, 0.0), color: str = "",
+        lw: f64 = 1.0, fill: bool = False,
+    ) -> None:
+        """Draws each aperture's outline on `ax`, shifted by `-origin`, as Photutils' `plot`:
+        unfilled, black and 1 point wide unless `color`, `lw` and `fill` say otherwise."""
+        plot_shapes(ax, self.positions, self._shape(), origin, color, lw, fill)
+
+    def _shape(self) -> Shape:
+        """The shape the photometry driver measures."""
+        return circle_shape(0.0, self.r)
+
+
+class CircularAnnulus(Struct):
+    """Rings between two radii, in pixels, about one or more positions, as Photutils'
+    `CircularAnnulus`: the usual aperture for a source's local background."""
+
+    positions: Array[f64, 2]  # one row `(x, y)` per ring
+    r_in: f64  # the inner radius, pixels
+    r_out: f64  # the outer radius, pixels
+
+    def __init__(
+        self, positions: Array[f64, 2], r_in: f64, r_out: f64,
+    ) -> Raises[None, ValueError]:
+        """Rings from `r_in` to `r_out` about each row `(x, y)` of `positions`. Raises
+        `ValueError` for a radius that is not positive, `r_out` not above `r_in`, or positions
+        as `CircularAperture` does, with Photutils' messages."""
+        self.positions = checked_positions(positions)
+        self.r_in = positive_size(r_in, "r_in")
+        self.r_out = outer_radius(r_in, r_out)
+
+    def __init__(
+        self, positions: tuple[f64, f64], r_in: f64, r_out: f64,
+    ) -> Raises[None, ValueError]:
+        """A ring from `r_in` to `r_out` about the one position `(x, y)`."""
+        self.positions = checked_positions(one_position(positions))
+        self.r_in = positive_size(r_in, "r_in")
+        self.r_out = outer_radius(r_in, r_out)
+
+    @property
+    def area(self) -> f64:
+        """The ring's exact area, `pi * (r_out**2 - r_in**2)`, in square pixels."""
+        return pi * (self.r_out * self.r_out - self.r_in * self.r_in)
+
+    @property
+    def bbox(self) -> list[BoundingBox]:
+        """The bounding box of each aperture, in the order of the positions."""
+        return bounding_boxes(self.positions, self._shape())
+
+    def to_mask(
+        self, method: str = "exact", subpixels: int = 5,
+    ) -> Raises[list[ApertureMask], ValueError]:
+        """Each aperture's `ApertureMask`, its weight for each pixel of its bounding box, found
+        by `method` as `aperture_photometry` finds them. Raises `ValueError` for an unknown
+        method or `subpixels` below 1 with `"subpixel"`."""
+        return aperture_masks(self.positions, self._shape(), method, subpixels)
+
+    def plot(
+        self, ax: InOut[Axes], origin: tuple[f64, f64] = (0.0, 0.0), color: str = "",
+        lw: f64 = 1.0, fill: bool = False,
+    ) -> None:
+        """Draws each aperture's outline on `ax`, shifted by `-origin`, as Photutils' `plot`:
+        unfilled, black and 1 point wide unless `color`, `lw` and `fill` say otherwise."""
+        plot_shapes(ax, self.positions, self._shape(), origin, color, lw, fill)
+
+    def _shape(self) -> Shape:
+        """The shape the photometry driver measures."""
+        return circle_shape(self.r_in, self.r_out)
+
+
+class EllipticalAperture(Struct):
+    """Ellipses of one size and angle about one or more positions, as Photutils'
+    `EllipticalAperture`."""
+
+    positions: Array[f64, 2]  # one row `(x, y)` per ellipse
+    a: f64  # the semi-major axis, pixels, along x before turning
+    b: f64  # the semi-minor axis, pixels
+    theta: f64  # the counterclockwise turn from the x axis, radians
+
+    def __init__(
+        self, positions: Array[f64, 2], a: f64, b: f64, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """Ellipses of semi-axes `a` and `b` turned `theta` radians about each row `(x, y)` of
+        `positions`. Raises `ValueError` for an axis that is not positive or positions as
+        `CircularAperture` does, with Photutils' messages."""
+        self.positions = checked_positions(positions)
+        self.a = positive_size(a, "a")
+        self.b = positive_size(b, "b")
+        self.theta = theta
+
+    def __init__(
+        self, positions: tuple[f64, f64], a: f64, b: f64, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """One ellipse about the position `(x, y)`."""
+        self.positions = checked_positions(one_position(positions))
+        self.a = positive_size(a, "a")
+        self.b = positive_size(b, "b")
+        self.theta = theta
+
+    @property
+    def area(self) -> f64:
+        """The ellipse's exact area, `pi * a * b`, in square pixels."""
+        return pi * self.a * self.b
+
+    @property
+    def bbox(self) -> list[BoundingBox]:
+        """The bounding box of each aperture, in the order of the positions."""
+        return bounding_boxes(self.positions, self._shape())
+
+    def to_mask(
+        self, method: str = "exact", subpixels: int = 5,
+    ) -> Raises[list[ApertureMask], ValueError]:
+        """Each aperture's `ApertureMask`, its weight for each pixel of its bounding box, found
+        by `method` as `aperture_photometry` finds them. Raises `ValueError` for an unknown
+        method or `subpixels` below 1 with `"subpixel"`."""
+        return aperture_masks(self.positions, self._shape(), method, subpixels)
+
+    def plot(
+        self, ax: InOut[Axes], origin: tuple[f64, f64] = (0.0, 0.0), color: str = "",
+        lw: f64 = 1.0, fill: bool = False,
+    ) -> None:
+        """Draws each aperture's outline on `ax`, shifted by `-origin`, as Photutils' `plot`:
+        unfilled, black and 1 point wide unless `color`, `lw` and `fill` say otherwise."""
+        plot_shapes(ax, self.positions, self._shape(), origin, color, lw, fill)
+
+    def _shape(self) -> Shape:
+        """The shape the photometry driver measures."""
+        return ellipse_shape(0.0, 0.0, self.a, self.b, self.theta)
+
+
+class EllipticalAnnulus(Struct):
+    """Rings between two ellipses of one angle about one or more positions, as Photutils'
+    `EllipticalAnnulus`."""
+
+    positions: Array[f64, 2]  # one row `(x, y)` per ring
+    a_in: f64  # the inner semi-major axis, pixels
+    a_out: f64  # the outer semi-major axis, pixels
+    b_in: f64  # the inner semi-minor axis, pixels
+    b_out: f64  # the outer semi-minor axis, pixels
+    theta: f64  # the counterclockwise turn from the x axis, radians
+
+    def __init__(
+        self, positions: Array[f64, 2], a_in: f64, a_out: f64, b_out: f64,
+        b_in: f64 | None = None, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """Rings from the ellipse `a_in` by `b_in` to the ellipse `a_out` by `b_out`, turned
+        `theta` radians, about each row `(x, y)` of `positions`. Without `b_in`, the inner
+        ellipse has the outer's shape, `b_in = b_out * a_in / a_out`. Raises `ValueError` for
+        an axis that is not positive, an outer axis not above its inner one, or positions as
+        `CircularAperture` does, with Photutils' messages."""
+        self.positions = checked_positions(positions)
+        self.a_in = positive_size(a_in, "a_in")
+        self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
+        self.b_out = positive_size(b_out, "b_out")
+        self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
+        self.theta = theta
+
+    def __init__(
+        self, positions: tuple[f64, f64], a_in: f64, a_out: f64, b_out: f64,
+        b_in: f64 | None = None, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """One ring about the position `(x, y)`."""
+        self.positions = checked_positions(one_position(positions))
+        self.a_in = positive_size(a_in, "a_in")
+        self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
+        self.b_out = positive_size(b_out, "b_out")
+        self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
+        self.theta = theta
+
+    @property
+    def area(self) -> f64:
+        """The ring's exact area, `pi * (a_out * b_out - a_in * b_in)`, in square pixels."""
+        return pi * (self.a_out * self.b_out - self.a_in * self.b_in)
+
+    @property
+    def bbox(self) -> list[BoundingBox]:
+        """The bounding box of each aperture, in the order of the positions."""
+        return bounding_boxes(self.positions, self._shape())
+
+    def to_mask(
+        self, method: str = "exact", subpixels: int = 5,
+    ) -> Raises[list[ApertureMask], ValueError]:
+        """Each aperture's `ApertureMask`, its weight for each pixel of its bounding box, found
+        by `method` as `aperture_photometry` finds them. Raises `ValueError` for an unknown
+        method or `subpixels` below 1 with `"subpixel"`."""
+        return aperture_masks(self.positions, self._shape(), method, subpixels)
+
+    def plot(
+        self, ax: InOut[Axes], origin: tuple[f64, f64] = (0.0, 0.0), color: str = "",
+        lw: f64 = 1.0, fill: bool = False,
+    ) -> None:
+        """Draws each aperture's outline on `ax`, shifted by `-origin`, as Photutils' `plot`:
+        unfilled, black and 1 point wide unless `color`, `lw` and `fill` say otherwise."""
+        plot_shapes(ax, self.positions, self._shape(), origin, color, lw, fill)
+
+    def _shape(self) -> Shape:
+        """The shape the photometry driver measures."""
+        return ellipse_shape(self.a_in, self.b_in, self.a_out, self.b_out, self.theta)
+
+
+def checked_positions(positions: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+    """`positions`, or `ValueError` when it is not `N` by 2 or holds a position that is not
+    finite."""
+    if positions.shape[1] != 2:
+        raise ValueError(
+            "'positions' must be a (x, y) pixel position or a list or array of (x, y) pixel "
+            + "positions, e.g., [(x1, y1), (x2, y2), (x3, y3)]"
+        )
+    for k in range(positions.shape[0]):
+        if not isfinite(positions[k, 0]) or not isfinite(positions[k, 1]):
+            raise ValueError(
+                "'positions' must not contain any nonfinite (e.g., NaN or inf) positions"
+            )
+    return positions.copy()
+
+
+def one_position(position: tuple[f64, f64]) -> Array[f64, 2]:
+    """The one position `(x, y)` as a 1 by 2 array."""
+    x, y = position
+    one: Array[f64, 2] = Array.zeros((1, 2))
+    one[0, 0] = x
+    one[0, 1] = y
+    return one
+
+
+def positive_size(r: f64, name: str) -> Raises[f64, ValueError]:
+    """`r`, or `ValueError` naming it `name` when it is not above zero; NaN is not."""
+    if not r > 0.0:
+        raise ValueError(f"'{name}' must be a positive scalar")
+    return r
+
+
+def outer_radius(r_in: f64, r_out: f64) -> Raises[f64, ValueError]:
+    """`r_out`, or `ValueError` when it is not positive or not above `r_in`."""
+    return outer_size(r_in, r_out, "r_in", "r_out")
+
+
+def outer_size(
+    inner: f64, outer: f64, inner_name: str, outer_name: str,
+) -> Raises[f64, ValueError]:
+    """`outer`, or `ValueError` when it is not positive or not above `inner`, naming them."""
+    positive_size(outer, outer_name)
+    if not outer > inner:
+        raise ValueError(f"'{outer_name}' must be greater than '{inner_name}'")
+    return outer
+
+
+def inner_size(
+    scaled: f64, given: f64 | None, outer: f64, inner_name: str, outer_name: str,
+) -> Raises[f64, ValueError]:
+    """`given`, or `scaled`, the outer shape scaled to the inner size, when it is `None`;
+    `ValueError` naming them when it is not positive or not below `outer`."""
+    value = scaled
+    if given is not None:
+        value = given
+    positive_size(value, inner_name)
+    if not outer > value:
+        raise ValueError(f"'{outer_name}' must be greater than '{inner_name}'")
+    return value

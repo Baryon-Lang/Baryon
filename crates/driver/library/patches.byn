@@ -1,0 +1,146 @@
+"""Patches for `byplot`: the circles, ellipses, rectangles and polygons of matplotlib's
+`matplotlib.patches`, which `Axes.add_patch` draws in data coordinates (roadmap 4.7.4).
+
+Internal to the standard library: `byplot` re-exports `Patch`, `Circle`, `Ellipse`,
+`Rectangle` and `Polygon`, as `matplotlib.pyplot` re-exports matplotlib's patches.
+
+A patch is its outline, one or more closed loops of points, with the face and edge colors
+matplotlib's `Patch` takes. matplotlib draws a circle or an ellipse with Bézier curves; a
+`Patch` follows it through `SEGMENTS` straight sides, which no reader can tell apart at a
+figure's size. As matplotlib's, a filled patch is blue, `"C0"`, with no edge, and a patch with
+`fill=False` has a black edge, 1 point wide.
+"""
+
+from artist import Artist, Kind
+from colors import to_hex
+from math import cos, pi, sin
+
+SEGMENTS: Final = 128  # the sides of the polygon a circle or an ellipse is drawn as
+
+
+class Patch(Struct):
+    """A shape drawn on an axes in data coordinates, as matplotlib's `Patch`: its outline and
+    how it is painted. Make one with `Circle`, `Ellipse`, `Rectangle` or `Polygon`, and draw
+    it with `Axes.add_patch`."""
+
+    x: Array[f64, 1]  # the outline's x, each loop closed, NaN between loops
+    y: Array[f64, 1]  # the outline's y
+    facecolor: str  # the fill's SVG color, `#rrggbb`; "" for no fill
+    edgecolor: str  # the edge's SVG color; "" for no edge
+    linewidth: f64  # the edge's width in points
+    alpha: f64  # the fill's opacity, from 0 to 1; the edge is opaque
+
+
+def Circle(
+    xy: tuple[f64, f64], radius: f64 = 5.0, fill: bool = True, color: str = "",
+    edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0, alpha: f64 = 1.0,
+) -> Patch:
+    """The circle of `radius` about `xy`, as matplotlib's `Circle`. `color` sets both the face
+    and the edge color, which `facecolor` and `edgecolor` override; with `fill=False` only the
+    edge is drawn. Panics on a color that is not a color, as `to_hex` does."""
+    return Ellipse(
+        xy, 2.0 * radius, 2.0 * radius, 0.0, fill, color, edgecolor, facecolor, linewidth, alpha,
+    )
+
+
+def Ellipse(
+    xy: tuple[f64, f64], width: f64, height: f64, angle: f64 = 0.0, fill: bool = True,
+    color: str = "", edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0,
+    alpha: f64 = 1.0,
+) -> Patch:
+    """The ellipse about `xy`, `width` across along x and `height` along y before it is turned
+    `angle` degrees counterclockwise, as matplotlib's `Ellipse`; painted as `Circle` says."""
+    x0, y0 = xy
+    turn = angle * pi / 180.0
+    xs: list[f64] = []
+    ys: list[f64] = []
+    for k in range(SEGMENTS + 1):
+        along = 2.0 * pi * float(k % SEGMENTS) / float(SEGMENTS)
+        across = 0.5 * width * cos(along)
+        up = 0.5 * height * sin(along)
+        xs.append(x0 + across * cos(turn) - up * sin(turn))
+        ys.append(y0 + across * sin(turn) + up * cos(turn))
+    return outline_patch(Array(xs), Array(ys), fill, color, edgecolor, facecolor, linewidth, alpha)
+
+
+def Rectangle(
+    xy: tuple[f64, f64], width: f64, height: f64, angle: f64 = 0.0, fill: bool = True,
+    color: str = "", edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0,
+    alpha: f64 = 1.0,
+) -> Patch:
+    """The rectangle whose corner before turning is `xy`, `width` along x and `height` along y,
+    turned `angle` degrees counterclockwise about `xy`, as matplotlib's `Rectangle`; painted
+    as `Circle` says."""
+    x0, y0 = xy
+    turn = angle * pi / 180.0
+    corner_x = [0.0, width, width, 0.0, 0.0]
+    corner_y = [0.0, 0.0, height, height, 0.0]
+    xs: list[f64] = []
+    ys: list[f64] = []
+    for k in range(5):
+        xs.append(x0 + corner_x[k] * cos(turn) - corner_y[k] * sin(turn))
+        ys.append(y0 + corner_x[k] * sin(turn) + corner_y[k] * cos(turn))
+    return outline_patch(Array(xs), Array(ys), fill, color, edgecolor, facecolor, linewidth, alpha)
+
+
+def Polygon(
+    xy: Array[f64, 2], closed: bool = True, fill: bool = True, color: str = "",
+    edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0, alpha: f64 = 1.0,
+) -> Patch:
+    """The polygon through the rows `(x, y)` of `xy`, back to the first when `closed`, as
+    matplotlib's `Polygon`; painted as `Circle` says."""
+    xs: list[f64] = []
+    ys: list[f64] = []
+    for k in range(xy.shape[0]):
+        xs.append(xy[k, 0])
+        ys.append(xy[k, 1])
+    if closed and xy.shape[0] > 0:
+        xs.append(xy[0, 0])
+        ys.append(xy[0, 1])
+    return outline_patch(Array(xs), Array(ys), fill, color, edgecolor, facecolor, linewidth, alpha)
+
+
+def outline_patch(
+    x: Array[f64, 1], y: Array[f64, 1], fill: bool, color: str, edgecolor: str, facecolor: str,
+    linewidth: f64, alpha: f64,
+) -> Patch:
+    """The patch whose outline is the points `(x[i], y[i])`, NaN between loops, painted with
+    matplotlib's defaults: the face `facecolor`, else `color`, else `"C0"`, when `fill`; the
+    edge `edgecolor`, else `color`, else black without `fill` and none with it, as matplotlib's
+    `patch.force_edgecolor` off leaves it. A loop drawn the other way round from the one around
+    it is a hole, by the nonzero rule."""
+    face = ""
+    if fill:
+        face = to_hex(_first(facecolor, color, "C0"))
+    edge = ""
+    if edgecolor != "" or color != "":
+        edge = to_hex(_first(edgecolor, color, ""))
+    elif not fill:
+        edge = to_hex("k")
+    return Patch(
+        x=x.copy(), y=y.copy(), facecolor=face, edgecolor=edge, linewidth=linewidth, alpha=alpha,
+    )
+
+
+def add_patch_artists(drawn: InOut[list[Artist]], patch: Patch) -> None:
+    """Appends to `drawn` the artists `Axes.add_patch` draws for `patch`: its fill, then its
+    edge."""
+    if patch.facecolor != "":
+        drawn.append(Artist(
+            Kind.FILL, patch.x.copy(), patch.y.copy(), Array.zeros(0), patch.facecolor.copy(),
+            0.0, [], "", 0.0, "", patch.alpha,
+        ))
+    if patch.edgecolor != "" and patch.linewidth > 0.0:
+        drawn.append(Artist(
+            Kind.PATCH, patch.x.copy(), patch.y.copy(), Array.zeros(0), patch.edgecolor.copy(),
+            patch.linewidth, [], "", 0.0, "", patch.alpha,
+        ))
+
+
+def _first(chosen: str, shared: str, default: str) -> str:
+    """`chosen`, else `shared`, else `default`: the first that is not empty."""
+    if chosen != "":
+        return chosen.copy()
+    if shared != "":
+        return shared.copy()
+    return default.copy()

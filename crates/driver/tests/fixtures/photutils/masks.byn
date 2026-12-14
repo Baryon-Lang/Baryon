@@ -1,0 +1,81 @@
+"""`to_mask` of every aperture shape against the bounding boxes and weights Photutils 3.1.1
+recorded in `masks.txt`. Each weight must equal Photutils' to within the relative bound in
+`tolerance.txt`: 0, the last bit, where the C library is glibc, as Photutils' was. Prints
+`done`, or each box or weight that differs."""
+
+from photutils.aperture import (
+    ApertureMask, CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture,
+    PolygonAperture, RectangularAnnulus, RectangularAperture,
+)
+
+
+def _mask(arguments: list[str]) -> Raises[ApertureMask, ValueError]:
+    """The mask one arguments line asks for: `kind sizes... method subpixels x y`."""
+    count = len(arguments)
+    position = (float(arguments[count - 2]), float(arguments[count - 1]))
+    method = arguments[count - 4].copy()
+    subpixels = int(arguments[count - 3])
+    size: list[f64] = []
+    for k in range(1, count - 4):
+        size.append(float(arguments[k]))
+    kind = arguments[0].copy()
+    if kind == "aperture":
+        return CircularAperture(position, size[0]).to_mask(method, subpixels).pop()
+    if kind == "annulus":
+        return CircularAnnulus(position, size[0], size[1]).to_mask(method, subpixels).pop()
+    if kind == "ellipse":
+        ellipse = EllipticalAperture(position, size[0], size[1], theta=size[2])
+        return ellipse.to_mask(method, subpixels).pop()
+    if kind == "elliptical_annulus":
+        oval = EllipticalAnnulus(position, size[0], size[1], size[2], b_in=size[3], theta=size[4])
+        return oval.to_mask(method, subpixels).pop()
+    if kind == "rectangle":
+        box = RectangularAperture(position, size[0], size[1], theta=size[2])
+        return box.to_mask(method, subpixels).pop()
+    if kind == "polygon":
+        corners: Array[f64, 2] = Array.zeros((int(size[0]), 2))
+        for k in range(int(size[0])):
+            corners[k, 0] = size[1 + 2 * k]
+            corners[k, 1] = size[2 + 2 * k]
+        return PolygonAperture(position, corners).to_mask(method, subpixels).pop()
+    frame = RectangularAnnulus(position, size[0], size[1], size[2], h_in=size[3], theta=size[4])
+    return frame.to_mask(method, subpixels).pop()
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bound = 0.0
+    with open("tolerance.txt") as lines:
+        for line in lines:
+            bound = float(line.strip())
+    wrong = 0
+    cases = 0
+    arguments: list[str] = []
+    with open("masks.txt") as lines:
+        for line in lines:
+            fields = line.strip().split(" ")
+            if len(arguments) == 0:
+                arguments = fields
+                continue
+            mask = _mask(arguments)
+            bounds = [mask.bbox.ixmin, mask.bbox.ixmax, mask.bbox.iymin, mask.bbox.iymax]
+            for k in range(4):
+                if bounds[k] != int(fields[k]):
+                    print(f"case {cases} bound {k}: {bounds[k]}, want {fields[k]}")
+                    wrong += 1
+            columns = mask.data.shape[1]
+            if len(fields) != 4 + mask.data.shape[0] * columns:
+                print(f"case {cases}: {len(fields) - 4} weights recorded")
+                wrong += 1
+            else:
+                for k in range(len(fields) - 4):
+                    got = mask.data[k // columns, k % columns]
+                    want = float(fields[4 + k])
+                    if abs(got - want) > bound * max(abs(want), 1.0):
+                        print(f"case {cases} weight {k}: {got}, want {want}")
+                        wrong += 1
+            cases += 1
+            arguments = []
+    if cases == 84 and wrong == 0:
+        print("done")
+    else:
+        print(f"{cases} cases, {wrong} wrong")

@@ -1,0 +1,34 @@
+"""`plot` of every aperture shape and of a bounding box on one axes, written to
+`apertures.svg`: unfilled outlines in black and in colors, a filled ring and frame with their
+holes, and a shift by `origin`."""
+
+import byplot as plt
+
+from photutils.aperture import (
+    CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture, PolygonAperture,
+    RectangularAnnulus, RectangularAperture,
+)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    positions: Array[f64, 2] = Array.zeros((2, 2))
+    positions[1, 0] = 10.0
+    CircularAperture(positions, 3.0).plot(ax)
+    CircularAnnulus((20.0, 0.0), 2.0, 4.0).plot(ax, color="r", lw=2.0, fill=True)
+    EllipticalAperture((0.0, 10.0), 4.0, 2.0, theta=0.5).plot(ax, color="C1")
+    EllipticalAnnulus((10.0, 10.0), 2.0, 4.0, 2.5, theta=-0.5).plot(ax, color="C2")
+    RectangularAperture((20.0, 10.0), 6.0, 3.0, theta=0.3).plot(ax, color="C3")
+    RectangularAnnulus((0.0, 20.0), 3.0, 6.0, 4.0, theta=0.2).plot(ax, color="C4", fill=True)
+    corners: Array[f64, 2] = Array.zeros((5, 2))
+    corners[0, 0] = -3.0
+    corners[1, 0] = 3.0
+    corners[2, 0] = 3.0
+    corners[2, 1] = 3.0
+    corners[3, 1] = 0.5
+    corners[4, 0] = -3.0
+    corners[4, 1] = 3.0
+    PolygonAperture((11.0, 21.0), corners).plot(ax, origin=(1.0, 1.0), color="m")
+    boxes = CircularAperture((10.0, 0.0), 3.0).bbox
+    boxes.pop().plot(ax, color="C5")
+    ax.savefig("apertures.svg")

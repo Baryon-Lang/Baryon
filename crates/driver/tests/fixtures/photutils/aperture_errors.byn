@@ -1,0 +1,140 @@
+"""The apertures, annuli and polygons, `aperture_photometry`, `AperturePhotometry` and
+`decode_aperture_flags` given bad input: prints each `ValueError`'s message, which must be
+Photutils'."""
+
+from math import nan
+
+from photutils.aperture import (
+    AperturePhotometry, CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture,
+    PolygonAperture, RectangularAnnulus, RectangularAperture, aperture_photometry,
+    decode_aperture_flags,
+)
+
+
+def _aperture(positions: Array[f64, 2], r: f64):
+    """Prints the message of the aperture's `ValueError`, if it raises one."""
+    try:
+        CircularAperture(positions, r)
+    except ValueError as problem:
+        print(problem.message)
+
+
+def _annulus(r_in: f64, r_out: f64):
+    """Prints the message of the ring's `ValueError`, if it raises one."""
+    try:
+        CircularAnnulus((1.0, 1.0), r_in, r_out)
+    except ValueError as problem:
+        print(problem.message)
+
+
+def _ellipse(a: f64, b: f64):
+    """Prints the message of the ellipse's `ValueError`, if it raises one."""
+    try:
+        EllipticalAperture((1.0, 1.0), a, b)
+    except ValueError as problem:
+        print(problem.message)
+
+
+def _oval(a_in: f64, a_out: f64, b_out: f64, b_in: f64 | None):
+    """Prints the message of the elliptical ring's `ValueError`, if it raises one."""
+    try:
+        EllipticalAnnulus((1.0, 1.0), a_in, a_out, b_out, b_in=b_in)
+    except ValueError as problem:
+        print(problem.message)
+
+
+def _box(w: f64, h: f64):
+    """Prints the message of the rectangle's `ValueError`, if it raises one."""
+    try:
+        RectangularAperture((1.0, 1.0), w, h)
+    except ValueError as problem:
+        print(problem.message)
+
+
+def _frame(w_in: f64, w_out: f64, h_out: f64, h_in: f64 | None):
+    """Prints the message of the rectangular frame's `ValueError`, if it raises one."""
+    try:
+        RectangularAnnulus((1.0, 1.0), w_in, w_out, h_out, h_in=h_in)
+    except ValueError as problem:
+        print(problem.message)
+
+
+def _polygon(corners: list[f64], columns: int):
+    """Prints the message of the `ValueError` of the polygon whose corners are `corners`, row
+    by row, `columns` to a row, if it raises one."""
+    offsets: Array[f64, 2] = Array.zeros((len(corners) // columns, columns))
+    for k in range(len(corners)):
+        offsets[k // columns, k % columns] = corners[k]
+    try:
+        PolygonAperture((1.0, 1.0), offsets)
+    except ValueError as problem:
+        print(problem.message)
+
+
+def _photometry(
+    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None, method: str,
+    subpixels: int,
+) -> Raises[None, ValueError]:
+    """Prints the message of the photometry's `ValueError`, if it raises one."""
+    aperture = CircularAperture((2.0, 2.0), 1.0)
+    try:
+        aperture_photometry(
+            data, aperture, error=error, mask=mask, method=method, subpixels=subpixels,
+        )
+    except ValueError as problem:
+        print(problem.message)
+
+
+def _measured(
+    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None, method: str,
+):
+    """Prints the message of `AperturePhotometry`'s `ValueError`, if it raises one."""
+    try:
+        AperturePhotometry(data, CircularAperture((2.0, 2.0), 1.0), error, mask, method)
+    except ValueError as problem:
+        print(problem.message)
+
+
+def _decoded(flags: int):
+    """Prints the message of `decode_aperture_flags`' `ValueError`, if it raises one."""
+    try:
+        decode_aperture_flags(flags)
+    except ValueError as problem:
+        print(problem.message)
+
+
+def main() -> Raises[None, ValueError]:
+    one: Array[f64, 2] = Array.zeros((1, 2))
+    _aperture(one, 0.0)
+    _aperture(one, nan)
+    one[0, 1] = nan
+    _aperture(one, 1.0)
+    three: Array[f64, 2] = Array.zeros((1, 3))
+    _aperture(three, 1.0)
+    data: Array[f64, 2] = Array.zeros((5, 5))
+    _photometry(data, None, None, "foo", 5)
+    _photometry(data, None, None, "subpixel", 0)
+    short: Array[f64, 2] = Array.zeros((4, 5))
+    _photometry(data, short, None, "exact", 5)
+    _photometry(data, None, short != 0.0, "exact", 5)
+    _annulus(0.0, 2.0)
+    _annulus(2.0, 2.0)
+    _annulus(2.0, -1.0)
+    _ellipse(0.0, 2.0)
+    _ellipse(2.0, -1.0)
+    _oval(3.0, 2.0, 4.0, None)
+    _oval(2.0, 3.0, 4.0, 5.0)
+    _oval(2.0, 3.0, 4.0, 0.0)
+    _box(0.0, 2.0)
+    _frame(3.0, 2.0, 4.0, None)
+    _frame(2.0, 3.0, 4.0, 5.0)
+    _polygon([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 3)
+    _polygon([0.0, 0.0, 1.0, 0.0], 2)
+    _polygon([0.0, 0.0, 1.0, nan, 0.0, 1.0], 2)
+    _polygon([0.0, 0.0, 1.0, 1.0, 2.0, 2.0], 2)
+    _polygon([0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0], 2)
+    _polygon([0.0, 0.0, 2.0, 2.0, 2.0, 0.0, 0.0, 1.0], 2)
+    _measured(data, short, None, "exact")
+    _measured(data, None, short != 0.0, "exact")
+    _measured(data, None, None, "foo")
+    _decoded(-1)
