@@ -10,6 +10,9 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: calling a struct value whose `__call__` has more than one overload, `p(x)`, took
+  the first overload whatever the arguments were; it now picks by the arguments, as
+  `p.__call__(x)` already did (roadmap 1.9.466).
 - Added: `deg` and `rad` on `Angle`, `Longitude` and `Latitude`, AstroPy's short names for
   `degree` and `radian` ([Angles](docs/reference/angles-and-locations.md#angles), roadmap
   4.2.4.1).

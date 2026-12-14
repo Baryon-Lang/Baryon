@@ -273,7 +273,8 @@ impl<'db> Body<'db> {
     /// The call `node` of `function`, a value of the struct type `ty` named `callee`: a call of
     /// its `__call__` method, with the value as `self`, as Python calls an object (decision 0058).
     /// `p(3.0)` is checked and recorded exactly as `p.__call__(3.0)`, so it costs what a method
-    /// call costs. A struct without `__call__` cannot be called.
+    /// call costs, and an overloaded `__call__` is picked by the arguments as the method call
+    /// picks it. A struct without `__call__` cannot be called.
     pub(super) fn called_struct(
         &mut self,
         (node, function): (NodeId, NodeId),
@@ -292,6 +293,20 @@ impl<'db> Body<'db> {
             return self
                 .lowerer
                 .error(node, &message, "not a function", Some(hint));
+        };
+        // A `__call__` defined more than once is picked by its arguments, as `p.__call__(3.0)`
+        // picks it (decision 0086).
+        let overloads = self.operator_methods(ty, "__call__");
+        let (item, signature) = if overloads.len() > 1 {
+            match self.choose_method(node, callee, &overloads, 1, arguments) {
+                Ok(chosen) => chosen,
+                Err(error) => {
+                    self.untyped(arguments);
+                    return error;
+                }
+            }
+        } else {
+            (item, signature)
         };
         let receiver = signature.parameters.first().map(|parameter| Passed {
             node: function,
