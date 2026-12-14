@@ -60,9 +60,9 @@ impl<'db> Body<'db> {
     }
 
     /// The call `node` of `fits.writeto` whose `data` is the frame of type `frame`, its path,
-    /// the frame and `overwrite` already typed and given in that order: nothing, in a `Raises` of `OSError`
-    /// and `ValueError`, after checking that no header is given and every column is of a type
-    /// the writer has, the same as the reader's.
+    /// the frame and `overwrite` already typed and given in that order: nothing, in a `Raises` of
+    /// `OSError` and `ValueError`, after checking that no header is given and every column is of
+    /// a type the writer has, the same as the reader's.
     pub(super) fn fits_write_table(
         &mut self,
         node: NodeId,
