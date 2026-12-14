@@ -125,8 +125,9 @@ operations its bound allows apply to it.
 - **What `copy` does.** Each copy for a type argument copies as that type does: a copy type is
   the value itself, a `str`, a list of copy types or `str`s and an array of copy types are new
   ones, and a struct that defines its own `copy` method calls it. That method has one shape,
-  `def copy(self) -> Name`: `self` borrowed, nothing else, and no `Raises`. A `copy` of another
-  shape is an error at the call that makes `T` the struct.
+  `def copy(self) -> Name`: `self` borrowed, nothing else, no `Raises`, and for a generic struct
+  its own type arguments, `Box[U]` returning `Box[U]`. A `copy` of another shape is an error at
+  the call that makes `T` the struct.
 - **What cannot be copied.** A call that makes `T` a type with no copy, such as a tuple, a
   `T | None` or a struct without its own `copy`, is an error at that call. So is one that makes
   it a `dict`, a frame, a text array, an array with missing values, a `Path` or a list of

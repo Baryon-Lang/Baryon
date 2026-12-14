@@ -10,6 +10,7 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+<<<<<<< HEAD
 - Added: `fits.writeto(filename, frame, overwrite=False)` writes a frame as a FITS binary
   table, every column type a frame reads, missing values included, byte for byte the file
   AstroPy 8.0.3's `Table.write` makes, except for an `i8` column, a missing `bool` and a
@@ -21,6 +22,17 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   designer chose (card 178). A position with a distance still gives parsecs, and `unit_vector`
   gives a direction's components as plain numbers
   ([Sky coordinates](docs/reference/sky-coordinates.md), roadmap 4.2.4.8).
+=======
+- Fixed: a method whose first parameter is not its class, `def deref(this: list[i64])`, could be
+  called through a value, `s.deref()`, and read the struct's bytes as a list. Such a method is a
+  function of the class, called through it, `S.deref(...)`; calling it through a value is now a
+  compile error, and the first parameter of a special method or a property must be the class
+  whatever its name (roadmap 1.9.1036).
+- Fixed: a generic struct's `copy` returning other type arguments, `Box[U]`'s returning
+  `Box[i64]`, was called through a type parameter as if it returned `Box[list[i64]]`, and the
+  copy's integer was freed as a list. It is now the error for a `copy` of another shape (roadmap
+  1.9.1035).
+>>>>>>> 702c2444 (fix(checker): check a method's receiver and a copy's type arguments)
 - Fixed: leaving out a default of a generic class's method that names the class's type
   parameter, `x: i64 = Holder[V]().count()`, stopped in the backend on `V`. It is now the
   listed limit for computed defaults of generic functions, reported at the call (roadmap

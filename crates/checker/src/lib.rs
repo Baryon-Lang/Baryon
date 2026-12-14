@@ -338,7 +338,9 @@ pub fn copy_method<'db>(
         return None;
     };
     match embed::own(db, package, nominal, "copy")? {
-        embed::Own::Method { item, .. } if copy_shaped(db, item, nominal) => {
+        embed::Own::Method {
+            item, parameters, ..
+        } if copy_shaped(db, item, (nominal, &parameters)) => {
             Some((item, nominal.arguments.clone()))
         }
         embed::Own::Method { .. } | embed::Own::Field(_) => None,
@@ -350,25 +352,31 @@ pub fn copy_method<'db>(
 /// struct itself and no error (roadmap 1.9.864). The call borrows its one argument and writes
 /// a value of the struct, so a `copy` that takes `self` as `Owned` or `InOut`, takes more
 /// parameters, or returns another type or `Raises[...]` would be called with the wrong
-/// arguments; such a struct has no copy through a type parameter.
+/// arguments; such a struct has no copy through a type parameter. "The struct itself" means
+/// with its own type arguments: a `copy` of `Box[U]` that returns `Box[i64]` is another type
+/// once `U` is not `i64` (roadmap 1.9.1035, Neon's issue #1432). `parameters` are the `Name`
+/// nodes of the class's type parameters, which `nominal`'s arguments fill.
 pub(crate) fn copy_shaped<'db>(
     db: &'db dyn TypeDb,
     item: Item<'db>,
-    nominal: &Nominal<'db>,
+    (nominal, parameters): (&Nominal<'db>, &[syntax::NodeId]),
 ) -> bool {
     let Declaration::Function(signature) = &db.declaration(item).declaration else {
         return false;
     };
+    let signature = body::relations::substitute_signature(
+        db,
+        signature,
+        nominal.file,
+        parameters,
+        &nominal.arguments,
+    );
     let [only] = signature.parameters.as_slice() else {
         return false;
     };
     only.mode == Mode::Borrow
         && signature.type_parameters.is_empty()
-        && matches!(
-            signature.returns.kind(db),
-            TypeKind::Struct(returned)
-                if returned.file == nominal.file && returned.name == nominal.name
-        )
+        && matches!(signature.returns.kind(db), TypeKind::Struct(returned) if returned == nominal)
 }
 
 /// Every type error and warning in `file`, a file of `package`: the errors of each definition's

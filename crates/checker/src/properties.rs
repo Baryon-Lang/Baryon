@@ -39,6 +39,11 @@ pub(crate) fn is_property(db: &dyn TypeDb, item: Item<'_>) -> bool {
     properties(db, item.file(db)).contains(&item.name(db))
 }
 
+/// Whether the definition `method` is marked `@property`.
+pub(crate) fn is_marked_property(tree: &SyntaxTree, text: &str, method: NodeId) -> bool {
+    marked(tree, text, method).is_some()
+}
+
 /// The `@property` decorator of the definition `method`, if it is a function with one.
 fn marked(tree: &SyntaxTree, text: &str, method: NodeId) -> Option<NodeId> {
     if tree.kind(method) != SyntaxKind::FunctionDefinition {

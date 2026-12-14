@@ -133,6 +133,12 @@ impl<'db> Lowerer<'db> {
             .flat_map(|parameters| self.tree.children(parameters))
             .filter(|&parameter| self.tree.kind(parameter) == SyntaxKind::Parameter)
             .collect();
+        // A special method, `__add__`, or a property is only ever called through a value, so
+        // its first parameter is the receiver whatever it is named (roadmap 1.9.1036).
+        let function_name = self.tree.text(entry.name, self.text);
+        let always_receives = entry.class.is_some()
+            && ((function_name.starts_with("__") && function_name.ends_with("__"))
+                || crate::properties::is_marked_property(self.tree, self.text, statement));
         let mut parameters = Vec::new();
         for (position, node) in nodes.into_iter().enumerate() {
             let Some(name) = self.tree.child(node, Role::Name) else {
@@ -142,7 +148,9 @@ impl<'db> Lowerer<'db> {
             let (ty, mode) = match self.tree.child(node, Role::Annotation) {
                 Some(annotation) => {
                     let (ty, mode) = self.parameter(annotation);
-                    let ty = self.written_receiver(annotation, ty, (position == 0, name == "self"));
+                    let receives = name == "self" || always_receives;
+                    let ty =
+                        self.written_receiver(annotation, ty, (position == 0, receives, &name));
                     (self.kept_callable(annotation, ty, Place::Parameter), mode)
                 }
                 None if position == 0 && entry.class.is_some() => (self.self_type(), Mode::Borrow),
