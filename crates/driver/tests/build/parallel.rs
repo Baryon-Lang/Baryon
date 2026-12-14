@@ -443,3 +443,50 @@ error: the LLVM backend does not compile a `prange` reduction on `complex128` ye
 "
     );
 }
+
+/// Iterations that print to standard output and standard error, and loops with no iterations,
+/// run clean, under Helgrind too when the nightly race check runs this test (roadmap 1.18.5,
+/// issues #1406 and #1407): the race-check runtime used to show every `print` in a `prange`
+/// body to Helgrind as a race inside the standard library, and to destroy the never-used locks
+/// of an empty loop, which Valgrind's DRD reported.
+#[test]
+fn printing_and_empty_loops_run_clean() {
+    let program = "\
+import sys
+
+
+def main():
+    for i in prange(200):
+        try:
+            sys.stdout.write(f\"out {i}\\n\")
+        except OSError:
+            pass
+        print(i, file=sys.stderr)
+    for j in prange(0):
+        print(\"never\", j)
+    for k in prange(-3):
+        print(\"never\", k)
+";
+    let directory = package("prange_print", &[("main.byn", program)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = program_command(&program).output().unwrap();
+    assert!(run.status.success(), "{}", stderr(&run));
+    // One `write` is one line, so standard output holds whole lines in some order. A `print`
+    // writes its value and its line end separately, which other iterations' may split, so
+    // standard error is checked by its digits alone.
+    let mut lines: Vec<String> = String::from_utf8_lossy(&run.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    lines.sort_by_key(|line| line.rsplit(' ').next().and_then(|n| n.parse::<i64>().ok()));
+    let expected: Vec<String> = (0..200).map(|i| format!("out {i}")).collect();
+    assert_eq!(lines, expected);
+    let digits = |text: String| {
+        let mut digits: Vec<char> = text.chars().filter(char::is_ascii_digit).collect();
+        digits.sort_unstable();
+        digits
+    };
+    let printed: String = (0..200).map(|i| i.to_string()).collect();
+    assert_eq!(digits(stderr(&run)), digits(printed));
+}

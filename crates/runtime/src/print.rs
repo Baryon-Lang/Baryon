@@ -33,6 +33,8 @@ pub(crate) fn write(stream: i32, text: &str) {
     if stream == CAPTURE {
         return CAPTURED.with_borrow_mut(|held| held.push_str(text));
     }
+    #[cfg(feature = "race-check")]
+    let _streams = crate::streams::standard_streams();
     // A program whose output is closed has nowhere to report it; it carries on.
     let _ = if stream == STDERR {
         std::io::stderr().lock().write_all(text.as_bytes())
@@ -60,6 +62,8 @@ pub(crate) fn captured() -> String {
 /// before it returns, and a panic before it exits, since the process ends without running
 /// Rust's own clean-up. A failed flush is ignored, as a failed write is.
 pub(crate) fn flush() {
+    #[cfg(feature = "race-check")]
+    let _streams = crate::streams::standard_streams();
     let _ = std::io::stdout().lock().flush();
 }
 

@@ -203,9 +203,10 @@ pub struct Accumulator {
     pub(crate) location: Option<&'static Location>,
     /// Held around each update of `arrivals` in a race-check build. Helgrind does not see the
     /// order an atomic update makes, but it sees a lock's, so this shows it the hand-off of a
-    /// copy from one thread to the next (roadmap 1.18.5).
+    /// copy from one thread to the next (roadmap 1.18.5). Boxed because `finish` takes the
+    /// accumulator by value, and a POSIX lock must not move once used (issue #1397).
     #[cfg(feature = "race-check")]
-    hand_off: crate::parallel::pthread::Mutex<()>,
+    hand_off: Box<crate::parallel::pthread::Mutex<()>>,
 }
 
 #[allow(
@@ -245,7 +246,7 @@ impl Accumulator {
             arrivals: arrivals.into_boxed_slice(),
             location,
             #[cfg(feature = "race-check")]
-            hand_off: crate::parallel::pthread::Mutex::new(()),
+            hand_off: Box::new(crate::parallel::pthread::Mutex::new(())),
         }
     }
 
