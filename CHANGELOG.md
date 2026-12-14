@@ -13,6 +13,7 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 - Added: `fits.writeto(filename, frame, overwrite=False)` writes a frame as a FITS binary
   table, every column type a frame reads, missing values included, byte for byte the file
   AstroPy 8.0.3's `Table.write` makes, except for an `i8` column, a missing `bool` and a
@@ -27,6 +28,11 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 =======
 =======
 =======
+=======
+- Fixed: a `prange` or `simd` loop that called through an element, `fns[1](i)`, while another
+  iteration replaced `fns[i]` compiled and used freed memory. The call now reads the list and
+  its indices, so the race is a compile error (roadmap 1.9.1032).
+>>>>>>> dcd16cff (fix(checker): count a call through an element as a parallel read)
 - Fixed: a trait method whose parameter names `Self`, `other: Self | None`, called through a type
   parameter passed its argument unconverted, which crashed or read past a list's element; one
   taking `self: Owned[Self]` did not build. `Self` is now the receiver's type at the call
