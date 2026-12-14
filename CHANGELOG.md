@@ -14,6 +14,7 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 - Added: `fits.writeto(filename, frame, overwrite=False)` writes a frame as a FITS binary
   table, every column type a frame reads, missing values included, byte for byte the file
   AstroPy 8.0.3's `Table.write` makes, except for an `i8` column, a missing `bool` and a
@@ -29,6 +30,11 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 =======
 =======
 =======
+=======
+- Fixed: `reshape` of a `case` capture of a parameter, `match a: case x: x.reshape(4)`, compiled
+  and, for a reversed view, read past the array's memory. It is now the "not built yet" error a
+  reshape of the parameter gets, which says to copy first (roadmap 1.9.1045).
+>>>>>>> 577fc015 (fix(checker): judge reshape of a case capture by its subject)
 - Fixed: a `prange` or `simd` loop that called through an element, `fns[1](i)`, while another
   iteration replaced `fns[i]` compiled and used freed memory. The call now reads the list and
   its indices, so the race is a compile error (roadmap 1.9.1032).
