@@ -50,6 +50,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "astrobaryon_time_delta",
     "astrobaryon_time_deltas",
     "astrobaryon_time_formats",
+    "astrobaryon_time_many",
     "astrobaryon_time_rules",
     "astrobaryon_time_scales",
     "astrobaryon_time_texts",

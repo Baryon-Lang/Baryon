@@ -24,6 +24,12 @@ Changes merged since 0.4.1. They become the notes of the next release.
   `obstime` for all
   ([Sky coordinates](docs/reference/sky-coordinates.md#many-positions-in-one-skycoord),
   roadmap 4.2.16).
+- Added: a `Time` holds many times, `Time(["2025-01-01 00:00:00", ...])` or
+  `Time(array, format="unix")`, in every format one time reads: every format and scale, and
+  `to_scale`, give arrays, each element with one time's bits, texts with no format named are
+  guessed over the whole array as AstroPy guesses, and `t.at(i)` gives one time
+  ([Times](docs/reference/astrobaryon-time.md#many-times-at-once), roadmaps 4.2.2.2 and
+  4.2.2.3).
 - `astrobaryon.time`'s `Time` reads and writes AstroPy's other formats: `unix`, `unix_tai`,
   `gps`, `cxcsec`, `decimalyear`, `jyear`, `byear`, `jyear_str`, `byear_str`, `yday`, `fits`
   and `datetime` as text, as `Time(value, format=...)` and as properties such as `t.unix` and

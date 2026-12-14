@@ -1,0 +1,90 @@
+"""Checks `Time[Array[f64, 1]]` against one-time `Time`s: 600 UTC times from 1990 to 2024, read
+from ISO text and from Julian dates, written back as JD, MJD, ISO and ISOT, and moved into every
+scale, UT1 from the default table and through `to_scale`. Each array element must hold the bits
+the one-time `Time` gives, and a bad text or a `val2` of another length must raise AstroPy
+8.0.3's message. Prints `done`, or how many values differ."""
+
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from math import isnan
+
+
+def same(a: f64, b: f64) -> bool:
+    """Whether `a` and `b` are the same value, NaN counting as equal to NaN."""
+    return a == b or (isnan(a) and isnan(b))
+
+
+def differences(many: Time[Array[f64, 1]], i: int, one: Time[f64]) -> int:
+    """How many of element `i`'s parts and texts differ from `one`'s."""
+    wrong = 0
+    if not same(many.jd1[i], one.jd1) or not same(many.jd2[i], one.jd2):
+        wrong += 1
+    if many.scale != one.scale or many.format != one.format:
+        wrong += 1
+    return wrong
+
+
+def main() -> Raises[None, ValueError | IERSRangeError]:
+    """Builds the times both ways and counts the differences."""
+    table = IERS_A.open()
+    n = 600
+    texts: list[str] = []
+    dates = Array.zeros(n)
+    for i in range(n):
+        dates[i] = 2447892.5 + (i * 20.6180339887498949) % 12400.0
+    seed = Time(dates, format="jd")
+    for i in range(n):
+        texts.append(seed.at(i).iso)
+    many = Time(texts, precision=6)
+    wrong = 0
+    scales = ["tai", "tcb", "tcg", "tdb", "tt", "ut1", "utc"]
+    for name in scales:
+        moved = many.to_scale(name, table)
+        for i in range(n):
+            one = Time(texts[i], precision=6).to_scale(name, table)
+            wrong += differences(moved, i, one)
+    tt = many.tt
+    tdb = many.tdb
+    ut1 = many.ut1
+    jds = many.jd
+    mjds = many.mjd
+    isos = many.iso
+    isots = tt.isot
+    for i in range(n):
+        one = Time(texts[i], precision=6)
+        wrong += differences(many, i, one)
+        wrong += differences(tt, i, one.tt)
+        wrong += differences(tdb, i, one.tdb)
+        wrong += differences(ut1, i, one.to_scale("ut1", table))
+        if not same(jds[i], one.jd) or not same(mjds[i], one.mjd):
+            wrong += 1
+        if isos[i] != one.iso or isots[i] != one.tt.isot:
+            wrong += 1
+        if many.at(i).iso != one.iso or many.at(i - n).iso != one.iso:
+            wrong += 1
+        if not same(seed.jd[i], Time(dates[i], format="jd").jd):
+            wrong += 1
+    messages: list[str] = []
+    try:
+        bad = Time(["2025-01-01 00:00:00", "2025-13-01 00:00:00"])
+        messages.append(bad.iso[0].copy())
+    except ValueError as error:
+        messages.append(error.message)
+    try:
+        bad = Time(Array([1.0, 2.0, 3.0]), Array([1.0, 2.0]), format="jd")
+        messages.append(bad.iso[0].copy())
+    except ValueError as error:
+        messages.append(error.message)
+    expected = [
+        "Input values did not match the format class iso:\nErfaError: ERFA function \"dtf2d\""
+        + " yielded 1 of \"bad month\"",
+        "Input val and val2 have inconsistent shape; they cannot be broadcast together.",
+    ]
+    for k in range(len(expected)):
+        if k >= len(messages) or messages[k] != expected[k]:
+            wrong += 1
+            print(messages[k])
+    if wrong > 0:
+        print(wrong)
+    else:
+        print("done")

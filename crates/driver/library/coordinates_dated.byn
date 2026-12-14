@@ -62,7 +62,7 @@ class DatedFrame(Struct, Copy):
     made: the frame, its time and place, and ERFA's observation parameters."""
 
     code: int  # GCRS_FRAME, CIRS_FRAME, ITRS_FRAME or ALTAZ_FRAME
-    obstime: Time  # the time of observation
+    obstime: Time[f64]  # the time of observation
     when: Instant  # the time in the scales the frames need; for GCRS, UT1 = UTC and no pole
     place: Site  # the observer: the Earth's centre for GCRS and CIRS
     astrom: Astrom  # `apcs` for GCRS, `apco` for CIRS and AltAz, refraction included
@@ -113,7 +113,7 @@ def seen_from(frame: DatedFrame, observer: PV) -> DatedFrame:
     return frame
 
 
-def instant_of(obstime: Time, table: IERS_A) -> Raises[Instant, ValueError | IERSRangeError]:
+def instant_of(obstime: Time[f64], table: IERS_A) -> Raises[Instant, ValueError | IERSRangeError]:
     """`obstime` in the scales the frames need, with UT1 − UTC and polar motion from `table`,
     from its UTC as AstroPy's `erfa_astrom` gathers them; a time in UT1 reaches UTC through
     `table` too."""
@@ -126,7 +126,7 @@ def instant_of(obstime: Time, table: IERS_A) -> Raises[Instant, ValueError | IER
         raise ValueError(error.message)
 
 
-def gcrs_frame(obstime: Time) -> DatedFrame:
+def gcrs_frame(obstime: Time[f64]) -> DatedFrame:
     """The GCRS frame at `obstime`, at the Earth's centre: AstroPy's `apcs` from the time's TT
     and TDB, which need no Earth orientation table."""
     tt = obstime.tt
@@ -145,7 +145,7 @@ def gcrs_frame(obstime: Time) -> DatedFrame:
 
 
 def cirs_frame(
-    obstime: Time, table: IERS_A, code: int,
+    obstime: Time[f64], table: IERS_A, code: int,
 ) -> Raises[DatedFrame, ValueError | IERSRangeError]:
     """The CIRS frame at `obstime`, or with `code` ITRS_FRAME the ITRS frame, at the Earth's
     centre, AstroPy's default `location`: its `apco` without refraction, the GCRS at its time,
@@ -212,7 +212,7 @@ def with_air(frame: DatedFrame, air: Air) -> DatedFrame:
 
 
 def altaz_frame(
-    obstime: Time, location: EarthLocation, table: IERS_A, pressure: Quantity[u.hPa] | None,
+    obstime: Time[f64], location: EarthLocation, table: IERS_A, pressure: Quantity[u.hPa] | None,
     temperature: Quantity[u.deg_C] | None, humidity: f64 | None,
     wavelength: Quantity[u.micron] | None,
 ) -> Raises[DatedFrame, ValueError | IERSRangeError]:
@@ -246,7 +246,7 @@ def altaz_frame(
 
 
 def _altaz_at(
-    obstime: Time, when: Instant, place: Site, air: Air,
+    obstime: Time[f64], when: Instant, place: Site, air: Air,
 ) -> Raises[DatedFrame, ErfaError]:
     """The AltAz frame at `obstime`, whose scales `when` holds, at `place`, seeing through
     `air`."""
@@ -259,7 +259,7 @@ def _altaz_at(
 
 
 def frame_at(
-    frame: DatedFrame, obstime: Time, table: IERS_A,
+    frame: DatedFrame, obstime: Time[f64], table: IERS_A,
 ) -> Raises[DatedFrame, ValueError | IERSRangeError]:
     """The frame of `frame`'s kind, place and air at `obstime` instead, with UT1 − UTC and
     polar motion from `table`: the same frame `gcrs_frame`, `cirs_frame` or `altaz_frame` makes
@@ -280,10 +280,10 @@ class GCRS(Struct, Copy):
     """AstroPy's `GCRS` frame: the sky seen from the Earth's centre at `obstime`, light
     deflection and aberration included, on the ICRS axes."""
 
-    obstime: Time  # the time of observation
+    obstime: Time[f64]  # the time of observation
     frame: DatedFrame  # what a transform needs, made once
 
-    def __init__(self, obstime: Time):
+    def __init__(self, obstime: Time[f64]):
         """The frame at `obstime`: `GCRS(obstime=Time("2025-03-01 03:00:00"))`. It needs no
         Earth orientation table."""
         self.obstime = obstime
@@ -299,16 +299,18 @@ class CIRS(Struct, Copy):
     """AstroPy's `CIRS` frame: GCRS turned onto the celestial intermediate pole and origin of
     `obstime`, seen from the Earth's centre."""
 
-    obstime: Time  # the time of observation
+    obstime: Time[f64]  # the time of observation
     frame: DatedFrame  # what a transform needs, made once
 
-    def __init__(self, obstime: Time) -> Raises[None, OSError | ValueError | IERSRangeError]:
+    def __init__(self, obstime: Time[f64]) -> Raises[None, OSError | ValueError | IERSRangeError]:
         """The frame at `obstime`, reading the default Earth orientation table: `CIRS(obstime=
         Time("2025-03-01 03:00:00"))`. Raises as `AltAz` does."""
         self.obstime = obstime
         self.frame = cirs_frame(obstime, earth_orientation_table(), CIRS_FRAME)
 
-    def __init__(self, obstime: Time, table: IERS_A) -> Raises[None, ValueError | IERSRangeError]:
+    def __init__(
+        self, obstime: Time[f64], table: IERS_A,
+    ) -> Raises[None, ValueError | IERSRangeError]:
         """The frame at `obstime`, with UT1 − UTC and polar motion from `table`."""
         self.obstime = obstime
         self.frame = cirs_frame(obstime, table, CIRS_FRAME)
@@ -323,16 +325,18 @@ class ITRS(Struct, Copy):
     """AstroPy's `ITRS` frame: the International Terrestrial Reference System, axes fixed to the
     turning Earth at `obstime`, a position held as its x, y and z."""
 
-    obstime: Time  # the time of observation
+    obstime: Time[f64]  # the time of observation
     frame: DatedFrame  # what a transform needs, made once
 
-    def __init__(self, obstime: Time) -> Raises[None, OSError | ValueError | IERSRangeError]:
+    def __init__(self, obstime: Time[f64]) -> Raises[None, OSError | ValueError | IERSRangeError]:
         """The frame at `obstime`, reading the default Earth orientation table: `ITRS(obstime=
         Time("2025-03-01 03:00:00"))`. Raises as `AltAz` does."""
         self.obstime = obstime
         self.frame = cirs_frame(obstime, earth_orientation_table(), ITRS_FRAME)
 
-    def __init__(self, obstime: Time, table: IERS_A) -> Raises[None, ValueError | IERSRangeError]:
+    def __init__(
+        self, obstime: Time[f64], table: IERS_A,
+    ) -> Raises[None, ValueError | IERSRangeError]:
         """The frame at `obstime`, with UT1 − UTC and polar motion from `table`."""
         self.obstime = obstime
         self.frame = cirs_frame(obstime, table, ITRS_FRAME)
@@ -351,13 +355,13 @@ class AltAz(Struct, Copy):
     program leaves out takes the air of the `AltAz` frame a coordinate came through, as
     AstroPy's `transform_to` merges a frame's attributes with the coordinate's."""
 
-    obstime: Time  # the time of observation
+    obstime: Time[f64]  # the time of observation
     location: Site  # the observer's place, geocentric and geodetic
     frame: DatedFrame  # what a transform needs, made once, the air included
 
     def __init__(
         self,
-        obstime: Time,
+        obstime: Time[f64],
         location: EarthLocation,
         pressure: Quantity[u.hPa] | None = None,
         temperature: Quantity[u.deg_C] | None = None,
@@ -383,7 +387,7 @@ class AltAz(Struct, Copy):
 
     def __init__(
         self,
-        obstime: Time,
+        obstime: Time[f64],
         location: EarthLocation,
         table: IERS_A,
         pressure: Quantity[u.hPa] | None = None,

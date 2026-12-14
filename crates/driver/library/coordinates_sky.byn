@@ -55,7 +55,7 @@ class SkyCoord[V](Struct, Copy):
     pm_lon_coslat: V  # mas/yr, NaN for none
     pm_lat: V  # mas/yr, NaN for none
     radial_velocity_km_s: V  # km/s, NaN for none
-    obstime: Time | None  # when the position was observed, AstroPy's `obstime`
+    obstime: Time[f64] | None  # when the position was observed, AstroPy's `obstime`
     attributes: Attributes  # its dated frame, the place and air it carries, what is set
     moved: bool  # whether the coordinate came from a transform, which drops the velocity
 
@@ -69,7 +69,7 @@ class SkyCoord[V](Struct, Copy):
         radial_velocity: Quantity[u.km / u.s] | None = None,
         frame: str = "icrs",
         equinox: str | None = None,
-        obstime: Time | None = None,
+        obstime: Time[f64] | None = None,
         l: Quantity[u.deg] | None = None,
         b: Quantity[u.deg] | None = None,
         pm_l_cosb: Quantity[u.mas / u.yr] | None = None,
@@ -111,7 +111,7 @@ class SkyCoord[V](Struct, Copy):
         frame: str = "icrs",
         distance: Quantity[u.pc] | None = None,
         equinox: str | None = None,
-        obstime: Time | None = None,
+        obstime: Time[f64] | None = None,
     ) -> Raises[None, ValueError]:
         """The position at the `Angle`s `lon` and `lat` in `frame`, held in degrees as AstroPy
         holds them, as `SkyCoord(Angle("0h42m44.3s"), Angle("41d16m09s"))`. Raises `ValueError`
@@ -135,7 +135,7 @@ class SkyCoord[V](Struct, Copy):
         frame: str = "icrs",
         distance: Quantity[u.pc] | None = None,
         equinox: str | None = None,
-        obstime: Time | None = None,
+        obstime: Time[f64] | None = None,
     ) -> Raises[None, ValueError]:
         """The position the sexagesimal texts `lon` and `lat` write, each with its unit, as
         `SkyCoord("0h42m44.3s", "+41d16m09s")` reads them. Raises `ValueError` for text
@@ -180,7 +180,7 @@ class SkyCoord[V](Struct, Copy):
         return frame_name(self.frame_code)
 
     @property
-    def equinox(self: SkyCoord[f64]) -> Time:
+    def equinox(self: SkyCoord[f64]) -> Time[f64]:
         """The coordinate's equinox, a `Time` in TT, J2000 unless it was given one."""
         return equinox_time(self.equinox1, self.equinox2)
 
@@ -483,7 +483,7 @@ class SkyCoord[V](Struct, Copy):
     # Space motion.
 
     def apply_space_motion(
-        self: SkyCoord[f64], new_obstime: Time,
+        self: SkyCoord[f64], new_obstime: Time[f64],
     ) -> Raises[SkyCoord[f64], ValueError]:
         """The position moved by its proper motion, and its radial velocity and distance when
         it has them, from its `obstime` to `new_obstime`, as AstroPy's `apply_space_motion`
@@ -518,7 +518,7 @@ class SkyCoord[V](Struct, Copy):
         radial_velocity: Quantity[Array[f64, 1], u.km / u.s] | None = None,
         frame: str = "icrs",
         equinox: str | None = None,
-        obstime: Time | None = None,
+        obstime: Time[f64] | None = None,
         l: Quantity[Array[f64, 1], u.deg] | None = None,
         b: Quantity[Array[f64, 1], u.deg] | None = None,
         pm_l_cosb: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
