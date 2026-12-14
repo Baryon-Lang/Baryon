@@ -34,6 +34,13 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   union, which wrote payload bytes no member set, is now refused, as `tobytes` refuses it; and
   `min` and `max` of a `Fixed` array with a dimension of length 0 read past it and now panic,
   as for an `Array` (roadmap 1.9.856, 1.9.861 and 1.9.871).
+- Fixed: `Angle.wrap_at`, `Longitude`, `EarthLocation`, `SkyCoord` and `Angle.to_string`
+  stopped the program for an angle no `int` can hold or an infinite one; they now wrap and
+  write it as AstroPy does, `infd00m00s`. A negative `precision` raises Python's `ValueError`
+  where it was taken as `None`; `SkyCoord(ra=nan * u.deg, dec=0.0 * u.deg)` keeps the NaN
+  instead of raising that a longitude is missing; and `AltAz` reaches UTC from a time in UT1
+  through the table it is given, raising `IERSRangeError` outside it (roadmap 1.9.1027 to
+  1.9.1031).
 - Fixed: memory-unsafe races in parallel loops: `del d[k]` and a call of a struct whose
   `__call__` changes it were not counted as writes, so iterations deleted from one shared dict
   or changed one struct at once; a `case` capture in a `prange` body shared one variable across

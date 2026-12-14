@@ -32,28 +32,28 @@ def no_attribute(name: str) -> str:
 
 def angle_given(
     first: Quantity[u.deg] | None, second: Quantity[u.deg] | None, third: Quantity[u.deg] | None,
-) -> f64:
+) -> Quantity[u.deg] | None:
     """The last of three angles given by keyword, `ra`, `l` and `lon` or `dec`, `b` and `lat`,
-    in degrees, NaN when none is given."""
-    value = nan
+    or `None` when none is given; a NaN given is kept, as AstroPy keeps it."""
+    found: Quantity[u.deg] | None = None
     for given in [first, second, third]:
         if given is not None:
-            value = given.value
-    return value
+            found = given
+    return found
 
 
 def motion_given(
     first: Quantity[u.mas / u.yr] | None,
     second: Quantity[u.mas / u.yr] | None,
     third: Quantity[u.mas / u.yr] | None,
-) -> f64:
-    """The last of three proper motion components given by keyword in mas/yr, NaN when none
-    is given."""
-    value = nan
+) -> Quantity[u.mas / u.yr] | None:
+    """The last of three proper motion components given by keyword, or `None` when none is
+    given; a NaN given is kept."""
+    found: Quantity[u.mas / u.yr] | None = None
     for given in [first, second, third]:
         if given is not None:
-            value = given.value
-    return value
+            found = given
+    return found
 
 
 class NewPlace(Struct, Copy):

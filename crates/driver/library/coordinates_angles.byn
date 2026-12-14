@@ -134,6 +134,21 @@ def angle_parse(text: str, unit: str) -> Raises[tuple[f64, str], ValueError]:
     return (value, written)
 
 
+def _missing_precision() -> ValueError:
+    """Python's error for a negative precision in a format, which AstroPy's `Angle.to_string`
+    raises where it writes the seconds or a decimal angle; a precision of -2 stands for one."""
+    return ValueError("Format specifier missing precision")
+
+
+def _whole_part(value: f64) -> f64:
+    """`value` rounded down to a whole number, as a float: `floor` itself for a value that fits
+    an `int`, and `value` as it is past 2^52, where every float is whole, and when it is
+    infinite or NaN, as NumPy's `floor` leaves them."""
+    if not (abs(value) < 4503599627370496.0):
+        return value
+    return float(floor(value))
+
+
 def angle_floor_division(a: f64, b: f64) -> f64:
     """`a // b` for floats, as Python computes it: from the remainder, so that `a` and the
     result agree with `a % b` to the last bit."""
@@ -143,7 +158,7 @@ def angle_floor_division(a: f64, b: f64) -> f64:
         division -= 1.0
     if division == 0.0:
         return copysign(0.0, a / b)
-    whole = float(floor(division))
+    whole = _whole_part(division)
     if division - whole > 0.5:
         whole += 1.0
     return whole
@@ -152,10 +167,11 @@ def angle_floor_division(a: f64, b: f64) -> f64:
 def angle_wrap(value: f64, unit: str, wrap_angle: f64) -> f64:
     """`value`, an angle in `unit`, wrapped into the range `wrap_angle - 360°` to `wrap_angle`,
     the first included, as AstroPy's `Angle.wrap_at` wraps it; `wrap_angle` is in `unit`. NaN
-    stays NaN."""
+    stays NaN, an infinite angle becomes NaN, and nothing moves for a NaN `wrap_angle`, as in
+    AstroPy."""
     full = angle_to(360.0, "deg", unit)
     low = wrap_angle - full
-    if isnan(value) or (low <= value < wrap_angle):
+    if not (value < low or value >= wrap_angle):
         return value
     wrapped = value - angle_floor_division(value - low, full) * full
     if wrapped >= wrap_angle:
@@ -244,10 +260,12 @@ def _sexagesimal_string(
     minutes and its seconds, rounded at `precision` digits, or at 8 with trailing zeros cut
     when `precision` is -1, the carry taken upward, the sign before the first field."""
     separators = _separators(sep, fields)
+    if fields == 3 and precision < -1:
+        raise _missing_precision()
     sign = copysign(1.0, value)
     magnitude = abs(value)
-    first = float(floor(magnitude))
-    minutes_all = (magnitude - first) * 60.0
+    first = _whole_part(magnitude)
+    minutes_all = 0.0 if first == magnitude else (magnitude - first) * 60.0
     minutes = float(floor(minutes_all))
     seconds = (minutes_all - minutes) * 60.0
     digits = 8 if precision < 0 else precision
@@ -301,14 +319,16 @@ def angle_string(
     `to`, or in `unit` when `to` is `""` or `sep` names one (`"dms"` degrees, `"hms"` hours).
     Degrees and hours are sexagesimal, `"10d41m05.25s"`, unless `decimal`; `sep` is
     `"fromunit"` for the unit's own marks, or the characters to put after the fields;
-    `precision` is the seconds' digits, or -1 for up to 8 with trailing zeros cut; `alwayssign`
-    puts `+` before a positive angle; `pad` writes the first field with two digits; `fields`,
-    1 to 3, is how many fields are written. Radians, and decimal angles, are written as
-    Python's `g` format writes them, or with `precision` digits, radians followed by `" rad"`.
+    `precision` is the seconds' digits, -1 for up to 8 with trailing zeros cut, or -2 for a
+    negative one the caller gave; `alwayssign` puts `+` before a positive angle; `pad` writes
+    the first field with two digits; `fields`, 1 to 3, is how many fields are written.
+    Radians, and decimal angles, are written as Python's `g` format writes them, or with
+    `precision` digits, radians followed by `" rad"`.
 
     Raises `ValueError` as AstroPy does: for a separator with `decimal`, more than three
-    separators, `fields` outside 1 to 3, or a unit that is not an angle unit; and for a
-    `precision` past 12, which AstroPy allows.
+    separators, `fields` outside 1 to 3, a unit that is not an angle unit, or a negative
+    `precision` where the seconds or a decimal angle are written; and for a `precision` past
+    12, which AstroPy allows.
     """
     if decimal and sep != "fromunit":
         raise ValueError(f"With decimal=True, separator cannot be used (got sep='{sep}')")
@@ -329,6 +349,8 @@ def angle_string(
             marks = "dms" if target == "deg" else "hms"
         text = _sexagesimal_string(shown, precision, pad, marks, fields)
     else:
+        if precision < -1:
+            raise _missing_precision()
         text = f"{shown:g}" if precision < 0 else _fixed(shown, precision)
         if not decimal:
             text = text + " rad"

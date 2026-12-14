@@ -150,3 +150,52 @@ fn observing_sites_builds_and_runs() {
     )
     .unwrap();
 }
+
+/// Angles no `int` can hold, infinite angles and NaN wrap angles are wrapped and written as
+/// `AstroPy` 8.0.2 wraps and writes them, where they used to stop the program (roadmap
+/// 1.9.1027 and 1.9.1028), and a negative `precision` raises Python's error where `AstroPy`
+/// writes the seconds or a decimal angle (roadmap 1.9.1030). The expected lines are
+/// `AstroPy`'s.
+#[test]
+fn angles_past_every_whole_number_wrap_and_print_as_astropy_does() -> io::Result<()> {
+    let program = r#"
+from astrobaryon.coordinates import Angle, Longitude
+
+
+def main() -> Raises[None, ValueError]:
+    nan = 0.0 / 0.0
+    inf = 1.0 / 0.0
+    full = Angle(360.0, "deg")
+    for v in [1e30, -1e30, inf, -inf, 1e20, 7e18]:
+        print(v, Angle(v, "deg").wrap_at(full).degree, Longitude(v, "deg").degree)
+    print(Angle(45.0, "deg").wrap_at(Angle(nan, "deg")).degree)
+    print(Angle(45.0, "deg").wrap_at(Angle(inf, "deg")).degree)
+    for v in [1e20, inf, -inf]:
+        print(Angle(v, "deg").to_string(), Angle(v, "deg").to_string(unit="hourangle"))
+    print(Angle(inf, "deg").to_string(pad=True), Angle(-inf, "deg").to_string(alwayssign=True))
+    print(Angle(inf, "deg").to_string(decimal=True), Angle(inf, "deg").to_string(fields=1))
+    a = Angle(12.3456789, "deg")
+    print(a.to_string(precision=-2, fields=2), a.to_string(precision=-2, fields=1))
+    print(Angle(nan, "deg").to_string(precision=-2))
+    for decimal in [False, True]:
+        try:
+            print(a.to_string(precision=-1, decimal=decimal))
+        except ValueError as error:
+            print(error.message)
+"#;
+    let directory = package("angle-limits", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable).output()?;
+    assert!(run.status.success(), "{run:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "1e+30 0.0 0.0\n-1e+30 0.0 0.0\ninf nan nan\n-inf nan nan\n\
+         1e+20 0.0 0.0\n7e+18 0.0 0.0\n45.0\nnan\n\
+         100000000000000000000d00m00s 6666666666666668032h00m00s\n\
+         infd00m00s infh00m00s\n-infd00m00s -infh00m00s\n\
+         infd00m00s -infd00m00s\ninf infd\n12d21m 12d\nnan\n\
+         Format specifier missing precision\nFormat specifier missing precision\n"
+    );
+    Ok(())
+}
