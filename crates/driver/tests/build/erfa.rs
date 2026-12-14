@@ -6,9 +6,8 @@
 //! as where the values were recorded. The fixtures' `README.md` holds the scripts that wrote them.
 
 use super::examples::prints;
-use super::{baryon_build, package, stderr};
+use super::{baryon_build, package, program_command, stderr};
 use std::io;
-use std::process::Command;
 
 /// The checks `t_erfa_c.c` makes, `vvd`, `viv` and a `vvs` for text, which every fixture
 /// program imports.
@@ -39,7 +38,7 @@ pub(super) fn passes_with(name: &str, program: &str, others: &[(&str, &str)]) ->
     let directory = package(name, &files)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&executable).output()?;
+    let ran = program_command(&executable).output()?;
     assert_eq!(stderr(&ran), "");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
     assert_eq!(ran.status.code(), Some(0));

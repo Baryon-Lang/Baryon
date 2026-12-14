@@ -201,6 +201,11 @@ pub struct Accumulator {
     arrivals: Box<[Box<[AtomicU8]>]>,
     /// Where the loop is in the source, for an overflow panic.
     pub(crate) location: Option<&'static Location>,
+    /// Held around each update of `arrivals` in a race-check build. Helgrind does not see the
+    /// order an atomic update makes, but it sees a lock's, so this shows it the hand-off of a
+    /// copy from one thread to the next (roadmap 1.18.5).
+    #[cfg(feature = "race-check")]
+    hand_off: crate::parallel::pthread::Mutex<()>,
 }
 
 #[allow(
@@ -239,6 +244,8 @@ impl Accumulator {
             copies: (0..chunks).map(|_| UnsafeCell::new(None)).collect(),
             arrivals: arrivals.into_boxed_slice(),
             location,
+            #[cfg(feature = "race-check")]
+            hand_off: crate::parallel::pthread::Mutex::new(()),
         }
     }
 
@@ -308,6 +315,8 @@ impl Accumulator {
             let base = index - index % (2 * stride);
             let right = base + stride;
             if right < self.chunks {
+                #[cfg(feature = "race-check")]
+                let _hand_off = self.hand_off.lock();
                 let arrived = level[base / (2 * stride)].fetch_add(1, Ordering::AcqRel);
                 if arrived == 0 {
                     return Ok(());

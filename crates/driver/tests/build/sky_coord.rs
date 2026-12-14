@@ -11,9 +11,8 @@
 //! there an angle may differ by one microarcsecond and a distance by 1e-13 of itself, the
 //! engine's bounds (the chief designer, 2026-12-13).
 
-use super::{baryon_build, package, stderr};
+use super::{baryon_build, package, program_command, stderr};
 use std::io;
-use std::process::Command;
 
 /// One microarcsecond, in degrees: how far an angle may stray off Linux.
 const ANGLE_ELSEWHERE: f64 = 1.0 / 3_600_000_000.0;
@@ -27,7 +26,9 @@ fn sky_coordinates_match_astropy() -> io::Result<()> {
     let directory = package("sky-coord", &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    let ran = program_command(&executable)
+        .current_dir(&directory)
+        .output()?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout);
     let expected = include_str!("../fixtures/sky_coord/expected.txt");

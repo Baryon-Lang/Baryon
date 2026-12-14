@@ -3,9 +3,8 @@
 //! broadcast panic with the dimension and both lengths. `**` on whole arrays (roadmap 1.9.58)
 //! gives each element's power as `**` on two numbers does, checked as it is.
 
-use super::{baryon_build, package, panic_report, stderr};
+use super::{baryon_build, package, panic_report, program_command, stderr};
 use std::io;
-use std::process::Command;
 
 /// Builds `program` as the package `name`, runs it, and returns its exit code, standard output
 /// and panic report.
@@ -13,7 +12,7 @@ fn run(name: &str, program: &str) -> io::Result<(Option<i32>, String, String)> {
     let directory = package(name, &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let run = Command::new(&executable).output()?;
+    let run = program_command(&executable).output()?;
     Ok((
         run.status.code(),
         String::from_utf8_lossy(&run.stdout).into_owned(),

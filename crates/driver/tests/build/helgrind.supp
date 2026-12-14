@@ -1,0 +1,25 @@
+# Valgrind suppressions for the nightly race check (roadmap 1.18.5, docs/bug-hunts.md), passed to
+# Helgrind by `program_command` in main.rs. Each entry hides one report that is not a race in
+# the program, and says why.
+
+# glibc 2.35 and later signal a condition variable from inside `pthread_cond_wait`, to pass a
+# wake-up on to another waiter, without holding the mutex. Helgrind sees a signal without the
+# lock and reports it, though the program did nothing wrong: the runtime's pool waits in
+# `work_forever` exactly as POSIX requires.
+{
+   glibc-signal-inside-pthread-cond-wait
+   Helgrind:Misc
+   obj:*/vgpreload_helgrind*.so
+   fun:__pthread_cond_wait_common
+}
+
+# `sys.exit` ends the process from one thread while another may be inside a file's write or
+# open, holding the registry of open files (roadmap 1.13.17 makes such an exit write out every
+# open file first). Helgrind reports the thread that is cut off as exiting with a lock held,
+# which is what ending a process does to every thread; it is not a race.
+{
+   exit-while-another-thread-uses-a-file
+   Helgrind:Misc
+   ...
+   fun:*OpenFile*
+}

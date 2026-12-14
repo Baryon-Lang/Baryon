@@ -18,7 +18,11 @@ use crate::streams::{self, Standard};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, BufRead, BufReader, BufWriter, Write};
-use std::sync::Mutex;
+// A race-check build uses POSIX thread locks, which Helgrind follows (`parallel/pthread.rs`).
+#[cfg(feature = "race-check")]
+use crate::parallel::pthread::{Mutex, MutexGuard};
+#[cfg(not(feature = "race-check"))]
+use std::sync::{Mutex, MutexGuard};
 
 pub(crate) mod arrays;
 pub(crate) mod fits;
@@ -360,7 +364,7 @@ const EISDIR: i32 = 21;
 
 /// The registry of files open for writing. A thread that panicked while holding it left it as
 /// it was, which is still a valid map.
-fn writers() -> std::sync::MutexGuard<'static, BTreeSet<usize>> {
+fn writers() -> MutexGuard<'static, BTreeSet<usize>> {
     WRITERS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
