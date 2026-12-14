@@ -1,0 +1,253 @@
+"""The `cosmology_flat` library file: AstroPy's flat FLRW classes, `FlatLambdaCDM`,
+`FlatwCDM`, `Flatw0waCDM`, `FlatwpwaCDM` and `Flatw0wzCDM`, as functions that make an `FLRW`
+(roadmap 4.2.8.1). They take what `cosmology_constructors` describes, without `Ode0`: a flat
+model's dark energy is what the matter and radiation leave of the critical density.
+
+The compiler reads this file for `<std>/astrobaryon.cosmology.byn`; a program cannot import it.
+"""
+
+from astrobaryon import units as u
+from cosmology_constructors import made_model, masses_of
+from cosmology_flrw import DarkEnergy
+from cosmology_model import FLRW
+
+
+def FlatLambdaCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """A flat universe of matter, radiation and a cosmological constant, `w = -1`. Its other forms
+    take `H0` as a plain number, or `m_nu=` as an array of masses, one per species, named rather
+    than in its place."""
+    return made_model(
+        DarkEnergy.LAMBDA, True, H0.value, Om0, 0.0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (-1.0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def FlatLambdaCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    *, m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`FlatLambdaCDM` with `H0` as a Quantity and `m_nu` as an array of masses, one per species."""
+    return made_model(
+        DarkEnergy.LAMBDA, True, H0.value, Om0, 0.0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (-1.0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def FlatLambdaCDM(
+    H0: f64, Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`FlatLambdaCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as one mass for every
+    species."""
+    return made_model(
+        DarkEnergy.LAMBDA, True, H0, Om0, 0.0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (-1.0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def FlatLambdaCDM(
+    H0: f64, Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04, *,
+    m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`FlatLambdaCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as an array of masses, one
+    per species."""
+    return made_model(
+        DarkEnergy.LAMBDA, True, H0, Om0, 0.0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (-1.0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def FlatwCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, w0: f64 = -1.0,
+) -> Raises[FLRW, ValueError]:
+    """A flat universe whose dark energy has a constant equation of state `w0`. Its other forms take
+    `H0` as a plain number, or `m_nu=` as an array of masses, one per species, named rather than in
+    its place."""
+    return made_model(
+        DarkEnergy.CONSTANT, True, H0.value, Om0, 0.0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (w0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def FlatwCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    *, m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, w0: f64 = -1.0,
+) -> Raises[FLRW, ValueError]:
+    """`FlatwCDM` with `H0` as a Quantity and `m_nu` as an array of masses, one per species."""
+    return made_model(
+        DarkEnergy.CONSTANT, True, H0.value, Om0, 0.0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (w0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def FlatwCDM(
+    H0: f64, Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, w0: f64 = -1.0,
+) -> Raises[FLRW, ValueError]:
+    """`FlatwCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as one mass for every
+    species."""
+    return made_model(
+        DarkEnergy.CONSTANT, True, H0, Om0, 0.0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (w0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def FlatwCDM(
+    H0: f64, Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04, *,
+    m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, w0: f64 = -1.0,
+) -> Raises[FLRW, ValueError]:
+    """`FlatwCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as an array of masses, one per
+    species."""
+    return made_model(
+        DarkEnergy.CONSTANT, True, H0, Om0, 0.0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (w0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def Flatw0waCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, w0: f64 = -1.0, wa: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """A flat universe whose dark energy has `w = w0 + wa (1 - a)`, Linder 2003. Its other forms
+    take `H0` as a plain number, or `m_nu=` as an array of masses, one per species, named rather
+    than in its place."""
+    return made_model(
+        DarkEnergy.W0WA, True, H0.value, Om0, 0.0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (w0, wa, -1.0, 0.0), 0.0,
+    )
+
+
+def Flatw0waCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    *, m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, w0: f64 = -1.0, wa: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`Flatw0waCDM` with `H0` as a Quantity and `m_nu` as an array of masses, one per species."""
+    return made_model(
+        DarkEnergy.W0WA, True, H0.value, Om0, 0.0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (w0, wa, -1.0, 0.0), 0.0,
+    )
+
+
+def Flatw0waCDM(
+    H0: f64, Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, w0: f64 = -1.0, wa: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`Flatw0waCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as one mass for every
+    species."""
+    return made_model(
+        DarkEnergy.W0WA, True, H0, Om0, 0.0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (w0, wa, -1.0, 0.0), 0.0,
+    )
+
+
+def Flatw0waCDM(
+    H0: f64, Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04, *,
+    m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, w0: f64 = -1.0, wa: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`Flatw0waCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as an array of masses, one
+    per species."""
+    return made_model(
+        DarkEnergy.W0WA, True, H0, Om0, 0.0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (w0, wa, -1.0, 0.0), 0.0,
+    )
+
+
+def FlatwpwaCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, wp: f64 = -1.0, wa: f64 = 0.0, zp: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """A flat universe whose dark energy has `w = wp + wa (a_p - a)`, pivoting at redshift `zp`. Its
+    other forms take `H0` as a plain number, or `m_nu=` as an array of masses, one per species,
+    named rather than in its place."""
+    return made_model(
+        DarkEnergy.WPWA, True, H0.value, Om0, 0.0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (-1.0, wa, wp, 0.0), zp,
+    )
+
+
+def FlatwpwaCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    *, m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, wp: f64 = -1.0, wa: f64 = 0.0,
+    zp: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`FlatwpwaCDM` with `H0` as a Quantity and `m_nu` as an array of masses, one per species."""
+    return made_model(
+        DarkEnergy.WPWA, True, H0.value, Om0, 0.0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (-1.0, wa, wp, 0.0), zp,
+    )
+
+
+def FlatwpwaCDM(
+    H0: f64, Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, wp: f64 = -1.0, wa: f64 = 0.0, zp: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`FlatwpwaCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as one mass for every
+    species."""
+    return made_model(
+        DarkEnergy.WPWA, True, H0, Om0, 0.0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (-1.0, wa, wp, 0.0), zp,
+    )
+
+
+def FlatwpwaCDM(
+    H0: f64, Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04, *,
+    m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, wp: f64 = -1.0, wa: f64 = 0.0,
+    zp: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`FlatwpwaCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as an array of masses, one
+    per species."""
+    return made_model(
+        DarkEnergy.WPWA, True, H0, Om0, 0.0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (-1.0, wa, wp, 0.0), zp,
+    )
+
+
+def Flatw0wzCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, w0: f64 = -1.0, wz: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """A flat universe whose dark energy has `w = w0 + wz z`. Its other forms take `H0` as a plain
+    number, or `m_nu=` as an array of masses, one per species, named rather than in its place."""
+    return made_model(
+        DarkEnergy.W0WZ, True, H0.value, Om0, 0.0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (w0, 0.0, -1.0, wz), 0.0,
+    )
+
+
+def Flatw0wzCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    *, m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, w0: f64 = -1.0, wz: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`Flatw0wzCDM` with `H0` as a Quantity and `m_nu` as an array of masses, one per species."""
+    return made_model(
+        DarkEnergy.W0WZ, True, H0.value, Om0, 0.0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (w0, 0.0, -1.0, wz), 0.0,
+    )
+
+
+def Flatw0wzCDM(
+    H0: f64, Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, w0: f64 = -1.0, wz: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`Flatw0wzCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as one mass for every
+    species."""
+    return made_model(
+        DarkEnergy.W0WZ, True, H0, Om0, 0.0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (w0, 0.0, -1.0, wz), 0.0,
+    )
+
+
+def Flatw0wzCDM(
+    H0: f64, Om0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04, *,
+    m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, w0: f64 = -1.0, wz: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`Flatw0wzCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as an array of masses, one
+    per species."""
+    return made_model(
+        DarkEnergy.W0WZ, True, H0, Om0, 0.0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (w0, 0.0, -1.0, wz), 0.0,
+    )

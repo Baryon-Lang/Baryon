@@ -1,0 +1,36 @@
+"""Distances, sizes and look-back times for a few galaxies and quasars, with AstroPy's
+cosmology.
+
+For each object the program prints the luminosity distance, which sets how faint it looks, the
+distance modulus, how many kiloparsecs one arcsecond spans there, how long its light has
+travelled and how old the universe was when the light left. It uses `Planck18`, AstroPy's
+default cosmology, then the same age for a simpler flat model. Every number printed here is
+AstroPy 8's to the last bit: the reference page, Cosmology, shows the AstroPy program that
+prints the same lines.
+"""
+
+from astrobaryon import units as u
+from astrobaryon.cosmology import CosmologyError, FlatLambdaCDM, Planck18
+from integrate import IntegrationError
+
+
+def main() -> Raises[None, ValueError | IntegrationError | CosmologyError]:
+    cosmo = Planck18()
+    names = ["M87", "3C 273", "Abell 1689", "a galaxy at z = 2", "GN-z11"]
+    redshifts = [0.00428, 0.158, 0.183, 2.0, 10.6]
+    for i in range(len(names)):
+        z = redshifts[i]
+        print(names[i], "at z =", z)
+        print("  luminosity distance:", cosmo.luminosity_distance(z))
+        print("  distance modulus:", cosmo.distmod(z))
+        print("  kpc per arcsecond:", 1.0 / cosmo.arcsec_per_kpc_proper(z).value)
+        print("  light travel time:", cosmo.lookback_time(z))
+        print("  age of the universe then:", cosmo.age(z))
+
+    # One integral for every distance, then the redshift at which the universe was 1 Gyr old.
+    d = cosmo.distances(2.0)
+    print("at z = 2:", d.comoving, d.angular_diameter, d.luminosity)
+    print("1 Gyr after the Big Bang: z =", cosmo.z_at_value("age", 1.0 * u.Gyr))
+
+    simple = FlatLambdaCDM(H0=70 * u.km / u.s / u.Mpc, Om0=0.3, Tcmb0=2.725 * u.K)
+    print("flat, H0 = 70, Om0 = 0.3: age today", simple.age(0.0))

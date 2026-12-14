@@ -1,0 +1,326 @@
+"""The `cosmology_constructors` library file: AstroPy's FLRW classes with
+curvature, `LambdaCDM`, `wCDM`, `w0waCDM`, `wpwaCDM` and `w0wzCDM`, as functions that make an
+`FLRW`, and its eight built-in parameter sets, `WMAP1` to `Planck18` (roadmap 4.2.8.1).
+
+Each constructor takes AstroPy's parameters in AstroPy's order, with its defaults: `H0`, `Om0`,
+`Ode0` for a model with curvature, then `Tcmb0 = 0 K`, `Neff = 3.04`, `m_nu = 0 eV`, `Ob0 = 0`
+and the dark energy's parameters. `H0` is a `Quantity` in km/s/Mpc or a plain number in those
+units (card 145), and `m_nu` one mass for every species or an array with one mass each, so each
+constructor is defined four times. A constructor raises `ValueError` with AstroPy's message for
+a negative `Om0`, `Neff`, `Ob0` or mass, `Ob0 > Om0`, or a number of masses other than 1 or
+`floor(Neff)` (card 148); a negative `H0` is taken, as AstroPy takes it.
+
+The built-in sets are functions, `Planck18()`, where AstroPy's are values, `Planck18`: Baryon's
+constants are numbers and units only (a prototype departure, in the transition guide).
+
+The compiler reads this file for `<std>/astrobaryon.cosmology.byn`; a program cannot import it.
+"""
+
+from astrobaryon import units as u
+from cosmology_flrw import DarkEnergy, flrw
+from cosmology_model import FLRW
+from cosmology_realizations import Planck13 as _Planck13, Planck15 as _Planck15
+from cosmology_realizations import Planck18 as _Planck18, WMAP1 as _WMAP1, WMAP3 as _WMAP3
+from cosmology_realizations import WMAP5 as _WMAP5, WMAP7 as _WMAP7, WMAP9 as _WMAP9
+
+
+def masses_of(m_nu: Quantity[Array[f64, 1], u.eV]) -> list[f64]:
+    """The masses of `m_nu`, in eV, as the core takes them."""
+    masses: list[f64] = []
+    for mass in m_nu.value:
+        masses.append(mass)
+    return masses
+
+
+def made_model(
+    dark_energy: DarkEnergy, flat: bool, H0: f64, Om0: f64, Ode0: f64, Tcmb0: f64, Neff: f64,
+    m_nu: list[f64], Ob0: f64, w: tuple[f64, f64, f64, f64], zp: f64,
+) -> Raises[FLRW, ValueError]:
+    """The model the core's `flrw` makes, as the public `FLRW`."""
+    return FLRW(flrw(dark_energy, flat, H0, Om0, Ode0, Tcmb0, Neff, m_nu, Ob0, w, zp), "")
+
+
+def LambdaCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K,
+    Neff: f64 = 3.04, m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """Matter, radiation and a cosmological constant, `w = -1`, with any curvature. Its other forms
+    take `H0` as a plain number, or `m_nu=` as an array of masses, one per species, named rather
+    than in its place."""
+    return made_model(
+        DarkEnergy.LAMBDA, False, H0.value, Om0, Ode0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (-1.0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def LambdaCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K,
+    Neff: f64 = 3.04, *, m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`LambdaCDM` with `H0` as a Quantity and `m_nu` as an array of masses, one per species."""
+    return made_model(
+        DarkEnergy.LAMBDA, False, H0.value, Om0, Ode0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (-1.0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def LambdaCDM(
+    H0: f64, Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`LambdaCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as one mass for every
+    species."""
+    return made_model(
+        DarkEnergy.LAMBDA, False, H0, Om0, Ode0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (-1.0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def LambdaCDM(
+    H0: f64, Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04, *,
+    m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`LambdaCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as an array of masses, one per
+    species."""
+    return made_model(
+        DarkEnergy.LAMBDA, False, H0, Om0, Ode0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (-1.0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def wCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K,
+    Neff: f64 = 3.04, m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, w0: f64 = -1.0,
+) -> Raises[FLRW, ValueError]:
+    """Dark energy with a constant equation of state `w0`, with any curvature. Its other forms take
+    `H0` as a plain number, or `m_nu=` as an array of masses, one per species, named rather than in
+    its place."""
+    return made_model(
+        DarkEnergy.CONSTANT, False, H0.value, Om0, Ode0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (w0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def wCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K,
+    Neff: f64 = 3.04, *, m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, w0: f64 = -1.0,
+) -> Raises[FLRW, ValueError]:
+    """`wCDM` with `H0` as a Quantity and `m_nu` as an array of masses, one per species."""
+    return made_model(
+        DarkEnergy.CONSTANT, False, H0.value, Om0, Ode0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (w0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def wCDM(
+    H0: f64, Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, w0: f64 = -1.0,
+) -> Raises[FLRW, ValueError]:
+    """`wCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as one mass for every species."""
+    return made_model(
+        DarkEnergy.CONSTANT, False, H0, Om0, Ode0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (w0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def wCDM(
+    H0: f64, Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04, *,
+    m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, w0: f64 = -1.0,
+) -> Raises[FLRW, ValueError]:
+    """`wCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as an array of masses, one per
+    species."""
+    return made_model(
+        DarkEnergy.CONSTANT, False, H0, Om0, Ode0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (w0, 0.0, -1.0, 0.0), 0.0,
+    )
+
+
+def w0waCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K,
+    Neff: f64 = 3.04, m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, w0: f64 = -1.0,
+    wa: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """Dark energy with `w = w0 + wa (1 - a)`, Linder 2003, with any curvature. Its other forms take
+    `H0` as a plain number, or `m_nu=` as an array of masses, one per species, named rather than in
+    its place."""
+    return made_model(
+        DarkEnergy.W0WA, False, H0.value, Om0, Ode0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (w0, wa, -1.0, 0.0), 0.0,
+    )
+
+
+def w0waCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K,
+    Neff: f64 = 3.04, *, m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, w0: f64 = -1.0,
+    wa: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`w0waCDM` with `H0` as a Quantity and `m_nu` as an array of masses, one per species."""
+    return made_model(
+        DarkEnergy.W0WA, False, H0.value, Om0, Ode0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (w0, wa, -1.0, 0.0), 0.0,
+    )
+
+
+def w0waCDM(
+    H0: f64, Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, w0: f64 = -1.0, wa: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`w0waCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as one mass for every
+    species."""
+    return made_model(
+        DarkEnergy.W0WA, False, H0, Om0, Ode0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (w0, wa, -1.0, 0.0), 0.0,
+    )
+
+
+def w0waCDM(
+    H0: f64, Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04, *,
+    m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, w0: f64 = -1.0, wa: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`w0waCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as an array of masses, one per
+    species."""
+    return made_model(
+        DarkEnergy.W0WA, False, H0, Om0, Ode0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (w0, wa, -1.0, 0.0), 0.0,
+    )
+
+
+def wpwaCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K,
+    Neff: f64 = 3.04, m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, wp: f64 = -1.0,
+    wa: f64 = 0.0, zp: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """Dark energy with `w = wp + wa (a_p - a)`, pivoting at redshift `zp`, with any curvature. Its
+    other forms take `H0` as a plain number, or `m_nu=` as an array of masses, one per species,
+    named rather than in its place."""
+    return made_model(
+        DarkEnergy.WPWA, False, H0.value, Om0, Ode0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (-1.0, wa, wp, 0.0), zp,
+    )
+
+
+def wpwaCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K,
+    Neff: f64 = 3.04, *, m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, wp: f64 = -1.0,
+    wa: f64 = 0.0, zp: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`wpwaCDM` with `H0` as a Quantity and `m_nu` as an array of masses, one per species."""
+    return made_model(
+        DarkEnergy.WPWA, False, H0.value, Om0, Ode0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (-1.0, wa, wp, 0.0), zp,
+    )
+
+
+def wpwaCDM(
+    H0: f64, Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, wp: f64 = -1.0, wa: f64 = 0.0, zp: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`wpwaCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as one mass for every
+    species."""
+    return made_model(
+        DarkEnergy.WPWA, False, H0, Om0, Ode0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (-1.0, wa, wp, 0.0), zp,
+    )
+
+
+def wpwaCDM(
+    H0: f64, Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04, *,
+    m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, wp: f64 = -1.0, wa: f64 = 0.0,
+    zp: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`wpwaCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as an array of masses, one per
+    species."""
+    return made_model(
+        DarkEnergy.WPWA, False, H0, Om0, Ode0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (-1.0, wa, wp, 0.0), zp,
+    )
+
+
+def w0wzCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K,
+    Neff: f64 = 3.04, m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, w0: f64 = -1.0,
+    wz: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """Dark energy with `w = w0 + wz z`, with any curvature. Its other forms take `H0` as a plain
+    number, or `m_nu=` as an array of masses, one per species, named rather than in its place."""
+    return made_model(
+        DarkEnergy.W0WZ, False, H0.value, Om0, Ode0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (w0, 0.0, -1.0, wz), 0.0,
+    )
+
+
+def w0wzCDM(
+    H0: Quantity[u.km / u.s / u.Mpc], Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K,
+    Neff: f64 = 3.04, *, m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, w0: f64 = -1.0,
+    wz: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`w0wzCDM` with `H0` as a Quantity and `m_nu` as an array of masses, one per species."""
+    return made_model(
+        DarkEnergy.W0WZ, False, H0.value, Om0, Ode0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (w0, 0.0, -1.0, wz), 0.0,
+    )
+
+
+def w0wzCDM(
+    H0: f64, Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04,
+    m_nu: Quantity[u.eV] = 0.0 * u.eV, Ob0: f64 = 0.0, w0: f64 = -1.0, wz: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`w0wzCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as one mass for every
+    species."""
+    return made_model(
+        DarkEnergy.W0WZ, False, H0, Om0, Ode0, Tcmb0.value, Neff, [m_nu.value], Ob0,
+        (w0, 0.0, -1.0, wz), 0.0,
+    )
+
+
+def w0wzCDM(
+    H0: f64, Om0: f64, Ode0: f64, Tcmb0: Quantity[u.K] = 0.0 * u.K, Neff: f64 = 3.04, *,
+    m_nu: Quantity[Array[f64, 1], u.eV], Ob0: f64 = 0.0, w0: f64 = -1.0, wz: f64 = 0.0,
+) -> Raises[FLRW, ValueError]:
+    """`w0wzCDM` with `H0` as a plain number in km/s/Mpc and `m_nu` as an array of masses, one per
+    species."""
+    return made_model(
+        DarkEnergy.W0WZ, False, H0, Om0, Ode0, Tcmb0.value, Neff, masses_of(m_nu), Ob0,
+        (w0, 0.0, -1.0, wz), 0.0,
+    )
+
+
+def WMAP1() -> FLRW:
+    """WMAP first year, Spergel et al. 2003. A function, where AstroPy's `WMAP1` is a value."""
+    return FLRW(_WMAP1(), "WMAP1")
+
+
+def WMAP3() -> FLRW:
+    """WMAP three year, Spergel et al. 2007. A function, where AstroPy's `WMAP3` is a value."""
+    return FLRW(_WMAP3(), "WMAP3")
+
+
+def WMAP5() -> FLRW:
+    """WMAP five year, Komatsu et al. 2009. A function, where AstroPy's `WMAP5` is a value."""
+    return FLRW(_WMAP5(), "WMAP5")
+
+
+def WMAP7() -> FLRW:
+    """WMAP seven year, Komatsu et al. 2011. A function, where AstroPy's `WMAP7` is a value."""
+    return FLRW(_WMAP7(), "WMAP7")
+
+
+def WMAP9() -> FLRW:
+    """WMAP nine year, Hinshaw et al. 2013. A function, where AstroPy's `WMAP9` is a value."""
+    return FLRW(_WMAP9(), "WMAP9")
+
+
+def Planck13() -> FLRW:
+    """Planck 2013, Planck Collaboration XVI. A function, where AstroPy's `Planck13` is a value."""
+    return FLRW(_Planck13(), "Planck13")
+
+
+def Planck15() -> FLRW:
+    """Planck 2015, Planck Collaboration XIII. A function, where AstroPy's `Planck15` is a value."""
+    return FLRW(_Planck15(), "Planck15")
+
+
+def Planck18() -> FLRW:
+    """Planck 2018, Planck Collaboration VI: AstroPy's default cosmology. A function, where
+    AstroPy's `Planck18` is a value."""
+    return FLRW(_Planck18(), "Planck18")

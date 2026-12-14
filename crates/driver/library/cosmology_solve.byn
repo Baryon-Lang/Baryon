@@ -1,0 +1,157 @@
+"""The `cosmology_solve` library file: `FLRW.z_at_value`, AstroPy's `z_at_value`, which finds
+the redshift at which one of a cosmology's methods takes a given value (roadmap 4.2.8.1).
+
+AstroPy passes the method itself, `z_at_value(cosmo.age, 2 * u.Gyr)`; Baryon cannot pass a
+bound method, so the method is named, `cosmo.z_at_value("age", 2 * u.Gyr)` (a prototype
+departure, in the transition guide). The search is AstroPy's: SciPy's Brent minimization of
+`|f(z) - value|` from SciPy's default bracket, walled off outside `[zmin, zmax]`, then
+AstroPy's error when the best redshift sits at an end of that range. AstroPy's warning when the
+value is not bracketed by the range is not given.
+
+The compiler reads this file for `<std>/astrobaryon.cosmology.byn`; a program cannot import it.
+"""
+
+from integrate import IntegrationError
+from math import nan
+from optimize import minimize_scalar
+from cosmology_flrw import FLRW as _Model, checked as _checked
+from cosmology_densities import Ob as _Ob, Ode as _Ode, Odm as _Odm, Ogamma as _Ogamma, Ok as _Ok
+from cosmology_densities import Om as _Om, Onu as _Onu, Otot as _Otot, scale_factor as _scale_factor
+from cosmology_flrw import de_density_scale as _de_density_scale, efunc as _efunc
+from cosmology_flrw import inv_efunc as _inv_efunc, nu_relative_density as _nu_relative_density
+from cosmology_flrw import w as _w
+from cosmology_integrals import absorption_distance as _absorption_distance, age as _age
+from cosmology_integrals import angular_diameter_distance as _angular_diameter_distance
+from cosmology_integrals import comoving_distance as _comoving_distance
+from cosmology_integrals import comoving_transverse_distance as _comoving_transverse_distance
+from cosmology_integrals import distmod as _distmod, lookback_distance as _lookback_distance
+from cosmology_integrals import lookback_time as _lookback_time
+from cosmology_integrals import luminosity_distance as _luminosity_distance
+
+
+class CosmologyError(Exception):
+    """AstroPy's `CosmologyError`: `z_at_value` found its best redshift at an end of its
+    search range."""
+
+    message: str  # what went wrong, AstroPy's text
+
+
+TIMES: Final = 0  # `z_at_value` kinds whose values are times, in Gyr
+DISTANCES: Final = 1  # kinds whose values are distances, in Mpc
+NUMBERS: Final = 2  # kinds whose values are plain numbers
+
+
+def _kind(name: str) -> int:
+    """Which `z_at_value` kind the method `name` is, or -1 for a method it cannot invert."""
+    if name in ["age", "lookback_time"]:
+        return TIMES
+    if name in ["comoving_distance", "comoving_transverse_distance", "angular_diameter_distance",
+                "luminosity_distance", "lookback_distance"]:
+        return DISTANCES
+    if name in ["distmod", "absorption_distance", "Om", "Ob", "Odm", "Ok", "Ode", "Ogamma",
+                "Onu", "Otot", "efunc", "inv_efunc", "w", "de_density_scale",
+                "nu_relative_density", "scale_factor"]:
+        return NUMBERS
+    return -1
+
+
+def _value(model: _Model, name: str, z: f64) -> Raises[f64, IntegrationError]:
+    """The method `name` of the model at redshift `z`, as a plain number in its unit."""
+    if name == "age":
+        return _age(model, z)
+    if name == "lookback_time":
+        return _lookback_time(model, z)
+    if name == "comoving_distance":
+        return _comoving_distance(model, 0.0, z)
+    if name == "comoving_transverse_distance":
+        return _comoving_transverse_distance(model, 0.0, z)
+    if name == "angular_diameter_distance":
+        return _angular_diameter_distance(model, 0.0, z)
+    if name == "luminosity_distance":
+        return _luminosity_distance(model, z)
+    if name == "lookback_distance":
+        return _lookback_distance(model, z)
+    if name == "distmod":
+        return _distmod(model, z)
+    if name == "absorption_distance":
+        return _absorption_distance(model, z)
+    if name == "Om":
+        return _Om(model, z)
+    if name == "Ob":
+        return _Ob(model, z)
+    if name == "Odm":
+        return _Odm(model, z)
+    if name == "Ok":
+        return _Ok(model, z)
+    if name == "Ode":
+        return _Ode(model, z)
+    if name == "Ogamma":
+        return _Ogamma(model, z)
+    if name == "Onu":
+        return _Onu(model, z)
+    if name == "Otot":
+        return _Otot(model, z)
+    if name == "efunc":
+        return _efunc(model, z)
+    if name == "inv_efunc":
+        return _inv_efunc(model, z)
+    if name == "w":
+        return _w(model, z)
+    if name == "de_density_scale":
+        return _de_density_scale(model, z)
+    if name == "nu_relative_density":
+        return _nu_relative_density(model, z)
+    return _scale_factor(z)
+
+
+def _distance_from(z: f64, model: _Model, name: str, target: f64, zmin: f64, zmax: f64) -> f64:
+    """AstroPy's objective for `z_at_value`: how far the method `name` at `z` is from `target`,
+    and a steep wall of 1e300 outside `[zmin, zmax]`. An integral that misses its tolerance
+    counts as NaN, as AstroPy's would be a warning and a value."""
+    if z > zmax:
+        return 1.0e300 * (1.0 + z - zmax)
+    if z < zmin:
+        return 1.0e300 * (1.0 + zmin - z)
+    try:
+        return abs(_value(model, name, z) - target)
+    except IntegrationError:
+        return nan
+
+
+def _rebuilt(model: _Model) -> _Model:
+    """A second model equal to `model`, made again from its parameters, for the search to own
+    while `model` stays with its caller: a struct holding lists is not copied yet."""
+    shape = model.shape
+    return _checked(shape.dark_energy, shape.flat, model.H0, shape.Om0, shape.Ode0, model.Tcmb0,
+                    model.Neff, model.m_nu.copy(), model.Ob0,
+                    (shape.w0, shape.wa, shape.wp, shape.wz), model.zp)
+
+
+def _close(a: f64, b: f64) -> bool:
+    """NumPy's `allclose` for two numbers: `|a - b| <= 1e-8 + 1e-5 |b|`."""
+    return abs(a - b) <= 1e-8 + 1e-5 * abs(b)
+
+
+def z_at(
+    model: _Model, name: str, kind: int, target: f64, zmin: f64, zmax: f64, ztol: f64,
+    maxfun: int,
+) -> Raises[f64, ValueError | CosmologyError]:
+    """AstroPy's `z_at_value` for the method `name`, whose kind must be `kind`: SciPy's Brent
+    minimization of `_distance_from`, from its default bracket, then AstroPy's checks that the
+    best redshift is not at an end of the range."""
+    if _kind(name) != kind:
+        raise ValueError(f"z_at_value cannot invert '{name}' with a value of this unit")
+    try:
+        found = minimize_scalar(
+            _distance_from, args=(_rebuilt(model), name.copy(), target, zmin, zmax), xtol=ztol,
+            maxiter=maxfun,
+        )
+    except RuntimeError as error:
+        raise CosmologyError(error.message)
+    if _close(found.x, zmax):
+        raise CosmologyError(f"Best guess z={found.x} is very close to the upper z limit {zmax}."
+                             + "\nTry re-running with a different zmax.")
+    if _close(found.x, zmin):
+        raise CosmologyError(f"Best guess z={found.x} is very close to the lower z limit {zmin}."
+                             + "\nTry re-running with a different zmin.")
+    return found.x

@@ -1,0 +1,414 @@
+"""The `cosmology_model` library file: `FLRW`, the public cosmology of `astrobaryon.cosmology`
+(roadmap 4.2.8.1), with AstroPy 8's attributes and methods and their units.
+
+One class stands for AstroPy's ten FLRW classes: the constructors under AstroPy's class names,
+in `cosmology_constructors`, each return an `FLRW`, since Baryon has no inheritance to share
+these methods (a prototype departure, in the transition guide). Each method calls the cosmology
+core, `cosmology_flrw`, `cosmology_densities` and `cosmology_integrals`, and puts AstroPy's unit
+on the result, so the value has the core's bits. A method that integrates raises the core's
+`IntegrationError` where SciPy's `quad` would warn (decision 0065). The distances and times
+also take an array of redshifts and run under `prange`, through `cosmology_arrays`.
+
+The compiler reads this file for `<std>/astrobaryon.cosmology.byn`; a program cannot import it.
+"""
+
+from astrobaryon import units as u
+from integrate import IntegrationError
+from cosmology_flrw import FLRW as _Model
+from cosmology_solve import CosmologyError, DISTANCES, NUMBERS, TIMES, z_at
+from cosmology_densities import H as _H, Ob as _Ob, Ode as _Ode, Odm as _Odm, Odm0 as _Odm0
+from cosmology_densities import Ogamma as _Ogamma, Ok as _Ok, Om as _Om, Onu as _Onu, Otot as _Otot
+from cosmology_densities import Otot0 as _Otot0, Tcmb as _Tcmb, Tnu as _Tnu, Tnu0 as _Tnu0
+from cosmology_densities import critical_density as _critical_density, is_flat as _is_flat
+from cosmology_densities import scale_factor as _scale_factor
+from cosmology_flrw import de_density_scale as _de_density_scale, efunc as _efunc
+from cosmology_flrw import inv_efunc as _inv_efunc, nu_relative_density as _nu_relative_density
+from cosmology_flrw import w as _w
+from cosmology_integrals import absorption_distance as _absorption_distance, age as _age
+from cosmology_integrals import angular_diameter_distance as _angular_diameter_distance
+from cosmology_integrals import arcsec_per_kpc_comoving as _arcsec_per_kpc_comoving
+from cosmology_integrals import arcsec_per_kpc_proper as _arcsec_per_kpc_proper
+from cosmology_integrals import comoving_distance as _comoving_distance
+from cosmology_integrals import comoving_transverse_distance as _comoving_transverse_distance
+from cosmology_integrals import comoving_volume as _comoving_volume
+from cosmology_integrals import differential_comoving_volume as _differential_comoving_volume
+from cosmology_integrals import distmod as _distmod, hubble_distance as _hubble_distance
+from cosmology_integrals import hubble_time as _hubble_time
+from cosmology_integrals import kpc_comoving_per_arcmin as _kpc_comoving_per_arcmin
+from cosmology_integrals import kpc_proper_per_arcmin as _kpc_proper_per_arcmin
+from cosmology_integrals import lookback_distance as _lookback_distance
+from cosmology_integrals import lookback_time as _lookback_time
+from cosmology_integrals import luminosity_distance as _luminosity_distance
+from cosmology_arrays import age_array as _age_array
+from cosmology_arrays import angular_diameter_distance_array as _angular_diameter_distance_array
+from cosmology_arrays import comoving_distance_array as _comoving_distance_array
+from cosmology_arrays import comoving_transverse_distance_array as _transverse_array
+from cosmology_arrays import distances as _distances, distmod_array as _distmod_array
+from cosmology_arrays import lookback_time_array as _lookback_time_array
+from cosmology_arrays import luminosity_distance_array as _luminosity_distance_array
+
+
+class Distances(Struct, Copy):
+    """The distances to one redshift from one integral, `FLRW.distances`, each with the bits
+    of its own method (the chief designer, 2026-12-10, card 158)."""
+
+    comoving: Quantity[u.Mpc]  # the line-of-sight comoving distance
+    transverse: Quantity[u.Mpc]  # the transverse comoving distance
+    angular_diameter: Quantity[u.Mpc]  # the angular diameter distance
+    luminosity: Quantity[u.Mpc]  # the luminosity distance
+    distmod: f64  # the distance modulus, in magnitudes
+
+
+def _comoving(model: _Model, z: f64) -> Raises[f64, IntegrationError]:
+    """The comoving distance from 0 to `z`, in Mpc."""
+    return _comoving_distance(model, 0.0, z)
+
+
+def _transverse(model: _Model, z: f64) -> Raises[f64, IntegrationError]:
+    """The transverse comoving distance from 0 to `z`, in Mpc."""
+    return _comoving_transverse_distance(model, 0.0, z)
+
+
+def _angular(model: _Model, z: f64) -> Raises[f64, IntegrationError]:
+    """The angular diameter distance from 0 to `z`, in Mpc."""
+    return _angular_diameter_distance(model, 0.0, z)
+
+class FLRW(Struct):
+    """A Friedmann-Lemaître-Robertson-Walker cosmology, as AstroPy's `FLRW` classes hold one:
+    made by `FlatLambdaCDM`, `LambdaCDM`, the `w` models or a built-in set such as `Planck18()`.
+    Read its parameters as attributes, `cosmo.H0`, and its distances, times and densities at a
+    redshift as methods, `cosmo.luminosity_distance(1.0)`, each with AstroPy's unit."""
+
+    _model: _Model  # the cosmology core's model
+    name: str  # the built-in set's name, such as "Planck18"; empty for a model made by hand
+
+    @property
+    def H0(self) -> Quantity[u.km / u.s / u.Mpc]:
+        """The Hubble constant today."""
+        return self._model.H0 * (u.km / u.s / u.Mpc)
+
+    @property
+    def h(self) -> f64:
+        """The Hubble constant today over 100 km/s/Mpc."""
+        return self._model.H0 / 100.0
+
+    @property
+    def Om0(self) -> f64:
+        """The matter density today over the critical density."""
+        return self._model.shape.Om0
+
+    @property
+    def Ode0(self) -> f64:
+        """The dark energy density today over the critical density."""
+        return self._model.shape.Ode0
+
+    @property
+    def Ok0(self) -> f64:
+        """The curvature density today over the critical density."""
+        return self._model.shape.Ok0
+
+    @property
+    def Ob0(self) -> f64:
+        """The baryon density today over the critical density."""
+        return self._model.Ob0
+
+    @property
+    def Odm0(self) -> f64:
+        """The dark matter density today over the critical density, `Om0 - Ob0`."""
+        return _Odm0(self._model)
+
+    @property
+    def Ogamma0(self) -> f64:
+        """The photon density today over the critical density."""
+        return self._model.shape.Ogamma0
+
+    @property
+    def Onu0(self) -> f64:
+        """The neutrino density today over the critical density."""
+        return self._model.Onu0
+
+    @property
+    def Otot0(self) -> f64:
+        """The total density today over the critical density."""
+        return _Otot0(self._model)
+
+    @property
+    def Tcmb0(self) -> Quantity[u.K]:
+        """The CMB temperature today."""
+        return self._model.Tcmb0 * u.K
+
+    @property
+    def Tnu0(self) -> Quantity[u.K]:
+        """The neutrino temperature today."""
+        return _Tnu0(self._model) * u.K
+
+    @property
+    def Neff(self) -> f64:
+        """The effective number of neutrino species."""
+        return self._model.Neff
+
+    @property
+    def has_massive_nu(self) -> bool:
+        """Whether any neutrino species has a mass."""
+        return self._model.shape.massive
+
+    @property
+    def is_flat(self) -> bool:
+        """Whether the model is flat: no curvature and a total density of 1."""
+        return _is_flat(self._model)
+
+    @property
+    def critical_density0(self) -> Quantity[u.g / u.cm ** 3]:
+        """The critical density today."""
+        return self._model.critical_density0 * (u.g / u.cm ** 3)
+
+    @property
+    def hubble_time(self) -> Quantity[u.Gyr]:
+        """`1 / H0`: the age a universe always expanding at today's rate would have."""
+        return _hubble_time(self._model) * u.Gyr
+
+    @property
+    def hubble_distance(self) -> Quantity[u.Mpc]:
+        """`c / H0`: the distance light travels in one Hubble time."""
+        return _hubble_distance(self._model) * u.Mpc
+
+    @property
+    def scale_factor0(self) -> f64:
+        """The scale factor today, 1."""
+        return 1.0
+
+    @property
+    def m_nu(self) -> Quantity[Array[f64, 1], u.eV]:
+        """Each neutrino species' mass; empty without neutrinos, as with `Tcmb0 = 0`."""
+        masses = Array.zeros(len(self._model.m_nu))
+        for i in range(len(self._model.m_nu)):
+            masses[i] = self._model.m_nu[i]
+        return masses * u.eV
+
+    def scale_factor(self, z: f64) -> f64:
+        """The scale factor at redshift `z`, `1 / (1 + z)`."""
+        return _scale_factor(z)
+
+    def Om(self, z: f64) -> f64:
+        """The matter density parameter at redshift `z`: dark matter and baryons."""
+        return _Om(self._model, z)
+
+    def Ob(self, z: f64) -> f64:
+        """The baryon density parameter at redshift `z`."""
+        return _Ob(self._model, z)
+
+    def Odm(self, z: f64) -> f64:
+        """The dark matter density parameter at redshift `z`."""
+        return _Odm(self._model, z)
+
+    def Ok(self, z: f64) -> f64:
+        """The curvature density parameter at redshift `z`."""
+        return _Ok(self._model, z)
+
+    def Ode(self, z: f64) -> f64:
+        """The dark energy density parameter at redshift `z`."""
+        return _Ode(self._model, z)
+
+    def Ogamma(self, z: f64) -> f64:
+        """The photon density parameter at redshift `z`."""
+        return _Ogamma(self._model, z)
+
+    def Onu(self, z: f64) -> f64:
+        """The neutrino density parameter at redshift `z`."""
+        return _Onu(self._model, z)
+
+    def Otot(self, z: f64) -> f64:
+        """The total density parameter at redshift `z`."""
+        return _Otot(self._model, z)
+
+    def efunc(self, z: f64) -> f64:
+        """`E(z) = H(z) / H0`, the expansion rate at redshift `z` over today's."""
+        return _efunc(self._model, z)
+
+    def inv_efunc(self, z: f64) -> f64:
+        """`1 / E(z)`, the integrand of the comoving distance."""
+        return _inv_efunc(self._model, z)
+
+    def w(self, z: f64) -> f64:
+        """The dark energy equation of state at redshift `z`: its pressure over its density."""
+        return _w(self._model, z)
+
+    def de_density_scale(self, z: f64) -> f64:
+        """The dark energy density at redshift `z` over today's."""
+        return _de_density_scale(self._model, z)
+
+    def nu_relative_density(self, z: f64) -> f64:
+        """The neutrino density over the photon density at redshift `z`."""
+        return _nu_relative_density(self._model, z)
+
+    def H(self, z: f64) -> Quantity[u.km / u.s / u.Mpc]:
+        """The Hubble parameter at redshift `z`, `H0 E(z)`."""
+        return _H(self._model, z) * (u.km / u.s / u.Mpc)
+
+    def critical_density(self, z: f64) -> Quantity[u.g / u.cm ** 3]:
+        """The critical density at redshift `z`."""
+        return _critical_density(self._model, z) * (u.g / u.cm ** 3)
+
+    def Tcmb(self, z: f64) -> Quantity[u.K]:
+        """The CMB temperature at redshift `z`."""
+        return _Tcmb(self._model, z) * (u.K)
+
+    def Tnu(self, z: f64) -> Quantity[u.K]:
+        """The neutrino temperature at redshift `z`."""
+        return _Tnu(self._model, z) * (u.K)
+
+    def comoving_distance(self, z: f64) -> Raises[Quantity[u.Mpc], IntegrationError]:
+        """The line-of-sight comoving distance to redshift `z`."""
+        return _comoving(self._model, z) * (u.Mpc)
+
+    def comoving_distance(
+        self, z: Array[f64, 1],
+    ) -> Raises[Quantity[Array[f64, 1], u.Mpc], IntegrationError]:
+        """`comoving_distance` at each redshift of `z`, in parallel, each element with the scalar's
+        bits."""
+        return _comoving_distance_array(self._model, z) * (u.Mpc)
+
+    def comoving_transverse_distance(self, z: f64) -> Raises[Quantity[u.Mpc], IntegrationError]:
+        """The transverse comoving distance to redshift `z`: the comoving size one radian covers
+        there."""
+        return _transverse(self._model, z) * (u.Mpc)
+
+    def comoving_transverse_distance(
+        self, z: Array[f64, 1],
+    ) -> Raises[Quantity[Array[f64, 1], u.Mpc], IntegrationError]:
+        """`comoving_transverse_distance` at each redshift of `z`, in parallel, each element with
+        the scalar's bits."""
+        return _transverse_array(self._model, z) * (u.Mpc)
+
+    def angular_diameter_distance(self, z: f64) -> Raises[Quantity[u.Mpc], IntegrationError]:
+        """The angular diameter distance to redshift `z`: an object's proper size over the angle it
+        covers."""
+        return _angular(self._model, z) * (u.Mpc)
+
+    def angular_diameter_distance(
+        self, z: Array[f64, 1],
+    ) -> Raises[Quantity[Array[f64, 1], u.Mpc], IntegrationError]:
+        """`angular_diameter_distance` at each redshift of `z`, in parallel, each element with the
+        scalar's bits."""
+        return _angular_diameter_distance_array(self._model, z) * (u.Mpc)
+
+    def luminosity_distance(self, z: f64) -> Raises[Quantity[u.Mpc], IntegrationError]:
+        """The luminosity distance to redshift `z`, which relates flux to luminosity by the inverse
+        square law."""
+        return _luminosity_distance(self._model, z) * (u.Mpc)
+
+    def luminosity_distance(
+        self, z: Array[f64, 1],
+    ) -> Raises[Quantity[Array[f64, 1], u.Mpc], IntegrationError]:
+        """`luminosity_distance` at each redshift of `z`, in parallel, each element with the
+        scalar's bits."""
+        return _luminosity_distance_array(self._model, z) * (u.Mpc)
+
+    def distmod(self, z: f64) -> Raises[f64, IntegrationError]:
+        """The distance modulus to redshift `z`, in magnitudes, a plain number in the prototype."""
+        return _distmod(self._model, z)
+
+    def distmod(self, z: Array[f64, 1]) -> Raises[Array[f64, 1], IntegrationError]:
+        """`distmod` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _distmod_array(self._model, z)
+
+    def lookback_time(self, z: f64) -> Raises[Quantity[u.Gyr], IntegrationError]:
+        """How long ago light now arriving left a source at redshift `z`."""
+        return _lookback_time(self._model, z) * (u.Gyr)
+
+    def lookback_time(
+        self, z: Array[f64, 1],
+    ) -> Raises[Quantity[Array[f64, 1], u.Gyr], IntegrationError]:
+        """`lookback_time` at each redshift of `z`, in parallel, each element with the scalar's
+        bits."""
+        return _lookback_time_array(self._model, z) * (u.Gyr)
+
+    def lookback_distance(self, z: f64) -> Raises[Quantity[u.Mpc], IntegrationError]:
+        """The lookback time to redshift `z` times `c`."""
+        return _lookback_distance(self._model, z) * (u.Mpc)
+
+    def age(self, z: f64) -> Raises[Quantity[u.Gyr], IntegrationError]:
+        """The age of the universe at redshift `z`."""
+        return _age(self._model, z) * (u.Gyr)
+
+    def age(self, z: Array[f64, 1]) -> Raises[Quantity[Array[f64, 1], u.Gyr], IntegrationError]:
+        """`age` at each redshift of `z`, in parallel, each element with the scalar's bits."""
+        return _age_array(self._model, z) * (u.Gyr)
+
+    def absorption_distance(self, z: f64) -> Raises[f64, IntegrationError]:
+        """The absorption distance to redshift `z`, a pure number (Bahcall and Peebles 1969)."""
+        return _absorption_distance(self._model, z)
+
+    def comoving_volume(self, z: f64) -> Raises[Quantity[u.Mpc ** 3], IntegrationError]:
+        """The comoving volume of the whole sky out to redshift `z`."""
+        return _comoving_volume(self._model, z) * (u.Mpc ** 3)
+
+    def differential_comoving_volume(
+        self, z: f64,
+    ) -> Raises[Quantity[u.Mpc ** 3 / u.sr], IntegrationError]:
+        """The comoving volume per unit redshift per steradian at redshift `z`."""
+        return _differential_comoving_volume(self._model, z) * (u.Mpc ** 3 / u.sr)
+
+    def kpc_comoving_per_arcmin(
+        self, z: f64,
+    ) -> Raises[Quantity[u.kpc / u.arcmin], IntegrationError]:
+        """The comoving size one arcminute covers at redshift `z`."""
+        return _kpc_comoving_per_arcmin(self._model, z) * (u.kpc / u.arcmin)
+
+    def kpc_proper_per_arcmin(self, z: f64) -> Raises[Quantity[u.kpc / u.arcmin], IntegrationError]:
+        """The proper size one arcminute covers at redshift `z`."""
+        return _kpc_proper_per_arcmin(self._model, z) * (u.kpc / u.arcmin)
+
+    def arcsec_per_kpc_comoving(
+        self, z: f64,
+    ) -> Raises[Quantity[u.arcsec / u.kpc], IntegrationError]:
+        """The angle one comoving kiloparsec covers at redshift `z`."""
+        return _arcsec_per_kpc_comoving(self._model, z) * (u.arcsec / u.kpc)
+
+    def arcsec_per_kpc_proper(self, z: f64) -> Raises[Quantity[u.arcsec / u.kpc], IntegrationError]:
+        """The angle one proper kiloparsec covers at redshift `z`."""
+        return _arcsec_per_kpc_proper(self._model, z) * (u.arcsec / u.kpc)
+
+    def angular_diameter_distance_z1z2(
+        self, z1: f64, z2: f64,
+    ) -> Raises[Quantity[u.Mpc], IntegrationError]:
+        """The angular diameter distance between redshifts `z1` and `z2`, as seen from `z1`: the
+        distance that relates a size at `z2` to the angle it covers for an observer at `z1`."""
+        return _angular_diameter_distance(self._model, z1, z2) * u.Mpc
+
+    def distances(self, z: f64) -> Raises[Distances, IntegrationError]:
+        """Every distance to redshift `z` from one integral: the comoving, transverse comoving,
+        angular diameter and luminosity distances and the distance modulus, each with the bits
+        its own method gives, for half the work of `luminosity_distance` and `distmod`
+        (AstroBaryon's addition, card 158)."""
+        each = _distances(self._model, z)
+        return Distances(each.comoving * u.Mpc, each.transverse * u.Mpc,
+                         each.angular_diameter * u.Mpc, each.luminosity * u.Mpc, each.distmod)
+
+    def z_at_value(
+        self, name: str, fval: Quantity[u.Gyr], zmin: f64 = 1e-8, zmax: f64 = 1000.0,
+        ztol: f64 = 1e-8, maxfun: int = 500,
+    ) -> Raises[f64, ValueError | CosmologyError]:
+        """The redshift at which the method `name`, `"age"` or `"lookback_time"`, equals the
+        time `fval`, as AstroPy's `z_at_value(cosmo.age, fval)` finds it, searching between
+        `zmin` and `zmax` to the relative tolerance `ztol` in at most `maxfun` steps. Raises
+        `ValueError` for a method that does not give a time, and `CosmologyError` when the best
+        redshift is at an end of the range, which usually means there is no solution in it."""
+        return z_at(self._model, name, TIMES, fval.value, zmin, zmax, ztol, maxfun)
+
+    def z_at_value(
+        self, name: str, fval: Quantity[u.Mpc], zmin: f64 = 1e-8, zmax: f64 = 1000.0,
+        ztol: f64 = 1e-8, maxfun: int = 500,
+    ) -> Raises[f64, ValueError | CosmologyError]:
+        """The redshift at which the distance method `name`, such as `"luminosity_distance"`,
+        equals `fval`. A distance such as the angular diameter distance can reach one value at
+        two redshifts: `zmin` and `zmax` choose which, as in AstroPy."""
+        return z_at(self._model, name, DISTANCES, fval.value, zmin, zmax, ztol, maxfun)
+
+    def z_at_value(
+        self, name: str, fval: f64, zmin: f64 = 1e-8, zmax: f64 = 1000.0, ztol: f64 = 1e-8,
+        maxfun: int = 500,
+    ) -> Raises[f64, ValueError | CosmologyError]:
+        """The redshift at which the method `name` that gives a plain number, such as
+        `"distmod"` or `"Om"`, equals `fval`."""
+        return z_at(self._model, name, NUMBERS, fval, zmin, zmax, ztol, maxfun)

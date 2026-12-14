@@ -481,6 +481,24 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
 
+## AstroPy's cosmology
+
+The cosmology core of AstroBaryon (roadmap 4.2.8.1) follows `astropy.cosmology` 8.0.3 formula
+for formula: the FLRW models of `astropy/cosmology/_src/flrw/`, their compiled integrands in
+`scalar_inv_efuncs.pyx`, the closed forms of `lambdacdm.py`, and the constants they hold. Its
+eight built-in parameter sets are the published values of the WMAP and Planck papers each cites,
+as AstroPy records them in `astropy/cosmology/data/*.ecsv`. AstroPy is under the BSD 3-clause
+license quoted in [AstroPy's time and units](#astropys-time-and-units).
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/cosmology_flrw.byn`](crates/driver/library/cosmology_flrw.byn) | The model's parameters and checks, the photon and neutrino densities, `efunc` and `inv_efunc` |
+| [`crates/driver/library/cosmology_densities.byn`](crates/driver/library/cosmology_densities.byn) | The densities, Hubble parameter and temperatures at a redshift |
+| [`crates/driver/library/cosmology_integrals.byn`](crates/driver/library/cosmology_integrals.byn) | The compiled integrands, and the distances, times and volumes |
+| [`crates/driver/library/cosmology_closed.byn`](crates/driver/library/cosmology_closed.byn) | The closed forms for `LambdaCDM` without radiation |
+| [`crates/driver/library/cosmology_realizations.byn`](crates/driver/library/cosmology_realizations.byn) | The parameter sets `WMAP1` to `Planck18` |
+| [`crates/driver/library/cosmology_arrays.byn`](crates/driver/library/cosmology_arrays.byn) | The array forms of the distances, under `prange` |
+
 ## AstroPy's coordinates
 
 The engine of AstroBaryon's sky coordinates (roadmap 4.2.4.2) follows `astropy.coordinates`

@@ -1,0 +1,229 @@
+# Cosmology: `astrobaryon.cosmology`
+
+`astrobaryon.cosmology` is AstroPy's `astropy.cosmology` for the FLRW models: distances, times,
+volumes, densities and temperatures of an expanding universe at a redshift, with AstroPy's
+names, parameters and units, and AstroPy's results to the last bit or two (roadmap 4.2.8.1).
+
+```python
+from astrobaryon import units as u
+from astrobaryon.cosmology import CosmologyError, FlatLambdaCDM, Planck18
+from integrate import IntegrationError
+
+
+def main() -> Raises[None, ValueError | IntegrationError | CosmologyError]:
+    cosmo = FlatLambdaCDM(H0=70 * u.km / u.s / u.Mpc, Om0=0.3, Tcmb0=2.725 * u.K)
+    print(cosmo.luminosity_distance(1.0))       # 6607.05286426092 Mpc
+    print(cosmo.age(0.0).to(u.Myr))             # 13461.701298191669 Myr
+    planck = Planck18()
+    print(planck.H0, planck.distmod(1.0))       # 67.66 km / (Mpc s) 44.15975464691881
+    print(planck.z_at_value("age", 2.0 * u.Gyr))   # 3.191303928287439
+```
+
+The worked example is [`galaxy_distances.byn`](../examples/galaxy_distances.byn): distances,
+sizes and look-back times for a handful of galaxies and quasars, beside the AstroPy code that
+gives the same numbers.
+
+## Making a cosmology
+
+Each of AstroPy's ten FLRW classes is a constructor of the same name that makes an `FLRW`. They
+take AstroPy's parameters in AstroPy's order and with its defaults:
+
+| Constructor | Dark energy | Parameters after `H0` and `Om0` |
+| --- | --- | --- |
+| `FlatLambdaCDM` | A cosmological constant, `w = -1` | `Tcmb0`, `Neff`, `m_nu`, `Ob0` |
+| `LambdaCDM` | The same, with any curvature | `Ode0`, `Tcmb0`, `Neff`, `m_nu`, `Ob0` |
+| `FlatwCDM`, `wCDM` | `w = w0` | as above, then `w0` |
+| `Flatw0waCDM`, `w0waCDM` | `w = w0 + wa (1 - a)`, Linder 2003 | as above, then `w0`, `wa` |
+| `FlatwpwaCDM`, `wpwaCDM` | `w = wp + wa (a_p - a)`, pivoting at `zp` | as above, then `wp`, `wa`, `zp` |
+| `Flatw0wzCDM`, `w0wzCDM` | `w = w0 + wz z` | as above, then `w0`, `wz` |
+
+- `H0` is the Hubble constant today, a `Quantity` in km/s/Mpc or a plain number in those units.
+- `Om0`, `Ode0` and `Ob0` are the matter, dark energy and baryon densities today over the
+  critical density. A flat model takes no `Ode0`: its dark energy is what matter and radiation
+  leave of the critical density.
+- `Tcmb0` is the CMB temperature today, `0 K` by default, which leaves out radiation.
+- `Neff` is the effective number of neutrino species, 3.04 by default.
+- `m_nu` is one neutrino mass for every species, `0.06 * u.eV`, or an array of masses, one per
+  species, `masses * u.eV`, named as `m_nu=`.
+
+A constructor raises `ValueError` with AstroPy's message for a negative `Om0`, `Neff`, `Ob0` or
+mass, for `Ob0 > Om0`, and for a number of masses other than one or `floor(Neff)`. A negative
+`H0` is taken, as AstroPy takes it.
+
+The eight parameter sets AstroPy ships are functions: `WMAP1()`, `WMAP3()`, `WMAP5()`,
+`WMAP7()`, `WMAP9()`, `Planck13()`, `Planck15()` and `Planck18()`, AstroPy's default. Each is
+the published measurement of its paper, a flat `LambdaCDM` model, and its `name` is the set's.
+
+## Reading a cosmology
+
+The parameters are attributes, as in AstroPy: `H0` and `Tcmb0` with their units, `h`, `Om0`,
+`Ode0`, `Ok0`, `Ob0`, `Odm0`, `Ogamma0`, `Onu0`, `Otot0` and `Neff` as numbers, `m_nu` as an
+array in eV, `Tnu0`, `critical_density0` in g/cm³, `hubble_time` in Gyr, `hubble_distance` in
+Mpc, and `is_flat` and `has_massive_nu`.
+
+At a redshift `z`:
+
+| Method | Gives |
+| --- | --- |
+| `comoving_distance(z)`, `comoving_transverse_distance(z)` | Mpc |
+| `angular_diameter_distance(z)`, `luminosity_distance(z)`, `lookback_distance(z)` | Mpc |
+| `angular_diameter_distance_z1z2(z1, z2)` | Mpc, between two redshifts |
+| `distmod(z)` | The distance modulus, a number of magnitudes |
+| `lookback_time(z)`, `age(z)` | Gyr |
+| `absorption_distance(z)` | A number |
+| `comoving_volume(z)` | Mpc³, the whole sky |
+| `differential_comoving_volume(z)` | Mpc³/sr per unit redshift |
+| `kpc_comoving_per_arcmin(z)`, `kpc_proper_per_arcmin(z)` | kpc/arcmin |
+| `arcsec_per_kpc_comoving(z)`, `arcsec_per_kpc_proper(z)` | arcsec/kpc |
+| `H(z)` | km/s/Mpc |
+| `critical_density(z)` | g/cm³ |
+| `Tcmb(z)`, `Tnu(z)` | K |
+| `Om(z)`, `Ob(z)`, `Odm(z)`, `Ok(z)`, `Ode(z)`, `Ogamma(z)`, `Onu(z)`, `Otot(z)` | Numbers |
+| `efunc(z)`, `inv_efunc(z)`, `w(z)`, `de_density_scale(z)`, `nu_relative_density(z)` | Numbers |
+| `scale_factor(z)` | `1 / (1 + z)` |
+
+The distances, times and volumes are integrals of `1 / E(z)`, computed as AstroPy computes them:
+SciPy's `quad` over AstroPy's compiled integrand for the model's class, or AstroPy's closed form
+for a `LambdaCDM` model without radiation. A curved model's `comoving_volume` is the one
+exception: AstroPy's closed form for it cancels at small redshifts, so Baryon uses the series
+of the same integral there ([Accuracy](#accuracy)). Where `quad` misses its tolerance, the
+method raises `integrate`'s `IntegrationError`, where SciPy would warn and return its estimate
+([decision 0065](../decisions/0065-integrate-api.md)), so those methods are written
+`Raises[..., IntegrationError]`.
+
+## Many redshifts at once
+
+`comoving_distance`, `comoving_transverse_distance`, `angular_diameter_distance`,
+`luminosity_distance`, `distmod`, `lookback_time` and `age` also take an `Array[f64, 1]` of
+redshifts and give an array, computed in parallel across the cores. Each element has the bits
+of the method at that redshift alone, whatever the number of threads. If `quad` misses its
+tolerance at some element, the method raises that element's error, for the lowest such index.
+
+`distances(z)` gives every distance to one redshift from one integral, as a `Distances`:
+`comoving`, `transverse`, `angular_diameter` and `luminosity` in Mpc and `distmod` in
+magnitudes, each with the bits its own method gives, for half the work of calling
+`luminosity_distance` and `distmod` (card 158). AstroPy has no such method.
+
+## The redshift for a value
+
+`cosmo.z_at_value(name, fval)` is AstroPy's `z_at_value`: the redshift at which the method
+`name` gives `fval`. It runs AstroPy's search, SciPy's Brent minimization of `|f(z) - fval|`,
+walled off outside `zmin` to `zmax`, with AstroPy's keywords and defaults: `zmin=1e-8`,
+`zmax=1000.0`, `ztol=1e-8` and `maxfun=500`.
+
+```python
+z = planck.z_at_value("luminosity_distance", 6000.0 * u.Mpc)    # 0.9042569526148031
+z = planck.z_at_value("angular_diameter_distance", 1500.0 * u.Mpc, zmin=2.5)   # 3.7823267973347017
+```
+
+`fval` is a time in Gyr for `"age"` and `"lookback_time"`, a distance in Mpc for the five
+distances, and a plain number for `"distmod"`, `"absorption_distance"`, the density
+parameters, `"efunc"`, `"inv_efunc"`, `"w"`, `"de_density_scale"`, `"nu_relative_density"`
+and `"scale_factor"`. A method and value that do not fit raise `ValueError`. When the best
+redshift lies at `zmin` or `zmax`, which usually means the value is out of reach in that range,
+it raises `CosmologyError` with AstroPy's message. A function such as the angular diameter
+distance reaches one value at two redshifts; `zmin` and `zmax` choose which, as in AstroPy.
+
+## Side by side with AstroPy
+
+The worked example, [`galaxy_distances.byn`](../examples/galaxy_distances.byn), and the AstroPy
+program that prints the same lines, to the last digit:
+
+```python
+import astropy.units as u
+from astropy.cosmology import FlatLambdaCDM, Planck18, z_at_value
+
+cosmo = Planck18
+for name, z in [("M87", 0.00428), ("3C 273", 0.158), ("Abell 1689", 0.183),
+                ("a galaxy at z = 2", 2.0), ("GN-z11", 10.6)]:
+    print(name, "at z =", z)
+    print("  luminosity distance:", cosmo.luminosity_distance(z))
+    print("  distance modulus:", cosmo.distmod(z).value)
+    print("  kpc per arcsecond:", 1.0 / cosmo.arcsec_per_kpc_proper(z).value)
+    print("  light travel time:", cosmo.lookback_time(z))
+    print("  age of the universe then:", cosmo.age(z))
+print("at z = 2:", cosmo.comoving_distance(2.0), cosmo.angular_diameter_distance(2.0),
+      cosmo.luminosity_distance(2.0))
+print("1 Gyr after the Big Bang: z =", float(z_at_value(cosmo.age, 1 * u.Gyr)))
+simple = FlatLambdaCDM(H0=70, Om0=0.3, Tcmb0=2.725)
+print("flat, H0 = 70, Om0 = 0.3: age today", simple.age(0.0))
+```
+
+The Baryon version differs where the [table below](#for-astropy-users) says: `Planck18()` is
+called, `distances(2.0)` gives the three distances from one integral, `z_at_value` names the
+method, and `Tcmb0` carries its unit.
+
+## For AstroPy users
+
+| AstroPy | Baryon |
+| --- | --- |
+| `from astropy.cosmology import FlatLambdaCDM, Planck18` | `from astrobaryon.cosmology import FlatLambdaCDM, Planck18` |
+| `FlatLambdaCDM(H0=70, Om0=0.3)` | The same; `H0` may also be `70 * u.km / u.s / u.Mpc` |
+| `FlatLambdaCDM(..., Tcmb0=2.725)` | `Tcmb0=2.725 * u.K`: a temperature is a `Quantity` |
+| `LambdaCDM(..., m_nu=[0, 0, 0.06] * u.eV)` | `m_nu=masses * u.eV` with `masses` an `Array` |
+| `Planck18.luminosity_distance(z)` | `Planck18().luminosity_distance(z)` |
+| `cosmo.distmod(z)` | The same, a plain number of magnitudes |
+| `z_at_value(cosmo.age, 2 * u.Gyr)` | `cosmo.z_at_value("age", 2.0 * u.Gyr)` |
+| `isinstance(cosmo, FlatLambdaCDM)` | Not built: every model is an `FLRW` |
+| `cosmo.name`, `cosmo.meta`, `cosmo.clone(...)` | `name` for a built-in set only; `meta`, `clone` and reading or writing files are not built |
+
+These differ from AstroPy, each a choice of the prototype that the chief designer may change:
+
+- **The built-in sets are functions.** `Planck18()` makes the set each time it is called,
+  where AstroPy's `Planck18` is a value: Baryon's module constants are numbers and units only.
+  Keep one in a variable, `planck = Planck18()`, to reuse it.
+- **Every model is an `FLRW`.** Baryon has no inheritance, so the constructors under AstroPy's
+  class names all make one class, AstroPy's own base class name, and a type annotation says
+  `FLRW`.
+- **`z_at_value` names the method.** A bound method cannot be passed yet, so it is a method of
+  the cosmology that takes the name of the method to invert. It gives a plain number where
+  AstroPy gives a redshift `Quantity`, and gives no warning when `fval` is not bracketed by the
+  values at `zmin` and `zmax`; AstroPy's `method`, `bracket` and `verbose` are not built.
+- **The distance modulus and the redshift are plain numbers**, as `u.mag` and `u.redshift` are
+  not in the units table yet.
+- **An integral that misses its tolerance raises** `IntegrationError`, where AstroPy warns.
+- **A curved model's `comoving_volume` is more accurate than AstroPy's.** AstroPy's closed form
+  subtracts two nearly equal numbers wherever the curvature times the distance squared is
+  small, and loses digits; Baryon sums the series of the same integral there, so the two
+  differ by AstroPy's error ([Accuracy](#accuracy)).
+- **A per-species `m_nu` is named**, `m_nu=masses * u.eV`, as the overload that takes one mass
+  for every species keeps the place after `Neff`.
+
+## Accuracy
+
+`crates/driver/tests/build/cosmology.rs` checks the module against values AstroPy 8.0.3 and
+SciPy 1.18.1 recorded
+([the fixtures' README](../../crates/driver/tests/fixtures/cosmology/README.md)):
+every attribute and method above for the eight built-in sets and thirteen models covering each
+class, with no radiation, massless, massive and no neutrinos, and open, closed and flat
+geometry, at seven redshifts from 0 to 1100: 4,893 values. About 95% match to the bit. The rest
+differ by at most 6e-14 relatively, where AstroPy's NumPy functions such as `sinh` round
+differently from the C library's, or where a closed form subtracts two close values of
+`hyp2f1` or `ellipkinc`.
+
+A curved model's `comoving_volume` is checked against a 50-digit reference instead,
+`4π d_H³ ∫₀ˣ t² / √(1 + Ωk t²) dt` with `x = d_M / d_H`, computed with mpmath from the
+recorded curvature and distances (`volumes.py` in the fixtures). AstroPy's closed form,
+`term1 (x √(1 + Ωk x²) − asinh(√Ωk x) / √Ωk)`, subtracts two nearly equal numbers when
+`Ωk x²` is small, and loses digits: measured against mpmath, its volume is off by 1.4e-3 at
+`z = 1e-6`, 1.3e-7 at `z = 1e-4` and 2.1e-11 at `z = 0.01` for an open model with
+`Ωk = 0.1`, and by 1.6e-10 at `z = 0.1` for a model that only radiation curves,
+`Ωk = -5e-5`. Baryon sums the integral's binomial series wherever `|Ωk x²| < 0.5`, and uses
+AstroPy's closed form beyond, where it does not cancel: every curved volume recorded is within
+6.4e-14 of the reference, the rounding of the distances it is made from, and the open model is
+within 1.2e-15 down to `z = 1e-6`. A closed model without radiation keeps one error at very
+small `z`, from its comoving distance: AstroPy's elliptic-integral form for it, which Baryon
+follows to the bit, is off by 1.0e-9 at `z = 1e-6` and 2.6e-12 at `z = 1e-4`.
+
+`z_at_value` gives AstroPy's redshifts to the bit, checked for seven searches. On macOS, whose
+maths library rounds some results differently, the same values hold within 1e-13.
+
+## Cost
+
+Measured with `baryon build --release` on a 2.3 GHz Xeon. A distance or time at one redshift
+is one integral of up to a few hundred evaluations of `1 / E(z)`: `age(z)` takes about 34 µs,
+against AstroPy's 142 µs, and `distances(z)` about 3.5 µs at low redshift. For an array of
+1,000,000 redshifts, `luminosity_distance` and `distmod` together take 4.3 s on one core and
+1.1 s on 4 cores, against AstroPy's 13.5 s for the same arrays. A model holds its parameters and
+a list per neutrino species; making one costs a few microseconds. `z_at_value("age", ...)`
+under `Planck18()` takes about 0.75 ms against AstroPy's 4.6 ms.
