@@ -26,7 +26,7 @@ from coordinates_frames import (
     ALTAZ_FRAME, BarycentricMeanEcliptic, ECLIPTIC_FRAME, FK5, FK5_FRAME, GALACTIC_FRAME,
     Galactic, ICRS, ICRS_FRAME, frame_code, frame_name, frame_path,
 )
-from coordinates_observed import AltAz, icrs_to_observed, observed_to_icrs
+from coordinates_observed import AltAz, icrs_to_observed, observed_to_icrs, same_altaz
 from coordinates_sky_parts import angle_given, bearing, equinox_time, motion_given, moved_place
 from coordinates_sky_parts import new_place, no_attribute, unit_name, vincenty
 from math import isnan, nan, sin
@@ -347,7 +347,10 @@ class SkyCoord(Struct, Copy):
     def _observed(self, frame: AltAz) -> SkyCoord:
         """The coordinate in the `AltAz` frame `frame`, through ICRS, as AstroPy's
         `icrs_to_observed` gives it; an `AltAz` coordinate goes through ICRS too, as AstroPy
-        merges the two."""
+        merges the two; one already in `frame` stays as it is."""
+        here = self.observer
+        if self.frame_code == ALTAZ_FRAME and here is not None and same_altaz(here, frame):
+            return self
         there = self._to(ICRS_FRAME, self.equinox1, self.equinox2)
         # AstroPy reads a direction in the frame's units, degrees, then in radians, and a
         # position with a distance as the vector it holds.
