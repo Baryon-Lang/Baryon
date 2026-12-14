@@ -63,7 +63,15 @@ jobs:
             sky_engine:: sky_altaz:: sky_coord:: astrobaryon_time::converting_many
       - name: Fail on any race Helgrind reported
         run: |
-          echo "$(ls races | wc -l) programs ran under Helgrind."
+          count=$(find races -name 'helgrind-*.log' | wc -l)
+          echo "$count programs ran under Helgrind."
+          if [ "$count" -eq 0 ]; then
+            # A check that ran nothing must not pass: a renamed test or a broken
+            # BARYON_RACE_CHECK switch would otherwise turn the job green forever.
+            echo "## No program ran under Helgrind, so nothing was checked" > races-summary.md
+            cat races-summary.md
+            exit 1
+          fi
           found=$(grep -L 'ERROR SUMMARY: 0 errors' races/*.log || true)
           if [ -n "$found" ]; then
             {

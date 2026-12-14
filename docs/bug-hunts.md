@@ -77,7 +77,8 @@ where it shows the bug stays fixed and keeps looking for its neighbours.
 `race-check` feature and runs the build tests of parallel code (`prange` loops, accumulators,
 the examples and the AstroBaryon `_many` functions) with `BARYON_RACE_CHECK` set to a
 directory. The test harness then starts each program under Helgrind and writes one report per
-program there; a report with any error fails the job.
+program there; a report with any error fails the job, and so does a run that wrote no report,
+since a check of nothing must not pass.
 
 Two things make Helgrind's reports trustworthy:
 
