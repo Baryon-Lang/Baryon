@@ -107,6 +107,16 @@ class Angle(Struct):
         """The angle in radians, AstroPy's `angle.radian`."""
         return angle_to(self.value, self.unit, "rad")
 
+    @property
+    def deg(self) -> f64:
+        """The same as `degree`, AstroPy's short name."""
+        return angle_to(self.value, self.unit, "deg")
+
+    @property
+    def rad(self) -> f64:
+        """The same as `radian`, AstroPy's short name."""
+        return angle_to(self.value, self.unit, "rad")
+
     def to_string(
         self,
         unit: str = "",
@@ -212,6 +222,16 @@ class Longitude(Struct):
         """The longitude in radians."""
         return angle_to(self.value, self.unit, "rad")
 
+    @property
+    def deg(self) -> f64:
+        """The same as `degree`, AstroPy's short name."""
+        return angle_to(self.value, self.unit, "deg")
+
+    @property
+    def rad(self) -> f64:
+        """The same as `radian`, AstroPy's short name."""
+        return angle_to(self.value, self.unit, "rad")
+
     def to_string(
         self,
         unit: str = "",
@@ -289,6 +309,16 @@ class Latitude(Struct):
     @property
     def radian(self) -> f64:
         """The latitude in radians."""
+        return angle_to(self.value, self.unit, "rad")
+
+    @property
+    def deg(self) -> f64:
+        """The same as `degree`, AstroPy's short name."""
+        return angle_to(self.value, self.unit, "deg")
+
+    @property
+    def rad(self) -> f64:
+        """The same as `radian`, AstroPy's short name."""
         return angle_to(self.value, self.unit, "rad")
 
     def to_string(

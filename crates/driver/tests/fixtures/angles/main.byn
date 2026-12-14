@@ -164,6 +164,7 @@ def main() -> Raises[None, ValueError | KeyError]:
     print(latitude.degree, latitude.to_string())
     latitude = Latitude(-90.0, "deg")
     print(latitude.degree, latitude.to_string())
+    print(Angle(2.5, "hourangle").deg, Longitude(-10.0, "deg").rad, Latitude("-30:10:10.78", "deg").rad)
     print(Latitude("-30:10:10.78", "deg").degree, Latitude(19.8 * u.deg).radian)
     try:
         Latitude(91.0, "deg")
