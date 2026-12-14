@@ -100,6 +100,31 @@ class Vec2(Struct, Copy):
     y: f64
 ```
 
+A generic struct declared `Copy` is a copy type for the type arguments that make all its fields
+copy types, and moves for the rest ([decision 0090](../decisions/0090-generic-copy-structs.md),
+card 177). One AstroBaryon `SkyCoord` copies as one position does in AstroPy, while an array of
+them moves:
+
+```python
+class Slot[V](Struct, Copy):
+    value: V
+    weight: f64
+
+
+def main():
+    a = Slot(1.0, 2.0)
+    b = a                       # a copy: `a` is still usable
+    print(a.value, b.value)     # 1.0 1.0
+    s = Slot("text", 1.0)
+    t = s                       # a move: `s` holds nothing now
+    print(t.value)              # text
+```
+
+A field that no type argument makes a copy type, such as `list[V]`, is still an error. Inside a
+function generic over `V`, `Slot[V]` copies when `V` is bounded by `Copy`, `Number` or `Float`.
+A field that names another generic struct counts every parameter it passes that struct, so a
+parameter the other struct ignores must still be given a copy type for the outer struct to copy.
+
 Structs are not copy types by default because a copy of a large struct costs time that the source
 should show. That copy is written `.copy()`, which every value that moves has: an `Array`, a
 `list`, a `str`, and a struct, whose `copy` copies each field unless the struct defines its own.

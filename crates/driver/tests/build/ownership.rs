@@ -50,8 +50,9 @@ struct Kind {
 }
 
 /// Every kind the sweep covers: text, lists, dicts and arrays, structs, unions and tuples that
-/// hold them, an optional, containers nested two deep, and a struct whose class has `__del__`
-/// (decision 0063), alone and in a list.
+/// hold them, an optional, containers nested two deep, a struct whose class has `__del__`
+/// (decision 0063), alone and in a list, and a generic `Copy` struct holding a list, which
+/// moves (decision 0090).
 const KINDS: &[Kind] = &[
     Kind {
         name: "str",
@@ -194,6 +195,13 @@ const KINDS: &[Kind] = &[
             "    print(\"none\")",
         ],
         size: "1",
+    },
+    Kind {
+        name: "copy-struct-of-list",
+        annotation: "Weighed[list[str]]",
+        new: r#"Weighed([f"q{@}", f"s{@}"], 0.5)"#,
+        show: &["print(len(v.value), v.value[0], v.weight)"],
+        size: "len(v.value)",
     },
 ];
 
@@ -446,12 +454,13 @@ sweeps! {
     ownership_of_tree => 14,
     ownership_of_linked_list => 15,
     ownership_of_boxed_optional => 16,
+    ownership_of_copy_struct_of_list => 17,
 }
 
 /// The kinds and the test functions agree: one test per kind.
 #[test]
 fn every_kind_has_a_test() {
-    assert_eq!(KINDS.len(), 17);
+    assert_eq!(KINDS.len(), 18);
     assert!(sites().len() > 100);
     assert!(
         KNOWN

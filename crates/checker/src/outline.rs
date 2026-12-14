@@ -72,6 +72,9 @@ pub(crate) struct Class {
     pub(crate) c_layout: bool,
     /// The `Name` node of each type parameter, in order.
     pub(crate) type_parameters: Vec<NodeId>,
+    /// For each type parameter, whether a field names it, so that a `Copy` struct copies only
+    /// when that parameter's type argument is a copy type (decision 0090).
+    pub(crate) copy_parameters: Vec<bool>,
 }
 
 /// The base that says what a class is. Which combinations are allowed is the syntax check's
@@ -155,11 +158,18 @@ fn class(tree: &SyntaxTree, text: &str, statement: NodeId) -> Class {
                     tree.kind(function) == SyntaxKind::Name && tree.text(function, text) == "layout"
                 })
         });
+    let type_parameters = type_parameters(tree, statement);
     Class {
         base,
         copy: bases.contains(&"Copy"),
         c_layout,
-        type_parameters: type_parameters(tree, statement),
+        copy_parameters: crate::copy_types::copy_parameters(
+            tree,
+            text,
+            statement,
+            &type_parameters,
+        ),
+        type_parameters,
     }
 }
 

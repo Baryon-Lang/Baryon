@@ -1,6 +1,8 @@
 //! Copy types (card 100, roadmap 1.9.149 and 1.9.150): a struct declared `Copy` is copied by
 //! its bits, so each field must be a copy type, and a type parameter is a copy type only when
-//! its bound is `Copy`, `Number` or `Float`. Before, `class Named(Struct, Copy): name: str`
+//! its bound is `Copy`, `Number` or `Float`. A generic struct declared `Copy` is a copy type for
+//! the type arguments that make every field one, and moves for the rest (card 177, decision
+//! 0090, roadmap 1.7.34). Before, `class Named(Struct, Copy): name: str`
 //! and an unbounded `T` standing for a `str` gave one buffer two owners, freed twice.
 //!
 //! These tests live in the driver because they need several implementations, and only an
@@ -22,9 +24,10 @@ fn check_one(text: &str) -> String {
         .join("\n\n")
 }
 
-/// A `str`, a list and an array in a `Copy` struct, and an unbounded type parameter, are each
-/// an error at the field; numbers, tuples and optionals of them, `Fixed` arrays, other `Copy`
-/// structs and a parameter bounded by `Number` check clean.
+/// A `str`, a list and an array in a `Copy` struct, and a list of a type parameter, are each an
+/// error at the field, as no type argument makes them copy types; numbers, tuples and optionals
+/// of them, `Fixed` arrays, other `Copy` structs, a parameter bounded by `Number` and an
+/// unbounded parameter check clean.
 #[test]
 fn a_copy_struct_holds_only_copy_types() {
     let program = r"
@@ -36,6 +39,8 @@ class Named(Struct, Copy):
 
 class Box[T](Struct, Copy):
     v: T
+    pair: tuple[T, f64] | None
+    items: list[T]
 
 
 class Fine[T: Number](Struct, Copy):
@@ -78,12 +83,12 @@ error: `Named` is declared `Copy`, but its field `a` has type `Array[f64, 1]`, w
   |        ^^^^^^^^^^^^^ not a copy type
   = note: remove `Copy`; the struct then moves, and `.copy()` is written where a second one is wanted
 
-error: `Box` is declared `Copy`, but its field `v` has type `T`, which is not a copy type
- --> main.byn:8:8
-  |
-8 |     v: T
-  |        ^ not a copy type
-  = note: bound the type parameter by `Copy`: `[T: Copy]`, or remove `Copy`";
+error: `Box` is declared `Copy`, but its field `items` has type `list[T]`, which is not a copy type
+  --> main.byn:10:12
+   |
+10 |     items: list[T]
+   |            ^^^^^^^ not a copy type
+   = note: remove `Copy`; the struct then moves, and `.copy()` is written where a second one is wanted";
 
 /// An unbounded type parameter passed where `Copy` is needed, or used as an array's element,
 /// is an error; one bounded by `Number` is a copy type.
@@ -175,3 +180,67 @@ error: `dup` needs `T` to be a `Copy`, found `tuple[list[i64], i64]`
    |
 14 |     print(dup((1, "a")), dup(named), dup(([1], 2)))
    |                                      ^^^^^^^^^^^^^ bound not satisfied"#;
+
+/// A generic `Copy` struct copies for type arguments that make every field a copy type and
+/// moves for the rest: `Slot[f64]` is used again after `b = a`, `Slot[str]` is not, and only the
+/// first may be an array's element. Inside a generic function it copies when its parameter is
+/// bounded by `Copy`, and moves otherwise.
+#[test]
+fn a_generic_copy_struct_copies_for_copy_arguments() {
+    let program = r#"
+class Slot[V](Struct, Copy):
+    value: V
+    weight: f64
+
+
+def again[V: Copy](x: Slot[V]) -> Slot[V]:
+    y = x
+    return x
+
+
+def moved[V](x: Owned[Slot[V]]) -> Slot[V]:
+    y = x
+    return x
+
+
+def main():
+    a = Slot(1.0, 2.0)
+    b = a
+    print(a.value, b.value)
+    s = Slot("text", 1.0)
+    t = s
+    print(s.value, t.value)
+    numbers = Array([Slot(1.0, 2.0)])
+    texts = Array([Slot("a", 1.0)])
+"#;
+    assert_eq!(check_one(program), GENERIC);
+}
+
+/// What [`a_generic_copy_struct_copies_for_copy_arguments`] reports.
+const GENERIC: &str = r#"error: `x` was moved
+  --> main.byn:13:12
+   |
+13 |     return x
+   |            ^ read after the move
+  ::: main.byn:12:9
+   |
+12 |     y = x
+   |         - `x` moved here
+   = note: a copy of `Slot[V]` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+
+error: `s` was moved
+  --> main.byn:22:11
+   |
+22 |     print(s.value, t.value)
+   |           ^ read after the move
+  ::: main.byn:21:9
+   |
+21 |     t = s
+   |         - `s` moved here
+   = note: a copy of `Slot[str]` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+
+error: an array's elements must be a copy type, found `Slot[str]`
+  --> main.byn:24:19
+   |
+24 |     texts = Array([Slot("a", 1.0)])
+   |                   ^^^^^^^^^^^^^^^^ not a copy type"#;
