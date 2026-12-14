@@ -10,9 +10,11 @@
 //! session.
 //!
 //! The edits come from a fixed seed, so a run is deterministic and a failure reproduces. The
-//! test runs [`DEFAULT_MUTATIONS`] edits, under a second. Set `BARYON_MUTATIONS` to run more,
-//! for example `BARYON_MUTATIONS=40000 cargo test --package driver --test mutations`, which
-//! takes about a minute and found no panic when this test was written.
+//! test runs [`DEFAULT_MUTATIONS`] edits. Each check builds the standard library afresh, about
+//! three seconds in a debug build, so the programs are checked on every core at once: on a
+//! four-core CI runner the test takes about four minutes instead of thirteen. Set
+//! `BARYON_MUTATIONS` to run more, for example
+//! `BARYON_MUTATIONS=1000 cargo test --package driver --test mutations`.
 
 use driver::Session;
 use std::collections::BTreeMap;
@@ -205,24 +207,54 @@ fn mutated_programs_never_panic() {
         .and_then(|count| count.parse().ok())
         .unwrap_or(DEFAULT_MUTATIONS);
 
+    // The edits are made in order from the fixed seed, so every run checks the same programs.
+    // Each check builds the standard library afresh, about three seconds in a debug build, so
+    // the programs are checked on every core: one thread would take minutes.
     let mut random = Random(0x9E37_79B9_7F4A_7C15);
-    // The first program for each distinct panic message.
-    let mut panics = BTreeMap::new();
-    let mut total = 0;
+    let mutated: Vec<String> = (0..count)
+        .map(|_| mutate(&sources[random.below(sources.len())], &mut random))
+        .collect();
+    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
-    for _ in 0..count {
-        let source = &sources[random.below(sources.len())];
-        let mutated = mutate(source, &mut random);
-        if let Err(payload) = catch_unwind(AssertUnwindSafe(|| compile(&mutated))) {
-            let message = payload
-                .downcast_ref::<String>()
-                .cloned()
-                .or_else(|| payload.downcast_ref::<&str>().map(|&text| text.to_owned()))
-                .unwrap_or_default();
-            panics.entry(message).or_insert(mutated);
-            total += 1;
-        }
+    // Each thread takes every `threads`-th program and returns the panics it caught, with each
+    // program's index so the report keeps the first program for each message.
+    let mut caught: Vec<(usize, String)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|first| {
+                let mutated = &mutated;
+                scope.spawn(move || {
+                    let mut caught = Vec::new();
+                    for (index, program) in mutated.iter().enumerate().skip(first).step_by(threads)
+                    {
+                        if let Err(payload) = catch_unwind(AssertUnwindSafe(|| compile(program))) {
+                            let message = payload
+                                .downcast_ref::<String>()
+                                .cloned()
+                                .or_else(|| {
+                                    payload.downcast_ref::<&str>().map(|&text| text.to_owned())
+                                })
+                                .unwrap_or_default();
+                            caught.push((index, message));
+                        }
+                    }
+                    caught
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().unwrap())
+            .collect()
+    });
+    caught.sort();
+    let total = caught.len();
+    // The first program for each distinct panic message.
+    let mut panics = BTreeMap::new();
+    for (index, message) in caught {
+        panics
+            .entry(message)
+            .or_insert_with(|| mutated[index].clone());
     }
     std::panic::set_hook(hook);
 

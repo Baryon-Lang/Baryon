@@ -1,5 +1,11 @@
 //! `cargo xtask ci`: every check, cheapest first, stopping at the first failure.
+//!
+//! `cargo xtask ci --shard K/N` runs one of N parts instead, so CI can spread the tests over N
+//! machines ([`crate::shards`]): part 1 runs every check with its share of the tests, and the
+//! other parts run only their share of the tests. Together the N parts run exactly what
+//! `cargo xtask ci` runs.
 
+use crate::shards::{self, Shard};
 use crate::{
     Outcome, architecture, cargo, conflicts, dependencies, examples, links, roadmap, workspace_root,
 };
@@ -28,6 +34,8 @@ enum Check {
     Examples,
     /// Every external crate passes the license, advisory, ban and source rules in `deny.toml`.
     Dependencies,
+    /// Every test in the workspace, or one part's share of them.
+    Test,
 }
 
 /// The checks `cargo xtask ci` runs, in order. Fast checks come first so failures surface early.
@@ -58,11 +66,7 @@ const CHECKS: &[Check] = &[
         ],
         environment: &[],
     },
-    Check::Cargo {
-        name: "test",
-        arguments: &["test", "--workspace", "--locked"],
-        environment: &[],
-    },
+    Check::Test,
     Check::Cargo {
         name: "docs",
         arguments: &[
@@ -76,11 +80,32 @@ const CHECKS: &[Check] = &[
     },
 ];
 
-/// Runs every check in [`CHECKS`] and stops at the first failure.
-pub(crate) fn run() -> Outcome {
+/// Runs every check in [`CHECKS`], or one part's share of them, and stops at the first failure.
+///
+/// `arguments` are those after `ci`: nothing, or `--shard K/N`.
+///
+/// # Errors
+///
+/// Fails on unknown arguments and on the first check that fails.
+pub(crate) fn run(arguments: &[String]) -> Outcome {
+    let shard = match arguments {
+        [] => None,
+        [flag, value] if flag == "--shard" => Some(Shard::parse(value)?),
+        _ => {
+            return Err(format!(
+                "`ci` takes no arguments or `--shard K/N`, not `{}`",
+                arguments.join(" ")
+            )
+            .into());
+        }
+    };
     for check in CHECKS {
+        // Only part 1 runs the checks other than the tests.
+        if shard.is_some_and(|shard| shard.index > 1) && !matches!(check, Check::Test) {
+            continue;
+        }
         println!("==> {}", check.name());
-        check.run()?;
+        check.run(shard)?;
     }
     println!("==> all checks passed");
     Ok(())
@@ -97,11 +122,12 @@ impl Check {
             Self::Roadmap => "roadmap",
             Self::Examples => "examples",
             Self::Dependencies => "dependencies",
+            Self::Test => "test",
         }
     }
 
-    /// Runs the check from the workspace root.
-    fn run(&self) -> Outcome {
+    /// Runs the check from the workspace root; the tests are `shard`'s share when there is one.
+    fn run(&self, shard: Option<Shard>) -> Outcome {
         match self {
             Self::Cargo {
                 name,
@@ -125,6 +151,15 @@ impl Check {
             Self::Roadmap => roadmap::check(),
             Self::Examples => examples::check(),
             Self::Dependencies => dependencies::check(),
+            Self::Test => match shard {
+                Some(shard) => shards::run(shard),
+                None => Self::Cargo {
+                    name: "test",
+                    arguments: &["test", "--workspace", "--locked"],
+                    environment: &[],
+                }
+                .run(None),
+            },
         }
     }
 }

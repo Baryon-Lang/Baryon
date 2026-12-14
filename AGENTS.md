@@ -51,6 +51,7 @@ undocumented code is unfinished code.
 | Task | Command |
 | --- | --- |
 | Every check CI runs | `cargo xtask ci` |
+| Part K of N of every check, as each Linux CI machine runs it (part 1 runs every check with its share of the tests) | `cargo xtask ci --shard K/N` |
 | Crate dependency rules only | `cargo xtask check-architecture` |
 | External dependency licenses, advisories, duplicates and sources only | `cargo xtask check-dependencies` |
 | Documentation links only | `cargo xtask check-links` |

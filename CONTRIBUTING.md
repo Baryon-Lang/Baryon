@@ -180,8 +180,10 @@ dependency must be usable under both licenses (rule 6).
 7. Run `cargo xtask ci` and make it pass. CI runs the same command on Linux for every push, and
    on macOS (Apple silicon) too once the pull request carries the `ready-to-merge` label and on
    every push to `main`. A macOS minute costs ten Linux minutes, so CI saves it for the run that
-   decides the merge. A change to Markdown alone, outside `docs/guide/`, runs only the conflict,
-   roadmap and link checks.
+   decides the merge. On Linux, CI splits the command into four parts on four machines at once
+   (`cargo xtask ci --shard K/4`), which together run exactly what `cargo xtask ci` runs. A
+   change to Markdown alone, outside `docs/guide/`, runs only the conflict, roadmap and link
+   checks.
 8. Write commits as [Conventional Commits](https://www.conventionalcommits.org/):
    `type(scope): summary`, imperative mood, at most 72 characters, with a body that explains why.
    Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`.
