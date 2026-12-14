@@ -1,0 +1,17 @@
+"""Quantities whose unit reduces to a plain number, with plain numbers: every line prints what
+AstroPy prints (`record.py`)."""
+
+import units as u
+
+
+def main():
+    q = 5.0 * u.km / u.m
+    print(q + 3, 3 + q, q - 3, 3 - q, q > 3, 3 < q)
+    print(q + 3.7, 0.1 + 1.0 * u.cm / u.m, 1.0 * u.cm / u.m + 0.1, (1.0 * u.km) / (1.0 * u.km) + 1)
+    r = (7.0 * u.km) / (3.0 * u.m)
+    print(r > 2333.3, r == 7000.0 / 3.0, r - 1.0 < 2333.0)
+    xs = Array([1.0, 2.0]) * u.km / u.m
+    print(xs + 1, 1.0 - xs, xs > 1500.0)
+    total = 2.0 + q
+    total = total + 1.0
+    print(total, total.value)

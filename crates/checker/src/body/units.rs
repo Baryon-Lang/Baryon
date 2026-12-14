@@ -15,11 +15,13 @@
 //!   parameter, a return type or a struct's field, converts to it (point 4).
 //!
 //! `*` and `/` multiply and divide units, and `**` takes a power the compiler computes. A
-//! plain number and a quantity combine only by `*` and `/`.
+//! plain number and a quantity combine only by `*` and `/`, except a quantity whose unit
+//! reduces to a plain number, such as `km / m`: it adds to, subtracts from and compares with a
+//! plain number as `AstroPy` does, by first becoming a plain number itself, so `5 km / m + 3`
+//! is `5003.0` (roadmap 3.35.1).
 //!
-//! Not built yet, each reported where it is written: a plain number added to a quantity whose
-//! unit reduces to a number, `%` and `//` on quantities, and a unit divided by a number or a
-//! quantity.
+//! Not built yet, each reported where it is written: `%` and `//` on quantities, and a unit
+//! divided by a number or a quantity.
 
 use super::operator_methods::Operand;
 use super::{Body, numbers};
@@ -156,7 +158,11 @@ impl<'db> Body<'db> {
             (Side::Quantity(_, unit), Side::Number) | (Side::Number, Side::Quantity(_, unit))
                 if adding =>
             {
-                self.plain_number_added(node, operator, &unit)
+                if unit.is_dimensionless() {
+                    self.plain_number_mixed(node, operator, left, right)
+                } else {
+                    self.plain_number_added(node, operator, &unit)
+                }
             }
             _ => {
                 let message = format!(
@@ -242,19 +248,37 @@ impl<'db> Body<'db> {
         unit.power(exponent)
     }
 
-    /// Reports a plain number added to or subtracted from a quantity in `unit`.
+    /// The type of `left op right`, `+` or `-`, where one side is a plain number and the other
+    /// a quantity whose unit reduces to a plain number, `q + 3` or `3 - q`: the quantity is
+    /// converted to the plain number one first, and so is the result, as `AstroPy` adds them.
+    fn plain_number_mixed(
+        &mut self,
+        node: NodeId,
+        operator: Operator,
+        left: Operand<'db>,
+        right: Operand<'db>,
+    ) -> Type<'db> {
+        let number = Unit::number();
+        let (quantity, value, unit) = match (self.side(left.1), self.side(right.1)) {
+            (Side::Quantity(value, unit), _) => (left, value, unit),
+            (_, Side::Quantity(value, unit)) => (right, value, unit),
+            _ => return self.lowerer.unknown(),
+        };
+        if !self.converts(node, quantity, &unit, &number) {
+            return self.lowerer.unknown();
+        }
+        let value = if quantity.0 == left.0 {
+            self.combine(node, operator, value, right.1)
+        } else {
+            self.combine(node, operator, left.1, value)
+        };
+        self.quantity_type(node, value, Some(number))
+    }
+
+    /// Reports a plain number added to or subtracted from a quantity in `unit`, a unit that
+    /// does not reduce to a plain number.
     fn plain_number_added(&mut self, node: NodeId, operator: Operator, unit: &Unit) -> Type<'db> {
         let symbol = operator.symbol();
-        if unit.is_dimensionless() {
-            let message =
-                format!("`{symbol}` between a plain number and a quantity is not built yet");
-            return self.lowerer.error(
-                node,
-                &message,
-                "not built yet",
-                Some("take the quantity's number first, with `.to_value(...)` or `.value`"),
-            );
-        }
         let message =
             format!("`{symbol}` cannot combine a plain number and a quantity in `{unit}`");
         self.lowerer.error(
@@ -333,6 +357,21 @@ impl<'db> Body<'db> {
                 }
                 let chained = self.quantity(right_value, left_unit);
                 Some((left_value, right_value, chained))
+            }
+            // A quantity whose unit reduces to a plain number compares with a plain number as
+            // `AstroPy` compares them: the quantity is made a plain number first.
+            (Side::Quantity(left_value, unit), Side::Number) if unit.is_dimensionless() => {
+                if !self.converts(link, left, &unit, &Unit::number()) {
+                    return Some((unknown, unknown, unknown));
+                }
+                Some((left_value, right.1, right.1))
+            }
+            (Side::Number, Side::Quantity(right_value, unit)) if unit.is_dimensionless() => {
+                if !self.converts(link, right, &unit, &Unit::number()) {
+                    return Some((unknown, unknown, unknown));
+                }
+                let chained = self.quantity(right_value, Unit::number());
+                Some((left.1, right_value, chained))
             }
             (Side::Quantity(..) | Side::Unit(_), _) | (_, Side::Quantity(..) | Side::Unit(_)) => {
                 let message = format!(

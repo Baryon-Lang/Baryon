@@ -29,6 +29,10 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: `p.a = take(p.b)` after `if p is not None:` compiled, though moving `p.b` takes all of
   `p` and the store went into the freed value. It is now a compile error that suggests moving a
   copy (roadmap 1.9.1009).
+- Added: a plain number adds to, subtracts from and compares with a quantity whose unit
+  reduces to a plain number, as AstroPy lets it: `5.0 * u.km / u.m + 3` is `5003.0`, the
+  quantity made a plain number first ([Units of measure](docs/reference/units.md), roadmap
+  3.35.1).
 - Added: `deg` and `rad` on `Angle`, `Longitude` and `Latitude`, AstroPy's short names for
   `degree` and `radian` ([Angles](docs/reference/angles-and-locations.md#angles), roadmap
   4.2.4.1).

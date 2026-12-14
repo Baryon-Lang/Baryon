@@ -134,8 +134,8 @@ error: `yr` and `kpc` are different kinds of unit
     );
 }
 
-/// A plain number does not add to or compare with a quantity, and a quantity is not passed
-/// where a plain number is expected.
+/// A plain number does not add to or compare with a quantity of a physical kind, and a quantity is
+/// not passed where a plain number is expected.
 #[test]
 fn a_plain_number_needs_a_unit() {
     let program = r"
@@ -151,7 +151,6 @@ def main():
     print(d + 1.0, 1.0 - d)
     print(d == 2.0)
     print(plain(d))
-    print((d / d) + 1.0)
 ";
     assert_eq!(
         check(program.strip_prefix('\n').unwrap_or(program)),
@@ -180,14 +179,7 @@ error: `x` has type `f64`, found `Quantity[f64, km]`
   --> main.byn:12:17
    |
 12 |     print(plain(d))
-   |                 ^ type `Quantity[f64, km]`
-
-error: `+` between a plain number and a quantity is not built yet
-  --> main.byn:13:11
-   |
-13 |     print((d / d) + 1.0)
-   |           ^^^^^^^^^^^^^ not built yet
-   = note: take the quantity's number first, with `.to_value(...)` or `.value`"
+   |                 ^ type `Quantity[f64, km]`"
     );
 }
 
