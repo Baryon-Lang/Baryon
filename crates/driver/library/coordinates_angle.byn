@@ -8,11 +8,13 @@ Current limits:
 - The unit is `"deg"`, `"hourangle"` or `"rad"`, named as text or by a quantity in one of
   them, `10.5 * u.deg`. A quantity in another angle unit, such as `u.arcmin`, has no
   constructor of its own: convert it first, `(q).to(u.deg)`.
-- An angle holds one value; arrays of angles are not built.
+- An angle holds one value, `Angle[f64]`, or many, `Angle[Array[f64, 1]]`. Many angles have
+  their units and properties; `to_string` and `wrap_at` are built for one angle only.
 """
 
 from astrobaryon.units import deg as _deg, hourangle as _hourangle, rad as _rad
 from math import nan
+from coordinates_angle_many import angles_to, angles_wrap, latitudes_check
 from coordinates_angles import angle_parse, angle_string, angle_to, angle_units, angle_wrap
 
 
@@ -37,7 +39,7 @@ def _checked(unit: str) -> Raises[str, ValueError]:
     return known
 
 
-def _made(value: f64, unit: str) -> Angle:
+def _made(value: f64, unit: str) -> Angle[f64]:
     """The angle `value` in `unit`, a unit the engine knows, made without a check that cannot
     fail."""
     try:
@@ -46,20 +48,20 @@ def _made(value: f64, unit: str) -> Angle:
         return Angle(nan * _deg)
 
 
-class Angle(Struct):
+class Angle[V](Struct):
     """An angle and the unit it was made in, AstroPy's `Angle`: `Angle(10.5, "deg")`,
     `Angle(10.5 * u.deg)` or `Angle("0h42m44.35s")`."""
 
-    value: f64  # the angle in `unit`
+    value: V  # the angle in `unit`, one or many
     unit: str  # "deg", "hourangle" or "rad"
 
-    def __init__(self, value: f64, unit: str) -> Raises[None, ValueError]:
+    def __init__(self: Angle[f64], value: f64, unit: str) -> Raises[None, ValueError]:
         """The angle `value` in `unit`: `"deg"` (or `"degree"`), `"hourangle"` or `"rad"` (or
         `"radian"`). Raises `ValueError` for another unit."""
         self.unit = _checked(unit)
         self.value = value
 
-    def __init__(self, text: str, unit: str = "") -> Raises[None, ValueError]:
+    def __init__(self: Angle[f64], text: str, unit: str = "") -> Raises[None, ValueError]:
         """The angle the text `text` writes, as AstroPy's `Angle(text, unit=unit)` reads it:
         `"10d41m05.25s"` and `"0h42m44.35s"` carry their unit; `"10:41:05.25"`,
         `"10 41 05.25"` and `"-10.5"` take `unit`.
@@ -72,53 +74,108 @@ class Angle(Struct):
         self.unit = _checked(parsed[1])
         self.value = parsed[0]
 
-    def __init__(self, angle: Quantity[_deg]):
+    def __init__(self: Angle[f64], angle: Quantity[_deg]):
         """The angle of a quantity in degrees, `Angle(10.5 * u.deg)`, kept in degrees."""
         self.value = angle.value
         self.unit = "deg"
 
-    def __init__(self, angle: Quantity[_hourangle]):
+    def __init__(self: Angle[f64], angle: Quantity[_hourangle]):
         """The angle of a quantity in hour angle, `Angle(2.5 * u.hourangle)`."""
         self.value = angle.value
         self.unit = "hourangle"
 
-    def __init__(self, angle: Quantity[_rad]):
+    def __init__(self: Angle[f64], angle: Quantity[_rad]):
         """The angle of a quantity in radians, `Angle(1.5 * u.rad)`."""
         self.value = angle.value
         self.unit = "rad"
 
     @property
-    def degree(self) -> f64:
+    def degree(self: Angle[f64]) -> f64:
         """The angle in degrees, as AstroPy's `angle.degree` gives it."""
         return angle_to(self.value, self.unit, "deg")
 
     @property
-    def hour(self) -> f64:
+    def hour(self: Angle[f64]) -> f64:
         """The angle in hours, AstroPy's `angle.hour`."""
         return angle_to(self.value, self.unit, "hourangle")
 
     @property
-    def hourangle(self) -> f64:
+    def hourangle(self: Angle[f64]) -> f64:
         """The same as `hour`, AstroPy's `angle.hourangle`."""
         return angle_to(self.value, self.unit, "hourangle")
 
     @property
-    def radian(self) -> f64:
+    def radian(self: Angle[f64]) -> f64:
         """The angle in radians, AstroPy's `angle.radian`."""
         return angle_to(self.value, self.unit, "rad")
 
     @property
-    def deg(self) -> f64:
+    def deg(self: Angle[f64]) -> f64:
         """The same as `degree`, AstroPy's short name."""
         return angle_to(self.value, self.unit, "deg")
 
     @property
-    def rad(self) -> f64:
+    def rad(self: Angle[f64]) -> f64:
         """The same as `radian`, AstroPy's short name."""
         return angle_to(self.value, self.unit, "rad")
 
+    # Many angles, `Angle[Array[f64, 1]]`, one element each (decision 0084, roadmap 4.2.16).
+
+    def __init__(
+        self: Angle[Array[f64, 1]], values: Array[f64, 1], unit: str,
+    ) -> Raises[None, ValueError]:
+        """Many angles, `values` in `unit`, as AstroPy's `Angle(array, unit)`; the array is
+        copied. Raises `ValueError` for a unit that is not an angle unit."""
+        self.unit = _checked(unit)
+        self.value = values.copy()
+
+    def __init__(self: Angle[Array[f64, 1]], angles: Quantity[Array[f64, 1], _deg]):
+        """Many angles from a quantity in degrees, `Angle(values * u.deg)`."""
+        self.value = angles.value.copy()
+        self.unit = "deg"
+
+    def __init__(self: Angle[Array[f64, 1]], angles: Quantity[Array[f64, 1], _hourangle]):
+        """Many angles from a quantity in hour angle."""
+        self.value = angles.value.copy()
+        self.unit = "hourangle"
+
+    def __init__(self: Angle[Array[f64, 1]], angles: Quantity[Array[f64, 1], _rad]):
+        """Many angles from a quantity in radians."""
+        self.value = angles.value.copy()
+        self.unit = "rad"
+
+    @property
+    def degree(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The angles in degrees."""
+        return angles_to(self.value, self.unit, "deg")
+
+    @property
+    def hour(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The angles in hours."""
+        return angles_to(self.value, self.unit, "hourangle")
+
+    @property
+    def hourangle(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The same as `hour`."""
+        return angles_to(self.value, self.unit, "hourangle")
+
+    @property
+    def radian(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The angles in radians."""
+        return angles_to(self.value, self.unit, "rad")
+
+    @property
+    def deg(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The same as `degree`."""
+        return angles_to(self.value, self.unit, "deg")
+
+    @property
+    def rad(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The same as `radian`."""
+        return angles_to(self.value, self.unit, "rad")
+
     def to_string(
-        self,
+        self: Angle[f64],
         unit: str = "",
         decimal: bool = False,
         sep: str = "fromunit",
@@ -143,7 +200,7 @@ class Angle(Struct):
             self.value, self.unit, unit, decimal, sep, digits, alwayssign, pad, fields
         )
 
-    def wrap_at(self, wrap_angle: Angle) -> Angle:
+    def wrap_at(self: Angle[f64], wrap_angle: Angle[f64]) -> Angle[f64]:
         """The angle wrapped into the 360° that end at `wrap_angle`, its start included, in
         this angle's unit, as AstroPy's `Angle.wrap_at` gives it: `Angle(370.0, "deg")` wrapped
         at 180° is 10°."""
@@ -151,7 +208,14 @@ class Angle(Struct):
         return _made(angle_wrap(self.value, self.unit, wrap), self.unit)
 
 
-def _wrapped(angle: Angle, wrap_angle: Angle | None) -> tuple[Angle, Angle]:
+def _wrap_angle(wrap_angle: Angle[f64] | None) -> Angle[f64]:
+    """`wrap_angle`, or 360° when it is `None`, as a new `Angle`."""
+    if wrap_angle is None:
+        return _made(360.0, "deg")
+    return _made(wrap_angle.value, wrap_angle.unit)
+
+
+def _wrapped(angle: Angle[f64], wrap_angle: Angle[f64] | None) -> tuple[Angle[f64], Angle[f64]]:
     """`angle` wrapped at `wrap_angle`, or at 360° when it is `None`, and the wrap angle."""
     wrap = _made(360.0, "deg")
     if wrap_angle is not None:
@@ -159,17 +223,17 @@ def _wrapped(angle: Angle, wrap_angle: Angle | None) -> tuple[Angle, Angle]:
     return (angle.wrap_at(wrap), wrap)
 
 
-class Longitude(Struct):
+class Longitude[V](Struct):
     """A longitude, AstroPy's `Longitude`: an angle kept wrapped into the 360° that end at
     `wrap_angle`, 360° unless given, with `Angle`'s properties and methods:
     `Longitude(-10.0, "deg")` is 350°."""
 
-    value: f64  # the longitude in `unit`, wrapped
+    value: V  # the longitude in `unit`, wrapped, one or many
     unit: str  # "deg", "hourangle" or "rad"
-    wrap_angle: Angle  # where the longitude wraps
+    wrap_angle: Angle[f64]  # where the longitude wraps
 
     def __init__(
-        self, value: f64, unit: str, wrap_angle: Angle | None = None
+        self: Longitude[f64], value: f64, unit: str, wrap_angle: Angle[f64] | None = None,
     ) -> Raises[None, ValueError]:
         """The longitude `value` in `unit`, wrapped at `wrap_angle`, or at 360° when it is
         `None`. Raises `ValueError` for a unit that is not an angle unit."""
@@ -179,7 +243,7 @@ class Longitude(Struct):
         self.wrap_angle = _made(wrapped[1].value, wrapped[1].unit)
 
     def __init__(
-        self, text: str, unit: str = "", wrap_angle: Angle | None = None
+        self: Longitude[f64], text: str, unit: str = "", wrap_angle: Angle[f64] | None = None,
     ) -> Raises[None, ValueError]:
         """The longitude the text `text` writes, read as `Angle(text, unit)` reads it, then
         wrapped. Raises `ValueError` as that `Angle` does."""
@@ -188,14 +252,19 @@ class Longitude(Struct):
         self.unit = wrapped[0].unit.copy()
         self.wrap_angle = _made(wrapped[1].value, wrapped[1].unit)
 
-    def __init__(self, longitude: Quantity[_deg], wrap_angle: Angle | None = None):
+    def __init__(
+        self: Longitude[f64], longitude: Quantity[_deg], wrap_angle: Angle[f64] | None = None,
+    ):
         """The longitude of a quantity in degrees, `Longitude(-10.0 * u.deg)`."""
         wrapped = _wrapped(_made(longitude.value, "deg"), wrap_angle)
         self.value = wrapped[0].value
         self.unit = "deg"
         self.wrap_angle = _made(wrapped[1].value, wrapped[1].unit)
 
-    def __init__(self, longitude: Quantity[_hourangle], wrap_angle: Angle | None = None):
+    def __init__(
+        self: Longitude[f64], longitude: Quantity[_hourangle],
+        wrap_angle: Angle[f64] | None = None,
+    ):
         """The longitude of a quantity in hour angle, a right ascension,
         `Longitude(25.0 * u.hourangle)`, which is 1 hour."""
         wrapped = _wrapped(_made(longitude.value, "hourangle"), wrap_angle)
@@ -204,37 +273,103 @@ class Longitude(Struct):
         self.wrap_angle = _made(wrapped[1].value, wrapped[1].unit)
 
     @property
-    def degree(self) -> f64:
+    def degree(self: Longitude[f64]) -> f64:
         """The longitude in degrees."""
         return angle_to(self.value, self.unit, "deg")
 
     @property
-    def hour(self) -> f64:
+    def hour(self: Longitude[f64]) -> f64:
         """The longitude in hours."""
         return angle_to(self.value, self.unit, "hourangle")
 
     @property
-    def hourangle(self) -> f64:
+    def hourangle(self: Longitude[f64]) -> f64:
         """The same as `hour`."""
         return angle_to(self.value, self.unit, "hourangle")
 
     @property
-    def radian(self) -> f64:
+    def radian(self: Longitude[f64]) -> f64:
         """The longitude in radians."""
         return angle_to(self.value, self.unit, "rad")
 
     @property
-    def deg(self) -> f64:
+    def deg(self: Longitude[f64]) -> f64:
         """The same as `degree`, AstroPy's short name."""
         return angle_to(self.value, self.unit, "deg")
 
     @property
-    def rad(self) -> f64:
+    def rad(self: Longitude[f64]) -> f64:
         """The same as `radian`, AstroPy's short name."""
         return angle_to(self.value, self.unit, "rad")
 
+    # Many longitudes, `Longitude[Array[f64, 1]]`, one element each (decision 0084, roadmap 4.2.16).
+
+    def __init__(
+        self: Longitude[Array[f64, 1]], values: Array[f64, 1], unit: str,
+        wrap_angle: Angle[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many longitudes, `values` in `unit`, each wrapped at `wrap_angle`, or at 360° when
+        it is `None`. Raises `ValueError` for a unit that is not an angle unit."""
+        unit_checked = _checked(unit)
+        wrap = _wrap_angle(wrap_angle)
+        at = angle_to(wrap.value, wrap.unit, unit_checked)
+        self.value = angles_wrap(values, unit_checked, at)
+        self.unit = unit_checked
+        self.wrap_angle = wrap
+
+    def __init__(
+        self: Longitude[Array[f64, 1]], longitudes: Quantity[Array[f64, 1], _deg],
+        wrap_angle: Angle[f64] | None = None,
+    ):
+        """Many longitudes from a quantity in degrees, each wrapped."""
+        wrap = _wrap_angle(wrap_angle)
+        self.value = angles_wrap(longitudes.value, "deg", angle_to(wrap.value, wrap.unit, "deg"))
+        self.unit = "deg"
+        self.wrap_angle = wrap
+
+    def __init__(
+        self: Longitude[Array[f64, 1]], longitudes: Quantity[Array[f64, 1], _hourangle],
+        wrap_angle: Angle[f64] | None = None,
+    ):
+        """Many longitudes from a quantity in hour angle, right ascensions, each wrapped."""
+        wrap = _wrap_angle(wrap_angle)
+        at = angle_to(wrap.value, wrap.unit, "hourangle")
+        self.value = angles_wrap(longitudes.value, "hourangle", at)
+        self.unit = "hourangle"
+        self.wrap_angle = wrap
+
+    @property
+    def degree(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The longitudes in degrees."""
+        return angles_to(self.value, self.unit, "deg")
+
+    @property
+    def hour(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The longitudes in hours."""
+        return angles_to(self.value, self.unit, "hourangle")
+
+    @property
+    def hourangle(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The same as `hour`."""
+        return angles_to(self.value, self.unit, "hourangle")
+
+    @property
+    def radian(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The longitudes in radians."""
+        return angles_to(self.value, self.unit, "rad")
+
+    @property
+    def deg(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The same as `degree`."""
+        return angles_to(self.value, self.unit, "deg")
+
+    @property
+    def rad(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The same as `radian`."""
+        return angles_to(self.value, self.unit, "rad")
+
     def to_string(
-        self,
+        self: Longitude[f64],
         unit: str = "",
         decimal: bool = False,
         sep: str = "fromunit",
@@ -247,12 +382,12 @@ class Longitude(Struct):
         angle = _made(self.value, self.unit)
         return angle.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)
 
-    def wrap_at(self, wrap_angle: Angle) -> Angle:
+    def wrap_at(self: Longitude[f64], wrap_angle: Angle[f64]) -> Angle[f64]:
         """The longitude as an `Angle` wrapped at `wrap_angle`, as `Angle.wrap_at` wraps one."""
         return _made(self.value, self.unit).wrap_at(wrap_angle)
 
 
-def _latitude(angle: Angle) -> Raises[None, ValueError]:
+def _latitude(angle: Angle[f64]) -> Raises[None, ValueError]:
     """Nothing when `angle` lies from -90° to 90°, ends included, or is NaN, as AstroPy lets
     it be. Raises `ValueError` with AstroPy's message otherwise."""
     degrees = angle.degree
@@ -262,14 +397,14 @@ def _latitude(angle: Angle) -> Raises[None, ValueError]:
         )
 
 
-class Latitude(Struct):
+class Latitude[V](Struct):
     """A latitude, AstroPy's `Latitude`: an angle from -90° to 90°, with `Angle`'s properties
     and methods. Making one past either pole raises `ValueError`."""
 
-    value: f64  # the latitude in `unit`
+    value: V  # the latitude in `unit`, one or many
     unit: str  # "deg", "hourangle" or "rad"
 
-    def __init__(self, value: f64, unit: str) -> Raises[None, ValueError]:
+    def __init__(self: Latitude[f64], value: f64, unit: str) -> Raises[None, ValueError]:
         """The latitude `value` in `unit`. Raises `ValueError` for a unit that is not an angle
         unit and for a latitude past ±90°, with AstroPy's message."""
         angle = Angle(value, unit)
@@ -277,7 +412,7 @@ class Latitude(Struct):
         self.value = angle.value
         self.unit = angle.unit.copy()
 
-    def __init__(self, text: str, unit: str = "") -> Raises[None, ValueError]:
+    def __init__(self: Latitude[f64], text: str, unit: str = "") -> Raises[None, ValueError]:
         """The latitude the text `text` writes, read as `Angle(text, unit)` reads it. Raises
         `ValueError` as that `Angle` does and for a latitude past ±90°."""
         angle = Angle(text, unit)
@@ -285,7 +420,7 @@ class Latitude(Struct):
         self.value = angle.value
         self.unit = angle.unit.copy()
 
-    def __init__(self, latitude: Quantity[_deg]) -> Raises[None, ValueError]:
+    def __init__(self: Latitude[f64], latitude: Quantity[_deg]) -> Raises[None, ValueError]:
         """The latitude of a quantity in degrees, `Latitude(-30.2 * u.deg)`. Raises
         `ValueError` past ±90°."""
         _latitude(_made(latitude.value, "deg"))
@@ -293,37 +428,87 @@ class Latitude(Struct):
         self.unit = "deg"
 
     @property
-    def degree(self) -> f64:
+    def degree(self: Latitude[f64]) -> f64:
         """The latitude in degrees."""
         return angle_to(self.value, self.unit, "deg")
 
     @property
-    def hour(self) -> f64:
+    def hour(self: Latitude[f64]) -> f64:
         """The latitude in hours."""
         return angle_to(self.value, self.unit, "hourangle")
 
     @property
-    def hourangle(self) -> f64:
+    def hourangle(self: Latitude[f64]) -> f64:
         """The same as `hour`."""
         return angle_to(self.value, self.unit, "hourangle")
 
     @property
-    def radian(self) -> f64:
+    def radian(self: Latitude[f64]) -> f64:
         """The latitude in radians."""
         return angle_to(self.value, self.unit, "rad")
 
     @property
-    def deg(self) -> f64:
+    def deg(self: Latitude[f64]) -> f64:
         """The same as `degree`, AstroPy's short name."""
         return angle_to(self.value, self.unit, "deg")
 
     @property
-    def rad(self) -> f64:
+    def rad(self: Latitude[f64]) -> f64:
         """The same as `radian`, AstroPy's short name."""
         return angle_to(self.value, self.unit, "rad")
 
+    # Many latitudes, `Latitude[Array[f64, 1]]`, one element each (decision 0084, roadmap 4.2.16).
+
+    def __init__(
+        self: Latitude[Array[f64, 1]], values: Array[f64, 1], unit: str,
+    ) -> Raises[None, ValueError]:
+        """Many latitudes, `values` in `unit`. Raises `ValueError` for a unit that is not an
+        angle unit and for any latitude past ±90°, with AstroPy's message."""
+        unit_checked = _checked(unit)
+        latitudes_check(values, unit_checked)
+        self.value = values.copy()
+        self.unit = unit_checked
+
+    def __init__(
+        self: Latitude[Array[f64, 1]], latitudes: Quantity[Array[f64, 1], _deg],
+    ) -> Raises[None, ValueError]:
+        """Many latitudes from a quantity in degrees. Raises `ValueError` past ±90°."""
+        latitudes_check(latitudes.value, "deg")
+        self.value = latitudes.value.copy()
+        self.unit = "deg"
+
+    @property
+    def degree(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The latitudes in degrees."""
+        return angles_to(self.value, self.unit, "deg")
+
+    @property
+    def hour(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The latitudes in hours."""
+        return angles_to(self.value, self.unit, "hourangle")
+
+    @property
+    def hourangle(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The same as `hour`."""
+        return angles_to(self.value, self.unit, "hourangle")
+
+    @property
+    def radian(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The latitudes in radians."""
+        return angles_to(self.value, self.unit, "rad")
+
+    @property
+    def deg(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The same as `degree`."""
+        return angles_to(self.value, self.unit, "deg")
+
+    @property
+    def rad(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The same as `radian`."""
+        return angles_to(self.value, self.unit, "rad")
+
     def to_string(
-        self,
+        self: Latitude[f64],
         unit: str = "",
         decimal: bool = False,
         sep: str = "fromunit",

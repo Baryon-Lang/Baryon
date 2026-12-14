@@ -69,6 +69,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "compression.zstd",
     "contour",
     "coordinates_angle",
+    "coordinates_angle_many",
     "coordinates_angles",
     "coordinates_bodies",
     "coordinates_catalog",

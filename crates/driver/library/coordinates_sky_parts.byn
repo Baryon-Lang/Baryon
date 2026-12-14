@@ -29,7 +29,7 @@ def unit_name(code: int) -> str:
     return "rad"
 
 
-def held_longitude(h: Held[f64]) -> Longitude:
+def held_longitude(h: Held[f64]) -> Longitude[f64]:
     """The held longitude as a `Longitude`, in the unit it is held in. A held longitude is
     always a number `Longitude` takes, so its `ValueError` cannot happen."""
     try:
@@ -39,10 +39,10 @@ def held_longitude(h: Held[f64]) -> Longitude:
     return Longitude(nan * u.deg)
 
 
-def held_latitude(h: Held[f64]) -> Latitude:
+def held_latitude(h: Held[f64]) -> Latitude[f64]:
     """The held latitude as a `Latitude`, in the unit it is held in. A held latitude is
     always within ±90°, so `Latitude`'s `ValueError` cannot happen."""
-    latitude: Latitude | None = None
+    latitude: Latitude[f64] | None = None
     try:
         latitude = Latitude(h.lat, unit_name(h.unit_code))
     except ValueError as error:

@@ -101,8 +101,8 @@ class SkyCoord[V](Struct, Copy):
 
     def __init__(
         self: SkyCoord[f64],
-        lon: Angle,
-        lat: Angle,
+        lon: Angle[f64],
+        lat: Angle[f64],
         frame: str = "icrs",
         distance: Quantity[u.pc] | None = None,
         equinox: str | None = None,
@@ -193,53 +193,53 @@ class SkyCoord[V](Struct, Copy):
         """The longitude and latitude in radians."""
         return held_radians(self.position)
 
-    def _longitude(self: SkyCoord[f64], name: str, frames: list[int]) -> Longitude:
+    def _longitude(self: SkyCoord[f64], name: str, frames: list[int]) -> Longitude[f64]:
         """The longitude as a `Longitude`, by `name`, which only `frames` have."""
         assert self.frame_code in frames, no_attribute(name)
         return held_longitude(self.position)
 
-    def _latitude(self: SkyCoord[f64], name: str, frames: list[int]) -> Latitude:
+    def _latitude(self: SkyCoord[f64], name: str, frames: list[int]) -> Latitude[f64]:
         """The latitude as a `Latitude`, by `name`, which only `frames` have."""
         assert self.frame_code in frames, no_attribute(name)
         return held_latitude(self.position)
 
     @property
-    def ra(self: SkyCoord[f64]) -> Longitude:
+    def ra(self: SkyCoord[f64]) -> Longitude[f64]:
         """The right ascension, in ICRS, FK5, GCRS and CIRS."""
         return self._longitude("ra", [ICRS_FRAME, FK5_FRAME, GCRS_FRAME, CIRS_FRAME])
 
     @property
-    def dec(self: SkyCoord[f64]) -> Latitude:
+    def dec(self: SkyCoord[f64]) -> Latitude[f64]:
         """The declination, in ICRS, FK5, GCRS and CIRS."""
         return self._latitude("dec", [ICRS_FRAME, FK5_FRAME, GCRS_FRAME, CIRS_FRAME])
 
     @property
-    def l(self: SkyCoord[f64]) -> Longitude:
+    def l(self: SkyCoord[f64]) -> Longitude[f64]:
         """The Galactic longitude."""
         return self._longitude("l", [GALACTIC_FRAME])
 
     @property
-    def b(self: SkyCoord[f64]) -> Latitude:
+    def b(self: SkyCoord[f64]) -> Latitude[f64]:
         """The Galactic latitude."""
         return self._latitude("b", [GALACTIC_FRAME])
 
     @property
-    def lon(self: SkyCoord[f64]) -> Longitude:
+    def lon(self: SkyCoord[f64]) -> Longitude[f64]:
         """The ecliptic longitude, in the barycentric mean ecliptic."""
         return self._longitude("lon", [ECLIPTIC_FRAME])
 
     @property
-    def lat(self: SkyCoord[f64]) -> Latitude:
+    def lat(self: SkyCoord[f64]) -> Latitude[f64]:
         """The ecliptic latitude, in the barycentric mean ecliptic."""
         return self._latitude("lat", [ECLIPTIC_FRAME])
 
     @property
-    def az(self: SkyCoord[f64]) -> Longitude:
+    def az(self: SkyCoord[f64]) -> Longitude[f64]:
         """The azimuth, north through east, in `AltAz`."""
         return self._longitude("az", [ALTAZ_FRAME])
 
     @property
-    def alt(self: SkyCoord[f64]) -> Latitude:
+    def alt(self: SkyCoord[f64]) -> Latitude[f64]:
         """The altitude above the horizon, in `AltAz`."""
         return self._latitude("alt", [ALTAZ_FRAME])
 
@@ -463,13 +463,13 @@ class SkyCoord[V](Struct, Copy):
         there = other._in_frame_of(self)
         return sides(self.position, there.position, self._radians()[1], there._radians()[1])
 
-    def separation(self: SkyCoord[f64], other: SkyCoord[f64]) -> Angle:
+    def separation(self: SkyCoord[f64], other: SkyCoord[f64]) -> Angle[f64]:
         """The angle between this position and `other`, AstroPy's `separation`, by Vincenty's
         formula, in degrees, `other` first brought into this coordinate's frame."""
         apart, lat1, lat2 = self._sides(other)
         return Angle(angle_to(vincenty(apart, lat1, lat2), "rad", "deg") * u.deg)
 
-    def position_angle(self: SkyCoord[f64], other: SkyCoord[f64]) -> Angle:
+    def position_angle(self: SkyCoord[f64], other: SkyCoord[f64]) -> Angle[f64]:
         """The direction to `other`, east of north, from 0 to 360°, in radians, AstroPy's
         `position_angle`, `other` first brought into this coordinate's frame."""
         apart, lat1, lat2 = self._sides(other)

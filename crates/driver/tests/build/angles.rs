@@ -199,3 +199,22 @@ def main() -> Raises[None, ValueError]:
     );
     Ok(())
 }
+
+/// `Angle`, `Longitude` and `Latitude` holding many angles at once (roadmap 4.2.16), read back
+/// in degrees, hours and radians: every element is what `AstroPy` 8.0.3 gives, to the bit,
+/// including a `Longitude` array that turns an in-range -0.0 into 0.0 once another element
+/// needs wrapping. The conversions are multiplications only, so the bits hold on every
+/// platform. The program and its expected output are written by
+/// `tests/fixtures/angles/many.py`.
+#[test]
+fn many_angles_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/angles/many.byn");
+    let directory = package("angles-many", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(run.status.success(), "{run:?}");
+    let printed = String::from_utf8_lossy(&run.stdout);
+    assert_eq!(printed, include_str!("../fixtures/angles/many.txt"));
+    Ok(())
+}
