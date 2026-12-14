@@ -1,0 +1,253 @@
+"""AstroBaryon's direct convolution (roadmap 4.2.9.1): `AstroPy` 8.0's `convolve` for lines and
+images, its checks, padding and NaN treatment, with the loops of its C extension
+`astropy/convolution/src/convolve.c`, so every value has `AstroPy`'s bits.
+
+A NaN pixel is interpolated over: the kernel's weights on the pixels that are not NaN are
+renormalized to sum to 1. `AstroPy` does that only when the data holds a NaN, or the fill value
+is NaN, and so does this.
+
+Internal to the standard library: `astrobaryon.convolution` re-exports `convolve`. `AstroPy` is
+copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isnan, nan
+
+from astrobaryon_convolution_kernels import KernelSizeError
+
+MAX_NORMALIZATION: Final = 100.0  # a kernel summing to less than 1 / this cannot be normalized
+
+
+class Options(Struct):
+    """`convolve`'s settings, checked."""
+
+    boundary: str  # "fill", "wrap", "extend", or "none" for `AstroPy`'s None
+    fill_value: f64  # the value outside the data with "fill"
+    fill_nan: bool  # whether NaN pixels take `fill_value` rather than being interpolated over
+    normalize_kernel: bool  # whether the result is divided by the kernel's sum
+    preserve_nan: bool  # whether pixels NaN at the start are NaN in the result
+    normalization_zero_tol: f64  # how close to 0 a kernel sum counts as 0
+
+
+def options(
+    boundary: str | None, fill_value: f64, nan_treatment: str, normalize_kernel: bool,
+    preserve_nan: bool, normalization_zero_tol: f64,
+) -> Raises[Options, ValueError]:
+    """The settings of a `convolve` call, checked in `AstroPy`'s order, with its messages."""
+    side = "none"
+    if boundary is not None:
+        if boundary != "fill" and boundary != "wrap" and boundary != "extend":
+            raise ValueError(
+                "Invalid boundary option: must be one of [None, 'fill', 'wrap', 'extend']"
+            )
+        side = boundary.copy()
+    if nan_treatment != "interpolate" and nan_treatment != "fill":
+        raise ValueError("nan_treatment must be one of 'interpolate','fill'")
+    return Options(
+        boundary=side, fill_value=fill_value, fill_nan=nan_treatment == "fill",
+        normalize_kernel=normalize_kernel, preserve_nan=preserve_nan,
+        normalization_zero_tol=normalization_zero_tol,
+    )
+
+
+def kernel_sum(total: f64, interpolate: bool, settings: Options) -> Raises[f64, ValueError]:
+    """The kernel's sum `total`, checked as `AstroPy` checks it before normalizing: an error
+    when it is below `1 / MAX_NORMALIZATION` or within `normalization_zero_tol` of 0, and the
+    kernel must be normalized or NaNs interpolated over."""
+    if not settings.normalize_kernel and not interpolate:
+        return total
+    near_zero = abs(total) <= settings.normalization_zero_tol
+    if total < 1.0 / MAX_NORMALIZATION or near_zero:
+        if interpolate:
+            raise ValueError(
+                f"Setting nan_treatment='interpolate' requires the kernel to be normalized, "
+                f"but the input kernel has a sum close to zero. For a zero-sum kernel and "
+                f"data with NaNs, set nan_treatment='fill'."
+            )
+        raise ValueError(
+            f"The kernel can't be normalized, because its sum is close to zero. The sum of the "
+            f"given kernel is < 0.01. For a zero-sum kernel, set normalize_kernel=False or "
+            f"pass a custom normalization function to normalize_kernel."
+        )
+    return total
+
+
+def _padded_index(index: int, size: int, boundary: str) -> int:
+    """Where padded position `index`, counted from the start of the data, reads the data:
+    `numpy.pad`'s "wrap" repeats it and "edge" repeats its end values; -1 for the fill value."""
+    if index >= 0 and index < size:
+        return index
+    if boundary == "wrap":
+        return index % size
+    if boundary == "extend":
+        if index < 0:
+            return 0
+        return size - 1
+    return -1
+
+
+def _finish(value: f64, total: f64, interpolate: bool, settings: Options) -> f64:
+    """A convolved value as `AstroPy` finishes it: divided by the kernel's sum when the kernel
+    is normalized and NaNs were not interpolated over, times the sum when NaNs were
+    interpolated over and the kernel is not normalized."""
+    if settings.normalize_kernel:
+        if not interpolate:
+            return value / total
+        return value
+    if interpolate:
+        return value * total
+    return value
+
+
+def convolve_line(
+    data: Array[f64, 1], kernel: Array[f64, 1], settings: Options,
+) -> Raises[Array[f64, 1], ValueError | KernelSizeError]:
+    """`data` convolved with `kernel`, as `AstroPy`'s `convolve` of a line: the data with NaN
+    filled or kept, padded by half the kernel, and each value the sum of `val * ker` over the
+    kernel in `convolve1d`'s order, with the NaN pixels skipped and the weights renormalized
+    when NaNs are interpolated over. Cost: one multiply-add per data value and kernel weight."""
+    n = len(data)
+    width = len(kernel)
+    if width % 2 == 0:
+        raise KernelSizeError("Kernel size must be odd in all axes.")
+    if n == 0:
+        raise ValueError("cannot convolve empty array")
+    half = width // 2
+    if settings.boundary == "none" and not n > 2 * half:
+        raise KernelSizeError(
+            f"for boundary=None all kernel axes must be smaller than array's - use boundary "
+            f"in ['fill', 'extend', 'wrap'] instead."
+        )
+    interpolate = not settings.fill_nan and (
+        (settings.boundary == "fill" and isnan(settings.fill_value)) or isnan(data.sum())
+    )
+    total = kernel_sum(kernel.sum(), interpolate, settings)
+    values = data.copy()
+    if settings.fill_nan:
+        for i in range(n):
+            if isnan(values[i]):
+                values[i] = settings.fill_value
+    embedded = settings.boundary == "none"
+    padded = values.copy()
+    if not embedded:
+        padded = Array.zeros(n + 2 * half)
+        for i in range(n + 2 * half):
+            at = _padded_index(i - half, n, settings.boundary)
+            padded[i] = settings.fill_value
+            if at >= 0:
+                padded[i] = values[at]
+    result: Array[f64, 1] = Array.zeros(n)
+    for i in range(half, len(padded) - half):
+        top = 0.0
+        bottom = 0.0
+        for k in range(width):
+            value = padded[i - half + k]
+            weight = kernel[width - 1 - k]
+            if interpolate:
+                if not isnan(value):
+                    top += value * weight
+                    bottom += weight
+            else:
+                top += value * weight
+        at = i - half
+        if embedded:
+            at = i
+        if interpolate:
+            if bottom == 0.0:
+                result[at] = padded[i]
+            else:
+                result[at] = top / bottom
+        else:
+            result[at] = top
+    for i in range(n):
+        result[i] = _finish(result[i], total, interpolate, settings)
+        if settings.preserve_nan and isnan(data[i]):
+            result[i] = nan
+    return result
+
+
+def _pad_image(
+    values: Array[f64, 2], half: tuple[int, int], settings: Options,
+) -> Array[f64, 2]:
+    """`values` padded by `half` rows and columns on each side, as `AstroPy` pads it for its
+    boundary: with the fill value, repeated end values, or the data repeated."""
+    rows = values.shape[0]
+    columns = values.shape[1]
+    padded: Array[f64, 2] = Array.zeros((rows + 2 * half[0], columns + 2 * half[1]))
+    for i in range(rows + 2 * half[0]):
+        row = _padded_index(i - half[0], rows, settings.boundary)
+        for j in range(columns + 2 * half[1]):
+            column = _padded_index(j - half[1], columns, settings.boundary)
+            padded[i, j] = settings.fill_value
+            if row >= 0 and column >= 0:
+                padded[i, j] = values[row, column]
+    return padded
+
+
+def convolve_image(
+    data: Array[f64, 2], kernel: Array[f64, 2], settings: Options,
+) -> Raises[Array[f64, 2], ValueError | KernelSizeError]:
+    """An image convolved with a two-dimensional kernel, as `AstroPy`'s `convolve`, with
+    `convolve2d`'s loops: for each pixel, the kernel's rows in order and each row's weights in
+    order, flipped. Cost: one multiply-add per pixel and kernel weight."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    height = kernel.shape[0]
+    width = kernel.shape[1]
+    if height % 2 == 0 or width % 2 == 0:
+        raise KernelSizeError("Kernel size must be odd in all axes.")
+    if rows * columns == 0:
+        raise ValueError("cannot convolve empty array")
+    half = (height // 2, width // 2)
+    if settings.boundary == "none" and not (rows > 2 * half[0] and columns > 2 * half[1]):
+        raise KernelSizeError(
+            f"for boundary=None all kernel axes must be smaller than array's - use boundary "
+            f"in ['fill', 'extend', 'wrap'] instead."
+        )
+    interpolate = not settings.fill_nan and (
+        (settings.boundary == "fill" and isnan(settings.fill_value)) or isnan(data.sum())
+    )
+    total = kernel_sum(kernel.sum(), interpolate, settings)
+    values = data.copy()
+    if settings.fill_nan:
+        for i in range(rows):
+            for j in range(columns):
+                if isnan(values[i, j]):
+                    values[i, j] = settings.fill_value
+    embedded = settings.boundary == "none"
+    padded = values.copy()
+    if not embedded:
+        padded = _pad_image(values, half, settings)
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(half[0], padded.shape[0] - half[0]):
+        for j in range(half[1], padded.shape[1] - half[1]):
+            top = 0.0
+            bottom = 0.0
+            for ii in range(height):
+                for jj in range(width):
+                    value = padded[i - half[0] + ii, j - half[1] + jj]
+                    weight = kernel[height - 1 - ii, width - 1 - jj]
+                    if interpolate:
+                        if not isnan(value):
+                            top += value * weight
+                            bottom += weight
+                    else:
+                        top += value * weight
+            row = i - half[0]
+            column = j - half[1]
+            if embedded:
+                row = i
+                column = j
+            if interpolate:
+                if bottom == 0.0:
+                    result[row, column] = padded[i, j]
+                else:
+                    result[row, column] = top / bottom
+            else:
+                result[row, column] = top
+    for i in range(rows):
+        for j in range(columns):
+            result[i, j] = _finish(result[i, j], total, interpolate, settings)
+            if settings.preserve_nan and isnan(data[i, j]):
+                result[i, j] = nan
+    return result

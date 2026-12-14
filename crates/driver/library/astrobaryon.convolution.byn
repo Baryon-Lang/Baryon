@@ -1,0 +1,146 @@
+"""The `astrobaryon.convolution` module: `AstroPy`'s convolution with kernels, with `AstroPy`'s
+names (roadmap 4.2.9.1).
+
+`convolve(data, kernel)` smooths a line or an image with a kernel, `Gaussian2DKernel(2.0)` or
+any odd-sized array, and interpolates over NaN pixels as it goes. Every value is `AstroPy`
+8.0's to the last bit, and every kernel weight too where the C library's `exp`, `sin` and `cos`
+are glibc's, as NumPy's are on a processor without AVX-512; elsewhere they can differ in the
+last bit.
+
+`AstroPy`'s `convolve_fft`, its other kernels and kernel arithmetic, and convolving one kernel
+with another, are not provided yet.
+
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import nan
+
+from astrobaryon_convolution_core import convolve_image, convolve_line, options
+from astrobaryon_convolution_kernels import Box1DKernel as Box1DKernel
+from astrobaryon_convolution_kernels import Box2DKernel as Box2DKernel
+from astrobaryon_convolution_kernels import CustomKernel as CustomKernel
+from astrobaryon_convolution_kernels import Gaussian1DKernel as Gaussian1DKernel
+from astrobaryon_convolution_kernels import Gaussian2DKernel as Gaussian2DKernel
+from astrobaryon_convolution_kernels import Kernel1D as Kernel1D
+from astrobaryon_convolution_kernels import Kernel2D as Kernel2D
+from astrobaryon_convolution_kernels import KernelSizeError as KernelSizeError
+from astrobaryon_convolution_kernels import Tophat2DKernel as Tophat2DKernel
+
+
+def _masked(
+    data: Array[f64, 1], mask: Array[bool, 1] | None,
+) -> Raises[Array[f64, 1], IndexError]:
+    """`data` with NaN where `mask` is True, which `convolve` then interpolates over or fills.
+    Raises `IndexError` with NumPy's message for a mask of another length."""
+    values = data.copy()
+    if mask is None:
+        return values
+    if len(mask) != len(data):
+        raise IndexError(
+            f"boolean index did not match indexed array along axis 0; size of axis is "
+            f"{len(data)} but size of corresponding boolean axis is {len(mask)}"
+        )
+    for i in range(len(values)):
+        if mask[i]:
+            values[i] = nan
+    return values
+
+
+def _masked(
+    data: Array[f64, 2], mask: Array[bool, 2] | None,
+) -> Raises[Array[f64, 2], IndexError]:
+    """An image with NaN where `mask` is True. Raises `IndexError` with NumPy's message for a
+    mask of another shape."""
+    values = data.copy()
+    if mask is None:
+        return values
+    axis = -1
+    if mask.shape[0] != data.shape[0]:
+        axis = 0
+    elif mask.shape[1] != data.shape[1]:
+        axis = 1
+    if axis >= 0:
+        size = data.shape[0]
+        given = mask.shape[0]
+        if axis == 1:
+            size = data.shape[1]
+            given = mask.shape[1]
+        raise IndexError(
+            f"boolean index did not match indexed array along axis {axis}; size of axis is "
+            f"{size} but size of corresponding boolean axis is {given}"
+        )
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            if mask[i, j]:
+                values[i, j] = nan
+    return values
+
+
+def convolve(
+    array: Array[f64, 1], kernel: Array[f64, 1], boundary: str | None = "fill",
+    fill_value: f64 = 0.0, nan_treatment: str = "interpolate", normalize_kernel: bool = True,
+    mask: Array[bool, 1] | None = None, preserve_nan: bool = False,
+    normalization_zero_tol: f64 = 1e-8,
+) -> Raises[Array[f64, 1], ValueError | KernelSizeError | IndexError]:
+    """`array` convolved with `kernel`, an odd number of weights, as `AstroPy`'s `convolve`.
+
+    Outside the data is `fill_value` (`boundary="fill"`), the end values repeated
+    (`"extend"`), the data repeated (`"wrap"`), or, with None, nothing: the values within half
+    a kernel of each end are 0. NaN values, and those `mask` marks True, are interpolated over
+    (`nan_treatment="interpolate"`) or take `fill_value` (`"fill"`); `preserve_nan` keeps them
+    NaN in the result. The kernel is normalized to sum to 1 unless `normalize_kernel` is False.
+
+    Raises `ValueError` for an unknown boundary or NaN treatment, an empty array, or a kernel
+    that sums to about 0 when it must be normalized; `KernelSizeError` for an even kernel, or,
+    with no boundary, one as long as the array; `IndexError` for a mask of another length.
+    Cost: one multiply-add per value and weight, and a padded copy of the data.
+    """
+    settings = options(
+        boundary, fill_value, nan_treatment, normalize_kernel, preserve_nan,
+        normalization_zero_tol,
+    )
+    return convolve_line(_masked(array, mask), kernel, settings)
+
+
+def convolve(
+    array: Array[f64, 1], kernel: Kernel1D, boundary: str | None = "fill",
+    fill_value: f64 = 0.0, nan_treatment: str = "interpolate", normalize_kernel: bool = True,
+    mask: Array[bool, 1] | None = None, preserve_nan: bool = False,
+    normalization_zero_tol: f64 = 1e-8,
+) -> Raises[Array[f64, 1], ValueError | KernelSizeError | IndexError]:
+    """`array` convolved with the weights of a `Kernel1D`, such as `Gaussian1DKernel(2.0)`."""
+    settings = options(
+        boundary, fill_value, nan_treatment, normalize_kernel, preserve_nan,
+        normalization_zero_tol,
+    )
+    return convolve_line(_masked(array, mask), kernel.array, settings)
+
+
+def convolve(
+    array: Array[f64, 2], kernel: Array[f64, 2], boundary: str | None = "fill",
+    fill_value: f64 = 0.0, nan_treatment: str = "interpolate", normalize_kernel: bool = True,
+    mask: Array[bool, 2] | None = None, preserve_nan: bool = False,
+    normalization_zero_tol: f64 = 1e-8,
+) -> Raises[Array[f64, 2], ValueError | KernelSizeError | IndexError]:
+    """An image convolved with an odd-sized image of weights, as `AstroPy`'s `convolve`, with
+    the same boundaries, NaN treatment and errors as for a line."""
+    settings = options(
+        boundary, fill_value, nan_treatment, normalize_kernel, preserve_nan,
+        normalization_zero_tol,
+    )
+    return convolve_image(_masked(array, mask), kernel, settings)
+
+
+def convolve(
+    array: Array[f64, 2], kernel: Kernel2D, boundary: str | None = "fill",
+    fill_value: f64 = 0.0, nan_treatment: str = "interpolate", normalize_kernel: bool = True,
+    mask: Array[bool, 2] | None = None, preserve_nan: bool = False,
+    normalization_zero_tol: f64 = 1e-8,
+) -> Raises[Array[f64, 2], ValueError | KernelSizeError | IndexError]:
+    """An image convolved with the weights of a `Kernel2D`, such as `Gaussian2DKernel(2.0)`."""
+    settings = options(
+        boundary, fill_value, nan_treatment, normalize_kernel, preserve_nan,
+        normalization_zero_tol,
+    )
+    return convolve_image(_masked(array, mask), kernel.array, settings)

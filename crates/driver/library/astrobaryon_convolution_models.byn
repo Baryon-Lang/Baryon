@@ -1,0 +1,194 @@
+"""The models AstroBaryon's convolution kernels sample (roadmap 4.2.9.1): the Gaussian, box
+and disk models of `AstroPy` 8.0's `astropy.modeling`, centred on 0, sampled on a kernel's
+pixels as `astropy.convolution`'s `discretize_model` samples them, in the same order of
+operations, so that every weight has `AstroPy`'s bits where the C library's `exp`, `sin` and
+`cos` are glibc's, as NumPy's are on a processor without AVX-512.
+
+Internal to the standard library: `astrobaryon.convolution` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, cos, exp, pi, sin, sqrt
+
+GAUSSIAN_1D: Final = 0  # `Gaussian1D(amplitude, 0, a)`
+GAUSSIAN_2D: Final = 1  # `Gaussian2D(amplitude, 0, 0, a, b, theta)`
+BOX: Final = 2  # `Box1D(amplitude, 0, a)` or `Box2D(amplitude, 0, 0, a, a)`
+DISK: Final = 3  # `Disk2D(amplitude, 0, 0, a)`
+
+
+class Model(Struct, Copy):
+    """One of the models a kernel samples, centred on 0, with `AstroPy`'s parameters."""
+
+    kind: int  # `GAUSSIAN_1D`, `GAUSSIAN_2D`, `BOX` or `DISK`
+    amplitude: f64  # the model's height
+    a: f64  # the standard deviation along x, the box's width or the disk's radius
+    b: f64  # the standard deviation along y, for `GAUSSIAN_2D`
+    theta: f64  # the rotation of `GAUSSIAN_2D`, radians counterclockwise
+
+
+def value(model: Model, x: f64, y: f64) -> f64:
+    """`model` at `(x, y)`, each model's `evaluate` as `astropy.modeling` writes it, operation
+    for operation; `y` is ignored by the one-dimensional models."""
+    if model.kind == GAUSSIAN_1D:
+        return model.amplitude * exp(-0.5 * (x * x) / (model.a * model.a))
+    if model.kind == GAUSSIAN_2D:
+        cosine = cos(model.theta)
+        sine = sin(model.theta)
+        cost2 = cosine * cosine
+        sint2 = sine * sine
+        sin2t = sin(2.0 * model.theta)
+        xstd2 = model.a * model.a
+        ystd2 = model.b * model.b
+        a = 0.5 * ((cost2 / xstd2) + (sint2 / ystd2))
+        b = 0.5 * ((sin2t / xstd2) - (sin2t / ystd2))
+        c = 0.5 * ((sint2 / xstd2) + (cost2 / ystd2))
+        return model.amplitude * exp(-((a * (x * x)) + (b * x * y) + (c * (y * y))))
+    if model.kind == BOX:
+        half = model.a / 2.0
+        if x >= -half and x <= half and y >= -half and y <= half:
+            return model.amplitude
+        return 0.0
+    if x * x + y * y <= model.a * model.a:
+        return model.amplitude
+    return 0.0
+
+
+def _range(size: int) -> f64:
+    """The first sample of a kernel `size` samples wide, `AstroPy`'s `x_range[0]`: the samples
+    run from it in steps of 1, centred on 0."""
+    if size % 2 == 0:
+        return float(-size // 2) + 0.5
+    return float(-(size - 1) // 2)
+
+
+def _linspace(start: f64, stop: f64, count: int) -> Array[f64, 1]:
+    """NumPy's `linspace(start, stop, count)`: `k * step + start` with `step = (stop - start) /
+    (count - 1)`, and `stop` itself last."""
+    points: Array[f64, 1] = Array.zeros(count)
+    step = (stop - start) / float(count - 1)
+    for k in range(count):
+        points[k] = float(k) * step + start
+    if count > 1:
+        points[count - 1] = stop
+    return points
+
+
+def sample_line(
+    model: Model, size: int, mode: str, factor: int,
+) -> Raises[Array[f64, 1], ValueError]:
+    """`model` sampled at `size` pixels, as `discretize_model` with `mode`: at each pixel's
+    centre, as the mean of the values at its two edges (`"linear_interp"`), or as the mean of
+    `factor` values spread across it (`"oversample"`). `AstroPy`'s `"integrate"`, which
+    integrates the model over each pixel with `SciPy`, is not provided yet: it raises
+    `ValueError`."""
+    first = _range(size)
+    weights: Array[f64, 1] = Array.zeros(size)
+    if mode == "center":
+        for i in range(size):
+            weights[i] = value(model, first + float(i), 0.0)
+        return weights
+    if mode == "linear_interp":
+        for i in range(size):
+            left = value(model, first - 0.5 + float(i), 0.0)
+            right = value(model, first + 0.5 + float(i), 0.0)
+            weights[i] = 0.5 * (right + left)
+        return weights
+    if mode == "oversample":
+        last = first + float(size)
+        inverse = 1.0 / float(factor)
+        points = _linspace(
+            first - 0.5 * (1.0 - inverse), last - 0.5 * (1.0 + inverse), size * factor,
+        )
+        for i in range(size):
+            chunk: Array[f64, 1] = Array.zeros(factor)
+            for k in range(factor):
+                chunk[k] = value(model, points[i * factor + k], 0.0)
+            weights[i] = chunk.sum() / float(factor)
+        return weights
+    if mode == "integrate":
+        raise ValueError(
+            f"mode='integrate' is not provided yet; 'oversample' with a large factor is close"
+        )
+    raise ValueError(
+        f"Invalid (mode, ndim) combination for discretize_model. Got mode='{mode}', ndim=1"
+    )
+
+
+def sample_image(
+    model: Model, rows: int, columns: int, mode: str, factor: int,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`model` sampled on `rows` by `columns` pixels, `x` along a row, as `discretize_model`
+    with `mode` samples a two-dimensional model."""
+    x0 = _range(columns)
+    y0 = _range(rows)
+    weights: Array[f64, 2] = Array.zeros((rows, columns))
+    if mode == "center":
+        for i in range(rows):
+            for j in range(columns):
+                weights[i, j] = value(model, x0 + float(j), y0 + float(i))
+        return weights
+    if mode == "linear_interp":
+        corners: Array[f64, 2] = Array.zeros((rows + 1, columns + 1))
+        for i in range(rows + 1):
+            for j in range(columns + 1):
+                corners[i, j] = value(model, x0 - 0.5 + float(j), y0 - 0.5 + float(i))
+        for i in range(rows):
+            for j in range(columns):
+                right = 0.5 * (corners[i + 1, j + 1] + corners[i, j + 1])
+                left = 0.5 * (corners[i + 1, j] + corners[i, j])
+                weights[i, j] = 0.5 * (right + left)
+        return weights
+    if mode == "oversample":
+        inverse = 1.0 / float(factor)
+        xs = _linspace(
+            x0 - 0.5 * (1.0 - inverse), x0 + float(columns) - 0.5 * (1.0 + inverse),
+            columns * factor,
+        )
+        ys = _linspace(
+            y0 - 0.5 * (1.0 - inverse), y0 + float(rows) - 0.5 * (1.0 + inverse), rows * factor,
+        )
+        _oversampled(model, xs, ys, factor, weights)
+        return weights
+    if mode == "integrate":
+        raise ValueError(
+            f"mode='integrate' is not provided yet; 'oversample' with a large factor is close"
+        )
+    raise ValueError(
+        f"Invalid (mode, ndim) combination for discretize_model. Got mode='{mode}', ndim=2"
+    )
+
+
+def _oversampled(
+    model: Model, xs: Array[f64, 1], ys: Array[f64, 1], factor: int,
+    weights: InOut[Array[f64, 2]],
+) -> None:
+    """Fills `weights` with the means of `model` over `factor` by `factor` points per pixel, in
+    NumPy's order: `values.mean(axis=3).mean(axis=1)`, the first mean a pairwise sum along each
+    pixel row of points, the second a running sum down the pixel's rows, as NumPy adds along an
+    axis that is not the last (a pairwise sum when the kernel is one pixel wide)."""
+    rows = weights.shape[0]
+    columns = weights.shape[1]
+    chunk: Array[f64, 1] = Array.zeros(factor)
+    means: Array[f64, 1] = Array.zeros(factor)
+    for i in range(rows):
+        for j in range(columns):
+            for m in range(factor):
+                for k in range(factor):
+                    chunk[k] = value(model, xs[j * factor + k], ys[i * factor + m])
+                means[m] = chunk.sum() / float(factor)
+            total = means[0]
+            if columns == 1:
+                total = means.sum()
+            else:
+                for m in range(1, factor):
+                    total += means[m]
+            weights[i, j] = total / float(factor)
+
+
+def odd_size(width: f64) -> int:
+    """`AstroPy`'s `_round_up_to_odd_integer`: `width` rounded up, then up to odd."""
+    size = int(ceil(width))
+    if size % 2 == 0:
+        return size + 1
+    return size

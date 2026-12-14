@@ -1,0 +1,252 @@
+"""AstroBaryon's convolution kernels (roadmap 4.2.9.1): `Kernel1D` and `Kernel2D`, and the
+Gaussian, box, top-hat and custom kernels of `AstroPy` 8.0's `astropy.convolution`, with
+`AstroPy`'s default sizes, sampling modes and normalization.
+
+`AstroPy`'s kernels are classes of their own, `Gaussian2DKernel` and the rest, built on
+`Kernel1D` and `Kernel2D`; Baryon has no inheritance, so each is a function of the same name
+that returns a `Kernel1D` or a `Kernel2D`, which is what `convolve` takes.
+
+Internal to the standard library: `astrobaryon.convolution` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import pi, sqrt
+
+from astrobaryon_convolution_models import (
+    BOX, DISK, GAUSSIAN_1D, GAUSSIAN_2D, Model, odd_size, sample_image, sample_line,
+)
+
+
+class KernelSizeError(Exception):
+    """A kernel whose size does not suit the convolution, as `AstroPy`'s `KernelSizeError`: an
+    even size along an axis, or, with no boundary, a kernel as large as the array."""
+
+    message: str
+
+
+class Kernel1D(Struct):
+    """A one-dimensional convolution kernel: its weights, centred on the middle element, as
+    `AstroPy`'s `Kernel1D`."""
+
+    array: Array[f64, 1]  # the weights
+    separable: bool  # whether the kernel is a product of one-dimensional kernels
+    is_bool: bool  # whether every weight is meant as 0 or 1, as `AstroPy` marks it
+
+    def __init__(self, array: Array[f64, 1]) -> None:
+        """A kernel of the weights `array`, as `Kernel1D(array=array)`: not separable, and
+        marked boolean, as `AstroPy`'s base class marks it."""
+        self.array = array.copy()
+        self.separable = False
+        self.is_bool = True
+
+    @property
+    def dimension(self) -> int:
+        """The number of axes, 1."""
+        return 1
+
+    @property
+    def center(self) -> list[int]:
+        """The index of the middle weight, `[len(array) // 2]`."""
+        return [len(self.array) // 2]
+
+    @property
+    def truncation(self) -> f64:
+        """How far the weights' sum is from 1: `|1 - sum|`, the part a normalized model loses
+        to the kernel's finite size."""
+        return abs(1.0 - self.array.sum())
+
+    def normalize(self: InOut[Self], mode: str = "integral") -> Raises[None, ValueError]:
+        """Divides the weights by their sum (`"integral"`) or their largest (`"peak"`), unless
+        that is 0, where `AstroPy` warns and leaves them. Raises `ValueError` for another
+        mode, with `AstroPy`'s message."""
+        self.array = normalized(self.array, mode)
+
+
+class Kernel2D(Struct):
+    """A two-dimensional convolution kernel: its weights, row `i` at `y`, column `j` at `x`,
+    centred on the middle element, as `AstroPy`'s `Kernel2D`."""
+
+    array: Array[f64, 2]  # the weights
+    separable: bool  # whether the kernel is a product of one-dimensional kernels
+    is_bool: bool  # whether every weight is meant as 0 or 1, as `AstroPy` marks it
+
+    def __init__(self, array: Array[f64, 2]) -> None:
+        """A kernel of the weights `array`, as `Kernel2D(array=array)`: not separable, and
+        marked boolean, as `AstroPy`'s base class marks it."""
+        self.array = array.copy()
+        self.separable = False
+        self.is_bool = True
+
+    @property
+    def dimension(self) -> int:
+        """The number of axes, 2."""
+        return 2
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        """The rows and columns of the weights."""
+        return self.array.shape[0], self.array.shape[1]
+
+    @property
+    def center(self) -> list[int]:
+        """The index of the middle weight, `[rows // 2, columns // 2]`."""
+        return [self.array.shape[0] // 2, self.array.shape[1] // 2]
+
+    @property
+    def truncation(self) -> f64:
+        """How far the weights' sum is from 1: `|1 - sum|`."""
+        return abs(1.0 - self.array.sum())
+
+    def normalize(self: InOut[Self], mode: str = "integral") -> Raises[None, ValueError]:
+        """Divides the weights by their sum (`"integral"`) or their largest (`"peak"`), unless
+        that is 0. Raises `ValueError` for another mode, with `AstroPy`'s message."""
+        self.array = normalized(self.array, mode)
+
+
+def normalized(weights: Array[f64, 1], mode: str) -> Raises[Array[f64, 1], ValueError]:
+    """`weights` divided by their pairwise sum or their largest, as `Kernel.normalize`."""
+    scale = _scale(weights.sum(), weights.max(), mode)
+    if scale == 0.0:
+        return weights.copy()
+    return weights / scale
+
+
+def normalized(weights: Array[f64, 2], mode: str) -> Raises[Array[f64, 2], ValueError]:
+    """An image of weights divided by their pairwise sum or their largest."""
+    scale = _scale(weights.sum(), weights.max(), mode)
+    if scale == 0.0:
+        return weights.copy()
+    return weights / scale
+
+
+def _scale(total: f64, largest: f64, mode: str) -> Raises[f64, ValueError]:
+    """What `normalize` divides by in `mode`."""
+    if mode == "integral":
+        return total
+    if mode == "peak":
+        return largest
+    raise ValueError("invalid mode, must be 'integral' or 'peak'")
+
+
+def _line(
+    model: Model, width: f64, x_size: int | None, mode: str, factor: int, separable: bool,
+    is_bool: bool,
+) -> Raises[Kernel1D, ValueError]:
+    """A normalized `Kernel1D` of `model`, `x_size` or `odd_size(width)` weights wide."""
+    size = odd_size(width)
+    if x_size is not None:
+        size = x_size
+    kernel = Kernel1D(sample_line(model, size, mode, factor))
+    kernel.separable = separable
+    kernel.is_bool = is_bool
+    kernel.normalize()
+    return kernel
+
+
+def _image(
+    model: Model, width: f64, sizes: tuple[int | None, int | None], mode: str, factor: int,
+    flags: tuple[bool, bool],
+) -> Raises[Kernel2D, ValueError]:
+    """A normalized `Kernel2D` of `model`, `odd_size(width)` square unless `sizes` gives the
+    columns and rows, the rows defaulting to the columns."""
+    columns = odd_size(width)
+    wide = sizes[0]
+    if wide is not None:
+        columns = wide
+    rows = columns
+    high = sizes[1]
+    if high is not None:
+        rows = high
+    kernel = Kernel2D(sample_image(model, rows, columns, mode, factor))
+    kernel.separable = flags[0]
+    kernel.is_bool = flags[1]
+    kernel.normalize()
+    return kernel
+
+
+def Gaussian1DKernel(
+    stddev: f64, x_size: int | None = None, mode: str = "center", factor: int = 10,
+) -> Raises[Kernel1D, ValueError]:
+    """A Gaussian of standard deviation `stddev`, sampled over `x_size` pixels, 8 standard
+    deviations rounded up to odd by default, and normalized to sum to 1, as `AstroPy`'s
+    `Gaussian1DKernel`. `mode` is `"center"`, `"linear_interp"` or `"oversample"`, with
+    `factor` samples a pixel; `AstroPy`'s `"integrate"` is not provided."""
+    model = Model(
+        kind=GAUSSIAN_1D, amplitude=1.0 / (sqrt(2.0 * pi) * stddev), a=stddev, b=0.0, theta=0.0,
+    )
+    return _line(model, 8.0 * stddev, x_size, mode, factor, True, False)
+
+
+def Gaussian2DKernel(
+    x_stddev: f64, y_stddev: f64 | None = None, theta: f64 = 0.0, x_size: int | None = None,
+    y_size: int | None = None, mode: str = "center", factor: int = 10,
+) -> Raises[Kernel2D, ValueError]:
+    """A two-dimensional Gaussian of standard deviations `x_stddev` and `y_stddev`, rotated
+    `theta` radians counterclockwise, normalized, as `AstroPy`'s `Gaussian2DKernel`. Its
+    default size is 8 times the larger standard deviation, rounded up to odd, both ways."""
+    y = x_stddev
+    if y_stddev is not None:
+        y = y_stddev
+    model = Model(
+        kind=GAUSSIAN_2D, amplitude=1.0 / (2.0 * pi * x_stddev * y), a=x_stddev, b=y,
+        theta=theta,
+    )
+    return _image(model, 8.0 * max(x_stddev, y), (x_size, y_size), mode, factor, (True, False))
+
+
+def Box1DKernel(
+    width: f64, x_size: int | None = None, factor: int = 10,
+) -> Raises[Kernel1D, ValueError]:
+    """A box `width` pixels wide, sampled as the mean of each pixel's two edges, normalized,
+    as `AstroPy`'s `Box1DKernel`, which always samples it so."""
+    model = Model(kind=BOX, amplitude=1.0 / width, a=width, b=0.0, theta=0.0)
+    return _line(model, width, x_size, "linear_interp", factor, True, True)
+
+
+def Box2DKernel(
+    width: f64, x_size: int | None = None, y_size: int | None = None, factor: int = 10,
+) -> Raises[Kernel2D, ValueError]:
+    """A square box `width` pixels wide, sampled as the mean of each pixel's corners,
+    normalized, as `AstroPy`'s `Box2DKernel`."""
+    model = Model(kind=BOX, amplitude=1.0 / (width * width), a=width, b=0.0, theta=0.0)
+    return _image(model, width, (x_size, y_size), "linear_interp", factor, (True, True))
+
+
+def Tophat2DKernel(
+    radius: f64, x_size: int | None = None, y_size: int | None = None, mode: str = "center",
+    factor: int = 10,
+) -> Raises[Kernel2D, ValueError]:
+    """A disk of `radius` pixels, normalized, as `AstroPy`'s `Tophat2DKernel`: by default as
+    wide as its diameter rounded up to odd, sampled at each pixel's centre."""
+    model = Model(
+        kind=DISK, amplitude=1.0 / (pi * (radius * radius)), a=radius, b=0.0, theta=0.0,
+    )
+    return _image(model, 2.0 * radius, (x_size, y_size), mode, factor, (False, True))
+
+
+def CustomKernel(array: Array[f64, 1]) -> Raises[Kernel1D, KernelSizeError]:
+    """A kernel of the weights `array`, not normalized, as `AstroPy`'s `CustomKernel`: boolean
+    when every weight is 0 or 1. Raises `KernelSizeError` for an even length."""
+    if len(array) % 2 == 0:
+        raise KernelSizeError("Kernel size must be odd in all axes.")
+    kernel = Kernel1D(array)
+    kernel.is_bool = True
+    for i in range(len(array)):
+        if array[i] != 0.0 and array[i] != 1.0:
+            kernel.is_bool = False
+    return kernel
+
+
+def CustomKernel(array: Array[f64, 2]) -> Raises[Kernel2D, KernelSizeError]:
+    """A two-dimensional kernel of the weights `array`, not normalized. Raises
+    `KernelSizeError` for an even number of rows or columns."""
+    if array.shape[0] % 2 == 0 or array.shape[1] % 2 == 0:
+        raise KernelSizeError("Kernel size must be odd in all axes.")
+    kernel = Kernel2D(array)
+    kernel.is_bool = True
+    for i in range(array.shape[0]):
+        for j in range(array.shape[1]):
+            if array[i, j] != 0.0 and array[i, j] != 1.0:
+                kernel.is_bool = False
+    return kernel

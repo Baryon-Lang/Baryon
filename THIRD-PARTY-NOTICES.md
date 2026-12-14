@@ -184,7 +184,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_xy06_frequencies.byn`](crates/driver/library/erfa_xy06_frequencies.byn) | `xy06`'s 1309 luni-solar and planetary frequencies (roadmap 3.31.2) |
 | [`crates/driver/tests/fixtures/erfa/`](crates/driver/tests/fixtures/erfa/) | The tests of `t_erfa_c.c`, translated |
 
-## AstroPy's time, units and statistics
+## AstroPy's time, units, statistics and convolution
 
 AstroBaryon's `Time` and `TimeDelta` and their engine (roadmap 4.2.2.2) follow `astropy.time`
 8.0.2 step for step: its two-part arithmetic, its JD, MJD, ISO and ISOT formats, its path between
@@ -193,7 +193,8 @@ units (roadmap 4.2.3.1) is `astropy.units` 8.0.2's: each unit's names and its de
 AstroPy's irreducible units. Its constants (roadmap 4.2.3.1) are `astropy.constants` 8.0.2's
 default set: its names, units and the values it works out. Its sigma clipping and robust
 statistics (roadmap 4.2.9.1) follow `astropy.stats` 8.0.2 step for step, the C code of its
-sigma clipping along an axis included, with its error messages.
+sigma clipping along an axis included, with its error messages, and its convolution with
+kernels follows `astropy.convolution` 8.0.2 and the C code of its direct convolution.
 AstroPy is under its BSD 3-clause license, whose text, from AstroPy 8.0.2's `LICENSE.rst`, is:
 
 ```text
@@ -242,7 +243,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_stats_bounds.byn`](crates/driver/library/astrobaryon_stats_bounds.byn) | The clipping bounds of `astropy/stats/sigma_clipping.py`, with `compute_bounds.c` and `wirth_select.c` of `astropy/stats/src/` translated |
 | [`crates/driver/library/astrobaryon_stats_clip.byn`](crates/driver/library/astrobaryon_stats_clip.byn) | `SigmaClip`, `sigma_clip` and `sigma_clipped_stats` of `astropy/stats/sigma_clipping.py` |
 | [`crates/driver/library/astrobaryon_stats_biweight.byn`](crates/driver/library/astrobaryon_stats_biweight.byn) | `median_absolute_deviation` and `mad_std` of `astropy/stats/funcs.py`, and the biweight statistics of `astropy/stats/biweight.py` |
-| [`crates/driver/tests/fixtures/astrobaryon_stats/`](crates/driver/tests/fixtures/astrobaryon_stats/) | The script that records AstroPy's statistics, and the programs that check them, with its values |
+| [`crates/driver/library/astrobaryon.convolution.byn`](crates/driver/library/astrobaryon.convolution.byn) | `convolve` of `astropy/convolution/convolve.py`: its arguments, checks and masks |
+| [`crates/driver/library/astrobaryon_convolution_core.byn`](crates/driver/library/astrobaryon_convolution_core.byn) | The padding and normalization of `convolve.py`, with `convolve1d` and `convolve2d` of `astropy/convolution/src/convolve.c` translated |
+| [`crates/driver/library/astrobaryon_convolution_kernels.byn`](crates/driver/library/astrobaryon_convolution_kernels.byn) | `Kernel1D`, `Kernel2D` and their normalization from `astropy/convolution/core.py`, and five kernels of `kernels.py` |
+| [`crates/driver/library/astrobaryon_convolution_models.byn`](crates/driver/library/astrobaryon_convolution_models.byn) | `discretize_model` of `astropy/convolution/utils.py` and the Gaussian, box and disk models of `astropy/modeling/functional_models.py` |
+| [`crates/driver/tests/fixtures/astrobaryon_stats/`](crates/driver/tests/fixtures/astrobaryon_stats/) | The script that records AstroPy's statistics, kernels and convolutions, and the programs that check them, with its values |
 
 ## Apache parquet-testing
 
