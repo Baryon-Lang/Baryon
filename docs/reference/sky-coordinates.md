@@ -415,6 +415,16 @@ a little slower than AstroPy's: about 60 percent of the time is the platform's a
 sines and cosines, which both call alike to keep the same bits, and the rest is the work Baryon
 does around them for each position. The time falls about in step with the cores used.
 
+Positions with a time each, as a time series holds them, go through `coordinates_dated_times`:
+the rows are grouped by their exact time, one frame is made per distinct time, the frames in
+parallel, and each row runs the one-position transform with its group's frame, so it gets the
+bits it would get alone. For 1,000,000 rows at 2,000 distinct times, 500 rows a time, on 4
+cores, ICRS into `GCRS` takes 0.11 s, `CIRS` 0.18 s, `ITRS` 0.21 s and `AltAz` with refraction
+0.17 s. AstroPy, given the same times as one array, makes the frame's parameters again for every
+row: 40, 60, 73 and 59 s on the same machine, measured on 100,000 rows. Most of what remains is
+ERFA's `nut00a` and `epv00` for each frame, `epv00` copying its tables on every call until the
+compiler can hold them as constants (roadmap 2.10).
+
 ## Not built yet
 
 - Arrays of positions in one `SkyCoord`, which wait for the rule `Time` follows

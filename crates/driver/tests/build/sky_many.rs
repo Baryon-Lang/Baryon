@@ -1,5 +1,6 @@
-//! The array forms of the dated-frame transforms (roadmap 4.2.16), `coordinates_dated_many`,
-//! built and run against the scalar forms they wrap: every array element must hold the bits a
+//! The array forms of the dated-frame transforms, `coordinates_dated_many` for one time
+//! (roadmap 4.2.16) and `coordinates_dated_times` for a time each (roadmap 4.2.17), built and
+//! run against the scalar forms they wrap: every array element must hold the bits a
 //! one-position transform gives, so the arrays agree with `AstroPy` exactly as the scalar
 //! transforms do, which `sky_dated.rs`, `sky_altaz.rs` and `sky_itrs.rs` check.
 //!
@@ -20,7 +21,7 @@ macro_rules! library {
 }
 
 /// The array forms, the scalar transforms and everything they import from the library.
-const LIBRARY: [(&str, &str); 15] = library!(
+const LIBRARY: [(&str, &str); 16] = library!(
     "astrobaryon_frames.byn",
     "astrobaryon_frames_bodies.byn",
     "astrobaryon_frames_dated.byn",
@@ -32,21 +33,40 @@ const LIBRARY: [(&str, &str); 15] = library!(
     "coordinates_dated.byn",
     "coordinates_dated_many.byn",
     "coordinates_dated_paths.byn",
+    "coordinates_dated_times.byn",
     "coordinates_earth.byn",
     "coordinates_frames.byn",
     "coordinates_sites.byn",
     "coordinates_sky_parts.byn",
 );
 
-#[test]
-fn array_transforms_match_the_scalar_ones_to_the_bit() -> io::Result<()> {
-    let mut files = vec![("main.byn", include_str!("../fixtures/sky_many/many.byn"))];
+/// Builds `program` as the package `name` with [`LIBRARY`], runs it and checks it printed `done`.
+///
+/// # Errors
+///
+/// When writing the package or starting `baryon` or the program fails.
+///
+/// # Panics
+///
+/// When the program does not build, does not exit with status 0, or prints anything but `done`.
+fn passes(name: &str, program: &str) -> io::Result<()> {
+    let mut files = vec![("main.byn", program)];
     files.extend_from_slice(&LIBRARY);
-    let directory = package("sky_many", &files)?;
+    let directory = package(name, &files)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
     Ok(())
+}
+
+#[test]
+fn array_transforms_match_the_scalar_ones_to_the_bit() -> io::Result<()> {
+    passes("sky_many", include_str!("../fixtures/sky_many/many.byn"))
+}
+
+#[test]
+fn transforms_at_a_time_each_match_the_scalar_ones_to_the_bit() -> io::Result<()> {
+    passes("sky_times", include_str!("../fixtures/sky_many/times.byn"))
 }

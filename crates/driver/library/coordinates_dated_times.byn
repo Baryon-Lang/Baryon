@@ -1,0 +1,142 @@
+"""Positions with a time each, as a time series holds them (roadmap 4.2.17): ICRS into and out
+of `GCRS`, `CIRS`, `ITRS` and `AltAz` with one frame made per distinct time, not per position.
+
+A frame costs 0.04 to 0.14 ms to make, ERFA's `epv00`, `pnm06a` and `apco`, and a position
+moved into it about 0.3 µs, so a series written with one time per row, many rows to an exposure,
+spends nearly all its time remaking the same frame. Here the rows are grouped by their exact
+time, each group's frame is made once with `frame_at`, and the rows run in parallel through the
+one-position transform with their group's frame, so each row gets the bits it would get alone.
+
+No program can import this file until `Time` and `SkyCoord` hold arrays; its tests put it in
+their package.
+"""
+
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from coordinates_dated import DatedFrame, frame_at
+from coordinates_dated_many import FROM_ICRS, TO_ICRS, HeldMany, held_at
+from coordinates_dated_paths import Held, cirs_of, from_icrs, to_icrs, turn_in, turn_out
+from coordinates_frames import ITRS_FRAME
+
+
+class TimeGroups(Struct):
+    """Rows grouped by their exact time: `group[i]` is row `i`'s group, and `first[g]` the
+    first row of group `g` in the order the grouping met them."""
+
+    group: Array[i64, 1]  # each row's group
+    first: list[int]  # a row of each group, whose time is the group's
+
+
+def time_groups(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> TimeGroups:
+    """The rows grouped by the two-part dates `jd1 + jd2`: rows are visited in the order of
+    their sums, and a row starts a new group when its two parts differ from the row before.
+    Equal times are always next to each other in that order, so each distinct time gets one
+    group; two different pairs with the same sum may split a run into more groups, which costs
+    a frame but changes no result. Cost: one pass over the rows, and a sort of them unless
+    their times already rise, as a time series' usually do."""
+    n = jd1.shape[0]
+    group = Array.zeros(n).astype(i64)
+    first: list[int] = []
+    if n == 0:
+        return TimeGroups(group, first)
+    total = Array.zeros(n)
+    rising = True
+    for i in range(n):
+        total[i] = jd1[i] + jd2[i]
+        if i > 0 and total[i] < total[i - 1]:
+            rising = False
+    order = Array.arange(n)
+    if not rising:
+        order = total.argsort()
+    previous = int(order[0])
+    first.append(previous)
+    group[previous] = 0
+    for k in range(1, n):
+        row = int(order[k])
+        if jd1[row] != jd1[previous] or jd2[row] != jd2[previous]:
+            first.append(row)
+        group[row] = len(first) - 1
+        previous = row
+    return TimeGroups(group, first)
+
+
+def frames_at_times(
+    frame: DatedFrame, jd1: Array[f64, 1], jd2: Array[f64, 1], groups: TimeGroups,
+    table: IERS_A,
+) -> Raises[list[DatedFrame], ValueError | IERSRangeError]:
+    """`frame` remade at each group's UTC time, `jd1 + jd2` of its first row, by `frame_at`,
+    the groups in parallel. A time outside the table raises the error of the first such group,
+    as making that frame alone raises it."""
+    count = len(groups.first)
+    frames: list[DatedFrame] = []
+    for g in range(count):
+        frames.append(frame)
+    failed = Array.zeros(count).astype(i64)
+    for g in prange(count):
+        row = groups.first[g]
+        try:
+            frames[g] = frame_at(frame, Time(jd1[row], jd2[row], format="jd", scale="utc"),
+                                 table)
+        except ValueError:
+            failed[g] = 1
+        except IERSRangeError:
+            failed[g] = 1
+    for g in range(count):
+        if failed[g] == 1:
+            row = groups.first[g]
+            frame_at(frame, Time(jd1[row], jd2[row], format="jd", scale="utc"), table)
+    return frames
+
+
+def _step(h: HeldMany, i: int, kind: int, frame: DatedFrame) -> Held:
+    """Row `i` of `h` moved by `kind`, `FROM_ICRS` or `TO_ICRS`, with `frame`, as
+    `coordinates_dated_many` moves it."""
+    if kind == FROM_ICRS:
+        if frame.code == ITRS_FRAME:
+            return turn_in(from_icrs(held_at(h, i), cirs_of(frame)), frame)
+        return from_icrs(held_at(h, i), frame)
+    if frame.code == ITRS_FRAME:
+        return to_icrs(turn_out(held_at(h, i), frame), cirs_of(frame))
+    return to_icrs(held_at(h, i), frame)
+
+
+def _moved_at_times(
+    h: HeldMany, kind: int, frame: DatedFrame, jd1: Array[f64, 1], jd2: Array[f64, 1],
+    table: IERS_A,
+) -> Raises[HeldMany, ValueError | IERSRangeError]:
+    """Every row of `h` moved by `kind` with `frame` remade at the row's UTC time."""
+    groups = time_groups(jd1, jd2)
+    frames = frames_at_times(frame, jd1, jd2, groups, table)
+    n = h.lon.shape[0]
+    out_lon = Array.zeros(n)
+    out_lat = Array.zeros(n)
+    out_distance = Array.zeros(n)
+    out_vector = Array.zeros((n, 3))
+    for i in prange(n):
+        moved = _step(h, i, kind, frames[int(groups.group[i])])
+        out_lon[i] = moved.lon
+        out_lat[i] = moved.lat
+        out_distance[i] = moved.distance
+        for axis in range(3):
+            out_vector[i, axis] = moved.vector[axis]
+    is_vector = False
+    unit_code = h.unit_code
+    if n > 0:
+        first = _step(h, 0, kind, frames[int(groups.group[0])])
+        is_vector = first.is_vector
+        unit_code = first.unit_code
+    return HeldMany(out_lon, out_lat, unit_code, out_distance, h.in_au, is_vector, out_vector)
+
+
+def from_icrs_at_times(
+    h: HeldMany, frame: DatedFrame, jd1: Array[f64, 1], jd2: Array[f64, 1], table: IERS_A,
+) -> Raises[HeldMany, ValueError | IERSRangeError]:
+    """Each ICRS position of `h` in `frame` remade at its row's UTC time, `jd1 + jd2`."""
+    return _moved_at_times(h, FROM_ICRS, frame, jd1, jd2, table)
+
+
+def to_icrs_at_times(
+    h: HeldMany, frame: DatedFrame, jd1: Array[f64, 1], jd2: Array[f64, 1], table: IERS_A,
+) -> Raises[HeldMany, ValueError | IERSRangeError]:
+    """Each position of `h`, in `frame` remade at its row's UTC time `jd1 + jd2`, in ICRS."""
+    return _moved_at_times(h, TO_ICRS, frame, jd1, jd2, table)
