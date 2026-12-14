@@ -2,7 +2,8 @@
 //! 1.9.975, issues #801 and #811): exclusivity, moves and the parallel-loop rule. Before, the
 //! attribute counted as a field, so `f(v[0], v.unchecked[0])` passed one element as `InOut`
 //! and read-only at once and release builds miscompiled it, and on a list, where `.unchecked`
-//! does not exist, an element moved out unchecked and was freed twice.
+//! does not exist, an element moved out unchecked and was freed twice. Outside `with unsafe:`,
+//! `.unchecked` is an error (roadmap 1.9.1002, Neon's issue #1372).
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -109,4 +110,34 @@ def main():
     print(z, a, v[0][1])
 ";
     assert_eq!(check_one(program), "");
+}
+
+/// `.unchecked` outside `with unsafe:` is an error (roadmap 1.9.1002, Neon's issue #1372): the
+/// checker never tracked the block, so safe code skipped bounds checks and wrote past the end.
+#[test]
+fn unchecked_access_needs_an_unsafe_block() {
+    let program = r"def main():
+    a = Array.zeros(2)
+    a.unchecked[10] = 42.0
+    print(a.unchecked[10])
+    with unsafe:
+        a.unchecked[1] = 1.0
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `unchecked` skips the bounds check, so it needs `with unsafe:`
+ --> main.byn:3:5
+  |
+3 |     a.unchecked[10] = 42.0
+  |     ^^^^^^^^^^^ outside `with unsafe:`
+  = note: put the access inside `with unsafe:`, or index the array itself: `a[i]`
+
+error: `unchecked` skips the bounds check, so it needs `with unsafe:`
+ --> main.byn:4:11
+  |
+4 |     print(a.unchecked[10])
+  |           ^^^^^^^^^^^ outside `with unsafe:`
+  = note: put the access inside `with unsafe:`, or index the array itself: `a[i]`"
+    );
 }

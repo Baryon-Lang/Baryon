@@ -24,8 +24,8 @@
 
 use crate::builder::Builder;
 use mir::{
-    Argument, BinaryOperator, Check, Constant, Elementwise, Local, Operand, Place, Projection,
-    Rvalue, SliceIndex, StatementKind, TerminatorKind,
+    BinaryOperator, Check, Constant, Elementwise, Local, Operand, Place, Projection, Rvalue,
+    SliceIndex, TerminatorKind,
 };
 use syntax::{NodeId, Role, SyntaxKind};
 use types::Type;
@@ -446,53 +446,5 @@ impl<'db> Builder<'db> {
             Box::new(right),
         );
         self.assign(view, Rvalue::Elementwise(Box::new(tree)), node);
-    }
-
-    /// The argument for passing `place` as an `InOut` parameter of type `ty`: the place itself,
-    /// or for a view a new array holding a copy of its elements, which
-    /// [`copy_back`](Self::copy_back) writes back after the call. The view, when there is one,
-    /// comes back with the argument.
-    pub(crate) fn in_out(
-        &mut self,
-        place: Place,
-        ty: Type<'db>,
-        node: NodeId,
-    ) -> (Argument<'db>, Option<(Place, Local)>) {
-        if !place.is_view() {
-            return (Argument::InOut(place), None);
-        }
-        let copy = self.copy_view(place.clone(), ty, node);
-        (Argument::InOut(Place::from(copy)), Some((place, copy)))
-    }
-
-    /// Replaces each `InOut` argument of `arguments` that `changed` lists, by position with
-    /// its parameter's type and its expression, with what [`in_out`](Self::in_out) passes,
-    /// and returns the views copied. The copies are made only once every argument is
-    /// computed, so an argument after a view that raises leaves no copy behind (roadmap
-    /// 1.9.142).
-    pub(crate) fn copy_views(
-        &mut self,
-        arguments: &mut [Argument<'db>],
-        changed: Vec<(usize, Type<'db>, NodeId)>,
-    ) -> Vec<(Place, Local)> {
-        let mut views = Vec::new();
-        for (position, ty, node) in changed {
-            if let Some(Argument::InOut(place)) = arguments.get(position).cloned() {
-                let (passed, view) = self.in_out(place, ty, node);
-                arguments[position] = passed;
-                views.extend(view);
-            }
-        }
-        views
-    }
-
-    /// Writes each copy an `InOut` view argument was passed as back into its view, and drops
-    /// the copy. Writing back checks the copy still has the view's shape.
-    pub(crate) fn copy_back(&mut self, views: &[(Place, Local)], node: NodeId) {
-        for (view, copy) in views {
-            let leaf = Elementwise::Leaf(Operand::Copy(Place::from(*copy)));
-            self.assign(view.clone(), Rvalue::Elementwise(Box::new(leaf)), node);
-            self.push(StatementKind::Drop(Place::from(*copy)), node);
-        }
     }
 }

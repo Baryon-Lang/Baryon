@@ -10,6 +10,10 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: three more memory-unsafe programs the compiler accepted: `a.unchecked[i]` outside
+  `with unsafe:`, now a compile error; a frame's column passed as `InOut` and given an array of
+  another length, now a panic when the call returns, as assigning one is; and `for row in df:`,
+  now a compile error pointing to `df.itertuples()` (roadmap 1.9.1002, 1.9.1004 and 1.9.1005).
 - Changed: ERFA's routines with large coefficient tables, `nut00a` and those that call it such
   as `pnm06a` and `apco13`, `epv00`, `moon98`, `s06`, `xy06` and `dtdb`, no longer decode their
   tables from text on every call: the tables are constant data, the same bits as ERFA's.

@@ -438,8 +438,15 @@ impl<'db> Body<'db> {
             "shape" => Type::new(self.db, TypeKind::Tuple(vec![int; rank])),
             "size" => int,
             "T" => self.transpose(node, base),
-            // `a.unchecked[i]` inside `with unsafe:` reads like `a[i]`.
-            "unchecked" => base,
+            // `a.unchecked[i]` inside `with unsafe:` reads like `a[i]`, with no bounds check, so
+            // outside one it is an error (decision 0010; roadmap 1.9.1002, Neon's issue #1372).
+            "unchecked" if self.unsafe_blocks > 0 => base,
+            "unchecked" => self.lowerer.error(
+                node,
+                "`unchecked` skips the bounds check, so it needs `with unsafe:`",
+                "outside `with unsafe:`",
+                Some("put the access inside `with unsafe:`, or index the array itself: `a[i]`"),
+            ),
             _ => {
                 let message = format!("`{}` has no attribute `{name}`", self.show(base));
                 self.lowerer.error(

@@ -125,6 +125,14 @@ impl<'db> Body<'db> {
             TypeKind::Standard(types::StandardType::File) | TypeKind::TextArray => {
                 Type::new(self.db, TypeKind::Str)
             }
+            // A loop over a frame's rows is not built: lowering read every column as the first
+            // one's type and let the body move them (roadmap 1.9.1005, Neon's issue #1376).
+            TypeKind::DataFrame { .. } => self.lowerer.error(
+                iterator,
+                "a loop over a frame is not built yet",
+                "a frame",
+                Some("loop over `df.itertuples()` for its rows, or `df.columns` for its names"),
+            ),
             // Each pass reads the next element of an array with missing values, or `None`.
             TypeKind::OptionalArray(element) => Type::new(self.db, TypeKind::Optional(*element)),
             // A struct, an enum member or a union of such is no sequence either (roadmap

@@ -193,6 +193,7 @@ pub(crate) fn check<'db>(
         loop_ends: BTreeSet::new(),
         held: Vec::new(),
         block_ends: Vec::new(),
+        unsafe_blocks: 0,
         with_ends: BTreeSet::new(),
         iterating: None,
         user_loops: BTreeSet::new(),
@@ -319,6 +320,9 @@ struct Body<'db> {
     /// The enclosing `with` blocks whose end can fail, innermost last: where `__exit__` or
     /// the close runs and can raise (the `managers` module).
     block_ends: Vec<managers::BlockEnd<'db>>,
+    /// How many `with unsafe:` blocks enclose the code being checked: `a.unchecked[i]` is
+    /// allowed only when it is above 0 (decision 0010; roadmap 1.9.1002, Neon's issue #1372).
+    unsafe_blocks: usize,
     /// The names after `as` of `with` blocks whose `__exit__` takes `self` as `Owned`: the
     /// variable is recorded as moved there when the block ends, and a later read is reported
     /// as a read after the block (the `managers` module).

@@ -1,6 +1,7 @@
 //! Choosing and changing the columns of a frame (roadmap 3.13.4, decision 0045), built and
 //! run: `df[["a", "b"]]`, `assign`, `drop` and `rename`, with the printed frames those
-//! pandas prints for the same steps, and the panic for a new column of another length.
+//! pandas prints for the same steps, and the panics for a new column of another length and
+//! for a column an `InOut` call resizes.
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;
@@ -126,6 +127,54 @@ def main():
         ),
         "{report}"
     );
+}
+
+/// A column passed as `InOut` must keep the frame's number of rows (roadmap 1.9.1004, Neon's
+/// issue #1375): a call that gives it another length panics when it returns, for a number
+/// column and for a `str` column. Before, the frame kept its old row count and its loops read
+/// past the shorter column.
+#[test]
+fn a_column_an_in_out_call_resizes_panics() {
+    let numbers = r#"
+class Row(Struct):
+    x: f64
+    y: f64
+
+def shrink(a: InOut[Array[f64, 1]]) -> None:
+    a = Array([99.0])
+
+def main():
+    df: DataFrame[Row] = DataFrame({"x": Array([1.0, 2.0, 3.0, 4.0]), "y": Array([1.0, 2.0, 3.0, 4.0])})
+    shrink(df.y)
+    print(df[3].y)
+"#;
+    let names = r#"
+class Row(Struct):
+    x: f64
+    name: str
+
+def shrink(a: InOut[Array[str, 1]]) -> None:
+    a = Array(["only"])
+
+def main():
+    df: DataFrame[Row] = DataFrame({"x": Array([1.0, 2.0, 3.0, 4.0]), "name": Array(["a", "b", "c", "d"])})
+    shrink(df["name"])
+    for r in df.itertuples():
+        print(r.x, r.name)
+"#;
+    for (name, program) in [
+        ("frames-in-out-numbers", numbers),
+        ("frames-in-out-names", names),
+    ] {
+        let (code, stdout, report) = run(name, program).unwrap();
+        assert_eq!((code, stdout.as_str()), (Some(101), ""), "{name}");
+        assert!(
+            report.starts_with(
+                "panic: array lengths differ in dimension 0: 4 and 1\n  --> main.byn:11:5"
+            ),
+            "{report}"
+        );
+    }
 }
 
 /// One value in `assign` fills every row (roadmap 3.13.18): a number, a `bool` or a `str`,

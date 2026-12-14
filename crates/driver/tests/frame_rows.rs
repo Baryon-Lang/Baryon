@@ -1,6 +1,7 @@
 //! Choosing rows of a frame (roadmap 3.13.4, decision 0045), through every stage up to the
 //! type checker: `df[mask]`, `df[i:j]`, `head` and `tail`, the type each gives, the mistakes
-//! each reports, and the mistakes a loop over `itertuples` reports.
+//! each reports, the mistakes a loop over `itertuples` reports, and the error for a loop over
+//! the frame itself.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -186,5 +187,36 @@ error: `trades` cannot be changed while a loop goes over it
 13 |     for row in trades.itertuples():
    |                ------ the loop goes over `trades` here
    = note: loop over the indices instead: `for i in range(len(trades)):`"
+    );
+}
+
+/// A loop over the frame itself, `for row in df:`, is not built yet, and says so (roadmap
+/// 1.9.1005, Neon's issue #1376): lowering read every column as the first one's type and let
+/// the body move what it read, freeing it twice.
+#[test]
+fn a_loop_over_a_frame_is_refused() {
+    let program = r#"class Row(Struct):
+    a: f64
+    b: f64
+
+
+def eat(x: Owned[Array[f64, 1]]) -> f64:
+    return x[0]
+
+
+def main():
+    df: DataFrame[Row] = DataFrame({"a": Array([1.0, 2.0]), "b": Array([3.0, 4.0])})
+    for row in df:
+        print(eat(row))
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: a loop over a frame is not built yet
+  --> main.byn:12:16
+   |
+12 |     for row in df:
+   |                ^^ a frame
+   = note: loop over `df.itertuples()` for its rows, or `df.columns` for its names"
     );
 }

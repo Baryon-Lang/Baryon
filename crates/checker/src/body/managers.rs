@@ -99,6 +99,7 @@ impl<'db> Body<'db> {
         let held = self.held.len();
         let mut consumed = Vec::new();
         let mut ends = Vec::new();
+        let mut unsafe_block = false;
         // The block's end is known item by item: when an item fails, the items before it have
         // entered, and their ends run on the way out (roadmap 1.9.401).
         self.block_ends.push(BlockEnd {
@@ -151,7 +152,7 @@ impl<'db> Body<'db> {
                         }
                     }
                 }
-                None if is_unsafe => {}
+                None if is_unsafe => unsafe_block = true,
                 None => {
                     if self.with_file(statement, value, ty).is_some() {
                         self.lowerer.error(
@@ -165,7 +166,9 @@ impl<'db> Body<'db> {
             }
         }
         self.block_end_so_far(statement, &ends);
+        self.unsafe_blocks += usize::from(unsafe_block);
         let reachable = self.block(statement, Role::Body);
+        self.unsafe_blocks -= usize::from(unsafe_block);
         if reachable {
             self.block_end_raises(self.block_ends.len() - 1);
         }
