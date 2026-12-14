@@ -1,0 +1,77 @@
+"""Checks positions with a time each against the one-position transforms: 600 positions, every
+other one with a distance, at 37 distinct times out of order, from ICRS into `GCRS`, `CIRS`,
+`ITRS` and `AltAz` with refraction, and back. Each row must hold the bits it gets with its own
+frame made at its own time. Prints `done`, or how many values differ."""
+
+from astrobaryon import units as u
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from coordinates_dated import DatedFrame, altaz_frame, cirs_frame, frame_at, gcrs_frame
+from coordinates_dated_many import HeldMany, held_at, held_many
+from coordinates_dated_paths import Held, from_icrs, to_icrs
+from coordinates_dated_times import from_icrs_at_times, to_icrs_at_times
+from coordinates_earth import EarthLocation
+from coordinates_frames import CIRS_FRAME, ITRS_FRAME
+from math import isnan, nan
+
+
+def same(a: f64, b: f64) -> bool:
+    """Whether `a` and `b` are the same value, NaN counting as equal to NaN."""
+    return a == b or (isnan(a) and isnan(b))
+
+
+def differs(many: HeldMany, one: list[Held]) -> int:
+    """How many positions of `many` differ in any bit from the scalar results `one`."""
+    wrong = 0
+    for i in range(len(one)):
+        h = held_at(many, i)
+        e = one[i]
+        if not (same(h.lon, e.lon) and same(h.lat, e.lat) and same(h.distance, e.distance)
+                and h.is_vector == e.is_vector and h.unit_code == e.unit_code):
+            wrong += 1
+        elif e.is_vector:
+            for axis in range(3):
+                if not same(h.vector[axis], e.vector[axis]):
+                    wrong += 1
+    return wrong
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    """Moves the positions both ways and counts the differences."""
+    table = IERS_A.open()
+    when = Time("2025-03-01 03:00:00")
+    site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
+    frames = [gcrs_frame(when), cirs_frame(when, table, CIRS_FRAME),
+              cirs_frame(when, table, ITRS_FRAME),
+              altaz_frame(when, site, table, 1013.25 * u.hPa, 10.0 * u.deg_C, None, None)]
+    n = 600
+    lon = Array.zeros(n)
+    lat = Array.zeros(n)
+    distance = Array.zeros(n)
+    jd1 = Array.zeros(n)
+    jd2 = Array.zeros(n)
+    for i in range(n):
+        lon[i] = (i * 137.50776405003785) % 360.0
+        lat[i] = ((i * 0.6180339887498949) % 1.0) * 180.0 - 90.0
+        distance[i] = 1.0 + ((i * 0.7548776662466927) % 1.0) * 5000.0 if i % 2 == 0 else nan
+        jd1[i] = 2460735.5
+        jd2[i] = float((i * 7) % 37) / 1440.0
+    start = held_many(lon, lat, 0, distance, False)
+    wrong = 0
+    for frame in frames:
+        many = from_icrs_at_times(start, frame, jd1, jd2, table)
+        one: list[Held] = []
+        for i in range(n):
+            at = frame_at(frame, Time(jd1[i], jd2[i], format="jd", scale="utc"), table)
+            one.append(from_icrs(held_at(start, i), at))
+        wrong += differs(many, one)
+        back = to_icrs_at_times(many, frame, jd1, jd2, table)
+        back_one: list[Held] = []
+        for i in range(n):
+            at = frame_at(frame, Time(jd1[i], jd2[i], format="jd", scale="utc"), table)
+            back_one.append(to_icrs(one[i], at))
+        wrong += differs(back, back_one)
+    if wrong == 0:
+        print("done")
+    else:
+        print("wrong", wrong)

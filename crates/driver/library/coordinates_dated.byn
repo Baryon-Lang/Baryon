@@ -238,15 +238,40 @@ def altaz_frame(
     if wavelength is not None:
         micron = wavelength.value
         given += 8
-    refa, refb = refraction(hpa, celsius, relative, micron)
     try:
         place = site_at(location.x.value, location.y.value, location.z.value)
-        astrom = observer_astrom(when, place, refa, refb)
-        terrestrial = _astropy_apio(when, place, refa, refb)
-        lon, lat, height = geodetic_degrees(place.x, place.y, place.z)
-        air = Air(hpa, celsius, relative, micron, given)
-        return DatedFrame(ALTAZ_FRAME, obstime, when, place, astrom, terrestrial, ir(),
-                          _itrs_to_altaz(lon, lat), air)
+        return _altaz_at(obstime, when, place, Air(hpa, celsius, relative, micron, given))
+    except ErfaError as error:
+        raise ValueError(error.message)
+
+
+def _altaz_at(
+    obstime: Time, when: Instant, place: Site, air: Air,
+) -> Raises[DatedFrame, ErfaError]:
+    """The AltAz frame at `obstime`, whose scales `when` holds, at `place`, seeing through
+    `air`."""
+    refa, refb = refraction(air.pressure, air.temperature, air.humidity, air.wavelength)
+    astrom = observer_astrom(when, place, refa, refb)
+    terrestrial = _astropy_apio(when, place, refa, refb)
+    lon, lat, height = geodetic_degrees(place.x, place.y, place.z)
+    return DatedFrame(ALTAZ_FRAME, obstime, when, place, astrom, terrestrial, ir(),
+                      _itrs_to_altaz(lon, lat), air)
+
+
+def frame_at(
+    frame: DatedFrame, obstime: Time, table: IERS_A,
+) -> Raises[DatedFrame, ValueError | IERSRangeError]:
+    """The frame of `frame`'s kind, place and air at `obstime` instead, with UT1 − UTC and
+    polar motion from `table`: the same frame `gcrs_frame`, `cirs_frame` or `altaz_frame` makes
+    at that time, for arrays of positions with a time each (roadmap 4.2.17). A GCRS frame
+    seen from an observer other than the Earth's centre is made at the centre."""
+    if frame.code == GCRS_FRAME:
+        return gcrs_frame(obstime)
+    if frame.code != ALTAZ_FRAME:
+        return cirs_frame(obstime, table, frame.code)
+    when = instant_of(obstime, table)
+    try:
+        return _altaz_at(obstime, when, frame.place, frame.air)
     except ErfaError as error:
         raise ValueError(error.message)
 
