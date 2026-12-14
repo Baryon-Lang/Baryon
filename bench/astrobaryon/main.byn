@@ -1,0 +1,213 @@
+"""The Baryon side of the AstroBaryon benchmark (roadmap 4.2.14.1): runs the case its first
+argument names on `n` inputs, its second argument, and prints the case's own time in seconds,
+taken with `time.perf_counter` around the work alone, then a checksum that `astropy_cases.py`
+prints for the same inputs. A third argument is a file the case reads, when it reads one.
+
+The inputs are built from the loop index `i` alone, with no random numbers, exactly as
+`astropy_cases.py` builds them, so the checksums can be compared.
+"""
+
+import sys
+import time
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, Catalog, Catalogs, NameResolveError
+from astrobaryon.coordinates import earth_geocentric_many, earth_geodetic_many
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from astrobaryon_frames import J2000_TT1, J2000_TT2, fk5_to_galactic, icrs_to_fk5
+from astrobaryon_frames_dated import instant, observer_astrom, site
+from astrobaryon_frames_many import icrs_to_altaz_many, rotate_degrees_many
+from astrobaryon_time_scales import convert_many
+from erfa import ErfaError, dtdb, epv00, era00, nut00a
+from fits import getdata
+
+
+class Star(Struct):
+    """The columns of the benchmark's FITS table that the `fits_read` case reads."""
+
+    ra: f64  # degrees
+    dec: f64  # degrees
+    mag: f32  # magnitude
+
+
+def angle_text(i: int) -> str:
+    """The `i`th right ascension as sexagesimal hours: `"hh:mm:ss.ss"`."""
+    hours = i % 24
+    minutes = (i // 24) % 60
+    seconds = float((i * 7) % 6000) / 100.0
+    return f"{hours:02d}h{minutes:02d}m{seconds:05.2f}s"
+
+
+def angle_parse(n: int):
+    """Reads `n` sexagesimal right ascensions with `Angle(text)`; sums their degrees."""
+    texts = [angle_text(i) for i in range(n)]
+    start = time.perf_counter()
+    total = 0.0
+    for text in texts:
+        try:
+            angle = Angle(text)
+            total += angle.degree
+        except ValueError:
+            total += 0.0
+    print(time.perf_counter() - start)
+    print(f"{total:.6f}")
+
+
+def angle_format(n: int):
+    """Writes `n` declinations with `Angle.to_string(precision=2)`; sums the lengths."""
+    angles = [Angle((-89.5 + 179.0 * ((i + 0.5) / n)) * u.deg) for i in range(n)]
+    start = time.perf_counter()
+    total = 0
+    for angle in angles:
+        try:
+            total += len(angle.to_string(precision=2))
+        except ValueError:
+            total += 0
+    print(time.perf_counter() - start)
+    print(total)
+
+
+def earth(n: int) -> Raises[None, ValueError]:
+    """Converts `n` places from geodetic to geocentric and back on WGS84, as arrays in one call
+    each; sums `z` and the heights."""
+    lon = Array.zeros(n, f64)
+    lat = Array.zeros(n, f64)
+    height = Array.zeros(n, f64)
+    for i in range(n):
+        lon[i] = -180.0 + 360.0 * ((i + 0.5) / n)
+        lat[i] = -89.0 + 178.0 * (float((i * 7919) % n) + 0.5) / n
+        height[i] = float(i % 5000)
+    start = time.perf_counter()
+    xyz = earth_geocentric_many(lon, lat, height, "WGS84")
+    geodetic = earth_geodetic_many(xyz[0], xyz[1], xyz[2], "WGS84")
+    elapsed = time.perf_counter() - start
+    total = (xyz[2] / 1.0e6 + geodetic[2]).sum()
+    print(elapsed)
+    print(f"{total:.6f}")
+
+
+def fits_read(path: str) -> Raises[None, OSError | ValueError]:
+    """Reads the table `run.py` wrote into a `DataFrame[Star]`; sums `ra` and counts the rows."""
+    start = time.perf_counter()
+    stars: DataFrame[Star] = getdata(path)
+    elapsed = time.perf_counter() - start
+    total = stars.ra.sum() + float(len(stars.mag))
+    print(elapsed)
+    print(f"{total:.3f}")
+
+
+def catalog_lookup(n: int, path: str) -> Raises[None, OSError | ValueError]:
+    """Looks 1000 names up in the `n`-row CSV catalog `run.py` wrote, its read included; sums
+    the right ascensions found."""
+    start = time.perf_counter()
+    catalogs = Catalogs()
+    catalogs.add(Catalog(path, names=["name"], ra="ra", dec="dec"))
+    total = 0.0
+    for k in range(1000):
+        try:
+            entry = catalogs.lookup(f"star {(k * 7919) % n}")
+            total += entry.ra
+        except NameResolveError:
+            total += 0.0
+    print(time.perf_counter() - start)
+    print(f"{total:.6f}")
+
+
+def positions(n: int) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`n` ICRS directions spread over the sky, in degrees, as `run.py`'s FITS table holds
+    them."""
+    ra = Array.zeros(n)
+    dec = Array.zeros(n)
+    for i in range(n):
+        ra[i] = 360.0 * ((i + 0.5) / n)
+        dec[i] = -90.0 + 180.0 * (float((i * 7919) % n) + 0.5) / n
+    return (ra, dec)
+
+
+def icrs_galactic(n: int):
+    """Turns `n` ICRS directions into Galactic ones, through FK5 J2000 as AstroPy does; sums
+    `l` and `b`."""
+    ra, dec = positions(n)
+    start = time.perf_counter()
+    path = [icrs_to_fk5(J2000_TT1, J2000_TT2), fk5_to_galactic(J2000_TT1, J2000_TT2)]
+    lon, lat = rotate_degrees_many(path, ra, dec)
+    elapsed = time.perf_counter() - start
+    print(elapsed)
+    print(f"{lon.sum() + lat.sum():.6f}")
+
+
+def icrs_altaz(n: int) -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:
+    """Sees `n` ICRS directions from Paranal at 2024-06-01 04:00 UTC, without refraction, with
+    the release's Earth orientation table; sums azimuths and altitudes."""
+    ra, dec = positions(n)
+    table = IERS_A.open()
+    start = time.perf_counter()
+    utc1 = 2460462.5
+    utc2 = 4.0 / 24.0
+    xp, yp = table.pm_xy(utc1, utc2)
+    when = instant(utc1, utc2, table.ut1_utc(utc1, utc2), xp, yp)
+    place = site(-70.4045, -24.6272, 2635.0)
+    azimuth, altitude = icrs_to_altaz_many(ra, dec, observer_astrom(when, place, 0.0, 0.0))
+    elapsed = time.perf_counter() - start
+    print(elapsed)
+    print(f"{azimuth.sum() + altitude.sum():.6f}")
+
+
+def utc_tdb(n: int) -> Raises[None, ErfaError]:
+    """Converts `n` UTC times across 2000 to 2024 to TDB at the geocentre; sums TDB − UTC in
+    seconds."""
+    jd1 = Array.zeros(n)
+    jd2 = Array.zeros(n)
+    for i in range(n):
+        jd1[i] = 2451544.5 + float(i % 9000)
+        jd2[i] = (float((i * 7919) % n) + 0.5) / n
+    dut1 = Array.zeros(n)
+    start = time.perf_counter()
+    tdb1, tdb2 = convert_many(jd1, jd2, "utc", "tdb", dut1, 0.0, 0.0, 0.0)
+    elapsed = time.perf_counter() - start
+    total = 0.0
+    for i in range(n):
+        total += ((tdb1[i] - jd1[i]) + (tdb2[i] - jd2[i])) * 86400.0
+    print(elapsed)
+    print(f"{total:.6f}")
+
+
+def erfa_case(which: str, n: int):
+    """Calls the ERFA routine `which` on `n` dates across 2000 to 2025; sums a result."""
+    start = time.perf_counter()
+    total = 0.0
+    for i in range(n):
+        day = 2451545.0 + 9000.0 * ((i + 0.5) / n)
+        if which == "erfa_era00":
+            total += era00(day, 0.25)
+        elif which == "erfa_nut00a":
+            total += nut00a(day, 0.25)[0]
+        elif which == "erfa_dtdb":
+            total += dtdb(day, 0.25, 0.3, 0.1, 5000.0, 1000.0)
+        else:
+            total += epv00(day, 0.25)[0][0, 0]
+    print(time.perf_counter() - start)
+    print(f"{total:.9e}")
+
+
+def main() -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:
+    """Runs the case `sys.argv[1]` on `int(sys.argv[2])` inputs."""
+    case = sys.argv[1].copy()
+    n = int(sys.argv[2])
+    if case == "angle_parse":
+        angle_parse(n)
+    elif case == "angle_format":
+        angle_format(n)
+    elif case == "earth":
+        earth(n)
+    elif case == "fits_read":
+        fits_read(sys.argv[3])
+    elif case == "catalog_lookup":
+        catalog_lookup(n, sys.argv[3])
+    elif case == "icrs_galactic":
+        icrs_galactic(n)
+    elif case == "icrs_altaz":
+        icrs_altaz(n)
+    elif case == "utc_tdb":
+        utc_tdb(n)
+    else:
+        erfa_case(case, n)
