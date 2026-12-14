@@ -78,6 +78,10 @@ impl Body<'_> {
         for target in self.tree.children_with(statement, Role::Target) {
             self.target_places(target, &mut targets);
         }
+        if let Some((argument, call, target)) = self.store_after_whole_move(&claims, &targets) {
+            self.whole_taken(argument, call, target);
+            return;
+        }
         // One report for each variable is enough to point at the statement to split.
         let mut reported = Vec::new();
         for used in uses {

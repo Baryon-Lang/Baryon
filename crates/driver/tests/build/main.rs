@@ -53,6 +53,7 @@ mod defaults;
 mod destructors;
 mod dicts;
 mod drop_order;
+mod end_indices;
 mod erfa;
 mod erfa_tranche_two;
 mod errors;

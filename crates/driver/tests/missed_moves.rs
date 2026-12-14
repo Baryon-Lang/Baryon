@@ -1,7 +1,8 @@
-//! Moves the checker once missed (roadmap 1.9.924, 1.9.931, 1.9.932, 1.9.934 and 1.9.873): an
-//! annotated assignment that read its own name after binding it, a field deep inside a struct
-//! with `__del__`, two fields of a narrowed optional, a spread argument beside the tuple it
-//! spreads, and an operand a comparison chain would compute twice. Each built a program that
+//! Moves the checker once missed (roadmap 1.9.924, 1.9.931, 1.9.932, 1.9.934, 1.9.873 and
+//! 1.9.1009): an annotated assignment that read its own name after binding it, a field deep
+//! inside a struct with `__del__`, two fields of a narrowed optional, a store into a narrowed
+//! value a field move took, a spread argument beside the tuple it spreads, and an operand a
+//! comparison chain would compute twice. Each built a program that
 //! freed a value twice or read one after it was freed.
 //!
 //! These tests live in the driver because they need several implementations, and only an
@@ -269,5 +270,59 @@ error: a chain with `in` or `is` would compute this operand twice
 15 |     print(None is not take_opt(t) == other)
    |                       ^^^^^^^^^^^ shared by two comparisons
    = note: compute it once into a variable first: `value = take_opt(t)`"
+    );
+}
+
+/// Moving a field out of a narrowed optional takes the whole value (roadmap 1.9.1009, Neon's
+/// issue #1381), so `p.a = take_s(p.b)` stored into a value the move had already freed.
+#[test]
+fn storing_into_a_narrowed_value_a_field_move_took_is_refused() {
+    let program = r#"class Pair(Struct):
+    a: str
+    b: str
+
+
+class Node(Struct):
+    label: str
+    extra: str
+    nxt: Node | None
+
+
+def take_s(s: Owned[str]) -> str:
+    return s + "!"
+
+
+def main():
+    p: Pair | None = Pair("aa_" + "111", "bb_" + "222")
+    if p is not None:
+        p.a = take_s(p.b)
+    n: Node | None = Node("aa_" + "111", "bb_" + "222", None)
+    if n is not None:
+        n.label = take_s(n.extra)
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `p.b` is moved by a call in this statement, and with it all of `p`, which the statement also uses
+  --> main.byn:19:9
+   |
+19 |         p.a = take_s(p.b)
+   |         ^^^ `p.a` is used here
+  ::: main.byn:19:15
+   |
+19 |         p.a = take_s(p.b)
+   |               ----------- this call moves all of `p`
+   = note: moving a field out of `p` after a check for `None` takes the whole value; to keep `p`, move a copy: `p.b.copy()`
+
+error: `n.extra` is moved by a call in this statement, and with it all of `n`, which the statement also uses
+  --> main.byn:22:9
+   |
+22 |         n.label = take_s(n.extra)
+   |         ^^^^^^^ `n.label` is used here
+  ::: main.byn:22:19
+   |
+22 |         n.label = take_s(n.extra)
+   |                   --------------- this call moves all of `n`
+   = note: moving a field out of `n` after a check for `None` takes the whole value; to keep `n`, move a copy: `n.extra.copy()`"
     );
 }

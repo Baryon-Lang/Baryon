@@ -4,6 +4,7 @@
 //! part of `o` (roadmap 1.9.924).
 
 use super::Body;
+use diagnostics::Diagnostic;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Key, TypeKind};
 
@@ -73,5 +74,62 @@ impl Body<'_> {
             current = inner;
         }
         false
+    }
+
+    /// Whether moving the field `moved` takes the whole value out of its variable, as moving
+    /// `ob.a` after `if ob is not None:` does (lowering's `unwrapped_field`), and `other` is in
+    /// that variable. Such a move overlaps every place in the variable, not only its own
+    /// field: `p.a = take(p.b)` stored into a value the move had already freed (roadmap
+    /// 1.9.1009, Neon's issue #1381).
+    pub(super) fn takes_whole(&self, moved: NodeId, other: NodeId) -> bool {
+        let (Some((root, steps)), Some((other_root, _))) = (self.place(moved), self.place(other))
+        else {
+            return false;
+        };
+        !steps.is_empty() && root == other_root && self.state.narrowed.contains_key(&root)
+    }
+
+    /// The first move a statement's calls make, `(argument, call, changed)` in `claims`, of a
+    /// field that takes its whole narrowed variable (`takes_whole`), with its call and a
+    /// target of the same statement in that variable. A field moved out of a narrowed variable
+    /// takes its whole value, so an assignment into another part of it, `p.a = take(p.b)`,
+    /// would store into the value the move took (roadmap 1.9.1009).
+    pub(super) fn store_after_whole_move(
+        &self,
+        claims: &[(NodeId, NodeId, bool)],
+        targets: &[NodeId],
+    ) -> Option<(NodeId, NodeId, NodeId)> {
+        claims
+            .iter()
+            .filter(|claim| !claim.2)
+            .find_map(|&(argument, call, _)| {
+                let target = targets
+                    .iter()
+                    .find(|&&target| self.takes_whole(argument, target))?;
+                Some((argument, call, *target))
+            })
+    }
+
+    /// Reports `used`, another part of the narrowed variable whose field `argument` the call
+    /// `call` moves, and with it the whole value (`takes_whole`). Splitting the statement
+    /// would not help, since the variable stays moved, so the note offers a copy instead.
+    pub(super) fn whole_taken(&mut self, argument: NodeId, call: NodeId, used: NodeId) {
+        let name = self.tree.text(argument, self.text);
+        let used_name = self.tree.text(used, self.text);
+        let root = name.split('.').next().unwrap_or(name);
+        let diagnostic = Diagnostic::error(format!(
+            "`{name}` is moved by a call in this statement, and with it all of `{root}`, \
+             which the statement also uses"
+        ))
+        .with_primary(self.tree.span(used), format!("`{used_name}` is used here"))
+        .with_secondary(
+            self.tree.span(call),
+            format!("this call moves all of `{root}`"),
+        )
+        .with_note(format!(
+            "moving a field out of `{root}` after a check for `None` takes the whole value; \
+             to keep `{root}`, move a copy: `{name}.copy()`"
+        ));
+        self.lowerer.diagnostics.push(diagnostic);
     }
 }
