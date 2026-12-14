@@ -1,0 +1,286 @@
+"""The B-splines under the interpolation of the `ndimage` module (roadmap 3.22.1): SciPy 1.18's
+`spline_filter1d` and `spline_filter`, the weights of a spline of order 0 to 5 at a point, and
+how a coordinate past the edge is mapped back, with the arithmetic of SciPy's `ni_splines.c`
+and `ni_interpolation.c`, so every value has SciPy's bits.
+
+Interpolating with a spline of order 2 or more needs the image's spline coefficients first:
+the spline filter turns the pixel values into coefficients with a forward and a backward
+recursive pass per pole along each axis (Unser, Aldroubi and Eden 1991). The first value of
+each pass depends on how the image is extended past its edge.
+
+Internal to the standard library: `ndimage` re-exports the public names. SciPy is copyright (c)
+2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import floor
+
+from ndimage_lines import CONSTANT, MIRROR, NEAREST, REFLECT, WRAP, axis_index, line_count
+from ndimage_lines import line_of, set_line
+
+GRID_WRAP: Final = 5  # the image repeated, period its length (interpolation only)
+GRID_CONSTANT: Final = 6  # `cval` past the edge, inside the spline's reach (interpolation only)
+PREPAD: Final = 12  # how far SciPy pads the image for "nearest" and "grid-constant"
+
+
+def interpolation_mode(mode: str) -> Raises[int, RuntimeError]:
+    """The boundary mode named `mode`, as SciPy's interpolation names them: the filters'
+    five, "grid-mirror" the same as "reflect", and "grid-wrap" and "grid-constant" modes of
+    their own. Raises `RuntimeError` with SciPy's message for any other name."""
+    if mode == "nearest":
+        return NEAREST
+    if mode == "wrap":
+        return WRAP
+    if mode == "reflect" or mode == "grid-mirror":
+        return REFLECT
+    if mode == "mirror":
+        return MIRROR
+    if mode == "constant":
+        return CONSTANT
+    if mode == "grid-wrap":
+        return GRID_WRAP
+    if mode == "grid-constant":
+        return GRID_CONSTANT
+    raise RuntimeError("boundary mode not supported")
+
+
+def spline_weights(x: f64, order: int) -> Array[f64, 1]:
+    """The `order + 1` weights of the B-spline of `order` at coordinate `x`, for the points
+    from the first one the spline reaches, as `get_spline_interpolation_weights` computes
+    them: each from its piece of the spline, the last as 1 minus the others."""
+    weights: Array[f64, 1] = Array.zeros(order + 1)
+    if order == 0:
+        weights[0] = 1.0
+        return weights
+    knot = floor(x + 0.5)
+    if order % 2 == 1:
+        knot = floor(x)
+    d = x - f64(knot)
+    y = d
+    z = 1.0 - d
+    if order == 1:
+        weights[0] = 1.0 - d
+    elif order == 2:
+        weights[1] = 0.75 - d * d
+        y = 0.5 - d
+        weights[0] = 0.5 * y * y
+    elif order == 3:
+        weights[1] = (y * y * (y - 2.0) * 3.0 + 4.0) / 6.0
+        weights[2] = (z * z * (z - 2.0) * 3.0 + 4.0) / 6.0
+        weights[0] = z * z * z / 6.0
+    elif order == 4:
+        t = d * d
+        weights[2] = t * (t * 0.25 - 0.625) + 115.0 / 192.0
+        y = 1.0 + d
+        weights[1] = y * (y * (y * (5.0 - y) / 6.0 - 1.25) + 5.0 / 24.0) + 55.0 / 96.0
+        weights[3] = z * (z * (z * (5.0 - z) / 6.0 - 1.25) + 5.0 / 24.0) + 55.0 / 96.0
+        y = 0.5 - d
+        t = y * y
+        weights[0] = t * t / 24.0
+    else:
+        t = y * y
+        weights[2] = t * (t * (0.25 - y / 12.0) - 0.5) + 0.55
+        t = z * z
+        weights[3] = t * (t * (0.25 - z / 12.0) - 0.5) + 0.55
+        y += 1.0
+        weights[1] = y * (y * (y * (y * (y / 24.0 - 0.375) + 1.25) - 1.75) + 0.625) + 0.425
+        z += 1.0
+        weights[4] = z * (z * (z * (z * (z / 24.0 - 0.375) + 1.25) - 1.75) + 0.625) + 0.425
+        y = 1.0 - d
+        t = y * y
+        weights[0] = y * t * t / 120.0
+    last = 1.0
+    for i in range(order):
+        last -= weights[i]
+    weights[order] = last
+    return weights
+
+
+def _poles(order: int) -> Array[f64, 1]:
+    """The poles of the spline filter of `order` 2 to 5, SciPy's values."""
+    poles: Array[f64, 1] = Array.zeros(order // 2)
+    if order == 2:
+        poles[0] = -0.171572875253809902396622551580603843
+    elif order == 3:
+        poles[0] = -0.267949192431122706472553658494127633
+    elif order == 4:
+        poles[0] = -0.361341225900220177092212841325675255
+        poles[1] = -0.013725429297339121360331226939128204
+    else:
+        poles[0] = -0.430575347099973791851434783493520110
+        poles[1] = -0.043096288203264653822712376822550182
+    return poles
+
+
+def _causal_start(c: InOut[Array[f64, 1]], z: f64, kind: int):
+    """Sets the first coefficient before the forward pass, for an image extended by mirror
+    (`kind` 0), by repetition (1) or by reflection (2)."""
+    n = len(c)
+    if kind == 0:
+        z_n_1 = z ** f64(n - 1)
+        c[0] = c[0] + z_n_1 * c[n - 1]
+        z_i = z
+        for i in range(1, n - 1):
+            c[0] += z_i * (c[i] + z_n_1 * c[n - 1 - i])
+            z_i *= z
+        c[0] /= 1.0 - z_n_1 * z_n_1
+    elif kind == 1:
+        z_i = z
+        for i in range(1, n):
+            c[0] += z_i * c[n - i]
+            z_i *= z
+        c[0] /= 1.0 - z_i
+    else:
+        z_n = z ** f64(n)
+        total = c[0] + z_n * c[n - 1]
+        z_i = z
+        for i in range(1, n):
+            total += z_i * (c[i] + z_n * c[n - 1 - i])
+            z_i *= z
+        c[0] += total * z / (1.0 - z_n * z_n)
+
+
+def _anticausal_start(c: InOut[Array[f64, 1]], z: f64, kind: int):
+    """Sets the last coefficient before the backward pass, for the same three extensions."""
+    n = len(c)
+    if kind == 0:
+        c[n - 1] = (z * c[n - 2] + c[n - 1]) * z / (z * z - 1.0)
+    elif kind == 1:
+        z_i = z
+        for i in range(n - 1):
+            c[n - 1] += z_i * c[i]
+            z_i *= z
+        c[n - 1] *= z / (z_i - 1.0)
+    else:
+        c[n - 1] *= z / (z - 1.0)
+
+
+def filtered_line(line: Array[f64, 1], order: int, mode: int) -> Array[f64, 1]:
+    """The spline coefficients of `line`, as `apply_filter` computes them: the values times
+    the filter's gain, then a forward and a backward pass for each pole. A line of one value
+    is its own coefficient."""
+    c = line.copy()
+    n = len(c)
+    if n <= 1:
+        return c
+    kind = 0
+    if mode == GRID_WRAP:
+        kind = 1
+    elif mode == NEAREST or mode == REFLECT:
+        kind = 2
+    poles = _poles(order)
+    gain = 1.0
+    for p in range(len(poles)):
+        gain *= (1.0 - poles[p]) * (1.0 - 1.0 / poles[p])
+    for i in range(n):
+        c[i] *= gain
+    for p in range(len(poles)):
+        z = poles[p]
+        _causal_start(c, z, kind)
+        for i in range(1, n):
+            c[i] += z * c[i - 1]
+        _anticausal_start(c, z, kind)
+        for i in range(n - 2, -1, -1):
+            c[i] = z * (c[i + 1] - c[i])
+    return c
+
+
+def filtered_image(input: Array[f64, 2], order: int, mode: int) -> Array[f64, 2]:
+    """The image's spline coefficients: the line filter along axis 0, then along axis 1."""
+    result = input.copy()
+    for axis in range(2):
+        for index in range(line_count(result, axis)):
+            line = filtered_line(line_of(result, axis, index), order, mode)
+            set_line(result, axis, index, line)
+    return result
+
+
+def spline_filter1d(
+    input: Array[f64, 2], order: int = 3, axis: int = -1, mode: str = "mirror",
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The spline coefficients of the image along one axis. Orders 0 and 1 need none and give
+    the image back. Raises `RuntimeError` with SciPy's message for an order outside 0 to 5 or
+    an unknown mode, and `ValueError` for a bad axis."""
+    if order < 0 or order > 5:
+        raise RuntimeError("spline order not supported")
+    if order < 2:
+        return input.copy()
+    along = axis_index(axis, 2)
+    code = interpolation_mode(mode)
+    result = input.copy()
+    for index in range(line_count(result, along)):
+        line = filtered_line(line_of(result, along, index), order, code)
+        set_line(result, along, index, line)
+    return result
+
+
+def spline_filter(
+    input: Array[f64, 2], order: int = 3, mode: str = "mirror",
+) -> Raises[Array[f64, 2], RuntimeError]:
+    """The image's spline coefficients of `order` 2 to 5 for the boundary `mode`, which
+    `map_coordinates`, `zoom` and `affine_transform` interpolate with `prefilter=False`.
+    Raises `RuntimeError` with SciPy's message for an order outside 2 to 5 or an unknown mode.
+    Cost: two passes over the image per pole and axis."""
+    if order < 2 or order > 5:
+        raise RuntimeError("spline order not supported")
+    return filtered_image(input, order, interpolation_mode(mode))
+
+
+def mapped_coordinate(x: f64, length: int, mode: int) -> f64:
+    """Where coordinate `x` on an axis of `length` points reads the image under `mode`, as
+    `map_coordinate` maps it: -1 for "constant" past the edge, and a coordinate inside for
+    the other modes; a coordinate inside is kept."""
+    if x < 0.0:
+        if mode == NEAREST:
+            return 0.0
+        if mode == CONSTANT:
+            return -1.0
+        if length <= 1:
+            return 0.0
+        if mode == MIRROR:
+            period = 2 * length - 2
+            at = f64(period * int(-x / f64(period))) + x
+            if at <= f64(1 - length):
+                return at + f64(period)
+            return -at
+        if mode == REFLECT:
+            period = 2 * length
+            at = x
+            if at < f64(-period):
+                at = f64(period * int(-at / f64(period))) + at
+            if at < f64(-length):
+                return at + f64(period)
+            if at > -1e-15:
+                return 1e-15 - 1.0
+            return -at - 1.0
+        if mode == WRAP:
+            span = length - 1
+            return x + f64(span * (int(-x / f64(span)) + 1))
+        if mode == GRID_WRAP:
+            return x + f64(length * (int((-1.0 - x) / f64(length)) + 1))
+        return x
+    if x > f64(length - 1):
+        if mode == NEAREST:
+            return f64(length - 1)
+        if mode == CONSTANT:
+            return -1.0
+        if length <= 1:
+            return 0.0
+        if mode == MIRROR:
+            period = 2 * length - 2
+            at = x - f64(period * int(x / f64(period)))
+            if at >= f64(length):
+                return f64(period) - at
+            return at
+        if mode == REFLECT:
+            period = 2 * length
+            at = x - f64(period * int(x / f64(period)))
+            if at >= f64(length):
+                return f64(period) - at - 1.0
+            return at
+        if mode == WRAP:
+            span = length - 1
+            return x - f64(span * int(x / f64(span)))
+        if mode == GRID_WRAP:
+            return x - f64(length * int(x / f64(length)))
+    return x

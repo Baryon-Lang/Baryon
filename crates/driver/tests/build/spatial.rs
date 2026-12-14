@@ -1,0 +1,133 @@
+//! `SciPy`'s k-d tree, the `spatial` module (roadmap 3.22.2), against the queries `SciPy` 1.18.1
+//! recorded in `tests/fixtures/spatial/`, and `SciPy`'s errors. The tree is split as `SciPy`
+//! splits it and searched in `SciPy`'s order, so every index is `SciPy`'s and every distance
+//! `SciPy`'s to the last bit; for the norm 3.5 the distances go through the C library's `pow`,
+//! so they are `SciPy`'s to the last bit where it is glibc.
+
+use super::examples::prints;
+use super::{baryon_build, package, stderr};
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::process::Command;
+
+/// How far, relative to the value, a distance that went through the C library's `pow` may
+/// stray from `SciPy`'s where the C library is not glibc, as `SciPy`'s was when it recorded them:
+/// 1e-14, the bound the chief designer approved for the platform's last-bit differences in its
+/// maths functions (2026-12-13). On Linux it is 0, every bit.
+fn tolerance() -> &'static str {
+    if cfg!(target_os = "linux") {
+        "0"
+    } else {
+        "1e-14"
+    }
+}
+
+/// `query`, `query_ball_point` and `query_pairs` give `SciPy`'s results in 180 cases: random
+/// points in 1 to 5 dimensions, every norm, `eps` 0 and above, and every way of splitting, and
+/// 30 queries on whole-number points, where tied neighbours may come in another order.
+#[test]
+fn kdtree_matches_scipy() -> io::Result<()> {
+    let program = include_str!("../fixtures/spatial/kdtree.byn");
+    let directory = package("spatial-kdtree", &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/spatial");
+    fs::copy(fixtures.join("kdtree.txt"), directory.join("kdtree.txt"))?;
+    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
+
+/// Bad points and settings raise `SciPy`'s errors with its messages, a query past the last
+/// point gives `SciPy`'s infinite distance and index `n`, and the tree's fields are `SciPy`'s.
+#[test]
+fn bad_trees_and_queries_raise_scipys_errors() {
+    let program = "\
+from math import inf, nan
+from spatial import KDTree, cKDTree
+
+
+def main() -> Raises[None, ValueError]:
+    points = Array([[0.0, 0.0], [1.0, 0.0], [0.0, 2.0]])
+    try:
+        KDTree(Array([[0.0, 1.0], [nan, 0.0]]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        KDTree(points, leafsize=0)
+    except ValueError as error:
+        print(error.message)
+    tree = cKDTree(points)
+    try:
+        tree.query(Array([1.0, 2.0, 3.0]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        tree.query(Array([[1.0, 2.0, 3.0]]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        tree.query(Array([1.0, 2.0]), p=0.5)
+    except ValueError as error:
+        print(error.message)
+    try:
+        tree.query(Array([1.0, 2.0]), k=0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        tree.query_ball_point(Array([1.0, inf]), 1.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        KDTree(Array([[1e300, 0.0], [-1e300, 1.0]])).query_pairs(1.0, p=1e10)
+    except ValueError as error:
+        print(error.message)
+    distances, indices = tree.query(Array([0.9, 0.1]), k=5)
+    print(distances, indices)
+    print(tree.query_ball_point(Array([[0.0, 0.0], [5.0, 5.0]]), 1.0))
+    print(tree.query_pairs(2.0))
+    print(tree.n, tree.m, tree.leafsize, tree.maxes, tree.mins)
+
+";
+    prints(
+        "spatial-errors",
+        program,
+        "data must be finite, check for nan or inf values\n\
+         leafsize must be at least 1\n\
+         x must consist of vectors of length 2 but has shape (3,)\n\
+         x must consist of vectors of length 2 but has shape (1, 3)\n\
+         Only p-norms with 1<=p<=infinity permitted\n\
+         zero-size array to reduction operation maximum which has no identity\n\
+         'x' must be finite, check for nan or inf values\n\
+         Encountering floating point overflow. The value of p too large for this dataset; \
+         For such large p, consider using the special case p=np.inf . \n\
+         [0.14142136 0.90553851 2.1023796         inf        inf] [1 0 2 3 3]\n\
+         [[0, 1], []]\n\
+         [(0, 1), (0, 2)]\n\
+         3 2 16 [1. 2.] [0. 0.]\n",
+    )
+    .unwrap();
+}
+
+/// The worked example `docs/examples/find_stars.byn` prints what its twin in `SciPy` printed:
+/// the peaks of a smoothed star field, the flux of each star's patch and its nearest
+/// neighbour from the k-d tree.
+#[test]
+fn find_stars_example_prints_scipys_numbers() {
+    prints(
+        "example-find-stars",
+        include_str!("../../../../docs/examples/find_stars.byn"),
+        "peaks: 6\n\
+         star 1 at (70, 8) in patch 1: flux 7019.8, nearest 3 at 33.1 pixels\n\
+         star 2 at (12, 15) in patch 2: flux 11283.6, nearest 3 at 28.9 pixels\n\
+         star 3 at (40, 22) in patch 3: flux 4183.7, nearest 2 at 28.9 pixels\n\
+         star 4 at (73, 42) in patch 4: flux 22546.3, nearest 5 at 10.0 pixels\n\
+         star 5 at (65, 48) in patch 4: flux 22546.3, nearest 4 at 10.0 pixels\n\
+         star 6 at (30, 50) in patch 5: flux 1973.0, nearest 3 at 29.7 pixels\n\
+         patches: 5\n",
+    )
+    .unwrap();
+}

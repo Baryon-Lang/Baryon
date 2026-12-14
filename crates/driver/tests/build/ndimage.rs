@@ -1,0 +1,120 @@
+//! `SciPy`'s image processing, the `ndimage` module (roadmap 3.22.1), against the filters,
+//! morphology, measurements and interpolation `SciPy` 1.18.1 recorded in
+//! `tests/fixtures/ndimage/`, and `SciPy`'s errors. The filters and splines are sums of
+//! products, so every value is `SciPy`'s to the last bit everywhere; the Gaussian weights go
+//! through the C library's `exp` and the spline filter through its `pow`, so those cases are
+//! `SciPy`'s to the last bit where the C library is glibc.
+
+use super::examples::prints;
+use super::{baryon_build, package, stderr};
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::process::Command;
+
+/// How far, relative to the value, a result that went through the C library's `exp` or
+/// `pow` may stray from `SciPy`'s where the C library is not glibc, as `SciPy`'s was when it
+/// recorded them: 1e-14, the bound the chief designer approved for the platform's last-bit
+/// differences in its maths functions (2026-12-13). On Linux it is 0, every bit.
+fn tolerance() -> &'static str {
+    if cfg!(target_os = "linux") {
+        "0"
+    } else {
+        "1e-14"
+    }
+}
+
+/// Builds `program` as the package `name`, copies the recorded file `recorded` beside it, with
+/// `tolerance.txt` holding [`tolerance`], runs it there and returns what it printed.
+///
+/// # Errors
+///
+/// When writing the package, copying the file, or starting `baryon` or the program fails.
+///
+/// # Panics
+///
+/// When the program does not build or does not exit with status 0.
+fn printed(name: &str, program: &str, recorded: &str) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ndimage");
+    fs::copy(fixtures.join(recorded), directory.join(recorded))?;
+    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
+
+/// The linear, rank and generic filters give `SciPy`'s values in 240 cases: lines and images
+/// with NaN, infinite values and signed zeros, every boundary mode, random origins and
+/// windows wider than the image.
+#[test]
+fn filters_match_scipy_to_the_bit() -> io::Result<()> {
+    let program = include_str!("../fixtures/ndimage/filters.byn");
+    assert_eq!(
+        printed("ndimage-filters", program, "filters.txt")?,
+        "done\n"
+    );
+    Ok(())
+}
+
+/// Binary and grey dilation, labelling, `find_objects` and `sum_labels` give `SciPy`'s values
+/// in 120 cases.
+#[test]
+fn morphology_and_measurements_match_scipy() -> io::Result<()> {
+    let program = include_str!("../fixtures/ndimage/morphology.byn");
+    assert_eq!(
+        printed("ndimage-morphology", program, "morphology.txt")?,
+        "done\n"
+    );
+    Ok(())
+}
+
+/// The spline filter, `map_coordinates`, `zoom` and `affine_transform` give `SciPy`'s values in
+/// 200 cases: every spline order and boundary mode, with and without `prefilter`.
+#[test]
+fn interpolation_matches_scipy_to_the_bit() -> io::Result<()> {
+    let program = include_str!("../fixtures/ndimage/interpolation.byn");
+    assert_eq!(
+        printed("ndimage-interpolation", program, "interpolation.txt")?,
+        "done\n"
+    );
+    Ok(())
+}
+
+/// Bad arguments raise `SciPy`'s errors with its messages, and a small labelling reads as
+/// `SciPy`'s.
+#[test]
+fn bad_arguments_raise_scipys_errors() {
+    let program = include_str!("../fixtures/ndimage/errors.byn");
+    prints(
+        "ndimage-errors",
+        program,
+        "boundary mode not supported\n\
+         Invalid origin; origin must satisfy -(len(weights) // 2) <= origin <= \
+         (len(weights)-1) // 2\n\
+         no filter weights given\n\
+         axis 2 is out of bounds for array of dimension 2\n\
+         Invalid origin; origin must satisfy -(weights.shape[k] // 2) <= origin[k] <= \
+         (weights.shape[k]-1) // 2\n\
+         Radius must be a nonnegative integer.\n\
+         derivative orders of the Gaussian are not provided yet; order must be 0\n\
+         incorrect filter size\n\
+         invalid origin\n\
+         All-zero footprint is not supported.\n\
+         negative dimensions are not allowed\n\
+         structure must not be empty\n\
+         mask and input must have equal sizes\n\
+         spline order not supported\n\
+         invalid shape for coordinate array\n\
+         spline order not supported\n\
+         Expected homogeneous transformation matrix with shape (3, 3) for image shape (2, 2), \
+         but bottom row was not equal to [0, 0, 1]\n\
+         affine matrix has wrong number of rows\n\
+         [[1 0 2]\n [0 0 2]] 2\n\
+         0 1 0 1\n\
+         [1. 5. 0.]\n",
+    )
+    .unwrap();
+}

@@ -1,0 +1,292 @@
+"""The rank and generic filters of the `ndimage` module (roadmap 3.22.1): SciPy 1.18's
+`maximum_filter1d`, `minimum_filter1d`, `maximum_filter`, `minimum_filter` and
+`generic_filter`, with SciPy's loops, so NaN and signed zeros come out where SciPy's do.
+
+A box is filtered one axis at a time with Richard Harter's sliding-window deque, a constant
+number of comparisons per pixel whatever the box's size. Any other footprint compares the
+footprint's points in row-major order. `generic_filter` hands a function the footprint's
+values in that order.
+
+Internal to the standard library: `ndimage` re-exports the public names. SciPy is copyright (c)
+2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from ndimage_lines import OUTSIDE, axis_index, origin_inside, extended, line_count, line_of
+from ndimage_lines import mapping, mode_code, set_line
+
+
+def _extreme_line(
+    line: Array[f64, 1], size: int, origin: int, mode: int, cval: f64, minimum: bool,
+) -> Array[f64, 1]:
+    """The minimum or maximum of each window of `size` values along `line`, kept in a ring of
+    candidates each with the step it leaves the window, as `NI_MinOrMaxFilter1D` keeps it:
+    each step drops the candidates the new value beats, so every value enters and leaves the
+    ring once."""
+    if size == 1:
+        return line.copy()
+    before = size // 2
+    after = size - before - 1
+    buffer = extended(line, before + origin, after - origin, mode, cval)
+    result: Array[f64, 1] = Array.zeros(len(line))
+    values: Array[f64, 1] = Array.zeros(size)
+    deaths: Array[int, 1] = Array.zeros(size, dtype=int)
+    values[0] = buffer[0]
+    deaths[0] = size
+    best = 0
+    last = 0
+    written = 0
+    for step in range(1, size + len(line) - 1):
+        value = buffer[step]
+        if deaths[best] == step:
+            best = (best + 1) % size
+        if (minimum and value <= values[best]) or (not minimum and value >= values[best]):
+            values[best] = value
+            deaths[best] = step + size
+            last = best
+        else:
+            while (minimum and values[last] >= value) or (not minimum and values[last] <= value):
+                last = (last + size - 1) % size
+            last = (last + 1) % size
+            values[last] = value
+            deaths[last] = step + size
+        if step >= size - 1:
+            result[written] = values[best]
+            written += 1
+    return result
+
+
+def _checked(size: int, origin: int) -> Raises[None, RuntimeError | ValueError]:
+    """SciPy's checks on a one-dimensional filter's size and origin."""
+    if size < 1:
+        raise RuntimeError("incorrect filter size")
+    if not origin_inside(origin, size):
+        raise ValueError("invalid origin")
+
+
+def _extreme_lines(
+    input: Array[f64, 2], size: int, axis: int, mode: str, cval: f64, origin: int,
+    minimum: bool,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The minimum or maximum filter of `size` along each line of the image along `axis`."""
+    along = axis_index(axis, 2)
+    _checked(size, origin)
+    code = mode_code(mode)
+    result = input.copy()
+    for index in range(line_count(input, along)):
+        line = line_of(input, along, index)
+        set_line(result, along, index, _extreme_line(line, size, origin, code, cval, minimum))
+    return result
+
+
+def maximum_filter1d(
+    input: Array[f64, 1], size: int, axis: int = -1, mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
+    """The maximum of each window of `size` values along `input`, centred at
+    `size // 2 + origin`. Raises `RuntimeError` for a size below 1 or an unknown mode and
+    `ValueError` for a bad axis or origin, with SciPy's messages."""
+    axis_index(axis, 1)
+    _checked(size, origin)
+    return _extreme_line(input, size, origin, mode_code(mode), cval, False)
+
+
+def maximum_filter1d(
+    input: Array[f64, 2], size: int, axis: int = -1, mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The maximum of each window of `size` values along each line of the image along
+    `axis`."""
+    return _extreme_lines(input, size, axis, mode, cval, origin, False)
+
+
+def minimum_filter1d(
+    input: Array[f64, 1], size: int, axis: int = -1, mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
+    """The minimum of each window of `size` values along `input`."""
+    axis_index(axis, 1)
+    _checked(size, origin)
+    return _extreme_line(input, size, origin, mode_code(mode), cval, True)
+
+
+def minimum_filter1d(
+    input: Array[f64, 2], size: int, axis: int = -1, mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The minimum of each window of `size` values along each line of the image along
+    `axis`."""
+    return _extreme_lines(input, size, axis, mode, cval, origin, True)
+
+
+def extreme_box(
+    input: Array[f64, 2], sizes: tuple[int, int], mode: str, cval: f64,
+    origins: tuple[int, int], minimum: bool,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The minimum or maximum of each box of `sizes` with the window of each axis centred
+    at `sizes // 2 + origins`, along axis 0 then axis 1, an axis of size 1 or less left
+    alone, as SciPy filters a box."""
+    result = input.copy()
+    if sizes[0] > 1:
+        result = _extreme_lines(result, sizes[0], 0, mode, cval, origins[0], minimum)
+    if sizes[1] > 1:
+        result = _extreme_lines(result, sizes[1], 1, mode, cval, origins[1], minimum)
+    return result
+
+
+def _footprint_checked(
+    footprint: Array[bool, 2], origins: tuple[int, int],
+) -> Raises[None, RuntimeError | ValueError]:
+    """SciPy's checks on a footprint: two axes of some size, and the origin inside both."""
+    height = footprint.shape[0]
+    width = footprint.shape[1]
+    if height == 0 or width == 0:
+        axes = 0
+        if height > 0 or width > 0:
+            axes = 1
+        raise RuntimeError(f"footprint.ndim ({axes}) must match len(axes) (2)")
+    if not origin_inside(origins[0], height) or not origin_inside(origins[1], width):
+        raise ValueError("invalid origin")
+
+
+def extreme_footprint(
+    input: Array[f64, 2], footprint: Array[bool, 2], structure: Array[f64, 2],
+    weighted: bool, mode: str, cval: f64, origins: tuple[int, int], minimum: bool,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The minimum or maximum over `footprint` around each pixel, as `NI_MinOrMaxFilter`:
+    the first point of the footprint in row-major order, then each later point that beats it.
+    When `weighted`, each value first has the `structure` value at its point added, or
+    subtracted for a minimum, as grey morphology does. Cost: one comparison per pixel and
+    footprint point."""
+    _footprint_checked(footprint, origins)
+    code = mode_code(mode)
+    height = footprint.shape[0]
+    width = footprint.shape[1]
+    row_map = mapping(input.shape[0], height, origins[0], code)
+    column_map = mapping(input.shape[1], width, origins[1], code)
+    result: Array[f64, 2] = Array.zeros((input.shape[0], input.shape[1]))
+    for i in range(input.shape[0]):
+        for j in range(input.shape[1]):
+            first = True
+            best = 0.0
+            for a in range(height):
+                for b in range(width):
+                    if footprint[a, b]:
+                        value = cval
+                        row = row_map[i, a]
+                        column = column_map[j, b]
+                        if row != OUTSIDE and column != OUTSIDE:
+                            value = input[row, column]
+                        if weighted and minimum:
+                            value = value - structure[a, b]
+                        elif weighted:
+                            value = value + structure[a, b]
+                        if first:
+                            best = value
+                            first = False
+                        elif (minimum and value < best) or (not minimum and value > best):
+                            best = value
+            result[i, j] = best
+    return result
+
+
+def _extreme(
+    input: Array[f64, 2], footprint: Array[bool, 2], mode: str, cval: f64, origin: int,
+    minimum: bool,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The minimum or maximum filter over `footprint`, with SciPy's choice of loop: a
+    footprint with no point raises `ValueError`, a full one is filtered as a box."""
+    points = 0
+    for a in range(footprint.shape[0]):
+        for b in range(footprint.shape[1]):
+            if footprint[a, b]:
+                points += 1
+    if points == 0:
+        raise ValueError("All-zero footprint is not supported.")
+    if points == footprint.shape[0] * footprint.shape[1]:
+        sizes = (footprint.shape[0], footprint.shape[1])
+        return extreme_box(input, sizes, mode, cval, (origin, origin), minimum)
+    unweighted: Array[f64, 2] = Array.zeros((footprint.shape[0], footprint.shape[1]))
+    return extreme_footprint(
+        input, footprint, unweighted, False, mode, cval, (origin, origin), minimum,
+    )
+
+
+def maximum_filter(
+    input: Array[f64, 2], size: int, mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The maximum of each `size` by `size` box, centred at `size // 2 + origin` on both axes.
+    Past the edges the image is extended by `mode`. Cost: about three comparisons per pixel
+    on each axis, whatever the size."""
+    return extreme_box(input, (size, size), mode, cval, (origin, origin), False)
+
+
+def maximum_filter(
+    input: Array[f64, 2], footprint: Array[bool, 2], mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The maximum over the True points of `footprint` around each pixel."""
+    return _extreme(input, footprint, mode, cval, origin, False)
+
+
+def minimum_filter(
+    input: Array[f64, 2], size: int, mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The minimum of each `size` by `size` box."""
+    return extreme_box(input, (size, size), mode, cval, (origin, origin), True)
+
+
+def minimum_filter(
+    input: Array[f64, 2], footprint: Array[bool, 2], mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The minimum over the True points of `footprint` around each pixel."""
+    return _extreme(input, footprint, mode, cval, origin, True)
+
+
+def generic_filter(
+    input: Array[f64, 2], function: Callable[[Array[f64, 1]], f64], footprint: Array[bool, 2],
+    mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """Each pixel replaced by `function` of the values under the True points of `footprint`,
+    handed over in row-major order with `cval` for points outside under "constant", as
+    `NI_GenericFilter` hands them. Cost: one call of `function` per pixel."""
+    _footprint_checked(footprint, (origin, origin))
+    code = mode_code(mode)
+    height = footprint.shape[0]
+    width = footprint.shape[1]
+    points = 0
+    for a in range(height):
+        for b in range(width):
+            if footprint[a, b]:
+                points += 1
+    row_map = mapping(input.shape[0], height, origin, code)
+    column_map = mapping(input.shape[1], width, origin, code)
+    result: Array[f64, 2] = Array.zeros((input.shape[0], input.shape[1]))
+    values: Array[f64, 1] = Array.zeros(points)
+    for i in range(input.shape[0]):
+        for j in range(input.shape[1]):
+            filled = 0
+            for a in range(height):
+                for b in range(width):
+                    if footprint[a, b]:
+                        values[filled] = cval
+                        row = row_map[i, a]
+                        column = column_map[j, b]
+                        if row != OUTSIDE and column != OUTSIDE:
+                            values[filled] = input[row, column]
+                        filled += 1
+            result[i, j] = function(values)
+    return result
+
+
+def generic_filter(
+    input: Array[f64, 2], function: Callable[[Array[f64, 1]], f64], size: int,
+    mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """Each pixel replaced by `function` of the values in the `size` by `size` box around
+    it. Raises `ValueError` with NumPy's message for a negative size."""
+    if size < 0:
+        raise ValueError("negative dimensions are not allowed")
+    footprint: Array[bool, 2] = Array.zeros((size, size)) == 0.0
+    return generic_filter(input, function, footprint, mode, cval, origin)

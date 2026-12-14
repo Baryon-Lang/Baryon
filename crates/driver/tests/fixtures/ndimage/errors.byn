@@ -1,0 +1,96 @@
+"""Bad arguments to the `ndimage` functions, each caught and its message printed, then a
+small labelling, `find_objects` and `sum_labels`. `tests/build/ndimage.rs` compares the
+output with the messages and values SciPy 1.18.1 gives for the same calls."""
+
+from ndimage import affine_transform, binary_dilation, convolve1d, correlate, correlate1d
+from ndimage import find_objects, gaussian_filter1d, generic_filter, label, map_coordinates
+from ndimage import maximum_filter, maximum_filter1d, spline_filter, sum_labels, uniform_filter1d
+from ndimage import zoom
+
+
+def total(values: Array[f64, 1]) -> f64:
+    return values.sum()
+
+
+def main() -> Raises[None, ValueError | RuntimeError | IndexError]:
+    line = Array([1.0, 2.0, 3.0])
+    image = Array([[1.0, 2.0], [3.0, 4.0]])
+    try:
+        correlate1d(line, Array([1.0, 1.0]), mode="edge")
+    except RuntimeError as error:
+        print(error.message)
+    try:
+        correlate1d(line, Array([1.0, 1.0, 1.0]), origin=2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        convolve1d(line, Array.zeros(0))
+    except RuntimeError as error:
+        print(error.message)
+    try:
+        correlate1d(image, Array([1.0]), axis=2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        correlate(image, Array([[1.0, 1.0]]), origin=1)
+    except ValueError as error:
+        print(error.message)
+    try:
+        gaussian_filter1d(line, 1.0, radius=-1)
+    except ValueError as error:
+        print(error.message)
+    try:
+        gaussian_filter1d(line, 1.0, order=1)
+    except ValueError as error:
+        print(error.message)
+    try:
+        uniform_filter1d(line, 0)
+    except RuntimeError as error:
+        print(error.message)
+    try:
+        maximum_filter1d(line, 3, origin=2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        maximum_filter(image, footprint=Array([[0.0, 0.0]]) != 0.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        generic_filter(image, total, size=-1)
+    except ValueError as error:
+        print(error.message)
+    try:
+        binary_dilation(image > 1.0, Array.zeros((0, 3)) != 0.0)
+    except RuntimeError as error:
+        print(error.message)
+    try:
+        binary_dilation(image > 1.0, mask=Array([[True]]))
+    except RuntimeError as error:
+        print(error.message)
+    try:
+        spline_filter(image, 1)
+    except RuntimeError as error:
+        print(error.message)
+    try:
+        map_coordinates(image, Array([[0.5]]))
+    except RuntimeError as error:
+        print(error.message)
+    try:
+        zoom(image, 2.0, order=6)
+    except RuntimeError as error:
+        print(error.message)
+    try:
+        affine_transform(image, Array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 1.0, 1.0]]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        affine_transform(image, Array([1.0, 1.0, 1.0]))
+    except RuntimeError as error:
+        print(error.message)
+    labelled = label(Array([[1.0, 0.0, 2.0], [0.0, 0.0, 3.0]]))
+    print(labelled[0], labelled[1])
+    found = find_objects(labelled[0])
+    first = found[0]
+    if first is not None:
+        print(first.row_start, first.row_stop, first.column_start, first.column_stop)
+    print(sum_labels(Array([[1.0, 0.0, 2.0], [0.0, 0.0, 3.0]]), labelled[0], [1, 2, 3]))

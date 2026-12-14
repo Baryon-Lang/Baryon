@@ -1,0 +1,179 @@
+"""The interpolation of the `ndimage` module (roadmap 3.22.1): SciPy 1.18's `map_coordinates`,
+`zoom` and `affine_transform` on images, with splines of order 0 to 5 and the arithmetic of
+SciPy's `NI_GeometricTransform` and `NI_ZoomShift`, so every value has SciPy's bits.
+
+Each output pixel reads the image at a coordinate that need not be a whole pixel: the
+`order + 1` spline coefficients nearest it along each axis, each weighted by the spline. A
+coordinate past the edge is mapped back by the boundary mode, or gives `cval`. With
+`prefilter`, the image is first turned into spline coefficients by `spline_filter`, padded by
+12 pixels for "nearest" and "grid-constant" as SciPy pads it.
+
+Internal to the standard library: `ndimage` re-exports the public names. SciPy is copyright (c)
+2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import floor, isnan
+
+from ndimage_lines import CONSTANT, MIRROR, NEAREST, WRAP
+from ndimage_splines import GRID_CONSTANT, PREPAD, filtered_image, interpolation_mode
+from ndimage_splines import mapped_coordinate, spline_weights
+
+
+class Reach(Struct):
+    """Where a coordinate on one axis reads the image: the indices of the `order + 1` points
+    the spline reaches, -1 for a point that reads `cval`, and the spline's weights on them."""
+
+    outside: bool  # whether the coordinate is past the edge under "constant": `cval` there
+    indices: Array[int, 1]  # the index each point of the spline reads, or -1 for `cval`
+    weights: Array[f64, 1]  # the spline's weight on each point
+
+
+def _spline_mode(mode: int) -> int:
+    """How the points of the spline past the edge are mapped: as for "mirror" under
+    "constant" and "wrap", which have no exact extension of the coefficients, else by the
+    mode itself."""
+    if mode == CONSTANT or mode == WRAP:
+        return MIRROR
+    return mode
+
+
+def reach(x: f64, length: int, order: int, mode: int) -> Reach:
+    """Where coordinate `x` on an axis of `length` points reads the image: mapped inside
+    unless the mode is "nearest" or "grid-constant", then the points from
+    `floor(x) - order // 2` for an odd order, `floor(x + 0.5) - order // 2` for an even one,
+    each mapped inside if the spline reaches past the edge. A NaN coordinate reads `cval`."""
+    indices: Array[int, 1] = Array.zeros(order + 1, dtype=int)
+    cc = x
+    if mode != GRID_CONSTANT and mode != NEAREST:
+        cc = mapped_coordinate(cc, length, mode)
+    if isnan(cc) or not (cc > -1.0 or mode == GRID_CONSTANT or mode == NEAREST):
+        return Reach(outside=True, indices=indices, weights=Array.zeros(order + 1))
+    start = floor(cc + 0.5) - order // 2
+    if order % 2 == 1:
+        start = floor(cc) - order // 2
+    spline = _spline_mode(mode)
+    for k in range(order + 1):
+        index = start + k
+        if mode == GRID_CONSTANT:
+            if index < 0 or index >= length:
+                index = -1
+        elif start < 0 or start + order >= length:
+            index = int(mapped_coordinate(f64(index), length, spline))
+        indices[k] = index
+    return Reach(outside=False, indices=indices, weights=spline_weights(cc, order))
+
+
+def value_at(
+    coefficients: Array[f64, 2], row: Reach, column: Reach, order: int, cval: f64,
+) -> f64:
+    """The spline's value where `row` and `column` read: the coefficients under the spline
+    in row-major order, each times its row weight and then its column weight, added from
+    0.0; `cval` when either coordinate is outside under "constant"."""
+    if row.outside or column.outside:
+        return cval
+    total = 0.0
+    for a in range(order + 1):
+        for b in range(order + 1):
+            coefficient = cval
+            if row.indices[a] >= 0 and column.indices[b] >= 0:
+                coefficient = coefficients[row.indices[a], column.indices[b]]
+            if order > 0:
+                coefficient *= row.weights[a]
+                coefficient *= column.weights[b]
+            total += coefficient
+    return total
+
+
+def _padded(input: Array[f64, 2], mode: int, cval: f64) -> Array[f64, 2]:
+    """`input` padded by `PREPAD` pixels on every side, with `cval` for "grid-constant" and
+    the nearest edge pixel for "nearest", as `numpy.pad` pads it."""
+    rows = input.shape[0]
+    columns = input.shape[1]
+    padded: Array[f64, 2] = Array.zeros((rows + 2 * PREPAD, columns + 2 * PREPAD))
+    for i in range(rows + 2 * PREPAD):
+        row = min(max(i - PREPAD, 0), rows - 1)
+        for j in range(columns + 2 * PREPAD):
+            column = min(max(j - PREPAD, 0), columns - 1)
+            inside = i >= PREPAD and i < rows + PREPAD and j >= PREPAD and j < columns + PREPAD
+            if mode == GRID_CONSTANT and not inside:
+                padded[i, j] = cval
+            else:
+                padded[i, j] = input[row, column]
+    return padded
+
+
+class Prepared(Struct):
+    """The image ready to interpolate: its spline coefficients, or the image itself, and how
+    far it was padded."""
+
+    coefficients: Array[f64, 2]  # what the spline weights multiply
+    padding: int  # the pixels added before each axis, added to every coordinate
+
+
+def prepared(
+    input: Array[f64, 2], order: int, mode: int, cval: f64, prefilter: bool,
+) -> Raises[Prepared, RuntimeError]:
+    """The image's coefficients for `order`, after SciPy's check that the order is 0 to 5:
+    the spline filter's output when `prefilter` and the order is 2 or more, padded first for
+    "nearest" and "grid-constant"; else the image as it is."""
+    if order < 0 or order > 5:
+        raise RuntimeError("spline order not supported")
+    if not prefilter or order <= 1:
+        return Prepared(coefficients=input.copy(), padding=0)
+    if mode == NEAREST or mode == GRID_CONSTANT:
+        padded = _padded(input, mode, cval)
+        return Prepared(coefficients=filtered_image(padded, order, mode), padding=PREPAD)
+    return Prepared(coefficients=filtered_image(input, order, mode), padding=0)
+
+
+def map_coordinates(
+    input: Array[f64, 2], coordinates: Array[f64, 2], order: int = 3, mode: str = "constant",
+    cval: f64 = 0.0, prefilter: bool = True,
+) -> Raises[Array[f64, 1], RuntimeError]:
+    """The image's values at the points whose rows are `coordinates[0]` and columns
+    `coordinates[1]`, by the spline of `order`. Past the edge the image is extended by
+    `mode`. Raises `RuntimeError` with SciPy's messages for an order outside 0 to 5, an
+    unknown mode, or coordinates without two rows. Cost: `(order + 1) ** 2` multiply-adds per
+    point, after the spline filter."""
+    if order < 0 or order > 5:
+        raise RuntimeError("spline order not supported")
+    if coordinates.shape[0] != 2:
+        raise RuntimeError("invalid shape for coordinate array")
+    code = interpolation_mode(mode)
+    image = prepared(input, order, code, cval, prefilter)
+    rows = image.coefficients.shape[0]
+    columns = image.coefficients.shape[1]
+    shift = f64(image.padding)
+    count = coordinates.shape[1]
+    result: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        row = reach(coordinates[0, k] + shift, rows, order, code)
+        column = reach(coordinates[1, k] + shift, columns, order, code)
+        result[k] = value_at(image.coefficients, row, column, order, cval)
+    return result
+
+
+def map_coordinates(
+    input: Array[f64, 2], coordinates: Array[f64, 3], order: int = 3, mode: str = "constant",
+    cval: f64 = 0.0, prefilter: bool = True,
+) -> Raises[Array[f64, 2], RuntimeError]:
+    """The image's values on a grid of points: `coordinates[0, i, j]` and
+    `coordinates[1, i, j]` give the row and column read for output pixel `(i, j)`, as from
+    `numpy.meshgrid(rows, columns, indexing="ij")`."""
+    if order < 0 or order > 5:
+        raise RuntimeError("spline order not supported")
+    if coordinates.shape[0] != 2:
+        raise RuntimeError("invalid shape for coordinate array")
+    code = interpolation_mode(mode)
+    image = prepared(input, order, code, cval, prefilter)
+    rows = image.coefficients.shape[0]
+    columns = image.coefficients.shape[1]
+    shift = f64(image.padding)
+    result: Array[f64, 2] = Array.zeros((coordinates.shape[1], coordinates.shape[2]))
+    for i in range(coordinates.shape[1]):
+        for j in range(coordinates.shape[2]):
+            row = reach(coordinates[0, i, j] + shift, rows, order, code)
+            column = reach(coordinates[1, i, j] + shift, columns, order, code)
+            result[i, j] = value_at(image.coefficients, row, column, order, cval)
+    return result

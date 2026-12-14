@@ -1,0 +1,187 @@
+"""The `ndimage` morphology and measurements against the 120 cases SciPy 1.18.1 recorded in
+`morphology.txt` (see `record.py`): `binary_dilation` with random structures, iterations,
+masks, border values and origins, `grey_dilation` by a size, a footprint or a structure, and
+`label`, `find_objects` and `sum_labels`. Every value must have SciPy's bits. Prints `done`, or
+each value that differs."""
+
+from math import copysign, isnan
+from ndimage import binary_dilation, find_objects, generate_binary_structure, grey_dilation
+from ndimage import label, sum_labels
+
+
+def _same(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` has `want`'s bits, any NaN matching NaN, or, with a `bound` above 0, is
+    within `bound` of `want` relative to it."""
+    if isnan(want):
+        return isnan(got)
+    if got == 0.0 and want == 0.0:
+        return copysign(1.0, got) == copysign(1.0, want)
+    if got == want:
+        return True
+    return bound > 0.0 and abs(got - want) <= bound * abs(want)
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line, none for `-`."""
+    if line == "-":
+        return Array.zeros(0)
+    fields = line.split(" ")
+    values: Array[f64, 1] = Array.zeros(len(fields))
+    for i in range(len(fields)):
+        values[i] = float(fields[i])
+    return values
+
+
+def _grid(values: Array[f64, 1], rows: int, columns: int) -> Array[f64, 2]:
+    """`values` as a `rows` by `columns` array, in C order."""
+    grid: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            grid[i, j] = values[i * columns + j]
+    return grid
+
+
+def _flat(grid: Array[f64, 2]) -> Array[f64, 1]:
+    """The values of `grid` in C order."""
+    values: Array[f64, 1] = Array.zeros(grid.shape[0] * grid.shape[1])
+    for i in range(grid.shape[0]):
+        for j in range(grid.shape[1]):
+            values[i * grid.shape[1] + j] = grid[i, j]
+    return values
+
+
+def _key(header: list[str], key: str) -> str:
+    """The value of `key=value` in the header, or an empty string."""
+    for field in header:
+        parts = field.split("=")
+        if len(parts) == 2 and parts[0] == key:
+            return parts[1].copy()
+    return ""
+
+
+def _size(header: list[str], key: str) -> Raises[tuple[int, int], ValueError]:
+    """The `rowsxcolumns` value of `key`."""
+    parts = _key(header, key).split("x")
+    return (int(parts[0]), int(parts[1]))
+
+
+def _compare(case: int, got: Array[f64, 1], want: Array[f64, 1], bound: f64) -> int:
+    """How many of `got` differ from `want` by more than `bound`, printing each."""
+    if len(got) != len(want):
+        print(f"case {case}: {len(got)} values, want {len(want)}")
+        return 1
+    wrong = 0
+    for i in range(len(want)):
+        if not _same(got[i], want[i], bound):
+            print(f"case {case} value {i}: {got[i]}, want {want[i]}")
+            wrong += 1
+    return wrong
+
+
+def _dilated(
+    header: list[str], data: Array[f64, 2], extra: str,
+) -> Raises[Array[f64, 2], ValueError | RuntimeError | IndexError]:
+    """`binary_dilation` of a recorded case, as 0.0 and 1.0."""
+    parts = extra.split(" | ")
+    shape = _size(header, "structure")
+    structure = _grid(_floats(parts[0]), shape[0], shape[1]) != 0.0
+    mask: Array[bool, 2] | None = None
+    if parts[1] != "None":
+        mask = _grid(_floats(parts[1]), data.shape[0], data.shape[1]) != 0.0
+    grown = binary_dilation(
+        data != 0.0, structure, int(_key(header, "iterations")), mask,
+        int(_key(header, "border")), int(_key(header, "origin")),
+    )
+    result: Array[f64, 2] = Array.zeros((data.shape[0], data.shape[1]))
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            if grown[i, j]:
+                result[i, j] = 1.0
+    return result
+
+
+def _grey(
+    kind: str, header: list[str], data: Array[f64, 2], extra: Array[f64, 1],
+) -> Raises[Array[f64, 2], ValueError | RuntimeError]:
+    """`grey_dilation` of a recorded case."""
+    mode = _key(header, "mode")
+    cval = float(_key(header, "cval"))
+    origin = int(_key(header, "origin"))
+    if kind == "grey_size":
+        return grey_dilation(data, size=int(_key(header, "size")), mode=mode, cval=cval,
+                             origin=origin)
+    shape = _size(header, "element")
+    element = _grid(extra, shape[0], shape[1])
+    if kind == "grey_footprint":
+        return grey_dilation(data, footprint=element != 0.0, mode=mode, cval=cval, origin=origin)
+    return grey_dilation(data, structure=element, mode=mode, cval=cval, origin=origin)
+
+
+def _measured(
+    kind: str, header: list[str], data: Array[f64, 2],
+) -> Raises[Array[f64, 1], ValueError | RuntimeError]:
+    """`label`, `find_objects` or `sum_labels` of a recorded case, flattened."""
+    structure = generate_binary_structure(2, int(_key(header, "connectivity")))
+    labelled = label(data, structure)
+    labels = labelled[0].copy()
+    if labelled[1] != int(_key(header, "count")):
+        print(f"{labelled[1]} labels, want {_key(header, 'count')}")
+    if kind == "label":
+        result: Array[f64, 1] = Array.zeros(labels.shape[0] * labels.shape[1])
+        for i in range(labels.shape[0]):
+            for j in range(labels.shape[1]):
+                result[i * labels.shape[1] + j] = f64(labels[i, j])
+        return result
+    if kind == "find_objects":
+        found = find_objects(labels, int(_key(header, "max_label")))
+        result = Array.zeros(4 * len(found))
+        for k in range(len(found)):
+            item = found[k]
+            for m in range(4):
+                result[4 * k + m] = -1.0
+            if item is not None:
+                result[4 * k] = f64(item.row_start)
+                result[4 * k + 1] = f64(item.row_stop)
+                result[4 * k + 2] = f64(item.column_start)
+                result[4 * k + 3] = f64(item.column_stop)
+        return result
+    index = _key(header, "index")
+    if index == "None":
+        result = Array.zeros(1)
+        result[0] = sum_labels(data, labels)
+        return result
+    parts = index.split(",")
+    if len(parts) == 1:
+        result = Array.zeros(1)
+        result[0] = sum_labels(data, labels, int(parts[0]))
+        return result
+    wanted: list[int] = []
+    for part in parts:
+        wanted.append(int(part))
+    return sum_labels(data, labels, wanted)
+
+
+def main() -> Raises[None, OSError | ValueError | RuntimeError | IndexError]:
+    lines: list[str] = []
+    with open("morphology.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 4
+    for case in range(cases):
+        header = lines[4 * case].split(" ")
+        kind = header[0].copy()
+        data = _grid(_floats(lines[4 * case + 1]), int(header[2]), int(header[3]))
+        want = _floats(lines[4 * case + 3])
+        if kind == "binary_dilation":
+            got = _flat(_dilated(header, data, lines[4 * case + 2]))
+            wrong += _compare(case, got, want, 0.0)
+        elif kind == "grey_size" or kind == "grey_footprint" or kind == "grey_structure":
+            got = _flat(_grey(kind, header, data, _floats(lines[4 * case + 2])))
+            wrong += _compare(case, got, want, 0.0)
+        else:
+            wrong += _compare(case, _measured(kind, header, data), want, 0.0)
+    if cases != 120:
+        print(f"{cases} cases, want 120")
+    elif wrong == 0:
+        print("done")

@@ -1,0 +1,202 @@
+"""The `ndimage` filters against the 240 cases SciPy 1.18.1 recorded in `filters.txt` (see
+`record.py`): every linear, rank and generic filter, on lines and images with NaN, infinite
+values and signed zeros, every boundary mode and random origins. Every value must have SciPy's
+bits, NaN matching NaN and -0.0 only -0.0, except that the Gaussian filters' weights go
+through the C library's `exp`, so where it is not glibc they may stray by the relative bound
+in `tolerance.txt`. Prints `done`, or each value that differs."""
+
+from math import copysign, isnan
+from ndimage import convolve, convolve1d, correlate, correlate1d, gaussian_filter
+from ndimage import gaussian_filter1d, generic_filter, maximum_filter, maximum_filter1d
+from ndimage import minimum_filter, minimum_filter1d, uniform_filter, uniform_filter1d
+
+
+def chain(values: Array[f64, 1]) -> f64:
+    """The function `generic_filter` is tested with: order-sensitive, as in `record.py`."""
+    total = 0.0
+    for k in range(len(values)):
+        total = total * 0.5 + values[k]
+    return total
+
+
+def _same(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` has `want`'s bits, any NaN matching NaN, or, with a `bound` above 0, is
+    within `bound` of `want` relative to it."""
+    if isnan(want):
+        return isnan(got)
+    if got == 0.0 and want == 0.0:
+        return copysign(1.0, got) == copysign(1.0, want)
+    if got == want:
+        return True
+    return bound > 0.0 and abs(got - want) <= bound * abs(want)
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line, none for `-`."""
+    if line == "-":
+        return Array.zeros(0)
+    fields = line.split(" ")
+    values: Array[f64, 1] = Array.zeros(len(fields))
+    for i in range(len(fields)):
+        values[i] = float(fields[i])
+    return values
+
+
+def _grid(values: Array[f64, 1], rows: int, columns: int) -> Array[f64, 2]:
+    """`values` as a `rows` by `columns` array, in C order."""
+    grid: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            grid[i, j] = values[i * columns + j]
+    return grid
+
+
+def _flat(grid: Array[f64, 2]) -> Array[f64, 1]:
+    """The values of `grid` in C order."""
+    values: Array[f64, 1] = Array.zeros(grid.shape[0] * grid.shape[1])
+    for i in range(grid.shape[0]):
+        for j in range(grid.shape[1]):
+            values[i * grid.shape[1] + j] = grid[i, j]
+    return values
+
+
+def _key(header: list[str], key: str) -> str:
+    """The value of `key=value` in the header, or an empty string."""
+    for field in header:
+        parts = field.split("=")
+        if len(parts) == 2 and parts[0] == key:
+            return parts[1].copy()
+    return ""
+
+
+def _size(header: list[str], key: str) -> Raises[tuple[int, int], ValueError]:
+    """The `rowsxcolumns` value of `key`."""
+    parts = _key(header, key).split("x")
+    return (int(parts[0]), int(parts[1]))
+
+
+def _compare(case: int, got: Array[f64, 1], want: Array[f64, 1], bound: f64) -> int:
+    """How many of `got` differ from `want` by more than `bound`, printing each."""
+    if len(got) != len(want):
+        print(f"case {case}: {len(got)} values, want {len(want)}")
+        return 1
+    wrong = 0
+    for i in range(len(want)):
+        if not _same(got[i], want[i], bound):
+            print(f"case {case} value {i}: {got[i]}, want {want[i]}")
+            wrong += 1
+    return wrong
+
+
+def _line(
+    kind: str, header: list[str], data: Array[f64, 1], extra: Array[f64, 1],
+) -> Raises[Array[f64, 1], ValueError | RuntimeError]:
+    """A one-dimensional filter of a recorded line."""
+    mode = _key(header, "mode")
+    cval = float(_key(header, "cval"))
+    axis = int(_key(header, "axis"))
+    if kind == "correlate1d" or kind == "convolve1d":
+        origin = int(_key(header, "origin"))
+        if kind == "correlate1d":
+            return correlate1d(data, extra, axis, mode, cval, origin)
+        return convolve1d(data, extra, axis, mode, cval, origin)
+    if kind == "gaussian_filter1d":
+        sigma = float(_key(header, "sigma"))
+        truncate = float(_key(header, "truncate"))
+        radius: int | None = None
+        if _key(header, "radius") != "None":
+            radius = int(_key(header, "radius"))
+        return gaussian_filter1d(data, sigma, axis, 0, mode, cval, truncate, radius)
+    size = int(_key(header, "size"))
+    origin = int(_key(header, "origin"))
+    if kind == "uniform_filter1d":
+        return uniform_filter1d(data, size, axis, mode, cval, origin)
+    if kind == "maximum_filter1d":
+        return maximum_filter1d(data, size, axis, mode, cval, origin)
+    return minimum_filter1d(data, size, axis, mode, cval, origin)
+
+
+def _image(
+    kind: str, header: list[str], data: Array[f64, 2], extra: Array[f64, 1],
+) -> Raises[Array[f64, 2], ValueError | RuntimeError]:
+    """A filter of a recorded image."""
+    mode = _key(header, "mode")
+    cval = float(_key(header, "cval"))
+    if kind == "correlate1d" or kind == "convolve1d":
+        axis = int(_key(header, "axis"))
+        origin = int(_key(header, "origin"))
+        if kind == "correlate1d":
+            return correlate1d(data, extra, axis, mode, cval, origin)
+        return convolve1d(data, extra, axis, mode, cval, origin)
+    if kind == "correlate" or kind == "convolve":
+        shape = _size(header, "weights")
+        weights = _grid(extra, shape[0], shape[1])
+        origin = int(_key(header, "origin"))
+        if kind == "correlate":
+            return correlate(data, weights, mode, cval, origin)
+        return convolve(data, weights, mode, cval, origin)
+    if kind == "gaussian_filter1d" or kind == "gaussian_filter":
+        sigma = float(_key(header, "sigma"))
+        truncate = float(_key(header, "truncate"))
+        radius: int | None = None
+        if _key(header, "radius") != "None":
+            radius = int(_key(header, "radius"))
+        if kind == "gaussian_filter":
+            return gaussian_filter(data, sigma, 0, mode, cval, truncate, radius)
+        axis = int(_key(header, "axis"))
+        return gaussian_filter1d(data, sigma, axis, 0, mode, cval, truncate, radius)
+    origin = int(_key(header, "origin"))
+    if _key(header, "footprint") != "":
+        shape = _size(header, "footprint")
+        footprint = _grid(extra, shape[0], shape[1]) != 0.0
+        if kind == "maximum_footprint":
+            return maximum_filter(data, footprint=footprint, mode=mode, cval=cval, origin=origin)
+        if kind == "minimum_footprint":
+            return minimum_filter(data, footprint=footprint, mode=mode, cval=cval, origin=origin)
+        return generic_filter(data, chain, footprint=footprint, mode=mode, cval=cval, origin=origin)
+    size = int(_key(header, "size"))
+    if kind == "uniform_filter1d" or kind == "maximum_filter1d" or kind == "minimum_filter1d":
+        axis = int(_key(header, "axis"))
+        if kind == "uniform_filter1d":
+            return uniform_filter1d(data, size, axis, mode, cval, origin)
+        if kind == "maximum_filter1d":
+            return maximum_filter1d(data, size, axis, mode, cval, origin)
+        return minimum_filter1d(data, size, axis, mode, cval, origin)
+    if kind == "uniform_filter":
+        return uniform_filter(data, size, mode, cval, origin)
+    if kind == "maximum_filter":
+        return maximum_filter(data, size, mode, cval, origin)
+    if kind == "minimum_filter":
+        return minimum_filter(data, size, mode, cval, origin)
+    return generic_filter(data, chain, size=size, mode=mode, cval=cval, origin=origin)
+
+
+def main() -> Raises[None, OSError | ValueError | RuntimeError]:
+    lines: list[str] = []
+    with open("filters.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    tolerance = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            tolerance = float(line.strip())
+    wrong = 0
+    cases = len(lines) // 4
+    for case in range(cases):
+        header = lines[4 * case].split(" ")
+        kind = header[0].copy()
+        data = _floats(lines[4 * case + 1])
+        extra = _floats(lines[4 * case + 2])
+        want = _floats(lines[4 * case + 3])
+        bound = 0.0
+        if kind == "gaussian_filter1d" or kind == "gaussian_filter":
+            bound = tolerance
+        if header[1] == "1":
+            wrong += _compare(case, _line(kind, header, data, extra), want, bound)
+        else:
+            image = _grid(data, int(header[2]), int(header[3]))
+            wrong += _compare(case, _flat(_image(kind, header, image, extra)), want, bound)
+    if cases != 240:
+        print(f"{cases} cases, want 240")
+    elif wrong == 0:
+        print("done")

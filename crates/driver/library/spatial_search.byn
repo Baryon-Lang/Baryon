@@ -1,0 +1,260 @@
+"""The searches of the `spatial` module's k-d tree (roadmap 3.22.2): SciPy 1.18's k nearest
+neighbours, the points within a radius, and the pairs within a distance, with SciPy's
+`query.cxx`, `query_ball_point.cxx` and `query_pairs.cxx` loops and distance arithmetic, so
+the distances have SciPy's bits and the approximate searches with `eps` find what SciPy's
+find.
+
+Every distance is kept as its `p`-th power until the end: the sum of the squared differences
+for `p` 2, of the differences for `p` 1, their maximum for `p` infinite, and of their `p`-th
+powers otherwise. A search keeps the nodes still to visit in a binary heap, nearest first, and
+skips a node whose box is further than the best distance found so far, divided by
+`(1 + eps) ** p`.
+
+Internal to the standard library: `spatial` re-exports the public names. SciPy is copyright
+(c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, isinf, sqrt
+
+from spatial_tree import LEAF, Tree
+
+
+def distance_p(side: f64, p: f64) -> f64:
+    """A distance along one axis raised to the `p`-th power, as SciPy keeps it."""
+    if p == 2.0:
+        return side * side
+    if p == 1.0 or isinf(p):
+        return side
+    return side ** p
+
+
+def point_distance(tree: Tree, point: int, x: Array[f64, 1], p: f64, bound: f64) -> f64:
+    """The `p`-th power of the distance from data point `point` to `x`, with SciPy's sums:
+    for `p` 2 four running sums over each run of four axes, added, then the axes left one by
+    one; for other `p` one sum that may stop once it passes `bound`."""
+    m = len(x)
+    if p == 2.0:
+        sums: Array[f64, 1] = Array.zeros(4)
+        i = 0
+        while i + 4 <= m:
+            for lane in range(4):
+                difference = tree.data[point, i + lane] - x[i + lane]
+                sums[lane] += difference * difference
+            i += 4
+        total = sums[0] + sums[1] + sums[2] + sums[3]
+        while i < m:
+            difference = tree.data[point, i] - x[i]
+            total += difference * difference
+            i += 1
+        return total
+    total = 0.0
+    for i in range(m):
+        side = abs(tree.data[point, i] - x[i])
+        if isinf(p):
+            total = max(total, side)
+        elif p == 1.0:
+            total += side
+        else:
+            total += side ** p
+        if total > bound:
+            return total
+    return total
+
+
+def power_of(distance: f64, p: f64) -> f64:
+    """A radius or bound as its `p`-th power, as SciPy converts it."""
+    if p == 2.0:
+        return distance * distance
+    if not isinf(p) and not isinf(distance):
+        return distance ** p
+    return distance
+
+
+def eps_factor(eps: f64, p: f64) -> f64:
+    """`1 / (1 + eps) ** p`, the factor by which an approximate search shrinks its reach."""
+    if p == 2.0:
+        grown = 1.0 + eps
+        return 1.0 / (grown * grown)
+    if eps == 0.0:
+        return 1.0
+    if isinf(p):
+        return 1.0 / (1.0 + eps)
+    return 1.0 / (1.0 + eps) ** p
+
+
+class Heap(Struct):
+    """SciPy's binary min-heap of priorities, each with a number: a node to visit or a
+    neighbour found."""
+
+    priorities: list[f64]  # the heap's priorities, the smallest first
+    items: list[int]  # the number stored with each priority
+
+
+def push(heap: InOut[Heap], priority: f64, item: int):
+    """Adds `item` with `priority`, moving it up past each parent with a larger priority."""
+    heap.priorities.append(priority)
+    heap.items.append(item)
+    i = len(heap.priorities) - 1
+    while i > 0 and heap.priorities[i] < heap.priorities[(i - 1) // 2]:
+        parent = (i - 1) // 2
+        swapped_priority = heap.priorities[parent]
+        swapped_item = heap.items[parent]
+        heap.priorities[parent] = heap.priorities[i]
+        heap.items[parent] = heap.items[i]
+        heap.priorities[i] = swapped_priority
+        heap.items[i] = swapped_item
+        i = parent
+
+
+def remove(heap: InOut[Heap]):
+    """Drops the first entry: the last moves to the top and sinks below each smaller child."""
+    last = len(heap.priorities) - 1
+    heap.priorities[0] = heap.priorities[last]
+    heap.items[0] = heap.items[last]
+    heap.priorities.pop()
+    heap.items.pop()
+    n = last
+    i = 0
+    j = 1
+    k = 2
+    while (j < n and heap.priorities[i] > heap.priorities[j]) or (
+        k < n and heap.priorities[i] > heap.priorities[k]
+    ):
+        child = j
+        if k < n and heap.priorities[j] > heap.priorities[k]:
+            child = k
+        swapped_priority = heap.priorities[child]
+        swapped_item = heap.items[child]
+        heap.priorities[child] = heap.priorities[i]
+        heap.items[child] = heap.items[i]
+        heap.priorities[i] = swapped_priority
+        heap.items[i] = swapped_item
+        i = child
+        j = 2 * i + 1
+        k = 2 * i + 2
+
+
+def _side_from_box(x: f64, low: f64, high: f64) -> f64:
+    """How far `x` lies outside the interval `low` to `high`, 0 inside."""
+    side = 0.0
+    above = x - high
+    if above > side:
+        side = above
+    else:
+        below = low - x
+        if below > side:
+            side = below
+    return side
+
+
+def _updated(least: f64, sides: InOut[Array[f64, 1]], axis: int, side: f64, p: f64) -> f64:
+    """Sets a node's distance to its box along `axis` to `side` and returns its new least
+    distance, kept as SciPy keeps it: the largest side for `p` infinite, else the old least
+    distance plus the change."""
+    result = least
+    if isinf(p):
+        result = max(least, side)
+    else:
+        result += side - sides[axis]
+    sides[axis] = side
+    return result
+
+
+def nearest(
+    tree: Tree, x: Array[f64, 1], ks: list[int], eps: f64, p: f64, upper: f64,
+) -> tuple[Array[f64, 1], Array[int, 1]]:
+    """The distances to and indices of the `ks`-th nearest points to `x` closer than `upper`,
+    as SciPy's `query_single_point` finds them: the nearer child of each node first, the
+    further one queued when its box may hold a nearer point, a heap of the best `max(ks)`
+    points so far, and the search bound shrunk to the furthest of them once it is full. A
+    missing neighbour is infinitely far, with index `n`."""
+    m = len(x)
+    count = tree.data.shape[0]
+    kmax = 0
+    for k in ks:
+        kmax = max(kmax, k)
+    node = 0
+    least = 0.0
+    sides: Array[f64, 1] = Array.zeros(m)
+    for i in range(m):
+        side = distance_p(_side_from_box(x[i], tree.mins[i], tree.maxes[i]), p)
+        least = _updated(least, sides, i, side, p)
+    factor = eps_factor(eps, p)
+    bound = power_of(upper, p)
+    queue = Heap(priorities=[], items=[])
+    found = Heap(priorities=[], items=[])
+    queued_nodes: list[int] = []
+    queued_least: list[f64] = []
+    queued_sides: list[Array[f64, 1]] = []
+    while True:
+        axis = tree.axes[node]
+        if axis == LEAF:
+            for j in range(tree.starts[node], tree.ends[node]):
+                point = tree.indices[j]
+                distance = point_distance(tree, point, x, p, bound)
+                if distance < bound:
+                    if len(found.items) == kmax:
+                        remove(found)
+                    push(found, -distance, point)
+                    if len(found.items) == kmax:
+                        bound = -found.priorities[0]
+            if len(queue.items) == 0:
+                break
+            item = queue.items[0]
+            remove(queue)
+            node = queued_nodes[item]
+            least = queued_least[item]
+            sides = queued_sides[item].copy()
+            continue
+        if least > bound * factor:
+            break
+        split = tree.splits[node]
+        far_sides = sides.copy()
+        far_node = tree.lesser[node]
+        side = x[axis] - split
+        if x[axis] < split:
+            far_node = tree.greater[node]
+            node = tree.lesser[node]
+            side = split - x[axis]
+        else:
+            node = tree.greater[node]
+        far_least = _updated(least, far_sides, axis, distance_p(side, p), p)
+        if least > far_least:
+            near_node = far_node
+            far_node = node
+            node = near_node
+            near_least = far_least
+            far_least = least
+            least = near_least
+            near_sides = far_sides.copy()
+            far_sides = sides.copy()
+            sides = near_sides.copy()
+        if far_least <= bound * factor:
+            queued_nodes.append(far_node)
+            queued_least.append(far_least)
+            queued_sides.append(far_sides.copy())
+            push(queue, far_least, len(queued_nodes) - 1)
+    held = len(found.items)
+    ordered: Array[f64, 1] = Array.zeros(max(held, 1))
+    ordered_points: Array[int, 1] = Array.zeros(max(held, 1), dtype=int)
+    for i in range(held - 1, -1, -1):
+        ordered[i] = found.priorities[0]
+        ordered_points[i] = found.items[0]
+        remove(found)
+    distances: Array[f64, 1] = Array.zeros(len(ks))
+    indices: Array[int, 1] = Array.zeros(len(ks), dtype=int)
+    for i in range(len(ks)):
+        if ks[i] - 1 >= held:
+            distances[i] = inf
+            indices[i] = count
+        else:
+            power = -ordered[ks[i] - 1]
+            indices[i] = ordered_points[ks[i] - 1]
+            if p == 2.0:
+                distances[i] = sqrt(power)
+            elif p == 1.0 or isinf(p):
+                distances[i] = power
+            else:
+                distances[i] = power ** (1.0 / p)
+    return (distances, indices)

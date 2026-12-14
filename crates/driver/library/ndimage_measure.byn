@@ -1,0 +1,219 @@
+"""The labelling and measurements of the `ndimage` module (roadmap 3.22.1): SciPy 1.18's
+`generate_binary_structure`, `label`, `find_objects` and `sum_labels`, on images, with SciPy's
+results and SciPy's order of summation.
+
+Internal to the standard library: `ndimage` re-exports the public names. SciPy is copyright (c)
+2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+class ObjectSlice(Struct, Copy):
+    """Where one labelled object lies: the rows `row_start` up to `row_stop` and the columns
+    `column_start` up to `column_stop`, stops excluded, as the pair of slices SciPy's
+    `find_objects` gives, `image[row_start:row_stop, column_start:column_stop]`."""
+
+    row_start: int  # the first row holding the object
+    row_stop: int  # one past the last row holding it
+    column_start: int  # the first column holding it
+    column_stop: int  # one past the last column holding it
+
+
+def generate_binary_structure(
+    rank: int, connectivity: int,
+) -> Raises[Array[bool, 2], ValueError]:
+    """The 3 by 3 neighbourhood of a pixel, as SciPy's `generate_binary_structure(2,
+    connectivity)`: True where the offset's steps, `|di| + |dj|`, are at most `connectivity`.
+    Connectivity 1 gives the four edge neighbours, 2 or more all eight; below 1 only the centre.
+    Raises `ValueError` for a rank other than 2, which only images are built for."""
+    if rank != 2:
+        raise ValueError(f"generate_binary_structure is built for rank 2 only, not {rank}")
+    structure: Array[bool, 2] = Array.zeros((3, 3)) != 0.0
+    for i in range(3):
+        for j in range(3):
+            structure[i, j] = abs(i - 1) + abs(j - 1) <= connectivity
+    return structure
+
+
+def _checked_structure(structure: Array[bool, 2]) -> Raises[None, RuntimeError]:
+    """Raises `RuntimeError` with SciPy's messages unless `structure` is 3 by 3 and symmetric
+    about its centre."""
+    if structure.shape[0] != 3 or structure.shape[1] != 3:
+        raise RuntimeError("structure dimensions must be equal to 3")
+    for i in range(3):
+        for j in range(3):
+            if structure[i, j] != structure[2 - i, 2 - j]:
+                raise RuntimeError("structure must be symmetric")
+
+
+def _labelled(
+    features: Array[bool, 2], structure: Array[bool, 2],
+) -> tuple[Array[int, 2], int]:
+    """Each connected group of `features` numbered from 1 in the order its first pixel comes in
+    a row-by-row scan, which is SciPy's numbering, and how many groups there are. Each pixel is
+    pushed on a stack once: one pass over the image and its neighbourhoods."""
+    rows = features.shape[0]
+    columns = features.shape[1]
+    labels: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    stack: Array[int, 1] = Array.zeros(rows * columns, dtype=int)
+    count = 0
+    for i in range(rows):
+        for j in range(columns):
+            if not features[i, j] or labels[i, j] != 0:
+                continue
+            count += 1
+            labels[i, j] = count
+            top = 0
+            stack[top] = i * columns + j
+            top += 1
+            while top > 0:
+                top -= 1
+                row = stack[top] // columns
+                column = stack[top] % columns
+                for di in range(-1, 2):
+                    for dj in range(-1, 2):
+                        r = row + di
+                        c = column + dj
+                        if not structure[di + 1, dj + 1] or r < 0 or r >= rows:
+                            continue
+                        if c < 0 or c >= columns or not features[r, c] or labels[r, c] != 0:
+                            continue
+                        labels[r, c] = count
+                        stack[top] = r * columns + c
+                        top += 1
+    return labels, count
+
+
+def label(
+    input: Array[f64, 2], structure: Array[bool, 2] | None = None,
+) -> Raises[tuple[Array[int, 2], int], RuntimeError]:
+    """The connected groups of the nonzero pixels of `input`, each numbered from 1, and how many
+    there are, as SciPy's `label`: `labeled, n = label(image > threshold)`. Pixels touch where
+    `structure` is True about one of them, the four edge neighbours by default
+    (`generate_binary_structure(2, 1)`). The background is 0. Raises `RuntimeError` with SciPy's
+    messages for a structure that is not 3 by 3 or not symmetric. NaN counts as nonzero."""
+    features: Array[bool, 2] = input != 0.0
+    return label(features, structure)
+
+
+def label(
+    input: Array[bool, 2], structure: Array[bool, 2] | None = None,
+) -> Raises[tuple[Array[int, 2], int], RuntimeError]:
+    """The connected groups of the True pixels of a mask, numbered from 1, and how many."""
+    neighbours: Array[bool, 2] = Array.zeros((3, 3)) != 0.0
+    neighbours[0, 1] = True
+    neighbours[1, 0] = True
+    neighbours[1, 1] = True
+    neighbours[1, 2] = True
+    neighbours[2, 1] = True
+    if structure is not None:
+        _checked_structure(structure)
+        neighbours = structure.copy()
+    return _labelled(input, neighbours)
+
+
+def find_objects(labels: Array[int, 2], max_label: int = 0) -> list[ObjectSlice | None]:
+    """Where each label from 1 to the largest lies, as SciPy's `find_objects`: entry `k - 1`
+    holds label `k`'s rows and columns, or None where no pixel has it. With `max_label`, only
+    labels up to it. Labels below 1 are background. One pass over the image."""
+    largest = max_label
+    if largest <= 0:
+        largest = 0
+        for i in range(labels.shape[0]):
+            for j in range(labels.shape[1]):
+                largest = max(largest, labels[i, j])
+    found: Array[int, 2] = Array.zeros((largest + 1, 4), dtype=int)
+    seen: Array[bool, 1] = Array.zeros(largest + 1) != 0.0
+    for i in range(labels.shape[0]):
+        for j in range(labels.shape[1]):
+            k = labels[i, j]
+            if k < 1 or k > largest:
+                continue
+            if not seen[k]:
+                seen[k] = True
+                found[k, 0] = i
+                found[k, 1] = i + 1
+                found[k, 2] = j
+                found[k, 3] = j + 1
+            else:
+                found[k, 1] = i + 1
+                found[k, 2] = min(found[k, 2], j)
+                found[k, 3] = max(found[k, 3], j + 1)
+    objects: list[ObjectSlice | None] = []
+    for k in range(1, largest + 1):
+        if seen[k]:
+            objects.append(
+                ObjectSlice(
+                    row_start=found[k, 0], row_stop=found[k, 1], column_start=found[k, 2],
+                    column_stop=found[k, 3],
+                )
+            )
+        else:
+            objects.append(None)
+    return objects
+
+
+def _kept(input: Array[f64, 2], labels: Array[int, 2], wanted: int) -> Array[f64, 1]:
+    """The pixels of `input` whose label is `wanted`, or above 0 when `wanted` is -1, in
+    row-by-row order: NumPy's `input[labels > 0]` or `input[labels == wanted]`."""
+    count = 0
+    for i in range(input.shape[0]):
+        for j in range(input.shape[1]):
+            if (wanted == -1 and labels[i, j] > 0) or labels[i, j] == wanted:
+                count += 1
+    values: Array[f64, 1] = Array.zeros(count)
+    count = 0
+    for i in range(input.shape[0]):
+        for j in range(input.shape[1]):
+            if (wanted == -1 and labels[i, j] > 0) or labels[i, j] == wanted:
+                values[count] = input[i, j]
+                count += 1
+    return values
+
+
+def _same_shape(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless `input` and `labels` have one shape (SciPy broadcasts them;
+    this module takes equal shapes only)."""
+    if input.shape[0] != labels.shape[0] or input.shape[1] != labels.shape[1]:
+        raise ValueError("input and labels must have the same shape")
+
+
+def sum_labels(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[f64, ValueError]:
+    """The sum of the pixels of `input` with a label above 0, as SciPy's `sum_labels(input,
+    labels)`: NumPy's pairwise sum of them in row-by-row order."""
+    _same_shape(input, labels)
+    return _kept(input, labels, -1).sum()
+
+
+def sum_labels(
+    input: Array[f64, 2], labels: Array[int, 2], index: int,
+) -> Raises[f64, ValueError]:
+    """The sum of the pixels of `input` labelled `index`, NumPy's pairwise sum of them."""
+    _same_shape(input, labels)
+    return _kept(input, labels, index).sum()
+
+
+def sum_labels(
+    input: Array[f64, 2], labels: Array[int, 2], index: list[int],
+) -> Raises[Array[f64, 1], ValueError]:
+    """The sum of the pixels of `input` for each label in `index`, as SciPy's `sum_labels` with a
+    list: NumPy's `bincount`, which adds each label's pixels one after another in row-by-row
+    order. A label no pixel has sums to 0. One pass over the image."""
+    _same_shape(input, labels)
+    largest = 0
+    smallest = 0
+    for i in range(labels.shape[0]):
+        for j in range(labels.shape[1]):
+            largest = max(largest, labels[i, j])
+            smallest = min(smallest, labels[i, j])
+    shift = -smallest
+    totals: Array[f64, 1] = Array.zeros(largest + shift + 1)
+    for i in range(labels.shape[0]):
+        for j in range(labels.shape[1]):
+            totals[labels[i, j] + shift] += input[i, j]
+    sums: Array[f64, 1] = Array.zeros(len(index))
+    for k in range(len(index)):
+        at = index[k] + shift
+        if at >= 0 and at < len(totals):
+            sums[k] = totals[at]
+    return sums

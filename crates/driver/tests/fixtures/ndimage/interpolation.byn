@@ -1,0 +1,144 @@
+"""The `ndimage` interpolation against the 200 cases SciPy 1.18.1 recorded in
+`interpolation.txt` (see `record.py`): `spline_filter`, `spline_filter1d`, `map_coordinates`,
+`zoom` and `affine_transform` with every spline order and boundary mode, with and without
+`prefilter`. Every value must have SciPy's bits, except that the spline filter goes through
+the C library's `pow`, so where it is not glibc a filtered case may stray by the relative bound
+in `tolerance.txt`. Prints `done`, or each value that differs."""
+
+from math import copysign, isnan
+from ndimage import affine_transform, map_coordinates, spline_filter, spline_filter1d, zoom
+
+
+def _same(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` has `want`'s bits, any NaN matching NaN, or, with a `bound` above 0, is
+    within `bound` of `want` relative to it."""
+    if isnan(want):
+        return isnan(got)
+    if got == 0.0 and want == 0.0:
+        return copysign(1.0, got) == copysign(1.0, want)
+    if got == want:
+        return True
+    return bound > 0.0 and abs(got - want) <= bound * abs(want)
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line, none for `-`."""
+    if line == "-":
+        return Array.zeros(0)
+    fields = line.split(" ")
+    values: Array[f64, 1] = Array.zeros(len(fields))
+    for i in range(len(fields)):
+        values[i] = float(fields[i])
+    return values
+
+
+def _grid(values: Array[f64, 1], rows: int, columns: int) -> Array[f64, 2]:
+    """`values` as a `rows` by `columns` array, in C order."""
+    grid: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            grid[i, j] = values[i * columns + j]
+    return grid
+
+
+def _flat(grid: Array[f64, 2]) -> Array[f64, 1]:
+    """The values of `grid` in C order."""
+    values: Array[f64, 1] = Array.zeros(grid.shape[0] * grid.shape[1])
+    for i in range(grid.shape[0]):
+        for j in range(grid.shape[1]):
+            values[i * grid.shape[1] + j] = grid[i, j]
+    return values
+
+
+def _key(header: list[str], key: str) -> str:
+    """The value of `key=value` in the header, or an empty string."""
+    for field in header:
+        parts = field.split("=")
+        if len(parts) == 2 and parts[0] == key:
+            return parts[1].copy()
+    return ""
+
+
+def _size(header: list[str], key: str) -> Raises[tuple[int, int], ValueError]:
+    """The `rowsxcolumns` value of `key`."""
+    parts = _key(header, key).split("x")
+    return (int(parts[0]), int(parts[1]))
+
+
+def _compare(case: int, got: Array[f64, 1], want: Array[f64, 1], bound: f64) -> int:
+    """How many of `got` differ from `want` by more than `bound`, printing each."""
+    if len(got) != len(want):
+        print(f"case {case}: {len(got)} values, want {len(want)}")
+        return 1
+    wrong = 0
+    for i in range(len(want)):
+        if not _same(got[i], want[i], bound):
+            print(f"case {case} value {i}: {got[i]}, want {want[i]}")
+            wrong += 1
+    return wrong
+
+
+def _pair(header: list[str], key: str) -> Raises[tuple[f64, f64], ValueError]:
+    """The `a,b` value of `key`."""
+    parts = _key(header, key).split(",")
+    return (float(parts[0]), float(parts[1]))
+
+
+def _interpolated(
+    kind: str, header: list[str], data: Array[f64, 2], extra: Array[f64, 1],
+) -> Raises[Array[f64, 1], ValueError | RuntimeError]:
+    """One recorded case's result, flattened."""
+    mode = _key(header, "mode")
+    if kind == "spline_filter":
+        return _flat(spline_filter(data, int(_key(header, "order")), mode))
+    if kind == "spline_filter1d":
+        order = int(_key(header, "order"))
+        return _flat(spline_filter1d(data, order, int(_key(header, "axis")), mode))
+    cval = float(_key(header, "cval"))
+    prefilter = _key(header, "prefilter") == "1"
+    order = int(_key(header, "order"))
+    if kind == "map_coordinates":
+        count = int(_key(header, "count"))
+        points = _grid(extra, 2, count)
+        return map_coordinates(data, points, order, mode, cval, prefilter)
+    if kind == "zoom" or kind == "zoom_pair":
+        factors = _pair(header, "zoom")
+        grid_mode = _key(header, "grid_mode") == "1"
+        if kind == "zoom":
+            return _flat(zoom(data, factors[0], order, mode, cval, prefilter, grid_mode))
+        return _flat(zoom(data, factors, order, mode, cval, prefilter, grid_mode))
+    offset = _pair(header, "offset")
+    output = _size(header, "output")
+    if kind == "affine_diagonal":
+        return _flat(affine_transform(data, extra, offset, output, order, mode, cval, prefilter))
+    shape = _size(header, "matrix")
+    matrix = _grid(extra, shape[0], shape[1])
+    return _flat(affine_transform(data, matrix, offset, output, order, mode, cval, prefilter))
+
+
+def main() -> Raises[None, OSError | ValueError | RuntimeError]:
+    lines: list[str] = []
+    with open("interpolation.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    tolerance = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            tolerance = float(line.strip())
+    wrong = 0
+    cases = len(lines) // 4
+    for case in range(cases):
+        header = lines[4 * case].split(" ")
+        kind = header[0].copy()
+        data = _grid(_floats(lines[4 * case + 1]), int(header[2]), int(header[3]))
+        extra = _floats(lines[4 * case + 2])
+        want = _floats(lines[4 * case + 3])
+        bound = 0.0
+        filtered = _key(header, "prefilter") == "1" and int(_key(header, "order")) >= 2
+        if kind == "spline_filter" or kind == "spline_filter1d" or filtered:
+            bound = tolerance
+        wrong += _compare(case, _interpolated(kind, header, data, extra), want, bound)
+    if cases != 200:
+        print(f"{cases} cases, want 200")
+    elif wrong == 0:
+        print("done")

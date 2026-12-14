@@ -1,0 +1,182 @@
+"""The `spatial` k-d tree against the 180 cases SciPy 1.18.1 recorded in `kdtree.txt` (see
+`record.py`): `query`, `query_ball_point` and `query_pairs` on random points in 1 to 5
+dimensions, with every norm, `eps`, leaf size and way of splitting, and 30 queries on
+whole-number points where many distances tie. Every index must be SciPy's, except that of points
+at exactly the same distance the port may give them in another order (the chief designer,
+2026-12-14): an index that differs passes when its point lies at the recorded distance and the
+row names no point twice. Every distance must have SciPy's bits, except that for the norm 3.5
+they go through the C library's `pow`, so where it is not glibc they may stray by the relative
+bound in `tolerance.txt`. Prints `done`, or each value that differs."""
+
+from math import inf
+
+from spatial import KDTree
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line, none for `-`."""
+    if line == "-":
+        return Array.zeros(0)
+    fields = line.split(" ")
+    values: Array[f64, 1] = Array.zeros(len(fields))
+    for i in range(len(fields)):
+        values[i] = float(fields[i])
+    return values
+
+
+def _grid(values: Array[f64, 1], rows: int, columns: int) -> Array[f64, 2]:
+    """`values` as a `rows` by `columns` array, in C order."""
+    grid: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            grid[i, j] = values[i * columns + j]
+    return grid
+
+
+def _key(header: list[str], key: str) -> str:
+    """The value of `key=value` in the header, or an empty string."""
+    for field in header:
+        parts = field.split("=")
+        if len(parts) == 2 and parts[0] == key:
+            return parts[1].copy()
+    return ""
+
+
+def _close(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` is `want`, or within `bound` of it relative to it."""
+    if got == want:
+        return True
+    return bound > 0.0 and abs(got - want) <= bound * abs(want)
+
+
+def _text(values: list[int]) -> str:
+    """Whole numbers separated by spaces, `-` for none."""
+    if len(values) == 0:
+        return "-"
+    parts: list[str] = []
+    for value in values:
+        parts.append(f"{value}")
+    return " ".join(parts)
+
+
+def _distance(data: Array[f64, 2], point: int, points: Array[f64, 2], row: int, p: f64) -> f64:
+    """The distance by the norm `p` from query point `row` to data point `point`."""
+    total = 0.0
+    for axis in range(data.shape[1]):
+        step = abs(data[point, axis] - points[row, axis])
+        if p == inf:
+            total = max(total, step)
+        else:
+            total += step**p
+    if p == inf:
+        return total
+    return total ** (1.0 / p)
+
+
+def _tied(
+    data: Array[f64, 2], points: Array[f64, 2], row: int, found: Array[int, 2], at: int,
+    want: f64, p: f64,
+) -> bool:
+    """Whether the index found in slot `at` of `row` is another point at the recorded distance
+    `want`, named once in the row: a tie the port may order differently from SciPy."""
+    point = found[row, at]
+    if point >= data.shape[0]:
+        return False
+    for other in range(found.shape[1]):
+        if other != at and found[row, other] == point:
+            return False
+    return abs(_distance(data, point, points, row, p) - want) <= 1e-12 * max(want, 1.0)
+
+
+def _queried(
+    tree: KDTree, data: Array[f64, 2], header: list[str], points: Array[f64, 2], want: str,
+    bound: f64,
+) -> Raises[int, ValueError]:
+    """How many distances and indices of a `query` case differ, printing each."""
+    p = float(_key(header, "p"))
+    eps = float(_key(header, "eps"))
+    upper = float(_key(header, "bound"))
+    ks: list[int] = []
+    if _key(header, "ks") != "":
+        for part in _key(header, "ks").split(","):
+            ks.append(int(part))
+    else:
+        for k in range(1, int(_key(header, "k")) + 1):
+            ks.append(k)
+    halves = want.split(" | ")
+    distances = _floats(halves[0])
+    indices = halves[1].split(" ")
+    found = tree.query(points, ks, eps, p, upper)
+    wrong = 0
+    for j in range(points.shape[0]):
+        for i in range(len(ks)):
+            at = j * len(ks) + i
+            if not _close(found[0][j, i], distances[at], bound):
+                print(f"distance {at}: {found[0][j, i]}, want {distances[at]}")
+                wrong += 1
+            same = f"{found[1][j, i]}" == indices[at]
+            if not same and not _tied(data, points, j, found[1], i, distances[at], p):
+                print(f"index {at}: {found[1][j, i]}, want {indices[at]}")
+                wrong += 1
+    return wrong
+
+
+def _case(case: int, block: list[str], bound: f64) -> Raises[int, ValueError]:
+    """How many results of one recorded case, its four lines `block`, the port misses."""
+    header = block[0].split(" ")
+    kind = header[0].copy()
+    n = int(header[1])
+    m = int(header[2])
+    data = _grid(_floats(block[1]), n, m)
+    tree = KDTree(
+        data, int(_key(header, "leafsize")), _key(header, "compact") == "1",
+        _key(header, "balanced") == "1",
+    )
+    p = float(_key(header, "p"))
+    eps = float(_key(header, "eps"))
+    queries = _floats(block[2])
+    points = _grid(queries, len(queries) // m, m)
+    if kind == "query":
+        return _queried(tree, data, header, points, block[3], bound)
+    got = ""
+    if kind == "ball":
+        groups = tree.query_ball_point(points, float(_key(header, "r")), p, eps)
+        texts: list[str] = []
+        for group in groups:
+            texts.append(_text(group))
+        got = ";".join(texts)
+    else:
+        flat: list[int] = []
+        for pair in tree.query_pairs(float(_key(header, "r")), p, eps):
+            flat.append(pair[0])
+            flat.append(pair[1])
+        got = _text(flat)
+    if got != block[3]:
+        print(f"case {case}: {got}, want {block[3]}")
+        return 1
+    return 0
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines: list[str] = []
+    with open("kdtree.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    tolerance = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            tolerance = float(line.strip())
+    wrong = 0
+    cases = len(lines) // 4
+    for case in range(cases):
+        block: list[str] = []
+        for k in range(4):
+            block.append(lines[4 * case + k].copy())
+        bound = 0.0
+        if _key(block[0].split(" "), "p") == "3.5":
+            bound = tolerance
+        wrong += _case(case, block, bound)
+    if cases != 180:
+        print(f"{cases} cases, want 180")
+    elif wrong == 0:
+        print("done")

@@ -1,0 +1,193 @@
+"""The k-d tree of the `spatial` module (roadmap 3.22.2): SciPy 1.18's `cKDTree` construction,
+split for split, so the nodes hold the points SciPy's hold and a search visits them in SciPy's
+order.
+
+Each node holds a run of `indices`. A node with more than `leafsize` points is split on the
+axis where its points spread furthest: at the median, or with the sliding midpoint rule, then
+the run is partitioned into the points below the split and the rest. With `compact_nodes`,
+each node's box is the tight box of its points, recomputed; without, it is its parent's box
+cut at the split. Inside a leaf the points keep the order the partitions leave them in, which
+need not be SciPy's: that order only decides which of two points at exactly the same distance
+a search gives first.
+
+Internal to the standard library: `spatial` re-exports the public names. SciPy is copyright
+(c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from integrate_ivp import spacing
+
+LEAF: Final = -1  # the split axis of a leaf node, which is not split
+
+
+class Tree(Struct):
+    """A built k-d tree: the points, their order, and the nodes, node 0 the root. Node `k`
+    holds `indices[starts[k]:ends[k]]`; an inner node's points below `splits[k]` on axis
+    `axes[k]` are in node `lesser[k]`, the rest in node `greater[k]`."""
+
+    data: Array[f64, 2]  # the points, one per row
+    leafsize: int  # the most points a leaf holds, unless they cannot be told apart
+    maxes: Array[f64, 1]  # the largest coordinate along each axis
+    mins: Array[f64, 1]  # the smallest coordinate along each axis
+    indices: Array[int, 1]  # the rows of `data`, in node order
+    axes: list[int]  # each node's split axis, `LEAF` for a leaf
+    splits: list[f64]  # each inner node's split value
+    lesser: list[int]  # each inner node's child below the split
+    greater: list[int]  # each inner node's child at or above the split
+    starts: list[int]  # where each node's run of `indices` starts
+    ends: list[int]  # where it ends, excluded
+
+
+def _bounds(
+    tree: Tree, start: int, end: int,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The tight box of the points `indices[start:end]`: the largest and the smallest
+    coordinate along each axis."""
+    m = tree.data.shape[1]
+    maxes: Array[f64, 1] = Array.zeros(m)
+    mins: Array[f64, 1] = Array.zeros(m)
+    first = tree.indices[start]
+    for i in range(m):
+        maxes[i] = tree.data[first, i]
+        mins[i] = tree.data[first, i]
+    for j in range(start + 1, end):
+        point = tree.indices[j]
+        for i in range(m):
+            value = tree.data[point, i]
+            if not maxes[i] > value:
+                maxes[i] = value
+            if not mins[i] < value:
+                mins[i] = value
+    return (maxes, mins)
+
+
+def _partitioned(tree: InOut[Tree], start: int, end: int, axis: int, split: f64) -> int:
+    """Puts the points of `indices[start:end]` below `split` on `axis` first, each side in
+    its former order, and returns where the rest begin."""
+    below: list[int] = []
+    above: list[int] = []
+    for j in range(start, end):
+        point = tree.indices[j]
+        if tree.data[point, axis] < split:
+            below.append(point)
+        else:
+            above.append(point)
+    for k in range(len(below)):
+        tree.indices[start + k] = below[k]
+    for k in range(len(above)):
+        tree.indices[start + len(below) + k] = above[k]
+    return start + len(below)
+
+
+def _values(tree: Tree, start: int, end: int, axis: int) -> Array[f64, 1]:
+    """The coordinates on `axis` of the points `indices[start:end]`."""
+    values: Array[f64, 1] = Array.zeros(end - start)
+    for j in range(start, end):
+        values[j - start] = tree.data[tree.indices[j], axis]
+    return values
+
+
+def _new_node(tree: InOut[Tree], start: int, end: int) -> int:
+    """Adds a leaf holding `indices[start:end]` and returns its number."""
+    tree.axes.append(LEAF)
+    tree.splits.append(0.0)
+    tree.lesser.append(-1)
+    tree.greater.append(-1)
+    tree.starts.append(start)
+    tree.ends.append(end)
+    return len(tree.axes) - 1
+
+
+def build(
+    tree: InOut[Tree], start: int, end: int, maxes: Array[f64, 1], mins: Array[f64, 1],
+    median: bool, compact: bool,
+) -> int:
+    """Builds the node holding `indices[start:end]` inside the box `mins` to `maxes` and its
+    children, as SciPy's `build` does, and returns its number."""
+    node = _new_node(tree, start, end)
+    if end - start <= tree.leafsize:
+        return node
+    high = maxes.copy()
+    low = mins.copy()
+    if compact:
+        box = _bounds(tree, start, end)
+        high = box[0].copy()
+        low = box[1].copy()
+    axis = 0
+    size = 0.0
+    for i in range(len(high)):
+        if high[i] - low[i] > size:
+            axis = i
+            size = high[i] - low[i]
+    if high[axis] == low[axis]:
+        return node
+    values = _values(tree, start, end, axis)
+    order = values.argsort()
+    split = 0.0
+    cut = start
+    if median:
+        split = values[order[(end - start) // 2]]
+        cut = _partitioned(tree, start, end, axis, split)
+    else:
+        split = (high[axis] + low[axis]) / 2.0
+        cut = _partitioned(tree, start, end, axis, split)
+    if cut == start:
+        smallest = values[order[0]]
+        split = smallest + spacing(smallest, 1.0)
+        cut = _partitioned(tree, start, end, axis, split)
+    elif cut == end:
+        split = values[order[end - start - 1]]
+        cut = _partitioned(tree, start, end, axis, split)
+    if cut == start or cut == end:
+        tree.axes.pop()
+        tree.splits.pop()
+        tree.lesser.pop()
+        tree.greater.pop()
+        tree.starts.pop()
+        tree.ends.pop()
+        fixed = tree.data[tree.indices[start], axis]
+        high[axis] = fixed
+        low[axis] = fixed
+        return build(tree, start, end, high, low, median, compact)
+    middle_high = high.copy()
+    middle_high[axis] = split
+    less = build(tree, start, cut, middle_high, low, median, compact)
+    middle_low = low.copy()
+    middle_low[axis] = split
+    more = build(tree, cut, end, high, middle_low, median, compact)
+    tree.axes[node] = axis
+    tree.splits[node] = split
+    tree.lesser[node] = less
+    tree.greater[node] = more
+    return node
+
+
+def built(
+    data: Array[f64, 2], leafsize: int, compact_nodes: bool, balanced_tree: bool,
+) -> Raises[Tree, ValueError]:
+    """The k-d tree of `data`, one point per row, after SciPy's checks: every coordinate
+    finite and `leafsize` at least 1, raising `ValueError` with SciPy's messages."""
+    n = data.shape[0]
+    m = data.shape[1]
+    for point in range(n):
+        for i in range(m):
+            value = data[point, i]
+            if value != value or value - value != 0.0:
+                raise ValueError("data must be finite, check for nan or inf values")
+    if leafsize < 1:
+        raise ValueError("leafsize must be at least 1")
+    maxes: Array[f64, 1] = Array.zeros(m)
+    mins: Array[f64, 1] = Array.zeros(m)
+    indices: Array[int, 1] = Array.zeros(n, dtype=int)
+    for point in range(n):
+        indices[point] = point
+    tree = Tree(
+        data=data.copy(), leafsize=leafsize, maxes=maxes, mins=mins, indices=indices, axes=[],
+        splits=[], lesser=[], greater=[], starts=[], ends=[],
+    )
+    if n > 0:
+        box = _bounds(tree, 0, n)
+        tree.maxes = box[0].copy()
+        tree.mins = box[1].copy()
+    build(tree, 0, n, tree.maxes.copy(), tree.mins.copy(), balanced_tree, compact_nodes)
+    return tree

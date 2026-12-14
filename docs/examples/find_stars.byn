@@ -1,0 +1,71 @@
+"""Stars found in an image, measured, and matched to their nearest neighbours.
+
+A 60 by 80 image holds a sky of 100 counts with a fixed ripple standing in for noise and six
+stars, two of them 10 pixels apart. Smoothing with a Gaussian the size of a star and keeping the
+pixels that are the brightest within 5 by 5 and well above the sky finds each star's peak.
+Labelling the smoothed pixels above the threshold gives each star a patch, and summing the image
+over a patch gives its flux; the close pair share one patch, so both carry the pair's flux. A
+k-d tree of the peaks then finds each star's nearest neighbour, which flags the pair. Every
+number is SciPy 1.18.1's, to the last digit: the same program in SciPy is in
+[Image filters and measurements](../reference/ndimage.md#side-by-side-with-scipy).
+
+Run it with `baryon run`. It prints:
+
+    peaks: 6
+    star 1 at (70, 8) in patch 1: flux 7019.8, nearest 3 at 33.1 pixels
+    star 2 at (12, 15) in patch 2: flux 11283.6, nearest 3 at 28.9 pixels
+    star 3 at (40, 22) in patch 3: flux 4183.7, nearest 2 at 28.9 pixels
+    star 4 at (73, 42) in patch 4: flux 22546.3, nearest 5 at 10.0 pixels
+    star 5 at (65, 48) in patch 4: flux 22546.3, nearest 4 at 10.0 pixels
+    star 6 at (30, 50) in patch 5: flux 1973.0, nearest 3 at 29.7 pixels
+    patches: 5
+"""
+
+from math import exp
+from ndimage import gaussian_filter, label, maximum_filter, sum_labels
+from spatial import KDTree
+
+
+def main() -> Raises[None, ValueError | IndexError | RuntimeError]:
+    image: Array[f64, 2] = Array.zeros((60, 80))
+    # Each star: x, y and its peak above the sky, all 1.5 pixels wide.
+    stars = [
+        (12.0, 15.0, 800.0), (40.0, 22.0, 300.0), (65.0, 48.0, 1200.0), (30.0, 50.0, 150.0),
+        (70.0, 8.0, 500.0), (73.0, 42.0, 400.0),
+    ]
+    for i in range(60):
+        for j in range(80):
+            image[i, j] = 100.0 + 0.5 * float((37 * i + 61 * j) % 23 - 11)
+            for x, y, flux in stars:
+                r2 = (float(j) - x) ** 2 + (float(i) - y) ** 2
+                image[i, j] += flux * exp(-r2 / (2.0 * 1.5 * 1.5))
+    smooth = gaussian_filter(image - 100.0, 1.5)
+    brightest = maximum_filter(smooth, 5)
+    found = (smooth == brightest) & (smooth > 20.0)
+    rows: list[f64] = []
+    columns: list[f64] = []
+    for i in range(60):
+        for j in range(80):
+            if found[i, j]:
+                rows.append(float(i))
+                columns.append(float(j))
+    count = len(rows)
+    print(f"peaks: {count}")
+    patches, patch_count = label(smooth > 20.0)
+    indices: list[int] = []
+    for n in range(count):
+        indices.append(patches[int(rows[n]), int(columns[n])])
+    fluxes = sum_labels(image - 100.0, patches, indices)
+    positions: Array[f64, 2] = Array.zeros((count, 2))
+    for n in range(count):
+        positions[n, 0] = columns[n]
+        positions[n, 1] = rows[n]
+    tree = KDTree(positions)
+    distances, neighbours = tree.query(positions, k=2)
+    for n in range(count):
+        print(
+            f"star {n + 1} at ({int(columns[n])}, {int(rows[n])}) in patch {indices[n]}: "
+            f"flux {fluxes[n]:.1f}, "
+            f"nearest {neighbours[n, 1] + 1} at {distances[n, 1]:.1f} pixels"
+        )
+    print(f"patches: {patch_count}")
