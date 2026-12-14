@@ -28,6 +28,19 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   SciPy 1.18.1's bits, and `method="L-BFGS-B"` (both 2-point forward finite differences and
   analytic `jac=`) returning `LbfgsbResult` ([Optimization](docs/reference/optimize.md), roadmap
   3.20.7).
+- Fixed: a tuple target in a `prange` body, `a[i], b[i] = ...`, lost every write
+  (roadmap 1.9.1038).
+- Fixed: `factorial`, `comb` and `perm` with `exact=True` panicked or gave negative counts past
+  the range of `int`; they now form the count exactly and round it once (roadmap 1.9.1057).
+- Fixed: a Parquet file whose row-group counts overflow when added is reported as damaged
+  instead of panicking or being read as whole (roadmap 1.9.1061).
+- Fixed: `df.tail(n)` at the smallest `int` panicked or gave every row; it gives none
+  (roadmap 1.9.1071).
+- Changed: `minimize_scalar` panics on a NaN tolerance for every method, on a negative one for
+  `"golden"` and `"bounded"`, and on `bounds` whose distance overflows; `least_squares` on a
+  `diff_step` that is not finite; `fftfreq` and `rfftfreq` on a length below 1 or a spacing of
+  0; and `quad` on a NaN `wvar` for `"cauchy"` and the `"alg"` weights. Each gave a wrong
+  answer reported as a success (roadmap 1.9.1080 to 1.9.1083).
 - Fixed: the variable of a loop over `df.itertuples()` could be moved and assigned, but a move
   freed the row's text twice and a read after an assignment saw the old row. The variable now
   owns each row (roadmap 1.9.1072).

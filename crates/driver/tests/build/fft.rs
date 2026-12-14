@@ -1,9 +1,11 @@
 //! The `fft` module (roadmap 3.10, decision 0040), built and run against `NumPy`'s `numpy.fft` for
 //! the same input. Inputs come from `random.Philox`, which draws `NumPy`'s numbers bit for bit,
 //! and results are printed to 12 significant digits, since `NumPy`'s pocketfft adds in its own
-//! order.
+//! order. Frequencies of no samples, or of samples 0 apart, panic where `NumPy` raises.
 
 use super::examples::prints;
+use super::{baryon_build, package, panic_report, stderr};
+use std::process::Command;
 
 /// `fft` and `ifft` of a power-of-two length, 8, of lengths 6 and 7 through the mixed-radix
 /// transform, and of length 1; `rfft` of 9 real samples and `irfft` back, with `n` given and
@@ -435,4 +437,51 @@ def main():
          9.99882519604e+307,-1.53279806169e+306\n-9.9999265734e+307,-3.83213584334e+305\n",
     )
     .unwrap();
+}
+
+/// `fftfreq` and `rfftfreq` of a length below 1 or a spacing of 0 panic (roadmap 1.9.1082,
+/// Neon's issue #1485), where `NumPy` raises: they gave `[nan]`, `[nan inf inf]`, or a panic
+/// on an array of length -1.
+#[test]
+fn frequencies_of_no_samples_or_no_spacing_panic() {
+    let calls = [
+        (
+            "fftfreq(0)",
+            "n >= 1, \"fftfreq needs a length of at least 1\"",
+            92,
+        ),
+        (
+            "rfftfreq(0)",
+            "n >= 1, \"rfftfreq needs a length of at least 1\"",
+            109,
+        ),
+        (
+            "rfftfreq(-3)",
+            "n >= 1, \"rfftfreq needs a length of at least 1\"",
+            109,
+        ),
+        (
+            "rfftfreq(4, 0.0)",
+            "d != 0.0, \"rfftfreq needs a sample spacing that is not 0\"",
+            110,
+        ),
+    ];
+    for (index, (call, assertion, line)) in calls.into_iter().enumerate() {
+        let program =
+            format!("from fft import fftfreq, rfftfreq\n\n\ndef main():\n    print({call})\n");
+        let directory = package(
+            &format!("fft-frequencies-panic-{index}"),
+            &[("main.byn", &program)],
+        )
+        .unwrap();
+        let (output, executable) = baryon_build(&directory).unwrap();
+        assert!(output.status.success(), "{}", stderr(&output));
+        let run = Command::new(&executable).output().unwrap();
+        assert_eq!(run.status.code(), Some(101), "{call}");
+        assert_eq!(
+            panic_report(&run),
+            format!("panic: assertion failed: {assertion}\n  --> <std>/fft.byn:{line}:5\n"),
+            "{call}"
+        );
+    }
 }

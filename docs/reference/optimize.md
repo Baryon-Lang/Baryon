@@ -179,7 +179,7 @@ def main() -> Raises[None, ValueError]:
 | `x_scale` | Positive finite scale vector (length 1 or `n`), TRF only | `None` |
 | `loss` | `"linear"`, `"soft_l1"`, `"huber"`, `"cauchy"` or `"arctan"` | `"linear"` |
 | `f_scale` | Soft residual margin for robust `loss` (must be > 0), TRF only | `1.0` |
-| `diff_step` | Relative step for 2-pt FD (without `jac`); None uses √ε | `None` |
+| `diff_step` | Relative step for 2-pt FD (without `jac`); None uses √ε; must be finite for `"lm"` | `None` |
 | `tr_solver` | Trust-region subproblem solver (`"exact"` only), TRF only | `"exact"` |
 | `max_nfev` | Max `fun` evaluations (excluding FD); None means `100 × len(x0)` | `None` |
 | `args` | Constants passed to `fun` (and `jac`) after the parameters | `()` |
@@ -318,7 +318,9 @@ not an error: `success` is false and `message` says why. So is a walk that ends 
 bracket, at the lowest of its last three points. A walk still going after 1,000 steps, as on a
 line, raises `RuntimeError`; three points that do not bracket a minimum raise `ValueError`. A
 negative `xtol`, a `bracket` of another length or out of order, and `bounds` that are not
-finite or out of order panic with SciPy's messages.
+finite or out of order panic with SciPy's messages. So do a NaN tolerance, for every method,
+and `bounds` so far apart that their distance overflows `f64`, where SciPy would report a
+search that never ran, or `inf`, as a success (roadmap 1.9.1080).
 
 ## Minimizing a function of several variables
 
