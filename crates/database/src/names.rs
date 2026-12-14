@@ -110,10 +110,12 @@ pub const BUILTINS: [&str; 65] = [
 /// bzip2 streams, named as Python's `bz2` is, and `lzma` roadmap 3.27.10's xz files, named as
 /// Python's `lzma` is. `integrate` is roadmap 3.19's numerical integration, named as `SciPy`'s
 /// `scipy.integrate` is (decision 0054), and `interpolate` roadmap 3.21's interpolation, named
-/// as `scipy.interpolate` is (decision 0069). `time` is roadmap 1.13.19's clocks, named as
-/// Python's `time` is. `optimize` is roadmap 3.20's root finding and optimization, named as
-/// `scipy.optimize` is (decision 0071). `base64` is roadmap 3.29.1's base64 text, named as
-/// Python's `base64` is. `erfa` is roadmap 3.31's ERFA astronomy routines, named as `pyerfa`'s
+/// as `scipy.interpolate` is (decision 0069). `ndimage` is roadmap 3.22.1's image processing and
+/// `spatial` roadmap 3.22.2's k-d tree, named as `scipy.ndimage` and `scipy.spatial` are.
+/// `time` is roadmap 1.13.19's clocks, named as Python's `time` is. `optimize` is roadmap
+/// 3.20's root finding and optimization, named as `scipy.optimize` is (decision 0071).
+/// `base64` is roadmap 3.29.1's base64 text, named as Python's `base64` is. `erfa` is roadmap
+/// 3.31's ERFA astronomy routines, named as `pyerfa`'s
 /// `erfa` is (decision 0039). `astrobaryon.utils.iers` is roadmap 4.2.2.1's Earth orientation
 /// data and `astrobaryon.coordinates` roadmap 4.2.4's celestial coordinates, its offline catalog
 /// lookup first (decision 0080). `astrobaryon.time` is roadmap 4.2.2.2's `Time` and `TimeDelta`,
@@ -130,7 +132,7 @@ pub const BUILTINS: [&str; 65] = [
 /// Photutils-Baryon, the first of the `photutils` modules, which keep Photutils' names and paths
 /// (the chief designer, 2026-12-09, card 126); `photutils.aperture` is roadmap 4.7.4's apertures
 /// and aperture photometry.
-pub const STANDARD_MODULES: [&str; 36] = [
+pub const STANDARD_MODULES: [&str; 38] = [
     "math",
     "random",
     "sys",
@@ -143,6 +145,8 @@ pub const STANDARD_MODULES: [&str; 36] = [
     "special",
     "integrate",
     "interpolate",
+    "ndimage",
+    "spatial",
     "optimize",
     "fits",
     "netCDF4",
