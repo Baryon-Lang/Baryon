@@ -289,6 +289,47 @@ evolve the position.`
 | `get_body(body, time, location)`, `get_sun(time)` | The same, and `table=` after `location` | The built-in ephemeris only, and `location` is required to be an `EarthLocation` or left out; `time.location` is not read |
 | `SkyCoord([...], [...])`, `SkyCoord.from_name` | Not built | Arrays go through the engine's `_many` functions meanwhile |
 
+## Side by side with AstroPy
+
+The worked example is [`night_sky.byn`](../examples/night_sky.byn): the Moon and the bright
+planets over Cerro Pachón one night, each with its azimuth, altitude with refraction and
+distance, the Sun's altitude, and the Moon's declination from the observatory and from the
+Earth's centre. The same program in AstroPy 8.0.2:
+
+```python
+from astropy import units as u
+from astropy.coordinates import AltAz, EarthLocation, get_body, get_sun
+from astropy.time import Time
+
+pachon = EarthLocation.from_geodetic(-70.73669 * u.deg, -30.24075 * u.deg, 2722.0 * u.m)
+when = Time("2025-03-02 00:30:00")
+sky = AltAz(obstime=when, location=pachon, pressure=744.0 * u.hPa, temperature=12.0 * u.deg_C)
+sun = get_sun(when).transform_to(sky)
+print("sun altitude:", sun.alt.degree)
+for name in ["moon", "venus", "mars", "jupiter", "saturn"]:
+    body = get_body(name, when, pachon)
+    seen = body.transform_to(sky)
+    print(name, seen.az.degree, seen.alt.degree, body.distance.to(u.au))
+here = get_body("moon", when, pachon)
+centre = get_body("moon", when)
+print("moon's declination here and from the Earth's centre:", here.dec.degree,
+      centre.dec.degree)
+```
+
+The AstroBaryon program reads the same, with `astrobaryon` for `astropy`, `main()` around it,
+and the Earth orientation table opened once and passed to `AltAz` and `get_body`, where
+AstroPy reads its own. It prints every line AstroPy prints, digit for digit:
+
+```text
+sun altitude: -16.257925228825904
+moon 274.46570400989157 -2.2684002655988293 0.002421176817946328 AU
+venus 279.3904521977325 -4.860328812146332 0.337223628240022 AU
+mars 13.222932937470535 32.7284436055261 0.8704430207532232 AU
+jupiter 331.380682113006 32.258733008982695 4.993687875303008 AU
+saturn 257.8807132231579 -9.55385834932736 10.58888363436444 AU
+moon's declination here and from the Earth's centre: 4.924240497816083 4.4199113633279055
+```
+
 ## Validation
 
 `tests/build/sky_coord.rs` runs a program that `tests/fixtures/sky_coord/generate.py` writes

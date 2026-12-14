@@ -1,0 +1,33 @@
+"""The Moon and the bright planets over Cerro Pachón on the night of 2025 March 1: where each
+stands in the sky and how far away it is, how far below the horizon the Sun is, and how far
+the Moon moves on the sky between the Earth's centre and the observatory.
+
+Each body comes from `get_body`, seen from the observatory with light travel time, light
+deflection and aberration, then moves into the observatory's azimuth and altitude with
+refraction for the night's air. Every number printed is AstroPy 8.0.2's, to the last digit:
+the same program in AstroPy is in
+[Positions on the sky](../reference/sky-coordinates.md#side-by-side-with-astropy).
+"""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import AltAz, EarthLocation, get_body, get_sun
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    table = IERS_A.open()
+    pachon = EarthLocation.from_geodetic(-70.73669 * u.deg, -30.24075 * u.deg, 2722.0 * u.m)
+    when = Time("2025-03-02 00:30:00")
+    sky = AltAz(obstime=when, location=pachon, table=table, pressure=744.0 * u.hPa,
+                temperature=12.0 * u.deg_C)
+    sun = get_sun(when).transform_to(sky)
+    print("sun altitude:", sun.alt.degree)
+    for name in ["moon", "venus", "mars", "jupiter", "saturn"]:
+        body = get_body(name, when, pachon, table)
+        seen = body.transform_to(sky)
+        print(name, seen.az.degree, seen.alt.degree, body.distance.to(u.au))
+    here = get_body("moon", when, pachon, table)
+    centre = get_body("moon", when)
+    print("moon's declination here and from the Earth's centre:", here.dec.degree,
+          centre.dec.degree)
