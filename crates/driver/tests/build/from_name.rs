@@ -63,7 +63,7 @@ fn from_name_gives_astropys_coordinates() -> io::Result<()> {
     Ok(())
 }
 
-/// Checks `printed` against `expected`: exactly on Linux, where the coordinates are AstroPy's to
+/// Checks `printed` against `expected`: exactly on Linux, where the coordinates are `AstroPy`'s to
 /// the bit, and elsewhere each number within the sky tests' bound for another platform's
 /// mathematics library (`sky_coord::close`), the words between them exactly.
 fn same_or_close(printed: &str, expected: &str) {
