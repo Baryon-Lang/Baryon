@@ -26,7 +26,8 @@ fn run(name: &str, text: &str) -> io::Result<(String, Option<i32>, String)> {
 }
 
 /// `-0` is 0, the first element, as in Python (roadmap 1.9.1012, Neon's issue #1385): lowering
-/// counted it back from the length, one past the end, in indexes checked or not, slices and `shape`.
+/// counted it back from the length, one past the end, in indexes checked or not, slices and
+/// `shape`.
 #[test]
 fn minus_zero_indexes_from_the_start() {
     let program = r#"Vec3 = Fixed[f64, (3,)]
