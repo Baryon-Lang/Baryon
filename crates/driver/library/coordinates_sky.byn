@@ -23,7 +23,7 @@ from astrobaryon_frames import rotate, rotate_with_distance
 from coordinates_angle import Angle, Latitude, Longitude
 from coordinates_angles import angle_to
 from coordinates_dated import CIRS, GCRS, AltAz, Carried, DatedFrame
-from coordinates_dated_paths import Held, between, from_icrs, merged, to_icrs
+from coordinates_dated_paths import Held, between, from_icrs, held_degrees, merged, to_icrs
 from coordinates_frames import (
     ALTAZ_FRAME, BarycentricMeanEcliptic, CIRS_FRAME, ECLIPTIC_FRAME, FK5, FK5_FRAME,
     GALACTIC_FRAME, GCRS_FRAME, Galactic, ICRS, ICRS_FRAME, frame_code, frame_name, frame_path,
@@ -43,10 +43,7 @@ class SkyCoord(Struct, Copy):
     frame_code: int  # the frame, numbered as `coordinates_frames` numbers them
     equinox1: f64  # the coordinate's equinox, a two-part TT Julian date, J2000 unless given;
     equinox2: f64  # it sets FK5's and the ecliptic's, and stays through other frames
-    lon_value: f64  # the longitude, in `unit_code`'s unit, wrapped into 0 to 360 degrees
-    lat_value: f64  # the latitude, in `unit_code`'s unit
-    unit_code: int  # the unit of both: 0 degrees, as made, 2 radians, as transformed
-    distance_pc: f64  # parsecs, NaN for none
+    position: Held  # the angles, in degrees as made and radians as transformed, the distance
     pm_lon_coslat: f64  # mas/yr, NaN for none
     pm_lat: f64  # mas/yr, NaN for none
     radial_velocity_km_s: f64  # km/s, NaN for none
@@ -96,11 +93,8 @@ class SkyCoord(Struct, Copy):
         self.frame_code = where.frame_code
         self.equinox1 = where.equinox1
         self.equinox2 = where.equinox2
-        self.lon_value = where.lon
-        self.unit_code = 0
-        self.lat_value = where.lat
+        self.position = held_degrees(where.lon, where.lat, distance)
         self.moved = False
-        self.distance_pc = nan if distance is None else distance.value
         self.pm_lon_coslat = moving
         self.pm_lat = rising
         self.radial_velocity_km_s = nan if radial_velocity is None else radial_velocity.value
@@ -124,11 +118,8 @@ class SkyCoord(Struct, Copy):
         self.frame_code = where.frame_code
         self.equinox1 = where.equinox1
         self.equinox2 = where.equinox2
-        self.lon_value = where.lon
-        self.unit_code = 0
-        self.lat_value = where.lat
+        self.position = held_degrees(where.lon, where.lat, distance)
         self.moved = False
-        self.distance_pc = nan if distance is None else distance.value
         self.pm_lon_coslat = nan
         self.pm_lat = nan
         self.radial_velocity_km_s = nan
@@ -154,11 +145,8 @@ class SkyCoord(Struct, Copy):
         self.frame_code = where.frame_code
         self.equinox1 = where.equinox1
         self.equinox2 = where.equinox2
-        self.lon_value = where.lon
-        self.unit_code = 0
-        self.lat_value = where.lat
+        self.position = held_degrees(where.lon, where.lat, distance)
         self.moved = False
-        self.distance_pc = nan if distance is None else distance.value
         self.pm_lon_coslat = nan
         self.pm_lat = nan
         self.radial_velocity_km_s = nan
@@ -182,22 +170,23 @@ class SkyCoord(Struct, Copy):
 
     def _lon_degrees(self) -> f64:
         """The longitude in degrees."""
-        return angle_to(self.lon_value, unit_name(self.unit_code), "deg")
+        return angle_to(self.position.lon, unit_name(self.position.unit_code), "deg")
 
     def _lat_degrees(self) -> f64:
         """The latitude in degrees."""
-        return angle_to(self.lat_value, unit_name(self.unit_code), "deg")
+        return angle_to(self.position.lat, unit_name(self.position.unit_code), "deg")
 
     def _radians(self) -> tuple[f64, f64]:
         """The longitude and latitude in radians."""
-        unit = unit_name(self.unit_code)
-        return (angle_to(self.lon_value, unit, "rad"), angle_to(self.lat_value, unit, "rad"))
+        at = self.position
+        unit = unit_name(at.unit_code)
+        return (angle_to(at.lon, unit, "rad"), angle_to(at.lat, unit, "rad"))
 
     def _longitude(self, name: str, frames: list[int]) -> Longitude:
         """The longitude as a `Longitude`, by `name`, which only `frames` have."""
         assert self.frame_code in frames, no_attribute(name)
         try:
-            return Longitude(self.lon_value, unit_name(self.unit_code))
+            return Longitude(self.position.lon, unit_name(self.position.unit_code))
         except ValueError as error:
             assert False, error.message
         return Longitude(nan * u.deg)
@@ -207,7 +196,7 @@ class SkyCoord(Struct, Copy):
         assert self.frame_code in frames, no_attribute(name)
         latitude: Latitude | None = None
         try:
-            latitude = Latitude(self.lat_value, unit_name(self.unit_code))
+            latitude = Latitude(self.position.lat, unit_name(self.position.unit_code))
         except ValueError as error:
             assert False, error.message
         assert latitude is not None
@@ -264,12 +253,12 @@ class SkyCoord(Struct, Copy):
     @property
     def distance(self) -> Quantity[u.pc]:
         """The distance, NaN parsecs when the coordinate has none."""
-        return self.distance_pc * u.pc
+        return self.position.distance_pc * u.pc
 
     @property
     def has_distance(self) -> bool:
         """Whether the coordinate has a distance."""
-        return not isnan(self.distance_pc)
+        return not isnan(self.position.distance_pc)
 
     def _motion(self, name: str, frames: list[int], value: f64) -> Quantity[u.mas / u.yr]:
         """A proper motion component by `name`, which only `frames` have, NaN when the
@@ -312,7 +301,7 @@ class SkyCoord(Struct, Copy):
         in a dated frame first goes to ICRS."""
         here = self.dated
         if here is not None:
-            icrs = self._holding(to_icrs(self._held(), here), None, ICRS_FRAME)
+            icrs = self._holding(to_icrs(self.position, here), None, ICRS_FRAME)
             return icrs._to(code, equinox1, equinox2)
         path = frame_path(self.frame_code, self.equinox1, self.equinox2, code, equinox1,
                           equinox2)
@@ -325,30 +314,24 @@ class SkyCoord(Struct, Copy):
         lon, lat = self._radians()
         has_motion = not isnan(self.pm_lon_coslat)
         if self.has_distance:
-            lon, lat, length = rotate_with_distance(path, lon, lat, self.distance_pc, has_motion)
-            out.distance_pc = length
+            distance = self.position.distance_pc
+            lon, lat, length = rotate_with_distance(path, lon, lat, distance, has_motion)
+            out.position.distance_pc = length
         else:
             for matrix in path:
                 lon, lat = rotate(matrix, lon, lat)
-        out.lon_value = lon
-        out.lat_value = lat
-        out.unit_code = 2
+        out.position.lon = lon
+        out.position.lat = lat
+        out.position.unit_code = 2
         out.moved = has_motion or not isnan(self.radial_velocity_km_s) or self.moved
         return out
-
-    def _held(self) -> Held:
-        """The position as the dated frames' transforms take it."""
-        return Held(self.lon_value, self.lat_value, self.unit_code, self.distance_pc)
 
     def _holding(self, h: Held, frame: DatedFrame | None, code: int) -> SkyCoord:
         """This coordinate moved to the position `h` in the frame numbered `code`, dated by
         `frame` or not dated; a transform drops the velocity, as AstroPy's would change it."""
         out = self
         out.frame_code = code
-        out.lon_value = h.lon
-        out.lat_value = h.lat
-        out.unit_code = h.unit_code
-        out.distance_pc = h.distance_pc
+        out.position = h
         out.dated = frame
         moving = not isnan(self.pm_lon_coslat) or not isnan(self.radial_velocity_km_s)
         out.moved = self.moved or moving
@@ -359,10 +342,10 @@ class SkyCoord(Struct, Copy):
         where it has one, else through ICRS; one already in `frame` stays as it is."""
         here = self.dated
         if here is not None:
-            out = self._holding(between(self._held(), here, frame), frame, frame.code)
+            out = self._holding(between(self.position, here, frame), frame, frame.code)
         else:
             there = self._to(ICRS_FRAME, self.equinox1, self.equinox2)
-            out = there._holding(from_icrs(there._held(), frame), frame, frame.code)
+            out = there._holding(from_icrs(there.position, frame), frame, frame.code)
         out.obstime = frame.obstime
         if frame.code == ALTAZ_FRAME:
             out.carried = Carried(frame.place, frame.air)
@@ -452,9 +435,9 @@ class SkyCoord(Struct, Copy):
         `angular_separation` and `position_angle` take them: the longitudes subtracted in the
         unit of `other`'s, then converted."""
         there = other._in_frame_of(self)
-        unit = unit_name(there.unit_code)
-        mine = angle_to(self.lon_value, unit_name(self.unit_code), unit)
-        apart = angle_to(there.lon_value - mine, unit, "rad")
+        unit = unit_name(there.position.unit_code)
+        mine = angle_to(self.position.lon, unit_name(self.position.unit_code), unit)
+        apart = angle_to(there.position.lon - mine, unit, "rad")
         return (apart, self._radians()[1], there._radians()[1])
 
     def separation(self, other: SkyCoord) -> Angle:
@@ -480,13 +463,13 @@ class SkyCoord(Struct, Copy):
         does, and for one in a frame other than ICRS, which is not built yet.
         """
         moved = moved_place(self._lon_degrees(), self._lat_degrees(), self.pm_lon_coslat,
-                            self.pm_lat, self.distance_pc, self.radial_velocity_km_s,
+                            self.pm_lat, self.position.distance_pc, self.radial_velocity_km_s,
                             self.obstime, new_obstime, self.moved, self.frame_code)
         out = self
-        out.lon_value = moved[0]
-        out.lat_value = moved[1]
-        out.unit_code = 2
-        if not isnan(self.distance_pc):
-            out.distance_pc = moved[2]
+        out.position.lon = moved[0]
+        out.position.lat = moved[1]
+        out.position.unit_code = 2
+        if not isnan(self.position.distance_pc):
+            out.position.distance_pc = moved[2]
         out.obstime = new_obstime
         return out

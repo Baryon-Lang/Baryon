@@ -27,6 +27,7 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from astrobaryon import units as u
 from astrobaryon_frames import wrap_longitude
 from astrobaryon_frames_bodies import aticq_near, atciqz_near, gcrs_astrom_at, observer_posvel
 from astrobaryon_frames_dated import HALF_PI, aticq, atciqz, minus, observer_astrom, plus
@@ -53,6 +54,13 @@ class Held(Struct, Copy):
 def held_angles(lon: f64, lat: f64, distance_pc: f64) -> Held:
     """A position held as its angles, `lon` and `lat` in radians, at `distance_pc`."""
     return Held(lon, lat, 2, distance_pc)
+
+
+def held_degrees(lon: f64, lat: f64, distance: Quantity[u.pc] | None) -> Held:
+    """A position as `SkyCoord` makes it: `lon` and `lat` in degrees, at `distance`, if any."""
+    if distance is None:
+        return Held(lon, lat, 0, nan)
+    return Held(lon, lat, 0, distance.value)
 
 
 def _held_vector(p: Vec3, has_distance: bool) -> Held:
