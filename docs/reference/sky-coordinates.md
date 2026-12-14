@@ -5,7 +5,8 @@ The `astrobaryon.coordinates` module's `SkyCoord` is AstroPy's, for the AstroBar
 coordinates, with an optional distance, proper motion and radial velocity, transformed between
 those frames, into the sky seen from the Earth's centre at a time (GCRS and CIRS), into axes
 that turn with the Earth (ITRS) and into azimuth and altitude at a place and time, compared with
-another position and moved through time. Every result matches AstroPy 8 to the last bit on
+another position and moved through time; `get_body` and `get_sun` give the Sun, the Moon and
+the planets. Every result matches AstroPy 8 to the last bit on
 Linux: the build test compares a program's whole output with what AstroPy prints for the same
 calls.
 
@@ -201,6 +202,53 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
   attribute the new frame lacks. AstroBaryon follows both rules, so every step rounds where
   AstroPy's does.
 
+## The Sun, the Moon and the planets
+
+`get_body(body, time)` is where the Sun, the Moon or a planet is seen from the Earth's centre at
+`time`, and `get_body(body, time, location)` where it is seen from a place on the Earth, each a
+`SkyCoord` in the GCRS at `time` with its distance in au, as AstroPy's `get_body` gives it with
+its built-in ephemeris. `get_sun(time)` is AstroPy's quicker Sun.
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import AltAz, EarthLocation, get_body, get_sun
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    table = IERS_A.open()
+    when = Time("2025-03-01 03:00:00")
+    site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
+    moon = get_body("moon", when, site, table)
+    print(moon.ra.degree, moon.dec.degree)   # 355.26114341858784 -1.4546352493089831
+    print(moon.distance.to(u.km))            # 366460.04636163637 km
+    seen = moon.transform_to(AltAz(obstime=when, location=site, table=table))
+    print(seen.az.degree, seen.alt.degree)   # 240.31598222776307 -39.46117134410771
+    sun = get_sun(when)
+    print(sun.ra.degree, sun.dec.degree)     # 341.92791428171444 -7.659126993987168
+    mars = get_body("mars", when)
+    print(mars.distance.to(u.au))            # 0.8632043436817276 AU
+```
+
+- **`body`** is `"sun"`, `"moon"`, `"earth"`, `"mercury"`, `"venus"`,
+  `"earth-moon-barycenter"`, `"mars"`, `"jupiter"`, `"saturn"`, `"uranus"` or `"neptune"`, in
+  any case, as AstroPy names them; any other raises `ValueError`. The positions come from
+  ERFA's `epv00`, `moon98` and `plan94`, the ephemeris AstroPy calls `"builtin"`. A JPL
+  ephemeris is roadmap 4.2.4.7.
+- `get_body` finds where the light seen at `time` left the body, repeating until the light
+  travel time changes by less than 10 ns, then adds light deflection and aberration for the
+  observer. With `location` the GCRS frame carries the place's GCRS position and velocity,
+  AstroPy's `obsgeoloc` and `obsgeovel`, so the Moon is up to a degree from where the Earth's
+  centre sees it, and a later `transform_to(GCRS(obstime=t))` keeps that observer, as AstroPy's
+  attribute merging does. The form with `location` reads the default Earth orientation table,
+  or the one passed after it.
+- `get_sun` turns the Earth's heliocentric position around and adds the aberration of the
+  Earth's velocity, with no light travel time or deflection: from 2000 to 2026 it is up to
+  0.013″ from `get_body("sun", time)`.
+- A body's distance is held in au, as AstroPy holds it, so every transform keeps AstroPy's
+  bits; `distance` gives it in parsecs, and `.to(u.au)` or `.to(u.km)` back.
+
 ## Comparing two positions
 
 - **`a.separation(b)`** is the angle between them, an `Angle` in degrees, by Vincenty's
@@ -238,7 +286,8 @@ evolve the position.`
 | `GCRS(obstime=t)`, `CIRS(obstime=t)` | The same, and `table=` for `CIRS` | `obstime` is required; `GCRS`'s `obsgeoloc` and `obsgeovel` and `CIRS`'s `location` are not taken, though a `CIRS` frame takes the place of an `AltAz` frame the coordinate came through |
 | `c.transform_to(GCRS(obstime=t)).ra`, `c.transform_to(CIRS(obstime=t)).dec` | The same | None, to the last bit |
 | `ITRS(obstime=t)`, `c.x`, `c.y`, `c.z` | The same, and `table=` | `obstime` is required and `location` is not taken; `x`, `y` and `z` are parsecs, NaN for a direction, whose components `unit_vector` gives; `earth_location` is not built |
-| `SkyCoord([...], [...])`, `get_body`, `SkyCoord.from_name` | Not built | Arrays go through the engine's `_many` functions meanwhile |
+| `get_body(body, time, location)`, `get_sun(time)` | The same, and `table=` after `location` | The built-in ephemeris only, and `location` is required to be an `EarthLocation` or left out; `time.location` is not read |
+| `SkyCoord([...], [...])`, `SkyCoord.from_name` | Not built | Arrays go through the engine's `_many` functions meanwhile |
 
 ## Validation
 
@@ -272,7 +321,14 @@ is 285 lines, every digit AstroPy's.
 ten positions at random times, with and without a distance, from ICRS, GCRS and CIRS into
 `ITRS` and back and from one `ITRS` time to another; and nine positions from `ITRS` into
 `AltAz` at three observatories, with and without refraction, back into the `ITRS` at the
-frame's place and on to ICRS. That is 134 lines, every digit AstroPy's.
+frame's place and on to ICRS, with `x`, `y`, `z` and `unit_vector`. That is 172 lines, every
+digit AstroPy's.
+
+`tests/build/sky_bodies.rs` does the same for `get_body` and `get_sun` with
+`tests/fixtures/sky_bodies/generate.py`: the Sun, the Moon and the eight `plan94` bodies at 22
+random times, seen from the Earth's centre and from three observatories, and the Sun by
+`get_sun` at six of the times, each moved into ICRS, CIRS, `AltAz` with and without
+refraction, a GCRS at another time and `ITRS`. That is 224 lines, every digit AstroPy's.
 
 That check holds on Linux, where Baryon and NumPy call the same maths library, glibc, for
 `sin`, `cos` and `atan2`. On a CPU with AVX-512, NumPy 2.5 uses its own `arctan2`, which
@@ -282,7 +338,7 @@ last bit differently, so there an angle may differ from AstroPy's by up to one m
 and any other number by 1e-13 of itself or of 1, whichever is larger (the chief designer,
 2026-12-13).
 
-A distance is held in parsecs, where AstroPy keeps the unit it was given. A transform rotates
+A distance given to `SkyCoord` is held in parsecs, where AstroPy keeps the unit it was given. A transform rotates
 the position as a vector of that length, so with a distance in another unit the result can
 differ from AstroPy's in the last bits: in the example above, AstroPy gives `galactic.b` as
 -21.573308789429095 for 770 kpc and -21.57330878942908, as Baryon does, for 770,000 pc.
@@ -297,6 +353,10 @@ and moves one position into it in 0.6 to 1.3 ms on the same machine. Reading the
 instead of passing one adds about 150 ms, so a frame made in a loop should be given the table. A
 transform into a frame already made is about 1.5 to 2 µs.
 
+`get_body` costs about 13 ms on the same machine, against AstroPy's 3 to 4 ms, and `get_sun`
+3.5 ms, against 0.4 ms: the light travel time iteration calls ERFA's `epv00` several times, and
+`get_sun` makes its GCRS frame, so both pay the ERFA port's cost of reading its series again.
+
 A transform between the fixed frames is one to three 3×3 rotations, AstroPy's steps, and one
 conversion each way between angles and a vector; FK5 at an equinox other than J2000, and the
 ecliptic, first compute the precession matrix, which costs more than the rotations. A `SkyCoord` is
@@ -308,8 +368,8 @@ parallel, until `SkyCoord` holds arrays.
 
 - Arrays of positions in one `SkyCoord`, which wait for the rule `Time` follows
   ([decision 0084](../decisions/0084-one-time-or-many.md)).
-- A position made directly in a dated frame, and the Sun and Moon from `get_body`: the engine
-  computes them and the next part of roadmap 4.2.4.2 wraps them.
+- A position made directly in a dated frame.
+- `get_body` with a JPL ephemeris (roadmap 4.2.4.7) or for an array of times.
 - `GCRS(obsgeoloc=..., obsgeovel=...)`, `CIRS(location=...)`, `ITRS(location=...)`,
   `earth_location`, and a dated frame's `obstime` taken from the coordinate's when the frame is
   given none.
@@ -321,5 +381,6 @@ parallel, until `SkyCoord` holds arrays.
   converts it to TT directly; the two can differ in the last bits. Two frames at one time
   written in two scales are two frames, where AstroPy finds them the same.
 - Velocities carried through a transform, and `apply_space_motion` outside ICRS or with `dt=`.
-- A distance kept in the unit it was given, and a frame passed as an object to `SkyCoord(...)`.
+- A distance kept in the unit it was given, beyond the au of a body from `get_body` or
+  `get_sun`, and a frame passed as an object to `SkyCoord(...)`.
 - `SkyCoord.from_name` (roadmap 4.2.4.3).

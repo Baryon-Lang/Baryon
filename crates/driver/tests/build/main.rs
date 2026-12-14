@@ -183,6 +183,7 @@ mod shapes;
 mod shown_holders;
 mod signed_literals;
 mod sky_altaz;
+mod sky_bodies;
 mod sky_coord;
 mod sky_dated;
 mod sky_engine;

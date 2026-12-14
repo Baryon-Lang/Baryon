@@ -12,7 +12,7 @@ from astrobaryon import units as u
 from astrobaryon.time import Time
 from astrobaryon_frames import J2000_TT1, J2000_TT2, space_motion, wrap_longitude
 from coordinates_angles import angle_to, angle_wrap, latitude_check
-from coordinates_dated_paths import Held
+from coordinates_dated_paths import AU_TO_PC, Held
 from coordinates_frames import ICRS_FRAME, equinox_parts, frame_code
 from erfa import ErfaError
 from math import atan2, cos, hypot, isnan, nan, sin, sqrt
@@ -144,19 +144,27 @@ def moved_place(
         raise ValueError(error.message)
 
 
+def held_parsecs(position: Held, value: f64) -> f64:
+    """`value`, a length in the unit `position` holds its distance in, in parsecs, as
+    AstroPy's `to_value(u.pc)` gives it."""
+    if position.in_au:
+        return value * AU_TO_PC
+    return value
+
+
 def held_length(position: Held, index: int) -> Quantity[u.pc]:
     """Component `index` of a held ITRS vector in parsecs, NaN for a direction, as a
     `SkyCoord`'s `distance` is."""
-    if isnan(position.distance_pc):
+    if isnan(position.distance):
         return nan * u.pc
-    return position.vector[index] * u.pc
+    return held_parsecs(position, position.vector[index]) * u.pc
 
 
 def held_unit(position: Held) -> tuple[f64, f64, f64]:
     """A held ITRS vector scaled to length 1; a direction's vector is one already and comes
     back exactly as AstroPy holds it."""
     v = position.vector
-    if isnan(position.distance_pc):
+    if isnan(position.distance):
         return (v[0], v[1], v[2])
     length = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
     return (v[0] / length, v[1] / length, v[2] / length)

@@ -48,6 +48,13 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   frames at any equinox, `separation`, `position_angle` and `apply_space_motion`, each matching
   AstroPy 8.0.2 to the last bit ([Positions on the sky](docs/reference/sky-coordinates.md),
   roadmap 4.2.4.2).
+- Added: `get_body` and `get_sun` in `astrobaryon.coordinates`: the Sun, the Moon and the
+  planets from ERFA's built-in ephemeris as a `SkyCoord` in the GCRS, seen from the Earth's
+  centre or from an `EarthLocation`, with light travel time, deflection and aberration, the
+  distance held in au and the observer carried into later GCRS frames, each matching AstroPy
+  8.0.2 to the last bit through every frame
+  ([The Sun, the Moon and the planets](docs/reference/sky-coordinates.md#the-sun-the-moon-and-the-planets),
+  roadmap 4.2.4.2).
 - Added: the `ITRS` frame in `astrobaryon.coordinates`, axes fixed to the turning Earth:
   `ITRS(obstime=t)` takes any `SkyCoord` in, read as `x`, `y` and `z` in parsecs or as a
   `unit_vector`, and out, through CIRS, and straight to and from `AltAz` with AstroPy's own

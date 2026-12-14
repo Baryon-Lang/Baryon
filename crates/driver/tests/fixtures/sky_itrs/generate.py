@@ -108,15 +108,16 @@ def star():
 
 def xyz(name, coordinate):
     """Prints `name`'s ITRS x, y and z as AstroPy gives them, in parsecs with a distance, and
-    its unit vector: AstroPy's dimensionless x, y and z for a direction, and x, y and z over
-    their length, worked the way Baryon's `unit_vector` does, with a distance."""
+    its unit vector: AstroPy's dimensionless x, y and z for a direction, and x, y and z in the
+    unit AstroPy holds them in over their length, worked the way Baryon's `unit_vector` does,
+    with a distance."""
     cartesian = coordinate.cartesian
     values = [float(value.value) for value in (cartesian.x, cartesian.y, cartesian.z)]
     if cartesian.x.unit != u.one:
-        values = [value.to_value(u.pc) for value in (cartesian.x, cartesian.y, cartesian.z)]
+        parsecs = [value.to_value(u.pc) for value in (cartesian.x, cartesian.y, cartesian.z)]
         emit(
             f"print({name}.x, {name}.y, {name}.z)",
-            " ".join(shortest(value) + " pc" for value in values),
+            " ".join(shortest(value) + " pc" for value in parsecs),
         )
         length = math.sqrt(values[0] * values[0] + values[1] * values[1] + values[2] * values[2])
         values = [value / length for value in values]
