@@ -1,0 +1,97 @@
+"""`median_absolute_deviation`, `mad_std` and the biweight statistics against the 80 cases
+AstroPy 8.0.2 recorded in `robust.txt` (see `record.py`): every value must have AstroPy's bits,
+NaN matching NaN. Prints `done`, or each value that differs."""
+
+from astrobaryon.stats import (
+    biweight_location, biweight_midvariance, biweight_scale, mad_std, median_absolute_deviation,
+)
+from math import isnan
+
+
+def _same(got: f64, want: f64) -> bool:
+    """Whether `got` is `want`, NaN matching NaN."""
+    if isnan(want):
+        return isnan(got)
+    return got == want
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    fields = line.split(" ")
+    values: Array[f64, 1] = Array.zeros(len(fields))
+    for i in range(len(fields)):
+        values[i] = float(fields[i])
+    return values
+
+
+def _image(values: Array[f64, 1], rows: int, columns: int) -> Array[f64, 2]:
+    """`values` as a `rows` by `columns` image, in C order."""
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = values[i * columns + j]
+    return image
+
+
+def _case(case: int, block: list[str]) -> Raises[int, ValueError]:
+    """How many values of one recorded case, its three lines `block`, the port misses."""
+    header = block[0].split(" ")
+    ndim = int(header[0])
+    at = 1 + ndim
+    ignore_nan = header[at] == "1"
+    c_location = float(header[at + 1])
+    c_scale = float(header[at + 2])
+    centre: f64 | None = None
+    if header[at + 3] != "None":
+        centre = float(header[at + 3])
+    modify = header[at + 4] == "1"
+    data = _floats(block[1])
+    want = _floats(block[2])
+    got: Array[f64, 1] = Array.zeros(5)
+    if ndim == 1:
+        got[0] = median_absolute_deviation(data, ignore_nan=ignore_nan)
+        got[1] = mad_std(data, ignore_nan=ignore_nan)
+        got[2] = biweight_location(data, c=c_location, M=centre, ignore_nan=ignore_nan)
+        got[3] = biweight_midvariance(
+            data, c=c_scale, M=centre, modify_sample_size=modify, ignore_nan=ignore_nan,
+        )
+        got[4] = biweight_scale(
+            data, c=c_scale, M=centre, modify_sample_size=modify, ignore_nan=ignore_nan,
+        )
+    else:
+        image = _image(data, int(header[1]), int(header[2]))
+        got[0] = median_absolute_deviation(image, ignore_nan=ignore_nan)
+        got[1] = mad_std(image, ignore_nan=ignore_nan)
+        got[2] = biweight_location(image, c=c_location, M=centre, ignore_nan=ignore_nan)
+        got[3] = biweight_midvariance(
+            image, c=c_scale, M=centre, modify_sample_size=modify, ignore_nan=ignore_nan,
+        )
+        got[4] = biweight_scale(
+            image, c=c_scale, M=centre, modify_sample_size=modify, ignore_nan=ignore_nan,
+        )
+    names = ["median_absolute_deviation", "mad_std", "biweight_location",
+             "biweight_midvariance", "biweight_scale"]
+    wrong = 0
+    for k in range(5):
+        if not _same(got[k], want[k]):
+            print(f"case {case} {names[k]}: {got[k]}, want {want[k]}")
+            wrong += 1
+    return wrong
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines: list[str] = []
+    with open("robust.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 3
+    for case in range(cases):
+        block: list[str] = []
+        for k in range(3):
+            block.append(lines[3 * case + k].copy())
+        wrong += _case(case, block)
+    if cases != 80:
+        print(f"{cases} cases, want 80")
+    elif wrong == 0:
+        print("done")

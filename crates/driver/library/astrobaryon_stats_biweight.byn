@@ -1,0 +1,128 @@
+"""AstroBaryon's robust statistics (roadmap 4.2.9.1): `median_absolute_deviation`, `mad_std`,
+`biweight_location`, `biweight_scale` and `biweight_midvariance`, as `AstroPy` 8.0's
+`astropy.stats` has them, of a whole array.
+
+Each follows `AstroPy`'s NumPy expressions step by step, with NumPy's medians and pairwise sums,
+so the results have `AstroPy`'s bits. One caveat: on a processor with AVX-512, NumPy raises to
+the fourth power with its own vector code, which can round the last bit differently from the C
+library's `pow`, which Baryon and NumPy elsewhere use, so `biweight_midvariance` and
+`biweight_scale` can then differ from `AstroPy`'s in their last bits.
+
+Internal to the standard library: `astrobaryon.stats` re-exports the public names. `AstroPy` is
+copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isnan, nan
+from stats import median
+
+from astrobaryon_stats_bounds import MAD_TO_STD
+
+
+def flat(data: Array[f64, 2]) -> Array[f64, 1]:
+    """The elements of `data` in C order, row after row: NumPy's `data.ravel()`."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    values: Array[f64, 1] = Array.zeros(rows * columns)
+    for i in range(rows):
+        for j in range(columns):
+            values[i * columns + j] = data[i, j]
+    return values
+
+
+def _numbers(values: Array[f64, 1]) -> Array[f64, 1]:
+    """The elements of `values` that are not NaN, in order."""
+    count = 0
+    for i in range(len(values)):
+        if not isnan(values[i]):
+            count += 1
+    kept: Array[f64, 1] = Array.zeros(count)
+    count = 0
+    for i in range(len(values)):
+        if not isnan(values[i]):
+            kept[count] = values[i]
+            count += 1
+    return kept
+
+
+def _median(values: Array[f64, 1], ignore_nan: bool) -> f64:
+    """NumPy's `median` of `values`, NaN if any is NaN, or its `nanmedian` with `ignore_nan`,
+    which leaves the NaNs out. NaN when nothing is left."""
+    if ignore_nan:
+        return median(_numbers(values))
+    return median(values)
+
+
+def _sum(values: Array[f64, 1], ignore_nan: bool) -> f64:
+    """NumPy's pairwise `sum` of `values`, or its `nansum` with `ignore_nan`, which adds NaNs as
+    zeros."""
+    if not ignore_nan:
+        return values.sum()
+    zeroed = values.copy()
+    for i in range(len(zeroed)):
+        if isnan(zeroed[i]):
+            zeroed[i] = 0.0
+    return zeroed.sum()
+
+
+def deviation(values: Array[f64, 1], ignore_nan: bool) -> f64:
+    """The median absolute deviation of `values`: the median of `|x - median|`, each median
+    NumPy's, as `AstroPy`'s `median_absolute_deviation` finds it."""
+    centre = _median(values, ignore_nan)
+    return _median(abs(values - centre), ignore_nan)
+
+
+def location(values: Array[f64, 1], c: f64, centre: f64 | None, ignore_nan: bool) -> f64:
+    """`AstroPy`'s biweight location of `values`, about `centre` or the median, with tuning
+    constant `c`: the centre when the median absolute deviation is 0 or NaN."""
+    m = _median(values, ignore_nan)
+    if centre is not None:
+        m = centre
+    d = values - m
+    mad = deviation(values, ignore_nan)
+    if mad == 0.0 or isnan(mad):
+        return m
+    u = d / (c * mad)
+    weights: Array[f64, 1] = Array.zeros(len(values))
+    for i in range(len(values)):
+        if not abs(u[i]) >= 1.0:
+            far = 1.0 - u[i] * u[i]
+            weights[i] = far * far
+    return m + _sum(d * weights, ignore_nan) / _sum(weights, ignore_nan)
+
+
+def midvariance(
+    values: Array[f64, 1], c: f64, centre: f64 | None, modify_sample_size: bool,
+    ignore_nan: bool,
+) -> f64:
+    """`AstroPy`'s biweight midvariance of `values`, about `centre` or the median, with tuning
+    constant `c`: the square of the median absolute deviation when that is 0 or NaN.
+
+    `n` counts every element, the non-NaN ones with `ignore_nan`, or with `modify_sample_size`
+    only those within `c` deviations of the centre, as `AstroPy` counts them.
+    """
+    m = _median(values, ignore_nan)
+    if centre is not None:
+        m = centre
+    d = values - m
+    mad = deviation(values, ignore_nan)
+    if mad == 0.0 or isnan(mad):
+        return mad * mad
+    u = d / (c * mad)
+    first: Array[f64, 1] = Array.zeros(len(values))
+    second: Array[f64, 1] = Array.zeros(len(values))
+    inside = 0
+    counted = 0
+    for i in range(len(values)):
+        if not ignore_nan or not isnan(values[i]):
+            counted += 1
+        if abs(u[i]) < 1.0:
+            inside += 1
+            square = u[i] * u[i]
+            first[i] = d[i] * d[i] * (1.0 - square) ** 4.0
+            second[i] = (1.0 - square) * (1.0 - 5.0 * square)
+    n = counted
+    if modify_sample_size:
+        n = inside
+    total = abs(second.sum())
+    return float(n) * _sum(first, ignore_nan) / (total * total)

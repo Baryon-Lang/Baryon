@@ -1,0 +1,106 @@
+"""The `astrobaryon.stats` module: `AstroPy`'s sigma clipping and robust statistics, with
+`AstroPy`'s names (roadmap 4.2.9.1).
+
+`sigma_clip`, `SigmaClip` and `sigma_clipped_stats` clip outliers by their distance from the
+median or mean in standard deviations; `mad_std` and the biweight statistics estimate the
+centre and spread of data with outliers in it. Each gives `AstroPy` 8.0's results to the last
+bit (`biweight_midvariance` explains one exception). Baryon has no masked arrays, so
+a clipped value is NaN in the array `sigma_clip` returns. The functions take one-dimensional
+arrays and images; the statistics are of the whole array.
+
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_stats_biweight import deviation, flat, location, midvariance
+from astrobaryon_stats_bounds import MAD_TO_STD
+from astrobaryon_stats_clip import SigmaClip as SigmaClip
+from astrobaryon_stats_clip import sigma_clip as sigma_clip
+from astrobaryon_stats_clip import sigma_clipped_stats as sigma_clipped_stats
+from math import sqrt
+
+gaussian_sigma_to_fwhm: Final = 2.3548200450309493  # 2 sqrt(2 ln 2): a Gaussian's FWHM / sigma
+gaussian_fwhm_to_sigma: Final = 0.42466090014400953  # 1 / gaussian_sigma_to_fwhm
+
+
+def median_absolute_deviation(data: Array[f64, 1], ignore_nan: bool = False) -> f64:
+    """The median of the absolute deviations of `data` from its median, as `AstroPy`'s
+    `median_absolute_deviation`: NaN when any element is NaN, unless `ignore_nan` leaves the
+    NaNs out. Copies `data` twice."""
+    return deviation(data, ignore_nan)
+
+
+def median_absolute_deviation(data: Array[f64, 2], ignore_nan: bool = False) -> f64:
+    """The median absolute deviation of every element of an image."""
+    return deviation(flat(data), ignore_nan)
+
+
+def mad_std(data: Array[f64, 1], ignore_nan: bool = False) -> f64:
+    """The standard deviation estimated from the median absolute deviation, as `AstroPy`'s
+    `mad_std`: `median_absolute_deviation(data) * 1.482602218505602`, the factor that makes it
+    the standard deviation of normally distributed data."""
+    return deviation(data, ignore_nan) * MAD_TO_STD
+
+
+def mad_std(data: Array[f64, 2], ignore_nan: bool = False) -> f64:
+    """`mad_std` of every element of an image."""
+    return deviation(flat(data), ignore_nan) * MAD_TO_STD
+
+
+def biweight_location(
+    data: Array[f64, 1], c: f64 = 6.0, M: f64 | None = None, ignore_nan: bool = False,
+) -> f64:
+    """The biweight location of `data`, as `AstroPy`'s `biweight_location`: a centre that
+    weighs each value down by its distance from the median `M`, in units of `c` median
+    absolute deviations, to zero beyond `c`. `M` is the median unless given. Returns `M` when
+    the median absolute deviation is 0 or NaN; NaN when an element is NaN unless `ignore_nan`.
+    """
+    return location(data, c, M, ignore_nan)
+
+
+def biweight_location(
+    data: Array[f64, 2], c: f64 = 6.0, M: f64 | None = None, ignore_nan: bool = False,
+) -> f64:
+    """The biweight location of every element of an image."""
+    return location(flat(data), c, M, ignore_nan)
+
+
+def biweight_midvariance(
+    data: Array[f64, 1], c: f64 = 9.0, M: f64 | None = None, modify_sample_size: bool = False,
+    ignore_nan: bool = False,
+) -> f64:
+    """The biweight midvariance of `data`, as `AstroPy`'s `biweight_midvariance`: a variance
+    that weighs each value down by its distance from `M`, to zero beyond `c` median absolute
+    deviations. `modify_sample_size` counts only the values within that distance.
+
+    `AstroPy` raises each weight to the fourth power with NumPy's `power`, which on processors
+    with AVX-512 is vector code that can round the last bit differently from the C library's
+    `pow`, which Baryon uses, as NumPy does on other processors; against `AstroPy` on such a
+    processor the result can differ in its last bits.
+    """
+    return midvariance(data, c, M, modify_sample_size, ignore_nan)
+
+
+def biweight_midvariance(
+    data: Array[f64, 2], c: f64 = 9.0, M: f64 | None = None, modify_sample_size: bool = False,
+    ignore_nan: bool = False,
+) -> f64:
+    """The biweight midvariance of every element of an image."""
+    return midvariance(flat(data), c, M, modify_sample_size, ignore_nan)
+
+
+def biweight_scale(
+    data: Array[f64, 1], c: f64 = 9.0, M: f64 | None = None, modify_sample_size: bool = False,
+    ignore_nan: bool = False,
+) -> f64:
+    """The biweight scale of `data`, as `AstroPy`'s `biweight_scale`: the square root of
+    `biweight_midvariance`, a robust standard deviation."""
+    return sqrt(midvariance(data, c, M, modify_sample_size, ignore_nan))
+
+
+def biweight_scale(
+    data: Array[f64, 2], c: f64 = 9.0, M: f64 | None = None, modify_sample_size: bool = False,
+    ignore_nan: bool = False,
+) -> f64:
+    """The biweight scale of every element of an image."""
+    return sqrt(midvariance(flat(data), c, M, modify_sample_size, ignore_nan))
