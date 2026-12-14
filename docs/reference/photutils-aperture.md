@@ -351,7 +351,7 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `phot.flux` for an aperture of one position | `phot.flux[0]` | Always an array; Photutils gives a number for a single position |
 | `phot.area` | The same | A number of square pixels, not a `Quantity` |
 | `phot.to_table()` | The properties | No table type yet |
-| `AperturePhotometry(..., segmentation_image=, labels=, mask_method=)` | Not yet built | Segmentation images are not built |
+| `AperturePhotometry(..., segmentation_image=, labels=, mask_method=)` | Not yet built | Segmentation masking comes with segmentation images, row 4.7.9 |
 | `AperturePhotometry(..., n_threads=)`, `wcs=`, a list of apertures | Not yet built | Row 4.7.4 and the WCS row 3.32.1 |
 | `decode_aperture_flags(flags, return_bit_values=True)` | Not yet built | Test the bits with `&` |
 
