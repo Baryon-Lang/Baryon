@@ -379,10 +379,10 @@ last bit differently, so there an angle may differ from AstroPy's by up to one m
 and any other number by 1e-13 of itself or of 1, whichever is larger (the chief designer,
 2026-12-13).
 
-A distance given to `SkyCoord` is held in parsecs, where AstroPy keeps the unit it was given.
-A transform rotates the position as a vector of that length, so with a distance in another unit the result can
-differ from AstroPy's in the last bits: in the example above, AstroPy gives `galactic.b` as
--21.573308789429095 for 770 kpc and -21.57330878942908, as Baryon does, for 770,000 pc.
+A distance given to `SkyCoord` is held in parsecs, where AstroPy keeps the unit it was given. A
+transform rotates the position as a vector of that length, so with a distance in another unit the
+result can differ from AstroPy's in the last bits: in the example above, AstroPy gives `galactic.b`
+as -21.573308789429095 for 770 kpc and -21.57330878942908, as Baryon does, for 770,000 pc.
 
 ## Cost
 
