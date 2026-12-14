@@ -21,18 +21,18 @@ class BoxSpec(Struct, Copy):
     """How every box is clipped and measured: `_BoxStatsSpec`, with the background and RMS
     estimators each reduced to what the batch needs."""
 
-    clip: bool  # whether the box is sigma clipped at all
     sigma_lower: f64  # the lower clipping bound, in spreads
     sigma_upper: f64  # the upper clipping bound, in spreads
     maxiters: int  # the most clipping passes, or -1 for passes until nothing changes
     centre: int  # `CENTRE_MEDIAN` or `CENTRE_MEAN`
     spread: int  # `SPREAD_STD` or `SPREAD_MAD_STD`
+    location_c: f64  # the biweight location's tuning constant
+    location_m: f64  # the biweight location's centre, NaN for the median
+    scale_c: f64  # the biweight scale's tuning constant
+    scale_m: f64  # the biweight scale's centre, NaN for the median
+    clip: bool  # whether the box is sigma clipped at all
     biweight_location: bool  # whether the biweight location is measured
-    location_c: f64  # its tuning constant
-    location_m: f64  # its centre, NaN for the median
     biweight_scale: bool  # whether the biweight scale is measured
-    scale_c: f64  # its tuning constant
-    scale_m: f64  # its centre, NaN for the median
     mad_std: bool  # whether `mad_std` is measured
 
 
