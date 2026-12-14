@@ -1,9 +1,9 @@
 //! Differential oracle tests for Baryon's `erfa` standard-library module against `pyerfa`
 //! (`2.0.1.5`) and `numpy` (`2.5.5`).
 //!
-//! Covers tranche 1 (`roadmap 3.31.1`, tracked in `3.100.14`) across six family submodules and is
-//! structured so tranche 2 (`3.100.15`) can add its own submodules and fixtures while reusing
-//! [`verify_group`], [`BARYON_HELPERS`], and [`check`] directly.
+//! Covers tranche 1 (`roadmap 3.31.1`, tracked in `3.100.14`) and tranche 2 (`roadmap 3.31.2`,
+//! tracked in `3.100.15`), each across six family submodules sharing the [`verify_group`],
+//! [`BARYON_HELPERS`], and [`check`] harness.
 
 mod check;
 mod tranche1_astrometry;
@@ -12,6 +12,12 @@ mod tranche1_stars_geo;
 mod tranche1_statuses;
 mod tranche1_time;
 mod tranche1_vectors;
+mod tranche2_cio_earth;
+mod tranche2_frames;
+mod tranche2_geom;
+mod tranche2_models;
+mod tranche2_places;
+mod tranche2_statuses;
 
 use crate::harness::{baryon_build, package, stderr};
 use crate::known::{KnownMismatch, assert_oracle_results};
