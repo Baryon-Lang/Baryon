@@ -206,7 +206,12 @@ impl<'db> Builder<'db> {
                 // Each character is a new `str`, so the variable owns it, as the checker
                 // lets it (roadmap 1.9.1062): it may be changed, moved or assigned, and is
                 // dropped when assigned again or when it goes out of scope.
-                self.assign_part(target, Place::from(character), element);
+                match self.target(target) {
+                    Some((place, ty)) if ty == element => {
+                        self.replace(place, Operand::Move(Place::from(character)), target);
+                    }
+                    _ => self.assign_part(target, Place::from(character), element),
+                }
             }
             Elements::Indexed => {
                 let place = collection.clone().project(Projection::Index(vec![counter]));
