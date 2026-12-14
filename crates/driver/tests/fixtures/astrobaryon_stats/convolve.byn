@@ -1,0 +1,126 @@
+"""`convolve` against the 150 cases AstroPy 8.0.2 recorded in `convolve.txt` (see `record.py`):
+lines and images, each boundary, NaN interpolated over or filled, masks, and kernels with
+negative weights, normalized or not. Every value must have AstroPy's bits, NaN matching NaN.
+Prints `done`, or each value that differs."""
+
+from astrobaryon.convolution import KernelSizeError, convolve
+from math import isnan
+
+
+def _same(got: f64, want: f64) -> bool:
+    """Whether `got` is `want`, NaN matching NaN."""
+    if isnan(want):
+        return isnan(got)
+    return got == want
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    fields = line.split(" ")
+    values: Array[f64, 1] = Array.zeros(len(fields))
+    for i in range(len(fields)):
+        values[i] = float(fields[i])
+    return values
+
+
+def _image(values: Array[f64, 1], rows: int, columns: int) -> Array[f64, 2]:
+    """`values` as a `rows` by `columns` image, in C order."""
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = values[i * columns + j]
+    return image
+
+
+def _flags(line: str) -> Array[bool, 1]:
+    """The `0` and `1` flags of one line."""
+    fields = line.split(" ")
+    flags: Array[bool, 1] = Array.zeros(len(fields)) != 0.0
+    for i in range(len(fields)):
+        flags[i] = fields[i] == "1"
+    return flags
+
+
+def _mask_image(flags: Array[bool, 1], rows: int, columns: int) -> Array[bool, 2]:
+    """`flags` as a `rows` by `columns` mask, in C order."""
+    mask: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            mask[i, j] = flags[i * columns + j]
+    return mask
+
+
+def _compare(case: int, got: Array[f64, 1], want: Array[f64, 1]) -> int:
+    """How many of `got` differ from `want`, printing each."""
+    wrong = 0
+    for i in range(len(want)):
+        if not _same(got[i], want[i]):
+            print(f"case {case} value {i}: {got[i]}, want {want[i]}")
+            wrong += 1
+    return wrong
+
+
+def _flat(image: Array[f64, 2]) -> Array[f64, 1]:
+    """The pixels of `image` in C order."""
+    values: Array[f64, 1] = Array.zeros(image.shape[0] * image.shape[1])
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            values[i * image.shape[1] + j] = image[i, j]
+    return values
+
+
+def _case(
+    case: int, block: list[str],
+) -> Raises[int, ValueError | KernelSizeError | IndexError]:
+    """How many values of one recorded case, its five lines `block`, the port misses."""
+    header = block[0].split(" ")
+    ndim = int(header[0])
+    at = 1 + 2 * ndim
+    boundary: str | None = None
+    if header[at] != "None":
+        boundary = header[at].copy()
+    fill_value = float(header[at + 1])
+    treatment = header[at + 2].copy()
+    normalize = header[at + 3] == "1"
+    preserve = header[at + 4] == "1"
+    data = _floats(block[1])
+    kernel = _floats(block[2])
+    want = _floats(block[4])
+    if ndim == 1:
+        mask: Array[bool, 1] | None = None
+        if block[3] != "None":
+            mask = _flags(block[3])
+        got = convolve(
+            data, kernel, boundary=boundary, fill_value=fill_value, nan_treatment=treatment,
+            normalize_kernel=normalize, mask=mask, preserve_nan=preserve,
+        )
+        return _compare(case, got, want)
+    rows = int(header[1])
+    columns = int(header[2])
+    weights = _image(kernel, int(header[3]), int(header[4]))
+    flags: Array[bool, 2] | None = None
+    if block[3] != "None":
+        flags = _mask_image(_flags(block[3]), rows, columns)
+    image = convolve(
+        _image(data, rows, columns), weights, boundary=boundary, fill_value=fill_value,
+        nan_treatment=treatment, normalize_kernel=normalize, mask=flags, preserve_nan=preserve,
+    )
+    return _compare(case, _flat(image), want)
+
+
+def main() -> Raises[None, OSError | ValueError | KernelSizeError | IndexError]:
+    lines: list[str] = []
+    with open("convolve.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 5
+    for case in range(cases):
+        block: list[str] = []
+        for k in range(5):
+            block.append(lines[5 * case + k].copy())
+        wrong += _case(case, block)
+    if cases != 150:
+        print(f"{cases} cases, want 150")
+    elif wrong == 0:
+        print("done")

@@ -58,6 +58,20 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   wrote past the array, over the stack's return address or a heap block, or read uninitialised
   memory. It is now a compile error, and lowering keeps the bounds check for any constant index
   it cannot see is in range (roadmap 1.9.878).
+- Added: `astrobaryon.stats`, AstroPy's sigma clipping and robust statistics: `sigma_clip`,
+  `SigmaClip` and `sigma_clipped_stats` of lines and images, with no axis or along one,
+  clipped values NaN, and `median_absolute_deviation`, `mad_std`, `biweight_location`,
+  `biweight_midvariance` and `biweight_scale`, each matching AstroPy 8.0.2 to the last bit
+  ([Sigma clipping and robust statistics](docs/reference/astrobaryon-stats.md), roadmap
+  4.2.9.1).
+- Added: `astrobaryon.convolution`, AstroPy's `convolve` of lines and images with every
+  boundary, NaN values interpolated over or filled, and masks, and the `Gaussian1DKernel`,
+  `Gaussian2DKernel`, `Box1DKernel`, `Box2DKernel`, `Tophat2DKernel` and `CustomKernel`
+  kernels, matching AstroPy 8.0.2 to the last bit
+  ([Convolution with kernels](docs/reference/astrobaryon-convolution.md), roadmap 4.2.9.1).
+- Fixed: calling a struct whose `__call__` is defined more than once took the first
+  definition whatever the arguments were; the arguments now pick it, as they do for
+  `p.__call__(...)`.
 - Added: the AstroBaryon benchmark against AstroPy 8, `bench/astrobaryon/run.py`: twelve cases,
   from angle text and FITS tables to a million positions from ICRS to Galactic and to `AltAz`
   and a million times from UTC to TDB, each timed on one core on both sides with their

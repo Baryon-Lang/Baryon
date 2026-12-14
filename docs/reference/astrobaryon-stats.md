@@ -1,0 +1,131 @@
+# Sigma clipping and robust statistics: `astrobaryon.stats`
+
+`astrobaryon.stats` is AstroPy's sigma clipping and robust statistics: the tools that measure a
+sky level, a noise level or a centre when the data hold outliers such as stars, cosmic rays or
+bad pixels (roadmap 4.2.9.1). It keeps the names of `astropy.stats`, and every result has
+AstroPy 8.0.2's bits. Its companion [`astrobaryon.convolution`](astrobaryon-convolution.md)
+smooths images with kernels.
+
+```python
+from astrobaryon.stats import SigmaClip, mad_std, sigma_clip, sigma_clipped_stats
+from math import nan
+
+
+def main() -> Raises[None, ValueError]:
+    data = Array([1.0, 2.0, 2.5, 1.5, 2.0, 40.0, 1.8, nan])
+    print(sigma_clip(data, sigma=2.0))             # [1.  2.  2.5 1.5 2.  nan 1.8 nan]
+    print(sigma_clipped_stats(data, sigma=2.0))    # (1.8, 1.9, 0.46547466812563143)
+    print(mad_std(data, ignore_nan=True))          # 0.741301109252801
+    clipper = SigmaClip(sigma=2.0, maxiters=None, cenfunc="mean")
+    print(clipper.bounds(data))                    # (0.8690506637487372, 2.730949336251263)
+```
+
+Every line prints what AstroPy 8.0.2 gives. The worked example
+[`sky_background.byn`](../examples/sky_background.byn) measures the sky under a star field, then
+finds the stars in the smoothed image.
+
+## What it holds
+
+| Name | What it does |
+| --- | --- |
+| `sigma_clip(data, sigma=3.0, sigma_lower=None, sigma_upper=None, maxiters=5, cenfunc="median", stdfunc="std", axis=None)` | Returns `data` with every value further than `sigma_lower` standard deviations below the centre, or `sigma_upper` above it, replaced by NaN, finding the centre and spread again from the values left, up to `maxiters` times or until nothing changes. NaN and infinite values are clipped too. `data` is a line or an image; with `axis`, each line along that axis of an image is clipped on its own |
+| `SigmaClip(sigma=3.0, sigma_lower=None, sigma_upper=None, maxiters=5, cenfunc="median", stdfunc="std")` | The same settings kept in a struct: `clipper(data, axis=None)` clips, and `clipper.bounds(data, axis=None)` gives the final lower and upper bounds of a line, which AstroPy returns with `return_bounds=True` |
+| `sigma_clipped_stats(data, mask=None, mask_value=None, sigma=3.0, ..., std_ddof=0)` | The mean, median and standard deviation of `data` after clipping, as a tuple, leaving out first the elements `mask` marks True and those close to `mask_value` (NumPy's `isclose`) |
+| `median_absolute_deviation(data, ignore_nan=False)` | The median of the absolute deviations from the median |
+| `mad_std(data, ignore_nan=False)` | `median_absolute_deviation(data) * 1.482602218505602`: the standard deviation it implies for normally distributed data |
+| `biweight_location(data, c=6.0, M=None, ignore_nan=False)` | A robust centre: each value weighed down by its distance from `M` (the median unless given), in units of `c` median absolute deviations, to zero beyond `c` |
+| `biweight_midvariance(data, c=9.0, M=None, modify_sample_size=False, ignore_nan=False)` and `biweight_scale(...)` | A robust variance and its square root, a robust standard deviation |
+| `gaussian_sigma_to_fwhm`, `gaussian_fwhm_to_sigma` | 2.3548200450309493 and its inverse: a Gaussian's full width at half maximum per standard deviation |
+
+`cenfunc` is `"median"` or `"mean"` and `stdfunc` `"std"` or `"mad_std"`; any other raises
+`ValueError` with AstroPy's message, as does an axis the data lacks or a mask of another size,
+with NumPy's. As in AstroPy, a `sigma_lower` or `sigma_upper` of 0 takes `sigma`, and a
+`maxiters` of 0 or None clips until nothing changes. Without `ignore_nan`, a NaN makes the
+median, and so each robust statistic, NaN.
+
+### Two ways of clipping
+
+AstroPy clips in two ways, and this module does too, because they round differently. With no
+`axis`, it keeps the finite values and repeats NumPy's `median`, `mean` or `std` on what is
+left, each summing pairwise. With an `axis`, even `axis=0` on a line, it uses its C code, which
+copies each line's finite values to a buffer, finds the median by Wirth's selection, which
+reorders the buffer, and sums the mean and the standard deviation in that order, one value
+after another. The bounds can then differ in the last bit, and so, rarely, can which values a
+bound keeps. `sigma_clip(data)` and `sigma_clip(data, axis=0)` of a line are AstroPy's
+respective results.
+
+## Cost
+
+Clipping with no axis reads and copies the finite values once per pass, up to `maxiters`
+passes, and each median copies them once more and selects in place, about 3n comparisons on
+average. Along an axis, each line is copied to a buffer once, and each pass reads it about four
+times. The robust statistics copy the data two or three times and take two medians. Nothing is
+sorted.
+
+## For AstroPy users
+
+| AstroPy | AstroBaryon | Differences |
+| --- | --- | --- |
+| `from astropy.stats import sigma_clip, SigmaClip, sigma_clipped_stats` | `from astrobaryon.stats import sigma_clip, SigmaClip, sigma_clipped_stats` | None |
+| `sigma_clip(data)`, a masked array | `sigma_clip(data)`, an array with NaN where clipped | Baryon has no masked arrays: the result is `sigma_clip(data).filled(np.nan)`, and `masked=` and `copy=` are not taken |
+| `sigma_clip(data, axis=1, masked=False)` | `sigma_clip(data, axis=1)` | None, to the last bit |
+| `sigma_clip(data, masked=False)` with no axis, the values kept | `clipped = sigma_clip(data)`, then `clipped[~isnan(clipped)]` | The values kept are the same, in the same order |
+| `sigma_clip(data, return_bounds=True)` | `SigmaClip(...).bounds(data)` | Lines only |
+| `SigmaClip(...)(data)`, `sigclip.sigma`, `sigclip.maxiters` | The same | `maxiters` is None, not `inf`, when unlimited |
+| `cenfunc=np.nanmean`, `stdfunc=my_function` | Not yet | Only the names `"median"`, `"mean"`, `"std"` and `"mad_std"` |
+| `grow=` | Not yet | Needs binary dilation, roadmap 3.22 |
+| `sigma_clipped_stats(data, mask=m, mask_value=v, std_ddof=1)` | The same | NaN for all three when every value is masked, where AstroPy returns masked values; no `axis=` |
+| `SigmaClippedStats(data).mode()` and its other methods | Not yet | `sigma_clipped_stats` gives the mean, median and standard deviation |
+| `mad_std(data, ignore_nan=True)`, `median_absolute_deviation(data)` | The same | Of the whole array: `axis=` and `func=` are not taken |
+| `biweight_location(data, c=6.0, M=m)`, `biweight_scale`, `biweight_midvariance` | The same | Of the whole array; `M` may be a plain float, which AstroPy 8.0.2 refuses with no axis |
+| `biweight_midcovariance`, `biweight_midcorrelation`, `bootstrap`, `poisson_conf_interval`, `jackknife_stats` and the rest of `astropy.stats` | Not yet | Roadmap 4.2.9 |
+| `bottleneck` installed | Not used | AstroPy computes medians and sums with `bottleneck` when it is installed, which can round differently; AstroBaryon matches AstroPy without it |
+
+### Side by side with AstroPy
+
+[`sky_background.byn`](../examples/sky_background.byn) in AstroPy, which prints the same four
+lines, digit for digit:
+
+```python
+import math
+import numpy as np
+from astropy.convolution import Gaussian2DKernel, convolve
+from astropy.stats import biweight_location, mad_std, sigma_clipped_stats
+
+image = np.zeros((60, 80))
+stars = [(12.0, 15.0, 800.0), (40.0, 22.0, 300.0), (65.0, 48.0, 1200.0), (30.0, 50.0, 150.0),
+         (70.0, 8.0, 500.0)]
+for i in range(60):
+    for j in range(80):
+        image[i, j] = 100.0 + 0.5 * float((37 * i + 61 * j) % 23 - 11)
+        for x, y, flux in stars:
+            r2 = (float(j) - x) ** 2 + (float(i) - y) ** 2
+            image[i, j] += flux * math.exp(-r2 / (2.0 * 1.5 * 1.5))
+image[20, 33] = np.nan
+image[45, 64] = np.nan
+finite = image[~np.isnan(image)]
+print(f"plain:    mean {finite.mean():.4f}  std {finite.std():.4f}")
+mean, median, std = sigma_clipped_stats(image, sigma=3.0)
+print(f"clipped:  mean {mean:.4f}  median {median:.4f}  std {std:.4f}")
+print(f"robust:   biweight {biweight_location(finite):.4f}  mad_std {mad_std(finite):.4f}")
+smoothed = convolve(image - median, Gaussian2DKernel(1.5))
+peaks = int((smoothed > 10.0 * std).sum())
+print(f"smoothed: {peaks} pixels above 10 sigma, peak {smoothed.max():.4f}")
+```
+
+## Validation
+
+[`record.py`](../../crates/driver/tests/fixtures/astrobaryon_stats/record.py) runs AstroPy 8.0.2
+with NumPy 2.5.5 on random data with outliers, ties, NaN and infinite values, lines and images,
+and writes the results; `crates/driver/tests/build/astrobaryon_stats.rs` runs the same calls
+and compares every value bit for bit. That is 120 cases of `sigma_clip`, `SigmaClip` and
+`sigma_clipped_stats`, with and without an axis, masks and `mask_value`, with each centre and
+spread and random bounds and pass limits, and 80 of `median_absolute_deviation`, `mad_std` and
+the three biweight statistics, NaNs ignored or not, with a given `M` and the modified sample
+size. The test also checks the error messages.
+
+One caveat: on a processor with AVX-512, NumPy raises to the fourth power, which
+`biweight_midvariance` does, with its own vector code, which can differ from the C library's
+`pow` in the last bit. AstroBaryon computes what NumPy computes on any other processor, and
+`record.py` turns NumPy's AVX-512 code off to record it. Every other statistic is sums,
+products, divisions and square roots, the same bits on every processor.

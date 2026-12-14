@@ -1,0 +1,106 @@
+"""The Gaussian, box and top-hat kernels against the 100 kernels AstroPy 8.0.2 recorded in
+`kernels.txt` (see `record.py`). Each weight must equal AstroPy's to within the relative bound
+in `tolerance.txt`: 0, the last bit, where the C library is glibc, as AstroPy's was. Prints
+`done`, or each weight that differs."""
+
+from astrobaryon.convolution import (
+    Box1DKernel, Box2DKernel, Gaussian1DKernel, Gaussian2DKernel, Kernel1D, Kernel2D,
+    Tophat2DKernel,
+)
+
+
+def _same(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` is `want`, or within `bound` of it relative to `|want|`."""
+    return got == want or abs(got - want) <= bound * abs(want)
+
+
+def _optional(field: str) -> Raises[f64 | None, ValueError]:
+    """The float a header field holds, or None for `None`."""
+    if field == "None":
+        return None
+    return float(field)
+
+
+def _size(field: str) -> Raises[int | None, ValueError]:
+    """The size a header field holds, or None for `None`."""
+    if field == "None":
+        return None
+    return int(field)
+
+
+def _line(header: list[str]) -> Raises[Kernel1D, ValueError]:
+    """The one-dimensional kernel a header describes."""
+    a = float(header[1])
+    if header[0] == "gaussian1d":
+        return Gaussian1DKernel(
+            a, x_size=_size(header[4]), mode=header[6], factor=int(header[7]),
+        )
+    return Box1DKernel(a, x_size=_size(header[4]), factor=int(header[7]))
+
+
+def _image(header: list[str]) -> Raises[Kernel2D, ValueError]:
+    """The two-dimensional kernel a header describes."""
+    a = float(header[1])
+    x_size = _size(header[4])
+    y_size = _size(header[5])
+    factor = int(header[7])
+    if header[0] == "gaussian2d":
+        theta = 0.0
+        if header[3] != "None":
+            theta = float(header[3])
+        return Gaussian2DKernel(
+            a, _optional(header[2]), theta, x_size=x_size, y_size=y_size, mode=header[6],
+            factor=factor,
+        )
+    if header[0] == "box2d":
+        return Box2DKernel(a, x_size=x_size, y_size=y_size, factor=factor)
+    return Tophat2DKernel(a, x_size=x_size, y_size=y_size, mode=header[6], factor=factor)
+
+
+def _case(
+    case: int, header: list[str], fields: list[str], bound: f64,
+) -> Raises[int, ValueError]:
+    """How many weights of one recorded kernel the port misses, printing each."""
+    wrong = 0
+    if header[0] == "gaussian1d" or header[0] == "box1d":
+        line = _line(header)
+        if len(line.array) != int(fields[0]):
+            print(f"kernel {case}: {len(line.array)} weights, want {fields[0]}")
+            return 1
+        for i in range(len(line.array)):
+            if not _same(line.array[i], float(fields[1 + i]), bound):
+                print(f"kernel {case} weight {i}: {line.array[i]}, want {fields[1 + i]}")
+                wrong += 1
+        return wrong
+    image = _image(header)
+    rows = image.shape[0]
+    columns = image.shape[1]
+    if rows != int(fields[0]) or columns != int(fields[1]):
+        print(f"kernel {case}: {rows} by {columns}, want {fields[0]} by {fields[1]}")
+        return 1
+    for i in range(rows):
+        for j in range(columns):
+            want = float(fields[2 + i * columns + j])
+            if not _same(image.array[i, j], want, bound):
+                print(f"kernel {case} weight {i}, {j}: {image.array[i, j]}, want {want}")
+                wrong += 1
+    return wrong
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bound = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            bound = float(line.strip())
+    lines: list[str] = []
+    with open("kernels.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 2
+    for case in range(cases):
+        wrong += _case(case, lines[2 * case].split(" "), lines[2 * case + 1].split(" "), bound)
+    if cases != 100:
+        print(f"{cases} kernels, want 100")
+    elif wrong == 0:
+        print("done")

@@ -1,0 +1,120 @@
+//! `AstroBaryon`'s sigma clipping and robust statistics, `astrobaryon.stats` (roadmap 4.2.9.1),
+//! against the values `AstroPy` 8.0.2 recorded in `tests/fixtures/astrobaryon_stats/`, and
+//! `AstroPy`'s errors for bad settings. The statistics are sums, products, square roots and one
+//! `pow`, each correctly rounded or the C library's, so every value is `AstroPy`'s to the last
+//! bit; `tests/fixtures/astrobaryon_stats/record.py` says how the files were recorded.
+
+use super::examples::prints;
+use super::{baryon_build, package, stderr};
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::process::Command;
+
+/// Builds `program` as the package `name`, copies the recorded file `recorded` beside it, runs
+/// it there and returns what it printed.
+///
+/// # Errors
+///
+/// When writing the package, copying the file, or starting `baryon` or the program fails.
+///
+/// # Panics
+///
+/// When the program does not build or does not exit with status 0.
+fn printed(name: &str, program: &str, recorded: &str) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astrobaryon_stats");
+    fs::copy(fixtures.join(recorded), directory.join(recorded))?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
+
+/// `sigma_clip`, `SigmaClip` and `sigma_clipped_stats` give `AstroPy`'s clipped values,
+/// statistics and bounds in 120 cases, with and without an axis, on lines and images.
+#[test]
+fn sigma_clipping_matches_astropy_to_the_bit() -> io::Result<()> {
+    let program = include_str!("../fixtures/astrobaryon_stats/clip.byn");
+    assert_eq!(
+        printed("astrobaryon-stats-clip", program, "clip.txt")?,
+        "done\n"
+    );
+    Ok(())
+}
+
+/// `median_absolute_deviation`, `mad_std` and the three biweight statistics give `AstroPy`'s
+/// values in 80 cases, NaN values ignored or not.
+#[test]
+fn robust_statistics_match_astropy_to_the_bit() -> io::Result<()> {
+    let program = include_str!("../fixtures/astrobaryon_stats/robust.byn");
+    assert_eq!(
+        printed("astrobaryon-stats-robust", program, "robust.txt")?,
+        "done\n"
+    );
+    Ok(())
+}
+
+/// Bad settings raise `ValueError` with `AstroPy`'s and `NumPy`'s messages, and the constants are
+/// `AstroPy`'s.
+#[test]
+fn bad_settings_raise_astropys_errors() {
+    let program = "\
+from astrobaryon.stats import (
+    SigmaClip, gaussian_fwhm_to_sigma, gaussian_sigma_to_fwhm, sigma_clip, sigma_clipped_stats,
+)
+
+
+def main():
+    line = Array([1.0, 2.0, 3.0])
+    image: Array[f64, 2] = Array.zeros((2, 3))
+    try:
+        SigmaClip(cenfunc=\"mode\")
+    except ValueError as error:
+        print(error.message)
+    try:
+        sigma_clip(line, stdfunc=\"iqr\")
+    except ValueError as error:
+        print(error.message)
+    try:
+        sigma_clip(image, axis=2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        sigma_clip(line, axis=-2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        sigma_clipped_stats(line, mask=Array([True, False]))
+    except ValueError as error:
+        print(error.message)
+    print(gaussian_sigma_to_fwhm, gaussian_fwhm_to_sigma)
+";
+    prints(
+        "astrobaryon-stats-errors",
+        program,
+        "mode is an invalid cenfunc.\n\
+         iqr is an invalid stdfunc.\n\
+         axis 2 is out of bounds for array of dimension 2\n\
+         axis -2 is out of bounds for array of dimension 1\n\
+         Mask and data not compatible: data size is 3, mask size is 2.\n\
+         2.3548200450309493 0.42466090014400953\n",
+    )
+    .unwrap();
+}
+
+/// The sky-background example prints what its `AstroPy` twin in the reference prints, digit for
+/// digit: the plain, clipped and robust sky and the stars found after smoothing.
+#[test]
+fn sky_background_example_prints_astropys_numbers() {
+    prints(
+        "example-sky-background",
+        include_str!("../../../../docs/examples/sky_background.byn"),
+        "plain:    mean 108.6697  std 59.4417\n\
+         clipped:  mean 100.1421  median 100.0000  std 3.3887\n\
+         robust:   biweight 100.2123  mad_std 4.4478\n\
+         smoothed: 274 pixels above 10 sigma, peak 603.8266\n",
+    )
+    .unwrap();
+}

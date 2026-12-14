@@ -1,0 +1,211 @@
+"""AstroBaryon's sigma clipping engine (roadmap 4.2.9.1): the clipping bounds of `AstroPy` 8.0's
+`SigmaClip`, by both of its paths, so that every bound and every clipped value has `AstroPy`'s
+bits.
+
+`AstroPy` clips in two ways, and the two round differently, so each is ported as it is:
+
+- Along an axis, its C extension copies each line's finite values into a buffer and finds the
+  median by Wirth's selection, which reorders the buffer, and the mean and standard deviation
+  by plain running sums over the buffer in that order. `lane_bounds` is that C code.
+- With no axis, it filters the finite values in a loop, with NumPy's `median`, `mean` and `std`,
+  whose sums are pairwise. `whole_bounds` is that loop.
+
+Internal to the standard library: `astrobaryon.stats` re-exports the public names. `AstroPy` is
+copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, nan, sqrt
+from stats import median
+
+MAD_TO_STD: Final = 1.482602218505602  # 1 / the normal distribution's 0.75 quantile
+
+
+class Clipping(Struct):
+    """A `SigmaClip`'s settings, checked: what both paths read."""
+
+    sigma_lower: f64  # the bound below the centre, in standard deviations
+    sigma_upper: f64  # the bound above the centre, in standard deviations
+    maxiters: int  # the most passes, as given; read only when `unlimited` is false
+    unlimited: bool  # whether passes go on until nothing changes
+    use_median: bool  # the centre is the median; the mean otherwise
+    use_mad_std: bool  # the spread is `mad_std`; the standard deviation otherwise
+
+
+def _kth_smallest(a: InOut[Array[f64, 1]], n: int, k: int) -> f64:
+    """The `k`th smallest of the first `n` elements of `a`, counting from 0, by Wirth's
+    selection exactly as `AstroPy`'s `wirth_select.c` runs it.
+
+    Reorders `a` as that code does. The order matters: the running sums that follow add the
+    buffer in it, so a different selection would round the mean differently.
+    """
+    low = 0
+    high = n - 1
+    while low < high:
+        x = a[k]
+        i = low
+        j = high
+        while True:
+            while a[i] < x:
+                i += 1
+            while x < a[j]:
+                j -= 1
+            if i <= j:
+                swap = a[i]
+                a[i] = a[j]
+                a[j] = swap
+                i += 1
+                j -= 1
+            if i > j:
+                break
+        if j < k:
+            low = i
+        if k < i:
+            high = j
+    return a[k]
+
+
+def _wirth_median(a: InOut[Array[f64, 1]], n: int) -> f64:
+    """The median of the first `n` elements of `a`, as `AstroPy`'s `wirth_median`: the middle
+    element, or half the sum of the two middle ones, each found by `_kth_smallest`."""
+    if n % 2 == 0:
+        return 0.5 * (_kth_smallest(a, n, n // 2) + _kth_smallest(a, n, n // 2 - 1))
+    return _kth_smallest(a, n, (n - 1) // 2)
+
+
+def buffer_bounds(
+    buffer: InOut[Array[f64, 1]], count: int, clipping: Clipping,
+) -> tuple[f64, f64]:
+    """The clipping bounds of the first `count` elements of `buffer`, all finite, as `AstroPy`'s
+    `compute_sigma_clipped_bounds` finds them: centre and spread, bounds, and the values inside
+    them packed to the front, until a pass keeps every value or none, or `maxiters` passes.
+
+    `count` must be at least 1. Reorders and overwrites `buffer`. Each pass reads the values
+    about four times; the mean and standard deviation are running sums, as the C code's are.
+    """
+    deviations: Array[f64, 1] = Array.zeros(count)
+    lower = nan
+    upper = nan
+    iteration = 0
+    while True:
+        middle = 0.0
+        if clipping.use_median or clipping.use_mad_std:
+            middle = _wirth_median(buffer, count)
+        mean = 0.0
+        if not clipping.use_median or not clipping.use_mad_std:
+            for i in range(count):
+                mean += buffer[i]
+            mean /= count
+        centre = mean
+        if clipping.use_median:
+            centre = middle
+        spread = 0.0
+        if clipping.use_mad_std:
+            for i in range(count):
+                deviations[i] = abs(buffer[i] - middle)
+            spread = _wirth_median(deviations, count) * MAD_TO_STD
+        else:
+            for i in range(count):
+                spread += (buffer[i] - mean) * (buffer[i] - mean)
+            spread = sqrt(spread / count)
+        lower = centre - clipping.sigma_lower * spread
+        upper = centre + clipping.sigma_upper * spread
+        kept = 0
+        for i in range(count):
+            if buffer[i] >= lower and buffer[i] <= upper:
+                buffer[kept] = buffer[i]
+                kept += 1
+        if kept == count or kept == 0:
+            return lower, upper
+        count = kept
+        iteration += 1
+        if not clipping.unlimited and iteration >= clipping.maxiters:
+            return lower, upper
+
+
+def lane_bounds(lane: Array[f64, 1], clipping: Clipping) -> tuple[f64, f64]:
+    """The clipping bounds of one line of the data along the clipping axis, as `AstroPy`'s C
+    path finds them: its finite values copied in order, then `buffer_bounds`. NaN bounds for a
+    line with no finite value. Copies the line once."""
+    buffer: Array[f64, 1] = Array.zeros(len(lane))
+    count = 0
+    for i in range(len(lane)):
+        if isfinite(lane[i]):
+            buffer[count] = lane[i]
+            count += 1
+    if count == 0:
+        return nan, nan
+    return buffer_bounds(buffer, count, clipping)
+
+
+def mad_std_of(values: Array[f64, 1]) -> f64:
+    """`AstroPy`'s `mad_std` of `values`: the median of the absolute deviations from the median,
+    each a NumPy `median`, times `MAD_TO_STD`. NaN when any value is NaN or `values` is
+    empty."""
+    centre = median(values)
+    return median(abs(values - centre)) * MAD_TO_STD
+
+
+def _inside(values: Array[f64, 1], lower: f64, upper: f64) -> Array[f64, 1]:
+    """The values from `lower` to `upper`, bounds included, in order: NumPy's
+    `values[(values >= lower) & (values <= upper)]`."""
+    count = 0
+    for i in range(len(values)):
+        if values[i] >= lower and values[i] <= upper:
+            count += 1
+    kept: Array[f64, 1] = Array.zeros(count)
+    count = 0
+    for i in range(len(values)):
+        if values[i] >= lower and values[i] <= upper:
+            kept[count] = values[i]
+            count += 1
+    return kept
+
+
+class Kept(Struct):
+    """What `whole_bounds` leaves: the values it kept and the last bounds it found."""
+
+    values: Array[f64, 1]  # the finite values inside the bounds, in the data's C order
+    lower: f64  # the lower bound, or NaN when no pass ran
+    upper: f64  # the upper bound, or NaN when no pass ran
+
+
+def whole_bounds(finite: Array[f64, 1], clipping: Clipping) -> Kept:
+    """The clipping bounds of `finite`, the data's finite values in C order, as `AstroPy`'s
+    no-axis path finds them: centre and spread by NumPy's `median`, `mean`, `std` or `mad_std`
+    of the values left, then the values inside the bounds kept, until a pass keeps them all or
+    `maxiters` passes. NaN bounds when no pass runs or no value is left.
+
+    Each pass copies the values it keeps; NumPy's median copies them once more.
+    """
+    lower = nan
+    upper = nan
+    values = finite.copy()
+    changed = 1
+    iteration = 0
+    while changed != 0 and (clipping.unlimited or iteration < clipping.maxiters):
+        iteration += 1
+        size = len(values)
+        centre = nan
+        spread = nan
+        if size > 0:
+            if clipping.use_median:
+                centre = median(values)
+            else:
+                centre = values.mean()
+            if clipping.use_mad_std:
+                spread = mad_std_of(values)
+            else:
+                spread = values.std()
+        lower = centre - spread * clipping.sigma_lower
+        upper = centre + spread * clipping.sigma_upper
+        values = _inside(values, lower, upper)
+        changed = size - len(values)
+    return Kept(values=values, lower=lower, upper=upper)
+
+
+def clipped(value: f64, lower: f64, upper: f64) -> f64:
+    """`value`, or NaN where `AstroPy` masks it: not finite, below `lower` or above `upper`."""
+    if not isfinite(value) or value < lower or value > upper:
+        return nan
+    return value
