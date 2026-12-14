@@ -17,12 +17,20 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     here = SkyCoord(ra=176.0944424186044 * u.deg, dec=49.14148537010445 * u.deg, distance=2128.600006907853 * u.pc)
     t = here.transform_to(itrs)
     print(t.x, t.y, t.z)
+    ux, uy, uz = t.unit_vector
+    print(ux, uy, uz)
     print(t.icrs.ra.degree, t.icrs.dec.degree, t.icrs.distance)
     print(t.transform_to(gcrs2).ra.degree, t.transform_to(gcrs2).dec.degree, t.transform_to(gcrs2).distance)
     print(t.transform_to(cirs2).ra.degree, t.transform_to(cirs2).dec.degree, t.transform_to(cirs2).distance)
     print(t.transform_to(itrs2).x, t.transform_to(itrs2).y, t.transform_to(itrs2).z)
+    ux, uy, uz = t.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(here.transform_to(gcrs).transform_to(itrs2).x, here.transform_to(gcrs).transform_to(itrs2).y, here.transform_to(gcrs).transform_to(itrs2).z)
+    ux, uy, uz = here.transform_to(gcrs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(here.transform_to(cirs).transform_to(itrs2).x, here.transform_to(cirs).transform_to(itrs2).y, here.transform_to(cirs).transform_to(itrs2).z)
+    ux, uy, uz = here.transform_to(cirs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(t.galactic.l.degree, t.galactic.b.degree, t.galactic.distance)
     gcrs = GCRS(obstime=Time("2013-03-06 08:58:58.943"))
     cirs = CIRS(obstime=Time("2013-03-06 08:58:58.943"), table=table)
@@ -33,12 +41,20 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     here = SkyCoord(ra=287.9139113067724 * u.deg, dec=67.14332620743238 * u.deg, distance=4428.714377533126 * u.pc)
     t = here.transform_to(itrs)
     print(t.x, t.y, t.z)
+    ux, uy, uz = t.unit_vector
+    print(ux, uy, uz)
     print(t.icrs.ra.degree, t.icrs.dec.degree, t.icrs.distance)
     print(t.transform_to(gcrs2).ra.degree, t.transform_to(gcrs2).dec.degree, t.transform_to(gcrs2).distance)
     print(t.transform_to(cirs2).ra.degree, t.transform_to(cirs2).dec.degree, t.transform_to(cirs2).distance)
     print(t.transform_to(itrs2).x, t.transform_to(itrs2).y, t.transform_to(itrs2).z)
+    ux, uy, uz = t.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(here.transform_to(gcrs).transform_to(itrs2).x, here.transform_to(gcrs).transform_to(itrs2).y, here.transform_to(gcrs).transform_to(itrs2).z)
+    ux, uy, uz = here.transform_to(gcrs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(here.transform_to(cirs).transform_to(itrs2).x, here.transform_to(cirs).transform_to(itrs2).y, here.transform_to(cirs).transform_to(itrs2).z)
+    ux, uy, uz = here.transform_to(cirs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(t.galactic.l.degree, t.galactic.b.degree, t.galactic.distance)
     gcrs = GCRS(obstime=Time("2019-10-10 08:33:48.370"))
     cirs = CIRS(obstime=Time("2019-10-10 08:33:48.370"), table=table)
@@ -48,13 +64,17 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     itrs2 = ITRS(obstime=Time("2010-07-27 01:22:50.967"), table=table)
     here = SkyCoord(ra=234.63892924701105 * u.deg, dec=50.52916586629726 * u.deg)
     t = here.transform_to(itrs)
-    print(t.x, t.y, t.z)
+    ux, uy, uz = t.unit_vector
+    print(ux, uy, uz)
     print(t.icrs.ra.degree, t.icrs.dec.degree)
     print(t.transform_to(gcrs2).ra.degree, t.transform_to(gcrs2).dec.degree)
     print(t.transform_to(cirs2).ra.degree, t.transform_to(cirs2).dec.degree)
-    print(t.transform_to(itrs2).x, t.transform_to(itrs2).y, t.transform_to(itrs2).z)
-    print(here.transform_to(gcrs).transform_to(itrs2).x, here.transform_to(gcrs).transform_to(itrs2).y, here.transform_to(gcrs).transform_to(itrs2).z)
-    print(here.transform_to(cirs).transform_to(itrs2).x, here.transform_to(cirs).transform_to(itrs2).y, here.transform_to(cirs).transform_to(itrs2).z)
+    ux, uy, uz = t.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
+    ux, uy, uz = here.transform_to(gcrs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
+    ux, uy, uz = here.transform_to(cirs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(t.galactic.l.degree, t.galactic.b.degree)
     gcrs = GCRS(obstime=Time("2015-01-08 10:02:16.565"))
     cirs = CIRS(obstime=Time("2015-01-08 10:02:16.565"), table=table)
@@ -65,12 +85,20 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     here = SkyCoord(ra=323.8634313722265 * u.deg, dec=55.78518001502849 * u.deg, distance=1134.5679382654512 * u.pc)
     t = here.transform_to(itrs)
     print(t.x, t.y, t.z)
+    ux, uy, uz = t.unit_vector
+    print(ux, uy, uz)
     print(t.icrs.ra.degree, t.icrs.dec.degree, t.icrs.distance)
     print(t.transform_to(gcrs2).ra.degree, t.transform_to(gcrs2).dec.degree, t.transform_to(gcrs2).distance)
     print(t.transform_to(cirs2).ra.degree, t.transform_to(cirs2).dec.degree, t.transform_to(cirs2).distance)
     print(t.transform_to(itrs2).x, t.transform_to(itrs2).y, t.transform_to(itrs2).z)
+    ux, uy, uz = t.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(here.transform_to(gcrs).transform_to(itrs2).x, here.transform_to(gcrs).transform_to(itrs2).y, here.transform_to(gcrs).transform_to(itrs2).z)
+    ux, uy, uz = here.transform_to(gcrs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(here.transform_to(cirs).transform_to(itrs2).x, here.transform_to(cirs).transform_to(itrs2).y, here.transform_to(cirs).transform_to(itrs2).z)
+    ux, uy, uz = here.transform_to(cirs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(t.galactic.l.degree, t.galactic.b.degree, t.galactic.distance)
     gcrs = GCRS(obstime=Time("2009-01-29 03:26:29.826"))
     cirs = CIRS(obstime=Time("2009-01-29 03:26:29.826"), table=table)
@@ -81,12 +109,20 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     here = SkyCoord(ra=307.345684884815 * u.deg, dec=85.70220711815037 * u.deg, distance=2821.2202891932325 * u.pc)
     t = here.transform_to(itrs)
     print(t.x, t.y, t.z)
+    ux, uy, uz = t.unit_vector
+    print(ux, uy, uz)
     print(t.icrs.ra.degree, t.icrs.dec.degree, t.icrs.distance)
     print(t.transform_to(gcrs2).ra.degree, t.transform_to(gcrs2).dec.degree, t.transform_to(gcrs2).distance)
     print(t.transform_to(cirs2).ra.degree, t.transform_to(cirs2).dec.degree, t.transform_to(cirs2).distance)
     print(t.transform_to(itrs2).x, t.transform_to(itrs2).y, t.transform_to(itrs2).z)
+    ux, uy, uz = t.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(here.transform_to(gcrs).transform_to(itrs2).x, here.transform_to(gcrs).transform_to(itrs2).y, here.transform_to(gcrs).transform_to(itrs2).z)
+    ux, uy, uz = here.transform_to(gcrs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(here.transform_to(cirs).transform_to(itrs2).x, here.transform_to(cirs).transform_to(itrs2).y, here.transform_to(cirs).transform_to(itrs2).z)
+    ux, uy, uz = here.transform_to(cirs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(t.galactic.l.degree, t.galactic.b.degree, t.galactic.distance)
     gcrs = GCRS(obstime=Time("2014-06-06 15:18:19.406"))
     cirs = CIRS(obstime=Time("2014-06-06 15:18:19.406"), table=table)
@@ -96,13 +132,17 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     itrs2 = ITRS(obstime=Time("2004-03-23 12:10:36.294"), table=table)
     here = SkyCoord(ra=174.2793805610982 * u.deg, dec=-13.895259749608641 * u.deg)
     t = here.transform_to(itrs)
-    print(t.x, t.y, t.z)
+    ux, uy, uz = t.unit_vector
+    print(ux, uy, uz)
     print(t.icrs.ra.degree, t.icrs.dec.degree)
     print(t.transform_to(gcrs2).ra.degree, t.transform_to(gcrs2).dec.degree)
     print(t.transform_to(cirs2).ra.degree, t.transform_to(cirs2).dec.degree)
-    print(t.transform_to(itrs2).x, t.transform_to(itrs2).y, t.transform_to(itrs2).z)
-    print(here.transform_to(gcrs).transform_to(itrs2).x, here.transform_to(gcrs).transform_to(itrs2).y, here.transform_to(gcrs).transform_to(itrs2).z)
-    print(here.transform_to(cirs).transform_to(itrs2).x, here.transform_to(cirs).transform_to(itrs2).y, here.transform_to(cirs).transform_to(itrs2).z)
+    ux, uy, uz = t.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
+    ux, uy, uz = here.transform_to(gcrs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
+    ux, uy, uz = here.transform_to(cirs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(t.galactic.l.degree, t.galactic.b.degree)
     gcrs = GCRS(obstime=Time("2001-08-16 02:31:22.283"))
     cirs = CIRS(obstime=Time("2001-08-16 02:31:22.283"), table=table)
@@ -113,12 +153,20 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     here = SkyCoord(ra=312.25206675410425 * u.deg, dec=21.040251630715275 * u.deg, distance=922.8541565047257 * u.pc)
     t = here.transform_to(itrs)
     print(t.x, t.y, t.z)
+    ux, uy, uz = t.unit_vector
+    print(ux, uy, uz)
     print(t.icrs.ra.degree, t.icrs.dec.degree, t.icrs.distance)
     print(t.transform_to(gcrs2).ra.degree, t.transform_to(gcrs2).dec.degree, t.transform_to(gcrs2).distance)
     print(t.transform_to(cirs2).ra.degree, t.transform_to(cirs2).dec.degree, t.transform_to(cirs2).distance)
     print(t.transform_to(itrs2).x, t.transform_to(itrs2).y, t.transform_to(itrs2).z)
+    ux, uy, uz = t.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(here.transform_to(gcrs).transform_to(itrs2).x, here.transform_to(gcrs).transform_to(itrs2).y, here.transform_to(gcrs).transform_to(itrs2).z)
+    ux, uy, uz = here.transform_to(gcrs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(here.transform_to(cirs).transform_to(itrs2).x, here.transform_to(cirs).transform_to(itrs2).y, here.transform_to(cirs).transform_to(itrs2).z)
+    ux, uy, uz = here.transform_to(cirs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(t.galactic.l.degree, t.galactic.b.degree, t.galactic.distance)
     gcrs = GCRS(obstime=Time("2021-08-23 06:14:33.078"))
     cirs = CIRS(obstime=Time("2021-08-23 06:14:33.078"), table=table)
@@ -129,12 +177,20 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     here = SkyCoord(ra=57.38595683386798 * u.deg, dec=53.725319352276756 * u.deg, distance=2704.5314029412593 * u.pc)
     t = here.transform_to(itrs)
     print(t.x, t.y, t.z)
+    ux, uy, uz = t.unit_vector
+    print(ux, uy, uz)
     print(t.icrs.ra.degree, t.icrs.dec.degree, t.icrs.distance)
     print(t.transform_to(gcrs2).ra.degree, t.transform_to(gcrs2).dec.degree, t.transform_to(gcrs2).distance)
     print(t.transform_to(cirs2).ra.degree, t.transform_to(cirs2).dec.degree, t.transform_to(cirs2).distance)
     print(t.transform_to(itrs2).x, t.transform_to(itrs2).y, t.transform_to(itrs2).z)
+    ux, uy, uz = t.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(here.transform_to(gcrs).transform_to(itrs2).x, here.transform_to(gcrs).transform_to(itrs2).y, here.transform_to(gcrs).transform_to(itrs2).z)
+    ux, uy, uz = here.transform_to(gcrs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(here.transform_to(cirs).transform_to(itrs2).x, here.transform_to(cirs).transform_to(itrs2).y, here.transform_to(cirs).transform_to(itrs2).z)
+    ux, uy, uz = here.transform_to(cirs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(t.galactic.l.degree, t.galactic.b.degree, t.galactic.distance)
     gcrs = GCRS(obstime=Time("2010-04-04 09:54:55.482"))
     cirs = CIRS(obstime=Time("2010-04-04 09:54:55.482"), table=table)
@@ -144,13 +200,17 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     itrs2 = ITRS(obstime=Time("2004-07-09 23:56:00.620"), table=table)
     here = SkyCoord(ra=241.5592781952853 * u.deg, dec=27.55795412405132 * u.deg)
     t = here.transform_to(itrs)
-    print(t.x, t.y, t.z)
+    ux, uy, uz = t.unit_vector
+    print(ux, uy, uz)
     print(t.icrs.ra.degree, t.icrs.dec.degree)
     print(t.transform_to(gcrs2).ra.degree, t.transform_to(gcrs2).dec.degree)
     print(t.transform_to(cirs2).ra.degree, t.transform_to(cirs2).dec.degree)
-    print(t.transform_to(itrs2).x, t.transform_to(itrs2).y, t.transform_to(itrs2).z)
-    print(here.transform_to(gcrs).transform_to(itrs2).x, here.transform_to(gcrs).transform_to(itrs2).y, here.transform_to(gcrs).transform_to(itrs2).z)
-    print(here.transform_to(cirs).transform_to(itrs2).x, here.transform_to(cirs).transform_to(itrs2).y, here.transform_to(cirs).transform_to(itrs2).z)
+    ux, uy, uz = t.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
+    ux, uy, uz = here.transform_to(gcrs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
+    ux, uy, uz = here.transform_to(cirs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(t.galactic.l.degree, t.galactic.b.degree)
     gcrs = GCRS(obstime=Time("2022-11-13 17:25:59.382"))
     cirs = CIRS(obstime=Time("2022-11-13 17:25:59.382"), table=table)
@@ -161,12 +221,20 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     here = SkyCoord(ra=83.35062885442933 * u.deg, dec=-12.119566280650133 * u.deg, distance=504.71625738674805 * u.pc)
     t = here.transform_to(itrs)
     print(t.x, t.y, t.z)
+    ux, uy, uz = t.unit_vector
+    print(ux, uy, uz)
     print(t.icrs.ra.degree, t.icrs.dec.degree, t.icrs.distance)
     print(t.transform_to(gcrs2).ra.degree, t.transform_to(gcrs2).dec.degree, t.transform_to(gcrs2).distance)
     print(t.transform_to(cirs2).ra.degree, t.transform_to(cirs2).dec.degree, t.transform_to(cirs2).distance)
     print(t.transform_to(itrs2).x, t.transform_to(itrs2).y, t.transform_to(itrs2).z)
+    ux, uy, uz = t.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(here.transform_to(gcrs).transform_to(itrs2).x, here.transform_to(gcrs).transform_to(itrs2).y, here.transform_to(gcrs).transform_to(itrs2).z)
+    ux, uy, uz = here.transform_to(gcrs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(here.transform_to(cirs).transform_to(itrs2).x, here.transform_to(cirs).transform_to(itrs2).y, here.transform_to(cirs).transform_to(itrs2).z)
+    ux, uy, uz = here.transform_to(cirs).transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(t.galactic.l.degree, t.galactic.b.degree, t.galactic.distance)
     itrs = ITRS(obstime=Time("2016-12-30 12:36:06.756"), table=table)
     itrs2 = ITRS(obstime=Time("2007-05-17 13:47:51.408"), table=table)
@@ -176,8 +244,10 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     t = here.transform_to(itrs)
     up = t.transform_to(there)
     print(up.az.degree, up.alt.degree)
-    print(up.transform_to(itrs).x, up.transform_to(itrs).y, up.transform_to(itrs).z)
-    print(up.transform_to(itrs2).x, up.transform_to(itrs2).y, up.transform_to(itrs2).z)
+    ux, uy, uz = up.transform_to(itrs).unit_vector
+    print(ux, uy, uz)
+    ux, uy, uz = up.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(up.icrs.ra.degree, up.icrs.dec.degree)
     print(here.transform_to(there).transform_to(itrs).transform_to(there).az.degree, here.transform_to(there).transform_to(itrs).transform_to(there).alt.degree)
     print(t.transform_to(itrs2).transform_to(there).az.degree, t.transform_to(itrs2).transform_to(there).alt.degree)
@@ -190,7 +260,11 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     up = t.transform_to(there)
     print(up.az.degree, up.alt.degree, up.distance)
     print(up.transform_to(itrs).x, up.transform_to(itrs).y, up.transform_to(itrs).z)
+    ux, uy, uz = up.transform_to(itrs).unit_vector
+    print(ux, uy, uz)
     print(up.transform_to(itrs2).x, up.transform_to(itrs2).y, up.transform_to(itrs2).z)
+    ux, uy, uz = up.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(up.icrs.ra.degree, up.icrs.dec.degree, up.icrs.distance)
     print(here.transform_to(there).transform_to(itrs).transform_to(there).az.degree, here.transform_to(there).transform_to(itrs).transform_to(there).alt.degree, here.transform_to(there).transform_to(itrs).transform_to(there).distance)
     print(t.transform_to(itrs2).transform_to(there).az.degree, t.transform_to(itrs2).transform_to(there).alt.degree, t.transform_to(itrs2).transform_to(there).distance)
@@ -202,8 +276,10 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     t = here.transform_to(itrs)
     up = t.transform_to(there)
     print(up.az.degree, up.alt.degree)
-    print(up.transform_to(itrs).x, up.transform_to(itrs).y, up.transform_to(itrs).z)
-    print(up.transform_to(itrs2).x, up.transform_to(itrs2).y, up.transform_to(itrs2).z)
+    ux, uy, uz = up.transform_to(itrs).unit_vector
+    print(ux, uy, uz)
+    ux, uy, uz = up.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(up.icrs.ra.degree, up.icrs.dec.degree)
     print(here.transform_to(there).transform_to(itrs).transform_to(there).az.degree, here.transform_to(there).transform_to(itrs).transform_to(there).alt.degree)
     print(t.transform_to(itrs2).transform_to(there).az.degree, t.transform_to(itrs2).transform_to(there).alt.degree)
@@ -216,7 +292,11 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     up = t.transform_to(there)
     print(up.az.degree, up.alt.degree, up.distance)
     print(up.transform_to(itrs).x, up.transform_to(itrs).y, up.transform_to(itrs).z)
+    ux, uy, uz = up.transform_to(itrs).unit_vector
+    print(ux, uy, uz)
     print(up.transform_to(itrs2).x, up.transform_to(itrs2).y, up.transform_to(itrs2).z)
+    ux, uy, uz = up.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(up.icrs.ra.degree, up.icrs.dec.degree, up.icrs.distance)
     print(here.transform_to(there).transform_to(itrs).transform_to(there).az.degree, here.transform_to(there).transform_to(itrs).transform_to(there).alt.degree, here.transform_to(there).transform_to(itrs).transform_to(there).distance)
     print(t.transform_to(itrs2).transform_to(there).az.degree, t.transform_to(itrs2).transform_to(there).alt.degree, t.transform_to(itrs2).transform_to(there).distance)
@@ -229,7 +309,11 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     up = t.transform_to(there)
     print(up.az.degree, up.alt.degree, up.distance)
     print(up.transform_to(itrs).x, up.transform_to(itrs).y, up.transform_to(itrs).z)
+    ux, uy, uz = up.transform_to(itrs).unit_vector
+    print(ux, uy, uz)
     print(up.transform_to(itrs2).x, up.transform_to(itrs2).y, up.transform_to(itrs2).z)
+    ux, uy, uz = up.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(up.icrs.ra.degree, up.icrs.dec.degree, up.icrs.distance)
     print(here.transform_to(there).transform_to(itrs).transform_to(there).az.degree, here.transform_to(there).transform_to(itrs).transform_to(there).alt.degree, here.transform_to(there).transform_to(itrs).transform_to(there).distance)
     print(t.transform_to(itrs2).transform_to(there).az.degree, t.transform_to(itrs2).transform_to(there).alt.degree, t.transform_to(itrs2).transform_to(there).distance)
@@ -242,7 +326,11 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     up = t.transform_to(there)
     print(up.az.degree, up.alt.degree, up.distance)
     print(up.transform_to(itrs).x, up.transform_to(itrs).y, up.transform_to(itrs).z)
+    ux, uy, uz = up.transform_to(itrs).unit_vector
+    print(ux, uy, uz)
     print(up.transform_to(itrs2).x, up.transform_to(itrs2).y, up.transform_to(itrs2).z)
+    ux, uy, uz = up.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(up.icrs.ra.degree, up.icrs.dec.degree, up.icrs.distance)
     print(here.transform_to(there).transform_to(itrs).transform_to(there).az.degree, here.transform_to(there).transform_to(itrs).transform_to(there).alt.degree, here.transform_to(there).transform_to(itrs).transform_to(there).distance)
     print(t.transform_to(itrs2).transform_to(there).az.degree, t.transform_to(itrs2).transform_to(there).alt.degree, t.transform_to(itrs2).transform_to(there).distance)
@@ -255,7 +343,11 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     up = t.transform_to(there)
     print(up.az.degree, up.alt.degree, up.distance)
     print(up.transform_to(itrs).x, up.transform_to(itrs).y, up.transform_to(itrs).z)
+    ux, uy, uz = up.transform_to(itrs).unit_vector
+    print(ux, uy, uz)
     print(up.transform_to(itrs2).x, up.transform_to(itrs2).y, up.transform_to(itrs2).z)
+    ux, uy, uz = up.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(up.icrs.ra.degree, up.icrs.dec.degree, up.icrs.distance)
     print(here.transform_to(there).transform_to(itrs).transform_to(there).az.degree, here.transform_to(there).transform_to(itrs).transform_to(there).alt.degree, here.transform_to(there).transform_to(itrs).transform_to(there).distance)
     print(t.transform_to(itrs2).transform_to(there).az.degree, t.transform_to(itrs2).transform_to(there).alt.degree, t.transform_to(itrs2).transform_to(there).distance)
@@ -267,8 +359,10 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     t = here.transform_to(itrs)
     up = t.transform_to(there)
     print(up.az.degree, up.alt.degree)
-    print(up.transform_to(itrs).x, up.transform_to(itrs).y, up.transform_to(itrs).z)
-    print(up.transform_to(itrs2).x, up.transform_to(itrs2).y, up.transform_to(itrs2).z)
+    ux, uy, uz = up.transform_to(itrs).unit_vector
+    print(ux, uy, uz)
+    ux, uy, uz = up.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(up.icrs.ra.degree, up.icrs.dec.degree)
     print(here.transform_to(there).transform_to(itrs).transform_to(there).az.degree, here.transform_to(there).transform_to(itrs).transform_to(there).alt.degree)
     print(t.transform_to(itrs2).transform_to(there).az.degree, t.transform_to(itrs2).transform_to(there).alt.degree)
@@ -280,8 +374,10 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     t = here.transform_to(itrs)
     up = t.transform_to(there)
     print(up.az.degree, up.alt.degree)
-    print(up.transform_to(itrs).x, up.transform_to(itrs).y, up.transform_to(itrs).z)
-    print(up.transform_to(itrs2).x, up.transform_to(itrs2).y, up.transform_to(itrs2).z)
+    ux, uy, uz = up.transform_to(itrs).unit_vector
+    print(ux, uy, uz)
+    ux, uy, uz = up.transform_to(itrs2).unit_vector
+    print(ux, uy, uz)
     print(up.icrs.ra.degree, up.icrs.dec.degree)
     print(here.transform_to(there).transform_to(itrs).transform_to(there).az.degree, here.transform_to(there).transform_to(itrs).transform_to(there).alt.degree)
     print(t.transform_to(itrs2).transform_to(there).az.degree, t.transform_to(itrs2).transform_to(there).alt.degree)

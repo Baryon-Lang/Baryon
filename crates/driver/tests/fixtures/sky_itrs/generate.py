@@ -13,6 +13,7 @@ position, with and without a distance, from ICRS, GCRS and CIRS into `ITRS` and 
 float as its shortest round-trip text, so the test checks each digit.
 """
 
+import math
 import random
 import warnings
 
@@ -43,9 +44,10 @@ expected = []
 
 
 def emit(line, output):
-    """Adds one statement to the program and the line AstroPy prints for it."""
+    """Adds one statement to the program and the line AstroPy prints for it, if it prints."""
     program.append("    " + line)
-    expected.append(output)
+    if output is not None:
+        expected.append(output)
 
 
 def shortest(value):
@@ -105,13 +107,21 @@ def star():
 
 
 def xyz(name, coordinate):
-    """Prints `name`'s ITRS x, y and z as AstroPy gives them, in parsecs with a distance."""
+    """Prints `name`'s ITRS x, y and z as AstroPy gives them, in parsecs with a distance, and
+    its unit vector: AstroPy's dimensionless x, y and z for a direction, and x, y and z over
+    their length, worked the way Baryon's `unit_vector` does, with a distance."""
     cartesian = coordinate.cartesian
-    values = [cartesian.x, cartesian.y, cartesian.z]
+    values = [float(value.value) for value in (cartesian.x, cartesian.y, cartesian.z)]
     if cartesian.x.unit != u.one:
-        values = [value.to(u.pc) for value in values]
-    text = " ".join(shortest(value.value) for value in values)
-    emit(f"print({name}.x, {name}.y, {name}.z)", text)
+        values = [value.to_value(u.pc) for value in (cartesian.x, cartesian.y, cartesian.z)]
+        emit(
+            f"print({name}.x, {name}.y, {name}.z)",
+            " ".join(shortest(value) + " pc" for value in values),
+        )
+        length = math.sqrt(values[0] * values[0] + values[1] * values[1] + values[2] * values[2])
+        values = [value / length for value in values]
+    emit(f"ux, uy, uz = {name}.unit_vector", None)
+    emit("print(ux, uy, uz)", " ".join(shortest(value) for value in values))
 
 
 def itrs_frames(when, other):

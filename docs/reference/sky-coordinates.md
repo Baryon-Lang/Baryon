@@ -173,8 +173,9 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     when = Time("2025-03-01 03:00:00")
     sirius = SkyCoord(ra=101.287155 * u.deg, dec=-16.716116 * u.deg)
     fixed = sirius.transform_to(ITRS(obstime=when, table=table))
-    print(fixed.x, fixed.y)   # -0.20897558726115983 -0.9345176420457412
-    print(fixed.z)            # -0.2881075851728334
+    x, y, z = fixed.unit_vector
+    print(x, y)   # -0.20897558726115983 -0.9345176420457412
+    print(z)      # -0.2881075851728334
     site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
     seen = fixed.transform_to(AltAz(obstime=when, location=site, table=table))
     print(seen.az.degree, seen.alt.degree)   # 286.1124708952696 58.24070203024745
@@ -183,8 +184,11 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
 - **`ITRS(obstime=t)`** is AstroPy's International Terrestrial Reference System: axes fixed to
   the Earth at `t`, x toward longitude 0 on the equator, y toward 90° east and z toward the
   north pole. It reads the default Earth orientation table, or the one passed with `table=`.
-- **`x`**, **`y`** and **`z`** read a position there, in parsecs for one with a distance and as
-  a unit vector for a direction; AstroPy's carry their unit, these are plain numbers.
+- **`x`**, **`y`** and **`z`** read a position with a distance there, in parsecs, as AstroPy's
+  do; a direction has none, so they are NaN parsecs, as its `distance` is. AstroPy gives a
+  direction's as dimensionless numbers, a unit Baryon's quantities cannot hold yet, so
+  **`unit_vector`** gives them instead, as `(x, y, z)`, the same bits; for a position with a
+  distance it gives x, y and z over their length.
 - A position goes to and from ITRS through the CIRS at its time, turned by the Earth's
   rotation angle and the pole's position, AstroPy's `cirs_to_itrs`. Between ITRS and `AltAz`
   AstroPy turns the vector straight onto the horizon, with its own refraction formula when the
@@ -233,7 +237,7 @@ evolve the position.`
 | `SkyCoord(az=..., alt=..., frame=frame)` | Not built | Make the position in ICRS and transform it |
 | `GCRS(obstime=t)`, `CIRS(obstime=t)` | The same, and `table=` for `CIRS` | `obstime` is required; `GCRS`'s `obsgeoloc` and `obsgeovel` and `CIRS`'s `location` are not taken, though a `CIRS` frame takes the place of an `AltAz` frame the coordinate came through |
 | `c.transform_to(GCRS(obstime=t)).ra`, `c.transform_to(CIRS(obstime=t)).dec` | The same | None, to the last bit |
-| `ITRS(obstime=t)`, `c.x`, `c.y`, `c.z` | The same, and `table=` | `obstime` is required and `location` is not taken; `x`, `y` and `z` are numbers, parsecs or a unit vector's, not quantities; `earth_location` is not built |
+| `ITRS(obstime=t)`, `c.x`, `c.y`, `c.z` | The same, and `table=` | `obstime` is required and `location` is not taken; `x`, `y` and `z` are parsecs, NaN for a direction, whose components `unit_vector` gives; `earth_location` is not built |
 | `SkyCoord([...], [...])`, `get_body`, `SkyCoord.from_name` | Not built | Arrays go through the engine's `_many` functions meanwhile |
 
 ## Validation

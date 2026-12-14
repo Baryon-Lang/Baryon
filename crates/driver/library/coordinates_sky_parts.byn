@@ -11,10 +11,11 @@ formulas that compare positions, separation and position angle, written as Astro
 from astrobaryon import units as u
 from astrobaryon.time import Time
 from astrobaryon_frames import J2000_TT1, J2000_TT2, space_motion, wrap_longitude
-from coordinates_angles import angle_wrap, latitude_check
+from coordinates_angles import angle_to, angle_wrap, latitude_check
+from coordinates_dated_paths import Held
 from coordinates_frames import ICRS_FRAME, equinox_parts, frame_code
 from erfa import ErfaError
-from math import atan2, cos, hypot, isnan, nan, sin
+from math import atan2, cos, hypot, isnan, nan, sin, sqrt
 
 
 def unit_name(code: int) -> str:
@@ -141,3 +142,30 @@ def moved_place(
                             first.jd1, first.jd2, last.jd1, last.jd2)
     except ErfaError as error:
         raise ValueError(error.message)
+
+
+def held_length(position: Held, index: int) -> Quantity[u.pc]:
+    """Component `index` of a held ITRS vector in parsecs, NaN for a direction, as a
+    `SkyCoord`'s `distance` is."""
+    if isnan(position.distance_pc):
+        return nan * u.pc
+    return position.vector[index] * u.pc
+
+
+def held_unit(position: Held) -> tuple[f64, f64, f64]:
+    """A held ITRS vector scaled to length 1; a direction's vector is one already and comes
+    back exactly as AstroPy holds it."""
+    v = position.vector
+    if isnan(position.distance_pc):
+        return (v[0], v[1], v[2])
+    length = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    return (v[0] / length, v[1] / length, v[2] / length)
+
+
+def sides(here: Held, there: Held, lat1: f64, lat2: f64) -> tuple[f64, f64, f64]:
+    """The difference of longitude, `there`'s less `here`'s, and the latitudes `lat1` and
+    `lat2`, in radians, as AstroPy's `angular_separation` and `position_angle` take them: the
+    longitudes subtracted in the unit of `there`'s, then converted."""
+    unit = unit_name(there.unit_code)
+    mine = angle_to(here.lon, unit_name(here.unit_code), unit)
+    return (angle_to(there.lon - mine, unit, "rad"), lat1, lat2)

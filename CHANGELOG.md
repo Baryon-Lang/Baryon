@@ -49,9 +49,9 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   AstroPy 8.0.2 to the last bit ([Positions on the sky](docs/reference/sky-coordinates.md),
   roadmap 4.2.4.2).
 - Added: the `ITRS` frame in `astrobaryon.coordinates`, axes fixed to the turning Earth:
-  `ITRS(obstime=t)` takes any `SkyCoord` in, read as `x`, `y` and `z`, and out, through CIRS,
-  and straight to and from `AltAz` with AstroPy's own refraction, each matching AstroPy 8.0.2
-  to the last bit
+  `ITRS(obstime=t)` takes any `SkyCoord` in, read as `x`, `y` and `z` in parsecs or as a
+  `unit_vector`, and out, through CIRS, and straight to and from `AltAz` with AstroPy's own
+  refraction, each matching AstroPy 8.0.2 to the last bit
   ([Axes that turn with the Earth](docs/reference/sky-coordinates.md#axes-that-turn-with-the-earth-itrs),
   roadmap 4.2.4.2).
 - Added: the `GCRS` and `CIRS` frames in `astrobaryon.coordinates`, the sky seen from the

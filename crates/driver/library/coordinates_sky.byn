@@ -28,8 +28,9 @@ from coordinates_frames import (
     GALACTIC_FRAME, GCRS_FRAME, Galactic, ICRS, ICRS_FRAME, ITRS_FRAME, frame_code, frame_name,
     frame_path,
 )
-from coordinates_sky_parts import angle_given, bearing, equinox_time, motion_given, moved_place
-from coordinates_sky_parts import new_place, no_attribute, unit_name, vincenty
+from coordinates_sky_parts import angle_given, bearing, equinox_time, held_length, held_unit
+from coordinates_sky_parts import motion_given, moved_place
+from coordinates_sky_parts import new_place, no_attribute, sides, unit_name, vincenty
 from math import isnan, nan, sin
 
 
@@ -246,26 +247,31 @@ class SkyCoord(Struct, Copy):
         assert self.frame_code == ALTAZ_FRAME, no_attribute("secz")
         return 1.0 / sin(angle_to(self._lat_degrees(), "deg", "rad"))
 
-    def _component(self, index: int) -> f64:
-        """Component `index` of the ITRS vector."""
+    def _component(self, index: int) -> Held:
+        """The held position, after checking that the coordinate is in ITRS."""
         assert self.frame_code == ITRS_FRAME, no_attribute("xyz"[index])
-        return self.position.vector[index]
+        return self.position
 
     @property
-    def x(self) -> f64:
-        """The x component in ITRS, toward longitude 0 on the equator: parsecs for a position
-        with a distance, a unit vector's for a direction, AstroPy's `x` without its unit."""
-        return self._component(0)
+    def x(self) -> Quantity[u.pc]:
+        """The ITRS x, toward longitude 0 on the equator, in parsecs; NaN for a direction."""
+        return held_length(self._component(0), 0)
 
     @property
-    def y(self) -> f64:
+    def y(self) -> Quantity[u.pc]:
         """The y component in ITRS, toward longitude 90° east on the equator."""
-        return self._component(1)
+        return held_length(self._component(1), 1)
 
     @property
-    def z(self) -> f64:
+    def z(self) -> Quantity[u.pc]:
         """The z component in ITRS, toward the north pole."""
-        return self._component(2)
+        return held_length(self._component(2), 2)
+
+    @property
+    def unit_vector(self) -> tuple[f64, f64, f64]:
+        """The ITRS unit vector: AstroPy's dimensionless `x`, `y` and `z` for a direction, and
+        `x`, `y` and `z` over the vector's length for a position with a distance."""
+        return held_unit(self._component(0))
 
     @property
     def distance(self) -> Quantity[u.pc]:
@@ -455,15 +461,9 @@ class SkyCoord(Struct, Copy):
     # Comparing two positions.
 
     def _sides(self, other: SkyCoord) -> tuple[f64, f64, f64]:
-        """The difference of longitude, `other`'s less this one's, and the two latitudes, in
-        radians, `other` first brought into this coordinate's frame, as AstroPy's
-        `angular_separation` and `position_angle` take them: the longitudes subtracted in the
-        unit of `other`'s, then converted."""
+        """`sides` of this position and `other`, brought into this coordinate's frame."""
         there = other._in_frame_of(self)
-        unit = unit_name(there.position.unit_code)
-        mine = angle_to(self.position.lon, unit_name(self.position.unit_code), unit)
-        apart = angle_to(there.position.lon - mine, unit, "rad")
-        return (apart, self._radians()[1], there._radians()[1])
+        return sides(self.position, there.position, self._radians()[1], there._radians()[1])
 
     def separation(self, other: SkyCoord) -> Angle:
         """The angle between this position and `other`, AstroPy's `separation`, by Vincenty's
