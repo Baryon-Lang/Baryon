@@ -567,6 +567,7 @@ values were written by Photutils itself.
 | [`crates/driver/library/photutils_gaussians.byn`](crates/driver/library/photutils_gaussians.byn) | The two parameter tables, and `make_model_image`'s drawing of AstroPy's `Gaussian2D` |
 | [`crates/driver/library/photutils_geometry.byn`](crates/driver/library/photutils_geometry.byn) | The exact and subpixel overlap of a circle and a pixel grid, `circular_overlap_grid` |
 | [`crates/driver/library/photutils_idw.byn`](crates/driver/library/photutils_idw.byn) | The inverse-distance filling of left-out boxes, from `utils/interpolation.py`'s `ShepardIDWInterpolator` |
+| [`crates/driver/library/photutils_local.byn`](crates/driver/library/photutils_local.byn) | `LocalBackground`, from `background/local_background.py`, with the ring statistics of `aperture/stats.py` and `aperture/_batch_stats.pyx` |
 | [`crates/driver/library/photutils_masks.byn`](crates/driver/library/photutils_masks.byn) | `BoundingBox` and `ApertureMask`, from `aperture/bounding_box.py` and `aperture/mask.py` |
 | [`crates/driver/library/photutils_mesh.byn`](crates/driver/library/photutils_mesh.byn) | The mesh of box statistics, its median filter and its resampling to every pixel, from `background/background_2d.py` |
 | [`crates/driver/library/photutils_noise.byn`](crates/driver/library/photutils_noise.byn) | NumPy's Poisson methods, which Photutils' noise calls |

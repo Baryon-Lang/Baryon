@@ -1,0 +1,170 @@
+"""`LocalBackground` against the 150 cases Photutils 3.1.1 recorded in `local.txt` (see
+`record_local.py`): random images with gradients, stars, NaN and infinite pixels and masks,
+rings of random radii about random positions on, at the edge of and off the image, every
+background and RMS estimator with its own clipper, and the errors Photutils raises. Every value
+must have Photutils' bits, NaN matching NaN. Prints `done`, or each value that differs."""
+
+from math import isnan
+
+from astrobaryon.stats import SigmaClip
+from photutils.background import (
+    BiweightLocationBackground, BiweightScaleBackgroundRMS, LocalBackground,
+    MADStdBackgroundRMS, MeanBackground, MedianBackground, MMMBackground,
+    ModeEstimatorBackground, SExtractorBackground, StdBackgroundRMS,
+)
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    fields = line.split(" ")
+    values: Array[f64, 1] = Array.zeros(len(fields))
+    for i in range(len(fields)):
+        values[i] = float(fields[i])
+    return values
+
+
+def _key(header: list[str], key: str) -> str:
+    """The value of `key=value` in the header."""
+    for field in header:
+        parts = field.split("=")
+        if len(parts) == 2 and parts[0] == key:
+            return parts[1].copy()
+    return ""
+
+
+def _centre(text: str) -> Raises[f64 | None, ValueError]:
+    """A biweight centre: None for `none`."""
+    if text == "none":
+        return None
+    return float(text)
+
+
+def _clip(text: str) -> Raises[SigmaClip | None, ValueError]:
+    """The clipper the header names: None for `none`."""
+    if text == "none":
+        return None
+    parts = text.split(",")
+    return SigmaClip(
+        sigma=float(parts[0]), sigma_lower=float(parts[1]), sigma_upper=float(parts[2]),
+        maxiters=int(parts[3]), cenfunc=parts[4], stdfunc=parts[5],
+    )
+
+
+def _ring(
+    inner: f64, outer: f64, name: str, clip_text: str,
+) -> Raises[LocalBackground, ValueError]:
+    """`LocalBackground(inner, outer, estimator)` with the estimator and clipper the header
+    names, the estimator made with Photutils' default clipper for `default`."""
+    parts = name.split(",")
+    kind = parts[0].copy()
+    if clip_text == "default":
+        if kind == "mean":
+            return LocalBackground(inner, outer, MeanBackground())
+        if kind == "median":
+            return LocalBackground(inner, outer, MedianBackground())
+        if kind == "mode":
+            estimator = ModeEstimatorBackground(float(parts[1]), float(parts[2]))
+            return LocalBackground(inner, outer, estimator)
+        if kind == "mmm":
+            return LocalBackground(inner, outer, MMMBackground())
+        if kind == "sextractor":
+            return LocalBackground(inner, outer, SExtractorBackground())
+        if kind == "biweight":
+            location = BiweightLocationBackground(float(parts[1]), _centre(parts[2]))
+            return LocalBackground(inner, outer, location)
+        if kind == "std":
+            return LocalBackground(inner, outer, StdBackgroundRMS())
+        if kind == "mad_std":
+            return LocalBackground(inner, outer, MADStdBackgroundRMS())
+        scale = BiweightScaleBackgroundRMS(float(parts[1]), _centre(parts[2]))
+        return LocalBackground(inner, outer, scale)
+    if kind == "mean":
+        return LocalBackground(inner, outer, MeanBackground(_clip(clip_text)))
+    if kind == "median":
+        return LocalBackground(inner, outer, MedianBackground(_clip(clip_text)))
+    if kind == "mode":
+        mode = ModeEstimatorBackground(_clip(clip_text), float(parts[1]), float(parts[2]))
+        return LocalBackground(inner, outer, mode)
+    if kind == "mmm":
+        return LocalBackground(inner, outer, MMMBackground(_clip(clip_text)))
+    if kind == "sextractor":
+        return LocalBackground(inner, outer, SExtractorBackground(_clip(clip_text)))
+    if kind == "biweight":
+        location = BiweightLocationBackground(
+            _clip(clip_text), float(parts[1]), _centre(parts[2]),
+        )
+        return LocalBackground(inner, outer, location)
+    if kind == "std":
+        return LocalBackground(inner, outer, StdBackgroundRMS(_clip(clip_text)))
+    if kind == "mad_std":
+        return LocalBackground(inner, outer, MADStdBackgroundRMS(_clip(clip_text)))
+    scale = BiweightScaleBackgroundRMS(_clip(clip_text), float(parts[1]), _centre(parts[2]))
+    return LocalBackground(inner, outer, scale)
+
+
+def _measured(
+    header: list[str], data: Array[f64, 2], mask_text: str, xs: Array[f64, 1],
+    ys: Array[f64, 1],
+) -> Raises[Array[f64, 1], ValueError]:
+    """The backgrounds the case asks for."""
+    radii = _key(header, "radii").split(",")
+    ring = _ring(float(radii[0]), float(radii[1]), _key(header, "estimator"), _key(header, "clip"))
+    rows = data.shape[0]
+    columns = data.shape[1]
+    if mask_text == "-":
+        return ring(data, xs, ys)
+    if mask_text == "bad":
+        wrong: Array[bool, 2] = Array.zeros((rows + 1, columns)) != 0.0
+        return ring(data, xs, ys, wrong)
+    mask: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            mask[i, j] = mask_text[i * columns + j] == "1"
+    return ring(data, xs, ys, mask)
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    lines = open("local.txt").read().strip().split("\n")
+    wrong = 0
+    cases = 0
+    for start in range(0, len(lines), 5):
+        cases += 1
+        header = lines[start].split(" ")
+        case = int(header[1])
+        shape = _key(header, "shape").split("x")
+        rows = int(shape[0])
+        columns = int(shape[1])
+        values = _floats(lines[start + 1])
+        data: Array[f64, 2] = Array.zeros((rows, columns))
+        for i in range(rows):
+            for j in range(columns):
+                data[i, j] = values[i * columns + j]
+        points = lines[start + 3].split(" ")
+        xs: Array[f64, 1] = Array.zeros(len(points))
+        ys: Array[f64, 1] = Array.zeros(len(points))
+        for k in range(len(points)):
+            pair = points[k].split(",")
+            xs[k] = float(pair[0])
+            ys[k] = float(pair[1])
+        expected = lines[start + 4].copy()
+        try:
+            got = _measured(header, data, lines[start + 2], xs, ys)
+        except ValueError as error:
+            if expected != f"error: {error.message}":
+                print(f"case {case}: raised {error.message}, want {expected}")
+                wrong += 1
+            continue
+        if expected.startswith("error: "):
+            print(f"case {case}: no error, want {expected}")
+            wrong += 1
+            continue
+        want = _floats(expected)
+        for k in range(len(want)):
+            same = got[k] == want[k] or (isnan(got[k]) and isnan(want[k]))
+            if not same:
+                print(f"case {case} ring {k}: {got[k]}, want {want[k]}")
+                wrong += 1
+    if cases != 150:
+        print(f"{cases} cases, want 150")
+    elif wrong == 0:
+        print("done")

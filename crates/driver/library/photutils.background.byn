@@ -2,8 +2,10 @@
 noise of an image as Photutils 3.1.1 estimates them. `Background2D` cuts the image into boxes,
 sigma clips each and estimates its background and noise with one of the estimators below, fills
 the boxes with too few good pixels from their neighbours, median filters the mesh and resamples
-it to a map of the image's size. Each box's statistics walk its sorted values as Photutils' batch
-code does, so the meshes have Photutils' bits.
+it to a map of the image's size. `LocalBackground` measures the sky in a ring about each source
+with the same estimators. Each box's statistics walk its sorted values as Photutils' batch
+code does, so the meshes have Photutils' bits, except where equally near boxes tie for a place
+among the neighbours that fill an empty box.
 
 ```
 from photutils.background import Background2D, MedianBackground
@@ -25,3 +27,4 @@ from photutils_estimators import ModeEstimatorBackground as ModeEstimatorBackgro
 from photutils_estimators import RMSEstimator as RMSEstimator
 from photutils_estimators import SExtractorBackground as SExtractorBackground
 from photutils_estimators import StdBackgroundRMS as StdBackgroundRMS
+from photutils_local import LocalBackground as LocalBackground

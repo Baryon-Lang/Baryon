@@ -52,7 +52,7 @@ def _sorted_values(
     return values[values.argsort()]
 
 
-def _background_of(
+def background_of(
     mean: f64, median: f64, std: f64, location: f64, estimates: Estimates,
 ) -> f64:
     """A box's background from its statistics, as `_fast_box_statistics` picks or mixes them."""
@@ -96,7 +96,7 @@ def box_mesh(
                 left=j * box[1], right=min((j + 1) * box[1], data.shape[1]),
             )
             stats = box_stats(_sorted_values(data, bad, region), spec)
-            level = _background_of(stats.mean, stats.median, stats.std, stats.location, estimates)
+            level = background_of(stats.mean, stats.median, stats.std, stats.location, estimates)
             noise = stats.std
             if estimates.rms == RMS_MAD_STD:
                 noise = stats.mad_std

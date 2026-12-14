@@ -78,18 +78,18 @@ Baryon and in what order the rows are built.
 | `Background2D` | Mapped | [`Background2D`](photutils-background.md#background2d) |
 | `BackgroundBase` | Not provided | Its subclasses are joined in the union [`BackgroundEstimator`](photutils-background.md#estimators); an estimator of your own is not taken yet |
 | `BackgroundRMSBase` | Not provided | Its subclasses are joined in the union [`RMSEstimator`](photutils-background.md#estimators) |
-| `BiweightLocationBackground` | Mapped | [`BiweightLocationBackground`](photutils-background.md#estimators), as a setting for `Background2D`; calling it on its own is 4.7.3 |
-| `BiweightScaleBackgroundRMS` | Mapped | [`BiweightScaleBackgroundRMS`](photutils-background.md#estimators), as a setting for `Background2D`; calling it on its own is 4.7.3 |
+| `BiweightLocationBackground` | Mapped | [`BiweightLocationBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground`; calling it on its own is 4.7.3 |
+| `BiweightScaleBackgroundRMS` | Mapped | [`BiweightScaleBackgroundRMS`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground`; calling it on its own is 4.7.3 |
 | `BkgIDWInterpolator` | Not provided | Deprecated in Photutils 3.0; `Background2D` always resamples by its cubic spline |
 | `BkgZoomInterpolator` | Not provided | Deprecated in Photutils 3.0; `Background2D` always resamples by its cubic spline |
-| `LocalBackground` | Not yet built | 4.7.3 |
-| `MADStdBackgroundRMS` | Mapped | [`MADStdBackgroundRMS`](photutils-background.md#estimators), as a setting for `Background2D`; calling it on its own is 4.7.3 |
-| `MMMBackground` | Mapped | [`MMMBackground`](photutils-background.md#estimators), as a setting for `Background2D`; calling it on its own is 4.7.3 |
-| `MeanBackground` | Mapped | [`MeanBackground`](photutils-background.md#estimators), as a setting for `Background2D`; calling it on its own is 4.7.3 |
-| `MedianBackground` | Mapped | [`MedianBackground`](photutils-background.md#estimators), as a setting for `Background2D`; calling it on its own is 4.7.3 |
-| `ModeEstimatorBackground` | Mapped | [`ModeEstimatorBackground`](photutils-background.md#estimators), as a setting for `Background2D`; calling it on its own is 4.7.3 |
-| `SExtractorBackground` | Mapped | [`SExtractorBackground`](photutils-background.md#estimators), as a setting for `Background2D`; calling it on its own is 4.7.3 |
-| `StdBackgroundRMS` | Mapped | [`StdBackgroundRMS`](photutils-background.md#estimators), as a setting for `Background2D`; calling it on its own is 4.7.3 |
+| `LocalBackground` | Mapped | [`LocalBackground`](photutils-background.md#localbackground) |
+| `MADStdBackgroundRMS` | Mapped | [`MADStdBackgroundRMS`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground`; calling it on its own is 4.7.3 |
+| `MMMBackground` | Mapped | [`MMMBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground`; calling it on its own is 4.7.3 |
+| `MeanBackground` | Mapped | [`MeanBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground`; calling it on its own is 4.7.3 |
+| `MedianBackground` | Mapped | [`MedianBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground`; calling it on its own is 4.7.3 |
+| `ModeEstimatorBackground` | Mapped | [`ModeEstimatorBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground`; calling it on its own is 4.7.3 |
+| `SExtractorBackground` | Mapped | [`SExtractorBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground`; calling it on its own is 4.7.3 |
+| `StdBackgroundRMS` | Mapped | [`StdBackgroundRMS`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground`; calling it on its own is 4.7.3 |
 
 ## `photutils.centroids`
 

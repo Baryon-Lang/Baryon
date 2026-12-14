@@ -2,10 +2,10 @@
 
 `photutils.background` maps the sky under the sources of an image, so that it can be subtracted
 before stars and galaxies are found and measured. It is Photutils-Baryon's port of the
-`Background2D` class of Photutils 3.1.1's module of the same name, with its background and RMS
-estimators (roadmap 4.7.3). Every name and argument is Photutils', and every number it gives is
-Photutils', to the last bit on Linux, unless boxes tie for a place among the neighbours that
-fill an empty box (see [Validation](#validation)).
+`Background2D` and `LocalBackground` classes of Photutils 3.1.1's module of the same name, with
+their background and RMS estimators (roadmap 4.7.3). Every name and argument is Photutils', and
+every number it gives is Photutils', to the last bit on Linux, unless boxes tie for a place among
+the neighbours that fill an empty box (see [Validation](#validation)).
 
 ```python
 from photutils.background import Background2D
@@ -71,13 +71,52 @@ It raises `ValueError` with Photutils' messages when the image has no finite pix
 another shape, a box size or filter size is below 1, a filter size is even, `exclude_percentile`
 is outside 0 to 100, every pixel is masked, or every box has too few good pixels.
 
+## `LocalBackground`
+
+The sky level about one source: the background of the pixels in a ring around it, to subtract
+from what an aperture measured.
+
+```python
+from photutils.aperture import CircularAperture, aperture_photometry
+from photutils.background import LocalBackground
+from photutils.datasets import make_4gaussians_image
+
+
+def main() -> Raises[None, ValueError]:
+    image = make_4gaussians_image(noise=False)
+    for i in range(100):
+        for j in range(200):
+            image[i, j] += 0.01 * float(j)
+    sky = LocalBackground(25.0, 35.0)(image, 150.0, 25.0)
+    circle = CircularAperture((150.0, 25.0), 20.0)
+    table = aperture_photometry(image, circle)
+    total = table.aperture_sum[0]
+    print(f"sky {sky:.4f} per pixel, flux {total - sky * circle.area:.3f}")
+```
+
+It prints `sky 6.5000 per pixel, flux 8482.300`, as Photutils does: the sky rises across the
+image, and the ring's median finds its level at the source.
+
+| Form | Gives |
+| --- | --- |
+| `LocalBackground(inner_radius, outer_radius)` | Rings from `inner_radius` to `outer_radius` pixels, measured by `MedianBackground()`, the sigma-clipped median |
+| `LocalBackground(inner_radius, outer_radius, bkg_estimator)` | Rings measured by any background or RMS estimator, clipped by the estimator's own clipper |
+| `local(data, x, y, mask=None)` | The background in the ring about `(x, y)`, a number |
+| `local(data, xs, ys, mask=None)` | The background about each `(xs[i], ys[i])`, an `Array[f64, 1]` |
+| `local.to_aperture(x, y)`, `local.to_aperture(xs, ys)` | The rings as a [`CircularAnnulus`](photutils-aperture.md#circularannulus) |
+| `local.inner_radius`, `local.outer_radius` | The radii |
+
+A ring takes the pixels whose centres it covers, leaving out masked and non-finite ones. A ring
+with no such pixel, as one off the image, gives NaN. It raises `ValueError` with Photutils'
+messages for a radius not above zero, an outer radius not above the inner one, `xs` and `ys` of
+different lengths, and a mask of another shape.
+
 ## Estimators
 
 An estimator is a setting: it says how `Background2D` turns a box's clipped pixels into one
 value. Each is made with Photutils' default clipper, 3 sigma and 10 passes, or with a clipper
 given first, `None` for no clipping. `Background2D` clips with its own `sigma_clip` only and
-ignores the estimator's, as Photutils does; the estimator's clipper is for the estimator called
-on its own, which is not built yet.
+ignores the estimator's, as Photutils does; `LocalBackground` clips with the estimator's own.
 
 | Background estimator | A box's background |
 | --- | --- |
@@ -125,7 +164,8 @@ for; Baryon makes them at once.
 | `bkg.background_mesh_masked`, `plot_meshes` | Not yet built | |
 | Warnings when boxes are left out or the data hold NaN | None | Baryon has no warnings yet |
 | `Background2D` maps computed when first used | Computed at once | Same values; the cost is paid when the object is made |
-| `LocalBackground` | Not yet built | Row 4.7.3 |
+| `LocalBackground(5, 10, bkg_estimator=MeanBackground())` | `LocalBackground(5.0, 10.0, MeanBackground())` | `bkg_estimator` may be given by position, which Photutils 3 warns against; no `n_threads`; any other callable as the estimator is not taken |
+| `local_bkg(data, [30, 50], [40, 60])` | `local(data, xs, ys)` with arrays | A list is not taken yet |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
 what Baryon has for it.
@@ -239,8 +279,15 @@ Elsewhere than Linux the C library's `pow` can round a last bit differently in t
 filter, so the tests allow 1e-14 of the value. The fixtures were recorded with NumPy's AVX-512
 code turned off, so its `exp` and `pow` are glibc's.
 
+`LocalBackground` is checked in `local_background_matches_photutils` against 150 cases that
+`tests/fixtures/background/record_local.py` recorded: random images with NaN and infinite
+pixels and masks, rings of random radii about positions on, at the edge of and off the image,
+every estimator with Photutils' default clipper, none, or a random one, biweight estimators
+with other constants, which Photutils measures on its slower path, and Photutils' errors. Every
+value has Photutils' bits on every system: the ring's statistics need only sums, products and
+square roots.
+
 ## Not built yet
 
 - The estimators called on their own, `calc_background` and `calc_background_rms`.
-- `LocalBackground`, the background in an annulus about each source.
 - Estimators of your own, `background_mesh_masked` and `plot_meshes`.

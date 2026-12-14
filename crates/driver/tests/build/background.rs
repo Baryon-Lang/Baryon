@@ -46,6 +46,25 @@ fn background2d_matches_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// `LocalBackground` gives Photutils' background in 150 cases: rings of random radii about
+/// random positions on, at the edge of and off random images with NaN and infinite pixels and
+/// masks, every estimator with its own clipper, and the errors Photutils raises. The ring's
+/// statistics take only sums, products and square roots, so they are Photutils' to the last
+/// bit on every system.
+#[test]
+fn local_background_matches_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/background/local.byn");
+    let directory = package("photutils-local-background", &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/background");
+    fs::copy(fixtures.join("local.txt"), directory.join("local.txt"))?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
+
 /// Bad arguments raise Photutils' errors with its messages, and a box larger than the image
 /// is cut to it.
 #[test]
