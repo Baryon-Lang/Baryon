@@ -562,6 +562,7 @@ values were written by Photutils itself.
 | [`crates/driver/library/photutils_background.byn`](crates/driver/library/photutils_background.byn) | `Background2D`, from `background/background_2d.py` |
 | [`crates/driver/library/photutils_boxes.byn`](crates/driver/library/photutils_boxes.byn) | The rectangular apertures and annuli, and polygon apertures |
 | [`crates/driver/library/photutils_boxstats.byn`](crates/driver/library/photutils_boxstats.byn) | Each box's sigma clipping, median, median absolute deviation and biweight sums, from `aperture/_batch_stats.pyx` |
+| [`crates/driver/library/photutils_calc.byn`](crates/driver/library/photutils_calc.byn) | The estimators' `_prepare_data` and SExtractor's mix, from `background/core.py`, and NumPy's `nanmean`, `nanmedian` and `nanstd`, which they call |
 | [`crates/driver/library/photutils_ellipse.byn`](crates/driver/library/photutils_ellipse.byn) | The exact and subpixel overlap of an ellipse and a pixel, with the unit-circle triangle overlap of `geometry/core.pyx` |
 | [`crates/driver/library/photutils_estimators.byn`](crates/driver/library/photutils_estimators.byn) | The background and RMS estimators, from `background/core.py` |
 | [`crates/driver/library/photutils_gaussians.byn`](crates/driver/library/photutils_gaussians.byn) | The two parameter tables, and `make_model_image`'s drawing of AstroPy's `Gaussian2D` |
@@ -616,11 +617,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Photutils-Baryon repeats some of NumPy 2.5's own arithmetic step for step where Photutils calls
 it, so that its results round as Photutils' do: the pairwise summation of
-`numpy/_core/src/umath/loops_utils.h.src` and the two Poisson samplers of
+`numpy/_core/src/umath/loops_utils.h.src`, the NaN-ignoring statistics of
+`numpy/lib/_nanfunctions_impl.py` and the two Poisson samplers of
 `numpy/random/src/distributions/distributions.c`. NumPy is under the BSD 3-clause license below.
 
 | File | Holds |
 | --- | --- |
+| [`crates/driver/library/photutils_calc.byn`](crates/driver/library/photutils_calc.byn) | NumPy's `nanmean`, `nanmedian` and `nanstd`, which Photutils' estimators call |
 | [`crates/driver/library/photutils_noise.byn`](crates/driver/library/photutils_noise.byn) | NumPy's Poisson methods, which Photutils' noise calls |
 | [`crates/driver/library/photutils_polygon.byn`](crates/driver/library/photutils_polygon.byn) | NumPy's pairwise `sum`, which Photutils' polygon overlap calls |
 

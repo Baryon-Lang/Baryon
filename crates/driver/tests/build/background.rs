@@ -65,6 +65,25 @@ fn local_background_matches_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// The background estimators called on their own give Photutils' estimates in 200 cases: lines
+/// and images with NaN and infinite values, every estimator with Photutils' default clipper,
+/// none or a random one. The biweight scale raises weights to the fourth power through the C
+/// library's `pow`, so elsewhere than Linux it may stray by `tolerance()`.
+#[test]
+fn estimators_on_their_own_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/background/calc.byn");
+    let directory = package("photutils-estimators", &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/background");
+    fs::copy(fixtures.join("calc.txt"), directory.join("calc.txt"))?;
+    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
+
 /// Bad arguments raise Photutils' errors with its messages, and a box larger than the image
 /// is cut to it.
 #[test]

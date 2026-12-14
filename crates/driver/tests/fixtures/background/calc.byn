@@ -1,0 +1,123 @@
+"""The background estimators called on their own against the 200 cases Photutils 3.1.1
+recorded in `calc.txt` (see `record_calc.py`): lines and images with NaN and infinite values,
+every estimator with Photutils' default clipper, none, or a random one, each called with no
+axis. Every estimate must have Photutils' bits, NaN matching NaN, except that the biweight
+scale goes through the C library's `pow`, so where it is not glibc it may stray by the relative
+bound in `tolerance.txt`. Prints `done`, or each value that differs."""
+
+from math import isnan
+
+from astrobaryon.stats import SigmaClip
+from photutils.background import (
+    BiweightLocationBackground, BiweightScaleBackgroundRMS, MADStdBackgroundRMS,
+    MeanBackground, MedianBackground, MMMBackground, ModeEstimatorBackground,
+    SExtractorBackground, StdBackgroundRMS,
+)
+
+
+def _key(header: list[str], key: str) -> str:
+    """The value of `key=value` in the header."""
+    for field in header:
+        parts = field.split("=")
+        if len(parts) == 2 and parts[0] == key:
+            return parts[1].copy()
+    return ""
+
+
+def _centre(text: str) -> Raises[f64 | None, ValueError]:
+    """A biweight centre: None for `none`."""
+    if text == "none":
+        return None
+    return float(text)
+
+
+def _clip(text: str) -> Raises[SigmaClip | None, ValueError]:
+    """The clipper the header names: Photutils' default for `default`, None for `none`."""
+    if text == "none":
+        return None
+    if text == "default":
+        return SigmaClip(sigma=3.0, maxiters=10)
+    parts = text.split(",")
+    return SigmaClip(
+        sigma=float(parts[0]), sigma_lower=float(parts[1]), sigma_upper=float(parts[2]),
+        maxiters=int(parts[3]), cenfunc=parts[4], stdfunc=parts[5],
+    )
+
+
+def _estimate(name: str, clip_text: str, data: Array[f64, 1]) -> Raises[f64, ValueError]:
+    """The estimate of `data` by the estimator the header names, called as Photutils' callers
+    call it."""
+    parts = name.split(",")
+    kind = parts[0].copy()
+    clip = _clip(clip_text)
+    if kind == "mean":
+        return MeanBackground(clip)(data)
+    if kind == "median":
+        return MedianBackground(clip)(data)
+    if kind == "mode":
+        return ModeEstimatorBackground(clip, float(parts[1]), float(parts[2]))(data)
+    if kind == "mmm":
+        return MMMBackground(clip).calc_background(data)
+    if kind == "sextractor":
+        return SExtractorBackground(clip).calc_background(data)
+    if kind == "biweight":
+        return BiweightLocationBackground(clip, float(parts[1]), _centre(parts[2]))(data)
+    if kind == "std":
+        return StdBackgroundRMS(clip)(data)
+    if kind == "mad_std":
+        return MADStdBackgroundRMS(clip).calc_background_rms(data)
+    scale = BiweightScaleBackgroundRMS(clip, float(parts[1]), _centre(parts[2]))
+    return scale.calc_background_rms(data)
+
+
+def _image(
+    name: str, clip_text: str, values: Array[f64, 1], rows: int, columns: int,
+) -> Raises[f64, ValueError]:
+    """The estimate of `values` laid out as a `rows` by `columns` image, through the image
+    forms."""
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = values[i * columns + j]
+    parts = name.split(",")
+    clip = _clip(clip_text)
+    if parts[0] == "median":
+        return MedianBackground(clip)(image)
+    if parts[0] == "std":
+        return StdBackgroundRMS(clip).calc_background_rms(image)
+    if parts[0] == "sextractor":
+        return SExtractorBackground(clip)(image)
+    if parts[0] == "biweight_scale":
+        return BiweightScaleBackgroundRMS(clip, float(parts[1]), _centre(parts[2]))(image)
+    return _estimate(name, clip_text, values)
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    tolerance = float(open("tolerance.txt").read().strip())
+    lines = open("calc.txt").read().strip().split("\n")
+    wrong = 0
+    for start in range(0, len(lines), 3):
+        header = lines[start].split(" ")
+        case = int(header[1])
+        fields = lines[start + 1].split(" ")
+        values: Array[f64, 1] = Array.zeros(len(fields))
+        for i in range(len(fields)):
+            values[i] = float(fields[i])
+        name = _key(header, "estimator")
+        clip_text = _key(header, "clip")
+        shape = _key(header, "shape").split("x")
+        got = 0.0
+        if len(shape) == 2:
+            got = _image(name, clip_text, values, int(shape[0]), int(shape[1]))
+        else:
+            got = _estimate(name, clip_text, values)
+        want = float(lines[start + 2])
+        bound = 0.0
+        if name.startswith("biweight_scale"):
+            bound = tolerance
+        same = got == want or (isnan(got) and isnan(want))
+        if not same and not (bound > 0.0 and abs(got - want) <= bound * abs(want)):
+            print(f"case {case} {name}: {got}, want {want}")
+            wrong += 1
+    if wrong == 0:
+        print("done")

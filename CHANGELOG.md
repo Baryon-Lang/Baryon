@@ -109,6 +109,11 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   source by any of Photutils' estimators, matching Photutils 3.1.1 to the last bit
   ([Photutils' background estimation](docs/reference/photutils-background.md#localbackground),
   roadmap 4.7.3).
+- Added: the background estimators of `photutils.background` called on their own,
+  `calc_background` and `calc_background_rms` of a line or an image with no axis, matching
+  Photutils 3.1.1 to the last bit
+  ([Photutils' background estimation](docs/reference/photutils-background.md#estimators),
+  roadmap 4.7.3).
 - Added: the worked example `docs/examples/sky_map.byn`, which maps the sky under a star field
   and counts the pixels 5 sigma above it.
 - Fixed: calling a struct whose `__call__` is defined more than once took the first

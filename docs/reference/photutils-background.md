@@ -116,7 +116,8 @@ different lengths, and a mask of another shape.
 An estimator is a setting: it says how `Background2D` turns a box's clipped pixels into one
 value. Each is made with Photutils' default clipper, 3 sigma and 10 passes, or with a clipper
 given first, `None` for no clipping. `Background2D` clips with its own `sigma_clip` only and
-ignores the estimator's, as Photutils does; `LocalBackground` clips with the estimator's own.
+ignores the estimator's, as Photutils does; `LocalBackground` and the estimator called on its
+own clip with the estimator's own.
 
 | Background estimator | A box's background |
 | --- | --- |
@@ -135,6 +136,32 @@ ignores the estimator's, as Photutils does; `LocalBackground` clips with the est
 
 `BackgroundEstimator` and `RMSEstimator` are the unions of the two kinds, the types of
 `bkg_estimator` and `bkg_rms_estimator`.
+
+An estimator can also be called on a line or an image of its own, as Photutils'
+`calc_background` and `calc_background_rms` with no axis: it clips the values with its own
+clipper, then measures what is left, NaN ignored.
+
+```python
+from astrobaryon.stats import SigmaClip
+from photutils.background import MADStdBackgroundRMS, MedianBackground
+
+
+def main() -> Raises[None, ValueError]:
+    counts = Array([10.0, 11.0, 9.5, 10.5, 10.2, 250.0, 9.8, 10.1])
+    print(f"{MedianBackground()(counts):.4f}")
+    print(f"{MADStdBackgroundRMS(SigmaClip(sigma=3.0)).calc_background_rms(counts):.4f}")
+```
+
+It prints `10.1000` and `0.4448`, as Photutils does: the clipper drops the 250 before the
+median and the spread are taken.
+
+| Form | Gives |
+| --- | --- |
+| `estimator.calc_background(data)`, `estimator(data)` | A background estimator's estimate of every value of `data`, an `Array[f64, 1]` or `Array[f64, 2]`: NaN when no value is left |
+| `estimator.calc_background_rms(data)`, `estimator(data)` | An RMS estimator's estimate of the same |
+
+The mean and standard deviation sum the values in NumPy's pairwise order, and the median takes
+NumPy's, so the estimates are Photutils' to the last bit.
 
 ## Cost
 
@@ -156,7 +183,9 @@ for; Baryon makes them at once.
 | `sigma_clip=SigmaClip(sigma=3.0)` | `sigma_clip=SigmaClip(3.0)` | None |
 | `SigmaClip(cenfunc="biweight", stdfunc="biweight")` as the clipper | Not taken | Baryon's `SigmaClip` takes `"median"` and `"mean"`, `"std"` and `"mad_std"` so far |
 | `SigmaClip(grow=...)` as the clipper | Not taken | Baryon's `SigmaClip` has no `grow` yet |
-| `MedianBackground()(data)`, `calc_background(data)` | Not yet built | Estimators are settings for `Background2D` so far |
+| `MedianBackground()(data)`, `calc_background(data)` | The same | None, with no axis |
+| `calc_background(data, axis=1)` | Not yet built | One estimate of the whole of `data` only |
+| `calc_background(data, masked=True)`, a `MaskedArray` | Not provided | Baryon has no masked arrays; put NaN where a value is to be left out |
 | `BackgroundBase`, `BackgroundRMSBase`, subclassing them | `BackgroundEstimator`, `RMSEstimator` | Unions of the given estimators; your own estimator is not taken yet |
 | `interpolator=BkgZoomInterpolator()`, `BkgIDWInterpolator` | Not provided | Deprecated in Photutils 3.0; the spline is the only resampling |
 | `n_threads=` | Not provided | One thread |
@@ -287,7 +316,14 @@ with other constants, which Photutils measures on its slower path, and Photutils
 value has Photutils' bits on every system: the ring's statistics need only sums, products and
 square roots.
 
+The estimators called on their own are checked in `estimators_on_their_own_match_photutils`
+against 200 cases that `tests/fixtures/background/record_calc.py` recorded: lines of up to 700
+values and images, with NaN and infinite values, every estimator with Photutils' default
+clipper, none or a random one. Every estimate has Photutils' bits on Linux; elsewhere the
+biweight scale, which raises its weights to the fourth power through the C library's `pow`,
+may stray by 1e-14 of itself.
+
 ## Not built yet
 
-- The estimators called on their own, `calc_background` and `calc_background_rms`.
+- The estimators along an axis, `calc_background(data, axis=...)`.
 - Estimators of your own, `background_mesh_masked` and `plot_meshes`.

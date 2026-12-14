@@ -23,6 +23,7 @@ from photutils_boxstats import (
     MAD_STD_SCALE, BoxSpec, clip_bounds, location_range, mad_sorted, median_sorted,
     midvariance_range,
 )
+from photutils_calc import prepared
 from photutils_estimators import (
     RMS_BIWEIGHT, RMS_MAD_STD, BackgroundEstimator, BiweightLocationBackground,
     BiweightScaleBackgroundRMS, Estimates, MADStdBackgroundRMS, MeanBackground,
@@ -121,16 +122,6 @@ def _rms_spec(estimator: RMSEstimator) -> tuple[BoxSpec, Estimates]:
             return box_spec(clip, None, estimator)
 
 
-def _clipped(values: Array[f64, 1], clip: SigmaClip | None) -> Raises[Array[f64, 1], ValueError]:
-    """`values` as Photutils' `_prepare_data` hands them to an estimator: clipped along their
-    one axis, clipped values NaN, or as they are without a clipper."""
-    match clip:
-        case None:
-            return values.copy()
-        case SigmaClip():
-            return clip(values, 0)
-
-
 def _slow_location(
     values: Array[f64, 1], c: f64, M: f64 | None, clip: SigmaClip | None,
 ) -> Raises[f64, ValueError]:
@@ -140,7 +131,7 @@ def _slow_location(
         if M is None:
             return nan
         return M
-    return location(_clipped(values, clip), c, M, True)
+    return location(prepared(values, clip), c, M, True)
 
 
 def _slow_scale(
@@ -149,7 +140,7 @@ def _slow_scale(
     """`BiweightScaleBackgroundRMS(c, M)` called on the ring's pixels: NaN for none."""
     if len(values) == 0:
         return nan
-    return sqrt(midvariance(_clipped(values, clip), c, M, False, True))
+    return sqrt(midvariance(prepared(values, clip), c, M, False, True))
 
 
 def background_in(

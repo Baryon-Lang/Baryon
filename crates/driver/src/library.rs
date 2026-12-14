@@ -251,6 +251,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "photutils_background",
     "photutils_boxes",
     "photutils_boxstats",
+    "photutils_calc",
     "photutils_ellipse",
     "photutils_estimators",
     "photutils_gaussians",

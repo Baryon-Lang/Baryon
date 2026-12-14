@@ -12,6 +12,7 @@ from math import isfinite, isnan, nan
 from ndimage_rank import generic_filter
 from ndimage_transform import zoom
 from photutils_boxstats import BoxSpec, box_stats
+from photutils_calc import nanmedian, sextractor
 from photutils_estimators import (
     KIND_BIWEIGHT, KIND_MEAN, KIND_MEDIAN, KIND_MODE, RMS_BIWEIGHT, RMS_MAD_STD, Estimates,
 )
@@ -64,11 +65,7 @@ def background_of(
         return (estimates.median_factor * median) - (estimates.mean_factor * mean)
     if estimates.kind == KIND_BIWEIGHT:
         return location
-    if std == 0.0:
-        return mean
-    if abs(mean - median) / std >= 0.3:
-        return median
-    return (2.5 * median) - (1.5 * mean)
+    return sextractor(mean, median, std)
 
 
 def box_mesh(
@@ -109,26 +106,6 @@ def box_mesh(
             rms[i, j] = noise
             counts[i, j] = stats.count
     return Mesh(background=background, rms=rms, counts=counts)
-
-
-def nanmedian(values: Array[f64, 1]) -> f64:
-    """The median of the values that are not NaN, as `numpy.nanmedian`; NaN when all are."""
-    count = 0
-    for value in values:
-        if not isnan(value):
-            count += 1
-    if count == 0:
-        return nan
-    kept: Array[f64, 1] = Array.zeros(count)
-    k = 0
-    for value in values:
-        if not isnan(value):
-            kept[k] = value
-            k += 1
-    kept = kept[kept.argsort()]
-    if count % 2 == 1:
-        return kept[count // 2]
-    return (kept[count // 2 - 1] + kept[count // 2]) / 2.0
 
 
 def _median_filtered(
