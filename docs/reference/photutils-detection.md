@@ -2,9 +2,10 @@
 
 `photutils.detection` finds the peaks and stars of an image. It is Photutils-Baryon's port of
 Photutils 3.1.1's module of the same name (roadmap 4.7.8). Every name and argument is
-Photutils', and every peak it finds is Photutils' pixel with Photutils' value, on every
-platform. `find_peaks` is built; the star finders `DAOStarFinder`, `IRAFStarFinder` and
-`StarFinder` are next (see [Not built yet](#not-built-yet)).
+Photutils', every peak it finds is Photutils' pixel with Photutils' value on every platform,
+and every star it measures has Photutils' numbers to the last bit on Linux. `find_peaks`,
+`DAOStarFinder` and `IRAFStarFinder` are built; `StarFinder` is next (see
+[Not built yet](#not-built-yet)).
 
 ```python
 from photutils.datasets import make_4gaussians_image
@@ -75,6 +76,114 @@ more takes two box filters and checks the circle only at the few pixels they lea
 as Photutils does; below 4 it filters with the circle itself. Thinning compares each peak only
 with the peaks of its own value, since no two peaks of different values can be that close.
 
+## Star finders
+
+`DAOStarFinder(threshold, fwhm)` and `IRAFStarFinder(threshold, fwhm)` find the stars of an
+image. Each convolves the image with a Gaussian kernel of `fwhm` pixels, cut at
+`sigma_radius` sigmas and shifted to sum to zero inside the cut, so that each pixel of the
+convolved image is the height of the best-fitting Gaussian there above a flat sky. The peaks
+of the convolved image above `threshold` are the candidates, searched within `min_separation`
+pixels, 2.5 times `fwhm` by default (0 searches the kernel's own footprint). Each candidate is
+measured in a cutout the kernel's size about its peak, and kept if its measures pass the
+filters. Calling the finder, `finder(image)`, is `finder.find_stars(image)`.
+
+```python
+from photutils.datasets import make_100gaussians_image
+from photutils.detection import DAOStarFinder, IRAFStarFinder
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    image = make_100gaussians_image(False) - 5.0
+    stars = DAOStarFinder(10.0, 3.0)(image)
+    if stars is not None:
+        x = stars.x_centroid[0]
+        y = stars.y_centroid[0]
+        print(f"{len(stars)} stars, the first at {x:.2f}, {y:.2f}")
+    moments = IRAFStarFinder(10.0, 3.0)(image)
+    if moments is not None:
+        print(f"{len(moments)} stars, the first {moments.fwhm[0]:.3f} pixels wide")
+```
+
+This prints:
+
+```text
+14 stars, the first at 441.28, 31.16
+11 stars, the first 2.062 pixels wide
+```
+
+The arguments both take, after `threshold` and `fwhm`, each by keyword:
+
+| Argument | Default | Means |
+| --- | --- | --- |
+| `threshold` | | The detection threshold, one number or an image of the data's shape |
+| `fwhm` | | The kernel Gaussian's full width at half maximum, pixels |
+| `sigma_radius` | `1.5` | Where the kernel is cut, in sigmas; the cut keeps at least a circle of 2 pixels |
+| `exclude_border` | `False` | Leave out peaks within half a kernel of the edge |
+| `n_brightest` | `None` | Keep only this many, the brightest by flux, brightest first |
+| `peak_max` | `None` | Drop stars whose peak is above this, such as saturated ones |
+| `xycoords` | `None` | An N by 2 array of `x, y` positions to measure, in place of the search |
+| `min_separation` | `2.5 * fwhm` | The least distance between two stars, pixels |
+| `sharpness_range` | `(0.2, 1.0)` DAO, `(0.5, 2.0)` IRAF | The sharpness kept, ends included; `None` keeps all |
+| `roundness_range` | `(-1.0, 1.0)` DAO, `(0.0, 0.2)` IRAF | The roundness kept; `None` keeps all |
+
+Both raise `ValueError` with Photutils' messages for `fwhm` or `sigma_radius` not above 0,
+`n_brightest` below 1, a negative `min_separation`, `xycoords` not N by 2, or, when the stars
+are found, a given position half a pixel or more off the image.
+
+### `DAOStarFinder`
+
+DAOFIND's algorithm (Stetson 1987). Its kernel may be elliptical: `ratio`, the minor axis
+over the major, in (0, 1], and `theta`, the major axis's angle from the x axis in degrees.
+With `scale_threshold=True`, the default, the threshold is multiplied by the kernel's
+`rel_err`, so that it is in the units of the image rather than of the convolved image. A
+star is measured as DAOFIND measures it:
+
+| Column | Holds |
+| --- | --- |
+| `id` | `1, 2, 3, ...` |
+| `x_centroid`, `y_centroid` | The centre, from a Gaussian fitted to the cutout summed along each axis with DAOFIND's triangular weights |
+| `sharpness` | The peak above the mean of the other pixels inside the cut, over the convolved peak |
+| `roundness1` | From the four quadrants of the convolved cutout: 0 for a round star |
+| `roundness2` | From the heights of the two fitted Gaussians: 0 for a round star |
+| `n_pixels` | The kernel's pixels, the same for every star |
+| `peak` | The peak pixel of the image |
+| `flux` | The image summed inside the kernel's cut |
+| `mag` | `-2.5 * log10(flux)` |
+| `daofind_mag` | `-2.5 * log10(convolved peak / threshold)`, DAOFIND's own magnitude |
+
+A star is dropped when a measure is not finite, its centre is off the image, its sharpness or
+either roundness is outside its range, or its peak is above `peak_max`.
+
+### `IRAFStarFinder`
+
+IRAF's `starfind`, with a round kernel. The sky of each star is the mean of its cutout outside
+the kernel's cut; the cutout less the sky, cut by the kernel, with negative pixels set to 0,
+gives the star's image moments, and they give its measures. `min_n_pixels`, 5 by default, is
+the fewest pixels above the sky a star may have.
+
+| Column | Holds |
+| --- | --- |
+| `id` | `1, 2, 3, ...` |
+| `x_centroid`, `y_centroid` | The centre, from the first moments |
+| `fwhm` | `2 * sqrt(ln 2 * (mu20 + mu02))`, from the second central moments, pixels |
+| `sharpness` | `fwhm` over the kernel's |
+| `roundness` | `sqrt((mu20 - mu02)**2 + 4 * mu11**2) / (mu20 + mu02)`: 0 for a round star |
+| `orientation` | The major axis's angle from the x axis, degrees |
+| `n_pixels` | The pixels above the sky inside the cut |
+| `peak` | The largest pixel above the sky |
+| `flux` | The sum of the pixels above the sky |
+| `mag` | `-2.5 * log10(flux)` |
+
+A star is dropped when it has fewer than `min_n_pixels` pixels, a measure is not finite, its
+centre is off the image, its sharpness or roundness is outside its range, or its peak is above
+`peak_max`.
+
+### Cost of the star finders
+
+One convolution of the image with the kernel, about one multiply-add per kernel pixel per
+image pixel, one peak search, then a few sums over a cutout the kernel's size for each
+candidate. A kernel of `fwhm` 3 is 7 by 7 pixels.
+
 ## For Photutils users
 
 | Photutils | Photutils-Baryon | Differences |
@@ -90,6 +199,13 @@ with the peaks of its own value, since no two peaks of different values can be t
 | `wcs=`, the `skycoord_peak` column | Not yet built | Comes with sky positions (row 4.7.6) |
 | `Quantity` data and threshold | Not taken | Plain numbers, in `data`'s units |
 | `NoDetectionsWarning` | None | Baryon has no warnings yet; `None` is returned as in Photutils |
+| `DAOStarFinder(5.0, 3.0, sharpness_range=(0.3, 0.9))` | The same | None: the same stars and measures, to the bit on Linux |
+| `DAOStarFinder(threshold, fwhm, 1.0, 0.0, ...)`, the later arguments by position | By keyword only | Photutils 3 already warns when they are given by position |
+| `sharplo=`, `sharphi=`, `roundlo=`, `roundhi=`, `minsep_fwhm=` | Not taken | Deprecated in Photutils 3; use `sharpness_range`, `roundness_range` and `min_separation` |
+| The finder's table, a `QTable` | `DataFrame[DAOStar]`, `DataFrame[IRAFStar]` | The default columns, read as `stars.flux`; `orientation` is a plain number of degrees |
+| Stars of equal flux cut by `n_brightest` | Brightest first, equal fluxes in reverse order | As for `n_peaks` |
+| `StarFinderBase`, `StarFinderCatalogBase`, `to_table(columns=...)`, the catalog's other properties | Not provided | Each finder returns its table; the catalog object is not exposed |
+| `Quantity` data and threshold | Not taken | Plain numbers |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
 what Baryon has for it.
@@ -105,8 +221,20 @@ from 0.5 to 8 pixels, 32 cases Photutils refuses, and 29 in which it finds nothi
 table has Photutils' rows, ids and values on every platform, since finding a peak takes only
 comparisons. Under `n_peaks`, the peaks of one value are compared as a set.
 
+`star_finders_match_photutils` checks `DAOStarFinder` and `IRAFStarFinder` against 200 cases,
+100 each, that `tests/fixtures/detection/record_finders.py` recorded: images of 8 to 33
+pixels a side with stars of random widths, shapes and angles on a noisy sky; random kernels,
+elliptical ones for DAOFIND; thresholds and threshold images, borders, separations,
+`n_brightest`, `peak_max`, random sharpness and roundness ranges or none, given positions and
+masks; and 45 cases Photutils refuses. Every value has Photutils' bits on Linux, NaN matching NaN. The kernel
+goes through the C library's `exp`, `sin` and `cos`, and the magnitudes and orientation
+through `log`, `log10` and `atan2`, so elsewhere the test allows 1e-14 of each value, or
+1e-14 absolute below 1. Photutils forms `IRAFStarFinder`'s moments as matrix products, which
+NumPy hands to its BLAS library; Baryon takes each sum in order with a fused multiply-add at
+each step, as OpenBLAS's kernels do for such small matrices, and every recorded case agrees,
+but NumPy with another BLAS, such as Apple's Accelerate, may round a last bit differently.
+
 ## Not built yet
 
-- `DAOStarFinder`, `IRAFStarFinder` and `StarFinder`, and their bases `StarFinderBase` and
-  `StarFinderCatalogBase`.
+- `StarFinder`, which finds stars with a kernel of your own.
 - `find_peaks`' `centroid_func`, `error` and `wcs`.

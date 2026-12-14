@@ -1,0 +1,164 @@
+"""The parts the star finders of `photutils.detection` share (roadmap 4.7.8): Photutils 3.1.1's
+`_StarFinderKernel`, from `detection/core.py`, its cutouts and the peak search of
+`StarFinderBase._find_stars`.
+
+The kernel is an elliptical Gaussian cut to an ellipse of `sigma_radius` sigmas, or to a circle
+of 2 pixels where that is larger, and shifted to sum to zero inside the cut, so that convolving
+an image with it gives each pixel's best-fitting Gaussian amplitude above a flat sky. Every
+step is written in Photutils' order, each sum NumPy's pairwise sum of the elements in row order,
+so the kernel has Photutils' bits.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, cos, exp, floor, pi, sin, sqrt
+
+from astrobaryon.stats import gaussian_fwhm_to_sigma
+from photutils_peaks import Search, find
+
+
+class StarKernel(Struct):
+    """Photutils' star-finding kernel and the numbers the finders read from it."""
+
+    fwhm: f64  # the Gaussian's full width at half maximum along its major axis, pixels
+    ratio: f64  # the minor axis over the major, in (0, 1]
+    theta: f64  # the major axis's angle from the x axis, degrees in [0, 360)
+    sigma_radius: f64  # where the kernel is cut, in sigmas
+    x_sigma: f64  # the Gaussian's sigma along its major axis
+    y_sigma: f64  # its sigma along its minor axis
+    x_radius: int  # half the kernel's width, so it is `2 * x_radius + 1` columns
+    y_radius: int  # half its height
+    mask: Array[f64, 2]  # 1 inside the cut and 0 outside
+    n_pixels: int  # the pixels inside the cut
+    unmasked: Array[f64, 2]  # the Gaussian before the cut, `exp(-r)` for elliptical radius `r`
+    data: Array[f64, 2]  # the cut Gaussian less its mean inside the cut, over its variance
+    rel_err: f64  # 1 over the square root of the cut Gaussian's variance times its count
+
+
+def pairwise(values: Array[f64, 2]) -> f64:
+    """NumPy's sum of the elements of `values` in row order: pairwise, as `values.sum()`."""
+    flat: Array[f64, 1] = Array.zeros(values.shape[0] * values.shape[1])
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            flat[i * values.shape[1] + j] = values[i, j]
+    return flat.sum()
+
+
+def star_kernel(
+    fwhm: f64, ratio: f64, theta: f64, sigma_radius: f64, zero_sum: bool,
+) -> Raises[StarKernel, ValueError]:
+    """The kernel of a Gaussian of `fwhm`, `ratio` and `theta`, cut at `sigma_radius` sigmas,
+    shifted to sum to zero with `zero_sum` and left as the cut Gaussian without. Raises
+    Photutils' `ValueError` for `fwhm` or `sigma_radius` not above 0 or `ratio` outside (0, 1]."""
+    if not fwhm > 0.0:
+        raise ValueError("fwhm must be positive")
+    if ratio <= 0.0 or ratio > 1.0:
+        raise ValueError("ratio must be > 0 and <= 1.0")
+    if not sigma_radius > 0.0:
+        raise ValueError("sigma_radius must be positive")
+    angle = theta % 360.0
+    x_sigma = fwhm * gaussian_fwhm_to_sigma
+    y_sigma = x_sigma * ratio
+    radians = angle * (pi / 180.0)
+    cost = cos(radians)
+    sint = sin(radians)
+    x_sigma2 = x_sigma * x_sigma
+    y_sigma2 = y_sigma * y_sigma
+    a = cost * cost / (2.0 * x_sigma2) + sint * sint / (2.0 * y_sigma2)
+    b = 0.5 * cost * sint * (1.0 / x_sigma2 - 1.0 / y_sigma2)
+    c = sint * sint / (2.0 * x_sigma2) + cost * cost / (2.0 * y_sigma2)
+    f = sigma_radius * sigma_radius / 2.0
+    determinant = a * c - b * b
+    columns = 2 * int(max(2.0, sqrt(c * f / determinant))) + 1
+    rows = 2 * int(max(2.0, sqrt(a * f / determinant))) + 1
+    x_radius = columns // 2
+    y_radius = rows // 2
+    mask: Array[f64, 2] = Array.zeros((rows, columns))
+    unmasked: Array[f64, 2] = Array.zeros((rows, columns))
+    cut: Array[f64, 2] = Array.zeros((rows, columns))
+    n_pixels = 0
+    for y in range(rows):
+        for x in range(columns):
+            dx = x - x_radius
+            dy = y - y_radius
+            circular = sqrt(f64(dx * dx + dy * dy))
+            elliptical = a * f64(dx * dx) + 2.0 * b * f64(dx) * f64(dy) + c * f64(dy * dy)
+            if elliptical <= f or circular <= 2.0:
+                mask[y, x] = 1.0
+                n_pixels += 1
+            unmasked[y, x] = exp(-elliptical)
+            cut[y, x] = unmasked[y, x] * mask[y, x]
+    squares: Array[f64, 2] = cut * cut
+    total = pairwise(cut)
+    variance = pairwise(squares) - total * total / f64(n_pixels)
+    data = cut.copy()
+    if zero_sum:
+        mean = total / f64(n_pixels)
+        for y in range(rows):
+            for x in range(columns):
+                data[y, x] = (cut[y, x] - mean) / variance * mask[y, x]
+    return StarKernel(
+        fwhm=fwhm, ratio=ratio, theta=angle, sigma_radius=sigma_radius, x_sigma=x_sigma,
+        y_sigma=y_sigma, x_radius=x_radius, y_radius=y_radius, mask=mask, n_pixels=n_pixels,
+        unmasked=unmasked, data=data, rel_err=1.0 / sqrt(variance),
+    )
+
+
+def round_half_away(value: f64) -> int:
+    """`value` rounded to the nearest whole number, halves away from zero, as Photutils'
+    `round_half_away`."""
+    if value >= 0.0:
+        return floor(value + 0.5)
+    return ceil(value - 0.5)
+
+
+def cutout(
+    data: Array[f64, 2], x: int, y: int, rows: int, columns: int,
+) -> Array[f64, 2]:
+    """The `rows` by `columns` pixels of `data` centred on `(x, y)`, 0 past the image, as
+    Photutils' `_make_cutouts`."""
+    piece: Array[f64, 2] = Array.zeros((rows, columns))
+    for a in range(rows):
+        row = y + a - rows // 2
+        if row < 0 or row >= data.shape[0]:
+            continue
+        for b in range(columns):
+            column = x + b - columns // 2
+            if column >= 0 and column < data.shape[1]:
+                piece[a, b] = data[row, column]
+    return piece
+
+
+class Positions(Struct):
+    """Star positions in pixels, one entry a star."""
+
+    x: list[int]  # each star's column
+    y: list[int]  # each star's row
+
+
+def star_peaks(
+    convolved: Array[f64, 2], kernel: StarKernel, threshold: f64,
+    thresholds: Array[f64, 2] | None, min_separation: f64, mask: Array[bool, 2] | None,
+    exclude_border: bool,
+) -> Raises[Positions | None, RuntimeError | ValueError]:
+    """The peaks of the convolved image above the threshold, as `StarFinderBase._find_stars`
+    searches them: in the kernel's box with `min_separation` 0, otherwise in that circle, the
+    kernel's half sizes left out at each edge with `exclude_border`."""
+    footprint: Array[bool, 2] | None = None
+    if min_separation == 0.0:
+        footprint = kernel.mask != 0.0
+    border: tuple[int, int] | None = None
+    if exclude_border:
+        border = (kernel.y_radius, kernel.x_radius)
+    search = Search(
+        box_size=(3, 3), border_width=border, n_peaks=None, min_separation=min_separation,
+    )
+    table = find(convolved, threshold, thresholds, footprint, mask, search)
+    if table is None:
+        return None
+    positions = Positions(x=[], y=[])
+    for i in range(len(table)):
+        positions.x.append(table.x_peak[i])
+        positions.y.append(table.y_peak[i])
+    return positions

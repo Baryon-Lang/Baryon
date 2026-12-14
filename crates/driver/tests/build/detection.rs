@@ -1,8 +1,10 @@
 //! Photutils-Baryon's peak and star finding, `photutils.detection` (roadmap 4.7.8), against
 //! the results Photutils 3.1.1 recorded in `tests/fixtures/detection/`. The peaks are pixels
-//! of the image, found by comparisons alone, so every value is Photutils' to the last bit on
+//! of the image, found by comparisons alone, so every peak is Photutils' to the last bit on
 //! every platform; only the order of equal peaks under `n_peaks` may differ, since Photutils
-//! takes `NumPy`'s default sort.
+//! takes `NumPy`'s default sort. The star finders' measures go through the C library's `exp`,
+//! `log10`, `atan2` and the rest, so they are Photutils' to the last bit where that library is
+//! glibc.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -10,6 +12,18 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use std::process::Command;
+
+/// How far, relative to the value or absolute below 1, a star finder's measure may stray from
+/// Photutils' where the C library is not glibc, as `NumPy`'s was when Photutils recorded it:
+/// 1e-14, the bound the chief designer approved for the platform's last-bit differences in
+/// its maths functions (2026-12-13). On Linux it is 0, every bit.
+fn tolerance() -> &'static str {
+    if cfg!(target_os = "linux") {
+        "0"
+    } else {
+        "1e-14"
+    }
+}
 
 /// `find_peaks` gives Photutils' tables in 200 cases: stars on a noisy sky, some rounded or
 /// saturated into plateaus, with NaN pixels, masks, footprints, borders, threshold images,
@@ -38,5 +52,35 @@ fn the_reference_s_find_peaks_example_runs() -> io::Result<()> {
     let printed = page.split("```text\n").nth(1).unwrap_or_default();
     let printed = &printed[..printed.find("```").unwrap_or_default()];
     prints("photutils-find-peaks-page", program, printed)?;
+    Ok(())
+}
+
+/// `DAOStarFinder` and `IRAFStarFinder` give Photutils' tables in 200 cases: stars of random
+/// widths and shapes on a noisy sky, random kernels, thresholds and threshold images, borders,
+/// separations, filters, given positions and masks, and the arguments Photutils refuses.
+#[test]
+fn star_finders_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/detection/finders.byn");
+    let directory = package("photutils-finders", &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/detection");
+    fs::copy(fixtures.join("finders.txt"), directory.join("finders.txt"))?;
+    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
+
+/// The page's star finder example, its second program, prints what the page says it prints.
+#[test]
+fn the_reference_s_star_finder_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-detection.md");
+    let block = page.split("```python\n").nth(2).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let printed = page.split("```text\n").nth(2).unwrap_or_default();
+    let printed = &printed[..printed.find("```").unwrap_or_default()];
+    prints("photutils-star-finder-page", program, printed)?;
     Ok(())
 }

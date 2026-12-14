@@ -10,8 +10,19 @@ peaks = find_peaks(image, 5.0, box_size=11)
 ```
 """
 
+from photutils_daofind import DAOStar as DAOStar
+from photutils_daofind import DAOStarFinder as DAOStarFinder
+from photutils_iraffind import IRAFStar as IRAFStar
+from photutils_iraffind import IRAFStarFinder as IRAFStarFinder
 from photutils_peaks import Peak as Peak
 from photutils_peaks import Search, find
+
+
+def _pair(width: int | None) -> tuple[int, int] | None:
+    """One border width for both axes, as Photutils' `as_pair` makes it."""
+    if width is None:
+        return None
+    return (width, width)
 
 
 def find_peaks(
@@ -39,7 +50,7 @@ def find_peaks(
     Cost: one maximum filter of the image, about three comparisons per pixel per axis for a box,
     one per footprint pixel per pixel for a footprint."""
     search = Search(
-        box_size=(box_size, box_size), border_width=border_width, n_peaks=n_peaks,
+        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return find(data, threshold, None, footprint, mask, search)
@@ -53,7 +64,7 @@ def find_peaks(
 ) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
     """The local peaks with a box of `box_size`, `(rows, columns)`."""
     search = Search(
-        box_size=box_size, border_width=border_width,
+        box_size=box_size, border_width=_pair(border_width),
         n_peaks=n_peaks, min_separation=min_separation,
     )
     return find(data, threshold, None, footprint, mask, search)
@@ -67,7 +78,7 @@ def find_peaks(
 ) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
     """The local peaks above a threshold for each pixel, an image of `data`'s shape."""
     search = Search(
-        box_size=(box_size, box_size), border_width=border_width, n_peaks=n_peaks,
+        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
         min_separation=min_separation,
     )
     return find(data, 0.0, threshold, footprint, mask, search)
@@ -81,7 +92,7 @@ def find_peaks(
 ) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
     """The local peaks above a threshold image, with a box of `box_size`."""
     search = Search(
-        box_size=box_size, border_width=border_width,
+        box_size=box_size, border_width=_pair(border_width),
         n_peaks=n_peaks, min_separation=min_separation,
     )
     return find(data, 0.0, threshold, footprint, mask, search)

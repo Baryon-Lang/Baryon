@@ -257,7 +257,7 @@ class Search(Struct):
     """`find_peaks`' number arguments, with the box size as a pair."""
 
     box_size: tuple[int, int]  # the box's rows and columns
-    border_width: int | None  # rows and columns left out at each edge
+    border_width: tuple[int, int] | None  # rows and columns left out at each edge
     n_peaks: int | None  # the most peaks returned, the largest ones
     min_separation: f64 | None  # the circle's radius, in place of the box and footprint
 
@@ -340,9 +340,9 @@ def find(
     border = (0, 0)
     width = search.border_width
     if width is not None:
-        if width < 0:
+        if width[0] < 0 or width[1] < 0:
             raise ValueError("border_width must be >= 0")
-        border = (min(width, rows), min(width, columns))
+        border = (min(width[0], rows), min(width[1], columns))
     bad, any_bad = _left_out(data, mask)
     limits = Limits(
         threshold=threshold, box_size=search.box_size, border=border, radius=radius, most=most,

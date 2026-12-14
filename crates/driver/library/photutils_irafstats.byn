@@ -1,0 +1,140 @@
+"""The measurements `IRAFStarFinder` makes of each star (roadmap 4.7.8): Photutils 3.1.1's
+`_IRAFStarFinderCatalog`, from `detection/irafstarfinder.py`, after IRAF's `starfind`.
+
+Each star is measured in a cutout of the image the size of the kernel, centred on its peak
+pixel. The sky is the mean of the cutout outside the kernel's cut; the cutout less the sky,
+cut by the kernel and with negative pixels set to 0, gives the star's image moments, and from
+them its centroid, FWHM, roundness and orientation.
+
+Photutils forms the moments as matrix products, `ypowers.T @ data @ xpowers`, which NumPy
+hands to its BLAS library. Each sum of a product is taken here in order with a fused
+multiply-add at each step, as OpenBLAS's kernels take it for the small matrices of a cutout;
+every recorded case matches Photutils on Linux to the bit. A BLAS that orders its sums
+otherwise, such as Apple's Accelerate under NumPy on macOS, can round a last bit differently.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, fma, log, pi, sqrt
+
+from photutils_starkernel import StarKernel, pairwise
+
+
+class IRAFMeasures(Struct):
+    """What `starfind` measures of one star, in Photutils' names."""
+
+    sky: f64  # the cutout's mean outside the kernel's cut
+    x_offset: f64  # the centroid's column within the cutout
+    y_offset: f64  # the centroid's row within the cutout
+    fwhm: f64  # `2 sqrt(ln 2 (mu20 + mu02))`, pixels
+    roundness: f64  # `sqrt((mu02 - mu20)**2 + 4 mu11**2) / (mu20 + mu02)`
+    orientation: f64  # the major axis's angle from the x axis, degrees
+    n_pixels: int  # the pixels above the sky inside the cut
+    peak: f64  # the largest pixel above the sky
+    flux: f64  # the sum of the pixels above the sky
+
+
+def _products(
+    left: Array[f64, 2], data: Array[f64, 2], right: Array[f64, 2],
+) -> Array[f64, 2]:
+    """`left @ data @ right`, each sum taken in order with a fused multiply-add per step."""
+    middle: Array[f64, 2] = Array.zeros((left.shape[0], data.shape[1]))
+    for p in range(left.shape[0]):
+        for j in range(data.shape[1]):
+            total = 0.0
+            for i in range(data.shape[0]):
+                total = fma(left[p, i], data[i, j], total)
+            middle[p, j] = total
+    result: Array[f64, 2] = Array.zeros((left.shape[0], right.shape[1]))
+    for p in range(left.shape[0]):
+        for q in range(right.shape[1]):
+            total = 0.0
+            for j in range(data.shape[1]):
+                total = fma(middle[p, j], right[j, q], total)
+            result[p, q] = total
+    return result
+
+
+def _powers(rows: int, centre: f64, count: int) -> Array[f64, 2]:
+    """The first `count` powers of each index less `centre`, one row an index: `1, d, d**2`."""
+    powers: Array[f64, 2] = Array.zeros((rows, count))
+    for i in range(rows):
+        offset = f64(i) - centre
+        powers[i, 0] = 1.0
+        if count > 1:
+            powers[i, 1] = offset
+        if count > 2:
+            powers[i, 2] = offset * offset
+    return powers
+
+
+def _transposed(values: Array[f64, 2]) -> Array[f64, 2]:
+    """`values` with rows and columns swapped."""
+    swapped: Array[f64, 2] = Array.zeros((values.shape[1], values.shape[0]))
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            swapped[j, i] = values[i, j]
+    return swapped
+
+
+def _sky(raw: Array[f64, 2], convolved: Array[f64, 2], kernel: StarKernel) -> f64:
+    """The mean of the cutout outside the kernel's cut, or with no pixel outside it, the peak
+    pixel less the convolved peak."""
+    outside: Array[f64, 2] = Array.zeros((raw.shape[0], raw.shape[1]))
+    count = 0
+    for i in range(raw.shape[0]):
+        for j in range(raw.shape[1]):
+            if kernel.mask[i, j] == 0.0:
+                outside[i, j] = raw[i, j]
+                count += 1
+            else:
+                outside[i, j] = raw[i, j] * 0.0
+    if count == 0:
+        centre_y = raw.shape[0] // 2
+        centre_x = raw.shape[1] // 2
+        return raw[centre_y, centre_x] - convolved[centre_y, centre_x]
+    return pairwise(outside) / f64(count)
+
+
+def iraf_measures(
+    raw: Array[f64, 2], convolved: Array[f64, 2], kernel: StarKernel,
+) -> IRAFMeasures:
+    """Everything `starfind` measures of the star whose image cutout is `raw` and convolved
+    cutout `convolved`."""
+    sky = _sky(raw, convolved, kernel)
+    rows = raw.shape[0]
+    columns = raw.shape[1]
+    star: Array[f64, 2] = Array.zeros((rows, columns))
+    n_pixels = 0
+    peak = 0.0
+    for i in range(rows):
+        for j in range(columns):
+            value = (raw[i, j] - sky) * kernel.mask[i, j]
+            if value < 0.0:
+                value = 0.0
+            star[i, j] = value
+            if value != 0.0:
+                n_pixels += 1
+            if i == 0 and j == 0 or value > peak or value != value:
+                peak = value
+    moments = _products(
+        _transposed(_powers(rows, 0.0, 2)), star, _powers(columns, 0.0, 2),
+    )
+    y_offset = moments[1, 0] / moments[0, 0]
+    x_offset = moments[0, 1] / moments[0, 0]
+    central = _products(
+        _transposed(_powers(rows, y_offset, 3)), star, _powers(columns, x_offset, 3),
+    )
+    total = moments[0, 0]
+    mu11 = central[1, 1] / total
+    mu20 = central[0, 2] / total
+    mu02 = central[2, 0] / total
+    mu_sum = mu20 + mu02
+    mu_diff = mu20 - mu02
+    angle = 0.5 * atan2(2.0 * mu11, mu_diff)
+    return IRAFMeasures(
+        sky=sky, x_offset=x_offset, y_offset=y_offset, fwhm=2.0 * sqrt(log(2.0) * mu_sum),
+        roundness=sqrt(mu_diff * mu_diff + 4.0 * (mu11 * mu11)) / mu_sum,
+        orientation=angle * (180.0 / pi), n_pixels=n_pixels, peak=peak, flux=pairwise(star),
+    )

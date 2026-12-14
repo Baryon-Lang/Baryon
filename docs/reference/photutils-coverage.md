@@ -152,11 +152,11 @@ Baryon and in what order the rows are built.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `DAOStarFinder` | Not yet built | 4.7.8 |
-| `IRAFStarFinder` | Not yet built | 4.7.8 |
+| `DAOStarFinder` | Mapped | [`DAOStarFinder`](photutils-detection.md#daostarfinder) |
+| `IRAFStarFinder` | Mapped | [`IRAFStarFinder`](photutils-detection.md#irafstarfinder) |
 | `StarFinder` | Not yet built | 4.7.8 |
-| `StarFinderBase` | Not yet built | 4.7.8 |
-| `StarFinderCatalogBase` | Not yet built | 4.7.8 |
+| `StarFinderBase` | Not provided | Each finder is its own struct with `find_stars` and `__call__`; a finder of your own is not taken |
+| `StarFinderCatalogBase` | Not provided | Each finder returns its table; the catalog object is not exposed |
 | `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); `centroid_func` waits for 4.7.7 and `wcs` for 4.7.6 |
 
 ## `photutils.isophote`
