@@ -116,7 +116,8 @@ def main():
 /// `accumulate=o.forces`, where `forces` is promoted from an embedded struct, gives each thread
 /// its own copy of the field and sums them after the loop (roadmap 1.9.457, Neon's issue #1366):
 /// lowering dropped the embedded step from the field's place, so the loop body missed the
-/// copy and every thread wrote the shared array at once, losing updates. The nightly Helgrind run checks it for races.
+/// copy and every thread wrote the shared array at once, losing updates. The nightly Helgrind
+/// run checks it for races.
 #[test]
 fn an_accumulated_promoted_field_is_private_to_each_thread() {
     let program = "\
