@@ -237,3 +237,29 @@ def main():
 ";
     prints("call-dunder-result", program, "14.0 6.0 6.0\n['a', 'b']\n").unwrap();
 }
+
+/// A struct whose `__call__` is defined more than once is called through the overload its
+/// arguments pick, as `p.__call__(...)` picks it: before roadmap 4.2.9.1's `SigmaClip`, a call
+/// of the value took the first overload whatever the arguments were.
+#[test]
+fn overloaded_call_is_picked_by_its_arguments() {
+    let program = "\
+class Scale(Struct, Copy):
+    factor: f64
+
+    def __call__(self, x: f64) -> f64:
+        return self.factor * x
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        return x * self.factor
+
+    def __call__(self, x: str) -> str:
+        return x + x
+
+
+def main():
+    s = Scale(3.0)
+    print(s(2.0), s(Array([1.0, 2.0])), s(\"ab\"))
+";
+    prints("call-dunder-overloads", program, "6.0 [3. 6.] abab\n").unwrap();
+}
