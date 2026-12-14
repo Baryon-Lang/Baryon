@@ -75,6 +75,7 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`releasing.md`](releasing.md) | The release checklist: feature freeze, the full hunt and clean re-scans, the release pull request, the dry run and the tag |
 | [`architecture.md`](architecture.md) | Crate kinds, what may depend on what, and how stages connect |
 | [`bench/README.md`](../bench/README.md) | The baseline benchmark suite: the kernels, how to run and record them, and the numbers Baryon must match |
+| [`bench/astrobaryon/README.md`](../bench/astrobaryon/README.md) | The AstroBaryon prototype against AstroPy 8: what is timed, how, and the recorded numbers, slower cases included |
 | [`bench/dataframe/README.md`](../bench/dataframe/README.md) | The `DataFrame` benchmark against pandas and Polars at 10 million rows: the operations, how they are timed, and the recorded numbers |
 | [`decisions/`](decisions/README.md) | Every hard-to-reverse choice, why it was made, and what it costs |
 | [`brand/`](brand/README.md) | Baryon's logo: what it shows, and the files the README and the VS Code extension use |

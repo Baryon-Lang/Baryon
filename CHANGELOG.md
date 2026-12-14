@@ -19,6 +19,11 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   wrote past the array, over the stack's return address or a heap block, or read uninitialised
   memory. It is now a compile error, and lowering keeps the bounds check for any constant index
   it cannot see is in range (roadmap 1.9.878).
+- Added: the AstroBaryon benchmark against AstroPy 8, `bench/astrobaryon/run.py`: twelve cases,
+  from angle text and FITS tables to a million positions from ICRS to Galactic and to `AltAz`
+  and a million times from UTC to TDB, each timed on one core on both sides with their
+  checksums compared ([AstroBaryon against AstroPy](bench/astrobaryon/README.md), roadmap
+  4.2.14.1).
 - Added: `SkyCoord` in `astrobaryon.coordinates`, with the frames `ICRS`, `FK5`, `Galactic`
   and `BarycentricMeanEcliptic`: a position from quantities, two `Angle`s or sexagesimal text,
   with a distance, proper motion, radial velocity and `obstime`, `transform_to` between the
