@@ -13,11 +13,23 @@
 //! balances uneven chunks without moving any boundary. Correctness never depends on the
 //! workers: if the system refuses to start them, or there is one core, the calling thread runs
 //! every chunk itself, in the same chunks.
+//!
+//! The pool hands work between threads through the standard library's `Mutex` and `Condvar`. A
+//! runtime built with the `race-check` feature uses the POSIX thread versions in
+//! `parallel/pthread.rs` instead, so that the nightly race check's Helgrind can follow each
+//! hand-off (roadmap 1.18.5).
 
+#[cfg(feature = "race-check")]
+use pthread::{Condvar, Mutex, MutexGuard};
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock, PoisonError};
+#[cfg(not(feature = "race-check"))]
+use std::sync::{Condvar, Mutex, MutexGuard};
+
+#[cfg(feature = "race-check")]
+pub(crate) mod pthread;
 
 /// The most chunks a loop is split into.
 ///
@@ -254,8 +266,10 @@ impl Pool {
             let mut board = lock(&self.shared.board);
             board.job = Some(Arc::clone(job));
             board.generation += 1;
+            // Signalled while the lock is held, so a race checker sees the job published under
+            // the lock the workers wait with.
+            self.shared.published.notify_all();
         }
-        self.shared.published.notify_all();
         // SAFETY: the caller's promise, passed on.
         unsafe { run_chunks(job) };
         job.wait();

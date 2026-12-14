@@ -1,0 +1,111 @@
+name: Nightly race check
+
+# Runs the build tests of parallel code against main every night with each program under
+# Valgrind's Helgrind, which reports data races: two threads touching the same memory, one of
+# them writing, with nothing ordering them (roadmap 1.18.5, docs/bug-hunts.md). The checker's
+# rules for `prange` are meant to make races impossible; this job finds where they fall short.
+# It never runs on a pull request, so it never slows the merge gate.
+#
+# The runtime is built with its `race-check` feature, whose thread pool and accumulators hand
+# work between threads through POSIX thread locks that Helgrind follows (the standard library's
+# locks wait on the kernel directly, and Helgrind would report every hand-off as a race). The
+# test harness reads BARYON_RACE_CHECK, runs each program under Helgrind with fair scheduling,
+# and writes one report per program into that directory. The last step fails the job when any
+# report holds an error, and the open issue titled "Nightly race check found races" gets a
+# comment, or is opened if none is open.
+#
+# Run it by hand from Actions, Nightly race check, Run workflow.
+
+on:
+  schedule:
+    - cron: "53 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: races
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  races:
+    name: races (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - name: Restore the build cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: races
+      - name: Install Valgrind, whose Helgrind tool the programs run under
+        run: >-
+          sudo apt-get update &&
+          sudo apt-get install --yes --no-install-recommends valgrind
+      - name: Lint the runtime's race-check build, which no other job compiles
+        run: >-
+          cargo clippy --package runtime --features race-check --all-targets --locked
+          -- --deny warnings
+      - name: Run the tests of parallel code with every program under Helgrind
+        # The tests whose programs run `prange` loops, accumulators or the AstroBaryon `_many`
+        # functions. A test's own checks still run, so a wrong answer fails here too.
+        run: |
+          mkdir races
+          BARYON_RACE_CHECK="$PWD/races" cargo test --package driver --test build --locked -- \
+            parallel:: slices:: overflow:: kernels:: broadcast:: examples:: \
+            sky_engine:: sky_altaz:: sky_coord:: astrobaryon_time::converting_many
+      - name: Fail on any race Helgrind reported
+        run: |
+          echo "$(ls races | wc -l) programs ran under Helgrind."
+          found=$(grep -L 'ERROR SUMMARY: 0 errors' races/*.log || true)
+          if [ -n "$found" ]; then
+            {
+              echo "## Helgrind reports with errors"
+              for log in $found; do
+                echo
+                echo "### $(grep -m1 'Command:' "$log" | sed 's/.*Command: //')"
+                echo '```'
+                grep -v '^==[0-9]*== *$' "$log" | head -80
+                echo '```'
+              done
+            } > races-summary.md
+            cat races-summary.md
+            exit 1
+          fi
+          echo "No races."
+      - name: Keep the reports
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: race-reports
+          path: races
+          if-no-files-found: ignore
+      - name: Report the races in an issue
+        if: failure() && hashFiles('races-summary.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "The nightly race check on $GITHUB_SHA found races: $RUN"
+            echo
+            cat races-summary.md
+            echo
+            echo "Every report is in the run's \`race-reports\` artifact."
+            echo "See docs/bug-hunts.md for how to run the check locally."
+          } > races-issue.md
+          title="Nightly race check found races"
+          number=$(gh issue list --state open --search "in:title \"$title\"" \
+            --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file races-issue.md
+          else
+            gh issue create --title "$title" --label bug --body-file races-issue.md
+          fi

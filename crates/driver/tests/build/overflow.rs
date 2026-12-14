@@ -1,7 +1,7 @@
 //! Integer overflow in debug and release builds (decision 0030): a debug build panics with the
 //! operator and the source location, and `--release` wraps around.
 
-use super::{BARYON, build_runtime, package, panic_report, stderr};
+use super::{BARYON, build_runtime, package, panic_report, program_command, stderr};
 use std::io;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -115,7 +115,7 @@ fn release_builds_wrap() {
         .output()
         .unwrap();
     assert!(built.status.success(), "{}", stderr(&built));
-    let ran = Command::new(&program).output().unwrap();
+    let ran = program_command(&program).output().unwrap();
     assert_eq!(ran.status.code(), Some(0), "{}", stderr(&ran));
 }
 

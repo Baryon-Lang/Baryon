@@ -11,6 +11,10 @@
 //! [`line_bytes`] is how every text file, a standard stream included, finds the end of a line.
 
 use std::io::{self, BufRead, Write};
+// A race-check build uses POSIX thread locks, which Helgrind follows (`parallel/pthread.rs`).
+#[cfg(feature = "race-check")]
+use crate::parallel::pthread::Mutex;
+#[cfg(not(feature = "race-check"))]
 use std::sync::Mutex;
 
 /// One of the three streams a process starts with, numbered as POSIX numbers them.
