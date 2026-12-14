@@ -12,6 +12,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- Added: `match_to_catalog_sky` and `search_around_sky` on `SkyCoord` arrays, and AstroPy's
+  `match_coordinates_sky` and `search_around_sky` functions: each position's nearest catalog
+  position, or every pair closer than a limit, on the `spatial` module's k-d tree queried in
+  parallel, every index and angle AstroPy 8.0.3's to the bit; the distance in space is in
+  parsecs, NaN where a side has no distance
+  ([Matching catalogs](docs/reference/sky-matching.md), roadmap 4.2.4.5).
 - JPL ephemeris files: `solar_system_ephemeris = path` in `[coordinates]` of the settings file
   makes every `SkyCoord` frame seen from the Earth or the Sun take their places from that SPK
   file, and `get_body` the Sun, the Moon and the planets, as AstroPy's
@@ -22,6 +28,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- Changed: `spatial.KDTree` builds about four times faster and its nearest-neighbour queries
+  allocate less; every result is the same (roadmap 4.2.4.5).
 - Changed: `GCRS(obstime=t)` and `get_sun(t)` can raise `ValueError`, when the settings file
   names an ephemeris file that cannot be read or does not cover `t` (roadmap 4.2.4.7).
 - Faster: an `Angle` read from text, 300,000 in 0.17 seconds where 0.4.1 took 0.55, and a `Time`

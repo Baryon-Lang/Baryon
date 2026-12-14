@@ -45,7 +45,9 @@ from coordinates_sky_parts import bearing, equinox_time, held_latitude, held_len
 from coordinates_sky_parts import held_longitude, held_parsecs, held_unit, keyword_family
 from coordinates_sky_parts import ecliptic_frames, equatorial_frames, new_place, no_attribute
 from coordinates_sky_parts import frame_target, many_place_frame, place_frame, sides, unit_name
-from coordinates_sky_parts import keyword_parts, ordered_motion, vincenty
+from coordinates_sky_parts import keyword_parts, one_time, ordered_motion, vincenty
+from coordinates_sky_match import catalog_checked, direction, directions, limits_checked
+from coordinates_sky_match import matched, one_held, pairs_within
 from coordinates_sky_many import held_copy, many_angles, many_latitudes, many_longitudes
 from coordinates_sky_many import many_lengths, many_made, many_parsecs, many_rates, rows_copy
 from coordinates_sky_many import many_times, times_copy
@@ -675,6 +677,34 @@ class SkyCoord[V](Struct, Copy):
         apart, lat1, lat2 = self._sides(other)
         return Angle(bearing(apart, lat1, lat2) * u.rad)
 
+    # Matching to a catalog (roadmap 4.2.4.5), each a short call into `coordinates_sky_match`.
+
+    def _beside(self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]]) -> SkyCoord[f64]:
+        """The coordinate in the frame of the positions `other`, as AstroPy brings it beside
+        them to compare."""
+        frame = other.attributes.dated
+        if frame is not None:
+            return self._dated_to(frame)
+        seen = one_time(times_copy(other.obstime))
+        return self._to(other.frame_code, other.equinox1, other.equinox2, seen)
+
+    def match_to_catalog_sky(
+        self: SkyCoord[f64], catalogcoord: SkyCoord[Array[f64, 1]], nthneighbor: int = 1,
+    ) -> Raises[tuple[int, Angle[f64], Quantity[u.pc]], ValueError | IndexError]:
+        """The `nthneighbor`-th nearest position of `catalogcoord` on the sky, AstroPy's
+        `match_to_catalog_sky`: its index, the angle to it, and the distance to it in space,
+        NaN parsecs unless both have distances. Raises as the array form does."""
+        catalog_checked(catalogcoord.position, catalogcoord.rows is not None, 1)
+        there = self._beside(catalogcoord)
+        unit = there
+        unit.position = direction(there.position)
+        second = unit._beside(catalogcoord)
+        third = second._beside(catalogcoord)
+        spaced = there._beside(catalogcoord)
+        found = matched(one_held(second.position), one_held(third.position),
+                        one_held(spaced.position), catalogcoord.position, nthneighbor)
+        return (found[0][0], Angle(found[1][0] * u.deg), found[2][0] * u.pc)
+
     # Space motion.
 
     def apply_space_motion(
@@ -1166,3 +1196,85 @@ class SkyCoord[V](Struct, Copy):
         if self.frame_code == GALACTOCENTRIC_FRAME:
             return SkyCoord(self)
         return self._as(GALACTOCENTRIC_FRAME)
+
+    # Matching to a catalog (roadmap 4.2.4.5), each a short call into `coordinates_sky_match`.
+
+    def _beside(
+        self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]]
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The positions in the frame of the positions `other`, each at its own time when
+        `other` is in a frame at many times. Raises `ValueError` when the counts differ."""
+        frame = other.attributes.dated
+        if frame is not None:
+            return self._at_times(frame, other.obstime, other.rows)
+        seen = one_time(times_copy(other.obstime))
+        return self._to(other.frame_code, other.equinox1, other.equinox2, seen)
+
+    def _at_times(
+        self: SkyCoord[Array[f64, 1]], frame: DatedFrame, obstime: Time[Array[f64, 1]] | None,
+        rows: Rows[Array[f64, 1]] | None,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The positions in the dated `frame`, remade at each of `obstime`'s times from `rows`
+        when it has them."""
+        if obstime is not None and rows is not None:
+            return many_rows_to(self, frame, obstime, rows)
+        return self._dated_to(frame)
+
+    def match_to_catalog_sky(
+        self: SkyCoord[Array[f64, 1]], catalogcoord: SkyCoord[Array[f64, 1]],
+        nthneighbor: int = 1,
+    ) -> Raises[
+        tuple[Array[int, 1], Angle[Array[f64, 1]], Quantity[Array[f64, 1], u.pc]],
+        ValueError | IndexError,
+    ]:
+        """For each position, the `nthneighbor`-th nearest position of `catalogcoord` on the
+        sky, AstroPy's `match_to_catalog_sky`: its index, the angle to it, and the distance to
+        it in space, NaN parsecs unless both have distances. The positions are first put in the
+        catalog's frame. Raises `ValueError` with AstroPy's messages for an empty catalog and a
+        NaN position, and `IndexError` with NumPy's when the catalog has fewer than
+        `nthneighbor` positions."""
+        catalog_checked(catalogcoord.position, False, 0)
+        there = self._beside(catalogcoord)
+        unit = SkyCoord(there)
+        unit.position = directions(there.position)
+        second = unit._beside(catalogcoord)
+        third = second._beside(catalogcoord)
+        spaced = there._beside(catalogcoord)
+        indices, degrees, parsecs = matched(second.position, third.position, spaced.position,
+                                            catalogcoord.position, nthneighbor)
+        return (indices, Angle(degrees * u.deg), parsecs * u.pc)
+
+    def search_around_sky(
+        self: SkyCoord[Array[f64, 1]], searcharoundcoords: SkyCoord[Array[f64, 1]],
+        seplimit: Quantity[u.deg],
+    ) -> Raises[
+        tuple[Array[int, 1], Array[int, 1], Angle[Array[f64, 1]], Quantity[Array[f64, 1], u.pc]],
+        ValueError,
+    ]:
+        """Every pair of a position of `searcharoundcoords` and one of these at most `seplimit`
+        apart on the sky, AstroPy's `search_around_sky`: the index of each in its own set, in
+        rising order of the first, the angle between them, and their distance in space, NaN
+        parsecs unless both have distances. Raises `ValueError` with AstroPy's message for a
+        NaN position."""
+        first = searcharoundcoords._beside(self)
+        radii = Array.fill(first.position.lon.shape[0], seplimit.value)
+        back = self._beside(first)
+        ones, twos, degrees, parsecs = pairs_within(first.position, self.position,
+                                                    back.position, radii)
+        return (ones, twos, Angle(degrees * u.deg), parsecs * u.pc)
+
+    def search_around_sky(
+        self: SkyCoord[Array[f64, 1]], searcharoundcoords: SkyCoord[Array[f64, 1]],
+        seplimit: Quantity[Array[f64, 1], u.deg],
+    ) -> Raises[
+        tuple[Array[int, 1], Array[int, 1], Angle[Array[f64, 1]], Quantity[Array[f64, 1], u.pc]],
+        ValueError,
+    ]:
+        """The same with a limit for each position of `searcharoundcoords`. Raises `ValueError`
+        with Python's message when there are not as many limits as positions."""
+        first = searcharoundcoords._beside(self)
+        radii = limits_checked(seplimit.value, first.position.lon.shape[0])
+        back = self._beside(first)
+        ones, twos, degrees, parsecs = pairs_within(first.position, self.position,
+                                                    back.position, radii)
+        return (ones, twos, Angle(degrees * u.deg), parsecs * u.pc)

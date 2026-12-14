@@ -1,0 +1,278 @@
+"""Catalog matching for `SkyCoord` arrays (roadmap 4.2.4.5): AstroPy's `match_coordinates_sky`
+and `search_around_sky`, built on the `spatial` module's k-d tree, with the tree queried in
+parallel, one position per iteration.
+
+AstroPy matches on the sky by dropping the distances, turning each position into a unit vector
+with ERFA's `s2c`, and asking SciPy's `KDTree`, built with `compact_nodes=False` and
+`balanced_tree=False`, for the nearest vectors: the straight-line distance between two unit
+vectors, the chord, grows with the angle between them, so the nearest chord is the nearest
+position. The angle itself is then measured by Vincenty's formula, as `separation` measures it,
+and the distance in space by ERFA's `s2p` and `pm`, as `separation_3d` measures it. The steps
+here are those, in AstroPy's order, so every index and angle is AstroPy's, to the bit.
+
+Internal to the standard library: `astrobaryon.coordinates` gives these to users as
+`SkyCoord.match_to_catalog_sky`, `SkyCoord.search_around_sky`, `match_coordinates_sky` and
+`search_around_sky`.
+"""
+
+from astrobaryon_frames import DEG_TO_RAD
+from coordinates_angles import angle_to
+from coordinates_dated_many import HeldMany, held_at, held_many
+from coordinates_dated_paths import Held, held_radians, held_vector
+from coordinates_lengths import LENGTH_PC
+from coordinates_sky_parts import held_parsecs, sides, vincenty
+from erfa import Vec3, pm, pmp, s2c, s2p
+from math import inf, isnan, nan, sin
+from spatial_ranges import ball, tracker_of
+from spatial_search import nearest
+from spatial_tree import Tree, built
+
+
+# What matching positions to a catalog finds, one element per position: the index of the
+# nearest catalog position, the angle to it in degrees, and the distance to it in parsecs, NaN
+# where the position or the catalog has no distance.
+Matched = tuple[Array[int, 1], Array[f64, 1], Array[f64, 1]]
+
+# What searching two sets of positions for close pairs finds, one element per pair, in rising
+# order of the first set's index and then the second's: the index in the first set, the index
+# in the second, the angle between them in degrees, and their distance in parsecs, NaN without
+# distances.
+Pairs = tuple[Array[int, 1], Array[int, 1], Array[f64, 1], Array[f64, 1]]
+
+
+def one_held(h: Held[f64]) -> HeldMany:
+    """The one position `h` as positions of length 1, its angles and distance as held."""
+    distance = Array([h.distance])
+    return held_many(Array([h.lon]), Array([h.lat]), h.unit_code, distance, h.length_unit)
+
+
+def catalog_checked(catalog: HeldMany, many_times: bool, count: int) -> Raises[None, ValueError]:
+    """AstroPy's first check of a catalog to match against: it has a position. `count`
+    positions, 1 for one, cannot be matched to a catalog in a frame at many times
+    (`many_times`) unless they are paired with its times, which one position is not."""
+    size = catalog.lon.shape[0]
+    if size < 1:
+        raise ValueError("The catalog for coordinate matching cannot be a scalar or length-0.")
+    if many_times and count == 1:
+        raise ValueError(f"1 positions cannot be paired with a frame of {size} times")
+
+
+def limits_checked(limits: Array[f64, 1], n: int) -> Raises[Array[f64, 1], ValueError]:
+    """The limits for `n` positions, one each, as Python's `zip(..., strict=True)` checks
+    them in AstroPy's loop."""
+    count = limits.shape[0]
+    if count < n:
+        raise ValueError("zip() argument 2 is shorter than argument 1")
+    if count > n:
+        raise ValueError("zip() argument 2 is longer than argument 1")
+    return limits.copy()
+
+
+def unit_points(h: HeldMany) -> Array[f64, 2]:
+    """The positions `h` as unit vectors, one row each, as AstroPy's `UnitSphericalRepresentation`
+    turns them into Cartesian ones with ERFA's `s2c`, the angles read in radians as held."""
+    n = h.lon.shape[0]
+    out: Array[f64, 2] = Array.zeros((n, 3))
+    for i in prange(n):
+        angles = held_radians(held_at(h, i))
+        v = s2c(angles[0], angles[1])
+        out[i, 0] = v[0]
+        out[i, 1] = v[1]
+        out[i, 2] = v[2]
+    return out
+
+
+def _has_nan(points: Array[f64, 2]) -> bool:
+    """Whether any coordinate of `points` is NaN."""
+    found = 0
+    for i in prange(points.shape[0]):
+        for axis in range(3):
+            if isnan(points[i, axis]):
+                found += 1
+    return found > 0
+
+
+def sky_tree(h: HeldMany) -> Raises[Tree, ValueError]:
+    """The k-d tree of the positions `h` as unit vectors, built as AstroPy builds it, leaves of
+    10 points split in the middle of each box. Raises `ValueError` with AstroPy's message when a
+    position is NaN."""
+    points = unit_points(h)
+    if _has_nan(points):
+        raise ValueError("Catalog coordinates cannot contain NaN entries.")
+    return built(points, 10, False, False)
+
+
+def _point(points: Array[f64, 2], i: int) -> Array[f64, 1]:
+    """Row `i` of `points`."""
+    x = Array.zeros(3)
+    x[0] = points[i, 0]
+    x[1] = points[i, 1]
+    x[2] = points[i, 2]
+    return x
+
+
+def has_distances(h: HeldMany) -> bool:
+    """Whether the positions `h` have distances: a `SkyCoord` gets them for all or for none."""
+    return h.lon.shape[0] > 0 and not isnan(h.distance[0])
+
+
+def _degrees(here: Held[f64], there: Held[f64]) -> f64:
+    """The angle in degrees between `here` and `there`, already in one frame, as AstroPy's
+    `here.separation(there)` measures it."""
+    first = held_radians(here)
+    second = held_radians(there)
+    apart, lat1, lat2 = sides(here, there, first[1], second[1])
+    return angle_to(vincenty(apart, lat1, lat2), "rad", "deg")
+
+
+def _point_parsecs(h: Held[f64]) -> Vec3:
+    """The position `h` as a point in parsecs, AstroPy's `represent_as(CartesianRepresentation)`:
+    the point a turn kept, or ERFA's `s2p` of the angles and distance."""
+    if h.is_vector:
+        v = held_vector(h)
+        return Vec3(held_parsecs(h, v[0]), held_parsecs(h, v[1]), held_parsecs(h, v[2]))
+    angles = held_radians(h)
+    return s2p(angles[0], angles[1], held_parsecs(h, h.distance))
+
+
+def _parsecs(here: Held[f64], there: Held[f64]) -> f64:
+    """The distance in parsecs between `here` and `there`, already in one frame, as AstroPy's
+    `here.separation_3d(there)` measures it: each as a point in parsecs, then the length of
+    their difference with ERFA's `pm`."""
+    return pm(pmp(_point_parsecs(here), _point_parsecs(there)))
+
+
+def directions(h: HeldMany) -> HeldMany:
+    """The positions `h` without their distances, as AstroPy's `UnitSphericalRepresentation`
+    keeps them: the angles as held."""
+    n = h.lon.shape[0]
+    return held_many(h.lon, h.lat, h.unit_code, Array.fill(n, nan), LENGTH_PC)
+
+
+def direction(h: Held[f64]) -> Held[f64]:
+    """The position `h` without its distance."""
+    out = h
+    out.distance = nan
+    out.length_unit = LENGTH_PC
+    out.is_vector = False
+    return out
+
+
+def matched(
+    found: HeldMany, seen: HeldMany, spaced: HeldMany, catalog: HeldMany, nthneighbor: int,
+) -> Raises[Matched, ValueError | IndexError]:
+    """The `nthneighbor`-th nearest position of `catalog` on the sky to each position, as
+    AstroPy's `match_coordinates_sky` finds it. AstroPy puts each position into the catalog's
+    frame three times over, and a step from FK5 to FK5 at one equinox can move the last bits,
+    so each step's result is passed: `found`, the directions the tree is asked about, after
+    the second step; `seen`, the directions the angle is measured to, after the third; and
+    `spaced`, the positions with their distances the distance is measured to, after the second
+    step taken with the distance. The catalog was checked by `catalog_checked`. Raises
+    `ValueError` with AstroPy's messages for a NaN position in either set and NumPy's for an
+    `nthneighbor` below 1, as SciPy's query raises it, and `IndexError` with NumPy's message
+    when the catalog has fewer than `nthneighbor` positions."""
+    size = catalog.lon.shape[0]
+    tree = sky_tree(catalog)
+    points = unit_points(found)
+    if _has_nan(points):
+        raise ValueError("Matching coordinates cannot contain NaN entries.")
+    if nthneighbor < 1:
+        raise ValueError("zero-size array to reduction operation maximum which has no identity")
+    n = points.shape[0]
+    indices: Array[int, 1] = Array.zeros(n, dtype=int)
+    for i in prange(n):
+        wanted = [nthneighbor]
+        nearest_found = nearest(tree, _point(points, i), wanted, 0.0, 2.0, inf)
+        indices[i] = nearest_found[1][0]
+    missing = 0
+    for i in prange(n):
+        if indices[i] == size:
+            missing += 1
+    if missing > 0:
+        raise IndexError(f"index {size} is out of bounds for axis 0 with size {size}")
+    degrees = Array.zeros(n)
+    for i in prange(n):
+        degrees[i] = _degrees(held_at(catalog, indices[i]), held_at(seen, i))
+    parsecs = Array.zeros(n)
+    both = has_distances(spaced) and has_distances(catalog)
+    for i in prange(n):
+        if both:
+            parsecs[i] = _parsecs(held_at(catalog, indices[i]), held_at(spaced, i))
+        else:
+            parsecs[i] = nan
+    return (indices, degrees, parsecs)
+
+
+def chord(degrees: f64) -> f64:
+    """The straight-line distance between two unit vectors `degrees` apart, as AstroPy's
+    `search_around_sky` turns its angle into the tree's radius, `2 sin(angle / 2)`."""
+    return 2.0 * sin(0.5 * degrees * DEG_TO_RAD)
+
+
+def _within(tree: Tree, x: Array[f64, 1], radius: f64) -> list[int]:
+    """The indices of the points of `tree` within `radius` of `x`, in rising order, as SciPy's
+    `query_ball_tree` gives them."""
+    found: list[int] = []
+    try:
+        tracker = tracker_of(x, x, tree.mins, tree.maxes, 2.0, 0.0, radius)
+        ball(tree, tracker, 0, x, found)
+    except ValueError as error:
+        assert False, error.message
+    values: Array[int, 1] = Array.zeros(len(found), dtype=int)
+    for i in range(len(found)):
+        values[i] = found[i]
+    order = values.argsort()
+    result: list[int] = []
+    for i in range(len(found)):
+        result.append(values[order[i]])
+    return result
+
+
+def pairs_within(
+    first: HeldMany, second: HeldMany, back: HeldMany, radii: Array[f64, 1],
+) -> Raises[Pairs, ValueError]:
+    """Every pair of a position of `first` and one of `second`, `first` already put in
+    `second`'s frame, at most `radii[i]` degrees apart for position `i` of `first`, as
+    AstroPy's `search_around_sky` finds them. Its angles and distances are measured, as
+    AstroPy measures them, from `first` to `back`, `second` put into `first`'s frame once more,
+    which a step from FK5 to FK5 at one equinox can move by the last bits. Each position's
+    finds come in rising order, as SciPy's `query_ball_tree` gives them for one limit; for a
+    limit each AstroPy asks `query_ball_point`, which leaves them in the order its search meets
+    them, an order that comes from the C++ library's partition and is not copied here (the
+    chief designer, 2026-12-14, for the `spatial` module). Raises `ValueError`
+    with AstroPy's message for a NaN position in either set."""
+    points = unit_points(first)
+    if _has_nan(points):
+        raise ValueError("Catalog coordinates cannot contain NaN entries.")
+    tree = sky_tree(second)
+    n = first.lon.shape[0]
+    found: list[list[int]] = []
+    for i in range(n):
+        found.append([])
+    counts: Array[int, 1] = Array.zeros(n, dtype=int)
+    for i in prange(n):
+        within = _within(tree, _point(points, i), chord(radii[i]))
+        counts[i] = len(within)
+        found[i] = within
+    total = 0
+    for i in range(n):
+        total += counts[i]
+    ones: Array[int, 1] = Array.zeros(total, dtype=int)
+    twos: Array[int, 1] = Array.zeros(total, dtype=int)
+    at = 0
+    for i in range(n):
+        for j in found[i]:
+            ones[at] = i
+            twos[at] = j
+            at += 1
+    degrees = Array.zeros(total)
+    for k in prange(total):
+        degrees[k] = _degrees(held_at(first, ones[k]), held_at(back, twos[k]))
+    parsecs = Array.zeros(total)
+    both = has_distances(first) and has_distances(back)
+    for k in prange(total):
+        if both:
+            parsecs[k] = _parsecs(held_at(first, ones[k]), held_at(back, twos[k]))
+        else:
+            parsecs[k] = nan
+    return (ones, twos, degrees, parsecs)

@@ -179,13 +179,13 @@ where.
 | `golden_spiral_grid` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `is_rotation_or_reflection` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `make_transform_graph_docs` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
-| `match_coordinates_3d` | Not yet built | Roadmap 4.2.4.5 |
-| `match_coordinates_sky` | Not yet built | Roadmap 4.2.4.5 |
+| `match_coordinates_3d` | Not yet built | Roadmap 4.2.4; `match_coordinates_sky` matches by angle |
+| `match_coordinates_sky` | Mapped | [Matching catalogs](sky-matching.md) |
 | `offset_by` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `position_angle` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `rotation_matrix` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
-| `search_around_3d` | Not yet built | Roadmap 4.2.4.5 |
-| `search_around_sky` | Not yet built | Roadmap 4.2.4.5 |
+| `search_around_3d` | Not yet built | Roadmap 4.2.4; `search_around_sky` searches by angle |
+| `search_around_sky` | Mapped | [Matching catalogs](sky-matching.md) |
 | `solar_system_ephemeris` | Not provided | Program-wide state; the settings file's `solar_system_ephemeris` line and `get_body`'s `ephemeris=` name the file ([JPL ephemeris files](jpl-ephemeris.md)) |
 | `spherical_to_cartesian` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `uniform_spherical_random_surface` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |

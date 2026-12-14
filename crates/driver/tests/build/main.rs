@@ -259,6 +259,7 @@ mod sky_ephemeris;
 mod sky_frames;
 mod sky_itrs;
 mod sky_many;
+mod sky_match;
 mod sky_solar;
 mod slices;
 mod snappy;

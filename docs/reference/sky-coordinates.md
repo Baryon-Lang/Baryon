@@ -430,6 +430,13 @@ or transform can then differ from AstroPy's in the last bits of each angle: for 
 31.6 arcseconds apart, `separation` differs by 7e-11 arcseconds. The same positions given in degrees
 match to the last bit.
 
+A position with a distance and no proper motion keeps the vector a rotation gives it, as
+AstroPy's frame keeps its Cartesian data, and the next transform starts from that vector rather
+than from the angles read back from it, which round it. So a chain of transforms, ICRS to FK5
+at J1975 and then to the galactic frame, gives AstroPy's bits, as one transform does.
+
+Matching positions to a catalog is on its own page, [Matching catalogs](sky-matching.md).
+
 ## Cost
 
 Measured on a 2.3 GHz Xeon with `baryon build --release`, making a frame given a table costs
