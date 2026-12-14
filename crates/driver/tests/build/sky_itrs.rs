@@ -10,7 +10,7 @@
 //! 2026-12-13).
 
 use super::sky_coord::close;
-use super::{baryon_build, package, stderr};
+use super::{baryon_build, package, panic_report, stderr};
 use std::io;
 use std::process::Command;
 
@@ -32,5 +32,39 @@ fn itrs_coordinates_match_astropy() -> io::Result<()> {
             close(got, want);
         }
     }
+    Ok(())
+}
+
+/// Reading `x` of an `ITRS` coordinate without a distance stops the program with a message that
+/// names `unit_vector`, which gives the direction's components as plain numbers (card 178).
+#[test]
+fn a_direction_has_no_x_y_or_z_in_parsecs() -> io::Result<()> {
+    let program = "\
+from astrobaryon import units as u
+from astrobaryon.coordinates import ITRS, SkyCoord
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    itrs = ITRS(obstime=Time(\"2015-03-14 04:25:48.625\"), table=IERS_A.open())
+    there = SkyCoord(ra=10.0 * u.deg, dec=20.0 * u.deg).transform_to(itrs)
+    ux, uy, uz = there.unit_vector
+    print(ux * ux + uy * uy + uz * uz < 1.0000000000000004)
+    print(there.x)
+";
+    let directory = package("sky-itrs-direction", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "True\n");
+    let report = panic_report(&ran);
+    assert!(
+        report.starts_with(
+            "panic: assertion failed: not direction, \"a direction has no x, y or z in parsecs: \
+             read its unit_vector\"\n  --> <std>/coordinates_sky_parts.byn:"
+        ),
+        "{report}"
+    );
     Ok(())
 }

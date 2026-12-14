@@ -9,7 +9,9 @@ extract, a survey's source list, or a table of one's own. The `astrobaryon.coord
 module, AstroPy's `astropy.coordinates`, describes each catalog with a `Catalog`, a column map,
 and keeps them in a `Catalogs` value that looks names up
 ([decision 0080](../decisions/0080-offline-catalog-lookup.md), roadmap 4.2.4.3). No catalog
-needs code of its own: a map of column names is enough.
+needs code of its own: a map of column names is enough. [Column maps for the big
+catalogs](catalog-maps.md) is the how-to: writing a map for any catalog, and the maps for
+Hipparcos, Tycho-2, Gaia DR3, 2MASS, SDSS, the Yale Bright Star Catalogue and OpenNGC.
 
 ## Looking a name up
 
@@ -115,9 +117,60 @@ The CDS and VizieR describe fixed-width catalogs by byte ranges counted from 1, 
 A column of whole numbers keeps every digit as a name, so a Gaia `source_id` of 19 digits is
 found exactly.
 
+## A `SkyCoord` from a name
+
+`SkyCoord.from_name(name, catalogs)` is AstroPy's `SkyCoord.from_name`, answered from the
+catalogs instead of the network: the first catalog that holds the name gives its right
+ascension and declination, read as ICRS, as AstroPy reads Sesame's answer, and `frame=` puts
+the coordinate in another frame:
+
+```python
+from astrobaryon.coordinates import Catalogs, SkyCoord
+
+catalogs = Catalogs()
+catalogs.add_openngc("data/openngc/openngc.tsv")
+m31 = SkyCoord.from_name("M31", catalogs)
+print(m31.ra.degree, m31.dec.degree)            # 10.684791666666664 41.26905555555555
+crab = SkyCoord.from_name("Crab Nebula", catalogs, frame="galactic")
+print(crab.l.degree, crab.b.degree)
+```
+
+Every coordinate is AstroPy's to the last bit when Sesame answers with the same position, in
+ICRS, Galactic, FK5 and the barycentric mean ecliptic. As in AstroPy, the coordinate holds the
+position only: a catalog's motion, parallax and epoch stay on the `CatalogEntry` that
+`catalogs.lookup(name)` gives, for a program that wants them.
+
+`SkyCoord.from_name(name)` with no catalogs uses those of the [settings
+file](#catalogs-in-the-settings-file), read again on every call; a program that looks up more
+than one name builds them once with `Catalogs.from_config()` and passes them.
+
+## Catalogs in the settings file
+
+`Catalogs.from_config()` builds a `Catalogs` from AstroBaryon's [settings
+file](astrobaryon-settings.md): one catalog for each `[coordinates.catalogs.<label>]` section,
+searched in the order the sections are written, and the OpenNGC extract that `openngc` in
+`[coordinates]` names, searched last. A section's keys are the keywords of `Catalog`:
+
+```ini
+[coordinates]
+openngc = /data/catalogs/openngc.tsv
+
+[coordinates.catalogs.hipparcos]
+path = /data/catalogs/hip_main.fits
+names = HIP
+prefix = HIP
+ra = RAICRS
+dec = DEICRS
+epoch = 1991.25
+```
+
+With no settings file it gives no catalogs, and every name is a miss. A catalog section with no
+`path` raises `ValueError`, naming the file and the line, as every other mistake in the file
+does.
+
 ## What a lookup gives
 
-A `CatalogEntry`, until `SkyCoord` (roadmap 4.2.4.2) builds a coordinate from it:
+`catalogs.lookup(name)` gives a `CatalogEntry`, all the catalog says about the object:
 
 | Field | Type | Holds |
 | --- | --- | --- |
@@ -132,19 +185,19 @@ A `CatalogEntry`, until `SkyCoord` (roadmap 4.2.4.2) builds a coordinate from it
 
 A field is `None` when the map names no column for it or the row's cell is empty.
 
-The position is taken to be ICRS, the frame `SkyCoord.from_name` gives, so `ra` and `dec` are
-an ICRS longitude and latitude. A catalog kept in another frame, such as FK4 at B1950, is not
-converted yet.
+The position is taken to be ICRS, the frame AstroPy's `SkyCoord.from_name` gives, so `ra` and
+`dec` are an ICRS longitude and latitude. A catalog kept in another frame, such as FK4 at B1950,
+is not converted yet.
 
 ## Errors
 
-`catalogs.lookup(name)` raises:
+`catalogs.lookup(name)` and `SkyCoord.from_name` raise:
 
 | Error | When |
 | --- | --- |
 | `NameResolveError` | No catalog holds the name |
 | `OSError` | A catalog's file cannot be read, or is a damaged Parquet or FITS file |
-| `ValueError` | A map does not fit its file: a column the file lacks, a format that cannot be told, a unit not listed, a position that is not a number or an angle, or a matched row with no position; the message names the file, and the row where one is at fault |
+| `ValueError` | A map does not fit its file: a column the file lacks, a format that cannot be told, a unit not listed, a position that is not a number or an angle, or a matched row with no position; the message names the file, and the row where one is at fault. Also, from `from_name`, a frame it does not know, and from `Catalogs.from_config()` and `from_name(name)`, a settings file it does not understand |
 
 ## The OpenNGC extract
 
@@ -197,8 +250,10 @@ catalogs = Catalogs()
 catalogs.add(Catalog("bright.fits", names=["Name", "HIP"], ra="RAdeg", dec="DEdeg"))
 catalogs.add_openngc("openngc.tsv")
 for name in ["Vega", "M57", "Ring Nebula", "m 13"]:
-    entry = catalogs.lookup(name)             # reads the files, once, on this machine
-    print(name, entry.ra, entry.dec)
+    where = SkyCoord.from_name(name, catalogs)  # reads the files, once, on this machine
+    print(name, where.ra.degree, where.dec.degree)
+vega = SkyCoord.from_name("Vega", catalogs)
+print(vega.separation(SkyCoord.from_name("Ring Nebula", catalogs)).degree)
 ```
 
 The frame and every star position match AstroPy's to the last bit. Sesame's positions for the
@@ -210,7 +265,9 @@ arcseconds; the OpenNGC positions themselves are AstroPy's, as [Validation](#val
 | AstroPy | AstroBaryon | Differences |
 | --- | --- | --- |
 | `from astropy.coordinates import SkyCoord, NameResolveError` | `from astrobaryon.coordinates import Catalog, Catalogs, NameResolveError` | None |
-| `SkyCoord.from_name("M31")` | `catalogs.lookup("M31")` | Offline, from catalogs the program adds; gives a `CatalogEntry`, right ascension and declination in degrees read as ICRS, until `SkyCoord` exists (roadmap 4.2.4.2) |
+| `SkyCoord.from_name("M31")` | `SkyCoord.from_name("M31", catalogs)` | Offline, from catalogs the program adds; `SkyCoord.from_name("M31")` alone uses the settings file's catalogs |
+| `SkyCoord.from_name("M31", frame="galactic")` | `SkyCoord.from_name("M31", catalogs, frame="galactic")` | None |
+| Nothing to look a catalog row up with | `catalogs.lookup("M31")`, a `CatalogEntry` | The row's motion, parallax, distance, radial velocity and epoch too |
 | `SkyCoord.from_name(name, parse=True)` | Not built | Names that are coordinates, such as `"J1234+5678"`, are not read |
 | Sesame's choice of SIMBAD, NED and VizieR | `catalogs.add(catalog)` in the order to search, `add_openngc(path)` last | The program decides which catalogs answer, and in which order |
 | `NameResolveError` | The same | Its message lists the catalog files searched, not the services |
@@ -236,10 +293,14 @@ pass, and a dictionary of every name's key to its row, kept with the columns for
 the `Catalogs` value lives. Each later lookup costs one dictionary search for each catalog
 searched.
 
+Measured on one core of the build machine, release build: the first `from_name` in the OpenNGC
+extract, 13,374 rows, takes 17 ms with the program's start, nearly all of it the file's read;
+after it, `SkyCoord.from_name(name, catalogs, frame="galactic")` takes 4.7 µs, the search, the
+coordinate and its transform together. `from_name(name)` with no catalogs pays the read every
+call, as AstroPy pays a network request.
+
 ## Not built yet
 
-`SkyCoord.from_name(name, catalogs=catalogs)`, which waits for `SkyCoord` (roadmap 4.2.4.2);
-catalogs named in the configuration file (roadmap 4.2.13.1), which will also name the OpenNGC
-extract's path; VOTable files; and units checked when compiling (roadmap
-4.2.3.1). A how-to page with the map for each big catalog, Hipparcos, Tycho-2, Gaia DR3, 2MASS,
-SDSS, the Yale Bright Star Catalogue and OpenNGC, comes with `from_name`.
+`from_name(name, parse=True)` for names that are coordinates; VOTable files; catalogs in a
+frame other than ICRS; and units in place of the unit strings, now that units are checked when
+compiling (roadmap 4.2.3.1).

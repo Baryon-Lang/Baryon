@@ -16,6 +16,11 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   missing whole number, which AstroPy writes so that they do not read back and Baryon writes as
   the FITS standard stores them. A million rows of ten columns take 0.16 s, where AstroPy takes
   0.41 s ([Writing a table](docs/reference/fits-tables.md#writing-a-table), roadmap 4.2.5.2).
+- Changed: reading `x`, `y` or `z` of a `SkyCoord` in `ITRS` without a distance stops the
+  program with a message that names `unit_vector`, where it gave NaN parsecs, as the chief
+  designer chose (card 178). A position with a distance still gives parsecs, and `unit_vector`
+  gives a direction's components as plain numbers
+  ([Sky coordinates](docs/reference/sky-coordinates.md), roadmap 4.2.4.8).
 - Fixed: leaving out a default of a generic class's method that names the class's type
   parameter, `x: i64 = Holder[V]().count()`, stopped in the backend on `V`. It is now the
   listed limit for computed defaults of generic functions, reported at the call (roadmap
@@ -81,6 +86,13 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Added: AstroPy's dimensionless units in `astrobaryon.units`: `dimensionless_unscaled`, `one`,
   `percent` and `pct`, so `2.0 * u.percent` prints `2.0 %` and `2.0 * u.percent + 1.0` is
   `1.02` ([AstroPy's units](docs/reference/astrobaryon-units.md), roadmap 4.2.3.3).
+- Added: `SkyCoord.from_name(name, catalogs)`, AstroPy's `from_name` answered offline from the
+  catalogs a program describes, with `frame=`, AstroPy's coordinate to the last bit for the same
+  position; `SkyCoord.from_name(name)` and `Catalogs.from_config()` take the catalogs the
+  settings file names ([Star catalogs](docs/reference/catalogs.md#a-skycoord-from-a-name),
+  roadmap 4.2.4.3). [Column maps for the big catalogs](docs/reference/catalog-maps.md) shows
+  how to map any catalog file, with the maps for Hipparcos, Tycho-2, Gaia DR3, 2MASS, SDSS, the
+  Yale Bright Star Catalogue and OpenNGC.
 - Added: `deg` and `rad` on `Angle`, `Longitude` and `Latitude`, AstroPy's short names for
   `degree` and `radian` ([Angles](docs/reference/angles-and-locations.md#angles), roadmap
   4.2.4.1).

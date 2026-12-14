@@ -17,9 +17,9 @@ parsecs. One coordinate at a time: arrays wait for decision 0084's rule.
 
 from astrobaryon import units as u
 from astrobaryon.time import Time
-from astrobaryon_frames import rotate, rotate_with_distance
 from coordinates_angle import Angle, Latitude, Longitude
 from coordinates_angles import angle_to
+from coordinates_catalog import Catalogs, NameResolveError
 from coordinates_dated import CIRS, GCRS, ITRS, AltAz, Carried, DatedFrame, seen_from
 from coordinates_dated_paths import Attributes, Held, attributes_made, between, frame_attributes
 from coordinates_dated_paths import from_icrs, held_degrees, held_radians, keeps_vector, merged
@@ -29,9 +29,10 @@ from coordinates_frames import (
     GALACTIC_FRAME, GCRS_FRAME, Galactic, ICRS, ICRS_FRAME, ITRS_FRAME, frame_code, frame_name,
     frame_path,
 )
-from coordinates_sky_parts import angle_given, bearing, equinox_time, held_length, held_parsecs
-from coordinates_sky_parts import held_unit, motion_given, moved_place
-from coordinates_sky_parts import new_place, no_attribute, sides, unit_name, vincenty
+from coordinates_sky_parts import angle_given, bearing, equinox_time, held_latitude, held_length
+from coordinates_sky_parts import held_longitude, held_parsecs
+from coordinates_sky_parts import held_unit, motion_given, moved_held, moved_place
+from coordinates_sky_parts import new_place, no_attribute, sides, turned, unit_name, vincenty
 from math import isnan, nan, sin
 
 
@@ -152,6 +153,24 @@ class SkyCoord(Struct, Copy):
         self.obstime = obstime
         self.attributes = attributes_made(obstime is not None, equinox is not None)
 
+    def from_name(
+        name: str, catalogs: InOut[Catalogs], frame: str = "icrs"
+    ) -> Raises[SkyCoord, NameResolveError | OSError | ValueError]:
+        """The object called `name`, AstroPy's `SkyCoord.from_name` answered offline from the
+        first of `catalogs` that holds it (decision 0080): its right ascension and declination
+        read as ICRS, as AstroPy reads Sesame's answer, then put in `frame`. Raises as
+        `Catalogs.lookup` does, and `ValueError` for an unknown frame."""
+        entry = catalogs.lookup(name)
+        return SkyCoord(ra=entry.ra * u.deg, dec=entry.dec * u.deg).transform_to(frame)
+
+    def from_name(
+        name: str, frame: str = "icrs"
+    ) -> Raises[SkyCoord, NameResolveError | OSError | ValueError]:
+        """The same from `Catalogs.from_config()`, the settings file's catalogs and OpenNGC,
+        read on every call: a loop of lookups should pass one `Catalogs` instead."""
+        catalogs = Catalogs.from_config()
+        return SkyCoord.from_name(name, catalogs, frame)
+
     # The frame and its attributes.
 
     @property
@@ -181,22 +200,12 @@ class SkyCoord(Struct, Copy):
     def _longitude(self, name: str, frames: list[int]) -> Longitude:
         """The longitude as a `Longitude`, by `name`, which only `frames` have."""
         assert self.frame_code in frames, no_attribute(name)
-        try:
-            return Longitude(self.position.lon, unit_name(self.position.unit_code))
-        except ValueError as error:
-            assert False, error.message
-        return Longitude(nan * u.deg)
+        return held_longitude(self.position)
 
     def _latitude(self, name: str, frames: list[int]) -> Latitude:
         """The latitude as a `Latitude`, by `name`, which only `frames` have."""
         assert self.frame_code in frames, no_attribute(name)
-        latitude: Latitude | None = None
-        try:
-            latitude = Latitude(self.position.lat, unit_name(self.position.unit_code))
-        except ValueError as error:
-            assert False, error.message
-        assert latitude is not None
-        return latitude
+        return held_latitude(self.position)
 
     @property
     def ra(self) -> Longitude:
@@ -253,7 +262,7 @@ class SkyCoord(Struct, Copy):
 
     @property
     def x(self) -> Quantity[u.pc]:
-        """The ITRS x, toward longitude 0 on the equator, in parsecs; NaN for a direction."""
+        """The ITRS x, toward longitude 0 on the equator, in parsecs; stops for a direction."""
         return held_length(self._component(0), 0)
 
     @property
@@ -334,18 +343,8 @@ class SkyCoord(Struct, Copy):
         out.attributes.given = self.attributes.given | frame_attributes(code)
         if len(path) == 0:
             return out
-        lon, lat = self._radians()
         has_motion = not isnan(self.pm_lon_coslat)
-        if self.has_distance:
-            distance = self.position.distance
-            lon, lat, length = rotate_with_distance(path, lon, lat, distance, has_motion)
-            out.position.distance = length
-        else:
-            for matrix in path:
-                lon, lat = rotate(matrix, lon, lat)
-        out.position.lon = lon
-        out.position.lat = lat
-        out.position.unit_code = 2
+        out.position = turned(self.position, path, has_motion)
         out.moved = has_motion or not isnan(self.radial_velocity_km_s) or self.moved
         return out
 
@@ -490,11 +489,6 @@ class SkyCoord(Struct, Copy):
                             self.pm_lat, self.distance.value, self.radial_velocity_km_s,
                             self.obstime, new_obstime, self.moved, self.frame_code)
         out = self
-        out.position.lon = moved[0]
-        out.position.lat = moved[1]
-        out.position.unit_code = 2
-        if not isnan(self.position.distance):
-            out.position.distance = moved[2]  # parsecs, as `moved_place` gives it
-            out.position.in_au = False
+        out.position = moved_held(self.position, moved)
         out.obstime = new_obstime
         return out

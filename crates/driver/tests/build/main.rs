@@ -98,6 +98,7 @@ mod frame_rows;
 mod frame_sort;
 mod frame_stack;
 mod frames;
+mod from_name;
 mod fusion;
 mod generic_methods;
 mod grid;
