@@ -130,7 +130,7 @@ pub const BUILTINS: [&str; 65] = [
 /// Photutils-Baryon, the first of the `photutils` modules, which keep Photutils' names and paths
 /// (the chief designer, 2026-12-09, card 126); `photutils.aperture` is roadmap 4.7.4's apertures
 /// and aperture photometry.
-pub const STANDARD_MODULES: [&str; 35] = [
+pub const STANDARD_MODULES: [&str; 36] = [
     "math",
     "random",
     "sys",
@@ -159,6 +159,7 @@ pub const STANDARD_MODULES: [&str; 35] = [
     "erfa",
     "astrobaryon.utils.iers",
     "astrobaryon.coordinates",
+    "astrobaryon.cosmology",
     "astrobaryon.time",
     "astrobaryon.units",
     "astrobaryon.constants",
