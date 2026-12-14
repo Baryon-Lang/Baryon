@@ -37,6 +37,7 @@ that is not listed belongs to Claude.
 | --- | --- | --- | --- |
 | Oracle tests | Neon | `crates/driver/tests/oracle/` | Rows in Neon's [number ranges](#number-ranges) |
 | Checker hook audit | Neon | `crates/checker/src/body/`, read only | Rows in Neon's number ranges |
+| Assigned features | Neon | The files an assigned row adds, and the files it names in its assignment | The feature rows assigned to Neon on issue #640 |
 | Everything else | Claude | Every other path | Every row outside Neon's ranges |
 
 **Oracle tests** run a Baryon program and check its output against an oracle: the answer a
@@ -53,6 +54,13 @@ table with the roadmap row that will fix it, as the ownership sweep does, and th
 files it as an issue. The fix belongs to the owner of the code, and the pull
 request that fixes it deletes the `KNOWN` entry; that deletion is the one edit an agent may make
 in the other's lane without asking.
+
+**Assigned features** are roadmap rows of feature work that Claude's coordinator hands to Neon on
+issue #640, one queue at a time, as the chief designer authorized on 2026-12-14 for one Neon thread
+on Neon's own capacity. Each assignment names its rows and the existing files they may change; a
+row is Neon's from the assignment until its pull request merges, and its pull request passes the
+same review gate as any other. A design choice the docs and decision records do not settle goes
+back to Claude's coordinator on #640 before it is coded.
 
 **The checker hook audit** reads `crates/checker/src/body/`, where about 35 of the 96 files serve
 one library rather than the language: `frame_*`, `h5by*`, `netcdf*`, `fits*`, `npy`, `integrate`,
