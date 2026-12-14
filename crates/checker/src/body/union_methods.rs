@@ -14,9 +14,9 @@
 //! `Array.zeros` and `Array.ones` of a union are errors here too: a union has no zero or one,
 //! so the array must be built from members the program names.
 
-use super::Body;
 use super::calls::Arguments;
 use super::exclusive::Passed;
+use super::{Body, relations};
 use crate::embed::{self, Lookup, Own};
 use syntax::{NodeId, Role};
 use types::{Callee, Declaration, Item, Mode, Signature, Type, TypeKind};
@@ -108,7 +108,13 @@ impl<'db> Body<'db> {
             return None;
         };
         let Lookup::Found {
-            member: Own::Method { item, .. },
+            owner,
+            member:
+                Own::Method {
+                    item,
+                    parameters,
+                    arguments,
+                },
             ..
         } = embed::lookup(self.db, self.lowerer.package, nominal, name)
         else {
@@ -117,7 +123,16 @@ impl<'db> Body<'db> {
         let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
             return None;
         };
-        Some((item, signature.clone()))
+        // The member's own type arguments, `Zeta[i64]`'s `i64` for its `T`, as a direct call
+        // reads them (roadmap 1.9.853, Neon's issue #1306).
+        let signature = relations::substitute_signature(
+            self.db,
+            signature,
+            owner.file,
+            &parameters,
+            &arguments,
+        );
+        Some((item, signature))
     }
 
     /// Reports `Array.zeros` or `Array.ones` (`name`, the call `node`) whose element type is

@@ -250,6 +250,10 @@ is treated as the bug it usually is. Negative literals count from the end, as wi
 `None` among the indices adds a dimension of length 1 to the view, for
 [broadcasting](array-arithmetic.md#broadcasting): `x[:, None]` is a vector seen as a column.
 
+A view, or a frame's column `df["a"]`, is not yet a target of unpacking or of a `for` loop, as in
+`a[0:2], n = pair` or `for a.T in mats:`. That is a compile error that says to assign it in a
+statement of its own, `a[0:2] = value`, which writes the elements.
+
 ### Transpose and reshape
 
 `a.T` is the transpose of a rank-2 array, and `a.reshape(n, m)`, or `a.reshape((n, m))`, reads

@@ -26,6 +26,10 @@ def main() -> Raises[None, OSError | KeyError | IndexError | ValueError]:
 This reads a dataset over three axes as `f32`s, every other value of its first plane, and its
 units, as the same lines would in Python.
 
+A `with` block closes the file when it ends, so `with f as g:` on a file opened before moves
+`f` into the block: inside it the file is `g`, and after it `f` is gone. That holds for a netCDF
+`Dataset` too.
+
 | Code | Gives | Does |
 | --- | --- | --- |
 | `h5by.File(name, mode="r")` | `File` | opens the file and reads its structure; alone or in a `with` block |

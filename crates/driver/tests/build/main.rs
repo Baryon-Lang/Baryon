@@ -52,6 +52,7 @@ mod curve_fit;
 mod defaults;
 mod destructors;
 mod dicts;
+mod dispatched_methods;
 mod drop_order;
 mod end_indices;
 mod erfa;

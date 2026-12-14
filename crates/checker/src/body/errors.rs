@@ -129,7 +129,11 @@ impl<'db> Body<'db> {
             self.lowerer.diagnostics.push(diagnostic);
             return;
         }
-        let Some(site) = self.state.moved.remove(&binding) else {
+        // The bare `raise` moves `e` into the error it raises, as lowering builds it: an outer
+        // handler that catches it frees it, so `e` is moved after the statement (roadmap
+        // 1.9.887, Neon's issue #1344).
+        let Some(&site) = self.state.moved.get(&binding) else {
+            self.state.moved.insert(binding, statement);
             return;
         };
         let text = self.tree.text(name, self.text);

@@ -165,18 +165,7 @@ impl<'db> Expander<'_, '_, 'db> {
             self.fused_lengths(subexpression, span, &mut broadcast);
         }
         let lengths = self.broadcast(tree, None, &mut broadcast);
-        let count = self.local(self.i64);
-        self.assign(Place::from(count), Rvalue::Use(self.constant(1)));
-        for length in &lengths {
-            self.assign(
-                Place::from(count),
-                Rvalue::Binary(
-                    BinaryOperator::Multiply,
-                    Operand::Copy(Place::from(count)),
-                    length.clone(),
-                ),
-            );
-        }
+        let count = self.multiply_count(&lengths);
         let copy = |local: Local| Operand::Copy(Place::from(local));
         let number = self.local(self.i64);
         self.call(
@@ -235,6 +224,69 @@ impl<'db> Expander<'_, '_, 'db> {
         self.push(StatementKind::Drop(Place::from(sums)));
         self.drop_moved(leaves);
         self.finish(TerminatorKind::Goto(target), target);
+    }
+
+    /// The number of elements of the broadcast of `lengths`, their product, into a new `i64`
+    /// local. A product past `i64` would wrap to a small or negative count, and the pass would
+    /// write past the buffer it sized from it (roadmap 1.9.883, Neon's issue #1340), so each
+    /// step is checked, and on overflow a new array of `i64::MAX` elements is asked for: no
+    /// memory holds that many, so the runtime panics, in a release build too, before the pass.
+    fn multiply_count(&mut self, lengths: &[Operand<'db>]) -> Local {
+        let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
+        let count = self.local(self.i64);
+        let overflowed = self.local(bool);
+        self.assign(Place::from(count), Rvalue::Use(self.constant(1)));
+        self.assign(
+            Place::from(overflowed),
+            Rvalue::Use(Operand::Constant(mir::Constant {
+                ty: bool,
+                value: ConstantValue::Bool(false),
+            })),
+        );
+        let pair = self.local(Type::new(self.db, TypeKind::Tuple(vec![self.i64, bool])));
+        for length in lengths {
+            self.assign(
+                Place::from(pair),
+                Rvalue::CheckedBinary(
+                    BinaryOperator::Multiply,
+                    Operand::Copy(Place::from(count)),
+                    length.clone(),
+                ),
+            );
+            let product = Operand::Copy(Place::from(pair).project(Projection::Field(0)));
+            self.assign(Place::from(count), Rvalue::Use(product));
+            let flag = Operand::Copy(Place::from(pair).project(Projection::Field(1)));
+            self.assign(
+                Place::from(overflowed),
+                Rvalue::Binary(
+                    BinaryOperator::BitOr,
+                    Operand::Copy(Place::from(overflowed)),
+                    flag,
+                ),
+            );
+        }
+        let (too_large, next) = (self.new_block(), self.new_block());
+        self.finish(
+            TerminatorKind::Switch {
+                value: Operand::Copy(Place::from(overflowed)),
+                cases: vec![(1, too_large)],
+                otherwise: next,
+            },
+            too_large,
+        );
+        let probe_type = Type::new(
+            self.db,
+            TypeKind::Array {
+                element: self.i64,
+                rank: 1,
+            },
+        );
+        let probe = self.local(probe_type);
+        let most = self.constant(i128::from(i64::MAX));
+        self.assign(Place::from(probe), Rvalue::NewArray(probe_type, vec![most]));
+        self.push(StatementKind::Drop(Place::from(probe)));
+        self.finish(TerminatorKind::Goto(next), next);
+        count
     }
 
     /// Writes one row of `length` values into the buffer, `value` giving the value in each

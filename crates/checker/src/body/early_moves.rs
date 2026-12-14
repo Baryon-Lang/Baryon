@@ -8,6 +8,10 @@
 //! something, `Cat(name) if fresh else cat`, since that branch must run in its place among
 //! the arguments, as Python runs it. Its variables move there: a later argument that fails
 //! hands its handler the moved value, and a later argument that uses one is refused.
+//! A field of a variable narrowed from `T | None`, `ob.s` after `if ob is not None:`, is built
+//! where it stands too: lowering takes the whole value out of `ob` into a temporary the
+//! statement frees, so a later argument that fails hands its handler `ob` moved (roadmap
+//! 1.9.458, Neon's issue #1367).
 
 use super::Body;
 use super::exclusive::Passed;
@@ -41,16 +45,23 @@ impl<'db> Body<'db> {
                     continue;
                 }
                 self.raise_again(later.node);
-                self.report_uses(later.node, &roots);
+                // A later use of a narrowed field's variable is the `overlaps` rule's to report.
+                if self.tree.kind(first.node) == SyntaxKind::Conditional {
+                    self.report_uses(later.node, &roots);
+                }
             }
         }
         early
     }
 
-    /// Whether lowering builds the `Owned` argument `node` where it stands: a conditional with
-    /// a branch that is not plain. Lowering's `owned_argument` defers a conditional whose
-    /// branches are both plain; every branch plain here is plain there too.
+    /// Whether lowering builds the `Owned` argument `node` where it stands: a field of a
+    /// narrowed variable, or a conditional with a branch that is not plain. Lowering's
+    /// `owned_argument` defers a conditional whose branches are both plain; every branch plain
+    /// here is plain there too.
     fn built_where_it_stands(&self, node: NodeId) -> bool {
+        if self.narrowed_field(node) {
+            return true;
+        }
         if self.tree.kind(node) != SyntaxKind::Conditional {
             return false;
         }
@@ -59,6 +70,15 @@ impl<'db> Body<'db> {
                 .child(node, role)
                 .is_some_and(|branch| self.plain_branch(branch))
         })
+    }
+
+    /// Whether `node` is a field of a variable narrowed from `T | None`, which lowering's
+    /// `unwrapped_field` takes out whole where it stands.
+    fn narrowed_field(&self, node: NodeId) -> bool {
+        self.tree.kind(node) == SyntaxKind::Attribute
+            && self.place(node).is_some_and(|(root, steps)| {
+                !steps.is_empty() && self.state.narrowed.contains_key(&root)
+            })
     }
 
     /// Whether `node` reads a value and runs nothing: a name, a field of one, or a literal.

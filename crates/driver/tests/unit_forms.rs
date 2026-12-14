@@ -1,7 +1,8 @@
 //! Units of measure in the compiler (roadmap 3.35, decision 0078): what the checker says
 //! where a unit would be dropped without a word, and where a power, a `Quantity` type or a
 //! unit's definition is written in a form the record does not allow. The rendered diagnostics
-//! are compared in full. What it says where units do not combine is in `tests/units.rs`.
+//! are compared in full, as is the error for a view of a quantity passed beside the quantity
+//! moved. What it says where units do not combine is in `tests/units.rs`.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -356,5 +357,56 @@ error: this quantity is not of type `f64`
   |
 6 | E: Final[f64] = 3.0 * u.km
   |                 ^^^^^^^^^^ wrong type for the constant"
+    );
+}
+
+/// A reshape or a transpose of a quantity's array is a view of it, as of a plain array
+/// (roadmap 1.9.983, Neon's issue #1228): the checker did not look through `Quantity`, so a
+/// view passed beside the `Owned` array it shares was read after the callee freed it.
+#[test]
+fn a_view_of_a_quantity_is_a_view() {
+    let program = r"
+import units as u
+
+
+def free_it(a: Owned[Quantity[Array[f64, 2], u.m]]):
+    print(a[0, 0])
+
+
+def read_after(a: Owned[Quantity[Array[f64, 2], u.m]], b: Quantity[Array[f64, 2], u.m]):
+    free_it(a)
+    print(b[0, 0])
+
+
+def main():
+    q = Array([[1.0, 2.0], [3.0, 4.0]]) * u.m
+    read_after(q, q.reshape(2, 2))
+    p = Array([[1.0, 2.0], [3.0, 4.0]]) * u.m
+    read_after(p, p.T)
+";
+    assert_eq!(
+        check(program),
+        "\
+error: `q` is moved by this call and also passed to it
+  --> main.byn:16:19
+   |
+16 |     read_after(q, q.reshape(2, 2))
+   |                   ^^^^^^^^^^^^^^^ `q.reshape(2, 2)` shares its elements with `q`
+  ::: main.byn:16:16
+   |
+16 |     read_after(q, q.reshape(2, 2))
+   |                - `q` is passed as `Owned`
+   = note: a value this call moves cannot also be read through another argument; pass a copy: `q.reshape(2, 2).copy()`
+
+error: `p` is moved by this call and also passed to it
+  --> main.byn:18:19
+   |
+18 |     read_after(p, p.T)
+   |                   ^^^ `p.T` shares its elements with `p`
+  ::: main.byn:18:16
+   |
+18 |     read_after(p, p.T)
+   |                - `p` is passed as `Owned`
+   = note: a value this call moves cannot also be read through another argument; pass a copy: `p.T.copy()`"
     );
 }

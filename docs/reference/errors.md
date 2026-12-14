@@ -123,7 +123,8 @@ def main():
   `e` or a field of it, `m = e.msg`, a bare `raise` is the error "`e` was moved". After the
   block assigns `e` a new value, a bare `raise` is an error too, since Python would raise the
   error caught, which the block no longer holds: write `raise e`, or give the new value another
-  name.
+  name. The bare `raise` moves `e` even inside a `try` that catches it again, so a later
+  `saved = e` is the error "`e` was moved": read what you need from `e` first.
 - A call computes its arguments left to right, and an `Owned` argument moves only when the call
   starts, also when it is converted to a wider parameter type, `Cat` into `Cat | None`, or chosen
   by a conditional of names, fields or literals. So when a later argument fails, a handler can

@@ -460,7 +460,7 @@ impl<'db> Body<'db> {
                 // Typed first, so `change` can tell a frame's column, `df["price"]`, from an
                 // index (roadmap 1.9.109).
                 let held = self.expression(target, None);
-                if self.unit_part_changed(target, held) {
+                if self.unit_part_changed(target, held) || self.shared_part_target(target) {
                     return;
                 }
                 self.change(target);
