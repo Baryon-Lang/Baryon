@@ -46,9 +46,13 @@ def main() -> Raises[None, ValueError]:
   separators, one character for all fields or one each; `"dms"` and `"hms"` also pick the unit.
   `precision` rounds the seconds, carrying into the minutes and degrees; with `None` the
   seconds keep up to 8 digits, trailing zeros cut. `fields` writes 1, 2 or 3 fields, rounding
-  the last. `decimal=True` and radians write a number, radians followed by ` rad`.
+  the last. `decimal=True` and radians write a number, radians followed by ` rad`. A negative
+  `precision` is Python's `ValueError`, `Format specifier missing precision`, wherever the
+  seconds or a number are written. An infinite angle is `infd00m00s`, as in AstroPy.
 - **`wrap_at(wrap_angle)`** gives the angle moved by whole turns into the 360° that end at
   `wrap_angle`, its start included: `Angle(370.0, "deg").wrap_at(Angle(180.0, "deg"))` is 10°.
+  As in AstroPy, an infinite angle becomes NaN, a NaN angle stays NaN, and a NaN `wrap_angle`
+  leaves the angle as it is.
 - **`Longitude`** is an angle kept wrapped at `wrap_angle`, 360° by default, made from the same
   arguments as an `Angle` and then `wrap_angle`: `Longitude(-10.0 * u.deg)` is 350°,
   `Longitude("-1h", "", Angle(180.0, "deg"))` is −1 hour.

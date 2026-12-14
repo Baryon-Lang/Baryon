@@ -84,20 +84,20 @@ class SkyCoord(Struct, Copy):
         """
         first = angle_given(ra, l, lon)
         second = angle_given(dec, b, lat)
-        if isnan(first) or isnan(second):
+        if first is None or second is None:
             raise ValueError("SkyCoord needs both a longitude and a latitude")
         moving = motion_given(pm_ra_cosdec, pm_l_cosb, pm_lon_coslat)
         rising = motion_given(pm_dec, pm_b, pm_lat)
-        if isnan(moving) != isnan(rising):
+        if (moving is None) != (rising is None):
             raise ValueError("A proper motion needs both of its components")
-        where = new_place(frame, equinox, first, second)
+        where = new_place(frame, equinox, first.value, second.value)
         self.frame_code = where.frame_code
         self.equinox1 = where.equinox1
         self.equinox2 = where.equinox2
         self.position = held_degrees(where.lon, where.lat, distance)
         self.moved = False
-        self.pm_lon_coslat = moving
-        self.pm_lat = rising
+        self.pm_lon_coslat = nan if moving is None else moving.value
+        self.pm_lat = nan if rising is None else rising.value
         self.radial_velocity_km_s = nan if radial_velocity is None else radial_velocity.value
         self.obstime = obstime
         self.attributes = attributes_made(obstime is not None, equinox is not None)

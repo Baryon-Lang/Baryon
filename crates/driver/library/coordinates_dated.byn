@@ -115,8 +115,9 @@ def seen_from(frame: DatedFrame, observer: PV) -> DatedFrame:
 
 def instant_of(obstime: Time, table: IERS_A) -> Raises[Instant, ValueError | IERSRangeError]:
     """`obstime` in the scales the frames need, with UT1 − UTC and polar motion from `table`,
-    from its UTC as AstroPy's `erfa_astrom` gathers them."""
-    utc = obstime.utc
+    from its UTC as AstroPy's `erfa_astrom` gathers them; a time in UT1 reaches UTC through
+    `table` too."""
+    utc = obstime.to_scale("utc", table)
     dut1 = table.ut1_utc(utc.jd1, utc.jd2)
     xp, yp = table.pm_xy(utc.jd1, utc.jd2)
     try:

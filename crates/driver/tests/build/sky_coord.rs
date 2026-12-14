@@ -71,3 +71,42 @@ pub(super) fn close(got: &str, want: &str) {
         }
     }
 }
+
+/// A NaN given by keyword is kept, as `AstroPy` keeps it, rather than read as a missing
+/// coordinate (roadmap 1.9.1031); and `AltAz` reaches UTC from a time in UT1 through the
+/// table it is given, raising `IERSRangeError` for a time outside it where it used to stop the
+/// program (roadmap 1.9.1029).
+#[test]
+fn a_nan_coordinate_and_a_ut1_time_outside_the_table_are_handled() -> io::Result<()> {
+    let program = r#"
+import astrobaryon.units as u
+from astrobaryon.coordinates import AltAz, EarthLocation, SkyCoord
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def main() -> Raises[None, ValueError | IERSRangeError | OSError]:
+    nan = 0.0 / 0.0
+    c = SkyCoord(ra=nan * u.deg, dec=0.0 * u.deg)
+    print(c.ra.degree, c.dec.degree)
+    d = SkyCoord(ra=1.0 * u.deg, dec=0.0 * u.deg, pm_ra_cosdec=nan * (u.mas / u.yr),
+                 pm_dec=1.0 * (u.mas / u.yr))
+    print(d.pm_ra_cosdec.value, d.pm_dec.value)
+    site = EarthLocation.from_geodetic(-70.4 * u.deg, -24.6 * u.deg, 2600.0 * u.m)
+    try:
+        AltAz(obstime=Time("1960-01-01 00:00:00", scale="ut1"), location=site,
+              table=IERS_A.open())
+    except IERSRangeError:
+        print("IERSRangeError")
+"#;
+    let directory = package("sky-coord-nan", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&executable).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "nan 0.0\nnan 1.0\nIERSRangeError\n"
+    );
+    Ok(())
+}

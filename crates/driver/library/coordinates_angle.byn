@@ -133,11 +133,12 @@ class Angle(Struct):
         up to 12, or all that matter up to 8 when `None`.
 
         Raises `ValueError` as AstroPy does for a separator with `decimal`, more than three
-        separators or `fields` outside 1 to 3, and for a unit that is not an angle unit.
+        separators or `fields` outside 1 to 3, for a unit that is not an angle unit, and for a
+        negative `precision` where the seconds or a decimal angle are written.
         """
         digits = -1
         if precision is not None:
-            digits = precision
+            digits = precision if precision >= 0 else -2
         return angle_string(
             self.value, self.unit, unit, decimal, sep, digits, alwayssign, pad, fields
         )
