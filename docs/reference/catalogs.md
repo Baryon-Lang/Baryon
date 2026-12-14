@@ -186,8 +186,8 @@ does.
 A field is `None` when the map names no column for it or the row's cell is empty.
 
 The position is taken to be ICRS, the frame AstroPy's `SkyCoord.from_name` gives, so `ra` and
-`dec` are an ICRS longitude and latitude. A catalog kept in another frame, such as FK4 at B1950, is not
-converted yet.
+`dec` are an ICRS longitude and latitude. A catalog kept in another frame, such as FK4 at B1950,
+is not converted yet.
 
 ## Errors
 
