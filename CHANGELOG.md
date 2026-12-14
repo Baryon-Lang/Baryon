@@ -10,6 +10,11 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Changed: ERFA's routines with large coefficient tables, `nut00a` and those that call it such
+  as `pnm06a` and `apco13`, `epv00`, `moon98`, `s06`, `xy06` and `dtdb`, no longer decode their
+  tables from text on every call: the tables are constant data, the same bits as ERFA's.
+  `epv00` is 8 times faster and `nut00a` 4 times, and a `SkyCoord` frame and `get_body` 6 times
+  ([ERFA](docs/reference/erfa.md#limits), roadmap 3.31.4).
 - Fixed: calling a struct value whose `__call__` has more than one overload, `p(x)`, took
   the first overload whatever the arguments were; it now picks by the arguments, as
   `p.__call__(x)` already did (roadmap 1.9.466).
@@ -50,6 +55,27 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   with a distance, proper motion, radial velocity and `obstime`, `transform_to` between the
   frames at any equinox, `separation`, `position_angle` and `apply_space_motion`, each matching
   AstroPy 8.0.2 to the last bit ([Positions on the sky](docs/reference/sky-coordinates.md),
+  roadmap 4.2.4.2).
+- Added: `get_body` and `get_sun` in `astrobaryon.coordinates`: the Sun, the Moon and the
+  planets from ERFA's built-in ephemeris as a `SkyCoord` in the GCRS, seen from the Earth's
+  centre or from an `EarthLocation`, with light travel time, deflection and aberration, the
+  distance held in au and the observer carried into later GCRS frames, each matching AstroPy
+  8.0.2 to the last bit through every frame
+  ([The Sun, the Moon and the planets](docs/reference/sky-coordinates.md#the-sun-the-moon-and-the-planets),
+  roadmap 4.2.4.2).
+- Added: the `ITRS` frame in `astrobaryon.coordinates`, axes fixed to the turning Earth:
+  `ITRS(obstime=t)` takes any `SkyCoord` in, read as `x`, `y` and `z` in parsecs or as a
+  `unit_vector`, and out, through CIRS, and straight to and from `AltAz` with AstroPy's own
+  refraction, each matching AstroPy 8.0.2 to the last bit
+  ([Axes that turn with the Earth](docs/reference/sky-coordinates.md#axes-that-turn-with-the-earth-itrs),
+  roadmap 4.2.4.2).
+- Added: the `GCRS` and `CIRS` frames in `astrobaryon.coordinates`, the sky seen from the
+  Earth's centre at a time and the same on the celestial intermediate pole: `GCRS(obstime=t)`
+  and `CIRS(obstime=t)`, with `table=` for many frames, take any `SkyCoord` in and out with a
+  distance and its parallax, by AstroPy's own steps between them and to `AltAz`, each matching
+  AstroPy 8.0.2 to the last bit. A frame takes the place and air of the `AltAz` frame a
+  coordinate came through where the program leaves them out, as AstroPy's `transform_to` does
+  ([The sky from the Earth's centre](docs/reference/sky-coordinates.md#the-sky-from-the-earths-centre-gcrs-and-cirs),
   roadmap 4.2.4.2).
 - Added: the `AltAz` frame in `astrobaryon.coordinates`. `AltAz(obstime=t, location=site)`,
   with refraction when `pressure=` is given and an Earth orientation `table=` for many frames,

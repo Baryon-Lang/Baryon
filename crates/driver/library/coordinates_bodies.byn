@@ -1,0 +1,144 @@
+"""The Sun, the Moon and the planets as seen from the Earth, AstroPy's `get_body` and `get_sun`
+with its built-in ephemeris (roadmap 4.2.4.2), each a `SkyCoord` in the GCRS at the time:
+
+    from astrobaryon.coordinates import get_body, get_sun
+    from astrobaryon.time import Time
+
+
+    def main() -> Raises[None, ValueError]:
+        when = Time("2025-03-01 03:00:00")
+        moon = get_body("moon", when)
+        print(moon.ra.degree, moon.dec.degree)
+
+`get_body` finds where the light seen at the time left the body, iterating on the light travel
+time, then adds light deflection and aberration for the observer: the Earth's centre, or a
+place on the Earth with `location`, whose GCRS position and velocity the frame then carries, as
+AstroPy's `obsgeoloc` and `obsgeovel`. `get_sun` is AstroPy's quicker geocentric Sun, aberration
+only. The positions come from ERFA's `epv00`, `moon98` and `plan94`, the ephemeris AstroPy
+calls `"builtin"`; a JPL ephemeris is roadmap 4.2.4.7. A body's distance is held in au, as
+AstroPy holds it, so a transform keeps AstroPy's bits.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
+from astrobaryon_frames import wrap_longitude
+from astrobaryon_frames_bodies import body_seen, observer_posvel, planet_number
+from astrobaryon_frames_dated import Instant, Site, site_at
+from coordinates_dated import DatedFrame, gcrs_frame, instant_of, seen_from
+from coordinates_dated_paths import OBSGEO, OBSTIME, Attributes, Held
+from coordinates_earth import EarthLocation
+from coordinates_frames import GCRS_FRAME
+from coordinates_sky import SkyCoord
+from erfa import PV, ErfaError, Vec3, ab, epv00, p2s
+from math import sqrt
+
+AU_PER_DAY_LIGHT: Final = 173.14463267424034  # the speed of light in au a day, AstroPy's value
+
+
+def _body_name(body: str) -> Raises[str, ValueError]:
+    """`body` in lower case, as AstroPy reads it, once it is one the built-in ephemeris has."""
+    name = body.lower()
+    if name == "sun" or name == "moon" or name == "earth" or planet_number(name) > 0:
+        return name
+    raise ValueError(
+        f"{body} is not a body the built-in ephemeris has: sun, moon, earth, mercury, venus, "
+        + "earth-moon-barycenter, mars, jupiter, saturn, uranus or neptune"
+    )
+
+
+def _gcrs_coordinate(
+    lon: f64, lat: f64, distance_au: f64, frame: DatedFrame, given: int, observer: PV,
+) -> Raises[SkyCoord, ValueError]:
+    """A `SkyCoord` in the GCRS `frame` at `lon` and `lat` in radians and `distance_au`, with
+    the attributes `given` set and the observer `observer`."""
+    out = SkyCoord(ra=0.0 * u.deg, dec=0.0 * u.deg)
+    out.frame_code = GCRS_FRAME
+    out.position = Held(lon, lat, 2, distance_au, True, False, Vec3.zeros())
+    out.obstime = frame.obstime
+    out.attributes = Attributes(frame, None, given, observer)
+    return out
+
+
+def _seen(body: str, time: Time, when: Instant, place: Site | None) -> Raises[SkyCoord, ValueError]:
+    """`body` seen at `time`, from `place` at `when`, `time` with the Earth's orientation, or
+    from the Earth's centre for none."""
+    name = _body_name(body)
+    observer = PV.zeros()
+    if place is not None:
+        observer = observer_posvel(when, place)
+    frame = seen_from(gcrs_frame(time), observer)
+    utc = time.utc
+    try:
+        lon, lat, distance = body_seen(name, utc.jd1, utc.jd2, 0.0, observer, frame.astrom)
+        return _gcrs_coordinate(lon, lat, distance, frame, OBSTIME | OBSGEO, observer)
+    except ErfaError as error:
+        raise ValueError(error.message)
+
+
+def get_body(body: str, time: Time) -> Raises[SkyCoord, ValueError]:
+    """Where `body` is seen from the Earth's centre at `time`, AstroPy's `get_body(body, time)`
+    with the built-in ephemeris: a `SkyCoord` in the GCRS at `time` with the distance in au.
+    `body` is `"sun"`, `"moon"`, `"earth"` or a planet by AstroPy's name, in any case.
+
+    Raises `ValueError` for any other body.
+    """
+    frame = gcrs_frame(time)
+    return _seen(body, time, frame.when, None)
+
+
+def get_body(
+    body: str, time: Time, location: EarthLocation,
+) -> Raises[SkyCoord, OSError | ValueError | IERSRangeError]:
+    """Where `body` is seen from `location` at `time`, AstroPy's `get_body(body, time,
+    location)`: the GCRS frame carries the place's GCRS position and velocity, and the Moon
+    moves by up to a degree from where the Earth's centre sees it. Reads the default Earth
+    orientation table, as `AltAz` does.
+
+    Raises `ValueError` for an unknown body or a place ERFA cannot read, `IERSRangeError` for
+    a time outside the table, and `OSError` and `ValueError` when the table named in the
+    settings file cannot be read.
+    """
+    return get_body(body, time, location, earth_orientation_table())
+
+
+def get_body(
+    body: str, time: Time, location: EarthLocation, table: IERS_A,
+) -> Raises[SkyCoord, ValueError | IERSRangeError]:
+    """`get_body(body, time, location)` with UT1 − UTC and polar motion from `table`."""
+    when = instant_of(time, table)
+    try:
+        place = site_at(location.x.value, location.y.value, location.z.value)
+        return _seen(body, time, when, place)
+    except ErfaError as error:
+        raise ValueError(error.message)
+
+
+def get_sun(time: Time) -> SkyCoord:
+    """Where the Sun is seen from the Earth's centre at `time`, AstroPy's `get_sun`: the
+    Earth's heliocentric position from ERFA's `epv00`, turned around and shifted by the
+    aberration of the Earth's barycentric velocity, with no light travel time or deflection.
+    A `SkyCoord` in the GCRS at `time` with the distance in au; `get_body("sun", time)` is
+    the fuller form, up to 0.013″ from this at the test's times from 2000 to 2026."""
+    tdb = time.tdb
+    heliocentric, barycentric = epv00(tdb.jd1, tdb.jd2)
+    p = Vec3(heliocentric[0, 0], heliocentric[0, 1], heliocentric[0, 2])
+    v = Vec3(barycentric[1, 0] / AU_PER_DAY_LIGHT, barycentric[1, 1] / AU_PER_DAY_LIGHT,
+             barycentric[1, 2] / AU_PER_DAY_LIGHT)
+    distance = sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2])
+    lorentz = sqrt(1.0 - (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]))
+    proper = ab(Vec3(p[0] / distance, p[1] / distance, p[2] / distance),
+                Vec3(-v[0], -v[1], -v[2]), distance, lorentz)
+    sun = Vec3(-distance * proper[0], -distance * proper[1], -distance * proper[2])
+    lon, lat, length = p2s(sun)
+    frame = gcrs_frame(time)
+    out: SkyCoord | None = None
+    try:
+        out = _gcrs_coordinate(wrap_longitude(lon), lat, length, frame, OBSTIME, PV.zeros())
+    except ValueError as error:
+        assert False, error.message
+    assert out is not None
+    return out

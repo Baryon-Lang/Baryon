@@ -145,14 +145,14 @@ too, so it can differ from Linux `pyerfa` the same way; that has not been measur
   `leap_seconds` are not ported, since they change a table every caller shares; the Earth
   orientation data of roadmap 4.2.2.1 brings a newer table.
 - **No warnings.** A positive status is not reported, as the section above says.
-- **The routines with large tables are slower than `pyerfa`.** `nut00a` (and the routines
-  that call it, such as `pnm06a`, `apco13` and `apci13`), `epv00`, `moon98`, `s06` and `dtdb`
-  read their coefficient tables from text on every call, about 175 µs for `nut00a`, 195 µs for
-  `epv00` and 45 µs for `dtdb` against `pyerfa`'s 31, 22 and 5 µs on one array element.
-  Written as array literals, those tables took the compiler over a minute to build. The
-  results are the same bits. For many calls to `dtdb`, read its table once with `fairhead()`
-  and call `dtdb_with(table, ...)`, which costs what `pyerfa` does. A compiler change that
-  keeps constant arrays as read-only data will remove the gap.
+- **The routines with large tables copy them on each call.** `nut00a` (and the routines that
+  call it, such as `pnm06a`, `apco13` and `apci13`), `epv00`, `moon98`, `s06`, `xy06` and
+  `dtdb` hold their coefficient tables as list displays of ERFA's C literals, which the
+  compiler keeps as constant data, the same bits as ERFA's. Each call copies its table, a
+  microsecond or two for the nutation series' 17 000 numbers: `nut00a` takes about 44 µs and
+  `epv00` 23 µs, against `pyerfa`'s 27 and 26 µs on one array element (roadmap 3.31.4). For
+  many calls to `dtdb`, read its table once with `fairhead()` and call `dtdb_with(table,
+  ...)`, which skips the copy.
 
 ## For AstroPy users
 
