@@ -11,6 +11,7 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 - Added: `fits.writeto(filename, frame, overwrite=False)` writes a frame as a FITS binary
   table, every column type a frame reads, missing values included, byte for byte the file
   AstroPy 8.0.3's `Table.write` makes, except for an `i8` column, a missing `bool` and a
@@ -23,6 +24,11 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   gives a direction's components as plain numbers
   ([Sky coordinates](docs/reference/sky-coordinates.md), roadmap 4.2.4.8).
 =======
+=======
+- Fixed: in a `--release` build, `a.tobytes()` and `a.tofile(path)` on an array of structs with
+  padding could give uninitialized bytes, since LLVM leaves the padding of a whole-struct store
+  undefined. Each store of a padded value now sets its padding to zero (roadmap 1.9.1037).
+>>>>>>> d874d606 (fix(llvm_backend): zero a padded struct's padding after each store)
 - Fixed: a method whose first parameter is not its class, `def deref(this: list[i64])`, could be
   called through a value, `s.deref()`, and read the struct's bytes as a list. Such a method is a
   function of the class, called through it, `S.deref(...)`; calling it through a value is now a
