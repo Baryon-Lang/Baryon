@@ -223,7 +223,8 @@ The compiler follows the program's branches to know where a variable has been ch
   a `T`: `if c is not None: c.bump()` keeps `c` a `T`.
 - Moving a field out of a narrowed `x`, `x.a`, takes the whole value out of `x`, so one call
   cannot move one field and also be passed another: `take_two(x.a, x.b)` is an error, while
-  `take_two(p.a, p.b)` on a plain struct is not.
+  `take_two(p.a, p.b)` on a plain struct is not. Nor can a statement that moves `x.b` store into
+  `x.a`: `x.a = take(x.b)` is an error. To keep `x`, move a copy: `x.a = take(x.b.copy())`.
 - In a `match`, the cases after `case None:` see a `T`, and so does the subject variable: a
   capture `case w:` is a `T`, and `case _:` may use `x` as one. A class pattern matches the `T`
   of a `Cat | None` before `case None:` too, as `case Cat() as c:`.
