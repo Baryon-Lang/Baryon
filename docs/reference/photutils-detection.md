@@ -4,8 +4,8 @@
 Photutils 3.1.1's module of the same name (roadmap 4.7.8). Every name and argument is
 Photutils', every peak it finds is Photutils' pixel with Photutils' value on every platform,
 and every star it measures has Photutils' numbers to the last bit on Linux. `find_peaks`,
-`DAOStarFinder` and `IRAFStarFinder` are built; `StarFinder` is next (see
-[Not built yet](#not-built-yet)).
+`DAOStarFinder`, `IRAFStarFinder` and `StarFinder` are built; what is not yet is listed under
+[Not built yet](#not-built-yet).
 
 ```python
 from photutils.datasets import make_4gaussians_image
@@ -178,6 +178,58 @@ A star is dropped when it has fewer than `min_n_pixels` pixels, a measure is not
 centre is off the image, its sharpness or roundness is outside its range, or its peak is above
 `peak_max`.
 
+### `StarFinder`
+
+`StarFinder(threshold, kernel)` finds stars with a kernel of your own, such as an image of a
+star from the same exposure. The kernel is scaled to a peak of 1 and, unless that leaves it
+flat, shifted to sum to zero and divided by its variance, as Photutils prepares it. The peaks
+of the image convolved with it above `threshold` are the candidates, searched within
+`min_separation` pixels, 2.5 times half the kernel's smaller side by default. Each is measured
+from the image moments of a cutout the kernel's size, negative pixels set to 0, as
+`IRAFStarFinder` measures, but with no sky taken off. It takes `min_separation`,
+`exclude_border`, `n_brightest` and `peak_max`, each by keyword, as the other two do, and
+raises Photutils' `ValueError` for a kernel with a value that is not finite or no positive
+value.
+
+```python
+from math import exp
+
+from photutils.datasets import make_100gaussians_image
+from photutils.detection import StarFinder
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    image = make_100gaussians_image(False) - 5.0
+    kernel: Array[f64, 2] = Array.zeros((11, 11))
+    for i in range(11):
+        for j in range(11):
+            kernel[i, j] = exp(-f64((i - 5) * (i - 5) + (j - 5) * (j - 5)) / 8.0)
+    stars = StarFinder(30.0, kernel)(image)
+    if stars is not None:
+        x = stars.x_centroid[0]
+        y = stars.y_centroid[0]
+        print(f"{len(stars)} stars, the first at {x:.2f}, {y:.2f}, {stars.fwhm[0]:.3f} wide")
+```
+
+This prints:
+
+```text
+10 stars, the first at 290.82, 113.54, 4.227 wide
+```
+
+| Column | Holds |
+| --- | --- |
+| `id` | `1, 2, 3, ...` |
+| `x_centroid`, `y_centroid` | The centre, from the first moments |
+| `fwhm` | `2 * sqrt(ln 2 * (mu20 + mu02))`, pixels |
+| `roundness` | `sqrt((mu20 - mu02)**2 + 4 * mu11**2) / (mu20 + mu02)`: 0 for a round star |
+| `orientation` | The major axis's angle from the x axis, degrees |
+| `max_value` | The largest pixel of the cutout |
+| `flux` | The cutout's sum |
+| `mag` | `-2.5 * log10(flux)` |
+
+A star is dropped when a measure is not finite or its largest pixel is above `peak_max`.
+
 ### Cost of the star finders
 
 One convolution of the image with the kernel, about one multiply-add per kernel pixel per
@@ -204,6 +256,8 @@ candidate. A kernel of `fwhm` 3 is 7 by 7 pixels.
 | `sharplo=`, `sharphi=`, `roundlo=`, `roundhi=`, `minsep_fwhm=` | Not taken | Deprecated in Photutils 3; use `sharpness_range`, `roundness_range` and `min_separation` |
 | The finder's table, a `QTable` | `DataFrame[DAOStar]`, `DataFrame[IRAFStar]` | The default columns, read as `stars.flux`; `orientation` is a plain number of degrees |
 | Stars of equal flux cut by `n_brightest` | Brightest first, equal fluxes in reverse order | As for `n_peaks` |
+| `StarFinder(threshold, kernel, min_separation=5.0)` | The same | None: the same stars, to the bit on Linux; the later arguments by keyword only, as for the other two |
+| The `StarFinder` table, a `QTable` | `DataFrame[Star]` | The same columns, read as `stars.max_value` |
 | `StarFinderBase`, `StarFinderCatalogBase`, `to_table(columns=...)`, the catalog's other properties | Not provided | Each finder returns its table; the catalog object is not exposed |
 | `Quantity` data and threshold | Not taken | Plain numbers |
 
@@ -221,20 +275,25 @@ from 0.5 to 8 pixels, 32 cases Photutils refuses, and 29 in which it finds nothi
 table has Photutils' rows, ids and values on every platform, since finding a peak takes only
 comparisons. Under `n_peaks`, the peaks of one value are compared as a set.
 
-`star_finders_match_photutils` checks `DAOStarFinder` and `IRAFStarFinder` against 200 cases,
-100 each, that `tests/fixtures/detection/record_finders.py` recorded: images of 8 to 33
-pixels a side with stars of random widths, shapes and angles on a noisy sky; random kernels,
-elliptical ones for DAOFIND; thresholds and threshold images, borders, separations,
-`n_brightest`, `peak_max`, random sharpness and roundness ranges or none, given positions and
-masks; and 45 cases Photutils refuses. Every value has Photutils' bits on Linux, NaN matching NaN. The kernel
-goes through the C library's `exp`, `sin` and `cos`, and the magnitudes and orientation
-through `log`, `log10` and `atan2`, so elsewhere the test allows 1e-14 of each value, or
-1e-14 absolute below 1. Photutils forms `IRAFStarFinder`'s moments as matrix products, which
-NumPy hands to its BLAS library; Baryon takes each sum in order with a fused multiply-add at
-each step, as OpenBLAS's kernels do for such small matrices, and every recorded case agrees,
-but NumPy with another BLAS, such as Apple's Accelerate, may round a last bit differently.
+`star_finders_match_photutils` checks `DAOStarFinder` and `IRAFStarFinder` against 200 cases, 100
+each, that `tests/fixtures/detection/record_finders.py` recorded: images of 8 to 33 pixels a side
+with stars of random widths, shapes and angles on a noisy sky; random kernels, elliptical ones for
+DAOFIND; thresholds and threshold images, borders, separations, `n_brightest`, `peak_max`, random
+sharpness and roundness ranges or none, given positions and masks; and 45 cases Photutils refuses.
+Every value has Photutils' bits on Linux, NaN matching NaN. The kernel goes through the C library's
+`exp`, `sin` and `cos`, and the magnitudes and orientation through `log`, `log10` and `atan2`, so
+elsewhere the test allows 1e-14 of each value, or 1e-14 absolute below 1. Photutils forms
+`IRAFStarFinder`'s moments as matrix products, which NumPy hands to its BLAS library; Baryon takes
+each sum in order with a fused multiply-add at each step, as OpenBLAS's kernels do for such small
+matrices, and every recorded case agrees, but NumPy with another BLAS, such as Apple's Accelerate,
+may round a last bit differently.
+
+`star_finder_matches_photutils` checks `StarFinder` the same way against 100 cases that
+`tests/fixtures/detection/record_starfinder.py` recorded: kernels of odd sides from 3 to 11,
+Gaussians of random widths, flat boxes and Gaussians with negative wings; thresholds and threshold
+images, separations, borders, `n_brightest`, `peak_max` and masks; 26 cases with no stars and 11
+Photutils refuses. Its moments are the same matrix products, taken the same way.
 
 ## Not built yet
 
-- `StarFinder`, which finds stars with a kernel of your own.
 - `find_peaks`' `centroid_func`, `error` and `wcs`.

@@ -143,18 +143,33 @@ def star_peaks(
     exclude_border: bool,
 ) -> Raises[Positions | None, RuntimeError | ValueError]:
     """The peaks of the convolved image above the threshold, as `StarFinderBase._find_stars`
-    searches them: in the kernel's box with `min_separation` 0, otherwise in that circle, the
-    kernel's half sizes left out at each edge with `exclude_border`."""
-    footprint: Array[bool, 2] | None = None
+    searches them for one of Photutils' kernels: in the kernel's cut with `min_separation` 0,
+    otherwise in that circle, the kernel's radii left out at each edge with
+    `exclude_border`."""
+    return footprint_peaks(
+        convolved, kernel.mask != 0.0, (kernel.y_radius, kernel.x_radius), threshold,
+        thresholds, min_separation, mask, exclude_border,
+    )
+
+
+def footprint_peaks(
+    convolved: Array[f64, 2], footprint: Array[bool, 2], radii: tuple[int, int],
+    threshold: f64, thresholds: Array[f64, 2] | None, min_separation: f64,
+    mask: Array[bool, 2] | None, exclude_border: bool,
+) -> Raises[Positions | None, RuntimeError | ValueError]:
+    """The peaks of the convolved image above the threshold: within `footprint` with
+    `min_separation` 0, otherwise in that circle, `radii` rows and columns left out at each
+    edge with `exclude_border`."""
+    shape: Array[bool, 2] | None = None
     if min_separation == 0.0:
-        footprint = kernel.mask != 0.0
+        shape = footprint.copy()
     border: tuple[int, int] | None = None
     if exclude_border:
-        border = (kernel.y_radius, kernel.x_radius)
+        border = radii
     search = Search(
         box_size=(3, 3), border_width=border, n_peaks=None, min_separation=min_separation,
     )
-    table = find(convolved, threshold, thresholds, footprint, mask, search)
+    table = find(convolved, threshold, thresholds, shape, mask, search)
     if table is None:
         return None
     positions = Positions(x=[], y=[])

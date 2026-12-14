@@ -585,9 +585,10 @@ recorded names and values were written by Photutils itself.
 | [`crates/driver/library/photutils_rectangle.byn`](crates/driver/library/photutils_rectangle.byn) | The exact and subpixel overlap of a turned rectangle and a pixel |
 | [`crates/driver/library/photutils_results.byn`](crates/driver/library/photutils_results.byn) | `AperturePhotometry` and `decode_aperture_flags`, from `aperture/photometry.py` and `aperture/flags.py` |
 | [`crates/driver/library/photutils_shapes.byn`](crates/driver/library/photutils_shapes.byn) | The circular and elliptical apertures and annuli |
+| [`crates/driver/library/photutils_starfinder.byn`](crates/driver/library/photutils_starfinder.byn) | `StarFinder`, its kernel's preparation and its catalog's filters, from `detection/starfinder.py` |
 | [`crates/driver/library/photutils_starkernel.byn`](crates/driver/library/photutils_starkernel.byn) | `_StarFinderKernel`, the cutouts and `StarFinderBase._find_stars`, from `detection/core.py` and `utils/cutouts.py` |
 | [`crates/driver/tests/fixtures/background/`](crates/driver/tests/fixtures/background/) | `Background2D`'s values recorded from Photutils, and the program that checks against them |
-| [`crates/driver/tests/fixtures/detection/`](crates/driver/tests/fixtures/detection/) | `find_peaks`' tables recorded from Photutils, and the program that checks against them |
+| [`crates/driver/tests/fixtures/detection/`](crates/driver/tests/fixtures/detection/) | The tables of `find_peaks` and the three star finders recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/photutils/`](crates/driver/tests/fixtures/photutils/) | Photutils' public names and values recorded from Photutils, and the programs that check against them |
 
 ```text

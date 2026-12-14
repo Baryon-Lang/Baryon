@@ -118,6 +118,29 @@ def iraf_measures(
                 n_pixels += 1
             if i == 0 and j == 0 or value > peak or value != value:
                 peak = value
+    shape = moments_of(star)
+    return IRAFMeasures(
+        sky=sky, x_offset=shape.x_offset, y_offset=shape.y_offset, fwhm=shape.fwhm,
+        roundness=shape.roundness, orientation=shape.orientation, n_pixels=n_pixels, peak=peak,
+        flux=pairwise(star),
+    )
+
+
+class Moments(Struct):
+    """What a star's image moments give, as `StarFinderCatalogBase` derives it."""
+
+    x_offset: f64  # the centroid's column within the cutout
+    y_offset: f64  # the centroid's row within the cutout
+    fwhm: f64  # `2 sqrt(ln 2 (mu20 + mu02))`, pixels
+    roundness: f64  # `sqrt((mu20 - mu02)**2 + 4 mu11**2) / (mu20 + mu02)`
+    orientation: f64  # the major axis's angle from the x axis, degrees
+
+
+def moments_of(star: Array[f64, 2]) -> Moments:
+    """The centroid, FWHM, roundness and orientation of the image `star` from its moments, as
+    Photutils' `moments`, `moments_central` and the properties built on them."""
+    rows = star.shape[0]
+    columns = star.shape[1]
     moments = _products(
         _transposed(_powers(rows, 0.0, 2)), star, _powers(columns, 0.0, 2),
     )
@@ -133,8 +156,8 @@ def iraf_measures(
     mu_sum = mu20 + mu02
     mu_diff = mu20 - mu02
     angle = 0.5 * atan2(2.0 * mu11, mu_diff)
-    return IRAFMeasures(
-        sky=sky, x_offset=x_offset, y_offset=y_offset, fwhm=2.0 * sqrt(log(2.0) * mu_sum),
+    return Moments(
+        x_offset=x_offset, y_offset=y_offset, fwhm=2.0 * sqrt(log(2.0) * mu_sum),
         roundness=sqrt(mu_diff * mu_diff + 4.0 * (mu11 * mu11)) / mu_sum,
-        orientation=angle * (180.0 / pi), n_pixels=n_pixels, peak=peak, flux=pairwise(star),
+        orientation=angle * (180.0 / pi),
     )

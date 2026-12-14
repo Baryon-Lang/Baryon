@@ -1,0 +1,246 @@
+"""`StarFinder` of `photutils.detection` (roadmap 4.7.8): Photutils 3.1.1's star finder with
+a kernel of the user's own, such as an image of a star, from `detection/starfinder.py`.
+
+The kernel is scaled to a peak of 1 and, where it is not flat, shifted to sum to zero and
+divided by its variance, as Photutils prepares it; the image is convolved with it, and its
+peaks above the threshold are the stars. Each is measured from the moments of its cutout, the
+size of the kernel, with negative pixels set to 0, by `photutils_irafstats.byn`.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, log10
+
+from ndimage_filters import convolve
+from photutils_daofind import brightest
+from photutils_irafstats import Moments, moments_of
+from photutils_starkernel import Positions, cutout, footprint_peaks, pairwise
+
+
+class Star(Struct):
+    """One row of `StarFinder`'s table, in Photutils' columns."""
+
+    id: int  # 1, 2, 3, ... in the table's order
+    x_centroid: f64  # the star's centre from its image moments, pixels
+    y_centroid: f64
+    fwhm: f64  # the star's full width at half maximum from its moments, pixels
+    roundness: f64  # 0 for a round star, toward 1 for an elongated one
+    orientation: f64  # the major axis's angle from the x axis, degrees
+    max_value: f64  # the largest pixel of the cutout
+    flux: f64  # the cutout's sum, negative pixels counted as 0
+    mag: f64  # `-2.5 * log10(flux)`
+
+
+class _Measured(Struct):
+    """A candidate's moments, largest pixel and flux."""
+
+    shape: Moments
+    max_value: f64
+    flux: f64
+
+
+def _prepared(kernel: Array[f64, 2]) -> Array[f64, 2]:
+    """The kernel as Photutils convolves with it: over its largest value, then, unless that
+    leaves it flat, less its mean and over its variance."""
+    largest = kernel[0, 0]
+    for i in range(kernel.shape[0]):
+        for j in range(kernel.shape[1]):
+            if kernel[i, j] > largest:
+                largest = kernel[i, j]
+    scaled: Array[f64, 2] = kernel / largest
+    size = f64(kernel.shape[0] * kernel.shape[1])
+    total = pairwise(scaled)
+    squares: Array[f64, 2] = scaled * scaled
+    variance = pairwise(squares) - total * total / size
+    if variance > 0.0:
+        return (scaled - total / size) / variance
+    return scaled
+
+
+def _checked_kernel(kernel: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError` for a kernel with a value that is not finite or with no
+    positive value."""
+    largest = kernel[0, 0]
+    for i in range(kernel.shape[0]):
+        for j in range(kernel.shape[1]):
+            if not isfinite(kernel[i, j]):
+                raise ValueError("kernel must contain only finite values")
+            if kernel[i, j] > largest:
+                largest = kernel[i, j]
+    if largest <= 0.0:
+        raise ValueError("kernel must have a positive maximum value")
+
+
+def _measured(piece: Array[f64, 2]) -> _Measured:
+    """A cutout's moments, largest pixel and flux, negative pixels set to 0 first."""
+    star = piece.copy()
+    largest = 0.0
+    for i in range(star.shape[0]):
+        for j in range(star.shape[1]):
+            if star[i, j] < 0.0:
+                star[i, j] = 0.0
+            if i == 0 and j == 0 or star[i, j] > largest or star[i, j] != star[i, j]:
+                largest = star[i, j]
+    return _Measured(shape=moments_of(star), max_value=largest, flux=pairwise(star))
+
+
+class StarFinder(Struct):
+    """Photutils' `StarFinder`: stars found by a kernel of your own, such as a cutout of a
+    star, peaks of the image convolved with it, measured by their image moments.
+
+    ```
+    from photutils.detection import StarFinder
+
+    finder = StarFinder(5.0 * rms, psf_image)
+    stars = finder(image)
+    ```
+    """
+
+    threshold: f64  # the detection threshold, in the convolved image's units
+    thresholds: Array[f64, 2] | None  # a threshold for each pixel
+    kernel: Array[f64, 2]  # the kernel as given
+    min_separation: f64  # the least distance between two stars, pixels
+    exclude_border: bool  # whether peaks within half a kernel of the edge are left out
+    n_brightest: int | None  # how many of the brightest by flux are kept
+    peak_max: f64 | None  # the largest `max_value` kept
+
+    def __init__(
+        self, threshold: f64, kernel: Owned[Array[f64, 2]], *,
+        min_separation: f64 | None = None, exclude_border: bool = False,
+        n_brightest: int | None = None, peak_max: f64 | None = None,
+    ) -> Raises[None, ValueError]:
+        """A finder of stars above `threshold` with `kernel`. Raises Photutils' `ValueError`
+        for a kernel with a value that is not finite or no positive value, a negative
+        `min_separation`, or `n_brightest` below 1."""
+        _checked_kernel(kernel)
+        self.min_separation = _separation(min_separation, kernel)
+        self.threshold = threshold
+        self.thresholds = None
+        self.kernel = kernel
+        self.exclude_border = exclude_border
+        self.n_brightest = _brightest_count(n_brightest)
+        self.peak_max = peak_max
+
+    def __init__(
+        self, threshold: Owned[Array[f64, 2]], kernel: Owned[Array[f64, 2]], *,
+        min_separation: f64 | None = None, exclude_border: bool = False,
+        n_brightest: int | None = None, peak_max: f64 | None = None,
+    ) -> Raises[None, ValueError]:
+        """A finder with a threshold for each pixel, an image the shape of the data."""
+        _checked_kernel(kernel)
+        self.min_separation = _separation(min_separation, kernel)
+        self.threshold = 0.0
+        self.thresholds = threshold
+        self.kernel = kernel
+        self.exclude_border = exclude_border
+        self.n_brightest = _brightest_count(n_brightest)
+        self.peak_max = peak_max
+
+    def find_stars(
+        self, data: Array[f64, 2], mask: Array[bool, 2] | None = None,
+    ) -> Raises[DataFrame[Star] | None, RuntimeError | ValueError]:
+        """The stars of `data`, `mask` True where pixels are left out of the peak search, as
+        a frame with Photutils' columns, or `None` when none is found or passes the filters.
+        Cost: one convolution of the image with the kernel, then the moments of a cutout the
+        kernel's size for each candidate."""
+        prepared = _prepared(self.kernel)
+        convolved = convolve(data, prepared, "constant", 0.0)
+        rows = self.kernel.shape[0]
+        columns = self.kernel.shape[1]
+        footprint: Array[bool, 2] = prepared == prepared
+        positions = footprint_peaks(
+            convolved, footprint, ((rows - 1) // 2, (columns - 1) // 2), self.threshold,
+            self.thresholds, self.min_separation, mask, self.exclude_border,
+        )
+        if positions is None:
+            return None
+        return self._catalog(data, positions)
+
+    def __call__(
+        self, data: Array[f64, 2], mask: Array[bool, 2] | None = None,
+    ) -> Raises[DataFrame[Star] | None, RuntimeError | ValueError]:
+        """The stars of `data`, as `find_stars`."""
+        return self.find_stars(data, mask)
+
+    def _catalog(self, data: Array[f64, 2], positions: Positions) -> DataFrame[Star] | None:
+        """The measured, filtered catalog, as Photutils' `apply_all_filters` leaves it."""
+        rows = self.kernel.shape[0]
+        columns = self.kernel.shape[1]
+        kept: list[_Measured] = []
+        kept_x: list[int] = []
+        kept_y: list[int] = []
+        for i in range(len(positions.x)):
+            x = positions.x[i]
+            y = positions.y[i]
+            measured = _measured(cutout(data, x, y, rows, columns))
+            if _passes(measured, x, y, rows, columns, self.peak_max):
+                kept.append(measured)
+                kept_x.append(x)
+                kept_y.append(y)
+        if len(kept) == 0:
+            return None
+        fluxes: list[f64] = []
+        for measured in kept:
+            fluxes.append(measured.flux)
+        order = brightest(fluxes, self.n_brightest)
+        stars: list[Star] = []
+        for i in range(len(order)):
+            stars.append(
+                _star(i + 1, kept[order[i]], kept_x[order[i]], kept_y[order[i]], rows, columns),
+            )
+        return DataFrame(stars)
+
+
+def _x_centroid(measured: _Measured, x: int, columns: int) -> f64:
+    """The centroid's column in the image, in Photutils' order of additions."""
+    return measured.shape.x_offset + f64(x) - f64(columns // 2)
+
+
+def _y_centroid(measured: _Measured, y: int, rows: int) -> f64:
+    """The centroid's row in the image, in Photutils' order of additions."""
+    return measured.shape.y_offset + f64(y) - f64(rows // 2)
+
+
+def _passes(
+    measured: _Measured, x: int, y: int, rows: int, columns: int, peak_max: f64 | None,
+) -> bool:
+    """Whether a star passes Photutils' filters: every measure finite and its largest pixel
+    not above `peak_max`."""
+    finite = isfinite(_x_centroid(measured, x, columns))
+    finite = finite and isfinite(_y_centroid(measured, y, rows))
+    finite = finite and isfinite(measured.shape.fwhm) and isfinite(measured.shape.roundness)
+    finite = finite and isfinite(measured.shape.orientation)
+    finite = finite and isfinite(measured.max_value) and isfinite(measured.flux)
+    if not finite:
+        return False
+    if peak_max is not None and measured.max_value > peak_max:
+        return False
+    return True
+
+
+def _star(index: int, measured: _Measured, x: int, y: int, rows: int, columns: int) -> Star:
+    """The table row of a star found at pixel `(x, y)`, numbered `index`."""
+    return Star(
+        id=index, x_centroid=_x_centroid(measured, x, columns),
+        y_centroid=_y_centroid(measured, y, rows), fwhm=measured.shape.fwhm,
+        roundness=measured.shape.roundness, orientation=measured.shape.orientation,
+        max_value=measured.max_value, flux=measured.flux, mag=-2.5 * log10(measured.flux),
+    )
+
+
+def _separation(min_separation: f64 | None, kernel: Array[f64, 2]) -> Raises[f64, ValueError]:
+    """`min_separation`, or 2.5 times half the kernel's smaller side by default."""
+    if min_separation is None:
+        return 2.5 * f64(min(kernel.shape[0], kernel.shape[1]) // 2)
+    if min_separation < 0.0:
+        raise ValueError("min_separation must be >= 0")
+    return min_separation
+
+
+def _brightest_count(n_brightest: int | None) -> Raises[int | None, ValueError]:
+    """`n_brightest`, checked to be at least 1."""
+    if n_brightest is not None:
+        if n_brightest <= 0:
+            raise ValueError("n_brightest must be > 0")
+    return n_brightest

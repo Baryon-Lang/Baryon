@@ -275,6 +275,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "photutils_rectangle",
     "photutils_results",
     "photutils_shapes",
+    "photutils_starfinder",
     "photutils_starkernel",
     "png",
     "raster",

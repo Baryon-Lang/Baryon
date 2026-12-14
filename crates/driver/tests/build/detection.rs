@@ -73,6 +73,26 @@ fn star_finders_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// `StarFinder` finds what Photutils 3.1.1 finds on 100 recorded images, to the bit on Linux:
+/// its rows, its empty results and its errors.
+#[test]
+fn star_finder_matches_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/detection/starfinder.byn");
+    let directory = package("photutils-starfinder", &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/detection");
+    fs::copy(
+        fixtures.join("starfinder.txt"),
+        directory.join("starfinder.txt"),
+    )?;
+    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
+
 /// The page's star finder example, its second program, prints what the page says it prints.
 #[test]
 fn the_reference_s_star_finder_example_runs() -> io::Result<()> {
@@ -82,5 +102,17 @@ fn the_reference_s_star_finder_example_runs() -> io::Result<()> {
     let printed = page.split("```text\n").nth(2).unwrap_or_default();
     let printed = &printed[..printed.find("```").unwrap_or_default()];
     prints("photutils-star-finder-page", program, printed)?;
+    Ok(())
+}
+
+/// The page's `StarFinder` example, its third program, prints what the page says it prints.
+#[test]
+fn the_reference_s_star_finder_kernel_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-detection.md");
+    let block = page.split("```python\n").nth(3).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let printed = page.split("```text\n").nth(3).unwrap_or_default();
+    let printed = &printed[..printed.find("```").unwrap_or_default()];
+    prints("photutils-star-finder-kernel-page", program, printed)?;
     Ok(())
 }
