@@ -10,6 +10,11 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Changed: reading `x`, `y` or `z` of a `SkyCoord` in `ITRS` without a distance stops the
+  program with a message that names `unit_vector`, where it gave NaN parsecs, as the chief
+  designer chose (card 178). A position with a distance still gives parsecs, and `unit_vector`
+  gives a direction's components as plain numbers
+  ([Sky coordinates](docs/reference/sky-coordinates.md), roadmap 4.2.4.8).
 - Fixed: leaving out a default of a generic class's method that names the class's type
   parameter, `x: i64 = Holder[V]().count()`, stopped in the backend on `V`. It is now the
   listed limit for computed defaults of generic functions, reported at the call (roadmap
