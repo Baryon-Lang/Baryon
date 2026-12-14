@@ -84,8 +84,10 @@ At a redshift `z`:
 
 The distances, times and volumes are integrals of `1 / E(z)`, computed as AstroPy computes them:
 SciPy's `quad` over AstroPy's compiled integrand for the model's class, or AstroPy's closed form
-for a `LambdaCDM` model without radiation. Where `quad` misses its tolerance, the method raises
-`integrate`'s `IntegrationError`, where SciPy would warn and return its estimate
+for a `LambdaCDM` model without radiation. A curved model's `comoving_volume` is the one
+exception: AstroPy's closed form for it cancels at small redshifts, so Baryon uses the series
+of the same integral there ([Accuracy](#accuracy)). Where `quad` misses its tolerance, the
+method raises `integrate`'s `IntegrationError`, where SciPy would warn and return its estimate
 ([decision 0065](../decisions/0065-integrate-api.md)), so those methods are written
 `Raises[..., IntegrationError]`.
 
@@ -180,6 +182,10 @@ These differ from AstroPy, each a choice of the prototype that the chief designe
 - **The distance modulus and the redshift are plain numbers**, as `u.mag` and `u.redshift` are
   not in the units table yet.
 - **An integral that misses its tolerance raises** `IntegrationError`, where AstroPy warns.
+- **A curved model's `comoving_volume` is more accurate than AstroPy's.** AstroPy's closed form
+  subtracts two nearly equal numbers wherever the curvature times the distance squared is
+  small, and loses digits; Baryon sums the series of the same integral there, so the two
+  differ by AstroPy's error ([Accuracy](#accuracy)).
 - **A per-species `m_nu` is named**, `m_nu=masses * u.eV`, as the overload that takes one mass
   for every species keeps the place after `Neff`.
 
@@ -193,10 +199,24 @@ class, with no radiation, massless, massive and no neutrinos, and open, closed a
 geometry, at seven redshifts from 0 to 1100: 4,893 values. About 95% match to the bit. The rest
 differ by at most 6e-14 relatively, where AstroPy's NumPy functions such as `sinh` round
 differently from the C library's, or where a closed form subtracts two close values of
-`hyp2f1` or `ellipkinc`; a curved model's `comoving_volume`, whose closed form subtracts nearly
-equal terms at small `z`, by at most 1.2e-12. `z_at_value` gives AstroPy's redshifts to the bit,
-checked for seven searches. On macOS, whose maths library rounds some results differently, the
-same values hold within 1e-13.
+`hyp2f1` or `ellipkinc`.
+
+A curved model's `comoving_volume` is checked against a 50-digit reference instead,
+`4π d_H³ ∫₀ˣ t² / √(1 + Ωk t²) dt` with `x = d_M / d_H`, computed with mpmath from the
+recorded curvature and distances (`volumes.py` in the fixtures). AstroPy's closed form,
+`term1 (x √(1 + Ωk x²) − asinh(√Ωk x) / √Ωk)`, subtracts two nearly equal numbers when
+`Ωk x²` is small, and loses digits: measured against mpmath, its volume is off by 1.4e-3 at
+`z = 1e-6`, 1.3e-7 at `z = 1e-4` and 2.1e-11 at `z = 0.01` for an open model with
+`Ωk = 0.1`, and by 1.6e-10 at `z = 0.1` for a model that only radiation curves,
+`Ωk = -5e-5`. Baryon sums the integral's binomial series wherever `|Ωk x²| < 0.5`, and uses
+AstroPy's closed form beyond, where it does not cancel: every curved volume recorded is within
+6.4e-14 of the reference, the rounding of the distances it is made from, and the open model is
+within 1.2e-15 down to `z = 1e-6`. A closed model without radiation keeps one error at very
+small `z`, from its comoving distance: AstroPy's elliptic-integral form for it, which Baryon
+follows to the bit, is off by 1.0e-9 at `z = 1e-6` and 2.6e-12 at `z = 1e-4`.
+
+`z_at_value` gives AstroPy's redshifts to the bit, checked for seven searches. On macOS, whose
+maths library rounds some results differently, the same values hold within 1e-13.
 
 ## Cost
 

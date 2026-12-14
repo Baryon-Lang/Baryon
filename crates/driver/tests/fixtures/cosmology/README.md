@@ -26,6 +26,13 @@ and open, closed and flat geometry. A `w0wzCDM` model's `wz` is negative, since 
 makes `E(z)²` negative before `z = 1100`, where AstroPy raises an error. Neither AstroPy nor
 SciPy is needed to run the tests.
 
+`volumes.txt` holds the comoving volume of each curved model at each redshift `values.txt`
+records, and of `lcdm_curved` at z = 1e-6, 1e-4 and 0.01, computed to 50 digits with mpmath by
+[`volumes.py`](volumes.py) from the recorded curvature and distances. The test checks a curved
+model's volume against these instead of AstroPy's, whose closed form loses digits to
+cancellation (see [Accuracy](../../../../../docs/reference/astrobaryon-cosmology.md#accuracy)).
+To record them again, with mpmath installed: `python3 volumes.py > volumes.txt`.
+
 [`arrays.byn`](arrays.byn) checks the array forms of `<std>/cosmology_arrays.byn` (roadmap
 4.2.8.2), which run under `prange`, and `distances`, which derives every distance from one
 integral, against the scalar functions: each element must have the same bits. It needs no

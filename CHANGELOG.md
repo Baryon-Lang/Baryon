@@ -81,7 +81,9 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   the `wCDM` family and the built-in sets `Planck18()` to `WMAP1()`, with distances, ages,
   look-back times, volumes, densities and temperatures as quantities, arrays of redshifts under
   `prange`, `distances(z)` for five distances from one integral, and
-  `cosmo.z_at_value("age", 2 * u.Gyr)`, matching AstroPy 8 to the last bit or two
+  `cosmo.z_at_value("age", 2 * u.Gyr)`, matching AstroPy 8 to the last bit or two; a curved
+  model's comoving volume is more accurate than AstroPy's, whose closed form loses up to 1e-3
+  of the volume to cancellation at small redshifts
   ([Cosmology](docs/reference/astrobaryon-cosmology.md), roadmap 4.2.8.1 and 4.2.8.2).
 - Added: `SkyCoord` in `astrobaryon.coordinates`, with the frames `ICRS`, `FK5`, `Galactic`
   and `BarycentricMeanEcliptic`: a position from quantities, two `Angle`s or sexagesimal text,

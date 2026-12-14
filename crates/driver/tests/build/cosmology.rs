@@ -52,11 +52,26 @@ const CORE: [(&str, &str); 6] = [
 /// differently: at most 6e-14 in the values recorded.
 const TOLERANCE: f64 = 1e-13;
 
-/// The tolerance for `comoving_volume` of a curved model, whose closed form subtracts two
-/// nearly equal terms at small `z`: 1.2e-12 at worst in the values recorded.
-const VOLUME_TOLERANCE: f64 = 5e-12;
+/// The comoving volumes of the curved models, computed to 50 digits with mpmath from the
+/// recorded curvature and distances by `tests/fixtures/cosmology/volumes.py`, as
+/// `model comoving_volume z value` lines. A curved model's volume is checked against these, not
+/// against `AstroPy`'s, whose closed form loses up to 1.6e-10 of the volume to cancellation
+/// where the curvature is small; the library's series keeps them within [`TOLERANCE`], the
+/// rounding of the distances they are made from.
+const VOLUMES: &str = include_str!("../fixtures/cosmology/volumes.txt");
 
-/// Every quantity of every model matches `AstroPy`'s value within [`TOLERANCE`], and the lines
+/// The value a line of `values.txt` is checked against: the mpmath volume of [`VOLUMES`] for a
+/// curved model's `comoving_volume`, and `AstroPy`'s recorded value for every other line.
+fn reference(key: &str, recorded: f64) -> f64 {
+    VOLUMES
+        .lines()
+        .map(split)
+        .find(|(volume_key, _)| *volume_key == key)
+        .map_or(recorded, |(_, value)| value)
+}
+
+/// Every quantity of every model matches `AstroPy`'s value within [`TOLERANCE`], a curved
+/// model's comoving volume the 50-digit one of [`VOLUMES`] instead, and the lines
 /// come in `values.txt`'s order, so none is missing or extra. On GNU targets, at least 90% of
 /// the lines match to the bit.
 #[test]
@@ -77,15 +92,11 @@ fn every_model_matches_astropy() {
         let (got_key, got_value) = split(got);
         let (want_key, want_value) = split(want);
         assert_eq!(got_key, want_key, "lines out of step");
-        let tolerance = if want_key.contains(" comoving_volume ") {
-            VOLUME_TOLERANCE
-        } else {
-            TOLERANCE
-        };
-        let difference = (got_value - want_value).abs();
+        let expected_value = reference(want_key, want_value);
+        let difference = (got_value - expected_value).abs();
         assert!(
-            difference <= tolerance * want_value.abs(),
-            "{got_key}: {got_value} where AstroPy gives {want_value}"
+            difference <= TOLERANCE * expected_value.abs(),
+            "{got_key}: {got_value} where the reference is {expected_value}"
         );
         lines += 1;
         exact += usize::from(got_value.to_bits() == want_value.to_bits());
@@ -126,19 +137,49 @@ fn the_public_module_matches_astropy() {
         let (got_key, got_value) = split(got);
         let (want_key, want_value) = split(want);
         assert_eq!(got_key, want_key, "lines out of step");
-        let tolerance = if want_key.contains(" comoving_volume ") {
-            VOLUME_TOLERANCE
-        } else {
-            TOLERANCE
-        };
+        let expected_value = reference(want_key, want_value);
         assert!(
-            (got_value - want_value).abs() <= tolerance * want_value.abs(),
-            "{got_key}: {got_value} where AstroPy gives {want_value}"
+            (got_value - expected_value).abs() <= TOLERANCE * expected_value.abs(),
+            "{got_key}: {got_value} where the reference is {expected_value}"
         );
         lines += 1;
     }
     assert_eq!(lines, expected.len());
     assert_eq!(printed.lines().count(), lines);
+}
+
+/// A curved model's comoving volume keeps its digits at small redshifts, where `AstroPy`'s
+/// closed form cancels: within [`TOLERANCE`] of the 50-digit volumes `volumes.py` records for
+/// `lcdm_curved` at z = 1e-6, 1e-4 and 0.01, where `AstroPy`'s own are off by 1.4e-3, 1.3e-7 and
+/// 2.1e-11 of the volume.
+#[test]
+fn a_curved_volume_keeps_its_digits_at_small_redshifts() {
+    let program = "\
+from astrobaryon import units as u
+from astrobaryon.cosmology import LambdaCDM
+from integrate import IntegrationError
+
+
+def main() -> Raises[None, ValueError | IntegrationError]:
+    model = LambdaCDM(70.0, 0.3, 0.6, Tcmb0=2.725 * u.K, Neff=3.04, Ob0=0.05)
+    for z in [1e-06, 0.0001, 0.01]:
+        print(\"lcdm_curved comoving_volume\", z, model.comoving_volume(z).value)
+";
+    let directory = package("cosmology-small-volumes", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output().unwrap();
+    assert_eq!(ran.status.code(), Some(0), "{}", stderr(&ran));
+    let printed = String::from_utf8_lossy(&ran.stdout);
+    assert_eq!(printed.lines().count(), 3, "{printed}");
+    for line in printed.lines() {
+        let (key, got) = split(line);
+        let want = reference(key, f64::NAN);
+        assert!(
+            (got - want).abs() <= TOLERANCE * want,
+            "{key}: {got} where mpmath gives {want}"
+        );
+    }
 }
 
 /// `z_at_value` finds `AstroPy`'s redshifts, to the bit on GNU targets and within [`TOLERANCE`]

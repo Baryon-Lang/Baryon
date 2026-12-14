@@ -184,15 +184,39 @@ def absorption_distance(model: FLRW, z: f64) -> Raises[f64, IntegrationError]:
     return integral
 
 
+def _curved_volume_series(k: f64, x: f64) -> f64:
+    """`∫₀ˣ t² / √(1 + k t²) dt` for `|k x²| < 0.5`, by its binomial series
+    `Σ c_n kⁿ x^(2n+3) / (2n + 3)` with `c_n` the coefficients of `(1 + u)^(-1/2)`, summed
+    until a term no longer changes the sum. AstroPy's closed form subtracts two nearly equal
+    numbers here and loses digits as `z` falls: 1e-11 of the volume at `z = 0.01`, 1e-3 at
+    `z = 1e-6`; the series keeps every digit."""
+    u = k * x * x
+    coefficient = 1.0
+    power = x * x * x
+    total = power / 3.0
+    for n in range(1, 100):
+        coefficient = coefficient * (0.5 - float(n)) / float(n)
+        power = power * u
+        term = coefficient * power / float(2 * n + 3)
+        if total + term == total:
+            return total
+        total = total + term
+    return total
+
+
 def comoving_volume(model: FLRW, z: f64) -> Raises[f64, IntegrationError]:
     """The comoving volume of the whole sky out to redshift `z`, in Mpc³: a sphere of radius
-    the comoving distance in a flat model, with AstroPy's closed form for curvature."""
+    the comoving distance in a flat model, and for curvature
+    `4π d_H³ ∫₀ˣ t²/√(1 + Ωk t²) dt` with `x = d_M / d_H`: by its series where AstroPy's
+    closed form would cancel (`|Ωk x²| < 0.5`), and by that closed form beyond."""
     Ok0 = model.shape.Ok0
     if Ok0 == 0.0:
         dc = comoving_distance(model, 0.0, z)
         return 4.0 / 3.0 * pi * dc**3.0
     dh = hubble_distance(model)
     dm = comoving_transverse_distance(model, 0.0, z)
+    if abs(Ok0 * (dm / dh) ** 2.0) < 0.5:
+        return 4.0 * pi * dh**3.0 * _curved_volume_series(Ok0, dm / dh)
     term1 = 4.0 * pi * dh**3.0 / (2.0 * Ok0)
     term2 = dm / dh * sqrt(1.0 + Ok0 * (dm / dh) ** 2.0)
     term3 = sqrt(abs(Ok0)) * dm / dh
