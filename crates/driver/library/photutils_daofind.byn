@@ -137,12 +137,12 @@ class DAOStarFinder(Struct):
     ratio: f64  # the kernel's minor axis over its major
     theta: f64  # the kernel's major axis angle from the x axis, degrees
     sigma_radius: f64  # where the kernel is cut, in sigmas
-    exclude_border: bool  # whether peaks within half a kernel of the edge are left out
     min_separation: f64  # the least distance between two stars, pixels
-    scale_threshold: bool  # whether the threshold is scaled by the kernel's `rel_err`
     ranges: Ranges  # the sharpness, roundness, peak and count filters
     xycoords: Array[f64, 2] | None  # given positions, in place of the peak search
     kernel: StarKernel  # the kernel the image is convolved with
+    exclude_border: bool  # whether peaks within half a kernel of the edge are left out
+    scale_threshold: bool  # whether the threshold is scaled by the kernel's `rel_err`
 
     def __init__(
         self, threshold: f64, fwhm: f64, *, ratio: f64 = 1.0, theta: f64 = 0.0,
