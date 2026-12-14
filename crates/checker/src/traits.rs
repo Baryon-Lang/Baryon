@@ -290,7 +290,8 @@ pub(crate) fn implemented<'db>(
             Some(Trait::User(user)) => closure(db, package, [user]),
             _ => Vec::new(),
         },
-        // A union implements what every member implements (decision 0032).
+        // A union implements what every member implements (decision 0032), except a trait
+        // with a method that names `Self` past its receiver (roadmap 1.9.870).
         TypeKind::Union(members) => {
             let mut members = members.iter();
             let Some(&first) = members.next() else {
@@ -301,10 +302,55 @@ pub(crate) fn implemented<'db>(
                 let own = implemented(db, package, member);
                 shared.retain(|user| own.contains(user));
             }
+            shared.retain(|&user| !names_self(db, package, user));
             shared
         }
         _ => Vec::new(),
     }
+}
+
+/// The note for a type that lacks the trait `bound_name` a type parameter needs. A `union`
+/// lacks it when a member does or when one of its methods names `Self` past the receiver
+/// ([`names_self`], roadmap 1.9.870); any other type lacks it until it names it.
+pub(crate) fn unsatisfied_note(bound_name: &str, union: bool) -> String {
+    if union {
+        format!(
+            "a union has a trait when every member has it and no method of `{bound_name}` takes \
+             or returns `Self` past its receiver; pass one member's type instead"
+        )
+    } else {
+        format!(
+            "a type has a trait only by naming it among its bases: \
+             `class Particle(Struct, {bound_name})`"
+        )
+    }
+}
+
+/// Whether a method of the trait `user` names `Self` in a parameter after its receiver or in
+/// its return type, as `def combine(self, other: Self) -> Self` does. A union cannot implement
+/// such a trait: a call on a union runs the method of the member the receiver holds, and the
+/// other `Self` values, a union too, may hold another member, or the result may be expected
+/// as the union while the member's method gives the member.
+fn names_self(db: &dyn TypeDb, package: Package, user: UserTrait) -> bool {
+    let this = types::Type::new(
+        db,
+        TypeKind::Parameter {
+            file: user.file,
+            name: user.name,
+        },
+    );
+    user.own_methods(db, package).into_iter().any(|method| {
+        let Declaration::Function(signature) = &db.declaration(method).declaration else {
+            return false;
+        };
+        let mentions = |ty| crate::body::relations::mentions(db, ty, this);
+        signature
+            .parameters
+            .iter()
+            .skip(1)
+            .any(|parameter| mentions(parameter.ty))
+            || mentions(signature.returns)
+    })
 }
 
 /// The method named `wanted` that one of `traits` lists, with the trait that lists it, so its

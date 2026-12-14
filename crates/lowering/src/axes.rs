@@ -178,7 +178,7 @@ impl<'db> Builder<'db> {
             "sum" => self.fold_along(&reduced, element, BinaryOperator::Add, node),
             "prod" => self.fold_along(&reduced, element, BinaryOperator::Multiply, node),
             _ => {
-                if matches!(ty.kind(self.db), TypeKind::Array { .. }) {
+                if self.may_be_empty(ty) {
                     self.not_empty(&along, false, node);
                 }
                 self.extreme_along(&reduced, (element, method == "min"), node);
@@ -330,6 +330,18 @@ impl<'db> Builder<'db> {
                 builder.arithmetic(at, operator, terms, counted, node);
             },
         );
+    }
+
+    /// Whether the array type `ty` may hold no elements, so a scan for its smallest or largest
+    /// needs a [`NotEmpty`](mir::Check::NotEmpty): an `Array` may, and a `Fixed` array does
+    /// when a dimension of its shape is 0 (roadmap 1.9.871). A `Fixed` shape is known here, so
+    /// a `Fixed` array with no empty dimension skips the check.
+    pub(crate) fn may_be_empty(&self, ty: types::Type<'db>) -> bool {
+        match ty.kind(self.db) {
+            TypeKind::Array { .. } => true,
+            TypeKind::Fixed { shape, .. } => shape.lengths().contains(&0),
+            _ => false,
+        }
     }
 
     /// Sets each place of the result to the first element of its line, then keeps the

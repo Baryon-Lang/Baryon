@@ -3,9 +3,8 @@
 //! one path, and an `InOut` parameter of a `Callable` writes the element it is passed. Each
 //! program prints what it would print with the loop run in order.
 
-use super::{baryon_build, package, panic_report, stderr};
+use crate::{baryon_build, package, panic_report, program_command, stderr};
 use std::io;
-use std::process::Command;
 
 /// Builds the one-file package `name` from `text`, runs it, and returns what it printed, its
 /// exit code and its panic report, after checking that the build succeeded.
@@ -17,7 +16,7 @@ fn run(name: &str, text: &str) -> io::Result<(String, Option<i32>, String)> {
     let directory = package(name, &[("main.byn", text)])?;
     let (output, program) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&program).output()?;
+    let ran = program_command(&program).output()?;
     Ok((
         String::from_utf8_lossy(&ran.stdout).into_owned(),
         ran.status.code(),

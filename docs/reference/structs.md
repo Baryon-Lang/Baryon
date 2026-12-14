@@ -242,7 +242,8 @@ everywhere else, but when `T` is a struct that holds itself, the `T` goes on the
 optional is one pointer, null for `None`. Building a `Link(...)` where a `Link | None` is
 expected therefore allocates once, and a link takes 8 bytes for its `next` whatever the size of
 a `Link`. For the same reason a struct declared `Copy`, which is copied by its bits, cannot hold
-itself: two copies would free the same allocation twice, and the checker says so at the class.
+itself: two copies would free the same allocation twice, and the checker says so at the class,
+also for `next: Node[i64] | None` in a generic `class Node[T](Struct, Copy)`.
 
 ### Field layout
 
@@ -460,8 +461,9 @@ branch on the member the union holds, never a table of functions:
   same parameters, modes, defaults and return type, `Raises` included, and it runs the member's
   `m`. A member without `m`, or with a different one, is an error that names it.
 - **A shared trait.** A union satisfies a bound `[T: Body]` when every member names `Body` as a
-  base. The generic function is compiled once for the union, and each `body.energy()` inside it
-  calls the method of the member each value holds.
+  base and no method of `Body` takes `Self` past its receiver or returns it, since that `Self` could
+  be another member. The generic function is compiled once for the union, and each `body.energy()`
+  inside it calls the method of the member each value holds.
 
 ```python
 class Atom(Struct, Copy, Body):

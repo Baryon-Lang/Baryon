@@ -34,7 +34,8 @@ set.
 | `a.tofile(path)` | Writes every element to a binary file, as NumPy's `tofile` does; an `Array` only. See [Array files](files-and-processes.md#array-files) |
 | `a.tobytes()` | The elements' bytes as a new `Array[u8, 1]`, as NumPy's `tobytes` gives; an `Array` only. See [Bytes as numbers](array-functions.md#bytes-as-numbers) |
 
-`a.min()` and `a.max()` of an empty array panic, since there is no smallest element of none;
+`a.min()` and `a.max()` of an empty array panic, a `Fixed` array with a dimension of length 0 too,
+since there is no smallest element of none;
 NumPy raises `ValueError`. If any element is a float NaN, the result is NaN, as `numpy.min`
 gives. Python's `min(x, y)` of two numbers keeps its own rule instead: it returns `y` only when
 `y < x`. When `0.0` and `-0.0` tie for the smallest or largest, `a.min()` and `a.max()`, and

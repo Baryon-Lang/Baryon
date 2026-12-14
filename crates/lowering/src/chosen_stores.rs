@@ -51,8 +51,8 @@ impl<'db> Builder<'db> {
             return;
         };
         let ty = self.ty(array);
-        if !self.is_stored_array(value) {
-            let element = self.element(ty);
+        let element = self.element(ty);
+        if !self.is_stored_array(value, element) {
             let stored = self.temporary(element, value);
             let operand = self.operand_as(value, element);
             self.assign(Place::from(stored), Rvalue::Use(operand), value);
@@ -107,12 +107,15 @@ impl<'db> Builder<'db> {
         );
     }
 
-    /// Whether the value `value` stored into a choice gives each chosen element its own: an
-    /// array, or a `list` of numbers, nested or not, which is read as the array it would
-    /// build, `a[mask] = [1.0, 2.0]` (roadmap 1.14.22).
-    pub(crate) fn is_stored_array(&self, value: NodeId) -> bool {
+    /// Whether the value `value` stored into a choice of an array of `element`s gives each
+    /// chosen element its own: an array, or a `list` of numbers, nested or not, which is read
+    /// as the array it would build, `a[mask] = [1.0, 2.0]` (roadmap 1.14.22). A value of the
+    /// element type itself is one element, stored in each place, even when it is a `Fixed`
+    /// array (roadmap 1.9.872): read as an array of elements, it was passed where the library
+    /// takes an `Array`, which read its bytes as one.
+    pub(crate) fn is_stored_array(&self, value: NodeId, element: Type<'db>) -> bool {
         let ty = self.ty(value);
-        self.is_array(ty) || matches!(ty.kind(self.db), TypeKind::List(_))
+        ty != element && (self.is_array(ty) || matches!(ty.kind(self.db), TypeKind::List(_)))
     }
 
     /// The array the value `value` of a store into the choice `target` gives, and its type:

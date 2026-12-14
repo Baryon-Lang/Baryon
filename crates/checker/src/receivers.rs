@@ -138,13 +138,41 @@ fn is_initializer_name(db: &dyn TypeDb, method: Item<'_>) -> bool {
 impl<'db> Lowerer<'db> {
     /// The type of a method's first parameter, written `annotation` and meaning `ty`, when
     /// `first` says it is one: a receiver written as its own struct with type arguments,
-    /// `self: Time[f64]`, must write every one in full. Any other type is returned unchanged.
+    /// `self: Time[f64]`, must write every one in full. A first parameter named `self`, as
+    /// `named_self` says, is the struct the method belongs to: any other type, `self: str`, is
+    /// an error (roadmap 1.9.949), since a call through a value passes that value whatever the
+    /// annotation says, and the method read the struct's bytes as the other type. Any other
+    /// type is returned unchanged.
     pub(crate) fn written_receiver(
         &mut self,
         annotation: NodeId,
         ty: Type<'db>,
-        first: bool,
+        (first, named_self): (bool, bool),
     ) -> Type<'db> {
+        if first
+            && named_self
+            && let Some(own) = self.own_struct()
+            && !relations::is_unknown(self.db, ty)
+            && !matches!(
+                ty.kind(self.db),
+                TypeKind::Struct(written) if (written.file, written.name) == (own.file, own.name)
+            )
+        {
+            let message = format!(
+                "`self` is a `{}`, found `{}`",
+                self.self_type().display(self.db),
+                ty.display(self.db)
+            );
+            return self.error(
+                annotation,
+                &message,
+                "not the class the method belongs to",
+                Some(
+                    "leave `self` unannotated, or write `self: InOut[Self]` to change it; a \
+                     function of another type is declared outside the class",
+                ),
+            );
+        }
         let (TypeKind::Struct(written), Some(own)) = (ty.kind(self.db), self.own_struct()) else {
             return ty;
         };

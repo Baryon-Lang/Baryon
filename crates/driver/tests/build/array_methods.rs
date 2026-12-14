@@ -270,3 +270,34 @@ fn distinct_elements_are_kept_and_counted() {
     assert_eq!(stdout, expected.concat());
     assert_eq!((code, report.as_str()), (Some(0), ""));
 }
+
+/// A `Fixed` array with a dimension of length 0 has no smallest or largest element, so `min` and
+/// `max`, whole or along an axis, panic as they do for an `Array` (roadmap 1.9.871, Neon's issue
+/// #1324). Before, they read stack memory past the empty array.
+#[test]
+fn extremes_of_an_empty_fixed_array_panic() {
+    let cases = [
+        (
+            "Fixed[f64, (0,)]",
+            "    print(a.min())\n",
+            "panic: `a.min()` of an empty array\n  --> main.byn:6:11\n",
+        ),
+        (
+            "Fixed[f64, (0, 3)]",
+            "    print(a.max(axis=0))\n",
+            "panic: `a.max(axis=0)` of an empty array\n  --> main.byn:6:11\n",
+        ),
+        (
+            "Fixed[f64, (0,)]",
+            "    print(max(a))\n",
+            "panic: `max(a)` of an empty array\n  --> main.byn:6:11\n",
+        ),
+    ];
+    for (index, (ty, line, expected)) in cases.into_iter().enumerate() {
+        let program = format!("Empty = {ty}\n\n\ndef main():\n    a = Empty.zeros()\n{line}");
+        let (printed, status, report) = run(&format!("fixed-empty-{index}"), &program).unwrap();
+        assert_eq!(printed, "");
+        assert_eq!(status, Some(101));
+        assert_eq!(report, expected);
+    }
+}

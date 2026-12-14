@@ -186,7 +186,9 @@ use database::{File, Package};
 use diagnostics::Diagnostic;
 use lower::Lowerer;
 use outline::Kind;
-use types::{Checked, Declaration, Declared, Item, Nominal, Type, TypeDb, TypeKind, TypedBody};
+use types::{
+    Checked, Declaration, Declared, Item, Mode, Nominal, Type, TypeDb, TypeKind, TypedBody,
+};
 
 /// What `item` declares, and the errors found reading its annotations and computing its value.
 ///
@@ -336,9 +338,37 @@ pub fn copy_method<'db>(
         return None;
     };
     match embed::own(db, package, nominal, "copy")? {
-        embed::Own::Method { item, .. } => Some((item, nominal.arguments.clone())),
-        embed::Own::Field(_) => None,
+        embed::Own::Method { item, .. } if copy_shaped(db, item, nominal) => {
+            Some((item, nominal.arguments.clone()))
+        }
+        embed::Own::Method { .. } | embed::Own::Field(_) => None,
     }
+}
+
+/// Whether the method `item`, the `copy` the struct `nominal` defines, has the shape a copy
+/// through a type parameter calls it with: `self` borrowed and nothing else, returning the
+/// struct itself and no error (roadmap 1.9.864). The call borrows its one argument and writes
+/// a value of the struct, so a `copy` that takes `self` as `Owned` or `InOut`, takes more
+/// parameters, or returns another type or `Raises[...]` would be called with the wrong
+/// arguments; such a struct has no copy through a type parameter.
+pub(crate) fn copy_shaped<'db>(
+    db: &'db dyn TypeDb,
+    item: Item<'db>,
+    nominal: &Nominal<'db>,
+) -> bool {
+    let Declaration::Function(signature) = &db.declaration(item).declaration else {
+        return false;
+    };
+    let [only] = signature.parameters.as_slice() else {
+        return false;
+    };
+    only.mode == Mode::Borrow
+        && signature.type_parameters.is_empty()
+        && matches!(
+            signature.returns.kind(db),
+            TypeKind::Struct(returned)
+                if returned.file == nominal.file && returned.name == nominal.name
+        )
 }
 
 /// Every type error and warning in `file`, a file of `package`: the errors of each definition's
