@@ -10,6 +10,10 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: leaving out a default of a generic class's method that names the class's type
+  parameter, `x: i64 = Holder[V]().count()`, stopped in the backend on `V`. It is now the
+  listed limit for computed defaults of generic functions, reported at the call (roadmap
+  1.9.894).
 - Fixed: `mk = Box[f64]`, a generic class with type arguments held as a value, stopped with
   "lowering does not handle indexing strings yet". It is now a checker error that says to call
   the class or name the type at module level (roadmap 1.9.897).
