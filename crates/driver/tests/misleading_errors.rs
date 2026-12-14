@@ -1,6 +1,7 @@
 //! The words of errors where an earlier message named the wrong cause, advised code that does
 //! not build, or promised a feature as coming: found by the pre-tag re-scans as note 3 of issue
-//! #1130 (roadmap 1.9.384), R31 (1.9.387), R33 (1.9.389) and R35 with note N8 (1.9.393).
+//! #1130 (roadmap 1.9.384), R31 (1.9.387), R33 (1.9.389) and R35 with note N8 (1.9.393), and
+//! by Neon as issue #1355 (1.9.897).
 
 use driver::Session;
 
@@ -215,4 +216,35 @@ def f(q: Pair[i64] | Pair[str]) -> i64:
     let rendered = check_one(program);
     assert!(rendered.contains("main.byn:12:20"), "{rendered}");
     assert_eq!(errors(&rendered).len(), 1, "{rendered}");
+}
+
+/// A generic class given type arguments but not called, `mk = Box[f64]`, is an error that says
+/// to call it or name the type (roadmap 1.9.897, Neon's issue #1355): the checker gave it no
+/// type, and lowering stopped on it with an error about indexing strings. An alias and a call
+/// still check.
+#[test]
+fn a_generic_class_with_type_arguments_is_no_value() {
+    let program = r"class Box[V](Struct):
+    v: V
+
+
+FBox = Box[f64]
+
+
+def main():
+    mk = Box[f64]
+    b = FBox(2.0)
+    c = Box[f64](3.0)
+    print(b.v, c.v)
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: the class `Box[f64]` cannot be used as a value yet
+ --> main.byn:9:10
+  |
+9 |     mk = Box[f64]
+  |          ^^^^^^^^ a class, not called
+  = note: call it where the value is made, `Box[f64](...)`, or name the type at module level, `Alias = Box[f64]`, and call that"
+    );
 }

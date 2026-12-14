@@ -31,7 +31,9 @@ from the arguments:
 - **A struct's type arguments may also be written**, as on a class function, and the arguments
   are then checked against them: `Box[f64]([])` is a `Box` with an empty `list[f64]`, and
   `Pair[f64](1, 2)` makes its literals `f64`
-  ([decision 0066](../decisions/0066-converting-to-and-naming-type-parameters.md)).
+  ([decision 0066](../decisions/0066-converting-to-and-naming-type-parameters.md)). The class
+  with its arguments is not yet a value: `mk = Box[f64]` is an error; call it where the value is
+  made, or name the type at module level, `FBox = Box[f64]`, and call `FBox(...)`.
 - **A written type argument must satisfy its parameter's bound**, as an inferred one must,
   wherever it is written: `p: Pair[str]`, `Pair[str].both("a")` and `Pair[str]("a", "b")` are
   each an error for `class Pair[T: Number]`.

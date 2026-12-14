@@ -40,6 +40,7 @@ mod calls;
 mod captures;
 mod class_functions;
 mod class_patterns;
+mod class_values;
 mod clock;
 mod collections;
 mod comparable;

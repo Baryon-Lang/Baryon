@@ -10,6 +10,9 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: `mk = Box[f64]`, a generic class with type arguments held as a value, stopped with
+  "lowering does not handle indexing strings yet". It is now a checker error that says to call
+  the class or name the type at module level (roadmap 1.9.897).
 - Fixed: an `InOut` argument that names a part no statement may assign compiled: `z.real` or
   `z.imag` of a complex number, which the call changed in place; an element `y[i]` of a
   `VectorSpace` state, and an element of an array of text or with missing values, whose change
