@@ -362,6 +362,12 @@ impl<'db> Body<'db> {
         expected: Type<'db>,
         found: Type<'db>,
     ) -> bool {
+        // A parameter or a target that may be `None`, `Quantity[u.pc] | None`, converts a
+        // quantity it is given as `Quantity[u.pc]` does.
+        let expected = match expected.kind(self.db) {
+            TypeKind::Optional(inner) if self.quantity_parts(*inner).is_some() => *inner,
+            _ => expected,
+        };
         let (Some((expected_value, target)), Some((found_value, unit))) =
             (self.quantity_parts(expected), self.quantity_parts(found))
         else {
