@@ -26,6 +26,7 @@ from astrobaryon_frames_dated import ARCSEC_TO_RAD, Instant, cirs_to_itrs, refra
 from astrobaryon_time_scales import along, steps
 from coordinates_dated import DatedFrame, instant_of
 from coordinates_dated_many import FROM_ICRS, TO_ICRS, HeldMany
+from coordinates_dated_paths import Held
 from coordinates_dated_times import checked_times, step
 from coordinates_frames import ALTAZ_FRAME, GCRS_FRAME, ITRS_FRAME
 from erfa import PV, Vec3, apco, apcs, bpn2xy, epv00, era00, ErfaError, fairhead, pnm06a, s06
@@ -285,7 +286,9 @@ def _moved_interpolated(
     out_lon = Array.zeros(n)
     out_lat = Array.zeros(n)
     out_distance = Array.zeros(n)
-    out_vector = Array.zeros((n, 3))
+    out_x = Array.zeros(n)
+    out_y = Array.zeros(n)
+    out_z = Array.zeros(n)
     failed = Array.zeros(n).astype(i64)
     for i in prange(n):
         try:
@@ -293,8 +296,9 @@ def _moved_interpolated(
             out_lon[i] = moved.lon
             out_lat[i] = moved.lat
             out_distance[i] = moved.distance
-            for axis in range(3):
-                out_vector[i, axis] = moved.vector[axis]
+            out_x[i] = moved.x
+            out_y[i] = moved.y
+            out_z[i] = moved.z
         except ValueError:
             failed[i] = 1
         except IERSRangeError:
@@ -308,7 +312,9 @@ def _moved_interpolated(
         first = step(h, 0, kind, row_frame(frame, jd1[0], jd2[0], support, table, shared))
         is_vector = first.is_vector
         unit_code = first.unit_code
-    return HeldMany(out_lon, out_lat, unit_code, out_distance, h.in_au, is_vector, out_vector)
+    return Held(
+        out_lon, out_lat, unit_code, out_distance, h.in_au, is_vector, out_x, out_y, out_z,
+    )
 
 
 def from_icrs_interpolated(

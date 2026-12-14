@@ -21,7 +21,7 @@ def same(a: f64, b: f64) -> bool:
     return a == b or (isnan(a) and isnan(b))
 
 
-def differs(many: HeldMany, one: list[Held]) -> int:
+def differs(many: HeldMany, one: list[Held[f64]]) -> int:
     """How many positions of `many` differ in any bit from the scalar results `one`."""
     wrong = 0
     for i in range(len(one)):
@@ -31,9 +31,8 @@ def differs(many: HeldMany, one: list[Held]) -> int:
                 and h.is_vector == e.is_vector and h.unit_code == e.unit_code):
             wrong += 1
         elif e.is_vector:
-            for axis in range(3):
-                if not same(h.vector[axis], e.vector[axis]):
-                    wrong += 1
+            if not (same(h.x, e.x) and same(h.y, e.y) and same(h.z, e.z)):
+                wrong += 1
     return wrong
 
 
@@ -59,18 +58,18 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     wrong = 0
     for target in frames:
         many = from_icrs_many(start, target)
-        one: list[Held] = []
+        one: list[Held[f64]] = []
         for i in range(n):
             one.append(from_icrs(held_at(start, i), target))
         wrong += differs(many, one)
         back = to_icrs_many(many, target)
-        back_one: list[Held] = []
+        back_one: list[Held[f64]] = []
         for i in range(n):
             back_one.append(to_icrs(one[i], target))
         wrong += differs(back, back_one)
         for other in frames:
             moved = between_many(many, target, other)
-            moved_one: list[Held] = []
+            moved_one: list[Held[f64]] = []
             for i in range(n):
                 moved_one.append(between(one[i], target, other))
             wrong += differs(moved, moved_one)

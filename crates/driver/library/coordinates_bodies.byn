@@ -29,7 +29,7 @@ from astrobaryon_frames import wrap_longitude
 from astrobaryon_frames_bodies import body_seen, observer_posvel, planet_number
 from astrobaryon_frames_dated import Instant, Site, site_at
 from coordinates_dated import DatedFrame, gcrs_frame, instant_of, seen_from
-from coordinates_dated_paths import OBSGEO, OBSTIME, Attributes, Held
+from coordinates_dated_paths import OBSGEO, OBSTIME, Attributes, Held, held
 from coordinates_earth import EarthLocation
 from coordinates_frames import GCRS_FRAME
 from coordinates_sky import SkyCoord
@@ -57,7 +57,7 @@ def _gcrs_coordinate(
     the attributes `given` set and the observer `observer`."""
     out = SkyCoord(ra=0.0 * u.deg, dec=0.0 * u.deg)
     out.frame_code = GCRS_FRAME
-    out.position = Held(lon, lat, 2, distance_au, True, False, Vec3.zeros())
+    out.position = held(lon, lat, 2, distance_au, True, False, Vec3.zeros())
     out.obstime = frame.obstime
     out.attributes = Attributes(frame, None, given, observer)
     return out

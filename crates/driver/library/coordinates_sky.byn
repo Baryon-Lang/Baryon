@@ -46,7 +46,7 @@ class SkyCoord(Struct, Copy):
     frame_code: int  # the frame, numbered as `coordinates_frames` numbers them
     equinox1: f64  # the coordinate's equinox, a two-part TT Julian date, J2000 unless given;
     equinox2: f64  # it sets FK5's and the ecliptic's, and stays through other frames
-    position: Held  # the angles, in degrees as made and radians as transformed, the distance
+    position: Held[f64]  # the angles, in degrees as made and radians as transformed, the distance
     pm_lon_coslat: f64  # mas/yr, NaN for none
     pm_lat: f64  # mas/yr, NaN for none
     radial_velocity_km_s: f64  # km/s, NaN for none
@@ -251,7 +251,7 @@ class SkyCoord(Struct, Copy):
         assert self.frame_code == ALTAZ_FRAME, no_attribute("secz")
         return 1.0 / sin(angle_to(self._lat_degrees(), "deg", "rad"))
 
-    def _component(self, index: int) -> Held:
+    def _component(self, index: int) -> Held[f64]:
         """The held position, after checking that the coordinate is in ITRS."""
         assert self.frame_code == ITRS_FRAME, no_attribute("xyz"[index])
         return self.position
@@ -344,7 +344,7 @@ class SkyCoord(Struct, Copy):
         out.moved = has_motion or not isnan(self.radial_velocity_km_s) or self.moved
         return out
 
-    def _holding(self, h: Held, frame: DatedFrame | None, code: int) -> SkyCoord:
+    def _holding(self, h: Held[f64], frame: DatedFrame | None, code: int) -> SkyCoord:
         """This coordinate moved to the position `h` in the frame numbered `code`, dated by
         `frame` or not dated; a transform drops the velocity, as AstroPy's would change it."""
         out = self
