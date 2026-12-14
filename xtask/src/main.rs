@@ -18,6 +18,7 @@ mod examples;
 mod learn_site;
 mod links;
 mod roadmap;
+mod shards;
 
 use std::error::Error;
 use std::fs;
@@ -32,6 +33,8 @@ Usage: cargo xtask <command>
 Commands:
   ci                   Run every check CI runs: conflicts, format, roadmap, architecture, links,
                        examples, dependencies, lint, test, docs
+  ci --shard K/N       Run part K of N: part 1 runs every check with its share of the tests,
+                       the others only their share; CI runs the parts on N machines at once
   check-architecture   Verify crate dependencies follow docs/architecture.md
   check-conflicts      Verify no file holds a leftover merge-conflict marker
   check-dependencies   Verify external crates pass the license, advisory, ban and source rules
@@ -56,7 +59,7 @@ type Outcome = Result<(), Box<dyn Error>>;
 /// Runs the command named by the first argument and exits non-zero if it fails.
 fn main() -> ExitCode {
     let outcome = match std::env::args().nth(1).as_deref() {
-        Some("ci") => ci::run(),
+        Some("ci") => ci::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("check-architecture") => architecture::check(),
         Some("check-conflicts") => conflicts::check(),
         Some("check-dependencies") => dependencies::check(),

@@ -31,19 +31,31 @@ env:
 
 jobs:
   check:
-    name: cargo xtask ci (${{ matrix.os }})
+    name: >-
+      cargo xtask ci (${{ matrix.os }}${{
+        matrix.shard && format(', part {0}', matrix.shard) || '' }})
     # Any other label changes nothing, so it runs nothing.
     if: github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'
+    # A run of the slowest part takes about 30 minutes, and twice that on a slow runner. A hung
+    # runner fails here instead of holding the pull request for GitHub's six-hour limit.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
+      # Linux runs the tests in four parts on four runners at once (`cargo xtask ci --shard K/N`,
+      # xtask/src/shards.rs): on one four-core runner they took 70 minutes, and up to two hours
+      # on a slow one. macOS runs `cargo xtask ci` whole, as a laptop does, because a macOS
+      # minute costs ten Linux minutes and each part pays for its own build.
       matrix:
-        os: >-
+        include: >-
           ${{ fromJSON(
             (github.event_name == 'push'
              || github.event.action != 'opened'
                 && contains(github.event.pull_request.labels.*.name, 'ready-to-merge'))
-            && '["macos-15", "ubuntu-24.04"]'
-            || '["ubuntu-24.04"]'
+            && '[{"os": "macos-15", "shard": ""},
+                 {"os": "ubuntu-24.04", "shard": "1/4"}, {"os": "ubuntu-24.04", "shard": "2/4"},
+                 {"os": "ubuntu-24.04", "shard": "3/4"}, {"os": "ubuntu-24.04", "shard": "4/4"}]'
+            || '[{"os": "ubuntu-24.04", "shard": "1/4"}, {"os": "ubuntu-24.04", "shard": "2/4"},
+                 {"os": "ubuntu-24.04", "shard": "3/4"}, {"os": "ubuntu-24.04", "shard": "4/4"}]'
           ) }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -92,6 +104,6 @@ jobs:
         run: >-
           sudo apt-get update &&
           sudo apt-get install --yes --no-install-recommends valgrind libopenblas-dev
-      - name: Run every check
+      - name: Run every check, or this part's share
         if: steps.scope.outputs.markdown_only != 'true'
-        run: cargo xtask ci
+        run: cargo xtask ci ${{ matrix.shard && format('--shard {0}', matrix.shard) || '' }}
