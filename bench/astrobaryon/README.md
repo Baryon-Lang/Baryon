@@ -58,26 +58,26 @@ million-row CSV catalog, about 300 MB, in a temporary directory.
 ## Results
 
 Linux x86-64, a shared cloud machine with 4 cores (Intel Xeon, 2.3 GHz) and 15 GB of memory,
-2026-12-13: AstroPy 8.0.2, NumPy 2.5.5, pyerfa 2.0.1.5, Python 3.13.18, `baryon build --release`.
+2026-12-14: AstroPy 8.0.2, NumPy 2.5.5, pyerfa 2.0.1.5, Python 3.13.18, `baryon build --release`.
 Seconds, fastest of 3; a ratio above 1 means Baryon is slower. Your numbers will differ.
 
 ```text
 case                     n     Baryon    AstroPy   ratio  checksum
-angle_parse         100000     0.1641     2.9804    0.06  agree
-angle_format        100000     0.1907     0.6897    0.28  agree
-earth              1000000     0.0931     0.1377    0.68  agree
-fits_read         10000000     0.1508     0.1024    1.47  agree
-catalog_lookup     1000000     1.3199     1.1805    1.12  agree
-icrs_galactic      1000000     0.1312     0.1726    0.76  agree
-icrs_altaz         1000000     0.2118     0.5520    0.38  agree
-utc_tdb            1000000    10.0194     8.5349    1.17  agree
-erfa_era00         1000000     0.0161     0.0171    0.94  agree
-erfa_nut00a          10000     1.8369     0.4194    4.38  agree
-erfa_dtdb           100000     4.8931     0.6059    8.08  agree
-erfa_epv00           10000     1.9894     0.3093    6.43  agree
+angle_parse         100000     0.1648     2.9104    0.06  agree
+angle_format        100000     0.1904     0.7053    0.27  agree
+earth              1000000     0.0925     0.1259    0.73  agree
+fits_read         10000000     0.1484     0.0950    1.56  agree
+catalog_lookup     1000000     1.2504     1.0348    1.21  agree
+icrs_galactic      1000000     0.1312     0.1545    0.85  agree
+icrs_altaz         1000000     0.2038     0.5481    0.37  agree
+utc_tdb            1000000    10.0445     8.5113    1.18  agree
+erfa_era00         1000000     0.0160     0.0162    0.99  agree
+erfa_nut00a          10000     0.6029     0.4102    1.47  agree
+erfa_dtdb           100000     0.7301     0.5811    1.26  agree
+erfa_epv00           10000     0.3357     0.3079    1.09  agree
 
-start-up: Baryon program 0.0013 s, python3 -c pass 0.0103 s,
-  Python with the AstroPy imports 0.3405 s
+start-up: Baryon program 0.0012 s, python3 -c pass 0.0104 s,
+  Python with the AstroPy imports 0.3605 s
 ```
 
 The machine is shared, so a case moves by 10 to 20% from run to run.
@@ -85,36 +85,37 @@ The machine is shared, so a case moves by 10 to 20% from run to run.
 What they say:
 
 - **Text is where Baryon is ahead**: AstroPy parses angle text with a general grammar in
-  Python, one string at a time, so reading text is 18 times faster in Baryon and writing it 3.6
+  Python, one string at a time, so reading text is 18 times faster in Baryon and writing it 3.7
   times faster.
-- **The sky transforms are faster on one core**: ICRS to Galactic 1.3 times, ICRS to `AltAz` 2.6
+- **The sky transforms are faster on one core**: ICRS to Galactic 1.2 times, ICRS to `AltAz` 2.7
   times. The engine runs each direction's whole path before the next, with the rotation
   matrices and the observer's `Astrom` made once, where AstroPy builds intermediate arrays at
   each step and its frame machinery around them.
-- **UTC to TDB is 1.17 times slower**. Nearly all of it is `dtdb`'s 787-term series, one call
-  per date, which is the slow ERFA routine below; the engine reads its table once for all the
-  dates. On this machine's 4 cores, with no `taskset`, it takes 2.83 s, 3.0 times faster than
+- **UTC to TDB is 1.18 times slower**. Nearly all of it is `dtdb`'s 787-term series, one call
+  per date; the engine reads its table once for all the dates, so the series itself is what
+  costs. On this machine's 4 cores, with no `taskset`, it takes 2.83 s, 3.0 times faster than
   AstroPy on one; ICRS to `AltAz` takes 0.062 s and ICRS to Galactic 0.041 s.
-- **ERFA's big routines are 4 to 8 times slower than `pyerfa`**, and a small one, `era00`, is
-  level. `nut00a`, `epv00` and `dtdb` hold large tables of coefficients, which the library
-  stores as text and decodes, because the compiler does not yet keep a large constant table as
-  constant data; row 2.10 stores them as literals again once it does, and this table is how
-  that will be measured.
-- **`earth` is 1.5 times faster**, through the array functions, which settle the ellipsoid and
+- **ERFA's big routines are 1.1 to 1.5 times slower than `pyerfa`**, down from 4 to 8, and a
+  small one, `era00`, is level. `nut00a`, `epv00` and `dtdb` hold large tables of coefficients,
+  which the library stored as text and decoded on every call; they are now list displays of
+  ERFA's C literals, which the compiler keeps as constant data, so a call copies its table and
+  decodes nothing (roadmap 3.31.4). The copy is what is left: `nut00a` copies 17 000 numbers
+  for 1365 terms.
+- **`earth` is 1.4 times faster**, through the array functions, which settle the ellipsoid and
   the units once for all the places. `EarthLocation.from_geodetic` takes one place; arrays of
   places go through `earth_geocentric_many` and `earth_geodetic_many`.
-- **`fits_read` is 1.5 times slower**, down from 11. `fits.getdata` maps the file into memory
+- **`fits_read` is 1.6 times slower**, down from 11. `fits.getdata` maps the file into memory
   and reads nothing; the case then copies the three columns into native arrays, which is where
   AstroPy reads. Baryon reads the table's rows once, in chunks that stay in the processor's
   cache, and the strided `Array.frombuffer` (roadmap 1.14.26) copies a float column out of a
   chunk with its bytes swapped in one pass. What is left is one more copy per value than NumPy
   makes.
-- **`catalog_lookup` is about level**, 1.1 times slower, down from 2.7. The CSV reader was 9% of
+- **`catalog_lookup` is about level**, 1.2 times slower, down from 2.7. The CSV reader was 9% of
   the time; the rest was the lookup's own code, which built each name's key a character at a
   time and copied the columns it had read. This benchmark also found a lookup that rebuilt a
   whole column for each name, 20 times slower at 10,000 rows; it is fixed.
 - **Start-up**: a Baryon program starts in about 1 ms. Python with the AstroPy imports takes
-  0.34 s before its first line of work, which the in-process times above leave out.
+  0.36 s before its first line of work, which the in-process times above leave out.
 
 ## Waiting cases
 

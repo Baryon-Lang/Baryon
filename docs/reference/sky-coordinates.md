@@ -386,17 +386,17 @@ differ from AstroPy's in the last bits: in the example above, AstroPy gives `gal
 
 ## Cost
 
-Making a frame costs, measured on a 2.3 GHz Xeon in a release build, about 1.8 ms for `GCRS`,
-2.6 ms for `AltAz` given a table and 4.8 ms for `CIRS` or `ITRS` given a table: the time in TT,
-UT1 and TDB, the Earth's position and velocity, and ERFA's `apcs` or `apco`. Most of that is the
-ERFA port reading its series' coefficients each time it is called; AstroPy 8.0.2 makes the frame
-and moves one position into it in 0.6 to 1.3 ms on the same machine. Reading the default table
-instead of passing one adds about 150 ms, so a frame made in a loop should be given the table. A
-transform into a frame already made is about 1.5 to 2 µs.
+Measured on a 2.3 GHz Xeon with `baryon build --release`, making a frame given a table costs
+about 0.04 ms for `GCRS`, 0.08 ms for `AltAz` and 0.14 ms for `CIRS` or `ITRS`: the time in TT,
+UT1 and TDB, the Earth's position and velocity, and ERFA's `apcs` or `apco`. AstroPy 8.0.2
+makes the frame and moves one position into it in 0.7 ms for GCRS, 1.1 ms for CIRS, 1.3 ms for
+`AltAz` and 1.7 ms for ITRS on the same machine. Reading the default table instead of passing
+one adds about 130 ms, so a frame made in a loop should be given the table. A transform into a
+frame already made is about 0.3 to 0.4 µs.
 
-`get_body` costs about 13 ms on the same machine, against AstroPy's 3 to 4 ms, and `get_sun`
-3.5 ms, against 0.4 ms: the light travel time iteration calls ERFA's `epv00` several times, and
-`get_sun` makes its GCRS frame, so both pay the ERFA port's cost of reading its series again.
+`get_body` costs about 0.3 ms, against AstroPy's 3 to 4 ms, and `get_sun` 0.07 ms, against
+0.4 ms: most of either is ERFA's `epv00`, which the light travel time iteration calls several
+times.
 
 A transform between the fixed frames is one to three 3×3 rotations, AstroPy's steps, and one
 conversion each way between angles and a vector; FK5 at an equinox other than J2000, and the

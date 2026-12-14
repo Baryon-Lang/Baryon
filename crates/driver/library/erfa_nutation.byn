@@ -4,7 +4,8 @@ Mathews, Herring and Buffett (2002), and `nut06a`, the same with the IAU 2006 co
 The series has 678 luni-solar and 687 planetary terms, held in `erfa_lunisolar` and
 `erfa_planetary`. Each term is a sine and cosine of a whole-number combination of the
 fundamental arguments; the sums run from the last term to the first, smallest first, in ERFA's
-order. Cost: 1365 sine-cosine pairs and reading the tables' 19 000 numbers from text.
+order. Cost: 1365 sine-cosine pairs and a copy of the tables' 17 000 numbers from constant
+data.
 Accurate to about 0.1 milliarcsecond for 1995 to 2050 against VLBI observations.
 
 The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
