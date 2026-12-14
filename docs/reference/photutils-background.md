@@ -1,0 +1,329 @@
+# Photutils' background estimation
+
+`photutils.background` maps the sky under the sources of an image, so that it can be subtracted
+before stars and galaxies are found and measured. It is Photutils-Baryon's port of the
+`Background2D` and `LocalBackground` classes of Photutils 3.1.1's module of the same name, with
+their background and RMS estimators (roadmap 4.7.3). Every name and argument is Photutils', and
+every number it gives is Photutils', to the last bit on Linux, unless boxes tie for a place among
+the neighbours that fill an empty box (see [Validation](#validation)).
+
+```python
+from photutils.background import Background2D
+from photutils.datasets import make_100gaussians_image
+
+
+def main() -> Raises[None, ValueError]:
+    image = make_100gaussians_image()
+    bkg = Background2D(image, (50, 50))
+    print(f"{bkg.background_median:.4f} {bkg.background_rms_median:.4f}")
+    stars = image - bkg.background
+```
+
+[`sky_map.byn`](../examples/sky_map.byn) maps the sky under a small star field and counts the
+pixels 5 sigma above it, and is run in CI.
+
+## How a background is made
+
+`Background2D(data, box_size)` takes five steps, Photutils' steps in Photutils' order:
+
+1. **Boxes.** The image is cut into boxes of `box_size` pixels, `(rows, columns)` or one number
+   for square boxes, starting at the top left. Boxes that would run past the bottom or right
+   edge are cut short. NaN and infinite pixels and pixels under `mask` or `coverage_mask` are
+   left out. A box with fewer good pixels than `(1 - exclude_percentile / 100)` of a full box
+   is left out whole: the threshold counts a full box even for a box cut short at the edge, as
+   Photutils does.
+2. **Statistics.** Each box's good pixels are sigma clipped by `sigma_clip`, and
+   `bkg_estimator` and `bkg_rms_estimator` give its background and its noise. These make the
+   background mesh and the RMS mesh, one value per box.
+3. **Filling.** A box left out takes the inverse-distance weighted mean of the 10 nearest boxes
+   that were not, found with [`KDTree`](spatial.md). Boxes on a mesh often lie at exactly equal
+   distances; Baryon takes equally near boxes in the order of their index, where Photutils
+   takes them in the order SciPy's tree happens to leave them (the chief designer,
+   2026-12-14). When two boxes tie for the 10th place, the two can fill a box differently.
+4. **Filtering.** The meshes are median filtered over `filter_size` boxes, with NaN outside the
+   mesh, as [`generic_filter`](ndimage.md) with `nanmedian` does. With `filter_threshold`, only
+   the boxes whose background is above it are filtered. `filter_size=(1, 1)` skips the step.
+5. **Resampling.** The meshes are resampled to every pixel by a cubic spline,
+   [`zoom`](ndimage.md) with `order=3`, `mode="reflect"` and `grid_mode=True`, then cut to the
+   image and kept within the range of the mesh. Pixels under `coverage_mask` take
+   `fill_value`.
+
+The maps are computed once, when the object is made. A mesh whose boxes all hold one value
+gives a map of that value.
+
+## `Background2D`
+
+| Form | Gives |
+| --- | --- |
+| `Background2D(data, box_size, mask=None, coverage_mask=None, fill_value=0.0, exclude_percentile=10.0, filter_size=(3, 3), filter_threshold=None, sigma_clip=SigmaClip(3.0, maxiters=10), bkg_estimator=SExtractorBackground(), bkg_rms_estimator=StdBackgroundRMS())` | The background of `data`, an `Array[f64, 2]`; `box_size` is `(rows, columns)` or one `int`; `mask` and `coverage_mask` are `Array[bool, 2]` of the image's shape, true where a pixel is to be left out |
+| `Background2D(data, box_size, sigma_clip, ...)` | The same with the clipper `sigma_clip`, a [`SigmaClip`](astrobaryon-stats.md), or `None` for no clipping |
+| `bkg.background` | The background at every pixel, an `Array[f64, 2]` of the image's shape |
+| `bkg.background_rms` | The noise of the background at every pixel |
+| `bkg.background_median`, `bkg.background_rms_median` | The medians of the filtered meshes |
+| `bkg.background_mesh`, `bkg.background_rms_mesh` | The filled and filtered meshes, one value per box |
+| `bkg.n_pixels_mesh` | The good pixels of each box, an `Array[int, 2]` |
+| `bkg.n_pixels_map` | Each pixel's box's count, at every pixel |
+| `bkg.box_size` | The box size, `(rows, columns)` |
+
+The arrays are copies: changing one changes nothing in `bkg`.
+
+It raises `ValueError` with Photutils' messages when the image has no finite pixel, a mask has
+another shape, a box size or filter size is below 1, a filter size is even, `exclude_percentile`
+is outside 0 to 100, every pixel is masked, or every box has too few good pixels.
+
+## `LocalBackground`
+
+The sky level about one source: the background of the pixels in a ring around it, to subtract
+from what an aperture measured.
+
+```python
+from photutils.aperture import CircularAperture, aperture_photometry
+from photutils.background import LocalBackground
+from photutils.datasets import make_4gaussians_image
+
+
+def main() -> Raises[None, ValueError]:
+    image = make_4gaussians_image(noise=False)
+    for i in range(100):
+        for j in range(200):
+            image[i, j] += 0.01 * float(j)
+    sky = LocalBackground(25.0, 35.0)(image, 150.0, 25.0)
+    circle = CircularAperture((150.0, 25.0), 20.0)
+    table = aperture_photometry(image, circle)
+    total = table.aperture_sum[0]
+    print(f"sky {sky:.4f} per pixel, flux {total - sky * circle.area:.3f}")
+```
+
+It prints `sky 6.5000 per pixel, flux 8482.300`, as Photutils does: the sky rises across the
+image, and the ring's median finds its level at the source.
+
+| Form | Gives |
+| --- | --- |
+| `LocalBackground(inner_radius, outer_radius)` | Rings from `inner_radius` to `outer_radius` pixels, measured by `MedianBackground()`, the sigma-clipped median |
+| `LocalBackground(inner_radius, outer_radius, bkg_estimator)` | Rings measured by any background or RMS estimator, clipped by the estimator's own clipper |
+| `local(data, x, y, mask=None)` | The background in the ring about `(x, y)`, a number |
+| `local(data, xs, ys, mask=None)` | The background about each `(xs[i], ys[i])`, an `Array[f64, 1]` |
+| `local.to_aperture(x, y)`, `local.to_aperture(xs, ys)` | The rings as a [`CircularAnnulus`](photutils-aperture.md#circularannulus) |
+| `local.inner_radius`, `local.outer_radius` | The radii |
+
+A ring takes the pixels whose centres it covers, leaving out masked and non-finite ones. A ring
+with no such pixel, as one off the image, gives NaN. It raises `ValueError` with Photutils'
+messages for a radius not above zero, an outer radius not above the inner one, `xs` and `ys` of
+different lengths, and a mask of another shape.
+
+## Estimators
+
+An estimator is a setting: it says how `Background2D` turns a box's clipped pixels into one
+value. Each is made with Photutils' default clipper, 3 sigma and 10 passes, or with a clipper
+given first, `None` for no clipping. `Background2D` clips with its own `sigma_clip` only and
+ignores the estimator's, as Photutils does; `LocalBackground` and the estimator called on its
+own clip with the estimator's own.
+
+| Background estimator | A box's background |
+| --- | --- |
+| `MeanBackground()` | The mean |
+| `MedianBackground()` | The median |
+| `ModeEstimatorBackground(median_factor=3.0, mean_factor=2.0)` | `median_factor * median - mean_factor * mean`, Pearson's estimate of the mode |
+| `MMMBackground()` | DAOPHOT's `3 * median - 2 * mean` |
+| `SExtractorBackground()` | SExtractor's rule: the mean when the standard deviation is 0; the median when the mean and median differ by 0.3 standard deviations or more; `2.5 * median - 1.5 * mean` otherwise |
+| `BiweightLocationBackground(c=6.0, M=None)` | The biweight location about `M`, or about the median for `None` |
+
+| RMS estimator | A box's noise |
+| --- | --- |
+| `StdBackgroundRMS()` | The standard deviation |
+| `MADStdBackgroundRMS()` | The median absolute deviation times 1.4826..., the standard deviation of a normal distribution with that deviation |
+| `BiweightScaleBackgroundRMS(c=9.0, M=None)` | The biweight midvariance's square root about `M`, or about the median for `None` |
+
+`BackgroundEstimator` and `RMSEstimator` are the unions of the two kinds, the types of
+`bkg_estimator` and `bkg_rms_estimator`.
+
+An estimator can also be called on a line or an image of its own, as Photutils'
+`calc_background` and `calc_background_rms` with no axis: it clips the values with its own
+clipper, then measures what is left, NaN ignored.
+
+```python
+from astrobaryon.stats import SigmaClip
+from photutils.background import MADStdBackgroundRMS, MedianBackground
+
+
+def main() -> Raises[None, ValueError]:
+    counts = Array([10.0, 11.0, 9.5, 10.5, 10.2, 250.0, 9.8, 10.1])
+    print(f"{MedianBackground()(counts):.4f}")
+    print(f"{MADStdBackgroundRMS(SigmaClip(sigma=3.0)).calc_background_rms(counts):.4f}")
+```
+
+It prints `10.1000` and `0.4448`, as Photutils does: the clipper drops the 250 before the
+median and the spread are taken.
+
+| Form | Gives |
+| --- | --- |
+| `estimator.calc_background(data)`, `estimator(data)` | A background estimator's estimate of every value of `data`, an `Array[f64, 1]` or `Array[f64, 2]`: NaN when no value is left |
+| `estimator.calc_background_rms(data)`, `estimator(data)` | An RMS estimator's estimate of the same |
+
+The mean and standard deviation sum the values in NumPy's pairwise order, and the median takes
+NumPy's, so the estimates are Photutils' to the last bit.
+
+## Cost
+
+Each box's pixels are copied and sorted once, so making the meshes costs about `N log b` for an
+image of `N` pixels in boxes of `b`, and one copy of a box at a time. Filling, filtering and
+resampling work on the mesh, `N / b` values, and the resampling on its spline's coefficients.
+The finished object holds three full-size maps, the background, the noise and the counts, so it
+takes about three times the image's memory. Photutils makes its maps when they are first asked
+for; Baryon makes them at once.
+
+## For Photutils users
+
+| Photutils | Photutils-Baryon | Differences |
+| --- | --- | --- |
+| `from photutils.background import Background2D, MedianBackground` | The same | None |
+| `Background2D(data, (50, 50), filter_size=(3, 3), bkg_estimator=MedianBackground())` | The same | None: the same meshes and maps, to the bit |
+| `Background2D(data, 50)` | The same | None |
+| `filter_size=3` | `filter_size=(3, 3)` | A pair only |
+| `sigma_clip=SigmaClip(sigma=3.0)` | `sigma_clip=SigmaClip(3.0)` | None |
+| `SigmaClip(cenfunc="biweight", stdfunc="biweight")` as the clipper | Not taken | Baryon's `SigmaClip` takes `"median"` and `"mean"`, `"std"` and `"mad_std"` so far |
+| `SigmaClip(grow=...)` as the clipper | Not taken | Baryon's `SigmaClip` has no `grow` yet |
+| `MedianBackground()(data)`, `calc_background(data)` | The same | None, with no axis |
+| `calc_background(data, axis=1)` | Not yet built | One estimate of the whole of `data` only |
+| `calc_background(data, masked=True)`, a `MaskedArray` | Not provided | Baryon has no masked arrays; put NaN where a value is to be left out |
+| `BackgroundBase`, `BackgroundRMSBase`, subclassing them | `BackgroundEstimator`, `RMSEstimator` | Unions of the given estimators; your own estimator is not taken yet |
+| `interpolator=BkgZoomInterpolator()`, `BkgIDWInterpolator` | Not provided | Deprecated in Photutils 3.0; the spline is the only resampling |
+| `n_threads=` | Not provided | One thread |
+| A filled box whose 10th and 11th nearest boxes lie at the same distance | The box of lower index is taken | Photutils takes the one SciPy's tree leaves first, so such a fill, and the map around it, can differ by a few percent; without such a tie the maps are Photutils' to the bit |
+| `bkg.background_mesh_masked`, `plot_meshes` | Not yet built | |
+| Warnings when boxes are left out or the data hold NaN | None | Baryon has no warnings yet |
+| `Background2D` maps computed when first used | Computed at once | Same values; the cost is paid when the object is made |
+| `LocalBackground(5, 10, bkg_estimator=MeanBackground())` | `LocalBackground(5.0, 10.0, MeanBackground())` | `bkg_estimator` may be given by position, which Photutils 3 warns against; no `n_threads`; any other callable as the estimator is not taken |
+| `local_bkg(data, [30, 50], [40, 60])` | `local(data, xs, ys)` with arrays | A list is not taken yet |
+
+[Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
+what Baryon has for it.
+
+## Side by side with Photutils
+
+```python
+# Photutils
+from math import exp
+
+import numpy as np
+from photutils.background import Background2D, MedianBackground
+
+image = np.zeros((60, 80))
+stars = [(12.0, 15.0, 800.0), (40.0, 22.0, 300.0), (65.0, 48.0, 1200.0), (30.0, 50.0, 150.0),
+         (70.0, 8.0, 500.0), (73.0, 42.0, 400.0)]
+for i in range(60):
+    for j in range(80):
+        sky = 100.0 + 0.4 * float(j) + 0.2 * float(i)
+        image[i, j] = sky + 0.5 * float((37 * i + 61 * j) % 23 - 11)
+        for x, y, flux in stars:
+            r2 = (float(j) - x) ** 2 + (float(i) - y) ** 2
+            image[i, j] += flux * exp(-r2 / (2.0 * 1.5 * 1.5))
+bkg = Background2D(
+    image, (10, 10), filter_size=(3, 3), exclude_percentile=50.0,
+    bkg_estimator=MedianBackground(),
+)
+print(f"mesh: {bkg.background_mesh.shape[0]} by {bkg.background_mesh.shape[1]} boxes")
+print(f"median background {bkg.background_median:.4f}, rms {bkg.background_rms_median:.4f}")
+background, rms = bkg.background, bkg.background_rms
+for i, j in [(0, 0), (30, 40), (59, 79)]:
+    true_sky = 100.0 + 0.4 * float(j) + 0.2 * float(i)
+    print(f"pixel ({i}, {j}): background {background[i, j]:.4f}, sky {true_sky:.4f}")
+bright = int(np.count_nonzero(image - background > 5.0 * rms))
+print(f"{bright} pixels 5 sigma above the background")
+```
+
+```python
+# Photutils-Baryon
+from math import exp
+from photutils.background import Background2D, MedianBackground
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((60, 80))
+    stars = [
+        (12.0, 15.0, 800.0), (40.0, 22.0, 300.0), (65.0, 48.0, 1200.0), (30.0, 50.0, 150.0),
+        (70.0, 8.0, 500.0), (73.0, 42.0, 400.0),
+    ]
+    for i in range(60):
+        for j in range(80):
+            sky = 100.0 + 0.4 * float(j) + 0.2 * float(i)
+            image[i, j] = sky + 0.5 * float((37 * i + 61 * j) % 23 - 11)
+            for x, y, flux in stars:
+                r2 = (float(j) - x) ** 2 + (float(i) - y) ** 2
+                image[i, j] += flux * exp(-r2 / (2.0 * 1.5 * 1.5))
+    bkg = Background2D(
+        image, (10, 10), filter_size=(3, 3), exclude_percentile=50.0,
+        bkg_estimator=MedianBackground(),
+    )
+    print(f"mesh: {bkg.background_mesh.shape[0]} by {bkg.background_mesh.shape[1]} boxes")
+    print(f"median background {bkg.background_median:.4f}, rms {bkg.background_rms_median:.4f}")
+    background = bkg.background
+    rms = bkg.background_rms
+    for i, j in [(0, 0), (30, 40), (59, 79)]:
+        true_sky = 100.0 + 0.4 * float(j) + 0.2 * float(i)
+        print(f"pixel ({i}, {j}): background {background[i, j]:.4f}, sky {true_sky:.4f}")
+    bright = 0
+    for i in range(60):
+        for j in range(80):
+            if image[i, j] - background[i, j] > 5.0 * rms[i, j]:
+                bright += 1
+    print(f"{bright} pixels 5 sigma above the background")
+```
+
+Both print:
+
+```text
+mesh: 6 by 8 boxes
+median background 121.9892, rms 3.6229
+pixel (0, 0): background 106.0250, sky 100.0000
+pixel (30, 40): background 122.5184, sky 122.0000
+pixel (59, 79): background 139.1320, sky 143.4000
+272 pixels 5 sigma above the background
+```
+
+## Validation
+
+`crates/driver/tests/build/background.rs` checks the port against Photutils 3.1.1 in values that
+`tests/fixtures/background/record.py` recorded, in 120 cases: random images of 1 to 90 pixels a
+side with gradients, stars, NaN and infinite pixels, masks and coverage masks; square and
+oblong boxes, some larger than the image; every background and RMS estimator, with and without
+clipping; Photutils' default clipper, none, and random clippers; filter sizes from 1 to 5, with
+and without a threshold; and 26 cases Photutils refuses, each with its message. Each case checks
+both meshes, the counts, both medians and both maps at 25 pixels.
+
+The header of each case says how its distances tie, and the test checks it accordingly:
+
+- **40 cases with no tied distances** at any filled box: every value agrees to the last bit on
+  Linux. Each box's statistics take the steps of Photutils' Cython batch statistics in its
+  order, and the filling, filtering and resampling are [SciPy's own algorithms](ndimage.md).
+- **34 cases where only boxes among a filled box's 10 nearest tie**: the same 10 are taken,
+  perhaps summed in another order, so values may stray by 1e-14 of themselves.
+- **20 cases where boxes tie for a filled box's 10th place**: another equally near box may be
+  taken, which the filter and the spline carry across the map. The counts must match exactly
+  and every other value must be NaN where Photutils' is and otherwise lie within the range of
+  Photutils' mesh, widened by a tenth of its span. The worst differences seen are 3.6% in the
+  background mesh and 14% in the RMS mesh.
+
+Elsewhere than Linux the C library's `pow` can round a last bit differently in the spline's
+filter, so the tests allow 1e-14 of the value. The fixtures were recorded with NumPy's AVX-512
+code turned off, so its `exp` and `pow` are glibc's.
+
+`LocalBackground` is checked in `local_background_matches_photutils` against 150 cases that
+`tests/fixtures/background/record_local.py` recorded: random images with NaN and infinite
+pixels and masks, rings of random radii about positions on, at the edge of and off the image,
+every estimator with Photutils' default clipper, none, or a random one, biweight estimators
+with other constants, which Photutils measures on its slower path, and Photutils' errors. Every
+value has Photutils' bits on every system: the ring's statistics need only sums, products and
+square roots.
+
+The estimators called on their own are checked in `estimators_on_their_own_match_photutils`
+against 200 cases that `tests/fixtures/background/record_calc.py` recorded: lines of up to 700
+values and images, with NaN and infinite values, every estimator with Photutils' default
+clipper, none or a random one. Every estimate has Photutils' bits on Linux; elsewhere the
+biweight scale, which raises its weights to the fourth power through the C library's `pow`,
+may stray by 1e-14 of itself.
+
+## Not built yet
+
+- The estimators along an axis, `calc_background(data, axis=...)`.
+- Estimators of your own, `background_mesh_masked` and `plot_meshes`.

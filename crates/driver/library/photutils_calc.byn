@@ -1,0 +1,94 @@
+"""The statistics Photutils 3.1.1's background estimators compute when called on their own
+(roadmap 4.7.3): `background/core.py`'s `_prepare_data` and NumPy's `nanmean`, `nanmedian` and
+`nanstd`, which `photutils/utils/_stats.py` calls when Bottleneck is not installed, step for
+step so that they round as NumPy does.
+
+NumPy's NaN-ignoring sums put a 0 where each NaN was and sum every element pairwise, as
+`numpy_sum` does, then divide by how many were not NaN.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isnan, nan, sqrt
+
+from astrobaryon.stats import SigmaClip
+from photutils_polygon import numpy_sum
+
+
+def prepared(data: Array[f64, 1], clip: SigmaClip | None) -> Raises[Array[f64, 1], ValueError]:
+    """`data` as `_prepare_data` hands it to a statistic: clipped along its one axis by `clip`,
+    each clipped or non-finite value NaN, or as it is without a clipper."""
+    match clip:
+        case None:
+            return data.copy()
+        case SigmaClip():
+            return clip(data, 0)
+
+
+def _zeroed(values: Array[f64, 1]) -> tuple[list[f64], int]:
+    """`values` with each NaN replaced by 0, and how many were not NaN, as `_replace_nan`."""
+    kept: list[f64] = []
+    count = 0
+    for value in values:
+        if isnan(value):
+            kept.append(0.0)
+        else:
+            kept.append(value)
+            count += 1
+    return (kept, count)
+
+
+def nanmean(values: Array[f64, 1]) -> f64:
+    """The mean of the values that are not NaN, as `numpy.nanmean`: NaN when all are."""
+    kept, count = _zeroed(values)
+    if count == 0:
+        return nan
+    return numpy_sum(kept) / float(count)
+
+
+def nanstd(values: Array[f64, 1]) -> f64:
+    """The standard deviation of the values that are not NaN, divided by their count, as
+    `numpy.nanstd`: NaN when all are."""
+    kept, count = _zeroed(values)
+    if count == 0:
+        return nan
+    mean = numpy_sum(kept) / float(count)
+    squares: list[f64] = []
+    for i in range(len(values)):
+        step = 0.0
+        if not isnan(values[i]):
+            step = kept[i] - mean
+        squares.append(step * step)
+    return sqrt(numpy_sum(squares) / float(count))
+
+
+def nanmedian(values: Array[f64, 1]) -> f64:
+    """The median of the values that are not NaN, as `numpy.nanmedian`; NaN when all are."""
+    count = 0
+    for value in values:
+        if not isnan(value):
+            count += 1
+    if count == 0:
+        return nan
+    kept: Array[f64, 1] = Array.zeros(count)
+    k = 0
+    for value in values:
+        if not isnan(value):
+            kept[k] = value
+            k += 1
+    kept = kept[kept.argsort()]
+    if count % 2 == 1:
+        return kept[count // 2]
+    return (kept[count // 2 - 1] + kept[count // 2]) / 2.0
+
+
+def sextractor(mean: f64, median: f64, std: f64) -> f64:
+    """SExtractor's background from a sample's mean, median and standard deviation, as
+    `SExtractorBackground` mixes them: the mean when the deviation is 0, the median when the
+    mean and median lie 0.3 deviations or more apart, else `2.5 * median - 1.5 * mean`."""
+    if std == 0.0:
+        return mean
+    if abs(mean - median) / std >= 0.3:
+        return median
+    return (2.5 * median) - (1.5 * mean)

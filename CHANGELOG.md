@@ -125,6 +125,22 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   order ([Nearest neighbours](docs/reference/spatial.md), roadmap 3.22.2).
 - Added: the worked example `docs/examples/find_stars.byn`, which finds, measures and pairs the
   stars in an image with `ndimage` and `spatial`.
+- Added: `photutils.background` of Photutils-Baryon: `Background2D`, the sky under an image's
+  sources mapped box by box, sigma clipped, filled, median filtered and resampled to every
+  pixel, with masks, coverage masks and every background and RMS estimator of Photutils,
+  matching Photutils 3.1.1 to the last bit except where boxes tie for a filling neighbour
+  ([Photutils' background estimation](docs/reference/photutils-background.md), roadmap 4.7.3).
+- Added: `LocalBackground` in `photutils.background`, the sky level in a ring about each
+  source by any of Photutils' estimators, matching Photutils 3.1.1 to the last bit
+  ([Photutils' background estimation](docs/reference/photutils-background.md#localbackground),
+  roadmap 4.7.3).
+- Added: the background estimators of `photutils.background` called on their own,
+  `calc_background` and `calc_background_rms` of a line or an image with no axis, matching
+  Photutils 3.1.1 to the last bit
+  ([Photutils' background estimation](docs/reference/photutils-background.md#estimators),
+  roadmap 4.7.3).
+- Added: the worked example `docs/examples/sky_map.byn`, which maps the sky under a star field
+  and counts the pixels 5 sigma above it.
 - Fixed: calling a struct whose `__call__` is defined more than once took the first
   definition whatever the arguments were; the arguments now pick it, as they do for
   `p.__call__(...)`.
