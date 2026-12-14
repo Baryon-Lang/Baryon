@@ -33,6 +33,9 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   reduces to a plain number, as AstroPy lets it: `5.0 * u.km / u.m + 3` is `5003.0`, the
   quantity made a plain number first ([Units of measure](docs/reference/units.md), roadmap
   3.35.1).
+- Added: AstroPy's dimensionless units in `astrobaryon.units`: `dimensionless_unscaled`, `one`,
+  `percent` and `pct`, so `2.0 * u.percent` prints `2.0 %` and `2.0 * u.percent + 1.0` is
+  `1.02` ([AstroPy's units](docs/reference/astrobaryon-units.md), roadmap 4.2.3.3).
 - Added: `deg` and `rad` on `Angle`, `Longitude` and `Latitude`, AstroPy's short names for
   `degree` and `radian` ([Angles](docs/reference/angles-and-locations.md#angles), roadmap
   4.2.4.1).

@@ -24,7 +24,7 @@ Every line prints what AstroPy 8.0.2 prints. The module may also be imported as
 
 ## What it holds
 
-- **4,290 names for 1,735 units**, everything `astropy.units` names except the units listed
+- **4,294 names for 1,737 units**, everything `astropy.units` names except the units listed
   under [Not in the table](#not-in-the-table).
 - **AstroPy's irreducible units**, from which every other unit is made: `m`, `kg`, `s`, `A`,
   `K`, `mol`, `cd`, `rad`, `bit`, `ct`, `ph`, `electron`, `pix`, `vox`, `chan`, `bin`, `beam`,
@@ -37,6 +37,11 @@ Every line prints what AstroPy 8.0.2 prints. The module may also be imported as
 - **Every prefixed form AstroPy makes**: `km`, `Mpc`, `Gyr`, `mJy`, `keV`, `GHz`, `mas`,
   `uas`, with both spellings of micro, `um` and `μm`, and AstroPy's long names, `kilometer`.
 - **Every alias**: `meter` is `m`, `parsec` is `pc`; an alias prints the unit's own name.
+- **The dimensionless units** `dimensionless_unscaled`, its alias `one`, `percent` and its
+  alias `pct`. `dimensionless_unscaled` is a unit divided by itself, which cancels to the plain
+  number and prints no unit, as in AstroPy; `percent` is `0.01` of it and prints `%`. A plain
+  number adds to, subtracts from and compares with either, converted to the plain number
+  first: `2.0 * u.percent + 1.0` is `1.02` ([Units of measure](units.md#dimensionless-units)).
 
 Each unit is defined by AstroPy's own decomposition into its irreducible units, so a
 conversion's factor is AstroPy's and its result has AstroPy's bits. A unit's name, the text a
@@ -59,8 +64,6 @@ program that uses it takes 0.22 s, the same as one that does not.
 
 These are left out because a compile-time unit cannot hold them yet:
 
-- the dimensionless units `dimensionless_unscaled`, `one`, `percent` and `pct`: a quantity
-  whose unit reduces to a plain number is roadmap 3.35.1, and these names follow it as 4.2.3.3;
 - the logarithmic units `mag` and its prefixed forms, `dex` as AstroPy's function unit, and
   `dB`: they are not scales of other units (roadmap 4.2.3.2).
 
@@ -76,6 +79,7 @@ These are left out because a compile-time unit cannot hold them yet:
 | `u.Unit("km / s")`, units parsed from text | Not yet: units are known when the program is compiled (roadmap 4.2.3) |
 | `q.si`, `q.cgs`, `q.decompose()` | Not yet (roadmap 3.35.1) |
 | `u.spectral()`, `u.parallax()` and other equivalencies | Not yet |
-| `u.mag`, `u.dex`, `u.percent` | Not yet ([Not in the table](#not-in-the-table)) |
+| `u.percent`, `u.one`, `u.dimensionless_unscaled` | The same |
+| `u.mag`, `u.dex` | Not yet ([Not in the table](#not-in-the-table)) |
 | `u.imperial.inch`, `u.cds.mmHg` | Not yet: AstroPy keeps these out of `astropy.units` too, in modules of their own |
 | `astropy.constants` | `astrobaryon.constants` ([AstroPy's constants](astrobaryon-constants.md)) |

@@ -11,10 +11,9 @@ writes it from AstroPy 8.0.2; change that script and run it again. The table is
 one file, exempt from the 500-line rule (the chief designer, 2026-12-13): the language has no
 `from m import *` to re-export a table split across files.
 
-Left out, since a compile-time unit cannot hold them yet: `dimensionless_unscaled`, `one`,
-`percent`, `pct`, `dB`, `decibel`, `mag`, `Qmag`, `Rmag`, `Ymag`, `Zmag`, `Emag`, `Pmag`,
-`Tmag`, `Gmag`, `Mmag`, `kmag`, `hmag`, `damag`, `dmag`, `cmag`, `mmag`, `umag`, `μmag`, `nmag`,
-`pmag`, `fmag`, `amag`, `zmag`, `ymag`, `rmag`, `qmag`.
+Left out, since a compile-time unit cannot hold them yet: `dB`, `decibel`, `mag`, `Qmag`,
+`Rmag`, `Ymag`, `Zmag`, `Emag`, `Pmag`, `Tmag`, `Gmag`, `Mmag`, `kmag`, `hmag`, `damag`, `dmag`,
+`cmag`, `mmag`, `umag`, `μmag`, `nmag`, `pmag`, `fmag`, `amag`, `zmag`, `ymag`, `rmag`, `qmag`.
 
 AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
 notice is in `THIRD-PARTY-NOTICES.md`.
@@ -46,6 +45,7 @@ A: Final = def_unit("A")
 dex: Final = def_unit("dex")
 
 # Every other unit AstroPy defines, by its decomposition into the units above.
+dimensionless_unscaled: Final = m / m
 AU: Final = def_unit("AU", 149597870700.0 * m)
 QAU: Final = def_unit("QAU", 1.4959787070000001e+41 * m)
 RAU: Final = def_unit("RAU", 1.495978707e+38 * m)
@@ -809,6 +809,7 @@ bol: Final = def_unit("bol", 2.5180210026334e-08 * kg / s ** 3)
 AB: Final = def_unit("AB", 3.6307805477010035e-23 * kg / s ** 2)
 ST: Final = def_unit("ST", 0.03630780547701003 * kg / m / s ** 3)
 nmgy: Final = def_unit("nmgy", 1e-09 * mgy)
+percent: Final = def_unit("%", 0.01 * dimensionless_unscaled)
 Qm: Final = def_unit("Qm", 1e+30 * m)
 Rm: Final = def_unit("Rm", 1e+27 * m)
 Ym: Final = def_unit("Ym", 1e+24 * m)
@@ -2486,6 +2487,7 @@ rontoOersted: Final = rOe
 rontooersted: Final = rOe
 quectoOersted: Final = qOe
 quectooersted: Final = qOe
+one: Final = dimensionless_unscaled
 quettabarn: Final = Qbarn
 ronnabarn: Final = Rbarn
 yottabarn: Final = Ybarn
@@ -2865,6 +2867,7 @@ ABflux: Final = AB
 STflux: Final = ST
 maggy: Final = mgy
 nanomaggy: Final = nmgy
+pct: Final = percent
 meter: Final = m
 quettameter: Final = Qm
 ronnameter: Final = Rm

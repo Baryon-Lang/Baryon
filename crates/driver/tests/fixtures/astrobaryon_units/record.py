@@ -15,8 +15,9 @@ It writes three files:
 - `table.expected`, what the same lines print in AstroPy.
 
 Units Baryon's compile-time units cannot hold yet are left out and listed in the module's
-docstring: the dimensionless ones, such as `percent`, and the logarithmic ones, `mag`, `dex` as
-a function unit and `dB`.
+docstring: the logarithmic ones, `mag`, `dex` as a function unit and `dB`. The dimensionless
+ones are held (roadmap 4.2.3.3): `dimensionless_unscaled` as a unit divided by itself, which
+cancels to the plain number, and `percent` as a number times it.
 """
 
 import keyword
@@ -43,11 +44,23 @@ def named_units():
         yield name, unit
 
 
+NUMBER = "dimensionless_unscaled"
+"""The name of AstroPy's plain-number unit, which the other dimensionless units are written by."""
+
+
+def dimensionless(unit):
+    """Whether `unit` decomposes to a number alone, as `percent` does."""
+    return not unit.decompose().bases
+
+
 def held(unit):
-    """Whether Baryon's compile-time units can hold `unit`: an irreducible unit, or one whose
-    decomposition has a positive scale and at least one irreducible unit, none of them `dex`."""
+    """Whether Baryon's compile-time units can hold `unit`: an irreducible unit, a
+    dimensionless one with a positive scale, or one whose decomposition has a positive scale
+    and at least one irreducible unit, none of them `dex`."""
     if isinstance(unit, IrreducibleUnit):
         return True
+    if dimensionless(unit):
+        return unit.decompose().scale > 0
     if isinstance(unit, CompositeUnit):
         return False
     decomposed = unit.decompose()
@@ -60,7 +73,7 @@ def expression(unit, base_names, prefix=""):
     """`unit`'s decomposition, as Baryon writes it: `0.001 * kg / s ** 2`. `prefix` goes
     before each irreducible unit's name, `u.` in a program that imports the module as `u`."""
     decomposed = unit.decompose()
-    over = []
+    over = [] if decomposed.bases else [prefix + NUMBER]
     under = []
     for base, power in zip(decomposed.bases, decomposed.powers):
         name = prefix + base_names[base.to_string()]
@@ -102,9 +115,11 @@ def main():
         if isinstance(unit, IrreducibleUnit):
             base_names[unit.to_string()] = name
             bases.append(f'{name}: Final = def_unit("{unit.to_string()}")')
+    metre = base_names["m"]
+    defined.append(f"{NUMBER}: Final = {metre} / {metre}")
     for key in order:
         name, unit = primary[key]
-        if isinstance(unit, IrreducibleUnit):
+        if isinstance(unit, IrreducibleUnit) or name == NUMBER:
             continue
         over, under, scale = expression(unit, base_names)
         body = " * ".join([repr(scale)] + over)
