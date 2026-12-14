@@ -146,8 +146,8 @@ is what scales a vector.
 
 A `VectorSpace` state is also read by position. `len(y)` is its number of elements and `y[i]` reads
 element `i` as an `f64`, with the bounds check an `Array` has. An `f64` state has length 1, and
-`y[0]` is the number itself. Elements are only read: `y[i] = x` is an error, and a new state is
-built with `+`, `-` and `*` ([decision
+`y[0]` is the number itself. Elements are only read: `y[i] = x` and passing `y[i]` as `InOut`
+are errors, and a new state is built with `+`, `-` and `*` ([decision
 0065](../decisions/0065-integrate-api.md#amendment-2026-11-20-reading-a-state-by-position)). This is
 how an ODE solver's error norm weighs every element of any state:
 

@@ -82,6 +82,7 @@ mod generics;
 mod h5by;
 mod h5by_storage;
 mod h5by_writing;
+mod in_out_parts;
 mod indices;
 mod initializer_calls;
 mod initializers;

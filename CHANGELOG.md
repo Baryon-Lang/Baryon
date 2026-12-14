@@ -10,6 +10,11 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: an `InOut` argument that names a part no statement may assign compiled: `z.real` or
+  `z.imag` of a complex number, which the call changed in place; an element `y[i]` of a
+  `VectorSpace` state, and an element of an array of text or with missing values, whose change
+  was lost, leaking the text. Each is now the compile error its assignment gets (roadmap
+  1.9.1003, 1.9.1006 and 1.9.1007).
 - Fixed: `words[0] += "!"` on an array of text compiled, left the element unchanged and leaked
   the new text. It is now the compile error `words[0] = ...` already was (roadmap 1.9.892).
 - Fixed: a method called on a union whose members give a parameter different defaults compiled

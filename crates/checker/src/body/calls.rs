@@ -493,7 +493,7 @@ impl<'db> Body<'db> {
             // read whole: the call may store `None` in a `Cat | Dog | None` that the caller
             // still takes for a `Cat | Dog` (roadmap 1.9.313).
             let changed = self.narrowed_local(argument).map_or(found, |(_, ty)| ty);
-            self.changed_exactly(argument, parameter, changed);
+            self.in_out_argument(argument, parameter, changed);
         }
         found
     }

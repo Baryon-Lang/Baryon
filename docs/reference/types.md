@@ -160,9 +160,10 @@ A real number mixes with a complex number by [rule 3](#number-mixing): `2 * z` c
 `complex64`. `complex64` arithmetic works in `f32`, as NumPy's does.
 
 The parts of a complex number are read, never assigned: it is a value, like a float, so
-`z.real = 1.0` is an error; write `z = complex(1.0, z.imag)`. As in Python, there is no `<`,
-`<=`, `>` or `>=`, no `//` or `%`, no `round`, `min` or `max`, and no conversion to a real
-number: `f64(z)` is an error that suggests `z.real` or `abs(z)`.
+`z.real = 1.0` is an error, and so is passing `z.real` as `InOut`; write
+`z = complex(1.0, z.imag)`. As in Python, there is no `<`, `<=`, `>` or `>=`, no `//` or `%`, no
+`round`, `min` or `max`, and no conversion to a real number: `f64(z)` is an error that suggests
+`z.real` or `abs(z)`.
 
 Dividing by zero and raising zero to a negative or complex power follow the rule for floats:
 they give IEEE 754 results, as NumPy does, where Python raises `ZeroDivisionError`. `z / 0`
