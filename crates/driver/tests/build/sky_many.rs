@@ -9,8 +9,9 @@
 //! bounds `sky_coord.rs` sets.
 //!
 //! The comparison is between two results on the same machine, so it is exact on every platform.
-//! The files are internal modules of the standard library, which no program can import until
-//! the public `SkyCoord` holds arrays, so the test puts them into its package.
+//! The step files are internal modules of the standard library, which no program can import, so
+//! the tests of the steps put them into their package; the public `SkyCoord[Array[f64, 1]]` is
+//! checked through `astrobaryon.coordinates` like any program.
 
 use super::sky_coord::close;
 use super::{baryon_build, package, stderr};
@@ -26,7 +27,7 @@ macro_rules! library {
 }
 
 /// The array forms, the scalar transforms and everything they import from the library.
-const LIBRARY: [(&str, &str); 18] = library!(
+const LIBRARY: [(&str, &str); 19] = library!(
     "astrobaryon_frames.byn",
     "astrobaryon_frames_bodies.byn",
     "astrobaryon_frames_dated.byn",
@@ -34,6 +35,7 @@ const LIBRARY: [(&str, &str); 18] = library!(
     "astrobaryon_time_deltas.byn",
     "astrobaryon_time_scales.byn",
     "coordinates_angle.byn",
+    "coordinates_angle_many.byn",
     "coordinates_angles.byn",
     "coordinates_dated.byn",
     "coordinates_dated_interpolated.byn",
@@ -76,6 +78,16 @@ fn array_transforms_match_the_scalar_ones_to_the_bit() -> io::Result<()> {
 #[test]
 fn fixed_rotations_and_degrees_match_the_scalar_ones_to_the_bit() -> io::Result<()> {
     passes("sky_fixed", include_str!("../fixtures/sky_many/fixed.byn"))
+}
+
+/// `SkyCoord[Array[f64, 1]]`, the public array form, gives each position the bits the
+/// one-position `SkyCoord` gives, and raises `AstroPy`'s messages for arrays it refuses.
+#[test]
+fn sky_coordinate_arrays_match_single_positions_to_the_bit() -> io::Result<()> {
+    passes(
+        "sky_coordinates_many",
+        include_str!("../fixtures/sky_many/coordinates.byn"),
+    )
 }
 
 #[test]

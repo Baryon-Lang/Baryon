@@ -1,0 +1,96 @@
+"""Checks `SkyCoord[Array[f64, 1]]` against one-position `SkyCoord`s: 300 positions, with and
+without distances, into the galactic frame, FK5, GCRS, CIRS and AltAz and back to ICRS. Each
+array element must hold the bits the one-position transform gives, and an out-of-range latitude
+or a short array must raise AstroPy 8.0.3's message. Prints `done`, or what differs."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import AltAz, CIRS, EarthLocation, GCRS, ITRS, SkyCoord
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from math import isnan, nan
+
+
+def same(a: f64, b: f64) -> bool:
+    """Whether `a` and `b` are the same value, NaN counting as equal to NaN."""
+    return a == b or (isnan(a) and isnan(b))
+
+
+
+
+def main() -> Raises[None, ValueError | IERSRangeError]:
+    """Transforms the positions both ways and counts the differences."""
+    table = IERS_A.open()
+    n = 300
+    ra = Array.zeros(n)
+    dec = Array.zeros(n)
+    dist = Array.zeros(n)
+    pmr = Array.zeros(n)
+    pmd = Array.zeros(n)
+    for i in range(n):
+        ra[i] = (i * 137.50776405003785) % 360.0
+        dec[i] = ((i * 0.6180339887498949) % 1.0) * 180.0 - 90.0
+        dist[i] = 1.0 + ((i * 0.7548776662466927) % 1.0) * 5000.0
+        pmr[i] = (i % 7) * 3.5 - 10.0
+        pmd[i] = (i % 5) * 2.25 - 4.0
+    t = Time("2021-04-27 22:34:19.395")
+    place = EarthLocation.from_geodetic(-155.4681 * u.deg, 19.8283 * u.deg, 4160.0 * u.m)
+    many = SkyCoord(ra=ra * u.deg, dec=dec * u.deg, distance=dist * u.pc)
+    bare = SkyCoord(ra=ra * u.deg, dec=dec * u.deg)
+    alt = bare.transform_to(AltAz(obstime=t, location=place, table=table))
+    gc = many.transform_to(GCRS(obstime=t))
+    ci = bare.transform_to(CIRS(obstime=t, table=table))
+    back = alt.transform_to("icrs")
+    wrong = 0
+    for i in range(n):
+        one = SkyCoord(ra=ra[i] * u.deg, dec=dec[i] * u.deg, distance=dist[i] * u.pc)
+        b1 = SkyCoord(ra=ra[i] * u.deg, dec=dec[i] * u.deg)
+        a1 = b1.transform_to(AltAz(obstime=t, location=place, table=table))
+        g1 = one.transform_to(GCRS(obstime=t))
+        c1 = b1.transform_to(CIRS(obstime=t, table=table))
+        k1 = a1.transform_to("icrs")
+        if not same(alt.az.degree[i], a1.az.degree) or not same(alt.alt.degree[i], a1.alt.degree):
+            wrong += 1
+        if not same(gc.ra.degree[i], g1.ra.degree) or not same(
+            gc.distance.value[i], g1.distance.value
+        ):
+            wrong += 1
+        if not same(ci.dec.degree[i], c1.dec.degree):
+            wrong += 1
+        if not same(back.ra.degree[i], k1.ra.degree) or not same(back.dec.degree[i], k1.dec.degree):
+            wrong += 1
+    fixed = many.transform_to("galactic")
+    fk5 = many.transform_to("fk5")
+    for i in range(n):
+        one = SkyCoord(ra=ra[i] * u.deg, dec=dec[i] * u.deg, distance=dist[i] * u.pc)
+        g1 = one.transform_to("galactic")
+        f1 = one.transform_to("fk5")
+        if not same(fixed.l.degree[i], g1.l.degree) or not same(fixed.b.degree[i], g1.b.degree):
+            wrong += 1
+        if not same(fk5.ra.degree[i], f1.ra.degree) or not same(fk5.dec.degree[i], f1.dec.degree):
+            wrong += 1
+        if not same(fixed.distance.value[i], g1.distance.value):
+            wrong += 1
+    messages: list[str] = []
+    try:
+        wrongly = SkyCoord(ra=ra * u.deg, dec=(dec + 100.0) * u.deg)
+        print(wrongly.ra.degree[0])
+    except ValueError as error:
+        messages.append(error.message)
+    try:
+        short = Array.zeros(3)
+        wrongly = SkyCoord(ra=ra * u.deg, dec=short * u.deg)
+        print(wrongly.ra.degree[0])
+    except ValueError as error:
+        messages.append(error.message)
+    expected = [
+        "Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 10.0 deg <= angle"
+        + " <= 189.44098839727587 deg",
+        "Input parameters lon and lat cannot be broadcast",
+    ]
+    for k in range(len(expected)):
+        if k >= len(messages) or messages[k] != expected[k]:
+            wrong += 1
+    if wrong > 0:
+        print(wrong, messages)
+    else:
+        print("done")

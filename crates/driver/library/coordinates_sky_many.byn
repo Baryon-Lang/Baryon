@@ -1,19 +1,20 @@
 """Array forms of `SkyCoord`'s steps that are not dated-frame transforms, for `SkyCoord` arrays
-(roadmap 4.2.16): the fixed rotations between ICRS, FK5, the galactic frame and the ecliptic,
-and the angles read in degrees.
+(roadmap 4.2.16): new positions from arrays, the fixed rotations between ICRS, FK5, the galactic
+frame and the ecliptic, and the angles and distances read back.
 
 Each position runs the scalar step whole in a `prange` loop, so every element holds exactly the
 bits a one-position `SkyCoord` gets, at any thread count.
-
-No program can import this file until the public `SkyCoord` holds arrays; its tests put it in
-their package.
 """
 
+from astrobaryon import units as u
+from coordinates_angle import Latitude, Longitude
+from coordinates_angle_many import angles_wrap, latitudes_check
 from coordinates_angles import angle_to
 from coordinates_dated_many import HeldMany, held_at
 from coordinates_dated_paths import Held
-from coordinates_sky_parts import turned, unit_name
+from coordinates_sky_parts import held_parsecs, turned, unit_name
 from erfa import Mat3
+from math import isnan, nan
 
 
 def turned_many(h: HeldMany, path: list[Mat3], has_motion: Array[bool, 1]) -> HeldMany:
@@ -44,3 +45,150 @@ def degrees_many(values: Array[f64, 1], unit_code: int) -> Array[f64, 1]:
     for i in prange(n):
         out[i] = angle_to(values[i], unit, "deg")
     return out
+
+
+def held_copy(h: HeldMany) -> HeldMany:
+    """A copy of the positions `h`, every array copied."""
+    return Held(
+        h.lon.copy(), h.lat.copy(), h.unit_code, h.distance.copy(), h.in_au, h.is_vector,
+        h.x.copy(), h.y.copy(), h.z.copy(),
+    )
+
+
+def many_held(
+    lon: Array[f64, 1], lat: Array[f64, 1], distance: Quantity[Array[f64, 1], u.pc] | None,
+) -> Raises[HeldMany, ValueError]:
+    """New positions at `lon` and `lat` in degrees and `distance`, as AstroPy's `SkyCoord`
+    makes them from arrays: the latitudes checked, then the lengths, then the longitudes
+    wrapped into 0 to 360° as an array is wrapped. Raises `ValueError` with AstroPy's messages
+    for a latitude past ±90° and for arrays of different lengths; AstroPy would also broadcast
+    an array of length 1, which is not built."""
+    latitudes_check(lat, "deg")
+    n = lon.shape[0]
+    if lat.shape[0] != n:
+        raise ValueError("Input parameters lon and lat cannot be broadcast")
+    far = Array.fill(n, nan)
+    if distance is not None:
+        if distance.value.shape[0] != n:
+            raise ValueError("Input parameters lon, lat, and distance cannot be broadcast")
+        far = distance.value.copy()
+    return Held(
+        angles_wrap(lon, "deg", 360.0), lat.copy(), 0, far, False, False, Array.zeros(n),
+        Array.zeros(n), Array.zeros(n),
+    )
+
+
+def many_motions(
+    along: Quantity[Array[f64, 1], u.mas / u.yr] | None,
+    across: Quantity[Array[f64, 1], u.mas / u.yr] | None,
+    n: int,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The proper motions of `n` positions, NaN where none is given. Raises `ValueError` with
+    AstroPy's messages when one component is given without the other, or with another
+    length."""
+    if along is None and across is None:
+        return (Array.fill(n, nan), Array.fill(n, nan))
+    if along is None or across is None:
+        raise ValueError("A proper motion needs both of its components")
+    if along.value.shape[0] != across.value.shape[0]:
+        raise ValueError("Input parameters d_lon_coslat and d_lat cannot be broadcast")
+    if along.value.shape[0] != n:
+        count = along.value.shape[0]
+        raise ValueError(
+            f"Shape of differentials must be the same as the shape of the representation "
+            + f"(({count},) vs ({n},))"
+        )
+    return (along.value.copy(), across.value.copy())
+
+
+def moving(motion: Array[f64, 1]) -> Array[bool, 1]:
+    """For each position, whether it has a proper motion."""
+    n = motion.shape[0]
+    out = Array.zeros(n, dtype=bool)
+    for i in range(n):
+        out[i] = not isnan(motion[i])
+    return out
+
+
+def any_given(values: Array[f64, 1]) -> bool:
+    """Whether any of `values` is not NaN: a motion or velocity given for some position."""
+    for value in values:
+        if not isnan(value):
+            return True
+    return False
+
+
+def many_longitudes(h: HeldMany) -> Longitude[Array[f64, 1]]:
+    """The held longitudes as a `Longitude`, in the unit they are held in. They lie in 0 to
+    360° already, so nothing is wrapped and `Longitude`'s `ValueError` cannot happen."""
+    longitude: Longitude[Array[f64, 1]] | None = None
+    try:
+        longitude = Longitude(h.lon, unit_name(h.unit_code))
+    except ValueError as error:
+        assert False, error.message
+    assert longitude is not None
+    return longitude
+
+
+def many_latitudes(h: HeldMany) -> Latitude[Array[f64, 1]]:
+    """The held latitudes as a `Latitude`, in the unit they are held in. They lie within ±90°,
+    so `Latitude`'s `ValueError` cannot happen."""
+    latitude: Latitude[Array[f64, 1]] | None = None
+    try:
+        latitude = Latitude(h.lat, unit_name(h.unit_code))
+    except ValueError as error:
+        assert False, error.message
+    assert latitude is not None
+    return latitude
+
+
+def many_parsecs(h: HeldMany) -> Array[f64, 1]:
+    """The held distances in parsecs, NaN where a position has none."""
+    n = h.distance.shape[0]
+    out = Array.zeros(n)
+    for i in prange(n):
+        out[i] = held_parsecs(held_at(h, i), h.distance[i])
+    return out
+
+
+def many_angles(
+    first: Quantity[Array[f64, 1], u.deg] | None,
+    second: Quantity[Array[f64, 1], u.deg] | None,
+    third: Quantity[Array[f64, 1], u.deg] | None,
+) -> Quantity[Array[f64, 1], u.deg] | None:
+    """The last of three angle arrays given by keyword, `ra`, `l` and `lon` or `dec`, `b` and
+    `lat`, or `None` when none is given."""
+    if third is not None:
+        return third.copy()
+    if second is not None:
+        return second.copy()
+    return first.copy() if first is not None else None
+
+
+def many_rates(
+    first: Quantity[Array[f64, 1], u.mas / u.yr] | None,
+    second: Quantity[Array[f64, 1], u.mas / u.yr] | None,
+    third: Quantity[Array[f64, 1], u.mas / u.yr] | None,
+) -> Quantity[Array[f64, 1], u.mas / u.yr] | None:
+    """The last of three proper motion arrays given by keyword, or `None` when none is."""
+    if third is not None:
+        return third.copy()
+    if second is not None:
+        return second.copy()
+    return first.copy() if first is not None else None
+
+
+def many_velocities(
+    radial_velocity: Quantity[Array[f64, 1], u.km / u.s] | None, n: int,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The radial velocities of `n` positions in km/s, NaN where none is given. Raises
+    `ValueError` for another length."""
+    if radial_velocity is None:
+        return Array.fill(n, nan)
+    if radial_velocity.value.shape[0] != n:
+        count = radial_velocity.value.shape[0]
+        raise ValueError(
+            f"Shape of differentials must be the same as the shape of the representation "
+            + f"(({count},) vs ({n},))"
+        )
+    return radial_velocity.value.copy()
