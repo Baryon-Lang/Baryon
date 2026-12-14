@@ -119,16 +119,18 @@ pub const BUILTINS: [&str; 65] = [
 /// lookup first (decision 0080). `astrobaryon.time` is roadmap 4.2.2.2's `Time` and `TimeDelta`,
 /// named as `AstroPy`'s `astropy.time` is, and `astrobaryon.units` and `astrobaryon.constants`
 /// roadmap 4.2.3.1's table of units and its physical and astronomical constants, named as
-/// `astropy.units` and `astropy.constants` are. `AstroBaryon`'s modules keep `AstroPy`'s paths
-/// under the `astrobaryon` package (decision 0039; the chief designer, 2026-12-09), so
-/// `astropy.utils.iers` becomes `astrobaryon.utils.iers`. Their files are
+/// `astropy.units` and `astropy.constants` are. `astrobaryon.stats` is roadmap 4.2.9.1's sigma
+/// clipping and robust statistics and `astrobaryon.convolution` its convolution with kernels,
+/// named as `astropy.stats` and `astropy.convolution` are. `AstroBaryon`'s modules keep
+/// `AstroPy`'s paths under the `astrobaryon` package (decision 0039; the chief designer,
+/// 2026-12-09), so `astropy.utils.iers` becomes `astrobaryon.utils.iers`. Their files are
 /// `<std>/astrobaryon.utils.iers.byn` and `<std>/astrobaryon.coordinates.byn`, as
 /// `compression.zstd`'s is; the table the first reads, `iers_finals`, is not a standard module.
 /// `photutils.datasets` is roadmap 4.7.2's image and source-table generators of
 /// Photutils-Baryon, the first of the `photutils` modules, which keep Photutils' names and paths
 /// (the chief designer, 2026-12-09, card 126); `photutils.aperture` is roadmap 4.7.4's apertures
 /// and aperture photometry.
-pub const STANDARD_MODULES: [&str; 33] = [
+pub const STANDARD_MODULES: [&str; 35] = [
     "math",
     "random",
     "sys",
@@ -160,6 +162,8 @@ pub const STANDARD_MODULES: [&str; 33] = [
     "astrobaryon.time",
     "astrobaryon.units",
     "astrobaryon.constants",
+    "astrobaryon.stats",
+    "astrobaryon.convolution",
     "photutils.datasets",
     "photutils.aperture",
 ];
