@@ -262,7 +262,7 @@ class SkyCoord(Struct, Copy):
 
     @property
     def x(self) -> Quantity[u.pc]:
-        """The ITRS x, toward longitude 0 on the equator, in parsecs; NaN for a direction."""
+        """The ITRS x, toward longitude 0 on the equator, in parsecs; stops for a direction."""
         return held_length(self._component(0), 0)
 
     @property

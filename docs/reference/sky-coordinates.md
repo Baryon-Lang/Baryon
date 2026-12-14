@@ -186,10 +186,11 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
   the Earth at `t`, x toward longitude 0 on the equator, y toward 90° east and z toward the
   north pole. It reads the default Earth orientation table, or the one passed with `table=`.
 - **`x`**, **`y`** and **`z`** read a position with a distance there, in parsecs, as AstroPy's
-  do; a direction has none, so they are NaN parsecs, as its `distance` is. AstroPy gives a
-  direction's as dimensionless numbers, a unit Baryon's quantities cannot hold yet, so
-  **`unit_vector`** gives them instead, as `(x, y, z)`, the same bits; for a position with a
-  distance it gives x, y and z over their length.
+  do. A direction has no distance, so reading its `x`, `y` or `z` stops the program with a
+  message that names `unit_vector` (card 178). AstroPy gives a direction's as dimensionless
+  quantities, but a property gives one type, so **`unit_vector`** gives them instead, as plain
+  numbers `(x, y, z)`, the same bits; for a position with a distance it gives x, y and z over
+  their length.
 - A position goes to and from ITRS through the CIRS at its time, turned by the Earth's
   rotation angle and the pole's position, AstroPy's `cirs_to_itrs`. Between ITRS and `AltAz`
   AstroPy turns the vector straight onto the horizon, with its own refraction formula when the
@@ -285,7 +286,7 @@ evolve the position.`
 | `SkyCoord(az=..., alt=..., frame=frame)` | Not built | Make the position in ICRS and transform it |
 | `GCRS(obstime=t)`, `CIRS(obstime=t)` | The same, and `table=` for `CIRS` | `obstime` is required; `GCRS`'s `obsgeoloc` and `obsgeovel` and `CIRS`'s `location` are not taken, though a `CIRS` frame takes the place of an `AltAz` frame the coordinate came through |
 | `c.transform_to(GCRS(obstime=t)).ra`, `c.transform_to(CIRS(obstime=t)).dec` | The same | None, to the last bit |
-| `ITRS(obstime=t)`, `c.x`, `c.y`, `c.z` | The same, and `table=` | `obstime` is required and `location` is not taken; `x`, `y` and `z` are parsecs, NaN for a direction, whose components `unit_vector` gives; `earth_location` is not built |
+| `ITRS(obstime=t)`, `c.x`, `c.y`, `c.z` | The same, and `table=` | `obstime` is required and `location` is not taken; `x`, `y` and `z` are parsecs and stop the program for a direction, whose components `unit_vector` gives as plain numbers; `earth_location` is not built |
 | `get_body(body, time, location)`, `get_sun(time)` | The same, and `table=` after `location` | The built-in ephemeris only, and `location` is required to be an `EarthLocation` or left out; `time.location` is not read |
 | `SkyCoord.from_name(name)`, `frame=` | `SkyCoord.from_name(name, catalogs)`, `frame=` | Offline, from the program's catalogs or the settings file's ([Star catalogs](catalogs.md#a-skycoord-from-a-name)); AstroPy's to the bit for the same position |
 | `SkyCoord([...], [...])` | Not built | Arrays go through the engine's `_many` functions meanwhile |

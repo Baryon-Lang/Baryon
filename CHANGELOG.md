@@ -14,6 +14,11 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   observation of M33, writes exposure times in UTC, TT, TDB and UT1, and turns a supernova's
   redshift into distances, sizes and ages, each program run in CI beside the AstroPy program
   that prints the same numbers (roadmap 4.2.12.1).
+- Changed: reading `x`, `y` or `z` of a `SkyCoord` in `ITRS` without a distance stops the
+  program with a message that names `unit_vector`, where it gave NaN parsecs, as the chief
+  designer chose (card 178). A position with a distance still gives parsecs, and `unit_vector`
+  gives a direction's components as plain numbers
+  ([Sky coordinates](docs/reference/sky-coordinates.md), roadmap 4.2.4.8).
 - Fixed: leaving out a default of a generic class's method that names the class's type
   parameter, `x: i64 = Holder[V]().count()`, stopped in the backend on `V`. It is now the
   listed limit for computed defaults of generic functions, reported at the call (roadmap
