@@ -1,0 +1,107 @@
+"""Exact whole-number counts for `special`'s `exact=True` forms of `factorial`, `comb` and `perm`
+(roadmap 1.9.1057): each count is formed exactly, in a number of any size, and rounded once to
+the nearest `f64`, as SciPy's exact integer is when converted. A count past the largest `f64`
+is `inf`; each function stops as soon as its count gets there, so none runs past about a
+thousand steps.
+
+A number is a list of 16-bit limbs, least significant first. A limb times a factor's limb is
+below 2^32, so no step overflows an `int`.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import inf
+
+
+def _times(limbs: list[int], factor: int) -> list[int]:
+    """The number `limbs` times `factor`, which is at least 1, as a new list of limbs."""
+    digits: list[int] = []
+    rest = factor
+    while rest > 0:
+        digits.append(rest % 65536)
+        rest = rest // 65536
+    product: list[int] = []
+    for _ in range(len(limbs) + len(digits)):
+        product.append(0)
+    for i in range(len(limbs)):
+        for j in range(len(digits)):
+            product[i + j] += limbs[i] * digits[j]
+    carry = 0
+    for i in range(len(product)):
+        value = product[i] + carry
+        product[i] = value % 65536
+        carry = value // 65536
+    while len(product) > 1 and product[len(product) - 1] == 0:
+        product.pop()
+    return product
+
+
+def _divided(limbs: InOut[list[int]], divisor: int):
+    """Divides the number `limbs` by `divisor`, which divides it exactly and is below 2^46."""
+    rest = 0
+    for i in range(len(limbs) - 1, -1, -1):
+        value = rest * 65536 + limbs[i]
+        limbs[i] = value // divisor
+        rest = value % divisor
+    while len(limbs) > 1 and limbs[len(limbs) - 1] == 0:
+        limbs.pop()
+
+
+def _too_large(limbs: list[int]) -> bool:
+    """Whether the number `limbs` is at least 2^1040, far past the largest `f64`."""
+    return len(limbs) > 65
+
+
+def _rounded(limbs: list[int]) -> f64:
+    """The number `limbs`, below 2^1040, rounded to the nearest `f64`, ties to even.
+
+    Its top bytes are gathered into an `int` of 55 to 62 bits, and any bit below them is kept as
+    a 1 in the lowest bit, so converting that `int` rounds as the whole number would; scaling by
+    a power of two is then exact, or `inf` past the largest `f64`.
+    """
+    top = 0
+    bytes_left = 2 * len(limbs)
+    while bytes_left > 0 and top < 18014398509481984:
+        bytes_left -= 1
+        limb = limbs[bytes_left // 2]
+        byte = limb // 256 if bytes_left % 2 == 1 else limb % 256
+        top = top * 256 + byte
+    below = False
+    for i in range(bytes_left):
+        limb = limbs[i // 2]
+        byte = limb // 256 if i % 2 == 1 else limb % 256
+        if byte != 0:
+            below = True
+    if below and top % 2 == 0:
+        top += 1
+    value = float(top)
+    for _ in range(bytes_left):
+        value *= 256.0
+    return value
+
+
+def exact_product(low: int, high: int) -> f64:
+    """The product of the whole numbers `low` to `high`, both at least 1, rounded once to the
+    nearest `f64`: 1 when `high` is below `low`, `inf` past the largest `f64`."""
+    count = [1]
+    for factor in range(low, high + 1):
+        count = _times(count, factor)
+        if _too_large(count):
+            return inf
+    return _rounded(count)
+
+
+def exact_comb(whole: int, chosen: int) -> f64:
+    """C(whole, chosen) for 0 ≤ chosen ≤ whole / 2, rounded once to the nearest `f64`.
+
+    After step i the count is C(whole − chosen + i, i), a whole number that only grows, so it
+    is `inf` from the first step past the largest `f64`, and that comes within about a thousand
+    steps, since C(2i, i) is at least 2^i; every divisor `i` is then far below 2^46.
+    """
+    count = [1]
+    for i in range(1, chosen + 1):
+        count = _times(count, whole - chosen + i)
+        _divided(count, i)
+        if _too_large(count):
+            return inf
+    return _rounded(count)
