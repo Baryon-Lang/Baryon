@@ -86,6 +86,7 @@ moved script is never drawn wrong in silence.
 | `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", color="", capsize=0.0, label="")` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars | `Axes.errorbar`, with errors of the data's length |
 | `ax.fill_between(x, y1, y2=Array.zeros(0), color="", alpha=1.0, label="")` | Fills the area between the curves `y1` and `y2`, or down to 0 when `y2` is left out | `Axes.fill_between` |
 | `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline")` | Writes `s` at the data point `(x, y)` | `Axes.text` |
+| `ax.add_patch(p)` | Draws the [patch](#patches) `p` in data coordinates | `Axes.add_patch` |
 | `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5)` | Draws the lines where the `Array[f64, 2]` `Z` crosses each level | `Axes.contour(x, y, Z, ...)` |
 | `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0)` | Fills the bands between neighbouring levels of `Z` | `Axes.contourf(x, y, Z, ...)` |
 | `ax.legend(loc="best")` | Draws a legend of every labelled line, set of markers, set of bars, set of error bars and filled area | `Axes.legend` |
@@ -247,6 +248,41 @@ def main() -> Raises[None, OSError | ValueError]:
 labels (`clabel`), a colorbar of contours, 2-D `X` and `Y` grids, and `extend` are not offered.
 A file holds one path a level: about 15 bytes a point of a line, and up to 60 a cell a filled
 band covers in part; whole cells in a row are merged into one rectangle.
+
+### Patches
+
+A patch is a shape drawn in data coordinates: `plt.Circle`, `plt.Ellipse`, `plt.Rectangle` and
+`plt.Polygon` make one, as `matplotlib.patches` does, and `ax.add_patch` draws it with the bars
+and filled areas, under the lines. The axes' range takes it in, with the usual 5% margin.
+
+| Function | Makes | matplotlib |
+| --- | --- | --- |
+| `plt.Circle(xy, radius=5.0, ...)` | The circle of `radius` about the point `xy` | `patches.Circle` |
+| `plt.Ellipse(xy, width, height, angle=0.0, ...)` | The ellipse about `xy`, `width` across along x and `height` along y, turned `angle` degrees counterclockwise | `patches.Ellipse` |
+| `plt.Rectangle(xy, width, height, angle=0.0, ...)` | The rectangle with its corner at `xy`, turned `angle` degrees counterclockwise about that corner | `patches.Rectangle` |
+| `plt.Polygon(xy, closed=True, ...)` | The polygon through the rows `(x, y)` of the `Array[f64, 2]` `xy` | `patches.Polygon` |
+
+Each also takes `fill=True`, `color=""`, `edgecolor=""`, `facecolor=""`, `linewidth=1.0` and
+`alpha=1.0`, with matplotlib's defaults: a filled patch is blue, `"C0"`, with no edge; a patch
+with `fill=False` has a black edge; `color` sets both colors, and `facecolor` and `edgecolor`
+override it. `alpha` is the fill's opacity; the edge is drawn opaque.
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.add_patch(plt.Circle((0.0, 0.0), 1.0, fill=False, edgecolor="r"))
+    ax.add_patch(plt.Rectangle((1.0, 1.0), 2.0, 1.0, angle=30.0, alpha=0.5))
+    ax.savefig("patches.svg")
+```
+
+matplotlib draws a circle or an ellipse with Bézier curves; `byplot` draws it as a polygon of
+128 sides, which looks the same at any size a figure is drawn. The range shown takes in the
+whole of each patch, where matplotlib takes in a turned ellipse only at eight points of its
+outline, so a range matplotlib picks can be a little narrower. Patches do not appear in a
+legend yet, and `PathPatch`, `Wedge`, `Arrow` and hatching are not offered.
 
 ### Grids of plots
 
@@ -419,8 +455,9 @@ them; this table is for those working on the library, and on the PNG and PDF bac
 | `renderer.draw_path`, `draw_markers`, `draw_rectangle`, `draw_polygon`, `draw_text` | Draw lines, markers, rectangles, filled polygons and text, in points from the top left corner; `draw_text` draws a `LogFormatterSciNotation` label with its exponent raised | The renderer methods of the same names, `draw_path_collection` for polygons |
 | `renderer.get_text_width_height_descent(text, size)` | About how wide a text is, and the height and depth of its line | `RendererBase.get_text_width_height_descent` |
 | `renderer.tostring()` | The SVG file's text | What `savefig` writes |
-| `Artist(kind, x, y, widths, color, linewidth, dashes, marker, markersize, label, alpha)` | One line, set of markers, set of bars, set of error bars or filled area, as an axes keeps it; `kind` is `Kind.LINE`, `Kind.MARKERS`, `Kind.BARS`, `Kind.ERRORS`, `Kind.FILL`, `Kind.CONTOUR` or `Kind.FILLED` | `Line2D`, `PathCollection`, `BarContainer`, `LineCollection`, `FillBetweenPolyCollection` |
+| `Artist(kind, x, y, widths, color, linewidth, dashes, marker, markersize, label, alpha)` | One line, set of markers, set of bars, set of error bars, filled area or patch edge, as an axes keeps it; `kind` is `Kind.LINE`, `Kind.MARKERS`, `Kind.BARS`, `Kind.ERRORS`, `Kind.FILL`, `Kind.CONTOUR`, `Kind.FILLED` or `Kind.PATCH` | `Line2D`, `PathCollection`, `BarContainer`, `LineCollection`, `FillBetweenPolyCollection` |
 | `error_bars(x, y, error, across, color, capsize)`, `filled(x, y1, y2, color, alpha)`, `dashes(style, linewidth)` | Build `errorbar`'s and `fill_between`'s artists; a line style's dash lengths | `Axes.errorbar`, `Axes.fill_between`, `Line2D.set_linestyle` |
+| `Patch(x, y, facecolor, edgecolor, linewidth, alpha)`, `outline_patch(x, y, fill, color, edgecolor, facecolor, linewidth, alpha)`, `add_patch_artists(artists, patch)` | A patch as its outline, closed loops with NaN between them; the patch of any outline, with matplotlib's default colors; the fill and edge artists `add_patch` draws | `patches.Patch`, `patches.PathPatch` |
 | `Text(x, y, text, size, ha, va)` | A piece of text as an axes keeps it | `text.Text` |
 | `contour_set(x, y, z, levels, filled, colors, cmap, linewidth, alpha, artists)`, `contour_levels(z)`, `contour_lines(x, y, z, level)`, `contour_bands(x, y, z, lower, upper, lowest)` | Build `contour`'s and `contourf`'s artists; matplotlib's levels; one level's lines; one band's polygons | `ContourSet`, `ContourSet._autolev`, `contourpy`'s `mpl2014` |
 | `cmap.to_hex(x)` | The color of `x` as `#rrggbb`, each channel rounded to the nearest byte | `colors.to_hex(cmap(x))` |

@@ -1,0 +1,166 @@
+"""`aperture_photometry` with each aperture shape against the sums and errors Photutils 3.1.1
+recorded in `aperture.txt`, `annulus.txt`, `ellipse.txt`, `elliptical_annulus.txt`,
+`rectangle.txt`, `rectangular_annulus.txt` and `polygon.txt`, on the image, error image and
+mask `record.py` describes. Each value must equal Photutils' to within the relative bound in
+`tolerance.txt`: 0, the last bit, where the C library is glibc, as Photutils' was. Prints
+`done`, or each value that differs."""
+
+from math import isnan
+
+from photutils.aperture import (
+    CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture, PhotometryTable,
+    PolygonAperture, RectangularAnnulus, RectangularAperture, aperture_photometry,
+)
+
+
+class Images(Struct):
+    """The image, error image and mask the recorded calls measured."""
+
+    data: Array[f64, 2]
+    error: Array[f64, 2]
+    mask: Array[bool, 2]
+
+
+def _images() -> Images:
+    """The 37 by 53 images of `record.py`, from whole-number formulas, so exact."""
+    data: Array[f64, 2] = Array.zeros((37, 53))
+    error: Array[f64, 2] = Array.zeros((37, 53))
+    mask: Array[bool, 2] = Array.zeros((37, 53)) != 0.0
+    for i in range(37):
+        for j in range(53):
+            data[i, j] = float((31 * i + 17 * j) % 101) / 4.0
+            error[i, j] = 0.5 + float((7 * i + 3 * j) % 13) / 8.0
+            mask[i, j] = (5 * i + 11 * j) % 23 == 0
+    return Images(data=data, error=error, mask=mask)
+
+
+def _same(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` is `want`, NaN matching NaN, to within `bound` relative to `max(|want|, 1)`."""
+    if isnan(want):
+        return isnan(got)
+    return abs(got - want) <= bound * max(abs(want), 1.0)
+
+
+def _measure(
+    images: Images, arguments: list[str], kind: str, radii: int,
+) -> Raises[PhotometryTable, ValueError]:
+    """The photometry one arguments line of the file `<kind>.txt` asks for; the line starts with
+    `radii` shape arguments."""
+    positions: Array[f64, 2] = Array.zeros((5, 2))
+    for k in range(5):
+        positions[k, 0] = float(arguments[radii + 4 + 2 * k])
+        positions[k, 1] = float(arguments[radii + 5 + 2 * k])
+    error: Array[f64, 2] | None = None
+    if arguments[radii + 2] == "1":
+        error = images.error.copy()
+    mask: Array[bool, 2] | None = None
+    if arguments[radii + 3] == "1":
+        mask = images.mask.copy()
+    method = arguments[radii].copy()
+    subpixels = int(arguments[radii + 1])
+    size: list[f64] = []
+    for k in range(radii):
+        size.append(float(arguments[k]))
+    if kind == "aperture":
+        circle = CircularAperture(positions, size[0])
+        return aperture_photometry(
+            images.data, circle, error=error, mask=mask, method=method, subpixels=subpixels,
+        )
+    if kind == "annulus":
+        ring = CircularAnnulus(positions, size[0], size[1])
+        return aperture_photometry(
+            images.data, ring, error=error, mask=mask, method=method, subpixels=subpixels,
+        )
+    if kind == "ellipse":
+        ellipse = EllipticalAperture(positions, size[0], size[1], theta=size[2])
+        return aperture_photometry(
+            images.data, ellipse, error=error, mask=mask, method=method, subpixels=subpixels,
+        )
+    if kind == "elliptical_annulus":
+        oval = EllipticalAnnulus(
+            positions, size[0], size[1], size[2], b_in=size[3], theta=size[4],
+        )
+        return aperture_photometry(
+            images.data, oval, error=error, mask=mask, method=method, subpixels=subpixels,
+        )
+    if kind == "rectangle":
+        box = RectangularAperture(positions, size[0], size[1], theta=size[2])
+        return aperture_photometry(
+            images.data, box, error=error, mask=mask, method=method, subpixels=subpixels,
+        )
+    if kind == "polygon":
+        polygon = PolygonAperture(positions, _corners(size))
+        return aperture_photometry(
+            images.data, polygon, error=error, mask=mask, method=method, subpixels=subpixels,
+        )
+    frame = RectangularAnnulus(positions, size[0], size[1], size[2], h_in=size[3], theta=size[4])
+    return aperture_photometry(
+        images.data, frame, error=error, mask=mask, method=method, subpixels=subpixels,
+    )
+
+
+def _corners(size: list[f64]) -> Array[f64, 2]:
+    """The corners `n dx1 dy1 ... dxn dyn` of a polygon's arguments as an `n` by 2 array."""
+    count = int(size[0])
+    corners: Array[f64, 2] = Array.zeros((count, 2))
+    for k in range(count):
+        corners[k, 0] = size[1 + 2 * k]
+        corners[k, 1] = size[2 + 2 * k]
+    return corners
+
+
+def _wrong(
+    images: Images, kind: str, radii: int, bound: f64,
+) -> Raises[int, OSError | ValueError]:
+    """How many recorded values in `<kind>.txt` the port misses, printing each; -1 when the
+    file does not hold 60 calls."""
+    path = f"{kind}.txt"
+    wrong = 0
+    cases = 0
+    arguments: list[str] = []
+    with open(path) as lines:
+        for line in lines:
+            fields = line.strip().split(" ")
+            if len(arguments) == 0:
+                arguments = fields
+                continue
+            sizes = radii
+            if kind == "polygon":
+                sizes = 1 + 2 * int(arguments[0])
+            table = _measure(images, arguments, kind, sizes)
+            for k in range(5):
+                if not _same(table.aperture_sum[k], float(fields[k]), bound):
+                    print(f"{path} {cases} sum {k}: {table.aperture_sum[k]}, want {fields[k]}")
+                    wrong += 1
+            errors = table.aperture_sum_err
+            if errors is not None:
+                for k in range(5):
+                    if not _same(errors[k], float(fields[5 + k]), bound):
+                        print(f"{path} {cases} error {k}: {errors[k]}, want {fields[5 + k]}")
+                        wrong += 1
+            cases += 1
+            arguments = []
+    if cases != 60:
+        return -1
+    return wrong
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    images = _images()
+    bound = 0.0
+    with open("tolerance.txt") as lines:
+        for line in lines:
+            bound = float(line.strip())
+    kinds = [
+        "aperture", "annulus", "ellipse", "elliptical_annulus", "rectangle",
+        "rectangular_annulus", "polygon",
+    ]
+    sizes = [1, 2, 3, 5, 3, 5, 0]
+    failed = 0
+    for k in range(7):
+        wrong = _wrong(images, kinds[k], sizes[k], bound)
+        if wrong != 0:
+            print(f"{kinds[k]}: {wrong} wrong")
+            failed += 1
+    if failed == 0:
+        print("done")

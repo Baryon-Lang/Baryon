@@ -1,0 +1,412 @@
+"""Polygons against pixels, Photutils' `photutils.geometry` (roadmap 4.7.4): the exact overlap
+of a polygon and a pixel by clipping the polygon to the pixel's four sides, the same by sampling,
+a fast path that decides a pixel wholly inside or outside a convex polygon from the distance of
+its centre to each side, and Photutils' checks that a polygon is simple.
+
+Internal to the standard library: `photutils.aperture` calls it through the photometry driver
+and the polygon aperture.
+
+Ported line for line from Photutils 3.1.1's `geometry/_polygon_overlap.pyx`,
+`_polygon_overlap.pxd`, the polygon helper of `aperture/_batch_overlap.pxd` and the checks of
+`aperture/polygon.py`, which are C compiled with no fused multiply-add, so every fraction is
+Photutils' to the last bit. Photutils is copyright (c) 2011-2026, Photutils Developers, under
+the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, sqrt
+
+
+def clip_against_axis(
+    xs: list[f64], ys: list[f64], axis: int, bound: f64, keep_greater: bool,
+) -> tuple[list[f64], list[f64]]:
+    """The polygon `xs`, `ys` clipped to the side of the line `x = bound` (`axis` 0) or
+    `y = bound` (`axis` 1) that `keep_greater` names, one step of Sutherland and Hodgman's
+    method, as Photutils' `_clip_against_axis`."""
+    out_x: list[f64] = []
+    out_y: list[f64] = []
+    count = len(xs)
+    if count == 0:
+        return (out_x, out_y)
+    sign = -1.0
+    if keep_greater:
+        sign = 1.0
+    sx = xs[count - 1]
+    sy = ys[count - 1]
+    sc = sign * (sy - bound)
+    if axis == 0:
+        sc = sign * (sx - bound)
+    for i in range(count):
+        px = xs[i]
+        py = ys[i]
+        pc = sign * (py - bound)
+        if axis == 0:
+            pc = sign * (px - bound)
+        if pc >= 0.0:
+            if sc < 0.0:
+                t = sc / (sc - pc)
+                out_x.append(sx + t * (px - sx))
+                out_y.append(sy + t * (py - sy))
+            out_x.append(px)
+            out_y.append(py)
+        elif sc >= 0.0:
+            t = sc / (sc - pc)
+            out_x.append(sx + t * (px - sx))
+            out_y.append(sy + t * (py - sy))
+        sx = px
+        sy = py
+        sc = pc
+    return (out_x, out_y)
+
+
+def polygon_signed_area(xs: list[f64], ys: list[f64]) -> f64:
+    """The polygon's area by the shoelace formula, positive when its corners run
+    counterclockwise."""
+    count = len(xs)
+    if count < 3:
+        return 0.0
+    area = 0.0
+    for i in range(count):
+        j = i + 1
+        if j == count:
+            j = 0
+        area += xs[i] * ys[j] - xs[j] * ys[i]
+    return 0.5 * area
+
+
+def polygon_pixel_overlap(
+    pxmin: f64, pymin: f64, pxmax: f64, pymax: f64, poly_x: list[f64], poly_y: list[f64],
+) -> f64:
+    """The area of the polygon inside the pixel: the polygon clipped to the pixel's left,
+    right, bottom and top sides in turn, as Photutils' `polygon_pixel_overlap`."""
+    if len(poly_x) < 3:
+        return 0.0
+    left_x, left_y = clip_against_axis(poly_x, poly_y, 0, pxmin, True)
+    if len(left_x) == 0:
+        return 0.0
+    right_x, right_y = clip_against_axis(left_x, left_y, 0, pxmax, False)
+    if len(right_x) == 0:
+        return 0.0
+    low_x, low_y = clip_against_axis(right_x, right_y, 1, pymin, True)
+    if len(low_x) == 0:
+        return 0.0
+    top_x, top_y = clip_against_axis(low_x, low_y, 1, pymax, False)
+    if len(top_x) == 0:
+        return 0.0
+    return abs(polygon_signed_area(top_x, top_y))
+
+
+def numpy_sum(values: list[f64]) -> f64:
+    """The sum of `values` in NumPy's order, so it rounds as `np.sum` does: pairwise, eight
+    running sums a block of up to 128, halves above that."""
+    return _pairwise(values, 0, len(values))
+
+
+def _pairwise(values: list[f64], start: int, count: int) -> f64:
+    """NumPy's `pairwise_sum` of the `count` values from `start`."""
+    if count < 8:
+        total = -0.0
+        for i in range(count):
+            total += values[start + i]
+        return total
+    if count <= 128:
+        r: list[f64] = []
+        for k in range(8):
+            r.append(values[start + k])
+        i = 8
+        while i < count - count % 8:
+            for k in range(8):
+                r[k] += values[start + i + k]
+            i += 8
+        total = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]))
+        while i < count:
+            total += values[start + i]
+            i += 1
+        return total
+    half = count // 2
+    half -= half % 8
+    return _pairwise(values, start, half) + _pairwise(values, start + half, count - half)
+
+
+def signed_area(xs: list[f64], ys: list[f64]) -> f64:
+    """The polygon's signed area as Photutils' `_signed_polygon_area` sums it, with NumPy:
+    positive when its corners run counterclockwise."""
+    terms: list[f64] = []
+    count = len(xs)
+    for i in range(count):
+        j = (i + 1) % count
+        terms.append(xs[i] * ys[j] - xs[j] * ys[i])
+    return 0.5 * numpy_sum(terms)
+
+
+def point_in_polygon(x: f64, y: f64, poly_x: list[f64], poly_y: list[f64]) -> bool:
+    """Whether (`x`, `y`) is inside the polygon by the even-odd rule; a point on a side is
+    outside, as Photutils' `point_in_polygon` has it."""
+    count = len(poly_x)
+    if count < 3:
+        return False
+    inside = False
+    j = count - 1
+    for i in range(count):
+        xi = poly_x[i]
+        yi = poly_y[i]
+        xj = poly_x[j]
+        yj = poly_y[j]
+        cross = (xj - xi) * (y - yi) - (yj - yi) * (x - xi)
+        on_x = min(xi, xj) <= x and x <= max(xi, xj)
+        on_y = min(yi, yj) <= y and y <= max(yi, yj)
+        if cross == 0.0 and on_x and on_y:
+            return False
+        if (yi > y) != (yj > y):
+            if x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+                inside = not inside
+        j = i
+    return inside
+
+
+def polygon_overlap_subpixel(
+    x0: f64, y0: f64, x1: f64, y1: f64, poly_x: list[f64], poly_y: list[f64], subpixels: int,
+) -> f64:
+    """The share of `subpixels` by `subpixels` points spread over the pixel inside the
+    polygon, a scan line per row of points as Photutils' `polygon_overlap_single_subpixel`:
+    where each row crosses the sides, sorted, then a point is inside when an odd number of
+    crossings lie at or beyond it, and not on a crossing or a level side or corner."""
+    count = len(poly_x)
+    dx = (x1 - x0) / float(subpixels)
+    dy = (y1 - y0) / float(subpixels)
+    if subpixels == 1:
+        if point_in_polygon(x0 + 0.5 * dx, y0 + 0.5 * dy, poly_x, poly_y):
+            return 1.0
+        return 0.0
+    has_vertex = False
+    for e in range(count):
+        if y0 < poly_y[e] and poly_y[e] < y1 and x0 < poly_x[e] and poly_x[e] < x1:
+            has_vertex = True
+    hits = 0.0
+    y = y0 + 0.5 * dy
+    for _i in range(subpixels):
+        crossings: list[f64] = []
+        level_min: list[f64] = []
+        level_max: list[f64] = []
+        prev = count - 1
+        for e in range(count):
+            yi = poly_y[e]
+            yj = poly_y[prev]
+            if yi == y and yj == y:
+                level_min.append(min(poly_x[e], poly_x[prev]))
+                level_max.append(max(poly_x[e], poly_x[prev]))
+            elif (yi > y) != (yj > y):
+                xi = poly_x[e]
+                xj = poly_x[prev]
+                crossings.append((xj - xi) * (y - yi) / (yj - yi) + xi)
+            prev = e
+        if has_vertex:
+            prev = count - 1
+            for e in range(count):
+                if poly_y[e] == y and poly_y[prev] != y:
+                    level_min.append(poly_x[e])
+                    level_max.append(poly_x[e])
+                prev = e
+        _insertion_sort(crossings)
+        m = len(crossings)
+        x = x0 + 0.5 * dx
+        at = 0
+        for _j in range(subpixels):
+            while at < m and crossings[at] < x:
+                at += 1
+            inside = (m - at) % 2 == 1 and not (at < m and crossings[at] == x)
+            if inside:
+                for k in range(len(level_min)):
+                    if level_min[k] <= x and x <= level_max[k]:
+                        inside = False
+            if inside:
+                hits += 1.0
+            x += dx
+        y += dy
+    return hits / float(subpixels * subpixels)
+
+
+def _insertion_sort(values: InOut[list[f64]]):
+    """Sorts `values` in place, smallest first, by insertion, as Photutils does."""
+    for a in range(1, len(values)):
+        held = values[a]
+        b = a - 1
+        while b >= 0 and values[b] > held:
+            values[b + 1] = values[b]
+            b -= 1
+        values[b + 1] = held
+
+
+class Edges(Struct):
+    """A polygon's inward side normals and offsets, for the convex fast path; `convex` is false
+    for a polygon that is not convex, which then has no fast path."""
+
+    convex: bool  # whether every turn is to the left
+    nx: list[f64]  # each side's unit normal, x, pointing inward
+    ny: list[f64]  # each side's unit normal, y
+    c: list[f64]  # each side's offset: a point is inside it when `nx x + ny y > c`
+
+
+def convex_edge_normals(poly_x: list[f64], poly_y: list[f64]) -> Edges:
+    """The inward normals of a counterclockwise polygon's sides, as Photutils'
+    `convex_edge_normals`; not convex when a turn goes right or a side has no length."""
+    count = len(poly_x)
+    found = Edges(convex=False, nx=[], ny=[], c=[])
+    if count < 3:
+        return found
+    for k in range(count):
+        k1 = (k + 1) % count
+        k2 = (k1 + 1) % count
+        ex = poly_x[k1] - poly_x[k]
+        ey = poly_y[k1] - poly_y[k]
+        ex2 = poly_x[k2] - poly_x[k1]
+        ey2 = poly_y[k2] - poly_y[k1]
+        if ex * ey2 - ey * ex2 < 0.0:
+            return Edges(convex=False, nx=[], ny=[], c=[])
+        length = sqrt(ex * ex + ey * ey)
+        if length == 0.0:
+            return Edges(convex=False, nx=[], ny=[], c=[])
+        normal_x = -ey / length
+        normal_y = ex / length
+        found.nx.append(normal_x)
+        found.ny.append(normal_y)
+        found.c.append(normal_x * poly_x[k] + normal_y * poly_y[k])
+    found.convex = True
+    return found
+
+
+def convex_pixel_position(
+    pxmin: f64, pymin: f64, pxmax: f64, pymax: f64, edges: Edges, margin: f64,
+) -> int:
+    """1 when the pixel's centre is more than `margin` inside every side, -1 when it is more
+    than `margin` outside one, else 0, as Photutils' `convex_pixel_position`."""
+    pxcen = 0.5 * (pxmin + pxmax)
+    pycen = 0.5 * (pymin + pymax)
+    nearest = edges.nx[0] * pxcen + edges.ny[0] * pycen - edges.c[0]
+    for k in range(1, len(edges.c)):
+        d = edges.nx[k] * pxcen + edges.ny[k] * pycen - edges.c[k]
+        if d < nearest:
+            nearest = d
+    if nearest > margin:
+        return 1
+    if nearest < -margin:
+        return -1
+    return 0
+
+
+def polygon_pixel_frac(
+    pxmin: f64, pymin: f64, dx: f64, dy: f64, margin: f64, poly_x: list[f64],
+    poly_y: list[f64], edges: Edges, use_exact: bool, subpixels: int,
+) -> f64:
+    """The fraction of the pixel inside the polygon, as Photutils' `_polygon_pixel_frac`: the
+    convex fast path first, when the polygon is convex, then clipping or sampling."""
+    pxmax = pxmin + dx
+    pymax = pymin + dy
+    if edges.convex:
+        position = convex_pixel_position(pxmin, pymin, pxmax, pymax, edges, margin)
+        if position > 0:
+            if use_exact:
+                return (pxmax - pxmin) * (pymax - pymin) / (dx * dy)
+            return 1.0
+        if position < 0:
+            return 0.0
+    if use_exact:
+        return polygon_pixel_overlap(pxmin, pymin, pxmax, pymax, poly_x, poly_y) / (dx * dy)
+    return polygon_overlap_subpixel(pxmin, pymin, pxmax, pymax, poly_x, poly_y, subpixels)
+
+
+def _orientation(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64) -> f64:
+    """Twice the signed area of the triangle a, b, c: positive when it turns left."""
+    return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+
+
+def _on_segment(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64) -> bool:
+    """Whether c lies in the box the segment from a to b spans."""
+    return min(ax, bx) <= cx and cx <= max(ax, bx) and min(ay, by) <= cy and cy <= max(ay, by)
+
+
+def _segments_intersect(
+    xs: list[f64], ys: list[f64], p1: int, p2: int, p3: int, p4: int,
+) -> bool:
+    """Whether the side from corner `p1` to `p2` meets the side from `p3` to `p4`, touching
+    included, as Photutils' `_segments_intersect`."""
+    d1 = _orientation(xs[p3], ys[p3], xs[p4], ys[p4], xs[p1], ys[p1])
+    d2 = _orientation(xs[p3], ys[p3], xs[p4], ys[p4], xs[p2], ys[p2])
+    d3 = _orientation(xs[p1], ys[p1], xs[p2], ys[p2], xs[p3], ys[p3])
+    d4 = _orientation(xs[p1], ys[p1], xs[p2], ys[p2], xs[p4], ys[p4])
+    straddles_34 = (d1 > 0.0 and d2 < 0.0) or (d1 < 0.0 and d2 > 0.0)
+    straddles_12 = (d3 > 0.0 and d4 < 0.0) or (d3 < 0.0 and d4 > 0.0)
+    if straddles_34 and straddles_12:
+        return True
+    if d1 == 0.0 and _on_segment(xs[p3], ys[p3], xs[p4], ys[p4], xs[p1], ys[p1]):
+        return True
+    if d2 == 0.0 and _on_segment(xs[p3], ys[p3], xs[p4], ys[p4], xs[p2], ys[p2]):
+        return True
+    if d3 == 0.0 and _on_segment(xs[p1], ys[p1], xs[p2], ys[p2], xs[p3], ys[p3]):
+        return True
+    return d4 == 0.0 and _on_segment(xs[p1], ys[p1], xs[p2], ys[p2], xs[p4], ys[p4])
+
+
+def _is_simple(xs: list[f64], ys: list[f64]) -> bool:
+    """Whether no two sides of the polygon meet except neighbours at their shared corner."""
+    count = len(xs)
+    for i in range(count):
+        for j in range(i + 2, count):
+            if not (i == 0 and j == count - 1):
+                if _segments_intersect(xs, ys, i, (i + 1) % count, j, (j + 1) % count):
+                    return False
+    return True
+
+
+class Polygon(Struct):
+    """A checked polygon's corners, counterclockwise."""
+
+    xs: list[f64]  # the corners' x
+    ys: list[f64]  # the corners' y
+
+
+def simple_polygon(vertices: Array[f64, 2], name: str) -> Raises[Polygon, ValueError]:
+    """The corners of `vertices`, an `n` by 2 array, counterclockwise, as Photutils'
+    `_validate_simple_polygon` checks them; `ValueError` naming them `name`, with Photutils'
+    messages, for the wrong shape, fewer than 3 corners, a corner that is not finite, no
+    area, a corner repeated next to itself, or sides that cross."""
+    count = vertices.shape[0]
+    if vertices.shape[1] != 2:
+        raise ValueError(
+            f"'{name}' must have shape (n_vertices, 2), got ({count}, {vertices.shape[1]})"
+        )
+    if count < 3:
+        raise ValueError(
+            f"'{name}' must define a polygon with at least 3 vertices, got {count}"
+        )
+    xs: list[f64] = []
+    ys: list[f64] = []
+    for k in range(count):
+        if not isfinite(vertices[k, 0]) or not isfinite(vertices[k, 1]):
+            raise ValueError(f"'{name}' must not contain any nonfinite values")
+        xs.append(vertices[k, 0])
+        ys.append(vertices[k, 1])
+    area = signed_area(xs, ys)
+    if area == 0.0:
+        raise ValueError(
+            f"'{name}' defines a degenerate polygon with zero area (vertices are collinear or "
+            + "coincident)"
+        )
+    for k in range(count):
+        following = (k + 1) % count
+        if xs[k] == xs[following] and ys[k] == ys[following]:
+            raise ValueError(f"'{name}' must not contain repeated consecutive vertices")
+    if not _is_simple(xs, ys):
+        raise ValueError(
+            f"'{name}' must define a simple polygon, but its edges self-intersect"
+        )
+    if area < 0.0:
+        return Polygon(xs=_reversed(xs), ys=_reversed(ys))
+    return Polygon(xs=xs, ys=ys)
+
+
+def _reversed(values: list[f64]) -> list[f64]:
+    """`values` last first."""
+    turned: list[f64] = []
+    for k in range(len(values)):
+        turned.append(values[len(values) - 1 - k])
+    return turned

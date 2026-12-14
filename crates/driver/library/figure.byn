@@ -192,10 +192,10 @@ def _box(
 def draw_axes[R: RendererBase](
     ax: Axes, cell: tuple[f64, f64, f64, f64], renderer: InOut[R]
 ) -> None:
-    """Draws `ax` in its `cell` of the figure, from `subplot_box`: images, bars, markers and
-    filled areas, the grid, lines and error bars, the frame, the axes' ticks and labels, the
-    title, text, the legend and the colorbar, in matplotlib's order. Costs a few operations a
-    point of each artist and a byte or so of the file for each."""
+    """Draws `ax` in its `cell` of the figure, from `subplot_box`: images, bars, markers,
+    filled areas and patches, the grid, lines and error bars, the frame, the axes' ticks and
+    labels, the title, text, the legend and the colorbar, in matplotlib's order. Costs a few
+    operations a point of each artist and a byte or so of the file for each."""
     x0, x1 = _range(ax, True)
     y0, y1 = _range(ax, False)
     left, top, right, bottom = _box(ax, cell, x0, x1, y0, y1)
@@ -219,6 +219,8 @@ def draw_axes[R: RendererBase](
             renderer.draw_markers(px, py, artist.marker, artist.markersize, artist.color, 1.5, True)
         elif artist.kind == Kind.FILL or artist.kind == Kind.FILLED:
             renderer.draw_polygon(px, py, artist.color, artist.alpha, True)
+        elif artist.kind == Kind.PATCH:
+            renderer.draw_path(px, py, artist.color, artist.linewidth, [], "butt", True)
     xaxis = XAxis(x0, x1, left, right, bottom, ax.xlog)
     yaxis = YAxis(y0, y1, bottom, top, left, ax.ylog)
     if ax.grid_on:

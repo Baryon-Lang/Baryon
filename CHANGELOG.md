@@ -48,6 +48,15 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   ten observatories, each from its own published coordinates, all matching AstroPy 8.0.2 to
   the last digit ([Angles and places on Earth](docs/reference/angles-and-locations.md),
   roadmap 4.2.4.1).
+- Added: `byplot` patches: `Circle`, `Ellipse`, `Rectangle` and `Polygon` with
+  matplotlib's default colors, drawn by `Axes.add_patch`
+  ([Patches](docs/reference/plotting.md#patches), roadmap 4.7.4).
+- Added: `photutils.aperture` of Photutils-Baryon, starting with Photutils' circular,
+  elliptical and rectangular apertures and annuli, polygon apertures, `ApertureMask`,
+  `BoundingBox`, `aperture_photometry`, and `AperturePhotometry` with areas and quality flags,
+  exact, centre and subpixel, with error images and masks, giving Photutils' sums, errors and
+  flags to the bit on Linux, and `plot` of apertures and bounding boxes
+  ([Photutils' aperture photometry](docs/reference/photutils-aperture.md), roadmap 4.7.4).
 - Added: `photutils.datasets`, the first module of Photutils-Baryon: Photutils'
   `make_4gaussians_image` and `make_100gaussians_image`, the same images as Photutils' without
   noise to within 1e-14, `make_noise_image` and `apply_poisson_noise`, with a list of all 197 of

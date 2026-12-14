@@ -1,0 +1,226 @@
+"""Photutils-Baryon's `BoundingBox` and `ApertureMask` (roadmap 4.7.4), as Photutils 3.1.1's
+`aperture/bounding_box.py` and `aperture/mask.py` have them: a box of whole pixels, and an
+aperture's pixel weights over its box, with the cutouts and products photometry is made of.
+
+Internal to the standard library: `photutils.aperture` re-exports both. Photutils is copyright
+(c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from byplot import Axes
+from photutils_photometry import Shape, box_bounds, fractions, mask_method, rectangle_shape
+from photutils_plot import plot_shapes
+
+
+class BoundingBox(Struct):
+    """A rectangle of whole pixels: columns `ixmin` up to but not including `ixmax`, rows
+    `iymin` up to but not including `iymax`, as Python's slices count. Pixel `(x, y)` covers
+    `x - 0.5` to `x + 0.5`, so the box covers `ixmin - 0.5` to `ixmax - 0.5` in `x`."""
+
+    ixmin: int  # the first column
+    ixmax: int  # one past the last column
+    iymin: int  # the first row
+    iymax: int  # one past the last row
+
+    def __init__(self, ixmin: int, ixmax: int, iymin: int, iymax: int) -> Raises[None, ValueError]:
+        """The box from column `ixmin` to `ixmax` and row `iymin` to `iymax`. Raises
+        `ValueError` with Photutils' message when a minimum is above its maximum."""
+        if ixmin > ixmax:
+            raise ValueError("ixmin must be <= ixmax")
+        if iymin > iymax:
+            raise ValueError("iymin must be <= iymax")
+        self.ixmin = ixmin
+        self.ixmax = ixmax
+        self.iymin = iymin
+        self.iymax = iymax
+
+    def __init__(self, bounds: tuple[int, int, int, int]):
+        """The box spanning the columns `bounds[0]` and `bounds[1]` and the rows `bounds[2]`
+        and `bounds[3]`, each pair in either order, so it never raises."""
+        x1, x2, y1, y2 = bounds
+        self.ixmin = min(x1, x2)
+        self.ixmax = max(x1, x2)
+        self.iymin = min(y1, y2)
+        self.iymax = max(y1, y2)
+
+    def __eq__(self, other: BoundingBox) -> bool:
+        """Whether the two boxes cover the same pixels."""
+        return (
+            self.ixmin == other.ixmin and self.ixmax == other.ixmax
+            and self.iymin == other.iymin and self.iymax == other.iymax
+        )
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        """The box's size as `(rows, columns)`, NumPy's order."""
+        return (self.iymax - self.iymin, self.ixmax - self.ixmin)
+
+    @property
+    def center(self) -> tuple[f64, f64]:
+        """The box's centre as `(y, x)`, NumPy's order, as Photutils gives it."""
+        return (
+            0.5 * float(self.iymax - 1 + self.iymin), 0.5 * float(self.ixmax - 1 + self.ixmin),
+        )
+
+    @property
+    def extent(self) -> tuple[f64, f64, f64, f64]:
+        """The box's edges as `(left, right, bottom, top)`, for drawing an image of it."""
+        return (
+            float(self.ixmin) - 0.5, float(self.ixmax) - 0.5, float(self.iymin) - 0.5,
+            float(self.iymax) - 0.5,
+        )
+
+    def plot(
+        self, ax: InOut[Axes], origin: tuple[f64, f64] = (0.0, 0.0), color: str = "",
+        lw: f64 = 1.0, fill: bool = False,
+    ) -> None:
+        """Draws the box's outline along its pixels' outer edges on `ax`, shifted by `-origin`,
+        as Photutils' `plot` draws it: unfilled, black and 1 point wide unless `color`, `lw`
+        and `fill` say otherwise."""
+        y, x = self.center
+        position: Array[f64, 2] = Array.zeros((1, 2))
+        position[0, 0] = x
+        position[0, 1] = y
+        width = float(self.ixmax - self.ixmin)
+        height = float(self.iymax - self.iymin)
+        box = rectangle_shape(0.0, 0.0, width, height, 0.0)
+        plot_shapes(ax, position, box, origin, color, lw, fill)
+
+    def union(self, other: BoundingBox) -> BoundingBox:
+        """The smallest box holding both."""
+        return BoundingBox(
+            (
+                min(self.ixmin, other.ixmin), max(self.ixmax, other.ixmax),
+                min(self.iymin, other.iymin), max(self.iymax, other.iymax),
+            ),
+        )
+
+    def intersection(self, other: BoundingBox) -> BoundingBox | None:
+        """The pixels both hold, or `None` when they share none."""
+        ixmin = max(self.ixmin, other.ixmin)
+        ixmax = min(self.ixmax, other.ixmax)
+        iymin = max(self.iymin, other.iymin)
+        iymax = min(self.iymax, other.iymax)
+        if ixmax <= ixmin or iymax <= iymin:
+            return None
+        return BoundingBox((ixmin, ixmax, iymin, iymax))
+
+    def _overlaps(self, rows: int, columns: int) -> bool:
+        """Whether the box shares a pixel with a `rows` by `columns` image."""
+        return (
+            self.ixmin < columns and self.iymin < rows and self.ixmax > 0 and self.iymax > 0
+        )
+
+
+class ApertureMask(Struct):
+    """An aperture's weight for each pixel of its bounding box: the fraction of the pixel
+    inside the aperture, as `to_mask` makes it."""
+
+    data: Array[f64, 2]  # the weights, rows by columns, the box's shape
+    bbox: BoundingBox  # where the weights sit in an image
+
+    def __init__(self, data: Array[f64, 2], bbox: BoundingBox) -> Raises[None, ValueError]:
+        """The weights `data` over the box `bbox`. Raises `ValueError` with Photutils' message
+        when their shapes differ."""
+        rows, columns = bbox.shape
+        if data.shape[0] != rows or data.shape[1] != columns:
+            raise ValueError("mask data and bounding box must have the same shape")
+        self.data = data.copy()
+        self.bbox = BoundingBox((bbox.ixmin, bbox.ixmax, bbox.iymin, bbox.iymax))
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        """The weights' shape, the box's."""
+        return (self.data.shape[0], self.data.shape[1])
+
+    def to_image(self, shape: tuple[int, int]) -> Array[f64, 2] | None:
+        """An image of `shape` that is 0 except for the weights in their place, or `None` when
+        the box misses it."""
+        rows, columns = shape
+        if not self.bbox._overlaps(rows, columns):
+            return None
+        image: Array[f64, 2] = Array.zeros((rows, columns))
+        for iy in range(max(self.bbox.iymin, 0), min(self.bbox.iymax, rows)):
+            for ix in range(max(self.bbox.ixmin, 0), min(self.bbox.ixmax, columns)):
+                image[iy, ix] = self.data[iy - self.bbox.iymin, ix - self.bbox.ixmin]
+        return image
+
+    def cutout(self, data: Array[f64, 2], fill_value: f64 = 0.0) -> Array[f64, 2] | None:
+        """The pixels of `data` under the box, in the box's shape, with `fill_value` where the
+        box runs off `data`; `None` when it misses `data`. Always a copy."""
+        rows = data.shape[0]
+        columns = data.shape[1]
+        if not self.bbox._overlaps(rows, columns):
+            return None
+        piece: Array[f64, 2] = Array.zeros((self.data.shape[0], self.data.shape[1])) + fill_value
+        for iy in range(max(self.bbox.iymin, 0), min(self.bbox.iymax, rows)):
+            for ix in range(max(self.bbox.ixmin, 0), min(self.bbox.ixmax, columns)):
+                piece[iy - self.bbox.iymin, ix - self.bbox.ixmin] = data[iy, ix]
+        return piece
+
+    def multiply(self, data: Array[f64, 2], fill_value: f64 = 0.0) -> Array[f64, 2] | None:
+        """The cutout of `data` times the weights, with `fill_value` where the weight is 0;
+        `None` when the box misses `data`."""
+        piece = self.cutout(data, fill_value=fill_value)
+        if piece is None:
+            return None
+        weighted: Array[f64, 2] = Array.zeros((self.data.shape[0], self.data.shape[1]))
+        for j in range(self.data.shape[0]):
+            for i in range(self.data.shape[1]):
+                weight = self.data[j, i]
+                weighted[j, i] = fill_value
+                if weight != 0.0:
+                    weighted[j, i] = piece[j, i] * weight
+        return weighted
+
+    def get_values(
+        self, data: Array[f64, 2], mask: Array[bool, 2] | None = None,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The weighted values, `data * weight`, of the pixels with a positive weight on
+        `data` that `mask` does not mark, row by row; empty when the box misses `data`. Raises
+        `ValueError` with Photutils' message when `mask`'s shape is not `data`'s."""
+        rows = data.shape[0]
+        columns = data.shape[1]
+        if mask is not None:
+            if mask.shape[0] != rows or mask.shape[1] != columns:
+                raise ValueError("mask and data must have the same shape")
+        values: list[f64] = []
+        if self.bbox._overlaps(rows, columns):
+            for iy in range(max(self.bbox.iymin, 0), min(self.bbox.iymax, rows)):
+                for ix in range(max(self.bbox.ixmin, 0), min(self.bbox.ixmax, columns)):
+                    weight = self.data[iy - self.bbox.iymin, ix - self.bbox.ixmin]
+                    if weight > 0.0 and not _marked(mask, iy, ix):
+                        values.append(data[iy, ix] * weight)
+        found: Array[f64, 1] = Array.zeros(len(values))
+        for k in range(len(values)):
+            found[k] = values[k]
+        return found
+
+
+def _marked(mask: Array[bool, 2] | None, row: int, column: int) -> bool:
+    """Whether `mask` marks the pixel; never without a mask."""
+    if mask is None:
+        return False
+    return mask[row, column]
+
+
+def aperture_masks(
+    positions: Array[f64, 2], shape: Shape, method: str, subpixels: int,
+) -> Raises[list[ApertureMask], ValueError]:
+    """One `ApertureMask` per position of `shape`, as Photutils' `to_mask`. Raises
+    `ValueError` for an unknown method or `subpixels` below 1 with `"subpixel"`."""
+    how = mask_method(method, subpixels)
+    masks: list[ApertureMask] = []
+    for k in range(positions.shape[0]):
+        found = fractions(positions[k, 0], positions[k, 1], shape, how.use_exact, how.subpixels)
+        box = BoundingBox((found.ixmin, found.ixmax, found.iymin, found.iymax))
+        masks.append(ApertureMask(found.data, box))
+    return masks
+
+
+def bounding_boxes(positions: Array[f64, 2], shape: Shape) -> list[BoundingBox]:
+    """The bounding box of `shape` about each position, as Photutils' `bbox`."""
+    boxes: list[BoundingBox] = []
+    for k in range(positions.shape[0]):
+        boxes.append(BoundingBox(box_bounds(positions[k, 0], positions[k, 1], shape)))
+    return boxes

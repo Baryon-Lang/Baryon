@@ -1,0 +1,159 @@
+"""`AperturePhotometry` with each aperture shape against the fluxes, errors, areas and quality
+flags Photutils 3.1.1 recorded in `flags.txt`, on the images with NaN and infinite pixels
+`record.py` describes. Each flag must be Photutils', and each value must equal Photutils' to
+within the relative bound in `tolerance.txt`: 0, the last bit, where the C library is glibc, as
+Photutils' was. Also decodes a flag and checks the `all_masked` flag, which the recorded calls
+do not reach. Prints `done`, or each value that differs."""
+
+from math import inf, isnan, nan
+
+from photutils.aperture import (
+    AperturePhotometry, CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture,
+    PolygonAperture, RectangularAnnulus, RectangularAperture, decode_aperture_flags,
+)
+
+
+class Images(Struct):
+    """The image, error image and mask the recorded calls measured."""
+
+    data: Array[f64, 2]
+    error: Array[f64, 2]
+    mask: Array[bool, 2]
+
+
+def _images() -> Images:
+    """The images of `record.py`'s `flag_images`, from whole-number formulas, so exact."""
+    data: Array[f64, 2] = Array.zeros((37, 53))
+    error: Array[f64, 2] = Array.zeros((37, 53))
+    mask: Array[bool, 2] = Array.zeros((37, 53)) != 0.0
+    for i in range(37):
+        for j in range(53):
+            data[i, j] = float((31 * i + 17 * j) % 101) / 4.0
+            error[i, j] = 0.5 + float((7 * i + 3 * j) % 13) / 8.0
+            mask[i, j] = (5 * i + 11 * j) % 23 == 0
+            if (7 * i + 5 * j) % 41 == 0:
+                data[i, j] = nan
+            if (3 * i + 13 * j) % 59 == 0:
+                data[i, j] = inf
+            if (11 * i + 2 * j) % 67 == 0:
+                error[i, j] = nan
+    return Images(data=data, error=error, mask=mask)
+
+
+def _measure(images: Images, arguments: list[str]) -> Raises[AperturePhotometry, ValueError]:
+    """The photometry one arguments line asks for: `kind sizes... method subpixels error mask
+    x1 y1 ... x5 y5`."""
+    kind = arguments[0].copy()
+    sizes = 1
+    if kind == "annulus":
+        sizes = 2
+    if kind == "ellipse" or kind == "rectangle":
+        sizes = 3
+    if kind == "elliptical_annulus" or kind == "rectangular_annulus":
+        sizes = 5
+    if kind == "polygon":
+        sizes = 1 + 2 * int(arguments[1])
+    size: list[f64] = []
+    for k in range(sizes):
+        size.append(float(arguments[1 + k]))
+    at = 1 + sizes
+    positions: Array[f64, 2] = Array.zeros((5, 2))
+    for k in range(5):
+        positions[k, 0] = float(arguments[at + 4 + 2 * k])
+        positions[k, 1] = float(arguments[at + 5 + 2 * k])
+    error: Array[f64, 2] | None = None
+    if arguments[at + 2] == "1":
+        error = images.error.copy()
+    mask: Array[bool, 2] | None = None
+    if arguments[at + 3] == "1":
+        mask = images.mask.copy()
+    method = arguments[at].copy()
+    subpixels = int(arguments[at + 1])
+    data = images.data.copy()
+    if kind == "aperture":
+        circle = CircularAperture(positions, size[0])
+        return AperturePhotometry(data, circle, error, mask, method, subpixels)
+    if kind == "annulus":
+        ring = CircularAnnulus(positions, size[0], size[1])
+        return AperturePhotometry(data, ring, error, mask, method, subpixels)
+    if kind == "ellipse":
+        ellipse = EllipticalAperture(positions, size[0], size[1], theta=size[2])
+        return AperturePhotometry(data, ellipse, error, mask, method, subpixels)
+    if kind == "elliptical_annulus":
+        oval = EllipticalAnnulus(
+            positions, size[0], size[1], size[2], b_in=size[3], theta=size[4],
+        )
+        return AperturePhotometry(data, oval, error, mask, method, subpixels)
+    if kind == "rectangle":
+        box = RectangularAperture(positions, size[0], size[1], theta=size[2])
+        return AperturePhotometry(data, box, error, mask, method, subpixels)
+    if kind == "rectangular_annulus":
+        frame = RectangularAnnulus(
+            positions, size[0], size[1], size[2], h_in=size[3], theta=size[4],
+        )
+        return AperturePhotometry(data, frame, error, mask, method, subpixels)
+    corners: Array[f64, 2] = Array.zeros((int(size[0]), 2))
+    for k in range(int(size[0])):
+        corners[k, 0] = size[1 + 2 * k]
+        corners[k, 1] = size[2 + 2 * k]
+    polygon = PolygonAperture(positions, corners)
+    return AperturePhotometry(data, polygon, error, mask, method, subpixels)
+
+
+def _same(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` is `want`, NaN matching NaN, to within `bound` relative to `max(|want|, 1)`."""
+    if isnan(want):
+        return isnan(got)
+    return abs(got - want) <= bound * max(abs(want), 1.0)
+
+
+def _all_masked() -> Raises[list[str], ValueError]:
+    """The flags of a circle whose one weighted pixel is masked."""
+    data: Array[f64, 2] = Array.zeros((5, 5)) + 1.0
+    mask: Array[bool, 2] = Array.zeros((5, 5)) != 0.0
+    mask[2, 2] = True
+    phot = AperturePhotometry(data, CircularAperture((2.0, 2.0), 0.4), mask=mask, method="center")
+    return decode_aperture_flags(phot.flags[0])
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bound = 0.0
+    with open("tolerance.txt") as lines:
+        for line in lines:
+            bound = float(line.strip())
+    images = _images()
+    wrong = 0
+    cases = 0
+    arguments: list[str] = []
+    with open("flags.txt") as lines:
+        for line in lines:
+            fields = line.strip().split(" ")
+            if len(arguments) == 0:
+                arguments = fields
+                continue
+            phot = _measure(images, arguments)
+            flux = phot.flux
+            flux_err = phot.flux_err
+            area = phot.area
+            flags = phot.flags
+            for k in range(5):
+                if not _same(flux[k], float(fields[k]), bound):
+                    print(f"case {cases} flux {k}: {flux[k]}, want {fields[k]}")
+                    wrong += 1
+                if not _same(flux_err[k], float(fields[5 + k]), bound):
+                    print(f"case {cases} flux_err {k}: {flux_err[k]}, want {fields[5 + k]}")
+                    wrong += 1
+                if not _same(area[k], float(fields[10 + k]), bound):
+                    print(f"case {cases} area {k}: {area[k]}, want {fields[10 + k]}")
+                    wrong += 1
+                if flags[k] != int(fields[15 + k]):
+                    print(f"case {cases} flags {k}: {flags[k]}, want {fields[15 + k]}")
+                    wrong += 1
+            cases += 1
+            arguments = []
+    print(decode_aperture_flags(58))
+    print(_all_masked())
+    if cases == 140 and wrong == 0:
+        print("done")
+    else:
+        print(f"{cases} cases, {wrong} wrong")
