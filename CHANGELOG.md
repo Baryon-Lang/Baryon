@@ -10,6 +10,12 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: AstroPy's logarithmic units in `astrobaryon.units` as plain units, as the chief
+  designer chose (card 179): `dex`, `dB` and `mag` with its prefixed forms, `mmag` among them.
+  A unit may now have a negative scale, so `u.mag` is `-0.4 dex` and converts as AstroPy's does.
+  `distmod` returns a `Quantity` in `u.mag`, and `z_at_value("distmod", ...)` takes one.
+  `u.Magnitude`, `ABmag` and `STmag` are not built yet
+  ([AstroPy's units](docs/reference/astrobaryon-units.md#magnitudes), roadmap 4.2.3.2).
 - Changed: reading `x`, `y` or `z` of a `SkyCoord` in `ITRS` without a distance stops the
   program with a message that names `unit_vector`, where it gave NaN parsecs, as the chief
   designer chose (card 178). A position with a distance still gives parsecs, and `unit_vector`

@@ -15,7 +15,7 @@ def main() -> Raises[None, ValueError | IntegrationError | CosmologyError]:
     print(cosmo.luminosity_distance(1.0))       # 6607.05286426092 Mpc
     print(cosmo.age(0.0).to(u.Myr))             # 13461.701298191669 Myr
     planck = Planck18()
-    print(planck.H0, planck.distmod(1.0))       # 67.66 km / (Mpc s) 44.15975464691881
+    print(planck.H0, planck.distmod(1.0))       # 67.66 km / (Mpc s) 44.15975464691881 mag
     print(planck.z_at_value("age", 2.0 * u.Gyr))   # 3.191303928287439
 ```
 
@@ -68,7 +68,7 @@ At a redshift `z`:
 | `comoving_distance(z)`, `comoving_transverse_distance(z)` | Mpc |
 | `angular_diameter_distance(z)`, `luminosity_distance(z)`, `lookback_distance(z)` | Mpc |
 | `angular_diameter_distance_z1z2(z1, z2)` | Mpc, between two redshifts |
-| `distmod(z)` | The distance modulus, a number of magnitudes |
+| `distmod(z)` | The distance modulus, a `Quantity` in magnitudes (`u.mag`) |
 | `lookback_time(z)`, `age(z)` | Gyr |
 | `absorption_distance(z)` | A number |
 | `comoving_volume(z)` | Mpc³, the whole sky |
@@ -101,7 +101,7 @@ tolerance at some element, the method raises that element's error, for the lowes
 
 `distances(z)` gives every distance to one redshift from one integral, as a `Distances`:
 `comoving`, `transverse`, `angular_diameter` and `luminosity` in Mpc and `distmod` in
-magnitudes, each with the bits its own method gives, for half the work of calling
+`u.mag`, each with the bits its own method gives, for half the work of calling
 `luminosity_distance` and `distmod` (card 158). AstroPy has no such method.
 
 ## The redshift for a value
@@ -117,7 +117,7 @@ z = planck.z_at_value("angular_diameter_distance", 1500.0 * u.Mpc, zmin=2.5)   #
 ```
 
 `fval` is a time in Gyr for `"age"` and `"lookback_time"`, a distance in Mpc for the five
-distances, and a plain number for `"distmod"`, `"absorption_distance"`, the density
+distances, magnitudes for `"distmod"`, and a plain number for `"absorption_distance"`, the density
 parameters, `"efunc"`, `"inv_efunc"`, `"w"`, `"de_density_scale"`, `"nu_relative_density"`
 and `"scale_factor"`. A method and value that do not fit raise `ValueError`. When the best
 redshift lies at `zmin` or `zmax`, which usually means the value is out of reach in that range,
@@ -138,7 +138,7 @@ for name, z in [("M87", 0.00428), ("3C 273", 0.158), ("Abell 1689", 0.183),
                 ("a galaxy at z = 2", 2.0), ("GN-z11", 10.6)]:
     print(name, "at z =", z)
     print("  luminosity distance:", cosmo.luminosity_distance(z))
-    print("  distance modulus:", cosmo.distmod(z).value)
+    print("  distance modulus:", cosmo.distmod(z))
     print("  kpc per arcsecond:", 1.0 / cosmo.arcsec_per_kpc_proper(z).value)
     print("  light travel time:", cosmo.lookback_time(z))
     print("  age of the universe then:", cosmo.age(z))
@@ -162,7 +162,7 @@ method, and `Tcmb0` carries its unit.
 | `FlatLambdaCDM(..., Tcmb0=2.725)` | `Tcmb0=2.725 * u.K`: a temperature is a `Quantity` |
 | `LambdaCDM(..., m_nu=[0, 0, 0.06] * u.eV)` | `m_nu=masses * u.eV` with `masses` an `Array` |
 | `Planck18.luminosity_distance(z)` | `Planck18().luminosity_distance(z)` |
-| `cosmo.distmod(z)` | The same, a plain number of magnitudes |
+| `cosmo.distmod(z)` | The same, a `Quantity` in `u.mag` |
 | `z_at_value(cosmo.age, 2 * u.Gyr)` | `cosmo.z_at_value("age", 2.0 * u.Gyr)` |
 | `isinstance(cosmo, FlatLambdaCDM)` | Not built: every model is an `FLRW` |
 | `cosmo.name`, `cosmo.meta`, `cosmo.clone(...)` | `name` for a built-in set only; `meta`, `clone` and reading or writing files are not built |
@@ -179,8 +179,7 @@ These differ from AstroPy, each a choice of the prototype that the chief designe
   the cosmology that takes the name of the method to invert. It gives a plain number where
   AstroPy gives a redshift `Quantity`, and gives no warning when `fval` is not bracketed by the
   values at `zmin` and `zmax`; AstroPy's `method`, `bracket` and `verbose` are not built.
-- **The distance modulus and the redshift are plain numbers**, as `u.mag` and `u.redshift` are
-  not in the units table yet.
+- **The redshift is a plain number**, as `u.redshift` is not in the units table yet.
 - **An integral that misses its tolerance raises** `IntegrationError`, where AstroPy warns.
 - **A curved model's `comoving_volume` is more accurate than AstroPy's.** AstroPy's closed form
   subtracts two nearly equal numbers wherever the curvature times the distance squared is

@@ -253,31 +253,31 @@ fn the_galaxy_distances_example_prints_astropy_s_numbers() {
     let expected = "\
 M87 at z = 0.00428
   luminosity distance: 19.02623665494275 Mpc
-  distance modulus: 31.39676447175001
+  distance modulus: 31.39676447175001 mag
   kpc per arcsecond: 0.09145724890236723
   light travel time: 0.061659007264386466 Gyr
   age of the universe then: 13.725226294745319 Gyr
 3C 273 at z = 0.158
   luminosity distance: 780.0425049505548 Mpc
-  distance modulus: 39.46059134141735
+  distance modulus: 39.46059134141735 mag
   kpc per arcsecond: 2.820174726890371
   light travel time: 2.0417991516285685 Gyr
   age of the universe then: 11.745086150381137 Gyr
 Abell 1689 at z = 0.183
   luminosity distance: 917.1178781208365 Mpc
-  distance modulus: 39.812125797909964
+  distance modulus: 39.812125797909964 mag
   kpc per arcsecond: 3.177097458451831
   light travel time: 2.3250216922445888 Gyr
   age of the universe then: 11.461863609765118 Gyr
 a galaxy at z = 2 at z = 2.0
   luminosity distance: 15924.566651659155 Mpc
-  distance modulus: 46.01033811450198
+  distance modulus: 46.01033811450198 mag
   kpc per arcsecond: 8.578275309405592
   light travel time: 10.510054917517317 Gyr
   age of the universe then: 3.2768303844923885 Gyr
 GN-z11 at z = 10.6
   luminosity distance: 113233.94548158419 Mpc
-  distance modulus: 50.269883199869675
+  distance modulus: 50.269883199869675 mag
   kpc per arcsecond: 4.079768574277894
   light travel time: 13.351646613733195 Gyr
   age of the universe then: 0.435238688276509 Gyr

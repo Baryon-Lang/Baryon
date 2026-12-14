@@ -185,7 +185,7 @@ impl<'db> Lowerer<'db> {
                 node,
                 "this unit cannot be computed",
                 "out of range",
-                Some("a unit's scale is a positive number, and its powers stay below 128"),
+                Some("a unit's scale is a finite number other than zero, and its powers stay below 128"),
             );
             return None;
         };
