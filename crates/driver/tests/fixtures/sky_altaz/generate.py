@@ -191,6 +191,19 @@ for index in range(6):
         "print(one.separation(two).degree, one.position_angle(two).degree)",
         f"{shortest(one.separation(two).degree)} {shortest(one.position_angle(two).degree)}",
     )
+    # Two positions in one frame are compared there, and moving one into its own frame is no
+    # change, as AstroPy leaves a position in an equivalent frame as it is.
+    three = one.transform_to(seen)
+    program.append("    three = one.transform_to(there)")
+    emit(
+        "print(two.separation(three).degree, two.position_angle(three).degree)",
+        f"{shortest(two.separation(three).degree)} "
+        + shortest(two.position_angle(three).degree),
+    )
+    emit(
+        "print(two.transform_to(there).az.degree, two.transform_to(there).alt.degree)",
+        lon_lat(two.transform_to(seen)),
+    )
 
 with open("main.byn", "w", encoding="utf-8") as out:
     out.write("\n".join(program) + "\n")
