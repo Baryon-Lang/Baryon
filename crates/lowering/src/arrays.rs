@@ -141,11 +141,19 @@ impl<'db> Builder<'db> {
         let Some(length) = length.filter(|_| !unchecked) else {
             return local;
         };
-        // An index known when compiling, into a `Fixed` array, was checked by the checker.
-        if matches!(length, Operand::Constant(_))
-            && (from_end.is_some() || self.constant_integer(index).is_some())
+        // An index known when compiling, into a `Fixed` array of a length known too, needs no
+        // check when it is in range; one out of range keeps its check, so no path the checker
+        // misses writes past the array (roadmap 1.9.878).
+        if let Operand::Constant(constant) = &length
+            && let ConstantValue::Integer(count) = constant.value
         {
-            return local;
+            let resolved = match from_end {
+                Some(from_end) => Some(count - from_end),
+                None => self.constant_integer(index),
+            };
+            if resolved.is_some_and(|at| (0..count).contains(&at)) {
+                return local;
+            }
         }
         let boolean = self.boolean_type();
         let (above, below, inside) = (

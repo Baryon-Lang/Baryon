@@ -27,8 +27,8 @@
 //!   owns memory, and each statement drops the owning temporaries it made. In a built body a
 //!   drop of a value that was moved out does nothing; drop elaboration makes that exact.
 //! - **Checks.** Integer `//` and `%` assert a non-zero divisor; each array index asserts it is
-//!   in bounds, except under `a.unchecked` and for a constant index into a `Fixed` array, which
-//!   the checker already proved; `assert` becomes an [`Assert`](mir::TerminatorKind::Assert).
+//!   in bounds, except under `a.unchecked` and for a constant index lowering sees is inside a
+//!   `Fixed` array's constant length; `assert` becomes an [`Assert`](mir::TerminatorKind::Assert).
 //! - **Generic bodies.** A generic function lowers once, with its type parameters left open:
 //!   `+`, `-` and `*` on a `T: Number` and its number literals become the instance's arithmetic
 //!   and constants once monomorphization substitutes `T`. A call of a trait's method on a `T`

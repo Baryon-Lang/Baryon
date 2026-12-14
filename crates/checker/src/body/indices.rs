@@ -14,9 +14,17 @@
 //! ```text
 //! error: tuple index out of range
 //! ```
+//!
+//! So is a constant index into a `Fixed` array past its dimension's length, which Python's
+//! `NumPy` raises as `IndexError` and which, unchecked, would write past the array (roadmap
+//! 1.9.878):
+//!
+//! ```text
+//! error: index 5 is out of range for dimension 0 of length 3
+//! ```
 
 use super::Body;
-use syntax::NodeId;
+use syntax::{NodeId, SyntaxKind};
 use types::{Type, TypeKind, Value};
 
 impl<'db> Body<'db> {
@@ -66,5 +74,50 @@ impl<'db> Body<'db> {
         };
         self.lowerer
             .error(index, "tuple index out of range", &label, None)
+    }
+
+    /// The error for the first constant among `indices`, one per dimension of a `Fixed` array
+    /// of `lengths` once `None` new axes are left out, that is past its dimension's length,
+    /// counting from the end when negative; `None` when every constant index is in range or
+    /// the count of indices is wrong, which `array_index` reports.
+    pub(super) fn fixed_constant_indices(
+        &mut self,
+        lengths: &[u64],
+        indices: &[NodeId],
+    ) -> Option<Type<'db>> {
+        let dimensions: Vec<NodeId> = indices
+            .iter()
+            .copied()
+            .filter(|&index| self.tree.kind(index) != SyntaxKind::None)
+            .collect();
+        if dimensions.len() != lengths.len() {
+            return None;
+        }
+        for (dimension, (&index, &length)) in dimensions.iter().zip(lengths).enumerate() {
+            if self.tree.kind(index) == SyntaxKind::Slice {
+                continue;
+            }
+            let Some(Value::Integer(position)) = self.lowerer.evaluate_quietly(index) else {
+                continue;
+            };
+            let length = i64::try_from(length).unwrap_or(i64::MAX);
+            let at = if position < 0 {
+                length + position
+            } else {
+                position
+            };
+            if (0..length).contains(&at) {
+                continue;
+            }
+            let message = format!(
+                "index {position} is out of range for dimension {dimension} of length {length}"
+            );
+            let label = match length {
+                0 => "this dimension holds no elements".to_owned(),
+                _ => format!("an index from {} to {} fits", -length, length - 1),
+            };
+            return Some(self.lowerer.error(index, &message, &label, None));
+        }
+        None
     }
 }

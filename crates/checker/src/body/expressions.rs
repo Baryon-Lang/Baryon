@@ -385,7 +385,9 @@ impl<'db> Body<'db> {
                 self.array_index(node, base, *element, *rank as usize, indices)
             }
             (TypeKind::Fixed { element, shape }, indices) => {
-                self.array_index(node, base, *element, shape.rank(), indices)
+                let ty = self.array_index(node, base, *element, shape.rank(), indices);
+                self.fixed_constant_indices(shape.lengths(), indices)
+                    .unwrap_or(ty)
             }
             // A struct, an enum member or a union of such holds no elements either (roadmap
             // 1.9.425).
