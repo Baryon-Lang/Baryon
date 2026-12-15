@@ -8,8 +8,8 @@ use types::{Declaration, Item, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// Whether a value of type `ty` is copied rather than moved: numbers, `bool`, `None`,
-    /// enums, `Fixed` arrays, functions, `Copy` structs, and tuples, optionals and unions of
-    /// those.
+    /// enums, `Fixed` arrays, functions, `Copy` structs (a generic one when its type arguments
+    /// make every field a copy type), and tuples, optionals and unions of those.
     /// The same rule as the checker's moves (decision 0006). A type parameter copies when its
     /// bound is `Copy`, `Number` or `Float`.
     pub(crate) fn is_copy(&self, ty: Type<'db>) -> bool {
@@ -38,12 +38,18 @@ impl<'db> Builder<'db> {
             TypeKind::Fallible { value, errors } => {
                 self.is_copy(*value) && errors.iter().all(|&error| self.is_copy(error))
             }
+            // A generic `Copy` struct copies for the type arguments that make every field a
+            // copy type, and moves for the rest (decision 0090).
             TypeKind::Struct(nominal) => {
                 let item = Item::new(self.db, self.package, nominal.file, nominal.name);
                 matches!(
                     self.db.declaration(item).declaration,
                     Declaration::Struct { copy: true, .. }
-                )
+                ) && (nominal.arguments.is_empty()
+                    || self
+                        .field_types(item, ty)
+                        .into_iter()
+                        .all(|field| self.is_copy(field)))
             }
             TypeKind::Parameter { file, name } => *file == self.file && self.copy_bound(*name),
         }

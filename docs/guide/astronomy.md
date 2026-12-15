@@ -261,7 +261,7 @@ def main() -> Raises[None, ValueError | IntegrationError | CosmologyError]:
     peak = 22.4  # the supernova's apparent magnitude at its brightest
     print("luminosity distance:", cosmo.luminosity_distance(z).to(u.Gpc))
     print("distance modulus:", cosmo.distmod(z))
-    print("absolute magnitude:", peak - cosmo.distmod(z))
+    print("absolute magnitude:", peak - cosmo.distmod(z).value)
     size = 3.2 * u.arcsec  # the host galaxy's angular size
     print("host galaxy size:", (size * cosmo.kpc_proper_per_arcmin(z)).to(u.kpc))
     print("light left it", cosmo.lookback_time(z), "ago")
@@ -270,13 +270,14 @@ def main() -> Raises[None, ValueError | IntegrationError | CosmologyError]:
     # The same light in a textbook model, and where a supernova of that peak lies in it.
     simple = FlatLambdaCDM(H0=70.0, Om0=0.3, Tcmb0=2.725 * u.K)
     print("textbook model:", simple.luminosity_distance(z).to(u.Gpc))
-    print("same peak 1 mag fainter: z =", cosmo.z_at_value("distmod", cosmo.distmod(z) + 1.0))
+    fainter = cosmo.distmod(z) + 1.0 * u.mag
+    print("same peak 1 mag fainter: z =", cosmo.z_at_value("distmod", fainter))
 ```
 
 ```text
 $ baryon run supernova
 luminosity distance: 2.9196249521806776 Gpc
-distance modulus: 42.326635333167445
+distance modulus: 42.326635333167445 mag
 absolute magnitude: -19.926635333167447
 host galaxy size: 20.131187491924873 kpc
 light left it 5.196239527320521 Gyr ago
@@ -290,8 +291,8 @@ explosion, a little bright. Every number is AstroPy's to the last digit.
 
 - **`Planck18()`** is a function that makes the model, where AstroPy's `Planck18` is an object
   made when the module loads; the parameters and results are the same.
-- **`cosmo.distmod(z)`** is a plain number. AstroPy returns a quantity in magnitudes, which
-  AstroBaryon's units do not have yet, so AstroPy prints `42.326635333167445 mag`.
+- **`cosmo.distmod(z)`** is a quantity in magnitudes, `u.mag`, as in AstroPy; `.value` gives
+  the number to subtract from an apparent magnitude held as a plain number.
 - **`cosmo.z_at_value("distmod", value)`** finds the redshift at which a quantity takes a
   value, AstroPy's `z_at_value(cosmo.distmod, value)`, by the same Brent search, so the
   answer is AstroPy's to the last bit.

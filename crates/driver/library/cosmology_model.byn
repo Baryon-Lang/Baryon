@@ -15,7 +15,7 @@ The compiler reads this file for `<std>/astrobaryon.cosmology.byn`; a program ca
 from astrobaryon import units as u
 from integrate import IntegrationError
 from cosmology_flrw import FLRW as _Model
-from cosmology_solve import CosmologyError, DISTANCES, NUMBERS, TIMES, z_at
+from cosmology_solve import CosmologyError, DISTANCES, MAGNITUDES, NUMBERS, TIMES, z_at
 from cosmology_densities import H as _H, Ob as _Ob, Ode as _Ode, Odm as _Odm, Odm0 as _Odm0
 from cosmology_densities import Ogamma as _Ogamma, Ok as _Ok, Om as _Om, Onu as _Onu, Otot as _Otot
 from cosmology_densities import Otot0 as _Otot0, Tcmb as _Tcmb, Tnu as _Tnu, Tnu0 as _Tnu0
@@ -56,7 +56,7 @@ class Distances(Struct, Copy):
     transverse: Quantity[u.Mpc]  # the transverse comoving distance
     angular_diameter: Quantity[u.Mpc]  # the angular diameter distance
     luminosity: Quantity[u.Mpc]  # the luminosity distance
-    distmod: f64  # the distance modulus, in magnitudes
+    distmod: Quantity[u.mag]  # the distance modulus
 
 
 def _comoving(model: _Model, z: f64) -> Raises[f64, IntegrationError]:
@@ -304,13 +304,15 @@ class FLRW(Struct):
         scalar's bits."""
         return _luminosity_distance_array(self._model, z) * (u.Mpc)
 
-    def distmod(self, z: f64) -> Raises[f64, IntegrationError]:
-        """The distance modulus to redshift `z`, in magnitudes, a plain number in the prototype."""
-        return _distmod(self._model, z)
+    def distmod(self, z: f64) -> Raises[Quantity[u.mag], IntegrationError]:
+        """The distance modulus to redshift `z`, in magnitudes (card 179)."""
+        return _distmod(self._model, z) * (u.mag)
 
-    def distmod(self, z: Array[f64, 1]) -> Raises[Array[f64, 1], IntegrationError]:
+    def distmod(
+        self, z: Array[f64, 1],
+    ) -> Raises[Quantity[Array[f64, 1], u.mag], IntegrationError]:
         """`distmod` at each redshift of `z`, in parallel, each element with the scalar's bits."""
-        return _distmod_array(self._model, z)
+        return _distmod_array(self._model, z) * (u.mag)
 
     def lookback_time(self, z: f64) -> Raises[Quantity[u.Gyr], IntegrationError]:
         """How long ago light now arriving left a source at redshift `z`."""
@@ -383,7 +385,8 @@ class FLRW(Struct):
         (AstroBaryon's addition, card 158)."""
         each = _distances(self._model, z)
         return Distances(each.comoving * u.Mpc, each.transverse * u.Mpc,
-                         each.angular_diameter * u.Mpc, each.luminosity * u.Mpc, each.distmod)
+                         each.angular_diameter * u.Mpc, each.luminosity * u.Mpc,
+                         each.distmod * u.mag)
 
     def z_at_value(
         self, name: str, fval: Quantity[u.Gyr], zmin: f64 = 1e-8, zmax: f64 = 1000.0,
@@ -406,9 +409,17 @@ class FLRW(Struct):
         return z_at(self._model, name, DISTANCES, fval.value, zmin, zmax, ztol, maxfun)
 
     def z_at_value(
+        self, name: str, fval: Quantity[u.mag], zmin: f64 = 1e-8, zmax: f64 = 1000.0,
+        ztol: f64 = 1e-8, maxfun: int = 500,
+    ) -> Raises[f64, ValueError | CosmologyError]:
+        """The redshift at which `"distmod"`, the one method that gives magnitudes, equals
+        `fval`."""
+        return z_at(self._model, name, MAGNITUDES, fval.value, zmin, zmax, ztol, maxfun)
+
+    def z_at_value(
         self, name: str, fval: f64, zmin: f64 = 1e-8, zmax: f64 = 1000.0, ztol: f64 = 1e-8,
         maxfun: int = 500,
     ) -> Raises[f64, ValueError | CosmologyError]:
-        """The redshift at which the method `name` that gives a plain number, such as
-        `"distmod"` or `"Om"`, equals `fval`."""
+        """The redshift at which the method `name` that gives a plain number, such as `"Om"`,
+        equals `fval`."""
         return z_at(self._model, name, NUMBERS, fval, zmin, zmax, ztol, maxfun)

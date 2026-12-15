@@ -15,9 +15,11 @@ It writes three files:
 - `table.expected`, what the same lines print in AstroPy.
 
 Units Baryon's compile-time units cannot hold yet are left out and listed in the module's
-docstring: the logarithmic ones, `mag`, `dex` as a function unit and `dB`. The dimensionless
-ones are held (roadmap 4.2.3.3): `dimensionless_unscaled` as a unit divided by itself, which
-cancels to the plain number, and `percent` as a number times it.
+docstring. The dimensionless ones are held (roadmap 4.2.3.3): `dimensionless_unscaled` as a
+unit divided by itself, which cancels to the plain number, and `percent` as a number times it.
+The logarithmic units are held as AstroPy's plain units (roadmap 4.2.3.2, card 179): `dex`,
+`dB = 0.1 dex`, and `mag = -0.4 dex` with its prefixed forms; AstroPy's magnitudes of a
+physical unit, `ABmag` and `STmag`, wait for a record of their own.
 """
 
 import keyword
@@ -55,8 +57,9 @@ def dimensionless(unit):
 
 def held(unit):
     """Whether Baryon's compile-time units can hold `unit`: an irreducible unit, a
-    dimensionless one with a positive scale, or one whose decomposition has a positive scale
-    and at least one irreducible unit, none of them `dex`."""
+    dimensionless one with a positive scale, or one whose decomposition has a scale other than
+    zero and at least one irreducible unit. The magnitudes, `mag = -0.4 dex`, have a negative
+    scale, which Baryon's units hold since card 179."""
     if isinstance(unit, IrreducibleUnit):
         return True
     if dimensionless(unit):
@@ -64,9 +67,7 @@ def held(unit):
     if isinstance(unit, CompositeUnit):
         return False
     decomposed = unit.decompose()
-    if decomposed.scale <= 0 or not decomposed.bases:
-        return False
-    return all(base.to_string() != "dex" for base in decomposed.bases)
+    return decomposed.scale != 0 and bool(decomposed.bases)
 
 
 def expression(unit, base_names, prefix=""):
@@ -138,6 +139,12 @@ def write_library(bases, defined, alias_lines, left_out):
         + ", ".join(f"`{name}`" for name in left_out) + ".",
         width=96,
     )
+    if not left_out:
+        shown = (
+            "The magnitudes, `mag = -0.4 dex` and its prefixed forms, are AstroPy's plain units\n"
+            "(roadmap 4.2.3.2, card 179); AstroPy's `ABmag` and `STmag` wait for a record of\n"
+            "their own."
+        )
     header = f'''"""The `astrobaryon.units` module: AstroPy's units, with AstroPy's names
 (roadmap 4.2.3.1).
 

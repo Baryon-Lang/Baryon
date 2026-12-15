@@ -158,6 +158,7 @@ mod callables;
 mod classes;
 mod conformance;
 mod constant;
+mod copy_types;
 mod declare;
 mod destructors;
 mod elementwise;

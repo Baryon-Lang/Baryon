@@ -92,10 +92,11 @@ impl<'db> Classes<'db> {
         // `T | None`, which is then a box on the heap: copied by its bits, it would be freed
         // twice (card 100). A field that is not a copy type is reported where it is declared.
         let ty = Type::new(self.db, TypeKind::Struct(nominal.clone()));
+        let parameters = crate::outline::type_parameters(self.tree, entry.statement);
         if *copy
-            && fields
-                .iter()
-                .all(|field| crate::declare::field_copies(self.db, field.ty))
+            && fields.iter().all(|field| {
+                crate::copy_types::copies_for_some(self.db, field.ty, self.file, &parameters)
+            })
             && (types::holds_itself(self.db, ty, &declared)
                 || self.reaches_its_class(nominal, fields, &declared))
         {
