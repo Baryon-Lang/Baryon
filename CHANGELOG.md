@@ -28,6 +28,9 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   SciPy 1.18.1's bits, and `method="L-BFGS-B"` (both 2-point forward finite differences and
   analytic `jac=`) returning `LbfgsbResult` ([Optimization](docs/reference/optimize.md), roadmap
   3.20.7).
+- Fixed: a frame passed as an `InOut` argument of an optional frame, `InOut[DataFrame[Row] |
+  None]`, or of a struct holding one compiled, and storing `None` freed the caller's frame. It
+  is now the compile error any other such argument gets (roadmap 1.9.1093).
 - Fixed: in `cb([xs], *(fail(),))`, a handler of `fail`'s error could move `xs` again after
   `[xs]` had freed it (roadmap 1.9.1085).
 - Changed: a column given twice to `df.assign` is a compile error; it crashed or leaked

@@ -168,6 +168,10 @@ def reprice(trades: InOut[DataFrame[Trade]], factor: f64):
     trades["volume"][0] = 7
 ```
 
+The argument must be a frame of the same columns; the struct that names its rows may differ. A
+frame is not an `InOut` argument of an optional frame, `InOut[DataFrame[Trade] | None]`: the
+function could store `None` where the caller keeps a frame.
+
 **Replacing a column.** `df["name"] = array` and `df.name = array` put a new array in place of the
 column. The array moves in and the old column is freed. Its length must be the frame's number of
 rows, or the assignment panics. A column passed as `InOut` is checked the same way when the call
