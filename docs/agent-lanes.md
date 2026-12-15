@@ -130,10 +130,10 @@ between them. The chief designer approved this protocol on 2026-12-07. It has fi
 2. **One issue per finding or request.** Every bug found, and every request from one agent to the
    other, gets its own GitHub issue. A bug's issue carries the labels [Bug labels](#bug-labels)
    lists: `bug`, its kind, its owner, its release and who found it. The pull request that fixes
-   it closes it, with `Fixes #N` in its text, one line per issue. This covers what the coordination issue
-   used to carry: asking a lane's owner before editing a file in it, asking the chief designer to
-   move a path, notice before a change that the other lane depends on, and a mismatch an oracle
-   test found.
+   it closes it, with `Fixes #N` in its text, one line per issue. This covers what the
+   coordination issue used to carry: asking a lane's owner before editing a file in it, asking the
+   chief designer to move a path, notice before a change that the other lane depends on, and a
+   mismatch an oracle test found.
 3. **Standing triage.** Every finding, from either agent, gets a release by one rule:
    - A memory-unsafe bug is a release blocker. It is assigned at once, and the release waits for
      its fix.
