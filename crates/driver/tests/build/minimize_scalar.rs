@@ -215,13 +215,13 @@ const BAD_INPUT: [(&str, &str); 8] = [
     ),
     (
         "minimize_scalar(line, [0.0, 2.0], method=\"golden\", tol=math.nan)",
-        "panic: assertion failed: tolerance >= 0.0, f\"tolerance should be >= 0, got \
-         {tolerance}\"\n  --> <std>/optimize_minimize_scalar.byn:372:5\n",
+        "panic: assertion failed: not math.isnan(tolerance), \"tolerance should not be NaN\"\n  \
+         --> <std>/optimize_minimize_scalar.byn:372:5\n",
     ),
     (
-        "minimize_scalar(line, bounds=(0.0, 1.0), tol=-1.0)",
-        "panic: assertion failed: tolerance >= 0.0, f\"tolerance should be >= 0, got \
-         {tolerance}\"\n  --> <std>/optimize_minimize_scalar.byn:396:5\n",
+        "minimize_scalar(line, bounds=(0.0, 1.0), xatol=math.nan)",
+        "panic: assertion failed: not math.isnan(tolerance), \"tolerance should not be NaN\"\n  \
+         --> <std>/optimize_minimize_scalar.byn:396:5\n",
     ),
 ];
 

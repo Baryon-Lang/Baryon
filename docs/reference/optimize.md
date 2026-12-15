@@ -320,7 +320,8 @@ line, raises `RuntimeError`; three points that do not bracket a minimum raise `V
 negative `xtol`, a `bracket` of another length or out of order, and `bounds` that are not
 finite or out of order panic with SciPy's messages. So do a NaN tolerance, for every method,
 and `bounds` so far apart that their distance overflows `f64`, where SciPy would report a
-search that never ran, or `inf`, as a success (roadmap 1.9.1080).
+search that never ran, or `inf`, as a success (roadmap 1.9.1080). A negative tolerance for
+`"golden"` or `"bounded"` runs to `maxiter` and reports failure, as in SciPy.
 
 ## Minimizing a function of several variables
 

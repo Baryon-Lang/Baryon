@@ -361,15 +361,15 @@ def minimize_scalar[*Ts](
 ) -> Raises[MinimizeScalarResult, ValueError | RuntimeError]:
     """The minimum of `fun(x, *args)` by the golden-section search, as
     `scipy.optimize.minimize_scalar` with `method="golden"`. `bracket` is as for `"brent"`.
-    `xtol` is the relative tolerance, √ε when neither it nor `tol` is given. Panics, as SciPy
-    raises `ValueError`, for a negative tolerance, and for a NaN one, as `"brent"` does
-    (roadmap 1.9.1080)."""
+    `xtol` is the relative tolerance, √ε when neither it nor `tol` is given. Panics for a NaN
+    tolerance, with which the search would stop at once and report success (roadmap 1.9.1080);
+    a negative one runs to `maxiter` and reports failure, as in SciPy."""
     tolerance = ROOT_EPSILON
     if xtol is not None:
         tolerance = xtol
     elif tol is not None:
         tolerance = tol
-    assert tolerance >= 0.0, f"tolerance should be >= 0, got {tolerance}"
+    assert not math.isnan(tolerance), "tolerance should not be NaN"
     return _golden(fun, bracket, args, (maxiter, tolerance))
 
 
@@ -386,12 +386,12 @@ def minimize_scalar[*Ts](
     """The minimum of `fun(x, *args)` between the two `bounds` by Brent's bounded method, as
     `scipy.optimize.minimize_scalar` with `method="bounded"`, its default with `bounds`.
     `xatol` is the absolute tolerance, 1e-5 when neither it nor `tol` is given, and `maxiter`
-    is the most calls of `fun`. Panics for a negative or NaN tolerance, as `"brent"` does
-    (roadmap 1.9.1080)."""
+    is the most calls of `fun`. Panics for a NaN tolerance, with which the search would stop at
+    once and report success (roadmap 1.9.1080)."""
     tolerance = 1e-5
     if xatol is not None:
         tolerance = xatol
     elif tol is not None:
         tolerance = tol
-    assert tolerance >= 0.0, f"tolerance should be >= 0, got {tolerance}"
+    assert not math.isnan(tolerance), "tolerance should not be NaN"
     return _bounded(fun, bounds, args, (maxiter, tolerance))
