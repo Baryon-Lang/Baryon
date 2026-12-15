@@ -38,6 +38,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Generics and traits](generics.md) | Generic functions and structs, traits, embedded structs |
 | [Overloaded functions and methods](overloads.md) | Library functions, and any struct's methods and `__init__`, that share a name, picked by argument type or by a literal option |
 | [Values and references](values-and-references.md) | Moves, copies, borrows, and the exclusivity check, written as a decision procedure |
+| [Copy types](copy-types.md) | Which types copy instead of moving, generic `Copy` structs included, and why structs move by default |
 | [Errors and panics](errors.md) | `Raises`, `raise`, `try`/`except`, and failures that stop the program |
 | [Parallel and vector loops](parallel-loops.md) | `prange`, reductions, the disjoint-write rule, adding into shared arrays with `accumulate=`, and `simd` |
 | [Tests](tests.md) | `@test` functions and how `baryon test` runs and reports them |

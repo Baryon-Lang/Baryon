@@ -145,7 +145,7 @@ pub(crate) fn satisfies<'db>(
             f64(*element)
         }
         (Trait::VectorSpace, _) => f64(ty),
-        (Trait::Copy, _) => crate::declare::field_copies(db, ty),
+        (Trait::Copy, _) => crate::copy_types::field_copies(db, ty),
         _ => false,
     }
 }

@@ -318,7 +318,8 @@ impl<'db> Lowerer<'db> {
 }
 
 /// Whether `ty` is a copy type, one an array may hold: a number, `bool`, a `Fixed` array, an
-/// enum, a struct declared `Copy`, a type parameter bounded by `Copy`, `Number` or `Float`,
+/// enum, a struct declared `Copy` (a generic one with type arguments that make its fields
+/// copy types, decision 0090), a type parameter bounded by `Copy`, `Number` or `Float`,
 /// or a union whose members are all of these or `None` (decision 0032). An unknown type
 /// counts as one, so an error is reported once, where it was made. An unbounded type
 /// parameter does not (card 100): a `str` or a list may stand for it, and copying one by its
@@ -331,7 +332,8 @@ pub(crate) fn is_copy<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
         &TypeKind::Parameter { file, name } => crate::traits::copies_by_bound(db, file, name),
         TypeKind::Struct(nominal) => matches!(
             outline(db, nominal.file).get(nominal.name).map(|entry| &entry.kind),
-            Some(Kind::Class(class)) if class.copy
+            Some(Kind::Class(class))
+                if class.copy && crate::copy_types::copies_with(db, class, &nominal.arguments)
         ),
         TypeKind::Union(members) => members
             .iter()
