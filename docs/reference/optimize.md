@@ -3,8 +3,9 @@
 The `optimize` module is SciPy's `scipy.optimize` written in Baryon, with SciPy's names and calls
 ([decision 0071](../decisions/0071-optimize-api.md), roadmap 3.20). The bracketing root finders
 `newton`, `root_scalar` and `minimize_scalar` (roadmap 3.20.1), `curve_fit` and
-`least_squares` by Levenberg-Marquardt (roadmap 3.20.2), and `minimize` by Nelder-Mead (roadmap
-3.20.3) are built. SLSQP comes next.
+`least_squares` by Levenberg-Marquardt (roadmap 3.20.2), and `minimize` by Nelder-Mead
+(roadmap 3.20.3) and L-BFGS-B with box bounds on both (roadmap 3.20.7) are built. SLSQP comes
+next.
 
 | Name | Method | SciPy |
 | --- | --- | --- |
@@ -297,22 +298,30 @@ finite or out of order panic with SciPy's messages.
 
 ## Minimizing a function of several variables
 
-`minimize(fun, x0, args=(), method="Nelder-Mead")` finds a minimum of `fun(x, *args)` near
-`x0` by the Nelder-Mead simplex method: N + 1 points that reflect, expand, contract and shrink
-downhill, with no derivatives. It is SciPy 1.18's `scipy.optimize.minimize` with that method,
-step for step, so `x`, `fun`, `nit`, `nfev` and the final simplex have SciPy's bits. `fun` takes
-the variables as an `Array[f64, 1]`. SciPy's other methods are not built, so `method` must be
-written; `"nelder-mead"` is the same method, as SciPy lowercases it.
+`minimize` minimizes a scalar function `fun(x, *args)` where `x` is an `Array[f64, 1]`. Because
+SciPy's default BFGS and most other methods are not built yet, `method` must be passed by
+keyword as a string literal: `"Nelder-Mead"` (or `"nelder-mead"`) or `"L-BFGS-B"` (or
+`"l-bfgs-b"`). Options are keyword arguments with SciPy's names and defaults, where SciPy takes
+`options={...}` ([decision 0071](../decisions/0071-optimize-api.md), amendment for card 87).
 
-The options are keyword arguments with SciPy's names and defaults, where SciPy takes
-`options={...}` ([decision 0071](../decisions/0071-optimize-api.md), amendment for card 87):
+Both methods accept `bounds` as `None` or a `(lb, ub)` pair of `Array[f64, 1]` bounds with
+`-inf` and `inf` for unbounded coordinates (matching `least_squares` and SciPy's `Bounds`).
+Either bound array may have length 1, in which case it broadcasts to `len(x0)`.
+
+### Nelder-Mead (`method="Nelder-Mead"`)
+
+`minimize(fun, x0, args=(), *, method="Nelder-Mead", ...)` uses N + 1 points that reflect,
+expand, contract and shrink downhill without derivatives. It follows SciPy 1.18.1 step for step,
+including `bounds` clamping of `x0`, `initial_simplex` and trial points, so `x`, `fun`, `nit`,
+`nfev` and the final simplex match SciPy's bits:
 
 | Option | Meaning | Default |
 | --- | --- | --- |
-| `xatol`, `fatol` | Stop when every point is within `xatol` of the best in each coordinate and every value within `fatol` of the least | `tol`, or `1e-4` |
-| `maxiter`, `maxfev` | The most iterations and calls of `fun`; with one given, the other has no limit | `200 × len(x0)` each |
-| `adaptive` | Scale the steps to the number of variables (Gao and Han), for many variables | `False` |
-| `initial_simplex` | The N + 1 starting points as rows of an `Array[f64, 2]` | `x0` and `x0` with each coordinate 5 % larger |
+| `bounds` | Lower and upper box bounds `(lb, ub)` (length `len(x0)` or `1`) | `None` |
+| `xatol`, `fatol` | Stop when simplex step <= `xatol` and value spread <= `fatol` | `tol`, or `1e-4` |
+| `maxiter`, `maxfev` | Most iterations and calls to `fun`; with one given, the other is unlimited | `200 * len(x0)` each |
+| `adaptive` | Scale simplex step factors to dimension (Gao and Han) | `False` |
+| `initial_simplex` | The N + 1 starting points as rows of an `Array[f64, 2]` | `x0` and 5 % coordinate steps |
 
 ```python
 from optimize import minimize
@@ -326,13 +335,77 @@ def main():
     found = minimize(rosen, Array([-1.2, 1.0]), method="Nelder-Mead", xatol=1e-8, fatol=1e-8)
     print(found.x[0], found.x[1], found.nit, found.nfev, found.success)
     # 0.9999999991878143 0.9999999984419192 117 219 True
+
+    bounded = minimize(
+        rosen,
+        Array([-1.2, 1.0]),
+        method="Nelder-Mead",
+        bounds=(Array([-2.0, -2.0]), Array([0.7, 2.0])),
+    )
+    print(bounded.x[0], bounded.x[1], bounded.nit, bounded.nfev, bounded.success)
+    # 0.6999999999999997 0.48997564328228294 79 144 True
 ```
 
 The result is a `MinimizeResult` with SciPy's fields `x`, `fun`, `nit`, `nfev`, `status`,
 `success` and `message`; SciPy's `final_simplex` pair is two fields, `final_simplex` and
-`final_values`. As in SciPy, a search that runs out of calls or iterations is not an error:
-`status` is 1 or 2 and `success` false. An `initial_simplex` of the wrong shape panics with
-SciPy's message.
+`final_values`. As in SciPy, running out of calls or iterations is not an error: `status` is 1 or
+2 and `success` is false. An `initial_simplex` of the wrong shape or invalid `bounds` (shape
+mismatch or `lb > ub`) panics with SciPy's message.
+
+### L-BFGS-B (`method="L-BFGS-B"`)
+
+`minimize(fun, x0, args=(), *, method="L-BFGS-B", ...)` solves smooth box-constrained problems
+using limited-memory BFGS with generalized Cauchy points, subspace minimization and a
+More-Thuente line search, following SciPy 1.18.1's L-BFGS-B algorithm. It provides two keyword
+overloads:
+
+1. Without `jac`: estimates gradients using SciPy 1.18.1's bounds-aware 2-point forward finite
+   differences with step `eps`.
+2. With `jac=grad`: calls `grad(x, *args) -> Array[f64, 1]` for analytic gradients.
+
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `bounds` | Lower and upper box bounds `(lb, ub)` (length `len(x0)` or `1`) | `None` |
+| `tol` | Sets `ftol` and `gtol` when those options keep their defaults | `None` |
+| `maxcor` | Number of limited-memory BFGS vector pairs stored | `10` |
+| `ftol` | Relative function-change stopping tolerance | `2.220446049250313e-09` |
+| `gtol` | Infinity-norm stopping tolerance on the projected gradient | `1e-5` |
+| `eps` | Step size for 2-point forward finite differences when `jac` is omitted | `1e-8` |
+| `maxfun`, `maxiter` | Maximum function evaluations and outer iterations | `15000` each |
+| `maxls` | Maximum line-search trial steps per iteration | `20` |
+
+Both L-BFGS-B overloads return `Raises[LbfgsbResult, ValueError]`. Invalid `bounds` (mismatched
+shapes or `lb > ub`) or `maxls <= 0` raise `ValueError`. `LbfgsbResult` has fields `x`, `fun`,
+`jac`, `nit`, `nfev`, `njev`, `status`, `message` and `success` (`hess_inv` is omitted). When
+every coordinate is fixed by bounds (`lb[i] == ub[i]` everywhere), `minimize` evaluates `fun`
+once without running iterations and returns `x = lb.copy()`, `jac` filled with `nan`, `nit = 0`,
+`nfev = 1`, `njev = 0`, `status = 0`, `message = "All independent variables were fixed by bounds."`
+and `success = True`.
+
+```python
+from optimize import minimize
+
+
+def rosen(p: Array[f64, 1]) -> f64:
+    return (1.0 - p[0]) * (1.0 - p[0]) + 100.0 * (p[1] - p[0] * p[0]) * (p[1] - p[0] * p[0])
+
+
+def rosen_grad(p: Array[f64, 1]) -> Array[f64, 1]:
+    g0 = -400.0 * p[0] * (p[1] - p[0] * p[0]) - 2.0 * (1.0 - p[0])
+    g1 = 200.0 * (p[1] - p[0] * p[0])
+    return Array([g0, g1])
+
+
+def main() -> Raises[None, ValueError]:
+    bounds = (Array([-2.0, -2.0]), Array([0.7, 2.0]))
+    fd = minimize(rosen, Array([-1.2, 1.0]), method="L-BFGS-B", bounds=bounds)
+    print(fd.x[0], fd.x[1], fd.nit, fd.nfev, fd.njev, fd.success)
+    # 0.7 0.48999999500051755 28 120 40 True
+
+    exact = minimize(rosen, Array([-1.2, 1.0]), method="L-BFGS-B", bounds=bounds, jac=rosen_grad)
+    print(exact.x[0], exact.x[1], exact.nit, exact.nfev, exact.njev, exact.success)
+    # 0.7 0.48999999999999994 28 40 40 True
+```
 
 ## Differences from SciPy
 
@@ -365,10 +438,35 @@ SciPy's message.
   `ValueError`; `tol` with `"bounded"` gives no `RuntimeWarning`, and `disp` and a callable
   `method` are not built. Its result is a struct named `MinimizeScalarResult`, whose `status`
   is None for `"brent"` and `"golden"`, where SciPy's `OptimizeResult` has no `status`.
-- `minimize` needs `method="Nelder-Mead"`; SciPy's default BFGS and its other methods are not
-  built. Nelder-Mead's `bounds`, `callback`, `return_all` and `disp` are not built either, and
-  its options are keyword arguments, not an `options` dict. `final_simplex` is two fields,
-  `final_simplex` and `final_values`, where SciPy's is a pair. Points of the simplex with equal
-  values keep their order when sorted, where NumPy's `argsort` may swap them, so a function
-  whose simplex ties can take another path than SciPy's.
-- `toms748` and the rest of `scipy.optimize` are not built yet (roadmap 3.20.4 and 3.20.5).
+- `minimize` requires `method` to be passed by keyword as a literal (`"Nelder-Mead"`,
+  `"nelder-mead"`, `"L-BFGS-B"`, or `"l-bfgs-b"`); SciPy's default BFGS and other methods are
+  not built yet. Options are keyword arguments rather than an `options` dict, and `callback`,
+  `return_all`, `disp`, `iprint` and `jac=True` (a single callable returning `(fun, jac)`) are
+  not built.
+- Both `"Nelder-Mead"` and `"L-BFGS-B"` take `bounds` as a `(lb, ub)` pair of 1D arrays with
+  `-inf` and `inf` for unbounded coordinates (and length-1 broadcast), rather than SciPy
+  `minimize`'s list of pairs or `Bounds` object. Invalid `bounds` panic in `"Nelder-Mead"` and
+  raise `ValueError` in `"L-BFGS-B"`.
+- `"Nelder-Mead"` splits `final_simplex` into two fields, `final_simplex` and `final_values`,
+  where SciPy's is a pair. Equal-valued simplex points preserve their order when sorted, where
+  NumPy's `argsort` may swap them, so a function with simplex ties can take a different path.
+- `"L-BFGS-B"` returns `LbfgsbResult` and omits `hess_inv`. When every coordinate is fixed by
+  bounds (`lb == ub` everywhere), `jac` is filled with `nan`, matching SciPy's partially-fixed
+  coordinate convention. Its linear algebra uses scalar IEEE-754 arithmetic rather than
+  OpenBLAS kernels (`dnrm2`, `dpotrf`, `dtrtrs`), so trajectories can differ from SciPy's
+  where roundoff shifts line-search or stopping decisions:
+  - Bit-exact results: 19 of the 35 L-BFGS-B oracle cases (fixed, empty, 1-D, 3-D bowl,
+    active-bound analytic-gradient Rosenbrock, and limit edge cases) match SciPy 1.18.1 to the
+    bit across all fields and counts, as do bounded `"Nelder-Mead"` runs (except
+    transcendental objectives whose `exp` calls differ at ULP, where the `centroid_symmetry`
+    case agrees to `1e-10`).
+  - Analytic gradients (`jac=`): runs agree with SciPy to within about `1e-12` in `x` (most
+    within `1e-14` to `1e-15`), `1e-15` in `fun`, and `5e-11` in `jac`, with matching `nit`,
+    `nfev`, and `njev`.
+  - Finite differences (no `jac`): runs can stop up to about `1e-5` away in `x` and `2e-3` off
+    in `jac` (within `2e-9` in `fun`), and their `nit`, `nfev`, and `njev` counts can differ
+    from SciPy's.
+  - Nonsmooth problems that stop as `ABNORMAL` can differ from SciPy by up to `1e-3` in `x`
+    and `2e-3` in `jac` and `fun`, with differing iteration and call counts.
+- `toms748` and the rest of `scipy.optimize` (such as `SLSQP`) are not built yet (roadmap
+  3.20.4 and 3.20.5).

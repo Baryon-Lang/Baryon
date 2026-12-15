@@ -111,6 +111,27 @@ def main() -> Raises[None, ValueError | RuntimeError]:
         s2: Array[f64, 2] = Array.zeros((4, 3))
         r_nm = minimize(bowl, Array([1.0, 2.0]), method="Nelder-Mead", initial_simplex=s2)
         print(r_nm.fun)
+    elif case == "nm_bounds_empty":
+        r_nm = minimize(
+            bowl, Array([1.0, 2.0]), method="Nelder-Mead", bounds=(Array.zeros(0), Array.zeros(0))
+        )
+        print(r_nm.fun)
+    elif case == "nm_bounds_len":
+        r_nm = minimize(
+            bowl,
+            Array([1.0, 2.0]),
+            method="Nelder-Mead",
+            bounds=(Array([0.0, 0.0, 0.0]), Array([2.0, 2.0])),
+        )
+        print(r_nm.fun)
+    elif case == "nm_bounds_inverted":
+        r_nm = minimize(
+            bowl,
+            Array([1.0, 2.0]),
+            method="Nelder-Mead",
+            bounds=(Array([2.0, 0.0]), Array([1.0, 2.0])),
+        )
+        print(r_nm.fun)
     elif case == "lsq_ftol_low":
         r_lsq = least_squares(res3, Array([0.0, 0.0]), method="lm", ftol=1e-20)
         print(r_lsq.cost)
@@ -203,6 +224,15 @@ fn check_compile_errors(results: &mut Vec<(String, Result<(), String>)>) {
             "not one of the listed values",
         ),
         (
+            "compile.minimize_nelder_mead_jac",
+            "from optimize import minimize\n\
+             def f(p: Array[f64, 1]) -> f64:\n    return p[0] * p[0]\n\
+             def g(p: Array[f64, 1]) -> Array[f64, 1]:\n    return Array([2.0 * p[0]])\n\
+             def main():\n    \
+             print(minimize(f, Array([1.0]), method=\"Nelder-Mead\", jac=g).fun)\n",
+            "has no parameter `jac`",
+        ),
+        (
             "compile.least_squares_trf",
             "from optimize import least_squares\n\
              def f(p: Array[f64, 1]) -> Array[f64, 1]:\n    return p\n\
@@ -282,6 +312,15 @@ fn optimize_panics_and_compile_errors_match_spec() {
         (
             "nm_simplex_inconsistent_x0",
             "Size of `initial_simplex` is not consistent with `x0`",
+        ),
+        ("nm_bounds_empty", "`lb` and `ub` must be non-empty."),
+        (
+            "nm_bounds_len",
+            "The number of bounds is not compatible with the length of `x0`.",
+        ),
+        (
+            "nm_bounds_inverted",
+            "An upper bound is less than the corresponding lower bound.",
         ),
         (
             "lsq_ftol_low",

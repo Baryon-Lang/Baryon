@@ -11,8 +11,7 @@ use std::process::Command;
 
 /// Baryon program exercising `RectBivariateSpline` across degrees, `bbox`, `__call__`,
 /// overloaded `ev` (scalar, 1-D, 2-D, broadcasting, empty), clamping, accessors, and `integral`.
-const PROGRAM: &str = r"from math import cos, sin
-from interpolate import RectBivariateSpline
+const PROGRAM: &str = r"from interpolate import RectBivariateSpline
 
 
 def main():
@@ -21,7 +20,13 @@ def main():
     z: Array[f64, 2] = Array.zeros((6, 6))
     for i in range(6):
         for j in range(6):
-            z[i, j] = sin(x[i]) * cos(0.5 * y[j]) + 0.2 * x[i] * y[j]
+            xi = x[i]
+            yj = y[j]
+            z[i, j] = (
+                1.0 / (1.0 + 0.25 * xi * xi + 0.125 * yj * yj)
+                + 0.01 * xi * xi * xi * xi * yj
+                - 0.1 * xi * yj
+            )
 
     rbs = RectBivariateSpline(x, y, z)
     tx, ty = rbs.get_knots()
@@ -62,15 +67,15 @@ def main():
 /// Expected output matching `SciPy` 1.18.1 for [`PROGRAM`].
 const EXPECTED: &str = "\
 3 3 10 10 36 0.0
-0.9325541251886286 0.03184363250644406 -0.09545518828746077
-0.9325541251886286 0.6103805672590121
-0.5205338674634479 1.6438737379113866
-1.023347433267367 0.8936905238331205 0.49443906523300035
-2 2 0.4233871588295963 0.19942823775972465 1.0384792016344335 1.5751289280184348
+0.26621629599475444 0.05477791563126281 0.015942751583430042
+0.26621629599475444 -0.2115217423253889
+0.7929916322992148 0.7304914220684705
+0.6693675209691368 0.21866839041968308 -0.19073276098400566
+2 2 0.8410046717532801 0.23414511616850747 0.4746795810379776 0.5718188539612402
 0 3
-0.908448885194072 0.0
--0.37373951806109407 -0.3264785886440943 -0.4257534999758095
-8.165533495912932 -8.165533495912932 0.0
+0.2775983625367944 0.24242424242424243
+0.8357101872223535 0.24637685158779263 0.3519529580086552
+3.3456762125327555 -3.3456762125327555 0.0
 ";
 
 /// `RectBivariateSpline` compiles, runs, and prints `SciPy`'s exact values across fits,

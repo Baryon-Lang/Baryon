@@ -19,6 +19,10 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   broadcasting; `bbox` takes a `list[f64]` without per-element `None`, `s > 0` panics,
   `partial_derivative` is deferred (`I.513`), and out-of-domain queries clamp to the spline
   boundary as SciPy's C `fpbisp` does (roadmap 3.21.7).
+- Added: `optimize.minimize` now supports `bounds=(lb, ub)` on `method="Nelder-Mead"`, giving
+  SciPy 1.18.1's bits, and `method="L-BFGS-B"` (both 2-point forward finite differences and
+  analytic `jac=`) returning `LbfgsbResult` ([Optimization](docs/reference/optimize.md), roadmap
+  3.20.7).
 - Fixed: the variable of a loop over `df.itertuples()` could be moved and assigned, but a move
   freed the row's text twice and a read after an assignment saw the old row. The variable now
   owns each row (roadmap 1.9.1072).

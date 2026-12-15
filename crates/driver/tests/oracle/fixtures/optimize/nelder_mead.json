@@ -132,6 +132,435 @@
         ]
       }
     },
+    "bounded_bcast_len1": {
+      "final_simplex": {
+        "hex": "a8703d0ad7a3c43f0000000000000000a8703d0ad7a3c43f0000000000000000ddcef753e3a5c43f0000000000000000",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "e7ac4f39eeace83fe7ac4f39eeace83f2b23bd4eeeace83f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "e7ac4f39eeace83f",
+        "val": "0.7711096877441407"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 51,
+      "nit": 31,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "a8703d0ad7a3c43f0000000000000000",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "bounded_centroid_sym": {
+      "final_simplex": {
+        "hex": "ff9553f759bf28401cc1fdbab75f2f40eb431c9f5abf2840f3751880ac5f2f407a89e9f44fbf28403042dd77b35f2f40",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "601c6a08de584b3fc25c8913df584b3f206a09da16594b3f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "601c6a08de584b3f",
+        "val": "0.0008345684189671292"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 65,
+      "nit": 34,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "ff9553f759bf28401cc1fdbab75f2f40",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "bounded_eq_all": {
+      "final_simplex": {
+        "hex": "000000000000e03f000000000000d03f000000000000e03f000000000000d03f000000000000e03f000000000000d03f",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "000000000000d03f000000000000d03f000000000000d03f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "000000000000d03f",
+        "val": "0.25"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 3,
+      "nit": 1,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "000000000000e03f000000000000d03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "bounded_eq_partial": {
+      "final_simplex": {
+        "hex": "000000000000e03f040000000000d03f000000000000e03f040000000000d03f000000000000e03fd2a145b6f3fdcf3f",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "000000000000d03f000000000000d03fb22e6ea30100d03f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "000000000000d03f",
+        "val": "0.25"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 57,
+      "nit": 35,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "000000000000e03f040000000000d03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "bounded_half_inf": {
+      "final_simplex": {
+        "hex": "333333333333f33f333333333333f33f333333333333f33f333333333333f33f333333333333f33f333333333333f33f",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "333333333333174033333333333317403333333333331740",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "3333333333331740",
+        "val": "5.8"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 24,
+      "nit": 12,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "333333333333f33f333333333333f33f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "bounded_hit_maxfev": {
+      "final_simplex": {
+        "hex": "a2703d0ad783f0bfccccccccccecf03f12ae47e17ad4f0bf6666666666a6f13fffffffffff7ff0bf000000000080f13f",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "60efc530d08a104087e1ea905cd8104003000000d9de1040",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "60efc530d08a1040",
+        "val": "4.135559808808324"
+      },
+      "message": "Maximum number of function evaluations has been exceeded.",
+      "nfev": 20,
+      "nit": 9,
+      "status": 1,
+      "success": false,
+      "x": {
+        "hex": "a2703d0ad783f0bfccccccccccecf03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "bounded_hit_maxiter": {
+      "final_simplex": {
+        "hex": "a8703d0ad75fe9bff0ffffffff83e23fa4703d0ad7adecbf90999999996fe93f2c5c8fc2f5deebbf5c66666666d0e63f",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "0d630f25d2ba0b402d28611a23d20c404aa0705ebaab0d40",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "0d630f25d2ba0b40",
+        "val": "3.466221131832191"
+      },
+      "message": "Maximum number of iterations has been exceeded.",
+      "nfev": 30,
+      "nit": 15,
+      "status": 2,
+      "success": false,
+      "x": {
+        "hex": "a8703d0ad75fe9bff0ffffffff83e23f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "bounded_nan_lb": {
+      "final_simplex": {
+        "hex": "000000000000f87f0000000000000000000000000000f87f0000000000000000000000000000f87ffca9f1d24d620039",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "000000000000f87f000000000000f87f000000000000f87f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "000000000000f87f",
+        "val": "nan"
+      },
+      "message": "Maximum number of function evaluations has been exceeded.",
+      "nfev": 400,
+      "nit": 100,
+      "status": 1,
+      "success": false,
+      "x": {
+        "hex": "000000000000f87f0000000000000000",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "bounded_nan_ub": {
+      "final_simplex": {
+        "hex": "000000000000f87f0000000000000000000000000000f87f0000000000000000000000000000f87ffca9f1d24d620039",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "000000000000f87f000000000000f87f000000000000f87f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "000000000000f87f",
+        "val": "nan"
+      },
+      "message": "Maximum number of function evaluations has been exceeded.",
+      "nfev": 400,
+      "nit": 100,
+      "status": 1,
+      "success": false,
+      "x": {
+        "hex": "000000000000f87f0000000000000000",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "bounded_oob_simplex_reflect": {
+      "final_simplex": {
+        "hex": "000000000000f03f00000000000000c000000000000008405001aa402000f03fc0d0f362ceffffbfd5cde58bf5ff0740a8e8c2ceceffef3f84b1b027acffffbf9a95bba4fdff0740ce99ff30b7ffef3fc19a8e05c8ffffbfad0e4412e0ff0740",
+        "len": 12,
+        "shape": [
+          4,
+          3
+        ]
+      },
+      "final_values": {
+        "hex": "0000000000000000fe36f94ca9c52e3e98cc275729e93d3ead82ec644cac403e",
+        "len": 4,
+        "shape": [
+          4
+        ]
+      },
+      "fun": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 122,
+      "nit": 76,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "000000000000f03f00000000000000c00000000000000840",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      }
+    },
+    "bounded_oob_x0": {
+      "final_simplex": {
+        "hex": "000000000000f8bf0000000000000040000000000000f8bf0000000000000040000000000000f8bf0000000000000040",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "000000000000294000000000000029400000000000002940",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "0000000000002940",
+        "val": "12.5"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 5,
+      "nit": 2,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "000000000000f8bf0000000000000040",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "bounded_rosen_active": {
+      "final_simplex": {
+        "hex": "379c86426466e63f2abf3f3c105ddf3ff0110d945f66e63f141926c8805bdf3f3530df5f5e66e63fbf2cb859635ddf3f",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "0896da144d0ab73f90babd4d600ab73fb863d8c86e0ab73f",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "0896da144d0ab73f",
+        "val": "0.09000093230368844"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 116,
+      "nit": 63,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "379c86426466e63f2abf3f3c105ddf3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "bounded_rosen_interior": {
+      "final_simplex": {
+        "hex": "6fa854990400f03fc4606b280b00f03fc864fc87afffef3fbe6940c061ffef3fe672e0631d00f03f808ce4173700f03f",
+        "len": 6,
+        "shape": [
+          3,
+          2
+        ]
+      },
+      "final_values": {
+        "hex": "4077877fca54f93d03f4ad256c1c1c3e7f441748815f213e",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "fun": {
+        "hex": "4077877fca54f93d",
+        "val": "3.686176915175908e-10"
+      },
+      "message": "Optimization terminated successfully.",
+      "nfev": 146,
+      "nit": 79,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "6fa854990400f03fc4606b280b00f03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
     "bowl5_adaptive": {
       "final_simplex": {
         "hex": "60cac3ba0644e33f93783b4b112af03f535621e99e02f83f20accf33b6faff3fc0528d5919cf0340ae9875a9ef43e33f8b731364142af03f19022d27a702f83f36d43453b4faff3fc2dd59911ccf03408dd4db070044e33f7c4a22830a2af03f188ae76c9d02f83fed0ff38ebefaff3f310742a71bcf03404b3d03c4f543e33fcec836820f2af03f67862d309c02f83f1e24226aaffaff3f879074f01acf0340e43da0bbfe43e33f6240d6c7182af03fe37f2baf9902f83f782301ecb9faff3fbc7a58b81ccf0340b1a63e5e1b44e33f8aac67c3132af03fdec4c8c09a02f83f14496803bbfaff3f5291660c1fcf0340",

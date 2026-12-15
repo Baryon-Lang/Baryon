@@ -1,0 +1,264 @@
+"""Shared bounds validation, clipping and simplex reflection for `optimize.minimize` (roadmap
+3.20.7), matching SciPy 1.18.1 (`scipy/optimize/_constraints.py` and `_optimize.py`).
+
+`optimize_minimize` and `optimize_lbfgsb` use these helpers; a program cannot import this
+file directly.
+"""
+
+import math
+
+from optimize_lbfgsb_blas import ROOT_EPSILON
+
+
+def clip_scalar(value: f64, lower: f64, upper: f64) -> f64:
+    """`value` clamped to `[lower, upper]` with NumPy's `np.clip` NaN semantics: any NaN in
+    `value`, `lower` or `upper` yields NaN."""
+    if math.isnan(value) or math.isnan(lower) or math.isnan(upper):
+        return math.nan
+    if value < lower:
+        return lower
+    if value > upper:
+        return upper
+    return value
+
+
+def clip_vector(
+    point: Array[f64, 1], lower: Array[f64, 1], upper: Array[f64, 1]
+) -> Array[f64, 1]:
+    """A copy of `point` with each coordinate clamped by `clip_scalar`."""
+    dimension = len(point)
+    clipped = point.copy()
+    for index in range(dimension):
+        clipped[index] = clip_scalar(point[index], lower[index], upper[index])
+    return clipped
+
+
+def reflect_and_clip_simplex(
+    simplex: InOut[Array[f64, 2]], lower: Array[f64, 1], upper: Array[f64, 1]
+):
+    """SciPy's initial-simplex bounds adjustment in `_minimize_neldermead`: reflects entries
+    past `upper` into `2 * upper - value` before clamping to `[lower, upper]`. Computing the
+    reflection only inside `value > upper[column]` avoids `inf - inf` NaN when an upper bound
+    is infinity."""
+    rows = simplex.shape[0]
+    columns = simplex.shape[1]
+    for row in range(rows):
+        for column in range(columns):
+            value = simplex[row, column]
+            upper_value = upper[column]
+            if value > upper_value:
+                value = 2.0 * upper_value - value
+            simplex[row, column] = clip_scalar(value, lower[column], upper_value)
+
+
+def _expanded_bound(bound: Array[f64, 1], dimension: int) -> Array[f64, 1]:
+    """`bound` broadcast from length 1 to `dimension`, or copied when already `dimension` long."""
+    if len(bound) == 1:
+        return Array.fill(dimension, bound[0])
+    return bound.copy()
+
+
+def checked_bounds(
+    dimension: int, bounds: tuple[Array[f64, 1], Array[f64, 1]]
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """Validates and broadcasts `(lb, ub)` against `dimension` as SciPy's `Bounds` and
+    `_validate_bounds` do.
+
+    # Errors
+
+    Raises `ValueError` with SciPy's message when either array is empty, its length is neither
+    1 nor `dimension`, or any coordinate has `ub < lb`.
+    """
+    if len(bounds[0]) == 0 or len(bounds[1]) == 0:
+        raise ValueError("`lb` and `ub` must be non-empty.")
+    lower_fits = len(bounds[0]) == 1 or len(bounds[0]) == dimension
+    upper_fits = len(bounds[1]) == 1 or len(bounds[1]) == dimension
+    if not (lower_fits and upper_fits):
+        raise ValueError("The number of bounds is not compatible with the length of `x0`.")
+    lower = _expanded_bound(bounds[0], dimension)
+    upper = _expanded_bound(bounds[1], dimension)
+    for index in range(dimension):
+        if upper[index] < lower[index]:
+            raise ValueError("An upper bound is less than the corresponding lower bound.")
+    return (lower, upper)
+
+
+def asserted_bounds(
+    dimension: int, bounds: tuple[Array[f64, 1], Array[f64, 1]]
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """Validates and broadcasts `(lb, ub)` against `dimension`, panicking with SciPy's
+    messages where `checked_bounds` raises `ValueError` (decision 0065 point 3)."""
+    assert len(bounds[0]) > 0 and len(bounds[1]) > 0, "`lb` and `ub` must be non-empty."
+    lower_fits = len(bounds[0]) == 1 or len(bounds[0]) == dimension
+    upper_fits = len(bounds[1]) == 1 or len(bounds[1]) == dimension
+    assert lower_fits and upper_fits, (
+        "The number of bounds is not compatible with the length of `x0`."
+    )
+    lower = _expanded_bound(bounds[0], dimension)
+    upper = _expanded_bound(bounds[1], dimension)
+    infeasible = False
+    for index in range(dimension):
+        if upper[index] < lower[index]:
+            infeasible = True
+    assert not infeasible, "An upper bound is less than the corresponding lower bound."
+    return (lower, upper)
+
+
+class PreparedBounds(Struct):
+    """Box bounds preprocessed into SciPy `new_bounds_to_old` and `_lbfgsb` `nbd` arrays."""
+
+    lower: Array[f64, 1]  # `_lbfgsb` lower bound array (`0.0` where unbounded below)
+    upper: Array[f64, 1]  # `_lbfgsb` upper bound array (`0.0` where unbounded above)
+    fd_lower: Array[f64, 1]  # finite-difference lower bounds (`-inf` where unbounded)
+    fd_upper: Array[f64, 1]  # finite-difference upper bounds (`+inf` where unbounded)
+    bound_kinds: Array[int, 1]  # `_lbfgsb` `nbd` codes (`0` free, `1` lb, `2` box, `3` ub)
+    fixed_count: int  # number of coordinates with equal finite lower and upper bounds
+    has_bounds: bool  # whether any coordinate has a finite bound
+
+
+def prepare_bounds(
+    n: int, bounds: tuple[Array[f64, 1], Array[f64, 1]] | None
+) -> Raises[PreparedBounds, ValueError]:
+    """Validates `bounds` and converts `NaN` entries to unbounded as SciPy's
+    `new_bounds_to_old` does before invoking `_minimize_lbfgsb`.
+
+    # Errors
+
+    Raises `ValueError` when `checked_bounds` rejects empty, mismatched or inverted bounds.
+    """
+    lower = Array.zeros(n)
+    upper = Array.zeros(n)
+    fd_lower = Array.fill(n, -math.inf)
+    fd_upper = Array.fill(n, math.inf)
+    bound_kinds = Array.zeros(n, int)
+    if bounds is None:
+        return PreparedBounds(lower, upper, fd_lower, fd_upper, bound_kinds, 0, False)
+
+    raw_lower, raw_upper = checked_bounds(n, bounds)
+    fixed_count = 0
+    has_bounds = False
+    for index in range(n):
+        lbi = raw_lower[index]
+        ubi = raw_upper[index]
+        has_lower = not math.isnan(lbi) and lbi > -math.inf
+        has_upper = not math.isnan(ubi) and ubi < math.inf
+        if has_lower:
+            fd_lower[index] = lbi
+            lower[index] = lbi
+            has_bounds = True
+        if has_upper:
+            fd_upper[index] = ubi
+            upper[index] = ubi
+            has_bounds = True
+        if has_lower and has_upper:
+            bound_kinds[index] = 2
+            if lbi == ubi:
+                fixed_count += 1
+        elif has_lower:
+            bound_kinds[index] = 1
+        elif has_upper:
+            bound_kinds[index] = 3
+    return PreparedBounds(lower, upper, fd_lower, fd_upper, bound_kinds, fixed_count, has_bounds)
+
+
+def arrays_equal(first: Array[f64, 1], second: Array[f64, 1]) -> bool:
+    """Exact IEEE elementwise equality matching `np.array_equal` (`NaN != NaN`)."""
+    n = len(first)
+    if len(second) != n:
+        return False
+    for index in range(n):
+        if first[index] != second[index]:
+            return False
+    return True
+
+
+def clamp_trial_point(
+    base: Array[f64, 1],
+    step: f64,
+    direction: Array[f64, 1],
+    lower: Array[f64, 1],
+    upper: Array[f64, 1],
+    bound_kinds: Array[int, 1],
+    out: InOut[Array[f64, 1]],
+):
+    """Computes `out = clip(base + step * direction, lower, upper)` along feasible bounds."""
+    for index in range(len(out)):
+        value = base[index] + step * direction[index]
+        kind = bound_kinds[index]
+        if kind != 0:
+            if kind <= 2 and value < lower[index]:
+                value = lower[index]
+            elif kind >= 2 and value > upper[index]:
+                value = upper[index]
+        out[index] = value
+
+
+def fd_step_for_coordinate(xi: f64, eps: f64, lbi: f64, ubi: f64, check_bounds: bool) -> f64:
+    """2-point finite-difference step matching `scipy.optimize._numdiff.approx_derivative`."""
+    hi = eps
+    if (xi + hi) - xi == 0.0:
+        sign_x = 1.0 if xi >= 0.0 else -1.0
+        scale = abs(xi)
+        if scale < 1.0:
+            scale = 1.0
+        hi = ROOT_EPSILON * sign_x * scale
+    if check_bounds:
+        lower_dist = xi - lbi
+        upper_dist = ubi - xi
+        xt = xi + hi
+        violated = xt < lbi or xt > ubi
+        max_dist = lower_dist if lower_dist >= upper_dist else upper_dist
+        fitting = abs(hi) <= max_dist
+        if violated and fitting:
+            hi = -hi
+        elif not fitting:
+            hi = upper_dist if upper_dist >= lower_dist else -lower_dist
+    return hi
+
+
+def eval_packed[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x_sub: Array[f64, 1],
+    args: tuple[*Ts],
+    has_fixed: bool,
+    free_positions: Array[int, 1],
+    fixed_template: Array[f64, 1],
+) -> f64:
+    """Evaluates `fun` on `x_sub`, inserting fixed coordinates from `fixed_template` when
+    reduced-dimension FD optimization is active."""
+    if not has_fixed:
+        return fun(x_sub, *args)
+    full_x = fixed_template.copy()
+    for index in range(len(free_positions)):
+        full_x[free_positions[index]] = x_sub[index]
+    return fun(full_x, *args)
+
+
+def forward_diff_grad[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x_sub: Array[f64, 1],
+    f0: f64,
+    args: tuple[*Ts],
+    eps: f64,
+    fd_lower: Array[f64, 1],
+    fd_upper: Array[f64, 1],
+    has_bounds: bool,
+    has_fixed: bool,
+    free_positions: Array[int, 1],
+    fixed_template: Array[f64, 1],
+) -> tuple[Array[f64, 1], int]:
+    """Bounds-aware 2-point forward finite-difference gradient matching SciPy `1.18.1`."""
+    n_sub = len(x_sub)
+    grad = Array.zeros(n_sub)
+    x_pert = x_sub.copy()
+    calls = 0
+    for index in range(n_sub):
+        saved = x_pert[index]
+        hi = fd_step_for_coordinate(saved, eps, fd_lower[index], fd_upper[index], has_bounds)
+        x_pert[index] = saved + hi
+        dx = x_pert[index] - saved
+        f_pert = eval_packed(fun, x_pert, args, has_fixed, free_positions, fixed_template)
+        calls += 1
+        grad[index] = (f_pert - f0) / dx
+        x_pert[index] = saved
+    return (grad, calls)

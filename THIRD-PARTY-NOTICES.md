@@ -111,6 +111,25 @@ license. Both are part of SciPy, under the BSD 3-clause license whose text is gi
 | [`crates/driver/library/spatial_kdtree.byn`](crates/driver/library/spatial_kdtree.byn) | `KDTree` and `cKDTree` with the argument checks of `_kdtree.py` and `_ckdtree.pyx` |
 | [`crates/driver/tests/fixtures/ndimage/`](crates/driver/tests/fixtures/ndimage/) and [`crates/driver/tests/fixtures/spatial/`](crates/driver/tests/fixtures/spatial/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
 
+## SciPy's optimize (L-BFGS-B)
+
+The L-BFGS-B bound-constrained optimizer of SciPy 1.18.1 (`scipy/optimize/_lbfgsb/` C source,
+`_lbfgsb_py.py`, `_differentiable_functions.py`, `_numdiff.py`, and `_constraints.py`) and the
+bounds handling of `_minimize_neldermead` in `scipy/optimize/_optimize.py`, ported to Baryon for
+`optimize.minimize` (roadmap 3.20.7). Both are part of SciPy, under the BSD 3-clause license whose
+text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/optimize_minimize_bounds.byn`](crates/driver/library/optimize_minimize_bounds.byn) | Bounds broadcasting and validation, Nelder-Mead simplex reflection/clamping, and bounds-aware 2-point forward finite differences |
+| [`crates/driver/library/optimize_lbfgsb_blas.byn`](crates/driver/library/optimize_lbfgsb_blas.byn) | BLAS-1/Cholesky/triangular-solve helpers (`dpotrf`/`dtrtrs`) and More-Thuente `dcsrch`/`dcstep` line search |
+| [`crates/driver/library/optimize_lbfgsb_matrix.byn`](crates/driver/library/optimize_lbfgsb_matrix.byn) | `LbfgsbState`, compact BFGS representation (`bmv`, `matupd`), active-set initialization, and projected gradient norm |
+| [`crates/driver/library/optimize_lbfgsb_cauchy.byn`](crates/driver/library/optimize_lbfgsb_cauchy.byn) | Generalized Cauchy point (`cauchy`) and breakpoint min-heap (`hpsolb`) |
+| [`crates/driver/library/optimize_lbfgsb_subspace.byn`](crates/driver/library/optimize_lbfgsb_subspace.byn) | Free-variable partitioning (`freev`), KKT matrix assembly (`formk`), reduced gradient (`cmprlb`), and subspace minimization (`subsm`) |
+| [`crates/driver/library/optimize_lbfgsb_step.byn`](crates/driver/library/optimize_lbfgsb_step.byn) | Iteration step driver (`prepare_step`), line-search loop (`lnsrlb`), convergence tests, and SciPy status messages |
+| [`crates/driver/library/optimize_lbfgsb.byn`](crates/driver/library/optimize_lbfgsb.byn) | `LbfgsbResult` and the finite-difference and analytic-gradient `lbfgsb` entrypoints |
+| [`crates/driver/tests/oracle/fixtures/optimize/`](crates/driver/tests/oracle/fixtures/optimize/) | Reference results recorded from SciPy 1.18.1 and the generator script [`generate.py`](crates/driver/tests/oracle/fixtures/optimize/generate.py) |
+
 ## ERFA
 
 The routines of ERFA 2.0.1, the Essential Routines for Fundamental Astronomy, derived from the

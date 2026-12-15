@@ -1,0 +1,421 @@
+"""BLAS-1 vector primitives, small-matrix Cholesky / triangular solves and More-Thuente
+safeguarded line search (`dcsrch`, `dcstep`) for `optimize.minimize(..., method="L-BFGS-B")`
+(roadmap 3.20.7), translated step for step from SciPy 1.18.1 (`scipy/optimize/_lbfgsb`).
+
+`optimize_lbfgsb` and its internal submodules use these helpers; a program cannot import this
+file directly.
+"""
+
+import math
+
+from optimize_minpack import larger, smaller
+
+
+# Square root of machine epsilon for `f64`, SciPy's default relative 2-point finite-diff step.
+ROOT_EPSILON: Final = 1.4901161193847656e-08
+# Line-search curvature, Armijo and xtol parameters from SciPy's `lnsrlb` and `dcstep`.
+SEARCH_FTOL: Final = 1.0e-3
+SEARCH_GTOL: Final = 0.9
+SEARCH_XTOL: Final = 0.1
+EXTRAPE_LOWER: Final = 1.1
+EXTRAPE_UPPER: Final = 4.0
+MAX_STEP_UNBOUNDED: Final = 1.0e10
+
+
+class LineSearchState(Struct):
+    """Persistent state across `dcsrch` calls inside one L-BFGS-B line search (`dsave` and
+    `isave` line-search entries in SciPy's `_lbfgsb`)."""
+
+    finit: f64  # function value at step 0
+    ginit: f64  # directional derivative at step 0
+    gtest: f64  # Armijo slope threshold `ftol * ginit`
+    fx: f64  # function value at `stx`
+    fy: f64  # function value at `sty`
+    gx: f64  # directional derivative at `stx`
+    gy: f64  # directional derivative at `sty`
+    stx: f64  # step of best point found so far
+    sty: f64  # step of opposite bracket endpoint
+    stmin: f64  # current lower safeguard bound for trial step
+    stmax: f64  # current upper safeguard bound for trial step
+    width: f64  # previous bracket width
+    width1: f64  # two-step-ago bracket width
+    stage: int  # 1 while searching for positive slope / Armijo fail, 2 after
+    bracketed: bool  # whether a minimizer has been bracketed between `stx` and `sty`
+
+
+def empty_line_search_state() -> LineSearchState:
+    """Zero-initialized `LineSearchState` for constructing `LbfgsbState`."""
+    return LineSearchState(
+        0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, False
+    )
+
+
+def vector_copy(source: Array[f64, 1], destination: InOut[Array[f64, 1]], count: int):
+    """Copies the first `count` elements from `source` into `destination`, as `dcopy`."""
+    for index in range(count):
+        destination[index] = source[index]
+
+
+def vector_scale(scale: f64, vector: InOut[Array[f64, 1]], count: int):
+    """Multiplies the first `count` elements of `vector` by `scale`, as `dscal`."""
+    for index in range(count):
+        vector[index] *= scale
+
+
+def vector_axpy(
+    scale: f64, source: Array[f64, 1], destination: InOut[Array[f64, 1]], count: int
+):
+    """Updates `destination[:count] += scale * source[:count]`, as `daxpy`."""
+    for index in range(count):
+        destination[index] += scale * source[index]
+
+
+def vector_dot(first: Array[f64, 1], second: Array[f64, 1], count: int) -> f64:
+    """Dot product of the first `count` elements of `first` and `second`, as `ddot`."""
+    total = 0.0
+    for index in range(count):
+        total += first[index] * second[index]
+    return total
+
+
+def vector_norm2(vector: Array[f64, 1], count: int) -> f64:
+    """Overflow-safe Euclidean norm of `vector[:count]`, matching BLAS `dnrm2`.
+
+    Uses unscaled sum-of-squares accumulation inside the safe exponent range `[1e-150, 1e150]`
+    (matching modern OpenBLAS `dnrm2`) to avoid per-element division rounding drift, while falling
+    back to scaled accumulation outside that range.
+    """
+    if count <= 0:
+        return 0.0
+    if count == 1:
+        return abs(vector[0])
+    max_abs = 0.0
+    for index in range(count):
+        magnitude = abs(vector[index])
+        if magnitude != magnitude:
+            return magnitude
+        if magnitude > max_abs:
+            max_abs = magnitude
+    if max_abs == 0.0:
+        return 0.0
+    if max_abs > 1.7976931348623157e+308:
+        return max_abs
+    if max_abs >= 1.0e-150 and max_abs <= 1.0e150 and count <= 100000000:
+        sum_squares = 0.0
+        for index in range(count):
+            element = vector[index]
+            sum_squares += element * element
+        return math.sqrt(sum_squares)
+    scale = 0.0
+    sum_squares = 1.0
+    for index in range(count):
+        element = vector[index]
+        if element != 0.0:
+            magnitude = abs(element)
+            if scale < magnitude:
+                ratio = scale / magnitude
+                sum_squares = 1.0 + sum_squares * ratio * ratio
+                scale = magnitude
+            else:
+                ratio = magnitude / scale
+                sum_squares += ratio * ratio
+    return scale * math.sqrt(sum_squares)
+
+
+def cholesky_upper(matrix: InOut[Array[f64, 2]], size: int, offset: int) -> int:
+    """Upper-triangular Cholesky factorization `Uᵀ U = A` on the `size x size` subblock of
+    `matrix` starting at `(offset, offset)`, matching LAPACK `dpotrf('U')`. Returns 0 on
+    success or 1-based column index on non-positive-definite diagonal."""
+    for col in range(size):
+        jj = offset + col
+        diag_dot = 0.0
+        for row in range(col):
+            val = matrix[offset + row, jj]
+            diag_dot += val * val
+        diag = matrix[jj, jj] - diag_dot
+        if diag <= 0.0 or math.isnan(diag):
+            matrix[jj, jj] = diag
+            return col + 1
+        diag_sqrt = math.sqrt(diag)
+        matrix[jj, jj] = diag_sqrt
+        for next_col in range(col + 1, size):
+            jc = offset + next_col
+            total = 0.0
+            for row in range(col):
+                total += matrix[offset + row, jj] * matrix[offset + row, jc]
+            matrix[jj, jc] = (matrix[jj, jc] - total) / diag_sqrt
+    return 0
+
+
+def triangular_solve_upper_vector(
+    matrix: Array[f64, 2],
+    size: int,
+    rhs: InOut[Array[f64, 1]],
+    rhs_offset: int,
+    transpose: bool,
+) -> int:
+    """Solves `U x = rhs` or `Uᵀ x = rhs` in place on `rhs[rhs_offset : rhs_offset + size]`,
+    matching LAPACK `dtrtrs('U', trans, 'N')`. Returns 0 on success or 1-based zero-diagonal
+    index."""
+    for diag in range(size):
+        if matrix[diag, diag] == 0.0:
+            return diag + 1
+    if transpose:
+        for row in range(size):
+            total = rhs[rhs_offset + row]
+            for prev in range(row):
+                total -= matrix[prev, row] * rhs[rhs_offset + prev]
+            rhs[rhs_offset + row] = total / matrix[row, row]
+    else:
+        for step in range(size):
+            row = size - 1 - step
+            total = rhs[rhs_offset + row]
+            for col in range(row + 1, size):
+                total -= matrix[row, col] * rhs[rhs_offset + col]
+            rhs[rhs_offset + row] = total / matrix[row, row]
+    return 0
+
+
+def triangular_solve_upper_block_transpose(matrix: InOut[Array[f64, 2]], size: int) -> int:
+    """Solves `Uᵀ B = B` in place where `U = matrix[:size, :size]` and
+    `B = matrix[:size, size : 2 * size]`, as `dtrtrs('U', 'T', 'N')` inside `formk`."""
+    for diag in range(size):
+        if matrix[diag, diag] == 0.0:
+            return diag + 1
+    for col_offset in range(size):
+        col = size + col_offset
+        for row in range(size):
+            total = matrix[row, col]
+            for prev in range(row):
+                total -= matrix[prev, row] * matrix[prev, col]
+            matrix[row, col] = total / matrix[row, row]
+    return 0
+
+
+def safeguarded_step(
+    state: InOut[LineSearchState],
+    stp: InOut[Array[f64, 1]],
+    fp: f64,
+    dp: f64,
+    limits: tuple[f64, f64],
+):
+    """MINPACK-2 `dcstep`: updates the safeguarded bracket `(stx, sty)` and computes the next
+    trial step in `stp[0]` using safeguarded cubic/quadratic interpolation within `limits`
+    `(stpmin, stpmax)`."""
+    stpmin, stpmax = limits
+    step = stp[0]
+    stx = state.stx
+    fx = state.fx
+    dx = state.gx
+    sty = state.sty
+    fy = state.fy
+    dy = state.gy
+    sgnd = dp * (dx / abs(dx))
+    stpf = step
+
+    if fp > fx:
+        state.bracketed = True
+        theta = 3.0 * (fx - fp) / (step - stx) + dx + dp
+        s = larger(abs(theta), larger(abs(dx), abs(dp)))
+        gamma = s * math.sqrt((theta / s) * (theta / s) - (dx / s) * (dp / s))
+        if step < stx:
+            gamma = -gamma
+        p = (gamma - dx) + theta
+        q = ((gamma - dx) + gamma) + dp
+        r = p / q
+        stpc = stx + r * (step - stx)
+        stpq = stx + ((dx / ((fx - fp) / (step - stx) + dx)) * 0.5) * (step - stx)
+        if abs(stpc - stx) < abs(stpq - stx):
+            stpf = stpc
+        else:
+            stpf = stpc + (stpq - stpc) * 0.5
+    elif sgnd < 0.0:
+        state.bracketed = True
+        theta = 3.0 * (fx - fp) / (step - stx) + dx + dp
+        s = larger(abs(theta), larger(abs(dx), abs(dp)))
+        gamma = s * math.sqrt((theta / s) * (theta / s) - (dx / s) * (dp / s))
+        if step > stx:
+            gamma = -gamma
+        p = (gamma - dp) + theta
+        q = ((gamma - dp) + gamma) + dx
+        r = p / q
+        stpc = step + r * (stx - step)
+        stpq = step + (dp / (dp - dx)) * (stx - step)
+        if abs(stpc - step) > abs(stpq - step):
+            stpf = stpc
+        else:
+            stpf = stpq
+    elif abs(dp) < abs(dx):
+        theta = 3.0 * (fx - fp) / (step - stx) + dx + dp
+        s = larger(abs(theta), larger(abs(dx), abs(dp)))
+        discriminant = larger(0.0, (theta / s) * (theta / s) - (dx / s) * (dp / s))
+        gamma = s * math.sqrt(discriminant)
+        if step > stx:
+            gamma = -gamma
+        p = (gamma - dp) + theta
+        q = (gamma + (dx - dp)) + gamma
+        r = p / q
+        if r < 0.0 and gamma != 0.0:
+            stpc = step + r * (stx - step)
+        elif step > stx:
+            stpc = stpmax
+        else:
+            stpc = stpmin
+        stpq = step + (dp / (dp - dx)) * (stx - step)
+        if state.bracketed:
+            if abs(stpc - step) < abs(stpq - step):
+                stpf = stpc
+            else:
+                stpf = stpq
+            if step > stx:
+                stpf = smaller(step + 0.66 * (sty - step), stpf)
+            else:
+                stpf = larger(step + 0.66 * (sty - step), stpf)
+        else:
+            if abs(stpc - step) > abs(stpq - step):
+                stpf = stpc
+            else:
+                stpf = stpq
+            stpf = smaller(stpmax, stpf)
+            stpf = larger(stpmin, stpf)
+    elif state.bracketed:
+        theta = 3.0 * (fp - fy) / (sty - step) + dy + dp
+        s = larger(abs(theta), larger(abs(dy), abs(dp)))
+        gamma = s * math.sqrt((theta / s) * (theta / s) - (dy / s) * (dp / s))
+        if step > sty:
+            gamma = -gamma
+        p = (gamma - dp) + theta
+        q = ((gamma - dp) + gamma) + dy
+        r = p / q
+        stpc = step + r * (sty - step)
+        stpf = stpc
+    elif step > stx:
+        stpf = stpmax
+    else:
+        stpf = stpmin
+
+    if fp > fx:
+        state.sty = step
+        state.fy = fp
+        state.gy = dp
+    else:
+        if sgnd < 0.0:
+            state.sty = stx
+            state.fy = fx
+            state.gy = dx
+        state.stx = step
+        state.fx = fp
+        state.gx = dp
+    stp[0] = stpf
+
+
+def search_line(
+    state: InOut[LineSearchState],
+    f: f64,
+    g: f64,
+    stp: InOut[Array[f64, 1]],
+    limits: tuple[f64, f64],
+    start: bool,
+) -> tuple[int, int]:
+    """MINPACK-2 `dcsrch` More-Thuente line search step. Returns a `(task_major, task_minor)`
+    code matching `_lbfgsb`: `(3, 301)` to request an evaluation at `stp[0]`, `(4, 401)` on
+    strong Wolfe convergence, `(6, 601..604)` on line-search warnings, or `(7, 703..710)` on
+    invalid inputs."""
+    stpmin, stpmax = limits
+    step = stp[0]
+    if start:
+        if step < stpmin:
+            return (7, 706)
+        if step > stpmax:
+            return (7, 707)
+        if g >= 0.0:
+            return (7, 710)
+        if SEARCH_FTOL < 0.0:
+            return (7, 703)
+        if SEARCH_GTOL < 0.0:
+            return (7, 704)
+        if SEARCH_XTOL < 0.0:
+            return (7, 705)
+        if stpmin < 0.0:
+            return (7, 708)
+        if stpmax < stpmin:
+            return (7, 709)
+        state.bracketed = False
+        state.stage = 1
+        state.finit = f
+        state.ginit = g
+        state.gtest = SEARCH_FTOL * g
+        state.width = stpmax - stpmin
+        state.width1 = state.width / 0.5
+        state.stx = 0.0
+        state.fx = f
+        state.gx = g
+        state.sty = 0.0
+        state.fy = f
+        state.gy = g
+        state.stmin = 0.0
+        state.stmax = step + EXTRAPE_UPPER * step
+        return (3, 301)
+
+    ftest = state.finit + step * state.gtest
+    if state.stage == 1 and f <= ftest and g >= 0.0:
+        state.stage = 2
+
+    outcome = (3, 301)
+    if state.bracketed and (step <= state.stmin or step >= state.stmax):
+        outcome = (6, 601)
+    elif state.bracketed and state.stmax - state.stmin <= SEARCH_XTOL * state.stmax:
+        outcome = (6, 604)
+    elif step == stpmax and f <= ftest and g <= state.gtest:
+        outcome = (6, 602)
+    elif step == stpmin and (f > ftest or g >= state.gtest):
+        outcome = (6, 603)
+    elif f <= ftest and abs(g) <= SEARCH_GTOL * (-state.ginit):
+        outcome = (4, 401)
+    if outcome[0] != 3:
+        return outcome
+
+    if state.stage == 1 and f <= state.fx and f > ftest:
+        fm = f - step * state.gtest
+        fxm = state.fx - state.stx * state.gtest
+        fym = state.fy - state.sty * state.gtest
+        gm = g - state.gtest
+        gxm = state.gx - state.gtest
+        gym = state.gy - state.gtest
+        step_box: Array[f64, 1] = Array([step])
+        # Update modified function values through a local `LineSearchState` alias on `state`.
+        state.fx = fxm
+        state.gx = gxm
+        state.fy = fym
+        state.gy = gym
+        safeguarded_step(state, step_box, fm, gm, (state.stmin, state.stmax))
+        state.fx += state.stx * state.gtest
+        state.fy += state.sty * state.gtest
+        state.gx += state.gtest
+        state.gy += state.gtest
+        step = step_box[0]
+    else:
+        step_box = Array([step])
+        safeguarded_step(state, step_box, f, g, (state.stmin, state.stmax))
+        step = step_box[0]
+
+    if state.bracketed:
+        if abs(state.sty - state.stx) >= 0.66 * state.width1:
+            step = state.stx + 0.5 * (state.sty - state.stx)
+        state.width1 = state.width
+        state.width = abs(state.sty - state.stx)
+        state.stmin = smaller(state.stx, state.sty)
+        state.stmax = larger(state.stx, state.sty)
+    else:
+        state.stmin = step + EXTRAPE_LOWER * (step - state.stx)
+        state.stmax = step + EXTRAPE_UPPER * (step - state.stx)
+
+    step = smaller(stpmax, larger(stpmin, step))
+    if state.bracketed and (
+        step <= state.stmin
+        or step >= state.stmax
+        or state.stmax - state.stmin <= SEARCH_XTOL * state.stmax
+    ):
+        step = state.stx
+    stp[0] = step
+    return (3, 301)
