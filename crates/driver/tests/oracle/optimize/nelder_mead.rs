@@ -240,7 +240,7 @@ def main():
 "#;
 
 /// Checks one `MinimizeResult` output line against `manifest["cases"][case]`.
-fn check_nelder_result(
+pub(super) fn check_nelder_result(
     results: &mut Vec<(String, Result<(), String>)>,
     map: &BTreeMap<String, String>,
     manifest: &Value,

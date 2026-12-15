@@ -1,0 +1,932 @@
+{
+  "cases": {
+    "0d_empty_fd": {
+      "fun": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      },
+      "jac": {
+        "hex": "",
+        "len": 0,
+        "shape": [
+          0
+        ]
+      },
+      "message": "ERROR: N <= 0",
+      "nfev": 1,
+      "nit": 0,
+      "njev": 1,
+      "status": 2,
+      "success": false,
+      "x": {
+        "hex": "",
+        "len": 0,
+        "shape": [
+          0
+        ]
+      }
+    },
+    "0d_empty_jac": {
+      "fun": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      },
+      "jac": {
+        "hex": "",
+        "len": 0,
+        "shape": [
+          0
+        ]
+      },
+      "message": "ERROR: N <= 0",
+      "nfev": 1,
+      "nit": 0,
+      "njev": 1,
+      "status": 2,
+      "success": false,
+      "x": {
+        "hex": "",
+        "len": 0,
+        "shape": [
+          0
+        ]
+      }
+    },
+    "abnormal_nonsmooth": {
+      "fun": {
+        "hex": "897b61d790ebf93f",
+        "val": "1.6200111783325346"
+      },
+      "jac": {
+        "hex": "04fefc9adbccfcbf04fefc9adbccfcbf",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "ABNORMAL: ",
+      "nfev": 88,
+      "nit": 3,
+      "njev": 88,
+      "status": 2,
+      "success": false,
+      "x": {
+        "hex": "e30f18282399b93fe30f18282399b93f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "all_fixed_fd": {
+      "fun": {
+        "hex": "000000000000d03f",
+        "val": "0.25"
+      },
+      "jac": {
+        "hex": "000000000000f87f000000000000f87f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "All independent variables were fixed by bounds.",
+      "nfev": 1,
+      "nit": 0,
+      "njev": 0,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "000000000000e03f000000000000d03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "all_fixed_jac": {
+      "fun": {
+        "hex": "000000000000d03f",
+        "val": "0.25"
+      },
+      "jac": {
+        "hex": "000000000000f87f000000000000f87f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "All independent variables were fixed by bounds.",
+      "nfev": 1,
+      "nit": 0,
+      "njev": 0,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "000000000000e03f000000000000d03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "bowl_3d_bounded_active_jac": {
+      "fun": {
+        "hex": "000000000000e83f",
+        "val": "0.75"
+      },
+      "jac": {
+        "hex": "000000000000f0bf000000000000f03f000000000000f0bf",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 3,
+      "nit": 2,
+      "njev": 3,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "000000000000e03f000000000000f8bf0000000000000440",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      }
+    },
+    "bowl_3d_unconstrained_fd": {
+      "fun": {
+        "hex": "1503addb3ea9213d",
+        "val": "3.1372443112014965e-14"
+      },
+      "jac": {
+        "hex": "befffff39bb26a3efdffff99b6e096bef4ffff77bc54643e",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 12,
+      "nit": 2,
+      "njev": 3,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "0f0e55050000f03f11838c17000000c018cbde0100000840",
+        "len": 3,
+        "shape": [
+          3
+        ]
+      }
+    },
+    "centroid_symmetry_fd": {
+      "fun": {
+        "hex": "dfc4a1cfcd584b3f",
+        "val": "0.0008345608650996114"
+      },
+      "jac": {
+        "hex": "35eab25bb81030be0279c2155976313e",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 18,
+      "nit": 4,
+      "njev": 6,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "1a6e42775dbf2840330fef6eb25f2f40",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "centroid_symmetry_jac": {
+      "fun": {
+        "hex": "f0bea1cfcd584b3f",
+        "val": "0.0008345608650994468"
+      },
+      "jac": {
+        "hex": "0000e06f166b30be00009071e22a323e",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 6,
+      "nit": 4,
+      "njev": 6,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "1a1a6e775dbf284004cb1a6fb25f2f40",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "eps_1e_6": {
+      "fun": {
+        "hex": "5056d9d5313a783e",
+        "val": "9.025381105786618e-08"
+      },
+      "jac": {
+        "hex": "3913611a74b461be14834830fc364fbe",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 138,
+      "nit": 37,
+      "njev": 46,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "ee4d200e8afdef3f8118384013fbef3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "ftol_neg": {
+      "fun": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      },
+      "jac": {
+        "hex": "00000000000000000000000000000000",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "ERROR: FACTR < 0",
+      "nfev": 1,
+      "nit": 0,
+      "njev": 1,
+      "status": 2,
+      "success": false,
+      "x": {
+        "hex": "333333333333f3bf000000000000f03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "half_infinite_fd": {
+      "fun": {
+        "hex": "3333333333331740",
+        "val": "5.8"
+      },
+      "jac": {
+        "hex": "5913728166e65c4061153208000048c0",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 24,
+      "nit": 7,
+      "njev": 8,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "333333333333f33f333333333333f33f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "hit_maxfun_fd": {
+      "fun": {
+        "hex": "95d0973959761040",
+        "val": "4.1155747412596115"
+      },
+      "jac": {
+        "hex": "982edef41ce9ffbf70863a73200bf03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "STOP: TOTAL NO. OF F,G EVALUATIONS EXCEEDS LIMIT",
+      "nfev": 18,
+      "nit": 4,
+      "njev": 6,
+      "status": 1,
+      "success": false,
+      "x": {
+        "hex": "3ca196c6f772f0bf9a09e3c4b2fdf03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "hit_maxfun_jac": {
+      "fun": {
+        "hex": "2f0c8a44bd570f40",
+        "val": "3.917841468298796"
+      },
+      "jac": {
+        "hex": "c32b7555d3ee30c0fb77271e6b751bc0",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "STOP: TOTAL NO. OF F,G EVALUATIONS EXCEEDS LIMIT",
+      "nfev": 9,
+      "nit": 7,
+      "njev": 9,
+      "status": 1,
+      "success": false,
+      "x": {
+        "hex": "4f573c413761eebf179f06b341beeb3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "hit_maxiter": {
+      "fun": {
+        "hex": "a6359766a5591040",
+        "val": "4.087545016268825"
+      },
+      "jac": {
+        "hex": "13b04dcb4f9916c0f01bc28e3f2ce9bf",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "nfev": 7,
+      "nit": 5,
+      "njev": 7,
+      "status": 1,
+      "success": false,
+      "x": {
+        "hex": "646e2ff79757f0bf8c4dff26f3a0f03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "maxcor_0": {
+      "fun": {
+        "hex": "0000000000000000",
+        "val": "0.0"
+      },
+      "jac": {
+        "hex": "00000000000000000000000000000000",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "ERROR: M <= 0",
+      "nfev": 1,
+      "nit": 0,
+      "njev": 1,
+      "status": 2,
+      "success": false,
+      "x": {
+        "hex": "333333333333f3bf000000000000f03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "maxcor_3": {
+      "fun": {
+        "hex": "a0290f3ec180623c",
+        "val": "8.024374847451983e-18"
+      },
+      "jac": {
+        "hex": "eec28cca59fb7abe000000d0709e6b3e",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 50,
+      "nit": 38,
+      "njev": 50,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "838b51000000f03f1bc4b4000000f03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "maxls_1": {
+      "fun": {
+        "hex": "fa26762dc06a6540",
+        "val": "171.33595917774784"
+      },
+      "jac": {
+        "hex": "3333333333f36ac0ffffffffffff55c0",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "ABNORMAL: ",
+      "nfev": 2,
+      "nit": 0,
+      "njev": 2,
+      "status": 2,
+      "success": false,
+      "x": {
+        "hex": "333333333333f3bf000000000000f03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "nan_lb_fd": {
+      "fun": {
+        "hex": "3a4f5910e97da83d",
+        "val": "1.1137598231616658e-11"
+      },
+      "jac": {
+        "hex": "8d0f196dfbf6d63e8a00909b5cb3c9be",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 75,
+      "nit": 21,
+      "njev": 25,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "1f559f03f9ffef3f7c9957fcf1ffef3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "nan_lb_jac": {
+      "fun": {
+        "hex": "4e64348b695e3d3d",
+        "val": "1.0433893027828705e-13"
+      },
+      "jac": {
+        "hex": "59bccf88eae1d33e0000a0dbd759c6be",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 25,
+      "nit": 21,
+      "njev": 25,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "e2c60462ffffef3f6b93e2bcfeffef3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "partial_fixed_fd": {
+      "fun": {
+        "hex": "0d0000000000d03f",
+        "val": "0.2500000000000007"
+      },
+      "jac": {
+        "hex": "000000000000f87f03be4640dd4a9f3e",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 6,
+      "nit": 1,
+      "njev": 3,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "000000000000e03fc0074bfaffffcf3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "partial_fixed_jac": {
+      "fun": {
+        "hex": "000000000000d03f",
+        "val": "0.25"
+      },
+      "jac": {
+        "hex": "000000000000f0bf0000000000000000",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 3,
+      "nit": 1,
+      "njev": 3,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "000000000000e03f000000000000d03f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "quad_1d_active_jac": {
+      "fun": {
+        "hex": "0000000000000440",
+        "val": "2.5"
+      },
+      "jac": {
+        "hex": "00000000000000c0",
+        "len": 1,
+        "shape": [
+          1
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 2,
+      "nit": 1,
+      "njev": 2,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "0000000000000040",
+        "len": 1,
+        "shape": [
+          1
+        ]
+      }
+    },
+    "quad_1d_unconstrained_fd": {
+      "fun": {
+        "hex": "060000000000f83f",
+        "val": "1.5000000000000013"
+      },
+      "jac": {
+        "hex": "42556e0284d7773e",
+        "len": 1,
+        "shape": [
+          1
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 6,
+      "nit": 2,
+      "njev": 3,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "00ece40400000840",
+        "len": 1,
+        "shape": [
+          1
+        ]
+      }
+    },
+    "rosen_6d_bounded_fd": {
+      "fun": {
+        "hex": "bc05369e14bf1040",
+        "val": "4.186602088973299"
+      },
+      "jac": {
+        "hex": "9eca3ffabbc4143fb594af3863731b3f7ac0370a1a2415bfc17a00b8c0b3073f3110de9f9ed8f1bf05952956c46402bf",
+        "len": 6,
+        "shape": [
+          6
+        ]
+      },
+      "message": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+      "nfev": 259,
+      "nit": 32,
+      "njev": 37,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "447cb622336aeebf2ce3fbc28e3ced3f48a901d855e0ea3f371d60f0f5a3e63f000000000000e03f4c9a097cfeffcf3f",
+        "len": 6,
+        "shape": [
+          6
+        ]
+      }
+    },
+    "rosen_active_bound_fd": {
+      "fun": {
+        "hex": "11d7a3703d0ab73f",
+        "val": "0.0900000000000001"
+      },
+      "jac": {
+        "hex": "0419eedc3633e3bf66b03f7a292cac3e",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 51,
+      "nit": 10,
+      "njev": 17,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "666666666666e63ffd7fe7f4285cdf3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "rosen_active_bound_jac": {
+      "fun": {
+        "hex": "0cd7a3703d0ab73f",
+        "val": "0.09000000000000002"
+      },
+      "jac": {
+        "hex": "343333333333e3bf0000000000000000",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 17,
+      "nit": 10,
+      "njev": 17,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "666666666666e63f5b8fc2f5285cdf3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "rosen_args_jac": {
+      "fun": {
+        "hex": "246adc6f1083b63d",
+        "val": "2.047451703952888e-11"
+      },
+      "jac": {
+        "hex": "67e737b68547213f000024fca7d605bf",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+      "nfev": 32,
+      "nit": 23,
+      "njev": 32,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "570f159a0300f83f5bea372f05000240",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "rosen_bcast_bounds_fd": {
+      "fun": {
+        "hex": "b40000000000b03f",
+        "val": "0.0625000000000025"
+      },
+      "jac": {
+        "hex": "5eb44a980100e0bf0000000000000000",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 48,
+      "nit": 13,
+      "njev": 16,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "000000000000e83fe0e950fdffffe13f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "rosen_box_interior_fd": {
+      "fun": {
+        "hex": "695bc5bab104a63d",
+        "val": "1.0012780393516898e-11"
+      },
+      "jac": {
+        "hex": "0c4a237427bad83e5a0030310502cabe",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 138,
+      "nit": 33,
+      "njev": 46,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "b704c060f9ffef3f5da57fb6f2ffef3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "rosen_oob_x0_jac": {
+      "fun": {
+        "hex": "10830154bcbc923c",
+        "val": "6.500789024965045e-17"
+      },
+      "jac": {
+        "hex": "dc6ca84bc99e95be0000008c307e853e",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 49,
+      "nit": 40,
+      "njev": 49,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "009d7dffffffef3f364569ffffffef3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "rosen_unconstrained_fd": {
+      "fun": {
+        "hex": "3480e5d867a8b33d",
+        "val": "1.7878696401850472e-11"
+      },
+      "jac": {
+        "hex": "dc546a853ced0cbfd9ff49dcf7d9fb3e",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+      "nfev": 132,
+      "nit": 36,
+      "njev": 44,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "fdb11e8cf7ffef3fa825dd5cefffef3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "rosen_unconstrained_jac": {
+      "fun": {
+        "hex": "774b18f543b2883d",
+        "val": "2.8076498719726405e-12"
+      },
+      "jac": {
+        "hex": "f06a78947b690cbf0000f06b624efb3e",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+      "nfev": 44,
+      "nit": 36,
+      "njev": 44,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "9ee8c9c9fdffef3fbb5a7bd9fbffef3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "tol_1e_12": {
+      "fun": {
+        "hex": "0000e4795cf8763b",
+        "val": "3.040075505200262e-22"
+      },
+      "jac": {
+        "hex": "d93efeffc241fc3d00000000f01eeebd",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+      "nfev": 46,
+      "nit": 38,
+      "njev": 46,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "d322feffffffef3f181ffcffffffef3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    },
+    "tol_and_explicit_gtol": {
+      "fun": {
+        "hex": "774b18f543b2883d",
+        "val": "2.8076498719726405e-12"
+      },
+      "jac": {
+        "hex": "f06a78947b690cbf0000f06b624efb3e",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      },
+      "message": "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+      "nfev": 44,
+      "nit": 36,
+      "njev": 44,
+      "status": 0,
+      "success": true,
+      "x": {
+        "hex": "9ee8c9c9fdffef3fbb5a7bd9fbffef3f",
+        "len": 2,
+        "shape": [
+          2
+        ]
+      }
+    }
+  },
+  "errors": {
+    "bounds_bad_len": {
+      "message": "The number of bounds is not compatible with the length of `x0`.",
+      "type": "ValueError"
+    },
+    "bounds_empty": {
+      "message": "`lb` and `ub` must be non-empty.",
+      "type": "ValueError"
+    },
+    "infeasible_lb_gt_ub": {
+      "message": "An upper bound is less than the corresponding lower bound.",
+      "type": "ValueError"
+    },
+    "maxls_zero": {
+      "message": "maxls must be positive.",
+      "type": "ValueError"
+    }
+  }
+}

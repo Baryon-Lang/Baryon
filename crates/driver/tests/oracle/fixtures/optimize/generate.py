@@ -5,7 +5,8 @@ Generates six JSON manifests under `crates/driver/tests/oracle/fixtures/optimize
 - `brackets.json`: `brentq`, `brenth`, `ridder`, `bisect`
 - `newton_scalar.json`: `newton`, `root_scalar`
 - `minimize_scalar.json`: `minimize_scalar` (`brent`, `golden`, `bounded`)
-- `nelder_mead.json`: `minimize` (`Nelder-Mead`, `nelder-mead`)
+- `nelder_mead.json`: `minimize` (`Nelder-Mead`, `nelder-mead`, bounded and unbounded)
+- `lbfgsb.json`: `minimize` (`L-BFGS-B`, `l-bfgs-b`, FD and analytic `jac`)
 - `least_squares_cf.json`: `least_squares` (`method="lm"`) and `curve_fit` (`method="lm"`)
 - `trf.json`: `least_squares` (`method="trf"`, bounds, analytic `jac`, robust losses, `x_scale`)
 
@@ -27,6 +28,7 @@ from typing import Any
 import mpmath as mp
 import numpy as np
 from scipy.optimize import (
+    Bounds,
     bisect,
     brenth,
     brentq,
@@ -114,6 +116,31 @@ def nm_result_json(res: Any) -> dict[str, Any]:
         "success": bool(res.success),
         "final_simplex": arr_json(np.asarray(sim, dtype="<f8")),
         "final_values": arr_json(np.asarray(fsim, dtype="<f8")),
+    }
+
+
+def lbfgsb_result_json(res: Any) -> dict[str, Any]:
+    """Encode `minimize(method="L-BFGS-B")` result cleanly."""
+    nit_val = res.get("nit")
+    status_val = res.get("status")
+    jac_raw = res.get("jac")
+    jac_arr = (
+        np.full(len(res.x), math.nan, dtype="<f8")
+        if jac_raw is None
+        else np.asarray(jac_raw, dtype="<f8")
+    )
+    fun_raw = res.fun
+    fun_val = float(np.asarray(fun_raw, dtype="<f8").item())
+    return {
+        "x": arr_json(np.asarray(res.x, dtype="<f8")),
+        "jac": arr_json(jac_arr),
+        "fun": scalar_json(fun_val),
+        "nit": 0 if nit_val is None else int(nit_val),
+        "nfev": int(res.nfev),
+        "njev": int(res.get("njev", 0)),
+        "status": 0 if status_val is None else int(status_val),
+        "message": str(res.message),
+        "success": bool(res.success),
     }
 
 
@@ -686,46 +713,101 @@ def generate_nelder_mead() -> dict[str, Any]:
     def trans_bowl(p: np.ndarray) -> float:
         return (p[0] - 1.0) * (p[0] - 1.0) + (p[1] + 0.5) * (p[1] + 0.5) + math.cos(p[0] * p[1])
 
+    def bowl3(p: np.ndarray) -> float:
+        return (p[0] - 1.0) ** 2 + (p[1] + 2.0) ** 2 + (p[2] - 3.0) ** 2
+
+    def make_centroid_sym():
+        offs = []
+        for dy in range(-3, 4):
+            for dx in range(-3, 4):
+                if dy > 0 or (dy == 0 and dx > 0):
+                    offs.append((float(dx), float(dy)))
+        offs_arr = np.array(offs, dtype=np.float64)
+
+        def img(px: np.ndarray, py: np.ndarray) -> np.ndarray:
+            g1 = np.exp(-0.5 * (((px - 12.34) ** 2 + (py - 15.67) ** 2) / (1.8**2)))
+            g2 = 0.05 * np.exp(-0.5 * (((px - 13.2) ** 2 + (py - 16.1) ** 2) / (1.2**2)))
+            return g1 + g2
+
+        def obj(p: np.ndarray) -> float:
+            diff = img(p[0] + offs_arr[:, 0], p[1] + offs_arr[:, 1]) - img(
+                p[0] - offs_arr[:, 0], p[1] - offs_arr[:, 1]
+            )
+            return float(np.sum(diff * diff))
+
+        return obj
+
+    centroid_sym = make_centroid_sym()
+
     cases: dict[str, Any] = {}
     specs = [
-        ("1d_plain", q1d, [0.0], (), "Nelder-Mead", None, {}),
-        ("1d_adaptive", q1d, [-5.0], (), "Nelder-Mead", None, {"adaptive": True, "xatol": 1e-8}),
-        ("beale", beale, [1.0, 1.0], (), "Nelder-Mead", None, {"xatol": 1e-8, "fatol": 1e-8}),
-        ("booth", booth, [0.0, 0.0], (), "Nelder-Mead", None, {}),
-        ("matyas", matyas, [-3.0, 4.0], (), "Nelder-Mead", None, {}),
-        ("himmelblau", himmelblau, [2.0, 1.0], (), "Nelder-Mead", None, {}),
-        ("rosen_zero_neg", rosen, [0.0, -0.5], (1.0, 100.0), "nelder-mead", 1e-6, {}),
-        ("powell_4d", powell, [3.0, -1.0, 0.0, 1.0], (), "Nelder-Mead", None,
+        ("1d_plain", q1d, [0.0], (), "Nelder-Mead", None, None, {}),
+        ("1d_adaptive", q1d, [-5.0], (), "Nelder-Mead", None, None, {"adaptive": True, "xatol": 1e-8}),
+        ("beale", beale, [1.0, 1.0], (), "Nelder-Mead", None, None, {"xatol": 1e-8, "fatol": 1e-8}),
+        ("booth", booth, [0.0, 0.0], (), "Nelder-Mead", None, None, {}),
+        ("matyas", matyas, [-3.0, 4.0], (), "Nelder-Mead", None, None, {}),
+        ("himmelblau", himmelblau, [2.0, 1.0], (), "Nelder-Mead", None, None, {}),
+        ("rosen_zero_neg", rosen, [0.0, -0.5], (1.0, 100.0), "nelder-mead", 1e-6, None, {}),
+        ("powell_4d", powell, [3.0, -1.0, 0.0, 1.0], (), "Nelder-Mead", None, None,
          {"xatol": 1e-6, "fatol": 1e-6, "maxiter": 600, "maxfev": 1000}),
-        ("wood_4d_adaptive", wood, [-3.0, -1.0, -3.0, -1.0], (), "Nelder-Mead", None,
+        ("wood_4d_adaptive", wood, [-3.0, -1.0, -3.0, -1.0], (), "Nelder-Mead", None, None,
          {"adaptive": True, "xatol": 1e-6, "fatol": 1e-6}),
-        ("bowl5_plain", bowl5, [0.0, 0.0, 0.0, 0.0, 0.0], (), "Nelder-Mead", None,
+        ("bowl5_plain", bowl5, [0.0, 0.0, 0.0, 0.0, 0.0], (), "Nelder-Mead", None, None,
          {"xatol": 1e-6, "fatol": 1e-6}),
-        ("bowl5_adaptive", bowl5, [0.0, 0.0, 0.0, 0.0, 0.0], (), "Nelder-Mead", None,
+        ("bowl5_adaptive", bowl5, [0.0, 0.0, 0.0, 0.0, 0.0], (), "Nelder-Mead", None, None,
          {"adaptive": True, "xatol": 1e-6, "fatol": 1e-6}),
-        ("shrink_step", shrink_obj, [0.0, 0.0], (), "Nelder-Mead", None,
+        ("shrink_step", shrink_obj, [0.0, 0.0], (), "Nelder-Mead", None, None,
          {"initial_simplex": shrink_sim, "maxiter": 6}),
-        ("shrink_mid_maxfev", shrink_obj, [0.0, 0.0], (), "Nelder-Mead", None,
+        ("shrink_mid_maxfev", shrink_obj, [0.0, 0.0], (), "Nelder-Mead", None, None,
          {"initial_simplex": shrink_sim, "maxfev": 6}),
-        ("tol_xatol_prec", booth, [0.0, 0.0], (), "Nelder-Mead", 1e-2, {"xatol": 1e-8}),
-        ("tol_fatol_prec", booth, [0.0, 0.0], (), "Nelder-Mead", 1e-2, {"fatol": 1e-8}),
-        ("maxfev_only", rosen, [-1.2, 1.0], (1.0, 100.0), "Nelder-Mead", None, {"maxfev": 250}),
-        ("maxiter_only", rosen, [-1.2, 1.0], (1.0, 100.0), "Nelder-Mead", None, {"maxiter": 150}),
-        ("maxfev_zero", q1d, [1.0], (), "Nelder-Mead", None, {"maxfev": 0}),
-        ("maxfev_one", booth, [0.0, 0.0], (), "Nelder-Mead", None, {"maxfev": 1}),
-        ("maxiter_zero", booth, [0.0, 0.0], (), "Nelder-Mead", None, {"maxiter": 0}),
-        ("maxiter_one", booth, [0.0, 0.0], (), "Nelder-Mead", None, {"maxiter": 1}),
-        ("init_simplex_adaptive_args", rosen, [0.0, 0.0], (1.5, 50.0), "Nelder-Mead", None,
+        ("tol_xatol_prec", booth, [0.0, 0.0], (), "Nelder-Mead", 1e-2, None, {"xatol": 1e-8}),
+        ("tol_fatol_prec", booth, [0.0, 0.0], (), "Nelder-Mead", 1e-2, None, {"fatol": 1e-8}),
+        ("maxfev_only", rosen, [-1.2, 1.0], (1.0, 100.0), "Nelder-Mead", None, None, {"maxfev": 250}),
+        ("maxiter_only", rosen, [-1.2, 1.0], (1.0, 100.0), "Nelder-Mead", None, None, {"maxiter": 150}),
+        ("maxfev_zero", q1d, [1.0], (), "Nelder-Mead", None, None, {"maxfev": 0}),
+        ("maxfev_one", booth, [0.0, 0.0], (), "Nelder-Mead", None, None, {"maxfev": 1}),
+        ("maxiter_zero", booth, [0.0, 0.0], (), "Nelder-Mead", None, None, {"maxiter": 0}),
+        ("maxiter_one", booth, [0.0, 0.0], (), "Nelder-Mead", None, None, {"maxiter": 1}),
+        ("init_simplex_adaptive_args", rosen, [0.0, 0.0], (1.5, 50.0), "Nelder-Mead", None, None,
          {"adaptive": True, "initial_simplex": np.array([[0.0, 0.0], [1.2, 0.0], [0.0, 1.8]])}),
-        ("nan_vertex", nan_after_start, [0.0, 0.0], (), "Nelder-Mead", None,
+        ("nan_vertex", nan_after_start, [0.0, 0.0], (), "Nelder-Mead", None, None,
          {"initial_simplex": np.array([[0.0, 0.0], [1.0, 0.0], [-1.0, 1.0]]), "maxiter": 3}),
-        ("trans_bowl", trans_bowl, [0.2, -0.1], (), "Nelder-Mead", None,
+        ("trans_bowl", trans_bowl, [0.2, -0.1], (), "Nelder-Mead", None, None,
          {"xatol": 1e-9, "fatol": 1e-9}),
+        ("bounded_rosen_interior", rosen, [0.0, 0.0], (1.0, 100.0), "Nelder-Mead", None,
+         Bounds([-2.0, -2.0], [2.0, 2.0]), {}),
+        ("bounded_rosen_active", rosen, [0.0, 0.0], (1.0, 100.0), "Nelder-Mead", None,
+         Bounds([-1.0, -1.0], [0.7, 0.6]), {}),
+        ("bounded_oob_x0", rosen, [-5.0, 5.0], (1.0, 100.0), "Nelder-Mead", None,
+         Bounds([-1.5, -1.5], [2.0, 2.0]), {}),
+        ("bounded_oob_simplex_reflect", bowl3, [0.0, 0.0, 0.0], (), "Nelder-Mead", None,
+         Bounds([-0.5, -3.0, 0.0], [1.5, -1.0, 4.0]),
+         {"initial_simplex": np.array([[2.0, -2.0, 3.0], [4.5, -2.0, 3.0], [0.0, -5.0, 5.0], [1.0, 1.0, -1.0]])}),
+        ("bounded_half_inf", rosen, [5.0, 5.0], (1.0, 100.0), "Nelder-Mead", None,
+         Bounds([1.2, -math.inf], [math.inf, 1.2]), {}),
+        ("bounded_eq_partial", rosen, [0.0, 0.0], (1.0, 100.0), "Nelder-Mead", None,
+         Bounds([0.5, -2.0], [0.5, 2.0]), {}),
+        ("bounded_eq_all", rosen, [0.0, 0.0], (1.0, 100.0), "Nelder-Mead", None,
+         Bounds([0.5, 0.25], [0.5, 0.25]), {}),
+        ("bounded_bcast_len1", rosen, [0.0, 0.0], (1.0, 100.0), "Nelder-Mead", None,
+         Bounds([0.0], [2.0]), {}),
+        ("bounded_nan_lb", rosen, [0.0, 0.0], (1.0, 100.0), "Nelder-Mead", None,
+         Bounds([math.nan, 0.0], [2.0, 2.0]), {}),
+        ("bounded_nan_ub", rosen, [0.0, 0.0], (1.0, 100.0), "Nelder-Mead", None,
+         Bounds([0.0, 0.0], [math.nan, 2.0]), {}),
+        ("bounded_hit_maxfev", rosen, [-1.2, 1.0], (1.0, 100.0), "Nelder-Mead", None,
+         Bounds([-2.0, -2.0], [2.0, 2.0]), {"maxfev": 20}),
+        ("bounded_hit_maxiter", rosen, [-1.2, 1.0], (1.0, 100.0), "Nelder-Mead", None,
+         Bounds([-2.0, -2.0], [2.0, 2.0]), {"maxiter": 15}),
+        ("bounded_centroid_sym", centroid_sym, [12.0, 15.0], (), "Nelder-Mead", None,
+         Bounds([0.0, 0.0], [24.0, 24.0]), {}),
     ]
-    for name, fn, x0, args, method, tol, opts in specs:
+    for name, fn, x0, args, method, tol, bounds, opts in specs:
         kw: dict[str, Any] = {"args": args, "method": method, "options": opts}
         if tol is not None:
             kw["tol"] = tol
+        if bounds is not None:
+            kw["bounds"] = bounds
         res = minimize(fn, np.array(x0, dtype=float), **kw)
         cases[name] = nm_result_json(res)
 
@@ -1209,13 +1291,148 @@ def generate_trf() -> dict[str, Any]:
     return {"cases": cases, "errors": errors}
 
 
+def generate_lbfgsb() -> dict[str, Any]:
+    """Generate `lbfgsb.json` for `minimize(..., method='L-BFGS-B')`."""
+    def rosen_2d(p: np.ndarray, a: float = 1.0, b: float = 100.0) -> float:
+        t1 = a - p[0]
+        t2 = p[1] - p[0] * p[0]
+        return float(t1 * t1 + b * t2 * t2)
+
+    def rosen_2d_jac(p: np.ndarray, a: float = 1.0, b: float = 100.0) -> np.ndarray:
+        return np.array([
+            -4.0 * b * p[0] * (p[1] - p[0] * p[0]) - 2.0 * (a - p[0]),
+            2.0 * b * (p[1] - p[0] * p[0]),
+        ], dtype=np.float64)
+
+    def rosen_nd(p: np.ndarray) -> float:
+        return float(sum(100.0 * (p[1:] - p[:-1] ** 2) ** 2 + (1.0 - p[:-1]) ** 2))
+
+    def bowl_3d(p: np.ndarray) -> float:
+        t = np.array([1.0, -2.0, 3.0], dtype=np.float64)
+        d = p - t
+        return float(np.dot(d, d))
+
+    def bowl_3d_jac(p: np.ndarray) -> np.ndarray:
+        t = np.array([1.0, -2.0, 3.0], dtype=np.float64)
+        return 2.0 * (p - t)
+
+    def quad_1d(p: np.ndarray) -> float:
+        return float((p[0] - 3.0) ** 2 + 1.5)
+
+    def quad_1d_jac(p: np.ndarray) -> np.ndarray:
+        return np.array([2.0 * (p[0] - 3.0)], dtype=np.float64)
+
+    def empty_0d(p: np.ndarray) -> float:
+        return 3.5
+
+    def empty_0d_jac(p: np.ndarray) -> np.ndarray:
+        return np.array([], dtype=np.float64)
+
+    def nonsmooth_fun(p: np.ndarray) -> float:
+        val = float((p[0] - 1.0) ** 2 + (p[1] - 1.0) ** 2)
+        if p[0] > 0.1 or p[1] > 0.1:
+            val += 100.0
+        return val
+
+    def nonsmooth_jac(p: np.ndarray) -> np.ndarray:
+        return np.array([2.0 * (p[0] - 1.0), 2.0 * (p[1] - 1.0)], dtype=np.float64)
+
+    offs = []
+    for dy in range(-3, 4):
+        for dx in range(-3, 4):
+            if dy > 0 or (dy == 0 and dx > 0):
+                offs.append((float(dx), float(dy)))
+    offs_arr = np.array(offs, dtype=np.float64)
+
+    def img_and_deriv(px: np.ndarray, py: np.ndarray):
+        e1 = np.exp(-0.5 * (((px - 12.34) ** 2 + (py - 15.67) ** 2) / (1.8**2)))
+        d1x = e1 * (-(px - 12.34) / (1.8**2))
+        d1y = e1 * (-(py - 15.67) / (1.8**2))
+        e2 = 0.05 * np.exp(-0.5 * (((px - 13.2) ** 2 + (py - 16.1) ** 2) / (1.2**2)))
+        d2x = e2 * (-(px - 13.2) / (1.2**2))
+        d2y = e2 * (-(py - 16.1) / (1.2**2))
+        return (e1 + e2), (d1x + d2x), (d1y + d2y)
+
+    def centroid_sym_fun(p: np.ndarray) -> float:
+        vp, _, _ = img_and_deriv(p[0] + offs_arr[:, 0], p[1] + offs_arr[:, 1])
+        vm, _, _ = img_and_deriv(p[0] - offs_arr[:, 0], p[1] - offs_arr[:, 1])
+        diff = vp - vm
+        return float(np.sum(diff * diff))
+
+    def centroid_sym_jac(p: np.ndarray) -> np.ndarray:
+        vp, dxp, dyp = img_and_deriv(p[0] + offs_arr[:, 0], p[1] + offs_arr[:, 1])
+        vm, dxm, dym = img_and_deriv(p[0] - offs_arr[:, 0], p[1] - offs_arr[:, 1])
+        diff = vp - vm
+        gx = float(2.0 * np.sum(diff * (dxp - dxm)))
+        gy = float(2.0 * np.sum(diff * (dyp - dym)))
+        return np.array([gx, gy], dtype=np.float64)
+
+    cases: dict[str, Any] = {}
+    errors: dict[str, Any] = {}
+    specs = [
+        ("rosen_unconstrained_fd", rosen_2d, [-1.2, 1.0], "L-BFGS-B", {}),
+        ("rosen_unconstrained_jac", rosen_2d, [-1.2, 1.0], "l-bfgs-b", {"jac": rosen_2d_jac}),
+        ("rosen_args_jac", rosen_2d, [0.0, -0.5], "L-BFGS-B", {"args": (1.5, 50.0), "jac": rosen_2d_jac}),
+        ("rosen_box_interior_fd", rosen_2d, [-1.2, 1.0], "L-BFGS-B", {"bounds": Bounds([-2.0, -2.0], [2.0, 2.0])}),
+        ("rosen_active_bound_fd", rosen_2d, [0.0, 0.0], "L-BFGS-B", {"bounds": Bounds([-1.0, -1.0], [0.7, 0.6])}),
+        ("rosen_active_bound_jac", rosen_2d, [0.0, 0.0], "L-BFGS-B", {"jac": rosen_2d_jac, "bounds": Bounds([-1.0, -1.0], [0.7, 0.6])}),
+        ("rosen_oob_x0_jac", rosen_2d, [-5.0, 5.0], "L-BFGS-B", {"jac": rosen_2d_jac, "bounds": Bounds([-1.5, -1.5], [2.0, 2.0])}),
+        ("rosen_bcast_bounds_fd", rosen_2d, [-1.2, 1.0], "L-BFGS-B", {"bounds": Bounds([0.0], [0.75])}),
+        ("bowl_3d_unconstrained_fd", bowl_3d, [0.0, 0.0, 0.0], "L-BFGS-B", {}),
+        ("bowl_3d_bounded_active_jac", bowl_3d, [0.0, 0.0, 0.0], "L-BFGS-B", {"jac": bowl_3d_jac, "bounds": Bounds([-math.inf, -1.5, -1.0], [0.5, math.inf, 2.5])}),
+        ("quad_1d_unconstrained_fd", quad_1d, [0.0], "L-BFGS-B", {}),
+        ("quad_1d_active_jac", quad_1d, [0.0], "L-BFGS-B", {"jac": quad_1d_jac, "bounds": Bounds([-2.0], [2.0])}),
+        ("0d_empty_fd", empty_0d, [], "L-BFGS-B", {}),
+        ("0d_empty_jac", empty_0d, [], "L-BFGS-B", {"jac": empty_0d_jac}),
+        ("all_fixed_fd", rosen_2d, [0.0, 0.0], "L-BFGS-B", {"bounds": Bounds([0.5, 0.25], [0.5, 0.25])}),
+        ("all_fixed_jac", rosen_2d, [0.0, 0.0], "L-BFGS-B", {"jac": rosen_2d_jac, "bounds": Bounds([0.5, 0.25], [0.5, 0.25])}),
+        ("partial_fixed_fd", rosen_2d, [0.0, 0.0], "L-BFGS-B", {"bounds": Bounds([0.5, -2.0], [0.5, 2.0])}),
+        ("partial_fixed_jac", rosen_2d, [0.0, 0.0], "L-BFGS-B", {"jac": rosen_2d_jac, "bounds": Bounds([0.5, -2.0], [0.5, 2.0])}),
+        ("half_infinite_fd", rosen_2d, [5.0, 5.0], "L-BFGS-B", {"bounds": Bounds([1.2, -math.inf], [math.inf, 1.2])}),
+        ("nan_lb_fd", rosen_2d, [0.0, 0.0], "L-BFGS-B", {"bounds": Bounds([math.nan, 0.0], [2.0, 2.0])}),
+        ("nan_lb_jac", rosen_2d, [0.0, 0.0], "L-BFGS-B", {"jac": rosen_2d_jac, "bounds": Bounds([math.nan, 0.0], [2.0, 2.0])}),
+        ("hit_maxiter", rosen_2d, [-1.2, 1.0], "L-BFGS-B", {"jac": rosen_2d_jac, "options": {"maxiter": 5}}),
+        ("hit_maxfun_jac", rosen_2d, [-1.2, 1.0], "L-BFGS-B", {"jac": rosen_2d_jac, "options": {"maxfun": 8}}),
+        ("hit_maxfun_fd", rosen_2d, [-1.2, 1.0], "L-BFGS-B", {"options": {"maxfun": 15}}),
+        ("maxcor_3", rosen_2d, [-1.2, 1.0], "L-BFGS-B", {"jac": rosen_2d_jac, "options": {"maxcor": 3}}),
+        ("maxcor_0", rosen_2d, [-1.2, 1.0], "L-BFGS-B", {"jac": rosen_2d_jac, "options": {"maxcor": 0}}),
+        ("ftol_neg", rosen_2d, [-1.2, 1.0], "L-BFGS-B", {"jac": rosen_2d_jac, "options": {"ftol": -1.0}}),
+        ("maxls_1", rosen_2d, [-1.2, 1.0], "L-BFGS-B", {"jac": rosen_2d_jac, "options": {"maxls": 1}}),
+        ("tol_1e_12", rosen_2d, [-1.2, 1.0], "L-BFGS-B", {"jac": rosen_2d_jac, "tol": 1e-12}),
+        ("tol_and_explicit_gtol", rosen_2d, [-1.2, 1.0], "L-BFGS-B", {"jac": rosen_2d_jac, "tol": 1e-12, "options": {"gtol": 1e-4}}),
+        ("eps_1e_6", rosen_2d, [-1.2, 1.0], "L-BFGS-B", {"options": {"eps": 1e-6}}),
+        ("abnormal_nonsmooth", nonsmooth_fun, [0.0, 0.0], "L-BFGS-B", {"jac": nonsmooth_jac}),
+        ("rosen_6d_bounded_fd", rosen_nd, [-1.2, 1.0, -0.5, 0.8, 0.2, -0.1], "L-BFGS-B",
+         {"bounds": Bounds([-2.0, -2.0, 0.1, -2.0, -2.0, -2.0], [0.9, 2.0, 2.0, 2.0, 0.5, 2.0]), "options": {"maxcor": 4}}),
+        ("centroid_symmetry_fd", centroid_sym_fun, [12.0, 15.0], "L-BFGS-B", {"bounds": Bounds([0.0, 0.0], [24.0, 24.0])}),
+        ("centroid_symmetry_jac", centroid_sym_fun, [12.0, 15.0], "L-BFGS-B", {"jac": centroid_sym_jac, "bounds": Bounds([0.0, 0.0], [24.0, 24.0])}),
+    ]
+    for name, fn, x0, method, kw in specs:
+        res = minimize(fn, np.array(x0, dtype=float), method=method, **kw)
+        cases[name] = lbfgsb_result_json(res)
+
+    for ename, fn_call in [
+        ("infeasible_lb_gt_ub", lambda: minimize(rosen_2d, np.array([0.0, 0.0]), method="L-BFGS-B", bounds=Bounds([2.0, 0.0], [1.0, 2.0]))),
+        ("bounds_bad_len", lambda: minimize(rosen_2d, np.array([0.0, 0.0]), method="L-BFGS-B", bounds=Bounds([0.0, 0.0, 0.0], [2.0, 2.0, 2.0]))),
+        ("bounds_empty", lambda: minimize(rosen_2d, np.array([0.0, 0.0]), method="L-BFGS-B", bounds=Bounds([], []))),
+        ("maxls_zero", lambda: minimize(rosen_2d, np.array([-1.2, 1.0]), method="L-BFGS-B", jac=rosen_2d_jac, options={"maxls": 0})),
+    ]:
+        try:
+            fn_call()
+        except Exception as exc:
+            errors[ename] = {"type": type(exc).__name__, "message": str(exc)}
+
+    return {"cases": cases, "errors": errors}
+
+
 def main() -> None:
-    """Write all six optimize oracle JSON manifests."""
+    """Write all seven optimize oracle JSON manifests."""
     manifests = {
         "brackets.json": generate_brackets(),
         "newton_scalar.json": generate_newton_scalar(),
         "minimize_scalar.json": generate_minimize_scalar(),
         "nelder_mead.json": generate_nelder_mead(),
+        "lbfgsb.json": generate_lbfgsb(),
         "least_squares_cf.json": generate_least_squares_cf(),
         "trf.json": generate_trf(),
     }

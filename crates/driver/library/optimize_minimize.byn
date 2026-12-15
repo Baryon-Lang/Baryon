@@ -12,6 +12,11 @@ of calls or iterations is not an error: the result says so (decision 0071 point 
 
 import math
 
+from optimize_lbfgsb import LbfgsbResult as LbfgsbResult
+from optimize_lbfgsb import lbfgsb_fd, lbfgsb_jac
+from optimize_minimize_bounds import asserted_bounds, clip_scalar, clip_vector
+from optimize_minimize_bounds import reflect_and_clip_simplex
+
 
 class MinimizeResult(Struct):
     """What `minimize` gives, with the fields of SciPy's `OptimizeResult` for Nelder-Mead, read
@@ -134,10 +139,11 @@ def _step[*Ts](
     state: InOut[_Simplex],
     args: tuple[*Ts],
     coefficients: tuple[f64, f64, f64, f64],
+    bounds_pair: tuple[Array[f64, 1], Array[f64, 1]] | None,
 ) -> bool:
     """One iteration of SciPy's loop: reflect the worst point through the centroid of the
-    rest, then expand, contract or shrink. False where the calls ran out partway, as SciPy's
-    `_MaxFuncCallError` leaves the step."""
+    rest, then expand, contract or shrink, clipping candidates inside `bounds_pair` when given.
+    False where the calls ran out partway, as SciPy's `_MaxFuncCallError` leaves the step."""
     rho, chi, psi, sigma = coefficients
     n = state.sim.shape[1]
     xbar = _row(state, 0)
@@ -148,11 +154,15 @@ def _step[*Ts](
         xbar[j] /= float(n)
     worst = _row(state, n)
     xr = _blend(xbar, worst, (1.0 + rho, -rho))
+    if bounds_pair is not None:
+        xr = clip_vector(xr, bounds_pair[0], bounds_pair[1])
     fxr = _called(fun, state, xr, args)
     if fxr is None:
         return False
     if fxr < state.fsim[0]:
         xe = _blend(xbar, worst, (1.0 + rho * chi, -rho * chi))
+        if bounds_pair is not None:
+            xe = clip_vector(xe, bounds_pair[0], bounds_pair[1])
         fxe = _called(fun, state, xe, args)
         if fxe is None:
             return False
@@ -166,6 +176,8 @@ def _step[*Ts](
         return True
     if fxr < state.fsim[n]:
         xc = _blend(xbar, worst, (1.0 + psi * rho, -psi * rho))
+        if bounds_pair is not None:
+            xc = clip_vector(xc, bounds_pair[0], bounds_pair[1])
         fxc = _called(fun, state, xc, args)
         if fxc is None:
             return False
@@ -174,6 +186,8 @@ def _step[*Ts](
             return True
     else:
         xcc = _blend(xbar, worst, (1.0 - psi, psi))
+        if bounds_pair is not None:
+            xcc = clip_vector(xcc, bounds_pair[0], bounds_pair[1])
         fxcc = _called(fun, state, xcc, args)
         if fxcc is None:
             return False
@@ -182,7 +196,10 @@ def _step[*Ts](
             return True
     for k in range(1, n + 1):
         for j in range(n):
-            state.sim[k, j] = state.sim[0, j] + sigma * (state.sim[k, j] - state.sim[0, j])
+            shrunk = state.sim[0, j] + sigma * (state.sim[k, j] - state.sim[0, j])
+            if bounds_pair is not None:
+                shrunk = clip_scalar(shrunk, bounds_pair[0][j], bounds_pair[1][j])
+            state.sim[k, j] = shrunk
         point = _row(state, k)
         value = _called(fun, state, point, args)
         if value is None:
@@ -236,9 +253,10 @@ def _neldermead[*Ts](
     tolerances: tuple[f64, f64],
     settings: tuple[int | None, int | None, bool],
     initial_simplex: Array[f64, 2] | None,
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None,
 ) -> MinimizeResult:
-    """SciPy's `_minimize_neldermead` without bounds or a callback. `settings` is (`maxiter`,
-    `maxfev`, `adaptive`)."""
+    """SciPy's `_minimize_neldermead` with optional `bounds` and without a callback. `settings`
+    is (`maxiter`, `maxfev`, `adaptive`)."""
     maxiter_given, maxfev_given, adaptive = settings
     n = len(x0)
     rho = 1.0
@@ -250,7 +268,15 @@ def _neldermead[*Ts](
         chi = 1.0 + 2.0 / dim
         psi = 0.75 - 1.0 / (2.0 * dim)
         sigma = 1.0 - 1.0 / dim
-    sim = _start(x0, initial_simplex)
+    bounds_pair: tuple[Array[f64, 1], Array[f64, 1]] | None = None
+    start_x = x0.copy()
+    if bounds is not None:
+        validated = asserted_bounds(n, bounds)
+        start_x = clip_vector(x0, validated[0], validated[1])
+        bounds_pair = validated
+    sim = _start(start_x, initial_simplex)
+    if bounds_pair is not None:
+        reflect_and_clip_simplex(sim, bounds_pair[0], bounds_pair[1])
     n = sim.shape[1]
     maxiter, maxfun = _limits(n, maxiter_given, maxfev_given)
     fsim: Array[f64, 1] = Array.zeros(n + 1)
@@ -268,7 +294,7 @@ def _neldermead[*Ts](
     while float(state.calls) < maxfun and float(iterations) < maxiter:
         if _converged(state, tolerances):
             break
-        if _step(fun, state, args, (rho, chi, psi, sigma)):
+        if _step(fun, state, args, (rho, chi, psi, sigma), bounds_pair):
             iterations += 1
         _sorted(state)
     fval = state.fsim[0]
@@ -297,6 +323,7 @@ def minimize[*Ts](
     *,
     method: Literal["Nelder-Mead", "nelder-mead"],
     tol: f64 | None = None,
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
     maxiter: int | None = None,
     maxfev: int | None = None,
     xatol: f64 | None = None,
@@ -308,9 +335,32 @@ def minimize[*Ts](
     `scipy.optimize.minimize` with `method="Nelder-Mead"`. The search stops when every point of
     the simplex is within `xatol` of the best and every value within `fatol` of the least,
     1e-4 each unless given or set by `tol`, or when `maxiter` iterations or `maxfev` calls of
-    `fun` are spent, 200 × `len(x0)` each when neither is given. `adaptive` scales the steps to
-    the dimension (Gao and Han). Panics, as SciPy raises `ValueError`, for an
-    `initial_simplex` of the wrong shape."""
+    `fun` are spent, 200 x `len(x0)` each when neither is given. `bounds=(lb, ub)` clamps
+    `x0`, reflects and clamps the initial simplex, and clamps each trial vertex. `adaptive`
+    scales the steps to the dimension (Gao and Han).
+
+    # Panics
+
+    Panics, as SciPy raises `ValueError`, for an `initial_simplex` of the wrong shape or for
+    empty, size-incompatible or inverted `bounds` (`ub < lb`).
+
+    # Examples
+
+    ```python
+    from optimize import minimize
+
+
+    def rosenbrock(x: Array[f64, 1]) -> f64:
+        return 100.0 * (x[1] - x[0] * x[0]) ** 2 + (1.0 - x[0]) ** 2
+
+
+    def main():
+        bounds = (Array([-2.0, -2.0]), Array([0.7, 2.0]))
+        result = minimize(rosenbrock, Array([0.0, 0.0]), method="Nelder-Mead", bounds=bounds)
+        assert result.success
+        assert abs(result.x[0] - 0.7) < 1e-4
+    ```
+    """
     absolute = 1e-4 if tol is None else tol
     x_tolerance = absolute if xatol is None else xatol
     f_tolerance = absolute if fatol is None else fatol
@@ -321,4 +371,98 @@ def minimize[*Ts](
         (x_tolerance, f_tolerance),
         (maxiter, maxfev, adaptive),
         initial_simplex,
+        bounds,
     )
+
+
+def minimize[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["L-BFGS-B", "l-bfgs-b"],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    tol: f64 | None = None,
+    maxcor: int = 10,
+    ftol: f64 = 2.220446049250313e-09,
+    gtol: f64 = 1e-5,
+    eps: f64 = 1e-8,
+    maxfun: int = 15000,
+    maxiter: int = 15000,
+    maxls: int = 20,
+) -> Raises[LbfgsbResult, ValueError]:
+    """The minimum of `fun(x, *args)` under optional box constraints `bounds=(lb, ub)` by
+    SciPy's L-BFGS-B algorithm with 2-point forward finite-difference gradients (`eps`).
+
+    # Errors
+
+    Raises `ValueError` when `bounds` is empty, size-incompatible with `x0`, has `ub < lb`, or
+    when `maxls <= 0`.
+
+    # Examples
+
+    ```python
+    from optimize import minimize
+
+
+    def rosenbrock(x: Array[f64, 1]) -> f64:
+        return 100.0 * (x[1] - x[0] * x[0]) ** 2 + (1.0 - x[0]) ** 2
+
+
+    def main() -> Raises[None, ValueError]:
+        bounds = (Array([-2.0, -2.0]), Array([0.7, 2.0]))
+        result = minimize(rosenbrock, Array([0.0, 0.0]), method="L-BFGS-B", bounds=bounds)
+        assert result.success
+        assert abs(result.x[0] - 0.7) < 1e-6
+    ```
+    """
+    return lbfgsb_fd(fun, x0, bounds, args, tol, maxcor, ftol, gtol, eps, maxfun, maxiter, maxls)
+
+
+def minimize[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    method: Literal["L-BFGS-B", "l-bfgs-b"],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    tol: f64 | None = None,
+    maxcor: int = 10,
+    ftol: f64 = 2.220446049250313e-09,
+    gtol: f64 = 1e-5,
+    eps: f64 = 1e-8,
+    maxfun: int = 15000,
+    maxiter: int = 15000,
+    maxls: int = 20,
+) -> Raises[LbfgsbResult, ValueError]:
+    """The minimum of `fun(x, *args)` under optional box constraints `bounds=(lb, ub)` by
+    SciPy's L-BFGS-B algorithm using the analytic gradient `jac(x, *args)`.
+
+    # Errors
+
+    Raises `ValueError` when `bounds` is empty, size-incompatible with `x0`, has `ub < lb`, or
+    when `maxls <= 0`.
+
+    # Examples
+
+    ```python
+    from optimize import minimize
+
+
+    def quadratic(x: Array[f64, 1]) -> f64:
+        return (x[0] - 3.0) ** 2 + 0.5 * (x[1] + 2.0) ** 2
+
+
+    def gradient(x: Array[f64, 1]) -> Array[f64, 1]:
+        return Array([2.0 * (x[0] - 3.0), x[1] + 2.0])
+
+
+    def main() -> Raises[None, ValueError]:
+        result = minimize(quadratic, Array([0.0, 0.0]), method="L-BFGS-B", jac=gradient)
+        assert result.success
+        assert abs(result.x[0] - 3.0) < 1e-5
+        assert abs(result.x[1] + 2.0) < 1e-5
+    ```
+    """
+    return lbfgsb_jac(fun, x0, bounds, args, jac, tol, maxcor, ftol, gtol, maxfun, maxiter, maxls)

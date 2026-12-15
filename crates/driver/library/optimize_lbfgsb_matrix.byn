@@ -1,0 +1,357 @@
+"""L-BFGS-B compact BFGS memory state, validation, active-set tracking, projected gradient norm,
+matrix updates (`matupd`, `formt`) and middle-matrix solve (`bmv`) (roadmap 3.20.7), matching
+SciPy 1.18.1 (`scipy/optimize/_lbfgsb`).
+
+`optimize_lbfgsb`, `optimize_lbfgsb_cauchy` and `optimize_lbfgsb_subspace` use these helpers;
+a program cannot import this file directly.
+"""
+
+import math
+
+from optimize_lbfgsb_blas import LineSearchState, cholesky_upper, empty_line_search_state
+from optimize_lbfgsb_blas import triangular_solve_upper_vector, vector_dot, vector_norm2
+from optimize_lbfgsb_blas import vector_scale
+from optimize_minpack import EPSILON, larger, smaller
+
+
+class LbfgsbState(Struct):
+    """Mutable working arrays and scalars maintained across L-BFGS-B iterations (`wa`, `iwa`,
+    `lsave`, `isave` and `dsave` in SciPy's `_lbfgsb`)."""
+
+    ws: Array[f64, 2]  # n x m matrix of parameter steps `s_k`
+    wy: Array[f64, 2]  # n x m matrix of gradient differences `y_k`
+    sy: Array[f64, 2]  # m x m lower-triangular `Sᵀ Y` matrix
+    ss: Array[f64, 2]  # m x m upper-triangular `Sᵀ S` matrix
+    wt: Array[f64, 2]  # m x m Cholesky factor of `theta * Sᵀ S + L D^{-1} Lᵀ`
+    wn: Array[f64, 2]  # 2m x 2m Cholesky factors of the KKT reduced subspace matrix
+    wn1: Array[f64, 2]  # 2m x 2m cached `Y_Fᵀ Y_F`, `S_Fᵀ Y_F`, `S_Aᵀ Y_A` and `S_Aᵀ S_A`
+    z: Array[f64, 1]  # Cauchy point / subspace minimizer vector of length n
+    r: Array[f64, 1]  # gradient work vector / reduced subspace residual of length n
+    d: Array[f64, 1]  # search direction / step vector of length n
+    t: Array[f64, 1]  # saved iterate `x_old` during line search of length n
+    xp: Array[f64, 1]  # saved subspace iterate during feasible backtracking of length n
+    p: Array[f64, 1]  # 2m compact product vector `Wᵀ d` during Cauchy search
+    c: Array[f64, 1]  # 2m integrated breakpoint vector during Cauchy search
+    wbp: Array[f64, 1]  # 2m single-variable breakpoint row vector `Wᵀ e_ibp`
+    v: Array[f64, 1]  # 2m scratch vector for `bmv` and reduced KKT solves
+    breakpoints: Array[f64, 1]  # Cauchy breakpoint times `t` of length n
+    index: Array[int, 1]  # variable partition: `[0:nfree)` free, `[nfree:n)` active/fixed
+    iwhere: Array[int, 1]  # variable status (-1 free, 0 interior, 1 lower, 2 upper, 3 fixed)
+    scratch_index: Array[int, 1]  # newly entered `[0:nenter)` and left `[ileave:n)` indices
+    order: Array[int, 1]  # indices ordering Cauchy breakpoints
+    line_search: LineSearchState  # persistent `dcsrch` More-Thuente line-search state
+    theta: f64  # L-BFGS initial Hessian scaling `theta = (yᵀ y) / (sᵀ y)`
+    fold: f64  # function value at the start of the current iteration
+    tol: f64  # `factr * epsmch` relative function reduction threshold
+    dnorm: f64  # Euclidean norm of current search direction `d`
+    gd: f64  # current directional derivative `gᵀ d`
+    gdold: f64  # directional derivative `g_oldᵀ d` at start of line search
+    dtd: f64  # squared step norm `dᵀ d`
+    stp: f64  # current trial or accepted line-search step length
+    stpmx: f64  # maximum admissible step length along `d`
+    sbgnrm: f64  # infinity norm of projected gradient
+    n: int  # problem dimension
+    m: int  # maximum number of BFGS memory pairs (`maxcor`)
+    col: int  # active count of stored BFGS curvature pairs (`<= m`)
+    head: int  # ring-buffer index of the oldest stored pair in `ws` and `wy`
+    itail: int  # ring-buffer index of the newest stored pair in `ws` and `wy`
+    iupdat: int  # total number of accepted BFGS updates
+    niter: int  # completed outer iterations inside `setulb`
+    nfgv: int  # cumulative function/gradient evaluation steps counted by `setulb`
+    nskip: int  # skipped BFGS updates due to non-positive curvature
+    nfree: int  # count of currently free coordinates in `index[:nfree]`
+    nenter: int  # count of variables entering the free set this iteration
+    ileave: int  # starting index in `scratch_index[ileave:n]` of newly bounded variables
+    nseg: int  # number of Cauchy segments explored in the latest iteration
+    iback: int  # number of backtracks / trials in the current line search
+    info: int  # Cholesky / solve / termination status flag
+    constrained: bool  # whether any coordinate has at least one finite bound
+    boxed: bool  # whether every coordinate has both finite lower and upper bounds
+    updated: bool  # whether the latest step added a new BFGS pair
+    iword: bool  # whether the subspace step touched a bound
+    free_changed: bool  # whether the free/active partition changed since previous iteration
+
+
+def new_lbfgsb_state(n: int, m: int) -> LbfgsbState:
+    """Allocates a zero-initialized `LbfgsbState` for dimension `n` and memory `m`."""
+    two_m = 2 * m
+    return LbfgsbState(
+        Array.zeros((n, m)),
+        Array.zeros((n, m)),
+        Array.zeros((m, m)),
+        Array.zeros((m, m)),
+        Array.zeros((m, m)),
+        Array.zeros((two_m, two_m)),
+        Array.zeros((two_m, two_m)),
+        Array.zeros(n),
+        Array.zeros(n),
+        Array.zeros(n),
+        Array.zeros(n),
+        Array.zeros(n),
+        Array.zeros(two_m),
+        Array.zeros(two_m),
+        Array.zeros(two_m),
+        Array.zeros(two_m),
+        Array.zeros(n),
+        Array.zeros(n, int),
+        Array.zeros(n, int),
+        Array.zeros(n, int),
+        Array.zeros(n, int),
+        empty_line_search_state(),
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        1.0e10,
+        0.0,
+        n,
+        m,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        n,
+        0,
+        n,
+        0,
+        0,
+        0,
+        False,
+        False,
+        False,
+        False,
+        False,
+    )
+
+
+def reset_history(state: InOut[LbfgsbState]):
+    """Discards stored L-BFGS curvature pairs and resets Hessian scaling `theta = 1.0`, as
+    `_lbfgsb` does when `dpotrf`/`dtrtrs` fails or `maxls` resets a limited-memory step."""
+    state.col = 0
+    state.head = 0
+    state.itail = 0
+    state.iupdat = 0
+    state.theta = 1.0
+    state.updated = False
+
+
+def validate_problem(
+    n: int,
+    m: int,
+    factr: f64,
+    lower: Array[f64, 1],
+    upper: Array[f64, 1],
+    bound_kinds: Array[int, 1],
+) -> tuple[int, int]:
+    """SciPy `_lbfgsb.errclb`: validates `n`, `m`, `factr` and `(lower, upper, bound_kinds)`.
+    Returns `(0, 0)` when valid, or `(7, minor)` matching SciPy's `ERROR:` status codes."""
+    if n <= 0:
+        return (7, 712)
+    if m <= 0:
+        return (7, 711)
+    if factr < 0.0:
+        return (7, 702)
+    for index in range(n):
+        kind = bound_kinds[index]
+        if kind < 0 or kind > 3:
+            return (7, 713)
+        if kind == 2 and lower[index] > upper[index]:
+            return (7, 701)
+    return (0, 0)
+
+
+def initialize_active(
+    state: InOut[LbfgsbState],
+    x: InOut[Array[f64, 1]],
+    lower: Array[f64, 1],
+    upper: Array[f64, 1],
+    bound_kinds: Array[int, 1],
+    factr: f64,
+):
+    """SciPy `_lbfgsb.active`: projects `x` inside feasible bounds, classifies coordinates into
+    `iwhere`, sets `constrained` and `boxed`, and initializes `tol = factr * EPSILON`."""
+    constrained = False
+    boxed = True
+    n = state.n
+    for index in range(n):
+        kind = bound_kinds[index]
+        if kind > 0:
+            if kind <= 2 and x[index] < lower[index]:
+                x[index] = lower[index]
+            if kind >= 2 and x[index] > upper[index]:
+                x[index] = upper[index]
+        if kind == 2:
+            constrained = True
+            if upper[index] - lower[index] <= 0.0:
+                state.iwhere[index] = 3
+            else:
+                state.iwhere[index] = 0
+        elif kind <= 0:
+            boxed = False
+            state.iwhere[index] = -1
+        else:
+            boxed = False
+            constrained = True
+            state.iwhere[index] = 0
+    state.constrained = constrained
+    state.boxed = boxed
+    state.tol = factr * EPSILON
+    reset_history(state)
+    state.niter = 0
+    state.nfgv = 0
+    state.nskip = 0
+    state.nfree = n
+    for index in range(n):
+        state.index[index] = index
+
+
+def projected_gradient_norm(
+    n: int,
+    lower: Array[f64, 1],
+    upper: Array[f64, 1],
+    bound_kinds: Array[int, 1],
+    x: Array[f64, 1],
+    g: Array[f64, 1],
+) -> f64:
+    """SciPy `_lbfgsb.projgr`: computes `||P(x - g) - x||_inf`. Returns NaN immediately upon
+    encountering a NaN gradient component, matching `_lbfgsb.so`."""
+    norm = 0.0
+    for index in range(n):
+        gi = g[index]
+        if math.isnan(gi):
+            return gi
+        kind = bound_kinds[index]
+        if kind != 0:
+            if gi < 0.0:
+                if kind >= 2:
+                    gi = larger(x[index] - upper[index], gi)
+            elif kind <= 2:
+                gi = smaller(x[index] - lower[index], gi)
+        norm = larger(abs(gi), norm)
+    return norm
+
+
+def apply_compact_middle(
+    sy: Array[f64, 2],
+    wt: Array[f64, 2],
+    col: int,
+    v: Array[f64, 1],
+    p: InOut[Array[f64, 1]],
+) -> int:
+    """SciPy `_lbfgsb.bmv`: solves `p = M^{-1} v` of length `2 * col` using the factored middle
+    matrix `sy` and `wt`. Returns 0 on success or non-zero `dtrtrs` error index."""
+    if col == 0:
+        return 0
+    p[col] = v[col]
+    for row in range(1, col):
+        total = v[col + row]
+        for prev in range(row):
+            total += sy[row, prev] * v[prev] / sy[prev, prev]
+        p[col + row] = total
+    info = triangular_solve_upper_vector(wt, col, p, col, True)
+    if info != 0:
+        return info
+    for row in range(col):
+        p[row] = v[row] / math.sqrt(sy[row, row])
+    info = triangular_solve_upper_vector(wt, col, p, col, False)
+    if info != 0:
+        return info
+    for row in range(col):
+        p[row] = -p[row] / math.sqrt(sy[row, row])
+    for row in range(col):
+        total = p[row]
+        for k in range(row + 1, col):
+            total += sy[k, row] * p[col + k] / sy[row, row]
+        p[row] = total
+    return 0
+
+
+def factor_t_matrix(state: InOut[LbfgsbState]) -> int:
+    """SciPy `_lbfgsb.formt`: forms the upper triangle of `wt = theta * ss + L D^{-1} Lᵀ` and
+    factors it via upper Cholesky (`dpotrf`). Returns 0 or non-positive-definite index."""
+    col = state.col
+    for row in range(col):
+        for column in range(row, col):
+            state.wt[row, column] = state.theta * state.ss[row, column]
+    for row in range(col):
+        for column in range(row, col):
+            limit = row if row < column else column
+            acc = 0.0
+            for k in range(limit):
+                acc += state.sy[row, k] * state.sy[column, k] / state.sy[k, k]
+            state.wt[row, column] += acc
+    return cholesky_upper(state.wt, col, 0)
+
+
+def update_compact_bfgs(state: InOut[LbfgsbState], g: Array[f64, 1]):
+    """SciPy `_lbfgsb.matupd`: checks curvature condition `dr > epsmch * (-gdold * stp)`,
+    stores `(s_k, y_k)` in the circular buffer `(ws, wy)`, updates `ss` and `sy` and factors
+    `wt`. Resets L-BFGS history when `formt` detects non-positive-definiteness."""
+    n = state.n
+    m = state.m
+    for index in range(n):
+        state.r[index] = g[index] - state.r[index]
+    rr = vector_norm2(state.r, n)
+    dr = 0.0
+    ddum = 0.0
+    if state.stp == 1.0:
+        dr = state.gd - state.gdold
+        ddum = -state.gdold
+    else:
+        dr = (state.gd - state.gdold) * state.stp
+        vector_scale(state.stp, state.d, n)
+        ddum = -state.gdold * state.stp
+    if dr <= EPSILON * ddum:
+        state.updated = False
+        state.nskip += 1
+        return
+    state.updated = True
+    state.iupdat += 1
+    if state.iupdat <= m:
+        state.col = state.iupdat
+        state.itail = (state.head + state.iupdat - 1) % m
+    else:
+        state.col = m
+        state.head = (state.head + 1) % m
+        state.itail = (state.itail + 1) % m
+        for row in range(m - 1):
+            for column in range(row, m - 1):
+                state.ss[row, column] = state.ss[row + 1, column + 1]
+        for row in range(m - 1):
+            for column in range(row + 1):
+                state.sy[row, column] = state.sy[row + 1, column + 1]
+
+    itail = state.itail
+    for index in range(n):
+        state.ws[index, itail] = state.d[index]
+        state.wy[index, itail] = state.r[index]
+    state.theta = (rr * rr) / dr
+
+    col = state.col
+    old_count = col - 1
+    for j in range(old_count):
+        ptr = (state.head + j) % m
+        dot_wy_d = 0.0
+        dot_ws_d = 0.0
+        for index in range(n):
+            di = state.d[index]
+            dot_wy_d += state.wy[index, ptr] * di
+            dot_ws_d += state.ws[index, ptr] * di
+        state.sy[col - 1, j] = dot_wy_d
+        state.ss[j, col - 1] = dot_ws_d
+    if state.stp == 1.0:
+        state.ss[col - 1, col - 1] = state.dtd
+    else:
+        state.ss[col - 1, col - 1] = state.stp * state.stp * state.dtd
+    state.sy[col - 1, col - 1] = dr
+
+    info = factor_t_matrix(state)
+    if info != 0:
+        reset_history(state)

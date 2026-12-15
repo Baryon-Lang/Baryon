@@ -121,6 +121,25 @@ two-point bounds-aware finite differences), ported to Baryon for `optimize.least
 | [`crates/driver/library/optimize_least_squares.byn`](crates/driver/library/optimize_least_squares.byn) | `LeastSquaresResult` and the `method="trf"` overloads of `least_squares` |
 | [`crates/driver/tests/oracle/fixtures/optimize/`](crates/driver/tests/oracle/fixtures/optimize/) | Reference TRF results recorded from SciPy 1.18.1 (`trf.json`) and [`generate.py`](crates/driver/tests/oracle/fixtures/optimize/generate.py) |
 
+## SciPy's optimize (L-BFGS-B)
+
+The L-BFGS-B bound-constrained optimizer of SciPy 1.18.1 (`scipy/optimize/_lbfgsb/` C source,
+`_lbfgsb_py.py`, `_differentiable_functions.py`, `_numdiff.py`, and `_constraints.py`) and the
+bounds handling of `_minimize_neldermead` in `scipy/optimize/_optimize.py`, ported to Baryon for
+`optimize.minimize` (roadmap 3.20.7). Both are part of SciPy, under the BSD 3-clause license whose
+text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/optimize_minimize_bounds.byn`](crates/driver/library/optimize_minimize_bounds.byn) | Bounds broadcasting and validation, Nelder-Mead simplex reflection/clamping, and bounds-aware 2-point forward finite differences |
+| [`crates/driver/library/optimize_lbfgsb_blas.byn`](crates/driver/library/optimize_lbfgsb_blas.byn) | BLAS-1/Cholesky/triangular-solve helpers (`dpotrf`/`dtrtrs`) and More-Thuente `dcsrch`/`dcstep` line search |
+| [`crates/driver/library/optimize_lbfgsb_matrix.byn`](crates/driver/library/optimize_lbfgsb_matrix.byn) | `LbfgsbState`, compact BFGS representation (`bmv`, `matupd`), active-set initialization, and projected gradient norm |
+| [`crates/driver/library/optimize_lbfgsb_cauchy.byn`](crates/driver/library/optimize_lbfgsb_cauchy.byn) | Generalized Cauchy point (`cauchy`) and breakpoint min-heap (`hpsolb`) |
+| [`crates/driver/library/optimize_lbfgsb_subspace.byn`](crates/driver/library/optimize_lbfgsb_subspace.byn) | Free-variable partitioning (`freev`), KKT matrix assembly (`formk`), reduced gradient (`cmprlb`), and subspace minimization (`subsm`) |
+| [`crates/driver/library/optimize_lbfgsb_step.byn`](crates/driver/library/optimize_lbfgsb_step.byn) | Iteration step driver (`prepare_step`), line-search loop (`lnsrlb`), convergence tests, and SciPy status messages |
+| [`crates/driver/library/optimize_lbfgsb.byn`](crates/driver/library/optimize_lbfgsb.byn) | `LbfgsbResult` and the finite-difference and analytic-gradient `lbfgsb` entrypoints |
+| [`crates/driver/tests/oracle/fixtures/optimize/`](crates/driver/tests/oracle/fixtures/optimize/) | Reference results recorded from SciPy 1.18.1 (`lbfgsb.json`, `nelder_mead.json`) and [`generate.py`](crates/driver/tests/oracle/fixtures/optimize/generate.py) |
+
 ## ERFA
 
 The routines of ERFA 2.0.1, the Essential Routines for Fundamental Astronomy, derived from the

@@ -12,13 +12,13 @@ CI does not install Python or `SciPy`. The `oracle` target compiles and runs Bar
 
 ## Scope
 
-Covers `optimize` (`roadmap 3.20.1`–`3.20.3`, `3.20.6`):
+Covers `optimize` (`roadmap 3.20.1`–`3.20.3`, `3.20.6`, `3.20.7`):
 
 - Scalar bracketing root finders: `brentq`, `brenth`, `ridder`, `bisect`, `RootResults`
 - Open scalar root finders & dispatcher: `newton` (secant, Newton, Halley), `root_scalar`
 - 1-D minimization: `minimize_scalar` (`"brent"`, `"golden"`, `"bounded"`, `MinimizeScalarResult`)
-- Multivariate minimization: `minimize(..., method="Nelder-Mead" | "nelder-mead")`,
-  `MinimizeResult`
+- Multivariate minimization: `minimize(..., method="Nelder-Mead" | "nelder-mead")` (bounded and
+  unbounded, `MinimizeResult`), `minimize(..., method="L-BFGS-B" | "l-bfgs-b")` (`LbfgsbResult`)
 - Nonlinear least squares & curve fitting: `least_squares(..., method="lm" | "trf")`,
   `LeastSquaresResult`, `curve_fit(..., method="lm")`
 
@@ -46,8 +46,14 @@ PYTHONDONTWRITEBYTECODE=1 uv run --with numpy==2.5.5 --with scipy==1.18.1 \
   bounds, `maxiter=0/1`, mid-search NaN, transcendental `mpmath` minima, and error messages.
 - `nelder_mead.json`: 1-D, Beale, Booth, Matyas, Himmelblau, Rosenbrock, 4-D Powell/Wood, 5-D
   adaptive vs non-adaptive, verified shrink step & mid-shrink `maxfev` cutoff, `tol`/`xatol`/
-  `fatol`, `maxiter`/`maxfev` exhaustion (`0`, `1`), `initial_simplex`, NaN vertex, full
-  `final_simplex` and `final_values`.
+  `fatol`, `maxiter`/`maxfev` exhaustion (`0`, `1`), `initial_simplex`, NaN vertex, bounded boxes,
+  out-of-bounds `x0` and reflected `initial_simplex`, half-infinite, equal/broadcast/`NaN` bounds,
+  `centroid_symmetry`, full `final_simplex` and `final_values`.
+- `lbfgsb.json`: unconstrained and box-constrained Rosenbrock (2-D and 6-D with `maxcor` wrap),
+  2-point forward FD vs analytic `jac`, `args=`, length-1 bounds broadcast, 3-D bowl, 1-D
+  quadratic, 0-D empty `x0`, all-fixed and partial-fixed bounds, half-infinite and `NaN` bounds,
+  `maxiter`/`maxfun`/`maxcor=0`/`ftol < 0`/`maxls=1` limits, `tol`/`gtol`/`eps`, non-smooth
+  `ABNORMAL: ` restart/abort, `centroid_symmetry`, and `ValueError` validation messages.
 - `least_squares_cf.json`: Moré-Garbow-Hillstrom suite (Freudenstein-Roth, Brown badly scaled,
   Beale, Powell singular, Wood, Kowalik-Osborne, Bard), `1e-120` / `1e120` scaling (`enorm`),
   all 5 `least_squares` statuses (`0..4`), `diff_step` edges, rank-deficient Jacobian, `curve_fit`
@@ -65,6 +71,10 @@ Per [`docs/reference/optimize.md`](../../../../../../docs/reference/optimize.md)
 
 - **Exact bracket endpoints**: when `f(a) == 0` or `f(b) == 0`, Baryon sets
   `RootResults.iterations = 0`, avoiding `SciPy`'s uninitialized C integer.
+- **L-BFGS-B all-fixed bounds**: when `lb == ub` on every coordinate, `SciPy` omits `status`,
+  `nit`, and `jac` (yielding `None`); Baryon's typed `LbfgsbResult` reports `status=0`, `nit=0`,
+  and `jac=Array.fill(n, nan)` alongside `fun=fun(lb)`, `nfev=1`, `njev=0`, and
+  `message="All independent variables were fixed by bounds."`.
 - **`least_squares` `grad`/`optimality` and `cost`**: `SciPy` computes `J.T.dot(f)` and `np.dot`
   via `OpenBLAS`, while `optimize_least_squares.byn` computes `cost` via sequential `math.fma`,
   producing 1–2 ULP differences on non-zero costs (`cost == 0.0` remains bit-exact; `cost` is
