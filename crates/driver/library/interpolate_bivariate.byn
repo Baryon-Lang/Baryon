@@ -1,0 +1,209 @@
+"""`RectBivariateSpline` for `interpolate` (roadmap 3.21.7): SciPy's bivariate B-spline
+interpolator on a rectangular grid `(x, y, z)` of degrees `(kx, ky)` in `1..5` (`s = 0`).
+
+Given strictly increasing coordinate vectors `x` (length `mx > kx`) and `y` (length `my > ky`)
+and matrix `z` of shape `(mx, my)` (`ij`/matrix indexing, so `z[i, j]` is the value at
+`(x[i], y[j])`), `RectBivariateSpline` constructs the interpolating tensor-product B-spline via
+FITPACK's `regrid` (`fpregr` / `fpgrre` for `s = 0`) and evaluates values, partial derivatives
+`(dx, dy)`, and double integrals via `fpbisp`, `pardtc` / `pardeu`, and `dblint`.
+
+Matches SciPy 1.18.1 bit-for-bit, including SciPy's `fpbisp` boundary clamping to
+`[tx[kx], tx[nx - kx - 1]]` x `[ty[ky], ty[ny - ky - 1]]`. Departures from SciPy 1.18.1:
+- `bbox` accepts `list[f64]` (`[]` defaults to `[x[0], x[-1], y[0], y[-1]]`; per-element `None`
+  is not supported).
+- Scalar call `rbs(x, y, dx=0, dy=0, grid=True)` handles single points; array/broadcast evaluation
+  uses overloaded `rbs.ev(xi, yi, dx=0, dy=0)`.
+- `s > 0` panics with `"smoothing s > 0 is not built yet"`; `partial_derivative` is deferred.
+
+The compiler reads this file for `<std>/interpolate.byn`, which re-exports
+`RectBivariateSpline` (decision 0062); a program cannot import it.
+"""
+
+from interpolate_bispev import dblint, pardeu_1d, pardeu_2d, pardeu_point
+from interpolate_regrid import regrid_interp
+
+
+class RectBivariateSpline(Struct):
+    """Bivariate spline approximation over a rectangular mesh, SciPy's
+    `RectBivariateSpline(x, y, z, bbox=[None, None, None, None], kx=3, ky=3, s=0, maxit=20)`,
+    interpolating `s = 0` for `kx, ky` in `1..5` and called as `rbs(x, y)` or `rbs.ev(xi, yi)`.
+    """
+
+    # Knot vectors `(tx, ty)` (with `k + 1` end knots at each bound) and row-major coefficients.
+    tck: tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]
+    # Spline degrees `(kx, ky)` along `x` and `y`.
+    degrees: tuple[int, int]
+    # Weighted sum of squared residuals on the fitted grid (`0.0` for `s = 0`).
+    fp: f64
+
+    def __init__(
+        self,
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        z: Array[f64, 2],
+        bbox: list[f64] = [],
+        kx: int = 3,
+        ky: int = 3,
+        s: f64 = 0.0,
+        maxit: int = 20,
+    ):
+        """Fits the interpolating bivariate B-spline (`s = 0`) through `z[i, j] = f(x[i], y[j])`
+        of degrees `kx` and `ky` in `1..5`.
+
+        `bbox` defaults to `[]`, which sets the spline domain to `[x[0], x[-1], y[0], y[-1]]`; a
+        4-element `list[f64]` gives `[xb, xe, yb, ye]`. `maxit` is accepted for SciPy's signature
+        and unused while only `s = 0.0` is built.
+
+        Panics with SciPy's message where `x` or `y` is not strictly increasing, `z.shape` differs
+        from `(len(x), len(y))`, `bbox` has a length other than 0 or 4, `s < 0` or `NaN`,
+        `len(x) <= kx`, `len(y) <= ky`, `kx` or `ky` is outside `1..5`, or `bbox` does not contain
+        the grid; panics with `"smoothing s > 0 is not built yet"` for `s > 0.0`.
+        """
+        _ = maxit
+        xb, xe, yb, ye = _validate_fit_inputs(x, y, z, bbox, kx, ky, s)
+        self.tck = regrid_interp(x, y, z, xb, xe, yb, ye, kx, ky)
+        self.degrees = (kx, ky)
+        self.fp = 0.0
+
+    def __call__(self, x: f64, y: f64, dx: int = 0, dy: int = 0, grid: bool = True) -> f64:
+        """Evaluates the spline or its partial derivative `(dx, dy)` at a scalar point `(x, y)`.
+
+        Consistent with SciPy's `fpbisp`, coordinates outside `[xb, xe]` x `[yb, ye]` clamp to
+        the boundary. Panics with `"Error code returned by parder: 10"` (`grid=True`) or
+        `"Error code returned by pardeu: 10"` (`grid=False`) when `dx` or `dy` is negative or at
+        least the spline degree (`dx >= kx` or `dy >= ky`) while nonzero. Array evaluation uses
+        `ev`.
+        """
+        kx, ky = self.degrees
+        _check_deriv_orders(dx, dy, kx, dy_max=ky, use_grid=grid)
+        return pardeu_point(self.tck[0], self.tck[1], self.tck[2], kx, ky, dx, dy, x, y)
+
+    def ev(self, xi: f64, yi: f64, dx: int = 0, dy: int = 0) -> f64:
+        """Evaluates the spline or its partial derivative `(dx, dy)` at a single point `(xi, yi)`,
+        matching `SciPy`'s `RectBivariateSpline.ev(xi, yi, dx=0, dy=0)` on scalars."""
+        kx, ky = self.degrees
+        _check_deriv_orders(dx, dy, kx, dy_max=ky, use_grid=False)
+        return pardeu_point(self.tck[0], self.tck[1], self.tck[2], kx, ky, dx, dy, xi, yi)
+
+    def ev(
+        self, xi: Array[f64, 1], yi: Array[f64, 1], dx: int = 0, dy: int = 0
+    ) -> Array[f64, 1]:
+        """Evaluates the spline or its partial derivative `(dx, dy)` along paired 1-D coordinates
+        `(xi, yi)`, with length-1 NumPy broadcasting. Panics on incompatible shapes or invalid
+        nonzero `(dx, dy)` (when the broadcast output is non-empty)."""
+        nx = len(xi)
+        ny = len(yi)
+        assert nx == ny or nx == 1 or ny == 1, (
+            "shape mismatch: objects cannot be broadcast to a single shape.  "
+            f"Mismatch is between arg 0 with shape ({nx},) and arg 1 with shape ({ny},)."
+        )
+        if nx == 0 or ny == 0:
+            return Array.zeros(0)
+        kx, ky = self.degrees
+        _check_deriv_orders(dx, dy, kx, dy_max=ky, use_grid=False)
+        return pardeu_1d(self.tck[0], self.tck[1], self.tck[2], kx, ky, dx, dy, xi, yi)
+
+    def ev(
+        self, xi: Array[f64, 2], yi: Array[f64, 2], dx: int = 0, dy: int = 0
+    ) -> Array[f64, 2]:
+        """Evaluates the spline or its partial derivative `(dx, dy)` on 2-D coordinate arrays
+        `(xi, yi)` (e.g. `meshgrid(..., indexing="ij")`), with axis-size-1 NumPy broadcasting.
+        Panics on incompatible shapes or invalid nonzero `(dx, dy)` (when non-empty)."""
+        rx = xi.shape[0]
+        cx = xi.shape[1]
+        ry = yi.shape[0]
+        cy = yi.shape[1]
+        rows_ok = rx == ry or rx == 1 or ry == 1
+        cols_ok = cx == cy or cx == 1 or cy == 1
+        assert rows_ok and cols_ok, (
+            "shape mismatch: objects cannot be broadcast to a single shape.  "
+            f"Mismatch is between arg 0 with shape ({rx}, {cx}) and arg 1 with shape ({ry}, {cy})."
+        )
+        if rx == 0 or ry == 0 or cx == 0 or cy == 0:
+            out_r = 0 if (rx == 0 or ry == 0) else (rx if rx >= ry else ry)
+            out_c = 0 if (cx == 0 or cy == 0) else (cx if cx >= cy else cy)
+            return Array.zeros((out_r, out_c))
+        kx, ky = self.degrees
+        _check_deriv_orders(dx, dy, kx, dy_max=ky, use_grid=False)
+        return pardeu_2d(self.tck[0], self.tck[1], self.tck[2], kx, ky, dx, dy, xi, yi)
+
+    def get_knots(self) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """Returns copies of the spline's full knot vectors `(tx, ty)`, including the `k + 1`
+        end knots at each boundary, matching SciPy's `BivariateSpline.get_knots`."""
+        return (self.tck[0].copy(), self.tck[1].copy())
+
+    def get_coeffs(self) -> Array[f64, 1]:
+        """Returns a copy of the flattened row-major spline coefficient vector `c` of length
+        `(len(tx) - kx - 1) * (len(ty) - ky - 1)`, matching SciPy's `get_coeffs`."""
+        return self.tck[2].copy()
+
+    def get_residual(self) -> f64:
+        """Returns the weighted sum of squared residuals (`0.0` for `s = 0`), matching SciPy's
+        `BivariateSpline.get_residual`."""
+        return self.fp
+
+    def integral(self, xa: f64, xb: f64, ya: f64, yb: f64) -> f64:
+        """Computes the definite double integral over `[xa, xb] x [ya, yb]`, clamped to the
+        spline's knot bounds `[xb_k, xe_k] x [yb_k, ye_k]`, matching SciPy's `integral`."""
+        kx, ky = self.degrees
+        return dblint(self.tck[0], self.tck[1], self.tck[2], kx, ky, xa, xb, ya, yb)
+
+
+def _validate_fit_inputs(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    z: Array[f64, 2],
+    bbox: list[f64],
+    kx: int,
+    ky: int,
+    s: f64,
+) -> tuple[f64, f64, f64, f64]:
+    """Validates `RectBivariateSpline.__init__` inputs in SciPy's order and returns the domain
+    box `(xb, xe, yb, ye)`."""
+    mx = len(x)
+    my = len(y)
+    for i in range(mx - 1):
+        assert x[i + 1] - x[i] > 0.0, "x must be strictly increasing"
+    for i in range(my - 1):
+        assert y[i + 1] - y[i] > 0.0, "y must be strictly increasing"
+    assert mx == z.shape[0], "x dimension of z must have same number of elements as x"
+    assert my == z.shape[1], "y dimension of z must have same number of elements as y"
+    assert len(bbox) == 0 or len(bbox) == 4, "bbox shape should be (4,)"
+    assert s >= 0.0, "s should be s >= 0.0"
+
+    xb = 0.0
+    xe = 0.0
+    yb = 0.0
+    ye = 0.0
+    if len(bbox) == 0:
+        assert mx > 0 and my > 0, (
+            "zero-size array to reduction operation minimum which has no identity"
+        )
+        xb = x[0]
+        xe = x[mx - 1]
+        yb = y[0]
+        ye = y[my - 1]
+    else:
+        xb = bbox[0]
+        xe = bbox[1]
+        yb = bbox[2]
+        ye = bbox[3]
+
+    assert mx > kx, "mx must be > kx"
+    assert my > ky, "my must be > ky"
+    degrees_ok = 1 <= kx and kx <= 5 and 1 <= ky and ky <= 5
+    bounds_ok = not (xb > x[0] or xe < x[mx - 1] or yb > y[0] or ye < y[my - 1])
+    assert degrees_ok and bounds_ok, "Error on entry, no approximation returned."
+    assert s == 0.0, "smoothing s > 0 is not built yet"
+    return (xb, xe, yb, ye)
+
+
+def _check_deriv_orders(dx: int, dy: int, kx: int, dy_max: int, use_grid: bool):
+    """Validates derivative orders `(dx, dy)` when either is nonzero, panicking with FITPACK's
+    `parder` (`grid=True`) or `pardeu` (`ev` / `grid=False`) error code 10 message."""
+    if dx != 0 or dy != 0:
+        valid = dx >= 0 and dx < kx and dy >= 0 and dy < dy_max
+        if use_grid:
+            assert valid, "Error code returned by parder: 10"
+        else:
+            assert valid, "Error code returned by pardeu: 10"

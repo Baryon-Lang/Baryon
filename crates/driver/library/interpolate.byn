@@ -14,7 +14,8 @@ a spline held as B-spline coefficients, with `make_interp_spline`, which builds 
 given points (roadmap 3.21.3), and FITPACK's `splrep` and `splev`, which fit a smoothing
 spline and evaluate it as a tuple of knots, coefficients and degree, and the classes
 `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4),
-and `RegularGridInterpolator` and `interpn`, which interpolate on a 2-D grid (roadmap 3.21.5).
+`RegularGridInterpolator` and `interpn` on a 2-D grid (roadmap 3.21.5), and
+`RectBivariateSpline` for interpolating bivariate splines on a rectangular grid (roadmap 3.21.7).
 NumPy's linear interpolation is `Array.interp` (roadmap 3.21.1).
 """
 
@@ -33,3 +34,4 @@ from interpolate_splrep import splrep as splrep
 from interpolate_univariate import InterpolatedUnivariateSpline as InterpolatedUnivariateSpline
 from interpolate_univariate import LSQUnivariateSpline as LSQUnivariateSpline
 from interpolate_univariate import UnivariateSpline as UnivariateSpline
+from interpolate_bivariate import RectBivariateSpline as RectBivariateSpline

@@ -1,13 +1,12 @@
 # FITPACK splines
 
 FITPACK is Paul Dierckx's Fortran library of smoothing splines, which SciPy carries translated to
-C. The `interpolate` module ports the part of it SciPy's one-dimensional spline interface uses
-(roadmap 3.21.4): `splrep` and `splev`, which fit a smoothing spline with as few knots as the
-data allow and evaluate it, and `UnivariateSpline`, `InterpolatedUnivariateSpline` and
-`LSQUnivariateSpline`, which keep the same fit as an object. They follow SciPy 1.18's
-`dfitpack.c` operation for operation, so knots, coefficients and values have SciPy's bits on
-Linux x86_64. The rest of the module, and the conventions every interpolator shares, are in
-[Interpolation](interpolation.md).
+C. The `interpolate` module ports the parts of it SciPy's one-dimensional spline interface uses
+(roadmap 3.21.4) — `splrep`, `splev`, `UnivariateSpline`, `InterpolatedUnivariateSpline` and
+`LSQUnivariateSpline` — and the rectangular-grid interpolator `RectBivariateSpline`
+(roadmap 3.21.7). They follow SciPy 1.18's `dfitpack.c` operation for operation, so knots,
+coefficients and values have SciPy's bits on Linux x86_64. The rest of the module, and the
+conventions every interpolator shares, are in [Interpolation](interpolation.md).
 
 ## `splrep` and `splev`
 
@@ -138,6 +137,48 @@ The fit starts with room for `max(len(x) // 2, 2 * k + 2)` knots, and fits again
 `len(x) + k + 1` when that is not enough, as SciPy does. Knots, coefficients, residuals, values
 and integrals have SciPy's bits.
 
+## `RectBivariateSpline`
+
+`RectBivariateSpline(x, y, z, bbox=[], kx=3, ky=3, s=0.0, maxit=20)` fits an interpolating
+(`s = 0`) tensor-product B-spline of degrees `kx` and `ky` in `1..5` over the rectangular mesh
+`(x, y)` with `z[i, j] = f(x[i], y[j])` (`ij`/matrix indexing), via FITPACK's `regrid` /
+`fpgrre` (roadmap 3.21.7). It stores `tck = (tx, ty, c)`, `degrees = (kx, ky)` and `fp = 0.0`.
+
+| Method | Gives |
+| --- | --- |
+| `rbs(x, y, dx=0, dy=0, grid=True)` | Value or `(dx, dy)` partial derivative at scalar `(x, y)` |
+| `rbs.ev(xi, yi, dx=0, dy=0)` | Overloaded evaluation on scalar `(f64, f64)`, 1-D arrays, or 2-D arrays with NumPy broadcasting |
+| `get_knots()` | Full knot vectors `(tx, ty)` including `k + 1` boundary knots at each end |
+| `get_coeffs()` | Flattened row-major B-spline coefficients `c` of length `len(x) * len(y)` |
+| `get_residual()` | Weighted sum of squared residuals (`0.0` for `s = 0`) |
+| `integral(xa, xb, ya, yb)` | Definite double integral over `[xa, xb] x [ya, yb]`, clamped to `[xb_k, xe_k] x [yb_k, ye_k]` |
+
+Consistent with SciPy 1.18.1's `dfitpack.c::fpbisp` implementation (even though SciPy's Python
+docstring mentions extrapolation), evaluation coordinates outside `[tx[kx], tx[nx - kx - 1]]` or
+`[ty[ky], ty[ny - ky - 1]]` are clamped to the domain boundary, both for values and for partial
+derivatives. When an explicit `bbox = [xb, xe, yb, ye]` is wider than the data grid, points
+between the data limits and `bbox` evaluate the boundary polynomial piece before clamping at
+`bbox`.
+
+```python
+from math import cos, sin
+from interpolate import RectBivariateSpline
+
+
+def main():
+    x = Array([0.0, 0.5, 1.3, 2.1, 3.0, 4.0])
+    y = Array([0.0, 0.8, 1.9, 3.1, 4.2, 5.0])
+    z: Array[f64, 2] = Array.zeros((6, 6))
+    for i in range(6):
+        for j in range(6):
+            z[i, j] = sin(x[i]) * cos(0.5 * y[j]) + 0.2 * x[i] * y[j]
+    rbs = RectBivariateSpline(x, y, z)
+    print(f"z(1.2, 2.3) = {rbs(1.2, 2.3):.6f}, dz/dy = {rbs(1.2, 2.3, dx=0, dy=1):.6f}")
+    slice_vals = rbs.ev(Array([1.2]), Array([0.5, 2.5, 4.5]))
+    print(slice_vals[0], slice_vals[1], slice_vals[2])
+    print(f"integral = {rbs.integral(0.5, 3.0, 1.0, 4.0):.6f}")
+```
+
 ## Input that does not fit
 
 Input that does not fit is a mistake in the program, so it panics with SciPy's message where
@@ -158,12 +199,30 @@ SciPy raises `ValueError` or `TypeError`
   rejects; `derivatives` at an `x` outside the knots, `roots` of a spline that is not cubic,
   and `derivative(n)` with `n > k`. `set_smoothing_factor` on a spline made by `derivative` or
   `antiderivative` panics with "a spline made by derivative or antiderivative has no data to
-  fit", where SciPy raises `ValueError` with "m must be > k" on its empty data.
+  fit", where SciPy raises `ValueError` with "m must be > k" on its empty data;
+- for `RectBivariateSpline`, `x` or `y` not strictly increasing (or containing NaN), `z.shape`
+  not equal to `(len(x), len(y))`, `bbox` of length other than 0 or 4, `s < 0` or NaN, `s > 0`
+  (`"smoothing s > 0 is not built yet"`), `len(x) <= kx` or `len(y) <= ky`, `kx` or `ky` outside
+  1 to 5 or `bbox` not covering `(x, y)` (`"Error on entry, no approximation returned."`),
+  non-broadcastable `ev` shapes, and invalid nonzero `(dx, dy)` (`dx < 0`, `dy < 0`,
+  `dx >= kx` or `dy >= ky`, giving `"Error code returned by parder: 10"` on `grid=True` and
+  `"Error code returned by pardeu: 10"` on `ev` / `grid=False`).
 
 ## Differences from SciPy
 
 - A call takes one `f64` and gives one `f64`, as for
   [every interpolator](interpolation.md#differences-from-scipy).
+- For `RectBivariateSpline`, array `__call__` is not available yet: direct struct calls resolve
+  to scalar `rbs(x, y, dx=0, dy=0, grid=True) -> f64`. Use overloaded `rbs.ev(xi, yi, dx=0, dy=0)`
+  for 1-D or 2-D coordinate arrays (including `(M, 1)` by `(1, N)` outer grid broadcasting) or
+  loop over grid axes.
+- `RectBivariateSpline` builds interpolating splines (`s = 0.0`) only and panics with
+  `"smoothing s > 0 is not built yet"` when `s > 0.0`; `bbox` takes `list[f64]` (`[]` or four
+  floats) without per-element `None`, and `partial_derivative` is deferred (`ROADMAP.md` idea
+  I.513).
+- `RectBivariateSpline` clamps evaluation coordinates outside the knot bounds to the boundary,
+  matching SciPy 1.18.1's `dfitpack.c::fpbisp` (where SciPy's docstring says points are
+  extrapolated).
 - `splrep`'s `task=1`, which refits from the previous call's knots, is not built yet, and
   panics; nor are `full_output`, `per` or `quiet`. Where SciPy warns that the fit is not the one
   asked for (FITPACK's `ier` of 1, 2 or 3: the knots ran out, or the search for the residual
