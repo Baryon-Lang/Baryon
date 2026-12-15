@@ -453,7 +453,20 @@ def main() -> Raises[None, ValueError]:
 - `"L-BFGS-B"` returns `LbfgsbResult` and omits `hess_inv`. When every coordinate is fixed by
   bounds (`lb == ub` everywhere), `jac` is filled with `nan`, matching SciPy's partially-fixed
   coordinate convention. Its linear algebra uses scalar IEEE-754 arithmetic rather than
-  OpenBLAS `x87`/SIMD kernels (`dnrm2`, `dpotrf`, `dtrtrs`), so finite-difference or
-  ill-conditioned paths can differ slightly at roundoff.
+  OpenBLAS kernels (`dnrm2`, `dpotrf`, `dtrtrs`), so trajectories can differ from SciPy's
+  where roundoff shifts line-search or stopping decisions:
+  - Bit-exact results: 19 of the 35 L-BFGS-B oracle cases (fixed, empty, 1-D, 3-D bowl,
+    active-bound analytic-gradient Rosenbrock, and limit edge cases) match SciPy 1.18.1 to the
+    bit across all fields and counts, as do bounded `"Nelder-Mead"` runs (except
+    transcendental objectives whose `exp` calls differ at ULP, where the `centroid_symmetry`
+    case agrees to `1e-10`).
+  - Analytic gradients (`jac=`): runs agree with SciPy to within about `1e-12` in `x` (most
+    within `1e-14` to `1e-15`), `1e-15` in `fun`, and `5e-11` in `jac`, with matching `nit`,
+    `nfev`, and `njev`.
+  - Finite differences (no `jac`): runs can stop up to about `1e-5` away in `x` and `2e-3` off
+    in `jac` (within `2e-9` in `fun`), and their `nit`, `nfev`, and `njev` counts can differ
+    from SciPy's.
+  - Nonsmooth problems that stop as `ABNORMAL` can differ from SciPy by up to `1e-3` in `x`
+    and `2e-3` in `jac` and `fun`, with differing iteration and call counts.
 - `toms748` and the rest of `scipy.optimize` (such as `SLSQP`) are not built yet (roadmap
   3.20.4 and 3.20.5).
