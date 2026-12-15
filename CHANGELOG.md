@@ -14,6 +14,11 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   SciPy 1.18.1's bits, and `method="L-BFGS-B"` (both 2-point forward finite differences and
   analytic `jac=`) returning `LbfgsbResult` ([Optimization](docs/reference/optimize.md), roadmap
   3.20.7).
+- Added: a generic struct declared `Copy` is a copy type for the type arguments that make all
+  its fields copy types, and moves for the rest, as the chief designer chose (card 177):
+  `Slot[f64]` copies and `Slot[str]` moves. A field such as `value: V` no longer needs `V`
+  bounded by `Copy` ([Copy types](docs/reference/values-and-references.md#copy-types),
+  decision 0090, roadmap 1.7.34).
 - Added: a guide page, [Astronomy with AstroBaryon](docs/guide/astronomy.md), plans a night's
   observation of M33, writes exposure times in UTC, TT, TDB and UT1, and turns a supernova's
   redshift into distances, sizes and ages, each program run in CI beside the AstroPy program
@@ -24,6 +29,12 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   missing whole number, which AstroPy writes so that they do not read back and Baryon writes as
   the FITS standard stores them. A million rows of ten columns take 0.16 s, where AstroPy takes
   0.41 s ([Writing a table](docs/reference/fits-tables.md#writing-a-table), roadmap 4.2.5.2).
+- Added: AstroPy's logarithmic units in `astrobaryon.units` as plain units, as the chief
+  designer chose (card 179): `dex`, `dB` and `mag` with its prefixed forms, `mmag` among them.
+  A unit may now have a negative scale, so `u.mag` is `-0.4 dex` and converts as AstroPy's does.
+  `distmod` returns a `Quantity` in `u.mag`, and `z_at_value("distmod", ...)` takes one.
+  `u.Magnitude`, `ABmag` and `STmag` are not built yet
+  ([AstroPy's units](docs/reference/astrobaryon-units.md#magnitudes), roadmap 4.2.3.2).
 - Changed: reading `x`, `y` or `z` of a `SkyCoord` in `ITRS` without a distance stops the
   program with a message that names `unit_vector`, where it gave NaN parsecs, as the chief
   designer chose (card 178). A position with a distance still gives parsecs, and `unit_vector`

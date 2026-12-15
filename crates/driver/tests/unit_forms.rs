@@ -317,7 +317,7 @@ error: this unit cannot be computed
   |
 8 | huge: Final = def_unit("huge", 1.0e200 * m) ** 2
   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ out of range
-  = note: a unit's scale is a positive number, and its powers stay below 128"#
+  = note: a unit's scale is a finite number other than zero, and its powers stay below 128"#
     );
 }
 

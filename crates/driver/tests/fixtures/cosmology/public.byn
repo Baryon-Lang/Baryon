@@ -49,7 +49,7 @@ def of_z(name: str, model: FLRW, z: f64) -> Raises[None, IntegrationError]:
     line(name, "comoving_volume", at, model.comoving_volume(z).value)
     line(name, "differential_comoving_volume", at, model.differential_comoving_volume(z).value)
     if z > 0.0:
-        line(name, "distmod", at, model.distmod(z))
+        line(name, "distmod", at, model.distmod(z).value)
         line(name, "kpc_comoving_per_arcmin", at, model.kpc_comoving_per_arcmin(z).value)
         line(name, "kpc_proper_per_arcmin", at, model.kpc_proper_per_arcmin(z).value)
         line(name, "arcsec_per_kpc_comoving", at, model.arcsec_per_kpc_comoving(z).value)

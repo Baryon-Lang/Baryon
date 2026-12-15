@@ -48,6 +48,13 @@ class Holder[T](Struct):
     item: T
 
 
+# A generic `Copy` struct, which moves when its type argument is not a copy type (decision
+# 0090): the kind `copy-struct-of-list` holds a list in one.
+class Weighed[V](Struct, Copy):
+    value: V
+    weight: f64
+
+
 class Oops(Exception):
     what: str
 
