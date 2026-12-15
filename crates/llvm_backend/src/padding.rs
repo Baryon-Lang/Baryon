@@ -6,9 +6,9 @@
 //! value with padding sets its padding bytes to zero again afterwards, as `NumPy` writes a new
 //! structured array's padding. The second step is needed because LLVM leaves the padding of a
 //! whole-struct store undefined, and an optimized build may let that store clobber the zeros
-//! (roadmap 1.9.1037, Neon's issue #1434). Bytes read in, by `Array.frombuffer` or `Array.fromfile`, keep their
-//! padding bytes as read, as `NumPy` keeps them. An element type with no padding, a number or
-//! a struct whose fields fill it, is left uninitialized as before.
+//! (roadmap 1.9.1037, Neon's issue #1434). Bytes read in, by `Array.frombuffer` or
+//! `Array.fromfile`, keep their padding bytes as read, as `NumPy` keeps them. An element type
+//! with no padding, a number or a struct whose fields fill it, is left uninitialized as before.
 //!
 //! Cost: one `llvm.memset` over a new array of padded elements, and a store of zeros for each
 //! padding gap at each store of a padded value, a few bytes that LLVM writes as one or two

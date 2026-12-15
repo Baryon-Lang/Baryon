@@ -14,7 +14,7 @@
 //! element type first, so both gave a wrong answer.
 
 use super::{Body, numbers, relations};
-use crate::declare::fits;
+use crate::constant::fits;
 use crate::traits::Trait;
 use syntax::{NodeId, Operator};
 use types::{Primitive, Type, TypeKind, Value};
