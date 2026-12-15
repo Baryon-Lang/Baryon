@@ -29,10 +29,10 @@ class Particle(Struct):
 - A field and a method, or two methods, never share a name: a second `def f` in the class is an
   error, as a second `def f` in a module is. Methods are not overloaded.
 - A method called through its class, as Python calls a function found on a class, takes no receiver:
-  each argument goes to the parameter at its position. A `def` without `self` is a function of the
-  class, such as a second constructor, and `Particle.kinetic_energy(p)` is `p.kinetic_energy()`. A
-  [generic](generics.md#generics) struct's methods are called through its class the same way,
-  `Pair.both(1.5)`.
+  each argument goes to the parameter at its position. A `def` whose first parameter is not the
+  class is a function of the class, called only through it, and `Particle.kinetic_energy(p)` is
+  `p.kinetic_energy()`. A [generic](generics.md#generics) struct's methods are called through its
+  class the same way, `Pair.both(1.5)`.
 
   ```python
   class Point(Struct):

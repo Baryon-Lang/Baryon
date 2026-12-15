@@ -109,7 +109,7 @@ impl<'db> Function<'_, '_, 'db> {
                 ))
             }
         };
-        self.store(&destination, llvm, &result);
+        self.store(&destination, (ty, llvm), &result)?;
         self.line(&format!("br label %{}", block_label(target)));
         Ok(())
     }

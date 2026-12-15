@@ -365,6 +365,7 @@ mod optional_selection;
 mod optional_text;
 mod parallel;
 mod parallel_private;
+mod parallel_writes;
 mod parameter_copies;
 mod paths;
 mod patterns;

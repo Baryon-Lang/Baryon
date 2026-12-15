@@ -284,12 +284,19 @@ impl<'db> Builder<'db> {
         // Each argument is moved, converted or borrowed at the parameter's type with this
         // call's type arguments in place; in a generic caller they may be its own type
         // parameters (the `generics` module).
-        let generic = self.type_parameters(item, signature);
+        let mut generic = self.type_parameters(item, signature);
+        let mut instance = type_arguments.clone();
+        // A trait's method names its implementer `Self`, which is the receiver's type
+        // (roadmap 1.9.1040, Neon's issue #1438).
+        if let Some((trait_self, receiver)) = self.trait_self(item, arguments) {
+            generic.push(trait_self);
+            instance.push(receiver);
+        }
         let parameters: Vec<(Mode, Type<'db>)> = parameters
             .into_iter()
             .map(|(mode, ty)| match ty.kind(self.db) {
                 TypeKind::Callable { .. } => (mode, ty),
-                _ => (mode, self.instantiate(ty, &generic, &type_arguments)),
+                _ => (mode, self.instantiate(ty, &generic, &instance)),
             })
             .collect();
         // Each `Callable` parameter is an implicit type parameter after the written ones, and
@@ -376,55 +383,6 @@ impl<'db> Builder<'db> {
         }
         self.start(next);
         self.copy_back(&views, node);
-    }
-
-    /// The type arguments of the class that declares `item`, for the call `node` with
-    /// `arguments`: `[f64]` for `p.total()` with `p: Pair[f64]`, or `[T]` inside another
-    /// generic body, which monomorphization replaces. They come from the value before the dot,
-    /// which for a call through the class, `Pair.both(1.5)` or `Pair[f64].both(1.5)`, the
-    /// checker types as the class with its type arguments, or else from the receiver, the
-    /// first of `arguments`. A call of the class that runs its `__init__`, `Grid(xs)`, has
-    /// neither: they come from the struct the call gives. Empty for a function and for a
-    /// method of a class with no type parameters. `None` when the class has type parameters
-    /// but neither is a struct of that class, such as a method an embedded generic struct
-    /// provides (decision 0031), which is not built yet.
-    fn class_arguments(
-        &self,
-        item: Item<'db>,
-        arguments: &[Option<NodeId>],
-        node: NodeId,
-    ) -> Option<Vec<Type<'db>>> {
-        let tree = self.db.parse(item.file(self.db)).tree();
-        let Some((_, Some(class))) = crate::definition(tree, item.name(self.db)) else {
-            return Some(Vec::new());
-        };
-        let Some(parameters) = tree.child(class, Role::TypeParameters) else {
-            return Some(Vec::new());
-        };
-        let count = tree.children_with(parameters, Role::Item).count();
-        let before_dot = self
-            .tree
-            .child(node, Role::Function)
-            .filter(|&function| self.tree.kind(function) == SyntaxKind::Attribute)
-            .and_then(|function| self.tree.child(function, Role::Value));
-        let text = item.file(self.db).source(self.db).text();
-        let receiver = if tree.text(item.name(self.db), text) == "__init__" {
-            Some(node)
-        } else {
-            arguments.first().copied().flatten()
-        };
-        before_dot.into_iter().chain(receiver).find_map(|value| {
-            match self.ty(value).kind(self.db) {
-                TypeKind::Struct(nominal)
-                    if nominal.file == item.file(self.db)
-                        && tree.child(class, Role::Name) == Some(nominal.name)
-                        && nominal.arguments.len() == count =>
-                {
-                    Some(nominal.arguments.clone())
-                }
-                _ => None,
-            }
-        })
     }
 
     /// A place holding `argument` as the parameter type `ty`, to borrow. An argument that

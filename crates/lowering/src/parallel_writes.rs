@@ -1,0 +1,142 @@
+//! The writes a `prange` or `simd` loop body makes to its shared variables (the `parallel`
+//! module): which variables a statement or call writes, and whether as a reduction, a write at
+//! the loop variable's elements, or an add into an array listed in `accumulate=`.
+
+use crate::accumulate::Listed;
+use crate::builder::Builder;
+use crate::operators::arithmetic;
+use crate::parallel::Use;
+use database::Definition;
+use mir::{BinaryOperator, ReductionOperator};
+use std::collections::BTreeSet;
+use syntax::{NodeId, Role, SyntaxKind};
+use types::{Mode, TypeKind};
+
+impl<'db> Builder<'db> {
+    /// The variables, by binding, that the statement or call `node` writes, and how: an
+    /// in-place operator on a number variable reduces into it; any other assignment, in-place
+    /// operator or `InOut` argument writes into the variable it starts from. `loop_start` is
+    /// where the `prange` loop begins, so a variable bound inside its body is private to the
+    /// iteration and may be assigned again, as may one in `rebound`. `None` after reporting a
+    /// write lowering does not handle.
+    pub(crate) fn writes(
+        &mut self,
+        node: NodeId,
+        loop_start: u32,
+        rebound: &BTreeSet<NodeId>,
+    ) -> Option<Vec<(NodeId, Use)>> {
+        let mut writes = Vec::new();
+        match self.tree.kind(node) {
+            SyntaxKind::Assign | SyntaxKind::AnnotatedAssign => {
+                let targets: Vec<NodeId> = self.tree.children_with(node, Role::Target).collect();
+                for target in targets {
+                    let number = self.variable(target).is_some_and(|local| {
+                        matches!(
+                            self.local_type(local).kind(self.db),
+                            TypeKind::Primitive(_) | TypeKind::Parameter { .. }
+                        )
+                    });
+                    if self.tree.kind(target) == SyntaxKind::Name
+                        && number
+                        && self.is_shared_name(target, loop_start, rebound)
+                    {
+                        // The checker allows only `x = min(x, e)` and `x = max(x, e)` here.
+                        let Some(operator) = self.min_max_reduction(node) else {
+                            self.unsupported(node, "this write to a shared variable");
+                            return None;
+                        };
+                        writes.extend(
+                            self.root(target)
+                                .map(|binding| (binding, Use::Reduce(operator))),
+                        );
+                        continue;
+                    }
+                    writes.extend(self.root(target).map(|binding| (binding, Use::Write)));
+                }
+            }
+            SyntaxKind::AugmentedAssign => {
+                let target = self.tree.child(node, Role::Target)?;
+                let Some(binding) = self.root(target) else {
+                    return Some(writes);
+                };
+                if self.tree.kind(target) == SyntaxKind::Name && self.is_number(target) {
+                    let operator = match arithmetic(self.tree.node(node).operator()) {
+                        Some(BinaryOperator::Add | BinaryOperator::Subtract) => {
+                            ReductionOperator::Add
+                        }
+                        Some(BinaryOperator::Multiply) => ReductionOperator::Multiply,
+                        _ => {
+                            self.unsupported(node, "this reduction");
+                            return None;
+                        }
+                    };
+                    writes.push((binding, Use::Reduce(operator)));
+                } else {
+                    writes.push((binding, Use::Write));
+                }
+            }
+            SyntaxKind::Call => {
+                let Some(call) = self.typed.call(node) else {
+                    return Some(writes);
+                };
+                let Some(modes) = self.call_modes(&call.callee, node) else {
+                    return Some(writes);
+                };
+                for (argument, mode) in call.arguments.iter().zip::<Vec<Mode>>(modes) {
+                    if mode == Mode::InOut
+                        && let Some(argument) = argument
+                    {
+                        writes.extend(self.root(argument.0).map(|binding| (binding, Use::Write)));
+                    }
+                }
+            }
+            _ => {}
+        }
+        Some(writes)
+    }
+
+    /// Whether `node` is an in-place operator on an element of an array the loop lists in
+    /// `accumulate=`, by its variable and field names: an add the accumulator takes, not a
+    /// write to the variable.
+    pub(crate) fn adds_into(&self, node: NodeId, accumulated: &[Listed<'db>]) -> bool {
+        if self.tree.kind(node) != SyntaxKind::AugmentedAssign {
+            return false;
+        }
+        let Some(mut target) = self.tree.child(node, Role::Target) else {
+            return false;
+        };
+        while self.tree.kind(target) == SyntaxKind::Subscript {
+            match self.tree.child(target, Role::Value) {
+                Some(value) => target = value,
+                None => return false,
+            }
+        }
+        self.field_path(target).is_some_and(|(binding, fields)| {
+            accumulated
+                .iter()
+                .any(|listed| listed.binding == binding && listed.fields == fields)
+        })
+    }
+
+    /// Whether the expression `node` is a number.
+    fn is_number(&self, node: NodeId) -> bool {
+        matches!(
+            self.ty(node).kind(self.db),
+            TypeKind::Primitive(_) | TypeKind::Parameter { .. }
+        )
+    }
+
+    /// The binding of the variable a place such as `atoms.forces[i]` starts from.
+    fn root(&self, mut node: NodeId) -> Option<NodeId> {
+        while matches!(
+            self.tree.kind(node),
+            SyntaxKind::Attribute | SyntaxKind::Subscript
+        ) {
+            node = self.tree.child(node, Role::Value)?;
+        }
+        match self.definition(node)? {
+            &Definition::Local(binding) => Some(binding),
+            _ => None,
+        }
+    }
+}

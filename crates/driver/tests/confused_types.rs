@@ -1,9 +1,10 @@
-//! Types the checker once let stand for others (roadmap 1.9.949, 1.9.857, 1.9.864, 1.9.870 and
-//! 1.9.854): a `self` annotated with another type, a guarded `case` capture that kept its
-//! variable narrowed, a struct's own `copy` of another shape called through a type parameter, a
-//! union passed for a trait whose method takes `Self` past the receiver, and a generic `Copy`
-//! struct that holds another instance of its class. Each built a program that read a value as a
-//! type it was not.
+//! Types the checker once let stand for others (roadmap 1.9.949, 1.9.857, 1.9.864, 1.9.870,
+//! 1.9.854, 1.9.1036 and 1.9.1035): a `self` annotated with another type, a guarded `case`
+//! capture that kept its variable narrowed, a struct's own `copy` of another shape called
+//! through a type parameter, a union passed for a trait whose method takes `Self` past the
+//! receiver, a generic `Copy` struct that holds another instance of its class, a method whose
+//! first parameter is another type called through a value, and a `copy` returning other type
+//! arguments. Each built a program that read a value as a type it was not.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -294,4 +295,135 @@ error: `Node` is declared `Copy`, but it holds itself, so it is not a copy type
   |       ^^^^
   = note: a struct that holds itself keeps it on the heap, which a copy by its bits would free twice; remove `Copy`, and write `.copy()` where a second one is wanted"
     );
+}
+
+/// A method called through a value takes that value as its first parameter whatever the
+/// parameter is called (roadmap 1.9.1036, Neon's issue #1433): the checker compared it with the
+/// class only when it was named `self`, so `def deref(this: list[i64])` read the struct's bytes
+/// as a list. Such a method is a function of the class: calling it through a value, through an
+/// embedded field or on a union is an error, and the first parameter of a special method or a
+/// property must be the class whatever its name. Calling it through the class stays fine.
+#[test]
+fn a_method_called_through_a_value_takes_it_first() {
+    let program = r"class Inner(Struct):
+    x: i64
+
+    def zero() -> i64:
+        return 0
+
+
+class Outer(Struct):
+    inner: Embed[Inner]
+
+
+class S(Struct):
+    x: i64
+
+    def deref(this: list[i64]) -> i64:
+        return this[0]
+
+    def fine(this) -> i64:
+        return this.x
+
+    def __add__(this: str, other: i64) -> i64:
+        return len(this) + other
+
+    @property
+    def size(me: list[i64]) -> i64:
+        return me[0]
+
+
+class T(Struct):
+    x: i64
+
+    def deref(this: list[i64]) -> i64:
+        return this[0]
+
+
+def main():
+    s = S(0x41414141)
+    print(s.deref(), s.fine(), S.deref([1]))
+    o = Outer(Inner(3))
+    print(o.zero(), Inner.zero())
+    u: S | T = S(1)
+    print(u.deref())
+";
+    let expected = [
+        "error: `this` is a `S`, found `str`\n",
+        "  --> main.byn:21:23\n",
+        "   |\n",
+        "21 |     def __add__(this: str, other: i64) -> i64:\n",
+        "   |                       ^^^ not the class the method belongs to\n",
+        "   = note: leave `this` unannotated, or write `this: InOut[Self]` to change it; a function of another type is declared outside the class\n",
+        "\n",
+        "error: `me` is a `S`, found `list[i64]`\n",
+        "  --> main.byn:25:18\n",
+        "   |\n",
+        "25 |     def size(me: list[i64]) -> i64:\n",
+        "   |                  ^^^^^^^^^ not the class the method belongs to\n",
+        "   = note: leave `me` unannotated, or write `me: InOut[Self]` to change it; a function of another type is declared outside the class\n",
+        "\n",
+        "error: `deref` cannot be called on a `S`\n",
+        "  --> main.byn:38:11\n",
+        "   |\n",
+        "38 |     print(s.deref(), s.fine(), S.deref([1]))\n",
+        "   |           ^^^^^^^ `this` takes a `list[i64]`\n",
+        "   = note: a method called through a value takes it as its first parameter; call this one through the class, `S.deref(...)`, or make its first parameter `self`\n",
+        "\n",
+        "error: `zero` cannot be called on a `Outer`\n",
+        "  --> main.byn:40:11\n",
+        "   |\n",
+        "40 |     print(o.zero(), Inner.zero())\n",
+        "   |           ^^^^^^ takes no value to call it on\n",
+        "   = note: a method called through a value takes it as its first parameter; call this one through the class, `Inner.zero(...)`, or make its first parameter `self`\n",
+        "\n",
+        "error: `deref` cannot be called on a `S`\n",
+        "  --> main.byn:42:11\n",
+        "   |\n",
+        "42 |     print(u.deref())\n",
+        "   |           ^^^^^^^ `this` takes a `list[i64]`\n",
+        "   = note: a method called through a value takes it as its first parameter; call this one through the class, `S.deref(...)`, or make its first parameter `self`",
+    ];
+    assert_eq!(check_one(program), expected.concat());
+}
+
+/// A struct's own `copy` called through a type parameter must return the struct with its own
+/// type arguments (roadmap 1.9.1035, Neon's issue #1432): `Box[U]`'s `copy` returning
+/// `Box[i64]` was taken as returning `Box[list[i64]]`, and the copy's integer was freed as a
+/// list. One that returns `Good[U]` stays a copy.
+#[test]
+fn a_copy_returns_its_own_type_arguments() {
+    let program = r"class Box[U](Struct):
+    v: U
+
+    def copy(self) -> Box[i64]:
+        return Box(0x41414141)
+
+
+class Good[U](Struct):
+    v: U
+
+    def copy(self) -> Good[U]:
+        return Good(self.v.copy())
+
+
+def dup[T](x: T) -> T:
+    return x.copy()
+
+
+def main():
+    c = dup(Box([1, 2, 3]))
+    print(len(c.v))
+    g = dup(Good([4, 5]))
+    print(g.v)
+";
+    let expected = [
+        "error: `dup` calls `.copy()` on `T`, and `Box[list[i64]].copy` has another shape\n",
+        "  --> main.byn:20:9\n",
+        "   |\n",
+        "20 |     c = dup(Box([1, 2, 3]))\n",
+        "   |         ^^^^^^^^^^^^^^^^^^^ a copy of another shape\n",
+        "   = note: a copy through a type parameter borrows `self` and returns the struct, with no error: `def copy(self) -> Box[list[i64]]`",
+    ];
+    assert_eq!(check_one(program), expected.concat());
 }

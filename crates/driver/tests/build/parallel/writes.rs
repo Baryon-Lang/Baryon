@@ -1,11 +1,13 @@
-//! Writes inside parallel loops, built and run (roadmap 1.9.859, 1.9.990 and 1.9.457): a `case`
-//! capture is private to its iteration even when a variable of its name was assigned before the
-//! loop on one path, an `InOut` parameter of a `Callable` writes the element it is passed, and
-//! an accumulated field promoted from an embedded struct gets a private copy per thread. Each
-//! program prints what it would print with the loop run in order.
+//! Writes inside parallel loops, built and run (roadmap 1.9.859, 1.9.990, 1.9.457 and
+//! 1.9.1055): a `case` capture is private to its iteration even when a variable of its name was
+//! assigned before the loop on one path, an `InOut` parameter of a `Callable` writes the element
+//! it is passed, an accumulated field promoted from an embedded struct gets a private copy per
+//! thread, and a loop variable or capture that borrows its value is read in place. Each program
+//! prints what it would print with the loop run in order.
 
 use crate::{baryon_build, package, panic_report, program_command, stderr};
 use std::io;
+use std::process::Command;
 
 /// Builds the one-file package `name` from `text`, runs it, and returns what it printed, its
 /// exit code and its panic report, after checking that the build succeeded.
@@ -139,4 +141,67 @@ def main():
     let (printed, code, report) = run("accumulated-promoted-field", program).unwrap();
     assert_eq!((code, report.as_str()), (Some(0), ""));
     assert_eq!(printed, "20000.0 2500.0\n");
+}
+
+/// A `prange` body reads a `for` loop variable or a `case` capture that borrows its value from
+/// the place it borrows (roadmap 1.9.1055, Neon's issue #1455): lowering passed the body the
+/// local of the same name instead, which held an array moved away before the loop, or nothing
+/// at all, so the body read freed or unset memory. Valgrind, where it runs, fails the test on
+/// any invalid read.
+#[test]
+fn a_borrowing_loop_variable_or_capture_is_read_in_place() {
+    let program = "\
+class Box(Struct):
+    arr: Array[f64, 1]
+
+
+def take(x: Owned[Array[f64, 1]]):
+    print(x)
+
+
+def loop_variable():
+    a = Array([9.0, 8.0])
+    take(a)
+    xs = [Array([1.0, 2.0])]
+    out = Array.zeros(2)
+    for a in xs:
+        for i in prange(2):
+            out[i] = a[i]
+    print(out)
+
+
+def capture(b: Box):
+    out = Array.zeros(2)
+    match b:
+        case Box(a):
+            for i in prange(2):
+                out[i] = a[i]
+    print(out)
+
+
+def main():
+    loop_variable()
+    capture(Box(Array([3.0, 4.0])))
+";
+    let directory = package("borrowed-in-a-parallel-loop", &[("main.byn", program)]).unwrap();
+    let (output, built) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let valgrind = Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let ran = if valgrind {
+        Command::new("valgrind")
+            .args(["--quiet", "--error-exitcode=99", "--leak-check=no"])
+            .arg(&built)
+            .output()
+    } else {
+        program_command(&built).output()
+    }
+    .unwrap();
+    assert_eq!((ran.status.code(), stderr(&ran).as_str()), (Some(0), ""));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "[9. 8.]\n[1. 2.]\n[3. 4.]\n"
+    );
 }

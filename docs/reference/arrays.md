@@ -283,8 +283,9 @@ are negative, or whose product does not fit in an `int`, panic saying so, in a r
 well: their product is never allowed to wrap round to the array's size.
 
 Current limits, each a compile error that says it is not built yet: `.T` of an array that is not
-rank 2; `reshape` of a slice, a parameter or a field, which may not lie in memory in the order the
-new shape reads (NumPy copies then), so copy it first, `a[1:].copy().reshape(2, 3)`; a length
+rank 2; `reshape` of a slice, a parameter or a field, or of a `case` capture of one, which may
+not lie in memory in the order the new shape reads (NumPy copies then), so copy it first,
+`a[1:].copy().reshape(2, 3)`; a length
 written as `-1`, which NumPy works out from the others; and `order=`.
 
 ## More on arrays

@@ -111,14 +111,22 @@ impl<'db> Function<'_, '_, 'db> {
         Ok((Destination::Address(address), ty))
     }
 
-    /// Writes `value`, of LLVM type `llvm`, to `destination`.
-    pub(crate) fn store(&mut self, destination: &Destination, llvm: &str, value: &str) {
+    /// Writes `value`, of type `ty` and LLVM type `llvm`, to `destination`, with any padding
+    /// in memory set to zero (the `padding` module).
+    pub(crate) fn store(
+        &mut self,
+        destination: &Destination,
+        (ty, llvm): (Type<'db>, &str),
+        value: &str,
+    ) -> Result<(), Unsupported> {
         match destination {
             Destination::Local(local) => self.ssa.assign(*local, value.to_owned()),
             Destination::Address(address) => {
                 self.line(&format!("store {llvm} {value}, ptr {address}"));
+                self.zero_padding(address, ty)?;
             }
         }
+        Ok(())
     }
 
     /// The value held at `place` and its type, or `None` for a `None` value: read from a
