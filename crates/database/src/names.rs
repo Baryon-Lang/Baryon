@@ -19,8 +19,9 @@ use syntax::NodeId;
 /// decision 0036's, and `DataFrame` and `concat`, which stacks frames, are decision 0045's.
 /// `elementwise` is the decorator decision 0073 gives the standard library, and `property` the
 /// one decision 0083 gives a struct's computed attributes. `Quantity`, a number with a unit of
-/// measure, and `def_unit`, which names a unit, are decision 0078's.
-pub const BUILTINS: [&str; 65] = [
+/// measure, and `def_unit`, which names a unit, are decision 0078's. `default_types` is the class
+/// decorator decision 0091 gives a generic class's default type arguments.
+pub const BUILTINS: [&str; 66] = [
     "f64",
     "f32",
     "i64",
@@ -48,6 +49,7 @@ pub const BUILTINS: [&str; 65] = [
     "test",
     "bench",
     "layout",
+    "default_types",
     "elementwise",
     "property",
     "Callable",
