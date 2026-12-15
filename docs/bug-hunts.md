@@ -62,8 +62,8 @@ A hunter finds and confirms bugs; it does not fix them. For each bug it:
 2. compares the result with Python, or with the library the code follows, where one exists;
 3. files one GitHub issue, with the program, what it does, what it should do and the cause where
    the hunter found it, and the labels that
-   [`agent-lanes.md`](agent-lanes.md#how-the-agents-coordinate) lists: severity, owner and
-   release, and optionally who found it.
+   [`agent-lanes.md`](agent-lanes.md#bug-labels) lists: `bug`, its kind, owner, release and who
+   found it.
 
 The fix threads take the issues from there. Each fix adds a test that fails without it, as
 [rule 5](../CONTRIBUTING.md#rule-5-tested) requires, so a bug a hunt found stays found.

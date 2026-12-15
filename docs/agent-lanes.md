@@ -128,12 +128,12 @@ between them. The chief designer approved this protocol on 2026-12-07. It has fi
    [Agent coordination (#640)](https://github.com/Baryon-Lang/Baryon/issues/640) when it starts,
    when it stops, and when it expects to be back. That issue holds status lines only.
 2. **One issue per finding or request.** Every bug found, and every request from one agent to the
-   other, gets its own GitHub issue. Each issue carries three labels: its severity, its owner and
-   its release. An optional fourth label, found by, records which agent found it. The pull request
-   that fixes it closes it, with `Closes #N` in its text. This covers what the coordination issue
-   used to carry: asking a lane's owner before editing a file in it, asking the chief designer to
-   move a path, notice before a change that the other lane depends on, and a mismatch an oracle
-   test found.
+   other, gets its own GitHub issue. A bug's issue carries the labels [Bug labels](#bug-labels)
+   lists: `bug`, its kind, its owner, its release and who found it. The pull request that fixes
+   it closes it, with `Fixes #N` in its text, one line per issue. This covers what the
+   coordination issue used to carry: asking a lane's owner before editing a file in it, asking the
+   chief designer to move a path, notice before a change that the other lane depends on, and a
+   mismatch an oracle test found.
 3. **Standing triage.** Every finding, from either agent, gets a release by one rule:
    - A memory-unsafe bug is a release blocker. It is assigned at once, and the release waits for
      its fix.
@@ -157,12 +157,35 @@ between them. The chief designer approved this protocol on 2026-12-07. It has fi
 Language-design decisions, lane changes and tags stay with the chief designer, as
 [Who decides](#who-decides) says.
 
+### Bug labels
+
+Every bug, whoever finds it and however small, is a GitHub issue, so each release's notes can
+list every fix with its labels beside it (the chief designer, 2026-12-15). A bug found and fixed
+in the same pull request still gets its issue, which that pull request closes. Each bug issue
+carries one label from each row:
+
 | Label | Values | Meaning |
 | --- | --- | --- |
-| Severity | `memory-safety`, `wrong-result`, `crash-or-leak` | The kind of bug, which sets its release under the triage rule |
+| Bug | `bug` | It is a bug, not a request or a question |
+| Kind | `memory-safety`, `wrong-result`, `crash-or-leak`, `compile-error`, `documentation`, `tooling` | What goes wrong; it sets the release under the triage rule and the heading the notes list it under |
 | Owner | `owner: claude`, `owner: neon` | The agent whose lane holds the fix |
-| Release | `release: 0.4.0`, `release: after-tag` | When the fix ships |
-| Found by (optional) | `found-by: claude`, `found-by: neon` | The agent that found it |
+| Release | `release: <version>`, `release: after-tag` | The release the fix ships in; `after-tag` is the next feature release, after the pending tag |
+| Found by | `found-by: claude`, `found-by: neon` | The agent that found it |
+
+The kinds, most severe first:
+
+- `memory-safety`: the program reads or writes memory it does not own: a use after free, a
+  double free, a data race, an uninitialized read. A release blocker.
+- `wrong-result`: the program runs and gives a wrong answer without saying so.
+- `crash-or-leak`: a clean crash, panic, hang or leak, in a program or in the compiler.
+- `compile-error`: the checker refuses a valid program, accepts one that then fails later in
+  the build, or gives a misleading message.
+- `documentation`: the documentation says something the code does not do.
+- `tooling`: a bug in the tests, CI or a development tool, with no effect on users' programs.
+
+A bug of two kinds may carry both; the notes list it under the more severe. When a release is
+prepared, every bug issue closed since the last release gets that release's label, so the
+record says where each fix shipped ([release checklist](releasing.md)).
 
 Pull request comments and review notes stay on their pull requests.
 
