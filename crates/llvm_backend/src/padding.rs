@@ -2,13 +2,17 @@
 //! between a struct's fields, and after the last, belong to no field, so no store sets them.
 //! A new array of such structs would hold whatever memory held before in those bytes, and
 //! `a.tobytes()` and `a.tofile(path)`, which give every byte of every element, would expose
-//! it. So a new array whose element type has padding starts as zeros, and each store of an
-//! element writes its fields only, leaving the padding 0, as `NumPy` writes a new structured
-//! array's padding. Bytes read in, by `Array.frombuffer` or `Array.fromfile`, keep their
-//! padding bytes as read, as `NumPy` keeps them. An element type with no padding, a number or
-//! a struct whose fields fill it, is left uninitialized as before.
+//! it. So a new array whose element type has padding starts as zeros, and each store of a
+//! value with padding sets its padding bytes to zero again afterwards, as `NumPy` writes a new
+//! structured array's padding. The second step is needed because LLVM leaves the padding of a
+//! whole-struct store undefined, and an optimized build may let that store clobber the zeros
+//! (roadmap 1.9.1037, Neon's issue #1434). Bytes read in, by `Array.frombuffer` or
+//! `Array.fromfile`, keep their padding bytes as read, as `NumPy` keeps them. An element type
+//! with no padding, a number or a struct whose fields fill it, is left uninitialized as before.
 //!
-//! Cost: one `llvm.memset` over a new array of padded elements; none for any other array.
+//! Cost: one `llvm.memset` over a new array of padded elements, and a store of zeros for each
+//! padding gap at each store of a padded value, a few bytes that LLVM writes as one or two
+//! instructions; none for a type without padding.
 
 use crate::Unsupported;
 use crate::function::Function;
@@ -91,6 +95,27 @@ impl<'db> Function<'_, '_, 'db> {
         self.line(&format!(
             "call void @llvm.memset.p0.i64(ptr {data}, i8 0, i64 {bytes}, i1 false)"
         ));
+        Ok(())
+    }
+
+    /// Sets the padding bytes of the value of type `ty` just stored at `address` to zero, so
+    /// no padding byte is left undefined by a whole-struct store. Writes nothing for a type
+    /// with no padding.
+    pub(crate) fn zero_padding(&mut self, address: &str, ty: Type<'db>) -> Result<(), Unsupported> {
+        let mut ranges = Vec::new();
+        self.padding_ranges(ty, 0, &mut ranges)?;
+        if ranges.is_empty() {
+            return Ok(());
+        }
+        self.declare("llvm.memset.p0.i64", MEMSET);
+        for (offset, length) in ranges {
+            let gap = self.emit(&format!(
+                "getelementptr inbounds i8, ptr {address}, i64 {offset}"
+            ));
+            self.line(&format!(
+                "call void @llvm.memset.p0.i64(ptr {gap}, i8 0, i64 {length}, i1 false)"
+            ));
+        }
         Ok(())
     }
 }

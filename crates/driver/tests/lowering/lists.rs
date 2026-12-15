@@ -340,7 +340,8 @@ fn(_1: list[str]) -> i64 {
 }
 
 /// A loop over a `str` counts its characters once, then each pass takes the character at a byte
-/// cursor, which the call moves on; the loop variable borrows it in place.
+/// cursor, which the call moves on; the loop variable owns it, dropping the one before
+/// (roadmap 1.9.1062).
 #[test]
 fn a_loop_over_a_string_takes_one_character_at_a_time() {
     let program = "\
@@ -402,8 +403,10 @@ fn(_1: str) -> i64 {
     }
 
     bb6: {
+        drop(_3);
+        _3 = move _9;
         _11 = \"aeiou\";
-        _10 = call str in(_11, _9) -> [return: bb7];
+        _10 = call str in(_11, _3) -> [return: bb7];
     }
 
     bb7: {

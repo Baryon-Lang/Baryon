@@ -203,3 +203,48 @@ error: `a.reshape(4)` cannot be changed while a loop goes over it
 18 |     for x in a.reshape(4):
    |              ------------ the loop goes over `a.reshape(4)` here
    = note: loop over the indices instead: `for i in range(len(a.reshape(4))):`";
+
+/// A `case` capture has a name of its own, so `reshape` of one took it for an array the function
+/// owns (roadmap 1.9.1045, Neon's issue #1444): `case x:` of a borrowed `a`, or of an optional
+/// parameter, reshaped a reversed view in row-major order and read past its memory. A capture
+/// is now judged by what it captures: of a parameter it is not built yet, and of an array the
+/// function made it is accepted.
+#[test]
+fn reshape_of_a_capture_is_judged_by_its_subject() {
+    let program = r"def read_reshaped(a: Array[f64, 2]) -> Array[f64, 1]:
+    match a:
+        case x:
+            return x.reshape(4).copy()
+
+
+def optional(o: Array[f64, 2] | None) -> Array[f64, 1]:
+    match o:
+        case None:
+            return Array.zeros(4)
+        case x:
+            return x.reshape(4).copy()
+
+
+def mine() -> Array[f64, 1]:
+    b = Array.zeros((2, 2))
+    match b:
+        case y:
+            return y.reshape(4).copy()
+";
+    let expected = [
+        "error: `reshape` of a slice, a parameter or a field is not built yet\n",
+        " --> main.byn:4:20\n",
+        "  |\n",
+        "4 |             return x.reshape(4).copy()\n",
+        "  |                    ^^^^^^^^^^^^ may not lie in memory in the new shape's order\n",
+        "  = note: copy it first: `x.copy().reshape(4)`\n",
+        "\n",
+        "error: `reshape` of a slice, a parameter or a field is not built yet\n",
+        "  --> main.byn:12:20\n",
+        "   |\n",
+        "12 |             return x.reshape(4).copy()\n",
+        "   |                    ^^^^^^^^^^^^ may not lie in memory in the new shape's order\n",
+        "   = note: copy it first: `x.copy().reshape(4)`",
+    ];
+    assert_eq!(check(program), expected.concat());
+}

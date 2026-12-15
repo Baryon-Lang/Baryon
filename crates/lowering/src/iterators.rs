@@ -112,9 +112,17 @@ impl<'db> Builder<'db> {
         for &length in rest {
             self.lower_limit(limit, length, iterator);
         }
+        // A row of `df.itertuples()` is a new value on each pass, which the checker lets the
+        // variable own, change, move and assign (roadmap 1.9.1072), so it moves in; any other
+        // element that is not copied is borrowed in place.
+        let owned = matches!(walk, Walk::Rows(..));
         let bind = &mut |builder: &mut Self, counter| {
             let place = builder.walk_element(&walk, counter, target);
-            builder.bind_element(target, place, ty);
+            if owned {
+                builder.assign_part(target, place, ty);
+            } else {
+                builder.bind_element(target, place, ty);
+            }
         };
         self.counted_loop(statement, (iterator, limit), bind, pass);
     }

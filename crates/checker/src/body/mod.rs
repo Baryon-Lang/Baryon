@@ -143,6 +143,7 @@ mod unrelated;
 mod untyped_calls;
 mod user_iterators;
 mod value_calls;
+mod value_receivers;
 mod written_constructors;
 
 use crate::lower::Lowerer;

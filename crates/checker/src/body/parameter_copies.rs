@@ -166,9 +166,9 @@ fn copyable<'db>(db: &'db dyn TypeDb, package: database::Package, ty: Type<'db>)
         TypeKind::Array { element, .. } if element_copies(*element) => Copyable::Built,
         _ if is_copy(db, ty) => Copyable::Built,
         TypeKind::Struct(nominal) => match embed::own(db, package, nominal, "copy") {
-            Some(embed::Own::Method { item, .. }) if crate::copy_shaped(db, item, nominal) => {
-                Copyable::Built
-            }
+            Some(embed::Own::Method {
+                item, parameters, ..
+            }) if crate::copy_shaped(db, item, (nominal, &parameters)) => Copyable::Built,
             Some(embed::Own::Method { .. }) => Copyable::Misshapen,
             _ => Copyable::Missing,
         },

@@ -61,6 +61,14 @@ impl<'db> Body<'db> {
                     Some("a method called on a union must be defined by every member (decision 0032); match on the union to call it on some members"),
                 );
             };
+            // Each member's method takes the member as its first parameter (roadmap 1.9.1036).
+            if let TypeKind::Struct(nominal) = member.kind(self.db)
+                && let Some(error) =
+                    self.wrong_value_receiver(function, name, &signature, (member, nominal))
+            {
+                self.untyped(arguments);
+                return error;
+            }
             if let Some((first, first_item, shared)) = found.first()
                 && (!same_shape(shared, &signature)
                     || defaults(self.db, *first_item) != defaults(self.db, item))

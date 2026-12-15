@@ -3,37 +3,51 @@
 //! a struct's fields, which no store sets, come out as 0, as in a new `NumPy` structured array.
 //! Before, they carried whatever memory held, and Valgrind reported the program branching on
 //! them and writing them to a file.
-use super::{baryon_build, package, stderr};
+use super::{BARYON, baryon_build, package, stderr};
 use std::process::Command;
 
 /// Padding inside a struct, after its last field, inside a field and inside a `Fixed` array's
-/// elements, through `tobytes`, `tofile` of a whole array and of a view with a step. Under
-/// Valgrind, where there is one, no byte written or tested is uninitialised.
+/// elements, through `tobytes`, `tofile` of a whole array and of a view with a step, in a
+/// debug and a `--release` build. A whole-struct store leaves its padding undefined in LLVM, so
+/// an optimized build let it clobber the zeros (roadmap 1.9.1037, Neon's issue #1434); each
+/// store of a padded value now sets its padding to zero again. Under Valgrind, where there is
+/// one, no byte written or tested is uninitialised.
 #[test]
 fn padding_is_written_as_zeros() {
     let directory = package("zeroed-padding", &[("main.byn", PROGRAM)]).unwrap();
-    let (output, executable) = baryon_build(&directory).unwrap();
+    let (output, debug) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let release = directory.join("release");
+    let output = Command::new(BARYON)
+        .arg("build")
+        .arg("--release")
+        .arg(directory.join("package"))
+        .arg(&release)
+        .output()
+        .unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
     let there = Command::new("valgrind")
         .arg("--version")
         .output()
         .is_ok_and(|output| output.status.success());
-    let ran = if there {
-        Command::new("valgrind")
-            .args(["--quiet", "--error-exitcode=99"])
-            .arg(&executable)
-            .current_dir(&directory)
-            .output()
-            .unwrap()
-    } else {
-        Command::new(&executable)
-            .current_dir(&directory)
-            .output()
-            .unwrap()
-    };
-    assert_eq!(stderr(&ran), "");
-    assert_eq!(ran.status.code(), Some(0));
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), PRINTED);
+    for executable in [debug, release] {
+        let ran = if there {
+            Command::new("valgrind")
+                .args(["--quiet", "--error-exitcode=99"])
+                .arg(&executable)
+                .current_dir(&directory)
+                .output()
+                .unwrap()
+        } else {
+            Command::new(&executable)
+                .current_dir(&directory)
+                .output()
+                .unwrap()
+        };
+        assert_eq!(stderr(&ran), "");
+        assert_eq!(ran.status.code(), Some(0));
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), PRINTED);
+    }
 }
 
 /// The program of [`padding_is_written_as_zeros`].
@@ -76,6 +90,8 @@ def main() -> Raises[None, OSError]:
     back = Array.fromfile("out.bin", u8)
     print(back[:16], back.sum())
     print(Array.fromfile("view.bin", u8).sum(), Array.fromfile("o.bin", u8).sum())
+    arr[1] = Padded(u8(9), 10)
+    print(arr.tobytes().sum())
 "#;
 
 /// What [`PROGRAM`] prints: every padding byte is 0, so each sum is the fields' bytes alone.
@@ -86,4 +102,5 @@ zero
 112 44
 [ 7  0  0  0  0  0  0  0 42  0  0  0  0  0  0  0] 147
 98 44
+117
 ";

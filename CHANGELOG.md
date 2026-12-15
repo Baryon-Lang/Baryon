@@ -10,6 +10,39 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Fixed: the variable of a loop over `df.itertuples()` could be moved and assigned, but a move
+  freed the row's text twice and a read after an assignment saw the old row. The variable now
+  owns each row (roadmap 1.9.1072).
+- Fixed: the variable of a loop over a string literal, `for c in "ab":`, could be changed,
+  moved and assigned, but reads after an assignment saw the old character, moving it twice
+  freed it twice, and a changed value leaked. The variable now owns each character
+  (roadmap 1.9.1062).
+- Fixed: a `prange` body that read a `for` loop variable or `case` capture borrowing its value,
+  such as `for a in xs: for i in prange(n): out[i] = a[i]`, read the variable's own local
+  instead, which could hold an array freed before the loop or nothing at all. It now reads the
+  element the name borrows (roadmap 1.9.1055).
+- Fixed: `reshape` of a `case` capture of a parameter, `match a: case x: x.reshape(4)`, compiled
+  and, for a reversed view, read past the array's memory. It is now the "not built yet" error a
+  reshape of the parameter gets, which says to copy first (roadmap 1.9.1045).
+- Fixed: a `prange` or `simd` loop that called through an element, `fns[1](i)`, while another
+  iteration replaced `fns[i]` compiled and used freed memory. The call now reads the list and
+  its indices, so the race is a compile error (roadmap 1.9.1032).
+- Fixed: a trait method whose parameter names `Self`, `other: Self | None`, called through a type
+  parameter passed its argument unconverted, which crashed or read past a list's element; one
+  taking `self: Owned[Self]` did not build. `Self` is now the receiver's type at the call
+  (roadmap 1.9.1040).
+- Fixed: in a `--release` build, `a.tobytes()` and `a.tofile(path)` on an array of structs with
+  padding could give uninitialized bytes, since LLVM leaves the padding of a whole-struct store
+  undefined. Each store of a padded value now sets its padding to zero (roadmap 1.9.1037).
+- Fixed: a method whose first parameter is not its class, `def deref(this: list[i64])`, could be
+  called through a value, `s.deref()`, and read the struct's bytes as a list. Such a method is a
+  function of the class, called through it, `S.deref(...)`; calling it through a value is now a
+  compile error, and the first parameter of a special method or a property must be the class
+  whatever its name (roadmap 1.9.1036).
+- Fixed: a generic struct's `copy` returning other type arguments, `Box[U]`'s returning
+  `Box[i64]`, was called through a type parameter as if it returned `Box[list[i64]]`, and the
+  copy's integer was freed as a list. It is now the error for a `copy` of another shape (roadmap
+  1.9.1035).
 - Added: a generic struct declared `Copy` is a copy type for the type arguments that make all
   its fields copy types, and moves for the rest, as the chief designer chose (card 177):
   `Slot[f64]` copies and `Slot[str]` moves. A field such as `value: V` no longer needs `V`

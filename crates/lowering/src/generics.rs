@@ -11,7 +11,7 @@
 
 use crate::builder::Builder;
 use crate::frames::erase;
-use syntax::{Role, SyntaxKind};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Declaration, Item, Signature, Type, TypeKind};
 
 impl<'db> Builder<'db> {
@@ -35,6 +35,83 @@ impl<'db> Builder<'db> {
             .map(|name| Type::new(self.db, TypeKind::Parameter { file, name }))
             .chain(signature.type_parameters.iter().copied())
             .collect()
+    }
+
+    /// The type arguments of the class that declares `item`, for the call `node` with
+    /// `arguments`: `[f64]` for `p.total()` with `p: Pair[f64]`, or `[T]` inside another
+    /// generic body, which monomorphization replaces. They come from the value before the dot,
+    /// which for a call through the class, `Pair.both(1.5)` or `Pair[f64].both(1.5)`, the
+    /// checker types as the class with its type arguments, or else from the receiver, the
+    /// first of `arguments`. A call of the class that runs its `__init__`, `Grid(xs)`, has
+    /// neither: they come from the struct the call gives. Empty for a function and for a
+    /// method of a class with no type parameters. `None` when the class has type parameters
+    /// but neither is a struct of that class, such as a method an embedded generic struct
+    /// provides (decision 0031), which is not built yet.
+    pub(crate) fn class_arguments(
+        &self,
+        item: Item<'db>,
+        arguments: &[Option<NodeId>],
+        node: NodeId,
+    ) -> Option<Vec<Type<'db>>> {
+        let tree = self.db.parse(item.file(self.db)).tree();
+        let Some((_, Some(class))) = crate::definition(tree, item.name(self.db)) else {
+            return Some(Vec::new());
+        };
+        let Some(parameters) = tree.child(class, Role::TypeParameters) else {
+            return Some(Vec::new());
+        };
+        let count = tree.children_with(parameters, Role::Item).count();
+        let before_dot = self
+            .tree
+            .child(node, Role::Function)
+            .filter(|&function| self.tree.kind(function) == SyntaxKind::Attribute)
+            .and_then(|function| self.tree.child(function, Role::Value));
+        let text = item.file(self.db).source(self.db).text();
+        let receiver = if tree.text(item.name(self.db), text) == "__init__" {
+            Some(node)
+        } else {
+            arguments.first().copied().flatten()
+        };
+        before_dot.into_iter().chain(receiver).find_map(|value| {
+            match self.ty(value).kind(self.db) {
+                TypeKind::Struct(nominal)
+                    if nominal.file == item.file(self.db)
+                        && tree.child(class, Role::Name) == Some(nominal.name)
+                        && nominal.arguments.len() == count =>
+                {
+                    Some(nominal.arguments.clone())
+                }
+                _ => None,
+            }
+        })
+    }
+
+    /// For a method `item` of a trait, the trait's `Self`, a type parameter named by the
+    /// trait, with the type of the receiver, the first of `arguments`, that stands for it at
+    /// this call. A trait has no written type parameters, so [`type_parameters`] leaves `Self`
+    /// out, and without this a parameter `other: Self | None` or `self: Owned[Self]` kept the
+    /// trait's own type at the call: the argument was passed unconverted and read as another
+    /// layout (roadmap 1.9.1040, Neon's issue #1438). `None` for any other function.
+    ///
+    /// [`type_parameters`]: Self::type_parameters
+    pub(crate) fn trait_self(
+        &self,
+        item: Item<'db>,
+        arguments: &[Option<NodeId>],
+    ) -> Option<(Type<'db>, Type<'db>)> {
+        let file = item.file(self.db);
+        let tree = self.db.parse(file).tree();
+        let (_, class) = crate::definition(tree, item.name(self.db))?;
+        let name = tree.child(class?, Role::Name)?;
+        let trait_self = Type::new(self.db, TypeKind::Parameter { file, name });
+        let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
+            return None;
+        };
+        let receiver = self.ty(arguments.first().copied().flatten()?);
+        let named = signature.parameters.iter().any(|parameter| {
+            self.instantiate(parameter.ty, &[trait_self], &[receiver]) != parameter.ty
+        });
+        named.then_some((trait_self, receiver))
     }
 
     /// The types of the fields of the struct `item`, in declaration order, as the struct type

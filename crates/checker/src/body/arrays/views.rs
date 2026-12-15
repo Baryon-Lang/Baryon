@@ -153,13 +153,25 @@ impl<'db> Body<'db> {
         {
             return true;
         }
-        if self.tree.kind(receiver) != SyntaxKind::Name
-            || !matches!(
-                self.lowerer.definition(receiver),
-                Some(Definition::Local(_))
-            )
-        {
+        self.held_in_row_major(receiver)
+    }
+
+    /// Whether the variable `receiver` holds an array of its own, in row-major order: not a
+    /// parameter unless it is `Owned`, and not a `case` capture unless what it captures is
+    /// such a variable. A loop variable borrows an element of a list, an array of its own.
+    /// A capture or a loop variable has a name of its own, so comparing names with the
+    /// parameters alone took `case x:` of a borrowed `a` for an array the function owns, and
+    /// a reshape of a reversed view read past its memory (roadmap 1.9.1045, Neon's issue
+    /// #1444).
+    fn held_in_row_major(&self, receiver: NodeId) -> bool {
+        if self.tree.kind(receiver) != SyntaxKind::Name {
             return false;
+        }
+        let Some(&Definition::Local(binding)) = self.lowerer.definition(receiver) else {
+            return false;
+        };
+        if let Some(&subject) = self.captures.get(&binding) {
+            return subject != receiver && self.held_in_row_major(subject);
         }
         let name = self.tree.text(receiver, self.text);
         self.signature
