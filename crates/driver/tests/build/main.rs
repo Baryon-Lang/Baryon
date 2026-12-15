@@ -52,6 +52,7 @@ mod cosmology;
 mod curve_fit;
 mod defaults;
 mod destructors;
+mod detection;
 mod dicts;
 mod dispatched_methods;
 mod drop_order;

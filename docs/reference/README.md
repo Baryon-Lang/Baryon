@@ -100,6 +100,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Photutils' aperture photometry](photutils-aperture.md) | `photutils.aperture` of Photutils-Baryon: circular, elliptical and rectangular apertures and annuli, their masks and bounding boxes, and `aperture_photometry` with errors and masks, Photutils' pixel conventions, and what differs from Photutils |
 | [Photutils' background estimation](photutils-background.md) | `photutils.background` of Photutils-Baryon: `Background2D` and its background and RMS estimators, how a background map is made, its cost, and what differs from Photutils |
 | [Photutils' example images and noise](photutils-datasets.md) | `photutils.datasets` of Photutils-Baryon: the 4- and 100-Gaussian images Photutils' documentation uses, normal and Poisson noise, and what differs from Photutils |
+| [Photutils' peak and star finding](photutils-detection.md) | `photutils.detection` of Photutils-Baryon: `find_peaks` and the `DAOStarFinder`, `IRAFStarFinder` and `StarFinder` star finders, how they find and measure, their cost, and what differs from Photutils |
 | [Photutils-Baryon coverage](photutils-coverage.md) | Every public name of Photutils 3.1.1 and what Baryon has for it: mapped, not yet built with its roadmap row, or not provided and why |
 | [Root finding and curve fitting](optimize.md) | The `optimize` module: SciPy's root finders, `root_scalar`, `minimize_scalar`, `minimize` by Nelder-Mead, `curve_fit` and `least_squares`, with SciPy's bits, the errors and the differences from SciPy |
 

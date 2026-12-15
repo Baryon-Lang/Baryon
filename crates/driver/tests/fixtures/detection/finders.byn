@@ -1,0 +1,263 @@
+"""`DAOStarFinder` and `IRAFStarFinder` against the 200 cases Photutils 3.1.1 recorded in
+`finders.txt` (see `record_finders.py`): stars of random widths and shapes on a noisy sky, with
+random kernels, thresholds and threshold images, borders, separations, filters, given
+positions and masks, and the arguments Photutils refuses. Every table must have Photutils'
+rows, NaN matching NaN. Each value may stray from Photutils' by the relative bound in
+`tolerance.txt`, an absolute bound for values below 1: the kernel, the magnitudes and the
+orientation go through the C library's `exp`, `sin`, `cos`, `log`, `log10` and `atan2`, so
+the bound is 0 on Linux, where that library is glibc, as NumPy's was when Photutils recorded
+the cases. Prints `done`, or each value that differs."""
+
+from photutils.detection import DAOStar, DAOStarFinder, IRAFStar, IRAFStarFinder
+
+
+class Settings(Struct):
+    """One recorded case's finder arguments."""
+
+    threshold: f64
+    fwhm: f64
+    ratio: f64
+    theta: f64
+    sigma_radius: f64
+    exclude_border: bool
+    n_brightest: int | None
+    peak_max: f64 | None
+    separation: f64 | None
+    scale: bool
+    sharpness: tuple[f64, f64] | None
+    roundness: tuple[f64, f64] | None
+    min_n_pixels: int
+
+
+def _key(header: list[str], key: str) -> str:
+    """The value of `key=value` in the header."""
+    for field in header:
+        parts = field.split("=")
+        if len(parts) == 2 and parts[0] == key:
+            return parts[1].copy()
+    return ""
+
+
+def _optional_int(text: str) -> Raises[int | None, ValueError]:
+    """A whole number, or None for `none`."""
+    if text == "none":
+        return None
+    return int(text)
+
+
+def _optional_float(text: str) -> Raises[f64 | None, ValueError]:
+    """A number, or None for `none`."""
+    if text == "none":
+        return None
+    return float(text)
+
+
+def _range(text: str) -> Raises[tuple[f64, f64] | None, ValueError]:
+    """`lo,hi`, or None for `none`."""
+    if text == "none":
+        return None
+    parts = text.split(",")
+    return (float(parts[0]), float(parts[1]))
+
+
+def _numbers(text: str, separator: str) -> Raises[list[f64], ValueError]:
+    """The numbers of a line."""
+    values: list[f64] = []
+    for field in text.split(separator):
+        values.append(float(field))
+    return values
+
+
+def _image(text: str, rows: int, columns: int) -> Raises[Array[f64, 2], ValueError]:
+    """An image written row by row."""
+    values = _numbers(text, " ")
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = values[i * columns + j]
+    return image
+
+
+def _positions(text: str) -> Raises[Array[f64, 2] | None, ValueError]:
+    """The given positions, `x,y` pairs, or None for `-`."""
+    if text == "-":
+        return None
+    pairs = text.split(" ")
+    positions: Array[f64, 2] = Array.zeros((len(pairs), 2))
+    for i in range(len(pairs)):
+        parts = pairs[i].split(",")
+        positions[i, 0] = float(parts[0])
+        positions[i, 1] = float(parts[1])
+    return positions
+
+
+def _settings(header: list[str]) -> Raises[Settings, ValueError]:
+    """The finder arguments the header names."""
+    threshold = 0.0
+    if _key(header, "threshold") != "image":
+        threshold = float(_key(header, "threshold"))
+    return Settings(
+        threshold=threshold, fwhm=float(_key(header, "fwhm")),
+        ratio=float(_key(header, "ratio")), theta=float(_key(header, "theta")),
+        sigma_radius=float(_key(header, "sigma_radius")),
+        exclude_border=_key(header, "exclude_border") == "1",
+        n_brightest=_optional_int(_key(header, "n_brightest")),
+        peak_max=_optional_float(_key(header, "peak_max")),
+        separation=_optional_float(_key(header, "separation")),
+        scale=_key(header, "scale") == "1", sharpness=_range(_key(header, "sharpness")),
+        roundness=_range(_key(header, "roundness")),
+        min_n_pixels=int(_key(header, "min_n_pixels")),
+    )
+
+
+def _dao(
+    data: Array[f64, 2], thresholds: Array[f64, 2] | None, positions: Array[f64, 2] | None,
+    mask: Array[bool, 2] | None, s: Settings,
+) -> Raises[DataFrame[DAOStar] | None, RuntimeError | ValueError]:
+    """`DAOStarFinder` as the case was recorded."""
+    if thresholds is not None:
+        finder = DAOStarFinder(
+            thresholds.copy(), s.fwhm, ratio=s.ratio, theta=s.theta,
+            sigma_radius=s.sigma_radius, exclude_border=s.exclude_border,
+            n_brightest=s.n_brightest, peak_max=s.peak_max, xycoords=_copied(positions),
+            min_separation=s.separation, scale_threshold=s.scale,
+            sharpness_range=s.sharpness, roundness_range=s.roundness,
+        )
+        return finder.find_stars(data, mask)
+    finder = DAOStarFinder(
+        s.threshold, s.fwhm, ratio=s.ratio, theta=s.theta, sigma_radius=s.sigma_radius,
+        exclude_border=s.exclude_border, n_brightest=s.n_brightest, peak_max=s.peak_max,
+        xycoords=_copied(positions), min_separation=s.separation, scale_threshold=s.scale,
+        sharpness_range=s.sharpness, roundness_range=s.roundness,
+    )
+    return finder.find_stars(data, mask)
+
+
+def _iraf(
+    data: Array[f64, 2], thresholds: Array[f64, 2] | None, positions: Array[f64, 2] | None,
+    mask: Array[bool, 2] | None, s: Settings,
+) -> Raises[DataFrame[IRAFStar] | None, RuntimeError | ValueError]:
+    """`IRAFStarFinder` as the case was recorded."""
+    if thresholds is not None:
+        finder = IRAFStarFinder(
+            thresholds.copy(), s.fwhm, sigma_radius=s.sigma_radius,
+            exclude_border=s.exclude_border, n_brightest=s.n_brightest, peak_max=s.peak_max,
+            xycoords=_copied(positions), min_separation=s.separation,
+            sharpness_range=s.sharpness, roundness_range=s.roundness,
+            min_n_pixels=s.min_n_pixels,
+        )
+        return finder.find_stars(data, mask)
+    finder = IRAFStarFinder(
+        s.threshold, s.fwhm, sigma_radius=s.sigma_radius, exclude_border=s.exclude_border,
+        n_brightest=s.n_brightest, peak_max=s.peak_max, xycoords=_copied(positions),
+        min_separation=s.separation, sharpness_range=s.sharpness,
+        roundness_range=s.roundness, min_n_pixels=s.min_n_pixels,
+    )
+    return finder.find_stars(data, mask)
+
+
+def _copied(positions: Array[f64, 2] | None) -> Array[f64, 2] | None:
+    """A copy of the given positions."""
+    if positions is None:
+        return None
+    return positions.copy()
+
+
+def _dao_rows(table: DataFrame[DAOStar] | None) -> list[list[f64]]:
+    """A DAO table as rows of numbers, in the recorder's column order."""
+    rows: list[list[f64]] = []
+    if table is not None:
+        for i in range(len(table)):
+            rows.append([
+                f64(table.id[i]), table.x_centroid[i], table.y_centroid[i],
+                table.sharpness[i], table.roundness1[i], table.roundness2[i],
+                f64(table.n_pixels[i]), table.peak[i], table.flux[i], table.mag[i],
+                table.daofind_mag[i],
+            ])
+    return rows
+
+
+def _iraf_rows(table: DataFrame[IRAFStar] | None) -> list[list[f64]]:
+    """An IRAF table as rows of numbers, in the recorder's column order."""
+    rows: list[list[f64]] = []
+    if table is not None:
+        for i in range(len(table)):
+            rows.append([
+                f64(table.id[i]), table.x_centroid[i], table.y_centroid[i], table.fwhm[i],
+                table.sharpness[i], table.roundness[i], table.orientation[i],
+                f64(table.n_pixels[i]), table.peak[i], table.flux[i], table.mag[i],
+            ])
+    return rows
+
+
+def _differ(
+    title: str, got: list[list[f64]], want_text: str, bound: f64,
+) -> Raises[int, ValueError]:
+    """How many values of `got` stray from the recorded rows by more than `bound`, relative,
+    or absolute for values below 1, printing each."""
+    wanted = want_text.split(";")
+    if len(wanted) != len(got):
+        print(f"{title}: {len(got)} stars, want {len(wanted)}")
+        return 1
+    wrong = 0
+    for i in range(len(got)):
+        values = _numbers(wanted[i], ",")
+        for j in range(len(values)):
+            difference = abs(got[i][j] - values[j])
+            allowed = bound * max(abs(values[j]), 1.0)
+            both_nan = got[i][j] != got[i][j] and values[j] != values[j]
+            if not (got[i][j] == values[j] or both_nan or difference <= allowed):
+                print(f"{title} row {i} column {j}: {got[i][j]}, want {values[j]}")
+                wrong += 1
+    return wrong
+
+
+def _checked(lines: list[str], start: int, bound: f64) -> Raises[int, RuntimeError | ValueError]:
+    """How many values of the case at line `start` differ from Photutils'."""
+    header = lines[start].split(" ")
+    shape = _key(header, "shape").split("x")
+    rows = int(shape[0])
+    columns = int(shape[1])
+    data = _image(lines[start + 1], rows, columns)
+    thresholds: Array[f64, 2] | None = None
+    if lines[start + 2] != "-":
+        thresholds = _image(lines[start + 2], rows, columns)
+    positions = _positions(lines[start + 3])
+    mask: Array[bool, 2] | None = None
+    if lines[start + 4] != "-":
+        mask = _image(lines[start + 4], rows, columns) != 0.0
+    want = lines[start + 5].copy()
+    settings = _settings(header)
+    dao = _key(header, "finder") == "dao"
+    title = " ".join(header[0:3])
+    got: list[list[f64]] = []
+    try:
+        if dao:
+            got = _dao_rows(_dao(data, thresholds, positions, mask, settings))
+        else:
+            got = _iraf_rows(_iraf(data, thresholds, positions, mask, settings))
+    except ValueError as error:
+        message = f"error: {error.message}"
+        if message != want:
+            print(f"{title}: {message}, want {want}")
+            return 1
+        return 0
+    if want.startswith("error: "):
+        print(f"{title}: no error, want {want}")
+        return 1
+    if want == "none":
+        if len(got) != 0:
+            print(f"{title}: {len(got)} stars, want none")
+            return 1
+        return 0
+    return _differ(title, got, want, bound)
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    bound = float(open("tolerance.txt").read().strip())
+    lines = open("finders.txt").read().strip().split("\n")
+    wrong = 0
+    for start in range(0, len(lines), 6):
+        wrong += _checked(lines, start, bound)
+    if wrong == 0:
+        print("done")

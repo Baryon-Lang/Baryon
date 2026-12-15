@@ -1,0 +1,215 @@
+"""`IRAFStarFinder` of `photutils.detection` (roadmap 4.7.8): Photutils 3.1.1's star finder
+after IRAF's `starfind`, from `detection/irafstarfinder.py`.
+
+The image is convolved with a round zero-sum Gaussian kernel of `fwhm`, its peaks above the
+threshold are the candidate stars, and each is measured from its image moments by
+`photutils_irafstats.byn`. Candidates with fewer than `min_n_pixels` pixels above the sky, a
+measure that is not finite, a centroid off the image, a sharpness or roundness outside its
+range, or a peak above `peak_max` are dropped, then only the `n_brightest` by flux are kept.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, log10
+
+from ndimage_filters import convolve
+from photutils_daofind import (
+    Ranges, brightest, candidates, checked_positions, checked_ranges, in_range,
+)
+from photutils_irafstats import IRAFMeasures, iraf_measures
+from photutils_starkernel import Positions, StarKernel, cutout, star_kernel
+
+
+class IRAFStar(Struct):
+    """One row of `IRAFStarFinder`'s table, in Photutils' columns."""
+
+    id: int  # 1, 2, 3, ... in the table's order
+    x_centroid: f64  # the star's centre from its image moments, pixels
+    y_centroid: f64
+    fwhm: f64  # the star's full width at half maximum from its moments, pixels
+    sharpness: f64  # `fwhm` over the kernel's
+    roundness: f64  # 0 for a round star, toward 1 for an elongated one
+    orientation: f64  # the major axis's angle from the x axis, degrees
+    n_pixels: int  # the pixels above the sky inside the kernel's cut
+    peak: f64  # the largest pixel above the sky
+    flux: f64  # the sum of the pixels above the sky
+    mag: f64  # `-2.5 * log10(flux)`
+
+
+class IRAFStarFinder(Struct):
+    """Photutils' `IRAFStarFinder`: stars found as IRAF's `starfind` finds them, peaks of the
+    image convolved with a round Gaussian kernel of `fwhm`, measured by their image moments.
+
+    ```
+    from photutils.detection import IRAFStarFinder
+
+    finder = IRAFStarFinder(5.0 * rms, 3.0)
+    stars = finder(image)
+    ```
+    """
+
+    threshold: f64  # the detection threshold, in the image's units, without a threshold image
+    thresholds: Array[f64, 2] | None  # a threshold for each pixel
+    fwhm: f64  # the kernel Gaussian's full width at half maximum, pixels
+    sigma_radius: f64  # where the kernel is cut, in sigmas
+    exclude_border: bool  # whether peaks within half a kernel of the edge are left out
+    min_separation: f64  # the least distance between two stars, pixels
+    min_n_pixels: int  # the fewest pixels above the sky a star may have
+    ranges: Ranges  # the sharpness, roundness, peak and count filters
+    xycoords: Array[f64, 2] | None  # given positions, in place of the peak search
+    kernel: StarKernel  # the kernel the image is convolved with
+
+    def __init__(
+        self, threshold: f64, fwhm: f64, *, sigma_radius: f64 = 1.5,
+        exclude_border: bool = False, n_brightest: int | None = None,
+        peak_max: f64 | None = None, xycoords: Owned[Array[f64, 2] | None] = None,
+        min_separation: f64 | None = None,
+        sharpness_range: tuple[f64, f64] | None = (0.5, 2.0),
+        roundness_range: tuple[f64, f64] | None = (0.0, 0.2), min_n_pixels: int = 5,
+    ) -> Raises[None, ValueError]:
+        """A finder of stars above `threshold` with a kernel of `fwhm` pixels. Raises
+        Photutils' `ValueError` for `n_brightest` or `min_n_pixels` below 1, `xycoords` not
+        N by 2, `fwhm` or `sigma_radius` not above 0, or a negative `min_separation`."""
+        self.threshold = threshold
+        self.thresholds = None
+        self.fwhm = fwhm
+        self.sigma_radius = sigma_radius
+        self.exclude_border = exclude_border
+        self.ranges = checked_ranges(sharpness_range, roundness_range, peak_max, n_brightest)
+        self.min_n_pixels = _least_pixels(min_n_pixels)
+        checked_positions(xycoords)
+        self.xycoords = xycoords
+        self.kernel = star_kernel(fwhm, 1.0, 0.0, sigma_radius, True)
+        self.min_separation = _separation(min_separation, fwhm)
+
+    def __init__(
+        self, threshold: Owned[Array[f64, 2]], fwhm: f64, *, sigma_radius: f64 = 1.5,
+        exclude_border: bool = False, n_brightest: int | None = None,
+        peak_max: f64 | None = None, xycoords: Owned[Array[f64, 2] | None] = None,
+        min_separation: f64 | None = None,
+        sharpness_range: tuple[f64, f64] | None = (0.5, 2.0),
+        roundness_range: tuple[f64, f64] | None = (0.0, 0.2), min_n_pixels: int = 5,
+    ) -> Raises[None, ValueError]:
+        """A finder with a threshold for each pixel, an image the shape of the data."""
+        self.threshold = 0.0
+        self.thresholds = threshold
+        self.fwhm = fwhm
+        self.sigma_radius = sigma_radius
+        self.exclude_border = exclude_border
+        self.ranges = checked_ranges(sharpness_range, roundness_range, peak_max, n_brightest)
+        self.min_n_pixels = _least_pixels(min_n_pixels)
+        checked_positions(xycoords)
+        self.xycoords = xycoords
+        self.kernel = star_kernel(fwhm, 1.0, 0.0, sigma_radius, True)
+        self.min_separation = _separation(min_separation, fwhm)
+
+    def find_stars(
+        self, data: Array[f64, 2], mask: Array[bool, 2] | None = None,
+    ) -> Raises[DataFrame[IRAFStar] | None, RuntimeError | ValueError]:
+        """The stars of `data`, `mask` True where pixels are left out of the peak search, as
+        a frame with Photutils' columns, or `None` when none is found or passes the filters.
+        Cost: one convolution of the image with the kernel, then the moments of a cutout the
+        kernel's size for each candidate."""
+        convolved = convolve(data, self.kernel.data, "constant", 0.0)
+        positions = candidates(
+            convolved, self.kernel, self.threshold, self.thresholds, 1.0, self.xycoords,
+            self.min_separation, mask, self.exclude_border,
+        )
+        if positions is None:
+            return None
+        return self._catalog(data, convolved, positions)
+
+    def __call__(
+        self, data: Array[f64, 2], mask: Array[bool, 2] | None = None,
+    ) -> Raises[DataFrame[IRAFStar] | None, RuntimeError | ValueError]:
+        """The stars of `data`, as `find_stars`."""
+        return self.find_stars(data, mask)
+
+    def _catalog(
+        self, data: Array[f64, 2], convolved: Array[f64, 2], positions: Positions,
+    ) -> DataFrame[IRAFStar] | None:
+        """The measured, filtered catalog, as Photutils' `apply_all_filters` leaves it."""
+        kept: list[IRAFMeasures] = []
+        kept_x: list[int] = []
+        kept_y: list[int] = []
+        rows = self.kernel.data.shape[0]
+        columns = self.kernel.data.shape[1]
+        for i in range(len(positions.x)):
+            x = positions.x[i]
+            y = positions.y[i]
+            measures = iraf_measures(
+                cutout(data, x, y, rows, columns), cutout(convolved, x, y, rows, columns),
+                self.kernel,
+            )
+            if self._passes(measures, x, y, data.shape[0], data.shape[1]):
+                kept.append(measures)
+                kept_x.append(x)
+                kept_y.append(y)
+        if len(kept) == 0:
+            return None
+        fluxes: list[f64] = []
+        for measures in kept:
+            fluxes.append(measures.flux)
+        order = brightest(fluxes, self.ranges.n_brightest)
+        stars: list[IRAFStar] = []
+        for i in range(len(order)):
+            stars.append(
+                _star(i + 1, kept[order[i]], kept_x[order[i]], kept_y[order[i]], self.kernel),
+            )
+        return DataFrame(stars)
+
+    def _passes(self, measures: IRAFMeasures, x: int, y: int, rows: int, columns: int) -> bool:
+        """Whether a star passes Photutils' filters: enough pixels above the sky, every
+        measure finite, the centroid on the image, the sharpness and roundness in their
+        ranges and the peak not above `peak_max`."""
+        if measures.n_pixels < self.min_n_pixels:
+            return False
+        x_centroid = measures.x_offset + f64(x - self.kernel.x_radius)
+        y_centroid = measures.y_offset + f64(y - self.kernel.y_radius)
+        sharpness = measures.fwhm / self.kernel.fwhm
+        finite = isfinite(x_centroid) and isfinite(y_centroid) and isfinite(sharpness)
+        finite = finite and isfinite(measures.roundness) and isfinite(measures.orientation)
+        finite = finite and isfinite(measures.sky) and isfinite(measures.peak)
+        finite = finite and isfinite(measures.flux)
+        if not finite:
+            return False
+        if x_centroid < -0.5 or x_centroid > f64(columns) - 0.5:
+            return False
+        if y_centroid < -0.5 or y_centroid > f64(rows) - 0.5:
+            return False
+        if not in_range(sharpness, self.ranges.sharpness):
+            return False
+        if not in_range(measures.roundness, self.ranges.roundness):
+            return False
+        peak_max = self.ranges.peak_max
+        if peak_max is not None and measures.peak > peak_max:
+            return False
+        return True
+
+
+def _star(index: int, measures: IRAFMeasures, x: int, y: int, kernel: StarKernel) -> IRAFStar:
+    """The table row of a star found at pixel `(x, y)`, numbered `index`."""
+    return IRAFStar(
+        id=index, x_centroid=measures.x_offset + f64(x - kernel.x_radius),
+        y_centroid=measures.y_offset + f64(y - kernel.y_radius), fwhm=measures.fwhm,
+        sharpness=measures.fwhm / kernel.fwhm, roundness=measures.roundness,
+        orientation=measures.orientation, n_pixels=measures.n_pixels, peak=measures.peak,
+        flux=measures.flux, mag=-2.5 * log10(measures.flux),
+    )
+
+
+def _least_pixels(min_n_pixels: int) -> Raises[int, ValueError]:
+    """`min_n_pixels`, checked to be at least 1."""
+    if min_n_pixels < 1:
+        raise ValueError("min_n_pixels must be >= 1")
+    return min_n_pixels
+
+
+def _separation(min_separation: f64 | None, fwhm: f64) -> Raises[f64, ValueError]:
+    """`min_separation`, or 2.5 times `fwhm` by default."""
+    if min_separation is None:
+        return 2.5 * fwhm
+    if min_separation < 0.0:
+        raise ValueError("min_separation must be >= 0")
+    return min_separation

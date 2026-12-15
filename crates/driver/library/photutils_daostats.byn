@@ -1,0 +1,182 @@
+"""The measurements `DAOStarFinder` makes of each star (roadmap 4.7.8): Photutils 3.1.1's
+`_DAOStarFinderCatalog`, from `detection/daofinder.py`, after DAOFIND (Stetson 1987).
+
+Each star is measured in a cutout of the image and of the convolved image the size of the
+kernel, centred on its peak pixel. The sharpness compares the peak with the mean of the other
+pixels inside the kernel's cut; the first roundness compares the four quadrants of the
+convolved cutout; the centroid and the second roundness come from fitting a one-dimensional
+Gaussian to the cutout summed along each axis with DAOFIND's triangular weights. Every sum is
+NumPy's: pairwise along a row, one row after another down a column, so each value has
+Photutils' bits.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import nan
+
+from photutils_starkernel import StarKernel, pairwise
+
+
+class Marginal(Struct):
+    """The fit along one axis: the centroid's offset from the peak pixel and the amplitude."""
+
+    offset: f64  # dx or dy, pixels; NaN where the fit fails
+    height: f64  # hx or hy; NaN where the fit fails
+
+
+class DAOMeasures(Struct):
+    """What DAOFIND measures of one star, in Photutils' names."""
+
+    peak: f64  # the image's peak pixel
+    flux: f64  # the sum of the image inside the kernel's cut
+    convolved_peak: f64  # the convolved image's peak pixel
+    sharpness: f64
+    roundness1: f64
+    dx: f64
+    hx: f64
+    dy: f64
+    hy: f64
+
+
+def _line_sum(values: Array[f64, 1]) -> f64:
+    """NumPy's pairwise sum of a line."""
+    return values.sum()
+
+
+def _sharpness(cut: Array[f64, 2], kernel: StarKernel, peak: f64, convolved_peak: f64) -> f64:
+    """The peak above the mean of the other pixels inside the cut, over the convolved peak."""
+    masked: Array[f64, 2] = cut * kernel.mask
+    mean = (pairwise(masked) - peak) / f64(kernel.n_pixels - 1)
+    return (peak - mean) / convolved_peak
+
+
+def _block(square: Array[f64, 2], top: int, bottom: int, left: int, right: int) -> f64:
+    """NumPy's pairwise sum of the rows `top` to `bottom` and columns `left` to `right` of
+    `square`, ends excluded, in row order."""
+    rows = bottom - top
+    columns = right - left
+    flat: Array[f64, 1] = Array.zeros(rows * columns)
+    for i in range(rows):
+        for j in range(columns):
+            flat[i * columns + j] = square[top + i, left + j]
+    return flat.sum()
+
+
+def _roundness1(convolved: Array[f64, 2], kernel: StarKernel) -> f64:
+    """DAOFIND's first roundness: twice the difference of the quadrants' sums of the convolved
+    cutout, over the sum of its magnitudes, in the largest square about the centre."""
+    centre = min(kernel.y_radius, kernel.x_radius)
+    side = 2 * centre + 1
+    square: Array[f64, 2] = Array.zeros((side, side))
+    for i in range(side):
+        for j in range(side):
+            square[i, j] = convolved[kernel.y_radius - centre + i, kernel.x_radius - centre + j]
+    square[centre, centre] = 0.0
+    quad1 = _block(square, 0, centre + 1, centre + 1, side)
+    quad2 = _block(square, 0, centre, 0, centre + 1)
+    quad3 = _block(square, centre, side, 0, centre)
+    quad4 = _block(square, centre + 1, side, centre, side)
+    sum2 = -quad1 + quad2 - quad3 + quad4
+    sum4 = pairwise(abs(square))
+    return 2.0 * sum2 / sum4
+
+
+def _weights(size: int, centre: int) -> Array[f64, 1]:
+    """DAOFIND's triangular weights: `centre + 1` at the centre, falling by 1 a pixel."""
+    weights: Array[f64, 1] = Array.zeros(size)
+    for i in range(size):
+        weights[i] = f64(centre - abs(i - centre) + 1)
+    return weights
+
+
+def _collapsed(values: Array[f64, 2], across: Array[f64, 1], along_rows: bool) -> Array[f64, 1]:
+    """`values` times `across` summed to one line: each row's pairwise sum with `along_rows`,
+    `across` weighting the columns; otherwise each column summed one row after another, `across`
+    weighting the rows, as NumPy reduces a middle axis."""
+    if along_rows:
+        line: Array[f64, 1] = Array.zeros(values.shape[0])
+        row: Array[f64, 1] = Array.zeros(values.shape[1])
+        for i in range(values.shape[0]):
+            for j in range(values.shape[1]):
+                row[j] = values[i, j] * across[j]
+            line[i] = row.sum()
+        return line
+    sums: Array[f64, 1] = Array.zeros(values.shape[1])
+    for j in range(values.shape[1]):
+        sums[j] = values[0, j] * across[0]
+    for i in range(1, values.shape[0]):
+        for j in range(values.shape[1]):
+            sums[j] = sums[j] + values[i, j] * across[i]
+    return sums
+
+
+def marginal(cut: Array[f64, 2], kernel: StarKernel, axis: int) -> Marginal:
+    """The Gaussian fit to the cutout summed across `axis`, 0 for y and 1 for x, as Photutils'
+    `daofind_marginal_fit`."""
+    size = kernel.data.shape[1]
+    centre = kernel.x_radius
+    sigma = kernel.x_sigma
+    other = kernel.data.shape[0]
+    other_centre = kernel.y_radius
+    if axis == 0:
+        size = kernel.data.shape[0]
+        centre = kernel.y_radius
+        sigma = kernel.y_sigma
+        other = kernel.data.shape[1]
+        other_centre = kernel.x_radius
+    wt = _weights(size, centre)
+    across = _weights(other, other_centre)
+    offsets: Array[f64, 1] = Array.zeros(size)
+    data_offsets: Array[f64, 1] = Array.zeros(size)
+    for i in range(size):
+        offsets[i] = f64(centre - i)
+        data_offsets[i] = f64(centre - i)
+        if axis == 0:
+            data_offsets[i] = f64(i - centre)
+    kern_1d = _collapsed(kernel.unmasked, across, axis == 0)
+    wt_sum = _line_sum(wt)
+    kern_sum = _line_sum(kern_1d * wt)
+    kern2_sum = _line_sum(kern_1d * kern_1d * wt)
+    dkern_dx: Array[f64, 1] = kern_1d * offsets
+    dkern_dx_sum = _line_sum(dkern_dx * wt)
+    dkern_dx2_sum = _line_sum(dkern_dx * dkern_dx * wt)
+    kern_dkern_dx_sum = _line_sum(kern_1d * dkern_dx * wt)
+    data_1d = _collapsed(cut, across, axis == 0)
+    data_sum = _line_sum(data_1d * wt)
+    data_kern_sum = _line_sum(data_1d * kern_1d * wt)
+    data_dkern_dx_sum = _line_sum(data_1d * dkern_dx * wt)
+    data_dx_sum = _line_sum(data_1d * data_offsets * wt)
+    numerator = data_kern_sum - data_sum * kern_sum / wt_sum
+    denominator = kern2_sum - kern_sum * kern_sum / wt_sum
+    if numerator <= 0.0 or denominator <= 0.0:
+        return Marginal(offset=nan, height=nan)
+    height = numerator / denominator
+    offset = (kern_dkern_dx_sum - (data_dkern_dx_sum - dkern_dx_sum * data_sum)) / (
+        height * dkern_dx2_sum / (sigma * sigma)
+    )
+    half = f64(size) / 2.0
+    if abs(offset) > half:
+        if data_sum == 0.0:
+            offset = 0.0
+        else:
+            offset = data_dx_sum / data_sum
+    if abs(offset) > half:
+        offset = 0.0
+    return Marginal(offset=offset, height=height)
+
+
+def dao_measures(cut: Array[f64, 2], convolved: Array[f64, 2], kernel: StarKernel) -> DAOMeasures:
+    """Everything DAOFIND measures of the star whose image cutout is `cut` and convolved
+    cutout `convolved`."""
+    peak = cut[kernel.y_radius, kernel.x_radius]
+    convolved_peak = convolved[kernel.y_radius, kernel.x_radius]
+    masked: Array[f64, 2] = cut * kernel.mask
+    along_x = marginal(cut, kernel, 1)
+    along_y = marginal(cut, kernel, 0)
+    return DAOMeasures(
+        peak=peak, flux=pairwise(masked), convolved_peak=convolved_peak,
+        sharpness=_sharpness(cut, kernel, peak, convolved_peak),
+        roundness1=_roundness1(convolved, kernel), dx=along_x.offset, hx=along_x.height,
+        dy=along_y.offset, hy=along_y.height,
+    )

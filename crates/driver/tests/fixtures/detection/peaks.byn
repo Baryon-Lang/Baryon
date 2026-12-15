@@ -1,0 +1,219 @@
+"""`find_peaks` against the 200 cases Photutils 3.1.1 recorded in `peaks.txt` (see
+`record_peaks.py`): stars on a noisy sky, some rounded or saturated into plateaus, with NaN
+pixels, masks, footprints, borders, threshold images, `n_peaks` and `min_separation`, and the
+arguments Photutils refuses. Every table must have Photutils' rows, ids and values, except
+that NumPy's default sort may order equal peak values another way: with `n_peaks`, the peaks
+of one value are compared as a set, and where that value is cut at the last place, each of ours
+must be one of the peaks of that value found without `n_peaks`. Prints `done`, or each case
+that differs."""
+
+from photutils.detection import Peak, find_peaks
+
+
+class Case(Struct):
+    """One recorded case's arguments past the image."""
+
+    threshold: f64  # the threshold, when there is no threshold image
+    box: tuple[int, int]  # the box's rows and columns
+    square: bool  # whether the box was given as one number
+    border: int | None
+    n_peaks: int | None
+    separation: f64 | None
+
+
+class Row(Struct):
+    """One peak of a table."""
+
+    x: int
+    y: int
+    value: f64
+
+
+def _key(header: list[str], key: str) -> str:
+    """The value of `key=value` in the header."""
+    for field in header:
+        parts = field.split("=")
+        if len(parts) == 2 and parts[0] == key:
+            return parts[1].copy()
+    return ""
+
+
+def _optional_int(text: str) -> Raises[int | None, ValueError]:
+    """A whole number, or None for `none`."""
+    if text == "none":
+        return None
+    return int(text)
+
+
+def _optional_float(text: str) -> Raises[f64 | None, ValueError]:
+    """A number, or None for `none`."""
+    if text == "none":
+        return None
+    return float(text)
+
+
+def _image(text: str, rows: int, columns: int) -> Raises[Array[f64, 2], ValueError]:
+    """An image written row by row."""
+    fields = text.split(" ")
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = float(fields[i * columns + j])
+    return image
+
+
+def _mask(text: str, rows: int, columns: int) -> Raises[Array[bool, 2], ValueError]:
+    """A mask written as 0s and 1s row by row."""
+    return _image(text, rows, columns) != 0.0
+
+
+def _footprint(text: str) -> Raises[Array[bool, 2], ValueError]:
+    """A footprint written as `RxC` then its 0s and 1s."""
+    space = text.find(" ")
+    shape = text[0:space].split("x")
+    return _mask(text[space + 1 :], int(shape[0]), int(shape[1]))
+
+
+def _rows(table: DataFrame[Peak] | None) -> list[Row]:
+    """A table's peaks in order, after checking its ids run 1, 2, 3, ..."""
+    rows: list[Row] = []
+    if table is not None:
+        for i in range(len(table)):
+            if table.id[i] != i + 1:
+                print(f"id {table.id[i]} in row {i}")
+            rows.append(Row(x=table.x_peak[i], y=table.y_peak[i], value=table.peak_value[i]))
+    return rows
+
+
+def _recorded(text: str) -> Raises[list[Row], ValueError]:
+    """The rows Photutils recorded."""
+    rows: list[Row] = []
+    for item in text.split(" "):
+        parts = item.split(",")
+        rows.append(Row(x=int(parts[1]), y=int(parts[2]), value=float(parts[3])))
+    return rows
+
+
+def _holds(rows: list[Row], value: f64, x: int, y: int) -> bool:
+    """Whether `rows` has a peak of `value` at `(x, y)`."""
+    for row in rows:
+        if row.value == value and row.x == x and row.y == y:
+            return True
+    return False
+
+
+def _same(got: list[Row], want: list[Row], ordered: bool, every: list[Row]) -> bool:
+    """Whether the tables agree: row by row, or with `ordered` False, value by value with the
+    peaks of one value as a set, those of the last value any of `every`'s of that value."""
+    if len(got) != len(want):
+        return False
+    for i in range(len(got)):
+        if got[i].value != want[i].value:
+            return False
+        if ordered and (got[i].x != want[i].x or got[i].y != want[i].y):
+            return False
+    if ordered:
+        return True
+    last = want[len(want) - 1].value
+    for row in got:
+        if row.value == last:
+            if not _holds(every, row.value, row.x, row.y):
+                return False
+        elif not _holds(want, row.value, row.x, row.y):
+            return False
+    return True
+
+
+def _found(
+    data: Array[f64, 2], threshold: f64, thresholds: Array[f64, 2] | None, case: Case,
+    footprint: Array[bool, 2] | None, mask: Array[bool, 2] | None, n_peaks: int | None,
+) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    """`find_peaks` called in the form the case was recorded with."""
+    if thresholds is not None:
+        if case.square:
+            return find_peaks(
+                data, thresholds, box_size=case.box[0], footprint=footprint, mask=mask,
+                border_width=case.border, n_peaks=n_peaks, min_separation=case.separation,
+            )
+        return find_peaks(
+            data, thresholds, box_size=case.box, footprint=footprint, mask=mask,
+            border_width=case.border, n_peaks=n_peaks, min_separation=case.separation,
+        )
+    if case.square:
+        return find_peaks(
+            data, threshold, box_size=case.box[0], footprint=footprint, mask=mask,
+            border_width=case.border, n_peaks=n_peaks, min_separation=case.separation,
+        )
+    return find_peaks(
+        data, threshold, box_size=case.box, footprint=footprint, mask=mask,
+        border_width=case.border, n_peaks=n_peaks, min_separation=case.separation,
+    )
+
+
+def _checked(lines: list[str], start: int) -> Raises[bool, RuntimeError | ValueError]:
+    """Whether the case at line `start` gives Photutils' result."""
+    header = lines[start].split(" ")
+    shape = _key(header, "shape").split("x")
+    rows = int(shape[0])
+    columns = int(shape[1])
+    data = _image(lines[start + 1], rows, columns)
+    thresholds: Array[f64, 2] | None = None
+    threshold = 0.0
+    if _key(header, "threshold") == "image":
+        thresholds = _image(lines[start + 2], rows, columns)
+    else:
+        threshold = float(_key(header, "threshold"))
+    footprint: Array[bool, 2] | None = None
+    if lines[start + 3] != "-":
+        footprint = _footprint(lines[start + 3])
+    box_text = _key(header, "box").split(",")
+    square = len(box_text) == 1
+    box = (int(box_text[0]), int(box_text[0]))
+    if not square:
+        box = (int(box_text[0]), int(box_text[1]))
+    case = Case(
+        threshold=threshold, box=box, square=square,
+        border=_optional_int(_key(header, "border")),
+        n_peaks=_optional_int(_key(header, "n_peaks")),
+        separation=_optional_float(_key(header, "separation")),
+    )
+    mask: Array[bool, 2] | None = None
+    if lines[start + 4] != "-":
+        mask_rows = rows
+        if len(lines[start + 4].split(" ")) != rows * columns:
+            mask_rows = rows + 1
+        mask = _mask(lines[start + 4], mask_rows, columns)
+    want = lines[start + 5].copy()
+    got = ""
+    table: DataFrame[Peak] | None = None
+    try:
+        table = _found(data, threshold, thresholds, case, footprint, mask, case.n_peaks)
+    except ValueError as error:
+        got = f"error: {error.message}"
+    if want.startswith("error: ") or got != "":
+        if got != want:
+            print(f"{lines[start]}: {got}, want {want}")
+            return False
+        return True
+    if want == "none":
+        if table is not None:
+            print(f"{lines[start]}: {len(table)} peaks, want none")
+            return False
+        return True
+    every: list[Row] = []
+    if case.n_peaks is not None:
+        every = _rows(_found(data, threshold, thresholds, case, footprint, mask, None))
+    if not _same(_rows(table), _recorded(want), case.n_peaks is None, every):
+        print(f"{lines[start]}: tables differ")
+        return False
+    return True
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    lines = open("peaks.txt").read().strip().split("\n")
+    wrong = 0
+    for start in range(0, len(lines), 6):
+        if not _checked(lines, start):
+            wrong += 1
+    if wrong == 0:
+        print("done")

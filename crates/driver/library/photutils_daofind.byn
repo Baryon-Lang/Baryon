@@ -1,0 +1,338 @@
+"""`DAOStarFinder` of `photutils.detection` (roadmap 4.7.8): Photutils 3.1.1's star finder
+after DAOFIND (Stetson 1987), from `detection/daofinder.py`.
+
+The image is convolved with the zero-sum Gaussian kernel of `photutils_starkernel.byn`, its
+peaks above the threshold (scaled by the kernel's `rel_err` by default) are the candidate
+stars, and each is measured by `photutils_daostats.byn`. Candidates with a measure that is not
+finite, a centroid off the image, a sharpness or roundness outside its range, or a peak above
+`peak_max` are dropped, then only the `n_brightest` by flux are kept, as Photutils filters its
+catalog.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, log10
+
+from ndimage_filters import convolve
+from photutils_daostats import DAOMeasures, dao_measures
+from photutils_starkernel import (
+    Positions, StarKernel, cutout, round_half_away, star_kernel, star_peaks,
+)
+
+
+class DAOStar(Struct):
+    """One row of `DAOStarFinder`'s table, in Photutils' columns."""
+
+    id: int  # 1, 2, 3, ... in the table's order
+    x_centroid: f64  # the star's centre, pixels
+    y_centroid: f64
+    sharpness: f64  # the peak above its neighbours' mean, over the convolved peak
+    roundness1: f64  # from the convolved image's quadrants, 0 for a round star
+    roundness2: f64  # from the two marginal fits, 0 for a round star
+    n_pixels: int  # the kernel's pixels, the same for every star
+    peak: f64  # the peak pixel of the image
+    flux: f64  # the image summed inside the kernel's cut
+    mag: f64  # `-2.5 * log10(flux)`
+    daofind_mag: f64  # `-2.5 * log10(convolved peak / threshold)`, as DAOFIND reports it
+
+
+class Ranges(Struct):
+    """The filters a star finder applies to its catalog."""
+
+    sharpness: tuple[f64, f64] | None  # the sharpness kept, ends included; None keeps all
+    roundness: tuple[f64, f64] | None  # each roundness kept, ends included
+    peak_max: f64 | None  # the largest peak kept
+    n_brightest: int | None  # how many of the brightest by flux are kept
+
+
+def checked_ranges(
+    sharpness_range: tuple[f64, f64] | None, roundness_range: tuple[f64, f64] | None,
+    peak_max: f64 | None, n_brightest: int | None,
+) -> Raises[Ranges, ValueError]:
+    """The filters, after Photutils' check of `n_brightest`."""
+    if n_brightest is not None:
+        if n_brightest <= 0:
+            raise ValueError("n_brightest must be > 0")
+    return Ranges(
+        sharpness=sharpness_range, roundness=roundness_range, peak_max=peak_max,
+        n_brightest=n_brightest,
+    )
+
+
+def checked_positions(xycoords: Array[f64, 2] | None) -> Raises[Positions | None, ValueError]:
+    """`xycoords`, an N by 2 array of x and y, rounded half away from zero as Photutils rounds
+    them. Raises Photutils' `ValueError` for another shape."""
+    if xycoords is None:
+        return None
+    if xycoords.shape[1] != 2:
+        raise ValueError("xycoords must be shaped as an Nx2 array")
+    positions = Positions(x=[], y=[])
+    for i in range(xycoords.shape[0]):
+        positions.x.append(round_half_away(xycoords[i, 0]))
+        positions.y.append(round_half_away(xycoords[i, 1]))
+    return positions
+
+
+def within_image(
+    xycoords: Array[f64, 2], rows: int, columns: int,
+) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError` when a given position is half a pixel or more off the
+    image."""
+    for i in range(xycoords.shape[0]):
+        x = xycoords[i, 0]
+        y = xycoords[i, 1]
+        if x <= -0.5 or x >= f64(columns) - 0.5 or y <= -0.5 or y >= f64(rows) - 0.5:
+            raise ValueError(
+                f"xycoords must be within the bounds of the input data with shape "
+                f"({rows}, {columns})"
+            )
+
+
+def in_range(value: f64, bounds: tuple[f64, f64] | None) -> bool:
+    """Whether `value` lies within `bounds`, ends included; always with no bounds."""
+    if bounds is None:
+        return True
+    return value >= bounds[0] and value <= bounds[1]
+
+
+def brightest(fluxes: list[f64], count: int | None) -> Array[int, 1]:
+    """The positions of the `count` largest `fluxes`, largest first, equal fluxes in reverse
+    order; all of them, in order, with no count. Photutils takes NumPy's default sort, which
+    can order equal fluxes another way."""
+    total = len(fluxes)
+    if count is None or count >= total:
+        every: Array[int, 1] = Array.zeros(total, dtype=int)
+        for i in range(total):
+            every[i] = i
+        if count is None:
+            return every
+    values: Array[f64, 1] = Array.zeros(total)
+    for i in range(total):
+        values[i] = fluxes[i]
+    rising = values.argsort()
+    kept = min(count, total)
+    chosen: Array[int, 1] = Array.zeros(kept, dtype=int)
+    for i in range(kept):
+        chosen[i] = rising[total - 1 - i]
+    return chosen
+
+
+class DAOStarFinder(Struct):
+    """Photutils' `DAOStarFinder`: stars found as DAOFIND finds them, peaks of the image
+    convolved with a Gaussian kernel of `fwhm`, measured and filtered by their sharpness and
+    roundness.
+
+    ```
+    from photutils.detection import DAOStarFinder
+
+    finder = DAOStarFinder(5.0 * rms, 3.0)
+    stars = finder(image)
+    ```
+    """
+
+    threshold: f64  # the detection threshold, in the image's units, without a threshold image
+    thresholds: Array[f64, 2] | None  # a threshold for each pixel
+    fwhm: f64  # the kernel Gaussian's full width at half maximum, pixels
+    ratio: f64  # the kernel's minor axis over its major
+    theta: f64  # the kernel's major axis angle from the x axis, degrees
+    sigma_radius: f64  # where the kernel is cut, in sigmas
+    min_separation: f64  # the least distance between two stars, pixels
+    ranges: Ranges  # the sharpness, roundness, peak and count filters
+    xycoords: Array[f64, 2] | None  # given positions, in place of the peak search
+    kernel: StarKernel  # the kernel the image is convolved with
+    exclude_border: bool  # whether peaks within half a kernel of the edge are left out
+    scale_threshold: bool  # whether the threshold is scaled by the kernel's `rel_err`
+
+    def __init__(
+        self, threshold: f64, fwhm: f64, *, ratio: f64 = 1.0, theta: f64 = 0.0,
+        sigma_radius: f64 = 1.5, exclude_border: bool = False, n_brightest: int | None = None,
+        peak_max: f64 | None = None, xycoords: Owned[Array[f64, 2] | None] = None,
+        min_separation: f64 | None = None, scale_threshold: bool = True,
+        sharpness_range: tuple[f64, f64] | None = (0.2, 1.0),
+        roundness_range: tuple[f64, f64] | None = (-1.0, 1.0),
+    ) -> Raises[None, ValueError]:
+        """A finder of stars above `threshold` with a kernel of `fwhm` pixels. Raises
+        Photutils' `ValueError` for `n_brightest` below 1, a negative `min_separation`,
+        `xycoords` not N by 2, `fwhm` or `sigma_radius` not above 0, or `ratio` outside
+        (0, 1]."""
+        self.threshold = threshold
+        self.thresholds = None
+        self.fwhm = fwhm
+        self.ratio = ratio
+        self.theta = theta % 360.0
+        self.sigma_radius = sigma_radius
+        self.exclude_border = exclude_border
+        self.ranges = checked_ranges(sharpness_range, roundness_range, peak_max, n_brightest)
+        self.min_separation = _separation(min_separation, fwhm)
+        checked_positions(xycoords)
+        self.xycoords = xycoords
+        self.scale_threshold = scale_threshold
+        self.kernel = star_kernel(fwhm, ratio, theta, sigma_radius, True)
+
+    def __init__(
+        self, threshold: Owned[Array[f64, 2]], fwhm: f64, *, ratio: f64 = 1.0,
+        theta: f64 = 0.0, sigma_radius: f64 = 1.5, exclude_border: bool = False,
+        n_brightest: int | None = None, peak_max: f64 | None = None,
+        xycoords: Owned[Array[f64, 2] | None] = None, min_separation: f64 | None = None,
+        scale_threshold: bool = True, sharpness_range: tuple[f64, f64] | None = (0.2, 1.0),
+        roundness_range: tuple[f64, f64] | None = (-1.0, 1.0),
+    ) -> Raises[None, ValueError]:
+        """A finder with a threshold for each pixel, an image the shape of the data."""
+        self.threshold = 0.0
+        self.thresholds = threshold
+        self.fwhm = fwhm
+        self.ratio = ratio
+        self.theta = theta % 360.0
+        self.sigma_radius = sigma_radius
+        self.exclude_border = exclude_border
+        self.ranges = checked_ranges(sharpness_range, roundness_range, peak_max, n_brightest)
+        self.min_separation = _separation(min_separation, fwhm)
+        checked_positions(xycoords)
+        self.xycoords = xycoords
+        self.scale_threshold = scale_threshold
+        self.kernel = star_kernel(fwhm, ratio, theta, sigma_radius, True)
+
+    def find_stars(
+        self, data: Array[f64, 2], mask: Array[bool, 2] | None = None,
+    ) -> Raises[DataFrame[DAOStar] | None, RuntimeError | ValueError]:
+        """The stars of `data`, `mask` True where pixels are left out of the peak search, as
+        a frame with Photutils' columns, or `None` when none is found or passes the filters.
+        Cost: one convolution of the image with the kernel, then a few sums over a cutout the
+        kernel's size for each candidate."""
+        convolved = convolve(data, self.kernel.data, "constant", 0.0)
+        scale = 1.0
+        if self.scale_threshold:
+            scale = self.kernel.rel_err
+        positions = candidates(
+            convolved, self.kernel, self.threshold * scale, self.thresholds, scale,
+            self.xycoords, self.min_separation, mask, self.exclude_border,
+        )
+        if positions is None:
+            return None
+        return self._catalog(data, convolved, positions, scale)
+
+    def __call__(
+        self, data: Array[f64, 2], mask: Array[bool, 2] | None = None,
+    ) -> Raises[DataFrame[DAOStar] | None, RuntimeError | ValueError]:
+        """The stars of `data`, as `find_stars`."""
+        return self.find_stars(data, mask)
+
+    def _catalog(
+        self, data: Array[f64, 2], convolved: Array[f64, 2], positions: Positions, scale: f64,
+    ) -> DataFrame[DAOStar] | None:
+        """The measured, filtered catalog, as Photutils' `apply_all_filters` leaves it."""
+        rows = data.shape[0]
+        columns = data.shape[1]
+        kept: list[DAOMeasures] = []
+        kept_x: list[int] = []
+        kept_y: list[int] = []
+        for i in range(len(positions.x)):
+            x = positions.x[i]
+            y = positions.y[i]
+            shape = self.kernel.data.shape
+            measures = dao_measures(
+                cutout(data, x, y, shape[0], shape[1]),
+                cutout(convolved, x, y, shape[0], shape[1]), self.kernel,
+            )
+            if _passes(measures, x, y, rows, columns, self.ranges):
+                kept.append(measures)
+                kept_x.append(x)
+                kept_y.append(y)
+        if len(kept) == 0:
+            return None
+        fluxes: list[f64] = []
+        for measures in kept:
+            fluxes.append(measures.flux)
+        order = brightest(fluxes, self.ranges.n_brightest)
+        rows_out: list[DAOStar] = []
+        size = self.kernel.data.shape[0] * self.kernel.data.shape[1]
+        for i in range(len(order)):
+            x = kept_x[order[i]]
+            y = kept_y[order[i]]
+            limit = _threshold_at(self.threshold, self.thresholds, x, y, scale)
+            rows_out.append(_star(i + 1, kept[order[i]], x, y, size, limit))
+        return DataFrame(rows_out)
+
+
+def candidates(
+    convolved: Array[f64, 2], kernel: StarKernel, threshold: f64,
+    thresholds: Array[f64, 2] | None, scale: f64, xycoords: Array[f64, 2] | None,
+    min_separation: f64, mask: Array[bool, 2] | None, exclude_border: bool,
+) -> Raises[Positions | None, RuntimeError | ValueError]:
+    """The given positions, checked to lie on the image, or the peaks of the convolved image
+    above the scaled threshold."""
+    if xycoords is not None:
+        within_image(xycoords, convolved.shape[0], convolved.shape[1])
+        return checked_positions(xycoords)
+    if thresholds is not None:
+        return star_peaks(
+            convolved, kernel, 0.0, thresholds * scale, min_separation, mask, exclude_border,
+        )
+    return star_peaks(convolved, kernel, threshold, None, min_separation, mask, exclude_border)
+
+
+def _threshold_at(
+    threshold: f64, thresholds: Array[f64, 2] | None, x: int, y: int, scale: f64,
+) -> f64:
+    """The scaled threshold at pixel `(x, y)`."""
+    if thresholds is not None:
+        return thresholds[y, x] * scale
+    return threshold * scale
+
+
+def _star(index: int, measures: DAOMeasures, x: int, y: int, size: int, limit: f64) -> DAOStar:
+    """The table row of a star found at pixel `(x, y)`, numbered `index`, with the scaled
+    threshold `limit` there."""
+    return DAOStar(
+        id=index, x_centroid=f64(x) + measures.dx, y_centroid=f64(y) + measures.dy,
+        sharpness=measures.sharpness, roundness1=measures.roundness1,
+        roundness2=_roundness2(measures), n_pixels=size, peak=measures.peak,
+        flux=measures.flux, mag=-2.5 * log10(measures.flux),
+        daofind_mag=-2.5 * log10(measures.convolved_peak / limit),
+    )
+
+
+def _separation(min_separation: f64 | None, fwhm: f64) -> Raises[f64, ValueError]:
+    """`min_separation`, or 2.5 times `fwhm` by default."""
+    if min_separation is None:
+        return 2.5 * fwhm
+    if min_separation < 0.0:
+        raise ValueError("min_separation must be >= 0")
+    return min_separation
+
+
+def _roundness2(measures: DAOMeasures) -> f64:
+    """DAOFIND's second roundness, from the two marginal fits' amplitudes."""
+    return 2.0 * (measures.hx - measures.hy) / (measures.hx + measures.hy)
+
+
+def _passes(
+    measures: DAOMeasures, x: int, y: int, rows: int, columns: int, ranges: Ranges,
+) -> bool:
+    """Whether a star passes Photutils' filters: every measure finite, the centroid on the
+    image, the sharpness and both roundnesses in their ranges and the peak not above
+    `peak_max`."""
+    x_centroid = f64(x) + measures.dx
+    y_centroid = f64(y) + measures.dy
+    roundness2 = _roundness2(measures)
+    finite = isfinite(x_centroid) and isfinite(y_centroid) and isfinite(measures.hx)
+    finite = finite and isfinite(measures.hy) and isfinite(measures.sharpness)
+    finite = finite and isfinite(measures.roundness1) and isfinite(roundness2)
+    finite = finite and isfinite(measures.peak) and isfinite(measures.flux)
+    if not finite:
+        return False
+    if x_centroid < -0.5 or x_centroid > f64(columns) - 0.5:
+        return False
+    if y_centroid < -0.5 or y_centroid > f64(rows) - 0.5:
+        return False
+    if not in_range(measures.sharpness, ranges.sharpness):
+        return False
+    if not in_range(measures.roundness1, ranges.roundness):
+        return False
+    if not in_range(roundness2, ranges.roundness):
+        return False
+    peak_max = ranges.peak_max
+    if peak_max is not None and measures.peak > peak_max:
+        return False
+    return True
