@@ -1,0 +1,215 @@
+"""FITPACK's rectangular-grid interpolating spline fitter (`regrid` / `fpregr` / `fpgrre` for
+`s = 0`), for `RectBivariateSpline` (roadmap 3.21.7).
+
+Given strictly increasing grid axes `x` (`mx` points) and `y` (`my` points), data values `z` of
+shape `(mx, my)`, spline degrees `1 <= kx, ky <= 5`, and domain box `[xb, xe] x [yb, ye]`, the
+interpolating bivariate B-spline puts `kx + 1` end knots at `xb` and `xe`, `ky + 1` end knots at
+`yb` and `ye`, places interior knots along each axis as `interior_knots` does (`fpcurf`), and
+solves the separable tensor-product system `Bx * C * By^T = Z` by two passes of Givens QR
+(`fpgrre` with `p <= 0`) followed by two passes of upper-triangular back substitution (`fpback`).
+
+Every step matches SciPy 1.18.1's `dfitpack.c` (`regrid`, `fpregr`, `fpgrre`) operation for
+operation so coefficients match SciPy bit-for-bit, reusing `fpgivs`, `fprota`, `fpback`,
+`interior_knots` from `interpolate_fitpack` and `de_boor` from `interpolate_bspline`.
+
+The compiler reads this file for `<std>/interpolate_bivariate.byn`; a program cannot import it.
+"""
+
+from interpolate_bspline import de_boor
+from interpolate_fitpack import fpback, fpgivs, fprota, interior_knots
+
+
+def regrid_interp(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    z: Array[f64, 2],
+    xb: f64,
+    xe: f64,
+    yb: f64,
+    ye: f64,
+    kx: int,
+    ky: int,
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+    """Computes the interpolating tensor-product B-spline `(tx, ty, c)` on grid `(x, y)` with
+    values `z`, degrees `(kx, ky)`, and boundary box `[xb, xe] x [yb, ye]`, FITPACK's `regrid` /
+    `fpregr` with `iopt = 0` and `s = 0.0`.
+
+    Assumes caller validation already confirmed `1 <= kx, ky <= 5`, `len(x) > kx`, `len(y) > ky`,
+    `z.shape == (len(x), len(y))`, strictly increasing `x` and `y`, and `xb <= x[0]`,
+    `x[-1] <= xe`, `yb <= y[0]`, `y[-1] <= ye`. Returns `(tx, ty, c)` where `tx` has length
+    `len(x) + kx + 1`, `ty` has length `len(y) + ky + 1`, and `c` is flattened row-major of
+    length `len(x) * len(y)`. Costs about `(kx**2 + ky**2 + my * kx + mx * ky) * mx * my` ops.
+    """
+    mx = len(x)
+    my = len(y)
+    kx1 = kx + 1
+    ky1 = ky + 1
+    nx = mx + kx1
+    ny = my + ky1
+    tx: Array[f64, 1] = Array.zeros(nx)
+    ty: Array[f64, 1] = Array.zeros(ny)
+    for j in range(kx1):
+        tx[j] = xb
+        tx[nx - 1 - j] = xe
+    for j in range(ky1):
+        ty[j] = yb
+        ty[ny - 1 - j] = ye
+    interior_knots(x, mx, kx, tx)
+    interior_knots(y, my, ky, ty)
+    c = _fpgrre_interp(x, y, z, kx, ky, tx, ty)
+    return (tx, ty, c)
+
+
+def _fpgrre_interp(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    z: Array[f64, 2],
+    kx: int,
+    ky: int,
+    tx: Array[f64, 1],
+    ty: Array[f64, 1],
+) -> Array[f64, 1]:
+    """Two-pass separable Givens QR reduction and back substitution (`dfitpack.c::fpgrre` for
+    `p <= 0`, i.e., `s = 0` interpolation):
+
+    1. Evaluates nonzero x-basis (`spx`) and y-basis (`spy`) values via `de_boor`.
+    2. Rotates x-observation rows into banded triangular `ax` and intermediate `q`.
+    3. Rotates y-observation rows of `q` into banded triangular `ay` and intermediate `c`.
+    4. Back-substitutes `ay` on each row of `c` (via `fpback`), then `ax` on each column of `c`.
+    """
+    mx = len(x)
+    my = len(y)
+    nx = len(tx)
+    ny = len(ty)
+    kx1 = kx + 1
+    ky1 = ky + 1
+    nk1x = nx - kx1
+    nk1y = ny - ky1
+    maxk = kx if kx > ky else ky
+    h: Array[f64, 1] = Array.zeros(2 * maxk + 2)
+
+    spx: Array[f64, 1] = Array.zeros(mx * kx1)
+    nrx: list[int] = []
+    l = kx1
+    l1 = l + 1
+    number = 0
+    for it in range(1, mx + 1):
+        arg = x[it - 1]
+        while not (arg < tx[l1 - 1] or l == nk1x):
+            l = l1
+            l1 = l + 1
+            number += 1
+        de_boor(tx, arg, kx, l - 1, 0, h)
+        for i in range(1, kx1 + 1):
+            spx[(it - 1) + (i - 1) * mx] = h[i - 1]
+        nrx.append(number)
+
+    spy: Array[f64, 1] = Array.zeros(my * ky1)
+    nry: list[int] = []
+    l = ky1
+    l1 = l + 1
+    number = 0
+    for it in range(1, my + 1):
+        arg = y[it - 1]
+        while not (arg < ty[l1 - 1] or l == nk1y):
+            l = l1
+            l1 = l + 1
+            number += 1
+        de_boor(ty, arg, ky, l - 1, 0, h)
+        for i in range(1, ky1 + 1):
+            spy[(it - 1) + (i - 1) * my] = h[i - 1]
+        nry.append(number)
+
+    q: Array[f64, 1] = Array.zeros(my * nk1x)
+    ax: Array[f64, 1] = Array.zeros(nx * (kx + 2))
+    maxn = nx if nx > my else my
+    right: Array[f64, 1] = Array.zeros(maxn)
+    for it in range(1, mx + 1):
+        number = nrx[it - 1]
+        for j in range(1, kx1 + 1):
+            h[j - 1] = spx[(it - 1) + (j - 1) * mx]
+        for j in range(1, my + 1):
+            right[j - 1] = z[it - 1, j - 1]
+        irot = number
+        for i in range(1, kx1 + 1):
+            irot += 1
+            piv = h[i - 1]
+            if piv == 0.0:
+                continue
+            dd, cos, sin = fpgivs(piv, ax[irot - 1])
+            ax[irot - 1] = dd
+            iq = (irot - 1) * my
+            for j in range(1, my + 1):
+                iq += 1
+                rj, qij = fprota(cos, sin, right[j - 1], q[iq - 1])
+                right[j - 1] = rj
+                q[iq - 1] = qij
+            if i == kx1:
+                break
+            i2 = 1
+            for j in range(i + 1, kx1 + 1):
+                i2 += 1
+                idx = (irot - 1) + (i2 - 1) * nx
+                hj, axd = fprota(cos, sin, h[j - 1], ax[idx])
+                h[j - 1] = hj
+                ax[idx] = axd
+
+    ncof = nk1x * nk1y
+    c: Array[f64, 1] = Array.zeros(ncof)
+    ay: Array[f64, 1] = Array.zeros(ny * (ky + 2))
+    for it in range(1, my + 1):
+        number = nry[it - 1]
+        for j in range(1, ky1 + 1):
+            h[j - 1] = spy[(it - 1) + (j - 1) * my]
+        l = it
+        for j in range(1, nk1x + 1):
+            right[j - 1] = q[l - 1]
+            l += my
+        irot = number
+        for i in range(1, ky1 + 1):
+            irot += 1
+            piv = h[i - 1]
+            if piv == 0.0:
+                continue
+            dd, cos, sin = fpgivs(piv, ay[irot - 1])
+            ay[irot - 1] = dd
+            ic = irot
+            for j in range(1, nk1x + 1):
+                rj, cij = fprota(cos, sin, right[j - 1], c[ic - 1])
+                right[j - 1] = rj
+                c[ic - 1] = cij
+                ic += nk1y
+            if i == ky1:
+                break
+            i2 = 1
+            for j in range(i + 1, ky1 + 1):
+                i2 += 1
+                idx = (irot - 1) + (i2 - 1) * ny
+                hj, ayd = fprota(cos, sin, h[j - 1], ay[idx])
+                h[j - 1] = hj
+                ay[idx] = ayd
+
+    # Step 1 back-substitution along y: copy each nk1y slice into `buf` so `fpback` runs
+    # unchanged with identical arithmetic to FITPACK's in-place `&c[i * nk1y]`.
+    buf: Array[f64, 1] = Array.zeros(nk1y)
+    for i in range(nk1x):
+        base = i * nk1y
+        for j in range(nk1y):
+            buf[j] = c[base + j]
+        fpback(ay, nk1y, ky1, ny, buf)
+        for j in range(nk1y):
+            c[base + j] = buf[j]
+
+    # Step 2 back-substitution along x.
+    for j in range(nk1y):
+        l = j
+        for i in range(nk1x):
+            right[i] = c[l]
+            l += nk1y
+        fpback(ax, nk1x, kx1, nx, right)
+        l = j
+        for i in range(nk1x):
+            c[l] = right[i]
+            l += nk1y
+
+    return c
