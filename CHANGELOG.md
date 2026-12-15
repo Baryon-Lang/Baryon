@@ -43,6 +43,10 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   `Box[i64]`, was called through a type parameter as if it returned `Box[list[i64]]`, and the
   copy's integer was freed as a list. It is now the error for a `copy` of another shape (roadmap
   1.9.1035).
+- Added: a guide page, [Astronomy with AstroBaryon](docs/guide/astronomy.md), plans a night's
+  observation of M33, writes exposure times in UTC, TT, TDB and UT1, and turns a supernova's
+  redshift into distances, sizes and ages, each program run in CI beside the AstroPy program
+  that prints the same numbers (roadmap 4.2.12.1).
 - Added: `fits.writeto(filename, frame, overwrite=False)` writes a frame as a FITS binary
   table, every column type a frame reads, missing values included, byte for byte the file
   AstroPy 8.0.3's `Table.write` makes, except for an `i8` column, a missing `bool` and a
