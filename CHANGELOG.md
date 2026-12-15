@@ -10,6 +10,15 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: [`RectBivariateSpline`](docs/reference/fitpack-splines.md#rectbivariatespline) in
+  `interpolate` fits interpolating (`s = 0`) bivariate B-splines of degrees `kx, ky` in 1 to 5 on
+  a rectangular grid `(x, y, z)` via FITPACK's `regrid` / `fpgrre` and evaluates values,
+  partial derivatives (`dx`, `dy`), and double integrals (`integral`) via `fpbisp` / `pardtc` /
+  `dblint`, with SciPy 1.18.1's bits on Linux x86_64. Calling the object directly takes scalar
+  `(x, y)` while overloaded `ev` handles scalar, 1-D and 2-D coordinates with NumPy
+  broadcasting; `bbox` takes a `list[f64]` without per-element `None`, `s > 0` panics,
+  `partial_derivative` is deferred (`I.513`), and out-of-domain queries clamp to the spline
+  boundary as SciPy's C `fpbisp` does (roadmap 3.21.7).
 - Added: a generic struct declared `Copy` is a copy type for the type arguments that make all
   its fields copy types, and moves for the rest, as the chief designer chose (card 177):
   `Slot[f64]` copies and `Slot[str]` moves. A field such as `value: V` no longer needs `V`

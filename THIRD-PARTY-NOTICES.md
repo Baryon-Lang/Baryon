@@ -30,12 +30,15 @@ The source is the Fortran SciPy shipped under `scipy/integrate/quadpack/` until 
 ## SciPy's FITPACK in C
 
 The curve-fitting routines `curfit`, `fpcurf`, `fpback`, `fpchec`, `fpdisc`, `fpgivs`,
-`fpknot`, `fprati` and `fprota`, and the evaluation routines `splev` and `splder`, of Paul
-Dierckx's FITPACK, as SciPy 1.18.1 carries them translated to C in
-`scipy/interpolate/src/dfitpack.c`, ported to Baryon step for step for `interpolate.splrep`
-and `splev` (roadmap 3.21.4), with the argument checks of SciPy's wrappers in
-`scipy/interpolate/_fitpack_impl.py` and `src/_fitpackmodule.c`. The C translation is part of
-SciPy, under SciPy's BSD 3-clause license, whose text, from SciPy 1.18.1's `LICENSE.txt`, is:
+`fpknot`, `fprati` and `fprota`, the 1-D evaluation and integration routines `splev`, `splder` and
+`fpintb`, and the 2-D rectangular-grid fitting, evaluation, derivative and integration routines
+`regrid`, `fpregr`, `fpgrre`, `fpbisp`, `bispev`, `bispeu`, `pardtc`, `parder`, `pardeu` and
+`dblint`, of Paul Dierckx's FITPACK, as SciPy 1.18.1 carries them translated to C in
+`scipy/interpolate/src/dfitpack.c`, ported to Baryon step for step for `interpolate.splrep`,
+`splev`, `UnivariateSpline` and `RectBivariateSpline` (roadmap 3.21.4 and 3.21.7), with the
+argument checks of SciPy's wrappers in `scipy/interpolate/_fitpack_impl.py`, `_fitpack2.py` and
+`src/_fitpackmodule.c`. The C translation is part of SciPy, under SciPy's BSD 3-clause license,
+whose text, from SciPy 1.18.1's `LICENSE.txt`, is:
 
 ```text
 Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers.
@@ -75,6 +78,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/interpolate_fitpack.byn`](crates/driver/library/interpolate_fitpack.byn) | `fpgivs`, `fprota`, `fpback`, `fpdisc`, `fpknot`, `fprati`, `fpchec` and the interior knots of `fpcurf` |
 | [`crates/driver/library/interpolate_curfit.byn`](crates/driver/library/interpolate_curfit.byn) | `curfit` and `fpcurf` |
 | [`crates/driver/library/interpolate_splrep.byn`](crates/driver/library/interpolate_splrep.byn) | `splev`, `splder` and the checks of SciPy's `splrep` and `splev` |
+| [`crates/driver/library/interpolate_regrid.byn`](crates/driver/library/interpolate_regrid.byn) | `regrid`, `fpregr` and `fpgrre` (for `s = 0`) |
+| [`crates/driver/library/interpolate_bispev.byn`](crates/driver/library/interpolate_bispev.byn) | `fpbisp`, `bispev`, `bispeu`, `pardtc`, `parder`, `pardeu`, `fpintb` and `dblint` |
+| [`crates/driver/library/interpolate_bivariate.byn`](crates/driver/library/interpolate_bivariate.byn) | `RectBivariateSpline` validation and `parder` / `pardeu` error messages |
 
 ## SciPy's ndimage and spatial
 

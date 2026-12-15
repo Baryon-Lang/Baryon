@@ -15,6 +15,8 @@ The `interpolate` module is SciPy's `scipy.interpolate` written in Baryon, with 
   `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4).
 - [`RegularGridInterpolator` and `interpn`](grid-interpolation.md), which interpolate data on a
   2-D grid (roadmap 3.21.5).
+- [`RectBivariateSpline`](fitpack-splines.md#rectbivariatespline), FITPACK's bivariate B-spline
+  interpolant on a rectangular grid (roadmap 3.21.7).
 
 NumPy's linear interpolation is [`Array.interp`](array-functions.md#interpolation).
 
@@ -35,6 +37,7 @@ NumPy's linear interpolation is [`Array.interp`](array-functions.md#interpolatio
 | [`LSQUnivariateSpline(x, y, t, w=None, bbox=[], k=3, ext=0, check_finite=False)`](fitpack-splines.md#univariatespline) | FITPACK's least-squares spline on given interior knots | `scipy.interpolate.LSQUnivariateSpline` |
 | [`RegularGridInterpolator(points, values, method="linear", bounds_error=True, fill_value=nan)`](grid-interpolation.md) | The interpolant on a 2-D grid, called on one point `(x, y)` | `scipy.interpolate.RegularGridInterpolator` |
 | `interpn(points, values, xi, method="linear", bounds_error=True, fill_value=nan)` | The same interpolant at one point, a function | `scipy.interpolate.interpn` |
+| [`RectBivariateSpline(x, y, z, bbox=[], kx=3, ky=3, s=0.0, maxit=20)`](fitpack-splines.md#rectbivariatespline) | FITPACK's bivariate spline on a rectangular grid (`s = 0`) | `scipy.interpolate.RectBivariateSpline` |
 
 An interpolator is built by calling its class with the data, as in SciPy: its
 [`__init__`](structs.md#__init__) computes every coefficient, so the program never sees a half-built
@@ -369,4 +372,9 @@ FITPACK's splines have [their own list](fitpack-splines.md#input-that-does-not-f
 - `make_lsq_spline`'s `method` and `make_smoothing_spline`'s `axis` may also be passed by
   position. In SciPy they are keyword-only. `make_smoothing_spline` takes one `lam`, not an
   array of them.
+- `RectBivariateSpline` takes `bbox: list[f64] = []` without per-element `None`, only supports
+  interpolating fits (`s = 0.0`, panicking on `s > 0.0`), exposes scalar `__call__` (array
+  `__call__` is not available yet; use overloaded `ev` on 1-D or 2-D arrays or loop), defers
+  `partial_derivative` (idea I.513), and clamps out-of-domain points to the knot domain as
+  SciPy's C `fpbisp` does. See [FITPACK splines](fitpack-splines.md#differences-from-scipy).
 - FITPACK's splines have [their own differences](fitpack-splines.md#differences-from-scipy).
