@@ -10,6 +10,16 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: a guide page, [Astronomy with AstroBaryon](docs/guide/astronomy.md), plans a night's
+  observation of M33, writes exposure times in UTC, TT, TDB and UT1, and turns a supernova's
+  redshift into distances, sizes and ages, each program run in CI beside the AstroPy program
+  that prints the same numbers (roadmap 4.2.12.1).
+- Added: `fits.writeto(filename, frame, overwrite=False)` writes a frame as a FITS binary
+  table, every column type a frame reads, missing values included, byte for byte the file
+  AstroPy 8.0.3's `Table.write` makes, except for an `i8` column, a missing `bool` and a
+  missing whole number, which AstroPy writes so that they do not read back and Baryon writes as
+  the FITS standard stores them. A million rows of ten columns take 0.16 s, where AstroPy takes
+  0.41 s ([Writing a table](docs/reference/fits-tables.md#writing-a-table), roadmap 4.2.5.2).
 - Added: AstroPy's logarithmic units in `astrobaryon.units` as plain units, as the chief
   designer chose (card 179): `dex`, `dB` and `mag` with its prefixed forms, `mmag` among them.
   A unit may now have a negative scale, so `u.mag` is `-0.4 dex` and converts as AstroPy's does.
@@ -178,6 +188,17 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   Photutils 3.1.1 to the last bit
   ([Photutils' background estimation](docs/reference/photutils-background.md#estimators),
   roadmap 4.7.3).
+- Added: `photutils.detection` with `find_peaks`, the local peaks of an image above a
+  threshold in a box, a footprint or a circle, as a `DataFrame` with Photutils' columns,
+  matching Photutils 3.1.1 peak for peak
+  ([Photutils' peak and star finding](docs/reference/photutils-detection.md), roadmap 4.7.8).
+- Added: `DAOStarFinder` and `IRAFStarFinder` in `photutils.detection`, Photutils' DAOFIND and
+  `starfind` star finders with their kernels, filters, threshold images and given positions,
+  matching Photutils 3.1.1 to the last bit
+  ([Star finders](docs/reference/photutils-detection.md#star-finders), roadmap 4.7.8).
+- Added: `StarFinder` in `photutils.detection`, Photutils' star finder with a kernel of your
+  own, its stars measured by their image moments, matching Photutils 3.1.1 to the last bit
+  ([`StarFinder`](docs/reference/photutils-detection.md#starfinder), roadmap 4.7.8).
 - Added: the worked example `docs/examples/sky_map.byn`, which maps the sky under a star field
   and counts the pixels 5 sigma above it.
 - Fixed: calling a struct whose `__call__` is defined more than once took the first

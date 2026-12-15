@@ -13,7 +13,7 @@ says where a newcomer, a Python programmer, and a NumPy, pandas or SciPy user sh
 [Install Baryon](guide/install.md) comes first: numbered steps for macOS and Linux, from a
 download or from source, a first program to prove the install, and troubleshooting.
 
-How to code in Baryon is taught by eleven guide pages, read in order. CI runs every step of each
+How to code in Baryon is taught by twelve guide pages, read in order. CI runs every step of each
 as written, so every program in them builds and prints what the page shows.
 
 1. The [beginner's guide](guide/README.md) runs a first program, lets the compiler catch a
@@ -40,6 +40,8 @@ as written, so every program in them builds and prints what the page shows.
     Baryon, what changes when a program moves from SciPy, and how fast they run.
 11. [Integration](guide/integration.md) covers `scipy.integrate` in Baryon: `quad`, the fixed
     rules and `solve_ivp`, what changes when a program moves from SciPy, and how fast it runs.
+12. [Astronomy with AstroBaryon](guide/astronomy.md) plans a night's observation, writes times
+    in every scale and turns a redshift into distances, each program beside its AstroPy version.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.

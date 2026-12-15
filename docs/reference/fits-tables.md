@@ -9,8 +9,10 @@ data unit of a [FITS file](data-files.md#fits-files)) whose header names each co
 type, and whose data is rows of fixed size, stored big-endian. `fits.getdata(filename, ext)`
 reads one into a [`DataFrame`](dataframes.md) when the program says the result is a frame, with
 AstroPy's names ([decision 0079](../decisions/0079-fits-binary-tables-read-into-frames.md),
-roadmap 4.2.5.1). The reader is written in Baryon from the FITS standard 4.0, so a program that
-reads tables needs no other library.
+roadmap 4.2.5.1), and `fits.writeto(filename, frame)` writes a frame as one
+([Writing a table](#writing-a-table), roadmap 4.2.5.2). The reader and the writer are written in
+Baryon from the FITS standard 4.0, so a program that reads or writes tables needs no other
+library.
 
 ## Reading a table
 
@@ -88,10 +90,10 @@ checks the code before it reads a value:
 
 ## Missing values
 
-A table marks a missing value four ways, and AstroPy's `Table.read` masks all four: a whole
-number equal to the column's `TNULL`, a logical byte of 0 instead of `T` or `F`, a NaN in a
-float column, and an empty text. A field that may be `None` reads each as `None`, as `HIP` and
-`VMAG` do above. A field that may not:
+A table marks a missing value four ways: a whole number equal to the column's `TNULL`, a
+logical byte of 0 instead of `T` or `F`, a NaN in a float column, and an empty text. AstroPy's
+`Table.read` masks three of them; it reads the logical 0 as `False`, with a warning. A field
+that may be `None` reads each as `None`, as `HIP` and `VMAG` do above. A field that may not:
 
 | Field | A missing value |
 | --- | --- |
@@ -113,6 +115,58 @@ Each message starts with the file's path and names the column, and a row where o
 fault: `catalog.fits: column 'HIP', row 3: the value is missing, and the column's type has no
 None`.
 
+## Writing a table
+
+`fits.writeto(filename, frame, overwrite=False)` writes a frame as a FITS file: an empty
+primary HDU, then the frame as a binary table in HDU 1, one column for each field, named by the
+field. A program that reads a table, keeps the bright stars and writes them out:
+
+```python
+import fits
+
+
+class Star(Struct):
+    NAME: str | None
+    RA: f64
+    DEC: f64
+    VMAG: f64 | None
+    HIP: i32 | None
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    stars: DataFrame[Star] = fits.getdata("stars.fits", 1)
+    fits.writeto("bright.fits", stars[stars.VMAG < 0.5], overwrite=True)
+```
+
+The file is the one AstroPy 8's `Table.write` writes for the same columns, byte for byte,
+except for the three columns AstroPy gets wrong, below. Each column is stored as AstroPy stores
+it:
+
+| Field | `TFORM` | Stored |
+| --- | --- | --- |
+| `f64`, `f32` | `D`, `E` | every bit of each value, a NaN's payload included |
+| `i16`, `i32`, `i64` | `I`, `J`, `K` | as they are |
+| `u8` | `B` | as they are |
+| `u16`, `u32`, `u64` | `I`, `J`, `K` | shifted by `TZERO = 32768`, `2147483648` or `9223372036854775808`, as the standard stores unsigned numbers |
+| `i8` | `B` | shifted by `TZERO = -128`, the standard's signed bytes |
+| `bool` | `L` | `T` or `F` |
+| `str` | `nA` | each text in `n` bytes, `n` the longest text's length and at least 1, followed by 0 bytes |
+
+- **A missing value** is written as a table marks one: NaN in a float column, the byte 0 in a
+  logical column, all 0 bytes in a text column, and the column's `TNULL` in a whole-number
+  column. That `TNULL` is 999999, AstroPy's, when the stored type holds it and no value in the
+  column is stored as 999999; otherwise it is the smallest stored value no value uses, such as
+  -32768 in an `I` column. A column of 8-bit numbers whose values use all 256 stored values has
+  no number left for `TNULL`, and is a `ValueError`.
+- **Text must be ASCII**, all the standard allows in a table. Text that is not raises
+  `ValueError` with Python's message, as AstroPy does: `'ascii' codec can't encode character
+  '\xe9' in position 3: ordinal not in range(128)`.
+- **A file already there** raises `OSError` with the kind `FILE_EXISTS` and AstroPy's message,
+  `File bright.fits already exists. If you mean to replace it then use the argument
+  "overwrite=True".`, unless `overwrite=True`.
+- **No `header=` yet.** The table's header is made from the frame's columns; giving one is a
+  compile error. A column whose type a table cannot hold is a compile error that names it.
+
 ## What a frame does not read yet
 
 These columns are a `ValueError` that names the column and says why, never read wrong:
@@ -123,7 +177,8 @@ These columns are a `ValueError` that names the column and says why, never read 
 - **Complex numbers**, `C` and `M`: a frame's column does not hold complex numbers yet.
 - **Variable-length arrays**, `P` and `Q`: roadmap 4.2.5.
 
-Writing tables, ASCII tables (`XTENSION = 'TABLE'`), compressed tables, `fits.open` and its
+Writing a table's header from the program, ASCII tables (`XTENSION = 'TABLE'`), compressed
+tables, `fits.open` and its
 list of HDUs, choosing an HDU by its `EXTNAME`, and memory-mapping a table larger than memory
 are roadmap 4.2.5's. A column whose name is not a Baryon name, such as `B-V`, cannot be a
 field yet.
@@ -148,6 +203,15 @@ the process, Python's start left out; `getdata` alone reads nothing until a colu
 difference is copies: Baryon copies each float twice, out of the chunk and into the column,
 where NumPy copies it once.
 
+Writing builds the file in memory once, the size of the table, then writes it in one call. Each
+column's values are copied out of the frame in one step, then placed in the rows, a block of
+4,096 rows at a time, every column in turn, each number's bytes turned around to big-endian as
+it is placed, so each byte is copied once more and the block stays in the cache. Built with
+`--release` on the same container, a table of 1,000,000 rows of ten `D` columns, 80 MB, is
+written in 0.157 seconds, the fastest of five runs; AstroPy 8.0.3's `Table.write` of the same
+table, the same bytes, takes 0.41 seconds there, so Baryon is 2.6 times faster. Both are timed
+inside the process, on one core, from the frame or table in memory to the file closed.
+
 ## For AstroPy users
 
 | AstroPy | Baryon | Differences |
@@ -158,13 +222,20 @@ where NumPy copies it once.
 | `data["RA"]`, `data.field("RA")` | `stars.RA`, `stars["RA"]` | A frame's column, not a NumPy array view |
 | `fits.open(path)[1].data` | Not built | Headers are read with `fits.getheader` ([FITS files](data-files.md#fits-files)) |
 | Variable-length array (`P`, `Q`), complex (`C`, `M`) and vector columns | Not built | A schema naming one is refused ([What a frame does not read yet](#what-a-frame-does-not-read-yet)) |
-| `fits.writeto`, `BinTableHDU.from_columns` | Not built | Writing tables is roadmap 4.2.5.2 |
+| `Table.write("bright.fits")`, `fits.writeto(path, fits_rec)` | `fits.writeto("bright.fits", frame)` | The same bytes, except an `i8` column, a missing `bool` and a missing whole number, below; no `header=` |
+| `BinTableHDU.from_columns` and `fits.Column` | Not built | The columns come from the frame's fields |
 
 The worked example is [`observing_list.byn`](../examples/observing_list.byn), which reads a
 table AstroPy wrote into a frame and prints the values AstroPy reads, side by side with its
 AstroPy version in [Star catalogs](catalogs.md#side-by-side-with-astropy).
 
 ## Validation
+
+`tests/build/fits_tables_write.rs` writes frames of every column type, with and without
+`None`, at their extreme values, and a table of no rows, and expects the files AstroPy 8.0.3
+wrote for the same columns (`tests/fixtures/fits_tables_write/`) byte for byte; for the three
+departures above, the files the FITS standard describes, which the fixtures' script checks
+AstroPy reads back with the values written.
 
 `tests/build/fits_tables.rs` reads tables that AstroPy 8.0.2 wrote
 (`tests/fixtures/fits_tables/`): every fixed-size type code with its extreme values, AstroPy's
@@ -174,6 +245,20 @@ reading crosses a chunk's end. It expects every value AstroPy's `Table.read` giv
 file. The columns a frame does not hold yet are checked for the error that names them.
 
 ## Differences from AstroPy
+
+- **Three columns are written as the FITS standard stores them**, where AstroPy 8.0.3 writes
+  a file that does not read back as the values written:
+  - an `i8` column is `B` with `TZERO = -128`, which AstroPy reads back with the right values,
+    as floats; AstroPy writes it as a logical column, `L`, so every value but 0 reads back
+    `True`;
+  - a missing `bool` is the byte 0, the standard's null; AstroPy writes the value under its
+    mask;
+  - a missing whole number is marked by a `TNULL` no value in the column uses, 999999 where it
+    fits; AstroPy always writes 999999, cut to the type, 16959 in an `I` column and 63 in a `B`
+    column, so a value equal to it reads back as missing.
+
+  The other columns are AstroPy's bytes. `tests/fixtures/fits_tables_write/` holds both kinds
+  of file and checks what AstroPy reads from each.
 
 - **The result is a `DataFrame`**, not AstroPy's `FITS_rec`, a NumPy record array, nor a
   `Table`: its columns are read by name, `stars.RA` or `stars["RA"]`, and filtered, sorted and

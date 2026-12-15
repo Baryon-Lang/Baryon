@@ -1,0 +1,423 @@
+"""The peak finder of `photutils.detection` (roadmap 4.7.8): Photutils 3.1.1's `find_peaks`,
+from `detection/peakfinder.py`, the pixels that are the largest in their neighbourhood and
+above a threshold.
+
+A pixel is a peak when it equals the maximum filter of the image about it, SciPy's
+`maximum_filter` with `mode="constant"` and `cval=0.0`, over a box or a footprint. With
+`min_separation`, the neighbourhood is the circle of that radius, found as Photutils finds it:
+the largest boxes inside and around the circle settle most pixels, and the few between them are
+checked against the circle itself. Every pixel tied for a circle's maximum is a peak there, so
+the ties are then thinned as Photutils thins them: each connected plateau becomes its pixel
+nearest the plateau's centroid, and of the equal peaks still `min_separation` or closer, the one
+of the largest plateau is kept, the first in row order for equal plateaus.
+
+Two peaks closer than `min_separation` are always equal, since each is the other's
+neighbourhood maximum, so the last step compares only peaks of one value: Photutils searches
+them with a k-d tree, and this file walks each run of equal values, which finds the same pairs.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, isnan, nan, sqrt
+
+from ndimage_measure import label
+from ndimage_rank import extreme_box, maximum_filter
+
+# The radius below which Photutils filters with the circle itself rather than with boxes.
+_MIN_FAST_RADIUS: Final = 4.0
+
+
+class Peaks(Struct):
+    """Peak pixels in row order: their rows, columns, values and plateau sizes."""
+
+    y: list[int]  # each peak's row
+    x: list[int]  # each peak's column
+    pixels: list[int]  # the pixels in each peak's plateau, 1 for a single pixel
+
+
+def circle(radius: f64) -> Array[bool, 2]:
+    """The pixels whose centres lie within `radius` of the middle pixel of a square of side
+    `2 * int(radius) + 1`, as Photutils' `_circular_footprint`."""
+    half = int(radius)
+    side = 2 * half + 1
+    footprint: Array[bool, 2] = Array.zeros((side, side)) != 0.0
+    for a in range(side):
+        for b in range(side):
+            dy = a - half
+            dx = b - half
+            footprint[a, b] = f64(dy * dy + dx * dx) <= radius * radius
+    return footprint
+
+
+def _circle_maximum(
+    data: Array[f64, 2], footprint: Array[bool, 2], y: int, x: int,
+) -> f64:
+    """The largest pixel of `data` under `footprint` centred on `(y, x)`, with 0 for the part
+    of the footprint's square past the image, as `_verify_ring_candidates`."""
+    side = footprint.shape[0]
+    half = side // 2
+    rows = data.shape[0]
+    columns = data.shape[1]
+    largest = -inf
+    outside = False
+    for a in range(side):
+        row = y - half + a
+        if row < 0 or row >= rows:
+            outside = True
+            continue
+        for b in range(side):
+            column = x - half + b
+            if column < 0 or column >= columns:
+                outside = True
+                continue
+            if footprint[a, b] and data[row, column] > largest:
+                largest = data[row, column]
+    if outside and largest < 0.0:
+        return 0.0
+    return largest
+
+
+def circular_peaks(
+    data: Array[f64, 2], radius: f64,
+) -> Raises[Array[bool, 2], RuntimeError | ValueError]:
+    """The pixels of `data` that equal the maximum of the circle of `radius` about them, past
+    the image counted as 0, as Photutils' `_fast_circular_peaks`. `data` holds no NaN."""
+    footprint = circle(radius)
+    if radius < _MIN_FAST_RADIUS:
+        return data == maximum_filter(data, footprint, "constant", 0.0)
+    side = footprint.shape[0]
+    around = extreme_box(data, (side, side), "constant", 0.0, (0, 0), False)
+    half_side = int(radius / sqrt(2.0))
+    inside = 2 * half_side + 1
+    within = extreme_box(data, (inside, inside), "constant", 0.0, (0, 0), False)
+    peaks = data == around
+    for y in range(data.shape[0]):
+        for x in range(data.shape[1]):
+            if data[y, x] == within[y, x] and not peaks[y, x]:
+                if data[y, x] == _circle_maximum(data, footprint, y, x):
+                    peaks[y, x] = True
+    return peaks
+
+
+def _has_plateau(mask: Array[bool, 2], diagonals: bool) -> bool:
+    """Whether two peak pixels touch, along a row or column, or diagonally with `diagonals`."""
+    rows = mask.shape[0]
+    columns = mask.shape[1]
+    for y in range(rows):
+        for x in range(columns):
+            if not mask[y, x]:
+                continue
+            if x + 1 < columns and mask[y, x + 1]:
+                return True
+            if y + 1 < rows and mask[y + 1, x]:
+                return True
+            if diagonals and y + 1 < rows:
+                if x + 1 < columns and mask[y + 1, x + 1]:
+                    return True
+                if x > 0 and mask[y + 1, x - 1]:
+                    return True
+    return False
+
+
+def _row_order(mask: Array[bool, 2]) -> Peaks:
+    """The True pixels of `mask` in row order, each a plateau of one pixel."""
+    peaks = Peaks(y=[], x=[], pixels=[])
+    for y in range(mask.shape[0]):
+        for x in range(mask.shape[1]):
+            if mask[y, x]:
+                peaks.y.append(y)
+                peaks.x.append(x)
+                peaks.pixels.append(1)
+    return peaks
+
+
+def collapse_plateaus(mask: Array[bool, 2], radius: f64) -> Raises[Peaks, RuntimeError]:
+    """The peaks of `mask` with each connected plateau cut to its pixel nearest the plateau's
+    centroid, the first in row order on a tie, as Photutils' `_collapse_plateaus`. Diagonal
+    pixels touch only for `radius` of at least the square root of 2; below 1 nothing touches."""
+    if radius < 1.0:
+        return _row_order(mask)
+    diagonals = radius * radius >= 2.0
+    if not _has_plateau(mask, diagonals):
+        return _row_order(mask)
+    structure: Array[bool, 2] | None = None
+    if diagonals:
+        structure = Array.zeros((3, 3)) == 0.0
+    labels, count = label(mask, structure)
+    pixels: Array[int, 1] = Array.zeros(count, dtype=int)
+    y_sums: Array[int, 1] = Array.zeros(count, dtype=int)
+    x_sums: Array[int, 1] = Array.zeros(count, dtype=int)
+    for y in range(mask.shape[0]):
+        for x in range(mask.shape[1]):
+            if mask[y, x]:
+                group = labels[y, x] - 1
+                pixels[group] += 1
+                y_sums[group] += y
+                x_sums[group] += x
+    # Photutils measures each pixel's squared distance from its plateau's centroid, times the
+    # plateau's size and less a constant, in integers, so that equal distances are equal.
+    nearest_y: Array[int, 1] = Array.zeros(count, dtype=int)
+    nearest_x: Array[int, 1] = Array.zeros(count, dtype=int)
+    nearest: Array[int, 1] = Array.zeros(count, dtype=int)
+    seen: Array[bool, 1] = Array.zeros(count) != 0.0
+    for y in range(mask.shape[0]):
+        for x in range(mask.shape[1]):
+            if mask[y, x]:
+                group = labels[y, x] - 1
+                distance = pixels[group] * (y * y + x * x) - 2 * (
+                    y * y_sums[group] + x * x_sums[group]
+                )
+                if not seen[group] or distance < nearest[group]:
+                    seen[group] = True
+                    nearest[group] = distance
+                    nearest_y[group] = y
+                    nearest_x[group] = x
+    peaks = Peaks(y=[], x=[], pixels=[])
+    for y in range(mask.shape[0]):
+        for x in range(mask.shape[1]):
+            if mask[y, x]:
+                group = labels[y, x] - 1
+                if nearest_y[group] == y and nearest_x[group] == x:
+                    peaks.y.append(y)
+                    peaks.x.append(x)
+                    peaks.pixels.append(pixels[group])
+    return peaks
+
+
+def remove_tied(peaks: Peaks, values: Array[f64, 1], radius: f64) -> Array[bool, 1]:
+    """Which peaks to keep: of equal peaks `radius` or closer, the one of the largest plateau,
+    the first in row order for equal plateaus, kept greedily, as `_remove_tied_peaks`."""
+    count = len(values)
+    keep: Array[bool, 1] = Array.zeros(count) == 0.0
+    if count < 2:
+        return keep
+    # Largest value first, then largest plateau, each stable, so row order breaks the ties.
+    sizes: Array[f64, 1] = Array.zeros(count)
+    for i in range(count):
+        sizes[i] = -f64(peaks.pixels[i])
+    by_size = sizes.argsort()
+    falling: Array[f64, 1] = Array.zeros(count)
+    for i in range(count):
+        falling[i] = -values[by_size[i]]
+    by_value = falling.argsort()
+    order: Array[int, 1] = Array.zeros(count, dtype=int)
+    for i in range(count):
+        order[i] = by_size[by_value[i]]
+    reach = radius * radius
+    start = 0
+    while start < count:
+        end = start + 1
+        while end < count and values[order[end]] == values[order[start]]:
+            end += 1
+        for p in range(start, end):
+            first = order[p]
+            if not keep[first]:
+                continue
+            for q in range(p + 1, end):
+                later = order[q]
+                dy = f64(peaks.y[first] - peaks.y[later])
+                dx = f64(peaks.x[first] - peaks.x[later])
+                if dy * dy + dx * dx <= reach:
+                    keep[later] = False
+        start = end
+    return keep
+
+
+def nan_free(data: Array[f64, 2], mask: Array[bool, 2]) -> Array[f64, 2]:
+    """`data` with each pixel `mask` marks set to the smallest pixel that is not NaN, as
+    `find_peaks` fills them so they neither are peaks nor hide one."""
+    smallest = inf
+    found = False
+    for y in range(data.shape[0]):
+        for x in range(data.shape[1]):
+            if not isnan(data[y, x]) and (not found or data[y, x] < smallest):
+                smallest = data[y, x]
+                found = True
+    if not found:
+        smallest = nan
+    filled = data.copy()
+    for y in range(data.shape[0]):
+        for x in range(data.shape[1]):
+            if mask[y, x]:
+                filled[y, x] = smallest
+    return filled
+
+
+class Peak(Struct):
+    """One row of `find_peaks`' table, in Photutils' columns."""
+
+    id: int  # 1, 2, 3, ... in the table's order
+    x_peak: int  # the peak pixel's column
+    y_peak: int  # the peak pixel's row
+    peak_value: f64  # the peak pixel's value, after masked and NaN pixels are filled
+
+
+class Search(Struct):
+    """`find_peaks`' number arguments, with the box size as a pair."""
+
+    box_size: tuple[int, int]  # the box's rows and columns
+    border_width: tuple[int, int] | None  # rows and columns left out at each edge
+    n_peaks: int | None  # the most peaks returned, the largest ones
+    min_separation: f64 | None  # the circle's radius, in place of the box and footprint
+
+
+class Limits(Struct):
+    """`find`'s checked number arguments."""
+
+    threshold: f64  # the threshold for every pixel, when there is no threshold image
+    box_size: tuple[int, int]  # the box's rows and columns
+    border: tuple[int, int]  # rows and columns left out at each edge
+    radius: f64  # the circle's radius, 0 for the box or footprint
+    most: int  # the most peaks returned
+
+
+def _constant(data: Array[f64, 2]) -> bool:
+    """Whether every pixel equals the first, as `np.all(data == data.flat[0])`."""
+    first = data[0, 0]
+    for y in range(data.shape[0]):
+        for x in range(data.shape[1]):
+            if data[y, x] != first:
+                return False
+    return True
+
+
+def _left_out(
+    data: Array[f64, 2], mask: Array[bool, 2] | None,
+) -> Raises[tuple[Array[bool, 2], bool], ValueError]:
+    """The masked or NaN pixels, and whether there are any. Raises `ValueError` for a mask not
+    of `data`'s shape."""
+    bad = data != data
+    if mask is not None:
+        if mask.shape[0] != data.shape[0] or mask.shape[1] != data.shape[1]:
+            raise ValueError("data and mask must have the same shape")
+        bad = bad | mask
+    any_bad = False
+    for y in range(data.shape[0]):
+        for x in range(data.shape[1]):
+            if bad[y, x]:
+                any_bad = True
+    return (bad, any_bad)
+
+
+def _largest(values: Array[f64, 1], count: int) -> Array[int, 1]:
+    """The positions of the `count` largest `values`, largest first, equal values in reverse
+    row order. Photutils takes NumPy's default sort, which can order equal values another way."""
+    rising = values.argsort()
+    chosen: Array[int, 1] = Array.zeros(count, dtype=int)
+    for i in range(count):
+        chosen[i] = rising[len(values) - 1 - i]
+    return chosen
+
+
+def find(
+    data: Array[f64, 2], threshold: f64, thresholds: Array[f64, 2] | None,
+    footprint: Array[bool, 2] | None, mask: Array[bool, 2] | None, search: Search,
+) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    """`find_peaks` with `thresholds` per pixel, or `threshold` for every pixel without them;
+    `footprint` is the neighbourhood in place of the box, and `mask` the pixels left out."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    if rows * columns == 0:
+        raise ValueError("data must not be empty")
+    radius = 0.0
+    separation = search.min_separation
+    if separation is not None:
+        if separation < 0.0:
+            raise ValueError("min_separation must be >= 0")
+        radius = separation
+    most = rows * columns
+    n_peaks = search.n_peaks
+    if n_peaks is not None:
+        if n_peaks <= 0:
+            raise ValueError("n_peaks must be > 0")
+        most = n_peaks
+    if _constant(data):
+        return None
+    if thresholds is not None:
+        if thresholds.shape[0] != rows or thresholds.shape[1] != columns:
+            raise ValueError("threshold array must have the same shape as the input data")
+    border = (0, 0)
+    width = search.border_width
+    if width is not None:
+        if width[0] < 0 or width[1] < 0:
+            raise ValueError("border_width must be >= 0")
+        border = (min(width[0], rows), min(width[1], columns))
+    bad, any_bad = _left_out(data, mask)
+    limits = Limits(
+        threshold=threshold, box_size=search.box_size, border=border, radius=radius, most=most,
+    )
+    if any_bad:
+        return _found(nan_free(data, bad), bad, thresholds, footprint, limits)
+    return _found(data, bad, thresholds, footprint, limits)
+
+
+def _found(
+    image: Array[f64, 2], bad: Array[bool, 2], thresholds: Array[f64, 2] | None,
+    footprint: Array[bool, 2] | None, limits: Limits,
+) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    """The peaks of `image`, its masked and NaN pixels `bad` already filled, with the arguments
+    `find` checked."""
+    rows = image.shape[0]
+    columns = image.shape[1]
+    radius = limits.radius
+    border = limits.border
+    threshold = limits.threshold
+    most = limits.most
+    circular = radius > 0.0
+    peaks: Array[bool, 2]
+    if circular:
+        peaks = circular_peaks(image, radius)
+    elif footprint is not None:
+        peaks = image == maximum_filter(image, footprint, "constant", 0.0)
+    else:
+        peaks = image == extreme_box(image, limits.box_size, "constant", 0.0, (0, 0), False)
+    for y in range(rows):
+        for x in range(columns):
+            edge = y < border[0] or y >= rows - border[0]
+            edge = edge or x < border[1] or x >= columns - border[1]
+            limit = threshold
+            if thresholds is not None:
+                limit = thresholds[y, x]
+            if bad[y, x] or edge or not image[y, x] > limit:
+                peaks[y, x] = False
+    found = _row_order(peaks)
+    if circular:
+        found = collapse_plateaus(peaks, radius)
+    count = len(found.y)
+    values: Array[f64, 1] = Array.zeros(count)
+    for i in range(count):
+        values[i] = image[found.y[i], found.x[i]]
+    keep: Array[bool, 1] = Array.zeros(count) == 0.0
+    if circular:
+        keep = remove_tied(found, values, radius)
+    kept: list[int] = []
+    for i in range(count):
+        if keep[i]:
+            kept.append(i)
+    if len(kept) == 0:
+        return None
+    order: Array[int, 1] = Array.zeros(len(kept), dtype=int)
+    for i in range(len(kept)):
+        order[i] = kept[i]
+    if len(kept) > most:
+        kept_values: Array[f64, 1] = Array.zeros(len(kept))
+        for i in range(len(kept)):
+            kept_values[i] = values[kept[i]]
+        largest = _largest(kept_values, most)
+        for i in range(most):
+            largest[i] = kept[largest[i]]
+        order = largest
+    total = len(order)
+    ids: Array[int, 1] = Array.zeros(total, dtype=int)
+    x_peaks: Array[int, 1] = Array.zeros(total, dtype=int)
+    y_peaks: Array[int, 1] = Array.zeros(total, dtype=int)
+    peak_values: Array[f64, 1] = Array.zeros(total)
+    for i in range(total):
+        ids[i] = i + 1
+        x_peaks[i] = found.x[order[i]]
+        y_peaks[i] = found.y[order[i]]
+        peak_values[i] = values[order[i]]
+    return DataFrame(
+        {"id": ids, "x_peak": x_peaks, "y_peak": y_peaks, "peak_value": peak_values},
+    )
