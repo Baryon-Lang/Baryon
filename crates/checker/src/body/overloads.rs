@@ -484,7 +484,7 @@ impl<'db> Body<'db> {
         // fit it, so a wider overload is chosen (roadmap 1.9.452).
         if let (Some(Primitive::Integer(integer)), Some(Value::Integer(number))) =
             (primitive, &argument.value)
-            && !i64::try_from(*number).is_ok_and(|number| crate::declare::fits(integer, number))
+            && !i64::try_from(*number).is_ok_and(|number| crate::constant::fits(integer, number))
         {
             return None;
         }
