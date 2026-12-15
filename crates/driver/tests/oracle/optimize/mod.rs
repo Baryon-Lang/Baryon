@@ -1,4 +1,4 @@
-//! Differential oracle tests for `optimize` (`roadmap 3.20.1`–`3.20.3`, claimed in `3.100.10`)
+//! Differential oracle tests for `optimize` (`roadmap 3.20.1`–`3.20.3`, `3.20.7`)
 //! against `SciPy` (`1.18.1`), `NumPy` (`2.5.5`), and `mpmath` (`1.4.1`).
 //!
 //! Each submodule compiles and executes Baryon programs via [`crate::harness`], compares their
@@ -8,9 +8,12 @@
 
 mod brackets;
 mod errors_panics;
+mod lbfgsb;
+mod lbfgsb_program;
 mod least_squares_cf;
 mod minimize_scalar;
 mod nelder_mead;
+mod nelder_mead_bounds;
 mod newton_scalar;
 
 use crate::harness::{baryon_build, package, run_program, stderr};

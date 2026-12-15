@@ -147,12 +147,12 @@ const BAD_INPUT: [(&str, &str); 2] = [
     (
         "Array.zeros((2, 2))",
         "panic: assertion failed: rows == columns + 1, \"`initial_simplex` should be an array \
-         of shape (N+1,N)\"\n  --> <std>/optimize_minimize.byn:202:9\n",
+         of shape (N+1,N)\"\n  --> <std>/optimize_minimize.byn:219:9\n",
     ),
     (
         "Array.zeros((4, 3))",
         "panic: assertion failed: columns == n, \"Size of `initial_simplex` is not consistent \
-         with `x0`\"\n  --> <std>/optimize_minimize.byn:203:9\n",
+         with `x0`\"\n  --> <std>/optimize_minimize.byn:220:9\n",
     ),
 ];
 
@@ -195,7 +195,132 @@ fn a_method_not_built_is_a_compile_error() {
         "9 |     found = minimize(level, Array([1.0, 2.0]), method=\"BFGS\")\n",
         "  |                                                       ^^^^^^ not one of the listed \
          values\n",
-        "  = note: `method` takes \"Nelder-Mead\", \"nelder-mead\"\n\n",
+        "  = note: `method` takes \"Nelder-Mead\", \"nelder-mead\", \"L-BFGS-B\", \"l-bfgs-b\"\n\n",
     );
     assert_eq!(stderr(&output), expected);
+}
+
+/// Bounded `method="Nelder-Mead"` prints `SciPy` 1.18.1's `x`, `fun`, `nit`, `nfev`, `status`,
+/// `success` and `message` to the bit for interior, active-bound and clamped starts.
+#[test]
+fn bounded_nelder_mead_gives_scipys_bits() {
+    let program = r#"from optimize import MinimizeResult, minimize
+
+
+def rosen(p: Array[f64, 1], a: f64) -> f64:
+    return (a - p[0]) * (a - p[0]) + 100.0 * (p[1] - p[0] * p[0]) * (p[1] - p[0] * p[0])
+
+
+def show(r: MinimizeResult):
+    print(r.x[0], r.x[1], r.fun, r.nit, r.nfev, r.status, r.success, r.message)
+
+
+def main():
+    b_int = (Array([-2.0, -2.0]), Array([2.0, 2.0]))
+    show(minimize(rosen, Array([-1.2, 1.0]), (1.0,), method="Nelder-Mead", bounds=b_int))
+    b_act = (Array([-1.0, -1.0]), Array([0.7, 0.6]))
+    show(minimize(rosen, Array([0.0, 0.0]), (1.0,), method="Nelder-Mead", bounds=b_act))
+    b_oob = (Array([-1.5, -1.5]), Array([2.0, 2.0]))
+    show(minimize(rosen, Array([-5.0, 5.0]), (1.0,), method="Nelder-Mead", bounds=b_oob))
+"#;
+    let expected = concat!(
+        "1.0000220217835696 1.0000422197517715 8.177661197416674e-10 85 159 0 True \
+         Optimization terminated successfully.\n",
+        "0.6999989795048184 0.49005514033977937 0.09000093230368844 63 116 0 True \
+         Optimization terminated successfully.\n",
+        "-1.5 2.0 12.5 2 5 0 True Optimization terminated successfully.\n",
+    );
+    prints("minimize-nm-bounds", program, expected).unwrap();
+}
+
+/// Inverted bounds on `method="Nelder-Mead"` panic with status 101 and `SciPy`'s message.
+#[test]
+fn bounded_nelder_mead_inverted_bounds_panics() {
+    let program = format!(
+        "{HEADER}def main():\n    b = (Array([1.0, 0.0]), Array([0.0, 1.0]))\n    \
+         r = minimize(level, Array([0.0, 0.0]), method=\"Nelder-Mead\", bounds=b)\n    \
+         print(r.x[0])\n"
+    );
+    let directory = package("minimize-nm-bad-bounds", &[("main.byn", &program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).output().unwrap();
+    assert_eq!(run.status.code(), Some(101));
+    let report = concat!(
+        "panic: assertion failed: not infeasible, \"An upper bound is less than the \
+         corresponding lower bound.\"\n",
+        "  --> <std>/optimize_minimize_bounds.byn:103:5\n",
+    );
+    assert_eq!(panic_report(&run), report);
+}
+
+/// `method="L-BFGS-B"` (finite-difference, analytic `jac`, fixed bounds and `ValueError` checks)
+/// builds and reproduces `SciPy` 1.18.1's outputs.
+#[test]
+fn lbfgsb_fd_jac_fixed_and_errors() {
+    let program = r#"from optimize import LbfgsbResult, minimize
+
+
+def rosen(p: Array[f64, 1], a: f64) -> f64:
+    return (a - p[0]) * (a - p[0]) + 100.0 * (p[1] - p[0] * p[0]) * (p[1] - p[0] * p[0])
+
+
+def rosen_jac(p: Array[f64, 1], a: f64) -> Array[f64, 1]:
+    return Array([
+        -400.0 * p[0] * (p[1] - p[0] * p[0]) - 2.0 * (a - p[0]),
+        200.0 * (p[1] - p[0] * p[0]),
+    ])
+
+
+def bowl(p: Array[f64, 1]) -> f64:
+    return (p[0] - 2.0) ** 2 + 2.0 * (p[1] + 1.0) ** 2 + 3.0 * (p[2] - 0.5) ** 2
+
+
+def bowl_jac(p: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([2.0 * (p[0] - 2.0), 4.0 * (p[1] + 1.0), 6.0 * (p[2] - 0.5)])
+
+
+def show(r: LbfgsbResult):
+    if len(r.x) == 2:
+        print(
+            r.x[0], r.x[1], r.fun, r.jac[0], r.jac[1], r.nit, r.nfev, r.njev,
+            r.status, r.success, r.message,
+        )
+    else:
+        print(
+            r.x[0], r.x[1], r.x[2], r.fun, r.jac[0], r.jac[1], r.jac[2],
+            r.nit, r.nfev, r.njev, r.status, r.success, r.message,
+        )
+
+
+def main() -> Raises[None, ValueError]:
+    b_bowl = (Array([-1.0, -0.5, -1.0]), Array([1.5, 2.0, 1.0]))
+    show(minimize(bowl, Array([0.0, 0.0, 0.0]), method="L-BFGS-B", bounds=b_bowl))
+    show(minimize(bowl, Array([0.0, 0.0, 0.0]), method="L-BFGS-B", jac=bowl_jac, bounds=b_bowl))
+    show(minimize(rosen, Array([0.0, -0.5]), (1.5,), method="L-BFGS-B", jac=rosen_jac))
+    b_fix = (Array([0.5, 0.25]), Array([0.5, 0.25]))
+    show(minimize(rosen, Array([0.0, 0.0]), (1.0,), method="L-BFGS-B", bounds=b_fix))
+    try:
+        bad = (Array([1.0, 0.0, 0.0]), Array([0.0, 1.0, 1.0]))
+        minimize(bowl, Array([0.0, 0.0, 0.0]), method="L-BFGS-B", bounds=bad)
+    except ValueError as err:
+        print("ERR:", err.message)
+    try:
+        minimize(bowl, Array([0.0, 0.0, 0.0]), method="L-BFGS-B", maxls=0)
+    except ValueError as err:
+        print("ERR:", err.message)
+"#;
+    let expected = concat!(
+        "1.5 -0.5 0.49999999482529717 0.7500000000000001 -1.0000000111022302 \
+         2.0000000111022302 0.0 3 16 4 0 True CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL\n",
+        "1.5 -0.5 0.5 0.75 -1.0 2.0 0.0 3 4 4 0 True CONVERGENCE: NORM OF PROJECTED GRADIENT \
+         <= PGTOL\n",
+        "1.4999999845781105 2.2499999534536297 2.457140455600004e-16 1.375774961069096e-07 \
+         -5.6140425641615366e-08 27 35 35 0 True CONVERGENCE: NORM OF PROJECTED GRADIENT <= \
+         PGTOL\n",
+        "0.5 0.25 0.25 nan nan 0 1 0 0 True All independent variables were fixed by bounds.\n",
+        "ERR: An upper bound is less than the corresponding lower bound.\n",
+        "ERR: maxls must be positive.\n",
+    );
+    prints("minimize-lbfgsb", program, expected).unwrap();
 }
