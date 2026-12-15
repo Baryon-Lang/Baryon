@@ -82,26 +82,8 @@ impl<'db> Body<'db> {
         // below. When the arguments outnumber the parameters, the call cannot fit and is
         // checked after the spread, as an arity error.
         let plain = self.is_plain_path(value);
-        let early = signature
-            .parameters
-            .get(..star)
-            .filter(|_| !plain)
-            .map(|fixed| {
-                let signature = Signature {
-                    type_parameters: Vec::new(),
-                    parameters: fixed.to_vec(),
-                    returns: signature.returns,
-                };
-                let ty = self.check_call(
-                    node,
-                    callee,
-                    &signature,
-                    None,
-                    Callee::Value,
-                    &before(arguments, star),
-                );
-                (ty, signature)
-            });
+        let early = (!plain && star <= parameters.len())
+            .then(|| self.typed_before(node, callee, signature, star, arguments));
         let typed_before = early.is_some();
         let tuple = self.expression(value, None);
         let spread: Vec<Type<'db>> = match tuple.kind(self.db) {
@@ -157,22 +139,8 @@ impl<'db> Body<'db> {
             );
         }
         let before = before(arguments, star);
-        let (ty, signature) = match early {
-            Some(early) => early,
-            None => {
-                let signature = Signature {
-                    type_parameters: Vec::new(),
-                    parameters: signature
-                        .parameters
-                        .get(..fixed.len())
-                        .unwrap_or_default()
-                        .to_vec(),
-                    returns: signature.returns,
-                };
-                let ty = self.check_call(node, callee, &signature, None, Callee::Value, &before);
-                (ty, signature)
-            }
-        };
+        let (ty, signature) = early
+            .unwrap_or_else(|| self.typed_before(node, callee, signature, fixed.len(), arguments));
         // The tuple spread is read by the call too, so an argument before the star that the
         // call changes or moves cannot overlap it (roadmap 1.9.934): `cb(t, *t)` with `t`
         // passed `Owned` freed the tuple the spread elements still pointed into. Each pair
@@ -199,6 +167,31 @@ impl<'db> Body<'db> {
             call.arguments.push(Some(Key(starred)));
         }
         ty
+    }
+
+    /// Checks the call's arguments before the star against the first `count` parameters of
+    /// `signature`, and gives the call's type with the signature they were checked against.
+    fn typed_before(
+        &mut self,
+        node: NodeId,
+        callee: &str,
+        signature: &Signature<'db>,
+        count: usize,
+        arguments: &Arguments,
+    ) -> (Type<'db>, Signature<'db>) {
+        let signature = Signature {
+            type_parameters: Vec::new(),
+            parameters: signature
+                .parameters
+                .get(..count)
+                .unwrap_or_default()
+                .to_vec(),
+            returns: signature.returns,
+        };
+        let star = arguments.positional.len() - 1;
+        let before = before(arguments, star);
+        let ty = self.check_call(node, callee, &signature, None, Callee::Value, &before);
+        (ty, signature)
     }
 
     /// Whether `node` is a variable or a field of one, `t` or `p.args`, which computing
