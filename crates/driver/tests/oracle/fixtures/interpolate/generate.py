@@ -1020,12 +1020,186 @@ def build_fitpack_manifest() -> dict[str, Any]:
     }
 
 
+def build_rect_bivariate_manifest() -> dict[str, Any]:
+    """Builds `rect_bivariate.json` for `RectBivariateSpline` (roadmap 3.21.7)."""
+    scalars: dict[str, Any] = {}
+    arrays: dict[str, Any] = {}
+
+    def make_grid(mx: int, my: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        ii = np.arange(mx, dtype=np.float64)
+        jj = np.arange(my, dtype=np.float64)
+        xg_1d = 0.4 * ii + 0.03 * ((ii * 7) % 5)
+        yg_1d = -1.5 + 0.6 * jj + 0.02 * ((jj * 5) % 4)
+        xg, yg = np.meshgrid(xg_1d, yg_1d, indexing="ij")
+        zg = np.sin(xg) * np.cos(0.7 * yg) + 0.1 * xg * yg - 0.05 * yg**2
+        return xg_1d, yg_1d, zg
+
+    x8, y6, z86 = make_grid(8, 6)
+    xb, xe = float(x8[0]), float(x8[-1])
+    yb, ye = float(y6[0]), float(y6[-1])
+
+    # 1. Fit & scalar eval across all 25 (kx, ky) degree pairs in 1..5 (8x6 and minimal (kx+1)x(ky+1))
+    for kx in range(1, 6):
+        for ky in range(1, 6):
+            rbs = SI.RectBivariateSpline(x8, y6, z86, kx=kx, ky=ky, s=0.0)
+            tx, ty = rbs.get_knots()
+            arrays[f"grid8x6_k{kx}x{ky}_tx"] = array_rec(tx)
+            arrays[f"grid8x6_k{kx}x{ky}_ty"] = array_rec(ty)
+            arrays[f"grid8x6_k{kx}x{ky}_c"] = array_rec(rbs.get_coeffs())
+            scalars[f"grid8x6_k{kx}x{ky}_fp"] = scalar_rec(float(rbs.get_residual()))
+            scalars[f"grid8x6_k{kx}x{ky}_call"] = scalar_rec(float(rbs(1.23, 0.45)[0, 0]))
+            scalars[f"grid8x6_k{kx}x{ky}_ev_s"] = scalar_rec(float(rbs.ev(1.23, 0.45)))
+
+            xm, ym, zm = make_grid(kx + 1, ky + 1)
+            rbs_min = SI.RectBivariateSpline(xm, ym, zm, kx=kx, ky=ky, s=0.0)
+            txm, tym = rbs_min.get_knots()
+            arrays[f"min_k{kx}x{ky}_tx"] = array_rec(txm)
+            arrays[f"min_k{kx}x{ky}_ty"] = array_rec(tym)
+            arrays[f"min_k{kx}x{ky}_c"] = array_rec(rbs_min.get_coeffs())
+            scalars[f"min_k{kx}x{ky}_eval"] = scalar_rec(
+                float(rbs_min.ev(float(xm[0]) + 0.15, float(ym[0]) + 0.25))
+            )
+
+    # 2. Explicit wider bbox
+    rbs_bbox = SI.RectBivariateSpline(x8, y6, z86, bbox=[-1.0, 5.0, -3.0, 3.0], kx=3, ky=2, s=0.0)
+    txb, tyb = rbs_bbox.get_knots()
+    arrays["bbox_wide_tx"] = array_rec(txb)
+    arrays["bbox_wide_ty"] = array_rec(tyb)
+    arrays["bbox_wide_c"] = array_rec(rbs_bbox.get_coeffs())
+    scalars["bbox_wide_in_oob"] = scalar_rec(float(rbs_bbox.ev(-0.5, -2.5)))
+    scalars["bbox_wide_out_low"] = scalar_rec(float(rbs_bbox.ev(-2.0, -4.0)))
+    scalars["bbox_wide_at_min"] = scalar_rec(float(rbs_bbox.ev(-1.0, -3.0)))
+    scalars["bbox_wide_out_high"] = scalar_rec(float(rbs_bbox.ev(5.5, 4.0)))
+
+    # 3. Evaluation modes: __call__ scalar, ev 1-D, 2-D, broadcasting, empty, node reproduction
+    rbs3 = SI.RectBivariateSpline(x8, y6, z86, kx=3, ky=3, s=0.0)
+    scalars["call_grid_true_s"] = scalar_rec(float(rbs3(1.1, 0.3, grid=True)[0, 0]))
+    scalars["call_grid_false_s"] = scalar_rec(float(rbs3(1.1, 0.3, grid=False)))
+    arrays["ev_1d_same"] = array_rec(
+        rbs3.ev(np.array([0.2, 1.1, 2.5, 0.7]), np.array([-1.0, 0.0, 0.5, -0.3]))
+    )
+    arrays["ev_1d_bcast_x1"] = array_rec(rbs3.ev(np.array([1.1]), np.array([-1.0, 0.3, 1.2])))
+    arrays["ev_1d_bcast_y1"] = array_rec(rbs3.ev(np.array([0.2, 1.1, 2.5]), np.array([0.3])))
+    arrays["ev_2d_same"] = array_rec(
+        rbs3.ev(np.array([[0.5, 1.0], [1.5, 2.0]]), np.array([[-0.5, 0.0], [0.5, 1.0]]))
+    )
+    qx = np.array([0.2, 1.1, 2.5])
+    qy = np.array([-1.0, 0.3, 1.2, 1.5])
+    arrays["ev_2d_outer"] = array_rec(rbs3.ev(qx[:, None], qy[None, :]))
+    arrays["ev_nodes_3x3"] = array_rec(rbs3.ev(x8[:, None], y6[None, :]))
+
+    # 4. Boundary clamping, Inf, NaN
+    scalars["clamp_low_low"] = scalar_rec(float(rbs3.ev(xb - 2.0, yb - 2.0)))
+    scalars["clamp_at_min"] = scalar_rec(float(rbs3.ev(xb, yb)))
+    scalars["clamp_high_high"] = scalar_rec(float(rbs3.ev(xe + 2.0, ye + 2.0)))
+    scalars["clamp_at_max"] = scalar_rec(float(rbs3.ev(xe, ye)))
+    scalars["clamp_dx1_dy0_low"] = scalar_rec(float(rbs3.ev(xb - 2.0, 0.0, dx=1, dy=0)))
+    scalars["clamp_dx1_dy0_min"] = scalar_rec(float(rbs3.ev(xb, 0.0, dx=1, dy=0)))
+    scalars["clamp_dx1_dy1_high"] = scalar_rec(float(rbs3.ev(xe + 2.0, ye + 2.0, dx=1, dy=1)))
+    scalars["clamp_dx1_dy1_max"] = scalar_rec(float(rbs3.ev(xe, ye, dx=1, dy=1)))
+    scalars["inf_pos"] = scalar_rec(float(rbs3.ev(math.inf, 0.0)))
+    scalars["inf_neg"] = scalar_rec(float(rbs3.ev(-math.inf, -math.inf)))
+    scalars["nan_x"] = scalar_rec(float(rbs3.ev(math.nan, 0.0)))
+    scalars["nan_y"] = scalar_rec(float(rbs3.ev(1.0, math.nan)))
+    scalars["nan_dx1"] = scalar_rec(float(rbs3.ev(math.nan, 0.0, dx=1, dy=0)))
+    rbs_nan = SI.RectBivariateSpline([0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 2.0, 3.0], np.full((4, 4), math.nan))
+    scalars["z_nan_residual"] = scalar_rec(float(rbs_nan.get_residual()))
+
+    # 5. Derivatives across representative (kx, ky) pairs
+    px1d = np.array([0.2, 1.23, 2.5])
+    py1d = np.array([1.1, 0.12, -0.9])
+    px2d = np.array([[0.5], [1.5]])
+    py2d = np.array([[-0.5, 0.5]])
+    for kx, ky in [(1, 1), (1, 3), (2, 3), (3, 3), (5, 4)]:
+        rbs_d = SI.RectBivariateSpline(x8, y6, z86, kx=kx, ky=ky, s=0.0)
+        for dx in range(kx):
+            for dy in range(ky):
+                tag = f"deriv_k{kx}x{ky}_dx{dx}_dy{dy}"
+                scalars[f"{tag}_s"] = scalar_rec(float(rbs_d(1.23, 0.12, dx=dx, dy=dy)[0, 0]))
+                arrays[f"{tag}_1d"] = array_rec(rbs_d.ev(px1d, py1d, dx=dx, dy=dy))
+                arrays[f"{tag}_2d"] = array_rec(rbs_d.ev(px2d, py2d, dx=dx, dy=dy))
+
+    # 6. Double integrals
+    scalars["int_full"] = scalar_rec(float(rbs3.integral(xb, xe, yb, ye)))
+    scalars["int_sub"] = scalar_rec(float(rbs3.integral(0.3, 2.1, -0.8, 0.7)))
+    scalars["int_wider"] = scalar_rec(float(rbs3.integral(xb - 5.0, xe + 5.0, yb - 5.0, ye + 5.0)))
+    scalars["int_rev_x"] = scalar_rec(float(rbs3.integral(2.1, 0.3, -0.8, 0.7)))
+    scalars["int_rev_y"] = scalar_rec(float(rbs3.integral(0.3, 2.1, 0.7, -0.8)))
+    scalars["int_rev_both"] = scalar_rec(float(rbs3.integral(2.1, 0.3, 0.7, -0.8)))
+    scalars["int_zero_x"] = scalar_rec(float(rbs3.integral(1.0, 1.0, -0.8, 0.7)))
+    scalars["int_outside"] = scalar_rec(float(rbs3.integral(xe + 1.0, xe + 3.0, yb, ye)))
+    scalars["int_wide_bbox"] = scalar_rec(float(rbs_bbox.integral(-10.0, 10.0, -10.0, 10.0)))
+    scalars["int_nan"] = scalar_rec(float(rbs3.integral(math.nan, 2.0, -0.8, 0.7)))
+    scalars["int_zero_x_nan_y"] = scalar_rec(float(rbs3.integral(1.0, 1.0, math.nan, 0.7)))
+
+    # 7. Exact error messages
+    x4 = np.array([0.0, 1.0, 2.0, 3.0])
+    z4 = np.zeros((4, 4))
+    panics: dict[str, Any] = {
+        "x_dup": capture_err(lambda: SI.RectBivariateSpline([0.0, 1.0, 1.0, 2.0], x4, z4)),
+        "x_dec": capture_err(lambda: SI.RectBivariateSpline([0.0, 2.0, 1.0, 3.0], x4, z4)),
+        "y_dup": capture_err(lambda: SI.RectBivariateSpline(x4, [0.0, 1.0, 1.0, 2.0], z4)),
+        "y_dec": capture_err(lambda: SI.RectBivariateSpline(x4, [0.0, 2.0, 1.0, 3.0], z4)),
+        "x_nan": capture_err(lambda: SI.RectBivariateSpline([0.0, math.nan, 2.0, 3.0], x4, z4)),
+        "y_nan": capture_err(lambda: SI.RectBivariateSpline(x4, [0.0, 1.0, math.nan, 3.0], z4)),
+        "z_shape_x": capture_err(lambda: SI.RectBivariateSpline(x4, x4, np.zeros((5, 4)))),
+        "z_shape_y": capture_err(lambda: SI.RectBivariateSpline(x4, x4, np.zeros((4, 5)))),
+        "bbox_len_2": capture_err(lambda: SI.RectBivariateSpline(x4, x4, z4, bbox=[0.0, 3.0])),
+        "s_neg": capture_err(lambda: SI.RectBivariateSpline(x4, x4, z4, s=-1.0)),
+        "s_nan": capture_err(lambda: SI.RectBivariateSpline(x4, x4, z4, s=math.nan)),
+        "x_len_eq_kx": capture_err(
+            lambda: SI.RectBivariateSpline([0.0, 1.0, 2.0], x4, np.zeros((3, 4)), kx=3, ky=3)
+        ),
+        "y_len_eq_ky": capture_err(
+            lambda: SI.RectBivariateSpline(x4, [0.0, 1.0, 2.0], np.zeros((4, 3)), kx=3, ky=3)
+        ),
+        "kx_0": capture_err(lambda: SI.RectBivariateSpline(x4, x4, z4, kx=0)),
+        "kx_6": capture_err(
+            lambda: SI.RectBivariateSpline(np.arange(8.0), np.arange(8.0), np.zeros((8, 8)), kx=6)
+        ),
+        "ky_0": capture_err(lambda: SI.RectBivariateSpline(x4, x4, z4, ky=0)),
+        "ky_6": capture_err(
+            lambda: SI.RectBivariateSpline(np.arange(8.0), np.arange(8.0), np.zeros((8, 8)), ky=6)
+        ),
+        "bbox_xb_gt_x0": capture_err(
+            lambda: SI.RectBivariateSpline(x4, x4, z4, bbox=[0.5, 3.0, 0.0, 3.0])
+        ),
+        "bbox_xe_lt_xm1": capture_err(
+            lambda: SI.RectBivariateSpline(x4, x4, z4, bbox=[0.0, 2.5, 0.0, 3.0])
+        ),
+        "bbox_yb_gt_y0": capture_err(
+            lambda: SI.RectBivariateSpline(x4, x4, z4, bbox=[0.0, 3.0, 0.5, 3.0])
+        ),
+        "bbox_ye_lt_ym1": capture_err(
+            lambda: SI.RectBivariateSpline(x4, x4, z4, bbox=[0.0, 3.0, 0.0, 2.5])
+        ),
+        "call_dx_eq_kx": capture_err(lambda: rbs3(1.0, 0.0, dx=3, dy=0, grid=True)),
+        "call_dy_eq_ky": capture_err(lambda: rbs3(1.0, 0.0, dx=0, dy=3, grid=True)),
+        "call_dx_neg": capture_err(lambda: rbs3(1.0, 0.0, dx=-1, dy=0, grid=True)),
+        "call_grid_false_dx_eq_kx": capture_err(lambda: rbs3(1.0, 0.0, dx=3, dy=0, grid=False)),
+        "ev_s_dx_eq_kx": capture_err(lambda: rbs3.ev(1.0, 0.0, dx=3, dy=0)),
+        "ev_1d_dy_neg": capture_err(lambda: rbs3.ev([1.0], [0.0], dx=0, dy=-1)),
+        "ev_1d_mismatch": capture_err(lambda: rbs3.ev([1.0, 2.0, 3.0], [0.0, 1.0])),
+        "ev_2d_mismatch": capture_err(
+            lambda: rbs3.ev(np.zeros((2, 3)), np.zeros((2, 2)))
+        ),
+    }
+
+    return {
+        "scipy_version": scipy.__version__,
+        "scalars": scalars,
+        "arrays": arrays,
+        "panics": panics,
+    }
+
+
 def main() -> None:
     """Generates all JSON manifests in `crates/driver/tests/oracle/fixtures/interpolate/`."""
     write_json("array_interp.json", build_array_interp_manifest())
     write_json("cubic_ppoly.json", build_cubic_ppoly_manifest())
     write_json("bsplines.json", build_bsplines_manifest())
     write_json("fitpack.json", build_fitpack_manifest())
+    write_json("rect_bivariate.json", build_rect_bivariate_manifest())
 
 
 if __name__ == "__main__":

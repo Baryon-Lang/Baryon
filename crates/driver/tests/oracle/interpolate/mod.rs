@@ -14,6 +14,7 @@ mod fitpack_classes;
 mod fitpack_eval;
 mod panics_fitpack;
 mod panics_splines;
+mod rect_bivariate;
 
 use crate::harness::{baryon_build, package, run_program, stderr};
 use serde_json::Value;

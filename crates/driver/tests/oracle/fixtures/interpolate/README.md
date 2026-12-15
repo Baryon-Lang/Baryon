@@ -8,10 +8,11 @@ These pre-computed JSON reference manifests were generated on Linux x86-64 using
 - `mpmath 1.4.1`
 
 CI does not run Python; it compiles and runs Baryon programs against these committed fixtures.
-Scope covers `3.21.1`–`3.21.4` (`Array.interp`, `CubicSpline`, `PchipInterpolator`,
+Scope covers `3.21.1`–`3.21.4` and `3.21.7` (`Array.interp`, `CubicSpline`, `PchipInterpolator`,
 `Akima1DInterpolator`, `PPoly`, `BSpline`, `make_interp_spline`, `make_lsq_spline`,
-`make_smoothing_spline`, `splrep`, `splev`, `UnivariateSpline`, `LSQUnivariateSpline`, and
-`InterpolatedUnivariateSpline`), excluding `3.21.5` (`RegularGridInterpolator` and `interpn`).
+`make_smoothing_spline`, `splrep`, `splev`, `UnivariateSpline`, `LSQUnivariateSpline`,
+`InterpolatedUnivariateSpline`, and `RectBivariateSpline`), excluding `3.21.5`
+(`RegularGridInterpolator` and `interpn`).
 
 ## Regenerating
 
@@ -44,6 +45,9 @@ PYTHONDONTWRITEBYTECODE=1 uv run --with numpy==2.5.5 --with scipy==1.18.1 --with
   `UnivariateSpline` (`set_smoothing_factor`, `derivatives`, `roots`, `derivative` /
   `antiderivative`, `integral`), `InterpolatedUnivariateSpline`, `LSQUnivariateSpline`, and
   error cases.
+- `rect_bivariate.json`: `RectBivariateSpline` (`s=0`, all 25 `(kx, ky)` pairs in `1..5` on `8x6`
+  and minimal `(kx+1)x(ky+1)` grids, wider `bbox=`, `__call__`, `ev` 1-D/2-D/broadcasting,
+  clamping/`Inf`/`NaN`, `dx`/`dy` derivatives, `integral`, and error cases).
 
 ## Platform and OpenBLAS note
 

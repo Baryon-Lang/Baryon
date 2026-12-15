@@ -1,0 +1,492 @@
+"""FITPACK's bivariate B-spline evaluators (`fpbisp`, `bispev`, `bispeu`), partial derivative
+calculators (`pardtc`, `parder`, `pardeu`), and double integrator (`fpintb`, `dblint`), for
+`RectBivariateSpline` (roadmap 3.21.7).
+
+Evaluates a tensor-product B-spline defined by knots `(tx, ty)`, row-major coefficients `c`, and
+degrees `(kx, ky)`. Consistent with SciPy 1.18.1's `dfitpack.c::fpbisp`, coordinates outside
+`[tx[kx], tx[nx - kx - 1]]` or `[ty[ky], ty[ny - ky - 1]]` are clamped to the domain boundary
+(even though SciPy's docstring claims extrapolation).
+
+Every step matches SciPy 1.18.1's `dfitpack.c` operation for operation so results match SciPy
+bit-for-bit, reusing `de_boor` from `interpolate_bspline`.
+
+The compiler reads this file for `<std>/interpolate_bivariate.byn`; a program cannot import it.
+"""
+
+from interpolate_bspline import de_boor
+
+
+def fpbisp_point(
+    tx: Array[f64, 1],
+    ty: Array[f64, 1],
+    c: Array[f64, 1],
+    kx: int,
+    ky: int,
+    px: f64,
+    py: f64,
+) -> f64:
+    """Evaluates `(tx, ty, c, kx, ky)` at `(px, py)`, matching 1-point `dfitpack.c::fpbisp`.
+    Clamps `px` and `py` to the knot domain."""
+    hx: Array[f64, 1] = Array.zeros(2 * kx + 2)
+    hy: Array[f64, 1] = Array.zeros(2 * ky + 2)
+    return _fpbisp_point_work(tx, ty, c, kx, ky, px, py, hx, hy)
+
+
+def _fpbisp_point_work(
+    tx: Array[f64, 1],
+    ty: Array[f64, 1],
+    c: Array[f64, 1],
+    kx: int,
+    ky: int,
+    px: f64,
+    py: f64,
+    hx: InOut[Array[f64, 1]],
+    hy: InOut[Array[f64, 1]],
+) -> f64:
+    """Evaluates `(tx, ty, c, kx, ky)` at `(px, py)` using caller-allocated de Boor workspaces
+    `hx` (length `>= 2 * kx + 2`) and `hy` (length `>= 2 * ky + 2`)."""
+    nx = len(tx)
+    ny = len(ty)
+    kx1 = kx + 1
+    ky1 = ky + 1
+    nkx1 = nx - kx1
+    nky1 = ny - ky1
+
+    argx = px
+    tbx = tx[kx1 - 1]
+    tex = tx[nkx1]
+    if argx < tbx:
+        argx = tbx
+    if argx > tex:
+        argx = tex
+    lx = kx1
+    lx1 = lx + 1
+    while not (argx < tx[lx1 - 1] or lx == nkx1):
+        lx = lx1
+        lx1 = lx + 1
+    de_boor(tx, argx, kx, lx - 1, 0, hx)
+    offx = lx - kx1
+
+    argy = py
+    tby = ty[ky1 - 1]
+    tey = ty[nky1]
+    if argy < tby:
+        argy = tby
+    if argy > tey:
+        argy = tey
+    ly = ky1
+    ly1 = ly + 1
+    while not (argy < ty[ly1 - 1] or ly == nky1):
+        ly = ly1
+        ly1 = ly + 1
+    de_boor(ty, argy, ky, ly - 1, 0, hy)
+    offy = ly - ky1
+
+    l1 = offx * nky1 + offy
+    sp = 0.0
+    for i1 in range(kx1):
+        l2 = l1
+        hxi = hx[i1]
+        for j1 in range(ky1):
+            sp = sp + c[l2] * hxi * hy[j1]
+            l2 += 1
+        l1 += nky1
+    return sp
+
+
+def fpbisp(
+    tx: Array[f64, 1],
+    ty: Array[f64, 1],
+    c: Array[f64, 1],
+    kx: int,
+    ky: int,
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+) -> Array[f64, 2]:
+    """Evaluates `(tx, ty, c, kx, ky)` on grid `(x, y)` into shape `(len(x), len(y))`, matching
+    `dfitpack.c::fpbisp` / `bispev`. Assumes non-decreasing `x` and `y` and clamps coordinates
+    to `[tx[kx], tx[nx - kx - 1]]` x `[ty[ky], ty[ny - ky - 1]]`."""
+    nx = len(tx)
+    ny = len(ty)
+    mx = len(x)
+    my = len(y)
+    z: Array[f64, 2] = Array.zeros((mx, my))
+    if mx == 0 or my == 0:
+        return z
+    kx1 = kx + 1
+    ky1 = ky + 1
+    nkx1 = nx - kx1
+    nky1 = ny - ky1
+    wx: Array[f64, 1] = Array.zeros(mx * kx1)
+    wy: Array[f64, 1] = Array.zeros(my * ky1)
+    lx: list[int] = []
+    ly: list[int] = []
+    maxk = kx if kx > ky else ky
+    h: Array[f64, 1] = Array.zeros(2 * maxk + 2)
+
+    tb = tx[kx1 - 1]
+    te = tx[nkx1]
+    l = kx1
+    l1 = l + 1
+    for i in range(1, mx + 1):
+        arg = x[i - 1]
+        if arg < tb:
+            arg = tb
+        if arg > te:
+            arg = te
+        while not (arg < tx[l1 - 1] or l == nkx1):
+            l = l1
+            l1 = l + 1
+        de_boor(tx, arg, kx, l - 1, 0, h)
+        lx.append(l - kx1)
+        for j in range(1, kx1 + 1):
+            wx[(i - 1) + (j - 1) * mx] = h[j - 1]
+
+    tb = ty[ky1 - 1]
+    te = ty[nky1]
+    l = ky1
+    l1 = l + 1
+    for i in range(1, my + 1):
+        arg = y[i - 1]
+        if arg < tb:
+            arg = tb
+        if arg > te:
+            arg = te
+        while not (arg < ty[l1 - 1] or l == nky1):
+            l = l1
+            l1 = l + 1
+        de_boor(ty, arg, ky, l - 1, 0, h)
+        ly.append(l - ky1)
+        for j in range(1, ky1 + 1):
+            wy[(i - 1) + (j - 1) * my] = h[j - 1]
+
+    for i in range(1, mx + 1):
+        base = lx[i - 1] * nky1
+        for i1 in range(1, kx1 + 1):
+            h[i1 - 1] = wx[(i - 1) + (i1 - 1) * mx]
+        for j in range(1, my + 1):
+            l1 = base + ly[j - 1]
+            sp = 0.0
+            for i1 in range(1, kx1 + 1):
+                l2 = l1
+                for j1 in range(1, ky1 + 1):
+                    l2 += 1
+                    sp = sp + c[l2 - 1] * h[i1 - 1] * wy[(j - 1) + (j1 - 1) * my]
+                l1 += nky1
+            z[i - 1, j - 1] = sp
+    return z
+
+
+def pardtc(
+    tx: Array[f64, 1],
+    ty: Array[f64, 1],
+    c: Array[f64, 1],
+    kx: int,
+    ky: int,
+    nux: int,
+    nuy: int,
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], int, int]:
+    """Computes the B-spline representation `(ntx, nty, nc, newkx, newky)` of the partial
+    derivative `(d^(nux + nuy) s) / (dx^nux dy^nuy)`, FITPACK's `pardtc` (`dfitpack.c`),
+    assuming `0 <= nux < kx` and `0 <= nuy < ky` (when nonzero)."""
+    nx = len(tx)
+    ny = len(ty)
+    kx1 = kx + 1
+    ky1 = ky + 1
+    nkx1 = nx - kx1
+    nky1 = ny - ky1
+    nc = nkx1 * nky1
+    newc = c[0:nc].copy()
+    nxx = nkx1
+    nyy = nky1
+    newkx = kx
+    newky = ky
+
+    if nux != 0:
+        lx = 1
+        for _ in range(1, nux + 1):
+            ak = f64(newkx)
+            nxx -= 1
+            l1 = lx
+            m0 = 1
+            for _ in range(1, nxx + 1):
+                l1 += 1
+                l2 = l1 + newkx
+                fac = tx[l2 - 1] - tx[l1 - 1]
+                if fac <= 0.0:
+                    continue
+                for _ in range(1, nyy + 1):
+                    m1 = m0 + nyy
+                    newc[m0 - 1] = (newc[m1 - 1] - newc[m0 - 1]) * ak / fac
+                    m0 += 1
+            lx += 1
+            newkx -= 1
+
+    if nuy != 0:
+        ly = 1
+        for _ in range(1, nuy + 1):
+            ak = f64(newky)
+            nyy -= 1
+            l1 = ly
+            for i in range(1, nyy + 1):
+                l1 += 1
+                l2 = l1 + newky
+                fac = ty[l2 - 1] - ty[l1 - 1]
+                if fac <= 0.0:
+                    continue
+                m0 = i
+                for _ in range(1, nxx + 1):
+                    m1 = m0 + 1
+                    newc[m0 - 1] = (newc[m1 - 1] - newc[m0 - 1]) * ak / fac
+                    m0 += nky1
+            ly += 1
+            newky -= 1
+        m0 = nyy
+        m1 = nky1
+        for _ in range(2, nxx + 1):
+            for _ in range(1, nyy + 1):
+                m0 += 1
+                m1 += 1
+                newc[m0 - 1] = newc[m1 - 1]
+            m1 += nuy
+
+    newclen = nxx * nyy
+    ntx = tx[nux : nx - nux].copy()
+    nty = ty[nuy : ny - nuy].copy()
+    return (ntx, nty, newc[0:newclen].copy(), newkx, newky)
+
+
+def parder(
+    tx: Array[f64, 1],
+    ty: Array[f64, 1],
+    c: Array[f64, 1],
+    kx: int,
+    ky: int,
+    nux: int,
+    nuy: int,
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+) -> Array[f64, 2]:
+    """Evaluates the `(nux, nuy)` partial derivative on the grid `(x, y)`, FITPACK's `parder`."""
+    if nux == 0 and nuy == 0:
+        return fpbisp(tx, ty, c, kx, ky, x, y)
+    ntx, nty, newc, newkx, newky = pardtc(tx, ty, c, kx, ky, nux, nuy)
+    return fpbisp(ntx, nty, newc, newkx, newky, x, y)
+
+
+def pardeu_point(
+    tx: Array[f64, 1],
+    ty: Array[f64, 1],
+    c: Array[f64, 1],
+    kx: int,
+    ky: int,
+    nux: int,
+    nuy: int,
+    px: f64,
+    py: f64,
+) -> f64:
+    """Evaluates the `(nux, nuy)` partial derivative at scalar `(px, py)`, FITPACK's `pardeu`."""
+    if nux == 0 and nuy == 0:
+        return fpbisp_point(tx, ty, c, kx, ky, px, py)
+    ntx, nty, newc, newkx, newky = pardtc(tx, ty, c, kx, ky, nux, nuy)
+    return fpbisp_point(ntx, nty, newc, newkx, newky, px, py)
+
+
+def _eval_points_1d(
+    etx: Array[f64, 1],
+    ety: Array[f64, 1],
+    ec: Array[f64, 1],
+    ekx: int,
+    eky: int,
+    xi: Array[f64, 1],
+    yi: Array[f64, 1],
+) -> Array[f64, 1]:
+    """Evaluates `(etx, ety, ec, ekx, eky)` along paired 1-D coordinates with length-1
+    broadcasting and reused de Boor workspaces."""
+    nx = len(xi)
+    ny = len(yi)
+    if nx == 0 or ny == 0:
+        return Array.zeros(0)
+    out_n = nx if nx >= ny else ny
+    out: Array[f64, 1] = Array.zeros(out_n)
+    hx: Array[f64, 1] = Array.zeros(2 * ekx + 2)
+    hy: Array[f64, 1] = Array.zeros(2 * eky + 2)
+    for idx in range(out_n):
+        px = xi[0] if nx == 1 else xi[idx]
+        py = yi[0] if ny == 1 else yi[idx]
+        out[idx] = _fpbisp_point_work(etx, ety, ec, ekx, eky, px, py, hx, hy)
+    return out
+
+
+def pardeu_1d(
+    tx: Array[f64, 1],
+    ty: Array[f64, 1],
+    c: Array[f64, 1],
+    kx: int,
+    ky: int,
+    nux: int,
+    nuy: int,
+    xi: Array[f64, 1],
+    yi: Array[f64, 1],
+) -> Array[f64, 1]:
+    """Evaluates `(nux, nuy)` at paired 1-D coordinates `(xi, yi)` with length-1 NumPy
+    broadcasting (`bispeu` when `nux == nuy == 0`, `pardeu` otherwise)."""
+    if nux == 0 and nuy == 0:
+        return _eval_points_1d(tx, ty, c, kx, ky, xi, yi)
+    ntx, nty, newc, newkx, newky = pardtc(tx, ty, c, kx, ky, nux, nuy)
+    return _eval_points_1d(ntx, nty, newc, newkx, newky, xi, yi)
+
+
+def _eval_points_2d(
+    etx: Array[f64, 1],
+    ety: Array[f64, 1],
+    ec: Array[f64, 1],
+    ekx: int,
+    eky: int,
+    xi: Array[f64, 2],
+    yi: Array[f64, 2],
+) -> Array[f64, 2]:
+    """Evaluates `(etx, ety, ec, ekx, eky)` at paired 2-D coordinates with axis-size-1
+    broadcasting and reused de Boor workspaces."""
+    rx = xi.shape[0]
+    cx = xi.shape[1]
+    ry = yi.shape[0]
+    cy = yi.shape[1]
+    out_r = 0 if (rx == 0 or ry == 0) else (rx if rx >= ry else ry)
+    out_c = 0 if (cx == 0 or cy == 0) else (cx if cx >= cy else cy)
+    out: Array[f64, 2] = Array.zeros((out_r, out_c))
+    if out_r == 0 or out_c == 0:
+        return out
+    hx: Array[f64, 1] = Array.zeros(2 * ekx + 2)
+    hy: Array[f64, 1] = Array.zeros(2 * eky + 2)
+    for i in range(out_r):
+        ix = 0 if rx == 1 else i
+        iy = 0 if ry == 1 else i
+        for j in range(out_c):
+            px = xi[ix, 0 if cx == 1 else j]
+            py = yi[iy, 0 if cy == 1 else j]
+            out[i, j] = _fpbisp_point_work(etx, ety, ec, ekx, eky, px, py, hx, hy)
+    return out
+
+
+def pardeu_2d(
+    tx: Array[f64, 1],
+    ty: Array[f64, 1],
+    c: Array[f64, 1],
+    kx: int,
+    ky: int,
+    nux: int,
+    nuy: int,
+    xi: Array[f64, 2],
+    yi: Array[f64, 2],
+) -> Array[f64, 2]:
+    """Evaluates `(nux, nuy)` at paired 2-D coordinates `(xi, yi)` with axis-size-1 NumPy
+    broadcasting (`bispeu` when `nux == nuy == 0`, `pardeu` otherwise)."""
+    if nux == 0 and nuy == 0:
+        return _eval_points_2d(tx, ty, c, kx, ky, xi, yi)
+    ntx, nty, newc, newkx, newky = pardtc(tx, ty, c, kx, ky, nux, nuy)
+    return _eval_points_2d(ntx, nty, newc, newkx, newky, xi, yi)
+
+
+def _fpintb(t: Array[f64, 1], count: int, x: f64, y: f64) -> Array[f64, 1]:
+    """Integrates every normalized B-spline of order `len(t) - count` over `[x, y]`,
+    FITPACK's `fpintb` (`dfitpack.c`). Clamps `[x, y]` to the knot support and negates when
+    `x > y`."""
+    n = len(t)
+    order = n - count
+    k = order - 1
+    integrals: Array[f64, 1] = Array.zeros(count)
+    a = x
+    b = y
+    swapped = False
+    if a >= b:
+        if a == b:
+            return integrals
+        a = y
+        b = x
+        swapped = True
+    if a < t[order - 1]:
+        a = t[order - 1]
+    if b > t[count]:
+        b = t[count]
+    if a > b:
+        return integrals
+    partial: Array[f64, 1] = Array.zeros(order + 1)
+    h: Array[f64, 1] = Array.zeros(order + 1)
+    previous: Array[f64, 1] = Array.zeros(order + 1)
+    l = order
+    l0 = l + 1
+    point = a
+    first = 0
+    for it in range(1, 3):
+        while not (point < t[l0 - 1] or l == count):
+            l = l0
+            l0 = l + 1
+        for j in range(order):
+            partial[j] = 0.0
+        partial[0] = (point - t[l - 1]) / (t[l] - t[l - 1])
+        previous[0] = 1.0
+        for j in range(1, k + 1):
+            h[0] = 0.0
+            for i in range(1, j + 1):
+                li = l + i
+                lj = li - j
+                f = previous[i - 1] / (t[li - 1] - t[lj - 1])
+                h[i - 1] = h[i - 1] + f * (t[li - 1] - point)
+                h[i] = f * (point - t[lj - 1])
+            for i in range(1, j + 2):
+                li = l + i
+                lj = li - j - 1
+                num = h[i - 1] * (point - t[lj - 1])
+                partial[i - 1] = partial[i - 1] + num / (t[li - 1] - t[lj - 1])
+                previous[i - 1] = h[i - 1]
+        if it == 2:
+            break
+        lk = l - k
+        first = lk
+        for i in range(order):
+            integrals[lk - 1] = -partial[i]
+            lk += 1
+        point = b
+    lk = l - k
+    last = lk - 1
+    for i in range(order):
+        integrals[lk - 1] += partial[i]
+        lk += 1
+    for i in range(first, last + 1):
+        integrals[i - 1] += 1.0
+    f = 1.0 / f64(order)
+    for i in range(1, count + 1):
+        integrals[i - 1] = integrals[i - 1] * (t[i + order - 1] - t[i - 1]) * f
+    if swapped:
+        for i in range(count):
+            integrals[i] = -integrals[i]
+    return integrals
+
+
+def dblint(
+    tx: Array[f64, 1],
+    ty: Array[f64, 1],
+    c: Array[f64, 1],
+    kx: int,
+    ky: int,
+    xa: f64,
+    xb: f64,
+    ya: f64,
+    yb: f64,
+) -> f64:
+    """Computes the definite double integral of `(tx, ty, c, kx, ky)` over `[xa, xb] x [ya, yb]`,
+    FITPACK's `dblint` (`dfitpack.c`), calling `_fpintb` along both axes."""
+    nkx1 = len(tx) - kx - 1
+    nky1 = len(ty) - ky - 1
+    wx = _fpintb(tx, nkx1, xa, xb)
+    wy = _fpintb(ty, nky1, ya, yb)
+    result = 0.0
+    for i in range(nkx1):
+        res = wx[i]
+        if res == 0.0:
+            continue
+        base = i * nky1
+        for j in range(nky1):
+            result = result + res * wy[j] * c[base + j]
+    return result
