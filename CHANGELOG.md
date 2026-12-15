@@ -10,6 +10,11 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: `optimize.least_squares` now defaults to SciPy's Trust Region Reflective solver
+  (`method="trf"`) with optional box `bounds=(lb, ub)` (including `-inf`/`inf` and length-1
+  broadcast), `x_scale` scaling, `loss` functions (`"linear"`, `"soft_l1"`, `"huber"`,
+  `"cauchy"`, `"arctan"`) with `f_scale`, bounds-aware 2-point finite differences, analytic
+  `jac`, `None` individual tolerances, and `tr_solver="exact"` (roadmap 3.20.6).
 - Added: [`RectBivariateSpline`](docs/reference/fitpack-splines.md#rectbivariatespline) in
   `interpolate` fits interpolating (`s = 0`) bivariate B-splines of degrees `kx, ky` in 1 to 5 on
   a rectangular grid `(x, y, z)` via FITPACK's `regrid` / `fpgrre` and evaluates values,

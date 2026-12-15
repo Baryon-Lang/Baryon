@@ -1,0 +1,269 @@
+"""Bounds, scaling, tolerance validation and bounds-aware 2-point finite-difference Jacobians
+for `optimize.least_squares(..., method="trf")` (roadmap 3.20.6), matching SciPy 1.18.1
+(`scipy/optimize/_lsq/{least_squares.py,common.py}` and `_numdiff.py`).
+
+`optimize_trf` and `optimize_trf_subproblem` use these helpers; a program cannot import this
+file directly.
+"""
+
+import math
+
+from optimize_minpack import EPSILON
+
+
+# Relative step for 2-point finite differences, √ε, SciPy's default for `f64`.
+ROOT_EPSILON: Final = 1.4901161193847656e-08
+
+
+def nextafter_f64(x: f64, y: f64) -> f64:
+    """Next representable `f64` from `x` toward `y`, matching IEEE-754 and `numpy.nextafter`.
+
+    Uses raw `u64` bit manipulation so subnormals, signed zero and infinities step identically
+    to C `nextafter` without allocation loops."""
+    if math.isnan(x) or math.isnan(y):
+        return math.nan
+    if x == y:
+        return y
+    if x == 0.0:
+        smallest = Array.frombuffer(Array([u64(1)]).tobytes(), f64)[0]
+        return smallest if y > 0.0 else -smallest
+    bits = Array.frombuffer(Array([x]).tobytes(), u64)[0]
+    if (y > x) == (x > 0.0):
+        bits += u64(1)
+    else:
+        bits -= u64(1)
+    return Array.frombuffer(Array([bits]).tobytes(), f64)[0]
+
+
+def in_bounds(x: Array[f64, 1], lb: Array[f64, 1], ub: Array[f64, 1]) -> bool:
+    """Whether every coordinate satisfies `lb[i] <= x[i] <= ub[i]`, failing on any NaN."""
+    for i in range(len(x)):
+        if not (x[i] >= lb[i] and x[i] <= ub[i]):
+            return False
+    return True
+
+
+def validate_and_prepare_bounds(
+    x0: Array[f64, 1],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None,
+) -> tuple[Array[f64, 1], Array[f64, 1], bool]:
+    """Validates, broadcasts and unpacks `bounds=(lb, ub)` against `x0` as SciPy's
+    `least_squares` does, returning `(lb, ub, has_bounds)`.
+
+    Supports length-1 broadcast when `bounds` is provided, and enforces strict `lb < ub` and
+    `lb <= x0 <= ub` (no NaN in `x0`, `lb` or `ub`). Panics with SciPy's `ValueError` messages on
+    invalid bounds or an out-of-bounds `x0` (decision 0065 point 3).
+    """
+    n = len(x0)
+    if bounds is None:
+        lb = Array.fill(n, -math.inf)
+        ub = Array.fill(n, math.inf)
+        assert in_bounds(x0, lb, ub), "Initial guess is outside of provided bounds"
+        return (lb, ub, False)
+    lb_len = len(bounds[0])
+    ub_len = len(bounds[1])
+    assert (lb_len == 1 or lb_len == n) and (ub_len == 1 or ub_len == n), (
+        "Inconsistent shapes between bounds and `x0`."
+    )
+    if n == 0:
+        if lb_len == 1 and ub_len == 1:
+            assert not (bounds[0][0] >= bounds[1][0]), (
+                "Each lower bound must be strictly less than each upper bound."
+            )
+            assert not (math.isnan(bounds[0][0]) or math.isnan(bounds[1][0])), (
+                "Initial guess is outside of provided bounds"
+            )
+        return (Array.zeros(0), Array.zeros(0), False)
+    lb = Array.fill(n, bounds[0][0]) if lb_len == 1 else bounds[0].copy()
+    ub = Array.fill(n, bounds[1][0]) if ub_len == 1 else bounds[1].copy()
+    for i in range(n):
+        assert not (lb[i] >= ub[i]), (
+            "Each lower bound must be strictly less than each upper bound."
+        )
+    assert in_bounds(x0, lb, ub), "Initial guess is outside of provided bounds"
+    has_bounds = False
+    for i in range(n):
+        if lb[i] != -math.inf or ub[i] != math.inf:
+            has_bounds = True
+    return (lb, ub, has_bounds)
+
+
+def validate_x_scale(
+    n: int, x_scale: Array[f64, 1] | None
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """Validates and broadcasts `x_scale` against `n`, returning `(scale, 1.0 / scale)`.
+
+    Panics with SciPy's messages if any entry is non-finite or non-positive, or if its length
+    is neither 1 nor `n`."""
+    if x_scale is None:
+        return (Array.fill(n, 1.0), Array.fill(n, 1.0))
+    valid = True
+    for i in range(len(x_scale)):
+        value = x_scale[i]
+        if not (math.isfinite(value) and value > 0.0):
+            valid = False
+    assert valid, "`x_scale` must be 'jac' or array_like with positive numbers."
+    assert len(x_scale) == 1 or len(x_scale) == n, (
+        "Inconsistent shapes between `x_scale` and `x0`."
+    )
+    scale = Array.fill(n, x_scale[0]) if len(x_scale) == 1 else x_scale.copy()
+    scale_inv = Array.zeros(n)
+    for i in range(n):
+        scale_inv[i] = 1.0 / scale[i]
+    return (scale, scale_inv)
+
+
+def validate_tolerances(
+    ftol: f64 | None, xtol: f64 | None, gtol: f64 | None
+) -> tuple[f64, f64, f64]:
+    """Normalizes `None` tolerances to `0.0` and panics with SciPy's message unless at least one
+    tolerance is at least machine epsilon `EPSILON`."""
+    f_tol = 0.0 if ftol is None else ftol
+    x_tol = 0.0 if xtol is None else xtol
+    g_tol = 0.0 if gtol is None else gtol
+    assert f_tol >= EPSILON or x_tol >= EPSILON or g_tol >= EPSILON, (
+        "At least one of the tolerances must be higher than machine epsilon (2.22e-16)."
+    )
+    return (f_tol, x_tol, g_tol)
+
+
+def find_active_constraints(
+    x: Array[f64, 1], lb: Array[f64, 1], ub: Array[f64, 1], rtol: f64 = 1e-10
+) -> Array[int, 1]:
+    """Returns `-1` where `x` is within `rtol * max(1, |lb|)` of `lb`, `+1` near `ub`, and `0`
+    in the interior, matching `scipy.optimize._lsq.common.find_active_constraints`."""
+    n = len(x)
+    active = Array.zeros(n, int)
+    if rtol == 0.0:
+        for i in range(n):
+            if x[i] <= lb[i]:
+                active[i] = -1
+            if x[i] >= ub[i]:
+                active[i] = 1
+        return active
+    for i in range(n):
+        lower_dist = x[i] - lb[i]
+        upper_dist = ub[i] - x[i]
+        lower_thresh = rtol * max(1.0, abs(lb[i]))
+        upper_thresh = rtol * max(1.0, abs(ub[i]))
+        if math.isfinite(lb[i]) and lower_dist <= min(upper_dist, lower_thresh):
+            active[i] = -1
+        if math.isfinite(ub[i]) and upper_dist <= min(lower_dist, upper_thresh):
+            active[i] = 1
+    return active
+
+
+def make_strictly_feasible(
+    x: Array[f64, 1], lb: Array[f64, 1], ub: Array[f64, 1], rstep: f64 = 1e-10
+) -> Array[f64, 1]:
+    """Shifts coordinates on or within relative distance `rstep` of a bound into the strict
+    interior, using `nextafter_f64` when `rstep == 0.0`."""
+    x_new = x.copy()
+    active = find_active_constraints(x, lb, ub, rstep)
+    for i in range(len(x)):
+        if active[i] == -1:
+            if rstep == 0.0:
+                x_new[i] = nextafter_f64(lb[i], ub[i])
+            else:
+                x_new[i] = lb[i] + rstep * max(1.0, abs(lb[i]))
+        elif active[i] == 1:
+            if rstep == 0.0:
+                x_new[i] = nextafter_f64(ub[i], lb[i])
+            else:
+                x_new[i] = ub[i] - rstep * max(1.0, abs(ub[i]))
+        if x_new[i] < lb[i] or x_new[i] > ub[i]:
+            x_new[i] = 0.5 * (lb[i] + ub[i])
+    return x_new
+
+
+def cl_scaling_vector(
+    x: Array[f64, 1], g: Array[f64, 1], lb: Array[f64, 1], ub: Array[f64, 1]
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """Computes the Coleman-Li scaling vector `v` and its diagonal derivative `dv` as SciPy's
+    `CL_scaling_vector`."""
+    n = len(x)
+    v = Array.fill(n, 1.0)
+    dv = Array.zeros(n)
+    for i in range(n):
+        if g[i] < 0.0 and math.isfinite(ub[i]):
+            v[i] = ub[i] - x[i]
+            dv[i] = -1.0
+        elif g[i] > 0.0 and math.isfinite(lb[i]):
+            v[i] = x[i] - lb[i]
+            dv[i] = 1.0
+    return (v, dv)
+
+
+def step_size_to_bound(
+    x: Array[f64, 1], s: Array[f64, 1], lb: Array[f64, 1], ub: Array[f64, 1]
+) -> tuple[f64, Array[int, 1]]:
+    """Computes the smallest positive `t` such that `x + t * s` hits a bound and marks hit
+    coordinates with `-1` (lower) or `+1` (upper)."""
+    n = len(x)
+    steps = Array.fill(n, math.inf)
+    for i in range(n):
+        si = s[i]
+        if si != 0.0:
+            t1 = (lb[i] - x[i]) / si
+            t2 = (ub[i] - x[i]) / si
+            steps[i] = t1 if t1 > t2 else t2
+    min_step = math.inf
+    for i in range(n):
+        if steps[i] < min_step:
+            min_step = steps[i]
+    hits = Array.zeros(n, int)
+    for i in range(n):
+        if steps[i] == min_step:
+            if s[i] > 0.0:
+                hits[i] = 1
+            elif s[i] < 0.0:
+                hits[i] = -1
+    return (min_step, hits)
+
+
+def approx_jacobian_2pt[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    x: Array[f64, 1],
+    f0: Array[f64, 1],
+    lb: Array[f64, 1],
+    ub: Array[f64, 1],
+    has_bounds: bool,
+    diff_step: f64 | None,
+    args: tuple[*Ts],
+) -> Array[f64, 2]:
+    """Bounds-aware 2-point forward/backward finite-difference Jacobian matching SciPy 1.18.1's
+    `approx_derivative(..., method='2-point')`. FD evaluations are not counted in `nfev`."""
+    n = len(x)
+    m = len(f0)
+    jac = Array.zeros((m, n))
+    if n == 0:
+        return jac
+    for j in range(n):
+        xj = x[j]
+        sign = 1.0 if xj >= 0.0 else -1.0
+        default_h = ROOT_EPSILON * sign * max(1.0, abs(xj))
+        if diff_step is None:
+            h = default_h
+        else:
+            h = diff_step * sign * abs(xj)
+            if (xj + h) - xj == 0.0:
+                h = default_h
+        if has_bounds:
+            lower_dist = xj - lb[j]
+            upper_dist = ub[j] - xj
+            xt = xj + h
+            violated = xt < lb[j] or xt > ub[j]
+            max_dist = lower_dist if lower_dist >= upper_dist else upper_dist
+            fitting = abs(h) <= max_dist
+            if violated and fitting:
+                h = -h
+            elif not fitting:
+                h = upper_dist if upper_dist >= lower_dist else -lower_dist
+        shifted = x.copy()
+        shifted[j] = xj + h
+        dx = (xj + h) - xj
+        values = fun(shifted, *args)
+        assert len(values) == m, f"Residual length changed: expected {m}, got {len(values)}."
+        for i in range(m):
+            jac[i, j] = (values[i] - f0[i]) / dx
+    return jac

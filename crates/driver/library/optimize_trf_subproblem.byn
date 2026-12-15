@@ -1,0 +1,479 @@
+"""Trust-region subproblem, Coleman-Li reflection step selection and robust loss scaling for
+`optimize.least_squares(..., method="trf")` (roadmap 3.20.6), matching SciPy 1.18.1
+(`scipy/optimize/_lsq/{common.py,least_squares.py,trf.py}`).
+
+`optimize_trf` uses these helpers; a program cannot import this file directly.
+"""
+
+import math
+
+from optimize_minpack import EPSILON
+from optimize_trf_bounds import in_bounds, step_size_to_bound
+
+
+def norm2(vec: Array[f64, 1]) -> f64:
+    """Overflow-safe Euclidean 2-norm matching OpenBLAS `dnrm2` inside `[1e-150, 1e150]` and
+    falling back to scaled accumulation outside that range."""
+    n = len(vec)
+    if n == 0:
+        return 0.0
+    if n == 1:
+        return abs(vec[0])
+    max_abs = 0.0
+    for i in range(n):
+        magnitude = abs(vec[i])
+        if math.isnan(magnitude):
+            return magnitude
+        if magnitude > max_abs:
+            max_abs = magnitude
+    if max_abs == 0.0:
+        return 0.0
+    if math.isinf(max_abs):
+        return max_abs
+    if max_abs >= 1.0e-150 and max_abs <= 1.0e150:
+        total = 0.0
+        for i in range(n):
+            val = vec[i]
+            total += val * val
+        return math.sqrt(total)
+    scale = 0.0
+    ssq = 1.0
+    for i in range(n):
+        val = vec[i]
+        if val != 0.0:
+            ax = abs(val)
+            if scale < ax:
+                r = scale / ax
+                ssq = 1.0 + ssq * r * r
+                scale = ax
+            else:
+                r = ax / scale
+                ssq += r * r
+    return scale * math.sqrt(ssq)
+
+
+def norm_inf(vec: Array[f64, 1]) -> f64:
+    """Infinity norm `max_i |vec[i]|`, returning `0.0` if empty and `nan` on any NaN."""
+    result = 0.0
+    for i in range(len(vec)):
+        val = vec[i]
+        if math.isnan(val):
+            return math.nan
+        ax = abs(val)
+        if ax > result:
+            result = ax
+    return result
+
+
+def dot(first: Array[f64, 1], second: Array[f64, 1]) -> f64:
+    """Sequential IEEE-754 dot product `sum_i first[i] * second[i]`."""
+    total = 0.0
+    for i in range(len(first)):
+        total += first[i] * second[i]
+    return total
+
+
+def mat_vec(matrix: Array[f64, 2], vector: Array[f64, 1]) -> Array[f64, 1]:
+    """Matrix-vector product `matrix @ vector`."""
+    rows = matrix.shape[0]
+    cols = len(vector)
+    out = Array.zeros(rows)
+    for i in range(rows):
+        total = 0.0
+        for j in range(cols):
+            total += matrix[i, j] * vector[j]
+        out[i] = total
+    return out
+
+
+def mat_t_vec(matrix: Array[f64, 2], vector: Array[f64, 1]) -> Array[f64, 1]:
+    """Transposed matrix-vector product `matrix.T @ vector`."""
+    rows = matrix.shape[0]
+    cols = matrix.shape[1]
+    out = Array.zeros(cols)
+    for j in range(cols):
+        total = 0.0
+        for i in range(rows):
+            total += matrix[i, j] * vector[i]
+        out[j] = total
+    return out
+
+
+def loss_cost(f: Array[f64, 1], loss: str, f_scale: f64) -> f64:
+    """Evaluates the cost `0.5 * sum_i c^2 * rho((f[i] / c)^2)` without allocating arrays."""
+    m = len(f)
+    if loss == "linear":
+        total = 0.0
+        for i in range(m):
+            val = f[i]
+            total += val * val
+        return 0.5 * total
+    c2 = f_scale * f_scale
+    total = 0.0
+    for i in range(m):
+        scaled = f[i] / f_scale
+        z = scaled * scaled
+        r0 = 0.0
+        if loss == "soft_l1":
+            r0 = 2.0 * (math.sqrt(1.0 + z) - 1.0)
+        elif loss == "huber":
+            r0 = z if z <= 1.0 else 2.0 * math.sqrt(z) - 1.0
+        elif loss == "cauchy":
+            r0 = math.log1p(z)
+        else:
+            r0 = math.atan(z)
+        total += r0
+    return 0.5 * c2 * total
+
+
+def scale_for_robust_loss(
+    jac: InOut[Array[f64, 2]],
+    f: InOut[Array[f64, 1]],
+    loss: str,
+    f_scale: f64,
+) -> f64:
+    """Computes robust cost and, when `loss != "linear"`, scales `jac` and `f` in place as
+    SciPy's `scale_for_robust_loss_function` so `jac.T @ jac` approximates the robust Hessian."""
+    m = len(f)
+    if loss == "linear":
+        return loss_cost(f, loss, f_scale)
+    n = jac.shape[1]
+    c2 = f_scale * f_scale
+    total_r0 = 0.0
+    for i in range(m):
+        fi = f[i]
+        scaled = fi / f_scale
+        z = scaled * scaled
+        r0 = 0.0
+        r1 = 1.0
+        r2 = 0.0
+        if loss == "soft_l1":
+            t = 1.0 + z
+            r0 = c2 * (2.0 * (math.sqrt(t) - 1.0))
+            r1 = t ** -0.5
+            r2 = (-0.5 * (t ** -1.5)) / c2
+        elif loss == "huber":
+            if z <= 1.0:
+                r0 = c2 * z
+            else:
+                r0 = c2 * (2.0 * (z ** 0.5) - 1.0)
+                r1 = z ** -0.5
+                r2 = (-0.5 * (z ** -1.5)) / c2
+        elif loss == "cauchy":
+            t = 1.0 + z
+            r0 = c2 * math.log1p(z)
+            r1 = 1.0 / t
+            r2 = (-1.0 / (t * t)) / c2
+        else:
+            t = 1.0 + z * z
+            r0 = c2 * math.atan(z)
+            r1 = 1.0 / t
+            r2 = (-2.0 * z / (t * t)) / c2
+        total_r0 += r0
+        js = r1 + 2.0 * r2 * fi * fi
+        if js < EPSILON:
+            js = EPSILON
+        js = math.sqrt(js)
+        f[i] = fi * (r1 / js)
+        for j in range(n):
+            jac[i, j] *= js
+    return 0.5 * total_r0
+
+
+def _phi_and_deriv(
+    alpha: f64, suf: Array[f64, 1], s: Array[f64, 1], delta: f64
+) -> tuple[f64, f64]:
+    """Evaluates Moré's secular function `||p(alpha)|| - delta` and its derivative."""
+    k = len(s)
+    vals = Array.zeros(k)
+    denom_sum = 0.0
+    for i in range(k):
+        denom = s[i] * s[i] + alpha
+        vals[i] = suf[i] / denom
+        num = suf[i] * suf[i]
+        denom_sum += num / (denom * denom * denom)
+    p_norm = norm2(vals)
+    phi = p_norm - delta
+    phi_prime = -denom_sum / p_norm if p_norm != 0.0 else 0.0
+    return (phi, phi_prime)
+
+
+def solve_lsq_trust_region(
+    n: int,
+    m: int,
+    uf: Array[f64, 1],
+    s: Array[f64, 1],
+    vt: Array[f64, 2],
+    delta: f64,
+    initial_alpha: f64,
+) -> tuple[Array[f64, 1], f64]:
+    """Solves the trust-region subproblem `min 0.5 ||J p + f||^2` subject to `||p|| <= delta`
+    using the SVD `(U, s, vt)` of `J` and `uf = U.T @ f` (Moré 1977)."""
+    k = len(s)
+    if k == 0:
+        return (Array.zeros(n), 0.0)
+    suf = Array.zeros(k)
+    for i in range(k):
+        suf[i] = s[i] * uf[i]
+    suf_norm = norm2(suf)
+    if suf_norm == 0.0:
+        return (Array.zeros(n), 0.0)
+
+    full_rank = False
+    if m >= n:
+        threshold = EPSILON * f64(m) * s[0]
+        full_rank = s[k - 1] > threshold
+    if full_rank:
+        y = Array.zeros(k)
+        for i in range(k):
+            y[i] = uf[i] / s[i]
+        p = Array.zeros(n)
+        for j in range(n):
+            total = 0.0
+            for i in range(k):
+                total += vt[i, j] * y[i]
+            p[j] = -total
+        if norm2(p) <= delta:
+            return (p, 0.0)
+
+    alpha_upper = suf_norm / delta
+    alpha_lower = 0.0
+    if full_rank:
+        phi0, phi_prime0 = _phi_and_deriv(0.0, suf, s, delta)
+        alpha_lower = -phi0 / phi_prime0
+
+    alpha = initial_alpha
+    if not full_rank and initial_alpha == 0.0:
+        alpha = max(0.001 * alpha_upper, math.sqrt(alpha_lower * alpha_upper))
+
+    for _ in range(10):
+        if alpha < alpha_lower or alpha > alpha_upper:
+            alpha = max(0.001 * alpha_upper, math.sqrt(alpha_lower * alpha_upper))
+        phi, phi_prime = _phi_and_deriv(alpha, suf, s, delta)
+        if phi < 0.0:
+            alpha_upper = alpha
+        ratio = phi / phi_prime
+        alpha_lower = max(alpha_lower, alpha - ratio)
+        alpha -= (phi + delta) * ratio / delta
+        if abs(phi) < 0.01 * delta:
+            break
+
+    y = Array.zeros(k)
+    for i in range(k):
+        y[i] = suf[i] / (s[i] * s[i] + alpha)
+    p = Array.zeros(n)
+    for j in range(n):
+        total = 0.0
+        for i in range(k):
+            total += vt[i, j] * y[i]
+        p[j] = -total
+    pn = norm2(p)
+    if pn != 0.0:
+        scale = delta / pn
+        for j in range(n):
+            p[j] *= scale
+    return (p, alpha)
+
+
+def intersect_trust_region(
+    x: Array[f64, 1], s: Array[f64, 1], delta: f64
+) -> tuple[f64, f64]:
+    """Negative and positive intersections `t` of the line `x + t * s` with `||y|| == delta`."""
+    a = dot(s, s)
+    b = dot(x, s)
+    c = dot(x, x) - delta * delta
+    if c > 0.0:
+        c = 0.0
+    disc = max(0.0, b * b - a * c)
+    d = math.sqrt(disc)
+    q = -(b + math.copysign(d, b))
+    t1 = q / a if a != 0.0 else 0.0
+    t2 = c / q if q != 0.0 else 0.0
+    return (t1, t2) if t1 < t2 else (t2, t1)
+
+
+def build_quadratic_1d(
+    j_mat: Array[f64, 2],
+    g: Array[f64, 1],
+    s: Array[f64, 1],
+    diag: Array[f64, 1] | None,
+    s0: Array[f64, 1] | None,
+) -> tuple[f64, f64, f64]:
+    """Returns coefficients `(a, b, c)` of `0.5 * ||J (s0 + t s)||^2 + (s0 + t s)^T diag ... +
+    g^T (s0 + t s)` as `a t^2 + b t + c`."""
+    n = len(s)
+    v = mat_vec(j_mat, s)
+    a = dot(v, v)
+    if diag is not None:
+        for i in range(n):
+            a += s[i] * diag[i] * s[i]
+    a *= 0.5
+    b = dot(g, s)
+    if s0 is None:
+        return (a, b, 0.0)
+    u = mat_vec(j_mat, s0)
+    b += dot(u, v)
+    c = 0.5 * dot(u, u) + dot(g, s0)
+    if diag is not None:
+        for i in range(n):
+            b += s0[i] * diag[i] * s[i]
+            c += 0.5 * s0[i] * diag[i] * s0[i]
+    return (a, b, c)
+
+
+def minimize_quadratic_1d(
+    a: f64, b: f64, lb: f64, ub: f64, c: f64 = 0.0
+) -> tuple[f64, f64]:
+    """Minimizes `a t^2 + b t + c` over `[lb, ub]`, returning `(best_t, best_value)`."""
+    best_t = lb
+    best_y = lb * (a * lb + b) + c
+    y_ub = ub * (a * ub + b) + c
+    if y_ub < best_y:
+        best_y = y_ub
+        best_t = ub
+    if a != 0.0:
+        ext = -0.5 * b / a
+        if lb < ext and ext < ub:
+            y_ext = ext * (a * ext + b) + c
+            if y_ext < best_y:
+                best_y = y_ext
+                best_t = ext
+    return (best_t, best_y)
+
+
+def evaluate_quadratic(
+    j_mat: Array[f64, 2],
+    g: Array[f64, 1],
+    s: Array[f64, 1],
+    diag: Array[f64, 1] | None,
+) -> f64:
+    """Evaluates `0.5 * s^T (J^T J + diag) s + g^T s`."""
+    js = mat_vec(j_mat, s)
+    q = dot(js, js)
+    if diag is not None:
+        for i in range(len(s)):
+            q += s[i] * diag[i] * s[i]
+    lin = dot(s, g)
+    return 0.5 * q + lin
+
+
+def select_step(
+    x: Array[f64, 1],
+    j_h: Array[f64, 2],
+    diag_h: Array[f64, 1],
+    g_h: Array[f64, 1],
+    p_in: Array[f64, 1],
+    p_h_in: Array[f64, 1],
+    d: Array[f64, 1],
+    delta: f64,
+    lb: Array[f64, 1],
+    ub: Array[f64, 1],
+    theta: f64,
+) -> tuple[Array[f64, 1], Array[f64, 1], f64]:
+    """Selects the best of constrained TR, Coleman-Li reflected, and constrained Cauchy steps."""
+    n = len(x)
+    p = p_in.copy()
+    p_h = p_h_in.copy()
+    if in_bounds(x + p, lb, ub):
+        p_val = evaluate_quadratic(j_h, g_h, p_h, diag_h)
+        return (p, p_h, -p_val)
+
+    p_stride, hits = step_size_to_bound(x, p, lb, ub)
+    r_h = p_h.copy()
+    r = Array.zeros(n)
+    for i in range(n):
+        if hits[i] != 0:
+            r_h[i] = -r_h[i]
+        r[i] = d[i] * r_h[i]
+        p[i] *= p_stride
+        p_h[i] *= p_stride
+    x_on_bound = x + p
+
+    _t_min, to_tr = intersect_trust_region(p_h, r_h, delta)
+    to_bound, _r_hits = step_size_to_bound(x_on_bound, r, lb, ub)
+    r_stride = min(to_bound, to_tr)
+    r_stride_l = 0.0
+    r_stride_u = -1.0
+    if r_stride > 0.0:
+        r_stride_l = (1.0 - theta) * p_stride / r_stride
+        r_stride_u = theta * to_bound if r_stride == to_bound else to_tr
+
+    r_value = math.inf
+    if r_stride_l <= r_stride_u:
+        a, b, c = build_quadratic_1d(j_h, g_h, r_h, diag_h, p_h)
+        r_step, r_val = minimize_quadratic_1d(a, b, r_stride_l, r_stride_u, c)
+        r_value = r_val
+        for i in range(n):
+            r_h[i] = r_h[i] * r_step + p_h[i]
+            r[i] = r_h[i] * d[i]
+
+    for i in range(n):
+        p[i] *= theta
+        p_h[i] *= theta
+    p_value = evaluate_quadratic(j_h, g_h, p_h, diag_h)
+
+    ag_h = Array.zeros(n)
+    ag = Array.zeros(n)
+    for i in range(n):
+        ag_h[i] = -g_h[i]
+        ag[i] = d[i] * ag_h[i]
+    ag_norm = norm2(ag_h)
+    ag_to_tr = delta / ag_norm if ag_norm > 0.0 else math.inf
+    ag_to_bound, _ag_hits = step_size_to_bound(x, ag, lb, ub)
+    ag_stride = theta * ag_to_bound if ag_to_bound < ag_to_tr else ag_to_tr
+    if math.isinf(ag_stride):
+        ag_stride = 0.0
+    ca, cb, _cc = build_quadratic_1d(j_h, g_h, ag_h, diag_h, None)
+    ag_step, ag_value = minimize_quadratic_1d(ca, cb, 0.0, ag_stride, 0.0)
+    for i in range(n):
+        ag_h[i] *= ag_step
+        ag[i] *= ag_step
+
+    if p_value < r_value and p_value < ag_value:
+        return (p, p_h, -p_value)
+    if r_value < p_value and r_value < ag_value:
+        return (r, r_h, -r_value)
+    return (ag, ag_h, -ag_value)
+
+
+def update_tr_radius(
+    delta: f64,
+    actual_reduction: f64,
+    predicted_reduction: f64,
+    step_norm: f64,
+    bound_hit: bool,
+) -> tuple[f64, f64]:
+    """Updates trust-region radius `delta` from actual vs predicted reduction, returning
+    `(delta_new, ratio)`."""
+    ratio = 0.0
+    if predicted_reduction > 0.0:
+        ratio = actual_reduction / predicted_reduction
+    elif predicted_reduction == 0.0 and actual_reduction == 0.0:
+        ratio = 1.0
+    new_delta = delta
+    if ratio < 0.25:
+        new_delta = 0.25 * step_norm
+    elif ratio > 0.75 and bound_hit:
+        new_delta *= 2.0
+    return (new_delta, ratio)
+
+
+def check_termination(
+    df_val: f64,
+    f_val: f64,
+    dx_norm: f64,
+    x_norm: f64,
+    ratio: f64,
+    ftol: f64,
+    xtol: f64,
+) -> int | None:
+    """Checks `ftol` and `xtol` stopping conditions, returning status `2`, `3`, `4` or `None`."""
+    ftol_sat = df_val < ftol * f_val and ratio > 0.25
+    xtol_sat = dx_norm < xtol * (xtol + x_norm)
+    if ftol_sat and xtol_sat:
+        return 4
+    if ftol_sat:
+        return 2
+    if xtol_sat:
+        return 3
+    return None

@@ -12,14 +12,14 @@ CI does not install Python or `SciPy`. The `oracle` target compiles and runs Bar
 
 ## Scope
 
-Covers `optimize` (`roadmap 3.20.1`–`3.20.3`, `3.20.7`):
+Covers `optimize` (`roadmap 3.20.1`–`3.20.3`, `3.20.6`, `3.20.7`):
 
 - Scalar bracketing root finders: `brentq`, `brenth`, `ridder`, `bisect`, `RootResults`
 - Open scalar root finders & dispatcher: `newton` (secant, Newton, Halley), `root_scalar`
 - 1-D minimization: `minimize_scalar` (`"brent"`, `"golden"`, `"bounded"`, `MinimizeScalarResult`)
 - Multivariate minimization: `minimize(..., method="Nelder-Mead" | "nelder-mead")` (bounded and
   unbounded, `MinimizeResult`), `minimize(..., method="L-BFGS-B" | "l-bfgs-b")` (`LbfgsbResult`)
-- Nonlinear least squares & curve fitting: `least_squares(..., method="lm")`,
+- Nonlinear least squares & curve fitting: `least_squares(..., method="lm" | "trf")`,
   `LeastSquaresResult`, `curve_fit(..., method="lm")`
 
 ## Regenerating
@@ -59,6 +59,11 @@ PYTHONDONTWRITEBYTECODE=1 uv run --with numpy==2.5.5 --with scipy==1.18.1 \
   all 5 `least_squares` statuses (`0..4`), `diff_step` edges, rank-deficient Jacobian, `curve_fit`
   non-trivial `qrfac` pivoting, `sigma` / `absolute_sigma`, `m == n`, exact-zero residual,
   singular Jacobian, transcendental models, and `ValueError`/`RuntimeError` cases.
+- `trf.json`: Trust Region Reflective (`method="trf"` default) across bounded/unbounded/tight/
+  broadcast boxes, active constraints (`active_mask`), `x0` on bound, Moré-Garbow-Hillstrom
+  problems, underdetermined/rank-deficient/empty problems, `x_scale`, all 5 `loss` functions
+  (`linear`, `soft_l1`, `huber`, `cauchy`, `arctan`) with FD and analytic `jac`, all 5 statuses
+  (`0..4`) with `None` tolerances, Photutils 2-D Gaussian PSF fits, and `ValueError` edges.
 
 ## Documented differences and platform/BLAS notes
 
@@ -73,7 +78,10 @@ Per [`docs/reference/optimize.md`](../../../../../../docs/reference/optimize.md)
 - **`least_squares` `grad`/`optimality` and `cost`**: `SciPy` computes `J.T.dot(f)` and `np.dot`
   via `OpenBLAS`, while `optimize_least_squares.byn` computes `cost` via sequential `math.fma`,
   producing 1–2 ULP differences on non-zero costs (`cost == 0.0` remains bit-exact; `cost` is
-  checked within `1e-14`, `grad`/`optimality` within `1e-11`).
+  checked within `1e-14`, `grad`/`optimality` within `1e-11`). For `method="trf"`, Baryon's
+  `linalg.svd` uses Jacobi/Givens SVD rather than LAPACK divide-and-conquer, so singular vectors
+  can round differently by a few ULPs on well-conditioned problems and choose another solution on
+  ill-conditioned rank-deficient or flat problems.
 - **`curve_fit` `pcov`**: `SciPy` forms `(R^-1)(R^-1)^T` through `OpenBLAS`, so `pcov` is
   checked to ~11–13 digits rather than raw bit equality.
 - **Transcendental cases**: `sin`/`cos`/`exp`/`log` cases use platform-safe numerical tolerances

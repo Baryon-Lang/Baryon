@@ -111,6 +111,22 @@ license. Both are part of SciPy, under the BSD 3-clause license whose text is gi
 | [`crates/driver/library/spatial_kdtree.byn`](crates/driver/library/spatial_kdtree.byn) | `KDTree` and `cKDTree` with the argument checks of `_kdtree.py` and `_ckdtree.pyx` |
 | [`crates/driver/tests/fixtures/ndimage/`](crates/driver/tests/fixtures/ndimage/) and [`crates/driver/tests/fixtures/spatial/`](crates/driver/tests/fixtures/spatial/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
 
+## SciPy's optimize (TRF least squares)
+
+The Trust Region Reflective nonlinear least-squares solver (`method="trf"`) of SciPy 1.18.1
+(`scipy/optimize/_lsq/least_squares.py`, `trf.py`, `common.py` and `scipy/optimize/_numdiff.py`
+two-point bounds-aware finite differences), ported to Baryon for `optimize.least_squares`
+(roadmap 3.20.6). It is part of SciPy, under the BSD 3-clause license whose text is given under
+[SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/optimize_trf_bounds.byn`](crates/driver/library/optimize_trf_bounds.byn) | Bounds/scaling/tolerance checks, `make_strictly_feasible`, Coleman-Li scaling, and bounds-aware 2-point FD Jacobians |
+| [`crates/driver/library/optimize_trf_subproblem.byn`](crates/driver/library/optimize_trf_subproblem.byn) | Moré's SVD trust-region solver, reflection step selection, trust-region radius update, and robust loss functions |
+| [`crates/driver/library/optimize_trf.byn`](crates/driver/library/optimize_trf.byn) | Unbounded and bounded TRF outer/inner loops (`trf_fd`, `trf_jac`) |
+| [`crates/driver/library/optimize_least_squares.byn`](crates/driver/library/optimize_least_squares.byn) | `LeastSquaresResult` and the `method="trf"` overloads of `least_squares` |
+| [`crates/driver/tests/oracle/fixtures/optimize/`](crates/driver/tests/oracle/fixtures/optimize/) | Reference TRF results recorded from SciPy 1.18.1 (`trf.json`) and [`generate.py`](crates/driver/tests/oracle/fixtures/optimize/generate.py) |
+
 ## SciPy's optimize (L-BFGS-B)
 
 The L-BFGS-B bound-constrained optimizer of SciPy 1.18.1 (`scipy/optimize/_lbfgsb/` C source,
@@ -128,7 +144,7 @@ text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
 | [`crates/driver/library/optimize_lbfgsb_subspace.byn`](crates/driver/library/optimize_lbfgsb_subspace.byn) | Free-variable partitioning (`freev`), KKT matrix assembly (`formk`), reduced gradient (`cmprlb`), and subspace minimization (`subsm`) |
 | [`crates/driver/library/optimize_lbfgsb_step.byn`](crates/driver/library/optimize_lbfgsb_step.byn) | Iteration step driver (`prepare_step`), line-search loop (`lnsrlb`), convergence tests, and SciPy status messages |
 | [`crates/driver/library/optimize_lbfgsb.byn`](crates/driver/library/optimize_lbfgsb.byn) | `LbfgsbResult` and the finite-difference and analytic-gradient `lbfgsb` entrypoints |
-| [`crates/driver/tests/oracle/fixtures/optimize/`](crates/driver/tests/oracle/fixtures/optimize/) | Reference results recorded from SciPy 1.18.1 and the generator script [`generate.py`](crates/driver/tests/oracle/fixtures/optimize/generate.py) |
+| [`crates/driver/tests/oracle/fixtures/optimize/`](crates/driver/tests/oracle/fixtures/optimize/) | Reference results recorded from SciPy 1.18.1 (`lbfgsb.json`, `nelder_mead.json`) and [`generate.py`](crates/driver/tests/oracle/fixtures/optimize/generate.py) |
 
 ## ERFA
 

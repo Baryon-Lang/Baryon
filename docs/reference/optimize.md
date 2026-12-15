@@ -3,9 +3,9 @@
 The `optimize` module is SciPy's `scipy.optimize` written in Baryon, with SciPy's names and calls
 ([decision 0071](../decisions/0071-optimize-api.md), roadmap 3.20). The bracketing root finders
 `newton`, `root_scalar` and `minimize_scalar` (roadmap 3.20.1), `curve_fit` and
-`least_squares` by Levenberg-Marquardt (roadmap 3.20.2), and `minimize` by Nelder-Mead
-(roadmap 3.20.3) and L-BFGS-B with box bounds on both (roadmap 3.20.7) are built. SLSQP comes
-next.
+`least_squares` by Trust Region Reflective with bounds (roadmap 3.20.6) and Levenberg-Marquardt
+(roadmap 3.20.2), and `minimize` by Nelder-Mead (roadmap 3.20.3) and L-BFGS-B with box bounds on
+both (roadmap 3.20.7) are built. SLSQP comes next.
 
 | Name | Method | SciPy |
 | --- | --- | --- |
@@ -129,15 +129,31 @@ inverted factor with OpenBLAS, whose sums are ordered differently.
 
 ## Least squares
 
-`least_squares(fun, x0, method="lm")` finds the parameters `x` that make the residuals
-`fun(x, *args)` smallest, in the sense of half their sum of squares, starting from `x0`. It is
-MINPACK's `lmder`, the Levenberg-Marquardt method, with SciPy's two-point finite differences for
-the Jacobian, step for step as SciPy 1.18 runs it, so `x`, `cost`, `nfev`, `status` and `jac`
-have SciPy's bits.
+`least_squares(fun, x0)` finds the parameters `x` that minimize half the sum of squared residuals
+`fun(x, *args)` (or a robust loss function of them) subject to optional box `bounds=(lb, ub)`.
+It defaults to Trust Region Reflective (`method="trf"`, roadmap 3.20.6), matching SciPy 1.18,
+with bounds-aware two-point finite differences or an analytic `jac(x, *args)`. Passing
+`method="lm"` selects MINPACK's unbounded `lmder` Levenberg-Marquardt solver (roadmap 3.20.2),
+whose `x`, `cost`, `nfev`, `status` and `jac` match SciPy to the last bit on arithmetic residuals.
 
-SciPy's default method is `"trf"`, which is not built, so `method="lm"` must be written out; any
-other method is a compile error. `fun` takes the parameters as an array, and any constants
-through `args`:
+```python
+import math
+from optimize import least_squares
+
+
+def rosen(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([10.0 * (x[1] - x[0] * x[0]), 1.0 - x[0]])
+
+
+def main() -> Raises[None, ValueError]:
+    bounds = (Array([-math.inf, 1.5]), Array([math.inf, math.inf]))
+    fit = least_squares(rosen, Array([2.0, 2.0]), bounds=bounds)
+    print(fit.x[0], fit.x[1], fit.active_mask[1], fit.nfev, fit.success)
+    # 1.2243707490044007 1.500000000000023 -1 9 True
+```
+
+`method="lm"` runs unbounded problems without `jac`, `bounds`, `x_scale` or `loss`, taking
+constants through `args`:
 
 ```python
 from optimize import least_squares
@@ -156,18 +172,26 @@ def main() -> Raises[None, ValueError]:
 
 | Argument | Meaning | Default |
 | --- | --- | --- |
-| `method` | Only `"lm"` is built, and it must be written | none |
-| `ftol`, `xtol`, `gtol` | Stop when the cost, the parameters or the gradient change by less than these; each must be at least ε | `1e-8` |
-| `diff_step` | The relative step of the finite differences; None means `√ε × max(1, |x|)` | `None` |
-| `max_nfev` | The most calls of `fun`, not counting the Jacobian's; None means `100 × len(x0)` | `None` |
-| `args` | Constants passed to `fun` after the parameters | `()` |
+| `method` | `"trf"` (default) or `"lm"` (`"dogbox"` not built) | `"trf"` |
+| `bounds` | `(lb, ub)` arrays (`-inf`/`inf`, length-1 broadcast), TRF only | `None` |
+| `jac` | Analytic `jac(x, *args) -> Array[f64, 2]`, TRF only | 2-point FD |
+| `ftol`, `xtol`, `gtol` | Stop tolerances (TRF allows `None` if one >= ε) | `1e-8` |
+| `x_scale` | Positive finite scale vector (length 1 or `n`), TRF only | `None` |
+| `loss` | `"linear"`, `"soft_l1"`, `"huber"`, `"cauchy"` or `"arctan"` | `"linear"` |
+| `f_scale` | Soft residual margin for robust `loss` (must be > 0), TRF only | `1.0` |
+| `diff_step` | Relative step for 2-pt FD (without `jac`); None uses √ε | `None` |
+| `tr_solver` | Trust-region subproblem solver (`"exact"` only), TRF only | `"exact"` |
+| `max_nfev` | Max `fun` evaluations (excluding FD); None means `100 × len(x0)` | `None` |
+| `args` | Constants passed to `fun` (and `jac`) after the parameters | `()` |
 
 All but `fun` and `x0` are keyword-only. The result, a `LeastSquaresResult`, has SciPy's fields:
 `x`, `cost`, `fun`, `jac`, `grad`, `optimality`, `active_mask`, `nfev`, `njev`, `status`,
-`message` and `success`. A fit that stops early is not an error, as in SciPy: `status` 0 and
-`success` false mean `max_nfev` ran out. Residuals that are not finite at `x0` raise
-`ValueError`; a tolerance below ε, `max_nfev` below 1, or fewer residuals than parameters panics
-with SciPy's message.
+`message` and `success`. A fit that runs out of calls is not an error, as in SciPy: `status` 0
+and `success` false mean `max_nfev` ran out. Non-finite residuals at `x0` or an `linalg.svd`
+convergence failure (such as a non-finite Jacobian) raise `ValueError`; invalid `bounds`
+(`lb >= ub`, shape mismatch, out-of-bounds or NaN `x0`), invalid `x_scale`, bad tolerances,
+`max_nfev` below 1, non-positive/non-finite `f_scale`, a wrong `jac` shape, or `m < n` under
+`"lm"` panic with SciPy's message.
 
 ## Newton's method and the secant method
 
@@ -409,64 +433,6 @@ def main() -> Raises[None, ValueError]:
 
 ## Differences from SciPy
 
-- `full_output` must be a literal, and `full_output=True` must be passed by keyword.
-- Bad tolerances panic where SciPy raises `ValueError`.
-- `RootResults` has attributes but is not a dict.
-- With `full_output=True`, a call whose bracket end is a root gives `iterations` 0, where SciPy
-  gives whatever its C left in an unset variable.
-- `curve_fit`'s model takes its parameters as one array, `f(x, p)`, not spread, `f(x, a, b)`,
-  and `p0` must be given, since the array does not say how many parameters there are.
-- `curve_fit` takes `xdata`, `ydata` and `sigma` as one-dimensional `f64` arrays: no
-  two-dimensional `xdata`, covariance matrix `sigma` or scalar `sigma`. It has no `bounds`,
-  `jac`, `check_finite`, `nan_policy`, `full_output` or `diag`, and `method` is `"lm"` only.
-- `curve_fit` gives a `pcov` of infinities without SciPy's `OptimizeWarning`.
-- `least_squares` needs `method="lm"`; `"trf"`, `"dogbox"`, `bounds`, `jac`, `x_scale`, `loss`,
-  `kwargs`, `callback` and `verbose` are not built. Its result is a struct named
-  `LeastSquaresResult`, where SciPy's is an `OptimizeResult` dict. `grad` and `optimality` are
-  summed in another order than SciPy's BLAS sums them, so where the gradient nearly cancels
-  they agree to fewer digits.
-- `newton`'s `fprime` and `fprime2` must be passed by keyword, and its `args` is its third
-  parameter, where SciPy's third is `fprime`. `x0` is one `f64`: no array of starting points
-  and no complex roots. With `disp=False` a failed search gives no `RuntimeWarning`.
-- `root_scalar` needs `method` written as a literal, where SciPy picks one from the arguments
-  given. Its `bracket` is a tuple of two `f64`s. `fprime=True` and `fprime2=True`, for an `f`
-  that gives its derivatives too, and `options=` are not built. An `f` that gives NaN in a
-  bracketing search raises `ValueError`, where SciPy's `root_scalar` gives a `RootResults` whose
-  `flag` is the message and whose `iterations` is NaN.
-- `minimize_scalar`'s `bracket` is a list, and its options are keyword arguments, not an
-  `options` dict. `bounds` with `"brent"` or `"golden"` is a compile error, where SciPy raises
-  `ValueError`; `tol` with `"bounded"` gives no `RuntimeWarning`, and `disp` and a callable
-  `method` are not built. Its result is a struct named `MinimizeScalarResult`, whose `status`
-  is None for `"brent"` and `"golden"`, where SciPy's `OptimizeResult` has no `status`.
-- `minimize` requires `method` to be passed by keyword as a literal (`"Nelder-Mead"`,
-  `"nelder-mead"`, `"L-BFGS-B"`, or `"l-bfgs-b"`); SciPy's default BFGS and other methods are
-  not built yet. Options are keyword arguments rather than an `options` dict, and `callback`,
-  `return_all`, `disp`, `iprint` and `jac=True` (a single callable returning `(fun, jac)`) are
-  not built.
-- Both `"Nelder-Mead"` and `"L-BFGS-B"` take `bounds` as a `(lb, ub)` pair of 1D arrays with
-  `-inf` and `inf` for unbounded coordinates (and length-1 broadcast), rather than SciPy
-  `minimize`'s list of pairs or `Bounds` object. Invalid `bounds` panic in `"Nelder-Mead"` and
-  raise `ValueError` in `"L-BFGS-B"`.
-- `"Nelder-Mead"` splits `final_simplex` into two fields, `final_simplex` and `final_values`,
-  where SciPy's is a pair. Equal-valued simplex points preserve their order when sorted, where
-  NumPy's `argsort` may swap them, so a function with simplex ties can take a different path.
-- `"L-BFGS-B"` returns `LbfgsbResult` and omits `hess_inv`. When every coordinate is fixed by
-  bounds (`lb == ub` everywhere), `jac` is filled with `nan`, matching SciPy's partially-fixed
-  coordinate convention. Its linear algebra uses scalar IEEE-754 arithmetic rather than
-  OpenBLAS kernels (`dnrm2`, `dpotrf`, `dtrtrs`), so trajectories can differ from SciPy's
-  where roundoff shifts line-search or stopping decisions:
-  - Bit-exact results: 19 of the 35 L-BFGS-B oracle cases (fixed, empty, 1-D, 3-D bowl,
-    active-bound analytic-gradient Rosenbrock, and limit edge cases) match SciPy 1.18.1 to the
-    bit across all fields and counts, as do bounded `"Nelder-Mead"` runs (except
-    transcendental objectives whose `exp` calls differ at ULP, where the `centroid_symmetry`
-    case agrees to `1e-10`).
-  - Analytic gradients (`jac=`): runs agree with SciPy to within about `1e-12` in `x` (most
-    within `1e-14` to `1e-15`), `1e-15` in `fun`, and `5e-11` in `jac`, with matching `nit`,
-    `nfev`, and `njev`.
-  - Finite differences (no `jac`): runs can stop up to about `1e-5` away in `x` and `2e-3` off
-    in `jac` (within `2e-9` in `fun`), and their `nit`, `nfev`, and `njev` counts can differ
-    from SciPy's.
-  - Nonsmooth problems that stop as `ABNORMAL` can differ from SciPy by up to `1e-3` in `x`
-    and `2e-3` in `jac` and `fun`, with differing iteration and call counts.
-- `toms748` and the rest of `scipy.optimize` (such as `SLSQP`) are not built yet (roadmap
-  3.20.4 and 3.20.5).
+Signature, error-handling, and measured numerical accuracy differences against SciPy 1.18.1
+(including `least_squares(method="trf")` and `minimize(method="L-BFGS-B")`) are listed in
+[Differences from `scipy.optimize`](optimize-differences.md).
