@@ -24,7 +24,7 @@ Every line prints what AstroPy 8.0.2 prints. The module may also be imported as
 
 ## What it holds
 
-- **4,294 names for 1,737 units**, everything `astropy.units` names except the units listed
+- **4,322 names for 1,763 units**, everything `astropy.units` names except the units listed
   under [Not in the table](#not-in-the-table).
 - **AstroPy's irreducible units**, from which every other unit is made: `m`, `kg`, `s`, `A`,
   `K`, `mol`, `cd`, `rad`, `bit`, `ct`, `ph`, `electron`, `pix`, `vox`, `chan`, `bin`, `beam`,
@@ -60,12 +60,36 @@ holds plain numbers and one multiply for each conversion ([Units of
 measure](units.md)). Importing the table adds no time a build can measure: `baryon check` of a
 program that uses it takes 0.22 s, the same as one that does not.
 
+## Magnitudes
+
+AstroPy's logarithmic units are in the table as AstroPy's plain units are (roadmap 4.2.3.2,
+card 179): `dex`, an irreducible unit, `dB = 0.1 dex`, and `mag = -0.4 dex` with its prefixed
+forms such as `mmag`. A magnitude is a quantity like any other: magnitudes add, subtract and
+compare, and divide by an area of sky, with AstroPy's results.
+
+```python
+from astrobaryon import units as u
+
+
+def main():
+    peak = 22.4 * u.mag
+    modulus = 42.326635333167445 * u.mag
+    print(peak - modulus)                          # -19.926635333167447 mag
+    print((1.0 * u.mag).to(u.dex))                 # -0.4 dex
+    print(2.0 * u.mag / u.arcsec ** 2)             # 2.0 mag / arcsec2
+    print((0.65 * u.mag).to(u.mmag))               # 650.0 mmag
+```
+
+A magnitude's scale is negative, -0.4 dex, since a brighter source has a smaller magnitude;
+a fractional power of a magnitude, which has no real value, is a compile error, where AstroPy
+gives a complex scale. AstroPy's magnitudes of a physical unit, `u.Magnitude(flux)`, `ABmag`,
+`STmag` and `mag(ct / s)`, in which subtracting magnitudes divides fluxes, are not built: they
+wait for a decision record of their own.
+
 ## Not in the table
 
-These are left out because a compile-time unit cannot hold them yet:
-
-- the logarithmic units `mag` and its prefixed forms, `dex` as AstroPy's function unit, and
-  `dB`: they are not scales of other units (roadmap 4.2.3.2).
+Every unit `astropy.units` names is in the table except AstroPy's function units of a
+physical unit, `ABmag`, `STmag`, `M_bol` and `m_bol` ([Magnitudes](#magnitudes)).
 
 ## For AstroPy users
 
@@ -80,6 +104,7 @@ These are left out because a compile-time unit cannot hold them yet:
 | `q.si`, `q.cgs`, `q.decompose()` | Not yet (roadmap 3.35.1) |
 | `u.spectral()`, `u.parallax()` and other equivalencies | Not yet |
 | `u.percent`, `u.one`, `u.dimensionless_unscaled` | The same |
-| `u.mag`, `u.dex` | Not yet ([Not in the table](#not-in-the-table)) |
+| `u.mag`, `u.mmag`, `u.dex`, `u.dB` | The same, as plain units ([Magnitudes](#magnitudes)) |
+| `u.Magnitude(flux)`, `u.ABmag`, `u.STmag` | Not yet ([Magnitudes](#magnitudes)) |
 | `u.imperial.inch`, `u.cds.mmHg` | Not yet: AstroPy keeps these out of `astropy.units` too, in modules of their own |
 | `astropy.constants` | `astrobaryon.constants` ([AstroPy's constants](astrobaryon-constants.md)) |

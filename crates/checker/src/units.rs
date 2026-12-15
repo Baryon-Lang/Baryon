@@ -178,14 +178,14 @@ impl<'db> Lowerer<'db> {
     }
 
     /// `result`, or `None` after reporting that the unit at `node` leaves the range units
-    /// are kept in: a power past 127 or a scale that is not a positive, finite number.
+    /// are kept in: a power past 127 or a scale that is zero or not finite.
     fn unit_result(&mut self, node: NodeId, result: Option<Unit>) -> Option<Unit> {
         if result.is_none() {
             self.error(
                 node,
                 "this unit cannot be computed",
                 "out of range",
-                Some("a unit's scale is a positive number, and its powers stay below 128"),
+                Some("a unit's scale is a finite number other than zero, and its powers stay below 128"),
             );
         }
         result

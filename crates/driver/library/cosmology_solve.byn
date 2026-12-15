@@ -39,6 +39,7 @@ class CosmologyError(Exception):
 TIMES: Final = 0  # `z_at_value` kinds whose values are times, in Gyr
 DISTANCES: Final = 1  # kinds whose values are distances, in Mpc
 NUMBERS: Final = 2  # kinds whose values are plain numbers
+MAGNITUDES: Final = 3  # kinds whose values are magnitudes, `distmod`
 
 
 def _kind(name: str) -> int:
@@ -48,7 +49,9 @@ def _kind(name: str) -> int:
     if name in ["comoving_distance", "comoving_transverse_distance", "angular_diameter_distance",
                 "luminosity_distance", "lookback_distance"]:
         return DISTANCES
-    if name in ["distmod", "absorption_distance", "Om", "Ob", "Odm", "Ok", "Ode", "Ogamma",
+    if name == "distmod":
+        return MAGNITUDES
+    if name in ["absorption_distance", "Om", "Ob", "Odm", "Ok", "Ode", "Ogamma",
                 "Onu", "Otot", "efunc", "inv_efunc", "w", "de_density_scale",
                 "nu_relative_density", "scale_factor"]:
         return NUMBERS

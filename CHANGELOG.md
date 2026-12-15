@@ -20,6 +20,12 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   missing whole number, which AstroPy writes so that they do not read back and Baryon writes as
   the FITS standard stores them. A million rows of ten columns take 0.16 s, where AstroPy takes
   0.41 s ([Writing a table](docs/reference/fits-tables.md#writing-a-table), roadmap 4.2.5.2).
+- Added: AstroPy's logarithmic units in `astrobaryon.units` as plain units, as the chief
+  designer chose (card 179): `dex`, `dB` and `mag` with its prefixed forms, `mmag` among them.
+  A unit may now have a negative scale, so `u.mag` is `-0.4 dex` and converts as AstroPy's does.
+  `distmod` returns a `Quantity` in `u.mag`, and `z_at_value("distmod", ...)` takes one.
+  `u.Magnitude`, `ABmag` and `STmag` are not built yet
+  ([AstroPy's units](docs/reference/astrobaryon-units.md#magnitudes), roadmap 4.2.3.2).
 - Changed: reading `x`, `y` or `z` of a `SkyCoord` in `ITRS` without a distance stops the
   program with a message that names `unit_vector`, where it gave NaN parsecs, as the chief
   designer chose (card 178). A position with a distance still gives parsecs, and `unit_vector`
