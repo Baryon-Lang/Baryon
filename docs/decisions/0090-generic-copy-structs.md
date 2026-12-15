@@ -50,11 +50,13 @@ Everything else follows from rules already in place, and this record changes non
 The checker reads, from the class's syntax, which type parameters a field's annotation names,
 outside a `Callable[...]`, whose value copies whatever it takes. A struct declared `Copy` then
 copies when each of those parameters is given a copy type. Reading it from the syntax keeps
-structs that name each other free of cycles, as the outline already does. A field that names a
-generic struct counts that struct's parameters as named, so a parameter such a struct ignores
-still has to be a copy type: a struct can only move where the rule would let it copy, never the
-reverse. Lowering decides each instance from its field types, after the type arguments are put
-in. Run-time cost: none; a struct that copies is copied by its bits, as before.
+structs that name each other free of cycles, as the outline already does. Lowering decides each
+instance from its field types, after the type arguments are put in. Run-time cost: none; a
+struct that copies is copied by its bits, as before.
+
+**Current limit**: a type parameter passed to another generic struct in a field counts even if
+that struct ignores it, so such a struct can move where the rule would let it copy, never the
+reverse. This is a limit of how it is built, not part of the rule, and may be relaxed later.
 
 ## Alternatives considered
 
