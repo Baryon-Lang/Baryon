@@ -186,6 +186,7 @@ mod process;
 mod programs;
 mod quad;
 mod quad_weight;
+mod rect_bivariate_spline;
 mod reductions;
 mod root_scalar;
 mod shapes;

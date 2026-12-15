@@ -1,0 +1,196 @@
+//! End-to-end build and execution tests for `RectBivariateSpline` (roadmap 3.21.7):
+//! FITPACK `regrid` / `fpgrre` (`s = 0`) and `fpbisp` / `pardtc` / `dblint` give `SciPy`
+//! 1.18.1's bits for values, derivatives, overloaded `ev`, `bbox`, clamping, and double
+//! integrals, and panic with `SciPy`'s messages on invalid inputs.
+//!
+//! Also includes the worked usage example matching `docs/reference/fitpack-splines.md`.
+
+use super::examples::prints;
+use super::{baryon_build, package, panic_report, stderr};
+use std::process::Command;
+
+/// Baryon program exercising `RectBivariateSpline` across degrees, `bbox`, `__call__`,
+/// overloaded `ev` (scalar, 1-D, 2-D, broadcasting, empty), clamping, accessors, and `integral`.
+const PROGRAM: &str = r"from math import cos, sin
+from interpolate import RectBivariateSpline
+
+
+def main():
+    x = Array([0.0, 0.5, 1.3, 2.1, 3.0, 4.0])
+    y = Array([0.0, 0.8, 1.9, 3.1, 4.2, 5.0])
+    z: Array[f64, 2] = Array.zeros((6, 6))
+    for i in range(6):
+        for j in range(6):
+            z[i, j] = sin(x[i]) * cos(0.5 * y[j]) + 0.2 * x[i] * y[j]
+
+    rbs = RectBivariateSpline(x, y, z)
+    tx, ty = rbs.get_knots()
+    c = rbs.get_coeffs()
+    print(rbs.degrees[0], rbs.degrees[1], len(tx), len(ty), len(c), rbs.get_residual())
+    print(
+        rbs(1.2, 2.3),
+        rbs(1.2, 2.3, dx=1, dy=1),
+        rbs(1.2, 2.3, dx=0, dy=2, grid=False),
+    )
+    print(rbs.ev(1.2, 2.3), rbs.ev(1.2, 2.3, dx=1, dy=0))
+
+    ev1 = rbs.ev(Array([0.5, 2.5]), Array([1.0, 3.5]))
+    print(ev1[0], ev1[1])
+    ev1b = rbs.ev(Array([1.2]), Array([0.5, 2.5, 4.5]))
+    print(ev1b[0], ev1b[1], ev1b[2])
+    ev2 = rbs.ev(Array([[0.4], [2.4]]), Array([[0.9, 3.6]]))
+    print(ev2.shape[0], ev2.shape[1], ev2[0, 0], ev2[0, 1], ev2[1, 0], ev2[1, 1])
+
+    empty1: Array[f64, 1] = Array.zeros(0)
+    empty_1d_len = len(rbs.ev(empty1, Array([1.0]), dx=9))
+    empty_2d_cols = rbs.ev(Array.zeros((0, 1)), Array.zeros((1, 3))).shape[1]
+    print(empty_1d_len, empty_2d_cols)
+
+    r11 = RectBivariateSpline(x, y, z, kx=1, ky=1)
+    print(r11(1.2, 2.3), r11(-2.0, 8.0))
+
+    r52 = RectBivariateSpline(x, y, z, bbox=[-1.0, 5.0, -1.0, 6.0], kx=5, ky=2)
+    print(r52(-0.5, -0.5), r52(-3.0, -3.0), r52(1.2, 2.3, dx=4, dy=1))
+
+    print(
+        rbs.integral(0.5, 3.0, 1.0, 4.0),
+        rbs.integral(3.0, 0.5, 1.0, 4.0),
+        rbs.integral(1.0, 1.0, 1.0, 4.0),
+    )
+";
+
+/// Expected output matching `SciPy` 1.18.1 for [`PROGRAM`].
+const EXPECTED: &str = "\
+3 3 10 10 36 0.0
+0.9325541251886286 0.03184363250644406 -0.09545518828746077
+0.9325541251886286 0.6103805672590121
+0.5205338674634479 1.6438737379113866
+1.023347433267367 0.8936905238331205 0.49443906523300035
+2 2 0.4233871588295963 0.19942823775972465 1.0384792016344335 1.5751289280184348
+0 3
+0.908448885194072 0.0
+-0.37373951806109407 -0.3264785886440943 -0.4257534999758095
+8.165533495912932 -8.165533495912932 0.0
+";
+
+/// `RectBivariateSpline` compiles, runs, and prints `SciPy`'s exact values across fits,
+/// overloads, clamping, derivatives, and integrals.
+#[test]
+fn rect_bivariate_spline_matches_scipy() {
+    prints("rect-bivariate-spline", PROGRAM, EXPECTED).unwrap();
+}
+
+/// Single program dispatching invalid-input panic checks by `argv[1]`.
+const PANICS_PROGRAM: &str = r#"from sys import argv
+from interpolate import RectBivariateSpline
+
+
+def main():
+    case = argv[1].copy()
+    x = Array([0.0, 1.0, 2.0, 3.0])
+    z = Array.zeros((4, 4))
+    rbs = RectBivariateSpline(x, x, z)
+    if case == "x_dup":
+        print(RectBivariateSpline(Array([0.0, 1.0, 1.0, 2.0]), x, z).fp)
+    elif case == "y_dec":
+        print(RectBivariateSpline(x, Array([0.0, 2.0, 1.0, 3.0]), z).fp)
+    elif case == "z_rows":
+        print(RectBivariateSpline(x, x, Array.zeros((5, 4))).fp)
+    elif case == "z_cols":
+        print(RectBivariateSpline(x, x, Array.zeros((4, 5))).fp)
+    elif case == "bbox_len":
+        print(RectBivariateSpline(x, x, z, bbox=[0.0, 3.0]).fp)
+    elif case == "s_neg":
+        print(RectBivariateSpline(x, x, z, s=-0.1).fp)
+    elif case == "s_pos":
+        print(RectBivariateSpline(x, x, z, s=0.5).fp)
+    elif case == "mx_kx":
+        print(RectBivariateSpline(Array([0.0, 1.0, 2.0]), x, Array.zeros((3, 4)), kx=3).fp)
+    elif case == "my_ky":
+        print(RectBivariateSpline(x, Array([0.0, 1.0, 2.0]), Array.zeros((4, 3)), ky=3).fp)
+    elif case == "kx_0":
+        print(RectBivariateSpline(x, x, z, kx=0).fp)
+    elif case == "bbox_in":
+        print(RectBivariateSpline(x, x, z, bbox=[0.5, 3.0, 0.0, 3.0]).fp)
+    elif case == "dx_call":
+        print(rbs(1.0, 1.0, dx=3, dy=0))
+    elif case == "dy_ev":
+        print(rbs.ev(1.0, 1.0, dx=0, dy=3))
+    elif case == "ev_bcast":
+        print(len(rbs.ev(Array([1.0, 2.0]), Array([0.0, 1.0, 2.0]))))
+    else:
+        assert False, f"unknown case {case}"
+"#;
+
+/// Invalid constructor arguments, invalid derivative orders, `s > 0`, and non-broadcastable
+/// evaluation shapes panic with status 101 and expected diagnostic messages.
+#[test]
+fn invalid_inputs_panic_with_expected_messages() {
+    let cases = [
+        ("x_dup", "x must be strictly increasing"),
+        ("y_dec", "y must be strictly increasing"),
+        (
+            "z_rows",
+            "x dimension of z must have same number of elements as x",
+        ),
+        (
+            "z_cols",
+            "y dimension of z must have same number of elements as y",
+        ),
+        ("bbox_len", "bbox shape should be (4,)"),
+        ("s_neg", "s should be s >= 0.0"),
+        ("s_pos", "smoothing s > 0 is not built yet"),
+        ("mx_kx", "mx must be > kx"),
+        ("my_ky", "my must be > ky"),
+        ("kx_0", "Error on entry, no approximation returned."),
+        ("bbox_in", "Error on entry, no approximation returned."),
+        ("dx_call", "Error code returned by parder: 10"),
+        ("dy_ev", "Error code returned by pardeu: 10"),
+        (
+            "ev_bcast",
+            "shape mismatch: objects cannot be broadcast to a single shape.",
+        ),
+    ];
+
+    let dir = package("rect-bivariate-panics", &[("main.byn", PANICS_PROGRAM)]).unwrap();
+    let (built, executable) = baryon_build(&dir).unwrap();
+    assert!(built.status.success(), "{}", stderr(&built));
+    for &(case, needle) in &cases {
+        let run = Command::new(&executable).arg(case).output().unwrap();
+        let report = panic_report(&run);
+        assert_eq!(run.status.code(), Some(101), "{case}: {report}");
+        assert!(
+            report.contains(needle),
+            "{case}: expected `{needle}` in `{report}`"
+        );
+    }
+}
+
+/// The worked example in `docs/reference/fitpack-splines.md` compiles, runs, and prints
+/// `SciPy`'s exact output.
+#[test]
+fn doc_worked_example_matches_scipy() {
+    let example = r#"from math import cos, sin
+from interpolate import RectBivariateSpline
+
+
+def main():
+    x = Array([0.0, 0.5, 1.3, 2.1, 3.0, 4.0])
+    y = Array([0.0, 0.8, 1.9, 3.1, 4.2, 5.0])
+    z: Array[f64, 2] = Array.zeros((6, 6))
+    for i in range(6):
+        for j in range(6):
+            z[i, j] = sin(x[i]) * cos(0.5 * y[j]) + 0.2 * x[i] * y[j]
+    rbs = RectBivariateSpline(x, y, z)
+    print(f"z(1.2, 2.3) = {rbs(1.2, 2.3):.6f}, dz/dy = {rbs(1.2, 2.3, dx=0, dy=1):.6f}")
+    slice_vals = rbs.ev(Array([1.2]), Array([0.5, 2.5, 4.5]))
+    print(slice_vals[0], slice_vals[1], slice_vals[2])
+    print(f"integral = {rbs.integral(0.5, 3.0, 1.0, 4.0):.6f}")
+"#;
+    let expected = "\
+z(1.2, 2.3) = 0.932554, dz/dy = -0.185538
+1.023347433267367 0.8936905238331205 0.49443906523300035
+integral = 8.165533
+";
+    prints("rect-bivariate-doc-example", example, expected).unwrap();
+}
