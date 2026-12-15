@@ -1,0 +1,344 @@
+"""Active/free variable partitioning (`freev`), reduced KKT matrix assembly (`formk`),
+reduced gradient (`cmprlb`) and subspace minimization (`subsm`) for
+`optimize.minimize(..., method="L-BFGS-B")` (roadmap 3.20.7), matching SciPy 1.18.1
+(`scipy/optimize/_lbfgsb`).
+
+`optimize_lbfgsb` uses these helpers; a program cannot import this file directly.
+"""
+
+from optimize_lbfgsb_blas import cholesky_upper, triangular_solve_upper_block_transpose
+from optimize_lbfgsb_blas import triangular_solve_upper_vector, vector_copy
+from optimize_lbfgsb_matrix import LbfgsbState, apply_compact_middle
+
+
+def partition_free_variables(state: InOut[LbfgsbState]):
+    """SciPy `_lbfgsb.freev`: partitions coordinates into free `[0:nfree)` (`iwhere <= 0`)
+    and active/fixed `[nfree:n)` (`iwhere > 0`) and records variables entering or leaving the
+    free set in `scratch_index` for incremental `formk` updates."""
+    n = state.n
+    nenter = 0
+    ileave = n
+    if state.niter > 0 and state.constrained:
+        old_nfree = state.nfree
+        for k in range(old_nfree):
+            var = state.index[k]
+            if state.iwhere[var] > 0:
+                ileave -= 1
+                state.scratch_index[ileave] = var
+        for k in range(old_nfree, n):
+            var = state.index[k]
+            if state.iwhere[var] <= 0:
+                state.scratch_index[nenter] = var
+                nenter += 1
+
+    nfree = 0
+    for var in range(n):
+        if state.iwhere[var] <= 0:
+            state.index[nfree] = var
+            nfree += 1
+    iact = nfree
+    for var in range(n):
+        if state.iwhere[var] > 0:
+            state.index[iact] = var
+            iact += 1
+
+    state.nfree = nfree
+    state.nenter = nenter
+    state.ileave = ileave
+    state.free_changed = nenter > 0 or ileave < n
+
+
+def _shift_wn1_window(state: InOut[LbfgsbState], m: int):
+    """Drops the oldest `(s, y)` row/column from `state.wn1` when the circular buffer wraps."""
+    limit = m - 1
+    for r in range(limit):
+        for c in range(r + 1):
+            state.wn1[r, c] = state.wn1[r + 1, c + 1]
+            state.wn1[m + r, m + c] = state.wn1[m + r + 1, m + c + 1]
+    for r in range(limit):
+        for c in range(limit):
+            state.wn1[m + r, c] = state.wn1[m + r + 1, c + 1]
+
+
+def _accumulate_wn1_variable(
+    state: InOut[LbfgsbState], var: int, old_col: int, entering_free: bool
+):
+    """Applies one variable's +/- outer products across `0 <= r, c < old_col` in `state.wn1`."""
+    m = state.m
+    head = state.head
+    free_sign = 1.0 if entering_free else -1.0
+    act_sign = -free_sign
+    for r in range(old_col):
+        ptr_r = (head + r) % m
+        wy_r = state.wy[var, ptr_r]
+        ws_r = state.ws[var, ptr_r]
+        for c in range(old_col):
+            ptr_c = (head + c) % m
+            wy_c = state.wy[var, ptr_c]
+            ws_c = state.ws[var, ptr_c]
+            if r >= c:
+                state.wn1[r, c] += free_sign * wy_r * wy_c
+                state.wn1[m + r, m + c] += act_sign * ws_r * ws_c
+            if r <= c:
+                state.wn1[m + r, c] += free_sign * ws_r * wy_c
+            else:
+                state.wn1[m + r, c] += act_sign * ws_c * wy_r
+
+
+def _fill_wn1_entry(state: InOut[LbfgsbState], r: int, c: int):
+    """Computes `state.wn1` block entry `(r, c)` from scratch across free and active sets."""
+    m = state.m
+    n = state.n
+    nfree = state.nfree
+    ptr_r = (state.head + r) % m
+    ptr_c = (state.head + c) % m
+
+    if r >= c:
+        yy_free = 0.0
+        for k in range(nfree):
+            var = state.index[k]
+            yy_free += state.wy[var, ptr_r] * state.wy[var, ptr_c]
+        state.wn1[r, c] = yy_free
+
+        ss_act = 0.0
+        for k in range(nfree, n):
+            var = state.index[k]
+            ss_act += state.ws[var, ptr_r] * state.ws[var, ptr_c]
+        state.wn1[m + r, m + c] = ss_act
+
+    if r <= c:
+        sy_free = 0.0
+        for k in range(nfree):
+            var = state.index[k]
+            sy_free += state.ws[var, ptr_r] * state.wy[var, ptr_c]
+        state.wn1[m + r, c] = sy_free
+    else:
+        sy_act = 0.0
+        for k in range(nfree, n):
+            var = state.index[k]
+            sy_act += state.ws[var, ptr_c] * state.wy[var, ptr_r]
+        state.wn1[m + r, c] = sy_act
+
+
+def assemble_k_matrix(state: InOut[LbfgsbState]) -> int:
+    """SciPy `_lbfgsb.formk`: updates `state.wn1` (`Y_Fᵀ Y_F`, `S_Fᵀ Y_F`, `S_Aᵀ Y_A`, `S_Aᵀ S_A`),
+    builds the upper triangle of the `2*col x 2*col` matrix `state.wn` and computes its block
+    Cholesky factorization (`dpotrf`, `dtrtrs`, `dpotrf`). Returns 0 on success."""
+    n = state.n
+    m = state.m
+    col = state.col
+    if col <= 0:
+        return 0
+
+    if state.updated:
+        if state.iupdat > m:
+            _shift_wn1_window(state, m)
+            old_col = m - 1
+        else:
+            old_col = col - 1
+        if old_col > 0:
+            for k in range(state.nenter):
+                entered_var = state.scratch_index[k]
+                _accumulate_wn1_variable(state, entered_var, old_col, True)
+            for k in range(state.ileave, n):
+                left_var = state.scratch_index[k]
+                _accumulate_wn1_variable(state, left_var, old_col, False)
+        last = col - 1
+        for k in range(col):
+            _fill_wn1_entry(state, last, k)
+            if k < last:
+                _fill_wn1_entry(state, k, last)
+    else:
+        for r in range(col):
+            for c in range(col):
+                _fill_wn1_entry(state, r, c)
+
+    for i in range(col):
+        for j in range(i, col):
+            state.wn[i, j] = state.wn1[j, i] / state.theta
+        state.wn[i, i] += state.sy[i, i]
+
+    info = cholesky_upper(state.wn, col, 0)
+    if info != 0:
+        return info
+
+    for iy in range(col):
+        for jy in range(col):
+            if iy < jy:
+                state.wn[iy, col + jy] = -state.wn1[m + jy, iy]
+            else:
+                state.wn[iy, col + jy] = state.wn1[m + jy, iy]
+
+    info = triangular_solve_upper_block_transpose(state.wn, col)
+    if info != 0:
+        return info
+
+    for i in range(col):
+        for j in range(i, col):
+            cross = 0.0
+            for k in range(col):
+                cross += state.wn[k, col + i] * state.wn[k, col + j]
+            state.wn[col + i, col + j] = state.theta * state.wn1[m + j, m + i] + cross
+
+    return cholesky_upper(state.wn, col, col)
+
+
+def reduced_gradient(state: InOut[LbfgsbState], x: Array[f64, 1], g: Array[f64, 1]) -> int:
+    """SciPy `_lbfgsb.cmprlb`: evaluates the reduced quadratic-model gradient `-g - B (z - x)`
+    on the free variables `state.index[:nfree]` into `state.r[:nfree]`."""
+    if not state.constrained and state.col > 0:
+        for index in range(state.n):
+            state.r[index] = -g[index]
+        return 0
+
+    nfree = state.nfree
+    col = state.col
+    m = state.m
+    for k in range(nfree):
+        idx = state.index[k]
+        state.r[k] = -state.theta * (state.z[idx] - x[idx]) - g[idx]
+
+    if col > 0:
+        info = apply_compact_middle(state.sy, state.wt, col, state.c, state.v)
+        if info != 0:
+            return info
+        for k in range(nfree):
+            idx = state.index[k]
+            accum = 0.0
+            for j in range(col):
+                ptr = (state.head + j) % m
+                accum += (
+                    state.wy[idx, ptr] * state.v[j]
+                    + state.theta * state.ws[idx, ptr] * state.v[col + j]
+                )
+            state.r[k] += accum
+    return 0
+
+
+def subspace_minimization(
+    state: InOut[LbfgsbState],
+    lower: Array[f64, 1],
+    upper: Array[f64, 1],
+    bound_kinds: Array[int, 1],
+    g: Array[f64, 1],
+) -> int:
+    """SciPy `_lbfgsb.subsm`: approximately minimizes the quadratic model over the free
+    subspace via the factored KKT matrix `state.wn`, projects back inside box constraints and
+    backtracks along the feasible segment if clamping causes an uphill step."""
+    nfree = state.nfree
+    col = state.col
+    m = state.m
+    if nfree <= 0:
+        state.iword = False
+        return 0
+
+    two_col = 2 * col
+    for j in range(col):
+        ptr = (state.head + j) % m
+        temp1 = 0.0
+        temp2 = 0.0
+        for k in range(nfree):
+            idx = state.index[k]
+            rk = state.r[k]
+            temp1 += state.wy[idx, ptr] * rk
+            temp2 += state.ws[idx, ptr] * rk
+        state.v[j] = temp1
+        state.v[col + j] = state.theta * temp2
+
+    info = triangular_solve_upper_vector(state.wn, two_col, state.v, 0, True)
+    if info != 0:
+        return info
+
+    for j in range(col):
+        state.v[j] = -state.v[j]
+
+    info = triangular_solve_upper_vector(state.wn, two_col, state.v, 0, False)
+    if info != 0:
+        return info
+
+    inv_theta = 1.0 / state.theta
+    for j in range(col):
+        ptr = (state.head + j) % m
+        vj = state.v[j]
+        for k in range(nfree):
+            idx = state.index[k]
+            state.r[k] += (state.wy[idx, ptr] * vj) / state.theta
+    for j in range(col):
+        ptr = (state.head + j) % m
+        vcj = state.v[col + j]
+        for k in range(nfree):
+            idx = state.index[k]
+            state.r[k] += state.ws[idx, ptr] * vcj
+    for k in range(nfree):
+        state.r[k] = inv_theta * state.r[k]
+
+    if not state.constrained and col > 0:
+        for k in range(nfree):
+            idx = state.index[k]
+            state.z[idx] += state.r[k]
+        state.iword = False
+        return 0
+
+    vector_copy(state.z, state.xp, state.n)
+    iword = False
+    for k in range(nfree):
+        idx = state.index[k]
+        candidate = state.z[idx] + state.r[k]
+        kind = bound_kinds[idx]
+        if kind != 0:
+            if kind <= 2 and candidate < lower[idx]:
+                candidate = lower[idx]
+                iword = True
+            if kind >= 2 and candidate > upper[idx]:
+                candidate = upper[idx]
+                iword = True
+        state.z[idx] = candidate
+
+    if iword:
+        dd_p = 0.0
+        for index in range(state.n):
+            dd_p += (state.z[index] - state.xp[index]) * g[index]
+        if dd_p > 0.0:
+            vector_copy(state.xp, state.z, state.n)
+            alpha = 1.0
+            ibd = -1
+            for k in range(nfree):
+                idx = state.index[k]
+                dk = state.r[k]
+                kind = bound_kinds[idx]
+                if kind != 0:
+                    if dk < 0.0 and kind <= 2:
+                        slack = lower[idx] - state.z[idx]
+                        step_lim = alpha
+                        if slack >= 0.0:
+                            step_lim = 0.0
+                        elif dk * alpha < slack:
+                            step_lim = slack / dk
+                        if step_lim < alpha:
+                            alpha = step_lim
+                            ibd = k
+                    elif dk > 0.0 and kind >= 2:
+                        slack = upper[idx] - state.z[idx]
+                        step_lim = alpha
+                        if slack <= 0.0:
+                            step_lim = 0.0
+                        elif dk * alpha > slack:
+                            step_lim = slack / dk
+                        if step_lim < alpha:
+                            alpha = step_lim
+                            ibd = k
+            if alpha < 1.0 and ibd >= 0:
+                idx_hit = state.index[ibd]
+                dk_hit = state.r[ibd]
+                if dk_hit > 0.0:
+                    state.z[idx_hit] = upper[idx_hit]
+                    state.r[ibd] = 0.0
+                elif dk_hit < 0.0:
+                    state.z[idx_hit] = lower[idx_hit]
+                    state.r[ibd] = 0.0
+            for k in range(nfree):
+                idx = state.index[k]
+                state.z[idx] += alpha * state.r[k]
+
+    state.iword = iword
+    return 0

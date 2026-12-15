@@ -1,0 +1,359 @@
+"""L-BFGS-B bound-constrained minimization driver and `LbfgsbResult` type (roadmap 3.20.7),
+matching SciPy 1.18.1 (`scipy/optimize/_lbfgsb_py.py`, `_differentiable_functions.py` and
+`_numdiff.py`).
+
+`optimize` and `optimize_minimize` re-export `LbfgsbResult`; the solver functions are internal.
+"""
+
+import math
+
+from optimize_lbfgsb_blas import vector_copy
+from optimize_lbfgsb_matrix import initialize_active, new_lbfgsb_state, projected_gradient_norm
+from optimize_lbfgsb_matrix import reset_history, validate_problem
+from optimize_lbfgsb_step import check_new_x, prepare_step, start_line_search
+from optimize_lbfgsb_step import status_and_message, step_line_search
+from optimize_minimize_bounds import arrays_equal, clip_vector, eval_packed, forward_diff_grad
+from optimize_minimize_bounds import prepare_bounds
+from optimize_minpack import EPSILON
+
+
+DEFAULT_FTOL: Final = 2.220446049250313e-09  # Default L-BFGS-B `ftol = 1e7 * EPSILON`
+DEFAULT_GTOL: Final = 1.0e-5  # Default L-BFGS-B projected-gradient tolerance
+
+
+class LbfgsbResult(Struct):
+    """Result returned by `optimize.minimize(..., method="L-BFGS-B")`.
+
+    # Examples
+
+    ```python
+    from optimize import minimize
+
+
+    def bowl(x: Array[f64, 1]) -> f64:
+        return (x[0] - 2.0) ** 2 + (x[1] + 1.0) ** 2
+
+
+    def main() -> Raises[None, ValueError]:
+        bounds = (Array([0.0, 0.0]), Array([5.0, 5.0]))
+        result = minimize(bowl, Array([1.0, 1.0]), method="L-BFGS-B", bounds=bounds)
+        assert result.success
+        assert abs(result.x[0] - 2.0) < 1e-6
+        assert abs(result.x[1] - 0.0) < 1e-6
+    ```
+    """
+
+    x: Array[f64, 1]  # solution parameter vector
+    jac: Array[f64, 1]  # objective gradient at `x` (`NaN` at FD-fixed coordinates)
+    message: str  # human-readable termination reason matching SciPy 1.18.1
+    fun: f64  # objective value at `x`
+    nit: int  # number of iterations performed
+    nfev: int  # total objective evaluations
+    njev: int  # total gradient evaluations
+    status: int  # termination code (`0` converged, `1` maxiter/maxfun, `2` error/abnormal)
+    success: bool  # whether optimization converged (`status == 0`)
+
+
+def _effective_tolerances(tol: f64 | None, ftol: f64, gtol: f64) -> tuple[f64, f64]:
+    """Resolves `tol` against `ftol` and `gtol` without mutating user-specified overrides."""
+    eff_ftol = ftol
+    eff_gtol = gtol
+    if tol is not None:
+        if ftol == DEFAULT_FTOL:
+            eff_ftol = tol
+        if gtol == DEFAULT_GTOL:
+            eff_gtol = tol
+    return (eff_ftol, eff_gtol)
+
+
+def lbfgsb_fd[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None,
+    args: tuple[*Ts],
+    tol: f64 | None,
+    maxcor: int,
+    ftol: f64,
+    gtol: f64,
+    eps: f64,
+    maxfun: int,
+    maxiter: int,
+    maxls: int,
+) -> Raises[LbfgsbResult, ValueError]:
+    """Executes SciPy-compatible L-BFGS-B using 2-point forward finite differences.
+
+    # Errors
+
+    Raises `ValueError` if `bounds` has invalid shapes/order or if `maxls <= 0`.
+    """
+    n_full = len(x0)
+    eff_ftol, eff_gtol = _effective_tolerances(tol, ftol, gtol)
+    prep_full = prepare_bounds(n_full, bounds)
+    if n_full > 0 and prep_full.fixed_count == n_full:
+        x_fixed = prep_full.fd_lower.copy()
+        fun_fixed = fun(x_fixed, *args)
+        return LbfgsbResult(
+            x_fixed,
+            Array.fill(n_full, math.nan),
+            "All independent variables were fixed by bounds.",
+            fun_fixed,
+            0,
+            1,
+            0,
+            0,
+            True,
+        )
+    if maxls <= 0:
+        raise ValueError("maxls must be positive.")
+
+    has_fixed = prep_full.fixed_count > 0
+    n_sub = n_full - prep_full.fixed_count
+    free_positions = Array.zeros(n_sub, int)
+    fixed_template = Array.zeros(n_full)
+    has_bounds = prep_full.has_bounds
+    if has_fixed:
+        sub_x0 = Array.zeros(n_sub)
+        sub_lb = Array.zeros(n_sub)
+        sub_ub = Array.zeros(n_sub)
+        sub_fd_lb = Array.zeros(n_sub)
+        sub_fd_ub = Array.zeros(n_sub)
+        sub_nbd = Array.zeros(n_sub, int)
+        cursor = 0
+        for index in range(n_full):
+            if prep_full.fd_lower[index] == prep_full.fd_upper[index]:
+                fixed_template[index] = prep_full.fd_lower[index]
+            else:
+                free_positions[cursor] = index
+                sub_x0[cursor] = x0[index]
+                sub_lb[cursor] = prep_full.lower[index]
+                sub_ub[cursor] = prep_full.upper[index]
+                sub_fd_lb[cursor] = prep_full.fd_lower[index]
+                sub_fd_ub[cursor] = prep_full.fd_upper[index]
+                sub_nbd[cursor] = prep_full.bound_kinds[index]
+                cursor += 1
+        x = clip_vector(sub_x0, sub_fd_lb, sub_fd_ub)
+        lower = sub_lb
+        upper = sub_ub
+        fd_lower = sub_fd_lb
+        fd_upper = sub_fd_ub
+        bound_kinds = sub_nbd
+    else:
+        x = clip_vector(x0, prep_full.fd_lower, prep_full.fd_upper)
+        lower = prep_full.lower.copy()
+        upper = prep_full.upper.copy()
+        fd_lower = prep_full.fd_lower.copy()
+        fd_upper = prep_full.fd_upper.copy()
+        bound_kinds = prep_full.bound_kinds.copy()
+
+    f_cached = eval_packed(fun, x, args, has_fixed, free_positions, fixed_template)
+    nfev = 1
+    g_cached, fd_calls = forward_diff_grad(
+        fun,
+        x,
+        f_cached,
+        args,
+        eps,
+        fd_lower,
+        fd_upper,
+        has_bounds,
+        has_fixed,
+        free_positions,
+        fixed_template,
+    )
+    nfev += fd_calls
+    njev = 1
+    x_cached = x.copy()
+
+    if n_sub <= 0:
+        return LbfgsbResult(x, Array.zeros(0), "ERROR: N <= 0", 0.0, 0, nfev, njev, 2, False)
+    if maxcor <= 0:
+        err_x = clip_vector(x0, prep_full.fd_lower, prep_full.fd_upper) if has_fixed else x
+        return LbfgsbResult(
+            err_x, Array.zeros(n_full), "ERROR: M <= 0", 0.0, 0, nfev, njev, 2, False
+        )
+
+    factr = eff_ftol / EPSILON
+    err_major, err_minor = validate_problem(n_sub, maxcor, factr, lower, upper, bound_kinds)
+    if err_major != 0:
+        status, message = status_and_message(err_major, err_minor)
+        err_x = clip_vector(x0, prep_full.fd_lower, prep_full.fd_upper) if has_fixed else x
+        return LbfgsbResult(
+            err_x, Array.zeros(n_full), message, 0.0, 0, nfev, njev, status, False
+        )
+
+    state = new_lbfgsb_state(n_sub, maxcor)
+    initialize_active(state, x, lower, upper, bound_kinds, factr)
+    f = f_cached
+    g = g_cached.copy()
+    state.nfgv = 1
+    state.sbgnrm = projected_gradient_norm(n_sub, lower, upper, bound_kinds, x, g)
+    outcome = (4, 401) if state.sbgnrm <= eff_gtol else (0, 0)
+
+    while outcome[0] == 0:
+        prepare_step(state, x, g, lower, upper, bound_kinds)
+        ls_outcome = start_line_search(state, x, f, g, lower, upper, bound_kinds)
+        while ls_outcome[0] == 3:
+            if not arrays_equal(x, x_cached):
+                f_cached = eval_packed(fun, x, args, has_fixed, free_positions, fixed_template)
+                nfev += 1
+                g_cached, fd_calls = forward_diff_grad(
+                    fun,
+                    x,
+                    f_cached,
+                    args,
+                    eps,
+                    fd_lower,
+                    fd_upper,
+                    prep_full.has_bounds,
+                    has_fixed,
+                    free_positions,
+                    fixed_template,
+                )
+                nfev += fd_calls
+                njev += 1
+                x_cached = x.copy()
+            f = f_cached
+            vector_copy(g_cached, g, n_sub)
+            ls_outcome = step_line_search(state, x, f, g, lower, upper, bound_kinds, maxls)
+        if ls_outcome[0] == 7 or ls_outcome[0] == 8:
+            if state.col > 0:
+                f = state.fold
+                reset_history(state)
+                continue
+            outcome = ls_outcome
+            break
+        outcome = check_new_x(
+            state, x, f, g, lower, upper, bound_kinds, eff_gtol, nfev, maxiter, maxfun
+        )
+        if outcome[0] == 1:
+            outcome = (0, 0)
+
+    status, message = status_and_message(outcome[0], outcome[1])
+    if has_fixed:
+        out_x = Array.zeros(n_full)
+        out_jac = Array.fill(n_full, math.nan)
+        for index in range(n_full):
+            if prep_full.fd_lower[index] == prep_full.fd_upper[index]:
+                out_x[index] = prep_full.fd_lower[index]
+        for cursor in range(n_sub):
+            pos = free_positions[cursor]
+            out_x[pos] = x[cursor]
+            out_jac[pos] = g[cursor]
+        return LbfgsbResult(
+            out_x, out_jac, message, f, state.niter, nfev, njev, status, status == 0
+        )
+    return LbfgsbResult(x, g, message, f, state.niter, nfev, njev, status, status == 0)
+
+
+def lbfgsb_jac[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None,
+    args: tuple[*Ts],
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    tol: f64 | None,
+    maxcor: int,
+    ftol: f64,
+    gtol: f64,
+    maxfun: int,
+    maxiter: int,
+    maxls: int,
+) -> Raises[LbfgsbResult, ValueError]:
+    """Executes SciPy-compatible L-BFGS-B using a user-supplied analytic Jacobian.
+
+    # Errors
+
+    Raises `ValueError` if `bounds` has invalid shapes/order or if `maxls <= 0`.
+    """
+    n = len(x0)
+    eff_ftol, eff_gtol = _effective_tolerances(tol, ftol, gtol)
+    prep = prepare_bounds(n, bounds)
+    if n > 0 and prep.fixed_count == n:
+        x_fixed = prep.fd_lower.copy()
+        fun_fixed = fun(x_fixed, *args)
+        return LbfgsbResult(
+            x_fixed,
+            Array.fill(n, math.nan),
+            "All independent variables were fixed by bounds.",
+            fun_fixed,
+            0,
+            1,
+            0,
+            0,
+            True,
+        )
+    if maxls <= 0:
+        raise ValueError("maxls must be positive.")
+
+    x = clip_vector(x0, prep.fd_lower, prep.fd_upper)
+    f_cached = fun(x, *args)
+    g_cached = jac(x, *args).copy()
+    assert len(g_cached) == n, "`jac` must return a 1-D array with the same length as `x0`."
+    nfev = 1
+    njev = 1
+    x_cached = x.copy()
+
+    if n <= 0:
+        return LbfgsbResult(x, Array.zeros(0), "ERROR: N <= 0", 0.0, 0, nfev, njev, 2, False)
+    if maxcor <= 0:
+        return LbfgsbResult(x, Array.zeros(n), "ERROR: M <= 0", 0.0, 0, nfev, njev, 2, False)
+
+    factr = eff_ftol / EPSILON
+    err_major, err_minor = validate_problem(
+        n, maxcor, factr, prep.lower, prep.upper, prep.bound_kinds
+    )
+    if err_major != 0:
+        status, message = status_and_message(err_major, err_minor)
+        return LbfgsbResult(x, Array.zeros(n), message, 0.0, 0, nfev, njev, status, False)
+
+    state = new_lbfgsb_state(n, maxcor)
+    initialize_active(state, x, prep.lower, prep.upper, prep.bound_kinds, factr)
+    f = f_cached
+    g = g_cached.copy()
+    state.nfgv = 1
+    state.sbgnrm = projected_gradient_norm(n, prep.lower, prep.upper, prep.bound_kinds, x, g)
+    outcome = (4, 401) if state.sbgnrm <= eff_gtol else (0, 0)
+
+    while outcome[0] == 0:
+        prepare_step(state, x, g, prep.lower, prep.upper, prep.bound_kinds)
+        ls_outcome = start_line_search(state, x, f, g, prep.lower, prep.upper, prep.bound_kinds)
+        while ls_outcome[0] == 3:
+            if not arrays_equal(x, x_cached):
+                f_cached = fun(x, *args)
+                g_cached = jac(x, *args).copy()
+                assert (
+                    len(g_cached) == n
+                ), "`jac` must return a 1-D array with the same length as `x0`."
+                nfev += 1
+                njev += 1
+                x_cached = x.copy()
+            f = f_cached
+            vector_copy(g_cached, g, n)
+            ls_outcome = step_line_search(
+                state, x, f, g, prep.lower, prep.upper, prep.bound_kinds, maxls
+            )
+        if ls_outcome[0] == 7 or ls_outcome[0] == 8:
+            if state.col > 0:
+                f = state.fold
+                reset_history(state)
+                continue
+            outcome = ls_outcome
+            break
+        outcome = check_new_x(
+            state,
+            x,
+            f,
+            g,
+            prep.lower,
+            prep.upper,
+            prep.bound_kinds,
+            eff_gtol,
+            nfev,
+            maxiter,
+            maxfun,
+        )
+        if outcome[0] == 1:
+            outcome = (0, 0)
+
+    status, message = status_and_message(outcome[0], outcome[1])
+    return LbfgsbResult(x, g, message, f, state.niter, nfev, njev, status, status == 0)

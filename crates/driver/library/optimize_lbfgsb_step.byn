@@ -1,0 +1,234 @@
+"""Single-iteration L-BFGS-B step preparation (`prepare_step`), More-Thuente safeguarded line
+search loop (`lnsrlb`), stopping tests (`check_new_x`) and status message lookup (roadmap
+3.20.7), matching SciPy 1.18.1 (`scipy/optimize/_lbfgsb`).
+
+`optimize_lbfgsb` uses these helpers; a program cannot import this file directly.
+"""
+
+from optimize_lbfgsb_blas import MAX_STEP_UNBOUNDED, search_line, vector_copy, vector_dot
+from optimize_lbfgsb_blas import vector_norm2
+from optimize_lbfgsb_cauchy import generalized_cauchy_point
+from optimize_lbfgsb_matrix import LbfgsbState, projected_gradient_norm, reset_history
+from optimize_lbfgsb_matrix import update_compact_bfgs
+from optimize_lbfgsb_subspace import assemble_k_matrix, partition_free_variables
+from optimize_lbfgsb_subspace import reduced_gradient, subspace_minimization
+from optimize_minimize_bounds import clamp_trial_point
+from optimize_minpack import larger, smaller
+
+
+def status_and_message(major: int, minor: int) -> tuple[int, str]:
+    """Maps internal `(task_major, task_minor)` codes to `(status, message)` per SciPy 1.18.1."""
+    if major == 4:
+        if minor == 401:
+            return (0, "CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL")
+        return (0, "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH")
+    if major == 5:
+        if minor == 502:
+            return (1, "STOP: TOTAL NO. OF F,G EVALUATIONS EXCEEDS LIMIT")
+        if minor == 504:
+            return (1, "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT")
+        if minor == 501:
+            return (2, "STOP: CPU EXCEEDING THE TIME LIMIT")
+        if minor == 503:
+            return (2, "STOP: PROJECTED GRADIENT IS SUFFICIENTLY SMALL")
+        return (2, "STOP: CALLBACK REQUESTED HALT")
+    if major == 6:
+        if minor == 601:
+            return (2, "WARNING: ROUNDING ERRORS PREVENT PROGRESS")
+        if minor == 602:
+            return (2, "WARNING: STP = STPMAX")
+        if minor == 603:
+            return (2, "WARNING: STP = STPMIN")
+        return (2, "WARNING: XTOL TEST SATISFIED")
+    if major == 7:
+        if minor == 701:
+            return (2, "ERROR: NO FEASIBLE SOLUTION")
+        if minor == 702:
+            return (2, "ERROR: FACTR < 0")
+        if minor == 703:
+            return (2, "ERROR: FTOL < 0")
+        if minor == 704:
+            return (2, "ERROR: GTOL < 0")
+        if minor == 705:
+            return (2, "ERROR: XTOL < 0")
+        if minor == 706:
+            return (2, "ERROR: STP < STPMIN")
+        if minor == 707:
+            return (2, "ERROR: STP > STPMAX")
+        if minor == 708:
+            return (2, "ERROR: STPMIN < 0")
+        if minor == 709:
+            return (2, "ERROR: STPMAX < STPMIN")
+        if minor == 710:
+            return (2, "ERROR: INITIAL G >= 0")
+        if minor == 711:
+            return (2, "ERROR: M <= 0")
+        if minor == 712:
+            return (2, "ERROR: N <= 0")
+        return (2, "ERROR: INVALID NBD")
+    return (2, "ABNORMAL: ")
+
+
+def prepare_step(
+    state: InOut[LbfgsbState],
+    x: Array[f64, 1],
+    g: Array[f64, 1],
+    lower: Array[f64, 1],
+    upper: Array[f64, 1],
+    bound_kinds: Array[int, 1],
+):
+    """Computes Cauchy point, reduced KKT subspace step and search direction `state.d`."""
+    while True:
+        if state.constrained:
+            generalized_cauchy_point(state, x, g, lower, upper, bound_kinds)
+            if state.info != 0:
+                reset_history(state)
+                continue
+            partition_free_variables(state)
+            if state.nfree > 0 and state.col > 0:
+                if state.updated or state.free_changed:
+                    if assemble_k_matrix(state) != 0:
+                        reset_history(state)
+                        continue
+                if reduced_gradient(state, x, g) != 0:
+                    reset_history(state)
+                    continue
+                if subspace_minimization(state, lower, upper, bound_kinds, g) != 0:
+                    reset_history(state)
+                    continue
+            for index in range(state.n):
+                state.d[index] = state.z[index] - x[index]
+            return
+        if state.col > 0:
+            vector_copy(x, state.z, state.n)
+            if state.updated or state.free_changed:
+                if assemble_k_matrix(state) != 0:
+                    reset_history(state)
+                    continue
+            if reduced_gradient(state, x, g) != 0:
+                reset_history(state)
+                continue
+            if subspace_minimization(state, lower, upper, bound_kinds, g) != 0:
+                reset_history(state)
+                continue
+            for index in range(state.n):
+                state.d[index] = state.z[index] - x[index]
+            return
+        for index in range(state.n):
+            state.d[index] = -g[index]
+        state.nseg = 1
+        return
+
+
+def start_line_search(
+    state: InOut[LbfgsbState],
+    x: InOut[Array[f64, 1]],
+    f: f64,
+    g: Array[f64, 1],
+    lower: Array[f64, 1],
+    upper: Array[f64, 1],
+    bound_kinds: Array[int, 1],
+) -> tuple[int, int]:
+    """SciPy `_lbfgsb.lnsrlb` start: computes maximum step, trial step and first `dcsrch`."""
+    n = state.n
+    dnorm = vector_norm2(state.d, n)
+    state.dnorm = dnorm
+    state.dtd = dnorm * dnorm
+    if not state.constrained:
+        stpmx = MAX_STEP_UNBOUNDED
+    elif state.niter == 0:
+        stpmx = 1.0
+    else:
+        stpmx = MAX_STEP_UNBOUNDED
+        for index in range(n):
+            dk = state.d[index]
+            kind = bound_kinds[index]
+            if kind != 0:
+                if dk < 0.0 and kind <= 2:
+                    slack = lower[index] - x[index]
+                    if slack >= 0.0:
+                        stpmx = 0.0
+                    elif dk * stpmx < slack:
+                        stpmx = slack / dk
+                elif dk > 0.0 and kind >= 2:
+                    slack = upper[index] - x[index]
+                    if slack <= 0.0:
+                        stpmx = 0.0
+                    elif dk * stpmx > slack:
+                        stpmx = slack / dk
+    state.stpmx = stpmx
+    state.stp = smaller(1.0 / dnorm, stpmx) if (state.niter == 0 and not state.boxed) else 1.0
+    vector_copy(x, state.t, n)
+    vector_copy(g, state.r, n)
+    state.fold = f
+    state.gd = vector_dot(g, state.d, n)
+    state.gdold = state.gd
+    state.iback = 0
+    if state.gd >= 0.0:
+        return (8, 0)
+    step_box = Array([state.stp])
+    outcome = search_line(state.line_search, f, state.gd, step_box, (0.0, stpmx), True)
+    state.stp = step_box[0]
+    if outcome[0] == 3:
+        clamp_trial_point(state.t, state.stp, state.d, lower, upper, bound_kinds, x)
+    return outcome
+
+
+def step_line_search(
+    state: InOut[LbfgsbState],
+    x: InOut[Array[f64, 1]],
+    f: f64,
+    g: InOut[Array[f64, 1]],
+    lower: Array[f64, 1],
+    upper: Array[f64, 1],
+    bound_kinds: Array[int, 1],
+    maxls: int,
+) -> tuple[int, int]:
+    """SciPy `_lbfgsb.lnsrlb` continuation step after evaluating a trial point."""
+    state.gd = vector_dot(g, state.d, state.n)
+    step_box = Array([state.stp])
+    outcome = search_line(state.line_search, f, state.gd, step_box, (0.0, state.stpmx), False)
+    state.stp = step_box[0]
+    if outcome[0] == 4 or outcome[0] == 6:
+        state.nfgv += 1
+        return outcome
+    if outcome[0] == 7:
+        vector_copy(state.t, x, state.n)
+        vector_copy(state.r, g, state.n)
+        return outcome
+    state.iback += 1
+    if state.iback >= maxls:
+        vector_copy(state.t, x, state.n)
+        vector_copy(state.r, g, state.n)
+        return (8, 0)
+    clamp_trial_point(state.t, state.stp, state.d, lower, upper, bound_kinds, x)
+    return (3, 301)
+
+
+def check_new_x(
+    state: InOut[LbfgsbState],
+    x: Array[f64, 1],
+    f: f64,
+    g: Array[f64, 1],
+    lower: Array[f64, 1],
+    upper: Array[f64, 1],
+    bound_kinds: Array[int, 1],
+    gtol: f64,
+    nfev: int,
+    maxiter: int,
+    maxfun: int,
+) -> tuple[int, int]:
+    """Applies SciPy `_minimize_lbfgsb` and `mainlb` stopping checks upon step acceptance."""
+    state.niter += 1
+    if state.niter >= maxiter:
+        return (5, 504)
+    if nfev > maxfun:
+        return (5, 502)
+    state.sbgnrm = projected_gradient_norm(state.n, lower, upper, bound_kinds, x, g)
+    if state.sbgnrm <= gtol:
+        return (4, 401)
+    ddum = larger(abs(state.fold), larger(abs(f), 1.0))
+    if state.fold - f <= state.tol * ddum:
+        return (4, 402)
+    update_compact_bfgs(state, g)
+    return (1, 0)

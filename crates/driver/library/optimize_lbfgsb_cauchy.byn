@@ -1,0 +1,238 @@
+"""Generalized Cauchy point calculation (`cauchy`) and breakpoint min-heap (`hpsolb`) for
+`optimize.minimize(..., method="L-BFGS-B")` (roadmap 3.20.7), matching SciPy 1.18.1
+(`scipy/optimize/_lbfgsb`).
+
+`optimize_lbfgsb` uses these helpers; a program cannot import this file directly.
+"""
+
+from optimize_lbfgsb_blas import vector_axpy, vector_copy, vector_dot
+from optimize_lbfgsb_matrix import LbfgsbState, apply_compact_middle
+from optimize_minpack import EPSILON, larger
+
+
+def heap_out_min(
+    count: int,
+    values: InOut[Array[f64, 1]],
+    order: InOut[Array[int, 1]],
+    build_heap: bool,
+):
+    """SciPy `_lbfgsb.hpsolb`: optionally constructs a min-heap over `values[:count]` and
+    extracts the minimum `(values[0], order[0])` into the tail slot `count - 1`."""
+    if build_heap:
+        for index in range(1, count):
+            candidate_value = values[index]
+            candidate_order = order[index]
+            cursor = index + 1
+            while cursor > 1:
+                parent = cursor // 2
+                if values[parent - 1] <= candidate_value:
+                    break
+                values[cursor - 1] = values[parent - 1]
+                order[cursor - 1] = order[parent - 1]
+                cursor = parent
+            values[cursor - 1] = candidate_value
+            order[cursor - 1] = candidate_order
+
+    if count <= 1:
+        return
+
+    out_value = values[0]
+    out_order = order[0]
+    last_value = values[count - 1]
+    last_order = order[count - 1]
+    heap_limit = count - 1
+    cursor = 1
+    while True:
+        left = 2 * cursor
+        if left > heap_limit:
+            break
+        child = left
+        if left < heap_limit and values[left] < values[left - 1]:
+            child = left + 1
+        if last_value <= values[child - 1]:
+            break
+        values[cursor - 1] = values[child - 1]
+        order[cursor - 1] = order[child - 1]
+        cursor = child
+    values[cursor - 1] = last_value
+    order[cursor - 1] = last_order
+    values[count - 1] = out_value
+    order[count - 1] = out_order
+
+
+def generalized_cauchy_point(
+    state: InOut[LbfgsbState],
+    x: Array[f64, 1],
+    g: Array[f64, 1],
+    lower: Array[f64, 1],
+    upper: Array[f64, 1],
+    bound_kinds: Array[int, 1],
+):
+    """SciPy `_lbfgsb.cauchy`: computes the generalized Cauchy point `state.z` along the
+    projected steepest-descent path `P(x - t * g)` and accumulates `state.c = Wᵀ (z - x)`."""
+    n = state.n
+    m = state.m
+    col = state.col
+    two_col = 2 * col
+    if state.sbgnrm <= 0.0:
+        vector_copy(x, state.z, n)
+        state.nseg = 1
+        state.info = 0
+        return
+
+    for j in range(two_col):
+        state.p[j] = 0.0
+
+    f1 = 0.0
+    nbreak = -1
+    ileft = n
+    bounded = True
+    bkmin = 0.0
+    ibkmin = 0
+
+    for index in range(n):
+        gi = g[index]
+        neg_gi = -gi
+        kind = bound_kinds[index]
+        tl = 0.0
+        tu = 0.0
+        status = state.iwhere[index]
+        active = False
+
+        if status != 3 and status != -1:
+            if kind != 0 and kind <= 2:
+                tl = x[index] - lower[index]
+            if kind >= 2:
+                tu = upper[index] - x[index]
+            state.iwhere[index] = 0
+            if kind != 0 and kind <= 2 and tl <= 0.0 and gi >= 0.0:
+                state.iwhere[index] = 1
+            elif kind >= 2 and tu <= 0.0 and gi <= 0.0:
+                state.iwhere[index] = 2
+            elif abs(gi) <= 0.0:
+                state.iwhere[index] = -3
+            else:
+                active = True
+        elif status == -1:
+            active = True
+
+        if not active:
+            state.d[index] = 0.0
+        else:
+            state.d[index] = neg_gi
+            f1 -= gi * gi
+            for j in range(col):
+                ptr = (state.head + j) % m
+                state.p[j] += state.wy[index, ptr] * neg_gi
+                state.p[col + j] += state.ws[index, ptr] * neg_gi
+            if kind != 0 and kind <= 2 and gi > 0.0:
+                nbreak += 1
+                tij = tl / gi
+                state.breakpoints[nbreak] = tij
+                state.order[nbreak] = index
+                if nbreak == 0 or tij < bkmin:
+                    bkmin = tij
+                    ibkmin = nbreak
+            elif kind >= 2 and gi < 0.0:
+                nbreak += 1
+                tij = tu / neg_gi
+                state.breakpoints[nbreak] = tij
+                state.order[nbreak] = index
+                if nbreak == 0 or tij < bkmin:
+                    bkmin = tij
+                    ibkmin = nbreak
+            else:
+                ileft -= 1
+                state.order[ileft] = index
+                bounded = False
+
+    if state.theta != 1.0:
+        for j in range(col):
+            state.p[col + j] *= state.theta
+
+    vector_copy(x, state.z, n)
+    if (nbreak == -1 and ileft == n) or f1 == 0.0:
+        state.nseg = 1
+        state.info = 0
+        return
+
+    for j in range(two_col):
+        state.c[j] = 0.0
+
+    f2 = -state.theta * f1
+    if col > 0:
+        info = apply_compact_middle(state.sy, state.wt, col, state.p, state.v)
+        if info != 0:
+            state.info = info
+            return
+        f2 -= vector_dot(state.v, state.p, two_col)
+
+    f2_org = f2
+    dtm = -f1 / f2
+    tj0 = 0.0
+    nint = nbreak
+    nseg = 1
+
+    while nint >= 0:
+        tj = bkmin if nseg == 1 else state.breakpoints[nint]
+        dt = tj - tj0
+        if dt > dtm:
+            break
+        ibp = state.order[ibkmin] if nseg == 1 else state.order[nint]
+        tj0 = tj
+        nseg += 1
+        dibp = state.d[ibp]
+        state.d[ibp] = 0.0
+        if dibp > 0.0:
+            state.iwhere[ibp] = 2
+            state.z[ibp] = upper[ibp]
+        else:
+            state.iwhere[ibp] = 1
+            state.z[ibp] = lower[ibp]
+        if col > 0:
+            vector_axpy(dt, state.p, state.c, two_col)
+        dibp2 = dibp * dibp
+        f1 += dt * f2 + dibp2 - state.theta * dibp2 * tj
+        f2 = f2 - state.theta * dibp2
+        if col > 0:
+            for j in range(col):
+                ptr = (state.head + j) % m
+                state.wbp[j] = state.wy[ibp, ptr]
+                state.wbp[col + j] = state.theta * state.ws[ibp, ptr]
+            info = apply_compact_middle(state.sy, state.wt, col, state.wbp, state.v)
+            if info != 0:
+                state.info = info
+                return
+            wmc = vector_dot(state.c, state.v, two_col)
+            wmp = vector_dot(state.p, state.v, two_col)
+            wmw = vector_dot(state.wbp, state.v, two_col)
+            vector_axpy(-dibp, state.wbp, state.p, two_col)
+            f1 += dibp * wmc
+            f2 += 2.0 * dibp * wmp - dibp2 * wmw
+        f2 = larger(EPSILON * f2_org, f2)
+        if nseg == 2:
+            if ibkmin != nbreak:
+                state.breakpoints[ibkmin] = state.breakpoints[nbreak]
+                state.order[ibkmin] = state.order[nbreak]
+            nint = nbreak - 1
+            if nint >= 0:
+                heap_out_min(nint + 1, state.breakpoints, state.order, True)
+                dtm = -f1 / f2
+        else:
+            nint -= 1
+            if nint >= 0:
+                heap_out_min(nint + 1, state.breakpoints, state.order, False)
+                dtm = -f1 / f2
+
+    if nint < 0:
+        if bounded:
+            dtm = 0.0
+        else:
+            dtm = -f1 / f2
+    dtm = larger(0.0, dtm)
+    tsum = tj0 + dtm
+    vector_axpy(tsum, state.d, state.z, n)
+    if col > 0:
+        vector_axpy(dtm, state.p, state.c, two_col)
+    state.nseg = nseg
+    state.info = 0

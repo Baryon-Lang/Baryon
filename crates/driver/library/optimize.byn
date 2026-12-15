@@ -20,6 +20,7 @@ A tolerance or limit no search can use panics with SciPy's message, where SciPy 
 """
 
 from math import inf, isnan
+from optimize_lbfgsb import LbfgsbResult as LbfgsbResult
 from optimize_lmdif import covariance, lmdif, message
 from optimize_least_squares import LeastSquaresResult as LeastSquaresResult
 from optimize_least_squares import least_squares as least_squares
