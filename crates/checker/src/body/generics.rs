@@ -180,7 +180,8 @@ impl<'db> Body<'db> {
         } else if parameter.mode == Mode::InOut {
             // An `InOut` argument has exactly its parameter's type here too, as `T` fixed by
             // another argument: the function writes a value of that type into the argument's
-            // place (roadmap 1.9.317).
+            // place (roadmap 1.9.317), which must be a part a call may change, as for any
+            // other `InOut` argument (roadmap 1.9.1092).
             let changed = self
                 .narrowed_local(argument)
                 .map_or(ty, |(_, narrowed)| narrowed);
@@ -188,7 +189,7 @@ impl<'db> Body<'db> {
                 ty: expected,
                 ..parameter.clone()
             };
-            self.changed_exactly(argument, &exact, changed);
+            self.in_out_argument(argument, &exact, changed);
         }
     }
 

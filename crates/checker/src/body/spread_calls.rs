@@ -75,12 +75,40 @@ impl<'db> Body<'db> {
         let Some(value) = self.tree.child(starred, Role::Value) else {
             return self.misplaced_star(starred, arguments);
         };
+        // The arguments before the star are checked first, as the call computes them, so a
+        // move among them is seen by an error the spread raises (roadmap 1.9.1085): `cb([xs],
+        // *(fail(),))` moves `xs` before `fail` runs. A spread of a variable or its field
+        // raises nothing, and is checked first so that `cb(t, *t)` is the one overlap error
+        // below. When the arguments outnumber the parameters, the call cannot fit and is
+        // checked after the spread, as an arity error.
+        let plain = self.is_plain_path(value);
+        let early = signature
+            .parameters
+            .get(..star)
+            .filter(|_| !plain)
+            .map(|fixed| {
+                let signature = Signature {
+                    type_parameters: Vec::new(),
+                    parameters: fixed.to_vec(),
+                    returns: signature.returns,
+                };
+                let ty = self.check_call(
+                    node,
+                    callee,
+                    &signature,
+                    None,
+                    Callee::Value,
+                    &before(arguments, star),
+                );
+                (ty, signature)
+            });
+        let typed_before = early.is_some();
         let tuple = self.expression(value, None);
         let spread: Vec<Type<'db>> = match tuple.kind(self.db) {
             TypeKind::Tuple(items) => items.clone(),
-            TypeKind::Unknown => return self.untyped_before(arguments, star),
+            TypeKind::Unknown => return self.untyped_unless(typed_before, arguments, star),
             _ => {
-                self.untyped_before(arguments, star);
+                self.untyped_unless(typed_before, arguments, star);
                 let message = format!(
                     "`*` unpacks a tuple, and `{}` is a `{}`",
                     self.tree.text(value, self.text),
@@ -98,7 +126,7 @@ impl<'db> Body<'db> {
         let fixed = parameters.get(..star).unwrap_or(parameters);
         let rest = parameters.get(star..).unwrap_or_default();
         if rest != spread.as_slice() {
-            self.untyped_before(arguments, star);
+            self.untyped_unless(typed_before, arguments, star);
             let message = format!(
                 "`{callee}` takes {} after the arguments before `*`, and `*{}` gives {}",
                 self.listed(rest),
@@ -109,7 +137,7 @@ impl<'db> Body<'db> {
         }
         let filled = signature.parameters.get(star..).unwrap_or_default();
         if let Some(moded) = filled.iter().find(|p| p.mode != Mode::Borrow) {
-            self.untyped_before(arguments, star);
+            self.untyped_unless(typed_before, arguments, star);
             let wrapper = if moded.mode == Mode::InOut {
                 "InOut"
             } else {
@@ -128,20 +156,23 @@ impl<'db> Body<'db> {
                 Some("pass that argument by position, before the `*`"),
             );
         }
-        let signature = Signature {
-            type_parameters: Vec::new(),
-            parameters: signature
-                .parameters
-                .get(..fixed.len())
-                .unwrap_or_default()
-                .to_vec(),
-            returns: signature.returns,
+        let before = before(arguments, star);
+        let (ty, signature) = match early {
+            Some(early) => early,
+            None => {
+                let signature = Signature {
+                    type_parameters: Vec::new(),
+                    parameters: signature
+                        .parameters
+                        .get(..fixed.len())
+                        .unwrap_or_default()
+                        .to_vec(),
+                    returns: signature.returns,
+                };
+                let ty = self.check_call(node, callee, &signature, None, Callee::Value, &before);
+                (ty, signature)
+            }
         };
-        let before = Arguments {
-            positional: arguments.positional[..star].to_vec(),
-            keywords: Vec::new(),
-        };
-        let ty = self.check_call(node, callee, &signature, None, Callee::Value, &before);
         // The tuple spread is read by the call too, so an argument before the star that the
         // call changes or moves cannot overlap it (roadmap 1.9.934): `cb(t, *t)` with `t`
         // passed `Owned` freed the tuple the spread elements still pointed into. Each pair
@@ -168,6 +199,28 @@ impl<'db> Body<'db> {
             call.arguments.push(Some(Key(starred)));
         }
         ty
+    }
+
+    /// Whether `node` is a variable or a field of one, `t` or `p.args`, which computing
+    /// cannot raise.
+    fn is_plain_path(&self, node: NodeId) -> bool {
+        match self.tree.kind(node) {
+            SyntaxKind::Name => true,
+            SyntaxKind::Attribute => self
+                .tree
+                .child(node, Role::Value)
+                .is_some_and(|value| self.is_plain_path(value)),
+            _ => false,
+        }
+    }
+
+    /// Types the positional arguments before the star with no expectation, unless `typed`
+    /// says the call's check typed them already, and gives the call an unknown type.
+    fn untyped_unless(&mut self, typed: bool, arguments: &Arguments, star: usize) -> Type<'db> {
+        if typed {
+            return self.lowerer.unknown();
+        }
+        self.untyped_before(arguments, star)
     }
 
     /// Types the positional arguments before the star with no expectation, and gives the call
@@ -211,5 +264,14 @@ impl<'db> Body<'db> {
             );
         }
         true
+    }
+}
+
+/// The positional arguments of `arguments` before the star at `star`, which a spread call
+/// checks against the parameters they fill.
+fn before(arguments: &Arguments, star: usize) -> Arguments {
+    Arguments {
+        positional: arguments.positional[..star].to_vec(),
+        keywords: Vec::new(),
     }
 }

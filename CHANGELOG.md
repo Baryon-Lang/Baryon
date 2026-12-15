@@ -28,6 +28,15 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   SciPy 1.18.1's bits, and `method="L-BFGS-B"` (both 2-point forward finite differences and
   analytic `jac=`) returning `LbfgsbResult` ([Optimization](docs/reference/optimize.md), roadmap
   3.20.7).
+- Fixed: in `cb([xs], *(fail(),))`, a handler of `fail`'s error could move `xs` again after
+  `[xs]` had freed it (roadmap 1.9.1085).
+- Changed: a column given twice to `df.assign` is a compile error; it crashed or leaked
+  (roadmap 1.9.1086).
+- Changed: a function raises at most 256 error types; more is a compile error, where the
+  257th was taken for the first (roadmap 1.9.1091).
+- Fixed: an element of an array of text or with missing values, or a complex number's part,
+  passed to a generic `InOut[T]` parameter is the compile error it is for any other `InOut`
+  parameter (roadmap 1.9.1092).
 - Fixed: a tuple target in a `prange` body, `a[i], b[i] = ...`, lost every write
   (roadmap 1.9.1038).
 - Fixed: `factorial`, `comb` and `perm` with `exact=True` panicked or gave negative counts past

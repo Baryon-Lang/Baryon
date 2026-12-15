@@ -1,5 +1,5 @@
 //! Errors, end to end: `Raises`, `raise`, `try` and `except`, through every stage up to the
-//! type checker.
+//! type checker, and the most error types a function may raise.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -414,3 +414,43 @@ const RAISED_AFTER_ASSIGNMENT: &str = r#"error: `e` is assigned a new value befo
 14 |             e = E("new")
    |             - `e` is assigned a new value here
    = note: write `raise e` to raise the new value, or give the new value another name"#;
+
+/// A function raises at most 256 error types (roadmap 1.9.1091, Neon's issue #1500): an
+/// error's tag is one byte, so the 257th type was taken for the first, and a handler for it
+/// read the other error's numbers as a `str`. 256 types still check clean.
+#[test]
+fn more_than_256_error_types_are_reported() {
+    let mut program = String::new();
+    for index in 0..257 {
+        program.push_str(&format!("class E{index}(Exception):\n    pass\n\n\n"));
+    }
+    let names = |count: usize| {
+        (0..count)
+            .map(|index| format!("E{index}"))
+            .collect::<Vec<_>>()
+            .join(" | ")
+    };
+    program.push_str(&format!(
+        "def many() -> Raises[None, {}]:\n    raise E256()\n\n\n",
+        names(257)
+    ));
+    program.push_str(&format!(
+        "def enough() -> Raises[None, {}]:\n    raise E255()\n",
+        names(256)
+    ));
+    let report = check_one(&program);
+    assert_eq!(report.matches("error:").count(), 1, "{report}");
+    assert!(
+        report.starts_with(
+            "error: a function raises at most 256 error types, and this one raises 257\n"
+        ),
+        "{report}"
+    );
+    assert!(
+        report.ends_with(
+            "too many error types\n     = note: join related errors into one error type with a \
+             field that tells them apart"
+        ),
+        "{report}"
+    );
+}
