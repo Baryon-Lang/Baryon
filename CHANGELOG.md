@@ -10,6 +10,10 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.0. They become the notes of 0.4.1.
 
+- Added: `optimize.minimize` now supports `bounds=(lb, ub)` on `method="Nelder-Mead"`, giving
+  SciPy 1.18.1's bits, and `method="L-BFGS-B"` (both 2-point forward finite differences and
+  analytic `jac=`) returning `LbfgsbResult` ([Optimization](docs/reference/optimize.md), roadmap
+  3.20.7).
 - Added: a guide page, [Astronomy with AstroBaryon](docs/guide/astronomy.md), plans a night's
   observation of M33, writes exposure times in UTC, TT, TDB and UT1, and turns a supernova's
   redshift into distances, sizes and ages, each program run in CI beside the AstroPy program
