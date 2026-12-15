@@ -1,12 +1,6 @@
-"""`optimize.least_squares` with `method="lm"` (roadmap 3.20.2): MINPACK's `lmder`, the
-Levenberg-Marquardt method, with the Jacobian found by SciPy's two-point finite differences,
-as SciPy 1.18 runs it (`scipy/optimize/_lsq/least_squares.py`), so a fit has SciPy's bits.
-
-SciPy's default method is `"trf"`, which is not built, so `method="lm"` must be written out
-(decision 0071, roadmap 3.20.2). `lmder` takes the same steps as `curve_fit`'s `lmdif`, in
-`optimize_trust`; only the Jacobian differs. SciPy's steps are `√ε × max(1, |x|)` with the
-sign of `x`, or `diff_step × |x|` when `diff_step` is given, and they are not counted in
-`nfev`, as SciPy does not count them.
+"""`optimize.least_squares` (roadmap 3.20.2 and 3.20.6): Trust Region Reflective (`"trf"`,
+SciPy's default, supporting box `bounds=`, analytic `jac=`, `x_scale=` and robust `loss=`),
+and MINPACK's Levenberg-Marquardt `"lm"`, matching SciPy 1.18 (`scipy/optimize/_lsq/`).
 
 `optimize` re-exports `least_squares` and `LeastSquaresResult`; a program cannot import this
 file.
@@ -15,6 +9,7 @@ file.
 import math
 
 from optimize_minpack import EPSILON
+from optimize_trf import TrfOutcome, trf_fd, trf_jac
 from optimize_trust import Trust, factored, judged, proposed, trust
 
 
@@ -24,19 +19,19 @@ ROOT_EPSILON: Final = 1.4901161193847656e-08
 
 class LeastSquaresResult(Struct):
     """What `least_squares` gives, with the fields of SciPy's `OptimizeResult` for it, read as
-    attributes (decision 0071 point 3). `njev` is always None, as SciPy's is for a Jacobian
-    found by differences. The fields are declared in the order that packs them tightest."""
+    attributes (decision 0071 point 3). `njev` is None for `"lm"` and an `int` for `"trf"`. The
+    fields are declared in the order that packs them tightest."""
 
     x: Array[f64, 1]  # the parameters found
     fun: Array[f64, 1]  # the residuals at `x`
-    jac: Array[f64, 2]  # the m × n Jacobian at `x`, by two-point differences
+    jac: Array[f64, 2]  # the m × n Jacobian at `x` (scaled when `loss != "linear"`)
     grad: Array[f64, 1]  # the gradient of the cost, `jacᵀ fun`
-    active_mask: Array[int, 1]  # all zeros, since `"lm"` takes no bounds
+    active_mask: Array[int, 1]  # `-1` lower, `+1` upper, `0` interior (`0` for `"lm"`)
     message: str  # SciPy's words for why the fit stopped
-    cost: f64  # half the sum of the squared residuals
-    optimality: f64  # the largest magnitude in `grad`
-    nfev: int  # the calls of `fun`, not counting the Jacobian's
-    njev: int | None  # None: the Jacobian is not given as a function
+    cost: f64  # half the sum of the squared residuals (or robust loss cost)
+    optimality: f64  # infinity norm of `grad` (Coleman-Li scaled when bounded)
+    nfev: int  # the calls of `fun`, not counting finite-difference Jacobian calls
+    njev: int | None  # Jacobian evaluations (`None` for `"lm"`, `int` for `"trf"`)
     status: int  # SciPy's reason for stopping: -1 for bad input, 0 for `max_nfev`, 1 to 4
     success: bool  # whether `status` is positive
 
@@ -187,3 +182,153 @@ def least_squares[*Ts](
         status,
         status > 0,
     )
+
+
+def _from_trf_outcome(outcome: Owned[TrfOutcome]) -> LeastSquaresResult:
+    """Packs a completed `TrfOutcome` into `LeastSquaresResult` with SciPy's message."""
+    return LeastSquaresResult(
+        outcome.x,
+        outcome.fun,
+        outcome.jac,
+        outcome.grad,
+        outcome.active_mask,
+        _message(outcome.status),
+        outcome.cost,
+        outcome.optimality,
+        outcome.nfev,
+        outcome.njev,
+        outcome.status,
+        outcome.status > 0,
+    )
+
+
+def least_squares[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    x0: Array[f64, 1],
+    *,
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    method: Literal["trf"] = "trf",
+    ftol: f64 | None = 1e-8,
+    xtol: f64 | None = 1e-8,
+    gtol: f64 | None = 1e-8,
+    x_scale: Array[f64, 1] | None = None,
+    loss: Literal["linear", "soft_l1", "huber", "cauchy", "arctan"] = "linear",
+    f_scale: f64 = 1.0,
+    diff_step: f64 | None = None,
+    tr_solver: Literal["exact"] = "exact",
+    max_nfev: int | None = None,
+    args: tuple[*Ts] = (),
+) -> Raises[LeastSquaresResult, ValueError]:
+    """The parameters `x` that minimize a possibly robust sum of squares of `fun(x, *args)`
+    subject to optional box `bounds=(lb, ub)` by Trust Region Reflective (`method="trf"`,
+    SciPy's default), estimating the Jacobian with bounds-aware 2-point finite differences.
+
+    `bounds` takes `(lb, ub)` with `-inf`/`inf` for unbounded coordinates and length-1
+    broadcast. `x_scale` takes a positive finite vector (length `len(x0)` or `1`) or `None`.
+    `loss` chooses `"linear"`, `"soft_l1"`, `"huber"`, `"cauchy"` or `"arctan"` scaled by
+    `f_scale`. Stopping tolerances `ftol`, `xtol` and `gtol` may be `None` individually, as
+    long as at least one is at least machine epsilon `ε`.
+
+    # Errors
+
+    Raises `ValueError` when the residuals at `x0` are not finite or when `linalg.svd` fails to
+    converge.
+
+    # Panics
+
+    Panics with SciPy's messages on invalid `bounds` (shape mismatch, `lb >= ub`, or
+    out-of-bounds / NaN `x0`), invalid `x_scale`, all tolerances below `ε`, `max_nfev <= 0`, or
+    non-positive / non-finite `f_scale`.
+
+    # Examples
+
+    ```python
+    from optimize import least_squares
+
+
+    def rosen(x: Array[f64, 1]) -> Array[f64, 1]:
+        return Array([10.0 * (x[1] - x[0] * x[0]), 1.0 - x[0]])
+
+
+    def main() -> Raises[None, ValueError]:
+        bounds = (Array([-2.0, 1.5]), Array([2.0, 3.0]))
+        fit = least_squares(rosen, Array([2.0, 2.0]), bounds=bounds)
+        assert fit.success
+        assert abs(fit.x[1] - 1.5) < 1e-6
+    ```
+    """
+    outcome = trf_fd(
+        fun,
+        x0,
+        bounds,
+        (ftol, xtol, gtol),
+        x_scale,
+        (loss.copy(), f_scale, diff_step, max_nfev),
+        args,
+    )
+    return _from_trf_outcome(outcome)
+
+
+def least_squares[*Ts](
+    fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
+    x0: Array[f64, 1],
+    *,
+    jac: Callable[[Array[f64, 1], *Ts], Array[f64, 2]],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]] | None = None,
+    method: Literal["trf"] = "trf",
+    ftol: f64 | None = 1e-8,
+    xtol: f64 | None = 1e-8,
+    gtol: f64 | None = 1e-8,
+    x_scale: Array[f64, 1] | None = None,
+    loss: Literal["linear", "soft_l1", "huber", "cauchy", "arctan"] = "linear",
+    f_scale: f64 = 1.0,
+    tr_solver: Literal["exact"] = "exact",
+    max_nfev: int | None = None,
+    args: tuple[*Ts] = (),
+) -> Raises[LeastSquaresResult, ValueError]:
+    """The parameters `x` that minimize a possibly robust sum of squares of `fun(x, *args)`
+    subject to optional box `bounds=(lb, ub)` by Trust Region Reflective (`method="trf"`),
+    using the analytic Jacobian `jac(x, *args) -> Array[f64, 2]`.
+
+    # Errors
+
+    Raises `ValueError` when the residuals at `x0` are not finite or when `linalg.svd` fails to
+    converge.
+
+    # Panics
+
+    Panics with SciPy's messages on invalid `bounds`, invalid `x_scale`, all tolerances below
+    `ε`, `max_nfev <= 0`, non-positive / non-finite `f_scale`, or when `jac` returns an array
+    whose shape is not `(len(f0), len(x0))`.
+
+    # Examples
+
+    ```python
+    from optimize import least_squares
+
+
+    def rosen(x: Array[f64, 1]) -> Array[f64, 1]:
+        return Array([10.0 * (x[1] - x[0] * x[0]), 1.0 - x[0]])
+
+
+    def rosen_jac(x: Array[f64, 1]) -> Array[f64, 2]:
+        return Array([[-20.0 * x[0], 10.0], [-1.0, 0.0]])
+
+
+    def main() -> Raises[None, ValueError]:
+        fit = least_squares(rosen, Array([-1.2, 1.0]), jac=rosen_jac)
+        assert fit.success
+        assert abs(fit.x[0] - 1.0) < 1e-8
+    ```
+    """
+    outcome = trf_jac(
+        fun,
+        x0,
+        jac,
+        bounds,
+        (ftol, xtol, gtol),
+        x_scale,
+        (loss.copy(), f_scale, max_nfev),
+        args,
+    )
+    return _from_trf_outcome(outcome)

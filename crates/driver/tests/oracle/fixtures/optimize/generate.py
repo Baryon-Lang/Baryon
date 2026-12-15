@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Deterministic oracle fixture generator for Baryon `optimize` (roadmap 3.100.10).
 
-Generates five JSON manifests under `crates/driver/tests/oracle/fixtures/optimize/`:
+Generates six JSON manifests under `crates/driver/tests/oracle/fixtures/optimize/`:
 - `brackets.json`: `brentq`, `brenth`, `ridder`, `bisect`
 - `newton_scalar.json`: `newton`, `root_scalar`
 - `minimize_scalar.json`: `minimize_scalar` (`brent`, `golden`, `bounded`)
 - `nelder_mead.json`: `minimize` (`Nelder-Mead`, `nelder-mead`)
 - `least_squares_cf.json`: `least_squares` (`method="lm"`) and `curve_fit` (`method="lm"`)
+- `trf.json`: `least_squares` (`method="trf"`, bounds, analytic `jac`, robust losses, `x_scale`)
 
 Pinned environment (verified by `crates/driver/tests/oracle/fixtures/optimize/README.md`):
 - Python 3.12.x
@@ -946,14 +947,277 @@ def generate_least_squares_cf() -> dict[str, Any]:
     }
 
 
+def generate_trf() -> dict[str, Any]:
+    """Generate `trf.json` for `least_squares(..., method='trf')`."""
+    def rosen(x: np.ndarray) -> np.ndarray:
+        return np.array([10.0 * (x[1] - x[0] * x[0]), 1.0 - x[0]])
+
+    def rosen_jac(x: np.ndarray) -> np.ndarray:
+        return np.array([[-20.0 * x[0], 10.0], [-1.0, 0.0]])
+
+    def freud_roth(x: np.ndarray) -> np.ndarray:
+        f0 = -13.0 + x[0] + ((5.0 - x[1]) * x[1] - 2.0) * x[1]
+        f1 = -29.0 + x[0] + ((x[1] + 1.0) * x[1] - 14.0) * x[1]
+        return np.array([f0, f1])
+
+    def brown_bad(x: np.ndarray) -> np.ndarray:
+        return np.array([x[0] - 1e6, x[1] - 2e-6, x[0] * x[1] - 2.0])
+
+    def beale_res(x: np.ndarray) -> np.ndarray:
+        return np.array([
+            1.5 - x[0] * (1.0 - x[1]),
+            2.25 - x[0] * (1.0 - x[1] * x[1]),
+            2.625 - x[0] * (1.0 - x[1] * x[1] * x[1]),
+        ])
+
+    def powell_res(x: np.ndarray) -> np.ndarray:
+        return np.array([
+            x[0] + 10.0 * x[1],
+            math.sqrt(5.0) * (x[2] - x[3]),
+            (x[1] - 2.0 * x[2]) ** 2,
+            math.sqrt(10.0) * ((x[0] - x[3]) ** 2),
+        ])
+
+    def wood_res(x: np.ndarray) -> np.ndarray:
+        return np.array([
+            10.0 * (x[1] - x[0] * x[0]),
+            1.0 - x[0],
+            math.sqrt(90.0) * (x[3] - x[2] * x[2]),
+            1.0 - x[2],
+            math.sqrt(10.0) * (x[1] + x[3] - 2.0),
+            (x[1] - x[3]) / math.sqrt(10.0),
+        ])
+
+    kow_y = np.array([
+        0.1957, 0.1947, 0.1735, 0.1600, 0.0844, 0.0627,
+        0.0456, 0.0342, 0.0323, 0.0235, 0.0246,
+    ])
+    kow_u = np.array([4.0, 2.0, 1.0, 0.5, 0.25, 0.167, 0.125, 0.1, 0.0833, 0.0714, 0.0625])
+
+    def kowalik(x: np.ndarray) -> np.ndarray:
+        return kow_y - x[0] * (kow_u * kow_u + kow_u * x[1]) / (kow_u * kow_u + kow_u * x[2] + x[3])
+
+    bard_y = np.array([
+        0.14, 0.18, 0.22, 0.25, 0.29, 0.32, 0.35, 0.39,
+        0.37, 0.58, 0.73, 0.96, 1.34, 2.10, 4.39,
+    ])
+
+    def bard(x: np.ndarray) -> np.ndarray:
+        i = np.arange(1, 16, dtype=float)
+        u = i
+        v = 16.0 - i
+        w = np.minimum(u, v)
+        return bard_y - (x[0] + u / (v * x[1] + w * x[2]))
+
+    def scaled_tiny(x: np.ndarray) -> np.ndarray:
+        return np.array([1e-120 * (x[0] - 2.0), 1e-120 * (x[1] + 3.0), 1e-120 * (x[0] + x[1])])
+
+    def scaled_giant(x: np.ndarray) -> np.ndarray:
+        return np.array([1e120 * (x[0] - 2.0), 1e120 * (x[1] + 3.0), 1e120 * (x[0] + x[1])])
+
+    def scaled_med(x: np.ndarray) -> np.ndarray:
+        return np.array([1e40 * (x[0] - 2.0), 1e40 * (x[1] + 3.0), 1e40 * (x[0] + x[1])])
+
+    def underdet_circle(x: np.ndarray) -> np.ndarray:
+        return np.array([x[0] * x[0] + x[1] * x[1] - 1.0])
+
+    def rank_def(x: np.ndarray) -> np.ndarray:
+        return np.array([x[0] + x[1] - 2.0, 2.0 * (x[0] + x[1]) - 4.0, x[2] * 0.0 + 1.0])
+
+    def empty_x_res(x: np.ndarray) -> np.ndarray:
+        return np.array([1.0])
+
+    def empty_res(x: np.ndarray) -> np.ndarray:
+        return np.array([], dtype=float)
+
+    def lin2(x: np.ndarray) -> np.ndarray:
+        return np.array([x[0] * x[0] + x[1] - 1.0, x[0] + x[1] * x[1] - 2.0, x[0] - x[1]])
+
+    def exact0(x: np.ndarray) -> np.ndarray:
+        return np.array([x[0] - 1.0, x[1] - 2.0])
+
+    def diff_box(x: np.ndarray) -> np.ndarray:
+        return np.array([x[0] * x[0] - 0.01, (x[1] - 0.5) * (x[1] - 0.5) + x[0]])
+
+    def scaled_pair(x: np.ndarray) -> np.ndarray:
+        return np.array([1e3 * (x[0] - 0.5), 1e-3 * (x[1] + 2.0)])
+
+    def scaled_pair_jac(x: np.ndarray) -> np.ndarray:
+        return np.array([[1e3, 0.0], [0.0, 1e-3]])
+
+    t_out = np.linspace(0.0, 10.0, 15)
+    y_out = np.array([
+        2.5, 2.2, 1.8, 1.5, 5.0, 1.1, 0.9, 0.8, 0.7, 3.5, 0.6, 0.55, 0.52, 0.51, 0.5,
+    ])
+
+    def exp_out_res(x: np.ndarray, tv: np.ndarray, yv: np.ndarray) -> np.ndarray:
+        return x[0] + x[1] * np.exp(x[2] * tv) - yv
+
+    def exp_out_jac(x: np.ndarray, tv: np.ndarray, yv: np.ndarray) -> np.ndarray:
+        e = np.exp(x[2] * tv)
+        return np.column_stack([np.ones_like(tv), e, x[1] * tv * e])
+
+    xs_g, ys_g = np.meshgrid(np.arange(7, dtype=float), np.arange(7, dtype=float))
+    xs_f = xs_g.ravel()
+    ys_f = ys_g.ravel()
+    k_idx = np.arange(len(xs_f), dtype=float)
+    img_g = (
+        10.0 * np.exp(-0.5 * (((xs_f - 3.2) / 1.2) ** 2 + ((ys_f - 2.8) / 1.0) ** 2))
+        + 0.05 * (((k_idx * 7.0) % 11.0) / 5.0 - 1.0)
+    )
+
+    def gauss2d_res(p: np.ndarray, xg: np.ndarray, yg: np.ndarray, data: np.ndarray) -> np.ndarray:
+        dx = (xg - p[1]) / p[3]
+        dy = (yg - p[2]) / p[4]
+        return p[0] * np.exp(-0.5 * (dx * dx + dy * dy)) - data
+
+    def gauss2d_jac(
+        p: np.ndarray, xg: np.ndarray, yg: np.ndarray, data: np.ndarray
+    ) -> np.ndarray:
+        ux = (xg - p[1]) / p[3]
+        uy = (yg - p[2]) / p[4]
+        e = np.exp(-0.5 * (ux * ux + uy * uy))
+        m = p[0] * e
+        return np.column_stack(
+            [e, m * ux / p[3], m * uy / p[4], m * ux * ux / p[3], m * uy * uy / p[4]]
+        )
+
+    b_act = ([-math.inf, 1.5], [math.inf, math.inf])
+    b_tight = ([0.49999999999, 0.49999999999], [0.50000000001, 0.50000000001])
+    b_kow = ([0.0, 0.0, 0.0, 0.0], [0.5, 0.5, 0.5, 0.5])
+    b_psf = ([0.0, 0.0, 0.0, 0.1, 0.1], [100.0, 6.0, 6.0, 5.0, 5.0])
+    specs: list[tuple[str, Any, list[float], dict[str, Any]]] = [
+        ("rosen_unbounded_fd", rosen, [-1.2, 1.0], {}),
+        ("rosen_unbounded_jac", rosen, [-1.2, 1.0], {"jac": rosen_jac}),
+        ("rosen_default_method", rosen, [-1.2, 1.0], {}),
+        ("rosen_bounded_active_jac", rosen, [2.0, 2.0], {"jac": rosen_jac, "bounds": b_act}),
+        ("rosen_bounded_active_fd", rosen, [2.0, 2.0], {"bounds": b_act}),
+        ("rosen_x0_on_bound", rosen, [0.0, 0.0], {"bounds": ([0.0, 0.0], [0.5, 0.5])}),
+        ("rosen_bcast_bounds_fd", rosen, [0.2, 0.6], {"bounds": (0.0, 0.75)}),
+        ("rosen_tight_bounds_fd", rosen, [0.5, 0.5], {"bounds": b_tight}),
+        ("mgh_freud_roth", freud_roth, [0.5, -2.0], {}),
+        ("mgh_brown_bad_fd", brown_bad, [1.0, 1.0], {}),
+        ("mgh_beale", beale_res, [1.0, 1.0], {}),
+        ("mgh_powell", powell_res, [3.0, -1.0, 0.0, 1.0], {}),
+        ("mgh_wood", wood_res, [-3.0, -1.0, -3.0, -1.0], {}),
+        ("mgh_kowalik", kowalik, [0.25, 0.39, 0.415, 0.39], {}),
+        ("mgh_kowalik_bounded", kowalik, [0.25, 0.39, 0.415, 0.39], {"bounds": b_kow}),
+        ("mgh_bard", bard, [1.0, 1.0, 1.0], {}),
+        ("scale_tiny", scaled_tiny, [0.0, 0.0], {}),
+        ("scale_giant", scaled_giant, [0.0, 0.0], {}),
+        ("scale_med_giant", scaled_med, [0.0, 0.0], {}),
+        (
+            "underdetermined_m1_n2",
+            underdet_circle,
+            [0.5, 0.5],
+            {"bounds": ([0.0, 0.0], [1.0, 1.0])},
+        ),
+        ("rank_deficient", rank_def, [0.0, 0.0, 1.0], {"tr_solver": "exact"}),
+        ("empty_x0", empty_x_res, [], {}),
+        ("empty_res", empty_res, [1.0, 2.0], {}),
+        (
+            "loss_soft_l1_bounded",
+            exp_out_res,
+            [1.0, 1.0, 0.0],
+            {
+                "loss": "soft_l1",
+                "f_scale": 0.1,
+                "bounds": ([0.0, 0.0, -0.25], [2.0, 5.0, 0.0]),
+                "args": (t_out, y_out),
+            },
+        ),
+        ("xscale_vec", rosen, [-1.2, 1.0], {"x_scale": [10.0, 0.1]}),
+        ("xscale_bcast", rosen, [-1.2, 1.0], {"x_scale": 5.0}),
+        (
+            "xscale_bounded_jac",
+            scaled_pair,
+            [0.0, 0.0],
+            {
+                "jac": scaled_pair_jac,
+                "x_scale": [1e-3, 1e3],
+                "bounds": ([-1.0, -1.0], [0.4, 1.0]),
+            },
+        ),
+        ("status_0_max_nfev", kowalik, [0.25, 0.39, 0.415, 0.39], {"max_nfev": 3}),
+        ("status_1_exact", exact0, [1.0, 2.0], {}),
+        ("status_1_gtol", lin2, [0.5, 0.5], {"ftol": 1e-15, "xtol": 1e-15, "gtol": 1e-4}),
+        ("status_2_ftol", lin2, [0.5, 0.5], {"ftol": 1e-4, "xtol": 1e-15, "gtol": 1e-15}),
+        ("status_3_xtol", lin2, [0.5, 0.5], {"ftol": 1e-15, "xtol": 1e-4, "gtol": 1e-15}),
+        ("status_4_ftol_xtol", lin2, [0.5, 0.5], {"ftol": 1e-4, "xtol": 1e-2, "gtol": 1e-15}),
+        ("tol_none_ftol", lin2, [0.5, 0.5], {"ftol": None, "xtol": 1e-8, "gtol": 1e-8}),
+        ("tol_none_xtol_gtol", lin2, [0.5, 0.5], {"ftol": 1e-8, "xtol": None, "gtol": None}),
+        (
+            "diff_step_bounded",
+            diff_box,
+            [0.0, 0.5],
+            {"bounds": ([0.0, 0.0], [1.0, 1.0]), "diff_step": 1e-5},
+        ),
+        (
+            "photutils_gauss2d_fd",
+            gauss2d_res,
+            [8.0, 3.0, 3.0, 1.5, 1.5],
+            {"args": (xs_f, ys_f, img_g), "bounds": b_psf},
+        ),
+        (
+            "photutils_gauss2d_jac",
+            gauss2d_res,
+            [8.0, 3.0, 3.0, 1.5, 1.5],
+            {"jac": gauss2d_jac, "args": (xs_f, ys_f, img_g), "bounds": b_psf},
+        ),
+    ]
+    for lname in ("linear", "soft_l1", "huber", "cauchy", "arctan"):
+        kw_fd = {"loss": lname, "f_scale": 0.1, "args": (t_out, y_out)}
+        kw_jac = {"jac": exp_out_jac, **kw_fd}
+        specs.append((f"loss_{lname}_fd", exp_out_res, [1.0, 1.0, 0.0], kw_fd))
+        specs.append((f"loss_{lname}_jac", exp_out_res, [1.0, 1.0, 0.0], kw_jac))
+
+    cases: dict[str, Any] = {}
+    statuses_seen = set()
+    for name, fn, x0, kw in specs:
+        res = least_squares(fn, np.array(x0, dtype=float), method="trf", **kw)
+        entry = lsq_result_json(res)
+        # Note: SciPy trf_no_bounds leaves active_mask float; normalize to int for typed Baryon API.
+        cases[name] = entry
+        statuses_seen.add(int(res.status))
+    assert statuses_seen == {0, 1, 2, 3, 4}, f"missing trf status: {statuses_seen}"
+
+    errors: dict[str, Any] = {}
+    err_calls = [
+        (
+            "nan_initial",
+            lambda: least_squares(lambda x: np.array([math.nan, x[1]]), [1.0, 1.0], method="trf"),
+        ),
+        (
+            "inf_initial",
+            lambda: least_squares(lambda x: np.array([math.inf, x[1]]), [1.0, 1.0], method="trf"),
+        ),
+        (
+            "nonfinite_step",
+            lambda: least_squares(
+                lambda x: np.array([math.inf if x[0] > 0.5 else x[0] - 1.0, x[1]]),
+                [0.0, 0.0],
+                method="trf",
+            ),
+        ),
+    ]
+    for ename, fn_call in err_calls:
+        try:
+            fn_call()
+        except Exception as exc:
+            errors[ename] = {"type": type(exc).__name__, "message": str(exc)}
+
+    return {"cases": cases, "errors": errors}
+
+
 def main() -> None:
-    """Write all five optimize oracle JSON manifests."""
+    """Write all six optimize oracle JSON manifests."""
     manifests = {
         "brackets.json": generate_brackets(),
         "newton_scalar.json": generate_newton_scalar(),
         "minimize_scalar.json": generate_minimize_scalar(),
         "nelder_mead.json": generate_nelder_mead(),
         "least_squares_cf.json": generate_least_squares_cf(),
+        "trf.json": generate_trf(),
     }
     for fname, payload in manifests.items():
         path = OUT_DIR / fname
