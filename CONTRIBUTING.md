@@ -117,6 +117,9 @@ The repository should look like someone obsessive built it, because someone did.
 ## Rule 5: tested
 
 - Every crate has unit tests. Every bug fix adds a test that fails without the fix.
+- Every bug is a GitHub issue labelled `bug` with its kind, owner, release and finder, as
+  [the bug labels](docs/agent-lanes.md#bug-labels) say, and the fix's pull request closes it with
+  `Fixes #N`. The release notes list each fix by its issue and labels.
 - Tests are deterministic and fast. Diagnostics are tested by their full rendered text.
 - Never weaken, skip or delete a test to make a change pass.
 - The ownership sweep (`crates/driver/tests/build/ownership.rs`) builds every kind of value that

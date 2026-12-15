@@ -16,7 +16,15 @@ Only the chief designer approves a release and creates its tag. Version tags are
    again after each round of fixes, until a full pass finds nothing at all, of any severity.
    The release waits for that clean pass and for every bug issue labelled for it to be closed.
 4. **Release pull request.** It writes the notes in [`CHANGELOG.md`](../CHANGELOG.md) for
-   everything since the last release, sets the workspace version in `Cargo.toml` and
+   everything since the last release, with a "Bugs fixed" part that lists every bug issue closed
+   since the last release commit under its kind, each with its labels
+   ([bug labels](agent-lanes.md#bug-labels)). Fetch the closed bug issues one page at a time,
+   `gh api "repos/Baryon-Lang/Baryon/issues?state=closed&labels=bug&per_page=100&page=N" >
+   pageN.json`, until a page comes back empty, and run `cargo xtask bug-notes <version> <after>
+   page*.json`, where `<after>` is the last release commit's time in UTC, from
+   `TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd v<last version>`. It
+   prints the part to paste and names on standard error any issue whose release label still
+   needs to become `release: <version>`. It sets the workspace version in `Cargo.toml` and
    `Cargo.lock` and the VS Code extension's version in `editors/vscode/package.json` to the new
    version, and checks [What builds today](reference/status.md), the README, the guides and the
    VS Code setup guide against `main`. It refreshes the Earth orientation table the release
