@@ -180,7 +180,7 @@ def main() -> Raises[None, OSError | ValueError]:
 "#;
 
 /// Baryon program exercising `roots_*` invalid parameter panics and exact counts past `int`,
-/// which SciPy gives as the nearest `f64` (issue #1457).
+/// which `SciPy` gives as the nearest `f64` (issue #1457).
 const PANIC_PROGRAM: &str = r#"import sys
 from special import comb, factorial, roots_gegenbauer, roots_genlaguerre, roots_jacobi
 from special import roots_legendre
@@ -412,6 +412,14 @@ fn special_untested_apis_and_kwargs_match_oracle() {
         results.push((format!("panic/{arg}"), outcome));
     }
 
+    exact_counts(&exe, &mut results);
+
+    assert_oracle_results("special::apis", KNOWN, &results);
+}
+
+/// Runs the cases of `PANIC_PROGRAM` that print an exact count past `int`, and checks each
+/// against `SciPy`'s value, the nearest `f64` of the exact count (issue #1457).
+fn exact_counts(exe: &std::path::Path, results: &mut Vec<(String, Result<(), String>)>) {
     let exact_cases = [
         (
             "comb_66_33_exact",
@@ -430,10 +438,13 @@ fn special_untested_apis_and_kwargs_match_oracle() {
         ),
     ];
     for (arg, id, expected) in exact_cases {
-        let ran = Command::new(&exe)
-            .arg(arg)
-            .output()
-            .expect("run exact case");
+        let ran = match Command::new(exe).arg(arg).output() {
+            Ok(ran) => ran,
+            Err(error) => {
+                results.push((id.to_owned(), Err(format!("could not run: {error}"))));
+                continue;
+            }
+        };
         let outcome = if ran.status.success() {
             let got = String::from_utf8_lossy(&ran.stdout);
             let tokens: Vec<&str> = got.split_whitespace().collect();
@@ -447,6 +458,4 @@ fn special_untested_apis_and_kwargs_match_oracle() {
         };
         results.push((id.to_owned(), outcome));
     }
-
-    assert_oracle_results("special::apis", KNOWN, &results);
 }

@@ -420,24 +420,22 @@ const RAISED_AFTER_ASSIGNMENT: &str = r#"error: `e` is assigned a new value befo
 /// read the other error's numbers as a `str`. 256 types still check clean.
 #[test]
 fn more_than_256_error_types_are_reported() {
-    let mut program = String::new();
-    for index in 0..257 {
-        program.push_str(&format!("class E{index}(Exception):\n    pass\n\n\n"));
-    }
+    let classes = (0..257)
+        .map(|index| format!("class E{index}(Exception):\n    pass\n\n\n"))
+        .collect::<Vec<_>>()
+        .concat();
     let names = |count: usize| {
         (0..count)
             .map(|index| format!("E{index}"))
             .collect::<Vec<_>>()
             .join(" | ")
     };
-    program.push_str(&format!(
-        "def many() -> Raises[None, {}]:\n    raise E256()\n\n\n",
-        names(257)
-    ));
-    program.push_str(&format!(
-        "def enough() -> Raises[None, {}]:\n    raise E255()\n",
+    let program = format!(
+        "{classes}def many() -> Raises[None, {}]:\n    raise E256()\n\n\n\
+         def enough() -> Raises[None, {}]:\n    raise E255()\n",
+        names(257),
         names(256)
-    ));
+    );
     let report = check_one(&program);
     assert_eq!(report.matches("error:").count(), 1, "{report}");
     assert!(
