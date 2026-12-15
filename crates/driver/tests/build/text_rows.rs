@@ -1,9 +1,10 @@
 //! Rows of a `DataFrame` with a text column (roadmap 3.13.3, decision 0045), built and run:
 //! one row read as the schema's struct, the rows walked by `itertuples`, and a frame made
 //! from a list of rows. A field of `str` owns a copy of its text, so the programs keep rows
-//! past a change of the frame.
+//! past a change of the frame, and a loop's row variable owns each row it is given.
 
 use super::text_columns::run;
+use std::process::Command;
 
 /// A program that reads rows of a frame with a text column: kept in variables and a list,
 /// passed, returned, read from the end, and still whole after the frame's column is
@@ -192,4 +193,68 @@ fn a_frame_with_text_columns_is_made_from_rows() {
     let (code, stdout, report) = run("text-rows-made", MADE).unwrap();
     assert_eq!(stdout, expected.concat());
     assert_eq!((code, report.as_str()), (Some(0), ""));
+}
+
+/// The variable of a loop over `df.itertuples()` owns each row (roadmap 1.9.1072, Neon's issue
+/// #1473), as the checker lets it: it may be moved and assigned, and a value assigned in the
+/// loop is the one read after it. Lowering made it borrow the loop's temporary row while an
+/// assignment wrote the variable, so a move freed the row's text twice and a read after an
+/// assignment saw the old row. Valgrind, where it runs, fails the test on an invalid read, a
+/// double free or a lost block.
+#[test]
+fn a_row_variable_owns_its_row() {
+    let program = r#"
+class Row(Struct):
+    name: str
+    val: i64
+
+
+def eat(r: Owned[Row]) -> i64:
+    return len(r.name) + r.val
+
+
+def main():
+    df: DataFrame[Row] = DataFrame({
+        "name": Array(["alpha_row_12345", "beta_row_67890"]),
+        "val": Array([1, 2]),
+    })
+    for row in df.itertuples():
+        print(eat(row))
+        row = Row(name="reassigned_row_abcde".copy(), val=99)
+        print(eat(row))
+    row = Row(name="init".copy(), val=0)
+    for row in df.itertuples():
+        print(row.name, row.val)
+        row = Row(name="replaced".copy(), val=99)
+    print("after:", row.name, row.val)
+"#;
+    let directory =
+        super::package("a-row-variable-owns-its-row", &[("main.byn", program)]).unwrap();
+    let (output, built) = super::baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", super::stderr(&output));
+    let valgrind = Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let ran = if valgrind {
+        Command::new("valgrind")
+            .args(["--quiet", "--error-exitcode=99", "--leak-check=full"])
+            .args([
+                "--errors-for-leak-kinds=definite",
+                "--show-leak-kinds=definite",
+            ])
+            .arg(&built)
+            .output()
+    } else {
+        Command::new(&built).output()
+    }
+    .unwrap();
+    assert_eq!(
+        (ran.status.code(), super::stderr(&ran).as_str()),
+        (Some(0), "")
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "16\n119\n16\n119\nalpha_row_12345 1\nbeta_row_67890 2\nafter: replaced 99\n"
+    );
 }

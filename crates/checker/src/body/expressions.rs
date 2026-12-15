@@ -2,7 +2,7 @@
 //! and comparisons are in the `operators` module, and collections in the `collections` module.
 
 use super::{Body, numbers, relations};
-use crate::declare::fits;
+use crate::constant::fits;
 use crate::outline::{Kind, outline};
 use database::Definition;
 use syntax::{Flags, NodeId, Operator, Role, SyntaxKind};

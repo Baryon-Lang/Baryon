@@ -1,7 +1,7 @@
 //! Declarations: what each kind of definition declares, from its annotations.
 
 use crate::callables::Place;
-use crate::constant::to_float;
+use crate::constant::{fits, round_to_f32, to_float};
 use crate::lower::Lowerer;
 use crate::outline::{Base, Entry, Kind};
 use crate::traits::{Trait, user_trait};
@@ -133,6 +133,15 @@ impl<'db> Lowerer<'db> {
             .flat_map(|parameters| self.tree.children(parameters))
             .filter(|&parameter| self.tree.kind(parameter) == SyntaxKind::Parameter)
             .collect();
+        // A special method, `__add__`, or a property is only ever called through a value, so
+        // its first parameter is the receiver whatever it is named (roadmap 1.9.1036).
+        // `__init__` has a rule of its own, that it takes `self` first (`initializers`).
+        let function_name = self.tree.text(entry.name, self.text);
+        let special = function_name.starts_with("__")
+            && function_name.ends_with("__")
+            && function_name != "__init__";
+        let always_receives = entry.class.is_some()
+            && (special || crate::properties::is_marked_property(self.tree, self.text, statement));
         let mut parameters = Vec::new();
         for (position, node) in nodes.into_iter().enumerate() {
             let Some(name) = self.tree.child(node, Role::Name) else {
@@ -142,7 +151,9 @@ impl<'db> Lowerer<'db> {
             let (ty, mode) = match self.tree.child(node, Role::Annotation) {
                 Some(annotation) => {
                     let (ty, mode) = self.parameter(annotation);
-                    let ty = self.written_receiver(annotation, ty, (position == 0, name == "self"));
+                    let receives = name == "self" || always_receives;
+                    let ty =
+                        self.written_receiver(annotation, ty, (position == 0, receives, &name));
                     (self.kept_callable(annotation, ty, Place::Parameter), mode)
                 }
                 None if position == 0 && entry.class.is_some() => (self.self_type(), Mode::Borrow),
@@ -413,25 +424,6 @@ impl<'db> Lowerer<'db> {
     }
 }
 
-/// Whether `number` fits in the integer type `integer`.
-pub(crate) fn fits(integer: Integer, number: i64) -> bool {
-    let bits = integer.bits();
-    if integer.is_signed() {
-        bits == 64 || (-(1_i64 << (bits - 1))..1_i64 << (bits - 1)).contains(&number)
-    } else {
-        number >= 0 && (bits == 64 || number < 1_i64 << bits)
-    }
-}
-
-/// `number` rounded to the nearest `f32`, as an `f32` constant stores it.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "rounding to the nearest f32 is what an f32 constant means"
-)]
-fn round_to_f32(number: f64) -> f64 {
-    f64::from(number as f32)
-}
-
 /// The declaration given to an alias or constant defined in terms of itself, such as
 /// `A: Final = B + 1` with `B: Final = A`, so the cycle ends with one error and unknown types.
 pub(crate) fn cyclic<'db>(lowerer: &mut Lowerer<'db>, entry: &Entry) -> Declaration<'db> {
@@ -458,26 +450,5 @@ pub(crate) fn finish<'db>(lowerer: Lowerer<'db>, declaration: Declaration<'db>) 
     Checked {
         declaration,
         diagnostics,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn integer_ranges() {
-        assert!(fits(Integer::U8, 255));
-        assert!(!fits(Integer::U8, 256));
-        assert!(!fits(Integer::U8, -1));
-        assert!(fits(Integer::I8, -128));
-        assert!(!fits(Integer::I8, 128));
-        assert!(fits(Integer::I64, i64::MIN));
-        assert!(fits(Integer::U64, i64::MAX));
-    }
-
-    #[test]
-    fn f32_constants_round() {
-        assert_eq!(round_to_f32(0.1).to_bits(), f64::from(0.1_f32).to_bits());
     }
 }

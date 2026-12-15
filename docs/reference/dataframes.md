@@ -273,8 +273,9 @@ busy = [row for row in trades.itertuples() if row.volume >= 100]
 171.0 50
 ```
 
-- **Each row is a new struct**, a copy of one element of each column, so the loop may keep
-  it, as the comprehension above does. Changing it does not change the frame.
+- **Each row is a new struct**, a copy of one element of each column, which the loop variable
+  owns: the loop may keep it, as the comprehension above does, move it, or assign the variable
+  another row. Changing it does not change the frame.
 - **The frame is borrowed for the loop.** The body cannot change the frame it loops over; to
   change a column row by row, loop over the numbers, `for i in range(len(df)):`.
 - **`itertuples` takes no arguments and belongs in a loop.** A frame has no row index to

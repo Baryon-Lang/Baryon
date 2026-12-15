@@ -138,19 +138,20 @@ fn is_initializer_name(db: &dyn TypeDb, method: Item<'_>) -> bool {
 impl<'db> Lowerer<'db> {
     /// The type of a method's first parameter, written `annotation` and meaning `ty`, when
     /// `first` says it is one: a receiver written as its own struct with type arguments,
-    /// `self: Time[f64]`, must write every one in full. A first parameter named `self`, as
-    /// `named_self` says, is the struct the method belongs to: any other type, `self: str`, is
-    /// an error (roadmap 1.9.949), since a call through a value passes that value whatever the
-    /// annotation says, and the method read the struct's bytes as the other type. Any other
-    /// type is returned unchanged.
+    /// `self: Time[f64]`, must write every one in full. When `receives` says the first parameter,
+    /// named `name`, is the receiver, as one named `self` or the first of a special method or
+    /// property is, it is the struct the method belongs to: any other type, `self: str`, is
+    /// an error (roadmap 1.9.949 and 1.9.1036), since a call through a value passes that value
+    /// whatever the annotation says, and the method read the struct's bytes as the other type.
+    /// Any other type is returned unchanged.
     pub(crate) fn written_receiver(
         &mut self,
         annotation: NodeId,
         ty: Type<'db>,
-        (first, named_self): (bool, bool),
+        (first, receives, name): (bool, bool, &str),
     ) -> Type<'db> {
         if first
-            && named_self
+            && receives
             && let Some(own) = self.own_struct()
             && !relations::is_unknown(self.db, ty)
             && !matches!(
@@ -159,18 +160,19 @@ impl<'db> Lowerer<'db> {
             )
         {
             let message = format!(
-                "`self` is a `{}`, found `{}`",
+                "`{name}` is a `{}`, found `{}`",
                 self.self_type().display(self.db),
                 ty.display(self.db)
+            );
+            let hint = format!(
+                "leave `{name}` unannotated, or write `{name}: InOut[Self]` to change it; a \
+                 function of another type is declared outside the class"
             );
             return self.error(
                 annotation,
                 &message,
                 "not the class the method belongs to",
-                Some(
-                    "leave `self` unannotated, or write `self: InOut[Self]` to change it; a \
-                     function of another type is declared outside the class",
-                ),
+                Some(&hint),
             );
         }
         let (TypeKind::Struct(written), Some(own)) = (ty.kind(self.db), self.own_struct()) else {

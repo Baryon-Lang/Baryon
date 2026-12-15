@@ -251,6 +251,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                 };
                 if let Some(value) = self.rvalue(rvalue, ty)? {
                     self.line(&format!("store {llvm} {value}, ptr {address}"));
+                    self.zero_padding(&address, ty)?;
                 }
                 Ok(())
             }

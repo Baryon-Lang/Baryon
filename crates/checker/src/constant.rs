@@ -12,7 +12,7 @@ use crate::lower::Lowerer;
 use crate::outline::{Kind, outline};
 use database::Definition;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Declaration, Item, TypeKind, Value};
+use types::{Declaration, Integer, Item, TypeKind, Value};
 
 /// Why an operation on two constants has no value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -300,6 +300,25 @@ pub(crate) fn to_float(value: i64) -> f64 {
     value as f64
 }
 
+/// Whether `number` fits in the integer type `integer`.
+pub(crate) fn fits(integer: Integer, number: i64) -> bool {
+    let bits = integer.bits();
+    if integer.is_signed() {
+        bits == 64 || (-(1_i64 << (bits - 1))..1_i64 << (bits - 1)).contains(&number)
+    } else {
+        number >= 0 && (bits == 64 || number < 1_i64 << bits)
+    }
+}
+
+/// `number` rounded to the nearest `f32`, as an `f32` constant stores it.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "rounding to the nearest f32 is what an f32 constant means"
+)]
+pub(crate) fn round_to_f32(number: f64) -> f64 {
+    f64::from(number as f32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -357,5 +376,21 @@ mod tests {
             combine(Operator::Divide, float(1.0), Value::Integer(0)),
             Ok(float(f64::INFINITY))
         );
+    }
+
+    #[test]
+    fn integer_ranges() {
+        assert!(fits(Integer::U8, 255));
+        assert!(!fits(Integer::U8, 256));
+        assert!(!fits(Integer::U8, -1));
+        assert!(fits(Integer::I8, -128));
+        assert!(!fits(Integer::I8, 128));
+        assert!(fits(Integer::I64, i64::MIN));
+        assert!(fits(Integer::U64, i64::MAX));
+    }
+
+    #[test]
+    fn f32_constants_round() {
+        assert_eq!(round_to_f32(0.1).to_bits(), f64::from(0.1_f32).to_bits());
     }
 }

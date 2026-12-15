@@ -202,6 +202,12 @@ impl<'db> Body<'db> {
                     );
                     (item, signature)
                 };
+                if let Some(error) =
+                    self.wrong_value_receiver(function, &callee, &signature, (base, nominal))
+                {
+                    self.untyped(arguments);
+                    return error;
+                }
                 let receiver = signature.parameters.first().map(|parameter| Passed {
                     mode: parameter.mode,
                     ..receiver

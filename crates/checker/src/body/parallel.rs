@@ -312,11 +312,12 @@ impl Body<'_> {
                     // by the call, which recorded it as a write (roadmap 1.9.989).
                     if self.tree.node(child).role() != Role::Function
                         || parallel.writes.contains(&child)
+                        || self.tree.kind(child) != SyntaxKind::Attribute
                     {
+                        // Any other callee is read: `f(i)` reads `f`, and `fns[k](i)` reads
+                        // `fns` and `k` (roadmap 1.9.1032, Neon's issue #1427).
                         self.collect(child, parallel, out);
-                    } else if self.tree.kind(child) == SyntaxKind::Attribute
-                        && let Some(receiver) = self.tree.child(child, Role::Value)
-                    {
+                    } else if let Some(receiver) = self.tree.child(child, Role::Value) {
                         // `values.append(x)`: the place is the receiver, `values`.
                         self.collect(receiver, parallel, out);
                     }

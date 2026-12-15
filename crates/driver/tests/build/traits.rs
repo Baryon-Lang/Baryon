@@ -89,3 +89,86 @@ fn traits_and_embedded_structs_build_and_run() {
         "3.0 2.0 2.0 6.0\n1.0 12.0\n0.26666666666666666\n2.0 4.0 32.0\n"
     );
 }
+
+/// A trait's method that names `Self` past the receiver, `other: Self | None`, or takes the
+/// receiver `Owned[Self]`, called through a type parameter (roadmap 1.9.1040, Neon's issue
+/// #1438): lowering left `Self` as the trait at the call, so `b` was passed unconverted and the
+/// method read a `Node` as a boxed optional (a crash) or a `Box` as `Box | None` (a read past
+/// the list's element), and `Owned[Self]` did not build. Under Valgrind, where there is one,
+/// nothing is read out of bounds or leaked.
+#[test]
+fn a_trait_self_is_the_receivers_type_at_the_call() {
+    let program = r#"class Maker(Protocol):
+    def combine(self, other: Self | None) -> i64:
+        ...
+
+
+class Consume(Protocol):
+    def take(self: Owned[Self]) -> str:
+        ...
+
+
+class Node(Struct, Maker):
+    val: i64
+    next: Node | None
+
+    def combine(self, other: Self | None) -> i64:
+        if other is None:
+            return -1
+        return self.val + other.val
+
+
+class Box(Struct, Copy, Maker):
+    val: i64
+
+    def combine(self, other: Self | None) -> i64:
+        if other is None:
+            return -1
+        return self.val + other.val
+
+
+class Named(Struct, Consume):
+    name: str
+
+    def take(self: Owned[Self]) -> str:
+        return self.name.copy()
+
+
+def run[T: Maker](a: T, b: T) -> i64:
+    return a.combine(b)
+
+
+def first[T: Maker](a: T, xs: list[T]) -> i64:
+    return a.combine(xs[0])
+
+
+def take_it[T: Consume](x: Owned[T]) -> str:
+    return x.take()
+
+
+def main():
+    print(run(Node(10, None), Node(0x1234, None)))
+    print(first(Box(10), [Box(32)]))
+    print(take_it(Named("ok".copy())))
+"#;
+    let directory = package("trait-self", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let there = Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let ran = if there {
+        Command::new("valgrind")
+            .args(["--quiet", "--error-exitcode=99", "--leak-check=full"])
+            .args(["--errors-for-leak-kinds=definite"])
+            .arg(&executable)
+            .output()
+            .unwrap()
+    } else {
+        Command::new(&executable).output().unwrap()
+    };
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "4670\n42\nok\n");
+}

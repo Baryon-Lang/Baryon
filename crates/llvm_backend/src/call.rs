@@ -72,7 +72,7 @@ impl<'db> Function<'_, '_, 'db> {
             (None, None) => self.line(&call),
             (Some(llvm), None) => {
                 let result = self.emit(&call);
-                self.store(&address, &llvm, &result);
+                self.store(&address, (ty, &llvm), &result)?;
             }
             (None, Some(edge)) => {
                 let failed = self.emit(&call);
@@ -92,7 +92,7 @@ impl<'db> Function<'_, '_, 'db> {
                 ));
                 self.line_label(&succeeded);
                 let value = self.emit(&format!("extractvalue {returns} {result}, 0"));
-                self.store(&address, &llvm, &value);
+                self.store(&address, (ty, &llvm), &value)?;
             }
         }
         self.line(&format!("br label %{target}"));

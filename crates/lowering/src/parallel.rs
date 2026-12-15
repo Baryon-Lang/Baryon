@@ -16,23 +16,39 @@
 //!
 //! The checker proved the body safe to run this way (its `parallel` module): shared arrays are
 //! written only at the loop variable's index, shared scalars only as reductions, and nothing leaves
-//! the loop early. Lowering relies on that and does not check it again.
+//! the loop early. Lowering relies on that and does not check it again. Which variables the body
+//! writes, and how, is the `parallel_writes` module's.
 
 use crate::accumulate::{Listed, pass_accumulated};
 use crate::builder::Builder;
-use crate::operators::arithmetic;
 use database::Definition;
 use mir::{
     Argument, BinaryOperator, Constant, Local, Operand, Place, Reduction, ReductionOperator,
     Rvalue, TerminatorKind,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Integer, Mode, Primitive, Type, TypeKind};
 
+/// One shared variable a `prange` or `simd` loop's body uses: the place the body borrows and
+/// its type, its name in the outlined body, its local when it has one, and how the body uses it.
+struct Shared<'db> {
+    /// The place passed to the body: the variable's local, or the element a borrowing loop
+    /// variable or capture names.
+    place: Place,
+    /// The type of the value at `place`.
+    ty: Type<'db>,
+    /// The variable's name, which the body's parameter takes.
+    name: String,
+    /// The variable's own local; `None` for a name that borrows an element in place.
+    local: Option<Local>,
+    /// How the body uses it.
+    usage: Use,
+}
+
 /// How the body of a `prange` loop uses one shared variable.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Use {
+pub(crate) enum Use {
     /// Only reads it.
     Read,
     /// Writes into it, at the loop variable's elements.
@@ -89,10 +105,11 @@ impl<'db> Builder<'db> {
         };
         shared
             .values()
-            .filter_map(|&(local, usage)| match usage {
-                Use::Reduce(operator @ (ReductionOperator::Add | ReductionOperator::Multiply)) => {
-                    Some((local, operator))
-                }
+            .filter_map(|held| match (held.local, held.usage) {
+                (
+                    Some(local),
+                    Use::Reduce(operator @ (ReductionOperator::Add | ReductionOperator::Multiply)),
+                ) => Some((local, operator)),
                 _ => None,
             })
             .filter(|&(local, _)| {
@@ -151,28 +168,30 @@ impl<'db> Builder<'db> {
         }
         let mut reductions = Vec::new();
         let mut reduced = Vec::new();
-        for (&binding, &(local, usage)) in &shared {
+        for (&binding, held) in &shared {
             if accumulated
                 .iter()
                 .any(|listed| listed.binding == binding && listed.fields.is_empty())
             {
                 continue;
             }
-            let name = self.local_name(local);
-            let local_ty = self.local_type(local);
-            match usage {
+            let (name, local_ty) = (held.name.clone(), held.ty);
+            match held.usage {
                 Use::Read => {
                     passed.push((name, local_ty, Mode::Borrow, Some(binding)));
-                    arguments.push(Argument::Borrow(Place::from(local)));
+                    arguments.push(Argument::Borrow(held.place.clone()));
                 }
                 Use::Write => {
                     passed.push((name, local_ty, Mode::InOut, Some(binding)));
-                    arguments.push(Argument::InOut(Place::from(local)));
+                    arguments.push(Argument::InOut(held.place.clone()));
+                }
+                Use::Reduce(_) if held.local.is_none() => {
+                    return self.unsupported(statement, "a reduction into a borrowed element");
                 }
                 Use::Reduce(operator) => {
                     reduced.push((name, local_ty, Mode::InOut, Some(binding)));
                     reductions.push(Reduction {
-                        place: Place::from(local),
+                        place: held.place.clone(),
                         operator,
                     });
                 }
@@ -305,7 +324,7 @@ impl<'db> Builder<'db> {
         &mut self,
         statement: NodeId,
         accumulated: &[Listed<'db>],
-    ) -> Option<BTreeMap<NodeId, (Local, Use)>> {
+    ) -> Option<BTreeMap<NodeId, Shared<'db>>> {
         let loop_start = self.tree.span(statement).start();
         let rebound = self.rebound(statement);
         let mut shared = BTreeMap::new();
@@ -323,8 +342,27 @@ impl<'db> Builder<'db> {
             if self.tree.span(binding).start() >= loop_start || rebound.contains(&binding) {
                 continue;
             }
-            if let Some(local) = self.variable(node) {
-                shared.entry(binding).or_insert((local, Use::Read));
+            // A loop variable or `case` capture that borrows names its element in place, with
+            // no local of its own: the body borrows that place (roadmap 1.9.1055, Neon's
+            // issue #1455), not the stale or unwritten local of the same binding.
+            if let Some((place, ty)) = self.aliases.get(&binding) {
+                let name = self.tree.text(node, self.text).to_owned();
+                let (place, ty) = (place.clone(), *ty);
+                shared.entry(binding).or_insert(Shared {
+                    place,
+                    ty,
+                    name,
+                    local: None,
+                    usage: Use::Read,
+                });
+            } else if let Some(local) = self.variable(node) {
+                shared.entry(binding).or_insert(Shared {
+                    place: Place::from(local),
+                    ty: self.local_type(local),
+                    name: self.local_name(local),
+                    local: Some(local),
+                    usage: Use::Read,
+                });
             }
         }
         for &node in &nodes {
@@ -332,7 +370,7 @@ impl<'db> Builder<'db> {
                 continue;
             }
             for (binding, usage) in self.writes(node, loop_start, &rebound)? {
-                if let Some((_, current)) = shared.get_mut(&binding) {
+                if let Some(Shared { usage: current, .. }) = shared.get_mut(&binding) {
                     *current = match (*current, usage) {
                         (Use::Read, usage) => usage,
                         (existing, Use::Read) => existing,
@@ -349,133 +387,6 @@ impl<'db> Builder<'db> {
             }
         }
         Some(shared)
-    }
-
-    /// The variables, by binding, that the statement or call `node` writes, and how: an
-    /// in-place operator on a number variable reduces into it; any other assignment, in-place
-    /// operator or `InOut` argument writes into the variable it starts from. `loop_start` is
-    /// where the `prange` loop begins, so a variable bound inside its body is private to the
-    /// iteration and may be assigned again, as may one in `rebound`. `None` after reporting a
-    /// write lowering does not handle.
-    fn writes(
-        &mut self,
-        node: NodeId,
-        loop_start: u32,
-        rebound: &BTreeSet<NodeId>,
-    ) -> Option<Vec<(NodeId, Use)>> {
-        let mut writes = Vec::new();
-        match self.tree.kind(node) {
-            SyntaxKind::Assign | SyntaxKind::AnnotatedAssign => {
-                let targets: Vec<NodeId> = self.tree.children_with(node, Role::Target).collect();
-                for target in targets {
-                    let number = self.variable(target).is_some_and(|local| {
-                        matches!(
-                            self.local_type(local).kind(self.db),
-                            TypeKind::Primitive(_) | TypeKind::Parameter { .. }
-                        )
-                    });
-                    if self.tree.kind(target) == SyntaxKind::Name
-                        && number
-                        && self.is_shared_name(target, loop_start, rebound)
-                    {
-                        // The checker allows only `x = min(x, e)` and `x = max(x, e)` here.
-                        let Some(operator) = self.min_max_reduction(node) else {
-                            self.unsupported(node, "this write to a shared variable");
-                            return None;
-                        };
-                        writes.extend(
-                            self.root(target)
-                                .map(|binding| (binding, Use::Reduce(operator))),
-                        );
-                        continue;
-                    }
-                    writes.extend(self.root(target).map(|binding| (binding, Use::Write)));
-                }
-            }
-            SyntaxKind::AugmentedAssign => {
-                let target = self.tree.child(node, Role::Target)?;
-                let Some(binding) = self.root(target) else {
-                    return Some(writes);
-                };
-                if self.tree.kind(target) == SyntaxKind::Name && self.is_number(target) {
-                    let operator = match arithmetic(self.tree.node(node).operator()) {
-                        Some(BinaryOperator::Add | BinaryOperator::Subtract) => {
-                            ReductionOperator::Add
-                        }
-                        Some(BinaryOperator::Multiply) => ReductionOperator::Multiply,
-                        _ => {
-                            self.unsupported(node, "this reduction");
-                            return None;
-                        }
-                    };
-                    writes.push((binding, Use::Reduce(operator)));
-                } else {
-                    writes.push((binding, Use::Write));
-                }
-            }
-            SyntaxKind::Call => {
-                let Some(call) = self.typed.call(node) else {
-                    return Some(writes);
-                };
-                let Some(modes) = self.call_modes(&call.callee, node) else {
-                    return Some(writes);
-                };
-                for (argument, mode) in call.arguments.iter().zip::<Vec<Mode>>(modes) {
-                    if mode == Mode::InOut
-                        && let Some(argument) = argument
-                    {
-                        writes.extend(self.root(argument.0).map(|binding| (binding, Use::Write)));
-                    }
-                }
-            }
-            _ => {}
-        }
-        Some(writes)
-    }
-
-    /// Whether `node` is an in-place operator on an element of an array the loop lists in
-    /// `accumulate=`, by its variable and field names: an add the accumulator takes, not a
-    /// write to the variable.
-    fn adds_into(&self, node: NodeId, accumulated: &[Listed<'db>]) -> bool {
-        if self.tree.kind(node) != SyntaxKind::AugmentedAssign {
-            return false;
-        }
-        let Some(mut target) = self.tree.child(node, Role::Target) else {
-            return false;
-        };
-        while self.tree.kind(target) == SyntaxKind::Subscript {
-            match self.tree.child(target, Role::Value) {
-                Some(value) => target = value,
-                None => return false,
-            }
-        }
-        self.field_path(target).is_some_and(|(binding, fields)| {
-            accumulated
-                .iter()
-                .any(|listed| listed.binding == binding && listed.fields == fields)
-        })
-    }
-
-    /// Whether the expression `node` is a number.
-    fn is_number(&self, node: NodeId) -> bool {
-        matches!(
-            self.ty(node).kind(self.db),
-            TypeKind::Primitive(_) | TypeKind::Parameter { .. }
-        )
-    }
-
-    /// The binding of the variable a place such as `atoms.forces[i]` starts from.
-    fn root(&self, mut node: NodeId) -> Option<NodeId> {
-        while matches!(
-            self.tree.kind(node),
-            SyntaxKind::Attribute | SyntaxKind::Subscript
-        ) {
-            node = self.tree.child(node, Role::Value)?;
-        }
-        match self.definition(node)? {
-            &Definition::Local(binding) => Some(binding),
-            _ => None,
-        }
     }
 
     /// Every node below `node`, in source order, onto `nodes`.
