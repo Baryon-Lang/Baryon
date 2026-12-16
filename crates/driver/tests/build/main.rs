@@ -120,6 +120,7 @@ mod integrate_validation;
 mod interpolation;
 mod kernels;
 mod least_squares;
+mod least_squares_edges;
 mod linalg;
 mod list_choosers;
 mod list_literals;

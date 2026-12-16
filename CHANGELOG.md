@@ -159,6 +159,9 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: an element or a field as the target of a loop over computed text, `for xs[0] in
   a + b:`, kept a character pointing into text the loop freed; it now gets a copy (roadmap
   1.9.1103).
+- Fixed: `least_squares(method="trf")` with a start on bounds near the largest `f64` answered at
+  an infinity, as SciPy does; it stays finite and inside the bounds (roadmap 1.9.1114).
+
 - Changed: `minimize(method="L-BFGS-B")` raises `ValueError` for a lower bound of `inf` or an
   upper bound of `-inf`; before, the finite-difference path moved a fixed coordinate off its
   bound (roadmap 1.9.1107).

@@ -23,6 +23,9 @@ Signature, error-handling, and measured numerical accuracy differences between B
   tolerances, `max_nfev`, `f_scale`, or `jac` shape panic with SciPy's messages, while non-finite
   `f0` or `linalg.svd` failure raise `ValueError`. Its result is a `LeastSquaresResult` struct
   instead of an `OptimizeResult` dict.
+- For `method="trf"`, a start on or next to bounds near the largest `f64` stays finite: where
+  SciPy's midpoint `0.5 * (lb + ub)` or its shift off a bound overflows to an infinity, the
+  midpoint is taken as `0.5 * lb + 0.5 * ub`, or the start stays on its bound.
 - For `method="lm"`, `grad` and `optimality` are summed in a different order than OpenBLAS sums
   them, so where the gradient nearly cancels they agree to fewer digits. For `method="trf"`,
   Baryon's `linalg.svd` uses Jacobi SVD rather than LAPACK divide-and-conquer, producing exact
