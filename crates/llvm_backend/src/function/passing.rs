@@ -32,7 +32,8 @@ pub(super) enum Passing {
 
 impl Function<'_, '_, '_> {
     /// The `define` line, and the entry block: a slot per local, each by-value parameter stored
-    /// in its slot, and a jump to the first block.
+    /// in its slot with its padding set to zero (roadmap 1.9.1131), and a jump to the first
+    /// block.
     ///
     /// A boxed `T | None` local (decision 0076) starts as null, `None`. Its drop is guarded by
     /// a drop flag, so that first value is never used; but at `-O2` LLVM may test the pointer
@@ -46,6 +47,8 @@ impl Function<'_, '_, '_> {
         let mut parameters = Vec::new();
         let mut entry = String::new();
         let changed = changed(self.body);
+        // Each parameter stored whole into a slot here, whose padding is then set to zero.
+        let mut stored = Vec::new();
         for (index, local) in self.body.locals.iter().enumerate() {
             let Repr::Value(ty) = self.types.repr(local.ty)? else {
                 continue;
@@ -72,6 +75,7 @@ impl Function<'_, '_, '_> {
                         let _ = writeln!(entry, "  {slot} = alloca {ty}");
                         let _ = writeln!(entry, "  %c{index} = load {ty}, ptr {argument}");
                         let _ = writeln!(entry, "  store {ty} %c{index}, ptr {slot}");
+                        stored.push((slot.clone(), local.ty));
                         Passing::Copied
                     } else {
                         Passing::Pointer
@@ -98,8 +102,14 @@ impl Function<'_, '_, '_> {
                 self.ssa.is_promoted(index),
             ) {
                 let _ = writeln!(entry, "  store {ty} %a{index}, ptr %_{index}");
+                stored.push((format!("%_{index}"), local.ty));
             }
         }
+        // The body is not written yet, so what `zero_padding` writes is the entry block's.
+        for (slot, ty) in stored {
+            self.zero_padding(&slot, ty)?;
+        }
+        entry.push_str(&std::mem::take(&mut self.code));
         if !self.errors.is_empty() {
             parameters.push("ptr noalias %error".to_owned());
         }

@@ -399,6 +399,7 @@ impl<'db> Function<'_, '_, 'db> {
             self.allocate_elements("1", layout)
         };
         self.line(&format!("store {llvm} {value}, ptr {address}"));
+        self.zero_padding(&address, held)?;
         Ok(address)
     }
 }

@@ -28,6 +28,11 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   SciPy 1.18.1's bits, and `method="L-BFGS-B"` (both 2-point forward finite differences and
   analytic `jac=`) returning `LbfgsbResult` ([Optimization](docs/reference/optimize.md), roadmap
   3.20.7).
+- Fixed: padding bytes could still be uninitialized, and show in `a.tobytes()` and
+  `a.tofile(path)`, after a generic `x.copy()` of an array, `pop`, a removed `dict` value, a
+  list display or `append`, a parameter's own copy, a boxed `T | None` or a union member, and
+  inside a tuple or `T | None` holding padded values. Every whole-value store now sets its
+  padding to zero (roadmap 1.9.1126, 1.9.1128, 1.9.1130 and 1.9.1131).
 - Fixed: the variable of a loop over `df.itertuples()` could be moved and assigned, but a move
   freed the row's text twice and a read after an assignment saw the old row. The variable now
   owns each row (roadmap 1.9.1072).
