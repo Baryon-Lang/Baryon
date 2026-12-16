@@ -61,7 +61,8 @@ hides a program's names.
 A function that can fail says so in its return type with `Raises[T, E]`: it returns a `T`, or fails
 with an `E`. Several error types are written as a union, `Raises[T, ParseError | IOError]`, or as
 an alias of one, `ReadErrors = ParseError | IOError`, and a function that returns nothing on
-success uses `Raises[None, E]`.
+success uses `Raises[None, E]`. A function raises at most 256 error types; join related ones
+into one type with a field that tells them apart.
 
 ```python
 def solve(

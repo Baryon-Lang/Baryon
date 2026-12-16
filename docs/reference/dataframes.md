@@ -168,6 +168,10 @@ def reprice(trades: InOut[DataFrame[Trade]], factor: f64):
     trades["volume"][0] = 7
 ```
 
+The argument must be a frame of the same columns; the struct that names its rows may differ. A
+frame is not an `InOut` argument of an optional frame, `InOut[DataFrame[Trade] | None]`: the
+function could store `None` where the caller keeps a frame.
+
 **Replacing a column.** `df["name"] = array` and `df.name = array` put a new array in place of the
 column. The array moves in and the old column is freed. Its length must be the frame's number of
 rows, or the assignment panics. A column passed as `InOut` is checked the same way when the call
@@ -379,7 +383,8 @@ print(value)
   `df.assign(backup=df.price.copy())`.
 - **One value fills every row**, as in pandas: `df.assign(fee=0.25, venue="NYSE")`. The value
   is a number, a `bool` or a `str`, a literal or computed, and the column has its type, so
-  `fee=1` gives a column of `i64`. A value that may be `None` is a compile error.
+  `fee=1` gives a column of `i64`. A value that may be `None` is a compile error, and so is a
+  column given twice in one `assign`, as a keyword given twice is in Python.
 - **`axis=1` and `axis="columns"` name the columns**, as in pandas: `df.drop("a", axis=1)`
   is `df.drop(columns="a")`, and `df.rename({"old": "new"}, axis="columns")` is
   `df.rename(columns={"old": "new"})`. The first argument can also be written `labels=` in

@@ -318,6 +318,7 @@ pub(crate) const LIBRARY: &[(&str, &str)] = library! {
     "special_distributions",
     "special_elliptic",
     "special_error",
+    "special_exact",
     "special_gamma",
     "special_helpers",
     "special_hurwitz",

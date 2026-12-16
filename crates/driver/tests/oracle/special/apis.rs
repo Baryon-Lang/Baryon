@@ -179,7 +179,8 @@ def main() -> Raises[None, OSError | ValueError]:
     check_value_errors()
 "#;
 
-/// Baryon program exercising `roots_*` invalid parameter panics and integer exact overflows.
+/// Baryon program exercising `roots_*` invalid parameter panics and exact counts past `int`,
+/// which `SciPy` gives as the nearest `f64` (issue #1457).
 const PANIC_PROGRAM: &str = r#"import sys
 from special import comb, factorial, roots_gegenbauer, roots_genlaguerre, roots_jacobi
 from special import roots_legendre
@@ -393,8 +394,6 @@ fn special_untested_apis_and_kwargs_match_oracle() {
             "alpha and beta must be greater than -1.",
         ),
         ("roots_gegenbauer_alpha", "alpha must be greater than -0.5."),
-        ("comb_overflow", "overflow"),
-        ("factorial_overflow", "overflow"),
     ];
     for (arg, expected_msg) in panic_cases {
         let ran = Command::new(&exe)
@@ -413,25 +412,50 @@ fn special_untested_apis_and_kwargs_match_oracle() {
         results.push((format!("panic/{arg}"), outcome));
     }
 
-    let exact66 = Command::new(&exe)
-        .arg("comb_66_33_exact")
-        .output()
-        .expect("run comb_66_33_exact");
-    let exact66_outcome = if exact66.status.success() {
-        let got = String::from_utf8_lossy(&exact66.stdout);
-        let tokens: Vec<&str> = got.split_whitespace().collect();
-        verify_scalar(&tokens, "7.219428434016266e+18", 8.0)
-    } else {
-        Err(format!(
-            "exit {:?}: {}",
-            exact66.status.code(),
-            stderr(&exact66).trim()
-        ))
-    };
-    results.push((
-        "comb(66.0,33.0,exact=True,repetition=False)".to_owned(),
-        exact66_outcome,
-    ));
+    exact_counts(&exe, &mut results);
 
     assert_oracle_results("special::apis", KNOWN, &results);
+}
+
+/// Runs the cases of `PANIC_PROGRAM` that print an exact count past `int`, and checks each
+/// against `SciPy`'s value, the nearest `f64` of the exact count (issue #1457).
+fn exact_counts(exe: &std::path::Path, results: &mut Vec<(String, Result<(), String>)>) {
+    let exact_cases = [
+        (
+            "comb_66_33_exact",
+            "comb(66.0,33.0,exact=True,repetition=False)",
+            "7.219428434016266e+18",
+        ),
+        (
+            "comb_overflow",
+            "comb(67.0,33.0,exact=True,repetition=False)",
+            "1.4226520737620287e+19",
+        ),
+        (
+            "factorial_overflow",
+            "factorial(21.0,exact=True)",
+            "5.109094217170944e+19",
+        ),
+    ];
+    for (arg, id, expected) in exact_cases {
+        let ran = match Command::new(exe).arg(arg).output() {
+            Ok(ran) => ran,
+            Err(error) => {
+                results.push((id.to_owned(), Err(format!("could not run: {error}"))));
+                continue;
+            }
+        };
+        let outcome = if ran.status.success() {
+            let got = String::from_utf8_lossy(&ran.stdout);
+            let tokens: Vec<&str> = got.split_whitespace().collect();
+            verify_scalar(&tokens, expected, 8.0)
+        } else {
+            Err(format!(
+                "exit {:?}: {}",
+                ran.status.code(),
+                stderr(&ran).trim()
+            ))
+        };
+        results.push((id.to_owned(), outcome));
+    }
 }

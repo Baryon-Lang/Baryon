@@ -87,7 +87,10 @@ def fftfreq(n: int, d: f64 = 1.0) -> Array[f64, 1]:
     """The frequency of each entry of an `fft` of length `n` whose samples are `d` apart, as
     `numpy.fft.fftfreq(n, d)`: `[0, 1, ..., (n - 1) // 2, -(n // 2), ..., -1] / (d * n)`, in
     cycles per unit of `d`.
+    Panics when `n` is below 1 or `d` is 0, where NumPy raises (roadmap 1.9.1082).
     """
+    assert n >= 1, "fftfreq needs a length of at least 1"
+    assert d != 0.0, "fftfreq needs a sample spacing that is not 0"
     result = Array.zeros(n)
     scale = 1.0 / (n * d)
     for k in range(n):
@@ -101,7 +104,10 @@ def fftfreq(n: int, d: f64 = 1.0) -> Array[f64, 1]:
 def rfftfreq(n: int, d: f64 = 1.0) -> Array[f64, 1]:
     """The frequency of each entry of an `rfft` of length `n`, as `numpy.fft.rfftfreq(n, d)`:
     `[0, 1, ..., n // 2] / (d * n)`.
+    Panics when `n` is below 1 or `d` is 0, as `fftfreq` does.
     """
+    assert n >= 1, "rfftfreq needs a length of at least 1"
+    assert d != 0.0, "rfftfreq needs a sample spacing that is not 0"
     result = Array.zeros(n // 2 + 1)
     scale = 1.0 / (n * d)
     for k in range(n // 2 + 1):
