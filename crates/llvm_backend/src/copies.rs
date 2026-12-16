@@ -44,6 +44,7 @@ impl<'db> Function<'_, '_, 'db> {
         let (to, _) = self.place(destination)?;
         let llvm = self.types.value(ty)?;
         self.line(&format!("store {llvm} {value}, ptr {to}"));
+        self.zero_padding(&to, ty)?;
         self.line(&format!("br label %{}", block_label(target)));
         Ok(())
     }
@@ -157,6 +158,8 @@ impl<'db> Function<'_, '_, 'db> {
                 "getelementptr inbounds {llvm}, ptr {buffer}, i64 {index}"
             ));
             function.line(&format!("store {llvm} {value}, ptr {to}"));
+            // A whole-value store leaves padding undefined (roadmap 1.9.1126).
+            function.zero_padding(&to, element)?;
             Ok(())
         })?;
         let mut value = self.emit(&format!("insertvalue {header} poison, ptr {buffer}, 0"));

@@ -187,6 +187,7 @@ impl<'db> Function<'_, '_, 'db> {
             let (out, _) = self.place(destination)?;
             let value_type = self.types.value(shape.value)?;
             self.line(&format!("store {value_type} {value}, ptr {out}"));
+            self.zero_padding(&out, shape.value)?;
         }
         if self.owns_memory(shape.key) {
             let key_at = self.emit(&format!(

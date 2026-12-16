@@ -95,11 +95,12 @@ impl<'db> Function<'_, '_, 'db> {
         elements: &[Operand<'db>],
     ) -> Result<(), Unsupported> {
         for (position, operand) in elements.iter().enumerate() {
-            let (value, _) = self.value(operand)?;
+            let (value, element) = self.value(operand)?;
             let at = self.emit(&format!(
                 "getelementptr inbounds {llvm}, ptr {data}, i64 {position}"
             ));
             self.line(&format!("store {llvm} {value}, ptr {at}"));
+            self.zero_padding(&at, element)?;
         }
         Ok(())
     }
@@ -155,6 +156,7 @@ impl<'db> Function<'_, '_, 'db> {
             "getelementptr inbounds {llvm}, ptr {data}, i64 {length}"
         ));
         self.line(&format!("store {llvm} {value}, ptr {at}"));
+        self.zero_padding(&at, element)?;
         let longer = self.emit(&format!("add i64 {length}, 1"));
         self.line(&format!("store i64 {longer}, ptr {length_at}"));
         self.line(&format!("br label %{}", block_label(target)));
@@ -189,6 +191,7 @@ impl<'db> Function<'_, '_, 'db> {
         let value = self.emit(&format!("load {llvm}, ptr {at}"));
         let (address, _) = self.place(destination)?;
         self.line(&format!("store {llvm} {value}, ptr {address}"));
+        self.zero_padding(&address, element)?;
         self.line(&format!("store i64 {shorter}, ptr {length_at}"));
         self.line(&format!("br label %{}", block_label(target)));
         Ok(())
