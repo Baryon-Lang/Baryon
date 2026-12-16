@@ -28,6 +28,15 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   SciPy 1.18.1's bits, and `method="L-BFGS-B"` (both 2-point forward finite differences and
   analytic `jac=`) returning `LbfgsbResult` ([Optimization](docs/reference/optimize.md), roadmap
   3.20.7).
+- Fixed: `complex(imag=2.0, real=1.0)` built `2+1j`: the keywords of `complex(...)` and
+  `round(...)` now take their parameters' places, computed in the order written, and a keyword
+  a built-in has no parameter for, such as `float(x=1.0)`, is an error (roadmap 1.9.1156).
+- Fixed: a damaged Parquet file whose metadata gives a length near the largest integer
+  overflowed the reader's cursor, panicking in a debug build and read as a frame in a release
+  build; it now raises `ValueError` (roadmap 1.9.1155).
+- Fixed: a `match` capture of a variable a `prange` body shares passed the check and stopped
+  the build with a compiler bug; the capture now borrows the variable, so it cannot be moved
+  (roadmap 1.9.1153).
 - Fixed: the variable of a loop over `df.itertuples()` could be moved and assigned, but a move
   freed the row's text twice and a read after an assignment saw the old row. The variable now
   owns each row (roadmap 1.9.1072).

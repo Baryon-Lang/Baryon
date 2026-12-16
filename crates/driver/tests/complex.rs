@@ -117,3 +117,61 @@ error: `<` cannot order `complex128` values
    |          ^^^^^ no order";
     assert_eq!(check_one(program), expected);
 }
+
+/// `complex(...)` and `round(...)` take their parameters by Python's keywords, `real=` and
+/// `imag=`, `number=` and `ndigits=`, in either order (roadmap 1.9.1156, Neon's issue #1577);
+/// before, keywords were taken in the order written, so `complex(imag=2.0, real=1.0)` built
+/// `2+1j`. A keyword that names no parameter, such as `float(x=1.0)`, whose argument Python
+/// takes only by position, is an error, as is a parameter given twice or one left out.
+#[test]
+fn keywords_of_built_in_calls_name_their_parameters() {
+    let program = r"
+def main():
+    z = complex(imag=2.0, real=1.0)
+    w = complex(1.0, imag=2.0)
+    r = round(ndigits=2, number=2.5)
+    print(z, w, r)
+    print(float(x=1.0))
+    print(complex(imag=2.0))
+    print(complex(1.0, real=2.0))
+    print(round(2.0, digits=1))
+    print(len(obj=[1]))
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `float(...)` has no parameter `x`
+ --> main.byn:6:17
+  |
+6 |     print(float(x=1.0))
+  |                 ^ not a parameter
+  = note: pass its arguments by position
+
+error: `complex(...)` is missing `real`
+ --> main.byn:7:11
+  |
+7 |     print(complex(imag=2.0))
+  |           ^^^^^^^^^^^^^^^^^ missing an argument
+  = note: give `real` too, by position or by keyword
+
+error: `complex(...)` is given `real` twice
+ --> main.byn:8:24
+  |
+8 |     print(complex(1.0, real=2.0))
+  |                        ^^^^ given again here
+
+error: `round(...)` has no parameter `digits`
+ --> main.byn:9:22
+  |
+9 |     print(round(2.0, digits=1))
+  |                      ^^^^^^ not a parameter
+  = note: its parameters are `number`, `ndigits`
+
+error: `len(...)` has no parameter `obj`
+  --> main.byn:10:15
+   |
+10 |     print(len(obj=[1]))
+   |               ^^^ not a parameter
+   = note: pass its arguments by position"
+    );
+}

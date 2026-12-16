@@ -34,6 +34,7 @@ mod arrays;
 mod assignment;
 mod axes;
 mod binding;
+mod builtin_keywords;
 mod builtin_kinds;
 mod builtins;
 mod calls;

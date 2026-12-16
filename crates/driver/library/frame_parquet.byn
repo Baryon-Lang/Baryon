@@ -58,6 +58,16 @@ def thrift_varint(data: Array[u8, 1], cur: InOut[list[int]]) -> int:
     return 0
 
 
+def thrift_past(data: Array[u8, 1], cur: InOut[list[int]], length: int) -> None:
+    """Moves the cursor past `length` bytes, or beyond the end of `data` when they are not
+    all there, so a length near the largest integer marks the metadata damaged instead of
+    overflowing the cursor (roadmap 1.9.1155)."""
+    if length < 0 or length > len(data) - cur[0]:
+        cur[0] = len(data) + 1
+    else:
+        cur[0] += length
+
+
 def thrift_zigzag(data: Array[u8, 1], cur: InOut[list[int]]) -> int:
     """The signed number at the cursor, written as Thrift writes one: zigzag in a varint."""
     value = thrift_varint(data, cur)
@@ -102,8 +112,7 @@ def thrift_skip(data: Array[u8, 1], cur: InOut[list[int]], kind: int, depth: int
     elif kind == 7:
         cur[0] += 8
     elif kind == 8:
-        length = thrift_varint(data, cur)
-        cur[0] += length
+        thrift_past(data, cur, thrift_varint(data, cur))
     elif kind == 9 or kind == 10:
         items = thrift_list(data, cur)
         item = cur[2]
@@ -278,7 +287,7 @@ def _schema(
             elif cur[1] == 4 and kind == 8:
                 size = thrift_varint(data, cur)
                 name = cur[0]
-                cur[0] += size
+                thrift_past(data, cur, size)
                 name_end = cur[0]
             elif cur[1] == 5:
                 children = thrift_zigzag(data, cur)

@@ -57,14 +57,18 @@ impl<'db> Builder<'db> {
     ) {
         let part = self.part_type(ty);
         // Both parts are copied out before either is stored, since one may read the other's
-        // place: `z = complex(z.imag, z.real)` (roadmap 1.9.168).
-        let parts = [real, imaginary].map(|argument| {
+        // place: `z = complex(z.imag, z.real)` (roadmap 1.9.168). They are computed in the
+        // order written, which keywords may reverse: `complex(imag=f(), real=g())` calls `f`
+        // first (roadmap 1.9.1156).
+        let mut parts = [(REAL, real), (IMAGINARY, imaginary)];
+        parts.sort_by_key(|&(_, argument)| self.tree.span(argument).start());
+        let parts = parts.map(|(field, argument)| {
             let operand = self.operand_as(argument, part);
             let value = self.temporary(part, argument);
             self.assign(Place::from(value), Rvalue::Use(operand), node);
-            value
+            (field, value)
         });
-        for (field, value) in [REAL, IMAGINARY].into_iter().zip(parts) {
+        for (field, value) in parts {
             let target = place.clone().project(Projection::Field(field));
             self.assign(target, Rvalue::Use(Operand::Copy(Place::from(value))), node);
         }

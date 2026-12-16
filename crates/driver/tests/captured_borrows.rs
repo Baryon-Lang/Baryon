@@ -144,3 +144,53 @@ def both(h: Holder, m: V | Cat) -> None:
 "#;
     assert_eq!(check_one(program), "");
 }
+
+/// A capture of a variable a `prange` body shares and only reads borrows it, since the body
+/// receives the variable as a read-only parameter, so moving the capture is refused (roadmap
+/// 1.9.1153, Neon's issue #1572). Before, the move passed the check and the build stopped
+/// with a compiler bug. A variable the body assigns is its own, and its capture may move.
+#[test]
+fn a_capture_of_a_variable_a_prange_body_shares_cannot_be_moved() {
+    let program = r"
+class Wrap(Struct):
+    arr: Array[f64, 1]
+
+
+class Other(Struct):
+    arr: Array[f64, 1]
+
+
+def eat(w: Owned[Wrap]) -> f64:
+    return w.arr[0]
+
+
+def main():
+    u: Wrap | Other = Wrap(arr=Array([6.0, 7.0]))
+    out = Array.zeros((4,))
+    for i in prange(4):
+        match u:
+            case Wrap() as ww:
+                out[i] = eat(ww)
+            case Other() as oo:
+                out[i] = oo.arr[1]
+    for i in prange(4):
+        v: Wrap | Other = Wrap(arr=Array([1.0, 2.0]))
+        match v:
+            case Wrap() as vv:
+                out[i] = eat(vv)
+            case Other() as oo:
+                out[i] = oo.arr[1]
+    print(out.sum())
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `ww` borrows part of `u`, so it cannot be moved
+  --> main.byn:19:30
+   |
+19 |                 out[i] = eat(ww)
+   |                              ^^ moved here
+   = note: a capture borrows from a borrowed subject (decision 0032); read the parts you need \
+inside the case, as `ww.copy()` is not built yet for a struct"
+    );
+}

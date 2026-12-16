@@ -227,8 +227,9 @@ impl<'db> Body<'db> {
 
     /// Whether the place `node` is itself borrowed, so that a capture of a part of it that is
     /// not a copy type borrows that part: a read-only parameter or a part of one, such as
-    /// `self.mask`, a loop variable that borrows its element, or a capture that borrows, or a
-    /// part of either (roadmap 1.9.357). Lowering names each of these in place.
+    /// `self.mask`, a loop variable that borrows its element, a capture that borrows, or a
+    /// part of any (roadmap 1.9.357), or a variable a `prange` body shares, which it receives
+    /// as a parameter (roadmap 1.9.1153). Lowering names each of these in place.
     pub(super) fn borrowed_subject(&self, node: NodeId) -> bool {
         let root = self.place_root(node);
         let Some(binding) = root.and_then(|root| match self.lowerer.definition(root) {
@@ -240,6 +241,7 @@ impl<'db> Body<'db> {
         self.modes.get(&binding) == Some(&Mode::Borrow)
             || self.loop_borrows_element(binding)
             || self.captures.contains_key(&binding)
+            || self.shared_by_prange(binding)
     }
 
     /// Reports the place `node` being changed or moved, as `verb` says, when it is a capture

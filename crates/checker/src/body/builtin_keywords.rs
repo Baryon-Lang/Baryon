@@ -1,0 +1,96 @@
+//! Keyword arguments of the built-in conversions and functions whose arguments are positions:
+//! `complex(real=1.0, imag=2.0)` and `round(number=x, ndigits=2)`, as Python
+//! names their parameters (roadmap 1.9.1156, Neon's issue #1577).
+//!
+//! Each keyword is put in the position of the parameter it names before the call is checked
+//! and recorded, so the stages after the checker see the arguments in parameter order, as for
+//! a call that gives them by position. Before, the keywords were appended in the order written,
+//! so `complex(imag=2.0, real=1.0)` built `2.0+1.0j`. A keyword the built-in has no parameter
+//! for, such as `float(x=1.0)`, whose parameter Python takes only by position, is an error, as
+//! Python's `TypeError` says; so is a parameter given twice, or one left out before a given one.
+//! Built-ins with keywords of their own, such as `print`'s `sep=` and `sorted`'s `key=`, check
+//! them where they are typed.
+
+use super::Body;
+use super::calls::Arguments;
+use syntax::{NodeId, Role};
+use types::{Key, Primitive, Type};
+
+impl<'db> Body<'db> {
+    /// The type of the call `node` of the built-in `name` with `arguments` when it gives a
+    /// keyword to a built-in whose arguments are positions: the call checked with each keyword
+    /// in its parameter's position, and recorded so. `None` for a call with no keyword or of a
+    /// built-in that checks its own keywords.
+    pub(super) fn keyword_builtin(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        if arguments.keywords.is_empty() {
+            return None;
+        }
+        let parameters = keyword_parameters(name)?;
+        let mut slots: Vec<Option<NodeId>> =
+            arguments.positional.iter().copied().map(Some).collect();
+        for &(keyword, value) in &arguments.keywords {
+            let text = self.tree.text(keyword, self.text);
+            let Some(index) = parameters.iter().position(|&parameter| parameter == text) else {
+                let message = format!("`{name}(...)` has no parameter `{text}`");
+                let hint = match parameters {
+                    [] => "pass its arguments by position".to_owned(),
+                    _ => format!("its parameters are `{}`", parameters.join("`, `")),
+                };
+                return Some(
+                    self.lowerer
+                        .error(keyword, &message, "not a parameter", Some(&hint)),
+                );
+            };
+            if slots.len() <= index {
+                slots.resize(index + 1, None);
+            }
+            if slots[index].replace(value).is_some() {
+                let message = format!("`{name}(...)` is given `{text}` twice");
+                return Some(
+                    self.lowerer
+                        .error(keyword, &message, "given again here", None),
+                );
+            }
+        }
+        if let Some(missing) = slots.iter().position(Option::is_none) {
+            let message = format!("`{name}(...)` is missing `{}`", parameters[missing]);
+            let hint = format!(
+                "give `{}` too, by position or by keyword",
+                parameters[missing]
+            );
+            return Some(
+                self.lowerer
+                    .error(node, &message, "missing an argument", Some(&hint)),
+            );
+        }
+        let ordered = Arguments {
+            positional: slots.into_iter().flatten().collect(),
+            keywords: Vec::new(),
+        };
+        let ty = self.builtin(node, name, &ordered);
+        if let Some(function) = self.tree.child(node, Role::Function)
+            && !self.typed.calls.contains_key(&Key(node))
+        {
+            self.record_builtin(node, function, &ordered, ty);
+        }
+        Some(ty)
+    }
+}
+
+/// Python's names of the parameters of the built-in `name`, in order, that a call may give by
+/// keyword: none for a conversion such as `float(x)` or for `len` and `abs`, whose argument
+/// Python takes only by position. `None` for a built-in that checks its own keywords.
+fn keyword_parameters(name: &str) -> Option<&'static [&'static str]> {
+    match name {
+        "complex" | "complex64" | "complex128" => Some(&["real", "imag"]),
+        "round" => Some(&["number", "ndigits"]),
+        "len" | "abs" => Some(&[]),
+        _ if Primitive::from_name(name).is_some() => Some(&[]),
+        _ => None,
+    }
+}
