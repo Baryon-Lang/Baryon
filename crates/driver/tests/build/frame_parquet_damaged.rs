@@ -2,6 +2,9 @@
 //! length near the largest integer in the metadata raises `ValueError` instead of overflowing
 //! the reader's cursor.
 
+use super::{baryon_build, package};
+use std::process::Command;
+
 /// A 100-byte file whose `created_by` text claims `2**63 - 10` bytes (Neon's issue #1576).
 /// Before, adding that length to the cursor panicked with an integer overflow in a debug build
 /// and, in a `--release` build, wrapped the cursor below zero, so the file was read as a frame.
@@ -32,10 +35,17 @@ def main() -> None:
     except ValueError as error:
         print(\"ValueError:\", error)
 ";
-    super::examples::prints(
-        "parquet-huge-length",
-        program,
-        "ValueError: ValueError(message='bad.parquet: the metadata of the file is damaged')\n",
-    )
-    .unwrap();
+    let directory = package("parquet-huge-length", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let ran = Command::new(&executable)
+        .current_dir(&*directory)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "ValueError: ValueError(message='bad.parquet: the metadata of the file is damaged')\n"
+    );
+    assert_eq!(ran.status.code(), Some(0));
 }
