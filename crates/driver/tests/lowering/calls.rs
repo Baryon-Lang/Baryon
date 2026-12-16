@@ -128,6 +128,8 @@ def halve[T: Number](x: T) -> T:
 
 /// `min` and `max` of numbers convert every argument to the result type, then keep the first
 /// best value: a later argument replaces it only when strictly smaller, or larger, as in Python.
+/// The inner `min`, which runs code, is computed first; the constant `0`, which runs none, is
+/// converted where `max` reads it (roadmap 1.9.1135).
 #[test]
 fn min_and_max_keep_the_first_best_value() {
     let program = "
@@ -145,54 +147,54 @@ fn(_1: f64, _2: i64) -> f64 {
     let _4: f64;
     let _5: f64;
     let _6: f64;
-    let _7: f64;
+    let _7: bool;
     let _8: f64;
-    let _9: f64;
-    let _10: bool;
+    let _9: bool;
+    let _10: f64;
     let _11: f64;
-    let _12: bool;
+    let _12: f64;
     let _13: bool;
 
     bb0: {
-        _4 = f64(0_i64);
-        _3 = copy _4;
-        _7 = copy _1;
-        _9 = f64(copy _2);
-        _8 = copy _9;
-        _10 = Less(copy _8, copy _7);
-        branch copy _10 -> [true: bb1, false: bb2];
+        _4 = copy _1;
+        _6 = f64(copy _2);
+        _5 = copy _6;
+        _7 = Less(copy _5, copy _4);
+        branch copy _7 -> [true: bb1, false: bb2];
     }
 
     bb1: {
-        _7 = copy _8;
+        _4 = copy _5;
         goto -> bb2;
     }
 
     bb2: {
-        _11 = 10.5_f64;
-        _12 = Less(copy _11, copy _7);
-        branch copy _12 -> [true: bb3, false: bb4];
+        _8 = 10.5_f64;
+        _9 = Less(copy _8, copy _4);
+        branch copy _9 -> [true: bb3, false: bb4];
     }
 
     bb3: {
-        _7 = copy _11;
+        _4 = copy _8;
         goto -> bb4;
     }
 
     bb4: {
-        _6 = copy _7;
-        _5 = copy _6;
-        _13 = Greater(copy _5, copy _3);
+        _3 = copy _4;
+        _11 = f64(0_i64);
+        _10 = copy _11;
+        _12 = copy _3;
+        _13 = Greater(copy _12, copy _10);
         branch copy _13 -> [true: bb5, false: bb6];
     }
 
     bb5: {
-        _3 = copy _5;
+        _10 = copy _12;
         goto -> bb6;
     }
 
     bb6: {
-        _0 = copy _3;
+        _0 = copy _10;
         return;
     }
 }

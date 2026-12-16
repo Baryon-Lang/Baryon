@@ -202,14 +202,22 @@ impl<'db> Builder<'db> {
     /// Computes the part `node` now and records where it is: an element, field or view by its
     /// place, anything else into a temporary that the statement drops unless a read moves it.
     fn evaluate_early(&mut self, node: NodeId) {
-        // A view, `a.T` or `a.reshape(...)`, is a place too, never a value of its own.
-        if (self.is_array_view(node) || self.names_place(node))
-            && let Some(place) = self.place(node)
-        {
-            self.evaluated.insert(node, Evaluated::Place(place));
-            return;
-        }
         let ty = self.ty(node);
+        // A view, `a.T` or `a.reshape(...)`, is a place too, never a value of its own.
+        if self.is_array_view(node) || self.names_place(node) {
+            let before = self.reported();
+            if let Some(place) = self.place(node) {
+                self.evaluated.insert(node, Evaluated::Place(place));
+                return;
+            }
+            // A place lowering cannot reach yet, `V(1.0).x`, is reported once: an empty
+            // temporary stands for it, so no later read computes it and reports it again.
+            if self.reported() > before {
+                let temporary = self.temporary(ty, node);
+                self.evaluated.insert(node, Evaluated::Value(temporary));
+                return;
+            }
+        }
         let temporary = self.temporary(ty, node);
         self.build_temporary(temporary, ty, node);
         self.evaluated.insert(node, Evaluated::Value(temporary));
