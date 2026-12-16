@@ -3,7 +3,8 @@
 //! `f64`, and counts whose working products overflowed before the answer did. Each value is the
 //! one the oracle's fixtures record: `SciPy` 1.18's where `SciPy` gets it right, and the true
 //! value, from mpmath, where `SciPy` loses it. It is checked to 1e-14 of its size, or exactly
-//! where it is 0, ±∞ or NaN.
+//! where it is 0, ±∞ or NaN. Exact counts past the range of `int` are checked against Python's
+//! own exact integers, rounded to `f64`.
 
 use super::{baryon_build, package, stderr};
 use std::io;
@@ -158,6 +159,51 @@ fn far_arguments_match_mpmath() -> io::Result<()> {
             (value - expected).abs() <= allowed * expected.abs(),
             "got {line}, expected {expected:e}"
         );
+    }
+    Ok(())
+}
+
+/// `factorial`, `comb` and `perm` with `exact=True` past the range of `int` (roadmap 1.9.1057,
+/// Neon's issue #1457): the count is formed exactly and rounded once, so each line is Python's
+/// `float(math.factorial(21))` and so on, `inf` past the largest `f64`. The product was kept in
+/// an `int`, which panicked in a debug build and wrapped in a release one, printing negative
+/// counts and 0.0.
+#[test]
+fn exact_counts_past_the_range_of_int_are_rounded_once() -> io::Result<()> {
+    let program = "\
+from special import comb, factorial, perm
+
+
+def main():
+    print(factorial(21.0, exact=True), factorial(66.0, exact=True))
+    print(factorial(170.0, exact=True), factorial(171.0, exact=True))
+    print(comb(67.0, 33.0, exact=True), comb(1000.0, 500.0, exact=True))
+    print(comb(2000.0, 1000.0, exact=True), comb(100000.0, 50.0, exact=True))
+    print(perm(21.0, 21.0, exact=True), perm(200.0, 100.0, exact=True))
+    print(perm(1e15, 2.0, exact=True), perm(5.0, 0.0, exact=True))
+";
+    let expected = "\
+5.109094217170944e+19 5.443449390774431e+92
+7.257415615307999e+306 inf
+1.4226520737620287e+19 2.7028824094543655e+299
+inf 3.2479111644852885e+185
+5.109094217170944e+19 8.450550186924629e+216
+9.99999999999999e+29 1.0
+";
+    super::build_runtime();
+    let directory = package("special-exact-counts", &[("main.byn", program)])?;
+    for mode in [&[][..], &["--release"][..]] {
+        let executable = directory.join("program");
+        let output = Command::new(super::BARYON)
+            .arg("build")
+            .args(mode)
+            .arg(directory.join("package"))
+            .arg(&executable)
+            .output()?;
+        assert!(output.status.success(), "{}", stderr(&output));
+        let ran = Command::new(&executable).output()?;
+        assert_eq!(stderr(&ran), "", "{mode:?}");
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), expected, "{mode:?}");
     }
     Ok(())
 }

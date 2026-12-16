@@ -134,10 +134,14 @@ def least_squares[*Ts](
 
     Raises `ValueError` with SciPy's message when the residuals at `x0` are not finite. Panics,
     with SciPy's message, on a tolerance below ε, a `max_nfev` below 1, or fewer residuals than
-    parameters, where SciPy raises `ValueError`."""
+    parameters, where SciPy raises `ValueError`. Also panics on a `diff_step` that is not
+    finite, which SciPy takes and which makes every derivative NaN, so the fit stops at once
+    and reports success (roadmap 1.9.1081)."""
     assert ftol >= EPSILON and xtol >= EPSILON and gtol >= EPSILON, (
         "All tolerances must be higher than machine epsilon (2.22e-16) for method 'lm'."
     )
+    if diff_step is not None:
+        assert math.isfinite(diff_step), f"`diff_step` must be finite, got {diff_step}"
     if max_nfev is not None:
         assert max_nfev > 0, "`max_nfev` must be None or positive integer."
     n = len(x0)

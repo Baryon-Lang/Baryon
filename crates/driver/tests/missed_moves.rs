@@ -1,9 +1,9 @@
-//! Moves the checker once missed (roadmap 1.9.924, 1.9.931, 1.9.932, 1.9.934, 1.9.873 and
-//! 1.9.1009): an annotated assignment that read its own name after binding it, a field deep
-//! inside a struct with `__del__`, two fields of a narrowed optional, a store into a narrowed
-//! value a field move took, a spread argument beside the tuple it spreads, and an operand a
-//! comparison chain would compute twice. Each built a program that
-//! freed a value twice or read one after it was freed.
+//! Moves the checker once missed (roadmap 1.9.924, 1.9.931, 1.9.932, 1.9.934, 1.9.873,
+//! 1.9.1009 and 1.9.1085): an annotated assignment that read its own name after binding it, a
+//! field deep inside a struct with `__del__`, two fields of a narrowed optional, a store into a
+//! narrowed value a field move took, a spread argument beside the tuple it spreads, an operand a
+//! comparison chain would compute twice, and a move before a spread that raises. Each built a
+//! program that freed a value twice or read one after it was freed.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -325,4 +325,49 @@ error: `n.extra` is moved by a call in this statement, and with it all of `n`, w
    |                   --------------- this call moves all of `n`
    = note: moving a field out of `n` after a check for `None` takes the whole value; to keep `n`, move a copy: `n.extra.copy()`"
     );
+}
+
+/// The arguments before a `*` spread are checked before the spread, in the order the call
+/// computes them (roadmap 1.9.1085, Neon's issue #1494): the checker checked the spread first,
+/// so an error it raised was taken to leave `xs` in place, and the handler's `eat(xs)` freed
+/// the list `[xs]` had already freed.
+#[test]
+fn a_spread_raises_after_the_arguments_before_it_move() {
+    let program = r#"class Oops(Exception):
+    msg: str
+
+
+def fail() -> Raises[i64, Oops]:
+    raise Oops("boom")
+
+
+def eat(xs: Owned[list[i64]]) -> None:
+    print(len(xs))
+
+
+def take(xs: Owned[list[list[i64]]], n: i64) -> None:
+    print(len(xs), n)
+
+
+def main() -> None:
+    cb: Callable[[Owned[list[list[i64]]], i64], None] = take
+    xs = [10, 20, 30, 40]
+    try:
+        cb([xs], *(fail(),))
+    except Oops:
+        eat(xs)
+"#;
+    let expected = [
+        "error: `xs` was moved\n",
+        "  --> main.byn:23:13\n",
+        "   |\n",
+        "23 |         eat(xs)\n",
+        "   |             ^^ read after the move\n",
+        "  ::: main.byn:21:13\n",
+        "   |\n",
+        "21 |         cb([xs], *(fail(),))\n",
+        "   |             -- `xs` moved here\n",
+        "   = note: to keep both, move a copy: `xs.copy()`",
+    ];
+    assert_eq!(check_one(program), expected.concat());
 }

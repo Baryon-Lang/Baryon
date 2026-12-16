@@ -367,8 +367,8 @@ its default scaling, `norm="backward"`:
 - `rfft(x)` transforms real samples and keeps the first n // 2 + 1 frequencies, since the rest
   are their complex conjugates. `irfft(x, n)` turns such a half spectrum back into n real
   samples; `n` defaults to 2 * (len(x) - 1), so give it for an odd number of samples.
-- `fftfreq(n, d)` and `rfftfreq(n, d)` give the frequency of each entry, in cycles per unit of
-  `d`, the spacing of the samples.
+- `fftfreq(n, d)` and `rfftfreq(n, d)` give each entry's frequency, in cycles per unit of `d`,
+  the sample spacing. Each panics when `n` is below 1 or `d` is 0, where NumPy raises.
 
 ```python
 from math import cos, pi
