@@ -9,9 +9,10 @@
 //! (roadmap 1.9.1037, Neon's issue #1434). Every whole-value store does it: an assignment, a
 //! parameter stored in its slot on entry, a list display, `append` and `pop`, a `dict` value
 //! removed, a copy, a box and a union member (roadmap 1.9.1126 to 1.9.1131), and the padding
-//! counted reaches inside tuples, unboxed `T | None` values and union members at any depth. Bytes read in, by `Array.frombuffer` or
-//! `Array.fromfile`, keep their padding bytes as read, as `NumPy` keeps them. An element type
-//! with no padding, a number or a struct whose fields fill it, is left uninitialized as before.
+//! counted reaches inside tuples, unboxed `T | None` values and union members at any depth.
+//! Bytes read in, by `Array.frombuffer` or `Array.fromfile`, keep their padding bytes as read,
+//! as `NumPy` keeps them. An element type with no padding, a number or a struct whose fields
+//! fill it, is left uninitialized as before.
 //!
 //! Cost: one `llvm.memset` over a new array of padded elements, and a store of zeros for each
 //! padding gap at each store of a padded value, a few bytes that LLVM writes as one or two

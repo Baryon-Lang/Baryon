@@ -14,7 +14,7 @@ use std::process::Command;
 /// one, no byte written or tested is uninitialised.
 #[test]
 fn padding_is_written_as_zeros() {
-    runs_clean("zeroed-padding", PROGRAM, PRINTED);
+    runs_clean("zeroed-padding", PROGRAM, PRINTED).unwrap();
 }
 
 /// Padding stays zero through every other whole-value store (Neon's issues #1544, #1546,
@@ -26,14 +26,18 @@ fn padding_is_written_as_zeros() {
 /// reported uninitialised bytes in both builds and the debug build printed larger counts.
 #[test]
 fn padding_is_zero_after_every_store() {
-    runs_clean("zeroed-padding-stores", STORES, STORED);
+    runs_clean("zeroed-padding-stores", STORES, STORED).unwrap();
 }
 
 /// Builds `program` in debug and `--release`, runs each under Valgrind where there is one,
 /// and checks it prints `printed` with no error.
-fn runs_clean(name: &str, program: &str, printed: &str) {
-    let directory = package(name, &[("main.byn", program)]).unwrap();
-    let (output, debug) = baryon_build(&directory).unwrap();
+///
+/// # Errors
+///
+/// Returns the error of writing the package or of starting a build or a run.
+fn runs_clean(name: &str, program: &str, printed: &str) -> std::io::Result<()> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let (output, debug) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let release = directory.join("release");
     let output = Command::new(BARYON)
@@ -41,8 +45,7 @@ fn runs_clean(name: &str, program: &str, printed: &str) {
         .arg("--release")
         .arg(directory.join("package"))
         .arg(&release)
-        .output()
-        .unwrap();
+        .output()?;
     assert!(output.status.success(), "{}", stderr(&output));
     let there = Command::new("valgrind")
         .arg("--version")
@@ -54,18 +57,15 @@ fn runs_clean(name: &str, program: &str, printed: &str) {
                 .args(["--quiet", "--error-exitcode=99"])
                 .arg(&executable)
                 .current_dir(&directory)
-                .output()
-                .unwrap()
+                .output()?
         } else {
-            Command::new(&executable)
-                .current_dir(&directory)
-                .output()
-                .unwrap()
+            Command::new(&executable).current_dir(&directory).output()?
         };
         assert_eq!(stderr(&ran), "");
         assert_eq!(ran.status.code(), Some(0));
         assert_eq!(String::from_utf8_lossy(&ran.stdout), printed);
     }
+    Ok(())
 }
 
 /// The program of [`padding_is_written_as_zeros`].
