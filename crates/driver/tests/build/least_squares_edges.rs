@@ -70,7 +70,7 @@ def main() -> Raises[None, ValueError]:
 fn huge_singular_values_converge() {
     prints(
         "least-squares-huge-singular-values",
-        r#"from optimize import least_squares
+        r"from optimize import least_squares
 
 
 def f_52(x: Array[f64, 1]) -> Array[f64, 1]:
@@ -84,7 +84,7 @@ def j_52(x: Array[f64, 1]) -> Array[f64, 2]:
 def main() -> Raises[None, ValueError]:
     r = least_squares(f_52, Array([0.0, 0.0]), jac=j_52, max_nfev=20)
     print(r.status, r.success, r.nfev, r.njev, r.cost, r.x)
-"#,
+",
         "1 True 3 3 0.0 [ 1. -2.]\n",
     )
     .unwrap();
@@ -140,6 +140,92 @@ def main():
         "The robust loss of the residuals is not finite.\n"
             .repeat(3)
             .as_str(),
+    )
+    .unwrap();
+}
+
+/// Residuals that stay NaN after a finite start shrink the radius until the step is nothing,
+/// and `trf` then stops at `x0` with status -3, where `SciPy` calls `fun` with a NaN `x` and
+/// reports success (roadmap 1.9.1116, Neon's issue #1534).
+#[test]
+fn residuals_that_stay_nan_end_in_failure() {
+    prints(
+        "least-squares-nan-residuals",
+        r#"import math
+from optimize import least_squares
+
+
+def f_guard_nan(x: Array[f64, 1]) -> Array[f64, 1]:
+    if x[0] == 0.0 and x[1] == 0.0:
+        return Array([-1.0, -2.0])
+    if math.isnan(x[0]) or math.isnan(x[1]):
+        print("fun invoked with NaN:", x)
+        return Array([0.0, 0.0])
+    return Array([math.nan, math.nan])
+
+
+def j_id(x: Array[f64, 1]) -> Array[f64, 2]:
+    return Array([[1.0, 0.0], [0.0, 1.0]])
+
+
+def main() -> Raises[None, ValueError]:
+    r = least_squares(f_guard_nan, Array([0.0, 0.0]), jac=j_id)
+    print("result:", r.status, r.success, r.nfev, r.njev, r.cost, r.optimality, r.x)
+"#,
+        "result: -3 False 180 1 2.5 2.0 [0. 0.]\n",
+    )
+    .unwrap();
+}
+
+/// A step into a region where the residuals are NaN is retried smaller, as in `SciPy`, which
+/// gives the same status, `nfev` and `x` (roadmap 1.9.1116).
+#[test]
+fn a_step_into_nan_residuals_is_retried() {
+    prints(
+        "least-squares-nan-retry",
+        r"import math
+from optimize import least_squares
+
+
+def guarded(x: Array[f64, 1]) -> Array[f64, 1]:
+    if x[0] > 1.2:
+        return Array([math.nan])
+    return Array([math.exp(x[0]) - math.e])
+
+
+def main() -> Raises[None, ValueError]:
+    r = least_squares(guarded, Array([-1.0]))
+    print(r.status, r.success, r.nfev, round(r.x[0], 12))
+",
+        "1 True 9 1.0\n",
+    )
+    .unwrap();
+}
+
+/// A trial point holding a NaN is called as `SciPy` calls it. Here the giant scale overflows
+/// the first step into NaN and `fun` answers zeros there, which `SciPy` accepts as a success
+/// at a NaN `x` before its SVD fails; `trf` stops at `x0` with status -3 instead (roadmap
+/// 1.9.1116). NaN residuals at such a point run out the evaluations with status 0, as in
+/// `SciPy`; the oracle case `trf.scale_giant` checks that.
+#[test]
+fn finite_residuals_at_a_nan_trial_point_end_in_failure() {
+    prints(
+        "least-squares-nan-point",
+        r"import math
+from optimize import least_squares
+
+
+def giant(x: Array[f64, 1]) -> Array[f64, 1]:
+    if math.isnan(x[0]) or math.isnan(x[1]):
+        return Array([0.0, 0.0, 0.0])
+    return Array([1e120 * (x[0] - 2.0), 1e120 * (x[1] + 3.0), 1e120 * (x[0] + x[1])])
+
+
+def main() -> Raises[None, ValueError]:
+    r = least_squares(giant, Array([0.0, 0.0]))
+    print(r.status, r.success, r.nfev, r.x)
+",
+        "-3 False 2 [0. 0.]\n",
     )
     .unwrap();
 }
