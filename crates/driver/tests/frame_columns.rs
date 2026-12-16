@@ -1,6 +1,6 @@
 //! Choosing and changing the columns of a frame (roadmap 3.13.4, decision 0045), through
 //! every stage up to the type checker: `df[["a", "b"]]`, `assign`, `drop` and `rename`, the
-//! type each gives, and the mistakes each reports.
+//! type each gives, and the mistakes each reports, a column given twice to `assign` among them.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -352,4 +352,34 @@ error: `DataFrame[symbol: str, price: f64]` has no column `cost`
    |                                  ^^^^^^ not a column
    = note: its columns are `symbol`, `price`"#
     );
+}
+
+/// A column given twice to `assign` is an error (roadmap 1.9.1086, Neon's issue #1495), as a
+/// keyword given twice is in Python: the checker kept the last value's type while lowering
+/// built both, so `x="hello"` was built as a column of `i64` and crashed, and two arrays
+/// leaked the first.
+#[test]
+fn a_column_given_twice_to_assign_is_reported() {
+    let program = r#"
+def main():
+    df = DataFrame({"a": Array([1, 2])})
+    df2 = df.assign(x="hello", x=Array([5, 6]))
+    df3 = df.assign(y=Array([3, 4]), y=Array([5, 6]))
+"#;
+    let expected = [
+        "error: the column `x` is given twice\n",
+        " --> main.byn:3:32\n",
+        "  |\n",
+        "3 |     df2 = df.assign(x=\"hello\", x=Array([5, 6]))\n",
+        "  |                                ^ already given\n",
+        "  = note: give each column once\n",
+        "\n",
+        "error: the column `y` is given twice\n",
+        " --> main.byn:4:38\n",
+        "  |\n",
+        "4 |     df3 = df.assign(y=Array([3, 4]), y=Array([5, 6]))\n",
+        "  |                                      ^ already given\n",
+        "  = note: give each column once",
+    ];
+    assert_eq!(check_one(program), expected.concat());
 }

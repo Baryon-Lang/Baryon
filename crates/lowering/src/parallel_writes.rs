@@ -28,7 +28,10 @@ impl<'db> Builder<'db> {
         let mut writes = Vec::new();
         match self.tree.kind(node) {
             SyntaxKind::Assign | SyntaxKind::AnnotatedAssign => {
-                let targets: Vec<NodeId> = self.tree.children_with(node, Role::Target).collect();
+                let mut targets = Vec::new();
+                for target in self.tree.children_with(node, Role::Target) {
+                    self.target_leaves(target, &mut targets);
+                }
                 for target in targets {
                     let number = self.variable(target).is_some_and(|local| {
                         matches!(
@@ -93,6 +96,20 @@ impl<'db> Builder<'db> {
             _ => {}
         }
         Some(writes)
+    }
+
+    /// The targets an assignment's target `target` writes, onto `leaves`: each item of a
+    /// tuple target such as `a[i], b[i] = ...`, however nested, and any other target itself.
+    /// A tuple target names no variable of its own, so each item is a write of the variable it
+    /// starts from (roadmap 1.9.1038, Neon's issue #1435).
+    fn target_leaves(&self, target: NodeId, leaves: &mut Vec<NodeId>) {
+        if self.tree.kind(target) == SyntaxKind::Tuple {
+            for item in self.tree.children_with(target, Role::Item) {
+                self.target_leaves(item, leaves);
+            }
+        } else {
+            leaves.push(target);
+        }
     }
 
     /// Whether `node` is an in-place operator on an element of an array the loop lists in

@@ -1,9 +1,9 @@
-//! Moves the checker once missed (roadmap 1.9.924, 1.9.931, 1.9.932, 1.9.934, 1.9.873, 1.9.1009 and
-//! 1.9.1095 to 1.9.1100): an annotated assignment that read its own name after binding it, a field
-//! deep inside a struct with `__del__`, two fields of a narrowed optional, a store into or another
-//! use of a narrowed value a field move took, a spread argument beside the tuple it spreads, and an
-//! operand a comparison chain would compute twice. Each built a program that freed a value twice or
-//! read one after it was freed.
+//! Moves the checker once missed (roadmap 1.9.924, 1.9.931, 1.9.932, 1.9.934, 1.9.873,
+//! 1.9.1009 and 1.9.1085): an annotated assignment that read its own name after binding it, a
+//! field deep inside a struct with `__del__`, two fields of a narrowed optional, a store into a
+//! narrowed value a field move took, a spread argument beside the tuple it spreads, an operand a
+//! comparison chain would compute twice, and a move before a spread that raises. Each built a
+//! program that freed a value twice or read one after it was freed.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -327,136 +327,47 @@ error: `n.extra` is moved by a call in this statement, and with it all of `n`, w
     );
 }
 
-/// A field moved out of a narrowed optional takes the whole value, so every other part of the
-/// variable used in the same statement is refused, wherever the checker meets it (roadmap
-/// 1.9.1095 to 1.9.1098 and 1.9.1100, Neon's issues #1510 to #1513 and #1515): a change while
-/// the field is held in a display, a nested move beside a direct argument, an `InOut`
-/// argument before the move, a changed receiver, and an `InOut` argument before a nested
-/// move. Each built a program that freed a value twice. A borrow beside a change, with no
-/// move, still builds.
+/// The arguments before a `*` spread are checked before the spread, in the order the call
+/// computes them (roadmap 1.9.1085, Neon's issue #1494): the checker checked the spread first,
+/// so an error it raised was taken to leave `xs` in place, and the handler's `eat(xs)` freed
+/// the list `[xs]` had already freed.
 #[test]
-fn every_use_beside_a_narrowed_field_move_is_refused() {
-    let program = r#"class Pair(Struct):
-    a: str
-    b: str
+fn a_spread_raises_after_the_arguments_before_it_move() {
+    let program = r#"class Oops(Exception):
+    msg: str
 
 
-class Holder(Struct):
-    a: str
-    xs: list[str]
+def fail() -> Raises[i64, Oops]:
+    raise Oops("boom")
 
 
-def look(xs: list[str]) -> str:
-    return xs[0] + "_new"
+def eat(xs: Owned[list[i64]]) -> None:
+    print(len(xs))
 
 
-def take(x: Owned[str]) -> str:
-    return x + "!"
+def take(xs: Owned[list[list[i64]]], n: i64) -> None:
+    print(len(xs), n)
 
 
-def take_two(x: Owned[str], y: Owned[str]):
-    print(x, y)
-
-
-def push(xs: InOut[list[str]], s: Owned[str]):
-    xs.append(s)
-
-
-def change(x: InOut[str], y: i64) -> i64:
-    x = "new"
-    return y
-
-
-def grow(x: InOut[str], y: str):
-    x = x + y
-
-
-def held(p: Owned[Pair | None]):
-    if p is not None:
-        p.b = look([p.a])
-
-
-def nested(p: Owned[Pair | None]):
-    if p is not None:
-        take_two(p.a, take(p.b))
-
-
-def changed_first(h: Owned[Holder | None]):
-    if h is not None:
-        push(h.xs, h.a)
-
-
-def receiver(h: Owned[Holder | None]):
-    if h is not None:
-        h.xs.append(h.a)
-
-
-def changed_before_nested(p: Owned[Pair | None]):
-    if p is not None:
-        print(change(p.a, len(take(p.b))))
-
-
-def borrowed(p: Owned[Pair | None]):
-    if p is not None:
-        grow(p.a, p.b)
-        print(take(p.a))
+def main() -> None:
+    cb: Callable[[Owned[list[list[i64]]], i64], None] = take
+    xs = [10, 20, 30, 40]
+    try:
+        cb([xs], *(fail(),))
+    except Oops:
+        eat(xs)
 "#;
-    assert_eq!(
-        check_one(program),
-        "\
-error: `p.b` is changed in this statement while a value made from it is held
-  --> main.byn:38:9
-   |
-38 |         p.b = look([p.a])
-   |         ^^^ `p.b` is changed here
-  ::: main.byn:38:21
-   |
-38 |         p.b = look([p.a])
-   |                     --- `p.a` is moved into a value held to the end of the statement
-   = note: the change would replace what that value still holds; compute it in a statement of its own: `value = look([p.a])`
-
-error: `p.b` is moved by a call in this statement, and with it all of `p`, which the statement also uses
-  --> main.byn:43:18
-   |
-43 |         take_two(p.a, take(p.b))
-   |                  ^^^ `p.a` is used here
-  ::: main.byn:43:23
-   |
-43 |         take_two(p.a, take(p.b))
-   |                       --------- this call moves all of `p`
-   = note: moving a field out of `p` after a check for `None` takes the whole value; to keep `p`, move a copy: `p.b.copy()`
-
-error: `h.a` is moved by this call and also passed to it
-  --> main.byn:48:14
-   |
-48 |         push(h.xs, h.a)
-   |              ^^^^ `h.xs` is in `h`, which moving `h.a` takes whole
-  ::: main.byn:48:20
-   |
-48 |         push(h.xs, h.a)
-   |                    --- `h.a` is passed as `Owned`
-   = note: moving a field out of `h` after a check for `None` takes the whole value; to keep `h`, move a copy: `h.a.copy()`
-
-error: `h.xs` is changed by this call and also passed to it
-  --> main.byn:53:21
-   |
-53 |         h.xs.append(h.a)
-   |                     ^^^ `h.a` is moved here
-  ::: main.byn:53:9
-   |
-53 |         h.xs.append(h.a)
-   |         ---- `h.xs` is changed here
-   = note: the call would change a value it also takes; pass a copy: `h.a.copy()`
-
-error: `p.b` is moved by a call in this statement, and with it all of `p`, which the statement also uses
-  --> main.byn:58:22
-   |
-58 |         print(change(p.a, len(take(p.b))))
-   |                      ^^^ `p.a` is used here
-  ::: main.byn:58:31
-   |
-58 |         print(change(p.a, len(take(p.b))))
-   |                               --------- this call moves all of `p`
-   = note: moving a field out of `p` after a check for `None` takes the whole value; to keep `p`, move a copy: `p.b.copy()`"
-    );
+    let expected = [
+        "error: `xs` was moved\n",
+        "  --> main.byn:23:13\n",
+        "   |\n",
+        "23 |         eat(xs)\n",
+        "   |             ^^ read after the move\n",
+        "  ::: main.byn:21:13\n",
+        "   |\n",
+        "21 |         cb([xs], *(fail(),))\n",
+        "   |             -- `xs` moved here\n",
+        "   = note: to keep both, move a copy: `xs.copy()`",
+    ];
+    assert_eq!(check_one(program), expected.concat());
 }

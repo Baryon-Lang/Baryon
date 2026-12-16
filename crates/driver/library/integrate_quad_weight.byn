@@ -24,7 +24,7 @@ take its messages: `IntegrationError` where SciPy warns, a panic where it raises
 import it.
 """
 
-from math import inf
+from math import inf, isnan
 from integrate_fourier import qawfe, qawoe
 from integrate_oscillatory import moments
 from integrate_quad import IntegrationError, failure, qags
@@ -217,7 +217,9 @@ def quad[*Ts](
     5 × `limit` numbers and calls `func` at most 25 times a subinterval.
 
     Panics with SciPy's message where SciPy raises `ValueError`: an infinite limit, `c` equal
-    to `a` or `b`, or a tolerance or `maxp1` that QUADPACK rejects."""
+    to `a` or `b`, or a tolerance or `maxp1` that QUADPACK rejects. Also panics when `c` is
+    NaN, which QUADPACK takes and integrates to NaN (roadmap 1.9.1083)."""
+    assert not isnan(wvar), "Parameter 'wvar' must not be NaN."
     if a == b:
         return (0.0, 0.0)
     flip = b < a
@@ -332,12 +334,14 @@ def _algebraic[*Ts](
 
     Panics with SciPy's message where SciPy raises `ValueError`: an infinite limit, α or β
     below −1, or a tolerance, `limit` or `maxp1` that QUADPACK rejects. α or β of exactly −1,
-    which QUADPACK also rejects, gives SciPy's "The input is invalid."."""
+    which QUADPACK also rejects, gives SciPy's "The input is invalid.". Also panics when α or
+    β is NaN, which QUADPACK takes and integrates to NaN (roadmap 1.9.1083)."""
     a, b = ends
     epsabs, epsrel = tolerance
     limit, maxp1 = limits
     powers, integr = form
     alpha, beta = powers
+    assert not (isnan(alpha) or isnan(beta)), "wvar parameters (alpha, beta) must not be NaN."
     if a == b:
         return (0.0, 0.0)
     flip = b < a

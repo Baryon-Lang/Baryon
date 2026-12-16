@@ -99,7 +99,10 @@ def tail_positions(count: int, rows: int) -> Array[i64, 1]:
     `-rows`, as pandas's `tail` chooses them."""
     if rows >= 0:
         return slice_positions(count, max(count - rows, 0), 0, 1, True, False)
-    return slice_positions(count, min(-rows, count), 0, 1, True, False)
+    # `rows <= -count` is compared first, since `-rows` overflows at the smallest `int`
+    # (roadmap 1.9.1071).
+    skipped = count if rows <= -count else -rows
+    return slice_positions(count, skipped, 0, 1, True, False)
 
 
 def row_positions(count: int) -> Array[i64, 1]:

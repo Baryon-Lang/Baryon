@@ -12,6 +12,7 @@ from math import exp, floor, inf, isinf, isnan, log, log1p, nan
 from special_common import is_integer
 from special_beta import poch
 from special_binom import binom
+from special_exact import exact_comb, exact_product
 from special_incomplete_gamma import log1pmx
 
 
@@ -208,31 +209,15 @@ def comb(n: f64, k: f64, exact: bool = False, repetition: bool = False) -> f64:
         return comb(things + picks - 1.0, picks, exact)
     if k > n or n < 0.0 or k < 0.0:
         return 0.0
-    if not exact:
+    # An `n` past 2^62 is already a whole `f64`, so `binom` gives the exact count's rounding.
+    if not exact or n >= 4.611686018427388e18:
         return binom(n, k)
     whole = int(floor(n))
     chosen = int(floor(k))
     if chosen > whole - chosen:
         chosen = whole - chosen
-    # count · (whole − chosen + i) / i is whole at every step; dividing `i`'s common factor
-    # out of `count` first keeps each product below the final count, so nothing overflows
-    # before the answer itself would.
-    count = 1
-    for i in range(1, chosen + 1):
-        common = _gcd(count, i)
-        count = (count // common) * ((whole - chosen + i) // (i // common))
-    return float(count)
-
-
-def _gcd(a: int, b: int) -> int:
-    """The greatest common divisor of `a` and `b`, both at least 1, by Euclid's algorithm."""
-    larger = a
-    smaller = b
-    while smaller != 0:
-        rest = larger % smaller
-        larger = smaller
-        smaller = rest
-    return larger
+    # Formed exactly, in a number of any size, and rounded once (roadmap 1.9.1057).
+    return exact_comb(whole, chosen)
 
 
 def perm(n: f64, k: f64, exact: bool = False) -> f64:
@@ -260,12 +245,12 @@ def perm(n: f64, k: f64, exact: bool = False) -> f64:
                 factor += 1.0
             return product
         return poch(n - k + 1.0, k)
+    if n >= 4.611686018427388e18:
+        return perm(n, k)
+    # Formed exactly, in a number of any size, and rounded once (roadmap 1.9.1057).
     whole = int(floor(n))
     chosen = int(floor(k))
-    count = 1
-    for i in range(whole - chosen + 1, whole + 1):
-        count = count * i
-    return float(count)
+    return exact_product(whole - chosen + 1, whole)
 
 
 def logsumexp(a: Array[f64, 1]) -> f64:

@@ -212,9 +212,10 @@ from SciPy's on Linux in its last bits.
   and the sine is 0. With `a = -inf`, it integrates `func(−x)` from −`b`, as
   SciPy does. From −∞ to ∞ panics.
 - **`"cauchy"`** gives the principal value where c lies inside the interval, and the ordinary
-  integral where it lies outside. c must not equal `a` or `b`.
+  integral where it lies outside. c must not equal `a` or `b`, and must not be NaN, which
+  SciPy takes and integrates to NaN (roadmap 1.9.1083).
 - **The `"alg"` weights** take α and β above −1, so the integral exists, and let `func` be
-  smooth while the weight is singular at the ends.
+  smooth while the weight is singular at the ends. A NaN α or β panics, where SciPy gives NaN.
 
 `a > b` integrates over [`b`, `a`] and negates the result, as SciPy does; for the algebraic
 weights the weight is then taken on [`b`, `a`]. `a == b` gives `(0.0, 0.0)`. `"cauchy"` and the

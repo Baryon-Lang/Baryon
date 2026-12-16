@@ -461,7 +461,7 @@ impl<'db> Body<'db> {
         }
         if found == parameter.ty
             || relations::is_unknown(self.db, found)
-            || relations::holds_frame(self.db, found)
+            || relations::same_table(self.db, parameter.ty, found)
         {
             return;
         }
