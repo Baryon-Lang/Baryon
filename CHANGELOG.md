@@ -159,6 +159,10 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: an element or a field as the target of a loop over computed text, `for xs[0] in
   a + b:`, kept a character pointing into text the loop freed; it now gets a copy (roadmap
   1.9.1103).
+- Fixed: `fits.writeto` of a frame with a column name past 68 characters ran until memory ran
+  out or wrote a corrupt file, and one with a name that is not ASCII wrote a corrupt file; both
+  raise `ValueError` (roadmap 1.9.1111, 1.9.1112).
+
 - Changed: `Angle("nan", "deg")` and `Angle("inf", "deg")`, a `Time` of a NaN or infinite
   Julian date, and a catalog cell with minutes or seconds outside [0, 60] raise `ValueError`,
   as AstroPy does; they were read as NaN, infinity or carried minutes (roadmap 1.9.1122,

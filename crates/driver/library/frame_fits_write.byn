@@ -17,6 +17,8 @@ the cache.
 from os import ErrorKind
 from pathlib import Path
 
+from frame_fits_put import not_ascii
+
 
 def _card(key: str, value: str, comment: str) -> str:
     """One 80-character card: the keyword in 8 columns, `= `, the value, then ` / comment`
@@ -38,6 +40,28 @@ def _text(value: str) -> str:
     escaped = value.replace("'", "''")
     quoted = f"'{escaped:<8}'"
     return f"{quoted:<20}"
+
+
+def _checked_names(names: list[str]) -> Raises[None, ValueError]:
+    """Raises `ValueError` for column names a FITS header cannot hold: more than 999 columns,
+    whose `TTYPE1000` keyword is past 8 characters; a name that is not ASCII, with Python's
+    message, as for a text value; and a name whose quoted text, quotes doubled, is past 68
+    characters and so past one 80-character card, with AstroPy's message, where AstroPy raises
+    `AssertionError`. Before, such a card was written too long: the header then never filled
+    whole blocks and the write ran until memory ran out, or the file could not be read."""
+    if len(names) > 999:
+        raise ValueError(f"A FITS table holds at most 999 columns, not {len(names)}")
+    for name in names:
+        text = name.encode()
+        for part in range(len(text)):
+            if text[part] > u8(127):
+                raise ValueError(not_ascii(text))
+        if len(name.replace("'", "''")) > 68:
+            raise ValueError(
+                "Column name must be a string able to fit in a single FITS card--typically "
+                + "this means a maximum of 68 characters, though it may be fewer if the "
+                + "string contains special characters like quotes."
+            )
 
 
 def _header(cards: list[str]) -> str:
@@ -109,7 +133,9 @@ def fits_table_write(
     `overwrite`.
 
     Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false,
-    and as the operating system does when the file cannot be written."""
+    and as the operating system does when the file cannot be written, and `ValueError` for
+    column names a header cannot hold (`_checked_names`)."""
+    _checked_names(names)
     if not overwrite and Path(path).exists():
         message = f"File {path} already exists. If you mean to replace it then use the "
         message = message + 'argument "overwrite=True".'
