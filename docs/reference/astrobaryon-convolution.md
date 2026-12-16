@@ -91,6 +91,7 @@ million multiply-adds. Sampling a kernel evaluates its model once per pixel, fou
 | `normalize_kernel=my_function` | Not yet | True or False |
 | `convolve(kernel1, kernel2)`, `kernel1 + kernel2`, `2 * kernel` | Not yet | Convolve or add their `array`s |
 | `convolve_fft`, `interpolate_replace_nans`, `discretize_model` with your own model | Not yet | Roadmap 4.2.9 |
+| `Gaussian2DKernel(0.0)`, or any kernel of width, standard deviation or radius 0 | Raises `ValueError` | `AstroPy` divides by the width and raises `ZeroDivisionError`, which Baryon does not have |
 | `Box1DKernel(3, mode="center")` | `Box1DKernel(3.0)` | AstroPy ignores `mode` for box kernels; AstroBaryon does not take it |
 | `AiryDisk2DKernel`, `Moffat2DKernel`, `Ring2DKernel`, `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel` and `RickerWavelet2DKernel` | Not yet | Roadmap 4.2.9; `CustomKernel` takes their weights |
 | `CustomKernel([1, 2, 1])` | `CustomKernel(Array([1.0, 2.0, 1.0]))` | An array of floats |

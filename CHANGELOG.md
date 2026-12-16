@@ -159,6 +159,11 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: an element or a field as the target of a loop over computed text, `for xs[0] in
   a + b:`, kept a character pointing into text the loop freed; it now gets a copy (roadmap
   1.9.1103).
+- Fixed: a convolution kernel sampled at one oversampled point was NaN; it is `[1.]`, as in
+  AstroPy (roadmap 1.9.1118).
+- Changed: a convolution kernel of width, standard deviation or radius 0 raises `ValueError`
+  instead of giving weights of NaN or 0 (roadmap 1.9.1119).
+
 - Fixed: built-in calls, methods, slices, comparisons and keyword arguments compute their
   arguments left to right, as written and as Python does; an assignment computes its value
   before its target. Before, lowering and the checker each kept their own order in places, so
