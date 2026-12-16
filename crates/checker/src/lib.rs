@@ -352,11 +352,12 @@ pub fn copy_method<'db>(
 /// through a type parameter calls it with: `self` borrowed and nothing else, returning the
 /// struct itself and no error (roadmap 1.9.864). The call borrows its one argument and writes
 /// a value of the struct, so a `copy` that takes `self` as `Owned` or `InOut`, takes more
-/// parameters, or returns another type or `Raises[...]` would be called with the wrong
-/// arguments; such a struct has no copy through a type parameter. "The struct itself" means
-/// with its own type arguments: a `copy` of `Box[U]` that returns `Box[i64]` is another type
-/// once `U` is not `i64` (roadmap 1.9.1035, Neon's issue #1432). `parameters` are the `Name`
-/// nodes of the class's type parameters, which `nominal`'s arguments fill.
+/// parameters, takes another type than the struct, `def copy(this: list[i64])` (roadmap
+/// 1.9.1105, Neon's issue #1521), or returns another type or `Raises[...]` would be called
+/// with the wrong arguments; such a struct has no copy through a type parameter. "The struct
+/// itself" means with its own type arguments: a `copy` of `Box[U]` that returns `Box[i64]` is
+/// another type once `U` is not `i64` (roadmap 1.9.1035, Neon's issue #1432). `parameters` are
+/// the `Name` nodes of the class's type parameters, which `nominal`'s arguments fill.
 pub(crate) fn copy_shaped<'db>(
     db: &'db dyn TypeDb,
     item: Item<'db>,
@@ -376,6 +377,7 @@ pub(crate) fn copy_shaped<'db>(
         return false;
     };
     only.mode == Mode::Borrow
+        && conformance::takes_owner(db, &signature, nominal)
         && signature.type_parameters.is_empty()
         && matches!(signature.returns.kind(db), TypeKind::Struct(returned) if returned == nominal)
 }

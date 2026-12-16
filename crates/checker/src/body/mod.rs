@@ -244,8 +244,8 @@ pub(crate) fn check<'db>(
 }
 
 /// What a bare `raise` in an `except` block raises again: the error types the block caught,
-/// and the name after `as` with the clause it belongs to, if any.
-type Caught<'db> = (Vec<Type<'db>>, Option<(NodeId, NodeId)>);
+/// the name after `as`, if any, and the clause.
+type Caught<'db> = (Vec<Type<'db>>, Option<NodeId>, NodeId);
 
 /// The state of checking one function body.
 struct Body<'db> {

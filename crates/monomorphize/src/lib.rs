@@ -14,7 +14,9 @@
 //! instance makes a struct with its own `copy` becomes a direct call of that method in
 //! [`own_copies`] (roadmap 1.9.60).
 //!
-//! The instance query runs [`instantiate`], then drop elaboration and array expansion, and marks
+//! The instance query runs [`instantiate`] and [`read_states`], which rewrites how a body
+//! generic in `S: VectorSpace` reads its state once `S` is known, then drop elaboration and
+//! array expansion, and marks
 //! the result [`Phase::Ready`](mir::Phase). The driver collects which instances a program needs
 //! (roadmap 1.9.5): it starts from the functions that are not generic and follows each call of a
 //! generic function at concrete types, since that needs both lowering and this crate, and only an
@@ -103,6 +105,7 @@ use mir::{
     TerminatorKind,
 };
 use overflow::checked_arithmetic;
+pub use states::read_states;
 use substitution::Substitution;
 use types::{Integer, Item, Primitive, Type, TypeKind};
 
@@ -177,7 +180,6 @@ pub fn instantiate<'db>(
     units::unit_texts(db, &mut body, &listed, &replacing);
     substitution.body(&mut body);
     spread::expand(db, &mut body);
-    states::read(db, &mut body);
     let received = parameters
         .iter()
         .zip(arguments)

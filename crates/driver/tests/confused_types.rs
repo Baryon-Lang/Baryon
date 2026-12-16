@@ -1,10 +1,10 @@
 //! Types the checker once let stand for others (roadmap 1.9.949, 1.9.857, 1.9.864, 1.9.870,
-//! 1.9.854, 1.9.1036 and 1.9.1035): a `self` annotated with another type, a guarded `case`
-//! capture that kept its variable narrowed, a struct's own `copy` of another shape called
-//! through a type parameter, a union passed for a trait whose method takes `Self` past the
-//! receiver, a generic `Copy` struct that holds another instance of its class, a method whose
-//! first parameter is another type called through a value, and a `copy` returning other type
-//! arguments. Each built a program that read a value as a type it was not.
+//! 1.9.854, 1.9.1036, 1.9.1035, 1.9.1104 and 1.9.1105): a `self` annotated with another type,
+//! a guarded `case` capture that kept its variable narrowed, a struct's own `copy` of another
+//! shape called through a type parameter, a union passed for a trait whose method takes `Self`
+//! past the receiver, a generic `Copy` struct that holds another instance of its class, a
+//! method whose first parameter is another type called through a value, through a trait or as
+//! a `copy`, and a `copy` returning other type arguments. Each built a program that read a value as a type it was not.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -426,4 +426,64 @@ def main():
         "   = note: a copy through a type parameter borrows `self` and returns the struct, with no error: `def copy(self) -> Box[list[i64]]`",
     ];
     assert_eq!(check_one(program), expected.concat());
+}
+
+/// A trait method or a `copy` whose first parameter is another type than its class is a
+/// function of the class, so it neither implements the trait nor serves a copy through a type
+/// parameter (roadmap 1.9.1104 and 1.9.1105, Neon's issues #1520 and #1521): a call through a
+/// trait bound or `x.copy()` on a `T` passed the struct as a `list[i64]`.
+#[test]
+fn a_first_parameter_of_another_type_is_no_method() {
+    let program = r"class P(Protocol):
+    def deref(self) -> i64: ...
+
+
+class BadTrait(Struct, P):
+    n: i64
+
+    def deref(this: list[i64]) -> i64:
+        return this[0]
+
+
+class BadCopy(Struct):
+    n: i64
+
+    def copy(this: list[i64]) -> BadCopy:
+        return BadCopy(n=this[0])
+
+
+def call_proto[T: P](x: T) -> i64:
+    return x.deref()
+
+
+def dup[T](x: T) -> T:
+    return x.copy()
+
+
+def main():
+    print(call_proto(BadTrait(n=0x41414141)))
+    print(dup(BadCopy(n=0x41414141)).n)
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `dup` calls `.copy()` on `T`, and `BadCopy.copy` has another shape
+  --> main.byn:29:11
+   |
+29 |     print(dup(BadCopy(n=0x41414141)).n)
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^ a copy of another shape
+   = note: a copy through a type parameter borrows `self` and returns the struct, with no error: `def copy(self) -> BadCopy`
+
+error: `BadTrait.deref` does not match `deref` in the trait `P`
+ --> main.byn:5:24
+  |
+5 | class BadTrait(Struct, P):
+  |                        ^ the trait is named here
+ ::: main.byn:8:9
+  |
+8 |     def deref(this: list[i64]) -> i64:
+  |         ----- defined here
+  = note: `P` lists `def deref(self) -> i64`
+  = note: `BadTrait` defines `def deref(this: list[i64]) -> i64`"
+    );
 }

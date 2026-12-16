@@ -59,6 +59,55 @@ error: `e` was moved
     );
 }
 
+/// A bare `raise` in an `except` that names no variable moves the error too (roadmap
+/// 1.9.1129, Neon's issue #1547): a second one on the same path raised the freed error again.
+/// A loop around the whole `try` catches a new error on each pass, so its one bare `raise`
+/// stays fine.
+#[test]
+fn a_bare_raise_in_an_unnamed_except_moves_the_error() {
+    let program = r#"class E(Exception):
+    msg: str
+
+def fail(n: int) -> Raises[None, E]:
+    raise E(f"payload_{n}")
+
+def main():
+    try:
+        fail(1)
+    except E:
+        try:
+            raise
+        except E as a:
+            print("first:", a.msg)
+        try:
+            raise
+        except E as b:
+            print("second:", b.msg)
+    for i in range(3):
+        try:
+            try:
+                fail(i)
+            except E:
+                raise
+        except E as c:
+            print(c.msg)
+"#;
+    assert_eq!(
+        check_one(program),
+        "error: the error this `except` caught was already raised
+  --> main.byn:16:13
+   |
+16 |             raise
+   |             ^^^^^ `raise` raises it again after the move
+  ::: main.byn:12:13
+   |
+12 |             raise
+   |             ----- it is raised here
+   = note: a bare `raise` moves the error caught, so one can run on each path; raise a new \
+error the second time"
+    );
+}
+
 /// A conditional expression cannot lend a value yet, also when its other branch is `None`
 /// (roadmap 1.9.456, Neon's issue #1365): the conditional's value was freed after the call,
 /// and with it the lent `xs`, so the second call read freed memory.

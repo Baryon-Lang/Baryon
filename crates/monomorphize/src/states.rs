@@ -2,8 +2,8 @@
 //!
 //! Inside a body generic in `S: VectorSpace`, lowering writes `len(y)` as
 //! [`Rvalue::Length`] and `y[i]` as a copy of `y` projected by one index, the forms it writes
-//! for an `Array`. Once substitution has given `S` its instance's type, [`read`] rewrites the
-//! two forms an `Array` instance does not already take:
+//! for an `Array`. Once substitution has given `S` its instance's type, [`read_states`]
+//! rewrites the two forms an `Array` instance does not already take:
 //!
 //! - For a `Fixed` state, `len(y)` becomes the constant length of its first dimension, as
 //!   lowering writes `len` of a `Fixed` vector. Its elements are indexed as they are.
@@ -12,16 +12,42 @@
 //!   `Array` of length 1.
 
 use mir::{Body, Constant, Operand, Place, Projection, Rvalue, StatementKind};
-use types::{Type, TypeKind};
+use types::{Declared, Nominal, Type, TypeKind};
 
-/// Rewrites every `len(y)` and `y[i]` in `body` and its outlined bodies whose `y` this instance
-/// makes a `Fixed` vector or a number. Lowering copies each element into a temporary and each
-/// length into a local at once, so only those two assignments name a state that way. The state
-/// may be a local, or reached from one through items of tuples and elements of lists, as
-/// `states[j][i]` reads element `i` of the `j`th state a `list[S]` holds.
-pub(crate) fn read<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
+/// Rewrites every `len(y)` and `y[i]` in `body`, an instance [`instantiate`](crate::instantiate)
+/// made, and its outlined bodies whose `y` this instance makes a `Fixed` vector or a number.
+/// Lowering copies each element into a temporary and each length into a local at once, so only
+/// those two assignments name a state that way. The state may be a local, or reached from one
+/// through items of tuples, elements of lists, entries of dicts, the value of a `T | None` and
+/// fields of structs,
+/// as `states[j][i]` reads element `i` of the `j`th state a `list[S]` holds and `h.state[i]`
+/// element `i` of a `Holder[S]`'s field. `declared` gives a struct's field types, with its
+/// type arguments substituted.
+///
+/// Cost: one pass over the body's statements.
+///
+/// # Example
+///
+/// A body that reads no state is left as it is.
+///
+/// ```
+/// use mir::Body;
+/// use source::{FileId, Span};
+/// use types::{Declared, Float, Primitive, Type, TypeKind};
+///
+/// let database = salsa::DatabaseImpl::default();
+/// let f64 = Type::new(&database, TypeKind::Primitive(Primitive::Float(Float::F64)));
+/// let mut body = Body::new(f64, Span::new(FileId::from_index(0), 0, 0));
+/// monomorphize::read_states(&database, &mut body, &|_| Declared::Struct(Vec::new()));
+/// assert!(body.blocks.is_empty());
+/// ```
+pub fn read_states<'db>(
+    db: &'db dyn salsa::Database,
+    body: &mut Body<'db>,
+    declared: &dyn Fn(&Nominal<'db>) -> Declared<'db>,
+) {
     for outlined in &mut body.outlined {
-        read(db, outlined);
+        read_states(db, outlined, declared);
     }
     let types: Vec<Type<'db>> = body.locals.iter().map(|local| local.ty).collect();
     for block in &mut body.blocks {
@@ -31,8 +57,8 @@ pub(crate) fn read<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
             };
             match rvalue {
                 Rvalue::Length(place, 0) => {
-                    let Some(state) = projected(db, types[place.local.index()], &place.projections)
-                    else {
+                    let ty = types[place.local.index()];
+                    let Some(state) = projected(db, ty, &place.projections, declared) else {
                         continue;
                     };
                     let length = match state.kind(db) {
@@ -44,7 +70,7 @@ pub(crate) fn read<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
                     *rvalue = Rvalue::Use(Operand::Constant(Constant::integer(ty, length)));
                 }
                 Rvalue::Use(Operand::Copy(place) | Operand::Move(place))
-                    if number_element(db, &types, place) =>
+                    if number_element(db, &types, place, declared) =>
                 {
                     place.projections.pop();
                 }
@@ -55,22 +81,31 @@ pub(crate) fn read<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
 }
 
 /// Whether `place` is one element of a number: `y[i]` on an `f64` state.
-fn number_element<'db>(db: &'db dyn salsa::Database, types: &[Type<'db>], place: &Place) -> bool {
+fn number_element<'db>(
+    db: &'db dyn salsa::Database,
+    types: &[Type<'db>],
+    place: &Place,
+    declared: &dyn Fn(&Nominal<'db>) -> Declared<'db>,
+) -> bool {
     let Some((Projection::Index(indices), outer)) = place.projections.split_last() else {
         return false;
     };
     indices.len() == 1
-        && projected(db, types[place.local.index()], outer)
+        && projected(db, types[place.local.index()], outer, declared)
             .is_some_and(|ty| matches!(ty.kind(db), TypeKind::Primitive(_)))
 }
 
 /// The type of the part `projections` reach from a value of type `ty`, when every step is an
-/// item of a tuple or an element of a list. `None` for any other step, which never reaches a
-/// state's element read.
+/// item of a tuple, an element of a list, an entry of a `dict`, the value of a `T | None` or a
+/// field of a struct.
+/// `None` for any other step, which never reaches a state's element read. Before the last
+/// three were followed, `opt[0]` after `if opt is not None:` on a `Fixed` state built an
+/// invalid LLVM address (roadmap 1.9.1034, Neon's issue #1429).
 fn projected<'db>(
     db: &'db dyn salsa::Database,
     ty: Type<'db>,
     projections: &[Projection],
+    declared: &dyn Fn(&Nominal<'db>) -> Declared<'db>,
 ) -> Option<Type<'db>> {
     projections
         .iter()
@@ -78,7 +113,16 @@ fn projected<'db>(
             (Projection::Field(field), TypeKind::Tuple(items)) => {
                 items.get(usize::try_from(*field).ok()?).copied()
             }
+            (Projection::Field(field), TypeKind::Struct(nominal)) => match declared(nominal) {
+                Declared::Struct(fields) => fields.get(usize::try_from(*field).ok()?).copied(),
+                Declared::Enum { .. } => None,
+            },
             (Projection::Index(_), TypeKind::List(item)) => Some(*item),
+            // A `dict` position names its entry, a `(key, value)` tuple.
+            (Projection::Index(_), TypeKind::Dict { key, value }) => {
+                Some(Type::new(db, TypeKind::Tuple(vec![*key, *value])))
+            }
+            (Projection::Value, TypeKind::Optional(value)) => Some(*value),
             _ => None,
         })
 }
