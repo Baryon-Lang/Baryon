@@ -368,3 +368,38 @@ def main():
     let error = "ERR: A lower bound of +inf or an upper bound of -inf leaves no value.\n";
     prints("minimize-lbfgsb-empty-bounds", program, &error.repeat(4)).unwrap();
 }
+
+/// A NaN or infinite `eps` raises `ValueError` (roadmap 1.9.1109, Neon's issue #1527), as
+/// `least_squares` refuses a non-finite `diff_step`. `SciPy` takes a NaN step for the distance
+/// to a bound, finds a gradient of 0 and reports success at `x0`.
+#[test]
+fn lbfgsb_non_finite_eps_raises() {
+    let program = r#"from math import inf, nan
+from optimize import minimize
+
+
+def bowl(x: Array[f64, 1]) -> f64:
+    return (x[0] - 1.0) ** 2 + (x[1] - 1.0) ** 2
+
+
+def run(eps: f64) -> Raises[None, ValueError]:
+    bounds = (Array([-1.0, -1.0]), Array([2.0, 2.0]))
+    r = minimize(bowl, Array([0.0, 0.0]), method="L-BFGS-B", bounds=bounds, eps=eps)
+    print(r.success)
+
+
+def main():
+    for eps in [nan, inf, -inf]:
+        try:
+            run(eps)
+        except ValueError as error:
+            print("ERR:", error.message)
+"#;
+    prints(
+        "minimize-lbfgsb-eps",
+        program,
+        "ERR: `eps` must be finite, got nan\nERR: `eps` must be finite, got inf\n\
+         ERR: `eps` must be finite, got -inf\n",
+    )
+    .unwrap();
+}

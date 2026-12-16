@@ -81,7 +81,8 @@ Signature, error-handling, and measured numerical accuracy differences between B
   `-inf` and `inf` for unbounded coordinates (and length-1 broadcast), rather than SciPy
   `minimize`'s list of pairs or `Bounds` object. Invalid `bounds` panic in `"Nelder-Mead"` and
   raise `ValueError` in `"L-BFGS-B"`, which also raises it for a lower bound of `inf` or an
-  upper bound of `-inf`, where SciPy fails with a `KeyError`.
+  upper bound of `-inf`, where SciPy fails with a `KeyError`, and for an `eps` that is NaN or
+  infinite, where SciPy takes a NaN step and reports success at `x0`.
 - `"Nelder-Mead"` splits `final_simplex` into two fields, `final_simplex` and `final_values`,
   where SciPy's is a pair. Equal-valued simplex points preserve their order when sorted, where
   NumPy's `argsort` may swap them, so a function with simplex ties can take a different path.

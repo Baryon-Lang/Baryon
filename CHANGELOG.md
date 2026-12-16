@@ -159,6 +159,9 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: an element or a field as the target of a loop over computed text, `for xs[0] in
   a + b:`, kept a character pointing into text the loop freed; it now gets a copy (roadmap
   1.9.1103).
+- Changed: `minimize(method="L-BFGS-B")` raises `ValueError` for an `eps` that is NaN or
+  infinite; SciPy reports a false success at `x0` (roadmap 1.9.1109).
+
 - Fixed: `least_squares(method="trf")` stalled at the start when a singular value passed about
   5.6e51, as SciPy does; it converges (roadmap 1.9.1115).
 

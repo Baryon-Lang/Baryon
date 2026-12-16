@@ -84,7 +84,8 @@ def lbfgsb_fd[*Ts](
 
     # Errors
 
-    Raises `ValueError` if `bounds` has invalid shapes/order or if `maxls <= 0`.
+    Raises `ValueError` if `bounds` has invalid shapes/order, if `maxls <= 0`, or if `eps` is
+    not finite.
     """
     n_full = len(x0)
     eff_ftol, eff_gtol = _effective_tolerances(tol, ftol, gtol)
@@ -105,6 +106,10 @@ def lbfgsb_fd[*Ts](
         )
     if maxls <= 0:
         raise ValueError("maxls must be positive.")
+    if not math.isfinite(eps):
+        # SciPy takes a NaN step for its bound's distance and reports success at `x0`; a
+        # non-finite step is refused, as `least_squares` refuses its `diff_step` (1.9.1109).
+        raise ValueError(f"`eps` must be finite, got {eps}")
 
     has_fixed = prep_full.fixed_count > 0
     n_sub = n_full - prep_full.fixed_count
