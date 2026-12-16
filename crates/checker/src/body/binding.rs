@@ -383,8 +383,9 @@ impl<'db> Body<'db> {
                 self.change(target);
                 self.state.assigned.insert(binding);
                 self.state.moved.remove(&binding);
-                match self.locals.get(&binding) {
-                    Some(&held) => {
+                match self.locals.get(&binding).copied() {
+                    Some(held) if self.other_callable(target, held, value) => {}
+                    Some(held) => {
                         if relations::compatible(self.db, held, ty) {
                             self.assigned(binding, held, ty);
                         } else if let Some(message) = self.two_functions(target, held, ty) {

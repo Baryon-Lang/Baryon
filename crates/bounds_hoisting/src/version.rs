@@ -129,6 +129,11 @@ fn overflow_checked(
     )
 }
 
+/// The longest dimension a loop whose index steps drop their overflow checks may index: far
+/// below `i64::MAX`, so the counter, the index and every step between them, each within
+/// 2³² of the index (the `values` module), stay inside `i64`.
+const LARGEST_LENGTH: i128 = 1 << 62;
+
 /// Builds the statements of the block that makes a loop's hoisted checks before it.
 struct PreCheck<'b, 'db> {
     /// The body, for new temporaries.
@@ -204,12 +209,28 @@ impl<'db> PreCheck<'_, 'db> {
         let offset = self.integer(offset);
         let limit = self.assign(
             self.int,
-            Rvalue::Binary(BinaryOperator::Subtract, length, offset),
+            Rvalue::Binary(BinaryOperator::Subtract, length.clone(), offset),
         );
         let below = self.assign(self.boolean, Rvalue::Binary(operator, last, limit));
-        self.assign(
+        let holds = self.assign(
             self.boolean,
             Rvalue::Binary(BinaryOperator::BitAnd, above, below),
+        );
+        if check.computed.is_empty() {
+            return holds;
+        }
+        // The overflow checks of the steps are dropped only when the index stays far from
+        // `i64`'s limits, which needs a length far below them too. An array with no elements
+        // may have a dimension of any length, `Array.zeros((0, 2**63 - 8))` (roadmap 1.9.1132,
+        // Neon's issue #1550).
+        let largest = self.integer(LARGEST_LENGTH);
+        let small = self.assign(
+            self.boolean,
+            Rvalue::Binary(BinaryOperator::LessEqual, length, largest),
+        );
+        self.assign(
+            self.boolean,
+            Rvalue::Binary(BinaryOperator::BitAnd, holds, small),
         )
     }
 

@@ -174,3 +174,52 @@ def main() -> Raises[None, OSError]:
     );
     fs::remove_dir_all(directory).unwrap();
 }
+
+/// `ob.f.close()` on a field of a narrowed `T | None` moves the whole value out, as any move of
+/// such a field does, so its other fields are freed (roadmap 1.9.1151, Neon's issue #1569):
+/// the file alone was moved, and `ob.s` leaked. Under Valgrind, where there is one, nothing is
+/// lost.
+#[test]
+fn closing_a_field_of_a_narrowed_optional_frees_the_rest() {
+    let program = "\
+class Box(Struct):
+    f: File
+    s: str
+
+
+def main() -> Raises[None, OSError]:
+    ob: Box | None = Box(open(\"closed.txt\", \"w\"), \"freed \" + \"too\")
+    if ob is not None:
+        ob.f.close()
+    open(\"other.txt\", \"w\").close()
+    print(\"ok\")
+";
+    let directory = package("file_close_narrowed", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let there = Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let run = if there {
+        Command::new("valgrind")
+            .args([
+                "--quiet",
+                "--leak-check=full",
+                "--errors-for-leak-kinds=definite",
+            ])
+            .arg("--error-exitcode=99")
+            .arg(&executable)
+            .current_dir(&directory)
+            .output()
+            .unwrap()
+    } else {
+        Command::new(&executable)
+            .current_dir(&directory)
+            .output()
+            .unwrap()
+    };
+    assert_eq!(String::from_utf8_lossy(&run.stderr), "");
+    assert_eq!(run.status.code(), Some(0));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "ok\n");
+}

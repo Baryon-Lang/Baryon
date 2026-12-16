@@ -4,7 +4,8 @@
 //! show as its signature, so `[sq, cube]` reported "found `Callable[[f64], f64]` and
 //! `Callable[[f64], f64]`". The note names the functions and says why they differ: which
 //! function a value holds must be known when compiling, and a function matches a `Callable`
-//! only as a parameter's whole type (decision 0026).
+//! only as a parameter's whole type (decision 0026). A `Callable` parameter, a type parameter
+//! of its own, cannot be given another function.
 
 use super::Body;
 use syntax::NodeId;
@@ -162,5 +163,34 @@ impl<'db> Body<'db> {
             .tree()
             .text(item.name(self.db), text)
             .to_owned()
+    }
+
+    /// Reports, and says whether it did, a value given to `target`, a `Callable` parameter
+    /// whose type is `held`. Each such parameter is a type parameter of its own (decision
+    /// 0026), which an instance replaces with the function passed, so no other function or
+    /// `Callable` has its type: `f = g` changed which function the instance calls nowhere,
+    /// and `f(3.0)` still called the first (roadmap 1.9.1134, Neon's issue #1552).
+    pub(super) fn other_callable(
+        &mut self,
+        target: NodeId,
+        held: Type<'db>,
+        value: Option<NodeId>,
+    ) -> bool {
+        if !matches!(held.kind(self.db), TypeKind::Callable { .. }) {
+            return false;
+        }
+        let name = self.tree.text(target, self.text);
+        let message = format!("`{name}` is a `Callable` parameter, so it cannot be reassigned");
+        self.lowerer.error(
+            value.unwrap_or(target),
+            &message,
+            "another function",
+            Some(
+                "a `Callable` parameter holds the function passed for it for the whole call, \
+                 compiled into the code that calls it (decision 0026); give the new value \
+                 another name",
+            ),
+        );
+        true
     }
 }
