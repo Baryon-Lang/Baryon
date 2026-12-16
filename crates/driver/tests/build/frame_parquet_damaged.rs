@@ -41,7 +41,7 @@ fn bytes(hexadecimal: &str) -> Vec<u8> {
 /// release one, wrapped to the file's count and read the file as if it were whole.
 #[test]
 fn row_group_counts_that_overflow_are_damage() {
-    reads_as_damaged("frame_parquet_wrapped_rows", WRAPPED_ROWS);
+    reads_as_damaged("frame_parquet_wrapped_rows", WRAPPED_ROWS).unwrap();
 }
 
 /// A text length near the largest integer in the metadata is a damaged file (Neon's issue
@@ -49,7 +49,7 @@ fn row_group_counts_that_overflow_are_damage() {
 /// release one, wrapped the cursor below zero, so the file was read as a frame.
 #[test]
 fn a_huge_length_in_the_metadata_is_damage() {
-    reads_as_damaged("frame_parquet_huge_length", HUGE_LENGTH);
+    reads_as_damaged("frame_parquet_huge_length", HUGE_LENGTH).unwrap();
 }
 
 /// A map whose keys and values are `bool`s moves the cursor a byte for each, so a map that
@@ -57,12 +57,16 @@ fn a_huge_length_in_the_metadata_is_damage() {
 /// skipping such a map never moved the cursor and looped 2^50 times.
 #[test]
 fn a_map_of_booleans_moves_past_its_items() {
-    reads_as_damaged("frame_parquet_boolean_map", BOOLEAN_MAP);
+    reads_as_damaged("frame_parquet_boolean_map", BOOLEAN_MAP).unwrap();
 }
 
 /// Builds a program that reads the Parquet file `hexadecimal` stands for, in a debug and a
 /// release build, and checks each prints that its metadata is damaged.
-fn reads_as_damaged(name: &str, hexadecimal: &str) {
+///
+/// # Errors
+///
+/// Returns the error of writing the package or the file, or of starting a build or a run.
+fn reads_as_damaged(name: &str, hexadecimal: &str) -> std::io::Result<()> {
     let program = r#"
 class R(Struct):
     x: i64
@@ -78,8 +82,8 @@ def main() -> None:
         print(error)
 "#;
     super::build_runtime();
-    let directory = package(name, &[("main.byn", program)]).unwrap();
-    fs::write(directory.join("damaged.parquet"), bytes(hexadecimal)).unwrap();
+    let directory = package(name, &[("main.byn", program)])?;
+    fs::write(directory.join("damaged.parquet"), bytes(hexadecimal))?;
     for mode in [&[][..], &["--release"][..]] {
         let executable = directory.join("program");
         let output = Command::new(super::BARYON)
@@ -87,13 +91,11 @@ def main() -> None:
             .args(mode)
             .arg(directory.join("package"))
             .arg(&executable)
-            .output()
-            .unwrap();
+            .output()?;
         assert!(output.status.success(), "{output:?}");
         let ran = Command::new(&executable)
             .current_dir(&*directory)
-            .output()
-            .unwrap();
+            .output()?;
         assert_eq!(String::from_utf8_lossy(&ran.stderr), "", "{mode:?}");
         assert_eq!(
             String::from_utf8_lossy(&ran.stdout),
@@ -101,4 +103,5 @@ def main() -> None:
             "{mode:?}"
         );
     }
+    Ok(())
 }
