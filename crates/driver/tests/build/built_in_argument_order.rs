@@ -1,13 +1,13 @@
-//! Built-in calls compute their arguments left to right, as the reference promises and Python
-//! does (roadmap 1.9.1135 to 1.9.1145). Before, lowering computed some arguments of built-in
-//! methods, slices, comparisons and keyword calls out of source order: a later argument that
-//! moves a value ran before an earlier one that raises, so the handler read or dropped a value
-//! that was already gone. This sweep puts every such form through one program: in each, a call
-//! that raises comes first and a call that moves `s` second, and the handler moves `s` again.
-//! An assignment computes its value before its target, so there the raising call is the value.
-//! Each argument is computed once: `h5by.File(path, "w")` computed its path twice (roadmap
-//! 1.9.867). The program runs in its package's directory, where it writes three small files.
-//! Under Valgrind, where there is one, nothing is read after it is freed, freed twice or lost.
+//! Built-in calls compute their arguments left to right, as the reference promises and Python does
+//! (roadmap 1.9.1135 to 1.9.1145 and 1.9.1154). Before, lowering computed some arguments of
+//! built-in methods, slices, comparisons and keyword calls out of source order: a later argument
+//! that moves a value ran before an earlier one that raises, so the handler read or dropped a value
+//! that was already gone. This sweep puts every such form through one program: in each, a call that
+//! raises comes first and a call that moves `s` second, and the handler moves `s` again. An
+//! assignment computes its value before its target, so there the raising call is the value. Each
+//! argument is computed once: `h5by.File(path, "w")` computed its path twice (roadmap 1.9.867). The
+//! program runs in its package's directory, where it writes three small files. Under Valgrind,
+//! where there is one, nothing is read after it is freed, freed twice or lost.
 
 use super::{baryon_build, package, stderr};
 use std::process::Command;
@@ -195,6 +195,14 @@ def print_keywords():
         print("a", "b", flush=fail_bool(), sep=take(s))
     except Boom:
         print("print", len(take(s)))
+
+
+def replace_keywords():
+    s = owned()
+    try:
+        print("hello world".replace(new=fail_str(), old=take(s)))
+    except Boom:
+        print("replace", len(take(s)))
 
 
 def special_keywords():
@@ -402,6 +410,7 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
     text_slice()
     text_column_compare()
     print_keywords()
+    replace_keywords()
     special_keywords()
     array_arithmetic()
     assign()
@@ -434,6 +443,7 @@ list slice 36
 text slice 36
 compare 36
 print 36
+replace 36
 xlogy 36
 array add 36
 assign 36

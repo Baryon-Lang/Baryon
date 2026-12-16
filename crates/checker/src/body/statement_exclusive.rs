@@ -82,6 +82,9 @@ impl Body<'_> {
             self.whole_taken(argument, call, target);
             return;
         }
+        if self.key_after_narrowed_move((statement, &calls), &claims, &targets, &uses) {
+            return;
+        }
         // One report for each variable is enough to point at the statement to split.
         let mut reported = Vec::new();
         for used in uses {
