@@ -56,10 +56,20 @@ impl<'db> Builder<'db> {
         };
         let base = self.borrow(array);
         let value = self.keyword_value(value);
-        let value = self.operand_as(value, element);
+        let value = self.borrowed_fill(value, element);
         if let Some(filled) = self.none_filled(&base, element, value, node) {
             self.assign(place, Rvalue::Use(filled), node);
         }
+    }
+
+    /// The fill value `node` of `fillna`, converted to `to`: read where it is, as the checker
+    /// takes it, borrowed. Reading it as an operand moved a narrowed variable's field out of the
+    /// variable, `fillna(ob.s)`, and freed it at the statement's end while the variable still
+    /// held it (roadmap 1.9.1149).
+    fn borrowed_fill(&mut self, node: NodeId, to: Type<'db>) -> Operand<'db> {
+        let found = self.ty(node);
+        let borrowed = Operand::Copy(self.borrow(node));
+        self.convert(borrowed, found, to, node)
     }
 
     /// A new `Array[element, 1]` of the values of the array with missing values at `base`,
@@ -362,7 +372,7 @@ impl<'db> Builder<'db> {
         // column it fills.
         let single = (!table && fills).then(|| {
             let found = self.ty(value);
-            let operand = self.operand(value);
+            let operand = self.borrowed_fill(value, found);
             (self.held(found, operand, value), found)
         });
         let source = self.borrow(frame);
@@ -383,7 +393,7 @@ impl<'db> Builder<'db> {
                     self.convert(Operand::Copy(Place::from(held)), found, element, node)
                 }
                 None => match self.fill_entry(value, &column.name) {
-                    Some(given) => self.operand_as(given, element),
+                    Some(given) => self.borrowed_fill(given, element),
                     None => return self.unsupported(node, "this `fillna` of a `DataFrame`"),
                 },
             };

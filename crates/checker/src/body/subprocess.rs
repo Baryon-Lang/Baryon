@@ -46,8 +46,19 @@ impl<'db> Body<'db> {
     /// the command and then one slot for each of [`OPTIONS`], empty when it is left out, and
     /// gives `Raises[CompletedProcess, OSError]`.
     fn run(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
+        // The command is checked before the keywords, as the call computes it first (roadmap
+        // 1.9.1143): a move in it is seen by an error a keyword raises.
+        let [command] = arguments.positional[..] else {
+            self.untyped(arguments);
+            return self.lowerer.error(
+                node,
+                "`subprocess.run` takes one command, a `list[str]`",
+                "wrong arguments",
+                Some(USAGE),
+            );
+        };
+        let mut sound = self.command(command);
         let mut given: [Option<NodeId>; 5] = [None; 5];
-        let mut sound = true;
         for &(name, value) in &arguments.keywords {
             let written = self.tree.text(name, self.text).to_owned();
             match OPTIONS.iter().position(|&option| option == written) {
@@ -67,18 +78,6 @@ impl<'db> Body<'db> {
                 None => sound &= self.fixed_keyword(name, &written, value),
             }
         }
-        let [command] = arguments.positional[..] else {
-            for &argument in &arguments.positional {
-                self.expression(argument, None);
-            }
-            return self.lowerer.error(
-                node,
-                "`subprocess.run` takes one command, a `list[str]`",
-                "wrong arguments",
-                Some(USAGE),
-            );
-        };
-        sound &= self.command(command);
         let Some(completed) = self.library_class_in("subprocess", "CompletedProcess") else {
             return self.lowerer.error(
                 node,

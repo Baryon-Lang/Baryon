@@ -144,6 +144,26 @@ impl<'db> Body<'db> {
                 &problem.2,
             );
         }
+        // The file name is checked first, as the call computes it first, though the array
+        // decides which function writes it (roadmap 1.9.1145).
+        let early: Vec<NodeId> = arguments.positional.first().copied().into_iter().collect();
+        for &fname in &early {
+            self.check_early(fname, Some(Type::new(self.db, TypeKind::Str)));
+        }
+        let ty = self.savetxt_of(node, arguments, array, keywords);
+        self.forget_early(&early);
+        ty
+    }
+
+    /// `Array.savetxt` once its file name is checked: checks `array`, the table to write, and
+    /// the call to the library function that writes a table of its rank.
+    fn savetxt_of(
+        &mut self,
+        node: NodeId,
+        arguments: &Arguments,
+        array: NodeId,
+        keywords: Vec<(NodeId, NodeId)>,
+    ) -> Type<'db> {
         let found = self.expression(array, None);
         let (function, hint) = match found.kind(self.db) {
             TypeKind::Unknown => return self.untyped_rest(arguments, array),
