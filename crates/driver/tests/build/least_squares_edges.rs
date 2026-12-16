@@ -89,3 +89,57 @@ def main() -> Raises[None, ValueError]:
     )
     .unwrap();
 }
+
+/// A robust loss that is not finite for finite residuals raises `ValueError` (roadmap
+/// 1.9.1117, Neon's issue #1535): `f_scale = 1e300` squared overflows, and `soft_l1` of a
+/// residual of 1e200 squares it past `f64`, and `f_scale = 1e-300` squared underflows to 0 and
+/// divides by it. `SciPy` raises for each too; this port went on with a NaN or infinite cost and
+/// returned a status, or failed in the SVD of a NaN Jacobian.
+#[test]
+fn a_loss_that_overflows_raises() {
+    prints(
+        "least-squares-loss-overflow",
+        r#"from optimize import least_squares
+
+
+def f_lin(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([x[0] - 1.0, x[1] + 2.0])
+
+
+def j_lin(x: Array[f64, 1]) -> Array[f64, 2]:
+    return Array([[1.0, 0.0], [0.0, 1.0]])
+
+
+def f_big(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([1e200 * (x[0] - 1.0), x[1] + 2.0])
+
+
+def j_big(x: Array[f64, 1]) -> Array[f64, 2]:
+    return Array([[1e200, 0.0], [0.0, 1.0]])
+
+
+def fit(case: int) -> Raises[None, ValueError]:
+    if case == 0:
+        r = least_squares(f_lin, Array([0.0, 0.0]), jac=j_lin, loss="soft_l1", f_scale=1e300)
+        print(r.status)
+    elif case == 1:
+        s = least_squares(f_lin, Array([0.0, 0.0]), jac=j_lin, loss="soft_l1", f_scale=1e-300)
+        print(s.status)
+    else:
+        t = least_squares(f_big, Array([0.0, 0.0]), jac=j_big, loss="soft_l1")
+        print(t.status)
+
+
+def main():
+    for case in range(3):
+        try:
+            fit(case)
+        except ValueError as error:
+            print(error.message)
+"#,
+        "The robust loss of the residuals is not finite.\n"
+            .repeat(3)
+            .as_str(),
+    )
+    .unwrap();
+}

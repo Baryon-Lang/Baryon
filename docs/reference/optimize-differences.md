@@ -30,6 +30,10 @@ Signature, error-handling, and measured numerical accuracy differences between B
   derivative overflows, the same term is formed as `(suf / denom) ** 2 / denom`. A scaled
   Jacobian whose singular value squared overflows `f64`, as with `x_scale=[1e300, 1e-300]`,
   still stalls at the start, as in SciPy.
+  A robust loss that is not finite for finite residuals, from an `f_scale` whose square
+  overflows or underflows to 0 or a residual over `f_scale` whose square overflows, raises
+  `ValueError("The robust loss of the residuals is not finite.")`, where SciPy raises
+  `OverflowError` or fails later in its SVD.
 - For `method="lm"`, `grad` and `optimality` are summed in a different order than OpenBLAS sums
   them, so where the gradient nearly cancels they agree to fewer digits. For `method="trf"`,
   Baryon's `linalg.svd` uses Jacobi SVD rather than LAPACK divide-and-conquer, producing exact

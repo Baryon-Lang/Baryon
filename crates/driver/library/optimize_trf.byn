@@ -67,6 +67,15 @@ def _check_initial_residuals(f0: Array[f64, 1]) -> Raises[None, ValueError]:
             raise ValueError("Residuals are not finite in the initial point.")
 
 
+def _check_cost(cost: f64) -> Raises[None, ValueError]:
+    """Raises `ValueError` when the robust loss of finite residuals is not finite: `f_scale`
+    squared overflowed, or a residual over `f_scale` squared did (roadmap 1.9.1117). SciPy
+    raises there too, `OverflowError` or `array must not contain infs or NaNs`; going on with a
+    NaN or infinite cost gave a status and `x` computed from nothing."""
+    if not math.isfinite(cost):
+        raise ValueError("The robust loss of the residuals is not finite.")
+
+
 def _svd_factor(
     matrix: Array[f64, 2]
 ) -> Raises[tuple[Array[f64, 2], Array[f64, 1], Array[f64, 2]], ValueError]:
@@ -85,8 +94,9 @@ def _trf_init(
     scales: Owned[tuple[Array[f64, 1], Array[f64, 1]]],
     tolerances: tuple[f64, f64, f64],
     options: Owned[tuple[str, f64, int | None]],
-) -> _TrfState:
-    """Initializes `_TrfState` at `x`, computing robust cost, gradient and initial radius."""
+) -> Raises[_TrfState, ValueError]:
+    """Initializes `_TrfState` at `x`, computing robust cost, gradient and initial radius.
+    Raises `ValueError` when that cost is not finite (`_check_cost`)."""
     lb, ub, has_bounds = bounds_info
     scale, scale_inv = scales
     ftol, xtol, gtol = tolerances
@@ -96,6 +106,7 @@ def _trf_init(
     f_true = f0.copy()
     jac = j0.copy()
     cost = scale_for_robust_loss(jac, f, loss, f_scale)
+    _check_cost(cost)
     g = mat_t_vec(jac, f)
     delta = 0.0
     if has_bounds:
@@ -261,6 +272,7 @@ def _trf_step_to_next_jac[*Ts](
                 continue
 
             cost_new = loss_cost(f_new, state.loss, state.f_scale)
+            _check_cost(cost_new)
             actual_reduction = state.cost - cost_new
             delta_new, ratio = update_tr_radius(
                 state.delta,
