@@ -47,6 +47,11 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: a counted loop indexing a dimension near `i64::MAX` of an empty array could drop a
   debug build's overflow panic in the index's steps. Those checks now stay unless the
   dimension is below 2^62 (roadmap 1.9.1132).
+- Fixed: padding bytes could still be uninitialized, and show in `a.tobytes()` and
+  `a.tofile(path)`, after a generic `x.copy()` of an array, `pop`, a removed `dict` value, a
+  list display or `append`, a parameter's own copy, a boxed `T | None` or a union member, and
+  inside a tuple or `T | None` holding padded values. Every whole-value store now sets its
+  padding to zero (roadmap 1.9.1126, 1.9.1128, 1.9.1130 and 1.9.1131).
 - Fixed: a frame passed as an `InOut` argument of an optional frame, `InOut[DataFrame[Row] |
   None]`, or of a struct holding one compiled, and storing `None` freed the caller's frame. It
   is now the compile error any other such argument gets (roadmap 1.9.1093).

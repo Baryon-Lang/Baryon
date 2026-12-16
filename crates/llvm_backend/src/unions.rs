@@ -70,13 +70,27 @@ impl<'db> Function<'_, '_, 'db> {
             "getelementptr inbounds {llvm}, ptr {address}, i32 0, i32 0"
         ));
         self.line(&format!("store i{bits} {position}, ptr {tag}"));
+        // The member's padding and the payload's bytes past a smaller member are set to zero,
+        // so none is left as memory held before (roadmap 1.9.1131).
+        let payload = self.emit(&format!(
+            "getelementptr inbounds {llvm}, ptr {address}, i32 0, i32 1"
+        ));
+        // The payload starts at the union's alignment, as the module describes.
+        let union = self.layout_of(ty)?;
+        let room = union.size() - union.align();
+        let mut used = 0;
         if let Some((value, _)) = loaded
             && let Repr::Value(value_type) = self.types.repr(member)?
         {
-            let payload = self.emit(&format!(
-                "getelementptr inbounds {llvm}, ptr {address}, i32 0, i32 1"
-            ));
             self.line(&format!("store {value_type} {value}, ptr {payload}"));
+            self.zero_padding(&payload, member)?;
+            used = self.layout_of(member)?.size();
+        }
+        if room > used {
+            let rest = self.emit(&format!(
+                "getelementptr inbounds i8, ptr {payload}, i64 {used}"
+            ));
+            self.zero_bytes(&rest, &(room - used).to_string());
         }
         Ok(())
     }
