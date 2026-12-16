@@ -183,10 +183,11 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// Computes the part `node` now and records where it is: an element or field by its
+    /// Computes the part `node` now and records where it is: an element, field or view by its
     /// place, anything else into a temporary that the statement drops unless a read moves it.
     fn evaluate_early(&mut self, node: NodeId) {
-        if self.names_place(node)
+        // A view, `a.T` or `a.reshape(...)`, is a place too, never a value of its own.
+        if (self.is_array_view(node) || self.names_place(node))
             && let Some(place) = self.place(node)
         {
             self.evaluated.insert(node, Evaluated::Place(place));
