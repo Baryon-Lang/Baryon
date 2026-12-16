@@ -33,6 +33,31 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   list display or `append`, a parameter's own copy, a boxed `T | None` or a union member, and
   inside a tuple or `T | None` holding padded values. Every whole-value store now sets its
   padding to zero (roadmap 1.9.1126, 1.9.1128, 1.9.1130 and 1.9.1131).
+- Fixed: a frame passed as an `InOut` argument of an optional frame, `InOut[DataFrame[Row] |
+  None]`, or of a struct holding one compiled, and storing `None` freed the caller's frame. It
+  is now the compile error any other such argument gets (roadmap 1.9.1093).
+- Fixed: in `cb([xs], *(fail(),))`, a handler of `fail`'s error could move `xs` again after
+  `[xs]` had freed it (roadmap 1.9.1085).
+- Changed: a column given twice to `df.assign` is a compile error; it crashed or leaked
+  (roadmap 1.9.1086).
+- Changed: a function raises at most 256 error types; more is a compile error, where the
+  257th was taken for the first (roadmap 1.9.1091).
+- Fixed: an element of an array of text or with missing values, or a complex number's part,
+  passed to a generic `InOut[T]` parameter is the compile error it is for any other `InOut`
+  parameter (roadmap 1.9.1092).
+- Fixed: a tuple target in a `prange` body, `a[i], b[i] = ...`, lost every write
+  (roadmap 1.9.1038).
+- Fixed: `factorial`, `comb` and `perm` with `exact=True` panicked or gave negative counts past
+  the range of `int`; they now form the count exactly and round it once (roadmap 1.9.1057).
+- Fixed: a Parquet file whose row-group counts overflow when added is reported as damaged
+  instead of panicking or being read as whole (roadmap 1.9.1061).
+- Fixed: `df.tail(n)` at the smallest `int` panicked or gave every row; it gives none
+  (roadmap 1.9.1071).
+- Changed: `minimize_scalar` panics on a NaN tolerance for every method and on `bounds` whose
+  distance overflows; `least_squares(method="lm")` on a
+  `diff_step` that is not finite; `fftfreq` and `rfftfreq` on a length below 1 or a spacing of
+  0; and `quad` on a NaN `wvar` for `"cauchy"` and the `"alg"` weights. Each gave a wrong
+  answer reported as a success (roadmap 1.9.1080 to 1.9.1083).
 - Fixed: the variable of a loop over `df.itertuples()` could be moved and assigned, but a move
   freed the row's text twice and a read after an assignment saw the old row. The variable now
   owns each row (roadmap 1.9.1072).

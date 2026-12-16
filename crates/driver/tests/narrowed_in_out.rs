@@ -405,3 +405,72 @@ def main() -> None:
         ]
     );
 }
+
+/// A frame passed where an optional frame, or a struct holding one, is changed (roadmap
+/// 1.9.1093, issue #1503, found by Neon). The checker let any argument holding a frame through,
+/// so `clear(df)` stored `None` in a frame variable and the program read freed memory. Only a
+/// frame of the same layout passes: the same columns, whatever struct names its rows.
+#[test]
+fn a_frame_is_changed_only_as_a_frame_of_its_own_layout() {
+    let program = r#"
+class Row(Struct):
+    val: int
+
+
+class Other(Struct):
+    val: int
+
+
+class Box[T](Struct):
+    item: T
+
+
+def clear(df: InOut[DataFrame[Row] | None]):
+    df = None
+
+
+def clear_box(b: InOut[Box[DataFrame[Row]] | None]):
+    b = None
+
+
+def grow(df: InOut[DataFrame[Row]]):
+    df = DataFrame({"val": Array([1, 2, 3])})
+
+
+def main():
+    df: DataFrame[Row] = DataFrame({"val": Array([1, 2])})
+    clear(df)
+    inner: DataFrame[Row] = DataFrame({"val": Array([1])})
+    boxed = Box(inner)
+    clear_box(boxed)
+    maybe: DataFrame[Row] | None = DataFrame({"val": Array([4])})
+    if maybe is not None:
+        clear(maybe)
+    other: DataFrame[Other] = DataFrame({"val": Array([5])})
+    grow(other)
+    print(df, maybe, other)
+"#;
+    let expected = [
+        "error: `df` is changed by the call, so it must have type `DataFrame[Row] | None`, found `DataFrame[Row]`\n",
+        "  --> main.byn:27:11\n",
+        "   |\n",
+        "27 |     clear(df)\n",
+        "   |           ^^ type `DataFrame[Row]`\n",
+        "   = note: the function may give it any `DataFrame[Row] | None`; declare the variable with that type: `df: DataFrame[Row] | None`\n",
+        "\n",
+        "error: `b` is changed by the call, so it must have type `Box[DataFrame[Row]] | None`, found `Box[DataFrame[Row]]`\n",
+        "  --> main.byn:30:15\n",
+        "   |\n",
+        "30 |     clear_box(boxed)\n",
+        "   |               ^^^^^ type `Box[DataFrame[Row]]`\n",
+        "   = note: the function may give it any `Box[DataFrame[Row]] | None`; declare the variable with that type: `boxed: Box[DataFrame[Row]] | None`\n",
+        "\n",
+        "error: `df` is changed by the call, so it must have type `DataFrame[Row] | None`, found `DataFrame[Row]`\n",
+        "  --> main.byn:33:15\n",
+        "   |\n",
+        "33 |         clear(maybe)\n",
+        "   |               ^^^^^ type `DataFrame[Row]`\n",
+        "   = note: a check narrowed `maybe` to `DataFrame[Row]`, and the function may give it any `DataFrame[Row] | None`; pass it where it is not narrowed, and check it after the call",
+    ];
+    assert_eq!(check_one(program), expected.concat());
+}

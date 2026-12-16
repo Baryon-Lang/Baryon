@@ -143,7 +143,7 @@ fn weights_give_scipys_results() {
 
 /// Input `SciPy` rejects with `ValueError` panics with its message: each line is a call and
 /// the report it stops with.
-const BAD_INPUT: [(&str, &str); 10] = [
+const BAD_INPUT: [(&str, &str); 12] = [
     (
         "quad(bump, -inf, inf, (1.0,), weight=\"cos\", wvar=2.0)",
         "panic: assertion failed: not (low == -inf and high == inf), ( \
@@ -154,24 +154,24 @@ const BAD_INPUT: [(&str, &str); 10] = [
         "quad(bump, 0.0, inf, (1.0,), weight=\"cauchy\", wvar=2.0)",
         "panic: assertion failed: not (low == -inf or high == inf), ( \
          \"Cannot integrate with this weight over an infinite interval.\" )\n  \
-         --> <std>/integrate_quad_weight.byn:226:5\n",
+         --> <std>/integrate_quad_weight.byn:228:5\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"cauchy\", wvar=2.0)",
         "panic: assertion failed: wvar != low and wvar != high, ( \
          \"Parameter 'wvar' must not equal integration limits 'a' or 'b'.\" )\n  \
-         --> <std>/integrate_quad_weight.byn:234:9\n",
+         --> <std>/integrate_quad_weight.byn:236:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg\", wvar=(-1.5, 0.0))",
         "panic: assertion failed: not (min(alpha, beta) < -1.0), ( \
          \"wvar parameters (alpha, beta) must both be >= -1.\" )\n  \
-         --> <std>/integrate_quad_weight.byn:355:9\n",
+         --> <std>/integrate_quad_weight.byn:359:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg\", wvar=(-1.0, 0.0))",
         "panic: assertion failed: False, \"The input is invalid.\"\n  \
-         --> <std>/integrate_quad_weight.byn:358:9\n",
+         --> <std>/integrate_quad_weight.byn:362:9\n",
     ),
     (
         "quad(bump, 0.0, inf, (1.0,), weight=\"sin\", wvar=2.0, epsabs=0.0)",
@@ -199,14 +199,24 @@ const BAD_INPUT: [(&str, &str); 10] = [
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg-log\", wvar=(0.5, 0.5), limit=1)",
         "panic: assertion failed: False, \"The input is invalid.\"\n  \
-         --> <std>/integrate_quad_weight.byn:358:9\n",
+         --> <std>/integrate_quad_weight.byn:362:9\n",
+    ),
+    (
+        "quad(bump, 0.0, 2.0, (1.0,), weight=\"cauchy\", wvar=nan)",
+        "panic: assertion failed: not isnan(wvar), \"Parameter 'wvar' must not be NaN.\"\n  \
+         --> <std>/integrate_quad_weight.byn:222:5\n",
+    ),
+    (
+        "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg\", wvar=(nan, 0.0))",
+        "panic: assertion failed: not (isnan(alpha) or isnan(beta)), \"wvar parameters (alpha, \
+         beta) must not be NaN.\"\n  --> <std>/integrate_quad_weight.byn:344:5\n",
     ),
 ];
 
 /// The start of each program of [`BAD_INPUT`] and of [`COMPILE_ERRORS`]: the imports and the
 /// integrand, with `main`'s header.
 const HEADER: &str = "\
-from math import inf
+from math import inf, nan
 from integrate import IntegrationError, quad
 
 

@@ -223,6 +223,26 @@ impl<'db> Lowerer<'db> {
             }
             lowered.push(error);
         }
+        // The error's tag is one byte, which tells 256 error types apart (roadmap 1.9.1091):
+        // with more, the 257th would be taken for the first.
+        let mut distinct: Vec<Type<'db>> = Vec::new();
+        for &error in &lowered {
+            if !distinct.contains(&error) {
+                distinct.push(error);
+            }
+        }
+        if distinct.len() > 256 {
+            let message = format!(
+                "a function raises at most 256 error types, and this one raises {}",
+                distinct.len()
+            );
+            self.error(
+                errors,
+                &message,
+                "too many error types",
+                Some("join related errors into one error type with a field that tells them apart"),
+            );
+        }
         Type::new(
             self.db,
             TypeKind::Fallible {

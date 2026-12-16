@@ -186,6 +186,7 @@ for those working on the library. A panic inside a function names the file it is
 | `special_loggamma` | `loggamma`, of a real and of a complex argument |
 | `special_helpers` | `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div`, `comb`, `perm`, `logsumexp` and `softmax` |
 | `special_binom` | `binom` |
+| `special_exact` | The exact counts of `factorial`, `comb` and `perm` with `exact=True` |
 | `special_integrals` | `exp1`, `expi`, `expn`, `sici`, `shichi` and `fresnel` |
 | `special_zeta` | `zeta`, `zetac` and `spence` |
 | `special_lambertw` | `lambertw` |

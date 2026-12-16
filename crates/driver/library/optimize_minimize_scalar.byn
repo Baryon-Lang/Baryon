@@ -238,11 +238,14 @@ def _bounded[*Ts](
     """SciPy's `_minimize_scalar_bounded`, Brent's method kept inside `bounds`: parabolic steps
     where useful and golden-section steps where not, until the interval is shorter than about
     `xatol`, or after `maxiter` calls of `func`. Panics, as SciPy raises `ValueError`, for
-    bounds that are not finite or out of order (decision 0065 point 3)."""
+    bounds that are not finite or out of order (decision 0065 point 3), and for bounds whose
+    distance overflows `f64`, where SciPy's search would report `inf` as a success (roadmap
+    1.9.1080)."""
     maxfun, xatol = limits
     x1, x2 = bounds
     assert math.isfinite(x1) and math.isfinite(x2), "Optimization bounds must be finite scalars."
     assert x1 <= x2, "The lower bound exceeds the upper bound."
+    assert math.isfinite(x2 - x1), "The bounds are too far apart: their distance overflows f64."
     flag = 0
     sqrt_eps = math.sqrt(2.2e-16)
     golden_mean = 0.5 * (3.0 - math.sqrt(5.0))
@@ -358,12 +361,15 @@ def minimize_scalar[*Ts](
 ) -> Raises[MinimizeScalarResult, ValueError | RuntimeError]:
     """The minimum of `fun(x, *args)` by the golden-section search, as
     `scipy.optimize.minimize_scalar` with `method="golden"`. `bracket` is as for `"brent"`.
-    `xtol` is the relative tolerance, √ε when neither it nor `tol` is given."""
+    `xtol` is the relative tolerance, √ε when neither it nor `tol` is given. Panics for a NaN
+    tolerance, with which the search would stop at once and report success (roadmap 1.9.1080);
+    a negative one runs to `maxiter` and reports failure, as in SciPy."""
     tolerance = ROOT_EPSILON
     if xtol is not None:
         tolerance = xtol
     elif tol is not None:
         tolerance = tol
+    assert not math.isnan(tolerance), "tolerance should not be NaN"
     return _golden(fun, bracket, args, (maxiter, tolerance))
 
 
@@ -380,10 +386,12 @@ def minimize_scalar[*Ts](
     """The minimum of `fun(x, *args)` between the two `bounds` by Brent's bounded method, as
     `scipy.optimize.minimize_scalar` with `method="bounded"`, its default with `bounds`.
     `xatol` is the absolute tolerance, 1e-5 when neither it nor `tol` is given, and `maxiter`
-    is the most calls of `fun`."""
+    is the most calls of `fun`. Panics for a NaN tolerance, with which the search would stop at
+    once and report success (roadmap 1.9.1080)."""
     tolerance = 1e-5
     if xatol is not None:
         tolerance = xatol
     elif tol is not None:
         tolerance = tol
+    assert not math.isnan(tolerance), "tolerance should not be NaN"
     return _bounded(fun, bounds, args, (maxiter, tolerance))

@@ -1,6 +1,7 @@
 //! `InOut` arguments that name a part no statement may assign, through every stage up to the
-//! type checker (roadmap 1.9.1003, 1.9.1006 and 1.9.1007): each is the error its assignment
-//! gets, worded for the call, and a plain element or variable still passes.
+//! type checker (roadmap 1.9.1003, 1.9.1006, 1.9.1007 and 1.9.1092): each is the error its
+//! assignment gets, worded for the call, also for a generic function's `InOut[T]`, and a plain
+//! element or variable still passes.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -98,4 +99,53 @@ error: an element of an array with missing values cannot be changed by a call ye
    |          ^^^^^^^^^ changed by this call
    = note: pass a variable and store it back: `x = values[i]`, then `values[i] = x`"
     );
+}
+
+/// A generic function's `InOut[T]` parameter refuses the same parts (roadmap 1.9.1092, Neon's
+/// issue #1501): the check ran for a parameter of a written type only, so `set_val(ta[0], ...)`
+/// on an array of text lost its write and leaked the text, and `inc(z.real)` changed a complex
+/// number in place.
+#[test]
+fn a_generic_in_out_parameter_refuses_the_same_parts() {
+    let program = r#"def set_val[T](x: InOut[T], v: Owned[T]) -> None:
+    x = v
+
+
+def inc[T: Float](x: InOut[T]) -> None:
+    x = x + 1.0
+
+
+def main():
+    ta = Array(["a", "b"])
+    set_val(ta[0], f"hello_{99}")
+    oa: Array[i64 | None, 1] = Array([1, None])
+    set_val(oa[0], 99)
+    z = 1.0 + 2.0j
+    inc(z.real)
+    plain = Array([1.0, 2.0])
+    inc(plain[0])
+"#;
+    let expected = [
+        "error: an element of an array of `str` cannot be changed by a call yet\n",
+        "  --> main.byn:11:13\n",
+        "   |\n",
+        "11 |     set_val(ta[0], f\"hello_{99}\")\n",
+        "   |             ^^^^^ changed by this call\n",
+        "   = note: the elements are stored end to end; pass a variable and build a new array from a list, `Array(words)`\n",
+        "\n",
+        "error: an element of an array with missing values cannot be changed by a call yet\n",
+        "  --> main.byn:13:13\n",
+        "   |\n",
+        "13 |     set_val(oa[0], 99)\n",
+        "   |             ^^^^^ changed by this call\n",
+        "   = note: pass a variable and store it back: `x = values[i]`, then `values[i] = x`\n",
+        "\n",
+        "error: the parts of a complex number cannot be changed by a call\n",
+        "  --> main.byn:15:9\n",
+        "   |\n",
+        "15 |     inc(z.real)\n",
+        "   |         ^^^^^^ changed by this call\n",
+        "   = note: pass a variable and build a new number from it: `re = z.real`, then `z = complex(re, z.imag)`",
+    ];
+    assert_eq!(check_one(program), expected.concat());
 }
