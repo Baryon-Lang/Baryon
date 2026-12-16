@@ -1,9 +1,9 @@
-//! Moves the checker once missed (roadmap 1.9.924, 1.9.931, 1.9.932, 1.9.934, 1.9.873,
-//! 1.9.1009 and 1.9.1095 to 1.9.1100): an annotated assignment that read its own name after
-//! binding it, a field deep inside a struct with `__del__`, two fields of a narrowed optional,
-//! a store into or another use of a narrowed value a field move took, a spread argument beside
-//! the tuple it spreads, and an operand a comparison chain would compute twice. Each built a program that
-//! freed a value twice or read one after it was freed.
+//! Moves the checker once missed (roadmap 1.9.924, 1.9.931, 1.9.932, 1.9.934, 1.9.873, 1.9.1009 and
+//! 1.9.1095 to 1.9.1100): an annotated assignment that read its own name after binding it, a field
+//! deep inside a struct with `__del__`, two fields of a narrowed optional, a store into or another
+//! use of a narrowed value a field move took, a spread argument beside the tuple it spreads, and an
+//! operand a comparison chain would compute twice. Each built a program that freed a value twice or
+//! read one after it was freed.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).

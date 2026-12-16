@@ -1,10 +1,10 @@
 //! Types the checker once let stand for others (roadmap 1.9.949, 1.9.857, 1.9.864, 1.9.870,
-//! 1.9.854, 1.9.1036, 1.9.1035, 1.9.1104 and 1.9.1105): a `self` annotated with another type,
-//! a guarded `case` capture that kept its variable narrowed, a struct's own `copy` of another
-//! shape called through a type parameter, a union passed for a trait whose method takes `Self`
-//! past the receiver, a generic `Copy` struct that holds another instance of its class, a
-//! method whose first parameter is another type called through a value, through a trait or as
-//! a `copy`, and a `copy` returning other type arguments. Each built a program that read a value as a type it was not.
+//! 1.9.854, 1.9.1036, 1.9.1035, 1.9.1104 and 1.9.1105): a `self` annotated with another type, a
+//! guarded `case` capture that kept its variable narrowed, a struct's own `copy` of another shape
+//! called through a type parameter, a union passed for a trait whose method takes `Self` past the
+//! receiver, a generic `Copy` struct that holds another instance of its class, a method whose first
+//! parameter is another type called through a value, through a trait or as a `copy`, and a `copy`
+//! returning other type arguments. Each built a program that read a value as a type it was not.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).

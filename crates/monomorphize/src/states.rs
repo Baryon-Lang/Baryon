@@ -19,10 +19,9 @@ use types::{Declared, Nominal, Type, TypeKind};
 /// Lowering copies each element into a temporary and each length into a local at once, so only
 /// those two assignments name a state that way. The state may be a local, or reached from one
 /// through items of tuples, elements of lists, entries of dicts, the value of a `T | None` and
-/// fields of structs,
-/// as `states[j][i]` reads element `i` of the `j`th state a `list[S]` holds and `h.state[i]`
-/// element `i` of a `Holder[S]`'s field. `declared` gives a struct's field types, with its
-/// type arguments substituted.
+/// fields of structs, as `states[j][i]` reads element `i` of the `j`th state a `list[S]` holds and
+/// `h.state[i]` element `i` of a `Holder[S]`'s field. `declared` gives a struct's field types, with
+/// its type arguments substituted.
 ///
 /// Cost: one pass over the body's statements.
 ///

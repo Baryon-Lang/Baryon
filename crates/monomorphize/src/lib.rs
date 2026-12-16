@@ -14,13 +14,12 @@
 //! instance makes a struct with its own `copy` becomes a direct call of that method in
 //! [`own_copies`] (roadmap 1.9.60).
 //!
-//! The instance query runs [`instantiate`] and [`read_states`], which rewrites how a body
-//! generic in `S: VectorSpace` reads its state once `S` is known, then drop elaboration and
-//! array expansion, and marks
-//! the result [`Phase::Ready`](mir::Phase). The driver collects which instances a program needs
-//! (roadmap 1.9.5): it starts from the functions that are not generic and follows each call of a
-//! generic function at concrete types, since that needs both lowering and this crate, and only an
-//! application crate may depend on two implementations.
+//! The instance query runs [`instantiate`] and [`read_states`], which rewrites how a body generic
+//! in `S: VectorSpace` reads its state once `S` is known, then drop elaboration and array
+//! expansion, and marks the result [`Phase::Ready`](mir::Phase). The driver collects which
+//! instances a program needs (roadmap 1.9.5): it starts from the functions that are not generic and
+//! follows each call of a generic function at concrete types, since that needs both lowering and
+//! this crate, and only an application crate may depend on two implementations.
 //!
 //! A method of a generic class, such as `Pair[T]`'s, is generic in the class's type parameters,
 //! which come first in its instance's type arguments, then the method's own (roadmap 1.9.18).
