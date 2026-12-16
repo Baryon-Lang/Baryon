@@ -384,9 +384,7 @@ impl<'db> Body<'db> {
                 self.state.assigned.insert(binding);
                 self.state.moved.remove(&binding);
                 match self.locals.get(&binding).copied() {
-                    Some(held)
-                        if self.modes.contains_key(&binding)
-                            && self.other_callable(target, held, value) => {}
+                    Some(held) if self.other_callable(binding, target, held, value) => {}
                     Some(held) => {
                         if relations::compatible(self.db, held, ty) {
                             self.assigned(binding, held, ty);

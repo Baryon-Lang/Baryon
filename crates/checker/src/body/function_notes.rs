@@ -165,20 +165,23 @@ impl<'db> Body<'db> {
             .to_owned()
     }
 
-    /// Reports, and says whether it did, a value given to `target`, a `Callable` parameter
-    /// whose type is `held`. Each such parameter is a type parameter of its own (decision
+    /// Reports, and says whether it did, a value given to `target`, which names `binding`, a
+    /// `Callable` parameter whose type is `held`. Each such parameter is a type parameter of its own (decision
     /// 0026), which an instance replaces with the function passed, so no other function or
     /// `Callable` has its type: `f = g` changed which function the instance calls nowhere,
-    /// and `f(3.0)` still called the first (roadmap 1.9.1134, Neon's issue #1552). The caller
-    /// asks only for a parameter: a local holding a `Callable`, `h = g` then `h = f`, may be
+    /// and `f(3.0)` still called the first (roadmap 1.9.1134, Neon's issue #1552). Only a
+    /// parameter is refused: a local holding a `Callable`, `h = g` then `h = f`, may be
     /// reassigned.
     pub(super) fn other_callable(
         &mut self,
+        binding: NodeId,
         target: NodeId,
         held: Type<'db>,
         value: Option<NodeId>,
     ) -> bool {
-        if !matches!(held.kind(self.db), TypeKind::Callable { .. }) {
+        if !self.modes.contains_key(&binding)
+            || !matches!(held.kind(self.db), TypeKind::Callable { .. })
+        {
             return false;
         }
         let name = self.tree.text(target, self.text);
