@@ -159,6 +159,11 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: an element or a field as the target of a loop over computed text, `for xs[0] in
   a + b:`, kept a character pointing into text the loop freed; it now gets a copy (roadmap
   1.9.1103).
+- Changed: `Angle("nan", "deg")` and `Angle("inf", "deg")`, a `Time` of a NaN or infinite
+  Julian date, and a catalog cell with minutes or seconds outside [0, 60] raise `ValueError`,
+  as AstroPy does; they were read as NaN, infinity or carried minutes (roadmap 1.9.1122,
+  1.9.1124, 1.9.1125).
+
 - Fixed: a convolution kernel sampled at one oversampled point was NaN; it is `[1.]`, as in
   AstroPy (roadmap 1.9.1118).
 - Changed: a convolution kernel of width, standard deviation or radius 0 raises `ValueError`

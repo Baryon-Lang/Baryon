@@ -12,6 +12,8 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from math import isfinite as _isfinite
+
 from astrobaryon.units import d as _day, s as _second
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 from astrobaryon_time_arithmetic import (
@@ -105,7 +107,7 @@ class Time(Struct, Copy):
         """A time from a Julian date, `format="jd"`, or a modified Julian date,
         `format="mjd"`, given as one number or as two whose sum is the date, as AstroPy takes
         `val` and `val2`. A number needs its format named. Raises `ValueError` for no format,
-        an unknown scale or format, and a precision outside 0 to 9."""
+        an unknown scale or format, a NaN or infinite value, and a precision outside 0 to 9."""
         code = _scale_code(scale)
         digits = _checked_precision(precision)
         if format is None:
@@ -120,6 +122,11 @@ class Time(Struct, Copy):
             )
         elif format != "jd":
             raise _bad_format(format, "['iso', 'isot', 'jd', 'mjd']")
+        if not (_isfinite(val) and _isfinite(val2)):
+            raise ValueError(
+                f"Input values did not match the format class {format}:\n"
+                + f"TypeError: Input values for {format} class must be finite doubles"
+            )
         jd1 = 0.0
         jd2 = 0.0
         if kind == _MJD:

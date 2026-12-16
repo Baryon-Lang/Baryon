@@ -89,7 +89,10 @@ def _sexagesimal(text: str, what: str) -> Raises[float, ValueError]:
     value = 0.0
     scale = 1.0
     for part in parts:
-        value += _number(part, what) / scale
+        number = _number(part, what)
+        if scale > 1.0 and not (0.0 <= number <= 60.0):
+            raise ValueError(f"'{text}' is not an angle, as a {what} must be")
+        value += number / scale
         scale *= 60.0
     return -value if negative else value
 
