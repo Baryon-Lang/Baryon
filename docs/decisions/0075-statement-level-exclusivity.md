@@ -75,6 +75,10 @@ side by side"). The two cards stated the points below, so the answers approve th
    variable, any other use is an error, another call's included: the move leaves nothing to share.
    So `two(s, eats(s))`, where both calls move `s`, is an error (roadmap 1.9.121; it freed `s`
    twice), and so is `g(s) + eats(s)`, where `g` only changes `s` first, though it is safe.
+   **Amendment (card 186):** a change nested inside the moving call's own arguments, as in
+   `two(s, mutate(s))` or `take(cat, rename(cat))`, runs before the move, which happens when
+   the moving call starts, so it is allowed: the call receives the changed value, as in Python
+   (roadmap 1.9.403 and 1.9.1039).
 
 **Clarification: a plain variable as the whole assignment target is not a use.** In
 `x = step(x)` or `xs = consume(xs)`, the variable is bound after every call in the statement

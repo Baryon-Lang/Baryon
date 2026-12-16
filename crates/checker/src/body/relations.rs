@@ -38,11 +38,18 @@ pub(crate) fn compatible<'db>(db: &'db dyn TypeDb, expected: Type<'db>, found: T
         }
         // Frames with the same columns are one table, whatever names their rows (decision
         // 0045), on their own or inside another type, such as `list[DataFrame[Trade]]`.
-        _ if holds_frame(db, expected) && holds_frame(db, found) => {
-            unnamed_rows(db, expected) == unnamed_rows(db, found)
-        }
-        _ => false,
+        _ => same_table(db, expected, found),
     }
+}
+
+/// Whether `expected` and `found` both hold frames and differ only in what names the rows of
+/// those frames, `DataFrame[Trade]` and `DataFrame[Fill]` of the same columns: one layout, so
+/// a value of one may stand for, and be changed as, the other (decision 0045). A frame and an
+/// optional frame are not one layout (roadmap 1.9.1093).
+pub(crate) fn same_table<'db>(db: &'db dyn TypeDb, expected: Type<'db>, found: Type<'db>) -> bool {
+    holds_frame(db, expected)
+        && holds_frame(db, found)
+        && unnamed_rows(db, expected) == unnamed_rows(db, found)
 }
 
 /// Whether `ty` contains an unknown type or a type parameter anywhere: a type whose operations

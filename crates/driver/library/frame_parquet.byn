@@ -468,7 +468,12 @@ def parquet_plan(path: str, names: list[str]) -> Raises[list[int], OSError | Val
     for group in range(plan[1]):
         base = 3 + 4 * columns + 5 * columns * group
         if columns > 0:
-            rows += plan[base + 4]
+            # Each group's count must fit in what the file's count leaves, so the sum can
+            # neither overflow nor wrap back to the file's count (roadmap 1.9.1061).
+            group_rows = plan[base + 4]
+            if group_rows < 0 or group_rows > plan[0] - rows:
+                raise ValueError(f"{path}: the metadata of the file is damaged")
+            rows += group_rows
         for column in range(columns):
             at = base + 5 * column
             if plan[at] < 0 or plan[at + 3] < 0:

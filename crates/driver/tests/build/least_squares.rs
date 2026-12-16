@@ -137,24 +137,28 @@ fn program(call: &str) -> String {
 
 /// Calls with input `SciPy` rejects, each with the report it stops with, where `SciPy` raises
 /// `ValueError` with the same message (decision 0065 point 3).
-const BAD_INPUT: [(&str, &str); 3] = [
+const BAD_INPUT: [(&str, &str); 4] = [
     (
         "least_squares(line, Array([1.0, 1.0]), method=\"lm\", ftol=1e-20)",
         "panic: assertion failed: ftol >= EPSILON and xtol >= EPSILON and gtol >= EPSILON, ( \
          \"All tolerances must be higher than machine epsilon (2.22e-16) for method 'lm'.\" )\n  \
-         --> <std>/optimize_least_squares.byn:138:5\n",
+         --> <std>/optimize_least_squares.byn:140:5\n",
     ),
     (
         "least_squares(line, Array([1.0, 1.0]), method=\"lm\", max_nfev=0)",
-        "panic: assertion failed: max_nfev > 0, \
-         \"`max_nfev` must be None or positive integer.\"\n  \
-         --> <std>/optimize_least_squares.byn:142:9\n",
+        "panic: assertion failed: max_nfev > 0, \"`max_nfev` must be None or positive integer.\"\n  \
+         --> <std>/optimize_least_squares.byn:146:9\n",
     ),
     (
         "least_squares(line, Array([1.0, 1.0, 1.0]), method=\"lm\")",
         "panic: assertion failed: m >= n, ( \"Method 'lm' doesn't work when the number of \
          residuals is less than the number of \" \"variables.\" )\n  \
-         --> <std>/optimize_least_squares.byn:149:5\n",
+         --> <std>/optimize_least_squares.byn:153:5\n",
+    ),
+    (
+        "least_squares(line, Array([1.0, 1.0]), method=\"lm\", diff_step=0.0 / 0.0)",
+        "panic: assertion failed: math.isfinite(diff_step), f\"`diff_step` must be finite, got \
+         {diff_step}\"\n  --> <std>/optimize_least_squares.byn:144:9\n",
     ),
 ];
 

@@ -1,9 +1,10 @@
-//! Writes inside parallel loops, built and run (roadmap 1.9.859, 1.9.990, 1.9.457 and
-//! 1.9.1055): a `case` capture is private to its iteration even when a variable of its name was
+//! Writes inside parallel loops, built and run (roadmap 1.9.859, 1.9.990, 1.9.457, 1.9.1055 and
+//! 1.9.1038): a `case` capture is private to its iteration even when a variable of its name was
 //! assigned before the loop on one path, an `InOut` parameter of a `Callable` writes the element
 //! it is passed, an accumulated field promoted from an embedded struct gets a private copy per
-//! thread, and a loop variable or capture that borrows its value is read in place. Each program
-//! prints what it would print with the loop run in order.
+//! thread, a loop variable or capture that borrows its value is read in place, and a tuple
+//! target writes each array it names. Each program prints what it would print with the loop run
+//! in order.
 
 use crate::{baryon_build, package, panic_report, program_command, stderr};
 use std::io;
@@ -204,4 +205,29 @@ def main():
         String::from_utf8_lossy(&ran.stdout),
         "[9. 8.]\n[1. 2.]\n[3. 4.]\n"
     );
+}
+
+/// A tuple target in a `prange` body, `a[i], b[i] = ...`, writes each array it names at the
+/// iteration's element (roadmap 1.9.1038, Neon's issue #1435): lowering looked only for a
+/// variable at the target itself, found none in the tuple, and passed `a` and `b` to the body
+/// as read-only copies, so every write was lost.
+#[test]
+fn a_tuple_target_writes_each_array_it_names() {
+    let program = "\
+Vec4 = Fixed[i64, (4,)]
+
+
+def main():
+    a = Vec4(0, 0, 0, 0)
+    b = Vec4(0, 0, 0, 0)
+    xs: Array[f64, 1] = Array.zeros(3)
+    for i in prange(4):
+        a[i], (b[i], c) = i + 10, (i + 20, 0)
+    for i in prange(3):
+        xs[i], d = 0.5 * i, i
+    print(a[0], a[1], a[3], b[0], b[3], xs)
+";
+    let (printed, code, report) = run("tuple-target-in-a-parallel-loop", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(printed, "10 11 13 20 23 [0.  0.5 1. ]\n");
 }

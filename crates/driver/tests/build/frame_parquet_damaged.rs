@@ -1,51 +1,123 @@
-//! `read_parquet` of a file whose metadata is damaged (roadmap 1.9.1155), built and run: a
-//! length near the largest integer in the metadata raises `ValueError` instead of overflowing
-//! the reader's cursor.
+//! `read_parquet` of a file whose metadata cannot be true, built and run: the counts its row
+//! groups give must add up to the file's own count without overflowing (roadmap 1.9.1061), and
+//! a length near the largest integer must not overflow the reader's cursor (roadmap 1.9.1155).
 
-use super::{baryon_build, package};
+use super::package;
+use std::fs;
 use std::process::Command;
 
-/// A 100-byte file whose `created_by` text claims `2**63 - 10` bytes (Neon's issue #1576).
-/// Before, adding that length to the cursor panicked with an integer overflow in a debug build
-/// and, in a `--release` build, wrapped the cursor below zero, so the file was read as a frame.
+/// A Parquet file of one column of two `i64`s, 42 and 99, whose footer says 2 rows but whose
+/// five row groups say (2^62 − 1) four times and 6: a sum that wraps to 2 in 64 bits. Made by
+/// the script in Neon's issue #1461.
+const WRAPPED_ROWS: &str = "\
+504152311500152015242c15041500150615060000103c2a0000000000000063000000000000001502192c48\
+06736368656d6115020015042500180178001604195c191c26081c1504191500191801781502160016461646\
+26080000164616feffffffffffffff7f00191c26081c15041915001918017815021600164616462608000016\
+4616feffffffffffffff7f00191c26081c150419150019180178150216001646164626080000164616feffff\
+ffffffffff7f00191c26081c150419150019180178150216001646164626080000164616feffffffffffffff\
+7f00191c26081c1504191500191801781502160416461646260800001646160c0000d700000050415231";
+
+/// A 100-byte file whose `created_by` text claims `2**63 - 10` bytes, from Neon's issue #1576.
+const HUGE_LENGTH: &str = "\
+504152311500150815082c15021500150615060000010000001502192c4806736368656d6115020015022500\
+180178001602191c191c3c15021915001918017815001602162a162a26080000162a16020028f6ffffffffff\
+ffff7f004300000050415231";
+
+/// The bytes a string of hexadecimal digits stands for.
+fn bytes(hexadecimal: &str) -> Vec<u8> {
+    (0..hexadecimal.len())
+        .step_by(2)
+        .filter_map(|at| u8::from_str_radix(&hexadecimal[at..at + 2], 16).ok())
+        .collect()
+}
+
+/// Row groups whose counts overflow `int` when added are a damaged file, a `ValueError`, in a
+/// debug and a release build (Neon's issue #1461): the sum panicked in a debug build and, in a
+/// release one, wrapped to the file's count and read the file as if it were whole.
+#[test]
+fn row_group_counts_that_overflow_are_damage() {
+    let program = r#"
+class R(Struct):
+    x: i64
+
+
+def main() -> None:
+    try:
+        df: DataFrame[R] = DataFrame.read_parquet("wrap_rows.parquet")
+        print(df.shape)
+    except ValueError as error:
+        print(error.message)
+    except OSError as error:
+        print(error)
+"#;
+    super::build_runtime();
+    let directory = package("frame_parquet_wrapped_rows", &[("main.byn", program)]).unwrap();
+    fs::write(directory.join("wrap_rows.parquet"), bytes(WRAPPED_ROWS)).unwrap();
+    for mode in [&[][..], &["--release"][..]] {
+        let executable = directory.join("program");
+        let output = Command::new(super::BARYON)
+            .arg("build")
+            .args(mode)
+            .arg(directory.join("package"))
+            .arg(&executable)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let ran = Command::new(&executable)
+            .current_dir(&*directory)
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&ran.stderr), "", "{mode:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stdout),
+            "wrap_rows.parquet: the metadata of the file is damaged\n",
+            "{mode:?}"
+        );
+    }
+}
+
+/// A text length near the largest integer in the metadata is a damaged file, a `ValueError`,
+/// in a debug and a release build (Neon's issue #1576): adding it to the cursor panicked with
+/// an integer overflow in a debug build and, in a release one, wrapped the cursor below zero,
+/// so the file was read as a frame.
 #[test]
 fn a_huge_length_in_the_metadata_is_damage() {
-    let program = "\
-class Row(Struct):
+    let program = r#"
+class R(Struct):
     x: i32
 
 
 def main() -> None:
-    values = [
-        80, 65, 82, 49, 21, 0, 21, 8, 21, 8, 44, 21, 2, 21, 0, 21, 6, 21, 6, 0, 0, 1,
-        0, 0, 0, 21, 2, 25, 44, 72, 6, 115, 99, 104, 101, 109, 97, 21, 2, 0, 21, 2, 37,
-        0, 24, 1, 120, 0, 22, 2, 25, 28, 25, 28, 60, 21, 2, 25, 21, 0, 25, 24, 1, 120,
-        21, 0, 22, 2, 22, 42, 22, 42, 38, 8, 0, 0, 22, 42, 22, 2, 0, 40, 246, 255, 255,
-        255, 255, 255, 255, 255, 127, 0, 67, 0, 0, 0, 80, 65, 82, 49
-    ]
-    data = Array.zeros(len(values), dtype=u8)
-    for at in range(len(values)):
-        data[at] = u8(values[at])
     try:
-        data.tofile(\"bad.parquet\")
-        frame: DataFrame[Row] = DataFrame.read_parquet(\"bad.parquet\")
-        print(\"read\", frame.shape)
-    except OSError as error:
-        print(\"OSError:\", error)
+        df: DataFrame[R] = DataFrame.read_parquet("huge_length.parquet")
+        print(df.shape)
     except ValueError as error:
-        print(\"ValueError:\", error)
-";
-    let directory = package("parquet-huge-length", &[("main.byn", program)]).unwrap();
-    let (output, executable) = baryon_build(&directory).unwrap();
-    assert!(output.status.success(), "{output:?}");
-    let ran = Command::new(&executable)
-        .current_dir(&*directory)
-        .output()
-        .unwrap();
-    assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
-    assert_eq!(
-        String::from_utf8_lossy(&ran.stdout),
-        "ValueError: ValueError(message='bad.parquet: the metadata of the file is damaged')\n"
-    );
-    assert_eq!(ran.status.code(), Some(0));
+        print(error.message)
+    except OSError as error:
+        print(error)
+"#;
+    super::build_runtime();
+    let directory = package("frame_parquet_huge_length", &[("main.byn", program)]).unwrap();
+    fs::write(directory.join("huge_length.parquet"), bytes(HUGE_LENGTH)).unwrap();
+    for mode in [&[][..], &["--release"][..]] {
+        let executable = directory.join("program");
+        let output = Command::new(super::BARYON)
+            .arg("build")
+            .args(mode)
+            .arg(directory.join("package"))
+            .arg(&executable)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let ran = Command::new(&executable)
+            .current_dir(&*directory)
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&ran.stderr), "", "{mode:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stdout),
+            "huge_length.parquet: the metadata of the file is damaged\n",
+            "{mode:?}"
+        );
+    }
 }

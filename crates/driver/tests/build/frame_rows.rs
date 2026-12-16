@@ -196,3 +196,24 @@ def main():
     assert_eq!((code, report.as_str()), (Some(0), ""));
     assert_eq!(stdout, expected.concat());
 }
+
+/// `head` and `tail` of the smallest and largest `int` choose rows as pandas does (roadmap
+/// 1.9.1071, Neon's issue #1471): `tail(-9223372036854775808)` negated its count, which
+/// panicked in a debug build and, in a release one, wrapped and gave every row.
+#[test]
+fn head_and_tail_of_the_extreme_counts_choose_as_pandas() {
+    let program = r"
+class Row(Struct):
+    v: int
+
+
+def main() -> None:
+    df = DataFrame([Row(1), Row(2), Row(3)])
+    least = -9223372036854775807 - 1
+    most = 9223372036854775807
+    print(len(df.tail(least)), len(df.tail(most)), len(df.head(least)), len(df.head(most)))
+";
+    let (code, stdout, report) = run("frames-rows-extreme-counts", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(stdout, "0 3 0 3\n");
+}
