@@ -49,7 +49,7 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: `df.tail(n)` at the smallest `int` panicked or gave every row; it gives none
   (roadmap 1.9.1071).
 - Changed: `minimize_scalar` panics on a NaN tolerance for every method and on `bounds` whose
-  distance overflows; `least_squares` on a
+  distance overflows; `least_squares(method="lm")` on a
   `diff_step` that is not finite; `fftfreq` and `rfftfreq` on a length below 1 or a spacing of
   0; and `quad` on a NaN `wvar` for `"cauchy"` and the `"alg"` weights. Each gave a wrong
   answer reported as a success (roadmap 1.9.1080 to 1.9.1083).
