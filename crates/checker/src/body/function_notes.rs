@@ -169,7 +169,9 @@ impl<'db> Body<'db> {
     /// whose type is `held`. Each such parameter is a type parameter of its own (decision
     /// 0026), which an instance replaces with the function passed, so no other function or
     /// `Callable` has its type: `f = g` changed which function the instance calls nowhere,
-    /// and `f(3.0)` still called the first (roadmap 1.9.1134, Neon's issue #1552).
+    /// and `f(3.0)` still called the first (roadmap 1.9.1134, Neon's issue #1552). The caller
+    /// asks only for a parameter: a local holding a `Callable`, `h = g` then `h = f`, may be
+    /// reassigned.
     pub(super) fn other_callable(
         &mut self,
         target: NodeId,
