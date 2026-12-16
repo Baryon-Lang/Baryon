@@ -159,6 +159,10 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: an element or a field as the target of a loop over computed text, `for xs[0] in
   a + b:`, kept a character pointing into text the loop freed; it now gets a copy (roadmap
   1.9.1103).
+- Changed: `minimize(method="L-BFGS-B")` raises `ValueError` for a lower bound of `inf` or an
+  upper bound of `-inf`; before, the finite-difference path moved a fixed coordinate off its
+  bound (roadmap 1.9.1107).
+
 - Fixed: `fits.writeto` of a frame with a column name past 68 characters ran until memory ran
   out or wrote a corrupt file, and one with a name that is not ASCII wrote a corrupt file; both
   raise `ValueError` (roadmap 1.9.1111, 1.9.1112).

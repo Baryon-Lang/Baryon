@@ -324,3 +324,47 @@ def main() -> Raises[None, ValueError]:
     );
     prints("minimize-lbfgsb", program, expected).unwrap();
 }
+
+/// Bounds no value meets, a lower bound of `+inf` or an upper bound of `-inf`, raise
+/// `ValueError` (roadmap 1.9.1107, Neon's issue #1525). Before, the finite-difference path
+/// took `(-inf, -inf)` for a fixed coordinate, packed the free ones out of place and moved the
+/// fixed `x[0] = 1.0` to 0; `SciPy` fails on such bounds with a `KeyError`.
+#[test]
+fn lbfgsb_bounds_no_value_meets_raise() {
+    let program = r#"from math import inf
+from optimize import minimize
+
+
+def quad3(x: Array[f64, 1]) -> f64:
+    return (x[0] - 5.0) ** 2 + (x[2] - 2.0) ** 2
+
+
+def quad3_jac(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([2.0 * (x[0] - 5.0), 0.0, 2.0 * (x[2] - 2.0)])
+
+
+def run(lb: Array[f64, 1], ub: Array[f64, 1], analytic: bool) -> Raises[None, ValueError]:
+    if analytic:
+        r = minimize(quad3, Array([99.0, -5.0, 0.5]), method="L-BFGS-B", jac=quad3_jac,
+                     bounds=(lb.copy(), ub.copy()))
+        print(r.x)
+    else:
+        s = minimize(quad3, Array([99.0, -5.0, 0.5]), method="L-BFGS-B",
+                     bounds=(lb.copy(), ub.copy()))
+        print(s.x)
+
+
+def main():
+    for analytic in [False, True]:
+        try:
+            run(Array([1.0, -inf, 0.0]), Array([1.0, -inf, 5.0]), analytic)
+        except ValueError as error:
+            print("ERR:", error.message)
+        try:
+            run(Array([1.0, inf, 0.0]), Array([1.0, inf, 5.0]), analytic)
+        except ValueError as error:
+            print("ERR:", error.message)
+"#;
+    let error = "ERR: A lower bound of +inf or an upper bound of -inf leaves no value.\n";
+    prints("minimize-lbfgsb-empty-bounds", program, &error.repeat(4)).unwrap();
+}
