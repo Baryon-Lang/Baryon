@@ -99,6 +99,16 @@ def thrift_list(data: Array[u8, 1], cur: InOut[list[int]]) -> int:
     return count
 
 
+def thrift_item(data: Array[u8, 1], cur: InOut[list[int]], kind: int, depth: int) -> None:
+    """Moves the cursor past an item of a Thrift list, set or map of the type `kind`. A `bool`
+    there takes one byte, where a `bool` field's value is in its header, so every item moves
+    the cursor and a map of booleans cannot loop without reading (roadmap 1.9.1157)."""
+    if kind == 1 or kind == 2:
+        cur[0] += 1
+    else:
+        thrift_skip(data, cur, kind, depth)
+
+
 def thrift_skip(data: Array[u8, 1], cur: InOut[list[int]], kind: int, depth: int) -> None:
     """Moves the cursor past a Thrift value of the type `kind`. A type that does not exist,
     or values nested more than 64 deep, puts the cursor beyond the end."""
@@ -119,10 +129,7 @@ def thrift_skip(data: Array[u8, 1], cur: InOut[list[int]], kind: int, depth: int
         for _ in range(items):
             if cur[0] > count:
                 break
-            if item == 1 or item == 2:
-                cur[0] += 1
-            else:
-                thrift_skip(data, cur, item, depth + 1)
+            thrift_item(data, cur, item, depth + 1)
     elif kind == 11:
         items = thrift_varint(data, cur)
         if items > 0:
@@ -130,8 +137,8 @@ def thrift_skip(data: Array[u8, 1], cur: InOut[list[int]], kind: int, depth: int
             for _ in range(items):
                 if cur[0] > count:
                     break
-                thrift_skip(data, cur, kinds >> 4, depth + 1)
-                thrift_skip(data, cur, kinds & 15, depth + 1)
+                thrift_item(data, cur, kinds >> 4, depth + 1)
+                thrift_item(data, cur, kinds & 15, depth + 1)
     elif kind == 12:
         outer = cur[1]
         cur[1] = 0

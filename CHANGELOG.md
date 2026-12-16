@@ -33,7 +33,8 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   a built-in has no parameter for, such as `float(x=1.0)`, is an error (roadmap 1.9.1156).
 - Fixed: a damaged Parquet file whose metadata gives a length near the largest integer
   overflowed the reader's cursor, panicking in a debug build and read as a frame in a release
-  build; it now raises `ValueError` (roadmap 1.9.1155).
+  build; it now raises `ValueError` (roadmap 1.9.1155). A map of `bool` keys and values in the
+  metadata no longer makes the reader loop without reading (roadmap 1.9.1157).
 - Fixed: a `match` capture of a variable a `prange` body shares passed the check and stopped
   the build with a compiler bug; the capture now borrows the variable, so it cannot be moved
   (roadmap 1.9.1153).
