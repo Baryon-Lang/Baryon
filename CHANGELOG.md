@@ -159,6 +159,9 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
 - Fixed: an element or a field as the target of a loop over computed text, `for xs[0] in
   a + b:`, kept a character pointing into text the loop freed; it now gets a copy (roadmap
   1.9.1103).
+- Fixed: `least_squares(method="trf")` stalled at the start when a singular value passed about
+  5.6e51, as SciPy does; it converges (roadmap 1.9.1115).
+
 - Fixed: `least_squares(method="trf")` with a start on bounds near the largest `f64` answered at
   an infinity, as SciPy does; it stays finite and inside the bounds (roadmap 1.9.1114).
 

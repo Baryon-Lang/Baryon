@@ -62,3 +62,30 @@ def main() -> Raises[None, ValueError]:
     )
     .unwrap();
 }
+
+/// A singular value past about 5.6e51 converges (roadmap 1.9.1115, Neon's issue #1533):
+/// `denom ** 3` in Moré's secular derivative overflowed, the derivative became 0 and the
+/// radius NaN, and `SciPy` and this port both stalled at the start for every evaluation.
+#[test]
+fn huge_singular_values_converge() {
+    prints(
+        "least-squares-huge-singular-values",
+        r#"from optimize import least_squares
+
+
+def f_52(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([1e52 * (x[0] - 1.0), 1e52 * (x[1] + 2.0)])
+
+
+def j_52(x: Array[f64, 1]) -> Array[f64, 2]:
+    return Array([[1e52, 0.0], [0.0, 1e52]])
+
+
+def main() -> Raises[None, ValueError]:
+    r = least_squares(f_52, Array([0.0, 0.0]), jac=j_52, max_nfev=20)
+    print(r.status, r.success, r.nfev, r.njev, r.cost, r.x)
+"#,
+        "1 True 3 3 0.0 [ 1. -2.]\n",
+    )
+    .unwrap();
+}

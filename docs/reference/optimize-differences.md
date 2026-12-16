@@ -26,6 +26,10 @@ Signature, error-handling, and measured numerical accuracy differences between B
 - For `method="trf"`, a start on or next to bounds near the largest `f64` stays finite: where
   SciPy's midpoint `0.5 * (lb + ub)` or its shift off a bound overflows to an infinity, the
   midpoint is taken as `0.5 * lb + 0.5 * ub`, or the start stays on its bound.
+  A singular value past about 5.6e51 no longer stalls: where `denom ** 3` in Moré's secular
+  derivative overflows, the same term is formed as `(suf / denom) ** 2 / denom`. A scaled
+  Jacobian whose singular value squared overflows `f64`, as with `x_scale=[1e300, 1e-300]`,
+  still stalls at the start, as in SciPy.
 - For `method="lm"`, `grad` and `optimality` are summed in a different order than OpenBLAS sums
   them, so where the gradient nearly cancels they agree to fewer digits. For `method="trf"`,
   Baryon's `linalg.svd` uses Jacobi SVD rather than LAPACK divide-and-conquer, producing exact
