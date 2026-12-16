@@ -90,7 +90,12 @@ impl<'db> Builder<'db> {
     }
 
     /// The place a computed part `node` is read from: the element it names, or its temporary.
+    /// A part read through a substitution, the value inside `x` in `x in xs` where `x` may be
+    /// `None`, is read from that substitute instead.
     pub(crate) fn evaluated_place(&self, node: NodeId) -> Option<Place> {
+        if self.substitutes(node) {
+            return None;
+        }
         match self.evaluated.get(&node)? {
             Evaluated::Place(place) => Some(place.clone()),
             &Evaluated::Value(local) => Some(Place::from(local)),
@@ -103,7 +108,9 @@ impl<'db> Builder<'db> {
     /// or `name == texts`, an element-wise call and arithmetic on arrays have their operands
     /// computed left to right first (roadmap 1.9.1136, 1.9.1139, 1.9.1141).
     pub(crate) fn write_early(&mut self, place: &Place, to: Type<'db>, node: NodeId) -> bool {
-        if let Some(&Evaluated::Value(local)) = self.evaluated.get(&node) {
+        if let Some(&Evaluated::Value(local)) = self.evaluated.get(&node)
+            && !self.substitutes(node)
+        {
             let ty = self.local_type(local);
             let operand = self.take(Place::from(local), ty);
             let (operand, ty) = self.through_union(operand, ty, to, node);
@@ -122,6 +129,15 @@ impl<'db> Builder<'db> {
         self.write(place.clone(), to, node);
         self.forget_evaluated(&evaluated);
         true
+    }
+
+    /// Whether reads of `node` are substituted for now: `optional_containment` reads the value
+    /// inside a `T | None` operand, which may have been computed early, after checking it is
+    /// present.
+    fn substitutes(&self, node: NodeId) -> bool {
+        self.substituted
+            .as_ref()
+            .is_some_and(|(substituted, _)| *substituted == node)
     }
 
     /// Whether the lowering of `node` may read its operands in another order than the source's,
