@@ -89,6 +89,12 @@ impl Body<'_> {
         !steps.is_empty() && root == other_root && self.state.narrowed.contains_key(&root)
     }
 
+    /// Whether `moved` overlaps `other`, or moves a narrowed field and so takes the whole
+    /// variable `other` is in (`takes_whole`).
+    pub(super) fn reaches(&self, moved: NodeId, other: NodeId) -> bool {
+        self.overlaps(moved, other) || self.takes_whole(moved, other)
+    }
+
     /// The first move a statement's calls make, `(argument, call, changed)` in `claims`, of a
     /// field that takes its whole narrowed variable (`takes_whole`), with its call and a
     /// target of the same statement in that variable. A field moved out of a narrowed variable

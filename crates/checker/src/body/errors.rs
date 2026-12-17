@@ -56,9 +56,10 @@ impl<'db> Body<'db> {
         }
         let Some(value) = self.tree.child(statement, Role::Value) else {
             match self.caught.last().cloned() {
-                Some((errors, name)) => {
-                    if let Some((name, handler)) = name {
-                        self.raised_again(statement, name, handler);
+                Some((errors, name, handler)) => {
+                    match name {
+                        Some(name) => self.raised_again(statement, name, handler),
+                        None => self.raised_unnamed(statement, handler),
                     }
                     self.typed.errors.insert(Key(statement), errors.clone());
                     self.propagate(statement, "this `raise` passes on", &errors);
@@ -147,6 +148,28 @@ impl<'db> Body<'db> {
                 "a bare `raise` raises the error `{text}` holds; {}",
                 self.copy_advice(site, "to keep both, move a copy")
             ));
+        self.lowerer.diagnostics.push(diagnostic);
+    }
+
+    /// A bare `raise`, `statement`, in the `except` block `handler`, which names no variable:
+    /// it moves the error the block holds, as `raise e` would, so a second one on the same
+    /// path, after a `try` inside the block caught the first, raises an error already freed
+    /// (roadmap 1.9.1129, Neon's issue #1547). The move is kept under the handler's node.
+    fn raised_unnamed(&mut self, statement: NodeId, handler: NodeId) {
+        let Some(&site) = self.state.moved.get(&handler) else {
+            self.state.moved.insert(handler, statement);
+            return;
+        };
+        let diagnostic = Diagnostic::error("the error this `except` caught was already raised")
+            .with_primary(
+                self.tree.span(statement),
+                "`raise` raises it again after the move",
+            )
+            .with_secondary(self.tree.span(site), "it is raised here")
+            .with_note(
+                "a bare `raise` moves the error caught, so one can run on each path; raise a \
+                 new error the second time",
+            );
         self.lowerer.diagnostics.push(diagnostic);
     }
 
@@ -258,7 +281,9 @@ impl<'db> Body<'db> {
                     self.mixed_errors.insert(binding);
                 }
             }
-            self.caught.push((errors, name.map(|name| (name, handler))));
+            // Each run of the handler holds a new error (roadmap 1.9.1129).
+            self.state.moved.remove(&handler);
+            self.caught.push((errors, name, handler));
             if self.block(handler, Role::Body) {
                 let label = "not assigned when this handler runs";
                 ends.push(End {

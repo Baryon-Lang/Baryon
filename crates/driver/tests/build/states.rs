@@ -123,3 +123,49 @@ error: the elements of a `VectorSpace` state cannot be assigned\n\
 "
     );
 }
+
+/// A state reached through a `T | None`, a struct's field or a `dict` entry is read at its
+/// instance's type too (roadmap 1.9.1034, Neon's issue #1429): only tuple items and list
+/// elements were followed, so `opt[0]` on a `Fixed` state built an invalid LLVM address and
+/// clang stopped the build.
+#[test]
+fn states_held_in_optionals_structs_and_dicts_are_read() {
+    let program = "\
+Vec3 = Fixed[f64, (3,)]
+
+
+class Holder[S: VectorSpace](Struct):
+    state: S
+
+
+def first[S: VectorSpace](opt: S | None) -> f64:
+    if opt is not None:
+        return opt[0]
+    return -1.0
+
+
+def held[S: VectorSpace](h: Holder[S]) -> f64:
+    return h.state[0] + f64(len(h.state))
+
+
+def from_dict[S: VectorSpace](d: dict[str, S]) -> f64:
+    return d[\"a\"][0] + f64(len(d[\"a\"]))
+
+
+def main():
+    o: Vec3 | None = Vec3(1.0, 2.0, 3.0)
+    n: f64 | None = 4.0
+    print(first(o), first(n))
+    print(held(Holder(Vec3(1.0, 2.0, 3.0))), held(Holder(5.0)))
+    print(from_dict({\"a\": Vec3(1.0, 2.0, 3.0)}), from_dict({\"a\": 7.0}))
+";
+    let directory = package("vector-space-held-states", &[("main.byn", program)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&program).output().unwrap();
+    assert_eq!(ran.status.code(), Some(0), "{ran:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "1.0 4.0\n4.0 6.0\n4.0 8.0\n"
+    );
+}

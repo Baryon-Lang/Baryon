@@ -59,6 +59,26 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   SciPy 1.18.1's bits, and `method="L-BFGS-B"` (both 2-point forward finite differences and
   analytic `jac=`) returning `LbfgsbResult` ([Optimization](docs/reference/optimize.md), roadmap
   3.20.7).
+- Fixed: a function generic in `S: VectorSpace` that indexed a state held in a `T | None`, a
+  struct's field or a `dict` entry, `opt[0]` after `if opt is not None:`, stopped the build
+  in clang at a `Fixed` state. Such a state is now read at its instance's type (roadmap
+  1.9.1034).
+- Fixed: a second bare `raise` on one path in an `except` that names no variable, after a
+  `try` inside the block caught the first, raised the freed error again. It is now a compile
+  error, as it is with a named error (roadmap 1.9.1129).
+- Fixed: `q.unchecked[0]` or `q.value[0]` on a quantity array passed `InOut` beside `q` to one
+  call gave it two `noalias` pointers to one element, which release builds miscompiled. Each
+  is now the element `q[0]` to the exclusivity check (roadmap 1.9.1106).
+- Fixed: a trait method or a `copy` whose first parameter was another type than its class,
+  `def deref(this: list[i64])`, was called through a trait bound or as `x.copy()` on a type
+  parameter and read the struct as that type. Such a method no longer implements the trait or
+  serves a copy through a type parameter, and each use is a compile error (roadmap 1.9.1104 and
+  1.9.1105).
+- Fixed: a statement that moved a field out of a narrowed `T | None`, which takes the whole
+  value, could still change or use another field of it, as in `x.xs.append(x.a)`,
+  `push(x.xs, x.a)`, `take_two(x.a, take(x.b))` and `x.b = look([x.a])`, and freed a value
+  twice. Each is now a compile error that suggests moving a copy (roadmap 1.9.1095 to 1.9.1098
+  and 1.9.1100).
 - Fixed: `ob.f.close()` on a field of a narrowed `T | None` leaked its other fields;
   `df_call().columns` skipped the call and its errors; and an in-place operator on a column
   of a frame found by a call, `dfs[take(s)].col += 2.0`, ran the call twice and freed its moved

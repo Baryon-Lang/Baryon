@@ -224,7 +224,9 @@ The compiler follows the program's branches to know where a variable has been ch
 - Moving a field out of a narrowed `x`, `x.a`, takes the whole value out of `x`, so one call
   cannot move one field and also be passed another: `take_two(x.a, x.b)` is an error, while
   `take_two(p.a, p.b)` on a plain struct is not. Nor can a statement that moves `x.b` store into
-  `x.a`: `x.a = take(x.b)` is an error. To keep `x`, move a copy: `x.a = take(x.b.copy())`.
+  `x.a`, change it or use it at all: `x.a = take(x.b)`, `x.xs.append(x.a)`, `push(x.xs, x.a)`
+  and `take_two(x.a, take(x.b))` are errors. To keep `x`, move a copy:
+  `x.a = take(x.b.copy())`.
 - Moving a narrowed `x`, or a field of it, frees what `x` held, so a statement that moves it
   reads its target's keys and indices first when the statement holds no call: `d[x.name] = x`
   works. A statement with a call computes its value first, as Python does, so

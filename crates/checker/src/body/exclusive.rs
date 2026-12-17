@@ -87,24 +87,26 @@ impl<'db> Body<'db> {
     pub(super) fn overlapping(&mut self, passed: &[Passed<'db>]) {
         for (index, first) in passed.iter().enumerate() {
             for second in &passed[index + 1..] {
-                let (claimed, other) = if self.claims(first) {
-                    (first, second)
-                } else if self.claims(second) {
-                    (second, first)
-                } else {
-                    continue;
-                };
+                // Each argument that claims is checked against the other: when both do, the
+                // second may be the move that takes a narrowed variable whole, so checking the
+                // first alone missed `push(p.xs, p.a)` (roadmap 1.9.1097).
+                let orders = [(first, second), (second, first)];
                 // A conditional, `a if c else b`, may be either branch, so each is checked
                 // (roadmap 1.9.111): `take_two(a, a if c else b)` would move `a` twice.
-                'pairs: for node in self.branches(claimed.node) {
-                    for other_node in self.branches(other.node) {
-                        let claimed = Passed { node, ..*claimed };
-                        let other = Passed {
-                            node: other_node,
-                            ..*other
-                        };
-                        if self.overlap(&claimed, &other, None) {
-                            break 'pairs;
+                'pairs: for (claimed, other) in orders {
+                    if !self.claims(claimed) {
+                        continue;
+                    }
+                    for node in self.branches(claimed.node) {
+                        for other_node in self.branches(other.node) {
+                            let claimed = Passed { node, ..*claimed };
+                            let other = Passed {
+                                node: other_node,
+                                ..*other
+                            };
+                            if self.overlap(&claimed, &other, None) {
+                                break 'pairs;
+                            }
                         }
                     }
                 }
@@ -256,7 +258,13 @@ impl<'db> Body<'db> {
                     self.tree.span(claimed.node),
                     secondary.map_or_else(|| format!("`{name}` is passed as `{mode}`"), str::to_owned),
                 )
-                .with_note(if self.moves(other.ty) {
+                .with_note(if whole && other.mode == Mode::InOut {
+                    // A copy of an argument the call changes would change nothing.
+                    let root = self.tree.text(root, self.text);
+                    format!(
+                        "moving a field out of `{root}` after a check for `None` takes the whole value; to keep `{root}`, move a copy: `{name}.copy()`"
+                    )
+                } else if self.moves(other.ty) {
                     format!(
                         "a value this call {verb} cannot also be read through another argument; pass a copy: `{other_name}.copy()`"
                     )
@@ -301,8 +309,9 @@ impl<'db> Body<'db> {
             // `a.unchecked[i]` is `a[i]` with no bounds check: the same element, so the same
             // place (roadmap 1.9.143, Neon's 1.9.975). As a field step it overlapped nothing,
             // and `f(a[0], a.unchecked[0])` gave the backend two `noalias` pointers to one
-            // element.
-            SyntaxKind::Attribute if self.is_unchecked(node) => {
+            // element. A quantity's `q.value` is its number, the same place as `q` too
+            // (roadmap 1.9.1106).
+            SyntaxKind::Attribute if self.is_unchecked(node) || self.is_quantity_value(node) => {
                 self.place(self.tree.child(node, Role::Value)?)
             }
             // A property, `b.key`, calls a getter that reads the whole receiver: it is no place
@@ -353,7 +362,8 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `node` is `a.unchecked` on an `Array` or a `Fixed` (the reference, "Unchecked
-    /// access").
+    /// access"), or on a quantity of one, whose number it reads (roadmap 1.9.1106, Neon's
+    /// issue #1524).
     pub(super) fn is_unchecked(&self, node: NodeId) -> bool {
         self.tree
             .child(node, Role::Attribute)
@@ -364,7 +374,7 @@ impl<'db> Body<'db> {
                 .and_then(|value| self.typed.expression(value))
                 .is_some_and(|ty| {
                     matches!(
-                        ty.kind(self.db),
+                        self.unit_view(ty).0.kind(self.db),
                         TypeKind::Array { .. } | TypeKind::Fixed { .. }
                     )
                 })

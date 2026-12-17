@@ -141,3 +141,52 @@ error: `unchecked` skips the bounds check, so it needs `with unsafe:`
   = note: put the access inside `with unsafe:`, or index the array itself: `a[i]`"
     );
 }
+
+/// On a quantity, `q.unchecked[i]` and `q.value[i]` are the element `q[i]` too (roadmap
+/// 1.9.1106, Neon's issue #1524): both counted as fields, so a call given `q.unchecked[0]` as
+/// `InOut` and `q[0]` got two `noalias` pointers to one element and release builds
+/// miscompiled it.
+#[test]
+fn an_unchecked_or_value_element_of_a_quantity_is_the_element() {
+    let program = r"
+from astrobaryon import units as u
+
+
+def alias(a: InOut[f64], b: Quantity[Array[f64, 1], u.m]) -> f64:
+    a = 20.0
+    return b[0].value
+
+
+def main():
+    q = Array([1.0, 2.0]) * u.m
+    with unsafe:
+        print(alias(q.unchecked[0], q))
+    print(alias(q.value[0], q))
+";
+    assert_eq!(
+        check_one(program),
+        "error: `q.unchecked[0]` is changed by this call and also passed to it
+  --> main.byn:12:37
+   |
+12 |         print(alias(q.unchecked[0], q))
+   |                                     ^ `q` contains `q.unchecked[0]`
+  ::: main.byn:12:21
+   |
+12 |         print(alias(q.unchecked[0], q))
+   |                     -------------- `q.unchecked[0]` is passed as `InOut`
+   = note: a value this call changes cannot also be read through another argument; pass a \
+copy: `q.copy()`
+
+error: `q.value[0]` is changed by this call and also passed to it
+  --> main.byn:13:29
+   |
+13 |     print(alias(q.value[0], q))
+   |                             ^ `q` contains `q.value[0]`
+  ::: main.byn:13:17
+   |
+13 |     print(alias(q.value[0], q))
+   |                 ---------- `q.value[0]` is passed as `InOut`
+   = note: a value this call changes cannot also be read through another argument; pass a \
+copy: `q.copy()`"
+    );
+}
