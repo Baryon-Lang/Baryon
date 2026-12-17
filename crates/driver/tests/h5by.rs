@@ -229,3 +229,92 @@ error: an HDF5 file is written through the `File` a variable holds, one name dee
    = note: for example `f["runs"].create_group(...)` (decision 0052)"#
     );
 }
+
+/// The value an attribute or a FITS card is set to is checked once, so a value moved into a
+/// call there is moved once, not read again after its move (roadmap 1.9.1166, Neon's issue
+/// #1594).
+#[test]
+fn a_value_moved_into_a_store_is_moved_once() {
+    let program = r#"
+import fits
+import h5by
+
+
+def take_str(s: Owned[str]) -> str:
+    return s + "-ok"
+
+
+def take_arr(a: Owned[Array[f64, 1]]) -> Array[f64, 1]:
+    return a
+
+
+def attributes(
+    f: InOut[h5by.File], s: Owned[str], t: Owned[str], a: Owned[Array[f64, 1]]
+) -> Raises[None, OSError | ValueError | KeyError]:
+    f.attrs["k"] = take_str(s)
+    f["g"].attrs["k"] = take_str(t)
+    f.attrs["ka"] = take_arr(a)
+
+
+def card(h: InOut[fits.Header], s: Owned[str], t: Owned[str]):
+    h["KEY"] = take_str(s)
+    h["NOTE"] = (take_str(t), "a comment")
+
+
+def main():
+    print("ok")
+"#;
+    assert_eq!(check_one(program), "");
+}
+
+/// The value `Header.get` and `setncattr` are given is checked once too, with the arguments
+/// before it, as the call computes them, so a value moved there is moved once; a name that the
+/// same call moves is the error of any call that uses and moves one value (roadmap 1.9.1169,
+/// Neon's issue #1598).
+#[test]
+fn a_value_moved_into_get_or_setncattr_is_moved_once() {
+    let program = r#"
+import fits
+import netCDF4
+
+
+def take(s: Owned[str]) -> str:
+    return s
+
+
+def card(h: fits.Header) -> Raises[str, KeyError]:
+    s = "default"
+    return h.get("KEY", take(s))
+
+
+def attributes(ds: InOut[netCDF4.Dataset], v: InOut[netCDF4.Variable]) -> Raises[None, OSError]:
+    s = "title"
+    ds.setncattr("title", take(s))
+    t = "K"
+    v.setncattr("units", value=take(t))
+
+
+def both(ds: InOut[netCDF4.Dataset]) -> Raises[None, OSError]:
+    s = "title"
+    ds.setncattr(s, take(s))
+
+
+def main():
+    print("ok")
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `s` is moved by a call in this statement and is also used in it
+  --> main.byn:23:18
+   |
+23 |     ds.setncattr(s, take(s))
+   |                  ^ `s` is used here
+  ::: main.byn:23:21
+   |
+23 |     ds.setncattr(s, take(s))
+   |                     ------- this call moves `s`
+   = note: the rest of the statement may see `s` before or after the call; compute one of them in \
+a statement of its own: `value = take(s)`"
+    );
+}

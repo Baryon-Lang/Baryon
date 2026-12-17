@@ -140,13 +140,15 @@ error: `a` was moved
 A variable moved on only one branch of an `if` counts as moved after it, and so does one moved in a
 `match` guard, `case 1 if keep(a):`, in the later cases and after the `match`, since the guard runs
 before its case is chosen. A guard may not move the `match` subject, or the variable it is part of,
-even into a list a read-only call takes, `case 1 if len([s]) > 0:`: the list is dropped when the
-guard ends, and the later cases would read what it freed. A variable moved inside a loop, `for` or
-`while`, is an error at the move when the next pass may read it before assigning it again: the pass
-starting after the end of the body, or after a `continue`, reads the moved value unless every path
-through it, a `while` loop's condition first, assigns the variable first. An assignment under an
-`if`, or one that a `continue` skips, does not count. After the loop, a move before a `break` counts
-too.
+even into a list a read-only call takes, `case 1 if len([s]) > 0:`, or into a tuple it only indexes,
+`case 1 if (s, 1)[1] == 0:`: the value is dropped when the guard ends, and the later cases would
+read what it freed. Nor may it move another field of a narrowed variable the subject is in,
+`len([opt.b])` in `match opt.a:`, since that move takes the whole variable. A variable moved inside
+a loop, `for` or `while`, is an error at the move when the next pass may read it before assigning it
+again: the pass starting after the end of the body, or after a `continue`, reads the moved value
+unless every path through it, a `while` loop's condition first, assigns the variable first. An
+assignment under an `if`, or one that a `continue` skips, does not count. After the loop, a move
+before a `break` counts too.
 
 A call or `raise` inside a `try` body can fail after the body moved a value, so the `except` that
 catches the failure starts with the moves made before it, and so does the code after the `try`

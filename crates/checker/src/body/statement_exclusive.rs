@@ -310,7 +310,7 @@ impl Body<'_> {
     /// statements of their own, and a plain variable assigned to is bound, not used. A place
     /// collects whole, with the places inside its indices; the receiver of a method call is
     /// the place it uses.
-    fn statement_parts(
+    pub(super) fn statement_parts(
         &self,
         node: NodeId,
         top: bool,
@@ -439,7 +439,7 @@ impl Body<'_> {
     /// The innermost of `calls` that holds `node`, a place one of them changed or moved: as
     /// an argument, as the receiver or callee, or inside an argument, such as an item of a
     /// display.
-    fn innermost_call(&self, node: NodeId, calls: &[NodeId]) -> Option<NodeId> {
+    pub(super) fn innermost_call(&self, node: NodeId, calls: &[NodeId]) -> Option<NodeId> {
         let span = self.tree.span(node);
         calls
             .iter()

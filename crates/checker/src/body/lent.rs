@@ -99,13 +99,21 @@ impl Body<'_> {
         moved
     }
 
-    /// Reports a place in `held`, moved into a display that a `case` guard of the `match`
-    /// statement lends to a call, that overlaps the statement's subject, `if len([u]) == 0:`
-    /// in `match u:`, and returns whether it did. The display is dropped when the guard ends,
-    /// so a false guard leaves the later cases reading a subject that was freed (roadmap
-    /// 1.9.1158, Neon's issue #1583). A guard that moves the subject into a call is refused
-    /// as a use beside a move already.
-    pub(super) fn guard_lends_subject(&mut self, statement: NodeId, held: &[NodeId]) -> bool {
+    /// Reports a place a `case` guard of the `match` statement moves into a value the guard
+    /// holds and that reaches the statement's subject, and returns whether it did: a place in
+    /// `held`, moved into a display the guard lends to a call, `if len([u]) == 0:` in
+    /// `match u:`, or a place in `claimed` the guard moves outside every call,
+    /// `if (u, 1)[1] == 0:`. The value is dropped when the guard ends, so a false guard leaves
+    /// the later cases reading a subject that was freed (roadmap 1.9.1158, 1.9.1164, Neon's
+    /// issues #1583 and #1592). A narrowed field moved takes its whole variable, so it reaches
+    /// every other field of it (`reaches`, roadmap 1.9.1163, issue #1591). A guard that moves
+    /// the subject into a call is refused as a use beside a move already.
+    pub(super) fn guard_lends_subject(
+        &mut self,
+        statement: NodeId,
+        claimed: &[(NodeId, bool)],
+        held: &[NodeId],
+    ) -> bool {
         if self.tree.kind(statement) != SyntaxKind::Match {
             return false;
         }
@@ -118,18 +126,32 @@ impl Body<'_> {
             .filter_map(|case| self.tree.child(case, Role::Condition))
             .map(|guard| self.tree.span(guard))
             .collect();
-        let lent = held.iter().copied().find(|&kept| {
+        let mut calls = Vec::new();
+        let mut uses = Vec::new();
+        self.statement_parts(statement, true, &mut calls, &mut uses);
+        let moved = claimed
+            .iter()
+            .filter(|&&(node, changed)| !changed && self.innermost_call(node, &calls).is_none())
+            .flat_map(|&(node, _)| self.branches(node))
+            .filter(|&branch| self.place(branch).is_some());
+        let lent = held.iter().copied().chain(moved).find(|&kept| {
             let span = self.tree.span(kept);
             guards
                 .iter()
                 .any(|guard| guard.start() <= span.start() && span.end() <= guard.end())
-                && self.overlaps(kept, subject)
+                && self.reaches(kept, subject)
         });
         let Some(kept) = lent else {
             return false;
         };
         let name = self.tree.text(kept, self.text);
         let subject_name = self.tree.text(subject, self.text);
+        // A narrowed field moved takes its whole variable, and the guard drops all of it.
+        let dropped = if self.overlaps(kept, subject) {
+            format!("`{name}`")
+        } else {
+            format!("all of `{}`", name.split('.').next().unwrap_or(name))
+        };
         let diagnostic = Diagnostic::error(format!(
             "`{name}` is moved into a value a `case` guard holds, and the `match` reads it again"
         ))
@@ -139,7 +161,7 @@ impl Body<'_> {
             format!("`{subject_name}` is read by every later case"),
         )
         .with_note(format!(
-            "the guard's value is dropped when the guard ends, and `{name}` with it, before \
+            "the guard's value is dropped when the guard ends, and {dropped} with it, before \
              the next case reads `{subject_name}`; give the guard a copy made before the `match`"
         ));
         self.lowerer.diagnostics.push(diagnostic);

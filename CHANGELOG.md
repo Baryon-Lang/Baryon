@@ -16,6 +16,19 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   `__exit__` leaves the value is still allowed (roadmap 1.9.1170).
 - Fixed: an `InOut` parameter as the target of a loop over computed text, `for c in "a" + s:`,
   kept a character pointing into text the loop freed; it now gets a copy (roadmap 1.9.1171).
+- Fixed: `var[:] = values` on a NetCDF variable passed the checks every other store gets: it
+  wrote through a read-only `Variable` or `Dataset` parameter, and every iteration of a
+  `prange` loop could write the same file. Both are now compile errors (roadmap 1.9.1165).
+- Fixed: `f.attrs[name] = take(s)` and a FITS `header[key] = take(s)` checked the value twice
+  and reported `s` as read after its own move; the value is checked once (roadmap 1.9.1166).
+  So are the arguments of `header.get(key, take(s))` and `setncattr(name, take(s))`, in the
+  order the call computes them (roadmap 1.9.1169).
+- Fixed: a `case` guard may not move the `match` subject into a tuple it only indexes,
+  `case 1 if (n, 1)[1] == 0:`, nor move another field of a narrowed variable the subject is
+  in; both freed the subject before the later cases read it (roadmap 1.9.1163, 1.9.1164).
+- Fixed: setting a field of `self` again inside `__init__` while a loop goes over it,
+  `for ch in self.text: self.text = "z"`, is a compile error, as on any variable; it freed what
+  the loop was reading (roadmap 1.9.1161).
 - Fixed: a tab in an HDF5 or NetCDF name or text, as `f.attrs["k\tstr\tx"] = 42`, split it
   into extra fields between the module and the runtime: the file stored the wrong attribute, a
   dataset of the wrong type, or failed to write, and a file holding such a name read wrongly.

@@ -51,7 +51,9 @@ impl<'db> Body<'db> {
             (value, base),
             &arguments,
         );
-        self.forget_early(&arguments.positional);
+        let mut checked = arguments.positional.clone();
+        checked.extend(arguments.keywords.iter().map(|&(_, value)| value));
+        self.forget_early(&checked);
         Some(ty)
     }
 
@@ -179,13 +181,25 @@ impl<'db> Body<'db> {
             );
             return None;
         };
-        let found = self.expression(value, None);
+        // The value's type picks the function. Every argument is checked once, in the order
+        // the call computes them, ahead of the call that reads their types; the caller forgets
+        // them once the call is checked (roadmap 1.9.1169).
+        let mut written: Vec<NodeId> = arguments.positional.clone();
+        written.extend(arguments.keywords.iter().map(|&(_, value)| value));
+        written.sort_by_key(|&node| self.tree.span(node).start());
+        let mut found = self.lowerer.unknown();
+        for &argument in &written {
+            let ty = self.check_early(argument, None);
+            if argument == value {
+                found = ty;
+            }
+        }
         let Some(kind) = self.attribute_kind(found) else {
             let message = format!(
                 "a NetCDF attribute is a `str`, an `int` or a `float`, found `{}`",
                 self.show(found)
             );
-            self.untyped(arguments);
+            self.forget_early(&written);
             self.lowerer
                 .error(value, &message, "not an attribute's type", None);
             return None;
@@ -244,6 +258,10 @@ impl<'db> Body<'db> {
             return false;
         }
         self.expression(variable, None);
+        // The write changes the variable's file, as any store changes its target: a borrowed
+        // `Variable` or `Dataset` cannot be written, nor one a `prange` body shares, nor one
+        // the same statement reads (roadmap 1.9.1165).
+        self.change(target);
         let Some(items) = self.netcdf_items(index) else {
             self.expression(value, None);
             return true;
