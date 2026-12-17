@@ -15,7 +15,9 @@
 //! names, anything else into a temporary. The lowering then reads those parts as it would read any
 //! expression, and finds them computed. A part that runs no code, a variable or a constant, moves
 //! where the built-in uses it, later than its place in the source, which is safe: the checker takes
-//! it as moved from where it is written.
+//! it as moved from where it is written. A part that runs no code but may panic, an index, a key or
+//! an integer division, is computed in its place too when a call comes after it, so it panics
+//! before that call runs, as in Python (roadmap 1.9.478).
 //!
 //! Displays, arithmetic and element-wise calls are not computed whole: built-ins read into
 //! them, `DataFrame({"a": f()})` takes the dictionary's entries one by one and `sqrt(a + g())`
@@ -25,7 +27,7 @@
 
 use crate::builder::Builder;
 use mir::{Local, Place};
-use syntax::{NodeId, SyntaxKind};
+use syntax::{NodeId, Operator, SyntaxKind};
 use types::{Callee, Type};
 
 /// A part of an expression computed before the lowering that reads it.
@@ -77,6 +79,10 @@ impl<'db> Builder<'db> {
         }
         parts.sort_by_key(|&part| self.tree.span(part).start());
         parts.dedup();
+        // A part that only may panic matters before a later call alone: after the last one,
+        // nothing it could run ahead of is left.
+        let last_call = parts.iter().rposition(|&part| self.runs_code(part));
+        parts.truncate(last_call.map_or(0, |last| last + 1));
         parts.retain(|part| !self.evaluated.contains_key(part));
         for &part in &parts {
             self.evaluate_early(part);
@@ -165,7 +171,10 @@ impl<'db> Builder<'db> {
     fn code_parts(&self, node: NodeId, parts: &mut Vec<NodeId>) {
         match self.tree.kind(node) {
             SyntaxKind::Lambda | SyntaxKind::Generator => {}
-            _ if !self.runs_code(node) => {}
+            // An index, a key or a division that may panic is computed in its place too, so
+            // it panics before a later call runs, as in Python (roadmap 1.9.478, the hunt's
+            // issue #1632).
+            _ if !self.runs_code(node) => self.panic_parts(node, parts),
             _ if self.is_hidden_call(node) => parts.push(node),
             // A field of a library's subscript, `f["x"].attrs`, is read where it is used, as
             // a library's handle has no value of its own: only the subscript runs early.
@@ -218,6 +227,30 @@ impl<'db> Builder<'db> {
             SyntaxKind::Call => true,
             _ if self.is_hidden_call(node) => true,
             _ => self.tree.children(node).any(|child| self.runs_code(child)),
+        }
+    }
+
+    /// Adds to `parts` the parts of `node`, which runs no code, that may panic: each
+    /// subscript, whose index or key may be missing, and each integer `//` or `%`, whose
+    /// divisor may be zero, outside a lambda or a generator. Only those parts are computed,
+    /// not what holds them, such as a shape's tuple.
+    fn panic_parts(&self, node: NodeId, parts: &mut Vec<NodeId>) {
+        match self.tree.kind(node) {
+            SyntaxKind::Lambda | SyntaxKind::Generator => {}
+            SyntaxKind::Subscript => parts.push(node),
+            SyntaxKind::BinaryOperation
+                if matches!(
+                    self.tree.node(node).operator(),
+                    Operator::FloorDivide | Operator::Modulo
+                ) && self.is_integer(self.ty(node)) =>
+            {
+                parts.push(node);
+            }
+            _ => {
+                for child in self.tree.children(node) {
+                    self.panic_parts(child, parts);
+                }
+            }
         }
     }
 
