@@ -18,6 +18,13 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   fields, `z = ob.ys` in `for v in ob.xs:`, is a compile error; it freed the list the loop
   walked. A move in a `while` condition now counts after the loop even when the body always
   returns (roadmap 1.9.1167, 1.9.1168).
+- Fixed: `var[:] = values` on a NetCDF variable passed the checks every other store gets: it
+  wrote through a read-only `Variable` or `Dataset` parameter, and every iteration of a
+  `prange` loop could write the same file. Both are now compile errors (roadmap 1.9.1165).
+- Fixed: `f.attrs[name] = take(s)` and a FITS `header[key] = take(s)` checked the value twice
+  and reported `s` as read after its own move; the value is checked once (roadmap 1.9.1166).
+  So are the arguments of `header.get(key, take(s))` and `setncattr(name, take(s))`, in the
+  order the call computes them (roadmap 1.9.1169).
 - Fixed: a `case` guard may not move the `match` subject into a tuple it only indexes,
   `case 1 if (n, 1)[1] == 0:`, nor move another field of a narrowed variable the subject is
   in; both freed the subject before the later cases read it (roadmap 1.9.1163, 1.9.1164).

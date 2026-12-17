@@ -100,13 +100,16 @@ impl<'db> Body<'db> {
                 Some("for example `header.get(\"FILTER\", \"none\")`"),
             );
         }
-        let found = self.expression(default, None);
+        // The default's type picks the function. Both arguments are checked once, in the order
+        // the call computes them, ahead of the call that reads their types (roadmap 1.9.1169).
+        self.check_early(key, None);
+        let found = self.check_early(default, None);
         let Some(kind) = self.card_kind(found) else {
             let message = format!(
                 "a header value is a `str`, an `int`, a `float` or a `bool`, found `{}`",
                 self.show(found)
             );
-            self.expression(key, None);
+            self.forget_early(&[key, default]);
             return self
                 .lowerer
                 .error(default, &message, "not a card's type", None);
@@ -115,7 +118,9 @@ impl<'db> Body<'db> {
             positional: vec![key, default],
             keywords: Vec::new(),
         };
-        self.header_call(node, &format!("_get_{kind}_or"), (value, base), &given)
+        let ty = self.header_call(node, &format!("_get_{kind}_or"), (value, base), &given);
+        self.forget_early(&[key, default]);
+        ty
     }
 
     /// `key in header` or `key not in header`, the comparison `node` whose one comparator is
@@ -163,8 +168,11 @@ impl<'db> Body<'db> {
             (SyntaxKind::Tuple, &[written, comment]) => (written, Some(comment)),
             _ => (value, None),
         };
-        let found = self.expression(written, None);
+        // Checked once, ahead of the call that takes it, which reads the type found here: a
+        // second check would see a value the first one moved (roadmap 1.9.1166).
+        let found = self.check_early(written, None);
         let Some(kind) = self.card_kind(found) else {
+            self.forget_early(&[written]);
             let message = format!(
                 "a header value is a `str`, an `int`, a `float` or a `bool`, found `{}`",
                 self.show(found)
@@ -189,6 +197,7 @@ impl<'db> Body<'db> {
             keywords: Vec::new(),
         };
         self.header_call(target, &function, (header, base), &arguments);
+        self.forget_early(&[written]);
         true
     }
 
