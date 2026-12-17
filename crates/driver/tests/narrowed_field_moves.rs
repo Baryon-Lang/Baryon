@@ -158,7 +158,8 @@ error: `p.b` is moved by a call in this statement, and with it all of `p`, which
 /// A later argument that computes a value from another field of a narrowed optional whose
 /// field an earlier `Owned` argument moved, `foo(ob.a, ob.b + "x")`, read the freed value
 /// (roadmap 1.9.1176, Neon's issue #1609): a binary operation, an f-string, a conditional, a
-/// borrowed parameter, a constructor and a method call. The same value computed before the move still builds.
+/// borrowed parameter, a constructor and a method call. The same value computed before the
+/// move still builds.
 #[test]
 fn a_computed_argument_after_a_narrowed_field_move_is_refused() {
     let program = r#"class Node(Struct):
