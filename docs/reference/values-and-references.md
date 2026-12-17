@@ -80,7 +80,8 @@ class Buffered(Struct):
   `kept = log.inner.lines`, since it needs the whole value (take a copy with `.copy()`);
   assigning `self` a new value inside `__del__`, `self = ...` or `with ... as self:`, since
   dropping the old value would run `__del__` again without end (change the fields instead);
-  `__del__` on a class declared `Copy`, which is copied and never dropped; and, for now, `__del__` on a generic class.
+  `__del__` on a class declared `Copy`, which is copied and never dropped; and, for now,
+  `__del__` on a generic class.
   Passing `self` from `__del__` to a function that assigns its `InOut` parameter whole recurses
   the same way, and the compiler does not catch it: such a helper should change fields too.
 
