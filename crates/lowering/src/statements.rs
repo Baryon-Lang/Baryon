@@ -350,6 +350,12 @@ impl<'db> Builder<'db> {
             let operands = (Operand::Copy(place.clone()), self.operand_as(value, ty));
             return self.integer_power(place, operands, ty, statement);
         }
+        // Refused as the binary forms are; before, `//=` by zero divided unchecked and died of
+        // SIGFPE (roadmap 1.9.476, issue #1630).
+        if number_parameter && !self.is_generic_operator(syntax, ty) {
+            let what = format!("`{}=` on a type parameter", syntax.symbol());
+            return self.unsupported(statement, &what);
+        }
         // `a **= b` on an array is `**` of each element (roadmap 1.9.58).
         let power = (array && syntax == Operator::Power).then_some(mir::BinaryOperator::Power);
         let Some(operator) = arithmetic(syntax).or(power) else {

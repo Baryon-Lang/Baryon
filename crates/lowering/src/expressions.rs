@@ -113,7 +113,7 @@ impl<'db> Builder<'db> {
     /// a temporary it is computed into. A value that does not copy moves.
     pub(crate) fn operand(&mut self, node: NodeId) -> Operand<'db> {
         if self.is_literal(node) {
-            return Operand::Constant(self.literal(node));
+            return self.literal_operand(node);
         }
         if let Some(one) = self.unit_constant(node) {
             return one;
@@ -247,7 +247,9 @@ impl<'db> Builder<'db> {
             return Rvalue::Use(operand);
         }
         match (from.kind(self.db), to.kind(self.db)) {
-            (TypeKind::Primitive(_), TypeKind::Primitive(_)) => Rvalue::Convert(operand, to),
+            (TypeKind::Primitive(_), TypeKind::Primitive(_) | TypeKind::Parameter { .. }) => {
+                Rvalue::Convert(operand, to)
+            }
             _ => Rvalue::Use(operand),
         }
     }

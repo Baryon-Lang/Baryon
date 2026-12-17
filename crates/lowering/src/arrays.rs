@@ -276,7 +276,8 @@ impl<'db> Builder<'db> {
     }
 
     /// The [`Elementwise`] tree of `node`: operators whose result is an array become nodes,
-    /// arrays and scalars leaves. A scalar converts to the arrays' element type, `element`. A
+    /// arrays and scalars leaves. A scalar converts to `element`, the element type of the
+    /// operator it is an operand of. Each operator node works in its own element type, and a
     /// comparison is a node whose sides have their own element type, not `bool`.
     pub(crate) fn tree_of(&mut self, node: NodeId, element: Type<'db>) -> Option<Elementwise<'db>> {
         if let Some(step) = self.unit_step(node) {
@@ -298,9 +299,14 @@ impl<'db> Builder<'db> {
                     self.unsupported(node, &format!("`{}` on arrays", syntax.symbol()));
                     return None;
                 };
+                // Each operator works in its own element type: the integer part of a float
+                // expression, `half + (big - k)`, is computed in integers, as `NumPy` does
+                // (roadmap 1.9.472, issue #1626). Before, it took the outer float type, so
+                // `big - k` lost bits, `c % 2` was a float remainder and `5 // zero` gave `inf`.
+                let own = self.element(ty);
                 let (left, right) = (child(Role::Left)?, child(Role::Right)?);
-                let left = self.tree_of(left, element)?;
-                let right = self.tree_of(right, element)?;
+                let left = self.tree_of(left, own)?;
+                let right = self.tree_of(right, own)?;
                 Some(Elementwise::Binary(
                     operator,
                     Box::new(left),
@@ -308,7 +314,7 @@ impl<'db> Builder<'db> {
                 ))
             }
             SyntaxKind::UnaryOperation if self.is_array(ty) && self.is_array_unary(node) => {
-                self.unary_tree(node, element)
+                self.unary_tree(node, self.element(ty))
             }
             SyntaxKind::Compare if self.is_array(ty) && !self.is_text_comparison(node) => {
                 self.comparison_tree(node)

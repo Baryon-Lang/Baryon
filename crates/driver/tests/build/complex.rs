@@ -150,3 +150,23 @@ def main():
     )
     .unwrap();
 }
+
+/// A hexadecimal, octal or binary literal used as a complex number has its integer's value
+/// (roadmap 1.9.474, issue #1628). Before, its text was read as a decimal float and failed, so
+/// `z + 0x10` was `1j`.
+#[test]
+fn an_integer_literal_in_any_base_is_a_complex_number() {
+    let program = "\
+def main():
+    z = 1j
+    print(z + 0x10, z + 0o17, z + 0b101, z - 0x10, z + 1_000)
+    w: complex = 0xff
+    print(w, -0x10 + z)
+";
+    super::examples::prints(
+        "complex-integer-bases",
+        program,
+        "(16+1j) (15+1j) (5+1j) (-16+1j) (1000+1j)\n(255+0j) (-16+1j)\n",
+    )
+    .unwrap();
+}

@@ -74,9 +74,10 @@ def array_caller(a: Array[f64, 1]) -> f64:
 
 /// A generic body keeps its type parameters: `+`, `-` and `*` on `T` are the instance's
 /// arithmetic, computed into a local of type `T` that monomorphization checks for overflow
-/// when `T` is an integer and then moved out of it (roadmap 1.9.75), a literal of type `T` keeps the value written, and a call of a
-/// generic function names its type arguments. `//` depends on whether `T` is an integer, so it
-/// waits.
+/// when `T` is an integer and then moved out of it (roadmap 1.9.75), an integer literal of type
+/// `T` is the conversion `T(2)`, which each instance checks (roadmap 1.9.475, issue #1629), and
+/// a call of a generic function names its type arguments. `//` depends on whether `T` is an
+/// integer, so it waits, and so does `//=` (roadmap 1.9.476, issue #1630).
 #[test]
 fn generic_bodies_keep_their_type_parameters() {
     let program = r"def square[T: Number](x: T) -> T:
@@ -89,6 +90,12 @@ def twice[T: Number](x: T) -> T:
 
 def halve[T: Number](x: T) -> T:
     return x // 2
+
+
+def cut[T: Number](value: T, by: T) -> T:
+    left = value
+    left //= by
+    return left
 ";
     assert_eq!(
         lower(program, "twice"),
@@ -99,16 +106,18 @@ def halve[T: Number](x: T) -> T:
     let _3: T;
     let _4: T;
     let _5: T;
+    let _6: T;
 
     bb0: {
         _3 = call square[T](_1) -> [return: bb1];
     }
 
     bb1: {
-        _4 = Multiply(copy _3, 2_T);
-        _2 = move _4;
-        _5 = Subtract(copy _2, copy _1);
-        _0 = move _5;
+        _4 = T(2_i64);
+        _5 = Multiply(copy _3, copy _4);
+        _2 = move _5;
+        _6 = Subtract(copy _2, copy _1);
+        _0 = move _6;
         return;
     }
 }
@@ -121,6 +130,16 @@ def halve[T: Number](x: T) -> T:
    |
 10 |     return x // 2
    |            ^^^^^^ not lowered yet
+   = note: a type parameter's value reaches this form, which waits for checking per instance \
+(roadmap item 1.7.32); give the value a concrete type for now"
+    );
+    assert_eq!(
+        lower(program, "cut"),
+        "error: lowering does not handle `//=` on a type parameter yet
+  --> main.byn:15:5
+   |
+15 |     left //= by
+   |     ^^^^^^^^^^^ not lowered yet
    = note: a type parameter's value reaches this form, which waits for checking per instance \
 (roadmap item 1.7.32); give the value a concrete type for now"
     );
