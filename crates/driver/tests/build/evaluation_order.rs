@@ -181,8 +181,95 @@ def main():
 
 #[test]
 fn a_raising_struct_operator_runs_before_a_later_move() {
-    let directory = super::package("struct_operator_order", &[("main.byn", OPERATORS)]).unwrap();
-    let (output, program) = super::baryon_build(&directory).unwrap();
+    assert_eq!(
+        run_checked("struct_operator_order", OPERATORS).unwrap(),
+        "binary 23\nunary 23\ncompare 23\nslice 23\nreceiver 23\nkeyword 23\n"
+    );
+}
+
+/// A library's subscript that raises, an HDF5 file's, an attribute's or a dataset's, a FITS
+/// header's or a `NetCDF` dataset's variables', written before an argument that moves `s`
+/// (roadmap 1.9.1178, Neon's issue #1612). Each handler moves `s` again.
+const LIBRARIES: &str = "\
+import fits
+import h5by
+from netCDF4 import Dataset
+
+
+def fresh() -> str:
+    return \"hello_\" + \"world_heap_string\"
+
+
+def take(s: Owned[str]) -> int:
+    return len(s)
+
+
+def take_text(s: Owned[str]) -> str:
+    return s
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    xs = [1, 2, 3]
+    f = h5by.File(\"out.h5\", \"w\")
+    f.create_dataset(\"d\", data=Array([1.0, 2.0, 3.0]))
+    s = fresh()
+    try:
+        print(f[\"missing\"], take(s))
+    except KeyError:
+        print(\"file\", take(s))
+    s = fresh()
+    try:
+        print(\"units\" in f[\"missing\"].attrs, take(s))
+    except KeyError:
+        print(\"field\", take(s))
+    s = fresh()
+    try:
+        print(xs[f.attrs[\"missing\"] : take(s)])
+    except KeyError:
+        print(\"attrs\", take(s))
+    d = f[\"d\"]
+    s = fresh()
+    try:
+        print(d[999], take(s))
+    except IndexError:
+        print(\"dataset\", take(s))
+    s = fresh()
+    try:
+        print([f[\"missing\"] for _ in [0]], take(s))
+    except KeyError:
+        print(\"comprehension\", take(s))
+    fits.writeto(\"image.fits\", Array([1.0]), overwrite=True)
+    hdr = fits.getheader(\"image.fits\")
+    s = fresh()
+    try:
+        print(xs[hdr[\"MISSING\"] : take(s)])
+    except KeyError:
+        print(\"header\", take(s))
+    ds = Dataset(\"out.nc\", \"w\", format=\"NETCDF3_CLASSIC\")
+    s = fresh()
+    try:
+        print(ds.variables[\"missing\"].name, take_text(s))
+    except KeyError:
+        print(\"netcdf\", take(s))
+";
+
+#[test]
+fn a_raising_library_subscript_runs_before_a_later_move() {
+    assert_eq!(
+        run_checked("library_subscript_order", LIBRARIES).unwrap(),
+        "file 23\nfield 23\nattrs 23\ndataset 23\ncomprehension 23\nheader 23\nnetcdf 23\n"
+    );
+}
+
+/// Builds `program` as the package `name` and runs it in its directory, under Valgrind where
+/// there is one, and gives what it printed once it ran clean.
+///
+/// # Errors
+///
+/// Any error writing the package, building it or starting the program.
+fn run_checked(name: &str, program: &str) -> std::io::Result<String> {
+    let directory = super::package(name, &[("main.byn", program)])?;
+    let (output, executable) = super::baryon_build(&directory)?;
     assert!(output.status.success(), "{}", super::stderr(&output));
     let there = Command::new("valgrind")
         .arg("--version")
@@ -191,16 +278,13 @@ fn a_raising_struct_operator_runs_before_a_later_move() {
     let mut command = if there {
         let mut command = Command::new("valgrind");
         command.args(["--quiet", "--error-exitcode=99", "--leak-check=full"]);
-        command.arg(&program);
+        command.arg(&executable);
         command
     } else {
-        Command::new(&program)
+        Command::new(&executable)
     };
-    let ran = command.output().unwrap();
+    let ran = command.current_dir(&directory).output()?;
     assert_eq!(super::stderr(&ran), "");
     assert_eq!(ran.status.code(), Some(0));
-    assert_eq!(
-        String::from_utf8_lossy(&ran.stdout),
-        "binary 23\nunary 23\ncompare 23\nslice 23\nreceiver 23\nkeyword 23\n"
-    );
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
 }
