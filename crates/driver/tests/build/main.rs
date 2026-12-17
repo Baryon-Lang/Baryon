@@ -35,6 +35,7 @@ mod borrowed_fillers;
 mod borrowing_captures;
 mod broadcast;
 mod bsplines;
+mod built_in_argument_order;
 mod builtins;
 mod bz2;
 mod callable_modes;

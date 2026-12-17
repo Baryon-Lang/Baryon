@@ -130,23 +130,29 @@ impl<'db> Body<'db> {
         let [path, data, header, overwrite] = given[..] else {
             return self.lowerer.unknown();
         };
-        let str = Type::new(self.db, TypeKind::Str);
-        if let Some(path) = path {
-            let found = self.expression(path, Some(str));
-            self.expect(path, str, found, "a path is");
-        }
-        let found = data.map(|data| (data, self.expression(data, None)));
         let header = header.filter(|&header| self.tree.kind(header) != SyntaxKind::None);
-        if let Some(header) = header {
-            let found = self.expression(header, None);
-            if let Some(expected) = self.library_class_in("fits", "Header") {
-                self.expect(header, expected, found, "a header is");
+        let mut found = None;
+        for position in self.source_order(&[path, data, header, overwrite]) {
+            match (position, [path, data, header, overwrite][position]) {
+                (0, Some(path)) => {
+                    let str = Type::new(self.db, TypeKind::Str);
+                    let found = self.expression(path, Some(str));
+                    self.expect(path, str, found, "a path is");
+                }
+                (1, Some(data)) => found = Some((data, self.expression(data, None))),
+                (2, Some(header)) => {
+                    let found = self.expression(header, None);
+                    if let Some(expected) = self.library_class_in("fits", "Header") {
+                        self.expect(header, expected, found, "a header is");
+                    }
+                }
+                (3, Some(overwrite)) => {
+                    let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
+                    let found = self.expression(overwrite, Some(bool));
+                    self.expect(overwrite, bool, found, "`overwrite` is");
+                }
+                _ => {}
             }
-        }
-        if let Some(overwrite) = overwrite {
-            let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
-            let found = self.expression(overwrite, Some(bool));
-            self.expect(overwrite, bool, found, "`overwrite` is");
         }
         if let Some((data, found)) = found {
             match found.kind(self.db) {
@@ -179,20 +185,25 @@ impl<'db> Body<'db> {
         self.raises_library_error(node, nothing, "OSError")
     }
 
-    /// Types the path and the HDU number of `getdata` or `getheader`, given in that order.
+    /// Types the path and the HDU number of `getdata` or `getheader`, in the order they are
+    /// written.
     fn fits_path_and_ext(&mut self, given: &[Option<NodeId>]) {
-        let str = Type::new(self.db, TypeKind::Str);
-        if let Some(&Some(path)) = given.first() {
-            let found = self.expression(path, Some(str));
-            self.expect(path, str, found, "a path is");
-        }
-        if let Some(&Some(ext)) = given.get(1) {
-            let int = Type::new(
-                self.db,
-                TypeKind::Primitive(Primitive::Integer(Integer::I64)),
-            );
-            let found = self.expression(ext, Some(int));
-            self.expect(ext, int, found, "an HDU number is");
+        let given = &given[..given.len().min(2)];
+        for position in self.source_order(given) {
+            match (position, given[position]) {
+                (0, Some(path)) => {
+                    let str = Type::new(self.db, TypeKind::Str);
+                    let found = self.expression(path, Some(str));
+                    self.expect(path, str, found, "a path is");
+                }
+                (1, Some(ext)) => {
+                    let int = TypeKind::Primitive(Primitive::Integer(Integer::I64));
+                    let int = Type::new(self.db, int);
+                    let found = self.expression(ext, Some(int));
+                    self.expect(ext, int, found, "an HDU number is");
+                }
+                _ => {}
+            }
         }
     }
 

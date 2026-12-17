@@ -424,3 +424,57 @@ error: `Holder` gets `take` from the embedded `A`, which takes it as `Owned`
         expected.strip_prefix('\n').unwrap_or(expected).trim_end()
     );
 }
+
+/// A union has a trait only if no method of it, or of any trait it requires, takes or returns
+/// `Self` past its receiver (roadmap 1.9.1147, Neon's issue #1565): the checker looked at the
+/// trait's own methods only, so `Sub`'s required `Base.dup` let `A | B` through and `run(u)`
+/// built an `A` from a `B`'s bytes.
+#[test]
+fn a_union_misses_a_trait_whose_required_trait_names_self() {
+    let program = r"class Base(Protocol):
+    def dup(self) -> Self: ...
+
+
+class Sub(Base, Protocol):
+    def tag(self) -> i64: ...
+
+
+class A(Struct, Sub):
+    s: str
+
+    def dup(self) -> A:
+        return A(self.s.copy())
+
+    def tag(self) -> i64:
+        return 1
+
+
+class B(Struct, Sub):
+    x: i64
+
+    def dup(self) -> B:
+        return B(self.x)
+
+    def tag(self) -> i64:
+        return 2
+
+
+def run[T: Sub](a: T) -> T:
+    return a.dup()
+
+
+def main():
+    u: A | B = B(1)
+    print(run(u).tag())
+";
+    assert_eq!(
+        check(&[("main.byn", program)]),
+        "\
+error: `run` needs `T` to be a `Sub`, found `A | B`
+  --> main.byn:35:11
+   |
+35 |     print(run(u).tag())
+   |           ^^^^^^ bound not satisfied
+   = note: a union has a trait when every member has it and no method of `Sub` takes or returns `Self` past its receiver; pass one member's type instead"
+    );
+}

@@ -127,7 +127,7 @@ impl<'db> Body<'db> {
     }
 
     /// The `h5by` class a value of type `ty` is: `File`, `Group` or `Dataset`.
-    fn h5by_class(&self, ty: Type<'db>) -> Option<&'static str> {
+    pub(super) fn h5by_class(&self, ty: Type<'db>) -> Option<&'static str> {
         ["File", "Group", "Dataset"]
             .into_iter()
             .find(|&class| self.is_h5by(ty, class))
@@ -173,7 +173,7 @@ impl<'db> Body<'db> {
 
     /// Checks `node`, a value of an `h5by` class, as `class` when it is a lookup, whose class
     /// comes from its use: its type.
-    fn h5by_value(&mut self, node: NodeId, class: &str) -> Type<'db> {
+    pub(super) fn h5by_value(&mut self, node: NodeId, class: &str) -> Type<'db> {
         let expected = if self.names_h5by(node) == Some("lookup") {
             self.library_class_in("h5by", class)
         } else {
@@ -226,7 +226,7 @@ impl<'db> Body<'db> {
 
     /// The error for `value[index]`, the subscript `node`, where `value` is a `class` that is
     /// not a group: a dataset indexed by a name, or a file or group indexed by numbers.
-    fn not_a_group(&mut self, node: NodeId, value: NodeId, class: &str) -> Type<'db> {
+    pub(super) fn not_a_group(&mut self, node: NodeId, value: NodeId, class: &str) -> Type<'db> {
         let name = self.tree.text(value, self.text).to_owned();
         let (message, label, help) = if class == "Dataset" {
             (
@@ -323,7 +323,7 @@ impl<'db> Body<'db> {
     }
 
     /// The prefix of the library's functions for an object of `class`: none for a `File`.
-    fn prefix(class: &str) -> &'static str {
+    pub(super) fn prefix(class: &str) -> &'static str {
         match class {
             "Group" => "_group",
             "Dataset" => "_dataset",
@@ -434,45 +434,6 @@ impl<'db> Body<'db> {
             _ => return None,
         };
         Some(self.library_method(node, ("h5by", class, function), (value, base), arguments))
-    }
-
-    /// `name in f`, `name in group` or `name in obj.attrs`, the comparison `node` whose one
-    /// comparator is `in` or `not in`: a `bool`. `None` for any other comparison.
-    pub(super) fn h5by_contains(&mut self, node: NodeId) -> Option<Type<'db>> {
-        let left = self.tree.child(node, Role::Left)?;
-        let comparators: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-        let [comparator] = comparators[..] else {
-            return None;
-        };
-        let right = self.tree.child(comparator, Role::Right)?;
-        let negated = match self.tree.node(comparator).operator() {
-            syntax::Operator::In => false,
-            syntax::Operator::NotIn => true,
-            _ => return None,
-        };
-        let (owner, attributes) = match self.attrs_owner(right) {
-            Some(owner) => (owner, true),
-            None => (right, false),
-        };
-        self.names_h5by(owner)?;
-        let base = self.h5by_value(owner, if attributes { "Dataset" } else { "Group" });
-        let class = self.h5by_class(base)?;
-        let function = match (class, attributes) {
-            ("File", false) => "_contains".to_owned(),
-            ("Group", false) => "_group_contains".to_owned(),
-            (class, true) => format!("{}_attrs_contains", Self::prefix(class)),
-            (class, false) => return Some(self.not_a_group(node, owner, class)),
-        };
-        let function = if negated {
-            function.replacen("contains", "lacks", 1)
-        } else {
-            function
-        };
-        let arguments = Arguments {
-            positional: vec![left],
-            keywords: Vec::new(),
-        };
-        Some(self.library_method(node, ("h5by", class, &function), (owner, base), &arguments))
     }
 
     /// Reports that the library's `h5by` class `name` is missing at `node`, which happens only

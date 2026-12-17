@@ -97,8 +97,25 @@ impl<'db> Builder<'db> {
     }
 
     /// The range `slice`, `start:stop:step`, of dimension `dimension` of something of length
-    /// `length`, an array or a `str`, checked to lie within it.
+    /// `length`, an array or a `str`, checked to lie within it. `start`, `stop` and `step`
+    /// are computed in that order first, as Python computes them: the range needs the step
+    /// first (roadmap 1.9.1138, the `evaluation_order` module).
     pub(crate) fn range_within(
+        &mut self,
+        length: &Operand<'db>,
+        dimension: u32,
+        slice: NodeId,
+    ) -> SliceIndex {
+        let parts: Vec<NodeId> = self.tree.children(slice).collect();
+        let evaluated = self.evaluate_in_order(&parts);
+        let range = self.range_after_parts(length, dimension, slice);
+        self.forget_evaluated(&evaluated);
+        range
+    }
+
+    /// [`range_within`](Self::range_within) once the parts of `slice` that run code are
+    /// computed.
+    fn range_after_parts(
         &mut self,
         length: &Operand<'db>,
         dimension: u32,

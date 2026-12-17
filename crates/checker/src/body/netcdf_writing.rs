@@ -45,12 +45,14 @@ impl<'db> Body<'db> {
             },
             _ => return None,
         };
-        Some(self.library_method(
+        let ty = self.library_method(
             node,
             ("netCDF4", class, &function),
             (value, base),
             &arguments,
-        ))
+        );
+        self.forget_early(&arguments.positional);
+        Some(ty)
     }
 
     /// The library function for `createDimension` with `arguments`, and the arguments it takes:
@@ -88,16 +90,28 @@ impl<'db> Body<'db> {
         node: NodeId,
         arguments: &Arguments,
     ) -> Option<(String, Arguments)> {
-        let mut positional: Vec<NodeId> = arguments.positional.iter().copied().take(2).collect();
-        let mut dimensions = arguments.positional.get(2).copied();
+        // Each argument goes to its parameter by name, so `datatype="f8", varname="t"` is not
+        // taken the other way round (roadmap 1.9.1145).
+        let mut slots = [
+            arguments.positional.first().copied(),
+            arguments.positional.get(1).copied(),
+            arguments.positional.get(2).copied(),
+        ];
         let mut wrong = arguments.positional.len() > 3;
         for &(name, value) in &arguments.keywords {
-            match self.tree.text(name, self.text) {
-                "varname" | "datatype" => positional.push(value),
-                "dimensions" => wrong |= dimensions.replace(value).is_some(),
-                _ => wrong = true,
-            }
+            let slot = match self.tree.text(name, self.text) {
+                "varname" => 0,
+                "datatype" => 1,
+                "dimensions" => 2,
+                _ => {
+                    wrong = true;
+                    continue;
+                }
+            };
+            wrong |= slots[slot].replace(value).is_some();
         }
+        let [varname, datatype, dimensions] = slots;
+        let mut positional: Vec<NodeId> = [varname, datatype].into_iter().flatten().collect();
         let names: Vec<NodeId> = match dimensions {
             Some(tuple) if self.tree.kind(tuple) == SyntaxKind::Tuple => {
                 self.tree.children_with(tuple, Role::Item).collect()
@@ -125,6 +139,14 @@ impl<'db> Body<'db> {
         }
         let function = format!("_create_variable_{}", names.len());
         positional.extend(names);
+        // The library function takes the dimensions last, wherever they are written, so each
+        // name is checked first in the order the call computes it, the source's.
+        let str = Type::new(self.db, TypeKind::Str);
+        let mut written = positional.clone();
+        written.sort_by_key(|&argument| self.tree.span(argument).start());
+        for argument in written {
+            self.check_early(argument, Some(str));
+        }
         let arguments = Arguments {
             positional,
             keywords: Vec::new(),

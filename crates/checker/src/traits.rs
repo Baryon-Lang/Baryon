@@ -326,12 +326,22 @@ pub(crate) fn unsatisfied_note(bound_name: &str, union: bool) -> String {
     }
 }
 
-/// Whether a method of the trait `user` names `Self` in a parameter after its receiver or in
-/// its return type, as `def combine(self, other: Self) -> Self` does. A union cannot implement
-/// such a trait: a call on a union runs the method of the member the receiver holds, and the
-/// other `Self` values, a union too, may hold another member, or the result may be expected
-/// as the union while the member's method gives the member.
+/// Whether a method of the trait `user`, or of a trait it requires, names `Self` in a
+/// parameter after its receiver or in its return type, as `def combine(self, other: Self) ->
+/// Self` does. A union cannot implement such a trait: a call on a union runs the method of the
+/// member the receiver holds, and the other `Self` values, a union too, may hold another
+/// member, or the result may be expected as the union while the member's method gives the
+/// member. A method a required trait lists is called through `user` as well, so it counts too
+/// (roadmap 1.9.1147).
 fn names_self(db: &dyn TypeDb, package: Package, user: UserTrait) -> bool {
+    closure(db, package, [user])
+        .into_iter()
+        .any(|listed| lists_self(db, package, listed))
+}
+
+/// Whether a method the trait `user` lists itself names `Self` past its receiver, as
+/// [`names_self`] says.
+fn lists_self(db: &dyn TypeDb, package: Package, user: UserTrait) -> bool {
     let this = types::Type::new(
         db,
         TypeKind::Parameter {

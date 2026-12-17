@@ -81,6 +81,7 @@ mod frames;
 mod function_notes;
 mod generics;
 mod h5by;
+mod h5by_membership;
 mod h5by_storage;
 mod h5by_writing;
 mod in_out_parts;
@@ -126,6 +127,7 @@ pub(crate) mod relations;
 mod selection;
 mod shared;
 mod shown_parameters;
+mod source_order;
 mod spread_calls;
 mod statement_exclusive;
 mod statements;
@@ -212,6 +214,7 @@ pub(crate) fn check<'db>(
         typed: TypedBody::default(),
         in_message: false,
         initializer: None,
+        checked_early: BTreeMap::new(),
     };
     let mut bound = BTreeSet::new();
     body.statement_bindings(entry.statement, &mut bound);
@@ -378,6 +381,9 @@ struct Body<'db> {
     in_message: bool,
     /// Inside `__init__`, the struct it builds and its `self` (the `initializers` module).
     initializer: Option<initializers::Initializer<'db>>,
+    /// Arguments checked ahead of the call that takes them, in source order, with their types
+    /// (the `source_order` module).
+    checked_early: BTreeMap<NodeId, Type<'db>>,
 }
 
 impl<'db> Body<'db> {

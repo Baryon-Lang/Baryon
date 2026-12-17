@@ -56,9 +56,6 @@ impl<'db> Body<'db> {
                 .lowerer
                 .error(node, &message, "not defined", Some(hint));
         }
-        if let Err(refused) = self.csv_keywords(None, arguments) {
-            return refused;
-        }
         let &[path] = arguments.positional.as_slice() else {
             self.untyped(arguments);
             return self.lowerer.error(
@@ -68,9 +65,14 @@ impl<'db> Body<'db> {
                 Some(EXAMPLE),
             );
         };
+        // The path is checked before the keywords, as the call computes it first (roadmap
+        // 1.9.1143).
         let str = Type::new(self.db, TypeKind::Str);
         let found = self.expression(path, Some(str));
         self.expect(path, str, found, "a path is");
+        if let Err(refused) = self.csv_keywords(None, arguments) {
+            return refused;
+        }
         let Some(frame) =
             expected.filter(|ty| matches!(ty.kind(self.db), TypeKind::DataFrame { .. }))
         else {
@@ -270,9 +272,6 @@ impl<'db> Body<'db> {
         let TypeKind::DataFrame { columns, .. } = base.kind(self.db) else {
             return None;
         };
-        if let Err(refused) = self.csv_keywords(Some(base), arguments) {
-            return Some(refused);
-        }
         let &[path] = arguments.positional.as_slice() else {
             self.untyped(arguments);
             return Some(self.lowerer.error(
@@ -282,9 +281,14 @@ impl<'db> Body<'db> {
                 Some("for example `trades.to_csv(\"trades.csv\")`"),
             ));
         };
+        // The path is checked before the keywords, as the call computes it first (roadmap
+        // 1.9.1143).
         let str = Type::new(self.db, TypeKind::Str);
         let found = self.expression(path, Some(str));
         self.expect(path, str, found, "a path is");
+        if let Err(refused) = self.csv_keywords(Some(base), arguments) {
+            return Some(refused);
+        }
         for column in columns {
             if !self.is_csv_element(column.element) {
                 let message = format!(

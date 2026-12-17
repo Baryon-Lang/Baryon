@@ -1,9 +1,10 @@
-//! Moves the checker once missed (roadmap 1.9.924, 1.9.931, 1.9.932, 1.9.934, 1.9.873,
-//! 1.9.1009 and 1.9.1085): an annotated assignment that read its own name after binding it, a
-//! field deep inside a struct with `__del__`, two fields of a narrowed optional, a store into a
-//! narrowed value a field move took, a spread argument beside the tuple it spreads, an operand a
-//! comparison chain would compute twice, and a move before a spread that raises. Each built a
-//! program that freed a value twice or read one after it was freed.
+//! Moves the checker once missed (roadmap 1.9.924, 1.9.931, 1.9.932, 1.9.934, 1.9.873, 1.9.1009,
+//! 1.9.1085 and 1.9.1152): an annotated assignment that read its own name after binding it, a field
+//! deep inside a struct with `__del__`, two fields of a narrowed optional, a store into a narrowed
+//! value a field move took, a spread argument beside the tuple it spreads, an operand a comparison
+//! chain would compute twice, a move before a spread that raises, and a key read from a narrowed
+//! value its statement moves first. Each built a program that freed a value twice or read one after
+//! it was freed.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -370,4 +371,74 @@ def main() -> None:
         "   = note: to keep both, move a copy: `xs.copy()`",
     ];
     assert_eq!(check_one(program), expected.concat());
+}
+
+/// A statement with a call computes its value before its target, and moving a narrowed value
+/// takes and frees it, so a key or index read from it after the move read freed memory
+/// (roadmap 1.9.1152, Neon's issue #1571). Without a call the key comes first, so `p` and the
+/// plain `d[n.name] = n` are not refused.
+#[test]
+fn a_key_read_from_a_narrowed_value_moved_first_is_refused() {
+    let program = r#"class Node(Struct):
+    name: str
+    k: int
+    next: Node | None
+
+
+def up(s: str) -> str:
+    return s.upper()
+
+
+def main():
+    d: dict[str, Node] = {}
+    n: Node | None = Node("aa_" + "111", 0, None)
+    if n is not None:
+        d[up(n.name)] = n
+    xs: list[Node] = [Node("bb", 0, None)]
+    m: Node | None = Node("cc_" + "222", 0, None)
+    if m is not None:
+        xs[abs(m.k)] = m
+    lists: dict[str, list[Node]] = {}
+    o: Node | None = Node("dd_" + "333", 0, None)
+    if o is not None:
+        lists[o.name] = [o, Node(up("x"), 0, None)]
+    p = Node("ee_" + "444", 0, None)
+    d[up(p.name)] = p
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `n` is moved by this statement, and its target reads it after the move
+  --> main.byn:15:14
+   |
+15 |         d[up(n.name)] = n
+   |              ^^^^^^ `n.name` is read here
+  ::: main.byn:15:25
+   |
+15 |         d[up(n.name)] = n
+   |                         - `n` is moved here, first
+   = note: a statement with a call computes its value before its target, as Python does, and after a check for `None` the move takes all of `n`; read the key in a statement of its own first: `key = n.name`
+
+error: `m` is moved by this statement, and its target reads it after the move
+  --> main.byn:19:16
+   |
+19 |         xs[abs(m.k)] = m
+   |                ^^^ `m.k` is read here
+  ::: main.byn:19:24
+   |
+19 |         xs[abs(m.k)] = m
+   |                        - `m` is moved here, first
+   = note: a statement with a call computes its value before its target, as Python does, and after a check for `None` the move takes all of `m`; read the key in a statement of its own first: `key = m.k`
+
+error: `o` is moved by this statement, and its target reads it after the move
+  --> main.byn:23:15
+   |
+23 |         lists[o.name] = [o, Node(up(\"x\"), 0, None)]
+   |               ^^^^^^ `o.name` is read here
+  ::: main.byn:23:26
+   |
+23 |         lists[o.name] = [o, Node(up(\"x\"), 0, None)]
+   |                          - `o` is moved here, first
+   = note: a statement with a call computes its value before its target, as Python does, and after a check for `None` the move takes all of `o`; read the key in a statement of its own first: `key = o.name`"
+    );
 }

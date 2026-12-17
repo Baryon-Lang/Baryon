@@ -318,3 +318,32 @@ error: `zlib.nothing` is not a value in Baryon
 reference lists what `zlib` has"
     );
 }
+
+/// `os.getenv(name, default)` gives `default` back when the variable is not set, so the default
+/// moves into the call, as `dict.get`'s does (roadmap 1.9.1144, Neon's issue #1562). The
+/// checker let the program read it after, and both `v` and `s` freed one text.
+#[test]
+fn a_default_moves_into_getenv() {
+    let program = r#"import os
+
+
+def main():
+    s = f"fallback{1}"
+    v = os.getenv("NAME", s)
+    print(v, s)
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `s` was moved
+ --> main.byn:7:14
+  |
+7 |     print(v, s)
+  |              ^ read after the move
+ ::: main.byn:6:27
+  |
+6 |     v = os.getenv(\"NAME\", s)
+  |                           - `s` moved here
+  = note: to keep both, move a copy: `s.copy()`"
+    );
+}

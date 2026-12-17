@@ -132,4 +132,77 @@ impl Body<'_> {
         ));
         self.lowerer.diagnostics.push(diagnostic);
     }
+
+    /// Reports a key or index of the statement's target that reads a narrowed variable the
+    /// statement's own value moves, `d[up(n.name)] = n` after `if n is not None:`, and returns
+    /// whether it did. A statement that holds a call computes its value before its target, as
+    /// Python does, and moving out of a narrowed variable takes and frees its whole value, so
+    /// the key read freed memory (roadmap 1.9.1152, Neon's issue #1571). A statement with no
+    /// call computes its target's keys and indices first, where no one can tell the order
+    /// apart, so `d[n.name] = n` stays allowed.
+    pub(super) fn key_after_narrowed_move(
+        &mut self,
+        (statement, calls): (NodeId, &[NodeId]),
+        claims: &[(NodeId, NodeId, bool)],
+        targets: &[NodeId],
+        uses: &[NodeId],
+    ) -> bool {
+        if calls.is_empty() {
+            return false;
+        }
+        let keys: Vec<_> = self
+            .tree
+            .children_with(statement, Role::Target)
+            .map(|target| self.tree.span(target))
+            .collect();
+        for &(argument, call, changed) in claims {
+            let Some((root, _)) = self.place(argument) else {
+                continue;
+            };
+            if call != statement || changed || !self.state.narrowed.contains_key(&root) {
+                continue;
+            }
+            let read = uses.iter().copied().find(|&used| {
+                let span = self.tree.span(used);
+                !targets.contains(&used)
+                    && keys
+                        .iter()
+                        .any(|key| key.start() <= span.start() && span.end() <= key.end())
+                    && self.place(used).is_some_and(|(other, _)| other == root)
+            });
+            if let Some(used) = read {
+                self.key_after_move(argument, used);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Reports `used`, in a key or index of the target, which reads the narrowed variable
+    /// that the statement's value `moved` takes (`key_after_narrowed_move`).
+    fn key_after_move(&mut self, moved: NodeId, used: NodeId) {
+        let name = self.tree.text(moved, self.text);
+        let used_name = self.tree.text(used, self.text);
+        let root = name.split('.').next().unwrap_or(name);
+        let message = if name == root {
+            format!("`{name}` is moved by this statement, and its target reads it after the move")
+        } else {
+            format!(
+                "`{name}` is moved by this statement, and with it all of `{root}`, which its \
+                 target reads after the move"
+            )
+        };
+        let diagnostic = Diagnostic::error(message)
+            .with_primary(self.tree.span(used), format!("`{used_name}` is read here"))
+            .with_secondary(
+                self.tree.span(moved),
+                format!("`{name}` is moved here, first"),
+            )
+            .with_note(format!(
+                "a statement with a call computes its value before its target, as Python does, \
+             and after a check for `None` the move takes all of `{root}`; read the key in a \
+             statement of its own first: `key = {used_name}`"
+            ));
+        self.lowerer.diagnostics.push(diagnostic);
+    }
 }
