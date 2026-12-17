@@ -152,6 +152,10 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   a wider type, `g: Gate | None = None` then `with Gate() as g:`, is a compile error for now,
   since `__exit__` or the close reads the value as its own type: a current limit (roadmap
   1.7.31). Give the target a name of its own.
+- **The name after `as` may not be an `InOut` parameter when the block's end consumes it,**
+  through an `Owned` `__exit__` or the close of a file: the caller still reads and frees that
+  value after the call, so the block would free it twice (roadmap 1.9.1170). A manager whose
+  `__exit__` leaves the value may still bind one.
 - **`__exit__` takes nothing but `self`.** Python passes the error and lets `__exit__` swallow it
   by returning true; Baryon errors are handled by `try`, where the reader sees them. Python's
   `__exit__(self, exc_type, exc, tb)` is an error that says so.

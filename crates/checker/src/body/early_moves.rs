@@ -45,9 +45,16 @@ impl<'db> Body<'db> {
                     continue;
                 }
                 self.raise_again(later.node);
-                // A later use of a narrowed field's variable is the `overlaps` rule's to report.
-                if self.tree.kind(first.node) == SyntaxKind::Conditional {
-                    self.report_uses(later.node, &roots);
+                // A later argument that is a place of a narrowed field's variable, `ob.b`, is
+                // the `overlaps` rule's to report. One that computes a value from it, `ob.b +
+                // "x"`, has no place for that rule, so its uses are reported here (roadmap
+                // 1.9.1176, Neon's issue #1609): before, it read the freed value. A call inside
+                // it that moves part of the variable, `take(ob.b)`, is the statement rule's.
+                let conditional = self.tree.kind(first.node) == SyntaxKind::Conditional;
+                if conditional
+                    || self.place(later.node).is_none() && !self.moves_inside(later.node, &roots)
+                {
+                    self.report_uses(later.node, &roots, conditional);
                 }
             }
         }
@@ -127,9 +134,24 @@ impl<'db> Body<'db> {
         roots
     }
 
+    /// Whether a call inside `node` moved a place of a variable among `roots`, which
+    /// `exclusive_statement` reports with the statement.
+    fn moves_inside(&self, node: NodeId, roots: &[NodeId]) -> bool {
+        let span = self.tree.span(node);
+        self.claimed.iter().any(|&(claimed, changed)| {
+            let inner = self.tree.span(claimed);
+            !changed
+                && span.start() <= inner.start()
+                && inner.end() <= span.end()
+                && self
+                    .place(claimed)
+                    .is_some_and(|(root, _)| roots.contains(&root))
+        })
+    }
+
     /// Reports each use inside `node` of a variable among `roots`, which an earlier argument
-    /// of the same call moved.
-    fn report_uses(&mut self, node: NodeId, roots: &[NodeId]) {
+    /// of the same call moved: a conditional, when `conditional`, or a narrowed field.
+    fn report_uses(&mut self, node: NodeId, roots: &[NodeId], conditional: bool) {
         let mut stack = vec![node];
         while let Some(node) = stack.pop() {
             if self.tree.kind(node) == SyntaxKind::Name
@@ -145,10 +167,13 @@ impl<'db> Body<'db> {
                     node,
                     &message,
                     "used after the earlier argument",
-                    Some(
+                    Some(if conditional {
                         "a conditional with a branch that calls something moves its value where \
-                         it stands; compute this argument before the call",
-                    ),
+                         it stands; compute this argument before the call"
+                    } else {
+                        "a field of a variable narrowed from `None` moves all of it where it \
+                         stands; compute this argument before the call"
+                    }),
                 );
             }
             stack.extend(self.tree.children(node));

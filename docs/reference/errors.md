@@ -125,7 +125,10 @@ def main():
   block assigns `e` a new value, a bare `raise` is an error too, since Python would raise the
   error caught, which the block no longer holds: write `raise e`, or give the new value another
   name. The bare `raise` moves `e` even inside a `try` that catches it again, so a later
-  `saved = e` is the error "`e` was moved": read what you need from `e` first.
+  `saved = e` is the error "`e` was moved": read what you need from `e` first. For the same
+  reason a bare `raise` inside a loop in the block, caught by a `try` inside that loop so the
+  loop goes on, is an error: the next pass would raise the moved error again (roadmap
+  1.9.1174). A loop that leaves after it, by `break` or by letting the error out, is fine.
 - A call computes its arguments left to right, and an `Owned` argument moves only when the call
   starts, also when it is converted to a wider parameter type, `Cat` into `Cat | None`, or chosen
   by a conditional of names, fields or literals. So when a later argument fails, a handler can

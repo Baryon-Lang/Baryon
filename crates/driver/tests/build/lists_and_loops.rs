@@ -446,3 +446,39 @@ def main():
     assert_eq!((ran.status.code(), stderr(&ran).as_str()), (Some(0), ""));
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "f 9\n");
 }
+
+/// An `InOut` parameter as the target of a loop over text computed for the loop gets a copy of
+/// each character too (roadmap 1.9.1171, Neon's issue #1600): the caller reads it after the
+/// call, when the text the character pointed into is freed. Valgrind, where it runs, fails the
+/// test on an invalid read or a lost block.
+#[test]
+fn an_in_out_target_of_a_text_loop_owns_its_character() {
+    let program = r#"def last(c: InOut[str], s: str):
+    for c in "a" + s:
+        pass
+
+
+def main():
+    c = "start_0123456789"
+    last(c, "bcd")
+    print(c)
+"#;
+    let directory = package("an-in-out-target-of-a-text-loop", &[("main.byn", program)]).unwrap();
+    let (output, built) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let valgrind = Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let ran = if valgrind {
+        Command::new("valgrind")
+            .args(["--quiet", "--error-exitcode=99", "--leak-check=full"])
+            .arg(&built)
+            .output()
+    } else {
+        Command::new(&built).output()
+    }
+    .unwrap();
+    assert_eq!((ran.status.code(), stderr(&ran).as_str()), (Some(0), ""));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "d\n");
+}
