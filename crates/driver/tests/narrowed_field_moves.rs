@@ -1,6 +1,6 @@
 //! Uses of a narrowed optional beside a field move that takes its whole value (roadmap 1.9.1095
-//! to 1.9.1098 and 1.9.1100, Neon's issues #1510 to #1513 and #1515), which the checker once
-//! missed. Each built a program that freed a value twice.
+//! to 1.9.1098, 1.9.1100 and 1.9.1176, Neon's issues #1510 to #1513, #1515 and #1609), which
+//! the checker once missed. Each built a program that freed a value twice or read freed memory.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -152,5 +152,111 @@ error: `p.b` is moved by a call in this statement, and with it all of `p`, which
 58 |         print(change(p.a, len(take(p.b))))
    |                               --------- this call moves all of `p`
    = note: moving a field out of `p` after a check for `None` takes the whole value; to keep `p`, move a copy: `p.b.copy()`"
+    );
+}
+
+/// A later argument that computes a value from another field of a narrowed optional whose
+/// field an earlier `Owned` argument moved, `foo(ob.a, ob.b + "x")`, read the freed value
+/// (roadmap 1.9.1176, Neon's issue #1609): a binary operation, an f-string, a conditional, a
+/// borrowed parameter, a constructor and a method call. The same value computed before the move still builds.
+#[test]
+fn a_computed_argument_after_a_narrowed_field_move_is_refused() {
+    let program = r#"class Node(Struct):
+    a: str
+    b: str
+
+
+def foo(x: Owned[str], y: Owned[str]):
+    print(x, y)
+
+
+def bar(x: Owned[str], y: str):
+    print(x, y)
+
+
+def joined(ob: Owned[Node | None]):
+    if ob is not None:
+        foo(ob.a, ob.b + "_suffix")
+
+
+def borrowed(ob: Owned[Node | None]):
+    if ob is not None:
+        bar(ob.a, ob.b + "_suffix")
+
+
+def formatted(ob: Owned[Node | None]):
+    if ob is not None:
+        foo(ob.a, f"{ob.b}_end")
+
+
+def chosen(ob: Owned[Node | None]):
+    if ob is not None:
+        foo(ob.a, "yes" if ob.b == "b" else "no")
+
+
+def built(ob: Owned[Node | None]):
+    if ob is not None:
+        p = Node(ob.a, ob.b + "_suffix")
+
+
+def called(ob: Owned[Node | None]):
+    if ob is not None:
+        foo(ob.a, ob.b.upper())
+
+
+def before(ob: Owned[Node | None]):
+    if ob is not None:
+        foo(ob.b + "_prefix", ob.a)
+"#;
+    assert_eq!(
+        check_one(program),
+        "\
+error: `ob` is moved by an earlier argument of this call, so this one cannot use it
+  --> main.byn:16:19
+   |
+16 |         foo(ob.a, ob.b + \"_suffix\")
+   |                   ^^ used after the earlier argument
+   = note: a field of a variable narrowed from `None` moves all of it where it stands; compute \
+this argument before the call
+
+error: `ob` is moved by an earlier argument of this call, so this one cannot use it
+  --> main.byn:21:19
+   |
+21 |         bar(ob.a, ob.b + \"_suffix\")
+   |                   ^^ used after the earlier argument
+   = note: a field of a variable narrowed from `None` moves all of it where it stands; compute \
+this argument before the call
+
+error: `ob` is moved by an earlier argument of this call, so this one cannot use it
+  --> main.byn:26:22
+   |
+26 |         foo(ob.a, f\"{ob.b}_end\")
+   |                      ^^ used after the earlier argument
+   = note: a field of a variable narrowed from `None` moves all of it where it stands; compute \
+this argument before the call
+
+error: `ob` is moved by an earlier argument of this call, so this one cannot use it
+  --> main.byn:31:28
+   |
+31 |         foo(ob.a, \"yes\" if ob.b == \"b\" else \"no\")
+   |                            ^^ used after the earlier argument
+   = note: a field of a variable narrowed from `None` moves all of it where it stands; compute \
+this argument before the call
+
+error: `ob` is moved by an earlier argument of this call, so this one cannot use it
+  --> main.byn:36:24
+   |
+36 |         p = Node(ob.a, ob.b + \"_suffix\")
+   |                        ^^ used after the earlier argument
+   = note: a field of a variable narrowed from `None` moves all of it where it stands; compute \
+this argument before the call
+
+error: `ob` is moved by an earlier argument of this call, so this one cannot use it
+  --> main.byn:41:19
+   |
+41 |         foo(ob.a, ob.b.upper())
+   |                   ^^ used after the earlier argument
+   = note: a field of a variable narrowed from `None` moves all of it where it stands; compute \
+this argument before the call"
     );
 }

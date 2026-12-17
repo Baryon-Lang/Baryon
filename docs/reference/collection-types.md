@@ -222,8 +222,10 @@ The compiler follows the program's branches to know where a variable has been ch
   where the parameter takes the narrowed `T`, it stays a `T`, since the function can store only
   a `T`: `if c is not None: c.bump()` keeps `c` a `T`.
 - Moving a field out of a narrowed `x`, `x.a`, takes the whole value out of `x`, so one call
-  cannot move one field and also be passed another: `take_two(x.a, x.b)` is an error, while
-  `take_two(p.a, p.b)` on a plain struct is not. Nor can a statement that moves `x.b` store into
+  cannot move one field and also be passed another, or a value computed from it after the
+  move: `take_two(x.a, x.b)` and `take_two(x.a, x.b + "!")` are errors, while
+  `take_two(p.a, p.b)` on a plain struct is not, and `take_two(x.b + "!", x.a)` computes its
+  value before the move (roadmap 1.9.1176). Nor can a statement that moves `x.b` store into
   `x.a`, change it or use it at all: `x.a = take(x.b)`, `x.xs.append(x.a)`, `push(x.xs, x.a)`
   and `take_two(x.a, take(x.b))` are errors. To keep `x`, move a copy:
   `x.a = take(x.b.copy())`.

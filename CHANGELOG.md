@@ -23,6 +23,9 @@ Changes merged since 0.4.0. They become the notes of 0.4.1.
   and reported `s` as read after its own move; the value is checked once (roadmap 1.9.1166).
   So are the arguments of `header.get(key, take(s))` and `setncattr(name, take(s))`, in the
   order the call computes them (roadmap 1.9.1169).
+- Fixed: an argument computed from a narrowed optional, `ob.b + "x"`, after an earlier `Owned`
+  argument moved a field of it, `foo(ob.a, ob.b + "x")`, read the value the move freed. It is
+  now a compile error; compute the value before the call (roadmap 1.9.1176).
 - Fixed: a `case` guard may not move the `match` subject into a tuple it only indexes,
   `case 1 if (n, 1)[1] == 0:`, nor move another field of a narrowed variable the subject is
   in; both freed the subject before the later cases read it (roadmap 1.9.1163, 1.9.1164).
